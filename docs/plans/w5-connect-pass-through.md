@@ -13,7 +13,7 @@ ADR-0009 §5 is the rule; this note says how, and where it amends §5.
   organization, never anything the page sent.
 - **The second line** is Connect itself. It answers 404 for another tenant's IDs (`contract.ts`).
 - This amends ADR-0009 §5's wording ("Connect's own refusal … is the second line of defense, not the first"): it
-  holds for the organization, and for IDs Connect is the only check.
+  holds for the organization, and for IDs Connect is the only check. §5's "403 or 404" test narrows to 404.
 
 ## What the page asks for
 
@@ -36,13 +36,14 @@ organization, checked in the Worker.
 
 | Method and path (after `/v1/`) | What |
 |---|---|
-| `POST connect-sessions` | Starts connecting e-conomic: Connect answers with e-conomic's own grant page |
+| `POST connect-sessions` | Starts connecting e-conomic. Connect answers `{id, url, expiresAt}`, and the page opens `url` (e-conomic's grant page) |
 | `GET connect-sessions/{session}` | The status of that connecting |
 
-- These also need W3's same-origin rule, and W3's recent-sign-in rule: a passkey sign-in in the last 5 minutes,
-  `apps/portal/src/admin.ts`.
-- **Disconnecting** has no Connect call. In the portal it deletes the organization's token row in D1, after the same
-  checks. Whether the token is also revoked on Connect's side is the owner's step in Connect's admin. The portal
+- **Checks:** these also need W3's same-origin rule, and a passkey sign-in in the last 5 minutes.
+  - This plan adds the recent-sign-in rule. It isn't yet in ADR-0009 §4, and is added there with this plan.
+  - W3 (`apps/portal`, PR #2) provides it in its session and admin modules.
+- **Disconnecting** has no Connect call. It's a portal route under W3's `/api` (not under `/connect/v1`) that deletes
+  the organization's token row in D1, after the same checks. Whether the token is also revoked on Connect's side is the owner's step in Connect's admin. The portal
   says so.
 
 ## What the Worker does with a request
@@ -53,7 +54,8 @@ organization, checked in the Worker.
    - No session, or no live membership: 401, and nothing is forwarded.
 2. **The allowlist:**
    - The pathname must match one route exactly. Segments match the clients' `SEGMENT`, `^[A-Za-z0-9_-]{1,64}$`.
-   - Any `%`, `\`, `;`, `//`, an upper-case variant or a trailing slash is refused.
+   - Any `%`, `\`, `;`, `//`, an upper-case route word (`Connections`, `Projects`) or a trailing slash is refused.
+     IDs may hold upper case, as `SEGMENT` allows.
    - `HEAD`, `OPTIONS` and any other method is refused.
    - **The query:**
      - It's parsed once. A repeated key, or a key outside the route's set, is refused.
@@ -61,6 +63,8 @@ organization, checked in the Worker.
      - `cursor` is at most 200 UTF-16 units (`contract.ts`). Its character set is checked against what Connect
        issues, once Connect documents it; until then this note records that it isn't.
    - Anything refused is a 404 the page can't tell apart from a missing route.
+   - **An admin route** also needs the role (otherwise 403), the same-origin rule, and the recent sign-in (otherwise
+     403 `reauthentication_required`).
    - Connect's raw e-conomic proxy (`/api/v1/agreements/*`) is never forwarded.
 3. **The token:**
    - No token row for the session's organization: 409 `not_connected`, and no Connect call.
@@ -75,18 +79,23 @@ organization, checked in the Worker.
      `Accept-Encoding: identity` if the body cap needs it. The runtime adds its own (`Host` and the rest).
    - **Nothing from the page's request is copied:** no `Cookie`, `Authorization`, `Omnie-Organization`, `Host`,
      `Origin`, `X-Forwarded-*`, body, `Content-Length` or `Transfer-Encoding`.
+   - **For `POST connect-sessions` only**, the Worker builds the body `{organizationName}` from the organization's
+     name in D1, never from the page, and adds `Content-Type: application/json`.
    - **Fetch options:** `redirect: "error"`, since Connect never redirects and following one would send the token
      elsewhere. `cf: { cacheTtl: 0, cacheEverything: false }`, so Cloudflare caches nothing.
    - **A timeout of 10 s:** 504.
 5. **What it answers:** built fresh, never Connect's response object.
    - **Body:** read to a cap of 1 MiB and parsed as JSON; anything else is 502.
    - **Status:**
-     - Connect's 200, 400, 404 and 429 pass through with their body.
+     - Connect's 200, 400, 404 and 429 pass through with their body; on `connect-sessions`, 503
+       (`source_unavailable`: connecting isn't open on this Connect) does too.
      - Connect's 401 and 403 mean the stored token is revoked or wrong, not that the person is signed out. They
        become 502 `connect_unavailable`, logged without the token.
      - Any other status becomes 502.
+   - **The `connect-sessions` answer:** its `url` must be https on Connect's own origin, or the Worker answers 502.
+     The `url` carries a secret: it's never logged or stored.
    - **Headers:** only the status, `Content-Type: application/json`, `Cache-Control: no-store`, ADR-0009 §7's
-     headers, and `Retry-After` on 429. Nothing else from Connect is copied: no `Set-Cookie`, `Location`, `Link` or
+     headers, and `Retry-After` on 429, set from Connect's `retryAfterSeconds`. Nothing else from Connect is copied: no `Set-Cookie`, `Location`, `Link` or
      `Content-Encoding`.
    - Nothing of Connect's answer is stored or cached. ADR-0002 holds: e-conomic's figures live in the page's memory
      only.
@@ -113,8 +122,10 @@ organization, checked in the Worker.
   1. Add the new key and deploy.
   2. Re-encrypt row by row, each in its own transaction, so the run can resume.
   3. Remove the old key.
-- **Token rotation:** an integration administrator pastes the new setup code once in the portal, and it's never
-  shown again. The row is replaced. Revoking the old token is the owner's step in Connect, and the portal says so.
+- **Where a token comes from:** Connect's administrator issues the `omnie-pt-` token; a connect session doesn't
+  create it. It binds e-conomic to the organization in Connect. An integration administrator pastes the token once
+  into the portal, which encrypts it and never shows it again.
+- **Token rotation:** the same paste replaces the row. Revoking the old token is the owner's step in Connect, and the portal says so.
 - **Use:** decrypted per request, held only for that request, never logged and never in an answer.
 
 ## Tests (each a negative where it can be)
@@ -131,7 +142,7 @@ organization, checked in the Worker.
 - **The allowlist:**
   - every route passes;
   - near misses give 404 with no Connect call: extra segments, `..`, `%2f`, a doubly encoded `%252e`, `;`, `//`, a
-    trailing slash, upper case, `POST` on a read route, `HEAD` and `OPTIONS`, unknown or repeated query keys, a
+    trailing slash, an upper-case route word, `POST` on a read route, `HEAD` and `OPTIONS`, unknown or repeated query keys, a
     `cursor` with `&`, `#`, `%00` or CRLF, an over-long `cursor`, an impossible date, `from` after `to`, the raw proxy
     path;
   - an admin route without the role gives 403; without a recent sign-in, 403 `reauthentication_required`.
@@ -144,6 +155,8 @@ organization, checked in the Worker.
     - a 401 or 403 gives 502 `connect_unavailable`;
     - a redirect is refused, and nothing reaches the redirect's target;
     - a non-JSON or over-1-MiB body gives 502;
+    - a `connect-sessions` 503 passes through, and a `url` that isn't https on Connect's origin gives 502;
+    - the `connect-sessions` body is built from D1, and a body the page sends is ignored;
     - no token row gives 409; a row that doesn't decrypt gives 502.
 - **No storage:** after a session, nothing of Connect's answer is in D1, the Cache API or a log line.
 - **The quota:** per organization; one organization's use doesn't limit another's; refused requests don't count.
