@@ -1276,6 +1276,7 @@ async function child(url, fixtures) {
       retrievedAt,
     };
     let connectionsStatus = 200;
+    const problemsBefore = problems.length;
     const asked = [];
     await context.route(`${url}api/session`, (route) =>
       route.fulfill({
@@ -1307,6 +1308,7 @@ async function child(url, fixtures) {
       }
       return route.fulfill({ status: 404, json: { error: "not_found" } });
     });
+    await page.waitForLoadState("networkidle");
     await page.reload();
     await toList(page);
     const routed = await page
@@ -1396,12 +1398,12 @@ async function child(url, fixtures) {
       // The session ends, then the organization has no token: said in words, the Budgetarks still shown. The browser logs
       // the 401 and the 409 it was answered as failed loads (WebKit does, to the console): those two, and only those, are
       // the answers asked for here, and are taken off the page's problems below.
-      const problemsBefore = problems.length;
       for (const [status, words] of [
         [401, "Du er blevet logget ud"],
         [409, "ikke forbundet for organisationen"],
       ]) {
         connectionsStatus = status;
+        await page.waitForLoadState("networkidle");
         await page.reload();
         await toList(page);
         const said = await page
@@ -1419,14 +1421,180 @@ async function child(url, fixtures) {
           shown.match(/.{0,60}(logget ud|forbundet).{0,40}/)?.[0],
         );
       }
-      const expected = (p) => /Failed to load resource: the server responded with a status of (401|409)\b/.test(p);
+      // And the page's own /api/session cut short by a reload while it was still reading, which is the reload's, not a fault.
+      const expected = (p) =>
+        /Failed to load resource: the server responded with a status of (401|409)\b/.test(p) ||
+        p === `page request: ${url}api/session net::ERR_ABORTED`;
       const during = problems.splice(problemsBefore);
       problems.push(...during.filter((p) => !expected(p)));
     }
     await context.unroute(`${url}api/session`);
     await context.unroute(`${url}connect/v1/**`);
+    await page.waitForLoadState("networkidle");
     await page.reload();
     await toList(page);
+  }
+
+  // 8f. Connecting e-conomic from Indstillinger (ADR-0009 W5b, slice 3), with the portal stood in for again: an
+  // administrator pastes the organization's Connect token (sent once, never kept in the page or the browser), is asked to
+  // sign in again where the portal wants a recent sign-in, connects through a link they click themselves, followed until
+  // it is approved, and disconnects. A role that may not sees the state only.
+  {
+    const org = "7c1e2f4a-0b3d-4e5f-8a9b-1c2d3e4f5a6b";
+    const token = `omnie-pt-${"Q".repeat(43)}`;
+    const portal = { role: "organization-admin", stored: false, reauth: true, puts: [], deletes: 0, polls: 0 };
+    // The refusals this section asks for (403, 404, 409) are logged by some browsers as failed loads; those, only from here,
+    // are taken off the page's problems at the end.
+    const problemsFrom = problems.length;
+    await context.route(`${url}api/**`, (route) => {
+      const request = route.request();
+      const path = new URL(request.url()).pathname;
+      if (path === "/api/session") {
+        return route.fulfill({
+          json: {
+            user: { id: "u1", displayName: "Test" },
+            organization: { id: org, name: "Testorg" },
+            role: portal.role,
+            organizations: [],
+          },
+        });
+      }
+      if (path === `/api/organizations/${org}/connect-token`) {
+        if (request.method() === "GET")
+          return route.fulfill({ json: { connected: portal.stored, since: portal.stored ? "2026-12-12T10:00:00.000Z" : null } });
+        if (request.method() === "PUT") {
+          portal.puts.push(request.postData());
+          if (portal.reauth) {
+            portal.reauth = false;
+            return route.fulfill({ status: 403, json: { error: "reauthentication_required" } });
+          }
+          portal.stored = true;
+          return route.fulfill({ status: 204 });
+        }
+        if (request.method() === "DELETE") {
+          portal.deletes += 1;
+          portal.stored = false;
+          return route.fulfill({ status: 204 });
+        }
+      }
+      return route.fulfill({ status: 404, json: { error: "not_found" } });
+    });
+    await context.route(`${url}connect/v1/**`, (route) => {
+      const path = new URL(route.request().url()).pathname;
+      const said = { "omnie-organization": org };
+      if (path === "/connect/v1/connect-sessions" && route.request().method() === "POST") {
+        const expiresAt = new Date(Date.now() + 15 * 60_000).toISOString();
+        return route.fulfill({ json: { id: "sess-1", url: "https://connect.example/connect/abc", expiresAt }, headers: said });
+      }
+      if (path === "/connect/v1/connect-sessions/sess-1") {
+        portal.polls += 1;
+        const expiresAt = new Date(Date.now() + 15 * 60_000).toISOString();
+        return route.fulfill({
+          json: { status: portal.polls < 2 ? "pending" : "connected", connectionId: null, expiresAt },
+          headers: said,
+        });
+      }
+      if (!portal.stored) return route.fulfill({ status: 409, json: { error: "not_connected" }, headers: said });
+      return route.fulfill({ json: { items: [] }, headers: said });
+    });
+    const toConnect = async () => {
+      await page.getByRole("button", { name: "Indstillinger" }).first().click();
+      await page.getByRole("button", { name: "Omnie Connect" }).first().click();
+    };
+    const shows = (words) =>
+      page
+        .getByText(words)
+        .first()
+        .waitFor({ timeout: 15_000 })
+        .then(
+          () => true,
+          () => false,
+        );
+    await page.waitForLoadState("networkidle");
+    await page.reload();
+    await toConnect();
+    check(
+      "Indstillinger says e-conomic isn't connected for the organization yet",
+      await shows("e-conomic er ikke forbundet for Testorg endnu."),
+    );
+    const field = page.getByLabel("Connect-nøgle");
+    await field.fill("not-a-token");
+    await page.getByRole("button", { name: "Gem nøglen" }).click();
+    check(
+      "a value that isn't a Connect token is refused in words before anything is sent",
+      (await shows("Det er ikke en Connect-nøgle")) && portal.puts.length === 0,
+    );
+    await field.fill(token);
+    await page.getByRole("button", { name: "Gem nøglen" }).click();
+    check(
+      "where the portal wants a recent sign-in, the page says so and offers to sign in again",
+      (await shows("Log ind igen for at fortsætte")) && (await page.getByRole("button", { name: "Log ind igen" }).count()) === 1,
+    );
+    await page.getByRole("button", { name: "Gem nøglen" }).click();
+    const saved = await shows("Nøglen er gemt.");
+    check(
+      "the token is sent once in its own request, then gone from the field, and the organization shows as connected",
+      saved &&
+        JSON.parse(portal.puts.at(-1) ?? "{}").token === token &&
+        (await field.inputValue()) === "" &&
+        (await shows("e-conomic er forbundet for Testorg gennem portalen")),
+    );
+    const traces = await page.evaluate(async (t) => {
+      const found = [];
+      for (const store of [localStorage, sessionStorage])
+        for (let i = 0; i < store.length; i++) if (store.getItem(store.key(i))?.includes(t)) found.push(store.key(i));
+      const walk = async (dir, prefix) => {
+        for await (const [name, handle] of dir.entries()) {
+          if (handle.kind === "directory") await walk(handle, `${prefix}${name}/`);
+          else if ((await (await handle.getFile()).text()).includes(t)) found.push(`${prefix}${name}`);
+        }
+      };
+      await walk(await navigator.storage.getDirectory(), "");
+      return found;
+    }, token);
+    check("the token is nowhere in the browser's storage", traces.length === 0, traces.join(", "));
+    await page.getByRole("button", { name: "Forbind e-conomic" }).click();
+    const open = page.getByRole("link", { name: "Åbn e-conomic og godkend" });
+    await open.waitFor({ timeout: 15_000 });
+    check(
+      "connecting gives a link the person opens themselves, in a new tab, with no way back to this page",
+      (await open.getAttribute("href")) === "https://connect.example/connect/abc" &&
+        (await open.getAttribute("target")) === "_blank" &&
+        (await open.getAttribute("rel"))?.includes("noopener"),
+    );
+    // The portal's link expires by the portal's clock: the page keeps asking while it says pending, whatever its own clock
+    // says (here the page's clock is the fixed one of these checks, days after the portal's).
+    check(
+      "and follows the connect session until it is approved",
+      await shows("e-conomic er forbundet. Listen læses igen."),
+      `${portal.polls} polls`,
+    );
+    page.once("dialog", (dialog) => dialog.accept());
+    await page.getByRole("button", { name: "Afbryd forbindelsen" }).click();
+    check(
+      "disconnecting asks first, deletes the token in the portal, and says to revoke it in Connect",
+      (await shows("Forbindelsen er afbrudt")) && portal.deletes === 1,
+    );
+    portal.role = "finance";
+    await page.waitForLoadState("networkidle");
+    await page.reload();
+    await toConnect();
+    check(
+      "a role that may not connect sees the state and who connects, and no token field",
+      (await shows("En administrator i organisationen forbinder e-conomic.")) && (await page.getByLabel("Connect-nøgle").count()) === 0,
+    );
+    await context.unroute(`${url}api/**`);
+    await context.unroute(`${url}connect/v1/**`);
+    await page.waitForLoadState("networkidle");
+    await page.reload();
+    await toList(page);
+    // And a request the page's reload cut short in this section (the page's own /api/session, still in flight), which a
+    // reload in the middle of reading is.
+    const refusals = (p) =>
+      /Failed to load resource: the server responded with a status of (403|404|409)\b/.test(p) ||
+      p === `page request: ${url}api/session net::ERR_ABORTED`;
+    const during = problems.splice(problemsFrom);
+    problems.push(...during.filter((p) => !refusals(p)));
   }
 
   // 9. No page errors, nothing the CSP refused.

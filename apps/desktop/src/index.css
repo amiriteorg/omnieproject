@@ -23,6 +23,7 @@
 @source "./views/settings.tsx";
 @source "./views/sources.tsx";
 @source "./views/connect.tsx";
+@source "./views/portal-economic.tsx";
 @source "./views/ai-settings.tsx";
 @source "./views/projects.tsx";
 @source "./views/project.tsx";
