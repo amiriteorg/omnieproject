@@ -21,7 +21,11 @@ function sources(dir: string): string[] {
   });
 }
 
-const files = sources(SRC).map((path) => ({ file: relative(SRC, path).replaceAll("\\", "/"), text: readFileSync(path, "utf8") }));
+// Sorted by path: the order a directory lists its entries in differs between file systems (GitHub's runners list
+// them otherwise than macOS), and what the checks below compare is which files, not the order they were found in.
+const files = sources(SRC)
+  .map((path) => ({ file: relative(SRC, path).replaceAll("\\", "/"), text: readFileSync(path, "utf8") }))
+  .sort((a, b) => (a.file < b.file ? -1 : a.file > b.file ? 1 : 0));
 
 // An import of lib/crew.ts or lib/cashflow.ts from anywhere in the webview, whatever the path to it, with or without
 // its extension, and a dynamic import() too (the review of #75).
