@@ -1123,6 +1123,8 @@ export const desktopDa: DesktopUi = {
     "pairings-unreadable": "Parringsfilen kan ikke læses. Flyt den væk for at starte forfra.",
     unreadable: "Indstillingsmappen kan ikke læses.",
     "not-in-web": "e-conomic kan ikke forbindes i webudgaven endnu. Brug skrivebordsappen til det.",
+    "not-connected": "e-conomic er ikke forbundet for organisationen endnu. Tallene fra Budgetarkene vises alene.",
+    "signed-out": "Du er blevet logget ud. Log ind igen for at se tallene fra e-conomic.",
   },
   readProblem: {
     unauthorized: "Omnie Connect afviste nøglen eller organisationen. Genstart appen, når det er rettet.",

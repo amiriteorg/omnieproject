@@ -137,6 +137,14 @@ export class WasmReader<G extends Glue = Glue> {
     return answer.bytes;
   }
 
+  /** A call that answers text (the e-conomic calls, W5b). A trap rejects with "unexpected": the instance is dropped and
+   * the caller shows nothing of what it would have answered. */
+  async text(use: (glue: G) => string): Promise<string> {
+    const called = await this.#call(use);
+    if (!("value" in called) || typeof called.value !== "string") throw "unexpected";
+    return called.value;
+  }
+
   /** The portfolio of plans. Rejects with "folder-read-failed" (a code the page says) if the module traps. */
   async portfolio(plans: readonly Plan[]): Promise<{ readonly projects: unknown[]; readonly totals: unknown }> {
     const called = await this.#call((glue) => JSON.parse(glue.portfolio(JSON.stringify(plans))) as unknown);

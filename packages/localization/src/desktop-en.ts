@@ -1131,6 +1131,8 @@ const EN = {
     "pairings-unreadable": "The pairing file can't be read. Move it aside to start over.",
     unreadable: "The settings folder can't be read.",
     "not-in-web": "e-conomic can't be connected in the web version yet. Use the desktop app for that.",
+    "not-connected": "e-conomic isn't connected for the organization yet. The Budgetarks' figures are shown on their own.",
+    "signed-out": "You have been signed out. Sign in again to see the figures from e-conomic.",
   },
   readProblem: {
     unauthorized: "Omnie Connect refused the token or the organization. Once it's fixed, restart the app.",
