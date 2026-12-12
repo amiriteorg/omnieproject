@@ -1,0 +1,37 @@
+// The numbers of ADR-0009 decision 4. Where the ADR gives defaults, W3 may only tighten them.
+const MINUTE = 60_000;
+const HOUR = 60 * MINUTE;
+const DAY = 24 * HOUR;
+
+/** The roles of plan section 6.3. `organization-admin` holds no financial approval. */
+export const ROLES = ["organization-admin", "management", "finance", "project-manager", "sales", "auditor", "integration-admin"] as const;
+export type Role = (typeof ROLES)[number];
+
+export const LIMITS = {
+  /** A challenge lives 5 minutes and is used once. */
+  challengeMs: 5 * MINUTE,
+  /** An invitation expires after 72 hours. */
+  invitationMs: 72 * HOUR,
+  /** 12 hours idle, 7 days in any case. */
+  sessionIdleMs: 12 * HOUR,
+  sessionAbsoluteMs: 7 * DAY,
+  /** Adding a passkey needs a sign-in in the last 5 minutes. */
+  reauthMs: 5 * MINUTE,
+  /** The session row's last_seen_at is written at most this often. */
+  touchMs: MINUTE,
+  /** Sign-in starts: 5 per address per 10 minutes (and, as W3 tightening, 20 per truncated IP address). */
+  signinStartsPerAddress: { limit: 5, windowMs: 10 * MINUTE },
+  signinStartsPerIp: { limit: 20, windowMs: 10 * MINUTE },
+  /** Attempts to accept an invitation: 10 per token per hour (and 30 per truncated IP address). */
+  acceptPerToken: { limit: 10, windowMs: HOUR },
+  acceptPerIp: { limit: 30, windowMs: HOUR },
+  /** Invitations (and recoveries) started: 20 per organization per day. */
+  invitationsPerOrg: { limit: 20, windowMs: DAY },
+  /** Failed sign-ins from one truncated address: 1 s, 2 s, 4 s ... up to 15 minutes; forgotten after an hour without one. */
+  failureBaseMs: 1000,
+  failureMaxMs: 15 * MINUTE,
+  failureForgetMs: HOUR,
+} as const;
+
+export const COOKIE_NAME = "__Host-omnie_session";
+export const MAX_BODY_BYTES = 16 * 1024;

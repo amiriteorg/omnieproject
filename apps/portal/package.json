@@ -1,0 +1,16 @@
+{
+  "name": "@omnie/portal",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Omnie Project's web portal (ADR-0009 W3): a Cloudflare Worker that serves the built web app and owns sign-in. Runs locally with Wrangler and D1 in local mode; not deployed.",
+  "dependencies": {
+    "@simplewebauthn/server": "14.2.0"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "5.20261207.1",
+    "@simplewebauthn/browser": "14.2.0",
+    "playwright-core": "1.65.2",
+    "wrangler": "4.172.1"
+  }
+}

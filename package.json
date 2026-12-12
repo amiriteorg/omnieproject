@@ -11,7 +11,7 @@
     "check": "bun run lint && bun run typecheck && bun run contract:check && bun scripts/contract-cases.ts --check && bun scripts/budgetark-cases.ts --check && bun run test && bun run test:bun",
     "lint": "biome check .",
     "format": "biome check --write .",
-    "typecheck": "tsc -p packages/tsconfig.json && tsc -p apps/api/tsconfig.json && tsc -p apps/web/tsconfig.json && tsc -p apps/desktop/tsconfig.json && tsc -p apps/desktop/tsconfig.web.json && tsc -p tests/tsconfig.json",
+    "typecheck": "tsc -p packages/tsconfig.json && tsc -p apps/api/tsconfig.json && tsc -p apps/web/tsconfig.json && tsc -p apps/desktop/tsconfig.json && tsc -p apps/desktop/tsconfig.web.json && tsc -p apps/portal/tsconfig.json && tsc -p apps/portal/tsconfig.web.json && tsc -p apps/portal/tsconfig.tools.json && tsc -p tests/tsconfig.json",
     "test": "vitest run",
     "test:bun": "bun test",
     "dev:api": "bun --watch apps/api/src/server.ts",
@@ -33,6 +33,11 @@
     "budgetark:cases": "bun scripts/budgetark-cases.ts",
     "wasm:parity": "scripts/wasm-parity.sh",
     "wasm:web": "scripts/wasm-web.sh",
+    "portal:build": "bun apps/portal/scripts/build.ts",
+    "portal:dev": "bun run portal:build && bun run --cwd apps/portal wrangler dev --local --local-protocol https",
+    "portal:bootstrap": "bun apps/portal/scripts/bootstrap.ts",
+    "portal:test": "vitest run --config vitest.portal.config.ts",
+    "portal:e2e": "node apps/portal/e2e/portal-e2e.mjs",
     "rust:check": "bun run build:desktop && cargo fmt --all --check && cargo clippy --workspace --all-targets --locked -- -D warnings && cargo test --workspace --locked && cargo deny --locked check"
   },
   "devDependencies": {

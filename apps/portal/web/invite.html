@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="da">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="referrer" content="no-referrer" />
+    <title>Invitation · Omnie Project</title>
+    <link rel="stylesheet" href="/_portal/signin.css" />
+    <link rel="icon" href="/_portal/omnie.webp" type="image/webp" />
+  </head>
+  <body data-mode="invite">
+    <main>
+      <img src="/_portal/omnie.webp" alt="" width="64" height="64" />
+      <h1 data-i18n="invite.title">Opret din adgangsnøgle</h1>
+      <p data-i18n="invite.lead">Din administrator har inviteret dig. Skriv dit navn, og opret en adgangsnøgle på denne enhed.</p>
+      <form id="invite-form">
+        <label for="display-name" data-i18n="invite.name">Dit navn</label>
+        <input id="display-name" name="display-name" type="text" autocomplete="name" maxlength="100" required />
+        <button id="register-button" type="submit" data-i18n="invite.button">Opret adgangsnøgle</button>
+      </form>
+      <p id="message" role="alert" hidden></p>
+    </main>
+    <script type="module" src="/_portal/signin.js"></script>
+  </body>
+</html>
