@@ -2558,7 +2558,7 @@ dependencies = [
 
 [[package]]
 name = "omnie-ai"
-version = "0.13.0"
+version = "0.14.0"
 dependencies = [
  "apple-native-keyring-store",
  "keyring-core",
@@ -2576,7 +2576,7 @@ dependencies = [
 
 [[package]]
 name = "omnie-connect"
-version = "0.13.0"
+version = "0.14.0"
 dependencies = [
  "omnie-core",
  "reqwest",
@@ -2588,7 +2588,7 @@ dependencies = [
 
 [[package]]
 name = "omnie-core"
-version = "0.13.0"
+version = "0.14.0"
 dependencies = [
  "proptest",
  "serde",
@@ -2598,7 +2598,7 @@ dependencies = [
 
 [[package]]
 name = "omnie-desktop"
-version = "0.13.0"
+version = "0.14.0"
 dependencies = [
  "cap",
  "dirs",
@@ -2621,7 +2621,7 @@ dependencies = [
 
 [[package]]
 name = "omnie-files"
-version = "0.13.0"
+version = "0.14.0"
 dependencies = [
  "calamine",
  "cfb 0.16.0",
@@ -2639,7 +2639,7 @@ dependencies = [
 
 [[package]]
 name = "omnie-local"
-version = "0.13.0"
+version = "0.14.0"
 dependencies = [
  "omnie-core",
  "serde",
@@ -2648,7 +2648,7 @@ dependencies = [
 
 [[package]]
 name = "omnie-wasm"
-version = "0.13.0"
+version = "0.14.0"
 dependencies = [
  "cfb 0.16.0",
  "omnie-core",
@@ -2662,7 +2662,7 @@ dependencies = [
 
 [[package]]
 name = "omnie-workspace"
-version = "0.13.0"
+version = "0.14.0"
 dependencies = [
  "omnie-connect",
  "omnie-core",

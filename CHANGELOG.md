@@ -6,6 +6,29 @@ repository on GitHub starts its own numbering.
 
 ## Unreleased
 
+## 0.14.0 (2026-12-12)
+
+- **Hvor ender vi? names what the forecast leaves out (FIN-004):** the expected result counts the approved revenue, the
+  contract and every signed change, whether it is invoiced or booked in e-conomic yet or not; a change the Budgetark marks
+  unsigned counts only once it is signed. Hvorfor now says so where it applies ("Ikke medregnet: 2 ikke underskrevne
+  ændringer på i alt 50.000,50 kr."), and "Sådan laves prognosen" states the rule. The Betalingsplan's change orders carry
+  no signature and are not added to the revenue, which would count a signed change twice. No figure changes.
+- **Export in the web build (ADR-0009 W2d):** the browser version offers Eksportér, as the desktop does. An Excel workbook
+  is written by the desktop's own writer, built to WebAssembly (`omnie-wasm` `write_workbook`), byte for byte the same as
+  the native writer in the parity run; a CSV file carries the byte-order mark Excel needs. It is saved with the browser's
+  save dialog where it has one; otherwise it is downloaded, and the page says "Hentet som …", since the browser names and
+  places the file. The desktop's file-name rule, its 16 MiB cap and its error codes hold. The save code loads only when
+  something is saved; the web first screen stays within its 200 kB budget.
+- **The Connect pass-through in the portal, running locally (ADR-0009 W5):** the portal's Worker forwards a signed-in
+  person's e-conomic reads to Omnie Connect at `/connect/v1/…`, with the organization's own token, which never reaches the
+  browser. Only the five read routes and the two connect-session routes pass, each matched exactly, with the query rebuilt;
+  Connect gets the token, the session's organization and Accept, and nothing of the page's request; no redirect is
+  followed and nothing is cached or stored. Each organization's `omnie-pt-` token is kept encrypted (AES-256-GCM, bound to
+  the organization and the key's ID). Connecting e-conomic needs an integration or organization administrator signed in
+  within 5 minutes; reads are limited to 60 per organization per minute. It is not deployed (W7), and the web build doesn't
+  use it yet (W5b).
+- **Open source:** Omnie Project is public at github.com/amiriteorg/omnieproject under the MIT licence (Copyright Amirite);
+  the name and the octopus icon are not licensed. `SECURITY.md` says how to report a vulnerability privately.
 - **The portal's sign-in Worker, running locally (ADR-0009 W3, ID-001):** `apps/portal` is a Cloudflare Worker that serves
   the built web app only to a signed-in session and owns sign-in with passkeys (WebAuthn: discoverable credentials, user
   verification required, no attestation). Organizations and their first administrator are made by
