@@ -34,7 +34,9 @@ const EN = {
     errors: {
       "not-in-web": "That can't be done in the web version yet. Use the desktop app instead.",
       "signed-out": "You have been signed out. Sign in again, then try again.",
-      "organization-changed": "You switched organization in another tab. Reload the page so the pairing is for the right organization.",
+      "organization-changed": "You switched organization in another tab. Reload the page so it applies to the right organization.",
+      "economic-not-connected":
+        "e-conomic isn't connected for the organization yet. An administrator connects it under Settings → Omnie Connect.",
       "no-folder-picker": "This browser can't choose a folder. Add the files instead.",
       "storage-full":
         "This browser has no room left for the page's files. Free some space on this computer, or clear the browser's storage for other sites, then try again.",
@@ -1126,6 +1128,8 @@ const EN = {
     sizeUnknown: "?",
   },
   portal: {
+    reading: "Reading whether e-conomic is connected …",
+    unknown: "Whether e-conomic is connected couldn't be read. Reload the page shortly.",
     connectedSince: "e-conomic is connected for {org} through the portal. The token was saved {date}.",
     notConnected: "e-conomic isn't connected for {org} yet.",
     askAdmin: "An administrator of the organization connects e-conomic.",
@@ -1155,6 +1159,7 @@ const EN = {
       "source-unavailable": "Omnie Connect can't start a connection right now. Try again shortly.",
       "signed-out": "You have been signed out. Sign in again.",
       network: "The portal couldn't be reached. Check the internet connection, and try again.",
+      "organization-changed": "You switched organization in another tab. Reload the page.",
       unexpected: "Something unexpected went wrong. Try again.",
     },
   },

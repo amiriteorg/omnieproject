@@ -206,6 +206,31 @@ async function boundedBody(response: Response, signal: AbortSignal): Promise<Uin
   return out;
 }
 
+/** Connect's error codes (packages/connect-client contract.ts `ErrorCode`). */
+const CONNECT_CODES: ReadonlySet<string> = new Set([
+  "unauthorized",
+  "not_found",
+  "bad_request",
+  "capability_missing",
+  "needs_reconnect",
+  "source_unavailable",
+  "rate_limited",
+  "internal",
+]);
+
+/** The code of Connect's error answer, where the body is one (`{"error": {"code": …, "message": …}}`); null otherwise. */
+function connectErrorCode(bytes: Uint8Array): string | null {
+  try {
+    const body = JSON.parse(new TextDecoder("utf-8", { fatal: true, ignoreBOM: false }).decode(bytes)) as {
+      error?: { code?: unknown; message?: unknown };
+    };
+    const code = body?.error?.code;
+    return typeof code === "string" && CONNECT_CODES.has(code) && typeof body.error?.message === "string" ? code : null;
+  } catch {
+    return null;
+  }
+}
+
 /** GET or POST `/connect/v1/…` for a signed-in session (W5 plan, "What the Worker does with a request"). */
 export async function connectForward(ctx: Ctx): Promise<Response> {
   const { session, deps, request } = ctx;
@@ -227,7 +252,9 @@ export async function connectForward(ctx: Ctx): Promise<Response> {
       log(deps, "connect_forward", { ...at, route, result: "refused" });
       return forbidden();
     }
-    if (deps.now() - session.signedInAt > LIMITS.reauthMs) {
+    // Starting a connect session needs a recent sign-in; asking how one is going changes nothing, and takes longer than
+    // five minutes when the person approves in e-conomic at their own pace, so it needs the role only.
+    if (route === "connect-session-create" && deps.now() - session.signedInAt > LIMITS.reauthMs) {
       log(deps, "connect_forward", { ...at, route, result: "refused" });
       return json({ error: "reauthentication_required" }, 403);
     }
@@ -298,12 +325,21 @@ export async function connectForward(ctx: Ctx): Promise<Response> {
   }
   // 5. The answer, built fresh.
   const sessions = route === "connect-session-create" || route === "connect-session-status";
-  if (status === 401 || status === 403) {
+  // Connect's own error answer (contract.ts ErrorBody), where the body is one: its code says what it is, whatever the
+  // status Connect sent it with (needs_reconnect, capability_missing).
+  const connectCode = bytes === null ? null : connectErrorCode(bytes);
+  if ((status === 401 || status === 403) && (connectCode === null || connectCode === "unauthorized")) {
     // The stored token is revoked or wrong; the person is still signed in.
     log(deps, "connect_forward", { ...at, route, result: "failed", status });
     return badGateway("connect_unavailable");
   }
-  const passes = status === 200 || status === 400 || status === 404 || status === 429 || (sessions && status === 503);
+  const passes =
+    status === 200 ||
+    status === 400 ||
+    status === 404 ||
+    status === 429 ||
+    (sessions && status === 503) ||
+    ((status === 403 || status === 409 || status === 503) && connectCode !== null);
   if (!passes) {
     log(deps, "connect_forward", { ...at, route, result: "failed", status });
     return new Response(null, { status: 502 });

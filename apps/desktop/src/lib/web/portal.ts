@@ -51,7 +51,12 @@ function codeOf(status: number, body: unknown): string {
   return "unexpected";
 }
 
-async function call(fetcher: Fetch, url: string, init: RequestInit = {}): Promise<unknown> {
+/** A request to the portal: its answer's body, and the organization a pass-through answer says it is for. */
+async function request(
+  fetcher: Fetch,
+  url: string,
+  init: RequestInit = {},
+): Promise<{ readonly body: unknown; readonly org: string | null }> {
   let response: Response;
   try {
     response = await fetcher(url, { ...base, ...init });
@@ -65,8 +70,16 @@ async function call(fetcher: Fetch, url: string, init: RequestInit = {}): Promis
   } catch {
     body = null;
   }
-  if (response.status >= 200 && response.status < 300) return body;
+  if (response.status >= 200 && response.status < 300) return { body, org: response.headers.get("omnie-organization") };
   throw codeOf(response.status, body);
+}
+
+const call = async (fetcher: Fetch, url: string, init: RequestInit = {}): Promise<unknown> => (await request(fetcher, url, init)).body;
+
+/** A connect-session answer must be for the organization the page shows: the portal answers for the session's active one,
+ * which another tab may have switched. */
+function forOrganization(answer: { readonly org: string | null }, orgId: string): void {
+  if (answer.org !== orgId) throw "organization-changed";
 }
 
 /** The signed-in person, or null where the page isn't served by the portal (or no one is signed in). */
@@ -112,21 +125,25 @@ export async function removeToken(orgId: string, fetcher: Fetch = fetch): Promis
 
 /** Starts connecting e-conomic: the connect session's ID and the link to Connect's page, which the person opens. The
  * portal has checked the link is on Connect's own https origin; it is checked here to be https again, and never kept. */
-export async function startConnecting(fetcher: Fetch = fetch): Promise<{ readonly id: string; readonly url: string }> {
-  const body = (await call(fetcher, "/connect/v1/connect-sessions", {
+export async function startConnecting(orgId: string, fetcher: Fetch = fetch): Promise<{ readonly id: string; readonly url: string }> {
+  const answer = await request(fetcher, "/connect/v1/connect-sessions", {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: "{}",
-  })) as { id?: unknown; url?: unknown } | null;
+  });
+  forOrganization(answer, orgId);
+  const body = answer.body as { id?: unknown; url?: unknown } | null;
   const id = body?.id;
   const url = body?.url;
   if (typeof id !== "string" || !SESSION_ID.test(id) || typeof url !== "string" || !url.startsWith("https://")) throw "unexpected";
   return { id, url };
 }
 
-export async function connectingStatus(id: string, fetcher: Fetch = fetch): Promise<Connecting> {
+export async function connectingStatus(id: string, orgId: string, fetcher: Fetch = fetch): Promise<Connecting> {
   if (!SESSION_ID.test(id)) throw "invalid-request";
-  const body = (await call(fetcher, `/connect/v1/connect-sessions/${id}`)) as Partial<Connecting> | null;
+  const answer = await request(fetcher, `/connect/v1/connect-sessions/${id}`);
+  forOrganization(answer, orgId);
+  const body = answer.body as Partial<Connecting> | null;
   const status = body?.status;
   if (status !== "pending" && status !== "connected" && status !== "expired" && status !== "failed") throw "unexpected";
   return {
@@ -139,4 +156,71 @@ export async function connectingStatus(id: string, fetcher: Fetch = fetch): Prom
 /** Signs out, so the portal's sign-in page asks for the passkey again: the way to a recent sign-in. */
 export async function signOut(fetcher: Fetch = fetch): Promise<void> {
   await call(fetcher, "/api/session/signout", { method: "POST" });
+}
+
+/** Codes worth asking again for: the way to the portal, or the portal or Connect busy for a moment (as the desktop's
+ * connect card retries, views/connect.tsx). */
+const TRANSIENT: ReadonlySet<string> = new Set(["network", "rate-limited", "unexpected", "source-unavailable"]);
+
+export interface FollowerDeps {
+  readonly status: (id: string) => Promise<Connecting>;
+  /** Runs `work` after `ms`; answers how to cancel it. */
+  readonly schedule: (work: () => void, ms: number) => () => void;
+  /** A pending answer, then the last one: connected, failed, or expired (also when asked for longer than a link lives). */
+  readonly onStatus: (status: Connecting) => void;
+  /** Why it stopped, where it wasn't decided: a code that asking again won't change. */
+  readonly onError: (code: string) => void;
+}
+
+/**
+ * Follows a connect session until the portal decides it: every `waitMs` while pending, a transient failure asked again
+ * after a longer wait (up to `maxWaitMs`), at most `maxAsks` times in all, which is longer than a link lives; never by this
+ * page's clock, which may be ahead of the portal's. Only the newest `start` counts: an answer for an older round, or after
+ * `stop`, is dropped.
+ */
+export function follower(deps: FollowerDeps, { waitMs = 3000, maxAsks = 400, maxWaitMs = 30_000 } = {}) {
+  let round = 0;
+  let cancel: (() => void) | null = null;
+  const stop = () => {
+    round += 1;
+    cancel?.();
+    cancel = null;
+  };
+  const start = (id: string) => {
+    stop();
+    const mine = round;
+    let left = maxAsks;
+    let failures = 0;
+    const ask = (delay: number) => {
+      cancel = deps.schedule(() => {
+        left -= 1;
+        deps.status(id).then(
+          (s) => {
+            if (mine !== round) return;
+            failures = 0;
+            if (s.status === "pending" && left > 0) {
+              deps.onStatus(s);
+              ask(waitMs);
+            } else {
+              cancel = null;
+              deps.onStatus(s.status === "pending" ? { ...s, status: "expired" } : s);
+            }
+          },
+          (e: unknown) => {
+            if (mine !== round) return;
+            const code = typeof e === "string" ? e : "unexpected";
+            if (TRANSIENT.has(code) && left > 0) {
+              failures += 1;
+              ask(Math.min(waitMs * 2 ** failures, maxWaitMs));
+            } else {
+              cancel = null;
+              deps.onError(code);
+            }
+          },
+        );
+      }, delay);
+    };
+    ask(waitMs);
+  };
+  return { start, stop };
 }

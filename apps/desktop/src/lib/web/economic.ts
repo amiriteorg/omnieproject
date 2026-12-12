@@ -111,6 +111,17 @@ export interface LiveFields {
   readonly totals: unknown;
 }
 
+/** The portal's own 409, `{"error": "not_connected"}`: the organization has no Connect token. Connect's own 409 (its
+ * `needs_reconnect`) is an error body the module reads, never this. */
+function notConnected(answer: Answered): boolean {
+  if (answer.status !== 409) return false;
+  try {
+    return (JSON.parse(answer.body) as { error?: unknown }).error === "not_connected";
+  } catch {
+    return false;
+  }
+}
+
 const parse = (text: string): Record<string, unknown> => {
   const value: unknown = JSON.parse(text);
   if (typeof value !== "object" || value === null || Array.isArray(value)) throw "unexpected";
@@ -151,7 +162,7 @@ export async function readLive(
     const connections = await read("connections");
     // The worker's to say: the session has ended, or the organization has no token yet. Nothing else is read.
     if (connections.status === 401) return { liveProblem: "signed-out" };
-    if (connections.status === 409) return { liveProblem: "not-connected" };
+    if (notConnected(connections)) return { liveProblem: "not-connected" };
     const toRead = parse(await deps.call((g) => g.connections_to_read(JSON.stringify(connections))));
     const projects: Record<string, Answered> = {};
     if (Array.isArray(toRead.ok)) {
@@ -282,7 +293,8 @@ const FROM = "2000-01-01";
 /**
  * A paired project's own figures (the desktop's `economic_project`): its costs by cost type and its net invoicing, from
  * the first day to `to`, read now through the portal, for `orgId` only, and built by the module as the desktop builds them.
- * Rejects with the desktop's codes, or "signed-out", "economic-not-set-up" (no token) and "organization-changed".
+ * Rejects with the desktop's codes, or "signed-out", "economic-not-connected" (the organization has no token in the
+ * portal) and "organization-changed".
  */
 export async function readProject(deps: EconomicDeps, orgId: string, paired: Paired, to: string): Promise<unknown> {
   const base = `connections/${encodeURIComponent(paired.connectionId)}/projects/${encodeURIComponent(paired.sourceProjectId)}`;
@@ -291,7 +303,7 @@ export async function readProject(deps: EconomicDeps, orgId: string, paired: Pai
   for (const got of [costs, invoiced]) {
     if (got.org !== null && got.org !== orgId) throw "organization-changed";
     if (got.answer.status === 401) throw "signed-out";
-    if (got.answer.status === 409) throw "economic-not-set-up";
+    if (notConnected(got.answer)) throw "economic-not-connected";
   }
   const input = { ...paired, to, costs: costs.answer, invoiced: invoiced.answer, nowMs: deps.now() };
   const answer = parse(await deps.call((g) => g.economic_project(JSON.stringify(input))));

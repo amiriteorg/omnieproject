@@ -39,7 +39,9 @@ organization, checked in the Worker.
 | `POST connect-sessions` | Starts connecting e-conomic. Connect answers `{id, url, expiresAt}`, and the page opens `url` (e-conomic's grant page) |
 | `GET connect-sessions/{session}` | The status of that connecting |
 
-- **Checks:** these also need W3's same-origin rule, and a passkey sign-in in the last 5 minutes.
+- **Checks:** these also need W3's same-origin rule; starting one (`POST`) needs a passkey sign-in in the last 5 minutes.
+  Asking how one is going (`GET`) changes nothing and takes longer than 5 minutes when the person approves at their own
+  pace, so it needs the role only (W5b review).
   - This plan adds the recent-sign-in rule. It isn't yet in ADR-0009 §4, and is added there with this plan.
   - W3 (`apps/portal`, PR #2) provides it in its session and admin modules.
 - **Disconnecting** has no Connect call. It's a portal route under W3's `/api` (not under `/connect/v1`) that deletes
@@ -90,9 +92,12 @@ organization, checked in the Worker.
    - **Body:** read to a cap of 1 MiB and parsed as JSON; anything else is 502.
    - **Status:**
      - Connect's 200, 400, 404 and 429 pass through with their body; on `connect-sessions`, 503
-       (`source_unavailable`: connecting isn't open on this Connect) does too.
+       (`source_unavailable`: connecting isn't open on this Connect) does too. So does any 403, 409 or 503 whose body is
+       Connect's own error answer (`{"error": {"code", "message"}}`, contract.ts), whatever status Connect sends its
+       `needs_reconnect` or `capability_missing` with (W5b review).
      - Connect's 401 and 403 mean the stored token is revoked or wrong, not that the person is signed out. They
-       become 502 `connect_unavailable`, logged without the token.
+       become 502 `connect_unavailable`, logged without the token: Connect's own `unauthorized`, or a 401 or 403 that
+       isn't Connect's error answer.
      - Any other status becomes 502.
    - **The `connect-sessions` answer:** its `url` must be https on Connect's own origin, or the Worker answers 502.
      The `url` carries a secret: it's never logged or stored.

@@ -1443,7 +1443,7 @@ async function child(url, fixtures) {
     const org = "7c1e2f4a-0b3d-4e5f-8a9b-1c2d3e4f5a6b";
     const token = `omnie-pt-${"Q".repeat(43)}`;
     const portal = { role: "organization-admin", stored: false, reauth: true, puts: [], deletes: 0, polls: 0 };
-    // The refusals this section asks for (403, 404, 409) are logged by some browsers as failed loads; those, only from here,
+    // The refusals this section asks for (403, 409) are logged by some browsers as failed loads; those, only from here,
     // are taken off the page's problems at the end.
     const problemsFrom = problems.length;
     await context.route(`${url}api/**`, (route) => {
@@ -1530,6 +1530,9 @@ async function child(url, fixtures) {
       "where the portal wants a recent sign-in, the page says so and offers to sign in again",
       (await shows("Log ind igen for at fortsætte")) && (await page.getByRole("button", { name: "Log ind igen" }).count()) === 1,
     );
+    // The token left the field with the refusal, as it does after every outcome: it is pasted again.
+    check("and the token isn't left in the field after the refusal", (await field.inputValue()) === "");
+    await field.fill(token);
     await page.getByRole("button", { name: "Gem nøglen" }).click();
     const saved = await shows("Nøglen er gemt.");
     check(
@@ -1537,6 +1540,7 @@ async function child(url, fixtures) {
       saved &&
         JSON.parse(portal.puts.at(-1) ?? "{}").token === token &&
         (await field.inputValue()) === "" &&
+        !(await field.getAttribute("value"))?.includes("omnie-pt-") &&
         (await shows("e-conomic er forbundet for Testorg gennem portalen")),
     );
     const traces = await page.evaluate(async (t) => {
@@ -1591,7 +1595,7 @@ async function child(url, fixtures) {
     // And a request the page's reload cut short in this section (the page's own /api/session, still in flight), which a
     // reload in the middle of reading is.
     const refusals = (p) =>
-      /Failed to load resource: the server responded with a status of (403|404|409)\b/.test(p) ||
+      /Failed to load resource: the server responded with a status of (403|409)\b/.test(p) ||
       p === `page request: ${url}api/session net::ERR_ABORTED`;
     const during = problems.splice(problemsFrom);
     problems.push(...during.filter((p) => !refusals(p)));

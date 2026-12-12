@@ -174,12 +174,23 @@ describe("readLive", () => {
       [401, "signed-out"],
       [409, "not-connected"],
     ] as const) {
-      const p = portal({ "/connect/v1/connections": () => json({ error: "x" }, status, status === 401 ? null : ORG) });
+      const body = status === 401 ? { error: "unauthorized" } : { error: "not_connected" };
+      const p = portal({ "/connect/v1/connections": () => json(body, status, status === 401 ? null : ORG) });
       const g = glue({});
       expect(await readLive(deps(p.fetch, g.call), store().s, ORG, plans, null)).toEqual({ liveProblem: problem });
       expect(p.asked).toHaveLength(1);
       expect(g.given).toEqual({});
     }
+  });
+
+  it("says not-connected only for the portal's own 409; Connect's needs_reconnect goes to the module", async () => {
+    const p = portal({ "/connect/v1/connections": () => json({ error: { code: "needs_reconnect", message: "x" } }, 409) });
+    const g = glue({
+      connections_to_read: () => ({ readProblem: "unavailable" }),
+      live: () => ({ ...liveAnswer, readProblem: "unavailable" }),
+    });
+    await readLive(deps(p.fetch, g.call), store().s, ORG, plans, null);
+    expect(JSON.parse(g.given.connections_to_read?.[0] ?? "{}").status).toBe(409);
   });
 
   it("passes a failed request to the module as a 502, which it reads as e-conomic unavailable", async () => {
@@ -373,7 +384,7 @@ describe("readProject", () => {
     await expect(readProject(deps(p.fetch, refused.call), ORG, paired, "2026-12-12")).rejects.toBe("economic-needs-reconnect");
     for (const [answer, code] of [
       [() => json({ error: "unauthorized" }, 401, null), "signed-out"],
-      [() => json({ error: "not_connected" }, 409), "economic-not-set-up"],
+      [() => json({ error: "not_connected" }, 409), "economic-not-connected"],
       [() => json({}, 200, OTHER), "organization-changed"],
     ] as const) {
       const q = portal({ [`${base}/cost-totals${query}`]: answer, [`${base}/invoiced${query}`]: () => json({}) });

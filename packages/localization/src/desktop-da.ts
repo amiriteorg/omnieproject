@@ -32,8 +32,9 @@ export const desktopDa: DesktopUi = {
     errors: {
       "not-in-web": "Det kan webudgaven ikke endnu. Brug skrivebordsappen til det.",
       "signed-out": "Du er blevet logget ud. Log ind igen, og prøv så igen.",
-      "organization-changed":
-        "Du har skiftet organisation i en anden fane. Indlæs siden igen, så parringen gælder den rigtige organisation.",
+      "organization-changed": "Du har skiftet organisation i en anden fane. Indlæs siden igen, så det gælder den rigtige organisation.",
+      "economic-not-connected":
+        "e-conomic er ikke forbundet for organisationen endnu. En administrator forbinder det under Indstillinger → Omnie Connect.",
       "no-folder-picker": "Denne browser kan ikke vælge en mappe. Tilføj filerne i stedet.",
       "storage-full":
         "Denne browser har ikke mere plads til sidens filer. Frigør plads på computeren, eller ryd browserens lager for andre sider, og prøv igen.",
@@ -1119,6 +1120,8 @@ export const desktopDa: DesktopUi = {
     sizeUnknown: "?",
   },
   portal: {
+    reading: "Læser, om e-conomic er forbundet …",
+    unknown: "Det kunne ikke læses, om e-conomic er forbundet. Indlæs siden igen om lidt.",
     connectedSince: "e-conomic er forbundet for {org} gennem portalen. Nøglen blev gemt {date}.",
     notConnected: "e-conomic er ikke forbundet for {org} endnu.",
     askAdmin: "En administrator i organisationen forbinder e-conomic.",
@@ -1148,6 +1151,7 @@ export const desktopDa: DesktopUi = {
       "source-unavailable": "Omnie Connect kan ikke starte en forbindelse lige nu. Prøv igen om lidt.",
       "signed-out": "Du er blevet logget ud. Log ind igen.",
       network: "Portalen kunne ikke nås. Tjek internetforbindelsen, og prøv igen.",
+      "organization-changed": "Du har skiftet organisation i en anden fane. Indlæs siden igen.",
       unexpected: "Noget uventet gik galt. Prøv igen.",
     },
   },
