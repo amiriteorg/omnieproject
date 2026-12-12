@@ -4,84 +4,22 @@
 //! MCP: the AI's context is built from the list's rows, and this never joins them.
 
 use omnie_connect::{ConnectError, ConnectErrorCode};
-use omnie_core::contract::{Currency, ProjectCostTotals, ProjectInvoiced};
+use omnie_core::contract::{ProjectCostTotals, ProjectInvoiced};
 use omnie_core::time::BusinessDate;
-use serde::Serialize;
 use tauri::State;
 
 use crate::AppState;
 use crate::commands::live_client;
 
-/// The first day asked about: before any project e-conomic holds, so the sums are the project's to date.
-const FROM: &str = "2000-01-01";
+// The page's figures are built in omnie-core (ADR-0009 W5b), so the web build builds them the same way.
+pub(crate) use omnie_core::project_figures::{CostLineJson, EconomicProjectJson, FROM};
 
-#[derive(Debug, Clone, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub(crate) struct CostLineJson {
-    pub number: Option<String>,
-    pub name: Option<String>,
-    pub amount: String,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub(crate) struct EconomicProjectJson {
-    pub from: String,
-    pub to: String,
-    pub currency: Currency,
-    /// What it has cost, by cost type, in the order e-conomic gives them; the total is e-conomic's own. None where the
-    /// connection can't answer cost totals (Connect's capability_missing).
-    pub lines: Option<Vec<CostLineJson>>,
-    pub total: Option<String>,
-    /// Net invoiced and in how many invoices; None where the connection can't answer it.
-    pub net_invoiced: Option<String>,
-    pub invoice_count: Option<u64>,
-    /// When e-conomic was read: the earlier of the answers.
-    pub retrieved_at: String,
-}
-
-/// The answers as the page shows them: either may be missing where the connection can't give it, not both. Both
-/// must be about the same currency, as the page adds nothing up.
+/// The answers as the page shows them (omnie_core::project_figures::project_json).
 pub(crate) fn project_json(
     costs: Option<&ProjectCostTotals>,
     invoiced: Option<&ProjectInvoiced>,
 ) -> Result<EconomicProjectJson, String> {
-    let (period, currency, retrieved_at) = match (costs, invoiced) {
-        (None, None) => return Err("economic-capability-missing".into()),
-        (Some(c), Some(i)) => {
-            // Both about the same money and the same days, or not shown together.
-            if c.currency != i.currency || c.period != i.period {
-                return Err("economic-unavailable".into());
-            }
-            let at = if c.retrieved_at.unix_ms() <= i.retrieved_at.unix_ms() {
-                &c.retrieved_at
-            } else {
-                &i.retrieved_at
-            };
-            (&c.period, c.currency, at)
-        }
-        (Some(c), None) => (&c.period, c.currency, &c.retrieved_at),
-        (None, Some(i)) => (&i.period, i.currency, &i.retrieved_at),
-    };
-    Ok(EconomicProjectJson {
-        from: period.from.as_str().to_owned(),
-        to: period.to.as_str().to_owned(),
-        currency,
-        lines: costs.map(|c| {
-            c.lines
-                .iter()
-                .map(|l| CostLineJson {
-                    number: l.cost_type_number.as_ref().map(|n| n.as_str().to_owned()),
-                    name: l.cost_type_name.as_ref().map(|n| n.as_str().to_owned()),
-                    amount: l.amount.to_string(),
-                })
-                .collect()
-        }),
-        total: costs.map(|c| c.total.to_string()),
-        net_invoiced: invoiced.map(|i| i.net_invoiced.to_string()),
-        invoice_count: invoiced.map(|i| i.invoice_count.get()),
-        retrieved_at: retrieved_at.as_str().to_owned(),
-    })
+    omnie_core::project_figures::project_json(costs, invoiced).map_err(str::to_owned)
 }
 
 /// One read's answer: what it gave, nothing where the connection can't give it, or why it failed.
@@ -150,6 +88,30 @@ fn combine(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use omnie_core::contract::{Currency, ErrorCode};
+
+    // The web build says a project's read failure with omnie_core::project_figures::code_of, from Connect's own error code;
+    // the desktop with read_code, from its client's. For every code Connect answers, the two say the same.
+    #[test]
+    fn the_web_build_says_each_connect_error_as_the_desktop_does() {
+        for code in [
+            ErrorCode::Unauthorized,
+            ErrorCode::NotFound,
+            ErrorCode::BadRequest,
+            ErrorCode::CapabilityMissing,
+            ErrorCode::NeedsReconnect,
+            ErrorCode::SourceUnavailable,
+            ErrorCode::RateLimited,
+            ErrorCode::Internal,
+        ] {
+            let desktop = read_code(&ConnectError {
+                code: code.clone().into(),
+                status: Some(400),
+                retry_after_seconds: None,
+            });
+            assert_eq!(omnie_core::project_figures::code_of(&code), desktop, "{code:?}");
+        }
+    }
 
     fn costs(currency: &str, at: &str) -> ProjectCostTotals {
         serde_json::from_value(serde_json::json!({

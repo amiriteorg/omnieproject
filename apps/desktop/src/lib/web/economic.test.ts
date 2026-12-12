@@ -5,10 +5,12 @@ import {
   type EconomicDeps,
   type EconomicGlue,
   type PairingsStore,
+  pairedRows,
   pairingChangeOf,
   pairingsFile,
   portalState,
   readLive,
+  readProject,
 } from "./economic.ts";
 
 // The worker's e-conomic reads (W5b), with a fake portal, a fake module and a pairings file in memory. The module's own
@@ -51,6 +53,7 @@ function glue(answers: Partial<Record<keyof EconomicGlue, (input: string) => unk
       live: record("live"),
       apply_by_number: record("apply_by_number"),
       pairings_change: record("pairings_change"),
+      economic_project: record("economic_project"),
     });
   };
   return { given, call };
@@ -341,5 +344,57 @@ describe("pairingsFile", () => {
   it("is the organization's own file, and refuses anything but an organization's ID", () => {
     expect(pairingsFile(ORG)).toBe(`pairings.${ORG}.json`);
     expect(() => pairingsFile("../x")).toThrow();
+  });
+});
+
+describe("readProject", () => {
+  const paired = { connectionId: "c 1", sourceProjectId: "p/2" };
+  const base = "/connect/v1/connections/c%201/projects/p%2F2";
+  const query = "?from=2000-01-01&to=2026-12-12";
+
+  it("asks for the project's cost totals and invoicing from the first day, and gives the module both answers", async () => {
+    const p = portal({ [`${base}/cost-totals${query}`]: () => json({ c: 1 }), [`${base}/invoiced${query}`]: () => json({ i: 1 }) });
+    const g = glue({ economic_project: () => ({ ok: { total: "1" } }) });
+    expect(await readProject(deps(p.fetch, g.call), ORG, paired, "2026-12-12")).toEqual({ total: "1" });
+    expect(p.asked.map((a) => a.url).sort()).toEqual([`${base}/cost-totals${query}`, `${base}/invoiced${query}`]);
+    const input = JSON.parse(g.given.economic_project?.[0] ?? "{}");
+    expect(input).toMatchObject({
+      connectionId: "c 1",
+      sourceProjectId: "p/2",
+      to: "2026-12-12",
+      costs: { status: 200 },
+      invoiced: { status: 200 },
+    });
+  });
+
+  it("rejects with the module's code, and says a 401, a 409 and another organization's answer itself", async () => {
+    const refused = glue({ economic_project: () => ({ error: "economic-needs-reconnect" }) });
+    const p = portal({ [`${base}/cost-totals${query}`]: () => json({}), [`${base}/invoiced${query}`]: () => json({}) });
+    await expect(readProject(deps(p.fetch, refused.call), ORG, paired, "2026-12-12")).rejects.toBe("economic-needs-reconnect");
+    for (const [answer, code] of [
+      [() => json({ error: "unauthorized" }, 401, null), "signed-out"],
+      [() => json({ error: "not_connected" }, 409), "economic-not-set-up"],
+      [() => json({}, 200, OTHER), "organization-changed"],
+    ] as const) {
+      const q = portal({ [`${base}/cost-totals${query}`]: answer, [`${base}/invoiced${query}`]: () => json({}) });
+      const g = glue({});
+      await expect(readProject(deps(q.fetch, g.call), ORG, paired, "2026-12-12")).rejects.toBe(code);
+      expect(g.given.economic_project).toBeUndefined();
+    }
+  });
+});
+
+describe("pairedRows", () => {
+  it("remembers each row's e-conomic project by its key, and only rows that have one", () => {
+    const rows = pairedRows([
+      { key: "plan:001", economic: { connectionId: "c", sourceProjectId: "p1" } },
+      { key: "plan:002", economic: null },
+      { key: "economic:c:p9", economic: { connectionId: "c", sourceProjectId: "p9" } },
+      { economic: { connectionId: "c", sourceProjectId: "p3" } },
+    ]);
+    expect([...rows.entries()]).toEqual([
+      ["plan:001", { connectionId: "c", sourceProjectId: "p1" }],
+      ["economic:c:p9", { connectionId: "c", sourceProjectId: "p9" }],
+    ]);
   });
 });

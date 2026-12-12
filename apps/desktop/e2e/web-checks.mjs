@@ -1248,7 +1248,7 @@ async function child(url, fixtures) {
           provider: "e-conomic",
           displayName: "Invented Byg ApS",
           status: "active",
-          capabilities: ["projects", "project-to-date"],
+          capabilities: ["projects", "project-to-date", "project-cost-totals", "project-invoiced"],
           currency: "DKK",
           connectedAt: "2026-11-01T09:30:00Z",
           lastSuccessfulReadAt: null,
@@ -1293,6 +1293,18 @@ async function child(url, fixtures) {
         return route.fulfill({ json: connections, headers: said });
       }
       if (path === "/connect/v1/connections/e-conomic-1/projects") return route.fulfill({ json: projects, headers: said });
+      // A project's own figures (W5b, economic_project): the question asked comes back in the answer.
+      const query = new URL(route.request().url()).searchParams;
+      const period = { from: query.get("from"), to: query.get("to") };
+      const about = { connectionId: "e-conomic-1", sourceProjectId: "p1", period, currency: "DKK", vat: "excl", retrievedAt };
+      if (path === "/connect/v1/connections/e-conomic-1/projects/p1/cost-totals") {
+        const lines = [{ costTypeNumber: "10", costTypeName: "Invented Materialer", amount: "424242.42" }];
+        const fingerprint = { entryCount: 1, highestEntryNumber: 7, sha256: "a".repeat(64) };
+        return route.fulfill({ json: { ...about, lines, total: "424242.42", fingerprint }, headers: said });
+      }
+      if (path === "/connect/v1/connections/e-conomic-1/projects/p1/invoiced") {
+        return route.fulfill({ json: { ...about, netInvoiced: "313131.31", invoiceCount: 3 }, headers: said });
+      }
       return route.fulfill({ status: 404, json: { error: "not_found" } });
     });
     await page.reload();
@@ -1314,9 +1326,31 @@ async function child(url, fixtures) {
       check("the Budgetark of the same number shows e-conomic's invoiced", body.includes("313.131"), body.match(/.{0,40}313.{0,20}/)?.[0]);
       check(
         "the worker asked the portal for the connections and the one connection's projects, nothing else",
-        JSON.stringify([...new Set(asked)]) === JSON.stringify(["/connect/v1/connections", "/connect/v1/connections/e-conomic-1/projects"]),
+        JSON.stringify([...new Set(asked)].slice(0, 2)) ===
+          JSON.stringify(["/connect/v1/connections", "/connect/v1/connections/e-conomic-1/projects"]),
         JSON.stringify(asked),
       );
+      // The paired project's own figures, read when the person asks on its page, by the desktop's rules in the module.
+      await page.getByText(good[0].plan.name).first().click();
+      await page.getByRole("button", { name: "Hent fra e-conomic" }).first().click();
+      const figures = await page
+        .getByText("Invented Materialer")
+        .first()
+        .waitFor({ timeout: 15_000 })
+        .then(
+          () => true,
+          () => false,
+        );
+      check(
+        "a paired project's page reads its costs by cost type and its invoicing when asked",
+        figures && (await page.locator("main").innerText()).includes("424.242"),
+      );
+      check(
+        "and asks the portal for exactly those two, from the first day to today",
+        asked.some((p) => p.endsWith("/projects/p1/cost-totals")) && asked.some((p) => p.endsWith("/projects/p1/invoiced")),
+        JSON.stringify(asked.slice(-2)),
+      );
+      await toList(page);
       const kept = await page.evaluate(async (orgId) => {
         const root = await navigator.storage.getDirectory();
         const files = {};
@@ -1356,7 +1390,7 @@ async function child(url, fixtures) {
       const everything = [...Object.values(kept.files), ...kept.databases].join("\n");
       check(
         "nothing of e-conomic's figures or names is kept in OPFS or IndexedDB",
-        !/424242|313131|777\.77|Invented (Paired|Unpaired) Vej|Invented Byg/.test(everything),
+        !/424242|313131|777\.77|Invented (Paired|Unpaired) Vej|Invented Byg|Invented Materialer/.test(everything),
       );
       check("and the Cache API holds nothing", kept.caches.length === 0, JSON.stringify(kept.caches));
       // The session ends, then the organization has no token: said in words, the Budgetarks still shown. The browser logs

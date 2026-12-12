@@ -12,6 +12,7 @@ export interface EconomicGlue {
   live(inputJson: string): string;
   apply_by_number(inputJson: string): string;
   pairings_change(inputJson: string): string;
+  economic_project(inputJson: string): string;
 }
 
 /** The organization's pairings file, under its Web Lock: read, write whole, and tell the other tabs. */
@@ -254,4 +255,47 @@ export async function changePairing(
     if (ok.outcome === "taken") return { outcome: "taken", holder: typeof ok.holder === "string" ? ok.holder : null };
     return change.link ? { outcome: "paired" } : null;
   });
+}
+
+/** A row of the list with its e-conomic project, as the worker remembers the last list (the desktop's `last_rows`). */
+export interface Paired {
+  readonly connectionId: string;
+  readonly sourceProjectId: string;
+}
+
+/** The paired e-conomic project of each row of a list, by the row's key: what `economic_project` may read. */
+export function pairedRows(projects: readonly unknown[]): Map<string, Paired> {
+  const rows = new Map<string, Paired>();
+  for (const row of projects) {
+    const r = row as { key?: unknown; economic?: { connectionId?: unknown; sourceProjectId?: unknown } | null };
+    const c = r.economic?.connectionId;
+    const p = r.economic?.sourceProjectId;
+    if (typeof r.key === "string" && typeof c === "string" && typeof p === "string")
+      rows.set(r.key, { connectionId: c, sourceProjectId: p });
+  }
+  return rows;
+}
+
+/** The first day asked about, as the desktop asks (omnie_core::project_figures::FROM). */
+const FROM = "2000-01-01";
+
+/**
+ * A paired project's own figures (the desktop's `economic_project`): its costs by cost type and its net invoicing, from
+ * the first day to `to`, read now through the portal, for `orgId` only, and built by the module as the desktop builds them.
+ * Rejects with the desktop's codes, or "signed-out", "economic-not-set-up" (no token) and "organization-changed".
+ */
+export async function readProject(deps: EconomicDeps, orgId: string, paired: Paired, to: string): Promise<unknown> {
+  const base = `connections/${encodeURIComponent(paired.connectionId)}/projects/${encodeURIComponent(paired.sourceProjectId)}`;
+  const query = `?from=${FROM}&to=${encodeURIComponent(to)}`;
+  const [costs, invoiced] = await Promise.all([answered(deps, `${base}/cost-totals${query}`), answered(deps, `${base}/invoiced${query}`)]);
+  for (const got of [costs, invoiced]) {
+    if (got.org !== null && got.org !== orgId) throw "organization-changed";
+    if (got.answer.status === 401) throw "signed-out";
+    if (got.answer.status === 409) throw "economic-not-set-up";
+  }
+  const input = { ...paired, to, costs: costs.answer, invoiced: invoiced.answer, nowMs: deps.now() };
+  const answer = parse(await deps.call((g) => g.economic_project(JSON.stringify(input))));
+  if (typeof answer.error === "string") throw answer.error;
+  if (!("ok" in answer)) throw "unexpected";
+  return answer.ok;
 }

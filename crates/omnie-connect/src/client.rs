@@ -511,15 +511,15 @@ async fn read_body(mut response: reqwest::Response) -> Result<Vec<u8>, ConnectEr
     }
 }
 
-/// A figure response must answer the question asked: the same connection, project and period.
+/// A figure response must answer the question asked: the same connection, project and period (the rule is
+/// omnie_core::project_figures::answers, shared with the web build).
 fn answers(
     got: (&omnie_core::contract::Id, &omnie_core::contract::Id, &Period),
     connection_id: &str,
     source_project_id: &str,
     asked: &Period,
 ) -> ConnectResult<()> {
-    let (connection, project, period) = got;
-    if connection.as_str() == connection_id && project.as_str() == source_project_id && period == asked {
+    if omnie_core::project_figures::answers(got, connection_id, source_project_id, asked) {
         Ok(())
     } else {
         Err(ConnectError::new(ConnectErrorCode::InvalidResponse, Some(200)))
