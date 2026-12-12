@@ -11,7 +11,7 @@ import {
 } from "./auth.ts";
 import { type Ctx, forbidden, notFound, unauthorized } from "./ctx.ts";
 import type { Deps, Env } from "./env.ts";
-import { secure } from "./headers.ts";
+import { IMMUTABLE_MARK, secure } from "./headers.ts";
 import { log, truncateIp } from "./log.ts";
 import { readSession } from "./session.ts";
 import { json } from "./util.ts";
@@ -52,7 +52,15 @@ async function route(request: Request, env: Env, deps: Deps, url: URL): Promise<
 
   const read = await readSession(request, env, deps);
   const ctx: Ctx = { request, env, deps, url, ip, session: read.session, cookies: read.setCookie ? [read.setCookie] : [] };
-  const response = await dispatch(ctx);
+  let response: Response;
+  try {
+    response = await dispatch(ctx);
+  } catch {
+    // A cookie already chosen (a rotation, a cleared session) is still sent with the error: the old ID may be gone already, and
+    // without the new one the person would be signed out. The error itself is not logged: it could carry a value from the request.
+    log(deps, "error", { result: "failed", ip });
+    response = json({ error: "internal" }, 500);
+  }
   if (ctx.cookies.length === 0) return response;
   const headers = new Headers(response.headers);
   for (const cookie of ctx.cookies) headers.append("set-cookie", cookie);
@@ -98,7 +106,7 @@ async function dispatch(ctx: Ctx): Promise<Response> {
     return notFound();
   }
   if (!read) return notFound();
-  return asset(ctx, path === "/" ? "/index.html" : path);
+  return asset(ctx, path === "/" ? "/index.html" : path, path.startsWith("/assets/") ? "immutable" : "file");
 }
 
 const decode = (part: string | undefined): string => {
@@ -129,12 +137,17 @@ function organizationRoute(
   return Promise.resolve(notFound());
 }
 
-/** A file of the built app (or of the sign-in page) from the assets binding. Paths with `..`, encoded dots or backslashes are refused. */
-async function asset(ctx: Ctx, path: string): Promise<Response> {
+/** A file of the built app (or of the sign-in page) from the assets binding. `serve` marks a file of the app, sent to a signed-in session. Paths with `..`, encoded dots or backslashes are refused. */
+async function asset(ctx: Ctx, path: string, serve?: "immutable" | "file"): Promise<Response> {
   if (/(^|\/)\.\.?(\/|$)|\\|%2e|%2f|%5c/i.test(path)) return notFound();
   const target = new URL(ctx.url);
   target.pathname = path;
   target.search = "";
   const response = await ctx.env.ASSETS.fetch(new Request(target, { method: ctx.request.method === "HEAD" ? "HEAD" : "GET" }));
-  return response.status === 200 ? response : notFound();
+  if (response.status !== 200) return notFound();
+  if (!serve) return response;
+  // Only here, for a real file served to a signed-in session, is the response marked (see secure()).
+  const headers = new Headers(response.headers);
+  headers.set(IMMUTABLE_MARK, serve);
+  return new Response(response.body, { status: 200, headers });
 }

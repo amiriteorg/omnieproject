@@ -5,6 +5,10 @@
   "main": "src/index.ts",
   "compatibility_date": "2026-12-01",
 
+  // No workers.dev address and no preview URLs: the portal answers only on its own hostname (W7), never on another one with another origin.
+  "workers_dev": false,
+  "preview_urls": false,
+
   // The built web app (apps/desktop/dist-web) and the sign-in page, copied together by `bun run portal:build` into .assets/.
   // run_worker_first: every request reaches the Worker, which serves a file only to a signed-in session (the sign-in page's own
   // files, under /_portal/, excepted). html_handling "none": the Worker maps paths itself.

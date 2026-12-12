@@ -19,6 +19,7 @@ const TEXT = {
     "error.registration_failed": "Adgangsnøglen kunne ikke oprettes. Prøv igen.",
     "error.cancelled": "Afbrudt. Prøv igen, når du er klar.",
     "error.unsupported": "Denne browser kan ikke bruge adgangsnøgler.",
+    "error.reauthentication_required": "Log ind igen for at fortsætte.",
     "error.generic": "Noget gik galt. Prøv igen.",
   },
   en: {
@@ -37,6 +38,7 @@ const TEXT = {
     "error.registration_failed": "The passkey couldn't be created. Try again.",
     "error.cancelled": "Cancelled. Try again when you're ready.",
     "error.unsupported": "This browser can't use passkeys.",
+    "error.reauthentication_required": "Sign in again to continue.",
     "error.generic": "Something went wrong. Try again.",
   },
 } as const;
@@ -76,6 +78,7 @@ function explain(data: ApiError, fallback: Key): string {
   if (data.error === "invitation_unavailable") return t("error.invitation_unavailable");
   if (data.error === "registration_failed") return t("error.registration_failed");
   if (data.error === "signin_failed") return t("error.signin_failed");
+  if (data.error === "reauthentication_required") return t("error.reauthentication_required");
   return t(fallback);
 }
 

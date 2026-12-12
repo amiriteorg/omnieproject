@@ -8,10 +8,10 @@ import {
 import { challengeOf, consumeChallenge, issueChallenge } from "./challenges.ts";
 import { LIMITS, type Role } from "./constants.ts";
 import { badRequest, type Ctx, forbidden, readJson, tooMany, unauthorized } from "./ctx.ts";
-import { clearFailures, failureWait, hit, recordFailure, sweep } from "./limits.ts";
+import { clearFailures, failureWait, hit, peekLimit, recordFailure, sweep } from "./limits.ts";
 import { log } from "./log.ts";
 import { clearedCookie, newSessionStatement, presentedSessionId, rotate } from "./session.ts";
-import { json, normalizeEmail, normalizeName, sha256Hex, toBase64Url, utf8 } from "./util.ts";
+import { json, normalizeName, sha256Hex, toBase64Url, utf8 } from "./util.ts";
 
 /** The user handle of a passkey is the user's ID (so a discoverable sign-in tells which person it is for). */
 const userHandle = (userId: string): Uint8Array<ArrayBuffer> => utf8(userId);
@@ -35,36 +35,24 @@ function storedCredential(row: CredentialRow) {
 
 // ---------------------------------------------------------------------------------------------------------------- sign-in
 
-/** POST /api/auth/options: the start of a sign-in. The answer is the same whether or not the address (if one is sent) belongs to anyone:
- * the credentials are discoverable, so the options never name any. The address only keys the limit of 5 starts per 10 minutes. */
+/** POST /api/auth/options: the start of a sign-in. The credentials are discoverable, so the options never name any and the answer is the
+ * same for every caller; no address is sent or kept. A start is refused from a /24 that has had 10 failed ceremonies in 10 minutes, or 20
+ * starts in 10 minutes. */
 export async function signInOptions(ctx: Ctx): Promise<Response> {
   const { env, deps } = ctx;
   const body = await readJson(ctx.request);
   if (!body) return badRequest();
   const now = deps.now();
-  const wait = await failureWait(env.DB, `fail:${ctx.ip}`, now);
-  if (wait > 0) {
+  const cap = LIMITS.failedCeremoniesPerIp;
+  const capped = await peekLimit(env.DB, `fail-cap:${ctx.ip}`, cap.limit, cap.windowMs, now);
+  if (capped > 0) {
     log(deps, "signin_start", { result: "limited", ip: ctx.ip });
-    return tooMany(wait);
+    return tooMany(capped);
   }
-  const limits = [await hit(env.DB, `signin-ip:${ctx.ip}`, LIMITS.signinStartsPerIp.limit, LIMITS.signinStartsPerIp.windowMs, now)];
-  if (body.email !== undefined && body.email !== "") {
-    const email = normalizeEmail(body.email);
-    if (!email) return badRequest("invalid_email");
-    limits.push(
-      await hit(
-        env.DB,
-        `signin:${await sha256Hex(email)}`,
-        LIMITS.signinStartsPerAddress.limit,
-        LIMITS.signinStartsPerAddress.windowMs,
-        now,
-      ),
-    );
-  }
-  const refused = limits.find((l) => !l.allowed);
-  if (refused) {
+  const starts = await hit(env.DB, `signin-ip:${ctx.ip}`, LIMITS.signinStartsPerIp.limit, LIMITS.signinStartsPerIp.windowMs, now);
+  if (!starts.allowed) {
     log(deps, "signin_start", { result: "limited", ip: ctx.ip });
-    return tooMany(refused.retryAfter);
+    return tooMany(starts.retryAfter);
   }
   await sweep(env.DB, now);
   const options = await generateAuthenticationOptions({ rpID: env.RP_ID, userVerification: "required" });
@@ -73,26 +61,40 @@ export async function signInOptions(ctx: Ctx): Promise<Response> {
   return json({ options });
 }
 
-/** POST /api/auth/verify. Every way of failing answers the same, and adds to the failing address's delay (never to an account's). */
+/** POST /api/auth/verify. Only a real ceremony that fails counts: one whose challenge was issued and is consumed here, and whose
+ * verification then fails. Junk (no credential ID, no challenge, a challenge that was never issued, expired or already used) is refused alike
+ * and counts for nothing, so a neighbour on a shared /24 can't slow anyone down by posting it. A failed ceremony adds a growing delay for
+ * that credential from that truncated address only (1 s, 2 s, 4 s ...), and a looser cap for the whole /24. Nothing is ever locked. */
 export async function signInVerify(ctx: Ctx): Promise<Response> {
   const { env, deps } = ctx;
   const now = deps.now();
   const body = await readJson(ctx.request);
   if (!body) return badRequest();
-  const wait = await failureWait(env.DB, `fail:${ctx.ip}`, now);
-  if (wait > 0) return tooMany(wait);
-  const fail = async (user?: string): Promise<Response> => {
-    await recordFailure(env.DB, `fail:${ctx.ip}`, deps.now());
+  const response = body.response as AuthenticationResponseJSON | undefined;
+  const challenge = challengeOf(response);
+  const credentialId = typeof response?.id === "string" && response.id.length > 0 && response.id.length <= 1024 ? response.id : null;
+  const refuse = (user?: string): Response => {
     log(deps, "signin", { user, result: "failed", ip: ctx.ip });
     return json({ error: "signin_failed" }, 401);
   };
-  const response = body.response as AuthenticationResponseJSON | undefined;
-  const challenge = challengeOf(response);
-  if (!response || typeof response.id !== "string" || !challenge) return fail();
-  // Consumed before anything else: a challenge answers one request, right or wrong.
-  if (!(await consumeChallenge(env.DB, challenge, "authenticate", now))) return fail();
+  if (!response || !credentialId || !challenge) return refuse();
+  const delayKey = `fail:${ctx.ip}:${await sha256Hex(credentialId)}`;
+  const cap = LIMITS.failedCeremoniesPerIp;
+  const wait = Math.max(
+    await failureWait(env.DB, delayKey, now),
+    await peekLimit(env.DB, `fail-cap:${ctx.ip}`, cap.limit, cap.windowMs, now),
+  );
+  if (wait > 0) return tooMany(wait);
+  // Consumed before anything else: a challenge answers one request, right or wrong. One that isn't there is junk, not a failed ceremony.
+  if (!(await consumeChallenge(env.DB, challenge, "authenticate", now))) return refuse();
+  const fail = async (user?: string): Promise<Response> => {
+    const at = deps.now();
+    await recordFailure(env.DB, delayKey, at);
+    await hit(env.DB, `fail-cap:${ctx.ip}`, cap.limit, cap.windowMs, at);
+    return refuse(user);
+  };
   const row = await env.DB.prepare("SELECT id, user_id, public_key, counter, transports FROM passkey_credentials WHERE id = ?1")
-    .bind(response.id)
+    .bind(credentialId)
     .first<CredentialRow>();
   if (!row) return fail();
   const handle = response.response.userHandle;
@@ -136,7 +138,7 @@ export async function signInVerify(ctx: Ctx): Promise<Response> {
     ...(stale ? [env.DB.prepare("DELETE FROM sessions WHERE id_hash = ?1").bind(await sha256Hex(stale))] : []),
     statement,
   ]);
-  await clearFailures(env.DB, `fail:${ctx.ip}`);
+  await clearFailures(env.DB, delayKey);
   ctx.cookies.push(cookie);
   log(deps, "signin", { user: row.user_id, org: membership.org_id, result: "ok", ip: ctx.ip });
   return json({ ok: true });
@@ -267,13 +269,14 @@ export async function acceptVerify(ctx: Ctx): Promise<Response> {
     return json({ error: "registration_failed" }, 400);
   }
   if (!verified.verified) return json({ error: "registration_failed" }, 400);
-  // Single use: whoever flips used_at from NULL wins; a second request with the same token finds nothing.
-  const claimed = await env.DB.prepare(
-    "UPDATE invitations SET used_at = ?2 WHERE id = ?1 AND used_at IS NULL AND expires_at > ?2 RETURNING id",
-  )
-    .bind(invitation.id, now)
-    .first();
-  if (!claimed) return unavailable();
+  // Single use: whoever flips used_at from NULL wins. The claim rides in the same transaction as what the invitation is for, followed by a
+  // statement that raises an error if the claim changed no row (json() of a non-JSON text), which rolls the whole batch back. A failed
+  // batch therefore leaves the invitation unused, and two requests at once can't both get through.
+  const claim = env.DB.prepare("UPDATE invitations SET used_at = ?2 WHERE id = ?1 AND used_at IS NULL AND expires_at > ?2").bind(
+    invitation.id,
+    now,
+  );
+  const claimGuard = env.DB.prepare("SELECT json(CASE WHEN changes() = 0 THEN 'invitation already used' ELSE '{}' END)");
   const credential = verified.registrationInfo.credential;
   const { statement: sessionStatement, cookie } = await newSessionStatement(env.DB, deps, binding.user, invitation.org_id);
   const insertCredential = env.DB.prepare(
@@ -292,6 +295,8 @@ export async function acceptVerify(ctx: Ctx): Promise<Response> {
   try {
     if (invitation.purpose === "invite") {
       await env.DB.batch([
+        claim,
+        claimGuard,
         env.DB.prepare("INSERT INTO users (id, email, display_name, created_at) VALUES (?1, ?2, ?3, ?4)").bind(
           binding.user,
           invitation.email,
@@ -310,6 +315,8 @@ export async function acceptVerify(ctx: Ctx): Promise<Response> {
     } else {
       // Recovery: every session and every passkey the person had goes, and the new passkey is the only one.
       await env.DB.batch([
+        claim,
+        claimGuard,
         env.DB.prepare("DELETE FROM sessions WHERE user_id = ?1").bind(binding.user),
         env.DB.prepare("DELETE FROM passkey_credentials WHERE user_id = ?1").bind(binding.user),
         insertCredential,

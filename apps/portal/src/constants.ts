@@ -19,19 +19,21 @@ export const LIMITS = {
   reauthMs: 5 * MINUTE,
   /** The session row's last_seen_at is written at most this often. */
   touchMs: MINUTE,
-  /** Sign-in starts: 5 per address per 10 minutes (and, as W3 tightening, 20 per truncated IP address). */
-  signinStartsPerAddress: { limit: 5, windowMs: 10 * MINUTE },
+  /** Sign-in starts: 20 per truncated IP address per 10 minutes. There is no per-address limit: a passkey sign-in sends no address. */
   signinStartsPerIp: { limit: 20, windowMs: 10 * MINUTE },
+  /** A hard cap per /24: this many failed ceremonies in the window refuse the next start from it. Looser than the per-credential delay. */
+  failedCeremoniesPerIp: { limit: 10, windowMs: 10 * MINUTE },
   /** Attempts to accept an invitation: 10 per token per hour (and 30 per truncated IP address). */
   acceptPerToken: { limit: 10, windowMs: HOUR },
   acceptPerIp: { limit: 30, windowMs: HOUR },
   /** Invitations (and recoveries) started: 20 per organization per day. */
   invitationsPerOrg: { limit: 20, windowMs: DAY },
-  /** Failed sign-ins from one truncated address: 1 s, 2 s, 4 s ... up to 15 minutes; forgotten after an hour without one. */
+  /** Failed ceremonies of one credential from one truncated address: 1 s, 2 s, 4 s ... up to 15 minutes; forgotten after an hour without one. */
   failureBaseMs: 1000,
   failureMaxMs: 15 * MINUTE,
   failureForgetMs: HOUR,
 } as const;
 
 export const COOKIE_NAME = "__Host-omnie_session";
+/** The most bytes a request body may have. */
 export const MAX_BODY_BYTES = 16 * 1024;

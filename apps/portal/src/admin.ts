@@ -47,7 +47,7 @@ export async function switchOrganization(ctx: Ctx): Promise<Response> {
 /** The caller must be an `organization-admin` of the organization named in the path, by a fresh look at the memberships table (never the
  * request, never the active organization alone). Anyone else, an administrator of another organization included, gets the same 403
  * whether the organization exists or not. */
-async function requireAdmin(ctx: Ctx, orgId: string): Promise<Response | null> {
+async function requireAdmin(ctx: Ctx, orgId: string, recent = false): Promise<Response | null> {
   const { session } = ctx;
   if (!session) return unauthorized();
   const admin = isOrgId(orgId)
@@ -60,6 +60,12 @@ async function requireAdmin(ctx: Ctx, orgId: string): Promise<Response | null> {
   if (!admin) {
     log(ctx.deps, "org_admin", { user: session.userId, org: isOrgId(orgId) ? orgId : undefined, result: "refused", ip: ctx.ip });
     return forbidden();
+  }
+  // Inviting, starting a recovery and changing a role need a passkey sign-in in the last 5 minutes. An administrator of this organization is
+  // told so (the page says "Log ind igen for at fortsætte"); anyone else was refused above and learns nothing from the difference.
+  if (recent && ctx.deps.now() - session.signedInAt > LIMITS.reauthMs) {
+    log(ctx.deps, "org_admin", { user: session.userId, org: orgId, result: "refused", ip: ctx.ip });
+    return json({ error: "reauthentication_required" }, 403);
   }
   return null;
 }
@@ -79,7 +85,7 @@ function linkFor(ctx: Ctx, token: string): string {
 
 /** POST /api/organizations/:org/invitations {email, role}. There is no email provider yet (COMP-001): the link is the answer. */
 export async function createInvitation(ctx: Ctx, orgId: string): Promise<Response> {
-  const denied = await requireAdmin(ctx, orgId);
+  const denied = await requireAdmin(ctx, orgId, true);
   if (denied) return denied;
   const { env, deps, session } = ctx;
   const body = await readJson(ctx.request);
@@ -104,7 +110,7 @@ export async function createInvitation(ctx: Ctx, orgId: string): Promise<Respons
 /** POST /api/organizations/:org/recovery {email}: an administrator starts the recovery of a member. The answer is a link in either case; for
  * an address that is not a member it is one that will never work, so the answer doesn't tell whether the address exists. */
 export async function startRecovery(ctx: Ctx, orgId: string): Promise<Response> {
-  const denied = await requireAdmin(ctx, orgId);
+  const denied = await requireAdmin(ctx, orgId, true);
   if (denied) return denied;
   const { env, deps, session } = ctx;
   const body = await readJson(ctx.request);
@@ -154,7 +160,7 @@ type Change = "remove" | "role" | "suspend" | "unsuspend";
 
 /** One membership change and, in the same transaction, its consequence for the person's sessions. */
 export async function changeMember(ctx: Ctx, orgId: string, userId: string, change: Change): Promise<Response> {
-  const denied = await requireAdmin(ctx, orgId);
+  const denied = await requireAdmin(ctx, orgId, change === "role");
   if (denied) return denied;
   const { env, deps } = ctx;
   if (!isOrgId(userId)) return notFound();

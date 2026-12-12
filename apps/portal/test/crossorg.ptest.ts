@@ -124,8 +124,11 @@ describe("a member of A (not an administrator) against both", () => {
       expect((await alphaMember.client.post(`${base}/recovery`, { email: "admin@alpha.test" })).status).toBe(403);
       expect((await alphaMember.client.delete(`${base}/members/${alpha.admin.userId}`)).status).toBe(403);
       expect((await alphaMember.client.patch(`${base}/members/${alphaMember.userId}`, { role: "organization-admin" })).status).toBe(403);
+      expect((await alphaMember.client.post(`${base}/members/${alpha.admin.userId}/suspend`)).status).toBe(403);
+      expect((await alphaMember.client.post(`${base}/members/${alphaMember.userId}/unsuspend`)).status).toBe(403);
     }
     expect(await count("SELECT count(*) AS n FROM memberships WHERE role = 'organization-admin'")).toBe(2);
+    expect(await count("SELECT count(*) AS n FROM memberships WHERE suspended_at IS NOT NULL")).toBe(0);
   });
 });
 

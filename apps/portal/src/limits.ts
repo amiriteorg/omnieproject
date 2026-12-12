@@ -24,6 +24,16 @@ export async function hit(db: D1Database, key: string, limit: number, windowMs: 
   return { allowed: false, retryAfter: Math.max(1, Math.ceil((row.window_start + windowMs - now) / 1000)) };
 }
 
+/** Whether a counter has already reached `limit` in its window, without counting anything (seconds to wait, 0 if not). */
+export async function peekLimit(db: D1Database, key: string, limit: number, windowMs: number, now: number): Promise<number> {
+  const row = await db
+    .prepare("SELECT count, window_start FROM rate_limits WHERE key = ?1")
+    .bind(key)
+    .first<{ count: number; window_start: number }>();
+  if (!row || row.window_start + windowMs <= now || row.count < limit) return 0;
+  return Math.max(1, Math.ceil((row.window_start + windowMs - now) / 1000));
+}
+
 function delayFor(failures: number): number {
   return Math.min(LIMITS.failureBaseMs * 2 ** Math.max(0, failures - 1), LIMITS.failureMaxMs);
 }
