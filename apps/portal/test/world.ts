@@ -155,9 +155,41 @@ export class Person {
   }
 }
 
+/** What the fake Connect was sent: the URL, method, headers and body of each request. */
+export interface ConnectCall {
+  url: string;
+  method: string;
+  headers: Record<string, string>;
+  body: string | null;
+}
+
+/** The fake Omnie Connect behind the pass-through (W5): a handler the test sets, and every request it was sent. */
+export type ConnectHandler = (call: ConnectCall) => Response | Promise<Response>;
+
+export const CONNECT_ORIGIN = "https://connect.test";
+/** Invented keys for the tests, `<kid>:<32 bytes base64url>`. */
+export const TOKEN_KEY = `k2:${"B".repeat(42)}A`;
+export const TOKEN_KEY_PREVIOUS = `k1:${"C".repeat(42)}A`;
+
 export class World {
   time = Date.parse("2026-12-14T09:00:00Z");
-  deps = { now: () => this.time };
+  connectCalls: ConnectCall[] = [];
+  connect: ConnectHandler = () => new Response(JSON.stringify({ connections: [] }), { headers: { "content-type": "application/json" } });
+  deps = {
+    now: () => this.time,
+    fetch: (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const request = new Request(input, init);
+      const call: ConnectCall = {
+        url: request.url,
+        method: request.method,
+        headers: Object.fromEntries(request.headers),
+        body: request.body ? await request.text() : null,
+      };
+      this.connectCalls.push(call);
+      if (init?.signal?.aborted) throw new DOMException("aborted", "AbortError");
+      return this.connect(call);
+    }) as typeof fetch,
+  };
   logs: string[] = [];
   private originalLog = console.log;
   readonly env: Env;
@@ -188,7 +220,10 @@ export class World {
   async reset(): Promise<void> {
     this.time = Date.parse("2026-12-14T09:00:00Z");
     this.logs.length = 0;
+    this.connectCalls.length = 0;
+    this.connect = () => new Response(JSON.stringify({ connections: [] }), { headers: { "content-type": "application/json" } });
     for (const table of [
+      "connect_tokens",
       "sessions",
       "challenges",
       "invitations",
@@ -252,6 +287,15 @@ export async function createWorld(): Promise<World> {
     configPath: join(import.meta.dirname, "..", "wrangler.jsonc"),
     persist: { path: join(dir, "v3") },
   });
-  const env: Env = { DB: proxy.env.DB, ASSETS: assets, PORTAL_ORIGIN: ORIGIN, RP_ID, RP_NAME: "Omnie Project" };
+  const env: Env = {
+    DB: proxy.env.DB,
+    ASSETS: assets,
+    PORTAL_ORIGIN: ORIGIN,
+    RP_ID,
+    RP_NAME: "Omnie Project",
+    CONNECT_ORIGIN,
+    CONNECT_TOKEN_KEY: TOKEN_KEY,
+    CONNECT_TOKEN_KEY_PREVIOUS: TOKEN_KEY_PREVIOUS,
+  };
   return new World(env, () => proxy.dispose(), dir);
 }
