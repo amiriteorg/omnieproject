@@ -161,6 +161,12 @@ A Cloudflare Worker, `apps/portal`, serves the built app and owns sign-in.
 - A challenge is single-use, lives 5 minutes, and is consumed atomically (D1 `DELETE … RETURNING`, or a
   Durable Object).
 - Adding another passkey needs a sign-in in the last 5 minutes.
+- **Recent passkey sign-in.** These also need a passkey sign-in in the last 5 minutes; otherwise the answer is 403
+  `reauthentication_required`:
+  - inviting, starting a recovery and changing a role. Added 2026-12-12 by W3's security review, and implemented in
+    `apps/portal` (PR #2 on GitHub).
+  - connecting and disconnecting e-conomic. Added 2026-12-12 with the W5 plan, `docs/plans/w5-connect-pass-through.md`.
+  - Whether a Microsoft sign-in counts as well is decided with W4.
 - **Entra-bound organizations:** an organization bound to an Entra tenant may turn passkeys off.
   - Otherwise, an invitation in it is accepted only after a Microsoft sign-in in the organization's `tid`. The
     `oid` of that sign-in becomes the person's identity, and every passkey account is linked to it.
@@ -231,8 +237,13 @@ A Cloudflare Worker, `apps/portal`, serves the built app and owns sign-in.
   - For an integration administrator only (plan §6.3), checked in the Worker: connecting and disconnecting
     e-conomic.
   - Never forwarded: Connect's raw e-conomic proxy (`/api/v1/agreements/*`).
-- Connect's own refusal of a connection ID from another organization is the second line of defense, not the
-  first. A test holds that a person of organization A asking for organization B's connections gets 403 or 404.
+- **Who binds what.** The Worker binds the organization: the token and the organization header always come from the
+  session. Connect binds the IDs: it refuses a connection or project ID that isn't the organization's. D1 holds no
+  mapping of Connect's IDs, so for IDs Connect is the only check.
+  - A test holds that a person of organization A asking for organization B's connections gets 404 from Connect,
+    which was called with A's token and A's organization only.
+  - Amended 2026-12-12; the first wording called Connect's refusal "the second line of defense". See
+    `docs/plans/w5-connect-pass-through.md`.
 - **The tokens:** each organization's token is stored encrypted in D1, under a key held as a Worker secret (or
   in Cloudflare Secrets Store).
   - Decrypted per request, never logged.
