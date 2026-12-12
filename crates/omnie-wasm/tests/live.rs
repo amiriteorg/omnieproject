@@ -377,7 +377,12 @@ fn refuses_input_that_isnt_a_live_input() {
 /// the same text: the same outcome and the same file afterwards.
 fn change(pairings: Option<&str>, input: Value) -> Value {
     let mut input = input;
-    input["pairings"] = pairings.map_or(Value::Null, |p| Value::String(p.to_owned()));
+    if let Some(object) = input.as_object_mut() {
+        object.insert(
+            "pairings".to_owned(),
+            pairings.map_or(Value::Null, |p| Value::String(p.to_owned())),
+        );
+    }
     serde_json::from_str(&omnie_wasm::pairings_change_json(&input.to_string())).unwrap()
 }
 
