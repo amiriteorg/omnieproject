@@ -8,7 +8,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::contract::{Connection, is_id};
+use crate::contract::{Connection, ErrorCode, is_id};
 use crate::overview::{SourceRow, small_number};
 use crate::time::Timestamp;
 use serde::{Deserialize, Serialize};
@@ -177,6 +177,18 @@ pub enum ConnectionProblem {
     CapabilityMissing,
     /// Temporarily unreadable: try again later.
     Unavailable,
+}
+
+impl ConnectionProblem {
+    /// A connection whose projects couldn't be read, by Connect's error code (`None`: no usable error, the answer was
+    /// unreadable or Connect couldn't be reached). The same mapping as the desktop's (omnie-workspace `problem_of`).
+    pub fn of(code: Option<&ErrorCode>) -> ConnectionProblem {
+        match code {
+            Some(ErrorCode::NeedsReconnect) => ConnectionProblem::NeedsReconnect,
+            Some(ErrorCode::CapabilityMissing | ErrorCode::NotFound) => ConnectionProblem::CapabilityMissing,
+            _ => ConnectionProblem::Unavailable,
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]

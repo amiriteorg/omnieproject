@@ -12,6 +12,8 @@
 mod book_cases;
 #[path = "../tests/common/mod.rs"]
 mod common;
+#[path = "../tests/common/live_cases.rs"]
+mod live_cases;
 #[path = "../tests/common/local_cases.rs"]
 mod local_cases;
 
@@ -97,6 +99,25 @@ fn main() -> Result<(), Box<dyn Error>> {
         books.push(json!({ "id": i, "name": case.name, "expected": expected }));
     }
     fs::write(dir.join("books.json"), serde_json::to_string(&books)?)?;
+    // e-conomic in the web build (W5b): each live input and connections answer, and what the native code answers.
+    let mut live = Vec::new();
+    for (i, (name, input)) in live_cases::live().into_iter().enumerate() {
+        fs::write(dir.join(format!("live{i}.input.json")), &input)?;
+        fs::write(
+            dir.join(format!("live{i}.expected.json")),
+            omnie_wasm::live_json(&input),
+        )?;
+        live.push(json!({ "id": i, "name": name, "kind": "live" }));
+    }
+    for (i, (name, answer)) in live_cases::to_read().into_iter().enumerate() {
+        fs::write(dir.join(format!("toread{i}.input.json")), &answer)?;
+        fs::write(
+            dir.join(format!("toread{i}.expected.json")),
+            omnie_wasm::connections_to_read_json(&answer),
+        )?;
+        live.push(json!({ "id": i, "name": name, "kind": "toread" }));
+    }
+    fs::write(dir.join("live.json"), serde_json::to_string(&live)?)?;
     fs::write(dir.join("local.cases.json"), serde_json::to_string(&local)?)?;
     Ok(())
 }

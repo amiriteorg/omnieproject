@@ -25,5 +25,7 @@ workspace = true
 
 # The tests build ods, xls and xlsb inputs in memory, as crates/omnie-files/tests do (the versions Cargo.lock holds).
 [dev-dependencies]
+# The desktop's own pairing path, for the parity test of live.rs (tests/live.rs); never in the wasm build.
+omnie-workspace.workspace = true
 zip.workspace = true
 cfb.workspace = true

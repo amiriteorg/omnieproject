@@ -29,7 +29,13 @@ const instantiate = () => {
   delete require.cache[glue];
   return require(glue);
 };
-let { read_budgetark: readBudgetark, portfolio, write_workbook: writeWorkbook } = instantiate();
+let {
+  read_budgetark: readBudgetark,
+  portfolio,
+  write_workbook: writeWorkbook,
+  live,
+  connections_to_read: connectionsToRead,
+} = instantiate();
 
 const canonical = (json) =>
   JSON.stringify(JSON.parse(json), (_key, value) =>
@@ -82,7 +88,13 @@ for (const { id, kind, file } of manifest) {
     failures.push(
       `${kind} case ${id} "${file}": wasm trapped (${e?.constructor?.name}: ${e?.message}); native answered ${expected.slice(0, 80)}`,
     );
-    ({ read_budgetark: readBudgetark, portfolio, write_workbook: writeWorkbook } = instantiate()); // the instance that trapped is unusable
+    ({
+      read_budgetark: readBudgetark,
+      portfolio,
+      write_workbook: writeWorkbook,
+      live,
+      connections_to_read: connectionsToRead,
+    } = instantiate()); // the instance that trapped is unusable
     continue;
   }
   if (actual.startsWith('{"ok"')) {
@@ -121,7 +133,13 @@ for (const { id, kind, file } of manifest) {
   } catch (e) {
     traps += 1;
     failures.push(`portfolio: wasm trapped (${e?.constructor?.name}: ${e?.message})`);
-    ({ read_budgetark: readBudgetark, portfolio, write_workbook: writeWorkbook } = instantiate());
+    ({
+      read_budgetark: readBudgetark,
+      portfolio,
+      write_workbook: writeWorkbook,
+      live,
+      connections_to_read: connectionsToRead,
+    } = instantiate());
   }
   if (actual !== "") {
     const rows = JSON.parse(expected).projects.length;
@@ -231,7 +249,13 @@ let bookCodes = 0;
       } else {
         traps += 1;
         failures.push(`book case ${id} "${name}": wasm trapped (${e?.constructor?.name}: ${e?.message})`);
-        ({ read_budgetark: readBudgetark, portfolio, write_workbook: writeWorkbook } = instantiate());
+        ({
+          read_budgetark: readBudgetark,
+          portfolio,
+          write_workbook: writeWorkbook,
+          live,
+          connections_to_read: connectionsToRead,
+        } = instantiate());
         continue;
       }
     }
@@ -249,6 +273,34 @@ let bookCodes = 0;
   }
   if (bookBytes < 3 || bookCodes < 5) failures.push(`books: too few cases (${bookBytes} byte-identical, ${bookCodes} codes)`);
 }
+// e-conomic in the web build (W5b): each live input and connections answer through the wasm build must answer what the
+// native code answered, the same JSON.
+let liveChecked = 0;
+{
+  const cases = JSON.parse(readFileSync(join(fixturesDir, "live.json"), "utf8"));
+  for (const { id, name, kind } of cases) {
+    const input = readFileSync(join(fixturesDir, `${kind}${id}.input.json`), "utf8");
+    const expected = readFileSync(join(fixturesDir, `${kind}${id}.expected.json`), "utf8");
+    let actual;
+    try {
+      actual = kind === "live" ? live(input) : connectionsToRead(input);
+    } catch (e) {
+      traps += 1;
+      failures.push(`${kind} case ${id} "${name}": wasm trapped (${e?.constructor?.name}: ${e?.message})`);
+      ({
+        read_budgetark: readBudgetark,
+        portfolio,
+        write_workbook: writeWorkbook,
+        live,
+        connections_to_read: connectionsToRead,
+      } = instantiate());
+      continue;
+    }
+    if (canonical(actual) !== canonical(expected)) failures.push(`${kind} case ${id} "${name}": native and wasm answers differ`);
+    else liveChecked += 1;
+  }
+  if (liveChecked < 8) failures.push(`live: too few cases (${liveChecked})`);
+}
 const ok = (kind) => counts[kind] ?? 0;
 if (ok("workbook") < 3 || ok("bad") < 2 || okAnswers < 3 || ok("mangled") < 30 || ok("too-large") < 1) {
   failures.push(`too few cases: ${JSON.stringify(counts)}, ${okAnswers} ok answers`);
@@ -259,7 +311,7 @@ if (unread.length > 0) failures.push(`no workbook read in: ${unread.join(", ")} 
 if (numberCount === 0) failures.push("no JSON numbers were found to check: the number scan is broken");
 for (const f of failures) console.error(`FAIL ${f}`);
 console.log(
-  `${manifest.length} cases ${JSON.stringify(counts)}; ${okAnswers} answered ok; ${localChecked} local-record cases; ${bookBytes} workbooks byte-identical, ${bookCodes} workbook codes equal; ${traps} wasm traps; ` +
+  `${manifest.length} cases ${JSON.stringify(counts)}; ${okAnswers} answered ok; ${localChecked} local-record cases; ${bookBytes} workbooks byte-identical, ${bookCodes} workbook codes equal; ${liveChecked} live answers equal; ${traps} wasm traps; ` +
     `${numberCount} JSON numbers checked (all exact integers unless failed above); ${failures.length} failures`,
 );
 process.exit(failures.length === 0 ? 0 : 1);

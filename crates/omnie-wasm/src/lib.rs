@@ -5,6 +5,7 @@
 //! same serialization the desktop app sends its webview. The logic is `omnie_files::plan::plan_from_bytes`,
 //! shared with the desktop; this crate only adapts it.
 
+pub mod live;
 pub mod local;
 
 use omnie_core::contract::Currency;
@@ -16,7 +17,7 @@ use serde::Serialize;
 
 /// Budgetark figures are in Danish kroner: the same constant the desktop uses (apps/desktop/src-tauri/src/commands.rs;
 /// a test here checks that the two say the same).
-const CURRENCY: Currency = Currency::Dkk;
+pub(crate) const CURRENCY: Currency = Currency::Dkk;
 
 /// What [`portfolio_json`] answers: the list's rows and their totals, the two fields of the desktop's
 /// `PortfolioJson` that come from the plans.
@@ -95,6 +96,27 @@ pub fn write_workbook_bytes(book_json: &str) -> Result<Vec<u8>, &'static str> {
     Ok(bytes)
 }
 
+/// The connections whose projects the web worker fetches next (live.rs), from the connections answer it had from the
+/// portal, `{"status": …, "body": "…"}`: `{"ok": ["<id>", …]}`, `{"readProblem": "<problem>"}`, or
+/// `{"error": "invalid-request"}`.
+pub fn connections_to_read_json(answer_json: &str) -> String {
+    match serde_json::from_str::<live::Answered>(answer_json) {
+        Ok(answer) => serde_json::to_string(&live::connections_to_read(&answer))
+            .unwrap_or_else(|_| r#"{"error":"invalid-request"}"#.to_owned()),
+        Err(_) => r#"{"error":"invalid-request"}"#.to_owned(),
+    }
+}
+
+/// The list with e-conomic (live.rs), from a `LiveInput` as JSON; or `{"error": "invalid-request"}`.
+pub fn live_json(input_json: &str) -> String {
+    match serde_json::from_str::<live::LiveInput>(input_json) {
+        Ok(input) => {
+            serde_json::to_string(&live::live(&input)).unwrap_or_else(|_| r#"{"error":"invalid-request"}"#.to_owned())
+        }
+        Err(_) => r#"{"error":"invalid-request"}"#.to_owned(),
+    }
+}
+
 fn answer_json(answer: &Answer) -> String {
     serde_json::to_string(answer).unwrap_or_else(|_| r#"{"error":"unreadable"}"#.to_owned())
 }
@@ -122,10 +144,22 @@ mod bindings {
     /// Writes the `.xlsx` file for a `Book` (the JSON the page sends `save_workbook`): its bytes, or a thrown string,
     /// the code the desktop answers with (`invalid-request`, `export-too-large`, `export-not-saved`). A thrown string
     /// is an answer, not a trap: the instance is still usable.
+    /// The connections whose projects to fetch next, from the portal's connections answer (W5b, live.rs).
+    #[wasm_bindgen]
+    pub fn connections_to_read(answer_json: &str) -> String {
+        super::connections_to_read_json(answer_json)
+    }
+
+    /// The list with e-conomic, from what the worker fetched and the pairings' text (W5b, live.rs).
+    #[wasm_bindgen]
+    pub fn live(input_json: &str) -> String {
+        super::live_json(input_json)
+    }
+
     #[wasm_bindgen]
     pub fn write_workbook(book_json: &str) -> Result<Vec<u8>, String> {
         super::write_workbook_bytes(book_json).map_err(str::to_owned)
     }
 }
 
-pub use bindings::{portfolio, read_budgetark, write_workbook};
+pub use bindings::{connections_to_read, live, portfolio, read_budgetark, write_workbook};
