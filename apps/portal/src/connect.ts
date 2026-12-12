@@ -249,7 +249,7 @@ export async function connectForward(ctx: Ctx): Promise<Response> {
     .first<{ kid: string; nonce: ArrayBuffer; ct: ArrayBuffer }>();
   if (!row) {
     log(deps, "connect_forward", { ...at, route, result: "refused" });
-    return json({ error: "not_connected" }, 409);
+    return json({ error: "not_connected" }, 409, { "omnie-organization": session.orgId });
   }
   const token = await open(await tokenKeys(ctx), session.orgId, {
     kid: row.kid,
@@ -325,7 +325,9 @@ export async function connectForward(ctx: Ctx): Promise<Response> {
     }
     parsed = { ...(parsed as Record<string, unknown>), url: link };
   }
-  const out = new Headers();
+  // Which organization this was answered for (W5b): the page's worker refuses an answer for another organization than
+  // the one it started reading for, as when the person switches organization in another tab meanwhile.
+  const out = new Headers({ "omnie-organization": session.orgId });
   if (status === 429) {
     const wait = (parsed as { retryAfterSeconds?: unknown } | null)?.retryAfterSeconds;
     if (typeof wait === "number" && Number.isInteger(wait) && wait > 0 && wait <= 86_400) out.set("retry-after", String(wait));

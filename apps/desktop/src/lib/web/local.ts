@@ -102,7 +102,7 @@ function isQuota(error: unknown): boolean {
   return error instanceof DOMException && error.name === "QuotaExceededError";
 }
 
-const isJson = (bytes: Uint8Array): boolean => {
+export const isJson = (bytes: Uint8Array): boolean => {
   try {
     JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
     return true;

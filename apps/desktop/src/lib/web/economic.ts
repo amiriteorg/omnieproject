@@ -39,18 +39,37 @@ export interface PortalSession {
   readonly orgName: string;
 }
 
-/** The portal's session, where the page is served by the portal and someone is signed in; null otherwise (the plain web
- * build, as `vite preview` serves it, or a session that has ended). Never the hostname, never the browser. */
-export async function portalSession(deps: EconomicDeps): Promise<PortalSession | null> {
+/** Whether the portal serves the page, and for whom: a signed-in person's organization; `signed-out` (the portal answered,
+ * the session has ended); `unavailable` (no answer at all, where the portal has answered before: `seen`); `none` (the
+ * plain web build, as `vite preview` serves it, whose /api/session is the page itself, or no answer and never a portal).
+ * Never the hostname, never the browser. */
+export type PortalState =
+  | ({ readonly kind: "session" } & PortalSession)
+  | { readonly kind: "signed-out" }
+  | { readonly kind: "unavailable" }
+  | { readonly kind: "none" };
+
+export async function portalState(deps: EconomicDeps, seen: boolean): Promise<PortalState> {
+  let response: Response;
   try {
-    const response = await deps.fetch("/api/session", REQUEST);
-    if (response.status !== 200 || !(response.headers.get("content-type") ?? "").includes("application/json")) return null;
+    response = await deps.fetch("/api/session", REQUEST);
+  } catch {
+    return { kind: seen ? "unavailable" : "none" };
+  }
+  // The portal answers its API in JSON, always; anything else is not the portal.
+  if (!(response.headers.get("content-type") ?? "").includes("application/json")) return { kind: "none" };
+  if (response.status === 401) return { kind: "signed-out" };
+  if (response.status >= 500) return { kind: seen ? "unavailable" : "none" };
+  if (response.status !== 200) return { kind: "none" };
+  try {
     const body = (await response.json()) as { organization?: { id?: unknown; name?: unknown } };
     const id = body.organization?.id;
     const name = body.organization?.name;
-    return typeof id === "string" && UUID.test(id) && typeof name === "string" ? { orgId: id, orgName: name } : null;
+    return typeof id === "string" && UUID.test(id) && typeof name === "string"
+      ? { kind: "session", orgId: id, orgName: name }
+      : { kind: "none" };
   } catch {
-    return null;
+    return { kind: "none" };
   }
 }
 
@@ -65,20 +84,21 @@ interface Answered {
   readonly body: string;
 }
 
-/** A pass-through answer as the module takes it: the status and the body's text. A request that fails on the way is
- * answered as 502, which the module reads as e-conomic unavailable. */
-async function answered(deps: EconomicDeps, path: string): Promise<Answered> {
+/** A pass-through answer as the module takes it, the status and the body's text, and the organization the portal says it
+ * answered for (its Omnie-Organization header; null where there was no answer). A request that fails on the way is 502,
+ * which the module reads as e-conomic unavailable. */
+async function answered(deps: EconomicDeps, path: string): Promise<{ readonly answer: Answered; readonly org: string | null }> {
   try {
     const response = await deps.fetch(`/connect/v1/${path}`, REQUEST);
-    return { status: response.status, body: await response.text() };
+    return { answer: { status: response.status, body: await response.text() }, org: response.headers.get("omnie-organization") };
   } catch {
-    return { status: 502, body: "" };
+    return { answer: { status: 502, body: "" }, org: null };
   }
 }
 
 /** The fields of the page's `Portfolio` that e-conomic and the pairings decide, as the module answers them. */
 export interface LiveFields {
-  readonly liveProblem: "pairings-unreadable" | "not-connected" | "signed-out" | null;
+  readonly liveProblem: "pairings-unreadable" | null;
   readonly readProblem: "unauthorized" | "unavailable" | "rate-limited" | null;
   readonly organizationName: string | null;
   readonly connections: readonly unknown[];
@@ -96,54 +116,109 @@ const parse = (text: string): Record<string, unknown> => {
   return value as Record<string, unknown>;
 };
 
+/** Why e-conomic isn't in the list, where the Budgetarks are shown on their own: the session ended; the organization has no
+ * token yet; the person switched organization while it was being read (the page reads again); the pairings file couldn't
+ * be read from the browser's storage. Or e-conomic couldn't be read (`readProblem`), as when the module failed. */
+export type LiveMissing =
+  | {
+      readonly liveProblem: "signed-out" | "not-connected" | "organization-changed" | "unreadable" | "pairings-unreadable";
+      readonly readProblem?: undefined;
+    }
+  | { readonly liveProblem?: undefined; readonly readProblem: "unavailable" };
+
 /**
- * Reads e-conomic for the list, as the desktop's `portfolio` command does when the list is opened (ADR-0002: when the
- * person does something, never on a timer). `null` where it couldn't be read at all and the page should show the
- * Budgetarks on their own, with the reason in `liveProblem`.
+ * Reads e-conomic for the list of `orgId`, the session's organization, as the desktop's `portfolio` command does when the
+ * list is opened (ADR-0002: when the person does something, never on a timer). Every answer must be for `orgId`, as the
+ * portal says it answered (Omnie-Organization): one for another organization, as when the person switches organization
+ * in another tab meanwhile, is never used. Never rejects: what can't be read is said in `LiveMissing`, and the page shows
+ * the Budgetarks on their own, as the desktop does.
  */
 export async function readLive(
   deps: EconomicDeps,
   store: PairingsStore,
+  orgId: string,
   plans: readonly Plan[],
   loaded: readonly string[] | null,
-): Promise<LiveFields | { readonly liveProblem: "not-connected" | "signed-out" }> {
-  const connections = await answered(deps, "connections");
-  // The worker's to say: the session has ended, or the organization has no token yet. Nothing else is read.
-  if (connections.status === 401) return { liveProblem: "signed-out" };
-  if (connections.status === 409) return { liveProblem: "not-connected" };
-  const toRead = parse(await deps.call((g) => g.connections_to_read(JSON.stringify(connections))));
-  const projects: Record<string, Answered> = {};
-  if (Array.isArray(toRead.ok)) {
-    for (const id of toRead.ok) {
-      if (typeof id !== "string") continue;
-      const answer = await answered(deps, `connections/${encodeURIComponent(id)}/projects`);
-      // A session that ends half way through is the same as one that ended before.
-      if (answer.status === 401) return { liveProblem: "signed-out" };
-      projects[id] = answer;
+): Promise<LiveFields | LiveMissing> {
+  const read = async (path: string) => {
+    const got = await answered(deps, path);
+    // A 401 or a network failure has no organization to compare; everything else must be for this one.
+    if (got.org !== null && got.org !== orgId) throw ORGANIZATION_CHANGED;
+    return got.answer;
+  };
+  try {
+    const connections = await read("connections");
+    // The worker's to say: the session has ended, or the organization has no token yet. Nothing else is read.
+    if (connections.status === 401) return { liveProblem: "signed-out" };
+    if (connections.status === 409) return { liveProblem: "not-connected" };
+    const toRead = parse(await deps.call((g) => g.connections_to_read(JSON.stringify(connections))));
+    const projects: Record<string, Answered> = {};
+    if (Array.isArray(toRead.ok)) {
+      for (const id of toRead.ok) {
+        if (typeof id !== "string") continue;
+        const answer = await read(`connections/${encodeURIComponent(id)}/projects`);
+        // A session that ends half way through is the same as one that ended before.
+        if (answer.status === 401) return { liveProblem: "signed-out" };
+        projects[id] = answer;
+      }
     }
+    let pairings: string | null;
+    try {
+      pairings = await store.read();
+    } catch (error) {
+      // Not a pairing file (too large, not UTF-8, not JSON): the desktop's pairings-unreadable, every Budgetark on its own
+      // and the file left as it is. A file the browser's storage can't give at all: unreadable.
+      return { liveProblem: typeof error === "string" ? "pairings-unreadable" : "unreadable" };
+    }
+    const input = { plans, loaded, connections, projects, pairings, nowMs: deps.now() };
+    const live = parse(await deps.call((g) => g.live(JSON.stringify(input))));
+    if ("error" in live) return { readProblem: "unavailable" };
+    const made = Array.isArray(live.madeByNumber) ? live.madeByNumber : [];
+    if (made.length > 0) {
+      // Written on the file as it is now, each pairing checked again: one a person saved meanwhile wins. Pairing by number
+      // never fails the list (as on the desktop): what isn't written is made again on the next read.
+      await store
+        .locked(async () => {
+          const now = await store.read();
+          const applied = parse(await deps.call((g) => g.apply_by_number(JSON.stringify({ pairings: now, made }))));
+          const text = (applied.ok as { pairings?: unknown } | undefined)?.pairings;
+          if (typeof text === "string") {
+            await store.write(text);
+            store.changed();
+          }
+        })
+        .catch(() => undefined);
+    }
+    const { madeByNumber: _, ...fields } = live;
+    return fields as unknown as LiveFields;
+  } catch (error) {
+    if (error === ORGANIZATION_CHANGED) return { liveProblem: "organization-changed" };
+    // The module failed (a trap answers "unexpected"), or answered what isn't JSON: e-conomic can't be shown this time.
+    return { readProblem: "unavailable" };
   }
-  const pairings = await store.read();
-  const input = { plans, loaded, connections, projects, pairings, nowMs: deps.now() };
-  const live = parse(await deps.call((g) => g.live(JSON.stringify(input))));
-  if ("error" in live) throw "unexpected";
-  const made = Array.isArray(live.madeByNumber) ? live.madeByNumber : [];
-  if (made.length > 0) {
-    // Written on the file as it is now, each pairing checked again: one a person saved meanwhile wins. Pairing by number
-    // never fails the list (as on the desktop): what isn't written is made again on the next read.
-    await store
-      .locked(async () => {
-        const now = await store.read();
-        const applied = parse(await deps.call((g) => g.apply_by_number(JSON.stringify({ pairings: now, made }))));
-        const text = (applied.ok as { pairings?: unknown } | undefined)?.pairings;
-        if (typeof text === "string") {
-          await store.write(text);
-          store.changed();
-        }
-      })
-      .catch(() => undefined);
-  }
-  const { madeByNumber: _, ...fields } = live;
-  return fields as unknown as LiveFields;
+}
+
+const ORGANIZATION_CHANGED = Symbol("organization-changed");
+
+/** The arguments of the desktop's `pair` (or, with `remove`, `unpair`) as `changePairing` takes them; `invalid-request`
+ * where one isn't there. Moving (`replaces`) belongs to pairing, forgetting (`forget`) to unpairing. */
+export function pairingChangeOf(
+  args: Readonly<Record<string, unknown>>,
+  remove: boolean,
+): {
+  readonly number: string;
+  readonly link: { readonly connectionId: string; readonly sourceProjectId: string } | null;
+  readonly replaces: string | null;
+  readonly forget: boolean;
+} {
+  const text = (value: unknown) => (typeof value === "string" ? value : null);
+  const number = text(args.number);
+  if (number === null) throw "invalid-request";
+  if (remove) return { number, link: null, replaces: null, forget: args.forget === true };
+  const connectionId = text(args.connectionId);
+  const sourceProjectId = text(args.sourceProjectId);
+  if (connectionId === null || sourceProjectId === null) throw "invalid-request";
+  return { number, link: { connectionId, sourceProjectId }, replaces: text(args.replaces), forget: false };
 }
 
 /** The desktop's `pair` answer. */

@@ -31,6 +31,9 @@ export const desktopDa: DesktopUi = {
     failed: "Noget gik galt ({code}).",
     errors: {
       "not-in-web": "Det kan webudgaven ikke endnu. Brug skrivebordsappen til det.",
+      "signed-out": "Du er blevet logget ud. Log ind igen, og prøv så igen.",
+      "organization-changed":
+        "Du har skiftet organisation i en anden fane. Indlæs siden igen, så parringen gælder den rigtige organisation.",
       "no-folder-picker": "Denne browser kan ikke vælge en mappe. Tilføj filerne i stedet.",
       "storage-full":
         "Denne browser har ikke mere plads til sidens filer. Frigør plads på computeren, eller ryd browserens lager for andre sider, og prøv igen.",
@@ -1125,6 +1128,8 @@ export const desktopDa: DesktopUi = {
     "not-in-web": "e-conomic kan ikke forbindes i webudgaven endnu. Brug skrivebordsappen til det.",
     "not-connected": "e-conomic er ikke forbundet for organisationen endnu. Tallene fra Budgetarkene vises alene.",
     "signed-out": "Du er blevet logget ud. Log ind igen for at se tallene fra e-conomic.",
+    "organization-changed":
+      "Du har skiftet organisation i en anden fane, mens e-conomic blev læst. Indlæs siden igen for at se den rigtige organisations tal.",
   },
   readProblem: {
     unauthorized: "Omnie Connect afviste nøglen eller organisationen. Genstart appen, når det er rettet.",

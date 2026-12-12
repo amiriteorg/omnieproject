@@ -311,7 +311,10 @@ export type LiveProblem =
   /** Served by the portal (W5b): the organization has no Connect token yet. Never sent by the desktop. */
   | "not-connected"
   /** Served by the portal (W5b): the session ended while e-conomic was being read. Never sent by the desktop. */
-  | "signed-out";
+  | "signed-out"
+  /** Served by the portal (W5b): the person switched organization in another tab while e-conomic was being read; the
+   * list is read again. Never sent by the desktop. */
+  | "organization-changed";
 export type ReadProblem = "unauthorized" | "unavailable" | "rate-limited";
 export type ConnectionProblem = "needs-reconnect" | "capability-missing" | "unavailable";
 export type FileCode =

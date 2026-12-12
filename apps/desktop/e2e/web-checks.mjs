@@ -1285,11 +1285,14 @@ async function child(url, fixtures) {
     await context.route(`${url}connect/v1/**`, (route) => {
       const path = new URL(route.request().url()).pathname;
       asked.push(path);
+      // As the portal answers: for the session's organization, which it says (Omnie-Organization), except on a 401.
+      const said = { "omnie-organization": org };
       if (path === "/connect/v1/connections") {
-        if (connectionsStatus !== 200) return route.fulfill({ status: connectionsStatus, json: { error: "refused" } });
-        return route.fulfill({ json: connections });
+        if (connectionsStatus === 401) return route.fulfill({ status: 401, json: { error: "unauthorized" } });
+        if (connectionsStatus !== 200) return route.fulfill({ status: connectionsStatus, json: { error: "not_connected" }, headers: said });
+        return route.fulfill({ json: connections, headers: said });
       }
-      if (path === "/connect/v1/connections/e-conomic-1/projects") return route.fulfill({ json: projects });
+      if (path === "/connect/v1/connections/e-conomic-1/projects") return route.fulfill({ json: projects, headers: said });
       return route.fulfill({ status: 404, json: { error: "not_found" } });
     });
     await page.reload();
