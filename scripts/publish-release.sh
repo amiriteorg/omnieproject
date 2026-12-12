@@ -7,7 +7,7 @@
 #
 # Needs: gh, signed in to an account that may create releases on the repository (`gh auth status`). The repository is
 #   OMNIE_RELEASES_REPO, WCKDai/omnie-releases by default: public, with at least one commit (a README), as GitHub
-#   makes the release's tag on its default branch. The source stays on sovware.io; only the built files go there.
+#   makes the release's tag on its default branch. The source is github.com/amiriteorg/omnieproject; only the built files go there.
 # Refuses, before it uploads anything: a test build (OMNIE_UNSIGNED), files that don't match SHA256SUMS, a latest.json
 #   for another version, without one of darwin-aarch64, darwin-x86_64 and windows-x86_64, with an empty signature, or
 #   with an address that isn't this release's file; and a release that already exists. It changes no release and no
