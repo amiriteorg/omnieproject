@@ -12,7 +12,7 @@ use crate::AppState;
 use crate::commands::live_client;
 
 // The page's figures are built in omnie-core (ADR-0009 W5b), so the web build builds them the same way.
-pub(crate) use omnie_core::project_figures::{CostLineJson, EconomicProjectJson, FROM};
+pub(crate) use omnie_core::project_figures::{EconomicProjectJson, FROM};
 
 /// The answers as the page shows them (omnie_core::project_figures::project_json).
 pub(crate) fn project_json(
@@ -89,6 +89,7 @@ fn combine(
 mod tests {
     use super::*;
     use omnie_core::contract::{Currency, ErrorCode};
+    use omnie_core::project_figures::CostLineJson;
 
     // The web build says a project's read failure with omnie_core::project_figures::code_of, from Connect's own error code;
     // the desktop with read_code, from its client's. For every code Connect answers, the two say the same.
@@ -105,7 +106,7 @@ mod tests {
             ErrorCode::Internal,
         ] {
             let desktop = read_code(&ConnectError {
-                code: code.clone().into(),
+                code: code.into(),
                 status: Some(400),
                 retry_after_seconds: None,
             });
