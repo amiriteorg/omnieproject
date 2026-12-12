@@ -41,6 +41,31 @@ socket), and the e2e makes its own certificate with openssl and tells only its o
 - No email is sent yet: an administrator is shown an invitation or recovery link once, to pass on. An email provider is a subprocessor
   (COMP-001).
 
+## Sign-in limits, and what a shared address costs
+
+Sign-in starts carry no address (a passkey sign-in needs none), so ADR-0009's "5 per address per 10 minutes" has nothing to key on and is not
+implemented; the limit is per truncated IP address. Only a real ceremony that fails counts: one whose challenge was issued and is consumed,
+and whose verification then fails. Junk posted to `/api/auth/verify` counts for nothing. A failure delays that credential from that /24 (1 s,
+2 s, 4 s, up to 15 minutes) and counts towards a cap of 10 failed ceremonies per /24 per 10 minutes, after which starts from that /24 are
+refused until the window ends. Nothing locks an account, and another /24 is never affected.
+
+The trade-off is shared addresses: people behind one NAT (an office) share the /24, so one person who fails ten real ceremonies in ten
+minutes delays the others' sign-in starts for up to ten minutes, and a person who knows another's credential ID could delay that credential
+from that /24. IPv4-mapped IPv6 addresses count as their IPv4 /24.
+
+Inviting, starting a recovery and changing a role need a passkey sign-in in the last five minutes (`reauthentication_required`, which the
+page says as "Log ind igen for at fortsætte").
+
+## Deploy blockers for W7
+
+The Worker returns invitation and recovery links in its API response so that an administrator can pass them on. That is only acceptable while
+nothing is deployed. Before W7:
+
+1. Links go only to their target address, by email (COMP-001), never in the API response.
+2. A recovery tells the person's old address.
+3. The recovery of an account that has other organizations needs those organizations' consent: it revokes the account's sessions and passkeys
+   in all of them.
+
 ## Rollback
 
 Not deployed, so there is nothing to roll back in production. Remove `apps/portal` and its scripts in the root `package.json`; the
