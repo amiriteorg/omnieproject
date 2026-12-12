@@ -60,8 +60,9 @@ organization, checked in the Worker.
    - **The query:**
      - It's parsed once. A repeated key, or a key outside the route's set, is refused.
      - `from` and `to` must be real calendar dates (`YYYY-MM-DD`, as `z.iso.date()` requires), with `from` ≤ `to`.
-     - `cursor` is at most 200 UTF-16 units (`contract.ts`). Its character set is checked against what Connect
-       issues, once Connect documents it; until then this note records that it isn't.
+     - `cursor` is at most 200 UTF-16 units (`contract.ts`). The clients send it percent-encoded, so it is decoded once,
+       must then be printable ASCII without `&`, `#` or `%` (a raw `+` is refused), and is encoded again. Its character set
+       is checked against what Connect issues, once Connect documents it; until then this note records that it isn't.
    - Anything refused is a 404 the page can't tell apart from a missing route.
    - **An admin route** also needs the role (otherwise 403), the same-origin rule, and the recent sign-in (otherwise
      403 `reauthentication_required`).
@@ -81,8 +82,9 @@ organization, checked in the Worker.
      `Origin`, `X-Forwarded-*`, body, `Content-Length` or `Transfer-Encoding`.
    - **For `POST connect-sessions` only**, the Worker builds the body `{organizationName}` from the organization's
      name in D1, never from the page, and adds `Content-Type: application/json`.
-   - **Fetch options:** `redirect: "error"`, since Connect never redirects and following one would send the token
-     elsewhere. `cf: { cacheTtl: 0, cacheEverything: false }`, so Cloudflare caches nothing.
+   - **Fetch options:** `redirect: "manual"`, and any 3xx answered 502: Connect never redirects, and following one would
+     send the token elsewhere. (Written first as `redirect: "error"`; "manual" has the same effect in every runtime.)
+     `cf: { cacheTtl: 0, cacheEverything: false }`, so Cloudflare caches nothing.
    - **A timeout of 10 s:** 504.
 5. **What it answers:** built fresh, never Connect's response object.
    - **Body:** read to a cap of 1 MiB and parsed as JSON; anything else is 502.

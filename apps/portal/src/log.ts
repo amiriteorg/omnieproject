@@ -1,3 +1,4 @@
+import type { ConnectRoute } from "./connect.ts";
 import type { Deps } from "./env.ts";
 
 /** What a log line may carry (ADR-0009 decision 4): IDs, the event, its result and the time, and the caller's address truncated. Nothing
@@ -5,6 +6,10 @@ import type { Deps } from "./env.ts";
 export interface LogFields {
   user?: string | undefined;
   org?: string | undefined;
+  /** The Connect route's name (W5), a fixed word, never the IDs in its path. */
+  route?: ConnectRoute | undefined;
+  /** Connect's status, or the one answered for it. */
+  status?: number | undefined;
   result: "ok" | "refused" | "failed" | "limited" | "noop";
   ip?: string | undefined;
 }

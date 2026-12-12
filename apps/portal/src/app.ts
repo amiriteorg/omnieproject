@@ -9,6 +9,7 @@ import {
   signOut,
   signOutEverywhere,
 } from "./auth.ts";
+import { connectForward, connectTokenState, deleteConnectToken, putConnectToken } from "./connect.ts";
 import { type Ctx, forbidden, notFound, unauthorized } from "./ctx.ts";
 import type { Deps, Env } from "./env.ts";
 import { IMMUTABLE_MARK, secure } from "./headers.ts";
@@ -48,7 +49,7 @@ async function route(request: Request, env: Env, deps: Deps, url: URL): Promise<
     return forbidden();
   }
   // No preflight is answered: without CORS headers the browser refuses any cross-origin use.
-  if (request.method === "OPTIONS") return new Response(null, { status: 405, headers: { allow: "GET, HEAD, POST, PATCH, DELETE" } });
+  if (request.method === "OPTIONS") return new Response(null, { status: 405, headers: { allow: "GET, HEAD, POST, PUT, PATCH, DELETE" } });
 
   const read = await readSession(request, env, deps);
   const ctx: Ctx = { request, env, deps, url, ip, session: read.session, cookies: read.setCookie ? [read.setCookie] : [] };
@@ -67,7 +68,7 @@ async function route(request: Request, env: Env, deps: Deps, url: URL): Promise<
   return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
 }
 
-const ORG_PATH = /^\/api\/organizations\/([^/]+)\/(invitations|recovery|members)(?:\/([^/]+)(?:\/(suspend|unsuspend))?)?$/;
+const ORG_PATH = /^\/api\/organizations\/([^/]+)\/(invitations|recovery|members|connect-token)(?:\/([^/]+)(?:\/(suspend|unsuspend))?)?$/;
 
 async function dispatch(ctx: Ctx): Promise<Response> {
   const { request, url } = ctx;
@@ -88,10 +89,13 @@ async function dispatch(ctx: Ctx): Promise<Response> {
 
   // The app and the rest of the API are for a signed-in session only.
   if (!ctx.session) {
-    if (path.startsWith("/api/")) return unauthorized();
+    if (path.startsWith("/api/") || path === "/connect" || path.startsWith("/connect/")) return unauthorized();
     const wantsPage = read && (path === "/" || path === "/index.html" || request.headers.get("accept")?.includes("text/html"));
     return wantsPage ? asset(ctx, "/_portal/signin.html") : unauthorized();
   }
+
+  // The Connect pass-through (W5): its own allowlist, which answers 404 for anything it doesn't list.
+  if (path === "/connect" || path.startsWith("/connect/")) return connectForward(ctx);
 
   if (path.startsWith("/api/")) {
     if (method === "GET" && path === "/api/session") return sessionInfo(ctx);
@@ -128,6 +132,11 @@ function organizationRoute(
   if (area === "invitations" && !userId && method === "POST") return createInvitation(ctx, orgId);
   if (area === "recovery" && !userId && method === "POST") return startRecovery(ctx, orgId);
   if (area === "members" && !userId && method === "GET") return listMembers(ctx, orgId);
+  if (area === "connect-token" && !userId && !action) {
+    if (method === "PUT") return putConnectToken(ctx, orgId);
+    if (method === "DELETE") return deleteConnectToken(ctx, orgId);
+    if (method === "GET") return connectTokenState(ctx, orgId);
+  }
   if (area === "members" && userId) {
     if (!action && method === "PATCH") return changeMember(ctx, orgId, userId, "role");
     if (!action && method === "DELETE") return changeMember(ctx, orgId, userId, "remove");

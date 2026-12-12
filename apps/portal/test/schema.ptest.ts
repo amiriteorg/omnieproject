@@ -20,6 +20,7 @@ describe("the migration", () => {
     expect(tables.results.map((t) => t.name).sort()).toEqual(
       [
         "challenges",
+        "connect_tokens",
         "failure_counters",
         "invitations",
         "memberships",
@@ -31,7 +32,14 @@ describe("the migration", () => {
       ].sort(),
     );
     const applied = await db().prepare("SELECT name FROM d1_migrations").all<{ name: string }>();
-    expect(applied.results.map((m) => m.name)).toEqual(["0001_init.sql"]);
+    expect(applied.results.map((m) => m.name)).toEqual(["0001_init.sql", "0002_connect_tokens.sql"]);
+  });
+
+  it("keeps the Connect token only as ciphertext (W5): no column holds it in the clear", async () => {
+    const cols = (await db().prepare("SELECT name FROM pragma_table_info('connect_tokens')").all<{ name: string }>()).results.map(
+      (c) => c.name,
+    );
+    expect(cols.sort()).toEqual(["created_at", "created_by", "ct", "kid", "nonce", "org_id"]);
   });
 
   it("stores no secret in the clear: sessions, invitations and challenges have hash columns only", async () => {

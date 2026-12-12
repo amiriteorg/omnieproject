@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { inject } from "vitest";
 import { getPlatformProxy } from "wrangler";
 import { handle } from "../src/app.ts";
-import type { Env } from "../src/env.ts";
+import type { Deps, Env } from "../src/env.ts";
 import { randomToken, sha256Hex } from "../src/util.ts";
 import { type Behavior, SoftwareAuthenticator } from "./authenticator.ts";
 
@@ -155,9 +155,48 @@ export class Person {
   }
 }
 
+/** What the fake Connect was sent: the URL, method, headers and body of each request. */
+export interface ConnectCall {
+  url: string;
+  method: string;
+  headers: Record<string, string>;
+  body: string | null;
+}
+
+/** The fake Omnie Connect behind the pass-through (W5): a handler the test sets, and every request it was sent. */
+export type ConnectHandler = (call: ConnectCall) => Response | Promise<Response>;
+
+export const CONNECT_ORIGIN = "https://connect.test";
+/** Invented keys for the tests, `<kid>:<32 bytes base64url>`. */
+export const TOKEN_KEY = `k2:${"B".repeat(42)}A`;
+export const TOKEN_KEY_PREVIOUS = `k1:${"C".repeat(42)}A`;
+
 export class World {
   time = Date.parse("2026-12-14T09:00:00Z");
-  deps = { now: () => this.time };
+  connectCalls: ConnectCall[] = [];
+  connect: ConnectHandler = () => new Response(JSON.stringify({ connections: [] }), { headers: { "content-type": "application/json" } });
+  deps: Deps = {
+    now: () => this.time,
+    fetch: (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const request = new Request(input, init);
+      const call: ConnectCall = {
+        url: request.url,
+        method: request.method,
+        headers: Object.fromEntries(request.headers),
+        body: request.body ? await request.text() : null,
+      };
+      this.connectCalls.push(call);
+      // As the runtime would: a redirect is followed unless the Worker says otherwise, so the fake refuses to be asked any other way.
+      if (init?.redirect !== "manual") throw new Error(`the pass-through must not follow redirects (redirect: ${String(init?.redirect)})`);
+      const signal = init.signal;
+      if (signal?.aborted) throw new DOMException("aborted", "AbortError");
+      // The answer, unless the Worker's own timer aborts first.
+      return await new Promise<Response>((resolve, reject) => {
+        signal?.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError")), { once: true });
+        Promise.resolve(this.connect(call)).then(resolve, reject);
+      });
+    }) as typeof fetch,
+  };
   logs: string[] = [];
   private originalLog = console.log;
   readonly env: Env;
@@ -188,7 +227,11 @@ export class World {
   async reset(): Promise<void> {
     this.time = Date.parse("2026-12-14T09:00:00Z");
     this.logs.length = 0;
+    this.connectCalls.length = 0;
+    delete this.deps.connectTimeoutMs;
+    this.connect = () => new Response(JSON.stringify({ connections: [] }), { headers: { "content-type": "application/json" } });
     for (const table of [
+      "connect_tokens",
       "sessions",
       "challenges",
       "invitations",
@@ -252,6 +295,15 @@ export async function createWorld(): Promise<World> {
     configPath: join(import.meta.dirname, "..", "wrangler.jsonc"),
     persist: { path: join(dir, "v3") },
   });
-  const env: Env = { DB: proxy.env.DB, ASSETS: assets, PORTAL_ORIGIN: ORIGIN, RP_ID, RP_NAME: "Omnie Project" };
+  const env: Env = {
+    DB: proxy.env.DB,
+    ASSETS: assets,
+    PORTAL_ORIGIN: ORIGIN,
+    RP_ID,
+    RP_NAME: "Omnie Project",
+    CONNECT_ORIGIN,
+    CONNECT_TOKEN_KEY: TOKEN_KEY,
+    CONNECT_TOKEN_KEY_PREVIOUS: TOKEN_KEY_PREVIOUS,
+  };
   return new World(env, () => proxy.dispose(), dir);
 }

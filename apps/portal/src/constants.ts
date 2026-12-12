@@ -36,6 +36,9 @@ export const LIMITS = {
   failureBaseMs: 1000,
   failureMaxMs: 15 * MINUTE,
   failureForgetMs: HOUR,
+  /** The Connect pass-through (W5): 60 requests per organization per minute, below e-conomic's 100 per organization per minute
+   * (ADR-0002), so the desktop app has room. */
+  connectPerOrg: { limit: 60, windowMs: MINUTE },
 } as const;
 
 export const COOKIE_NAME = "__Host-omnie_session";
