@@ -1,0 +1,106 @@
+{
+  "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
+  "vcs": {
+    "enabled": true,
+    "clientKind": "git",
+    "useIgnoreFile": true
+  },
+  "files": {
+    "includes": [
+      "**",
+      "!**/node_modules",
+      "!docs",
+      "!.agents",
+      "!.claude",
+      "!.opencode",
+      "!**/.impeccable",
+      "!DESIGN.md",
+      "!packages/connect-client/src/contract.ts",
+      "!crates/omnie-core/tests/contract-cases.json",
+      "!crates/omnie-files/tests/budgetark-cases.json"
+    ]
+  },
+  "formatter": {
+    "enabled": true,
+    "indentStyle": "space",
+    "indentWidth": 2,
+    "lineWidth": 140
+  },
+  "javascript": {
+    "formatter": {
+      "quoteStyle": "double",
+      "trailingCommas": "all",
+      "semicolons": "always"
+    }
+  },
+  "linter": {
+    "enabled": true,
+    "rules": {
+      "preset": "recommended"
+    }
+  },
+  "overrides": [
+    {
+      "includes": ["apps/desktop/e2e/**"],
+      "linter": {
+        "rules": {
+          "performance": {
+            "useDomNodeTextContent": "off"
+          }
+        }
+      }
+    },
+    {
+      "includes": ["packages/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedGlobals": {
+              "level": "error",
+              "options": {
+                "deniedGlobals": {
+                  "Bun": "Pure packages run on Bun and Node alike (ADR-0004). Use runtime APIs in apps only.",
+                  "process": "Pure packages run on Bun and Node alike (ADR-0004). Pass configuration in instead.",
+                  "Buffer": "Pure packages run on Bun and Node alike (ADR-0004). Use Uint8Array."
+                }
+              }
+            },
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": [
+                      "node:*",
+                      "bun",
+                      "bun:*",
+                      "fs",
+                      "fs/*",
+                      "path",
+                      "os",
+                      "child_process",
+                      "crypto",
+                      "http",
+                      "https",
+                      "net",
+                      "buffer",
+                      "process",
+                      "worker_threads",
+                      "stream"
+                    ],
+                    "message": "Pure packages run on Bun and Node alike (ADR-0004)."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    }
+  ],
+  "css": {
+    "parser": {
+      "tailwindDirectives": true
+    }
+  }
+}

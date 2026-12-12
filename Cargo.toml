@@ -1,0 +1,92 @@
+# Omnie Project's Rust workspace (ADR-0008). The Bun workspace (package.json) lives alongside it until
+# the desktop app covers the web app.
+[workspace]
+resolver = "3"
+members = ["crates/omnie-core", "crates/omnie-connect", "crates/omnie-files", "crates/omnie-workspace", "crates/omnie-ai", "crates/omnie-wasm", "crates/omnie-local", "apps/desktop/src-tauri"]
+
+[workspace.package]
+version = "0.13.0"
+edition = "2024"
+rust-version = "1.94"
+license = "LicenseRef-Proprietary"
+publish = false
+
+# Exact versions, each at least three days old when added (scripts/cargo-lock.sh).
+[workspace.dependencies]
+omnie-core = { path = "crates/omnie-core" }
+omnie-connect = { path = "crates/omnie-connect" }
+omnie-files = { path = "crates/omnie-files" }
+omnie-workspace = { path = "crates/omnie-workspace" }
+omnie-ai = { path = "crates/omnie-ai" }
+omnie-wasm = { path = "crates/omnie-wasm" }
+omnie-local = { path = "crates/omnie-local" }
+serde = { version = "=1.0.228", features = ["derive"] }
+serde_json = "=1.0.157"
+thiserror = "=2.0.21"
+reqwest = { version = "=0.13.5", default-features = false, features = ["rustls", "http2"] }
+tokio = { version = "=1.54.1", default-features = false }
+proptest = { version = "=1.12.0", default-features = false, features = ["std"] }
+# Local file sources (crates/omnie-files, IMP-003). calamine reads the spreadsheet formats; zip, cfb and
+# quick-xml are the versions calamine itself uses, for the pre-scans that bound what it allocates. The
+# Budgetark parser compares headers as TypeScript does, NFKD included.
+calamine = { version = "=0.39.0", default-features = false }
+zip = { version = "=9.9.0", default-features = false, features = ["deflate"] }
+cfb = "=0.16.0"
+quick-xml = "=0.42.0"
+csv = "=1.4.0"
+encoding_rs = "=0.8.44"
+unicode-normalization = "=0.1.26"
+# ADR-0009 W1: the browser build of the core (crates/omnie-wasm). The version Cargo.lock already held.
+wasm-bindgen = "=0.2.130"
+tauri = { version = "=2.13.0", features = [] }
+tauri-build = { version = "=2.8.0", features = [] }
+tauri-plugin-dialog = "=2.9.0"
+# DESK-066: updates, checked against the release feed and verified with the app's own public key before they install.
+tauri-plugin-updater = "=2.14.1"
+# Opening a connect link in the person's browser, from the Rust side only (the webview can't open anything). The
+# `open` crate, which tauri-plugin-opener itself uses, and not the plugin: the plugin's Linux side needs zbus 5,
+# unmaintained like the keyring store below (RUSTSEC-2026-0370, -0371). Windows opens through ShellExecute, not cmd.
+open = { version = "=5.4.5", features = ["shellexecute-on-windows"] }
+# The app's settings folder, found the way Tauri finds it, also when the app runs as an MCP server.
+dirs = "=7.0.0"
+# The desktop app's counting allocator: a reading process caps its own memory (apps/desktop isolated.rs).
+cap = "=0.1.2"
+# AI-001: provider keys in the OS keychain, through the keyring project's core API and one store per platform: the
+# macOS Keychain, the Windows Credential Manager, and the kernel's keyutils on Linux (in memory: gone after a reboot).
+# Not the all-in-one `keyring` crate: its Linux store needs zbus 5, whose zvariant, zvariant_derive and zbus_names are
+# unmaintained since zbus 6 (RUSTSEC-2026-0370, -0371, -0372), and no Secret Service store on zbus 6 exists yet.
+keyring-core = "=1.1.0"
+apple-native-keyring-store = { version = "=1.0.3", features = ["keychain"] }
+windows-native-keyring-store = { version = "=1.1.0", default-features = false }
+linux-keyutils-keyring-store = "=1.0.0"
+# AI-001: the MCP server, stdio only. No chrono (RUSTSEC-2026-0543) and no HTTP transports.
+rmcp = { version = "=3.12.1", default-features = false, features = ["server", "transport-io"] }
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+missing_debug_implementations = "warn"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+# A silent wrap or truncation is a wrong figure; a panic on untrusted input is a crash. Money arithmetic
+# is checked more strictly still (crates/omnie-core/src/amount.rs).
+cast_possible_truncation = "warn"
+cast_sign_loss = "warn"
+cast_possible_wrap = "warn"
+float_arithmetic = "warn"
+unwrap_used = "warn"
+expect_used = "warn"
+panic = "warn"
+indexing_slicing = "warn"
+dbg_macro = "warn"
+print_stdout = "warn"
+print_stderr = "warn"
+
+[profile.release]
+# Panics must unwind: omnie-files turns a panic inside calamine on a malformed file into an error
+# (catch_unwind). With panic = "abort", such a file would crash the app instead.
+panic = "unwind"
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+strip = true

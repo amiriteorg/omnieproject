@@ -1,0 +1,8 @@
+{
+  "extends": "../tsconfig.base.json",
+  "compilerOptions": {
+    // Pure packages: no Node or Bun globals (ADR-0004). Tests get Vitest's types from their imports.
+    "types": []
+  },
+  "include": ["*/src"]
+}

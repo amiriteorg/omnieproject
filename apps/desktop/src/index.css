@@ -1,0 +1,719 @@
+/* The webview's styles, in cascade layers so each part knows what it may override:
+
+   theme      Tailwind's design tokens (only the ones used are written out).
+   base       Tailwind's preflight, the reset shadcn/ui's components are drawn for, and the app's own base below it.
+   charts     styles.css: the week and month grids' geometry, worked out from custom properties each render sets.
+   components the app's few named classes (the glass bar, Gå til, a banner, the menus' fade).
+   utilities  Tailwind's utilities, which every view and shadcn/ui's components (src/components/ui) are written in,
+              generated only from the files @source names below. Above the rest, so what a view says wins. */
+
+@layer theme, base, charts, components, utilities;
+
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/preflight.css" layer(base);
+@import "./styles.css" layer(charts);
+@import "tailwindcss/utilities.css" layer(utilities) source(none);
+
+/* Utilities are generated only from the files written in them, every one named here: a utility generated from a
+   word elsewhere (lib's "grid", "hidden", "table"…) could land on an element that only uses that word as a name. */
+@source "./components";
+@source "./components.tsx";
+@source "./icons.tsx";
+@source "./app.tsx";
+@source "./views/settings.tsx";
+@source "./views/sources.tsx";
+@source "./views/connect.tsx";
+@source "./views/ai-settings.tsx";
+@source "./views/projects.tsx";
+@source "./views/project.tsx";
+@source "./views/to-fix.tsx";
+@source "./views/ending.tsx";
+@source "./views/economic.tsx";
+@source "./views/timeline.tsx";
+@source "./views/crew.tsx";
+@source "./views/to-sign.tsx";
+@source "./views/payment-plan.tsx";
+@source "./views/hours.tsx";
+@source "./views/finances.tsx";
+@source "./views/budget-edit.tsx";
+@source "./views/budget-edit-form.tsx";
+@source "./views/phase.tsx";
+@source "./views/phase-panel.tsx";
+@source "./views/phase-filter.tsx";
+@source "./views/ask.tsx";
+@source "./views/palette.tsx";
+@source "./views/web-source.tsx";
+
+/* The world, drawn from the app icon: an octopus of frosted ice glass on white, its body frost (#e2e6ea), its
+   ribbons a step deeper (#cad1d9 → #afbac5) and its edges the glass's darker rim (#98a4b2 → #808e9e), with a fine
+   halftone of dots inside the glass. A cool white ground, a frosted sidebar, clear glass panels (white, a cool 1px
+   edge, a white top highlight and a soft fall below), slate ink, and deep glass blue for actions, selection and the
+   keyboard's ring. Colour beyond that is status only (good, warn, bad), always beside an icon and a word. Light by
+   default, for daylight at a desk or on site; dark is the same glass at night. Every text colour is at least 4.5:1
+   on every surface it sits on, in both themes. */
+@layer theme {
+  :root,
+  :root[data-theme="light"] {
+    color-scheme: light;
+    --ground: #edf1f5;
+    --sidebar: #dce4ed;
+    --surface: #ffffff;
+    --surface-2: #eef2f6;
+    --field-bg: #ffffff;
+    --line: rgba(64, 86, 114, 0.15);
+    /* Strong lines take the glass's darker rim (#98a4b2 in the icon). */
+    --line-strong: #a3afbd;
+    --rim: #98a4b2;
+    --hover: rgba(64, 86, 114, 0.06);
+    --ink: #17202b;
+    --ink-2: #435060;
+    --ink-3: #5a6674;
+    /* Deep glass blue: the primary action, the selection, the caret and the keyboard's ring. */
+    --accent: #335f91;
+    --accent-soft: rgba(51, 95, 145, 0.17);
+    --action: #284c76;
+    --action-ink: #ffffff;
+    --good: #1b7a49;
+    --warn: #8f5708;
+    --bad: #bf3328;
+    --bad-soft: rgba(191, 51, 40, 0.07);
+    --warn-soft: rgba(143, 87, 8, 0.07);
+    --good-soft: rgba(27, 122, 73, 0.07);
+    /* A bar is a glass tube: its clear track with the icon's halftone inside, the used share in solid glass. */
+    --track: rgba(64, 86, 114, 0.05);
+    --dots: rgba(64, 86, 114, 0.4);
+    --fill: #6b8096;
+    /* Chart series: costs in the glass's slate, invoicing in violet, never a status colour. */
+    --series-cost: #4a5f78;
+    --series-invoiced: #7a62d6;
+    --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%235a6674' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9.5 6 6 6-6'/%3E%3C/svg%3E");
+    --chevron-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9.5 6 6 6-6'/%3E%3C/svg%3E");
+    /* Clear glass: a white top highlight, a hairline fall and a soft shadow below. */
+    --shadow: 0 1px 2px rgba(23, 32, 43, 0.05), 0 10px 24px -16px rgba(40, 62, 92, 0.22), inset 0 1px 0 #ffffff;
+    --sidebar-edge: inset -1px 0 0 rgba(255, 255, 255, 0.7);
+    /* Daylight on the ground, from above, and a clear pane's sheen, light at its top edge. */
+    --ground-wash: radial-gradient(130% 60% at 62% -14%, rgba(255, 255, 255, 0.95), rgba(255, 255, 255, 0) 64%);
+    --sheen: linear-gradient(180deg, #ffffff 0%, #fafcfe 100%);
+    /* Liquid glass, for the chrome that opens over the page (menus, lists, tips, dialogs, Gå til, Ask AI): frosted
+       white the page shows through, blurred and a little richer in colour (--glass-filter); in light glass nothing
+       is lifted, so the near-white page doesn't turn to plain white and the frost (a figure, a bar, a card's edge
+       behind it) stays to be seen. Measured on the composited render (liquid-checks): every text colour on it stays
+       4.5:1 or more over a primary button, a red overrun and dark figures behind it. --glass-solid is the same pane
+       where a webview can't blur. */
+    --glass: rgba(255, 255, 255, 0.62);
+    --glass-filter: blur(18px) saturate(170%);
+    --glass-solid: #fbfcfd;
+    /* On light glass the quiet ink and the status hues are a step deeper (7.0 to 7.2:1 on white rather than 5.3 to
+       5.9), so the glass can stay clear enough to show what is behind it and every word on it still clears 4.5:1 over a
+       primary button. */
+    --glass-ink-3: #4e5a68;
+    --glass-bad: #a62c22;
+    --glass-good: #16643c;
+    --glass-warn: #7e4d07;
+    /* Its rim, a lit edge a step darker than white so it shows on a white page: a cool-dark hairline (lighter along
+       the top and the left, deeper at the foot and the right), with a white line inside its top and left. */
+    --glass-rim-top: rgba(64, 86, 114, 0.2);
+    --glass-rim-left: rgba(64, 86, 114, 0.24);
+    --glass-rim-right: rgba(64, 86, 114, 0.3);
+    --glass-rim-bottom: rgba(64, 86, 114, 0.38);
+    --glass-rim-shadow: inset 0 1px 0 #ffffff, inset 1px 0 0 rgba(255, 255, 255, 0.75);
+    --glass-fall: 0 2px 4px rgba(23, 32, 43, 0.06), 0 18px 36px -14px rgba(32, 54, 84, 0.32);
+    /* A tip is small and sits on white cards: a tighter, darker fall parts it from them. */
+    --glass-fall-tip: 0 1px 2px rgba(23, 32, 43, 0.14), 0 6px 14px -4px rgba(32, 54, 84, 0.38);
+    /* A glass control: light falling from above (its sheen), a white line along its top edge and a soft fall below;
+       pointed at, the light brightens. The primary is deep glass blue under the same light. */
+    --pill-sheen: linear-gradient(180deg, rgba(255, 255, 255, 0.85) 0%, rgba(255, 255, 255, 0) 100%);
+    --pill-sheen-hover: linear-gradient(180deg, #ffffff 0%, rgba(255, 255, 255, 0.4) 100%);
+    --pill-shadow: inset 0 1px 0 #ffffff, 0 1px 2px rgba(23, 32, 43, 0.08), 0 3px 8px -4px rgba(40, 62, 92, 0.22);
+    --pill-primary-sheen: linear-gradient(180deg, rgba(255, 255, 255, 0.14) 0%, rgba(255, 255, 255, 0) 60%);
+    --pill-primary-sheen-hover: linear-gradient(180deg, rgba(255, 255, 255, 0.2) 0%, rgba(255, 255, 255, 0.04) 60%);
+    --pill-primary-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.34), 0 1px 2px rgba(20, 40, 70, 0.22), 0 4px 10px -4px rgba(40, 76, 118, 0.45);
+    /* The lens: the selection's glass blue, a tint ringed in it, a pane of glass at rest: a specular light from the top
+       left, a lit top-left edge inside its ring, and its edge falling off a little darker all round. */
+    --lens-fill: color-mix(in srgb, var(--surface) 84%, var(--accent));
+    --lens-specular: radial-gradient(140% 110% at 0% 0%, rgba(255, 255, 255, 0.85) 0%, rgba(255, 255, 255, 0) 58%);
+    --lens-shadow:
+      0 0 0 1px var(--accent), inset 1px 1px 0 rgba(255, 255, 255, 0.9), inset 0 0 4px rgba(40, 62, 92, 0.16),
+      0 2px 6px -2px rgba(40, 62, 92, 0.3);
+    /* The sidebar's current place: the same lens in clear glass, ringed in the rim, with a pane's fall. */
+    --place-lens-fill: var(--surface);
+    --place-lens-shadow: inset 0 0 0 1px var(--line-strong), inset 1px 1px 0 #ffffff, inset 0 0 4px rgba(40, 62, 92, 0.1), var(--shadow);
+  }
+
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --ground: #0c1016;
+    --sidebar: #090c11;
+    --surface: #121821;
+    --surface-2: #18202b;
+    --field-bg: #0f141b;
+    --line: rgba(186, 204, 226, 0.1);
+    --line-strong: #33404f;
+    --rim: #4a5a6c;
+    --hover: rgba(186, 204, 226, 0.05);
+    --ink: #eef2f7;
+    --ink-2: #b4bfcc;
+    --ink-3: #8d99a8;
+    --accent: #a9c3e3;
+    --accent-soft: rgba(169, 195, 227, 0.22);
+    --action: #c7d6e8;
+    --action-ink: #0c1016;
+    --good: #4fc88f;
+    --warn: #e9b44c;
+    --bad: #f2766b;
+    --bad-soft: rgba(242, 118, 107, 0.11);
+    --warn-soft: rgba(233, 180, 76, 0.11);
+    --good-soft: rgba(79, 200, 143, 0.11);
+    --track: rgba(186, 204, 226, 0.04);
+    --dots: rgba(186, 204, 226, 0.34);
+    --fill: #8fa4bc;
+    --series-cost: #b9c6d6;
+    --series-invoiced: #9a86e8;
+    --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%238d99a8' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9.5 6 6 6-6'/%3E%3C/svg%3E");
+    --chevron-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9.5 6 6 6-6'/%3E%3C/svg%3E");
+    --shadow: 0 12px 28px -18px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(220, 232, 245, 0.06);
+    --sidebar-edge: inset -1px 0 0 rgba(220, 232, 245, 0.03);
+    --ground-wash: radial-gradient(130% 60% at 62% -14%, rgba(120, 152, 194, 0.11), rgba(0, 0, 0, 0) 64%);
+    --sheen: linear-gradient(180deg, rgba(220, 232, 245, 0.03) 0%, rgba(220, 232, 245, 0) 45%);
+    /* Night glass: what is behind is dimmed rather than lifted; the rim's top is ice-bright. */
+    --glass: rgba(15, 20, 27, 0.7);
+    --glass-ink-3: #8d99a8;
+    --glass-bad: #f2766b;
+    --glass-good: #4fc88f;
+    --glass-warn: #e9b44c;
+    --glass-filter: blur(30px) saturate(170%) brightness(0.85);
+    --glass-solid: #141b24;
+    --glass-rim-top: rgba(220, 232, 245, 0.42);
+    --glass-rim-left: rgba(220, 232, 245, 0.22);
+    --glass-rim-right: rgba(150, 170, 195, 0.1);
+    --glass-rim-bottom: rgba(150, 170, 195, 0.07);
+    --glass-rim-shadow: inset 0 1px 0 rgba(220, 232, 245, 0.1), inset 1px 0 0 rgba(220, 232, 245, 0.04), 0 0 0 0.5px rgba(0, 0, 0, 0.6);
+    --glass-fall: 0 20px 44px -16px rgba(0, 0, 0, 0.75);
+    --glass-fall-tip: 0 2px 4px rgba(0, 0, 0, 0.5), 0 8px 18px -6px rgba(0, 0, 0, 0.7);
+    --pill-sheen: linear-gradient(180deg, rgba(220, 232, 245, 0.08) 0%, rgba(220, 232, 245, 0) 100%);
+    --pill-sheen-hover: linear-gradient(180deg, rgba(220, 232, 245, 0.14) 0%, rgba(220, 232, 245, 0.03) 100%);
+    --pill-shadow: inset 0 1px 0 rgba(220, 232, 245, 0.1), 0 1px 2px rgba(0, 0, 0, 0.5), 0 4px 10px -5px rgba(0, 0, 0, 0.6);
+    --pill-primary-sheen: linear-gradient(180deg, rgba(255, 255, 255, 0.45) 0%, rgba(255, 255, 255, 0) 60%);
+    --pill-primary-sheen-hover: linear-gradient(180deg, rgba(255, 255, 255, 0.6) 0%, rgba(255, 255, 255, 0.1) 60%);
+    --pill-primary-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.7), 0 1px 2px rgba(0, 0, 0, 0.5), 0 6px 14px -6px rgba(0, 0, 0, 0.6);
+    --lens-specular: radial-gradient(140% 110% at 0% 0%, rgba(220, 232, 245, 0.22) 0%, rgba(220, 232, 245, 0) 58%);
+    --lens-shadow:
+      0 0 0 1px var(--accent), inset 1px 1px 0 rgba(220, 232, 245, 0.3), inset 0 0 4px rgba(0, 0, 0, 0.35),
+      0 2px 6px -2px rgba(0, 0, 0, 0.5);
+    --place-lens-fill: var(--surface-2);
+    --place-lens-shadow:
+      inset 0 0 0 1px var(--line-strong), inset 1px 1px 0 rgba(220, 232, 245, 0.16), inset 0 0 4px rgba(0, 0, 0, 0.3), var(--shadow);
+  }
+}
+
+/* JetBrains Mono, self-hosted (OFL), for machine text only: paths, file names, a setup's JSON or TOML. */
+@font-face {
+  font-family: "JetBrains Mono";
+  src: url("/fonts/jetbrains-mono-latin.woff2") format("woff2");
+  font-weight: 400 500;
+  font-display: swap;
+}
+
+/* The app's base, over preflight: the platform's own face at 14px (the rem every utility is measured in), ink on the
+   ground, the focus ink for the caret, the selection and the keyboard's ring, thin scroll bars, and a disclosure's
+   drawn chevron. shadcn/ui's one base rule too: a border is a hairline unless it says otherwise. */
+@layer base {
+  *,
+  ::before,
+  ::after {
+    border-color: var(--line);
+  }
+  html,
+  body {
+    margin: 0;
+    min-height: 100%;
+    color: var(--ink);
+    background:
+      var(--ground-wash) no-repeat fixed,
+      var(--ground);
+    font:
+      400 14px / 1.45 -apple-system,
+      BlinkMacSystemFont,
+      "SF Pro Text",
+      "Segoe UI",
+      system-ui,
+      sans-serif;
+    -webkit-font-smoothing: antialiased;
+    caret-color: var(--accent);
+  }
+  ::selection {
+    background: var(--accent-soft);
+    color: var(--ink);
+  }
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--line-strong) transparent;
+  }
+  ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: var(--line-strong);
+    border: 3px solid transparent;
+    border-radius: 999px;
+    background-clip: padding-box;
+  }
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+  /* The keyboard's focus: a 2px ring of focus ink, 2px out. shadcn/ui's components draw their own. */
+  :focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+    border-radius: 6px;
+  }
+  /* A page's heading takes the focus when the page opens, to start the keyboard there; it is no control, so no ring. */
+  h1[tabindex="-1"]:focus {
+    outline: none;
+  }
+  /* A disclosure: its summary in Ink 2, 500, after the drawn chevron, turned while closed; no browser marker. */
+  summary {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    width: fit-content;
+    list-style: none;
+    border-radius: 4px;
+    color: var(--ink-2);
+    font-weight: 500;
+    cursor: pointer;
+  }
+  summary::-webkit-details-marker {
+    display: none;
+  }
+  summary::before {
+    content: "";
+    width: 16px;
+    height: 16px;
+    background: var(--ink-3);
+    -webkit-mask: var(--chevron-mask) center / 16px no-repeat;
+    mask: var(--chevron-mask) center / 16px no-repeat;
+    transform: rotate(-90deg);
+  }
+  details[open] > summary::before {
+    transform: none;
+  }
+  .chevron-mask {
+    background: var(--ink-3);
+    -webkit-mask: var(--chevron-mask) center / contain no-repeat;
+    mask: var(--chevron-mask) center / contain no-repeat;
+  }
+  @media (forced-colors: active) {
+    summary::before,
+    .chevron-mask {
+      forced-color-adjust: none;
+      background: CanvasText;
+    }
+  }
+}
+
+/* The app's content-security policy allows no inline <style>, so the two Radix would add at run time are refused.
+   What they say is said here instead: the page doesn't scroll behind an open dialog, menu or list (scroll bars
+   take no width on macOS, so no gap to make up), and a list's own scroll bar stays hidden. */
+body[data-scroll-locked] {
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+[data-radix-select-viewport] {
+  scrollbar-width: none;
+}
+
+[data-radix-select-viewport]::-webkit-scrollbar {
+  display: none;
+}
+
+/* The theme is chosen on <html data-theme>, as the app has always remembered it. */
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
+/* shadcn/ui's colour names, mapped onto the app's own tokens (above), so a component and a view drawn with
+   either always agree. The app's "accent" is its focus colour, so shadcn/ui's accent (a hovered row's tint) is
+   named here from --hover instead. */
+/* The one authored motion of the views: a bar's fill and overrun draw in from the left, once, when the figures
+   arrive, only under prefers-reduced-motion: no-preference (motion-safe:). */
+@theme {
+  --animate-draw-in: draw-in 520ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  @keyframes draw-in {
+    from {
+      transform: scaleX(0);
+    }
+  }
+}
+
+@theme inline {
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+  --color-background: var(--ground);
+  --color-foreground: var(--ink);
+  --color-card: var(--surface);
+  --color-card-foreground: var(--ink);
+  --color-popover: var(--surface-2);
+  --color-popover-foreground: var(--ink);
+  --color-primary: var(--action);
+  --color-primary-foreground: var(--action-ink);
+  --color-secondary: var(--surface-2);
+  --color-secondary-foreground: var(--ink);
+  --color-muted: var(--surface-2);
+  --color-muted-foreground: var(--ink-3);
+  --color-accent: var(--hover);
+  --color-accent-foreground: var(--ink);
+  --color-destructive: var(--bad);
+  --color-border: var(--line);
+  --color-input: var(--line-strong);
+  --color-ring: var(--accent);
+  --color-selected: var(--accent);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-hover: var(--hover);
+  /* The option or menu item the keyboard or pointer is on: the selection's tint, strong enough to find at a glance,
+     with an ink ring when the keyboard put it there (review of #100). */
+  --color-highlight: var(--accent-soft);
+  --color-ink: var(--ink);
+  --color-ink-2: var(--ink-2);
+  --color-ink-3: var(--ink-3);
+  --color-good: var(--good);
+  --color-warn: var(--warn);
+  --color-bad: var(--bad);
+  --color-good-soft: var(--good-soft);
+  --color-warn-soft: var(--warn-soft);
+  --color-bad-soft: var(--bad-soft);
+  --color-field: var(--field-bg);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-track: var(--track);
+  --color-bar-fill: var(--fill);
+  --color-series-cost: var(--series-cost);
+  --color-series-invoiced: var(--series-invoiced);
+  --radius-sm: 6px;
+  --radius-md: 9px;
+  --radius-lg: 12px;
+  --radius-xl: 14px;
+}
+
+@layer components {
+  /* The sidebar is frosted glass: the icon's halftone settles into its foot, behind the e-conomic card, fading out
+     before the places. */
+  .frost {
+    isolation: isolate;
+  }
+  .frost::before {
+    content: "";
+    position: absolute;
+    inset: auto 0 0;
+    height: 240px;
+    z-index: -1;
+    pointer-events: none;
+    background-image: radial-gradient(circle, var(--dots) 0.8px, transparent 1.15px);
+    background-size: 4px 4px;
+    -webkit-mask-image: linear-gradient(0deg, #000 0%, transparent 100%);
+    mask-image: linear-gradient(0deg, #000 0%, transparent 100%);
+  }
+  @media (forced-colors: active) {
+    .frost::before {
+      display: none;
+    }
+  }
+  /* A bar is a glass tube: a clear track inside the glass's darker rim, the used share solid glass with a light line
+     along its top. On a project's page, where the bar is 8px, what is still left carries the icon's halftone. The used
+     share stands 3:1 or more from the clear track in both themes. */
+  .track {
+    background-color: var(--track);
+    box-shadow: inset 0 0 0 1px var(--rim);
+  }
+  .track.dotted {
+    background-image: radial-gradient(circle, var(--dots) 0.9px, transparent 1.3px);
+    background-size: 3px 3px;
+    background-position: 0 1px;
+  }
+  .track > .fill {
+    background-image: linear-gradient(
+      180deg,
+      rgba(255, 255, 255, 0) 1px,
+      rgba(255, 255, 255, 0.7) 1px,
+      rgba(255, 255, 255, 0.7) 2px,
+      rgba(255, 255, 255, 0.12) 2px,
+      rgba(255, 255, 255, 0) 85%
+    );
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--fill) 75%, var(--ink));
+  }
+  @media (forced-colors: active) {
+    .track,
+    .track.dotted,
+    .track > .fill {
+      background-image: none;
+      box-shadow: none;
+    }
+  }
+
+  /* A banner: a read failure or a connection's state, said in words in a status hue on its soft wash, a 22% border of
+     the same hue, and the status set's own 16px icon in that hue, drawn as a mask (an icon per kind, so a class rather
+     than utilities on every banner): critical (red, the triangle), warning (amber, the circle-exclamation) and ok
+     (green, the circle-check). Each says its live role in its markup. */
+  .banner {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 11px 14px;
+    margin: 0 0 14px;
+    border-radius: 12px;
+    border: 1px solid transparent;
+  }
+  .banner::before {
+    content: "";
+    flex: none;
+    width: 16px;
+    height: 16px;
+    margin-top: 2px;
+    background: currentColor;
+    -webkit-mask: var(--banner-icon) center / 16px no-repeat;
+    mask: var(--banner-icon) center / 16px no-repeat;
+  }
+  @media (forced-colors: active) {
+    .banner::before {
+      forced-color-adjust: none;
+      background: CanvasText;
+    }
+  }
+  .banner.warning {
+    --banner-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Zm0-13v5m0 3.2v.01'/%3E%3C/svg%3E");
+    color: var(--warn);
+    background: var(--warn-soft);
+    border-color: color-mix(in srgb, var(--warn) 22%, transparent);
+  }
+  .banner.critical {
+    --banner-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3.5 2.8 19.5h18.4L12 3.5Zm0 6v4.5m0 3v.01'/%3E%3C/svg%3E");
+    color: var(--bad);
+    background: var(--bad-soft);
+    border-color: color-mix(in srgb, var(--bad) 22%, transparent);
+  }
+  .banner.ok {
+    --banner-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Zm-4-9 2.8 2.8L16.5 9'/%3E%3C/svg%3E");
+    color: var(--good);
+    background: var(--good-soft);
+    border-color: color-mix(in srgb, var(--good) 22%, transparent);
+  }
+
+  /* "Gå til": a field-like button above the places, its shortcut at its end. */
+  .goto {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    margin: 12px 0 2px;
+    padding: 6px 8px 6px 10px;
+    border: 1px solid var(--line-strong);
+    border-radius: 9px;
+    background: var(--field-bg);
+    color: var(--ink-3);
+    font-weight: 400;
+    cursor: pointer;
+  }
+  .goto:hover {
+    color: var(--ink-2);
+    background: var(--field-bg);
+    border-color: color-mix(in srgb, var(--line-strong) 60%, var(--ink-3));
+  }
+
+  /* Liquid glass: the chrome that opens over the page (a menu, a list, a tip, a dialog, Gå til, Ask AI's drawer) is a
+     pane of frosted glass the page shows through, blurred, a little richer in colour and lifted (or, at night,
+     dimmed), with a lit rim (bright top and left, a faint cool-dark lower edge) and a soft fall below. The component
+     says how wide its border is; the rim colours it. Never on the money: tables, key figures, bars and panels stay
+     solid. Where a webview can't blur, the same pane, opaque; under forced colours, the system's Canvas inside a
+     CanvasText edge, nothing blurred. */
+  .liquid {
+    --ink-3: var(--glass-ink-3);
+    --bad: var(--glass-bad);
+    --good: var(--glass-good);
+    --warn: var(--glass-warn);
+    background-color: var(--glass);
+    -webkit-backdrop-filter: var(--glass-filter);
+    backdrop-filter: var(--glass-filter);
+    border-color: var(--glass-rim-top) var(--glass-rim-right) var(--glass-rim-bottom) var(--glass-rim-left);
+    box-shadow: var(--glass-rim-shadow), var(--glass-fall);
+  }
+  .liquid-tip {
+    box-shadow: var(--glass-rim-shadow), var(--glass-fall-tip);
+  }
+  /* A native dialog's dimmed page: a light tint only, never blurred, so every figure under Gå til or a dialog stays
+     sharp. Written out, not tokens: a ::backdrop doesn't inherit custom properties in older WebKit. */
+  .liquid::backdrop {
+    background-color: rgba(20, 28, 38, 0.18);
+  }
+  [data-theme="dark"] .liquid::backdrop {
+    background-color: rgba(0, 0, 0, 0.45);
+  }
+  /* The same under Radix's alert dialog, which draws its dimmed page as an element. */
+  .liquid-scrim {
+    background-color: rgba(20, 28, 38, 0.18);
+  }
+  [data-theme="dark"] .liquid-scrim {
+    background-color: rgba(0, 0, 0, 0.45);
+  }
+  @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+    .liquid {
+      background-color: var(--glass-solid);
+    }
+  }
+  @media (forced-colors: active) {
+    .liquid,
+    .liquid-tip {
+      -webkit-backdrop-filter: none;
+      backdrop-filter: none;
+      box-shadow: none;
+    }
+    .liquid {
+      background-color: Canvas;
+      border-color: CanvasText;
+    }
+  }
+
+  /* A glass control (the primary, a quiet or outline button): its light from above and a white top line over its
+     own fill and edge; pointed at, the light brightens; pressed, it gives a little with a spring (none under reduced
+     motion). Its shadow goes through Tailwind's own, so the keyboard's ring adds to it rather than replacing it, and
+     a pressed toggle's ring (PRESSED) takes its place. */
+  .pill,
+  .pill-primary {
+    --tw-shadow: var(--pill-shadow);
+    box-shadow: var(--tw-inset-shadow), var(--tw-inset-ring-shadow), var(--tw-ring-offset-shadow), var(--tw-ring-shadow), var(--tw-shadow);
+    background-image: var(--pill-sheen);
+    transition-property: color, background-color, border-color, box-shadow;
+    transition-duration: 150ms;
+    transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
+  }
+  .pill-primary {
+    --tw-shadow: var(--pill-primary-shadow);
+    background-image: var(--pill-primary-sheen);
+  }
+  .pill:hover:not(:disabled, [aria-disabled="true"]) {
+    background-image: var(--pill-sheen-hover);
+  }
+  .pill-primary:hover:not(:disabled, [aria-disabled="true"]) {
+    background-image: var(--pill-primary-sheen-hover);
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .pill,
+    .pill-primary {
+      transition-property: color, background-color, border-color, box-shadow, transform;
+      transition-duration: 150ms, 150ms, 150ms, 150ms, 240ms;
+      transition-timing-function:
+        cubic-bezier(0.4, 0, 0.2, 1), cubic-bezier(0.4, 0, 0.2, 1), cubic-bezier(0.4, 0, 0.2, 1), cubic-bezier(0.4, 0, 0.2, 1),
+        cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+    /* Pressed in: a quick ease-out (100ms) that lands at .97 without passing it; let go, the spring above takes it back. */
+    .pill:active:not(:disabled, [aria-disabled="true"]),
+    .pill-primary:active:not(:disabled, [aria-disabled="true"]) {
+      transform: scale(0.97);
+      transition-duration: 150ms, 150ms, 150ms, 150ms, 100ms;
+      transition-timing-function:
+        cubic-bezier(0.4, 0, 0.2, 1), cubic-bezier(0.4, 0, 0.2, 1), cubic-bezier(0.4, 0, 0.2, 1), cubic-bezier(0.4, 0, 0.2, 1),
+        cubic-bezier(0.2, 0, 0, 1);
+    }
+  }
+  @media (forced-colors: active) {
+    .pill,
+    .pill-primary {
+      background-image: none;
+    }
+  }
+
+  /* The lens: in a row of choices (the language, the theme, the list's filter, and the sidebar's places), the chosen
+     one sits under one glass lens that slides to the next choice with a spring. lib/lens.ts measures the chosen button
+     and sets where the lens is; until it has, and wherever it can't, the chosen button still says so in its ink. No
+     slide under reduced motion (the lens is simply there); under forced colours no lens at all: the chosen button's
+     outline says it. The places' lens is clear glass rather than the selection's blue (.lens-place). */
+  .lens {
+    position: relative;
+    isolation: isolate;
+  }
+  .lens[data-lens]::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: 0;
+    z-index: -1;
+    width: var(--lens-w);
+    height: var(--lens-h);
+    transform: translate(var(--lens-x), var(--lens-y));
+    border-radius: var(--lens-r, 8px);
+    background: var(--lens-specular), var(--pill-sheen), var(--lens-fill);
+    box-shadow: var(--lens-shadow);
+    pointer-events: none;
+  }
+  .lens-place {
+    --lens-fill: var(--place-lens-fill);
+    --lens-shadow: var(--place-lens-shadow);
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    /* Each move's curve is lib/lens.ts's: the most spring that stays within 4px and inside the row (a low-overshoot
+       default until a move has said). Between two groups of places, no transition: the lens is simply there. */
+    .lens[data-lens]::before {
+      transition:
+        transform 320ms var(--lens-move-ease, cubic-bezier(0.3, 1.15, 0.5, 1)),
+        width 320ms var(--lens-size-ease, cubic-bezier(0.3, 1.3, 0.5, 1)),
+        height 320ms var(--lens-size-ease, cubic-bezier(0.3, 1.3, 0.5, 1));
+    }
+    .lens[data-lens-jump]::before {
+      transition: none;
+    }
+  }
+  @media (forced-colors: active) {
+    .lens[data-lens]::before {
+      display: none;
+    }
+  }
+
+  /* A menu, a list or a dialog that opens: in place at once, and with motion it springs open, from .96 to its size out
+     of where it was opened from (Radix's transform origin; a dialog from its top), fading in, 240ms on the spring. A
+     tip only fades. Nothing moves under reduced motion. */
+  @media (prefers-reduced-motion: no-preference) {
+    [data-slot="tooltip-content"][data-state] {
+      animation: ui-in 120ms cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    [data-slot="dropdown-menu-content"][data-state="open"],
+    [data-slot="dropdown-menu-sub-content"][data-state="open"],
+    [data-slot="select-content"][data-state="open"],
+    [data-slot="alert-dialog-content"][data-state="open"],
+    .menu.liquid,
+    dialog.liquid[open] {
+      animation: liquid-in 240ms cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+    /* The dimmed page fades in with the dialog over it (180ms ease-out), so the page's text and the dialog's are never
+       both at full strength, one over the other, while it opens. It goes at once on closing. */
+    dialog.liquid[open]::backdrop,
+    .liquid-scrim[data-state="open"] {
+      animation: scrim-in 180ms cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    dialog.liquid {
+      transform-origin: 50% 0;
+    }
+  }
+  @keyframes scrim-in {
+    from {
+      opacity: 0;
+    }
+  }
+  @keyframes liquid-in {
+    from {
+      opacity: 0;
+      transform: scale(0.96);
+    }
+  }
+  @keyframes ui-in {
+    from {
+      opacity: 0;
+      transform: translateY(-2px);
+    }
+  }
+}

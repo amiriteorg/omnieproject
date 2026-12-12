@@ -1,0 +1,164 @@
+// Sorting the list and its sticky header, against invented data.
+import { launch, OUT } from "./browser.mjs";
+import { ai, p, settings } from "./tl-data.mjs";
+
+const browser = await launch();
+const results = [];
+const check = (name, ok, detail = "") => results.push(`${ok ? "PASS" : "FAIL"}  ${name}${detail ? `  (${detail})` : ""}`);
+const ctx = await browser.newContext({ viewport: { width: 1280, height: 520 } });
+await ctx.addInitScript(
+  ([pf, s, a]) => {
+    window.__saved = [];
+    const answers = {
+      portfolio: () => pf,
+      settings: () => s,
+      ai_settings: () => a,
+      save_export: (args) => {
+        window.__saved.push(args);
+        return args.name;
+      },
+      save_workbook: (args) => {
+        window.__saved.push(args);
+        return args.name;
+      },
+    };
+    window.__TAURI_INTERNALS__ = { invoke: async (cmd, args) => (answers[cmd] ? answers[cmd](args) : null), transformCallback: () => 0 };
+  },
+  [p, settings, ai],
+);
+const pg = await ctx.newPage();
+const errors = [];
+pg.on("pageerror", (e) => errors.push(String(e)));
+await pg.goto(process.argv[2]);
+await pg.getByRole("heading", { name: "Projekter" }).waitFor();
+const order = () => pg.locator("table.list-table tbody .number").allInnerTexts();
+check("by number at first", (await order()).join(",") === "036,038,039,041,044,045,47", (await order()).join(","));
+const used = pg.getByRole("button", { name: /^Budget brugt/ });
+await used.click();
+const desc = await order();
+// 041: 1.290.000 of 1.210.000 (106,6 %); 036: 1.610.450,50 of 1.520.000 (105,95 %).
+check("budget used, the most used first", desc[0] === "041" && desc[1] === "036", desc.join(","));
+check("the column says it sorts descending", (await pg.locator('th[aria-sort="descending"]').count()) === 1);
+await used.click();
+check(
+  "clicked again, the other way, missing still last",
+  (await order()).slice(-2).join(",") === "045,47" && (await pg.locator('th[aria-sort="ascending"]').count()) === 1,
+  (await order()).join(","),
+);
+await pg.getByRole("button", { name: /^Status/ }).click();
+check("by status, the worst first", (await order())[0] === "036", (await order()).join(","));
+// Kept on this computer.
+await pg.reload();
+await pg.getByRole("heading", { name: "Projekter" }).waitFor();
+check("the order is kept after a reload", (await pg.locator('th[aria-sort="ascending"]').innerText()).startsWith("Status"));
+// The export follows it.
+await pg.getByRole("button", { name: "Eksportér" }).click();
+await pg.getByRole("menuitem", { name: "CSV-fil (.csv)" }).click();
+await pg.getByText(/^Gemt som/).waitFor();
+const saved = await pg.evaluate(() => window.__saved[0].content);
+const exported = saved
+  .split("\r\n")
+  .slice(1)
+  .filter(Boolean)
+  .map((l) => l.split(";")[0].replaceAll('"', ""));
+check("the export follows the order on screen", exported.join(",") === (await order()).join(","), exported.join(","));
+await pg.getByRole("button", { name: "Eksportér" }).click();
+await pg.getByRole("menuitem", { name: "Excel-projektmappe (.xlsx)" }).click();
+await pg.waitForFunction(() => window.__saved.length === 2);
+const book = await pg.evaluate(() => window.__saved[1].book);
+const inBook = book.sheets[0].rows.slice(1).map((r) => r.cells[0].text);
+check("the Excel export follows it too", inBook.join(",") === (await order()).join(","), inBook.join(","));
+// Keyboard: the heads are buttons.
+await pg.getByRole("button", { name: "Projekt", exact: true }).focus();
+await pg.keyboard.press("Enter");
+check("a head sorts from the keyboard", (await pg.locator('th[aria-sort="ascending"]').innerText()).startsWith("Projekt"));
+check("no page errors", errors.length === 0, errors.join(" | "));
+// Sticky: with 30 projects scrolled well down, the head stays at the top of the window as rows pass under it.
+const many = structuredClone(p);
+many.projects = Array.from({ length: 30 }, (_, i) => ({
+  ...structuredClone(p.projects[i % p.projects.length]),
+  key: `plan:${100 + i}`,
+  number: String(100 + i),
+}));
+const pg2 = await browser.newPage({ viewport: { width: 1280, height: 520 } });
+await pg2.addInitScript(
+  ([pf, s, a]) => {
+    const answers = { portfolio: () => pf, settings: () => s, ai_settings: () => a };
+    window.__TAURI_INTERNALS__ = { invoke: async (cmd, args) => (answers[cmd] ? answers[cmd](args) : null), transformCallback: () => 0 };
+  },
+  [many, settings, ai],
+);
+await pg2.goto(process.argv[2]);
+await pg2.getByRole("heading", { name: "Projekter" }).waitFor();
+await pg2.evaluate(() => scrollTo(0, 1200));
+await pg2.waitForTimeout(300);
+const r = await pg2.evaluate(() => ({
+  scrolled: scrollY,
+  top: Math.round(document.querySelector("table.list-table thead th").getBoundingClientRect().top),
+  first: Math.round(document.querySelector("table.list-table tbody tr").getBoundingClientRect().top),
+}));
+check("scrolled, the header stays at the top of the window", r.scrolled > 1000 && r.top === 0 && r.first < 0, JSON.stringify(r));
+await pg2.mouse.move(5, 5);
+await pg2.screenshot({
+  path: `${OUT}/sticky.png`,
+});
+// Only the sorted column carries aria-sort.
+check("only the sorted column says how it sorts", (await pg2.locator("th[aria-sort]").count()) === 1);
+// Focus moved up by the keyboard stays below the stuck header (WCAG 2.2 SC 2.4.11).
+await pg2.evaluate(() => scrollTo(0, document.body.scrollHeight));
+const links = pg2.locator(".row-link");
+let hidden = 0;
+for (let i = 29; i >= 0; i--) {
+  await links.nth(i).focus();
+  const covered = await pg2.evaluate((n) => {
+    const link = document.querySelectorAll(".row-link")[n].getBoundingClientRect();
+    const head = document.querySelector("table.list-table thead th").getBoundingClientRect();
+    return link.top < head.bottom;
+  }, i);
+  if (covered) hidden += 1;
+}
+check("a row focused from the keyboard is never under the stuck header", hidden === 0, `${hidden} covered`);
+// The lines between the head's cells stay while it sticks.
+await pg2.evaluate(() => scrollTo(0, 900));
+const shadow = await pg2.evaluate(() => getComputedStyle(document.querySelectorAll("table.list-table thead th")[1]).boxShadow);
+check("the head's dividers stick with it", shadow.includes("inset") && shadow.includes("1px 0px 0px 0px"), shadow);
+await pg2.close();
+// Sorted by a column a narrow window hides: the toolbar says so, and offers the way back. Faktureret gives way first
+// (a 1280px window still shows it, 1240px doesn't), then Solgt (a 1024px window still shows it, 900px doesn't).
+for (const [key, column, width, shows] of [
+  ["invoiced", "Faktureret", 1100, true],
+  ["invoiced", "Faktureret", 1240, true],
+  ["invoiced", "Faktureret", 1280, false],
+  ["invoiced", "Faktureret", 1600, false],
+  ["revenue", "Solgt", 900, true],
+  ["revenue", "Solgt", 1024, false],
+  ["revenue", "Solgt", 1280, false],
+]) {
+  const pg3 = await browser.newPage({ viewport: { width, height: 700 } });
+  await pg3.addInitScript(
+    ([pf, s, a, k]) => {
+      localStorage.setItem("omnie.listSort", JSON.stringify({ key: k, descending: true }));
+      const answers = { portfolio: () => pf, settings: () => s, ai_settings: () => a };
+      window.__TAURI_INTERNALS__ = { invoke: async (cmd, args) => (answers[cmd] ? answers[cmd](args) : null), transformCallback: () => 0 };
+    },
+    [p, settings, ai, key],
+  );
+  await pg3.goto(process.argv[2]);
+  await pg3.locator("table.list-table").waitFor();
+  const visible = await pg3.getByText(`Sorteret efter ${column}, største først.`).isVisible();
+  // The column itself shows exactly where the note doesn't.
+  const head = await pg3.locator("table.list-table thead th", { hasText: column }).isVisible();
+  check(
+    `at ${width}px the hidden sort by ${column} is ${shows ? "said" : "not repeated, its column showing"}`,
+    visible === shows && head === !shows,
+    `note ${visible}, column ${head}`,
+  );
+  if (shows) {
+    await pg3.getByRole("button", { name: "Sortér efter nummer" }).click();
+    check("and the way back sorts by number", (await pg3.locator('th[aria-sort="ascending"]').innerText()).startsWith("Nr."));
+  }
+  await pg3.close();
+}
+console.log(results.join("\n"));
+await browser.close();
+process.exit(results.some((x) => x.startsWith("FAIL")) ? 1 : 0);

@@ -1,0 +1,794 @@
+// Bemanding against invented data: a crew, people put on projects week by week, double bookings named, and a plan
+// that can't be read left alone. The fake backend keeps the plan in the page, as crew.rs keeps it on disk. The page
+// lives in the week of Monday 14 December 2026, week 51 (NOW in browser.mjs). Invented names and projects only.
+import { launch, OUT, pressButton } from "./browser.mjs";
+import { ai, p, settings } from "./tl-data.mjs";
+
+const browser = await launch();
+const results = [];
+const check = (name, ok, detail = "") => results.push(`${ok ? "PASS" : "FAIL"}  ${name}${detail ? `  (${detail})` : ""}`);
+const errors = [];
+
+/** The page on Bemanding (or `place`), its plan starting as `plan`; `unreadable` makes reading it fail as a broken file
+ * does. A saved workbook is kept in `window.__books`. */
+async function page(plan, { unreadable = false, width = 1280, height = 820, lang = "da", place = "crew", failSave = false } = {}) {
+  const pg = await browser.newPage({ viewport: { width, height } });
+  pg.on("pageerror", (e) => errors.push(String(e)));
+  await pg.addInitScript(
+    ([pf, s, a, start, broken, language, at, failing]) => {
+      localStorage.setItem("omnie.lang", language);
+      localStorage.setItem("omnie.place", at);
+      window.__plan = start;
+      window.__saves = [];
+      window.__books = [];
+      const answers = {
+        portfolio: () => pf,
+        settings: () => s,
+        ai_settings: () => a,
+        crew: () => {
+          if (broken) throw "crew-unreadable";
+          return window.__plan;
+        },
+        crew_save: ({ plan: next }) => {
+          if (broken) throw "crew-unreadable";
+          if (failing) throw "crew-not-saved";
+          window.__saves.push(next);
+          window.__plan = next;
+          return next;
+        },
+        save_workbook: (x) => {
+          window.__books.push(x);
+          return x.name;
+        },
+      };
+      window.__TAURI_INTERNALS__ = { invoke: async (cmd, args) => (answers[cmd] ? answers[cmd](args) : null), transformCallback: () => 0 };
+    },
+    [p, settings, ai, plan, unreadable, lang, place, failSave],
+  );
+  await pg.goto(process.argv[2]);
+  const heading = place === "crew" ? (lang === "da" ? "Bemanding" : "Crew") : "Projekter";
+  await pg.getByRole("heading", { name: heading, level: 1 }).waitFor();
+  return pg;
+}
+const saved = (pg) => pg.evaluate(() => window.__plan);
+const saves = (pg) => pg.evaluate(() => window.__saves.length);
+const dialog = (pg) => pg.locator("dialog.crew-dialog");
+const text = (l) => l.innerText().then((s) => s.replace(/\s+/g, " ").trim());
+const focused = (pg) => pg.evaluate(() => `${document.activeElement?.tagName}:${document.activeElement?.textContent?.trim() ?? ""}`);
+
+{
+  const pg = await page({ people: [], assignments: [] });
+  const body = await text(pg.locator("main"));
+  check(
+    "with no one yet it says what to do, and that the plan stays here",
+    body.includes("Ingen på holdet endnu") && body.includes("Gemmes kun på denne computer"),
+    body.slice(0, 200),
+  );
+  check("Sæt på projekt waits for a person", await pg.getByRole("button", { name: "Sæt på projekt" }).isDisabled());
+  check(
+    "the sidebar has Bemanding, current, with ⌘4",
+    (await pg.locator('.places button[aria-current="page"]').innerText()).includes("Bemanding") &&
+      (await pg.locator('.places button[aria-current="page"]').getAttribute("aria-keyshortcuts")) === "Meta+4",
+  );
+
+  // Add two people; the first with a trade, typed with spaces to spare.
+  await pg.getByRole("button", { name: "Tilføj person" }).click();
+  await dialog(pg).waitFor();
+  check("the dialog opens on the name", (await pg.evaluate(() => document.activeElement?.closest("label")?.innerText.trim())) === "Navn");
+  await pg.keyboard.type("  Ida   Holm ");
+  await pg.getByRole("textbox", { name: "Fag (valgfrit)", exact: true }).fill("Tømrer");
+  await pg.getByRole("button", { name: "Gem", exact: true }).click();
+  await dialog(pg).waitFor({ state: "detached" });
+  await pg.getByRole("button", { name: "Tilføj person" }).click();
+  await pg.getByRole("textbox", { name: "Navn", exact: true }).fill("Bo Lind");
+  await pg.keyboard.press("Enter");
+  await dialog(pg).waitFor({ state: "detached" });
+  let plan = await saved(pg);
+  check(
+    "each person is saved, tidied, with an id",
+    plan.people.length === 2 &&
+      plan.people[0].name === "Ida Holm" &&
+      plan.people[0].role === "Tømrer" &&
+      plan.people[1].role === "" &&
+      plan.people.every((x) => /^[0-9a-f-]{36}$/.test(x.id)),
+    JSON.stringify(plan.people.map((x) => [x.name, x.role])),
+  );
+  const rows = await pg.locator(".crew-row .crew-who").allInnerTexts();
+  check("the crew is listed by name", rows.map((r) => r.split("\n")[0]).join("|") === "Bo Lind|Ida Holm", rows.join("|"));
+  check(
+    "twelve weeks from this one, week 51",
+    (await text(pg.locator(".crew-range"))) === "Uge 51 til 9",
+    await text(pg.locator(".crew-range")),
+  );
+  check("this week is marked", (await pg.locator(".crew-week.current").innerText()).startsWith("51"));
+
+  // Escape leaves without saving.
+  const before = await saves(pg);
+  await pressButton(pg.getByRole("button", { name: "Tilføj person" }));
+  await pg.getByRole("textbox", { name: "Navn", exact: true }).fill("Nobody");
+  await pg.keyboard.press("Escape");
+  await dialog(pg).waitFor({ state: "detached" });
+  check("Escape closes the dialog and saves nothing", (await saves(pg)) === before);
+  check("and the focus goes back to what opened it", (await focused(pg)) === "BUTTON:Tilføj person", await focused(pg));
+
+  // Ida on 036 from week 51 for three weeks, from the button above.
+  await pg.getByRole("button", { name: "Sæt på projekt" }).click();
+  await pg.getByRole("combobox", { name: "Person", exact: true }).selectOption({ label: "Ida Holm · Tømrer" });
+  await pg.getByRole("combobox", { name: "Projekt", exact: true }).selectOption("036");
+  check(
+    "it starts in the first week shown",
+    (await pg.getByRole("combobox", { name: "Fra uge", exact: true }).inputValue()) === "2026-12-14",
+  );
+  check(
+    "a week is chosen by its number and Monday",
+    (await pg.getByRole("combobox", { name: "Fra uge", exact: true }).locator("option:checked").innerText()).startsWith(
+      "Uge 51 · 14. december 2026",
+    ),
+    await pg.getByRole("combobox", { name: "Fra uge", exact: true }).locator("option:checked").innerText(),
+  );
+  await pg.getByRole("spinbutton", { name: "Antal uger", exact: true }).fill("3");
+  await pg.getByRole("button", { name: "Gem", exact: true }).click();
+  await dialog(pg).waitFor({ state: "detached" });
+  plan = await saved(pg);
+  const ida = plan.people.find((x) => x.name === "Ida Holm");
+  const a = plan.assignments[0];
+  check(
+    "the plan is saved by number, with the project's name and its Monday",
+    plan.assignments.length === 1 &&
+      a.person === ida.id &&
+      a.project === "036" &&
+      a.projectName === "Strandvejen 12" &&
+      a.from === "2026-12-14" &&
+      a.weeks === 3,
+    JSON.stringify(a),
+  );
+  const bar = pg.getByRole("button", { name: "036 Strandvejen 12: uge 51 til uge 53, 3 uger. Ret" });
+  check("Ida's row shows it as a bar, said in full", (await bar.count()) === 1 && (await bar.innerText()).startsWith("036"));
+
+  // A week's empty space opens the plan for that person and week (Bo is free in week 52); where a plan is, its bar
+  // takes the click instead.
+  const boRow = pg.locator(".crew-row", { has: pg.getByRole("button", { name: "Bo Lind, ret" }) });
+  const bo = plan.people.find((x) => x.name === "Bo Lind");
+  await boRow.locator(".crew-cell").nth(1).click();
+  await dialog(pg).waitFor();
+  check(
+    "a week's space opens it for that person and week",
+    (await pg.getByRole("combobox", { name: "Person", exact: true }).inputValue()) === bo.id &&
+      (await pg.getByRole("combobox", { name: "Fra uge", exact: true }).inputValue()) === "2026-12-21",
+  );
+  await pg.getByRole("button", { name: "Annuller" }).click();
+  await dialog(pg).waitFor({ state: "detached" });
+  check(
+    "opened from a week's space, which takes no focus, it gives the focus to the heading",
+    (await focused(pg)) === "H1:Bemanding",
+    await focused(pg),
+  );
+  // Ida on 038 in week 52 too, from the button above.
+  const idaRow = pg.locator(".crew-row", { has: pg.getByRole("button", { name: /^Ida Holm Tømrer, / }) });
+  await pg.getByRole("button", { name: "Sæt på projekt" }).click();
+  await pg.getByRole("combobox", { name: "Person", exact: true }).selectOption(ida.id);
+  await pg.getByRole("combobox", { name: "Fra uge", exact: true }).selectOption("2026-12-21");
+  await pg.getByRole("combobox", { name: "Projekt", exact: true }).selectOption("038");
+  await pg.getByRole("button", { name: "Gem", exact: true }).click();
+  await dialog(pg).waitFor({ state: "detached" });
+  const doubles = await text(pg.locator(".crew-doubles"));
+  check(
+    "two projects in one week are named under the plan",
+    doubles.includes("På to projekter på én gang") && doubles.includes("Ida Holm, uge 52: 036, 038"),
+    doubles,
+  );
+  check(
+    "the overlap is on its own line, and the week is marked",
+    (await idaRow.locator(".crew-bar").count()) === 2 && (await idaRow.locator(".crew-cell.double").count()) === 1,
+  );
+  check(
+    "Ida's name carries the warning, in words for a screen reader",
+    (await idaRow.locator(".crew-who").getAttribute("aria-label")) === "Ida Holm Tømrer, På to projekter i en af disse uger, ret",
+    await idaRow.locator(".crew-who").getAttribute("aria-label"),
+  );
+  // Who is free: Bo all twelve weeks, Ida none of 51–53.
+  const free = await pg.locator(".crew-free .crew-free-week .sr-only").allInnerTexts();
+  check(
+    "under the crew, who is free each week, said in full",
+    free.length === 12 && free[0] === "1 ledig i uge 51" && free[3] === "2 ledige i uge 1",
+    free.slice(0, 4).join(" / "),
+  );
+  await pg.screenshot({ path: `${OUT}/crew-1280.png` });
+
+  // Change the 038 plan to week 1 for two weeks: the double booking goes.
+  await pg.getByRole("button", { name: "038 Østerbrogade 88: uge 52, 1 uge. Ret" }).click();
+  await pg.getByRole("combobox", { name: "Fra uge", exact: true }).selectOption("2027-01-04");
+  await pg.getByRole("spinbutton", { name: "Antal uger", exact: true }).fill("2");
+  await pg.getByRole("button", { name: "Gem", exact: true }).click();
+  await dialog(pg).waitFor({ state: "detached" });
+  check(
+    "a changed plan replaces the one before",
+    (await saved(pg)).assignments.length === 2 && (await pg.locator(".crew-doubles").count()) === 0,
+  );
+  check(
+    "and reads as it is now",
+    (await pg.getByRole("button", { name: "038 Østerbrogade 88: uge 1 til uge 2, 2 uger. Ret" }).count()) === 1,
+  );
+
+  // A number of weeks out of range isn't saved.
+  await pg.getByRole("button", { name: "Sæt på projekt" }).click();
+  await pg.getByRole("combobox", { name: "Projekt", exact: true }).selectOption("039");
+  await pg.getByRole("spinbutton", { name: "Antal uger", exact: true }).fill("0");
+  check("no weeks can't be saved", await pg.getByRole("button", { name: "Gem", exact: true }).isDisabled());
+  await pg.getByRole("spinbutton", { name: "Antal uger", exact: true }).fill("105");
+  check("more than two years can't be saved", await pg.getByRole("button", { name: "Gem", exact: true }).isDisabled());
+  await pg.keyboard.press("Escape");
+
+  // Later and Earlier move four weeks; This week comes back.
+  await pg.getByRole("button", { name: "Senere" }).click();
+  check("Senere moves four weeks on", (await text(pg.locator(".crew-range"))) === "Uge 2 til 13", await text(pg.locator(".crew-range")));
+  // 038 runs weeks 1 and 2: begun before the weeks shown, it starts square at their edge.
+  check("a plan begun before the weeks shown starts square at the edge", (await pg.locator(".crew-bar.before").count()) === 1);
+  await pg.getByRole("button", { name: "Tidligere" }).click();
+  await pg.getByRole("button", { name: "Tidligere" }).click();
+  check("Tidligere moves back", (await text(pg.locator(".crew-range"))) === "Uge 47 til 5", await text(pg.locator(".crew-range")));
+  await pg.getByRole("button", { name: "Denne uge" }).click();
+  check("Denne uge comes back", (await text(pg.locator(".crew-range"))) === "Uge 51 til 9");
+
+  // Remove Ida: asked first, as she is on two plans; both go with her.
+  await pg.getByRole("button", { name: /^Ida Holm Tømrer, / }).click();
+  await dialog(pg).getByRole("button", { name: "Fjern" }).click();
+  check("removing someone on a plan asks first", (await text(dialog(pg).locator(".crew-ask"))).includes("Fjern Ida Holm fra holdet?"));
+  check("the focus moves to the answer, as the button that asked is gone", (await focused(pg)) === "BUTTON:Fjern", await focused(pg));
+  await dialog(pg).locator(".crew-ask").getByRole("button", { name: "Fjern" }).click();
+  await dialog(pg).waitFor({ state: "detached" });
+  plan = await saved(pg);
+  check("she goes, with what she was on", plan.people.length === 1 && plan.people[0].name === "Bo Lind" && plan.assignments.length === 0);
+  check("her row gone, the focus is on the page's heading", (await focused(pg)) === "H1:Bemanding", await focused(pg));
+  await pg.close();
+}
+
+{
+  // A plan on 999, a project no longer in the list, still reads, by the name it was planned under; and goes on past
+  // the weeks shown.
+  const pg = await page({
+    people: [{ id: "p1", name: "Ida Holm", role: "" }],
+    assignments: [{ id: "a1", person: "p1", project: "999", projectName: "Gammel Kongevej 1", from: "2026-11-30", weeks: 20 }],
+  });
+  const bar = pg.locator(".crew-bar");
+  check(
+    "a project gone from the list keeps its plan, by the name it had",
+    (await bar.innerText()).replace(/\s+/g, " ").startsWith("999 Gammel Kongevej 1"),
+  );
+  check(
+    "a plan from before and past the weeks shown is cut square at both ends",
+    (await pg.locator(".crew-bar.before.after").count()) === 1,
+  );
+  check(
+    "and is said so",
+    ((await bar.getAttribute("aria-label")) ?? "").endsWith("fortsætter fra før disse uger, fortsætter efter disse uger"),
+  );
+  await bar.click();
+  check(
+    "changing it keeps the project, marked as no longer in the list",
+    (await pg.getByRole("combobox", { name: "Projekt", exact: true }).locator("option:checked").innerText()) ===
+      "999 Gammel Kongevej 1 (ikke længere på listen)",
+  );
+  await pg.getByRole("button", { name: "Gem", exact: true }).click();
+  await dialog(pg).waitFor({ state: "detached" });
+  check("and saves it with its name", (await saved(pg)).assignments[0].projectName === "Gammel Kongevej 1");
+  await pg.close();
+}
+
+{
+  // A plan that can't be read is said, and nothing can save over it.
+  const pg = await page({ people: [], assignments: [] }, { unreadable: true });
+  const banner = await text(pg.locator(".banner.critical"));
+  check(
+    "a plan that can't be read is said, and how to start over",
+    banner.includes("Bemandingsplanens fil kan ikke læses") && banner.includes("crew.json"),
+    banner,
+  );
+  check("and nothing offers to change it", (await pg.getByRole("button", { name: "Tilføj person" }).count()) === 0);
+  await pg.close();
+}
+
+{
+  // In English, and in a narrow window: the weeks scroll under the pinned names, and nothing runs past the window.
+  const pg = await page(
+    {
+      people: [{ id: "p1", name: "Ida Holm", role: "Carpenter" }],
+      assignments: [
+        { id: "a1", person: "p1", project: "041", projectName: "Frederiksberg Allé 3, bagbygning", from: "2026-12-14", weeks: 1 },
+      ],
+    },
+    { lang: "en", width: 900 },
+  );
+  check("in English it is Crew", (await text(pg.locator(".subtitle"))).includes("Kept on this computer only"));
+  check(
+    "a one-week plan is said in the singular",
+    (await pg.getByRole("button", { name: "041 Frederiksberg Allé 3, bagbygning: week 51, 1 week. Change" }).count()) === 1,
+  );
+  check("at 900px nothing runs past the window", (await pg.evaluate(() => document.documentElement.scrollWidth)) === 900);
+  await pg.screenshot({ path: `${OUT}/crew-900-en.png` });
+  await pg.close();
+}
+
+{
+  // The export: every plan by person and week, with its years, and the twelve weeks shown, a row per person.
+  const pg = await page({
+    people: [
+      { id: "p1", name: "Ida Holm", role: "Tømrer" },
+      { id: "p2", name: "Bo Lind", role: "" },
+    ],
+    assignments: [
+      { id: "a1", person: "p1", project: "036", projectName: "Strandvejen 12", from: "2026-12-14", weeks: 3 },
+      { id: "a2", person: "p2", project: "038", projectName: "Østerbrogade 88", from: "2026-12-21", weeks: 1 },
+    ],
+  });
+  await pg.locator(".view-actions").getByRole("button", { name: "Eksportér" }).click();
+  await pg.getByRole("menuitem", { name: "Excel-projektmappe (.xlsx)" }).click();
+  await pg.getByText(/^Gemt som bemanding-\d{4}-\d{2}-\d{2}\.xlsx\.$/).waitFor();
+  const { name, book } = await pg.evaluate(() => window.__books[0]);
+  const cells = (r) => r.cells.map((c) => (c === null ? null : (c.text ?? c.count ?? null)));
+  check("the export is named for Bemanding", /^bemanding-\d{4}-\d{2}-\d{2}\.xlsx$/.test(name), name);
+  check("its sheets: the plans, and week by week", book.sheets.map((s) => s.name).join("|") === "Bemanding|Uge for uge");
+  const first = cells(book.sheets[0].rows[1]);
+  check(
+    "a plan: person, trade, project, its name, first and last week with their years, and how many weeks",
+    JSON.stringify(first) === JSON.stringify(["Bo Lind", null, "038", "Østerbrogade 88", "Uge 52, 2026", "Uge 52, 2026", 1]),
+    JSON.stringify(first),
+  );
+  const ida = book.sheets[1].rows.map(cells).find((r) => r[0] === "Ida Holm");
+  check(
+    "week by week, the projects each week",
+    JSON.stringify(ida?.slice(0, 6)) === JSON.stringify(["Ida Holm", "Tømrer", "036", "036", "036", null]),
+    JSON.stringify(ida),
+  );
+  await pg.close();
+}
+
+{
+  // A project's page says who is on it and when; one with no one says so; with no crew at all, nothing is said.
+  const plan = {
+    people: [{ id: "p1", name: "Ida Holm", role: "Tømrer" }],
+    assignments: [{ id: "a1", person: "p1", project: "036", projectName: "Strandvejen 12", from: "2026-12-14", weeks: 3 }],
+  };
+  let pg = await page(plan, { place: "projects" });
+  await pg.getByRole("button", { name: "Strandvejen 12" }).click();
+  await pg.locator(".crumbs").waitFor();
+  const section = pg.locator("section.crew-on");
+  await section.waitFor();
+  const said = await text(section);
+  check(
+    "a project's page says who is on it, which weeks, now, and the dates",
+    said.includes("Bemanding") &&
+      said.includes("Ida Holm Tømrer") &&
+      said.includes("Uge 51 til uge 53 nu") &&
+      said.includes("14.12.2026–03.01.2027"),
+    said,
+  );
+  await section.getByRole("button", { name: "Åbn Bemanding" }).click();
+  await pg.getByRole("heading", { name: "Bemanding", level: 1 }).waitFor();
+  check(
+    "Åbn Bemanding goes there, its place current in the sidebar, focus on the heading",
+    (await pg.locator('.places button[aria-current="page"]').innerText()).includes("Bemanding") && (await focused(pg)) === "H1:Bemanding",
+    await focused(pg),
+  );
+  await pg
+    .locator(".places")
+    .getByRole("button", { name: /^Projekter/ })
+    .click();
+  await pg.getByRole("heading", { name: "Projekter", level: 1 }).waitFor();
+  await pg.getByRole("button", { name: "Amagerbrogade 140" }).click();
+  await pg.locator(".crumbs").waitFor();
+  await section.waitFor();
+  check(
+    "one with no one on it says so, and still offers Åbn Bemanding",
+    (await text(section)).includes("Ingen er sat på projektet endnu.") &&
+      (await section.getByRole("button", { name: "Åbn Bemanding" }).isVisible()),
+  );
+  // Put someone on it from here: the plan dialog with the project chosen, the panel says them after.
+  await pressButton(section.getByRole("button", { name: "Sæt på projektet" }));
+  const planDialog = pg.locator("dialog.crew-dialog");
+  await planDialog.waitFor();
+  check(
+    "Sæt på projektet opens the plan dialog with this project chosen",
+    (await planDialog.getByRole("combobox", { name: "Projekt", exact: true }).inputValue()) === "039",
+  );
+  await planDialog.getByRole("spinbutton", { name: "Antal uger", exact: true }).fill("2");
+  await planDialog.getByRole("button", { name: "Gem", exact: true }).click();
+  await planDialog.waitFor({ state: "detached" });
+  const added = (await pg.evaluate(() => window.__plan)).assignments.find((a) => a.project === "039");
+  check(
+    "saved on the project, and the panel says who",
+    added?.weeks === 2 && added?.projectName === "Amagerbrogade 140" && (await text(section)).includes("Ida Holm Tømrer"),
+    JSON.stringify(added),
+  );
+  check("the focus goes back to Sæt på projektet", (await focused(pg)) === "BUTTON:Sæt på projektet", await focused(pg));
+  await pg.close();
+  pg = await page({ people: [], assignments: [] }, { place: "projects" });
+  await pg.getByRole("button", { name: "Strandvejen 12" }).click();
+  await pg.locator(".crumbs").waitFor();
+  await pg.waitForTimeout(300);
+  check("with no crew at all, a project's page says nothing of it", (await pg.locator("section.crew-on").count()) === 0);
+  await pg.close();
+  // A plan that can't be read: a project's page says nothing of it (Bemanding says why), and nothing breaks.
+  pg = await page(plan, { place: "projects", unreadable: true });
+  await pg.getByRole("button", { name: "Strandvejen 12" }).click();
+  await pg.locator(".crumbs").waitFor();
+  await pg.waitForTimeout(300);
+  check("with a plan that can't be read, a project's page says nothing of it", (await pg.locator("section.crew-on").count()) === 0);
+  await pg.close();
+}
+
+{
+  // One trade at a time: the rows, who is free and the double bookings follow it.
+  const pg = await page({
+    people: [
+      { id: "p1", name: "Ida Holm", role: "Tømrer" },
+      { id: "p2", name: "Bo Lind", role: "Maler" },
+      { id: "p3", name: "Åse Berg", role: "Tømrer" },
+    ],
+    assignments: [
+      { id: "a1", person: "p1", project: "036", projectName: "Strandvejen 12", from: "2026-12-14", weeks: 1 },
+      { id: "a2", person: "p2", project: "038", projectName: "Østerbrogade 88", from: "2026-12-14", weeks: 1 },
+      { id: "a3", person: "p2", project: "039", projectName: "Amagerbrogade 140", from: "2026-12-14", weeks: 1 },
+    ],
+  });
+  const names = () => pg.locator(".crew-row .crew-person").allInnerTexts();
+  const freeFirst = () => pg.locator(".crew-free .crew-free-week .sr-only").first().innerText();
+  const trade = pg.getByRole("combobox", { name: "Fag", exact: true });
+  check(
+    "with two trades, a trade filter, all trades at first",
+    (await trade.inputValue()) === "" && (await trade.locator("option").allInnerTexts()).join("|") === "Alle fag|Maler|Tømrer",
+  );
+  check("all at first: three rows, one free in week 51", (await names()).length === 3 && (await freeFirst()) === "1 ledig i uge 51");
+  await trade.selectOption("Tømrer");
+  check(
+    "Tømrer: their rows alone, who of them is free, no one else's double booking",
+    (await names()).join("|") === "Ida Holm|Åse Berg" &&
+      (await freeFirst()) === "1 ledig i uge 51" &&
+      (await pg.locator(".crew-doubles").count()) === 0,
+    `${(await names()).join("|")} / ${await freeFirst()}`,
+  );
+  await trade.selectOption("Maler");
+  check(
+    "Maler: Bo, busy, and his double booking",
+    (await names()).join("|") === "Bo Lind" &&
+      (await freeFirst()) === "Ingen ledige i uge 51" &&
+      (await pg.locator(".crew-doubles").count()) === 1,
+  );
+  await trade.selectOption("");
+  check("all trades again", (await names()).length === 3);
+  // The review of #67: what is shown is said, and the filter never hides anyone without its control in sight.
+  await trade.selectOption("Tømrer");
+  check(
+    "a trade chosen is said with how many",
+    (await text(pg.locator(".crew-range"))).endsWith("· Tømrer: 2 af 3"),
+    await text(pg.locator(".crew-range")),
+  );
+  await pg.getByRole("button", { name: "Tilføj person" }).click();
+  await pg.getByRole("textbox", { name: "Navn", exact: true }).fill("Kim Ry");
+  await pg.getByRole("textbox", { name: "Fag (valgfrit)", exact: true }).fill("Maler");
+  await pg.getByRole("button", { name: "Gem", exact: true }).click();
+  await dialog(pg).waitFor({ state: "detached" });
+  check(
+    "someone saved with another trade than the one shown: all trades again, so they are in sight",
+    (await trade.inputValue()) === "" && (await names()).includes("Kim Ry"),
+    `${await trade.inputValue()} / ${(await names()).join("|")}`,
+  );
+  await trade.selectOption("Maler");
+  for (const who of ["Bo Lind", "Kim Ry"]) {
+    await pg.getByRole("button", { name: new RegExp(`^${who} Maler, `) }).click();
+    await dialog(pg).getByRole("button", { name: "Fjern" }).click();
+    const asks = dialog(pg).locator(".crew-ask");
+    if (await asks.count()) await asks.getByRole("button", { name: "Fjern" }).click();
+    await dialog(pg).waitFor({ state: "detached" });
+  }
+  check(
+    "the chosen trade's last person gone, one trade left: no filter, and everyone shown",
+    (await trade.count()) === 0 && (await names()).join("|") === "Ida Holm|Åse Berg",
+    (await names()).join("|"),
+  );
+  await pg.getByRole("button", { name: "Tilføj person" }).click();
+  await pg.getByRole("textbox", { name: "Navn", exact: true }).fill("Ny Maler");
+  await pg.getByRole("textbox", { name: "Fag (valgfrit)", exact: true }).fill("Maler");
+  await pg.getByRole("button", { name: "Gem", exact: true }).click();
+  await dialog(pg).waitFor({ state: "detached" });
+  check(
+    "that trade back: the filter is there again, but not taken up by itself",
+    (await trade.inputValue()) === "" && (await names()).length === 3,
+    `${await trade.inputValue()} / ${(await names()).join("|")}`,
+  );
+  await pg.close();
+}
+
+{
+  // A trade written two ways is one: the field always shows the trade applied, in the spelling it lists (the review of #67).
+  const pg = await page({
+    people: [
+      { id: "p1", name: "Ane Bo", role: "Tømrer" },
+      { id: "p2", name: "Bent Ry", role: "Maler" },
+      { id: "p3", name: "Carl Ek", role: "tømrer" },
+    ],
+    assignments: [],
+  });
+  const trade = pg.getByRole("combobox", { name: "Fag", exact: true });
+  check("Tømrer and tømrer are one trade", (await trade.locator("option").allInnerTexts()).join("|") === "Alle fag|Maler|Tømrer");
+  await trade.selectOption("Tømrer");
+  await pg.getByRole("button", { name: /^Ane Bo Tømrer, / }).click();
+  await dialog(pg).getByRole("button", { name: "Fjern" }).click();
+  await dialog(pg).waitFor({ state: "detached" });
+  const names = await pg.locator(".crew-row .crew-person").allInnerTexts();
+  const showing = await trade.locator("option:checked").innerText();
+  check(
+    "its first spelling gone, the field shows the trade still applied, as it now lists it",
+    showing === "tømrer" && names.join("|") === "Carl Ek",
+    `${showing} / ${names.join("|")}`,
+  );
+  await pg.close();
+}
+
+{
+  // Before saving, the assignment dialog warns when a person is already on another project in any of those weeks,
+  // including weeks outside the twelve shown, without blocking save; same project or non-overlapping weeks stay quiet.
+  const pg = await page({
+    people: [
+      { id: "p1", name: "Ida Holm", role: "Tømrer" },
+      { id: "p2", name: "Bo Lind", role: "Maler" },
+    ],
+    assignments: [
+      { id: "a1", person: "p1", project: "036", projectName: "Strandvejen 12", from: "2026-12-14", weeks: 3 },
+      // Farther out (beyond the 12 weeks shown): week 14, 2027.
+      { id: "a2", person: "p1", project: "038", projectName: "Østerbrogade 88", from: "2027-04-05", weeks: 2 },
+    ],
+  });
+  await pg.getByRole("button", { name: "Sæt på projekt" }).click();
+  const d = dialog(pg);
+  await d.waitFor();
+  const warn = d.locator(".crew-overlap");
+  // Bo Lind sorts first; choose Ida Holm, who has 036 in weeks 51–53 and 038 in weeks 14–15.
+  await d.getByRole("combobox", { name: "Person" }).selectOption("p1");
+  check("no overlap warning before a project is chosen", (await warn.count()) === 0);
+  await d.getByRole("combobox", { name: "Projekt" }).selectOption("036");
+  check("same project is not warned as a double booking", (await warn.count()) === 0);
+  await d.getByRole("combobox", { name: "Projekt" }).selectOption("039");
+  await warn.waitFor();
+  const oneWeek = await text(warn);
+  check(
+    "warns for a single overlapping week with the other project's name",
+    oneWeek === "Ida Holm er allerede på 036 Strandvejen 12 i uge 51.",
+    oneWeek,
+  );
+  await d.getByRole("spinbutton", { name: "Antal uger" }).fill("3");
+  const rangeText = await text(warn);
+  check(
+    "updates to a week range as duration grows",
+    rangeText === "Ida Holm er allerede på 036 Strandvejen 12 i uge 51 til uge 53.",
+    rangeText,
+  );
+  // Extend to 18 weeks so it also hits 038 in weeks 14–15, outside the 12 weeks shown.
+  await d.getByRole("spinbutton", { name: "Antal uger" }).fill("18");
+  const manyText = await text(warn);
+  check(
+    "lists multiple overlaps, including weeks outside the twelve shown",
+    manyText.includes("Ida Holm er allerede sat på:") &&
+      manyText.includes("036 Strandvejen 12: uge 51 til uge 53") &&
+      manyText.includes("038 Østerbrogade 88: uge 14 til uge 15"),
+    manyText,
+  );
+  // Switching to a free person clears the warning.
+  await d.getByRole("combobox", { name: "Person" }).selectOption("p2");
+  check("switching to a free person clears the warning", (await warn.count()) === 0);
+  // Back to Ida Holm: saving is still allowed even with an overlap warning.
+  await d.getByRole("combobox", { name: "Person" }).selectOption("p1");
+  await d.getByRole("spinbutton", { name: "Antal uger" }).fill("1");
+  check("save stays enabled while warned", await d.getByRole("button", { name: "Gem", exact: true }).isEnabled());
+  await d.getByRole("button", { name: "Gem", exact: true }).click();
+  await d.waitFor({ state: "detached" });
+  // Re-opening the saved bar shows the overlap on open, and ignores itself when moved to a free week.
+  await pg.getByRole("button", { name: /^039 Amagerbrogade 140: uge 51,/ }).click();
+  await d.waitFor();
+  check(
+    "editing an overlapping bar shows the warning on open",
+    (await text(warn)) === "Ida Holm er allerede på 036 Strandvejen 12 i uge 51.",
+  );
+  await d.getByRole("combobox", { name: "Fra uge" }).selectOption("2027-01-04");
+  check("moving it to a free week clears the warning", (await warn.count()) === 0);
+  // Changing person while editing checks overlaps for the newly selected person.
+  await d.getByRole("combobox", { name: "Fra uge" }).selectOption("2026-12-14");
+  await d.getByRole("combobox", { name: "Person" }).selectOption("p2");
+  check("changing person while editing clears the old person's overlap", (await warn.count()) === 0);
+  await pg.keyboard.press("Escape");
+  await d.waitFor({ state: "detached" });
+  await pg.close();
+}
+
+{
+  // Multi-year plans name the year so repeated ISO week numbers stay distinct, and tall overlap lists keep the dialog
+  // inside the viewport with Gem reachable by scrolling (the review of #69).
+  const longName = "Frederiksberg Allé, bagbygning, altaner og facaderenovering, etape vest";
+  const pg = await page(
+    {
+      people: [{ id: "p1", name: "Ida Holm", role: "Tømrer" }],
+      assignments: [
+        { id: "y1", person: "p1", project: "036", projectName: "Strandvejen 12", from: "2026-12-21", weeks: 1 },
+        { id: "y2", person: "p1", project: "036", projectName: "Strandvejen 12", from: "2027-12-27", weeks: 1 },
+      ],
+    },
+    { width: 640, height: 450 },
+  );
+  await pg.getByRole("button", { name: "Sæt på projekt" }).click();
+  const d = dialog(pg);
+  await d.waitFor();
+  await d.getByRole("combobox", { name: "Projekt" }).selectOption("039");
+  await d.getByRole("spinbutton", { name: "Antal uger" }).fill("104");
+  const warn = d.locator(".crew-overlap");
+  await warn.waitFor();
+  const repeated = await text(warn);
+  check(
+    "multi-year plan names the year so repeated week 52 bullets stay distinct",
+    repeated.includes("036 Strandvejen 12: uge 52, 2026") && repeated.includes("036 Strandvejen 12: uge 52, 2027"),
+    repeated,
+  );
+  await pg.close();
+
+  const many = await page(
+    {
+      people: [{ id: "p1", name: "Ida Holm", role: "Tømrer" }],
+      assignments: Array.from({ length: 7 }, (_, i) => ({
+        id: `m${i}`,
+        person: "p1",
+        project: String(100 + i),
+        projectName: `${longName} ${i + 1}`,
+        from: "2026-12-14",
+        weeks: 2,
+      })),
+    },
+    { width: 640, height: 450 },
+  );
+  await many.getByRole("button", { name: "Sæt på projekt" }).click();
+  const md = dialog(many);
+  await md.waitFor();
+  await md.getByRole("combobox", { name: "Projekt" }).selectOption("039");
+  const mwarn = md.locator(".crew-overlap");
+  await mwarn.waitFor();
+  const capped = await text(mwarn);
+  check(
+    "caps past six overlaps to five plus a count of the rest",
+    (await mwarn.locator("li").count()) === 5 && capped.includes("… og 2 flere."),
+    capped,
+  );
+  const fit = await md.evaluate((el) => {
+    const rect = el.getBoundingClientRect();
+    el.scrollTop = el.scrollHeight;
+    const save = el.querySelector('button[type="submit"]')?.getBoundingClientRect();
+    return { dlgBottom: rect.bottom, saveBottom: save?.bottom ?? 9999, vh: window.innerHeight };
+  });
+  check(
+    "tall overlap dialog stays inside a 200%-zoomed viewport with Gem reachable",
+    fit.dlgBottom <= fit.vh && fit.saveBottom <= fit.vh,
+    JSON.stringify(fit),
+  );
+  await many.close();
+}
+
+{
+  // Changing a plan whose project is in the list offers "Åbn projekt" in the dialog heading: initial focus stays on
+  // Person, clicking it opens the project without saving unsaved edits, its breadcrumb leads back to Bemanding, and a
+  // new plan or a project no longer in the list omits the button.
+  const pg = await page({
+    people: [{ id: "p1", name: "Ida Holm", role: "Tømrer" }],
+    assignments: [
+      { id: "a1", person: "p1", project: "036", projectName: "Strandvejen 12", from: "2026-12-14", weeks: 2 },
+      { id: "a2", person: "p1", project: "999", projectName: "Gammel Kongevej 1", from: "2027-01-04", weeks: 1 },
+    ],
+  });
+  await pg.getByRole("button", { name: "Sæt på projekt" }).click();
+  const d = dialog(pg);
+  await d.waitFor();
+  await d.getByRole("combobox", { name: "Projekt" }).selectOption("036");
+  check("new plan dialog omits Åbn projekt", (await d.getByRole("button", { name: "Åbn projekt" }).count()) === 0);
+  await pg.keyboard.press("Escape");
+  await d.waitFor({ state: "detached" });
+
+  // Unlisted project (999): no project page to open.
+  await pg.getByRole("button", { name: /^999 Gammel Kongevej 1:/ }).click();
+  await d.waitFor();
+  check("plan for a project no longer in the list omits Åbn projekt", (await d.getByRole("button", { name: "Åbn projekt" }).count()) === 0);
+  await pg.keyboard.press("Escape");
+  await d.waitFor({ state: "detached" });
+
+  // Listed project (036): initial focus lands directly on Person; switching project updates Åbn projekt; edits aren't
+  // saved when opening the project; breadcrumb goes back.
+  await pg.getByRole("button", { name: /^036 Strandvejen 12:/ }).click();
+  await d.waitFor();
+  const initialField = await pg.evaluate(
+    () =>
+      `${document.activeElement?.tagName}:${document.activeElement?.closest("label")?.querySelector(".crew-label")?.textContent?.trim() ?? ""}`,
+  );
+  const openBtn = d.getByRole("button", { name: /^Åbn projekt( uden at gemme)?$/ });
+  check(
+    "editing a listed project offers Åbn projekt while keeping initial focus on Person",
+    (await openBtn.isVisible()) && initialField === "SELECT:Person",
+    initialField,
+  );
+  await d.getByRole("combobox", { name: "Projekt" }).selectOption("039");
+  check(
+    "switching project in the dialog updates Åbn projekt's target",
+    (await openBtn.getAttribute("title")) === "039 Amagerbrogade 140",
+    await openBtn.getAttribute("title"),
+  );
+  await d.getByRole("combobox", { name: "Projekt" }).selectOption("036");
+  check("unchanged, it is plain Åbn projekt", (await openBtn.innerText()).trim() === "Åbn projekt", await openBtn.innerText());
+  const fromWeek = d.getByRole("combobox", { name: "Fra uge", exact: true });
+  const firstFrom = await fromWeek.inputValue();
+  await fromWeek.selectOption("2026-12-21");
+  const movedSays = (await openBtn.innerText()).trim();
+  await fromWeek.selectOption(firstFrom);
+  check(
+    "another week says it, and back again it is plain",
+    movedSays === "Åbn projekt uden at gemme" && (await openBtn.innerText()).trim() === "Åbn projekt",
+    `${movedSays} / ${(await openBtn.innerText()).trim()}`,
+  );
+  await d.getByRole("spinbutton", { name: "Antal uger" }).fill("5");
+  check(
+    "changed, it says it opens without saving",
+    (await openBtn.innerText()).trim() === "Åbn projekt uden at gemme",
+    await openBtn.innerText(),
+  );
+  await openBtn.click();
+  await pg.locator(".crumbs").waitFor();
+  check(
+    "Åbn projekt opens the project without saving, with Bemanding as breadcrumb and sidebar current",
+    (await saves(pg)) === 0 &&
+      (await pg.locator(".crumbs .crumb").innerText()) === "Bemanding" &&
+      (await pg.locator('.places button[aria-current="page"]').innerText()).includes("Bemanding") &&
+      (await focused(pg)) === "H1:Strandvejen 12",
+    `${await saves(pg)} / ${await pg.locator(".crumbs .crumb").innerText()} / ${await focused(pg)}`,
+  );
+  await pg.locator(".crumbs .crumb").click();
+  await pg.getByRole("heading", { name: "Bemanding", level: 1 }).waitFor();
+  check("breadcrumb leads back to Bemanding with focus on the heading", (await focused(pg)) === "H1:Bemanding", await focused(pg));
+  // Pressing Enter in Antal uger submits the form rather than activating Åbn projekt.
+  await pg.getByRole("button", { name: /^036 Strandvejen 12:/ }).click();
+  await d.waitFor();
+  const weeksInput = d.getByRole("spinbutton", { name: "Antal uger" });
+  await weeksInput.fill("3");
+  await weeksInput.press("Enter");
+  await d.waitFor({ state: "detached" });
+  check(
+    "Enter in Antal uger saves the plan instead of opening the project",
+    (await saves(pg)) === 1 && (await pg.locator("h1").innerText()) === "Bemanding",
+    `${await saves(pg)} / ${await pg.locator("h1").innerText()}`,
+  );
+  // Opening a project via Gå til while on Bemanding also leads back to Bemanding.
+  await pg.keyboard.press("Meta+k");
+  await pg.locator(".palette input").waitFor();
+  await pg.keyboard.type("amager");
+  await pg.keyboard.press("Enter");
+  await pg.locator(".crumbs").waitFor();
+  check(
+    "Gå til from Bemanding keeps Bemanding as the project's breadcrumb",
+    (await pg.locator(".crumbs .crumb").innerText()) === "Bemanding",
+    await pg.locator(".crumbs .crumb").innerText(),
+  );
+  await pg.close();
+}
+
+{
+  // A save that fails is said in the dialog, where the person is, and the dialog stays with what was chosen.
+  const pg = await page({ people: [{ id: "p1", name: "Ida Holm", role: "Tømrer" }], assignments: [] }, { failSave: true });
+  await pg.getByRole("button", { name: "Sæt på projekt" }).click();
+  const d = pg.locator("dialog.crew-dialog");
+  await d.getByRole("combobox", { name: "Projekt", exact: true }).selectOption("036");
+  await d.getByRole("button", { name: "Gem", exact: true }).click();
+  await d.locator(".banner.critical").waitFor();
+  check(
+    "a failed save is said in the dialog, which stays open with the project chosen",
+    (await text(d.locator(".banner.critical"))).includes("Bemandingsplanen kunne ikke gemmes") &&
+      (await d.getByRole("combobox", { name: "Projekt", exact: true }).inputValue()) === "036",
+  );
+  await pg.close();
+}
+
+check("no page errors", errors.length === 0, errors.join(" | "));
+console.log(results.join("\n"));
+await browser.close();
+process.exit(results.some((r) => r.startsWith("FAIL")) ? 1 : 0);

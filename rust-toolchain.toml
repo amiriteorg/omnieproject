@@ -1,0 +1,5 @@
+# The Rust toolchain for crates/ and apps/desktop (ADR-0008). CI uses the same version.
+[toolchain]
+channel = "1.99.1"
+components = ["clippy", "rustfmt"]
+profile = "minimal"

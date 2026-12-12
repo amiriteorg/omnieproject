@@ -1,0 +1,29 @@
+[package]
+name = "omnie-wasm"
+description = "Omnie Project's core for the browser (ADR-0009): reads files in a worker through wasm-bindgen"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+omnie-core.workspace = true
+omnie-files.workspace = true
+omnie-local.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+wasm-bindgen.workspace = true
+
+# No `unsafe` exception is needed: wasm-bindgen's macro output compiles under the workspace's `forbid` (checked
+# for ADR-0009 W1 with `unsafe_code = "forbid"` and no `allow`), so this crate takes the workspace lints unchanged.
+[lints]
+workspace = true
+
+# The tests build ods, xls and xlsb inputs in memory, as crates/omnie-files/tests do (the versions Cargo.lock holds).
+[dev-dependencies]
+zip.workspace = true
+cfb.workspace = true

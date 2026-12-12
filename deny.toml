@@ -1,0 +1,44 @@
+# cargo-deny: advisories, licences and sources for the Rust workspace (ADR-0008). CI runs
+# `cargo deny --locked check`. Our own crates are private (publish = false) and skipped.
+
+[graph]
+all-features = false
+
+[advisories]
+# Every RustSec advisory fails the check unless listed here with a reason and an owner.
+ignore = []
+yanked = "deny"
+
+[licenses]
+# Permissive licences only. A new one is a reviewed change to this list.
+allow = [
+  "Apache-2.0",
+  "Apache-2.0 WITH LLVM-exception",
+  "BSD-3-Clause",
+  "CDLA-Permissive-2.0",
+  "ISC",
+  "MIT",
+  # File-level copyleft: Tauri's HTML handling uses Servo's cssparser, cssparser-macros, dtoa-short and
+  # selectors (and dirs-sys uses option-ext). We use them unmodified from crates.io; a change to one of their
+  # files would have to be published under MPL-2.0. Added with the desktop app (ADR-0008).
+  "MPL-2.0",
+  "Unicode-3.0",
+  # zlib-rs (deflate for zip, which calamine reads xlsx and ods through; crates/omnie-files) and
+  # foldhash (via hashbrown, Tauri).
+  "Zlib",
+]
+confidence-threshold = 0.9
+
+[licenses.private]
+ignore = true
+
+[bans]
+multiple-versions = "allow"
+wildcards = "deny"
+allow-wildcard-paths = true
+
+[sources]
+# crates.io only: no git dependencies, no other registries.
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]

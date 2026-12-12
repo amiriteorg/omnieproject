@@ -1,0 +1,16 @@
+[package]
+name = "omnie-local"
+description = "Omnie Project's own local records (ADR-0009 W2b): the rules for budget edits, phases and the crew plan, with no file or clock access"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+omnie-core.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true

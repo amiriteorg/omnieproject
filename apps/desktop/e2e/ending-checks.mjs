@@ -1,0 +1,490 @@
+// Hvor ender vi? on a project's page, against invented figures: the expected cost and contribution, said to be a
+// forecast and how it is made; Hvorfor, the lines furthest past their budget, each leading to its row; and the bar of
+// the page's sections. Invented data only; nothing is sent anywhere.
+import { launch } from "./browser.mjs";
+import { ai, p, settings } from "./tl-data.mjs";
+
+const browser = await launch();
+const results = [];
+const check = (name, ok, detail = "") => results.push(`${ok ? "PASS" : "FAIL"}  ${name}${detail ? `  (${detail})` : ""}`);
+const errors = [];
+const text = (l) => l.innerText().then((s) => s.replace(/\s+/g, " ").trim());
+
+async function page({ lang = "da", project = "Strandvejen 12", height = 820, data = p } = {}) {
+  const pg = await browser.newPage({ viewport: { width: 1280, height } });
+  pg.on("pageerror", (e) => errors.push(String(e)));
+  await pg.addInitScript(
+    ([pf, s, a, language]) => {
+      localStorage.setItem("omnie.lang", language);
+      // The update check (DESK-066, update-checks.mjs) has had its answer today, so launch asks the updater nothing
+      // and what is counted below is what this page asks for.
+      localStorage.setItem("omnie.updates.checked", "2026-12-15T11:00:00.000Z");
+      window.__asked = [];
+      const answers = {
+        portfolio: () => pf,
+        settings: () => s,
+        ai_settings: () => a,
+        crew: () => ({
+          people: [{ id: "p1", name: "Ida Holm", role: "Tømrer" }],
+          assignments: [{ id: "a1", person: "p1", project: "036", projectName: "Strandvejen 12", from: "2026-12-14", weeks: 3 }],
+        }),
+      };
+      window.__TAURI_INTERNALS__ = {
+        invoke: async (cmd, args) => {
+          window.__asked.push(cmd);
+          return answers[cmd] ? answers[cmd](args) : null;
+        },
+        transformCallback: () => 0,
+      };
+    },
+    [data, settings, ai, lang],
+  );
+  await pg.goto(process.argv[2]);
+  await pg.getByRole("heading", { name: lang === "da" ? "Projekter" : "Projects", level: 1 }).waitFor();
+  await pg.getByRole("button", { name: project }).click();
+  await pg.locator(".crumbs").waitFor();
+  return pg;
+}
+
+{
+  const pg = await page();
+  const panel = pg.locator("section.ending");
+  await panel.waitFor();
+  check(
+    "under the key figures, Hvor ender vi?, marked as a forecast",
+    (await panel.getByRole("heading", { name: "Hvor ender vi?", level: 2 }).count()) === 1 &&
+      (await text(panel.locator(".tag"))) === "Prognose",
+  );
+  const figures = await panel.locator(".ending-figures .kpi").evaluateAll((ks) => ks.map((k) => k.innerText.replace(/\s+/g, " ").trim()));
+  check(
+    "the expected cost: the budget plus each line's overrun so far",
+    figures[0]?.startsWith("Forventet omkostning 1.657.477,75 kr.") &&
+      figures[0].includes("Hver linjes reviderede budget, plus overskridelsen hidtil"),
+    figures[0],
+  );
+  check(
+    "the expected contribution and its ratio",
+    figures[1]?.startsWith("Forventet dækningsbidrag 182.522,25 kr. Dækningsgrad (DG) 9,9 %"),
+    figures[1],
+  );
+  // How the forecast is made waits behind its own disclosure, closed until asked for.
+  const method = panel.locator(".ending-rule details.ending-method");
+  check("how the forecast is made is folded away at first", (await method.getAttribute("open")) === null);
+  await method.locator("summary", { hasText: "Sådan laves prognosen" }).click();
+  check(
+    "opened, it says the rule and what it leaves out",
+    (await text(panel.locator(".ending-rule"))).includes("Ikke medregnet: omkostninger, der ikke er bogført"),
+  );
+
+  // What the eye reads on each line (each also tells a screen reader where it leads), then the line saying how many more.
+  const why = await panel
+    .locator(".ending-why li .ending-text, .ending-why li.ending-more")
+    .evaluateAll((ls) => ls.map((l) => l.innerText.replace(/\s+/g, " ").trim()));
+  check(
+    "Hvorfor: the three lines furthest past their budget, the furthest first",
+    why[0] === "Montage altaner (Timeløn): 70.440,00 kr. over, 112,3 % af budgettet" &&
+      why[1] === "14 Glas: 33.418,95 kr. over, 116,6 % af budgettet" &&
+      why[2] === "2 Stål: 30.720,15 kr. over, 111,2 % af budgettet",
+    why.join(" | "),
+  );
+  check("and how many more there are", why[3] === "og 4 linjer mere over budget", why[3]);
+  const overInTable = await pg.locator(".finance-summary").innerText();
+  check("as many as the cost table counts over", overInTable.includes("7 af"), overInTable);
+
+  await panel
+    .getByRole("button", { name: /^14 Glas: 33\.418,95 kr\. over, 116,6 % af budgettet\s*\.\s*Vis linjen i omkostningstabellen$/ })
+    .click();
+  const focused = await pg.evaluate(() => {
+    const el = document.activeElement;
+    return { tag: el?.tagName, name: el?.querySelector(".line-name")?.textContent, top: el?.getBoundingClientRect().top };
+  });
+  check(
+    "a line leads to its row among the costs, in view, with the focus",
+    focused.tag === "TR" && focused.name === "Glas" && focused.top > 60 && focused.top < 760,
+    JSON.stringify(focused),
+  );
+
+  const bar = pg.getByRole("navigation", { name: "Afsnit" });
+  const links = await bar.getByRole("button").allInnerTexts();
+  check("the sections bar names the page's sections", links.join(",") === "Økonomi,Fra e-conomic,Bemanding,Kilder", links.join(","));
+  // In the order the page has them: the bar reads as the page does.
+  const onPage = await pg.evaluate(() =>
+    ["finances-title", "economic-costs", "crew-on", "sources-title"]
+      .map((id) => [id, document.getElementById(id)?.getBoundingClientRect().top ?? Number.NaN])
+      .sort((x, y) => x[1] - y[1])
+      .map(([id]) => id)
+      .join(","),
+  );
+  check("in the order the page has them", onPage === "finances-title,economic-costs,crew-on,sources-title", onPage);
+  check(
+    "where the sheet and e-conomic agree on the cost to date, no note of a difference",
+    !(await text(panel.locator(".ending-rule"))).includes("Brugt i alt"),
+  );
+  // A section well above the page's end, from the keyboard: its heading comes to just below the bar, with the focus.
+  await pg.evaluate(() => window.scrollTo(0, 0));
+  await bar.getByRole("button", { name: "Økonomi" }).focus();
+  await pg.keyboard.press("Enter");
+  await pg.waitForTimeout(200);
+  const at = await pg.evaluate(() => ({
+    heading: Math.round(document.getElementById("finances-title")?.getBoundingClientRect().top ?? -1),
+    bar: document.querySelector(".section-bar")?.getBoundingClientRect(),
+    focus: document.activeElement?.id,
+  }));
+  check(
+    "Økonomi brings its heading just below the bar, which stays at the top, and the focus with it",
+    at.bar.top === 0 && at.heading >= at.bar.bottom && at.heading <= at.bar.bottom + 30 && at.focus === "finances-title",
+    JSON.stringify(at),
+  );
+  // Near the page's end, a section can't come all the way up: it comes into view, below the bar, with the focus.
+  for (const [name, id] of [
+    ["Fra e-conomic", "economic-costs"],
+    ["Bemanding", "crew-on"],
+  ]) {
+    await pg.evaluate(() => window.scrollTo(0, 0));
+    await bar.getByRole("button", { name }).focus();
+    await pg.keyboard.press("Enter");
+    await pg.waitForTimeout(200);
+    const end = await pg.evaluate(
+      (target) => ({
+        heading: Math.round(document.getElementById(target)?.getBoundingClientRect().top ?? -1),
+        bar: Math.round(document.querySelector(".section-bar")?.getBoundingClientRect().bottom ?? -1),
+        focus: document.activeElement?.id,
+        // Scrolled all the way, not stopped part way: as far up as the page lets the heading come.
+        atEnd:
+          Math.abs(
+            document.scrollingElement.scrollTop - (document.scrollingElement.scrollHeight - document.scrollingElement.clientHeight),
+          ) <= 1,
+        inView: (document.getElementById(target)?.getBoundingClientRect().bottom ?? Number.POSITIVE_INFINITY) <= window.innerHeight,
+      }),
+      id,
+    );
+    check(
+      `${name}, near the end, comes into view below the bar with the focus`,
+      end.heading >= end.bar && end.inView && end.atEnd && end.focus === id,
+      JSON.stringify(end),
+    );
+  }
+  // Clicked with the mouse, a cost row takes no focus of its own (the review of #76).
+  await pg.locator(".costs tbody tr").nth(2).locator("td.num").first().click();
+  check("a cost row clicked with the mouse takes no focus", (await pg.evaluate(() => document.activeElement?.tagName)) !== "TR");
+  const asked = await pg.evaluate(() => window.__asked);
+  check(
+    "nothing beyond the list, the settings, the plan, the budget edits and the phases (all on this computer) was asked for",
+    asked.every((c) => ["portfolio", "settings", "ai_settings", "crew", "budget_edits", "phases"].includes(c)),
+    asked.join(","),
+  );
+  await pg.close();
+}
+
+{
+  // Østerbrogade 88 with every line on its budget, as spent as planned and no further.
+  const onBudget = structuredClone(p);
+  for (const g of onBudget.projects.find((r) => r.name === "Østerbrogade 88").plan.finances.groups) {
+    for (const l of g.lines) {
+      if (l.figures.budget.state === "amount")
+        l.figures = { budget: l.figures.budget, toDate: l.figures.budget, left: { state: "amount", amount: "0" } };
+    }
+  }
+  const pg = await page({ project: "Østerbrogade 88", data: onBudget });
+  const panel = pg.locator("section.ending");
+  await panel.waitFor();
+  check(
+    "a project with no line over budget says so",
+    (await text(panel.locator(".ending-why"))).includes("Ingen omkostningslinjer er over budget."),
+    await text(panel.locator(".ending-why")),
+  );
+  await pg.close();
+}
+
+{
+  const pg = await page({ project: "Valby Langgade 60" });
+  await pg.waitForTimeout(200);
+  check("a project without a Budgetark has no forecast", (await pg.locator("section.ending").count()) === 0);
+  await pg.close();
+}
+
+{
+  const pg = await page({ lang: "en" });
+  const panel = pg.locator("section.ending");
+  await panel.waitFor();
+  check(
+    "in English",
+    (await panel.getByRole("heading", { name: "Where will we end up?" }).count()) === 1 &&
+      (await text(panel.locator(".ending-why .ending-text").first())) ===
+        "Montage altaner (Timeløn): DKK 70,440.00 over, 112.3% of its budget",
+    await text(panel.locator(".ending-why .ending-text").first()),
+  );
+  await pg.close();
+}
+
+/** Strandvejen 12 in a copy of the invented data, changed by `change`. */
+function changed(change) {
+  const data = structuredClone(p);
+  change(data.projects.find((r) => r.name === "Strandvejen 12"));
+  return data;
+}
+
+{
+  // e-conomic has booked more than the sheet's lines come to: the job ends no lower than that (the review of #76).
+  const data = changed((r) => {
+    r.costToDate = { state: "known", amount: "2500000", source: "economic" };
+  });
+  const pg = await page({ data });
+  const panel = pg.locator("section.ending");
+  await panel.waitFor();
+  const figures = await panel.locator(".ending-figures .kpi").evaluateAll((ks) => ks.map((k) => k.innerText.replace(/\s+/g, " ").trim()));
+  check(
+    "where e-conomic has booked more, the expected cost is at least that, and says so",
+    figures[0] === "Forventet omkostning 2.500.000,00 kr. Mindst det, e-conomic har bogført til dato",
+    figures[0],
+  );
+  check("and the result is the loss it makes", figures[1]?.startsWith("Forventet tab 660.000,00 kr."), figures[1]);
+  check(
+    "and the sheet's own cost to date beside e-conomic's is said, as the cost table says it",
+    (await text(panel.locator(".ending-rule"))).includes("Brugt i alt: 1.610.450,50 kr. ifølge arket, 2.500.000,00 kr. ifølge e-conomic."),
+    await text(panel.locator(".ending-rule")),
+  );
+  await pg.close();
+}
+
+{
+  // The revised budget is above the original the job was sold against: said as a reason of its own.
+  const data = changed((r) => {
+    r.plan.costBudgetProject = "1420000";
+  });
+  const pg = await page({ data });
+  const why = pg.locator("section.ending .ending-why");
+  await why.waitFor();
+  check(
+    "a regulated cost budget is named among the reasons, first",
+    (await text(why.locator("li").first())) === "Omkostningsbudgettet er reguleret op med 100.000,00 kr. i forhold til det oprindelige",
+    await text(why.locator("li").first()),
+  );
+  await pg.close();
+}
+
+{
+  // A line that can't be read: the forecast is missing, not counted, and Hvorfor doesn't say none are over.
+  const data = changed((r) => {
+    const l = r.plan.finances.groups[0].lines[0];
+    l.figures = { budget: l.figures.budget, toDate: { state: "error" }, left: { state: "error" } };
+  });
+  const pg = await page({ data });
+  const panel = pg.locator("section.ending");
+  await panel.waitFor();
+  const cost = await text(panel.locator(".ending-figures .kpi").first());
+  check("with a line that can't be read, the expected cost is a dash, not a figure", cost.startsWith("Forventet omkostning –"), cost);
+  const why = await text(panel.locator(".ending-why"));
+  check(
+    "and Hvorfor names it rather than say none are over",
+    why.includes("1 linje kan ikke læses") && !why.includes("Ingen omkostningslinjer"),
+    why,
+  );
+  await pg.close();
+}
+
+{
+  // The verdict: the expected contribution against Budget PROJEKT's, said as a status in words, not colour alone.
+  const kr = (t) =>
+    Number(
+      t
+        .replace(/[^0-9,−-]/g, "")
+        .replace(",", ".")
+        .replace("−", "-"),
+    );
+  const pg = await page();
+  const verdict = pg.locator(".ending-verdict");
+  const line = await text(verdict.locator(".verdict-line"));
+  check("worse than the original budget, it says so in words", line === "DB ender 137.477,75 kr. under det oprindelige budget", line);
+  check("with the warning icon and its colour", (await verdict.locator(".verdict-line.worse svg").count()) === 1);
+  const original = await text(verdict.locator(".verdict-original"));
+  check(
+    "and the original DB and DG it is measured from",
+    original === "Oprindeligt budget (Budget PROJEKT): DB 320.000,00 kr., DG 17,4 %.",
+    original,
+  );
+  // The original less the shortfall is the expected contribution the page shows above it.
+  const expected = await text(pg.locator(".ending-figures .kpi").nth(1).locator(".kpi-value"));
+  check(
+    "the original less the shortfall is the expected contribution above it",
+    Math.abs(320000 - 137477.75 - kr(expected)) < 0.005,
+    expected,
+  );
+  await pg.close();
+}
+
+{
+  const pg = await page({ project: "Amagerbrogade 140" });
+  const line = await text(pg.locator(".ending-verdict .verdict-line"));
+  check("better than the original budget, it says so", line === "DB ender 590.000,00 kr. over det oprindelige budget", line);
+  check("with the on-track icon", (await pg.locator(".ending-verdict .verdict-line.better svg").count()) === 1);
+  await pg.close();
+}
+
+{
+  const pg = await page({ lang: "en" });
+  const line = await text(pg.locator(".ending-verdict .verdict-line"));
+  check("in English", line === "Contribution ends DKK 137,477.75 below the original budget", line);
+  await pg.close();
+}
+
+{
+  // Budget PROJEKT's cost not known: no verdict, rather than one against a guess.
+  const data = structuredClone(p);
+  data.projects.find((r) => r.name === "Strandvejen 12").plan.costBudgetProject = null;
+  const pg = await page({ data });
+  await pg.locator(".ending").waitFor();
+  check("where the original budget isn't known, no verdict is said", (await pg.locator(".ending-verdict").count()) === 0);
+  await pg.close();
+}
+
+// Strandvejen 12's Budgetark, varied: sold 1.840.000, expected cost 1.657.477,75 (expected DB 182.522,25).
+const varied = (change) => {
+  const data = structuredClone(p);
+  change(data.projects.find((r) => r.name === "Strandvejen 12").plan);
+  return data;
+};
+const verdictOf = async (data, lang = "da") => {
+  const pg = await page({ data, lang });
+  await pg.locator(".ending").waitFor();
+  const v = pg.locator(".ending-verdict");
+  const said = {
+    line: (await v.locator(".verdict-line").count()) ? await text(v.locator(".verdict-line")) : null,
+    // Neither red nor green: not marked worse or better, and drawn in ink, not a status colour (its class list carries
+    // its utilities since the redraw, DESK-060, so the colour itself is compared).
+    colour: await v
+      .locator(".verdict-line")
+      .evaluate((el) => {
+        const probe = (name) => {
+          const span = document.createElement("span");
+          span.style.color = `var(${name})`;
+          el.append(span);
+          const c = getComputedStyle(span).color;
+          span.remove();
+          return c;
+        };
+        const marked = el.classList.contains("worse") || el.classList.contains("better");
+        const color = getComputedStyle(el).color;
+        return !marked && color === probe("--ink") && color !== probe("--bad") && color !== probe("--good")
+          ? "ink"
+          : `${el.className} ${color}`;
+      })
+      .catch(() => null),
+    original: await text(v.locator(".verdict-original")),
+  };
+  await pg.close();
+  return said;
+};
+
+{
+  const same = await verdictOf(varied((plan) => (plan.costBudgetProject = "1657477.75")));
+  check(
+    "as the original budget, it says so, neither red nor green",
+    same.line === "DB ender som i det oprindelige budget" && same.colour === "ink",
+    JSON.stringify(same),
+  );
+  // Under half an øre apart: shown as 0,00 kr., so judged as the same.
+  const nearly = await verdictOf(varied((plan) => (plan.costBudgetProject = "1657477.746")));
+  check(
+    "under half an øre apart is as the original, never '0,00 kr. under'",
+    nearly.line === "DB ender som i det oprindelige budget",
+    nearly.line,
+  );
+  const oneOre = await verdictOf(varied((plan) => (plan.costBudgetProject = "1657477.744")));
+  check("…and from half an øre it is a whole øre", oneOre.line === "DB ender 0,01 kr. under det oprindelige budget", oneOre.line);
+}
+
+{
+  const loss = await verdictOf(varied((plan) => (plan.costBudgetProject = "1845000")));
+  check(
+    "an original loss is said as a loss, with its DG below zero",
+    loss.original === "Oprindeligt budget (Budget PROJEKT): tab 5.000,00 kr., DG −0,3 %.",
+    loss.original,
+  );
+  check("and the expected measured from it", loss.line === "DB ender 187.522,25 kr. over det oprindelige budget", loss.line);
+  const unsold = await verdictOf(varied((plan) => (plan.revenue = "0")));
+  check(
+    "nothing sold: a loss with no DG",
+    unsold.original === "Oprindeligt budget (Budget PROJEKT): tab 1.520.000,00 kr.; ingen DG, da intet er solgt.",
+    unsold.original,
+  );
+  check(
+    "an expected loss is still measured from the original",
+    unsold.line === "DB ender 137.477,75 kr. under det oprindelige budget",
+    unsold.line,
+  );
+}
+
+{
+  const noForecast = await verdictOf(varied((plan) => (plan.finances.moreLines = 1)));
+  check(
+    "where the expected isn't known, only the original is said",
+    noForecast.line === null && noForecast.original.startsWith("Oprindeligt budget"),
+    JSON.stringify(noForecast),
+  );
+  const english = await verdictOf(p, "en");
+  check(
+    "the original in English",
+    english.original === "Original budget (Budget PROJEKT): contribution DKK 320,000.00, ratio 17.4%.",
+    english.original,
+  );
+}
+
+{
+  // Invoicing against progress, under the verdict: said as an estimate, with how; nothing where a figure is missing.
+  const line = async (project, lang = "da") => {
+    const pg = await page({ project, lang });
+    await pg.locator(".ending").waitFor();
+    const said = (await pg.locator(".ending-pace .pace-line").count()) ? await text(pg.locator(".ending-pace .pace-line")) : null;
+    // How it is worked out is behind "Sådan regnes det"; opened, it says it.
+    const disclosure = pg.locator(".ending-pace details.ending-method");
+    let how = null;
+    if (await disclosure.count()) {
+      await disclosure.locator("summary").click();
+      how = await text(disclosure.locator(".ending-method-text"));
+    }
+    await pg.close();
+    return { said, how };
+  };
+  const under = await line("Strandvejen 12");
+  check(
+    "invoiced behind the work: what the work is worth past what is invoiced, as an estimate, and not what may be invoiced",
+    under.said ===
+      "Faktureret 65 % af kontrakten, brugt 97 % af den forventede omkostning: arbejdet svarer til ca. 587.794 kr. mere end faktureret." &&
+      (under.how ?? "").startsWith("Et skøn:") &&
+      (under.how ?? "").includes("Det siger ikke, hvad der må faktureres"),
+    JSON.stringify(under),
+  );
+  const ahead = await line("Frederiksberg Allé 3, bagbygning");
+  check(
+    "invoiced ahead of the work: said so",
+    (ahead.said ?? "").endsWith("der er faktureret ca. 323.695 kr. mere, end arbejdet svarer til."),
+    ahead.said,
+  );
+  check("nothing said where what is invoiced isn't known", (await line("Vesterbrogade 21")).said === null);
+  const withInvoiced = async (amount) => {
+    const data = structuredClone(p);
+    data.projects.find((r) => r.name === "Strandvejen 12").invoiced.amount = amount;
+    const pg = await page({ data });
+    await pg.locator(".ending").waitFor();
+    const said = (await pg.locator(".ending-pace .pace-line").count()) ? await text(pg.locator(".ending-pace .pace-line")) : null;
+    await pg.close();
+    return said;
+  };
+  // Strandvejen 12's work so far is worth about 1.783.794 of its 1.840.000 contract.
+  const even = await withInvoiced("1783794");
+  check("within 1 % of the contract: invoicing keeps pace", (even ?? "").endsWith(": faktureringen følger arbejdet."), even);
+  check("invoiced past the contract (changes not yet signed may be billed): nothing said", (await withInvoiced("2000000")) === null);
+  const english = await line("Strandvejen 12", "en");
+  check(
+    "in English",
+    english.said ===
+      "Invoiced 65% of the contract, spent 97% of the expected cost: the work done is worth about DKK 587,794 more than invoiced.",
+    english.said,
+  );
+}
+
+check("no page errors", errors.length === 0, errors.join(" | "));
+console.log(results.join("\n"));
+await browser.close();
+process.exit(results.some((r) => r.startsWith("FAIL")) ? 1 : 0);

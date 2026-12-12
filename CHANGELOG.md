@@ -1,0 +1,585 @@
+# Changelog
+
+What changes in Omnie Project, newest first. A release is cut only with the owner's approval (AGENTS.md). Until then,
+what is merged collects under Unreleased. A number such as #44, up to #131, is a pull request in the earlier private repository on sovware.io; the public
+repository on GitHub starts its own numbering.
+
+## Unreleased
+
+- **Budget edits, phases and Bemanding in the web build (ADR-0009 W2b):** in Chromium, WebKit and Firefox the web build
+  now has what the desktop keeps in files of its own: a line's revised budget ("Justeret i Omnie"), a project's phase
+  with Fortryd and the list's phase filter, and the crew plan. They follow exactly the desktop's rules, because the rules
+  are the desktop's code: the pure part of `budget_edits.rs`, `phases.rs` and `crew.rs` moved to the new crate
+  `crates/omnie-local`, which also builds to WebAssembly (`omnie-wasm`), and the desktop keeps its file handling (mode
+  0600, bounded read, atomic write, a lock for each file) in `src-tauri`. The clock is passed in: the desktop passes the
+  system's, the web build the page's, so the rules read none. In the browser they are `budget-edits.json`, `phases.json`
+  and `crew.json` in the person's directory in OPFS, written whole or not at all, with a Web Lock for each file and a
+  notice to the other tabs, which read them again. A file that can't be read is said so and left as it is; a full browser
+  is "the browser has no room left". Nothing of them is sent anywhere: the web checks record every request the browser makes
+  while they are used. Export, AI, update and Connect stay out of the web build. The desktop is unchanged.
+- **Phases (DESK-076):** a project's page has a **Fase** panel: the project's phase and since when ("Udførelse siden
+  14. september 2026"), or "Ingen fase" where none is set, never a guessed one. A new phase is chosen from the master
+  plan's ten, as the web app names them (Tilbud, Solgt, Overdragelse, Myndighedsbehandling, Byggetilladelse, Opstart,
+  Udførelse, Aflevering, Afsluttet, Garanti), with the date it took effect: today by default, or an earlier date, never
+  a later one, refused in words before anything is sent. "Fortryd" takes the last change back while the app is open,
+  and the history, newest first with when each was set, waits behind a disclosure; a phase dated before the one the
+  project is in goes into the history, and the page says the phase is unchanged. The list shows each project's phase in
+  a Fase column (from a 1440px window; narrower, under the status) and can be narrowed to one phase, or to the projects
+  with none, with how many each holds, remembered as the filter tab is. Tidslinje
+  shows each row's phase under its name, and says it after the project; a project with none set shows nothing there.
+  The list's and Tidslinje's exports (Excel and CSV) end each row with the project's phase, "Ingen fase" where none is
+  set, once a project has a phase; that is the person's own file, and nothing else carries a phase.
+  A phase belongs to the project's number, the
+  one its Budgetark and e-conomic share, as the crew plan does: a project renamed keeps its phase. A phase changes no figure: physical progress
+  and financial progress stay apart. Phases are kept on this computer only, in `phases.json` beside the settings (mode
+  0600, written whole or not at all); a file that can't be read is said so and left as it is, never emptied. They are
+  never sent to e-conomic, Omnie Connect, an AI or over MCP (a test holds that only `phases.rs` and the wiring name
+  them). Three new commands, each granted in `capabilities/default.json`: `phases`, `phase_set`, `phase_remove`.
+- **Betalingsplan against e-conomic (DESK-075, a first slice of PAY-001 / FIN-003):** on a project's page, the
+  Betalingsplan sets what the sheet says is invoiced beside what e-conomic says (the last read of the invoices in Fra
+  e-conomic, net, else the project card; both excl. VAT, in kroner, with when it was read) and the difference, to the
+  øre. The same is "Stemmer med e-conomic" in green with its icon; a difference is amber, with its icon, which is
+  higher and by how much, and what to look at on both sides, never which is right. Not paired, not read, or a sheet
+  figure that isn't known: no comparison, a dash and why, never 0. The project's export carries it under the payment
+  plan's totals, source named. Nothing new is read from e-conomic, and none of it goes to an AI.
+
+## 0.13.0 (2026-12-10)
+
+Updates inside the app (signed, from a public feed, installed only on the person's click), budget edits made in Omnie
+and kept on this computer, the workbook's Betalingsplan and Timer with contact details held back, and a new look from
+a new app icon, a frosted-glass octopus: light glass by default, liquid glass on what opens over the page, a sliding
+glass lens, and the octopus standing alone. The webview checks can run in WebKit too. Installers for macOS (a signed
+universal `.dmg`, notarized when notary credentials are provided) and Windows (NSIS x64 setup `.exe`, unsigned), and
+the update feed on GitHub (WCKDai/omnie-releases). Tagged as `v0.13.0` on sovware.io.
+
+- **Betalingsplan and Timer from the same workbook (DESK-068):** the v5 template keeps a Faktureringsskema
+  and a Timeregistrering beside the Projektbudget, and Omnie now reads both (found by sheet name or by their labels,
+  never by fixed cells; a workbook without them reads as before, and a file that is only a Faktureringsskema is still
+  not a Budgetark).
+  - A project's page has a **Betalingsplan** panel: the contract sum, Faktureret, Mangler at fakturere and Næste rate;
+    each instalment and change order with its amount ex. VAT and "Faktureret 02.03.2026 · nr. 1043" or "Ikke
+    faktureret"; e-conomic's invoicing beside the sheet's, with how far apart; the sheet's notes behind a disclosure.
+  - And a **Timer** panel: budgeted, produced and used hours and the deviation, to the tenth, "Ikke udfyldt endnu"
+    where nobody has filled them in (never 0), the completion, Øko's hours where filled in, and the budget by section.
+  - The project's export gains a Betalingsplan sheet.
+  - The customer's name, e-mail, phone and CVR in the sheet's header block are never read, kept, shown, exported or
+    sent to an AI. Under it, a text that looks like contact details (phones and e-mail addresses however written,
+    street addresses, CVR and SE-nr., words such as Kunde and Bygherre) holds back every text of its row, its label
+    and invoice number too, and is counted; so does a sheet name that looks so. Ordinary work isn't mistaken for it:
+    "Mobilkran", "plads 20", "Ordre 12345678", "uge 51-52 2026", "Dør 2100 H", "Rate 2 1.250.000"; a phone after such
+    a word still is ("Faktura 22334455"). Privacy first: what could be a phone, CPR, account, address or e-mail is held
+    even where it may be work ("Kontraktsum 22.334.455"), however its digits are separated, and the reviews' probe
+    corpus is locked in a test. A bare
+    name, or a street without a street's ending, with nothing beside it can still show on the page and in the export
+    (never to an AI).
+  - Read as the sheets really are: the label column by the rows with amounts, the exactly named sheet first, totals by
+    their whole label, text where a total belongs as unknown with its cell, and a sheet at the reader's limit in well
+    under a second.
+- **Edit budgets in Omnie (DESK-067):** a cost line's revised budget can be set on a project's page, from "Justér" in
+  Økonomi's cost table, without opening Excel. The amount is typed the Danish way ("1.234,50"; "1,234.50" in English),
+  checked and refused in words, with an optional note; Gem, Annullér (or Escape), and "Fjern justering", asked first.
+  The last change can be undone ("Fortryd") while the app is open. An edited figure says "Justeret i Omnie" with the
+  Budgetark's own beside it, in the cost table, its blocks' sums and I alt, the key figure Omkostningsbudget and the
+  list; Tilbage af budget, the status, Hvor ender vi? (whose Hvorfor says how far the edits move the budget), the lines
+  over budget, the list's totals and Bemanding's Penge pr. uge all use it. Where the Budgetark has changed since, the
+  line says "Budgetarket er ændret siden justeringen" and the edit is kept until the person keeps or removes it; an
+  edit whose line is gone is listed and not used. Excel and CSV exports carry the Budgetark's own figure and the edit
+  beside each line. Edits are kept on this computer only, in `budget-edits.json` beside the settings (mode 0600,
+  written whole or not at all); the Budgetark is never written to, and they are never sent to e-conomic, Omnie Connect,
+  an AI or over MCP (a test holds that only `budget_edits.rs` and the wiring name them); Spørg AI says so. Three new
+  commands, each granted in `capabilities/default.json`: `budget_edits`, `budget_edit_set`, `budget_edit_remove`.
+  Each edit keeps its project's name and file: where another project now has the number, the edit isn't used until the
+  person keeps it, and the cost table, the key figure, the list and both exports say so. Edits for projects no longer
+  found are listed under Indstillinger → Budgetark, and offered for removal only where a Budgetark folder is set and
+  every file's project is known (a file that isn't a Budgetark, or is set aside for a duplicate number, doesn't block
+  it; one that can't be read does). Kept or undone, an edit keeps the time it was made. A line past the 100 shown, or on
+  a sheet too large to list its lines, is said not to be shown, never gone.
+- **Updates (DESK-066):** Omnie looks for a newer version once at launch, at most once a day, quietly: a plain request
+  to `https://github.com/WCKDai/omnie-releases/releases/latest/download/latest.json`, which shows GitHub the computer's
+  IP address and that Omnie's updater asks, and nothing about the person's projects or figures. A version found but not
+  installed is offered again at the next launch. A newer version shows as a small "Ny version" card in the sidebar and
+  in Indstillinger → Om Omnie with its notes and "Installér og genstart"; nothing downloads or installs before that
+  click. The download's progress shows in megabytes, and what goes wrong is said in words (offline, no answer in time,
+  no release, the signature, not installed): a check gives up after 30 seconds, a download after 15 minutes. "Søg efter
+  opdatering" in Om Omnie checks on demand, and Indstillinger → Generelt turns the automatic check off. An update
+  installs only with the signature of Omnie's updater key, and only for the version it was signed for
+  (`requireSignedVersion`). The check and the download run in Rust, through the app's own `update_check` and
+  `update_install` (`tauri-plugin-updater` 2.14.1 underneath, whose own commands the webview can't call), so the webview
+  chooses no address, proxy or header and its content-security policy is unchanged. The feed is read with a 256 KB
+  limit; the plugin reads the package itself into memory with none (an upstream limit).
+- **Release tooling:** `scripts/installers.sh` also builds the updates (`bundle.createUpdaterArtifacts`: the macOS
+  `.app.tar.gz` and the NSIS setup `.exe`, each with its `.sig`), signs them with the updater key from
+  `TAURI_SIGNING_PRIVATE_KEY_PATH` and its password, typed at its prompt before anything is compiled (or piped in with
+  `OMNIE_UPDATER_PASSWORD_STDIN=1`, or from `OMNIE_UPDATER_PASSWORD_FILE` or the environment; never an argument). It
+  takes both out of the environment as it starts and compiles first (`tauri build --no-bundle`), then gives them to
+  `tauri bundle` alone, which compiles nothing, so no dependency's code runs while they are set. It writes `latest.json`
+  (the version, its CHANGELOG section as notes, the time, and darwin-aarch64, darwin-x86_64 and windows-x86_64 with
+  their addresses and signatures) beside the installers and SHA256SUMS. Its files are now named without spaces
+  (`Omnie-Project_<version>_universal.dmg`), so they keep their names on GitHub. `OMNIE_UNSIGNED=1` makes a local test
+  build that signs nothing. `OMNIE_WIN_SIGN_COMMAND` (prepared for jsign with Azure Trusted Signing or an OV/EV
+  certificate; no certificate yet) code-signs the Windows app, uninstaller and setup. The new
+  `scripts/publish-release.sh` checks a signed build and publishes it with `gh release create`.
+- **`docs/windows-test-checklist.md`:** what to check on a Windows PC, in Danish, from SmartScreen to uninstalling.
+- **A new look from a new app icon, a frosted-glass octopus (DESK-070, #112):** the render is the app icon (macOS and
+  Windows, on a white rounded tile) and the look follows it. Light glass is where the app starts: a cool white ground,
+  a frosted sidebar with the icon's halftone at its foot, clear glass panels, slate ink, and deep glass blue for the
+  primary action, the selection and the keyboard's ring; dark is the same glass at night. A budget bar is a glass tube;
+  an overrun has its triangle beside the red figure; titles are solid ink. Layout, navigation and shortcuts are as they
+  were. A theme is remembered only once it is chosen, and a chosen dark is set before the first paint.
+- **Liquid glass, a sliding lens and the octopus on its own (DESK-071, #114, #115):** menus, lists, tooltips, Confirm
+  and the other dialogs, Ask AI and Gå til are frosted glass with a lit rim over the page, which stays sharp behind
+  them (tinted, never blurred); every ink on glass stays 4.5:1 or more, and without blur the pane is opaque. Buttons are
+  glass pills that press in quickly and spring back. One glass lens slides to the chosen option (DA/EN, the theme, the
+  list's status filter, the sidebar's places) without overshooting its row, and jumps between the sidebar's groups.
+  Menus and dialogs spring open. Budget bars draw in once a session. All motion is off with reduced motion. The
+  sidebar's mark is the glass octopus standing alone, with no tile; the window's icon is the same.
+- **Checks:** the accessibility audit judges colour contrast with the glass solid and every gradient off (it could judge
+  almost none of the text on glass and gradients before), and fails on an animation still running after 2s rather than
+  waiting. The webview checks can run in WebKit, Safari's engine and the Mac app's, with `OMNIE_E2E_ENGINE=webkit`
+  (opt-in and local; CI runs Chrome; a few checks Playwright's WebKit can't make are skipped there and listed in
+  `apps/desktop/e2e/README.md`) (DESK-072, #116). It found a space WebKit dropped between "Justeret i Omnie" and the
+  figure, now a no-break space.
+
+## 0.12.0 (2026-12-09)
+
+The full desktop redesign on shadcn/ui and Tailwind CSS v4 (dark, light, and forced colours), unified Indstillinger,
+two full QA passes across Danish and English, and repeatable installers for macOS (signed universal `.dmg`, notarized
+when notary credentials are provided) and Windows (NSIS x64 setup `.exe`). Tagged as `v0.12.0` on sovware.io.
+
+### Fixes from the QA runs of 2026-12-09 (DESK-063, DESK-064; #105, #106)
+
+- **Bemanding at 900px** shows only the weeks that fit (eight), and "Uge 51 til 5" says which: no booked week is hidden
+  past the panel's edge any more. The weeks shown also set who is free, the money per week and the export's "Uge for
+  uge" sheet. Its money per week is always to one decimal ("385,0" beside "584,5"), and "Fjern fra planen" asks first,
+  as removing a person does.
+- **Projekter:** the filter tabs fit a 900px window, and a tab the keyboard reaches scrolls into view where they don't.
+  An empty list says what Omnie needs (a Budgetark folder, Omnie Connect, or both), with a button to each one's place in
+  Indstillinger; Spørg AI is offered only with projects to ask about. Back from a project, the list keeps its search
+  and where it was scrolled to, for as long as the app is open. A read that fails says "Prøv igen" once, over a calm
+  page rather than a blank one. The empty search quotes »xyz« in Danish.
+- **Export:** "Gemt som" keeps the file's name whole; only the folder before it is cut.
+- **Til rettelse** names a cell once ("…: F42", not "F42 (celle F42)") and has "Læs igen" beside the file, as does a
+  project's problem panel.
+- **Økonomi:** a cost type's name is shown whole, wrapping where it must, with the over mark at its end.
+- **Tidslinje:** its timeline and the summed months under it run over the same months and, where they fit, line up
+  month under month; the axes' labels (and a project's month chart's) are thinned to the room there is, never run
+  together or cut.
+- **Forced colours & contrast:** a control draws one ring, on focus, rather than an outline at rest; the chosen filter,
+  sidebar toggles, Settings nav, Gå til options, JSON/TOML tabs, primary buttons, switches, banner icons, timeline
+  spans/blocks, month-chart bars and budget bars all stay visible under forced colours. Unchecked switches meet WCAG
+  contrast in both dark and light themes, and Settings' active section matches the sidebar in light mode.
+- **Export, copy & polish:** "Gemt som" under a page header stays inside the work area at 900px without overlapping the
+  sidebar; timeline years anchor under kept months rather than floating beside bold December and keep clearance on
+  December-start spans; singular/plural forms and Settings → Budgetark empty-state hints are consistent in Danish and
+  English; Settings' disclosures align flush with their sections.
+
+### Installers for macOS and Windows (#104)
+
+- **`scripts/installers.sh`** builds a release's installers on a Mac, from a clean checkout, into
+  `dist/installers/<version>/` with their SHA256SUMS:
+  - **macOS:** one universal `.dmg` (Apple silicon and Intel), signed with a Developer ID and, given notary
+    credentials, notarized by Apple and stapled, so it opens on any Mac without a warning.
+  - **Windows:** an NSIS setup `.exe` for x64, cross-built with cargo-xwin; in English on an English PC and in
+    Danish on any other, as the app's customers are Danish. It is unsigned, so SmartScreen warns until it is signed.
+
+### Every other view, redrawn (DESK-060, milestone 3 of 3; #102)
+
+- **Tidslinje, Bemanding, Til rettelse, a project's Til underskrift, Økonomi and Bemanding panel, Spørg AI and Gå
+  til:** drawn on the same panels, page head, quiet buttons, fields and dialog look as the list and a project's page,
+  so the whole app reads as one. Behaviour, words, figures and keys are as they were; the month chart keeps its
+  colours, its table view and its spoken labels.
+- **One size per role:** a page's actions are 32px (Tidslinje's and Bemanding's export no longer the larger old
+  button), a panel's or a section's 28px, a dialog's 32px beside its 32px fields.
+- **Easier to see where you are:** Gå til's chosen row and the export menu's item from the keyboard are ringed in focus
+  ink, and Kun i gang pressed in Ink 2, each 3:1 or more from what is around it. A button that becomes usable no
+  longer fades in. A bar's over amount is red again, as its word is. A long address in Spørg AI's preview wraps
+  inside the drawer. Hvor ender vi?'s lines start at its heading's edge.
+- **Under the hood:** the old stylesheet is retired; what is left (67 lines) is the week and month grids' geometry.
+
+### The list and a project's page, redrawn (DESK-059, milestone 2 of 3; #101)
+
+- **Projekter:** the key figures as four panels, the filter tabs as quiet pressed buttons in one row, the list as one
+  panel in the shell's look, and the page's actions the same quiet buttons as Indstillinger's.
+- **A project's page:** a quiet breadcrumb, the key figures as on the list, Hvor ender vi?, the remainders, Fra
+  e-conomic, the problem panel and the sources as panels on the same look, and the section bar's buttons as the
+  sidebar's.
+- **Fixed, from QA:** Solgt and Faktureret show in a 1280px window again (they were hidden below 1500px); a 1024px
+  window keeps Solgt, a 900px window gives both up. The filter tabs no longer wrap at 900px: they scroll, with the
+  fade. While the list is first read, and while Fra e-conomic or Bemanding read, the page holds its shape and says it
+  is reading instead of staying blank. "Se Kilder" under Til rettelse's sheets opens Kilder. The sidebar's curl is no
+  longer cut by the window's edge.
+- **Tidslinje and Bemanding at 900px:** Bemanding's week bar keeps to one row and shows nine weeks instead of seven;
+  the month chart's years are no longer cut to "2…". Their full redraw is milestone 3.
+
+### A new look, from the app icon (DESK-057, milestone 1 of 3; #100)
+
+- **The world:** graphite surfaces from the icon's ground, ink for text and actions, the icon's ink gradient on a
+  page's title and its key figures, 1px hairlines, the icon's faint top-edge light on panels, and an ink focus ring.
+  Colour still means status only, always with an icon and a word. Light is the same system turned over. DESIGN.md is
+  rewritten for it.
+- **Built on shadcn/ui:** Tailwind CSS v4 and shadcn/ui's components (as source, with the app's own icons), layered so
+  the views from before keep every pixel until milestones 2 and 3 redraw them.
+- **The shell:** the app icon and the organization at the sidebar's top, with Omnie's menu; the places in Overblik and
+  Opsætning, the current one marked by the icon's curl; the e-conomic card, the language and the theme at its foot.
+  ⌘1–⌘5 as before, and ⌘, for Indstillinger, which Gå til (⌘K) lists too.
+- **Indstillinger / Settings:** one page for setting Omnie up: Generelt (language, theme), Omnie Connect (the setup
+  code, Forbind e-conomic), Budgetark (the folder), AI (providers, keys, consent, the agents' MCP setup) and Om Omnie
+  (the version, where things are kept). Kilder now shows the sources at a glance, each with its way there.
+- **Fixed, from QA:** removing a pairing, an outdated pairing or an AI provider asks first; a new AI provider can be
+  cancelled, also with Escape; connecting e-conomic isn't offered before the list has been read; a connection isn't
+  shown as readable when e-conomic couldn't be read; after a new setup code the setup folds away and its banner goes;
+  the first-run message points to the setup code instead of files to place by hand.
+
+### Fixes from a full QA run & housekeeping (#98, #99, #103)
+
+- **App mark (#98):** the octopus mark is smoothed cleanly at small and large sizes.
+- **Dependencies (#103):** `serde` pinned back to `1.0.228` after upstream yanked `1.0.229`.
+
+- **A failed read isn't an empty list:** Projekter no longer says "Ingen projekter endnu" under the error banner.
+- **Hvor ender vi? says when e-conomic wasn't read:** the expected cost doesn't count what e-conomic has booked then,
+  so it may end higher, and the page says so.
+- **Reaching the forecast isn't "done":** once a project's cost to date has reached its forecast (every line at or
+  past its budget, or e-conomic booked as much or more), invoicing against progress says nothing (how far the work has
+  come isn't known), and Penge pr. uge names the project as already past its forecast, with its weeks' net reading too
+  high, rather than "expected to spend nothing more"; what it has left to invoice is still counted.
+- **Spørg AI starts on a provider with consent,** and says which providers have none.
+- **A cost line past its budget** shows its share in the status colour, as its bar does.
+- **English:** "1 needs attention", "1 of them needs attention".
+
+## 0.11.0 (2026-12-08)
+
+A project page that answers first and never lets two e-conomic figures disagree silently. The release is the tag
+v0.11.0 on sovware.io: no installer is published and nothing is signed.
+
+### Project page
+
+- **"Hvor ender vi?" answers first** (#96): its two expected figures are the page's largest; the panels under it are
+  secondary. How a figure is worked out waits behind "Sådan regnes det" / "Sådan laves prognosen", at a readable
+  measure, instead of grey paragraphs.
+- **No silent disagreement with e-conomic** (#96): after Fra e-conomic is read, the key figures Omkostning til dato and
+  Faktureret (from e-conomic's project card) say where the bookings or invoices came to something else, and the panel
+  sets the invoices beside the card's invoiced total as it does the booked cost.
+
+## 0.10.0 (2026-12-08)
+
+How a project's invoicing compares with the work done. The release is the tag v0.10.0 on sovware.io: no installer is
+published and nothing is signed.
+
+### Hvor ender vi?
+
+- **Invoicing against progress** (#94): under the verdict, one line says how much of the contract is invoiced against how
+  much of the expected cost is spent, and so roughly what the work done is worth past what is invoiced (or how much
+  more is invoiced than it is worth), within 1 % of the contract saying it keeps pace. An estimate, said to be one,
+  with how it is worked out and that it isn't what may be invoiced; nothing where a figure is missing or what is
+  invoiced is past the contract.
+
+### Kilder
+
+- **Tests for the setup-code script** (#93): its checks run in the usual suite, and the code the app's own test reads
+  is made by the script itself.
+
+## 0.9.0 (2026-12-08)
+
+Setup codes that read one organization alone. The release is the tag v0.9.0 on sovware.io: no installer is published
+and nothing is signed.
+
+### Kilder
+
+- **A setup code per organization** (#91): Omnie Connect now issues a token per organization (omnieconnect #22), which reads
+  and starts connections for that organization alone and can be revoked. `scripts/connect-setup-code.ts` puts one in a
+  code, and refuses the service token (which reads any organization) unless told `--any-organization`.
+
+## 0.8.0 (2026-12-08)
+
+What is booked on a project, by cost type, from e-conomic, said to be the booking and set beside the project card.
+The release is the tag v0.8.0 on sovware.io: no installer is published and nothing is signed.
+
+### Fra e-conomic
+
+- **Costs as booked, beside the project card** (#89): the costs by cost type are what is booked on the project, and the
+  panel says so ("Bogført på projektet efter omkostningstype", "Bogført i alt"). Under them, e-conomic's project card's
+  cost, with when the card was read: the same, or how much more or less it says, and why they can differ (the card
+  doesn't always count everything booked, and may have been read before the latest was booked). Omnie Connect gives
+  these figures from its read `project-cost-totals` (omnieconnect #21, deployed 2026-12-08). Checked once on the
+  pilot's own connection (counts only): all 5 projects with a cost answered; on 3 the booked total is the card's, on 2
+  more is booked than the card says.
+
+## 0.7.0 (2026-12-08)
+
+Where a project ends up, said against its original budget, and the project page in the order you read it. The release
+is the tag v0.7.0 on sovware.io: no installer is published and nothing is signed.
+
+### Hvor ender vi?
+
+- **A verdict against the original budget** (#86): under the expected cost and contribution, one line says how the expected
+  dækningsbidrag compares with Budget PROJEKT's ("DB ender 137.477,75 kr. under det oprindelige budget"), in words with
+  the status icon and colour, and under it the original DB and DG it is measured from. Nothing is said where the
+  original isn't known.
+
+### Project page
+
+- **The money together** (#87): the page runs Økonomi, Fra e-conomic, then Bemanding, then Kilder, and the section bar names
+  them in that order; before, the bar said Økonomi first while Bemanding came first on the page.
+
+## 0.6.0 (2026-12-08)
+
+e-conomic connects with one code, and a project's invoicing shows from e-conomic. The release is the tag v0.6.0 on
+sovware.io: no installer is published and nothing is signed.
+
+### Kilder
+
+- **Set Omnie Connect up with a code** (#83): where Connect isn't set up, Kilder offers a field for an Omnie Connect setup
+  code (hidden as it's typed); the app checks it, shows the host and organization it points at, and only then writes
+  `connect.json` and `connect-token` itself as a pair, the token readable by its owner only, instead of a person placing
+  them by hand. Settings already there are replaced only through their own button; set up, a new code waits behind "Sæt op med en ny kode…". `scripts/connect-setup-code.ts` makes
+  a code, reading the token from a file. A code holds the service token, which today reads, and can start connecting e-conomic for,
+  any organization whose ID it is given: codes are for the owner's own machines until Connect has a token per organization.
+
+### Fra e-conomic
+
+- **Fra e-conomic shows what the connection gives** (#84): a project's invoicing now shows where Omnie Connect gives it but
+  not yet the costs by cost type (as it does today), and the other way round. The panel says up front what it will
+  show, and once read it follows what came back, never an empty table. Omnie Connect's invoicing read (omnieconnect
+  #17, deployed 2026-12-08) was checked once on the pilot's own connection: on all 3 projects with invoicing it gave the
+  project card's invoiced total to the øre, and an unknown project answers 404.
+
+## 0.5.0 (2026-12-08)
+
+Where a project ends up, money by the week, and a calmer app with a new icon. The release is the tag v0.5.0 on
+sovware.io: no installer is published and nothing is signed.
+
+### App icon
+
+- **A new icon** (#81): an octopus seen from above, eight arms sweeping one way, each ending in a curl, monochrome on
+  near-black; for the app, the Dock and the webview's favicon. Drawn in code (`apps/desktop/src-tauri/icons/source`),
+  so every size is made from one source.
+
+### Polish
+
+- **Gå til** (#79) shows each place's shortcut (⌘1 to ⌘5) where every place said "Sted".
+- **Penge pr. uge** (#79) says its unit in the row's label ("Ind (t kr.)") and its figures in thousands ("232,5"), so a
+  figure on a staffing page isn't read as hours, and each fits its week at the narrowest window.
+- **A project's subtitle** (#79) names its e-conomic project as such ("e-conomic-projekt 36 i …"), rather than a second
+  project number beside its own; the sidebar and Gå til share one way of writing a shortcut (`lib/platform.ts`).
+
+### Kilder
+
+- **The connections first, AI and agents folded away** (#78): Kilder opens on Omnie Connect, the Budgetark folder and
+  outdated pairings; AI providers and agents sit under "Avanceret: AI og agenter", opened in place and remembered,
+  with a line that says who has consent even while folded. There, the form for a new provider waits behind "Tilføj en
+  udbyder…" (shown at once with none yet) and closes once a provider is added; the agents' MCP setup waits behind
+  "Opsætning til agenter". "Parringer, der ikke vises nogen steder" reads "Forældede parringer".
+
+### Spørg AI
+
+- **A drawer over the page** (#77) at the window's right edge, the window's full height, instead of a column beside the
+  page: opening it no longer rearranges the key figures, the filter tabs or the header. Escape closes it from anywhere
+  on the page, as it covers part of it.
+
+### e-conomic
+
+- **Fra e-conomic** (#74) on a paired project's page: its costs by cost type and what it has invoiced net, in how many
+  invoices, read from e-conomic when the person asks (never on a schedule), up to today. Shown, not kept, and never
+  sent to an AI. Offered only where the connection lets these reads through; the pilot's doesn't yet (it grants
+  projects and their figures to date), so it shows nothing there until Omnie Connect does.
+
+### A project's page
+
+- **Hvor ender vi?** (#76) under the key figures: the expected cost and the expected contribution with its ratio (DG),
+  marked as a forecast and made by one plain rule said on the page: each cost line ends at its revised budget, or
+  where it stands if it is already over, and never below what e-conomic has booked to date; the revenue is the
+  approved one, the contract and signed changes. Costs not yet booked and purchases ordered aren't in it, and it says
+  so. A line or total row that can't be read, or lines that don't come to the sheet's total, make it missing, never 0;
+  where the sheet's cost to date differs from e-conomic's, both are said.
+- **Hvorfor** (#76): how far the cost budget has been regulated from the original, then the three lines furthest past their
+  budget, as the cost table marks them, with how far and how much of the budget; each leads to its row among the
+  costs, scrolled into view with the focus; how many more are over, and how many lines can't be read.
+- **A bar of the page's sections** (#76): Økonomi, Bemanding, Fra e-conomic, Kilder, only those on the page, at the
+  top while the page scrolls.
+
+### Bemanding
+
+- **Penge pr. uge** (#75, #80) on Bemanding: under who is free, a row in and a row out for each week shown, from what each open
+  project still has to invoice, and is still expected to spend by the same forecast as its own page's Hvor ender vi?
+  (its expected cost less its cost to date, so the two never disagree), spread evenly over the weeks its crew is
+  planned from this week on (in whole øre, adding up exactly). Planned, not paid: a forecast by a plain rule, not a
+  payment schedule. Under the plan it says what falls before and after the weeks shown, and names the projects it
+  couldn't place: money to come but no crew, figures missing (never counted as 0), the same number twice, and not in
+  the list; and of those it placed, those invoiced beyond what was sold and those expected to spend nothing more.
+  Worked out on the computer from the list and the plan, and sent nowhere; a test holds that only Bemanding's page
+  uses it.
+
+### Known limits
+
+- The app bundles for macOS only. Nothing is built for Windows or Linux.
+- Hvor ender vi? and Penge pr. uge are forecasts by one plain rule on the Budgetark's lines: costs not yet booked,
+  purchases ordered and changes not yet signed aren't in them. A project's page says so, and Penge pr. uge points to
+  it.
+- Fra e-conomic shows nothing for the pilot yet: its Omnie Connect connection grants projects and their figures to
+  date, not the cost-by-type and invoicing reads it needs.
+- The UI was checked in a browser against a fake backend with invented data (the browser suites, axe in both themes
+  and languages, in CI and on the Mac before each merge). This release wasn't opened by hand in the app's own window,
+  so the new icon hasn't been seen in the Dock; not run against live e-conomic data, and not tried with VoiceOver.
+- The crew plan (crew.json) holds names as plain text, readable by the user alone: not encrypted, backed up or synced.
+  The person's own export is the one way it leaves the computer.
+
+## 0.4.0 (2026-12-08)
+
+Bemanding grown from the plan into the projects, and the browser checks in CI. The release is the tag v0.4.0 on
+sovware.io: no installer is published and nothing is signed.
+
+### Bemanding
+
+- **By trade** (#67): once the crew has two trades or more, a filter beside the weeks (Fag: Alle fag, Maler, Tømrer,
+  …); the rows, who is free and the double bookings follow it, and what is shown is said ("Tømrer: 2 af 3"). It lets
+  go when its trade or its control goes, and when someone is saved with another trade. The export keeps the whole
+  crew.
+- **Åbn Bemanding** (#68) on a project's page, beside its crew panel's heading, goes to the plan.
+- **Sæt på projektet** (#72) on a project's crew panel opens the plan dialog with the project chosen, so people are
+  put on a project from its own page.
+- **Overlap warning before saving** (#69): putting someone on a project warns in the dialog when they are already on
+  another project in any of those weeks, including outside the twelve weeks shown, without blocking save.
+- **Åbn projekt** (#70, #71) when changing a plan in Bemanding opens that project's page without saving, with its
+  breadcrumb leading back to Bemanding; once the plan is changed in the dialog, the button says so ("Åbn projekt
+  uden at gemme").
+
+### Testing
+
+- The desktop webview's browser checks run in CI on every pull request (#62), in a headless Chrome checked against its
+  SHA-256 before it runs.
+
+### Known limits
+
+- The app bundles for macOS only. Nothing is built for Windows or Linux.
+- Tried in the app's own window with invented data (the list, Bemanding and its dialogs by keyboard, a person saved
+  through crew.rs, a project's crew panel); not run against live e-conomic data, and not tried with VoiceOver.
+- The crew plan (crew.json) holds names as plain text, readable by the user alone: not encrypted, backed up or synced.
+  The person's own export is the one way it leaves the computer.
+- The browser checks in CI drive the webview against a fake backend and invented data.
+
+## 0.3.0 (2026-12-08)
+
+Crew planning, Bemanding, on the desktop app. The release is the tag v0.3.0 on sovware.io: no installer is published
+and nothing is signed.
+
+### Bemanding
+
+- **Bemanding** (#63), a new place (⌘4; Kilder moves to ⌘5): who works on which project, week by week, over twelve
+  weeks at a time, with anyone on two projects in one week named under the plan. People are added with their trade,
+  and put on a project from a given week for a number of weeks. The plan is kept on this computer only, in its own
+  file beside the settings, readable by the user alone; it never goes to e-conomic, Omnie Connect, an AI or an agent,
+  and a test holds that the code which sends things never names it. Approved by the owner (2026-12-07).
+- **On a project's page and in an export** (#64): a project's page says who is on it and which weeks, with "nu" while
+  it holds this week; the plan exports as an Excel workbook or CSV, every plan and the twelve weeks shown.
+- **Who is free** (#65): under the crew, how many are on no project each week, and the same row in the export.
+
+### Known limits
+
+- The app bundles for macOS only. Nothing is built for Windows or Linux; CI compiles and tests the desktop shell on
+  Linux.
+- The webview's checks run in a browser against a fake backend and invented data, on the Mac before each merge; they
+  aren't in CI yet (#62 waits). This release wasn't opened by hand in the app's own window, wasn't run against live
+  e-conomic data, and Bemanding wasn't tried with VoiceOver.
+- The crew plan (crew.json) holds names as plain text, readable by the user alone: not encrypted, backed up or synced.
+  The person's own export is the one way it leaves the computer.
+
+## 0.2.0 (2026-12-07)
+
+The desktop app (ADR-0008), merged after the e-conomic connection (#25). The first release; 0.1.0 never was one. The
+release is the tag v0.2.0 on sovware.io: no installer is published and nothing is signed.
+
+### Figures you can trust
+
+- **Solgt is approved revenue** (#44): the contract and its signed changes, line by line in Budget PROJEKT, as the
+  web app counts it. A change the sheet marks unsigned isn't counted (FIN-007).
+- **Dækningsbidrag (DB) and dækningsgrad (DG)** on a project's page, on the original budget: Budget PROJEKT on both
+  sides, worked out exactly (#43).
+- **Never a figure short or over** (#44, #46): a figure is unknown, never 0, where any of these holds:
+  - a cell can't be read (#REF!, text);
+  - a broken change was dropped;
+  - the lines don't add up to the sheet's own total.
+
+  The page says which total is off, in which column (#59) and by how much ("En total stemmer ikke (indtægter, Budget
+  PROJEKT): 1.000 kr. mod 1.050 kr.").
+- **A key figure's dash says why**, Solgt (#54) and Omkostningsbudget, Omkostning til dato and Faktureret from a
+  Budgetark (#56):
+  - "Arket skal rettes. Se Ret i Budgetarket" for a sheet problem;
+  - "For stort til at regne præcist" for a sum too large to hold exactly;
+  - "Ikke registreret i kilden" only where the sheet has nothing.
+
+  An AI model is told the same reason. An error in a cost budget's cell is no longer read as blank (#56): in Revideret
+  projekt, Budget PROJEKT doesn't stand in for it; in Budget PROJEKT or Budget reg., the other part doesn't stand
+  alone.
+
+### Revenue waiting on a signature
+
+- Under Solgt, on a project's page (#45) and the portfolio's (#47): "Ikke medregnet: 3 ikke underskrevne ændringer
+  på i alt 50.000,50 kr.", added up exactly.
+- **Til underskrift** on the list (#48), a tab with the projects that have unsigned changes, whatever their status.
+- **Til underskrift** on a project's page (#49): each unsigned change by the sheet's own words, with its amount and
+  cell.
+- **In the exports:**
+  - a project's export carries a Til underskrift sheet (#50), also from a sheet too large for its lines and months
+    (#52);
+  - the list's export ends each project with the amount and how many (#51). Exported under the tab, that is a chase
+    list across projects.
+
+### Working faster
+
+- **Gå til (⌘K):** a project or a place from the keyboard (#36).
+- **Moving between places:** ⌘1–⌘4 for the places and ⌘F to search (#42).
+- **Opens where it was left** (#38).
+- **Zoom:** ⌘+ / ⌘− / ⌘0 enlarge and shrink the window's text (#41), with the one webview permission zoom needs.
+- **The list:** sorts by any column, with a header that stays in view (#30). The filter tabs are remembered (#38, #48).
+
+### Projects and the portfolio
+
+- A project's costs by type and its months (#27).
+- A timeline of every project by its Budgetark's months (#28), with all projects month by month under it (#32).
+- **Til rettelse:** every Budgetark's problems in one place (#35).
+
+### Export
+
+- The list, a project's Økonomi, the timeline and Til rettelse export as an Excel workbook or CSV (#29, #33, #34, #35).
+  In a workbook, text is never written as a formula; in CSV, a cell that would start one begins with an apostrophe.
+
+### Ask AI
+
+- **Spørg AI** on a project's page, about that project alone (#37).
+- **What leaves the computer:** a question sends the project's Budgetark figures to the provider chosen under Kilder,
+  one on the internet only with the organization's consent. Nothing read from e-conomic goes to a model until
+  e-conomic approves AI use (D-5, as since #23). Unsigned changes and their names are never sent (#45, #49), and
+  tests hold each.
+
+### Security
+
+- Sheet text is cleaned of the Arabic letter mark too, so a label can't read reordered (#49); the other marks that
+  reorder text unseen were already dropped (#27).
+- serde_json 1.0.157, for RUSTSEC-2026-0649 (#31).
+- Test child processes start without a shell (#58); `eng security` passes: the one advisory it found, chrono being
+  unmaintained, is accepted with its reason and a review date (osv-scanner.toml, #60), as chrono is never compiled.
+
+### Accessibility and design
+
+- **Accessibility:**
+  - an automated axe-core audit (WCAG 2.2 A and AA rules) came up clear when it was run, in both themes and both
+    languages (#39). It isn't part of CI, and an automated audit isn't a conformance claim;
+  - focus is kept where it belongs, banners are announced, and names carry their context (#40).
+- The calm near-black design in DESIGN.md (#26).
+- The README describes the desktop app as it is (#53).
+
+### Testing
+
+- The desktop webview's browser checks are in the repo (#57): 25 suites against a fake backend and invented data:
+  - each place's behaviour;
+  - the project list at widths from 900 to 1600px, 10px apart;
+  - axe-core's WCAG 2.2 A and AA rules in both themes and languages.
+
+  `bun run --cwd apps/desktop e2e` runs them against the dev server; they aren't in CI yet.
+
+### Known limits
+
+- The app bundles for macOS only. Nothing is built for Windows or Linux; CI compiles and tests the desktop shell on
+  Linux.
+- The webview's checks run in a browser against a fake backend and invented data. This release wasn't opened by hand
+  in the app's own window, and wasn't run against live e-conomic data.

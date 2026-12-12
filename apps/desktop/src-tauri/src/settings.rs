@@ -1,0 +1,232 @@
+//! The app's own settings, in the operating system's app-config folder, readable by the user only:
+//! where the Connect settings are and which folder holds the Budgetarks. Never a figure or a token.
+
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use serde::{Deserialize, Serialize};
+
+use crate::ai::AiSettings;
+
+/// The app's identifier, as tauri.conf.json names it: the settings live in `<config dir>/<identifier>`.
+const IDENTIFIER: &str = "dk.omnie.project";
+
+/// Where the settings file is, and the user's home folder: the same for the app and its `--mcp` mode,
+/// which runs without Tauri. `None` when the system doesn't say where those are.
+pub(crate) fn settings_location() -> Option<(PathBuf, PathBuf)> {
+    Some((
+        dirs::config_dir()?.join(IDENTIFIER).join("settings.json"),
+        dirs::home_dir()?,
+    ))
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) struct Settings {
+    /// The folder with connect.json and connect-token (the same one `bun run live` reads).
+    pub connect_dir: PathBuf,
+    /// The folder the Budgetarks are read from, chosen by the person.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub budget_folder: Option<PathBuf>,
+    /// AI providers and the organization's consents (AI-001). Never a key: keys are in the keychain.
+    #[serde(default)]
+    pub ai: AiSettings,
+    /// The organization's name, as the person typed it when they first connected e-conomic: the page they
+    /// approve on in their browser names it. Checked against the contract when it's used.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub organization_name: Option<String>,
+}
+
+impl Settings {
+    fn defaults(home: &Path) -> Settings {
+        Settings {
+            connect_dir: home.join(".config").join("omnieproject"),
+            budget_folder: None,
+            ai: AiSettings::default(),
+            organization_name: None,
+        }
+    }
+
+    /// The saved settings, or the defaults if there are none or they can't be used. A relative path is
+    /// never used: it would resolve against wherever the app happens to run.
+    pub fn load(path: &Path, home: &Path) -> Settings {
+        let saved = fs::read_to_string(path)
+            .ok()
+            .and_then(|text| serde_json::from_str::<Settings>(&text).ok());
+        match saved {
+            Some(s) if s.connect_dir.is_absolute() && s.budget_folder.as_deref().is_none_or(Path::is_absolute) => s,
+            _ => Settings::defaults(home),
+        }
+    }
+
+    pub fn save(&self, path: &Path) -> std::io::Result<()> {
+        let text = serde_json::to_string_pretty(self).map_err(std::io::Error::other)?;
+        if let Some(dir) = path.parent() {
+            fs::create_dir_all(dir)?;
+        }
+        let tmp = path.with_extension("json.tmp");
+        write_private(&tmp, text.as_bytes())?;
+        fs::rename(tmp, path)
+    }
+}
+
+/// Writes a file only its user can read (mode 0600; on Windows, it is as private as the user's own AppData folder),
+/// and on to the disk before it returns, so a rename after it never puts an empty file in place of a good one when
+/// the power goes.
+#[cfg(unix)]
+pub(crate) fn write_private(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    use std::io::Write;
+    use std::os::unix::fs::OpenOptionsExt;
+    let mut file = fs::OpenOptions::new()
+        .write(true)
+        .create(true)
+        .truncate(true)
+        .mode(0o600)
+        .open(path)?;
+    file.write_all(bytes)?;
+    file.sync_all()
+}
+
+#[cfg(not(unix))]
+pub(crate) fn write_private(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    use std::io::Write;
+    let mut file = fs::File::create(path)?;
+    file.write_all(bytes)?;
+    file.sync_all()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_settings_folder_is_the_one_tauri_uses() {
+        let conf: serde_json::Value = serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
+        assert_eq!(conf["identifier"], IDENTIFIER);
+    }
+
+    // Text can be enlarged (WCAG 1.4.4): the window's zoom keys are on, and the webview may zoom itself (Tauri's zoom
+    // script calls plugin:webview|set_webview_zoom). Beyond that it may call the app's own commands (build.rs) and
+    // nothing else (ADR-0008): a permission added to it is a reviewed change to this test. Not the updater plugin's
+    // commands either (DESK-066): their arguments would let the webview choose a proxy or headers; the app's own
+    // update_check and update_install take none.
+    #[test]
+    fn the_webview_may_call_the_apps_commands_and_zoom_and_nothing_else() {
+        let conf: serde_json::Value = serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
+        assert_eq!(conf["app"]["windows"][0]["zoomHotkeysEnabled"], true);
+        let build = include_str!("../build.rs");
+        let list = build
+            .split_once(".commands(&[")
+            .and_then(|(_, rest)| rest.split_once("])"))
+            .map(|(list, _)| list)
+            .unwrap();
+        let mut expected: Vec<String> = list
+            .split('"')
+            .skip(1)
+            .step_by(2)
+            .map(|command| format!("allow-{}", command.replace('_', "-")))
+            .collect();
+        assert!(expected.len() > 10, "the premise: the commands were read from build.rs");
+        expected.push("core:webview:allow-set-webview-zoom".into());
+        expected.sort();
+        // Tauri loads every file in capabilities/, and capabilities written into tauri.conf.json: there is one file,
+        // and none written there.
+        let files: Vec<String> = fs::read_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/capabilities"))
+            .unwrap()
+            .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+            .collect();
+        assert_eq!(files, ["default.json"]);
+        assert!(conf["app"]["security"].get("capabilities").is_none());
+        let capability: serde_json::Value = serde_json::from_str(include_str!("../capabilities/default.json")).unwrap();
+        // For the main window alone, with no remote URL and nothing else beside its permissions.
+        let mut fields: Vec<&str> = capability.as_object().unwrap().keys().map(String::as_str).collect();
+        fields.sort_unstable();
+        assert_eq!(
+            fields,
+            ["$schema", "description", "identifier", "permissions", "windows"]
+        );
+        assert_eq!(capability["windows"], serde_json::json!(["main"]));
+        let mut granted: Vec<String> = capability["permissions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|p| p.as_str().unwrap().to_owned())
+            .collect();
+        granted.sort();
+        assert_eq!(granted, expected);
+    }
+
+    // DESK-066: one feed, over HTTPS, on the release repository; an update installs only with the signature of Omnie's
+    // updater key (minisign key ID 349F22C886DB4387) and only for the version it was signed for, so an altered
+    // latest.json can't pair a new number with an older release. The check runs in Rust, so the webview's CSP still
+    // lets it reach the app's own IPC and nothing else.
+    #[test]
+    fn the_updater_reads_one_feed_with_omnies_key_and_the_webview_needs_nothing_for_it() {
+        let conf: serde_json::Value = serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
+        let updater = &conf["plugins"]["updater"];
+        assert_eq!(
+            updater["endpoints"],
+            serde_json::json!(["https://github.com/WCKDai/omnie-releases/releases/latest/download/latest.json"])
+        );
+        assert_eq!(updater["requireSignedVersion"], true);
+        assert!(updater.get("dangerousInsecureTransportProtocol").is_none());
+        assert!(updater.get("dangerousAcceptInvalidCerts").is_none());
+        assert!(updater.get("dangerousAcceptInvalidHostnames").is_none());
+        assert!(updater.get("allowDowngrades").is_none());
+        let pubkey = updater["pubkey"].as_str().unwrap();
+        let decoded = base64_text(pubkey);
+        assert!(
+            decoded.starts_with("untrusted comment: minisign public key: 349F22C886DB4387\n"),
+            "{decoded}"
+        );
+        assert_eq!(conf["bundle"]["createUpdaterArtifacts"], true);
+        let csp = conf["app"]["security"]["csp"].as_str().unwrap();
+        assert!(csp.contains("connect-src ipc: http://ipc.localhost;"), "{csp}");
+        assert!(!csp.contains("github"), "{csp}");
+    }
+
+    /// Standard base64 to text, for the test above (the key's comment line).
+    fn base64_text(encoded: &str) -> String {
+        const ALPHABET: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+        let mut bits = 0u32;
+        let mut count = 0u32;
+        let mut out = Vec::new();
+        for byte in encoded.bytes().filter(|b| *b != b'=') {
+            let value = ALPHABET.iter().position(|a| *a == byte).unwrap();
+            bits = (bits << 6) | u32::try_from(value).unwrap();
+            count += 6;
+            if count >= 8 {
+                count -= 8;
+                out.push(u8::try_from((bits >> count) & 0xff).unwrap());
+            }
+        }
+        String::from_utf8(out).unwrap()
+    }
+
+    #[test]
+    fn settings_from_before_ai_still_load() {
+        let dir = std::env::temp_dir().join(format!("omnie-settings-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("settings.json");
+        fs::write(
+            &path,
+            r#"{"connectDir":"/x/.config/omnieproject","budgetFolder":"/x/Budgetark"}"#,
+        )
+        .unwrap();
+        let s = Settings::load(&path, Path::new("/home/x"));
+        assert_eq!(s.budget_folder.as_deref(), Some(Path::new("/x/Budgetark")));
+        assert!(s.ai.providers.is_empty());
+        assert_eq!(s.organization_name, None);
+        // The organization's name is kept with the rest.
+        let named = Settings {
+            organization_name: Some("Byg & Altan ApS".into()),
+            ..s
+        };
+        named.save(&path).unwrap();
+        assert_eq!(
+            Settings::load(&path, Path::new("/home/x")).organization_name.as_deref(),
+            Some("Byg & Altan ApS")
+        );
+        fs::remove_dir_all(&dir).unwrap();
+    }
+}

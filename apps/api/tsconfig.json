@@ -1,0 +1,8 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    // The API's entry point is the only place that may touch runtime-specific APIs (ADR-0004).
+    "types": ["node", "bun"]
+  },
+  "include": ["src"]
+}

@@ -1,0 +1,10 @@
+{
+  "name": "@omnie/budgetark",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Reads the pilot's per-project budget workbook (Budgetark): a bounded .xlsx reader, the template parser with cell-level import exceptions, and synthetic sheets in the same layout. Pure TypeScript.",
+  "exports": {
+    ".": "./src/index.ts"
+  }
+}

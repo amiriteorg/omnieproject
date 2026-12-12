@@ -1,0 +1,188 @@
+// The person's own records in the web build (ADR-0009 W2b): budget edits, phases and the crew plan. The rules are the
+// desktop's (crates/omnie-local, through the WebAssembly core); this keeps the files: the same JSON file names, under the
+// person's directory in OPFS, written whole or not at all (atomic.ts), with a Web Lock for each file (exclusive for a
+// change, shared for a read), a file that can't be read reported and never written over, a full quota answered as
+// `storage-full`, and a notice to the other tabs. Nothing here touches the network: the answers are made in the module
+// and kept in OPFS, and that is all.
+
+import type { AtomicFiles } from "./atomic.ts";
+import { CREW_FILE, EDITS_FILE, PHASES_FILE } from "./layout.ts";
+import type { RecordsAnswer, RecordsGlue } from "./reader.ts";
+
+type Use = (glue: RecordsGlue) => string;
+
+interface Kind {
+  readonly file: string;
+  /** What the desktop says of a file that can't be read, and of one that couldn't be written. */
+  readonly unreadable: string;
+  readonly notSaved: string;
+  /** The most the file may hold, as the desktop's `MAX_BYTES` says (a test holds the two the same): a file past it is not
+   * read, as the desktop doesn't read one. */
+  readonly maxBytes: number;
+}
+
+const MIB = 1024 * 1024;
+export const EDITS: Kind = {
+  file: EDITS_FILE,
+  unreadable: "budget-edits-unreadable",
+  notSaved: "budget-edits-not-saved",
+  maxBytes: 4 * MIB,
+};
+export const PHASES: Kind = { file: PHASES_FILE, unreadable: "phases-unreadable", notSaved: "phases-not-saved", maxBytes: 2 * MIB };
+export const CREW: Kind = { file: CREW_FILE, unreadable: "crew-unreadable", notSaved: "crew-not-saved", maxBytes: 8 * MIB };
+
+/** The commands, as `api` in ipc.ts calls them (the desktop's names, arguments and answers). A read has no change. */
+const COMMANDS: Readonly<
+  Record<string, { readonly kind: Kind; readonly run: (file: string | undefined, args: Args, now: bigint) => Use }>
+> = {
+  budget_edits: { kind: EDITS, run: (file) => (g) => g.budget_edits(file) },
+  budget_edit_set: {
+    kind: EDITS,
+    run: (file, args, now) => {
+      // As Tauri takes the arguments by name: what isn't one of them is not passed on.
+      const { who, line, amount, note, sheet, at } = args;
+      const change = JSON.stringify({ who, line, amount, note, sheet, at });
+      return (g) => g.budget_edit_set(file, change, now);
+    },
+  },
+  budget_edit_remove: {
+    kind: EDITS,
+    run: (file, args) => {
+      const change = JSON.stringify({ project: args.project, line: args.line });
+      return (g) => g.budget_edit_remove(file, change);
+    },
+  },
+  phases: { kind: PHASES, run: (file) => (g) => g.phases(file) },
+  phase_set: {
+    kind: PHASES,
+    run: (file, args, now) => {
+      const change = JSON.stringify({ project: args.project, projectName: args.projectName, phase: args.phase, from: args.from });
+      return (g) => g.phase_set(file, change, now);
+    },
+  },
+  phase_remove: {
+    kind: PHASES,
+    run: (file, args) => {
+      const change = JSON.stringify({ project: args.project, id: args.id });
+      return (g) => g.phase_remove(file, change);
+    },
+  },
+  crew: { kind: CREW, run: (file) => (g) => g.crew(file) },
+  crew_save: {
+    kind: CREW,
+    run: (file, args) => {
+      // The revision is the page's note of which file it read, not part of the plan.
+      const given = typeof args.plan === "object" && args.plan !== null ? (args.plan as Args) : {};
+      const { revision: _revision, ...rest } = given;
+      const plan = JSON.stringify(rest);
+      return (g) => g.crew_save(file, plan);
+    },
+  },
+};
+
+type Args = Record<string, unknown>;
+
+/** The commands that change a file: they take the file's lock for as long as the read, the change and the write take. */
+const CHANGES = new Set(["budget_edit_set", "budget_edit_remove", "phase_set", "phase_remove", "crew_save"]);
+
+/** What the records need of the worker: the person's files, the module, the Web Locks, the other tabs and the clock. */
+export interface RecordsPorts {
+  readonly files: AtomicFiles;
+  /** Calls the module (WasmReader.records). */
+  call(use: Use): Promise<RecordsAnswer>;
+  locked<T>(file: string, work: () => Promise<T>, mode: LockMode): Promise<T>;
+  /** Tells the other tabs which file changed. */
+  changed(file: string): void;
+  /** Milliseconds since 1970: the page's clock, `Date.now()`. It is passed to the rules, which read none of their own. */
+  now(): number;
+}
+
+/** Whether the browser said it has no room left. */
+function isQuota(error: unknown): boolean {
+  return error instanceof DOMException && error.name === "QuotaExceededError";
+}
+
+const isJson = (bytes: Uint8Array): boolean => {
+  try {
+    JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+/** Which version of a file a plan was read from: a hash of its text (none: the empty text). */
+export async function revisionOf(text: string | undefined): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text ?? ""));
+  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+/** Whether a command is one of the records'. */
+export function isRecordsCommand(command: string): boolean {
+  return Object.hasOwn(COMMANDS, command);
+}
+
+export class LocalRecords {
+  readonly #ports: RecordsPorts;
+
+  constructor(ports: RecordsPorts) {
+    this.#ports = ports;
+  }
+
+  /** The file's text, `undefined` where there is no file yet. A file that can't be read, past the limit or not UTF-8, is
+   * rejected with the desktop's code and left as it is. (A file that is text but not what the module accepts is the module's
+   * to say.) */
+  async #text(kind: Kind): Promise<string | undefined> {
+    // The size is the directory's to say, before a byte is read: a file past the desktop's limit is never read.
+    if (await this.#ports.files.exceeds(kind.file, kind.maxBytes)) throw kind.unreadable;
+    const bytes = await this.#ports.files.read(kind.file, isJson);
+    if (bytes === null) return undefined;
+    if (bytes.length > kind.maxBytes) throw kind.unreadable;
+    try {
+      return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+    } catch {
+      throw kind.unreadable;
+    }
+  }
+
+  /** The answer to `command`, as the desktop's command answers, or a rejection with the code the page says in words. */
+  async run(command: string, args: Args): Promise<unknown> {
+    const entry = COMMANDS[command];
+    if (!entry || !Object.hasOwn(COMMANDS, command)) throw "not-in-web";
+    const { kind } = entry;
+    const changes = CHANGES.has(command);
+    const answered = await this.#ports.locked(
+      kind.file,
+      async () => {
+        // Taken once the lock is held: a change that waited for another tab's is stamped when it runs, not when it was asked.
+        const now = BigInt(Math.floor(this.#ports.now() / 1000));
+        const text = await this.#text(kind);
+        const answer = await this.#ports.call(entry.run(text, args, now));
+        if ("error" in answer) throw answer.error;
+        const { file, answer: value } = answer.ok;
+        // The crew plan is saved whole, so a save from a plan read before another window's save would take that save away: the
+        // page says which version of the file it read, and a save over another is refused, in words, for the page to read again.
+        // The web page always sends the revision it read; a save without one is refused, as the worker trusts no caller.
+        if (command === "crew_save") {
+          if (typeof args.base !== "string") throw "invalid-request";
+          if (args.base !== (await revisionOf(text))) throw "crew-changed";
+        }
+        // A read has no file to write; a change does, and nothing is kept for one that didn't answer.
+        if (changes) {
+          if (typeof file !== "string") throw "unexpected";
+          try {
+            await this.#ports.files.write(kind.file, new TextEncoder().encode(file));
+          } catch (error) {
+            throw isQuota(error) ? "storage-full" : kind.notSaved;
+          }
+        }
+        if (kind !== CREW) return value;
+        // The crew plan carries the revision of the file it is (the page sends it back with a save).
+        return { ...(value as object), revision: await revisionOf(command === "crew_save" ? file : text) };
+      },
+      changes ? "exclusive" : "shared",
+    );
+    if (changes) this.#ports.changed(kind.file);
+    return answered;
+  }
+}

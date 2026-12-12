@@ -1,0 +1,15 @@
+{
+  "name": "@omnie/database",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Omnie Project's PostgreSQL layer: control plane, one database per organization, migrations and repositories.",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@omnie/domain": "workspace:*",
+    "@omnie/finance": "workspace:*",
+    "postgres": "4.1.1"
+  }
+}

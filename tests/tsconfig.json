@@ -1,0 +1,8 @@
+{
+  "extends": "../tsconfig.base.json",
+  "compilerOptions": {
+    // Integration tests read their database URL from the environment, so they see Node and Bun types.
+    "types": ["node", "bun"]
+  },
+  "include": ["integration"]
+}

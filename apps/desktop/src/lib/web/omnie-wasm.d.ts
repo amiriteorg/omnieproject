@@ -1,0 +1,19 @@
+// The glue `scripts/wasm-web.sh` generates into ./pkg (git-ignored build output), as the worker uses it. `#omnie-wasm` is
+// an alias vite.config.ts points at ./pkg/omnie_wasm.js in the web build; the desktop build never reaches it.
+declare module "#omnie-wasm" {
+  /** Instantiates the module (fetching it from `module_or_path`) unless it is instantiated already. */
+  export default function init(options: { module_or_path: URL | string }): Promise<unknown>;
+  /** Forgets the instance, so the next `init` makes a new one: added to the glue by scripts/wasm-web.sh, because
+   * wasm-bindgen's own `init` returns the first instance for ever, and a trapped instance must never be called again. */
+  export function discard(): void;
+  export function read_budgetark(bytes: Uint8Array, file: string): string;
+  export function portfolio(plansJson: string): string;
+  export function budget_edits(file: string | undefined): string;
+  export function budget_edit_set(file: string | undefined, change: string, now: bigint): string;
+  export function budget_edit_remove(file: string | undefined, change: string): string;
+  export function phases(file: string | undefined): string;
+  export function phase_set(file: string | undefined, change: string, now: bigint): string;
+  export function phase_remove(file: string | undefined, change: string): string;
+  export function crew(file: string | undefined): string;
+  export function crew_save(file: string | undefined, plan: string): string;
+}

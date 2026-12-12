@@ -1,0 +1,84 @@
+import { readdirSync, readFileSync } from "node:fs";
+import { join, relative } from "node:path";
+import { fileURLToPath } from "node:url";
+import { describe, expect, it } from "vitest";
+
+// The crew plan stays on this computer (the owner's decision, 2026-12-07; crew.rs holds the Rust side). In the
+// webview only views/crew.tsx reads and saves it: Bemanding's page, its panel on a project's page (ProjectCrew) and
+// its export, which the person saves themselves. No other page (Spørg AI, the other exports, Kilder) can take it
+// along: only lib/ipc.ts names its commands, only views/crew.tsx calls them or uses lib/crew.ts
+// (and lib/cashflow.ts, Penge pr. uge, which only it uses), and the app and a
+// project's page take nothing from views/crew.tsx but the place and the panel. Found at test time, so a new file is
+// held too.
+
+const SRC = fileURLToPath(new URL("..", import.meta.url));
+
+function sources(dir: string): string[] {
+  return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+    const path = join(dir, entry.name);
+    if (entry.isDirectory()) return sources(path);
+    return /\.tsx?$/.test(entry.name) && !/\.test\.tsx?$/.test(entry.name) ? [path] : [];
+  });
+}
+
+const files = sources(SRC).map((path) => ({ file: relative(SRC, path).replaceAll("\\", "/"), text: readFileSync(path, "utf8") }));
+
+// An import of lib/crew.ts or lib/cashflow.ts from anywhere in the webview, whatever the path to it, with or without
+// its extension, and a dynamic import() too (the review of #75).
+const CREW = /(?:from|import\s*\()\s*["'][^"']*\bcrew(?:\.ts)?["']/;
+const CASHFLOW = /(?:from|import\s*\()\s*["'][^"']*\bcashflow(?:\.ts)?["']/;
+
+describe("the crew plan in the webview", () => {
+  it.each([
+    ['import { a } from "./lib/crew.ts";', true],
+    ['import { a } from "../lib/crew";', true],
+    ['const m = await import("./crew.ts");', true],
+    ['import { CrewView } from "./views/crew.tsx";', false],
+  ])("knows an import of its helpers when it sees one: %s", (line, found) => {
+    expect(CREW.test(line)).toBe(found);
+    expect(CASHFLOW.test(line.replace("crew", "cashflow"))).toBe(found);
+  });
+
+  it("was looked for in the webview's sources", () => {
+    expect(files.length).toBeGreaterThan(20);
+    expect(files.map((f) => f.file)).toContain("views/ask.tsx");
+  });
+
+  it("is loaded and saved by Bemanding's page alone", () => {
+    const callers = files.filter((f) => /\bapi\s*\.\s*crew(Save)?\b/.test(f.text)).map((f) => f.file);
+    expect(callers).toEqual(["views/crew.tsx"]);
+  });
+
+  it("has its helpers used by Bemanding's page alone", () => {
+    const users = files.filter((f) => CREW.test(f.text)).map((f) => f.file);
+    // Penge pr. uge (lib/cashflow.ts) spreads money over the plan's weeks, and is Bemanding's page's alone in turn.
+    expect(users).toEqual(["lib/cashflow.ts", "views/crew.tsx"]);
+  });
+
+  it("has Penge pr. uge, worked out from it, used by Bemanding's page alone", () => {
+    const users = files.filter((f) => CASHFLOW.test(f.text)).map((f) => f.file);
+    expect(users).toEqual(["views/crew.tsx"]);
+  });
+
+  it("gives the rest of the app its place and its panel, and nothing else", () => {
+    const taken = files
+      .flatMap((f) =>
+        [...f.text.matchAll(/import\s*\{([^}]*)\}\s*from\s*["'](?:\.\/views|\.)\/crew\.tsx["']/g)].map(
+          (m) => `${f.file}: ${(m[1] ?? "").replace(/\s+/g, " ").trim()}`,
+        ),
+      )
+      .sort();
+    // The place is loaded when it is first opened, so the first screen doesn't carry it (views/lazy.ts, ADR-0009 decision 6):
+    // app.tsx takes CrewView from there, and nothing else loads the page by import().
+    expect(taken).toEqual(["views/project.tsx: ProjectCrew"]);
+    const loaded = files.filter((f) => /\bimport\(\s*["']\.\/crew\.tsx["']\s*\)/.test(f.text)).map((f) => f.file);
+    expect(loaded).toEqual(["views/lazy.ts"]);
+    const app = files.find((f) => f.file === "app.tsx")?.text ?? "";
+    expect(app).toMatch(/\bCrewView\b[^;]*from\s*["']\.\/views\/lazy\.ts["']/);
+  });
+
+  it("has its commands named in the IPC layer alone", () => {
+    const naming = files.filter((f) => /\binvoke\b[^(]*\(\s*["'`]crew(_save)?["'`]/.test(f.text)).map((f) => f.file);
+    expect(naming).toEqual(["lib/ipc.ts"]);
+  });
+});

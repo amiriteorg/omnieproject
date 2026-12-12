@@ -1,0 +1,337 @@
+// Indstillinger (DESK-057) against invented data: one page in five sections, reached by ⌘, as well as the sidebar.
+// Generelt sets the language and the theme, remembered as the sidebar's; Omnie Connect waits for the list before it
+// offers to connect; AI keeps the providers, their keys, the consents and the agents' setup (from Kilder's Avanceret,
+// which it replaces), with Cancel and Escape on a new provider and a question before one is removed; Om Omnie says the
+// version and where things are kept. Invented data only; nothing is sent anywhere.
+import { launch } from "./browser.mjs";
+import { ai, p, settings } from "./tl-data.mjs";
+
+const browser = await launch();
+const results = [];
+const check = (name, ok, detail = "") => results.push(`${ok ? "PASS" : "FAIL"}  ${name}${detail ? `  (${detail})` : ""}`);
+const errors = [];
+const focused = (pg) => pg.evaluate(() => `${document.activeElement?.tagName}:${document.activeElement?.textContent?.trim()}`);
+
+async function page({ lang = "da", aiData = ai, context = null, slowPortfolio = false, failedRead = false, place = "settings" } = {}) {
+  const ctx = context ?? (await browser.newContext({ viewport: { width: 1280, height: 820 } }));
+  const pg = await ctx.newPage();
+  pg.on("pageerror", (e) => errors.push(String(e)));
+  await pg.addInitScript(
+    ([pf, s, a, language, slow, failed, at]) => {
+      if (!localStorage.getItem("omnie.lang")) localStorage.setItem("omnie.lang", language);
+      if (at) localStorage.setItem("omnie.place", at);
+      let current = a;
+      window.__saved = 0;
+      window.__calls = [];
+      const answers = {
+        // Held back while `slow`, as a read of e-conomic that takes its time.
+        portfolio: () => {
+          // Or one that fails outright, as a folder that can't be read.
+          if (failed) throw "unexpected";
+          return slow ? new Promise(() => {}) : pf;
+        },
+        settings: () => s,
+        ai_settings: () => current,
+        // As Rust answers: the settings with the change in them.
+        ai_save_provider: ({ input }) => {
+          window.__saved++;
+          current = {
+            ...current,
+            providers: [...current.providers, { ...input, id: `n${window.__saved}`, location: "internet", consented: false }],
+          };
+          return current;
+        },
+        ai_remove_provider: ({ id }) => {
+          window.__calls.push({ cmd: "remove", id });
+          current = { ...current, providers: current.providers.filter((x) => x.id !== id) };
+          return current;
+        },
+        ai_set_consent: ({ target, given }) => {
+          window.__calls.push({ cmd: "consent", target, given });
+          current =
+            target.recipient === "mcp"
+              ? { ...current, mcpConsented: given }
+              : { ...current, providers: current.providers.map((x) => (x.id === target.id ? { ...x, consented: given } : x)) };
+          return current;
+        },
+      };
+      window.__TAURI_INTERNALS__ = { invoke: async (cmd, args) => (answers[cmd] ? answers[cmd](args) : null), transformCallback: () => 0 };
+    },
+    [p, settings, aiData, lang, slowPortfolio, failedRead, place],
+  );
+  await pg.goto(process.argv[2]);
+  return { pg, ctx };
+}
+const section = (pg, name) => pg.getByRole("region", { name, exact: true });
+
+{
+  const { pg, ctx } = await page({ place: "projects" });
+  await pg.getByRole("heading", { name: "Projekter", level: 1 }).waitFor();
+  await pg.keyboard.press("Meta+Comma");
+  await pg.getByRole("heading", { name: "Indstillinger", level: 1 }).waitFor();
+  check("⌘, opens Indstillinger, the keyboard on its heading", (await focused(pg)) === "H1:Indstillinger", await focused(pg));
+  const headings = await pg.locator("main h2").allInnerTexts();
+  check("one page, five sections", headings.join(" | ") === "Generelt | Omnie Connect | Budgetark | AI | Om Omnie", headings.join(" | "));
+  const nav = pg.getByRole("navigation", { name: "Afsnit" });
+  await nav.getByRole("button", { name: "Om Omnie" }).click();
+  await pg.waitForTimeout(600);
+  check(
+    "the section list goes to a section, the keyboard on its heading, and says which",
+    (await focused(pg)) === "H2:Om Omnie" &&
+      (await nav.getByRole("button", { name: "Om Omnie" }).getAttribute("aria-current")) === "location",
+    await focused(pg),
+  );
+  const about = await section(pg, "Om Omnie").innerText();
+  check(
+    "Om Omnie says the version and where things are kept",
+    /Omnie Project \d+\.\d+\.\d+/.test(about) &&
+      about.includes("/Users/eksempel/.config/omnieproject") &&
+      about.includes("Bliver på denne computer"),
+    about.replaceAll("\n", " | "),
+  );
+  // Generelt: the language, as the sidebar's.
+  // English is a chunk loaded when it is chosen (desktop-lang.ts): the page changes language in place, with no reload.
+  await pg.evaluate(() => {
+    window.__sameDocument = true;
+  });
+  await section(pg, "Generelt").getByRole("combobox", { name: "Sprog" }).click();
+  await pg.getByRole("option", { name: "English" }).click();
+  await pg.getByRole("heading", { name: "Settings", level: 1 }).waitFor();
+  check(
+    "choosing English at run time shows English strings without a reload, and remembers it",
+    (await pg.evaluate(() => window.__sameDocument === true && localStorage.getItem("omnie.lang") === "en")) &&
+      (await pg.getByRole("navigation", { name: "Sections" }).count()) === 1,
+  );
+  check(
+    "the language is set here, and the sidebar agrees",
+    (await pg.locator("html").getAttribute("lang")) === "en" &&
+      (await pg.getByRole("button", { name: "EN", exact: true }).getAttribute("aria-pressed")) === "true",
+  );
+  await section(pg, "General").getByRole("combobox", { name: "Language" }).click();
+  await pg.getByRole("option", { name: "Dansk" }).click();
+  await pg.getByRole("heading", { name: "Indstillinger", level: 1 }).waitFor();
+  check(
+    "and back to Danish the same way",
+    (await pg.evaluate(() => window.__sameDocument === true)) && (await pg.locator("html").getAttribute("lang")) === "da",
+  );
+  await section(pg, "Generelt").getByRole("combobox", { name: "Sprog" }).click();
+  await pg.getByRole("option", { name: "English" }).click();
+  await pg.getByRole("heading", { name: "Settings", level: 1 }).waitFor();
+  await section(pg, "General").getByRole("combobox", { name: "Appearance" }).click();
+  await pg.getByRole("option", { name: "Dark" }).click();
+  await pg.waitForTimeout(100);
+  check(
+    "the theme too, remembered as the sidebar remembers it",
+    (await pg.locator("html").getAttribute("data-theme")) === "dark" &&
+      (await pg.getByRole("button", { name: "Dark", exact: true }).getAttribute("aria-pressed")) === "true" &&
+      (await pg.evaluate(() => localStorage.getItem("omnie.theme.chosen"))) === "dark",
+  );
+  await pg.close();
+  const again = await page({ context: ctx, place: null });
+  await again.pg.getByRole("heading", { name: "Settings", level: 1 }).waitFor();
+  check(
+    "reopened, it opens where it was left, in the language and theme chosen",
+    (await again.pg.locator("html").getAttribute("data-theme")) === "dark",
+  );
+  await ctx.close();
+}
+
+{
+  // AI: what may leave said first, the providers, a new one behind its button.
+  const { pg, ctx } = await page();
+  await pg.getByRole("heading", { name: "Indstillinger", level: 1 }).waitFor();
+  const ais = section(pg, "AI");
+  const status = await ais.locator(".advanced-status").innerText();
+  check("it says who has consent", status === "AI-udbydere: 2, med samtykke: 1. Agenter får intet.", status);
+  check("the form for a new provider waits behind its button", (await pg.locator("form.add-provider").count()) === 0);
+  const open = ais.getByRole("button", { name: "Tilføj en udbyder…" });
+  await open.focus();
+  await pg.keyboard.press("Enter");
+  check(
+    "which opens it, with the focus on its first field rather than lost",
+    (await pg.locator("form.add-provider").count()) === 1 &&
+      (await pg.evaluate(() => document.activeElement?.getAttribute("role"))) === "combobox",
+  );
+  // Cancel and Escape close it unsaved, the focus back on its button (QA, 2026-12-08).
+  await pg.locator("form.add-provider").getByRole("button", { name: "Annullér" }).click();
+  check(
+    "Cancel closes it, the focus back on its button",
+    (await pg.locator("form.add-provider").count()) === 0 && (await focused(pg)) === "BUTTON:Tilføj en udbyder…",
+    await focused(pg),
+  );
+  await open.click();
+  await pg.locator("form.add-provider input").nth(0).focus();
+  await pg.keyboard.press("Escape");
+  check(
+    "so does Escape",
+    (await pg.locator("form.add-provider").count()) === 0 && (await focused(pg)) === "BUTTON:Tilføj en udbyder…",
+    await focused(pg),
+  );
+  // Escape that closes the preset's list only closes the list.
+  await open.click();
+  await pg.locator("form.add-provider").getByRole("combobox").click();
+  await pg.getByRole("listbox").waitFor();
+  await pg.keyboard.press("Escape");
+  await pg.waitForTimeout(100);
+  check("Escape in the preset's list closes only the list", (await pg.locator("form.add-provider").count()) === 1);
+  await pg.locator("form.add-provider").getByRole("combobox").click();
+  await pg.getByRole("option", { name: "Mistral" }).click();
+  check(
+    "a preset fills in its address",
+    (await pg.locator("form.add-provider").getByLabel("Adresse").inputValue()) === "https://api.mistral.ai/v1",
+  );
+  await pg.locator("form.add-provider").getByLabel("Model").fill("en-model");
+  await pg.locator("form.add-provider").getByRole("button", { name: "Tilføj", exact: true }).click();
+  await pg.locator("form.add-provider").waitFor({ state: "detached" });
+  const after = await pg.evaluate(() => ({ saved: window.__saved, focus: document.activeElement?.textContent?.trim() }));
+  check(
+    "saved, the form closes and the focus goes to the providers",
+    after.saved === 1 && after.focus === "Udbydere",
+    JSON.stringify(after),
+  );
+  // Consent is a switch with its words as its name.
+  const consent = ais
+    .getByRole("switch", { name: "Organisationen giver samtykke til at sende Budgetarkets tal til denne udbyder" })
+    .first();
+  check("consent is a switch, off where it isn't given", (await consent.getAttribute("aria-checked")) === "false");
+  await consent.click();
+  await pg.waitForTimeout(100);
+  const sent = (await pg.evaluate(() => window.__calls)).filter((c) => c.cmd === "consent");
+  check(
+    "switched on, it gives the consent for that provider",
+    sent.length === 1 && sent[0].given === true && sent[0].target.id === "p1" && (await consent.getAttribute("aria-checked")) === "true",
+    JSON.stringify(sent),
+  );
+  // Removing a provider is asked first (QA, 2026-12-08).
+  await ais.getByRole("button", { name: "Fjern Anthropic · claude-opus-5-5" }).click();
+  const ask = pg.getByRole("alertdialog", { name: "Fjern udbyderen?" });
+  await ask.waitFor();
+  check(
+    "removing a provider asks first, naming it, and removes nothing yet",
+    (await ask.innerText()).includes("Anthropic · claude-opus-5-5") &&
+      (await pg.evaluate(() => window.__calls.filter((c) => c.cmd === "remove").length)) === 0,
+  );
+  await ask.getByRole("button", { name: "Annullér" }).click();
+  await ask.waitFor({ state: "detached" });
+  check("cancelled, it stays", (await ais.getByRole("button", { name: "Fjern Anthropic · claude-opus-5-5" }).count()) === 1);
+  await ais.getByRole("button", { name: "Fjern Anthropic · claude-opus-5-5" }).click();
+  await ask.getByRole("button", { name: "Fjern", exact: true }).click();
+  await ask.waitFor({ state: "detached" });
+  await pg.waitForTimeout(100);
+  check(
+    "confirmed, it is removed, and the focus goes to the providers",
+    (await ais.getByRole("button", { name: "Fjern Anthropic · claude-opus-5-5" }).count()) === 0 && (await focused(pg)) === "H3:Udbydere",
+    await focused(pg),
+  );
+  // The agents: consent, and the setup behind its own button, one format per tab.
+  check("the agents' setup waits behind its own button", (await pg.locator("pre.payload").count()) === 0);
+  const setup = ais.getByRole("button", { name: "Opsætning til agenter" });
+  await setup.click();
+  const json = await pg.locator("pre.payload").innerText();
+  await ais.getByRole("tab", { name: "TOML (Codex)" }).click();
+  const toml = await pg.locator("pre.payload").innerText();
+  check(
+    "which shows both formats, one tab each",
+    (await setup.getAttribute("aria-expanded")) === "true" &&
+      json.includes('"mcpServers"') &&
+      toml.startsWith("[mcp_servers.omnie-project]") &&
+      toml.includes('args = ["--mcp"]'),
+    `${json.slice(0, 30)} / ${toml.slice(0, 30)}`,
+  );
+  await ais.getByRole("switch", { name: "Organisationen giver samtykke til, at agenter læser Budgetarkets tal" }).click();
+  await pg.waitForTimeout(100);
+  const mcp = (await pg.evaluate(() => window.__calls)).filter((c) => c.cmd === "consent" && c.target.recipient === "mcp");
+  check("the agents' consent is its own switch", mcp.length === 1 && mcp[0].given === true, JSON.stringify(mcp));
+  await ctx.close();
+}
+
+{
+  // With no provider yet, the form is there at once, with nothing to cancel to.
+  const { pg, ctx } = await page({ aiData: { ...structuredClone(ai), providers: [] } });
+  await pg.getByRole("heading", { name: "Indstillinger", level: 1 }).waitFor();
+  check(
+    "with no provider yet, the form is shown at once, and says there are none",
+    (await pg.locator("form.add-provider").count()) === 1 &&
+      (await pg.locator("form.add-provider").getByRole("button", { name: "Annullér" }).count()) === 0 &&
+      (await section(pg, "AI").innerText()).includes("Ingen udbydere endnu."),
+  );
+  await ctx.close();
+}
+
+{
+  // Before the list has been read, connecting isn't offered as the thing to do (QA, 2026-12-08).
+  const { pg, ctx } = await page({ slowPortfolio: true });
+  await pg.getByRole("heading", { name: "Indstillinger", level: 1 }).waitFor();
+  await pg.waitForTimeout(200);
+  const connect = section(pg, "Omnie Connect");
+  check(
+    "while e-conomic is read, it says so, and offers no connecting",
+    (await connect.getByRole("button", { name: "Forbind e-conomic" }).count()) === 0 && (await connect.innerText()).includes("Læser…"),
+  );
+  await ctx.close();
+}
+
+{
+  // The read failed: whether e-conomic is connected is still unknown, but connecting stays possible (review of #100).
+  const { pg, ctx } = await page({ failedRead: true });
+  await pg.getByRole("heading", { name: "Indstillinger", level: 1 }).waitFor();
+  const connect = section(pg, "Omnie Connect");
+  await connect.getByText("Om e-conomic er forbundet, ses, når listen er læst.", { exact: false }).waitFor();
+  check(
+    "a failed read says it is unknown, and still offers connecting",
+    (await connect.getByRole("button", { name: "Forbind e-conomic" }).count()) === 1,
+  );
+  await ctx.close();
+}
+
+{
+  // The option the keyboard is on is easy to find: a stronger tint than a hovered row, and an ink ring (review of #100).
+  const { pg, ctx } = await page();
+  await pg.getByRole("heading", { name: "Indstillinger", level: 1 }).waitFor();
+  await section(pg, "Generelt").getByRole("combobox", { name: "Sprog" }).focus();
+  await pg.keyboard.press("Enter");
+  await pg.getByRole("listbox").waitFor();
+  await pg.keyboard.press("ArrowDown");
+  await pg.waitForTimeout(100);
+  const look = await pg.evaluate(() => {
+    const el = document.activeElement;
+    const cs = getComputedStyle(el);
+    return { role: el?.getAttribute("role"), shadow: cs.boxShadow, bg: cs.backgroundColor };
+  });
+  const alpha = Number(/rgba?\([^)]*,\s*([\d.]+)\)/.exec(look.bg)?.[1] ?? (look.bg.startsWith("rgb(") ? 1 : 0));
+  check(
+    "the option the keyboard is on has an ink ring and a tint to see",
+    look.role === "option" && look.shadow !== "none" && alpha >= 0.15,
+    JSON.stringify(look),
+  );
+  await pg.keyboard.press("Escape");
+  await ctx.close();
+}
+
+{
+  // Read and connected, its state in a word with its icon; connecting another agreement waits behind its own button.
+  const { pg, ctx } = await page({ lang: "en" });
+  await pg.getByRole("heading", { name: "Settings", level: 1 }).waitFor();
+  const connect = section(pg, "Omnie Connect");
+  const state = await connect.locator("[data-slot=badge]").innerText();
+  check(
+    "connected, it says so in words, with an icon",
+    state === "e-conomic connected" && (await connect.locator("[data-slot=badge] svg").count()) === 1,
+    state,
+  );
+  check("in English", (await pg.getByRole("navigation", { name: "Sections" }).count()) === 1);
+  await ctx.close();
+}
+
+for (const w of [900, 1440]) {
+  const ctx = await browser.newContext({ viewport: { width: w, height: 900 } });
+  const { pg } = await page({ context: ctx });
+  await pg.getByRole("heading", { name: "Indstillinger", level: 1 }).waitFor();
+  check(`at ${w}px it fits`, (await pg.evaluate(() => document.documentElement.scrollWidth)) === w);
+  await ctx.close();
+}
+
+check("no page errors", errors.length === 0, errors.join(" | "));
+console.log(results.join("\n"));
+await browser.close();
+process.exit(results.some((r) => r.startsWith("FAIL")) ? 1 : 0);

@@ -1,0 +1,265 @@
+// "Gå til" (⌘K) against invented data: a project or a place from the keyboard. Invented data only.
+import { launch, OUT, pressButton } from "./browser.mjs";
+import { ai, p, settings } from "./tl-data.mjs";
+
+const browser = await launch();
+const results = [];
+const check = (name, ok, detail = "") => results.push(`${ok ? "PASS" : "FAIL"}  ${name}${detail ? `  (${detail})` : ""}`);
+const errors = [];
+const out = OUT;
+async function page(width = 1280, data = p) {
+  const pg = await browser.newPage({ viewport: { width, height: 820 } });
+  pg.on("pageerror", (e) => errors.push(String(e)));
+  await pg.addInitScript(
+    ([pf, s, a]) => {
+      const answers = { portfolio: () => pf, settings: () => s, ai_settings: () => a };
+      window.__TAURI_INTERNALS__ = { invoke: async (cmd) => (answers[cmd] ? answers[cmd]() : null), transformCallback: () => 0 };
+    },
+    [data, settings, ai],
+  );
+  await pg.goto(process.argv[2]);
+  await pg.getByRole("heading", { name: "Projekter" }).waitFor();
+  return pg;
+}
+const dialog = (pg) => pg.getByRole("dialog", { name: "Gå til et projekt eller et sted" });
+const options = (pg) => dialog(pg).getByRole("option").allInnerTexts();
+const active = (pg) =>
+  pg.evaluate(() => {
+    const input = document.querySelector(".palette input");
+    const id = input?.getAttribute("aria-activedescendant");
+    return id ? document.getElementById(id)?.innerText.replaceAll("\n", " ") : null;
+  });
+{
+  const pg = await page();
+  const goto = pg.getByRole("button", { name: /Gå til/ });
+  check(
+    "the sidebar offers it, with its shortcut",
+    (await goto.innerText()).replace(/\s+/g, " ").trim() === "Gå til… ⌘K" &&
+      (await goto.getAttribute("aria-label")) === null &&
+      (await goto.getAttribute("aria-keyshortcuts")) === "Meta+K",
+    await goto.innerText(),
+  );
+  await pg.keyboard.press("Meta+k");
+  await dialog(pg).waitFor();
+  const focused = await pg.evaluate(() => document.activeElement?.getAttribute("role"));
+  const all = await options(pg);
+  check(
+    "⌘K opens it on the field, the places then every project",
+    focused === "combobox" &&
+      all.length === 6 + p.projects.length &&
+      all[0].startsWith("Projekter") &&
+      all[3].startsWith("Bemanding") &&
+      all[5].startsWith("Indstillinger") &&
+      all[6].startsWith("036"),
+    `${all.length}: ${all.slice(0, 6).join(" / ").replaceAll("\n", " ")}`,
+  );
+  await pg.keyboard.press("ArrowUp");
+  const wrapped = await active(pg);
+  await pg.keyboard.press("ArrowDown");
+  check(
+    "the arrows move the choice, and wrap",
+    wrapped?.startsWith("47") && (await active(pg))?.startsWith("Projekter"),
+    `${wrapped} / ${await active(pg)}`,
+  );
+  await pg.keyboard.type("amager");
+  const amager = await options(pg);
+  check(
+    "typing narrows it to what fits",
+    amager.length === 1 && amager[0].includes("039") && amager[0].includes("Amagerbrogade 140"),
+    amager.join(" / ").replaceAll("\n", " "),
+  );
+  await pg.keyboard.press("Enter");
+  await pg.getByRole("heading", { name: /Amagerbrogade 140/, level: 1 }).waitFor();
+  check("Enter opens the project, and the dialog closes", (await dialog(pg).count()) === 0 || !(await dialog(pg).isVisible()));
+  check("its way back is the place it was opened over", (await pg.locator(".crumbs .crumb").innerText()) === "Projekter");
+  const focusAt = () => pg.evaluate(() => `${document.activeElement?.tagName}:${document.activeElement?.textContent?.trim() ?? ""}`);
+  check("the keyboard starts on the project's heading", (await focusAt()) === "H1:Amagerbrogade 140", await focusAt());
+  // From one project's page to another's: the new page's heading has the focus, not the body.
+  await pg.keyboard.press("Meta+k");
+  await pg.keyboard.type("østerbro");
+  await pg.keyboard.press("Enter");
+  await pg.getByRole("heading", { name: /Østerbrogade 88/, level: 1 }).waitFor();
+  check("from one project to another, the keyboard starts on the new heading", (await focusAt()) === "H1:Østerbrogade 88", await focusAt());
+  // From the timeline, by number: leading zeros aside.
+  await pg
+    .locator(".places")
+    .getByRole("button", { name: /Tidslinje/ })
+    .click();
+  // The place before stays until Tidslinje is ready, and a project opened from Gå til is opened over the place that is shown.
+  await pg.getByRole("heading", { name: "Tidslinje", level: 1 }).waitFor();
+  await pg.keyboard.press("Meta+k");
+  await pg.keyboard.type("36");
+  const first = await active(pg);
+  await pg.keyboard.press("Enter");
+  await pg.getByRole("heading", { name: /Strandvejen 12/, level: 1 }).waitFor();
+  check(
+    "a number finds its project first, and the way back is Tidslinje",
+    first?.startsWith("036") && (await pg.locator(".crumbs .crumb").innerText()) === "Tidslinje",
+    first,
+  );
+  // A place by name.
+  await pg.keyboard.press("Meta+k");
+  await pg.keyboard.type("til ret");
+  const place = await options(pg);
+  await pg.keyboard.press("Enter");
+  await pg.getByRole("heading", { name: "Til rettelse", level: 1 }).waitFor();
+  check("a place by its name", place.length === 1 && place[0].startsWith("Til rettelse"), place.join(" / ").replaceAll("\n", " "));
+  // Nothing fits.
+  await pg.keyboard.press("Meta+k");
+  await pg.keyboard.type("zzz");
+  const none = await dialog(pg).innerText();
+  await pg.keyboard.press("Enter");
+  check(
+    "nothing fits: it says so, and Enter does nothing",
+    none.includes("Intet projekt passer.") && (await dialog(pg).isVisible()),
+    none.replaceAll("\n", " | "),
+  );
+  // Tab stays in it: the page behind can't be reached.
+  await pg.keyboard.press("Tab");
+  const inside = await pg.evaluate(() => !!document.activeElement?.closest("dialog") || document.activeElement === document.body);
+  check("the page behind can't be reached", inside);
+  await pg.keyboard.press("Escape");
+  check("Escape closes it", !(await dialog(pg).isVisible()));
+  // Opened from its button: Escape gives the focus back to it; a press outside closes it; ⌘K again closes it.
+  await pressButton(pg.getByRole("button", { name: /Gå til/ }));
+  await dialog(pg).waitFor();
+  await pg.keyboard.press("Escape");
+  check("the focus goes back where it was", (await pg.evaluate(() => document.activeElement?.className)) === "goto");
+  await pg.keyboard.press("Meta+k");
+  await dialog(pg).waitFor();
+  await pg.mouse.click(8, 8);
+  check("a press outside closes it", !(await dialog(pg).isVisible()));
+  await pg.keyboard.press("Meta+k");
+  await dialog(pg).waitFor();
+  await pg.keyboard.press("Meta+k");
+  check("⌘K again closes it", !(await dialog(pg).isVisible()));
+  // Opened again: nothing typed.
+  await pg.keyboard.press("Meta+k");
+  check("it opens afresh", (await pg.locator(".palette input").inputValue()) === "");
+  await pg.keyboard.press("Escape");
+  await pg.close();
+}
+{
+  // The review of #36.
+  const pg = await page();
+  const focusedRole = () => pg.evaluate(() => document.activeElement?.getAttribute("role"));
+  await pg.keyboard.press("Meta+k");
+  await pg.keyboard.type("strand");
+  // A drag from the field's text out onto the backdrop selects; it doesn't close.
+  const box = await pg.locator(".palette input").boundingBox();
+  await pg.mouse.move(box.x + 20, box.y + box.height / 2);
+  await pg.mouse.down();
+  await pg.mouse.move(8, 8, { steps: 5 });
+  await pg.mouse.up();
+  check("a drag that ends on the backdrop doesn't close it", await dialog(pg).isVisible());
+  // Nor one that starts there and ends on an option.
+  const first = await dialog(pg).getByRole("option").first().boundingBox();
+  await pg.mouse.move(8, 8);
+  await pg.mouse.down();
+  await pg.mouse.move(first.x + 10, first.y + 5, { steps: 5 });
+  await pg.mouse.up();
+  check("a drag that starts on the backdrop doesn't close it", await dialog(pg).isVisible());
+  // A press on an option that isn't let go there, or on the status line, keeps the focus in the field.
+  const option = await dialog(pg).getByRole("option").first().boundingBox();
+  await pg.mouse.move(option.x + 10, option.y + 5);
+  await pg.mouse.down();
+  await pg.mouse.move(option.x + 10, option.y - 40, { steps: 3 });
+  await pg.mouse.up();
+  check(
+    "a press in it keeps the focus in the field",
+    (await focusedRole()) === "combobox" && (await dialog(pg).isVisible()),
+    await focusedRole(),
+  );
+  // The drag selected some of the field's text; past it, typing goes on. The caret is put at the end directly: ⌘→ is
+  // the Mac's own editing key, which Chromium on Linux (CI) doesn't take.
+  await pg.locator(".palette input").evaluate((el) => el.setSelectionRange(el.value.length, el.value.length));
+  await pg.keyboard.type(" 12");
+  check("and typing goes on", (await pg.locator(".palette input").inputValue()) === "strand 12");
+  // What was found is said to a screen reader.
+  const status = await dialog(pg).getByRole("status").innerText();
+  check("what was found is said", status.includes("1 valg"), status);
+  const color = await pg.evaluate(() => {
+    const n = document.querySelector('.palette [aria-selected="true"] .option-number');
+    return [getComputedStyle(n).color, getComputedStyle(document.documentElement).getPropertyValue("--ink-2").trim()];
+  });
+  // Secondary Ink, #435060 in the light glass theme, the default since the glass redesign (DESK-070).
+  check("the chosen row's number in Secondary Ink", color[0] === "rgb(67, 80, 96)" && color[1] === "#435060", color.join(" / "));
+  await pg.keyboard.press("Escape");
+  // On a Mac, Ctrl K is a field's own key (delete to the end of the line): it doesn't open it. Held, ⌘K acts once.
+  await pg.keyboard.press("Control+k");
+  check("Ctrl K on a Mac doesn't open it", !(await dialog(pg).isVisible()));
+  await pg.evaluate(() => {
+    for (const repeat of [false, true, true])
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "k", metaKey: true, repeat, bubbles: true }));
+  });
+  await pg.waitForTimeout(100);
+  check("held, ⌘K acts once", await dialog(pg).isVisible());
+  // Enter that ends a composition isn't a choice.
+  await pg.locator(".palette input").fill("strand");
+  await pg.evaluate(() =>
+    document
+      .querySelector(".palette input")
+      .dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", isComposing: true, bubbles: true })),
+  );
+  await pg.waitForTimeout(100);
+  check("Enter in a composition isn't a choice", await dialog(pg).isVisible());
+  await pg.keyboard.press("Escape");
+  await pg.close();
+}
+{
+  // Many projects: 50 shown, the rest said in the singular for one; reopened, the list is at the top.
+  const many = structuredClone(p);
+  const base = many.projects[0];
+  many.projects = Array.from({ length: 51 }, (_, i) => ({
+    ...structuredClone(base),
+    key: `plan:${100 + i}`,
+    number: String(100 + i),
+    name: `Projekt ${100 + i}`,
+  }));
+  const pg = await page(1280, many);
+  await pg.keyboard.press("Meta+k");
+  await pg.keyboard.type("projekt");
+  const said = await dialog(pg).getByRole("status").innerText();
+  // "projekt" fits the place Projekter too: it and 50 projects.
+  check(
+    '51 found: 50 shown, "1 til"',
+    (await dialog(pg).getByRole("option").count()) === 1 + 50 && said.includes("1 til: skriv mere"),
+    said.replaceAll("\n", " | "),
+  );
+  for (let i = 0; i < 30; i++) await pg.keyboard.press("ArrowDown");
+  await pg.keyboard.press("Escape");
+  await pg.keyboard.press("Meta+k");
+  await dialog(pg).waitFor();
+  check("reopened, the list is at the top", (await pg.locator(".palette-list").evaluate((el) => el.scrollTop)) === 0);
+  await pg.close();
+}
+for (const [w, theme] of [
+  [1280, "dark"],
+  [900, "light"],
+]) {
+  const pg = await page(w);
+  await pg.evaluate((th) => document.documentElement.setAttribute("data-theme", th), theme);
+  await pg.keyboard.press("Meta+k");
+  await pg.keyboard.type("brogade");
+  await pg.screenshot({ path: `${out}/palette-${w}-${theme}.png` });
+  check(`at ${w}px it fits`, (await pg.evaluate(() => document.documentElement.scrollWidth)) === w);
+  await pg.close();
+}
+{
+  // Each place says its own shortcut, where each once said "Sted" (the UI/UX critique of 2026-12-08); Indstillinger's
+  // is ⌘, (DESK-057).
+  const pg = await page();
+  await pg.keyboard.press("Meta+k");
+  const sides = await dialog(pg).locator('[role="option"] .option-key').allInnerTexts();
+  check("each place shows its shortcut, ⌘1 to ⌘5 and ⌘,", sides.join(" ") === "⌘1 ⌘2 ⌘3 ⌘4 ⌘5 ⌘,", sides.join(" "));
+  await pg.keyboard.type("indstil");
+  await pg.keyboard.press("Enter");
+  await pg.getByRole("heading", { name: "Indstillinger", level: 1 }).waitFor();
+  check("Indstillinger by its name", (await pg.locator("h1").first().innerText()) === "Indstillinger");
+  await pg.close();
+}
+
+check("no page errors", errors.length === 0, errors.join(" | "));
+console.log(results.join("\n"));
+await browser.close();
+process.exit(results.some((r) => r.startsWith("FAIL")) ? 1 : 0);

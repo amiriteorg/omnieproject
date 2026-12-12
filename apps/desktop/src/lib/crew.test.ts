@@ -1,0 +1,363 @@
+import { desktopUi } from "@omnie/localization";
+import { describe, expect, it } from "vitest";
+import {
+  addWeeks,
+  byName,
+  crewReport,
+  doubleBookings,
+  freePerWeek,
+  holds,
+  isoWeek,
+  lastDay,
+  lastWeek,
+  mondayOf,
+  onProject,
+  overlapsFor,
+  overlapWeeksText,
+  PLANS_IN_A_SHEET,
+  placeRow,
+  planText,
+  sameTrade,
+  tidy,
+  tradesOf,
+  weeksBetween,
+  weeksFrom,
+  withAssignment,
+  withoutAssignment,
+  withoutPerson,
+  withPerson,
+} from "./crew.ts";
+import type { CrewAssignment, CrewPlan } from "./ipc.ts";
+
+// Invented crew and projects only.
+const ida = { id: "p1", name: "Ida Holm", role: "Tømrer" };
+const bo = { id: "p2", name: "Bo Lind", role: "" };
+const on = (id: string, person: string, project: string, from: string, weeks: number): CrewAssignment => ({
+  id,
+  person,
+  project,
+  projectName: `Projekt ${project}`,
+  from,
+  weeks,
+});
+
+describe("weeks", () => {
+  it.each([
+    // A Tuesday, a Sunday and a Monday; across a new year, and a summer-time change (29 March 2026).
+    [new Date(2026, 11, 15, 12), "2026-12-14"],
+    [new Date(2026, 11, 20, 23, 30), "2026-12-14"],
+    [new Date(2026, 11, 14, 0, 5), "2026-12-14"],
+    [new Date(2027, 0, 1, 9), "2026-12-28"],
+    [new Date(2026, 2, 29, 12), "2026-03-23"],
+    [new Date(2026, 2, 30, 1), "2026-03-30"],
+  ])("%s falls in the week of %s", (date, monday) => {
+    expect(mondayOf(date)).toBe(monday);
+  });
+
+  it("counts weeks on and back, over a new year and summer time", () => {
+    expect(addWeeks("2026-12-14", 3)).toBe("2027-01-04");
+    expect(addWeeks("2026-12-14", -2)).toBe("2026-11-30");
+    expect(addWeeks("2026-03-23", 1)).toBe("2026-03-30");
+    expect(weeksBetween("2026-12-14", "2027-01-04")).toBe(3);
+    expect(weeksBetween("2027-01-04", "2026-12-14")).toBe(-3);
+    expect(weeksFrom("2026-12-21", 3)).toEqual(["2026-12-21", "2026-12-28", "2027-01-04"]);
+  });
+
+  it.each([
+    ["2026-12-14", 2026, 51],
+    ["2026-12-28", 2026, 53],
+    ["2027-01-04", 2027, 1],
+    ["2024-12-30", 2025, 1],
+    ["2021-01-04", 2021, 1],
+    ["2020-12-28", 2020, 53],
+  ])("the week of %s is in %i, week %i", (monday, year, week) => {
+    expect(isoWeek(monday)).toEqual({ year, week });
+  });
+
+  it("knows an assignment's weeks", () => {
+    const a = on("a1", "p1", "036", "2026-12-14", 3);
+    expect(lastWeek(a)).toBe("2026-12-28");
+    expect(holds(a, "2026-12-07")).toBe(false);
+    expect(holds(a, "2026-12-14")).toBe(true);
+    expect(holds(a, "2026-12-28")).toBe(true);
+    expect(holds(a, "2027-01-04")).toBe(false);
+  });
+});
+
+describe("a person's row", () => {
+  it("places what is in view, cut at its edges, overlaps on their own lines", () => {
+    const placed = placeRow(
+      [
+        on("late", "p1", "040", "2027-02-15", 2), // after the view
+        on("long", "p1", "036", "2026-11-30", 4), // from before the view into it
+        on("over", "p1", "038", "2026-12-21", 2), // overlaps "long"
+        on("next", "p1", "039", "2027-01-04", 10), // after "long" ends, so on its line; on past the view
+        on("gone", "p1", "035", "2026-11-02", 2), // before the view
+      ],
+      "2026-12-14",
+      6,
+    );
+    expect(placed.map((p) => [p.assignment.id, p.first, p.last, p.before, p.after, p.lane])).toEqual([
+      ["long", 0, 1, true, false, 0],
+      ["over", 1, 2, false, false, 1],
+      ["next", 3, 5, false, true, 0],
+    ]);
+  });
+
+  it("is empty with nothing planned", () => {
+    expect(placeRow([], "2026-12-14", 12)).toEqual([]);
+  });
+});
+
+describe("double bookings", () => {
+  it("names each week someone is on two projects, by person, then week", () => {
+    const plan: CrewPlan = {
+      people: [ida, bo],
+      assignments: [
+        on("a1", "p1", "038", "2026-12-14", 2),
+        on("a2", "p1", "036", "2026-12-21", 2),
+        on("a3", "p2", "036", "2026-12-14", 1),
+        // The same project twice is still one project.
+        on("a4", "p2", "036", "2026-12-14", 1),
+      ],
+    };
+    expect(doubleBookings(plan, "2026-12-14", 4).map((d) => [d.person.name, d.week, d.projects])).toEqual([
+      ["Ida Holm", "2026-12-21", ["036", "038"]],
+    ]);
+  });
+
+  it("looks only at the weeks asked about", () => {
+    const plan: CrewPlan = { people: [ida], assignments: [on("a1", "p1", "036", "2027-03-08", 1), on("a2", "p1", "038", "2027-03-08", 1)] };
+    expect(doubleBookings(plan, "2026-12-14", 12)).toEqual([]);
+    expect(doubleBookings(plan, "2027-03-08", 1)).toHaveLength(1);
+  });
+
+  it("finds overlapping projects for a candidate assignment, across all weeks", () => {
+    const assignments = [
+      on("a1", "p1", "036", "2026-12-14", 3), // weeks 51..53
+      on("a2", "p1", "038", "2026-12-21", 1), // week 52
+      on("a3", "p1", "038", "2026-12-28", 1), // week 53 (contiguous with a2 -> merged)
+      on("a4", "p1", "038", "2027-01-11", 1), // week 2 (gap in week 1 -> separate run)
+      on("a5", "p2", "040", "2026-12-14", 4), // another person
+    ];
+    // Candidate for p1 on 039 spanning weeks 51..2 (5 weeks): overlaps 036 (51..53), 038 (52..53) and 038 (2).
+    expect(overlapsFor(assignments, { person: "p1", project: "039", from: "2026-12-14", weeks: 5 })).toEqual([
+      { project: "036", projectName: "Projekt 036", from: "2026-12-14", to: "2026-12-28" },
+      { project: "038", projectName: "Projekt 038", from: "2026-12-21", to: "2026-12-28" },
+      { project: "038", projectName: "Projekt 038", from: "2027-01-11", to: "2027-01-11" },
+    ]);
+    // Same project twice is one project, never an overlap.
+    expect(overlapsFor(assignments, { person: "p1", project: "036", from: "2026-12-14", weeks: 1 })).toEqual([]);
+    // Editing an existing assignment ignores itself, while still catching other projects.
+    expect(overlapsFor(assignments, { id: "a1", person: "p1", project: "036", from: "2026-12-14", weeks: 3 })).toEqual([
+      { project: "038", projectName: "Projekt 038", from: "2026-12-21", to: "2026-12-28" },
+    ]);
+    // Invalid or incomplete candidates yield no overlap.
+    expect(overlapsFor(assignments, { person: "p1", project: "", from: "2026-12-14", weeks: 2 })).toEqual([]);
+    expect(overlapsFor(assignments, { person: "p1", project: "039", from: "2026-12-14", weeks: 0 })).toEqual([]);
+    expect(overlapsFor(assignments, { person: "p1", project: "039", from: "2026-12-14", weeks: 105 })).toEqual([]);
+  });
+
+  it("orders overlapping projects by start week, then numerically by project number", () => {
+    const assignments = [
+      on("a1", "p1", "100", "2026-12-14", 2),
+      on("a2", "p1", "20", "2026-12-14", 1),
+      on("a3", "p1", "5", "2026-12-21", 1),
+    ];
+    expect(overlapsFor(assignments, { person: "p1", project: "039", from: "2026-12-14", weeks: 2 }).map((o) => o.project)).toEqual([
+      "20",
+      "100",
+      "5",
+    ]);
+  });
+
+  it("formats overlap weeks with years whenever the plan or overlap spans a year or more", () => {
+    const da = desktopUi("da");
+    const en = desktopUi("en");
+    const one = { project: "036", projectName: "Strandvejen 12", from: "2026-12-21", to: "2026-12-21" };
+    const oneNext = { project: "036", projectName: "Strandvejen 12", from: "2027-12-27", to: "2027-12-27" };
+    const shortRange = { project: "036", projectName: "Strandvejen 12", from: "2026-12-28", to: "2027-01-04" };
+    const yearRange = { project: "036", projectName: "Strandvejen 12", from: "2026-12-14", to: "2027-12-06" }; // 52 inclusive weeks
+    expect(overlapWeeksText(da, one, false)).toBe("uge 52");
+    expect(overlapWeeksText(en, one, false)).toBe("week 52");
+    expect(overlapWeeksText(da, one, true)).toBe("uge 52, 2026");
+    expect(overlapWeeksText(da, oneNext, true)).toBe("uge 52, 2027");
+    expect(overlapWeeksText(en, oneNext, true)).toBe("week 52, 2027");
+    expect(overlapWeeksText(da, shortRange, false)).toBe("uge 53 til uge 1");
+    expect(overlapWeeksText(da, shortRange, true)).toBe("uge 53, 2026 til uge 1, 2027");
+    expect(overlapWeeksText(en, yearRange, false)).toBe("week 51, 2026 to week 49, 2027");
+  });
+});
+
+describe("who is free", () => {
+  it("counts the crew on no project, each week", () => {
+    const plan: CrewPlan = {
+      people: [ida, bo, { id: "p3", name: "Åse Berg", role: "" }],
+      assignments: [
+        on("a1", "p1", "036", "2026-12-14", 2),
+        // Two plans in one week are still one person busy.
+        on("a2", "p1", "038", "2026-12-21", 1),
+        on("a3", "p2", "036", "2026-12-21", 2),
+        // A plan whose person isn't on the crew busies no one.
+        on("a4", "gone", "036", "2026-12-14", 4),
+      ],
+    };
+    expect(freePerWeek(plan, "2026-12-14", 4)).toEqual([2, 1, 2, 3]);
+    expect(freePerWeek({ people: [], assignments: [] }, "2026-12-14", 2)).toEqual([0, 0]);
+  });
+});
+
+describe("the plan, changed", () => {
+  const plan: CrewPlan = {
+    people: [ida, bo],
+    assignments: [on("a1", "p1", "036", "2026-12-14", 2), on("a2", "p2", "038", "2026-12-14", 1)],
+  };
+
+  it("adds and replaces a person, and removes one with what they were on", () => {
+    expect(withPerson(plan, { ...ida, name: "Ida H. Holm" }).people.map((p) => p.name)).toEqual(["Bo Lind", "Ida H. Holm"]);
+    const without = withoutPerson(plan, "p1");
+    expect(without.people).toEqual([bo]);
+    expect(without.assignments.map((a) => a.id)).toEqual(["a2"]);
+    expect(plan.people).toHaveLength(2);
+  });
+
+  it("adds, replaces and removes an assignment", () => {
+    expect(withAssignment(plan, { ...on("a1", "p1", "039", "2027-01-04", 1) }).assignments.map((a) => [a.id, a.project])).toEqual([
+      ["a2", "038"],
+      ["a1", "039"],
+    ]);
+    expect(withoutAssignment(plan, "a2").assignments.map((a) => a.id)).toEqual(["a1"]);
+  });
+
+  it("orders the crew by name as Danish sorts it", () => {
+    const people = [ida, bo, { id: "p3", name: "Åse Berg", role: "" }, { id: "p4", name: "Ærø Smed", role: "" }];
+    expect(byName(people).map((p) => p.name)).toEqual(["Bo Lind", "Ida Holm", "Ærø Smed", "Åse Berg"]);
+  });
+
+  it("names the crew's trades once each, whatever their case, as Danish sorts them", () => {
+    const people = [
+      ida,
+      bo,
+      { id: "p3", name: "Åse Berg", role: "tømrer" },
+      { id: "p4", name: "Kim Ry", role: "Ålægger" },
+      { id: "p5", name: "Mo Lu", role: "Ærter" },
+      { id: "p6", name: "Ole Vad", role: "Ølbrygger" },
+      { id: "p7", name: "Ib Ek", role: "Maler" },
+    ];
+    // Danish puts Æ, Ø, Å last, in that order; "tømrer" is the same trade as "Tømrer", written first.
+    expect(tradesOf(people)).toEqual(["Maler", "Tømrer", "Ærter", "Ølbrygger", "Ålægger"]);
+    expect(sameTrade("Tømrer", "TØMRER")).toBe(true);
+    expect(tradesOf([bo])).toEqual([]);
+  });
+
+  it("tidies typed text", () => {
+    expect(tidy("  Ida \t Holm \n")).toBe("Ida Holm");
+  });
+
+  it("keeps text by the Rust side's rules: no control characters, no reordering marks, cut to length", () => {
+    expect(planText("Ida\u0007Holm", 80)).toBe("Ida Holm");
+    expect(planText("Ida \u202emloH\u202c", 80)).toBe("Ida mloH");
+    expect(planText("T\u061cømrer", 60)).toBe("T ømrer");
+    expect(planText("Å".repeat(90), 80)).toBe("Å".repeat(80));
+    // Cut where a space falls, it is trimmed after.
+    expect(planText(`${"x".repeat(79)} y`, 80)).toBe("x".repeat(79));
+    expect([...planText("😀".repeat(81), 80)]).toHaveLength(80);
+  });
+});
+
+describe("the plan on a project's page and in an export", () => {
+  const t = desktopUi("da");
+  const plan: CrewPlan = {
+    people: [ida, bo],
+    assignments: [
+      on("a1", "p1", "036", "2026-12-14", 3),
+      on("a2", "p2", "036", "2026-12-07", 1),
+      on("a3", "p1", "038", "2026-12-21", 1),
+      // Someone no longer on the crew can't be in a well-formed plan, but a page mustn't break on one.
+      on("a4", "gone", "036", "2026-12-14", 1),
+    ],
+  };
+
+  it("lists who is on a project, in the order they start", () => {
+    expect(onProject(plan, "036").map(({ person, assignment }) => [person.name, assignment.from])).toEqual([
+      ["Bo Lind", "2026-12-07"],
+      ["Ida Holm", "2026-12-14"],
+    ]);
+    expect(onProject(plan, "999")).toEqual([]);
+  });
+
+  it("knows the Sunday a plan ends on", () => {
+    expect(lastDay(on("x", "p1", "036", "2026-12-14", 3))).toBe("2027-01-03");
+    expect(lastDay(on("x", "p1", "036", "2026-12-28", 1))).toBe("2027-01-03");
+  });
+
+  it("exports every plan by person, then week, with its years, and the weeks shown", () => {
+    const report = crewReport(t, { ...plan, assignments: plan.assignments.filter((a) => a.person !== "gone") }, "2026-12-14", 3);
+    const [plans, weeks] = report.tables;
+    const cells = (r: { cells: readonly unknown[] }) =>
+      r.cells.map((c) => (c === null ? null : typeof c === "object" && c && "text" in c ? c.text : (c as { count: number }).count));
+    expect(plans?.sheet).toBe("Bemanding");
+    expect(plans?.header).toEqual(["Person", "Fag", "Projekt", "Projektnavn", "Første uge", "Sidste uge", "Antal uger"]);
+    expect(plans?.rows.map(cells)).toEqual([
+      ["Bo Lind", null, "036", "Projekt 036", "Uge 50, 2026", "Uge 50, 2026", 1],
+      ["Ida Holm", "Tømrer", "036", "Projekt 036", "Uge 51, 2026", "Uge 53, 2026", 3],
+      ["Ida Holm", "Tømrer", "038", "Projekt 038", "Uge 52, 2026", "Uge 52, 2026", 1],
+    ]);
+    expect(weeks?.sheet).toBe("Uge for uge");
+    expect(weeks?.title).toBe("Uge 51, 2026 til uge 53, 2026, som vist");
+    expect(weeks?.header).toEqual(["Person", "Fag", "Uge 51", "Uge 52", "Uge 53"]);
+    expect(weeks?.rows.map(cells)).toEqual([
+      ["Bo Lind", null, null, null, null],
+      ["Ida Holm", "Tømrer", "036", "036, 038", "036"],
+      ["Ledige", null, 1, 1, 1],
+    ]);
+    expect(weeks?.rows.at(-1)?.look).toBe("strong");
+    expect(weeks?.notes).toEqual([
+      "Ledige: hvor mange på holdet der ikke er sat på et projekt i ugen.",
+      "På to projekter på én gang",
+      "Ida Holm, uge 52: 036, 038",
+    ]);
+  });
+
+  it("leaves out a plan whose person isn't on the crew, and orders project numbers as numbers", () => {
+    const report = crewReport(
+      t,
+      {
+        people: [ida],
+        assignments: [
+          on("a1", "p1", "1000", "2026-12-14", 1),
+          on("a2", "p1", "999", "2026-12-14", 1),
+          on("a3", "gone", "036", "2026-12-14", 1),
+        ],
+      },
+      "2026-12-14",
+      1,
+    );
+    const rows = report.tables[0]?.rows.map((r) => r.cells.map((c) => (c && "text" in c ? c.text : null))) ?? [];
+    expect(rows.map((r) => [r[0], r[2]])).toEqual([
+      ["Ida Holm", "999"],
+      ["Ida Holm", "1000"],
+    ]);
+    expect(report.tables[1]?.rows.slice(0, -1).map((r) => (r.cells[2] && "text" in r.cells[2] ? r.cells[2].text : null))).toEqual([
+      "999, 1000",
+    ]);
+  });
+
+  it("cuts the plans at what a sheet holds, and says so", () => {
+    const many = Array.from({ length: PLANS_IN_A_SHEET + 2 }, (_, i) => on(`a${i}`, "p1", String(i), "2026-12-14", 1));
+    const [plans] = crewReport(t, { people: [ida], assignments: many }, "2026-12-14", 1).tables;
+    expect(plans?.rows).toHaveLength(PLANS_IN_A_SHEET);
+    expect(plans?.notes).toEqual([
+      `De første ${PLANS_IN_A_SHEET} af ${PLANS_IN_A_SHEET + 2} planer: et ark rummer ikke flere. Alle er i Bemanding.`,
+    ]);
+    expect(PLANS_IN_A_SHEET + 1 + (plans?.notes.length ?? 0)).toBeLessThanOrEqual(10_000);
+  });
+
+  it("names its sheets as a workbook allows", () => {
+    for (const lang of ["da", "en"] as const) {
+      for (const table of crewReport(desktopUi(lang), plan, "2026-12-14", 12).tables) {
+        expect(table.sheet).toMatch(/^[\p{L}\p{N} \-.,()&]{1,31}$/u);
+      }
+    }
+  });
+});

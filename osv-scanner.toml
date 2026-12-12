@@ -1,0 +1,7 @@
+# osv-scanner (`eng security`): advisories accepted on purpose, each with its reason and a date to look again. Nothing
+# else is ignored. cargo-deny keeps its own rule (deny.toml): a RustSec advisory fails it unless listed with a reason.
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2026-0543"
+ignoreUntil = 2027-06-07
+reason = "chrono is unmaintained: an informational advisory, not a vulnerability. chrono is in Cargo.lock only as an optional dependency of serde_with (through tauri-utils) that no enabled feature uses, so it is never compiled (`cargo tree -i chrono --target all` prints nothing); the workspace avoids it on purpose (Cargo.toml, rmcp). Accepted by the owner on 2026-12-07; look again when serde_with or Tauri drops it, or by 2027-06-07."

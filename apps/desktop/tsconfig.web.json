@@ -1,0 +1,8 @@
+{
+  // The whole app typechecked again with "#transport" the web build's transport (ADR-0009 decision 1): every call
+  // site in ipc.ts and the update notice must fit web.ts as it fits Tauri's. Run by `bun run typecheck`.
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "paths": { "@/*": ["./src/*"], "#transport": ["./src/lib/transport/web.ts"] }
+  }
+}

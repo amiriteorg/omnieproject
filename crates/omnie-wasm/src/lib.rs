@@ -1,0 +1,102 @@
+//! Omnie Project's core for the browser (ADR-0009 W1). The web build runs this in a dedicated worker; the page
+//! never sees a file's bytes go anywhere but into it.
+//!
+//! [`read_budgetark`] is the first entry point: a workbook's bytes in, the overview's `Plan` out as JSON, the
+//! same serialization the desktop app sends its webview. The logic is `omnie_files::plan::plan_from_bytes`,
+//! shared with the desktop; this crate only adapts it.
+
+pub mod local;
+
+use omnie_core::contract::Currency;
+use omnie_core::overview::{Plan, ProjectRow, Totals, portfolio as build_portfolio, totals};
+use omnie_files::limits;
+use omnie_files::plan::{FileCode, plan_from_bytes};
+use serde::Serialize;
+
+/// Budgetark figures are in Danish kroner: the same constant the desktop uses (apps/desktop/src-tauri/src/commands.rs;
+/// a test here checks that the two say the same).
+const CURRENCY: Currency = Currency::Dkk;
+
+/// What [`portfolio_json`] answers: the list's rows and their totals, the two fields of the desktop's
+/// `PortfolioJson` that come from the plans.
+#[derive(Debug, Serialize)]
+struct PortfolioAnswer {
+    projects: Vec<ProjectRow>,
+    totals: Totals,
+}
+
+/// What [`read_budgetark_json`] answers: `{"ok": <Plan>}` or `{"error": "<code>"}`.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "lowercase")]
+enum Answer {
+    Ok(Box<Plan>),
+    Error(FileCode),
+}
+
+/// Reads one Budgetark from a workbook's bytes, as JSON: `{"ok": <Plan>}`, or `{"error": "<code>"}` with a
+/// [`FileCode`]'s code (the ones the webview translates).
+///
+/// More than [`limits::FILE_BYTES`] bytes answers `too-large` before anything is copied or read. Any other bad
+/// input answers an error code, and off wasm a panic inside the reader is caught and answered as `unreadable`.
+///
+/// On `wasm32-unknown-unknown` a panic is an abort, not an unwind: `catch_unwind` (here and around calamine in
+/// `omnie-files`) does nothing there. The abort surfaces as a `WebAssembly.RuntimeError` and leaves the instance
+/// unusable. The caller (the web worker) must catch it, discard the instance, instantiate a new one and answer
+/// that file as `unreadable`. See this crate's README.
+pub fn read_budgetark_json(bytes: Vec<u8>, file: &str) -> String {
+    let size = u64::try_from(bytes.len()).unwrap_or(u64::MAX);
+    if size > limits::FILE_BYTES {
+        return answer_json(&Answer::Error(FileCode::TooLarge));
+    }
+    let name = file.to_owned();
+    let read =
+        std::panic::catch_unwind(move || plan_from_bytes(bytes, &name, size)).unwrap_or(Err(FileCode::Unreadable));
+    answer_json(&match read {
+        Ok(plan) => Answer::Ok(Box::new(plan)),
+        Err(code) => Answer::Error(code),
+    })
+}
+
+/// The portfolio from the plans `read_budgetark` answered, as JSON: `{"projects": [...], "totals": {...}}`, the rows
+/// and totals the desktop builds with `omnie_core::overview::portfolio(&plans, None, |_| None, CURRENCY)`: every
+/// Budgetark on its own, with e-conomic not read (the web version has no connection yet) and no pairings.
+///
+/// `plans_json` is a JSON array of `Plan`s, as `{"ok": <Plan>}` carries them. Anything else answers
+/// `{"error": "invalid-plans"}`. Setting duplicate project numbers aside is the caller's, as it is the desktop's
+/// (plans.rs `gather`), before the plans come here.
+pub fn portfolio_json(plans_json: &str) -> String {
+    let Ok(plans) = serde_json::from_str::<Vec<Plan>>(plans_json) else {
+        return r#"{"error":"invalid-plans"}"#.to_owned();
+    };
+    let projects = build_portfolio(&plans, None, |_| None, CURRENCY);
+    let totals = totals(&projects);
+    serde_json::to_string(&PortfolioAnswer { projects, totals })
+        .unwrap_or_else(|_| r#"{"error":"invalid-plans"}"#.to_owned())
+}
+
+fn answer_json(answer: &Answer) -> String {
+    serde_json::to_string(answer).unwrap_or_else(|_| r#"{"error":"unreadable"}"#.to_owned())
+}
+
+mod bindings {
+    use wasm_bindgen::prelude::wasm_bindgen;
+
+    /// Reads one Budgetark from a workbook's bytes. Answers JSON: `{"ok": <Plan>}` or `{"error": "<code>"}`.
+    ///
+    /// A panic on wasm is a trap (a `WebAssembly.RuntimeError`) that leaves the instance unusable: the caller must
+    /// discard it, instantiate a new one and answer that file as `unreadable`. Takes the bytes by value, so the
+    /// glue copies them once; a caller should check their length against the 20 MiB limit first.
+    #[wasm_bindgen]
+    pub fn read_budgetark(bytes: Vec<u8>, file: &str) -> String {
+        super::read_budgetark_json(bytes, file)
+    }
+
+    /// The portfolio of the plans `read_budgetark` answered (a JSON array of them): `{"projects": [...],
+    /// "totals": {...}}`, as the desktop shows them without e-conomic, or `{"error": "invalid-plans"}`.
+    #[wasm_bindgen]
+    pub fn portfolio(plans_json: &str) -> String {
+        super::portfolio_json(plans_json)
+    }
+}
+
+pub use bindings::{portfolio, read_budgetark};

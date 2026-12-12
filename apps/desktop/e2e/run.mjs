@@ -1,0 +1,47 @@
+// Every browser check against the running webview (`bun run --cwd apps/desktop dev`, port 4795), one after another:
+// each suite's passes and failures, and an exit code that is 1 if any suite failed. Invented data only, through a
+// fake backend in the page (window.__TAURI_INTERNALS__); nothing is sent anywhere.
+import { spawnSync } from "node:child_process";
+import { readdirSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+
+const dir = fileURLToPath(new URL(".", import.meta.url));
+const url = process.argv[2] ?? "http://127.0.0.1:4795/";
+// The web build's checks (web-checks.mjs) need a built web version and its own server, not the dev server: `bun run
+// check:web:e2e` runs them, so this run, which is the desktop's, leaves them out.
+const WEB_BUILD_ONLY = ["web-checks.mjs"];
+const OTHERS = ["list-sweep2.mjs", "axe-audit.mjs", "axe-unsigned.mjs", "axe-to-sign.mjs", "axe-payments.mjs"];
+const suites = readdirSync(dir)
+  .filter((f) => (f.endsWith("-checks.mjs") || OTHERS.includes(f)) && !WEB_BUILD_ONLY.includes(f))
+  .sort();
+
+let failed = 0;
+for (const suite of suites) {
+  const run = spawnSync(process.execPath, [`${dir}${suite}`, url], { encoding: "utf8", timeout: 600_000 });
+  const out = `${run.stdout ?? ""}${run.stderr ?? ""}`;
+  const count = (re) => (out.match(re) ?? []).length;
+  const ok = run.status === 0 && count(/^FAIL/gm) === 0;
+  // A check skipped in this engine (OMNIE_E2E_ENGINE) is said so, with how many.
+  const skipped = count(/^SKIP/gm);
+  const counted = OTHERS.includes(suite)
+    ? (out.trim().split("\n").at(-1) ?? "")
+    : `${count(/^PASS/gm)} pass, ${count(/^FAIL/gm)} fail${skipped ? `, ${skipped} skipped` : ""}`;
+  // A crash or a timeout says so, not only an empty line (the review of #57).
+  const why = run.error ? run.error.message : run.signal ? `stopped by ${run.signal}` : `exit ${run.status}`;
+  const detail = run.status === 0 ? counted : `${counted}${counted ? " · " : ""}${why}`;
+  console.log(`${ok ? "ok  " : "FAIL"}  ${suite.padEnd(34)} ${detail}`);
+  if (!ok) {
+    failed++;
+    console.log(
+      out
+        .trim()
+        .split("\n")
+        .filter((l) => !l.startsWith("PASS"))
+        .slice(0, 20)
+        .map((l) => `      ${l}`)
+        .join("\n"),
+    );
+  }
+}
+console.log(failed === 0 ? `\nall ${suites.length} suites pass` : `\n${failed} of ${suites.length} suites failed`);
+process.exit(failed === 0 ? 0 : 1);

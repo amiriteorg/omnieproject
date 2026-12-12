@@ -1,0 +1,14 @@
+{
+  "name": "@omnie/domain",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Omnie Project's domain rules and ports: projects, budget versions, change-order lifecycle, and the repository and source interfaces.",
+  "exports": {
+    ".": "./src/index.ts",
+    "./workspace": "./src/workspace.ts"
+  },
+  "dependencies": {
+    "@omnie/finance": "workspace:*"
+  }
+}

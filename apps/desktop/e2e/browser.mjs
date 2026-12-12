@@ -1,0 +1,78 @@
+// The browser the checks drive: Chrome or Chromium, headless, at OMNIE_E2E_CHROME or else the usual place on this
+// platform (DEFAULTS). With OMNIE_E2E_ENGINE=webkit, Playwright's own WebKit build instead (headless), the engine of
+// the Mac app's WKWebView; Chrome stays the default. With OMNIE_E2E_ENGINE=firefox, Playwright's own Firefox build
+// (headless): only the web build's checks (web-checks.mjs) use it, since the desktop's webview is never Firefox.
+import { mkdirSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { chromium, firefox, webkit } from "playwright-core";
+
+/** Where screenshots and saved workbooks go: OMNIE_E2E_OUT, or a folder in the system's temporary directory. */
+export const OUT = process.env.OMNIE_E2E_OUT ?? join(tmpdir(), "omnie-e2e");
+mkdirSync(OUT, { recursive: true });
+
+const DEFAULTS = {
+  darwin: "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+  linux: "/usr/bin/chromium",
+  win32: "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
+};
+
+/** The moment every page lives in: the invented portfolio's "now", mid-December 2026, so a check that reads this
+ * month reads the same on any day it runs (the review of #57). Timers keep running. */
+export const NOW = new Date("2026-12-15T12:00:00+01:00");
+
+/** The app's own platform, a Mac, as a page tells it (app.tsx reads it for ⌘ or Ctrl): so a check presses ⌘ on any
+ * system it runs on, Linux in CI included, as the owner does. */
+export const MAC_AGENT =
+  "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36";
+
+/** The engine the checks run in: "chromium" (the default), "webkit" (OMNIE_E2E_ENGINE=webkit) or, for the web build's
+ * checks, "firefox". A check that needs an emulation Playwright's WebKit lacks reads this to skip only that assertion,
+ * and says why. */
+export const ENGINE = ["webkit", "firefox"].includes(process.env.OMNIE_E2E_ENGINE ?? "") ? process.env.OMNIE_E2E_ENGINE : "chromium";
+if (process.env.OMNIE_E2E_ENGINE && !["chromium", "webkit", "firefox"].includes(process.env.OMNIE_E2E_ENGINE)) {
+  throw new Error(`OMNIE_E2E_ENGINE is "chromium", "webkit" or "firefox", not "${process.env.OMNIE_E2E_ENGINE}".`);
+}
+
+/** The keys that move the focus to the next (or the previous) control. WebKit on a Mac tabs only to text fields unless
+ * macOS's Keyboard navigation is on; ⌥Tab is Safari's Tab to every control, as a keyboard user has it. Chrome: Tab. */
+export const TAB = ENGINE === "webkit" ? "Alt+Tab" : "Tab";
+export const SHIFT_TAB = ENGINE === "webkit" ? "Alt+Shift+Tab" : "Shift+Tab";
+
+/** Presses a button that is to keep (or be given back) the focus: in Chrome, a click. WebKit on a Mac doesn't focus a
+ * button on a click (Safari's way: a mouse press leaves the focus on nothing), so under WebKit it is pressed as a
+ * keyboard or VoiceOver user presses it: focused, then Enter. */
+export async function pressButton(button) {
+  if (ENGINE === "webkit") await button.press("Enter");
+  else await button.click();
+}
+
+/** Safari on a Mac, as WKWebView tells a page: the user agent under OMNIE_E2E_ENGINE=webkit. */
+export const SAFARI_MAC_AGENT =
+  "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.2 Safari/605.1.15";
+
+/** The browser, its pages and contexts on [`NOW`], each telling the page it is on a Mac. */
+export async function launch() {
+  const agent = ENGINE === "webkit" ? SAFARI_MAC_AGENT : MAC_AGENT;
+  const browser =
+    ENGINE === "webkit"
+      ? await webkit.launch({ headless: true })
+      : ENGINE === "firefox"
+        ? await firefox.launch({ headless: true })
+        : await launchChrome();
+  const pin = async (target) => {
+    await target.clock.setFixedTime(NOW);
+    return target;
+  };
+  const newPage = browser.newPage.bind(browser);
+  const newContext = browser.newContext.bind(browser);
+  browser.newPage = async (options) => pin(await newPage({ userAgent: agent, ...options }));
+  browser.newContext = async (options) => pin(await newContext({ userAgent: agent, ...options }));
+  return browser;
+}
+
+function launchChrome() {
+  const executablePath = process.env.OMNIE_E2E_CHROME ?? DEFAULTS[process.platform];
+  if (!executablePath) throw new Error("Set OMNIE_E2E_CHROME to a Chrome or Chromium executable.");
+  return chromium.launch({ executablePath, headless: true });
+}

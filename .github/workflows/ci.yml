@@ -1,0 +1,196 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    # Weekly run even without changes: tests plus dependency audit, Mondays 05:23 UTC.
+    - cron: "23 5 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # PostgreSQL for the database tests (ADR-0005), pinned by digest. Test data only.
+    services:
+      postgres:
+        image: postgres:18.7-alpine@sha256:0115267ab5a509022df9319c77be365cef335adb71556c75f60f5360ee247e71
+        env:
+          POSTGRES_USER: omnie
+          POSTGRES_PASSWORD: omnie
+        # GitHub-hosted runners run the job on the VM, not in a container: the service is reached on localhost.
+        ports:
+          - "5432:5432"
+    env:
+      OMNIE_TEST_DATABASE_URL: postgres://omnie:omnie@localhost:5432/postgres
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.2
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 26
+      - run: bun install --frozen-lockfile
+      - name: Lint and format (Biome)
+        run: bun run lint
+      - name: Typecheck
+        run: bun run typecheck
+      - name: Vendored Connect contract matches its source
+        run: bun run contract:check
+      - name: The Rust contract cases are what zod says today (ADR-0008)
+        run: bun scripts/contract-cases.ts --check
+      - name: The Budgetark parity cases are what the TypeScript parser says today (ADR-0008)
+        run: bun scripts/budgetark-cases.ts --check
+      - name: Tests on Node (Vitest)
+        run: bun run test
+      - name: Same tests on Bun (bun test)
+        run: bun run test:bun
+      - name: API entry point on Bun and on Node
+        run: scripts/smoke-api.sh bun && scripts/smoke-api.sh node
+      - name: Build the web app
+        run: bun run build:web
+      - name: Demo on one origin (web app and workspace API)
+        run: scripts/smoke-demo.sh
+      - name: Wait for PostgreSQL
+        run: bun tests/integration/wait-for-db.ts
+      - name: Database tests on Node (Vitest)
+        run: bun run test:db
+      - name: Same database tests on Bun
+        run: bun run test:db:bun
+      - name: Dependency vulnerability scan
+        run: bun audit
+
+  # The Rust workspace (ADR-0008): crates/. The toolchain is the one rust-toolchain.toml names; rustup and
+  # cargo-deny are pinned release binaries, checked against their SHA-256 before they run.
+  rust:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      CARGO_TERM_COLOR: never
+      RUSTUP_INIT_SHA256: b1c8cb14e30889e7e2999e6b69e62d9e9b9ffc0f4df8180564d306d9680e6c55
+      CARGO_DENY_SHA256: 9f12ed4c49936e09b48bf862b595cde2fe64fcbd9d74dfacac6131ca824c8d5f
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install rustup 1.29.3 and the pinned toolchain
+        run: |
+          curl -sSfL -o /tmp/rustup-init https://static.rust-lang.org/rustup/archive/1.29.3/x86_64-unknown-linux-gnu/rustup-init
+          echo "${RUSTUP_INIT_SHA256}  /tmp/rustup-init" | sha256sum -c -
+          chmod +x /tmp/rustup-init
+          /tmp/rustup-init -y --no-modify-path --profile minimal --default-toolchain none
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+          "$HOME/.cargo/bin/rustup" toolchain install
+          "$HOME/.cargo/bin/rustc" --version
+      - name: Install cargo-deny 0.20.2
+        run: |
+          curl -sSfL -o /tmp/deny.tgz https://github.com/EmbarkStudios/cargo-deny/releases/download/0.20.2/cargo-deny-0.20.2-x86_64-unknown-linux-musl.tar.gz
+          echo "${CARGO_DENY_SHA256}  /tmp/deny.tgz" | sha256sum -c -
+          tar -xzf /tmp/deny.tgz -C /tmp
+          install -m 755 /tmp/cargo-deny-0.20.2-x86_64-unknown-linux-musl/cargo-deny "$HOME/.cargo/bin/cargo-deny"
+      - name: Format (rustfmt)
+        run: cargo fmt --all --check
+      # The desktop shell needs WebKitGTK to compile on Linux: the desktop job checks it.
+      - name: Lint (clippy, warnings are errors)
+        run: cargo clippy --workspace --exclude omnie-desktop --all-targets --locked -- -D warnings
+      - name: Tests
+        run: cargo test --workspace --exclude omnie-desktop --locked
+      - name: Advisories, licences and sources (cargo-deny)
+        run: cargo deny --locked check
+
+  # The desktop app (ADR-0008): its webview build, and its Rust shell, which links against WebKitGTK on Linux.
+  desktop:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      CARGO_TERM_COLOR: never
+      RUSTUP_INIT_SHA256: b1c8cb14e30889e7e2999e6b69e62d9e9b9ffc0f4df8180564d306d9680e6c55
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.2
+      - run: bun install --frozen-lockfile
+      - name: Build the webview
+        run: bun run build:desktop
+      - name: WebKitGTK and the other system libraries Tauri links on Linux
+        run: |
+          SUDO="$(command -v sudo || true)"
+          $SUDO apt-get update -q
+          $SUDO apt-get install -y -q --no-install-recommends libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev libsoup-3.0-dev pkg-config
+      - name: Install rustup 1.29.3 and the pinned toolchain
+        run: |
+          curl -sSfL -o /tmp/rustup-init https://static.rust-lang.org/rustup/archive/1.29.3/x86_64-unknown-linux-gnu/rustup-init
+          echo "${RUSTUP_INIT_SHA256}  /tmp/rustup-init" | sha256sum -c -
+          chmod +x /tmp/rustup-init
+          /tmp/rustup-init -y --no-modify-path --profile minimal --default-toolchain none
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+          "$HOME/.cargo/bin/rustup" toolchain install
+      - name: Lint the desktop shell (clippy, warnings are errors)
+        run: cargo clippy -p omnie-desktop --all-targets --locked -- -D warnings
+      - name: Test the desktop shell
+        run: cargo test -p omnie-desktop --locked
+
+  # The desktop webview's browser checks (apps/desktop/e2e): its pages against a fake backend and invented data, in a
+  # headless Chrome. The browser is the build playwright-core 1.65.2 names (Chrome for Testing 159.0.8154.6), from
+  # Google's Chrome for Testing storage, checked against its SHA-256 before it runs. No secrets, nothing sent anywhere.
+  webview:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      CHROME_VERSION: 159.0.8154.6
+      CHROME_SHA256: 77a6442fd3c8acd3bef9e1067fc26f5ef464277d22f0e8cb58dc3e4077a3e458
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.2
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 26
+      - run: bun install --frozen-lockfile
+      - name: The system libraries headless Chrome needs on Linux (apt, through playwright-core's own list)
+        run: |
+          SUDO="$(command -v sudo || true)"
+          $SUDO apt-get update -q
+          $SUDO apt-get install -y -q --no-install-recommends unzip fonts-liberation
+          ./apps/desktop/node_modules/.bin/playwright-core install-deps chromium-headless-shell
+      - name: Liberation Sans for the app's system font, the nearest to the Mac's in width (apps/desktop/e2e/fonts.conf)
+        run: |
+          mkdir -p "$HOME/.config/fontconfig"
+          cp apps/desktop/e2e/fonts.conf "$HOME/.config/fontconfig/fonts.conf"
+          fc-match system-ui
+      - name: Chrome for Testing's headless shell, checked against its SHA-256
+        run: |
+          curl -sSfL --proto '=https' -o /tmp/chrome.zip "https://storage.googleapis.com/chrome-for-testing-public/${CHROME_VERSION}/linux64/chrome-headless-shell-linux64.zip"
+          echo "${CHROME_SHA256}  /tmp/chrome.zip" | sha256sum -c -
+          unzip -q /tmp/chrome.zip -d /tmp
+      - name: The browser checks against the webview's dev server
+        env:
+          OMNIE_E2E_CHROME: /tmp/chrome-headless-shell-linux64/chrome-headless-shell
+        run: |
+          bun run --cwd apps/desktop dev > /tmp/vite.log 2>&1 &
+          SERVER=$!
+          trap 'kill "$SERVER" 2>/dev/null || true' EXIT
+          for _ in $(seq 1 60); do
+            curl -sf -o /dev/null http://127.0.0.1:4795/ && break
+            sleep 1
+          done
+          curl -sf -o /dev/null http://127.0.0.1:4795/ || { cat /tmp/vite.log; exit 1; }
+          bun run --cwd apps/desktop e2e

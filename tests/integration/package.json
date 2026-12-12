@@ -1,0 +1,16 @@
+{
+  "name": "@omnie/integration-tests",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Tests against a real PostgreSQL: migrations, tenant isolation, immutability, concurrency and the API on stored data.",
+  "dependencies": {
+    "@omnie/api": "workspace:*",
+    "@omnie/connect-client": "workspace:*",
+    "@omnie/contracts": "workspace:*",
+    "@omnie/database": "workspace:*",
+    "@omnie/domain": "workspace:*",
+    "@omnie/finance": "workspace:*",
+    "postgres": "4.1.1"
+  }
+}

@@ -1,0 +1,472 @@
+import { type DesktopUi, fill, formatMoney, formatPercent, type Lang } from "@omnie/localization";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Confirm } from "../components/confirm.tsx";
+import { LINK, PAGE_BODY, PageHead, SELECT } from "../components/page.tsx";
+import { KpiStrip, Panel, QuietButton } from "../components/panel.tsx";
+import { Button } from "../components/ui/button.tsx";
+import { BudgetBar, DrawScope, errorText, Kpi, Money, StatusBadge, sourceNote } from "../components.tsx";
+import { Icon } from "../icons.tsx";
+import { contribution, contributionRatio, originalBudget } from "../lib/contribution.ts";
+import { api, capabilities, type EconomicProject, errorCode, type Figure, type Portfolio, type ProjectRow } from "../lib/ipc.ts";
+import { economicInvoiced } from "../lib/payment-plan.ts";
+import { fixesOf, moreText } from "../lib/to-fix.ts";
+import { unsignedNote } from "../lib/unsigned.ts";
+import { cn } from "../lib/utils.ts";
+import { AskPanel } from "./ask.tsx";
+import { type BudgetEditing, otherProjectNotes } from "./budget-edit.tsx";
+import { ProjectCrew } from "./crew.tsx";
+import { differsToOre, EconomicCosts } from "./economic.tsx";
+import { SectionBar, WhereWeEnd } from "./ending.tsx";
+import { FinancesSection } from "./finances.tsx";
+import { HoursPanel } from "./hours.tsx";
+import { PaymentPlanPanel } from "./payment-plan.tsx";
+import type { Phasing } from "./phase.tsx";
+import { PhasePanel } from "./phase-panel.tsx";
+import { FIX_HEADING, FixPanel } from "./to-fix.tsx";
+import { ToSign } from "./to-sign.tsx";
+
+// Projekt: where one project stands. Its four figures with their sources; then what is left of the budget and
+// what is left to invoice, each large over its bar; then its finances from the Budgetark, by cost type and by
+// month; then where the figures come from.
+
+// A worked-out figure, large, with how it is worked out under it; its bar below, to the øre. Past zero it says
+// so in words ("Over budget med") and shows how far past, rather than a negative amount under "left".
+function Stand({
+  t,
+  lang,
+  title,
+  overTitle,
+  figure,
+  formula,
+  part,
+  whole,
+  bar,
+  extra,
+  wide = false,
+}: {
+  t: DesktopUi;
+  lang: Lang;
+  title: string;
+  overTitle: string;
+  figure: Figure;
+  formula: string;
+  part: Figure;
+  whole: Figure;
+  /** What its bar is (spent, invoiced, the contribution), for drawing it in only once a session. */
+  bar: string;
+  /** A line more under the formula (DB's dækningsgrad). */
+  extra?: string | null;
+  /** Across the row (the dækningsbidrag beneath the two remainders). */
+  wide?: boolean;
+}) {
+  const over = figure.state === "known" && figure.amount.startsWith("-");
+  return (
+    <Panel className={cn("stand flex flex-col px-[22px] pt-5 pb-[22px]", wide && "wide col-span-full")}>
+      <h2 className={cn("stand-title m-0 flex items-center gap-[7px] font-semibold text-[15px]", over ? "neg text-bad" : "text-ink")}>
+        {over ? <Icon name="over" size={16} /> : null}
+        {over ? overTitle : title}
+      </h2>
+      <p
+        className={cn(
+          "stand-value mt-3 mb-1 whitespace-nowrap font-semibold text-[24px] tabular-nums leading-[1.15] tracking-[-0.03em]",
+          over ? "neg text-bad" : "text-ink",
+        )}
+      >
+        {figure.state === "known" ? (
+          <Money lang={lang} amount={over ? figure.amount.slice(1) : figure.amount} />
+        ) : (
+          <span className="missing text-ink-3">–</span>
+        )}
+      </p>
+      {/* Room for two lines in every panel, so the bars beneath line up whether a panel has a line more or not. */}
+      <div className="stand-notes mb-[18px] grid flex-1 content-start text-[13px] text-ink-3">
+        <p className="stand-note m-0">{sourceNote(t, figure, formula)}</p>
+        {extra ? <p className="stand-note m-0">{extra}</p> : null}
+      </div>
+      <BudgetBar t={t} lang={lang} part={part} whole={whole} rest={figure} restLabel="" large showRest={false} exact drawRole={bar} />
+    </Panel>
+  );
+}
+
+function Pairing({ t, row, data, reload }: { t: DesktopUi; row: ProjectRow; data: Portfolio; reload: () => Promise<void> }) {
+  const [choice, setChoice] = useState("");
+  const [taken, setTaken] = useState<{ holder: string | null; connectionId: string; sourceProjectId: string } | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const plan = row.plan;
+  if (!plan) return null;
+  if (data.liveProblem) return <p className="m-0 text-ink-3">{t.project.liveOff}</p>;
+
+  const run = async (action: () => Promise<unknown>) => {
+    try {
+      setError(null);
+      await action();
+      await reload();
+    } catch (e) {
+      setError(errorCode(e));
+    }
+  };
+  const pair = (connectionId: string, sourceProjectId: string, replaces: string | null) =>
+    run(async () => {
+      const outcome = await api.pair(plan.number, connectionId, sourceProjectId, replaces);
+      // The holder comes from the pairings themselves, so it is known even when its Budgetark isn't loaded.
+      if (outcome.outcome === "taken") setTaken({ holder: outcome.holder, connectionId, sourceProjectId });
+      else setTaken(null);
+    });
+
+  return (
+    <div className="pairing mt-3 grid justify-items-start gap-3">
+      {row.economic ? (
+        // Asked once more: one click shouldn't take a project's e-conomic figures away (QA, 2026-12-08).
+        <Confirm
+          trigger={<QuietButton>{t.project.unpair}</QuietButton>}
+          title={t.confirm.unpairTitle}
+          body={fill(t.confirm.unpairBody, {
+            project: `${plan.number} ${plan.name}`,
+            economic: `${row.economic.number} ${row.economic.name}`,
+          })}
+          action={t.project.unpair}
+          cancel={t.confirm.cancel}
+          onConfirm={() => void run(() => api.unpair(plan.number, false))}
+        />
+      ) : (
+        <form
+          className="pair-form flex flex-wrap gap-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            const [connectionId = "", sourceProjectId = ""] = choice.split("\u0000");
+            if (connectionId && sourceProjectId) void pair(connectionId, sourceProjectId, null);
+          }}
+        >
+          <label>
+            <span className="sr-only">{t.project.pairWith}</span>
+            <select className={cn(SELECT, "w-auto min-w-[240px] max-w-full")} value={choice} onChange={(e) => setChoice(e.target.value)}>
+              <option value="">{t.project.choose}</option>
+              {data.unpaired.map((u) => (
+                <option key={`${u.connectionId}/${u.sourceProjectId}`} value={`${u.connectionId}\u0000${u.sourceProjectId}`}>
+                  {u.number} · {u.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <Button type="submit" className="h-9" disabled={!choice}>
+            {t.project.pair}
+          </Button>
+        </form>
+      )}
+      {taken?.holder ? (
+        <p className="banner warning m-0" role="status">
+          {fill(t.project.taken, { number: taken.holder })}{" "}
+          <button type="button" className={LINK} onClick={() => void pair(taken.connectionId, taken.sourceProjectId, taken.holder)}>
+            {t.project.move}
+          </button>
+        </p>
+      ) : taken ? (
+        <p className="banner warning m-0" role="status">
+          {t.project.takenElsewhere}
+        </p>
+      ) : null}
+      {error ? (
+        <p className="banner critical m-0" role="alert">
+          {errorText(t, error)}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+export function ProjectView({
+  t,
+  lang,
+  row,
+  data,
+  loading,
+  reload,
+  parent,
+  back,
+  toCrew,
+  editing,
+  phasing,
+}: {
+  t: DesktopUi;
+  lang: Lang;
+  row: ProjectRow;
+  data: Portfolio;
+  loading: boolean;
+  reload: () => Promise<void>;
+  /** The place the page was opened from, which the breadcrumb leads back to. */
+  parent: string;
+  back: () => void;
+  /** Goes to Bemanding, from the panel saying who is on the project. */
+  toCrew: () => void;
+  /** Budget edits: the cost table's lines can be edited (views/budget-edit.tsx). */
+  editing: BudgetEditing;
+  /** The projects' phases: this one's can be set (views/phase.tsx). */
+  phasing: Phasing;
+}) {
+  const fixes = fixesOf(t, lang, row);
+  const db = contribution(row.plan);
+  const original = originalBudget(row.plan);
+  const dg = contributionRatio(db, original.revenue);
+  const [asking, setAsking] = useState(false);
+  // The last read of Fra e-conomic, for the pairing it was read for: a figure read for an earlier pairing is never
+  // set beside this one's.
+  const pairing = `${row.economic?.connectionId ?? ""}/${row.economic?.sourceProjectId ?? ""}`;
+  const [economicRead, setEconomicRead] = useState<{ pairing: string; read: EconomicProject } | null>(null);
+  const read = economicRead?.pairing === pairing ? economicRead.read : null;
+  // What e-conomic says is invoiced, for Betalingsplan and its export: that read's, else (or where the list was read
+  // since) the project card's (DESK-075).
+  const invoicedInEconomic = economicInvoiced(row, read, {
+    live: data.liveProblem,
+    readAt: data.retrievedAt,
+    invoicesReadable: data.connections.some((c) => c.id === row.economic?.connectionId && c.canReadInvoiced),
+  });
+  /** A note under a key figure from e-conomic's project card, where the read below came to something else. */
+  const cardDiffers = (card: Figure, readAmount: string | null, template: string): string | null => {
+    if (card.state !== "known" || card.source !== "economic" || readAmount === null || read === null) return null;
+    return differsToOre(card.amount, readAmount)
+      ? fill(template, { amount: formatMoney(lang, readAmount, read.currency).replace(/^-/, "−") })
+      : null;
+  };
+  const askButton = useRef<HTMLButtonElement>(null);
+  const label = row.name ? `${row.number} ${row.name}` : row.number;
+  // Opened, the page's heading takes the focus, so the keyboard starts on the page rather than nowhere (the
+  // element that opened it is gone).
+  const heading = useRef<HTMLHeadingElement>(null);
+  const body = useRef<HTMLDivElement>(null);
+  // Opened from a scrolled list or another project, a project's page always starts at its top.
+  useLayoutEffect(() => {
+    window.scrollTo(0, 0);
+  }, []);
+  useEffect(() => {
+    heading.current?.focus({ preventScroll: true });
+  }, []);
+  return (
+    // Asking, the question opens in a drawer over the page (views/ask.tsx), as from the list. Its bars draw in the first
+    // time this project's page is opened in the session, not every time.
+    <DrawScope value={`project ${row.key}`}>
+      <section className={asking ? "view asking" : "view"}>
+        <div className={PAGE_BODY} ref={body}>
+          <nav className="crumbs mb-3 flex min-w-0 items-center gap-1.5 text-[13px]" aria-label={t.app.breadcrumb}>
+            <button
+              type="button"
+              className="crumb cursor-pointer rounded-[6px] border-0 bg-transparent p-0 font-medium text-ink-3 hover:bg-transparent hover:text-ink"
+              onClick={back}
+            >
+              {parent}
+            </button>
+            <span className="crumb-sep flex text-ink-3" aria-hidden="true">
+              <Icon name="forward" size={14} />
+            </span>
+            <span aria-current="page" className="min-w-0 truncate text-ink-2">
+              {row.number} {row.name}
+            </span>
+          </nav>
+          <PageHead
+            title={row.name || row.number}
+            headingRef={heading}
+            beside={<StatusBadge t={t} status={row.status} />}
+            summary={
+              <>
+                {t.columns.number} {row.number}
+                {row.economic
+                  ? ` · ${fill(t.project.economicProject, { number: row.economic.number, company: row.economic.connectionName })}`
+                  : ` · ${t.project.notPaired}`}
+              </>
+            }
+            actions={
+              capabilities.ai ? (
+                <QuietButton ref={askButton} size="default" onClick={() => setAsking((a) => !a)} aria-expanded={asking}>
+                  <Icon name="ask" size={15} />
+                  {t.ai.ask}
+                </QuietButton>
+              ) : undefined
+            }
+          />
+
+          <SectionBar t={t} page={body} />
+
+          {row.plan && fixes.length + row.plan.moreProblems > 0 ? (
+            <FixPanel
+              heading={
+                <h2 id="to-fix" className={FIX_HEADING}>
+                  {t.project.toFix}
+                </h2>
+              }
+              labelledBy="to-fix"
+              fixes={fixes.map((fix) => fix.shown)}
+              more={row.plan.moreProblems > 0 ? moreText(t, fixes.length, row.plan.moreProblems) : null}
+              file={`${t.project.file}: `}
+              fileName={row.plan.file}
+              reread={{ label: t.app.refresh, reading: t.app.reading, busy: loading, run: () => void reload() }}
+            />
+          ) : null}
+
+          {/* Where the project is in its lifecycle, and since when; set here, kept on this computer only. */}
+          {capabilities.editing ? <PhasePanel t={t} lang={lang} row={row} phasing={phasing} /> : null}
+
+          {/* A key figure from e-conomic's project card says so where the last read of its bookings or invoices, below,
+            came to something else: never two "e-conomic" figures that silently disagree. */}
+          <KpiStrip label={t.project.figures}>
+            <Kpi
+              t={t}
+              lang={lang}
+              label={t.columns.revenue}
+              figure={row.revenue}
+              notes={[unsignedNote(t, lang, row.plan, row.revenue), sourceNote(t, row.revenue)].filter((n) => n !== null)}
+            />
+            {/* Edited in Omnie: said so, with the Budgetark's own cost budget under it. */}
+            <Kpi
+              t={t}
+              lang={lang}
+              label={t.columns.costBudget}
+              figure={row.costBudget}
+              notes={[
+                sourceNote(t, row.costBudget),
+                ...(row.costBudget.state === "known" && row.costBudget.source === "omnie" && row.adjusted?.sheetCostBudget.state === "known"
+                  ? [fill(t.adjust.sheet, { amount: formatMoney(lang, row.adjusted.sheetCostBudget.amount, "DKK") })]
+                  : []),
+                // Edits made for another project of the number: not in this figure until kept, and said.
+                ...otherProjectNotes(t, row),
+              ]}
+            />
+            <Kpi
+              t={t}
+              lang={lang}
+              label={t.columns.costToDate}
+              figure={row.costToDate}
+              notes={[sourceNote(t, row.costToDate), cardDiffers(row.costToDate, read?.total ?? null, t.project.bookedSays)].filter(
+                (n) => n !== null,
+              )}
+            />
+            <Kpi
+              t={t}
+              lang={lang}
+              label={t.columns.invoiced}
+              figure={row.invoiced}
+              notes={[sourceNote(t, row.invoiced), cardDiffers(row.invoiced, read?.netInvoiced ?? null, t.project.invoicesSay)].filter(
+                (n) => n !== null,
+              )}
+            />
+          </KpiStrip>
+
+          <WhereWeEnd t={t} lang={lang} row={row} />
+
+          <div className="stands mb-4 grid grid-cols-2 gap-4 @max-[820px]/work:grid-cols-1">
+            <Stand
+              t={t}
+              lang={lang}
+              title={t.columns.budgetLeft}
+              overTitle={t.project.overBudgetBy}
+              figure={row.budgetLeft}
+              formula={t.project.budgetLeftIs}
+              part={row.costToDate}
+              whole={row.costBudget}
+              bar="spent"
+            />
+            <Stand
+              t={t}
+              lang={lang}
+              title={t.columns.leftToInvoice}
+              overTitle={t.project.invoicedBeyondSoldBy}
+              figure={row.leftToInvoice}
+              formula={t.project.leftToInvoiceIs}
+              part={row.invoiced}
+              whole={row.revenue}
+              bar="invoiced"
+            />
+            {/* Dækningsbidrag on the original budget, and dækningsgrad, across the row beneath the two: worked out here,
+              exactly, of Budget PROJEKT's revenue and cost (lib/contribution.ts). */}
+            <Stand
+              t={t}
+              lang={lang}
+              wide
+              title={t.project.contribution}
+              overTitle={t.project.contributionLoss}
+              figure={db}
+              formula={t.project.contributionIs}
+              part={original.cost}
+              whole={original.revenue}
+              bar="contribution"
+              // A negative ratio with the minus sign amounts have (U+2212), not a hyphen; where nothing is sold, why
+              // there is none.
+              extra={
+                db.state !== "known"
+                  ? null
+                  : dg === null
+                    ? t.project.contributionNoRatio
+                    : fill(t.project.contributionRatio, { ratio: formatPercent(lang, dg, 1).replace(/^-/, "−") })
+              }
+            />
+          </div>
+
+          <ToSign t={t} lang={lang} plan={row.plan} />
+
+          {/* The money together (Økonomi, then what e-conomic says), then who is on the job, then where it all comes
+            from: the order the section bar names them in. */}
+          <FinancesSection t={t} lang={lang} row={row} editing={editing} economicInvoiced={invoicedInEconomic} />
+
+          {/* Keyed by the pairing, so figures read for one e-conomic project (or a read still under way) never show
+            under another the project has been paired with since. */}
+          <EconomicCosts
+            key={`${row.economic?.connectionId ?? ""}/${row.economic?.sourceProjectId ?? ""}`}
+            t={t}
+            lang={lang}
+            row={row}
+            data={data}
+            onRead={(got) => setEconomicRead(got ? { pairing, read: got } : null)}
+          />
+
+          {/* The workbook's payment plan and hours (views/payment-plan.tsx, views/hours.tsx): the sheet's invoicing is set
+            beside e-conomic's, the last read of its invoices or else its project card. */}
+          <PaymentPlanPanel t={t} lang={lang} row={row} economic={invoicedInEconomic} />
+          <HoursPanel t={t} lang={lang} row={row} />
+
+          <ProjectCrew t={t} lang={lang} project={row.number} projectKey={row.key} projects={data.projects} open={toCrew} />
+
+          <h2 id="sources-title" className="section-title mt-8 mb-3 scroll-mt-[64px] font-semibold text-[15px] text-ink">
+            {t.project.sources}
+          </h2>
+          <div className="cards grid grid-cols-[repeat(auto-fill,minmax(320px,1fr))] gap-4">
+            <Panel as="article" className="grid content-start gap-1.5 px-5 py-4">
+              <h3 className="m-0 font-semibold text-[14px] text-ink">{t.project.budgetark}</h3>
+              {row.plan ? (
+                <p className="m-0 text-ink-2">
+                  {t.project.file}: <span className="font-mono text-[12.5px] text-ink">{row.plan.file}</span>
+                </p>
+              ) : (
+                <p className="m-0 text-ink-3">{t.project.noBudgetark}</p>
+              )}
+            </Panel>
+            <Panel as="article" className="grid content-start gap-1.5 px-5 py-4">
+              <h3 className="m-0 font-semibold text-[14px] text-ink">{t.project.economic}</h3>
+              {row.economic ? (
+                <>
+                  {/* Under the card's own heading "e-conomic", so not said again. */}
+                  <p className="m-0">
+                    {fill(t.project.economicCard, { number: row.economic.number, company: row.economic.connectionName })}
+                  </p>
+                  <p className="m-0 text-ink-3">{row.economic.byNumber ? t.project.pairedByNumber : t.project.pairedByHand}</p>
+                  {row.economic.closed ? <p className="m-0 text-ink-3">{t.project.closedInEconomic}</p> : null}
+                </>
+              ) : (
+                <p className="m-0 text-ink-3">{t.project.notPaired}</p>
+              )}
+              <Pairing t={t} row={row} data={data} reload={reload} />
+            </Panel>
+          </div>
+        </div>
+        {asking ? (
+          <AskPanel
+            t={t}
+            close={() => {
+              setAsking(false);
+              askButton.current?.focus();
+            }}
+            about={{ key: row.key, label }}
+            edited={(row.adjusted?.applied ?? 0) > 0}
+          />
+        ) : null}
+      </section>
+    </DrawScope>
+  );
+}

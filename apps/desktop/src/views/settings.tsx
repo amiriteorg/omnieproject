@@ -1,0 +1,502 @@
+import { type DesktopUi, fill, type Lang } from "@omnie/localization";
+import { type ReactNode, useEffect, useId, useRef, useState } from "react";
+import type { Loaded } from "../app.tsx";
+import { PageHead } from "../components/page.tsx";
+import { Hook } from "../components/shell/mark.tsx";
+import type { Theme } from "../components/shell/sidebar.tsx";
+import { Badge } from "../components/ui/badge.tsx";
+import { Button } from "../components/ui/button.tsx";
+import { Card, CardContent, CardDescription, CardHeader } from "../components/ui/card.tsx";
+import { Label } from "../components/ui/label.tsx";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../components/ui/select.tsx";
+import { Switch } from "../components/ui/switch.tsx";
+import { UpdatePanel, type Updater } from "../components/update.tsx";
+import { errorText } from "../components.tsx";
+import { Icon, type IconName } from "../icons.tsx";
+import { type AddedFiles, api, capabilities, errorCode, type Settings } from "../lib/ipc.ts";
+import { cn } from "../lib/utils.ts";
+import { AiSettingsBody, useAi } from "./ai-settings.tsx";
+import type { BudgetEditing } from "./budget-edit.tsx";
+import { OrphanEdits } from "./budget-edit-form.tsx";
+import { ConnectEconomic, SetupCode } from "./connect.tsx";
+import { AddFilesButton, WebSourceNotes } from "./web-source.tsx";
+
+// Indstillinger: everything that sets Omnie up on this computer, on one page in five sections. Generelt (language,
+// theme and the automatic check for updates), Omnie Connect (the setup code and connecting e-conomic), Budgetark (the folder), AI (providers, keys,
+// consent and the agents' MCP setup) and Om Omnie (the version and its updates, and where what is kept is kept). Kilder shows what
+// these give; this is where they are set.
+
+export const SECTIONS = ["general", "connect", "budgetark", "ai", "about"] as const;
+export type Section = (typeof SECTIONS)[number];
+
+const sectionId = (s: Section) => `settings-${s}`;
+
+/** One setting: its name and what it does on the left, its control on the right (under it where it's narrow). */
+function Row({ label, hint, htmlFor, children }: { label: string; hint?: string | undefined; htmlFor?: string; children: ReactNode }) {
+  return (
+    <div className="grid gap-3 py-4 first:pt-0 last:pb-0 @2xl:grid-cols-[minmax(0,1fr)_minmax(0,auto)] @2xl:items-center @2xl:gap-8">
+      <div className="grid gap-1">
+        {htmlFor ? (
+          <Label htmlFor={htmlFor} className="text-ink">
+            {label}
+          </Label>
+        ) : (
+          <span className="font-medium text-ink text-sm leading-none">{label}</span>
+        )}
+        {hint ? <p className="m-0 text-[12.5px] text-ink-3">{hint}</p> : null}
+      </div>
+      <div className="min-w-0 @2xl:justify-self-end">{children}</div>
+    </div>
+  );
+}
+
+/** A fact the page states, not one to set: Om Omnie's. */
+function Fact({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="grid gap-1 py-3.5 first:pt-0 last:pb-0 @2xl:grid-cols-[200px_minmax(0,1fr)] @2xl:gap-8">
+      <dt className="text-[13px] text-ink-3">{label}</dt>
+      <dd className="m-0 min-w-0 text-ink">{children}</dd>
+    </div>
+  );
+}
+
+function SettingsSection({
+  section,
+  title,
+  intro,
+  headingRef,
+  children,
+}: {
+  section: Section;
+  title: string;
+  intro: string;
+  headingRef?: (el: HTMLHeadingElement | null) => void;
+  children: ReactNode;
+}) {
+  const headingId = useId();
+  return (
+    <section id={sectionId(section)} aria-labelledby={headingId} className="scroll-mt-6">
+      <Card className="gap-5 py-5 shadow-[var(--shadow)]">
+        <CardHeader className="gap-1.5 px-6">
+          <h2
+            id={headingId}
+            ref={headingRef}
+            tabIndex={-1}
+            className="m-0 font-semibold text-[15px] text-ink tracking-[-0.005em] outline-none"
+          >
+            {title}
+          </h2>
+          <CardDescription className="max-w-[68ch] text-[13px] text-ink-3">{intro}</CardDescription>
+        </CardHeader>
+        <CardContent className="px-6">{children}</CardContent>
+      </Card>
+    </section>
+  );
+}
+
+type Tone = "good" | "warn" | "bad" | "neutral";
+const TONE: Readonly<Record<Tone, string>> = {
+  good: "border-good/35 bg-good/10 text-good",
+  warn: "border-warn/35 bg-warn/10 text-warn",
+  bad: "border-bad/35 bg-bad/10 text-bad",
+  neutral: "border-input text-ink-2",
+};
+
+/** A state in a word, with its icon beside it; its colour only ever says the same again. */
+export function StateBadge({ tone, icon, children }: { tone: Tone; icon: IconName; children: string }) {
+  return (
+    <Badge variant="outline" className={cn("h-6 gap-1.5 px-2.5 text-[12.5px]", TONE[tone])}>
+      <Icon name={icon} size={13} />
+      {children}
+    </Badge>
+  );
+}
+
+/** How Omnie Connect and e-conomic stand, from the last read and the settings, as a word with its icon. */
+export function connectState(
+  t: DesktopUi,
+  loaded: Loaded,
+  settings: Settings | null,
+): { readonly tone: Tone; readonly icon: IconName; readonly word: string } | null {
+  const data = loaded.data;
+  const live = data?.liveProblem ?? settings?.liveProblem ?? null;
+  if (live === "not-configured") return { tone: "warn", icon: "attention", word: t.settings.notSetUp };
+  if (live) return { tone: "bad", icon: "over", word: t.settings.cantUse };
+  if (!data) return null;
+  if (data.readProblem) return { tone: "warn", icon: "notRead", word: t.sources.economicNotRead };
+  if (data.connections.length === 0) return { tone: "neutral", icon: "unpaired", word: t.sources.economicNotConnected };
+  if (data.connections.some((c) => c.problem !== null)) return { tone: "warn", icon: "attention", word: t.sources.economicNeedsCare };
+  return { tone: "good", icon: "onTrack", word: t.sources.economicConnected };
+}
+
+const NAV: ReadonlyArray<readonly [Section, IconName | "hook"]> = [
+  ["general", "settings"],
+  ["connect", "sources"],
+  ["budgetark", "folder"],
+  ...(capabilities.ai ? ([["ai", "ask"]] as const) : []),
+  ["about", "hook"],
+];
+
+export function SettingsView({
+  t,
+  loaded,
+  lang,
+  setLang,
+  theme,
+  setTheme,
+  section,
+  toSources,
+  editing,
+  updater,
+}: {
+  t: DesktopUi;
+  loaded: Loaded;
+  /** Budget edits: those for projects not found now are listed under Budgetark, to be removed. */
+  editing: BudgetEditing;
+  lang: Lang;
+  setLang: (lang: Lang) => void;
+  theme: Theme;
+  setTheme: (theme: Theme) => void;
+  /** The section to open on, when a link led here; otherwise the page's top. */
+  section?: Section | undefined;
+  toSources: () => void;
+  updater: Updater;
+}) {
+  const ai = useAi();
+  const [settings, setSettings] = useState<Settings | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  // The web build: how many files the last adding refused, and a count that makes its notes read again.
+  const [refused, setRefused] = useState<AddedFiles["refused"]>([]);
+  const [webVersion, setWebVersion] = useState(0);
+  // Said here, not in the form: once set up, the form it was used in closes, and the word that it is set up stays a
+  // few seconds, until the setup is opened again or the page is left (QA, 2026-12-08).
+  const [setUp, setSetUp] = useState(false);
+  const [again, setAgain] = useState(false);
+  useEffect(() => {
+    if (!setUp) return;
+    const done = setTimeout(() => setSetUp(false), 6000);
+    return () => clearTimeout(done);
+  }, [setUp]);
+  const setupDone = async () => {
+    setAgain(false);
+    setSetUp(true);
+    await refresh();
+  };
+  const [at, setAt] = useState<Section>(section ?? "general");
+  const headings = useRef(new Map<Section, HTMLHeadingElement>());
+  const ids = { lang: useId(), theme: useId(), updates: useId() };
+  const data = loaded.data;
+
+  useEffect(() => {
+    api.settings().then(setSettings, (e: unknown) => setError(errorCode(e)));
+  }, []);
+
+  // Led here to a section: the page opens on it, and the keyboard starts on its heading.
+  useEffect(() => {
+    if (!section) return;
+    const heading = headings.current.get(section);
+    heading?.scrollIntoView({ block: "start" });
+    heading?.focus({ preventScroll: true });
+    setAt(section);
+  }, [section]);
+
+  const go = (to: Section) => {
+    const heading = headings.current.get(to);
+    heading?.scrollIntoView({ block: "start", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+    heading?.focus({ preventScroll: true });
+    setAt(to);
+  };
+
+  const refresh = async () => {
+    setSettings(await api.settings());
+    await loaded.reload();
+    setWebVersion((v) => v + 1);
+  };
+  const act = async (action: () => Promise<unknown>) => {
+    try {
+      setError(null);
+      await action();
+      await refresh();
+    } catch (e) {
+      setError(errorCode(e));
+    }
+  };
+
+  const live = data?.liveProblem ?? settings?.liveProblem ?? null;
+  const folder = data?.budgetFolder ?? settings?.budgetFolder ?? null;
+  const connections = data?.connections ?? [];
+  const healthy = connections.length > 0 && connections.every((c) => c.problem === null);
+  const state = connectState(t, loaded, settings);
+  const fileProblems = data?.files.problems.length ?? 0;
+  const keep = (s: Section) => (el: HTMLHeadingElement | null) => {
+    if (el) headings.current.set(s, el);
+    else headings.current.delete(s);
+  };
+  const title: Readonly<Record<Section, string>> = {
+    general: t.settings.general,
+    connect: t.sources.connect,
+    budgetark: t.settings.budgetark,
+    ai: t.settings.ai,
+    about: t.settings.about,
+  };
+
+  return (
+    <section className="view settings-view">
+      <PageHead title={t.app.settings} summary={t.settings.summary} />
+      {error ? (
+        <p className="banner critical" role="alert">
+          {errorText(t, error)}
+        </p>
+      ) : null}
+      <div className="grid items-start gap-6 @3xl:grid-cols-[176px_minmax(0,1fr)]">
+        <nav aria-label={t.settings.sections} className="@3xl:sticky @3xl:top-6">
+          <ul className="m-0 flex list-none flex-wrap gap-1 p-0 @3xl:grid">
+            {NAV.map(([s, icon]) => (
+              <li key={s}>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  aria-current={at === s ? "location" : undefined}
+                  onClick={() => go(s)}
+                  className={cn(
+                    "group/sec relative h-8 w-full justify-start gap-2.5 px-2.5 font-normal text-ink-2 hover:bg-hover hover:text-ink dark:hover:bg-hover",
+                    "aria-[current=location]:bg-surface-2 aria-[current=location]:font-medium aria-[current=location]:text-ink aria-[current=location]:shadow-[inset_0_0_0_1px_var(--line-strong)] [[data-theme=light]_&]:aria-[current=location]:bg-surface",
+                    "forced-colors:aria-[current=location]:not-focus-visible:-outline-offset-1 forced-colors:aria-[current=location]:not-focus-visible:outline-1 forced-colors:aria-[current=location]:not-focus-visible:outline-[CanvasText] forced-colors:aria-[current=location]:not-focus-visible:outline-solid",
+                  )}
+                >
+                  {icon === "hook" ? <Hook /> : <Icon name={icon} />}
+                  {title[s]}
+                </Button>
+              </li>
+            ))}
+          </ul>
+        </nav>
+
+        <div className="grid min-w-0 max-w-[860px] gap-5">
+          <SettingsSection section="general" title={title.general} intro={t.settings.generalIntro} headingRef={keep("general")}>
+            <div className="divide-y divide-border">
+              <Row label={t.app.language} hint={t.settings.languageHint} htmlFor={ids.lang}>
+                <Select value={lang} onValueChange={(v) => setLang(v === "en" ? "en" : "da")}>
+                  <SelectTrigger id={ids.lang} className="w-44">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="da" lang="da">
+                      {t.settings.languages.da}
+                    </SelectItem>
+                    <SelectItem value="en" lang="en">
+                      {t.settings.languages.en}
+                    </SelectItem>
+                  </SelectContent>
+                </Select>
+              </Row>
+              <Row label={t.app.appearance} hint={t.settings.appearanceHint} htmlFor={ids.theme}>
+                <Select value={theme} onValueChange={(v) => setTheme(v === "light" ? "light" : "dark")}>
+                  <SelectTrigger id={ids.theme} className="w-44">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="dark">
+                      <Icon name="moon" />
+                      {t.app.dark}
+                    </SelectItem>
+                    <SelectItem value="light">
+                      <Icon name="sun" />
+                      {t.app.light}
+                    </SelectItem>
+                  </SelectContent>
+                </Select>
+              </Row>
+              {capabilities.update ? (
+                <Row label={t.update.auto} hint={t.update.autoHint} htmlFor={ids.updates}>
+                  <Switch id={ids.updates} checked={updater.auto} onCheckedChange={updater.setAuto} />
+                </Row>
+              ) : null}
+            </div>
+          </SettingsSection>
+
+          <SettingsSection section="connect" title={title.connect} intro={t.sources.connectIntro} headingRef={keep("connect")}>
+            <div className="grid gap-5">
+              <Row label={t.settings.status}>
+                {state ? (
+                  <StateBadge tone={state.tone} icon={state.icon}>
+                    {state.word}
+                  </StateBadge>
+                ) : null}
+              </Row>
+              {live ? (
+                <p className="banner warning m-0" role="status">
+                  {t.liveProblem[live] ?? t.sources.economicNotRead}
+                </p>
+              ) : null}
+              {setUp ? (
+                <p className="banner ok m-0" role="status">
+                  {t.sources.setupDone}
+                </p>
+              ) : null}
+              {/* Setting up Connect and connecting e-conomic are the desktop's until the web version has them (ADR-0009 W5). */}
+              {capabilities.connect ? (
+                <>
+                  {/* Not set up yet: the code is the way in, right here. Set up: a new code waits behind its button. */}
+                  {live === "not-configured" ? (
+                    <SetupCode t={t} done={setupDone} />
+                  ) : settings ? (
+                    <details
+                      className="more m-0"
+                      open={again}
+                      onToggle={(e) => {
+                        const open = e.currentTarget.open;
+                        setAgain(open);
+                        if (open) setSetUp(false);
+                      }}
+                    >
+                      <summary>{t.sources.setupAgain}</summary>
+                      <div className="pt-3">
+                        <SetupCode t={t} done={setupDone} />
+                      </div>
+                    </details>
+                  ) : null}
+                  <div className="border-border border-t pt-5">
+                    {/* Until the list has been read, whether e-conomic is connected isn't known: connecting isn't offered as
+                    the thing to do before it is (QA, 2026-12-08). */}
+                    {!data ? (
+                      loaded.loading ? (
+                        <p role="status" className="m-0 flex items-center gap-2 text-ink-3">
+                          <Hook className="size-4 motion-safe:animate-spin" />
+                          {t.app.reading}
+                        </p>
+                      ) : (
+                        // The read failed: still unknown, but connecting stays possible, as it was in Kilder (review of
+                        // #100). Not the main action, as it may well be connected already.
+                        <div className="grid gap-3">
+                          <p className="m-0 text-ink-3">{t.settings.unknownUntilRead}</p>
+                          <ConnectEconomic
+                            t={t}
+                            disabled={live !== null}
+                            connected
+                            savedName={settings?.organizationName ?? null}
+                            reload={loaded.reload}
+                          />
+                        </div>
+                      )
+                    ) : healthy ? (
+                      <details className="more m-0">
+                        <summary>{t.sources.connectAnother}</summary>
+                        <div className="pt-3">
+                          <ConnectEconomic
+                            t={t}
+                            disabled={live !== null}
+                            connected
+                            savedName={settings?.organizationName ?? null}
+                            reload={loaded.reload}
+                          />
+                        </div>
+                      </details>
+                    ) : (
+                      <ConnectEconomic
+                        t={t}
+                        disabled={live !== null}
+                        // Connected but not read this time: connecting again isn't the answer, so it isn't the main action.
+                        connected={Boolean(data?.readProblem)}
+                        savedName={settings?.organizationName ?? null}
+                        reload={loaded.reload}
+                      />
+                    )}
+                  </div>
+                </>
+              ) : null}
+              {data?.readProblem ? (
+                <p className="banner warning m-0" role="status">
+                  {t.readProblem[data.readProblem] ?? t.sources.economicNotRead}
+                </p>
+              ) : null}
+            </div>
+          </SettingsSection>
+
+          <SettingsSection section="budgetark" title={title.budgetark} intro={t.sources.folderIntro} headingRef={keep("budgetark")}>
+            <div className="grid gap-4">
+              <Row
+                label={t.settings.folderNow}
+                hint={
+                  data && folder
+                    ? data.files.read === 1
+                      ? t.sources.filesReadOne
+                      : fill(t.sources.filesRead, { count: data.files.read })
+                    : undefined
+                }
+              >
+                <div className="flex flex-wrap items-center gap-3 @2xl:justify-end">
+                  {folder ? (
+                    <span className="break-all font-mono text-[12.5px] text-ink-2">{folder}</span>
+                  ) : (
+                    <span className="text-ink-3">{t.sources.noFolder}</span>
+                  )}
+                  {capabilities.folderPicker ? (
+                    <Button type="button" variant={folder ? "outline" : "default"} onClick={() => void act(api.chooseBudgetFolder)}>
+                      <Icon name="folder" />
+                      {folder ? t.sources.changeFolder : t.sources.chooseFolder}
+                    </Button>
+                  ) : null}
+                  <AddFilesButton
+                    label={folder ? t.web.addMore : t.web.addFiles}
+                    variant={folder || capabilities.folderPicker ? "outline" : "default"}
+                    onFiles={(files) =>
+                      void act(async () => {
+                        setRefused((await api.addBudgetFiles(files)).refused);
+                      })
+                    }
+                  />
+                </div>
+              </Row>
+              <WebSourceNotes t={t} version={webVersion} refused={refused} onAllow={() => void act(api.allowBudgetFolder)} />
+              <OrphanEdits t={t} lang={lang} portfolio={data ?? null} editing={editing} />
+              {fileProblems > 0 ? (
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-border bg-surface-2/50 px-3.5 py-2.5 text-[13px]">
+                  <Icon name="noBudgetark" size={15} className="text-warn" />
+                  <span className="text-ink">
+                    {fileProblems === 1 ? t.sources.oneFileProblem : fill(t.sources.manyFileProblems, { count: fileProblems })}
+                  </span>
+                  <span className="text-ink-3">{t.settings.filesProblem}</span>
+                  <Button
+                    type="button"
+                    variant="link"
+                    size="sm"
+                    className="ml-auto h-auto p-0 has-[>svg]:px-0 text-ink-2 hover:text-ink"
+                    onClick={toSources}
+                  >
+                    {t.settings.toSources}
+                    <Icon name="forward" />
+                  </Button>
+                </div>
+              ) : null}
+            </div>
+          </SettingsSection>
+
+          {capabilities.ai ? (
+            <SettingsSection section="ai" title={title.ai} intro={t.ai.intro} headingRef={keep("ai")}>
+              <AiSettingsBody t={t} ai={ai} />
+            </SettingsSection>
+          ) : null}
+
+          <SettingsSection section="about" title={title.about} intro={t.settings.aboutIntro} headingRef={keep("about")}>
+            <dl className="m-0 divide-y divide-border">
+              <Fact label={t.settings.version}>{fill(t.settings.versionValue, { version: __OMNIE_VERSION__ })}</Fact>
+              {capabilities.update ? (
+                <Fact label={t.update.title}>
+                  <UpdatePanel t={t} lang={lang} updater={updater} />
+                </Fact>
+              ) : null}
+              <Fact label={t.sources.settingsFolder}>
+                {settings ? <span className="break-all font-mono text-[12.5px] text-ink-2">{settings.connectDir}</span> : t.app.reading}
+                <p className="mt-1 mb-0 text-[12.5px] text-ink-3">{t.settings.connectFolderHint}</p>
+              </Fact>
+              <Fact label={t.settings.appData}>{t.settings.appDataValue}</Fact>
+              <Fact label={t.settings.crewPlan}>{t.settings.crewPlanValue}</Fact>
+              <Fact label={t.settings.economicData}>{t.settings.economicDataValue}</Fact>
+            </dl>
+          </SettingsSection>
+        </div>
+      </div>
+    </section>
+  );
+}

@@ -1,0 +1,383 @@
+import { DEFAULT_LANG, type Lang, loadDesktopUi, loadedDesktopUi, readyDesktopUi } from "@omnie/localization";
+import { Suspense, startTransition, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { LoadBoundary, LoadFailed } from "./components/load-boundary.tsx";
+import { LINK } from "./components/page.tsx";
+import { type Place, Sidebar, type Theme } from "./components/shell/sidebar.tsx";
+import { TooltipProvider } from "./components/ui/tooltip.tsx";
+import { useUpdater } from "./components/update.tsx";
+import { errorText, withoutTryAgain } from "./components.tsx";
+import { adjustPortfolio } from "./lib/adjust.ts";
+import { api, capabilities, errorCode, isRecordFile, onExternalChange, type Portfolio } from "./lib/ipc.ts";
+import { keyAction } from "./lib/keys.ts";
+import { createLangChooser, hasStoredLang, rememberLang, startedWithoutStoredLang, storedLang } from "./lib/lang.ts";
+import { MAC } from "./lib/platform.ts";
+import { recall, remember } from "./lib/remember.ts";
+import { sheetsToFix } from "./lib/to-fix.ts";
+import { useBudgetEdits } from "./views/budget-edit.tsx";
+import { CrewView, ProjectView, SettingsView, SourcesView, TimelineView, ToFixView, warm, warmWhenIdle } from "./views/lazy.ts";
+import { Palette } from "./views/palette.tsx";
+import { usePhases } from "./views/phase.tsx";
+import { ProjectsView } from "./views/projects.tsx";
+import type { Section } from "./views/settings.tsx";
+
+// The places (ADR-0008 decision 9, amended): the list, the timeline, what to fix, the crew plan, one project, the
+// sources, and the settings.
+
+/** The places a project's page is opened from, and goes back to. */
+type ListPlace = "projects" | "timeline" | "toFix" | "crew";
+type View =
+  | { readonly kind: Exclude<Place, "settings"> }
+  | { readonly kind: "settings"; readonly section?: Section | undefined }
+  | { readonly kind: "project"; readonly key: string; readonly from: ListPlace };
+
+const PLACE_KEY = "omnie.place";
+/** ⌘1–⌘5, in the sidebar's order. Indstillinger is ⌘, instead, as a Mac app's settings are. */
+// Bemanding edits the crew plan, which the web version can't keep yet: without `editing` it is not a place, and the
+// places after it count one less.
+const PLACES = (
+  capabilities.editing ? ["projects", "timeline", "toFix", "crew", "sources"] : ["projects", "timeline", "toFix", "sources"]
+) as readonly Place[];
+const REMEMBERED: readonly Place[] = [...PLACES, "settings"];
+// The theme the person chose, and only that: written when they pick one, never just for opening the app. (Versions
+// before the glass world wrote "omnie.theme" on every start, so a stored "dark" there was no choice; it is not read.)
+// public/theme.js reads the same key to set the theme before the first paint.
+const THEME_KEY = "omnie.theme.chosen";
+
+// Light by default, as the icon is; dark is the same glass at night, remembered once chosen.
+
+function storedTheme(): Theme {
+  try {
+    return localStorage.getItem(THEME_KEY) === "dark" ? "dark" : "light";
+  } catch {
+    return "light";
+  }
+}
+
+export interface Loaded {
+  readonly data: Portfolio | null;
+  readonly error: string | null;
+  readonly loading: boolean;
+  readonly reload: () => Promise<void>;
+}
+
+// Opening the list is what reads e-conomic (ADR-0002): once on start, then when the person asks.
+function usePortfolio(): Loaded {
+  const [data, setData] = useState<Portfolio | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+  const reload = useCallback(async () => {
+    setLoading(true);
+    try {
+      setData(await api.portfolio());
+      setError(null);
+    } catch (e) {
+      setError(errorCode(e));
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+  useEffect(() => {
+    void reload();
+  }, [reload]);
+  // The web build: another tab of this person changed a file, so the list is read again (ADR-0009 decision 3). A change to
+  // budget edits, phases or the crew plan is for their own views, which read them again; the list is made of the Budgetarks.
+  useEffect(() => onExternalChange((file) => (isRecordFile(file) ? undefined : void reload())), [reload]);
+  return { data, error, loading, reload };
+}
+
+/**
+ * Gone to another place by a key, Gå til, or a button on the page, the keyboard starts on its heading, which is said; not
+ * if the person is on a control outside the page (a place in the sidebar they pressed), which keeps it. It sits beside the
+ * view inside its Suspense boundary, so its effect runs once the view (a lazy chunk, views/lazy.ts) is there to have a
+ * heading.
+ */
+function Landed({ shown }: { shown: string | null }) {
+  useEffect(() => {
+    if (shown === null || shown.startsWith("settings:")) return;
+    const at = document.activeElement;
+    const main = document.querySelector("main");
+    if (at && at !== document.body && !main?.contains(at)) return;
+    document.querySelector<HTMLElement>("main h1")?.focus({ preventScroll: true });
+  }, [shown]);
+  return null;
+}
+
+/** The view area while a view's chunk loads (a place is changed in a transition, so this shows only where there is no view
+ * to keep, the first time the app opens on a lazy place): a box as tall as the page, so nothing around it moves (CLS),
+ * and the shell stays as it is. It says so to a screen reader. */
+function Loading({ text }: { text: string }) {
+  return (
+    <div className="view-loading min-h-[70vh]" role="status">
+      <span className="sr-only">{text}</span>
+    </div>
+  );
+}
+
+export function App() {
+  // The stored language, which main.tsx has loaded before the first render; Danish, which the app carries, if it couldn't be.
+  const [lang, setLang] = useState<Lang>(() => {
+    const stored = storedLang();
+    return loadedDesktopUi(stored) ? stored : DEFAULT_LANG;
+  });
+  // A language is chosen once its catalogue is here (English is loaded on demand), so the interface changes in one render,
+  // with no reload; two choices in a row end on the later one. A catalogue that can't load leaves the language as it is.
+  // A catalogue that can't load leaves the language as it is, with a message (LoadFailed) and a button to reload.
+  const [langFailed, setLangFailed] = useState(startedWithoutStoredLang);
+  const chooseLang = useMemo(
+    () =>
+      createLangChooser(
+        loadDesktopUi,
+        (next) => {
+          setLang(next);
+          setLangFailed(false);
+          rememberLang(next);
+        },
+        () => setLangFailed(true),
+      ),
+    [],
+  );
+  const [theme, setTheme] = useState<Theme>(storedTheme);
+  // It opens where it was left: the place, never a project (whose number isn't kept).
+  const [view, setViewNow] = useState<View>(() => ({ kind: recall(PLACE_KEY, REMEMBERED, "projects") }));
+  // A place is changed in a transition: the view before stays until the next one (a lazy chunk, views/lazy.ts) is ready,
+  // so opening one for the first time shows no empty box.
+  const setView = useCallback((next: View) => startTransition(() => setViewNow(next)), []);
+  // "Gå til", open or not: ⌘K (Ctrl K off a Mac) opens it, and closes it again.
+  const [going, setGoing] = useState(false);
+  // The app's keys (lib/keys.ts): ⌘K Gå til, ⌘1–⌘5 the places, ⌘, Indstillinger, ⌘F the list's search, or Gå til
+  // where there is none.
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      const action = keyAction(e, MAC, PLACES.length);
+      if (!action) return;
+      e.preventDefault();
+      if (action.kind === "goto") {
+        setGoing((g) => !g);
+      } else if (action.kind === "place") {
+        const to = PLACES[action.index];
+        setGoing(false);
+        if (to) setView({ kind: to });
+      } else if (action.kind === "settings") {
+        setGoing(false);
+        setView({ kind: "settings" });
+      } else {
+        const search = document.querySelector<HTMLInputElement>('.view-actions input[type="search"]');
+        // A view hidden while the next one loads has a search no one can see: Gå til opens instead.
+        if (!(search?.checkVisibility?.() ?? !!search?.offsetParent)) {
+          setGoing(true);
+          return;
+        }
+        const find = () => {
+          search.focus();
+          search.select();
+        };
+        // From Gå til, the dialog closes first: the page behind it takes no focus while it is open.
+        if (document.querySelector<HTMLDialogElement>("dialog.palette")?.open) {
+          setGoing(false);
+          setTimeout(find);
+        } else {
+          find();
+        }
+      }
+    };
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  }, [setView]);
+  useEffect(() => warmWhenIdle(), []);
+  const read = usePortfolio();
+  // Budget edits made in Omnie (budget_edits.rs), applied to the portfolio every place shows (lib/adjust.ts): its lines,
+  // totals, forecasts, Penge pr. uge and exports all use them. The AI and MCP read the Budgetarks' own figures in Rust.
+  const editing = useBudgetEdits();
+  const adjusted = useMemo(() => (read.data ? adjustPortfolio(read.data, editing.edits) : null), [read.data, editing.edits]);
+  const loaded: Loaded = useMemo(
+    () => ({ data: adjusted, error: read.error, loading: read.loading, reload: read.reload }),
+    [adjusted, read.error, read.loading, read.reload],
+  );
+  // The projects' phases (phases.rs): kept on this computer only and shown by the webview alone, never sent anywhere.
+  const phasing = usePhases();
+  // Updates: a quiet check at launch, at most once a day (components/update.tsx).
+  const updater = useUpdater();
+  const t = readyDesktopUi(lang);
+
+  useEffect(() => {
+    document.documentElement.lang = lang;
+    if (!hasStoredLang()) rememberLang(lang);
+  }, [lang]);
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+  }, [theme]);
+  const chooseTheme = useCallback((next: Theme) => {
+    setTheme(next);
+    try {
+      localStorage.setItem(THEME_KEY, next);
+    } catch {}
+  }, []);
+
+  // The view before this one: the list, come back to from a project opened from it, opens where it was scrolled to.
+  const before = useRef<View>(view);
+  const returning = before.current.kind === "project" && before.current.from === "projects" && view.kind === "projects";
+  useEffect(() => {
+    before.current = view;
+  }, [view]);
+  const project = view.kind === "project" ? loaded.data?.projects.find((p) => p.key === view.key) : undefined;
+  // A project gone from a new read leaves its page for the place it was opened from, so it can't reopen by itself
+  // when a later read brings it back.
+  useEffect(() => {
+    if (view.kind === "project" && loaded.data && !project) setView({ kind: view.from });
+  }, [view, loaded.data, project, setView]);
+  // The place in the sidebar that is current: a project's page belongs to the place it was opened from.
+  const place: Place = view.kind === "project" ? view.from : view.kind;
+  // A list place, for a project opened from Gå til over a place that isn't one.
+  const listPlace: ListPlace = place === "sources" || place === "settings" ? "projects" : place;
+  useEffect(() => {
+    remember(PLACE_KEY, place);
+  }, [place]);
+  // What the heading focus below is keyed on: the place, or the settings' section.
+  const shown = view.kind === "project" ? null : view.kind === "settings" && view.section ? `settings:${view.section}` : view.kind;
+  const problem = loaded.data?.liveProblem
+    ? (t.liveProblem[loaded.data.liveProblem] ?? t.sources.economicNotRead)
+    : loaded.data?.readProblem
+      ? (t.readProblem[loaded.data.readProblem] ?? t.sources.economicNotRead)
+      : null;
+  // How many Budgetarks have something to fix, beside Til rettelse.
+  const toFix = useMemo(() => sheetsToFix(t, lang, loaded.data?.projects ?? []).length, [t, lang, loaded.data]);
+
+  const go = (to: Place, section?: Section) => setView(to === "settings" ? { kind: "settings", section } : { kind: to });
+
+  return (
+    <TooltipProvider delayDuration={400}>
+      <div className="app grid min-h-screen grid-cols-[232px_minmax(0,1fr)] max-[1080px]:grid-cols-[200px_minmax(0,1fr)]">
+        <Sidebar
+          t={t}
+          lang={lang}
+          setLang={chooseLang}
+          theme={theme}
+          setTheme={chooseTheme}
+          place={place}
+          go={go}
+          loaded={loaded}
+          toFix={toFix}
+          openPalette={() => setGoing(true)}
+          warm={warm}
+          updater={updater}
+        />
+        {/* The work area: a size container ("work"), its padding 28/32px, 24/22px under 1080px. */}
+        <main className="main @container/work min-w-0 max-w-[1480px] px-[32px] pt-[28px] pb-[56px] max-[1080px]:px-[22px] max-[1080px]:pt-[24px] max-[1080px]:pb-[48px]">
+          {langFailed ? <LoadFailed t={t} /> : null}
+          {loaded.error ? (
+            <p className="banner critical" role="alert">
+              {withoutTryAgain(errorText(t, loaded.error), t.app.tryAgain)}{" "}
+              <button type="button" className={LINK} onClick={() => void loaded.reload()}>
+                {t.app.tryAgain}
+              </button>
+            </p>
+          ) : null}
+          {/* What keeps e-conomic or Connect from being read is said on every place, whichever the app opened on;
+            Kilder and Indstillinger say it where it is seen and set right instead. */}
+          {problem && view.kind !== "sources" && view.kind !== "settings" ? (
+            <p className="banner warning" role="status">
+              {problem}
+            </p>
+          ) : null}
+          {/* Edits that can't be read: the sheets' own figures are shown, and said to be. */}
+          {editing.problem ? (
+            <p className="banner warning" role="status">
+              {t.adjust.unreadableBanner}
+            </p>
+          ) : null}
+          {/* Phases that can't be read: none is shown or guessed, and the file is left as it is. */}
+          {phasing.problem ? (
+            <p className="banner warning" role="status">
+              {t.phases.unreadableBanner}
+            </p>
+          ) : null}
+          <LoadBoundary t={t} resetKey={JSON.stringify(view)} reloads>
+            <Suspense fallback={<Loading text={t.app.loading} />}>
+              {view.kind === "settings" ? (
+                <SettingsView
+                  t={t}
+                  loaded={loaded}
+                  lang={lang}
+                  setLang={chooseLang}
+                  theme={theme}
+                  setTheme={chooseTheme}
+                  section={view.section}
+                  toSources={() => go("sources")}
+                  editing={editing}
+                  updater={updater}
+                />
+              ) : view.kind === "sources" ? (
+                <SourcesView t={t} loaded={loaded} toSettings={(section) => go("settings", section)} />
+              ) : view.kind === "project" && project && loaded.data ? (
+                <ProjectView
+                  // A page per project: going to another one (Gå til, a re-read) starts it afresh, its question and
+                  // preview included, never one about the project before under the new one's name.
+                  key={project.key}
+                  t={t}
+                  lang={lang}
+                  row={project}
+                  data={loaded.data}
+                  loading={loaded.loading}
+                  reload={loaded.reload}
+                  parent={
+                    view.from === "timeline"
+                      ? t.app.timeline
+                      : view.from === "toFix"
+                        ? t.app.toFix
+                        : view.from === "crew"
+                          ? t.app.crew
+                          : t.app.projects
+                  }
+                  back={() => setView({ kind: view.from })}
+                  toCrew={() => setView({ kind: "crew" })}
+                  editing={editing}
+                  phasing={phasing}
+                />
+              ) : place === "crew" ? (
+                <CrewView t={t} lang={lang} loaded={loaded} open={(key) => setView({ kind: "project", key, from: "crew" })} />
+              ) : place === "toFix" ? (
+                <ToFixView
+                  t={t}
+                  lang={lang}
+                  loaded={loaded}
+                  open={(key) => setView({ kind: "project", key, from: "toFix" })}
+                  toSources={() => go("sources")}
+                />
+              ) : place === "timeline" ? (
+                <TimelineView
+                  t={t}
+                  lang={lang}
+                  loaded={loaded}
+                  open={(key) => setView({ kind: "project", key, from: "timeline" })}
+                  phasing={phasing}
+                />
+              ) : (
+                <ProjectsView
+                  t={t}
+                  lang={lang}
+                  loaded={loaded}
+                  open={(key) => setView({ kind: "project", key, from: "projects" })}
+                  toSettings={(section) => go("settings", section)}
+                  toSources={() => go("sources")}
+                  returning={returning}
+                  phasing={phasing}
+                />
+              )}
+              <Landed shown={shown} />
+            </Suspense>
+          </LoadBoundary>
+        </main>
+        <Palette
+          t={t}
+          open={going}
+          projects={loaded.data?.projects ?? []}
+          onClose={() => setGoing(false)}
+          onPlace={(to) => go(to)}
+          // A project opened from here belongs to the place it was opened over, as one opened from there does.
+          onProject={(key) => setView({ kind: "project", key, from: listPlace })}
+        />
+      </div>
+    </TooltipProvider>
+  );
+}

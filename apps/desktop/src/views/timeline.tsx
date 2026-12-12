@@ -1,0 +1,478 @@
+import { type DesktopUi, fill, formatMonth, type Lang, LOCALES } from "@omnie/localization";
+import { type CSSProperties, useLayoutEffect, useMemo, useRef, useState } from "react";
+import type { Loaded } from "../app.tsx";
+import { CHIP, EMPTY, PAGE_BODY, PageHead } from "../components/page.tsx";
+import { ChartKey, PANEL_FOOT, Panel, PRESSED, QuietButton } from "../components/panel.tsx";
+import { ExportButton, STATUS_ICON, STATUS_TONE } from "../components.tsx";
+import { Icon } from "../icons.tsx";
+import { timelineReport } from "../lib/export.ts";
+import { currentMonth, recorded } from "../lib/finances.ts";
+import type { ProjectRow } from "../lib/ipc.ts";
+import { currentPhase, type Phase, phaseName } from "../lib/phases.ts";
+import { onSpan, type PortfolioMonths, portfolioMonths } from "../lib/portfolio-months.ts";
+import { recall, remember } from "../lib/remember.ts";
+import {
+  LABEL_ROOM,
+  monthAt,
+  monthIndex,
+  monthLabels,
+  spaced,
+  type Timeline,
+  type TimelineRow,
+  timelineOf,
+  underWay,
+} from "../lib/timeline.ts";
+import { cn } from "../lib/utils.ts";
+import { MonthsPanel } from "./finances.tsx";
+import { exportPhaseOf, type Phasing } from "./phase.tsx";
+
+// Tidslinje: every project over the months its Budgetark has columns for, earliest start first, the months
+// that record figures filled in, and a line at this month. A row opens its project. Read from the sheets only.
+
+const UNDER_WAY_KEY = "omnie.underWayOnly";
+
+function rowLabel(t: DesktopUi, lang: Lang, row: TimelineRow, phase: Phase | null): string {
+  const p = row.row;
+  const named = p.name ? `${p.number} ${p.name}` : p.number;
+  // The phase straight after the project, as it is seen (under the name), so the words seen begin the row's name
+  // (WCAG 2.5.3, label in name).
+  const project = phase ? `${named} ${phaseName(lang, phase)}` : named;
+  const months =
+    row.from === row.to
+      ? fill(t.timeline.rowLabelMonth, { project, from: formatMonth(lang, monthAt(row.from)), recorded: row.recorded.size })
+      : fill(t.timeline.rowLabel, {
+          project,
+          from: formatMonth(lang, monthAt(row.from)),
+          to: formatMonth(lang, monthAt(row.to)),
+          recorded: row.recorded.size,
+          months: row.columns,
+        });
+  const more = row.moreMonths === 1 ? t.timeline.moreMonthsOne : fill(t.timeline.moreMonths, { count: row.moreMonths });
+  return [
+    months,
+    row.lastRecorded === null
+      ? t.timeline.nothingYet
+      : fill(t.timeline.lastRecorded, { month: formatMonth(lang, monthAt(row.lastRecorded)) }),
+    row.moreMonths > 0 ? more : null,
+    t.status[p.status],
+  ]
+    .filter((part) => part !== null)
+    .join(", ");
+}
+
+function Row({
+  t,
+  lang,
+  row,
+  from,
+  count,
+  phase,
+  open,
+}: {
+  t: DesktopUi;
+  lang: Lang;
+  row: TimelineRow;
+  from: number;
+  count: number;
+  /** The project's phase now (DESK-076), or null: none set, or the phases not read. */
+  phase: Phase | null;
+  open: (key: string) => void;
+}) {
+  const p = row.row;
+  const label = rowLabel(t, lang, row, phase);
+  return (
+    <li>
+      {/* A full-width row, 42px, a hairline under it; its focus ring is drawn inside it, and inside the pinned name
+          cell, which would otherwise cover it (an outline with forced colours, where shadows vanish). */}
+      <button
+        type="button"
+        className={cn(
+          "tl-row group/row min-h-[42px] w-full cursor-pointer items-center gap-0 rounded-none border-0 border-border border-b bg-transparent p-0 text-left font-normal text-inherit",
+          "hover:bg-[color-mix(in_srgb,var(--ink)_3.5%,var(--surface))] focus-visible:shadow-[inset_0_0_0_2px_var(--accent)] focus-visible:outline-none",
+          "forced-colors:focus-visible:outline-2 forced-colors:focus-visible:outline-[CanvasText] forced-colors:focus-visible:outline-solid forced-colors:focus-visible:-outline-offset-2",
+        )}
+        onClick={() => open(p.key)}
+        aria-label={label}
+        title={label}
+      >
+        <span
+          className={cn(
+            "tl-name sticky left-0 z-[1] flex min-w-0 items-center gap-2 self-stretch bg-card pr-[14px]",
+            "group-hover/row:bg-[color-mix(in_srgb,var(--ink)_3.5%,var(--surface))]",
+            "group-focus-visible/row:shadow-[inset_2px_0_0_var(--accent),inset_0_2px_0_var(--accent),inset_0_-2px_0_var(--accent)]",
+          )}
+        >
+          <span className={cn("tl-status inline-flex", STATUS_TONE[p.status])} aria-hidden="true">
+            <Icon name={STATUS_ICON[p.status]} size={15} />
+          </span>
+          {/* A space between, so the visible words are the start of the row's name (WCAG 2.5.3, label in name);
+              the layout spaces them already, so it isn't seen. */}
+          {/* The number and name on a line; the phase, where one is set and read, quiet on a line under them, so it
+              never takes the name's room (none set says nothing here; the list says "Ingen fase"). */}
+          <span className="flex min-w-0 flex-col">
+            <span className="flex min-w-0 items-center gap-2">
+              <span className="tl-number min-w-[2.4em] text-ink-3 tabular-nums">{p.number}</span>
+              {p.name ? (
+                <>
+                  {" "}
+                  <span className="tl-title truncate">{p.name}</span>
+                </>
+              ) : null}
+            </span>
+            {phase ? (
+              <>
+                {" "}
+                <span className="tl-phase truncate text-[12px] text-ink-3 leading-[1.25]">{phaseName(lang, phase)}</span>
+              </>
+            ) : null}
+          </span>
+        </span>
+        {/* The sheet's months: a hollow span outlined in Ink 3; each month with figures a solid Ink 2 block, 2px apart,
+            so the two differ in shape as well as shade. */}
+        <span className="tl-track h-[10px]" aria-hidden="true" style={{ "--months": count } as CSSProperties}>
+          <span
+            className="row-start-1 h-[10px] rounded-[3px] shadow-[inset_0_0_0_1px_var(--ink-3)] forced-colors:border forced-colors:border-[CanvasText] forced-colors:bg-[Canvas]"
+            style={{ gridColumn: `${row.from - from + 1} / ${row.to - from + 2}` }}
+          />
+          {[...row.recorded].map((m) => (
+            <span
+              key={m}
+              className="row-start-1 mx-px h-[10px] rounded-[2px] bg-ink-2 forced-colors:forced-color-adjust-none forced-colors:bg-[CanvasText]"
+              style={{ gridColumn: `${m - from + 1} / ${m - from + 2}` }}
+            />
+          ))}
+        </span>
+      </button>
+    </li>
+  );
+}
+
+// Why there is nothing, or less than every project, on the timeline: each said once, one in the singular.
+function noteTexts(t: DesktopUi, timeline: Timeline): string[] {
+  const say = (count: number, one: string, many: string) => (count === 0 ? null : count === 1 ? one : fill(many, { count }));
+  return [
+    say(timeline.undated.length, t.timeline.undatedOne, t.timeline.undated),
+    say(timeline.withoutMonths.length, t.timeline.withoutMonthsOne, t.timeline.withoutMonths),
+    say(timeline.leftOut.length, t.timeline.leftOutOne, t.timeline.leftOut),
+    say(timeline.misordered.length, t.timeline.misorderedOne, t.timeline.misordered),
+    say(timeline.withoutSheet, t.timeline.withoutSheetOne, t.timeline.withoutSheet),
+  ].filter((note) => note !== null);
+}
+
+function Notes({ t, timeline }: { t: DesktopUi; timeline: Timeline }) {
+  const notes = noteTexts(t, timeline);
+  return (
+    <>
+      {notes.map((note) => (
+        <p key={note} className="m-0 text-ink-3">
+          {note}
+        </p>
+      ))}
+    </>
+  );
+}
+
+// What the portfolio's months are, and what isn't in them. Projects whose months can't be read are named, up to five
+// and then "2 more" (six are all named, rather than "1 more").
+const NAMED = 5;
+/** `inFile`: for an export, where the projects aren't above and a month that can't be added up isn't "?". */
+function portfolioNotes(t: DesktopUi, lang: Lang, portfolio: PortfolioMonths, inFile = false): string[] {
+  const label = (p: ProjectRow) => (p.name ? `${p.number} ${p.name}` : p.number);
+  const all = portfolio.unreadable;
+  const named = (all.length > NAMED + 1 ? all.slice(0, NAMED) : all).map(label);
+  const rest = portfolio.unreadable.length - named.length;
+  const projects = new Intl.ListFormat(LOCALES[lang], { type: "conjunction" }).format(
+    rest > 0 ? [...named, fill(t.timeline.portfolioMore, { count: rest })] : named,
+  );
+  return [
+    portfolio.projects === 1
+      ? inFile
+        ? t.timeline.portfolioNoteFileOne
+        : t.timeline.portfolioNoteOne
+      : fill(inFile ? t.timeline.portfolioNoteFile : t.timeline.portfolioNote, { count: portfolio.projects }),
+    ...(portfolio.beforeStart > 0 ? [t.timeline.portfolioBeforeStart] : []),
+    ...(portfolio.tooLong === 0
+      ? []
+      : [portfolio.tooLong === 1 ? t.timeline.portfolioTooLongOne : fill(t.timeline.portfolioTooLong, { count: portfolio.tooLong })]),
+    ...(portfolio.unlabelled === 0
+      ? []
+      : [
+          portfolio.unlabelled === 1
+            ? t.timeline.portfolioUnlabelledOne
+            : fill(t.timeline.portfolioUnlabelled, { count: portfolio.unlabelled }),
+        ]),
+    ...(portfolio.unreadable.length === 0
+      ? []
+      : [
+          portfolio.unreadable.length === 1
+            ? fill(inFile ? t.timeline.portfolioUnreadableFileOne : t.timeline.portfolioUnreadableOne, { project: projects })
+            : fill(inFile ? t.timeline.portfolioUnreadableFile : t.timeline.portfolioUnreadable, { projects }),
+        ]),
+  ];
+}
+
+export function TimelineView({
+  t,
+  lang,
+  loaded,
+  open,
+  phasing,
+}: {
+  t: DesktopUi;
+  lang: Lang;
+  loaded: Loaded;
+  open: (key: string) => void;
+  /** The projects' phases (views/phase.tsx), shown on each row when read. */
+  phasing: Phasing;
+}) {
+  // "Kun i gang", remembered on this computer.
+  const [onlyUnderWay, setOnlyUnderWay] = useState(() => recall(UNDER_WAY_KEY, ["on", "off"], "off") === "on");
+  const toggleUnderWay = () => {
+    const next = !onlyUnderWay;
+    setOnlyUnderWay(next);
+    remember(UNDER_WAY_KEY, next ? "on" : "off");
+  };
+  const now = currentMonth(new Date());
+  // Laid out again only when the projects or the month change, so the sum below is built once per read.
+  const projects = loaded.data?.projects;
+  const timeline = useMemo(() => timelineOf(projects ?? [], now), [projects, now]);
+  const busy = useMemo(() => timeline.rows.filter((r) => underWay(r, now)), [timeline, now]);
+  const rows = onlyUnderWay ? busy : timeline.rows;
+  // The shown projects' months added up, exactly (lib/portfolio-months.ts).
+  const portfolio = useMemo(() => portfolioMonths(rows.map((r) => r.row)), [rows]);
+  // The months shown: the shown rows', this month always among them, and the summed months' under them (a Før opstart
+  // counts in the month before a sheet's first), so both axes run over the same months (the QA run of 2026-12-09).
+  const summedAt = portfolio.finances.months.flatMap((m) => {
+    const i = m.month === null ? null : monthIndex(m.month);
+    return i === null ? [] : [i];
+  });
+  const current = monthIndex(now) ?? timeline.from;
+  const start = Math.min(current, ...rows.map((r) => r.from), ...summedAt);
+  const end = Math.max(current, ...rows.map((r) => r.to), ...summedAt);
+  // How wide a month is, and whether the months fit without scrolling: measured below.
+  const [axis, setAxis] = useState({ px: LABEL_ROOM, fits: false });
+  const labels = spaced(monthLabels(start, end, now, lang), axis.px);
+  const count = labels.length;
+  const nowAt = labels.findIndex((l) => l.current);
+  const grid = { "--months": count } as CSSProperties;
+
+  // Wider than the window, the months scroll. They open with this month in view, two thirds across, and follow it
+  // when the window narrows past it, until the person scrolls it out of view themselves. The scroll area comes and
+  // goes with the rows, so it is held by a callback ref, and the effect follows the element itself.
+  const [scroller, setScroller] = useState<HTMLDivElement | null>(null);
+  const follow = useRef(true);
+  useLayoutEffect(() => {
+    const el = scroller;
+    if (!el || rows.length === 0 || nowAt < 0) return;
+    const line = () => el.querySelector<HTMLElement>(".tl-now");
+    // In view: right of the pinned names and left of the scroll area's edge.
+    const inView = () => {
+      const now = line();
+      const names = el.querySelector<HTMLElement>(".tl-name-head")?.offsetWidth ?? 0;
+      if (!now) return true;
+      const x = now.offsetLeft - el.scrollLeft;
+      return x >= names && x <= el.clientWidth;
+    };
+    const bringIntoView = () => {
+      const now = line();
+      if (!now || el.scrollWidth <= el.clientWidth) return;
+      el.scrollLeft = Math.max(0, now.offsetLeft - el.clientWidth * (2 / 3));
+    };
+    follow.current = true;
+    bringIntoView();
+    const onScroll = () => {
+      follow.current = inView();
+    };
+    const watch = new ResizeObserver(() => {
+      if (follow.current && !inView()) bringIntoView();
+    });
+    el.addEventListener("scroll", onScroll, { passive: true });
+    watch.observe(el);
+    return () => {
+      el.removeEventListener("scroll", onScroll);
+      watch.disconnect();
+    };
+  }, [scroller, rows.length, nowAt]);
+
+  // The months' width, for the labels' room, and whether they fit: then the summed chart below lines up under them.
+  useLayoutEffect(() => {
+    const el = scroller;
+    if (!el || count === 0) return;
+    const measure = () => {
+      const months = el.querySelector<HTMLElement>(".tl-months");
+      const px = months ? months.getBoundingClientRect().width / count : LABEL_ROOM;
+      const fits = el.scrollWidth <= el.clientWidth + 1;
+      setAxis((a) => (a.px === px && a.fits === fits ? a : { px, fits }));
+    };
+    measure();
+    const watch = new ResizeObserver(measure);
+    watch.observe(el);
+    return () => watch.disconnect();
+  }, [scroller, count]);
+
+  if (!loaded.data) {
+    // Before the first read: the error banner, or the read itself, says what is going on. After one, a failed read
+    // keeps the timeline as it was, under the banner, as the list does.
+    return (
+      <section className="view">
+        <div className={PAGE_BODY}>
+          <PageHead title={t.app.timeline} />
+        </div>
+      </section>
+    );
+  }
+
+  return (
+    <section className="view">
+      <div className={PAGE_BODY}>
+        <PageHead
+          title={t.app.timeline}
+          summary={
+            timeline.rows.length > 0 ? (
+              <>
+                {timeline.rows.length === 1 ? t.timeline.summaryOne : fill(t.timeline.summary, { count: timeline.rows.length })} ·{" "}
+                {fill(t.timeline.underWay, { count: busy.length })}
+              </>
+            ) : null
+          }
+          actions={
+            timeline.rows.length > 0 ? (
+              <>
+                {/* A toggle: pressed, it is raised a step and ringed in Ink 3, as the list's filter tabs are. */}
+                <QuietButton size="default" className={PRESSED} aria-pressed={onlyUnderWay} onClick={toggleUnderWay}>
+                  {t.timeline.underWayOnly}
+                  <span className={CHIP}>{busy.length}</span>
+                </QuietButton>
+                {/* The timeline as shown ("Kun i gang" applies), and the months added up under it. */}
+                <ExportButton
+                  below
+                  t={t}
+                  lang={lang}
+                  words={() => [t.export.timeline]}
+                  report={() =>
+                    timelineReport(
+                      t,
+                      rows,
+                      // What the page says about what is shown: nothing under way, the filter, what isn't on it.
+                      [
+                        ...(rows.length === 0 ? [t.timeline.noneUnderWay] : []),
+                        ...(onlyUnderWay ? [fill(t.export.onlyUnderWay, { month: formatMonth(lang, now) })] : []),
+                        ...noteTexts(t, timeline),
+                        t.timeline.note,
+                      ],
+                      portfolio.projects > 0
+                        ? {
+                            finances: portfolio.finances,
+                            notes: [
+                              ...(portfolio.finances.months.some((m) => recorded(m.figures)) ? [] : [t.timeline.portfolioEmpty]),
+                              ...portfolioNotes(t, lang, portfolio, true),
+                            ],
+                          }
+                        : null,
+                      lang,
+                      now,
+                      exportPhaseOf(t, lang, phasing),
+                    )
+                  }
+                />
+              </>
+            ) : null
+          }
+        />
+
+        {timeline.rows.length === 0 ? (
+          // Nothing to lay out: say why. Only when there are no Budgetarks at all is the folder the answer.
+          timeline.undated.length + timeline.withoutMonths.length + timeline.leftOut.length + timeline.misordered.length > 0 ? (
+            <div className={cn(EMPTY, "grid gap-[8px] [&_p]:m-0")}>
+              <p>{t.timeline.nothingToPlace}</p>
+              <Notes t={t} timeline={timeline} />
+            </div>
+          ) : (
+            <p className={EMPTY}>{t.timeline.empty}</p>
+          )
+        ) : (
+          <Panel as="div" className="timeline pt-1">
+            <ChartKey
+              className="tl-key px-5 pt-[14px] pb-2"
+              keys={[
+                [
+                  "h-[8px] w-[14px] shadow-[inset_0_0_0_1px_var(--ink-3)] forced-colors:border forced-colors:border-[CanvasText] forced-colors:bg-[Canvas]",
+                  t.timeline.sheetMonths,
+                ],
+                ["h-[8px] w-[14px] bg-ink-2 forced-colors:forced-color-adjust-none forced-colors:bg-[CanvasText]", t.timeline.withFigures],
+              ]}
+            />
+            {rows.length === 0 ? (
+              <p className="tl-none m-0 px-5 py-[14px] text-ink-3">{t.timeline.noneUnderWay}</p>
+            ) : (
+              <div className="tl-scroll mx-5 overflow-x-auto pb-2" ref={setScroller}>
+                <div className="tl-body" style={{ "--months": count, "--now": nowAt } as CSSProperties}>
+                  <div className="tl-head h-[42px] items-center border-border border-b text-[11.5px] text-ink-3" aria-hidden="true">
+                    <span className="tl-name-head sticky left-0 z-[1] flex items-center self-stretch bg-card font-medium text-[12.5px]">
+                      {t.timeline.project}
+                    </span>
+                    <span className="tl-months" style={grid}>
+                      {labels.map((l) => (
+                        <span
+                          key={l.index}
+                          className={cn(
+                            "grid justify-items-center whitespace-nowrap leading-[1.25]",
+                            l.current && "current font-semibold text-ink",
+                          )}
+                        >
+                          <span>{l.short || " "}</span>
+                          <span>{l.year ?? " "}</span>
+                        </span>
+                      ))}
+                    </span>
+                  </div>
+                  <ul className="tl-rows m-0 list-none p-0" aria-label={t.app.timeline}>
+                    {rows.map((row) => (
+                      <Row
+                        key={row.row.key}
+                        t={t}
+                        lang={lang}
+                        row={row}
+                        from={start}
+                        count={count}
+                        phase={phasing.ready && !phasing.problem ? (currentPhase(phasing.changes, row.row.number)?.phase ?? null) : null}
+                        open={open}
+                      />
+                    ))}
+                  </ul>
+                  {nowAt >= 0 ? (
+                    <span className="tl-now pointer-events-none absolute top-[42px] bottom-0 border-ink-2 border-l" aria-hidden="true" />
+                  ) : null}
+                </div>
+              </div>
+            )}
+            <footer className={PANEL_FOOT}>
+              <Notes t={t} timeline={timeline} />
+              <p className="m-0 text-ink-3">{t.timeline.note}</p>
+            </footer>
+          </Panel>
+        )}
+        {portfolio.projects > 0 ? (
+          // The same projects month by month, added up: what they cost and invoiced, together.
+          <div className="portfolio-months mt-4">
+            <MonthsPanel
+              t={t}
+              lang={lang}
+              finances={portfolio.finances}
+              summed={{
+                title: t.timeline.portfolioMonths,
+                notes: portfolioNotes(t, lang, portfolio),
+                blank: t.timeline.portfolioBlank,
+                empty: t.timeline.portfolioEmpty,
+                // On the timeline's months; where they fit without scrolling, its plot starts where they do, under the
+                // names' column (styles.css: 260px, 190px under an 820px work area), so each month sits under its own.
+                chart: rows.length > 0 ? onSpan(portfolio.finances, start, end) : undefined,
+                inset: rows.length > 0 && axis.fits ? "ml-[260px] @max-[820px]/work:ml-[190px]" : undefined,
+              }}
+            />
+          </div>
+        ) : null}
+      </div>
+    </section>
+  );
+}

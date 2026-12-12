@@ -1,0 +1,185 @@
+import { describe, expect, it } from "vitest";
+import { axisAmount, CROWDED, columnsOf, currentMonth, emptyLine, isOver, isUnknown, leftCell, monthsAgainstLines } from "./finances.ts";
+import type { CostFigures, Finances, MonthFigures, SheetValue } from "./ipc.ts";
+
+const amount = (a: string): SheetValue => ({ state: "amount", amount: a });
+const blank: SheetValue = { state: "blank" };
+const error: SheetValue = { state: "error" };
+const cf = (budget: SheetValue, toDate: SheetValue, left: SheetValue): CostFigures => ({ budget, toDate, left });
+const mf = (cost: SheetValue, revenue: SheetValue): MonthFigures => ({ cost, revenue });
+const labels = { beforeStart: "Før opstart", beforeStartShort: "Før" };
+
+function finances(months: [string, SheetValue, SheetValue][], beforeStart = mf(blank, blank), total = cf(blank, blank, blank)): Finances {
+  return {
+    groups: [],
+    total,
+    moreLines: 0,
+    beforeStart,
+    months: months.map(([month, cost, running]) => ({ month, label: month, figures: mf(cost, blank), running: mf(running, blank) })),
+    moreMonths: 0,
+    leftOut: false,
+    monthProblem: false,
+    unlabelledFigures: false,
+  };
+}
+
+describe("a cost line", () => {
+  it("is empty with nothing on it, but not with an error on it", () => {
+    expect(emptyLine(cf(blank, amount("0"), amount("0")))).toBe(true);
+    expect(emptyLine(cf(amount("0.00"), blank, amount("0")))).toBe(true);
+    expect(emptyLine(cf(blank, error, error))).toBe(false);
+    expect(emptyLine(cf(amount("1"), blank, amount("1")))).toBe(false);
+  });
+
+  // DESIGN.md: never a negative amount under "Tilbage"; past the budget, how far past, in words.
+  it("says how far over in words, never a negative under Tilbage", () => {
+    const over = cf(amount("100"), amount("130.5"), amount("-30.5"));
+    expect(isOver(over)).toBe(true);
+    expect(leftCell(over)).toEqual({ over: "30.5" });
+    expect(leftCell(cf(amount("100"), amount("40"), amount("60")))).toEqual({ value: amount("60") });
+  });
+
+  it("with an error in the sheet is unknown: neither over nor on track", () => {
+    const line = cf(amount("100"), error, error);
+    expect(isOver(line)).toBe(false);
+    expect(isUnknown(line)).toBe(true);
+    expect(leftCell(line)).toEqual({ value: error });
+    expect(isUnknown(cf(amount("1"), blank, { state: "too-large" }))).toBe(true);
+  });
+});
+
+describe("the month columns", () => {
+  const months = finances(
+    [
+      ["2026-03", amount("130"), amount("140")],
+      ["2026-04", amount("80"), amount("220")],
+      ["2026-05", blank, amount("220")],
+      ["2026-06", blank, amount("220")],
+    ],
+    mf(amount("10"), blank),
+  );
+
+  it("start with Før opstart when the sheet has it, with its short label", () => {
+    const columns = columnsOf(months, "da", "2026-05", labels);
+    expect(columns.map((c) => c.short)).toEqual(["Før", "mar", "apr", "maj", "jun"]);
+    expect(columns[0]?.name).toBe("Før opstart");
+    expect(columns[1]?.name).toBe("marts 2026");
+    expect(columns.map((c) => c.year)).toEqual([null, "2026", null, null, null]);
+    expect(columns.filter((c) => c.current).map((c) => c.key)).toEqual(["m2"]);
+  });
+
+  // A formula in every month column writes 0 where nothing is booked yet: those months aren't reached.
+  it("count a month of zeros as nothing recorded", () => {
+    const zeros = finances([
+      ["2026-03", amount("130"), amount("130")],
+      ["2026-04", amount("0"), amount("130")],
+    ]);
+    const columns = columnsOf(zeros, "da", "2026-12", labels);
+    expect(columns.map((c) => c.reached)).toEqual([true, false]);
+  });
+
+  // A month of zeros that has come is a month with nothing booked: its running total shows (the re-check of #28).
+  it("reach every month up to this one, zeros too, and none after it", () => {
+    const f = finances([
+      ["2026-09", amount("100000"), amount("100000")],
+      ["2026-10", amount("50000"), amount("150000")],
+      ["2026-11", amount("0"), amount("150000")],
+      ["2026-12", amount("0"), amount("150000")],
+      ["2027-01", amount("0"), amount("150000")],
+    ]);
+    const columns = columnsOf(f, "da", "2026-12", labels);
+    expect(columns.map((c) => c.reached)).toEqual([true, true, true, true, false]);
+    expect(columns[3]?.running.cost).toEqual(amount("150000"));
+  });
+
+  it("leave out Før opstart when the sheet records nothing before the start", () => {
+    expect(columnsOf(finances([["2026-03", amount("1"), amount("1")]]), "da", "2026-03", labels).map((c) => c.key)).toEqual(["m0"]);
+  });
+
+  // A running total for a month nothing was recorded in yet would read as if it had been.
+  it("show no running total after the last month that records anything, or after this month", () => {
+    // This month (May) records nothing but has come: its total shows. June hasn't come.
+    const columns = columnsOf(months, "da", "2026-05", labels);
+    expect(columns.map((c) => c.reached)).toEqual([true, true, true, true, false]);
+    expect(columns[3]?.running.cost).toEqual(amount("220"));
+    expect(columns[4]?.running).toEqual(mf(blank, blank));
+    // Seen from April, May hasn't come either.
+    expect(columnsOf(months, "da", "2026-04", labels).map((c) => c.reached)).toEqual([true, true, true, false, false]);
+  });
+
+  it("when crowded, label every third month, the years and this month, so labels never collide", () => {
+    const many = finances(
+      Array.from({ length: CROWDED + 10 }, (_, i): [string, SheetValue, SheetValue] => {
+        const month = `${2026 + Math.floor((i + 2) / 12)}-${String(((i + 2) % 12) + 1).padStart(2, "0")}`;
+        return [month, amount("1"), amount(String(i + 1))];
+      }),
+    );
+    const columns = columnsOf(many, "en", "2026-08", labels);
+    const labelled = columns.filter((c) => c.short !== "").map((c) => c.key);
+    expect(labelled).toContain("m5"); // August 2026: this month
+    expect(labelled).toContain("m10"); // January 2027
+    expect(labelled).not.toContain("m1");
+    expect(columns[10]?.year).toBe("2027");
+  });
+
+  it("marks the new year even when a sheet skips January", () => {
+    const skipped = finances([
+      ["2026-12", amount("10"), amount("10")],
+      ["2027-02", amount("20"), amount("30")],
+    ]);
+    expect(columnsOf(skipped, "en", "2027-02", labels).map((c) => c.year)).toEqual(["2026", "2027"]);
+  });
+
+  it("are the sheet's own headers while the year is unknown", () => {
+    const unknown: Finances = {
+      ...finances([]),
+      months: [{ month: null, label: "Kolonne Q", figures: mf(amount("1"), blank), running: mf(amount("1"), blank) }],
+    };
+    expect(columnsOf(unknown, "da", "2026-12", labels).map((c) => [c.name, c.short])).toEqual([["Kolonne Q", "Kolonne Q"]]);
+  });
+});
+
+describe("months against lines", () => {
+  const columns = (f: Finances) => columnsOf(f, "da", "2026-12", labels);
+
+  it("names both totals when the months don't add up to the lines", () => {
+    const f = finances([["2026-03", amount("130"), amount("1580450.5")]], undefined, cf(amount("1"), amount("1610450.5"), amount("0")));
+    expect(monthsAgainstLines(f, columns(f))).toEqual({ months: "1580450.5", lines: "1610450.5" });
+  });
+
+  it("says nothing when they agree, when either is unknown, or when months were left out", () => {
+    const agree = finances([["2026-03", amount("130"), amount("220")]], undefined, cf(blank, amount("220"), blank));
+    expect(monthsAgainstLines(agree, columns(agree))).toBeNull();
+    // A few øre apart is the rounding the import accepts, not a difference worth a sentence.
+    const rounding = finances([["2026-03", amount("130"), amount("220.03")]], undefined, cf(blank, amount("220"), blank));
+    expect(monthsAgainstLines(rounding, columns(rounding))).toBeNull();
+    const unknown = finances([["2026-03", error, error]], undefined, cf(blank, amount("220"), blank));
+    expect(monthsAgainstLines(unknown, columns(unknown))).toBeNull();
+    // Months of nothing but zeros against lines with spending: still a difference worth saying.
+    const zeros = finances([["2026-03", amount("0"), amount("0")]], undefined, cf(blank, amount("5000"), blank));
+    expect(monthsAgainstLines(zeros, columns(zeros))).toEqual({ months: "0", lines: "5000" });
+    const cut = { ...finances([["2026-03", amount("1"), amount("1")]], undefined, cf(blank, amount("220"), blank)), moreMonths: 3 };
+    expect(monthsAgainstLines(cut, columns(cut))).toBeNull();
+  });
+});
+
+describe("axis labels", () => {
+  it.each([
+    ["da", 250_000, "250 t"],
+    ["da", 1_250, "1,25 t"],
+    ["da", 1_250_000, "1,25 mio."],
+    ["en", 1_250, "1.25k"],
+    ["en", 0.25, "0.25"],
+    ["en", -25_000, "−25k"],
+  ] as const)("%s %d reads %s", (lang, value, expected) => {
+    expect(axisAmount(lang, value).replaceAll(" ", " ")).toBe(expected);
+  });
+});
+
+describe("currentMonth", () => {
+  it("is Copenhagen's month, not UTC's", () => {
+    expect(currentMonth(new Date("2026-11-30T23:30:00Z"))).toBe("2026-12");
+    expect(currentMonth(new Date("2026-12-31T23:30:00Z"))).toBe("2027-01");
+    expect(currentMonth(new Date("2026-07-31T21:59:00Z"))).toBe("2026-07");
+  });
+});

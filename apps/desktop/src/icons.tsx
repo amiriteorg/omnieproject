@@ -1,0 +1,62 @@
+// The app's icons, drawn on one 24-unit grid with one stroke, so they read as a set at any size. Each carries
+// meaning next to a word, never instead of one: an icon is aria-hidden and the word beside it is the label.
+
+const PATHS = {
+  // Status
+  over: "M12 3.5 2.8 19.5h18.4L12 3.5Zm0 6v4.5m0 3v.01",
+  attention: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Zm0-13v5m0 3.2v.01",
+  notRead: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Zm-2.6-11.4a2.7 2.7 0 0 1 5.2 1c0 1.8-2.6 2.2-2.6 3.9m0 2.7v.01",
+  noBudgetark: "M7 3.5h7l4 4V20.5H7Zm7 0v4h4M10 12h5m-5 4h3",
+  unpaired: "M9.5 14.5 6 18a2.8 2.8 0 0 1-4-4l3.5-3.5m9 3 3.5-3.5a2.8 2.8 0 0 0-4-4L10.5 9.5M8 8 3 3m18 18-5-5",
+  closed: "M6 10.5h12v10H6Zm2.5 0V7.5a3.5 3.5 0 0 1 7 0v3",
+  onTrack: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Zm-4-9 2.8 2.8L16.5 9",
+  // A clock: still to come (a payment plan's row not yet invoiced).
+  pending: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Zm0-13.5V12l3 2",
+  // A pen over a signature's line: one still to be given (not the "edit" pencil).
+  signature: "M10 16.5 18.6 7.9a2 2 0 0 0-2.8-2.8L7.2 13.7 6.5 17Zm4.4-10 2.8 2.8M3 20.5c1.3-1.6 2.4-1.6 3 0s1.8 1.6 3 0 2.4-1.6 3 0h8.5",
+  // Places and actions
+  projects: "M3.5 6.5h17M3.5 12h17M3.5 17.5h11",
+  timeline: "M3.5 6.5h8m-3 5.5h11m-14 5.5h7M16 3.5v17",
+  sources: "M8 3.5v5m8-5v5M6 8.5h12v3a6 6 0 0 1-12 0Zm6 9v3",
+  ask: "M4.5 5.5h15v10h-8l-4.5 3.5v-3.5H4.5Z",
+  refresh: "M20 12a8 8 0 1 1-2.3-5.7M20 4v4.5h-4.5",
+  back: "m14.5 6-6 6 6 6",
+  forward: "m9.5 6 6 6-6 6",
+  // Two people, one behind the other: the crew.
+  crew: "M9 11.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Zm-6 8.5a6 6 0 0 1 12 0m1-15.2a3.5 3.5 0 0 1 0 6.4M18.5 14.6A6 6 0 0 1 21 20",
+  search: "M10.5 17.5a7 7 0 1 0 0-14 7 7 0 0 0 0 14Zm5-2 5 5",
+  sun: "M12 16.5a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9ZM12 2.5v2m0 15v2M2.5 12h2m15 0h2M5.3 5.3l1.4 1.4m10.6 10.6 1.4 1.4m0-13.4-1.4 1.4M6.7 17.3l-1.4 1.4",
+  moon: "M20 14.5A8.5 8.5 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5Z",
+  internet: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Zm-9-9h18M12 3c2.4 2.5 3.7 5.5 3.7 9s-1.3 6.5-3.7 9c-2.4-2.5-3.7-5.5-3.7-9S9.6 5.5 12 3Z",
+  folder: "M3.5 6.5a1 1 0 0 1 1-1h5l2 2h8a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1h-15a1 1 0 0 1-1-1Z",
+  close: "m6 6 12 12M18 6 6 18",
+  export: "M12 3.5v11m-4.5-4.5 4.5 4.5 4.5-4.5M4.5 15.5v4h15v-4",
+  sortUp: "m7 14 5-5 5 5",
+  sortDown: "m7 10 5 5 5-5",
+  sortBoth: "m8 10 4-4 4 4M8 14l4 4 4-4",
+  check: "m5 12.5 4.5 4.5L19 7.5",
+  settings:
+    "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6Zm7.4-3a7.5 7.5 0 0 0-.1-1.2l2-1.6-2-3.4-2.4.9a7.4 7.4 0 0 0-2-1.2L14.5 3h-5l-.4 2.5a7.4 7.4 0 0 0-2 1.2l-2.4-.9-2 3.4 2 1.6a7.6 7.6 0 0 0 0 2.4l-2 1.6 2 3.4 2.4-.9a7.4 7.4 0 0 0 2 1.2l.4 2.5h5l.4-2.5a7.4 7.4 0 0 0 2-1.2l2.4.9 2-3.4-2-1.6c.1-.4.1-.8.1-1.2Z",
+} as const;
+
+export type IconName = keyof typeof PATHS;
+
+export function Icon({ name, size = 16, className }: { name: IconName; size?: number; className?: string }) {
+  return (
+    <svg
+      className={className ? `icon shrink-0 ${className}` : "icon shrink-0"}
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.75}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      focusable="false"
+    >
+      <path d={PATHS[name]} />
+    </svg>
+  );
+}

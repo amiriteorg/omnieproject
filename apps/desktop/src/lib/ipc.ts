@@ -1,0 +1,626 @@
+import { type Channel, capabilities, invoke, onExternalChange } from "#transport";
+import type { Book } from "./export.ts";
+import type { Phase, Phases } from "./phases.ts";
+
+// What the Rust side answers (apps/desktop/src-tauri/src/commands.rs, crates/omnie-core/src/overview.rs).
+// Amounts are exact decimal strings; every missing figure says why. The webview only renders these.
+
+/** "omnie": a revised budget set in Omnie in place of the Budgetark's own (lib/adjust.ts); the webview's alone, never
+ * sent by Rust. */
+export type Source = "budgetark" | "economic" | "calculated" | "omnie";
+export type Missing = "not-provided" | "no-budgetark" | "currency-mismatch" | "sheet-error" | "incomplete" | "overflow" | "not-read";
+export type Figure =
+  | { readonly state: "known"; readonly amount: string; readonly source: Source }
+  | { readonly state: "missing"; readonly reason: Missing };
+export type Status = "over-budget" | "needs-attention" | "economic-not-read" | "no-budgetark" | "not-in-economic" | "closed" | "on-track";
+
+export interface Plan {
+  readonly number: string;
+  readonly name: string;
+  readonly file: string;
+  /** Approved revenue: the contract and its signed changes, line by line in Budget PROJEKT; null where unknown. */
+  readonly revenue: string | null;
+  /** Why `revenue` is unknown; absent in a Plan from before it was sent. The key figures below carry theirs too
+   * (`costBudgetUnknown`, `costToDateUnknown`, `invoicedToDateUnknown`); the read model gives each figure its reason. */
+  readonly revenueUnknown?: "blank" | "unreadable" | "too-large";
+  /** The cost budget as Budget PROJEKT holds it, the same basis as `revenue`. */
+  readonly costBudgetProject: string | null;
+  /** The changes the sheet marks unsigned with a figure in Budget PROJEKT, which `revenue` leaves out (FIN-007):
+   * how many, their sum (null where one isn't an amount, or there are none), and the first 20 by name. */
+  readonly unsigned: {
+    readonly count: number;
+    readonly revenue: string | null;
+    /** Absent in a Plan from before they were named. */
+    readonly changes?: readonly UnsignedChange[];
+  };
+  /** The sheet's own cost to date (Omkostninger i alt, til dato); null where blank or not an amount. */
+  readonly costToDate: string | null;
+  readonly needsAttention: boolean;
+  /** What needs a person in the sheet: the import's error-severity exceptions. */
+  readonly problems: readonly PlanProblem[];
+  /** How many more there are than `problems` holds. */
+  readonly moreProblems: number;
+  /** Its costs line by line and its month columns, as the sheet records them. */
+  readonly finances: Finances;
+  /** The workbook's payment plan (Faktureringsskema) and hours (Timeregistrering): null or absent where it has none. */
+  readonly paymentPlan?: PaymentPlan | null;
+  readonly hours?: HoursPlan | null;
+}
+
+// The workbook's two other sheets (crates/omnie-core/src/sheets.rs). Every figure a SheetValue: blank, an exact
+// decimal, a cell that isn't a figure, or too large. The customer's contact details are never read.
+
+/** Why a sheet that is there couldn't be read: "no-header", "missing-columns" (`params.columns`) or "unreadable". */
+export interface SheetProblem {
+  readonly code: string;
+  readonly params: Readonly<Record<string, string>>;
+}
+
+export interface Invoice {
+  /** "YYYY-MM-DD" where the cell is a date, otherwise its text as written. */
+  readonly date: string | null;
+  readonly number: string | null;
+  readonly amount: SheetValue;
+}
+
+export interface PaymentItem {
+  readonly kind: "milestone" | "change-order";
+  /** Empty where it was left out for looking like contact details. */
+  readonly label: string;
+  readonly cell: string;
+  readonly inclVat: SheetValue;
+  readonly exclVat: SheetValue;
+  /** Null while not invoiced. */
+  readonly invoice: Invoice | null;
+}
+
+export interface PaymentPlan {
+  readonly sheet: string;
+  readonly problem: SheetProblem | null;
+  readonly contract: { readonly label: string; readonly cell: string; readonly amount: SheetValue } | null;
+  readonly items: readonly PaymentItem[];
+  readonly moreItems: number;
+  /** Every row's amount ex. VAT, every invoiced amount, and the one less the other, added up exactly. */
+  readonly total: SheetValue;
+  readonly invoiced: SheetValue;
+  readonly notInvoiced: SheetValue;
+  /** Invoiced rows with a blank amount, which `invoiced` doesn't count. */
+  readonly invoicedWithoutAmount: number;
+  /** The sheet's own totals; null where it has no such line. */
+  readonly stated: {
+    readonly total: SheetValue | null;
+    /** The stated total's row, 1-based: above the first change order, it is the instalments' subtotal. */
+    readonly totalRow?: number | null;
+    readonly invoiced: SheetValue | null;
+    readonly notInvoiced: SheetValue | null;
+  };
+  /** The first change order's row, 1-based, of all of them. */
+  readonly firstChangeOrderRow?: number | null;
+  /** Other sheets in the workbook with the name, which weren't read. */
+  readonly also?: readonly string[];
+  /** The cells of totals that hold text, not a figure ("ca. 110.000"). */
+  readonly unreadable?: readonly string[];
+  readonly notes: readonly string[];
+  readonly moreNotes: number;
+  /** Texts left out for looking like contact details. */
+  readonly withheld: number;
+  readonly leftOut: boolean;
+}
+
+export interface HoursTask {
+  readonly label: string;
+  readonly cell: string;
+  readonly hours: SheetValue;
+  readonly warning: string | null;
+}
+
+export interface HoursSection {
+  readonly label: string | null;
+  readonly hours: SheetValue;
+  readonly tasks: readonly HoursTask[];
+}
+
+export interface WeekFigures {
+  readonly previous: SheetValue;
+  readonly this: SheetValue;
+  readonly change: SheetValue;
+}
+
+/** Each figure null where the sheet has no such line, and blank where it isn't filled in (a block of 0s nobody has
+ * filled in is blank, not 0). */
+export interface HoursPlan {
+  readonly sheet: string;
+  readonly problem: SheetProblem | null;
+  readonly budget: SheetValue | null;
+  readonly offerCheck: SheetValue | null;
+  readonly difference: SheetValue | null;
+  readonly produced: SheetValue | null;
+  readonly consumed: SheetValue | null;
+  readonly deviation: SheetValue | null;
+  readonly siteManager: SheetValue | null;
+  readonly waiting: SheetValue | null;
+  readonly weather: SheetValue | null;
+  /** Percentages: 35 for 35 %. */
+  readonly completionBudget: SheetValue | null;
+  readonly completionActual: SheetValue | null;
+  readonly week: { readonly produced: WeekFigures; readonly consumed: WeekFigures; readonly deviation: WeekFigures } | null;
+  readonly fitters: SheetValue | null;
+  readonly sections: readonly HoursSection[];
+  readonly moreTasks: number;
+  readonly tasksTotal: SheetValue;
+  readonly leftOut: boolean;
+  /** Labels and warnings held back for looking like contact details. */
+  readonly withheld?: number;
+  /** The cells of totals that hold text, not a figure ("ca. 40"). */
+  readonly unreadable?: readonly string[];
+  /** Other sheets in the workbook with the name, which weren't read. */
+  readonly also?: readonly string[];
+}
+
+/** A change the sheet marks unsigned: its label as the sheet writes it, its figure in Budget PROJEKT (null where the
+ * cell isn't an amount), and its label's cell ("B5"). */
+export interface UnsignedChange {
+  readonly label: string;
+  readonly revenue: string | null;
+  readonly cell: string;
+}
+
+/** One figure of a Budgetark: blank, an exact decimal string, a cell holding an error or text, or a sum too large
+ * to write. Only `amount` is a figure; the others are shown as a dash with their reason, never as zero. */
+export type SheetValue =
+  | { readonly state: "blank" }
+  | { readonly state: "amount"; readonly amount: string }
+  | { readonly state: "error" }
+  | { readonly state: "too-large" };
+
+/** `left` is negative past the budget. */
+export interface CostFigures {
+  readonly budget: SheetValue;
+  readonly toDate: SheetValue;
+  readonly left: SheetValue;
+  /** The Budgetark's own budget, where a budget edit made in Omnie stands in `budget` (lib/adjust.ts); never from Rust. */
+  readonly sheetBudget?: SheetValue;
+}
+
+export interface CostLine {
+  readonly number: string | null;
+  readonly name: string;
+  readonly labour: boolean;
+  readonly figures: CostFigures;
+  /** The budget edit made in Omnie that `figures.budget` is (lib/adjust.ts); never from Rust. */
+  readonly edit?: PlacedEdit;
+}
+
+/** A budget edit on the line it is for: `changed` where the Budgetark's own figure is no longer the one it was when the
+ * edit was made. Then it is used, and said, until the person keeps or removes it. (An edit made for another project of
+ * the number is never put on a line: see `UnplacedEdit`.) */
+export interface PlacedEdit {
+  readonly edit: BudgetEdit;
+  readonly changed: boolean;
+}
+
+/** Consecutive cost lines in one block of the sheet: under its own subtotal (`sheet`, named by `label`), the
+ * other external costs, in-house labour, or the rest. */
+export interface CostGroup {
+  readonly kind: "sheet" | "other-external" | "labour" | "other";
+  readonly label: string | null;
+  readonly lines: readonly CostLine[];
+  readonly total: CostFigures;
+}
+
+/** What a month column records: costs booked and revenue invoiced in it. */
+export interface MonthFigures {
+  readonly cost: SheetValue;
+  readonly revenue: SheetValue;
+}
+
+export interface PlanMonth {
+  /** "YYYY-MM", or null while the sheet doesn't say the year. */
+  readonly month: string | null;
+  readonly label: string;
+  readonly figures: MonthFigures;
+  /** Everything up to and including this month, Før opstart too. */
+  readonly running: MonthFigures;
+}
+
+export interface Finances {
+  readonly groups: readonly CostGroup[];
+  readonly total: CostFigures;
+  readonly moreLines: number;
+  readonly beforeStart: MonthFigures;
+  readonly months: readonly PlanMonth[];
+  readonly moreMonths: number;
+  /** The sheet holds so much text that its lines and months were left out. */
+  readonly leftOut: boolean;
+  /** The month columns are out of order, repeat a month or have a heading that isn't one: they can't be placed. */
+  readonly monthProblem: boolean;
+  /** A month column without a month in its heading ("mdr") holds figures, which no month carries. */
+  readonly unlabelledFigures: boolean;
+}
+
+export interface PlanProblem {
+  readonly code: string;
+  readonly cell: string | null;
+  readonly params: Readonly<Record<string, string>>;
+}
+
+export interface EconomicRef {
+  readonly connectionId: string;
+  readonly connectionName: string;
+  readonly sourceProjectId: string;
+  readonly number: string;
+  readonly name: string;
+  readonly closed: boolean;
+  readonly byNumber: boolean;
+}
+
+export interface ProjectRow {
+  readonly key: string;
+  readonly number: string;
+  readonly name: string;
+  readonly plan: Plan | null;
+  readonly economic: EconomicRef | null;
+  readonly revenue: Figure;
+  readonly costBudget: Figure;
+  readonly costToDate: Figure;
+  readonly invoiced: Figure;
+  readonly leftToInvoice: Figure;
+  readonly budgetLeft: Figure;
+  readonly status: Status;
+  /** Where the project has budget edits made in Omnie (lib/adjust.ts), which the figures above already use; never
+   * from Rust. */
+  readonly adjusted?: Adjusted;
+}
+
+/** A project's budget edits: what the Budgetark itself says, and the edits that can't be used. */
+export interface Adjusted {
+  /** The cost budget, what is left of it and the status as the Budgetark alone gives them (as Rust sent them). */
+  readonly sheetCostBudget: Figure;
+  readonly sheetBudgetLeft: Figure;
+  readonly sheetStatus: Status;
+  /** How many edits are on a line, and how many of those lines the sheet has changed since. */
+  readonly applied: number;
+  readonly changed: number;
+  /** The edits less the sheet's own figures on their lines, exactly; null where none is on a line. */
+  readonly change: string | null;
+  /** Edits whose line isn't in the sheet as it is now (gone, there twice, or not a figure): kept, but not used. */
+  readonly unplaced: readonly UnplacedEdit[];
+}
+
+/** Why an edit isn't on a line: it was made for another project than the one with the number now (another project
+ * took the number, or it was renamed), and isn't used until the person keeps it; the line is gone from the sheet, is
+ * there twice, or no longer holds a figure; or the sheet has more lines than a Plan carries (100), or so much text that
+ * its lines were left out, so the line can't be shown, whether it is there or not. `keep`: for another project's edit
+ * whose line is in the sheet once and holds a figure, that figure now (null for a blank cell), so it can be kept. */
+export interface UnplacedEdit {
+  readonly edit: BudgetEdit;
+  readonly why: "other-project" | "gone" | "twice" | "unreadable" | "not-shown";
+  readonly keep?: string | null;
+  /** For another project's edit with nothing to keep it on: why (its line is gone, there twice, not a figure, or not
+   * shown). Then it can only be removed. */
+  readonly cannot?: "gone" | "twice" | "unreadable" | "not-shown";
+}
+export type LiveProblem =
+  | "not-configured"
+  | "invalid-config"
+  | "token-readable-by-others"
+  | "pairings-unreadable"
+  | "unreadable"
+  /** The web version can't connect e-conomic yet (ADR-0009 W5): never sent by the desktop. */
+  | "not-in-web";
+export type ReadProblem = "unauthorized" | "unavailable" | "rate-limited";
+export type ConnectionProblem = "needs-reconnect" | "capability-missing" | "unavailable";
+export type FileCode =
+  | "folder-unreadable"
+  | "too-many-files"
+  | "too-large"
+  | "unsupported"
+  | "encrypted"
+  | "unreadable"
+  | "took-too-long"
+  | "not-a-budgetark"
+  | "duplicate-number"
+  | "reader-not-started";
+export type StaleReason = "project-not-loaded" | "connection-gone" | "source-gone";
+
+export interface Portfolio {
+  readonly liveProblem: LiveProblem | null;
+  readonly readProblem: ReadProblem | null;
+  readonly organizationName: string | null;
+  readonly connections: readonly {
+    readonly id: string;
+    readonly name: string;
+    readonly needsReconnect: boolean;
+    readonly problem: ConnectionProblem | null;
+    /** Whether a project's costs by type may be read through it (Fra e-conomic). */
+    readonly canReadCosts: boolean;
+    /** Whether what a project has invoiced may be read through it (Fra e-conomic). */
+    readonly canReadInvoiced: boolean;
+  }[];
+  readonly retrievedAt: string | null;
+  readonly projects: readonly ProjectRow[];
+  readonly stale: readonly {
+    readonly projectNumber: string;
+    readonly connectionId: string;
+    readonly sourceProjectId: string;
+    readonly reason: StaleReason;
+  }[];
+  readonly unpaired: readonly {
+    readonly connectionId: string;
+    readonly sourceProjectId: string;
+    readonly number: string;
+    readonly name: string;
+  }[];
+  readonly budgetFolder: string | null;
+  readonly files: { readonly read: number; readonly problems: readonly { readonly file: string; readonly code: FileCode }[] };
+  readonly pairedByNumber: number;
+  readonly totals: Totals;
+}
+
+/** The list's figures added up exactly; each says how many projects it covers. */
+export interface Totals {
+  readonly projects: number;
+  readonly revenue: Figure;
+  readonly revenueCounted: number;
+  readonly invoiced: Figure;
+  readonly invoicedCounted: number;
+  readonly costToDate: Figure;
+  readonly costBudget: Figure;
+  readonly budgetLeft: Figure;
+  readonly budgetCounted: number;
+}
+
+export interface Settings {
+  readonly connectDir: string;
+  readonly budgetFolder: string | null;
+  readonly organizationName: string | null;
+  readonly liveProblem: LiveProblem | null;
+}
+
+export type PairOutcome = { readonly outcome: "paired" } | { readonly outcome: "taken"; readonly holder: string | null };
+
+export type AiKind = "anthropic" | "openai-compatible";
+export type AiLocation = "this-machine" | "internet";
+export interface AiProvider {
+  readonly id: string;
+  readonly kind: AiKind;
+  readonly baseUrl: string;
+  readonly model: string;
+  readonly location: AiLocation;
+  readonly takesKey: boolean;
+  readonly consented: boolean;
+}
+export interface AiSettings {
+  readonly providers: readonly AiProvider[];
+  readonly mcpConsented: boolean;
+  readonly economicToAi: boolean;
+  readonly economicMayLeave: boolean;
+  readonly mcp: { readonly command: string; readonly args: readonly string[] };
+}
+export interface AiProviderInput {
+  readonly id: string | null;
+  readonly kind: AiKind;
+  readonly baseUrl: string;
+  readonly model: string;
+  readonly takesKey: boolean;
+}
+export interface AiPreview {
+  readonly id: number;
+  readonly destination: string;
+  readonly location: AiLocation;
+  /** The headers' names; the key's header is named, its value never shown. */
+  readonly headers: readonly string[];
+  readonly keyHeader: string | null;
+  /** The figures as they are in the body, laid out for reading. */
+  readonly figures: string;
+  readonly question: string;
+  /** The exact bytes that will be sent. */
+  readonly body: string;
+}
+export type AiStop = "complete" | "truncated" | "declined" | "other";
+export interface AiAnswer {
+  readonly text: string;
+  readonly stop: AiStop;
+}
+/** What a setup code would set up (setup.rs), shown before anything is written. */
+export interface SetupPreview {
+  host: string;
+  organizationId: string;
+  organizationName: string | null;
+  /** Whether it replaces the setup already on this computer. */
+  replaces: boolean;
+}
+
+export interface Connecting {
+  readonly status: "pending" | "connected" | "expired" | "failed";
+  readonly connectionId: string | null;
+  readonly expiresAt: string;
+}
+export type ConsentTarget = { readonly recipient: "provider"; readonly id: string } | { readonly recipient: "mcp" };
+
+/** Bemanding (crew.rs): someone on the crew, with their trade if given. Kept on this computer only. */
+export interface CrewPerson {
+  readonly id: string;
+  readonly name: string;
+  readonly role: string;
+}
+/** A person on a project for `weeks` weeks from the week starting Monday `from` (YYYY-MM-DD). The project is its
+ * number, with its name as it was when planned. */
+export interface CrewAssignment {
+  readonly id: string;
+  readonly person: string;
+  readonly project: string;
+  readonly projectName: string;
+  readonly from: string;
+  readonly weeks: number;
+}
+export interface CrewPlan {
+  readonly people: readonly CrewPerson[];
+  readonly assignments: readonly CrewAssignment[];
+  /** The web build only: which version of the file this plan was read from (a hash of its text). It is sent back with a save,
+   * which is refused (`crew-changed`) if another window has saved since. The desktop has one window and sends none. */
+  readonly revision?: string;
+}
+
+/** A paired project's own e-conomic figures, read when asked (economic.rs): never kept, never sent to an AI. */
+export interface EconomicCostLine {
+  readonly number: string | null;
+  readonly name: string | null;
+  readonly amount: string;
+}
+export interface EconomicProject {
+  readonly from: string;
+  readonly to: string;
+  readonly currency: string;
+  /** Null where the connection doesn't give costs by cost type. */
+  readonly lines: readonly EconomicCostLine[] | null;
+  readonly total: string | null;
+  /** Null where the connection doesn't give what was invoiced. */
+  readonly netInvoiced: string | null;
+  readonly invoiceCount: number | null;
+  readonly retrievedAt: string;
+}
+
+/** Which cost line of a Budgetark: its number in the sheet (if any) and its name, as the Plan gives them. */
+export interface LineRef {
+  readonly number: string | null;
+  readonly name: string;
+}
+/** A line's revised budget set in Omnie (budget_edits.rs), kept on this computer only: the project's number, with its
+ * name and Budgetark file as they were then, the amount (an exact decimal, zero or more, to the øre), an optional
+ * note, the Budgetark's own figure when it was set (null for a blank cell), and when (UTC). Never written to the
+ * Budgetark, never sent anywhere. */
+export interface BudgetEdit {
+  readonly project: string;
+  readonly projectName: string;
+  readonly file: string;
+  readonly line: LineRef;
+  readonly amount: string;
+  readonly note: string;
+  readonly sheet: string | null;
+  readonly at: string;
+}
+export interface BudgetEdits {
+  readonly edits: readonly BudgetEdit[];
+}
+/** Which project an edit is for: its Budgetark's number, name and file as the Plan gives them now. */
+export interface ProjectId {
+  readonly project: string;
+  readonly projectName: string;
+  readonly file: string;
+}
+/** A newer version, as update_check answers (update.rs): the feed's version, notes and publication time. */
+export interface UpdateOffer {
+  readonly version: string;
+  readonly notes: string | null;
+  readonly date: string | null;
+}
+/** The download's progress, as update_install sends it. */
+export type UpdateProgress =
+  | { readonly event: "Started"; readonly data: { readonly contentLength: number | null } }
+  | { readonly event: "Progress"; readonly data: { readonly chunkLength: number } }
+  | { readonly event: "Finished" };
+
+/** Where the web build's Budgetarks come from, as `web_source` answers: a folder the browser may read, or files copied into it. */
+export interface WebSource {
+  readonly mode: "folder" | "files" | null;
+  /** The folder's name, or "budgetark/" for copied files. */
+  readonly name: string | null;
+  /** For a folder: whether the browser lets the page read it now. "prompt" is a button for the person to press. */
+  readonly permission: "granted" | "prompt" | "denied" | null;
+  /** How many Budgetark files are copied in. */
+  readonly copied: number;
+  /** Whether the saved settings can't be used (they are reported, not replaced). */
+  readonly settingsUnreadable: boolean;
+}
+/** What the browser keeps for the web build, as `web_storage` answers. */
+export interface WebStorage {
+  /** Whether the browser promised to keep it (`navigator.storage.persist()`); if not, it may clear it when short of space. */
+  readonly persistent: boolean;
+  readonly usage: number | null;
+  readonly quota: number | null;
+}
+/** What adding files did: how many were kept, and the files that weren't, each with its code. */
+export type RefusedCode = "too-large" | "unsupported" | "too-many-files" | "unreadable" | "storage-full";
+export interface AddedFiles {
+  readonly added: number;
+  readonly refused: readonly { readonly file: string; readonly code: RefusedCode }[];
+}
+
+/** The files the person's own records are kept in, which another tab's change notice (`onExternalChange`) names: the
+ * desktop's names (crates/omnie-local), the web build's too. */
+export const RECORD_FILES = { edits: "budget-edits.json", phases: "phases.json", crew: "crew.json" } as const;
+/** Whether a change notice is for one of the records, which their own views read again, and not for the list. */
+export const isRecordFile = (file: string): boolean => (Object.values(RECORD_FILES) as string[]).includes(file);
+
+export { capabilities, onExternalChange };
+
+export const api = {
+  portfolio: () => invoke<Portfolio>("portfolio"),
+  settings: () => invoke<Settings>("settings"),
+  pair: (number: string, connectionId: string, sourceProjectId: string, replaces: string | null) =>
+    invoke<PairOutcome>("pair", { number, connectionId, sourceProjectId, replaces }),
+  unpair: (number: string, forget: boolean) => invoke<null>("unpair", { number, forget }),
+  chooseBudgetFolder: () => invoke<string | null>("choose_budget_folder"),
+  /** The web build only (`capabilities.addFiles`): copies Budgetark files the person picked into the browser's storage. */
+  addBudgetFiles: (files: readonly File[]) => invoke<AddedFiles>("add_budget_files", { files }),
+  /** The web build only (`capabilities.browserStorage`). */
+  webSource: () => invoke<WebSource>("web_source"),
+  /** The web build only: asks the browser to let the page read the kept folder again; answers whether it did. Only a click
+   * may call it. */
+  allowBudgetFolder: () => invoke<"granted" | "prompt" | "denied">("allow_budget_folder"),
+  /** The web build only. */
+  webStorage: () => invoke<WebStorage>("web_storage"),
+  aiSettings: () => invoke<AiSettings>("ai_settings"),
+  aiSaveProvider: (input: AiProviderInput) => invoke<AiSettings>("ai_save_provider", { input }),
+  aiRemoveProvider: (id: string) => invoke<AiSettings>("ai_remove_provider", { id }),
+  // The key goes to the Rust side and into the keychain; it is never read back.
+  aiSetKey: (id: string, key: string) => invoke<null>("ai_set_key", { id, key }),
+  aiSetConsent: (target: ConsentTarget, given: boolean) => invoke<AiSettings>("ai_set_consent", { target, given }),
+  /** `project`: a project's key, to ask about that project with its figures alone. */
+  aiPrepare: (providerId: string, question: string, project?: string) =>
+    invoke<AiPreview>("ai_prepare", { providerId, question, project: project ?? null }),
+  aiSend: (id: number) => invoke<AiAnswer>("ai_send", { id }),
+  // Opens e-conomic in the person's browser; the link itself stays on the Rust side.
+  connectEconomic: (organizationName: string) => invoke<Connecting>("connect_economic", { organizationName }),
+  /** Sets Omnie Connect up from a setup code (setup.rs). The code holds a key: it goes to Rust and isn't kept here. */
+  connectSetup: (code: string, replace: boolean) => invoke<void>("connect_setup", { code, replace }),
+  /** Where a setup code points, writing nothing: the host and organization, never the key. */
+  connectSetupCheck: (code: string) => invoke<SetupPreview>("connect_setup_check", { code }),
+  connectEconomicStatus: () => invoke<Connecting | null>("connect_economic_status"),
+  // Asks where to save an export with the system's dialog and saves it: the saved file's name, or null if
+  // cancelled. The webview only suggests a plain file name; the path stays on the Rust side.
+  saveExport: (name: string, content: string) => invoke<string | null>("save_export", { name, content }),
+  saveWorkbook: (name: string, book: Book) => invoke<string | null>("save_workbook", { name, book }),
+  crew: () => invoke<CrewPlan>("crew"),
+  /** Saves the whole plan; answers with it as saved. */
+  crewSave: (plan: CrewPlan) => invoke<CrewPlan>("crew_save", { plan, base: plan.revision ?? null }),
+  budgetEdits: () => invoke<BudgetEdits>("budget_edits"),
+  /** Sets a line's revised budget (`amount` an exact decimal), stamped by Rust; answers with every edit as saved. */
+  /** `at`: the time the edit was first made, where it is kept as it is (Behold justering) or put back (Fortryd);
+   * null stamps it now. */
+  budgetEditSet: (who: ProjectId, line: LineRef, amount: string, note: string, sheet: string | null, at: string | null = null) =>
+    invoke<BudgetEdits>("budget_edit_set", { who, line, amount, note, sheet, at }),
+  budgetEditRemove: (project: string, line: LineRef) => invoke<BudgetEdits>("budget_edit_remove", { project, line }),
+  /** The projects' phases (phases.rs), kept on this computer only. */
+  phases: () => invoke<Phases>("phases"),
+  /** Sets a project's phase from `from` (YYYY-MM-DD, today or earlier), recorded by Rust; answers with every change
+   * as saved. */
+  phaseSet: (project: string, projectName: string, phase: Phase, from: string) =>
+    invoke<Phases>("phase_set", { project, projectName, phase, from }),
+  /** Removes one of a project's changes (Fortryd); answers with the rest as saved. */
+  phaseRemove: (project: string, id: number) => invoke<Phases>("phase_remove", { project, id }),
+  /** Reads e-conomic now, for one paired project: its costs by type and net invoicing, to `to` (YYYY-MM-DD). */
+  economicProject: (key: string, to: string) => invoke<EconomicProject>("economic_project", { key, to }),
+  /** Checks the release feed (update.rs): a newer version, or null. Rejects with { problem, detail }. */
+  updateCheck: () => invoke<UpdateOffer | null>("update_check"),
+  /** Downloads, verifies and installs the version the last check found, its progress down `onEvent`. */
+  updateInstall: (onEvent: Channel<UpdateProgress>) => invoke<null>("update_install", { onEvent }),
+  /** Starts the app again, once an update is installed (update.rs). It doesn't answer: the app closes. */
+  restart: () => invoke<null>("restart"),
+};
+
+// A failed command's code, for the error line. Tauri rejects with the string the command returned.
+export function errorCode(error: unknown): string {
+  return typeof error === "string" && /^[a-z0-9 :./_-]{1,200}$/i.test(error) ? error : "unexpected";
+}

@@ -1,0 +1,27 @@
+[package]
+name = "omnie-files"
+description = "Omnie Project's local file sources (IMP-003, ADR-0008): spreadsheet, CSV and JSON readers with limits, and the Budgetark template"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+omnie-core.workspace = true
+calamine.workspace = true
+zip.workspace = true
+cfb.workspace = true
+quick-xml.workspace = true
+csv.workspace = true
+encoding_rs.workspace = true
+unicode-normalization.workspace = true
+serde.workspace = true
+serde_json = { workspace = true, features = ["raw_value"] }
+thiserror.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true
+
+[lints]
+workspace = true

@@ -1,0 +1,119 @@
+// The WebAssembly core, kept alive across a trap (crates/omnie-wasm/README.md). A Rust panic on wasm32 is an abort, not
+// an unwind: it reaches JavaScript as a `WebAssembly.RuntimeError` and leaves the instance's memory in an unknown state.
+// So when a call into the instance throws, it is discarded, never called again, and the next call instantiates a new one;
+// the file that caused it is answered as `unreadable`.
+
+import type { FileCode, Plan } from "../ipc.ts";
+
+/** What the worker calls in the module: the exports of crates/omnie-wasm. */
+export interface Glue {
+  read_budgetark(bytes: Uint8Array, file: string): string;
+  portfolio(plansJson: string): string;
+}
+
+/** What the worker calls for the person's own records. */
+export interface RecordsGlue {
+  /** The person's own records (crates/omnie-wasm/src/local.rs): the file's text (undefined: no file yet), the change as JSON
+   * and, where the rules read a clock, `now` in seconds since 1970. Each answers `{"ok": {"file"?, "answer"}}` or
+   * `{"error": "<code>"}`. */
+  budget_edits(file: string | undefined): string;
+  budget_edit_set(file: string | undefined, change: string, now: bigint): string;
+  budget_edit_remove(file: string | undefined, change: string): string;
+  phases(file: string | undefined): string;
+  phase_set(file: string | undefined, change: string, now: bigint): string;
+  phase_remove(file: string | undefined, change: string): string;
+  crew(file: string | undefined): string;
+  crew_save(file: string | undefined, plan: string): string;
+}
+
+/** What a records call answers (omnie-wasm's `local`): the answer, and the text of the file to keep where it changed one. */
+export type RecordsAnswer = { readonly ok: { readonly file?: string; readonly answer: unknown } } | { readonly error: string };
+
+/** `trapped` says the answer is the module's failing, not its judgement of the file: it isn't kept for the file. */
+export type ReadAnswer = { readonly ok: Plan } | { readonly error: FileCode; readonly trapped?: true };
+
+export class WasmReader<G extends Glue = Glue> {
+  readonly #load: () => Promise<G>;
+  #glue: G | null = null;
+  #loading: Promise<G> | null = null;
+  /** How many instances have been made, for the tests and for the page's diagnostics. */
+  instances = 0;
+  /** How many instances have been discarded after a trap. */
+  traps = 0;
+
+  /** `load` makes a fresh instance each time it is called (the first call is the first instance). */
+  constructor(load: () => Promise<G>) {
+    this.#load = load;
+  }
+
+  async #instance(): Promise<G> {
+    if (this.#glue) return this.#glue;
+    this.#loading ??= this.#load().then(
+      (glue) => {
+        this.instances += 1;
+        this.#glue = glue;
+        this.#loading = null;
+        return glue;
+      },
+      (error: unknown) => {
+        this.#loading = null;
+        throw error;
+      },
+    );
+    return this.#loading;
+  }
+
+  /** The instance that was called trapped: it is dropped, and the next call makes another. A call that resumed after
+   * another trapped, and finds the instance it holds already replaced, drops nothing: the newer one is healthy. */
+  #discard(trapped: G): void {
+    if (this.#glue !== trapped) return;
+    this.#glue = null;
+    this.traps += 1;
+  }
+
+  /**
+   * Calls into the current instance. The check that it is still the current one and the call are in one synchronous step: a
+   * call that resumed after another trapped holds a dead instance, and asks again for the new one rather than call it.
+   * A throw out of the instance, a `RuntimeError` above all, means its memory can't be trusted, whatever the cause:
+   * it is dropped (unless a newer one has replaced it already) and the call answers `trapped`.
+   */
+  async #call<T>(use: (glue: G) => T): Promise<{ readonly value: T } | { readonly trapped: true }> {
+    for (;;) {
+      const glue = await this.#instance();
+      if (this.#glue !== glue) continue;
+      try {
+        return { value: use(glue) };
+      } catch {
+        this.#discard(glue);
+        return { trapped: true };
+      }
+    }
+  }
+
+  /** Reads one Budgetark's bytes. A trap answers `unreadable`, for that file alone; the next file reads on a new instance. */
+  async read(bytes: Uint8Array, file: string): Promise<ReadAnswer> {
+    const called = await this.#call((glue) => JSON.parse(glue.read_budgetark(bytes, file)) as ReadAnswer);
+    return "value" in called ? called.value : { error: "unreadable", trapped: true };
+  }
+
+  /**
+   * One of the records calls (budget edits, phases, the crew plan). A trap in the module (it should have none: the rules don't
+   * panic) rejects with "unexpected" and changes nothing: the caller writes nothing for a call that didn't answer.
+   */
+  async records(use: (glue: G) => string): Promise<RecordsAnswer> {
+    const called = await this.#call((glue) => JSON.parse(use(glue)) as RecordsAnswer);
+    if (!("value" in called)) throw "unexpected";
+    const answer = called.value;
+    if (typeof answer !== "object" || answer === null || !("ok" in answer || "error" in answer)) throw "unexpected";
+    return answer;
+  }
+
+  /** The portfolio of plans. Rejects with "folder-read-failed" (a code the page says) if the module traps. */
+  async portfolio(plans: readonly Plan[]): Promise<{ readonly projects: unknown[]; readonly totals: unknown }> {
+    const called = await this.#call((glue) => JSON.parse(glue.portfolio(JSON.stringify(plans))) as unknown);
+    if (!("value" in called)) throw "folder-read-failed";
+    const answer = called.value;
+    if (typeof answer !== "object" || answer === null || !("projects" in answer) || !("totals" in answer)) throw "folder-read-failed";
+    return answer as { projects: unknown[]; totals: unknown };
+  }
+}

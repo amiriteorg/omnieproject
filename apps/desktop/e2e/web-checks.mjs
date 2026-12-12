@@ -1,0 +1,1253 @@
+// The web build in real browsers (ADR-0009 W2): builds it, serves dist-web with `vite preview` (which sends the CSP of
+// ADR-0009 decision 7, web-csp.ts), and in each engine Playwright has (Chromium, WebKit, Firefox) adds invented
+// Budgetarks through the file input, reads the list, reloads, adds a corrupt file, and checks that nothing threw and the
+// CSP held. Then (W2b) a budget edit, a phase (set, undone, set again) and a crew plan, kept in OPFS, still there after a
+// reload and seen by a second tab, a phases file that can't be read left as it is, and no request to anything but this
+// origin's own static files while they ran. Run by `bun run --cwd apps/desktop check:web:e2e`; not part of the desktop's runs (run.mjs leaves it out).
+//
+// Invented data only: the Budgetarks are written by crates/omnie-wasm's parity_fixtures example (the same ones the
+// parity run reads), and the native answers it writes beside them are what the list's figures are checked against.
+//
+// Usage: node e2e/web-checks.mjs [--no-build]      (from apps/desktop; also OMNIE_E2E_ENGINES=chromium,webkit)
+import { spawn, spawnSync } from "node:child_process";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { request } from "node:https";
+import { createServer } from "node:net";
+import { homedir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { chromium, firefox, webkit } from "playwright-core";
+import { WEB_CSP } from "../web-csp.ts";
+import { ENGINE, launch, OUT } from "./browser.mjs";
+import { chunkFailureChecks } from "./chunk-failure.mjs";
+
+const desktop = fileURLToPath(new URL("..", import.meta.url));
+const root = fileURLToPath(new URL("../../..", import.meta.url));
+const FILE_LIMIT = 20 * 1024 * 1024;
+
+if (process.env.OMNIE_E2E_WEB_CHILD) {
+  await child(process.env.OMNIE_E2E_WEB_URL, process.env.OMNIE_E2E_WEB_FIXTURES);
+} else {
+  await parent();
+}
+
+// The parent: build, fixtures, server, then one process per engine (an engine is chosen when browser.mjs loads).
+async function parent() {
+  const env = { ...process.env, PATH: `${join(homedir(), ".cargo", "bin")}:${process.env.PATH}` };
+  if (!process.argv.includes("--no-build")) {
+    console.log("building the web version (bun run build:web)");
+    const built = spawnSync("bun", ["run", "build:web"], { cwd: desktop, env, stdio: "inherit" });
+    if (built.status !== 0) {
+      console.error("FAIL  the web version didn't build");
+      process.exit(1);
+    }
+  }
+  const fixtures = mkdtempSync(join(OUT, "web-fixtures-"));
+  const wrote = spawnSync("cargo", ["run", "--locked", "-q", "-p", "omnie-wasm", "--example", "parity_fixtures", "--", fixtures], {
+    cwd: root,
+    env,
+    stdio: "inherit",
+  });
+  if (wrote.status !== 0) {
+    console.error("FAIL  the synthetic Budgetarks weren't written");
+    process.exit(1);
+  }
+  // Over TLS with a certificate made for this run: the CSP's `upgrade-insecure-requests` would send WebKit's requests for
+  // http://127.0.0.1 to https, as it does a page on the internet. The pages trust it (ignoreHTTPSErrors); nothing else does.
+  const tls = mkdtempSync(join(OUT, "web-tls-"));
+  const made = spawnSync(
+    "openssl",
+    [
+      "req",
+      "-x509",
+      "-newkey",
+      "rsa:2048",
+      "-nodes",
+      "-keyout",
+      join(tls, "key.pem"),
+      "-out",
+      join(tls, "cert.pem"),
+      "-days",
+      "1",
+      "-subj",
+      "/CN=127.0.0.1",
+      "-addext",
+      "subjectAltName=IP:127.0.0.1",
+    ],
+    { stdio: "ignore" },
+  );
+  if (made.status !== 0) {
+    console.error("FAIL  openssl couldn't make the throwaway certificate");
+    process.exit(1);
+  }
+  const port = await freePort();
+  const url = `https://127.0.0.1:${port}/`;
+  const server = spawn("bunx", ["vite", "preview", "--mode", "web", "--port", String(port), "--strictPort"], {
+    cwd: desktop,
+    env: { ...env, OMNIE_PREVIEW_TLS_KEY: join(tls, "key.pem"), OMNIE_PREVIEW_TLS_CERT: join(tls, "cert.pem") },
+    stdio: "ignore",
+  });
+  let failed = false;
+  try {
+    await listening(url);
+    const installed = {
+      chromium:
+        existsSync(process.env.OMNIE_E2E_CHROME ?? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome") ||
+        existsSync(chromium.executablePath()),
+      webkit: existsSync(webkit.executablePath()),
+      firefox: existsSync(firefox.executablePath()),
+    };
+    // Engines named in OMNIE_E2E_ENGINES must run: one that isn't installed fails. Unnamed, every engine there is runs, and
+    // one that isn't installed is said so; but no engine at all fails.
+    const named = process.env.OMNIE_E2E_ENGINES !== undefined;
+    const wanted = (process.env.OMNIE_E2E_ENGINES ?? "chromium,webkit,firefox").split(",").filter(Boolean);
+    let ran = 0;
+    for (const engine of wanted) {
+      if (!Object.hasOwn(installed, engine)) {
+        console.log(`FAIL  ${engine}: not an engine this runs (chromium, webkit, firefox)`);
+        failed = true;
+        continue;
+      }
+      if (!installed[engine]) {
+        console.log(
+          `${named ? "FAIL" : "SKIP"}  ${engine}: Playwright has no ${engine} installed (bunx playwright-core install ${engine})`,
+        );
+        if (named) failed = true;
+        continue;
+      }
+      ran += 1;
+      console.log(`\n== ${engine}`);
+      const run = spawnSync(process.execPath, [fileURLToPath(import.meta.url)], {
+        cwd: desktop,
+        stdio: "inherit",
+        timeout: 300_000,
+        env: { ...env, OMNIE_E2E_ENGINE: engine, OMNIE_E2E_WEB_CHILD: "1", OMNIE_E2E_WEB_URL: url, OMNIE_E2E_WEB_FIXTURES: fixtures },
+      });
+      if (run.status !== 0) failed = true;
+    }
+    if (ran === 0) {
+      console.log("FAIL  no engine ran");
+      failed = true;
+    }
+  } finally {
+    server.kill();
+    rmSync(fixtures, { recursive: true, force: true });
+    rmSync(tls, { recursive: true, force: true });
+  }
+  process.exit(failed ? 1 : 0);
+}
+
+function freePort() {
+  return new Promise((resolve, reject) => {
+    const probe = createServer();
+    probe.on("error", reject);
+    probe.listen(0, "127.0.0.1", () => {
+      const { port } = probe.address();
+      probe.close(() => resolve(port));
+    });
+  });
+}
+
+function answers(url) {
+  return new Promise((resolve) => {
+    const asked = request(url, { rejectUnauthorized: false }, (response) => {
+      response.resume();
+      resolve(response.statusCode === 200);
+    });
+    asked.on("error", () => resolve(false));
+    asked.end();
+  });
+}
+
+async function listening(url) {
+  for (let i = 0; i < 100; i++) {
+    if (await answers(url)) return;
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  throw new Error(`vite preview didn't answer at ${url}`);
+}
+
+// The checks, in one engine.
+async function child(url, fixtures) {
+  const results = [];
+  const check = (name, ok, detail = "") => results.push(`${ok ? "PASS" : "FAIL"}  ${name}${detail ? `  (${detail})` : ""}`);
+  const skip = (name, why) => results.push(`SKIP  ${name}  (${why})`);
+
+  const manifest = JSON.parse(readFileSync(join(fixtures, "manifest.json"), "utf8"));
+  const expectedOf = (id) => JSON.parse(readFileSync(join(fixtures, `${id}.expected.json`), "utf8"));
+  const file = (id) => {
+    const entry = manifest.find((m) => m.id === id);
+    return { name: entry.file, mimeType: "application/octet-stream", buffer: readFileSync(join(fixtures, `${id}.bin`)) };
+  };
+  // Three workbooks that read, each a different project; and one cut short, which doesn't.
+  const good = [];
+  for (const entry of manifest.filter((m) => m.kind === "workbook")) {
+    const answer = expectedOf(entry.id);
+    if (answer.ok && !good.some((g) => g.plan.number === answer.ok.number)) good.push({ id: entry.id, plan: answer.ok });
+  }
+  const corrupt = manifest.find((m) => m.kind === "workbook" && expectedOf(m.id).error === "unreadable");
+  const rows = JSON.parse(readFileSync(join(fixtures, "portfolio.expected.json"), "utf8"));
+  check(
+    "the fixtures: three projects that read and one corrupt file",
+    good.length === 3 && corrupt !== undefined,
+    `${good.length} projects`,
+  );
+
+  const whole = (amount) => new Intl.NumberFormat("da-DK", { maximumFractionDigits: 0 }).format(Number(amount));
+  const money = (amount) =>
+    `${new Intl.NumberFormat("da-DK", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Number(amount))} kr.`;
+
+  // WebKit's ephemeral contexts, which Playwright's `newContext` makes, have no private file system (getDirectory() throws,
+  // as it does in Safari's private windows); a persistent context has, so WebKit gets one in a folder of its own.
+  const options = { viewport: { width: 1280, height: 820 }, ignoreHTTPSErrors: true };
+  const profile = ENGINE === "webkit" ? mkdtempSync(join(OUT, "web-profile-")) : null;
+  const browser = ENGINE === "webkit" ? null : await launch();
+  const context = profile
+    ? await webkit.launchPersistentContext(profile, { headless: true, ...options })
+    : await browser.newContext(options);
+  const problems = [];
+  const violations = [];
+  const responses = [];
+  // Every request the context sees, the worker's included (the wasm is the proof: it is fetched by the worker).
+  const requests = [];
+  context.on("request", (r) => requests.push({ url: r.url(), method: r.method(), type: r.resourceType(), post: r.postData() }));
+  // While the CSP is being tried, the browser logs what it refuses; that is the test, not a page error.
+  let trying = false;
+  const watch = (pg, label) => {
+    pg.on("pageerror", (e) => problems.push(`${label}: ${e}`));
+    pg.on("requestfailed", (r) => problems.push(`${label} request: ${r.url()} ${r.failure()?.errorText}`));
+    pg.on("console", (m) => {
+      if (trying) return;
+      const text = m.text();
+      if (m.type() === "error") problems.push(`${label} console: ${text}`);
+      if (/content security policy|refused to|csp/i.test(text)) violations.push(`${label}: ${text}`);
+    });
+    pg.on("response", (r) => responses.push({ url: r.url(), type: r.request().resourceType(), headers: r.headers() }));
+  };
+  const pageNet = [];
+  await context.exposeBinding("__omnieNet", (_source, entry) => {
+    pageNet.push(JSON.parse(entry));
+  });
+  await context.addInitScript(() => {
+    window.__violations = [];
+    // What the page itself sends over the network by script: fetch, XMLHttpRequest, beacons, sockets, event sources. The
+    // calls are recorded and let through; a check reads them.
+    // Each call is told to the checks' own process (exposeBinding), which keeps them across reloads: a document's own list
+    // starts again with the document.
+    const note = (api, method, target) => {
+      try {
+        window.__omnieNet(
+          JSON.stringify({ api, method: String(method).toUpperCase(), url: new URL(String(target?.url ?? target), location.href).href }),
+        );
+      } catch {}
+    };
+    const realFetch = window.fetch;
+    window.fetch = function (input, init) {
+      note("fetch", init?.method ?? input?.method ?? "GET", input);
+      return realFetch.call(this, input, init);
+    };
+    const realOpen = XMLHttpRequest.prototype.open;
+    XMLHttpRequest.prototype.open = function (method, target, ...rest) {
+      note("xhr", method, target);
+      return realOpen.call(this, method, target, ...rest);
+    };
+    if (navigator.sendBeacon) {
+      const realBeacon = navigator.sendBeacon;
+      navigator.sendBeacon = function (target, data) {
+        note("beacon", "POST", target);
+        return realBeacon.call(this, target, data);
+      };
+    }
+    for (const name of ["WebSocket", "EventSource"]) {
+      const Real = window[name];
+      if (!Real) continue;
+      window[name] = new Proxy(Real, {
+        construct(Target, args) {
+          note(name, "GET", args[0]);
+          return new Target(...args);
+        },
+      });
+    }
+    // Anything that would ask the person for a folder or a permission is counted, so a page that asks on its own is seen.
+    window.__prompts = [];
+    if (typeof window.showDirectoryPicker === "function") {
+      window.showDirectoryPicker = async () => {
+        window.__prompts.push("showDirectoryPicker");
+        throw new DOMException("the check declined", "AbortError");
+      };
+    }
+    const handles = globalThis.FileSystemHandle?.prototype;
+    if (handles && typeof handles.requestPermission === "function") {
+      const original = handles.requestPermission;
+      handles.requestPermission = function (...args) {
+        window.__prompts.push("requestPermission");
+        return original.apply(this, args);
+      };
+    }
+    document.addEventListener("securitypolicyviolation", (e) => window.__violations.push(`${e.violatedDirective} ${e.blockedURI}`));
+  });
+  const page = await context.newPage();
+  watch(page, "page");
+
+  const text = (pg) => pg.locator("main").innerText();
+  const toSettings = async (pg) => {
+    await pg.getByRole("button", { name: "Indstillinger" }).first().click();
+    await pg.getByRole("button", { name: "Budgetark" }).first().click();
+  };
+  const toList = (pg) => pg.getByRole("button", { name: "Projekter" }).first().click();
+  const add = async (pg, files) => pg.locator('[data-testid="add-files"]').setInputFiles(files);
+  const waitFor = async (pg, predicate, what, arg) => {
+    try {
+      await pg.waitForFunction(predicate, arg, { timeout: 15_000 });
+      return true;
+    } catch {
+      check(`waited for ${what}`, false);
+      return false;
+    }
+  };
+
+  // Runs `body` in a throwaway worker on a page of this origin that the preview doesn't give the CSP (a route answers it), so
+  // the worker may be a blob; the app's own pages and worker never are. It has the synchronous file handle every engine can
+  // write OPFS with, which the page itself can't use. Answers what `body` put in `out`.
+  const plainPage = async (body) => {
+    const pg = await context.newPage();
+    await pg.route(`${url}__plain.html`, (route) =>
+      route.fulfill({
+        contentType: "text/html",
+        body: `<!doctype html><script>
+          const source = ${JSON.stringify(`self.onmessage = async () => { const out = {}; try { ${body} } catch (e) { out.error = e.name + ": " + e.message; } postMessage(out); };`)};
+          const worker = new Worker(URL.createObjectURL(new Blob([source])));
+          worker.onmessage = (e) => { window.__result = e.data; };
+          worker.postMessage(0);
+        </script>`,
+      }),
+    );
+    await pg.goto(`${url}__plain.html`);
+    await pg.waitForFunction(() => window.__result, null, { timeout: 15_000 });
+    const out = await pg.evaluate(() => window.__result);
+    await pg.close();
+    return out;
+  };
+  // The page's banners other than the one that says e-conomic isn't in the web version yet, which is meant to be there.
+  const otherBanners = async (pg) =>
+    (await pg.locator(".banner").allInnerTexts()).filter((b) => !b.includes("kan ikke forbindes i webudgaven"));
+  const copiesOf = () =>
+    page.evaluate(async () => {
+      const dir = await (await (await navigator.storage.getDirectory()).getDirectoryHandle("local")).getDirectoryHandle("local");
+      const names = [];
+      for await (const name of (await dir.getDirectoryHandle("budgetark")).keys()) names.push(name);
+      return names.sort();
+    });
+
+  process.on("uncaughtException", async (error) => {
+    const body = await page
+      .locator("body")
+      .innerText({ timeout: 2000 })
+      .catch(() => "(unreadable)");
+    console.error(`${error}\nwhat the page logged: ${JSON.stringify(problems.slice(0, 8))}\nthe page said: ${body.slice(300, 1500)}`);
+    process.exit(1);
+  });
+
+  // 1. The first screen: no files yet, the list says so, and e-conomic says it isn't in the web version.
+  const response = await page.goto(url);
+  await page.getByText("Ingen projekter endnu").waitFor({ timeout: 15_000 });
+  check("the first screen is the empty list", (await text(page)).includes("Ingen projekter endnu"));
+  check("nothing asked the person for a folder or a permission on load", (await page.evaluate(() => window.__prompts)).length === 0);
+  check(
+    "e-conomic says it isn't connected in the web version yet",
+    (await page.locator("body").innerText()).includes("kan ikke forbindes i webudgaven"),
+  );
+
+  // 2. The CSP of ADR-0009 §7, in force: on the page, the worker script and the wasm; wasm compiles, eval doesn't.
+  const csp = response.headers()["content-security-policy"];
+  check("the page carries ADR-0009's CSP exactly", csp === WEB_CSP, csp);
+  check("it has 'wasm-unsafe-eval' and no 'unsafe-eval'", /(^|[ ;])'wasm-unsafe-eval'/.test(csp) && !/(^|[ ;])'unsafe-eval'/.test(csp));
+  // Tried from a message handler, not from evaluate's own call, which Playwright runs with the CSP's eval check off.
+  trying = true;
+  const evalBlocked = await page.evaluate(
+    () =>
+      new Promise((resolve) => {
+        const channel = new MessageChannel();
+        channel.port1.onmessage = () => {
+          const tried = [
+            () => new Function("return 1")(),
+            () => (async () => {}).constructor("return 1")(),
+            () => WebAssembly.compile(new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0])).then(() => "compiled"),
+          ];
+          resolve(
+            tried.map((attempt) => {
+              try {
+                return attempt() instanceof Promise ? "wasm-ok" : "ran";
+              } catch (e) {
+                return e.name;
+              }
+            }),
+          );
+        };
+        channel.port2.postMessage(0);
+      }),
+  );
+  await new Promise((r) => setTimeout(r, 500)); // the browser's console reports what it refused a moment later
+  trying = false;
+  check(
+    "new Function and the async Function constructor are refused, while WebAssembly compiles",
+    evalBlocked[0] === "EvalError" && evalBlocked[1] === "EvalError" && evalBlocked[2] === "wasm-ok",
+    evalBlocked.join(","),
+  );
+  // 3. Where the Budgetarks come from: the folder button only where the browser has a picker; adding files everywhere.
+  await page.getByRole("button", { name: "Vælg mappen" }).click();
+  // Indstillinger loads as it is first opened (views/lazy.ts): its button for adding files is there in every engine.
+  await page.getByRole("button", { name: "Tilføj filer…" }).waitFor();
+  const picker = await page.evaluate(() => typeof window.showDirectoryPicker === "function");
+  const folderButton = await page.getByRole("button", { name: "Vælg mappe…" }).count();
+  check(
+    "the folder button is there exactly where the browser can pick a folder",
+    folderButton > 0 === picker,
+    `showDirectoryPicker: ${picker}`,
+  );
+  check("adding files is offered", (await page.getByRole("button", { name: "Tilføj filer…" }).count()) === 1);
+  if (picker) {
+    // The stub declines (AbortError, as cancelling does): the folder is asked for by this click, and only by it.
+    await page.getByRole("button", { name: "Vælg mappe…" }).click();
+    await page.waitForFunction(() => window.__prompts.length > 0, null, { timeout: 5000 }).catch(() => {});
+    const asked = await page.evaluate(() => window.__prompts);
+    check(
+      "the folder picker opens on a click, once, and a cancelled one is no error",
+      asked.join() === "showDirectoryPicker" && (await otherBanners(page)).length === 0,
+      asked.join(),
+    );
+    await page.evaluate(() => {
+      window.__prompts.length = 0;
+    });
+  } else {
+    skip("the folder picker opens on a click", "this browser has no showDirectoryPicker");
+  }
+  check(
+    picker ? "it says the folder is an alternative" : "it says the files are copied in, where there is no folder",
+    (await page.locator('[data-testid="web-source"]').innerText()).includes(
+      picker ? "Eller tilføj filer" : "kan ikke læse en mappe direkte",
+    ),
+  );
+  const storage = await page.locator('[data-testid="web-storage"]').innerText();
+  check(
+    "it reports what the browser keeps, and how much is used",
+    /Lager\./.test(storage) && /MB af/.test(storage),
+    storage.replaceAll("\n", " "),
+  );
+
+  // 4. Three Budgetarks through the file input: the list shows them, with the native reader's figures.
+  await add(
+    page,
+    good.slice(0, 2).map((g) => file(g.id)),
+  );
+  await page.getByText("2 kopieret ind i denne browser").waitFor({ timeout: 15_000 });
+  await toList(page);
+  await page.getByText("2 projekter").first().waitFor({ timeout: 15_000 });
+
+  // A second tab hears of a change and reads again, with no reload.
+  const other = await context.newPage();
+  watch(other, "tab 2");
+  await other.goto(url);
+  await other.getByText("2 projekter").first().waitFor({ timeout: 15_000 });
+  await toSettings(page);
+  await add(page, [file(good[2].id)]);
+  await page.getByText("3 kopieret ind i denne browser").waitFor({ timeout: 15_000 });
+  const heard = await waitFor(other, () => document.body.innerText.includes("3 projekter"), "tab 2 to hear of the third file", null);
+  check("another tab hears of the change and shows the new project without reloading", heard);
+  await other.close();
+
+  await toList(page);
+  await page.getByText("3 projekter").first().waitFor({ timeout: 15_000 });
+  const shows = async (pg, label) => {
+    // The page writes "4.500,00 kr." with a non-breaking space.
+    const body = (await pg.locator("main").innerText()).replace(/[^\S\n]+/g, " ");
+    for (const row of rows.projects) {
+      const line = body.split("\n\n").find((block) => block.startsWith(row.number)) ?? "";
+      const figures = [row.name, whole(row.revenue.amount), whole(row.costToDate.amount), whole(row.costBudget.amount)];
+      const missing = figures.filter((f) => !line.includes(f));
+      check(
+        `${label}: project ${row.number} ${row.name} shows its figures`,
+        missing.length === 0,
+        missing.length ? `missing ${missing.join(" | ")} in ${JSON.stringify(line)}` : "",
+      );
+    }
+    check(`${label}: the total is the sum, exactly`, body.includes(money(rows.totals.revenue.amount)), money(rows.totals.revenue.amount));
+    check(`${label}: exactly the three projects are listed`, /^3 projekter/m.test(body));
+  };
+  await shows(page, "after adding");
+
+  // 5. Reload: they are still there (OPFS).
+  await page.reload();
+  await page.getByText("3 projekter").first().waitFor({ timeout: 15_000 });
+  await shows(page, "after a reload");
+
+  // 6. A corrupt file is a problem, not a project.
+  await toSettings(page);
+  await add(page, [file(corrupt.id)]);
+  await page.getByText("4 kopieret ind i denne browser").waitFor({ timeout: 15_000 });
+  check("a corrupt file is counted as one that couldn't be used", (await text(page)).includes("1 fil kunne ikke bruges"));
+  await page.getByRole("button", { name: "Kilder" }).first().click();
+  // The page before stays until Kilder is ready, and it says this too (Indstillinger → Budgetark): Kilder's own heading first.
+  await page.getByRole("heading", { name: "Kilder", level: 1 }).waitFor({ timeout: 15_000 });
+  await page.getByText("Filer, der ikke kunne bruges").waitFor({ timeout: 15_000 });
+  const sources = await text(page);
+  check(
+    "it is named under the files that couldn't be used, as damaged",
+    sources.includes(corrupt.file) && sources.includes("Beskadiget eller ulæselig"),
+  );
+  await toList(page);
+  await page.getByText("3 projekter").first().waitFor({ timeout: 15_000 });
+  check("and is not shown as a project", !(await text(page)).includes("Afbrudt"));
+
+  // 7. A file over 20 MiB is refused by its size, and the rest still go in.
+  await toSettings(page);
+  await add(page, [{ name: "999 - Stor.xlsx", mimeType: "application/octet-stream", buffer: Buffer.alloc(FILE_LIMIT + 1) }]);
+  await page.getByText("1 fil blev ikke tilføjet").waitFor({ timeout: 15_000 });
+  const refusedText = await page.locator('[data-testid="refused-files"]').innerText();
+  check(
+    "a file over 20 MiB is refused, named, with its reason in words",
+    refusedText.includes("999 - Stor.xlsx") && refusedText.includes("for stor til at læse sikkert"),
+    refusedText.replaceAll("\n", " "),
+  );
+  const listed = await page.evaluate(async () => {
+    const names = [];
+    const dir = await (await (await navigator.storage.getDirectory()).getDirectoryHandle("local")).getDirectoryHandle("local");
+    for await (const name of dir.keys()) names.push(name);
+    const copies = [];
+    for await (const name of (await dir.getDirectoryHandle("budgetark")).keys()) copies.push(name);
+    return { names, copies };
+  });
+  check("it was not copied", !listed.copies.some((n) => n.startsWith("999")), listed.copies.join(", "));
+
+  // 8. The OPFS layout, and how this browser writes whole: does move() replace a file that is there?
+  // The same experiment as the app's probe (atomic.ts): move a file over one that is there.
+  const move = await plainPage(`
+    const scratch = await (await navigator.storage.getDirectory()).getDirectoryHandle("move-probe", { create: true });
+    const put = async (name, text) => {
+      const a = await (await scratch.getFileHandle(name, { create: true })).createSyncAccessHandle();
+      a.truncate(0); a.write(new TextEncoder().encode(text), { at: 0 }); a.flush(); a.close();
+    };
+    await put("from", "new"); await put("to", "old");
+    out.hasMove = typeof (await scratch.getFileHandle("from")).move === "function";
+    const from = await scratch.getFileHandle("from");
+    try { await from.move("to"); out.form = "move(name)"; }
+    catch (e) {
+      if (!(e instanceof TypeError)) throw e;
+      await from.move(scratch, "to"); out.form = "move(directory, name)";
+    }
+    out.after = await (await (await scratch.getFileHandle("to")).getFile()).text();
+    out.sourceGone = await scratch.getFileHandle("from").then(() => false, () => true);
+    await (await navigator.storage.getDirectory()).removeEntry("move-probe", { recursive: true }).catch(() => {});
+  `);
+  const moveReplaces = move.after === "new" && move.sourceGone === true;
+  console.log(`INFO  move() over an existing file: ${JSON.stringify(move)}`);
+  const layout = listed.names.sort();
+  const plain = layout.includes("settings.json");
+  const generations = layout.some((n) => n === "settings.json.ptr");
+  check(
+    "settings.json is kept in the person's /local/local/, written whole one way or the other",
+    plain !== generations,
+    layout.join(", "),
+  );
+  check(
+    "the app writes by move() exactly where move() replaces a file",
+    plain === moveReplaces,
+    `app: ${plain ? "move" : "generations"}, move(): ${moveReplaces}`,
+  );
+  check("no temporary file is left behind", !layout.some((n) => /\.tmp-/.test(n)) && !listed.copies.some((n) => /\.tmp-/.test(n)));
+  check(
+    "the copies are in budgetark/, under their own names",
+    good.every((g) => listed.copies.includes(manifestName(manifest, g.id))),
+    listed.copies.join(", "),
+  );
+  console.log(
+    `INFO  this browser writes whole by ${plain ? "move() over the old file" : "numbered generations and a pointer (move() can't replace)"}: ${layout.join(", ")}`,
+  );
+
+  // 8b. What can't work in the web version isn't offered, and nothing warns of it: no export, no AI, no update. The
+  // capabilities say so; the browser's name is never asked. What the web build keeps itself since W2b (the crew plan, budget
+  // edits and phases) is offered, as on the desktop: 8d uses it.
+  const absent = async (what, locator) => check(`${what} is not offered`, (await locator.count()) === 0);
+  const offered = async (what, locator) => check(`${what} is offered`, (await locator.count()) > 0);
+  await toList(page);
+  await page.getByText("3 projekter").first().waitFor({ timeout: 15_000 });
+  await offered("Bemanding (the crew plan)", page.getByRole("button", { name: "Bemanding" }));
+  await offered("the phase filter on the list", page.getByRole("combobox", { name: "Fase" }));
+  await absent("Eksportér on the list", page.getByRole("button", { name: "Eksportér" }));
+  await absent("Spørg AI on the list", page.getByRole("button", { name: "Spørg AI" }));
+  await page.getByText("Testvej 1").first().click();
+  await page.getByText("Omkostninger efter type").first().waitFor({ timeout: 15_000 });
+  await absent("Spørg AI on a project", page.getByRole("button", { name: "Spørg AI" }));
+  await offered("setting a phase", page.getByRole("button", { name: "Sæt fase" }));
+  await offered("editing a budget line", page.getByRole("button", { name: /^Justér budgettet for / }));
+  await absent("Eksportér on a project", page.getByRole("button", { name: "Eksportér" }));
+  await toSettings(page);
+  await absent("the AI section", page.getByRole("button", { name: "AI", exact: true }));
+  const settingsText = await text(page);
+  check(
+    "Indstillinger offers no update check, and says nothing of updates",
+    !/opdater/i.test(settingsText),
+    settingsText.match(/.{0,30}opdater.{0,30}/i)?.[0],
+  );
+  check("nothing in the sidebar offers an update", !/opdater|ny version/i.test(await page.locator("nav").first().innerText()));
+  const banners = await otherBanners(page);
+  check(
+    "no warning is shown, only the one that says e-conomic isn't in the web version",
+    banners.length === 0 && !/Noget gik galt|\bnot-in-web\b/.test(await page.locator("body").innerText()),
+    banners.join(" | "),
+  );
+
+  // 8b2. English, the language that is not in the first screen: a chunk of the build, fetched when it is chosen (at once, at
+  // a switch; before the first render, at a start with it stored), as a file of this origin under the CSP.
+  // By the sidebar's DA and EN buttons: a Radix select's run-time style elements are refused by the CSP and counted in 8c.
+  await page.evaluate(() => {
+    window.__sameDocument = true;
+  });
+  await page.getByRole("button", { name: "EN", exact: true }).click();
+  await page.getByRole("heading", { name: "Settings", level: 1 }).waitFor({ timeout: 15_000 });
+  check(
+    "choosing English shows English strings without a reload, and remembers it",
+    await page.evaluate(
+      () => window.__sameDocument === true && localStorage.getItem("omnie.lang") === "en" && document.documentElement.lang === "en",
+    ),
+  );
+  await page.reload();
+  await page.getByRole("heading", { name: "Settings", level: 1 }).waitFor({ timeout: 15_000 });
+  check("a reload opens in English, the first render waiting for its chunk", (await page.locator("html").getAttribute("lang")) === "en");
+  await page.getByRole("button", { name: "DA", exact: true }).click();
+  await page.getByRole("heading", { name: "Indstillinger", level: 1 }).waitFor({ timeout: 15_000 });
+  check("and Danish again the same way", (await page.locator("html").getAttribute("lang")) === "da");
+
+  // 8c. Modals under the CSP. Radix locks the page's scroll while a select or a menu is open, and adds <style> elements at run
+  // time to do it: react-remove-scroll-bar's scroll lock (`body[data-scroll-locked]`), and for a select also the viewport's
+  // hidden scrollbar (`[data-radix-select-viewport]`). `style-src 'self'` refuses them, as the desktop's identical one does,
+  // and index.css restates their rules, so the page looks and behaves as intended. The checks are exact: the elements added
+  // are exactly those expected, the browser refuses exactly as many as were added and nothing else, and the restated rules
+  // do their work. (An alert dialog, Radix's third, is only reached from unpairing a project or a stale pairing, which needs
+  // e-conomic: not reachable in the web version.)
+  const LOCK = /^\s*\.with-scroll-bars-hidden[\s\S]*body\[data-scroll-locked\]/;
+  const VIEWPORT = /^\[data-radix-select-viewport\]\{scrollbar-width:none/;
+  const styles = () => page.evaluate(() => [...document.querySelectorAll("style")].map((el) => el.textContent ?? ""));
+  const modal = async (name, open, expected) => {
+    await page.evaluate(() => {
+      window.__violations.length = 0;
+    });
+    const before = await styles();
+    trying = true;
+    await open();
+    await page.waitForTimeout(300);
+    const after = await styles();
+    const seen = await page.evaluate(() => ({
+      locked: document.body.hasAttribute("data-scroll-locked"),
+      overflow: getComputedStyle(document.body).overflow,
+      refused: window.__violations.slice(),
+    }));
+    await page.keyboard.press("Escape");
+    await page.waitForTimeout(300);
+    trying = false;
+    const added = after.filter((text) => !before.includes(text));
+    const matched = expected.map((pattern) => added.filter((text) => pattern.test(text)).length);
+    check(
+      `${name}: it locked the page's scroll, and the stylesheet's rules hold it`,
+      seen.locked && seen.overflow === "hidden",
+      seen.overflow,
+    );
+    check(
+      `${name}: the <style> elements Radix added are exactly the ${expected.length} expected`,
+      added.length === expected.length && matched.every((n) => n === 1),
+      `${added.length} added, matching ${matched.join(",")}: ${added.map((a) => JSON.stringify(a.slice(0, 50))).join(" ")}`,
+    );
+    check(
+      `${name}: the CSP refused exactly those, as many as were added, and nothing else`,
+      seen.refused.length === added.length && seen.refused.every((r) => r === "style-src-elem inline"),
+      JSON.stringify(seen.refused),
+    );
+    console.log(`INFO  ${name} under the CSP: ${seen.refused.length} refusal(s), ${added.length} run-time <style> element(s) added`);
+    await page.evaluate(() => {
+      window.__violations.length = 0;
+    });
+  };
+  await page.getByRole("button", { name: "Generelt" }).first().click();
+  await modal("a select", async () => {
+    await page.getByRole("combobox").first().click();
+    await page.getByRole("listbox").waitFor({ timeout: 5000 });
+  }, [LOCK, VIEWPORT]);
+  await modal("a dropdown menu", async () => {
+    await page
+      .getByRole("button", { name: /^Omnie/ })
+      .first()
+      .click();
+    await page.getByRole("menu").waitFor({ timeout: 5000 });
+  }, [LOCK]);
+  check("the page's scroll is let go when they close", !(await page.evaluate(() => document.body.hasAttribute("data-scroll-locked"))));
+
+  // 8d. The person's own records (ADR-0009 W2b), with the desktop's rules: a budget edit, a phase (set, undone, set again)
+  // and a crew plan are kept in OPFS under the desktop's file names, still there after a reload, seen by a second tab, and
+  // sent nowhere. A phases file that can't be read is reported and left as it is.
+  const flat = (l) => l.innerText().then((t) => t.replace(/\s+/g, " ").trim());
+  const netFrom = requests.length;
+  const netPage = pageNet.length;
+  // The page's log must work: a fetch the check makes itself is in it, before and after the reload that follows.
+  await page.evaluate(() => fetch("/").then((r) => r.text()));
+  const phasePanel = page.locator(".phase-panel");
+  // Radix's select adds <style> elements at run time, which style-src 'self' refuses (8c holds that, exactly): what the browser
+  // refused while a select was open is kept apart, and checked to be only that.
+  const selectRefusals = [];
+  const choosePhase = async (pg, name) => {
+    await pg.evaluate(() => {
+      window.__violations.length = 0;
+    });
+    trying = true;
+    const trigger = pg.locator(".phase-panel").getByRole("combobox", { name: "Ny fase" });
+    await trigger.focus();
+    await pg.keyboard.press("Enter");
+    await pg.getByRole("listbox").waitFor();
+    await pg.getByRole("option", { name: new RegExp(`^${name}`) }).focus();
+    await pg.keyboard.press("Enter");
+    await pg.getByRole("listbox").waitFor({ state: "detached" });
+    await pg.waitForTimeout(300);
+    selectRefusals.push(...(await pg.evaluate(() => window.__violations.splice(0))));
+    trying = false;
+  };
+  const toProject = async (pg) => {
+    await toList(pg);
+    await pg.getByText("3 projekter").first().waitFor({ timeout: 15_000 });
+    await pg.getByText("Testvej 1").first().click();
+    await pg.getByText("Omkostninger efter type").first().waitFor({ timeout: 15_000 });
+  };
+  const toCrew = async (pg) => {
+    await pg.getByRole("button", { name: "Bemanding" }).first().click();
+    await pg.getByRole("heading", { name: "Bemanding", level: 1 }).waitFor({ timeout: 15_000 });
+  };
+  const addPerson = async (pg, name, role) => {
+    await pg.getByRole("button", { name: "Tilføj person" }).click();
+    await pg.locator("dialog.crew-dialog").waitFor();
+    await pg.getByRole("textbox", { name: "Navn", exact: true }).fill(name);
+    if (role) await pg.getByRole("textbox", { name: "Fag (valgfrit)", exact: true }).fill(role);
+    await pg.getByRole("button", { name: "Gem", exact: true }).click();
+    await pg.locator("dialog.crew-dialog").waitFor({ state: "detached" });
+  };
+  const editButton = (pg) => pg.getByRole("button", { name: /^Justér budgettet for / }).first();
+  const editedCell = (pg) => editButton(pg).locator("xpath=ancestor::tr").locator("td").nth(1);
+  // What OPFS holds under a file's name (the plain file, or its generations), by reading the files themselves.
+  const keptFile = (name) =>
+    page.evaluate(async (n) => {
+      const dir = await (await (await navigator.storage.getDirectory()).getDirectoryHandle("local")).getDirectoryHandle("local");
+      const names = [];
+      for await (const entry of dir.keys()) if (entry === n || entry.startsWith(`${n}.`)) names.push(entry);
+      const texts = {};
+      for (const entry of names) texts[entry] = await (await (await dir.getFileHandle(entry)).getFile()).text();
+      return texts;
+    }, name);
+  // The file as the app reads it: the plain file, or the generation the pointer names.
+  const currentOf = (texts, name) => {
+    const pointer = texts[`${name}.ptr`];
+    return pointer === undefined ? texts[name] : texts[`${name}.g${pointer.trim()}`];
+  };
+
+  await toProject(page);
+  const tab2 = await context.newPage();
+  watch(tab2, "tab 2");
+  // This tab's worker can be made deaf to the other tabs' notices (window.__deaf), so that it holds a plan that has gone stale,
+  // as a tab does that hasn't yet heard: the page's messages from its worker with a "changed" event are dropped.
+  await tab2.addInitScript(() => {
+    const RealWorker = window.Worker;
+    window.Worker = class extends RealWorker {
+      constructor(...args) {
+        super(...args);
+        let handler = null;
+        this.addEventListener("message", (e) => {
+          if (window.__deaf && e.data && e.data.event === "changed") return;
+          if (handler) handler.call(this, e);
+        });
+        Object.defineProperty(this, "onmessage", {
+          configurable: true,
+          get: () => handler,
+          set: (fn) => {
+            handler = fn;
+          },
+        });
+      }
+    };
+  });
+  await tab2.goto(url);
+  await toProject(tab2);
+  // The edited line's cell, by the line's own button: its text in a tab.
+  const cellOf = (pg, name) =>
+    pg.evaluate(
+      (label) =>
+        [...document.querySelectorAll("button")]
+          .find((b) => b.getAttribute("aria-label") === `Justér budgettet for ${label}`)
+          ?.closest("tr")
+          ?.querySelectorAll("td")[1]
+          ?.innerText.replace(/\s+/g, " ")
+          .trim() ?? null,
+      name,
+    );
+
+  // A budget edit: the line says it was adjusted in Omnie with the Budgetark's own figure beside it; the list says so too.
+  const lineName = (await editButton(page).getAttribute("aria-label")).replace(/^Justér budgettet for /, "");
+  const sheetBefore = (await editedCell(page).innerText()).replace(/\s+/g, " ").trim();
+  const before2 = await cellOf(tab2, lineName);
+  check(
+    "the second tab shows the line as the sheet has it before the edit: the line is there, and not adjusted",
+    typeof before2 === "string" && before2.length > 0 && !before2.includes("Justeret i Omnie"),
+    `${lineName}: ${before2}`,
+  );
+  await editButton(page).click();
+  const form = page.locator("form.edit-form");
+  await form.waitFor();
+  await form.getByRole("textbox", { name: "Revideret budget (kr.)" }).fill("123.456,00");
+  await page.keyboard.press("Enter");
+  await form.waitFor({ state: "detached" });
+  const edited = (await editedCell(page).innerText()).replace(/\s+/g, " ").trim();
+  check(
+    "a budget edit sets the line: adjusted in Omnie, with the Budgetark's own figure beside it",
+    edited.startsWith("Justeret i Omnie 123.456") && edited.includes("Budgetark"),
+    `${lineName}: ${sheetBefore} -> ${edited}`,
+  );
+  await toList(page);
+  await page.getByText("3 projekter").first().waitFor({ timeout: 15_000 });
+  check("and the list says it was adjusted in Omnie", (await text(page)).includes("Justeret i Omnie"));
+  await toProject(page);
+  check(
+    "a second tab sees that line adjusted, without reloading",
+    await waitFor(
+      tab2,
+      (label) =>
+        [...document.querySelectorAll("button")]
+          .find((b) => b.getAttribute("aria-label") === `Justér budgettet for ${label}`)
+          ?.closest("tr")
+          ?.querySelectorAll("td")[1]
+          ?.innerText.includes("Justeret i Omnie"),
+      "tab 2 to hear of the edit",
+      lineName,
+    ),
+    `${lineName}: ${await cellOf(tab2, lineName)}`,
+  );
+
+  // A phase: set, then undone, then set again. The checks' browser has its clock fixed in the page (browser.mjs) and not in the
+  // worker, which has the real one, so the date is typed (a day before both) and not left at "today": in a browser the two agree.
+  const FROM = "2026-12-01";
+  const current = () => flat(phasePanel);
+  check("a project has no phase until one is set", !(await current()).includes("siden"), (await current()).slice(0, 80));
+  await choosePhase(page, "Aflevering");
+  await phasePanel.getByLabel("Fra").fill(FROM);
+  await phasePanel.getByRole("button", { name: "Sæt fase" }).click();
+  await phasePanel.getByRole("status").getByRole("button", { name: "Fortryd" }).waitFor({ timeout: 15_000 });
+  check(
+    "a phase is set, from the date given",
+    (await flat(phasePanel.locator(".phase-current"))) === "Aflevering siden 1. december 2026",
+    await flat(phasePanel.locator(".phase-current")),
+  );
+  const afterSet = JSON.parse(currentOf(await keptFile("phases.json"), "phases.json") ?? "null");
+  check(
+    "it is kept in phases.json as the desktop keeps it: numbered, with the next number",
+    afterSet?.changes?.length === 1 && afterSet.changes[0].id === 1 && afterSet.changes[0].phase === "aflevering" && afterSet.nextId === 2,
+    JSON.stringify(afterSet),
+  );
+  await phasePanel.getByRole("status").getByRole("button", { name: "Fortryd" }).click();
+  await page.waitForFunction(() => !document.querySelector(".phase-panel .phase-current")?.textContent?.includes("Aflevering"), null, {
+    timeout: 15_000,
+  });
+  const afterUndo = JSON.parse(currentOf(await keptFile("phases.json"), "phases.json") ?? "null");
+  check(
+    "Fortryd takes the change away, and the next number stays on",
+    afterUndo?.changes?.length === 0 && afterUndo.nextId === 2,
+    JSON.stringify(afterUndo),
+  );
+  await choosePhase(page, "Afsluttet");
+  await phasePanel.getByLabel("Fra").fill(FROM);
+  await phasePanel.getByRole("button", { name: "Sæt fase" }).click();
+  await page.waitForFunction(() => document.querySelector(".phase-panel .phase-current")?.textContent?.startsWith("Afsluttet"), null, {
+    timeout: 15_000,
+  });
+  const afterAgain = JSON.parse(currentOf(await keptFile("phases.json"), "phases.json") ?? "null");
+  check(
+    "a change after one undone gets a fresh number",
+    afterAgain?.changes?.length === 1 && afterAgain.changes[0].id === 2,
+    JSON.stringify(afterAgain),
+  );
+  check(
+    "a second tab sees the phase without reloading",
+    await waitFor(
+      tab2,
+      () => document.querySelector(".phase-panel .phase-current")?.textContent?.startsWith("Afsluttet"),
+      "tab 2 to hear of the phase",
+      null,
+    ),
+  );
+
+  // The crew plan: saved, and seen by a second tab on Bemanding without reloading.
+  await toCrew(page);
+  await addPerson(page, "Ida Holm", "Tømrer");
+  await toCrew(tab2);
+  check("the crew plan has the person", (await text(page)).includes("Ida Holm"));
+  check(
+    "a second tab on Bemanding has them",
+    await waitFor(tab2, () => document.body.innerText.includes("Ida Holm"), "tab 2 to show Ida Holm", null),
+  );
+  await addPerson(page, "Bo Lind", "");
+  check(
+    "and hears of the next one without reloading",
+    await waitFor(tab2, () => document.body.innerText.includes("Bo Lind"), "tab 2 to hear of Bo Lind", null),
+  );
+  // Two windows, and a save from a plan that is out of date: A saves, B (which hasn't heard) saves from the plan it read before,
+  // and is told, in words, that the plan was changed; it reads again, and A's change is still there.
+  await tab2.evaluate(() => {
+    window.__deaf = true;
+  });
+  await addPerson(page, "Cy Dahl", "");
+  const staleBefore = JSON.stringify(currentOf(await keptFile("crew.json"), "crew.json"));
+  check("the deaf tab still shows the plan from before A's save (it holds a stale plan)", !(await text(tab2)).includes("Cy Dahl"));
+  await tab2.getByRole("button", { name: "Tilføj person" }).click();
+  await tab2.locator("dialog.crew-dialog").waitFor();
+  await tab2.getByRole("textbox", { name: "Navn", exact: true }).fill("Di Lund");
+  await tab2.getByRole("button", { name: "Gem", exact: true }).click();
+  const said = await waitFor(
+    tab2,
+    () => document.body.innerText.includes("Bemandingen er ændret i et andet vindue. Den er hentet igen."),
+    "tab 2 to say the plan was changed",
+    null,
+  );
+  check("a save from a stale plan is refused, in words: the plan was changed in another window, and has been fetched again", said);
+  check(
+    "the other window's change is still in crew.json, and the refused one is not",
+    JSON.stringify(currentOf(await keptFile("crew.json"), "crew.json")) === staleBefore &&
+      staleBefore.includes("Cy Dahl") &&
+      !staleBefore.includes("Di Lund"),
+  );
+  check(
+    "and the refused tab has read the plan again: it shows A's change",
+    await waitFor(tab2, () => document.body.innerText.includes("Cy Dahl"), "tab 2 to read the plan again", null),
+  );
+  // From the plan it has now, the same save goes through.
+  await tab2.evaluate(() => {
+    window.__deaf = false;
+  });
+  await tab2.getByRole("textbox", { name: "Navn", exact: true }).fill("Di Lund");
+  await tab2.getByRole("button", { name: "Gem", exact: true }).click();
+  await tab2.locator("dialog.crew-dialog").waitFor({ state: "detached" });
+  const crewNow = currentOf(await keptFile("crew.json"), "crew.json") ?? "";
+  check(
+    "from the plan it read again, the save goes through, and both changes are kept",
+    crewNow.includes("Cy Dahl") && crewNow.includes("Di Lund") && crewNow.includes("Ida Holm") && crewNow.includes("Bo Lind"),
+  );
+  await tab2.close();
+
+  // The files: the desktop's names, in the person's directory, whole.
+  const layout2 = await page.evaluate(async () => {
+    const dir = await (await (await navigator.storage.getDirectory()).getDirectoryHandle("local")).getDirectoryHandle("local");
+    const names = [];
+    for await (const name of dir.keys()) names.push(name);
+    return names.sort();
+  });
+  const has = (name) => layout2.some((n) => n === name || n === `${name}.ptr`);
+  check(
+    "the records are kept as budget-edits.json, phases.json and crew.json, beside settings.json",
+    has("budget-edits.json") && has("phases.json") && has("crew.json") && has("settings.json"),
+    layout2.join(", "),
+  );
+  check("no temporary file is left behind", !layout2.some((n) => /\.tmp-/.test(n)), layout2.join(", "));
+  const editsFile = JSON.parse(currentOf(await keptFile("budget-edits.json"), "budget-edits.json") ?? "null");
+  check(
+    "the edit is in budget-edits.json: exact amount, the project, the line, the sheet's figure, when",
+    editsFile?.edits?.length === 1 &&
+      editsFile.edits[0].amount === "123456" &&
+      editsFile.edits[0].project === rows.projects.find((r) => r.name === "Testvej 1")?.number &&
+      /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/.test(editsFile.edits[0].at) &&
+      typeof editsFile.edits[0].line.name === "string",
+    JSON.stringify(editsFile),
+  );
+  const crewFile = JSON.parse(currentOf(await keptFile("crew.json"), "crew.json") ?? "null");
+  check(
+    "the plan is in crew.json",
+    crewFile?.people?.length === 4 &&
+      crewFile.people.some((x) => x.name === "Ida Holm" && x.role === "Tømrer") &&
+      !JSON.stringify(crewFile).includes("revision"),
+    JSON.stringify(crewFile),
+  );
+
+  check(
+    "the only thing the CSP refused while a phase was chosen is the select's run-time style elements, as in 8c",
+    selectRefusals.length > 0 && selectRefusals.every((r) => r === "style-src-elem inline"),
+    JSON.stringify(selectRefusals),
+  );
+
+  // Reload: all three are still there.
+  await toList(page);
+  await page.getByText("3 projekter").first().waitFor({ timeout: 15_000 });
+  await page.reload();
+  await page.getByText("3 projekter").first().waitFor({ timeout: 15_000 });
+  await page.evaluate(() => fetch("/").then((r) => r.text()));
+  await toProject(page);
+  const editedAfter = (await editedCell(page).innerText()).replace(/\s+/g, " ").trim();
+  check("after a reload the budget edit is still there", editedAfter.startsWith("Justeret i Omnie 123.456"), editedAfter);
+  await page.waitForFunction(() => document.querySelector(".phase-panel .phase-current")?.textContent?.startsWith("Afsluttet"), null, {
+    timeout: 15_000,
+  });
+  check("and the phase", (await flat(phasePanel.locator(".phase-current"))).startsWith("Afsluttet siden"));
+  await toCrew(page);
+  check(
+    "and the crew plan",
+    await waitFor(
+      page,
+      () => document.body.innerText.includes("Ida Holm") && document.body.innerText.includes("Bo Lind"),
+      "the crew plan to be read",
+      null,
+    ),
+  );
+  await toList(page);
+  await page.getByText("3 projekter").first().waitFor({ timeout: 15_000 });
+  check("and the list still says it was adjusted in Omnie", (await text(page)).includes("Justeret i Omnie"));
+
+  // Nothing was sent anywhere: the page's own fetch, XHR, beacons and sockets, and every request the browser made (the
+  // worker's included, which the log is shown to see: the wasm is the worker's own fetch), were this origin's static files.
+  const origin = new URL(url).origin;
+  const ownStatic = (u) => {
+    const x = new URL(u);
+    // The page, or a file of the build itself (dist-web: its assets, and the few files beside the page).
+    return (
+      x.origin === origin &&
+      x.search === "" &&
+      (x.pathname === "/" || (x.pathname.startsWith("/") && existsSync(join(desktop, "dist-web", x.pathname))))
+    );
+  };
+  const flows = requests.slice(netFrom);
+  // Only plain GETs of this origin's own files: no body, no query string, and a path that is the page or a file of the build (dist-web). (data:
+  // and this origin's own blob: URLs aren't requests of the network.)
+  const staticOnly = (r) =>
+    r.url.startsWith("data:") ||
+    r.url.startsWith(`blob:${new URL(url).origin}/`) ||
+    (r.method === "GET" && r.post === null && ownStatic(r.url));
+  const stray = flows.filter((r) => !staticOnly(r));
+  check(
+    "no request left this origin's own static files while the records were set, undone, saved and read",
+    stray.length === 0,
+    stray
+      .slice(0, 3)
+      .map((r) => `${r.method} ${r.url}`)
+      .join(" | "),
+  );
+  const pageCalls = pageNet.slice(netPage);
+  check(
+    "no script-made fetch, XHR, beacon, socket or event source from the page during them, across the reload, but plain GETs of this origin's own files",
+    pageCalls.every((e) => (e.api === "fetch" || e.api === "xhr") && e.method === "GET" && ownStatic(e.url)),
+    JSON.stringify(pageCalls.filter((e) => !((e.api === "fetch" || e.api === "xhr") && e.method === "GET" && ownStatic(e.url)))),
+  );
+  check(
+    "and that log is alive: the check's own fetch before the reload and the one after it are both in it",
+    pageCalls.filter((e) => e.api === "fetch" && e.url === `${origin}/`).length === 2,
+    JSON.stringify(pageCalls),
+  );
+  check(
+    "the log does see the worker's requests: the WebAssembly it fetched is in it",
+    requests.some((r) => /\.wasm$/.test(r.url)),
+    `${requests.length} requests`,
+  );
+  check(
+    "and the browser made requests while they ran (the views' own files), so the check isn't empty",
+    flows.some((r) => /\/assets\/(crew|budget-edit-form|phase-filter)-/.test(r.url)),
+    `${flows.length} requests`,
+  );
+
+  // A file that can't be read is reported, in words, and left exactly as it is, by every way of changing it (the other records
+  // go on working). The commands are sent to a worker of the app's own, made by the page as its transport makes it: what a
+  // tab's views send, without the views, which stop offering a change over a file they can't read.
+  const workerUrl = responses.find((r) => /\/assets\/worker-.*\.js$/.test(r.url))?.url;
+  const invoke = (command, args) =>
+    page.evaluate(
+      ([src, cmd, given]) =>
+        new Promise((resolve) => {
+          const w = new Worker(src, { type: "module" });
+          w.onmessage = (e) => {
+            if (e.data?.id === 1) {
+              w.terminate();
+              resolve(e.data);
+            }
+          };
+          w.postMessage({ id: 1, command: cmd, args: given });
+        }),
+      [workerUrl, command, args],
+    );
+  const tear = (file, text) =>
+    plainPage(`
+    const dir = await (await (await navigator.storage.getDirectory()).getDirectoryHandle("local")).getDirectoryHandle("local");
+    out.written = [];
+    for await (const name of dir.keys()) {
+      if (!name.startsWith(${JSON.stringify(file)}) || /\\.tmp-/.test(name) || name.endsWith(".ptr")) continue;
+      const a = await (await dir.getFileHandle(name)).createSyncAccessHandle();
+      a.truncate(0); a.write(new TextEncoder().encode(${JSON.stringify(text)}), { at: 0 }); a.flush(); a.close();
+      out.written.push(name);
+    }
+  `);
+  const textsOf = (names) =>
+    page.evaluate(async (list) => {
+      const dir = await (await (await navigator.storage.getDirectory()).getDirectoryHandle("local")).getDirectoryHandle("local");
+      return Promise.all(list.map(async (n) => await (await (await dir.getFileHandle(n)).getFile()).text()));
+    }, names);
+  check("the app's worker file is known, for the commands sent to it", workerUrl !== undefined, String(workerUrl));
+  const editArgs = {
+    who: { project: "1", projectName: "x", file: "x.xlsx" },
+    line: { number: null, name: "x" },
+    amount: "1",
+    note: "",
+    sheet: null,
+    at: null,
+  };
+  const refusals = async (what, file, text, commands, code) => {
+    const torn = await tear(file, text);
+    check(`the ${what} files were torn for the test`, torn.error === undefined && torn.written.length >= 1, JSON.stringify(torn));
+    const before = await textsOf(torn.written);
+    for (const [command, args] of commands) {
+      const answer = await invoke(command, args);
+      check(
+        `${command} over a ${what} file that can't be read is refused with ${code}`,
+        answer.ok === false && answer.code === code,
+        JSON.stringify(answer),
+      );
+    }
+    const after = await textsOf(torn.written);
+    check(
+      `and the ${what} file is left byte for byte as it was, not emptied`,
+      before.every((k) => k === text) && JSON.stringify(after) === JSON.stringify(before),
+      JSON.stringify(after),
+    );
+    return torn;
+  };
+  const crewBefore = await keptFile("crew.json");
+  const phasesTorn = await refusals(
+    "phases",
+    "phases.json",
+    "fase: solgt",
+    [
+      ["phase_set", { project: "1", projectName: "x", phase: "solgt", from: "2026-12-01" }],
+      ["phase_remove", { project: "1", id: 1 }],
+    ],
+    "phases-unreadable",
+  );
+  await toList(page);
+  await page.getByText("3 projekter").first().waitFor({ timeout: 15_000 });
+  await page.reload();
+  await page.getByText("3 projekter").first().waitFor({ timeout: 15_000 });
+  await toProject(page);
+  await page.getByText("Filen med faser kan ikke læses").first().waitFor({ timeout: 15_000 });
+  const panelText = await flat(phasePanel);
+  check(
+    "a phases file that can't be read is said in words, with no code, and for the browser's storage: not an app settings folder",
+    panelText.includes("Filen med faser kan ikke læses") &&
+      panelText.includes("i browserens lager for Omnie") &&
+      !panelText.includes("indstillingsmappe") &&
+      !panelText.includes("phases-unreadable"),
+    panelText.slice(0, 200),
+  );
+  check(
+    "the file is still as it was after the page read it too",
+    (await textsOf(phasesTorn.written)).every((k) => k === "fase: solgt"),
+  );
+  check(
+    "the other records are unaffected: the crew plan is as it was, and the edit is still adjusted",
+    JSON.stringify(await keptFile("crew.json")) === JSON.stringify(crewBefore) &&
+      (await editedCell(page).innerText()).replace(/\s+/g, " ").includes("Justeret i Omnie 123.456"),
+  );
+  // The same for the other two files, by every command that changes them.
+  await refusals(
+    "budget edits",
+    "budget-edits.json",
+    "{ not json",
+    [
+      ["budget_edit_set", editArgs],
+      ["budget_edit_remove", { project: "1", line: { number: null, name: "x" } }],
+    ],
+    "budget-edits-unreadable",
+  );
+  await refusals(
+    "crew",
+    "crew.json",
+    "{ not json",
+    [["crew_save", { plan: { people: [], assignments: [] }, base: null }]],
+    "crew-unreadable",
+  );
+
+  // 9. No page errors, nothing the CSP refused.
+  const browserViolations = await page.evaluate(() => window.__violations);
+  check("no page errors", problems.length === 0, problems.slice(0, 3).join(" | "));
+  check(
+    "no CSP violation, on the page or in its worker",
+    violations.length === 0 && browserViolations.length === 0,
+    [...violations, ...browserViolations].slice(0, 3).join(" | "),
+  );
+  const worker = responses.find((r) => /\/assets\/worker-.*\.js$/.test(r.url));
+  const wasm = responses.find((r) => /\.wasm$/.test(r.url));
+  check(
+    "the worker script is a file served by the preview, with the CSP",
+    worker !== undefined && worker.headers["content-security-policy"] === WEB_CSP,
+    worker?.url,
+  );
+  check(
+    "the wasm is served as application/wasm, with the CSP",
+    wasm !== undefined && wasm.headers["content-type"] === "application/wasm" && wasm.headers["content-security-policy"] === WEB_CSP,
+    wasm?.headers["content-type"],
+  );
+  // This origin's own pages, data: URIs, and the blob: URLs of this origin (WebKit lists the files given to the input).
+  const ours = (r) => r.url.startsWith(url) || r.url.startsWith("data:") || r.url.startsWith(`blob:${new URL(url).origin}/`);
+  check("nothing but this origin was asked for", responses.every(ours), responses.find((r) => !ours(r))?.url);
+
+  // 10. Settings that can't be read are reported, and left as they are, whichever way this browser keeps them: the plain
+  // file, or every generation and the pointer.
+  const torn = await plainPage(`
+    const dir = await (await (await navigator.storage.getDirectory()).getDirectoryHandle("local")).getDirectoryHandle("local");
+    out.written = [];
+    for await (const name of dir.keys()) {
+      // The pointer is left as it is: it is what names the generation that is torn, as a crash in a write would leave it.
+      if (!name.startsWith("settings.json") || /\\.tmp-/.test(name) || name.endsWith(".ptr")) continue;
+      const a = await (await dir.getFileHandle(name)).createSyncAccessHandle();
+      a.truncate(0); a.write(new TextEncoder().encode("{ not json"), { at: 0 }); a.flush(); a.close();
+      out.written.push(name);
+    }
+  `);
+  check("the settings files were torn for the test", torn.error === undefined && torn.written.length >= 1, JSON.stringify(torn));
+  const copiesBefore = await copiesOf();
+  await page.reload();
+  await page.getByRole("button", { name: "Kilder" }).first().click();
+  // The page before stays until Kilder is ready, and it says this too (Indstillinger → Budgetark): Kilder's own heading first.
+  await page.getByRole("heading", { name: "Kilder", level: 1 }).waitFor({ timeout: 15_000 });
+  await page.getByText("Filer, der ikke kunne bruges").waitFor({ timeout: 15_000 });
+  check("a settings file that can't be read is reported", (await text(page)).includes("settings.json"));
+  await toSettings(page);
+  await add(page, [file(good[0].id)]);
+  await page.getByText("Indstillingerne, der er gemt i denne browser, kan ikke læses").waitFor({ timeout: 15_000 });
+  const banner = await page.locator(".banner.critical", { hasText: "Indstillingerne" }).first().innerText();
+  check(
+    "adding is refused with a sentence, not an error code",
+    !banner.includes("settings-unreadable") && banner.includes("Intet er ændret"),
+    banner,
+  );
+  check("and nothing was copied while they can't be read", JSON.stringify(await copiesOf()) === JSON.stringify(copiesBefore));
+  const kept = await page.evaluate(async (names) => {
+    const dir = await (await (await navigator.storage.getDirectory()).getDirectoryHandle("local")).getDirectoryHandle("local");
+    return Promise.all(names.map(async (n) => await (await (await dir.getFileHandle(n)).getFile()).text()));
+  }, torn.written);
+  check(
+    "and the files are left exactly as they were, not emptied",
+    kept.every((k) => k === "{ not json"),
+    JSON.stringify(kept),
+  );
+
+  // A view's chunk that can't be loaded: said where the view goes, the shell alive, another place opens (e2e/chunk-failure.mjs).
+  await chunkFailureChecks(context, url, check, { languageChunk: true });
+
+  await context.close();
+  await browser?.close();
+  if (profile) rmSync(profile, { recursive: true, force: true });
+  for (const line of results) console.log(line);
+  const fails = results.filter((r) => r.startsWith("FAIL")).length;
+  console.log(
+    `${ENGINE}: ${results.filter((r) => r.startsWith("PASS")).length} pass, ${fails} fail, ${results.filter((r) => r.startsWith("SKIP")).length} skipped`,
+  );
+  process.exit(fails === 0 ? 0 : 1);
+}
+
+function manifestName(manifest, id) {
+  return manifest.find((m) => m.id === id).file;
+}

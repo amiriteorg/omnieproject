@@ -1,0 +1,45 @@
+import type { Place } from "../components/shell/sidebar.tsx";
+import { retryable } from "./retryable.ts";
+
+// The views the first screen (Projekter, with the shell) doesn't need load when they are first opened (ADR-0009
+// decision 6: at most 200 kB of gzipped JavaScript on the first screen). Each is its own chunk; the desktop's too, which
+// loads it from the app's own files (the CSP's script-src 'self' allows it). A view is warmed, its chunk loaded before it
+// is opened, on idle and when the pointer or the focus comes to its place in the sidebar.
+const loaders = {
+  project: () => import("./project.tsx"),
+  timeline: () => import("./timeline.tsx"),
+  toFix: () => import("./to-fix.tsx"),
+  crew: () => import("./crew.tsx"),
+  sources: () => import("./sources.tsx"),
+  settings: () => import("./settings.tsx"),
+};
+
+export const ProjectView = retryable(() => loaders.project().then((m) => ({ default: m.ProjectView })));
+export const TimelineView = retryable(() => loaders.timeline().then((m) => ({ default: m.TimelineView })));
+export const ToFixView = retryable(() => loaders.toFix().then((m) => ({ default: m.ToFixView })));
+export const CrewView = retryable(() => loaders.crew().then((m) => ({ default: m.CrewView })));
+export const SourcesView = retryable(() => loaders.sources().then((m) => ({ default: m.SourcesView })));
+export const SettingsView = retryable(() => loaders.settings().then((m) => ({ default: m.SettingsView })));
+
+/** Loads the chunk of a place or of the project's page ahead of its being opened. A failure is ignored: opening it asks
+ * again. Nothing reloads for it (components/load-boundary.tsx reloads only for a view that was asked for). */
+export function warm(what: Place | "project"): void {
+  if (what !== "projects") void loaders[what]().catch(() => {});
+}
+
+/** After the first screen is drawn, every place's chunk, one per idle callback and the page most often opened next first, so
+ * ⌘2–⌘5 and ⌘, find their view already loaded. */
+export function warmWhenIdle(): void {
+  const order = ["project", "timeline", "toFix", "sources", "settings", "crew"] as const;
+  const idle = (run: () => void) =>
+    typeof requestIdleCallback === "function" ? requestIdleCallback(run, { timeout: 4000 }) : setTimeout(run, 1000);
+  const next = (i: number) => {
+    const what = order[i];
+    if (!what) return;
+    idle(() => {
+      warm(what);
+      next(i + 1);
+    });
+  };
+  next(0);
+}

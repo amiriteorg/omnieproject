@@ -1,0 +1,16 @@
+{
+  "name": "@omnie/finance",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Omnie Project's financial engine: exact money, margins, forecasts and portfolio figures. Pure TypeScript, no runtime APIs.",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "decimal.js": "10.6.0"
+  },
+  "devDependencies": {
+    "fast-check": "4.11.0"
+  }
+}

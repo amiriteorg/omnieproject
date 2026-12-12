@@ -1,0 +1,16 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    // The webview: DOM types, JSX, and Vite resolves the modules.
+    "lib": ["es2024", "dom", "dom.iterable"],
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "jsx": "react-jsx",
+    "types": ["vite/client"],
+    // "@/…" is src/, as shadcn/ui's components import it (components.json; vite.config.ts says the same to Vite).
+    // "#transport" is the desktop app's Tauri transport here; the web build swaps it (vite.config.ts), and
+    // tsconfig.web.json typechecks the whole app again with the web transport.
+    "paths": { "@/*": ["./src/*"], "#transport": ["./src/lib/transport/tauri.ts"] }
+  },
+  "include": ["src", "vite.config.ts"]
+}

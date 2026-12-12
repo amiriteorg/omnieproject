@@ -1,0 +1,737 @@
+import { type DesktopUi, fill, formatMoney, formatMonth, type Lang, TIME_ZONE } from "@omnie/localization";
+import { columnsOf } from "./finances.ts";
+import type { CostFigures, CostLine, Figure, Finances, MonthFigures, ProjectRow, SheetValue, UnplacedEdit } from "./ipc.ts";
+import { type EconomicInvoiced, paymentStatus, type Reconciliation, reconcileInvoiced, sheetInvoiced, toOreText } from "./payment-plan.ts";
+import { monthAt, type TimelineRow, underWay } from "./timeline.ts";
+import { moreText, type SheetFixes } from "./to-fix.ts";
+import { awaitsSignature } from "./unsigned.ts";
+
+// Exports what a page shows, the list of projects or one project's finances, as a report: tables of cells, each
+// text, an exact amount or nothing. Built here, where the labels are (ADR-0008 decision 9), then written as CSV a
+// spreadsheet opens (here, below) or as an Excel workbook (its cells sent to Rust, omnie_files::xlsx_write), with
+// the same content either way. Every amount is the exact decimal string, never a rounded number. A missing figure
+// is an empty cell with its reason beside it, never 0 (FIN-011). Figures read from e-conomic carry when they were
+// read (ADR-0002 decision 5).
+
+/** How a spreadsheet in the person's language reads a CSV file: Danish Excel splits on ";" and reads "1234,50". */
+export interface CsvStyle {
+  readonly separator: ";" | ",";
+  readonly decimal: "," | ".";
+}
+
+export function styleFor(lang: Lang): CsvStyle {
+  return lang === "da" ? { separator: ";", decimal: "," } : { separator: ",", decimal: "." };
+}
+
+// Text in a cell is made safe by construction, not by guessing how a reader splits it:
+// - it is normalised (NFKC) first, so a look-alike (，；＂＝＋ and the like) is the plain character before anything
+//   else is decided, and an importer that normalises can't turn one back into a separator or a formula sign;
+// - every control character (C0 and C1, NUL, tab, CR, LF, and the line and paragraph separators) is a space, so
+//   text never starts a row or a column, and invisible characters are dropped;
+// - a straight double quote is ” and a straight apostrophe ’, so the only quotes in the file are the ones around
+//   each text cell, and the only apostrophes are the guards below: no reader finds a quote inside a cell, and a
+//   sniffing reader can't take the apostrophe for the quote;
+// - text never ends in ";", ",", a backslash or a space, so the quote closing a cell never starts a field for a
+//   reader that splits on the other language's separator, and a backslash-escaping reader never escapes it;
+// - a formula sign gets an apostrophe wherever a cell could begin: at the start, and after any ";" or ",", past
+//   any spaces and typographic quotes (which a transliterating importer turns into straight ones).
+// Covered: spreadsheets and parsers reading with ";", "," or tab and the double quote, with or without the byte-
+// order mark, sniffed, normalised (NFC, NFKC) or transliterated to ASCII first. Not covered: a reader told to quote
+// with the apostrophe, or to split on a space, "|" or ":", and a file transliterated to ASCII and then sniffed for
+// its quote character (which turns ’ back into ' and lets a flood of apostrophes win the vote); no spreadsheet does
+// any of these by default. (The reviews of #29 found ways past
+// the first three attempts.)
+// biome-ignore lint/suspicious/noControlCharactersInRegex: finding control characters is what this does
+const CONTROL = /[\u0000-\u001f\u007f-\u009f\u2028\u2029]+/g;
+// Characters that show as nothing (soft hyphen, joiners, direction marks, variation selectors, tags…), by code
+// point ranges, the same the Rust side refuses in a file name (export.rs).
+const INVISIBLE_RANGES: readonly (readonly [number, number])[] = [
+  [0x00ad, 0x00ad],
+  [0x034f, 0x034f],
+  [0x061c, 0x061c],
+  [0x115f, 0x1160],
+  [0x180e, 0x180e],
+  [0x200b, 0x200f],
+  [0x202a, 0x202e],
+  [0x2060, 0x206f],
+  [0x3164, 0x3164],
+  [0xfe00, 0xfe0f],
+  [0xfeff, 0xfeff],
+  [0xffa0, 0xffa0],
+  [0xe0000, 0xe0fff],
+];
+const invisible = (c: string) => {
+  const point = c.codePointAt(0) ?? 0;
+  return INVISIBLE_RANGES.some(([from, to]) => point >= from && point <= to);
+};
+const FORMULA_SIGNS = "=+\\-@\\u2260";
+const SKIPPED = "\\s\\u201C\\u201D\\u2018\\u2019\\u00AB\\u00BB\\u201E\\u201A";
+const AT_CELL_START = new RegExp(`(^|[;,])([${SKIPPED}]*)(?=[${FORMULA_SIGNS}])`, "gu");
+const TRAILING = /[;,\\\s]+$/u;
+
+/** Text in a cell, always in quotes, as above: it stays one cell and never becomes a formula in a spreadsheet, whichever
+ * of the two languages' separators (or tab) it opens the file with. */
+export function textCell(text: string): string {
+  const flat = text
+    .normalize("NFKC")
+    .replace(CONTROL, " ")
+    .replace(/[\s\S]/gu, (c) => (invisible(c) ? "" : c))
+    .replaceAll('"', "\u201D")
+    .replaceAll("'", "\u2019")
+    .replace(TRAILING, "");
+  return `"${flat.replace(AT_CELL_START, "$1$2'")}"`;
+}
+
+const DECIMAL = /^-?\d+(\.\d+)?$/;
+
+/** An exact amount as a number the spreadsheet reads: no thousands separator, the language's decimal mark. Anything
+ * that isn't a plain decimal is written as text. */
+export function amountCell(amount: string, style: CsvStyle): string {
+  if (!DECIMAL.test(amount)) return textCell(amount);
+  return style.decimal === "," ? amount.replace(".", ",") : amount;
+}
+
+/** Rows into CSV text: cells joined by the separator, lines ended with CRLF as spreadsheets expect. */
+export function toCsv(rows: readonly (readonly string[])[], style: CsvStyle): string {
+  return `${rows.map((row) => row.join(style.separator)).join("\r\n")}\r\n`;
+}
+
+/** "2026-12-07 07:21" in Copenhagen: a time a spreadsheet sorts, the same in both languages. */
+export function stamp(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return iso;
+  return new Intl.DateTimeFormat("sv-SE", {
+    timeZone: TIME_ZONE,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+  }).format(date);
+}
+
+/** The kinds of file an export is saved as. */
+export type ExportKind = "xlsx" | "csv";
+
+/** A file name for an export: the words given, then the date, as letters, digits and hyphens, then the kind. */
+export function exportName(words: readonly string[], now: Date, kind: ExportKind = "csv"): string {
+  const date = stamp(now.toISOString()).slice(0, 10);
+  // Characters that show as nothing go first: some (the Hangul fillers) are letters, and the Rust side refuses a name
+  // holding one.
+  const slug = words
+    .join(" ")
+    .normalize("NFC")
+    .replace(/[\s\S]/gu, (c) => (invisible(c) ? "" : c))
+    .replace(/[^\p{L}\p{N}]+/gu, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 80);
+  return `${slug || "omnie"}-${date}.${kind}`;
+}
+
+/** A cell of a report: text, an exact amount, a whole number of things, or nothing. */
+export type ExportCell =
+  | { readonly kind: "text"; readonly text: string }
+  | { readonly kind: "amount"; readonly amount: string }
+  | { readonly kind: "count"; readonly count: number }
+  | null;
+
+/** How a row looks in a workbook (CSV has no looks): bold for a total. */
+export type Look = "plain" | "strong";
+
+export interface ExportRow {
+  readonly cells: readonly ExportCell[];
+  readonly look: Look;
+}
+
+/** One table: in a workbook its own sheet, in CSV under its title after the tables before it. */
+export interface ExportTable {
+  /** Its sheet's name in a workbook: letters, digits, spaces and -.,()&, at most 31 characters. */
+  readonly sheet: string;
+  /** Said above it; the list has none. */
+  readonly title: string | null;
+  readonly header: readonly string[];
+  readonly rows: readonly ExportRow[];
+  /** Said under it: lines or months left out of a long sheet. */
+  readonly notes: readonly string[];
+  /** How many columns stay in view when a wide sheet scrolls. */
+  readonly freezeColumns: number;
+}
+
+/** What an export holds: lines said first (a project's name and file), then its tables. */
+export interface Report {
+  readonly heading: readonly string[];
+  readonly tables: readonly ExportTable[];
+}
+
+const text = (s: string): ExportCell => ({ kind: "text", text: s });
+const amount = (s: string): ExportCell => ({ kind: "amount", amount: s });
+const count = (n: number): ExportCell => ({ kind: "count", count: n });
+const plain = (cells: readonly ExportCell[]): ExportRow => ({ cells, look: "plain" });
+
+/** A report as CSV text, in the language's style: the heading, then each table under its title. */
+export function reportCsv(report: Report, lang: Lang): string {
+  const style = styleFor(lang);
+  const cell = (c: ExportCell) => {
+    if (c === null) return "";
+    if (c.kind === "count") return String(c.count);
+    return c.kind === "text" ? textCell(c.text) : amountCell(c.amount, style);
+  };
+  const lines: string[][] = report.heading.map((line) => [textCell(line)]);
+  for (const table of report.tables) {
+    if (table.title !== null) lines.push([], [textCell(table.title)]);
+    lines.push(table.header.map(textCell));
+    for (const row of table.rows) lines.push(row.cells.map(cell));
+    for (const note of table.notes) lines.push([textCell(note)]);
+  }
+  return toCsv(lines, style);
+}
+
+/** A workbook's cell: as the report's, sent to Rust as JSON. */
+export type BookCell = Exclude<ExportCell, null> | null;
+export interface BookRow {
+  readonly cells: readonly BookCell[];
+  readonly look: "plain" | "title" | "section" | "header" | "strong" | "note";
+}
+export interface BookSheet {
+  readonly name: string;
+  readonly rows: readonly BookRow[];
+  readonly freezeRows: number;
+  readonly freezeColumns: number;
+}
+/** What `save_workbook` takes (omnie_files::xlsx_write::Book). */
+export interface Book {
+  readonly sheets: readonly BookSheet[];
+}
+
+// An amount Rust writes as a number: what Omnie's exact decimals are. Anything else is written as text.
+const EXACT = /^-?\d{1,30}(\.\d{1,12})?$/;
+
+/** A report as a workbook: a sheet per table, each with the heading (the first line as its title), its own title,
+ * its column heads kept in view, its rows and its notes. */
+export function reportBook(report: Report): Book {
+  // Anything Rust wouldn't take as a number goes as text: an amount that isn't an exact decimal, a count that isn't a
+  // whole number from 0 to 4 294 967 295.
+  const cell = (c: ExportCell): BookCell => {
+    if (c?.kind === "amount" && !EXACT.test(c.amount)) return text(c.amount);
+    if (c?.kind === "count" && !(Number.isInteger(c.count) && c.count >= 0 && c.count <= 0xffffffff)) return text(String(c.count));
+    return c;
+  };
+  return {
+    sheets: report.tables.map((table) => {
+      const rows: BookRow[] = report.heading.map((line, i) => ({ cells: [text(line)], look: i === 0 ? "title" : "note" }));
+      if (rows.length > 0) rows.push({ cells: [], look: "plain" });
+      if (table.title !== null) rows.push({ cells: [text(table.title)], look: "section" });
+      rows.push({ cells: table.header.map(text), look: "header" });
+      const freezeRows = rows.length;
+      for (const row of table.rows) rows.push({ cells: row.cells.map(cell), look: row.look });
+      if (table.notes.length > 0) rows.push({ cells: [], look: "plain" });
+      for (const note of table.notes) rows.push({ cells: [text(note)], look: "note" });
+      return { name: table.sheet, rows, freezeRows, freezeColumns: table.freezeColumns };
+    }),
+  };
+}
+
+// What waits on a signature: the amount (empty where not known, never 0; the count beside it says some are waiting)
+// and how many, for the projects the list's Til underskrift shows.
+function unsignedCells(row: ProjectRow): [ExportCell, ExportCell] {
+  const unsigned = row.plan?.unsigned;
+  if (!unsigned || !awaitsSignature(row)) return [null, null];
+  return [unsigned.revenue === null ? null : amount(unsigned.revenue), count(unsigned.count)];
+}
+
+// A figure from the list: its amount and, beside it, where it is from or why it is missing.
+function figureCells(t: DesktopUi, figure: Figure): [ExportCell, ExportCell] {
+  if (figure.state === "missing") return [null, text(t.missing[figure.reason])];
+  return [amount(figure.amount), text(t.source[figure.source])];
+}
+
+// The Budgetark's own cost budget: as Rust sent it, before any edit made in Omnie; empty where not known.
+function sheetCostBudget(row: ProjectRow): ExportCell {
+  const own = row.adjusted?.sheetCostBudget ?? row.costBudget;
+  return own.state === "known" ? amount(own.amount) : null;
+}
+
+const FROM_ECONOMIC = (row: ProjectRow) =>
+  [row.revenue, row.costBudget, row.costToDate, row.invoiced].some((f) => f.state === "known" && f.source === "economic");
+
+/** A project's phase as an export says it (DESK-076): its name, or "Ingen fase" where none is set; null where the phases
+ * aren't read, and then no column. Phases go into the person's own export only, never to an AI or anywhere else. */
+export type PhaseOf = ((number: string) => string) | null;
+
+/** The projects as the list shows them: one row each, every figure with its source, and when e-conomic was read
+ * for the rows that use it. */
+export function portfolioReport(
+  t: DesktopUi,
+  rows: readonly ProjectRow[],
+  retrievedAt: string | null,
+  notes: readonly string[] = [],
+  /** The language its notes write amounts in. */
+  lang: Lang = "da",
+  /** Each project's phase, last so the columns before stay where they were. */
+  phaseOf: PhaseOf = null,
+): Report {
+  const head = (label: string) => [label, `${label} – ${t.export.source}`];
+  // Where a cost budget was edited in Omnie (its source says so), the Budgetark's own at the end, for every row, so the
+  // columns before stay where they were.
+  const edited = rows.some((r) => (r.adjusted?.applied ?? 0) > 0);
+  const header = [
+    t.columns.number,
+    t.columns.name,
+    t.columns.status,
+    ...head(t.columns.revenue),
+    ...head(t.columns.costBudget),
+    ...head(t.columns.costToDate),
+    ...head(t.columns.invoiced),
+    ...head(t.columns.budgetLeft),
+    ...head(t.columns.leftToInvoice),
+    t.export.economicRead,
+    t.export.unsignedAmount,
+    t.export.unsignedCount,
+    ...(edited ? [t.adjust.exportCostBudget] : []),
+    ...(phaseOf ? [t.phases.column] : []),
+  ];
+  const lines = rows.map((row) =>
+    plain([
+      text(row.number),
+      text(row.name),
+      text(t.status[row.status]),
+      ...figureCells(t, row.revenue),
+      ...figureCells(t, row.costBudget),
+      ...figureCells(t, row.costToDate),
+      ...figureCells(t, row.invoiced),
+      ...figureCells(t, row.budgetLeft),
+      ...figureCells(t, row.leftToInvoice),
+      // A row using e-conomic says when it was read; were that ever unknown, it says so rather than leave it blank.
+      FROM_ECONOMIC(row) ? text(retrievedAt ? stamp(retrievedAt) : t.export.readUnknown) : null,
+      // What Solgt leaves out for a signature, last so the columns before stay where they were: the same projects the
+      // list's Til underskrift shows; an amount not known is empty, never 0, beside how many.
+      ...unsignedCells(row),
+      ...(edited ? [sheetCostBudget(row)] : []),
+      ...(phaseOf ? [text(phaseOf(row.number))] : []),
+    ]),
+  );
+  // Edits made for another project of a number aren't in its figures until kept: said under the rows, as a project's
+  // own export says it.
+  const others = rows.flatMap((row) =>
+    (row.adjusted?.unplaced ?? [])
+      .filter((u) => u.why === "other-project")
+      .map((u) => unplacedLine(t, lang, u, `${row.number} ${row.name}`.trim())),
+  );
+  return {
+    heading: [],
+    tables: [{ sheet: t.app.projects, title: null, header, rows: lines, notes: [...notes, ...others], freezeColumns: 2 }],
+  };
+}
+
+/** What an export of the list as shown says under its rows when that is only some of the projects: which filter,
+ * which search, how many of how many. Nothing when it is every project, whatever the filter or search. */
+export function onlySome(
+  t: DesktopUi,
+  shown: { readonly filter: string | null; readonly query: string; readonly shown: number; readonly all: number },
+): string[] {
+  const query = shown.query.trim();
+  const why = [...(shown.filter === null ? [] : [shown.filter]), ...(query ? [fill(t.export.searched, { query })] : [])];
+  if (why.length === 0 || shown.shown >= shown.all) return [];
+  return [fill(t.export.shownOnly, { shown: shown.shown, all: shown.all, why: why.join(", ") })];
+}
+
+/** The list as CSV (see `portfolioReport`). */
+export function portfolioCsv(t: DesktopUi, lang: Lang, rows: readonly ProjectRow[], retrievedAt: string | null): string {
+  return reportCsv(portfolioReport(t, rows, retrievedAt, [], lang), lang);
+}
+
+// A figure from a sheet: its amount, or an empty cell and why.
+function sheetCells(t: DesktopUi, value: SheetValue, derived = false): [ExportCell, ExportCell] {
+  switch (value.state) {
+    case "amount":
+      return [amount(value.amount), null];
+    case "blank":
+      return [null, null];
+    case "error":
+      return [null, text(derived ? t.finances.errorDerived : t.finances.error)];
+    case "too-large":
+      return [null, text(t.missing.overflow)];
+  }
+}
+
+// Figures, then one note for whichever of them can't be read. `derived`: they are sums, so a bad one rests on a cell.
+function withNote(t: DesktopUi, values: readonly SheetValue[], derived = false): ExportCell[] {
+  const cells = values.map((v) => sheetCells(t, v, derived));
+  return [...cells.map(([figure]) => figure), cells.map(([, why]) => why).find((why) => why !== null) ?? null];
+}
+
+const monthHeader = (t: DesktopUi) => [
+  t.finances.month,
+  t.finances.cost,
+  t.finances.invoiced,
+  t.finances.costSoFar,
+  t.finances.invoicedSoFar,
+  t.export.note,
+];
+
+// Months as the month panel shows them: Før opstart first, a month by its "YYYY-MM", which a spreadsheet sorts, and
+// no running totals for months to come. `summed`: every figure is a sum of sheets (the portfolio's months).
+function monthRows(t: DesktopUi, lang: Lang, finances: Finances, now: string, summed = false): ExportRow[] {
+  const dated = finances.months.map((m) => m.month ?? m.label);
+  return columnsOf(finances, lang, now, t.finances).map((column) => {
+    const name = column.key === "before" ? t.finances.beforeStart : (dated[Number(column.key.slice(1))] ?? column.name);
+    const f: MonthFigures = column.figures;
+    const running: MonthFigures = column.running;
+    return plain([text(name), ...withNote(t, [f.cost, f.revenue, running.cost, running.revenue], summed)]);
+  });
+}
+
+/** One project's finances from its Budgetark: its cost lines, block by block, then its months, and, where the sheet
+ * names unsigned changes, Til underskrift. Each table under its own title, as the page shows them; months not yet
+ * reached carry no running totals, as on the page.
+ * `now` is "YYYY-MM". `economic`: what e-conomic says is invoiced, set beside the payment plan's as the page sets it;
+ * without it, the payment plan isn't compared. */
+export function financesReport(
+  t: DesktopUi,
+  lang: Lang,
+  row: ProjectRow,
+  finances: Finances,
+  now: string,
+  economic?: EconomicInvoiced,
+): Report {
+  const heading = [`${row.number} ${row.name}`.trim(), ...(row.plan ? [`${t.project.file}: ${row.plan.file}`] : [])];
+  // A sheet holding too much text to carry its lines and months: what it does carry, and says what it doesn't, as the
+  // page does (the review of #50).
+  if (finances.leftOut)
+    return { heading: [...heading, t.finances.leftOut], tables: [...toSignTables(t, row), ...paymentPlanTables(t, lang, row, economic)] };
+  // Budget edits made in Omnie (lib/adjust.ts): where any line has one, the Budgetark's own budget beside every line and
+  // the total, and on an edited line when it was edited and its note, after the columns there always are.
+  const edited = finances.groups.some((g) => g.lines.some((l) => l.figures.sheetBudget !== undefined));
+  const costs: ExportRow[] = [];
+  const notes: string[] = [];
+  for (const group of finances.groups) {
+    const name = group.kind === "sheet" ? (group.label ?? t.finances.groups.other) : t.finances.groups[group.kind];
+    for (const line of group.lines) {
+      const f = line.figures;
+      costs.push(
+        plain([
+          text(line.number ?? ""),
+          text(line.name),
+          text(name),
+          ...withNote(t, [f.budget, f.toDate, f.left]),
+          ...(edited ? editCells(t, f, line) : []),
+        ]),
+      );
+      if (line.edit?.changed) notes.push(`${lineName(line)}: ${t.adjust.changed}.`);
+    }
+  }
+  const total = finances.total;
+  costs.push({
+    cells: [
+      null,
+      text(t.finances.total),
+      null,
+      ...withNote(t, [total.budget, total.toDate, total.left]),
+      ...(edited ? editCells(t, total, null) : []),
+    ],
+    look: "strong",
+  });
+  for (const u of row.adjusted?.unplaced ?? []) {
+    notes.push(unplacedLine(t, lang, u, `${row.number} ${row.name}`.trim()));
+  }
+  return {
+    heading,
+    tables: [
+      {
+        sheet: t.finances.costsTitle,
+        title: t.finances.costsTitle,
+        header: [
+          t.columns.number,
+          t.finances.costType,
+          t.export.group,
+          t.finances.budget,
+          t.finances.spent,
+          t.finances.left,
+          t.export.note,
+          ...(edited ? [t.adjust.exportSheet, t.adjust.exportEdit] : []),
+        ],
+        rows: costs,
+        // Lines past the 100 a Plan carries are in the total but not listed: said, as the page says it. Then what the
+        // page says of budget edits the sheet has changed under.
+        notes: [
+          ...(finances.moreLines > 0
+            ? [finances.moreLines === 1 ? t.finances.moreLinesOne : fill(t.finances.moreLines, { count: finances.moreLines })]
+            : []),
+          ...notes,
+        ],
+        freezeColumns: 0,
+      },
+      {
+        sheet: t.finances.monthsTitle,
+        title: t.finances.monthsTitle,
+        header: monthHeader(t),
+        rows: monthRows(t, lang, finances, now),
+        notes:
+          finances.moreMonths > 0
+            ? [finances.moreMonths === 1 ? t.finances.moreMonthsOne : fill(t.finances.moreMonths, { count: finances.moreMonths })]
+            : [],
+        freezeColumns: 0,
+      },
+      ...toSignTables(t, row),
+      ...paymentPlanTables(t, lang, row, economic),
+    ],
+  };
+}
+
+// Betalingsplan, as the page lists it: each instalment and change order with its amounts, its invoice (date as
+// "YYYY-MM-DD", which a spreadsheet sorts, and number) and its state; then the contract sum and the totals, worked out
+// exactly from the rows; then, given e-conomic's, what e-conomic says is invoiced (where and when it was read) and the
+// difference, as the page compares them, or empty cells and why not (DESK-075); the sheet's notes under it. A figure
+// that isn't one is an empty cell with why, never 0. Only where the workbook has a Faktureringsskema; one that can't
+// be read says why. Never the customer's details: the reading process never reads them.
+function paymentPlanTables(t: DesktopUi, lang: Lang, row: ProjectRow, economic: EconomicInvoiced | undefined): ExportTable[] {
+  const plan = row.plan?.paymentPlan;
+  if (!plan) return [];
+  const header = [
+    t.payments.exportRow,
+    t.payments.exportKind,
+    t.payments.exportExcl,
+    t.payments.exportIncl,
+    t.payments.exportDate,
+    t.payments.exportNumber,
+    t.payments.exportInvoiced,
+    t.payments.exportStatus,
+    t.export.note,
+  ];
+  const sheetName = plan.sheet || t.payments.heldBack;
+  const from = fill(t.payments.from, { sheet: sheetName, file: row.plan?.file ?? "" });
+  const base = { sheet: t.payments.title, title: `${t.payments.title} (${t.payments.source})`, header, freezeColumns: 1 };
+  if (plan.problem) {
+    const why = (t.payments.why as Readonly<Record<string, string>>)[plan.problem.code] ?? t.payments.why.unreadable;
+    const problem = fill(t.payments.problem, { sheet: sheetName, why: fill(why, { columns: plan.problem.params.columns ?? "" }) });
+    return [{ ...base, rows: [], notes: [problem] }];
+  }
+  // A sheet figure: the amount, or empty with why (blank is "not filled in on the sheet").
+  const figure = (v: SheetValue): [ExportCell, string | null] =>
+    v.state === "amount"
+      ? [amount(v.amount), null]
+      : [null, v.state === "blank" ? t.payments.blank : v.state === "error" ? t.payments.error : t.payments.tooLarge];
+  const rows: ExportRow[] = plan.items.map((item) => {
+    const [excl, exclWhy] = figure(item.exclVat);
+    const [incl, inclWhy] = figure(item.inclVat);
+    const [invoiced, invoicedWhy] = item.invoice ? figure(item.invoice.amount) : [null, null];
+    const why = [exclWhy, inclWhy, item.invoice ? invoicedWhy : null].find((w) => w !== null) ?? null;
+    return plain([
+      text(item.label || t.payments.heldBack),
+      text(item.kind === "milestone" ? t.payments.kindMilestone : t.payments.kindChange),
+      excl,
+      incl,
+      item.invoice?.date ? text(item.invoice.date) : null,
+      item.invoice?.number ? text(item.invoice.number) : null,
+      invoiced,
+      text(t.payments.status[paymentStatus(item)]),
+      why === null ? null : text(why),
+    ]);
+  });
+  const total = (label: string, v: SheetValue | null | undefined): ExportRow | null => {
+    if (!v) return null;
+    const [cell, why] = figure(v);
+    return { cells: [text(label), null, cell, null, null, null, null, null, why === null ? null : text(why)], look: "strong" };
+  };
+  const totals = [
+    total(t.payments.agreed, plan.total),
+    total(t.payments.invoiced, plan.invoiced.state === "blank" ? { state: "amount", amount: "0" } : plan.invoiced),
+    total(t.payments.left, plan.notInvoiced),
+    total(t.payments.contract, plan.contract?.amount),
+  ].filter((r) => r !== null);
+  const against = economic ? economicRows(t, lang, reconcileInvoiced(sheetInvoiced(plan), economic)) : [];
+  const notes = [
+    ...(plan.moreItems > 0 ? [fill(t.payments.moreItems, { count: plan.moreItems })] : []),
+    ...(plan.leftOut ? [t.payments.leftOut] : []),
+    ...plan.notes,
+    ...(plan.moreNotes > 0 ? [fill(t.payments.moreNotes, { count: plan.moreNotes })] : []),
+    ...(plan.unreadable && plan.unreadable.length > 0 ? [fill(t.payments.unreadable, { cells: plan.unreadable.join(", ") })] : []),
+    ...(plan.withheld > 0 ? [plan.withheld === 1 ? t.payments.withheldOne : fill(t.payments.withheld, { count: plan.withheld })] : []),
+    from,
+    ...(plan.also && plan.also.length > 0 ? [fill(t.payments.also, { sheets: plan.also.join(", ") })] : []),
+  ];
+  return [{ ...base, rows: [...rows, ...totals, ...against], notes }];
+}
+
+/** The payment plan's invoiced against e-conomic's, as two rows under its totals: e-conomic's figure with where and
+ * when it was read, and the sheet less it with what the page says of it; an empty cell and why where either isn't
+ * known, never 0. */
+function economicRows(t: DesktopUi, lang: Lang, check: Reconciliation): ExportRow[] {
+  const r = t.payments.reconcile;
+  const row = (label: string, cell: ExportCell, note: string): ExportRow =>
+    plain([text(label), null, cell, null, null, null, null, null, text(note)]);
+  const economic = check.economic;
+  const said =
+    economic.state === "known"
+      ? [
+          fill(economic.from === "invoices" ? r.exportFromInvoices : r.exportFromCard, { at: stamp(economic.readAt) }),
+          ...(economic.from === "card" && economic.newerThanRead ? [fill(r.exportNewer, { at: stamp(economic.newerThanRead) })] : []),
+        ].join(" ")
+      : r.why[economic.why];
+  // e-conomic's figure to the øre, as it is shown and compared.
+  const figure = economic.state === "known" ? toOreText(economic.amount) : null;
+  const economicCell = figure === null ? null : amount(figure);
+  if (check.outcome === "not-compared") {
+    const why = check.why.map((w) => r.why[w]);
+    return [row(r.exportEconomic, economicCell, said), row(r.exportDifference, null, [r.none, ...why].join(" "))];
+  }
+  const money = formatMoney(lang, check.difference.replace(/^-/, ""), "DKK");
+  const verdict =
+    check.outcome === "same"
+      ? `${r.same}.`
+      : `${fill(check.outcome === "sheet-higher" ? r.sheetHigher : r.economicHigher, { amount: money })} ${
+          check.outcome === "sheet-higher" ? r.sheetHigherHint : r.economicHigherHint
+        }`;
+  return [row(r.exportEconomic, economicCell, said), row(r.exportDifference, amount(check.difference), verdict)];
+}
+
+/** What an export says of an edit the figures don't use, and why, as the page says it. */
+export function unplacedLine(t: DesktopUi, lang: Lang, u: UnplacedEdit, now: string): string {
+  const { edit, why, cannot } = u;
+  const said = {
+    line: lineName(edit.line),
+    amount: formatMoney(lang, edit.amount, "DKK"),
+    was: edit.projectName ? `${edit.project} ${edit.projectName}` : t.adjust.unnamed,
+    now,
+  };
+  // Another project's edit with nothing to keep it on says why, and never offers to keep it.
+  if (why === "other-project" && cannot) return fill(t.adjust.otherProjectCannot, { ...said, reason: t.adjust.cannot[cannot] });
+  return fill(t.adjust[why], said);
+}
+
+/** A line as the page names it: its number, then its name. */
+const lineName = (line: { readonly number: string | null; readonly name: string }) =>
+  line.number ? `${line.number} ${line.name.trim()}` : line.name.trim();
+
+// The Budgetark's own budget (empty where it is blank or not a figure) and, on an edited line, when and why it was
+// edited.
+function editCells(t: DesktopUi, f: CostFigures, line: CostLine | null): [ExportCell, ExportCell] {
+  const own = f.sheetBudget ?? f.budget;
+  const edit = line?.edit?.edit;
+  const said = edit ? fill(edit.note ? t.adjust.exportEditNote : t.adjust.exportEditCell, { when: stamp(edit.at), note: edit.note }) : null;
+  return [own.state === "amount" ? amount(own.amount) : null, said === null ? null : text(said)];
+}
+
+// Til underskrift, as the page lists it: each unsigned change by the sheet's own words, its figure in Budget PROJEKT
+// (empty with why where the cell isn't an amount, never 0) and its cell, for whoever chases the signatures. Only where
+// the sheet names some.
+function toSignTables(t: DesktopUi, row: ProjectRow): ExportTable[] {
+  const unsigned = row.plan?.unsigned;
+  const changes = unsigned?.changes ?? [];
+  if (!unsigned || changes.length === 0) return [];
+  return [
+    {
+      sheet: t.project.toSign,
+      title: t.project.toSign,
+      header: [t.export.change, t.export.budgetProject, t.export.note, t.toFix.cell],
+      rows: changes.map((c) =>
+        plain([
+          text(c.label),
+          c.revenue === null ? null : amount(c.revenue),
+          c.revenue === null ? text(t.finances.error) : null,
+          text(c.cell),
+        ]),
+      ),
+      // Never fewer than none more, as on the page (the reading process counts what it names).
+      notes: [moreText(t, changes.length, Math.max(0, unsigned.count - changes.length))].filter((n) => n !== null),
+      freezeColumns: 0,
+    },
+  ];
+}
+
+/** One project's finances as CSV (see `financesReport`). */
+export function financesCsv(t: DesktopUi, lang: Lang, row: ProjectRow, finances: Finances, now: string): string {
+  return reportCsv(financesReport(t, lang, row, finances, now), lang);
+}
+
+/** The timeline as shown: a row per project with its months, then, when there is one, all projects' months added
+ * up. `notes` says what isn't on it, as the page does; `months` is the sum and what its panel says under it. */
+export function timelineReport(
+  t: DesktopUi,
+  rows: readonly TimelineRow[],
+  notes: readonly string[],
+  months: { readonly finances: Finances; readonly notes: readonly string[] } | null,
+  lang: Lang,
+  now: string,
+  /** Each project's phase, last so the columns before stay where they were. */
+  phaseOf: PhaseOf = null,
+): Report {
+  const lines = rows.map((r) =>
+    plain([
+      text(r.row.number),
+      text(r.row.name),
+      text(t.status[r.row.status]),
+      text(monthAt(r.from)),
+      text(monthAt(r.to)),
+      count(r.columns),
+      count(r.recorded.size),
+      text(r.lastRecorded === null ? t.timeline.nothingYet : monthAt(r.lastRecorded)),
+      text(underWay(r, now) ? t.export.yes : t.export.no),
+      r.moreMonths > 0 ? text(fill(r.moreMonths === 1 ? t.timeline.moreMonthsOne : t.timeline.moreMonths, { count: r.moreMonths })) : null,
+      ...(phaseOf ? [text(phaseOf(r.row.number))] : []),
+    ]),
+  );
+  const timeline: ExportTable = {
+    sheet: t.app.timeline,
+    title: null,
+    header: [
+      t.columns.number,
+      t.columns.name,
+      t.columns.status,
+      t.export.firstMonth,
+      t.export.lastMonth,
+      t.export.monthColumns,
+      t.export.monthsWithFigures,
+      t.export.lastWithFigures,
+      fill(t.export.underWayIn, { month: formatMonth(lang, now) }),
+      t.export.note,
+      ...(phaseOf ? [t.phases.column] : []),
+    ],
+    rows: lines,
+    notes,
+    freezeColumns: 2,
+  };
+  return {
+    heading: [],
+    tables:
+      months === null
+        ? [timeline]
+        : [
+            timeline,
+            {
+              sheet: t.timeline.portfolioMonths,
+              title: t.timeline.portfolioMonths,
+              header: monthHeader(t),
+              rows: monthRows(t, lang, months.finances, now, true),
+              notes: months.notes,
+              freezeColumns: 0,
+            },
+          ],
+  };
+}
+
+/** What there is to fix in the Budgetarks: a row per thing, with its project, file and cell, as Til rettelse shows
+ * them; then what the page says under them. */
+export function toFixReport(t: DesktopUi, sheets: readonly SheetFixes[], notes: readonly string[]): Report {
+  const rows = sheets.flatMap(({ row, fixes, more }) => {
+    const project = [text(row.number), text(row.name), text(row.plan?.file ?? "")];
+    const left = moreText(t, fixes.length, more);
+    return [
+      ...fixes.map((fix) => plain([...project, text(fix.text), fix.cell === null ? null : text(fix.cell)])),
+      ...(left === null ? [] : [plain([...project, text(left), null])]),
+    ];
+  });
+  return {
+    heading: [],
+    tables: [
+      {
+        sheet: t.app.toFix,
+        title: null,
+        header: [t.columns.number, t.columns.name, t.project.file, t.toFix.what, t.toFix.cell],
+        rows,
+        notes,
+        freezeColumns: 2,
+      },
+    ],
+  };
+}

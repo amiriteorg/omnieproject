@@ -1,0 +1,12 @@
+# Bun settings for the whole workspace (ADR-0004).
+
+[install]
+# Pin exact versions when adding dependencies.
+exact = true
+# Supply-chain check: never install a release younger than 3 days (259200 s),
+# the same rule Omnie Connect enforces with pnpm's minimumReleaseAge.
+minimumReleaseAge = 259200
+
+[test]
+# `bun test` re-runs the Vitest suites on Bun to prove Bun compatibility.
+root = "."

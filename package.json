@@ -1,0 +1,45 @@
+{
+  "name": "omnieproject",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "packages/*",
+    "apps/*",
+    "tests/*"
+  ],
+  "scripts": {
+    "check": "bun run lint && bun run typecheck && bun run contract:check && bun scripts/contract-cases.ts --check && bun scripts/budgetark-cases.ts --check && bun run test && bun run test:bun",
+    "lint": "biome check .",
+    "format": "biome check --write .",
+    "typecheck": "tsc -p packages/tsconfig.json && tsc -p apps/api/tsconfig.json && tsc -p apps/web/tsconfig.json && tsc -p apps/desktop/tsconfig.json && tsc -p apps/desktop/tsconfig.web.json && tsc -p tests/tsconfig.json",
+    "test": "vitest run",
+    "test:bun": "bun test",
+    "dev:api": "bun --watch apps/api/src/server.ts",
+    "start:api": "bun apps/api/src/server.ts",
+    "start:api:node": "node apps/api/src/server.ts",
+    "build:web": "bun run --cwd apps/web build",
+    "build:desktop": "bun run --cwd apps/desktop build",
+    "desktop": "bun run --cwd apps/desktop tauri dev",
+    "dev:web": "bun run --cwd apps/web dev",
+    "demo": "scripts/demo.sh",
+    "live": "scripts/live.sh",
+    "test:db": "vitest run --config vitest.db.config.ts",
+    "test:db:bun": "bun test ./tests/integration/database.dbtest.ts",
+    "db:start": "scripts/dev-db.sh start",
+    "db:stop": "scripts/dev-db.sh stop",
+    "contract:check": "bun scripts/sync-connect-contract.ts --check",
+    "contract:sync": "bun scripts/sync-connect-contract.ts",
+    "contract:cases": "bun scripts/contract-cases.ts",
+    "budgetark:cases": "bun scripts/budgetark-cases.ts",
+    "wasm:parity": "scripts/wasm-parity.sh",
+    "wasm:web": "scripts/wasm-web.sh",
+    "rust:check": "bun run build:desktop && cargo fmt --all --check && cargo clippy --workspace --all-targets --locked -- -D warnings && cargo test --workspace --locked && cargo deny --locked check"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.8",
+    "@types/bun": "1.4.5",
+    "@types/node": "26.6.6",
+    "typescript": "7.0.2",
+    "vitest": "5.1.1"
+  }
+}

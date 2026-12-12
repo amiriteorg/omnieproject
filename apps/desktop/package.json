@@ -1,0 +1,41 @@
+{
+  "name": "@omnie/desktop",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Omnie Project's desktop app (ADR-0008): the webview's interface. The Rust side in src-tauri does the work.",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "tauri": "tauri",
+    "e2e": "node e2e/run.mjs",
+    "build:web": "bun run --cwd ../.. wasm:web && vite build --mode web",
+    "check:web": "node e2e/web-build.mjs",
+    "check:web:e2e": "node e2e/web-checks.mjs"
+  },
+  "dependencies": {
+    "@omnie/domain": "workspace:*",
+    "@omnie/localization": "workspace:*",
+    "@tauri-apps/api": "2.13.0",
+    "class-variance-authority": "0.7.1",
+    "clsx": "2.1.1",
+    "radix-ui": "1.8.2",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "tailwind-merge": "3.7.3"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "4.3.5",
+    "@tauri-apps/cli": "2.13.0",
+    "@types/react": "19.3.0",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.3.0",
+    "axe-core": "4.14.1",
+    "playwright-core": "1.65.2",
+    "tailwindcss": "4.3.5",
+    "vite": "8.3.8"
+  },
+  "imports": {
+    "#transport": "./src/lib/transport/web.ts"
+  }
+}

@@ -1,0 +1,1401 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-10T18:00:00+00:00",
+  "title": "Design System: Omnie Project",
+  "extensions": {
+    "themes": {
+      "default": "light",
+      "alternative": "dark",
+      "selector": "html[data-theme]",
+      "names": {
+        "light": "light glass",
+        "dark": "night glass"
+      }
+    },
+    "colorMeta": {
+      "ground": {
+        "role": "neutral",
+        "displayName": "Daylight Ground",
+        "canonical": "#edf1f5",
+        "cssVar": "--ground",
+        "theme": "light",
+        "tonalRamp": [
+          "#0b0b0e",
+          "#24252a",
+          "#40424a",
+          "#5f626d",
+          "#808390",
+          "#a3a5b5",
+          "#c8c9db",
+          "#edeeff"
+        ]
+      },
+      "sidebar": {
+        "role": "neutral",
+        "displayName": "Frosted Sidebar",
+        "canonical": "#dce4ed",
+        "cssVar": "--sidebar",
+        "theme": "light",
+        "tonalRamp": [
+          "#0a0b0e",
+          "#23252b",
+          "#3e424d",
+          "#5c6270",
+          "#7d8394",
+          "#a1a6b8",
+          "#c7c9dd",
+          "#edefff"
+        ]
+      },
+      "surface": {
+        "role": "neutral",
+        "displayName": "Clear Glass",
+        "canonical": "#ffffff",
+        "cssVar": "--surface",
+        "theme": "light",
+        "tonalRamp": [
+          "#0b0b0d",
+          "#252529",
+          "#424248",
+          "#61616a",
+          "#82828d",
+          "#a5a5b2",
+          "#c9c9d9",
+          "#eeeeff"
+        ]
+      },
+      "surface-2": {
+        "role": "neutral",
+        "displayName": "Raised Frost",
+        "canonical": "#eef2f6",
+        "cssVar": "--surface-2",
+        "theme": "light",
+        "tonalRamp": [
+          "#0b0b0e",
+          "#24252a",
+          "#40424a",
+          "#5f626d",
+          "#808390",
+          "#a3a5b5",
+          "#c8c9db",
+          "#edeeff"
+        ]
+      },
+      "field": {
+        "role": "neutral",
+        "displayName": "Field",
+        "canonical": "#ffffff",
+        "cssVar": "--field-bg",
+        "theme": "light",
+        "tonalRamp": [
+          "#0b0b0d",
+          "#252529",
+          "#424248",
+          "#61616a",
+          "#82828d",
+          "#a5a5b2",
+          "#c9c9d9",
+          "#eeeeff"
+        ]
+      },
+      "line": {
+        "role": "neutral",
+        "displayName": "Hairline",
+        "canonical": "rgba(64, 86, 114, 0.15)",
+        "cssVar": "--line",
+        "theme": "light",
+        "tonalRamp": [
+          "#080b12",
+          "#1f2632",
+          "#364358",
+          "#4f6382",
+          "#7084a7",
+          "#97a7c6",
+          "#c1cae5",
+          "#e9efff"
+        ]
+      },
+      "line-strong": {
+        "role": "neutral",
+        "displayName": "Rim Line",
+        "canonical": "#a3afbd",
+        "cssVar": "--line-strong",
+        "theme": "light",
+        "tonalRamp": [
+          "#090b0f",
+          "#22252d",
+          "#3c434f",
+          "#596275",
+          "#798399",
+          "#9ea6bb",
+          "#c5cadf",
+          "#ecefff"
+        ]
+      },
+      "rim": {
+        "role": "neutral",
+        "displayName": "Glass Rim",
+        "canonical": "#98a4b2",
+        "cssVar": "--rim",
+        "theme": "light",
+        "tonalRamp": [
+          "#090b0f",
+          "#22252d",
+          "#3c434f",
+          "#596275",
+          "#798399",
+          "#9ea6bb",
+          "#c5cadf",
+          "#ecefff"
+        ]
+      },
+      "hover": {
+        "role": "neutral",
+        "displayName": "Hover Tint",
+        "canonical": "rgba(64, 86, 114, 0.06)",
+        "cssVar": "--hover",
+        "theme": "light",
+        "tonalRamp": [
+          "#080b12",
+          "#1f2632",
+          "#364358",
+          "#4f6382",
+          "#7084a7",
+          "#97a7c6",
+          "#c1cae5",
+          "#e9efff"
+        ]
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "Slate Ink",
+        "canonical": "#17202b",
+        "cssVar": "--ink",
+        "theme": "light",
+        "tonalRamp": [
+          "#090b0f",
+          "#22252d",
+          "#3c4350",
+          "#596275",
+          "#7a8399",
+          "#9fa6bb",
+          "#c5cadf",
+          "#ecefff"
+        ]
+      },
+      "ink-2": {
+        "role": "neutral",
+        "displayName": "Slate Ink 2",
+        "canonical": "#435060",
+        "cssVar": "--ink-2",
+        "theme": "light",
+        "tonalRamp": [
+          "#090b10",
+          "#21252e",
+          "#3b4352",
+          "#576278",
+          "#77849c",
+          "#9da6be",
+          "#c4cae0",
+          "#ebefff"
+        ]
+      },
+      "ink-3": {
+        "role": "neutral",
+        "displayName": "Slate Ink 3",
+        "canonical": "#5a6674",
+        "cssVar": "--ink-3",
+        "theme": "light",
+        "tonalRamp": [
+          "#090b10",
+          "#22252d",
+          "#3c4350",
+          "#586276",
+          "#79849a",
+          "#9ea6bc",
+          "#c5cadf",
+          "#ebefff"
+        ]
+      },
+      "glass-blue": {
+        "role": "primary",
+        "displayName": "Deep Glass Blue",
+        "canonical": "#335f91",
+        "cssVar": "--accent",
+        "theme": "light",
+        "tonalRamp": [
+          "#050c16",
+          "#192638",
+          "#2b4465",
+          "#3e6395",
+          "#5e85bb",
+          "#8ba8d4",
+          "#bacbee",
+          "#e4f0ff"
+        ]
+      },
+      "glass-blue-soft": {
+        "role": "primary",
+        "displayName": "Glass Blue Wash",
+        "canonical": "rgba(51, 95, 145, 0.17)",
+        "cssVar": "--accent-soft",
+        "theme": "light",
+        "tonalRamp": [
+          "#050c16",
+          "#192638",
+          "#2b4465",
+          "#3e6395",
+          "#5e85bb",
+          "#8ba8d4",
+          "#bacbee",
+          "#e4f0ff"
+        ]
+      },
+      "action": {
+        "role": "primary",
+        "displayName": "Action Blue",
+        "canonical": "#284c76",
+        "cssVar": "--action",
+        "theme": "light",
+        "tonalRamp": [
+          "#060c15",
+          "#1b2636",
+          "#2e4361",
+          "#44638f",
+          "#6485b5",
+          "#8fa7d0",
+          "#bccbec",
+          "#e5f0ff"
+        ]
+      },
+      "action-ink": {
+        "role": "primary",
+        "displayName": "Action Ink",
+        "canonical": "#ffffff",
+        "cssVar": "--action-ink",
+        "theme": "light",
+        "tonalRamp": [
+          "#0b0b0d",
+          "#252529",
+          "#424248",
+          "#61616a",
+          "#82828d",
+          "#a5a5b2",
+          "#c9c9d9",
+          "#eeeeff"
+        ]
+      },
+      "status-good": {
+        "role": "status",
+        "displayName": "Good",
+        "canonical": "#1b7a49",
+        "cssVar": "--good",
+        "theme": "light",
+        "tonalRamp": [
+          "#020f08",
+          "#122b21",
+          "#1d4d39",
+          "#267254",
+          "#4b9476",
+          "#81b3a2",
+          "#b4d2cf",
+          "#e0f5fa"
+        ]
+      },
+      "status-warn": {
+        "role": "status",
+        "displayName": "Warn",
+        "canonical": "#8f5708",
+        "cssVar": "--warn",
+        "theme": "light",
+        "tonalRamp": [
+          "#130903",
+          "#322116",
+          "#5a3a24",
+          "#855532",
+          "#a97655",
+          "#c39d8a",
+          "#dcc5c1",
+          "#fcebf1"
+        ]
+      },
+      "status-bad": {
+        "role": "status",
+        "displayName": "Bad",
+        "canonical": "#bf3328",
+        "cssVar": "--bad",
+        "theme": "light",
+        "tonalRamp": [
+          "#1a0304",
+          "#3f1618",
+          "#712428",
+          "#a83239",
+          "#cf565b",
+          "#e28a8e",
+          "#f1bac3",
+          "#ffe4f2"
+        ]
+      },
+      "status-good-soft": {
+        "role": "status",
+        "displayName": "Good Wash",
+        "canonical": "rgba(27, 122, 73, 0.07)",
+        "cssVar": "--good-soft",
+        "theme": "light",
+        "tonalRamp": [
+          "#020f08",
+          "#122b21",
+          "#1d4d39",
+          "#267254",
+          "#4b9476",
+          "#81b3a2",
+          "#b4d2cf",
+          "#e0f5fa"
+        ]
+      },
+      "status-warn-soft": {
+        "role": "status",
+        "displayName": "Warn Wash",
+        "canonical": "rgba(143, 87, 8, 0.07)",
+        "cssVar": "--warn-soft",
+        "theme": "light",
+        "tonalRamp": [
+          "#130903",
+          "#322116",
+          "#5a3a24",
+          "#855532",
+          "#a97655",
+          "#c39d8a",
+          "#dcc5c1",
+          "#fcebf1"
+        ]
+      },
+      "status-bad-soft": {
+        "role": "status",
+        "displayName": "Bad Wash",
+        "canonical": "rgba(191, 51, 40, 0.07)",
+        "cssVar": "--bad-soft",
+        "theme": "light",
+        "tonalRamp": [
+          "#1a0304",
+          "#3f1618",
+          "#712428",
+          "#a83239",
+          "#cf565b",
+          "#e28a8e",
+          "#f1bac3",
+          "#ffe4f2"
+        ]
+      },
+      "track": {
+        "role": "data",
+        "displayName": "Clear Tube",
+        "canonical": "rgba(64, 86, 114, 0.05)",
+        "cssVar": "--track",
+        "theme": "light",
+        "tonalRamp": [
+          "#080b12",
+          "#1f2632",
+          "#364358",
+          "#4f6382",
+          "#7084a7",
+          "#97a7c6",
+          "#c1cae5",
+          "#e9efff"
+        ]
+      },
+      "dots": {
+        "role": "data",
+        "displayName": "Halftone Dots",
+        "canonical": "rgba(64, 86, 114, 0.4)",
+        "cssVar": "--dots",
+        "theme": "light",
+        "tonalRamp": [
+          "#080b12",
+          "#1f2632",
+          "#364358",
+          "#4f6382",
+          "#7084a7",
+          "#97a7c6",
+          "#c1cae5",
+          "#e9efff"
+        ]
+      },
+      "fill": {
+        "role": "data",
+        "displayName": "Solid Glass Fill",
+        "canonical": "#6b8096",
+        "cssVar": "--fill",
+        "theme": "light",
+        "tonalRamp": [
+          "#080c11",
+          "#202630",
+          "#384355",
+          "#52637c",
+          "#7284a1",
+          "#99a7c1",
+          "#c2cae2",
+          "#e9efff"
+        ]
+      },
+      "series-cost": {
+        "role": "data",
+        "displayName": "Cost Series Slate",
+        "canonical": "#4a5f78",
+        "cssVar": "--series-cost",
+        "theme": "light",
+        "tonalRamp": [
+          "#080b12",
+          "#1f2631",
+          "#374357",
+          "#516380",
+          "#7184a4",
+          "#98a7c4",
+          "#c1cae4",
+          "#e9efff"
+        ],
+        "note": "Dataviz palette validation not re-run for this value; unverified."
+      },
+      "series-invoiced": {
+        "role": "data",
+        "displayName": "Invoiced Violet",
+        "canonical": "#7a62d6",
+        "cssVar": "--series-invoiced",
+        "theme": "light",
+        "tonalRamp": [
+          "#0b071d",
+          "#251f43",
+          "#423579",
+          "#624db3",
+          "#8270db",
+          "#a39aec",
+          "#c7c3fd",
+          "#edeaff"
+        ]
+      },
+      "ground-dark": {
+        "role": "neutral",
+        "displayName": "Daylight Ground (night glass)",
+        "canonical": "#0c1016",
+        "cssVar": "--ground",
+        "theme": "dark",
+        "tonalRamp": [
+          "#0a0b0e",
+          "#23252b",
+          "#3f424c",
+          "#5d6270",
+          "#7e8394",
+          "#a2a5b8",
+          "#c7c9dc",
+          "#edeeff"
+        ]
+      },
+      "sidebar-dark": {
+        "role": "neutral",
+        "displayName": "Frosted Sidebar (night glass)",
+        "canonical": "#090c11",
+        "cssVar": "--sidebar",
+        "theme": "dark",
+        "tonalRamp": [
+          "#0a0b0e",
+          "#24252b",
+          "#40424c",
+          "#5e616f",
+          "#7f8393",
+          "#a2a5b7",
+          "#c7c9dc",
+          "#edeeff"
+        ]
+      },
+      "surface-dark": {
+        "role": "neutral",
+        "displayName": "Clear Glass (night glass)",
+        "canonical": "#121821",
+        "cssVar": "--surface",
+        "theme": "dark",
+        "tonalRamp": [
+          "#0a0b0f",
+          "#23252c",
+          "#3e424e",
+          "#5b6273",
+          "#7c8397",
+          "#a0a5ba",
+          "#c6c9de",
+          "#ecefff"
+        ]
+      },
+      "surface-2-dark": {
+        "role": "neutral",
+        "displayName": "Raised Frost (night glass)",
+        "canonical": "#18202b",
+        "cssVar": "--surface-2",
+        "theme": "dark",
+        "tonalRamp": [
+          "#0a0b0f",
+          "#22252d",
+          "#3d424f",
+          "#5a6275",
+          "#7a8399",
+          "#9fa6bb",
+          "#c5c9df",
+          "#ecefff"
+        ]
+      },
+      "field-dark": {
+        "role": "neutral",
+        "displayName": "Field (night glass)",
+        "canonical": "#0f141b",
+        "cssVar": "--field-bg",
+        "theme": "dark",
+        "tonalRamp": [
+          "#0a0b0f",
+          "#23252c",
+          "#3f424d",
+          "#5c6271",
+          "#7d8395",
+          "#a1a5b8",
+          "#c7c9dd",
+          "#edefff"
+        ]
+      },
+      "line-dark": {
+        "role": "neutral",
+        "displayName": "Hairline (night glass)",
+        "canonical": "rgba(186, 204, 226, 0.1)",
+        "cssVar": "--line",
+        "theme": "dark",
+        "tonalRamp": [
+          "#090b11",
+          "#21262f",
+          "#3a4353",
+          "#55637a",
+          "#75849f",
+          "#9ba6c0",
+          "#c3cae1",
+          "#eaefff"
+        ]
+      },
+      "line-strong-dark": {
+        "role": "neutral",
+        "displayName": "Rim Line (night glass)",
+        "canonical": "#33404f",
+        "cssVar": "--line-strong",
+        "theme": "dark",
+        "tonalRamp": [
+          "#090b10",
+          "#21252e",
+          "#3b4351",
+          "#566378",
+          "#77849c",
+          "#9da6be",
+          "#c4cae0",
+          "#ebefff"
+        ]
+      },
+      "rim-dark": {
+        "role": "neutral",
+        "displayName": "Glass Rim (night glass)",
+        "canonical": "#4a5a6c",
+        "cssVar": "--rim",
+        "theme": "dark",
+        "tonalRamp": [
+          "#090b10",
+          "#21262f",
+          "#3a4353",
+          "#55637a",
+          "#75849e",
+          "#9ba6bf",
+          "#c3cae1",
+          "#eaefff"
+        ]
+      },
+      "hover-dark": {
+        "role": "neutral",
+        "displayName": "Hover Tint (night glass)",
+        "canonical": "rgba(186, 204, 226, 0.05)",
+        "cssVar": "--hover",
+        "theme": "dark",
+        "tonalRamp": [
+          "#090b11",
+          "#21262f",
+          "#3a4353",
+          "#55637a",
+          "#75849f",
+          "#9ba6c0",
+          "#c3cae1",
+          "#eaefff"
+        ]
+      },
+      "ink-dark": {
+        "role": "neutral",
+        "displayName": "Slate Ink (night glass)",
+        "canonical": "#eef2f7",
+        "cssVar": "--ink",
+        "theme": "dark",
+        "tonalRamp": [
+          "#0b0b0e",
+          "#24252a",
+          "#40424a",
+          "#5f616d",
+          "#7f8391",
+          "#a3a5b5",
+          "#c8c9db",
+          "#edeeff"
+        ]
+      },
+      "ink-2-dark": {
+        "role": "neutral",
+        "displayName": "Slate Ink 2 (night glass)",
+        "canonical": "#b4bfcc",
+        "cssVar": "--ink-2",
+        "theme": "dark",
+        "tonalRamp": [
+          "#0a0b0f",
+          "#22252c",
+          "#3d434f",
+          "#5a6274",
+          "#7a8398",
+          "#9fa6ba",
+          "#c5cade",
+          "#ecefff"
+        ]
+      },
+      "ink-3-dark": {
+        "role": "neutral",
+        "displayName": "Slate Ink 3 (night glass)",
+        "canonical": "#8d99a8",
+        "cssVar": "--ink-3",
+        "theme": "dark",
+        "tonalRamp": [
+          "#090b10",
+          "#22252d",
+          "#3c4350",
+          "#596276",
+          "#79839a",
+          "#9ea6bc",
+          "#c5cadf",
+          "#ebefff"
+        ]
+      },
+      "glass-blue-dark": {
+        "role": "primary",
+        "displayName": "Deep Glass Blue (night glass)",
+        "canonical": "#a9c3e3",
+        "cssVar": "--accent",
+        "theme": "dark",
+        "tonalRamp": [
+          "#070c12",
+          "#1f2632",
+          "#364358",
+          "#4f6382",
+          "#6f84a7",
+          "#97a7c6",
+          "#c1cae5",
+          "#e8efff"
+        ]
+      },
+      "glass-blue-soft-dark": {
+        "role": "primary",
+        "displayName": "Glass Blue Wash (night glass)",
+        "canonical": "rgba(169, 195, 227, 0.22)",
+        "cssVar": "--accent-soft",
+        "theme": "dark",
+        "tonalRamp": [
+          "#070c12",
+          "#1f2632",
+          "#364358",
+          "#4f6382",
+          "#6f84a7",
+          "#97a7c6",
+          "#c1cae5",
+          "#e8efff"
+        ]
+      },
+      "action-dark": {
+        "role": "primary",
+        "displayName": "Action Blue (night glass)",
+        "canonical": "#c7d6e8",
+        "cssVar": "--action",
+        "theme": "dark",
+        "tonalRamp": [
+          "#090b10",
+          "#21252e",
+          "#3b4351",
+          "#576277",
+          "#78849c",
+          "#9da6bd",
+          "#c4cae0",
+          "#ebefff"
+        ]
+      },
+      "action-ink-dark": {
+        "role": "primary",
+        "displayName": "Action Ink (night glass)",
+        "canonical": "#0c1016",
+        "cssVar": "--action-ink",
+        "theme": "dark",
+        "tonalRamp": [
+          "#0a0b0e",
+          "#23252b",
+          "#3f424c",
+          "#5d6270",
+          "#7e8394",
+          "#a2a5b8",
+          "#c7c9dc",
+          "#edeeff"
+        ]
+      },
+      "status-good-dark": {
+        "role": "status",
+        "displayName": "Good (night glass)",
+        "canonical": "#4fc88f",
+        "cssVar": "--good",
+        "theme": "dark",
+        "tonalRamp": [
+          "#000f09",
+          "#0a2c21",
+          "#024f3a",
+          "#007555",
+          "#2f9877",
+          "#74b6a2",
+          "#aed4d0",
+          "#dcf6fb"
+        ]
+      },
+      "status-warn-dark": {
+        "role": "status",
+        "displayName": "Warn (night glass)",
+        "canonical": "#e9b44c",
+        "cssVar": "--warn",
+        "theme": "dark",
+        "tonalRamp": [
+          "#120901",
+          "#31220f",
+          "#583c15",
+          "#825819",
+          "#a57a40",
+          "#c0a07e",
+          "#dac7ba",
+          "#faedeb"
+        ]
+      },
+      "status-bad-dark": {
+        "role": "status",
+        "displayName": "Bad (night glass)",
+        "canonical": "#f2766b",
+        "cssVar": "--bad",
+        "theme": "dark",
+        "tonalRamp": [
+          "#190506",
+          "#3c191b",
+          "#6c2a2e",
+          "#a03b43",
+          "#c65e65",
+          "#db8e95",
+          "#ecbcc8",
+          "#ffe5f5"
+        ]
+      },
+      "status-good-soft-dark": {
+        "role": "status",
+        "displayName": "Good Wash (night glass)",
+        "canonical": "rgba(79, 200, 143, 0.11)",
+        "cssVar": "--good-soft",
+        "theme": "dark",
+        "tonalRamp": [
+          "#000f09",
+          "#0a2c21",
+          "#024f3a",
+          "#007555",
+          "#2f9877",
+          "#74b6a2",
+          "#aed4d0",
+          "#dcf6fb"
+        ]
+      },
+      "status-warn-soft-dark": {
+        "role": "status",
+        "displayName": "Warn Wash (night glass)",
+        "canonical": "rgba(233, 180, 76, 0.11)",
+        "cssVar": "--warn-soft",
+        "theme": "dark",
+        "tonalRamp": [
+          "#120901",
+          "#31220f",
+          "#583c15",
+          "#825819",
+          "#a57a40",
+          "#c0a07e",
+          "#dac7ba",
+          "#faedeb"
+        ]
+      },
+      "status-bad-soft-dark": {
+        "role": "status",
+        "displayName": "Bad Wash (night glass)",
+        "canonical": "rgba(242, 118, 107, 0.11)",
+        "cssVar": "--bad-soft",
+        "theme": "dark",
+        "tonalRamp": [
+          "#190506",
+          "#3c191b",
+          "#6c2a2e",
+          "#a03b43",
+          "#c65e65",
+          "#db8e95",
+          "#ecbcc8",
+          "#ffe5f5"
+        ]
+      },
+      "track-dark": {
+        "role": "data",
+        "displayName": "Clear Tube (night glass)",
+        "canonical": "rgba(186, 204, 226, 0.04)",
+        "cssVar": "--track",
+        "theme": "dark",
+        "tonalRamp": [
+          "#090b11",
+          "#21262f",
+          "#3a4353",
+          "#55637a",
+          "#75849f",
+          "#9ba6c0",
+          "#c3cae1",
+          "#eaefff"
+        ]
+      },
+      "dots-dark": {
+        "role": "data",
+        "displayName": "Halftone Dots (night glass)",
+        "canonical": "rgba(186, 204, 226, 0.34)",
+        "cssVar": "--dots",
+        "theme": "dark",
+        "tonalRamp": [
+          "#090b11",
+          "#21262f",
+          "#3a4353",
+          "#55637a",
+          "#75849f",
+          "#9ba6c0",
+          "#c3cae1",
+          "#eaefff"
+        ]
+      },
+      "fill-dark": {
+        "role": "data",
+        "displayName": "Solid Glass Fill (night glass)",
+        "canonical": "#8fa4bc",
+        "cssVar": "--fill",
+        "theme": "dark",
+        "tonalRamp": [
+          "#080b11",
+          "#202630",
+          "#384355",
+          "#52637d",
+          "#7384a2",
+          "#9aa7c2",
+          "#c2cae3",
+          "#e9efff"
+        ]
+      },
+      "series-cost-dark": {
+        "role": "data",
+        "displayName": "Cost Series Slate (night glass)",
+        "canonical": "#b9c6d6",
+        "cssVar": "--series-cost",
+        "theme": "dark",
+        "tonalRamp": [
+          "#090b10",
+          "#22252d",
+          "#3c4350",
+          "#586276",
+          "#79839a",
+          "#9ea6bc",
+          "#c5cadf",
+          "#ebefff"
+        ],
+        "note": "Dataviz palette validation not re-run for this value; unverified."
+      },
+      "series-invoiced-dark": {
+        "role": "data",
+        "displayName": "Invoiced Violet (night glass)",
+        "canonical": "#9a86e8",
+        "cssVar": "--series-invoiced",
+        "theme": "dark",
+        "tonalRamp": [
+          "#0c081a",
+          "#26203f",
+          "#433870",
+          "#6351a6",
+          "#8473cd",
+          "#a59be2",
+          "#c9c4f7",
+          "#eeebff"
+        ]
+      },
+      "glass": {
+        "role": "neutral",
+        "displayName": "Liquid Glass",
+        "canonical": "rgba(255, 255, 255, 0.62)",
+        "dark": "rgba(15, 20, 27, 0.7)",
+        "cssVar": "--glass",
+        "purpose": "The chrome that opens over the page, the page blurred behind it."
+      },
+      "glass-solid": {
+        "role": "neutral",
+        "displayName": "Solid Glass",
+        "canonical": "#fbfcfd",
+        "dark": "#141b24",
+        "cssVar": "--glass-solid",
+        "purpose": "The same pane, opaque, where backdrop-filter isn't supported."
+      },
+      "glass-dark": {
+        "role": "neutral",
+        "displayName": "Liquid Glass (night)"
+      },
+      "glass-solid-dark": {
+        "role": "neutral",
+        "displayName": "Solid Glass (night)"
+      }
+    },
+    "typographyMeta": {
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "A page's title, solid ink."
+      },
+      "figure": {
+        "displayName": "Figure",
+        "purpose": "A key figure, tabular, øre quiet at 0.62em Ink 3."
+      },
+      "section-title": {
+        "displayName": "Section title",
+        "purpose": "A panel's heading."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Running text at the 14px rem."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "A setting's name; the current place."
+      },
+      "status": {
+        "displayName": "Status",
+        "purpose": "A status word beside its icon."
+      },
+      "note": {
+        "displayName": "Note",
+        "purpose": "A bar's figures, a freshness, a source."
+      },
+      "group-label": {
+        "displayName": "Group label",
+        "purpose": "The sidebar's two group labels only."
+      },
+      "source-tag": {
+        "displayName": "Source tag",
+        "purpose": "Budgetark or Prognose before an off-column figure."
+      },
+      "wordmark": {
+        "displayName": "Wordmark",
+        "purpose": "Omnie beside the mark."
+      },
+      "mono": {
+        "displayName": "Mono",
+        "purpose": "Machine text only."
+      }
+    },
+    "shadows": [
+      {
+        "name": "pane",
+        "light": "0 1px 2px rgba(23, 32, 43, 0.05), 0 10px 24px -16px rgba(40, 62, 92, 0.22), inset 0 1px 0 #ffffff",
+        "dark": "0 12px 28px -18px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(220, 232, 245, 0.06)",
+        "cssVar": "--shadow",
+        "purpose": "Every panel, key figure, the e-conomic card and the current place: a white top highlight, a hairline fall and a soft shadow below."
+      },
+      {
+        "name": "sidebar-edge",
+        "light": "inset -1px 0 0 rgba(255, 255, 255, 0.7)",
+        "dark": "inset -1px 0 0 rgba(220, 232, 245, 0.03)",
+        "cssVar": "--sidebar-edge",
+        "purpose": "A 1px inner light along the sidebar's right edge."
+      },
+      {
+        "name": "tube",
+        "value": "inset 0 0 0 1px var(--rim)",
+        "purpose": "A bar's track: the glass's darker rim around the clear tube."
+      },
+      {
+        "name": "tube-fill",
+        "value": "inset 0 0 0 1px color-mix(in srgb, var(--fill) 75%, var(--ink))",
+        "purpose": "The used share's edge inside the tube."
+      },
+      {
+        "name": "glass-rim",
+        "light": "inset 0 1px 0 #ffffff, inset 1px 0 0 rgba(255, 255, 255, 0.75)",
+        "dark": "inset 0 1px 0 rgba(220, 232, 245, 0.1), inset 1px 0 0 rgba(220, 232, 245, 0.04), 0 0 0 0.5px rgba(0, 0, 0, 0.6)",
+        "cssVar": "--glass-rim-shadow",
+        "purpose": "Liquid glass's inner top and left light and its outer hairline."
+      },
+      {
+        "name": "glass-fall",
+        "light": "0 2px 4px rgba(23, 32, 43, 0.06), 0 18px 36px -14px rgba(32, 54, 84, 0.32)",
+        "dark": "0 20px 44px -16px rgba(0, 0, 0, 0.75)",
+        "cssVar": "--glass-fall",
+        "purpose": "The fall under a menu, a list, a dialog, Ask AI."
+      },
+      {
+        "name": "glass-fall-tip",
+        "light": "0 1px 2px rgba(23, 32, 43, 0.14), 0 6px 14px -4px rgba(32, 54, 84, 0.38)",
+        "dark": "0 2px 4px rgba(0, 0, 0, 0.5), 0 8px 18px -6px rgba(0, 0, 0, 0.7)",
+        "cssVar": "--glass-fall-tip",
+        "purpose": "A tooltip's tighter, darker fall, parting it from white cards."
+      },
+      {
+        "name": "pill",
+        "light": "inset 0 1px 0 #ffffff, 0 1px 2px rgba(23, 32, 43, 0.08), 0 3px 8px -4px rgba(40, 62, 92, 0.22)",
+        "dark": "inset 0 1px 0 rgba(220, 232, 245, 0.1), 0 1px 2px rgba(0, 0, 0, 0.5), 0 4px 10px -5px rgba(0, 0, 0, 0.6)",
+        "cssVar": "--pill-shadow",
+        "purpose": "A quiet or outline glass button's white top line and small fall."
+      },
+      {
+        "name": "pill-primary",
+        "light": "inset 0 1px 0 rgba(255, 255, 255, 0.34), 0 1px 2px rgba(20, 40, 70, 0.22), 0 4px 10px -4px rgba(40, 76, 118, 0.45)",
+        "dark": "inset 0 1px 0 rgba(255, 255, 255, 0.7), 0 1px 2px rgba(0, 0, 0, 0.5), 0 6px 14px -6px rgba(0, 0, 0, 0.6)",
+        "cssVar": "--pill-primary-shadow",
+        "purpose": "The primary's white specular line and fall."
+      },
+      {
+        "name": "lens",
+        "light": "0 0 0 1px var(--accent), inset 1px 1px 0 rgba(255, 255, 255, 0.9), inset 0 0 4px rgba(40, 62, 92, 0.16), 0 2px 6px -2px rgba(40, 62, 92, 0.3)",
+        "dark": "0 0 0 1px var(--accent), inset 1px 1px 0 rgba(220, 232, 245, 0.3), inset 0 0 4px rgba(0, 0, 0, 0.35), 0 2px 6px -2px rgba(0, 0, 0, 0.5)",
+        "cssVar": "--lens-shadow",
+        "purpose": "The glass-blue lens's ring, lit top-left edge and inner falloff."
+      },
+      {
+        "name": "place-lens",
+        "light": "inset 0 0 0 1px var(--line-strong), inset 1px 1px 0 #ffffff, inset 0 0 4px rgba(40, 62, 92, 0.1), var(--shadow)",
+        "dark": "inset 0 0 0 1px var(--line-strong), inset 1px 1px 0 rgba(220, 232, 245, 0.16), inset 0 0 4px rgba(0, 0, 0, 0.3), var(--shadow)",
+        "cssVar": "--place-lens-shadow",
+        "purpose": "The sidebar places' clear-glass lens."
+      }
+    ],
+    "materials": [
+      {
+        "name": "ground-wash",
+        "light": "radial-gradient(130% 60% at 62% -14%, rgba(255, 255, 255, 0.95), rgba(255, 255, 255, 0) 64%)",
+        "dark": "radial-gradient(130% 60% at 62% -14%, rgba(120, 152, 194, 0.11), rgba(0, 0, 0, 0) 64%)",
+        "cssVar": "--ground-wash",
+        "purpose": "Daylight on the ground from above, fixed behind the work area."
+      },
+      {
+        "name": "sheen",
+        "light": "linear-gradient(180deg, #ffffff 0%, #fafcfe 100%)",
+        "dark": "linear-gradient(180deg, rgba(220, 232, 245, 0.03) 0%, rgba(220, 232, 245, 0) 45%)",
+        "cssVar": "--sheen",
+        "purpose": "A clear pane's sheen, light at its top edge: panels and key figures."
+      },
+      {
+        "name": "halftone-bar",
+        "value": "radial-gradient(circle, var(--dots) 0.9px, transparent 1.3px) 0 1px / 3px 3px",
+        "purpose": "The icon's halftone inside the 8px bar on a project's page only."
+      },
+      {
+        "name": "halftone-frost",
+        "value": "radial-gradient(circle, var(--dots) 0.8px, transparent 1.15px) / 4px 4px, masked linear-gradient(0deg, #000, transparent), 240px tall",
+        "purpose": "The sidebar foot's frost behind the e-conomic card; hidden under forced colours."
+      },
+      {
+        "name": "fill-highlight",
+        "value": "linear-gradient(180deg, rgba(255,255,255,.62) 0, rgba(255,255,255,.62) 1px, rgba(255,255,255,.12) 1px, rgba(255,255,255,0) 85%)",
+        "purpose": "The light line along the top of a bar's solid-glass fill."
+      },
+      {
+        "name": "glass-filter",
+        "light": "blur(18px) saturate(170%)",
+        "dark": "blur(30px) saturate(170%) brightness(0.85)",
+        "cssVar": "--glass-filter",
+        "purpose": "backdrop-filter of liquid glass: nothing lifted in light (the frost stays to be seen), dimmed at night."
+      },
+      {
+        "name": "glass-rim-border",
+        "light": "top rgba(64, 86, 114, 0.2), left rgba(64, 86, 114, 0.24), right rgba(64, 86, 114, 0.3), bottom rgba(64, 86, 114, 0.38)",
+        "dark": "top rgba(220, 232, 245, 0.42), left rgba(220, 232, 245, 0.22), right rgba(150, 170, 195, 0.1), bottom rgba(150, 170, 195, 0.07)",
+        "cssVar": "--glass-rim-top / -left / -right / -bottom",
+        "purpose": "The lit rim's border colours; the component sets the border width."
+      },
+      {
+        "name": "glass-scrim",
+        "light": "rgba(20, 28, 38, 0.18)",
+        "dark": "rgba(0, 0, 0, 0.45)",
+        "purpose": "A dialog's dimmed page (::backdrop, .liquid-scrim): a tint only, never blurred."
+      },
+      {
+        "name": "pill-sheen",
+        "light": "linear-gradient(180deg, rgba(255, 255, 255, 0.85) 0%, rgba(255, 255, 255, 0) 100%)",
+        "dark": "linear-gradient(180deg, rgba(220, 232, 245, 0.08) 0%, rgba(220, 232, 245, 0) 100%)",
+        "cssVar": "--pill-sheen (hover: --pill-sheen-hover)",
+        "purpose": "Light from above on a glass button."
+      },
+      {
+        "name": "pill-primary-sheen",
+        "light": "linear-gradient(180deg, rgba(255, 255, 255, 0.14) 0%, rgba(255, 255, 255, 0) 60%)",
+        "dark": "linear-gradient(180deg, rgba(255, 255, 255, 0.45) 0%, rgba(255, 255, 255, 0) 60%)",
+        "cssVar": "--pill-primary-sheen (hover: --pill-primary-sheen-hover)",
+        "purpose": "Light from above on the primary."
+      },
+      {
+        "name": "lens-fill",
+        "value": "color-mix(in srgb, var(--surface) 84%, var(--accent)); places: var(--surface) light, var(--surface-2) dark",
+        "cssVar": "--lens-fill / --place-lens-fill",
+        "purpose": "The lens's tint."
+      },
+      {
+        "name": "lens-specular",
+        "light": "radial-gradient(140% 110% at 0% 0%, rgba(255, 255, 255, 0.85) 0%, rgba(255, 255, 255, 0) 58%)",
+        "dark": "radial-gradient(140% 110% at 0% 0%, rgba(220, 232, 245, 0.22) 0%, rgba(220, 232, 245, 0) 58%)",
+        "cssVar": "--lens-specular",
+        "purpose": "The lens's specular light from the top left."
+      },
+      {
+        "name": "mark-lift",
+        "light": "drop-shadow(0 0 1px rgba(40, 58, 80, 0.9)) drop-shadow(0 1px 1.5px rgba(23, 32, 43, 0.3))",
+        "dark": "none",
+        "purpose": "The standalone mark's contour and soft lift on the frosted sidebar, light glass only."
+      }
+    ],
+    "motion": [
+      {
+        "name": "draw-in",
+        "value": "draw-in 520ms cubic-bezier(0.16, 1, 0.3, 1) both (scaleX 0 to 1, origin left)",
+        "purpose": "A bar's fill and overrun draw in once when the figures arrive; only under prefers-reduced-motion: no-preference."
+      },
+      {
+        "name": "ui-in",
+        "value": "120ms cubic-bezier(0.16, 1, 0.3, 1), opacity 0 and translateY(-2px) to rest",
+        "purpose": "A tooltip opening; only under prefers-reduced-motion: no-preference."
+      },
+      {
+        "name": "hook-turn",
+        "value": "Tailwind animate-spin, motion-safe only",
+        "purpose": "The hook turning while something is read or awaited; still under reduced motion."
+      },
+      {
+        "name": "liquid-in",
+        "value": "240ms cubic-bezier(0.34, 1.56, 0.64, 1), opacity 0 and scale(0.96) to rest, from Radix's transform origin (a native dialog from its top)",
+        "purpose": "A menu, a select list, Confirm or a dialog springing open; only under prefers-reduced-motion: no-preference."
+      },
+      {
+        "name": "pill-press",
+        "value": "transform scale(0.97) on :active, 240ms cubic-bezier(0.34, 1.56, 0.64, 1); colours 150ms cubic-bezier(0.4, 0, 0.2, 1)",
+        "purpose": "A glass button giving under a press; no press under reduced motion."
+      },
+      {
+        "name": "lens-slide",
+        "value": "transform, width, height 320ms cubic-bezier(0.34, 1.56, 0.64, 1)",
+        "purpose": "The lens sliding to the next choice; no slide under reduced motion, hidden under forced colours."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "shell-narrow",
+        "value": "1080px",
+        "purpose": "Viewport: sidebar 232px to 200px, work padding 28/32 to 24/22."
+      },
+      {
+        "name": "work-kpi",
+        "value": "900px",
+        "purpose": "Work container: key figures four across to two by two."
+      },
+      {
+        "name": "work-invoiced",
+        "value": "970px",
+        "purpose": "Work container: the list gives up Faktureret."
+      },
+      {
+        "name": "work-sold",
+        "value": "770px",
+        "purpose": "Work container: the list gives up Solgt."
+      }
+    ],
+    "unverified": [
+      "Dataviz series validation not re-run for series-cost #4a5f78 / #b9c6d6 against series-invoiced #7a62d6 / #9a86e8."
+    ],
+    "glass": {
+      "appliesTo": [
+        "dropdown menus and submenus",
+        "select lists",
+        "the export menu",
+        "tooltips",
+        "Confirm (alert dialog)",
+        "native dialogs (DIALOG: Gå til, Bemanding)",
+        "Ask AI's drawer"
+      ],
+      "never": [
+        "money surfaces: tables, key figures, bars, panels",
+        "the dimmed page behind a dialog (tint only)"
+      ],
+      "contrastFloor": "Every text colour on glass >= 4.5:1, measured on the composited render over the worst backdrops (a primary button, a red overrun, dark figures), both themes: apps/desktop/e2e/liquid-checks.mjs",
+      "fallbacks": {
+        "noBackdropFilter": "background var(--glass-solid), opaque",
+        "forcedColors": "Canvas background, CanvasText border, no backdrop-filter, no shadow"
+      },
+      "provenance": "Owner chose native CSS glass, 2026-12-10, after sharing liquidglass.onemorethink.dev."
+    }
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "The one filled action a page or card is for: a glass pill in deep glass blue with a white specular line.",
+      "html": "<button class=\"ds-btn-primary\">Gem</button>",
+      "css": ".ds-btn-primary { height: 32px; padding: 0 16px; border: none; border-radius: 9px; background: var(--action) linear-gradient(180deg, rgba(255,255,255,.14) 0%, rgba(255,255,255,0) 60%); color: var(--action-ink); font: 500 14px/1 -apple-system, BlinkMacSystemFont, system-ui, sans-serif; cursor: pointer; box-shadow: inset 0 1px 0 rgba(255,255,255,.34), 0 1px 2px rgba(20,40,70,.22), 0 4px 10px -4px rgba(40,76,118,.45); transition: background-color .15s, box-shadow .15s, transform .24s cubic-bezier(.34,1.56,.64,1); } .ds-btn-primary:hover { background-image: linear-gradient(180deg, rgba(255,255,255,.2) 0%, rgba(255,255,255,.04) 60%); } .ds-btn-primary:active { transform: scale(.97); } .ds-btn-primary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; } @media (prefers-reduced-motion: reduce) { .ds-btn-primary:active { transform: none; } }"
+    },
+    {
+      "name": "Quiet Button",
+      "kind": "button",
+      "refersTo": "button-quiet",
+      "description": "Every other panel and page action: a glass pill outlined on raised frost.",
+      "html": "<button class=\"ds-btn-quiet\">Eksportér</button>",
+      "css": ".ds-btn-quiet { height: 28px; padding: 0 12px; border: 1px solid var(--line-strong); border-radius: 9px; background: var(--surface-2) linear-gradient(180deg, rgba(255,255,255,.85) 0%, rgba(255,255,255,0) 100%); color: var(--ink); font: 500 14px/1 -apple-system, BlinkMacSystemFont, system-ui, sans-serif; cursor: pointer; box-shadow: inset 0 1px 0 #fff, 0 1px 2px rgba(23,32,43,.08), 0 3px 8px -4px rgba(40,62,92,.22); transition: background-color .15s, box-shadow .15s, transform .24s cubic-bezier(.34,1.56,.64,1); } .ds-btn-quiet:hover { background-color: var(--hover); background-image: linear-gradient(180deg, #fff 0%, rgba(255,255,255,.4) 100%); } .ds-btn-quiet:active { transform: scale(.97); } .ds-btn-quiet:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; } @media (prefers-reduced-motion: reduce) { .ds-btn-quiet:active { transform: none; } }"
+    },
+    {
+      "name": "Filter Tabs with the lens",
+      "kind": "chip",
+      "refersTo": "button-pressed",
+      "description": "The list's status filter: the chosen tab in ink under one glass-blue lens (tint ringed in glass blue, specular top-left) that slides from tab to tab.",
+      "html": "<div class=\"ds-tabs\"><button class=\"ds-tab\" aria-pressed=\"true\">Alle projekter <span class=\"ds-count\">7</span></button><button class=\"ds-tab\" aria-pressed=\"false\"><span class=\"ds-bad\"><svg viewBox=\"0 0 24 24\" width=\"16\" height=\"16\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M12 3.5 2.8 19.5h18.4L12 3.5Zm0 6v4.5m0 3v.01\"/></svg></span>Over budget <span class=\"ds-count\">2</span></button></div>",
+      "css": ".ds-tabs { position: relative; display: flex; gap: 4px; isolation: isolate; } .ds-tab { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border: none; border-radius: 8px; background: transparent; color: var(--ink-2); font: 400 14px/1 -apple-system, system-ui, sans-serif; cursor: pointer; } .ds-tab:hover { background: var(--hover); color: var(--ink); } .ds-tab[aria-pressed=true] { background: radial-gradient(140% 110% at 0% 0%, rgba(255,255,255,.85) 0%, rgba(255,255,255,0) 58%), color-mix(in srgb, var(--surface) 84%, var(--accent)); color: var(--ink); font-weight: 500; box-shadow: 0 0 0 1px var(--accent), inset 1px 1px 0 rgba(255,255,255,.9), inset 0 0 4px rgba(40,62,92,.16), 0 2px 6px -2px rgba(40,62,92,.3); } .ds-bad { color: var(--bad); display: inline-flex; } .ds-count { min-width: 20px; padding: 0 5px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); font-size: 11.5px; line-height: 18px; text-align: center; font-variant-numeric: tabular-nums; } .ds-tab:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }"
+    },
+    {
+      "name": "Gå til Field",
+      "kind": "input",
+      "refersTo": "goto-field",
+      "description": "A field-like button above the places, its shortcut in a Kbd.",
+      "html": "<button class=\"ds-goto\">Gå til… <kbd class=\"ds-kbd\">⌘K</kbd></button>",
+      "css": ".ds-goto { display: flex; align-items: center; gap: 8px; width: 200px; padding: 6px 8px 6px 10px; border: 1px solid var(--line-strong); border-radius: 9px; background: var(--field-bg); color: var(--ink-3); font: 400 14px/1.45 -apple-system, system-ui, sans-serif; cursor: pointer; } .ds-goto:hover { color: var(--ink-2); border-color: color-mix(in srgb, var(--line-strong) 60%, var(--ink-3)); } .ds-kbd { margin-left: auto; padding: 0 4px; border: 1px solid var(--line-strong); border-radius: 6px; font: 500 11px/18px -apple-system, system-ui, sans-serif; } .ds-goto:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }"
+    },
+    {
+      "name": "Nav Item",
+      "kind": "nav",
+      "refersTo": "nav-item-current",
+      "description": "A place in the sidebar; the current one in ink under the places' clear-glass lens (ringed in the rim, the pane's fall), the hook in the gutter.",
+      "html": "<nav class=\"ds-nav\"><a class=\"ds-nav-item\" aria-current=\"page\" href=\"#\"><span class=\"ds-hook\"><svg viewBox=\"0 0 24 24\" width=\"12\" height=\"12\" fill=\"none\" aria-hidden=\"true\"><path d=\"M5 4.5v9a5 5 0 0 0 5 5h7.5a1.5 1.5 0 0 0 1.5-1.5v-3.5\" stroke=\"currentColor\" stroke-width=\"2.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg></span>Projekter<span class=\"ds-count\">7</span></a><a class=\"ds-nav-item\" href=\"#\">Tidslinje</a></nav>",
+      "css": ".ds-nav { display: grid; gap: 2px; width: 200px; padding: 8px 12px 8px 18px; background: var(--sidebar); } .ds-nav-item { position: relative; display: flex; align-items: center; gap: 10px; height: 32px; padding: 0 10px; border-radius: 9px; color: var(--ink-2); font: 400 14px/1 -apple-system, system-ui, sans-serif; text-decoration: none; } .ds-nav-item:hover { background: var(--hover); color: var(--ink); } .ds-nav-item[aria-current=page] { background: var(--surface); color: var(--ink); font-weight: 500; box-shadow: inset 0 0 0 1px var(--line-strong), inset 1px 1px 0 #fff, inset 0 0 4px rgba(40,62,92,.1), var(--shadow); } .ds-hook { position: absolute; left: -15px; display: none; color: var(--accent); } .ds-nav-item[aria-current=page] .ds-hook { display: inline-flex; } .ds-count { margin-left: auto; min-width: 20px; padding: 0 5px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); font-size: 11.5px; line-height: 18px; text-align: center; color: var(--ink-2); } .ds-nav-item:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }"
+    },
+    {
+      "name": "Glass Panel with Key Figure",
+      "kind": "card",
+      "refersTo": "kpi",
+      "description": "A clear glass pane: white, hairline, sheen, the pane shadow; a figure with quiet øre and its source.",
+      "html": "<div class=\"ds-kpi\"><div class=\"ds-kpi-label\">Omkostning til dato</div><div class=\"ds-kpi-value\">1.610.450<span class=\"ds-minor\">,50 kr.</span></div><div class=\"ds-kpi-note\">e-conomic</div></div>",
+      "css": ".ds-kpi { width: 220px; padding: 16px 18px 17px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); background-image: var(--sheen); box-shadow: var(--shadow); font-family: -apple-system, system-ui, sans-serif; } .ds-kpi-label { font-size: 13px; color: var(--ink-2); } .ds-kpi-value { margin-top: 10px; font-size: 24px; font-weight: 600; line-height: 1.2; letter-spacing: -0.02em; color: var(--ink); font-variant-numeric: tabular-nums; white-space: nowrap; } .ds-minor { font-size: .62em; font-weight: 500; color: var(--ink-3); letter-spacing: normal; } .ds-kpi-note { margin-top: 6px; font-size: 12.5px; color: var(--ink-3); }"
+    },
+    {
+      "name": "Budget Bar (glass tube)",
+      "kind": "custom",
+      "refersTo": "budget-bar-large",
+      "description": "Signature: a clear tube inside the rim, solid glass fill with a light top line, overrun in red; halftone on the 8px project-page bar.",
+      "html": "<div class=\"ds-bar\"><div class=\"ds-track\"><div class=\"ds-fill\" style=\"width:78%\"></div><div class=\"ds-over\" style=\"left:78%;width:8%\"></div></div><div class=\"ds-bar-fig\"><span><b>1.610.450</b> af 1.520.000</span><span class=\"ds-bad\"><svg viewBox=\"0 0 24 24\" width=\"16\" height=\"16\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M12 3.5 2.8 19.5h18.4L12 3.5Zm0 6v4.5m0 3v.01\"/></svg> 90.450 over</span></div></div>",
+      "css": ".ds-bar { display: grid; gap: 7px; width: 280px; font: 12.5px/1.4 -apple-system, system-ui, sans-serif; } .ds-track { position: relative; height: 8px; border-radius: 4px; overflow: hidden; background-color: var(--track); background-image: radial-gradient(circle, var(--dots) 0.9px, transparent 1.3px); background-size: 3px 3px; background-position: 0 1px; box-shadow: inset 0 0 0 1px var(--rim); } .ds-fill, .ds-over { position: absolute; inset-block: 0; left: 0; border-radius: inherit; transform-origin: left; } .ds-fill { background-color: var(--fill); background-image: linear-gradient(180deg, rgba(255,255,255,.62) 0, rgba(255,255,255,.62) 1px, rgba(255,255,255,.12) 1px, rgba(255,255,255,0) 85%); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--fill) 75%, var(--ink)); } .ds-over { background: var(--bad); } .ds-bar-fig { display: flex; justify-content: space-between; gap: 12px; color: var(--ink-3); font-variant-numeric: tabular-nums; } .ds-bar-fig b { color: var(--ink); font-weight: 500; } .ds-bad { display: inline-flex; align-items: center; gap: 4px; color: var(--bad); } @media (prefers-reduced-motion: no-preference) { .ds-fill, .ds-over { animation: ds-draw 520ms cubic-bezier(0.16, 1, 0.3, 1) both; } } @keyframes ds-draw { from { transform: scaleX(0); } }"
+    },
+    {
+      "name": "Status Badge",
+      "kind": "chip",
+      "refersTo": "status-over-budget",
+      "description": "A status: its drawn 16px icon and its word, 13px/500, in its colour.",
+      "html": "<span class=\"ds-status\"><svg viewBox=\"0 0 24 24\" width=\"16\" height=\"16\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M12 3.5 2.8 19.5h18.4L12 3.5Zm0 6v4.5m0 3v.01\"/></svg>Over budget</span>",
+      "css": ".ds-status { display: inline-flex; align-items: center; gap: 7px; white-space: nowrap; color: var(--bad); font: 500 13px/1 -apple-system, system-ui, sans-serif; }"
+    },
+    {
+      "name": "Critical Banner",
+      "kind": "custom",
+      "refersTo": "banner-critical",
+      "description": "A read failure said in words on the status's soft wash, with its icon.",
+      "html": "<div class=\"ds-banner\" role=\"alert\"><svg viewBox=\"0 0 24 24\" width=\"16\" height=\"16\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M12 3.5 2.8 19.5h18.4L12 3.5Zm0 6v4.5m0 3v.01\"/></svg><span>e-conomic kunne ikke læses. Prøv igen.</span></div>",
+      "css": ".ds-banner { display: flex; align-items: flex-start; gap: 10px; padding: 11px 14px; border-radius: 12px; border: 1px solid color-mix(in srgb, var(--bad) 22%, transparent); background: var(--bad-soft); color: var(--bad); font: 400 14px/1.45 -apple-system, system-ui, sans-serif; } .ds-banner svg { flex: none; margin-top: 2px; }"
+    },
+    {
+      "name": "Liquid Glass Menu",
+      "kind": "custom",
+      "refersTo": "glass-chrome",
+      "description": "Every menu, list, tooltip, Confirm and dialog: frosted glass the page shows through, blurred, a lit rim, springing open.",
+      "html": "<div class=\"ds-stage\"><div class=\"ds-behind\">1.610.451 kr.</div><div class=\"ds-menu\" role=\"menu\"><button class=\"ds-mi\" role=\"menuitem\">Excel-projektmappe (.xlsx)</button><button class=\"ds-mi\" role=\"menuitem\">CSV-fil (.csv)</button></div></div>",
+      "css": ".ds-stage { position: relative; padding: 16px; background: var(--ground); } .ds-behind { font: 600 24px/1.2 -apple-system, system-ui, sans-serif; color: var(--ink); } .ds-menu { position: absolute; top: 24px; left: 40px; display: grid; padding: 4px; border: 1px solid; border-color: rgba(64,86,114,.2) rgba(64,86,114,.3) rgba(64,86,114,.38) rgba(64,86,114,.24); border-radius: 12px; background: rgba(255,255,255,.62); -webkit-backdrop-filter: blur(18px) saturate(170%); backdrop-filter: blur(18px) saturate(170%); box-shadow: inset 0 1px 0 #fff, inset 1px 0 0 rgba(255,255,255,.75), 0 2px 4px rgba(23,32,43,.06), 0 18px 36px -14px rgba(32,54,84,.32); animation: ds-liquid-in 240ms cubic-bezier(.34,1.56,.64,1); transform-origin: top left; } .ds-mi { padding: 6px 8px; border: none; border-radius: 6px; background: transparent; color: var(--ink); font: 400 14px/1.45 -apple-system, system-ui, sans-serif; text-align: left; cursor: pointer; } .ds-mi:hover, .ds-mi:focus-visible { background: var(--accent-soft); outline: none; } @keyframes ds-liquid-in { from { opacity: 0; transform: scale(.96); } } @media (prefers-reduced-motion: reduce) { .ds-menu { animation: none; } } @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) { .ds-menu { background: #fbfcfd; } }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Glass Octopus, Opened Up",
+    "overview": "**Creative North Star: \"The Glass Octopus, Opened Up\"**\n\nThe world is the app icon: the owner's render of an octopus in frosted ice glass on white (`apps/desktop/src-tauri/icons/source/omnie-glass.jpg`), its body frost, its ribbons a step deeper, its edges the glass's darker rim, a fine halftone of dots inside the glass. The app is that icon opened up. A cool white ground with daylight falling on it from above, a frosted ice sidebar at the window's edge, clear glass panels (white, a cool 1px edge, a white highlight along the top and a soft fall below), slate ink, and deep glass blue for the one thing to do, for what is selected and for the keyboard's ring. Light glass is where the app starts (`<html data-theme=\"light\">` in `apps/desktop/index.html`; `storedTheme()` in `app.tsx` falls back to light); **night glass** is the same system on deep blue-black with ice edges and ice ink.\n\nIt is still a working surface, not a showcase (PRODUCT.md). The glass is material, not effect: the money is never blurred, nothing glows, no text is a gradient. Only the chrome that opens over the page (menus, lists, tips, Confirm and the dialogs, Ask AI, Gå til) is liquid glass the page shows through, blurred, with a lit rim and a spring as it opens; the owner chose native CSS glass on 2026-12-10 after sharing liquidglass.onemorethink.dev. The honest rules don't move: colour beyond the glass is status and nothing else, always beside a drawn icon and a word; every figure is exact and names its source; a missing figure is a dash with its reason. The arm's squared hook, the end of one of the octopus's arms, is the shell's one motif.\n\nThe components are shadcn/ui's (new-york) as source in `apps/desktop/src/components/ui`, drawn with the app's own icons, on Tailwind CSS v4, themed entirely by the tokens in `apps/desktop/src/index.css`.",
+    "keyCharacteristics": [
+      "Light glass by default, night glass as the alternative; every token defined once per theme in `index.css`.",
+      "Clear glass panels on a cool ground: white surface, hairline edge, white top highlight, soft fall.",
+      "Slate ink; deep glass blue for the primary action, the selection and the focus ring.",
+      "Budget bars are glass tubes: a clear track inside the rim, the used share in solid glass, an overrun in red.",
+      "The icon's halftone appears in two places only: the 8px bars on a project's page and the sidebar foot's frost.",
+      "Liquid glass on the chrome that opens over the page only: frosted, blurred, a lit rim; the money stays crisp.",
+      "Glass pills for buttons, and a sliding glass lens under the chosen option of a row; it springs, but not under reduced motion.",
+      "The mark is the glass octopus standing alone, cut from its white (the Dock icon keeps its tile); the arm's squared hook is the one motif.",
+      "Platform sans, tabular figures, solid ink titles."
+    ],
+    "rules": [
+      {
+        "name": "The Status Rule",
+        "body": "Red, amber and green mean over budget, needs attention and on track (and their kin), always beside a drawn icon and a word. An action is never coloured by status; a removal's button is not red.",
+        "section": "colors"
+      },
+      {
+        "name": "The One Blue Rule",
+        "body": "Deep glass blue is selection, focus and the one primary action. It is never a chart series, a status, or decoration.",
+        "section": "colors"
+      },
+      {
+        "name": "The Contrast Rule",
+        "body": "Every text colour is at least 4.5:1 on every surface it can sit on, in both themes; axe's WCAG 2.2 A/AA audit (`apps/desktop/e2e/axe-audit.mjs`) runs on every place and open state in both themes.",
+        "section": "colors"
+      },
+      {
+        "name": "The Solid Ink Rule",
+        "body": "Titles and figures are solid ink. No gradient or clipped text anywhere.",
+        "section": "typography"
+      },
+      {
+        "name": "The Tabular Rule",
+        "body": "Every number that can line up with another uses tabular figures.",
+        "section": "typography"
+      },
+      {
+        "name": "The Crisp Money Rule",
+        "body": "Blur is only for the chrome that opens over the page: menus, lists, tooltips, Confirm and the dialogs, Ask AI, Gå til. Never on a money surface (a table, a key figure, a bar, a panel, which stay solid and sharp), and never on the dimmed page behind a dialog, which is tinted only. Frost on the page itself stays drawn (tint, halftone, highlight).",
+        "section": "elevation"
+      },
+      {
+        "name": "The Glass Floor Rule",
+        "body": "Every text colour on liquid glass is 4.5:1 or more, measured on the composited render over the worst backdrops (a primary button, a red overrun, dark figures; `apps/desktop/e2e/liquid-checks.mjs`), in both themes. Where `backdrop-filter` isn't supported the pane is opaque (`glass-solid`); under forced colours it is Canvas inside a CanvasText edge, with no blur and no shadow.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "Do define every colour as a token in `index.css` for both themes, and reach it through shadcn/ui's names or the app's (`bg-surface`, `text-ink-3`, `bg-bar-fill`); shadcn/ui components are themed by tokens, never restyled ad hoc.",
+      "Do write utilities only in files named in `index.css`'s `@source` list; a new view or component is added there.",
+      "Do write every string in Danish and English, Danish by default.",
+      "Do name every figure's source; show a missing figure as a dash with its reason, never as zero.",
+      "Do put red, amber and green only on status, always with a drawn icon and a word.",
+      "Do ask with Confirm before anything is removed.",
+      "Do keep axe's WCAG 2.2 A/AA audit clean on every place and open state in both themes.",
+      "Do give every fill, ring and bar a forced-colours fallback (CanvasText, Highlight, an outline).",
+      "Do keep the halftone to the 8px project-page bars and the sidebar foot's frost.",
+      "Do show the mark as the standalone glass octopus, with its soft lift in light glass only; the Dock icon keeps its white tile.",
+      "Do keep blur to the chrome that opens over the page, and hold its text at 4.5:1 on the composited render."
+    ],
+    "donts": [
+      "Don't blur a money surface or the dimmed page behind a dialog; no glow, halos or decorative gradients.",
+      "Don't clip a gradient to text; titles and figures are solid ink.",
+      "Don't use glass blue or a status hue for a chart series; the series are slate and violet.",
+      "Don't add a second motif beside the hook, or put the hook anywhere but the current place, reading, the empty or new, and Om Omnie.",
+      "Don't recolour or redraw the mark, or put it back on a tile or background in the app.",
+      "Don't animate anything beyond the bars' draw-in, the chrome's spring open, the tips' fade, the buttons' press, the lens's slide and the turning hook, and none of them under reduced motion.",
+      "Don't use uppercase tracked labels outside the sidebar's two group labels."
+    ]
+  }
+}

@@ -1,0 +1,164 @@
+{
+  "schema": "eng-config/v1",
+  "project": "omnieproject",
+  "commands": {
+    "fast": [
+      {
+        "name": "lint",
+        "run": "bun run lint",
+        "timeout": 300
+      },
+      {
+        "name": "typecheck",
+        "run": "bun run typecheck",
+        "timeout": 300
+      },
+      {
+        "name": "test-node",
+        "run": "bun run test",
+        "timeout": 600
+      },
+      {
+        "name": "test-bun",
+        "run": "bun run test:bun",
+        "timeout": 600
+      },
+      {
+        "name": "desktop-webview",
+        "run": "bun run build:desktop",
+        "timeout": 300
+      },
+      {
+        "name": "rust-fmt",
+        "run": "cargo fmt --all --check",
+        "timeout": 120
+      },
+      {
+        "name": "rust-clippy",
+        "run": "cargo clippy --workspace --all-targets --locked -- -D warnings",
+        "timeout": 900
+      },
+      {
+        "name": "rust-test",
+        "run": "cargo test --workspace --locked",
+        "timeout": 900
+      },
+      {
+        "name": "contract-cases",
+        "run": "bun scripts/contract-cases.ts --check",
+        "timeout": 120
+      },
+      {
+        "name": "budgetark-cases",
+        "run": "bun scripts/budgetark-cases.ts --check",
+        "timeout": 120
+      }
+    ],
+    "full": [
+      {
+        "name": "lint",
+        "run": "bun run lint",
+        "timeout": 300
+      },
+      {
+        "name": "typecheck",
+        "run": "bun run typecheck",
+        "timeout": 300
+      },
+      {
+        "name": "test-node",
+        "run": "bun run test",
+        "timeout": 600
+      },
+      {
+        "name": "test-bun",
+        "run": "bun run test:bun",
+        "timeout": 600
+      },
+      {
+        "name": "smoke-api-bun",
+        "run": "scripts/smoke-api.sh bun",
+        "timeout": 120
+      },
+      {
+        "name": "smoke-api-node",
+        "run": "scripts/smoke-api.sh node",
+        "timeout": 120
+      },
+      {
+        "name": "test-db-node",
+        "run": "bun run test:db",
+        "timeout": 600
+      },
+      {
+        "name": "test-db-bun",
+        "run": "bun run test:db:bun",
+        "timeout": 600
+      },
+      {
+        "name": "audit",
+        "run": "bun audit",
+        "timeout": 300
+      },
+      {
+        "name": "desktop-webview",
+        "run": "bun run build:desktop",
+        "timeout": 300
+      },
+      {
+        "name": "rust-fmt",
+        "run": "cargo fmt --all --check",
+        "timeout": 120
+      },
+      {
+        "name": "rust-clippy",
+        "run": "cargo clippy --workspace --all-targets --locked -- -D warnings",
+        "timeout": 900
+      },
+      {
+        "name": "rust-test",
+        "run": "cargo test --workspace --locked",
+        "timeout": 900
+      },
+      {
+        "name": "contract-cases",
+        "run": "bun scripts/contract-cases.ts --check",
+        "timeout": 120
+      },
+      {
+        "name": "budgetark-cases",
+        "run": "bun scripts/budgetark-cases.ts --check",
+        "timeout": 120
+      },
+      {
+        "name": "cargo-deny",
+        "run": "cargo deny --locked check",
+        "timeout": 300
+      }
+    ]
+  },
+  "security": {
+    "required": [
+      "gitleaks",
+      "semgrep"
+    ],
+    "optional": [
+      "osv-scanner",
+      "actionlint"
+    ],
+    "gitleaks_config": ".agents/config/gitleaks.toml",
+    "semgrep_config": ".agents/config/semgrep.yml",
+    "gitleaks_history": false,
+    "timeout": 600
+  },
+  "budgets": {
+    "fast_seconds": 300,
+    "full_seconds": 1800
+  },
+  "parallel": {
+    "max_worktrees": 4
+  },
+  "impact": {
+    "base": "origin/main"
+  }
+}

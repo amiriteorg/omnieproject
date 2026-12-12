@@ -1,0 +1,19 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "description": "Weekly dependency updates, releases at least 3 days old (bunfig.toml's minimumReleaseAge), dev dependencies in one PR, at most 5 open. Every update goes through CI and review.",
+  "extends": ["config:recommended", "schedule:weekly"],
+  "minimumReleaseAge": "3 days",
+  "prConcurrentLimit": 5,
+  "packageRules": [
+    {
+      "description": "Dev dependencies (the toolchain) in one PR",
+      "matchDepTypes": ["devDependencies"],
+      "groupName": "dev dependencies"
+    },
+    {
+      "description": "Workflow actions stay pinned to commit SHAs",
+      "matchManagers": ["github-actions"],
+      "pinDigests": true
+    }
+  ]
+}

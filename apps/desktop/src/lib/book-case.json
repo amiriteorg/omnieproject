@@ -1,0 +1,901 @@
+{
+  "sheets": [
+    {
+      "name": "Projekter",
+      "rows": [
+        {
+          "cells": [
+            {
+              "kind": "text",
+              "text": "Nr."
+            },
+            {
+              "kind": "text",
+              "text": "Projekt"
+            },
+            {
+              "kind": "text",
+              "text": "Status"
+            },
+            {
+              "kind": "text",
+              "text": "Solgt"
+            },
+            {
+              "kind": "text",
+              "text": "Solgt – kilde"
+            },
+            {
+              "kind": "text",
+              "text": "Omkostningsbudget"
+            },
+            {
+              "kind": "text",
+              "text": "Omkostningsbudget – kilde"
+            },
+            {
+              "kind": "text",
+              "text": "Omkostning til dato"
+            },
+            {
+              "kind": "text",
+              "text": "Omkostning til dato – kilde"
+            },
+            {
+              "kind": "text",
+              "text": "Faktureret"
+            },
+            {
+              "kind": "text",
+              "text": "Faktureret – kilde"
+            },
+            {
+              "kind": "text",
+              "text": "Tilbage af budget"
+            },
+            {
+              "kind": "text",
+              "text": "Tilbage af budget – kilde"
+            },
+            {
+              "kind": "text",
+              "text": "Mangler at fakturere"
+            },
+            {
+              "kind": "text",
+              "text": "Mangler at fakturere – kilde"
+            },
+            {
+              "kind": "text",
+              "text": "e-conomic læst"
+            },
+            {
+              "kind": "text",
+              "text": "Ikke underskrevet"
+            },
+            {
+              "kind": "text",
+              "text": "Ikke underskrevne ændringer"
+            }
+          ],
+          "look": "header"
+        },
+        {
+          "cells": [
+            {
+              "kind": "text",
+              "text": "036"
+            },
+            {
+              "kind": "text",
+              "text": "Strandvejen 12"
+            },
+            {
+              "kind": "text",
+              "text": "Over budget"
+            },
+            {
+              "kind": "amount",
+              "amount": "1840000"
+            },
+            {
+              "kind": "text",
+              "text": "Budgetark"
+            },
+            {
+              "kind": "amount",
+              "amount": "1520000"
+            },
+            {
+              "kind": "text",
+              "text": "Budgetark"
+            },
+            {
+              "kind": "amount",
+              "amount": "1610450.5"
+            },
+            {
+              "kind": "text",
+              "text": "e-conomic"
+            },
+            {
+              "kind": "text",
+              "text": "1e5"
+            },
+            {
+              "kind": "text",
+              "text": "e-conomic"
+            },
+            {
+              "kind": "amount",
+              "amount": "-90450.5"
+            },
+            {
+              "kind": "text",
+              "text": "Beregnet"
+            },
+            {
+              "kind": "amount",
+              "amount": "640000"
+            },
+            {
+              "kind": "text",
+              "text": "Beregnet"
+            },
+            {
+              "kind": "text",
+              "text": "2026-12-07 07:21"
+            },
+            {
+              "kind": "amount",
+              "amount": "34000"
+            },
+            {
+              "kind": "count",
+              "count": 2
+            }
+          ],
+          "look": "plain"
+        },
+        {
+          "cells": [
+            {
+              "kind": "text",
+              "text": "036"
+            },
+            {
+              "kind": "text",
+              "text": "Strandvejen 12"
+            },
+            {
+              "kind": "text",
+              "text": "Over budget"
+            },
+            {
+              "kind": "amount",
+              "amount": "1840000"
+            },
+            {
+              "kind": "text",
+              "text": "Budgetark"
+            },
+            {
+              "kind": "amount",
+              "amount": "1520000"
+            },
+            {
+              "kind": "text",
+              "text": "Budgetark"
+            },
+            null,
+            {
+              "kind": "text",
+              "text": "e-conomic blev ikke læst denne gang"
+            },
+            {
+              "kind": "amount",
+              "amount": "1200000"
+            },
+            {
+              "kind": "text",
+              "text": "e-conomic"
+            },
+            {
+              "kind": "amount",
+              "amount": "-90450.5"
+            },
+            {
+              "kind": "text",
+              "text": "Beregnet"
+            },
+            {
+              "kind": "amount",
+              "amount": "640000"
+            },
+            {
+              "kind": "text",
+              "text": "Beregnet"
+            },
+            {
+              "kind": "text",
+              "text": "2026-12-07 07:21"
+            },
+            null,
+            null
+          ],
+          "look": "plain"
+        }
+      ],
+      "freezeRows": 1,
+      "freezeColumns": 2
+    },
+    {
+      "name": "Omkostninger efter type",
+      "rows": [
+        {
+          "cells": [
+            {
+              "kind": "text",
+              "text": "036 Strandvejen 12"
+            }
+          ],
+          "look": "title"
+        },
+        {
+          "cells": [
+            {
+              "kind": "text",
+              "text": "Fil: 036 - Strandvejen 12.xlsx"
+            }
+          ],
+          "look": "note"
+        },
+        {
+          "cells": [],
+          "look": "plain"
+        },
+        {
+          "cells": [
+            {
+              "kind": "text",
+              "text": "Omkostninger efter type"
+            }
+          ],
+          "look": "section"
+        },
+        {
+          "cells": [
+            {
+              "kind": "text",
+              "text": "Nr."
+            },
+            {
+              "kind": "text",
+              "text": "Omkostningstype"
+            },
+            {
+              "kind": "text",
+              "text": "Blok"
+            },
+            {
+              "kind": "text",
+              "text": "Budget"
+            },
+            {
+              "kind": "text",
+              "text": "Brugt"
+            },
+            {
+              "kind": "text",
+              "text": "Tilbage"
+            },
+            {
+              "kind": "text",
+              "text": "Note"
+            }
+          ],
+          "look": "header"
+        },
+        {
+          "cells": [
+            {
+              "kind": "text",
+              "text": "1"
+            },
+            {
+              "kind": "text",
+              "text": "Beton"
+            },
+            {
+              "kind": "text",
+              "text": "Altaner"
+            },
+            {
+              "kind": "amount",
+              "amount": "100"
+            },
+            null,
+            null,
+            {
+              "kind": "text",
+              "text": "Cellen i arket er ikke et tal. Se Ret i Budgetarket"
+            }
+          ],
+          "look": "plain"
+        },
+        {
+          "cells": [
+            {
+              "kind": "text",
+              "text": "2"
+            },
+            {
+              "kind": "text",
+              "text": "Stål"
+            },
+            {
+              "kind": "text",
+              "text": "Altaner"
+            },
+            {
+              "kind": "amount",
+              "amount": "200"
+            },
+            {
+              "kind": "amount",
+              "amount": "50.5"
+            },
+            {
+              "kind": "amount",
+              "amount": "149.5"
+            },
+            null
+          ],
+          "look": "plain"
+        },
+        {
+          "cells": [
+            null,
+            {
+              "kind": "text",
+              "text": "I alt"
+            },
+            null,
+            {
+              "kind": "amount",
+              "amount": "300"
+            },
+            null,
+            null,
+            {
+              "kind": "text",
+              "text": "Cellen i arket er ikke et tal. Se Ret i Budgetarket"
+            }
+          ],
+          "look": "strong"
+        },
+        {
+          "cells": [],
+          "look": "plain"
+        },
+        {
+          "cells": [
+            {
+              "kind": "text",
+              "text": "… og 2 linjer mere i arket, som ikke vises."
+            }
+          ],
+          "look": "note"
+        }
+      ],
+      "freezeRows": 5,
+      "freezeColumns": 0
+    },
+    {
+      "name": "Måned for måned",
+      "rows": [
+        {
+          "cells": [
+            {
+              "kind": "text",
+              "text": "036 Strandvejen 12"
+            }
+          ],
+          "look": "title"
+        },
+        {
+          "cells": [
+            {
+              "kind": "text",
+              "text": "Fil: 036 - Strandvejen 12.xlsx"
+            }
+          ],
+          "look": "note"
+        },
+        {
+          "cells": [],
+          "look": "plain"
+        },
+        {
+          "cells": [
+            {
+              "kind": "text",
+              "text": "Måned for måned"
+            }
+          ],
+          "look": "section"
+        },
+        {
+          "cells": [
+            {
+              "kind": "text",
+              "text": "Måned"
+            },
+            {
+              "kind": "text",
+              "text": "Omkostninger"
+            },
+            {
+              "kind": "text",
+              "text": "Faktureret"
+            },
+            {
+              "kind": "text",
+              "text": "Omkostninger i alt til da"
+            },
+            {
+              "kind": "text",
+              "text": "Faktureret i alt til da"
+            },
+            {
+              "kind": "text",
+              "text": "Note"
+            }
+          ],
+          "look": "header"
+        },
+        {
+          "cells": [
+            {
+              "kind": "text",
+              "text": "Før opstart"
+            },
+            {
+              "kind": "amount",
+              "amount": "10"
+            },
+            null,
+            {
+              "kind": "amount",
+              "amount": "10"
+            },
+            null,
+            null
+          ],
+          "look": "plain"
+        },
+        {
+          "cells": [
+            {
+              "kind": "text",
+              "text": "2026-11"
+            },
+            {
+              "kind": "amount",
+              "amount": "40.5"
+            },
+            null,
+            {
+              "kind": "amount",
+              "amount": "50.5"
+            },
+            null,
+            null
+          ],
+          "look": "plain"
+        },
+        {
+          "cells": [
+            {
+              "kind": "text",
+              "text": "2027-01"
+            },
+            null,
+            null,
+            null,
+            null,
+            null
+          ],
+          "look": "plain"
+        },
+        {
+          "cells": [],
+          "look": "plain"
+        },
+        {
+          "cells": [
+            {
+              "kind": "text",
+              "text": "… og 3 måneder mere i arket, som ikke vises."
+            }
+          ],
+          "look": "note"
+        }
+      ],
+      "freezeRows": 5,
+      "freezeColumns": 0
+    },
+    {
+      "name": "Til underskrift",
+      "rows": [
+        {
+          "cells": [
+            {
+              "kind": "text",
+              "text": "036 Strandvejen 12"
+            }
+          ],
+          "look": "title"
+        },
+        {
+          "cells": [
+            {
+              "kind": "text",
+              "text": "Fil: 036 - Strandvejen 12.xlsx"
+            }
+          ],
+          "look": "note"
+        },
+        {
+          "cells": [],
+          "look": "plain"
+        },
+        {
+          "cells": [
+            {
+              "kind": "text",
+              "text": "Til underskrift"
+            }
+          ],
+          "look": "section"
+        },
+        {
+          "cells": [
+            {
+              "kind": "text",
+              "text": "Ændring"
+            },
+            {
+              "kind": "text",
+              "text": "Budget PROJEKT"
+            },
+            {
+              "kind": "text",
+              "text": "Note"
+            },
+            {
+              "kind": "text",
+              "text": "Celle"
+            }
+          ],
+          "look": "header"
+        },
+        {
+          "cells": [
+            {
+              "kind": "text",
+              "text": "Tillægsaftale nr. 2 Radiator (ikke underskrevet)"
+            },
+            {
+              "kind": "amount",
+              "amount": "34000"
+            },
+            null,
+            {
+              "kind": "text",
+              "text": "B5"
+            }
+          ],
+          "look": "plain"
+        },
+        {
+          "cells": [
+            {
+              "kind": "text",
+              "text": "Tillægsaftale nr. 3 (ikke underskrevet)"
+            },
+            null,
+            {
+              "kind": "text",
+              "text": "Cellen i arket er ikke et tal. Se Ret i Budgetarket"
+            },
+            {
+              "kind": "text",
+              "text": "B6"
+            }
+          ],
+          "look": "plain"
+        },
+        {
+          "cells": [],
+          "look": "plain"
+        },
+        {
+          "cells": [
+            {
+              "kind": "text",
+              "text": "… og 1 til i arket."
+            }
+          ],
+          "look": "note"
+        }
+      ],
+      "freezeRows": 5,
+      "freezeColumns": 0
+    },
+    {
+      "name": "Tidslinje",
+      "rows": [
+        {
+          "cells": [
+            {
+              "kind": "text",
+              "text": "Nr."
+            },
+            {
+              "kind": "text",
+              "text": "Projekt"
+            },
+            {
+              "kind": "text",
+              "text": "Status"
+            },
+            {
+              "kind": "text",
+              "text": "Første måned"
+            },
+            {
+              "kind": "text",
+              "text": "Sidste måned"
+            },
+            {
+              "kind": "text",
+              "text": "Månedskolonner"
+            },
+            {
+              "kind": "text",
+              "text": "Måneder med tal"
+            },
+            {
+              "kind": "text",
+              "text": "Sidst med tal"
+            },
+            {
+              "kind": "text",
+              "text": "I gang i december 2026"
+            },
+            {
+              "kind": "text",
+              "text": "Note"
+            }
+          ],
+          "look": "header"
+        },
+        {
+          "cells": [
+            {
+              "kind": "text",
+              "text": "036"
+            },
+            {
+              "kind": "text",
+              "text": "Strandvejen 12"
+            },
+            {
+              "kind": "text",
+              "text": "Over budget"
+            },
+            {
+              "kind": "text",
+              "text": "2026-03"
+            },
+            {
+              "kind": "text",
+              "text": "2027-02"
+            },
+            {
+              "kind": "count",
+              "count": 12
+            },
+            {
+              "kind": "count",
+              "count": 9
+            },
+            {
+              "kind": "text",
+              "text": "2026-11"
+            },
+            {
+              "kind": "text",
+              "text": "Ja"
+            },
+            null
+          ],
+          "look": "plain"
+        },
+        {
+          "cells": [
+            {
+              "kind": "text",
+              "text": "036"
+            },
+            {
+              "kind": "text",
+              "text": "Strandvejen 12"
+            },
+            {
+              "kind": "text",
+              "text": "Over budget"
+            },
+            {
+              "kind": "text",
+              "text": "2026-03"
+            },
+            {
+              "kind": "text",
+              "text": "2027-02"
+            },
+            {
+              "kind": "count",
+              "count": 12
+            },
+            {
+              "kind": "count",
+              "count": 0
+            },
+            {
+              "kind": "text",
+              "text": "ingen tal endnu"
+            },
+            {
+              "kind": "text",
+              "text": "Ja"
+            },
+            {
+              "kind": "text",
+              "text": "1 måned mere i arket vises ikke"
+            }
+          ],
+          "look": "plain"
+        },
+        {
+          "cells": [],
+          "look": "plain"
+        },
+        {
+          "cells": [
+            {
+              "kind": "text",
+              "text": "Note"
+            }
+          ],
+          "look": "note"
+        }
+      ],
+      "freezeRows": 1,
+      "freezeColumns": 2
+    },
+    {
+      "name": "Alle projekter, måned for måned",
+      "rows": [
+        {
+          "cells": [
+            {
+              "kind": "text",
+              "text": "Alle projekter, måned for måned"
+            }
+          ],
+          "look": "section"
+        },
+        {
+          "cells": [
+            {
+              "kind": "text",
+              "text": "Måned"
+            },
+            {
+              "kind": "text",
+              "text": "Omkostninger"
+            },
+            {
+              "kind": "text",
+              "text": "Faktureret"
+            },
+            {
+              "kind": "text",
+              "text": "Omkostninger i alt til da"
+            },
+            {
+              "kind": "text",
+              "text": "Faktureret i alt til da"
+            },
+            {
+              "kind": "text",
+              "text": "Note"
+            }
+          ],
+          "look": "header"
+        },
+        {
+          "cells": [
+            {
+              "kind": "text",
+              "text": "Før opstart"
+            },
+            {
+              "kind": "amount",
+              "amount": "10"
+            },
+            null,
+            {
+              "kind": "amount",
+              "amount": "10"
+            },
+            null,
+            null
+          ],
+          "look": "plain"
+        },
+        {
+          "cells": [
+            {
+              "kind": "text",
+              "text": "2026-11"
+            },
+            {
+              "kind": "amount",
+              "amount": "40.5"
+            },
+            null,
+            {
+              "kind": "amount",
+              "amount": "50.5"
+            },
+            null,
+            null
+          ],
+          "look": "plain"
+        },
+        {
+          "cells": [
+            {
+              "kind": "text",
+              "text": "2027-01"
+            },
+            null,
+            null,
+            null,
+            null,
+            null
+          ],
+          "look": "plain"
+        },
+        {
+          "cells": [],
+          "look": "plain"
+        },
+        {
+          "cells": [
+            {
+              "kind": "text",
+              "text": "Sum"
+            }
+          ],
+          "look": "note"
+        }
+      ],
+      "freezeRows": 2,
+      "freezeColumns": 0
+    }
+  ]
+}

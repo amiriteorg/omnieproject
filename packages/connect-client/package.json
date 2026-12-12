@@ -1,0 +1,15 @@
+{
+  "name": "@omnie/connect-client",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "The only way Omnie Project reaches source data: a typed client for the Omnie Connect API, built on Connect's vendored contract.",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@omnie/domain": "workspace:*",
+    "@omnie/finance": "workspace:*",
+    "zod": "4.6.7"
+  }
+}

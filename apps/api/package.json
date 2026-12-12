@@ -1,0 +1,22 @@
+{
+  "name": "@omnie/api",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Omnie Project's HTTP API (Hono). Runs on Bun by default and on Node.js LTS (ADR-0004).",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@hono/node-server": "2.1.11",
+    "@omnie/budgetark": "workspace:*",
+    "@omnie/connect-client": "workspace:*",
+    "@omnie/contracts": "workspace:*",
+    "@omnie/demo": "workspace:*",
+    "@omnie/domain": "workspace:*",
+    "@omnie/finance": "workspace:*",
+    "@omnie/localization": "workspace:*",
+    "hono": "4.13.19",
+    "zod": "4.6.7"
+  }
+}

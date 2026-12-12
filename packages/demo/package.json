@@ -1,0 +1,16 @@
+{
+  "name": "@omnie/demo",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "The demo organization: a workspace built from Budgetark sheets (synthetic, or the organization's own workbooks read into memory) and a stand-in for Omnie Connect that answers Connect API v1 from them.",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@omnie/budgetark": "workspace:*",
+    "@omnie/connect-client": "workspace:*",
+    "@omnie/domain": "workspace:*",
+    "@omnie/finance": "workspace:*"
+  }
+}

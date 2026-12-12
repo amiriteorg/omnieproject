@@ -1,0 +1,11 @@
+{
+  "name": "@omnie/localization",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "sideEffects": false,
+  "description": "Danish and English for Omnie Project: language choice, typed catalogues, the domain glossary and da-DK/en-GB formatting.",
+  "exports": {
+    ".": "./src/index.ts"
+  }
+}

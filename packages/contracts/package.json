@@ -1,0 +1,13 @@
+{
+  "name": "@omnie/contracts",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Zod schemas for Omnie Project's API: the source for its OpenAPI document and generated clients.",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "zod": "4.6.7"
+  }
+}

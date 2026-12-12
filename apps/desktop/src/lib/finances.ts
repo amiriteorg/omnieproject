@@ -1,0 +1,144 @@
+import { formatMonth, type Lang, LOCALES, TIME_ZONE } from "@omnie/localization";
+import type { CostFigures, Finances, MonthFigures, SheetValue } from "./ipc.ts";
+
+// What the finances section decides, apart from how it draws it: which lines are empty or over, what "Tilbage"
+// says, the month columns and their labels, and when two totals that should agree don't. No money is added
+// here: every sum comes from Rust.
+
+const ZERO = /^-?0(\.0+)?$/;
+
+/** The figure's amount, or null for a blank or an unknown. */
+export function amountOf(value: SheetValue): string | null {
+  return value.state === "amount" ? value.amount : null;
+}
+
+/** Blank, or an amount of zero: nothing recorded. An unknown is not nothing. */
+export function nothing(value: SheetValue): boolean {
+  return value.state === "blank" || (value.state === "amount" && ZERO.test(value.amount));
+}
+
+/** A line the sheet has no amounts on: hidden until asked for. */
+export function emptyLine(f: CostFigures): boolean {
+  return nothing(f.budget) && nothing(f.toDate);
+}
+
+/** Spent past the budget. */
+export function isOver(f: CostFigures): boolean {
+  return f.left.state === "amount" && f.left.amount.startsWith("-");
+}
+
+/** A line with a figure that can't be read: an error in the sheet, or too large. */
+export function isUnknown(f: CostFigures): boolean {
+  return [f.budget, f.toDate, f.left].some((v) => v.state === "error" || v.state === "too-large");
+}
+
+/** What "Tilbage" says: how far past the budget, in words, or the figure itself. Never a negative amount. */
+export function leftCell(f: CostFigures): { readonly over: string } | { readonly value: SheetValue } {
+  return isOver(f) && f.left.state === "amount" ? { over: f.left.amount.slice(1) } : { value: f.left };
+}
+
+/** "2026-12" in Copenhagen: the month marked as now. */
+export function currentMonth(now: Date): string {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: TIME_ZONE, year: "numeric", month: "2-digit" }).format(now).slice(0, 7);
+}
+
+/** An axis line's amount, short, its round number kept: "250 t", "1,25 t", "1,25 mio." / "250k", "1.25k". */
+export function axisAmount(lang: Lang, value: number): string {
+  return new Intl.NumberFormat(LOCALES[lang], { notation: "compact", maximumSignificantDigits: 3 }).format(value).replace(/^-/, "−");
+}
+
+export interface Column {
+  readonly key: string;
+  /** In full: "april 2026", or the sheet's own header, or "Før opstart". */
+  readonly name: string;
+  /** Under the bars, or "" where it is left out so labels never collide. */
+  readonly short: string;
+  /** Under the first month and each January. */
+  readonly year: string | null;
+  readonly figures: MonthFigures;
+  /** By the end of this month; blank after the last month that records anything, which hasn't happened yet. */
+  readonly running: MonthFigures;
+  /** Whether running totals are shown: false after the last month that records anything. */
+  readonly reached: boolean;
+  readonly current: boolean;
+}
+
+const BLANK: MonthFigures = { cost: { state: "blank" }, revenue: { state: "blank" } };
+/** A month records something: an amount other than zero, or a cell that can't be read. A zero is how a sheet with a
+ * formula in every month column writes "nothing yet". */
+export const recorded = (f: MonthFigures) => !nothing(f.cost) || !nothing(f.revenue);
+
+/** More columns than this, and only every third month, the year marks and this month are labelled. Matches Timeline. */
+export const CROWDED = 18;
+
+export function columnsOf(
+  finances: Finances,
+  lang: Lang,
+  now: string,
+  labels: { beforeStart: string; beforeStartShort: string },
+): Column[] {
+  const raw: Omit<Column, "short" | "reached">[] = [];
+  const shorts: string[] = [];
+  if (recorded(finances.beforeStart)) {
+    raw.push({
+      key: "before",
+      name: labels.beforeStart,
+      year: null,
+      figures: finances.beforeStart,
+      running: finances.beforeStart,
+      current: false,
+    });
+    shorts.push(labels.beforeStartShort);
+  }
+  let lastYear: string | null = null;
+  finances.months.forEach((m, i) => {
+    const known = m.month !== null && /^\d{4}-(0[1-9]|1[0-2])$/.test(m.month);
+    const year = known && m.month ? m.month.slice(0, 4) : null;
+    const markYear = year !== null && (lastYear === null || year !== lastYear);
+    if (year !== null) lastYear = year;
+    raw.push({
+      key: `m${i}`,
+      name: known && m.month ? formatMonth(lang, m.month) : m.label,
+      year: markYear ? year : null,
+      figures: m.figures,
+      running: m.running,
+      current: m.month === now,
+    });
+    shorts.push(
+      known && m.month
+        ? new Intl.DateTimeFormat(LOCALES[lang], { month: "short", timeZone: "UTC" })
+            .format(new Date(`${m.month}-01T00:00:00Z`))
+            .replace(/\.$/, "")
+        : m.label,
+    );
+  });
+  // Reached: up to the last month that records anything, or up to this month, whichever is later. A month of zeros
+  // that has come is a month with nothing booked, not one still to come.
+  const last = Math.max(
+    raw.reduce((at, c, i) => (recorded(c.figures) ? i : at), -1),
+    raw.findIndex((c) => c.current),
+  );
+  const crowded = raw.length > CROWDED;
+  return raw.map((c, i) => ({
+    ...c,
+    short: !crowded || c.year !== null || c.current || i % 3 === 0 ? (shorts[i] ?? "") : "",
+    reached: i <= last,
+    running: i <= last ? c.running : BLANK,
+  }));
+}
+
+/** The month panel's total and the cost panel's, when both are amounts and differ by a krone or more: the months
+ * don't add up to the lines. Null when they agree (the import accepts half an øre of rounding per cell), when
+ * either is unknown, or when months were left out. */
+export function monthsAgainstLines(
+  finances: Finances,
+  columns: readonly Column[],
+): { readonly months: string; readonly lines: string } | null {
+  if (finances.moreMonths > 0 || columns.length === 0) return null;
+  // The months' own total: the running total after the last column, Før opstart included. Blanks and zeros after
+  // the last booked month add nothing, so this is what the months say was spent.
+  const months = amountOf(finances.months.at(-1)?.running.cost ?? finances.beforeStart.cost);
+  const lines = amountOf(finances.total.toDate);
+  // Only to decide whether to say it: the amounts said are the exact strings.
+  return months !== null && lines !== null && Math.abs(Number(months) - Number(lines)) >= 1 ? { months, lines } : null;
+}

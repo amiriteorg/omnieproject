@@ -1,0 +1,1201 @@
+import { type DesktopUi, fill, formatDate, formatDateShort, formatMoney, type Lang, LOCALES } from "@omnie/localization";
+import { type CSSProperties, type ReactNode, type RefObject, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import type { Loaded } from "../app.tsx";
+import { CHIP, DIALOG, EMPTY, FIELD, FIELD_LABEL, PAGE_BODY, PageHead, SELECT } from "../components/page.tsx";
+import { PANEL_FOOT, Panel, PanelHead, PanelLoading, QuietButton, useLate } from "../components/panel.tsx";
+import { Button } from "../components/ui/button.tsx";
+import { ExportButton, errorText } from "../components.tsx";
+import { Icon } from "../icons.tsx";
+import { type CashFlow, cashFlow } from "../lib/cashflow.ts";
+import {
+  addWeeks,
+  byName,
+  crewReport,
+  doubleBookings,
+  freePerWeek,
+  holds,
+  isoWeek,
+  lastDay,
+  lastWeek,
+  MAX_WEEKS,
+  mondayOf,
+  newId,
+  onProject,
+  overlapsFor,
+  overlapWeeksText,
+  type Placed,
+  placeRow,
+  planText,
+  sameTrade,
+  tradesOf,
+  weeksFrom,
+  withAssignment,
+  withoutAssignment,
+  withoutPerson,
+  withPerson,
+} from "../lib/crew.ts";
+import {
+  api,
+  type CrewAssignment,
+  type CrewPerson,
+  type CrewPlan,
+  errorCode,
+  onExternalChange,
+  type ProjectRow,
+  RECORD_FILES,
+} from "../lib/ipc.ts";
+import { hint } from "../lib/platform.ts";
+import { cn } from "../lib/utils.ts";
+
+// Bemanding: who works on which project, week by week. A row per person over twelve weeks (fewer where they don't
+// fit), what they are on as bars, and the weeks where someone is on two projects named under it. Kept on this computer
+// only (crew.rs): the plan never goes to e-conomic, Omnie Connect or an AI.
+
+/** Weeks shown at once where they fit, the fewest a narrow window shows, and how far Earlier and Later move. Only the
+ * weeks that fit are shown, and the weeks' line says which: a week scrolled out of sight with no sign of it would make
+ * someone booked in it look free (the QA run of 2026-12-09, at 900px). */
+const MOST = 12;
+const FEWEST = 4;
+const STEP = 4;
+
+/** How many whole weeks fit beside the names: from the plan's width and the grid's own measures (styles.css). */
+function weeksThatFit(scroller: HTMLElement): number | null {
+  const body = scroller.firstElementChild;
+  if (!(body instanceof HTMLElement) || scroller.clientWidth === 0) return null;
+  const style = getComputedStyle(body);
+  const name = Number.parseFloat(style.getPropertyValue("--name-w"));
+  const week = Number.parseFloat(style.getPropertyValue("--week-min"));
+  if (!(name > 0 && week > 0)) return null;
+  return Math.max(FEWEST, Math.min(MOST, Math.floor((scroller.clientWidth - name) / week)));
+}
+/** The weeks a plan can start in, around the week it is planned from. */
+const CHOOSE_BEFORE = 12;
+const CHOOSE_WEEKS = 104;
+
+type Editing =
+  | { readonly kind: "person"; readonly person: CrewPerson | null }
+  | {
+      readonly kind: "assign";
+      readonly assignment: CrewAssignment | null;
+      readonly person: string | null;
+      readonly from: string;
+      /** A new plan's project, chosen already: from a project's page, with that page's row. */
+      readonly project?: string;
+      readonly projectKey?: string;
+    };
+
+function weekNumber(monday: string): number {
+  return isoWeek(monday).week;
+}
+
+/** A project as a sentence names it: its number and name. */
+function named(list: readonly { readonly number: string; readonly name: string }[]): string {
+  return list.map((p) => (p.name ? `${p.number} ${p.name}` : p.number)).join(", ");
+}
+
+/** Penge pr. uge, under who is free: what is still to come in and go out each week shown (lib/cashflow.ts), short
+ * where the eye reads it and in full to a screen reader. Every trade counts, whichever is chosen. */
+function CashRows({ t, lang, flow }: { t: DesktopUi; lang: Lang; flow: CashFlow }) {
+  // In thousands of kroner, the unit said once in the row's label ("Ind (t kr.)"), so the figures fit their weeks'
+  // columns at any window width and are never read as hours (the reviews of #79 and the UI/UX critique); always to one
+  // decimal, so "1.570,0" and "584,5" read alike (the QA run of 2026-12-09).
+  const thousands = useMemo(() => new Intl.NumberFormat(LOCALES[lang], { minimumFractionDigits: 1, maximumFractionDigits: 1 }), [lang]);
+  const under = useMemo(() => `< ${thousands.format(0.1)}`, [thousands]);
+  // For the eye only (the exact amount is in the sr text and the tooltip): nothing is a dash; something too small to
+  // show in thousands says so rather than a dash.
+  const shortly = (amount: string) => {
+    const n = Number(amount);
+    if (!Number.isFinite(n) || n === 0) return "–";
+    return Math.abs(n) < 50 ? under : thousands.format(n / 1000);
+  };
+  const rows = [
+    { side: "in", label: t.crew.cashIn, said: t.crew.cashInWeek, pick: (w: CashFlow["weeks"][number]) => w.incoming },
+    { side: "out", label: t.crew.cashOut, said: t.crew.cashOutWeek, pick: (w: CashFlow["weeks"][number]) => w.outgoing },
+  ] as const;
+  return rows.map((r) => (
+    <ul
+      key={r.side}
+      className={cn(LEDGER, "crew-cash pt-[6px] pb-[2px]", r.side, r.side === "in" && "mt-[6px] border-border border-t pt-[10px]")}
+      // biome-ignore lint/a11y/noRedundantRoles: WebKit, which the app runs in on a Mac, drops a list's meaning once its bullets are gone
+      role="list"
+      aria-label={`${t.crew.cashTitle}, ${r.label}`}
+    >
+      <li className={LEDGER_NAME} aria-hidden="true">
+        {r.label}
+      </li>
+      {flow.weeks.map((w) => {
+        const amount = r.pick(w);
+        const said = fill(r.said, { amount: formatMoney(lang, amount, "DKK"), week: weekNumber(w.monday) });
+        return (
+          <li key={w.monday} className={cn("crew-free-week text-center", shortly(amount) === "–" && "none text-ink-3")}>
+            <span aria-hidden="true" title={said}>
+              {shortly(amount)}
+            </span>
+            <span className="sr-only">{said}</span>
+          </li>
+        );
+      })}
+    </ul>
+  ));
+}
+
+/** A row under the crew on the weeks' grid (who is free, money in and out): 12.5px Ink 2, tabular, its name pinned. */
+const LEDGER = "m-0 list-none items-center px-0 text-[12.5px] text-ink-2 tabular-nums";
+const LEDGER_NAME = "crew-free-name sticky left-0 z-[1] bg-card font-medium";
+
+/** A project as the plan names it: its number, and its name where it has one. */
+function projectLabel(number: string, name: string): string {
+  return name ? `${number} ${name}` : number;
+}
+
+function barLabel(t: DesktopUi, p: Placed): string {
+  const a = p.assignment;
+  const project = projectLabel(a.project, a.projectName);
+  const from = weekNumber(a.from);
+  const said =
+    a.weeks === 1
+      ? fill(t.crew.barOne, { project, from })
+      : fill(t.crew.bar, { project, from, to: weekNumber(lastWeek(a)), weeks: a.weeks });
+  return [said, p.before ? t.crew.goesOnBefore : null, p.after ? t.crew.goesOnAfter : null].filter((s) => s !== null).join(", ");
+}
+
+/** Counts the times another tab changed the crew plan (the web build): the effect that reads it depends on it. */
+function useCrewChanged(): number {
+  const [reads, setReads] = useState(0);
+  useEffect(() => onExternalChange((file) => (file === RECORD_FILES.crew ? setReads((n) => n + 1) : undefined)), []);
+  return reads;
+}
+
+export function CrewView({ t, lang, loaded, open }: { t: DesktopUi; lang: Lang; loaded: Loaded; open: (key: string) => void }) {
+  const [plan, setPlan] = useState<CrewPlan | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const thisWeek = mondayOf(new Date());
+  const [start, setStart] = useState(thisWeek);
+  const [editing, setEditing] = useState<Editing | null>(null);
+  const changed = useCrewChanged();
+
+  useEffect(() => {
+    let live = true;
+    void changed;
+    api
+      .crew()
+      .then((p) => {
+        if (live) {
+          setPlan(p);
+          setError(null);
+        }
+      })
+      .catch((e: unknown) => {
+        // A plan that can't be read stays as it is: nothing here can save over it.
+        if (live) setError(errorCode(e));
+      });
+    return () => {
+      live = false;
+    };
+  }, [changed]);
+
+  const save = async (next: CrewPlan): Promise<boolean> => {
+    setSaving(true);
+    try {
+      setPlan(await api.crewSave(next));
+      setError(null);
+      return true;
+    } catch (e) {
+      setError(errorCode(e));
+      // Saved over in another window (the web build): what is there now is read again, and what was typed is not saved.
+      if (errorCode(e) === "crew-changed") void api.crew().then(setPlan, () => undefined);
+      return false;
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  // The weeks that fit the plan's width, measured as it changes; twelve where there is room.
+  const [count, setCount] = useState(MOST);
+  const [scroller, setScroller] = useState<HTMLDivElement | null>(null);
+  useLayoutEffect(() => {
+    if (!scroller) return;
+    const measure = () => {
+      const fit = weeksThatFit(scroller);
+      if (fit !== null) setCount(fit);
+    };
+    measure();
+    const watch = new ResizeObserver(measure);
+    watch.observe(scroller);
+    return () => watch.disconnect();
+  }, [scroller]);
+  const weeks = useMemo(() => weeksFrom(start, count), [start, count]);
+  const people = useMemo(() => byName(plan?.people ?? []), [plan]);
+  // One trade at a time, once the crew has two or more: the rows, who is free and the double bookings follow it. It
+  // holds only while its control is there: with fewer than two trades, or its own gone, it lets go, and isn't taken
+  // up again when that trade comes back (the review of #67).
+  const [trade, setTrade] = useState<string | null>(null);
+  const trades = useMemo(() => tradesOf(people), [people]);
+  // The trade as the filter lists it now, whatever its case when chosen, so the field always shows what is applied.
+  const chosen = trade === null || trades.length < 2 ? null : (trades.find((r) => sameTrade(r, trade)) ?? null);
+  const valid = chosen !== null;
+  useEffect(() => {
+    if (trade !== null && !valid) setTrade(null);
+  }, [trade, valid]);
+  const shown = useMemo(() => (chosen === null ? people : people.filter((p) => sameTrade(p.role, chosen))), [people, chosen]);
+  const doubles = useMemo(() => (plan ? doubleBookings({ ...plan, people: shown }, start, count) : []), [plan, shown, start, count]);
+  const free = useMemo(() => (plan ? freePerWeek({ ...plan, people: shown }, start, count) : []), [plan, shown, start, count]);
+  // Penge pr. uge follows the whole plan, not the trade chosen: a project's money is spread over all its crew's weeks.
+  const flow = useMemo(
+    () => (plan && loaded.data ? cashFlow(loaded.data.projects, plan, thisWeek, start, count) : null),
+    [plan, loaded.data, thisWeek, start, count],
+  );
+  const hasCash = flow !== null && (flow.placed.length > 0 || flow.leftOut.length > 0);
+  const projects = useMemo(
+    () => [...(loaded.data?.projects ?? [])].sort((x, y) => x.number.localeCompare(y.number, "da", { numeric: true })),
+    [loaded.data],
+  );
+  const month = useMemo(() => new Intl.DateTimeFormat(LOCALES[lang], { month: "short", timeZone: "UTC" }), [lang]);
+
+  const range = fill(t.crew.weeks, { from: weekNumber(weeks[0] ?? start), to: weekNumber(weeks.at(-1) ?? start) });
+
+  return (
+    <section className="view">
+      <div className={PAGE_BODY}>
+        <PageHead
+          title={t.app.crew}
+          summary={
+            <>
+              {plan && plan.people.length > 0
+                ? `${plan.people.length === 1 ? t.crew.summaryOne : fill(t.crew.summary, { count: plan.people.length })} · `
+                : null}
+              {t.crew.localOnly}
+            </>
+          }
+          actions={
+            plan ? (
+              <>
+                <QuietButton size="default" onClick={() => setEditing({ kind: "person", person: null })}>
+                  {t.crew.addPerson}
+                </QuietButton>
+                <Button
+                  type="button"
+                  disabled={plan.people.length === 0}
+                  onClick={() => setEditing({ kind: "assign", assignment: null, person: shown[0]?.id ?? null, from: start })}
+                >
+                  {t.crew.assign}
+                </Button>
+                {/* Every plan, and the weeks shown (as many as fit); it leaves the computer only as the person saves it. */}
+                {plan.people.length > 0 ? (
+                  <ExportButton t={t} lang={lang} words={() => [t.export.crew]} report={() => crewReport(t, plan, start, count)} />
+                ) : null}
+              </>
+            ) : null
+          }
+        />
+
+        {error ? (
+          <p className="banner critical" role="alert">
+            {errorText(t, error)}
+          </p>
+        ) : null}
+
+        {!plan ? null : people.length === 0 ? (
+          <div className={EMPTY}>
+            <p className="m-0">{t.crew.empty}</p>
+          </div>
+        ) : (
+          <Panel as="div" className="crew">
+            {/* One row at any width (the QA run of 2026-12-08 found it wrapping at 900px): the trade's field gives way
+                first. The panel's own buttons, a size under the page's. */}
+            <div className="crew-nav flex flex-nowrap items-center gap-2 px-5 pt-[14px] pb-[10px]">
+              <QuietButton className="flex-none" onClick={() => setStart(addWeeks(start, -STEP))}>
+                <Icon name="back" size={15} />
+                {t.crew.earlier}
+              </QuietButton>
+              <QuietButton className="flex-none" disabled={start === thisWeek} onClick={() => setStart(thisWeek)}>
+                {t.crew.thisWeek}
+              </QuietButton>
+              <QuietButton className="flex-none" onClick={() => setStart(addWeeks(start, STEP))}>
+                {t.crew.later}
+                <Icon name="forward" size={15} />
+              </QuietButton>
+              {/* The weeks, and with a trade chosen how many of the crew are shown: said as either changes. */}
+              <span className="crew-range ml-[6px] flex-none whitespace-nowrap text-[12.5px] text-ink-2 tabular-nums" aria-live="polite">
+                {range}
+                {chosen ? ` · ${fill(t.crew.tradeShown, { trade: chosen, shown: shown.length, count: people.length })}` : null}
+              </span>
+              {trades.length > 1 ? (
+                <label className="crew-trade ml-auto flex min-w-0 items-center gap-2 whitespace-nowrap">
+                  <span className={cn("crew-label", FIELD_LABEL)}>{t.crew.trade}</span>
+                  {/* A long trade is cut in the field, not past the panel: its options say it in full. */}
+                  <select
+                    className={cn(SELECT, "h-8 w-auto min-w-[6em] max-w-[16em]")}
+                    value={chosen ?? ""}
+                    onChange={(e) => setTrade(e.target.value === "" ? null : e.target.value)}
+                  >
+                    <option value="">{t.crew.allTrades}</option>
+                    {trades.map((r) => (
+                      <option key={r} value={r}>
+                        {r}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              ) : null}
+            </div>
+            <div className="tl-scroll mx-5 overflow-x-auto pb-2" ref={setScroller}>
+              <div className="crew-body" style={{ "--weeks": count } as CSSProperties}>
+                <div className="crew-head h-[42px] items-center border-border border-b text-[11.5px] text-ink-3" aria-hidden="true">
+                  <span className="crew-name-head sticky left-0 z-[1] bg-card font-medium text-[12.5px]">{t.crew.person}</span>
+                  <span className="crew-weeks">
+                    {weeks.map((w, i) => {
+                      const firstOfMonth = i === 0 || w.slice(5, 7) !== (weeks[i - 1] ?? "").slice(5, 7);
+                      return (
+                        <span
+                          key={w}
+                          className={cn(
+                            "crew-week grid justify-items-center leading-[1.25] tabular-nums",
+                            w === thisWeek && "current font-semibold text-ink",
+                          )}
+                        >
+                          <span>{weekNumber(w)}</span>
+                          <span>{firstOfMonth ? month.format(new Date(`${w}T00:00:00Z`)) : " "}</span>
+                        </span>
+                      );
+                    })}
+                  </span>
+                </div>
+                <ul
+                  className="crew-rows m-0 list-none p-0"
+                  // biome-ignore lint/a11y/noRedundantRoles: WebKit, which the app runs in on a Mac, drops a list's meaning once its bullets are gone
+                  role="list"
+                  aria-label={`${t.app.crew}${chosen ? `, ${chosen}` : ""}, ${range}`}
+                >
+                  {shown.map((person) => (
+                    <Row
+                      key={person.id}
+                      t={t}
+                      person={person}
+                      plan={plan}
+                      weeks={weeks}
+                      thisWeek={thisWeek}
+                      double={new Set(doubles.filter((d) => d.person.id === person.id).map((d) => d.week))}
+                      onPerson={() => setEditing({ kind: "person", person })}
+                      onBar={(assignment) => setEditing({ kind: "assign", assignment, person: assignment.person, from: assignment.from })}
+                      onWeek={(from) => setEditing({ kind: "assign", assignment: null, person: person.id, from })}
+                    />
+                  ))}
+                </ul>
+                {/* Who is free each week, under the crew: a row per week's count, said in full to a screen reader, once
+                    (the tooltip is on the number the eye sees, not the item). */}
+                <ul
+                  className={cn(LEDGER, "crew-free pt-2 pb-1")}
+                  // biome-ignore lint/a11y/noRedundantRoles: WebKit, which the app runs in on a Mac, drops a list's meaning once its bullets are gone
+                  role="list"
+                  aria-label={chosen ? `${t.crew.free}, ${chosen}` : t.crew.free}
+                >
+                  <li className={LEDGER_NAME} aria-hidden="true">
+                    {t.crew.free}
+                  </li>
+                  {free.map((n, i) => {
+                    const week = weekNumber(weeks[i] ?? start);
+                    const said =
+                      n === 0
+                        ? fill(t.crew.freeWeekNone, { week })
+                        : n === 1
+                          ? fill(t.crew.freeWeekOne, { week })
+                          : fill(t.crew.freeWeek, { count: n, week });
+                    return (
+                      <li key={weeks[i]} className={cn("crew-free-week text-center", n === 0 && "none text-ink-3")}>
+                        <span aria-hidden="true" title={said}>
+                          {n}
+                        </span>
+                        <span className="sr-only">{said}</span>
+                      </li>
+                    );
+                  })}
+                </ul>
+                {hasCash && flow ? <CashRows t={t} lang={lang} flow={flow} /> : null}
+              </div>
+            </div>
+            {doubles.length > 0 ? (
+              <footer className={cn(PANEL_FOOT, "crew-doubles")}>
+                <h2 className="m-0 mb-[6px] flex items-center gap-[7px] font-semibold text-[13px]">
+                  <Icon name="over" size={15} className="text-warn" />
+                  {chosen ? `${t.crew.doubleTitle}, ${chosen}` : t.crew.doubleTitle}
+                </h2>
+                <ul className="m-0 list-none pl-[22px] text-ink-2">
+                  {doubles.map((d) => (
+                    <li key={`${d.person.id}-${d.week}`}>
+                      {fill(t.crew.double, { name: d.person.name, week: weekNumber(d.week), projects: d.projects.join(", ") })}
+                    </li>
+                  ))}
+                </ul>
+              </footer>
+            ) : null}
+            {hasCash && flow ? (
+              <footer className={cn(PANEL_FOOT, "crew-cash-foot [&_p]:m-0")}>
+                <h2 className="m-0 font-semibold text-[15px] tracking-[-0.005em]">{t.crew.cashTitle}</h2>
+                <p className="text-ink-3">{t.crew.cashHow}</p>
+                {/* The forecast with the budget edits made in Omnie, as each project's page shows it. */}
+                {flow.placed.some(
+                  (placed) => (loaded.data?.projects.find((r) => r.number === placed.number)?.adjusted?.applied ?? 0) > 0,
+                ) ? (
+                  <p className="crew-cash-edited text-ink-3">{t.adjust.crewNote}</p>
+                ) : null}
+                {(
+                  [
+                    [flow.earlier, t.crew.cashEarlier],
+                    [flow.later, t.crew.cashLater],
+                  ] as const
+                ).map(([sums, line]) =>
+                  sums.incoming !== "0" || sums.outgoing !== "0" ? (
+                    <p key={line}>
+                      {fill(line, { in: formatMoney(lang, sums.incoming, "DKK"), out: formatMoney(lang, sums.outgoing, "DKK") })}
+                    </p>
+                  ) : null,
+                )}
+                {(
+                  [
+                    ["no-weeks", t.crew.cashNoWeeks],
+                    ["figures-missing", t.crew.cashMissing],
+                    ["same-number", t.crew.cashSameNumber],
+                    ["not-in-list", t.crew.cashNotInList],
+                  ] as const
+                ).map(([why, line]) => {
+                  const list = flow.leftOut.filter((p) => p.why === why);
+                  return list.length > 0 ? <p key={why}>{fill(line, { projects: named(list) })}</p> : null;
+                })}
+                {(
+                  [
+                    [flow.overInvoiced, t.crew.cashOverInvoiced],
+                    [flow.spendUnknown, t.crew.cashPastForecast],
+                  ] as const
+                ).map(([numbers, line]) =>
+                  numbers.length > 0 ? (
+                    <p key={line}>{fill(line, { projects: named(flow.placed.filter((p) => numbers.includes(p.number))) })}</p>
+                  ) : null,
+                )}
+                {chosen ? <p className="text-ink-3">{t.crew.cashAllTrades}</p> : null}
+              </footer>
+            ) : null}
+          </Panel>
+        )}
+      </div>
+
+      {plan && editing?.kind === "person" ? (
+        <PersonDialog
+          t={t}
+          person={editing.person}
+          planned={editing.person ? plan.assignments.filter((a) => a.person === editing.person?.id).length : 0}
+          saving={saving}
+          onClose={() => setEditing(null)}
+          onSave={async (person) => {
+            if (await save(withPerson(plan, person))) {
+              setEditing(null);
+              // Saved with another trade than the one shown, they would be out of sight: all trades again.
+              if (chosen !== null && !sameTrade(person.role, chosen)) setTrade(null);
+            }
+          }}
+          onRemove={async (id) => {
+            if (await save(withoutPerson(plan, id))) setEditing(null);
+          }}
+        />
+      ) : null}
+      {plan && editing?.kind === "assign" ? (
+        <AssignDialog
+          t={t}
+          lang={lang}
+          people={people}
+          projects={projects}
+          assignments={plan.assignments}
+          error={error}
+          listed={loaded.data !== null}
+          editing={editing}
+          saving={saving}
+          onClose={() => setEditing(null)}
+          onSave={async (assignment) => {
+            if (await save(withAssignment(plan, assignment))) setEditing(null);
+          }}
+          onRemove={async (id) => {
+            if (await save(withoutAssignment(plan, id))) setEditing(null);
+          }}
+          onOpenProject={open}
+        />
+      ) : null}
+    </section>
+  );
+}
+
+function Row({
+  t,
+  person,
+  plan,
+  weeks,
+  thisWeek,
+  double,
+  onPerson,
+  onBar,
+  onWeek,
+}: {
+  t: DesktopUi;
+  person: CrewPerson;
+  plan: CrewPlan;
+  weeks: readonly string[];
+  thisWeek: string;
+  double: ReadonlySet<string>;
+  onPerson: () => void;
+  onBar: (a: CrewAssignment) => void;
+  onWeek: (monday: string) => void;
+}) {
+  const start = weeks[0] ?? thisWeek;
+  const placed = placeRow(
+    plan.assignments.filter((a) => a.person === person.id),
+    start,
+    weeks.length,
+  );
+  const lanes = Math.max(1, ...placed.map((p) => p.lane + 1));
+  // Named by what it shows first, its name and trade (WCAG 2.5.3, label in name), then what it does.
+  const seen = person.role ? `${person.name} ${person.role}` : person.name;
+  const name = fill(t.crew.editPerson, { name: double.size > 0 ? `${seen}, ${t.crew.doubleMark}` : seen });
+  return (
+    <li className="crew-row border-border border-b">
+      {/* The name (and trade) opens the person, pinned while the weeks scroll; its focus ring is drawn inside it. */}
+      <button
+        type="button"
+        className={cn(
+          "crew-who sticky left-0 z-[1] flex min-h-[42px] min-w-0 cursor-pointer flex-wrap content-center items-baseline gap-x-2 gap-y-0 rounded-none border-0 bg-card py-[6px] pr-[14px] pl-0 text-left font-normal text-inherit",
+          "hover:bg-[color-mix(in_srgb,var(--ink)_3.5%,var(--surface))] focus-visible:shadow-[inset_0_0_0_2px_var(--accent)] focus-visible:outline-none",
+          "forced-colors:focus-visible:outline-2 forced-colors:focus-visible:outline-[CanvasText] forced-colors:focus-visible:outline-solid forced-colors:focus-visible:-outline-offset-2",
+        )}
+        onClick={onPerson}
+        aria-label={name}
+      >
+        <span className="crew-person max-w-full truncate">{person.name}</span>
+        {person.role ? (
+          <>
+            {" "}
+            <span className="crew-role text-[12px] text-ink-3">{person.role}</span>
+          </>
+        ) : null}
+        {double.size > 0 ? (
+          <span className="crew-double-mark inline-flex self-center text-warn" title={t.crew.doubleMark}>
+            <Icon name="over" size={14} />
+          </span>
+        ) : null}
+      </button>
+      <div className="crew-track gap-y-[4px] py-[7px]" style={{ "--lanes": lanes } as CSSProperties}>
+        {weeks.map((w, i) => (
+          // A week's empty space opens the plan for that person and week with the pointer; the keyboard has
+          // "Sæt på projekt" above, which asks the same, so these aren't tab stops.
+          <span
+            key={w}
+            aria-hidden="true"
+            // This week a 4% ink column, a week on two projects Warning Soft; the pointer's tint on the rest.
+            className={cn(
+              "crew-cell cursor-pointer border-border border-l",
+              w === thisWeek && "current",
+              double.has(w) && "double",
+              double.has(w) ? "bg-warn-soft" : w === thisWeek ? "bg-[color-mix(in_srgb,var(--ink)_4%,transparent)]" : "hover:bg-hover",
+            )}
+            style={{ gridColumn: i + 1, gridRow: `1 / span ${lanes}` }}
+            title={fill(t.crew.cellAdd, { name: person.name, week: weekNumber(w) })}
+            onClick={() => onWeek(w)}
+          />
+        ))}
+        {placed.map((p) => {
+          const label = barLabel(t, p);
+          return (
+            <button
+              key={p.assignment.id}
+              type="button"
+              // A 28px bar in Ink 2 with Ground text; ink on hover. One going on past the weeks shown ends square there.
+              className={cn(
+                "crew-bar z-0 mx-[2px] flex min-w-0 cursor-pointer items-center gap-[6px] overflow-hidden whitespace-nowrap rounded-[6px] border-0 bg-ink-2 px-2 font-medium text-[12px] text-background",
+                "hover:bg-ink focus-visible:outline-2 focus-visible:outline-[var(--accent)] focus-visible:outline-offset-1 focus-visible:outline-solid forced-colors:border forced-colors:border-[ButtonText]",
+                p.before && "before ml-0 rounded-l-none",
+                p.after && "after mr-0 rounded-r-none",
+              )}
+              style={{ gridColumn: `${p.first + 1} / ${p.last + 2}`, gridRow: p.lane + 1 }}
+              aria-label={label}
+              title={label}
+              onClick={() => onBar(p.assignment)}
+            >
+              <span className="font-semibold tabular-nums">{p.assignment.project}</span>
+              {/* A space between, so the visible words are the start of its name (WCAG 2.5.3); the gap shows it. */}
+              {p.assignment.projectName ? (
+                <>
+                  {" "}
+                  <span className="truncate">{p.assignment.projectName}</span>
+                </>
+              ) : null}
+            </button>
+          );
+        })}
+        {placed.length === 0 ? <span className="sr-only">{t.crew.nothingPlanned}</span> : null}
+      </div>
+    </li>
+  );
+}
+
+/** A dialog's form: its heading (15px/600), its fields with their labels above, 12px apart, then its buttons. */
+const FORM = "crew-form grid gap-[12px]";
+const DIALOG_TITLE = "m-0 font-semibold text-[15px] tracking-[-0.005em]";
+const LABEL = "grid min-w-0 gap-[5px]";
+const BUTTONS = "crew-buttons mt-[4px] flex flex-wrap gap-2";
+
+/** A modal dialog: Escape or Cancel closes it, except while it saves, and the focus goes back to what opened it, or
+ * to the page's heading where that is gone (a person removed). Closed before React takes it out of the page, in a
+ * layout effect's cleanup, so the browser doesn't drop the focus on the body first (the review of #63). */
+function Dialog({
+  label,
+  busy,
+  initialFocus,
+  onClose,
+  children,
+}: {
+  label: string;
+  busy: boolean;
+  initialFocus?: RefObject<HTMLElement | null>;
+  onClose: () => void;
+  children: ReactNode;
+}) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  // What had the focus as it opened: taken while rendering, before a field inside takes it.
+  const [opener] = useState(() => (document.activeElement instanceof HTMLElement ? document.activeElement : null));
+  useLayoutEffect(() => {
+    const d = dialog.current;
+    if (d && !d.open) {
+      // Setting autofocus on the DOM node before showModal() lets the browser land initial focus directly on the
+      // chosen field in one step, avoiding a brief focus bounce on header buttons (the review of #70).
+      const target = initialFocus?.current;
+      if (target) target.setAttribute("autofocus", "");
+      d.showModal();
+      if (target) target.removeAttribute("autofocus");
+    }
+    return () => {
+      d?.close();
+      // Opened from a week's empty space, which takes no focus, the page itself had it: the heading then.
+      const back = opener?.isConnected && opener !== document.body ? opener : document.querySelector<HTMLElement>("main h1");
+      back?.focus({ preventScroll: true });
+    };
+  }, [opener, initialFocus]);
+  return (
+    <dialog
+      ref={dialog}
+      className={cn(
+        DIALOG,
+        "crew-dialog m-auto mt-[14vh] max-h-[calc(86vh-24px)] w-[min(460px,calc(100vw-48px))] scroll-py-2 overflow-y-auto p-5",
+      )}
+      aria-label={label}
+      aria-busy={busy}
+      onCancel={(e) => {
+        e.preventDefault();
+        if (!busy) onClose();
+      }}
+    >
+      {children}
+    </dialog>
+  );
+}
+
+function PersonDialog({
+  t,
+  person,
+  planned,
+  saving,
+  onClose,
+  onSave,
+  onRemove,
+}: {
+  t: DesktopUi;
+  person: CrewPerson | null;
+  planned: number;
+  saving: boolean;
+  onClose: () => void;
+  onSave: (person: CrewPerson) => void;
+  onRemove: (id: string) => void;
+}) {
+  const [name, setName] = useState(person?.name ?? "");
+  const [role, setRole] = useState(person?.role ?? "");
+  const [asking, setAsking] = useState(false);
+  const removeButton = useRef<HTMLButtonElement>(null);
+  const wasAsking = useRef(false);
+  useEffect(() => {
+    if (wasAsking.current && !asking) removeButton.current?.focus();
+    wasAsking.current = asking;
+  }, [asking]);
+  const title = person ? t.crew.personEdit : t.crew.personNew;
+  const kept = planText(name, 80);
+  return (
+    <Dialog label={title} busy={saving} onClose={onClose}>
+      <form
+        className={FORM}
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (!kept || asking) return;
+          onSave({ id: person?.id ?? newId(), name: kept, role: planText(role, 60) });
+        }}
+      >
+        <h2 className={DIALOG_TITLE}>{title}</h2>
+        <label className={LABEL}>
+          <span className={cn("crew-label", FIELD_LABEL)}>{t.crew.name}</span>
+          <input
+            className={FIELD}
+            value={name}
+            maxLength={80}
+            autoFocus
+            autoComplete="off"
+            disabled={saving || asking}
+            onChange={(e) => setName(e.target.value)}
+          />
+        </label>
+        <label className={LABEL}>
+          <span className={cn("crew-label", FIELD_LABEL)}>{t.crew.role}</span>
+          <input
+            className={FIELD}
+            value={role}
+            maxLength={60}
+            placeholder={t.crew.rolePlaceholder}
+            autoComplete="off"
+            disabled={saving || asking}
+            onChange={(e) => setRole(e.target.value)}
+          />
+        </label>
+        {asking && person ? (
+          <div className="crew-ask" role="alert">
+            <p className="m-0 mb-2">{fill(t.crew.removePersonAsk, { name: person.name })}</p>
+            <div className={BUTTONS}>
+              {/* The button that asked is gone, so the focus moves to the answer. */}
+              <Button
+                type="button"
+                disabled={saving}
+                // The focus would otherwise fall out of the dialog.
+                autoFocus
+                onClick={() => onRemove(person.id)}
+              >
+                {t.crew.remove}
+              </Button>
+              <QuietButton size="default" disabled={saving} onClick={() => setAsking(false)}>
+                {t.crew.cancel}
+              </QuietButton>
+            </div>
+          </div>
+        ) : (
+          <div className={BUTTONS}>
+            <Button type="submit" disabled={!kept || saving}>
+              {saving ? t.crew.saving : t.crew.save}
+            </Button>
+            <QuietButton size="default" disabled={saving} onClick={onClose}>
+              {t.crew.cancel}
+            </QuietButton>
+            {person ? (
+              <QuietButton
+                ref={removeButton}
+                size="default"
+                className="crew-remove ml-auto"
+                // With nothing planned there is nothing to lose: removed at once.
+                onClick={() => (planned > 0 ? setAsking(true) : onRemove(person.id))}
+                disabled={saving}
+              >
+                {t.crew.remove}
+              </QuietButton>
+            ) : null}
+          </div>
+        )}
+      </form>
+    </Dialog>
+  );
+}
+
+function AssignDialog({
+  t,
+  lang,
+  people,
+  projects,
+  assignments,
+  listed,
+  editing,
+  saving,
+  onClose,
+  onSave,
+  onRemove,
+  onOpenProject,
+  error,
+}: {
+  t: DesktopUi;
+  lang: Lang;
+  people: readonly CrewPerson[];
+  projects: readonly ProjectRow[];
+  assignments: readonly CrewAssignment[];
+  /** Whether the list has been read: until it has, no project is said to be gone from it. */
+  listed: boolean;
+  editing: Extract<Editing, { kind: "assign" }>;
+  saving: boolean;
+  /** Why the last save failed, said in the dialog, where the person is (the page behind it is inert). */
+  error: string | null;
+  onClose: () => void;
+  onSave: (a: CrewAssignment) => void;
+  onRemove: (id: string) => void;
+  onOpenProject: (key: string) => void;
+}) {
+  const before = editing.assignment;
+  const personField = useRef<HTMLSelectElement>(null);
+  const [person, setPerson] = useState(editing.person ?? people[0]?.id ?? "");
+  const [project, setProject] = useState(before?.project ?? editing.project ?? "");
+  const [from, setFrom] = useState(editing.from);
+  const [weeks, setWeeks] = useState(String(before?.weeks ?? 1));
+  const title = before ? t.crew.assignEdit : t.crew.assignNew;
+  // Removing a plan asks first, as removing someone does: it may hold many weeks, and there is no undo.
+  const [asking, setAsking] = useState(false);
+  const removeButton = useRef<HTMLButtonElement>(null);
+  const wasAsking = useRef(false);
+  useEffect(() => {
+    if (wasAsking.current && !asking) removeButton.current?.focus();
+    wasAsking.current = asking;
+  }, [asking]);
+  // The weeks it can start in: around the one it is planned from.
+  const choices = useMemo(() => weeksFrom(addWeeks(editing.from, -CHOOSE_BEFORE), CHOOSE_WEEKS), [editing.from]);
+  // If an unpaired e-conomic row and a Budgetark share a number, prefer the saved name, then the row with a Budgetark.
+  const matching = projects.filter((p) => p.number === project);
+  const row =
+    (editing.projectKey && project === editing.project ? matching.find((p) => p.key === editing.projectKey) : undefined) ??
+    (before && project === before.project ? matching.find((p) => p.name === before.projectName) : undefined) ??
+    matching.find((p) => p.plan !== null) ??
+    matching[0];
+  const count = Number(weeks);
+  const fine = person !== "" && project !== "" && Number.isInteger(count) && count >= 1 && count <= MAX_WEEKS;
+  // Åbn projekt leaves the dialog without saving: once something in it is changed, its name says so.
+  const changed =
+    before !== null && (person !== before.person || project !== before.project || from !== before.from || count !== before.weeks);
+  // Tell the person before saving when this would put someone on two projects at once (even outside the twelve weeks
+  // shown). Saving stays open: a double booking can be real and resolved on the plan.
+  const overlaps = useMemo(
+    () => (fine ? overlapsFor(assignments, { id: before?.id ?? null, person, project: planText(project, 40), from, weeks: count }) : []),
+    [fine, assignments, before?.id, person, project, from, count],
+  );
+  const who = people.find((p) => p.id === person);
+  // A plan of 52 weeks or more can cross the same ISO week number twice, so every overlap names its year.
+  const withYear = count >= 52;
+  const shownOverlaps = overlaps.length > 6 ? overlaps.slice(0, 5) : overlaps;
+  const moreOverlaps = overlaps.length - shownOverlaps.length;
+  // A project not in the list stays choosable, by the name it was planned under; said to be gone from the list only
+  // once the list has been read.
+  const missing = before && !projects.some((p) => p.number === before.project) ? before : null;
+  const gone = listed ? missing : null;
+  return (
+    <Dialog label={title} busy={saving} initialFocus={personField} onClose={onClose}>
+      <form
+        className={FORM}
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (!fine || asking) return;
+          onSave({
+            id: before?.id ?? newId(),
+            person,
+            project: planText(project, 40),
+            projectName: planText(row?.name ?? (project === before?.project ? before.projectName : ""), 200),
+            from,
+            weeks: count,
+          });
+        }}
+      >
+        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+          <h2 className={DIALOG_TITLE}>{title}</h2>
+          {before && row ? (
+            <QuietButton disabled={saving || asking} title={projectLabel(row.number, row.name)} onClick={() => onOpenProject(row.key)}>
+              {changed ? t.crew.openProjectUnsaved : t.crew.openProject}
+              <Icon name="forward" size={15} />
+            </QuietButton>
+          ) : null}
+        </div>
+        <label className={LABEL}>
+          <span className={cn("crew-label", FIELD_LABEL)}>{t.crew.person}</span>
+          <select
+            className={SELECT}
+            ref={personField}
+            value={person}
+            disabled={saving || asking}
+            onChange={(e) => setPerson(e.target.value)}
+          >
+            {people.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.role ? `${p.name} · ${p.role}` : p.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className={LABEL}>
+          <span className={cn("crew-label", FIELD_LABEL)}>{t.crew.project}</span>
+          <select className={SELECT} value={project} disabled={saving || asking} onChange={(e) => setProject(e.target.value)}>
+            <option value="" disabled>
+              {t.crew.chooseProject}
+            </option>
+            {missing ? (
+              <option value={missing.project}>
+                {gone
+                  ? fill(t.crew.notInList, { project: projectLabel(missing.project, missing.projectName) })
+                  : projectLabel(missing.project, missing.projectName)}
+              </option>
+            ) : null}
+            {projects.map((p) => (
+              <option key={p.key} value={p.number}>
+                {projectLabel(p.number, p.name)}
+              </option>
+            ))}
+          </select>
+        </label>
+        {projects.length === 0 && !missing ? <p className="m-0 text-ink-3">{t.crew.noProjects}</p> : null}
+        <div className="grid grid-cols-[minmax(0,1fr)_7.5em] gap-[12px]">
+          <label className={LABEL}>
+            <span className={cn("crew-label", FIELD_LABEL)}>{t.crew.fromWeek}</span>
+            <select className={SELECT} value={from} disabled={saving || asking} onChange={(e) => setFrom(e.target.value)}>
+              {choices.map((w) => (
+                <option key={w} value={w}>
+                  {fill(t.crew.weekOption, { week: weekNumber(w), date: formatDate(lang, w) })}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className={LABEL}>
+            <span className={cn("crew-label", FIELD_LABEL)}>{t.crew.weekCount}</span>
+            <input
+              className={FIELD}
+              type="number"
+              min={1}
+              max={MAX_WEEKS}
+              step={1}
+              value={weeks}
+              disabled={saving || asking}
+              onChange={(e) => setWeeks(e.target.value)}
+            />
+          </label>
+        </div>
+        <div className="min-w-0">
+          {error ? (
+            <p className="banner critical" role="alert">
+              {errorText(t, error)}
+            </p>
+          ) : null}
+          <div role="status">
+            {overlaps.length > 0 && who ? (
+              <div className="banner warning crew-overlap m-0 mb-2 text-[13px]">
+                <div className="min-w-0 [overflow-wrap:anywhere] [&_p]:m-0">
+                  {overlaps.length === 1 && overlaps[0] ? (
+                    <p>
+                      {fill(t.crew.overlapSingle, {
+                        name: who.name,
+                        project: projectLabel(overlaps[0].project, overlaps[0].projectName),
+                        weeks: overlapWeeksText(t, overlaps[0], withYear),
+                      })}
+                    </p>
+                  ) : (
+                    <>
+                      <p>{fill(t.crew.overlapMany, { name: who.name })}</p>
+                      <ul className="m-0 mt-1 list-none pl-[18px]">
+                        {shownOverlaps.map((o) => (
+                          <li key={`${o.project}-${o.from}`}>
+                            {fill(t.crew.overlapItem, {
+                              project: projectLabel(o.project, o.projectName),
+                              weeks: overlapWeeksText(t, o, withYear),
+                            })}
+                          </li>
+                        ))}
+                      </ul>
+                      {moreOverlaps > 0 ? <p className="mt-[4px]!">{fill(t.crew.overlapMore, { count: moreOverlaps })}</p> : null}
+                    </>
+                  )}
+                </div>
+              </div>
+            ) : null}
+          </div>
+          {asking && before ? (
+            <div className="crew-ask" role="alert">
+              {/* What goes is the plan as saved, whatever is being changed in the fields above. */}
+              <p className="m-0 mb-2">
+                {fill(before.weeks === 1 ? t.crew.removeAssignmentAskOne : t.crew.removeAssignmentAsk, {
+                  name: people.find((p) => p.id === before.person)?.name ?? "",
+                  project: projectLabel(before.project, before.projectName),
+                  weeks: overlapWeeksText(t, {
+                    project: before.project,
+                    projectName: before.projectName,
+                    from: before.from,
+                    to: lastWeek(before),
+                  }),
+                })}
+              </p>
+              <div className={BUTTONS}>
+                {/* The button that asked is gone, so the focus moves to the answer. */}
+                <Button type="button" disabled={saving} autoFocus onClick={() => onRemove(before.id)}>
+                  {t.crew.removeAssignment}
+                </Button>
+                <QuietButton size="default" disabled={saving} onClick={() => setAsking(false)}>
+                  {t.crew.cancel}
+                </QuietButton>
+              </div>
+            </div>
+          ) : (
+            <div className={BUTTONS}>
+              <Button type="submit" disabled={!fine || saving}>
+                {saving ? t.crew.saving : t.crew.save}
+              </Button>
+              <QuietButton size="default" disabled={saving} onClick={onClose}>
+                {t.crew.cancel}
+              </QuietButton>
+              {before ? (
+                <QuietButton
+                  ref={removeButton}
+                  size="default"
+                  className="crew-remove ml-auto"
+                  disabled={saving}
+                  onClick={() => setAsking(true)}
+                >
+                  {t.crew.removeAssignment}
+                </QuietButton>
+              ) : null}
+            </div>
+          )}
+        </div>
+      </form>
+    </Dialog>
+  );
+}
+
+/** Bemanding on a project's page: who is on it and when, from the plan on this computer, in the order they start.
+ * Not shown while no one is on the crew, nor where the plan can't be read: Bemanding says why. */
+export function ProjectCrew({
+  t,
+  lang,
+  project,
+  projectKey,
+  projects,
+  open,
+}: {
+  t: DesktopUi;
+  lang: Lang;
+  project: string;
+  /** This page's row, so a plan made here is saved under its name even where two rows share a number. */
+  projectKey: string;
+  /** The list's projects, for the plan dialog. */
+  projects: readonly ProjectRow[];
+  open: () => void;
+}) {
+  const [plan, setPlan] = useState<CrewPlan | null>(null);
+  // Whether the plan has been read (or couldn't be): until then, after a moment, the panel's place says it is reading.
+  const [done, setDone] = useState(false);
+  const late = useLate(150);
+  // Someone put on this project from its own page: the plan dialog, with the project chosen.
+  const [adding, setAdding] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const people = useMemo(() => byName(plan?.people ?? []), [plan]);
+  const listedProjects = useMemo(() => [...projects].sort((x, y) => x.number.localeCompare(y.number, "da", { numeric: true })), [projects]);
+  const changed = useCrewChanged();
+  useEffect(() => {
+    let live = true;
+    void changed;
+    api
+      .crew()
+      .then((p) => {
+        if (live) setPlan(p);
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (live) setDone(true);
+      });
+    return () => {
+      live = false;
+    };
+  }, [changed]);
+  if (!done) return late ? <PanelLoading reading={t.app.reading} className="mt-4" /> : null;
+  if (!plan || plan.people.length === 0) return null;
+  const on = onProject(plan, project);
+  const thisWeek = mondayOf(new Date());
+  const add = async (assignment: CrewAssignment) => {
+    setSaving(true);
+    try {
+      setPlan(await api.crewSave(withAssignment(plan, assignment)));
+      setError(null);
+      setAdding(false);
+    } catch (e) {
+      setError(errorCode(e));
+      if (errorCode(e) === "crew-changed") void api.crew().then(setPlan, () => undefined);
+    } finally {
+      setSaving(false);
+    }
+  };
+  return (
+    <Panel className="crew-on mt-4 pb-4" aria-labelledby="crew-on">
+      <PanelHead
+        id="crew-on"
+        title={t.crew.onProject}
+        description={fill(t.crew.onProjectIs, { key: hint(4) })}
+        actions={
+          <>
+            <QuietButton onClick={() => setAdding(true)}>{t.crew.planOnProject}</QuietButton>
+            <QuietButton onClick={open}>
+              {t.crew.openCrew}
+              <Icon name="forward" size={15} />
+            </QuietButton>
+          </>
+        }
+      />
+      {error && !adding ? (
+        <p className="banner critical mx-5 mt-[10px] mb-0" role="alert">
+          {errorText(t, error)}
+        </p>
+      ) : null}
+      {adding ? (
+        <AssignDialog
+          t={t}
+          lang={lang}
+          people={people}
+          projects={listedProjects}
+          assignments={plan.assignments}
+          error={error}
+          listed
+          editing={{ kind: "assign", assignment: null, person: null, from: thisWeek, project, projectKey }}
+          saving={saving}
+          onClose={() => {
+            setAdding(false);
+            setError(null);
+          }}
+          onSave={(a) => void add(a)}
+          onRemove={() => {}}
+          onOpenProject={() => {}}
+        />
+      ) : null}
+      {on.length === 0 ? (
+        <p className="m-0 mt-[10px] px-5 text-ink-2">{t.crew.onProjectNone}</p>
+      ) : (
+        // One grid down the list, a subgrid per line, as Til underskrift's: who, which weeks, and its dates.
+        <ul className="m-0 mt-[10px] grid max-w-[calc(860px+40px)] list-none grid-cols-[minmax(0,1fr)_auto_auto] gap-x-4 gap-y-2 px-5">
+          {on.map(({ person, assignment: a }) => (
+            <li key={a.id} className="col-span-full grid grid-cols-subgrid items-baseline">
+              <span className="[overflow-wrap:anywhere]">
+                {person.name}
+                {person.role ? (
+                  <>
+                    {" "}
+                    <span className="crew-role text-[12px] text-ink-3">{person.role}</span>
+                  </>
+                ) : null}
+              </span>
+              <span className="whitespace-nowrap tabular-nums">
+                {a.weeks === 1
+                  ? fill(t.crew.onProjectLineOne, { from: weekNumber(a.from) })
+                  : fill(t.crew.onProjectLine, { from: weekNumber(a.from), to: weekNumber(lastWeek(a)) })}
+                {holds(a, thisWeek) ? (
+                  <>
+                    {" "}
+                    <span className={CHIP}>{t.crew.onProjectNow}</span>
+                  </>
+                ) : null}
+              </span>
+              <span className="whitespace-nowrap text-right text-ink-3 tabular-nums">
+                {formatDateShort(lang, a.from)}–{formatDateShort(lang, lastDay(a))}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Panel>
+  );
+}

@@ -1,0 +1,856 @@
+import { type DesktopUi, fill, formatMoney, type Lang } from "@omnie/localization";
+import { Fragment, type KeyboardEvent, type ReactNode, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { LINK } from "../components/page.tsx";
+import { ChartKey, PANEL_FOOT, Panel } from "../components/panel.tsx";
+import { Button } from "../components/ui/button.tsx";
+import { Amount, ExportButton, Meter } from "../components.tsx";
+import { Icon } from "../icons.tsx";
+import { editable } from "../lib/adjust.ts";
+import { bar, position, scaleFor } from "../lib/chart.ts";
+import { financesReport } from "../lib/export.ts";
+import {
+  amountOf,
+  axisAmount,
+  type Column,
+  columnsOf,
+  currentMonth,
+  emptyLine,
+  isOver,
+  isUnknown,
+  leftCell,
+  monthsAgainstLines,
+  recorded,
+} from "../lib/finances.ts";
+import { costRowId } from "../lib/forecast.ts";
+import {
+  type CostFigures,
+  type CostGroup,
+  capabilities,
+  type Figure,
+  type Finances,
+  type LineRef,
+  type ProjectId,
+  type ProjectRow,
+  type SheetValue,
+} from "../lib/ipc.ts";
+import type { EconomicInvoiced } from "../lib/payment-plan.ts";
+import { LABEL_ROOM, spaced, YEAR_ROOM } from "../lib/timeline.ts";
+import { cn } from "../lib/utils.ts";
+import type { BudgetEditing } from "./budget-edit.tsx";
+import { EditedAmount, EditedNote, EditForm, EditStatus, lineLabel, UnplacedEdits } from "./budget-edit-form.tsx";
+
+// Økonomi on a project's page: its costs by type, grouped as the Budgetark groups them, and month by month what
+// was spent and invoiced. Every figure here is the sheet's own, so each panel says so; where two totals that
+// should agree don't, the page names both rather than let one be read for the other. A cell holding an error
+// is a question mark with its reason, never zero.
+
+// The tables' cells: 9px rows (a compact table), 16px sides (10px where the work area is under 820px), parted by
+// hairlines; a block's first row and the total over a strong hairline. Heads are 12.5px/500 Ink 3, parted by vertical
+// hairlines. Amounts are right-aligned and tabular.
+const CELL =
+  "px-4 py-[9px] text-left align-middle whitespace-nowrap @max-[820px]/work:px-[10px] [tr+tr>&]:border-border [tr+tr>&]:border-t [tbody+tbody>tr:first-child>&]:border-line-strong [tbody+tbody>tr:first-child>&]:border-t [tfoot_&]:border-line-strong [tfoot_&]:border-t";
+const HEAD = cn(CELL, "py-[10px] border-border border-b font-medium text-[12.5px] text-ink-3 [th+&]:border-l");
+const NUM = "num text-right";
+const TABLE = "w-full border-collapse tabular-nums [&_tbody_tr]:hover:bg-hover";
+/** A panel's title: a section title, as every panel's. */
+const TITLE = "m-0 font-semibold text-[15px] text-ink tracking-[-0.005em]";
+/** A panel's head: its title, and at its right what it says or offers. */
+const HEADER = "finance-head flex items-baseline justify-between gap-4 px-5 pt-[14px] pb-[10px]";
+
+function fromSheet(amount: string): Figure {
+  return { state: "known", amount, source: "budgetark" };
+}
+
+// No figure, and why: a dash for nothing there, a question mark for one that can't be read, as the chart marks it.
+function Dash({ why, mark = "–" }: { why: string; mark?: "–" | "?" }) {
+  return (
+    <span className="missing text-ink-3" title={why}>
+      <span aria-hidden="true">{mark}</span>
+      <span className="sr-only">{why}</span>
+    </span>
+  );
+}
+
+// A figure from the sheet in a table cell: whole kroner, a dash for a blank, or a question mark saying why it can't
+// be read. `blankIs` says what a blank means where it isn't a blank cell (a running total before anything is
+// recorded).
+function SheetAmount({
+  t,
+  lang,
+  value,
+  blankIs,
+  derived = false,
+}: {
+  t: DesktopUi;
+  lang: Lang;
+  value: SheetValue;
+  blankIs?: string | undefined;
+  /** A sum or a difference, not a cell: an error is one it rests on. */
+  derived?: boolean;
+}) {
+  switch (value.state) {
+    case "amount":
+      return <Amount t={t} lang={lang} figure={fromSheet(value.amount)} />;
+    case "blank":
+      return <Dash why={blankIs ?? t.finances.blank} />;
+    case "error":
+      return <Dash why={derived ? t.finances.errorDerived : t.finances.error} mark="?" />;
+    case "too-large":
+      return <Dash why={t.missing.overflow} mark="?" />;
+  }
+}
+
+type RowKind = "line" | "group" | "child" | "total";
+
+function CostRow({
+  t,
+  lang,
+  kind,
+  number,
+  name,
+  figures,
+  id,
+  drawId,
+  note,
+  action,
+}: {
+  t: DesktopUi;
+  lang: Lang;
+  kind: RowKind;
+  number?: string | null;
+  name: string;
+  figures: CostFigures;
+  /** A line's row: where Hvorfor (views/ending.tsx) leads, and the focus with it while it is there. */
+  id?: string;
+  /** What its meter is remembered by once drawn, where the row has no id: a group's block or the total, never its
+   * name, which is in the language shown. */
+  drawId?: string;
+  /** Under the name: when an edited line was edited, and whether the sheet has changed since. */
+  note?: ReactNode;
+  /** The last column, where the table has one: the line's Justér button, or nothing. */
+  action?: ReactNode | undefined;
+}) {
+  const over = isOver(figures);
+  const trimmed = name.trimEnd();
+  // Where the part of the name the over mark keeps to its line starts: the last word (or slash-part, ignoring trailing
+  // slashes so a name ending in "/" still keeps text beside the mark), or past a long one its last character
+  // (code-point safe), so the name still wraps wherever it must without orphaning the mark.
+  const withoutTrailingSlash = trimmed.replace(/[\s/]+$/, "");
+  const sep = Math.max(withoutTrailingSlash.lastIndexOf(" "), withoutTrailingSlash.lastIndexOf("/")) + 1;
+  const lastChar = trimmed.length - (Array.from(trimmed).at(-1)?.length ?? 0);
+  const lastWord = over ? (sep < trimmed.length && trimmed.length - sep <= 16 ? sep : Math.max(0, lastChar)) : trimmed.length;
+  const left = leftCell(figures);
+  // A block's or the whole sheet's sum is worked out, as "Tilbage" always is.
+  const summed = kind === "group" || kind === "total";
+  const budget = amountOf(figures.budget);
+  const spentKnown = figures.toDate.state === "amount" || figures.toDate.state === "blank";
+  return (
+    // Where Hvorfor leads, the row stops below the section bar and takes the 2px focus-ink outline inside it while it
+    // has the focus (a row clicked with the mouse never has it).
+    <tr
+      className={cn(
+        `cost-${kind}`,
+        summed && "[&>*]:font-semibold",
+        id && "scroll-mt-[64px] focus:outline-2 focus:outline-[var(--accent)] focus:outline-solid focus:-outline-offset-2",
+      )}
+      id={id}
+    >
+      <td className={cn(CELL, "line-number w-[1%] text-right text-ink-3")}>{number ?? ""}</td>
+      {/* The name whole, wrapping where the column is narrow rather than cut while the figures have room to spare (the
+          QA run of 2026-12-09); the over mark held to its last word, so it never floats off a wrapped name. A block's
+          lines indented under its heading. */}
+      <th scope="row" className={cn(CELL, "cost-name min-w-[200px] font-normal whitespace-normal", kind === "child" && "pl-[30px]!")}>
+        <span className="line-name [overflow-wrap:anywhere]" title={name}>
+          {trimmed.slice(0, lastWord)}
+          <span className="whitespace-nowrap">
+            {trimmed.slice(lastWord)}
+            {over ? (
+              <span className="ml-[7px] inline-flex align-[-2px] text-bad" title={t.finances.overBudget} aria-hidden="true">
+                <Icon name="over" size={14} />
+              </span>
+            ) : null}
+          </span>
+        </span>
+        {over ? (
+          <span className="over-mark">
+            <span className="sr-only">{`, ${t.finances.overBudget}`}</span>
+          </span>
+        ) : null}
+        {note}
+      </th>
+      <td className={cn(CELL, NUM)}>
+        {/* Edited in Omnie: said so, with the Budgetark's own figure under it. */}
+        {figures.sheetBudget === undefined ? (
+          <SheetAmount t={t} lang={lang} value={figures.budget} derived={summed} />
+        ) : (
+          <EditedAmount t={t} lang={lang} value={figures.budget} sheet={figures.sheetBudget} />
+        )}
+      </td>
+      <td className={cn(CELL, NUM)}>
+        <SheetAmount t={t} lang={lang} value={figures.toDate} derived={summed} />
+      </td>
+      <td className={cn(CELL, NUM)}>
+        {/* Past the budget, how far past, in words: never a negative amount under "Tilbage". */}
+        {"over" in left ? (
+          <span className="neg text-bad">
+            <Amount t={t} lang={lang} figure={fromSheet(left.over)} /> {t.bar.over}
+          </span>
+        ) : (
+          <SheetAmount t={t} lang={lang} value={left.value} derived />
+        )}
+      </td>
+      <td className={cn(CELL, METER_COL)}>
+        {budget === null || !spentKnown ? null : (
+          <Meter
+            lang={lang}
+            part={fromSheet(amountOf(figures.toDate) ?? "0")}
+            whole={fromSheet(budget)}
+            drawRole={`cost ${kind} ${drawId ?? id ?? `${number ?? ""} ${name}`}`}
+          />
+        )}
+      </td>
+      {action === undefined ? null : (
+        <td className={cn(CELL, "edit-col w-[1%] py-[5px] pl-1 text-right @max-[820px]/work:px-1")}>{action}</td>
+      )}
+    </tr>
+  );
+}
+
+/** Forbrug: a thin bar and the whole percent, the bar giving way where the work area is under 820px. */
+const METER_COL = "meter-col w-[22%] min-w-[150px] @max-[820px]/work:w-[1%] @max-[820px]/work:min-w-0";
+
+function groupName(t: DesktopUi, group: CostGroup): string {
+  return group.kind === "sheet" ? (group.label ?? t.finances.groups.other) : t.finances.groups[group.kind];
+}
+
+/** A project as its Budgetark names it now: what each edit is kept with. */
+function whoOf(row: ProjectRow): ProjectId {
+  return { project: row.plan?.number ?? row.number, projectName: row.plan?.name ?? row.name, file: row.plan?.file ?? "" };
+}
+
+function CostsPanel({
+  t,
+  lang,
+  finances,
+  row,
+  editing,
+}: {
+  t: DesktopUi;
+  lang: Lang;
+  finances: Finances;
+  row: ProjectRow;
+  /** Budget edits, where lines can be edited here (a project's page). */
+  editing?: BudgetEditing | undefined;
+}) {
+  const [showEmpty, setShowEmpty] = useState(false);
+  // The line being edited, by its row's id, and the line whose Justér button takes the focus once the editor is gone.
+  const [open, setOpen] = useState<string | null>(null);
+  const [refocus, setRefocus] = useState<string | null>(null);
+  useEffect(() => {
+    if (refocus === null || open !== null) return;
+    document.getElementById(`${refocus}-edit`)?.focus();
+    setRefocus(null);
+  }, [refocus, open]);
+  const project = row.plan?.number ?? row.number;
+  // The project as its Budgetark names it now, kept with each edit so another project taking the number is told apart.
+  const who = whoOf(row);
+  // A read of the edits that failed is tried again when the cost table is opened (a file moved aside since, say).
+  const problem = editing?.problem ?? null;
+  const retry = editing?.retry;
+  useEffect(() => {
+    if (problem !== null) retry?.();
+  }, [problem, retry]);
+  // Lines can be edited where the edits were read, and only those the sheet gives a figure and a name of their own.
+  const canEdit = capabilities.editing && editing?.ready === true && editing.problem === null;
+  const withActions = capabilities.editing && editing !== undefined;
+  const close = (id: string) => {
+    setOpen(null);
+    setRefocus(id);
+  };
+  // After Fortryd, the line's own Justér button: found by its number and name, wherever it is in the table.
+  const undone = (ref: LineRef) => {
+    finances.groups.forEach((g, gi) => {
+      g.lines.forEach((l, li) => {
+        if (l.number === ref.number && l.name === ref.name) setRefocus(costRowId(gi, li));
+      });
+    });
+  };
+  const lines = finances.groups.flatMap((g) => g.lines);
+  const empty = lines.filter((l) => emptyLine(l.figures)).length;
+  const counted = lines.length - empty;
+  const over = lines.filter((l) => isOver(l.figures)).length;
+  const unknown = lines.filter((l) => isUnknown(l.figures)).length;
+  // The sheet's own cost to date beside e-conomic's, when the list shows e-conomic's and the two differ.
+  const economic = row.costToDate.state === "known" && row.costToDate.source === "economic" ? row.costToDate.amount : null;
+  const sheet = row.plan?.costToDate ?? null;
+  const differs = economic !== null && sheet !== null && economic !== sheet;
+
+  return (
+    <Panel className="finance pt-1" aria-labelledby="costs-title">
+      <header className={HEADER}>
+        <h3 id="costs-title" className={TITLE}>
+          {t.finances.costsTitle}
+        </h3>
+        {/* How many lines are over budget (red, with the over icon), how many can't be read (amber, with the attention
+            icon), or that none is over, in Ink 3. */}
+        <p className="finance-summary m-0 flex flex-wrap justify-end gap-x-4 gap-y-1 text-[13px] text-ink-3 [&>span]:inline-flex [&>span]:items-center [&>span]:gap-[6px]">
+          {over > 0 ? (
+            <span className="neg text-bad">
+              <Icon name="over" size={15} />
+              {fill(counted === 1 ? t.finances.overLinesOne : t.finances.overLines, { count: over, total: counted })}
+            </span>
+          ) : null}
+          {unknown > 0 ? (
+            <span className="text-warn">
+              <Icon name="attention" size={15} />
+              {unknown === 1 ? t.finances.unreadableLine : fill(t.finances.unreadableLines, { count: unknown })}
+            </span>
+          ) : null}
+          {over === 0 && unknown === 0 ? t.finances.noneOver : null}
+        </p>
+      </header>
+      {/* Edits the sheet no longer has a place for, and what the last edit did, with Fortryd. */}
+      <UnplacedEdits t={t} lang={lang} who={who} unplaced={row.adjusted?.unplaced ?? []} editing={editing} />
+      {editing ? <EditStatus t={t} project={project} editing={editing} undone={undone} /> : null}
+      {/* The table scrolls inside its panel rather than widen the page; positioned, so the screen-reader text in its
+          cells (absolute) is clipped with them. */}
+      <div className="relative overflow-x-auto">
+        <table className={cn(TABLE, "costs")}>
+          <caption className="sr-only">{t.finances.costsTitle}</caption>
+          <thead>
+            <tr>
+              <th scope="col" className={cn(HEAD, "line-number w-[1%] text-right")}>
+                {t.columns.number}
+              </th>
+              <th scope="col" className={HEAD}>
+                {t.finances.costType}
+              </th>
+              <th scope="col" className={cn(HEAD, NUM)}>
+                {t.finances.budget}
+              </th>
+              <th scope="col" className={cn(HEAD, NUM)}>
+                {t.finances.spent}
+              </th>
+              <th scope="col" className={cn(HEAD, NUM)}>
+                {t.finances.left}
+              </th>
+              <th scope="col" className={cn(HEAD, METER_COL)}>
+                {t.finances.used}
+              </th>
+              {withActions ? (
+                <th scope="col" className={cn(HEAD, "edit-col w-[1%] pl-1 @max-[820px]/work:px-1")}>
+                  <span className="sr-only">{t.adjust.column}</span>
+                </th>
+              ) : null}
+            </tr>
+          </thead>
+          {finances.groups.map((group, i) => {
+            const shown = showEmpty ? group.lines : group.lines.filter((l) => !emptyLine(l.figures));
+            if (shown.length === 0) return null;
+            // A block of one line is just the line; a block of several is headed by its name and sum.
+            const headed = group.lines.length > 1;
+            return (
+              // biome-ignore lint/suspicious/noArrayIndexKey: blocks never reorder, and two can share a name
+              <tbody key={`${i}:${group.kind}:${group.label ?? ""}`}>
+                {headed ? (
+                  <CostRow
+                    t={t}
+                    lang={lang}
+                    kind="group"
+                    name={groupName(t, group)}
+                    drawId={`${i}:${group.kind}:${group.label ?? ""}`}
+                    figures={group.total}
+                    action={withActions ? null : undefined}
+                  />
+                ) : null}
+                {shown.map((line) => {
+                  const id = costRowId(i, group.lines.indexOf(line));
+                  const label = lineLabel(line);
+                  return (
+                    <Fragment key={id}>
+                      <CostRow
+                        t={t}
+                        lang={lang}
+                        kind={headed ? "child" : "line"}
+                        number={line.number}
+                        name={line.name}
+                        figures={line.figures}
+                        id={id}
+                        note={<EditedNote t={t} lang={lang} line={line} />}
+                        action={
+                          !withActions ? undefined : canEdit && editable(finances.groups, line) ? (
+                            <Button
+                              id={`${id}-edit`}
+                              type="button"
+                              variant="ghost"
+                              size="sm"
+                              className="edit-line h-7 rounded-[7px] px-2.5 font-normal text-[13px] text-ink-2 hover:bg-hover hover:text-ink dark:hover:bg-hover @max-[820px]/work:px-1"
+                              aria-expanded={open === id}
+                              aria-label={fill(t.adjust.editLabel, { line: label })}
+                              onClick={() => (open === id ? close(id) : setOpen(id))}
+                            >
+                              {t.adjust.edit}
+                            </Button>
+                          ) : null
+                        }
+                      />
+                      {open === id && editing ? (
+                        <EditForm t={t} lang={lang} who={who} line={line} editing={editing} colSpan={7} close={() => close(id)} />
+                      ) : null}
+                    </Fragment>
+                  );
+                })}
+              </tbody>
+            );
+          })}
+          <tfoot>
+            <CostRow
+              t={t}
+              lang={lang}
+              kind="total"
+              name={t.finances.total}
+              drawId="total"
+              figures={finances.total}
+              action={withActions ? null : undefined}
+            />
+          </tfoot>
+        </table>
+      </div>
+      <footer className={cn(PANEL_FOOT, "[&_p]:m-0 [&_p]:text-ink-3")}>
+        {empty > 0 ? (
+          <button type="button" className={LINK} aria-expanded={showEmpty} onClick={() => setShowEmpty((v) => !v)}>
+            {showEmpty ? t.finances.hideEmpty : empty === 1 ? t.finances.showEmptyOne : fill(t.finances.showEmpty, { count: empty })}
+          </button>
+        ) : null}
+        {finances.moreLines > 0 ? (
+          <p>{finances.moreLines === 1 ? t.finances.moreLinesOne : fill(t.finances.moreLines, { count: finances.moreLines })}</p>
+        ) : null}
+        {differs ? (
+          <p>
+            {fill(t.finances.sheetVsEconomic, { sheet: formatMoney(lang, sheet, "DKK"), economic: formatMoney(lang, economic, "DKK") })}
+          </p>
+        ) : null}
+        <p>{t.finances.costsNote}</p>
+      </footer>
+    </Panel>
+  );
+}
+
+// A figure in the readout: in kroner to the øre, or why there is none.
+function readoutAmount(t: DesktopUi, lang: Lang, value: SheetValue, derived = false): string {
+  switch (value.state) {
+    case "amount":
+      return formatMoney(lang, value.amount, "DKK");
+    case "blank":
+      return "–";
+    case "error":
+      return derived ? t.finances.errorDerived : t.finances.error;
+    case "too-large":
+      return t.missing.overflow;
+  }
+}
+
+/** A month's two bars sit either side of its middle, 2px apart: costs left, invoicing right. */
+const SIDE = { cost: "right-[calc(50%+1px)]", invoiced: "left-[calc(50%+1px)]" } as const;
+const LABEL = "min-w-0 overflow-x-clip overflow-y-visible text-ellipsis";
+
+function MonthChart({
+  t,
+  lang,
+  columns,
+  summed,
+  inset = "ml-[52px]",
+}: {
+  t: DesktopUi;
+  lang: Lang;
+  columns: readonly Column[];
+  summed: boolean;
+  /** The plot's left margin, which holds the amounts' labels: wider where it lines up with a timeline above it. */
+  inset?: string | undefined;
+}) {
+  // How wide a month is, so the labels under the bars are thinned to the room there is (lib/timeline.ts `spaced`): none
+  // collides with its neighbour and none is cut short (the QA run of 2026-12-09 found "Se…" at 900px).
+  const plot = useRef<HTMLUListElement>(null);
+  const [columnPx, setColumnPx] = useState(LABEL_ROOM);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: inset changes the plot's width before ResizeObserver fires, so re-measure synchronously
+  useLayoutEffect(() => {
+    const ul = plot.current;
+    if (!ul) return;
+    const measure = () => setColumnPx(ul.clientWidth / Math.max(1, columns.length));
+    measure();
+    const watch = new ResizeObserver(measure);
+    watch.observe(ul);
+    return () => watch.disconnect();
+  }, [columns.length, inset]);
+  const labels = spaced(columns, columnPx);
+  // Thinned, a kept label has empty columns either side, so a month's short name may run past its own column.
+  const roomy = columnPx < LABEL_ROOM;
+  const latest = columns.reduce((last, c, i) => (recorded(c.figures) ? i : last), -1);
+  // What the readout shows: the month pointed at or focused, else the last month that records anything.
+  const [active, setActive] = useState<number | null>(null);
+  // The one column the Tab key reaches; the arrow keys, Home and End move between columns (a roving tab stop),
+  // so the chart is one stop on the way through the page, not one per month.
+  const [stop, setStop] = useState(Math.max(latest, 0));
+  const refs = useRef<(HTMLLIElement | null)[]>([]);
+  // Months recorded only as errors, or zeros, still get an axis: their marks sit on its zero line.
+  const scale = scaleFor(columns.flatMap((c) => [Number(amountOf(c.figures.cost) ?? 0), Number(amountOf(c.figures.revenue) ?? 0)])) ?? {
+    top: 1,
+    bottom: 0,
+    ticks: [0],
+  };
+  const shownIndex = active ?? (latest >= 0 ? latest : null);
+  const shown = shownIndex === null ? undefined : columns[shownIndex];
+  const money = (value: SheetValue) => readoutAmount(t, lang, value, summed);
+  const running = (value: SheetValue) => readoutAmount(t, lang, value, true);
+  // Read again with fewer months, the tab stop stays on a column that is there.
+  const tabStop = Math.min(stop, columns.length - 1);
+  const move = (e: KeyboardEvent, i: number) => {
+    const keys: Readonly<Record<string, number>> = { ArrowLeft: i - 1, ArrowRight: i + 1, Home: 0, End: columns.length - 1 };
+    const to = keys[e.key];
+    if (to === undefined) return;
+    e.preventDefault();
+    const next = Math.min(Math.max(to, 0), columns.length - 1);
+    setStop(next);
+    refs.current[next]?.focus();
+  };
+
+  return (
+    <figure className="m-0 px-5 pb-[6px]">
+      {/* The two series in their own colours, the one exception to colour meaning status. */}
+      <ChartKey
+        as="figcaption"
+        keys={[
+          ["size-[10px] bg-series-cost forced-colors:forced-color-adjust-none forced-colors:bg-[CanvasText]", t.finances.cost],
+          [
+            "size-[10px] bg-series-invoiced forced-colors:forced-color-adjust-none forced-colors:border forced-colors:border-[CanvasText] forced-colors:bg-[Highlight]",
+            t.finances.invoiced,
+          ],
+        ]}
+      />
+      {/* Each column's spoken label already says its month and figures, so the readout isn't announced too. */}
+      <p className="readout mt-[10px] mb-[14px] flex min-h-[21px] flex-wrap gap-x-4 gap-y-1 text-[13px] tabular-nums" aria-hidden="true">
+        {shown ? (
+          <>
+            <span className="readout-month font-semibold">{shown.current ? `${shown.name} · ${t.finances.thisMonth}` : shown.name}</span>
+            <span>
+              {t.finances.cost} {money(shown.figures.cost)}
+            </span>
+            <span>
+              {t.finances.invoiced} {money(shown.figures.revenue)}
+            </span>
+            {shown.reached ? (
+              <>
+                <span className="text-ink-3">
+                  {t.finances.costSoFar} {running(shown.running.cost)}
+                </span>
+                <span className="text-ink-3">
+                  {t.finances.invoicedSoFar} {running(shown.running.revenue)}
+                </span>
+              </>
+            ) : null}
+          </>
+        ) : null}
+      </p>
+      {/* The plot: dashed hairlines at round amounts, labelled compactly in Ink 3 to their left, over a solid zero line;
+          34px under it for the months' names. */}
+      <div className={cn("relative h-[220px]", inset)}>
+        <div className="gridlines absolute inset-x-0 top-0 bottom-[34px]" aria-hidden="true">
+          {scale.ticks.map((tick) => (
+            <div
+              key={tick}
+              className={cn("absolute inset-x-0 border-t", tick === 0 ? "border-line-strong" : "border-border border-dashed")}
+              style={{ bottom: `${position(scale, tick) * 100}%` }}
+            >
+              <span className="absolute top-[-8px] right-[calc(100%+10px)] whitespace-nowrap text-[11.5px] text-ink-3 tabular-nums">
+                {axisAmount(lang, tick)}
+              </span>
+            </div>
+          ))}
+        </div>
+        <ul ref={plot} className="absolute inset-0 m-0 flex list-none p-0" aria-label={t.finances.chart}>
+          {columns.map((c, i) => {
+            const cost = bar(scale, Number(amountOf(c.figures.cost) ?? 0));
+            const invoiced = bar(scale, Number(amountOf(c.figures.revenue) ?? 0));
+            const below = (v: SheetValue) => amountOf(v)?.startsWith("-") ?? false;
+            const unknown = (v: SheetValue) => v.state === "error" || v.state === "too-large";
+            const label = fill(t.finances.columnLabel, {
+              month: c.current ? `${c.name}, ${t.finances.thisMonth}` : c.name,
+              cost: money(c.figures.cost),
+              invoiced: money(c.figures.revenue),
+            });
+            return (
+              <li
+                key={c.key}
+                ref={(el) => {
+                  refs.current[i] = el;
+                }}
+                // A column is focusable so the keyboard reaches its readout, as the pointer does: one at a time.
+                tabIndex={i === tabStop ? 0 : -1}
+                // A month: washed while pointed at or focused; the keyboard's ring drawn inside it (an outline with
+                // forced colours, where shadows vanish).
+                className={cn(
+                  "column relative flex min-w-0 flex-1 basis-0 flex-col rounded-[6px] focus-visible:outline-hidden hover:bg-hover focus-visible:shadow-[inset_0_0_0_2px_var(--accent)]",
+                  "forced-colors:focus-visible:outline-2 forced-colors:focus-visible:outline-[CanvasText] forced-colors:focus-visible:outline-solid forced-colors:focus-visible:-outline-offset-2",
+                  active === i && "active bg-hover",
+                  c.current && "current",
+                )}
+                aria-label={
+                  c.reached
+                    ? fill(t.finances.columnRunning, { label, cost: running(c.running.cost), invoiced: running(c.running.revenue) })
+                    : label
+                }
+                aria-current={c.current ? "date" : undefined}
+                onPointerEnter={() => setActive(i)}
+                onPointerLeave={() => setActive((a) => (a === i ? null : a))}
+                onFocus={() => {
+                  setActive(i);
+                  setStop(i);
+                }}
+                onBlur={() => setActive((a) => (a === i ? null : a))}
+                onKeyDown={(e) => move(e, i)}
+              >
+                <span className="bars relative block flex-1" aria-hidden="true">
+                  {/* A figure that can't be read is marked in its own place, so the month doesn't look empty. */}
+                  {(["cost", "invoiced"] as const).map((series) => {
+                    const value = series === "cost" ? c.figures.cost : c.figures.revenue;
+                    const drawn = series === "cost" ? cost : invoiced;
+                    return unknown(value) ? (
+                      <span
+                        key={series}
+                        className={cn(
+                          "bar-unknown absolute h-[18px] w-[min(34%,14px)] min-w-[10px] rounded-[3px] border border-warn border-dashed text-center text-[10.5px] text-warn leading-[16px]",
+                          series,
+                          SIDE[series],
+                        )}
+                        style={{ bottom: `${position(scale, 0) * 100}%` }}
+                      >
+                        ?
+                      </span>
+                    ) : (
+                      <span
+                        key={series}
+                        className={cn(
+                          "bar absolute w-[min(34%,14px)]",
+                          series,
+                          SIDE[series],
+                          series === "cost"
+                            ? "bg-series-cost forced-colors:forced-color-adjust-none forced-colors:bg-[CanvasText]"
+                            : cn(
+                                "bg-series-invoiced forced-colors:forced-color-adjust-none forced-colors:bg-[Highlight]",
+                                drawn.size > 0 && "forced-colors:border forced-colors:border-[CanvasText]",
+                              ),
+                          below(value) ? "below rounded-b-[3px]" : "rounded-t-[3px]",
+                        )}
+                        style={{ bottom: `${drawn.from * 100}%`, height: `${drawn.size * 100}%` }}
+                      />
+                    );
+                  })}
+                </span>
+                {/* Its short name, and the year under the first month and each January; this month in ink and bold. A
+                    label never runs into its neighbour's: past its column's width it is cut short across, with an
+                    ellipsis, but never cut down (with WCAG text spacing its letters run below its 34px rather than lose
+                    their feet). */}
+                <span
+                  className="column-label grid h-[34px] whitespace-nowrap pt-[6px] text-center text-[11.5px] text-ink-3 leading-[1.25]"
+                  aria-hidden="true"
+                >
+                  <span
+                    className={cn(
+                      LABEL,
+                      "month-short",
+                      c.current && "font-semibold text-ink",
+                      roomy && (labels[i]?.short.length ?? 0) <= 5 && "overflow-x-visible",
+                    )}
+                  >
+                    {labels[i]?.short || " "}
+                  </span>
+                  {/* A year with no year beside it may run on past a narrow column rather than be cut to "2…", kept
+                      centred under its month name. */}
+                  <span className={cn(LABEL, "month-year", labels[i]?.year && columnPx < YEAR_ROOM && "overflow-x-visible")}>
+                    {labels[i]?.year ?? " "}
+                  </span>
+                </span>
+              </li>
+            );
+          })}
+        </ul>
+      </div>
+    </figure>
+  );
+}
+
+/** What a panel of summed months says in place of a project's words: each figure is a sum of sheets, not a cell. */
+export interface Summed {
+  /** Its heading, a section of the page (h2) rather than of a project's Økonomi (h3). */
+  readonly title: string;
+  /** What the months are, in place of "Fra Budgetarket …". */
+  readonly notes: readonly string[];
+  /** What a month with nothing in it means. */
+  readonly blank: string;
+  /** What is said when no month records anything. */
+  readonly empty: string;
+  /** The chart's months, where they are laid on a wider span than the figures' own (Tidslinje's, so the two line up). */
+  readonly chart?: Finances | undefined;
+  /** The chart's left margin, where it lines up with a timeline above it. */
+  readonly inset?: string | undefined;
+}
+
+/** Month by month: a project's, or the portfolio's added up. */
+export function MonthsPanel({ t, lang, finances, summed }: { t: DesktopUi; lang: Lang; finances: Finances; summed?: Summed }) {
+  const [asTable, setAsTable] = useState(false);
+  const titleId = useId();
+  const title = summed?.title ?? t.finances.monthsTitle;
+  const Heading = summed ? "h2" : "h3";
+  const columns = columnsOf(finances, lang, currentMonth(new Date()), t.finances);
+  const anything = columns.some((c) => recorded(c.figures));
+  const disagree = monthsAgainstLines(finances, columns);
+
+  return (
+    <Panel className="finance pt-1" aria-labelledby={titleId}>
+      <header className={HEADER}>
+        <Heading id={titleId} className={TITLE}>
+          {title}
+        </Heading>
+        {anything ? (
+          <button type="button" className={LINK} onClick={() => setAsTable((v) => !v)}>
+            {asTable ? t.finances.showChart : t.finances.showTable}
+          </button>
+        ) : null}
+      </header>
+      {!anything ? (
+        <p className="m-0 px-5 pt-[2px] pb-4 text-ink-3">{summed?.empty ?? t.finances.noMonths}</p>
+      ) : asTable ? (
+        <div className="relative overflow-x-auto">
+          <table className={cn(TABLE, "months")}>
+            <caption className="sr-only">{title}</caption>
+            <thead>
+              <tr>
+                <th scope="col" className={HEAD}>
+                  {t.finances.month}
+                </th>
+                <th scope="col" className={cn(HEAD, NUM)}>
+                  {t.finances.cost}
+                </th>
+                <th scope="col" className={cn(HEAD, NUM)}>
+                  {t.finances.invoiced}
+                </th>
+                <th scope="col" className={cn(HEAD, NUM)}>
+                  {t.finances.costSoFar}
+                </th>
+                <th scope="col" className={cn(HEAD, NUM)}>
+                  {t.finances.invoicedSoFar}
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {columns.map((c) => (
+                // This month's name in bold.
+                <tr key={c.key} aria-current={c.current ? "date" : undefined}>
+                  <th scope="row" className={cn(CELL, "min-w-[200px]", c.current ? "font-semibold" : "font-normal")}>
+                    {c.name}
+                  </th>
+                  <td className={cn(CELL, NUM)}>
+                    <SheetAmount t={t} lang={lang} value={c.figures.cost} blankIs={summed?.blank} derived={summed !== undefined} />
+                  </td>
+                  <td className={cn(CELL, NUM)}>
+                    <SheetAmount t={t} lang={lang} value={c.figures.revenue} blankIs={summed?.blank} derived={summed !== undefined} />
+                  </td>
+                  <td className={cn(CELL, NUM)}>
+                    <SheetAmount t={t} lang={lang} value={c.running.cost} blankIs={t.finances.nothingYet} derived />
+                  </td>
+                  <td className={cn(CELL, NUM)}>
+                    <SheetAmount t={t} lang={lang} value={c.running.revenue} blankIs={t.finances.nothingYet} derived />
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : (
+        <MonthChart
+          t={t}
+          lang={lang}
+          columns={summed?.chart ? columnsOf(summed.chart, lang, currentMonth(new Date()), t.finances) : columns}
+          summed={summed !== undefined}
+          inset={summed?.inset}
+        />
+      )}
+      <footer className={cn(PANEL_FOOT, "[&_p]:m-0 [&_p]:text-ink-3")}>
+        {disagree ? (
+          <p>
+            {fill(t.finances.monthsVsLines, {
+              months: formatMoney(lang, disagree.months, "DKK"),
+              lines: formatMoney(lang, disagree.lines, "DKK"),
+            })}
+          </p>
+        ) : null}
+        {finances.moreMonths > 0 ? (
+          <p>{finances.moreMonths === 1 ? t.finances.moreMonthsOne : fill(t.finances.moreMonths, { count: finances.moreMonths })}</p>
+        ) : null}
+        {(summed?.notes ?? [t.finances.monthsNote]).map((note) => (
+          <p key={note}>{note}</p>
+        ))}
+      </footer>
+    </Panel>
+  );
+}
+
+/** Økonomi: a Budgetark's costs by type and its months. Nothing without a Budgetark. */
+export function FinancesSection({
+  t,
+  lang,
+  row,
+  editing,
+  economicInvoiced,
+}: {
+  t: DesktopUi;
+  lang: Lang;
+  row: ProjectRow;
+  /** Budget edits: a cost line's revised budget can be set here. */
+  editing?: BudgetEditing | undefined;
+  /** What e-conomic says is invoiced, which the export sets beside the payment plan's (DESK-075). */
+  economicInvoiced?: EconomicInvoiced | undefined;
+}) {
+  const finances = row.plan?.finances;
+  if (!finances) return null;
+  return (
+    // A panel never grows past the page to fit its table: the table scrolls inside it.
+    <section className="finances grid grid-cols-[minmax(0,1fr)] gap-4" aria-labelledby="finances-title">
+      {/* The section's title over its panels, the export at its right, the quiet button a size under a page's. */}
+      <header className="finances-head mt-8 mb-[-4px] flex flex-wrap items-end justify-between gap-4">
+        <h2 id="finances-title" className="section-title m-0 scroll-mt-[64px] font-semibold text-[15px] text-ink tracking-[-0.005em]">
+          {t.finances.title}
+        </h2>
+        {/* Something to export: its lines and months, or, where the sheet holds too much text for them, the changes
+            still to be signed it does carry. */}
+        {finances.leftOut && (row.plan?.unsigned?.changes?.length ?? 0) === 0 ? null : (
+          <ExportButton
+            size="sm"
+            t={t}
+            lang={lang}
+            words={() => [t.export.finances, row.number, row.name]}
+            report={() => financesReport(t, lang, row, finances, currentMonth(new Date()), economicInvoiced)}
+          />
+        )}
+      </header>
+      {finances.leftOut ? (
+        <Panel as="div" className="py-4">
+          <p className="m-0 mb-3 px-5 text-ink-3">{t.finances.leftOut}</p>
+          {/* Edits on a sheet whose lines aren't shown: said, never dropped unseen. */}
+          <UnplacedEdits t={t} lang={lang} who={whoOf(row)} unplaced={row.adjusted?.unplaced ?? []} editing={editing} />
+        </Panel>
+      ) : (
+        <>
+          {finances.groups.length > 0 ? (
+            <CostsPanel t={t} lang={lang} finances={finances} row={row} editing={editing} />
+          ) : (row.adjusted?.unplaced.length ?? 0) > 0 ? (
+            <Panel as="div" className="pt-4">
+              <UnplacedEdits t={t} lang={lang} who={whoOf(row)} unplaced={row.adjusted?.unplaced ?? []} editing={editing} />
+            </Panel>
+          ) : null}
+          <MonthsPanel t={t} lang={lang} finances={finances} />
+        </>
+      )}
+    </section>
+  );
+}

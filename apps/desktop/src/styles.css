@@ -1,0 +1,70 @@
+/* The charts' geometry, loaded into the cascade layer "charts" by index.css, under the components and the utilities.
+   What is left of the old views' stylesheet (milestone 3 of the redesign, DESK-060, retired the rest): only what the
+   two week- and month-grids work out from custom properties each render sets, which a utility can't name once for
+   every row. Everything else about every view, these two included (colours, type, spacing, focus, the month chart
+   whole), is written in its markup with Tailwind on the tokens. Each rule says why it is here. */
+
+/* Tidslinje's geometry, worked out from what each render sets: --months (how many months are shown) and --now (this
+   month's column). The names are 260px (190px where the work area is under 820px) and pinned while the months scroll
+   under them, each month at least 26px; this month's line runs down every row at its column's middle. Everything
+   else about the timeline is in its markup. */
+.tl-body {
+  --name-w: 260px;
+  position: relative;
+  min-width: calc(var(--name-w) + var(--months) * 26px);
+}
+@container work (width < 820px) {
+  .tl-body {
+    --name-w: 190px;
+  }
+}
+.tl-head,
+.tl-row {
+  display: grid;
+  grid-template-columns: var(--name-w) minmax(0, 1fr);
+}
+.tl-months,
+.tl-track {
+  display: grid;
+  grid-template-columns: repeat(var(--months), minmax(0, 1fr));
+}
+.tl-now {
+  left: calc(var(--name-w) + (100% - var(--name-w)) * (var(--now) + 0.5) / var(--months));
+}
+
+/* Bemanding's geometry, worked out from what each render sets: --weeks (how many are shown) and, per person, --lanes
+   (how many lines their overlapping plans take, each 28px). The names are 200px and a week at least 56px (168px and
+   52px where the work area is under 820px); the view reads both (--name-w, --week-min) and shows only the weeks that
+   fit, so none is hidden past the edge: eight at a 900px window with or without a vertical scrollbar, each week's money
+   still fitting. Who is free and the money per week sit on the same columns. Everything else about the plan is in its
+   markup. */
+.crew-body {
+  --name-w: 200px;
+  --week-min: 56px;
+  position: relative;
+  min-width: calc(var(--name-w) + var(--weeks) * var(--week-min));
+}
+@container work (width < 820px) {
+  .crew-body {
+    --name-w: 168px;
+    --week-min: 52px;
+  }
+}
+.crew-head,
+.crew-row {
+  display: grid;
+  grid-template-columns: var(--name-w) minmax(0, 1fr);
+}
+.crew-weeks,
+.crew-track {
+  display: grid;
+  grid-template-columns: repeat(var(--weeks), minmax(0, 1fr));
+}
+.crew-track {
+  grid-template-rows: repeat(var(--lanes), 28px);
+}
+.crew-free,
+.crew-cash {
+  display: grid;
+  grid-template-columns: var(--name-w) repeat(var(--weeks), minmax(0, 1fr));
+}
