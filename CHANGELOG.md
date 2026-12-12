@@ -6,6 +6,20 @@ repository on GitHub starts its own numbering.
 
 ## Unreleased
 
+- **The portal's sign-in Worker, running locally (ADR-0009 W3, ID-001):** `apps/portal` is a Cloudflare Worker that serves
+  the built web app only to a signed-in session and owns sign-in with passkeys (WebAuthn: discoverable credentials, user
+  verification required, no attestation). Organizations and their first administrator are made by
+  `bun run portal:bootstrap`, which prints a one-time invitation link; after that an organization administrator invites
+  by link (one address, one role, single-use, 72 hours, only the token's hash stored) and starts a recovery, which on
+  completion revokes the person's sessions and passkeys. An organization that has two administrators keeps two. The session
+  is a `__Host-` cookie holding 256 random bits (only its SHA-256 is stored), 12 hours idle, 7 days absolute, with a new ID at
+  sign-in, organization switch and credential or role change; removing a membership or suspending a person deletes their
+  sessions in the same transaction; "sign out everywhere" exists. Writes need the portal's own `Origin`; there is no CORS.
+  Rate limits are kept in D1. Every response carries the CSP of `web-csp.ts`, HSTS and the other headers of ADR-0009 decision
+  7. It runs under `wrangler dev --local` with D1 in local mode and is not deployed; no email is sent (the administrator
+  is shown the link once, COMP-001), and Microsoft sign-in (W4) and the Connect pass-through (W5) are not part of it. The web
+  app itself is unchanged: `GET /api/session` tells it who is signed in, and a "Log ud" button comes later.
+  `bun run portal:test` and `bun run portal:e2e` run its tests; the desktop is unchanged.
 - **Budget edits, phases and Bemanding in the web build (ADR-0009 W2b):** in Chromium, WebKit and Firefox the web build
   now has what the desktop keeps in files of its own: a line's revised budget ("Justeret i Omnie"), a project's phase
   with Fortryd and the list's phase filter, and the crew plan. They follow exactly the desktop's rules, because the rules
