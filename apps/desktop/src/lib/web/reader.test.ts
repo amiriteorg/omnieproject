@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Plan } from "../ipc.ts";
-import { type Glue, WasmReader } from "./reader.ts";
+import { type ExportGlue, type Glue, WasmReader } from "./reader.ts";
 
 // A glue that stands in for the module, and throws on a chosen file the way wasm does on a Rust panic: a
 // WebAssembly.RuntimeError. A trapped instance is unusable, so every later call into it throws too: a reader that
@@ -134,5 +134,59 @@ describe("a trap in the WebAssembly", () => {
   it("in the portfolio rejects an answer that isn't the rows and totals", async () => {
     const reader = new WasmReader(async () => ({ read_budgetark: () => "{}", portfolio: () => '{"error":"invalid-plans"}' }));
     await expect(reader.portfolio([])).rejects.toBe("folder-read-failed");
+  });
+});
+
+describe("an export's workbook", () => {
+  // A module whose `write_workbook` answers with bytes, throws a code as a string (an answer, as wasm-bindgen throws a
+  // Rust `Err(String)`), or traps.
+  function writer() {
+    const made: { trapped: boolean }[] = [];
+    const load = async (): Promise<Glue & ExportGlue> => {
+      const instance = { trapped: false };
+      made.push(instance);
+      return {
+        read_budgetark: () => "{}",
+        portfolio: () => "{}",
+        write_workbook(json) {
+          if (instance.trapped) throw new RangeError("a trapped instance was called again");
+          if (json.includes("trap")) {
+            instance.trapped = true;
+            throw new WebAssembly.RuntimeError("unreachable");
+          }
+          if (json.includes("big")) throw "export-too-large";
+          if (json.includes("odd")) throw "something-else";
+          return new Uint8Array([0x50, 0x4b, 3, 4]);
+        },
+      };
+    };
+    return { made, load };
+  }
+
+  it("gives the bytes the module writes", async () => {
+    const reader = new WasmReader(writer().load);
+    expect(await reader.workbook('{"sheets":[]}')).toEqual(new Uint8Array([0x50, 0x4b, 3, 4]));
+  });
+
+  it("rejects with the module's code, keeping the instance: a code is an answer, not a trap", async () => {
+    const { made, load } = writer();
+    const reader = new WasmReader(load);
+    await expect(reader.workbook('"big"')).rejects.toBe("export-too-large");
+    expect(reader.traps).toBe(0);
+    expect(await reader.workbook("{}")).toBeInstanceOf(Uint8Array);
+    expect(made).toHaveLength(1);
+  });
+
+  it("never passes on a code the desktop doesn't answer with", async () => {
+    await expect(new WasmReader(writer().load).workbook('"odd"')).rejects.toBe("unexpected");
+  });
+
+  it("answers a trap as export-not-saved, and writes the next on a new instance", async () => {
+    const { made, load } = writer();
+    const reader = new WasmReader(load);
+    await expect(reader.workbook('"trap"')).rejects.toBe("export-not-saved");
+    expect(reader.traps).toBe(1);
+    expect(await reader.workbook("{}")).toBeInstanceOf(Uint8Array);
+    expect(made).toHaveLength(2);
   });
 });

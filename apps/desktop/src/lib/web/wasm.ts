@@ -2,10 +2,10 @@
 // screen. Each call makes an instance: the first the first time, a new one after the reader (reader.ts) has dropped one
 // that trapped.
 
-import type { Glue, RecordsGlue } from "./reader.ts";
+import type { ExportGlue, Glue, RecordsGlue } from "./reader.ts";
 
-/** What the module exports: the reader's functions and the person's own records'. */
-export type Exports = Glue & RecordsGlue;
+/** What the module exports: the reader's functions, the person's own records' and the export's workbook writer. */
+export type Exports = Glue & RecordsGlue & ExportGlue;
 
 let started = false;
 

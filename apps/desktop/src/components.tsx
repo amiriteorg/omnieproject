@@ -439,7 +439,12 @@ function ExportMenu({
   const [openAt, setOpenAt] = useState<number | null>(null);
   const open = openAt !== null;
   const setOpen = (on: boolean) => setOpenAt(on ? 0 : null);
-  const [said, setSaid] = useState<{ readonly ok: boolean; readonly text: string; readonly path?: string } | null>(null);
+  const [said, setSaid] = useState<{
+    readonly ok: boolean;
+    readonly text: string;
+    readonly path?: string;
+    readonly template?: string;
+  } | null>(null);
   const holder = useRef<HTMLSpanElement>(null);
   const button = useRef<HTMLButtonElement>(null);
   const items = useRef<(HTMLButtonElement | null)[]>([]);
@@ -478,7 +483,13 @@ function ExportMenu({
       const name = exportName(words(), new Date(), kind);
       const built = await report();
       const saved = kind === "csv" ? await api.saveExport(name, reportCsv(built, lang)) : await api.saveWorkbook(name, reportBook(built));
-      if (saved) setSaid({ ok: true, text: fill(t.export.saved, { name: saved }), path: saved });
+      // A download (the web build without a save dialog) is the browser's to name and place: said as one, not as saved.
+      if (typeof saved === "string")
+        setSaid({ ok: true, text: fill(t.export.saved, { name: saved }), path: saved, template: t.export.saved });
+      else if (saved) {
+        const { downloaded } = saved;
+        setSaid({ ok: true, text: fill(t.export.downloaded, { name: downloaded }), path: downloaded, template: t.export.downloaded });
+      }
     } catch (error) {
       setSaid({ ok: false, text: errorText(t, errorCode(error)) });
     } finally {
@@ -575,7 +586,7 @@ function ExportMenu({
         )}
         title={said?.text}
       >
-        {said?.ok && said.path ? <SavedAs template={t.export.saved} path={said.path} /> : (said?.text ?? "")}
+        {said?.ok && said.path ? <SavedAs template={said.template ?? t.export.saved} path={said.path} /> : (said?.text ?? "")}
       </span>
     </span>
   );
