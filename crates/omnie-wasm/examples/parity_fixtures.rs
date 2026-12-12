@@ -8,6 +8,8 @@
 //!
 //! Usage: `cargo run -p omnie-wasm --example parity_fixtures -- <empty output directory>`
 
+#[path = "../tests/common/book_cases.rs"]
+mod book_cases;
 #[path = "../tests/common/mod.rs"]
 mod common;
 #[path = "../tests/common/local_cases.rs"]
@@ -79,6 +81,22 @@ fn main() -> Result<(), Box<dyn Error>> {
             })
         })
         .collect();
+    // The workbook export: each book's JSON, and the bytes (or the code) the native writer gives for it.
+    let mut books = Vec::new();
+    for (i, case) in book_cases::cases().iter().enumerate() {
+        fs::write(dir.join(format!("book{i}.json")), &case.json)?;
+        // Written natively by the same function the wasm build exports, so the bytes are what the desktop's writer gives.
+        let expected = match (&case.want, omnie_wasm::write_workbook_bytes(&case.json)) {
+            (book_cases::Want::Bytes, Ok(bytes)) => {
+                fs::write(dir.join(format!("book{i}.xlsx")), bytes)?;
+                json!({ "bytes": true })
+            }
+            (book_cases::Want::Code(want), Err(code)) if *want == code => json!({ "error": code }),
+            _ => return Err(format!("book case {} did not answer as expected natively", case.name).into()),
+        };
+        books.push(json!({ "id": i, "name": case.name, "expected": expected }));
+    }
+    fs::write(dir.join("books.json"), serde_json::to_string(&books)?)?;
     fs::write(dir.join("local.cases.json"), serde_json::to_string(&local)?)?;
     Ok(())
 }

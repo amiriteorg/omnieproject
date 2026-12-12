@@ -11,6 +11,7 @@ use omnie_core::contract::Currency;
 use omnie_core::overview::{Plan, ProjectRow, Totals, portfolio as build_portfolio, totals};
 use omnie_files::limits;
 use omnie_files::plan::{FileCode, plan_from_bytes};
+use omnie_files::xlsx_write::{Book, WriteError, write_xlsx};
 use serde::Serialize;
 
 /// Budgetark figures are in Danish kroner: the same constant the desktop uses (apps/desktop/src-tauri/src/commands.rs;
@@ -74,6 +75,26 @@ pub fn portfolio_json(plans_json: &str) -> String {
         .unwrap_or_else(|_| r#"{"error":"invalid-plans"}"#.to_owned())
 }
 
+/// The most an export may hold: what the desktop's `save_workbook` allows (apps/desktop/src-tauri/src/export.rs).
+const EXPORT_MAX_BYTES: usize = 16 * 1024 * 1024;
+
+/// Writes an Excel workbook from the `Book` the page sends `save_workbook`, as JSON: the bytes of the `.xlsx` file, or
+/// the code the desktop answers with: `invalid-request` (a book that isn't a `Book`, or can't be written from),
+/// `export-too-large` and `export-not-saved`. The bytes are `omnie_files::xlsx_write::write_xlsx`'s, which are the
+/// same for the same book (every entry is dated 1980-01-01), natively and here.
+pub fn write_workbook_bytes(book_json: &str) -> Result<Vec<u8>, &'static str> {
+    let book: Book = serde_json::from_str(book_json).map_err(|_| "invalid-request")?;
+    let bytes = write_xlsx(&book).map_err(|e| match e {
+        WriteError::TooLarge => "export-too-large",
+        WriteError::Archive => "export-not-saved",
+        _ => "invalid-request",
+    })?;
+    if bytes.len() > EXPORT_MAX_BYTES {
+        return Err("export-too-large");
+    }
+    Ok(bytes)
+}
+
 fn answer_json(answer: &Answer) -> String {
     serde_json::to_string(answer).unwrap_or_else(|_| r#"{"error":"unreadable"}"#.to_owned())
 }
@@ -97,6 +118,14 @@ mod bindings {
     pub fn portfolio(plans_json: &str) -> String {
         super::portfolio_json(plans_json)
     }
+
+    /// Writes the `.xlsx` file for a `Book` (the JSON the page sends `save_workbook`): its bytes, or a thrown string,
+    /// the code the desktop answers with (`invalid-request`, `export-too-large`, `export-not-saved`). A thrown string
+    /// is an answer, not a trap: the instance is still usable.
+    #[wasm_bindgen]
+    pub fn write_workbook(book_json: &str) -> Result<Vec<u8>, String> {
+        super::write_workbook_bytes(book_json).map_err(str::to_owned)
+    }
 }
 
-pub use bindings::{portfolio, read_budgetark};
+pub use bindings::{portfolio, read_budgetark, write_workbook};

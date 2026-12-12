@@ -29,7 +29,7 @@ const instantiate = () => {
   delete require.cache[glue];
   return require(glue);
 };
-let { read_budgetark: readBudgetark, portfolio } = instantiate();
+let { read_budgetark: readBudgetark, portfolio, write_workbook: writeWorkbook } = instantiate();
 
 const canonical = (json) =>
   JSON.stringify(JSON.parse(json), (_key, value) =>
@@ -82,7 +82,7 @@ for (const { id, kind, file } of manifest) {
     failures.push(
       `${kind} case ${id} "${file}": wasm trapped (${e?.constructor?.name}: ${e?.message}); native answered ${expected.slice(0, 80)}`,
     );
-    ({ read_budgetark: readBudgetark, portfolio } = instantiate()); // the instance that trapped is unusable
+    ({ read_budgetark: readBudgetark, portfolio, write_workbook: writeWorkbook } = instantiate()); // the instance that trapped is unusable
     continue;
   }
   if (actual.startsWith('{"ok"')) {
@@ -121,7 +121,7 @@ for (const { id, kind, file } of manifest) {
   } catch (e) {
     traps += 1;
     failures.push(`portfolio: wasm trapped (${e?.constructor?.name}: ${e?.message})`);
-    ({ read_budgetark: readBudgetark, portfolio } = instantiate());
+    ({ read_budgetark: readBudgetark, portfolio, write_workbook: writeWorkbook } = instantiate());
   }
   if (actual !== "") {
     const rows = JSON.parse(expected).projects.length;
@@ -214,6 +214,41 @@ let localChecked = 0;
     failures.push(`local: too few cases (${cases.length}; ${answeredOk} ok, ${answeredError} errors)`);
   }
 }
+// The workbook export: each book through the wasm build's `write_workbook` must give the bytes the native writer gave, or
+// throw the same code as a string (an answer, not a trap: the instance goes on). A trap fails the case.
+let bookBytes = 0;
+let bookCodes = 0;
+{
+  const books = JSON.parse(readFileSync(join(fixturesDir, "books.json"), "utf8"));
+  for (const { id, name, expected } of books) {
+    const json = readFileSync(join(fixturesDir, `book${id}.json`), "utf8");
+    let got;
+    try {
+      got = { bytes: writeWorkbook(json) };
+    } catch (e) {
+      if (typeof e === "string") {
+        got = { code: e };
+      } else {
+        traps += 1;
+        failures.push(`book case ${id} "${name}": wasm trapped (${e?.constructor?.name}: ${e?.message})`);
+        ({ read_budgetark: readBudgetark, portfolio, write_workbook: writeWorkbook } = instantiate());
+        continue;
+      }
+    }
+    if (expected.bytes) {
+      const want = readFileSync(join(fixturesDir, `book${id}.xlsx`));
+      if (!got.bytes) failures.push(`book case ${id} "${name}": wasm threw ${got.code}; native wrote ${want.length} bytes`);
+      else if (Buffer.compare(Buffer.from(got.bytes), want) !== 0)
+        failures.push(`book case ${id} "${name}": native and wasm bytes differ (${want.length} vs ${got.bytes.length})`);
+      else bookBytes += 1;
+    } else if (got.code !== expected.error) {
+      failures.push(`book case ${id} "${name}": native code ${expected.error}; wasm ${got.code ?? `${got.bytes.length} bytes`}`);
+    } else {
+      bookCodes += 1;
+    }
+  }
+  if (bookBytes < 3 || bookCodes < 5) failures.push(`books: too few cases (${bookBytes} byte-identical, ${bookCodes} codes)`);
+}
 const ok = (kind) => counts[kind] ?? 0;
 if (ok("workbook") < 3 || ok("bad") < 2 || okAnswers < 3 || ok("mangled") < 30 || ok("too-large") < 1) {
   failures.push(`too few cases: ${JSON.stringify(counts)}, ${okAnswers} ok answers`);
@@ -224,7 +259,7 @@ if (unread.length > 0) failures.push(`no workbook read in: ${unread.join(", ")} 
 if (numberCount === 0) failures.push("no JSON numbers were found to check: the number scan is broken");
 for (const f of failures) console.error(`FAIL ${f}`);
 console.log(
-  `${manifest.length} cases ${JSON.stringify(counts)}; ${okAnswers} answered ok; ${localChecked} local-record cases; ${traps} wasm traps; ` +
+  `${manifest.length} cases ${JSON.stringify(counts)}; ${okAnswers} answered ok; ${localChecked} local-record cases; ${bookBytes} workbooks byte-identical, ${bookCodes} workbook codes equal; ${traps} wasm traps; ` +
     `${numberCount} JSON numbers checked (all exact integers unless failed above); ${failures.length} failures`,
 );
 process.exit(failures.length === 0 ? 0 : 1);
