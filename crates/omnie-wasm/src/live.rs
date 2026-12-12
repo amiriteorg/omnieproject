@@ -10,12 +10,12 @@
 use std::collections::BTreeMap;
 
 use omnie_core::contract::{
-    Capability, ConnectionList, ConnectionStatus, ErrorBody, ErrorCode, SourceProjectList, retrieved_too_late,
+    Capability, ConnectionList, ConnectionStatus, ErrorBody, ErrorCode, SourceProjectList, is_id, retrieved_too_late,
 };
 use omnie_core::overview::{Pairing, Plan, ProjectRow, SourceRow, Totals, portfolio as build_portfolio, totals};
 use omnie_core::pairing::{
     By, ConnectionProblem, ConnectionState, Link, Pairings, SetOptions, SourcesRead, StalePairing,
-    by_number_candidates, stale_pairings, waiting_for_pairing,
+    by_number_candidates, is_project_number, stale_pairings, waiting_for_pairing,
 };
 use omnie_core::time::Timestamp;
 use serde::{Deserialize, Serialize};
@@ -368,5 +368,94 @@ fn sources_read(list: ConnectionList, projects: &BTreeMap<String, Answered>, now
         connections,
         projects: rows,
         retrieved_at,
+    }
+}
+
+/// A pairing a person makes or removes (the desktop's `pair` and `unpair` commands, commands.rs), on the pairings file's
+/// text as it is now.
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ChangeInput {
+    pub pairings: Option<String>,
+    pub number: String,
+    /// The e-conomic project to pair with; `null` removes the pairing.
+    pub link: Option<LinkJson>,
+    /// The project that holds the e-conomic project now, where the person chose to move it from there.
+    #[serde(default)]
+    pub replaces: Option<String>,
+    /// Removing: the Budgetark simply isn't loaded any more, so pairing by number may pair it again.
+    #[serde(default)]
+    pub forget: bool,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct LinkJson {
+    pub connection_id: String,
+    pub source_project_id: String,
+}
+
+/// What [`change`] answers: the outcome, as the desktop's `PairOutcome` says it, and the file's new text (`null` where
+/// nothing changed).
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Changed {
+    outcome: &'static str,
+    /// For `taken`: the project that holds the e-conomic project, so the person can move it from there.
+    holder: Option<String>,
+    pairings: Option<String>,
+}
+
+/// Pairs or unpairs a project by hand, with the desktop's rules: `invalid-request` for a number or an ID the pairing file
+/// can't hold, `pairings-unreadable` where the file isn't one (it is left as it is); `taken`, with the holder, where
+/// another project holds the e-conomic project and `replaces` doesn't name it.
+pub fn change(input: &ChangeInput) -> Result<Changed, &'static str> {
+    let valid = is_project_number(&input.number)
+        && input.replaces.as_deref().is_none_or(is_project_number)
+        && input
+            .link
+            .as_ref()
+            .is_none_or(|l| is_id(&l.connection_id) && is_id(&l.source_project_id));
+    if !valid {
+        return Err("invalid-request");
+    }
+    let pairings = match input.pairings.as_deref() {
+        None => Pairings::default(),
+        Some(text) => Pairings::parse(text).ok_or("pairings-unreadable")?,
+    };
+    let link = input
+        .link
+        .as_ref()
+        .map(|l| Link::new(&l.connection_id, &l.source_project_id));
+    let options = SetOptions {
+        replaces: input.replaces.as_deref(),
+        decline: link.is_none().then_some(!input.forget),
+        ..SetOptions::default()
+    };
+    match pairings.apply(&input.number, link, options) {
+        Err(_) => Err("invalid-request"),
+        Ok(Some(next)) => Ok(Changed {
+            outcome: if input.link.is_some() { "paired" } else { "unpaired" },
+            holder: None,
+            pairings: (next != pairings).then(|| next.to_text()),
+        }),
+        Ok(None) => {
+            let holder = input.link.as_ref().and_then(|l| {
+                pairings
+                    .links
+                    .iter()
+                    .find(|(n, other)| {
+                        **n != input.number
+                            && other.connection_id == l.connection_id
+                            && other.source_project_id == l.source_project_id
+                    })
+                    .map(|(n, _)| n.clone())
+            });
+            Ok(Changed {
+                outcome: "taken",
+                holder,
+                pairings: None,
+            })
+        }
     }
 }

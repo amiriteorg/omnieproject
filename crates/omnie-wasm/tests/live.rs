@@ -372,3 +372,102 @@ fn refuses_input_that_isnt_a_live_input() {
         assert_eq!(answer, json!({"error": "invalid-request"}), "{input}");
     }
 }
+
+/// A pairing a person makes or removes in the web build, beside the desktop's `FileLinks` doing the same on a file with
+/// the same text: the same outcome and the same file afterwards.
+fn change(pairings: Option<&str>, input: Value) -> Value {
+    let mut input = input;
+    input["pairings"] = pairings.map_or(Value::Null, |p| Value::String(p.to_owned()));
+    serde_json::from_str(&omnie_wasm::pairings_change_json(&input.to_string())).unwrap()
+}
+
+fn desktop_set(
+    pairings: &str,
+    number: &str,
+    link: Option<(&str, &str)>,
+    replaces: Option<&str>,
+    forget: bool,
+) -> (bool, String) {
+    use omnie_workspace::links::{Link, SetOptions};
+    let dir = std::env::temp_dir().join(format!("omnie-change-{}-{number}-{forget}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("live-links.json");
+    std::fs::write(&path, pairings).unwrap();
+    let links = FileLinks::open(path.clone()).unwrap();
+    let options = SetOptions {
+        replaces,
+        decline: link.is_none().then_some(!forget),
+        ..SetOptions::default()
+    };
+    let done = links.set(number, link.map(|(c, s)| Link::new(c, s)), options).unwrap();
+    let text = std::fs::read_to_string(&path).unwrap_or_else(|_| pairings.to_owned());
+    std::fs::remove_dir_all(&dir).unwrap();
+    (done, text)
+}
+
+#[test]
+fn a_person_pairs_and_unpairs_as_on_the_desktop() {
+    let start = r#"{"version":1,"links":{"002":{"connectionId":"e-conomic-1","sourceProjectId":"p2"}}}"#;
+    let link = |s: &str| json!({"connectionId": CONNECTION, "sourceProjectId": s});
+    for (name, number, l, replaces, forget, outcome) in [
+        ("pairs a free project", "001", Some("p1"), None, false, "paired"),
+        (
+            "taken: another project holds it",
+            "001",
+            Some("p2"),
+            None,
+            false,
+            "taken",
+        ),
+        (
+            "moves it from the project named",
+            "001",
+            Some("p2"),
+            Some("002"),
+            false,
+            "paired",
+        ),
+        ("unpairs, remembered", "002", None, None, false, "unpaired"),
+        (
+            "unpairs a Budgetark no longer loaded, forgotten",
+            "002",
+            None,
+            None,
+            true,
+            "unpaired",
+        ),
+    ] {
+        let answer = change(
+            Some(start),
+            json!({"number": number, "link": l.map(link), "replaces": replaces, "forget": forget}),
+        );
+        assert_eq!(answer["ok"]["outcome"], outcome, "{name}");
+        let (done, desktop_text) = desktop_set(start, number, l.map(|s| (CONNECTION, s)), replaces, forget);
+        assert_eq!(done, outcome != "taken", "{name}");
+        let web_text = answer["ok"]["pairings"].as_str().unwrap_or(start);
+        assert_eq!(web_text, desktop_text.as_str(), "{name}: the same file afterwards");
+        if outcome == "taken" {
+            assert_eq!(answer["ok"]["holder"], "002", "{name}: says who holds it");
+        }
+    }
+}
+
+#[test]
+fn refuses_a_change_the_pairing_file_cant_hold() {
+    for input in [
+        json!({"number": "../x", "link": null}),
+        json!({"number": "001", "link": {"connectionId": "a b", "sourceProjectId": "p1"}}),
+        json!({"number": "001", "link": {"connectionId": CONNECTION, "sourceProjectId": "p1"}, "replaces": "x/y"}),
+        json!({"number": "001", "link": null, "extra": 1}),
+    ] {
+        assert_eq!(
+            change(None, input.clone()),
+            json!({"error": "invalid-request"}),
+            "{input}"
+        );
+    }
+    assert_eq!(
+        change(Some("{"), json!({"number": "001", "link": null})),
+        json!({"error": "pairings-unreadable"})
+    );
+}
