@@ -1395,6 +1395,63 @@ async function child(url, fixtures) {
         !/424242|313131|777\.77|Invented (Paired|Unpaired) Vej|Invented Byg|Invented Materialer/.test(everything),
       );
       check("and the Cache API holds nothing", kept.caches.length === 0, JSON.stringify(kept.caches));
+      // A pairings file that can't be read (torn, as a crash in a write would leave it, whichever way this browser keeps it):
+      // Kilder says so in the web build's words, and starting over keeps the file's bytes beside it and pairs by number again.
+      const tornPairings = await plainPage(`
+        const dir = await (await (await navigator.storage.getDirectory()).getDirectoryHandle("local")).getDirectoryHandle("local");
+        out.written = [];
+        for await (const name of dir.keys()) {
+          if (!name.startsWith("pairings.${org}.json") || /\\.tmp-/.test(name) || name.endsWith(".ptr")) continue;
+          const a = await (await dir.getFileHandle(name)).createSyncAccessHandle();
+          a.truncate(0); a.write(new TextEncoder().encode("{ not json"), { at: 0 }); a.flush(); a.close();
+          out.written.push(name);
+        }
+      `);
+      check(
+        "the pairings file was torn for the test",
+        tornPairings.error === undefined && tornPairings.written.length >= 1,
+        JSON.stringify(tornPairings),
+      );
+      await page.waitForLoadState("networkidle");
+      await page.reload();
+      await page.getByRole("button", { name: "Kilder" }).first().click();
+      const offered = await page
+        .getByRole("button", { name: "Start parringerne forfra" })
+        .first()
+        .waitFor({ timeout: 15_000 })
+        .then(
+          () => true,
+          () => false,
+        );
+      check(
+        "a pairings file that can't be read is said in the web build's words, with a way to start over",
+        offered && (await page.locator("main").innerText()).includes("Parringerne i denne browser kan ikke læses"),
+      );
+      page.once("dialog", (dialog) => dialog.accept());
+      await page.getByRole("button", { name: "Start parringerne forfra" }).first().click();
+      await toList(page);
+      const paired = await page
+        .getByText("Invented Unpaired Vej")
+        .first()
+        .waitFor({ timeout: 15_000 })
+        .then(
+          () => true,
+          () => false,
+        );
+      const after = await page.evaluate(async (orgId) => {
+        const dir = await (await (await navigator.storage.getDirectory()).getDirectoryHandle("local")).getDirectoryHandle("local");
+        const files = {};
+        for await (const [name, handle] of dir.entries()) {
+          if (handle.kind === "file" && name.startsWith(`pairings.${orgId}`)) files[name] = await (await handle.getFile()).text();
+        }
+        return files;
+      }, org);
+      const aside = Object.entries(after).filter(([name]) => name.startsWith(`pairings.${org}.unreadable.json`));
+      check(
+        "starting over keeps the unreadable file's bytes beside it, and pairs by number again",
+        paired && aside.some(([, text]) => text === "{ not json"),
+        JSON.stringify(Object.keys(after)),
+      );
       // The session ends, then the organization has no token: said in words, the Budgetarks still shown. The browser logs
       // the 401 and the 409 it was answered as failed loads (WebKit does, to the console): those two, and only those, are
       // the answers asked for here, and are taken off the page's problems below.

@@ -11,6 +11,7 @@ import {
   portalState,
   readLive,
   readProject,
+  resetPairings,
 } from "./economic.ts";
 
 // The worker's e-conomic reads (W5b), with a fake portal, a fake module and a pairings file in memory. The module's own
@@ -407,5 +408,57 @@ describe("pairedRows", () => {
       ["plan:001", { connectionId: "c", sourceProjectId: "p1" }],
       ["economic:c:p9", { connectionId: "c", sourceProjectId: "p9" }],
     ]);
+  });
+});
+
+describe("resetPairings", () => {
+  const raw = new TextEncoder().encode("{ not json");
+  function resettable(read: () => Promise<string | null>, fail = false) {
+    const { s, state } = store();
+    const aside: Uint8Array[] = [];
+    s.read = read;
+    s.readRaw = async () => raw;
+    s.writeAside = async (bytes) => {
+      aside.push(bytes);
+    };
+    if (fail) {
+      s.write = async () => {
+        throw new DOMException("full", "QuotaExceededError");
+      };
+    }
+    return { s, state, aside };
+  }
+
+  it("keeps an unreadable file's bytes beside it, then starts it empty, under its lock, and tells the other tabs", async () => {
+    const r = resettable(async () => {
+      throw "pairings-unreadable";
+    });
+    await resetPairings(deps(portal({}).fetch, glue({}).call), r.s);
+    expect(r.aside).toEqual([raw]);
+    expect(r.state.writes).toEqual(['{\n  "version": 1,\n  "links": {}\n}\n']);
+    expect(r.state).toMatchObject({ changed: 1, locked: 1 });
+  });
+
+  it("starts over a file the module can't read, though it is text", async () => {
+    const r = resettable(async () => '{"version":2}');
+    const g = glue({ apply_by_number: () => ({ error: "pairings-unreadable" }) });
+    await resetPairings(deps(portal({}).fetch, g.call), r.s);
+    expect(JSON.parse(g.given.apply_by_number?.[0] ?? "{}")).toEqual({ pairings: '{"version":2}', made: [] });
+    expect(r.state.writes).toHaveLength(1);
+  });
+
+  it("never clears pairings that can be read", async () => {
+    const r = resettable(async () => '{"version":1,"links":{}}');
+    const g = glue({ apply_by_number: () => ({ ok: { pairings: null, written: 0 } }) });
+    await expect(resetPairings(deps(portal({}).fetch, g.call), r.s)).rejects.toBe("pairings-readable");
+    expect(r.state.writes).toEqual([]);
+    expect(r.aside).toEqual([]);
+  });
+
+  it("says a file it couldn't write as pairings-not-saved", async () => {
+    const r = resettable(async () => {
+      throw "pairings-unreadable";
+    }, true);
+    await expect(resetPairings(deps(portal({}).fetch, glue({}).call), r.s)).rejects.toBe("pairings-not-saved");
   });
 });

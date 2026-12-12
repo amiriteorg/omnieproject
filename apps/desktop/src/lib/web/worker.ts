@@ -24,6 +24,7 @@ import {
   portalState,
   readLive,
   readProject,
+  resetPairings,
 } from "./economic.ts";
 import { loadFolderHandle, saveFolderHandle } from "./handles.ts";
 import {
@@ -114,6 +115,8 @@ function pairingsStore(b: Backend, orgId: string): PairingsStore {
       }
     },
     write: (text) => b.files.write(name, new TextEncoder().encode(text)),
+    readRaw: () => b.files.read(name),
+    writeAside: (bytes) => b.files.write(name.replace(/\.json$/, ".unreadable.json"), bytes),
     locked: (work) => locked(name, work),
     changed: () => changed(name),
   };
@@ -518,6 +521,14 @@ async function economicProjectCommand(args: Record<string, unknown>): Promise<un
   return readProject(economic, state.orgId, paired, to);
 }
 
+/** Starts the signed-in organization's pairings over, where the file can't be read (economic.ts resetPairings). */
+async function pairingsResetCommand(): Promise<null> {
+  const state = await portal();
+  if (state.kind !== "session") throw state.kind === "signed-out" ? "signed-out" : "not-in-web";
+  await resetPairings(economic, pairingsStore(await ready(), state.orgId));
+  return null;
+}
+
 async function run(command: string, args: Record<string, unknown>): Promise<unknown> {
   switch (command) {
     case "settings":
@@ -540,6 +551,8 @@ async function run(command: string, args: Record<string, unknown>): Promise<unkn
       return pairCommand(args, true);
     case "economic_project":
       return economicProjectCommand(args);
+    case "web_pairings_reset":
+      return pairingsResetCommand();
     case "write_workbook":
       return writeWorkbook(args);
     default:

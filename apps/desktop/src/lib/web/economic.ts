@@ -19,6 +19,10 @@ export interface EconomicGlue {
 export interface PairingsStore {
   read(): Promise<string | null>;
   write(text: string): Promise<void>;
+  /** The file's bytes as they are, unchecked (to keep a copy of one that can't be read); null where there is none. */
+  readRaw?(): Promise<Uint8Array | null>;
+  /** Keeps those bytes beside the file, as `pairings.<org>.unreadable.json`. */
+  writeAside?(bytes: Uint8Array): Promise<void>;
   /** Runs `work` holding the file's exclusive lock, in any tab. */
   locked<T>(work: () => Promise<T>): Promise<T>;
   changed(): void;
@@ -310,4 +314,40 @@ export async function readProject(deps: EconomicDeps, orgId: string, paired: Pai
   if (typeof answer.error === "string") throw answer.error;
   if (!("ok" in answer)) throw "unexpected";
   return answer.ok;
+}
+
+/** A pairings file with no pairing, as `bun run live` and the desktop write it (omnie_core::pairing Pairings::to_text). */
+const EMPTY_PAIRINGS = '{\n  "version": 1,\n  "links": {}\n}\n';
+
+/**
+ * Starts the organization's pairings over where the file can't be read (the web build's way to the desktop's "move it
+ * aside"): the file's bytes are kept beside it as they are, then it is written empty, under its lock, and the other tabs
+ * are told. Refused with "pairings-readable" where the module can read the file: pairings that work are never cleared.
+ */
+export async function resetPairings(deps: EconomicDeps, store: PairingsStore): Promise<void> {
+  if (!store.readRaw || !store.writeAside) throw "unexpected";
+  const { readRaw, writeAside } = store;
+  await store.locked(async () => {
+    let text: string | null = null;
+    let unreadable = false;
+    try {
+      text = await store.read();
+    } catch (error) {
+      if (error !== "pairings-unreadable") throw error;
+      unreadable = true;
+    }
+    if (!unreadable) {
+      // The module's own reading decides: apply nothing, and see whether it can read the file at all.
+      const check = parse(await deps.call((g) => g.apply_by_number(JSON.stringify({ pairings: text, made: [] }))));
+      if (check.error !== "pairings-unreadable") throw "pairings-readable";
+    }
+    const bytes = await readRaw();
+    try {
+      if (bytes !== null) await writeAside(bytes);
+      await store.write(EMPTY_PAIRINGS);
+    } catch {
+      throw "pairings-not-saved";
+    }
+    store.changed();
+  });
 }
