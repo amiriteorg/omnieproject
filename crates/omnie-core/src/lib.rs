@@ -5,6 +5,7 @@
 pub mod amount;
 pub mod contract;
 pub mod overview;
+pub mod pairing;
 pub mod sheets;
 pub mod strict;
 pub mod time;

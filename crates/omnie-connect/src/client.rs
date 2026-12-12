@@ -23,8 +23,6 @@ use serde::de::DeserializeOwned;
 /// A response body larger than this is refused rather than read into memory. The largest real answer is
 /// a page of 1,000 entries, well under 1 MB; parsing a body costs several times its size.
 const MAX_BODY_BYTES: usize = 4 * 1024 * 1024;
-/// A retrieval time later than this ahead of the local clock would make old figures look fresh.
-const CLOCK_SKEW_MS: i64 = 5 * 60 * 1000;
 const DEFAULT_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// Why a call failed: Connect's own error codes, plus what can go wrong on the way.
@@ -461,7 +459,7 @@ impl ConnectClient {
             let value: T = omnie_core::strict::from_slice(&body)
                 .map_err(|_| ConnectError::new(ConnectErrorCode::InvalidResponse, Some(200)))?;
             if let Some(retrieved_at) = value.retrieved_at()
-                && retrieved_at.unix_ms() > (self.clock)().saturating_add(CLOCK_SKEW_MS)
+                && omnie_core::contract::retrieved_too_late(retrieved_at, (self.clock)())
             {
                 return Err(ConnectError::new(ConnectErrorCode::InvalidResponse, Some(200)));
             }

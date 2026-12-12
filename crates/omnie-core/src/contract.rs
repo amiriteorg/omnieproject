@@ -306,6 +306,15 @@ impl Connection {
     }
 }
 
+/// A retrieval time later than this ahead of the local clock would make old figures look fresh.
+pub const CLOCK_SKEW_MS: i64 = 5 * 60 * 1000;
+
+/// Whether an answer's retrieval time is too far ahead of the local clock (`now_ms`) to be used: the check both the
+/// desktop's client (omnie-connect) and the web build's (omnie-wasm) make before they use an answer.
+pub fn retrieved_too_late(retrieved_at: &Timestamp, now_ms: i64) -> bool {
+    retrieved_at.unix_ms() > now_ms.saturating_add(CLOCK_SKEW_MS)
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ConnectionList {
     pub items: Vec<Connection>,

@@ -2654,6 +2654,7 @@ dependencies = [
  "omnie-core",
  "omnie-files",
  "omnie-local",
+ "omnie-workspace",
  "serde",
  "serde_json",
  "wasm-bindgen",
