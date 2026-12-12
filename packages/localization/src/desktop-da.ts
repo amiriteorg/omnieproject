@@ -223,7 +223,7 @@ export const desktopDa: DesktopUi = {
     endLoss: "Forventet tab",
     endRatio: "Dækningsgrad (DG) {ratio}",
     endRule:
-      "En prognose efter én enkel regel: hver omkostningslinje ender på sit reviderede budget, eller hvor den står, hvis den allerede er over, og aldrig under det, e-conomic har bogført til dato. Indtægten er den godkendte: kontrakten og de underskrevne ændringer. Ikke medregnet: omkostninger, der ikke er bogført endnu, og bestilte indkøb.",
+      "En prognose efter én enkel regel: hver omkostningslinje ender på sit reviderede budget, eller hvor den står, hvis den allerede er over, og aldrig under det, e-conomic har bogført til dato. Indtægten er den godkendte: kontrakten og alle underskrevne ændringer, også dem, der endnu ikke er faktureret eller bogført i e-conomic; en ændring uden underskrift tælles først med, når den er underskrevet. Ikke medregnet: omkostninger, der ikke er bogført endnu, og bestilte indkøb.",
     regulatedUp: "Omkostningsbudgettet er reguleret op med {amount} i forhold til det oprindelige",
     regulatedDown: "Omkostningsbudgettet er reguleret ned med {amount} i forhold til det oprindelige",
     why: "Hvorfor",

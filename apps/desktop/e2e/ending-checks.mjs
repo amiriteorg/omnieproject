@@ -197,6 +197,35 @@ async function page({ lang = "da", project = "Strandvejen 12", height = 820, dat
 }
 
 {
+  // FIN-004: Strandvejen 12's Budgetark marks two changes unsigned. The expected result counts the contract and its
+  // signed changes only, and Hvorfor says what it leaves out.
+  const { p: unsigned } = await import("./tl-data-unsigned.mjs");
+  const result = async (pg) => text(pg.locator("section.ending .ending-figures .kpi").nth(1));
+  const plain = await page();
+  await plain.locator("section.ending").waitFor();
+  const before = await result(plain);
+  check("without unsigned changes, Hvorfor has no such line", (await plain.locator(".ending-unsigned").count()) === 0);
+  await plain.close();
+  const pg = await page({ data: unsigned });
+  await pg.locator("section.ending").waitFor();
+  check(
+    "with two unsigned changes, Hvorfor says what the expected result leaves out",
+    (await text(pg.locator(".ending-unsigned"))) === "Ikke medregnet: 2 ikke underskrevne ændringer på i alt 50.000,50 kr.",
+    await text(pg.locator(".ending-why")),
+  );
+  check("and the expected result is the same: they aren't counted", (await result(pg)) === before, `${await result(pg)} vs ${before}`);
+  await pg.close();
+  const en = await page({ data: unsigned, lang: "en" });
+  await en.locator("section.ending").waitFor();
+  check(
+    "in English",
+    (await text(en.locator(".ending-unsigned"))) === "Not counted: 2 unsigned changes totalling DKK 50,000.50",
+    await text(en.locator(".ending-unsigned")),
+  );
+  await en.close();
+}
+
+{
   const pg = await page({ project: "Valby Langgade 60" });
   await pg.waitForTimeout(200);
   check("a project without a Budgetark has no forecast", (await pg.locator("section.ending").count()) === 0);

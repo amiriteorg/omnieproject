@@ -10,12 +10,13 @@ import type { ProjectRow } from "../lib/ipc.ts";
 import { pace } from "../lib/pace.ts";
 import { decimal as decimalOf } from "../lib/portfolio-months.ts";
 import { scaled } from "../lib/sort.ts";
+import { forecastUnsignedNote } from "../lib/unsigned.ts";
 import { cn } from "../lib/utils.ts";
 
 // Hvor ender vi? under a project's key figures: the expected cost and contribution by one plain rule (lib/forecast.ts),
-// said to be a forecast and how it is made, then Hvorfor: what the cost budget has been regulated by, and the lines
-// furthest past their budget, each leading to its row among the costs. And the page's sections, in a bar that stays at
-// the top while the page scrolls.
+// said to be a forecast and how it is made, then Hvorfor: what the cost budget has been regulated by, the unsigned
+// changes the revenue leaves out, and the lines furthest past their budget, each leading to its row among the costs.
+// And the page's sections, in a bar that stays at the top while the page scrolls.
 
 /** A ratio with the minus sign amounts have (U+2212), not a hyphen. */
 const ratioText = (lang: Lang, ratio: string) => formatPercent(lang, ratio, 1).replace(/^-/, "−");
@@ -128,6 +129,8 @@ export function WhereWeEnd({ t, lang, row }: { t: DesktopUi; lang: Lang; row: Pr
   const sheet = row.plan.costToDate;
   const economic = row.costToDate.state === "known" && row.costToDate.source === "economic" ? row.costToDate.amount : null;
   const differs = economic !== null && sheet !== null && economic !== sheet;
+  // The unsigned changes the expected result's revenue leaves out (FIN-004).
+  const unsigned = forecastUnsignedNote(t, lang, row.plan, f.result);
   return (
     <Panel className="ending mb-4" aria-labelledby="ending-title">
       <header className="ending-head flex items-center gap-2.5 px-5 pt-4">
@@ -172,6 +175,7 @@ export function WhereWeEnd({ t, lang, row }: { t: DesktopUi; lang: Lang; row: Pr
               })}
             </li>
           ) : null}
+          {unsigned !== null ? <li className={cn(NOTE, "ending-unsigned")}>{unsigned}</li> : null}
           {/* Budget edits made in Omnie, which the expected cost uses: how far they move the budget from the sheet's own. */}
           {f.adjusted !== null ? (
             <li className={cn(NOTE, "ending-edited")}>
@@ -221,7 +225,7 @@ export function WhereWeEnd({ t, lang, row }: { t: DesktopUi; lang: Lang; row: Pr
             </li>
           ) : null}
           {/* "None over" only where every line was read and can be. */}
-          {count === 0 && unknown === 0 && complete && regulated === null && f.adjusted === null ? (
+          {count === 0 && unknown === 0 && complete && regulated === null && f.adjusted === null && unsigned === null ? (
             <li className="text-ink-3">{t.project.whyNone}</li>
           ) : null}
         </ul>

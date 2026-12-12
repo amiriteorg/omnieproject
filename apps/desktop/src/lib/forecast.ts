@@ -8,10 +8,12 @@ import { scaled } from "./sort.ts";
 // lines, and why. The rule: a line ends at its revised budget (the cost table's Budget, plans.rs), or where it already
 // stands if that is more; and the job never ends below what e-conomic has booked to date. Nothing is guessed for costs
 // not yet booked, commitments, or a line still to come in over (docs/MASTER_PLAN.md §2.2 names those; the sheet holds
-// none of them). The revenue is the approved one: the contract and its signed changes (FIN-007). The revised budget
-// may differ from the original one the approved revenue was sold against; that regulation is said as a reason of its
-// own. Exact (BigInt over 10⁻¹² units). A line that can't be read, a total row that can't, lines that don't add up to
-// it, or a sum beyond 18 whole digits make the forecast missing, never 0 (FIN-011). Worked out here, sent nowhere.
+// none of them). The revenue is the approved one: the contract and its signed changes (FIN-007), every one counted
+// whether invoiced or booked in e-conomic yet or not, and an unsigned one left out until it is signed (FIN-004; the
+// Betalingsplan's change orders carry no signature and aren't added, which would count a signed one twice). The revised
+// budget may differ from the original one the approved revenue was sold against; that regulation is said as a reason of
+// its own. Exact (BigInt over 10⁻¹² units). A line that can't be read, a total row that can't, lines that don't add up
+// to it, or a sum beyond 18 whole digits make the forecast missing, never 0 (FIN-011). Worked out here, sent nowhere.
 
 /** The largest sum the reading process holds: 18 whole digits, in 10⁻¹² units (as plans.rs refuses beyond). */
 const LIMIT = 10n ** 30n;

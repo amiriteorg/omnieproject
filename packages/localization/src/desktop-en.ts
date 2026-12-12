@@ -226,7 +226,7 @@ const EN = {
     endLoss: "Expected loss",
     endRatio: "Contribution ratio (DG) {ratio}",
     endRule:
-      "A forecast by one plain rule: each cost line ends at its revised budget, or where it stands if it is already over, and never below what e-conomic has booked to date. Revenue is the approved revenue: the contract and signed changes. Not included: costs not yet booked, and purchases ordered.",
+      "A forecast by one plain rule: each cost line ends at its revised budget, or where it stands if it is already over, and never below what e-conomic has booked to date. Revenue is the approved revenue: the contract and every signed change, including those not yet invoiced or booked in e-conomic; an unsigned change counts only once it is signed. Not included: costs not yet booked, and purchases ordered.",
     regulatedUp: "The cost budget is regulated up by {amount} from the original",
     regulatedDown: "The cost budget is regulated down by {amount} from the original",
     why: "Why",
