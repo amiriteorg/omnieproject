@@ -13,6 +13,15 @@ export function unsignedNote(t: DesktopUi, lang: Lang, plan: Plan | null, revenu
   return said(t, lang, unsigned.count, unsigned.revenue);
 }
 
+/** The same in Hvorfor under Hvor ender vi?: the expected result's revenue is the approved one (lib/forecast.ts), the
+ * contract and every signed change, whether invoiced or booked in e-conomic yet or not; a change the sheet marks
+ * unsigned is left out until it is signed (FIN-004, after FIN-007). Said only where the result is worked out. */
+export function forecastUnsignedNote(t: DesktopUi, lang: Lang, plan: Plan | null, result: Figure): string | null {
+  const unsigned = plan?.unsigned;
+  if (!unsigned || unsigned.count === 0 || result.state !== "known") return null;
+  return said(t, lang, unsigned.count, unsigned.revenue);
+}
+
 /** The same for the portfolio's Solgt: the unsigned changes of every project whose Solgt the total counts (its own
  * Budgetark figure), added up exactly. One project's sum unknown leaves the whole unknown, never short. */
 export function portfolioUnsignedNote(t: DesktopUi, lang: Lang, rows: readonly ProjectRow[]): string | null {

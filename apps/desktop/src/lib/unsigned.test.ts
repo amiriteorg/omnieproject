@@ -1,7 +1,7 @@
 import { desktopUi } from "@omnie/localization";
 import { describe, expect, it } from "vitest";
 import type { Figure, Plan, ProjectRow } from "./ipc.ts";
-import { awaitsSignature, portfolioUnsignedNote, unsignedNote } from "./unsigned.ts";
+import { awaitsSignature, forecastUnsignedNote, portfolioUnsignedNote, unsignedNote } from "./unsigned.ts";
 
 const da = desktopUi("da");
 const en = desktopUi("en");
@@ -93,5 +93,29 @@ describe("awaitsSignature", () => {
     expect(awaitsSignature(row(null))).toBe(false);
     expect(awaitsSignature({ revenue: sheet("1"), plan: {} } as unknown as ProjectRow)).toBe(false);
     expect(awaitsSignature(row({ count: 1, revenue: "1" }, { state: "missing", reason: "incomplete" }))).toBe(false);
+  });
+});
+
+describe("forecastUnsignedNote", () => {
+  const result: Figure = { state: "known", amount: "450", source: "calculated" };
+
+  it("says in Hvorfor the unsigned changes the expected result leaves out, in Danish and English", () => {
+    expect(plain(forecastUnsignedNote(da, "da", plan(2, "34000.5"), result))).toBe(
+      "Ikke medregnet: 2 ikke underskrevne ændringer på i alt 34.000,50 kr.",
+    );
+    expect(plain(forecastUnsignedNote(en, "en", plan(1, "34000"), result))).toBe("Not counted: 1 unsigned change of DKK 34,000.00");
+    expect(plain(forecastUnsignedNote(da, "da", plan(1, null), result))).toBe("Ikke medregnet: 1 ikke underskrevet ændring, beløb ukendt");
+  });
+
+  it("says it whatever Solgt's source, since the forecast's revenue is always the Budgetark's", () => {
+    // Unlike unsignedNote: the key figure Solgt may be e-conomic's, but the expected result counts the sheet's revenue.
+    expect(forecastUnsignedNote(da, "da", plan(1, "34000"), result)).not.toBeNull();
+  });
+
+  it("says nothing where nothing is left out, where the result isn't worked out, or without a Plan", () => {
+    expect(forecastUnsignedNote(da, "da", plan(0, null), result)).toBeNull();
+    expect(forecastUnsignedNote(da, "da", plan(1, "34000"), { state: "missing", reason: "incomplete" })).toBeNull();
+    expect(forecastUnsignedNote(da, "da", null, result)).toBeNull();
+    expect(forecastUnsignedNote(da, "da", {} as Plan, result)).toBeNull();
   });
 });

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { costRowId, forecast, overruns } from "./forecast.ts";
-import type { CostFigures, CostGroup, CostLine, Figure, Finances, Plan, SheetValue } from "./ipc.ts";
+import type { CostFigures, CostGroup, CostLine, Figure, Finances, PaymentItem, Plan, SheetValue } from "./ipc.ts";
 
 // Invented lines only.
 
@@ -118,6 +118,44 @@ describe("forecast", () => {
     expect(forecast(p("950")).regulated).toBe("-50");
     expect(forecast(p("900")).regulated).toBeNull();
     expect(forecast(p(null)).regulated).toBeNull();
+  });
+
+  // FIN-004: the revenue is the approved one as the import gives it, the contract and every signed change, whether
+  // invoiced or booked yet or not. Unsigned changes, and the Betalingsplan's change orders, which carry no signature,
+  // are never added to it.
+  it("takes the approved revenue as it is, adding neither unsigned changes nor the Betalingsplan's change orders", () => {
+    const base = plan("1000", [group(line("A", a("400"), a("100")))]);
+    const unbookedChange: PaymentItem = {
+      kind: "change-order",
+      label: "Tillægsaftale nr. 1",
+      cell: "A16",
+      inclVat: a("250"),
+      exclVat: a("200"),
+      invoice: null,
+    };
+    const withBoth: Plan = {
+      ...base,
+      unsigned: { count: 2, revenue: "300" },
+      paymentPlan: {
+        sheet: "Faktureringsskema",
+        problem: null,
+        contract: null,
+        items: [unbookedChange],
+        moreItems: 0,
+        total: a("200"),
+        invoiced: a("0"),
+        notInvoiced: a("200"),
+        invoicedWithoutAmount: 0,
+        stated: { total: null, invoiced: null, notInvoiced: null },
+        notes: [],
+        moreNotes: 0,
+        withheld: 0,
+        leftOut: false,
+      },
+    };
+    const f = forecast(withBoth, economic("50"));
+    expect(f.result).toEqual({ state: "known", amount: "600", source: "calculated" });
+    expect(f.result).toEqual(forecast(base, economic("50")).result);
   });
 
   it("gives the cost but no result where the revenue isn't known", () => {
