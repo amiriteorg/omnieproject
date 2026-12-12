@@ -1,90 +1,154 @@
 # W5: e-conomic in the web portal, through the portal's Worker
 
 The plan for ADR-0009 step W5, written before the code. W3 (passkey sign-in, `apps/portal`) comes first. This step
-gives a signed-in person the e-conomic figures the desktop shows, without the Connect token ever reaching the
-browser. ADR-0009 §5 is the rule; this note is how.
+gives a signed-in person the e-conomic figures the desktop shows, and the Connect token never reaches the browser.
+ADR-0009 §5 is the rule; this note says how, and where it amends §5.
+
+## Who binds what
+
+- The Worker knows the session, and the session's active organization. D1 holds no mapping from Connect's
+  connection or project IDs to organizations (ADR-0009 §4), so the Worker can't tell by itself that an ID belongs to
+  another organization.
+- **The first line** is what the Worker sends: the token and the `Omnie-Organization` header of the session's
+  organization, never anything the page sent.
+- **The second line** is Connect itself. It answers 404 for another tenant's IDs (`contract.ts`).
+- This amends ADR-0009 §5's wording ("Connect's own refusal … is the second line of defense, not the first"): it
+  holds for the organization, and for IDs Connect is the only check.
 
 ## What the page asks for
 
-The web build already talks to Connect the way the desktop does, through the Connect API v1. The shape lives in
-`packages/connect-client` and the contract is vendored from Omnie Connect. The clients make exactly these requests,
-all `GET`:
+The web build talks to Connect the way the desktop does, through the Connect API v1. The shape lives in
+`packages/connect-client` and the contract is vendored from Omnie Connect. The page sends these to its own origin as
+`/connect/v1/…`.
 
-| Path (after `/v1/`) | Query |
+**Read routes:** for every signed-in member, `GET` only.
+
+| Path (after `/v1/`) | Query (from the contract) |
 |---|---|
 | `connections` | none |
 | `connections/{connection}/projects` | none |
-| `connections/{connection}/projects/{project}/cost-totals` | `from`, `to` |
-| `connections/{connection}/projects/{project}/invoiced` | `from`, `to` |
-| `connections/{connection}/projects/{project}/entries` | `from`, `to`, optional `cursor` (≤ 200 characters) |
+| `connections/{connection}/projects/{project}/cost-totals` | `from`, `to` (`PeriodQuery`) |
+| `connections/{connection}/projects/{project}/invoiced` | `from`, `to` (`PeriodQuery`) |
+| `connections/{connection}/projects/{project}/entries` | `from`, `to`, optional `cursor` (`EntriesQuery`) |
 
-`{connection}` and `{project}` match `^[A-Za-z0-9_-]{1,64}$`, the clients' own `SEGMENT`. The page sends these to
-its own origin as `/connect/v1/…`.
+**Admin routes:** for a person with the `integration-admin` or `organization-admin` role in the session's
+organization, checked in the Worker.
 
-## What the Worker does
+| Method and path (after `/v1/`) | What |
+|---|---|
+| `POST connect-sessions` | Starts connecting e-conomic: Connect answers with e-conomic's own grant page |
+| `GET connect-sessions/{session}` | The status of that connecting |
 
-1. **Who:** it reads the session (`apps/portal/src/session.ts`). There is no session, or no live membership in the
-   session's active organization? Then 401, and nothing is forwarded.
+- These also need W3's same-origin rule, and W3's recent-sign-in rule: a passkey sign-in in the last 5 minutes,
+  `apps/portal/src/admin.ts`.
+- **Disconnecting** has no Connect call. In the portal it deletes the organization's token row in D1, after the same
+  checks. Whether the token is also revoked on Connect's side is the owner's step in Connect's admin. The portal
+  says so.
+
+## What the Worker does with a request
+
+1. **Who:**
+   - It reads the session (`apps/portal/src/session.ts`); the membership is read from D1 on every request, never
+     cached, so a person removed meanwhile loses access at once.
+   - No session, or no live membership: 401, and nothing is forwarded.
 2. **The allowlist:**
-   - The path must be exactly one of the five shapes above, `GET` only.
-   - The query may hold only that route's keys, each once: `from` and `to` as `YYYY-MM-DD` (`from` ≤ `to`), and
-     `cursor` at most 200 characters, as the contract's `PeriodQuery` and `EntriesQuery` say.
-   - The path is checked before any decoding is trusted. An encoded `/`, `.` or `\` (`%2f`, `%2e`, `%5c`) is
-     refused, as is `..`, an empty segment or a trailing slash.
-   - Anything else is a 404 the page can't tell apart from a missing route.
-   - Connect's raw e-conomic proxy (`/api/v1/agreements/*`) and the connect and disconnect flows are not on this
-     list.
-3. **What it sends:** a new request to Connect's origin with only these headers:
-   - `Authorization: Bearer <the organization's omnie-pt- token>`;
-   - `Omnie-Organization: <the session's active organization ID>`;
-   - `Accept: application/json`.
-   Nothing from the page's request is copied: no `Cookie`, `Authorization`, `Omnie-Organization`, `Host`, `Origin`,
-   `X-Forwarded-*` or body. The organization always comes from the session, never from the page.
-4. **What it answers:**
-   - Connect's status and JSON body, unchanged, with `Cache-Control: no-store` and ADR-0009 §7's headers.
-   - `redirect: "error"`: Connect never redirects, and following one would send the token elsewhere.
-   - A timeout (10 s) gives 504.
-   - Connect's 5xx gives 502 with no body from Connect.
-   - Nothing is stored, logged or cached. ADR-0002 holds: e-conomic's figures live in the page's memory only.
-5. **Rate:** a quota per organization per minute on `/connect/v1/*`, kept in D1 like W3's counters, so one looping
-   tab can't use up e-conomic's limit for everyone in the organization.
+   - The pathname must match one route exactly. Segments match the clients' `SEGMENT`, `^[A-Za-z0-9_-]{1,64}$`.
+   - Any `%`, `\`, `;`, `//`, an upper-case variant or a trailing slash is refused.
+   - `HEAD`, `OPTIONS` and any other method is refused.
+   - **The query:**
+     - It's parsed once. A repeated key, or a key outside the route's set, is refused.
+     - `from` and `to` must be real calendar dates (`YYYY-MM-DD`, as `z.iso.date()` requires), with `from` ≤ `to`.
+     - `cursor` is at most 200 UTF-16 units (`contract.ts`). Its character set is checked against what Connect
+       issues, once Connect documents it; until then this note records that it isn't.
+   - Anything refused is a 404 the page can't tell apart from a missing route.
+   - Connect's raw e-conomic proxy (`/api/v1/agreements/*`) is never forwarded.
+3. **The token:**
+   - No token row for the session's organization: 409 `not_connected`, and no Connect call.
+   - A row that doesn't decrypt: 502 with no detail, and an event logged with the organization ID and no token.
+4. **What it sends:** a new request, built from the validated values only.
+   - **The URL:** the outgoing URL is Connect's origin plus the matched route, with the query re-encoded with
+     `encodeURIComponent`, as both clients do. The raw query string is never forwarded.
+   - **Connect's origin** is a deploy-time variable, validated at startup with the clients' `BASE_URL` rule: https
+     only, no userinfo. It's never taken from a request, header or query.
+   - **Headers set by the Worker:** only `Authorization: Bearer <the organization's omnie-pt- token>`,
+     `Omnie-Organization: <the session's organization ID>` and `Accept: application/json`, plus
+     `Accept-Encoding: identity` if the body cap needs it. The runtime adds its own (`Host` and the rest).
+   - **Nothing from the page's request is copied:** no `Cookie`, `Authorization`, `Omnie-Organization`, `Host`,
+     `Origin`, `X-Forwarded-*`, body, `Content-Length` or `Transfer-Encoding`.
+   - **Fetch options:** `redirect: "error"`, since Connect never redirects and following one would send the token
+     elsewhere. `cf: { cacheTtl: 0, cacheEverything: false }`, so Cloudflare caches nothing.
+   - **A timeout of 10 s:** 504.
+5. **What it answers:** built fresh, never Connect's response object.
+   - **Body:** read to a cap of 1 MiB and parsed as JSON; anything else is 502.
+   - **Status:**
+     - Connect's 200, 400, 404 and 429 pass through with their body.
+     - Connect's 401 and 403 mean the stored token is revoked or wrong, not that the person is signed out. They
+       become 502 `connect_unavailable`, logged without the token.
+     - Any other status becomes 502.
+   - **Headers:** only the status, `Content-Type: application/json`, `Cache-Control: no-store`, ADR-0009 §7's
+     headers, and `Retry-After` on 429. Nothing else from Connect is copied: no `Set-Cookie`, `Location`, `Link` or
+     `Content-Encoding`.
+   - Nothing of Connect's answer is stored or cached. ADR-0002 holds: e-conomic's figures live in the page's memory
+     only.
+6. **Rate:**
+   - **The limit:** 60 requests per organization per minute, below e-conomic's 100 per organization per minute
+     (ADR-0002), so the desktop app has room.
+   - **How it's counted:** one `INSERT … ON CONFLICT DO UPDATE … RETURNING` per request, so parallel requests can't
+     race past it. It's counted only after steps 1 and 2, so unauthenticated or refused requests can't use it up.
+   - Over the limit: 429 with `Retry-After`.
+7. **Logged** (ADR-0009 §4): the event (`connect_forward`), the route's name (not the IDs in it), the status, the
+   time and the person's and organization's IDs. Never logged: tokens, query strings or bodies.
 
 ## The tokens
 
-- One Connect token per organization (`omnie-pt-…`, scoped by Connect to that organization). It's stored in D1,
-  encrypted with AES-GCM under a key held as a Worker secret (`CONNECT_TOKEN_KEY`, 256 bits, from the secure prompt
-  at deploy). A fresh random nonce is used per encryption, and the organization ID is the additional authenticated
-  data, so a token copied to another organization's row fails to decrypt.
-- It's decrypted per request and held only for that request. It's never logged and never in an answer.
-- **Rotation:**
-  - Rotating the key re-encrypts every row, in one migration script run by the owner.
-  - Rotating a token replaces one row, done by an integration administrator in the portal: the person pastes the
-    new setup code once, and the code is never shown again.
-
-## Connecting e-conomic
-
-Connect already has the flow: e-conomic's own grant page, ending in an organization token. From the portal:
-- only a person with the `integration-admin` (or `organization-admin`) role starts it;
-- it's a `POST`, under W3's same-origin rule and the recent-sign-in rule;
-- disconnecting is the same.
-
-The flow's own pages are Connect's. The portal only starts it and stores the token it ends with.
+- **One per organization:** `omnie-pt-…`, scoped by Connect to that organization. Stored in D1 as `kid`, `nonce`
+  and `ct`:
+  - **AES-GCM** with a 256-bit key and a 96-bit nonce, random per encryption and never reused.
+  - **Additional data:** the byte string `omnie-connect-token|v1|<lower-case organization UUID>|<kid>`. A row copied
+    to another organization, or relabelled to another key, fails to decrypt.
+  - At this volume (far below 2³² encryptions per key), random nonces are safe.
+- **Keys:** the Worker holds the current key and the previous one as secrets (`CONNECT_TOKEN_KEY`,
+  `CONNECT_TOKEN_KEY_PREVIOUS`, given through the secure prompt at deploy), and picks by `kid`.
+- **Key rotation:**
+  1. Add the new key and deploy.
+  2. Re-encrypt row by row, each in its own transaction, so the run can resume.
+  3. Remove the old key.
+- **Token rotation:** an integration administrator pastes the new setup code once in the portal, and it's never
+  shown again. The row is replaced. Revoking the old token is the owner's step in Connect, and the portal says so.
+- **Use:** decrypted per request, held only for that request, never logged and never in an answer.
 
 ## Tests (each a negative where it can be)
 
 - **Cross-organization:**
-  - a person of organization A, with a valid session, asks for organization B's connection and project IDs: 404,
-    and Connect is never called. The fake Connect records every request;
-  - a page-supplied `Omnie-Organization`, `Authorization` or `Cookie` header changes nothing;
-  - a token row copied to another organization fails to decrypt.
+  - A person of organization A asks for organization B's connection and project IDs. The fake Connect, which
+    refuses any ID not bound to the organization it's sent, answers 404. It was called with A's token and A's
+    organization ID, and never with B's.
+  - A page-supplied `Omnie-Organization`, `Authorization` or `Cookie` header changes nothing at the fake Connect.
+  - A token row copied to another organization, relabelled to another `kid`, or with a flipped bit, fails to
+    decrypt.
+  - A row for a deleted organization isn't used.
+  - A membership removed mid-session gets 401 on the next request.
 - **The allowlist:**
-  - every route, plus a list of near misses, gives 404 with no Connect call;
-  - near misses include extra segments, `..`, encoded slashes, `POST`, unknown or duplicated query keys, the raw
-    proxy path and the connect flow.
-- **Headers:** exactly the three, captured at the fake Connect.
+  - every route passes;
+  - near misses give 404 with no Connect call: extra segments, `..`, `%2f`, a doubly encoded `%252e`, `;`, `//`, a
+    trailing slash, upper case, `POST` on a read route, `HEAD` and `OPTIONS`, unknown or repeated query keys, a
+    `cursor` with `&`, `#`, `%00` or CRLF, an over-long `cursor`, an impossible date, `from` after `to`, the raw proxy
+    path;
+  - an admin route without the role gives 403; without a recent sign-in, 403 `reauthentication_required`.
+- **Requests and answers:**
+  - **What arrives at the fake Connect:** the three headers with their values, and none of the page's.
+  - **Answer headers:** a `Set-Cookie`, `Location` or `Link` from the fake Connect never reaches the page.
+  - **Failures:**
+    - a timeout gives 504;
+    - a 5xx gives 502 with no body;
+    - a 401 or 403 gives 502 `connect_unavailable`;
+    - a redirect is refused, and nothing reaches the redirect's target;
+    - a non-JSON or over-1-MiB body gives 502;
+    - no token row gives 409; a row that doesn't decrypt gives 502.
 - **No storage:** after a session, nothing of Connect's answer is in D1, the Cache API or a log line.
-- **Failures:** a timeout (504), a 5xx (502, no body), a redirect (refused), a non-JSON answer (502).
-- **The quota:** per organization, and one organization's use doesn't limit another's.
+- **The quota:** per organization; one organization's use doesn't limit another's; refused requests don't count.
+- **Not asserted:** equal timing. A missing route answers sooner than an unknown ID, which waits for Connect. Both
+  concern the caller's own organization.
 
 ## Not in this step
 
