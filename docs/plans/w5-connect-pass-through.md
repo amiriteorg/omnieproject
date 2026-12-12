@@ -27,8 +27,8 @@ its own origin as `/connect/v1/…`.
    session's active organization? Then 401, and nothing is forwarded.
 2. **The allowlist:**
    - The path must be exactly one of the five shapes above, `GET` only.
-   - The query may hold only that route's keys, each once, with values bounded in length (and dates as
-     `YYYY-MM-DD` where the contract says so).
+   - The query may hold only that route's keys, each once: `from` and `to` as `YYYY-MM-DD` (`from` ≤ `to`), and
+     `cursor` at most 200 characters, as the contract's `PeriodQuery` and `EntriesQuery` say.
    - The path is checked before any decoding is trusted. An encoded `/`, `.` or `\` (`%2f`, `%2e`, `%5c`) is
      refused, as is `..`, an empty segment or a trailing slash.
    - Anything else is a 404 the page can't tell apart from a missing route.
