@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { inject } from "vitest";
 import { getPlatformProxy } from "wrangler";
 import { handle } from "../src/app.ts";
-import type { Env } from "../src/env.ts";
+import type { Deps, Env } from "../src/env.ts";
 import { randomToken, sha256Hex } from "../src/util.ts";
 import { type Behavior, SoftwareAuthenticator } from "./authenticator.ts";
 
@@ -175,7 +175,7 @@ export class World {
   time = Date.parse("2026-12-14T09:00:00Z");
   connectCalls: ConnectCall[] = [];
   connect: ConnectHandler = () => new Response(JSON.stringify({ connections: [] }), { headers: { "content-type": "application/json" } });
-  deps = {
+  deps: Deps = {
     now: () => this.time,
     fetch: (async (input: RequestInfo | URL, init?: RequestInit) => {
       const request = new Request(input, init);
@@ -186,8 +186,15 @@ export class World {
         body: request.body ? await request.text() : null,
       };
       this.connectCalls.push(call);
-      if (init?.signal?.aborted) throw new DOMException("aborted", "AbortError");
-      return this.connect(call);
+      // As the runtime would: a redirect is followed unless the Worker says otherwise, so the fake refuses to be asked any other way.
+      if (init?.redirect !== "manual") throw new Error(`the pass-through must not follow redirects (redirect: ${String(init?.redirect)})`);
+      const signal = init.signal;
+      if (signal?.aborted) throw new DOMException("aborted", "AbortError");
+      // The answer, unless the Worker's own timer aborts first.
+      return await new Promise<Response>((resolve, reject) => {
+        signal?.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError")), { once: true });
+        Promise.resolve(this.connect(call)).then(resolve, reject);
+      });
     }) as typeof fetch,
   };
   logs: string[] = [];
@@ -221,6 +228,7 @@ export class World {
     this.time = Date.parse("2026-12-14T09:00:00Z");
     this.logs.length = 0;
     this.connectCalls.length = 0;
+    delete this.deps.connectTimeoutMs;
     this.connect = () => new Response(JSON.stringify({ connections: [] }), { headers: { "content-type": "application/json" } });
     for (const table of [
       "connect_tokens",

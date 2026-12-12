@@ -88,11 +88,20 @@ function isDate(text: string): boolean {
   return date.getUTCFullYear() === y && date.getUTCMonth() === m - 1 && date.getUTCDate() === d;
 }
 
-/** A cursor as Connect may issue it: at most 200 characters (contract.ts), printable ASCII, and none of the characters that
- * would change the query (`&`, `#`, `%`, `+`, `=`) or a space. Connect doesn't document its character set yet; this is
- * narrower than its contract until it does. */
-const CURSOR = /^[!-~]{1,200}$/;
-const isCursor = (text: string) => CURSOR.test(text) && !/[&#%+= ]/.test(text);
+/** A cursor as the clients send it, percent-encoded (packages/connect-client encodes it with encodeURIComponent): decoded once, it
+ * must be at most 200 characters (contract.ts) of printable ASCII, without `&`, `#` or `%`. A raw `+` (a space in a form) is
+ * refused, never guessed at. Connect doesn't document its character set yet; this is narrower than its contract until it does.
+ * The decoded value, or null. */
+function cursorOf(raw: string): string | null {
+  if (raw.includes("+")) return null;
+  let decoded: string;
+  try {
+    decoded = decodeURIComponent(raw);
+  } catch {
+    return null;
+  }
+  return /^[!-~]{1,200}$/.test(decoded) && !/[&#%]/.test(decoded) ? decoded : null;
+}
 
 /**
  * The route a request is for, or null: the pathname must match one route exactly (lower-case route words, IDs by SEGMENT, no
@@ -120,9 +129,10 @@ export function matchRoute(method: string, url: URL): Matched | null {
       const key = pair.slice(0, at);
       const value = pair.slice(at + 1);
       if (!(spec.query as readonly string[]).includes(key) || values.has(key)) return null;
-      // Only the characters the route's values may have, written as they are: no percent-encoding is decoded.
-      if (key === "cursor" ? !isCursor(value) : !isDate(value)) return null;
-      values.set(key, value);
+      // A date as it is written (no decoding); a cursor decoded once and checked, then encoded again below.
+      const checked = key === "cursor" ? cursorOf(value) : isDate(value) ? value : null;
+      if (checked === null) return null;
+      values.set(key, checked);
     }
   }
   if (!spec.required.every((key) => values.has(key))) return null;
@@ -156,6 +166,19 @@ async function tokenKeys(ctx: Ctx): Promise<TokenKey[]> {
 const badGateway = (error = "bad_gateway") => json({ error }, 502);
 const MAX_ANSWER_BYTES = 1024 * 1024;
 const TIMEOUT_MS = 10_000;
+
+/** The link a connect session answers with, as the page is given it: https, on Connect's own origin, with no userinfo, normalised
+ * by the URL parser (so a `\` or the like can't mean one thing here and another in the browser). Null otherwise. */
+function sessionLink(link: unknown, origin: string): string | null {
+  if (typeof link !== "string") return null;
+  try {
+    const url = new URL(link);
+    if (url.protocol !== "https:" || url.origin !== origin || url.username !== "" || url.password !== "") return null;
+    return url.href;
+  } catch {
+    return null;
+  }
+}
 
 /** The body read to the cap, or null past it. */
 async function boundedBody(response: Response, signal: AbortSignal): Promise<Uint8Array | null> {
@@ -250,7 +273,7 @@ export async function connectForward(ctx: Ctx): Promise<Response> {
     body = JSON.stringify({ organizationName: session.orgName });
   }
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
+  const timer = setTimeout(() => controller.abort(), deps.connectTimeoutMs ?? TIMEOUT_MS);
   let status: number;
   let bytes: Uint8Array | null;
   try {
@@ -258,7 +281,8 @@ export async function connectForward(ctx: Ctx): Promise<Response> {
       method: matched.spec.method,
       headers,
       ...(body !== undefined ? { body } : {}),
-      // Connect never redirects; one is never followed, since it would carry the token elsewhere.
+      // Connect never redirects; one is never followed, since it would carry the token elsewhere: "manual" hands the 3xx back,
+      // and it is answered 502 below. (The plan said "error"; "manual" has the same effect and works the same in every runtime.)
       redirect: "manual",
       signal: controller.signal,
       cf: { cacheTtl: 0, cacheEverything: false },
@@ -294,15 +318,12 @@ export async function connectForward(ctx: Ctx): Promise<Response> {
   }
   if (route === "connect-session-create" && status === 200) {
     // The link the person opens must be Connect's own page: https on Connect's origin. It carries a secret: never logged.
-    const link = (parsed as { url?: unknown } | null)?.url;
-    let ok = false;
-    try {
-      ok = typeof link === "string" && new URL(link).origin === origin && link.startsWith("https://");
-    } catch {}
-    if (!ok) {
+    const link = sessionLink((parsed as { url?: unknown } | null)?.url, origin);
+    if (link === null) {
       log(deps, "connect_forward", { ...at, route, result: "failed", status });
       return badGateway();
     }
+    parsed = { ...(parsed as Record<string, unknown>), url: link };
   }
   const out = new Headers();
   if (status === 429) {

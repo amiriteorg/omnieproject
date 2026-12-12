@@ -152,6 +152,10 @@ describe("the allowlist", () => {
     expect(world.connectCalls.at(-1)?.url).toBe(
       `${CONNECT_ORIGIN}/v1/connections/conn-a/projects/proj-a/entries?from=2026-01-01&to=2026-12-31&cursor=abc.DEF_123-~%3A%2F`,
     );
+    // A cursor as the clients send it, percent-encoded (encodeURIComponent), arrives as the same value.
+    const encoded = encodeURIComponent("eyJ0/x+y==");
+    expect((await alpha.admin.client.get(`/connect/v1/connections/conn-a/projects/proj-a/entries${q}&cursor=${encoded}`)).status).toBe(200);
+    expect(new URL(world.connectCalls.at(-1)?.url ?? "").searchParams.get("cursor")).toBe("eyJ0/x+y==");
   });
 
   it("answers near misses with 404 and calls Connect for none of them", async () => {
@@ -177,6 +181,11 @@ describe("the allowlist", () => {
       [`/connect/v1/connections/conn-a/projects/proj-a/entries?${q}&cursor=a&b`],
       [`/connect/v1/connections/conn-a/projects/proj-a/entries?${q}&cursor=a%00`],
       [`/connect/v1/connections/conn-a/projects/proj-a/entries?${q}&cursor=a%0D%0Ab`],
+      [`/connect/v1/connections/conn-a/projects/proj-a/entries?${q}&cursor=a+b`],
+      [`/connect/v1/connections/conn-a/projects/proj-a/entries?${q}&cursor=a%23b`],
+      [`/connect/v1/connections/conn-a/projects/proj-a/entries?${q}&cursor=a%25b`],
+      [`/connect/v1/connections/conn-a/projects/proj-a/entries?${q}&cursor=%zz`],
+      [`/connect/v1/connections/conn-a/projects/proj-a/entries?${q}&cursor=%C3%A6`],
       [`/connect/v1/connections/conn-a/projects/proj-a/entries?${q}&cursor=${"x".repeat(201)}`],
       ["/connect/v1/connections/conn-a/projects/proj-a/invoiced?from=2026-02-30&to=2026-03-01"],
       ["/connect/v1/connections/conn-a/projects/proj-a/invoiced?from=2026-12-31&to=2026-01-01"],
@@ -256,14 +265,11 @@ describe("requests and answers", () => {
     expect(r.headers.get("cache-control")).toBe("no-store");
   });
 
-  it("answers a timeout with 504", async () => {
+  it("answers a Connect that never answers with 504, by the Worker's own timer", async () => {
     const { alpha } = await setup();
-    world.connect = (call) =>
-      new Promise((_resolve, reject) => {
-        void call;
-        setTimeout(() => reject(new DOMException("aborted", "AbortError")), 5);
-      });
-    expect((await alpha.admin.client.get("/connect/v1/connections")).status).toBe(504);
+    world.deps.connectTimeoutMs = 30;
+    world.connect = () => new Promise<Response>(() => {});
+    expect(await alpha.admin.client.get("/connect/v1/connections")).toMatchObject({ status: 504, json: { error: "connect_timeout" } });
   });
 
   it("answers Connect's 5xx with an empty 502, and its 401 or 403 with 502 connect_unavailable", async () => {
@@ -318,7 +324,17 @@ describe("requests and answers", () => {
     expect(world.logs.join("\n")).not.toContain("/connect/abc");
     world.connect = () => json({ error: "source_unavailable" }, 503);
     expect((await alpha.admin.client.post("/connect/v1/connect-sessions", {})).status).toBe(503);
-    for (const url of ["https://evil.test/connect/abc", "http://connect.test/connect/abc", "javascript:alert(1)"]) {
+    // The link is given as the URL parser normalises it: a backslash is a slash, so it stays on Connect's origin.
+    world.connect = () => json({ id: "sess-3", url: `${CONNECT_ORIGIN}\\@evil.test/x`, expiresAt: "2026-12-14T09:15:00Z" });
+    expect((await alpha.admin.client.post("/connect/v1/connect-sessions", {})).json.url).toBe(`${CONNECT_ORIGIN}/@evil.test/x`);
+    for (const url of [
+      "https://evil.test/connect/abc",
+      "http://connect.test/connect/abc",
+      "javascript:alert(1)",
+      "https://u:p@connect.test/connect/abc",
+      "https://connect.test.evil.test/connect/abc",
+      "https://connect.test:8443/connect/abc",
+    ]) {
       world.connect = () => json({ id: "sess-2", url, expiresAt: "2026-12-14T09:15:00Z" });
       expect((await alpha.admin.client.post("/connect/v1/connect-sessions", {})).status, url).toBe(502);
     }
@@ -366,6 +382,25 @@ describe("the token", () => {
     world.advance(6 * 60_000);
     expect(await put(alpha.admin, TOKEN_A)).toMatchObject({ status: 403, json: { error: "reauthentication_required" } });
     expect(world.logs.join("\n")).not.toContain("omnie-pt-");
+  });
+
+  it("can't be set or removed by an administrator suspended in that organization, though signed in through another", async () => {
+    const { alpha, beta } = await setup();
+    const both = await world.join(alpha.admin, alpha.orgId, "both@alpha.test", "integration-admin");
+    // A second organization for the same account is written directly, as session.ptest.ts does: an invitation always makes a new
+    // account. Then the account is suspended in Alpha, and its session moves to Beta.
+    await world.env.DB.prepare("INSERT INTO memberships (user_id, org_id, role, created_at) VALUES (?1, ?2, 'finance', ?3)")
+      .bind(both.userId, beta.orgId, world.time + 1)
+      .run();
+    await world.env.DB.prepare("UPDATE memberships SET suspended_at = ?3 WHERE user_id = ?1 AND org_id = ?2")
+      .bind(both.userId, alpha.orgId, world.time)
+      .run();
+    expect((await both.client.get("/api/session")).json.organization.id).toBe(beta.orgId);
+    const put = await both.client.request(`/api/organizations/${alpha.orgId}/connect-token`, { method: "PUT", json: { token: TOKEN_B } });
+    const del = await both.client.delete(`/api/organizations/${alpha.orgId}/connect-token`);
+    expect(put.status).toBe(403);
+    expect(del.status).toBe(403);
+    expect(await count("SELECT count(*) AS n FROM connect_tokens WHERE org_id = ?1", alpha.orgId)).toBe(1);
   });
 
   it("can't be set or removed for another organization, which looks the same as one that doesn't exist", async () => {
@@ -439,5 +474,13 @@ describe("no storage, and the quota", () => {
     expect((await beta.admin.client.get("/connect/v1/connections")).status).toBe(200);
     world.advance(61_000);
     expect((await alpha.admin.client.get("/connect/v1/connections")).status).toBe(200);
+  });
+
+  it("doesn't count admin requests refused for the role or the sign-in's age", async () => {
+    const { alpha } = await setup();
+    const finance = await world.join(alpha.admin, alpha.orgId, "f@alpha.test", "finance");
+    for (let i = 0; i < 70; i++) expect((await finance.client.post("/connect/v1/connect-sessions", {})).status).toBe(403);
+    expect((await finance.client.get("/connect/v1/connections")).status).toBe(200);
+    expect(await count("SELECT count AS n FROM rate_limits WHERE key = ?1", `connect:${alpha.orgId}`)).toBe(1);
   });
 });

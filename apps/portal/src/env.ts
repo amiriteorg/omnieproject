@@ -21,4 +21,6 @@ export interface Env {
 export interface Deps {
   now: () => number;
   fetch?: typeof fetch;
+  /** How long the pass-through waits for Connect (10 s unless a test sets it). */
+  connectTimeoutMs?: number;
 }
