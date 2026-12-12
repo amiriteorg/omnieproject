@@ -275,6 +275,7 @@ export const desktopDa: DesktopUi = {
     asExcel: "Excel-projektmappe (.xlsx)",
     asCsv: "CSV-fil (.csv)",
     saved: "Gemt som {name}.",
+    downloaded: "Hentet som {name}. Browseren gemmer filen der, hvor den gemmer overførsler.",
     source: "kilde",
     economicRead: "e-conomic læst",
     readUnknown: "Tidspunkt ukendt",

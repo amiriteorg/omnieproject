@@ -6,6 +6,7 @@
 // never a path; nothing is kept and nothing is sent anywhere.
 
 import { invisible } from "../export.ts";
+import type { Saved } from "../ipc.ts";
 
 export type SaveKind = "csv" | "xlsx";
 
@@ -22,7 +23,8 @@ const TYPES: Record<SaveKind, { readonly description: string; readonly mime: str
 
 /** Names Windows keeps for devices, whatever their extension: "CON.csv" is not a file there. */
 function reservedOnWindows(name: string): boolean {
-  const stem = (name.split(".")[0] ?? "").trimEnd().toUpperCase();
+  // ASCII upper case only, as the desktop's to_ascii_uppercase: "conın$" (a dotless ı) is no device's name.
+  const stem = (name.split(".")[0] ?? "").trimEnd().replace(/[a-z]+/g, (s) => s.toUpperCase());
   if (["CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$"].includes(stem)) return true;
   // COM and LPT with one digit, 0 to 9, or a superscript ¹, ² or ³.
   const port = stem.startsWith("COM") || stem.startsWith("LPT") ? [...stem.slice(3)] : null;
@@ -30,7 +32,8 @@ function reservedOnWindows(name: string): boolean {
 }
 
 /** Whether a suggested name is a plain file name of the kind, by the desktop's rule (export.rs `valid_name`): no folder,
- * nothing a file system treats specially, no control or invisible characters, not hidden, not a device's name. */
+ * nothing a file system treats specially, no control or invisible characters, not hidden, not a device's name. One
+ * character more is refused than there: U+034F, which export.ts counts as invisible and drops from the names it makes. */
 export function validName(name: string, kind: SaveKind): boolean {
   const chars = [...name].length;
   const ending = `.${kind}`;
@@ -92,10 +95,11 @@ export const browserSaver = (): Saver => ({ picker: (globalThis as SaveWindow).s
 
 /**
  * Saves `bytes` as `name`: the file's name as saved, or null where the person closed the dialog. The browser's dialog
- * where it has one; where it hasn't, or refuses it here (no recent click, a frame it isn't allowed in), a download.
- * A file that can't be written is `export-not-saved`.
+ * where it has one; where it hasn't, or refuses it here (no recent click, a frame it isn't allowed in), a download,
+ * answered as `downloaded`: the browser names and places it (it may number a name that is taken, or ask), so the page
+ * never says it was saved under that name. A file that can't be written is `export-not-saved`.
  */
-export async function saveBytes(name: string, kind: SaveKind, bytes: Uint8Array, saver: Saver = browserSaver()): Promise<string | null> {
+export async function saveBytes(name: string, kind: SaveKind, bytes: Uint8Array, saver: Saver = browserSaver()): Promise<Saved> {
   const type = TYPES[kind];
   const blob = new Blob([bytes as BlobPart], { type: type.mime });
   if (typeof saver.picker === "function") {
@@ -130,5 +134,5 @@ export async function saveBytes(name: string, kind: SaveKind, bytes: Uint8Array,
   } catch {
     throw "export-not-saved";
   }
-  return name;
+  return { downloaded: name };
 }

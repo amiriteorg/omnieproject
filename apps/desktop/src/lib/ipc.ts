@@ -555,6 +555,11 @@ export const isRecordFile = (file: string): boolean => (Object.values(RECORD_FIL
 
 export { capabilities, onExternalChange };
 
+/** What saving an export answers: where it was saved (the desktop: the file's path; the web build's save dialog: the
+ * file's name), `downloaded` where the web build handed it to the browser as a download (which names and places it as
+ * the browser does), or null where the person closed the dialog. */
+export type Saved = string | { readonly downloaded: string } | null;
+
 export const api = {
   portfolio: () => invoke<Portfolio>("portfolio"),
   settings: () => invoke<Settings>("settings"),
@@ -590,8 +595,8 @@ export const api = {
   connectEconomicStatus: () => invoke<Connecting | null>("connect_economic_status"),
   // Asks where to save an export with the system's dialog and saves it: the saved file's name, or null if
   // cancelled. The webview only suggests a plain file name; the path stays on the Rust side.
-  saveExport: (name: string, content: string) => invoke<string | null>("save_export", { name, content }),
-  saveWorkbook: (name: string, book: Book) => invoke<string | null>("save_workbook", { name, book }),
+  saveExport: (name: string, content: string) => invoke<Saved>("save_export", { name, content }),
+  saveWorkbook: (name: string, book: Book) => invoke<Saved>("save_workbook", { name, book }),
   crew: () => invoke<CrewPlan>("crew"),
   /** Saves the whole plan; answers with it as saved. */
   crewSave: (plan: CrewPlan) => invoke<CrewPlan>("crew_save", { plan, base: plan.revision ?? null }),

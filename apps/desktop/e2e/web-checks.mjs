@@ -633,13 +633,13 @@ async function child(url, fixtures) {
       `${download.suggestedFilename()} ${csv.length} bytes`,
     );
     const saidCsv = await page
-      .getByText(/^Gemt som .+\.csv\.$/)
+      .getByText(/^Hentet som .+\.csv\. Browseren gemmer filen der, hvor den gemmer overførsler\.$/)
       .waitFor({ timeout: 15_000 })
       .then(
         () => true,
         () => false,
       );
-    check("and the page says it was saved, by its name", saidCsv);
+    check("and the page says it was downloaded, not saved under that name: the browser names and places it", saidCsv);
   }
   await toSettings(page);
   await absent("the AI section", page.getByRole("button", { name: "AI", exact: true }));

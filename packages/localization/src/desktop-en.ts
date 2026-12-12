@@ -278,6 +278,7 @@ const EN = {
     asExcel: "Excel workbook (.xlsx)",
     asCsv: "CSV file (.csv)",
     saved: "Saved as {name}.",
+    downloaded: "Downloaded as {name}. Your browser saves it where it keeps downloads.",
     source: "source",
     economicRead: "e-conomic read",
     readUnknown: "Time not known",

@@ -6,6 +6,7 @@
 // Three start in the page, because only the page can ask the person: the folder picker, the browser's permission to
 // read a folder again, and saving an export (its save dialog). Each follows a click; nothing here asks on load.
 
+import type { Saved } from "../ipc.ts";
 import type { WorkerRequest, WorkerResponse } from "../web/worker.ts";
 import type { Capabilities } from "./capabilities.ts";
 
@@ -110,7 +111,7 @@ async function allowFolder(): Promise<Permission> {
 
 /** Saves an export as the desktop's `save_export` and `save_workbook` do (web/save.ts, loaded only when one is saved): the
  * name checked first, a workbook written by the worker, then the browser's save dialog or a download. */
-async function saveExport(command: "save_export" | "save_workbook", args: InvokeArgs = {}): Promise<string | null> {
+async function saveExport(command: "save_export" | "save_workbook", args: InvokeArgs = {}): Promise<Saved> {
   const { csvBytes, saveBytes, validName } = await import("../web/save.ts");
   const kind = command === "save_export" ? "csv" : "xlsx";
   const name = args.name;

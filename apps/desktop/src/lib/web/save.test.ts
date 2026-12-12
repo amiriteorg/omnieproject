@@ -56,6 +56,12 @@ describe("validName: the desktop's rule for a suggested name", () => {
     }
     expect(validName("a.xlsx", "csv")).toBe(false);
   });
+
+  it("reads a device's name in ASCII upper case only, as the desktop does", () => {
+    // A dotless ı upper-cases to I in Unicode, but not in ASCII: "conın$" is no device's name.
+    expect(validName("con\u0131n$.csv", "csv")).toBe(true);
+    expect(validName("conin$.csv", "csv")).toBe(false);
+  });
 });
 
 describe("csvBytes", () => {
@@ -130,7 +136,8 @@ describe("saveBytes", () => {
   it("downloads where the browser has no dialog, or refuses it here", async () => {
     for (const kind of ["none", "refuse"] as const) {
       const b = browser(kind);
-      expect(await saveBytes("projekter.csv", "csv", bytes, b.saver)).toBe("projekter.csv");
+      // Said as a download, never as saved under that name: the browser names and places it.
+      expect(await saveBytes("projekter.csv", "csv", bytes, b.saver)).toEqual({ downloaded: "projekter.csv" });
       expect(b.downloads).toHaveLength(1);
       expect(b.downloads[0]?.name).toBe("projekter.csv");
       expect(b.downloads[0]?.blob.type).toBe("text/csv");
