@@ -8,7 +8,7 @@ members = ["crates/omnie-core", "crates/omnie-connect", "crates/omnie-files", "c
 version = "0.13.0"
 edition = "2024"
 rust-version = "1.94"
-license = "LicenseRef-Proprietary"
+license = "MIT"
 publish = false
 
 # Exact versions, each at least three days old when added (scripts/cargo-lock.sh).
