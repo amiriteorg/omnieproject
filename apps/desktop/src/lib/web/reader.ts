@@ -26,6 +26,15 @@ export interface RecordsGlue {
   crew_save(file: string | undefined, plan: string): string;
 }
 
+/** What the worker calls to write an export (crates/omnie-wasm `write_workbook`): the `.xlsx` file's bytes for a `Book`
+ * as JSON, or a thrown string, the code the desktop answers with. A thrown string is an answer, not a trap. */
+export interface ExportGlue {
+  write_workbook(bookJson: string): Uint8Array;
+}
+
+/** The codes `write_workbook` answers with, as the desktop's `save_workbook` does. */
+const WORKBOOK_CODES: readonly string[] = ["invalid-request", "export-too-large", "export-not-saved"];
+
 /** What a records call answers (omnie-wasm's `local`): the answer, and the text of the file to keep where it changed one. */
 export type RecordsAnswer = { readonly ok: { readonly file?: string; readonly answer: unknown } } | { readonly error: string };
 
@@ -106,6 +115,26 @@ export class WasmReader<G extends Glue = Glue> {
     const answer = called.value;
     if (typeof answer !== "object" || answer === null || !("ok" in answer || "error" in answer)) throw "unexpected";
     return answer;
+  }
+
+  /**
+   * An export's workbook: its bytes, or a rejection with the desktop's code. A thrown string is the module's answer and
+   * the instance goes on; any other throw is a trap, which drops the instance and rejects with "export-not-saved".
+   */
+  async workbook(this: WasmReader<G & ExportGlue>, bookJson: string): Promise<Uint8Array> {
+    const called = await this.#call((glue) => {
+      try {
+        return { bytes: glue.write_workbook(bookJson) };
+      } catch (error) {
+        if (typeof error === "string") return { code: error };
+        throw error;
+      }
+    });
+    if (!("value" in called)) throw "export-not-saved";
+    const answer = called.value;
+    if ("code" in answer) throw WORKBOOK_CODES.includes(answer.code) ? answer.code : "unexpected";
+    if (!(answer.bytes instanceof Uint8Array)) throw "export-not-saved";
+    return answer.bytes;
   }
 
   /** The portfolio of plans. Rejects with "folder-read-failed" (a code the page says) if the module traps. */

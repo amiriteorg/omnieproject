@@ -16,4 +16,6 @@ declare module "#omnie-wasm" {
   export function phase_remove(file: string | undefined, change: string): string;
   export function crew(file: string | undefined): string;
   export function crew_save(file: string | undefined, plan: string): string;
+  /** The `.xlsx` file's bytes for a `Book` as JSON; throws a string, the desktop's code, where it can't be written. */
+  export function write_workbook(bookJson: string): Uint8Array;
 }

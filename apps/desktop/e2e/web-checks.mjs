@@ -564,23 +564,83 @@ async function child(url, fixtures) {
     `INFO  this browser writes whole by ${plain ? "move() over the old file" : "numbered generations and a pointer (move() can't replace)"}: ${layout.join(", ")}`,
   );
 
-  // 8b. What can't work in the web version isn't offered, and nothing warns of it: no export, no AI, no update. The
-  // capabilities say so; the browser's name is never asked. What the web build keeps itself since W2b (the crew plan, budget
-  // edits and phases) is offered, as on the desktop: 8d uses it.
+  // 8b. What can't work in the web version isn't offered, and nothing warns of it: no AI, no update. The capabilities say
+  // so; the browser's name is never asked. What the web build keeps itself since W2b (the crew plan, budget edits and
+  // phases) is offered, as on the desktop: 8d uses it; and exporting since W2d, which 8b1 uses.
   const absent = async (what, locator) => check(`${what} is not offered`, (await locator.count()) === 0);
   const offered = async (what, locator) => check(`${what} is offered`, (await locator.count()) > 0);
   await toList(page);
   await page.getByText("3 projekter").first().waitFor({ timeout: 15_000 });
   await offered("Bemanding (the crew plan)", page.getByRole("button", { name: "Bemanding" }));
   await offered("the phase filter on the list", page.getByRole("combobox", { name: "Fase" }));
-  await absent("Eksportér on the list", page.getByRole("button", { name: "Eksportér" }));
+  await offered("Eksportér on the list", page.getByRole("button", { name: "Eksportér" }));
   await absent("Spørg AI on the list", page.getByRole("button", { name: "Spørg AI" }));
   await page.getByText("Testvej 1").first().click();
   await page.getByText("Omkostninger efter type").first().waitFor({ timeout: 15_000 });
   await absent("Spørg AI on a project", page.getByRole("button", { name: "Spørg AI" }));
   await offered("setting a phase", page.getByRole("button", { name: "Sæt fase" }));
   await offered("editing a budget line", page.getByRole("button", { name: /^Justér budgettet for / }));
-  await absent("Eksportér on a project", page.getByRole("button", { name: "Eksportér" }));
+  await offered("Eksportér on a project", page.getByRole("button", { name: "Eksportér" }));
+
+  // 8b1. Exporting (W2d). Excel: the workbook the WebAssembly writes (the desktop's writer), saved with the browser's save
+  // dialog, which is stood in for, since a test can't click a system dialog; it keeps what is written. CSV, where the
+  // browser has no such dialog (WebKit, Firefox; here taken away): a download, starting with the byte-order mark.
+  {
+    await page.evaluate(() => {
+      window.__saved = [];
+      window.showSaveFilePicker = async (options) => ({
+        name: options.suggestedName,
+        createWritable: async () => ({
+          write: async (blob) => {
+            window.__saved.push({ name: options.suggestedName, type: blob.type, bytes: [...new Uint8Array(await blob.arrayBuffer())] });
+          },
+          close: async () => {},
+        }),
+      });
+    });
+    await page.getByRole("button", { name: "Eksportér" }).click();
+    await page.getByRole("menuitem", { name: "Excel-projektmappe (.xlsx)" }).click();
+    const savedXlsx = page.getByText(/^Gemt som .+\.xlsx\.$/);
+    await savedXlsx.waitFor({ timeout: 15_000 });
+    const saved = await page.evaluate(() => window.__saved);
+    check(
+      "Excel: the workbook the WebAssembly writes, saved with the browser's dialog, and said where",
+      saved.length === 1 &&
+        saved[0].bytes.slice(0, 4).join(",") === "80,75,3,4" &&
+        saved[0].bytes.length > 1000 &&
+        /\.xlsx$/.test(saved[0].name) &&
+        saved[0].type.includes("spreadsheetml"),
+      saved.map((x) => `${x.name} ${x.bytes.length} bytes`).join(", "),
+    );
+    await page.evaluate(() => {
+      window.showSaveFilePicker = undefined;
+    });
+    const [download] = await Promise.all([
+      page.waitForEvent("download", { timeout: 15_000 }),
+      (async () => {
+        await page.getByRole("button", { name: "Eksportér" }).click();
+        await page.getByRole("menuitem", { name: "CSV-fil (.csv)" }).click();
+      })(),
+    ]);
+    const csv = readFileSync(await download.path());
+    check(
+      "CSV: downloaded where the browser has no save dialog, with the byte-order mark and the project in it",
+      /\.csv$/.test(download.suggestedFilename()) &&
+        csv[0] === 0xef &&
+        csv[1] === 0xbb &&
+        csv[2] === 0xbf &&
+        csv.toString("utf8").includes("Testvej 1"),
+      `${download.suggestedFilename()} ${csv.length} bytes`,
+    );
+    const saidCsv = await page
+      .getByText(/^Gemt som .+\.csv\.$/)
+      .waitFor({ timeout: 15_000 })
+      .then(
+        () => true,
+        () => false,
+      );
+    check("and the page says it was saved, by its name", saidCsv);
+  }
   await toSettings(page);
   await absent("the AI section", page.getByRole("button", { name: "AI", exact: true }));
   const settingsText = await text(page);

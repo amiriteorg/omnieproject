@@ -3,8 +3,8 @@
 // WebAssembly core and all storage; this posts it commands and waits for each answer. What the worker doesn't implement
 // answers "not-in-web".
 //
-// Two commands start in the page, because only the page can ask the person: the folder picker, and the browser's
-// permission to read a folder again. Both need a click; nothing here asks on load.
+// Three start in the page, because only the page can ask the person: the folder picker, the browser's permission to
+// read a folder again, and saving an export (its save dialog). Each follows a click; nothing here asks on load.
 
 import type { WorkerRequest, WorkerResponse } from "../web/worker.ts";
 import type { Capabilities } from "./capabilities.ts";
@@ -25,10 +25,12 @@ export const capabilities: Capabilities = {
   folderPicker: typeof (globalThis as PickerWindow).showDirectoryPicker === "function",
   addFiles: true,
   browserStorage: true,
-  // Budget edits, phases and the crew plan work here since W2b (the desktop's rules, kept in OPFS). The rest waits for W5 and later:
+  // Budget edits, phases and the crew plan work here since W2b (the desktop's rules, kept in OPFS), and exports since W2d. The
+  // rest waits for W5 and later:
   // nothing of these is offered, so nothing fails.
   editing: true,
-  export: false,
+  // Saving an export (W2d): the browser's save dialog where it has one, otherwise a download (web/save.ts).
+  export: true,
   update: false,
   ai: false,
   connect: false,
@@ -106,10 +108,28 @@ async function allowFolder(): Promise<Permission> {
   }
 }
 
+/** Saves an export as the desktop's `save_export` and `save_workbook` do (web/save.ts, loaded only when one is saved): the
+ * name checked first, a workbook written by the worker, then the browser's save dialog or a download. */
+async function saveExport(command: "save_export" | "save_workbook", args: InvokeArgs = {}): Promise<string | null> {
+  const { csvBytes, saveBytes, validName } = await import("../web/save.ts");
+  const kind = command === "save_export" ? "csv" : "xlsx";
+  const name = args.name;
+  if (typeof name !== "string" || !validName(name, kind)) return Promise.reject("invalid-request");
+  let bytes: Uint8Array;
+  if (kind === "csv") {
+    if (typeof args.content !== "string") return Promise.reject("invalid-request");
+    bytes = csvBytes(args.content);
+  } else {
+    bytes = await send<Uint8Array>("write_workbook", { book: args.book });
+  }
+  return saveBytes(name, kind, bytes);
+}
+
 /** Sends a command and answers with its result, or rejects with a code. */
 export function invoke<T>(command: string, args?: InvokeArgs): Promise<T> {
   if (command === "choose_budget_folder") return chooseFolder() as Promise<T>;
   if (command === "allow_budget_folder") return allowFolder() as Promise<T>;
+  if (command === "save_export" || command === "save_workbook") return saveExport(command, args) as Promise<T>;
   return send<T>(command, args);
 }
 

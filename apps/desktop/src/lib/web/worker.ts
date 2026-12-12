@@ -366,6 +366,20 @@ async function folderHandle(): Promise<FileSystemDirectoryHandle> {
   return handle;
 }
 
+/** An export's workbook (transport/web.ts asks for it, then saves it from the page): the `.xlsx` file's bytes, written by
+ * the desktop's writer in the module, or the desktop's code. Nothing is kept. */
+async function writeWorkbook(args: Record<string, unknown>): Promise<Uint8Array> {
+  const book = args.book;
+  if (typeof book !== "object" || book === null || Array.isArray(book)) throw "invalid-request";
+  let json: string;
+  try {
+    json = JSON.stringify(book);
+  } catch {
+    throw "invalid-request";
+  }
+  return reader.workbook(json);
+}
+
 async function run(command: string, args: Record<string, unknown>): Promise<unknown> {
   switch (command) {
     case "settings":
@@ -382,6 +396,8 @@ async function run(command: string, args: Record<string, unknown>): Promise<unkn
       return webStorage();
     case "web_folder_handle":
       return folderHandle();
+    case "write_workbook":
+      return writeWorkbook(args);
     default:
       if (isRecordsCommand(command)) return (await ready()).records.run(command, args);
       throw "not-in-web";

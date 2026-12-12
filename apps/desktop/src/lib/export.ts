@@ -60,7 +60,7 @@ const INVISIBLE_RANGES: readonly (readonly [number, number])[] = [
   [0xffa0, 0xffa0],
   [0xe0000, 0xe0fff],
 ];
-const invisible = (c: string) => {
+export const invisible = (c: string) => {
   const point = c.codePointAt(0) ?? 0;
   return INVISIBLE_RANGES.some(([from, to]) => point >= from && point <= to);
 };
