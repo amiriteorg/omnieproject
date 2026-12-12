@@ -161,8 +161,12 @@ A Cloudflare Worker, `apps/portal`, serves the built app and owns sign-in.
 - A challenge is single-use, lives 5 minutes, and is consumed atomically (D1 `DELETE … RETURNING`, or a
   Durable Object).
 - Adding another passkey needs a sign-in in the last 5 minutes.
-- So do inviting, starting a recovery, changing a role, and connecting or disconnecting e-conomic. Otherwise the answer
-  is 403 `reauthentication_required` (added 2026-12-12 with W3's security review and the W5 plan).
+- **Recent passkey sign-in.** These also need a passkey sign-in in the last 5 minutes; otherwise the answer is 403
+  `reauthentication_required`:
+  - inviting, starting a recovery and changing a role. Added 2026-12-12 by W3's security review, and implemented in
+    `apps/portal` (PR #2 on GitHub).
+  - connecting and disconnecting e-conomic. Added 2026-12-12 with the W5 plan, `docs/plans/w5-connect-pass-through.md`.
+  - Whether a Microsoft sign-in counts as well is decided with W4.
 - **Entra-bound organizations:** an organization bound to an Entra tenant may turn passkeys off.
   - Otherwise, an invitation in it is accepted only after a Microsoft sign-in in the organization's `tid`. The
     `oid` of that sign-in becomes the person's identity, and every passkey account is linked to it.
