@@ -1,7 +1,7 @@
 // The chosen folder's handle, kept in IndexedDB under the person's key (ADR-0009 decision 3), so the next person on this
 // browser can't use it. A handle is structured-cloneable; the browser asks for permission again on a later visit.
 
-import { FOLDER_HANDLE_KEY } from "./layout.ts";
+import { folderHandleKey, type Scope } from "./layout.ts";
 
 const DATABASE = "omnie-web";
 const STORE = "handles";
@@ -29,17 +29,17 @@ async function run<T>(mode: IDBTransactionMode, work: (store: IDBObjectStore) =>
 }
 
 /** The kept folder handle, or null. */
-export async function loadFolderHandle(): Promise<FileSystemDirectoryHandle | null> {
-  const value = await run<unknown>("readonly", (store) => store.get(FOLDER_HANDLE_KEY));
+export async function loadFolderHandle(scope: Scope): Promise<FileSystemDirectoryHandle | null> {
+  const value = await run<unknown>("readonly", (store) => store.get(folderHandleKey(scope)));
   return typeof value === "object" && value !== null && (value as { kind?: unknown }).kind === "directory"
     ? (value as FileSystemDirectoryHandle)
     : null;
 }
 
-export async function saveFolderHandle(handle: FileSystemDirectoryHandle): Promise<void> {
-  await run("readwrite", (store) => store.put(handle, FOLDER_HANDLE_KEY));
+export async function saveFolderHandle(scope: Scope, handle: FileSystemDirectoryHandle): Promise<void> {
+  await run("readwrite", (store) => store.put(handle, folderHandleKey(scope)));
 }
 
-export async function forgetFolderHandle(): Promise<void> {
-  await run("readwrite", (store) => store.delete(FOLDER_HANDLE_KEY));
+export async function forgetFolderHandle(scope: Scope): Promise<void> {
+  await run("readwrite", (store) => store.delete(folderHandleKey(scope)));
 }

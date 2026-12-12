@@ -24,12 +24,13 @@ import {
   portalState,
   readLive,
   readProject,
+  resetPairings,
 } from "./economic.ts";
 import { loadFolderHandle, saveFolderHandle } from "./handles.ts";
 import {
   BUDGETARK_DIR,
-  CHANNEL_NAME,
   CREW_FILE,
+  channelName,
   copiedName,
   EDITS_FILE,
   FILE_BYTES,
@@ -37,13 +38,15 @@ import {
   lockName,
   MAX_FILES,
   PHASES_FILE,
+  type Scope,
   SETTINGS_FILE,
-  STARTUP_LOCK,
+  startupLock,
 } from "./layout.ts";
 import { isJson, isRecordsCommand, LocalRecords } from "./local.ts";
 import { opfsDir, scopeDir } from "./opfs.ts";
 import { type Entry, type FileProblem, type PlanCache, readPlans } from "./plans.ts";
 import { WasmReader } from "./reader.ts";
+import { Binder } from "./scope.ts";
 import { DEFAULT_SETTINGS, isWholeSettings, parseSettings, type Source, serializeSettings, type WebSettings } from "./settings.ts";
 import { type Exports, loadWasm } from "./wasm.ts";
 
@@ -80,22 +83,27 @@ const economic: EconomicDeps = {
   now: () => Date.now(),
 };
 
+/** How many copies of unreadable pairings this worker has kept: with the time, part of each copy's name. */
+let asides = 0;
+
 /** The most a pairings file may hold: project numbers and IDs only, far under this. */
 const PAIRINGS_MAX_BYTES = 1024 * 1024;
 
-/** Whether the portal has answered this worker before: then no answer at all is the portal unavailable, not the plain web
- * build (economic.ts portalState). */
-let portalSeen = false;
+/** The portal's answer to "whose files", shared by commands asked at the same moment and used for two seconds: a burst of
+ * commands asks once (which also keeps a session's ID rotation from being raced by its own requests). */
+let asked: { readonly at: number; readonly state: Promise<PortalState> } | null = null;
+function portal(): Promise<PortalState> {
+  const now = Date.now();
+  if (asked && now - asked.at < 2000) return asked.state;
+  const state = portalState(economic);
+  asked = { at: now, state };
+  return state;
+}
+
 /** The organization the last list was made for in this tab (W5b): a pair or unpair from that list must be for it. */
 let listedOrg: string | null = null;
 /** The last list's rows with their e-conomic project, by key: what a project's page may read (the desktop's `last_rows`). */
 let lastPaired = new Map<string, Paired>();
-
-async function portal(): Promise<PortalState> {
-  const state = await portalState(economic, portalSeen);
-  if (state.kind === "session" || state.kind === "signed-out") portalSeen = true;
-  return state;
-}
 
 /** The organization's pairings file in the person's directory, under its Web Lock (economic.ts). Read as the person's other
  * records are (local.ts): past the limit, not UTF-8 or not JSON, it is "pairings-unreadable" and left as it is; where the
@@ -114,12 +122,36 @@ function pairingsStore(b: Backend, orgId: string): PairingsStore {
       }
     },
     write: (text) => b.files.write(name, new TextEncoder().encode(text)),
+    readRaw: () => b.files.read(name),
+    // Each kept copy has a name of its own: a second start-over never overwrites the first one's.
+    writeAside: (bytes) => b.files.write(name.replace(/\.json$/, `.unreadable-${Date.now()}-${++asides}.json`), bytes),
     locked: (work) => locked(name, work),
     changed: () => changed(name),
   };
 }
 const planCache: PlanCache = new Map();
-const channel = new BroadcastChannel(CHANNEL_NAME);
+
+/** The person whose files this worker keeps (W3b, ADR-0009 §3), bound once, at its first command: the portal's signed-in
+ * person, or the plain web build's one person (scope.ts). Its storage, locks, channel and folder handle are all under it. */
+const binder = new Binder();
+/** The channel the tabs of the bound person tell each other what changed on. */
+let channel: BroadcastChannel | null = null;
+
+/** Binds the worker at its first command, or holds it to the scope it was bound to (scope.ts Binder). */
+function bindScope(state: PortalState): Scope {
+  const { scope, first } = binder.bind(state);
+  if (first) {
+    channel = new BroadcastChannel(channelName(scope));
+    channel.onmessage = heard;
+  }
+  return scope;
+}
+
+const boundScope = (): Scope => {
+  const scope = binder.bound;
+  if (scope === null) throw "unexpected";
+  return scope;
+};
 
 let backend: Promise<Backend> | null = null;
 /** Starts the storage once: the person's directory, the write mode this browser supports, the orphans of writes that
@@ -127,7 +159,7 @@ let backend: Promise<Backend> | null = null;
 function ready(): Promise<Backend> {
   backend ??= (async () => {
     // Some browsers have no private file system for a private window, or refuse it: the page says so, in words.
-    const root = await scopeDir().catch(() => {
+    const root = await scopeDir(boundScope()).catch(() => {
       throw "storage-unavailable";
     });
     const files = new AtomicFiles(opfsDir(root));
@@ -135,7 +167,7 @@ function ready(): Promise<Backend> {
     const copiesDirApi = opfsDir(copiesDir);
     // One tab's probe and clearing at a time. Orphans are only temporary files old enough that no write of another tab can
     // still be making them (atomic.ts), so a tab starting never takes another's probe or write from under it either.
-    const copies = await navigator.locks.request(STARTUP_LOCK, { mode: "exclusive" }, async () => {
+    const copies = await navigator.locks.request(startupLock(boundScope()), { mode: "exclusive" }, async () => {
       const probed = await files.probe();
       const made = new AtomicFiles(copiesDirApi, probed);
       await files.removeOrphans();
@@ -171,12 +203,12 @@ async function requireUsableSettings(b: Backend): Promise<void> {
 
 /** Holds the Web Lock named after a file while `work` runs: every read-modify-write of it takes this, in any tab. */
 function locked<T>(file: string, work: () => Promise<T>, mode: LockMode = "exclusive"): Promise<T> {
-  return navigator.locks.request(lockName(file), { mode }, work);
+  return navigator.locks.request(lockName(boundScope(), file), { mode }, work);
 }
 
 /** Tells the other tabs which file changed; each reads it again. */
 function changed(file: string): void {
-  channel.postMessage({ file });
+  channel?.postMessage({ file });
 }
 
 /** The settings, read where the caller already holds the file's lock (updateSettings). */
@@ -264,7 +296,7 @@ const COPIES_LABEL = `${BUDGETARK_DIR}/`;
 
 async function source(settings: WebSettings) {
   if (settings.source === "folder") {
-    const handle = await loadFolderHandle().catch(() => null);
+    const handle = await loadFolderHandle(boundScope()).catch(() => null);
     if (handle) return { mode: "folder" as const, handle, name: handle.name };
   }
   if (settings.source === "files") return { mode: "files" as const, handle: null, name: COPIES_LABEL };
@@ -273,13 +305,12 @@ async function source(settings: WebSettings) {
 
 // The commands. Each answers as the desktop's does, or rejects with a code the page says in words.
 
-async function settingsCommand(): Promise<Settings> {
+async function settingsCommand(state: PortalState): Promise<Settings> {
   const b = await ready();
   const loaded = await loadSettings(b);
   const settings = loaded.state === "ok" ? loaded.settings : DEFAULT_SETTINGS;
   const where = await source(settings);
   // Served by the portal, e-conomic is read through it (W5b); the plain web build can't connect it.
-  const state = await portal();
   return {
     connectDir: "",
     budgetFolder: where.name,
@@ -288,7 +319,7 @@ async function settingsCommand(): Promise<Settings> {
   };
 }
 
-async function portfolioCommand(): Promise<Portfolio> {
+async function portfolioCommand(state: PortalState): Promise<Portfolio> {
   const b = await ready();
   const loaded = await loadSettings(b);
   const settings = loaded.state === "ok" ? loaded.settings : DEFAULT_SETTINGS;
@@ -323,7 +354,6 @@ async function portfolioCommand(): Promise<Portfolio> {
   }
   // Served by the portal: e-conomic, read now that the list is opened, and the pairings (W5b). Whatever can't be read, the
   // Budgetarks are shown on their own with the reason, as the desktop does.
-  const state = await portal();
   if (state.kind !== "none") {
     const own = async (missing: {
       liveProblem?: Portfolio["liveProblem"] | undefined;
@@ -387,7 +417,7 @@ async function chooseFolder(args: Record<string, unknown>): Promise<string> {
   if (!(handle instanceof FileSystemDirectoryHandle)) throw "invalid-folder";
   // The settings first: the kept handle isn't replaced for settings that can't be used.
   await requireUsableSettings(await ready());
-  await saveFolderHandle(handle).catch((error: unknown) => {
+  await saveFolderHandle(boundScope(), handle).catch((error: unknown) => {
     throw isQuota(error) ? "storage-full" : "settings-not-saved";
   });
   await updateSettings((s) => ({ ...s, source: "folder" }));
@@ -469,7 +499,7 @@ async function webStorage(): Promise<WebStorage & { readonly write: string | nul
 
 /** The kept folder's handle, for the page to ask the browser's permission for with a click. */
 async function folderHandle(): Promise<FileSystemDirectoryHandle> {
-  const handle = await loadFolderHandle().catch(() => null);
+  const handle = await loadFolderHandle(boundScope()).catch(() => null);
   if (!handle) throw "invalid-folder";
   return handle;
 }
@@ -492,9 +522,8 @@ async function writeWorkbook(args: Record<string, unknown>): Promise<Uint8Array>
  * plain web build has no e-conomic to pair with: "not-in-web". A list made for another organization than the session's
  * now (the person switched in another tab) can't change this one's pairings: "organization-changed", and the page reads
  * again. */
-async function pairCommand(args: Record<string, unknown>, remove: boolean): Promise<unknown> {
+async function pairCommand(args: Record<string, unknown>, remove: boolean, state: PortalState): Promise<unknown> {
   const change = pairingChangeOf(args, remove);
-  const state = await portal();
   if (state.kind === "none") throw "not-in-web";
   if (state.kind === "signed-out") throw "signed-out";
   if (state.kind === "unavailable") throw "live-unavailable";
@@ -504,11 +533,10 @@ async function pairCommand(args: Record<string, unknown>, remove: boolean): Prom
 
 /** A paired project's own e-conomic figures (the desktop's `economic_project`), read now: the row must be one of this tab's
  * last list, paired, for the session's organization. */
-async function economicProjectCommand(args: Record<string, unknown>): Promise<unknown> {
+async function economicProjectCommand(args: Record<string, unknown>, state: PortalState): Promise<unknown> {
   const key = typeof args.key === "string" ? args.key : null;
   const to = typeof args.to === "string" ? args.to : null;
   if (key === null || to === null || !/^\d{4}-\d{2}-\d{2}$/.test(to)) throw "invalid-request";
-  const state = await portal();
   if (state.kind === "none") throw "not-in-web";
   if (state.kind === "signed-out") throw "signed-out";
   if (state.kind === "unavailable") throw "economic-unavailable";
@@ -518,12 +546,24 @@ async function economicProjectCommand(args: Record<string, unknown>): Promise<un
   return readProject(economic, state.orgId, paired, to);
 }
 
+/** Starts the signed-in organization's pairings over, where the file can't be read (economic.ts resetPairings). */
+async function pairingsResetCommand(state: PortalState): Promise<null> {
+  if (state.kind !== "session") throw state.kind === "signed-out" ? "signed-out" : "not-in-web";
+  await resetPairings(economic, pairingsStore(await ready(), state.orgId));
+  return null;
+}
+
 async function run(command: string, args: Record<string, unknown>): Promise<unknown> {
+  // Whose files: asked of the portal for every command that keeps or reads any, and held to the person the worker was bound
+  // to (W3b). The command is given this state: never one another command saw while it was waiting.
+  if (command === "write_workbook") return writeWorkbook(args);
+  const state = await portal();
+  bindScope(state);
   switch (command) {
     case "settings":
-      return settingsCommand();
+      return settingsCommand(state);
     case "portfolio":
-      return portfolioCommand();
+      return portfolioCommand(state);
     case "choose_budget_folder":
       return chooseFolder(args);
     case "add_budget_files":
@@ -535,13 +575,13 @@ async function run(command: string, args: Record<string, unknown>): Promise<unkn
     case "web_folder_handle":
       return folderHandle();
     case "pair":
-      return pairCommand(args, false);
+      return pairCommand(args, false, state);
     case "unpair":
-      return pairCommand(args, true);
+      return pairCommand(args, true, state);
     case "economic_project":
-      return economicProjectCommand(args);
-    case "write_workbook":
-      return writeWorkbook(args);
+      return economicProjectCommand(args, state);
+    case "web_pairings_reset":
+      return pairingsResetCommand(state);
     default:
       if (isRecordsCommand(command)) return (await ready()).records.run(command, args);
       throw "not-in-web";
@@ -567,11 +607,11 @@ self.onmessage = (event: MessageEvent<unknown>) => {
   );
 };
 
-// Another tab changed a file: the page reads again.
-channel.onmessage = (event: MessageEvent<{ file?: unknown }>) => {
+// Another tab of the same person changed a file: the page reads again.
+function heard(event: MessageEvent<{ file?: unknown }>): void {
   const file = typeof event.data?.file === "string" ? event.data.file : "";
   // What the plans were read from is the Budgetarks and the settings; another tab's change to a record doesn't touch it.
   // Nor does a change to the pairings (W5b): the list is made again from the same plans.
   if (!RECORD_FILES.includes(file) && !file.startsWith("pairings.")) planCache.clear();
   post({ event: "changed", file });
-};
+}

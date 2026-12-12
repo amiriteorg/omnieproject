@@ -19,6 +19,7 @@ import { AiSettingsBody, useAi } from "./ai-settings.tsx";
 import type { BudgetEditing } from "./budget-edit.tsx";
 import { OrphanEdits } from "./budget-edit-form.tsx";
 import { ConnectEconomic, SetupCode } from "./connect.tsx";
+import { LiveProblemBanner } from "./pairings-reset.tsx";
 import { PortalEconomic } from "./portal-economic.tsx";
 import { AddFilesButton, WebSourceNotes } from "./web-source.tsx";
 
@@ -325,11 +326,7 @@ export function SettingsView({
                   </StateBadge>
                 ) : null}
               </Row>
-              {live ? (
-                <p className="banner warning m-0" role="status">
-                  {t.liveProblem[live] ?? t.sources.economicNotRead}
-                </p>
-              ) : null}
+              {live ? <LiveProblemBanner t={t} problem={live} reload={loaded.reload} /> : null}
               {setUp ? (
                 <p className="banner ok m-0" role="status">
                   {t.sources.setupDone}

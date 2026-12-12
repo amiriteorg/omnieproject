@@ -35,6 +35,7 @@ const EN = {
       "not-in-web": "That can't be done in the web version yet. Use the desktop app instead.",
       "signed-out": "You have been signed out. Sign in again, then try again.",
       "organization-changed": "You switched organization in another tab. Reload the page so it applies to the right organization.",
+      "pairings-readable": "The pairings can be read, so they weren't started over.",
       "economic-not-connected":
         "e-conomic isn't connected for the organization yet. An administrator connects it under Settings → Omnie Connect.",
       "no-folder-picker": "This browser can't choose a folder. Add the files instead.",
@@ -1128,6 +1129,11 @@ const EN = {
     sizeUnknown: "?",
   },
   portal: {
+    pairingsUnreadable:
+      "The pairings in this browser can't be read, so the Budgetarks are shown on their own. Start the pairings over; the old file is kept beside the new one, as it was.",
+    pairingsReset: "Start the pairings over",
+    pairingsResetConfirm:
+      "Start the pairings over? Projects with the same number are paired again by themselves; those you paired yourself need pairing again.",
     reading: "Reading whether e-conomic is connected …",
     unknown: "Whether e-conomic is connected couldn't be read. Reload the page shortly.",
     connectedSince: "e-conomic is connected for {org} through the portal. The token was saved {date}.",

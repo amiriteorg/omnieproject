@@ -2,7 +2,7 @@
 // Worker only: the synchronous access handle that writes a file exists nowhere else.
 
 import type { Dir } from "./atomic.ts";
-import { SCOPE } from "./layout.ts";
+import type { Scope } from "./layout.ts";
 
 /** The parts of the File System API used here (TypeScript's DOM types lack `move` and the sync access handle). */
 export interface SyncAccess {
@@ -90,8 +90,8 @@ export function opfsDir(dir: OpfsDir): Dir {
 }
 
 /** The person's directory, `/<organization id>/<user id>/`, made if it isn't there. */
-export async function scopeDir(): Promise<OpfsDir> {
+export async function scopeDir(scope: Scope): Promise<OpfsDir> {
   let dir = (await navigator.storage.getDirectory()) as unknown as OpfsDir;
-  for (const segment of SCOPE) dir = await dir.getDirectoryHandle(segment, { create: true });
+  for (const segment of scope) dir = await dir.getDirectoryHandle(segment, { create: true });
   return dir;
 }

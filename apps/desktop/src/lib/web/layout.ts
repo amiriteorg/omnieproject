@@ -4,16 +4,23 @@
 
 import { TEMP_SUFFIX_BYTES } from "./atomic.ts";
 
-/**
- * The person's place in the origin's storage: `[organization id, user id]`.
- *
- * Until sign-in exists (ADR-0009 W3) there is one person, so both segments are the fixed `local`. W3 sets them from the
- * session; nothing else in the web build names a path, so that is the one place it changes.
- */
-export const SCOPE: readonly [organization: string, user: string] = ["local", "local"];
+/** The person's place in the origin's storage: `[organization id, user id]`. */
+export type Scope = readonly [organization: string, user: string];
 
-/** The scope as a key: `local/local`. IndexedDB entries and lock and channel names are made from it. */
-export const SCOPE_KEY: string = SCOPE.join("/");
+/** The plain web build's one person (no portal, no sign-in): its files have always been here. */
+export const LOCAL_SCOPE: Scope = ["local", "local"];
+
+const ORGANIZATION = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+const USER = /^[A-Za-z0-9_-]{1,64}$/;
+
+/** A signed-in person's scope from the portal's session (W3b): the organization's lower-case UUID and the person's ID, or
+ * null where either isn't one, never used as a path then. */
+export function personScope(organization: string, user: string): Scope | null {
+  return ORGANIZATION.test(organization) && USER.test(user) && user !== "local" ? [organization, user] : null;
+}
+
+/** The scope as a key, `<organization>/<user>`: IndexedDB entries and lock and channel names are made from it. */
+export const keyOf = (scope: Scope): string => scope.join("/");
 
 /** The OPFS layout under the scope's directory. */
 export const SETTINGS_FILE = "settings.json";
@@ -24,18 +31,18 @@ export const CREW_FILE = "crew.json";
 /** The directory a person's added Budgetark files are copied into. */
 export const BUDGETARK_DIR = "budgetark";
 /** The IndexedDB key of the chosen folder's handle, under the scope. */
-export const FOLDER_HANDLE_KEY = `${SCOPE_KEY}/budget-folder`;
+export const folderHandleKey = (scope: Scope): string => `${keyOf(scope)}/budget-folder`;
 
 /** The Web Lock that keeps one tab's start-up (its probe and its clearing of orphans) from another's. */
-export const STARTUP_LOCK = `omnie:${SCOPE_KEY}:startup`;
+export const startupLock = (scope: Scope): string => `omnie:${keyOf(scope)}:startup`;
 
 /** The Web Lock that holds a read-modify-write of one file: named after the scope and the file. */
-export function lockName(file: string): string {
-  return `omnie:${SCOPE_KEY}:${file}`;
+export function lockName(scope: Scope, file: string): string {
+  return `omnie:${keyOf(scope)}:${file}`;
 }
 
 /** The BroadcastChannel the tabs of one person tell each other what changed on. */
-export const CHANNEL_NAME = `omnie:${SCOPE_KEY}`;
+export const channelName = (scope: Scope): string => `omnie:${keyOf(scope)}`;
 
 /** The spreadsheet formats a Budgetark can be kept in (the desktop's EXTENSIONS, plans.rs). */
 export const EXTENSIONS = ["xlsx", "xlsm", "xlsb", "xls", "ods"] as const;

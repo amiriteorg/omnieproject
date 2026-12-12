@@ -624,6 +624,8 @@ export const api = {
   phaseRemove: (project: string, id: number) => invoke<Phases>("phase_remove", { project, id }),
   /** Reads e-conomic now, for one paired project: its costs by type and net invoicing, to `to` (YYYY-MM-DD). */
   economicProject: (key: string, to: string) => invoke<EconomicProject>("economic_project", { key, to }),
+  /** The web build served by the portal: starts the organization's pairings over where the file can't be read (W5b). */
+  webPairingsReset: () => invoke<null>("web_pairings_reset"),
   /** Checks the release feed (update.rs): a newer version, or null. Rejects with { problem, detail }. */
   updateCheck: () => invoke<UpdateOffer | null>("update_check"),
   /** Downloads, verifies and installs the version the last check found, its progress down `onEvent`. */

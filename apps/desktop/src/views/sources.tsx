@@ -9,6 +9,7 @@ import { Card, CardContent, CardDescription, CardHeader } from "../components/ui
 import { errorText } from "../components.tsx";
 import { Icon } from "../icons.tsx";
 import { api, errorCode, type Settings } from "../lib/ipc.ts";
+import { LiveProblemBanner } from "./pairings-reset.tsx";
 import { connectState, type Section, StateBadge } from "./settings.tsx";
 
 // Kilder: what the figures come from, at a glance. The e-conomic connections and how each stands, the Budgetark
@@ -133,11 +134,7 @@ export function SourcesView({ t, loaded, toSettings }: { t: DesktopUi; loaded: L
               {t.app.reading}
             </p>
           ) : null}
-          {liveProblem ? (
-            <p className="banner warning m-0" role="status">
-              {t.liveProblem[liveProblem] ?? t.sources.economicNotRead}
-            </p>
-          ) : null}
+          {liveProblem ? <LiveProblemBanner t={t} problem={liveProblem} reload={loaded.reload} /> : null}
           {data?.readProblem ? (
             <p className="banner warning m-0" role="status">
               {t.readProblem[data.readProblem] ?? t.sources.economicNotRead}

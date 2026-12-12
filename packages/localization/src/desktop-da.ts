@@ -33,6 +33,7 @@ export const desktopDa: DesktopUi = {
       "not-in-web": "Det kan webudgaven ikke endnu. Brug skrivebordsappen til det.",
       "signed-out": "Du er blevet logget ud. Log ind igen, og prøv så igen.",
       "organization-changed": "Du har skiftet organisation i en anden fane. Indlæs siden igen, så det gælder den rigtige organisation.",
+      "pairings-readable": "Parringerne kan læses, så de er ikke startet forfra.",
       "economic-not-connected":
         "e-conomic er ikke forbundet for organisationen endnu. En administrator forbinder det under Indstillinger → Omnie Connect.",
       "no-folder-picker": "Denne browser kan ikke vælge en mappe. Tilføj filerne i stedet.",
@@ -1120,6 +1121,11 @@ export const desktopDa: DesktopUi = {
     sizeUnknown: "?",
   },
   portal: {
+    pairingsUnreadable:
+      "Parringerne i denne browser kan ikke læses, så Budgetarkene vises alene. Start parringerne forfra; den gamle fil gemmes ved siden af, som den var.",
+    pairingsReset: "Start parringerne forfra",
+    pairingsResetConfirm:
+      "Start parringerne forfra? Projekter med samme nummer parres igen af sig selv; dem, du har parret selv, skal parres igen.",
     reading: "Læser, om e-conomic er forbundet …",
     unknown: "Det kunne ikke læses, om e-conomic er forbundet. Indlæs siden igen om lidt.",
     connectedSince: "e-conomic er forbundet for {org} gennem portalen. Nøglen blev gemt {date}.",

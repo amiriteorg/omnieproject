@@ -19,6 +19,10 @@ export interface EconomicGlue {
 export interface PairingsStore {
   read(): Promise<string | null>;
   write(text: string): Promise<void>;
+  /** The file's bytes as they are, unchecked (to keep a copy of one that can't be read); null where there is none. */
+  readRaw?(): Promise<Uint8Array | null>;
+  /** Keeps those bytes beside the file, as `pairings.<org>.unreadable-<time>.json`, a name of its own each time. */
+  writeAside?(bytes: Uint8Array): Promise<void>;
   /** Runs `work` holding the file's exclusive lock, in any tab. */
   locked<T>(work: () => Promise<T>): Promise<T>;
   changed(): void;
@@ -38,39 +42,52 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 export interface PortalSession {
   readonly orgId: string;
   readonly orgName: string;
+  /** The signed-in person's ID: with the organization, where the person's files are kept (W3b). */
+  readonly userId: string;
 }
 
-/** Whether the portal serves the page, and for whom: a signed-in person's organization; `signed-out` (the portal answered,
- * the session has ended); `unavailable` (no answer at all, where the portal has answered before: `seen`); `none` (the
- * plain web build, as `vite preview` serves it, whose /api/session is the page itself, or no answer and never a portal).
- * Never the hostname, never the browser. */
+/** Whether the portal serves the page, and for whom (W3b): a signed-in person's organization; `signed-out` (the portal
+ * answered 401: the session has ended); `none`, the plain web build, and only on positive evidence: an ordinary page (HTML,
+ * below 500, not 429, or a redirect) where the portal would have answered its API in JSON, as `vite preview` answers with
+ * the app's page; `unavailable` for anything else, which can't tell: no answer, any 5xx or 429 (a Cloudflare error page
+ * included), a JSON answer that isn't a session. A signed-in person's files are never opened in the plain build's place
+ * because the portal didn't answer once. Never the hostname, never the browser. */
 export type PortalState =
   | ({ readonly kind: "session" } & PortalSession)
   | { readonly kind: "signed-out" }
   | { readonly kind: "unavailable" }
   | { readonly kind: "none" };
 
-export async function portalState(deps: EconomicDeps, seen: boolean): Promise<PortalState> {
+/** How /api/session is asked: as every request, but a redirect is seen rather than refused (a static host may send one). */
+const ASK_SESSION: RequestInit = { ...REQUEST, redirect: "manual" };
+
+export async function portalState(deps: EconomicDeps): Promise<PortalState> {
   let response: Response;
   try {
-    response = await deps.fetch("/api/session", REQUEST);
+    response = await deps.fetch("/api/session", ASK_SESSION);
   } catch {
-    return { kind: seen ? "unavailable" : "none" };
+    return { kind: "unavailable" };
   }
-  // The portal answers its API in JSON, always; anything else is not the portal.
-  if (!(response.headers.get("content-type") ?? "").includes("application/json")) return { kind: "none" };
+  // A redirect: the portal never sends one for its API; a static host may.
+  if (response.type === "opaqueredirect" || (response.status >= 300 && response.status < 400)) return { kind: "none" };
+  const json = (response.headers.get("content-type") ?? "").includes("application/json");
+  if (!json) {
+    const busy = response.status >= 500 || response.status === 429;
+    const page = (response.headers.get("content-type") ?? "").includes("text/html");
+    return !busy && page ? { kind: "none" } : { kind: "unavailable" };
+  }
   if (response.status === 401) return { kind: "signed-out" };
-  if (response.status >= 500) return { kind: seen ? "unavailable" : "none" };
-  if (response.status !== 200) return { kind: "none" };
+  if (response.status !== 200) return { kind: "unavailable" };
   try {
-    const body = (await response.json()) as { organization?: { id?: unknown; name?: unknown } };
+    const body = (await response.json()) as { organization?: { id?: unknown; name?: unknown }; user?: { id?: unknown } };
     const id = body.organization?.id;
     const name = body.organization?.name;
-    return typeof id === "string" && UUID.test(id) && typeof name === "string"
-      ? { kind: "session", orgId: id, orgName: name }
-      : { kind: "none" };
+    const user = body.user?.id;
+    return typeof id === "string" && UUID.test(id) && typeof name === "string" && typeof user === "string"
+      ? { kind: "session", orgId: id, orgName: name, userId: user }
+      : { kind: "unavailable" };
   } catch {
-    return { kind: "none" };
+    return { kind: "unavailable" };
   }
 }
 
@@ -310,4 +327,44 @@ export async function readProject(deps: EconomicDeps, orgId: string, paired: Pai
   if (typeof answer.error === "string") throw answer.error;
   if (!("ok" in answer)) throw "unexpected";
   return answer.ok;
+}
+
+/** A pairings file with no pairing, as `bun run live` and the desktop write it (omnie_core::pairing Pairings::to_text). */
+const EMPTY_PAIRINGS = '{\n  "version": 1,\n  "links": {}\n}\n';
+
+/**
+ * Starts the organization's pairings over where the file can't be read (the web build's way to the desktop's "move it
+ * aside"): the file's bytes are kept beside it as they are, then it is written empty, under its lock, and the other tabs
+ * are told. Refused with "pairings-readable" where the module can read the file: pairings that work are never cleared.
+ */
+export async function resetPairings(deps: EconomicDeps, store: PairingsStore): Promise<void> {
+  if (!store.readRaw || !store.writeAside) throw "unexpected";
+  const { readRaw, writeAside } = store;
+  await store.locked(async () => {
+    let text: string | null = null;
+    let unreadable = false;
+    try {
+      text = await store.read();
+    } catch (error) {
+      if (error !== "pairings-unreadable") throw error;
+      unreadable = true;
+    }
+    if (!unreadable) {
+      // The module's own reading decides: apply nothing, and see whether it can read the file at all.
+      const check = parse(await deps.call((g) => g.apply_by_number(JSON.stringify({ pairings: text, made: [] }))));
+      if (check.error !== "pairings-unreadable") throw "pairings-readable";
+    }
+    // Kept beside it, as they are: the file's bytes, and where the browser keeps generations and the read fell back to an
+    // older one, that one's text too, which is what was judged.
+    const bytes = await readRaw();
+    const kept: Uint8Array[] = bytes === null ? [] : [bytes];
+    if (text !== null && (bytes === null || new TextDecoder().decode(bytes) !== text)) kept.push(new TextEncoder().encode(text));
+    try {
+      for (const copy of kept) await writeAside(copy);
+      await store.write(EMPTY_PAIRINGS);
+    } catch {
+      throw "pairings-not-saved";
+    }
+    store.changed();
+  });
 }
