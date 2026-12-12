@@ -57,6 +57,8 @@ jobs:
         run: bun run test
       - name: Same tests on Bun (bun test)
         run: bun run test:bun
+      - name: Portal sign-in tests on a local D1 (apps/portal, ADR-0009 W3)
+        run: bun run portal:test
       - name: API entry point on Bun and on Node
         run: scripts/smoke-api.sh bun && scripts/smoke-api.sh node
       - name: Build the web app
