@@ -41,14 +41,28 @@ export function PortalAccount({ t }: { t: DesktopUi }) {
           setBusy(true);
           setError(null);
           // The files first, while the session still says whose they are; then the session ends, and the portal's sign-in
-          // page shows. Files that couldn't be cleared stop the sign-out, so the person knows.
-          void (clear ? api.webClearOwn() : Promise.resolve(null))
-            .then(() => signOut().catch(() => undefined))
-            .then(() => window.location.assign("/"))
-            .catch((e: unknown) => {
+          // page shows. Files that couldn't be cleared stop the sign-out, so the person knows. A sign-out that fails is said
+          // too, never passed over: on a computer others use, the person must know they are still signed in. (Signed out
+          // already is what was wanted.)
+          void (async () => {
+            try {
+              if (clear) await api.webClearOwn();
+            } catch (e) {
               setError(errorText(t, errorCode(e)));
               setBusy(false);
-            });
+              return;
+            }
+            try {
+              await signOut();
+            } catch (e) {
+              if (e !== "signed-out") {
+                setError(clear ? t.portal.signOutFailedCleared : t.portal.signOutFailed);
+                setBusy(false);
+                return;
+              }
+            }
+            window.location.assign("/");
+          })();
         }}
       >
         {t.portal.signOut}

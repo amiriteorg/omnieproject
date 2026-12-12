@@ -1128,6 +1128,9 @@ export const desktopDa: DesktopUi = {
       "Start parringerne forfra? Projekter med samme nummer parres igen af sig selv; dem, du har parret selv, skal parres igen.",
     signedInTo: "Du er logget ind i {org} gennem portalen.",
     signOut: "Log ud",
+    signOutFailed: "Du blev ikke logget ud: portalen kunne ikke nås. Du er stadig logget ind. Prøv igen.",
+    signOutFailedCleared:
+      "Dine filer i denne browser er ryddet, men du blev ikke logget ud: portalen kunne ikke nås. Du er stadig logget ind. Prøv igen.",
     clearLabel: "Ryd mine filer i denne browser, når jeg logger ud: kopierede Budgetark, justeringer, faser, bemanding og parringer.",
     clearHint:
       "Filerne er ikke krypteret i browseren. Ryd dem på en computer, andre også bruger. Næste gang tilføjer du Budgetarkene igen.",

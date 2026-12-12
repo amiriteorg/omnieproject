@@ -112,4 +112,11 @@ export async function removeScopeDir(scope: Scope): Promise<void> {
   } catch (error) {
     if (!notFound(error)) throw error;
   }
+  // The organization's directory goes too where it is left empty: its name alone says this browser was used for it.
+  for await (const _ of org.keys()) return;
+  try {
+    await root.removeEntry(scope[0]);
+  } catch (error) {
+    if (!notFound(error)) throw error;
+  }
 }

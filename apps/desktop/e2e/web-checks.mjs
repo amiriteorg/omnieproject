@@ -1590,7 +1590,8 @@ async function child(url, fixtures) {
     const org = "7c1e2f4a-0b3d-4e5f-8a9b-1c2d3e4f5a6b";
     const token = `omnie-pt-${"Q".repeat(43)}`;
     const portal = { role: "organization-admin", stored: false, reauth: true, puts: [], deletes: 0, polls: 0, signedOut: 0 };
-    // The refusals this section asks for (403, 409) are logged by some browsers as failed loads; those, only from here,
+    // The refusals this section asks for (401 after signing out, 403, 409) are logged by some browsers as failed loads; those,
+    // only from here,
     // are taken off the page's problems at the end.
     const problemsFrom = problems.length;
     await context.route(`${url}api/**`, (route) => {
@@ -1601,6 +1602,8 @@ async function child(url, fixtures) {
         return route.fulfill({ json: { ok: true } });
       }
       if (path === "/api/session") {
+        // Signed out, the portal answers 401: the next page's worker opens nothing, so what is left is what the clear left.
+        if (portal.signedOut > 0) return route.fulfill({ status: 401, json: { error: "unauthorized" } });
         return route.fulfill({
           json: {
             user: { id: "u1", displayName: "Test" },
@@ -1741,17 +1744,29 @@ async function child(url, fixtures) {
     // Signing out, clearing this person's files in this browser first (W3b, ADR-0009 §3): the portal's sign-out is asked,
     // the page goes to the portal's sign-in, and none of the person's files is left; the plain build's local/local is not
     // theirs and stays as it was.
-    const personFiles = () =>
-      page.evaluate(async (orgId) => {
-        const root = await navigator.storage.getDirectory();
-        const names = [];
+    // Every file under a directory, recursively, with its size: the person's, the other person's (u2, from 8e), and the
+    // plain build's shared local/local.
+    const filesUnder = (path) =>
+      page.evaluate(async (segments) => {
+        let dir = await navigator.storage.getDirectory();
         try {
-          const dir = await (await root.getDirectoryHandle(orgId)).getDirectoryHandle("u1");
-          for await (const name of dir.keys()) names.push(name);
-        } catch {}
-        return names;
-      }, org);
-    const before = await personFiles();
+          for (const segment of segments) dir = await dir.getDirectoryHandle(segment);
+        } catch {
+          return null;
+        }
+        const names = [];
+        const walk = async (d, prefix) => {
+          for await (const [name, handle] of d.entries()) {
+            if (handle.kind === "directory") await walk(handle, `${prefix}${name}/`);
+            else names.push(`${prefix}${name}:${(await handle.getFile()).size}`);
+          }
+        };
+        await walk(dir, "");
+        return names.sort();
+      }, path);
+    const before = await filesUnder([org, "u1"]);
+    const otherBefore = await filesUnder([org, "u2"]);
+    const sharedBefore = await filesUnder(["local", "local"]);
     await page.getByRole("button", { name: "Indstillinger" }).first().click();
     await page.getByRole("button", { name: "Generelt" }).first().click();
     await page.getByLabel("Ryd mine filer i denne browser", { exact: false }).check();
@@ -1760,18 +1775,23 @@ async function child(url, fixtures) {
       page.getByRole("button", { name: "Log ud" }).click(),
     ]);
     await settle();
-    const left = (await personFiles()).filter((name) => name !== "budgetark");
+    const after = await filesUnder([org, "u1"]);
     check(
-      "signing out with clearing asks the portal to end the session, and leaves none of the person's files",
-      before.length > 0 && portal.signedOut === 1 && left.length === 0,
-      `before: ${before.join(",")}; left: ${left.join(",")}; sign-outs: ${portal.signedOut}`,
+      "signing out with clearing asks the portal to end the session, and leaves none of the person's files, copies included",
+      (before ?? []).some((f) => f.startsWith("budgetark/")) && portal.signedOut === 1 && after === null,
+      `before: ${(before ?? []).length} files; after: ${after === null ? "no directory" : after.join(",")}; sign-outs: ${portal.signedOut}`,
+    );
+    check(
+      "and leaves the other person's files and the shared local/local exactly as they were",
+      JSON.stringify(await filesUnder([org, "u2"])) === JSON.stringify(otherBefore) &&
+        JSON.stringify(await filesUnder(["local", "local"])) === JSON.stringify(sharedBefore),
     );
     await context.unroute(`${url}api/**`);
     await context.unroute(`${url}connect/v1/**`);
     await settle();
     await page.reload();
     await toList(page);
-    const refusals = (p) => /Failed to load resource: the server responded with a status of (403|409)\b/.test(p);
+    const refusals = (p) => /Failed to load resource: the server responded with a status of (401|403|409)\b/.test(p);
     const during = problems.splice(problemsFrom);
     problems.push(...during.filter((p) => !refusals(p)));
   }

@@ -561,7 +561,9 @@ async function clearOwnCommand(state: PortalState): Promise<null> {
   if (state.kind !== "session") throw "not-in-web";
   const scope = boundScope();
   await navigator.locks.request(startupLock(scope), { mode: "exclusive" }, async () => {
-    await forgetFolderHandle(scope).catch(() => undefined);
+    // A folder handle that can't be forgotten fails the clear: it isn't said to be done while the person's folder is still
+    // reachable from here.
+    await forgetFolderHandle(scope);
     await removeScopeDir(scope);
   });
   backend = null;
