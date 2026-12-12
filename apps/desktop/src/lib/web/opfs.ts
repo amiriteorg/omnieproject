@@ -95,3 +95,21 @@ export async function scopeDir(scope: Scope): Promise<OpfsDir> {
   for (const segment of scope) dir = await dir.getDirectoryHandle(segment, { create: true });
   return dir;
 }
+
+/** Removes a person's directory, `/<organization id>/<user id>/`, and all in it (W3b, clearing at sign-out). Gone already is
+ * no fault. */
+export async function removeScopeDir(scope: Scope): Promise<void> {
+  const root = (await navigator.storage.getDirectory()) as unknown as OpfsDir;
+  let org: OpfsDir;
+  try {
+    org = await root.getDirectoryHandle(scope[0]);
+  } catch (error) {
+    if (notFound(error)) return;
+    throw error;
+  }
+  try {
+    await org.removeEntry(scope[1], { recursive: true });
+  } catch (error) {
+    if (!notFound(error)) throw error;
+  }
+}

@@ -26,7 +26,7 @@ import {
   readProject,
   resetPairings,
 } from "./economic.ts";
-import { loadFolderHandle, saveFolderHandle } from "./handles.ts";
+import { forgetFolderHandle, loadFolderHandle, saveFolderHandle } from "./handles.ts";
 import {
   BUDGETARK_DIR,
   CREW_FILE,
@@ -43,7 +43,7 @@ import {
   startupLock,
 } from "./layout.ts";
 import { isJson, isRecordsCommand, LocalRecords } from "./local.ts";
-import { opfsDir, scopeDir } from "./opfs.ts";
+import { opfsDir, removeScopeDir, scopeDir } from "./opfs.ts";
 import { type Entry, type FileProblem, type PlanCache, readPlans } from "./plans.ts";
 import { WasmReader } from "./reader.ts";
 import { Binder } from "./scope.ts";
@@ -553,6 +553,23 @@ async function pairingsResetCommand(state: PortalState): Promise<null> {
   return null;
 }
 
+/** Clears the signed-in person's own files in this browser before they sign out (W3b, ADR-0009 §3): their directory, every
+ * copy, record and pairing in it, and their folder handle. Under their start-up lock, so no other tab of theirs is starting
+ * meanwhile; the other tabs are told, and read again (finding nothing). Never the plain web build's, and never another
+ * person's: only the scope this worker is bound to. */
+async function clearOwnCommand(state: PortalState): Promise<null> {
+  if (state.kind !== "session") throw "not-in-web";
+  const scope = boundScope();
+  await navigator.locks.request(startupLock(scope), { mode: "exclusive" }, async () => {
+    await forgetFolderHandle(scope).catch(() => undefined);
+    await removeScopeDir(scope);
+  });
+  backend = null;
+  planCache.clear();
+  changed(SETTINGS_FILE);
+  return null;
+}
+
 async function run(command: string, args: Record<string, unknown>): Promise<unknown> {
   // Whose files: asked of the portal for every command that keeps or reads any, and held to the person the worker was bound
   // to (W3b). The command is given this state: never one another command saw while it was waiting.
@@ -582,6 +599,8 @@ async function run(command: string, args: Record<string, unknown>): Promise<unkn
       return economicProjectCommand(args, state);
     case "web_pairings_reset":
       return pairingsResetCommand(state);
+    case "web_clear_own":
+      return clearOwnCommand(state);
     default:
       if (isRecordsCommand(command)) return (await ready()).records.run(command, args);
       throw "not-in-web";

@@ -1126,6 +1126,11 @@ export const desktopDa: DesktopUi = {
     pairingsReset: "Start parringerne forfra",
     pairingsResetConfirm:
       "Start parringerne forfra? Projekter med samme nummer parres igen af sig selv; dem, du har parret selv, skal parres igen.",
+    signedInTo: "Du er logget ind i {org} gennem portalen.",
+    signOut: "Log ud",
+    clearLabel: "Ryd mine filer i denne browser, når jeg logger ud: kopierede Budgetark, justeringer, faser, bemanding og parringer.",
+    clearHint:
+      "Filerne er ikke krypteret i browseren. Ryd dem på en computer, andre også bruger. Næste gang tilføjer du Budgetarkene igen.",
     reading: "Læser, om e-conomic er forbundet …",
     unknown: "Det kunne ikke læses, om e-conomic er forbundet. Indlæs siden igen om lidt.",
     connectedSince: "e-conomic er forbundet for {org} gennem portalen. Nøglen blev gemt {date}.",
