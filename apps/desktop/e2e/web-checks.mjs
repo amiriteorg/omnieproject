@@ -1589,13 +1589,17 @@ async function child(url, fixtures) {
   {
     const org = "7c1e2f4a-0b3d-4e5f-8a9b-1c2d3e4f5a6b";
     const token = `omnie-pt-${"Q".repeat(43)}`;
-    const portal = { role: "organization-admin", stored: false, reauth: true, puts: [], deletes: 0, polls: 0 };
+    const portal = { role: "organization-admin", stored: false, reauth: true, puts: [], deletes: 0, polls: 0, signedOut: 0 };
     // The refusals this section asks for (403, 409) are logged by some browsers as failed loads; those, only from here,
     // are taken off the page's problems at the end.
     const problemsFrom = problems.length;
     await context.route(`${url}api/**`, (route) => {
       const request = route.request();
       const path = new URL(request.url()).pathname;
+      if (path === "/api/session/signout" && request.method() === "POST") {
+        portal.signedOut += 1;
+        return route.fulfill({ json: { ok: true } });
+      }
       if (path === "/api/session") {
         return route.fulfill({
           json: {
@@ -1733,6 +1737,34 @@ async function child(url, fixtures) {
     check(
       "a role that may not connect sees the state and who connects, and no token field",
       (await shows("En administrator i organisationen forbinder e-conomic.")) && (await page.getByLabel("Connect-nøgle").count()) === 0,
+    );
+    // Signing out, clearing this person's files in this browser first (W3b, ADR-0009 §3): the portal's sign-out is asked,
+    // the page goes to the portal's sign-in, and none of the person's files is left; the plain build's local/local is not
+    // theirs and stays as it was.
+    const personFiles = () =>
+      page.evaluate(async (orgId) => {
+        const root = await navigator.storage.getDirectory();
+        const names = [];
+        try {
+          const dir = await (await root.getDirectoryHandle(orgId)).getDirectoryHandle("u1");
+          for await (const name of dir.keys()) names.push(name);
+        } catch {}
+        return names;
+      }, org);
+    const before = await personFiles();
+    await page.getByRole("button", { name: "Indstillinger" }).first().click();
+    await page.getByRole("button", { name: "Generelt" }).first().click();
+    await page.getByLabel("Ryd mine filer i denne browser", { exact: false }).check();
+    await Promise.all([
+      page.waitForURL(url, { timeout: 15_000 }).catch(() => undefined),
+      page.getByRole("button", { name: "Log ud" }).click(),
+    ]);
+    await settle();
+    const left = (await personFiles()).filter((name) => name !== "budgetark");
+    check(
+      "signing out with clearing asks the portal to end the session, and leaves none of the person's files",
+      before.length > 0 && portal.signedOut === 1 && left.length === 0,
+      `before: ${before.join(",")}; left: ${left.join(",")}; sign-outs: ${portal.signedOut}`,
     );
     await context.unroute(`${url}api/**`);
     await context.unroute(`${url}connect/v1/**`);

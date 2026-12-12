@@ -626,6 +626,8 @@ export const api = {
   economicProject: (key: string, to: string) => invoke<EconomicProject>("economic_project", { key, to }),
   /** The web build served by the portal: starts the organization's pairings over where the file can't be read (W5b). */
   webPairingsReset: () => invoke<null>("web_pairings_reset"),
+  /** The web build served by the portal: clears the signed-in person's own files in this browser, before signing out (W3b). */
+  webClearOwn: () => invoke<null>("web_clear_own"),
   /** Checks the release feed (update.rs): a newer version, or null. Rejects with { problem, detail }. */
   updateCheck: () => invoke<UpdateOffer | null>("update_check"),
   /** Downloads, verifies and installs the version the last check found, its progress down `onEvent`. */
