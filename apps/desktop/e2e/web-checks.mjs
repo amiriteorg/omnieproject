@@ -1296,6 +1296,21 @@ async function child(url, fixtures) {
     let person = "u1";
     const problemsBefore = problems.length;
     const asked = [];
+    // What the shared local/local holds before anyone signs in: nothing may be added to it while a person is signed in (W3b).
+    const sharedFiles = () =>
+      page.evaluate(async () => {
+        const dir = await (await (await navigator.storage.getDirectory()).getDirectoryHandle("local")).getDirectoryHandle("local");
+        const names = [];
+        const walk = async (d, prefix) => {
+          for await (const [name, handle] of d.entries()) {
+            if (handle.kind === "directory") await walk(handle, `${prefix}${name}/`);
+            else names.push(`${prefix}${name}:${(await handle.getFile()).size}`);
+          }
+        };
+        await walk(dir, "");
+        return names.sort();
+      });
+    const sharedBefore = await sharedFiles();
     await context.route(`${url}api/session`, (route) =>
       route.fulfill({
         json: { user: { id: person, displayName: "Test" }, organization: { id: org, name: "Testorg" }, role: "finance", organizations: [] },
@@ -1480,7 +1495,7 @@ async function child(url, fixtures) {
         }
         return files;
       }, org);
-      const aside = Object.entries(after).filter(([name]) => name.startsWith(`pairings.${org}.unreadable.json`));
+      const aside = Object.entries(after).filter(([name]) => name.startsWith(`pairings.${org}.unreadable-`));
       check(
         "starting over keeps the unreadable file's bytes beside it, and pairs by number again",
         paired && aside.some(([, text]) => text === "{ not json"),
@@ -1489,6 +1504,9 @@ async function child(url, fixtures) {
       // Another person signed in meanwhile (in another tab, say): this tab's worker, bound to u1's files, refuses to read or
       // write for u2, and the page says to reload; then u2 sees only their own (empty) storage.
       person = "u2";
+      // The worker uses the portal's answer for two seconds (one ask for a burst of commands): past that, the next command
+      // asks again and meets u2.
+      await new Promise((r) => setTimeout(r, 2500));
       // Indstillinger always asks the worker; the list may show what it has. The refusal is looked for on either.
       const sayReload = () =>
         page
@@ -1548,6 +1566,10 @@ async function child(url, fixtures) {
         );
       }
     }
+    check(
+      "nothing was added to or changed in the shared local/local while a person was signed in",
+      JSON.stringify(await sharedFiles()) === JSON.stringify(sharedBefore),
+    );
     await context.unroute(`${url}api/session`);
     await context.unroute(`${url}connect/v1/**`);
     await settle();

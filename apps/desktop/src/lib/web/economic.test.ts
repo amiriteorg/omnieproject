@@ -100,34 +100,45 @@ const failing = async () => {
 };
 
 describe("portalState", () => {
-  it("is the session's organization where the portal answers for a signed-in person", async () => {
+  const html =
+    (status = 200) =>
+    () =>
+      new Response("<!doctype html>", { status, headers: { "content-type": "text/html" } });
+
+  it("is the session's organization and person where the portal answers for a signed-in person", async () => {
     const p = portal({ "/api/session": () => json({ organization: { id: ORG, name: "Alfa" }, user: { id: "u" } }) });
-    expect(await portalState(deps(p.fetch, glue({}).call), false)).toEqual({ kind: "session", orgId: ORG, orgName: "Alfa", userId: "u" });
-    expect(p.asked[0]?.init).toMatchObject({ credentials: "same-origin", cache: "no-store", redirect: "error" });
+    expect(await portalState(deps(p.fetch, glue({}).call))).toEqual({ kind: "session", orgId: ORG, orgName: "Alfa", userId: "u" });
+    expect(p.asked[0]?.init).toMatchObject({ credentials: "same-origin", cache: "no-store", redirect: "manual" });
   });
 
-  it("is signed-out where the portal answers 401, never the plain web build", async () => {
+  it("is signed-out where the portal answers 401", async () => {
     const p = portal({ "/api/session": () => json({ error: "unauthorized" }, 401, null) });
-    expect(await portalState(deps(p.fetch, glue({}).call), false)).toEqual({ kind: "signed-out" });
+    expect(await portalState(deps(p.fetch, glue({}).call))).toEqual({ kind: "signed-out" });
   });
 
-  it("is unavailable where the portal has answered before and now doesn't; none where it never has", async () => {
-    const down = portal({ "/api/session": () => json({ error: "internal" }, 500, null) });
-    expect(await portalState(deps(failing, glue({}).call), true)).toEqual({ kind: "unavailable" });
-    expect(await portalState(deps(down.fetch, glue({}).call), true)).toEqual({ kind: "unavailable" });
-    expect(await portalState(deps(failing, glue({}).call), false)).toEqual({ kind: "none" });
-  });
-
-  it("is none for the plain web build, whose /api/session is the page itself, or an answer that isn't the portal's", async () => {
-    for (const answer of [
-      () => new Response("<!doctype html>", { headers: { "content-type": "text/html" } }),
-      () => json({ organization: { id: "not-a-uuid", name: "Alfa" } }),
-      () => json({}),
-      () => json({ organization: { id: ORG, name: "Alfa" } }),
-      () => json({ error: "not_found" }, 404, null),
-    ]) {
-      expect(await portalState(deps(portal({ "/api/session": answer }).fetch, glue({}).call), true)).toEqual({ kind: "none" });
+  it("is the plain web build only on positive evidence: an ordinary page, or a redirect", async () => {
+    for (const answer of [html(200), html(404), () => new Response(null, { status: 302, headers: { location: "/" } })]) {
+      expect(await portalState(deps(portal({ "/api/session": answer }).fetch, glue({}).call))).toEqual({ kind: "none" });
     }
+  });
+
+  it("can't tell, and is never the plain web build, from no answer, a 5xx or 429 of any kind, or JSON that isn't a session", async () => {
+    for (const answer of [
+      html(502),
+      html(520),
+      html(429),
+      () => json({ error: "internal" }, 500, null),
+      () => json({ error: "not_found" }, 404, null),
+      () => json({ error: "forbidden" }, 403, null),
+      () => json({ error: "too_many_attempts" }, 429, null),
+      () => json({ organization: { id: ORG, name: "Alfa" } }),
+      () => json({ organization: { id: "not-a-uuid", name: "Alfa" }, user: { id: "u" } }),
+      () => new Response("{", { headers: { "content-type": "application/json" } }),
+      () => new Response("x", { headers: { "content-type": "text/plain" } }),
+    ]) {
+      expect(await portalState(deps(portal({ "/api/session": answer }).fetch, glue({}).call))).toEqual({ kind: "unavailable" });
+    }
+    expect(await portalState(deps(failing, glue({}).call))).toEqual({ kind: "unavailable" });
   });
 });
 
@@ -446,6 +457,13 @@ describe("resetPairings", () => {
     await resetPairings(deps(portal({}).fetch, g.call), r.s);
     expect(JSON.parse(g.given.apply_by_number?.[0] ?? "{}")).toEqual({ pairings: '{"version":2}', made: [] });
     expect(r.state.writes).toHaveLength(1);
+  });
+
+  it("keeps both what the file holds and an older generation's text the read fell back to, where they differ", async () => {
+    const r = resettable(async () => '{"version":2}');
+    const g = glue({ apply_by_number: () => ({ error: "pairings-unreadable" }) });
+    await resetPairings(deps(portal({}).fetch, g.call), r.s);
+    expect(r.aside.map((b) => new TextDecoder().decode(b))).toEqual(["{ not json", '{"version":2}']);
   });
 
   it("never clears pairings that can be read", async () => {
