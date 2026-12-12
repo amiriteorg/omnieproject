@@ -253,6 +253,16 @@ describe("requests and answers", () => {
     });
   });
 
+  it("says which organization an answer is for, the session's, whatever the page sent", async () => {
+    const { alpha, beta } = await setup();
+    const r = await alpha.admin.client.get("/connect/v1/connections", { "omnie-organization": beta.orgId });
+    expect(r.headers.get("omnie-organization")).toBe(alpha.orgId);
+    world.connect = () => json({ error: "not_found" }, 404);
+    expect((await alpha.admin.client.get("/connect/v1/connections")).headers.get("omnie-organization")).toBe(alpha.orgId);
+    const lone = await world.organization("Lone", "admin@lone.test");
+    expect((await lone.admin.client.get("/connect/v1/connections")).headers.get("omnie-organization")).toBe(lone.orgId);
+  });
+
   it("never passes on Set-Cookie, Location or Link from Connect, and answers no-store", async () => {
     const { alpha } = await setup();
     world.connect = () =>

@@ -12,6 +12,16 @@
 
 import type { AddedFiles, Plan, Portfolio, RefusedCode, Settings, WebSource, WebStorage } from "../ipc.ts";
 import { AtomicFiles, type Dir } from "./atomic.ts";
+import {
+  changePairing,
+  type EconomicDeps,
+  type PairingsStore,
+  type PortalState,
+  pairingChangeOf,
+  pairingsFile,
+  portalState,
+  readLive,
+} from "./economic.ts";
 import { loadFolderHandle, saveFolderHandle } from "./handles.ts";
 import {
   BUDGETARK_DIR,
@@ -27,7 +37,7 @@ import {
   SETTINGS_FILE,
   STARTUP_LOCK,
 } from "./layout.ts";
-import { isRecordsCommand, LocalRecords } from "./local.ts";
+import { isJson, isRecordsCommand, LocalRecords } from "./local.ts";
 import { opfsDir, scopeDir } from "./opfs.ts";
 import { type Entry, type FileProblem, type PlanCache, readPlans } from "./plans.ts";
 import { WasmReader } from "./reader.ts";
@@ -60,6 +70,49 @@ interface Backend {
 const RECORD_FILES: readonly string[] = [EDITS_FILE, PHASES_FILE, CREW_FILE];
 
 const reader = new WasmReader<Exports>(loadWasm);
+/** How the worker reads e-conomic (W5b, economic.ts): its own origin's portal, the module, the page's clock. */
+const economic: EconomicDeps = {
+  fetch: (url, init) => fetch(url, init),
+  call: (use) => reader.text(use),
+  now: () => Date.now(),
+};
+
+/** The most a pairings file may hold: project numbers and IDs only, far under this. */
+const PAIRINGS_MAX_BYTES = 1024 * 1024;
+
+/** Whether the portal has answered this worker before: then no answer at all is the portal unavailable, not the plain web
+ * build (economic.ts portalState). */
+let portalSeen = false;
+/** The organization the last list was made for in this tab (W5b): a pair or unpair from that list must be for it. */
+let listedOrg: string | null = null;
+
+async function portal(): Promise<PortalState> {
+  const state = await portalState(economic, portalSeen);
+  if (state.kind === "session" || state.kind === "signed-out") portalSeen = true;
+  return state;
+}
+
+/** The organization's pairings file in the person's directory, under its Web Lock (economic.ts). Read as the person's other
+ * records are (local.ts): past the limit, not UTF-8 or not JSON, it is "pairings-unreadable" and left as it is; where the
+ * browser keeps numbered generations, one that isn't whole falls back to the one before. */
+function pairingsStore(b: Backend, orgId: string): PairingsStore {
+  const name = pairingsFile(orgId);
+  return {
+    read: async () => {
+      if (await b.files.exceeds(name, PAIRINGS_MAX_BYTES)) throw "pairings-unreadable";
+      const bytes = await b.files.read(name, isJson);
+      if (bytes === null) return null;
+      try {
+        return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+      } catch {
+        throw "pairings-unreadable";
+      }
+    },
+    write: (text) => b.files.write(name, new TextEncoder().encode(text)),
+    locked: (work) => locked(name, work),
+    changed: () => changed(name),
+  };
+}
 const planCache: PlanCache = new Map();
 const channel = new BroadcastChannel(CHANNEL_NAME);
 
@@ -220,7 +273,14 @@ async function settingsCommand(): Promise<Settings> {
   const loaded = await loadSettings(b);
   const settings = loaded.state === "ok" ? loaded.settings : DEFAULT_SETTINGS;
   const where = await source(settings);
-  return { connectDir: "", budgetFolder: where.name, organizationName: settings.organizationName, liveProblem: "not-in-web" };
+  // Served by the portal, e-conomic is read through it (W5b); the plain web build can't connect it.
+  const state = await portal();
+  return {
+    connectDir: "",
+    budgetFolder: where.name,
+    organizationName: settings.organizationName,
+    liveProblem: state.kind === "none" ? "not-in-web" : state.kind === "signed-out" ? "signed-out" : null,
+  };
 }
 
 async function portfolioCommand(): Promise<Portfolio> {
@@ -255,6 +315,47 @@ async function portfolioCommand(): Promise<Portfolio> {
       async () => readPlans(await copiedEntries(b), where.name, (bytes, file) => reader.read(bytes, file), planCache),
       "shared",
     ));
+  }
+  // Served by the portal: e-conomic, read now that the list is opened, and the pairings (W5b). Whatever can't be read, the
+  // Budgetarks are shown on their own with the reason, as the desktop does.
+  const state = await portal();
+  if (state.kind !== "none") {
+    const own = async (missing: {
+      liveProblem?: Portfolio["liveProblem"] | undefined;
+      readProblem?: Portfolio["readProblem"] | undefined;
+    }) => {
+      const rows = await reader.portfolio(plans);
+      return {
+        liveProblem: missing.liveProblem ?? null,
+        readProblem: missing.readProblem ?? null,
+        organizationName: state.kind === "session" ? state.orgName : settings.organizationName,
+        connections: [],
+        retrievedAt: null,
+        projects: rows.projects as Portfolio["projects"],
+        stale: [],
+        unpaired: [],
+        budgetFolder: where.name,
+        files: { read: plans.length, problems },
+        pairedByNumber: 0,
+        totals: rows.totals as Portfolio["totals"],
+      } satisfies Portfolio;
+    };
+    if (state.kind === "signed-out") return own({ liveProblem: "signed-out" });
+    if (state.kind === "unavailable") return own({ readProblem: "unavailable" });
+    listedOrg = state.orgId;
+    // Every number the Budgetarks hold, only where a source was read and all of it: a pairing is said not to be loaded only
+    // then (with no source, or one that couldn't be read, nothing is known not to be there).
+    const loaded = where.mode !== null && problems.length === 0 ? plans.map((p) => p.number) : null;
+    const live = await readLive(economic, pairingsStore(b, state.orgId), state.orgId, plans, loaded);
+    if ("projects" in live) {
+      return {
+        ...live,
+        organizationName: live.organizationName ?? state.orgName,
+        budgetFolder: where.name,
+        files: { read: plans.length, problems },
+      } as Portfolio;
+    }
+    return own(live);
   }
   const rows = await reader.portfolio(plans);
   return {
@@ -380,6 +481,20 @@ async function writeWorkbook(args: Record<string, unknown>): Promise<Uint8Array>
   return reader.workbook(json);
 }
 
+/** Pairs or unpairs a project by hand (the desktop's `pair` and `unpair`), in the signed-in organization's pairings. The
+ * plain web build has no e-conomic to pair with: "not-in-web". A list made for another organization than the session's
+ * now (the person switched in another tab) can't change this one's pairings: "organization-changed", and the page reads
+ * again. */
+async function pairCommand(args: Record<string, unknown>, remove: boolean): Promise<unknown> {
+  const change = pairingChangeOf(args, remove);
+  const state = await portal();
+  if (state.kind === "none") throw "not-in-web";
+  if (state.kind === "signed-out") throw "signed-out";
+  if (state.kind === "unavailable") throw "live-unavailable";
+  if (listedOrg !== state.orgId) throw "organization-changed";
+  return changePairing(economic, pairingsStore(await ready(), state.orgId), change);
+}
+
 async function run(command: string, args: Record<string, unknown>): Promise<unknown> {
   switch (command) {
     case "settings":
@@ -396,6 +511,10 @@ async function run(command: string, args: Record<string, unknown>): Promise<unkn
       return webStorage();
     case "web_folder_handle":
       return folderHandle();
+    case "pair":
+      return pairCommand(args, false);
+    case "unpair":
+      return pairCommand(args, true);
     case "write_workbook":
       return writeWorkbook(args);
     default:
@@ -427,6 +546,7 @@ self.onmessage = (event: MessageEvent<unknown>) => {
 channel.onmessage = (event: MessageEvent<{ file?: unknown }>) => {
   const file = typeof event.data?.file === "string" ? event.data.file : "";
   // What the plans were read from is the Budgetarks and the settings; another tab's change to a record doesn't touch it.
-  if (!RECORD_FILES.includes(file)) planCache.clear();
+  // Nor does a change to the pairings (W5b): the list is made again from the same plans.
+  if (!RECORD_FILES.includes(file) && !file.startsWith("pairings.")) planCache.clear();
   post({ event: "changed", file });
 };

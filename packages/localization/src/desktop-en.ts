@@ -33,6 +33,8 @@ const EN = {
     failed: "Something went wrong ({code}).",
     errors: {
       "not-in-web": "That can't be done in the web version yet. Use the desktop app instead.",
+      "signed-out": "You have been signed out. Sign in again, then try again.",
+      "organization-changed": "You switched organization in another tab. Reload the page so the pairing is for the right organization.",
       "no-folder-picker": "This browser can't choose a folder. Add the files instead.",
       "storage-full":
         "This browser has no room left for the page's files. Free some space on this computer, or clear the browser's storage for other sites, then try again.",
@@ -1131,6 +1133,10 @@ const EN = {
     "pairings-unreadable": "The pairing file can't be read. Move it aside to start over.",
     unreadable: "The settings folder can't be read.",
     "not-in-web": "e-conomic can't be connected in the web version yet. Use the desktop app for that.",
+    "not-connected": "e-conomic isn't connected for the organization yet. The Budgetarks' figures are shown on their own.",
+    "signed-out": "You have been signed out. Sign in again to see the figures from e-conomic.",
+    "organization-changed":
+      "You switched organization in another tab while e-conomic was being read. Reload the page to see the right organization's figures.",
   },
   readProblem: {
     unauthorized: "Omnie Connect refused the token or the organization. Once it's fixed, restart the app.",

@@ -120,6 +120,20 @@ pub fn apply_by_number_json(input_json: &str) -> String {
     }
 }
 
+/// A pairing a person makes or removes (live.rs `change`), from a `ChangeInput` as JSON:
+/// `{"ok": {"outcome": "paired" | "unpaired" | "taken", "holder": …, "pairings": "<text>" | null}}`, or
+/// `{"error": "invalid-request" | "pairings-unreadable"}`.
+pub fn pairings_change_json(input_json: &str) -> String {
+    let answer = serde_json::from_str::<live::ChangeInput>(input_json)
+        .map_err(|_| "invalid-request")
+        .and_then(|input| live::change(&input));
+    match answer {
+        Ok(changed) => serde_json::to_string(&serde_json::json!({ "ok": changed }))
+            .unwrap_or_else(|_| r#"{"error":"invalid-request"}"#.to_owned()),
+        Err(code) => serde_json::json!({ "error": code }).to_string(),
+    }
+}
+
 /// The list with e-conomic (live.rs), from a `LiveInput` as JSON; or `{"error": "invalid-request"}`.
 pub fn live_json(input_json: &str) -> String {
     match serde_json::from_str::<live::LiveInput>(input_json) {
@@ -166,6 +180,12 @@ mod bindings {
         super::live_json(input_json)
     }
 
+    /// A pairing a person makes or removes, on the pairings file as it is now (W5b, live.rs).
+    #[wasm_bindgen]
+    pub fn pairings_change(input_json: &str) -> String {
+        super::pairings_change_json(input_json)
+    }
+
     /// The pairings made by number, applied to the pairings file as it is now (W5b, live.rs).
     #[wasm_bindgen]
     pub fn apply_by_number(input_json: &str) -> String {
@@ -181,4 +201,6 @@ mod bindings {
     }
 }
 
-pub use bindings::{apply_by_number, connections_to_read, live, portfolio, read_budgetark, write_workbook};
+pub use bindings::{
+    apply_by_number, connections_to_read, live, pairings_change, portfolio, read_budgetark, write_workbook,
+};

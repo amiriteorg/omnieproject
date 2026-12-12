@@ -1075,11 +1075,15 @@ async function child(url, fixtures) {
   };
   const flows = requests.slice(netFrom);
   // Only plain GETs of this origin's own files: no body, no query string, and a path that is the page or a file of the build (dist-web). (data:
-  // and this origin's own blob: URLs aren't requests of the network.)
+  // and this origin's own blob: URLs aren't requests of the network.) And one more, since W5b: the worker's GET of this
+  // origin's /api/session, no body, no query, which tells it whether the portal serves the page (economic.ts
+  // portalSession); here, with no portal, it answers the page and nothing of e-conomic's is read.
+  const sessionAsk = (r) => r.method === "GET" && r.post === null && r.url === `${origin}/api/session`;
   const staticOnly = (r) =>
     r.url.startsWith("data:") ||
     r.url.startsWith(`blob:${new URL(url).origin}/`) ||
-    (r.method === "GET" && r.post === null && ownStatic(r.url));
+    (r.method === "GET" && r.post === null && ownStatic(r.url)) ||
+    sessionAsk(r);
   const stray = flows.filter((r) => !staticOnly(r));
   check(
     "no request left this origin's own static files while the records were set, undone, saved and read",
@@ -1228,6 +1232,168 @@ async function child(url, fixtures) {
     [["crew_save", { plan: { people: [], assignments: [] }, base: null }]],
     "crew-unreadable",
   );
+
+  // 8e. e-conomic through the portal (ADR-0009 W5b). The portal is stood in for by routes of this origin: /api/session (a
+  // signed-in person of an invented organization) and the pass-through /connect/v1/… with invented Connect answers. The
+  // worker reads them when the list is opened; the module checks them and pairs by number; the pairings are kept in OPFS,
+  // and nothing of e-conomic's figures or names is kept anywhere. Then a 401 and a 409, and the routes are taken away.
+  {
+    const org = "7c1e2f4a-0b3d-4e5f-8a9b-1c2d3e4f5a6b";
+    const first = good[0].plan.number;
+    const retrievedAt = new Date(Date.now() - 60_000).toISOString().replace(/\.\d{3}Z$/, "Z");
+    const connections = {
+      items: [
+        {
+          id: "e-conomic-1",
+          provider: "e-conomic",
+          displayName: "Invented Byg ApS",
+          status: "active",
+          capabilities: ["projects", "project-to-date"],
+          currency: "DKK",
+          connectedAt: "2026-11-01T09:30:00Z",
+          lastSuccessfulReadAt: null,
+        },
+      ],
+    };
+    const projects = {
+      items: [
+        {
+          sourceProjectId: "p1",
+          number: String(Number(first)),
+          name: "Invented Paired Vej",
+          closed: false,
+          toDate: { cost: "424242.42", invoiced: "313131.31", agreedPrice: null },
+        },
+        {
+          sourceProjectId: "p77",
+          number: "77",
+          name: "Invented Unpaired Vej",
+          closed: false,
+          toDate: { cost: "777.77", invoiced: null, agreedPrice: null },
+        },
+      ],
+      currency: "DKK",
+      retrievedAt,
+    };
+    let connectionsStatus = 200;
+    const asked = [];
+    await context.route(`${url}api/session`, (route) =>
+      route.fulfill({
+        json: { user: { id: "u1", displayName: "Test" }, organization: { id: org, name: "Testorg" }, role: "finance", organizations: [] },
+      }),
+    );
+    await context.route(`${url}connect/v1/**`, (route) => {
+      const path = new URL(route.request().url()).pathname;
+      asked.push(path);
+      // As the portal answers: for the session's organization, which it says (Omnie-Organization), except on a 401.
+      const said = { "omnie-organization": org };
+      if (path === "/connect/v1/connections") {
+        if (connectionsStatus === 401) return route.fulfill({ status: 401, json: { error: "unauthorized" } });
+        if (connectionsStatus !== 200) return route.fulfill({ status: connectionsStatus, json: { error: "not_connected" }, headers: said });
+        return route.fulfill({ json: connections, headers: said });
+      }
+      if (path === "/connect/v1/connections/e-conomic-1/projects") return route.fulfill({ json: projects, headers: said });
+      return route.fulfill({ status: 404, json: { error: "not_found" } });
+    });
+    await page.reload();
+    await toList(page);
+    const routed = await page
+      .getByText("Invented Unpaired Vej")
+      .first()
+      .waitFor({ timeout: 15_000 })
+      .then(
+        () => true,
+        () => false,
+      );
+    if (!routed && asked.length === 0) {
+      skip("e-conomic through the portal", "this engine doesn't route a dedicated worker's requests in Playwright");
+    } else {
+      const body = await page.locator("body").innerText();
+      check("the list shows e-conomic's project that has no Budgetark", body.includes("Invented Unpaired Vej"));
+      check("and no longer says e-conomic can't be connected in the web version", !body.includes("kan ikke forbindes i webudgaven"));
+      check("the Budgetark of the same number shows e-conomic's invoiced", body.includes("313.131"), body.match(/.{0,40}313.{0,20}/)?.[0]);
+      check(
+        "the worker asked the portal for the connections and the one connection's projects, nothing else",
+        JSON.stringify([...new Set(asked)]) === JSON.stringify(["/connect/v1/connections", "/connect/v1/connections/e-conomic-1/projects"]),
+        JSON.stringify(asked),
+      );
+      const kept = await page.evaluate(async (orgId) => {
+        const root = await navigator.storage.getDirectory();
+        const files = {};
+        const walk = async (dir, prefix) => {
+          for await (const [name, handle] of dir.entries()) {
+            if (handle.kind === "directory") await walk(handle, `${prefix}${name}/`);
+            else files[`${prefix}${name}`] = await (await handle.getFile()).text();
+          }
+        };
+        await walk(root, "");
+        const caches = await globalThis.caches.keys();
+        const databases = [];
+        for (const { name } of (await indexedDB.databases?.()) ?? []) {
+          const db = await new Promise((resolve, reject) => {
+            const open = indexedDB.open(name);
+            open.onsuccess = () => resolve(open.result);
+            open.onerror = () => reject(open.error);
+          });
+          for (const store of db.objectStoreNames) {
+            const values = await new Promise((resolve) => {
+              const all = db.transaction(store).objectStore(store).getAll();
+              all.onsuccess = () => resolve(all.result);
+              all.onerror = () => resolve([]);
+            });
+            databases.push(JSON.stringify(values, (_k, v) => (typeof v === "object" && v?.kind ? `[${v.kind} handle]` : v)));
+          }
+          db.close();
+        }
+        return { pairings: files[`local/local/pairings.${orgId}.json`] ?? null, files, caches, databases };
+      }, org);
+      const pairing = kept.pairings ? JSON.parse(kept.pairings).links?.[first] : null;
+      check(
+        "pairing by number is kept in OPFS, in the organization's own pairings file",
+        pairing?.connectionId === "e-conomic-1" && pairing?.sourceProjectId === "p1" && pairing?.by === "number",
+        kept.pairings ?? "no file",
+      );
+      const everything = [...Object.values(kept.files), ...kept.databases].join("\n");
+      check(
+        "nothing of e-conomic's figures or names is kept in OPFS or IndexedDB",
+        !/424242|313131|777\.77|Invented (Paired|Unpaired) Vej|Invented Byg/.test(everything),
+      );
+      check("and the Cache API holds nothing", kept.caches.length === 0, JSON.stringify(kept.caches));
+      // The session ends, then the organization has no token: said in words, the Budgetarks still shown. The browser logs
+      // the 401 and the 409 it was answered as failed loads (WebKit does, to the console): those two, and only those, are
+      // the answers asked for here, and are taken off the page's problems below.
+      const problemsBefore = problems.length;
+      for (const [status, words] of [
+        [401, "Du er blevet logget ud"],
+        [409, "ikke forbundet for organisationen"],
+      ]) {
+        connectionsStatus = status;
+        await page.reload();
+        await toList(page);
+        const said = await page
+          .getByText(words)
+          .first()
+          .waitFor({ timeout: 15_000 })
+          .then(
+            () => true,
+            () => false,
+          );
+        const shown = await page.locator("body").innerText();
+        check(
+          `a ${status} is said in words, and the Budgetarks are still shown`,
+          said && shown.includes(good[0].plan.name) && !shown.includes("Invented Unpaired Vej"),
+          shown.match(/.{0,60}(logget ud|forbundet).{0,40}/)?.[0],
+        );
+      }
+      const expected = (p) => /Failed to load resource: the server responded with a status of (401|409)\b/.test(p);
+      const during = problems.splice(problemsBefore);
+      problems.push(...during.filter((p) => !expected(p)));
+    }
+    await context.unroute(`${url}api/session`);
+    await context.unroute(`${url}connect/v1/**`);
+    await page.reload();
+    await toList(page);
+  }
 
   // 9. No page errors, nothing the CSP refused.
   const browserViolations = await page.evaluate(() => window.__violations);
