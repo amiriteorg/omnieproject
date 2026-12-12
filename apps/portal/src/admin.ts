@@ -1,0 +1,211 @@
+import { LIMITS, ROLES, type Role } from "./constants.ts";
+import { badRequest, type Ctx, forbidden, notFound, readJson, tooMany, unauthorized } from "./ctx.ts";
+import { hit } from "./limits.ts";
+import { log } from "./log.ts";
+import { rotate } from "./session.ts";
+import { isOrgId, json, normalizeEmail, randomToken, sha256Hex } from "./util.ts";
+
+const isRole = (value: unknown): value is Role => typeof value === "string" && (ROLES as readonly string[]).includes(value);
+
+// ------------------------------------------------------------------------------------------------------------ the session
+
+/** GET /api/session: who is signed in, for the web app. Never the session ID. */
+export function sessionInfo(ctx: Ctx): Response {
+  const s = ctx.session;
+  if (!s) return unauthorized();
+  return json({
+    user: { id: s.userId, displayName: s.displayName },
+    organization: { id: s.orgId, name: s.orgName },
+    role: s.role,
+    organizations: s.organizations,
+  });
+}
+
+/** POST /api/session/organization {organizationId}: the active organization is changed only to one the person belongs to (and isn't
+ * suspended in). Whether the organization exists at all is not told: both answers are 403. The session gets a new ID. */
+export async function switchOrganization(ctx: Ctx): Promise<Response> {
+  const { env, deps, session } = ctx;
+  if (!session) return unauthorized();
+  const body = await readJson(ctx.request);
+  if (!body) return badRequest();
+  const target = session.organizations.find((o) => o.id === body.organizationId);
+  if (!isOrgId(body.organizationId) || !target) {
+    log(deps, "org_switch", { user: session.userId, result: "refused", ip: ctx.ip });
+    return forbidden();
+  }
+  const row = await env.DB.prepare("SELECT expires_at FROM sessions WHERE id_hash = ?1")
+    .bind(session.idHash)
+    .first<{ expires_at: number }>();
+  if (!row) return unauthorized();
+  ctx.cookies.push((await rotate(env.DB, deps, session.idHash, row.expires_at, { orgId: target.id })).cookie);
+  log(deps, "org_switch", { user: session.userId, org: target.id, result: "ok", ip: ctx.ip });
+  return json({ ok: true, organization: { id: target.id, name: target.name }, role: target.role });
+}
+
+// -------------------------------------------------------------------------------------------------- organization admin
+
+/** The caller must be an `organization-admin` of the organization named in the path, by a fresh look at the memberships table (never the
+ * request, never the active organization alone). Anyone else, an administrator of another organization included, gets the same 403
+ * whether the organization exists or not. */
+async function requireAdmin(ctx: Ctx, orgId: string, recent = false): Promise<Response | null> {
+  const { session } = ctx;
+  if (!session) return unauthorized();
+  const admin = isOrgId(orgId)
+    ? await ctx.env.DB.prepare(
+        "SELECT 1 AS x FROM memberships WHERE user_id = ?1 AND org_id = ?2 AND role = 'organization-admin' AND suspended_at IS NULL",
+      )
+        .bind(session.userId, orgId)
+        .first()
+    : null;
+  if (!admin) {
+    log(ctx.deps, "org_admin", { user: session.userId, org: isOrgId(orgId) ? orgId : undefined, result: "refused", ip: ctx.ip });
+    return forbidden();
+  }
+  // Inviting, starting a recovery and changing a role need a passkey sign-in in the last 5 minutes. An administrator of this organization is
+  // told so (the page says "Log ind igen for at fortsætte"); anyone else was refused above and learns nothing from the difference.
+  if (recent && ctx.deps.now() - session.signedInAt > LIMITS.reauthMs) {
+    log(ctx.deps, "org_admin", { user: session.userId, org: orgId, result: "refused", ip: ctx.ip });
+    return json({ error: "reauthentication_required" }, 403);
+  }
+  return null;
+}
+
+/** An organization's quota of invitations and recoveries: 20 per day. */
+async function inviteQuota(ctx: Ctx, orgId: string): Promise<Response | null> {
+  const r = await hit(ctx.env.DB, `invites:${orgId}`, LIMITS.invitationsPerOrg.limit, LIMITS.invitationsPerOrg.windowMs, ctx.deps.now());
+  if (r.allowed) return null;
+  log(ctx.deps, "invitation_create", { user: ctx.session?.userId, org: orgId, result: "limited", ip: ctx.ip });
+  return tooMany(r.retryAfter);
+}
+
+/** The link an administrator passes on, shown once: the token is in the fragment, so it never reaches a server log or a Referer. */
+function linkFor(ctx: Ctx, token: string): string {
+  return `${ctx.env.PORTAL_ORIGIN}/invite#${token}`;
+}
+
+/** POST /api/organizations/:org/invitations {email, role}. There is no email provider yet (COMP-001): the link is the answer. */
+export async function createInvitation(ctx: Ctx, orgId: string): Promise<Response> {
+  const denied = await requireAdmin(ctx, orgId, true);
+  if (denied) return denied;
+  const { env, deps, session } = ctx;
+  const body = await readJson(ctx.request);
+  const email = normalizeEmail(body?.email);
+  if (!body || !email || !isRole(body.role)) return badRequest("invalid_invitation");
+  const limited = await inviteQuota(ctx, orgId);
+  if (limited) return limited;
+  const now = deps.now();
+  const token = randomToken(32);
+  const expiresAt = now + LIMITS.invitationMs;
+  await env.DB.prepare(
+    `INSERT INTO invitations (id, token_hash, purpose, org_id, email, role, invited_by, created_at, expires_at)
+     VALUES (?1, ?2, 'invite', ?3, ?4, ?5, ?6, ?7, ?8)`,
+  )
+    .bind(crypto.randomUUID(), await sha256Hex(token), orgId, email, body.role, session?.userId ?? null, now, expiresAt)
+    .run();
+  log(deps, "invitation_create", { user: session?.userId, org: orgId, result: "ok", ip: ctx.ip });
+  // The same answer for an address that already has an account anywhere and for one that doesn't.
+  return json({ link: linkFor(ctx, token), email, role: body.role, expiresAt }, 201);
+}
+
+/** POST /api/organizations/:org/recovery {email}: an administrator starts the recovery of a member. The answer is a link in either case; for
+ * an address that is not a member it is one that will never work, so the answer doesn't tell whether the address exists. */
+export async function startRecovery(ctx: Ctx, orgId: string): Promise<Response> {
+  const denied = await requireAdmin(ctx, orgId, true);
+  if (denied) return denied;
+  const { env, deps, session } = ctx;
+  const body = await readJson(ctx.request);
+  const email = normalizeEmail(body?.email);
+  if (!body || !email) return badRequest("invalid_recovery");
+  const limited = await inviteQuota(ctx, orgId);
+  if (limited) return limited;
+  const now = deps.now();
+  const token = randomToken(32);
+  const expiresAt = now + LIMITS.invitationMs;
+  const member = await env.DB.prepare(
+    "SELECT u.id FROM users u JOIN memberships m ON m.user_id = u.id WHERE m.org_id = ?1 AND u.email = ?2",
+  )
+    .bind(orgId, email)
+    .first<{ id: string }>();
+  if (member) {
+    await env.DB.prepare(
+      `INSERT INTO invitations (id, token_hash, purpose, org_id, email, user_id, invited_by, created_at, expires_at)
+       VALUES (?1, ?2, 'recovery', ?3, ?4, ?5, ?6, ?7, ?8)`,
+    )
+      .bind(crypto.randomUUID(), await sha256Hex(token), orgId, email, member.id, session?.userId ?? null, now, expiresAt)
+      .run();
+  }
+  log(deps, "recovery_start", { user: member?.id, org: orgId, result: member ? "ok" : "noop", ip: ctx.ip });
+  return json({ link: linkFor(ctx, token), email, expiresAt }, 201);
+}
+
+/** GET /api/organizations/:org/members: administrators only. */
+export async function listMembers(ctx: Ctx, orgId: string): Promise<Response> {
+  const denied = await requireAdmin(ctx, orgId);
+  if (denied) return denied;
+  const { results } = await ctx.env.DB.prepare(
+    `SELECT u.id, u.display_name AS displayName, u.email, m.role, m.suspended_at IS NOT NULL AS suspended
+       FROM memberships m JOIN users u ON u.id = m.user_id WHERE m.org_id = ?1 ORDER BY m.created_at, u.email`,
+  )
+    .bind(orgId)
+    .all<{ id: string; displayName: string; email: string; role: Role; suspended: number }>();
+  return json({ members: results.map((r) => ({ ...r, suspended: r.suspended === 1 })) });
+}
+
+// The last-admin rule. An organization with two administrators keeps two: an administrator can be removed, demoted or suspended only while
+// MORE than two are active, so the number never falls below two once it has reached it, and the last one can never go. The rule is
+// in the statement itself, so two requests at once can't both pass it.
+const ACTIVE_ADMINS = "(SELECT count(*) FROM memberships WHERE org_id = ?2 AND role = 'organization-admin' AND suspended_at IS NULL)";
+
+type Change = "remove" | "role" | "suspend" | "unsuspend";
+
+/** One membership change and, in the same transaction, its consequence for the person's sessions. */
+export async function changeMember(ctx: Ctx, orgId: string, userId: string, change: Change): Promise<Response> {
+  const denied = await requireAdmin(ctx, orgId, change === "role");
+  if (denied) return denied;
+  const { env, deps } = ctx;
+  if (!isOrgId(userId)) return notFound();
+  const target = await env.DB.prepare("SELECT role, suspended_at FROM memberships WHERE org_id = ?1 AND user_id = ?2")
+    .bind(orgId, userId)
+    .first<{ role: Role; suspended_at: number | null }>();
+  if (!target) return notFound();
+  const now = deps.now();
+  const guard = `(role <> 'organization-admin' OR suspended_at IS NOT NULL OR ${ACTIVE_ADMINS} > 2)`;
+  let statements: D1PreparedStatement[];
+  if (change === "role") {
+    const body = await readJson(ctx.request);
+    if (!body || !isRole(body.role)) return badRequest("invalid_role");
+    statements = [
+      env.DB.prepare(
+        `UPDATE memberships SET role = ?3 WHERE user_id = ?1 AND org_id = ?2 AND (role = ?3 OR ?3 = 'organization-admin' OR ${guard})`,
+      ).bind(userId, orgId, body.role),
+      // The person's own sessions get a new ID on their next request (the role changed).
+      env.DB.prepare("UPDATE sessions SET rotate = 1 WHERE user_id = ?1").bind(userId),
+    ];
+  } else if (change === "unsuspend") {
+    statements = [env.DB.prepare("UPDATE memberships SET suspended_at = NULL WHERE user_id = ?1 AND org_id = ?2").bind(userId, orgId)];
+  } else {
+    const first =
+      change === "remove"
+        ? env.DB.prepare(`DELETE FROM memberships WHERE user_id = ?1 AND org_id = ?2 AND ${guard}`).bind(userId, orgId)
+        : env.DB.prepare(
+            `UPDATE memberships SET suspended_at = ?3 WHERE user_id = ?1 AND org_id = ?2 AND suspended_at IS NULL AND ${guard}`,
+          ).bind(userId, orgId, now);
+    // Same transaction: if the membership is gone (or suspended) after the first statement, every session of the person goes with it.
+    statements = [
+      first,
+      env.DB.prepare(
+        `DELETE FROM sessions WHERE user_id = ?1 AND NOT EXISTS
+           (SELECT 1 FROM memberships WHERE user_id = ?1 AND org_id = ?2 AND suspended_at IS NULL)`,
+      ).bind(userId, orgId),
+    ];
+  }
+  const results = await env.DB.batch(statements);
+  const changed = (results[0]?.meta.changes ?? 0) > 0;
+  if (!changed && change !== "unsuspend" && !(change === "suspend" && target.suspended_at !== null)) {
+    // The statement's guard held it back: removing, demoting or suspending this administrator would leave fewer than two.
+    log(deps, `member_${change}`, { user: userId, org: orgId, result: "refused", ip: ctx.ip });
+    return json({ error: "last_administrator" }, 409);
+  }
+  log(deps, `member_${change}`, { user: userId, org: orgId, result: "ok", ip: ctx.ip });
+  return json({ ok: true });
+}

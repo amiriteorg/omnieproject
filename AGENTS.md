@@ -35,6 +35,11 @@ before writing code. Requirements marked MUST are release conditions.
 - `bun install`, then `bun run check` before every commit. It runs Biome, the typecheck, the tests on
   Node (Vitest) and the same tests on Bun (`bun test`).
 - `scripts/smoke-api.sh bun` and `scripts/smoke-api.sh node` start the API, probe it and stop it.
+- The portal (`apps/portal`, ADR-0009 W3, run locally, never deployed): `bun run portal:test` (Vitest against a real local D1),
+  `bun run portal:e2e` (Chromium with a virtual authenticator against `wrangler dev --local` over https),
+  `bun run portal:build`, `bun run portal:dev` and `bun run portal:bootstrap -- --org "Name" --email admin@example.test`.
+  They are not part of `bun run check`'s tests or of the desktop's e2e run; its lint and typecheck are. A migration under
+  `apps/portal/migrations/` is never edited once applied.
 - Database tests: `bun run db:start`, then `OMNIE_TEST_DATABASE_URL=$(scripts/dev-db.sh url) bun run test:db`
   (Node) and `bun run test:db:bun` (Bun). They fail without a database; they never skip.
 - The Connect API contract is vendored verbatim in `packages/connect-client/src/contract.ts`. Never edit

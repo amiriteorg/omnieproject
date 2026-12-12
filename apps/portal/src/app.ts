@@ -1,0 +1,155 @@
+import { changeMember, createInvitation, listMembers, sessionInfo, startRecovery, switchOrganization } from "./admin.ts";
+import {
+  acceptOptions,
+  acceptVerify,
+  addPasskeyOptions,
+  addPasskeyVerify,
+  signInOptions,
+  signInVerify,
+  signOut,
+  signOutEverywhere,
+} from "./auth.ts";
+import { type Ctx, forbidden, notFound, unauthorized } from "./ctx.ts";
+import type { Deps, Env } from "./env.ts";
+import { IMMUTABLE_MARK, secure } from "./headers.ts";
+import { log, truncateIp } from "./log.ts";
+import { readSession } from "./session.ts";
+import { json } from "./util.ts";
+
+const SAFE = new Set(["GET", "HEAD", "OPTIONS"]);
+
+/** Every request that isn't GET, HEAD or OPTIONS is refused unless `Origin` is the portal's own and, where the browser sends it,
+ * `Sec-Fetch-Site` is `same-origin`. A missing `Origin` is refused. There is no CORS: nothing here answers a preflight. */
+export function sameOriginWrite(request: Request, env: Env): boolean {
+  const origin = request.headers.get("origin");
+  if (origin === null || origin !== env.PORTAL_ORIGIN) return false;
+  const site = request.headers.get("sec-fetch-site");
+  return site === null || site === "same-origin";
+}
+
+/** The Worker: the answer, with ADR-0009 decision 7's headers on every response. `deps` is the clock, which tests replace. */
+export async function handle(request: Request, env: Env, deps: Deps = { now: Date.now }): Promise<Response> {
+  const url = new URL(request.url);
+  let response: Response;
+  try {
+    response = await route(request, env, deps, url);
+  } catch {
+    // The error itself is not logged: it could carry a value from the request.
+    log(deps, "error", { result: "failed", ip: truncateIp(request.headers.get("cf-connecting-ip")) });
+    response = json({ error: "internal" }, 500);
+  }
+  return secure(response, url.pathname);
+}
+
+async function route(request: Request, env: Env, deps: Deps, url: URL): Promise<Response> {
+  const ip = truncateIp(request.headers.get("cf-connecting-ip"));
+  if (!SAFE.has(request.method) && !sameOriginWrite(request, env)) {
+    log(deps, "csrf_refused", { result: "refused", ip });
+    return forbidden();
+  }
+  // No preflight is answered: without CORS headers the browser refuses any cross-origin use.
+  if (request.method === "OPTIONS") return new Response(null, { status: 405, headers: { allow: "GET, HEAD, POST, PATCH, DELETE" } });
+
+  const read = await readSession(request, env, deps);
+  const ctx: Ctx = { request, env, deps, url, ip, session: read.session, cookies: read.setCookie ? [read.setCookie] : [] };
+  let response: Response;
+  try {
+    response = await dispatch(ctx);
+  } catch {
+    // A cookie already chosen (a rotation, a cleared session) is still sent with the error: the old ID may be gone already, and
+    // without the new one the person would be signed out. The error itself is not logged: it could carry a value from the request.
+    log(deps, "error", { result: "failed", ip });
+    response = json({ error: "internal" }, 500);
+  }
+  if (ctx.cookies.length === 0) return response;
+  const headers = new Headers(response.headers);
+  for (const cookie of ctx.cookies) headers.append("set-cookie", cookie);
+  return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
+}
+
+const ORG_PATH = /^\/api\/organizations\/([^/]+)\/(invitations|recovery|members)(?:\/([^/]+)(?:\/(suspend|unsuspend))?)?$/;
+
+async function dispatch(ctx: Ctx): Promise<Response> {
+  const { request, url } = ctx;
+  const path = url.pathname;
+  const method = request.method;
+  const read = method === "GET" || method === "HEAD";
+
+  // Public: the sign-in page's own files, the invitation page, and the ceremonies that start a session.
+  if (read && path.startsWith("/_portal/")) return asset(ctx, path);
+  if (read && path === "/invite") return asset(ctx, "/_portal/invite.html");
+  if (method === "POST") {
+    if (path === "/api/auth/options") return signInOptions(ctx);
+    if (path === "/api/auth/verify") return signInVerify(ctx);
+    if (path === "/api/invitations/accept/options") return acceptOptions(ctx);
+    if (path === "/api/invitations/accept/verify") return acceptVerify(ctx);
+    if (path === "/api/session/signout") return signOut(ctx);
+  }
+
+  // The app and the rest of the API are for a signed-in session only.
+  if (!ctx.session) {
+    if (path.startsWith("/api/")) return unauthorized();
+    const wantsPage = read && (path === "/" || path === "/index.html" || request.headers.get("accept")?.includes("text/html"));
+    return wantsPage ? asset(ctx, "/_portal/signin.html") : unauthorized();
+  }
+
+  if (path.startsWith("/api/")) {
+    if (method === "GET" && path === "/api/session") return sessionInfo(ctx);
+    if (method === "POST") {
+      if (path === "/api/session/organization") return switchOrganization(ctx);
+      if (path === "/api/session/signout-everywhere") return signOutEverywhere(ctx);
+      if (path === "/api/passkeys/options") return addPasskeyOptions(ctx);
+      if (path === "/api/passkeys/verify") return addPasskeyVerify(ctx);
+    }
+    const match = ORG_PATH.exec(path);
+    if (match) return organizationRoute(ctx, decode(match[1]), match[2], decode(match[3]), match[4]);
+    return notFound();
+  }
+  if (!read) return notFound();
+  return asset(ctx, path === "/" ? "/index.html" : path, path.startsWith("/assets/") ? "immutable" : "file");
+}
+
+const decode = (part: string | undefined): string => {
+  try {
+    return decodeURIComponent(part ?? "");
+  } catch {
+    return "";
+  }
+};
+
+function organizationRoute(
+  ctx: Ctx,
+  orgId: string,
+  area: string | undefined,
+  userId: string,
+  action: string | undefined,
+): Promise<Response> {
+  const method = ctx.request.method;
+  if (area === "invitations" && !userId && method === "POST") return createInvitation(ctx, orgId);
+  if (area === "recovery" && !userId && method === "POST") return startRecovery(ctx, orgId);
+  if (area === "members" && !userId && method === "GET") return listMembers(ctx, orgId);
+  if (area === "members" && userId) {
+    if (!action && method === "PATCH") return changeMember(ctx, orgId, userId, "role");
+    if (!action && method === "DELETE") return changeMember(ctx, orgId, userId, "remove");
+    if (action === "suspend" && method === "POST") return changeMember(ctx, orgId, userId, "suspend");
+    if (action === "unsuspend" && method === "POST") return changeMember(ctx, orgId, userId, "unsuspend");
+  }
+  return Promise.resolve(notFound());
+}
+
+/** A file of the built app (or of the sign-in page) from the assets binding. `serve` marks a file of the app, sent to a signed-in session. Paths with `..`, encoded dots or backslashes are refused. */
+async function asset(ctx: Ctx, path: string, serve?: "immutable" | "file"): Promise<Response> {
+  if (/(^|\/)\.\.?(\/|$)|\\|%2e|%2f|%5c/i.test(path)) return notFound();
+  const target = new URL(ctx.url);
+  target.pathname = path;
+  target.search = "";
+  const response = await ctx.env.ASSETS.fetch(new Request(target, { method: ctx.request.method === "HEAD" ? "HEAD" : "GET" }));
+  if (response.status !== 200) return notFound();
+  // The marker is the Worker's own: whatever the assets service sent with it (a _headers file, say) is removed first, and it is put back only
+  // below, for a real file served to a signed-in session (see secure()).
+  const headers = new Headers(response.headers);
+  headers.delete(IMMUTABLE_MARK);
+  if (!serve) return new Response(response.body, { status: 200, headers });
+  headers.set(IMMUTABLE_MARK, serve);
+  return new Response(response.body, { status: 200, headers });
+}

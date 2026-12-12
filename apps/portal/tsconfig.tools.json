@@ -1,0 +1,8 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    // The build and bootstrap scripts run on Bun; the tests run on Node (Vitest) and import the Worker's own source, which needs its types.
+    "types": ["@cloudflare/workers-types", "node", "bun"]
+  },
+  "include": ["scripts", "test"]
+}

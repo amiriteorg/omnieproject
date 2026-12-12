@@ -33,3 +33,7 @@ apps/desktop/.impeccable/review/
 
 # The web build's WebAssembly and its glue (scripts/wasm-web.sh): build output, never committed (ADR-0009 W2).
 apps/desktop/src/lib/web/pkg/
+
+# The portal (ADR-0009 W3): its static files put together by `bun run portal:build`, and wrangler's local state.
+apps/portal/.assets/
+apps/portal/.wrangler/

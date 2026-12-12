@@ -1,0 +1,9 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    // The Worker runs on the Workers runtime, not on Node or Bun: only its own types (D1, Fetcher, ExportedHandler) are loaded.
+    "types": ["@cloudflare/workers-types"],
+    "lib": ["es2024"]
+  },
+  "include": ["src", "../desktop/web-csp.ts"]
+}

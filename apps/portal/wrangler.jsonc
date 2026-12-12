@@ -1,0 +1,50 @@
+// The portal's Worker (ADR-0009 W3). It is run locally only: `bun run portal:dev` (wrangler dev, D1 in local mode, https on
+// localhost). Nothing here creates or touches anything on Cloudflare; W7 deploys, and each deploy needs the owner's approval.
+{
+  "name": "omnie-portal",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+
+  // No workers.dev address and no preview URLs: the portal answers only on its own hostname (W7), never on another one with another origin.
+  "workers_dev": false,
+  "preview_urls": false,
+
+  // The built web app (apps/desktop/dist-web) and the sign-in page, copied together by `bun run portal:build` into .assets/.
+  // run_worker_first: every request reaches the Worker, which serves a file only to a signed-in session (the sign-in page's own
+  // files, under /_portal/, excepted). html_handling "none": the Worker maps paths itself.
+  "assets": {
+    "directory": ".assets",
+    "binding": "ASSETS",
+    "run_worker_first": true,
+    "html_handling": "none"
+  },
+
+  // D1, in local mode: its data lives in .wrangler/state. The id below is a placeholder, not a real database.
+  //
+  // EU JURISDICTION (a deploy-time setting, ADR-0009 decision 4): the production database is created in the EU jurisdiction, which
+  // can only be chosen when it is created: `wrangler d1 create omnie-portal --jurisdiction eu`. That, and putting its real
+  // database_id here, belong to W7 and the owner's approval. Nothing in this repository creates it.
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "omnie-portal",
+      "database_id": "00000000-0000-0000-0000-000000000000",
+      "migrations_dir": "migrations"
+    }
+  ],
+
+  // The relying party and the origin the browser's Origin header must equal. Local: https://localhost:8787 (wrangler dev
+  // --local-protocol https). Production, set at deploy time: PORTAL_ORIGIN https://app.omnie.dk and RP_ID app.omnie.dk, so that
+  // sibling hosts can't use these passkeys. The e2e overrides PORTAL_ORIGIN for its own port (--var).
+  "vars": {
+    "PORTAL_ORIGIN": "https://localhost:8787",
+    "RP_ID": "localhost",
+    "RP_NAME": "Omnie Project"
+  },
+
+  // Cloudflare's own request and invocation logs are off for the portal (ADR-0009 decision 4: they would carry paths and
+  // addresses). The Worker's own log lines are what src/log.ts writes: IDs, the event, its result and the time, never an email,
+  // a name, a token, a code or a challenge, and addresses truncated. Logpush stays unconfigured. In the dashboard, also keep
+  // Web Analytics, Rocket Loader and Email Obfuscation off for the hostname (decision 7).
+  "observability": { "enabled": false }
+}

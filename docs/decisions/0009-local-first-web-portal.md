@@ -344,6 +344,23 @@ lost.
 6. **W6:** the measured WebGPU Tidslinje.
 7. **W7:** deploying on Cloudflare at `app.omnie.dk`. Each deploy needs the owner's approval.
 
+### W3 status
+
+W3 (`apps/portal`) is built and runs locally with Wrangler and D1 in local mode; it is not deployed. Where it differs from decision 4:
+- **No per-address sign-in limit.** A passkey sign-in sends no address, so "5 per address per 10 minutes" has nothing to key on. The
+  starts are limited per truncated IP address (20 per 10 minutes). Failed sign-ins add a growing delay (1 s, 2 s, 4 s, up to 15 minutes) for
+  the failing credential from the failing truncated address only, and a looser cap of 10 failed ceremonies per /24 per 10 minutes refuses
+  starts from that /24. A request that is not a real ceremony counts for nothing. Nothing locks an account. People on one shared /24 (an office
+  network behind one address) share the /24 cap and the start limit.
+- **Recent sign-in for administrator actions.** Inviting, starting a recovery and changing a role need a passkey sign-in in the last 5 minutes
+  (the same rule as adding a passkey).
+
+**Deploy blockers for W7** (W3 hands the link to the administrator in the API response, which is right only while nothing is deployed):
+1. An invitation or recovery link goes only to its target address, by email (COMP-001), and is never in the API response.
+2. A recovery tells the person's old address.
+3. The recovery of an account that has other organizations needs those organizations' consent, because it revokes the account's sessions
+   and passkeys in all of them.
+
 ## Consequences
 
 - There is one UI to perfect: work on the desktop app's feel reaches the web version for free.

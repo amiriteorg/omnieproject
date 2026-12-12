@@ -1,0 +1,257 @@
+// The test harness: the Worker called in-process on a real local D1 (wrangler's getPlatformProxy), a settable clock, a fake assets
+// binding, a browser-like client with a cookie jar, and people with software authenticators. No network is used.
+import { cpSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { inject } from "vitest";
+import { getPlatformProxy } from "wrangler";
+import { handle } from "../src/app.ts";
+import type { Env } from "../src/env.ts";
+import { randomToken, sha256Hex } from "../src/util.ts";
+import { type Behavior, SoftwareAuthenticator } from "./authenticator.ts";
+
+export const ORIGIN = "https://localhost:8787";
+export const RP_ID = "localhost";
+
+const FILES: Record<string, { type: string; body: string }> = {
+  "/index.html": { type: "text/html", body: "<!doctype html><title>Omnie Project</title><div id=root></div>" },
+  "/assets/index-abc12345.js": { type: "text/javascript", body: "export {}" },
+  "/assets/omnie_wasm_bg-abc12345.wasm": { type: "application/octet-stream", body: "\0asm" },
+  "/assets/omnie-worker-abc12345.js": { type: "text/javascript", body: "export {}" },
+  "/theme.js": { type: "text/javascript", body: "" },
+  "/_portal/signin.html": {
+    type: "text/html",
+    body: "<!doctype html><title>Log ind</title><script type=module src=/_portal/signin.js></script>",
+  },
+  "/_portal/invite.html": {
+    type: "text/html",
+    body: "<!doctype html><title>Invitation</title><script type=module src=/_portal/signin.js></script>",
+  },
+  "/_portal/signin.js": { type: "text/javascript", body: "export {}" },
+  "/_portal/signin.css": { type: "text/css", body: "body{}" },
+};
+
+/** The assets binding of the tests: a few files, served the way the assets service serves them (no security headers of its own). */
+const assets = {
+  async fetch(input: Request | string | URL): Promise<Response> {
+    const path = new URL(input instanceof Request ? input.url : input).pathname;
+    const file = FILES[path];
+    return file
+      ? new Response(file.body, { headers: { "content-type": file.type, etag: '"x"' } })
+      : new Response("not found", { status: 404 });
+  },
+} as unknown as Fetcher;
+
+/** A parsed JSON answer, which the tests read freely: JSON.parse's own type, so there is no `any` written here. */
+type Json = ReturnType<typeof JSON.parse>;
+
+export interface Response2 {
+  status: number;
+  headers: Headers;
+  text: string;
+  json: Record<string, Json>;
+  setCookies: string[];
+}
+
+export class Client {
+  jar = new Map<string, string>();
+  ip = "203.0.113.10";
+  private readonly world: World;
+  constructor(world: World) {
+    this.world = world;
+  }
+
+  get sessionCookie(): string | undefined {
+    return this.jar.get("__Host-omnie_session");
+  }
+
+  /** What a browser's page of the portal sends: same-origin, with Origin on writes and the cookies it holds. */
+  async request(
+    path: string,
+    init: { method?: string; json?: unknown; headers?: Record<string, string>; bare?: boolean } = {},
+  ): Promise<Response2> {
+    const method = init.method ?? (init.json !== undefined ? "POST" : "GET");
+    const headers = new Headers(init.headers);
+    if (!init.bare) {
+      if (method !== "GET" && method !== "HEAD" && !headers.has("origin")) headers.set("origin", ORIGIN);
+      if (!headers.has("sec-fetch-site")) headers.set("sec-fetch-site", "same-origin");
+    }
+    if (!headers.has("cf-connecting-ip")) headers.set("cf-connecting-ip", this.ip);
+    if (this.jar.size > 0) headers.set("cookie", [...this.jar].map(([k, v]) => `${k}=${v}`).join("; "));
+    let body: string | undefined;
+    if (init.json !== undefined) {
+      body = JSON.stringify(init.json);
+      headers.set("content-type", "application/json");
+    }
+    const response = await handle(
+      new Request(`${ORIGIN}${path}`, { method, headers, ...(body !== undefined ? { body } : {}) }),
+      this.world.env,
+      this.world.deps,
+    );
+    const setCookies = response.headers.getSetCookie();
+    for (const line of setCookies) {
+      const [pair = "", ...attrs] = line.split(";").map((p) => p.trim());
+      const at = pair.indexOf("=");
+      const name = pair.slice(0, at);
+      const value = pair.slice(at + 1);
+      const maxAge = attrs.find((a) => a.toLowerCase().startsWith("max-age="));
+      if (value === "" || maxAge === "Max-Age=0") this.jar.delete(name);
+      else this.jar.set(name, value);
+    }
+    const text = await response.text();
+    let parsed: Record<string, Json> = {};
+    try {
+      parsed = JSON.parse(text);
+    } catch {}
+    return { status: response.status, headers: response.headers, text, json: parsed, setCookies };
+  }
+
+  get(path: string, headers?: Record<string, string>) {
+    return this.request(path, headers ? { headers } : {});
+  }
+  post(path: string, json: unknown = {}, headers?: Record<string, string>) {
+    return this.request(path, { json, ...(headers ? { headers } : {}) });
+  }
+  patch(path: string, json: unknown) {
+    return this.request(path, { method: "PATCH", json });
+  }
+  delete(path: string) {
+    return this.request(path, { method: "DELETE" });
+  }
+}
+
+/** A person at a browser: a cookie jar and a passkey. */
+export class Person {
+  client: Client;
+  auth: SoftwareAuthenticator;
+  userId = "";
+  readonly world: World;
+  readonly email: string;
+  readonly name: string;
+  constructor(world: World, email: string, name: string, counterMode: "increment" | "zero" = "increment") {
+    this.world = world;
+    this.email = email;
+    this.name = name;
+    this.client = new Client(world);
+    this.auth = new SoftwareAuthenticator(ORIGIN, RP_ID, counterMode);
+  }
+
+  /** The whole sign-in ceremony. Returns the verify response. */
+  async signIn(behavior: Behavior = {}) {
+    const start = await this.client.post("/api/auth/options", {});
+    if (start.status !== 200) return start;
+    const response = await this.auth.get(start.json.options, behavior);
+    return this.client.post("/api/auth/verify", { response });
+  }
+
+  /** Opens an invitation or recovery link's token and registers this person's passkey. Returns the verify response. */
+  async accept(token: string, behavior: Behavior = {}) {
+    const start = await this.client.post("/api/invitations/accept/options", { token, displayName: this.name });
+    if (start.status !== 200) return start;
+    const response = await this.auth.create(start.json.options, behavior);
+    const done = await this.client.post("/api/invitations/accept/verify", { token, response });
+    if (done.status === 200) this.userId = (await this.client.get("/api/session")).json.user.id;
+    return done;
+  }
+}
+
+export class World {
+  time = Date.parse("2026-12-14T09:00:00Z");
+  deps = { now: () => this.time };
+  logs: string[] = [];
+  private originalLog = console.log;
+  readonly env: Env;
+  private readonly dispose: () => Promise<void>;
+  private readonly dir: string;
+  constructor(env: Env, dispose: () => Promise<void>, dir: string) {
+    this.env = env;
+    this.dispose = dispose;
+    this.dir = dir;
+    console.log = (...args: unknown[]) => {
+      this.logs.push(args.map(String).join(" "));
+    };
+  }
+
+  advance(ms: number): void {
+    this.time += ms;
+  }
+
+  person(email: string, name = "Test Person", counterMode: "increment" | "zero" = "increment"): Person {
+    return new Person(this, email, name, counterMode);
+  }
+
+  anonymous(): Client {
+    return new Client(this);
+  }
+
+  /** Empties every table, as a fresh database. */
+  async reset(): Promise<void> {
+    this.time = Date.parse("2026-12-14T09:00:00Z");
+    this.logs.length = 0;
+    for (const table of [
+      "sessions",
+      "challenges",
+      "invitations",
+      "passkey_credentials",
+      "memberships",
+      "users",
+      "organizations",
+      "rate_limits",
+      "failure_counters",
+    ]) {
+      await this.env.DB.prepare(`DELETE FROM ${table}`).run();
+    }
+  }
+
+  /** What the bootstrap script does: an organization and a one-time invitation for its first administrator. Returns the token. */
+  async newOrganization(name: string, adminEmail: string): Promise<{ orgId: string; token: string }> {
+    const orgId = crypto.randomUUID();
+    const token = randomToken(32);
+    await this.env.DB.batch([
+      this.env.DB.prepare("INSERT INTO organizations (id, name, created_at) VALUES (?1, ?2, ?3)").bind(orgId, name, this.time),
+      this.env.DB.prepare(
+        `INSERT INTO invitations (id, token_hash, purpose, org_id, email, role, created_at, expires_at)
+         VALUES (?1, ?2, 'invite', ?3, ?4, 'organization-admin', ?5, ?6)`,
+      ).bind(crypto.randomUUID(), await sha256Hex(token), orgId, adminEmail, this.time, this.time + 72 * 3600_000),
+    ]);
+    return { orgId, token };
+  }
+
+  /** An organization with its first administrator, signed in. */
+  async organization(name: string, adminEmail: string): Promise<{ orgId: string; admin: Person }> {
+    const { orgId, token } = await this.newOrganization(name, adminEmail);
+    const admin = this.person(adminEmail, `${name} admin`);
+    const done = await admin.accept(token);
+    if (done.status !== 200) throw new Error(`bootstrap failed: ${done.text}`);
+    return { orgId, admin };
+  }
+
+  /** An administrator invites an address into their organization; the invited person accepts. Returns them, signed in. */
+  async join(admin: Person, orgId: string, email: string, role: string, name = email.split("@")[0] ?? "Member"): Promise<Person> {
+    const invitation = await admin.client.post(`/api/organizations/${orgId}/invitations`, { email, role });
+    if (invitation.status !== 201) throw new Error(`invite failed: ${invitation.text}`);
+    const person = this.person(email, name);
+    const done = await person.accept(tokenOf(invitation.json.link));
+    if (done.status !== 200) throw new Error(`accept failed: ${done.text}`);
+    return person;
+  }
+
+  async close(): Promise<void> {
+    console.log = this.originalLog;
+    await this.dispose();
+    rmSync(this.dir, { recursive: true, force: true });
+  }
+}
+
+export const tokenOf = (link: string): string => decodeURIComponent(new URL(link).hash.slice(1));
+
+export async function createWorld(): Promise<World> {
+  const dir = mkdtempSync(join(tmpdir(), "omnie-portal-test-"));
+  cpSync(inject("templateDir"), dir, { recursive: true });
+  const proxy = await getPlatformProxy<{ DB: D1Database }>({
+    configPath: join(import.meta.dirname, "..", "wrangler.jsonc"),
+    persist: { path: join(dir, "v3") },
+  });
+  const env: Env = { DB: proxy.env.DB, ASSETS: assets, PORTAL_ORIGIN: ORIGIN, RP_ID, RP_NAME: "Omnie Project" };
+  return new World(env, () => proxy.dispose(), dir);
+}
