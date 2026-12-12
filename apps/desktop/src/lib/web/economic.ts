@@ -42,6 +42,8 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 export interface PortalSession {
   readonly orgId: string;
   readonly orgName: string;
+  /** The signed-in person's ID: with the organization, where the person's files are kept (W3b). */
+  readonly userId: string;
 }
 
 /** Whether the portal serves the page, and for whom: a signed-in person's organization; `signed-out` (the portal answered,
@@ -67,11 +69,12 @@ export async function portalState(deps: EconomicDeps, seen: boolean): Promise<Po
   if (response.status >= 500) return { kind: seen ? "unavailable" : "none" };
   if (response.status !== 200) return { kind: "none" };
   try {
-    const body = (await response.json()) as { organization?: { id?: unknown; name?: unknown } };
+    const body = (await response.json()) as { organization?: { id?: unknown; name?: unknown }; user?: { id?: unknown } };
     const id = body.organization?.id;
     const name = body.organization?.name;
-    return typeof id === "string" && UUID.test(id) && typeof name === "string"
-      ? { kind: "session", orgId: id, orgName: name }
+    const user = body.user?.id;
+    return typeof id === "string" && UUID.test(id) && typeof name === "string" && typeof user === "string"
+      ? { kind: "session", orgId: id, orgName: name, userId: user }
       : { kind: "none" };
   } catch {
     return { kind: "none" };

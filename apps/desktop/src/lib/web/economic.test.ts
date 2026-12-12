@@ -102,7 +102,7 @@ const failing = async () => {
 describe("portalState", () => {
   it("is the session's organization where the portal answers for a signed-in person", async () => {
     const p = portal({ "/api/session": () => json({ organization: { id: ORG, name: "Alfa" }, user: { id: "u" } }) });
-    expect(await portalState(deps(p.fetch, glue({}).call), false)).toEqual({ kind: "session", orgId: ORG, orgName: "Alfa" });
+    expect(await portalState(deps(p.fetch, glue({}).call), false)).toEqual({ kind: "session", orgId: ORG, orgName: "Alfa", userId: "u" });
     expect(p.asked[0]?.init).toMatchObject({ credentials: "same-origin", cache: "no-store", redirect: "error" });
   });
 
@@ -123,6 +123,7 @@ describe("portalState", () => {
       () => new Response("<!doctype html>", { headers: { "content-type": "text/html" } }),
       () => json({ organization: { id: "not-a-uuid", name: "Alfa" } }),
       () => json({}),
+      () => json({ organization: { id: ORG, name: "Alfa" } }),
       () => json({ error: "not_found" }, 404, null),
     ]) {
       expect(await portalState(deps(portal({ "/api/session": answer }).fetch, glue({}).call), true)).toEqual({ kind: "none" });

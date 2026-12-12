@@ -215,7 +215,12 @@ async function child(url, fixtures) {
   let trying = false;
   const watch = (pg, label) => {
     pg.on("pageerror", (e) => problems.push(`${label}: ${e}`));
-    pg.on("requestfailed", (r) => problems.push(`${label} request: ${r.url()} ${r.failure()?.errorText}`));
+    pg.on("requestfailed", (r) => {
+      // Since W3b the worker asks this origin's /api/session before each command (whose files): a reload cuts such an ask
+      // short, which is the reload's, not a fault. Only that, exactly; any other failure of it is a problem.
+      if (r.url() === `${url}api/session` && r.failure()?.errorText === "net::ERR_ABORTED") return;
+      problems.push(`${label} request: ${r.url()} ${r.failure()?.errorText}`);
+    });
     pg.on("console", (m) => {
       if (trying) return;
       const text = m.text();
@@ -296,6 +301,17 @@ async function child(url, fixtures) {
   };
   const toList = (pg) => pg.getByRole("button", { name: "Projekter" }).first().click();
   const add = async (pg, files) => pg.locator('[data-testid="add-files"]').setInputFiles(files);
+  // Quiet: no request started for half a second (at most five), so a reload cuts nothing short that was still reading.
+  const settle = async () => {
+    let last = Date.now();
+    const onRequest = () => {
+      last = Date.now();
+    };
+    context.on("request", onRequest);
+    const until = Date.now() + 5000;
+    while (Date.now() - last < 500 && Date.now() < until) await new Promise((r) => setTimeout(r, 100));
+    context.off("request", onRequest);
+  };
   const waitFor = async (pg, predicate, what, arg) => {
     try {
       await pg.waitForFunction(predicate, arg, { timeout: 15_000 });
@@ -1276,11 +1292,13 @@ async function child(url, fixtures) {
       retrievedAt,
     };
     let connectionsStatus = 200;
+    // The signed-in person: their files are their own, under /<organization>/<user>/ (W3b, ADR-0009 §3).
+    let person = "u1";
     const problemsBefore = problems.length;
     const asked = [];
     await context.route(`${url}api/session`, (route) =>
       route.fulfill({
-        json: { user: { id: "u1", displayName: "Test" }, organization: { id: org, name: "Testorg" }, role: "finance", organizations: [] },
+        json: { user: { id: person, displayName: "Test" }, organization: { id: org, name: "Testorg" }, role: "finance", organizations: [] },
       }),
     );
     await context.route(`${url}connect/v1/**`, (route) => {
@@ -1308,8 +1326,24 @@ async function child(url, fixtures) {
       }
       return route.fulfill({ status: 404, json: { error: "not_found" } });
     });
-    await page.waitForLoadState("networkidle");
+    await settle();
     await page.reload();
+    await toList(page);
+    // Signed in, the person starts with their own files: none of the plain web build's local/local is theirs. The list has
+    // e-conomic's projects (read through the portal) and no Budgetark of the shared files.
+    await page.getByText("Invented Unpaired Vej").first().waitFor({ timeout: 15_000 });
+    const ownList = await page.locator("main").innerText();
+    check(
+      "a signed-in person starts with their own storage: no Budgetark of the shared local/local shows",
+      !good.some((g) => ownList.includes(g.plan.name)),
+      ownList.replace(/\s+/g, " ").slice(0, 160),
+    );
+    await toSettings(page);
+    await add(
+      page,
+      good.slice(0, 2).map((g) => file(g.id)),
+    );
+    await page.getByText("2 kopieret ind i denne browser").waitFor({ timeout: 15_000 });
     await toList(page);
     const routed = await page
       .getByText("Invented Unpaired Vej")
@@ -1381,7 +1415,7 @@ async function child(url, fixtures) {
           }
           db.close();
         }
-        return { pairings: files[`local/local/pairings.${orgId}.json`] ?? null, files, caches, databases };
+        return { pairings: files[`${orgId}/u1/pairings.${orgId}.json`] ?? null, files, caches, databases };
       }, org);
       const pairing = kept.pairings ? JSON.parse(kept.pairings).links?.[first] : null;
       check(
@@ -1398,7 +1432,7 @@ async function child(url, fixtures) {
       // A pairings file that can't be read (torn, as a crash in a write would leave it, whichever way this browser keeps it):
       // Kilder says so in the web build's words, and starting over keeps the file's bytes beside it and pairs by number again.
       const tornPairings = await plainPage(`
-        const dir = await (await (await navigator.storage.getDirectory()).getDirectoryHandle("local")).getDirectoryHandle("local");
+        const dir = await (await (await navigator.storage.getDirectory()).getDirectoryHandle("${org}")).getDirectoryHandle("u1");
         out.written = [];
         for await (const name of dir.keys()) {
           if (!name.startsWith("pairings.${org}.json") || /\\.tmp-/.test(name) || name.endsWith(".ptr")) continue;
@@ -1412,7 +1446,7 @@ async function child(url, fixtures) {
         tornPairings.error === undefined && tornPairings.written.length >= 1,
         JSON.stringify(tornPairings),
       );
-      await page.waitForLoadState("networkidle");
+      await settle();
       await page.reload();
       await page.getByRole("button", { name: "Kilder" }).first().click();
       const offered = await page
@@ -1439,7 +1473,7 @@ async function child(url, fixtures) {
           () => false,
         );
       const after = await page.evaluate(async (orgId) => {
-        const dir = await (await (await navigator.storage.getDirectory()).getDirectoryHandle("local")).getDirectoryHandle("local");
+        const dir = await (await (await navigator.storage.getDirectory()).getDirectoryHandle(orgId)).getDirectoryHandle("u1");
         const files = {};
         for await (const [name, handle] of dir.entries()) {
           if (handle.kind === "file" && name.startsWith(`pairings.${orgId}`)) files[name] = await (await handle.getFile()).text();
@@ -1452,6 +1486,41 @@ async function child(url, fixtures) {
         paired && aside.some(([, text]) => text === "{ not json"),
         JSON.stringify(Object.keys(after)),
       );
+      // Another person signed in meanwhile (in another tab, say): this tab's worker, bound to u1's files, refuses to read or
+      // write for u2, and the page says to reload; then u2 sees only their own (empty) storage.
+      person = "u2";
+      // Indstillinger always asks the worker; the list may show what it has. The refusal is looked for on either.
+      const sayReload = () =>
+        page
+          .getByText("Du har skiftet organisation i en anden fane")
+          .first()
+          .waitFor({ timeout: 10_000 })
+          .then(
+            () => true,
+            () => false,
+          );
+      await page.getByRole("button", { name: "Indstillinger" }).first().click();
+      let refused = await sayReload();
+      if (!refused) {
+        await toList(page);
+        refused = await sayReload();
+      }
+      check("a command for another person than the worker's is refused, and the page says to reload", refused);
+      await settle();
+      await page.reload();
+      await toList(page);
+      await page.getByText("Invented Unpaired Vej").first().waitFor({ timeout: 15_000 });
+      const otherList = await page.locator("main").innerText();
+      check(
+        "and another person on the same browser sees none of the first person's Budgetarks",
+        !good.some((g) => otherList.includes(g.plan.name)),
+        otherList.replace(/\s+/g, " ").slice(0, 160),
+      );
+      person = "u1";
+      await settle();
+      await page.reload();
+      await toList(page);
+      await page.getByText(good[0].plan.name).first().waitFor({ timeout: 15_000 });
       // The session ends, then the organization has no token: said in words, the Budgetarks still shown. The browser logs
       // the 401 and the 409 it was answered as failed loads (WebKit does, to the console): those two, and only those, are
       // the answers asked for here, and are taken off the page's problems below.
@@ -1460,7 +1529,7 @@ async function child(url, fixtures) {
         [409, "ikke forbundet for organisationen"],
       ]) {
         connectionsStatus = status;
-        await page.waitForLoadState("networkidle");
+        await settle();
         await page.reload();
         await toList(page);
         const said = await page
@@ -1478,18 +1547,17 @@ async function child(url, fixtures) {
           shown.match(/.{0,60}(logget ud|forbundet).{0,40}/)?.[0],
         );
       }
-      // And the page's own /api/session cut short by a reload while it was still reading, which is the reload's, not a fault.
-      const expected = (p) =>
-        /Failed to load resource: the server responded with a status of (401|409)\b/.test(p) ||
-        p === `page request: ${url}api/session net::ERR_ABORTED`;
-      const during = problems.splice(problemsBefore);
-      problems.push(...during.filter((p) => !expected(p)));
     }
     await context.unroute(`${url}api/session`);
     await context.unroute(`${url}connect/v1/**`);
-    await page.waitForLoadState("networkidle");
+    await settle();
     await page.reload();
     await toList(page);
+    // The 401 and 409 this section asks for (logged by some browsers as failed loads) are this section's, not faults: those,
+    // from here only.
+    const expected = (p) => /Failed to load resource: the server responded with a status of (401|409)\b/.test(p);
+    const during = problems.splice(problemsBefore);
+    problems.push(...during.filter((p) => !expected(p)));
   }
 
   // 8f. Connecting e-conomic from Indstillinger (ADR-0009 W5b, slice 3), with the portal stood in for again: an
@@ -1567,7 +1635,7 @@ async function child(url, fixtures) {
           () => true,
           () => false,
         );
-    await page.waitForLoadState("networkidle");
+    await settle();
     await page.reload();
     await toConnect();
     check(
@@ -1637,7 +1705,7 @@ async function child(url, fixtures) {
       (await shows("Forbindelsen er afbrudt")) && portal.deletes === 1,
     );
     portal.role = "finance";
-    await page.waitForLoadState("networkidle");
+    await settle();
     await page.reload();
     await toConnect();
     check(
@@ -1646,14 +1714,10 @@ async function child(url, fixtures) {
     );
     await context.unroute(`${url}api/**`);
     await context.unroute(`${url}connect/v1/**`);
-    await page.waitForLoadState("networkidle");
+    await settle();
     await page.reload();
     await toList(page);
-    // And a request the page's reload cut short in this section (the page's own /api/session, still in flight), which a
-    // reload in the middle of reading is.
-    const refusals = (p) =>
-      /Failed to load resource: the server responded with a status of (403|409)\b/.test(p) ||
-      p === `page request: ${url}api/session net::ERR_ABORTED`;
+    const refusals = (p) => /Failed to load resource: the server responded with a status of (403|409)\b/.test(p);
     const during = problems.splice(problemsFrom);
     problems.push(...during.filter((p) => !refusals(p)));
   }

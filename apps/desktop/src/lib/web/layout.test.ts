@@ -1,31 +1,58 @@
 import { describe, expect, it } from "vitest";
 import {
   BUDGETARK_DIR,
-  CHANNEL_NAME,
+  channelName,
   copiedName,
   FILE_BYTES,
-  FOLDER_HANDLE_KEY,
+  folderHandleKey,
   isBudgetFile,
+  keyOf,
+  LOCAL_SCOPE,
   lockName,
   MAX_FILES,
-  SCOPE,
-  SCOPE_KEY,
+  personScope,
   SETTINGS_FILE,
+  startupLock,
 } from "./layout.ts";
 
+const ORG = "7c1e2f4a-0b3d-4e5f-8a9b-1c2d3e4f5a6b";
+
 describe("the layout", () => {
-  it("keeps everything under one person's /<organization>/<user>/, the fixed local/local until sign-in exists", () => {
-    expect(SCOPE).toEqual(["local", "local"]);
-    expect(SCOPE_KEY).toBe("local/local");
+  it("keeps the plain web build's one person under local/local, as it always has", () => {
+    expect(LOCAL_SCOPE).toEqual(["local", "local"]);
+    expect(keyOf(LOCAL_SCOPE)).toBe("local/local");
     expect(SETTINGS_FILE).toBe("settings.json");
     expect(BUDGETARK_DIR).toBe("budgetark");
   });
 
+  it("keeps a signed-in person under /<organization>/<user>/, and refuses IDs that aren't the portal's (W3b)", () => {
+    expect(personScope(ORG, "u1")).toEqual([ORG, "u1"]);
+    for (const [org, user] of [
+      [ORG.toUpperCase(), "u1"],
+      ["local", "u1"],
+      ["../x", "u1"],
+      [ORG, "../x"],
+      [ORG, "a/b"],
+      [ORG, ""],
+      [ORG, "x".repeat(65)],
+      [ORG, "local"],
+    ] as const) {
+      expect(personScope(org, user), `${org} ${user}`).toBeNull();
+    }
+  });
+
   it("names the folder handle, the locks and the channel after the person, so another person's can't be the same", () => {
-    expect(FOLDER_HANDLE_KEY).toBe("local/local/budget-folder");
-    expect(lockName("settings.json")).toBe("omnie:local/local:settings.json");
-    expect(lockName("settings.json")).not.toBe(lockName("budgetark"));
-    expect(CHANNEL_NAME).toBe("omnie:local/local");
+    expect(folderHandleKey(LOCAL_SCOPE)).toBe("local/local/budget-folder");
+    expect(lockName(LOCAL_SCOPE, "settings.json")).toBe("omnie:local/local:settings.json");
+    expect(lockName(LOCAL_SCOPE, "settings.json")).not.toBe(lockName(LOCAL_SCOPE, "budgetark"));
+    expect(channelName(LOCAL_SCOPE)).toBe("omnie:local/local");
+    const a = personScope(ORG, "u1");
+    const b = personScope(ORG, "u2");
+    if (!a || !b) throw new Error("the premise: both are scopes");
+    for (const name of [folderHandleKey, channelName, startupLock, (s: typeof a) => lockName(s, "settings.json")]) {
+      expect(name(a)).not.toBe(name(b));
+      expect(name(a)).not.toBe(name(LOCAL_SCOPE));
+    }
   });
 
   it("has the desktop's limits", () => {
