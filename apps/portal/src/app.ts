@@ -145,9 +145,11 @@ async function asset(ctx: Ctx, path: string, serve?: "immutable" | "file"): Prom
   target.search = "";
   const response = await ctx.env.ASSETS.fetch(new Request(target, { method: ctx.request.method === "HEAD" ? "HEAD" : "GET" }));
   if (response.status !== 200) return notFound();
-  if (!serve) return response;
-  // Only here, for a real file served to a signed-in session, is the response marked (see secure()).
+  // The marker is the Worker's own: whatever the assets service sent with it (a _headers file, say) is removed first, and it is put back only
+  // below, for a real file served to a signed-in session (see secure()).
   const headers = new Headers(response.headers);
+  headers.delete(IMMUTABLE_MARK);
+  if (!serve) return new Response(response.body, { status: 200, headers });
   headers.set(IMMUTABLE_MARK, serve);
   return new Response(response.body, { status: 200, headers });
 }

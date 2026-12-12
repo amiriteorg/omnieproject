@@ -21,8 +21,12 @@ export const LIMITS = {
   touchMs: MINUTE,
   /** Sign-in starts: 20 per truncated IP address per 10 minutes. There is no per-address limit: a passkey sign-in sends no address. */
   signinStartsPerIp: { limit: 20, windowMs: 10 * MINUTE },
-  /** A hard cap per /24: this many failed ceremonies in the window refuse the next start from it. Looser than the per-credential delay. */
+  /** A hard cap per /24: this many failed ceremonies, with a credential the portal knows, refuse the next start from it. Looser than the per-credential delay. */
   failedCeremoniesPerIp: { limit: 10, windowMs: 10 * MINUTE },
+  /** Failed ceremonies with a credential ID the portal doesn't know have a cap of their own, much higher: they prove nothing about any account. */
+  unknownCeremoniesPerIp: { limit: 100, windowMs: 10 * MINUTE },
+  /** Junk posted to the verify route (no credential, no challenge, a challenge never issued, expired or used) is throttled per /24. */
+  junkPerIp: { limit: 300, windowMs: 10 * MINUTE },
   /** Attempts to accept an invitation: 10 per token per hour (and 30 per truncated IP address). */
   acceptPerToken: { limit: 10, windowMs: HOUR },
   acceptPerIp: { limit: 30, windowMs: HOUR },

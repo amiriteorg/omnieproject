@@ -46,8 +46,9 @@ socket), and the e2e makes its own certificate with openssl and tells only its o
 Sign-in starts carry no address (a passkey sign-in needs none), so ADR-0009's "5 per address per 10 minutes" has nothing to key on and is not
 implemented; the limit is per truncated IP address. Only a real ceremony that fails counts: one whose challenge was issued and is consumed,
 and whose verification then fails. Junk posted to `/api/auth/verify` counts for nothing. A failure delays that credential from that /24 (1 s,
-2 s, 4 s, up to 15 minutes) and counts towards a cap of 10 failed ceremonies per /24 per 10 minutes, after which starts from that /24 are
-refused until the window ends. Nothing locks an account, and another /24 is never affected.
+2 s, 4 s, up to 15 minutes) and, if the credential exists, counts towards a cap of 10 failed ceremonies per /24 per 10 minutes, after which starts from that /24 are
+refused until the window ends. Failures with a credential ID the portal doesn't know have their own cap of 100 per /24 per 10 minutes, and junk is throttled at 300 per /24
+per 10 minutes (only the junk itself is refused). Nothing locks an account, and another /24 is never affected.
 
 The trade-off is shared addresses: people behind one NAT (an office) share the /24, so one person who fails ten real ceremonies in ten
 minutes delays the others' sign-in starts for up to ten minutes, and a person who knows another's credential ID could delay that credential

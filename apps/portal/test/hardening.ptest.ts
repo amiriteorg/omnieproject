@@ -91,13 +91,14 @@ describe("failed sign-ins", () => {
     expect((await admin.signIn()).status).toBe(200);
   });
 
-  it("have a looser hard cap per /24: ten failed ceremonies in ten minutes refuse the next start, for that /24 only", async () => {
-    await world.organization("Alpha", "admin@alpha.test");
+  it("have a looser hard cap per /24: ten failed ceremonies on real credentials in ten minutes refuse the next start, for that /24 only", async () => {
+    const { orgId, admin } = await world.organization("Alpha", "admin@alpha.test");
+    const members = [admin];
+    for (let i = 0; i < 9; i++) members.push(await world.join(admin, orgId, `m${i}@alpha.test`, "sales"));
     const client = world.anonymous();
-    for (let i = 0; i < 10; i++) {
-      const stranger = world.person(`s${i}@x.test`);
-      stranger.client = client;
-      expect((await stranger.signIn()).status).toBe(401);
+    for (const member of members) {
+      member.client = client;
+      expect((await member.signIn({ badSignature: true })).status).toBe(401);
     }
     const refused = await client.post("/api/auth/options", {});
     expect(refused.status).toBe(429);
@@ -253,5 +254,111 @@ describe("a throw after a cookie was set", () => {
       console.log = real;
     }
     expect((await admin.client.get("/api/session")).status).toBe(401);
+  });
+});
+
+describe("the caps of failed ceremonies", () => {
+  it("count only credentials that exist: ten unknown credential IDs don't block a real sign-in from the /24, ten bad signatures on real ones do", async () => {
+    const { orgId, admin } = await world.organization("Alpha", "admin@alpha.test");
+    const members = [admin];
+    for (let i = 0; i < 9; i++) members.push(await world.join(admin, orgId, `m${i}@alpha.test`, "sales"));
+    const client = world.anonymous();
+    for (let i = 0; i < 10; i++) {
+      const stranger = world.person(`s${i}@x.test`);
+      stranger.client = client;
+      expect((await stranger.signIn()).status).toBe(401);
+    }
+    // Ten failed ceremonies, none with a credential the portal knows: the /24 still signs in.
+    const real = members[0];
+    if (!real) throw new Error("no member");
+    real.client = client;
+    expect((await real.signIn()).status).toBe(200);
+    world.advance(10 * MINUTE + 1000);
+    // Ten bad signatures, each on a credential that exists: the next start from the /24 is refused.
+    const second = world.anonymous();
+    for (const member of members) {
+      member.client = second;
+      expect((await member.signIn({ badSignature: true })).status).toBe(401);
+    }
+    const refused = await second.post("/api/auth/options", {});
+    expect(refused.status).toBe(429);
+  });
+
+  it("give unknown credentials a cap of their own, much higher: 100 per /24 per 10 minutes", async () => {
+    const client = world.anonymous();
+    await world.env.DB.prepare("INSERT INTO rate_limits (key, window_start, count) VALUES ('fail-unknown-cap:203.0.113.0', ?1, 100)")
+      .bind(world.time)
+      .run();
+    const refused = await client.post("/api/auth/options", {});
+    expect(refused.status).toBe(429);
+    expect(refused.json.retryAfter).toBeLessThanOrEqual(600);
+    client.ip = "198.51.1.1";
+    expect((await client.post("/api/auth/options", {})).status).toBe(200);
+    world.advance(10 * MINUTE);
+    client.ip = "203.0.113.9";
+    expect((await client.post("/api/auth/options", {})).status).toBe(200);
+  });
+});
+
+describe("junk posted to the verify route", () => {
+  it("is throttled per /24 (300 per 10 minutes), without holding up a real sign-in", async () => {
+    const { admin } = await world.organization("Alpha", "admin@alpha.test");
+    const neighbour = world.anonymous();
+    neighbour.ip = "203.0.113.50";
+    for (let i = 0; i < 300; i++) expect((await neighbour.post("/api/auth/verify", {})).status, `junk ${i}`).toBe(401);
+    const over = await neighbour.post("/api/auth/verify", {});
+    expect(over.status).toBe(429);
+    expect(over.json.retryAfter).toBeGreaterThan(0);
+    expect(over.json.retryAfter).toBeLessThanOrEqual(600);
+    // A challenge that was never issued is junk too, and is throttled alike.
+    const bogus = world.person("x@x.test");
+    bogus.client = neighbour;
+    expect(
+      (
+        await neighbour.post("/api/auth/verify", {
+          response: await bogus.auth.get({ challenge: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA" }),
+        })
+      ).status,
+    ).toBe(429);
+    // The real sign-in from the same /24 is not.
+    admin.client = world.anonymous();
+    admin.client.ip = "203.0.113.60";
+    expect((await admin.signIn()).status).toBe(200);
+    // Another /24 is not affected, and the window ends.
+    const elsewhere = world.anonymous();
+    elsewhere.ip = "198.51.2.2";
+    expect((await elsewhere.post("/api/auth/verify", {})).status).toBe(401);
+    world.advance(10 * MINUTE);
+    expect((await neighbour.post("/api/auth/verify", {})).status).toBe(401);
+  });
+});
+
+describe("a response from the assets service", () => {
+  it("can't mark a public file as immutable, even if it carries the internal marker", async () => {
+    const original = world.env.ASSETS;
+    world.env.ASSETS = {
+      async fetch(): Promise<Response> {
+        return new Response("body{}", {
+          headers: {
+            "content-type": "text/css",
+            "x-portal-immutable": "immutable",
+            "cache-control": "public, max-age=31536000, immutable",
+          },
+        });
+      },
+    } as unknown as Fetcher;
+    try {
+      const client = world.anonymous();
+      for (const path of ["/_portal/signin.css", "/invite"]) {
+        const r = await client.get(path);
+        expect(r.status, path).toBe(200);
+        expect(r.headers.get("cache-control"), path).toBe("no-store");
+        expect([...r.headers.keys()], path).not.toContain("x-portal-immutable");
+      }
+      const page = await client.get("/assets/x", { accept: "text/html" });
+      expect(page.headers.get("cache-control")).toBe("no-store");
+    } finally {
+      world.env.ASSETS = original;
+    }
   });
 });

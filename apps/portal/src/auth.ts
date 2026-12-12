@@ -36,7 +36,7 @@ function storedCredential(row: CredentialRow) {
 // ---------------------------------------------------------------------------------------------------------------- sign-in
 
 /** POST /api/auth/options: the start of a sign-in. The credentials are discoverable, so the options never name any and the answer is the
- * same for every caller; no address is sent or kept. A start is refused from a /24 that has had 10 failed ceremonies in 10 minutes, or 20
+ * same for every caller; no address is sent or kept. A start is refused from a /24 that has had 10 failed ceremonies with a known credential (or 100 with unknown ones) in 10 minutes, or 20
  * starts in 10 minutes. */
 export async function signInOptions(ctx: Ctx): Promise<Response> {
   const { env, deps } = ctx;
@@ -44,7 +44,11 @@ export async function signInOptions(ctx: Ctx): Promise<Response> {
   if (!body) return badRequest();
   const now = deps.now();
   const cap = LIMITS.failedCeremoniesPerIp;
-  const capped = await peekLimit(env.DB, `fail-cap:${ctx.ip}`, cap.limit, cap.windowMs, now);
+  const unknown = LIMITS.unknownCeremoniesPerIp;
+  const capped = Math.max(
+    await peekLimit(env.DB, `fail-cap:${ctx.ip}`, cap.limit, cap.windowMs, now),
+    await peekLimit(env.DB, `fail-unknown-cap:${ctx.ip}`, unknown.limit, unknown.windowMs, now),
+  );
   if (capped > 0) {
     log(deps, "signin_start", { result: "limited", ip: ctx.ip });
     return tooMany(capped);
@@ -77,7 +81,13 @@ export async function signInVerify(ctx: Ctx): Promise<Response> {
     log(deps, "signin", { user, result: "failed", ip: ctx.ip });
     return json({ error: "signin_failed" }, 401);
   };
-  if (!response || !credentialId || !challenge) return refuse();
+  // Junk counts for nothing against anyone's sign-in, but it is throttled per /24 (300 per 10 minutes) so it can't be posted without end.
+  const junk = async (): Promise<Response> => {
+    const j = LIMITS.junkPerIp;
+    const counted = await hit(env.DB, `junk:${ctx.ip}`, j.limit, j.windowMs, deps.now());
+    return counted.allowed ? refuse() : tooMany(counted.retryAfter);
+  };
+  if (!response || !credentialId || !challenge) return junk();
   const delayKey = `fail:${ctx.ip}:${await sha256Hex(credentialId)}`;
   const cap = LIMITS.failedCeremoniesPerIp;
   const wait = Math.max(
@@ -86,17 +96,20 @@ export async function signInVerify(ctx: Ctx): Promise<Response> {
   );
   if (wait > 0) return tooMany(wait);
   // Consumed before anything else: a challenge answers one request, right or wrong. One that isn't there is junk, not a failed ceremony.
-  if (!(await consumeChallenge(env.DB, challenge, "authenticate", now))) return refuse();
-  const fail = async (user?: string): Promise<Response> => {
+  if (!(await consumeChallenge(env.DB, challenge, "authenticate", now))) return junk();
+  // A failure delays that credential from that address. It counts towards the /24's cap of 10 only if the credential exists (a bad signature, a
+  // user-handle mismatch): ten made-up credential IDs prove nothing about anyone, so they have their own, much higher cap.
+  const fail = async (user?: string, known = true): Promise<Response> => {
     const at = deps.now();
     await recordFailure(env.DB, delayKey, at);
-    await hit(env.DB, `fail-cap:${ctx.ip}`, cap.limit, cap.windowMs, at);
+    const which = known ? cap : LIMITS.unknownCeremoniesPerIp;
+    await hit(env.DB, `${known ? "fail-cap" : "fail-unknown-cap"}:${ctx.ip}`, which.limit, which.windowMs, at);
     return refuse(user);
   };
   const row = await env.DB.prepare("SELECT id, user_id, public_key, counter, transports FROM passkey_credentials WHERE id = ?1")
     .bind(credentialId)
     .first<CredentialRow>();
-  if (!row) return fail();
+  if (!row) return fail(undefined, false);
   const handle = response.response.userHandle;
   if (handle !== undefined && handle !== toBase64Url(userHandle(row.user_id))) return fail(row.user_id);
   let verified: Awaited<ReturnType<typeof verifyAuthenticationResponse>>;
