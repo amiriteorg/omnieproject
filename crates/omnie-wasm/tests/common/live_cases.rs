@@ -93,6 +93,22 @@ pub fn live() -> Vec<(&'static str, String)> {
     ]
 }
 
+/// `apply_by_number` inputs: (name, the input's JSON).
+pub fn apply() -> Vec<(&'static str, String)> {
+    let made = json!([{"projectNumber": "001", "connectionId": CONNECTION, "sourceProjectId": "p1"}]);
+    let with = |pairings: Option<&str>| json!({"pairings": pairings, "made": made}).to_string();
+    vec![
+        ("written on an empty file", with(None)),
+        (
+            "a person's pairing meanwhile wins",
+            with(Some(
+                r#"{"version":1,"links":{"001":{"connectionId":"e-conomic-1","sourceProjectId":"p17"}}}"#,
+            )),
+        ),
+        ("an unreadable file is left alone", with(Some("{"))),
+    ]
+}
+
 /// `connections_to_read` inputs: (name, the answer's JSON).
 pub fn to_read() -> Vec<(&'static str, String)> {
     vec![

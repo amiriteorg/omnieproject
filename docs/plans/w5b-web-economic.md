@@ -28,6 +28,9 @@ The same as on the desktop, and in the same places:
   - not in the portal's D1.
   A reload reads them again. They are read when the person opens or refreshes a view, never in the background (ADR-0002).
 - **The pairings:** in OPFS, in the person's directory beside their other records, written whole (atomic.ts).
+  - **Pairing by number:** the module answers the pairings it made, not a file. The worker applies them
+    (`apply_by_number`) to the file as it is when it writes, under the file's Web Lock, each checked again as the desktop
+    checks it under its lock, so a pairing a person saved while e-conomic was being read wins.
   - **What a pairing holds:** project numbers and Connect's IDs, never a figure.
   - **The format:** the desktop's `FileLinks` (crates/omnie-workspace/src/links.rs), so a file can move between them later.
   - **Why not D1:** ADR-0009 §4 keeps D1 free of any mapping from Connect's IDs to organizations, so they aren't shared

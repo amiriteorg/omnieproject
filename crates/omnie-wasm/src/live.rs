@@ -2,18 +2,20 @@
 //! fetched through the portal (`/connect/v1/…`), as the desktop's `portfolio` command builds it
 //! (apps/desktop/src-tauri/src/commands.rs). The worker fetches; this checks every answer against the contract and the
 //! clock, pairs by number, and builds the rows, with the desktop's own functions. Nothing here keeps anything: the
-//! pairings come in as their file's text and go out as new text where pairing by number changed them, and the figures
-//! go back to the worker's memory only.
+//! pairings come in as their file's text, the pairings made by number go out as a list, and the figures go back to the
+//! worker's memory only. The worker writes those pairings with [`apply_by_number`] on the file as it is when it writes,
+//! as the desktop checks each again under its lock (omnie-workspace `pair_by_number`): a pairing a person saved while
+//! e-conomic was being read wins.
 
 use std::collections::BTreeMap;
 
 use omnie_core::contract::{
-    Capability, ConnectionList, ConnectionStatus, ErrorBody, SourceProjectList, retrieved_too_late,
+    Capability, ConnectionList, ConnectionStatus, ErrorBody, ErrorCode, SourceProjectList, retrieved_too_late,
 };
 use omnie_core::overview::{Pairing, Plan, ProjectRow, SourceRow, Totals, portfolio as build_portfolio, totals};
 use omnie_core::pairing::{
-    By, ConnectionProblem, ConnectionState, Pairings, SourcesRead, StalePairing, pair_by_number, stale_pairings,
-    waiting_for_pairing,
+    By, ConnectionProblem, ConnectionState, Link, Pairings, SetOptions, SourcesRead, StalePairing,
+    by_number_candidates, stale_pairings, waiting_for_pairing,
 };
 use omnie_core::time::Timestamp;
 use serde::{Deserialize, Serialize};
@@ -39,23 +41,28 @@ pub enum ReadProblem {
     RateLimited,
 }
 
-/// The connections answer, checked: the connections, or why there are none to read.
+/// The connections answer, checked: the connections, or why there are none to read. A refusal is read as the desktop
+/// reads it (commands.rs `portfolio`): by Connect's error code, `unauthorized` or `not_found` (a token for another
+/// organization) as the token's problem and `rate_limited` as a wait; the portal's own 502 `connect_unavailable` (the
+/// stored token refused) as the token's problem too; anything else as Connect unavailable.
 fn connections_of(answer: &Answered) -> Result<ConnectionList, ReadProblem> {
     if answer.status == 200 {
         return omnie_core::strict::from_slice::<ConnectionList>(answer.body.as_bytes())
             .map_err(|_| ReadProblem::Unavailable);
     }
-    Err(match answer.status {
-        429 => ReadProblem::RateLimited,
-        // The portal's own answer for a token Connect refuses: the person is still signed in.
-        502 if serde_json::from_str::<serde_json::Value>(&answer.body)
-            .ok()
-            .and_then(|v| v.get("error").and_then(|e| e.as_str()).map(str::to_owned))
-            .as_deref()
-            == Some("connect_unavailable") =>
-        {
-            ReadProblem::Unauthorized
-        }
+    if let Ok(body) = omnie_core::strict::from_slice::<ErrorBody>(answer.body.as_bytes()) {
+        return Err(match body.error.code {
+            ErrorCode::Unauthorized | ErrorCode::NotFound => ReadProblem::Unauthorized,
+            ErrorCode::RateLimited => ReadProblem::RateLimited,
+            _ => ReadProblem::Unavailable,
+        });
+    }
+    let portal_code = serde_json::from_str::<serde_json::Value>(&answer.body)
+        .ok()
+        .and_then(|v| v.get("error").and_then(|e| e.as_str()).map(str::to_owned));
+    Err(match (answer.status, portal_code.as_deref()) {
+        (502, Some("connect_unavailable")) => ReadProblem::Unauthorized,
+        (429, _) => ReadProblem::RateLimited,
         _ => ReadProblem::Unavailable,
     })
 }
@@ -142,8 +149,17 @@ pub struct UnpairedJson {
     name: String,
 }
 
+/// A pairing made by number, for the worker to write with [`apply_by_number`].
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct MadeJson {
+    project_number: String,
+    connection_id: String,
+    source_project_id: String,
+}
+
 /// What [`live`] answers: the fields of the desktop's `PortfolioJson` that e-conomic and the pairings decide, and the
-/// pairings' new text where pairing by number changed them (the worker writes it whole), else `null`.
+/// pairings made by number (the rows already show them), for the worker to write.
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LiveAnswer {
@@ -159,7 +175,7 @@ pub struct LiveAnswer {
     unpaired: Vec<UnpairedJson>,
     paired_by_number: usize,
     totals: Totals,
-    pairings: Option<String>,
+    made_by_number: Vec<MadeJson>,
 }
 
 /// The list with e-conomic, as the desktop's `portfolio` command builds it once its settings are open.
@@ -176,7 +192,7 @@ pub fn live(input: &LiveInput) -> LiveAnswer {
         unpaired: Vec::new(),
         paired_by_number: 0,
         totals: totals(&[]),
-        pairings: None,
+        made_by_number: Vec::new(),
     };
     let pairings = match input.pairings.as_deref() {
         None => Pairings::default(),
@@ -201,12 +217,17 @@ pub fn live(input: &LiveInput) -> LiveAnswer {
     if let Some(read) = &read
         && waiting_for_pairing(&numbers, &pairings)
     {
-        let (next, made) = pair_by_number(&numbers, read, &pairings);
-        if made > 0 {
-            answer.pairings = Some(next.to_text());
-            pairings = next;
+        for (number, link) in by_number_candidates(&numbers, read) {
+            if let Ok(Some(next)) = pairings.apply(&number, Some(link.clone()), by_number()) {
+                pairings = next;
+                answer.made_by_number.push(MadeJson {
+                    project_number: number,
+                    connection_id: link.connection_id,
+                    source_project_id: link.source_project_id,
+                });
+            }
         }
-        answer.paired_by_number = made;
+        answer.paired_by_number = answer.made_by_number.len();
     }
     let pairing_of = |number: &str| {
         pairings.links.get(number).map(|l| Pairing {
@@ -251,6 +272,56 @@ pub fn live(input: &LiveInput) -> LiveAnswer {
     }
     answer.totals = totals(&answer.projects);
     answer
+}
+
+fn by_number() -> SetOptions<'static> {
+    SetOptions {
+        by_number: true,
+        ..SetOptions::default()
+    }
+}
+
+/// What the worker gives [`apply_by_number`]: the pairings file's text as it is now (`null` where there is none) and
+/// the pairings `live` made.
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ApplyInput {
+    pub pairings: Option<String>,
+    pub made: Vec<MadeJson>,
+}
+
+/// What [`apply_by_number`] answers: the file's new text (`null` where nothing changed) and how many were written.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Applied {
+    pairings: Option<String>,
+    written: usize,
+}
+
+/// The pairings made by number, applied to the file as it is now, each checked again as the desktop checks it under
+/// its lock: never a project paired or unpaired by a person meanwhile, never an e-conomic project taken meanwhile.
+/// `Err("pairings-unreadable")` where the text isn't a pairing file; it is left as it is.
+pub fn apply_by_number(input: &ApplyInput) -> Result<Applied, &'static str> {
+    let mut pairings = match input.pairings.as_deref() {
+        None => Pairings::default(),
+        Some(text) => Pairings::parse(text).ok_or("pairings-unreadable")?,
+    };
+    let mut written = 0_usize;
+    for made in &input.made {
+        let link = Link::new(&made.connection_id, &made.source_project_id);
+        match pairings.apply(&made.project_number, Some(link), by_number()) {
+            Ok(Some(next)) => {
+                pairings = next;
+                written = written.saturating_add(1);
+            }
+            Ok(None) => {}
+            Err(_) => return Err("invalid-request"),
+        }
+    }
+    Ok(Applied {
+        pairings: (written > 0).then(|| pairings.to_text()),
+        written,
+    })
 }
 
 /// The read, connection by connection, as the desktop's `read_sources` makes it from the client's answers.

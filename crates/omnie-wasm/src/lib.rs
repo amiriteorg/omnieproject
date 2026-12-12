@@ -107,6 +107,19 @@ pub fn connections_to_read_json(answer_json: &str) -> String {
     }
 }
 
+/// The pairings `live` made by number, applied to the pairings file as it is now (live.rs), from an `ApplyInput` as
+/// JSON: `{"ok": {"pairings": "<text>" | null, "written": n}}`, or `{"error": "pairings-unreadable" | "invalid-request"}`.
+pub fn apply_by_number_json(input_json: &str) -> String {
+    let answer = serde_json::from_str::<live::ApplyInput>(input_json)
+        .map_err(|_| "invalid-request")
+        .and_then(|input| live::apply_by_number(&input));
+    match answer {
+        Ok(applied) => serde_json::to_string(&serde_json::json!({ "ok": applied }))
+            .unwrap_or_else(|_| r#"{"error":"invalid-request"}"#.to_owned()),
+        Err(code) => serde_json::json!({ "error": code }).to_string(),
+    }
+}
+
 /// The list with e-conomic (live.rs), from a `LiveInput` as JSON; or `{"error": "invalid-request"}`.
 pub fn live_json(input_json: &str) -> String {
     match serde_json::from_str::<live::LiveInput>(input_json) {
@@ -141,9 +154,6 @@ mod bindings {
         super::portfolio_json(plans_json)
     }
 
-    /// Writes the `.xlsx` file for a `Book` (the JSON the page sends `save_workbook`): its bytes, or a thrown string,
-    /// the code the desktop answers with (`invalid-request`, `export-too-large`, `export-not-saved`). A thrown string
-    /// is an answer, not a trap: the instance is still usable.
     /// The connections whose projects to fetch next, from the portal's connections answer (W5b, live.rs).
     #[wasm_bindgen]
     pub fn connections_to_read(answer_json: &str) -> String {
@@ -156,10 +166,19 @@ mod bindings {
         super::live_json(input_json)
     }
 
+    /// The pairings made by number, applied to the pairings file as it is now (W5b, live.rs).
+    #[wasm_bindgen]
+    pub fn apply_by_number(input_json: &str) -> String {
+        super::apply_by_number_json(input_json)
+    }
+
+    /// Writes the `.xlsx` file for a `Book` (the JSON the page sends `save_workbook`): its bytes, or a thrown string,
+    /// the code the desktop answers with (`invalid-request`, `export-too-large`, `export-not-saved`). A thrown string
+    /// is an answer, not a trap: the instance is still usable.
     #[wasm_bindgen]
     pub fn write_workbook(book_json: &str) -> Result<Vec<u8>, String> {
         super::write_workbook_bytes(book_json).map_err(str::to_owned)
     }
 }
 
-pub use bindings::{connections_to_read, live, portfolio, read_budgetark, write_workbook};
+pub use bindings::{apply_by_number, connections_to_read, live, portfolio, read_budgetark, write_workbook};

@@ -11,7 +11,7 @@ use omnie_core::contract::{ConnectionList, SourceProjectList};
 use omnie_core::overview::{Pairing, Plan, SourceRow, portfolio};
 use omnie_core::pairing::{By, ConnectionState, SourcesRead};
 use omnie_files::plan::plan_from_bytes;
-use omnie_wasm::{connections_to_read_json, live_json};
+use omnie_wasm::{apply_by_number_json, connections_to_read_json, live_json};
 use omnie_workspace::links::FileLinks;
 use omnie_workspace::sources::{pair_by_number, stale_pairings};
 use serde_json::{Value, json};
@@ -62,6 +62,12 @@ fn live(plans: &[Plan], connections: Value, projects: Value, pairings: Option<&s
     serde_json::from_str(&live_json(&input.to_string())).unwrap()
 }
 
+/// The pairings `live` made, applied to the pairings file's text as it is now: `apply_by_number`'s answer.
+fn apply(pairings: Option<&str>, made: &Value) -> Value {
+    let input = json!({"pairings": pairings, "made": made});
+    serde_json::from_str(&apply_by_number_json(&input.to_string())).unwrap()
+}
+
 fn read_ok(numbers: &[&str]) -> (Value, Value) {
     (
         answered(200, &connections(&["projects", "project-to-date"])),
@@ -76,14 +82,20 @@ fn the_premise_two_invented_budgetarks_numbered_001_and_002() {
 }
 
 #[test]
-fn pairs_by_number_and_answers_the_pairings_new_text() {
+fn pairs_by_number_and_answers_the_pairings_made() {
     let (c, p) = read_ok(&["1", "17"]);
     let answer = live(&plans(), c, p, None);
     assert_eq!(answer["pairedByNumber"], 1);
     assert_eq!(answer["readProblem"], Value::Null);
     assert_eq!(answer["retrievedAt"], RETRIEVED);
     assert_eq!(answer["organizationName"], "Eksempel Byg ApS");
-    let text = answer["pairings"].as_str().unwrap();
+    assert_eq!(
+        answer["madeByNumber"],
+        json!([{"projectNumber": "001", "connectionId": CONNECTION, "sourceProjectId": "p1"}])
+    );
+    let applied = apply(None, &answer["madeByNumber"]);
+    assert_eq!(applied["ok"]["written"], 1);
+    let text = applied["ok"]["pairings"].as_str().unwrap();
     let file: Value = serde_json::from_str(text).unwrap();
     assert_eq!(
         file["links"]["001"],
@@ -156,7 +168,8 @@ fn gives_what_the_desktop_gives_for_the_same_answers_and_pairings() {
     assert_eq!(web["pairedByNumber"], made);
     assert_eq!(web["projects"], serde_json::to_value(&desktop_rows).unwrap());
     assert_eq!(web["stale"], serde_json::to_value(&stale).unwrap());
-    assert_eq!(web["pairings"].as_str(), Some(file.as_str()));
+    let applied = apply(Some(pairings), &web["madeByNumber"]);
+    assert_eq!(applied["ok"]["pairings"].as_str(), Some(file.as_str()));
     // The premise: 001 was paired by number, and 002's pairing to a project no longer listed is stale.
     assert_eq!(made, 1);
     assert_eq!(web["stale"][0]["reason"], "source-gone");
@@ -169,7 +182,79 @@ fn leaves_a_persons_pairing_and_a_declined_project_alone() {
         r#"{"version":1,"links":{"001":{"connectionId":"e-conomic-1","sourceProjectId":"p2"}},"declined":["002"]}"#;
     let answer = live(&plans(), c, p, Some(pairings));
     assert_eq!(answer["pairedByNumber"], 0);
-    assert_eq!(answer["pairings"], Value::Null);
+    assert_eq!(answer["madeByNumber"], json!([]));
+}
+
+#[test]
+fn a_pairing_a_person_saved_while_economic_was_read_wins() {
+    let (c, p) = read_ok(&["1", "17"]);
+    let answer = live(&plans(), c, p, None);
+    assert_eq!(
+        answer["pairedByNumber"], 1,
+        "the premise: 001 is paired by number on the file as it was read"
+    );
+    // Meanwhile a person paired 001 with 17, or unpaired it: the file as it is now keeps their choice.
+    for now in [
+        r#"{"version":1,"links":{"001":{"connectionId":"e-conomic-1","sourceProjectId":"p17"}}}"#,
+        r#"{"version":1,"links":{},"declined":["001"]}"#,
+        r#"{"version":1,"links":{"002":{"connectionId":"e-conomic-1","sourceProjectId":"p1"}}}"#,
+    ] {
+        let applied = apply(Some(now), &answer["madeByNumber"]);
+        assert_eq!(applied, json!({"ok": {"pairings": null, "written": 0}}), "{now}");
+    }
+    assert_eq!(
+        apply(Some("{"), &answer["madeByNumber"]),
+        json!({"error": "pairings-unreadable"})
+    );
+    assert_eq!(
+        apply(
+            Some(r#"{"version":1,"links":{}}"#),
+            &json!([{"projectNumber": "../x", "connectionId": "c", "sourceProjectId": "p"}])
+        ),
+        json!({"error": "invalid-request"})
+    );
+}
+
+#[test]
+fn reads_two_connections_as_the_desktop_lists_them() {
+    let list = |id: &str, name: &str| {
+        json!({"id": id, "provider": "e-conomic", "displayName": name, "status": "active",
+            "capabilities": ["projects", "project-cost-totals"], "currency": "DKK",
+            "connectedAt": "2026-11-01T09:30:00Z", "lastSuccessfulReadAt": null})
+    };
+    let connections = answered(
+        200,
+        &json!({"items": [list("conn-a", "Alfa Byg"), list("conn-b", "Beta Byg")]}).to_string(),
+    );
+    let page = |n: &str, at: &str| {
+        json!({"items": [{"sourceProjectId": format!("p{n}"), "number": n, "name": format!("Vej {n}"), "closed": false}],
+            "currency": "DKK", "retrievedAt": at})
+        .to_string()
+    };
+    let projects = json!({
+        "conn-a": answered(200, &page("40", "2026-12-12T09:30:00Z")),
+        "conn-b": answered(200, &page("41", "2026-12-12T09:00:00Z")),
+    });
+    let answer = live(&plans(), connections, projects, None);
+    // The oldest retrieval time, the first connection's name, the connections in Connect's order with what they can read.
+    assert_eq!(answer["retrievedAt"], "2026-12-12T09:00:00Z");
+    assert_eq!(answer["organizationName"], "Alfa Byg");
+    assert_eq!(
+        answer["connections"],
+        json!([
+            {"id": "conn-a", "name": "Alfa Byg", "needsReconnect": false, "problem": null, "canReadCosts": true, "canReadInvoiced": false},
+            {"id": "conn-b", "name": "Beta Byg", "needsReconnect": false, "problem": null, "canReadCosts": true, "canReadInvoiced": false}
+        ])
+    );
+    assert_eq!(
+        answer["unpaired"],
+        json!([
+            {"connectionId": "conn-a", "sourceProjectId": "p40", "number": "40", "name": "Vej 40"},
+            {"connectionId": "conn-b", "sourceProjectId": "p41", "number": "41", "name": "Vej 41"}
+        ])
+    );
+    assert_eq!(answer["projects"].as_array().unwrap().len(), 4);
+    assert!(answer["totals"].is_object());
 }
 
 #[test]
@@ -184,11 +269,24 @@ fn says_why_the_connections_couldnt_be_read_and_shows_the_budgetarks_on_their_ow
         ),
         (500, "", "unavailable"),
         (200, r#"{"items":"not a list"}"#, "unavailable"),
+        // Connect's own refusal, passed on by the portal: a token for another organization is the token's problem.
+        (
+            404,
+            r#"{"error":{"code":"not_found","message":"No such organization"}}"#,
+            "unauthorized",
+        ),
+        (
+            401,
+            r#"{"error":{"code":"unauthorized","message":"No"}}"#,
+            "unauthorized",
+        ),
+        // The portal's own 404 for a route it doesn't list isn't Connect's word on the token.
+        (404, r#"{"error":"not_found"}"#, "unavailable"),
     ] {
         let answer = live(&plans(), answered(status, body), json!({}), None);
         assert_eq!(answer["readProblem"], problem, "{status} {body}");
         assert_eq!(answer["projects"].as_array().unwrap().len(), 2);
-        assert_eq!(answer["pairings"], Value::Null);
+        assert_eq!(answer["madeByNumber"], json!([]));
     }
 }
 
@@ -237,7 +335,7 @@ fn a_pairings_text_that_isnt_a_pairing_file_is_said_and_left_alone() {
     let (c, p) = read_ok(&["1"]);
     let answer = live(&plans(), c, p, Some(r#"{"version":2}"#));
     assert_eq!(answer["liveProblem"], "pairings-unreadable");
-    assert_eq!(answer["pairings"], Value::Null);
+    assert_eq!(answer["madeByNumber"], json!([]));
     assert_eq!(answer["projects"].as_array().unwrap().len(), 2);
 }
 
