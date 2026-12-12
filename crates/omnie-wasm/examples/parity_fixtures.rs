@@ -125,6 +125,14 @@ fn main() -> Result<(), Box<dyn Error>> {
         )?;
         live.push(json!({ "id": i, "name": name, "kind": "apply" }));
     }
+    for (i, (name, input)) in live_cases::project().into_iter().enumerate() {
+        fs::write(dir.join(format!("project{i}.input.json")), &input)?;
+        fs::write(
+            dir.join(format!("project{i}.expected.json")),
+            omnie_wasm::economic_project_json(&input),
+        )?;
+        live.push(json!({ "id": i, "name": name, "kind": "project" }));
+    }
     fs::write(dir.join("live.json"), serde_json::to_string(&live)?)?;
     fs::write(dir.join("local.cases.json"), serde_json::to_string(&local)?)?;
     Ok(())

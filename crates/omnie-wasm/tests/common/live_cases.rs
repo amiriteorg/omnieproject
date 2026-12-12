@@ -109,6 +109,48 @@ pub fn apply() -> Vec<(&'static str, String)> {
     ]
 }
 
+/// `economic_project` inputs: (name, the input's JSON).
+pub fn project() -> Vec<(&'static str, String)> {
+    let about = |project: &str| {
+        json!({"connectionId": CONNECTION, "sourceProjectId": project, "period": {"from": "2000-01-01", "to": "2026-12-12"},
+            "currency": "DKK", "vat": "excl", "retrievedAt": RETRIEVED})
+    };
+    let mut costs = about("p1");
+    let mut invoiced = about("p1");
+    if let (Some(c), Some(i)) = (costs.as_object_mut(), invoiced.as_object_mut()) {
+        c.insert(
+            "lines".into(),
+            json!([{"costTypeNumber": "10", "costTypeName": "Materialer", "amount": "1200.50"}]),
+        );
+        c.insert("total".into(), json!("1200.50"));
+        c.insert(
+            "fingerprint".into(),
+            json!({"entryCount": 1, "highestEntryNumber": 7, "sha256": "a".repeat(64)}),
+        );
+        i.insert("netInvoiced".into(), json!("5000.00"));
+        i.insert("invoiceCount".into(), json!(2));
+    }
+    let input = |costs: Value, invoiced: Value| {
+        json!({"connectionId": CONNECTION, "sourceProjectId": "p1", "to": "2026-12-12", "costs": costs, "invoiced": invoiced,
+            "nowMs": NOW_MS})
+        .to_string()
+    };
+    let ok = |v: &Value| json!({"status": 200, "body": v.to_string()});
+    let missing = json!({"status": 404, "body": r#"{"error":{"code":"capability_missing","message":"No"}}"#});
+    vec![
+        ("both halves", input(ok(&costs), ok(&invoiced))),
+        ("costs left out", input(missing, ok(&invoiced))),
+        ("another project's answer", input(ok(&about("p2")), ok(&invoiced))),
+        (
+            "the token refused",
+            input(
+                json!({"status": 502, "body": r#"{"error":"connect_unavailable"}"#}),
+                ok(&invoiced),
+            ),
+        ),
+    ]
+}
+
 /// `connections_to_read` inputs: (name, the answer's JSON).
 pub fn to_read() -> Vec<(&'static str, String)> {
     vec![

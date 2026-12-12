@@ -19,6 +19,7 @@ import { AiSettingsBody, useAi } from "./ai-settings.tsx";
 import type { BudgetEditing } from "./budget-edit.tsx";
 import { OrphanEdits } from "./budget-edit-form.tsx";
 import { ConnectEconomic, SetupCode } from "./connect.tsx";
+import { PortalEconomic } from "./portal-economic.tsx";
 import { AddFilesButton, WebSourceNotes } from "./web-source.tsx";
 
 // Indstillinger: everything that sets Omnie up on this computer, on one page in five sections. Generelt (language,
@@ -404,6 +405,9 @@ export function SettingsView({
                     )}
                   </div>
                 </>
+              ) : capabilities.browserStorage ? (
+                // The web build: served by the portal, e-conomic is connected through it (W5b); otherwise this shows nothing.
+                <PortalEconomic t={t} lang={lang} reload={loaded.reload} />
               ) : null}
               {data?.readProblem ? (
                 <p className="banner warning m-0" role="status">

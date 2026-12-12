@@ -7,6 +7,7 @@
 
 pub mod live;
 pub mod local;
+pub mod project;
 
 use omnie_core::contract::Currency;
 use omnie_core::overview::{Plan, ProjectRow, Totals, portfolio as build_portfolio, totals};
@@ -134,6 +135,19 @@ pub fn pairings_change_json(input_json: &str) -> String {
     }
 }
 
+/// A paired project's own e-conomic figures (project.rs), from a `ProjectInput` as JSON: `{"ok": {…}}`, the desktop's
+/// `EconomicProjectJson`, or `{"error": "<code>"}` with the desktop's codes.
+pub fn economic_project_json(input_json: &str) -> String {
+    let answer = serde_json::from_str::<project::ProjectInput>(input_json)
+        .map_err(|_| "invalid-request")
+        .and_then(|input| project::economic_project(&input));
+    match answer {
+        Ok(figures) => serde_json::to_string(&serde_json::json!({ "ok": figures }))
+            .unwrap_or_else(|_| r#"{"error":"invalid-request"}"#.to_owned()),
+        Err(code) => serde_json::json!({ "error": code }).to_string(),
+    }
+}
+
 /// The list with e-conomic (live.rs), from a `LiveInput` as JSON; or `{"error": "invalid-request"}`.
 pub fn live_json(input_json: &str) -> String {
     match serde_json::from_str::<live::LiveInput>(input_json) {
@@ -180,6 +194,12 @@ mod bindings {
         super::live_json(input_json)
     }
 
+    /// A paired project's own e-conomic figures, from the two answers the worker fetched (W5b, project.rs).
+    #[wasm_bindgen]
+    pub fn economic_project(input_json: &str) -> String {
+        super::economic_project_json(input_json)
+    }
+
     /// A pairing a person makes or removes, on the pairings file as it is now (W5b, live.rs).
     #[wasm_bindgen]
     pub fn pairings_change(input_json: &str) -> String {
@@ -202,5 +222,6 @@ mod bindings {
 }
 
 pub use bindings::{
-    apply_by_number, connections_to_read, live, pairings_change, portfolio, read_budgetark, write_workbook,
+    apply_by_number, connections_to_read, economic_project, live, pairings_change, portfolio, read_budgetark,
+    write_workbook,
 };

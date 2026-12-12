@@ -36,6 +36,7 @@ let {
   live,
   connections_to_read: connectionsToRead,
   apply_by_number: applyByNumber,
+  economic_project: economicProject,
 } = instantiate();
 
 const canonical = (json) =>
@@ -96,6 +97,7 @@ for (const { id, kind, file } of manifest) {
       live,
       connections_to_read: connectionsToRead,
       apply_by_number: applyByNumber,
+      economic_project: economicProject,
     } = instantiate()); // the instance that trapped is unusable
     continue;
   }
@@ -142,6 +144,7 @@ for (const { id, kind, file } of manifest) {
       live,
       connections_to_read: connectionsToRead,
       apply_by_number: applyByNumber,
+      economic_project: economicProject,
     } = instantiate());
   }
   if (actual !== "") {
@@ -259,6 +262,7 @@ let bookCodes = 0;
           live,
           connections_to_read: connectionsToRead,
           apply_by_number: applyByNumber,
+          economic_project: economicProject,
         } = instantiate());
         continue;
       }
@@ -287,7 +291,14 @@ let liveChecked = 0;
     const expected = readFileSync(join(fixturesDir, `${kind}${id}.expected.json`), "utf8");
     let actual;
     try {
-      actual = kind === "live" ? live(input) : kind === "apply" ? applyByNumber(input) : connectionsToRead(input);
+      actual =
+        kind === "live"
+          ? live(input)
+          : kind === "apply"
+            ? applyByNumber(input)
+            : kind === "project"
+              ? economicProject(input)
+              : connectionsToRead(input);
     } catch (e) {
       traps += 1;
       failures.push(`${kind} case ${id} "${name}": wasm trapped (${e?.constructor?.name}: ${e?.message})`);
@@ -298,13 +309,14 @@ let liveChecked = 0;
         live,
         connections_to_read: connectionsToRead,
         apply_by_number: applyByNumber,
+        economic_project: economicProject,
       } = instantiate());
       continue;
     }
     if (canonical(actual) !== canonical(expected)) failures.push(`${kind} case ${id} "${name}": native and wasm answers differ`);
     else liveChecked += 1;
   }
-  if (liveChecked < 11) failures.push(`live: too few cases (${liveChecked})`);
+  if (liveChecked < 15) failures.push(`live: too few cases (${liveChecked})`);
 }
 const ok = (kind) => counts[kind] ?? 0;
 if (ok("workbook") < 3 || ok("bad") < 2 || okAnswers < 3 || ok("mangled") < 30 || ok("too-large") < 1) {

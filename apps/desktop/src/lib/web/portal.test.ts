@@ -1,0 +1,236 @@
+import { describe, expect, it } from "vitest";
+import {
+  type Connecting,
+  connectingStatus,
+  follower,
+  portalSession,
+  removeToken,
+  saveToken,
+  signOut,
+  startConnecting,
+  tokenState,
+} from "./portal.ts";
+
+// The web build's page against the portal's own API (W5b, slice 3), with a fake portal: what it asks and how, and each
+// answer in the page's words. Invented tokens and IDs only.
+
+const ORG = "11111111-1111-4111-8111-111111111111";
+const TOKEN = `omnie-pt-${"a".repeat(43)}`;
+const OTHER = "22222222-2222-4222-8222-222222222222";
+const json = (body: unknown, status = 200, org: string | null = ORG) =>
+  new Response(body === undefined ? null : JSON.stringify(body), {
+    status,
+    headers: { "content-type": "application/json", ...(org ? { "omnie-organization": org } : {}) },
+  });
+
+function portal(answer: (url: string, init: RequestInit) => Response) {
+  const asked: { url: string; init: RequestInit }[] = [];
+  const fetch = async (url: string, init: RequestInit) => {
+    asked.push({ url, init });
+    return answer(url, init);
+  };
+  return { asked, fetch };
+}
+
+describe("portalSession", () => {
+  it("is the person's organization and role, and whether the role may connect", async () => {
+    for (const [role, admin] of [
+      ["organization-admin", true],
+      ["integration-admin", true],
+      ["finance", false],
+      ["project-manager", false],
+    ] as const) {
+      const p = portal(() => json({ organization: { id: ORG, name: "Alfa" }, role }));
+      expect(await portalSession(p.fetch)).toEqual({ orgId: ORG, orgName: "Alfa", role, admin });
+    }
+  });
+
+  it("is null without the portal, without a session, or for an answer that isn't the portal's", async () => {
+    for (const answer of [
+      () => new Response("<!doctype html>", { headers: { "content-type": "text/html" } }),
+      () => json({ error: "unauthorized" }, 401),
+      () => json({ organization: { id: "x", name: "Alfa" }, role: "finance" }),
+    ]) {
+      expect(await portalSession(portal(answer).fetch)).toBeNull();
+    }
+  });
+});
+
+describe("the token", () => {
+  it("is read, saved and removed at the organization's own address, same origin, never cached", async () => {
+    const p = portal((_url, init) =>
+      init.method === "GET" || init.method === undefined
+        ? json({ connected: true, since: "2026-12-12T10:00:00.000Z" })
+        : json(undefined, 204),
+    );
+    expect(await tokenState(ORG, p.fetch)).toEqual({ connected: true, since: "2026-12-12T10:00:00.000Z" });
+    await saveToken(ORG, `  ${TOKEN}  `, p.fetch);
+    await removeToken(ORG, p.fetch);
+    expect(p.asked.map((a) => `${a.init.method ?? "GET"} ${a.url}`)).toEqual([
+      `GET /api/organizations/${ORG}/connect-token`,
+      `PUT /api/organizations/${ORG}/connect-token`,
+      `DELETE /api/organizations/${ORG}/connect-token`,
+    ]);
+    expect(JSON.parse(String(p.asked[1]?.init.body))).toEqual({ token: TOKEN });
+    for (const a of p.asked) expect(a.init).toMatchObject({ credentials: "same-origin", cache: "no-store", redirect: "error" });
+  });
+
+  it("refuses what isn't a token before anything is sent", async () => {
+    const p = portal(() => json(undefined, 204));
+    for (const bad of ["", "omnie-pt-short", `omnie-pt-${"a".repeat(42)}!`, `${TOKEN}x`]) {
+      await expect(saveToken(ORG, bad, p.fetch)).rejects.toBe("invalid-token");
+    }
+    await expect(tokenState("../x", p.fetch)).rejects.toBe("invalid-request");
+    expect(p.asked).toHaveLength(0);
+  });
+
+  it("says each refusal in the page's words", async () => {
+    for (const [status, body, code] of [
+      [403, { error: "reauthentication_required" }, "reauthentication-required"],
+      [403, { error: "forbidden" }, "forbidden"],
+      [400, { error: "invalid_token" }, "invalid-token"],
+      [503, { error: "not_configured" }, "portal-not-configured"],
+      [401, { error: "unauthorized" }, "signed-out"],
+      [500, { error: "internal" }, "unexpected"],
+    ] as const) {
+      await expect(saveToken(ORG, TOKEN, portal(() => json(body, status)).fetch)).rejects.toBe(code);
+    }
+    const offline = async () => {
+      throw new TypeError("offline");
+    };
+    await expect(removeToken(ORG, offline)).rejects.toBe("network");
+  });
+});
+
+describe("connecting e-conomic", () => {
+  it("starts a connect session and follows it", async () => {
+    const p = portal((url) =>
+      url.endsWith("/connect-sessions")
+        ? json({ id: "sess-1", url: "https://connect.test/connect/abc", expiresAt: "2026-12-12T10:15:00Z" })
+        : json({ status: "connected", connectionId: "e-conomic-1", expiresAt: "2026-12-12T10:15:00Z" }),
+    );
+    expect(await startConnecting(ORG, p.fetch)).toEqual({ id: "sess-1", url: "https://connect.test/connect/abc" });
+    expect(await connectingStatus("sess-1", ORG, p.fetch)).toEqual({
+      status: "connected",
+      connectionId: "e-conomic-1",
+      expiresAt: "2026-12-12T10:15:00Z",
+    });
+    expect(p.asked.map((a) => `${a.init.method ?? "GET"} ${a.url}`)).toEqual([
+      "POST /connect/v1/connect-sessions",
+      "GET /connect/v1/connect-sessions/sess-1",
+    ]);
+  });
+
+  it("never offers a link that isn't https, and refuses a session ID that isn't one", async () => {
+    const p = portal(() => json({ id: "sess-1", url: "javascript:alert(1)", expiresAt: "x" }));
+    await expect(startConnecting(ORG, p.fetch)).rejects.toBe("unexpected");
+    await expect(connectingStatus("../x", ORG, p.fetch)).rejects.toBe("invalid-request");
+  });
+
+  it("says a missing token and a refused one in words", async () => {
+    await expect(startConnecting(ORG, portal(() => json({ error: "not_connected" }, 409)).fetch)).rejects.toBe("not-connected");
+    await expect(startConnecting(ORG, portal(() => json({ error: "connect_unavailable" }, 502)).fetch)).rejects.toBe("connect-unavailable");
+  });
+
+  it("never takes a connect-session answer for another organization than the page's", async () => {
+    const other = portal(() => json({ id: "sess-1", url: "https://connect.test/connect/abc", expiresAt: "x" }, 200, OTHER));
+    await expect(startConnecting(ORG, other.fetch)).rejects.toBe("organization-changed");
+    const none = portal(() => json({ status: "connected", connectionId: null, expiresAt: "x" }, 200, null));
+    await expect(connectingStatus("sess-1", ORG, none.fetch)).rejects.toBe("organization-changed");
+  });
+});
+
+describe("signOut", () => {
+  it("asks the portal to end the session", async () => {
+    const p = portal(() => json({ ok: true }));
+    await signOut(p.fetch);
+    expect(p.asked[0]).toMatchObject({ url: "/api/session/signout", init: { method: "POST" } });
+  });
+});
+
+describe("follower", () => {
+  /** A scheduler run by hand: each step runs what is due, then lets the answer it started arrive. */
+  function harness(answers: (Connecting | string)[]) {
+    const queue: { work: () => void; ms: number }[] = [];
+    const seen: { kind: "status" | "error"; value: string }[] = [];
+    const asked: string[] = [];
+    let i = 0;
+    const f = follower(
+      {
+        status: (id) => {
+          asked.push(id);
+          const answer = answers[Math.min(i, answers.length - 1)];
+          i += 1;
+          return typeof answer === "string" ? Promise.reject(answer) : Promise.resolve(answer as Connecting);
+        },
+        schedule: (work, ms) => {
+          const item = { work, ms };
+          queue.push(item);
+          return () => {
+            const at = queue.indexOf(item);
+            if (at >= 0) queue.splice(at, 1);
+          };
+        },
+        onStatus: (s) => seen.push({ kind: "status", value: s.status }),
+        onError: (code) => seen.push({ kind: "error", value: code }),
+      },
+      { waitMs: 10, maxAsks: 5, maxWaitMs: 40 },
+    );
+    const step = async () => {
+      const next = queue.shift();
+      next?.work();
+      await new Promise((r) => setTimeout(r, 0));
+      return next?.ms;
+    };
+    return { f, seen, asked, queue, step };
+  }
+  const pending: Connecting = { status: "pending", connectionId: null, expiresAt: "2000-01-01T00:00:00Z" };
+  const connected: Connecting = { status: "connected", connectionId: "c", expiresAt: "2000-01-01T00:00:00Z" };
+
+  it("follows a pending link until the portal decides, whatever the expiry says to this page's clock", async () => {
+    const h = harness([pending, pending, connected]);
+    h.f.start("s1");
+    for (let n = 0; n < 3; n++) await h.step();
+    expect(h.seen).toEqual([
+      { kind: "status", value: "pending" },
+      { kind: "status", value: "pending" },
+      { kind: "status", value: "connected" },
+    ]);
+    expect(h.queue).toHaveLength(0);
+  });
+
+  it("asks again after a transient failure, waiting longer each time; stops at one that won't change", async () => {
+    const h = harness(["network", "rate-limited", connected]);
+    h.f.start("s1");
+    expect(await h.step()).toBe(10);
+    expect(await h.step()).toBe(20);
+    expect(await h.step()).toBe(40);
+    expect(h.seen).toEqual([{ kind: "status", value: "connected" }]);
+    const refused = harness(["reauthentication-required"]);
+    refused.f.start("s1");
+    await refused.step();
+    expect(refused.seen).toEqual([{ kind: "error", value: "reauthentication-required" }]);
+    expect(refused.queue).toHaveLength(0);
+  });
+
+  it("says a link asked about longer than it lives has expired, never leaves it without a word", async () => {
+    const h = harness([pending]);
+    h.f.start("s1");
+    for (let n = 0; n < 5; n++) await h.step();
+    expect(h.seen.at(-1)).toEqual({ kind: "status", value: "expired" });
+    expect(h.queue).toHaveLength(0);
+  });
+
+  it("drops an older round's answer after a new start, and everything after a stop", async () => {
+    const h = harness([pending, pending]);
+    h.f.start("old");
+    const first = h.queue.shift();
+    h.f.start("new");
+    first?.work();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(h.seen).toEqual([]);
+    expect(h.queue).toHaveLength(1);
+    h.f.stop();
+    expect(h.queue).toHaveLength(0);
+  });
+});

@@ -230,6 +230,10 @@ describe("the allowlist", () => {
       json: { error: "reauthentication_required" },
     });
     expect(world.connectCalls).toHaveLength(0);
+    // Asking how a connect session is going changes nothing: the role is enough, as approving can take longer than 5 minutes.
+    world.connect = () => json({ status: "pending", connectionId: null, expiresAt: "2026-12-14T09:15:00Z" });
+    expect((await alpha.admin.client.get("/connect/v1/connect-sessions/sess-1")).status).toBe(200);
+    expect(world.connectCalls).toHaveLength(1);
   });
 
   it("refuses an admin route from another site, and a write without the portal's Origin", async () => {
@@ -311,6 +315,29 @@ describe("requests and answers", () => {
     expect((await alpha.admin.client.get("/connect/v1/connections")).status).toBe(502);
     world.connect = () => new Response(`{"x":"${"a".repeat(1024 * 1024)}"}`, { status: 200 });
     expect((await alpha.admin.client.get("/connect/v1/connections")).status).toBe(502);
+  });
+
+  it("passes Connect's own error answers by their code, whatever the status: needs_reconnect, capability_missing", async () => {
+    const { alpha } = await setup();
+    for (const [status, code] of [
+      [409, "needs_reconnect"],
+      [403, "capability_missing"],
+      [503, "source_unavailable"],
+    ] as const) {
+      world.connect = () => json({ error: { code, message: "x" } }, status);
+      expect(await alpha.admin.client.get("/connect/v1/connections"), code).toMatchObject({ status, json: { error: { code } } });
+    }
+    // Connect's own unauthorized, and a 401 or 403 that isn't Connect's error answer, are the stored token refused.
+    for (const [status, body] of [
+      [403, { error: { code: "unauthorized", message: "x" } }],
+      [401, { error: { code: "unauthorized", message: "x" } }],
+      [403, { error: "forbidden" }],
+      [409, { error: "conflict" }],
+    ] as const) {
+      world.connect = () => json(body, status);
+      const r = await alpha.admin.client.get("/connect/v1/connections");
+      expect(r.status, JSON.stringify(body)).toBe(502);
+    }
   });
 
   it("passes Connect's 400, 404 and 429 with their body, Retry-After from retryAfterSeconds", async () => {

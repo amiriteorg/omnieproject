@@ -23,4 +23,5 @@ declare module "#omnie-wasm" {
   export function live(inputJson: string): string;
   export function apply_by_number(inputJson: string): string;
   export function pairings_change(inputJson: string): string;
+  export function economic_project(inputJson: string): string;
 }

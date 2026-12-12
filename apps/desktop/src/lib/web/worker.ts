@@ -15,12 +15,15 @@ import { AtomicFiles, type Dir } from "./atomic.ts";
 import {
   changePairing,
   type EconomicDeps,
+  type Paired,
   type PairingsStore,
   type PortalState,
+  pairedRows,
   pairingChangeOf,
   pairingsFile,
   portalState,
   readLive,
+  readProject,
 } from "./economic.ts";
 import { loadFolderHandle, saveFolderHandle } from "./handles.ts";
 import {
@@ -85,6 +88,8 @@ const PAIRINGS_MAX_BYTES = 1024 * 1024;
 let portalSeen = false;
 /** The organization the last list was made for in this tab (W5b): a pair or unpair from that list must be for it. */
 let listedOrg: string | null = null;
+/** The last list's rows with their e-conomic project, by key: what a project's page may read (the desktop's `last_rows`). */
+let lastPaired = new Map<string, Paired>();
 
 async function portal(): Promise<PortalState> {
   const state = await portalState(economic, portalSeen);
@@ -340,6 +345,7 @@ async function portfolioCommand(): Promise<Portfolio> {
         totals: rows.totals as Portfolio["totals"],
       } satisfies Portfolio;
     };
+    lastPaired = new Map();
     if (state.kind === "signed-out") return own({ liveProblem: "signed-out" });
     if (state.kind === "unavailable") return own({ readProblem: "unavailable" });
     listedOrg = state.orgId;
@@ -348,6 +354,7 @@ async function portfolioCommand(): Promise<Portfolio> {
     const loaded = where.mode !== null && problems.length === 0 ? plans.map((p) => p.number) : null;
     const live = await readLive(economic, pairingsStore(b, state.orgId), state.orgId, plans, loaded);
     if ("projects" in live) {
+      lastPaired = pairedRows(live.projects);
       return {
         ...live,
         organizationName: live.organizationName ?? state.orgName,
@@ -495,6 +502,22 @@ async function pairCommand(args: Record<string, unknown>, remove: boolean): Prom
   return changePairing(economic, pairingsStore(await ready(), state.orgId), change);
 }
 
+/** A paired project's own e-conomic figures (the desktop's `economic_project`), read now: the row must be one of this tab's
+ * last list, paired, for the session's organization. */
+async function economicProjectCommand(args: Record<string, unknown>): Promise<unknown> {
+  const key = typeof args.key === "string" ? args.key : null;
+  const to = typeof args.to === "string" ? args.to : null;
+  if (key === null || to === null || !/^\d{4}-\d{2}-\d{2}$/.test(to)) throw "invalid-request";
+  const state = await portal();
+  if (state.kind === "none") throw "not-in-web";
+  if (state.kind === "signed-out") throw "signed-out";
+  if (state.kind === "unavailable") throw "economic-unavailable";
+  if (listedOrg !== state.orgId) throw "organization-changed";
+  const paired = lastPaired.get(key);
+  if (!paired) throw "not-paired";
+  return readProject(economic, state.orgId, paired, to);
+}
+
 async function run(command: string, args: Record<string, unknown>): Promise<unknown> {
   switch (command) {
     case "settings":
@@ -515,6 +538,8 @@ async function run(command: string, args: Record<string, unknown>): Promise<unkn
       return pairCommand(args, false);
     case "unpair":
       return pairCommand(args, true);
+    case "economic_project":
+      return economicProjectCommand(args);
     case "write_workbook":
       return writeWorkbook(args);
     default:
