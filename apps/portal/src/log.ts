@@ -11,6 +11,8 @@ export interface LogFields {
   /** Connect's status, or the one answered for it. */
   status?: number | undefined;
   result: "ok" | "refused" | "failed" | "limited" | "noop";
+  /** A count (the 24-hour check's grants checked and left due, W4c): never an ID. */
+  count?: number | undefined;
   ip?: string | undefined;
 }
 
