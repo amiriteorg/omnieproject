@@ -7,7 +7,7 @@ repository on GitHub starts its own numbering.
 ## Unreleased
 
 - **Projekter puts what needs attention first (#41, #43):** the list now opens by status, the worst first: over budget,
-  then what needs fixing, e-conomic not read, no Budgetark, not in e-conomic, on track, by number within each. A sort
+  then what needs fixing, e-conomic not read, no Budgetark, not in e-conomic, on track, closed last, by number within each. A sort
   you choose is still remembered. And a project whose Hvor ender vi? ends at a loss says so under its status
   ("Forventet tab 477.477,75 kr."), by the same rule and figures as its page, even when its cost to date looks sound;
   a loss under half an øre, which would read 0,00, isn't said.
