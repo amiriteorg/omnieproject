@@ -549,6 +549,49 @@ mod tests {
         }
     }
 
+    /// What names the closes, their files, their key or the app's state that holds them: no module but this one and the wiring
+    /// may hold any of these.
+    const WORDS: [&str; 18] = [
+        "closes_dir",
+        "closes_path",
+        "closes_lock",
+        "closes_key_path",
+        "closes-20",
+        "closes.key",
+        "closes_key",
+        "closes-key",
+        "closes-fingerprint-key",
+        "fingerprintkey",
+        "closes::",
+        "closes_save",
+        "closedproject",
+        "closed_project",
+        "månedsafslut",
+        "maanedsafslut",
+        "monthly close",
+        "monthly_close",
+    ];
+
+    /// Every field of the app's state that holds the closes (their folder, their lock, their key's file) is on [`WORDS`], so a
+    /// module that read the files through the state would be caught (the review of #50: `closes_path` and `closes_lock` weren't).
+    #[test]
+    fn the_word_list_names_every_field_of_the_app_state_that_holds_the_closes() {
+        let wiring = fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("src/lib.rs")).unwrap();
+        let fields: Vec<&str> = wiring
+            .lines()
+            .filter_map(|l| l.trim().strip_prefix("pub ")?.split(':').next())
+            .filter(|f| f.starts_with("closes"))
+            .collect();
+        assert!(
+            fields.len() >= 3,
+            "the premise: the state's fields were found ({fields:?})"
+        );
+        for field in fields {
+            assert!(WORDS.contains(&field), "{field} is not on the word list");
+        }
+        assert!(WORDS.contains(&"closes-fingerprint-key"), "nor the keychain's entry");
+    }
+
     /// The closes stay on this computer (the owner's decision). Only closes.rs and the app's wiring (lib.rs) name them: no
     /// other module of the app (the AI, the MCP server, the commands, connecting, economic.rs, export, the reading process)
     /// and no crate (omnie-ai, omnie-connect, omnie-workspace, omnie-core, …) does, so nothing there can send them. Found
@@ -593,22 +636,7 @@ mod tests {
         }
         for path in checked {
             let lower = fs::read_to_string(path).unwrap().to_lowercase();
-            for word in [
-                "closes-20",
-                "closes.key",
-                "closes_key",
-                "closes-key",
-                "closes-fingerprint-key",
-                "fingerprintkey",
-                "closes::",
-                "closes_save",
-                "closedproject",
-                "closed_project",
-                "månedsafslut",
-                "maanedsafslut",
-                "monthly close",
-                "monthly_close",
-            ] {
+            for word in WORDS {
                 assert!(!lower.contains(word), "{} names {word}", path.display());
             }
         }
