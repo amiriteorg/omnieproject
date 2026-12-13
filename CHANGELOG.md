@@ -6,6 +6,15 @@ repository on GitHub starts its own numbering.
 
 ## Unreleased
 
+- **Projekter puts what needs attention first (#41, #43):** the list now opens by status, the worst first: over budget,
+  then what needs fixing, e-conomic not read, no Budgetark, not in e-conomic, on track, closed last, by number within each. A sort
+  you choose is still remembered. And a project whose Hvor ender vi? ends at a loss says so under its status
+  ("Forventet tab 477.477,75 kr."), by the same rule and figures as its page, even when its cost to date looks sound;
+  a loss under half an øre, which would read 0,00, isn't said.
+- **Rounded tables say so (#42):** the Projekter list, a project's cost table and its month table (shown as a table)
+  show whole kroner while the key figures above them show øre; each now says "Beløbene i tabellen er afrundet til
+  hele kroner." under it, so the two are never taken to disagree.
+
 ## 0.15.0 (2026-12-13)
 
 - **e-conomic in the web build, through the portal (ADR-0009 W5b, #10–#12):** served by the portal for a signed-in
