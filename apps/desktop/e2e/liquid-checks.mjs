@@ -560,7 +560,7 @@ for (const width of [1280, 760]) {
 }
 
 // A bar draws in once, the first time it appears in the session: on the list's first showing it draws in; back on the
-// list from another place, and after a filter click (its rows mounted afresh), its bars are simply there.
+// list from another place (the list mounted afresh), and then after a filter click, its bars are simply there.
 {
   const pg = await page();
   const first = await pg
@@ -573,9 +573,10 @@ for (const width of [1280, 760]) {
   await pg.evaluate(() => {
     window.__sameDocument = true;
   });
-  // Wait for the list to be gone, not for a heading: Projekter's own `main h1` is still there just after the click, so on
-  // a slow machine the check went back before Tidslinje showed, the list never left, and its bars kept the draw-in class
-  // they mounted with (an animation long over, but still named). That was the flake of #36, #37 and #44.
+  // Wait for the list to be gone, not for a heading: a place changes in a transition (app.tsx, setView), so Projekter
+  // and its `main h1` stay until Tidslinje's lazy code is ready. On a slow machine the check went back before Tidslinje
+  // showed, the list never left, and its bars kept the draw-in class they mounted with (an animation long over, but
+  // still named). That was the flake of #36, #37 and #44.
   await pg
     .locator(".places")
     .getByRole("button", { name: /^Tidslinje/ })
