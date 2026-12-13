@@ -155,6 +155,7 @@ export async function signInVerify(ctx: Ctx): Promise<Response> {
     statement,
   ]);
   await clearFailures(env.DB, delayKey);
+  // After any rotation's cookie (pushed while reading the session): the browser keeps the last one set, this new session's.
   ctx.cookies.push(cookie);
   log(deps, "signin", { user: row.user_id, org: activeOrg ?? undefined, result: "ok", ip: ctx.ip });
   return json({ ok: true });
