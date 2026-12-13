@@ -35,20 +35,23 @@ interface Row {
   display_name: string;
 }
 
-/** A new session row's statement (so it can ride in the same batch as what created it) and the cookie that carries its ID. */
+/** A new session row's statement (so it can ride in the same batch as what created it) and the cookie that carries its ID. `msTid`
+ * marks a session signed in with Microsoft in that tenant (W4); without it, a passkey one. */
 export async function newSessionStatement(
   db: D1Database,
   deps: Deps,
   userId: string,
   orgId: string | null,
+  msTid: string | null = null,
 ): Promise<{ statement: D1PreparedStatement; cookie: string }> {
   const now = deps.now();
   const id = randomToken(32);
   const statement = db
     .prepare(
-      "INSERT INTO sessions (id_hash, user_id, active_org_id, created_at, last_seen_at, expires_at, signed_in_at) VALUES (?1, ?2, ?3, ?4, ?4, ?5, ?4)",
+      `INSERT INTO sessions (id_hash, user_id, active_org_id, created_at, last_seen_at, expires_at, signed_in_at, method, ms_tid)
+       VALUES (?1, ?2, ?3, ?4, ?4, ?5, ?4, ?6, ?7)`,
     )
-    .bind(await sha256Hex(id), userId, orgId, now, now + LIMITS.sessionAbsoluteMs);
+    .bind(await sha256Hex(id), userId, orgId, now, now + LIMITS.sessionAbsoluteMs, msTid ? "microsoft" : "passkey", msTid);
   return { statement, cookie: sessionCookie(id, LIMITS.sessionAbsoluteMs / 1000) };
 }
 

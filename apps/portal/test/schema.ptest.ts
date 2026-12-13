@@ -24,6 +24,9 @@ describe("the migration", () => {
         "failure_counters",
         "invitations",
         "memberships",
+        "microsoft_grants",
+        "microsoft_identities",
+        "oidc_logins",
         "organizations",
         "passkey_credentials",
         "rate_limits",
@@ -32,7 +35,25 @@ describe("the migration", () => {
       ].sort(),
     );
     const applied = await db().prepare("SELECT name FROM d1_migrations").all<{ name: string }>();
-    expect(applied.results.map((m) => m.name)).toEqual(["0001_init.sql", "0002_connect_tokens.sql"]);
+    expect(applied.results.map((m) => m.name)).toEqual(["0001_init.sql", "0002_connect_tokens.sql", "0003_microsoft.sql"]);
+  });
+
+  it("keeps a Microsoft refresh token only as ciphertext (W4): no column holds it in the clear", async () => {
+    const cols = (await db().prepare("SELECT name FROM pragma_table_info('microsoft_grants')").all<{ name: string }>()).results.map(
+      (c) => c.name,
+    );
+    expect(cols.sort()).toEqual([
+      "ct",
+      "failing_since",
+      "generation",
+      "kid",
+      "leased_until",
+      "nonce",
+      "oid",
+      "ok_at",
+      "suspended_at",
+      "tid",
+    ]);
   });
 
   it("keeps the Connect token only as ciphertext (W5): no column holds it in the clear", async () => {

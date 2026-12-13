@@ -14,6 +14,16 @@ export interface Env {
   CONNECT_TOKEN_KEY?: string;
   /** During a key rotation, the previous key, which only decrypts (a secret). */
   CONNECT_TOKEN_KEY_PREVIOUS?: string;
+  /** Microsoft sign-in (W4): the app registration's client ID (a var). Unset, Microsoft sign-in is off. */
+  MS_CLIENT_ID?: string;
+  /** The registration certificate's private key, PKCS#8 as PEM or base64url DER (a secret). */
+  MS_CLIENT_KEY?: string;
+  /** That certificate's SHA-256 thumbprint, base64url (the client assertion's `x5t#S256`). */
+  MS_CLIENT_CERT_SHA256?: string;
+  /** The key that seals the people's Microsoft refresh tokens, `<kid>:<32 bytes base64url>` (a secret), and during a rotation the
+   * previous one, which only decrypts. */
+  MS_TOKEN_KEY?: string;
+  MS_TOKEN_KEY_PREVIOUS?: string;
 }
 
 /** What a test replaces: the clock, and the fetch the pass-through calls Connect with (a fake Connect). The Worker itself passes
@@ -23,4 +33,7 @@ export interface Deps {
   fetch?: typeof fetch;
   /** How long the pass-through waits for Connect (10 s unless a test sets it). */
   connectTimeoutMs?: number;
+  /** The fetch Microsoft is called with (a fake Microsoft in tests), and how long it is waited for (10 s unless a test sets it). */
+  msFetch?: typeof fetch;
+  msTimeoutMs?: number;
 }

@@ -69,6 +69,7 @@ export async function clearFailures(db: D1Database, key: string): Promise<void> 
 export async function sweep(db: D1Database, now: number): Promise<void> {
   await db.batch([
     db.prepare("DELETE FROM challenges WHERE expires_at <= ?1").bind(now),
+    db.prepare("DELETE FROM oidc_logins WHERE expires_at <= ?1").bind(now),
     db.prepare("DELETE FROM rate_limits WHERE window_start < ?1").bind(now - 2 * 24 * 60 * 60 * 1000),
     db.prepare("DELETE FROM failure_counters WHERE last_failure_at < ?1").bind(now - LIMITS.failureForgetMs),
     db.prepare("DELETE FROM sessions WHERE expires_at <= ?1 OR last_seen_at <= ?2").bind(now, now - LIMITS.sessionIdleMs),

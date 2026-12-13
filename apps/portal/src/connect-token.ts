@@ -38,26 +38,37 @@ export async function parseKey(text: string | undefined): Promise<TokenKey | nul
   return { kid, key };
 }
 
-const aad = (orgId: string, kid: string) => utf8(`omnie-connect-token|v1|${orgId.toLowerCase()}|${kid}`);
+const aad = (orgId: string) => (kid: string) => `omnie-connect-token|v1|${orgId.toLowerCase()}|${kid}`;
 
-export async function seal(key: TokenKey, orgId: string, token: string): Promise<Sealed> {
+/** Seals `text` under `key`, with the additional data `context(kid)`: a row copied to another context or relabelled to another key
+ * fails to open. */
+export async function sealText(key: TokenKey, context: (kid: string) => string, text: string): Promise<Sealed> {
   const nonce = crypto.getRandomValues(new Uint8Array(12));
   const ct = new Uint8Array(
-    await crypto.subtle.encrypt({ name: "AES-GCM", iv: nonce, additionalData: aad(orgId, key.kid) }, key.key, utf8(token)),
+    await crypto.subtle.encrypt({ name: "AES-GCM", iv: nonce, additionalData: utf8(context(key.kid)) }, key.key, utf8(text)),
   );
   return { kid: key.kid, nonce, ct };
+}
+
+/** The text, or null where the row's kid names no key held, or it doesn't decrypt with the additional data `context(kid)`. */
+export async function openText(keys: readonly TokenKey[], context: (kid: string) => string, row: Sealed): Promise<string | null> {
+  const key = keys.find((k) => k.kid === row.kid);
+  if (!key || row.nonce.length !== 12) return null;
+  try {
+    const plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv: row.nonce, additionalData: utf8(context(row.kid)) }, key.key, row.ct);
+    return new TextDecoder("utf-8", { fatal: true, ignoreBOM: false }).decode(plain);
+  } catch {
+    return null;
+  }
+}
+
+export function seal(key: TokenKey, orgId: string, token: string): Promise<Sealed> {
+  return sealText(key, aad(orgId), token);
 }
 
 /** The token, or null where the row's kid names no key held, or it doesn't decrypt for this organization and kid, or what
  * decrypts isn't a token. */
 export async function open(keys: readonly TokenKey[], orgId: string, row: Sealed): Promise<string | null> {
-  const key = keys.find((k) => k.kid === row.kid);
-  if (!key || row.nonce.length !== 12) return null;
-  try {
-    const plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv: row.nonce, additionalData: aad(orgId, row.kid) }, key.key, row.ct);
-    const token = new TextDecoder("utf-8", { fatal: true, ignoreBOM: false }).decode(plain);
-    return TOKEN.test(token) ? token : null;
-  } catch {
-    return null;
-  }
+  const token = await openText(keys, aad(orgId), row);
+  return token !== null && TOKEN.test(token) ? token : null;
 }
