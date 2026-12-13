@@ -91,6 +91,20 @@ describe("the session's life", () => {
     expect(admin.client.sessionCookie).not.toBe(first);
     expect(await sessionCount()).toBe(1);
   });
+
+  it("deletes the one it replaces also when reading it just gave it a new ID (a rotation on the sign-in request itself)", async () => {
+    const { admin } = await world.organization("Alpha", "admin@alpha.test");
+    const start = await admin.client.post("/api/auth/options", {});
+    const response = await admin.auth.get(start.json.options);
+    // Flagged now (a role change elsewhere, say), so it is the verify request that rotates the session before signing in again.
+    await world.env.DB.prepare("UPDATE sessions SET rotate = 1").run();
+    const done = await admin.client.post("/api/auth/verify", { response });
+    expect(done.status).toBe(200);
+    expect(await sessionCount()).toBe(1);
+    // Two cookies were set (the rotation's, then the new session's); the browser keeps the last, which is the session that is left.
+    expect(done.setCookies.filter((c) => c.startsWith("__Host-omnie_session=")).length).toBe(2);
+    expect((await admin.client.get("/api/session")).status).toBe(200);
+  });
 });
 
 describe("the active organization", () => {
