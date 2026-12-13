@@ -22,25 +22,36 @@ The plan for ADR-0009's W7 deploy blocker 3 ("W3 status"), written before the co
 
 1. **The requirement first:** W4b's `microsoftRequirement` runs first. An `operator_recovery` answer makes no recovery and
    no consent rows, since the operator's procedure collects every organization's consent in writing.
-2. **One open recovery per person:** while one for the person is still usable or waiting, starting another is refused.
-   Starts are also within the existing 20 per organization per day.
+2. **One open recovery per person per starting organization:** while one this organization started for the person is
+   still usable or waiting, it starts no other.
+   - It is one `INSERT … WHERE NOT EXISTS` statement, so two starts at once make one.
+   - The slot is per organization, so no organization can hold another's, and the answer tells nothing about the person's
+     other memberships.
+   - Starts stay within the existing 20 per organization per day.
 3. **The recovery is made.** It needs consent if the person has any membership other than in the starting organization.
    Suspended memberships count too: a suspended organization still holds the person's credentials.
 
 ### Who consents
 
-- **Who:** an `organization-admin` of each other organization, with a sign-in under 5 minutes old, who is **not the person
-  being recovered**. The person can't consent to their own recovery, whatever roles they hold.
+- **Who:** an `organization-admin` of each other organization, admitted there now, with a sign-in under 5 minutes old, who
+  is **not the person being recovered**. The person can't consent to their own recovery, whatever roles they hold.
+- **An organization whose administrators can't be admitted** (each needs a Microsoft link, say) can't consent until one
+  is. Until then the recovery waits, and expires if nothing changes.
 - **A known weak separation:** one account may hold the starting organization's administrator role and another
   organization's. It may consent there, as that organization's administrator. That is legitimate, and noted here.
-- **`GET /api/organizations/:org/recovery-consents`** lists the recoveries waiting for this organization.
+- **`GET /api/organizations/:org/recovery-consents`** lists the recoveries waiting for this organization, never one about
+  the caller.
   - It shows the person (a member here, so already visible to these administrators), when it started and when it expires.
   - It does **not** name the starting organization: that would tell these administrators about the person's other
     membership.
 - **`POST /api/organizations/:org/recovery-consents/:id {decision: "consent" | "refuse"}`** records a decision.
-  - Every refusal of the request gets the same answer, 404 `not_found`: an unknown ID, another organization's, decided
-    already, expired, the caller not an administrator, or the caller being the person. A missing recent sign-in, for an
-    administrator of this organization deciding a recovery that waits for it, gets 403 `reauthentication_required`.
+  - **Eligibility first:** every refusal of eligibility gets the same answer, 404 `not_found`. That covers an unknown ID,
+    another organization's, decided already, expired, voided, the caller not an administrator here, and the caller being
+    the person (even with a stale sign-in).
+  - **Then the recent sign-in:** only an eligible administrator, deciding a recovery that waits for this organization,
+    can get 403 `reauthentication_required`. That administrator can list the recovery already, so this tells them
+    nothing new.
+  - **Limit:** decisions are limited to 100 per organization per day.
 - **Where "waiting" comes from:** the person's memberships as they are now. An organization is consented when its
   consent row names the membership's current `created_at`. So a membership removed and added again needs consent again,
   and one added during the wait needs it too. The decide route writes the row (an upsert). Listing writes nothing.
@@ -50,21 +61,32 @@ The plan for ADR-0009's W7 deploy blocker 3 ("W3 status"), written before the co
 - **One refusal voids the recovery:** it gets `voided_at`, a marker of its own, never `used_at`, so it is never logged as
   completed.
 - **The starting organization** sees only that the recovery was refused, not by which organization.
-- **Accepted, with its way out:** a refusing or silent organization keeps a person's recovery from completing. That is the
-  point of consent. The way out is outside the portal:
+- **A policy for the owner to sign off before W7:** a refusing or silent organization keeps a person's recovery from
+  completing, in every organization they belong to. That is what consent means here. The ways out are outside the portal:
   - the refusing organization removes the membership, after which a new recovery doesn't need it; or
-  - the operator's recovery, whose procedure asks every organization in writing. A refusal recorded in the portal stands
-    there too.
+  - the operator's recovery, whose procedure asks every organization in writing. The operator's script reads the
+    portal's refusals and makes no link for a person with a refusal in the last 72 hours.
+- **A new start after a refusal** is allowed, from the starting organization, and asks every organization again.
 - **Expiry:** 72 hours from the start, consent included. Until COMP-001 brings email, the other organizations' administrators
   learn of it only from the web build (a step of its own) or from the starting organization. A recovery that expires can
   be started again.
 
 ### Acceptance, atomically
 
-- **Before revoking anything,** the claim checks consent itself. It is one `UPDATE invitations SET used_at = … WHERE id = … AND
-  used_at IS NULL AND voided_at IS NULL AND expires_at > … AND NOT EXISTS (a current membership of the person, other than in
-  the starting organization, without a consent row for its current created_at)`, followed by the existing `changes()`
-  guard.
+- **Before revoking anything,** the claim checks consent itself, in one statement:
+
+  ```sql
+  UPDATE invitations SET used_at = …
+   WHERE id = … AND used_at IS NULL AND voided_at IS NULL AND expires_at > …
+     AND (by_operator = 1 OR NOT EXISTS (
+       a membership of the person with m.org_id <> invitations.org_id,
+       without a consent row for its current created_at))
+  ```
+
+  - The existing `changes()` guard follows it.
+  - The operator's recovery is exempt: its consent was collected outside the portal.
+  - The claim is the same in **every** completion path: the passkey acceptance (`auth.ts`) and the Microsoft one
+    (`microsoft.ts`).
 - **No race:** a refusal, or a new membership, landing between any earlier check and the claim makes the batch fail whole.
   Nothing is revoked.
 - **Before the claim:** both passkey steps and the Microsoft start answer 409 `consent_pending` while consent is missing.
@@ -81,6 +103,10 @@ The plan for ADR-0009's W7 deploy blocker 3 ("W3 status"), written before the co
   - `decided_by` is the user who decided, and `decided_at` when;
   - the primary key is `(invitation_id, org_id)`.
 - **`invitations.voided_at`:** the time a refusal voided the recovery.
+  - Everything that looks for a usable invitation also requires it to be NULL: `usable()` in `auth.ts`, and the operator
+    script's check for a live link.
+  - **A known edge:** a membership removed and added again in the same millisecond keeps its `created_at`, so an old
+    consent would still count. This is inferred, not tested, and accepted.
 - **Logged events:** `recovery_consent` and `recovery_refuse`, with the person's and organization's IDs and the result.
   Never a name or an email.
 
@@ -106,7 +132,12 @@ The plan for ADR-0009's W7 deploy blocker 3 ("W3 status"), written before the co
   - one removed no longer does;
   - one removed and added again needs consent again.
 - **A Microsoft recovery:** waits for consent too.
-- **A second recovery:** refused while one is open.
+- **A second recovery:** from the same organization, refused while one is open, also for two starts at once. From another
+  organization it is allowed, and answered no differently.
+- **The operator's recovery** of a person in several organizations completes without consent rows. A person with a portal
+  refusal in the last 72 hours gets no operator link.
+- **The decision limit** is reached at 100 per organization per day.
+- **A voided recovery** isn't usable anywhere.
 - **Expiry:** an expired recovery isn't listed and can't be decided.
 - **Deleting an organization:** cascades its consent rows.
 - **Logging:** no email or name is logged.
