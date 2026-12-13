@@ -40,7 +40,9 @@ question §4 leaves to W4, and names what only the owner can give.
     person's organization. The `tid` check is what limits it to onboarded tenants. Personal Microsoft accounts can't sign
     in.
   - **Accepting, linking and re-authenticating** use the organization's own tenant, `https://login.microsoftonline.com/<entra_tid>/v2.0`.
-  - **Every token redemption** goes to `/<tid>/oauth2/v2.0/token`, never to `organizations`.
+  - **A code** is redeemed at the authority it was issued by: `organizations` for a plain sign-in (the tenant isn't known until
+    the ID token is read), the organization's tenant otherwise. **A refresh token** is always redeemed at its own tenant,
+    `/<tid>/oauth2/v2.0/token`, never at `organizations`.
 - **Guests are excluded in W4.**
   - The ID token's optional claim `acct` must be `0` (a member of the tenant). A guest (`1`) is refused at every flow, and
     so is a token without `acct`.
@@ -56,6 +58,7 @@ question §4 leaves to W4, and names what only the owner can give.
   - The Worker signs a `private_key_jwt` client assertion with RS256 in WebCrypto, using the certificate's private key.
   - The assertion carries the header `x5t#S256`, `aud` set to the token endpoint of the tenant it is sent to, a random
     single-use `jti`, and an `exp` 5 minutes out.
+  - Whether Entra accepts an assertion whose `aud` is the `organizations` token endpoint is confirmed in W4d.
   - A client secret is the fallback only if the owner can't use a certificate.
   - Either is a Worker secret given through the secure prompt at deploy (W7), never in the repository.
 
@@ -114,14 +117,15 @@ question §4 leaves to W4, and names what only the owner can give.
 
 - **Sign in with Microsoft** (`POST /api/auth/microsoft/start`, then `GET /api/auth/microsoft/return`):
   - **The start** counts against the existing sign-in start limit (20 per truncated IP per 10 minutes). It sets the
-    pre-login cookie `__Host-omnie-oidc` (HttpOnly, Secure, SameSite=Lax, Path=/, 10 minutes), and answers the authorize
+    pre-login cookie `__Host-omnie_oidc` (HttpOnly, Secure, SameSite=Lax, Path=/, 10 minutes), and answers the authorize
     URL, which the page goes to.
   - A second start in another tab replaces the cookie, so the first tab's return fails and is started again.
   - **The return** is a top-level GET. It always answers a 303 to the sign-in page with a generic outcome, or to the
     return path. It never shows Microsoft's `error` or `error_description`.
   - **What the return checks, in order:**
     1. the cookie;
-    2. the `oidc_logins` row for `state`, consumed, whose cookie hash matches (then the cookie is cleared);
+    2. the `oidc_logins` row for `state`, consumed, whose cookie hash matches and that was started from the same truncated
+       address (then the cookie is cleared);
     3. the code, redeemed with the verifier and the client assertion;
     4. the ID token, as below.
   - **Only an existing link signs in.** An unknown `(tid, oid)` gets the same outcome as a failed passkey sign-in, and
