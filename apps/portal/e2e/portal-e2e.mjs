@@ -354,9 +354,11 @@ try {
   const plain = await browser.newContext({ ignoreHTTPSErrors: true });
   const plainPage = await plain.newPage();
   watch(plainPage, "plain");
+  // The page's own question to the Worker, and what it did with the answer (not a fixed wait: the button starts hidden).
+  const asked = plainPage.waitForResponse((r) => r.url().endsWith("/api/auth/methods"));
   await plainPage.goto(`${origin}/`);
-  const methods = await plainPage.evaluate(async () => (await fetch("/api/auth/methods")).json());
-  await plainPage.waitForTimeout(300);
+  const methods = await (await asked).json();
+  await plainPage.evaluate(() => new Promise((r) => requestAnimationFrame(() => r(null))));
   check(
     methods.microsoft === false && (await plainPage.locator("#microsoft-button").isHidden()),
     "without a Microsoft registration, the sign-in page offers passkeys only",
@@ -383,9 +385,19 @@ try {
     /Microsoft/.test(await ms.textContent("#message")) && !ms.url().includes("signin="),
     "a failed Microsoft sign-in is said in words, and the outcome leaves the address",
   );
+  // An address that only looks like Microsoft's is never gone to.
+  await ms.route("**/api/auth/microsoft/start", reply({ url: "https://login.microsoftonline.com.evil.test/x" }));
+  await ms.click("#microsoft-button");
+  await ms.waitForFunction(() => /Noget gik galt/.test(document.getElementById("message")?.textContent ?? ""), null, { timeout: 10_000 });
+  check(ms.url() === `${origin}/`, "an address that isn't Microsoft's own login is never gone to", ms.url());
+  await ms.unroute("**/api/auth/microsoft/start");
+  await ms.route("**/api/auth/microsoft/start", reply({ url: MS }));
   await ms.click("#microsoft-button");
   await ms.waitForURL(/login\.microsoftonline\.com/, { timeout: 10_000 });
   check(ms.url() === MS, "Log ind med Microsoft goes to the address the Worker answered");
+  await ms.goto(`${origin}/?link=failed`);
+  await ms.waitForSelector("#message:not([hidden])", { timeout: 10_000 });
+  check(/ikke forbundet/.test(await ms.textContent("#message")), "a failed link is said in words");
 
   // A person who must link first: their organizations, each with its button; a link that needs a fresh passkey sign-in says so.
   await ms.route(
@@ -405,15 +417,28 @@ try {
     `${linkButton} | ${linkMessage}`,
   );
 
+  // A failed Microsoft invitation is said as that, not as an unusable invitation.
+  await ms.goto(`${origin}/invite?microsoft=failed`);
+  await ms.waitForSelector("#message:not([hidden])", { timeout: 10_000 });
+  check(
+    /fortsætte med Microsoft/.test(await ms.textContent("#message")),
+    "a failed Microsoft invitation is said as that",
+    await ms.textContent("#message"),
+  );
+
   // An invitation into an organization that signs in with Microsoft: the passkey path's answer turns the page to Microsoft.
   await ms.route("**/api/invitations/accept/options", reply({ error: "microsoft_required", organization: "Alpha Byg" }, 409));
   await ms.route("**/api/invitations/accept/microsoft/start", reply({ url: MS }));
+  // A fresh load (from /invite, a new fragment alone wouldn't load the page again).
+  await ms.goto("about:blank");
   await ms.goto(`${origin}/invite#invented-token`);
   await ms.fill("#display-name", "Bo");
   await ms.click("#register-button");
   await ms.waitForSelector("#invite-microsoft:not([hidden])", { timeout: 10_000 });
   check(
-    (await ms.locator("#register-button").isHidden()) && /Alpha Byg/.test(await ms.textContent("#message")),
+    (await ms.locator("#register-button").isHidden()) &&
+      /Alpha Byg/.test(await ms.textContent("#message")) &&
+      (await ms.evaluate(() => document.activeElement?.id)) === "invite-microsoft",
     "an invitation that needs Microsoft offers it in place of a passkey, naming the organization",
   );
   await ms.click("#invite-microsoft");

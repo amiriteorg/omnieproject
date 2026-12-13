@@ -21,7 +21,8 @@ const TEXT = {
     "outcome.signin_failed": "Det lykkedes ikke at logge ind med Microsoft. Prøv igen, eller brug din adgangsnøgle.",
     "outcome.signin_limited": "For mange forsøg. Vent lidt, og prøv igen.",
     "outcome.link_failed": "Din Microsoft-konto blev ikke forbundet. Brug kontoen fra din organisation, og prøv igen.",
-    "outcome.invite_failed": "Det lykkedes ikke med Microsoft. Åbn invitationslinket igen, og brug kontoen fra organisationen.",
+    "outcome.invite_failed":
+      "Det lykkedes ikke at fortsætte med Microsoft. Åbn invitationslinket igen, og brug kontoen fra organisationen.",
     "invite.title": "Opret din adgangsnøgle",
     "invite.lead": "Din administrator har inviteret dig. Skriv dit navn, og opret en adgangsnøgle på denne enhed.",
     "invite.name": "Dit navn",
@@ -36,7 +37,8 @@ const TEXT = {
     "error.reauthentication_required": "Log ind igen for at fortsætte.",
     "error.generic": "Noget gik galt. Prøv igen.",
     "error.operator_recovery": "Kontoen kan ikke gendannes herfra. Kontakt Omnie, så hjælper vi dig.",
-    "error.not_configured": "Log ind med Microsoft er ikke slået til.",
+    "error.not_configured": "Login med Microsoft er ikke slået til.",
+    "error.display_name_required": "Skriv dit navn først.",
   },
   en: {
     "signin.title": "Sign in",
@@ -51,11 +53,11 @@ const TEXT = {
     "link.reauth": "Sign in with your passkey again first, then connect within 5 minutes.",
     "link.already": "Your Microsoft account is connected already. Sign in with Microsoft.",
     "invite.microsoft": "Continue with Microsoft",
-    "invite.microsoft_required": "{org} signs in with Microsoft. Enter your name, and continue with your Microsoft account.",
+    "invite.microsoft_required": "{org} signs in with Microsoft. Enter your name and continue with your Microsoft account.",
     "outcome.signin_failed": "Signing in with Microsoft didn't work. Try again, or use your passkey.",
     "outcome.signin_limited": "Too many attempts. Wait a little, then try again.",
-    "outcome.link_failed": "Your Microsoft account wasn't connected. Use your organization's account, and try again.",
-    "outcome.invite_failed": "That didn't work with Microsoft. Open the invitation link again, and use the organization's account.",
+    "outcome.link_failed": "Your Microsoft account wasn't connected. Use your organization's account and try again.",
+    "outcome.invite_failed": "Continuing with Microsoft didn't work. Open the invitation link again and use the organization's account.",
     "invite.title": "Create your passkey",
     "invite.lead": "Your administrator has invited you. Enter your name and create a passkey on this device.",
     "invite.name": "Your name",
@@ -71,13 +73,15 @@ const TEXT = {
     "error.generic": "Something went wrong. Try again.",
     "error.operator_recovery": "The account can't be recovered from here. Contact Omnie, and we'll help you.",
     "error.not_configured": "Signing in with Microsoft isn't turned on.",
+    "error.display_name_required": "Enter your name first.",
   },
 } as const;
 
 type Key = keyof (typeof TEXT)["da"];
 const lang: "da" | "en" = navigator.language.toLowerCase().startsWith("en") ? "en" : "da";
+// Replaced by function, so a "$&" in an organization's name is shown as written.
 const t = (key: Key, seconds?: number, org?: string): string =>
-  TEXT[lang][key].replace("{seconds}", String(seconds ?? "")).replace("{org}", org ?? "");
+  TEXT[lang][key].replace("{seconds}", () => String(seconds ?? "")).replace("{org}", () => org ?? "");
 
 document.documentElement.lang = lang;
 for (const el of document.querySelectorAll<HTMLElement>("[data-i18n]")) el.textContent = t(el.dataset.i18n as Key);
@@ -113,6 +117,7 @@ function explain(data: ApiError, fallback: Key): string {
   if (data.error === "reauthentication_required") return t("error.reauthentication_required");
   if (data.error === "operator_recovery") return t("error.operator_recovery");
   if (data.error === "not_configured") return t("error.not_configured");
+  if (data.error === "display_name_required") return t("error.display_name_required");
   return t(fallback);
 }
 
@@ -160,44 +165,65 @@ async function accept(
   }
 }
 
-/** Goes to Microsoft's page, at the address the Worker answered (always Microsoft's own login origin). */
-function toMicrosoft(url: unknown): void {
-  if (typeof url === "string" && url.startsWith("https://login.microsoftonline.com/")) location.assign(url);
-  else say(t("error.generic"));
+/** Set once the page is on its way to Microsoft, or while a Microsoft request is out: a second press or Enter sends nothing more. */
+let busy = false;
+
+/** Goes to Microsoft's page, at the address the Worker answered (always Microsoft's own login origin). False if it isn't one. */
+function toMicrosoft(url: unknown): boolean {
+  if (typeof url === "string" && url.startsWith("https://login.microsoftonline.com/")) {
+    location.assign(url);
+    return true;
+  }
+  say(t("error.generic"));
+  return false;
 }
 
-async function microsoftSignIn(button: HTMLButtonElement): Promise<void> {
+/** Runs one Microsoft request at a time. The button stays disabled once the page is leaving for Microsoft. */
+async function once(button: HTMLButtonElement, request: () => Promise<boolean>): Promise<void> {
+  if (busy) return;
+  busy = true;
   button.disabled = true;
   if (message) message.hidden = true;
+  let leaving = false;
   try {
-    const start = await post("/api/auth/microsoft/start", {});
-    if (!start.ok) return say(explain(start.data, "error.generic"));
-    toMicrosoft(start.data.url);
+    leaving = await request();
   } catch {
     say(t("error.generic"));
   } finally {
-    button.disabled = false;
+    if (!leaving) {
+      busy = false;
+      button.disabled = false;
+    }
   }
 }
 
-async function microsoftAccept(form: HTMLFormElement, button: HTMLButtonElement, token: string): Promise<void> {
-  button.disabled = true;
-  if (message) message.hidden = true;
-  try {
+function microsoftSignIn(button: HTMLButtonElement): Promise<void> {
+  return once(button, async () => {
+    const start = await post("/api/auth/microsoft/start", {});
+    if (!start.ok) {
+      say(explain(start.data, "error.generic"));
+      return false;
+    }
+    return toMicrosoft(start.data.url);
+  });
+}
+
+function microsoftAccept(form: HTMLFormElement, button: HTMLButtonElement, token: string): Promise<void> {
+  return once(button, async () => {
     const name = (form.elements.namedItem("display-name") as HTMLInputElement).value;
     const start = await post("/api/invitations/accept/microsoft/start", { token, displayName: name });
-    if (!start.ok) return say(explain(start.data, "error.generic"));
-    toMicrosoft(start.data.url);
-  } catch {
-    say(t("error.generic"));
-  } finally {
-    button.disabled = false;
-  }
+    if (!start.ok) {
+      say(explain(start.data, "error.generic"));
+      return false;
+    }
+    return toMicrosoft(start.data.url);
+  });
 }
 
-/** The outcome a Microsoft return sent the person back with, said in words. */
-function sayOutcome(): void {
-  const query = new URLSearchParams(location.search);
+/** The outcome a Microsoft return sent the person back with (`search`, read before anything changes the address), said in words.
+ * True if there was one. */
+function sayOutcome(search: string): boolean {
+  const query = new URLSearchParams(search);
   const keys: [string, string, Key][] = [
     ["signin", "failed", "outcome.signin_failed"],
     ["signin", "limited", "outcome.signin_limited"],
@@ -206,10 +232,11 @@ function sayOutcome(): void {
   ];
   const found = keys.find(([name, value]) => query.get(name) === value);
   if (found) say(t(found[2]));
-  if (location.search) history.replaceState(null, "", location.pathname);
+  return found !== undefined;
 }
 
-/** A person signed in who must link with Microsoft before any organization admits them: one button per organization waiting. */
+/** A person signed in who must link with Microsoft before any organization admits them: one button per organization waiting, in
+ * place of the sign-in buttons. */
 async function offerLink(): Promise<void> {
   const session = await fetch("/api/session", { credentials: "same-origin", cache: "no-store" }).catch(() => null);
   if (!session?.ok) return;
@@ -224,21 +251,21 @@ async function offerLink(): Promise<void> {
     button.type = "button";
     button.textContent = t("link.button", undefined, org.name);
     button.addEventListener("click", () => {
-      button.disabled = true;
-      void post("/api/auth/microsoft/link/start", { organizationId: org.id })
-        .then((start) => {
-          if (start.ok) return toMicrosoft(start.data.url);
-          if (start.data.error === "reauthentication_required") return say(t("link.reauth"));
-          if (start.data.error === "already_linked") return say(t("link.already"));
-          say(explain(start.data, "error.generic"));
-        })
-        .catch(() => say(t("error.generic")))
-        .finally(() => {
-          button.disabled = false;
-        });
+      void once(button, async () => {
+        const start = await post("/api/auth/microsoft/link/start", { organizationId: org.id });
+        if (start.ok) return toMicrosoft(start.data.url);
+        if (start.data.error === "reauthentication_required") say(t("link.reauth"));
+        else if (start.data.error === "already_linked") say(t("link.already"));
+        else say(explain(start.data, "error.generic"));
+        return false;
+      });
     });
     item.append(button);
     list.append(item);
+  }
+  for (const id of ["signin-button", "microsoft-button", "signin-lead", "signin-note"]) {
+    const el = document.getElementById(id);
+    if (el) el.hidden = true;
   }
   section.hidden = false;
   document.getElementById("signout-button")?.addEventListener("click", () => {
@@ -253,6 +280,9 @@ async function microsoftOffered(): Promise<boolean> {
   return data.microsoft === true;
 }
 
+// The query a Microsoft return came back with, read before anything changes the address, then taken out of it.
+const search = location.search;
+
 if (document.body.dataset.mode === "invite") {
   // The token is in the fragment, which is never sent to a server. It is read once and taken out of the address and the history.
   const token = decodeURIComponent(location.hash.slice(1));
@@ -261,14 +291,17 @@ if (document.body.dataset.mode === "invite") {
   const button = document.getElementById("register-button") as HTMLButtonElement | null;
   const microsoft = document.getElementById("invite-microsoft") as HTMLButtonElement | null;
   if (!form || !button || !microsoft) throw new Error("invite page without its form");
-  sayOutcome();
-  if (!window.PublicKeyCredential) say(t("error.unsupported"));
-  if (!token && !location.search) say(t("error.invitation_unavailable"));
+  const outcome = sayOutcome(search);
+  if (!outcome && !window.PublicKeyCredential) say(t("error.unsupported"));
+  if (!outcome && !token) say(t("error.invitation_unavailable"));
+  // An organization that signs in with Microsoft (or a recovery of a person linked with it) answers so to the passkey path: the page
+  // then offers Microsoft in its place. Both buttons submit the form, so the name is checked either way.
   let useMicrosoft = false;
   const offerMicrosoft = (organization: string) => {
     useMicrosoft = true;
     button.hidden = true;
     microsoft.hidden = false;
+    microsoft.focus();
     say(t("invite.microsoft_required", undefined, organization));
   };
   form.addEventListener("submit", (event) => {
@@ -277,15 +310,13 @@ if (document.body.dataset.mode === "invite") {
     if (useMicrosoft) void microsoftAccept(form, microsoft, token);
     else void accept(form, button, token, offerMicrosoft);
   });
-  microsoft.addEventListener("click", () => {
-    if (token) void microsoftAccept(form, microsoft, token);
-  });
 } else {
   const button = document.getElementById("signin-button") as HTMLButtonElement | null;
   const microsoft = document.getElementById("microsoft-button") as HTMLButtonElement | null;
   if (!button || !microsoft) throw new Error("sign-in page without its buttons");
-  sayOutcome();
-  if (!window.PublicKeyCredential) say(t("error.unsupported"));
+  const outcome = sayOutcome(search);
+  if (search) history.replaceState(null, "", location.pathname);
+  if (!outcome && !window.PublicKeyCredential) say(t("error.unsupported"));
   button.addEventListener("click", () => void signIn(button));
   microsoft.addEventListener("click", () => void microsoftSignIn(microsoft));
   void microsoftOffered().then((offered) => {
