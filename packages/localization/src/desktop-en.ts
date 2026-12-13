@@ -1179,15 +1179,18 @@ const EN = {
     moveTo: "Move them to {now}",
     moveToOne: "Move it to {now}",
     renumberedCopied:
-      "The commitments under the earlier number {before} are already moved to {now} and counted there; they are just still under {before} too.",
-    removeOld: "Remove them under {before}",
-    removeOldOne: "Remove it under {before}",
+      "The commitments under the earlier number {before} have already been moved to {now} and are counted there; they are just still under {before} too.",
+    renumberedCopiedOne:
+      "The commitment under the earlier number {before} has already been moved to {now} and is counted there; it is just still under {before} too.",
+    removeOld: "Remove them from {before}",
+    removeOldOne: "Remove it from {before}",
     renumberedBanner:
       "{count} commitments for {amount} in all are kept under {before}, the earlier number of project {now}, and aren't counted in its forecast.",
     renumberedBannerOne:
       "1 commitment for {amount} is kept under {before}, the earlier number of project {now}, and isn't counted in its forecast.",
     toProject: "Go to project {now}",
     moved: "The commitments have been moved from {before} to {now}.",
+    movedOne: "The commitment has been moved from {before} to {now}.",
     orphansRemoveHint: "Remove them only if the project is done with.",
     orphanProject: "{project}: {amount} in all ({count})",
     orphanWhy: {

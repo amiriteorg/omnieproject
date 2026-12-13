@@ -1172,14 +1172,17 @@ export const desktopDa: DesktopUi = {
     moveToOne: "Flyt den til {now}",
     renumberedCopied:
       "Disponeringerne under det tidligere nummer {before} er allerede flyttet til {now} og regnes med dér; de står bare stadig også under {before}.",
-    removeOld: "Fjern dem under {before}",
-    removeOldOne: "Fjern den under {before}",
+    renumberedCopiedOne:
+      "Disponeringen under det tidligere nummer {before} er allerede flyttet til {now} og regnes med dér; den står bare stadig også under {before}.",
+    removeOld: "Fjern dem fra {before}",
+    removeOldOne: "Fjern den fra {before}",
     renumberedBanner:
       "{count} disponeringer på i alt {amount} står under {before}, det tidligere nummer for projekt {now}, og regnes ikke med i dets prognose.",
     renumberedBannerOne:
       "1 disponering på {amount} står under {before}, det tidligere nummer for projekt {now}, og regnes ikke med i dets prognose.",
     toProject: "Gå til projekt {now}",
     moved: "Disponeringerne er flyttet fra {before} til {now}.",
+    movedOne: "Disponeringen er flyttet fra {before} til {now}.",
     orphansRemoveHint: "Fjern dem kun, hvis projektet er afsluttet.",
     orphanProject: "{project}: {amount} i alt ({count})",
     orphanWhy: {

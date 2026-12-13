@@ -70,7 +70,10 @@ function RenumberedAction({
       disabled={committing.busy}
       onClick={() =>
         void moveCommitments(committing, from, to).then((code) =>
-          done(code ? errorText(t, code) : fill(t.commitments.moved, { before, now }), code === null),
+          done(
+            code ? errorText(t, code) : fill(count === 1 ? t.commitments.movedOne : t.commitments.moved, { before, now }),
+            code === null,
+          ),
         )
       }
     >
@@ -168,7 +171,10 @@ export function CommitmentsPanel({ t, lang, row, committing }: { t: DesktopUi; l
               <div key={before} className="commitments-renumbered banner warning mx-5 mt-3 grid gap-2" role="status">
                 <p className="m-0">
                   {moveState(committing.projects, before, row.key) === "copied"
-                    ? fill(t.commitments.renumberedCopied, { before: number, now: row.key.slice(5) })
+                    ? fill(kept.length === 1 ? t.commitments.renumberedCopiedOne : t.commitments.renumberedCopied, {
+                        before: number,
+                        now: row.key.slice(5),
+                      })
                     : fill(kept.length === 1 ? t.commitments.renumberedNoticeOne : t.commitments.renumberedNotice, {
                         count: kept.length,
                         amount,
@@ -558,7 +564,16 @@ export function OrphanCommitments({
                     )}
                   </span>
                   {/* Removal is offered only where the project is known to be gone; otherwise why it isn't known. */}
-                  {why !== null ? (
+                  {/* After a move whose second save failed, the copies are counted under the project's number now: said so,
+                      rather than that they aren't counted. */}
+                  {why === "renumbered" && now !== undefined && moveState(committing.projects, key, `plan:${now}`) === "copied" ? (
+                    <span className="orphan-commitments-why text-ink-3">
+                      {fill(count === 1 ? t.commitments.renumberedCopiedOne : t.commitments.renumberedCopied, {
+                        before: project,
+                        now,
+                      })}
+                    </span>
+                  ) : why !== null ? (
                     <span className="orphan-commitments-why text-ink-3">
                       {fill(t.commitments.orphanWhy[why], { file: file ?? "", now: now ?? "" })}
                     </span>

@@ -643,14 +643,16 @@ const one = (id, description, amount, line = null, month = null) => ({ id, descr
     window.__failSave = window.__saves.length + 2;
   });
   await pg.locator(".commitments-renumbered").getByRole("button", { name: "Flyt den til 38" }).click();
-  await pg.locator(".commitments-renumbered").getByRole("button", { name: "Fjern den under 038" }).waitFor();
+  await pg.locator(".commitments-renumbered").getByRole("button", { name: "Fjern den fra 038" }).waitFor();
   const halfway = flat(await pg.locator(".commitments-renumbered").innerText());
   check(
     "a move whose second save failed says the copy is made and counted, and offers only taking it from the earlier number",
-    halfway.includes("er allerede flyttet til 38 og regnes med dér") && (await pg.locator(".commitments-renumbered-banner").count()) === 0,
+    halfway.includes(
+      "Disponeringen under det tidligere nummer 038 er allerede flyttet til 38 og regnes med dér; den står bare stadig også under 038.",
+    ) && (await pg.locator(".commitments-renumbered-banner").count()) === 0,
     halfway,
   );
-  await pg.locator(".commitments-renumbered").getByRole("button", { name: "Fjern den under 038" }).click();
+  await pg.locator(".commitments-renumbered").getByRole("button", { name: "Fjern den fra 038" }).click();
   await pg.locator(".commitments-renumbered").waitFor({ state: "detached" });
   const kept = await pg.evaluate(() => window.__kept.projects);
   check(
@@ -667,7 +669,7 @@ const one = (id, description, amount, line = null, month = null) => ({ id, descr
   check(
     "and counted: Hvor ender vi? says what they add",
     (await ending(pg)).includes("Åbne disponeringer hæver den forventede omkostning med 47.795,00 kr.") &&
-      (await panel(pg)).includes("Disponeringerne er flyttet fra 038 til 38."),
+      (await panel(pg)).includes("Disponeringen er flyttet fra 038 til 38."),
     await ending(pg),
   );
   await pg.close();
@@ -697,6 +699,36 @@ const one = (id, description, amount, line = null, month = null) => ({ id, descr
   check(
     "and both are under 38 once",
     await pg.evaluate(() => window.__kept.projects["plan:38"]?.length === 2 && !("plan:038" in window.__kept.projects)),
+  );
+  await pg.close();
+}
+
+{
+  // The fifth review of #47: after a move whose second save failed, Indstillinger says the copies are counted under 38 and
+  // offers only taking them from 038, not that they aren't counted.
+  const renumbered = structuredClone(portfolio);
+  const r = renumbered.projects.find((x) => x.number === "038");
+  r.number = "38";
+  r.key = "plan:38";
+  r.plan.number = "38";
+  const halfway = {
+    revision: 3,
+    projects: {
+      "plan:038": [one("c1", "Kran", "50000"), one("c2", "Glas", "1000")],
+      "plan:38": [one("c1-m", "Kran", "50000"), one("c2-m", "Glas", "1000")],
+    },
+  };
+  const pg = await open("da", halfway, renumbered);
+  await pg.getByRole("button", { name: "Indstillinger" }).first().click();
+  const section = pg.locator(".orphan-commitments");
+  await section.waitFor();
+  const said = flat(await section.innerText());
+  check(
+    "after a half-finished move, Indstillinger says they are counted under 38 and offers taking them from 038",
+    said.includes("Disponeringerne under det tidligere nummer 038 er allerede flyttet til 38 og regnes med dér") &&
+      !said.includes("regnes ikke med, før de flyttes") &&
+      (await section.getByRole("button", { name: "Fjern dem fra 038" }).count()) === 1,
+    said,
   );
   await pg.close();
 }
