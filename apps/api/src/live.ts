@@ -1,4 +1,4 @@
-import { mkdir, readFile, rename, stat, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, isAbsolute, join } from "node:path";
 import { ConnectClient, type FetchLike } from "@omnie/connect-client";
@@ -131,7 +131,10 @@ export class FileLinks implements LiveLinks {
       };
       await mkdir(dirname(this.#path), { recursive: true, mode: 0o700 });
       const tmp = `${this.#path}.${process.pid}.tmp`;
-      await writeFile(tmp, `${JSON.stringify(body, null, 2)}\n`, { mode: 0o600 });
+      // Whatever an earlier run left at the temporary path goes first, and the file is made new ("wx"): `mode` applies
+      // only to a file created, so a leftover with looser permissions, or a link, is never written through.
+      await rm(tmp, { force: true });
+      await writeFile(tmp, `${JSON.stringify(body, null, 2)}\n`, { mode: 0o600, flag: "wx" });
       await rename(tmp, this.#path);
       this.#links = next;
       this.#declined = declined;

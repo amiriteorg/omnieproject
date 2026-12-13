@@ -76,16 +76,20 @@ impl Settings {
 #[cfg(unix)]
 pub(crate) fn write_private(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     use std::io::Write;
-    use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+    use std::os::unix::fs::OpenOptionsExt;
+    // Whatever is at the path goes first, and the file is made new (`create_new`): a link left there is never
+    // followed, nor a file with looser permissions, other ACLs, or a reader holding it open reused. Every save of
+    // these files is serialized (a lock per file, or a name with the process's ID), so none removes another's.
+    match fs::remove_file(path) {
+        Ok(()) => {}
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+        Err(error) => return Err(error),
+    }
     let mut file = fs::OpenOptions::new()
         .write(true)
-        .create(true)
-        .truncate(true)
+        .create_new(true)
         .mode(0o600)
         .open(path)?;
-    // `mode` applies only when the file is created: one left at the path with looser permissions is made private
-    // too, on the open file itself, before anything is written to it.
-    file.set_permissions(fs::Permissions::from_mode(0o600))?;
     file.write_all(bytes)?;
     file.sync_all()
 }
@@ -247,6 +251,32 @@ mod tests {
         write_private(&path, b"new").unwrap();
         assert_eq!(fs::metadata(&path).unwrap().permissions().mode() & 0o777, 0o600);
         assert_eq!(fs::read(&path).unwrap(), b"new");
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    // A link left at the path is replaced, never followed: the file it points at is untouched, and a reader that
+    // opened the old file before keeps the old file, not the new contents.
+    #[cfg(unix)]
+    #[test]
+    fn a_link_or_an_open_file_at_the_path_never_gets_the_new_contents() {
+        use std::io::Read;
+        use std::os::unix::fs::PermissionsExt;
+        let dir = std::env::temp_dir().join(format!("omnie-write-private-link-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let elsewhere = dir.join("elsewhere");
+        fs::write(&elsewhere, b"theirs").unwrap();
+        let path = dir.join("record.json.tmp");
+        std::os::unix::fs::symlink(&elsewhere, &path).unwrap();
+        write_private(&path, b"new").unwrap();
+        assert_eq!(fs::read(&elsewhere).unwrap(), b"theirs");
+        assert!(!fs::symlink_metadata(&path).unwrap().file_type().is_symlink());
+        assert_eq!(fs::metadata(&path).unwrap().permissions().mode() & 0o777, 0o600);
+        let mut early = fs::File::open(&path).unwrap();
+        write_private(&path, b"newer").unwrap();
+        let mut seen = String::new();
+        early.read_to_string(&mut seen).unwrap();
+        assert_eq!(seen, "new");
+        assert_eq!(fs::read(&path).unwrap(), b"newer");
         fs::remove_dir_all(&dir).unwrap();
     }
 }

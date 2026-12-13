@@ -1,4 +1,4 @@
-import { chmod, mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, readFile, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ConnectClient, type FetchLike } from "@omnie/connect-client";
@@ -409,6 +409,26 @@ describe("live configuration on this machine", () => {
     await expect(links.set("../x", null)).rejects.toThrow();
     await links.set("900", null);
     expect([...(await FileLinks.open(path)).all()]).toEqual([["801", { connectionId: CONNECTION, sourceProjectId: "3" }]]);
+  });
+
+  it("never writes through what an earlier run left at its temporary path", async () => {
+    const dir = await tempFolder("omnie-links-left-");
+    const path = join(dir, "live-links.json");
+    const tmp = `${path}.${process.pid}.tmp`;
+    // A file with looser permissions: the pairings are written to a new file, only its owner's.
+    await writeFile(tmp, "old", { mode: 0o644 });
+    await chmod(tmp, 0o644);
+    const links = await FileLinks.open(path);
+    await links.set("726", { connectionId: CONNECTION, sourceProjectId: "3" });
+    expect(((await stat(path)).mode & 0o777).toString(8)).toBe("600");
+    // A link to another file: replaced, never followed, so the file it points at is untouched.
+    const elsewhere = join(dir, "elsewhere");
+    await writeFile(elsewhere, "theirs");
+    await symlink(elsewhere, tmp);
+    await links.set("801", { connectionId: CONNECTION, sourceProjectId: "4" });
+    expect(await readFile(elsewhere, "utf8")).toBe("theirs");
+    expect(((await stat(path)).mode & 0o777).toString(8)).toBe("600");
+    expect([...(await FileLinks.open(path)).all()].map(([n]) => n)).toEqual(["726", "801"]);
   });
 
   it("refuses a pairing file it can't read rather than starting over silently", async () => {
