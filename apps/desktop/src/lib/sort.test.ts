@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Figure, ProjectRow, Status } from "./ipc.ts";
-import { compareAmounts, DEFAULT_SORT, nextSort, parseSort, scaled, sortRows, used } from "./sort.ts";
+import { BY_NUMBER, compareAmounts, DEFAULT_SORT, nextSort, parseSort, scaled, sortRows, used } from "./sort.ts";
 
 const known = (amount: string): Figure => ({ state: "known", amount, source: "budgetark" });
 const missing: Figure = { state: "missing", reason: "not-read" };
@@ -51,7 +51,7 @@ describe("sortRows", () => {
   const d = row("3", { name: "Valby", status: "economic-not-read" });
 
   it("by number, as numbers", () => {
-    expect(numbers(sortRows([b, a, d, c], DEFAULT_SORT))).toEqual(["1", "2", "3", "10"]);
+    expect(numbers(sortRows([b, a, d, c], BY_NUMBER))).toEqual(["1", "2", "3", "10"]);
   });
 
   it("by name, in Danish order (Ø after B)", () => {
@@ -74,13 +74,13 @@ describe("sortRows", () => {
   it("orders two projects with the same number by their keys, whatever the input order", () => {
     const one = { ...row("47"), key: "economic:a/47" } as ProjectRow;
     const two = { ...row("47"), key: "economic:b/47" } as ProjectRow;
-    expect(sortRows([two, one], DEFAULT_SORT).map((r) => r.key)).toEqual(["economic:a/47", "economic:b/47"]);
+    expect(sortRows([two, one], BY_NUMBER).map((r) => r.key)).toEqual(["economic:a/47", "economic:b/47"]);
   });
 
   it("orders numbers the collator holds equal the same way whatever the input order", () => {
     const x = row("036");
     const y = row("36");
-    expect(numbers(sortRows([x, y], DEFAULT_SORT))).toEqual(numbers(sortRows([y, x], DEFAULT_SORT)));
+    expect(numbers(sortRows([x, y], BY_NUMBER))).toEqual(numbers(sortRows([y, x], BY_NUMBER)));
   });
 
   it("by revenue, missing last either way, ties by number", () => {
@@ -89,20 +89,27 @@ describe("sortRows", () => {
     expect(numbers(sortRows([a, b, c, d, e], { key: "revenue", descending: false }))).toEqual(["2", "4", "10", "1", "3"]);
   });
 
+  it("opens by status, the worst first, by number within each", () => {
+    const e = row("4", { status: "over-budget" });
+    expect(DEFAULT_SORT).toEqual({ key: "status", descending: false });
+    expect(numbers(sortRows([a, e, b, c, d], DEFAULT_SORT))).toEqual(["4", "10", "1", "3", "2"]);
+  });
+
   it("by status, the worst first", () => {
     expect(numbers(sortRows([a, b, c, d], { key: "status", descending: false }))).toEqual(["10", "1", "3", "2"]);
   });
 
   it("leaves the rows it was given alone", () => {
     const rows = [b, a];
-    sortRows(rows, DEFAULT_SORT);
+    sortRows(rows, BY_NUMBER);
     expect(numbers(rows)).toEqual(["10", "2"]);
   });
 });
 
 describe("choosing a sort", () => {
   it("turns the same column round, and starts another the way it reads best", () => {
-    expect(nextSort(DEFAULT_SORT, "number")).toEqual({ key: "number", descending: true });
+    expect(nextSort(BY_NUMBER, "number")).toEqual({ key: "number", descending: true });
+    expect(nextSort(DEFAULT_SORT, "status")).toEqual({ key: "status", descending: true });
     expect(nextSort(DEFAULT_SORT, "used")).toEqual({ key: "used", descending: true });
     expect(nextSort({ key: "used", descending: true }, "status")).toEqual({ key: "status", descending: false });
   });

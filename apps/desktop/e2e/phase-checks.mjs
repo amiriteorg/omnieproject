@@ -230,7 +230,8 @@ async function choose(pg, trigger, name) {
   await choose(pg, trigger, "Ingen fase");
   check(
     "Ingen fase shows the projects with none set",
-    JSON.stringify(await numbersShown(pg)) === '["038","041","044","045","47"]',
+    // In the list's order: by status, the worst first.
+    JSON.stringify(await numbersShown(pg)) === '["041","045","47","044","038"]',
     (await numbersShown(pg)).join(),
   );
   await pg.getByRole("button", { name: "Eksportér" }).click();

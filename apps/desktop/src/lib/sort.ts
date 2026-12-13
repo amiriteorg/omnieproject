@@ -11,7 +11,11 @@ export interface Sort {
   readonly descending: boolean;
 }
 
-export const DEFAULT_SORT: Sort = { key: "number", descending: false };
+/** The list opens with the projects that need attention first: over budget, then what needs fixing, then what can't be read, and on
+ * track last; by number within each (the owner's decision of 2026-12-13, from the usability critique). A sort chosen is remembered. */
+export const DEFAULT_SORT: Sort = { key: "status", descending: false };
+/** By project number, as numbers. */
+export const BY_NUMBER: Sort = { key: "number", descending: false };
 
 /** Which way a column runs when first chosen: the most interesting end first. */
 export const FIRST_DIRECTION: Readonly<Record<SortKey, boolean>> = {
