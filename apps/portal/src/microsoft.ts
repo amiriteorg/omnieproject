@@ -1,15 +1,19 @@
-import { parseKey, sealText, type TokenKey } from "./connect-token.ts";
+import { admissionOf } from "./admission.ts";
+import { parseKey, type Sealed, sealText, type TokenKey } from "./connect-token.ts";
 import { LIMITS } from "./constants.ts";
-import { badRequest, type Ctx, readJson, tooMany } from "./ctx.ts";
+import { badRequest, type Ctx, forbidden, readJson, tooMany, unauthorized } from "./ctx.ts";
 import { hit, peekLimit, sweep } from "./limits.ts";
 import { log } from "./log.ts";
 import { authorizeUrl, microsoftConfig, ORGANIZATIONS, pkce, redeemCode, verifyIdToken } from "./oidc.ts";
-import { newSessionStatement, presentedSessionId } from "./session.ts";
-import { json, parseCookies, randomToken, sha256Hex } from "./util.ts";
+import { newSessionStatement, presentedSessionId, sessionCookie } from "./session.ts";
+import { isOrgId, json, parseCookies, randomToken, sha256Hex } from "./util.ts";
 
-// Signing in with Microsoft (W4a, docs/plans/w4-microsoft-signin.md): the start, which answers Microsoft's authorize URL and sets
-// the pre-login cookie, and the return, a top-level GET that always answers a 303. Only an identity already linked to a portal user
-// signs in; nothing is created from a Microsoft sign-in here, and no account is ever matched by email.
+// Microsoft (Entra ID) in the portal (W4, docs/plans/w4-microsoft-signin.md).
+// - W4a: signing in. Only an identity already linked to a portal user signs in; nothing is created from a Microsoft sign-in, and no
+//   account is ever matched by email.
+// - W4b: linking. A signed-in person (under 5 minutes) links their identity in the tenant of an Entra-bound organization they belong
+//   to; that is what admits them there (admission.ts).
+// Each starts with a login (a row and the pre-login cookie) and ends at the one return, a top-level GET that always answers a 303.
 
 export const PRE_LOGIN_COOKIE = "__Host-omnie_oidc";
 const LOGIN_MS = 10 * 60 * 1000;
@@ -28,14 +32,10 @@ async function refreshKey(ctx: Ctx): Promise<TokenKey | null> {
   return parseKey(ctx.env.MS_TOKEN_KEY);
 }
 
-/** POST /api/auth/microsoft/start {returnTo?}: a plain sign-in with Microsoft. It counts against the sign-in start limit, and is
- * refused from a /24 over its failed-ceremony caps, as a passkey start is. */
-export async function microsoftStart(ctx: Ctx): Promise<Response> {
+/** The start limits a passkey start has: refused from a /24 over its failed-ceremony caps, and 20 starts per address per 10 minutes
+ * (shared with passkeys). */
+async function startLimited(ctx: Ctx, event: string): Promise<Response | null> {
   const { env, deps } = ctx;
-  const body = await readJson(ctx.request);
-  if (!body) return badRequest();
-  const config = await microsoftConfig(env);
-  if (!config || !(await refreshKey(ctx))) return json({ error: "not_configured" }, 503);
   const now = deps.now();
   const cap = LIMITS.failedCeremoniesPerIp;
   const unknown = LIMITS.unknownCeremoniesPerIp;
@@ -44,29 +44,123 @@ export async function microsoftStart(ctx: Ctx): Promise<Response> {
     await peekLimit(env.DB, `fail-unknown-cap:${ctx.ip}`, unknown.limit, unknown.windowMs, now),
   );
   if (capped > 0) {
-    log(deps, "ms_signin_start", { result: "limited", ip: ctx.ip });
+    log(deps, event, { result: "limited", ip: ctx.ip });
     return tooMany(capped);
   }
   const starts = await hit(env.DB, `signin-ip:${ctx.ip}`, LIMITS.signinStartsPerIp.limit, LIMITS.signinStartsPerIp.windowMs, now);
   if (!starts.allowed) {
-    log(deps, "ms_signin_start", { result: "limited", ip: ctx.ip });
+    log(deps, event, { result: "limited", ip: ctx.ip });
     return tooMany(starts.retryAfter);
   }
+  return null;
+}
+
+/** A started login: its row, the pre-login cookie, and Microsoft's authorize URL for `tenant`. */
+async function newLogin(
+  ctx: Ctx,
+  login: {
+    purpose: "sign-in" | "link";
+    tenant: string;
+    tid: string | null;
+    sessionHash: string | null;
+    userId: string | null;
+    returnTo: string;
+  },
+): Promise<string | null> {
+  const { env, deps } = ctx;
+  const config = await microsoftConfig(env);
+  if (!config) return null;
+  const now = deps.now();
   await sweep(env.DB, now);
-  const returnTo = typeof body.returnTo === "string" && RETURN_PATH.test(body.returnTo) ? body.returnTo : "/";
   const state = randomToken(32);
   const nonce = randomToken(32);
   const cookie = randomToken(32);
   const { verifier, challenge } = await pkce();
   await env.DB.prepare(
-    `INSERT INTO oidc_logins (state_hash, cookie_hash, verifier, nonce_hash, purpose, return_path, ip, created_at, expires_at)
-     VALUES (?1, ?2, ?3, ?4, 'sign-in', ?5, ?6, ?7, ?8)`,
+    `INSERT INTO oidc_logins (state_hash, cookie_hash, verifier, nonce_hash, purpose, tid, session_hash, user_id, return_path, ip,
+                              created_at, expires_at)
+     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)`,
   )
-    .bind(await sha256Hex(state), await sha256Hex(cookie), verifier, await sha256Hex(nonce), returnTo, ctx.ip, now, now + LOGIN_MS)
+    .bind(
+      await sha256Hex(state),
+      await sha256Hex(cookie),
+      verifier,
+      await sha256Hex(nonce),
+      login.purpose,
+      login.tid,
+      login.sessionHash,
+      login.userId,
+      login.returnTo,
+      ctx.ip,
+      now,
+      now + LOGIN_MS,
+    )
     .run();
   ctx.cookies.push(preLoginCookie(cookie, LOGIN_MS / 1000));
-  log(deps, "ms_signin_start", { result: "ok", ip: ctx.ip });
-  return json({ url: authorizeUrl(config, ORGANIZATIONS, { state, nonce, challenge }) });
+  return authorizeUrl(config, login.tenant, { state, nonce, challenge });
+}
+
+/** POST /api/auth/microsoft/start {returnTo?}: a plain sign-in with Microsoft. */
+export async function microsoftStart(ctx: Ctx): Promise<Response> {
+  const body = await readJson(ctx.request);
+  if (!body) return badRequest();
+  if (!(await microsoftConfig(ctx.env)) || !(await refreshKey(ctx))) return json({ error: "not_configured" }, 503);
+  const limited = await startLimited(ctx, "ms_signin_start");
+  if (limited) return limited;
+  const returnTo = typeof body.returnTo === "string" && RETURN_PATH.test(body.returnTo) ? body.returnTo : "/";
+  const url = await newLogin(ctx, { purpose: "sign-in", tenant: ORGANIZATIONS, tid: null, sessionHash: null, userId: null, returnTo });
+  log(ctx.deps, "ms_signin_start", { result: "ok", ip: ctx.ip });
+  return json({ url });
+}
+
+/**
+ * POST /api/auth/microsoft/link/start {organizationId}: links the signed-in person's Microsoft identity in the tenant of an
+ * Entra-bound organization they belong to. It needs a sign-in under 5 minutes old, and a person may have one link per tenant:
+ * replacing one is the operator's. The login is bound to this session and this person; the return checks both.
+ */
+export async function microsoftLinkStart(ctx: Ctx): Promise<Response> {
+  const { env, deps } = ctx;
+  const signedIn = ctx.session ?? ctx.linkOnly;
+  if (!signedIn) return unauthorized();
+  const body = await readJson(ctx.request);
+  if (!body) return badRequest();
+  if (!(await microsoftConfig(env)) || !(await refreshKey(ctx))) return json({ error: "not_configured" }, 503);
+  const orgId = body.organizationId;
+  const org = isOrgId(orgId)
+    ? await env.DB.prepare(
+        `SELECT o.entra_tid FROM memberships m JOIN organizations o ON o.id = m.org_id
+          WHERE m.user_id = ?1 AND m.org_id = ?2 AND m.suspended_at IS NULL AND o.entra_tid IS NOT NULL`,
+      )
+        .bind(signedIn.userId, orgId)
+        .first<{ entra_tid: string }>()
+    : null;
+  if (!org) {
+    log(deps, "ms_link_start", { user: signedIn.userId, result: "refused", ip: ctx.ip });
+    return forbidden();
+  }
+  if (deps.now() - signedIn.signedInAt > LIMITS.reauthMs) {
+    log(deps, "ms_link_start", { user: signedIn.userId, org: String(orgId), result: "refused", ip: ctx.ip });
+    return json({ error: "reauthentication_required" }, 403);
+  }
+  const linked = await env.DB.prepare("SELECT 1 AS x FROM microsoft_identities WHERE user_id = ?1 AND tid = ?2")
+    .bind(signedIn.userId, org.entra_tid)
+    .first();
+  if (linked) {
+    log(deps, "ms_link_start", { user: signedIn.userId, org: String(orgId), result: "refused", ip: ctx.ip });
+    return json({ error: "already_linked" }, 409);
+  }
+  const limited = await startLimited(ctx, "ms_link_start");
+  if (limited) return limited;
+  const url = await newLogin(ctx, {
+    purpose: "link",
+    tenant: org.entra_tid,
+    tid: org.entra_tid,
+    sessionHash: signedIn.idHash,
+    userId: signedIn.userId,
+    returnTo: "/",
+  });
+  log(deps, "ms_link_start", { user: signedIn.userId, org: String(orgId), result: "ok", ip: ctx.ip });
+  return json({ url });
 }
 
 interface LoginRow {
@@ -75,6 +169,9 @@ interface LoginRow {
   verifier: string;
   nonce_hash: string;
   purpose: string;
+  tid: string | null;
+  session_hash: string | null;
+  user_id: string | null;
   return_path: string;
 }
 
@@ -83,22 +180,34 @@ function seeOther(to: string): Response {
   return new Response(null, { status: 303, headers: { location: to, "cache-control": "no-store" } });
 }
 
+/** The statement that stores a refresh token as a new generation of the identity's grant, checked now. */
+function grantStatement(ctx: Ctx, tid: string, oid: string, sealed: Sealed): D1PreparedStatement {
+  return ctx.env.DB.prepare(
+    `INSERT INTO microsoft_grants (tid, oid, kid, nonce, ct, generation, ok_at) VALUES (?1, ?2, ?3, ?4, ?5, 1, ?6)
+     ON CONFLICT (tid, oid) DO UPDATE SET kid = excluded.kid, nonce = excluded.nonce, ct = excluded.ct,
+       generation = microsoft_grants.generation + 1, ok_at = excluded.ok_at, failing_since = NULL, suspended_at = NULL,
+       leased_until = NULL`,
+  ).bind(tid, oid, sealed.kid, sealed.nonce, sealed.ct, ctx.deps.now());
+}
+
 /**
- * GET /api/auth/microsoft/return?code&state (or ?error&state): the end of a Microsoft sign-in. The pre-login cookie is cleared
+ * GET /api/auth/microsoft/return?code&state (or ?error&state): the end of every Microsoft login. The pre-login cookie is cleared
  * whatever happens, and Microsoft's own error text is never shown or logged.
- * - Junk (no cookie, no row for the state, another sign-in's cookie, Microsoft's `error=`) counts only against the /24's junk cap.
- * - A real return whose code or token then fails, or whose identity isn't linked to anyone, counts in the unknown-ceremony cap:
- *   it proves nothing about an account of ours, so it never reaches the cap of 10 that can refuse a neighbour's start.
+ * - Junk (no cookie, no row for the state, another login's cookie, Microsoft's `error=`, a link returned to another session) counts
+ *   only against the /24's junk cap, and Microsoft isn't asked.
+ * - A real return whose code or token then fails, or a sign-in whose identity isn't linked to anyone, counts in the unknown-ceremony
+ *   cap of the address that started the login: it proves nothing about an account of ours.
  */
 export async function microsoftReturn(ctx: Ctx): Promise<Response> {
   const { env, deps } = ctx;
   ctx.cookies.push(preLoginCookie("", 0));
-  const failed = (): Response => seeOther("/?signin=failed");
+  let outcome = "/?signin=failed";
+  const failed = (): Response => seeOther(outcome);
   const junk = async (): Promise<Response> => {
     const j = LIMITS.junkPerIp;
     const counted = await hit(env.DB, `junk:${ctx.ip}`, j.limit, j.windowMs, deps.now());
-    log(deps, "ms_signin", { result: "failed", ip: ctx.ip });
-    return seeOther(counted.allowed ? "/?signin=failed" : "/?signin=limited");
+    log(deps, "ms_return", { result: "failed", ip: ctx.ip });
+    return seeOther(counted.allowed ? outcome : "/?signin=limited");
   };
   // Counted against the address that started the login (a person's address may change before they return): so logins started
   // elsewhere can't be spent against a shared /24's cap.
@@ -106,7 +215,7 @@ export async function microsoftReturn(ctx: Ctx): Promise<Response> {
   const unknown = async (user?: string): Promise<Response> => {
     const u = LIMITS.unknownCeremoniesPerIp;
     await hit(env.DB, `fail-unknown-cap:${startedFrom}`, u.limit, u.windowMs, deps.now());
-    log(deps, "ms_signin", { user, result: "failed", ip: ctx.ip });
+    log(deps, "ms_return", { user, result: "failed", ip: ctx.ip });
     return failed();
   };
 
@@ -121,14 +230,59 @@ export async function microsoftReturn(ctx: Ctx): Promise<Response> {
   // Consumed first, right or wrong: a state answers one return.
   const row = await env.DB.prepare(
     `DELETE FROM oidc_logins WHERE state_hash = ?1 AND expires_at > ?2
-     RETURNING cookie_hash, ip, verifier, nonce_hash, purpose, return_path`,
+     RETURNING cookie_hash, ip, verifier, nonce_hash, purpose, tid, session_hash, user_id, return_path`,
   )
     .bind(await sha256Hex(state), now)
     .first<LoginRow>();
-  if (!row || row.cookie_hash !== (await sha256Hex(cookie)) || row.purpose !== "sign-in") return junk();
+  if (!row || row.cookie_hash !== (await sha256Hex(cookie))) return junk();
+  if (row.purpose === "link") outcome = "/?link=failed";
+  else if (row.purpose !== "sign-in") return junk();
   startedFrom = row.ip;
   const code = params.get("code");
   if (params.has("error") || !code || code.length > 4096) return junk();
+
+  if (row.purpose === "link") {
+    // The session that started the link, still signed in as the same person: the presented cookie is the one the login was bound to
+    // (a rotation while reading it this request moved the row to ctx's ID, which is the one changed below).
+    const signedIn = ctx.session ?? ctx.linkOnly;
+    const presented = presentedSessionId(ctx.request);
+    if (!signedIn || !presented || row.session_hash !== (await sha256Hex(presented)) || row.user_id !== signedIn.userId || !row.tid) {
+      return junk();
+    }
+    const redeemed = await redeemCode(config, deps, row.tid, code, row.verifier);
+    if (redeemed.kind !== "ok") return unknown(signedIn.userId);
+    const checked = await verifyIdToken(env.DB, deps, config, redeemed.idToken, { nonceHash: row.nonce_hash, tenant: row.tid });
+    if (!checked.ok) return unknown(signedIn.userId);
+    const { tid, oid } = checked.identity;
+    const sealed = await sealText(key, refreshContext(tid, oid), redeemed.refreshToken);
+    const id = randomToken(32);
+    try {
+      // One transaction: the link (refused by the database if the identity is anyone's already, or the person has one in this
+      // tenant), its grant, and a new ID for the session, now proven with Microsoft in this tenant. Its sign-in time is kept.
+      await env.DB.batch([
+        env.DB.prepare("INSERT INTO microsoft_identities (tid, oid, user_id, created_at) VALUES (?1, ?2, ?3, ?4)").bind(
+          tid,
+          oid,
+          signedIn.userId,
+          now,
+        ),
+        grantStatement(ctx, tid, oid, sealed),
+        env.DB.prepare(
+          `UPDATE sessions SET id_hash = ?2, method = 'microsoft', ms_tid = ?3, last_seen_at = ?4, rotate = 0
+            WHERE id_hash = ?1 AND user_id = ?5`,
+        ).bind(signedIn.idHash, await sha256Hex(id), tid, now, signedIn.userId),
+      ]);
+    } catch {
+      log(deps, "ms_link", { user: signedIn.userId, result: "refused", ip: ctx.ip });
+      return failed();
+    }
+    const expires = await env.DB.prepare("SELECT expires_at FROM sessions WHERE id_hash = ?1")
+      .bind(await sha256Hex(id))
+      .first<{ expires_at: number }>();
+    if (expires) ctx.cookies.push(sessionCookie(id, (expires.expires_at - now) / 1000));
+    log(deps, "ms_link", { user: signedIn.userId, result: "ok", ip: ctx.ip });
+    return seeOther("/");
+  }
 
   const redeemed = await redeemCode(config, deps, ORGANIZATIONS, code, row.verifier);
   if (redeemed.kind !== "ok") return unknown();
@@ -139,47 +293,25 @@ export async function microsoftReturn(ctx: Ctx): Promise<Response> {
     .bind(tid, oid)
     .first<{ user_id: string }>();
   if (!link) return unknown();
-  const membership = await env.DB.prepare(
-    "SELECT org_id FROM memberships WHERE user_id = ?1 AND suspended_at IS NULL ORDER BY created_at, org_id LIMIT 1",
-  )
-    .bind(link.user_id)
-    .first<{ org_id: string }>();
-  if (!membership) {
+  // Admitted somewhere with this sign-in (its grant counts as just checked): an organization of this tenant first.
+  const { admitted } = await admissionOf(env.DB, link.user_id, { method: "microsoft", msTid: tid }, now, tid);
+  const org = admitted.find((o) => o.entra_tid === tid) ?? admitted[0];
+  if (!org) {
     log(deps, "ms_signin", { user: link.user_id, result: "refused", ip: ctx.ip });
     return failed();
   }
-  await signIn(ctx, key, link.user_id, membership.org_id, tid, oid, redeemed.refreshToken);
-  log(deps, "ms_signin", { user: link.user_id, org: membership.org_id, result: "ok", ip: ctx.ip });
-  return seeOther(row.return_path);
-}
-
-/** A new session for the person, with the refresh token stored (a new generation, checked now), in one batch; a session the browser
- * still presented is ended. */
-async function signIn(
-  ctx: Ctx,
-  key: TokenKey,
-  userId: string,
-  orgId: string,
-  tid: string,
-  oid: string,
-  refreshToken: string,
-): Promise<void> {
-  const { env, deps } = ctx;
-  const now = deps.now();
-  const sealed = await sealText(key, refreshContext(tid, oid), refreshToken);
-  const { statement, cookie } = await newSessionStatement(env.DB, deps, userId, orgId, tid);
+  const sealed = await sealText(key, refreshContext(tid, oid), redeemed.refreshToken);
+  const { statement, cookie: sessionSet } = await newSessionStatement(env.DB, deps, link.user_id, org.id, tid);
   // The session the browser presented ends: by the ID it sent and, where reading it just rotated it, by the new one.
   const presented = presentedSessionId(ctx.request);
-  const stale = new Set([...(presented ? [await sha256Hex(presented)] : []), ...(ctx.session ? [ctx.session.idHash] : [])]);
+  const current = ctx.session ?? ctx.linkOnly;
+  const stale = new Set([...(presented ? [await sha256Hex(presented)] : []), ...(current ? [current.idHash] : [])]);
   await env.DB.batch([
-    env.DB.prepare(
-      `INSERT INTO microsoft_grants (tid, oid, kid, nonce, ct, generation, ok_at) VALUES (?1, ?2, ?3, ?4, ?5, 1, ?6)
-       ON CONFLICT (tid, oid) DO UPDATE SET kid = excluded.kid, nonce = excluded.nonce, ct = excluded.ct,
-         generation = microsoft_grants.generation + 1, ok_at = excluded.ok_at, failing_since = NULL, suspended_at = NULL,
-         leased_until = NULL`,
-    ).bind(tid, oid, sealed.kid, sealed.nonce, sealed.ct, now),
+    grantStatement(ctx, tid, oid, sealed),
     ...[...stale].map((hash) => env.DB.prepare("DELETE FROM sessions WHERE id_hash = ?1").bind(hash)),
     statement,
   ]);
-  ctx.cookies.push(cookie);
+  ctx.cookies.push(sessionSet);
+  log(deps, "ms_signin", { user: link.user_id, org: org.id, result: "ok", ip: ctx.ip });
+  return seeOther(row.return_path);
 }

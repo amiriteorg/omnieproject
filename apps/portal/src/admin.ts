@@ -9,9 +9,20 @@ const isRole = (value: unknown): value is Role => typeof value === "string" && (
 
 // ------------------------------------------------------------------------------------------------------------ the session
 
-/** GET /api/session: who is signed in, for the web app. Never the session ID. */
+/** GET /api/session: who is signed in, for the web app. Never the session ID. A person who must link with Microsoft first is told
+ * which organizations wait for that, and has no active organization. */
 export function sessionInfo(ctx: Ctx): Response {
   const s = ctx.session;
+  const pending = ctx.linkOnly;
+  if (!s && pending) {
+    return json({
+      user: { id: pending.userId, displayName: pending.displayName },
+      organization: null,
+      role: null,
+      organizations: [],
+      linkRequired: pending.linkRequired,
+    });
+  }
   if (!s) return unauthorized();
   return json({
     user: { id: s.userId, displayName: s.displayName },
@@ -50,13 +61,15 @@ export async function switchOrganization(ctx: Ctx): Promise<Response> {
 async function requireAdmin(ctx: Ctx, orgId: string, recent = false): Promise<Response | null> {
   const { session } = ctx;
   if (!session) return unauthorized();
-  const admin = isOrgId(orgId)
-    ? await ctx.env.DB.prepare(
-        "SELECT 1 AS x FROM memberships WHERE user_id = ?1 AND org_id = ?2 AND role = 'organization-admin' AND suspended_at IS NULL",
-      )
-        .bind(session.userId, orgId)
-        .first()
-    : null;
+  // Admitted there now (readSession's admission, W4b), and an administrator by a fresh look at the memberships table.
+  const admin =
+    isOrgId(orgId) && session.organizations.some((o) => o.id === orgId)
+      ? await ctx.env.DB.prepare(
+          "SELECT 1 AS x FROM memberships WHERE user_id = ?1 AND org_id = ?2 AND role = 'organization-admin' AND suspended_at IS NULL",
+        )
+          .bind(session.userId, orgId)
+          .first()
+      : null;
   if (!admin) {
     log(ctx.deps, "org_admin", { user: session.userId, org: isOrgId(orgId) ? orgId : undefined, result: "refused", ip: ctx.ip });
     return forbidden();
