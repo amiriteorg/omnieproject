@@ -5,7 +5,7 @@ import {
   verifyAuthenticationResponse,
   verifyRegistrationResponse,
 } from "@simplewebauthn/server";
-import { admissionOf, microsoftRequirement } from "./admission.ts";
+import { admissionOf, CONSENTED, consentPending, microsoftRequirement } from "./admission.ts";
 import { challengeOf, consumeChallenge, issueChallenge } from "./challenges.ts";
 import { LIMITS, type Role } from "./constants.ts";
 import { badRequest, type Ctx, forbidden, readJson, tooMany, unauthorized } from "./ctx.ts";
@@ -190,7 +190,7 @@ async function usable(ctx: Ctx, where: "i.token_hash = ?1" | "i.id = ?1", key: s
   const row = await ctx.env.DB.prepare(
     `SELECT i.id, i.purpose, i.org_id, i.email, i.role, i.user_id, i.by_operator, o.name AS org_name
        FROM invitations i JOIN organizations o ON o.id = i.org_id
-      WHERE ${where} AND i.used_at IS NULL AND i.expires_at > ?2`,
+      WHERE ${where} AND i.used_at IS NULL AND i.voided_at IS NULL AND i.expires_at > ?2`,
   )
     .bind(key, now)
     .first<InvitationRow>();
@@ -241,6 +241,11 @@ export async function acceptOptions(ctx: Ctx): Promise<Response> {
   if (microsoft) {
     log(deps, "invitation_attempt", { org: invitation.org_id, result: "refused", ip: ctx.ip });
     return json({ error: microsoft, purpose: invitation.purpose, organization: invitation.org_name }, 409);
+  }
+  // A recovery of a person in other organizations waits for their consent (W3c).
+  if (invitation.purpose === "recovery" && (await consentPending(env.DB, invitation.id))) {
+    log(deps, "invitation_attempt", { org: invitation.org_id, result: "refused", ip: ctx.ip });
+    return json({ error: "consent_pending", purpose: invitation.purpose, organization: invitation.org_name }, 409);
   }
   let userId: string;
   let displayName: string;
@@ -295,6 +300,10 @@ export async function acceptVerify(ctx: Ctx): Promise<Response> {
     log(deps, "invitation_attempt", { org: invitation.org_id, result: "refused", ip: ctx.ip });
     return json({ error: microsoft }, 409);
   }
+  if (invitation.purpose === "recovery" && (await consentPending(env.DB, invitation.id))) {
+    log(deps, "invitation_attempt", { org: invitation.org_id, result: "refused", ip: ctx.ip });
+    return json({ error: "consent_pending" }, 409);
+  }
   let verified: Awaited<ReturnType<typeof verifyRegistrationResponse>>;
   try {
     verified = await verifyRegistrationResponse({
@@ -312,10 +321,10 @@ export async function acceptVerify(ctx: Ctx): Promise<Response> {
   // Single use: whoever flips used_at from NULL wins. The claim rides in the same transaction as what the invitation is for, followed by a
   // statement that raises an error if the claim changed no row (json() of a non-JSON text), which rolls the whole batch back. A failed
   // batch therefore leaves the invitation unused, and two requests at once can't both get through.
-  const claim = env.DB.prepare("UPDATE invitations SET used_at = ?2 WHERE id = ?1 AND used_at IS NULL AND expires_at > ?2").bind(
-    invitation.id,
-    now,
-  );
+  // The consent rule rides in the claim itself (W3c): a refusal or a new membership landing after the checks above fails the batch.
+  const claim = env.DB.prepare(
+    `UPDATE invitations SET used_at = ?2 WHERE id = ?1 AND used_at IS NULL AND voided_at IS NULL AND expires_at > ?2 AND ${CONSENTED}`,
+  ).bind(invitation.id, now);
   const claimGuard = env.DB.prepare("SELECT json(CASE WHEN changes() = 0 THEN 'invitation already used' ELSE '{}' END)");
   const credential = verified.registrationInfo.credential;
   const { statement: sessionStatement, cookie } = await newSessionStatement(env.DB, deps, binding.user, invitation.org_id);

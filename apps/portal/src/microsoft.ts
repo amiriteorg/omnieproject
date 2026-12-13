@@ -1,4 +1,4 @@
-import { admissionOf, microsoftRequirement } from "./admission.ts";
+import { admissionOf, CONSENTED, consentPending, microsoftRequirement } from "./admission.ts";
 import { acceptLimit, findInvitation, findInvitationById, unavailable } from "./auth.ts";
 import { parseKey, type Sealed, sealText, type TokenKey } from "./connect-token.ts";
 import { LIMITS } from "./constants.ts";
@@ -192,6 +192,11 @@ export async function microsoftAcceptStart(ctx: Ctx): Promise<Response> {
   if (!invitation || requirement !== "microsoft_required") {
     log(deps, "invitation_attempt", { org: invitation?.org_id, result: "refused", ip: ctx.ip });
     return requirement === "operator_recovery" ? json({ error: "operator_recovery" }, 409) : unavailable();
+  }
+  // A recovery of a person in other organizations waits for their consent (W3c).
+  if (invitation.purpose === "recovery" && (await consentPending(env.DB, invitation.id))) {
+    log(deps, "invitation_attempt", { org: invitation.org_id, result: "refused", ip: ctx.ip });
+    return json({ error: "consent_pending" }, 409);
   }
   let tenant: string;
   let displayName: string | undefined;
@@ -438,10 +443,10 @@ async function invitationReturn(
     .bind(tid, oid)
     .first<{ user_id: string }>();
   const sealed = await sealText(key, refreshContext(tid, oid), redeemed.refreshToken);
-  const claim = env.DB.prepare("UPDATE invitations SET used_at = ?2 WHERE id = ?1 AND used_at IS NULL AND expires_at > ?2").bind(
-    invitation.id,
-    now,
-  );
+  // The consent rule rides in the claim itself (W3c), as in the passkey acceptance.
+  const claim = env.DB.prepare(
+    `UPDATE invitations SET used_at = ?2 WHERE id = ?1 AND used_at IS NULL AND voided_at IS NULL AND expires_at > ?2 AND ${CONSENTED}`,
+  ).bind(invitation.id, now);
   const claimGuard = env.DB.prepare("SELECT json(CASE WHEN changes() = 0 THEN 'invitation already used' ELSE '{}' END)");
   // The tenant is checked again in the same transaction: an acceptance needs the organization still bound to this login's tenant
   // (not rebound in the 10 minutes); a recovery, some organization still bound to it.

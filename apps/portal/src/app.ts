@@ -10,6 +10,7 @@ import {
   signOutEverywhere,
 } from "./auth.ts";
 import { connectForward, connectTokenState, deleteConnectToken, putConnectToken } from "./connect.ts";
+import { decideConsent, listConsents } from "./consent.ts";
 import { type Ctx, forbidden, notFound, unauthorized } from "./ctx.ts";
 import type { Deps, Env } from "./env.ts";
 import { IMMUTABLE_MARK, secure } from "./headers.ts";
@@ -78,7 +79,8 @@ async function route(request: Request, env: Env, deps: Deps, url: URL): Promise<
   return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
 }
 
-const ORG_PATH = /^\/api\/organizations\/([^/]+)\/(invitations|recovery|members|connect-token)(?:\/([^/]+)(?:\/(suspend|unsuspend))?)?$/;
+const ORG_PATH =
+  /^\/api\/organizations\/([^/]+)\/(invitations|recovery|recovery-consents|members|connect-token)(?:\/([^/]+)(?:\/(suspend|unsuspend))?)?$/;
 
 async function dispatch(ctx: Ctx): Promise<Response> {
   const { request, url } = ctx;
@@ -159,6 +161,10 @@ function organizationRoute(
   if (area === "invitations" && !userId && method === "POST") return createInvitation(ctx, orgId);
   if (area === "recovery" && !userId && method === "POST") return startRecovery(ctx, orgId);
   if (area === "members" && !userId && method === "GET") return listMembers(ctx, orgId);
+  if (area === "recovery-consents" && !action) {
+    if (!userId && method === "GET") return listConsents(ctx, orgId);
+    if (userId && method === "POST") return decideConsent(ctx, orgId, userId);
+  }
   if (area === "connect-token" && !userId && !action) {
     if (method === "PUT") return putConnectToken(ctx, orgId);
     if (method === "DELETE") return deleteConnectToken(ctx, orgId);

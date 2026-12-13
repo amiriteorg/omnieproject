@@ -294,6 +294,13 @@ describe("after the security review of part 2", () => {
     expect((await world.anonymous().post("/api/invitations/accept/options", { token: recoveryToken })).json.error).toBe(
       "microsoft_required",
     );
+    // Bo is in Alpha too: Alpha's consent first (W3c).
+    expect((await world.anonymous().post("/api/invitations/accept/microsoft/start", { token: recoveryToken })).json.error).toBe(
+      "consent_pending",
+    );
+    const waiting = await admin.client.get(`/api/organizations/${alpha}/recovery-consents`);
+    const id = waiting.json.recoveries[0].id as string;
+    expect((await admin.client.post(`/api/organizations/${alpha}/recovery-consents/${id}`, { decision: "consent" })).status).toBe(200);
     const fresh = world.anonymous();
     const { back } = await acceptWithMicrosoft(fresh, recoveryToken, { tid: TID, oid: NEW_OID });
     expect(back?.headers.get("location")).toBe("/");

@@ -129,3 +129,22 @@ export async function microsoftRequirement(
   if (links > 1 || (counts?.unlinked ?? 0) > 0) return invitation.by_operator === 1 ? null : "operator_recovery";
   return links === 1 ? "microsoft_required" : null;
 }
+
+/**
+ * The consent rule of a recovery (W3c, docs/plans/w3c-recovery-consent.md), as SQL over the invitation row `invitations`: true
+ * where nothing waits. An invitation, and the operator's recovery (its consent collected outside the portal), never wait;
+ * otherwise every membership of the person other than in the starting organization, suspended or not, needs a consent row for
+ * its current created_at. Used inside each claim, so a refusal or a new membership can't slip in between a check and the claim.
+ */
+export const CONSENTED = `(invitations.purpose <> 'recovery' OR invitations.by_operator = 1 OR NOT EXISTS (
+  SELECT 1 FROM memberships m
+   WHERE m.user_id = invitations.user_id AND m.org_id <> invitations.org_id
+     AND NOT EXISTS (SELECT 1 FROM recovery_consents c
+                      WHERE c.invitation_id = invitations.id AND c.org_id = m.org_id AND c.decision = 'consent'
+                        AND c.membership_created_at = m.created_at)))`;
+
+/** Whether a recovery still waits for some organization's consent (checked before a ceremony starts, and again in the claim). */
+export async function consentPending(db: D1Database, invitationId: string): Promise<boolean> {
+  const row = await db.prepare(`SELECT ${CONSENTED} AS ok FROM invitations WHERE id = ?1`).bind(invitationId).first<{ ok: number }>();
+  return row?.ok !== 1;
+}
