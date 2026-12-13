@@ -117,7 +117,7 @@ export type Redeemed =
 type Answered =
   | { readonly kind: "ok"; readonly idToken: string | null; readonly refreshToken: string | null }
   | { readonly kind: "refused"; readonly error: string }
-  | { readonly kind: "unavailable" };
+  | { readonly kind: "unavailable"; readonly throttled: boolean };
 
 async function redeem(config: MicrosoftConfig, deps: Deps, tenant: string, grant: Record<string, string>): Promise<Answered> {
   const endpoint = tokenEndpoint(tenant);
@@ -136,19 +136,23 @@ async function redeem(config: MicrosoftConfig, deps: Deps, tenant: string, grant
       body: body.toString(),
     });
   } catch {
-    return { kind: "unavailable" };
+    return { kind: "unavailable", throttled: false };
   }
-  if (response.status >= 500) return { kind: "unavailable" };
+  if (response.status === 429) return { kind: "unavailable", throttled: true };
+  if (response.status >= 500) return { kind: "unavailable", throttled: false };
   let parsed: unknown;
   try {
     parsed = JSON.parse(await response.text());
   } catch {
-    return response.ok ? { kind: "unavailable" } : { kind: "refused", error: "invalid_response" };
+    return response.ok ? { kind: "unavailable", throttled: false } : { kind: "refused", error: "invalid_response" };
   }
   const answer = (typeof parsed === "object" && parsed !== null ? parsed : {}) as Record<string, unknown>;
   if (!response.ok) {
     // Only Microsoft's error code is kept, a fixed word: never its description, which may echo what was sent.
     const error = typeof answer.error === "string" && /^[a-z_]{1,64}$/.test(answer.error) ? answer.error : "invalid_request";
+    // Consent withdrawn (or never given) is about the registration in that tenant, not the person: it is told apart from the rest
+    // of invalid_grant, so the 24-hour check doesn't take it for a person who lost access.
+    if (error === "invalid_grant" && answer.suberror === "consent_required") return { kind: "refused", error: "consent_required" };
     return { kind: "refused", error };
   }
   const idToken = answer.id_token === undefined ? null : answer.id_token;
@@ -183,10 +187,12 @@ export async function redeemRefresh(
 ): Promise<
   | { readonly kind: "ok"; readonly refreshToken: string }
   | { readonly kind: "refused"; readonly error: string }
-  | { readonly kind: "unavailable" }
+  | { readonly kind: "unavailable"; readonly throttled: boolean }
 > {
   const answer = await redeem(config, deps, tid, { grant_type: "refresh_token", refresh_token: refreshToken });
   if (answer.kind !== "ok") return answer;
+  // A success that carries neither token isn't taken as a redemption.
+  if (answer.refreshToken === null && answer.idToken === null) return { kind: "refused", error: "invalid_response" };
   return { kind: "ok", refreshToken: answer.refreshToken ?? refreshToken };
 }
 

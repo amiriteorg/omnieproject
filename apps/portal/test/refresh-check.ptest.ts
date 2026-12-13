@@ -2,7 +2,8 @@
 // redemption, a refusal that ends access, an outage and a sign-in racing the check each leave behind. Invented tenants, people and
 // keys only.
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { openText, parseKey } from "../src/connect-token.ts";
+import { openText, parseKey, sealText } from "../src/connect-token.ts";
+import worker from "../src/index.ts";
 import { refreshContext } from "../src/microsoft.ts";
 import { forgetKeys } from "../src/oidc.ts";
 import { checkGrants } from "../src/refresh-check.ts";
@@ -54,9 +55,10 @@ async function signedIn(): Promise<{ browser: Client; userId: string }> {
   return { browser, userId };
 }
 
+/** The grant last checked `hours` ago (and any lease long run out, as it would have in that time). */
 const age = (hours: number) =>
   db()
-    .prepare("UPDATE microsoft_grants SET ok_at = ?1")
+    .prepare("UPDATE microsoft_grants SET ok_at = ?1, leased_until = NULL")
     .bind(world.time - hours * HOUR)
     .run();
 const grant = () =>
@@ -227,5 +229,123 @@ describe("the 24-hour check", () => {
     expect(all).toContain('"count":3');
     expect(all).toContain('"count":2');
     for (const secret of [TID, OID, "refresh-"]) expect(all).not.toContain(secret);
+  });
+});
+
+describe("after the security review", () => {
+  const bump = async () => db().prepare("UPDATE microsoft_grants SET generation = generation + 1, ok_at = ?1").bind(world.time).run();
+
+  it("a sign-in during a successful redemption keeps its own refresh token; one during an outage isn't marked failing", async () => {
+    await signedIn();
+    const before = await storedRefresh();
+    await age(24);
+    ms.tokenAnswer = async () => {
+      await bump();
+      return Response.json({ refresh_token: "refresh-from-the-check" });
+    };
+    expect((await checkGrants(world.env, world.deps)).superseded).toBe(1);
+    expect(await storedRefresh()).toBe(before);
+    await age(24);
+    ms.tokenAnswer = async () => {
+      await bump();
+      return new Response("busy", { status: 503 });
+    };
+    expect((await checkGrants(world.env, world.deps)).superseded).toBe(1);
+    expect((await grant())?.failing_since).toBeNull();
+  });
+
+  it("suspending one person leaves everyone else's sessions alone", async () => {
+    const { userId } = await signedIn();
+    const { admin: other } = await world.organization("Beta", "admin@beta.test");
+    await age(24);
+    ms.refused.set(`${TID}/${OID}`, "invalid_grant");
+    await checkGrants(world.env, world.deps);
+    expect(await sessions(userId)).toBe(0);
+    expect((await other.client.get("/api/session")).status).toBe(200);
+  });
+
+  it("an answer without a new refresh token keeps the old one; one with neither token is failing", async () => {
+    await signedIn();
+    const before = await storedRefresh();
+    await age(24);
+    ms.tokenAnswer = () => Response.json({ id_token: "a.b.c" });
+    expect((await checkGrants(world.env, world.deps)).ok).toBe(1);
+    expect(await storedRefresh()).toBe(before);
+    await age(24);
+    ms.tokenAnswer = () => Response.json({ token_type: "Bearer" });
+    expect((await checkGrants(world.env, world.deps)).failing).toBe(1);
+  });
+
+  it("consent withdrawn in the tenant is no verdict on the person: failing, not suspended", async () => {
+    const { userId } = await signedIn();
+    await age(24);
+    ms.tokenAnswer = () => Response.json({ error: "invalid_grant", suberror: "consent_required" }, { status: 400 });
+    expect((await checkGrants(world.env, world.deps)).failing).toBe(1);
+    expect(await sessions(userId)).toBe(BOTH);
+  });
+
+  /** `n` more people linked in TID with grants over 23 hours old, holding refresh tokens the fake Microsoft never issued. */
+  async function more(n: number) {
+    const key = await parseKey(MS_TOKEN_KEY);
+    if (!key) throw new Error("no key");
+    for (let i = 0; i < n; i++) {
+      const user = crypto.randomUUID();
+      const oid = `${String(i).padStart(8, "0")}-0000-4000-8000-000000000000`;
+      const sealed = await sealText(key, refreshContext(TID, oid), `refresh-unknown-${i}`);
+      await db().batch([
+        db()
+          .prepare("INSERT INTO users (id, email, display_name, created_at) VALUES (?1, ?2, 'X', ?3)")
+          .bind(user, `${user}@alpha.test`, world.time),
+        db()
+          .prepare("INSERT INTO microsoft_identities (tid, oid, user_id, created_at) VALUES (?1, ?2, ?3, ?4)")
+          .bind(TID, oid, user, world.time),
+        db()
+          .prepare("INSERT INTO microsoft_grants (tid, oid, kid, nonce, ct, ok_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)")
+          .bind(TID, oid, sealed.kid, sealed.nonce, sealed.ct, world.time - 24 * HOUR),
+      ]);
+    }
+  }
+
+  it("suspends at most 10 people in one run: past that, a refusal counts as failing", async () => {
+    await more(12);
+    const result = await checkGrants(world.env, world.deps);
+    expect(result).toMatchObject({ checked: 12, suspended: 10, failing: 2 });
+  });
+
+  it("Microsoft asking for less (429) stops the run: the rest waits", async () => {
+    await more(3);
+    ms.tokenAnswer = () => new Response("slow down", { status: 429 });
+    const result = await checkGrants(world.env, world.deps);
+    expect(result).toMatchObject({ checked: 1, failing: 1 });
+    expect(redemptions()).toHaveLength(1);
+  });
+
+  it("a database error stops the run as an error, never as a sign-in that won", async () => {
+    await signedIn();
+    await age(24);
+    ms.tokenAnswer = async () => {
+      await db().prepare("ALTER TABLE microsoft_grants RENAME TO microsoft_grants_away").run();
+      return new Response("busy", { status: 503 });
+    };
+    const result = await checkGrants(world.env, world.deps);
+    await db().prepare("ALTER TABLE microsoft_grants_away RENAME TO microsoft_grants").run();
+    expect(result.superseded).toBe(0);
+    expect(result.errors).toBeGreaterThan(0);
+    expect(world.logs.join("\n")).toContain('"event":"ms_check_errors","result":"failed"');
+  });
+
+  it("the Cron Trigger's handler runs the check, and fails visibly when the check stopped on an error", async () => {
+    const controller = {} as ScheduledController;
+    const { MS_CLIENT_ID: _unset, ...quiet } = world.env;
+    await expect(worker.scheduled?.(controller, quiet)).resolves.toBeUndefined();
+    const broken = {
+      ...world.env,
+      DB: {
+        prepare: () => {
+          throw new Error("D1 is down");
+        },
+      } as unknown as D1Database,
+    };
+    await expect(worker.scheduled?.(controller, broken)).rejects.toThrow("stopped on an error");
   });
 });
