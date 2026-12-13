@@ -273,6 +273,11 @@ export async function fingerprint(
 export const comparable = (kept: Fingerprint, key: FingerprintKey | null): boolean =>
   kept.scheme === SCHEME && key !== null && kept.key === key.id && typeof kept.mac === "string";
 
+/** A recheck's result where it was made against this close (`close`, its id), else none: a result made before another tab added a
+ * restatement is never said of the new close (the review of #50). */
+export const resultFor = <T extends { readonly close: string }>(made: T | null, close: string): T | null =>
+  made?.close === close ? made : null;
+
 /** Whether the figures read now are the ones the close fingerprinted, for a fingerprint that is `comparable`. */
 export const sameFingerprint = (kept: Fingerprint, now: Fingerprint): boolean =>
   now.scheme === kept.scheme && now.key === kept.key && now.mac === kept.mac && now.count === kept.count;

@@ -20,6 +20,7 @@ import {
   makeClose,
   newestOf,
   newFingerprintKey,
+  resultFor,
   sameFingerprint,
   snapshot,
   worsened,
@@ -383,6 +384,17 @@ describe("makeClose", () => {
     expect(newestOf(closes, "2026-10")?.id).toBe("k2");
     expect(lastClose(closes)?.id).toBe("k3");
     expect(lastClose([])).toBeNull();
+  });
+});
+
+describe("a recheck's result", () => {
+  // The review of #50: the page kept its "same" or "changed" after another tab added a restatement, which it then set the new
+  // close beside. A result belongs to the close it was made against.
+  it("is shown only for the close it was made against", () => {
+    const said = { close: "k1", state: "same" as const };
+    expect(resultFor(said, "k1")).toBe(said);
+    expect(resultFor(said, "k2")).toBeNull();
+    expect(resultFor(null, "k1")).toBeNull();
   });
 });
 

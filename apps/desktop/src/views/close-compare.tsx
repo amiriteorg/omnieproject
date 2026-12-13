@@ -11,6 +11,7 @@ import {
   fingerprint,
   lastClose,
   lastDay,
+  resultFor,
   SCHEME,
   sameFingerprint,
 } from "../lib/closes.ts";
@@ -49,10 +50,12 @@ function points(lang: Lang, value: string): string {
 
 const CELL = "px-3 py-2 text-right tabular-nums";
 
-type Check =
+/** A recheck's result, and the close it was made against (`resultFor` shows it for that close only). */
+type Check = { readonly close: string } & (
   | { readonly state: "reading" }
   | { readonly state: "same" | "changed" | "not-read-now" | "no-key" }
-  | { readonly state: "failed"; readonly code: string };
+  | { readonly state: "failed"; readonly code: string }
+);
 
 export function SinceClose({
   t,
@@ -67,9 +70,11 @@ export function SinceClose({
   data: Portfolio;
   closing: Closing;
 }) {
-  const [check, setCheck] = useState<Check | null>(null);
+  const [made, setCheck] = useState<Check | null>(null);
   const close = closing.problem === null ? lastClose(closing.closes) : null;
   if (!close) return null;
+  // Only the result made against this close: one made before another tab added a restatement is not said of the new close.
+  const check = resultFor(made, close.id);
   const closed = close.projects.find((p) => p.key === row.key) ?? null;
   const month = formatMonth(lang, close.period);
   const when = fill(close.restates === null ? t.closes.closedOn : t.closes.restatedOn, {
@@ -85,23 +90,24 @@ export function SinceClose({
   const recheck = async (kept: ClosedProject) => {
     if (!kept.economic || !("fingerprint" in kept.economic)) return;
     const was = kept.economic.fingerprint;
-    setCheck({ state: "reading" });
+    const against = close.id;
+    setCheck({ close: against, state: "reading" });
     try {
       const key = await closing.key(false);
       if (typeof key === "string" && key !== "closes-key-missing") {
-        setCheck({ state: "failed", code: key });
+        setCheck({ close: against, state: "failed", code: key });
         return;
       }
       if (typeof key === "string" || !comparable(was, key)) {
-        setCheck({ state: "no-key" });
+        setCheck({ close: against, state: "no-key" });
         return;
       }
       // By the close's own version of the calculation, never the app's.
       const now = await fingerprint(await api.economicProject(row.key, lastDay(close.period)), close.period, key, close.calculation);
-      if (!("fingerprint" in now)) setCheck({ state: "not-read-now" });
-      else setCheck({ state: sameFingerprint(was, now.fingerprint) ? "same" : "changed" });
+      if (!("fingerprint" in now)) setCheck({ close: against, state: "not-read-now" });
+      else setCheck({ close: against, state: sameFingerprint(was, now.fingerprint) ? "same" : "changed" });
     } catch (e) {
-      setCheck({ state: "failed", code: errorCode(e) });
+      setCheck({ close: against, state: "failed", code: errorCode(e) });
     }
   };
   /** Made before fingerprints were keyed: it can't be compared, whatever key is here. */
