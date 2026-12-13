@@ -82,6 +82,25 @@ These are the DOM tracks' numbers, the baseline it would have to beat.
 - **Before acting on it:** measure it with this same script before and after, and check the screen-reader and keyboard
   behaviour of the rows.
 
+## Tried: `content-visibility` on the rows (2026-12-13)
+
+- **The idea:** `content-visibility: auto` with `contain-intrinsic-size: auto 42px` on each row lets the browser skip
+  laying out and painting rows off screen, while every row stays in the page (screen readers, the keyboard and finding text
+  keep working).
+- **Measured** the same way, a production build each, one after the other on the same machine:
+
+  | Browser, 500 projects | First render p50 | First render p95 | Scrolling p95 frame |
+  |---|---|---|---|
+  | Chromium, without → with | 212 → 188 ms | 235 → 251 ms | 18 → 18 ms |
+  | WebKit, without → with | 370 → 357 ms | 446 → 395 ms | 20 → 23 ms |
+
+- **Not adopted.** The changes go both ways and are within run-to-run noise (the "without" numbers here differ from the
+  table above by up to 16 ms at p50). So most of the time is spent building the 500 rows, not laying out or painting them.
+- **What it means for virtualizing:** only rendering fewer rows would cut first render. That takes rows out of the page,
+  which costs finding text and keyboard order unless handled with care. At 500 projects WebKit's first render (about
+  360 ms p50) is over §6's INP budget of 200 ms; at the pilot's size (a few dozen projects) it is well under. "Lists are
+  virtualized past 200 rows" stays open, to be done when a customer's portfolio comes near that size.
+
 ## Running it again
 
 ```sh
