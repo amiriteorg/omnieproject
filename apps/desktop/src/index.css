@@ -26,6 +26,7 @@
 @source "./views/portal-economic.tsx";
 @source "./views/pairings-reset.tsx";
 @source "./views/portal-account.tsx";
+@source "./views/portal-consents.tsx";
 @source "./views/ai-settings.tsx";
 @source "./views/projects.tsx";
 @source "./views/project.tsx";

@@ -1590,6 +1590,17 @@ async function child(url, fixtures) {
     const org = "7c1e2f4a-0b3d-4e5f-8a9b-1c2d3e4f5a6b";
     const token = `omnie-pt-${"Q".repeat(43)}`;
     const portal = { role: "organization-admin", stored: false, reauth: true, puts: [], deletes: 0, polls: 0, signedOut: 0 };
+    // A recovery waiting for this organization's consent (W3c), and the decisions the page sends.
+    const recoveryId = "44444444-4444-4444-8444-444444444444";
+    let consents = [
+      {
+        id: recoveryId,
+        person: { id: "u9", displayName: "Pia Invented" },
+        startedAt: "2026-12-13T10:00:00.000Z",
+        expiresAt: "2026-12-16T10:00:00.000Z",
+      },
+    ];
+    const decisions = [];
     // The refusals this section asks for (401 after signing out, 403, 409) are logged by some browsers as failed loads; those,
     // only from here,
     // are taken off the page's problems at the end.
@@ -1630,6 +1641,14 @@ async function child(url, fixtures) {
           portal.stored = false;
           return route.fulfill({ status: 204 });
         }
+      }
+      if (path === `/api/organizations/${org}/recovery-consents` && request.method() === "GET") {
+        return route.fulfill({ json: { recoveries: consents } });
+      }
+      if (path === `/api/organizations/${org}/recovery-consents/${recoveryId}` && request.method() === "POST") {
+        decisions.push(request.postData());
+        consents = [];
+        return route.fulfill({ json: { ok: true } });
       }
       return route.fulfill({ status: 404, json: { error: "not_found" } });
     });
@@ -1767,8 +1786,38 @@ async function child(url, fixtures) {
     const before = await filesUnder([org, "u1"]);
     const otherBefore = await filesUnder([org, "u2"]);
     const sharedBefore = await filesUnder(["local", "local"]);
+    // The organization's administrator again, for the recoveries waiting for its consent (W3c), on a fresh page.
+    portal.role = "organization-admin";
+    await page.reload();
+    await settle();
     await page.getByRole("button", { name: "Indstillinger" }).first().click();
     await page.getByRole("button", { name: "Generelt" }).first().click();
+    // A recovery waiting for this organization's consent: its administrator sees it, and consents (W3c).
+    const waiting = await page
+      .getByText("Pia Invented", { exact: false })
+      .first()
+      .waitFor({ timeout: 10_000 })
+      .then(
+        () => true,
+        () => false,
+      );
+    await page.getByRole("button", { name: "Giv samtykke" }).click();
+    const given = await page
+      .getByText("Samtykket er givet.")
+      .waitFor({ timeout: 10_000 })
+      .then(
+        () => true,
+        () => false,
+      );
+    check(
+      "an administrator sees a recovery waiting for the organization's consent, consents, and it is gone from the list",
+      waiting &&
+        given &&
+        decisions.length === 1 &&
+        JSON.parse(decisions[0] ?? "{}").decision === "consent" &&
+        (await page.getByText("Pia Invented", { exact: false }).count()) === 0,
+      `waiting ${waiting}, given ${given}, decisions ${JSON.stringify(decisions)}`,
+    );
     await page.getByLabel("Ryd mine filer i denne browser", { exact: false }).check();
     await Promise.all([
       page.waitForURL(url, { timeout: 15_000 }).catch(() => undefined),

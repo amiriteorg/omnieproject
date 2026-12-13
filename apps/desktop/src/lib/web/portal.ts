@@ -45,6 +45,7 @@ function codeOf(status: number, body: unknown): string {
   if (error === "not_configured") return "portal-not-configured";
   if (error === "not_connected") return "not-connected";
   if (error === "connect_unavailable") return "connect-unavailable";
+  if (error === "not_found") return "recovery-closed";
   if (status === 403) return "forbidden";
   if (status === 429) return "rate-limited";
   if (status === 503) return "source-unavailable";
@@ -151,6 +152,52 @@ export async function connectingStatus(id: string, orgId: string, fetcher: Fetch
     connectionId: typeof body?.connectionId === "string" ? body.connectionId : null,
     expiresAt: typeof body?.expiresAt === "string" ? body.expiresAt : "",
   };
+}
+
+/** A recovery waiting for this organization's consent (W3c): whose, started and expiring when. Never which organization
+ * started it: the portal doesn't say. */
+export interface WaitingRecovery {
+  readonly id: string;
+  readonly person: string;
+  readonly startedAt: string;
+  readonly expiresAt: string;
+}
+
+const recoveryConsents = (orgId: string) => {
+  if (!UUID.test(orgId)) throw "invalid-request";
+  return `/api/organizations/${orgId}/recovery-consents`;
+};
+
+/** The recoveries waiting for this organization's consent, for its administrators. Anything that isn't one is left out. */
+export async function waitingRecoveries(orgId: string, fetcher: Fetch = fetch): Promise<WaitingRecovery[]> {
+  const body = (await call(fetcher, recoveryConsents(orgId))) as { recoveries?: unknown } | null;
+  const list = Array.isArray(body?.recoveries) ? (body.recoveries as unknown[]) : [];
+  return list.flatMap((r) => {
+    const item = (typeof r === "object" && r !== null ? r : {}) as {
+      id?: unknown;
+      person?: { displayName?: unknown };
+      startedAt?: unknown;
+      expiresAt?: unknown;
+    };
+    const name = item.person?.displayName;
+    return typeof item.id === "string" &&
+      UUID.test(item.id) &&
+      typeof name === "string" &&
+      typeof item.startedAt === "string" &&
+      typeof item.expiresAt === "string"
+      ? [{ id: item.id, person: name, startedAt: item.startedAt, expiresAt: item.expiresAt }]
+      : [];
+  });
+}
+
+/** Consents to, or refuses, a recovery waiting for this organization. A refusal voids it. */
+export async function decideRecovery(orgId: string, id: string, decision: "consent" | "refuse", fetcher: Fetch = fetch): Promise<void> {
+  if (!UUID.test(id)) throw "invalid-request";
+  await call(fetcher, `${recoveryConsents(orgId)}/${id}`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ decision }),
+  });
 }
 
 /** Signs out, so the portal's sign-in page asks for the passkey again: the way to a recent sign-in. */

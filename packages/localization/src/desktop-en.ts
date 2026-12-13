@@ -1164,7 +1164,17 @@ const EN = {
     disconnectConfirm: "Disconnect e-conomic for {org}? The token is deleted in the portal.",
     disconnected: "Disconnected, and the token is deleted in the portal. Revoke it in Omnie Connect too.",
     signInAgain: "Sign in again",
+    consentsTitle: "Recoveries waiting for your consent",
+    consentsLead:
+      "Another organization wants to recover access for one of your members. It removes the person's passkeys and signs them out everywhere, here too. Only consent if you know the person asked for it themselves.",
+    consentFor: "{name}: started {started}, expires {expires}",
+    consentGive: "Consent",
+    consentRefuse: "Refuse",
+    consentRefuseConfirm: "Refuse the recovery for {name}? It can't be completed then.",
+    consentGiven: "Consent given.",
+    consentRefused: "The recovery is refused.",
     errors: {
+      "recovery-closed": "The recovery no longer waits: it was decided, expired or withdrawn.",
       "reauthentication-required": "This needs a sign-in in the last five minutes. Sign in again to continue.",
       "invalid-token": "That isn't a Connect token. It starts with omnie-pt- followed by 43 characters.",
       "portal-not-configured": "The portal can't save tokens yet. Contact whoever runs the portal.",
