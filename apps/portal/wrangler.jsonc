@@ -46,6 +46,11 @@
   // At deploy (W7, the owner's approval): CONNECT_ORIGIN as a var (Connect's https origin), and CONNECT_TOKEN_KEY (and, during a
   // key rotation, CONNECT_TOKEN_KEY_PREVIOUS) as secrets, `<kid>:<32 random bytes base64url>`, given through the secure prompt.
 
+  // Microsoft sign-in (W4, docs/plans/w4-microsoft-signin.md). Unset here, so locally the start answers 503 not_configured. At deploy
+  // (W7, the owner's approval), from the owner's app registration through the secure prompt: MS_CLIENT_ID as a var; MS_CLIENT_KEY (the
+  // certificate's PKCS#8 private key) and MS_CLIENT_CERT_SHA256 (its SHA-256 thumbprint, base64url) and MS_TOKEN_KEY (and, during a
+  // rotation, MS_TOKEN_KEY_PREVIOUS), `<kid>:<32 random bytes base64url>`, as secrets.
+
   // Cloudflare's own request and invocation logs are off for the portal (ADR-0009 decision 4: they would carry paths and
   // addresses). The Worker's own log lines are what src/log.ts writes: IDs, the event, its result and the time, never an email,
   // a name, a token, a code or a challenge, and addresses truncated. Logpush stays unconfigured. In the dashboard, also keep
