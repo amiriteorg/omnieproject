@@ -241,3 +241,40 @@ describe("the claim's own consent rule", () => {
     expect((await claim(world.time)).meta.changes).toBe(1);
   });
 });
+
+describe("after the security review", () => {
+  it("a refusal and a consent at once: the recovery ends voided, and the refusal is kept", async () => {
+    const { alpha, beta, alphaAdmin, betaAdmin } = await setup();
+    // A second administrator of Beta.
+    const second = await world.join(betaAdmin, beta, "bo@beta.test", "organization-admin", "Bo");
+    await recover(alphaAdmin, alpha, "pia@alpha.test");
+    const id = (await waitingFor(betaAdmin, beta))[0]?.id ?? "";
+    await Promise.all([decide(betaAdmin, beta, id, "refuse"), decide(second, beta, id, "consent")]);
+    const after = await db()
+      .prepare(
+        "SELECT i.voided_at IS NOT NULL AS voided, c.decision FROM invitations i JOIN recovery_consents c ON c.invitation_id = i.id WHERE i.id = ?1",
+      )
+      .bind(id)
+      .first();
+    expect(after).toEqual({ voided: 1, decision: "refuse" });
+  });
+
+  it("a consent sent after a refusal doesn't replace it", async () => {
+    const { alpha, beta, alphaAdmin, betaAdmin } = await setup();
+    const second = await world.join(betaAdmin, beta, "bo@beta.test", "organization-admin", "Bo");
+    await recover(alphaAdmin, alpha, "pia@alpha.test");
+    const id = (await waitingFor(betaAdmin, beta))[0]?.id ?? "";
+    expect((await decide(betaAdmin, beta, id, "refuse")).status).toBe(200);
+    expect((await decide(second, beta, id, "consent")).status).toBe(404);
+    expect(await db().prepare("SELECT decision FROM recovery_consents WHERE invitation_id = ?1").bind(id).first()).toEqual({
+      decision: "refuse",
+    });
+  });
+
+  it("a bad decision from someone who may not decide is the same 404, not a 400", async () => {
+    const { alpha, beta, alphaAdmin } = await setup();
+    await recover(alphaAdmin, alpha, "pia@alpha.test");
+    const id = (await db().prepare("SELECT id FROM invitations WHERE purpose = 'recovery'").first<{ id: string }>())?.id ?? "";
+    expect((await decide(alphaAdmin, beta, id, "maybe")).status).toBe(404);
+  });
+});

@@ -91,24 +91,33 @@ export async function decideConsent(ctx: Ctx, orgId: string, id: string): Promis
     `INSERT INTO recovery_consents (invitation_id, org_id, membership_created_at, decision, decided_by, decided_at)
      VALUES (?1, ?2, ?3, ?4, ?5, ?6)
      ON CONFLICT (invitation_id, org_id) DO UPDATE SET membership_created_at = excluded.membership_created_at,
-       decision = excluded.decision, decided_by = excluded.decided_by, decided_at = excluded.decided_at`,
+       decision = excluded.decision, decided_by = excluded.decided_by, decided_at = excluded.decided_at
+       WHERE recovery_consents.decision <> 'refuse'`,
   ).bind(target.id, orgId, target.membership_created_at, decision, session.userId, now);
-  if (decision === "consent") {
-    await record.run();
-  } else {
-    // Void it, only while it is still open (a guard fails the batch otherwise), and record who refused.
-    try {
-      await env.DB.batch([
-        env.DB.prepare("UPDATE invitations SET voided_at = ?2 WHERE id = ?1 AND used_at IS NULL AND voided_at IS NULL").bind(
-          target.id,
-          now,
-        ),
-        env.DB.prepare("SELECT json(CASE WHEN changes() = 0 THEN 'recovery no longer open' ELSE '{}' END)"),
-        record,
-      ]);
-    } catch {
-      return notFound();
-    }
+  // Either decision only while the recovery is still open (a guard fails the batch otherwise): a consent can't land on a recovery a
+  // refusal has just voided, nor overwrite that refusal's row (the upsert leaves a refusal as it is).
+  const open = env.DB.prepare(
+    "SELECT json(CASE WHEN EXISTS (SELECT 1 FROM invitations WHERE id = ?1 AND used_at IS NULL AND voided_at IS NULL) THEN '{}' ELSE 'recovery no longer open' END)",
+  ).bind(target.id);
+  const statements =
+    decision === "consent"
+      ? [open, record]
+      : [
+          env.DB.prepare("UPDATE invitations SET voided_at = ?2 WHERE id = ?1 AND used_at IS NULL AND voided_at IS NULL").bind(
+            target.id,
+            now,
+          ),
+          env.DB.prepare("SELECT json(CASE WHEN changes() = 0 THEN 'recovery no longer open' ELSE '{}' END)"),
+          record,
+        ];
+  try {
+    await env.DB.batch(statements);
+  } catch (error) {
+    // The guard's own error (SQLite's "malformed JSON"): decided or closed meanwhile, the same 404 as any ineligible decision. Any
+    // other error is the database's, and goes up as one (the Worker answers 500 and logs it).
+    if (!(error instanceof Error && /malformed JSON/i.test(error.message))) throw error;
+    log(deps, "recovery_decision", { user: session.userId, org: orgId, result: "refused", ip: ctx.ip });
+    return notFound();
   }
   log(deps, decision === "consent" ? "recovery_consent" : "recovery_refuse", {
     user: target.user_id,

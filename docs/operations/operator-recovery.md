@@ -57,6 +57,14 @@ The script works on the local D1 only. It applies the migrations to it first, wh
 the deployed database. How the operator makes a recovery there (and who may) is decided with W7, with the owner's
 approval.
 
+## Refusals
+
+- **What the script checks:** it makes no link for a person whose recovery an organization refused in the portal in the
+  last 72 hours (W3c).
+- **A known edge:** a refusal is kept with the recovery it refused. If the organization that started that recovery is
+  deleted, the recovery and its refusal go with it. Organizations are deleted only by the operator, so check the operator
+  record too.
+
 ## After
 
 - **When the person has completed it:** they are signed in with the new passkey. Their links still count, as above.
