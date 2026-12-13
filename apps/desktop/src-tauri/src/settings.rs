@@ -78,8 +78,9 @@ pub(crate) fn write_private(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     use std::io::Write;
     use std::os::unix::fs::OpenOptionsExt;
     // Whatever is at the path goes first, and the file is made new (`create_new`): a link left there is never
-    // followed, nor a file with looser permissions, other ACLs, or a reader holding it open reused. Every save of
-    // these files is serialized (a lock per file, or a name with the process's ID), so none removes another's.
+    // followed, nor a file with looser permissions, other ACLs, or a reader holding it open reused. Saves in one
+    // process are serialized (a lock per file). Two saves that still meet at the path (two copies of the app at
+    // once, say) make one fail with an error its caller reports, or one lost, never a file mixed of both.
     match fs::remove_file(path) {
         Ok(()) => {}
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
@@ -238,7 +239,7 @@ mod tests {
     }
 
     // A file left at the path with looser permissions (a temporary file from an older version, say) is made private
-    // too: `mode` applies only when the file is created, so the permissions are set on the open file as well.
+    // too: `mode` applies only when a file is created, so whatever is there is removed and the file made new.
     #[cfg(unix)]
     #[test]
     fn a_file_already_there_with_looser_permissions_is_made_private() {

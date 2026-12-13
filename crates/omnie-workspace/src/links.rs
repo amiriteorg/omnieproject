@@ -132,8 +132,9 @@ fn write_private(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     use std::io::Write;
     use std::os::unix::fs::OpenOptionsExt;
     // Whatever is at the path goes first, and the file is made new (`create_new`): a link left there is never
-    // followed, nor a file with looser permissions, other ACLs, or a reader holding it open reused. Every save of
-    // these files is serialized (a lock per file, or a name with the process's ID), so none removes another's.
+    // followed, nor a file with looser permissions, other ACLs, or a reader holding it open reused. The name carries
+    // the process's ID; two saves that still meet at the path (two connections open on one file, say) make one fail
+    // with an error its caller reports, or one lost, never a file mixed of both.
     match fs::remove_file(path) {
         Ok(()) => {}
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
@@ -158,8 +159,8 @@ mod tests {
     use super::*;
     use std::os::unix::fs::PermissionsExt;
 
-    // A file left at the path with looser permissions is made private too: `mode` applies only when the file is
-    // created, so the permissions are set on the open file as well.
+    // A file left at the path with looser permissions is made private too: `mode` applies only when a file is
+    // created, so whatever is there is removed and the file made new.
     #[test]
     fn a_file_already_there_with_looser_permissions_is_made_private() {
         let dir = std::env::temp_dir().join(format!("omnie-links-private-{}", std::process::id()));
@@ -178,7 +179,6 @@ mod tests {
     #[test]
     fn a_link_or_an_open_file_at_the_path_never_gets_the_new_contents() {
         use std::io::Read;
-        use std::os::unix::fs::PermissionsExt;
         let dir = std::env::temp_dir().join(format!("omnie-links-private-link-{}", std::process::id()));
         fs::create_dir_all(&dir).unwrap();
         let elsewhere = dir.join("elsewhere");
