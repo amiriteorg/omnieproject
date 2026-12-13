@@ -5,7 +5,7 @@
 //! sent anywhere: not to an AI model, not to e-conomic or Omnie Connect, and not over MCP. A test in the desktop app holds
 //! that the modules which send things never name it.
 //!
-//! What a close keeps (docs/plans/monthly-close.md): per project, its key and number, its status, and Omnie's own figures,
+//! What a close keeps (docs/plans/monthly-close.md): per project, its key and number and Omnie's own figures,
 //! each known or missing with why (never a missing one as 0, FIN-011): Hvor ender vi?'s expected cost, result and ratio
 //! where e-conomic's booked cost didn't set them, the Budgetark's budget (in all and line by line) and approved revenue, the
 //! budget edits made in Omnie, and what is on order, in all and by line. From e-conomic only a fingerprint: a SHA-256 and how
@@ -91,8 +91,8 @@ pub struct ClosedProject {
     /// The list's key (`plan:<number>` or `economic:<connection>/<project>`) and its number.
     pub key: String,
     pub number: String,
-    /// Its status on the list, as a code ("over-budget", "on-track", …).
-    pub status: String,
+    // No status: the list works it out from e-conomic's cost to date, and beside the budget kept it would bound that amount
+    // (ADR-0002 decision 6; the review of #50).
     /// Hvor ender vi?: the expected cost, the expected result and its ratio (percent, one decimal).
     pub expected_cost: Figure,
     pub expected_result: Figure,
@@ -384,7 +384,7 @@ pub fn check_close(close: &Close) -> Result<(), ClosesError> {
     Ok(())
 }
 
-/// A project's rules: its key and number as the list has them, its status a code, every figure known as an exact decimal
+/// A project's rules: its key and number as the list has them, every figure known as an exact decimal
 /// or missing with a code, its lines as plans.rs names them, what is on order above zero, and a fingerprint of 64 hex
 /// characters.
 pub fn check_project(p: &ClosedProject) -> Result<(), ClosesError> {
@@ -400,7 +400,6 @@ pub fn check_project(p: &ClosedProject) -> Result<(), ClosesError> {
     let fine = is_text(&p.key, 1, PROJECT_CHARS)
         && p.key.trim() == p.key
         && is_text(&p.number, 1, PROJECT_NUMBER_CHARS)
-        && is_code(&p.status)
         && figures.into_iter().all(is_figure)
         && p.lines.len() <= MAX_LINES
         && p.lines
@@ -618,7 +617,6 @@ mod tests {
         ClosedProject {
             key: key.into(),
             number: key.trim_start_matches("plan:").into(),
-            status: "on-track".into(),
             expected_cost: known("1657477.75"),
             expected_result: known("652522.25"),
             ratio: known("28.2"),
@@ -817,10 +815,6 @@ mod tests {
             ("an empty key", with(&|c| c.projects[0].key = String::new())),
             ("an untrimmed key", with(&|c| c.projects[0].key = " plan:036".into())),
             (
-                "a status that isn't a code",
-                with(&|c| c.projects[0].status = "Over budget".into()),
-            ),
-            (
                 "a Danish amount",
                 with(&|c| c.projects[0].budget = known("1.520.000,00")),
             ),
@@ -914,10 +908,7 @@ mod tests {
             one.replace(r#""known":"1520000""#, r#""known":"1.520.000""#),
             one.replace(r#""madeAt":"2026-12-13T10:40:12Z""#, r#""madeAt":"i går""#),
             one.replace(r#""restates":null"#, r#""restates":"k0""#),
-            one.replace(
-                r#""status":"on-track""#,
-                r#""status":"on-track","name":"Strandvejen 12""#,
-            ),
+            one.replace(r#""number":"036""#, r#""number":"036","status":"on-track""#),
         ] {
             assert_eq!(parse(&bad), Err(ClosesError::Unreadable), "{bad:?}");
         }

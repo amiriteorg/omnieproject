@@ -510,7 +510,6 @@ export type ClosedFigure = { readonly known: string } | { readonly missing: stri
 export interface ClosedProject {
   readonly key: string;
   readonly number: string;
-  readonly status: string;
   readonly expectedCost: ClosedFigure;
   readonly expectedResult: ClosedFigure;
   readonly ratio: ClosedFigure;

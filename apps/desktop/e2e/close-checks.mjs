@@ -216,12 +216,12 @@ let fingerprintKey = null;
     JSON.stringify(saves.map((s) => [s.base, s.close.period, s.close.restates])),
   );
   check(
-    "it keeps Omnie's own figures: the forecast, the budget, the revenue, the status",
+    "it keeps Omnie's own figures: the forecast, the budget, the revenue, and no status",
     p038?.expectedCost.known === "1657477.75" &&
       p038.expectedResult.known === "652522.25" &&
       p038.revenue.known === "2310000" &&
       p038.budget.known === "1520000" &&
-      p038.status === "on-track",
+      !("status" in p038),
     JSON.stringify(p038)?.slice(0, 300),
   );
   check(

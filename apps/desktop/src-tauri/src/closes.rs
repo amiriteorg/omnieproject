@@ -367,7 +367,6 @@ mod tests {
         ClosedProject {
             key: key.into(),
             number: key.trim_start_matches("plan:").into(),
-            status: "on-track".into(),
             expected_cost: Figure::Known("1657477.75".into()),
             expected_result: Figure::Known("652522.25".into()),
             ratio: Figure::Known("28.2".into()),

@@ -138,6 +138,16 @@ describe("the months a close is made for", () => {
 });
 
 describe("snapshot", () => {
+  // The review of #50: the status is worked out from e-conomic's cost to date (overview.rs), and with the budget kept it would
+  // bound e-conomic's amount: a close doesn't keep it.
+  it("keeps no status", () => {
+    for (const status of ["over-budget", "on-track", "needs-attention"]) {
+      const s = snapshot(row(plan("500", A, B), { status }));
+      expect(Object.keys(s)).not.toContain("status");
+      expect(JSON.stringify(s)).not.toContain(status);
+    }
+  });
+
   it("keeps Omnie's own figures: the forecast, the budget line by line and the edits, the revenue and what is on order", () => {
     const edited = line("1", "Glas", "100", "50", "80");
     const s = snapshot(
@@ -146,7 +156,6 @@ describe("snapshot", () => {
     expect(s).toMatchObject({
       key: "plan:036",
       number: "036",
-      status: "on-track",
       // Line A ends at its budget, 100 (50 spent and 12,5 on order); B at 250; the floor 300 + 17,5 is below.
       expectedCost: { known: "350" },
       expectedResult: { known: "150" },
@@ -167,20 +176,7 @@ describe("snapshot", () => {
     ]);
     // Nothing is kept of the row but these: no name, no e-conomic figure.
     expect(Object.keys(s).sort()).toEqual(
-      [
-        "budget",
-        "edited",
-        "expectedCost",
-        "expectedResult",
-        "key",
-        "lines",
-        "number",
-        "onOrder",
-        "ordered",
-        "ratio",
-        "revenue",
-        "status",
-      ].sort(),
+      ["budget", "edited", "expectedCost", "expectedResult", "key", "lines", "number", "onOrder", "ordered", "ratio", "revenue"].sort(),
     );
   });
 

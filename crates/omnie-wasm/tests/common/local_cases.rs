@@ -44,7 +44,7 @@ fn commitments_save(project: &str, amount: &str, base: u64) -> String {
     )
 }
 
-const CLOSED_PROJECT: &str = r#"{"key":"plan:036","number":"036","status":"over-budget","expectedCost":{"missing":"economic-figure"},"expectedResult":{"missing":"economic-figure"},"ratio":{"missing":"economic-figure"},"budget":{"known":"1520000"},"edited":{"known":"0"},"revenue":{"known":"1840000"},"ordered":{"known":"48000.5"},"lines":[{"number":"14","name":"Glas","budget":{"known":"201628"}}],"onOrder":[{"line":{"number":"14","name":"Glas"},"amount":"48000.5"}],"economic":{"fingerprint":{"scheme":"hmac-sha256/1","key":"a1b2c3d4e5f60718","mac":"9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08","count":6}}}"#;
+const CLOSED_PROJECT: &str = r#"{"key":"plan:036","number":"036","expectedCost":{"missing":"economic-figure"},"expectedResult":{"missing":"economic-figure"},"ratio":{"missing":"economic-figure"},"budget":{"known":"1520000"},"edited":{"known":"0"},"revenue":{"known":"1840000"},"ordered":{"known":"48000.5"},"lines":[{"number":"14","name":"Glas","budget":{"known":"201628"}}],"onOrder":[{"line":{"number":"14","name":"Glas"},"amount":"48000.5"}],"economic":{"fingerprint":{"scheme":"hmac-sha256/1","key":"a1b2c3d4e5f60718","mac":"9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08","count":6}}}"#;
 const KEY_FILE: &str =
     r#"{"id":"a1b2c3d4e5f60718","key":"1111111111111111111111111111111111111111111111111111111111111111"}"#;
 const KEY_OFFERED: &str =

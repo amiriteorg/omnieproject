@@ -120,7 +120,9 @@ export function snapshot(row: ProjectRow): Omit<ClosedProject, "economic"> {
       : onOrder === null
         ? missing("incomplete")
         : known(onOrder.reduce((s, o) => s + (scaled(o.amount) ?? 0n), 0n));
-  const base = { key: row.key, number: row.number, status: row.status, ordered, onOrder: onOrder ?? [] };
+  // No status: the list works it out from e-conomic's cost to date, and beside the budget kept it would bound that amount
+  // (ADR-0002 decision 6; the review of #50). Nothing set against a close needs it.
+  const base = { key: row.key, number: row.number, ordered, onOrder: onOrder ?? [] };
   const plan = row.plan;
   if (!plan) {
     const none = missing("no-budgetark");
