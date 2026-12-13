@@ -573,11 +573,14 @@ for (const width of [1280, 760]) {
   await pg.evaluate(() => {
     window.__sameDocument = true;
   });
+  // Wait for the list to be gone, not for a heading: Projekter's own `main h1` is still there just after the click, so on
+  // a slow machine the check went back before Tidslinje showed, the list never left, and its bars kept the draw-in class
+  // they mounted with (an animation long over, but still named). That was the flake of #36, #37 and #44.
   await pg
     .locator(".places")
     .getByRole("button", { name: /^Tidslinje/ })
     .click();
-  await pg.locator("main h1").waitFor();
+  await pg.locator("table.list-table").waitFor({ state: "detached" });
   await pg
     .locator(".places")
     .getByRole("button", { name: /^Projekter/ })
