@@ -817,7 +817,8 @@ export function ProjectsView({
                           {losses.has(p.key) ? (
                             <span className="status-forecast neg mt-[5px] flex items-start gap-[5px] text-[12px] text-bad leading-[1.3] tabular-nums">
                               <Icon name="over" size={13} className="mt-[1px] shrink-0" />
-                              <span>
+                              {/* A long amount breaks where it must rather than leave the cell (the layout sweep's 12 digits). */}
+                              <span className="min-w-0 [overflow-wrap:anywhere]">
                                 <span className="sr-only">{":\u00a0"}</span>
                                 {fill(t.list.expectedLoss, { amount: formatMoney(lang, losses.get(p.key) ?? "0", "DKK") })}
                               </span>
