@@ -195,11 +195,14 @@ describe("the 24-hour check", () => {
     expect((await grant())?.kid).toBe("m2");
   });
 
-  it("without the registration nothing is checked, and nothing breaks", async () => {
+  it("without the registration nothing is checked: an error where there are grants to check, quiet where there are none", async () => {
+    delete world.env.MS_CLIENT_ID;
+    expect(await checkGrants(world.env, world.deps)).toMatchObject({ checked: 0, errors: 0 });
+    world.env.MS_CLIENT_ID = CLIENT_ID;
     await signedIn();
     await age(24);
     delete world.env.MS_CLIENT_ID;
-    expect(await checkGrants(world.env, world.deps)).toMatchObject({ checked: 0 });
+    expect(await checkGrants(world.env, world.deps)).toMatchObject({ checked: 0, errors: 1 });
     expect(redemptions()).toHaveLength(0);
   });
 
@@ -285,10 +288,10 @@ describe("after the security review", () => {
   });
 
   /** `n` more people linked in TID with grants over 23 hours old, holding refresh tokens the fake Microsoft never issued. */
-  async function more(n: number) {
+  async function more(n: number, from = 0) {
     const key = await parseKey(MS_TOKEN_KEY);
     if (!key) throw new Error("no key");
-    for (let i = 0; i < n; i++) {
+    for (let i = from; i < from + n; i++) {
       const user = crypto.randomUUID();
       const oid = `${String(i).padStart(8, "0")}-0000-4000-8000-000000000000`;
       const sealed = await sealText(key, refreshContext(TID, oid), `refresh-unknown-${i}`);
@@ -306,10 +309,29 @@ describe("after the security review", () => {
     }
   }
 
-  it("suspends at most 10 people in one run: past that, a refusal counts as failing", async () => {
+  it("suspends at most 10 people in one run: reaching that pauses suspensions until the operator clears it", async () => {
     await more(12);
     const result = await checkGrants(world.env, world.deps);
     expect(result).toMatchObject({ checked: 12, suspended: 10, failing: 2 });
+    expect(world.logs.join("\n")).toContain('"event":"ms_check_suspensions_paused"');
+    // The next runs suspend no one, however many refusals: the pause holds, not just the rate.
+    await more(3, 12);
+    world.advance(31 * 60_000);
+    const later = await checkGrants(world.env, world.deps);
+    expect(later.suspended).toBe(0);
+    expect(later.failing).toBeGreaterThan(0);
+    // The operator has looked, and clears it: suspensions resume.
+    await db().prepare("DELETE FROM portal_flags").run();
+    world.advance(31 * 60_000);
+    expect((await checkGrants(world.env, world.deps)).suspended).toBeGreaterThan(0);
+  });
+
+  it("consent_required is failing whichever error carries it", async () => {
+    const { userId } = await signedIn();
+    await age(24);
+    ms.tokenAnswer = () => Response.json({ error: "interaction_required", suberror: "consent_required" }, { status: 400 });
+    expect((await checkGrants(world.env, world.deps)).failing).toBe(1);
+    expect(await sessions(userId)).toBe(BOTH);
   });
 
   it("Microsoft asking for less (429) stops the run: the rest waits", async () => {

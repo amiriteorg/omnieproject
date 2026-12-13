@@ -27,8 +27,10 @@ const RETRY_AFTER_MS = 30 * 60 * 1000;
  * about three subrequests (the lease, the write, Microsoft), well inside a Worker invocation's limit of subrequests. */
 const BUDGET_MS = 20_000;
 const MAX_PER_RUN = 250;
-/** At most this many suspensions per run; past it, a refusal counts as failing (see run()). */
+/** At most this many suspensions per run. Reaching it pauses suspensions altogether (the `ms_suspensions_paused` flag, migration
+ * 0005) until the operator clears it: see run(). */
 const MAX_SUSPENSIONS_PER_RUN = 10;
+const PAUSED = "ms_suspensions_paused";
 /** Microsoft's answers that say the person no longer has access (ADR-0009 §4). */
 const ENDS_ACCESS: ReadonlySet<string> = new Set(["invalid_grant", "interaction_required"]);
 
@@ -73,7 +75,8 @@ async function leaseNext(db: D1Database, now: number): Promise<Leased | null> {
 const SUPERSEDED = "superseded: a sign-in renewed the grant";
 const guard = (db: D1Database) => db.prepare(`SELECT json(CASE WHEN changes() = 0 THEN '${SUPERSEDED}' ELSE '{}' END)`);
 /** Whether an error is that guard's own (the grant was renewed meanwhile), as opposed to any other failure. */
-const isGuard = (error: unknown) => error instanceof Error && /malformed JSON|superseded/i.test(error.message);
+// SQLite's message for json() of a non-JSON text ("malformed JSON"); the guard is the only json() in these batches.
+const isGuard = (error: unknown) => error instanceof Error && /malformed JSON/i.test(error.message);
 
 export async function checkGrants(env: Env, deps: Deps, budgetMs = BUDGET_MS): Promise<CheckResult> {
   const result = { checked: 0, ok: 0, suspended: 0, failing: 0, superseded: 0, errors: 0, left: 0 };
@@ -117,10 +120,14 @@ async function run(env: Env, deps: Deps, budgetMs: number, result: { -readonly [
   const current = await parseKey(env.MS_TOKEN_KEY);
   const keys = [current, await parseKey(env.MS_TOKEN_KEY_PREVIOUS)].filter((k): k is TokenKey => k !== null);
   if (!config || !current) {
-    // Nothing can be checked: admission ends each grant's access at 48 hours, as it would for a check that never ran.
-    log(deps, "ms_check", { result: "noop" });
+    // Nothing can be checked: admission ends each grant's access at 48 hours, as it would for a check that never ran. Where there are
+    // grants to check, that is an error the Cron event shows, not a quiet success.
+    const grants = await db.prepare("SELECT count(*) AS n FROM microsoft_grants WHERE suspended_at IS NULL").first<{ n: number }>();
+    log(deps, "ms_check", { result: "noop", count: grants?.n ?? 0 });
+    if ((grants?.n ?? 0) > 0) result.errors += 1;
     return;
   }
+  let paused = (await db.prepare("SELECT 1 AS x FROM portal_flags WHERE name = ?1").bind(PAUSED).first()) !== null;
   while (result.checked < MAX_PER_RUN && deps.now() - started < budgetMs) {
     const grant = await leaseNext(db, deps.now());
     if (!grant) break;
@@ -134,9 +141,16 @@ async function run(env: Env, deps: Deps, budgetMs: number, result: { -readonly [
     const answer =
       refresh === null ? ({ kind: "unavailable", throttled: false } as const) : await redeemRefresh(config, deps, grant.tid, refresh);
     const at = deps.now();
-    // Past the run's limit of suspensions, a refusal is taken for failing instead: many at once points at something other than the
-    // people (consent withdrawn, a change of scope), and admission still ends their access at 48 hours if it goes on.
-    const suspend = answer.kind === "refused" && ENDS_ACCESS.has(answer.error) && result.suspended < MAX_SUSPENSIONS_PER_RUN;
+    // A refusal that ends access suspends the person, unless suspensions are paused: reaching the run's cap pauses them until the
+    // operator clears the flag, since many at once points at something other than the people (consent withdrawn, a change of
+    // scope). Meanwhile admission still ends access at 48 hours from each grant's last check: the pause fails closed.
+    const refusedAccess = answer.kind === "refused" && ENDS_ACCESS.has(answer.error);
+    if (refusedAccess && !paused && result.suspended >= MAX_SUSPENSIONS_PER_RUN) {
+      await db.prepare("INSERT OR IGNORE INTO portal_flags (name, set_at) VALUES (?1, ?2)").bind(PAUSED, deps.now()).run();
+      log(deps, "ms_check_suspensions_paused", { result: "refused", count: result.suspended });
+      paused = true;
+    }
+    const suspend = refusedAccess && !paused;
     let statements: D1PreparedStatement[];
     if (answer.kind === "ok") {
       const sealed = await sealText(current, refreshContext(grant.tid, grant.oid), answer.refreshToken);

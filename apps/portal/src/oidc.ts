@@ -150,9 +150,9 @@ async function redeem(config: MicrosoftConfig, deps: Deps, tenant: string, grant
   if (!response.ok) {
     // Only Microsoft's error code is kept, a fixed word: never its description, which may echo what was sent.
     const error = typeof answer.error === "string" && /^[a-z_]{1,64}$/.test(answer.error) ? answer.error : "invalid_request";
-    // Consent withdrawn (or never given) is about the registration in that tenant, not the person: it is told apart from the rest
-    // of invalid_grant, so the 24-hour check doesn't take it for a person who lost access.
-    if (error === "invalid_grant" && answer.suberror === "consent_required") return { kind: "refused", error: "consent_required" };
+    // Consent withdrawn (or never given) is about the registration in that tenant, not the person: it is told apart from the error
+    // that carries it (invalid_grant or interaction_required), so the 24-hour check doesn't take it for a person who lost access.
+    if (answer.suberror === "consent_required") return { kind: "refused", error: "consent_required" };
     return { kind: "refused", error };
   }
   const idToken = answer.id_token === undefined ? null : answer.id_token;
