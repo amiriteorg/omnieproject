@@ -701,8 +701,8 @@ async function child(url, fixtures) {
   // hidden scrollbar (`[data-radix-select-viewport]`). `style-src 'self'` refuses them, as the desktop's identical one does,
   // and index.css restates their rules, so the page looks and behaves as intended. The checks are exact: the elements added
   // are exactly those expected, the browser refuses exactly as many as were added and nothing else, and the restated rules
-  // do their work. (An alert dialog, Radix's third, is only reached from unpairing a project or a stale pairing, which needs
-  // e-conomic: not reachable in the web version.)
+  // do their work. (An alert dialog, Radix's third, is reached in the web version from Afslut måned, and checked the same way
+  // with the monthly closes in 8d; unpairing a project or a stale pairing needs e-conomic.)
   const LOCK = /^\s*\.with-scroll-bars-hidden[\s\S]*body\[data-scroll-locked\]/;
   const VIEWPORT = /^\[data-radix-select-viewport\]\{scrollbar-width:none/;
   const styles = () => page.evaluate(() => [...document.querySelectorAll("style")].map((el) => el.textContent ?? ""));
@@ -1119,13 +1119,37 @@ async function child(url, fixtures) {
   // second tab hears of it, and a restatement from a tab that hasn't heard of another's is refused, in words, read again, and
   // never written over the other's.
   const keptCloses = async () => JSON.parse(currentOf(await keptFile("closes.json"), "closes.json") ?? "null");
+  // Each opening of the dialog: Radix's scroll lock (8c) is refused by the CSP as it opens, and that refusal alone is let pass,
+  // only while it opens; anything else refused is a failure.
   const closeMonth = async (pg, action) => {
     await toList(pg);
     await pg.getByText("3 projekter").first().waitFor({ timeout: 15_000 });
+    await pg.evaluate(() => {
+      window.__violations.length = 0;
+    });
+    trying = true;
     await pg.getByRole("button", { name: "Afslut måned", exact: true }).click();
+    await pg.getByRole("alertdialog").waitFor({ timeout: 5000 });
+    await pg.waitForTimeout(300);
+    const refused = await pg.evaluate(() => window.__violations.splice(0));
+    trying = false;
+    check(
+      `opening Afslut måned (${action}), the CSP refused only Radix's scroll lock`,
+      refused.length <= 1 && refused.every((r) => r === "style-src-elem inline"),
+      JSON.stringify(refused),
+    );
     await pg.getByRole("alertdialog").getByRole("button", { name: action, exact: true }).click();
     await pg.getByRole("alertdialog").waitFor({ state: "detached" });
   };
+  // The alert dialog under the CSP, as the select and the menu are in 8c: exactly the scroll lock's <style> added and refused,
+  // and the stylesheet's rule holding the page still.
+  await toList(page);
+  await page.getByText("3 projekter").first().waitFor({ timeout: 15_000 });
+  await modal("an alert dialog (Afslut måned)", async () => {
+    await page.getByRole("button", { name: "Afslut måned", exact: true }).click();
+    await page.getByRole("alertdialog").waitFor({ timeout: 5000 });
+  }, [LOCK]);
+  check("and nothing was closed by opening it and pressing Escape", (await keptFile("closes.json"))["closes.json"] === undefined);
   const closeSaid = (pg, words, what) => waitFor(pg, (w) => document.querySelector(".close-status")?.textContent?.includes(w), what, words);
   await closeMonth(page, "Afslut november 2026");
   check(
