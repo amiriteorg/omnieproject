@@ -118,15 +118,13 @@ const A = line("1", "Glas", "100", "50");
 const B = line("2", "Stål", "200", "250");
 
 describe("the months a close is made for", () => {
-  it("is the month just ended unless another is chosen, from this month back two years, never one still to come", () => {
+  // The review of #50: a close keeps the figures as they stand now, so a month long past can't be closed (its figures would be
+  // today's, under its name): only the month just ended, the default, and this one.
+  it("is the month just ended unless this one is chosen, and no other", () => {
     const now = new Date("2026-12-15T12:00:00+01:00");
     expect(defaultPeriod(now)).toBe("2026-11");
-    const periods = closablePeriods(now);
-    expect(periods[0]).toBe("2026-12");
-    expect(periods[1]).toBe("2026-11");
-    expect(periods).toHaveLength(24);
-    expect(periods.at(-1)).toBe("2025-01");
-    expect(periods.every((p) => p <= "2026-12")).toBe(true);
+    expect(closablePeriods(now)).toEqual(["2026-12", "2026-11"]);
+    expect(closablePeriods(new Date("2027-01-20T12:00:00+01:00"))).toEqual(["2027-01", "2026-12"]);
     // In January the month just ended is last year's December; on the 1st at 00:30 in Copenhagen it is already the new month.
     expect(defaultPeriod(new Date("2027-01-01T00:30:00+01:00"))).toBe("2026-12");
     expect(addMonths("2026-11", 2)).toBe("2027-01");

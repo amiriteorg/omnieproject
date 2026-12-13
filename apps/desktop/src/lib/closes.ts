@@ -36,8 +36,9 @@ export const CALCULATION = 1;
 /** The first day e-conomic is asked about (omnie-core's project_figures::FROM): the sums are the project's up to the last day
  * of the month closed. */
 export const ECONOMIC_FROM = "2000-01-01";
-/** How many months back a close may be made, this month included. */
-export const PERIODS = 24;
+/** The months a close may be made for: this one and the one just ended. A close keeps the figures as they stand now, so a month
+ * further back would keep today's figures under its name (the review of #50). */
+export const PERIODS = 2;
 
 /** "2026-11" and how many months later: "2027-01" for 2. */
 export function addMonths(period: string, months: number): string {
@@ -46,8 +47,7 @@ export function addMonths(period: string, months: number): string {
   return `${Math.floor(index / 12)}-${String((index % 12) + 1).padStart(2, "0")}`;
 }
 
-/** The months a close may be made for, the newest first: this month in Copenhagen and the [`PERIODS`] − 1 before it; never one
- * still to come. */
+/** The months a close may be made for, the newest first: this month in Copenhagen and the one just ended; never one still to come. */
 export function closablePeriods(now: Date): string[] {
   const current = currentMonth(now);
   return Array.from({ length: PERIODS }, (_, i) => addMonths(current, -i));

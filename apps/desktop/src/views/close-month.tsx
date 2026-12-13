@@ -1,4 +1,4 @@
-import { type DesktopUi, fill, formatDateTime, formatMonth, type Lang } from "@omnie/localization";
+import { type DesktopUi, fill, formatDate, formatDateTime, formatMonth, type Lang, TIME_ZONE } from "@omnie/localization";
 import { type RefObject, useId, useState } from "react";
 import { FIELD_LABEL, SELECT } from "../components/page.tsx";
 import {
@@ -123,6 +123,13 @@ export function CloseMonthDialog({
                     {fill(t.closes.restateBody, { month, date: formatDateTime(lang, kept.madeAt) })}
                   </p>
                 ) : null}
+                {/* As they stand now: a close keeps today's figures under the month chosen (the review of #50). */}
+                <p className="close-as-of m-0 font-medium text-ink">
+                  {fill(t.closes.asOfToday, {
+                    today: formatDate(lang, new Intl.DateTimeFormat("en-CA", { timeZone: TIME_ZONE }).format(new Date())),
+                    month,
+                  })}
+                </p>
                 <p className="m-0">{count === 1 ? t.closes.keepsOne : fill(t.closes.keeps, { count })}</p>
                 <p className="m-0">{fill(t.closes.economic, { month })}</p>
                 <p className="m-0">{t.closes.local}</p>

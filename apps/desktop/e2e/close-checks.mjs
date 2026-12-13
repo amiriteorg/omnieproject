@@ -162,13 +162,14 @@ let fingerprintKey = null;
   check("the month just ended is chosen", (await select.inputValue()) === "2026-11", await select.inputValue());
   const options = await select.locator("option").allInnerTexts();
   check(
-    "this month may be chosen, and never one still to come",
-    options[0] === "december 2026 (denne måned)" && options[1] === "november 2026" && !options.some((o) => o.includes("2027")),
+    "only the month just ended and this one may be chosen",
+    options.length === 2 && options[0] === "december 2026 (denne måned)" && options[1] === "november 2026",
     options.slice(0, 3).join(", "),
   );
   check(
     "it says what is kept for each project, from e-conomic only a fingerprint, on this computer only",
-    said.includes("For hvert af de 7 projekter på listen gemmer afslutningen status") &&
+    said.includes("En afslutning gemmer tallene, som de står nu, i dag den 15. december 2026, under november 2026.") &&
+      said.includes("For hvert af de 7 projekter på listen gemmer afslutningen Hvor ender vi?s forventede omkostning") &&
       said.includes("Budgetarkets budget og godkendte omsætning") &&
       said.includes("åbne disponeringer") &&
       said.includes("kun et fingeraftryk af tallene til og med november 2026") &&
@@ -287,14 +288,14 @@ let fingerprintKey = null;
       JSON.stringify(kept.closes[0].projects) === JSON.stringify(firstClose.projects),
     JSON.stringify(kept.closes.map((c) => [c.id, c.restates])),
   );
-  // Choosing October, which has no close: the plain wording again.
+  // Choosing December, this month, which has no close: the plain wording again.
   await button.click();
   await dialog(pg).waitFor();
-  await dialog(pg).getByLabel("Måned").selectOption("2026-10");
-  const october = flat(await dialog(pg).innerText());
+  await dialog(pg).getByLabel("Måned").selectOption("2026-12");
+  const december = flat(await dialog(pg).innerText());
   check(
     "a month without a close is asked plainly",
-    october.startsWith("Afslut en måned") && (await dialog(pg).getByRole("button", { name: "Afslut oktober 2026" }).count()) === 1,
+    december.startsWith("Afslut en måned") && (await dialog(pg).getByRole("button", { name: "Afslut december 2026" }).count()) === 1,
   );
   await pg.keyboard.press("Escape");
   await pg.close();
@@ -373,7 +374,8 @@ const start = { revision: 1, closes: [{ ...earlier, madeAt: "2026-12-01T08:00:00
   const flagged = flat(await section.locator(".since-close-said").innerText());
   check(
     "a late posting in the closed months is flagged",
-    flagged === "e-conomics tal for perioden er ændret siden afslutningen. | Afslut november 2026 igen for at gemme en rettet afslutning.",
+    flagged ===
+      "e-conomics tal for perioden er ændret siden afslutningen. | En ny afslutning af november 2026 ville gemme tallene, som de står i dag; den tidligere gemmes uændret.",
     flagged,
   );
 

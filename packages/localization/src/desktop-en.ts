@@ -1238,17 +1238,18 @@ const EN = {
     month: "Month",
     thisMonth: "{month} (this month)",
     keeps:
-      "For each of the {count} projects on the list, the close keeps its status, the expected cost, contribution and ratio of Where will we end up?, the Budgetark's budget and approved revenue, the budget edits made in Omnie, and its open commitments.",
+      "For each of the {count} projects on the list, the close keeps the expected cost, contribution and ratio of Where will we end up?, the Budgetark's budget and approved revenue, the budget edits made in Omnie, and its open commitments.",
     keepsOne:
-      "For the 1 project on the list, the close keeps its status, the expected cost, contribution and ratio of Where will we end up?, the Budgetark's budget and approved revenue, the budget edits made in Omnie, and its open commitments.",
+      "For the 1 project on the list, the close keeps the expected cost, contribution and ratio of Where will we end up?, the Budgetark's budget and approved revenue, the budget edits made in Omnie, and its open commitments.",
     economic:
       "From e-conomic it keeps only a fingerprint of the figures up to the end of {month}: a code, made with a key that is only on this computer, and how many figures it was made of, never the amounts. e-conomic is read now for the paired projects. Where e-conomic's booked cost sets the expected cost, the forecast isn't kept, as that would keep e-conomic's amount.",
     local: "Kept on this computer only, and never sent anywhere.",
+    asOfToday: "A close keeps the figures as they stand now, today {today}, under {month}.",
     final: "A close can't be changed or deleted afterwards.",
     confirm: "Close {month}",
     restateTitle: "Close {month} again?",
     restateBody:
-      "The month was closed on {date}. Closing it again keeps a new close that replaces it as the one compared against. The earlier close is kept unchanged.",
+      "The month was closed on {date}. Closing it again keeps the figures as they stand today in a new close of the month, which replaces it as the one compared against. The earlier close is kept unchanged.",
     restateConfirm: "Close {month} again",
     cancel: "Cancel",
     reading: "Closing {month}: reading e-conomic ({done} of {count})…",
@@ -1285,7 +1286,7 @@ const EN = {
     checking: "Reading e-conomic…",
     same: "e-conomic's figures for the period are unchanged since the close.",
     changed: "e-conomic's figures for the period have changed since the close.",
-    changedHint: "Close {month} again to keep a restated close.",
+    changedHint: "A new close of {month} would keep the figures as they stand today; the earlier one is kept unchanged.",
     notReadThen: "e-conomic wasn't read in full at the close, so there is nothing to compare with.",
     notReadNow: "e-conomic couldn't be read in full now, so it can't be said whether its figures have changed.",
     olderCalculation: "The close was made with an older version of the calculation, so part of the change may come from the calculation.",

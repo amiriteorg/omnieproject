@@ -1229,17 +1229,18 @@ export const desktopDa: DesktopUi = {
     month: "Måned",
     thisMonth: "{month} (denne måned)",
     keeps:
-      "For hvert af de {count} projekter på listen gemmer afslutningen status, Hvor ender vi?s forventede omkostning, dækningsbidrag og dækningsgrad, Budgetarkets budget og godkendte omsætning, budgetjusteringer i Omnie og åbne disponeringer.",
+      "For hvert af de {count} projekter på listen gemmer afslutningen Hvor ender vi?s forventede omkostning, dækningsbidrag og dækningsgrad, Budgetarkets budget og godkendte omsætning, budgetjusteringer i Omnie og åbne disponeringer.",
     keepsOne:
-      "For det ene projekt på listen gemmer afslutningen status, Hvor ender vi?s forventede omkostning, dækningsbidrag og dækningsgrad, Budgetarkets budget og godkendte omsætning, budgetjusteringer i Omnie og åbne disponeringer.",
+      "For det ene projekt på listen gemmer afslutningen Hvor ender vi?s forventede omkostning, dækningsbidrag og dækningsgrad, Budgetarkets budget og godkendte omsætning, budgetjusteringer i Omnie og åbne disponeringer.",
     economic:
       "Fra e-conomic gemmes kun et fingeraftryk af tallene til og med {month}: en kode, lavet med en nøgle, der kun findes på denne computer, og hvor mange tal, den er lavet af, aldrig beløbene. e-conomic læses nu for de parrede projekter. Hvor e-conomics bogførte omkostning sætter den forventede omkostning, gemmes prognosen ikke, for så ville e-conomics beløb blive gemt.",
     local: "Gemmes kun på denne computer og sendes aldrig nogen steder hen.",
+    asOfToday: "En afslutning gemmer tallene, som de står nu, i dag den {today}, under {month}.",
     final: "En afslutning kan ikke ændres eller slettes bagefter.",
     confirm: "Afslut {month}",
     restateTitle: "Afslut {month} igen?",
     restateBody:
-      "Måneden blev afsluttet {date}. Afslutter du igen, gemmes en ny afslutning, der erstatter den som den, der sammenlignes med. Den tidligere afslutning gemmes uændret.",
+      "Måneden blev afsluttet {date}. Afslutter du igen, gemmes tallene, som de står i dag, i en ny afslutning af måneden, der erstatter den som den, der sammenlignes med. Den tidligere afslutning gemmes uændret.",
     restateConfirm: "Afslut {month} igen",
     cancel: "Annullér",
     reading: "Afslutter {month}: læser e-conomic ({done} af {count})…",
@@ -1276,7 +1277,7 @@ export const desktopDa: DesktopUi = {
     checking: "Læser e-conomic…",
     same: "e-conomics tal for perioden er uændrede siden afslutningen.",
     changed: "e-conomics tal for perioden er ændret siden afslutningen.",
-    changedHint: "Afslut {month} igen for at gemme en rettet afslutning.",
+    changedHint: "En ny afslutning af {month} ville gemme tallene, som de står i dag; den tidligere gemmes uændret.",
     notReadThen: "e-conomic blev ikke læst helt ved afslutningen, så der er intet at sammenligne med.",
     notReadNow: "e-conomic kunne ikke læses helt nu, så det kan ikke siges, om tallene er ændret.",
     olderCalculation: "Afslutningen er lavet med en ældre version af udregningen, så en del af ændringen kan skyldes udregningen.",
