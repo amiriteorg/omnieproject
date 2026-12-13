@@ -54,6 +54,12 @@ repository on GitHub starts its own numbering.
   operator, after checking who is asking outside the portal (`docs/operations/operator-recovery.md`). The operator's
   script shows who the person is and why before making anything, makes one link at a time on the portal's own address,
   valid 24 hours, and only for those cases; the portal honours it only there.
+- **A recovery needs every organization's consent (ADR-0009 W3c, #30, #31):** in the portal, a recovery of a person
+  who belongs to other organizations completes only once an administrator of each has consented (never the person
+  themselves, and with a recent sign-in); one refusal cancels it. Waiting follows the person's memberships as they
+  are, suspended ones included, and the rule is checked in the same step that completes the recovery, passkey or
+  Microsoft, so nothing slips in between. The operator's recovery is exempt: its procedure collects every
+  organization's consent in writing.
 
 ## 0.14.0 (2026-12-12)
 
