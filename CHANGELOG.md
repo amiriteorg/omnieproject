@@ -56,12 +56,14 @@ repository on GitHub starts its own numbering.
   script (on the local database until W7) shows who the person is and why before making anything, makes one link at a
   time on the portal's own address, valid 24 hours, and only for those cases, never for a person an organization
   refused in the last 72 hours; the portal honours it only there.
-- **A recovery needs every organization's consent (ADR-0009 W3c, #30, #31):** in the portal, a recovery of a person
-  who belongs to other organizations completes only once an administrator of each has consented (never the person
+- **A recovery needs every organization's consent (ADR-0009 W3c, #30–#32):** in the portal, a recovery of a person who
+  belongs to other organizations completes only once an administrator of each has consented (never the person
   themselves, and with a recent sign-in); one refusal cancels it. Waiting follows the person's memberships as they
   are, suspended ones included, and the rule is checked in the same step that completes the recovery, passkey or
   Microsoft, so nothing slips in between. The operator's recovery is exempt in the portal; the operator's procedure
-  asks every organization for consent in writing instead.
+  asks every organization for consent in writing instead. In the web build, Indstillinger → Generelt shows an
+  organization's administrators the recoveries waiting for their consent, with Giv samtykke and Afvis, each asked
+  first.
 
 ## 0.14.0 (2026-12-12)
 
