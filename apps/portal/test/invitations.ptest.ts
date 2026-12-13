@@ -217,4 +217,17 @@ describe("an invitation's lifecycle", () => {
     // The failed ceremony didn't use the invitation up.
     expect((await world.person("n@alpha.test").accept(token)).status).toBe(200);
   });
+
+  it("accepting in a browser that is signed in already ends that browser's session on the server", async () => {
+    const { orgId, admin } = await world.organization("Alpha", "admin@alpha.test");
+    const invitation = await admin.client.post(`/api/organizations/${orgId}/invitations`, { email: "b@alpha.test", role: "finance" });
+    const before = admin.client.sessionCookie;
+    // The administrator opens the link in their own browser and accepts it as the invited person (a mistake, or a shared machine).
+    const invited = world.person("b@alpha.test", "B");
+    invited.client = admin.client;
+    expect((await invited.accept(tokenOf(invitation.json.link))).status).toBe(200);
+    const old = world.anonymous();
+    old.jar.set("__Host-omnie_session", before ?? "");
+    expect((await old.get("/api/session")).status).toBe(401);
+  });
 });
