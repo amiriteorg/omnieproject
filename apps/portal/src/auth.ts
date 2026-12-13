@@ -364,12 +364,14 @@ export async function acceptVerify(ctx: Ctx): Promise<Response> {
     return unavailable();
   }
   ctx.cookies.push(cookie);
-  log(deps, invitation.purpose === "invite" ? "invitation_accept" : "recovery_complete", {
-    user: binding.user,
-    org: invitation.org_id,
-    result: "ok",
-    ip: ctx.ip,
-  });
+  // An operator's recovery is logged as such, so the operator's own record can be tied to it.
+  const event =
+    invitation.purpose === "invite"
+      ? "invitation_accept"
+      : invitation.by_operator === 1
+        ? "operator_recovery_complete"
+        : "recovery_complete";
+  log(deps, event, { user: binding.user, org: invitation.org_id, result: "ok", ip: ctx.ip });
   return json({ ok: true });
 }
 

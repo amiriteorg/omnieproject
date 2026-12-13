@@ -396,6 +396,25 @@ describe("the operator's recovery (docs/operations/operator-recovery.md)", () =>
     expect((await world.anonymous().post("/api/invitations/accept/microsoft/start", { token: operatorToken })).status).toBe(400);
   });
 
+  it("an operator's link for a person who can recover with Microsoft (one link) still asks for Microsoft", async () => {
+    const { orgId: alpha, admin } = await bound();
+    const token = await invite(admin, alpha, "bo@alpha.test");
+    const boBrowser = world.anonymous();
+    await acceptWithMicrosoft(boBrowser, token, { tid: TID, oid: NEW_OID });
+    const boId = (await boBrowser.get("/api/session")).json.user.id as string;
+    const operatorToken = randomToken(32);
+    await db()
+      .prepare(
+        `INSERT INTO invitations (id, token_hash, purpose, org_id, email, user_id, invited_by, by_operator, created_at, expires_at)
+         VALUES (?1, ?2, 'recovery', ?3, 'bo@alpha.test', ?4, 'operator:OR-TEST', 1, ?5, ?6)`,
+      )
+      .bind(crypto.randomUUID(), await sha256Hex(operatorToken), alpha, boId, world.time, world.time + 24 * 3600_000)
+      .run();
+    const options = await world.anonymous().post("/api/invitations/accept/options", { token: operatorToken });
+    expect(options.status).toBe(409);
+    expect(options.json.error).toBe("microsoft_required");
+  });
+
   it("an administrator's recovery is never the operator's, and only a recovery can be", async () => {
     const { orgId, admin } = await world.organization("Gamma", "admin@gamma.test");
     await world.join(admin, orgId, "cy@gamma.test", "finance");

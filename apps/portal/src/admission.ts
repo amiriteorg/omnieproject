@@ -93,8 +93,8 @@ export async function admissionOf(
  * - a person who belongs to an Entra-bound organization without a link there, other than the one that started the recovery: a
  *   passkey from it would let whoever holds it link their own identity there and enter as that person. In the organization that
  *   started it, that is no more than its administrator can do already (give that role to whom they invite), so a passkey will do.
- * null: a passkey will do. So it will for a recovery the operator issued (`by_operator`, migration 0006): the operator checked who
- * is asking outside the portal (docs/operations/operator-recovery.md).
+ * null: a passkey will do. So it will for a recovery the operator issued (`by_operator`, migration 0006) in exactly those two cases:
+ * the operator checked who is asking outside the portal (docs/operations/operator-recovery.md).
  */
 export async function microsoftRequirement(
   db: D1Database,
@@ -105,7 +105,6 @@ export async function microsoftRequirement(
     readonly by_operator?: number;
   },
 ): Promise<"microsoft_required" | "operator_recovery" | null> {
-  if (invitation.purpose === "recovery" && invitation.by_operator === 1) return null;
   if (invitation.purpose === "invite") {
     const org = await db
       .prepare("SELECT entra_tid FROM organizations WHERE id = ?1")
@@ -125,6 +124,8 @@ export async function microsoftRequirement(
     .bind(invitation.user_id, invitation.org_id)
     .first<{ links: number; unlinked: number }>();
   const links = counts?.links ?? 0;
-  if (links > 1 || (counts?.unlinked ?? 0) > 0) return "operator_recovery";
+  // The operator's recovery stands in only where the portal itself sends the person to the operator: a person who can recover
+  // with Microsoft (one link) still must, whoever issued the link.
+  if (links > 1 || (counts?.unlinked ?? 0) > 0) return invitation.by_operator === 1 ? null : "operator_recovery";
   return links === 1 ? "microsoft_required" : null;
 }
