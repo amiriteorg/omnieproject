@@ -11,6 +11,7 @@ import { Skeleton } from "../components/ui/skeleton.tsx";
 import { Amount, BudgetBar, ExportButton, fromSources, Kpi, StatusBadge, TAG, usedPercent } from "../components.tsx";
 import { Icon, type IconName } from "../icons.tsx";
 import { adjustedCount } from "../lib/adjust.ts";
+import { expectedLoss } from "../lib/forecast.ts";
 import { capabilities, type Figure, type FileCode, type Portfolio, type ProjectRow, type Status, type Totals } from "../lib/ipc.ts";
 import { followLens } from "../lib/lens.ts";
 import { currentPhase, inPhaseFilter, PHASE_FILTERS, type PhaseFilter, phaseCounts } from "../lib/phases.ts";
@@ -462,6 +463,17 @@ export function ProjectsView({
       localStorage.setItem(SORT_KEY, JSON.stringify(next));
     } catch {}
   };
+  // Where each project is expected to end, as its page's Hvor ender vi? says (lib/forecast.ts, the same rule and figures): a
+  // loss is said under its status, so a project heading for one isn't taken for a sound one on the list, whatever its cost to
+  // date says (the owner's decision of 2026-12-13). Worked out once per read, not per keystroke.
+  const losses = useMemo(() => {
+    const out = new Map<string, string>();
+    for (const p of projects) {
+      const loss = expectedLoss(p.plan, p.costToDate);
+      if (loss !== null) out.set(p.key, loss);
+    }
+    return out;
+  }, [projects]);
   const shown = useMemo(() => {
     const q = query.trim().toLowerCase();
     const matching = projects.filter(
@@ -800,6 +812,16 @@ export function ProjectsView({
                               {/* A separator for a screen reader, which otherwise runs the status into the reason. */}
                               <span className="sr-only">{":\u00a0"}</span>
                               {problemText(lang, p.plan.problems[0])}
+                            </span>
+                          ) : null}
+                          {losses.has(p.key) ? (
+                            <span className="status-forecast neg mt-[5px] flex items-start gap-[5px] text-[12px] text-bad leading-[1.3] tabular-nums">
+                              <Icon name="over" size={13} className="mt-[1px] shrink-0" />
+                              {/* A long amount breaks where it must rather than leave the cell (the layout sweep's 12 digits). */}
+                              <span className="min-w-0 [overflow-wrap:anywhere]">
+                                <span className="sr-only">{":\u00a0"}</span>
+                                {fill(t.list.expectedLoss, { amount: formatMoney(lang, losses.get(p.key) ?? "0", "DKK") })}
+                              </span>
                             </span>
                           ) : null}
                           {/* Where the work area has no room for the phase's column, the phase under the status. */}

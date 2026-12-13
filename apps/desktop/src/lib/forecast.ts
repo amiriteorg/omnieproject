@@ -107,6 +107,19 @@ export function forecast(plan: Plan | null, spent?: Figure): Forecast {
   return { cost: costFigure, result, ratio: contributionRatio(result, known(revenue)), regulated, adjusted, raisedTo };
 }
 
+/** Half an øre in 10⁻¹² units: an amount shown to the øre reads 0,00 below it. */
+const HALF_ORE = 5_000_000_000n;
+
+/** The loss the forecast ends at, as a positive amount, where it is one shown to the øre ("Forventet tab" on the list): null
+ * for a result of nothing or more, one that can't be worked out, or a loss under half an øre, which would read 0,00. The same
+ * rule and figures as the project's Hvor ender vi? (`forecast`). */
+export function expectedLoss(plan: Plan | null, spent?: Figure): string | null {
+  const result = forecast(plan, spent).result;
+  if (result.state !== "known") return null;
+  const units = scaled(result.amount);
+  return units !== null && units <= -HALF_ORE ? decimal(-units) : null;
+}
+
 export interface Overrun {
   /** Where the line is in the cost table: its block and its place there, as finances.tsx lays them out. */
   readonly group: number;
