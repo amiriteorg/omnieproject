@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import { api, type Commitment, type Commitments, errorCode, onExternalChange, RECORD_FILES } from "../lib/ipc.ts";
+import { useEffect, useRef, useState } from "react";
+import { oneAtATime } from "../lib/commitments.ts";
+import { api, type Commitment, type Commitments, type CommitmentsUnknown, errorCode, onExternalChange, RECORD_FILES } from "../lib/ipc.ts";
 
 // Disponeret (commitments.rs): every project's open commitments as the app holds them, read once on start, after each
 // save, and when another window saved (the web build's other tabs). Kept on this computer only and never sent anywhere.
@@ -12,10 +13,13 @@ export interface Committing {
   readonly ready: boolean;
   /** Why the commitments can't be read: none is counted, and none can be saved. */
   readonly problem: string | null;
+  /** Why they aren't known, while they can't be read or aren't read yet: the forecasts are missing then (lib/forecast.ts). */
+  readonly unknown: CommitmentsUnknown["unknown"] | null;
   /** A save is under way: until it answers, no other can be made. */
   readonly busy: boolean;
   /** Saves a project's commitments, whole (none takes it out): answers with the error code it failed with, or null. One
-   * asked while another runs does nothing. A save the file had moved on from (`commitments-changed`) reads them again. */
+   * asked while another runs does nothing and answers `commitments-busy`, never a success (the review of #47). A save the
+   * file had moved on from (`commitments-changed`) reads them again. */
   readonly save: (project: string, list: readonly Commitment[]) => Promise<string | null>;
 }
 
@@ -28,9 +32,8 @@ export function useCommitments(): Committing {
   const [ready, setReady] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  // The revision the page read, which a save names; and one save at a time, so two never cross.
+  // The revision the page read, which a save names.
   const revision = useRef(0);
-  const running = useRef(false);
   const [reads, setReads] = useState(0);
   useEffect(() => onExternalChange((file) => (file === RECORD_FILES.commitments ? setReads((n) => n + 1) : undefined)), []);
   useEffect(() => {
@@ -52,24 +55,25 @@ export function useCommitments(): Committing {
       live = false;
     };
   }, [reads]);
-  const save = useCallback<Committing["save"]>(async (project, list) => {
-    if (running.current) return null;
-    running.current = true;
-    setBusy(true);
-    try {
-      const saved = await api.commitmentsSave(project, list, revision.current);
-      revision.current = typeof saved?.revision === "number" ? saved.revision : revision.current + 1;
-      setProjects(projectsOf(saved));
-      return null;
-    } catch (e) {
-      const code = errorCode(e);
-      // Another window saved since this one read: read again, so the person sees theirs and can try again.
-      if (code === "commitments-changed") setReads((n) => n + 1);
-      return code;
-    } finally {
-      running.current = false;
-      setBusy(false);
-    }
-  }, []);
-  return { projects, ready, problem, busy, save };
+  // One save at a time, so two never cross; made once, so every render's `save` shares it.
+  const [save] = useState<Committing["save"]>(() =>
+    oneAtATime(async (project: string, list: readonly Commitment[]) => {
+      setBusy(true);
+      try {
+        const saved = await api.commitmentsSave(project, list, revision.current);
+        revision.current = typeof saved?.revision === "number" ? saved.revision : revision.current + 1;
+        setProjects(projectsOf(saved));
+        return null;
+      } catch (e) {
+        const code = errorCode(e);
+        // Another window saved since this one read: read again, so the person sees theirs and can try again.
+        if (code === "commitments-changed") setReads((n) => n + 1);
+        return code;
+      } finally {
+        setBusy(false);
+      }
+    }),
+  );
+  const unknown = problem !== null ? "commitments-unreadable" : ready ? null : "commitments-not-read";
+  return { projects, ready, problem, unknown, busy, save };
 }

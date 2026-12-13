@@ -113,13 +113,13 @@ async function page({ lang = "da", project = "Strandvejen 12", height = 820, dat
   );
   // In the order the page has them: the bar reads as the page does.
   const onPage = await pg.evaluate(() =>
-    ["finances-title", "economic-costs", "crew-on", "sources-title"]
+    ["finances-title", "economic-costs", "commitments-title", "crew-on", "sources-title"]
       .map((id) => [id, document.getElementById(id)?.getBoundingClientRect().top ?? Number.NaN])
       .sort((x, y) => x[1] - y[1])
       .map(([id]) => id)
       .join(","),
   );
-  check("in the order the page has them", onPage === "finances-title,economic-costs,crew-on,sources-title", onPage);
+  check("in the order the page has them", onPage === "finances-title,economic-costs,commitments-title,crew-on,sources-title", onPage);
   check(
     "where the sheet and e-conomic agree on the cost to date, no note of a difference",
     !(await text(panel.locator(".ending-rule"))).includes("Brugt i alt"),

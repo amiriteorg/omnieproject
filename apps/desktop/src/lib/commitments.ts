@@ -1,6 +1,6 @@
 import type { Lang } from "@omnie/localization";
 import { parseAmountInput } from "./adjust.ts";
-import type { Commitment, CostLine, LineRef, Plan, Portfolio } from "./ipc.ts";
+import type { Commitment, CommitmentsUnknown, CostLine, LineRef, Plan, Portfolio } from "./ipc.ts";
 import { decimal } from "./portfolio-months.ts";
 import { scaled } from "./sort.ts";
 
@@ -10,8 +10,15 @@ import { scaled } from "./sort.ts";
 // takes. Kept on this computer only and never sent anywhere: nothing here sends, and the rows they are put on are the
 // webview's own (the AI and MCP read the Budgetarks' figures in Rust).
 
-/** The portfolio with each project's open commitments on its row, by its key; a project with none is left as it is. */
-export function withCommitments(portfolio: Portfolio, projects: Readonly<Record<string, readonly Commitment[]>>): Portfolio {
+/** The portfolio with each project's open commitments on its row, by its key; a project with none is left as it is. While the
+ * commitments can't be read, or aren't read yet (`unknown`), every row says so instead, and its forecast is missing: never
+ * one worked out without them (FIN-011, the review of #47). */
+export function withCommitments(
+  portfolio: Portfolio,
+  projects: Readonly<Record<string, readonly Commitment[]>>,
+  unknown: CommitmentsUnknown["unknown"] | null = null,
+): Portfolio {
+  if (unknown !== null) return { ...portfolio, projects: portfolio.projects.map((row) => ({ ...row, commitments: { unknown } })) };
   if (Object.keys(projects).length === 0) return portfolio;
   return {
     ...portfolio,
@@ -47,20 +54,58 @@ export function parseCommitmentAmount(
   return scaled(parsed.amount) === 0n ? { ok: false, problem: "zero" } : parsed;
 }
 
-/** The cost lines a commitment can be put on: each line of the sheet once, by its number and name (lib/forecast.ts finds
- * it by them), in the sheet's order. A line there twice can't be told apart, so it is offered once. */
+/** The cost lines a commitment can be put on, by their number and name (lib/forecast.ts finds a line by them), in the sheet's
+ * order: only those the sheet has once. A line there twice can't be told apart, so it isn't offered (the review of #47). */
 export function lineChoices(plan: Plan | null): readonly LineRef[] {
   if (!plan) return [];
-  const seen = new Set<string>();
-  return plan.finances.groups
-    .flatMap((g) => g.lines)
-    .filter((l: CostLine) => {
-      const key = lineKey(l);
-      if (seen.has(key)) return false;
-      seen.add(key);
-      return true;
-    })
-    .map((l) => ({ number: l.number, name: l.name }));
+  const lines = plan.finances.groups.flatMap((g) => g.lines);
+  const seen = new Map<string, number>();
+  for (const l of lines) seen.set(lineKey(l), (seen.get(lineKey(l)) ?? 0) + 1);
+  return lines.filter((l: CostLine) => seen.get(lineKey(l)) === 1).map((l) => ({ number: l.number, name: l.name }));
+}
+
+/** Whether a commitment's line is in the sheet exactly once: where it isn't, the forecast adds it in full on top
+ * (lib/forecast.ts), and the panel says so. */
+export function lineFound(plan: Plan | null, line: LineRef): boolean {
+  return lineChoices(plan).some((l) => lineKey(l) === lineKey(line));
+}
+
+/** The commitments kept under keys no project in the list has now (its Budgetark gone, renamed or not read), by key, with
+ * how many and their total: never let go of silently. None while the list isn't read. */
+export function orphanCommitments(
+  projects: Readonly<Record<string, readonly Commitment[]>>,
+  portfolio: Pick<Portfolio, "projects"> | null,
+): readonly { readonly key: string; readonly count: number; readonly total: string | null }[] {
+  if (!portfolio) return [];
+  const listed = new Set(portfolio.projects.map((p) => p.key));
+  return Object.entries(projects)
+    .filter(([key, list]) => !listed.has(key) && list.length > 0)
+    .map(([key, list]) => ({ key, count: list.length, total: commitmentsTotal(list) }));
+}
+
+/** Whether the month a commitment is expected to be invoiced in ("YYYY-MM") is before the month of `now`: its invoice may be
+ * booked by now, and then it is counted twice until it is removed. */
+export function invoicePassed(month: string | null, now: Date): boolean {
+  if (month === null) return false;
+  const current = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+  return month < current;
+}
+
+/** What a save asked for while another runs answers: not done, and not a success. */
+export const BUSY = "commitments-busy";
+
+/** `work`, one call at a time: a call made while another runs does nothing and answers its own code. */
+export function oneAtATime<A extends unknown[]>(work: (...args: A) => Promise<string | null>): (...args: A) => Promise<string | null> {
+  let running = false;
+  return async (...args) => {
+    if (running) return BUSY;
+    running = true;
+    try {
+      return await work(...args);
+    } finally {
+      running = false;
+    }
+  };
 }
 
 /** A line as a choice's value: its number (or none) and its name. */

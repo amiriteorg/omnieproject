@@ -8,7 +8,18 @@ import type { Phase, Phases } from "./phases.ts";
 /** "omnie": a revised budget set in Omnie in place of the Budgetark's own (lib/adjust.ts); the webview's alone, never
  * sent by Rust. */
 export type Source = "budgetark" | "economic" | "calculated" | "omnie";
-export type Missing = "not-provided" | "no-budgetark" | "currency-mismatch" | "sheet-error" | "incomplete" | "overflow" | "not-read";
+/** "commitments-unreadable" and "commitments-not-read": the webview's alone, never sent by Rust: a forecast while the
+ * commitments it counts can't be read, or aren't read yet (lib/forecast.ts). */
+export type Missing =
+  | "not-provided"
+  | "no-budgetark"
+  | "currency-mismatch"
+  | "sheet-error"
+  | "incomplete"
+  | "overflow"
+  | "not-read"
+  | "commitments-unreadable"
+  | "commitments-not-read";
 export type Figure =
   | { readonly state: "known"; readonly amount: string; readonly source: Source }
   | { readonly state: "missing"; readonly reason: Missing };
@@ -270,9 +281,9 @@ export interface ProjectRow {
   /** Where the project has budget edits made in Omnie (lib/adjust.ts), which the figures above already use; never
    * from Rust. */
   readonly adjusted?: Adjusted;
-  /** The project's open commitments recorded in Omnie (commitments.rs, lib/commitments.ts), which its forecast counts;
-   * the webview's alone, never from Rust and never sent anywhere. */
-  readonly commitments?: readonly Commitment[];
+  /** The project's open commitments recorded in Omnie (commitments.rs, lib/commitments.ts), which its forecast counts, or why
+   * they aren't known; the webview's alone, never from Rust and never sent anywhere. */
+  readonly commitments?: readonly Commitment[] | CommitmentsUnknown;
 }
 
 /** A project's budget edits: what the Budgetark itself says, and the edits that can't be used. */
@@ -481,6 +492,10 @@ export interface Commitment {
   readonly amount: string;
   readonly line: LineRef | null;
   readonly month: string | null;
+}
+/** The commitments while they can't be read, or aren't read yet: a forecast is missing then (lib/forecast.ts). */
+export interface CommitmentsUnknown {
+  readonly unknown: "commitments-unreadable" | "commitments-not-read";
 }
 /** Every project's commitments by its key (`ProjectRow.key`), and which save of the file they are: a save names it,
  * and is refused (`commitments-changed`) where the file has been saved since. */

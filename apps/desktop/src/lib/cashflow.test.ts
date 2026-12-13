@@ -130,6 +130,14 @@ describe("cashFlow and Hvor ender vi?", () => {
     expect(forecast(project.plan, project.costToDate, project.commitments).cost).toEqual(k("350"));
   });
 
+  it("names a project whose commitments can't be read: what it is still to spend isn't known, not what it would be without them", () => {
+    const project = { ...paired("300", "100", fromSheet("100")), commitments: { unknown: "commitments-unreadable" as const } };
+    const flow = cashFlow([project], plan(on("1", THIS, 2)), THIS, THIS, 2);
+    // Left out, named, with its figures missing: nothing of it is placed in the weeks.
+    expect(flow.leftOut).toEqual([{ number: "1", name: "Projekt 1", why: "figures-missing" }]);
+    expect(flow.weeks.every((w) => w.outgoing === "0")).toBe(true);
+  });
+
   it("names a project whose cost to date has passed its forecast: what is still to spend isn't known, not nothing", () => {
     // e-conomic has booked 420 against a forecast of 300 + 100 over: the forecast is raised to the booked cost.
     const project = paired("300", "100", economic("420"));

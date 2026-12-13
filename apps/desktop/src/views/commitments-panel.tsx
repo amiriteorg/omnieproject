@@ -5,17 +5,21 @@ import { FIELD, FIELD_LABEL, SELECT } from "../components/page.tsx";
 import { Panel, PanelHead, QuietButton } from "../components/panel.tsx";
 import { Button } from "../components/ui/button.tsx";
 import { errorText } from "../components.tsx";
+import { Icon } from "../icons.tsx";
 import { amountForInput, noteText } from "../lib/adjust.ts";
 import {
   type AmountProblem,
   commitmentsTotal,
+  invoicePassed,
   lineChoices,
+  lineFound,
   lineKey,
   monthChoices,
   newCommitmentId,
+  orphanCommitments,
   parseCommitmentAmount,
 } from "../lib/commitments.ts";
-import type { Commitment, ProjectRow } from "../lib/ipc.ts";
+import type { Commitment, Portfolio, ProjectRow } from "../lib/ipc.ts";
 import { cn } from "../lib/utils.ts";
 import { lineLabel } from "./budget-edit-form.tsx";
 import type { Committing } from "./commitments.tsx";
@@ -30,6 +34,9 @@ const DESCRIPTION_CHARS = 200;
 
 /** A money amount with the minus sign amounts have (U+2212), not a hyphen. */
 const moneyText = (lang: Lang, amount: string) => formatMoney(lang, amount, "DKK").replace(/^-/, "−");
+
+/** What saving the one being changed answers where another window has removed it since: nothing is saved (the review of #47). */
+const GONE = "commitment-gone";
 
 /** What the form holds: the one being changed (null for a new one), and its fields as typed. */
 interface Draft {
@@ -118,6 +125,20 @@ export function CommitmentsPanel({ t, lang, row, committing }: { t: DesktopUi; l
                           .join(" · ")}
                       </span>
                     ) : null}
+                    {/* A line the sheet no longer has exactly once: the forecast adds the amount in full on top, and says so. */}
+                    {c.line && !lineFound(row.plan, c.line) ? (
+                      <span className="commitment-line-gone inline-flex items-start gap-[6px] text-[12.5px] text-warn">
+                        <Icon name="attention" size={14} className="mt-[2px] shrink-0" />
+                        {t.commitments.lineGone}
+                      </span>
+                    ) : null}
+                    {/* Its month has passed: the invoice may be booked, and then it counts twice until it is removed. */}
+                    {invoicePassed(c.month, new Date()) && c.month ? (
+                      <span className="commitment-overdue inline-flex items-start gap-[6px] text-[12.5px] text-warn">
+                        <Icon name="attention" size={14} className="mt-[2px] shrink-0" />
+                        {fill(t.commitments.overdue, { month: formatMonth(lang, c.month) })}
+                      </span>
+                    ) : null}
                   </span>
                   <span className="commitment-amount whitespace-nowrap text-right tabular-nums">{moneyText(lang, c.amount)}</span>
                   <span className="commitment-actions flex flex-wrap justify-end gap-2 @max-[620px]/work:col-span-full @max-[620px]/work:justify-start">
@@ -183,6 +204,12 @@ export function CommitmentsPanel({ t, lang, row, committing }: { t: DesktopUi; l
                 setDraft(null);
               }}
               submit={(made) => {
+                // The one being changed was removed in another window (and read again since): nothing is saved, and the form,
+                // with what was written, becomes a new one, to be saved as such if the person wants it.
+                if (draft.id !== null && !list.some((c) => c.id === draft.id)) {
+                  setDraft({ ...draft, id: null });
+                  return Promise.resolve(GONE);
+                }
                 const next = draft.id === null ? [...list, made] : list.map((c) => (c.id === draft.id ? made : c));
                 return save(next, fill(t.commitments.saved, { description: made.description }));
               }}
@@ -259,7 +286,7 @@ function CommitmentForm({
       month: month || null,
     };
     const code = await submit(made);
-    if (code) setFailed(errorText(t, code));
+    if (code) setFailed(code === GONE ? t.commitments.gone : errorText(t, code));
     else close();
   };
   // Escape cancels, from anywhere in the form.
@@ -370,5 +397,77 @@ function CommitmentForm({
         </QuietButton>
       </div>
     </form>
+  );
+}
+
+/** Indstillinger → Budgetark: the commitments kept under a project the list doesn't have now (its Budgetark gone, renamed or
+ * not read), by project, with how many and their total, and "Fjern dem", asked first. Nothing while the list isn't read, or
+ * none is left. They are never let go of silently (the review of #47). */
+export function OrphanCommitments({
+  t,
+  lang,
+  portfolio,
+  committing,
+}: {
+  t: DesktopUi;
+  lang: Lang;
+  portfolio: Pick<Portfolio, "projects"> | null;
+  committing: Committing;
+}) {
+  const [said, setSaid] = useState<string | null>(null);
+  const orphans = orphanCommitments(committing.projects, portfolio);
+  if (orphans.length === 0 && said === null) return null;
+  return (
+    <section
+      className="orphan-commitments grid gap-2 rounded-lg border border-border bg-surface-2/50 px-3.5 py-3 text-[13px]"
+      aria-labelledby="orphan-commitments-title"
+    >
+      {orphans.length > 0 ? (
+        <>
+          <h3 id="orphan-commitments-title" className="m-0 inline-flex items-center gap-[6px] font-medium text-[13.5px] text-ink">
+            <Icon name="attention" size={15} className="text-warn" />
+            {t.commitments.orphansTitle}
+          </h3>
+          <p className="m-0 max-w-[68ch] text-ink-3">{t.commitments.orphansIntro}</p>
+          <ul className="m-0 grid list-none gap-2 p-0">
+            {orphans.map(({ key, count, total }) => {
+              const amount = total === null ? "–" : moneyText(lang, total);
+              const project = key.replace(/^plan:/, "");
+              return (
+                <li key={key} className="grid gap-1">
+                  <span className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+                    <span className="font-medium text-ink">{fill(t.commitments.orphanProject, { project, count, amount })}</span>
+                    {committing.problem ? null : (
+                      <Confirm
+                        trigger={<QuietButton>{t.commitments.orphanRemove}</QuietButton>}
+                        title={fill(t.commitments.orphanRemoveTitle, { project })}
+                        body={fill(t.commitments.orphanRemoveBody, { amount })}
+                        action={t.commitments.orphanRemove}
+                        cancel={t.confirm.cancel}
+                        onConfirm={() =>
+                          void committing
+                            .save(key, [])
+                            .then((code) => setSaid(code ? errorText(t, code) : fill(t.commitments.orphansRemoved, { project })))
+                        }
+                      />
+                    )}
+                  </span>
+                  <ul className="m-0 grid list-none gap-[2px] p-0 pl-3 text-ink-2">
+                    {(committing.projects[key] ?? []).map((c) => (
+                      <li key={c.id}>
+                        {c.description} · {moneyText(lang, c.amount)}
+                      </li>
+                    ))}
+                  </ul>
+                </li>
+              );
+            })}
+          </ul>
+        </>
+      ) : null}
+      <p role="status" className="orphan-commitments-status m-0 text-ink-2 empty:hidden">
+        {said}
+      </p>
+    </section>
   );
 }

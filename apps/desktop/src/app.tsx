@@ -1,4 +1,4 @@
-import { DEFAULT_LANG, type Lang, loadDesktopUi, loadedDesktopUi, readyDesktopUi } from "@omnie/localization";
+import { DEFAULT_LANG, fill, formatMoney, type Lang, loadDesktopUi, loadedDesktopUi, readyDesktopUi } from "@omnie/localization";
 import { Suspense, startTransition, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ConsentNotice } from "./components/consent-notice.tsx";
 import { LoadBoundary, LoadFailed } from "./components/load-boundary.tsx";
@@ -8,7 +8,7 @@ import { TooltipProvider } from "./components/ui/tooltip.tsx";
 import { useUpdater } from "./components/update.tsx";
 import { errorText, withoutTryAgain } from "./components.tsx";
 import { adjustPortfolio } from "./lib/adjust.ts";
-import { withCommitments } from "./lib/commitments.ts";
+import { commitmentsTotal, orphanCommitments, withCommitments } from "./lib/commitments.ts";
 import { api, capabilities, errorCode, isRecordFile, onExternalChange, type Portfolio } from "./lib/ipc.ts";
 import { keyAction } from "./lib/keys.ts";
 import { createLangChooser, hasStoredLang, rememberLang, startedWithoutStoredLang, storedLang } from "./lib/lang.ts";
@@ -195,9 +195,16 @@ export function App() {
   // list's expected loss and Penge pr. uge (lib/commitments.ts). Kept on this computer and never sent anywhere.
   const committing = useCommitments();
   const adjusted = useMemo(
-    () => (read.data ? withCommitments(adjustPortfolio(read.data, editing.edits), committing.projects) : null),
-    [read.data, editing.edits, committing.projects],
+    () => (read.data ? withCommitments(adjustPortfolio(read.data, editing.edits), committing.projects, committing.unknown) : null),
+    [read.data, editing.edits, committing.projects, committing.unknown],
   );
+  // Commitments kept under a project the list doesn't have now (its Budgetark gone, renamed or not read): said, never let go of
+  // silently, with the way to Indstillinger, where they are listed and can be removed.
+  const orphans = useMemo(() => {
+    const keys = orphanCommitments(committing.projects, read.data);
+    const all = keys.flatMap((o) => committing.projects[o.key] ?? []);
+    return { count: all.length, total: commitmentsTotal(all) };
+  }, [committing.projects, read.data]);
   const loaded: Loaded = useMemo(
     () => ({ data: adjusted, error: read.error, loading: read.loading, reload: read.reload }),
     [adjusted, read.error, read.loading, read.reload],
@@ -303,10 +310,23 @@ export function App() {
           loaded.data.liveProblem !== "signed-out" ? (
             <ConsentNotice t={t} inSettings={view.kind === "settings"} open={() => go("settings", "general")} />
           ) : null}
-          {/* Commitments that can't be read: the forecasts are worked out without them, and said to be. */}
+          {/* Commitments that can't be read: the forecasts are missing, each saying why, and this says so once. */}
           {committing.problem ? (
             <p className="banner warning" role="status">
               {t.commitments.unreadableBanner}
+            </p>
+          ) : null}
+          {orphans.count > 0 ? (
+            <p className="banner warning commitments-orphans" role="status">
+              {fill(orphans.count === 1 ? t.commitments.orphansBannerOne : t.commitments.orphansBanner, {
+                count: orphans.count,
+                amount: orphans.total === null ? "–" : formatMoney(lang, orphans.total, "DKK"),
+              })}{" "}
+              {view.kind === "settings" ? null : (
+                <button type="button" className={LINK} onClick={() => go("settings", "budgetark")}>
+                  {t.commitments.orphansShow}
+                </button>
+              )}
             </p>
           ) : null}
           {/* Phases that can't be read: none is shown or guessed, and the file is left as it is. */}
@@ -328,6 +348,7 @@ export function App() {
                   section={view.section}
                   toSources={() => go("sources")}
                   editing={editing}
+                  committing={committing}
                   updater={updater}
                 />
               ) : view.kind === "sources" ? (

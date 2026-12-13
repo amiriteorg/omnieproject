@@ -56,7 +56,11 @@ async function open(lang = "da", start = { revision: 0, projects: {} }) {
         portfolio: () => pf,
         settings: () => s,
         ai_settings: () => a,
-        commitments: () => structuredClone(window.__kept),
+        // "unreadable": a file the backend can't read, as commitments.rs answers one.
+        commitments: () => {
+          if (window.__kept === "unreadable") throw "commitments-unreadable";
+          return structuredClone(window.__kept);
+        },
         commitments_save: (args) => {
           window.__saves.push(structuredClone(args));
           if (args.base !== window.__kept.revision) throw "commitments-changed";
@@ -358,6 +362,162 @@ const panel = async (pg) => flat(await pg.locator(".commitments-panel").innerTex
     asked,
   );
   await pg.keyboard.press("Escape");
+  await pg.close();
+}
+
+// The review of #47, each on invented data (tl-data.mjs's 038 as above: its lines come to 1.657.477,75 kr., the sheet has spent
+// 1.610.450,50 kr. and e-conomic has booked 1.120.000 kr., against a revenue of 2.310.000 kr.).
+const kept038 = (...list) => ({ revision: 2, projects: { "plan:038": list } });
+const one = (id, description, amount, line = null, month = null) => ({ id, description, amount, line, month });
+
+{
+  // 1. A commitment on a line the sheet no longer has (renamed here) is added in full on top, and said on the panel and under
+  // Hvorfor: 1.657.477,75 + 50.000 = 1.707.477,75 kr., a contribution of 602.522,25 kr.
+  const pg = await open("da", kept038(one("c1", "Kran, Eksempel Kran A/S", "50000", { number: "8", name: "Kran (gammelt navn)" })));
+  await toProject(pg);
+  const p = await panel(pg);
+  check(
+    "a commitment on a line the Budgetark no longer has is marked on the panel",
+    p.includes("Linjen findes ikke længere i Budgetarket (eller findes to gange): beløbet lægges fuldt oven i prognosen"),
+    p,
+  );
+  const e = await ending(pg);
+  check(
+    "and Hvor ender vi? adds it in full on top, and says so under Hvorfor",
+    e.includes("Forventet omkostning | 1.707.477,75 kr.") &&
+      e.includes("Forventet dækningsbidrag | 602.522,25 kr.") &&
+      e.includes("Heraf er 50.000,00 kr. bestilt på omkostningslinjer, Budgetarket ikke længere har, og lagt fuldt oven i"),
+    e,
+  );
+  await pg.close();
+}
+
+{
+  // 6. Where the floor of what is booked plus every commitment sets the expected cost, the note under it says that rule: one of
+  // 100.000 kr. without a line, 1.610.450,50 + 100.000 = 1.710.450,50 kr., past the lines' 1.657.477,75 kr.
+  const pg = await open("da", kept038(one("c1", "Stillads, Eksempel Stillads I/S", "100000")));
+  await toProject(pg);
+  const e = await ending(pg);
+  check(
+    "where the floor sets the expected cost, the note under it says the floor's rule, not the lines'",
+    e.includes("Forventet omkostning | 1.710.450,50 kr. | Det bogførte til dato plus alle åbne disponeringer") &&
+      !e.includes("Hver linjes reviderede budget"),
+    e,
+  );
+  await pg.close();
+}
+
+{
+  // 7. A commitment whose month to be invoiced has passed (October, in a December 2026 page) asks whether its invoice is booked.
+  const pg = await open("da", kept038(one("c1", "Glas, Eksempel Glas ApS", "1000", null, "2026-10")));
+  await toProject(pg);
+  const p = await panel(pg);
+  check(
+    "a commitment whose month has passed asks whether its invoice is booked, since it would then count twice",
+    p.includes("Forventet faktureret i oktober 2026: er fakturaen bogført? Så fjern den her, ellers tælles den to gange."),
+    p,
+  );
+  await pg.close();
+}
+
+{
+  // 2. Commitments that can't be read: no forecast is shown as complete. The list's loss lines say nothing (tl-data.mjs's 041,
+  // 044 and 045 have one otherwise), and Hvor ender vi? is missing, with why in words.
+  const pg = await open("da", "unreadable");
+  await pg.getByText("Disponeringerne kunne ikke læses").first().waitFor();
+  const lines = await pg.locator("table.list-table .status-forecast").count();
+  check("with the commitments unreadable, the list says no expected loss rather than one without them", lines === 0, `${lines} lines`);
+  await pg.locator("table.list-table tbody tr", { hasText: "041" }).getByRole("button").first().click();
+  await pg.locator(".ending").waitFor();
+  const e = await ending(pg);
+  check(
+    "and Hvor ender vi? is missing, saying why in words",
+    e.includes("Forventet omkostning | –") && e.includes("Disponeringerne kan ikke læses, så prognosen kan ikke regnes"),
+    e,
+  );
+  await pg.close();
+}
+
+{
+  // 3. A project known from e-conomic alone (47) has no forecast, and its key changes once a Budgetark is found: no panel.
+  const pg = await open("da", { revision: 3, projects: { "plan:999": [one("c9", "Tag, Eksempel Tag ApS", "2500")] } });
+  await pg.locator("table.list-table tbody tr", { hasText: "Valby Langgade 60" }).getByRole("button").first().click();
+  await pg.locator(".ending, .kpis").first().waitFor();
+  await pg.locator("h1", { hasText: "Valby Langgade 60" }).waitFor();
+  check("a project known from e-conomic alone has no Disponeret panel", (await pg.locator(".commitments-panel").count()) === 0);
+  // Commitments under a key no project in the list has: said, with their count and total, and listed in Indstillinger to remove.
+  const banner = flat(await pg.locator(".commitments-orphans").innerText());
+  check(
+    "commitments under a project not in the list are said, with how many and their total",
+    banner.startsWith("1 disponering på 2.500,00 kr. hører til et projekt, der ikke er på listen nu."),
+    banner,
+  );
+  await pg.locator(".commitments-orphans").getByRole("button", { name: "Se dem i Indstillinger" }).click();
+  const section = pg.locator(".orphan-commitments");
+  await section.waitFor();
+  const listed = flat(await section.innerText());
+  check(
+    "Indstillinger lists them by project, each with what it is",
+    listed.includes("Disponeringer for projekter, der ikke er på listen") &&
+      listed.includes("999: 2.500,00 kr. i alt (1)") &&
+      listed.includes("Tag, Eksempel Tag ApS · 2.500,00 kr."),
+    listed,
+  );
+  await section.getByRole("button", { name: "Fjern dem" }).click();
+  const asked = flat(await pg.getByRole("alertdialog").innerText());
+  check("removing them is asked first", asked.includes("Fjern disponeringerne for 999?"), asked);
+  await pg.getByRole("alertdialog").getByRole("button", { name: "Fjern dem" }).click();
+  await pg.locator(".commitments-orphans").waitFor({ state: "detached" });
+  check(
+    "and then they are gone from the file, and the notice with them",
+    await pg.evaluate(
+      () => window.__saves.length === 1 && window.__saves[0].project === "plan:999" && !("plan:999" in window.__kept.projects),
+    ),
+  );
+  await pg.close();
+}
+
+{
+  // 4. An edit to a commitment another window has removed: after the refused save and the read again, the next save says it was
+  // removed and keeps what was written, never "gemt".
+  const pg = await open("da", kept038(one("c1", "Kran, Eksempel Kran A/S", "50000")));
+  await toProject(pg);
+  await cp(pg).getByRole("button", { name: "Redigér Kran, Eksempel Kran A/S" }).click();
+  await cp(pg).getByLabel("Beløb (kr. ekskl. moms)").fill("60.000");
+  // Another window removes it.
+  await pg.evaluate(() => {
+    window.__kept = { revision: window.__kept.revision + 1, projects: {} };
+  });
+  await cp(pg).getByRole("button", { name: "Gem", exact: true }).click();
+  await cp(pg).locator(".commitment-problem").waitFor();
+  await pg.waitForFunction(() => document.querySelectorAll(".commitments-panel .commitment-row").length === 0);
+  await cp(pg).getByRole("button", { name: "Gem", exact: true }).click();
+  await pg.waitForFunction(() =>
+    document.querySelector(".commitments-panel .commitment-problem")?.textContent?.includes("fjernet i et andet"),
+  );
+  const said = flat(await cp(pg).locator(".commitment-problem").innerText());
+  const kept = await pg.evaluate(() => window.__kept);
+  check(
+    "a save of one removed in another window says so, and saves nothing",
+    said ===
+      "Disponeringen er fjernet i et andet vindue, så den blev ikke gemt. Det, du skrev, er her stadig: gem for at tilføje den som ny." &&
+      Object.keys(kept.projects).length === 0 &&
+      !(await panel(pg)).includes("er gemt"),
+    `${said} | ${JSON.stringify(kept)}`,
+  );
+  check(
+    "and keeps what was written",
+    (await cp(pg).getByLabel("Beløb (kr. ekskl. moms)").inputValue()) === "60.000" &&
+      (await cp(pg).getByLabel("Hvad er bestilt, og hos hvem").inputValue()) === "Kran, Eksempel Kran A/S",
+  );
+  await cp(pg).getByRole("button", { name: "Gem", exact: true }).click();
+  await cp(pg).locator(".commitment-row").waitFor();
+  const saved = await pg.evaluate(() => window.__kept.projects["plan:038"] ?? []);
+  check(
+    "saved again, it is added as a new one",
+    saved.length === 1 && saved[0].amount === "60000" && saved[0].id !== "c1",
+    JSON.stringify(saved),
+  );
   await pg.close();
 }
 

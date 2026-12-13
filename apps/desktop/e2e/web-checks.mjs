@@ -1377,9 +1377,9 @@ async function child(url, fixtures) {
   await page.getByText("3 projekter").first().waitFor({ timeout: 15_000 });
   await page.getByText("Disponeringerne kunne ikke læses").first().waitFor({ timeout: 15_000 });
   check(
-    "a commitments file that can't be read is said in a banner: the forecasts don't count them",
+    "a commitments file that can't be read is said in a banner: the forecasts can't be worked out",
     (await text(page)).includes(
-      "Disponeringerne kunne ikke læses, så prognoserne regner uden dem, og ingen kan tilføjes. Filen er ladt, som den er.",
+      "Disponeringerne kunne ikke læses, så prognoserne kan ikke regnes, og ingen kan tilføjes. Filen er ladt, som den er.",
     ),
   );
   await toProject(page);

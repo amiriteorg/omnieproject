@@ -148,7 +148,15 @@ export function WhereWeEnd({ t, lang, row }: { t: DesktopUi; lang: Lang; row: Pr
           label={t.project.endCost}
           figure={f.cost}
           notes={[
-            f.raisedTo !== null ? t.project.endRaised : f.committed !== null ? t.project.endCostNoteCommitted : t.project.endCostNote,
+            // The rule that set it (the review of #47): the floor of the booked cost and the commitments, e-conomic's booked
+            // cost, or the lines (with what is on order on them, where there is some).
+            f.setBy === "floor"
+              ? t.project.endCostNoteFloor
+              : f.setBy === "economic"
+                ? t.project.endRaised
+                : f.committed !== null
+                  ? t.project.endCostNoteCommitted
+                  : t.project.endCostNote,
             // e-conomic not read: the floor of what it has booked is unknown, so the cost may end higher.
             ...(row.costToDate.state === "missing" && row.costToDate.reason === "not-read" ? [t.project.endNotRead] : []),
           ]}
@@ -191,6 +199,10 @@ export function WhereWeEnd({ t, lang, row }: { t: DesktopUi; lang: Lang; row: Pr
             <li className={cn(NOTE, "ending-committed")}>
               {fill(t.project.whyCommitted, { amount: formatMoney(lang, f.committed, "DKK") })}
             </li>
+          ) : null}
+          {/* Of that, what is ordered on lines the sheet no longer has exactly once, added in full. */}
+          {f.unplaced !== null ? (
+            <li className={cn(NOTE, "ending-unplaced")}>{fill(t.project.whyUnplaced, { amount: formatMoney(lang, f.unplaced, "DKK") })}</li>
           ) : null}
           {top.map((o) => {
             const name = o.number ? `${o.number} ${o.name}` : o.name;

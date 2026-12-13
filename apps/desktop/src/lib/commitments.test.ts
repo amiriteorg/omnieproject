@@ -2,8 +2,19 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { commitmentsTotal, monthChoices, newCommitmentId, parseCommitmentAmount, withCommitments } from "./commitments.ts";
-import type { Commitment, Portfolio, ProjectRow } from "./ipc.ts";
+import {
+  BUSY,
+  commitmentsTotal,
+  invoicePassed,
+  lineChoices,
+  monthChoices,
+  newCommitmentId,
+  oneAtATime,
+  orphanCommitments,
+  parseCommitmentAmount,
+  withCommitments,
+} from "./commitments.ts";
+import type { Commitment, CostLine, Plan, Portfolio, ProjectRow } from "./ipc.ts";
 
 // Invented commitments and projects only.
 
@@ -25,6 +36,15 @@ describe("withCommitments", () => {
     expect(after.projects[1]).toBe(before.projects[1]);
     // None: the portfolio itself.
     expect(withCommitments(before, {})).toBe(before);
+  });
+
+  // The review of #47: while the commitments can't be read, or aren't read yet, every row says so, so its forecast is missing.
+  it("marks every row with why while the commitments aren't known", () => {
+    const before = portfolio("plan:036", "economic:e-1/47");
+    for (const unknown of ["commitments-unreadable", "commitments-not-read"] as const) {
+      const after = withCommitments(before, { "plan:036": [ordered("c1", "1")] }, unknown);
+      expect(after.projects.map((p) => p.commitments)).toEqual([{ unknown }, { unknown }]);
+    }
   });
 
   it("never takes a key from the object's prototype", () => {
@@ -118,5 +138,70 @@ describe("the commitments in the webview", () => {
       const text = files.find((f) => f.file === file)?.text ?? "";
       expect(text).not.toMatch(/commitment/i);
     }
+  });
+});
+
+// The review of #47.
+const costLine = (number: string | null, name: string): CostLine => ({
+  number,
+  name,
+  labour: false,
+  figures: { budget: { state: "blank" }, toDate: { state: "blank" }, left: { state: "blank" } },
+});
+const planOf = (...lines: CostLine[]) =>
+  ({ finances: { groups: [{ kind: "sheet", label: null, lines, total: lines[0]?.figures }] } }) as unknown as Plan;
+
+describe("lineChoices", () => {
+  it("offers a line only where the sheet has it once: one there twice can't be told apart, so it isn't offered", () => {
+    const choices = lineChoices(
+      planOf(costLine("14", "Glas"), costLine(null, "Diverse"), costLine("2", "Stål"), costLine(null, "Diverse")),
+    );
+    expect(choices).toEqual([
+      { number: "14", name: "Glas" },
+      { number: "2", name: "Stål" },
+    ]);
+  });
+});
+
+describe("orphanCommitments", () => {
+  it("names the keys no project in the list has, with how many and their total, and nothing while the list isn't read", () => {
+    const kept = { "plan:036": [ordered("c1", "1")], "plan:999": [ordered("c2", "2.5"), ordered("c3", "10")] };
+    expect(orphanCommitments(kept, portfolio("plan:036", "plan:041"))).toEqual([{ key: "plan:999", count: 2, total: "12.5" }]);
+    expect(orphanCommitments(kept, portfolio("plan:036", "plan:999"))).toEqual([]);
+    expect(orphanCommitments(kept, null)).toEqual([]);
+  });
+});
+
+describe("invoicePassed", () => {
+  it("is whether the month it is expected to be invoiced in is before this one", () => {
+    const now = new Date(2026, 11, 15);
+    expect(invoicePassed("2026-10", now)).toBe(true);
+    expect(invoicePassed("2026-12", now)).toBe(false);
+    expect(invoicePassed("2027-01", now)).toBe(false);
+    expect(invoicePassed(null, now)).toBe(false);
+  });
+});
+
+describe("oneAtATime", () => {
+  // The review of #47: a save asked for while another runs did nothing, and said it had succeeded.
+  it("answers a call made while another runs with a code of its own, never as a success, and runs the next one after", async () => {
+    let release = () => {};
+    const ran: string[] = [];
+    const save = oneAtATime(async (name: string) => {
+      ran.push(name);
+      await new Promise<void>((done) => {
+        release = done;
+      });
+      return null;
+    });
+    const first = save("a");
+    expect(await save("b")).toBe(BUSY);
+    expect(BUSY).not.toBeNull();
+    release();
+    expect(await first).toBeNull();
+    const third = save("c");
+    release();
+    expect(await third).toBeNull();
+    expect(ran).toEqual(["a", "c"]);
   });
 });

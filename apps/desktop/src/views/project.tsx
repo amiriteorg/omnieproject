@@ -427,7 +427,11 @@ export function ProjectView({
           <HoursPanel t={t} lang={lang} row={row} />
 
           {/* What is ordered and not yet invoiced, recorded here and kept on this computer only: Hvor ender vi? counts it. */}
-          {capabilities.editing ? <CommitmentsPanel t={t} lang={lang} row={row} committing={committing} /> : null}
+          {/* Only for a project with a Budgetark: one known from e-conomic alone has no forecast, and its key changes once a
+            Budgetark is found, which would leave what was recorded under it behind (the review of #47). */}
+          {capabilities.editing && row.plan && row.key.startsWith("plan:") ? (
+            <CommitmentsPanel t={t} lang={lang} row={row} committing={committing} />
+          ) : null}
 
           <ProjectCrew t={t} lang={lang} project={row.number} projectKey={row.key} projects={data.projects} open={toCrew} />
 

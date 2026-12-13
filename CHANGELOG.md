@@ -6,16 +6,20 @@ repository on GitHub starts its own numbering.
 
 ## Unreleased
 
-- **Disponeret, what is ordered and not yet invoiced:** a project's page has a panel to add, edit and remove its open
-  commitments: what was ordered and from whom, the amount in DKK (exact, to the øre, above 0), and if you like the
-  Budgetark cost line it belongs to and the month it is expected to be invoiced; the panel gives their total, and a
-  removal is asked first. Hvor ender vi? counts them, so a coming loss shows before the supplier's invoice is booked: a
-  line ends at its revised budget or where it stands plus what is ordered on it, if that is more, and the job never
-  ends below what e-conomic has booked plus every open commitment (a commitment without a line counts there only). It
-  says by how much they raise the expected cost, and the list's "Forventet tab" and Penge pr. uge follow the same
-  forecast. Kept on this computer only, like the crew plan (commitments.json beside the settings, readable by you
-  alone; the web build keeps it in the browser's storage), and never sent anywhere: not to an AI, e-conomic, Omnie
-  Connect or the portal. A save made in another window since is refused and read again, never written over.
+- **Disponeret, what is ordered and not yet invoiced:** a project's page (one with a Budgetark) has a panel to add, edit
+  and remove its open commitments: what was ordered and from whom, the amount in DKK (exact, to the øre, above 0), and
+  if you like the Budgetark cost line it belongs to and the month it is expected to be invoiced; the panel gives their
+  total, and a removal is asked first. Hvor ender vi? counts them, so a coming loss shows before the supplier's invoice
+  is booked: a line ends at its revised budget or where it stands plus what is ordered on it, if that is more, and the
+  job never ends below what e-conomic has booked plus every open commitment (a commitment without a line counts there
+  only); one on a line the Budgetark no longer has exactly once is added in full on top, and marked. It says by how much
+  they raise the expected cost, and the list's "Forventet tab" and Penge pr. uge follow the same forecast. While the
+  commitments can't be read, the forecasts are missing and say why, rather than shown without them. One whose month to
+  be invoiced has passed asks whether its invoice is booked (it would then count twice), and commitments kept for a
+  project no longer in the list are said, and can be seen and removed under Indstillinger → Budgetark. Kept on this
+  computer only, like the crew plan (commitments.json beside the settings, readable by you alone; the web build keeps it
+  in the browser's storage), and never sent anywhere: not to an AI, e-conomic, Omnie Connect or the portal. A save made
+  in another window since is refused and read again, never written over.
 
 ## 0.16.0 (2026-12-13)
 
