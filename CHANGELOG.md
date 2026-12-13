@@ -40,10 +40,11 @@ repository on GitHub starts its own numbering.
   bound organization link their Microsoft account once (after a passkey sign-in in the last 5 minutes), and the
   organization admits them only with that link and a check with Microsoft in the last 48 hours: every hour the portal
   redeems each person's Microsoft refresh token that is over 23 hours old, and ends the sessions of a person Microsoft
-  no longer lets in (at most 10 a run; reaching that pauses suspensions until the operator has looked); it may turn
-  passkeys off. An invitation into a bound organization is accepted with Microsoft, and the recovery of a linked
-  person is a Microsoft sign-in that matches the link (some cases go to the operator), so a leaked link alone takes
-  nothing over. The sign-in and invitation pages offer Microsoft where it is set up, in Danish and English.
+  no longer lets in (at most 10 a run; reaching that pauses suspensions until the operator has looked). A bound
+  organization may turn passkeys off. An invitation into a bound organization is accepted with Microsoft, and the
+  recovery of a linked person is a Microsoft sign-in that matches the link (some cases go to the operator), so a
+  leaked link alone takes nothing over. The sign-in and invitation pages offer Microsoft where it is set up, in Danish
+  and English.
 
 ## 0.14.0 (2026-12-12)
 
