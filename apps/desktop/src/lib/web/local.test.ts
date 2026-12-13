@@ -1,8 +1,8 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { AtomicFiles, type Dir } from "./atomic.ts";
-import { CREW_FILE, EDITS_FILE, PHASES_FILE } from "./layout.ts";
-import { CREW, EDITS, isRecordsCommand, LocalRecords, PHASES, revisionOf } from "./local.ts";
+import { COMMITMENTS_FILE, CREW_FILE, EDITS_FILE, PHASES_FILE } from "./layout.ts";
+import { COMMITMENTS, CREW, EDITS, isRecordsCommand, LocalRecords, PHASES, revisionOf } from "./local.ts";
 import type { RecordsAnswer, RecordsGlue } from "./reader.ts";
 
 // The orchestration around the module (local.ts): the files' names, the locks, the write, what is left as it is, the
@@ -60,7 +60,8 @@ function setup(
     const answered = file === undefined ? { items: [] } : { items: [file] };
     const next = JSON.stringify({ changed: call, change: change ?? null, at: now?.toString() ?? null });
     return JSON.stringify({
-      ok: call.endsWith("set") || call.endsWith("remove") || call === "crew_save" ? { file: next, answer: answered } : { answer: answered },
+      ok:
+        call.endsWith("set") || call.endsWith("remove") || call.endsWith("_save") ? { file: next, answer: answered } : { answer: answered },
     });
   };
   const glue: RecordsGlue = {
@@ -72,6 +73,8 @@ function setup(
     phase_remove: (f, c) => answer("phase_remove", f, c),
     crew: (f) => answer("crew", f),
     crew_save: (f, c) => answer("crew_save", f, c),
+    commitments: (f) => answer("commitments", f),
+    commitments_save: (f, c) => answer("commitments_save", f, c),
   };
   const records = new LocalRecords({
     files,
@@ -92,7 +95,12 @@ describe("the files", () => {
       /pub const FILE: &str = "([^"]+)"/.exec(
         readFileSync(new URL(`../../../../../crates/omnie-local/src/${module}.rs`, import.meta.url), "utf8"),
       )?.[1];
-    expect([EDITS_FILE, PHASES_FILE, CREW_FILE]).toEqual([rust("budget_edits"), rust("phases"), rust("crew")]);
+    expect([EDITS_FILE, PHASES_FILE, CREW_FILE, COMMITMENTS_FILE]).toEqual([
+      rust("budget_edits"),
+      rust("phases"),
+      rust("crew"),
+      rust("commitments"),
+    ]);
   });
 
   it("are limited as the desktop limits them: the same most bytes the Rust side reads", () => {
@@ -102,7 +110,12 @@ describe("the files", () => {
       );
       return Number(m?.[1]) * 1024 * 1024;
     };
-    expect([EDITS.maxBytes, PHASES.maxBytes, CREW.maxBytes]).toEqual([limit("budget_edits"), limit("phases"), limit("crew")]);
+    expect([EDITS.maxBytes, PHASES.maxBytes, CREW.maxBytes, COMMITMENTS.maxBytes]).toEqual([
+      limit("budget_edits"),
+      limit("phases"),
+      limit("crew"),
+      limit("commitments"),
+    ]);
   });
 
   it("are the commands the desktop has, no more", () => {
@@ -115,6 +128,8 @@ describe("the files", () => {
       "phase_remove",
       "crew",
       "crew_save",
+      "commitments",
+      "commitments_save",
     ]) {
       expect(isRecordsCommand(command)).toBe(true);
     }
@@ -364,5 +379,29 @@ describe("the crew plan across windows", () => {
     const { records } = setup();
     await expect(records.run("crew_save", { plan: { people: [], assignments: [] }, base: null })).rejects.toBe("invalid-request");
     await expect(records.run("crew_save", { plan: { people: [], assignments: [] } })).rejects.toBe("invalid-request");
+  });
+});
+
+describe("the commitments", () => {
+  it("are saved under the file's own lock with the revision they were read from, which the rules hold to, and the other tabs told", async () => {
+    const { records, kept, calls, locks, notices } = setup();
+    const commitments = [{ id: "c1", description: "Glas, Eksempel Glas ApS", amount: "48000.5", line: null, month: null }];
+    await records.run("commitments_save", { project: "plan:036", commitments, base: 3, more: "not passed on" });
+    // As Tauri takes the arguments by name: the project, the commitments and the base, and nothing else.
+    expect(calls.map((c) => [c.call, c.change])).toEqual([
+      ["commitments_save", JSON.stringify({ project: "plan:036", commitments, base: 3 })],
+    ]);
+    expect(locks).toEqual([{ file: COMMITMENTS_FILE, mode: "exclusive" }]);
+    expect(JSON.parse(dec(kept.get(COMMITMENTS_FILE)) ?? "null")).toMatchObject({ changed: "commitments_save" });
+    expect(notices).toEqual([COMMITMENTS_FILE]);
+  });
+
+  it("answer the rules' refusal of a save from an older revision with its code, and write nothing", async () => {
+    const { records, kept, notices } = setup({
+      moduleSays: (call) => (call === "commitments_save" ? { error: "commitments-changed" } : null),
+    });
+    await expect(records.run("commitments_save", { project: "plan:036", commitments: [], base: 0 })).rejects.toBe("commitments-changed");
+    expect(kept.has(COMMITMENTS_FILE)).toBe(false);
+    expect(notices).toEqual([]);
   });
 });

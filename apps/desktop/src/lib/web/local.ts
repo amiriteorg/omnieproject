@@ -1,4 +1,4 @@
-// The person's own records in the web build (ADR-0009 W2b): budget edits, phases and the crew plan. The rules are the
+// The person's own records in the web build (ADR-0009 W2b): budget edits, phases, the crew plan and the commitments. The rules are the
 // desktop's (crates/omnie-local, through the WebAssembly core); this keeps the files: the same JSON file names, under the
 // person's directory in OPFS, written whole or not at all (atomic.ts), with a Web Lock for each file (exclusive for a
 // change, shared for a read), a file that can't be read reported and never written over, a full quota answered as
@@ -6,7 +6,7 @@
 // and kept in OPFS, and that is all.
 
 import type { AtomicFiles } from "./atomic.ts";
-import { CREW_FILE, EDITS_FILE, PHASES_FILE } from "./layout.ts";
+import { COMMITMENTS_FILE, CREW_FILE, EDITS_FILE, PHASES_FILE } from "./layout.ts";
 import type { RecordsAnswer, RecordsGlue } from "./reader.ts";
 
 type Use = (glue: RecordsGlue) => string;
@@ -30,6 +30,12 @@ export const EDITS: Kind = {
 };
 export const PHASES: Kind = { file: PHASES_FILE, unreadable: "phases-unreadable", notSaved: "phases-not-saved", maxBytes: 2 * MIB };
 export const CREW: Kind = { file: CREW_FILE, unreadable: "crew-unreadable", notSaved: "crew-not-saved", maxBytes: 8 * MIB };
+export const COMMITMENTS: Kind = {
+  file: COMMITMENTS_FILE,
+  unreadable: "commitments-unreadable",
+  notSaved: "commitments-not-saved",
+  maxBytes: 4 * MIB,
+};
 
 /** The commands, as `api` in ipc.ts calls them (the desktop's names, arguments and answers). A read has no change. */
 const COMMANDS: Readonly<
@@ -78,12 +84,22 @@ const COMMANDS: Readonly<
       return (g) => g.crew_save(file, plan);
     },
   },
+  commitments: { kind: COMMITMENTS, run: (file) => (g) => g.commitments(file) },
+  commitments_save: {
+    kind: COMMITMENTS,
+    run: (file, args) => {
+      // The revision the page read is part of the request: the rules refuse a save made from an older one
+      // (`commitments-changed`), under this file's lock.
+      const save = JSON.stringify({ project: args.project, commitments: args.commitments, base: args.base });
+      return (g) => g.commitments_save(file, save);
+    },
+  },
 };
 
 type Args = Record<string, unknown>;
 
 /** The commands that change a file: they take the file's lock for as long as the read, the change and the write take. */
-const CHANGES = new Set(["budget_edit_set", "budget_edit_remove", "phase_set", "phase_remove", "crew_save"]);
+const CHANGES = new Set(["budget_edit_set", "budget_edit_remove", "phase_set", "phase_remove", "crew_save", "commitments_save"]);
 
 /** What the records need of the worker: the person's files, the module, the Web Locks, the other tabs and the clock. */
 export interface RecordsPorts {
