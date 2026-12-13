@@ -94,12 +94,19 @@ These are the DOM tracks' numbers, the baseline it would have to beat.
   | Chromium, without → with | 212 → 188 ms | 235 → 251 ms | 18 → 18 ms |
   | WebKit, without → with | 370 → 357 ms | 446 → 395 ms | 20 → 23 ms |
 
-- **Not adopted.** The changes go both ways and are within run-to-run noise (the "without" numbers here differ from the
-  table above by up to 16 ms at p50). So most of the time is spent building the 500 rows, not laying out or painting them.
-- **What it means for virtualizing:** only rendering fewer rows would cut first render. That takes rows out of the page,
-  which costs finding text and keyboard order unless handled with care. At 500 projects WebKit's first render (about
-  360 ms p50) is over §6's INP budget of 200 ms; at the pilot's size (a few dozen projects) it is well under. "Lists are
-  virtualized past 200 rows" stays open, to be done when a customer's portfolio comes near that size.
+- **Not adopted: no benefit shown.** With one run each, the changes go both ways and can't be told from run-to-run
+  variation: the "without" p50s here differ from the table above by 10 ms (Chromium) and 16 ms (WebKit), about the size of
+  the p50 gains. How much p95 varies between runs wasn't measured.
+- **What this suggests (an inference, not measured):** skipping layout and paint off screen didn't help, so the time is
+  probably in something every row costs whether it is on screen or not: React rendering it, creating its DOM, or working out
+  its style. Which of these wasn't measured. If so, only rendering fewer rows would cut first render, and that takes rows out
+  of the page, which costs finding text and keyboard order unless handled with care.
+- **How long it is:** a press on Tidslinje at 500 projects takes about 360 ms (p50, WebKit) to render here, unthrottled. That
+  is a long interaction. Whether it breaks §6's INP budget wasn't measured: §6 measures INP with web-vitals under 4× CPU
+  throttling in CI, not this way. Only 50 and 500 projects were measured; at the pilot's few dozen it is presumably nearer the
+  62–74 ms measured at 50.
+- "Lists are virtualized past 200 rows" stays open, to be done when a customer's portfolio comes near that size, measured
+  with this script before and after.
 
 ## Running it again
 
