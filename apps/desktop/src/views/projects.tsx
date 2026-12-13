@@ -469,7 +469,7 @@ export function ProjectsView({
   const losses = useMemo(() => {
     const out = new Map<string, string>();
     for (const p of projects) {
-      const loss = expectedLoss(p.plan, p.costToDate);
+      const loss = expectedLoss(p.plan, p.costToDate, p.commitments);
       if (loss !== null) out.set(p.key, loss);
     }
     return out;
@@ -812,6 +812,14 @@ export function ProjectsView({
                               {/* A separator for a screen reader, which otherwise runs the status into the reason. */}
                               <span className="sr-only">{":\u00a0"}</span>
                               {problemText(lang, p.plan.problems[0])}
+                            </span>
+                          ) : null}
+                          {/* A project whose forecast can't be worked out because the commitments aren't known says so, rather
+                              than look like one heading for no loss (the second review of #47). */}
+                          {p.plan && p.commitments && "unknown" in p.commitments ? (
+                            <span className="status-forecast-unknown mt-[5px] block text-[12px] text-warn leading-[1.3] hyphens-auto [overflow-wrap:anywhere]">
+                              <span className="sr-only">{":\u00a0"}</span>
+                              {t.commitments.listUnknown[p.commitments.unknown]}
                             </span>
                           ) : null}
                           {losses.has(p.key) ? (

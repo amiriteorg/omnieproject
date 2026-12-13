@@ -1,14 +1,19 @@
 import { contributionRatio } from "./contribution.ts";
 import { isOver, isUnknown } from "./finances.ts";
-import type { Figure, Plan, SheetValue } from "./ipc.ts";
+import type { Commitment, CommitmentsUnknown, Figure, Plan, SheetValue } from "./ipc.ts";
 import { decimal } from "./portfolio-months.ts";
 import { scaled } from "./sort.ts";
 
 // Hvor ender vi? on a project's page: where the job is expected to end, by one plain rule on the Budgetark's own cost
 // lines, and why. The rule: a line ends at its revised budget (the cost table's Budget, plans.rs), or where it already
-// stands if that is more; and the job never ends below what e-conomic has booked to date. Nothing is guessed for costs
-// not yet booked, commitments, or a line still to come in over (docs/MASTER_PLAN.md §2.2 names those; the sheet holds
-// none of them). The revenue is the approved one: the contract and its signed changes (FIN-007), every one counted
+// stands plus its open commitments if that is more; and the job never ends below what e-conomic has booked to date plus
+// every open commitment. The commitments (Disponeret, docs/MASTER_PLAN.md §3.1) are the person's, recorded in Omnie and
+// kept on this computer (commitments.rs): one on a line counts on that line, one without a line raises the job's floor, and
+// one whose line the sheet no longer has exactly once (renamed, gone, or there twice) is added in full on top. One already
+// invoiced and booked in e-conomic, but not yet removed, is counted twice, in the booked cost and as ordered: the forecast is
+// then too high, never too low, until it is removed. While the commitments can't be read, or aren't read yet, the forecast
+// is missing, never one without them (FIN-011). Nothing is guessed for costs not yet booked or a line still to come in over (§2.2 names those; the sheet holds none of
+// them). The revenue is the approved one: the contract and its signed changes (FIN-007), every one counted
 // whether invoiced or booked in e-conomic yet or not, and an unsigned one left out until it is signed (FIN-004; the
 // Betalingsplan's change orders carry no signature and aren't added, which would count a signed one twice). The revised
 // budget may differ from the original one the approved revenue was sold against; that regulation is said as a reason of
@@ -41,18 +46,54 @@ export interface Forecast {
   /** The budget edits made in Omnie less the sheet's own figures on their lines (lib/adjust.ts), which the expected
    * cost uses; null where no line is edited. */
   readonly adjusted: string | null;
-  /** e-conomic's cost to date, where it is more than the lines come to and so sets the expected cost. */
+  /** e-conomic's cost to date, where it is more than the lines come to (without commitments) and so sets the expected
+   * cost. */
   readonly raisedTo: string | null;
+  /** How much the open commitments raise the expected cost, above what it would be without them, where they do. */
+  readonly committed: string | null;
+  /** What is ordered on lines the sheet doesn't have exactly once (renamed, gone, or there twice), added in full on top of the
+   * expected cost; null where there is none. */
+  readonly unplaced: string | null;
+  /** What set the expected cost, for the note under it: the lines (each at its budget, or what it has spent and has on order if
+   * more), e-conomic's booked cost, or the floor of what is booked plus every open commitment. Null where it is missing. */
+  readonly setBy: "lines" | "economic" | "floor" | null;
 }
 
-const none = (cost: Figure, result: Figure): Forecast => ({ cost, result, ratio: null, regulated: null, adjusted: null, raisedTo: null });
+const none = (cost: Figure, result: Figure): Forecast => ({
+  cost,
+  result,
+  ratio: null,
+  regulated: null,
+  adjusted: null,
+  raisedTo: null,
+  committed: null,
+  unplaced: null,
+  setBy: null,
+});
 
-/** The expected cost and result; `spent` is the project's cost to date as its key figure shows it. */
-export function forecast(plan: Plan | null, spent?: Figure): Forecast {
+/** A cost line as its number and name say it, the one way a commitment's line and a sheet's are matched, here and on the
+ * panel (lib/commitments.ts): a number "" is no number, as commitments.rs keeps none (the second review of #47). */
+export const lineKey = (line: { readonly number: string | null; readonly name: string }): string =>
+  `${line.number ?? ""}\u0000${line.name}`;
+
+/** Whether a commitment's line is this cost line: the same number in the sheet (or none) and the same name, by `lineKey`. */
+const sameLine = (
+  a: { readonly number: string | null; readonly name: string },
+  b: { readonly number: string | null; readonly name: string },
+) => lineKey(a) === lineKey(b);
+
+/** The expected cost and result; `spent` is the project's cost to date as its key figure shows it, and `commitments` the
+ * project's open commitments (`ProjectRow.commitments`), or why they aren't known. */
+export function forecast(plan: Plan | null, spent?: Figure, given: readonly Commitment[] | CommitmentsUnknown = []): Forecast {
   if (!plan) {
     const missing: Figure = { state: "missing", reason: "no-budgetark" };
     return none(missing, missing);
   }
+  if ("unknown" in given) {
+    const missing: Figure = { state: "missing", reason: given.unknown };
+    return none(missing, missing);
+  }
+  const commitments: readonly Commitment[] = given;
   const f = plan.finances;
   const lines = f.groups.flatMap((g) => g.lines);
   // A sheet whose lines weren't all read, or whose total row can't be, can't be added up line by line.
@@ -60,12 +101,34 @@ export function forecast(plan: Plan | null, spent?: Figure): Forecast {
   const totalBudget = units(f.total.budget);
   const totalSpent = units(f.total.toDate);
   if (totalBudget === null || totalSpent === null) return none(incomplete, incomplete);
+  // The open commitments, on their lines and in all. An amount that isn't one makes the forecast missing, never one
+  // without it (FIN-011: never silently assume missing is zero); commitments.rs never keeps one, so this is a file that
+  // was changed by hand.
+  const onLine = new Map<number, bigint>();
+  let committedAll = 0n;
+  let unplaced = 0n;
+  for (const c of commitments) {
+    const u = scaled(c.amount);
+    if (u === null || u <= 0n) return none(incomplete, incomplete);
+    committedAll += u;
+    if (c.line === null) continue;
+    // A commitment whose line isn't in the sheet as it is now (renamed, renumbered, gone), or is there twice, has no one
+    // line to count on. Counted as one without a line, other lines' spare budget could take it up (the review of #47): it is
+    // added in full on top of the expected cost instead, and said. The conservative reading of a case the rule doesn't settle.
+    const line = c.line;
+    const at = lines.flatMap((l, i) => (sameLine(l, line) ? [i] : []));
+    const only = at.length === 1 ? at[0] : undefined;
+    if (only !== undefined) onLine.set(only, (onLine.get(only) ?? 0n) + u);
+    else unplaced += u;
+  }
   let budget = 0n;
   let own = 0n;
   let edited = false;
   let used = 0n;
+  // Without the commitments (`cost`) and with them (`withCommitments`), so what they add can be said.
   let cost = 0n;
-  for (const line of lines) {
+  let withCommitments = 0n;
+  for (const [i, line] of lines.entries()) {
     const b = units(line.figures.budget);
     const s = units(line.figures.toDate);
     // An edited line's own figure, which the sheet's regulation is worked out of.
@@ -78,6 +141,9 @@ export function forecast(plan: Plan | null, spent?: Figure): Forecast {
     // Math.max takes no BigInt.
     if (s > b) cost += s;
     else cost += b;
+    // Where it stands plus what is ordered on it and not yet invoiced, if that is more than its budget.
+    const ordered = s + (onLine.get(i) ?? 0n);
+    withCommitments += ordered > b ? ordered : b;
   }
   // Lines that don't come to the sheet's own total leave something out (a row that isn't a line, or a total that
   // doesn't add up): the forecast would be short.
@@ -86,13 +152,40 @@ export function forecast(plan: Plan | null, spent?: Figure): Forecast {
   }
   // Never below what e-conomic has booked to date, where the key figure is e-conomic's.
   let raisedTo: string | null = null;
+  let booked: bigint | null = null;
   if (spent?.state === "known" && spent.source === "economic") {
-    const booked = scaled(spent.amount);
+    booked = scaled(spent.amount);
     if (booked !== null && booked > cost) {
       cost = booked;
       raisedTo = spent.amount;
     }
   }
+  // With commitments, never below what is booked plus every open commitment, on a line or not. Where e-conomic's cost to
+  // date isn't known (not paired, or not read), what the sheet's lines have spent stands in for it, and where the sheet
+  // has spent more than e-conomic has booked, the sheet's: the floor is never the lower of the two, so a commitment
+  // without a line is never lost against a figure that is behind (the conservative reading of a case the rule doesn't
+  // settle). Without commitments this is never above the lines, so the forecast is as it was.
+  let setBy: Forecast["setBy"] = raisedTo === null ? "lines" : "economic";
+  if (commitments.length > 0) {
+    // The floor holds what is ordered on unplaced lines too; they are added on top below, so they are left out of it here
+    // and counted once.
+    const base = booked !== null && booked > used ? booked : used;
+    const floor = base + committedAll - unplaced;
+    setBy = "lines";
+    if (booked !== null && booked > withCommitments) {
+      withCommitments = booked;
+      setBy = "economic";
+    }
+    if (floor > withCommitments) {
+      withCommitments = floor;
+      setBy = "floor";
+    }
+    withCommitments += unplaced;
+  } else {
+    withCommitments = cost;
+  }
+  const committed = withCommitments > cost ? decimal(withCommitments - cost) : null;
+  cost = withCommitments;
   if (cost >= LIMIT || cost <= -LIMIT) {
     const overflow: Figure = { state: "missing", reason: "overflow" };
     return none(overflow, overflow);
@@ -102,9 +195,10 @@ export function forecast(plan: Plan | null, spent?: Figure): Forecast {
   const adjusted = edited ? decimal(budget - own) : null;
   const costFigure = known(cost);
   const revenue = plan.revenue === null ? null : scaled(plan.revenue);
-  if (revenue === null) return { cost: costFigure, result: incomplete, ratio: null, regulated, adjusted, raisedTo };
+  const said = { regulated, adjusted, raisedTo, committed, unplaced: unplaced > 0n ? decimal(unplaced) : null, setBy };
+  if (revenue === null) return { cost: costFigure, result: incomplete, ratio: null, ...said };
   const result = known(revenue - cost);
-  return { cost: costFigure, result, ratio: contributionRatio(result, known(revenue)), regulated, adjusted, raisedTo };
+  return { cost: costFigure, result, ratio: contributionRatio(result, known(revenue)), ...said };
 }
 
 /** Half an øre in 10⁻¹² units: an amount shown to the øre reads 0,00 below it. */
@@ -113,8 +207,12 @@ const HALF_ORE = 5_000_000_000n;
 /** The loss the forecast ends at, as a positive amount, where it is one shown to the øre ("Forventet tab" on the list): null
  * for a result of nothing or more, one that can't be worked out, or a loss under half an øre, which would read 0,00. The same
  * rule and figures as the project's Hvor ender vi? (`forecast`). */
-export function expectedLoss(plan: Plan | null, spent?: Figure): string | null {
-  const result = forecast(plan, spent).result;
+export function expectedLoss(
+  plan: Plan | null,
+  spent?: Figure,
+  commitments: readonly Commitment[] | CommitmentsUnknown = [],
+): string | null {
+  const result = forecast(plan, spent, commitments).result;
   if (result.state !== "known") return null;
   const units = scaled(result.amount);
   return units !== null && units <= -HALF_ORE ? decimal(-units) : null;

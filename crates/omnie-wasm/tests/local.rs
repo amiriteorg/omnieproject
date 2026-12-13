@@ -21,6 +21,8 @@ fn through_the_crate(case: &Case) -> String {
         "phase_remove" => l::phase_remove_json(file, change),
         "crew" => l::crew_json(file),
         "crew_save" => l::crew_save_json(file, change),
+        "commitments" => l::commitments_json(file),
+        "commitments_save" => l::commitments_save_json(file, change),
         // A call that doesn't exist answers nothing, which no case's expected answer is.
         _ => String::new(),
     }
@@ -47,6 +49,9 @@ fn every_case_answers_what_the_shared_rules_answer() {
         "phase-unknown",
         "phase-invalid-date",
         "crew-unreadable",
+        "commitments-unreadable",
+        "commitment-invalid-amount",
+        "commitments-changed",
         "invalid-request",
     ] {
         assert!(answers.iter().any(|a| a.contains(code)), "no case answers {code}");
@@ -60,6 +65,8 @@ fn every_case_answers_what_the_shared_rules_answer() {
         "phase_remove",
         "crew",
         "crew_save",
+        "commitments",
+        "commitments_save",
     ] {
         assert!(all.iter().any(|c| c.call == call), "no case calls {call}");
     }
@@ -111,6 +118,8 @@ fn what_cant_be_answered_is_a_code_and_never_a_panic() {
             l::phase_set_json(None, garbage, NOW),
             l::phase_remove_json(None, garbage),
             l::crew_save_json(None, garbage),
+            l::commitments_json(Some(garbage)),
+            l::commitments_save_json(None, garbage),
         ] {
             let v = answer(&answer_text);
             assert!(

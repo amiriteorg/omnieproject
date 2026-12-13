@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { costRowId, expectedLoss, forecast, overruns } from "./forecast.ts";
-import type { CostFigures, CostGroup, CostLine, Figure, Finances, PaymentItem, Plan, SheetValue } from "./ipc.ts";
+import type { Commitment, CostFigures, CostGroup, CostLine, Figure, Finances, PaymentItem, Plan, SheetValue } from "./ipc.ts";
 
 // Invented lines only.
 
@@ -94,6 +94,164 @@ describe("expectedLoss", () => {
 
   it("follows what e-conomic has booked, as the page does", () => {
     expect(expectedLoss(ending("100", a("90")), economic("130"))).toBe("30");
+  });
+});
+
+describe("forecast with commitments", () => {
+  // Glas: budget 300, spent 250 (50 left); Stål: budget 200, spent 200. The lines come to 500 with nothing ordered.
+  const job = () => plan("1000", [group(line("Glas", a("300"), a("250"), "14"), line("Stål", a("200"), a("200"), "2"))]);
+  const ordered = (amount: string, on: { number: string | null; name: string } | null = null, id = "c1"): Commitment => ({
+    id,
+    description: "Bestilt, Eksempel Leverandør ApS",
+    amount,
+    line: on,
+    month: null,
+  });
+  const glas = { number: "14", name: "Glas" };
+
+  it("is the forecast it was where there are none", () => {
+    const f = forecast(job(), economic("450"), []);
+    expect(f).toEqual(forecast(job(), economic("450")));
+    expect(f.cost.state === "known" && f.cost.amount).toBe("500");
+    expect(f.committed).toBeNull();
+  });
+
+  it("leaves the forecast as it was for one on a line still under its budget with it", () => {
+    // Glas: 250 spent + 40 ordered = 290, under its budget of 300.
+    const f = forecast(job(), economic("450"), [ordered("40", glas)]);
+    expect(f.cost).toEqual(forecast(job(), economic("450")).cost);
+    expect(f.result).toEqual(forecast(job(), economic("450")).result);
+    expect(f.committed).toBeNull();
+    expect(expectedLoss(job(), economic("450"), [ordered("40", glas)])).toBeNull();
+  });
+
+  it("ends a line at where it stands plus what is ordered on it, where that passes its budget, and says by how much", () => {
+    // Glas: 250 + 120.5 = 370.5 against 300: 70.5 more than without; Stål as it was.
+    const f = forecast(job(), economic("450"), [ordered("100", glas), ordered("20.5", glas, "c2")]);
+    expect(f.cost).toEqual({ state: "known", amount: "570.5", source: "calculated" });
+    expect(f.result).toEqual({ state: "known", amount: "429.5", source: "calculated" });
+    expect(f.committed).toBe("70.5");
+  });
+
+  it("pushes the job into a loss, which the list's line follows", () => {
+    const big = [ordered("600.25", glas)];
+    // Glas: 250 + 600.25 = 850.25; with Stål's 200, 1050.25 against a revenue of 1000.
+    expect(forecast(job(), economic("450"), big).result).toEqual({ state: "known", amount: "-50.25", source: "calculated" });
+    expect(expectedLoss(job(), economic("450"), big)).toBe("50.25");
+    expect(expectedLoss(job(), economic("450"))).toBeNull();
+  });
+
+  it("raises the job's floor for one without a line: never below what e-conomic has booked plus every open commitment", () => {
+    // Booked 480; the lines come to 500. 480 + 100 = 580: the floor sets it, 80 more than without.
+    const f = forecast(job(), economic("480"), [ordered("100")]);
+    expect(f.cost).toEqual({ state: "known", amount: "580", source: "calculated" });
+    expect(f.committed).toBe("80");
+    // Under the lines it changes nothing: 450 + 40 = 490 against 500.
+    expect(forecast(job(), economic("450"), [ordered("40")]).committed).toBeNull();
+    // Every open commitment counts in the floor, those on a line too: 480 + 40 on Glas + 100 without = 620.
+    expect(forecast(job(), economic("480"), [ordered("40", glas), ordered("100", null, "c2")]).cost).toEqual({
+      state: "known",
+      amount: "620",
+      source: "calculated",
+    });
+  });
+
+  it("takes the sheet's own cost to date for the floor where e-conomic's isn't known, or is behind it", () => {
+    // Not paired: the lines have spent 450; 450 + 100 = 550.
+    expect(forecast(job(), { state: "known", amount: "450", source: "budgetark" }, [ordered("100")]).committed).toBe("50");
+    expect(forecast(job(), { state: "missing", reason: "not-read" }, [ordered("100")]).committed).toBe("50");
+    // e-conomic has booked less than the sheet says is spent: the sheet's 450, not e-conomic's 300.
+    expect(forecast(job(), economic("300"), [ordered("100")]).committed).toBe("50");
+  });
+
+  // The review of #47: a commitment that names a line the sheet no longer has once (renamed, renumbered, gone, or there twice)
+  // was counted as one without a line, so other lines' spare budget could take it up. It is added in full, on top, and said.
+  it("adds the full amount of one whose line isn't in the sheet exactly once on top of the expected cost, and says so", () => {
+    const stål = line("Stål", a("1000"), a("0"), "2");
+    const on = [ordered("200", glas)];
+    // Glas: budget 300, spent 300; Stål: budget 1000, nothing spent. On Glas: 300 + 200 = 500, and Stål 1000: 1500.
+    const placed = forecast(plan("2000", [group(line("Glas", a("300"), a("300"), "14"), stål)]), undefined, on);
+    expect(placed.cost).toEqual({ state: "known", amount: "1500", source: "calculated" });
+    // The sheet renames line 14: the lines come to 1300, and the 200 ordered is added on top, not lost in Stål's spare budget.
+    const renamed = forecast(plan("2000", [group(line("Glas og facader", a("300"), a("300"), "14"), stål)]), undefined, on);
+    expect(renamed.cost).toEqual({ state: "known", amount: "1500", source: "calculated" });
+    // A line there twice can't be told apart: the same.
+    const diverse = { number: null, name: "Diverse" };
+    const twice = plan("2000", [group(line("Diverse", a("150"), a("150")), line("Diverse", a("150"), a("150")), stål)]);
+    const doubled = forecast(twice, undefined, [ordered("250", diverse)]);
+    expect(doubled.cost).toEqual({ state: "known", amount: "1550", source: "calculated" });
+    // Said: how much is ordered on lines the sheet doesn't have once, which the expected cost includes.
+    expect(placed.unplaced).toBeNull();
+    expect(renamed.unplaced).toBe("200");
+    expect(renamed.committed).toBe("200");
+    expect(doubled.unplaced).toBe("250");
+    // One without a line, chosen so, still only raises the floor: 300 spent + 200 is under the lines' 1300.
+    expect(forecast(plan("2000", [group(line("Glas", a("300"), a("300"), "14"), stål)]), undefined, [ordered("200")]).committed).toBeNull();
+  });
+
+  // The second review of #47: a line numbered "" is the same as one without a number, as the panel offers it.
+  it('finds a line numbered "" for a commitment on it without a number', () => {
+    const p = plan("1000", [group(line("Glas", a("100"), a("100"), ""))]);
+    const f = forecast(p, undefined, [ordered("50", { number: null, name: "Glas" })]);
+    expect(f.cost).toEqual({ state: "known", amount: "150", source: "calculated" });
+    expect(f.unplaced).toBeNull();
+  });
+
+  // The review of #47: while the commitments aren't known, the forecast isn't either (FIN-011), and says why.
+  it("is missing, with why, while the commitments can't be read or aren't read yet", () => {
+    for (const reason of ["commitments-unreadable", "commitments-not-read"] as const) {
+      const f = forecast(job(), economic("450"), { unknown: reason });
+      expect(f.cost).toEqual({ state: "missing", reason });
+      expect(f.result).toEqual({ state: "missing", reason });
+      expect(expectedLoss(job(), economic("450"), { unknown: reason })).toBeNull();
+    }
+    // A project without a Budgetark says that first.
+    expect(forecast(null, undefined, { unknown: "commitments-unreadable" }).cost).toEqual({ state: "missing", reason: "no-budgetark" });
+  });
+
+  // The review of #47: what sets the expected cost, so the note under it says the rule that did.
+  it("says what set the expected cost: the lines, e-conomic's booked cost, or the floor of the booked cost and the commitments", () => {
+    expect(forecast(job(), economic("450")).setBy).toBe("lines");
+    expect(forecast(job(), economic("450"), [ordered("600", glas)]).setBy).toBe("lines");
+    expect(forecast(job(), economic("520")).setBy).toBe("economic");
+    expect(forecast(job(), economic("480"), [ordered("100")]).setBy).toBe("floor");
+  });
+
+  it("counts a budget edit and a commitment on the same line together", () => {
+    // Glas edited in Omnie from 300 to 400: 250 spent + 120 ordered = 370 is under it, so nothing more; 200 ordered passes it.
+    const edited: CostLine = {
+      ...line("Glas", a("400"), a("250"), "14"),
+      figures: { ...figures(a("400"), a("250")), sheetBudget: a("300") },
+    };
+    const p = plan("1000", [group(edited, line("Stål", a("200"), a("200"), "2"))]);
+    expect(forecast(p, economic("450"), [ordered("120", glas)]).cost).toEqual({ state: "known", amount: "600", source: "calculated" });
+    const over = forecast(p, economic("450"), [ordered("200", glas)]);
+    expect(over.cost).toEqual({ state: "known", amount: "650", source: "calculated" });
+    expect(over.adjusted).toBe("100");
+    expect(over.committed).toBe("50");
+  });
+
+  it("counts e-conomic's booked cost and a commitment together", () => {
+    // Booked 700, past the lines' 500: e-conomic sets it without commitments; with 150 ordered on Glas, 700 + 150 = 850.
+    const f = forecast(job(), economic("700"), [ordered("150", glas)]);
+    expect(forecast(job(), economic("700")).raisedTo).toBe("700");
+    expect(f.cost).toEqual({ state: "known", amount: "850", source: "calculated" });
+    expect(f.committed).toBe("150");
+  });
+
+  it("is missing where the commitments take the sum beyond what can be held exactly", () => {
+    const f = forecast(job(), economic("450"), [ordered("600000000000000000", glas), ordered("600000000000000000", null, "c2")]);
+    expect(f.cost).toEqual({ state: "missing", reason: "overflow" });
+    expect(f.result).toEqual({ state: "missing", reason: "overflow" });
+  });
+
+  it("is missing, never without it, where an amount isn't one", () => {
+    for (const amount of ["", "1.234,50", "abc", "-5", "0"]) {
+      const f = forecast(job(), economic("450"), [ordered(amount, glas)]);
+      expect(f.cost).toEqual({ state: "missing", reason: "incomplete" });
+      expect(f.result).toEqual({ state: "missing", reason: "incomplete" });
+      expect(expectedLoss(job(), economic("450"), [ordered(amount, glas)])).toBeNull();
+    }
   });
 });
 

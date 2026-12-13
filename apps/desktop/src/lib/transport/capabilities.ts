@@ -7,7 +7,8 @@ export interface Capabilities {
   /** Adding Budgetark files, which are copied in and read there (`add_budget_files`): the web build's way where a browser
    * can't pick a folder, and an alternative where it can. */
   readonly addFiles: boolean;
-  /** Making changes the desktop keeps in files of its own: budget edits, phases and the crew plan (the web build keeps them in OPFS). */
+  /** Making changes the desktop keeps in files of its own: budget edits, phases, the crew plan and commitments (the web build keeps them
+   * in OPFS). */
   readonly editing: boolean;
   /** Saving an export (csv or workbook) with a dialog. */
   readonly export: boolean;

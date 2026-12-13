@@ -1,4 +1,4 @@
-//! The person's own records in the browser (ADR-0009 W2b): budget edits, phases and the crew plan, with exactly the
+//! The person's own records in the browser (ADR-0009 W2b): budget edits, phases, the crew plan and the commitments, with exactly the
 //! desktop's rules, because they are the desktop's code (`omnie-local`). The worker keeps the files in OPFS; this
 //! only turns the file's text and a change into the new file and the answer.
 //!
@@ -9,7 +9,7 @@
 //! answers>}}` for a change (a read has no `file`), or `{"error": "<code>"}` with the code the desktop sends. Nothing
 //! is read or written here, and nothing leaves: no network, no clock, no file.
 
-use omnie_local::{budget_edits as edits, crew, phases};
+use omnie_local::{budget_edits as edits, commitments, crew, phases};
 use serde::Serialize;
 
 /// `{"ok": …}` or `{"error": "<code>"}`.
@@ -149,6 +149,34 @@ pub fn crew_save_json(file: Option<&str>, plan_json: &str) -> String {
     })())
 }
 
+// ---- the commitments
+
+fn current_commitments(file: Option<&str>) -> Result<commitments::Commitments, &'static str> {
+    file.map_or(Ok(commitments::Commitments::default()), |text| {
+        commitments::parse(text).map_err(commitments::CommitmentsError::code)
+    })
+}
+
+/// `commitments`: every project's commitments in the file, with its revision.
+pub fn commitments_json(file: Option<&str>) -> String {
+    reply(current_commitments(file).map(|answer| Done { file: None, answer }))
+}
+
+/// `commitments_save`: `save_json` is `{"project", "commitments", "base"}`, the desktop's arguments by name. Not over a
+/// file that can't be read, and not from a revision older than the file's (`commitments-changed`).
+pub fn commitments_save_json(file: Option<&str>, save_json: &str) -> String {
+    reply((|| {
+        let current = current_commitments(file)?;
+        let request: commitments::SaveCommitments = change(save_json)?;
+        let next = commitments::save(current, request).map_err(commitments::CommitmentsError::code)?;
+        let text = commitments::serialize(&next).map_err(commitments::CommitmentsError::code)?;
+        Ok(Done {
+            file: Some(text),
+            answer: next,
+        })
+    })())
+}
+
 mod bindings {
     use wasm_bindgen::prelude::wasm_bindgen;
 
@@ -199,8 +227,21 @@ mod bindings {
     pub fn crew_save(file: Option<String>, plan_json: &str) -> String {
         super::crew_save_json(file.as_deref(), plan_json)
     }
+
+    /// The commitments in the file's text (`undefined` for no file yet).
+    #[wasm_bindgen]
+    pub fn commitments(file: Option<String>) -> String {
+        super::commitments_json(file.as_deref())
+    }
+
+    /// Saves a project's commitments, whole, made from the file's revision `base`.
+    #[wasm_bindgen]
+    pub fn commitments_save(file: Option<String>, save_json: &str) -> String {
+        super::commitments_save_json(file.as_deref(), save_json)
+    }
 }
 
 pub use bindings::{
-    budget_edit_remove, budget_edit_set, budget_edits, crew, crew_save, phase_remove, phase_set, phases,
+    budget_edit_remove, budget_edit_set, budget_edits, commitments, commitments_save, crew, crew_save, phase_remove,
+    phase_set, phases,
 };

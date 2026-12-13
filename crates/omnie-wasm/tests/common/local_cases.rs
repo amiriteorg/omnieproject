@@ -3,7 +3,7 @@
 //! `omnie_wasm::local` to them, and the parity run (tests/parity.mjs, with the example writing them out) holds the wasm
 //! build to the same, so the browser keeps what the desktop keeps.
 
-use omnie_local::{budget_edits as edits, crew, phases};
+use omnie_local::{budget_edits as edits, commitments, crew, phases};
 use serde_json::{Value, json};
 
 /// 2026-12-11T10:40:12Z.
@@ -35,6 +35,14 @@ const SET_SAME: &str = r#"{"who":{"project":"036","projectName":"Strandvejen 12"
 const SET_AHEAD: &str = r#"{"who":{"project":"036","projectName":"x","file":"y.xlsx"},"line":{"number":"1","name":"a"},"amount":"1","note":"","sheet":null,"at":"2999-01-01T00:00:00Z"}"#;
 const PHASE_FILE: &str = r#"{"changes":[{"id":1,"project":"036","projectName":"Strandvejen 12","phase":"solgt","from":"2026-03-02","at":"2026-12-11T10:40:12Z"},{"id":2,"project":"036","projectName":"Strandvejen 12","phase":"udfoerelse","from":"2026-09-14","at":"2026-12-11T10:40:12Z"}],"nextId":3}"#;
 const CREW_FILE: &str = r#"{"people":[{"id":"p1","name":"Ida Holm","role":"Tømrer"}],"assignments":[{"id":"a1","person":"p1","project":"036","projectName":"Altaner","from":"2026-12-14","weeks":3}]}"#;
+
+const COMMITMENTS_FILE: &str = r#"{"revision":3,"projects":{"plan:036":[{"id":"c1","description":"Glas, Eksempel Glas ApS","amount":"48000.5","line":{"number":"14","name":"Glas"},"month":"2027-01"}]}}"#;
+
+fn commitments_save(project: &str, amount: &str, base: u64) -> String {
+    format!(
+        r#"{{"project":"{project}","commitments":[{{"id":"c2","description":"Kran, Eksempel Kran A/S","amount":"{amount}","line":null,"month":null}}],"base":{base}}}"#
+    )
+}
 
 fn phase_set(from: &str, phase: &str) -> String {
     format!(r#"{{"project":"036","projectName":"Strand\u202Evejen","phase":"{phase}","from":"{from}"}}"#)
@@ -303,6 +311,79 @@ pub fn cases() -> Vec<Case> {
             Some(CREW_FILE),
             NOW,
         ),
+        // The commitments.
+        case("commitments: no file", "commitments", None, None, NOW),
+        case("commitments: a file", "commitments", Some(COMMITMENTS_FILE), None, NOW),
+        case(
+            "commitments: broken file",
+            "commitments",
+            Some("{\"revision\": 1,"),
+            None,
+            NOW,
+        ),
+        case(
+            "commitments: an amount that isn't one",
+            "commitments",
+            Some(&COMMITMENTS_FILE.replace("48000.5", "48.000,50")),
+            None,
+            NOW,
+        ),
+        case(
+            "commitments: save into no file",
+            "commitments_save",
+            None,
+            Some(&commitments_save("plan:041", "12000", 0)),
+            NOW,
+        ),
+        case(
+            "commitments: save another project's",
+            "commitments_save",
+            Some(COMMITMENTS_FILE),
+            Some(&commitments_save("plan:041", "12000", 3)),
+            NOW,
+        ),
+        case(
+            "commitments: none takes the project out",
+            "commitments_save",
+            Some(COMMITMENTS_FILE),
+            Some(r#"{"project":"plan:036","commitments":[],"base":3}"#),
+            NOW,
+        ),
+        case(
+            "commitments: from an older revision",
+            "commitments_save",
+            Some(COMMITMENTS_FILE),
+            Some(&commitments_save("plan:041", "12000", 2)),
+            NOW,
+        ),
+        case(
+            "commitments: zero",
+            "commitments_save",
+            None,
+            Some(&commitments_save("plan:041", "0", 0)),
+            NOW,
+        ),
+        case(
+            "commitments: Danish amount",
+            "commitments_save",
+            None,
+            Some(&commitments_save("plan:041", "1.234,50", 0)),
+            NOW,
+        ),
+        case(
+            "commitments: unknown field in the change",
+            "commitments_save",
+            None,
+            Some(r#"{"project":"plan:041","commitments":[],"base":0,"more":1}"#),
+            NOW,
+        ),
+        case(
+            "commitments: save over a broken file",
+            "commitments_save",
+            Some("{"),
+            Some(&commitments_save("plan:041", "1", 0)),
+            NOW,
+        ),
     ];
     all.shrink_to_fit();
     all
@@ -357,6 +438,18 @@ pub fn expected(case: &Case) -> Value {
                 _ => phases::remove(current, &parsed(case.change.as_ref())?),
             };
             let text = phases::serialize(&next).map_err(|e| e.code().to_owned())?;
+            done(Some(text), value(&next))
+        }
+        "commitments" | "commitments_save" => {
+            let current = match file {
+                None => commitments::Commitments::default(),
+                Some(t) => commitments::parse(t).map_err(|e| e.code().to_owned())?,
+            };
+            if case.call == "commitments" {
+                return done(None, value(&current));
+            }
+            let next = commitments::save(current, parsed(case.change.as_ref())?).map_err(|e| e.code().to_owned())?;
+            let text = commitments::serialize(&next).map_err(|e| e.code().to_owned())?;
             done(Some(text), value(&next))
         }
         _ => {

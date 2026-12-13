@@ -1,8 +1,9 @@
 // The web build in real browsers (ADR-0009 W2): builds it, serves dist-web with `vite preview` (which sends the CSP of
 // ADR-0009 decision 7, web-csp.ts), and in each engine Playwright has (Chromium, WebKit, Firefox) adds invented
 // Budgetarks through the file input, reads the list, reloads, adds a corrupt file, and checks that nothing threw and the
-// CSP held. Then (W2b) a budget edit, a phase (set, undone, set again) and a crew plan, kept in OPFS, still there after a
-// reload and seen by a second tab, a phases file that can't be read left as it is, and no request to anything but this
+// CSP held. Then (W2b) a budget edit, a phase (set, undone, set again), a crew plan and a project's commitments (Disponeret), kept
+// in OPFS, still there after a reload and seen by a second tab, a stale save of the crew plan or the commitments refused and read
+// again, files that can't be read left as they are, and no request to anything but this
 // origin's own static files while they ran. Run by `bun run --cwd apps/desktop check:web:e2e`; not part of the desktop's runs (run.mjs leaves it out).
 //
 // Invented data only: the Budgetarks are written by crates/omnie-wasm's parity_fixtures example (the same ones the
@@ -757,9 +758,9 @@ async function child(url, fixtures) {
   }, [LOCK]);
   check("the page's scroll is let go when they close", !(await page.evaluate(() => document.body.hasAttribute("data-scroll-locked"))));
 
-  // 8d. The person's own records (ADR-0009 W2b), with the desktop's rules: a budget edit, a phase (set, undone, set again)
-  // and a crew plan are kept in OPFS under the desktop's file names, still there after a reload, seen by a second tab, and
-  // sent nowhere. A phases file that can't be read is reported and left as it is.
+  // 8d. The person's own records (ADR-0009 W2b), with the desktop's rules: a budget edit, a phase (set, undone, set again),
+  // a crew plan and a project's commitments are kept in OPFS under the desktop's file names, still there after a reload, seen by
+  // a second tab, and sent nowhere. A phases or commitments file that can't be read is reported and left as it is.
   const flat = (l) => l.innerText().then((t) => t.replace(/\s+/g, " ").trim());
   const netFrom = requests.length;
   const netPage = pageNet.length;
@@ -1009,6 +1010,108 @@ async function child(url, fixtures) {
     "from the plan it read again, the save goes through, and both changes are kept",
     crewNow.includes("Cy Dahl") && crewNow.includes("Di Lund") && crewNow.includes("Ida Holm") && crewNow.includes("Bo Lind"),
   );
+
+  // The commitments (Disponeret): added on a project's page, kept in commitments.json with the desktop's rules (an exact amount,
+  // the project's key, a revision each save moves on), seen by a second tab without reloading; and a save from a tab that hasn't
+  // heard of another's is refused, in words, read again, and never written over the other's.
+  const testvej = rows.projects.find((r) => r.name === "Testvej 1")?.number;
+  const commitmentsPanel = (pg) => pg.locator(".commitments-panel");
+  const addCommitment = async (pg, description, amount) => {
+    const panel = commitmentsPanel(pg);
+    await panel.getByRole("button", { name: "Tilføj disponering", exact: true }).click();
+    await panel.getByLabel("Hvad er bestilt, og hos hvem").fill(description);
+    await panel.getByLabel("Beløb (kr. ekskl. moms)").fill(amount);
+    await panel.getByRole("button", { name: "Gem", exact: true }).click();
+  };
+  const keptCommitments = async () => JSON.parse(currentOf(await keptFile("commitments.json"), "commitments.json") ?? "null");
+  await toProject(page);
+  await toProject(tab2);
+  await addCommitment(page, "Kran, Eksempel Kran A/S", "12.345,50");
+  await commitmentsPanel(page).locator(".commitment-form").waitFor({ state: "detached", timeout: 15_000 });
+  const panelNow = await flat(commitmentsPanel(page));
+  check(
+    "a commitment is added on a project's page, with the total of open commitments",
+    panelNow.includes("Kran, Eksempel Kran A/S") && panelNow.includes("Åbne disponeringer i alt 12.345,50 kr."),
+    panelNow.slice(0, 300),
+  );
+  const firstKept = await keptCommitments();
+  check(
+    "it is kept in commitments.json as the desktop keeps it: by the project's key, the amount exact, one revision on",
+    firstKept?.revision === 1 &&
+      firstKept.projects?.[`plan:${testvej}`]?.length === 1 &&
+      firstKept.projects[`plan:${testvej}`][0].amount === "12345.5" &&
+      firstKept.projects[`plan:${testvej}`][0].description === "Kran, Eksempel Kran A/S",
+    JSON.stringify(firstKept),
+  );
+  check(
+    "a second tab on the project's page sees it, without reloading",
+    await waitFor(
+      tab2,
+      () => document.querySelector(".commitments-panel")?.innerText.includes("Kran, Eksempel Kran A/S"),
+      "tab 2 to hear of the commitment",
+      null,
+    ),
+  );
+  // Two windows: A saves, B (which hasn't heard) saves from the commitments it read before.
+  await tab2.evaluate(() => {
+    window.__deaf = true;
+  });
+  await addCommitment(page, "Glas, Eksempel Glas ApS", "5.000");
+  await commitmentsPanel(page).locator(".commitment-form").waitFor({ state: "detached", timeout: 15_000 });
+  const commitmentsBefore = JSON.stringify(currentOf(await keptFile("commitments.json"), "commitments.json"));
+  check(
+    "the deaf tab still shows the commitments from before A's save (it holds a stale revision)",
+    !(await flat(commitmentsPanel(tab2))).includes("Glas, Eksempel Glas ApS"),
+  );
+  await addCommitment(tab2, "Stillads, Eksempel Stillads I/S", "800");
+  const refusedInWords = await waitFor(
+    tab2,
+    () =>
+      document
+        .querySelector(".commitments-panel .commitment-problem")
+        ?.textContent?.includes("Disponeringerne er ændret i et andet vindue. De er hentet igen: prøv igen."),
+    "tab 2 to say the commitments were changed",
+    null,
+  );
+  check("a save from a stale revision is refused, in words: changed in another window, and fetched again", refusedInWords);
+  check(
+    "the other window's commitment is still in commitments.json, and the refused one is not",
+    JSON.stringify(currentOf(await keptFile("commitments.json"), "commitments.json")) === commitmentsBefore &&
+      commitmentsBefore.includes("Glas, Eksempel Glas ApS") &&
+      !commitmentsBefore.includes("Stillads"),
+  );
+  check(
+    "and the refused tab has read them again: it shows A's commitment",
+    await waitFor(
+      tab2,
+      () => document.querySelector(".commitments-panel")?.innerText.includes("Glas, Eksempel Glas ApS"),
+      "tab 2 to read the commitments again",
+      null,
+    ),
+  );
+  // From what it read again, the same save goes through, and every commitment is kept.
+  await tab2.evaluate(() => {
+    window.__deaf = false;
+  });
+  await commitmentsPanel(tab2).getByRole("button", { name: "Gem", exact: true }).click();
+  await commitmentsPanel(tab2).locator(".commitment-form").waitFor({ state: "detached", timeout: 15_000 });
+  const allKept = await keptCommitments();
+  const kept3 = (allKept?.projects?.[`plan:${testvej}`] ?? []).map((c) => c.description).sort();
+  check(
+    "from what it read again, the save goes through, and all three are kept, three revisions on",
+    allKept?.revision === 3 &&
+      JSON.stringify(kept3) === JSON.stringify(["Glas, Eksempel Glas ApS", "Kran, Eksempel Kran A/S", "Stillads, Eksempel Stillads I/S"]),
+    JSON.stringify(allKept),
+  );
+  check(
+    "and the first tab hears of it",
+    await waitFor(
+      page,
+      () => document.querySelector(".commitments-panel")?.innerText.replace(/\s+/g, " ").includes("Åbne disponeringer i alt 18.145,50 kr."),
+      "tab 1 to hear of the third commitment",
+      null,
+    ),
+  );
   await tab2.close();
 
   // The files: the desktop's names, in the person's directory, whole.
@@ -1035,6 +1138,7 @@ async function child(url, fixtures) {
       typeof editsFile.edits[0].line.name === "string",
     JSON.stringify(editsFile),
   );
+  check("and the commitments as commitments.json", has("commitments.json"), layout2.join(", "));
   const crewFile = JSON.parse(currentOf(await keptFile("crew.json"), "crew.json") ?? "null");
   check(
     "the plan is in crew.json",
@@ -1073,6 +1177,16 @@ async function child(url, fixtures) {
       null,
     ),
   );
+  await toProject(page);
+  check(
+    "and the commitments, with their total",
+    await waitFor(
+      page,
+      () => document.querySelector(".commitments-panel")?.innerText.replace(/\s+/g, " ").includes("Åbne disponeringer i alt 18.145,50 kr."),
+      "the commitments to be read",
+      null,
+    ),
+  );
   await toList(page);
   await page.getByText("3 projekter").first().waitFor({ timeout: 15_000 });
   check("and the list still says it was adjusted in Omnie", (await text(page)).includes("Justeret i Omnie"));
@@ -1102,7 +1216,7 @@ async function child(url, fixtures) {
     sessionAsk(r);
   const stray = flows.filter((r) => !staticOnly(r));
   check(
-    "no request left this origin's own static files while the records were set, undone, saved and read",
+    "no request left this origin's own static files while the records (the commitments too) were set, undone, saved and read",
     stray.length === 0,
     stray
       .slice(0, 3)
@@ -1247,6 +1361,41 @@ async function child(url, fixtures) {
     "{ not json",
     [["crew_save", { plan: { people: [], assignments: [] }, base: null }]],
     "crew-unreadable",
+  );
+  // The commitments: refused by the save, left byte for byte as they were, and said on the page, in words for the browser's
+  // storage, with the banner that the forecasts don't count them.
+  const commitmentsTorn = await refusals(
+    "commitments",
+    "commitments.json",
+    "{ not json",
+    [["commitments_save", { project: `plan:${testvej}`, commitments: [], base: 3 }]],
+    "commitments-unreadable",
+  );
+  await toList(page);
+  await page.getByText("3 projekter").first().waitFor({ timeout: 15_000 });
+  await page.reload();
+  await page.getByText("3 projekter").first().waitFor({ timeout: 15_000 });
+  await page.getByText("Disponeringerne kunne ikke læses").first().waitFor({ timeout: 15_000 });
+  check(
+    "a commitments file that can't be read is said in a banner: the forecasts can't be worked out",
+    (await text(page)).includes(
+      "Disponeringerne kunne ikke læses, så prognoserne kan ikke regnes, og ingen kan tilføjes. Filen er ladt, som den er.",
+    ),
+  );
+  await toProject(page);
+  const unreadablePanel = await flat(commitmentsPanel(page));
+  check(
+    "and on the project's panel, in words for the browser's storage, with no code and nothing to add",
+    unreadablePanel.includes("Filen med disponeringer kan ikke læses") &&
+      unreadablePanel.includes("i browserens lager for Omnie som commitments.json") &&
+      !unreadablePanel.includes("indstillingsmappe") &&
+      !unreadablePanel.includes("commitments-unreadable") &&
+      (await commitmentsPanel(page).getByRole("button", { name: "Tilføj disponering" }).count()) === 0,
+    unreadablePanel.slice(0, 300),
+  );
+  check(
+    "the commitments file is still as it was after the page read it too",
+    (await textsOf(commitmentsTorn.written)).every((k) => k === "{ not json"),
   );
 
   // 8e. e-conomic through the portal (ADR-0009 W5b). The portal is stood in for by routes of this origin: /api/session (a

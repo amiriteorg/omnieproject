@@ -46,7 +46,8 @@ export interface PlacedProject {
 /** Why a project isn't in the weeks: no crew planned from this week on; a figure missing (never counted as 0);
  * another project in the list with the same number, so the plan can't tell them apart; or planned, but not in the list
  * (as the plan names it). */
-export type LeftOutReason = "no-weeks" | "figures-missing" | "same-number" | "not-in-list";
+/** "commitments-unknown": its forecast is missing because the commitments it counts aren't known (lib/forecast.ts). */
+export type LeftOutReason = "no-weeks" | "figures-missing" | "commitments-unknown" | "same-number" | "not-in-list";
 
 export interface LeftOutProject {
   readonly number: string;
@@ -92,7 +93,7 @@ const PAST_FORECAST = -1n;
  * date as its key figure says it. One forecast, so Bemanding and the project's page never disagree (the re-critique of
  * 2026-12-08). Never below zero; null where either is missing. */
 function toSpend(row: ProjectRow): bigint | null {
-  const f = forecast(row.plan, row.costToDate);
+  const f = forecast(row.plan, row.costToDate, row.commitments);
   const expected = f.cost;
   if (expected.state !== "known" || row.costToDate.state !== "known") return null;
   const cost = scaled(expected.amount);
@@ -171,7 +172,9 @@ export function cashFlow(rows: readonly ProjectRow[], plan: CrewPlan, thisWeek: 
       continue;
     }
     if (incoming === null || outgoing === null) {
-      leftOut.push({ number: row.number, name: row.name, why: "figures-missing" });
+      // Only one with a Budgetark has a forecast the commitments could make missing (the third review of #47).
+      const unknown = row.plan !== null && row.commitments !== undefined && "unknown" in row.commitments && outgoing === null;
+      leftOut.push({ number: row.number, name: row.name, why: unknown ? "commitments-unknown" : "figures-missing" });
       continue;
     }
     if (incoming.over) overInvoiced.push(row.number);

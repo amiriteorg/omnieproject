@@ -18,6 +18,8 @@ import { cn } from "../lib/utils.ts";
 import { AiSettingsBody, useAi } from "./ai-settings.tsx";
 import type { BudgetEditing } from "./budget-edit.tsx";
 import { OrphanEdits } from "./budget-edit-form.tsx";
+import type { Committing } from "./commitments.tsx";
+import { OrphanCommitments } from "./commitments-panel.tsx";
 import { ConnectEconomic, SetupCode } from "./connect.tsx";
 import { LiveProblemBanner } from "./pairings-reset.tsx";
 import { PortalAccount } from "./portal-account.tsx";
@@ -151,12 +153,15 @@ export function SettingsView({
   section,
   toSources,
   editing,
+  committing,
   updater,
 }: {
   t: DesktopUi;
   loaded: Loaded;
   /** Budget edits: those for projects not found now are listed under Budgetark, to be removed. */
   editing: BudgetEditing;
+  /** Commitments: those for projects not in the list now are listed under Budgetark, to be removed. */
+  committing: Committing;
   lang: Lang;
   setLang: (lang: Lang) => void;
   theme: Theme;
@@ -457,6 +462,7 @@ export function SettingsView({
               </Row>
               <WebSourceNotes t={t} version={webVersion} refused={refused} onAllow={() => void act(api.allowBudgetFolder)} />
               <OrphanEdits t={t} lang={lang} portfolio={data ?? null} editing={editing} />
+              <OrphanCommitments t={t} lang={lang} portfolio={data ?? null} committing={committing} />
               {fileProblems > 0 ? (
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-border bg-surface-2/50 px-3.5 py-2.5 text-[13px]">
                   <Icon name="noBudgetark" size={15} className="text-warn" />

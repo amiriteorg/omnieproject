@@ -30,6 +30,8 @@
     "allow-phases",
     "allow-phase-set",
     "allow-phase-remove",
+    "allow-commitments",
+    "allow-commitments-save",
     "allow-economic-project",
     "allow-restart",
     "allow-update-check",

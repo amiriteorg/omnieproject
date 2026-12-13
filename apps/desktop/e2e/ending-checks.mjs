@@ -106,16 +106,20 @@ async function page({ lang = "da", project = "Strandvejen 12", height = 820, dat
 
   const bar = pg.getByRole("navigation", { name: "Afsnit" });
   const links = await bar.getByRole("button").allInnerTexts();
-  check("the sections bar names the page's sections", links.join(",") === "Økonomi,Fra e-conomic,Bemanding,Kilder", links.join(","));
+  check(
+    "the sections bar names the page's sections",
+    links.join(",") === "Økonomi,Fra e-conomic,Disponeret,Bemanding,Kilder",
+    links.join(","),
+  );
   // In the order the page has them: the bar reads as the page does.
   const onPage = await pg.evaluate(() =>
-    ["finances-title", "economic-costs", "crew-on", "sources-title"]
+    ["finances-title", "economic-costs", "commitments-title", "crew-on", "sources-title"]
       .map((id) => [id, document.getElementById(id)?.getBoundingClientRect().top ?? Number.NaN])
       .sort((x, y) => x[1] - y[1])
       .map(([id]) => id)
       .join(","),
   );
-  check("in the order the page has them", onPage === "finances-title,economic-costs,crew-on,sources-title", onPage);
+  check("in the order the page has them", onPage === "finances-title,economic-costs,commitments-title,crew-on,sources-title", onPage);
   check(
     "where the sheet and e-conomic agree on the cost to date, no note of a difference",
     !(await text(panel.locator(".ending-rule"))).includes("Brugt i alt"),
@@ -169,8 +173,8 @@ async function page({ lang = "da", project = "Strandvejen 12", height = 820, dat
   check("a cost row clicked with the mouse takes no focus", (await pg.evaluate(() => document.activeElement?.tagName)) !== "TR");
   const asked = await pg.evaluate(() => window.__asked);
   check(
-    "nothing beyond the list, the settings, the plan, the budget edits and the phases (all on this computer) was asked for",
-    asked.every((c) => ["portfolio", "settings", "ai_settings", "crew", "budget_edits", "phases"].includes(c)),
+    "nothing beyond the list, the settings, the plan, the budget edits, the phases and the commitments (all on this computer) was asked for",
+    asked.every((c) => ["portfolio", "settings", "ai_settings", "crew", "budget_edits", "phases", "commitments"].includes(c)),
     asked.join(","),
   );
   await pg.close();

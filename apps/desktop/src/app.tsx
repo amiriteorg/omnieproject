@@ -1,4 +1,4 @@
-import { DEFAULT_LANG, type Lang, loadDesktopUi, loadedDesktopUi, readyDesktopUi } from "@omnie/localization";
+import { DEFAULT_LANG, fill, formatMoney, type Lang, loadDesktopUi, loadedDesktopUi, readyDesktopUi } from "@omnie/localization";
 import { Suspense, startTransition, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ConsentNotice } from "./components/consent-notice.tsx";
 import { LoadBoundary, LoadFailed } from "./components/load-boundary.tsx";
@@ -8,6 +8,7 @@ import { TooltipProvider } from "./components/ui/tooltip.tsx";
 import { useUpdater } from "./components/update.tsx";
 import { errorText, withoutTryAgain } from "./components.tsx";
 import { adjustPortfolio } from "./lib/adjust.ts";
+import { commitmentsTotal, moveState, orphanCommitments, withCommitments } from "./lib/commitments.ts";
 import { api, capabilities, errorCode, isRecordFile, onExternalChange, type Portfolio } from "./lib/ipc.ts";
 import { keyAction } from "./lib/keys.ts";
 import { createLangChooser, hasStoredLang, rememberLang, startedWithoutStoredLang, storedLang } from "./lib/lang.ts";
@@ -15,6 +16,7 @@ import { MAC } from "./lib/platform.ts";
 import { recall, remember } from "./lib/remember.ts";
 import { sheetsToFix } from "./lib/to-fix.ts";
 import { useBudgetEdits } from "./views/budget-edit.tsx";
+import { useCommitments } from "./views/commitments.tsx";
 import { CrewView, ProjectView, SettingsView, SourcesView, TimelineView, ToFixView, warm, warmWhenIdle } from "./views/lazy.ts";
 import { Palette } from "./views/palette.tsx";
 import { usePhases } from "./views/phase.tsx";
@@ -189,7 +191,33 @@ export function App() {
   // Budget edits made in Omnie (budget_edits.rs), applied to the portfolio every place shows (lib/adjust.ts): its lines,
   // totals, forecasts, Penge pr. uge and exports all use them. The AI and MCP read the Budgetarks' own figures in Rust.
   const editing = useBudgetEdits();
-  const adjusted = useMemo(() => (read.data ? adjustPortfolio(read.data, editing.edits) : null), [read.data, editing.edits]);
+  // The projects' open commitments (commitments.rs), put on their rows, so every forecast counts them: Hvor ender vi?, the
+  // list's expected loss and Penge pr. uge (lib/commitments.ts). Kept on this computer and never sent anywhere.
+  const committing = useCommitments();
+  const adjusted = useMemo(
+    () => (read.data ? withCommitments(adjustPortfolio(read.data, editing.edits), committing.projects, committing.unknown) : null),
+    [read.data, editing.edits, committing.projects, committing.unknown],
+  );
+  // Commitments kept under a project the list doesn't have now (its Budgetark gone, renamed or not read): said, never let go of
+  // silently, with the way to Indstillinger, where they are listed and can be removed.
+  const orphans = useMemo(() => {
+    // Only those certainly on no project now: a Budgetark that can't be read this time may be the project (the second review of #47).
+    const keys = orphanCommitments(committing.projects, read.data).filter((o) => o.certain);
+    const all = keys.flatMap((o) => committing.projects[o.key] ?? []);
+    return { count: all.length, total: commitmentsTotal(all) };
+  }, [committing.projects, read.data]);
+  // Commitments kept under a project's earlier number ("036" where its sheet now says "36"), not yet moved to it: its forecast,
+  // on the list, in Penge pr. uge and on its page, doesn't count them, which is said wherever the person is, with the way to the
+  // project (the fourth review of #47).
+  const renumbered = useMemo(
+    () =>
+      orphanCommitments(committing.projects, read.data).flatMap((o) =>
+        o.why === "renumbered" && o.now !== undefined && moveState(committing.projects, o.key, `plan:${o.now}`) === "none"
+          ? [{ ...o, to: `plan:${o.now}`, now: o.now }]
+          : [],
+      ),
+    [committing.projects, read.data],
+  );
   const loaded: Loaded = useMemo(
     () => ({ data: adjusted, error: read.error, loading: read.loading, reload: read.reload }),
     [adjusted, read.error, read.loading, read.reload],
@@ -295,6 +323,40 @@ export function App() {
           loaded.data.liveProblem !== "signed-out" ? (
             <ConsentNotice t={t} inSettings={view.kind === "settings"} open={() => go("settings", "general")} />
           ) : null}
+          {/* Commitments that can't be read: the forecasts are missing, each saying why, and this says so once. */}
+          {committing.problem ? (
+            <p className="banner warning" role="status">
+              {t.commitments.unreadableBanner}
+            </p>
+          ) : null}
+          {orphans.count > 0 ? (
+            <p className="banner warning commitments-orphans" role="status">
+              {fill(orphans.count === 1 ? t.commitments.orphansBannerOne : t.commitments.orphansBanner, {
+                count: orphans.count,
+                amount: orphans.total === null ? "–" : formatMoney(lang, orphans.total, "DKK"),
+              })}{" "}
+              {view.kind === "settings" ? null : (
+                <button type="button" className={LINK} onClick={() => go("settings", "budgetark")}>
+                  {t.commitments.orphansShow}
+                </button>
+              )}
+            </p>
+          ) : null}
+          {renumbered.map((o) => (
+            <p key={o.key} className="banner warning commitments-renumbered-banner" role="status">
+              {fill(o.count === 1 ? t.commitments.renumberedBannerOne : t.commitments.renumberedBanner, {
+                count: o.count,
+                amount: o.total === null ? "–" : formatMoney(lang, o.total, "DKK"),
+                before: o.key.slice(5),
+                now: o.now,
+              })}{" "}
+              {view.kind === "project" && view.key === o.to ? null : (
+                <button type="button" className={LINK} onClick={() => setView({ kind: "project", key: o.to, from: listPlace })}>
+                  {fill(t.commitments.toProject, { now: o.now })}
+                </button>
+              )}
+            </p>
+          ))}
           {/* Phases that can't be read: none is shown or guessed, and the file is left as it is. */}
           {phasing.problem ? (
             <p className="banner warning" role="status">
@@ -314,6 +376,7 @@ export function App() {
                   section={view.section}
                   toSources={() => go("sources")}
                   editing={editing}
+                  committing={committing}
                   updater={updater}
                 />
               ) : view.kind === "sources" ? (
@@ -342,6 +405,7 @@ export function App() {
                   toCrew={() => setView({ kind: "crew" })}
                   editing={editing}
                   phasing={phasing}
+                  committing={committing}
                 />
               ) : place === "crew" ? (
                 <CrewView t={t} lang={lang} loaded={loaded} open={(key) => setView({ kind: "project", key, from: "crew" })} />

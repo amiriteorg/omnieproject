@@ -121,7 +121,7 @@ const NOTE = "ending-note py-[4px] text-[13.5px] tabular-nums";
 
 export function WhereWeEnd({ t, lang, row }: { t: DesktopUi; lang: Lang; row: ProjectRow }) {
   if (!row.plan) return null;
-  const f = forecast(row.plan, row.costToDate);
+  const f = forecast(row.plan, row.costToDate, row.commitments);
   const { top, count, unknown, complete } = overruns(row.plan);
   const more = count - top.length;
   const regulated = f.regulated === null ? null : f.regulated.startsWith("-") ? f.regulated.slice(1) : f.regulated;
@@ -148,7 +148,17 @@ export function WhereWeEnd({ t, lang, row }: { t: DesktopUi; lang: Lang; row: Pr
           label={t.project.endCost}
           figure={f.cost}
           notes={[
-            f.raisedTo === null ? t.project.endCostNote : t.project.endRaised,
+            // The rule that set it (the review of #47): the floor (what is spent to date, e-conomic's booked cost or the sheet's
+            // own if that is more, plus every open commitment), e-conomic's booked cost, or the lines (with what is on order on
+            // them, where there is some). Under a missing cost, Kpi shows its reason in place of these notes, so no rule is said
+            // under a dash.
+            f.setBy === "floor"
+              ? t.project.endCostNoteFloor
+              : f.setBy === "economic"
+                ? t.project.endRaised
+                : f.committed !== null
+                  ? t.project.endCostNoteCommitted
+                  : t.project.endCostNote,
             // e-conomic not read: the floor of what it has booked is unknown, so the cost may end higher.
             ...(row.costToDate.state === "missing" && row.costToDate.reason === "not-read" ? [t.project.endNotRead] : []),
           ]}
@@ -185,6 +195,16 @@ export function WhereWeEnd({ t, lang, row }: { t: DesktopUi; lang: Lang; row: Pr
                     amount: formatMoney(lang, f.adjusted.replace(/^-/, ""), "DKK"),
                   })}
             </li>
+          ) : null}
+          {/* Open commitments recorded in Omnie (Disponeret), where they raise the expected cost: by how much. */}
+          {f.committed !== null ? (
+            <li className={cn(NOTE, "ending-committed")}>
+              {fill(t.project.whyCommitted, { amount: formatMoney(lang, f.committed, "DKK") })}
+            </li>
+          ) : null}
+          {/* Of that, what is ordered on lines the sheet no longer has exactly once, added in full. */}
+          {f.unplaced !== null ? (
+            <li className={cn(NOTE, "ending-unplaced")}>{fill(t.project.whyUnplaced, { amount: formatMoney(lang, f.unplaced, "DKK") })}</li>
           ) : null}
           {top.map((o) => {
             const name = o.number ? `${o.number} ${o.name}` : o.name;
@@ -225,7 +245,13 @@ export function WhereWeEnd({ t, lang, row }: { t: DesktopUi; lang: Lang; row: Pr
             </li>
           ) : null}
           {/* "None over" only where every line was read and can be. */}
-          {count === 0 && unknown === 0 && complete && regulated === null && f.adjusted === null && unsigned === null ? (
+          {count === 0 &&
+          unknown === 0 &&
+          complete &&
+          regulated === null &&
+          f.adjusted === null &&
+          f.committed === null &&
+          unsigned === null ? (
             <li className="text-ink-3">{t.project.whyNone}</li>
           ) : null}
         </ul>
@@ -253,6 +279,7 @@ const SECTIONS = [
   ["economic-costs", "sectionEconomic"],
   ["payments-title", "sectionPayments"],
   ["hours-title", "sectionHours"],
+  ["commitments-title", "sectionCommitments"],
   ["crew-on", "sectionCrew"],
   ["sources-title", "sectionSources"],
 ] as const;

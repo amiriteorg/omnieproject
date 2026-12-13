@@ -44,6 +44,7 @@
 @source "./views/phase.tsx";
 @source "./views/phase-panel.tsx";
 @source "./views/phase-filter.tsx";
+@source "./views/commitments-panel.tsx";
 @source "./views/ask.tsx";
 @source "./views/palette.tsx";
 @source "./views/web-source.tsx";

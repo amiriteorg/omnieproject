@@ -5,6 +5,7 @@
 mod ai;
 mod budget_edits;
 mod commands;
+mod commitments;
 mod connecting;
 mod crew;
 mod economic;
@@ -101,6 +102,9 @@ pub(crate) struct AppState {
     /// The projects' phases' file, beside the settings (phases.rs), and the lock each read and save holds.
     pub phases_path: std::path::PathBuf,
     pub phases_lock: tokio::sync::Mutex<()>,
+    /// The projects' commitments' file, beside the settings (commitments.rs), and the lock each read and save holds.
+    pub commitments_path: std::path::PathBuf,
+    pub commitments_lock: tokio::sync::Mutex<()>,
     /// The list as the person last saw it: what a question to an AI is about.
     pub last_rows: tokio::sync::Mutex<Vec<omnie_core::overview::ProjectRow>>,
     /// The request last prepared for an AI, shown to the person and waiting to be sent.
@@ -151,6 +155,8 @@ pub fn run() {
                 edits_lock: tokio::sync::Mutex::new(()),
                 phases_path: phases::phases_path(&settings_path),
                 phases_lock: tokio::sync::Mutex::new(()),
+                commitments_path: commitments::commitments_path(&settings_path),
+                commitments_lock: tokio::sync::Mutex::new(()),
                 settings_path,
                 live: tokio::sync::Mutex::new(None),
             });
@@ -184,6 +190,8 @@ pub fn run() {
             phases::phases,
             phases::phase_set,
             phases::phase_remove,
+            commitments::commitments,
+            commitments::commitments_save,
             economic::economic_project,
             update::update_check,
             update::update_install,
