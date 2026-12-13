@@ -568,6 +568,11 @@ for (const width of [1280, 760]) {
     .first()
     .evaluate((d) => getComputedStyle(d).animationName);
   check("a bar draws in the first time it appears", first === "draw-in", first);
+  // Marks this document: a page reloaded in between (load-boundary.tsx reloads once when a place's code fails to load) starts the
+  // session afresh, so its bars draw in again. The check's detail says whether that happened, and which row is first.
+  await pg.evaluate(() => {
+    window.__sameDocument = true;
+  });
   await pg
     .locator(".places")
     .getByRole("button", { name: /^Tidslinje/ })
@@ -583,7 +588,15 @@ for (const width of [1280, 760]) {
     .locator("table.list-table .track > div")
     .first()
     .evaluate((d) => getComputedStyle(d).animationName);
-  check("a bar seen once doesn't draw in again (back on the list, then a filter click)", anim === "none", anim);
+  const after = await pg.evaluate(() => ({
+    same: window.__sameDocument === true,
+    row: document.querySelector("table.list-table tbody tr")?.textContent?.slice(0, 40) ?? "",
+  }));
+  check(
+    "a bar seen once doesn't draw in again (back on the list, then a filter click)",
+    anim === "none",
+    `${anim}; ${after.same ? "same document" : "the page was reloaded"}; first row ${after.row}`,
+  );
   await close(pg);
 }
 
