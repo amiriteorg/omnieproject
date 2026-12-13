@@ -46,8 +46,8 @@ question §4 leaves to W4, and names what only the owner can give.
     so is a token without `acct`.
   - The reason is Microsoft's own statement that refresh tokens aren't revoked for B2B users in their resource tenant, so
     the 24-hour check would prove nothing for them.
-  - An accountant or auditor from another firm is invited with a passkey into an organization whose passkeys are on, or
-    gets a member account in the customer's tenant.
+  - An accountant or auditor from another firm gets a member account in the customer's tenant. In an organization with no
+    tenant binding, they are invited with a passkey as today. The ADR's W4 status records the exclusion.
 - **Scopes:** `openid offline_access`. No `profile` or `email`: the portal needs neither, and a display name comes from the
   invitation, as with passkeys. A refresh asks for the same scopes, and any access token Microsoft returns is thrown away
   unread.
@@ -103,6 +103,12 @@ question §4 leaves to W4, and names what only the owner can give.
   rather than never.
 - **A member not admitted only because they have no link** is told `microsoft_link_required` for that organization, and the
   page offers the link. Every other reason is `forbidden`.
+- **The link-only session:** today `readSession` deletes a session with no organization left. A session whose person
+  has no admitted organization, but at least one that lacks only a link, is kept with no active organization.
+  - It answers only `GET /api/session` (which names the organizations waiting for a link), the link flow and signing out.
+  - Everything else is 403 `microsoft_link_required`.
+  - A passkey sign-in of such a person (`signInVerify`) gives this session rather than refusing it, so the person can
+    reach the link flow with a sign-in under 5 minutes old.
 
 ### The flows
 
@@ -123,7 +129,8 @@ question §4 leaves to W4, and names what only the owner can give.
   - **A successful sign-in** issues a new session ID, sets `method = microsoft` and `ms_tid`, and stores the rotated
     refresh token as below.
 - **Accept an invitation with Microsoft:**
-  - The invitation page offers it. In an Entra-bound organization it is the only way: a passkey acceptance there is refused.
+  - The invitation page offers it only in an Entra-bound organization, and there it is the only way: a passkey acceptance
+    there is refused. An organization without a tenant binding accepts with a passkey only, as today.
   - The flow uses the organization's tenant, and the token's `tid` must equal its `entra_tid`.
   - A new `(tid, oid)` becomes a new user.
   - A `(tid, oid)` already linked gets the membership added to the user it is linked to. This is safe because the
@@ -134,14 +141,16 @@ question §4 leaves to W4, and names what only the owner can give.
   - At the return, the presented session's hash and user must equal the row's.
   - The `(tid, oid)` must not already be linked to anyone, and the person must not already have a link in that tenant.
 - **Re-authenticate** (purpose `reauth`, `prompt=login`, `max_age=300`):
+  - Offered when the session's active organization is Entra-bound and the person has a link in its tenant, and the flow
+    uses that tenant. Otherwise a re-authentication is a passkey ceremony, as today.
   - At the return, the presented session's hash and user must equal the row's.
   - The `(tid, oid)` must be one of that user's own links.
   - Then `signed_in_at` moves (see below) and the session ID is reissued.
-- **Recovery in an Entra-bound organization** (purpose `recover`):
-  - Completing it needs a Microsoft sign-in in the organization's tenant whose `(tid, oid)` matches the person's existing
-    link.
+- **Recovering a person who has any link** (purpose `recover`), whichever organization started the recovery:
+  - Completing it needs a Microsoft sign-in matching each of the person's links, one per tenant, since admission checks
+    the person and not the session: a new passkey would otherwise reach every Entra-bound organization they belong to.
   - A recovery never creates or replaces a link, so a leaked recovery link alone takes over nothing.
-  - A person without a link there is recovered by the operator.
+  - A person who can't sign in with one of their links is recovered by the operator.
 - **Turning passkeys off** in an organization deletes, in the same transaction, the sessions in it that aren't Microsoft
   sessions in its tenant.
 
@@ -184,13 +193,17 @@ question §4 leaves to W4, and names what only the owner can give.
 - **Leases and races:**
   - A grant is leased before Microsoft is called: `leased_until` is set 2 minutes out, by a conditional update, so two
     runs never redeem one grant.
-  - The result is written only if `generation` is unchanged. A sign-in that stored a new refresh token in the meantime
-    bumps it, and the run drops its own result.
+  - Every write of the run's result, including the suspension below, is conditioned on `generation` being unchanged, inside
+    the same transaction (as the invitation claim guard in `auth.ts`). A sign-in that stored a new refresh token in the
+    meantime bumped it, so the run drops its result entirely: the newer sign-in proved the identity.
 - **Successful redemption:** the rotated refresh token is stored, `ok_at` is set, and `failing_since` is cleared.
-- **`invalid_grant` or `interaction_required`:** in one transaction, the grant is marked `suspended_at` and the person's
-  sessions are deleted.
-  - Sessions created after the lease began are kept, since they come from a newer sign-in.
-  - Signing in with Microsoft again stores a new grant and lifts the suspension.
+- **Every Microsoft sign-in** (plain, accept, link, reauth, recover) stores the refresh token it received, sets `ok_at` to
+  now, clears `failing_since` and `suspended_at`, and bumps `generation`.
+- **`invalid_grant` or `interaction_required`:** in one transaction, conditioned on the generation, the grant is marked
+  `suspended_at` and the person's sessions are deleted. Signing in with Microsoft again stores a new grant and lifts the
+  suspension.
+- **The backlog:** each run logs how many due grants it left (a number, no IDs), so a check falling behind is seen before
+  anyone reaches 48 hours.
 - **A network error, a timeout (10 s) or a 5xx:** `failing_since` is set if it wasn't, and the next run tries again.
   Admission ends at 48 hours from `ok_at`, as above, without any run having to notice.
 - **What the check doesn't catch:** Microsoft's revocation table shows a confidential client's refresh token survives a
@@ -205,6 +218,8 @@ question §4 leaves to W4, and names what only the owner can give.
 - **Starts** count in the existing sign-in start limit per truncated IP.
 - **A return with a valid row and a token whose `(tid, oid)` isn't linked** counts in the unknown-ceremony cap (100 per /24
   per 10 minutes), never in the cap of 10 per /24 that can refuse a neighbour's start.
+- **A return with a valid row whose code or token then fails a check** (signature, `acct`, nonce, tenant) also counts in
+  the unknown-ceremony cap: it proves nothing about an account of ours.
 - **A return with Microsoft's `error=`, a missing or foreign cookie, or no row** counts only as junk (300 per /24). Each of
   these is either the person cancelling, or a request that proves nothing about any account.
 - **A failed `reauth` or `link`** for a signed-in person counts against that person's failure delay, as a failed passkey
@@ -215,7 +230,7 @@ question §4 leaves to W4, and names what only the owner can give.
 
 - It must match `^/[A-Za-z0-9/_-]*$` and must not start with `//`, so `%`, `\`, `.`, `?`, `#` and control characters are
   refused before any decoding.
-- Anything else returns to `/`.
+- Anything else returns to `/`. A deep link's query string is dropped; the app's pages don't need one to open.
 
 ### Logging
 
@@ -258,9 +273,14 @@ question §4 leaves to W4, and names what only the owner can give.
     - an unchecked grant stops admitting at 48 hours;
     - changing `entra_tid` ends the members' sessions;
     - turning passkeys off ends passkey sessions there;
-  - **recovery:** in an Entra-bound organization, a recovery without the matching Microsoft sign-in completes nothing;
+  - **recovery:** a recovery of a linked person without the matching Microsoft sign-ins completes nothing, including one
+    started in an organization without a tenant binding;
+  - **the link-only session:** a passkey member whose only organization is Entra-bound and unlinked gets a session that
+    reaches only the link flow, `/api/session` and signing out;
   - **the check:**
-    - `invalid_grant` ends every session of the person, except one created after the lease;
+    - `invalid_grant` ends every session of the person;
+    - `invalid_grant` for a grant a sign-in renewed during the run suspends nothing and ends nothing;
+    - a new link or sign-in sets `ok_at`, so it is admitted at once;
     - a 5xx ends nothing before 48 hours from `ok_at`;
     - a rotated refresh token replaces the stored one;
     - a sign-in during a run keeps its newer token (the generation check);
