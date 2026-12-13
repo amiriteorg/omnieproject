@@ -456,6 +456,7 @@ export function CrewView({ t, lang, loaded, open }: { t: DesktopUi; lang: Lang; 
                   [
                     ["no-weeks", t.crew.cashNoWeeks],
                     ["figures-missing", t.crew.cashMissing],
+                    ["commitments-unknown", t.crew.cashCommitments],
                     ["same-number", t.crew.cashSameNumber],
                     ["not-in-list", t.crew.cashNotInList],
                   ] as const

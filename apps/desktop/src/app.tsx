@@ -201,7 +201,8 @@ export function App() {
   // Commitments kept under a project the list doesn't have now (its Budgetark gone, renamed or not read): said, never let go of
   // silently, with the way to Indstillinger, where they are listed and can be removed.
   const orphans = useMemo(() => {
-    const keys = orphanCommitments(committing.projects, read.data);
+    // Only those certainly on no project now: a Budgetark that can't be read this time may be the project (the second review of #47).
+    const keys = orphanCommitments(committing.projects, read.data).filter((o) => o.certain);
     const all = keys.flatMap((o) => committing.projects[o.key] ?? []);
     return { count: all.length, total: commitmentsTotal(all) };
   }, [committing.projects, read.data]);

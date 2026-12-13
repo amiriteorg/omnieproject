@@ -189,6 +189,14 @@ describe("forecast with commitments", () => {
     expect(forecast(plan("2000", [group(line("Glas", a("300"), a("300"), "14"), stål)]), undefined, [ordered("200")]).committed).toBeNull();
   });
 
+  // The second review of #47: a line numbered "" is the same as one without a number, as the panel offers it.
+  it('finds a line numbered "" for a commitment on it without a number', () => {
+    const p = plan("1000", [group(line("Glas", a("100"), a("100"), ""))]);
+    const f = forecast(p, undefined, [ordered("50", { number: null, name: "Glas" })]);
+    expect(f.cost).toEqual({ state: "known", amount: "150", source: "calculated" });
+    expect(f.unplaced).toBeNull();
+  });
+
   // The review of #47: while the commitments aren't known, the forecast isn't either (FIN-011), and says why.
   it("is missing, with why, while the commitments can't be read or aren't read yet", () => {
     for (const reason of ["commitments-unreadable", "commitments-not-read"] as const) {

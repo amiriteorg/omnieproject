@@ -42,7 +42,7 @@ const LINE_8 = { number: "8", name: "Container/Byggeplads/Skurvogn/Transport/Kra
 
 /** The list, with a backend that keeps the commitments in the page as commitments.rs keeps them: a save names the revision it
  * was made from and is refused (`commitments-changed`) where the file has moved on; each save moves it on by one. */
-async function open(lang = "da", start = { revision: 0, projects: {} }) {
+async function open(lang = "da", start = { revision: 0, projects: {} }, pf = portfolio) {
   const pg = await browser.newPage({ viewport: { width: 1440, height: 900 } });
   pg.on("pageerror", (e) => errors.push(String(e)));
   await pg.addInitScript(
@@ -76,7 +76,7 @@ async function open(lang = "da", start = { revision: 0, projects: {} }) {
         transformCallback: () => 0,
       };
     },
-    [portfolio, settings, ai, lang, start],
+    [pf, settings, ai, lang, start],
   );
   await pg.goto(process.argv[2]);
   await pg.locator("table.list-table tbody tr").first().waitFor();
@@ -386,7 +386,9 @@ const one = (id, description, amount, line = null, month = null) => ({ id, descr
     "and Hvor ender vi? adds it in full on top, and says so under Hvorfor",
     e.includes("Forventet omkostning | 1.707.477,75 kr.") &&
       e.includes("Forventet dækningsbidrag | 602.522,25 kr.") &&
-      e.includes("Heraf er 50.000,00 kr. bestilt på omkostningslinjer, Budgetarket ikke længere har, og lagt fuldt oven i"),
+      e.includes(
+        "Heraf er 50.000,00 kr. bestilt på omkostningslinjer, Budgetarket ikke længere har (eller har to gange), og lagt fuldt oven i",
+      ),
     e,
   );
   await pg.close();
@@ -400,8 +402,9 @@ const one = (id, description, amount, line = null, month = null) => ({ id, descr
   const e = await ending(pg);
   check(
     "where the floor sets the expected cost, the note under it says the floor's rule, not the lines'",
-    e.includes("Forventet omkostning | 1.710.450,50 kr. | Det bogførte til dato plus alle åbne disponeringer") &&
-      !e.includes("Hver linjes reviderede budget"),
+    e.includes(
+      "Forventet omkostning | 1.710.450,50 kr. | Det brugte til dato (det bogførte i e-conomic, eller arkets eget, hvis det er mere) plus alle åbne disponeringer",
+    ) && !e.includes("Hver linjes reviderede budget"),
     e,
   );
   await pg.close();
@@ -421,12 +424,24 @@ const one = (id, description, amount, line = null, month = null) => ({ id, descr
 }
 
 {
-  // 2. Commitments that can't be read: no forecast is shown as complete. The list's loss lines say nothing (tl-data.mjs's 041,
-  // 044 and 045 have one otherwise), and Hvor ender vi? is missing, with why in words.
+  // 2. Commitments that can't be read: no forecast is shown as complete. The list gives no loss figure (tl-data.mjs's 041, 044
+  // and 045 have one otherwise); every project with a Budgetark says, under its status, that its forecast is unknown and why
+  // (the second review of #47); and Hvor ender vi? is missing, with why in words, and no rule under the dash.
   const pg = await open("da", "unreadable");
   await pg.getByText("Disponeringerne kunne ikke læses").first().waitFor();
   const lines = await pg.locator("table.list-table .status-forecast").count();
-  check("with the commitments unreadable, the list says no expected loss rather than one without them", lines === 0, `${lines} lines`);
+  check(
+    "with the commitments unreadable, the list gives no expected loss figure rather than one without them",
+    lines === 0,
+    `${lines} lines`,
+  );
+  const unknownLines = await pg.locator("table.list-table .status-forecast-unknown").allInnerTexts();
+  const withSheets = portfolio.projects.filter((r) => r.plan).length;
+  check(
+    "each project with a Budgetark says under its status that its forecast is unknown, and why",
+    unknownLines.length === withSheets && unknownLines.every((l) => flat(l).endsWith("Prognose ukendt: disponeringerne kan ikke læses")),
+    `${unknownLines.length} of ${withSheets}: ${unknownLines.map(flat).join(" / ")}`,
+  );
   await pg.locator("table.list-table tbody tr", { hasText: "041" }).getByRole("button").first().click();
   await pg.locator(".ending").waitFor();
   const e = await ending(pg);
@@ -435,6 +450,7 @@ const one = (id, description, amount, line = null, month = null) => ({ id, descr
     e.includes("Forventet omkostning | –") && e.includes("Disponeringerne kan ikke læses, så prognosen kan ikke regnes"),
     e,
   );
+  check("with no rule said under the missing cost", !e.includes("Hver linjes reviderede budget") && !e.includes("Det brugte til dato"), e);
   await pg.close();
 }
 
@@ -517,6 +533,35 @@ const one = (id, description, amount, line = null, month = null) => ({ id, descr
     "saved again, it is added as a new one",
     saved.length === 1 && saved[0].amount === "60000" && saved[0].id !== "c1",
     JSON.stringify(saved),
+  );
+  await pg.close();
+}
+
+{
+  // The second review of #47: 038's Budgetark can't be read this time, so its row is e-conomic's and plan:038 is in no row. Its
+  // commitments are kept for a live project: no notice that they are on no project, and Indstillinger lists them, says why
+  // removal isn't offered, and offers none.
+  const locked = structuredClone(portfolio);
+  const r038 = locked.projects.find((r) => r.number === "038");
+  r038.plan = null;
+  r038.key = "economic:e-conomic-1/38";
+  locked.files = { read: 5, problems: [{ file: "038 - Østerbrogade 88.xlsx", code: "unreadable" }] };
+  const pg = await open("da", kept038(one("c1", "Kran, Eksempel Kran A/S", "50000")), locked);
+  await pg.waitForTimeout(500);
+  check(
+    "a project whose Budgetark can't be read this time isn't said to be gone",
+    (await pg.locator(".commitments-orphans").count()) === 0,
+  );
+  await pg.getByRole("button", { name: "Indstillinger" }).first().click();
+  const section = pg.locator(".orphan-commitments");
+  await section.waitFor();
+  const listed = flat(await section.innerText());
+  check(
+    "Indstillinger lists its commitments, says why removal isn't offered, and offers none",
+    listed.includes("038: 50.000,00 kr. i alt (1)") &&
+      listed.includes("Ikke alle Budgetark kan læses nu, eller to har samme nummer, så det vides ikke, om projektet er der.") &&
+      (await section.getByRole("button", { name: "Fjern dem" }).count()) === 0,
+    listed,
   );
   await pg.close();
 }

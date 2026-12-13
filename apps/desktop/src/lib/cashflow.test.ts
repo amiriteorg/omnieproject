@@ -133,8 +133,8 @@ describe("cashFlow and Hvor ender vi?", () => {
   it("names a project whose commitments can't be read: what it is still to spend isn't known, not what it would be without them", () => {
     const project = { ...paired("300", "100", fromSheet("100")), commitments: { unknown: "commitments-unreadable" as const } };
     const flow = cashFlow([project], plan(on("1", THIS, 2)), THIS, THIS, 2);
-    // Left out, named, with its figures missing: nothing of it is placed in the weeks.
-    expect(flow.leftOut).toEqual([{ number: "1", name: "Projekt 1", why: "figures-missing" }]);
+    // Left out, named for the commitments not being known (the second review of #47): nothing of it is placed in the weeks.
+    expect(flow.leftOut).toEqual([{ number: "1", name: "Projekt 1", why: "commitments-unknown" }]);
     expect(flow.weeks.every((w) => w.outgoing === "0")).toBe(true);
   });
 

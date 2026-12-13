@@ -411,7 +411,7 @@ export function OrphanCommitments({
 }: {
   t: DesktopUi;
   lang: Lang;
-  portfolio: Pick<Portfolio, "projects"> | null;
+  portfolio: Pick<Portfolio, "projects" | "files" | "budgetFolder" | "liveProblem" | "readProblem"> | null;
   committing: Committing;
 }) {
   const [said, setSaid] = useState<string | null>(null);
@@ -430,14 +430,14 @@ export function OrphanCommitments({
           </h3>
           <p className="m-0 max-w-[68ch] text-ink-3">{t.commitments.orphansIntro}</p>
           <ul className="m-0 grid list-none gap-2 p-0">
-            {orphans.map(({ key, count, total }) => {
+            {orphans.map(({ key, count, total, certain, why }) => {
               const amount = total === null ? "–" : moneyText(lang, total);
               const project = key.replace(/^plan:/, "");
               return (
                 <li key={key} className="grid gap-1">
                   <span className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
                     <span className="font-medium text-ink">{fill(t.commitments.orphanProject, { project, count, amount })}</span>
-                    {committing.problem ? null : (
+                    {committing.problem || !certain ? null : (
                       <Confirm
                         trigger={<QuietButton>{t.commitments.orphanRemove}</QuietButton>}
                         title={fill(t.commitments.orphanRemoveTitle, { project })}
@@ -452,6 +452,8 @@ export function OrphanCommitments({
                       />
                     )}
                   </span>
+                  {/* Removal is offered only where the project is known to be gone; otherwise why it isn't known. */}
+                  {why !== null ? <span className="orphan-commitments-why text-ink-3">{t.commitments.orphanWhy[why]}</span> : null}
                   <ul className="m-0 grid list-none gap-[2px] p-0 pl-3 text-ink-2">
                     {(committing.projects[key] ?? []).map((c) => (
                       <li key={c.id}>

@@ -243,19 +243,19 @@ const EN = {
     endCostNote: "Each line's revised budget, plus its overrun so far",
     endRaised: "At least what e-conomic has booked to date",
     endCostNoteCommitted: "Each line's revised budget, or what it has spent and has on order, if that is more",
-    endCostNoteFloor: "What is booked to date plus every open commitment",
+    endCostNoteFloor: "What is spent to date (booked in e-conomic, or the sheet's own if that is more) plus every open commitment",
     endNotRead: "e-conomic wasn't read this time, so what it has booked isn't counted: it may end higher",
     endResult: "Expected contribution",
     endLoss: "Expected loss",
     endRatio: "Contribution ratio (DG) {ratio}",
     endRule:
-      "A forecast by one plain rule: each cost line ends at its revised budget, or where it stands plus what is on order for it under Committed, if that is more, and never below what e-conomic has booked to date plus every open commitment (one without a cost line counts there only). Revenue is the approved revenue: the contract and every signed change, including those not yet invoiced or booked in e-conomic; an unsigned change counts only once it is signed. A commitment on a cost line the Budgetark no longer has exactly once is added in full on top. A commitment that is invoiced and booked but not yet removed counts twice, so remove it once its invoice is booked. Not included: costs not yet booked, and purchases ordered that aren't recorded under Committed.",
+      "A forecast by one plain rule: each cost line ends at its revised budget, or where it stands plus what is on order for it under Committed, if that is more, and never below what is spent to date (what e-conomic has booked, or the sheet's own if that is more) plus every open commitment (one without a cost line counts there only). Revenue is the approved revenue: the contract and every signed change, including those not yet invoiced or booked in e-conomic; an unsigned change counts only once it is signed. A commitment on a cost line the Budgetark no longer has exactly once is added in full on top. A commitment that is invoiced and booked but not yet removed counts twice, so remove it once its invoice is booked. Not included: costs not yet booked, and purchases ordered that aren't recorded under Committed.",
     regulatedUp: "The cost budget is regulated up by {amount} from the original",
     regulatedDown: "The cost budget is regulated down by {amount} from the original",
     why: "Why",
     whyNone: "No cost line is over its budget.",
     whyCommitted: "Open commitments raise the expected cost by {amount}",
-    whyUnplaced: "{amount} of it is ordered on cost lines the Budgetark no longer has, and is added in full",
+    whyUnplaced: "{amount} of it is ordered on cost lines the Budgetark no longer has (or has twice), and is added in full",
     whyLine: "{name}: {over} over, {used} of its budget",
     whyLineNoRatio: "{name}: {over} over",
     whyMore: "and {count} more lines over budget",
@@ -830,6 +830,7 @@ const EN = {
     cashLater: "After the weeks shown: {in} in, {out} out.",
     cashNoWeeks: "Still to invoice or spend, but no one planned from this week: {projects}.",
     cashMissing: "Figures missing, so not counted: {projects}.",
+    cashCommitments: "The commitments aren't known, so what's still to spend isn't either, and isn't counted: {projects}.",
     cashPastForecast: "Already past their forecast, so what's still to spend isn't known and their weeks' net reads too high: {projects}.",
     cashSameNumber: "The same number on more than one project in the list, so not counted: {projects}.",
     cashNotInList: "Planned, but not in the list: {projects}.",
@@ -1174,6 +1175,17 @@ const EN = {
     orphansIntro:
       "These are kept under a project that isn't in the list now: its Budgetark is gone, renamed or can't be read. The forecasts don't count them. Remove them only if the project is done with.",
     orphanProject: "{project}: {amount} in all ({count})",
+    orphanWhy: {
+      "no-folder":
+        "There's no Budgetark folder to read now, so it isn't known whether the project is there. They can be removed once it can be read.",
+      files:
+        "Not every Budgetark can be read now, or two have the same number, so it isn't known whether the project is there. They can be removed once all can be read.",
+      "economic-not-read": "e-conomic wasn't read this time, so it isn't known whether the project is there.",
+    },
+    listUnknown: {
+      "commitments-unreadable": "Forecast unknown: the commitments can't be read",
+      "commitments-not-read": "Forecast unknown: the commitments aren't read yet",
+    },
     orphanRemove: "Remove them",
     orphanRemoveTitle: "Remove the commitments for {project}?",
     orphanRemoveBody: "The commitments for {amount} in all are removed. This can't be undone.",

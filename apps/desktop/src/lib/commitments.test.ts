@@ -7,6 +7,7 @@ import {
   commitmentsTotal,
   invoicePassed,
   lineChoices,
+  lineFound,
   monthChoices,
   newCommitmentId,
   oneAtATime,
@@ -152,6 +153,13 @@ const planOf = (...lines: CostLine[]) =>
   ({ finances: { groups: [{ kind: "sheet", label: null, lines, total: lines[0]?.figures }] } }) as unknown as Plan;
 
 describe("lineChoices", () => {
+  // The second review of #47: a line numbered "" was offered and said found, but the forecast didn't find it.
+  it('offers a line numbered "" as one without a number, which the forecast finds', () => {
+    const p = planOf(costLine("", "Glas"));
+    expect(lineChoices(p)).toEqual([{ number: null, name: "Glas" }]);
+    expect(lineFound(p, { number: null, name: "Glas" })).toBe(true);
+  });
+
   it("offers a line only where the sheet has it once: one there twice can't be told apart, so it isn't offered", () => {
     const choices = lineChoices(
       planOf(costLine("14", "Glas"), costLine(null, "Diverse"), costLine("2", "Stål"), costLine(null, "Diverse")),
@@ -164,11 +172,49 @@ describe("lineChoices", () => {
 });
 
 describe("orphanCommitments", () => {
+  /** The list as read: its rows' keys, the Budgetark folder, the files that couldn't be read, and whether e-conomic was. */
+  const read = (keys: string[], more: Partial<Pick<Portfolio, "files" | "budgetFolder" | "liveProblem" | "readProblem">> = {}) =>
+    ({
+      ...portfolio(...keys),
+      budgetFolder: "/Budgetark",
+      files: { read: keys.length, problems: [] },
+      liveProblem: null,
+      readProblem: null,
+      ...more,
+    }) as unknown as Portfolio;
+  const kept = { "plan:036": [ordered("c1", "1")], "plan:999": [ordered("c2", "2.5"), ordered("c3", "10")] };
+
   it("names the keys no project in the list has, with how many and their total, and nothing while the list isn't read", () => {
-    const kept = { "plan:036": [ordered("c1", "1")], "plan:999": [ordered("c2", "2.5"), ordered("c3", "10")] };
-    expect(orphanCommitments(kept, portfolio("plan:036", "plan:041"))).toEqual([{ key: "plan:999", count: 2, total: "12.5" }]);
-    expect(orphanCommitments(kept, portfolio("plan:036", "plan:999"))).toEqual([]);
+    expect(orphanCommitments(kept, read(["plan:036", "plan:041"]))).toEqual([
+      { key: "plan:999", count: 2, total: "12.5", certain: true, why: null },
+    ]);
+    expect(orphanCommitments(kept, read(["plan:036", "plan:999"]))).toEqual([]);
     expect(orphanCommitments(kept, null)).toEqual([]);
+    // A file that isn't a Budgetark is no project: still certain.
+    const notOne = read(["plan:036"], { files: { read: 2, problems: [{ file: "Gammel kalkule.xlsx", code: "not-a-budgetark" }] } });
+    expect(orphanCommitments(kept, notOne)[0]?.certain).toBe(true);
+  });
+
+  // The second review of #47: a project's key is plan:<number> only while its Budgetark is read. One that can't be read now (or is
+  // set aside for a number another file has too), or no folder at all, may be the project: its commitments are not gone.
+  it("is not certain a project is gone while a Budgetark can't be read, two share a number, or there is no folder", () => {
+    for (const code of ["unreadable", "encrypted", "too-large", "took-too-long", "duplicate-number"] as const) {
+      const locked = read(["plan:041"], { files: { read: 1, problems: [{ file: "036 - Strandvejen 12.xlsx", code }] } });
+      expect(orphanCommitments(kept, locked).map((o) => [o.key, o.certain, o.why])).toEqual([
+        ["plan:036", false, "files"],
+        ["plan:999", false, "files"],
+      ]);
+    }
+    expect(orphanCommitments(kept, read([], { budgetFolder: null })).map((o) => [o.certain, o.why])).toEqual([
+      [false, "no-folder"],
+      [false, "no-folder"],
+    ]);
+    // A key from e-conomic, while e-conomic wasn't read.
+    const fromEconomic = { "economic:e-1/47": [ordered("c4", "1")] };
+    expect(orphanCommitments(fromEconomic, read([], { liveProblem: "not-configured" })).map((o) => [o.certain, o.why])).toEqual([
+      [false, "economic-not-read"],
+    ]);
+    expect(orphanCommitments(fromEconomic, read([])).map((o) => [o.certain, o.why])).toEqual([[true, null]]);
   });
 });
 

@@ -814,6 +814,14 @@ export function ProjectsView({
                               {problemText(lang, p.plan.problems[0])}
                             </span>
                           ) : null}
+                          {/* A project whose forecast can't be worked out because the commitments aren't known says so, rather
+                              than look like one heading for no loss (the second review of #47). */}
+                          {p.plan && p.commitments && "unknown" in p.commitments ? (
+                            <span className="status-forecast-unknown mt-[5px] block text-[12px] text-warn leading-[1.3] hyphens-auto [overflow-wrap:anywhere]">
+                              <span className="sr-only">{":\u00a0"}</span>
+                              {t.commitments.listUnknown[p.commitments.unknown]}
+                            </span>
+                          ) : null}
                           {losses.has(p.key) ? (
                             <span className="status-forecast neg mt-[5px] flex items-start gap-[5px] text-[12px] text-bad leading-[1.3] tabular-nums">
                               <Icon name="over" size={13} className="mt-[1px] shrink-0" />

@@ -240,19 +240,19 @@ export const desktopDa: DesktopUi = {
     endCostNote: "Hver linjes reviderede budget, plus overskridelsen hidtil",
     endRaised: "Mindst det, e-conomic har bogført til dato",
     endCostNoteCommitted: "Hver linjes reviderede budget, eller det brugte og bestilte, hvis det er mere",
-    endCostNoteFloor: "Det bogførte til dato plus alle åbne disponeringer",
+    endCostNoteFloor: "Det brugte til dato (det bogførte i e-conomic, eller arkets eget, hvis det er mere) plus alle åbne disponeringer",
     endNotRead: "e-conomic blev ikke læst denne gang, så det bogførte er ikke talt med: den kan ende højere",
     endResult: "Forventet dækningsbidrag",
     endLoss: "Forventet tab",
     endRatio: "Dækningsgrad (DG) {ratio}",
     endRule:
-      "En prognose efter én enkel regel: hver omkostningslinje ender på sit reviderede budget, eller hvor den står plus det, der er bestilt til den under Disponeret, hvis det er mere, og aldrig under det, e-conomic har bogført til dato plus alle åbne disponeringer (en uden omkostningslinje tæller kun dér). Indtægten er den godkendte: kontrakten og alle underskrevne ændringer, også dem, der endnu ikke er faktureret eller bogført i e-conomic; en ændring uden underskrift tælles først med, når den er underskrevet. En disponering på en omkostningslinje, Budgetarket ikke længere har præcis én gang, lægges fuldt oven i. En disponering, der er faktureret og bogført, men ikke fjernet, tælles to gange, så fjern den, når fakturaen er bogført. Ikke medregnet: omkostninger, der ikke er bogført endnu, og bestilte indkøb, der ikke står under Disponeret.",
+      "En prognose efter én enkel regel: hver omkostningslinje ender på sit reviderede budget, eller hvor den står plus det, der er bestilt til den under Disponeret, hvis det er mere, og aldrig under det brugte til dato (det, e-conomic har bogført, eller arkets eget, hvis det er mere) plus alle åbne disponeringer (en uden omkostningslinje tæller kun dér). Indtægten er den godkendte: kontrakten og alle underskrevne ændringer, også dem, der endnu ikke er faktureret eller bogført i e-conomic; en ændring uden underskrift tælles først med, når den er underskrevet. En disponering på en omkostningslinje, Budgetarket ikke længere har præcis én gang, lægges fuldt oven i. En disponering, der er faktureret og bogført, men ikke fjernet, tælles to gange, så fjern den, når fakturaen er bogført. Ikke medregnet: omkostninger, der ikke er bogført endnu, og bestilte indkøb, der ikke står under Disponeret.",
     regulatedUp: "Omkostningsbudgettet er reguleret op med {amount} i forhold til det oprindelige",
     regulatedDown: "Omkostningsbudgettet er reguleret ned med {amount} i forhold til det oprindelige",
     why: "Hvorfor",
     whyNone: "Ingen omkostningslinjer er over budget.",
     whyCommitted: "Åbne disponeringer hæver den forventede omkostning med {amount}",
-    whyUnplaced: "Heraf er {amount} bestilt på omkostningslinjer, Budgetarket ikke længere har, og lagt fuldt oven i",
+    whyUnplaced: "Heraf er {amount} bestilt på omkostningslinjer, Budgetarket ikke længere har (eller har to gange), og lagt fuldt oven i",
     whyLine: "{name}: {over} over, {used} af budgettet",
     whyLineNoRatio: "{name}: {over} over",
     whyMore: "og {count} linjer mere over budget",
@@ -825,6 +825,7 @@ export const desktopDa: DesktopUi = {
     cashLater: "Efter de viste uger: {in} ind, {out} ud.",
     cashNoWeeks: "Mangler at fakturere eller bruge, men ingen er sat på fra denne uge: {projects}.",
     cashMissing: "Tal mangler, så ikke talt med: {projects}.",
+    cashCommitments: "Disponeringerne kendes ikke, så det, der mangler at bruge, er ukendt og ikke talt med: {projects}.",
     cashPastForecast:
       "Allerede forbi prognosen, så det vides ikke, hvad der mangler at blive brugt, og ugernes netto er for højt: {projects}.",
     cashSameNumber: "Samme nummer på flere projekter på listen, så ikke talt med: {projects}.",
@@ -1166,6 +1167,16 @@ export const desktopDa: DesktopUi = {
     orphansIntro:
       "De er gemt under et projekt, der ikke er på listen nu: dets Budgetark er væk, omdøbt eller kan ikke læses. Prognoserne regner ikke med dem. Fjern dem kun, hvis projektet er afsluttet.",
     orphanProject: "{project}: {amount} i alt ({count})",
+    orphanWhy: {
+      "no-folder": "Der er ingen Budgetark-mappe at læse nu, så det vides ikke, om projektet er der. De kan fjernes, når mappen kan læses.",
+      files:
+        "Ikke alle Budgetark kan læses nu, eller to har samme nummer, så det vides ikke, om projektet er der. De kan fjernes, når alle kan læses.",
+      "economic-not-read": "e-conomic blev ikke læst denne gang, så det vides ikke, om projektet er der.",
+    },
+    listUnknown: {
+      "commitments-unreadable": "Prognose ukendt: disponeringerne kan ikke læses",
+      "commitments-not-read": "Prognose ukendt: disponeringerne er ikke læst endnu",
+    },
     orphanRemove: "Fjern dem",
     orphanRemoveTitle: "Fjern disponeringerne for {project}?",
     orphanRemoveBody: "Disponeringerne på i alt {amount} fjernes. Det kan ikke fortrydes.",

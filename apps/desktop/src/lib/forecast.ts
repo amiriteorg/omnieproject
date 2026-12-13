@@ -71,12 +71,16 @@ const none = (cost: Figure, result: Figure): Forecast => ({
   setBy: null,
 });
 
-/** Whether a commitment's line is this cost line: the same number in the sheet (or none) and the same name, as a budget
- * edit names its line (lib/adjust.ts). */
+/** A cost line as its number and name say it, the one way a commitment's line and a sheet's are matched, here and on the
+ * panel (lib/commitments.ts): a number "" is no number, as commitments.rs keeps none (the second review of #47). */
+export const lineKey = (line: { readonly number: string | null; readonly name: string }): string =>
+  `${line.number ?? ""}\u0000${line.name}`;
+
+/** Whether a commitment's line is this cost line: the same number in the sheet (or none) and the same name, by `lineKey`. */
 const sameLine = (
   a: { readonly number: string | null; readonly name: string },
   b: { readonly number: string | null; readonly name: string },
-) => a.number === b.number && a.name === b.name;
+) => lineKey(a) === lineKey(b);
 
 /** The expected cost and result; `spent` is the project's cost to date as its key figure shows it, and `commitments` the
  * project's open commitments (`ProjectRow.commitments`), or why they aren't known. */

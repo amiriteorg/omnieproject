@@ -46,7 +46,8 @@ export interface PlacedProject {
 /** Why a project isn't in the weeks: no crew planned from this week on; a figure missing (never counted as 0);
  * another project in the list with the same number, so the plan can't tell them apart; or planned, but not in the list
  * (as the plan names it). */
-export type LeftOutReason = "no-weeks" | "figures-missing" | "same-number" | "not-in-list";
+/** "commitments-unknown": its forecast is missing because the commitments it counts aren't known (lib/forecast.ts). */
+export type LeftOutReason = "no-weeks" | "figures-missing" | "commitments-unknown" | "same-number" | "not-in-list";
 
 export interface LeftOutProject {
   readonly number: string;
@@ -171,7 +172,8 @@ export function cashFlow(rows: readonly ProjectRow[], plan: CrewPlan, thisWeek: 
       continue;
     }
     if (incoming === null || outgoing === null) {
-      leftOut.push({ number: row.number, name: row.name, why: "figures-missing" });
+      const unknown = row.commitments !== undefined && "unknown" in row.commitments && outgoing === null;
+      leftOut.push({ number: row.number, name: row.name, why: unknown ? "commitments-unknown" : "figures-missing" });
       continue;
     }
     if (incoming.over) overInvoiced.push(row.number);

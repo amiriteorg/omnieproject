@@ -1,5 +1,6 @@
 import type { Lang } from "@omnie/localization";
 import { parseAmountInput } from "./adjust.ts";
+import { lineKey } from "./forecast.ts";
 import type { Commitment, CommitmentsUnknown, CostLine, LineRef, Plan, Portfolio } from "./ipc.ts";
 import { decimal } from "./portfolio-months.ts";
 import { scaled } from "./sort.ts";
@@ -61,7 +62,8 @@ export function lineChoices(plan: Plan | null): readonly LineRef[] {
   const lines = plan.finances.groups.flatMap((g) => g.lines);
   const seen = new Map<string, number>();
   for (const l of lines) seen.set(lineKey(l), (seen.get(lineKey(l)) ?? 0) + 1);
-  return lines.filter((l: CostLine) => seen.get(lineKey(l)) === 1).map((l) => ({ number: l.number, name: l.name }));
+  // A number "" is offered as none, as commitments.rs keeps it; the forecast finds the line either way (lineKey).
+  return lines.filter((l: CostLine) => seen.get(lineKey(l)) === 1).map((l) => ({ number: l.number || null, name: l.name }));
 }
 
 /** Whether a commitment's line is in the sheet exactly once: where it isn't, the forecast adds it in full on top
@@ -70,17 +72,40 @@ export function lineFound(plan: Plan | null, line: LineRef): boolean {
   return lineChoices(plan).some((l) => lineKey(l) === lineKey(line));
 }
 
+/** Why it isn't certain that the project a commitment is kept for is gone: no Budgetark folder to read; a Budgetark that can't
+ * be read now, or is set aside for a number another file has too (its project's key is plan:<number> only while it is read);
+ * or, for a key from e-conomic, e-conomic not read. */
+export type OrphanWhy = "no-folder" | "files" | "economic-not-read";
+
+/** Budgetark problems that say the file is no project: everything else may hide one (a budget edit's orphans, lib/adjust.ts,
+ * are judged alike; a duplicate number is uncertain here, since the commitments' key is the project's, not the file's). */
+const NO_PROJECT: readonly string[] = ["not-a-budgetark"];
+
 /** The commitments kept under keys no project in the list has now (its Budgetark gone, renamed or not read), by key, with
- * how many and their total: never let go of silently. None while the list isn't read. */
+ * how many and their total: never let go of silently. `certain` only where the project is known to be gone, and only then may
+ * they be removed or said to be on no project; otherwise `why` it isn't known (the second review of #47). None while the list
+ * isn't read. */
 export function orphanCommitments(
   projects: Readonly<Record<string, readonly Commitment[]>>,
-  portfolio: Pick<Portfolio, "projects"> | null,
-): readonly { readonly key: string; readonly count: number; readonly total: string | null }[] {
+  portfolio: Pick<Portfolio, "projects" | "files" | "budgetFolder" | "liveProblem" | "readProblem"> | null,
+): readonly {
+  readonly key: string;
+  readonly count: number;
+  readonly total: string | null;
+  readonly certain: boolean;
+  readonly why: OrphanWhy | null;
+}[] {
   if (!portfolio) return [];
   const listed = new Set(portfolio.projects.map((p) => p.key));
+  const sheetsWhy: OrphanWhy | null =
+    portfolio.budgetFolder === null ? "no-folder" : portfolio.files.problems.some((p) => !NO_PROJECT.includes(p.code)) ? "files" : null;
+  const economicWhy: OrphanWhy | null = portfolio.liveProblem !== null || portfolio.readProblem !== null ? "economic-not-read" : null;
   return Object.entries(projects)
     .filter(([key, list]) => !listed.has(key) && list.length > 0)
-    .map(([key, list]) => ({ key, count: list.length, total: commitmentsTotal(list) }));
+    .map(([key, list]) => {
+      const why = key.startsWith("economic:") ? economicWhy : sheetsWhy;
+      return { key, count: list.length, total: commitmentsTotal(list), certain: why === null, why };
+    });
 }
 
 /** Whether the month a commitment is expected to be invoiced in ("YYYY-MM") is before the month of `now`: its invoice may be
@@ -108,9 +133,8 @@ export function oneAtATime<A extends unknown[]>(work: (...args: A) => Promise<st
   };
 }
 
-/** A line as a choice's value: its number (or none) and its name. */
-export const lineKey = (line: { readonly number: string | null; readonly name: string }): string =>
-  `${line.number ?? ""}\u0000${line.name}`;
+/** A line as a choice's value: its number (or none) and its name, by the forecast's own key (lib/forecast.ts). */
+export { lineKey };
 
 /** The months a commitment may be expected to be invoiced in ("YYYY-MM"): from three months before `now` to two years after,
  * and `kept`, the one it has, wherever that is. */
