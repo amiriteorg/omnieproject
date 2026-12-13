@@ -1,12 +1,13 @@
-import { admissionOf } from "./admission.ts";
+import { admissionOf, microsoftRequirement } from "./admission.ts";
+import { acceptLimit, findInvitation, findInvitationById, unavailable } from "./auth.ts";
 import { parseKey, type Sealed, sealText, type TokenKey } from "./connect-token.ts";
 import { LIMITS } from "./constants.ts";
 import { badRequest, type Ctx, forbidden, readJson, tooMany, unauthorized } from "./ctx.ts";
 import { hit, peekLimit, sweep } from "./limits.ts";
 import { log } from "./log.ts";
-import { authorizeUrl, microsoftConfig, ORGANIZATIONS, pkce, redeemCode, verifyIdToken } from "./oidc.ts";
+import { authorizeUrl, type MicrosoftConfig, microsoftConfig, ORGANIZATIONS, pkce, redeemCode, verifyIdToken } from "./oidc.ts";
 import { newSessionStatement, presentedSessionId, sessionCookie } from "./session.ts";
-import { isOrgId, json, parseCookies, randomToken, sha256Hex } from "./util.ts";
+import { isOrgId, json, normalizeName, parseCookies, randomToken, sha256Hex } from "./util.ts";
 
 // Microsoft (Entra ID) in the portal (W4, docs/plans/w4-microsoft-signin.md).
 // - W4a: signing in. Only an identity already linked to a portal user signs in; nothing is created from a Microsoft sign-in, and no
@@ -59,12 +60,14 @@ async function startLimited(ctx: Ctx, event: string): Promise<Response | null> {
 async function newLogin(
   ctx: Ctx,
   login: {
-    purpose: "sign-in" | "link";
+    purpose: "sign-in" | "link" | "accept" | "recover";
     tenant: string;
     tid: string | null;
     sessionHash: string | null;
     userId: string | null;
     returnTo: string;
+    invitationId?: string;
+    displayName?: string;
   },
 ): Promise<string | null> {
   const { env, deps } = ctx;
@@ -78,8 +81,8 @@ async function newLogin(
   const { verifier, challenge } = await pkce();
   await env.DB.prepare(
     `INSERT INTO oidc_logins (state_hash, cookie_hash, verifier, nonce_hash, purpose, tid, session_hash, user_id, return_path, ip,
-                              created_at, expires_at)
-     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)`,
+                              created_at, expires_at, invitation_id, display_name)
+     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)`,
   )
     .bind(
       await sha256Hex(state),
@@ -94,6 +97,8 @@ async function newLogin(
       ctx.ip,
       now,
       now + LOGIN_MS,
+      login.invitationId ?? null,
+      login.displayName ?? null,
     )
     .run();
   ctx.cookies.push(preLoginCookie(cookie, LOGIN_MS / 1000));
@@ -163,8 +168,64 @@ export async function microsoftLinkStart(ctx: Ctx): Promise<Response> {
   return json({ url });
 }
 
+/**
+ * POST /api/invitations/accept/microsoft/start {token, displayName?} (W4b): an invitation into an Entra-bound organization, accepted
+ * with Microsoft in that organization's tenant; or the recovery of a person with one link, completed by a Microsoft sign-in that
+ * matches it. Limited as a passkey acceptance is (per token and per address).
+ */
+export async function microsoftAcceptStart(ctx: Ctx): Promise<Response> {
+  const { env, deps } = ctx;
+  const body = await readJson(ctx.request);
+  if (!body || typeof body.token !== "string" || body.token.length > 200) return badRequest();
+  if (!(await microsoftConfig(env)) || !(await refreshKey(ctx))) return json({ error: "not_configured" }, 503);
+  const now = deps.now();
+  const limited = await acceptLimit(ctx, body.token, now);
+  if (limited) return limited;
+  const invitation = await findInvitation(ctx, body.token, now);
+  const requirement = invitation ? await microsoftRequirement(env.DB, invitation) : null;
+  if (!invitation || requirement !== "microsoft_required") {
+    log(deps, "invitation_attempt", { org: invitation?.org_id, result: "refused", ip: ctx.ip });
+    return requirement === "operator_recovery" ? json({ error: "operator_recovery" }, 409) : unavailable();
+  }
+  let tenant: string;
+  let displayName: string | undefined;
+  if (invitation.purpose === "invite") {
+    const name = normalizeName(body.displayName);
+    if (!name) return badRequest("display_name_required");
+    const org = await env.DB.prepare("SELECT entra_tid FROM organizations WHERE id = ?1")
+      .bind(invitation.org_id)
+      .first<{ entra_tid: string }>();
+    if (!org?.entra_tid) return unavailable();
+    tenant = org.entra_tid;
+    displayName = name;
+  } else {
+    // The person's one link in a tenant still bound (microsoftRequirement counted exactly one).
+    const link = await env.DB.prepare(
+      "SELECT i.tid FROM microsoft_identities i WHERE i.user_id = ?1 AND EXISTS (SELECT 1 FROM organizations o WHERE o.entra_tid = i.tid)",
+    )
+      .bind(invitation.user_id)
+      .first<{ tid: string }>();
+    if (!link) return unavailable();
+    tenant = link.tid;
+  }
+  const url = await newLogin(ctx, {
+    purpose: invitation.purpose === "invite" ? "accept" : "recover",
+    tenant,
+    tid: tenant,
+    sessionHash: null,
+    userId: invitation.user_id,
+    returnTo: "/",
+    invitationId: invitation.id,
+    ...(displayName ? { displayName } : {}),
+  });
+  log(deps, "invitation_attempt", { org: invitation.org_id, result: "ok", ip: ctx.ip });
+  return json({ url, purpose: invitation.purpose, organization: invitation.org_name });
+}
+
 interface LoginRow {
   cookie_hash: string;
+  invitation_id: string | null;
+  display_name: string | null;
   ip: string;
   verifier: string;
   nonce_hash: string;
@@ -231,16 +292,22 @@ export async function microsoftReturn(ctx: Ctx): Promise<Response> {
   // another browser (a person talked into pasting it back) can't be used after a failed try.
   const row = await env.DB.prepare(
     `DELETE FROM oidc_logins WHERE state_hash = ?1 AND expires_at > ?2
-     RETURNING cookie_hash, ip, verifier, nonce_hash, purpose, tid, session_hash, user_id, return_path`,
+     RETURNING cookie_hash, ip, verifier, nonce_hash, purpose, tid, session_hash, user_id, return_path, invitation_id, display_name`,
   )
     .bind(await sha256Hex(state), now)
     .first<LoginRow>();
   if (!row || !cookie || !STATE.test(cookie) || row.cookie_hash !== (await sha256Hex(cookie))) return junk();
   if (row.purpose === "link") outcome = "/?link=failed";
+  else if (row.purpose === "accept" || row.purpose === "recover") outcome = "/invite?microsoft=failed";
   else if (row.purpose !== "sign-in") return junk();
   startedFrom = row.ip;
   const code = params.get("code");
   if (params.has("error") || !code || code.length > 4096) return junk();
+
+  if (row.purpose === "accept" || row.purpose === "recover") {
+    if (!row.tid || !row.invitation_id) return junk();
+    return invitationReturn(ctx, config, key, row as LoginRow & { tid: string; invitation_id: string }, code, unknown, failed);
+  }
 
   if (row.purpose === "link") {
     // The session that started the link, still signed in as the same person: the presented cookie is the one the login was bound to
@@ -328,4 +395,141 @@ export async function microsoftReturn(ctx: Ctx): Promise<Response> {
   ctx.cookies.push(sessionSet);
   log(deps, "ms_signin", { user: link.user_id, org: org.id, result: "ok", ip: ctx.ip });
   return seeOther(row.return_path);
+}
+
+/**
+ * The end of an invitation or recovery done with Microsoft (W4b). The invitation is checked again and used up in the same
+ * transaction as what it is for (a guard fails the batch if another request used it first):
+ * - an invitation: the token's tenant must be the organization's. An identity linked already gets the membership added to the
+ *   person it is linked to (the database refuses it if they are a member already); a new one becomes a new person, with the name
+ *   typed on the invitation page and the invited address, linked to it. Never matched by email.
+ * - a recovery: the identity must be the person's own link. Every session and passkey they had is revoked, and they are signed in
+ *   with Microsoft; a new passkey can be added from there.
+ */
+async function invitationReturn(
+  ctx: Ctx,
+  config: MicrosoftConfig,
+  key: TokenKey,
+  row: { tid: string; invitation_id: string; verifier: string; nonce_hash: string; purpose: string; display_name: string | null },
+  code: string,
+  unknown: (user?: string) => Promise<Response>,
+  failed: () => Response,
+): Promise<Response> {
+  const { env, deps } = ctx;
+  const now = deps.now();
+  const redeemed = await redeemCode(config, deps, row.tid, code, row.verifier);
+  if (redeemed.kind !== "ok") return unknown();
+  const checked = await verifyIdToken(env.DB, deps, config, redeemed.idToken, { nonceHash: row.nonce_hash, tenant: row.tid });
+  if (!checked.ok) return unknown();
+  const { tid, oid } = checked.identity;
+  const invitation = await findInvitationById(ctx, row.invitation_id, now);
+  const expected = row.purpose === "accept" ? "invite" : "recovery";
+  if (!invitation || invitation.purpose !== expected || (await microsoftRequirement(env.DB, invitation)) !== "microsoft_required") {
+    log(deps, "invitation_attempt", { result: "refused", ip: ctx.ip });
+    return failed();
+  }
+  const linked = await env.DB.prepare("SELECT user_id FROM microsoft_identities WHERE tid = ?1 AND oid = ?2")
+    .bind(tid, oid)
+    .first<{ user_id: string }>();
+  const sealed = await sealText(key, refreshContext(tid, oid), redeemed.refreshToken);
+  const claim = env.DB.prepare("UPDATE invitations SET used_at = ?2 WHERE id = ?1 AND used_at IS NULL AND expires_at > ?2").bind(
+    invitation.id,
+    now,
+  );
+  const claimGuard = env.DB.prepare("SELECT json(CASE WHEN changes() = 0 THEN 'invitation already used' ELSE '{}' END)");
+  // The tenant is checked again in the same transaction: an acceptance needs the organization still bound to this login's tenant
+  // (not rebound in the 10 minutes); a recovery, some organization still bound to it.
+  const tenantGuard =
+    invitation.purpose === "invite"
+      ? env.DB.prepare(
+          "SELECT json(CASE WHEN (SELECT entra_tid FROM organizations WHERE id = ?1) = ?2 THEN '{}' ELSE 'organization rebound' END)",
+        ).bind(invitation.org_id, tid)
+      : env.DB.prepare(
+          "SELECT json(CASE WHEN EXISTS (SELECT 1 FROM organizations WHERE entra_tid = ?1) THEN '{}' ELSE 'tenant unbound' END)",
+        ).bind(tid);
+  const presented = presentedSessionId(ctx.request);
+  const current = ctx.session ?? ctx.linkOnly;
+  const stale = new Set([...(presented ? [await sha256Hex(presented)] : []), ...(current ? [current.idHash] : [])]);
+  const endStale = [...stale].map((hash) => env.DB.prepare("DELETE FROM sessions WHERE id_hash = ?1").bind(hash));
+  let userId: string;
+  let statements: D1PreparedStatement[];
+  if (invitation.purpose === "recovery") {
+    if (!linked || linked.user_id !== invitation.user_id) {
+      log(deps, "recovery_complete", { user: invitation.user_id ?? undefined, org: invitation.org_id, result: "refused", ip: ctx.ip });
+      return failed();
+    }
+    userId = linked.user_id;
+    statements = [
+      claim,
+      claimGuard,
+      tenantGuard,
+      env.DB.prepare("DELETE FROM sessions WHERE user_id = ?1").bind(userId),
+      env.DB.prepare("DELETE FROM passkey_credentials WHERE user_id = ?1").bind(userId),
+      grantStatement(ctx, tid, oid, sealed),
+      ...endStale,
+    ];
+  } else if (linked) {
+    userId = linked.user_id;
+    statements = [
+      claim,
+      claimGuard,
+      tenantGuard,
+      env.DB.prepare("INSERT INTO memberships (user_id, org_id, role, created_at) VALUES (?1, ?2, ?3, ?4)").bind(
+        userId,
+        invitation.org_id,
+        invitation.role,
+        now,
+      ),
+      grantStatement(ctx, tid, oid, sealed),
+      ...endStale,
+    ];
+  } else {
+    if (!row.display_name) return failed();
+    userId = crypto.randomUUID();
+    statements = [
+      claim,
+      claimGuard,
+      tenantGuard,
+      env.DB.prepare("INSERT INTO users (id, email, display_name, created_at) VALUES (?1, ?2, ?3, ?4)").bind(
+        userId,
+        invitation.email,
+        row.display_name,
+        now,
+      ),
+      env.DB.prepare("INSERT INTO microsoft_identities (tid, oid, user_id, created_at) VALUES (?1, ?2, ?3, ?4)").bind(
+        tid,
+        oid,
+        userId,
+        now,
+      ),
+      grantStatement(ctx, tid, oid, sealed),
+      env.DB.prepare("INSERT INTO memberships (user_id, org_id, role, created_at) VALUES (?1, ?2, ?3, ?4)").bind(
+        userId,
+        invitation.org_id,
+        invitation.role,
+        now,
+      ),
+      ...endStale,
+    ];
+  }
+  const { statement: sessionStatement, cookie } = await newSessionStatement(env.DB, deps, userId, invitation.org_id, tid);
+  try {
+    await env.DB.batch([...statements, sessionStatement]);
+  } catch {
+    log(deps, invitation.purpose === "invite" ? "invitation_accept" : "recovery_complete", {
+      user: userId,
+      org: invitation.org_id,
+      result: "failed",
+      ip: ctx.ip,
+    });
+    return failed();
+  }
+  ctx.cookies.push(cookie);
+  log(deps, invitation.purpose === "invite" ? "invitation_accept" : "recovery_complete", {
+    user: userId,
+    org: invitation.org_id,
+    result: "ok",
+    ip: ctx.ip,
+  });
+  return seeOther("/");
 }
