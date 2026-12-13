@@ -1161,7 +1161,11 @@ export const desktopDa: DesktopUi = {
       "En anden organisation vil gendanne adgangen for en af jeres medlemmer. Det fjerner personens adgangsnøgler og logger personen ud alle steder, også hos jer. Giv kun samtykke, hvis I ved, at personen selv har bedt om det.",
     consentFor: "{name}: startet {started}, udløber {expires}",
     consentGive: "Giv samtykke",
+    consentGiveFor: "Giv samtykke til gendannelsen for {name}",
+    consentGiveConfirm:
+      "Giv samtykke til gendannelsen for {name}? Personens adgangsnøgler fjernes, og personen logges ud alle steder, også hos jer.",
     consentRefuse: "Afvis",
+    consentRefuseFor: "Afvis gendannelsen for {name}",
     consentRefuseConfirm: "Afvis gendannelsen for {name}? Så kan den ikke gennemføres.",
     consentGiven: "Samtykket er givet.",
     consentRefused: "Gendannelsen er afvist.",

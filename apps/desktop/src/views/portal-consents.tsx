@@ -6,7 +6,7 @@ import { decideRecovery, type PortalSession, portalSession, signOut, type Waitin
 // Recoveries waiting for this organization's consent (ADR-0009 W3c, docs/plans/w3c-recovery-consent.md), for Indstillinger in the
 // web build the portal serves: another organization has started a recovery for one of this organization's members, and it
 // completes only once this organization's administrator consents. Shown only to an organization administrator, and only while one
-// waits; the portal checks the role, a recent sign-in and everything else again on every request.
+// waits (or a decision was just made); the portal checks the role, a recent sign-in and everything else again on every request.
 
 const SIGN_IN: ReadonlySet<string> = new Set(["reauthentication-required", "signed-out"]);
 
@@ -17,6 +17,9 @@ export function PortalConsents({ t, lang }: { t: DesktopUi; lang: Lang }) {
   const [signInAgain, setSignInAgain] = useState(false);
   const [busy, setBusy] = useState(false);
   const alive = useRef(true);
+  // Only the newest load counts: an older one answering later is dropped.
+  const round = useRef(0);
+  const status = useRef<HTMLParagraphElement>(null);
 
   const words = useCallback(
     (code: string) => {
@@ -25,10 +28,19 @@ export function PortalConsents({ t, lang }: { t: DesktopUi; lang: Lang }) {
     },
     [t],
   );
-  const load = useCallback(async (s: PortalSession) => {
-    const found = await waitingRecoveries(s.orgId).catch(() => []);
-    if (alive.current) setList(found);
-  }, []);
+  /** Reads the list again. A failed read keeps what was shown, and says so. */
+  const load = useCallback(
+    async (s: PortalSession) => {
+      const mine = ++round.current;
+      try {
+        const found = await waitingRecoveries(s.orgId);
+        if (alive.current && mine === round.current) setList(found);
+      } catch (e) {
+        if (alive.current && mine === round.current) setSaid({ ok: false, text: words(typeof e === "string" ? e : "unexpected") });
+      }
+    },
+    [words],
+  );
 
   useEffect(() => {
     alive.current = true;
@@ -46,7 +58,9 @@ export function PortalConsents({ t, lang }: { t: DesktopUi; lang: Lang }) {
   const date = (iso: string) =>
     new Intl.DateTimeFormat(lang === "da" ? "da-DK" : "en-GB", { dateStyle: "medium", timeStyle: "short" }).format(new Date(iso));
   const decide = (r: WaitingRecovery, decision: "consent" | "refuse") => {
-    if (decision === "refuse" && !window.confirm(fill(t.portal.consentRefuseConfirm, { name: r.person }))) return;
+    // Both decisions are asked first: a consent lets the recovery take the person's passkeys, a refusal stops it for good.
+    const ask = decision === "consent" ? t.portal.consentGiveConfirm : t.portal.consentRefuseConfirm;
+    if (!window.confirm(fill(ask, { name: r.person }))) return;
     setBusy(true);
     setSaid(null);
     setSignInAgain(false);
@@ -62,36 +76,54 @@ export function PortalConsents({ t, lang }: { t: DesktopUi; lang: Lang }) {
       .finally(() => {
         if (!alive.current) return;
         setBusy(false);
+        // The pressed button may be gone with its row: the outcome takes the focus instead.
+        status.current?.focus();
         void load(session);
       });
   };
 
   return (
-    <div className="portal-consents grid gap-2 border-border border-t pt-4">
-      <p className="m-0 font-medium">{t.portal.consentsTitle}</p>
-      <p className="m-0 text-[12.5px] text-ink-3">{t.portal.consentsLead}</p>
+    <section className="portal-consents grid gap-2 border-border border-t pt-4" aria-labelledby="portal-consents-title">
+      <h3 id="portal-consents-title" className="m-0 font-medium text-[length:inherit]">
+        {t.portal.consentsTitle}
+      </h3>
       {list.length > 0 ? (
-        <ul className="m-0 grid list-none gap-2 p-0">
-          {list.map((r) => (
-            <li key={r.id} className="flex flex-wrap items-center gap-3">
-              <span className="min-w-0 flex-1">
-                {fill(t.portal.consentFor, { name: r.person, started: date(r.startedAt), expires: date(r.expiresAt) })}
-              </span>
-              <Button type="button" size="sm" disabled={busy} onClick={() => decide(r, "consent")}>
-                {t.portal.consentGive}
-              </Button>
-              <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => decide(r, "refuse")}>
-                {t.portal.consentRefuse}
-              </Button>
-            </li>
-          ))}
-        </ul>
+        <>
+          <p className="m-0 text-[12.5px] text-ink-3">{t.portal.consentsLead}</p>
+          <ul className="m-0 grid list-none gap-2 p-0">
+            {list.map((r) => (
+              <li key={r.id} className="flex flex-wrap items-center gap-3">
+                <span className="min-w-0 flex-1">
+                  {fill(t.portal.consentFor, { name: r.person, started: date(r.startedAt), expires: date(r.expiresAt) })}
+                </span>
+                <Button
+                  type="button"
+                  size="sm"
+                  disabled={busy}
+                  aria-label={fill(t.portal.consentGiveFor, { name: r.person })}
+                  onClick={() => decide(r, "consent")}
+                >
+                  {t.portal.consentGive}
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={busy}
+                  aria-label={fill(t.portal.consentRefuseFor, { name: r.person })}
+                  onClick={() => decide(r, "refuse")}
+                >
+                  {t.portal.consentRefuse}
+                </Button>
+              </li>
+            ))}
+          </ul>
+        </>
       ) : null}
-      {said ? (
-        <p className={`banner m-0 ${said.ok ? "ok" : "warning"}`} role="status">
-          {said.text}
-        </p>
-      ) : null}
+      {/* Always there, so a screen reader hears what is put in it. */}
+      <p ref={status} tabIndex={-1} className={said ? `banner m-0 ${said.ok ? "ok" : "warning"}` : "m-0"} role="status">
+        {said?.text ?? ""}
+      </p>
       {signInAgain ? (
         <Button
           type="button"
@@ -107,6 +139,6 @@ export function PortalConsents({ t, lang }: { t: DesktopUi; lang: Lang }) {
           {t.portal.signInAgain}
         </Button>
       ) : null}
-    </div>
+    </section>
   );
 }

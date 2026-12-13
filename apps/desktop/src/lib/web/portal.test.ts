@@ -246,6 +246,7 @@ describe("recoveries waiting for consent (W3c)", () => {
           { id: ID, person: { id: "u", displayName: "Pia" }, startedAt: "2026-12-13T10:00:00.000Z", expiresAt: "2026-12-16T10:00:00.000Z" },
           { id: "../x", person: { displayName: "X" }, startedAt: "a", expiresAt: "b" },
           { id: ID, person: {}, startedAt: "a", expiresAt: "b" },
+          { id: ID, person: { displayName: "Bad date" }, startedAt: "not a date", expiresAt: "2026-12-16T10:00:00.000Z" },
         ],
       }),
     );
@@ -261,6 +262,8 @@ describe("recoveries waiting for consent (W3c)", () => {
     expect(p.asked[0]).toMatchObject({ url: `/api/organizations/${ORG}/recovery-consents/${ID}`, init: { method: "POST" } });
     expect(JSON.parse(String(p.asked[0]?.init.body))).toEqual({ decision: "consent" });
     await expect(decideRecovery(ORG, ID, "refuse", portal(() => json({ error: "not_found" }, 404)).fetch)).rejects.toBe("recovery-closed");
+    // Only this route's 404 means a closed recovery: a server error stays one.
+    await expect(decideRecovery(ORG, ID, "refuse", portal(() => json({ error: "internal" }, 500)).fetch)).rejects.toBe("unexpected");
     await expect(decideRecovery(ORG, ID, "refuse", portal(() => json({ error: "reauthentication_required" }, 403)).fetch)).rejects.toBe(
       "reauthentication-required",
     );

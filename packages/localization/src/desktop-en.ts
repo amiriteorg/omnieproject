@@ -1169,13 +1169,17 @@ const EN = {
       "Another organization wants to recover access for one of your members. It removes the person's passkeys and signs them out everywhere, here too. Only consent if you know the person asked for it themselves.",
     consentFor: "{name}: started {started}, expires {expires}",
     consentGive: "Consent",
+    consentGiveFor: "Consent to the recovery for {name}",
+    consentGiveConfirm:
+      "Consent to the recovery for {name}? The person's passkeys are removed, and they are signed out everywhere, here too.",
     consentRefuse: "Refuse",
+    consentRefuseFor: "Refuse the recovery for {name}",
     consentRefuseConfirm: "Refuse the recovery for {name}? It can't be completed then.",
     consentGiven: "Consent given.",
     consentRefused: "The recovery is refused.",
     errors: {
-      "recovery-closed": "The recovery no longer waits: it was decided, expired or withdrawn.",
       "reauthentication-required": "This needs a sign-in in the last five minutes. Sign in again to continue.",
+      "recovery-closed": "The recovery is no longer waiting: it was decided, expired or withdrawn.",
       "invalid-token": "That isn't a Connect token. It starts with omnie-pt- followed by 43 characters.",
       "portal-not-configured": "The portal can't save tokens yet. Contact whoever runs the portal.",
       "not-connected": "Save the organization's Connect token first.",

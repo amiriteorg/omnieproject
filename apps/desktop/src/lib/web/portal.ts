@@ -45,7 +45,6 @@ function codeOf(status: number, body: unknown): string {
   if (error === "not_configured") return "portal-not-configured";
   if (error === "not_connected") return "not-connected";
   if (error === "connect_unavailable") return "connect-unavailable";
-  if (error === "not_found") return "recovery-closed";
   if (status === 403) return "forbidden";
   if (status === 429) return "rate-limited";
   if (status === 503) return "source-unavailable";
@@ -180,11 +179,8 @@ export async function waitingRecoveries(orgId: string, fetcher: Fetch = fetch): 
       expiresAt?: unknown;
     };
     const name = item.person?.displayName;
-    return typeof item.id === "string" &&
-      UUID.test(item.id) &&
-      typeof name === "string" &&
-      typeof item.startedAt === "string" &&
-      typeof item.expiresAt === "string"
+    const when = (value: unknown): value is string => typeof value === "string" && !Number.isNaN(Date.parse(value));
+    return typeof item.id === "string" && UUID.test(item.id) && typeof name === "string" && when(item.startedAt) && when(item.expiresAt)
       ? [{ id: item.id, person: name, startedAt: item.startedAt, expiresAt: item.expiresAt }]
       : [];
   });
@@ -193,11 +189,22 @@ export async function waitingRecoveries(orgId: string, fetcher: Fetch = fetch): 
 /** Consents to, or refuses, a recovery waiting for this organization. A refusal voids it. */
 export async function decideRecovery(orgId: string, id: string, decision: "consent" | "refuse", fetcher: Fetch = fetch): Promise<void> {
   if (!UUID.test(id)) throw "invalid-request";
-  await call(fetcher, `${recoveryConsents(orgId)}/${id}`, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ decision }),
-  });
+  let response: Response;
+  try {
+    response = await fetcher(`${recoveryConsents(orgId)}/${id}`, {
+      ...base,
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ decision }),
+    });
+  } catch {
+    throw "network";
+  }
+  if (response.ok) return;
+  // The portal's one answer for a recovery that may not be decided (W3c, 404 for every case): here, that it no longer waits.
+  if (response.status === 404) throw "recovery-closed";
+  const body: unknown = await response.json().catch(() => null);
+  throw codeOf(response.status, body);
 }
 
 /** Signs out, so the portal's sign-in page asks for the passkey again: the way to a recent sign-in. */

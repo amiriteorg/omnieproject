@@ -1801,7 +1801,8 @@ async function child(url, fixtures) {
         () => true,
         () => false,
       );
-    await page.getByRole("button", { name: "Giv samtykke" }).click();
+    page.once("dialog", (dialog) => dialog.accept());
+    await page.getByRole("button", { name: "Giv samtykke til gendannelsen for Pia Invented" }).click();
     const given = await page
       .getByText("Samtykket er givet.")
       .waitFor({ timeout: 10_000 })
