@@ -26,6 +26,8 @@ export interface RecordsGlue {
   crew_save(file: string | undefined, plan: string): string;
   commitments(file: string | undefined): string;
   commitments_save(file: string | undefined, save: string): string;
+  closes(file: string | undefined): string;
+  closes_save(file: string | undefined, save: string, now: bigint): string;
 }
 
 /** What the worker calls to write an export (crates/omnie-wasm `write_workbook`): the `.xlsx` file's bytes for a `Book`

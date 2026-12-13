@@ -1,0 +1,453 @@
+// Månedsafslutning (closes.rs, lib/closes.ts): a month is closed from Projekter after a confirmation that says what is kept, closed
+// again as a restatement asked in its own words, and later set against: a project's page shows its forecast then and now with what
+// the change came from, the list marks a project whose expected contribution is worse than at the close, and e-conomic read again
+// for the closed months says whether its figures have changed, by the fingerprint the close kept. Danish and English, by the
+// keyboard, and axe. Invented data only (tl-data.mjs: every sheet ends at 1.657.477,75 kr.; 038 sells for 2.310.000 kr., a
+// contribution of 652.522,25 kr.; 039 has booked 2.050.000 kr. in e-conomic, which sets its forecast). The backend in the page keeps
+// the closes as closes.rs does, revision, restatements and all; nothing is sent anywhere.
+import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { launch, pressButton, TAB } from "./browser.mjs";
+import { ai, p as portfolio, settings } from "./tl-data.mjs";
+
+const browser = await launch();
+const results = [];
+const check = (name, ok, detail = "") => results.push(`${ok ? "PASS" : "FAIL"}  ${name}${detail ? `  (${detail})` : ""}`);
+const errors = [];
+// Lines and a table's cells (which innerText parts with tabs) joined by " | ".
+const flat = (s) =>
+  s
+    .split(/[\n\t]/)
+    .map((l) => l.trim())
+    .filter(Boolean)
+    .join(" | ")
+    .replace(/[\u00a0\u202f\u2060]/g, " ");
+
+const axe = readFileSync(createRequire(import.meta.url).resolve("axe-core/axe.min.js"), "utf8");
+/** axe's WCAG 2.2 A/AA rules over a part of the page, but colour contrast, which axe can't judge on the glass (axe-audit.mjs
+ * measures it with the glass made solid). */
+async function axeOn(pg, selector) {
+  await pg.addScriptTag({ content: axe });
+  return pg.evaluate(async (sel) => {
+    const r = await window.axe.run(
+      { include: [[sel]] },
+      {
+        runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"] },
+        rules: { "color-contrast": { enabled: false } },
+      },
+    );
+    return r.violations.map((v) => `${v.id}: ${v.nodes.length}`);
+  }, selector);
+}
+
+/** e-conomic's answer for a project, up to `to`: costs by type and invoicing, as economic.rs answers. */
+const economicAnswer = (to, late = false) => ({
+  from: "2000-01-01",
+  to,
+  currency: "DKK",
+  lines: [
+    { number: "10", name: "Materialer", amount: late ? "412900.5" : "412500.5" },
+    { number: "20", name: "Underentreprise", amount: "98000" },
+  ],
+  total: late ? "510900.5" : "510500.5",
+  netInvoiced: "650000",
+  invoiceCount: 3,
+  retrievedAt: "2026-12-15T10:59:00Z",
+});
+
+/** The list, with a backend that keeps the closes as closes.rs does: a save names the revision it was made from and is refused
+ * where the file has moved on, a close of a month that has one must restate its newest, and nothing kept is changed. */
+async function open(lang = "da", start = { revision: 0, closes: [] }) {
+  const pg = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  pg.on("pageerror", (e) => errors.push(String(e)));
+  await pg.addInitScript(
+    ([pf, s, a, l, kept, normal, late]) => {
+      localStorage.setItem("omnie.lang", l);
+      localStorage.setItem("omnie.place", "projects");
+      localStorage.removeItem("omnie.filter");
+      window.__kept = kept;
+      window.__saves = [];
+      window.__asks = [];
+      window.__late = false;
+      const answers = {
+        portfolio: () => pf,
+        settings: () => s,
+        ai_settings: () => a,
+        commitments: () => ({ revision: 0, projects: {} }),
+        closes: () => structuredClone(window.__kept),
+        closes_save: (args) => {
+          window.__saves.push(structuredClone(args));
+          if (args.base !== window.__kept.revision) throw "closes-changed";
+          const closes = window.__kept.closes;
+          if (closes.some((c) => c.id === args.close.id)) throw "closes-immutable";
+          const newest = closes.findLast((c) => c.period === args.close.period)?.id ?? null;
+          if (args.close.restates !== newest) throw "close-not-newest";
+          const madeAt = `${new Date().toISOString().slice(0, 19)}Z`;
+          window.__kept = { revision: window.__kept.revision + 1, closes: [...closes, { ...args.close, madeAt }] };
+          return structuredClone(window.__kept);
+        },
+        economic_project: (args) => {
+          window.__asks.push(args);
+          return { ...(window.__late ? late : normal), to: args.to };
+        },
+      };
+      window.__TAURI_INTERNALS__ = {
+        invoke: async (cmd, args) => (answers[cmd] ? answers[cmd](args) : null),
+        transformCallback: () => 0,
+      };
+    },
+    [portfolio, settings, ai, lang, start, economicAnswer("2000-01-01"), economicAnswer("2000-01-01", true)],
+  );
+  await pg.goto(process.argv[2]);
+  await pg.locator("table.list-table tbody tr").first().waitFor();
+  return pg;
+}
+
+const dialog = (pg) => pg.getByRole("alertdialog");
+const status = async (pg) => flat(await pg.locator(".close-status").innerText());
+const waitForStatus = (pg, text) =>
+  pg
+    .waitForFunction((t) => document.querySelector(".close-status")?.textContent?.includes(t), text, { timeout: 15_000 })
+    .then(() => true)
+    .catch(() => false);
+const toProject = async (pg, number) => {
+  await pg.locator("table.list-table tbody tr", { hasText: number }).getByRole("button").first().click();
+  await pg.locator(".crumbs").waitFor();
+};
+const toList = async (pg, name = "Projekter") => {
+  await pg.locator("nav.crumbs").getByRole("button", { name }).click();
+  await pg.locator("table.list-table tbody tr").first().waitFor();
+};
+const noteOn = async (pg, number) =>
+  flat(
+    (await pg.locator("table.list-table tbody tr", { hasText: number }).locator(".status-close-worse").allInnerTexts()).join(" "),
+  ).replace(/^: \| /, "");
+
+let firstClose = null;
+{
+  const pg = await open();
+  const button = pg.getByRole("button", { name: "Afslut måned", exact: true });
+  check("Projekter offers Afslut måned", (await button.count()) === 1);
+  check("before any close, no project has a close note on the list", (await pg.locator(".status-close-worse").count()) === 0);
+
+  // Opened from the keyboard.
+  await button.focus();
+  await pg.keyboard.press("Enter");
+  await dialog(pg).waitFor();
+  const said = flat(await dialog(pg).innerText());
+  check("the dialog asks to close a month", said.startsWith("Afslut en måned"), said.slice(0, 80));
+  const select = dialog(pg).getByLabel("Måned");
+  check("the month just ended is chosen", (await select.inputValue()) === "2026-11", await select.inputValue());
+  const options = await select.locator("option").allInnerTexts();
+  check(
+    "this month may be chosen, and never one still to come",
+    options[0] === "december 2026 (denne måned)" && options[1] === "november 2026" && !options.some((o) => o.includes("2027")),
+    options.slice(0, 3).join(", "),
+  );
+  check(
+    "it says what is kept for each project, from e-conomic only a fingerprint, on this computer only",
+    said.includes("For hvert af de 7 projekter på listen gemmer afslutningen status") &&
+      said.includes("Budgetarkets budget og godkendte omsætning") &&
+      said.includes("åbne disponeringer") &&
+      said.includes("kun et fingeraftryk af tallene til og med november 2026") &&
+      said.includes("aldrig beløbene") &&
+      said.includes("Gemmes kun på denne computer"),
+    said,
+  );
+  check("and that a close can't be changed afterwards", said.includes("En afslutning kan ikke ændres eller slettes bagefter."));
+  const axeDialog = await axeOn(pg, ".close-dialog");
+  check("axe finds nothing in the dialog", axeDialog.length === 0, axeDialog.join(", "));
+  check(
+    "the focus is in the dialog",
+    await pg.evaluate(() => document.querySelector(".close-dialog")?.contains(document.activeElement) ?? false),
+  );
+
+  // Escape: nothing is read or kept, and the focus is back on the button.
+  await pg.keyboard.press("Escape");
+  await dialog(pg).waitFor({ state: "detached" });
+  check("Escape closes nothing: nothing read, nothing kept", (await pg.evaluate(() => window.__saves.length + window.__asks.length)) === 0);
+  check(
+    "and the focus is back on Afslut måned",
+    await pg
+      .waitForFunction(() => document.activeElement?.textContent?.trim() === "Afslut måned", null, { timeout: 5000 })
+      .then(() => true)
+      .catch(() => false),
+  );
+
+  // Closed by the keyboard: the month's select, then Tab to the action.
+  await pg.keyboard.press("Enter");
+  await dialog(pg).waitFor();
+  await dialog(pg).getByLabel("Måned").focus();
+  await pg.keyboard.press(TAB);
+  await pg.keyboard.press(TAB);
+  const onAction = await pg.evaluate(() => document.activeElement?.textContent?.trim());
+  check("Tab from the month reaches Afslut november 2026", onAction === "Afslut november 2026", onAction);
+  await pg.keyboard.press("Enter");
+  check("it says the close is kept", await waitForStatus(pg, "Afslutningen af november 2026 er gemt."), await status(pg));
+  const asks = await pg.evaluate(() => window.__asks);
+  check(
+    "e-conomic is read for each paired project, up to the month's last day",
+    asks.length === 5 && asks.every((a) => a.to === "2026-11-30") && asks.map((a) => a.key).includes("plan:036"),
+    JSON.stringify(asks),
+  );
+  const saves = await pg.evaluate(() => window.__saves);
+  firstClose = saves[0]?.close;
+  const p038 = firstClose?.projects.find((p) => p.key === "plan:038");
+  const p039 = firstClose?.projects.find((p) => p.key === "plan:039");
+  const p044 = firstClose?.projects.find((p) => p.key === "plan:044");
+  check(
+    "the close is November's first, of every project on the list, from the revision read",
+    saves.length === 1 &&
+      saves[0].base === 0 &&
+      firstClose.period === "2026-11" &&
+      firstClose.restates === null &&
+      firstClose.projects.length === 7,
+    JSON.stringify(saves.map((s) => [s.base, s.close.period, s.close.restates])),
+  );
+  check(
+    "it keeps Omnie's own figures: the forecast, the budget, the revenue, the status",
+    p038?.expectedCost.known === "1657477.75" &&
+      p038.expectedResult.known === "652522.25" &&
+      p038.revenue.known === "2310000" &&
+      p038.budget.known === "1520000" &&
+      p038.status === "on-track",
+    JSON.stringify(p038)?.slice(0, 300),
+  );
+  check(
+    "a forecast e-conomic's booked cost set is kept as missing with why, never as an amount",
+    p039?.expectedCost.missing === "economic-figure" && p039.expectedResult.missing === "economic-figure",
+    JSON.stringify(p039?.expectedCost),
+  );
+  check(
+    "from e-conomic, a fingerprint of 64 hex characters and a count, and nothing for a project that isn't paired",
+    /^[0-9a-f]{64}$/.test(p038?.economic?.fingerprint?.sha256 ?? "") && p038.economic.fingerprint.count === 5 && p044?.economic === null,
+    JSON.stringify(p038?.economic),
+  );
+  const text = JSON.stringify(firstClose);
+  check(
+    "no amount of e-conomic's is in the close: not its cost types, invoicing or booked cost",
+    !["412500.5", "510500.5", "650000", "2050000", "1120000", "1290000"].some((a) => text.includes(a)),
+  );
+  check("nor a name", !text.includes("Østerbrogade") && !text.includes("Eksempel"));
+
+  // Closing November again: asked as a restatement, in its own words.
+  await button.click();
+  await dialog(pg).waitFor();
+  const again = flat(await dialog(pg).innerText());
+  check(
+    "closing the month again is asked as a restatement that replaces it and keeps the earlier unchanged",
+    again.startsWith("Afslut november 2026 igen?") &&
+      again.includes("Måneden blev afsluttet 15. december 2026") &&
+      again.includes("erstatter den som den, der sammenlignes med") &&
+      again.includes("Den tidligere afslutning gemmes uændret"),
+    again.slice(0, 300),
+  );
+  await dialog(pg).getByRole("button", { name: "Afslut november 2026 igen" }).click();
+  check(
+    "it says the new close is kept, and the earlier unchanged",
+    await waitForStatus(pg, "Den nye afslutning af november 2026 er gemt. Den tidligere er gemt uændret."),
+    await status(pg),
+  );
+  const kept = await pg.evaluate(() => window.__kept);
+  check(
+    "the restatement names the close it replaces, and that close is kept as it was",
+    kept.closes.length === 2 &&
+      kept.closes[1].restates === kept.closes[0].id &&
+      JSON.stringify(kept.closes[0].projects) === JSON.stringify(firstClose.projects),
+    JSON.stringify(kept.closes.map((c) => [c.id, c.restates])),
+  );
+  // Choosing October, which has no close: the plain wording again.
+  await button.click();
+  await dialog(pg).waitFor();
+  await dialog(pg).getByLabel("Måned").selectOption("2026-10");
+  const october = flat(await dialog(pg).innerText());
+  check(
+    "a month without a close is asked plainly",
+    october.startsWith("Afslut en måned") && (await dialog(pg).getByRole("button", { name: "Afslut oktober 2026" }).count()) === 1,
+  );
+  await pg.keyboard.press("Escape");
+  await pg.close();
+}
+
+// The last close, as if made when 038's line Bonus had a budget of 9.081 kr. (10.000 kr. less) and 041 wasn't on the list: 038's
+// forecast was 10.000 kr. lower then, and its contribution 10.000 kr. better.
+const earlier = structuredClone(firstClose);
+const was038 = earlier.projects.find((p) => p.key === "plan:038");
+was038.lines = was038.lines.map((l) => (l.name === "Bonus" ? { ...l, budget: { known: "9081" } } : l));
+was038.budget = { known: "1510000" };
+was038.expectedCost = { known: "1647477.75" };
+was038.expectedResult = { known: "662522.25" };
+was038.ratio = { known: "28.7" };
+earlier.projects = earlier.projects.filter((p) => p.key !== "plan:041");
+const start = { revision: 1, closes: [{ ...earlier, madeAt: "2026-12-01T08:00:00Z" }] };
+
+{
+  const pg = await open("da", start);
+  const note = await noteOn(pg, "038");
+  check(
+    "the list marks a project worse than at the last close, by how much and since which close",
+    note === "10.000,00 kr. ringere end ved afslutningen af november 2026",
+    note,
+  );
+  check(
+    "and only that one",
+    (await pg.locator(".status-close-worse").count()) === 1,
+    String(await pg.locator(".status-close-worse").count()),
+  );
+
+  await toProject(pg, "038");
+  const section = pg.locator(".since-close");
+  const shown = flat(await section.innerText());
+  check(
+    "038's page shows the change since the last close: the close, and its forecast then and now",
+    shown.startsWith("Siden sidste månedsafslutning") &&
+      shown.includes("Afslutningen af november 2026, lavet 1. december 2026") &&
+      shown.includes("Forventet omkostning | 1.647.477,75 kr. | 1.657.477,75 kr. | +10.000,00 kr.") &&
+      shown.includes("Forventet dækningsbidrag | 662.522,25 kr. | 652.522,25 kr. | −10.000,00 kr.") &&
+      shown.includes("Dækningsgrad | 28,7 % | 28,2 % | −0,5 point"),
+    shown,
+  );
+  check(
+    "split into what Omnie can say: the budget revised, the commitments, and e-conomic and the rest",
+    shown.includes("Budget revideret | +10.000,00 kr.") &&
+      shown.includes("Disponeret ændret | 0,00 kr.") &&
+      shown.includes("e-conomic og andet (bogført siden m.m.) | 0,00 kr."),
+    shown,
+  );
+  const axeSection = await axeOn(pg, ".since-close");
+  check("axe finds nothing in the section", axeSection.length === 0, axeSection.join(", "));
+
+  // e-conomic read again for the closed months: the same figures, then a late posting in November.
+  const compareButton = section.getByRole("button", { name: "Sammenlign med e-conomic" });
+  check("it offers to compare with e-conomic, not reading it until asked", (await pg.evaluate(() => window.__asks.length)) === 0);
+  await compareButton.focus();
+  await pg.keyboard.press("Enter");
+  await section.locator(".fingerprint-same").waitFor({ timeout: 15_000 });
+  check(
+    "the same figures for the period: unchanged",
+    flat(await section.locator(".since-close-said").innerText()) === "e-conomics tal for perioden er uændrede siden afslutningen.",
+  );
+  const asked = await pg.evaluate(() => window.__asks);
+  check(
+    "read for the closed months only, up to November's last day, never today's running totals",
+    asked.length === 1 && asked[0].key === "plan:038" && asked[0].to === "2026-11-30",
+    JSON.stringify(asked),
+  );
+  await pg.evaluate(() => {
+    window.__late = true;
+  });
+  await pressButton(compareButton);
+  await section.locator(".fingerprint-changed").waitFor({ timeout: 15_000 });
+  const flagged = flat(await section.locator(".since-close-said").innerText());
+  check(
+    "a late posting in the closed months is flagged",
+    flagged === "e-conomics tal for perioden er ændret siden afslutningen. | Afslut november 2026 igen for at gemme en rettet afslutning.",
+    flagged,
+  );
+
+  // 039: its forecast was e-conomic's booked cost, so the close didn't keep it.
+  await toList(pg);
+  await toProject(pg, "039");
+  const s039 = flat(await pg.locator(".since-close").innerText());
+  check(
+    "a forecast not kept says why, and the change isn't guessed",
+    s039.includes("Forventet omkostning | Ikke gemt: e-conomics bogførte omkostning satte den") &&
+      s039.includes("e-conomic og andet (bogført siden m.m.) | kan ikke regnes"),
+    s039,
+  );
+  // 041 wasn't in the close.
+  await toList(pg);
+  await toProject(pg, "041");
+  check(
+    "a project that wasn't in the close says so",
+    flat(await pg.locator(".since-close").innerText()).includes("Projektet var ikke med i afslutningen af november 2026."),
+  );
+  // 044 isn't paired: nothing to compare with in e-conomic.
+  await toList(pg);
+  await toProject(pg, "044");
+  check(
+    "a project not paired with e-conomic has nothing to compare there",
+    (await pg.locator(".since-close").getByRole("button", { name: "Sammenlign med e-conomic" }).count()) === 0,
+  );
+  await pg.close();
+}
+
+// English.
+{
+  const pg = await open("en", start);
+  check(
+    "in English the list says it too",
+    (await noteOn(pg, "038")) === "DKK 10,000.00 worse than at the November 2026 close",
+    await noteOn(pg, "038"),
+  );
+  await pg.getByRole("button", { name: "Close month", exact: true }).click();
+  await dialog(pg).waitFor();
+  const said = flat(await dialog(pg).innerText());
+  check(
+    "the dialog, asked as a restatement of November",
+    said.startsWith("Close November 2026 again?") &&
+      said.includes("never the amounts") &&
+      said.includes("A close can't be changed or deleted afterwards.") &&
+      (await dialog(pg).getByRole("button", { name: "Close November 2026 again" }).count()) === 1,
+    said.slice(0, 200),
+  );
+  await pg.keyboard.press("Escape");
+  await toProject(pg, "038");
+  const section = pg.locator(".since-close");
+  const shown = flat(await section.innerText());
+  check(
+    "and the page's section",
+    shown.startsWith("Since the last monthly close") &&
+      shown.includes("Expected cost | DKK 1,647,477.75 | DKK 1,657,477.75 | +DKK 10,000.00") &&
+      shown.includes("Budget revised | +DKK 10,000.00"),
+    shown,
+  );
+  await pg.evaluate(() => {
+    window.__late = true;
+  });
+  await section.getByRole("button", { name: "Compare with e-conomic" }).click();
+  await section.locator(".fingerprint-changed").waitFor({ timeout: 15_000 });
+  check(
+    "and the flag",
+    flat(await section.locator(".fingerprint-changed").innerText()) === "e-conomic's figures for the period have changed since the close.",
+  );
+  const axeEn = await axeOn(pg, ".since-close");
+  check("axe finds nothing in the English section", axeEn.length === 0, axeEn.join(", "));
+  await pg.close();
+}
+
+// A file that can't be read: said once, nothing compared, and no close can be made.
+{
+  const pg = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  pg.on("pageerror", (e) => errors.push(String(e)));
+  await pg.addInitScript(
+    ([pf, s, a]) => {
+      localStorage.setItem("omnie.lang", "da");
+      localStorage.setItem("omnie.place", "projects");
+      const answers = {
+        portfolio: () => pf,
+        settings: () => s,
+        ai_settings: () => a,
+        commitments: () => ({ revision: 0, projects: {} }),
+        closes: () => {
+          throw "closes-unreadable";
+        },
+      };
+      window.__TAURI_INTERNALS__ = { invoke: async (cmd, args) => (answers[cmd] ? answers[cmd](args) : null), transformCallback: () => 0 };
+    },
+    [portfolio, settings, ai],
+  );
+  await pg.goto(process.argv[2]);
+  await pg.locator("table.list-table tbody tr").first().waitFor();
+  await pg.getByText("Månedsafslutningerne kunne ikke læses").waitFor();
+  check(
+    "a closes file that can't be read is said in a banner, and no close is offered",
+    (await pg.getByRole("button", { name: "Afslut måned" }).count()) === 0,
+  );
+  await pg.close();
+}
+
+check("no page errors", errors.length === 0, errors.join(" | "));
+await browser.close();
+console.log(results.join("\n"));
+process.exit(results.some((r) => r.startsWith("FAIL")) ? 1 : 0);

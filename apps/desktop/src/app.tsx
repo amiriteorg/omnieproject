@@ -16,6 +16,7 @@ import { MAC } from "./lib/platform.ts";
 import { recall, remember } from "./lib/remember.ts";
 import { sheetsToFix } from "./lib/to-fix.ts";
 import { useBudgetEdits } from "./views/budget-edit.tsx";
+import { useCloses } from "./views/closes.tsx";
 import { useCommitments } from "./views/commitments.tsx";
 import { CrewView, ProjectView, SettingsView, SourcesView, TimelineView, ToFixView, warm, warmWhenIdle } from "./views/lazy.ts";
 import { Palette } from "./views/palette.tsx";
@@ -194,6 +195,9 @@ export function App() {
   // The projects' open commitments (commitments.rs), put on their rows, so every forecast counts them: Hvor ender vi?, the
   // list's expected loss and Penge pr. uge (lib/commitments.ts). Kept on this computer and never sent anywhere.
   const committing = useCommitments();
+  // The monthly closes (closes.rs): the list and a project's page set each project against the last one. Kept on this computer
+  // and never sent anywhere.
+  const closing = useCloses();
   const adjusted = useMemo(
     () => (read.data ? withCommitments(adjustPortfolio(read.data, editing.edits), committing.projects, committing.unknown) : null),
     [read.data, editing.edits, committing.projects, committing.unknown],
@@ -357,6 +361,12 @@ export function App() {
               )}
             </p>
           ))}
+          {/* Monthly closes that can't be read: none is compared against or made, and the file is left as it is. */}
+          {closing.problem ? (
+            <p className="banner warning" role="status">
+              {t.closes.unreadableBanner}
+            </p>
+          ) : null}
           {/* Phases that can't be read: none is shown or guessed, and the file is left as it is. */}
           {phasing.problem ? (
             <p className="banner warning" role="status">
@@ -406,6 +416,7 @@ export function App() {
                   editing={editing}
                   phasing={phasing}
                   committing={committing}
+                  closing={closing}
                 />
               ) : place === "crew" ? (
                 <CrewView t={t} lang={lang} loaded={loaded} open={(key) => setView({ kind: "project", key, from: "crew" })} />
@@ -435,6 +446,7 @@ export function App() {
                   toSources={() => go("sources")}
                   returning={returning}
                   phasing={phasing}
+                  closing={closing}
                 />
               )}
               <Landed shown={shown} />

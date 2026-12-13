@@ -1,8 +1,8 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { AtomicFiles, type Dir } from "./atomic.ts";
-import { COMMITMENTS_FILE, CREW_FILE, EDITS_FILE, PHASES_FILE } from "./layout.ts";
-import { COMMITMENTS, CREW, EDITS, isRecordsCommand, LocalRecords, PHASES, revisionOf } from "./local.ts";
+import { CLOSES_FILE, COMMITMENTS_FILE, CREW_FILE, EDITS_FILE, PHASES_FILE } from "./layout.ts";
+import { CLOSES, COMMITMENTS, CREW, EDITS, isRecordsCommand, LocalRecords, PHASES, revisionOf } from "./local.ts";
 import type { RecordsAnswer, RecordsGlue } from "./reader.ts";
 
 // The orchestration around the module (local.ts): the files' names, the locks, the write, what is left as it is, the
@@ -75,6 +75,8 @@ function setup(
     crew_save: (f, c) => answer("crew_save", f, c),
     commitments: (f) => answer("commitments", f),
     commitments_save: (f, c) => answer("commitments_save", f, c),
+    closes: (f) => answer("closes", f),
+    closes_save: (f, c, n) => answer("closes_save", f, c, n),
   };
   const records = new LocalRecords({
     files,
@@ -95,11 +97,12 @@ describe("the files", () => {
       /pub const FILE: &str = "([^"]+)"/.exec(
         readFileSync(new URL(`../../../../../crates/omnie-local/src/${module}.rs`, import.meta.url), "utf8"),
       )?.[1];
-    expect([EDITS_FILE, PHASES_FILE, CREW_FILE, COMMITMENTS_FILE]).toEqual([
+    expect([EDITS_FILE, PHASES_FILE, CREW_FILE, COMMITMENTS_FILE, CLOSES_FILE]).toEqual([
       rust("budget_edits"),
       rust("phases"),
       rust("crew"),
       rust("commitments"),
+      rust("closes"),
     ]);
   });
 
@@ -110,11 +113,12 @@ describe("the files", () => {
       );
       return Number(m?.[1]) * 1024 * 1024;
     };
-    expect([EDITS.maxBytes, PHASES.maxBytes, CREW.maxBytes, COMMITMENTS.maxBytes]).toEqual([
+    expect([EDITS.maxBytes, PHASES.maxBytes, CREW.maxBytes, COMMITMENTS.maxBytes, CLOSES.maxBytes]).toEqual([
       limit("budget_edits"),
       limit("phases"),
       limit("crew"),
       limit("commitments"),
+      limit("closes"),
     ]);
   });
 
@@ -130,6 +134,8 @@ describe("the files", () => {
       "crew_save",
       "commitments",
       "commitments_save",
+      "closes",
+      "closes_save",
     ]) {
       expect(isRecordsCommand(command)).toBe(true);
     }
@@ -402,6 +408,28 @@ describe("the commitments", () => {
     });
     await expect(records.run("commitments_save", { project: "plan:036", commitments: [], base: 0 })).rejects.toBe("commitments-changed");
     expect(kept.has(COMMITMENTS_FILE)).toBe(false);
+    expect(notices).toEqual([]);
+  });
+});
+
+describe("the monthly closes", () => {
+  it("are saved under the file's own lock with the revision they were read from, stamped by the page's clock, and the other tabs told", async () => {
+    const { records, kept, calls, locks, notices } = setup();
+    const close = { id: "k1", period: "2026-11", calculation: 1, restates: null, projects: [] };
+    await records.run("closes_save", { close, base: 2, madeAt: "not passed on" });
+    // As Tauri takes the arguments by name: the close and the base, and nothing else; the time is the rules', from the clock.
+    expect(calls.map((c) => [c.call, c.change, c.now])).toEqual([["closes_save", JSON.stringify({ close, base: 2 }), 1_796_985_612n]]);
+    expect(locks).toEqual([{ file: CLOSES_FILE, mode: "exclusive" }]);
+    expect(JSON.parse(dec(kept.get(CLOSES_FILE)) ?? "null")).toMatchObject({ changed: "closes_save" });
+    expect(notices).toEqual([CLOSES_FILE]);
+  });
+
+  it("answer the rules' refusal of a change to a close kept with its code, and write nothing", async () => {
+    const { records, kept, notices } = setup({
+      moduleSays: (call) => (call === "closes_save" ? { error: "closes-immutable" } : null),
+    });
+    await expect(records.run("closes_save", { close: {}, base: 0 })).rejects.toBe("closes-immutable");
+    expect(kept.has(CLOSES_FILE)).toBe(false);
     expect(notices).toEqual([]);
   });
 });
