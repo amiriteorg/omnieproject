@@ -1134,6 +1134,14 @@ const EN = {
     pairingsReset: "Start the pairings over",
     pairingsResetConfirm:
       "Start the pairings over? Projects with the same number are paired again by themselves; those you paired yourself need pairing again.",
+    signedInTo: "You are signed in to {org} through the portal.",
+    signOut: "Sign out",
+    signOutFailed: "You weren't signed out: the portal couldn't be reached. You are still signed in. Try again.",
+    signOutFailedCleared:
+      "Your files in this browser are cleared, but you weren't signed out: the portal couldn't be reached. You are still signed in. Try again.",
+    clearLabel: "Clear my files in this browser when I sign out: copied Budgetarks, adjustments, phases, crew and pairings.",
+    clearHint:
+      "The files aren't encrypted in the browser. Clear them on a computer others use too. Next time, you add the Budgetarks again.",
     reading: "Reading whether e-conomic is connected …",
     unknown: "Whether e-conomic is connected couldn't be read. Reload the page shortly.",
     connectedSince: "e-conomic is connected for {org} through the portal. The token was saved {date}.",
