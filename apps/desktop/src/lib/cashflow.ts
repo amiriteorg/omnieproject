@@ -92,7 +92,7 @@ const PAST_FORECAST = -1n;
  * date as its key figure says it. One forecast, so Bemanding and the project's page never disagree (the re-critique of
  * 2026-12-08). Never below zero; null where either is missing. */
 function toSpend(row: ProjectRow): bigint | null {
-  const f = forecast(row.plan, row.costToDate);
+  const f = forecast(row.plan, row.costToDate, row.commitments);
   const expected = f.cost;
   if (expected.state !== "known" || row.costToDate.state !== "known") return null;
   const cost = scaled(expected.amount);

@@ -8,6 +8,7 @@ import { TooltipProvider } from "./components/ui/tooltip.tsx";
 import { useUpdater } from "./components/update.tsx";
 import { errorText, withoutTryAgain } from "./components.tsx";
 import { adjustPortfolio } from "./lib/adjust.ts";
+import { withCommitments } from "./lib/commitments.ts";
 import { api, capabilities, errorCode, isRecordFile, onExternalChange, type Portfolio } from "./lib/ipc.ts";
 import { keyAction } from "./lib/keys.ts";
 import { createLangChooser, hasStoredLang, rememberLang, startedWithoutStoredLang, storedLang } from "./lib/lang.ts";
@@ -15,6 +16,7 @@ import { MAC } from "./lib/platform.ts";
 import { recall, remember } from "./lib/remember.ts";
 import { sheetsToFix } from "./lib/to-fix.ts";
 import { useBudgetEdits } from "./views/budget-edit.tsx";
+import { useCommitments } from "./views/commitments.tsx";
 import { CrewView, ProjectView, SettingsView, SourcesView, TimelineView, ToFixView, warm, warmWhenIdle } from "./views/lazy.ts";
 import { Palette } from "./views/palette.tsx";
 import { usePhases } from "./views/phase.tsx";
@@ -189,7 +191,13 @@ export function App() {
   // Budget edits made in Omnie (budget_edits.rs), applied to the portfolio every place shows (lib/adjust.ts): its lines,
   // totals, forecasts, Penge pr. uge and exports all use them. The AI and MCP read the Budgetarks' own figures in Rust.
   const editing = useBudgetEdits();
-  const adjusted = useMemo(() => (read.data ? adjustPortfolio(read.data, editing.edits) : null), [read.data, editing.edits]);
+  // The projects' open commitments (commitments.rs), put on their rows, so every forecast counts them: Hvor ender vi?, the
+  // list's expected loss and Penge pr. uge (lib/commitments.ts). Kept on this computer and never sent anywhere.
+  const committing = useCommitments();
+  const adjusted = useMemo(
+    () => (read.data ? withCommitments(adjustPortfolio(read.data, editing.edits), committing.projects) : null),
+    [read.data, editing.edits, committing.projects],
+  );
   const loaded: Loaded = useMemo(
     () => ({ data: adjusted, error: read.error, loading: read.loading, reload: read.reload }),
     [adjusted, read.error, read.loading, read.reload],
@@ -295,6 +303,12 @@ export function App() {
           loaded.data.liveProblem !== "signed-out" ? (
             <ConsentNotice t={t} inSettings={view.kind === "settings"} open={() => go("settings", "general")} />
           ) : null}
+          {/* Commitments that can't be read: the forecasts are worked out without them, and said to be. */}
+          {committing.problem ? (
+            <p className="banner warning" role="status">
+              {t.commitments.unreadableBanner}
+            </p>
+          ) : null}
           {/* Phases that can't be read: none is shown or guessed, and the file is left as it is. */}
           {phasing.problem ? (
             <p className="banner warning" role="status">
@@ -342,6 +356,7 @@ export function App() {
                   toCrew={() => setView({ kind: "crew" })}
                   editing={editing}
                   phasing={phasing}
+                  committing={committing}
                 />
               ) : place === "crew" ? (
                 <CrewView t={t} lang={lang} loaded={loaded} open={(key) => setView({ kind: "project", key, from: "crew" })} />

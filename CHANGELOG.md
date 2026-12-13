@@ -6,6 +6,16 @@ repository on GitHub starts its own numbering.
 
 ## Unreleased
 
+- **Disponeret, what is ordered and not yet invoiced:** a project's page has a panel to add, edit and remove its open
+  commitments: what was ordered and from whom, the amount in DKK (exact, to the øre, above 0), and if you like the
+  Budgetark cost line it belongs to and the month it is expected to be invoiced; the panel gives their total, and a
+  removal is asked first. Hvor ender vi? counts them, so a coming loss shows before the supplier's invoice is booked: a
+  line ends at its revised budget or where it stands plus what is ordered on it, if that is more, and the job never
+  ends below what e-conomic has booked plus every open commitment (a commitment without a line counts there only). It
+  says by how much they raise the expected cost, and the list's "Forventet tab" and Penge pr. uge follow the same
+  forecast. Kept on this computer only, like the crew plan (commitments.json beside the settings, readable by you
+  alone; the web build keeps it in the browser's storage), and never sent anywhere: not to an AI, e-conomic, Omnie
+  Connect or the portal. A save made in another window since is refused and read again, never written over.
 - **Projekter puts what needs attention first (#41, #43):** the list now opens by status, the worst first: over budget,
   then what needs fixing, e-conomic not read, no Budgetark, not in e-conomic, on track, closed last, by number within each. A sort
   you choose is still remembered. And a project whose Hvor ender vi? ends at a loss says so under its status

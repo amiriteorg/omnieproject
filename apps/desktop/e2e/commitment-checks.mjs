@@ -1,0 +1,367 @@
+// Disponeret on a project's page (commitments.rs): a commitment is added, edited and removed (after being asked), and Hvor ender
+// vi? and the list's expected-loss line follow it, in Danish and in English. Invented data only (tl-data.mjs: 038 Østerbrogade 88
+// ends at 1.657.477,75 kr. against a revenue of 2.310.000 kr., a contribution of 652.522,25 kr. Its line 8 has a budget of
+// 52.105 kr. and has spent 49.900 kr., so 1.000.000 kr. ordered on it ends the line at 1.049.900 kr.: 997.795 kr. more, and a loss
+// of 345.272,75 kr.; 750.000 kr. ends it at 799.900 kr.: 747.795 kr. more, and a loss of 95.272,75 kr.). The backend in the page
+// keeps the commitments as commitments.rs does, revision and all; nothing is sent anywhere.
+import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { launch, TAB } from "./browser.mjs";
+import { ai, p as portfolio, settings } from "./tl-data.mjs";
+
+const browser = await launch();
+const results = [];
+const check = (name, ok, detail = "") => results.push(`${ok ? "PASS" : "FAIL"}  ${name}${detail ? `  (${detail})` : ""}`);
+const errors = [];
+const flat = (s) =>
+  s
+    .split("\n")
+    .map((l) => l.trim())
+    .filter(Boolean)
+    .join(" | ")
+    .replace(/[  ⁠]/g, " ");
+
+const axe = readFileSync(createRequire(import.meta.url).resolve("axe-core/axe.min.js"), "utf8");
+/** axe's WCAG 2.2 A/AA rules over the panel, but colour contrast, which axe can't judge on the glass (axe-audit.mjs
+ * measures it with the glass made solid, and audits the project's page as a whole). */
+async function axeOnPanel(pg) {
+  await pg.addScriptTag({ content: axe });
+  return pg.evaluate(async () => {
+    const r = await window.axe.run(
+      { include: [[".commitments-panel"]] },
+      {
+        runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"] },
+        rules: { "color-contrast": { enabled: false } },
+      },
+    );
+    return r.violations.map((v) => `${v.id}: ${v.nodes.length}`);
+  });
+}
+
+const LINE_8 = { number: "8", name: "Container/Byggeplads/Skurvogn/Transport/Kran" };
+
+/** The list, with a backend that keeps the commitments in the page as commitments.rs keeps them: a save names the revision it
+ * was made from and is refused (`commitments-changed`) where the file has moved on; each save moves it on by one. */
+async function open(lang = "da", start = { revision: 0, projects: {} }) {
+  const pg = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  pg.on("pageerror", (e) => errors.push(String(e)));
+  await pg.addInitScript(
+    ([pf, s, a, l, kept]) => {
+      localStorage.setItem("omnie.lang", l);
+      localStorage.setItem("omnie.place", "projects");
+      localStorage.removeItem("omnie.filter");
+      window.__kept = kept;
+      window.__saves = [];
+      const answers = {
+        portfolio: () => pf,
+        settings: () => s,
+        ai_settings: () => a,
+        commitments: () => structuredClone(window.__kept),
+        commitments_save: (args) => {
+          window.__saves.push(structuredClone(args));
+          if (args.base !== window.__kept.revision) throw "commitments-changed";
+          const projects = { ...window.__kept.projects };
+          if (args.commitments.length === 0) delete projects[args.project];
+          else projects[args.project] = args.commitments;
+          window.__kept = { revision: window.__kept.revision + 1, projects };
+          return structuredClone(window.__kept);
+        },
+      };
+      window.__TAURI_INTERNALS__ = {
+        invoke: async (cmd, args) => (answers[cmd] ? answers[cmd](args) : null),
+        transformCallback: () => 0,
+      };
+    },
+    [portfolio, settings, ai, lang, start],
+  );
+  await pg.goto(process.argv[2]);
+  await pg.locator("table.list-table tbody tr").first().waitFor();
+  return pg;
+}
+
+/** The list's expected-loss line under 038's status, or "" where it has none. */
+const lossOnList = async (pg) =>
+  flat((await pg.locator("table.list-table tbody tr", { hasText: "038" }).locator(".status-forecast").allInnerTexts()).join(" "));
+const toProject = async (pg) => {
+  await pg.locator("table.list-table tbody tr", { hasText: "038" }).getByRole("button").first().click();
+  await pg.locator(".commitments-panel").waitFor();
+};
+const toList = async (pg, name = "Projekter") => {
+  await pg.locator("nav.crumbs").getByRole("button", { name }).click();
+  await pg.locator("table.list-table tbody tr").first().waitFor();
+};
+/** The panel, which the checks below act in: the page has other forms with a Gem. */
+const cp = (pg) => pg.locator(".commitments-panel");
+const ending = async (pg) => flat(await pg.locator(".ending").innerText());
+const panel = async (pg) => flat(await pg.locator(".commitments-panel").innerText());
+
+{
+  const pg = await open();
+  check("before any commitment, 038 has no loss line on the list", (await lossOnList(pg)) === "", await lossOnList(pg));
+  await toProject(pg);
+  const before = await ending(pg);
+  check(
+    "its Hvor ender vi? ends at a contribution of 652.522,25 kr.",
+    before.includes("Forventet dækningsbidrag | 652.522,25 kr."),
+    before,
+  );
+  check("and says nothing of commitments", !before.includes("disponering"), before);
+  const empty = await panel(pg);
+  check(
+    "the panel says what it is, that it is kept on this computer, and that there are none",
+    empty.startsWith("Disponeret") &&
+      empty.includes("Gemmes kun på denne computer") &&
+      empty.includes("Der er ingen disponeringer på projektet."),
+    empty,
+  );
+  check(
+    "it is offered in the section bar",
+    (await pg.locator("nav.section-bar").getByRole("button", { name: "Disponeret" }).count()) === 1,
+  );
+
+  // Add one, by the keyboard: the panel's button, then the form's labelled fields.
+  const add = cp(pg).getByRole("button", { name: "Tilføj disponering", exact: true });
+  await add.focus();
+  await pg.keyboard.press("Enter");
+  const description = cp(pg).getByLabel("Hvad er bestilt, og hos hvem");
+  await description.waitFor();
+  check("the form opens with the focus in its first field", await description.evaluate((el) => el === document.activeElement));
+  const amount = cp(pg).getByLabel("Beløb (kr. ekskl. moms)");
+  const openForm = await axeOnPanel(pg);
+  check("axe finds nothing in the panel with its form open", openForm.length === 0, openForm.join(", "));
+  const line = cp(pg).getByLabel("Omkostningslinje");
+  const month = cp(pg).getByLabel("Forventes faktureret");
+  check("every field is labelled", (await amount.count()) === 1 && (await line.count()) === 1 && (await month.count()) === 1);
+
+  // A save with nothing in it, then a wrong amount: each said in words, beside the field, and nothing saved.
+  await cp(pg).getByRole("button", { name: "Gem", exact: true }).click();
+  const noDescription = flat(await pg.locator(".commitment-problem").innerText());
+  check(
+    "a commitment without a description is refused in words",
+    noDescription === "Skriv, hvad der er bestilt, og hos hvem.",
+    noDescription,
+  );
+  await description.fill("Kran, Eksempel Kran A/S");
+  await amount.fill("1.000.000 kroner");
+  await pg.keyboard.press("Enter");
+  const wrong = flat(await pg.locator(".commitment-problem").innerText());
+  check("a wrong amount gets an error in words", wrong === "Det er ikke et beløb. Skriv det som 1.234,50.", wrong);
+  check(
+    "the amount field is marked invalid and described by the error, and the focus is on it",
+    (await amount.getAttribute("aria-invalid")) === "true" &&
+      ((await amount.getAttribute("aria-describedby")) ?? "").includes(
+        (await pg.locator(".commitment-problem").getAttribute("id")) ?? "-",
+      ) &&
+      (await amount.evaluate((el) => el === document.activeElement)),
+  );
+  await amount.fill("0");
+  await cp(pg).getByRole("button", { name: "Gem", exact: true }).click();
+  const zero = flat(await pg.locator(".commitment-problem").innerText());
+  check("so is nothing", zero === "En disponering skal være over 0 kr.", zero);
+  check("nothing was sent while the form was wrong", (await pg.evaluate(() => window.__saves.length)) === 0);
+
+  await amount.fill("1.000.000");
+  await line.selectOption({ label: `${LINE_8.number} ${LINE_8.name}` });
+  await month.selectOption({ label: "januar 2027" });
+  // The line select, then the month, then Gem, by Tab.
+  await month.focus();
+  await pg.keyboard.press(TAB);
+  await pg.keyboard.press("Enter");
+  await pg.locator(".commitment-row").first().waitFor();
+  const saved = await pg.evaluate(() => window.__saves);
+  check(
+    "it is saved exactly, as a decimal string, on its line and month, from the revision read",
+    saved.length === 1 &&
+      saved[0].project === "plan:038" &&
+      saved[0].base === 0 &&
+      saved[0].commitments.length === 1 &&
+      saved[0].commitments[0].amount === "1000000" &&
+      saved[0].commitments[0].description === "Kran, Eksempel Kran A/S" &&
+      JSON.stringify(saved[0].commitments[0].line) === JSON.stringify(LINE_8) &&
+      saved[0].commitments[0].month === "2027-01",
+    JSON.stringify(saved),
+  );
+  const listed1 = await axeOnPanel(pg);
+  check("nor with a commitment in it", listed1.length === 0, listed1.join(", "));
+  const one = await panel(pg);
+  check(
+    "the panel shows it, with its line and month, and the total of open commitments",
+    one.includes("Kran, Eksempel Kran A/S") &&
+      one.includes(`Omkostningslinje: ${LINE_8.number} ${LINE_8.name} · Faktureres: januar 2027`) &&
+      one.includes("Åbne disponeringer i alt | 1.000.000,00 kr.") &&
+      one.includes("»Kran, Eksempel Kran A/S« er gemt."),
+    one,
+  );
+  const after = await ending(pg);
+  check("Hvor ender vi? now ends at a loss of 345.272,75 kr.", after.includes("Forventet tab | 345.272,75 kr."), after);
+  check(
+    "and says why, with the amount the commitments add",
+    after.includes("Åbne disponeringer hæver den forventede omkostning med 997.795,00 kr."),
+    after,
+  );
+  check(
+    "the expected cost says it counts what is on order",
+    after.includes("Hver linjes reviderede budget, eller det brugte og bestilte"),
+    after,
+  );
+  await toList(pg);
+  const listed = await lossOnList(pg);
+  check("the list's loss line for 038 says the same loss", listed.endsWith("Forventet tab 345.272,75 kr."), listed);
+
+  // Edit it.
+  await toProject(pg);
+  await cp(pg).getByRole("button", { name: "Redigér Kran, Eksempel Kran A/S" }).click();
+  const editing = cp(pg).getByLabel("Beløb (kr. ekskl. moms)");
+  // As a budget edit's: no thousands separators, the øre only where there are some.
+  check("editing, the form holds the amount kept", (await editing.inputValue()) === "1000000", await editing.inputValue());
+  check(
+    "and its line and month",
+    (await cp(pg).getByLabel("Omkostningslinje").inputValue()) === `${LINE_8.number}\u0000${LINE_8.name}` &&
+      (await cp(pg).getByLabel("Forventes faktureret").inputValue()) === "2027-01",
+  );
+  await editing.fill("750.000");
+  await cp(pg).getByRole("button", { name: "Gem", exact: true }).click();
+  await pg.locator(".commitment-form").waitFor({ state: "detached" });
+  const edited = await panel(pg);
+  check("the edit is kept, and the total follows", edited.includes("Åbne disponeringer i alt | 750.000,00 kr."), edited);
+  check(
+    "it was saved in place, from the revision the first save left",
+    await pg.evaluate(() => window.__saves.length === 2 && window.__saves[1].base === 1 && window.__saves[1].commitments.length === 1),
+  );
+  const afterEdit = await ending(pg);
+  check(
+    "Hvor ender vi? follows the edit: a loss of 95.272,75 kr., 747.795,00 kr. from the commitments",
+    afterEdit.includes("Forventet tab | 95.272,75 kr.") && afterEdit.includes("med 747.795,00 kr."),
+    afterEdit,
+  );
+  await toList(pg);
+  check("so does the list", (await lossOnList(pg)).endsWith("Forventet tab 95.272,75 kr."), await lossOnList(pg));
+
+  // Remove it: asked first; Annullér keeps it.
+  await toProject(pg);
+  const remove = cp(pg).getByRole("button", { name: "Fjern Kran, Eksempel Kran A/S" });
+  await remove.click();
+  const dialog = pg.getByRole("alertdialog");
+  await dialog.waitFor();
+  const asked = flat(await dialog.innerText());
+  check(
+    "removing it is asked first, saying what goes and for how much",
+    asked.includes("Fjern disponeringen?") && asked.includes("»Kran, Eksempel Kran A/S« på 750.000,00 kr. fjernes fra Disponeret"),
+    asked,
+  );
+  await dialog.getByRole("button", { name: "Annullér" }).click();
+  await dialog.waitFor({ state: "detached" });
+  check(
+    "Annullér keeps it, and sends nothing",
+    (await pg.locator(".commitment-row").count()) === 1 && (await pg.evaluate(() => window.__saves.length)) === 2,
+  );
+  await remove.click();
+  await pg.getByRole("alertdialog").getByRole("button", { name: "Fjern" }).click();
+  await pg.locator(".commitment-row").waitFor({ state: "detached" });
+  const gone = await panel(pg);
+  check(
+    "Fjern removes it, and says so",
+    gone.includes("Der er ingen disponeringer på projektet.") && gone.includes("»Kran, Eksempel Kran A/S« er fjernet."),
+    gone,
+  );
+  check(
+    "the project is taken out of the file",
+    await pg.evaluate(
+      () => window.__saves.length === 3 && window.__saves[2].commitments.length === 0 && !("plan:038" in window.__kept.projects),
+    ),
+  );
+  const back = await ending(pg);
+  check(
+    "Hvor ender vi? is as it was before",
+    back.includes("Forventet dækningsbidrag | 652.522,25 kr.") && !back.includes("disponering"),
+    back,
+  );
+  await toList(pg);
+  check("and the list's loss line is gone", (await lossOnList(pg)) === "", await lossOnList(pg));
+
+  // Another window saved in between: the save is refused in words, and the commitments read again.
+  await toProject(pg);
+  await pg.evaluate(() => {
+    window.__kept = { revision: window.__kept.revision + 1, projects: window.__kept.projects };
+  });
+  await cp(pg).getByRole("button", { name: "Tilføj disponering", exact: true }).click();
+  await cp(pg).getByLabel("Hvad er bestilt, og hos hvem").fill("Glas, Eksempel Glas ApS");
+  await cp(pg).getByLabel("Beløb (kr. ekskl. moms)").fill("12.000");
+  await cp(pg).getByRole("button", { name: "Gem", exact: true }).click();
+  await pg.locator(".commitment-problem").waitFor();
+  const conflict = flat(await pg.locator(".commitment-problem").innerText());
+  check(
+    "a save made from an older revision is refused in words, and nothing is kept",
+    conflict === "Disponeringerne er ændret i et andet vindue. De er hentet igen: prøv igen." &&
+      (await pg.evaluate(() => Object.keys(window.__kept.projects).length)) === 0,
+    conflict,
+  );
+  await cp(pg).getByRole("button", { name: "Gem", exact: true }).click();
+  await pg.locator(".commitment-row").waitFor();
+  check(
+    "saved again, it goes through from the revision read since",
+    await pg.evaluate(() => window.__kept.projects["plan:038"]?.length === 1 && window.__saves.at(-1).base === window.__kept.revision - 1),
+  );
+  // Escape closes the form, and the focus goes back to Tilføj disponering.
+  await cp(pg).getByRole("button", { name: "Tilføj disponering", exact: true }).click();
+  await cp(pg).getByLabel("Hvad er bestilt, og hos hvem").waitFor();
+  await pg.keyboard.press("Escape");
+  await pg.locator(".commitment-form").waitFor({ state: "detached" });
+  check(
+    "Escape closes the form, and the focus goes back to the panel's button",
+    await pg.evaluate(() => document.activeElement?.textContent === "Tilføj disponering"),
+    await pg.evaluate(() => document.activeElement?.outerHTML.slice(0, 160) ?? "none"),
+  );
+  await pg.close();
+}
+
+{
+  // In English, with one already kept: the panel, Hvor ender vi? and the list, in the language's own figures.
+  const kept = {
+    revision: 4,
+    projects: {
+      "plan:038": [{ id: "c-1", description: "Crane, Example Cranes Ltd", amount: "1000000", line: LINE_8, month: "2027-01" }],
+    },
+  };
+  const pg = await open("en", kept);
+  const listed = await lossOnList(pg);
+  check("in English, the list's loss line follows what is kept", listed.endsWith("Expected loss DKK 345,272.75"), listed);
+  await toProject(pg);
+  const text = await panel(pg);
+  check(
+    "the panel in English, with its line, month and total",
+    text.startsWith("Committed") &&
+      text.includes("Kept on this computer only and never sent anywhere") &&
+      text.includes(`Cost line: ${LINE_8.number} ${LINE_8.name} · To be invoiced: January 2027`) &&
+      text.includes("Open commitments in all | DKK 1,000,000.00"),
+    text,
+  );
+  const end = await ending(pg);
+  check(
+    "Hvor ender vi? in English",
+    end.includes("Expected loss | DKK 345,272.75") && end.includes("Open commitments raise the expected cost by DKK 997,795.00"),
+    end,
+  );
+  await cp(pg).getByRole("button", { name: "Add commitment", exact: true }).click();
+  await cp(pg).getByLabel("What was ordered, and from whom").fill("Glass");
+  await cp(pg).getByLabel("Amount (DKK excl. VAT)").fill("1.000,50");
+  await cp(pg).getByRole("button", { name: "Save", exact: true }).click();
+  const wrong = flat(await pg.locator(".commitment-problem").innerText());
+  check("a wrong amount in English is said in English", wrong === "That isn't an amount. Write it as 1,234.50.", wrong);
+  await cp(pg).getByRole("button", { name: "Cancel", exact: true }).click();
+  await cp(pg).getByRole("button", { name: "Remove Crane, Example Cranes Ltd" }).click();
+  const asked = flat(await pg.getByRole("alertdialog").innerText());
+  check(
+    "and its removal is asked in English",
+    asked.includes("Remove the commitment?") &&
+      asked.includes("“Crane, Example Cranes Ltd” for DKK 1,000,000.00 is removed from Committed"),
+    asked,
+  );
+  await pg.keyboard.press("Escape");
+  await pg.close();
+}
+
+check("no page errors", errors.length === 0, errors.slice(0, 3).join(" | "));
+await browser.close();
+console.log(results.join("\n"));
+process.exit(results.some((r) => r.startsWith("FAIL")) ? 1 : 0);

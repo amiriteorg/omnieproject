@@ -121,7 +121,7 @@ const NOTE = "ending-note py-[4px] text-[13.5px] tabular-nums";
 
 export function WhereWeEnd({ t, lang, row }: { t: DesktopUi; lang: Lang; row: ProjectRow }) {
   if (!row.plan) return null;
-  const f = forecast(row.plan, row.costToDate);
+  const f = forecast(row.plan, row.costToDate, row.commitments);
   const { top, count, unknown, complete } = overruns(row.plan);
   const more = count - top.length;
   const regulated = f.regulated === null ? null : f.regulated.startsWith("-") ? f.regulated.slice(1) : f.regulated;
@@ -148,7 +148,7 @@ export function WhereWeEnd({ t, lang, row }: { t: DesktopUi; lang: Lang; row: Pr
           label={t.project.endCost}
           figure={f.cost}
           notes={[
-            f.raisedTo === null ? t.project.endCostNote : t.project.endRaised,
+            f.raisedTo !== null ? t.project.endRaised : f.committed !== null ? t.project.endCostNoteCommitted : t.project.endCostNote,
             // e-conomic not read: the floor of what it has booked is unknown, so the cost may end higher.
             ...(row.costToDate.state === "missing" && row.costToDate.reason === "not-read" ? [t.project.endNotRead] : []),
           ]}
@@ -184,6 +184,12 @@ export function WhereWeEnd({ t, lang, row }: { t: DesktopUi; lang: Lang; row: Pr
                 : fill(f.adjusted.startsWith("-") ? t.adjust.whyDown : t.adjust.whyUp, {
                     amount: formatMoney(lang, f.adjusted.replace(/^-/, ""), "DKK"),
                   })}
+            </li>
+          ) : null}
+          {/* Open commitments recorded in Omnie (Disponeret), where they raise the expected cost: by how much. */}
+          {f.committed !== null ? (
+            <li className={cn(NOTE, "ending-committed")}>
+              {fill(t.project.whyCommitted, { amount: formatMoney(lang, f.committed, "DKK") })}
             </li>
           ) : null}
           {top.map((o) => {
@@ -225,7 +231,13 @@ export function WhereWeEnd({ t, lang, row }: { t: DesktopUi; lang: Lang; row: Pr
             </li>
           ) : null}
           {/* "None over" only where every line was read and can be. */}
-          {count === 0 && unknown === 0 && complete && regulated === null && f.adjusted === null && unsigned === null ? (
+          {count === 0 &&
+          unknown === 0 &&
+          complete &&
+          regulated === null &&
+          f.adjusted === null &&
+          f.committed === null &&
+          unsigned === null ? (
             <li className="text-ink-3">{t.project.whyNone}</li>
           ) : null}
         </ul>
@@ -253,6 +265,7 @@ const SECTIONS = [
   ["economic-costs", "sectionEconomic"],
   ["payments-title", "sectionPayments"],
   ["hours-title", "sectionHours"],
+  ["commitments-title", "sectionCommitments"],
   ["crew-on", "sectionCrew"],
   ["sources-title", "sectionSources"],
 ] as const;

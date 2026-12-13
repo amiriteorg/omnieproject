@@ -118,6 +118,18 @@ describe("cashFlow and Hvor ender vi?", () => {
     expect(flow.spendUnknown).toEqual([]);
   });
 
+  it("spreads what the project's open commitments add, as its page's forecast counts them", () => {
+    // One line, budget 300, 100 spent; 250 ordered on it ends it at 350: 250 still to go out, not 200.
+    const project = {
+      ...paired("300", "100", fromSheet("100")),
+      commitments: [{ id: "c1", description: "Glas", amount: "250", line: { number: null, name: "L0" }, month: null }],
+    };
+    const flow = cashFlow([project], plan(on("1", THIS, 2)), THIS, THIS, 2);
+    const spread = flow.weeks.reduce((n, w) => n + Math.round(Number(w.outgoing) * 100), 0) / 100;
+    expect(spread).toBe(250);
+    expect(forecast(project.plan, project.costToDate, project.commitments).cost).toEqual(k("350"));
+  });
+
   it("names a project whose cost to date has passed its forecast: what is still to spend isn't known, not nothing", () => {
     // e-conomic has booked 420 against a forecast of 300 + 100 over: the forecast is raised to the booked cost.
     const project = paired("300", "100", economic("420"));

@@ -270,6 +270,9 @@ export interface ProjectRow {
   /** Where the project has budget edits made in Omnie (lib/adjust.ts), which the figures above already use; never
    * from Rust. */
   readonly adjusted?: Adjusted;
+  /** The project's open commitments recorded in Omnie (commitments.rs, lib/commitments.ts), which its forecast counts;
+   * the webview's alone, never from Rust and never sent anywhere. */
+  readonly commitments?: readonly Commitment[];
 }
 
 /** A project's budget edits: what the Budgetark itself says, and the edits that can't be used. */
@@ -469,6 +472,23 @@ export interface CrewPlan {
   readonly revision?: string;
 }
 
+/** Disponeret (commitments.rs): something ordered and not yet invoiced, kept on this computer only and never sent
+ * anywhere. The amount is an exact decimal above zero, to the øre; the cost line of the project's Budgetark it belongs
+ * to and the month ("YYYY-MM") it is expected to be invoiced in are null where not given. */
+export interface Commitment {
+  readonly id: string;
+  readonly description: string;
+  readonly amount: string;
+  readonly line: LineRef | null;
+  readonly month: string | null;
+}
+/** Every project's commitments by its key (`ProjectRow.key`), and which save of the file they are: a save names it,
+ * and is refused (`commitments-changed`) where the file has been saved since. */
+export interface Commitments {
+  readonly revision: number;
+  readonly projects: Readonly<Record<string, readonly Commitment[]>>;
+}
+
 /** A paired project's own e-conomic figures, read when asked (economic.rs): never kept, never sent to an AI. */
 export interface EconomicCostLine {
   readonly number: string | null;
@@ -556,7 +576,12 @@ export interface AddedFiles {
 
 /** The files the person's own records are kept in, which another tab's change notice (`onExternalChange`) names: the
  * desktop's names (crates/omnie-local), the web build's too. */
-export const RECORD_FILES = { edits: "budget-edits.json", phases: "phases.json", crew: "crew.json" } as const;
+export const RECORD_FILES = {
+  edits: "budget-edits.json",
+  phases: "phases.json",
+  crew: "crew.json",
+  commitments: "commitments.json",
+} as const;
 /** Whether a change notice is for one of the records, which their own views read again, and not for the list. */
 export const isRecordFile = (file: string): boolean => (Object.values(RECORD_FILES) as string[]).includes(file);
 
@@ -622,6 +647,12 @@ export const api = {
     invoke<Phases>("phase_set", { project, projectName, phase, from }),
   /** Removes one of a project's changes (Fortryd); answers with the rest as saved. */
   phaseRemove: (project: string, id: number) => invoke<Phases>("phase_remove", { project, id }),
+  /** Every project's open commitments (commitments.rs), kept on this computer only. */
+  commitments: () => invoke<Commitments>("commitments"),
+  /** Saves one project's commitments, whole (none takes it out), made from the file's revision `base`; answers with every
+   * project's as saved. */
+  commitmentsSave: (project: string, commitments: readonly Commitment[], base: number) =>
+    invoke<Commitments>("commitments_save", { project, commitments, base }),
   /** Reads e-conomic now, for one paired project: its costs by type and net invoicing, to `to` (YYYY-MM-DD). */
   economicProject: (key: string, to: string) => invoke<EconomicProject>("economic_project", { key, to }),
   /** The web build served by the portal: starts the organization's pairings over where the file can't be read (W5b). */

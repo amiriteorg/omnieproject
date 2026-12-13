@@ -469,7 +469,7 @@ export function ProjectsView({
   const losses = useMemo(() => {
     const out = new Map<string, string>();
     for (const p of projects) {
-      const loss = expectedLoss(p.plan, p.costToDate);
+      const loss = expectedLoss(p.plan, p.costToDate, p.commitments);
       if (loss !== null) out.set(p.key, loss);
     }
     return out;

@@ -14,6 +14,8 @@ import { unsignedNote } from "../lib/unsigned.ts";
 import { cn } from "../lib/utils.ts";
 import { AskPanel } from "./ask.tsx";
 import { type BudgetEditing, otherProjectNotes } from "./budget-edit.tsx";
+import type { Committing } from "./commitments.tsx";
+import { CommitmentsPanel } from "./commitments-panel.tsx";
 import { ProjectCrew } from "./crew.tsx";
 import { differsToOre, EconomicCosts } from "./economic.tsx";
 import { SectionBar, WhereWeEnd } from "./ending.tsx";
@@ -186,6 +188,7 @@ export function ProjectView({
   toCrew,
   editing,
   phasing,
+  committing,
 }: {
   t: DesktopUi;
   lang: Lang;
@@ -202,6 +205,8 @@ export function ProjectView({
   editing: BudgetEditing;
   /** The projects' phases: this one's can be set (views/phase.tsx). */
   phasing: Phasing;
+  /** The projects' open commitments: this one's can be recorded (views/commitments.tsx), and its forecast counts them. */
+  committing: Committing;
 }) {
   const fixes = fixesOf(t, lang, row);
   const db = contribution(row.plan);
@@ -420,6 +425,9 @@ export function ProjectView({
             beside e-conomic's, the last read of its invoices or else its project card. */}
           <PaymentPlanPanel t={t} lang={lang} row={row} economic={invoicedInEconomic} />
           <HoursPanel t={t} lang={lang} row={row} />
+
+          {/* What is ordered and not yet invoiced, recorded here and kept on this computer only: Hvor ender vi? counts it. */}
+          {capabilities.editing ? <CommitmentsPanel t={t} lang={lang} row={row} committing={committing} /> : null}
 
           <ProjectCrew t={t} lang={lang} project={row.number} projectKey={row.key} projects={data.projects} open={toCrew} />
 
