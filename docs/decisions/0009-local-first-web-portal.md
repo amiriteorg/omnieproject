@@ -361,6 +361,19 @@ W3 (`apps/portal`) is built and runs locally with Wrangler and D1 in local mode;
 3. The recovery of an account that has other organizations needs those organizations' consent, because it revokes the account's sessions
    and passkeys in all of them.
 
+### W6 status
+
+Measured on 2026-12-13 (`docs/measurements/w6-tidslinje-dom.md`), on a production build in headless Chrome and WebKit, which
+paced frames at 60 Hz:
+- **Scrolling** is at the frame rate: p95 17–18 ms in Chromium at 50 and 500 projects, and 17–21 ms in WebKit. A 20% better p95
+  would be shorter than one frame, so no renderer can meet that half of the gate at 60 Hz. The frame floor is partly what decides
+  this.
+- **First render** at 500 projects is 202 ms (Chromium) and 354 ms (WebKit). How much of it the bars take, as opposed to the rows
+  (which stay DOM either way), wasn't measured.
+- **Decision, provisional on 60 Hz:** the WebGPU renderer stays out. A headed 120 Hz run that shows scrolling above its frame
+  reopens it.
+- **Not yet done:** the Tidslinje isn't virtualized past 200 rows, as "Lists" above requires; nothing in the app is yet.
+
 ## Consequences
 
 - There is one UI to perfect: work on the desktop app's feel reaches the web version for free.
