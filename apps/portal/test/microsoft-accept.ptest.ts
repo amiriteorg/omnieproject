@@ -265,6 +265,18 @@ describe("after the security review of part 2", () => {
     expect((await world.anonymous().post("/api/invitations/accept/options", { token })).json.error).toBe("operator_recovery");
   });
 
+  it("an unlinked member of a bound organization is recovered with a passkey when that organization starts it", async () => {
+    const { orgId, admin } = await world.organization("Gamma", "admin@gamma.test");
+    await world.join(admin, orgId, "cy@gamma.test", "finance");
+    // Gamma is bound afterwards; Cy hasn't linked. The administrator (linked, so still admitted) starts Cy's recovery from Gamma.
+    const adminId = (await admin.client.get("/api/session")).json.user.id as string;
+    await linkDirectly(adminId, ADMIN_OID);
+    await db().prepare("UPDATE organizations SET entra_tid = ?2 WHERE id = ?1").bind(orgId, TID).run();
+    const recovery = await admin.client.post(`/api/organizations/${orgId}/recovery`, { email: "cy@gamma.test" });
+    expect(recovery.status).toBe(201);
+    expect((await world.anonymous().post("/api/invitations/accept/options", { token: tokenOf(recovery.json.link) })).status).toBe(200);
+  });
+
   it("a recovery started in an organization without a tenant still needs the person's Microsoft link", async () => {
     const { orgId: alpha, admin } = await bound();
     const token = await invite(admin, alpha, "bo@alpha.test");

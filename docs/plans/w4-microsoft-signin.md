@@ -159,8 +159,11 @@ question §4 leaves to W4, and names what only the owner can give.
   - A recovery never creates or replaces a link, so a leaked recovery link alone takes over nothing.
   - **The operator recovers** (decided with W4b, stricter than "a sign-in matching each link"):
     - a person linked in more than one tenant;
-    - a person who belongs to an Entra-bound organization without a link there: a passkey from a recovery would let whoever
-      holds it link their own identity there and enter as that person.
+    - a person who belongs to an Entra-bound organization without a link there, other than the one that started the
+      recovery: a passkey from it would let whoever holds it link their own identity there and enter as that person. In the
+      organization that started it, that is no more than its administrator can do already, so a passkey recovery is allowed.
+  - **Deploy blocker for W7:** the operator's recovery is a procedure that doesn't exist yet. It is written (and tested on a
+    local D1) before any organization is bound to a tenant.
 - **Turning passkeys off** in an organization deletes, in the same transaction, the sessions in it that aren't Microsoft
   sessions in its tenant.
 

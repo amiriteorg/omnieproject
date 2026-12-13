@@ -90,8 +90,9 @@ export async function admissionOf(
  * theirs). Only links in a tenant some organization is still bound to count: a link left from an old binding admits nothing.
  * The operator recovers:
  * - a person linked in more than one tenant (the plan's "a sign-in matching each link", made stricter);
- * - a person who belongs to an Entra-bound organization without a link there: a passkey from a recovery (started in any of their
- *   organizations) would let whoever holds it link their own identity there and enter as that person.
+ * - a person who belongs to an Entra-bound organization without a link there, other than the one that started the recovery: a
+ *   passkey from it would let whoever holds it link their own identity there and enter as that person. In the organization that
+ *   started it, that is no more than its administrator can do already (give that role to whom they invite), so a passkey will do.
  * null: a passkey will do.
  */
 export async function microsoftRequirement(
@@ -111,10 +112,10 @@ export async function microsoftRequirement(
          (SELECT count(*) FROM microsoft_identities i
            WHERE i.user_id = ?1 AND EXISTS (SELECT 1 FROM organizations o WHERE o.entra_tid = i.tid)) AS links,
          (SELECT count(*) FROM memberships m JOIN organizations o ON o.id = m.org_id
-           WHERE m.user_id = ?1 AND m.suspended_at IS NULL AND o.entra_tid IS NOT NULL
+           WHERE m.user_id = ?1 AND m.suspended_at IS NULL AND o.entra_tid IS NOT NULL AND m.org_id <> ?2
              AND NOT EXISTS (SELECT 1 FROM microsoft_identities i WHERE i.user_id = ?1 AND i.tid = o.entra_tid)) AS unlinked`,
     )
-    .bind(invitation.user_id)
+    .bind(invitation.user_id, invitation.org_id)
     .first<{ links: number; unlinked: number }>();
   const links = counts?.links ?? 0;
   if (links > 1 || (counts?.unlinked ?? 0) > 0) return "operator_recovery";
