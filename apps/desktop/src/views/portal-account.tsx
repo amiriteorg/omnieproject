@@ -54,7 +54,10 @@ export function PortalAccount({ t }: { t: DesktopUi }) {
               // Refused before anything was cleared (signed out meanwhile, the portal out of reach, someone else signed in):
               // those say so themselves. Anything else may have left files behind.
               const code = errorCode(e);
-              setError(BEFORE_CLEARING.has(code) ? errorText(t, code) : t.portal.clearFailed);
+              // "network" has its words among the portal's own errors, not the app's.
+              setError(
+                code === "network" ? t.portal.errors.network : BEFORE_CLEARING.has(code) ? errorText(t, code) : t.portal.clearFailed,
+              );
               setBusy(false);
               return;
             }

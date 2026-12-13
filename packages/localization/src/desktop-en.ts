@@ -1190,7 +1190,7 @@ const EN = {
     "not-connected": "e-conomic isn't connected for the organization yet. The Budgetarks' figures are shown on their own.",
     "signed-out": "You have been signed out. Sign in again to see the figures from e-conomic.",
     "organization-changed":
-      "Someone else signed in, or the organization was switched, in another tab while e-conomic was being read. Reload the page to see the right figures.",
+      "Someone else signed in, or the organization was switched, in another tab, while e-conomic was being read. Reload the page to see the right figures.",
   },
   readProblem: {
     unauthorized: "Omnie Connect refused the token or the organization. Once it's fixed, restart the app.",

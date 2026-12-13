@@ -8,7 +8,8 @@
 //                         the person's own records, with the desktop's names and rules (local.ts)
 //   budgetark/<file>      Budgetarks the person added, copied in (where the source is "files")
 //   pairings.<organization>.json
-//                         the person's pairings of Budgetarks to e-conomic's projects, served by the portal (economic.ts)
+//                         the person's pairings of Budgetarks to e-conomic's projects, where the portal serves the page
+//                         (economic.ts); an unreadable one is kept beside it as pairings.<organization>.unreadable-*.json
 // and, in IndexedDB under the same key, the folder handle (handles.ts; where the source is "folder").
 // e-conomic's figures are never written: read through the portal, they stay in memory (economic.ts).
 

@@ -1510,7 +1510,7 @@ async function child(url, fixtures) {
       // Indstillinger always asks the worker; the list may show what it has. The refusal is looked for on either.
       const sayReload = () =>
         page
-          .getByText("En anden har logget ind, eller organisationen er skiftet, i en anden fane")
+          .getByText("I en anden fane har en anden logget ind, eller organisationen er skiftet")
           .first()
           .waitFor({ timeout: 10_000 })
           .then(
