@@ -16,6 +16,9 @@ repository on GitHub starts its own numbering.
   forecast. Kept on this computer only, like the crew plan (commitments.json beside the settings, readable by you
   alone; the web build keeps it in the browser's storage), and never sent anywhere: not to an AI, e-conomic, Omnie
   Connect or the portal. A save made in another window since is refused and read again, never written over.
+
+## 0.16.0 (2026-12-13)
+
 - **Projekter puts what needs attention first (#41, #43):** the list now opens by status, the worst first: over budget,
   then what needs fixing, e-conomic not read, no Budgetark, not in e-conomic, on track, closed last, by number within each. A sort
   you choose is still remembered. And a project whose Hvor ender vi? ends at a loss says so under its status
