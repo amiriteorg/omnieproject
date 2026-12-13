@@ -114,6 +114,8 @@ const EN = {
     from: "{count} from {source}",
     attention: "{count} of them need attention",
     attentionOne: "1 of them needs attention",
+    overruns: "{count} of them over budget by {amount} in all",
+    overrunOne: "1 of them over budget by {amount}",
     figures: "The portfolio's key figures",
   },
   filter: {

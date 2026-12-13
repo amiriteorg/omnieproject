@@ -1,0 +1,95 @@
+// What needs a project manager's attention is said on the list itself (the usability critique of 2026-12-13): the remaining budget's
+// key figure says how many projects are over budget and by how much in all, exactly, since its total adds them in with those under
+// budget; and a project whose Budgetark needs fixing says what, in words under its status, not only in a hover title. Invented data
+// only (data.mjs: 036 is over by 90.450,50 kr. and 041 by 80.000 kr., so 170.450,50 kr. in all; 039 has a cell without a number).
+import { launch } from "./browser.mjs";
+import { ai, portfolio, settings } from "./data.mjs";
+
+const browser = await launch();
+const results = [];
+const check = (name, ok, detail = "") => results.push(`${ok ? "PASS" : "FAIL"}  ${name}${detail ? `  (${detail})` : ""}`);
+const errors = [];
+const flat = (s) =>
+  s
+    .split("\n")
+    .map((l) => l.trim())
+    .filter(Boolean)
+    .join(" | ")
+    .replace(/[\u00a0\u202f\u2060]/g, " ");
+
+async function list(d, lang = "da") {
+  const pg = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  pg.on("pageerror", (e) => errors.push(String(e)));
+  await pg.addInitScript(
+    ([pf, s, a, l]) => {
+      localStorage.setItem("omnie.lang", l);
+      localStorage.setItem("omnie.place", "projects");
+      localStorage.removeItem("omnie.filter");
+      const answers = { portfolio: () => pf, settings: () => s, ai_settings: () => a };
+      window.__TAURI_INTERNALS__ = { invoke: async (cmd) => (answers[cmd] ? answers[cmd]() : null), transformCallback: () => 0 };
+    },
+    [d, settings, ai, lang],
+  );
+  await pg.goto(process.argv[2]);
+  await pg.locator(".kpis").waitFor();
+  await pg.locator("table.list-table tbody tr").first().waitFor();
+  return pg;
+}
+const kpis = async (pg) => (await pg.locator(".kpi").allInnerTexts()).map(flat);
+const left = (all, label) => all.find((k) => k.startsWith(label)) ?? "";
+
+{
+  const pg = await list(portfolio);
+  const card = left(await kpis(pg), "Tilbage af budget");
+  check(
+    "the remaining budget says how many projects are over budget, and by how much in all, exactly",
+    card.includes("heraf 2 over budget med i alt 170.450,50 kr."),
+    card,
+  );
+  const row = pg.locator("table.list-table tbody tr", { hasText: "039" });
+  const reason = flat(await row.locator(".status-cell").innerText());
+  check("a project whose Budgetark needs fixing says what, in words under its status", /Kræver handling \| .*F42/.test(reason), reason);
+  check(
+    "and only that one: a project on track says nothing more under its status",
+    !(await pg.locator("table.list-table tbody tr", { hasText: "038" }).locator(".status-reason").count()),
+  );
+  check("nothing about it is left in a hover title only", (await row.locator(".status[title]").count()) === 0);
+  await pg.close();
+}
+
+{
+  const pg = await list(portfolio, "en");
+  const card = left(await kpis(pg), "Budget left");
+  check("in English", card.includes("2 of them over budget by DKK 170,450.50 in all"), card);
+  await pg.close();
+}
+
+{
+  // One over budget: the singular, with its own amount.
+  const d = structuredClone(portfolio);
+  const r041 = d.projects.find((r) => r.number === "041");
+  r041.budgetLeft = { state: "known", amount: "80000", source: "calculated" };
+  const pg = await list(d);
+  const card = left(await kpis(pg), "Tilbage af budget");
+  check("one over budget is said in the singular, with its amount", card.includes("heraf 1 over budget med 90.450,50 kr."), card);
+  await pg.close();
+}
+
+{
+  // None over budget: nothing is said of it.
+  const d = structuredClone(portfolio);
+  for (const r of d.projects) {
+    if (r.budgetLeft.state === "known" && r.budgetLeft.amount.startsWith("-")) {
+      r.budgetLeft = { state: "known", amount: r.budgetLeft.amount.slice(1), source: "calculated" };
+    }
+  }
+  const pg = await list(d);
+  const card = left(await kpis(pg), "Tilbage af budget");
+  check("with none over budget, the card says nothing of overruns", !card.includes("over budget"), card);
+  await pg.close();
+}
+
+check("no page errors", errors.length === 0, errors.slice(0, 3).join(" | "));
+await browser.close();
+console.log(results.join("\n"));
+process.exit(results.some((r) => r.startsWith("FAIL")) ? 1 : 0);

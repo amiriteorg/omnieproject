@@ -50,12 +50,9 @@ export const STATUS_TONE: Readonly<Record<Status, string>> = {
 };
 
 /** A project's status: its 16px icon and its word, 13px/500, in its colour, never wrapping. */
-export function StatusBadge({ t, status, title }: { t: DesktopUi; status: Status; title?: string | undefined }) {
+export function StatusBadge({ t, status }: { t: DesktopUi; status: Status }) {
   return (
-    <span
-      className={cn("status inline-flex items-center gap-[7px] whitespace-nowrap font-medium text-[13px]", STATUS_TONE[status])}
-      title={title}
-    >
+    <span className={cn("status inline-flex items-center gap-[7px] whitespace-nowrap font-medium text-[13px]", STATUS_TONE[status])}>
       <Icon name={STATUS_ICON[status]} size={16} />
       {unbroken(t.status[status])}
     </span>
