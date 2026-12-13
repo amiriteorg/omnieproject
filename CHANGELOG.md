@@ -6,6 +6,8 @@ repository on GitHub starts its own numbering.
 
 ## Unreleased
 
+## 0.15.0 (2026-12-13)
+
 - **e-conomic in the web build, through the portal (ADR-0009 W5b, #10–#12):** served by the portal for a signed-in
   person, the browser version has what the desktop has from e-conomic, read through the portal's pass-through with the
   organization's own token, which the portal never sends to the browser; e-conomic's figures stay in the page's memory
@@ -63,7 +65,17 @@ repository on GitHub starts its own numbering.
   Microsoft, so nothing slips in between. The operator's recovery is exempt in the portal; the operator's procedure
   asks every organization for consent in writing instead. In the web build, Indstillinger → Generelt shows an
   organization's administrators the recoveries waiting for their consent, with Giv samtykke and Afvis, each asked
-  first.
+  first. Every other place of the web build tells such an administrator in a banner that a recovery waits, with a
+  button to Indstillinger → Generelt (#37); the plain web build asks the portal nothing.
+- **The 24-hour check's state, for the operator (#36):** a script shows whether the portal's Microsoft check has
+  paused suspensions and how many grants are failing, due, past 48 hours or suspended, per tenant where something is
+  wrong (counts and tenant IDs only), and clears the pause after the operator has found out why
+  (`docs/operations/check-status.md`). It exits 3 when something needs looking at, so it can run on a schedule. On the
+  local database until W7.
+- **Projekter says what needs attention (#39):** Tilbage af budget says how many projects are over budget and by how
+  much in all ("heraf 2 over budget med i alt 170.450,50 kr."), exactly, since its total adds them in with those under
+  budget; and a project whose Budgetark needs fixing says what, in words under its status, where before it was only
+  in a hover title the keyboard never reached.
 
 ## 0.14.0 (2026-12-12)
 
