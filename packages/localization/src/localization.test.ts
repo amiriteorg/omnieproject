@@ -154,3 +154,21 @@ describe("catalogues", () => {
     expect(calls).toBe(2);
   });
 });
+
+// The review of #50: clearing the web build's files on signing out deletes the person's directory, the commitments and the monthly
+// closes in it too, so the label names them; and a close's "can't be changed or deleted" is said of Omnie, with the clearing noted.
+describe("what clearing the web build's files removes", () => {
+  it("names the commitments and the monthly closes, in Danish and English", () => {
+    expect(DESKTOP_UI.da.portal.clearLabel).toMatch(/disponeringer/);
+    expect(DESKTOP_UI.da.portal.clearLabel).toMatch(/månedsafslutninger/);
+    expect(DESKTOP_UI.en.portal.clearLabel).toMatch(/commitments/);
+    expect(DESKTOP_UI.en.portal.clearLabel).toMatch(/monthly closes/);
+  });
+
+  it("is said where a close is said to be unchangeable", () => {
+    expect(DESKTOP_UI.da.closes.final).toMatch(/i Omnie/);
+    expect(DESKTOP_UI.en.closes.final).toMatch(/in Omnie/);
+    expect(DESKTOP_UI.da.closes.finalWeb).toMatch(/ryd/i);
+    expect(DESKTOP_UI.en.closes.finalWeb).toMatch(/clear/i);
+  });
+});

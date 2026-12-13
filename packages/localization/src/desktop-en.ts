@@ -1245,7 +1245,8 @@ const EN = {
       "From e-conomic it keeps only a fingerprint of the figures up to the end of {month}: a code, made with a key that is only on this computer, and how many figures it was made of, never the amounts. e-conomic is read now for the paired projects. Where e-conomic's booked cost sets the expected cost, the forecast isn't kept, as that would keep e-conomic's amount.",
     local: "Kept on this computer only, and never sent anywhere.",
     asOfToday: "A close keeps the figures as they stand now, today {today}, under {month}.",
-    final: "A close can't be changed or deleted afterwards.",
+    final: "A close can't be changed or deleted in Omnie afterwards.",
+    finalWeb: "Clearing your files in this browser when you sign out removes the closes too, though.",
     confirm: "Close {month}",
     restateTitle: "Close {month} again?",
     restateBody:
@@ -1327,7 +1328,8 @@ const EN = {
     clearFailed: "Your files in this browser couldn't all be cleared, so you weren't signed out. You are still signed in. Try again.",
     signOutFailedCleared:
       "Your files in this browser are cleared, but you weren't signed out: the portal couldn't be reached. You are still signed in. Try again.",
-    clearLabel: "Clear my files in this browser when I sign out: copied Budgetarks, adjustments, phases, crew and pairings.",
+    clearLabel:
+      "Clear my files in this browser when I sign out: copied Budgetarks, adjustments, phases, crew, commitments, monthly closes and pairings.",
     clearHint:
       "The files aren't encrypted in the browser. Clear them on a computer others use too. Next time, you add the Budgetarks again.",
     reading: "Reading whether e-conomic is connected …",

@@ -1236,7 +1236,8 @@ export const desktopDa: DesktopUi = {
       "Fra e-conomic gemmes kun et fingeraftryk af tallene til og med {month}: en kode, lavet med en nøgle, der kun findes på denne computer, og hvor mange tal, den er lavet af, aldrig beløbene. e-conomic læses nu for de parrede projekter. Hvor e-conomics bogførte omkostning sætter den forventede omkostning, gemmes prognosen ikke, for så ville e-conomics beløb blive gemt.",
     local: "Gemmes kun på denne computer og sendes aldrig nogen steder hen.",
     asOfToday: "En afslutning gemmer tallene, som de står nu, i dag den {today}, under {month}.",
-    final: "En afslutning kan ikke ændres eller slettes bagefter.",
+    final: "En afslutning kan ikke ændres eller slettes i Omnie bagefter.",
+    finalWeb: "Rydder du dine filer i denne browser, når du logger ud, fjernes afslutningerne dog også.",
     confirm: "Afslut {month}",
     restateTitle: "Afslut {month} igen?",
     restateBody:
@@ -1318,7 +1319,8 @@ export const desktopDa: DesktopUi = {
     clearFailed: "Dine filer i denne browser kunne ikke ryddes helt, så du blev ikke logget ud. Du er stadig logget ind. Prøv igen.",
     signOutFailedCleared:
       "Dine filer i denne browser er ryddet, men du blev ikke logget ud: portalen kunne ikke nås. Du er stadig logget ind. Prøv igen.",
-    clearLabel: "Ryd mine filer i denne browser, når jeg logger ud: kopierede Budgetark, justeringer, faser, bemanding og parringer.",
+    clearLabel:
+      "Ryd mine filer i denne browser, når jeg logger ud: kopierede Budgetark, justeringer, faser, bemanding, disponeringer, månedsafslutninger og parringer.",
     clearHint:
       "Filerne er ikke krypteret i browseren. Ryd dem på en computer, andre også bruger. Næste gang tilføjer du Budgetarkene igen.",
     reading: "Læser, om e-conomic er forbundet …",

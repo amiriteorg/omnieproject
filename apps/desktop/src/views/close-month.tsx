@@ -13,7 +13,7 @@ import {
 } from "../components/ui/alert-dialog.tsx";
 import { errorText } from "../components.tsx";
 import { canFingerprint, closablePeriods, defaultPeriod, makeClose, newestOf, readCode } from "../lib/closes.ts";
-import { api, errorCode, type Portfolio } from "../lib/ipc.ts";
+import { api, capabilities, errorCode, type Portfolio } from "../lib/ipc.ts";
 import { cn } from "../lib/utils.ts";
 import type { Closing } from "./closes.tsx";
 
@@ -133,7 +133,11 @@ export function CloseMonthDialog({
                 <p className="m-0">{count === 1 ? t.closes.keepsOne : fill(t.closes.keeps, { count })}</p>
                 <p className="m-0">{fill(t.closes.economic, { month })}</p>
                 <p className="m-0">{t.closes.local}</p>
-                <p className="close-final m-0 font-medium text-ink">{t.closes.final}</p>
+                <p className="close-final m-0 font-medium text-ink">
+                  {t.closes.final}
+                  {/* In the web build the person may clear their files on signing out, which removes the closes too. */}
+                  {capabilities.browserStorage ? ` ${t.closes.finalWeb}` : null}
+                </p>
               </div>
             </AlertDialogDescription>
           </AlertDialogHeader>

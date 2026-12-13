@@ -177,7 +177,7 @@ let fingerprintKey = null;
       said.includes("Gemmes kun på denne computer"),
     said,
   );
-  check("and that a close can't be changed afterwards", said.includes("En afslutning kan ikke ændres eller slettes bagefter."));
+  check("and that a close can't be changed afterwards", said.includes("En afslutning kan ikke ændres eller slettes i Omnie bagefter."));
   const axeDialog = await axeOn(pg, ".close-dialog");
   check("axe finds nothing in the dialog", axeDialog.length === 0, axeDialog.join(", "));
   check(
@@ -498,7 +498,7 @@ const start = { revision: 1, closes: [{ ...earlier, madeAt: "2026-12-01T08:00:00
     "the dialog, asked as a restatement of November",
     said.startsWith("Close November 2026 again?") &&
       said.includes("never the amounts") &&
-      said.includes("A close can't be changed or deleted afterwards.") &&
+      said.includes("A close can't be changed or deleted in Omnie afterwards.") &&
       (await dialog(pg).getByRole("button", { name: "Close November 2026 again" }).count()) === 1,
     said.slice(0, 200),
   );
