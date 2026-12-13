@@ -190,6 +190,8 @@ let localChecked = 0;
       commitments_save: () => [file, c.change],
       closes: () => [file],
       closes_save: () => [file, c.change, BigInt(c.now)],
+      closes_key: () => [file],
+      closes_key_create: () => [file, c.change],
       budget_edit_set: () => [file, c.change, BigInt(c.now)],
       phase_set: () => [file, c.change, BigInt(c.now)],
     }[c.call]?.();
@@ -239,6 +241,8 @@ let localChecked = 0;
     "commitments_save",
     "closes",
     "closes_save",
+    "closes_key",
+    "closes_key_create",
   ]) {
     if (!callsSeen.has(call)) failures.push(`local: no case ran ${call}`);
   }

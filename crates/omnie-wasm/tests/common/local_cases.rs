@@ -44,7 +44,11 @@ fn commitments_save(project: &str, amount: &str, base: u64) -> String {
     )
 }
 
-const CLOSED_PROJECT: &str = r#"{"key":"plan:036","number":"036","status":"over-budget","expectedCost":{"missing":"economic-figure"},"expectedResult":{"missing":"economic-figure"},"ratio":{"missing":"economic-figure"},"budget":{"known":"1520000"},"edited":{"known":"0"},"revenue":{"known":"1840000"},"ordered":{"known":"48000.5"},"lines":[{"number":"14","name":"Glas","budget":{"known":"201628"}}],"onOrder":[{"line":{"number":"14","name":"Glas"},"amount":"48000.5"}],"economic":{"fingerprint":{"sha256":"9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08","count":6}}}"#;
+const CLOSED_PROJECT: &str = r#"{"key":"plan:036","number":"036","status":"over-budget","expectedCost":{"missing":"economic-figure"},"expectedResult":{"missing":"economic-figure"},"ratio":{"missing":"economic-figure"},"budget":{"known":"1520000"},"edited":{"known":"0"},"revenue":{"known":"1840000"},"ordered":{"known":"48000.5"},"lines":[{"number":"14","name":"Glas","budget":{"known":"201628"}}],"onOrder":[{"line":{"number":"14","name":"Glas"},"amount":"48000.5"}],"economic":{"fingerprint":{"scheme":"hmac-sha256/1","key":"a1b2c3d4e5f60718","mac":"9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08","count":6}}}"#;
+const KEY_FILE: &str =
+    r#"{"id":"a1b2c3d4e5f60718","key":"1111111111111111111111111111111111111111111111111111111111111111"}"#;
+const KEY_OFFERED: &str =
+    r#"{"id":"0f1e2d3c4b5a6978","key":"2222222222222222222222222222222222222222222222222222222222222222"}"#;
 
 fn closes_file() -> String {
     format!(
@@ -474,6 +478,65 @@ pub fn cases() -> Vec<Case> {
             NOW,
         ),
         case(
+            "closes: a file with a fingerprint made before they were keyed",
+            "closes",
+            Some(&closes_file().replacen(
+                r#""scheme":"hmac-sha256/1","key":"a1b2c3d4e5f60718","mac":"#,
+                r#""sha256":"#,
+                1,
+            )),
+            None,
+            NOW,
+        ),
+        case(
+            "closes: a plain fingerprint, made now",
+            "closes_save",
+            None,
+            Some(&closes_save("k1", "2026-11", None, 0).replace(
+                r#""scheme":"hmac-sha256/1","key":"a1b2c3d4e5f60718","mac":"#,
+                r#""sha256":"#,
+            )),
+            NOW,
+        ),
+        // The fingerprints' key, in its own file.
+        case("closes key: none yet", "closes_key", None, None, NOW),
+        case("closes key: kept", "closes_key", Some(KEY_FILE), None, NOW),
+        case(
+            "closes key: a file that isn't one",
+            "closes_key",
+            Some("{\"id\":"),
+            None,
+            NOW,
+        ),
+        case(
+            "closes key: the first, offered",
+            "closes_key_create",
+            None,
+            Some(KEY_OFFERED),
+            NOW,
+        ),
+        case(
+            "closes key: one kept is never replaced",
+            "closes_key_create",
+            Some(KEY_FILE),
+            Some(KEY_OFFERED),
+            NOW,
+        ),
+        case(
+            "closes key: one offered that isn't one",
+            "closes_key_create",
+            None,
+            Some(r#"{"id":"0f1e","key":"22"}"#),
+            NOW,
+        ),
+        case(
+            "closes key: not over a file that isn't one",
+            "closes_key_create",
+            Some("{"),
+            Some(KEY_OFFERED),
+            NOW,
+        ),
+        case(
             "closes: save over a broken file",
             "closes_save",
             Some("{"),
@@ -547,6 +610,24 @@ pub fn expected(case: &Case) -> Value {
             let next = commitments::save(current, parsed(case.change.as_ref())?).map_err(|e| e.code().to_owned())?;
             let text = commitments::serialize(&next).map_err(|e| e.code().to_owned())?;
             done(Some(text), value(&next))
+        }
+        "closes_key" => match file {
+            None => Err("closes-key-missing".to_owned()),
+            Some(t) => done(None, value(&closes::parse_key(t).map_err(|e| e.code().to_owned())?)),
+        },
+        "closes_key_create" => {
+            let current = file
+                .map(closes::parse_key)
+                .transpose()
+                .map_err(|e| e.code().to_owned())?;
+            let (key, new) =
+                closes::keep_key(current, parsed(case.change.as_ref())?).map_err(|e| e.code().to_owned())?;
+            let text = if new {
+                Some(closes::serialize_key(&key).map_err(|e| e.code().to_owned())?)
+            } else {
+                None
+            };
+            done(text, value(&key))
         }
         "closes" | "closes_save" => {
             let current = match file {

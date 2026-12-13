@@ -64,8 +64,9 @@ most that figure.
   - the invoice count.
 - **Normalizing:** each amount is written as an exact plain decimal, so "1200.50" and "1200.5" are one value. The cost lines
   are sorted.
-- **Hashing:** the JSON array `["omnie-close-fingerprint/1", period, currency, ...values]` is hashed with SHA-256 (Web
-  Crypto). The close keeps the hash and how many values went in.
+- **Hashing:** the JSON array `["omnie-close-fingerprint/1", period, currency, ...values]` is signed with HMAC-SHA256 (Web
+  Crypto) under this installation's key. The close keeps the scheme (`hmac-sha256/1`), the key's id, the MAC and how many
+  values went in.
 - **"Not read":** kept, with a reason, where e-conomic wasn't read in full:
   - the connection doesn't give both costs and invoicing (`economic-partial`);
   - the read failed (its code);
@@ -75,10 +76,23 @@ most that figure.
   `project_figures` would make detection finer (an entry moved between cost types with the same totals). It is left for a
   later change.
 
-**Residual risk.** A hash over few, low-entropy values could in principle be brute-forced back to them. That holds most for a
-project whose closed-period figures are a handful of round amounts. The close keeps no salt or key that would prevent it.
-This is weaker than "never stored", and the owner should weigh it. An HMAC with a key kept elsewhere on the computer would
-close it.
+**Why the hash is keyed.** A plain SHA-256 over a handful of amounts can be worked back to them by trying amounts: few values,
+each a whole number of øre in a plausible range. A file holding such hashes would in effect keep e-conomic's figures, which
+ADR-0002 decision 6 rules out. Under a secret key, trying amounts gets nowhere without the key, so the key is kept apart from
+the closes:
+
+- **The key:** 32 random bytes and a random 8-byte id, made on this computer the first time a close needs one, and never
+  replaced. It never goes into closes.json, and nothing sends it.
+- **Desktop:** the operating system's keychain on macOS and Windows (service `dk.omnie.project`, entry
+  `closes-fingerprint-key`), through `keyring-core` itself, the store the AI provider keys use. It doesn't go through
+  omnie-ai's helper, which serves provider keys and lives in a crate that sends. On Linux the store is the kernel's keyutils,
+  which forgets at a reboot and would leave every earlier fingerprint uncomparable. So there, and where no keychain opens, the
+  key is its own file, `closes.key`, beside the settings (mode 0600, through `write_private`). A locked or refused keychain
+  makes no second key: the close keeps "not read" with `closes-key-unavailable`.
+- **Web build:** its own file in OPFS, `closes.key`, beside closes.json, by the same rules as the other records.
+- **Comparing:** only a fingerprint with the scheme `hmac-sha256/1` under the key this computer has. With no key (a new
+  computer, a cleared keychain), another key, or a plain fingerprint from before they were keyed, the page says "kan ikke
+  sammenlignes: nøglen til fingerprintet findes ikke på denne computer", never "ændret".
 
 ## The split
 

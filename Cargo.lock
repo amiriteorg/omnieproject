@@ -2600,8 +2600,10 @@ dependencies = [
 name = "omnie-desktop"
 version = "0.17.0"
 dependencies = [
+ "apple-native-keyring-store",
  "cap",
  "dirs",
+ "keyring-core",
  "omnie-ai",
  "omnie-connect",
  "omnie-core",
@@ -2617,6 +2619,7 @@ dependencies = [
  "tauri-plugin-dialog",
  "tauri-plugin-updater",
  "tokio",
+ "windows-native-keyring-store",
 ]
 
 [[package]]

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { api, type Close, type Closes, errorCode, type NewClose, onExternalChange, RECORD_FILES } from "../lib/ipc.ts";
+import { newFingerprintKey } from "../lib/closes.ts";
+import { api, type Close, type Closes, errorCode, type FingerprintKey, type NewClose, onExternalChange, RECORD_FILES } from "../lib/ipc.ts";
 
 // Månedsafslutning (closes.rs): every monthly close as the app holds them, read once on start, after each save, and when
 // another window saved (the web build's other tabs). Kept on this computer only and never sent anywhere. The list's marker and
@@ -16,6 +17,10 @@ export interface Closing {
   /** Keeps a close: answers with the error code it failed with, or null. One asked while another runs does nothing and answers
    * `closes-busy`. A save the file had moved on from (`closes-changed`, `close-not-newest`) reads them again. */
   readonly save: (close: NewClose) => Promise<string | null>;
+  /** The fingerprints' key kept on this computer, or why there is none (its code: `closes-key-missing`, `closes-key-unavailable`,
+   * …). With `create`, one is made from this browser's random bytes and kept where none is kept yet. Kept apart from the closes,
+   * never sent anywhere. */
+  readonly key: (create: boolean) => Promise<FingerprintKey | string>;
 }
 
 /** The closes as Rust keeps them; an answer without any (no file yet, or a backend that has none) is none. */
@@ -70,5 +75,12 @@ export function useCloses(): Closing {
       setBusy(false);
     }
   });
-  return { closes, ready, problem, busy, save };
+  const [key] = useState<Closing["key"]>(() => async (create: boolean) => {
+    try {
+      return create ? await api.closesKeyCreate(newFingerprintKey()) : await api.closesKey();
+    } catch (e) {
+      return errorCode(e);
+    }
+  });
+  return { closes, ready, problem, busy, save, key };
 }

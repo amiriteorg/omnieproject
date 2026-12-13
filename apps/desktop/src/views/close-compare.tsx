@@ -3,7 +3,17 @@ import { useState } from "react";
 import { Panel, PanelHead, QuietButton } from "../components/panel.tsx";
 import { errorText } from "../components.tsx";
 import { Icon } from "../icons.tsx";
-import { type Comparison, canFingerprint, compare, fingerprint, lastClose, lastDay } from "../lib/closes.ts";
+import {
+  type Comparison,
+  canFingerprint,
+  comparable,
+  compare,
+  fingerprint,
+  lastClose,
+  lastDay,
+  SCHEME,
+  sameFingerprint,
+} from "../lib/closes.ts";
 import {
   api,
   type ClosedFigure,
@@ -41,7 +51,7 @@ const CELL = "px-3 py-2 text-right tabular-nums";
 
 type Check =
   | { readonly state: "reading" }
-  | { readonly state: "same" | "changed" | "not-read-now" }
+  | { readonly state: "same" | "changed" | "not-read-now" | "no-key" }
   | { readonly state: "failed"; readonly code: string };
 
 export function SinceClose({
@@ -70,23 +80,31 @@ export function SinceClose({
     "known" in f ? show(f.known) : f.missing === "economic-figure" ? t.closes.notKeptEconomic : t.closes.notKept;
   const nowText = (f: Figure) => (f.state === "known" ? money(lang, f.amount) : (t.missing[f.reason as Missing] ?? t.closes.unknownNow));
 
+  // Under this computer's key, read without making one: where it isn't the key the close was fingerprinted with (or there is
+  // none, or the fingerprint is from before they were keyed), it can't be compared, and e-conomic isn't read for nothing.
   const recheck = async (kept: ClosedProject) => {
     if (!kept.economic || !("fingerprint" in kept.economic)) return;
+    const was = kept.economic.fingerprint;
     setCheck({ state: "reading" });
     try {
-      const now = await fingerprint(await api.economicProject(row.key, lastDay(close.period)), close.period);
+      const key = await closing.key(false);
+      if (typeof key === "string" && key !== "closes-key-missing") {
+        setCheck({ state: "failed", code: key });
+        return;
+      }
+      if (typeof key === "string" || !comparable(was, key)) {
+        setCheck({ state: "no-key" });
+        return;
+      }
+      const now = await fingerprint(await api.economicProject(row.key, lastDay(close.period)), close.period, key);
       if (!("fingerprint" in now)) setCheck({ state: "not-read-now" });
-      else
-        setCheck({
-          state:
-            now.fingerprint.sha256 === kept.economic.fingerprint.sha256 && now.fingerprint.count === kept.economic.fingerprint.count
-              ? "same"
-              : "changed",
-        });
+      else setCheck({ state: sameFingerprint(was, now.fingerprint) ? "same" : "changed" });
     } catch (e) {
       setCheck({ state: "failed", code: errorCode(e) });
     }
   };
+  /** Made before fingerprints were keyed: it can't be compared, whatever key is here. */
+  const plainThen = (e: NonNullable<ClosedProject["economic"]>) => "fingerprint" in e && e.fingerprint.scheme !== SCHEME;
 
   return (
     <Panel className="since-close mb-4" aria-labelledby="since-close-title">
@@ -101,6 +119,8 @@ export function SinceClose({
           <div className="since-close-economic mt-3 grid justify-items-start gap-2 text-[13.5px]">
             {"notRead" in closed.economic ? (
               <p className="m-0 text-ink-3">{t.closes.notReadThen}</p>
+            ) : plainThen(closed.economic) ? (
+              <p className="fingerprint-no-key m-0 text-ink-3">{t.closes.noKey}</p>
             ) : canFingerprint(row, data.connections) ? (
               <QuietButton className="since-close-check" disabled={check?.state === "reading"} onClick={() => void recheck(closed)}>
                 {check?.state === "reading" ? t.closes.checking : t.closes.check}
@@ -117,6 +137,8 @@ export function SinceClose({
                   </p>
                   <p className="m-0 mt-[2px] text-ink-3">{fill(t.closes.changedHint, { month })}</p>
                 </>
+              ) : check?.state === "no-key" ? (
+                <p className="fingerprint-no-key m-0 text-ink-3">{t.closes.noKey}</p>
               ) : check?.state === "not-read-now" ? (
                 <p className="m-0 text-ink-3">{t.closes.notReadNow}</p>
               ) : check?.state === "failed" ? (

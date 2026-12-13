@@ -99,6 +99,10 @@ export const desktopDa: DesktopUi = {
       "close-not-newest": "Måneden er afsluttet igen i et andet vindue. Afslutningerne er hentet igen: prøv igen.",
       "close-future-month": "En måned, der ikke er kommet endnu, kan ikke afsluttes.",
       "closes-busy": "En afslutning laves stadig. Prøv igen om et øjeblik.",
+      "closes-key-unavailable":
+        "Nøglen til fingerprintet kunne ikke hentes fra nøgleringen: den er låst, eller adgangen blev afvist. Lås den op, og prøv igen.",
+      "closes-key-unreadable":
+        "Nøglen til fingerprintet kan ikke læses, så den er ladt, som den er, og fingerprints kan ikke laves eller sammenlignes.",
     },
     // Hvor appen gemmer disse filer i browserens eget lager og ikke i en indstillingsmappe (capabilities.browserStorage):
     // de samme koder, sagt for webudgaven.
@@ -113,6 +117,8 @@ export const desktopDa: DesktopUi = {
         "Filen med disponeringer kan ikke læses, så intet er gemt, og den er ladt som den er. Den ligger i browserens lager for Omnie som commitments.json.",
       "closes-unreadable":
         "Filen med månedsafslutninger kan ikke læses, så intet er gemt, og den er ladt som den er. Den ligger i browserens lager for Omnie som closes.json.",
+      "closes-key-unreadable":
+        "Nøglen til fingerprintet kan ikke læses, så den er ladt, som den er. Den ligger i browserens lager for Omnie som closes.key.",
     },
     tryAgain: "Prøv igen",
   },
@@ -1227,7 +1233,7 @@ export const desktopDa: DesktopUi = {
     keepsOne:
       "For det ene projekt på listen gemmer afslutningen status, Hvor ender vi?s forventede omkostning, dækningsbidrag og dækningsgrad, Budgetarkets budget og godkendte omsætning, budgetjusteringer i Omnie og åbne disponeringer.",
     economic:
-      "Fra e-conomic gemmes kun et fingeraftryk af tallene til og med {month}: en kode og hvor mange tal, den er lavet af, aldrig beløbene. e-conomic læses nu for de parrede projekter. Hvor e-conomics bogførte omkostning sætter den forventede omkostning, gemmes prognosen ikke, for så ville e-conomics beløb blive gemt.",
+      "Fra e-conomic gemmes kun et fingeraftryk af tallene til og med {month}: en kode, lavet med en nøgle, der kun findes på denne computer, og hvor mange tal, den er lavet af, aldrig beløbene. e-conomic læses nu for de parrede projekter. Hvor e-conomics bogførte omkostning sætter den forventede omkostning, gemmes prognosen ikke, for så ville e-conomics beløb blive gemt.",
     local: "Gemmes kun på denne computer og sendes aldrig nogen steder hen.",
     final: "En afslutning kan ikke ændres eller slettes bagefter.",
     confirm: "Afslut {month}",
@@ -1273,6 +1279,7 @@ export const desktopDa: DesktopUi = {
     changedHint: "Afslut {month} igen for at gemme en rettet afslutning.",
     notReadThen: "e-conomic blev ikke læst helt ved afslutningen, så der er intet at sammenligne med.",
     notReadNow: "e-conomic kunne ikke læses helt nu, så det kan ikke siges, om tallene er ændret.",
+    noKey: "Fingerprintet kan ikke sammenlignes: nøglen til fingerprintet findes ikke på denne computer.",
   },
   web: {
     addFiles: "Tilføj filer…",

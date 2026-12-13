@@ -4,7 +4,7 @@
 //
 // What it keeps, all under the person's `/<organization>/<user>/` (layout.ts):
 //   settings.json         the settings, written whole or not at all (atomic.ts)
-//   budget-edits.json, phases.json, crew.json, commitments.json, closes.json
+//   budget-edits.json, phases.json, crew.json, commitments.json, closes.json, closes.key
 //                         the person's own records, with the desktop's names and rules (local.ts)
 //   budgetark/<file>      Budgetarks the person added, copied in (where the source is "files")
 //   pairings.<organization>.json
@@ -33,6 +33,7 @@ import { forgetFolderHandle, loadFolderHandle, saveFolderHandle } from "./handle
 import {
   BUDGETARK_DIR,
   CLOSES_FILE,
+  CLOSES_KEY_FILE,
   COMMITMENTS_FILE,
   CREW_FILE,
   channelName,
@@ -78,7 +79,7 @@ interface Backend {
 }
 
 /** The files of the person's own records: a change to one is for their views, not for the plans. */
-const RECORD_FILES: readonly string[] = [EDITS_FILE, PHASES_FILE, CREW_FILE, COMMITMENTS_FILE, CLOSES_FILE];
+const RECORD_FILES: readonly string[] = [EDITS_FILE, PHASES_FILE, CREW_FILE, COMMITMENTS_FILE, CLOSES_FILE, CLOSES_KEY_FILE];
 
 const reader = new WasmReader<Exports>(loadWasm);
 /** How the worker reads e-conomic (W5b, economic.ts): its own origin's portal, the module, the page's clock. */

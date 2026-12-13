@@ -6,10 +6,20 @@
 //! revision of the file refused, and never a write that changes or drops a close already kept. It is never sent anywhere:
 //! not to an AI model, not to e-conomic or Omnie Connect, and not over MCP. A test holds that the modules which send
 //! things never name it.
+//!
+//! The fingerprints' key (`omnie_local::closes::FingerprintKey`, ADR-0002 decision 6) is kept apart from closes.json, and
+//! never in it: in the operating system's keychain on macOS and Windows, through `keyring-core` itself (the store the AI
+//! provider keys use, not omnie-ai's helper, which serves provider keys and is a crate that sends). On Linux the store is the
+//! kernel's keyutils, which forgets at a reboot, and every fingerprint made before would no longer compare: there, and where
+//! no keychain can be opened, the key is kept in its own file, `closes.key` beside the settings (mode 0600, through
+//! `write_private`). A keychain that is locked or refused makes no second key: the close says its fingerprints weren't made.
 
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
+
+use keyring_core::api::CredentialStore;
 
 use omnie_local::closes::*;
 use tauri::State;
@@ -67,6 +77,183 @@ pub(crate) fn save_at(path: &Path, request: SaveClose, now: u64) -> Result<Close
     Ok(next)
 }
 
+// ---- the fingerprints' key
+
+/// The keychain's service and account the key is kept under.
+const KEYCHAIN_SERVICE: &str = "dk.omnie.project";
+const KEYCHAIN_ACCOUNT: &str = "closes-fingerprint-key";
+
+pub(crate) fn key_path(settings_path: &Path) -> PathBuf {
+    settings_path.with_file_name(KEY_FILE)
+}
+
+/// Why the keychain can't say: there is none to keep the key in (the file is used), it is locked or refused (nothing is made),
+/// or what it holds can't be read (left as it is).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum VaultError {
+    NoVault,
+    Refused,
+    Unreadable,
+}
+
+/// Where the key is kept first: the keychain in the app, a stand-in in tests.
+pub(crate) trait KeyVault: Send + Sync {
+    /// The text kept, or none.
+    fn get(&self) -> Result<Option<String>, VaultError>;
+    fn set(&self, text: &str) -> Result<(), VaultError>;
+}
+
+/// The operating system's keychain, one entry. Its errors are reduced to a code at once: some carry the stored bytes.
+struct OsKeychain(keyring_core::Entry);
+
+fn vault_error(error: &keyring_core::Error) -> VaultError {
+    use keyring_core::Error;
+    match error {
+        Error::NoStorageAccess(_) => VaultError::Refused,
+        Error::BadEncoding(_) | Error::BadDataFormat(..) | Error::TooLong(..) => VaultError::Unreadable,
+        _ => VaultError::NoVault,
+    }
+}
+
+impl KeyVault for OsKeychain {
+    fn get(&self) -> Result<Option<String>, VaultError> {
+        match self.0.get_password() {
+            Ok(text) => Ok(Some(text)),
+            Err(keyring_core::Error::NoEntry) => Ok(None),
+            Err(e) => Err(vault_error(&e)),
+        }
+    }
+
+    fn set(&self, text: &str) -> Result<(), VaultError> {
+        self.0.set_password(text).map_err(|e| vault_error(&e))
+    }
+}
+
+/// No keychain: everything is in the file.
+struct NoKeychain;
+
+impl KeyVault for NoKeychain {
+    fn get(&self) -> Result<Option<String>, VaultError> {
+        Err(VaultError::NoVault)
+    }
+
+    fn set(&self, _text: &str) -> Result<(), VaultError> {
+        Err(VaultError::NoVault)
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn platform_store() -> Option<Arc<CredentialStore>> {
+    let store: Arc<CredentialStore> = apple_native_keyring_store::keychain::Store::new().ok()?;
+    Some(store)
+}
+
+#[cfg(target_os = "windows")]
+fn platform_store() -> Option<Arc<CredentialStore>> {
+    let store: Arc<CredentialStore> = windows_native_keyring_store::Store::new().ok()?;
+    Some(store)
+}
+
+/// Linux's keyutils forgets at a reboot, and other systems have no store: the file.
+#[cfg(not(any(target_os = "macos", target_os = "windows")))]
+fn platform_store() -> Option<Arc<CredentialStore>> {
+    None
+}
+
+/// This computer's keychain, or none.
+fn os_vault() -> Box<dyn KeyVault> {
+    platform_store()
+        .and_then(|store| keyring_core::Entry::new_in_store(&store, KEYCHAIN_SERVICE, KEYCHAIN_ACCOUNT).ok())
+        .map_or_else(
+            || Box::new(NoKeychain) as Box<dyn KeyVault>,
+            |entry| Box::new(OsKeychain(entry)),
+        )
+}
+
+/// The key's file, bounded when read; none where there is none.
+fn load_key_file(path: &Path) -> Result<Option<FingerprintKey>, ClosesError> {
+    let size = match fs::metadata(path) {
+        Ok(meta) => meta.len(),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(_) => return Err(ClosesError::KeyUnreadable),
+    };
+    if size > KEY_MAX_BYTES {
+        return Err(ClosesError::KeyUnreadable);
+    }
+    parse_key(&fs::read_to_string(path).map_err(|_| ClosesError::KeyUnreadable)?).map(Some)
+}
+
+/// The key in its own file, made new at 0600, whole or not at all.
+fn write_key_file(path: &Path, key: &FingerprintKey) -> Result<(), ClosesError> {
+    let text = serialize_key(key)?;
+    if let Some(dir) = path.parent() {
+        fs::create_dir_all(dir).map_err(|_| ClosesError::NotSaved)?;
+    }
+    let tmp = path.with_extension("key.tmp");
+    write_private(&tmp, text.as_bytes()).map_err(|_| ClosesError::NotSaved)?;
+    fs::rename(&tmp, path).map_err(|_| {
+        let _ = fs::remove_file(&tmp);
+        ClosesError::NotSaved
+    })
+}
+
+/// The key kept on this computer: the keychain's, else the file's (where there is no keychain, or it was kept there before).
+/// `closes-key-missing` where there is none, `closes-key-unavailable` where the keychain is locked or refused.
+pub(crate) fn find_key(vault: &dyn KeyVault, path: &Path) -> Result<FingerprintKey, ClosesError> {
+    match vault.get() {
+        Ok(Some(text)) => parse_key(&text),
+        Ok(None) | Err(VaultError::NoVault) => load_key_file(path)?.ok_or(ClosesError::KeyMissing),
+        Err(VaultError::Refused) => Err(ClosesError::KeyUnavailable),
+        Err(VaultError::Unreadable) => Err(ClosesError::KeyUnreadable),
+    }
+}
+
+/// The key kept, or, where there is none, the one the page offers, kept now: in the keychain, or in the file where there is no
+/// keychain. Never replaces one kept, never makes a second while the keychain is locked or refused.
+pub(crate) fn create_key(
+    vault: &dyn KeyVault,
+    path: &Path,
+    offered: FingerprintKey,
+) -> Result<FingerprintKey, ClosesError> {
+    match find_key(vault, path) {
+        Err(ClosesError::KeyMissing) => {}
+        found => return found,
+    }
+    let (key, _) = keep_key(None, offered)?;
+    match vault.set(&serialize_key(&key)?) {
+        Ok(()) => Ok(key),
+        Err(VaultError::NoVault) => write_key_file(path, &key).map(|()| key),
+        Err(VaultError::Refused) => Err(ClosesError::KeyUnavailable),
+        Err(VaultError::Unreadable) => Err(ClosesError::NotSaved),
+    }
+}
+
+/// The fingerprints' key, for the page to make or compare a fingerprint with. Off the async workers: the keychain may wait for
+/// the person to allow it.
+#[tauri::command]
+pub(crate) async fn closes_key(state: State<'_, AppState>) -> Result<FingerprintKey, String> {
+    let _held = state.closes_lock.lock().await;
+    let path = state.closes_key_path.clone();
+    tauri::async_runtime::spawn_blocking(move || find_key(os_vault().as_ref(), &path))
+        .await
+        .map_err(|_| ClosesError::KeyUnavailable.code().to_owned())?
+        .map_err(|e| e.code().to_owned())
+}
+
+/// Keeps the key the page offers (its own random bytes) where none is kept yet, and answers with the key kept.
+#[tauri::command]
+pub(crate) async fn closes_key_create(
+    state: State<'_, AppState>,
+    offered: FingerprintKey,
+) -> Result<FingerprintKey, String> {
+    let _held = state.closes_lock.lock().await;
+    let path = state.closes_key_path.clone();
+    tauri::async_runtime::spawn_blocking(move || create_key(os_vault().as_ref(), &path, offered))
+        .await
+        .map_err(|_| ClosesError::KeyUnavailable.code().to_owned())?
+        .map_err(|e| e.code().to_owned())
+}
+
 #[tauri::command]
 pub(crate) async fn closes(state: State<'_, AppState>) -> Result<Closes, String> {
     let _held = state.closes_lock.lock().await;
@@ -86,6 +273,95 @@ mod tests {
 
     /// 2026-12-13T10:40:12Z.
     const NOW: u64 = 1_797_158_412;
+
+    /// A keychain in memory, or one that is locked, or none.
+    struct TestVault {
+        kept: std::sync::Mutex<Option<String>>,
+        fails: Option<VaultError>,
+    }
+
+    impl KeyVault for TestVault {
+        fn get(&self) -> Result<Option<String>, VaultError> {
+            match self.fails {
+                Some(e) => Err(e),
+                None => Ok(self.kept.lock().unwrap().clone()),
+            }
+        }
+        fn set(&self, text: &str) -> Result<(), VaultError> {
+            match self.fails {
+                Some(e) => Err(e),
+                None => {
+                    *self.kept.lock().unwrap() = Some(text.to_owned());
+                    Ok(())
+                }
+            }
+        }
+    }
+
+    fn vault(fails: Option<VaultError>) -> TestVault {
+        TestVault {
+            kept: std::sync::Mutex::new(None),
+            fails,
+        }
+    }
+
+    fn key(id: &str, byte: &str) -> FingerprintKey {
+        FingerprintKey {
+            id: id.into(),
+            key: byte.repeat(32),
+        }
+    }
+
+    #[test]
+    fn the_key_is_kept_in_the_keychain_never_in_closes_json_and_never_replaced() {
+        let path = scratch("key-keychain").with_file_name(KEY_FILE);
+        let v = vault(None);
+        assert_eq!(find_key(&v, &path), Err(ClosesError::KeyMissing));
+        let a = create_key(&v, &path, key("a1b2c3d4e5f60718", "11")).unwrap();
+        assert_eq!(find_key(&v, &path), Ok(a.clone()));
+        // Offered again (another window): the one kept stays.
+        assert_eq!(create_key(&v, &path, key("0f1e2d3c4b5a6978", "22")), Ok(a));
+        assert!(!path.exists(), "no file where the keychain keeps it");
+        assert!(!path.with_file_name(FILE).exists(), "nor anything in closes.json");
+        fs::remove_dir_all(path.parent().unwrap()).unwrap();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn with_no_keychain_the_key_is_its_own_file_readable_by_the_user_alone() {
+        use std::os::unix::fs::PermissionsExt;
+        let path = scratch("key-file").with_file_name(KEY_FILE);
+        let v = vault(Some(VaultError::NoVault));
+        let a = create_key(&v, &path, key("a1b2c3d4e5f60718", "11")).unwrap();
+        assert_eq!(fs::metadata(&path).unwrap().permissions().mode() & 0o777, 0o600);
+        assert_eq!(find_key(&v, &path), Ok(a.clone()));
+        assert_eq!(create_key(&v, &path, key("0f1e2d3c4b5a6978", "22")), Ok(a.clone()));
+        // A keychain that comes later finds the file's key, and makes no second one.
+        assert_eq!(find_key(&vault(None), &path), Ok(a));
+        assert!(!path.with_extension("key.tmp").exists());
+        fs::remove_dir_all(path.parent().unwrap()).unwrap();
+    }
+
+    #[test]
+    fn a_locked_keychain_makes_no_second_key_and_a_bad_file_is_left_as_it_is() {
+        let path = scratch("key-locked").with_file_name(KEY_FILE);
+        let locked = vault(Some(VaultError::Refused));
+        assert_eq!(find_key(&locked, &path), Err(ClosesError::KeyUnavailable));
+        assert_eq!(
+            create_key(&locked, &path, key("a1b2c3d4e5f60718", "11")),
+            Err(ClosesError::KeyUnavailable)
+        );
+        assert!(!path.exists());
+        fs::write(&path, "nøgle").unwrap();
+        let none = vault(Some(VaultError::NoVault));
+        assert_eq!(find_key(&none, &path), Err(ClosesError::KeyUnreadable));
+        assert_eq!(
+            create_key(&none, &path, key("a1b2c3d4e5f60718", "11")),
+            Err(ClosesError::KeyUnreadable)
+        );
+        assert_eq!(fs::read_to_string(&path).unwrap(), "nøgle");
+        fs::remove_dir_all(path.parent().unwrap()).unwrap();
+    }
 
     fn project(key: &str) -> ClosedProject {
         ClosedProject {
@@ -303,6 +579,11 @@ mod tests {
             let lower = fs::read_to_string(path).unwrap().to_lowercase();
             for word in [
                 "closes.json",
+                "closes.key",
+                "closes_key",
+                "closes-key",
+                "closes-fingerprint-key",
+                "fingerprintkey",
                 "closes::",
                 "closes_save",
                 "closedproject",

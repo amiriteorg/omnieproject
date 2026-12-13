@@ -102,6 +102,9 @@ const EN = {
       "close-not-newest": "The month was closed again in another window. The closes have been fetched again: try again.",
       "close-future-month": "A month still to come can't be closed.",
       "closes-busy": "A close is still being made. Try again in a moment.",
+      "closes-key-unavailable":
+        "The fingerprint's key couldn't be read from the keychain: it is locked, or access was refused. Unlock it, then try again.",
+      "closes-key-unreadable": "The fingerprint's key can't be read, so it is left as it is, and fingerprints can't be made or compared.",
     },
     // Where the app keeps these files in the browser's own storage and not in a settings folder (capabilities.browserStorage):
     // the same codes, said for the web version.
@@ -116,6 +119,8 @@ const EN = {
         "The commitments' file can't be read, so nothing was saved and it is left as it is. It is in this browser's storage for Omnie, as commitments.json.",
       "closes-unreadable":
         "The monthly closes' file can't be read, so nothing was saved and it is left as it is. It is in this browser's storage for Omnie, as closes.json.",
+      "closes-key-unreadable":
+        "The fingerprint's key can't be read, so it is left as it is. It is in this browser's storage for Omnie, as closes.key.",
     },
     tryAgain: "Try again",
   },
@@ -1237,7 +1242,7 @@ const EN = {
     keepsOne:
       "For the 1 project on the list, the close keeps its status, the expected cost, contribution and ratio of Where will we end up?, the Budgetark's budget and approved revenue, the budget edits made in Omnie, and its open commitments.",
     economic:
-      "From e-conomic it keeps only a fingerprint of the figures up to the end of {month}: a code and how many figures it was made of, never the amounts. e-conomic is read now for the paired projects. Where e-conomic's booked cost sets the expected cost, the forecast isn't kept, as that would keep e-conomic's amount.",
+      "From e-conomic it keeps only a fingerprint of the figures up to the end of {month}: a code, made with a key that is only on this computer, and how many figures it was made of, never the amounts. e-conomic is read now for the paired projects. Where e-conomic's booked cost sets the expected cost, the forecast isn't kept, as that would keep e-conomic's amount.",
     local: "Kept on this computer only, and never sent anywhere.",
     final: "A close can't be changed or deleted afterwards.",
     confirm: "Close {month}",
@@ -1283,6 +1288,7 @@ const EN = {
     changedHint: "Close {month} again to keep a restated close.",
     notReadThen: "e-conomic wasn't read in full at the close, so there is nothing to compare with.",
     notReadNow: "e-conomic couldn't be read in full now, so it can't be said whether its figures have changed.",
+    noKey: "The fingerprint can't be compared: the key to the fingerprint isn't on this computer.",
   },
   web: {
     addFiles: "Add files…",

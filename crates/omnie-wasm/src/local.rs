@@ -208,6 +208,39 @@ pub fn closes_save_json(file: Option<&str>, save_json: &str, now: u64) -> String
     })())
 }
 
+/// `closes_key`: the key fingerprints are made with, from its own file's text (`closes.key`, never closes.json): `closes-key-missing`
+/// where there is none yet, `closes-key-unreadable` where the file isn't one (left as it is).
+pub fn closes_key_json(file: Option<&str>) -> String {
+    reply(
+        file.ok_or(closes::ClosesError::KeyMissing)
+            .and_then(closes::parse_key)
+            .map(|answer| Done { file: None, answer })
+            .map_err(closes::ClosesError::code),
+    )
+}
+
+/// `closes_key_create`: `offered_json` is `{"id", "key"}`, made by the page from its own random bytes. The key kept, where there
+/// is one, is never replaced and is the answer; else the one offered, with the file to write. Not over a file that isn't a key.
+pub fn closes_key_create_json(file: Option<&str>, offered_json: &str) -> String {
+    reply((|| {
+        let current = file
+            .map(closes::parse_key)
+            .transpose()
+            .map_err(closes::ClosesError::code)?;
+        let offered: closes::FingerprintKey = change(offered_json)?;
+        let (key, new) = closes::keep_key(current, offered).map_err(closes::ClosesError::code)?;
+        let text = if new {
+            Some(closes::serialize_key(&key).map_err(closes::ClosesError::code)?)
+        } else {
+            None
+        };
+        Ok(Done {
+            file: text,
+            answer: key,
+        })
+    })())
+}
+
 mod bindings {
     use wasm_bindgen::prelude::wasm_bindgen;
 
@@ -282,9 +315,21 @@ mod bindings {
     pub fn closes_save(file: Option<String>, save_json: &str, now: u64) -> String {
         super::closes_save_json(file.as_deref(), save_json, now)
     }
+
+    /// The fingerprints' key in its own file's text (`undefined` for none yet).
+    #[wasm_bindgen]
+    pub fn closes_key(file: Option<String>) -> String {
+        super::closes_key_json(file.as_deref())
+    }
+
+    /// Keeps the key the page offers, where none is kept yet; answers with the key kept.
+    #[wasm_bindgen]
+    pub fn closes_key_create(file: Option<String>, offered_json: &str) -> String {
+        super::closes_key_create_json(file.as_deref(), offered_json)
+    }
 }
 
 pub use bindings::{
-    budget_edit_remove, budget_edit_set, budget_edits, closes, closes_save, commitments, commitments_save, crew,
-    crew_save, phase_remove, phase_set, phases,
+    budget_edit_remove, budget_edit_set, budget_edits, closes, closes_key, closes_key_create, closes_save, commitments,
+    commitments_save, crew, crew_save, phase_remove, phase_set, phases,
 };

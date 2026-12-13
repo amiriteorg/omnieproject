@@ -12,7 +12,7 @@ import {
   AlertDialogTitle,
 } from "../components/ui/alert-dialog.tsx";
 import { errorText } from "../components.tsx";
-import { closablePeriods, defaultPeriod, makeClose, newestOf } from "../lib/closes.ts";
+import { canFingerprint, closablePeriods, defaultPeriod, makeClose, newestOf } from "../lib/closes.ts";
 import { api, errorCode, type Portfolio } from "../lib/ipc.ts";
 import { cn } from "../lib/utils.ts";
 import type { Closing } from "./closes.tsx";
@@ -60,6 +60,9 @@ export function CloseMonthDialog({
     const restating = newestOf(closing.closes, chosen) !== null;
     setRun({ state: "reading", period: chosen, done: 0, count: data.projects.filter((p) => p.economic !== null).length });
     try {
+      // The fingerprints' key, made the first time a close needs one; without it no fingerprint is made, and the close says why.
+      const needsKey = data.projects.some((p) => canFingerprint(p, data.connections));
+      const key = needsKey ? await closing.key(true) : "closes-key-missing";
       const close = await makeClose({
         rows: data.projects,
         period: chosen,
@@ -67,6 +70,7 @@ export function CloseMonthDialog({
         connections: data.connections,
         read: api.economicProject,
         code: errorCode,
+        key,
         progress: (done, of) => setRun({ state: "reading", period: chosen, done, count: of }),
       });
       setRun({ state: "saving", period: chosen });

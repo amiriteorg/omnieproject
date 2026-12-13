@@ -30,6 +30,8 @@ export const PHASES_FILE = "phases.json";
 export const CREW_FILE = "crew.json";
 export const COMMITMENTS_FILE = "commitments.json";
 export const CLOSES_FILE = "closes.json";
+/** The closes' fingerprint key, in its own file (closes.rs KEY_FILE). */
+export const CLOSES_KEY_FILE = "closes.key";
 /** The directory a person's added Budgetark files are copied into. */
 export const BUDGETARK_DIR = "budgetark";
 /** The IndexedDB key of the chosen folder's handle, under the scope. */

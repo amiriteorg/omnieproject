@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { createHmac } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -7,6 +7,7 @@ import {
   addMonths,
   CALCULATION,
   closablePeriods,
+  comparable,
   compare,
   defaultPeriod,
   fingerprint,
@@ -16,6 +17,8 @@ import {
   lastDay,
   makeClose,
   newestOf,
+  newFingerprintKey,
+  sameFingerprint,
   snapshot,
   worsened,
 } from "./closes.ts";
@@ -236,9 +239,20 @@ const read = (more: Partial<EconomicProject> = {}): EconomicProject => ({
   ...more,
 });
 
+// Keyed (ADR-0002 decision 6): a plain hash over a few amounts could be worked back to them, so the fingerprint is an HMAC with
+// this installation's own key, kept apart from the closes.
+const KEY_A = { id: "a1b2c3d4e5f60718", key: "11".repeat(32) };
+const KEY_B = { id: "0f1e2d3c4b5a6978", key: "22".repeat(32) };
+
 describe("the fingerprint", () => {
-  it("is a SHA-256 over e-conomic's figures up to the month's end, in a stable order, with how many values went in", async () => {
-    const got = await fingerprint(read(), "2026-11");
+  it("is different for the same values under two keys, and the same under one", async () => {
+    const a = await fingerprint(read(), "2026-11", KEY_A);
+    const b = await fingerprint(read(), "2026-11", KEY_B);
+    expect(a).not.toEqual(b);
+    expect(await fingerprint(read(), "2026-11", KEY_A)).toEqual(a);
+  });
+  it("is an HMAC over e-conomic's figures up to the month's end, in a stable order, with how many values went in", async () => {
+    const got = await fingerprint(read(), "2026-11", KEY_A);
     if (!got || !("fingerprint" in got)) throw new Error("no fingerprint");
     const values = fingerprintValues(read(), "2026-11");
     expect(values).toEqual({
@@ -246,14 +260,20 @@ describe("the fingerprint", () => {
     });
     expect(got.fingerprint.count).toBe(6);
     const text = fingerprintText("2026-11", "DKK", "values" in values ? values.values : []);
-    expect(got.fingerprint.sha256).toBe(createHash("sha256").update(text).digest("hex"));
-    expect(got.fingerprint.sha256).toMatch(/^[0-9a-f]{64}$/);
+    // An HMAC-SHA256 under the key, as Node's own makes it, with its scheme and the key's id, never the key.
+    expect(got.fingerprint).toEqual({
+      scheme: "hmac-sha256/1",
+      key: KEY_A.id,
+      mac: createHmac("sha256", Buffer.from(KEY_A.key, "hex")).update(text).digest("hex"),
+      count: 6,
+    });
+    expect(JSON.stringify(got)).not.toContain(KEY_A.key);
     // Nothing but the hash and the count: no amount.
     expect(JSON.stringify(got)).not.toMatch(/412500|650000|511750/);
   });
 
   it("is the same for the same figures, whatever their order, the way an amount is written, a cost type's name or when read", async () => {
-    const one = await fingerprint(read(), "2026-11");
+    const one = await fingerprint(read(), "2026-11", KEY_A);
     const same = await fingerprint(
       read({
         lines: [
@@ -265,28 +285,29 @@ describe("the fingerprint", () => {
         retrievedAt: "2027-02-01T08:00:00Z",
       }),
       "2026-11",
+      KEY_A,
     );
     expect(same).toEqual(one);
   });
 
   it("changes when a figure of the closed months changes, one more value, or a late invoice", async () => {
-    const one = await fingerprint(read(), "2026-11");
+    const one = await fingerprint(read(), "2026-11", KEY_A);
     for (const changed of [
       read({ lines: [{ number: "10", name: "Materialer", amount: "412500.51" }, ...(read().lines ?? []).slice(1)], total: "511750.51" }),
       read({ netInvoiced: "640000", invoiceCount: 4 }),
       read({ lines: [...(read().lines ?? []), { number: "30", name: "Kran", amount: "1" }], total: "511751.5" }),
     ]) {
-      expect(await fingerprint(changed, "2026-11")).not.toEqual(one);
+      expect(await fingerprint(changed, "2026-11", KEY_A)).not.toEqual(one);
     }
     // Another month's: never the same as this one's.
-    expect(await fingerprint(read({ to: "2026-10-31" }), "2026-10")).not.toEqual(one);
+    expect(await fingerprint(read({ to: "2026-10-31" }), "2026-10", KEY_A)).not.toEqual(one);
   });
 
   it("is not made of a read short of costs or invoicing, or for another span: then why", async () => {
-    expect(await fingerprint(read({ lines: null, total: null }), "2026-11")).toEqual({ notRead: "economic-partial" });
-    expect(await fingerprint(read({ netInvoiced: null, invoiceCount: null }), "2026-11")).toEqual({ notRead: "economic-partial" });
-    expect(await fingerprint(read({ to: "2026-12-15" }), "2026-11")).toEqual({ notRead: "economic-period" });
-    expect(await fingerprint(read({ total: "1.234,50" }), "2026-11")).toEqual({ notRead: "economic-unreadable" });
+    expect(await fingerprint(read({ lines: null, total: null }), "2026-11", KEY_A)).toEqual({ notRead: "economic-partial" });
+    expect(await fingerprint(read({ netInvoiced: null, invoiceCount: null }), "2026-11", KEY_A)).toEqual({ notRead: "economic-partial" });
+    expect(await fingerprint(read({ to: "2026-12-15" }), "2026-11", KEY_A)).toEqual({ notRead: "economic-period" });
+    expect(await fingerprint(read({ total: "1.234,50" }), "2026-11", KEY_A)).toEqual({ notRead: "economic-unreadable" });
   });
 });
 
@@ -309,6 +330,7 @@ describe("makeClose", () => {
       closes: [],
       connections,
       code: String,
+      key: KEY_A,
       read: async (key, to) => {
         running++;
         expect(running).toBe(1);
@@ -323,7 +345,7 @@ describe("makeClose", () => {
     expect(close).toMatchObject({ period: "2026-11", calculation: CALCULATION, restates: null });
     expect(close.id).toMatch(/^[A-Za-z0-9-]{1,64}$/);
     expect(close.projects.map((p) => p.economic)).toEqual([
-      { fingerprint: { sha256: expect.stringMatching(/^[0-9a-f]{64}$/), count: 6 } },
+      { fingerprint: { scheme: "hmac-sha256/1", key: KEY_A.id, mac: expect.stringMatching(/^[0-9a-f]{64}$/), count: 6 } },
       null,
       { notRead: "economic-rate-limited" },
     ]);
@@ -340,6 +362,7 @@ describe("makeClose", () => {
       closes,
       connections: [{ ...connections[0], canReadInvoiced: false }] as unknown as Portfolio["connections"],
       code: String,
+      key: KEY_A,
       read: async () => {
         asked++;
         return read();
@@ -351,6 +374,51 @@ describe("makeClose", () => {
     expect(newestOf(closes, "2026-10")?.id).toBe("k2");
     expect(lastClose(closes)?.id).toBe("k3");
     expect(lastClose([])).toBeNull();
+  });
+});
+
+describe("without the fingerprints' key", () => {
+  it("makes no fingerprint and reads nothing from e-conomic, saying why", async () => {
+    let asked = 0;
+    const close = await makeClose({
+      rows: [row(plan("500", A, B), { economic })],
+      period: "2026-11",
+      closes: [],
+      connections,
+      code: String,
+      key: "closes-key-unavailable",
+      read: async () => {
+        asked++;
+        return read();
+      },
+    });
+    expect(asked).toBe(0);
+    expect(close.projects[0]?.economic).toEqual({ notRead: "closes-key-unavailable" });
+  });
+
+  it("can't compare a fingerprint whose key isn't here, or one made before they were keyed: never 'changed'", async () => {
+    const made = await fingerprint(read(), "2026-11", KEY_A);
+    if (!("fingerprint" in made)) throw new Error("no fingerprint");
+    const kept = made.fingerprint;
+    expect(comparable(kept, KEY_A)).toBe(true);
+    // No key on this computer (a new one, a cleared keychain), or another one.
+    expect(comparable(kept, null)).toBe(false);
+    expect(comparable(kept, KEY_B)).toBe(false);
+    // The plain scheme, from before.
+    expect(comparable({ sha256: "a".repeat(64), count: 6 }, KEY_A)).toBe(false);
+    // Under the same key: the same figures are the same, others aren't.
+    const again = await fingerprint(read(), "2026-11", KEY_A);
+    const late = await fingerprint(read({ netInvoiced: "640000" }), "2026-11", KEY_A);
+    if (!("fingerprint" in again) || !("fingerprint" in late)) throw new Error("no fingerprint");
+    expect(sameFingerprint(kept, again.fingerprint)).toBe(true);
+    expect(sameFingerprint(kept, late.fingerprint)).toBe(false);
+  });
+
+  it("is a new random key each time, an id and 32 bytes in lowercase hex", () => {
+    const a = newFingerprintKey();
+    expect(a.id).toMatch(/^[0-9a-f]{16}$/);
+    expect(a.key).toMatch(/^[0-9a-f]{64}$/);
+    expect(newFingerprintKey()).not.toEqual(a);
   });
 });
 
@@ -443,6 +511,17 @@ describe("the closes in the webview", () => {
   it("are read and saved by their own hook alone", () => {
     const callers = files.filter((f) => /\bapi\s*\.\s*closes(Save)?\b/.test(f.text)).map((f) => f.file);
     expect(callers).toEqual(["views/closes.tsx"]);
+  });
+
+  it("have their key fetched and kept by their own hook alone, and never named where a question to an AI is made", () => {
+    const callers = files.filter((f) => /\bapi\s*\.\s*closesKey(Create)?\b/.test(f.text)).map((f) => f.file);
+    expect(callers).toEqual(["views/closes.tsx"]);
+    const naming = files.filter((f) => /\binvoke\b[^(]*\(\s*["'`]closes_key(_create)?["'`]/.test(f.text)).map((f) => f.file);
+    expect(naming).toEqual(["lib/ipc.ts"]);
+    for (const file of ["views/ask.tsx", "views/ai-settings.tsx", "views/economic.tsx", "lib/export.ts"]) {
+      const text = files.find((f) => f.file === file)?.text ?? "";
+      expect(text).not.toMatch(/closesKey|closes_key|closes\.key|FingerprintKey|newFingerprintKey/);
+    }
   });
 
   it("are never named where a question to an AI is made", () => {

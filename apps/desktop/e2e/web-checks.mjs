@@ -1494,6 +1494,38 @@ async function child(url, fixtures) {
     "the commitments file is still as it was after the page read it too",
     (await textsOf(commitmentsTorn.written)).every((k) => k === "{ not json"),
   );
+  // The closes' fingerprint key (ADR-0002 decision 6): in OPFS in its own file, closes.key, beside closes.json and never in it,
+  // made once and never replaced; a key file that can't be read is left as it is.
+  const keyA = { id: "a1b2c3d4e5f60718", key: "11".repeat(32) };
+  const keyB = { id: "0f1e2d3c4b5a6978", key: "22".repeat(32) };
+  const noKeyYet = await invoke("closes_key", {});
+  check(
+    "before any, there is no fingerprint key: closes-key-missing",
+    noKeyYet.ok === false && noKeyYet.code === "closes-key-missing",
+    JSON.stringify(noKeyYet),
+  );
+  const madeKey = await invoke("closes_key_create", { offered: keyA });
+  const keptKey = await invoke("closes_key_create", { offered: keyB });
+  const readKey = await invoke("closes_key", {});
+  check(
+    "the key offered first is kept, and one offered after it never replaces it",
+    madeKey.ok && keptKey.ok && readKey.ok && [madeKey, keptKey, readKey].every((a) => JSON.stringify(a.value) === JSON.stringify(keyA)),
+    JSON.stringify([madeKey, keptKey, readKey]),
+  );
+  const keyFile = JSON.parse(currentOf(await keptFile("closes.key"), "closes.key") ?? "null");
+  check("it is kept in closes.key, its own file", JSON.stringify(keyFile) === JSON.stringify(keyA), JSON.stringify(keyFile));
+  check("and never in closes.json", !(currentOf(await keptFile("closes.json"), "closes.json") ?? "").includes(keyA.key));
+  await refusals(
+    "closes key",
+    "closes.key",
+    "{ not json",
+    [
+      ["closes_key_create", { offered: keyB }],
+      ["closes_key", {}],
+    ],
+    "closes-key-unreadable",
+  );
+
   // The monthly closes: refused by the save, left byte for byte as they were, and said in a banner; no close is offered.
   const closesTorn = await refusals(
     "closes",

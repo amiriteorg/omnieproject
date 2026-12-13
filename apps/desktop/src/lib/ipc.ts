@@ -524,7 +524,23 @@ export interface ClosedProject {
   readonly lines: readonly { readonly number: string | null; readonly name: string; readonly budget: ClosedFigure }[];
   readonly onOrder: readonly { readonly line: LineRef | null; readonly amount: string }[];
   /** Null for a project not paired with e-conomic. */
-  readonly economic: { readonly fingerprint: { readonly sha256: string; readonly count: number } } | { readonly notRead: string } | null;
+  readonly economic: { readonly fingerprint: Fingerprint } | { readonly notRead: string } | null;
+}
+/** e-conomic's figures for the closed months, as a keyed hash (closes.rs): the scheme ("hmac-sha256/1"), which key (its id, never
+ * the key), the MAC and how many values went in. One made before fingerprints were keyed has a plain `sha256` and no scheme, and is
+ * never compared. */
+export interface Fingerprint {
+  readonly scheme?: string;
+  readonly key?: string;
+  readonly mac?: string;
+  readonly sha256?: string;
+  readonly count: number;
+}
+/** The key fingerprints are made with: 32 random bytes and an id, both lowercase hex, kept on this computer only (the keychain, or
+ * its own file closes.key; in the web build its own file in OPFS), never in closes.json and never sent anywhere. */
+export interface FingerprintKey {
+  readonly id: string;
+  readonly key: string;
 }
 /** A close as the webview sends it; the rules stamp when it was made. */
 export interface NewClose {
@@ -639,6 +655,7 @@ export const RECORD_FILES = {
   crew: "crew.json",
   commitments: "commitments.json",
   closes: "closes.json",
+  closesKey: "closes.key",
 } as const;
 /** Whether a change notice is for one of the records, which their own views read again, and not for the list. */
 export const isRecordFile = (file: string): boolean => (Object.values(RECORD_FILES) as string[]).includes(file);
@@ -715,6 +732,10 @@ export const api = {
   closes: () => invoke<Closes>("closes"),
   /** Adds a close, made from the file's revision `base`; answers with every close as saved. */
   closesSave: (close: NewClose, base: number) => invoke<Closes>("closes_save", { close, base }),
+  /** The closes' fingerprint key kept on this computer; `closes-key-missing` where there is none. */
+  closesKey: () => invoke<FingerprintKey>("closes_key"),
+  /** Keeps the key offered (made from the page's own random bytes) where none is kept yet; answers with the key kept. */
+  closesKeyCreate: (offered: FingerprintKey) => invoke<FingerprintKey>("closes_key_create", { offered }),
   /** Reads e-conomic now, for one paired project: its costs by type and net invoicing, to `to` (YYYY-MM-DD). */
   economicProject: (key: string, to: string) => invoke<EconomicProject>("economic_project", { key, to }),
   /** The web build served by the portal: starts the organization's pairings over where the file can't be read (W5b). */

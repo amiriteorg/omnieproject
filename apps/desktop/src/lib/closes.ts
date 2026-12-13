@@ -8,6 +8,8 @@ import type {
   CommitmentsUnknown,
   EconomicProject,
   Figure,
+  Fingerprint,
+  FingerprintKey,
   NewClose,
   Plan,
   Portfolio,
@@ -202,21 +204,56 @@ export function fingerprintValues(read: EconomicProject, period: string): { read
 export const fingerprintText = (period: string, currency: string, values: readonly string[]): string =>
   JSON.stringify([`omnie-close-fingerprint/${CALCULATION}`, period, currency, ...values]);
 
-/** SHA-256 of a text, as 64 lowercase hex characters; null where this browser has no Web Crypto. */
-export async function sha256(text: string): Promise<string | null> {
-  const subtle = typeof crypto !== "undefined" ? crypto.subtle : undefined;
-  if (!subtle) return null;
-  const digest = await subtle.digest("SHA-256", new TextEncoder().encode(text));
-  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
+/** The fingerprint's scheme (closes.rs SCHEME): an HMAC-SHA256 under this installation's own key. Keyed, because a plain hash over
+ * a few amounts could be worked back to them by trying amounts, which would in effect keep e-conomic's figures (ADR-0002 decision
+ * 6); without the key, which is kept apart from the closes, it can't. */
+export const SCHEME = "hmac-sha256/1";
+
+const hex = (bytes: Uint8Array): string => [...bytes].map((b) => b.toString(16).padStart(2, "0")).join("");
+const fromHex = (text: string): Uint8Array<ArrayBuffer> => {
+  const bytes = new Uint8Array(text.length / 2);
+  for (let i = 0; i < bytes.length; i++) bytes[i] = Number.parseInt(text.slice(i * 2, i * 2 + 2), 16);
+  return bytes;
+};
+
+/** A new key for this installation, from this browser's random bytes: 32 for the key and 8 for its id, which names it in each
+ * fingerprint (never derived from the key). Offered to the store, which keeps it only where none is kept yet. */
+export function newFingerprintKey(): FingerprintKey {
+  const take = (n: number) => crypto.getRandomValues(new Uint8Array(n));
+  return { id: hex(take(8)), key: hex(take(32)) };
 }
 
-/** A close's e-conomic part for a read: the fingerprint, or why there is none. */
-export async function fingerprint(read: EconomicProject, period: string): Promise<NonNullable<ClosedProject["economic"]>> {
+/** HMAC-SHA256 of a text under a key, as 64 lowercase hex characters; null where this browser has no Web Crypto. */
+export async function hmacSha256(key: FingerprintKey, text: string): Promise<string | null> {
+  const subtle = typeof crypto !== "undefined" ? crypto.subtle : undefined;
+  if (!subtle) return null;
+  const k = await subtle.importKey("raw", fromHex(key.key), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  return hex(new Uint8Array(await subtle.sign("HMAC", k, new TextEncoder().encode(text))));
+}
+
+/** A close's e-conomic part for a read: the fingerprint under `key`, or why there is none. */
+export async function fingerprint(
+  read: EconomicProject,
+  period: string,
+  key: FingerprintKey,
+): Promise<NonNullable<ClosedProject["economic"]>> {
   const got = fingerprintValues(read, period);
   if ("notRead" in got) return got;
-  const hash = await sha256(fingerprintText(period, read.currency, got.values));
-  return hash === null ? { notRead: "economic-not-hashed" } : { fingerprint: { sha256: hash, count: got.values.length } };
+  const mac = await hmacSha256(key, fingerprintText(period, read.currency, got.values));
+  return mac === null
+    ? { notRead: "economic-not-hashed" }
+    : { fingerprint: { scheme: SCHEME, key: key.id, mac, count: got.values.length } };
 }
+
+/** Whether a fingerprint kept can be set against one made now: only one made with this scheme under the key this computer has.
+ * One made before fingerprints were keyed, or under a key that isn't here (a new computer, a cleared keychain), can't: never
+ * "changed". */
+export const comparable = (kept: Fingerprint, key: FingerprintKey | null): boolean =>
+  kept.scheme === SCHEME && key !== null && kept.key === key.id && typeof kept.mac === "string";
+
+/** Whether the figures read now are the ones the close fingerprinted, for a fingerprint that is `comparable`. */
+export const sameFingerprint = (kept: Fingerprint, now: Fingerprint): boolean =>
+  now.scheme === kept.scheme && now.key === kept.key && now.mac === kept.mac && now.count === kept.count;
 
 /** A read's error as a code closes.rs takes (a–z, 0–9, '-'); anything else is e-conomic not being available. */
 export const readCode = (code: string): string => (/^[a-z0-9-]{1,48}$/.test(code) ? code : "economic-unavailable");
@@ -237,6 +274,8 @@ export async function makeClose(input: {
   readonly connections: readonly Connection[];
   readonly read: (key: string, to: string) => Promise<EconomicProject>;
   readonly code: (error: unknown) => string;
+  /** The fingerprints' key, or why there is none now (its code): then no fingerprint is made, and e-conomic isn't read. */
+  readonly key: FingerprintKey | string;
   readonly progress?: (done: number, of: number) => void;
 }): Promise<NewClose> {
   const { rows, period, closes, connections } = input;
@@ -247,10 +286,11 @@ export async function makeClose(input: {
     let economic: ClosedProject["economic"] = null;
     if (row.economic !== null) {
       if (!canFingerprint(row, connections)) economic = { notRead: "economic-partial" };
+      else if (typeof input.key === "string") economic = { notRead: readCode(input.key) };
       else {
         input.progress?.(done, paired.length);
         try {
-          economic = await fingerprint(await input.read(row.key, lastDay(period)), period);
+          economic = await fingerprint(await input.read(row.key, lastDay(period)), period, input.key);
         } catch (e) {
           economic = { notRead: readCode(input.code(e)) };
         }

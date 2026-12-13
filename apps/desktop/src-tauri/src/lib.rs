@@ -108,6 +108,8 @@ pub(crate) struct AppState {
     pub commitments_lock: tokio::sync::Mutex<()>,
     /// The monthly closes' file, beside the settings (closes.rs), and the lock each read and save holds.
     pub closes_path: std::path::PathBuf,
+    /// The closes' fingerprint key's file, where there is no keychain to keep it (closes.rs).
+    pub closes_key_path: std::path::PathBuf,
     pub closes_lock: tokio::sync::Mutex<()>,
     /// The list as the person last saw it: what a question to an AI is about.
     pub last_rows: tokio::sync::Mutex<Vec<omnie_core::overview::ProjectRow>>,
@@ -162,6 +164,7 @@ pub fn run() {
                 commitments_path: commitments::commitments_path(&settings_path),
                 commitments_lock: tokio::sync::Mutex::new(()),
                 closes_path: closes::closes_path(&settings_path),
+                closes_key_path: closes::key_path(&settings_path),
                 closes_lock: tokio::sync::Mutex::new(()),
                 settings_path,
                 live: tokio::sync::Mutex::new(None),
@@ -200,6 +203,8 @@ pub fn run() {
             commitments::commitments_save,
             closes::closes,
             closes::closes_save,
+            closes::closes_key,
+            closes::closes_key_create,
             economic::economic_project,
             update::update_check,
             update::update_install,

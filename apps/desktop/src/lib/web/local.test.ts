@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { AtomicFiles, type Dir } from "./atomic.ts";
-import { CLOSES_FILE, COMMITMENTS_FILE, CREW_FILE, EDITS_FILE, PHASES_FILE } from "./layout.ts";
+import { CLOSES_FILE, CLOSES_KEY_FILE, COMMITMENTS_FILE, CREW_FILE, EDITS_FILE, PHASES_FILE } from "./layout.ts";
 import { CLOSES, COMMITMENTS, CREW, EDITS, isRecordsCommand, LocalRecords, PHASES, revisionOf } from "./local.ts";
 import type { RecordsAnswer, RecordsGlue } from "./reader.ts";
 
@@ -77,6 +77,8 @@ function setup(
     commitments_save: (f, c) => answer("commitments_save", f, c),
     closes: (f) => answer("closes", f),
     closes_save: (f, c, n) => answer("closes_save", f, c, n),
+    closes_key: (f) => answer("closes_key", f),
+    closes_key_create: (f, c) => answer("closes_key_create", f, c),
   };
   const records = new LocalRecords({
     files,
@@ -136,6 +138,8 @@ describe("the files", () => {
       "commitments_save",
       "closes",
       "closes_save",
+      "closes_key",
+      "closes_key_create",
     ]) {
       expect(isRecordsCommand(command)).toBe(true);
     }
@@ -430,6 +434,31 @@ describe("the monthly closes", () => {
     });
     await expect(records.run("closes_save", { close: {}, base: 0 })).rejects.toBe("closes-immutable");
     expect(kept.has(CLOSES_FILE)).toBe(false);
+    expect(notices).toEqual([]);
+  });
+});
+
+describe("the closes' fingerprint key", () => {
+  it("is kept in its own file, never closes.json, under that file's lock, and the other tabs told", async () => {
+    const offered = { id: "a1b2c3d4e5f60718", key: "11".repeat(32) };
+    // The rules keep the one offered where none is kept: the file to write, and the key.
+    const { records, kept, calls, locks, notices } = setup({
+      moduleSays: (call) => (call === "closes_key_create" ? { ok: { file: JSON.stringify(offered), answer: offered } } : null),
+    });
+    await records.run("closes_key_create", { offered, more: "not passed on" });
+    expect(calls.map((c) => [c.call, c.change])).toEqual([["closes_key_create", JSON.stringify(offered)]]);
+    expect(locks).toEqual([{ file: CLOSES_KEY_FILE, mode: "exclusive" }]);
+    expect(kept.has(CLOSES_KEY_FILE)).toBe(true);
+    expect(kept.has(CLOSES_FILE)).toBe(false);
+    expect(notices).toEqual([CLOSES_KEY_FILE]);
+  });
+
+  it("writes nothing, and tells no tab, where a key is kept already and the rules answer it", async () => {
+    const { records, kept, notices } = setup({
+      moduleSays: (call) => (call === "closes_key_create" ? { ok: { answer: { id: "0f1e2d3c4b5a6978", key: "22".repeat(32) } } } : null),
+    });
+    await expect(records.run("closes_key_create", { offered: {} })).resolves.toEqual({ id: "0f1e2d3c4b5a6978", key: "22".repeat(32) });
+    expect(kept.has(CLOSES_KEY_FILE)).toBe(false);
     expect(notices).toEqual([]);
   });
 });

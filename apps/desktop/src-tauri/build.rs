@@ -36,6 +36,8 @@ fn main() {
             "commitments_save",
             "closes",
             "closes_save",
+            "closes_key",
+            "closes_key_create",
             "economic_project",
             "update_check",
             "update_install",

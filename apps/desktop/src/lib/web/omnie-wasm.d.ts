@@ -20,6 +20,8 @@ declare module "#omnie-wasm" {
   export function commitments_save(file: string | undefined, save: string): string;
   export function closes(file: string | undefined): string;
   export function closes_save(file: string | undefined, save: string, now: bigint): string;
+  export function closes_key(file: string | undefined): string;
+  export function closes_key_create(file: string | undefined, offered: string): string;
   /** The `.xlsx` file's bytes for a `Book` as JSON; throws a string, the desktop's code, where it can't be written. */
   export function write_workbook(bookJson: string): Uint8Array;
   /** e-conomic in the web build (W5b, crates/omnie-wasm live.rs): each takes and answers JSON. */

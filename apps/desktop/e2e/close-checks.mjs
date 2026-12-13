@@ -57,11 +57,11 @@ const economicAnswer = (to, late = false) => ({
 
 /** The list, with a backend that keeps the closes as closes.rs does: a save names the revision it was made from and is refused
  * where the file has moved on, a close of a month that has one must restate its newest, and nothing kept is changed. */
-async function open(lang = "da", start = { revision: 0, closes: [] }) {
+async function open(lang = "da", start = { revision: 0, closes: [] }, key = null) {
   const pg = await browser.newPage({ viewport: { width: 1440, height: 900 } });
   pg.on("pageerror", (e) => errors.push(String(e)));
   await pg.addInitScript(
-    ([pf, s, a, l, kept, normal, late]) => {
+    ([pf, s, a, l, kept, normal, late, fingerprintKey]) => {
       localStorage.setItem("omnie.lang", l);
       localStorage.setItem("omnie.place", "projects");
       localStorage.removeItem("omnie.filter");
@@ -69,7 +69,17 @@ async function open(lang = "da", start = { revision: 0, closes: [] }) {
       window.__saves = [];
       window.__asks = [];
       window.__late = false;
+      // The fingerprints' key, as closes.rs keeps it apart from the closes: none until a close makes one, never replaced.
+      window.__key = fingerprintKey;
       const answers = {
+        closes_key: () => {
+          if (!window.__key) throw "closes-key-missing";
+          return structuredClone(window.__key);
+        },
+        closes_key_create: (args) => {
+          window.__key ??= structuredClone(args.offered);
+          return structuredClone(window.__key);
+        },
         portfolio: () => pf,
         settings: () => s,
         ai_settings: () => a,
@@ -96,7 +106,7 @@ async function open(lang = "da", start = { revision: 0, closes: [] }) {
         transformCallback: () => 0,
       };
     },
-    [portfolio, settings, ai, lang, start, economicAnswer("2000-01-01"), economicAnswer("2000-01-01", true)],
+    [portfolio, settings, ai, lang, start, economicAnswer("2000-01-01"), economicAnswer("2000-01-01", true), key],
   );
   await pg.goto(process.argv[2]);
   await pg.locator("table.list-table tbody tr").first().waitFor();
@@ -124,6 +134,7 @@ const noteOn = async (pg, number) =>
   ).replace(/^: \| /, "");
 
 let firstClose = null;
+let fingerprintKey = null;
 {
   const pg = await open();
   const button = pg.getByRole("button", { name: "Afslut måned", exact: true });
@@ -218,10 +229,19 @@ let firstClose = null;
     p039?.expectedCost.missing === "economic-figure" && p039.expectedResult.missing === "economic-figure",
     JSON.stringify(p039?.expectedCost),
   );
+  fingerprintKey = await pg.evaluate(() => window.__key);
   check(
-    "from e-conomic, a fingerprint of 64 hex characters and a count, and nothing for a project that isn't paired",
-    /^[0-9a-f]{64}$/.test(p038?.economic?.fingerprint?.sha256 ?? "") && p038.economic.fingerprint.count === 5 && p044?.economic === null,
+    "from e-conomic, a keyed fingerprint: its scheme, the key's id, a MAC and a count, and nothing for a project that isn't paired",
+    p038?.economic?.fingerprint?.scheme === "hmac-sha256/1" &&
+      p038.economic.fingerprint.key === fingerprintKey?.id &&
+      /^[0-9a-f]{64}$/.test(p038.economic.fingerprint.mac ?? "") &&
+      p038.economic.fingerprint.count === 5 &&
+      p044?.economic === null,
     JSON.stringify(p038?.economic),
+  );
+  check(
+    "the key was made once, on this computer, and is never in the close",
+    /^[0-9a-f]{64}$/.test(fingerprintKey?.key ?? "") && !JSON.stringify(firstClose).includes(fingerprintKey.key),
   );
   const text = JSON.stringify(firstClose);
   check(
@@ -282,7 +302,7 @@ earlier.projects = earlier.projects.filter((p) => p.key !== "plan:041");
 const start = { revision: 1, closes: [{ ...earlier, madeAt: "2026-12-01T08:00:00Z" }] };
 
 {
-  const pg = await open("da", start);
+  const pg = await open("da", start, fingerprintKey);
   const note = await noteOn(pg, "038");
   check(
     "the list marks a project worse than at the last close, by how much and since which close",
@@ -372,9 +392,58 @@ const start = { revision: 1, closes: [{ ...earlier, madeAt: "2026-12-01T08:00:00
   await pg.close();
 }
 
+// Without the key the close's fingerprints were made with (a new computer, a cleared keychain), and for a fingerprint made before
+// they were keyed: it can't be compared, said so, and never "changed".
+{
+  const pg = await open("da", start, null);
+  await toProject(pg, "038");
+  const section = pg.locator(".since-close");
+  await section.getByRole("button", { name: "Sammenlign med e-conomic" }).click();
+  await section.locator(".fingerprint-no-key").waitFor({ timeout: 15_000 });
+  const said = flat(await section.locator(".since-close-said").innerText());
+  check(
+    "with no key on this computer: kan ikke sammenlignes, nøglen findes ikke, never ændret",
+    said === "Fingerprintet kan ikke sammenlignes: nøglen til fingerprintet findes ikke på denne computer." && !said.includes("ændret"),
+    said,
+  );
+  check("and e-conomic isn't read for nothing", (await pg.evaluate(() => window.__asks.length)) === 0);
+  check("nor is a key made by looking", (await pg.evaluate(() => window.__key)) === null);
+  await pg.close();
+}
+{
+  const other = { id: "0f1e2d3c4b5a6978", key: "22".repeat(32) };
+  const pg = await open("en", start, other);
+  await toProject(pg, "038");
+  const section = pg.locator(".since-close");
+  await section.getByRole("button", { name: "Compare with e-conomic" }).click();
+  await section.locator(".fingerprint-no-key").waitFor({ timeout: 15_000 });
+  check(
+    "with another key, in English: can't be compared",
+    flat(await section.locator(".since-close-said").innerText()) ===
+      "The fingerprint can't be compared: the key to the fingerprint isn't on this computer.",
+  );
+  await pg.close();
+}
+{
+  const plain = structuredClone(start);
+  const p = plain.closes[0].projects.find((x) => x.key === "plan:038");
+  p.economic = { fingerprint: { sha256: "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08", count: 5 } };
+  const pg = await open("da", plain, fingerprintKey);
+  await toProject(pg, "038");
+  const section = pg.locator(".since-close");
+  check(
+    "a fingerprint made before they were keyed can't be compared either, and isn't offered",
+    flat(await section.locator(".since-close-economic").innerText()) ===
+      "Fingerprintet kan ikke sammenlignes: nøglen til fingerprintet findes ikke på denne computer." &&
+      (await section.getByRole("button", { name: "Sammenlign med e-conomic" }).count()) === 0,
+    flat(await section.locator(".since-close-economic").innerText()),
+  );
+  await pg.close();
+}
+
 // English.
 {
-  const pg = await open("en", start);
+  const pg = await open("en", start, fingerprintKey);
   check(
     "in English the list says it too",
     (await noteOn(pg, "038")) === "DKK 10,000.00 worse than at the November 2026 close",

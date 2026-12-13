@@ -7,7 +7,7 @@
 // and kept in OPFS, and that is all.
 
 import type { AtomicFiles } from "./atomic.ts";
-import { CLOSES_FILE, COMMITMENTS_FILE, CREW_FILE, EDITS_FILE, PHASES_FILE } from "./layout.ts";
+import { CLOSES_FILE, CLOSES_KEY_FILE, COMMITMENTS_FILE, CREW_FILE, EDITS_FILE, PHASES_FILE } from "./layout.ts";
 import type { RecordsAnswer, RecordsGlue } from "./reader.ts";
 
 type Use = (glue: RecordsGlue) => string;
@@ -38,6 +38,14 @@ export const COMMITMENTS: Kind = {
   maxBytes: 4 * MIB,
 };
 export const CLOSES: Kind = { file: CLOSES_FILE, unreadable: "closes-unreadable", notSaved: "closes-not-saved", maxBytes: 16 * MIB };
+/** The closes' fingerprint key (closes.rs `FingerprintKey`): its own file beside closes.json, never in it, as on a desktop with no
+ * keychain. */
+export const CLOSES_KEY: Kind = {
+  file: CLOSES_KEY_FILE,
+  unreadable: "closes-key-unreadable",
+  notSaved: "closes-not-saved",
+  maxBytes: 1024,
+};
 
 /** The commands, as `api` in ipc.ts calls them (the desktop's names, arguments and answers). A read has no change. */
 const COMMANDS: Readonly<
@@ -97,6 +105,15 @@ const COMMANDS: Readonly<
     },
   },
   closes: { kind: CLOSES, run: (file) => (g) => g.closes(file) },
+  closes_key: { kind: CLOSES_KEY, run: (file) => (g) => g.closes_key(file) },
+  closes_key_create: {
+    kind: CLOSES_KEY,
+    run: (file, args) => {
+      // The key the page made from its own random bytes: kept only where none is kept yet.
+      const offered = JSON.stringify(args.offered);
+      return (g) => g.closes_key_create(file, offered);
+    },
+  },
   closes_save: {
     kind: CLOSES,
     run: (file, args, now) => {
@@ -119,7 +136,10 @@ const CHANGES = new Set([
   "crew_save",
   "commitments_save",
   "closes_save",
+  "closes_key_create",
 ]);
+/** The changes that may answer with nothing to write: a key offered where one is kept already, which stays and is the answer. */
+const KEEPS = new Set(["closes_key_create"]);
 
 /** What the records need of the worker: the person's files, the module, the Web Locks, the other tabs and the clock. */
 export interface RecordsPorts {
@@ -187,6 +207,7 @@ export class LocalRecords {
     if (!entry || !Object.hasOwn(COMMANDS, command)) throw "not-in-web";
     const { kind } = entry;
     const changes = CHANGES.has(command);
+    let wrote = false;
     const answered = await this.#ports.locked(
       kind.file,
       async () => {
@@ -204,13 +225,14 @@ export class LocalRecords {
           if (args.base !== (await revisionOf(text))) throw "crew-changed";
         }
         // A read has no file to write; a change does, and nothing is kept for one that didn't answer.
-        if (changes) {
+        if (changes && !(KEEPS.has(command) && file === undefined)) {
           if (typeof file !== "string") throw "unexpected";
           try {
             await this.#ports.files.write(kind.file, new TextEncoder().encode(file));
           } catch (error) {
             throw isQuota(error) ? "storage-full" : kind.notSaved;
           }
+          wrote = true;
         }
         if (kind !== CREW) return value;
         // The crew plan carries the revision of the file it is (the page sends it back with a save).
@@ -218,7 +240,7 @@ export class LocalRecords {
       },
       changes ? "exclusive" : "shared",
     );
-    if (changes) this.#ports.changed(kind.file);
+    if (wrote) this.#ports.changed(kind.file);
     return answered;
   }
 }
