@@ -140,12 +140,21 @@ export async function startRecovery(ctx: Ctx, orgId: string): Promise<Response> 
     .bind(orgId, email)
     .first<{ id: string }>();
   if (member) {
-    await env.DB.prepare(
+    // One open recovery per person per starting organization (W3c), in one statement so two starts at once make one. Another
+    // organization's open recovery doesn't count, so no organization can hold this one's, and the answer says nothing about the
+    // person's other memberships.
+    const made = await env.DB.prepare(
       `INSERT INTO invitations (id, token_hash, purpose, org_id, email, user_id, invited_by, created_at, expires_at)
-       VALUES (?1, ?2, 'recovery', ?3, ?4, ?5, ?6, ?7, ?8)`,
+       SELECT ?1, ?2, 'recovery', ?3, ?4, ?5, ?6, ?7, ?8
+        WHERE NOT EXISTS (SELECT 1 FROM invitations WHERE purpose = 'recovery' AND org_id = ?3 AND user_id = ?5
+                             AND used_at IS NULL AND voided_at IS NULL AND expires_at > ?7)`,
     )
       .bind(crypto.randomUUID(), await sha256Hex(token), orgId, email, member.id, session?.userId ?? null, now, expiresAt)
       .run();
+    if (made.meta.changes !== 1) {
+      log(deps, "recovery_start", { user: member.id, org: orgId, result: "refused", ip: ctx.ip });
+      return json({ error: "recovery_open" }, 409);
+    }
   }
   log(deps, "recovery_start", { user: member?.id, org: orgId, result: member ? "ok" : "noop", ip: ctx.ip });
   return json({ link: linkFor(ctx, token), email, expiresAt }, 201);

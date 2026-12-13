@@ -121,9 +121,17 @@ if (!operatorCase) {
 const live =
   query<{ n: number }>(
     `SELECT count(*) AS n FROM invitations
-    WHERE purpose = 'recovery' AND by_operator = 1 AND user_id = ${sql(person.id)} AND used_at IS NULL AND expires_at > ${Date.now()}`,
+    WHERE purpose = 'recovery' AND by_operator = 1 AND user_id = ${sql(person.id)} AND used_at IS NULL AND voided_at IS NULL
+      AND expires_at > ${Date.now()}`,
   )[0]?.n ?? 0;
 if (live > 0) fail("An operator recovery for this person is still usable: nothing was made. Let it expire (24 hours) first.", 1);
+// A refusal recorded in the portal stands for the operator too (W3c): none for this person in the last 72 hours.
+const refused =
+  query<{ n: number }>(
+    `SELECT count(*) AS n FROM recovery_consents c JOIN invitations i ON i.id = c.invitation_id
+    WHERE i.user_id = ${sql(person.id)} AND c.decision = 'refuse' AND c.decided_at > ${Date.now() - 72 * 60 * 60 * 1000}`,
+  )[0]?.n ?? 0;
+if (refused > 0) fail("An organization refused a recovery of this person in the last 72 hours: nothing was made.", 1);
 if (!values.confirm) {
   console.log("Nothing made. Run again with --confirm once every check of the procedure is done.");
   process.exit(0);

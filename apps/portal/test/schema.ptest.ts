@@ -30,6 +30,7 @@ describe("the migration", () => {
         "organizations",
         "passkey_credentials",
         "portal_flags",
+        "recovery_consents",
         "rate_limits",
         "sessions",
         "users",
@@ -43,6 +44,7 @@ describe("the migration", () => {
       "0004_oidc_display_name.sql",
       "0005_portal_flags.sql",
       "0006_operator_recovery.sql",
+      "0007_recovery_consents.sql",
     ]);
   });
 
