@@ -11,7 +11,7 @@ import { Skeleton } from "../components/ui/skeleton.tsx";
 import { Amount, BudgetBar, ExportButton, fromSources, Kpi, StatusBadge, TAG, usedPercent } from "../components.tsx";
 import { Icon, type IconName } from "../icons.tsx";
 import { adjustedCount } from "../lib/adjust.ts";
-import { forecast } from "../lib/forecast.ts";
+import { expectedLoss } from "../lib/forecast.ts";
 import { capabilities, type Figure, type FileCode, type Portfolio, type ProjectRow, type Status, type Totals } from "../lib/ipc.ts";
 import { followLens } from "../lib/lens.ts";
 import { currentPhase, inPhaseFilter, PHASE_FILTERS, type PhaseFilter, phaseCounts } from "../lib/phases.ts";
@@ -469,9 +469,8 @@ export function ProjectsView({
   const losses = useMemo(() => {
     const out = new Map<string, string>();
     for (const p of projects) {
-      if (!p.plan) continue;
-      const result = forecast(p.plan, p.costToDate).result;
-      if (result.state === "known" && result.amount.startsWith("-")) out.set(p.key, result.amount.slice(1));
+      const loss = expectedLoss(p.plan, p.costToDate);
+      if (loss !== null) out.set(p.key, loss);
     }
     return out;
   }, [projects]);

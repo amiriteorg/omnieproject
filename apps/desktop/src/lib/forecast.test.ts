@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { costRowId, forecast, overruns } from "./forecast.ts";
+import { costRowId, expectedLoss, forecast, overruns } from "./forecast.ts";
 import type { CostFigures, CostGroup, CostLine, Figure, Finances, PaymentItem, Plan, SheetValue } from "./ipc.ts";
 
 // Invented lines only.
@@ -65,6 +65,37 @@ function plan(revenue: string | null, groups: CostGroup[], more: Partial<Finance
 }
 
 const economic = (amount: string): Figure => ({ state: "known", amount, source: "economic" });
+
+describe("expectedLoss", () => {
+  // A blank total row: nothing to compare the lines with, so amounts finer than the test's cents can be used.
+  const ending = (revenue: string | null, budget: SheetValue) =>
+    plan(revenue, [group(line("A", budget, blank))], { total: figures(blank, blank) });
+
+  it("is the loss, as a positive amount, where the forecast ends below nothing", () => {
+    expect(expectedLoss(ending("100", a("150.5")))).toBe("50.5");
+  });
+
+  it("is nothing for a result of nothing or more", () => {
+    expect(expectedLoss(ending("100", a("100")))).toBeNull();
+    expect(expectedLoss(ending("100", a("40")))).toBeNull();
+  });
+
+  it("is nothing for a loss under half an øre, which would read 0,00, and half an øre is one (0,01)", () => {
+    expect(expectedLoss(ending("100", a("100.001")))).toBeNull();
+    expect(expectedLoss(ending("100", a("100.004999999999")))).toBeNull();
+    expect(expectedLoss(ending("100", a("100.005")))).toBe("0.005");
+  });
+
+  it("is nothing where the forecast can't be worked out", () => {
+    expect(expectedLoss(null)).toBeNull();
+    expect(expectedLoss(ending(null, a("150")))).toBeNull();
+    expect(expectedLoss(plan("100", [group(line("A", a("150"), error))]))).toBeNull();
+  });
+
+  it("follows what e-conomic has booked, as the page does", () => {
+    expect(expectedLoss(ending("100", a("90")), economic("130"))).toBe("30");
+  });
+});
 
 describe("forecast", () => {
   it("ends each line at its budget, or where it stands if that is more", () => {
