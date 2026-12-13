@@ -111,6 +111,8 @@ export const desktopDa: DesktopUi = {
     from: "{count} fra {source}",
     attention: "heraf {count} kræver handling",
     attentionOne: "heraf 1 kræver handling",
+    overruns: "heraf {count} over budget med i alt {amount}",
+    overrunOne: "heraf 1 over budget med {amount}",
     figures: "Porteføljens nøgletal",
   },
   filter: {

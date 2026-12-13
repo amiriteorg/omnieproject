@@ -1,4 +1,4 @@
-import { type DesktopUi, fill, formatAmount, formatPercent, type Lang } from "@omnie/localization";
+import { type DesktopUi, fill, formatAmount, formatMoney, formatPercent, type Lang } from "@omnie/localization";
 import { Suspense, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { Loaded } from "../app.tsx";
 import { LoadBoundary } from "../components/load-boundary.tsx";
@@ -14,9 +14,10 @@ import { adjustedCount } from "../lib/adjust.ts";
 import { capabilities, type Figure, type FileCode, type Portfolio, type ProjectRow, type Status, type Totals } from "../lib/ipc.ts";
 import { followLens } from "../lib/lens.ts";
 import { currentPhase, inPhaseFilter, PHASE_FILTERS, type PhaseFilter, phaseCounts } from "../lib/phases.ts";
+import { decimal } from "../lib/portfolio-months.ts";
 import { problemText } from "../lib/problems.ts";
 import { recall, remember } from "../lib/remember.ts";
-import { nextSort, parseSort, type Sort, type SortKey, sortRows } from "../lib/sort.ts";
+import { nextSort, parseSort, type Sort, type SortKey, scaled, sortRows } from "../lib/sort.ts";
 import { awaitsSignature, portfolioUnsignedNote } from "../lib/unsigned.ts";
 import { cn } from "../lib/utils.ts";
 import { OtherProjectNote } from "./budget-edit.tsx";
@@ -226,6 +227,22 @@ function PortfolioFigures({ t, lang, totals, rows }: { t: DesktopUi; lang: Lang;
   // The same projects the totals count: cost to date only where the budget is known too.
   const budgeted = rows.filter((r) => r.costToDate.state === "known" && r.costBudget.state === "known");
   const used = usedPercent(totals.costToDate, totals.costBudget);
+  // The remaining budget adds up projects under budget and over it, so a total left can hide projects that are over: said under
+  // it, how many and by how much in all, exactly (the critique of 2026-12-13).
+  const overruns = budgeted.flatMap((r) => {
+    const left = r.budgetLeft.state === "known" ? scaled(r.budgetLeft.amount) : null;
+    return left !== null && left < 0n ? [-left] : [];
+  });
+  const overBy = overruns.reduce((sum, u) => sum + u, 0n);
+  const overNote =
+    overruns.length === 0
+      ? []
+      : [
+          fill(overruns.length === 1 ? t.kpi.overrunOne : t.kpi.overruns, {
+            count: overruns.length,
+            amount: formatMoney(lang, decimal(overBy), "DKK"),
+          }),
+        ];
   return (
     <KpiStrip label={t.kpi.figures}>
       <Kpi
@@ -266,7 +283,7 @@ function PortfolioFigures({ t, lang, totals, rows }: { t: DesktopUi; lang: Lang;
         label={t.columns.budgetLeft}
         overLabel={t.project.overBudgetBy}
         figure={totals.budgetLeft}
-        notes={[covers(totals.budgetCounted, budgeted), t.project.budgetLeftIs, ...editedNote(t, budgeted)]}
+        notes={[covers(totals.budgetCounted, budgeted), ...overNote, t.project.budgetLeftIs, ...editedNote(t, budgeted)]}
       />
       <Kpi
         t={t}
@@ -775,13 +792,16 @@ export function ProjectsView({
                           <Amount t={t} lang={lang} figure={p.invoiced} expected="economic" />
                         </td>
                         <td className="status-cell whitespace-normal px-3 py-3 align-middle [&_.status]:whitespace-normal">
-                          <StatusBadge
-                            t={t}
-                            status={p.status}
-                            title={
-                              p.status === "needs-attention" && p.plan?.problems[0] ? problemText(lang, p.plan.problems[0]) : undefined
-                            }
-                          />
+                          <StatusBadge t={t} status={p.status} />
+                          {/* What needs fixing, in words under the status, so it is seen at a glance and read by a screen reader
+                              with the row, not only in a hover title a keyboard never reaches (the critique of 2026-12-13). */}
+                          {p.status === "needs-attention" && p.plan?.problems[0] ? (
+                            <span className="status-reason mt-[5px] block text-[12px] text-ink-3 leading-[1.3] hyphens-auto [overflow-wrap:anywhere]">
+                              {/* A separator for a screen reader, which otherwise runs the status into the reason. */}
+                              <span className="sr-only">{":\u00a0"}</span>
+                              {problemText(lang, p.plan.problems[0])}
+                            </span>
+                          ) : null}
                           {/* Where the work area has no room for the phase's column, the phase under the status. */}
                           {phasing.ready || phasing.problem ? (
                             <span className={cn("phase-under mt-[5px] text-[12px] hyphens-auto [overflow-wrap:anywhere]", PHASE_UNDER)}>
