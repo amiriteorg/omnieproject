@@ -42,10 +42,12 @@ if (!/^[A-Za-z0-9_.:-]{3,64}$/.test(reference)) {
 let origin = "";
 try {
   const url = new URL(values.origin ?? "");
-  if (url.protocol !== "https:" || url.username || url.password) throw new Error();
+  // The portal's own origin only: production's, or localhost for local use. A link on any other host would hand the token over.
+  const known = url.origin === "https://app.omnie.dk" || url.hostname === "localhost";
+  if (url.protocol !== "https:" || url.username || url.password || !known) throw new Error();
   origin = url.origin;
 } catch {
-  fail("--origin must be the portal's own https origin (https://app.omnie.dk in production).");
+  fail("--origin must be the portal's own https origin: https://app.omnie.dk, or https://localhost:<port> locally.");
 }
 const sql = (text: string): string => `'${text.replaceAll("'", "''")}'`;
 
@@ -115,6 +117,13 @@ if (!operatorCase) {
     1,
   );
 }
+// One live operator recovery per person at a time: an earlier one still usable is used, or left to expire, first.
+const live =
+  query<{ n: number }>(
+    `SELECT count(*) AS n FROM invitations
+    WHERE purpose = 'recovery' AND by_operator = 1 AND user_id = ${sql(person.id)} AND used_at IS NULL AND expires_at > ${Date.now()}`,
+  )[0]?.n ?? 0;
+if (live > 0) fail("An operator recovery for this person is still usable: nothing was made. Let it expire (24 hours) first.", 1);
 if (!values.confirm) {
   console.log("Nothing made. Run again with --confirm once every check of the procedure is done.");
   process.exit(0);

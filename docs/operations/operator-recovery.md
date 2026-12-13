@@ -45,6 +45,8 @@ bun apps/portal/scripts/operator-recovery.ts --org <organization id> --email <me
   makes nothing. Check it against step 3: every organization listed confirms.
 - **Then with `--confirm`:** it makes the recovery, only for one member of that organization with that address who isn't
   suspended there, and only in the two cases above. It lives 24 hours, and the link is printed once with the invitation's ID.
+  There is one at a time per person: while one is still usable, the script makes no other. The link is made only on the
+  portal's own origin (`https://app.omnie.dk`, or `https://localhost` locally).
 - **The link** goes to the person directly, on the channel confirmed in step 2. It is never sent to whoever asked, if that
   wasn't the person.
 - **The database** keeps only the token's SHA-256. The invitation row says it was the operator's and names the case
