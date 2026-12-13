@@ -9,10 +9,9 @@ import { ai, p, settings } from "./tl-data.mjs";
 const RUNS = 10;
 const SIZES = [50, 500];
 
-/** The portfolio with `n` projects: the invented ones that have a sheet, copied with their own number, name and key, and
- * their months shifted so the bars spread over the years. */
-function portfolioOf(n) {
-  const sheets = p.projects.filter((r) => r.plan);
+/** The portfolio with `n` projects: copies of `sheets` (invented projects that have a sheet), each with its own number, name
+ * and key. */
+function portfolioOf(n, sheets) {
   const projects = Array.from({ length: n }, (_, i) => {
     const r = structuredClone(sheets[i % sheets.length]);
     const number = String(1000 + i);
@@ -31,18 +30,37 @@ const quantile = (values, q) => {
 };
 
 const browser = await launch();
-const lines = [];
-for (const n of SIZES) {
+
+/** A page showing `portfolio`, on Projekter. */
+async function pageWith(portfolio) {
   const pg = await browser.newPage({ viewport: { width: 1440, height: 900 } });
   await pg.addInitScript(
     ([pf, s, a]) => {
       const answers = { portfolio: () => pf, settings: () => s, ai_settings: () => a };
       window.__TAURI_INTERNALS__ = { invoke: async (cmd) => (answers[cmd] ? answers[cmd]() : null), transformCallback: () => 0 };
     },
-    [portfolioOf(n), settings, ai],
+    [portfolio, settings, ai],
   );
   await pg.goto(process.argv[2]);
   await pg.getByRole("heading", { name: "Projekter", level: 1 }).waitFor();
+  return pg;
+}
+
+// Only sheets the Tidslinje gives a row are copied (one invented sheet's months can't be read, on purpose), so `n` projects
+// are `n` rows. Found by showing each sheet once.
+const withSheet = p.projects.filter((r) => r.plan);
+const probe = await pageWith({ ...p, projects: withSheet });
+await probe.locator(".places").getByRole("button", { name: "Tidslinje" }).click();
+await probe.locator(".tl-row").first().waitFor();
+await probe.waitForTimeout(1000);
+const shown = new Set((await probe.locator(".tl-row").allInnerTexts()).map((t) => t.trim().split(/\s/)[0]));
+await probe.close();
+const sheets = withSheet.filter((r) => shown.has(r.number));
+if (sheets.length === 0) throw new Error("the Tidslinje showed none of the invented sheets");
+
+const lines = [];
+for (const n of SIZES) {
+  const pg = await pageWith(portfolioOf(n, sheets));
   const renders = [];
   for (let run = 0; run < RUNS; run++) {
     await pg.locator(".places").getByRole("button", { name: "Projekter" }).click();
@@ -53,9 +71,10 @@ for (const n of SIZES) {
     await pg.locator(".places").getByRole("button", { name: "Tidslinje" }).click();
     const ms = await pg.evaluate(
       (count) =>
-        new Promise((resolve) => {
+        new Promise((resolve, reject) => {
           const check = () => {
-            if (document.querySelectorAll(".tl-row").length >= count) {
+            if (performance.now() - window.__t0 > 30_000) reject(new Error(`fewer than ${count} rows after 30 s`));
+            else if (document.querySelectorAll(".tl-row").length >= count) {
               // The frame the rows are painted in, not only added.
               requestAnimationFrame(() => resolve(performance.now() - window.__t0));
             } else requestAnimationFrame(check);

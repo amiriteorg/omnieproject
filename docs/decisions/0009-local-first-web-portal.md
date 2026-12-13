@@ -361,6 +361,13 @@ W3 (`apps/portal`) is built and runs locally with Wrangler and D1 in local mode;
 3. The recovery of an account that has other organizations needs those organizations' consent, because it revokes the account's sessions
    and passkeys in all of them.
 
+### W6 status
+
+Measured on 2026-12-13 (`docs/measurements/w6-tidslinje-dom.md`): the DOM Tidslinje scrolls at the frame rate (p95 17–18 ms at
+60 Hz in Chromium at 50 and 500 projects), so no renderer can be 20% better there, and the WebGPU renderer stays out. First render
+at 500 projects (p50 588 ms in Chromium, 644 ms in WebKit) is spent largely on the rows, which stay DOM either way; virtualizing
+them, as "Lists" above already requires past 200 rows, is the next step for it.
+
 ## Consequences
 
 - There is one UI to perfect: work on the desktop app's feel reaches the web version for free.
