@@ -457,7 +457,7 @@ describe("the monthly closes", () => {
 });
 
 describe("the closes' fingerprint key", () => {
-  it("is kept in its own file, never closes.json, under that file's lock, and the other tabs told", async () => {
+  it("is kept in its own file, never a year's closes, under that file's lock, and the other tabs told", async () => {
     const offered = { id: "a1b2c3d4e5f60718", key: "11".repeat(32) };
     // The rules keep the one offered where none is kept: the file to write, and the key.
     const { records, kept, calls, locks, notices } = setup({

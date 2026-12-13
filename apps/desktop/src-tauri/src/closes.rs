@@ -7,7 +7,7 @@
 //! not to an AI model, not to e-conomic or Omnie Connect, and not over MCP. A test holds that the modules which send
 //! things never name it.
 //!
-//! The fingerprints' key (`omnie_local::closes::FingerprintKey`, ADR-0002 decision 6) is kept apart from closes.json, and
+//! The fingerprints' key (`omnie_local::closes::FingerprintKey`, ADR-0002 decision 6) is kept apart from the closes' files, and
 //! never in it: in the operating system's keychain on macOS and Windows, through `keyring-core` itself (the store the AI
 //! provider keys use, not omnie-ai's helper, which serves provider keys and is a crate that sends). On Linux the store is the
 //! kernel's keyutils, which forgets at a reboot, and every fingerprint made before would no longer compare: there, and where

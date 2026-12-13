@@ -188,7 +188,7 @@ impl Fingerprint {
 /// The key fingerprints are made with: 32 random bytes made on this computer the first time a close needs one, and an id that
 /// names it in each fingerprint (random too, never derived from the key). Kept apart from the closes: on the desktop in the
 /// operating system's keychain, or where there is none in its own file ([`KEY_FILE`]); in the web build in its own file in
-/// OPFS. Never in closes.json, never sent anywhere. Its `Debug` output hides the key.
+/// OPFS. Never in the closes' files, never sent anywhere. Its `Debug` output hides the key.
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct FingerprintKey {
@@ -207,7 +207,7 @@ impl std::fmt::Debug for FingerprintKey {
     }
 }
 
-/// The key's own file, beside closes.json but never in it.
+/// The key's own file, beside the closes' files but never in them.
 pub const KEY_FILE: &str = "closes.key";
 /// The key's file is never read if larger than this.
 pub const KEY_MAX_BYTES: u64 = 1024;

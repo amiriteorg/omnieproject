@@ -91,7 +91,7 @@ export const desktopDa: DesktopUi = {
       "commitments-changed": "Disponeringerne er ændret i et andet vindue. De er hentet igen: prøv igen.",
       "commitments-busy": "En anden ændring af disponeringerne gemmes stadig. Prøv igen om et øjeblik.",
       "closes-unreadable":
-        "Filen med månedsafslutninger kan ikke læses, så intet er gemt, og den er ladt som den er. Flyt closes.json ud af appens indstillingsmappe for at begynde forfra.",
+        "En fil med månedsafslutninger (closes-<år>.json) kan ikke læses, så intet er gemt, og den er ladt som den er. Flyt den ud af appens indstillingsmappe for at begynde forfra med det år.",
       "closes-too-many": "Der er for mange månedsafslutninger til at gemme flere.",
       "closes-not-saved": "Afslutningen kunne ikke gemmes. Tjek at der er plads på disken, og prøv igen.",
       "closes-changed": "Månedsafslutningerne er ændret i et andet vindue. De er hentet igen: prøv igen.",
@@ -116,7 +116,7 @@ export const desktopDa: DesktopUi = {
       "commitments-unreadable":
         "Filen med disponeringer kan ikke læses, så intet er gemt, og den er ladt som den er. Den ligger i browserens lager for Omnie som commitments.json.",
       "closes-unreadable":
-        "Filen med månedsafslutninger kan ikke læses, så intet er gemt, og den er ladt som den er. Den ligger i browserens lager for Omnie som closes.json.",
+        "En fil med månedsafslutninger kan ikke læses, så intet er gemt, og den er ladt som den er. Den ligger i browserens lager for Omnie som closes-<år>.json.",
       "closes-key-unreadable":
         "Nøglen til fingerprintet kan ikke læses, så den er ladt, som den er. Den ligger i browserens lager for Omnie som closes.key.",
     },

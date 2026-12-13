@@ -208,7 +208,7 @@ pub fn closes_save_json(file: Option<&str>, save_json: &str, now: u64) -> String
     })())
 }
 
-/// `closes_key`: the key fingerprints are made with, from its own file's text (`closes.key`, never closes.json): `closes-key-missing`
+/// `closes_key`: the key fingerprints are made with, from its own file's text (`closes.key`, never a year's closes): `closes-key-missing`
 /// where there is none yet, `closes-key-unreadable` where the file isn't one (left as it is).
 pub fn closes_key_json(file: Option<&str>) -> String {
     reply(

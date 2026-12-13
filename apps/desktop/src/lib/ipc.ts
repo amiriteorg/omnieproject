@@ -538,7 +538,7 @@ export interface Fingerprint {
   readonly count: number;
 }
 /** The key fingerprints are made with: 32 random bytes and an id, both lowercase hex, kept on this computer only (the keychain, or
- * its own file closes.key; in the web build its own file in OPFS), never in closes.json and never sent anywhere. */
+ * its own file closes.key; in the web build its own file in OPFS), never in the closes' files and never sent anywhere. */
 export interface FingerprintKey {
   readonly id: string;
   readonly key: string;

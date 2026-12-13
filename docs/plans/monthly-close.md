@@ -6,22 +6,30 @@ decisions. From e-conomic it keeps only a source fingerprint, never amounts, unt
 
 ## What the person does
 
-- **Closing a month:** Projekter → Afslut måned.
-  - The month is chosen in the dialog: the one just ended unless another is chosen; this month at the latest. A month still to
-    come is never offered, and closes.rs refuses one.
-  - The dialog says what is kept, that only a fingerprint is kept from e-conomic, and that a close can't be changed or deleted.
-  - e-conomic is then read for each paired project, one after another (the rate limit), from 2000-01-01 to the month's last day.
-    A user starting a close is the read's reason (ADR-0002 decision 4).
-- **Closing a month again** is a restatement. The dialog asks it in its own words. A new close is kept, linked to the one it
-  replaces (`restates`), and the earlier one stays unchanged. The newest close of a month is the one compared against.
+- **Closing a month:** Projekter → Afslut måned, on the line under the list's tabs.
+  - **Which months:** the month just ended (the default) or this month, no other. A close keeps the figures as they stand now,
+    so a month further back would keep today's figures under its name (the review of #50). A month still to come is refused
+    by closes.rs too.
+  - **The confirmation** says plainly that a close keeps the figures as they stand now, with today's date, under the month
+    chosen. It also says what is kept, that only a keyed fingerprint is kept from e-conomic, and that a close can't be changed
+    or deleted in Omnie. The web build adds that clearing your files on signing out removes the closes too.
+  - **When it is offered:** only once the budget edits and the commitments, which a close reads, are read, or known not to be
+    readable (then those figures are kept as missing, with why).
+  - **Reading e-conomic:** for each paired project, one after another (the rate limit), from 2000-01-01 to the month's last
+    day. A user starting a close is the read's reason (ADR-0002 decision 4).
+- **Closing a month again** is a restatement. The dialog asks it in its own words and says it keeps today's figures for the
+  month. A new close is kept, linked to the one it replaces (`restates`), and the earlier one stays unchanged. The newest close
+  of a month is the one compared against.
 - **On a project's page**, "Siden sidste månedsafslutning" compares the project against the last close, the newest close of
-  the latest month closed.
+  the latest month closed, and says when that close was made.
   - It shows the expected cost, contribution and ratio at the close, now, and the change.
   - The change in expected cost is split into what Omnie can attribute (see "The split" below).
+  - It says when the close was made with an older version of the calculation.
   - A project that wasn't in the close says so.
-  - "Sammenlign med e-conomic" reads e-conomic again for the closed months, recomputes the fingerprint, and says whether
-    e-conomic's figures for the period are unchanged or have changed since the close. When they have changed, it points to
-    closing the month again.
+  - "Sammenlign med e-conomic" reads e-conomic again for the closed months, recomputes the fingerprint by the close's own
+    calculation version, and says whether e-conomic's figures for the period are unchanged or have changed since the close.
+    When they have, it says that a new close of the month would keep the figures as they stand today. A result is shown only
+    for the close it was made against, so another tab's restatement never inherits it.
 - **On the list**, a project whose expected contribution is worse than at the last close says by how much, under its status.
   It sits beside the expected-loss note, and the sort is unchanged.
 
@@ -32,18 +40,21 @@ stored as 0 (FIN-011).
 
 | Kept | Where it comes from |
 |---|---|
-| key, number, status | the list |
+| key, number | the list |
 | expected cost, contribution, ratio | Hvor ender vi? (lib/forecast.ts), only where e-conomic's booked cost didn't set it |
-| budget in all and line by line, and the budget edits within it | the Budgetark and Omnie's budget edits |
+| budget in all, and the budget edits within it | the Budgetark and Omnie's budget edits |
+| each cost line's budget, by a 16-hex hash of the line's number and name | the Budgetark and Omnie's budget edits |
 | approved revenue | the Budgetark |
-| what is on order, in all and by line | Omnie's commitments |
-| e-conomic: a SHA-256 and a count, or why not read | computed from e-conomic's figures, which are then dropped |
+| what is on order, in all and by line (by the same hash) | Omnie's commitments |
+| e-conomic: a keyed fingerprint (scheme, key id, MAC, count), or why not read | computed from e-conomic's figures, which are then dropped |
 | when it was made, and the calculation version (`CALCULATION`, lib/closes.ts) | the clock; no person's name or email |
 
 Not kept:
 
 - e-conomic's cost to date, cost types, invoicing or invoice count, in any form that can be read back as an amount.
-- Project names.
+- The status. The list works it out from e-conomic's cost to date, and beside the budget kept it would bound that amount (the
+  review of #50). The list's marker uses the expected contribution, Omnie's own.
+- Project names and line names. Lines are named by a hash, which is all the split needs.
 - The sheet's own cost to date and months.
 
 **The forecast set by e-conomic.** Hvor ender vi? never ends below what e-conomic has booked. Where that floor sets the
@@ -52,25 +63,30 @@ forecast is worked out a second time without e-conomic's figure. Where the two d
 ratio are kept as missing, `economic-figure`. Where they agree, the stored cost tells only that e-conomic's booked cost is at
 most that figure.
 
+**Budget edits not read.** Where budget-edits.json can't be read, the budget, the edits and the forecast they go into are kept
+as missing with its code. They are never kept as the sheet's alone with the edits as 0.
+
 ## The fingerprint
 
 - **Input:** the project's e-conomic read from 2000-01-01 to the closed month's last day (`economic_project`, the read the
   project page's Fra e-conomic makes). That covers the closed month and every month before it, and nothing after.
   e-conomic's running totals to today, which change every month by design, are never fingerprinted.
 - **Values:**
-  - each cost type's amount, keyed by its number and never its name (a person may rename a type);
+  - each cost type's amount, keyed by its number and never its name (a person may rename a type), and left out where it is
+    0 (a posting and its reversal add nothing, so a source listing or not listing such a type never reads as a change);
   - the total;
   - net invoiced;
   - the invoice count.
 - **Normalizing:** each amount is written as an exact plain decimal, so "1200.50" and "1200.5" are one value. The cost lines
   are sorted.
-- **Hashing:** the JSON array `["omnie-close-fingerprint/1", period, currency, ...values]` is signed with HMAC-SHA256 (Web
-  Crypto) under this installation's key. The close keeps the scheme (`hmac-sha256/1`), the key's id, the MAC and how many
-  values went in.
+- **Signing:** the JSON array `["omnie-close-fingerprint/<version>", period, currency, ...values]`, with the close's own
+  calculation version, is signed with HMAC-SHA256 (Web Crypto) under this installation's key. The close keeps the scheme
+  (`hmac-sha256/1`), the key's id, the MAC and how many values went in.
 - **"Not read":** kept, with a reason, where e-conomic wasn't read in full:
   - the connection doesn't give both costs and invoicing (`economic-partial`);
   - the read failed (its code);
-  - the answer covered other days (`economic-period`).
+  - the answer covered other days (`economic-period`);
+  - the key couldn't be read or kept (`closes-key-unavailable`, `closes-key-unreadable`).
 - **Why not Connect's own fingerprint:** Connect's `cost-totals` answer carries one (entry count, highest entry number, hash).
   The page's read drops it today, and it covers costs only, not invoicing. Carrying it through `omnie-core`'s
   `project_figures` would make detection finer (an entry moved between cost types with the same totals). It is left for a
@@ -82,24 +98,37 @@ ADR-0002 decision 6 rules out. Under a secret key, trying amounts gets nowhere w
 the closes:
 
 - **The key:** 32 random bytes and a random 8-byte id, made on this computer the first time a close needs one, and never
-  replaced. It never goes into closes.json, and nothing sends it.
+  replaced. It never goes into the closes' files, and nothing sends it.
 - **Desktop:** the operating system's keychain on macOS and Windows (service `dk.omnie.project`, entry
   `closes-fingerprint-key`), through `keyring-core` itself, the store the AI provider keys use. It doesn't go through
   omnie-ai's helper, which serves provider keys and lives in a crate that sends. On Linux the store is the kernel's keyutils,
   which forgets at a reboot and would leave every earlier fingerprint uncomparable. So there, and where no keychain opens, the
   key is its own file, `closes.key`, beside the settings (mode 0600, through `write_private`). A locked or refused keychain
   makes no second key: the close keeps "not read" with `closes-key-unavailable`.
-- **Web build:** its own file in OPFS, `closes.key`, beside closes.json, by the same rules as the other records.
+- **Web build:** its own file in OPFS, `closes.key`, beside the closes' files, by the same rules as the other records.
 - **Comparing:** only a fingerprint with the scheme `hmac-sha256/1` under the key this computer has. With no key (a new
   computer, a cleared keychain), another key, or a plain fingerprint from before they were keyed, the page says "kan ikke
   sammenlignes: nøglen til fingerprintet findes ikke på denne computer", never "ændret".
+
+**Open questions about Connect** (asked by the review of #50). The contract (`packages/connect-client/src/contract.ts`) says
+only that a figure endpoint takes inclusive business dates of any length. Connect's code isn't in this repository, and the
+checkout at hand isn't it, so these can't be answered here:
+
+- What Connect does with an end date in the past, or in the future. Closing this month reads to its last day, which is still
+  to come.
+- Whether its invoice count honours the end date.
+- Whether it lists a cost type at 0 after a posting and its reversal. The fingerprint leaves such lines out, so the answer no
+  longer matters to it.
+
+A close of this month, made before the month ends, will read as changed later as the rest of the month is booked. That follows
+from keeping the figures as they stood when it was made.
 
 ## The split
 
 The change in expected cost is split in turn, each step worked out live on today's figures:
 
-1. **Budget revised:** the forecast now, less the same forecast with the line budgets as the close kept them. A line the
-   close didn't have counts at a budget of 0.
+1. **Budget revised:** the forecast now, less the same forecast with the line budgets as the close kept them (matched by the
+   line's hash). A line the close didn't have counts at a budget of 0.
 2. **Commitments changed:** less the same, also with what was on order at the close.
 3. **e-conomic and other:** the rest, from that to the close's own figure. It holds cost booked since, in e-conomic or in the
    sheet, and lines renamed or gone.
@@ -111,13 +140,18 @@ says it can't be. No e-conomic amount is shown on its own beyond what the page a
 
 Like the commitments and the crew plan, on this computer only:
 
-- **Desktop:** `closes.json` beside the settings, mode 0600 through `write_private`, and 16 MiB at most.
+- **One file per year** of the months closed, `closes-2026.json`, each by the same rules. A busy year, 200 projects of 60
+  lines closed and restated every month (24 closes), is 11.5 MB against a 16 MiB limit per file, and read back in under a
+  second (the test `a_busy_year_of_closes_fits_and_reads_back`). So no year fills up, and ten years are ten such files. The
+  app reads last year's file and this one's: the dialog offers only those months, and the last close is the newest in them.
+  Earlier years stay kept, unread until a view of the history needs them.
+- **Desktop:** the year files beside the settings, mode 0600 through `write_private`.
 - **Web build:** OPFS, by the same rules (`crates/omnie-local/src/closes.rs`, through `omnie-wasm`).
-- **The file only grows:**
-  - a save adds one close;
+- **A file only grows:**
+  - a save adds one close to its year's file;
   - a save made from an older revision is refused (`closes-changed`);
   - one that would change or drop a close kept is refused (`closes-immutable`);
   - a restatement must name the newest close of its month (`close-not-newest`).
 - **A corrupt file** is left untouched, and a banner says so.
 - **Never sent anywhere:** not to an AI or MCP, e-conomic, Omnie Connect or the portal. Tests hold that no other module, in
-  Rust or the webview, names the closes.
+  Rust or the webview, names the closes, their files, their key or the app state's fields that hold them.

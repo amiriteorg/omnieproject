@@ -52,7 +52,7 @@ const named = (file: string | null): string => {
   if (file === null) throw "invalid-request";
   return file;
 };
-/** The closes' fingerprint key (closes.rs `FingerprintKey`): its own file beside closes.json, never in it, as on a desktop with no
+/** The closes' fingerprint key (closes.rs `FingerprintKey`): its own file beside the closes' files, never in them, as on a desktop with no
  * keychain. */
 export const CLOSES_KEY: Kind = {
   file: CLOSES_KEY_FILE,

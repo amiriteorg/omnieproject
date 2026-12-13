@@ -94,7 +94,7 @@ const EN = {
       "commitments-changed": "The commitments were changed in another window. They have been fetched again: try again.",
       "commitments-busy": "Another change to the commitments is still being saved. Try again in a moment.",
       "closes-unreadable":
-        "The monthly closes' file can't be read, so nothing was saved and it is left as it is. Move closes.json out of the app's settings folder to start again.",
+        "A monthly closes' file (closes-<year>.json) can't be read, so nothing was saved and it is left as it is. Move it out of the app's settings folder to start that year again.",
       "closes-too-many": "There are too many monthly closes to keep another.",
       "closes-not-saved": "The close couldn't be saved. Check that the disk has room, then try again.",
       "closes-changed": "The monthly closes were changed in another window. They have been fetched again: try again.",
@@ -118,7 +118,7 @@ const EN = {
       "commitments-unreadable":
         "The commitments' file can't be read, so nothing was saved and it is left as it is. It is in this browser's storage for Omnie, as commitments.json.",
       "closes-unreadable":
-        "The monthly closes' file can't be read, so nothing was saved and it is left as it is. It is in this browser's storage for Omnie, as closes.json.",
+        "A monthly closes' file can't be read, so nothing was saved and it is left as it is. It is in this browser's storage for Omnie, as closes-<year>.json.",
       "closes-key-unreadable":
         "The fingerprint's key can't be read, so it is left as it is. It is in this browser's storage for Omnie, as closes.key.",
     },
