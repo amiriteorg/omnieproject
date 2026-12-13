@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   type Connecting,
   connectingStatus,
+  decideRecovery,
   follower,
   portalSession,
   removeToken,
@@ -9,6 +10,7 @@ import {
   signOut,
   startConnecting,
   tokenState,
+  waitingRecoveries,
 } from "./portal.ts";
 
 // The web build's page against the portal's own API (W5b, slice 3), with a fake portal: what it asks and how, and each
@@ -232,5 +234,39 @@ describe("follower", () => {
     expect(h.queue).toHaveLength(1);
     h.f.stop();
     expect(h.queue).toHaveLength(0);
+  });
+});
+
+describe("recoveries waiting for consent (W3c)", () => {
+  const ID = "33333333-3333-4333-8333-333333333333";
+  it("lists what the portal answers, leaving out anything that isn't a recovery", async () => {
+    const p = portal(() =>
+      json({
+        recoveries: [
+          { id: ID, person: { id: "u", displayName: "Pia" }, startedAt: "2026-12-13T10:00:00.000Z", expiresAt: "2026-12-16T10:00:00.000Z" },
+          { id: "../x", person: { displayName: "X" }, startedAt: "a", expiresAt: "b" },
+          { id: ID, person: {}, startedAt: "a", expiresAt: "b" },
+          { id: ID, person: { displayName: "Bad date" }, startedAt: "not a date", expiresAt: "2026-12-16T10:00:00.000Z" },
+        ],
+      }),
+    );
+    expect(await waitingRecoveries(ORG, p.fetch)).toEqual([
+      { id: ID, person: "Pia", startedAt: "2026-12-13T10:00:00.000Z", expiresAt: "2026-12-16T10:00:00.000Z" },
+    ]);
+    expect(p.asked[0]?.url).toBe(`/api/organizations/${ORG}/recovery-consents`);
+  });
+
+  it("sends a decision to that recovery, and says a closed one in words", async () => {
+    const p = portal(() => json({ ok: true, decision: "consent" }));
+    await decideRecovery(ORG, ID, "consent", p.fetch);
+    expect(p.asked[0]).toMatchObject({ url: `/api/organizations/${ORG}/recovery-consents/${ID}`, init: { method: "POST" } });
+    expect(JSON.parse(String(p.asked[0]?.init.body))).toEqual({ decision: "consent" });
+    await expect(decideRecovery(ORG, ID, "refuse", portal(() => json({ error: "not_found" }, 404)).fetch)).rejects.toBe("recovery-closed");
+    // Only this route's 404 means a closed recovery: a server error stays one.
+    await expect(decideRecovery(ORG, ID, "refuse", portal(() => json({ error: "internal" }, 500)).fetch)).rejects.toBe("unexpected");
+    await expect(decideRecovery(ORG, ID, "refuse", portal(() => json({ error: "reauthentication_required" }, 403)).fetch)).rejects.toBe(
+      "reauthentication-required",
+    );
+    await expect(decideRecovery(ORG, "../x", "consent", p.fetch)).rejects.toBe("invalid-request");
   });
 });

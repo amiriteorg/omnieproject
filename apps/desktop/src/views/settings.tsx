@@ -21,6 +21,7 @@ import { OrphanEdits } from "./budget-edit-form.tsx";
 import { ConnectEconomic, SetupCode } from "./connect.tsx";
 import { LiveProblemBanner } from "./pairings-reset.tsx";
 import { PortalAccount } from "./portal-account.tsx";
+import { PortalConsents } from "./portal-consents.tsx";
 import { PortalEconomic } from "./portal-economic.tsx";
 import { AddFilesButton, WebSourceNotes } from "./web-source.tsx";
 
@@ -317,6 +318,8 @@ export function SettingsView({
               ) : null}
               {/* The web build served by the portal: who is signed in, and signing out (W3b); otherwise nothing. */}
               {capabilities.browserStorage ? <PortalAccount t={t} /> : null}
+              {/* Recoveries waiting for this organization's consent (W3c), for its administrators; otherwise nothing. */}
+              {capabilities.browserStorage ? <PortalConsents t={t} lang={lang} /> : null}
             </div>
           </SettingsSection>
 

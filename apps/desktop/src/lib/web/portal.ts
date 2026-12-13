@@ -153,6 +153,60 @@ export async function connectingStatus(id: string, orgId: string, fetcher: Fetch
   };
 }
 
+/** A recovery waiting for this organization's consent (W3c): whose, started and expiring when. Never which organization
+ * started it: the portal doesn't say. */
+export interface WaitingRecovery {
+  readonly id: string;
+  readonly person: string;
+  readonly startedAt: string;
+  readonly expiresAt: string;
+}
+
+const recoveryConsents = (orgId: string) => {
+  if (!UUID.test(orgId)) throw "invalid-request";
+  return `/api/organizations/${orgId}/recovery-consents`;
+};
+
+/** The recoveries waiting for this organization's consent, for its administrators. Anything that isn't one is left out. */
+export async function waitingRecoveries(orgId: string, fetcher: Fetch = fetch): Promise<WaitingRecovery[]> {
+  const body = (await call(fetcher, recoveryConsents(orgId))) as { recoveries?: unknown } | null;
+  const list = Array.isArray(body?.recoveries) ? (body.recoveries as unknown[]) : [];
+  return list.flatMap((r) => {
+    const item = (typeof r === "object" && r !== null ? r : {}) as {
+      id?: unknown;
+      person?: { displayName?: unknown };
+      startedAt?: unknown;
+      expiresAt?: unknown;
+    };
+    const name = item.person?.displayName;
+    const when = (value: unknown): value is string => typeof value === "string" && !Number.isNaN(Date.parse(value));
+    return typeof item.id === "string" && UUID.test(item.id) && typeof name === "string" && when(item.startedAt) && when(item.expiresAt)
+      ? [{ id: item.id, person: name, startedAt: item.startedAt, expiresAt: item.expiresAt }]
+      : [];
+  });
+}
+
+/** Consents to, or refuses, a recovery waiting for this organization. A refusal voids it. */
+export async function decideRecovery(orgId: string, id: string, decision: "consent" | "refuse", fetcher: Fetch = fetch): Promise<void> {
+  if (!UUID.test(id)) throw "invalid-request";
+  let response: Response;
+  try {
+    response = await fetcher(`${recoveryConsents(orgId)}/${id}`, {
+      ...base,
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ decision }),
+    });
+  } catch {
+    throw "network";
+  }
+  if (response.ok) return;
+  // The portal's one answer for a recovery that may not be decided (W3c, 404 for every case): here, that it no longer waits.
+  if (response.status === 404) throw "recovery-closed";
+  const body: unknown = await response.json().catch(() => null);
+  throw codeOf(response.status, body);
+}
+
 /** Signs out, so the portal's sign-in page asks for the passkey again: the way to a recent sign-in. */
 export async function signOut(fetcher: Fetch = fetch): Promise<void> {
   await call(fetcher, "/api/session/signout", { method: "POST" });

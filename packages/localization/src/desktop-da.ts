@@ -1156,8 +1156,22 @@ export const desktopDa: DesktopUi = {
     disconnectConfirm: "Afbryd e-conomic for {org}? Nøglen slettes i portalen.",
     disconnected: "Forbindelsen er afbrudt, og nøglen er slettet i portalen. Tilbagekald den også i Omnie Connect.",
     signInAgain: "Log ind igen",
+    consentsTitle: "Gendannelser, der venter på jeres samtykke",
+    consentsLead:
+      "En anden organisation vil gendanne adgangen for en af jeres medlemmer. Det fjerner personens adgangsnøgler og logger personen ud alle steder, også hos jer. Giv kun samtykke, hvis I ved, at personen selv har bedt om det.",
+    consentFor: "{name}: startet {started}, udløber {expires}",
+    consentGive: "Giv samtykke",
+    consentGiveFor: "Giv samtykke til gendannelsen for {name}",
+    consentGiveConfirm:
+      "Giv samtykke til gendannelsen for {name}? Personens adgangsnøgler fjernes, og personen logges ud alle steder, også hos jer.",
+    consentRefuse: "Afvis",
+    consentRefuseFor: "Afvis gendannelsen for {name}",
+    consentRefuseConfirm: "Afvis gendannelsen for {name}? Så kan den ikke gennemføres.",
+    consentGiven: "Samtykket er givet.",
+    consentRefused: "Gendannelsen er afvist.",
     errors: {
       "reauthentication-required": "Det kræver, at du har logget ind inden for de sidste fem minutter. Log ind igen for at fortsætte.",
+      "recovery-closed": "Gendannelsen venter ikke længere: den er besluttet, udløbet eller trukket tilbage.",
       "invalid-token": "Det er ikke en Connect-nøgle. Den starter med omnie-pt- efterfulgt af 43 tegn.",
       "portal-not-configured": "Portalen kan ikke gemme nøgler endnu. Kontakt den, der driver portalen.",
       "not-connected": "Gem organisationens Connect-nøgle først.",
