@@ -14,24 +14,31 @@ bun apps/portal/scripts/check-status.ts
 - **The pause:** whether suspensions are paused, and since when.
 - **The grants:**
   - **Checked by the hour:** not suspended.
-  - **Failing:** Microsoft couldn't be reached, or answered with something other than a verdict on the person.
+  - **Failing:** Microsoft couldn't be reached, or answered with something other than a verdict on the person, or the
+    stored refresh token couldn't be opened with the current or previous token key (a key rotation gone wrong shows here).
   - **Due:** their last good check is over 23 hours old.
-  - **Past 48 hours:** these people have no access until they sign in with Microsoft again (admission ends it).
-  - **Suspended:** Microsoft said the person no longer has access.
+  - **Past 48 hours:** these people have no access now (admission ends it).
+    - Access comes back by itself if a later check succeeds, as after a Microsoft outage, or when they sign in with
+      Microsoft again.
+  - **Suspended:** Microsoft said the person no longer has access. Only a new Microsoft sign-in lifts it.
 - **The same per tenant,** for each tenant with any failing, past 48 hours or suspended.
   - Many in one tenant point at the tenant, not at the people: consent withdrawn there, or the app registration changed.
+  - **A tenant no organization is bound to any more:** its grants can stay past 48 hours for good, which keeps the exit
+    code at 3. That this happens is inferred from the code, not tested.
 
 **Its exit code:**
 - **0:** nothing needs looking at.
 - **3:** something does: the pause is set, or a grant is failing or past 48 hours.
-- **1 or 2:** it couldn't tell, or was used wrongly.
+- **1:** it couldn't tell (wrangler failed, or its answer couldn't be read), or there was no pause to clear.
+- **2:** it was used wrongly: an unknown option, `--remote`, or a missing or malformed `--case`.
 
 So it can be run on a schedule that tells someone.
 
 ## The pause
 
-- **When it is set:** one run of the check reaches 10 suspensions. From then on no run suspends anyone until the pause is
-  cleared.
+- **When it is set:** one run of the check has suspended 10 people and Microsoft refuses an eleventh.
+  - The eleventh isn't suspended; it is counted as failing.
+  - From then on no run suspends anyone until the pause is cleared.
 - **Why:** that many at once points at something other than the people, such as consent withdrawn in a tenant or a change
   of scope.
 - **Access while it is paused:** it still ends 48 hours after each grant's last good check, so the pause fails closed.
@@ -40,7 +47,7 @@ So it can be run on a schedule that tells someone.
 1. Find out why. Look at which tenants the refusals came from (the per-tenant lines), and ask that tenant's
    administrator what changed.
 2. If it was a mistake in the tenant (consent withdrawn by accident, say), have it put right first. Otherwise the next
-   run suspends the same people again, up to the cap, and pauses again.
+   run suspends the same people again, ten of them, and pauses again at an eleventh.
 3. If the people really did lose access (they left, the organization moved tenant), clearing is right.
    - **What the next run does:** it suspends ten of them. If an eleventh is refused in that run, the pause is set again.
    - **So with more than ten:** check again after each hourly run, and clear again, until they are through.

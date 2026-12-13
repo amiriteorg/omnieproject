@@ -1,15 +1,16 @@
 // `bun apps/portal/scripts/check-status.ts [--clear-pause --case <reference> [--confirm]] [--persist-to=dir]`
 //
 // The 24-hour check's state, for the platform operator (W4c, docs/operations/check-status.md): whether suspensions are paused, and
-// how many Microsoft grants are checked, failing, due, past 48 hours (their people have no access until they sign in with Microsoft
-// again) or suspended, in all and per tenant. Counts and tenant IDs only: never a person.
+// how many Microsoft grants are checked, failing, due, past 48 hours (their people have no access now: it comes back when a later
+// check succeeds, or when they sign in with Microsoft again) or suspended, in all and per tenant. Counts and tenant IDs only: never a
+// person.
 //
 // It exits 0 when nothing needs looking at, and 3 when something does (the pause is set, or any grant is failing or past 48 hours),
 // so it can be run on a schedule that tells someone.
 //
-// With --clear-pause it ends the pause the check sets when one run reaches its cap of suspensions (`ms_suspensions_paused`,
-// migration 0005). Without --confirm it only says what it would do. Clear it only after finding out why so many were refused at
-// once, as the procedure says: the next run suspends again anyone Microsoft refuses, up to ten, and pauses again past that.
+// With --clear-pause it ends the pause the check sets when one run, having suspended 10, meets an 11th refusal
+// (`ms_suspensions_paused`, migration 0005). Without --confirm it only says what it would do. Clear it only after finding out why so many were refused at
+// once, as the procedure says: the next run suspends again anyone Microsoft refuses, ten of them, and pauses again at an eleventh.
 // `--case` is the operator's own reference (never a name or an address), printed with the result for the operator's record.
 //
 // It works on the LOCAL D1 (wrangler's local mode); a remote D1 is W7's, with the owner's approval
@@ -17,20 +18,26 @@
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 
-const { values } = parseArgs({
-  options: {
-    "clear-pause": { type: "boolean", default: false },
-    case: { type: "string" },
-    confirm: { type: "boolean", default: false },
-    "persist-to": { type: "string" },
-    remote: { type: "boolean", default: false },
-  },
-});
-
 const fail = (message: string, code = 2): never => {
   console.error(message);
   process.exit(code);
 };
+// An unknown option, a value missing or a stray argument: used wrongly, as the other refusals below.
+const { values } = (() => {
+  try {
+    return parseArgs({
+      options: {
+        "clear-pause": { type: "boolean", default: false },
+        case: { type: "string" },
+        confirm: { type: "boolean", default: false },
+        "persist-to": { type: "string" },
+        remote: { type: "boolean", default: false },
+      },
+    });
+  } catch (error) {
+    return fail(error instanceof Error ? error.message : "The options couldn't be read.");
+  }
+})();
 if (values.remote) fail("check-status works on the local database only. The remote one is W7's, with the owner's approval.");
 const reference = values.case?.trim() ?? "";
 if (values["clear-pause"] && !/^[A-Za-z0-9_.:-]{3,64}$/.test(reference)) {
@@ -117,7 +124,7 @@ if (values["clear-pause"]) {
   if (cleared.length !== 1) fail("The pause wasn't cleared.", 1);
   console.log(`case ${reference}: the pause set at ${new Date(paused.set_at).toISOString()} was cleared at ${new Date().toISOString()}.`);
   console.log(
-    "The next run suspends again anyone Microsoft refuses, up to ten, and pauses again past that. Keep this line with your record.",
+    "The next run suspends again anyone Microsoft refuses, ten of them, and pauses again at an eleventh. Keep this line with your record.",
   );
   process.exit(total.failing > 0 || total.lapsed > 0 ? 3 : 0);
 }
