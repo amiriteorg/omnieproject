@@ -4,6 +4,7 @@
 
 mod ai;
 mod budget_edits;
+mod closes;
 mod commands;
 mod commitments;
 mod connecting;
@@ -105,6 +106,9 @@ pub(crate) struct AppState {
     /// The projects' commitments' file, beside the settings (commitments.rs), and the lock each read and save holds.
     pub commitments_path: std::path::PathBuf,
     pub commitments_lock: tokio::sync::Mutex<()>,
+    /// The monthly closes' file, beside the settings (closes.rs), and the lock each read and save holds.
+    pub closes_path: std::path::PathBuf,
+    pub closes_lock: tokio::sync::Mutex<()>,
     /// The list as the person last saw it: what a question to an AI is about.
     pub last_rows: tokio::sync::Mutex<Vec<omnie_core::overview::ProjectRow>>,
     /// The request last prepared for an AI, shown to the person and waiting to be sent.
@@ -157,6 +161,8 @@ pub fn run() {
                 phases_lock: tokio::sync::Mutex::new(()),
                 commitments_path: commitments::commitments_path(&settings_path),
                 commitments_lock: tokio::sync::Mutex::new(()),
+                closes_path: closes::closes_path(&settings_path),
+                closes_lock: tokio::sync::Mutex::new(()),
                 settings_path,
                 live: tokio::sync::Mutex::new(None),
             });
@@ -192,6 +198,8 @@ pub fn run() {
             phases::phase_remove,
             commitments::commitments,
             commitments::commitments_save,
+            closes::closes,
+            closes::closes_save,
             economic::economic_project,
             update::update_check,
             update::update_install,

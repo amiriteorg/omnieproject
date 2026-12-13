@@ -1,6 +1,6 @@
-//! The budget edits, phases, the crew plan and the commitments never reach an AI provider, the MCP server, e-conomic or Omnie Connect
+//! The budget edits, phases, the crew plan, the commitments and the monthly closes never reach an AI provider, the MCP server, e-conomic or Omnie Connect
 //! (the owner's decisions of 2026-12-07 and the desktop's DESK-067 and DESK-076; ADR-0009 decision 3). The desktop's
-//! tests in budget_edits.rs, phases.rs, crew.rs and commitments.rs hold that no source names them but their own modules and the wiring.
+//! tests in budget_edits.rs, phases.rs, crew.rs, commitments.rs and closes.rs hold that no source names them but their own modules and the wiring.
 //! This holds the other half, structurally: from the workspace's real dependency graph (`cargo metadata`), not from
 //! reading manifests, nothing that can send anything depends on the crate that carries their rules, directly or through
 //! another crate.
@@ -28,11 +28,12 @@ const SENDERS: [&str; 5] = [
 ];
 /// Each desktop module that keeps a record, and the one module of omnie-local it may name. No other desktop module names
 /// omnie_local, and none of these names another record's.
-const DESKTOP_MODULES: [(&str, &str); 4] = [
+const DESKTOP_MODULES: [(&str, &str); 5] = [
     ("budget_edits.rs", "budget_edits"),
     ("phases.rs", "phases"),
     ("crew.rs", "crew"),
     ("commitments.rs", "commitments"),
+    ("closes.rs", "closes"),
 ];
 
 fn root() -> PathBuf {

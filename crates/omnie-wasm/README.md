@@ -14,17 +14,18 @@ records (below):
 ## The person's own records (W2b)
 
 `budget_edits`, `budget_edit_set`, `budget_edit_remove`, `phases`, `phase_set`, `phase_remove`, `crew`, `crew_save`,
-`commitments` and `commitments_save` (`src/local.rs`) are the desktop's rules for budget edits, phases, the crew plan and
-the commitments, which are `crates/omnie-local`'s.
+`commitments`, `commitments_save`, `closes` and `closes_save` (`src/local.rs`) are the desktop's rules for budget edits,
+phases, the crew plan, the commitments and the monthly closes, which are `crates/omnie-local`'s.
 Each takes the file's current text (`undefined` when there is no file yet), the change as the JSON the desktop's command
-takes its arguments as, and, for `budget_edit_set` and `phase_set`, `now`: seconds since 1970 as a BigInt, which the
+takes its arguments as, and, for `budget_edit_set`, `phase_set` and `closes_save`, `now`: seconds since 1970 as a BigInt, which the
 page reads from its own clock (`Math.floor(Date.now() / 1000)`). The module reads no clock and no file.
 
 They answer `{"ok": {"file": "<the text to write>", "answer": <what the desktop's command answers>}}` (a read has no
 `file`), or `{"error": "<code>"}` with the code the desktop sends: `budget-edits-unreadable`, `phases-unreadable`,
 `crew-unreadable` (a file that can't be read, which the caller leaves as it is), `invalid-request`,
 `budget-edit-invalid-amount`, `budget-edits-too-many`, `phase-unknown`, `phase-invalid-date`, `phases-too-many`,
-`crew-too-large`, `commitments-changed` (a save made from an older revision of the file) and the others in `omnie-local`. Keeping the file, locking it and telling the other tabs is the worker's.
+`crew-too-large`, `commitments-changed` and `closes-changed` (a save made from an older revision of the file), `closes-immutable` (a save
+that would change or drop a close kept) and the others in `omnie-local`. Keeping the file, locking it and telling the other tabs is the worker's.
 
 ## A trap leaves the instance unusable
 

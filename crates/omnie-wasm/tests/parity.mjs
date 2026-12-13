@@ -166,7 +166,7 @@ for (const { id, kind, file } of manifest) {
   }
 }
 if (!portfolioChecked) failures.push("the portfolio case did not run");
-// The person's own records (ADR-0009 W2b): budget edits, phases, the crew plan and the commitments. Each case is a call, the file's text
+// The person's own records (ADR-0009 W2b): budget edits, phases, the crew plan, the commitments and the monthly closes. Each case is a call, the file's text
 // before, the change and the time; the wasm build's answer must be the JSON the shared rules (omnie-local) give called
 // natively, with the same codes, and the file it says to write must be the same text, byte for byte. The time is passed
 // in (a BigInt of seconds): the module reads no clock. A trap fails the case; every number must be exact.
@@ -188,6 +188,8 @@ let localChecked = 0;
       crew_save: () => [file, c.change],
       commitments: () => [file],
       commitments_save: () => [file, c.change],
+      closes: () => [file],
+      closes_save: () => [file, c.change, BigInt(c.now)],
       budget_edit_set: () => [file, c.change, BigInt(c.now)],
       phase_set: () => [file, c.change, BigInt(c.now)],
     }[c.call]?.();
@@ -235,6 +237,8 @@ let localChecked = 0;
     "crew_save",
     "commitments",
     "commitments_save",
+    "closes",
+    "closes_save",
   ]) {
     if (!callsSeen.has(call)) failures.push(`local: no case ran ${call}`);
   }

@@ -3,7 +3,7 @@
 //! `omnie_wasm::local` to them, and the parity run (tests/parity.mjs, with the example writing them out) holds the wasm
 //! build to the same, so the browser keeps what the desktop keeps.
 
-use omnie_local::{budget_edits as edits, commitments, crew, phases};
+use omnie_local::{budget_edits as edits, closes, commitments, crew, phases};
 use serde_json::{Value, json};
 
 /// 2026-12-11T10:40:12Z.
@@ -41,6 +41,21 @@ const COMMITMENTS_FILE: &str = r#"{"revision":3,"projects":{"plan:036":[{"id":"c
 fn commitments_save(project: &str, amount: &str, base: u64) -> String {
     format!(
         r#"{{"project":"{project}","commitments":[{{"id":"c2","description":"Kran, Eksempel Kran A/S","amount":"{amount}","line":null,"month":null}}],"base":{base}}}"#
+    )
+}
+
+const CLOSED_PROJECT: &str = r#"{"key":"plan:036","number":"036","status":"over-budget","expectedCost":{"missing":"economic-figure"},"expectedResult":{"missing":"economic-figure"},"ratio":{"missing":"economic-figure"},"budget":{"known":"1520000"},"edited":{"known":"0"},"revenue":{"known":"1840000"},"ordered":{"known":"48000.5"},"lines":[{"number":"14","name":"Glas","budget":{"known":"201628"}}],"onOrder":[{"line":{"number":"14","name":"Glas"},"amount":"48000.5"}],"economic":{"fingerprint":{"sha256":"9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08","count":6}}}"#;
+
+fn closes_file() -> String {
+    format!(
+        r#"{{"revision":2,"closes":[{{"id":"k1","period":"2026-10","madeAt":"2026-11-02T08:00:00Z","calculation":1,"restates":null,"projects":[{CLOSED_PROJECT}]}},{{"id":"k2","period":"2026-11","madeAt":"2026-12-01T08:00:00Z","calculation":1,"restates":null,"projects":[{CLOSED_PROJECT}]}}]}}"#
+    )
+}
+
+fn closes_save(id: &str, period: &str, restates: Option<&str>, base: u64) -> String {
+    let restates = restates.map_or("null".to_owned(), |r| format!(r#""{r}""#));
+    format!(
+        r#"{{"close":{{"id":"{id}","period":"{period}","calculation":1,"restates":{restates},"projects":[{CLOSED_PROJECT}]}},"base":{base}}}"#
     )
 }
 
@@ -384,6 +399,87 @@ pub fn cases() -> Vec<Case> {
             Some(&commitments_save("plan:041", "1", 0)),
             NOW,
         ),
+        // The monthly closes.
+        case("closes: no file", "closes", None, None, NOW),
+        case("closes: a file", "closes", Some(&closes_file()), None, NOW),
+        case("closes: broken file", "closes", Some("{\"revision\": 1,"), None, NOW),
+        case(
+            "closes: an amount that isn't one",
+            "closes",
+            Some(&closes_file().replace("1520000", "1.520.000")),
+            None,
+            NOW,
+        ),
+        case(
+            "closes: a close whose restatement is broken",
+            "closes",
+            Some(&closes_file().replacen(r#""restates":null"#, r#""restates":"k9""#, 1)),
+            None,
+            NOW,
+        ),
+        case(
+            "closes: the first close, into no file",
+            "closes_save",
+            None,
+            Some(&closes_save("k1", "2026-11", None, 0)),
+            NOW,
+        ),
+        case(
+            "closes: a restatement of the month's newest",
+            "closes_save",
+            Some(&closes_file()),
+            Some(&closes_save("k3", "2026-11", Some("k2"), 2)),
+            NOW,
+        ),
+        case(
+            "closes: the month again, restating none",
+            "closes_save",
+            Some(&closes_file()),
+            Some(&closes_save("k3", "2026-11", None, 2)),
+            NOW,
+        ),
+        case(
+            "closes: from an older revision",
+            "closes_save",
+            Some(&closes_file()),
+            Some(&closes_save("k3", "2026-09", None, 1)),
+            NOW,
+        ),
+        case(
+            "closes: an id already kept",
+            "closes_save",
+            Some(&closes_file()),
+            Some(&closes_save("k1", "2026-09", None, 2)),
+            NOW,
+        ),
+        case(
+            "closes: a month still to come",
+            "closes_save",
+            None,
+            Some(&closes_save("k1", "2027-01", None, 0)),
+            NOW,
+        ),
+        case(
+            "closes: a figure that isn't an amount",
+            "closes_save",
+            None,
+            Some(&closes_save("k1", "2026-11", None, 0).replace("1840000", "1.840.000")),
+            NOW,
+        ),
+        case(
+            "closes: unknown field in the change",
+            "closes_save",
+            None,
+            Some(r#"{"close":null,"base":0,"more":1}"#),
+            NOW,
+        ),
+        case(
+            "closes: save over a broken file",
+            "closes_save",
+            Some("{"),
+            Some(&closes_save("k1", "2026-11", None, 0)),
+            NOW,
+        ),
     ];
     all.shrink_to_fit();
     all
@@ -450,6 +546,19 @@ pub fn expected(case: &Case) -> Value {
             }
             let next = commitments::save(current, parsed(case.change.as_ref())?).map_err(|e| e.code().to_owned())?;
             let text = commitments::serialize(&next).map_err(|e| e.code().to_owned())?;
+            done(Some(text), value(&next))
+        }
+        "closes" | "closes_save" => {
+            let current = match file {
+                None => closes::Closes::default(),
+                Some(t) => closes::parse(t).map_err(|e| e.code().to_owned())?,
+            };
+            if case.call == "closes" {
+                return done(None, value(&current));
+            }
+            let next =
+                closes::save(current, parsed(case.change.as_ref())?, case.now).map_err(|e| e.code().to_owned())?;
+            let text = closes::serialize(&next).map_err(|e| e.code().to_owned())?;
             done(Some(text), value(&next))
         }
         _ => {

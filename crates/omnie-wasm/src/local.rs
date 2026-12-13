@@ -1,4 +1,5 @@
-//! The person's own records in the browser (ADR-0009 W2b): budget edits, phases, the crew plan and the commitments, with exactly the
+//! The person's own records in the browser (ADR-0009 W2b): budget edits, phases, the crew plan, the commitments and the
+//! monthly closes, with exactly the
 //! desktop's rules, because they are the desktop's code (`omnie-local`). The worker keeps the files in OPFS; this
 //! only turns the file's text and a change into the new file and the answer.
 //!
@@ -9,7 +10,7 @@
 //! answers>}}` for a change (a read has no `file`), or `{"error": "<code>"}` with the code the desktop sends. Nothing
 //! is read or written here, and nothing leaves: no network, no clock, no file.
 
-use omnie_local::{budget_edits as edits, commitments, crew, phases};
+use omnie_local::{budget_edits as edits, closes, commitments, crew, phases};
 use serde::Serialize;
 
 /// `{"ok": …}` or `{"error": "<code>"}`.
@@ -177,6 +178,36 @@ pub fn commitments_save_json(file: Option<&str>, save_json: &str) -> String {
     })())
 }
 
+// ---- the monthly closes
+
+fn current_closes(file: Option<&str>) -> Result<closes::Closes, &'static str> {
+    file.map_or(Ok(closes::Closes::default()), |text| {
+        closes::parse(text).map_err(closes::ClosesError::code)
+    })
+}
+
+/// `closes`: every close in the file, with its revision.
+pub fn closes_json(file: Option<&str>) -> String {
+    reply(current_closes(file).map(|answer| Done { file: None, answer }))
+}
+
+/// `closes_save`: `save_json` is `{"close", "base"}`, the desktop's arguments by name; `now` is seconds since 1970, the
+/// time the close is stamped with. Not over a file that can't be read, not from a revision older than the file's
+/// (`closes-changed`), and never a file that changes or drops a close kept (`closes-immutable`).
+pub fn closes_save_json(file: Option<&str>, save_json: &str, now: u64) -> String {
+    reply((|| {
+        let current = current_closes(file)?;
+        let request: closes::SaveClose = change(save_json)?;
+        let next = closes::save(current.clone(), request, now).map_err(closes::ClosesError::code)?;
+        closes::follows(&current, &next).map_err(closes::ClosesError::code)?;
+        let text = closes::serialize(&next).map_err(closes::ClosesError::code)?;
+        Ok(Done {
+            file: Some(text),
+            answer: next,
+        })
+    })())
+}
+
 mod bindings {
     use wasm_bindgen::prelude::wasm_bindgen;
 
@@ -239,9 +270,21 @@ mod bindings {
     pub fn commitments_save(file: Option<String>, save_json: &str) -> String {
         super::commitments_save_json(file.as_deref(), save_json)
     }
+
+    /// The monthly closes in the file's text (`undefined` for no file yet).
+    #[wasm_bindgen]
+    pub fn closes(file: Option<String>) -> String {
+        super::closes_json(file.as_deref())
+    }
+
+    /// Adds a close, made from the file's revision `base`, stamped `now` (seconds since 1970; a BigInt in JavaScript).
+    #[wasm_bindgen]
+    pub fn closes_save(file: Option<String>, save_json: &str, now: u64) -> String {
+        super::closes_save_json(file.as_deref(), save_json, now)
+    }
 }
 
 pub use bindings::{
-    budget_edit_remove, budget_edit_set, budget_edits, commitments, commitments_save, crew, crew_save, phase_remove,
-    phase_set, phases,
+    budget_edit_remove, budget_edit_set, budget_edits, closes, closes_save, commitments, commitments_save, crew,
+    crew_save, phase_remove, phase_set, phases,
 };
