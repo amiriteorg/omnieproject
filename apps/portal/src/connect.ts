@@ -379,14 +379,16 @@ export async function connectForward(ctx: Ctx): Promise<Response> {
 async function requireTokenAdmin(ctx: Ctx, orgId: string): Promise<Response | null> {
   const { session } = ctx;
   if (!session) return unauthorized();
-  const member = isOrgId(orgId)
-    ? await ctx.env.DB.prepare(
-        `SELECT 1 AS x FROM memberships WHERE user_id = ?1 AND org_id = ?2 AND suspended_at IS NULL
+  // Admitted there now (readSession's admission, W4b), and an administrator by a fresh look at the memberships table.
+  const member =
+    isOrgId(orgId) && session.organizations.some((o) => o.id === orgId)
+      ? await ctx.env.DB.prepare(
+          `SELECT 1 AS x FROM memberships WHERE user_id = ?1 AND org_id = ?2 AND suspended_at IS NULL
            AND role IN ('integration-admin', 'organization-admin')`,
-      )
-        .bind(session.userId, orgId)
-        .first()
-    : null;
+        )
+          .bind(session.userId, orgId)
+          .first()
+      : null;
   if (!member) {
     log(ctx.deps, "connect_token", { user: session.userId, org: isOrgId(orgId) ? orgId : undefined, result: "refused", ip: ctx.ip });
     return forbidden();

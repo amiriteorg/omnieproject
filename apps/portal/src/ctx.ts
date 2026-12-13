@@ -1,6 +1,6 @@
 import { MAX_BODY_BYTES } from "./constants.ts";
 import type { Deps, Env } from "./env.ts";
-import type { Session } from "./session.ts";
+import type { LinkOnly, Session } from "./session.ts";
 import { json } from "./util.ts";
 
 export interface Ctx {
@@ -11,6 +11,8 @@ export interface Ctx {
   /** The caller's address, truncated (a /24, or an IPv6 /48): the only form of it the Worker stores or logs. */
   ip: string;
   session: Session | null;
+  /** A person who must link with Microsoft before any organization admits them (W4b); `session` is then null. */
+  linkOnly: LinkOnly | null;
   /** Set-Cookie values to add to the response (a new session, a rotation, a cleared cookie). */
   cookies: string[];
 }

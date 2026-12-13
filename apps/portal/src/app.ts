@@ -14,7 +14,7 @@ import { type Ctx, forbidden, notFound, unauthorized } from "./ctx.ts";
 import type { Deps, Env } from "./env.ts";
 import { IMMUTABLE_MARK, secure } from "./headers.ts";
 import { log, truncateIp } from "./log.ts";
-import { microsoftReturn, microsoftStart } from "./microsoft.ts";
+import { microsoftLinkStart, microsoftReturn, microsoftStart } from "./microsoft.ts";
 import { readSession } from "./session.ts";
 import { json } from "./util.ts";
 
@@ -53,7 +53,16 @@ async function route(request: Request, env: Env, deps: Deps, url: URL): Promise<
   if (request.method === "OPTIONS") return new Response(null, { status: 405, headers: { allow: "GET, HEAD, POST, PUT, PATCH, DELETE" } });
 
   const read = await readSession(request, env, deps);
-  const ctx: Ctx = { request, env, deps, url, ip, session: read.session, cookies: read.setCookie ? [read.setCookie] : [] };
+  const ctx: Ctx = {
+    request,
+    env,
+    deps,
+    url,
+    ip,
+    session: read.session,
+    linkOnly: read.linkOnly ?? null,
+    cookies: read.setCookie ? [read.setCookie] : [],
+  };
   let response: Response;
   try {
     response = await dispatch(ctx);
@@ -90,6 +99,18 @@ async function dispatch(ctx: Ctx): Promise<Response> {
     if (path === "/api/session/signout") return signOut(ctx);
   }
 
+  // A person who must link with Microsoft first (W4b): who they are, the link and signing out everywhere; nothing else. The page is the
+  // sign-in page, which offers the link.
+  if (!ctx.session && ctx.linkOnly) {
+    if (method === "GET" && path === "/api/session") return sessionInfo(ctx);
+    if (method === "POST" && path === "/api/auth/microsoft/link/start") return microsoftLinkStart(ctx);
+    if (method === "POST" && path === "/api/session/signout-everywhere") return signOutEverywhere(ctx);
+    if (path.startsWith("/api/") || path === "/connect" || path.startsWith("/connect/")) {
+      return json({ error: "microsoft_link_required" }, 403);
+    }
+    return read ? asset(ctx, "/_portal/signin.html") : notFound();
+  }
+
   // The app and the rest of the API are for a signed-in session only.
   if (!ctx.session) {
     if (path.startsWith("/api/") || path === "/connect" || path.startsWith("/connect/")) return unauthorized();
@@ -103,6 +124,7 @@ async function dispatch(ctx: Ctx): Promise<Response> {
   if (path.startsWith("/api/")) {
     if (method === "GET" && path === "/api/session") return sessionInfo(ctx);
     if (method === "POST") {
+      if (path === "/api/auth/microsoft/link/start") return microsoftLinkStart(ctx);
       if (path === "/api/session/organization") return switchOrganization(ctx);
       if (path === "/api/session/signout-everywhere") return signOutEverywhere(ctx);
       if (path === "/api/passkeys/options") return addPasskeyOptions(ctx);

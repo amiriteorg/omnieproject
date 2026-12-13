@@ -1,3 +1,4 @@
+import { admissionOf } from "./admission.ts";
 import { COOKIE_NAME, LIMITS, type Role } from "./constants.ts";
 import type { Deps, Env } from "./env.ts";
 import { parseCookies, randomToken, sha256Hex } from "./util.ts";
@@ -11,7 +12,18 @@ export interface Session {
   orgName: string;
   role: Role;
   signedInAt: number;
+  /** The organizations the person is admitted to now (W4b admission): never one they only belong to. */
   organizations: { id: string; name: string; role: Role }[];
+}
+
+/** A signed-in person admitted to no organization yet, who would be once they link with Microsoft in an organization's tenant
+ * (W4b): their session reaches only who they are, the link and signing out. */
+export interface LinkOnly {
+  idHash: string;
+  userId: string;
+  displayName: string;
+  signedInAt: number;
+  linkRequired: { id: string; name: string }[];
 }
 
 /** `__Host-` needs Secure, Path=/ and no Domain; HttpOnly keeps the page's script away from it; Lax is what lets the OIDC return (W4)
@@ -33,6 +45,8 @@ interface Row {
   signed_in_at: number;
   rotate: number;
   display_name: string;
+  method: "passkey" | "microsoft";
+  ms_tid: string | null;
 }
 
 /** A new session row's statement (so it can ride in the same batch as what created it) and the cookie that carries its ID. `msTid`
@@ -62,20 +76,24 @@ export function presentedSessionId(request: Request): string | null {
 
 export interface Read {
   session: Session | null;
+  /** Set instead of `session` for a person who must link with Microsoft before any organization admits them. */
+  linkOnly?: LinkOnly | null;
   /** A cookie to send back (a rotation), if the request caused one. */
   setCookie: string | null;
 }
 
 /** Looks the session up by the SHA-256 of the cookie. Past 12 hours idle or 7 days in all, the row is deleted. The active
- * organization must still be one the person belongs to (and isn't suspended in); if it isn't, another one of theirs is used, and if there is
- * none the session ends. */
+ * organization must still be one the person is admitted to (W4b admission: a member, not suspended, and for an Entra-bound
+ * organization linked and checked); if it isn't, another one of theirs is used. If there is none, the session is link-only where a
+ * link would admit them, and otherwise it ends. */
 export async function readSession(request: Request, env: Env, deps: Deps): Promise<Read> {
   const id = presentedSessionId(request);
   if (!id) return { session: null, setCookie: null };
   const now = deps.now();
   const idHash = await sha256Hex(id);
   const row = await env.DB.prepare(
-    `SELECT s.id_hash, s.user_id, s.active_org_id, s.last_seen_at, s.expires_at, s.signed_in_at, s.rotate, u.display_name
+    `SELECT s.id_hash, s.user_id, s.active_org_id, s.last_seen_at, s.expires_at, s.signed_in_at, s.rotate, s.method, s.ms_tid,
+            u.display_name
        FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.id_hash = ?1`,
   )
     .bind(idHash)
@@ -85,14 +103,26 @@ export async function readSession(request: Request, env: Env, deps: Deps): Promi
     await env.DB.prepare("DELETE FROM sessions WHERE id_hash = ?1").bind(idHash).run();
     return { session: null, setCookie: null };
   }
-  const { results } = await env.DB.prepare(
-    `SELECT m.org_id AS id, o.name, m.role FROM memberships m JOIN organizations o ON o.id = m.org_id
-      WHERE m.user_id = ?1 AND m.suspended_at IS NULL ORDER BY m.created_at, m.org_id`,
-  )
-    .bind(row.user_id)
-    .all<{ id: string; name: string; role: Role }>();
+  const admission = await admissionOf(env.DB, row.user_id, { method: row.method, msTid: row.ms_tid }, now);
+  const results = admission.admitted.map((o) => ({ id: o.id, name: o.name, role: o.role }));
   const active = results.find((o) => o.id === row.active_org_id) ?? results[0];
   if (!active) {
+    if (admission.linkRequired.length > 0) {
+      if (now - row.last_seen_at >= LIMITS.touchMs) {
+        await env.DB.prepare("UPDATE sessions SET last_seen_at = ?2 WHERE id_hash = ?1").bind(idHash, now).run();
+      }
+      return {
+        session: null,
+        linkOnly: {
+          idHash,
+          userId: row.user_id,
+          displayName: row.display_name,
+          signedInAt: row.signed_in_at,
+          linkRequired: admission.linkRequired.map((o) => ({ id: o.id, name: o.name })),
+        },
+        setCookie: null,
+      };
+    }
     await env.DB.prepare("DELETE FROM sessions WHERE id_hash = ?1").bind(idHash).run();
     return { session: null, setCookie: null };
   }

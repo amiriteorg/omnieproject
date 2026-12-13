@@ -5,6 +5,7 @@ import {
   verifyAuthenticationResponse,
   verifyRegistrationResponse,
 } from "@simplewebauthn/server";
+import { admissionOf } from "./admission.ts";
 import { challengeOf, consumeChallenge, issueChallenge } from "./challenges.ts";
 import { LIMITS, type Role } from "./constants.ts";
 import { badRequest, type Ctx, forbidden, readJson, tooMany, unauthorized } from "./ctx.ts";
@@ -128,17 +129,16 @@ export async function signInVerify(ctx: Ctx): Promise<Response> {
     return fail(row.user_id);
   }
   if (!verified.verified) return fail(row.user_id);
-  const membership = await env.DB.prepare(
-    "SELECT org_id FROM memberships WHERE user_id = ?1 AND suspended_at IS NULL ORDER BY created_at, org_id LIMIT 1",
-  )
-    .bind(row.user_id)
-    .first<{ org_id: string }>();
-  if (!membership) {
+  // Admitted somewhere with a passkey (W4b admission), or at least able to link with Microsoft to be: then the session is link-only
+  // until they do. Anyone else is refused rather than given a session that would end at its first request.
+  const { admitted, linkRequired } = await admissionOf(env.DB, row.user_id, { method: "passkey", msTid: null }, now);
+  if (admitted.length === 0 && linkRequired.length === 0) {
     log(deps, "signin", { user: row.user_id, result: "refused", ip: ctx.ip });
     return forbidden();
   }
+  const activeOrg = admitted[0]?.id ?? null;
   const info = verified.authenticationInfo;
-  const { statement, cookie } = await newSessionStatement(env.DB, deps, row.user_id, membership.org_id);
+  const { statement, cookie } = await newSessionStatement(env.DB, deps, row.user_id, activeOrg);
   const stale = presentedSessionId(ctx.request);
   await env.DB.batch([
     env.DB.prepare("UPDATE passkey_credentials SET counter = ?2, device_type = ?3, backed_up = ?4, last_used_at = ?5 WHERE id = ?1").bind(
@@ -153,7 +153,7 @@ export async function signInVerify(ctx: Ctx): Promise<Response> {
   ]);
   await clearFailures(env.DB, delayKey);
   ctx.cookies.push(cookie);
-  log(deps, "signin", { user: row.user_id, org: membership.org_id, result: "ok", ip: ctx.ip });
+  log(deps, "signin", { user: row.user_id, org: activeOrg ?? undefined, result: "ok", ip: ctx.ip });
   return json({ ok: true });
 }
 
@@ -437,20 +437,22 @@ export async function addPasskeyVerify(ctx: Ctx): Promise<Response> {
 // --------------------------------------------------------------------------------------------------------------- sign-out
 
 export async function signOut(ctx: Ctx): Promise<Response> {
-  const { env, deps, session } = ctx;
-  if (session) {
-    await env.DB.prepare("DELETE FROM sessions WHERE id_hash = ?1").bind(session.idHash).run();
-    log(deps, "signout", { user: session.userId, org: session.orgId, result: "ok", ip: ctx.ip });
+  const { env, deps, session, linkOnly } = ctx;
+  const signedIn = session ?? linkOnly;
+  if (signedIn) {
+    await env.DB.prepare("DELETE FROM sessions WHERE id_hash = ?1").bind(signedIn.idHash).run();
+    log(deps, "signout", { user: signedIn.userId, org: session?.orgId, result: "ok", ip: ctx.ip });
   }
   ctx.cookies.push(clearedCookie());
   return json({ ok: true });
 }
 
 export async function signOutEverywhere(ctx: Ctx): Promise<Response> {
-  const { env, deps, session } = ctx;
-  if (!session) return unauthorized();
-  await env.DB.prepare("DELETE FROM sessions WHERE user_id = ?1").bind(session.userId).run();
+  const { env, deps, session, linkOnly } = ctx;
+  const signedIn = session ?? linkOnly;
+  if (!signedIn) return unauthorized();
+  await env.DB.prepare("DELETE FROM sessions WHERE user_id = ?1").bind(signedIn.userId).run();
   ctx.cookies.push(clearedCookie());
-  log(deps, "signout_everywhere", { user: session.userId, org: session.orgId, result: "ok", ip: ctx.ip });
+  log(deps, "signout_everywhere", { user: signedIn.userId, org: session?.orgId, result: "ok", ip: ctx.ip });
   return json({ ok: true });
 }
