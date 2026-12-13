@@ -374,6 +374,7 @@ export function ProjectsView({
   const [closeOpen, setCloseOpen] = useState(false);
   const [closeAsked, setCloseAsked] = useState(false);
   const closeButton = useRef<HTMLButtonElement>(null);
+  const closeOffered = loaded.data !== null && capabilities.editing && closing.ready && closing.problem === null;
   // The tab row fades at its right edge only when there is more of it to scroll to: a fade over a row that fits
   // would half-hide its last tab's count for nothing (the review of #48).
   const [tabsOverflow, setTabsOverflow] = useState(false);
@@ -601,22 +602,6 @@ export function ProjectsView({
                   }}
                 />
               ) : null}
-              {/* A month is closed from here, where every project is: only with projects, and once the closes are read. */}
-              {projects.length > 0 && loaded.data && capabilities.editing && closing.ready && closing.problem === null ? (
-                <QuietButton
-                  ref={closeButton}
-                  size="default"
-                  className="close-month"
-                  disabled={closing.busy}
-                  onClick={() => {
-                    setCloseAsked(true);
-                    setCloseOpen(true);
-                  }}
-                >
-                  <Icon name="check" size={15} />
-                  {t.closes.close}
-                </QuietButton>
-              ) : null}
               {/* Only with projects to ask about. */}
               {projects.length > 0 && capabilities.ai ? (
                 <QuietButton ref={askButton} size="default" onClick={() => setAsking((a) => !a)} aria-expanded={asking}>
@@ -712,13 +697,33 @@ export function ProjectsView({
                     </Button>
                   ))}
               </fieldset>
-              {/* The phase filter, on its own line under the tabs; not shown until the phases are read. */}
-              {phasesShown ? (
-                <LoadBoundary t={t} resetKey="phase-filter" compact>
-                  <Suspense fallback={<div className="phase-filter h-[38px] basis-full" />}>
-                    <PhaseFilterSelect t={t} lang={lang} value={phaseFilter} counts={byPhase} onChange={choosePhase} />
-                  </Suspense>
-                </LoadBoundary>
+              {/* The line under the tabs, so the tabs keep the whole row (five fit a 900px window): the phase filter, once the
+                  phases are read, and Afslut måned at its right, once the closes are read. A month is closed here, beside the
+                  projects it closes; in the page's head its actions would no longer fit beside the title at 1280px. */}
+              {phasesShown || closeOffered ? (
+                <div className="toolbar-under flex basis-full items-center gap-2">
+                  {phasesShown ? (
+                    <LoadBoundary t={t} resetKey="phase-filter" compact>
+                      <Suspense fallback={<div className="phase-filter h-[38px] basis-full" />}>
+                        <PhaseFilterSelect t={t} lang={lang} value={phaseFilter} counts={byPhase} onChange={choosePhase} />
+                      </Suspense>
+                    </LoadBoundary>
+                  ) : null}
+                  {closeOffered ? (
+                    <QuietButton
+                      ref={closeButton}
+                      className="close-month mr-1 ml-auto shrink-0"
+                      disabled={closing.busy}
+                      onClick={() => {
+                        setCloseAsked(true);
+                        setCloseOpen(true);
+                      }}
+                    >
+                      <Icon name="check" size={14} />
+                      {t.closes.close}
+                    </QuietButton>
+                  ) : null}
+                </div>
               ) : null}
               {hiddenSort ? (
                 // Sorted by a column a narrow work area hides: then this says so, and how to go back (shown only where

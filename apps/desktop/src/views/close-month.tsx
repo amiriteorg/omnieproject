@@ -144,7 +144,12 @@ export function CloseMonthDialog({
               {t.closes.cancel}
             </AlertDialogCancel>
             {/* Ink, as every action is: colour is kept for status. */}
-            <AlertDialogAction className="close-confirm" onClick={() => void start()}>
+            {/* Not while a close is still being made: one at a time. */}
+            <AlertDialogAction
+              className="close-confirm"
+              disabled={run?.state === "reading" || run?.state === "saving" || closing.busy}
+              onClick={() => void start()}
+            >
               {fill(kept ? t.closes.restateConfirm : t.closes.confirm, { month })}
             </AlertDialogAction>
           </AlertDialogFooter>
