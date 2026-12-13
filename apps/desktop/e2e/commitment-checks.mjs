@@ -63,6 +63,8 @@ async function open(lang = "da", start = { revision: 0, projects: {} }, pf = por
         },
         commitments_save: (args) => {
           window.__saves.push(structuredClone(args));
+          // A save the check makes fail once, as one refused when another window has saved since.
+          if (window.__failSave === window.__saves.length) throw "commitments-changed";
           if (args.base !== window.__kept.revision) throw "commitments-changed";
           const projects = { ...window.__kept.projects };
           if (args.commitments.length === 0) delete projects[args.project];
@@ -94,6 +96,12 @@ const toList = async (pg, name = "Projekter") => {
   await pg.locator("nav.crumbs").getByRole("button", { name }).click();
   await pg.locator("table.list-table tbody tr").first().waitFor();
 };
+/** Whether the focus comes to the element with this text, within a while. */
+const waitForFocus = (pg, label) =>
+  pg
+    .waitForFunction((l) => document.activeElement?.textContent?.trim() === l, label, { timeout: 5000 })
+    .then(() => true)
+    .catch(() => false);
 /** The panel, which the checks below act in: the page has other forms with a Gem. */
 const cp = (pg) => pg.locator(".commitments-panel");
 const ending = async (pg) => flat(await pg.locator(".ending").innerText());
@@ -608,9 +616,19 @@ const one = (id, description, amount, line = null, month = null) => ({ id, descr
       (await section.getByRole("button", { name: "Fjern dem" }).count()) === 0,
     listed,
   );
+  // The fourth review of #47: the list, Penge pr. uge and the page don't count them until they are moved: said wherever the person
+  // is, with the way to the project.
   await pg.getByRole("button", { name: "Projekter" }).first().click();
   await pg.locator("table.list-table tbody tr").first().waitFor();
-  await pg.locator("table.list-table tbody tr", { hasText: "Østerbrogade 88" }).getByRole("button").first().click();
+  const everywhere = flat(await pg.locator(".commitments-renumbered-banner").innerText());
+  check(
+    "the list says commitments are kept under the project's earlier number and not counted in its forecast",
+    everywhere.startsWith(
+      "1 disponering på 50.000,00 kr. står under 038, det tidligere nummer for projekt 38, og regnes ikke med i dets prognose.",
+    ),
+    everywhere,
+  );
+  await pg.locator(".commitments-renumbered-banner").getByRole("button", { name: "Gå til projekt 38" }).click();
   await pg.locator(".commitments-renumbered").waitFor();
   const notice = flat(await pg.locator(".commitments-renumbered").innerText());
   check(
@@ -620,13 +638,30 @@ const one = (id, description, amount, line = null, month = null) => ({ id, descr
       !(await ending(pg)).includes("disponeringer hæver"),
     notice,
   );
-  await pg.locator(".commitments-renumbered").getByRole("button", { name: "Flyt dem til 38" }).click();
+  // The move's second save fails once (another window saved): the copy is kept, and what is left is to take it from 038.
+  await pg.evaluate(() => {
+    window.__failSave = window.__saves.length + 2;
+  });
+  await pg.locator(".commitments-renumbered").getByRole("button", { name: "Flyt den til 38" }).click();
+  await pg.locator(".commitments-renumbered").getByRole("button", { name: "Fjern den under 038" }).waitFor();
+  const halfway = flat(await pg.locator(".commitments-renumbered").innerText());
+  check(
+    "a move whose second save failed says the copy is made and counted, and offers only taking it from the earlier number",
+    halfway.includes("er allerede flyttet til 38 og regnes med dér") && (await pg.locator(".commitments-renumbered-banner").count()) === 0,
+    halfway,
+  );
+  await pg.locator(".commitments-renumbered").getByRole("button", { name: "Fjern den under 038" }).click();
   await pg.locator(".commitments-renumbered").waitFor({ state: "detached" });
   const kept = await pg.evaluate(() => window.__kept.projects);
   check(
-    "moved when asked: under the project's key now, with new ids, and gone from the old one",
+    "moved when asked, once: under the project's key now, with an id of its own, and gone from the old one",
     !("plan:038" in kept) && kept["plan:38"]?.length === 1 && kept["plan:38"][0].id !== "c1" && kept["plan:38"][0].amount === "50000",
     JSON.stringify(kept),
+  );
+  check(
+    "and the focus isn't lost with the button: it is on the panel's Tilføj disponering",
+    await waitForFocus(pg, "Tilføj disponering"),
+    await pg.evaluate(() => document.activeElement?.outerHTML.slice(0, 120) ?? "none"),
   );
   // Line 8: 49.900 spent + 50.000 ordered = 99.900 against 52.105: 47.795 more.
   check(
@@ -634,6 +669,34 @@ const one = (id, description, amount, line = null, month = null) => ({ id, descr
     (await ending(pg)).includes("Åbne disponeringer hæver den forventede omkostning med 47.795,00 kr.") &&
       (await panel(pg)).includes("Disponeringerne er flyttet fra 038 til 38."),
     await ending(pg),
+  );
+  await pg.close();
+}
+
+{
+  // The fourth review of #47: two commitments moved from Indstillinger, with the plural, and the focus on what is said of it.
+  const renumbered = structuredClone(portfolio);
+  const r = renumbered.projects.find((x) => x.number === "038");
+  r.number = "38";
+  r.key = "plan:38";
+  r.plan.number = "38";
+  const pg = await open("da", kept038(one("c1", "Kran", "50000"), one("c2", "Glas", "1000")), renumbered);
+  await pg.getByRole("button", { name: "Indstillinger" }).first().click();
+  const section = pg.locator(".orphan-commitments");
+  await section.waitFor();
+  await section.getByRole("button", { name: "Flyt dem til 38" }).click();
+  await pg.locator(".orphan-commitments-status", { hasText: "Disponeringerne er flyttet fra 038 til 38." }).waitFor();
+  check(
+    "moved from Indstillinger, the focus is on what is said of it",
+    await pg
+      .waitForFunction(() => document.activeElement?.classList.contains("orphan-commitments-status"), null, { timeout: 5000 })
+      .then(() => true)
+      .catch(() => false),
+    await pg.evaluate(() => document.activeElement?.outerHTML.slice(0, 120) ?? "none"),
+  );
+  check(
+    "and both are under 38 once",
+    await pg.evaluate(() => window.__kept.projects["plan:38"]?.length === 2 && !("plan:038" in window.__kept.projects)),
   );
   await pg.close();
 }

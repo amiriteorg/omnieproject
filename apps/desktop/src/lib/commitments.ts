@@ -86,9 +86,12 @@ export const numberKey = (number: string): string => (/^[0-9]{1,12}$/.test(numbe
 /** Whether a file's name has the project's number in it: one of its runs of digits is the number (by `numberKey`), or, for a
  * number that isn't digits alone, the name holds it as written. */
 function namesNumber(file: string, number: string): boolean {
-  const key = numberKey(number);
-  if (!/^[0-9]{1,12}$/.test(number)) return file.includes(number);
-  return (file.match(/[0-9]+/g) ?? []).some((run) => numberKey(run) === key);
+  const runs = (file.match(/[0-9]+/g) ?? []).map(numberKey);
+  // Digits alone: one of the name's runs of digits is the number.
+  if (/^[0-9]{1,12}$/.test(number)) return runs.includes(numberKey(number));
+  // Otherwise it leans uncertain (the fourth review of #47): the name holds the number in any case, or one of the number's own
+  // runs of digits ("036" of "A-036", "2026" or "036" of "2026-036").
+  return file.toLowerCase().includes(number.toLowerCase()) || (number.match(/[0-9]+/g) ?? []).some((run) => runs.includes(numberKey(run)));
 }
 
 export interface Orphan {
@@ -183,4 +186,49 @@ export function newCommitmentId(): string {
       ? crypto.randomUUID()
       : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
   return `c-${random}`;
+}
+
+/** What a move needs of the commitments' store (views/commitments.tsx's hook): every project's, as read, and a save of one's. */
+export interface CommitmentStore {
+  readonly projects: Readonly<Record<string, readonly Commitment[]>>;
+  readonly save: (project: string, list: readonly Commitment[]) => Promise<string | null>;
+}
+
+/** The id a commitment has once moved to another key: its own with "-m" added, or taken away where it has one (so ids don't grow
+ * with each move). Derived from it, never new, so a move tried again finds the copies it made before (the fourth review of #47). */
+export const movedId = (id: string): string => (id.endsWith("-m") ? id.slice(0, -2) : `${id}-m`);
+
+/** How far a move from `from` to `to` has come: "none" where not every one is copied yet; "copied" where each is under `to` already
+ * (a move whose second save failed), so what is left is to take them from `from`. */
+export function moveState(projects: Readonly<Record<string, readonly Commitment[]>>, from: string, to: string): "none" | "copied" {
+  const there = new Set((projects[to] ?? []).map((c) => c.id));
+  const moving = projects[from] ?? [];
+  return moving.length > 0 && moving.every((c) => there.has(movedId(c.id))) ? "copied" : "none";
+}
+
+/** Moves the commitments kept under a project's earlier key (`from`, a number written otherwise: "036" for "36") to its key
+ * now (`to`), as the person asks: never by itself. Each copy's id is derived from its own (`movedId`), so the file never holds
+ * one twice and a copy made before isn't made again. They are added under the new key first, then taken from the old: a
+ * failure between the two leaves them stored twice, but counted once (under the new key; the old one isn't in the list), and
+ * trying again only takes them from the old key. Where the copies would take the file past the most it may hold, the first save
+ * is refused and nothing changes. Answers the error code, or null. */
+export async function moveCommitments(store: CommitmentStore, from: string, to: string): Promise<string | null> {
+  const already = store.projects[to] ?? [];
+  const there = new Set(already.map((c) => c.id));
+  const copies = (store.projects[from] ?? []).map((c) => ({ ...c, id: movedId(c.id) })).filter((c) => !there.has(c.id));
+  if (copies.length > 0) {
+    const added = await store.save(to, [...already, ...copies]);
+    if (added) return added;
+  }
+  return store.save(from, []);
+}
+
+/** The keys of commitments kept under a project's earlier number ("036" where the sheet now says "36"), which the forecast
+ * doesn't count: said on the page, with the way to move them (the third review of #47). */
+export function earlierKeys(projects: Readonly<Record<string, readonly Commitment[]>>, key: string): readonly string[] {
+  if (!key.startsWith("plan:")) return [];
+  const own = numberKey(key.slice(5));
+  return Object.keys(projects).filter(
+    (k) => k !== key && k.startsWith("plan:") && numberKey(k.slice(5)) === own && (projects[k]?.length ?? 0) > 0,
+  );
 }

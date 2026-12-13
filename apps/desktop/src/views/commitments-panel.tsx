@@ -10,13 +10,15 @@ import { amountForInput, noteText } from "../lib/adjust.ts";
 import {
   type AmountProblem,
   commitmentsTotal,
+  earlierKeys,
   invoicePassed,
   lineChoices,
   lineFound,
   lineKey,
   monthChoices,
+  moveCommitments,
+  moveState,
   newCommitmentId,
-  numberKey,
   orphanCommitments,
   parseCommitmentAmount,
 } from "../lib/commitments.ts";
@@ -39,25 +41,52 @@ const moneyText = (lang: Lang, amount: string) => formatMoney(lang, amount, "DKK
 /** What saving the one being changed answers where another window has removed it since: nothing is saved (the review of #47). */
 const GONE = "commitment-gone";
 
-/** Moves the commitments kept under a project's earlier key (`from`, a number written otherwise: "036" for "36") to its key
- * now (`to`), as the person asks: never by itself. Each gets a new id, so the file never holds one twice; they are added under
- * the new key first, then taken from the old, so a failure between the two leaves them counted twice, never lost. Answers the
- * error code, or null. */
-async function moveCommitments(committing: Committing, from: string, to: string): Promise<string | null> {
-  const moving = (committing.projects[from] ?? []).map((c) => ({ ...c, id: newCommitmentId() }));
-  const added = await committing.save(to, [...(committing.projects[to] ?? []), ...moving]);
-  if (added) return added;
-  return committing.save(from, []);
+/** The one action for commitments kept under a project's earlier key (`from`): move them to its key now (`to`), or, where a
+ * move whose second save failed has copied them already (`moveState`), take them from the earlier key, which is all that is
+ * left. `done` gets what to say, and whether it went through. */
+function RenumberedAction({
+  t,
+  committing,
+  from,
+  to,
+  done,
+}: {
+  t: DesktopUi;
+  committing: Committing;
+  from: string;
+  to: string;
+  done: (said: string, ok: boolean) => void;
+}) {
+  const count = committing.projects[from]?.length ?? 0;
+  const before = from.slice(5);
+  const now = to.slice(5);
+  const label =
+    moveState(committing.projects, from, to) === "copied"
+      ? fill(count === 1 ? t.commitments.removeOldOne : t.commitments.removeOld, { before })
+      : fill(count === 1 ? t.commitments.moveToOne : t.commitments.moveTo, { now });
+  return (
+    <QuietButton
+      className="commitments-move"
+      disabled={committing.busy}
+      onClick={() =>
+        void moveCommitments(committing, from, to).then((code) =>
+          done(code ? errorText(t, code) : fill(t.commitments.moved, { before, now }), code === null),
+        )
+      }
+    >
+      {label}
+    </QuietButton>
+  );
 }
 
-/** The keys of commitments kept under this project's earlier number ("036" where the sheet now says "36"), which the forecast
- * doesn't count: said on the page, with the way to move them (the third review of #47). */
-function earlierKeys(committing: Committing, row: ProjectRow): readonly string[] {
-  if (!row.key.startsWith("plan:")) return [];
-  const own = numberKey(row.key.slice(5));
-  return Object.keys(committing.projects).filter(
-    (k) => k !== row.key && k.startsWith("plan:") && numberKey(k.slice(5)) === own && (committing.projects[k]?.length ?? 0) > 0,
-  );
+/** Gives an element the focus, focusable for it where it isn't (a heading, a line), and only while it has it. */
+function focusOn(element: HTMLElement | null) {
+  if (!element) return;
+  if (!element.hasAttribute("tabindex")) {
+    element.setAttribute("tabindex", "-1");
+    element.addEventListener("blur", () => element.removeAttribute("tabindex"), { once: true });
+  }
+  element.focus();
 }
 
 /** What the form holds: the one being changed (null for a new one), and its fields as typed. */
@@ -89,6 +118,12 @@ export function CommitmentsPanel({ t, lang, row, committing }: { t: DesktopUi; l
     addButton.current?.focus();
   }, [draft]);
   const unreadable = committing.problem !== null;
+  // After a move, the notice with its button is gone: the focus goes to the panel's Tilføj, or its heading where that isn't
+  // there (the fourth review of #47), once the panel shows the commitments as moved.
+  const [moved, setMoved] = useState(0);
+  useEffect(() => {
+    if (moved > 0) focusOn(addButton.current ?? document.getElementById("commitments-title"));
+  }, [moved]);
 
   /** Saves the project's list as it is to be; answers the error code, or null. */
   const save = async (next: readonly Commitment[], done: string): Promise<string | null> => {
@@ -124,7 +159,7 @@ export function CommitmentsPanel({ t, lang, row, committing }: { t: DesktopUi; l
         </p>
       ) : (
         <>
-          {earlierKeys(committing, row).map((before) => {
+          {earlierKeys(committing.projects, row.key).map((before) => {
             const kept = committing.projects[before] ?? [];
             const sum = commitmentsTotal(kept);
             const amount = sum === null ? "–" : moneyText(lang, sum);
@@ -132,11 +167,13 @@ export function CommitmentsPanel({ t, lang, row, committing }: { t: DesktopUi; l
             return (
               <div key={before} className="commitments-renumbered banner warning mx-5 mt-3 grid gap-2" role="status">
                 <p className="m-0">
-                  {fill(kept.length === 1 ? t.commitments.renumberedNoticeOne : t.commitments.renumberedNotice, {
-                    count: kept.length,
-                    amount,
-                    before: number,
-                  })}
+                  {moveState(committing.projects, before, row.key) === "copied"
+                    ? fill(t.commitments.renumberedCopied, { before: number, now: row.key.slice(5) })
+                    : fill(kept.length === 1 ? t.commitments.renumberedNoticeOne : t.commitments.renumberedNotice, {
+                        count: kept.length,
+                        amount,
+                        before: number,
+                      })}
                 </p>
                 <ul className="m-0 grid list-none gap-[2px] p-0 pl-3">
                   {kept.map((c) => (
@@ -146,16 +183,16 @@ export function CommitmentsPanel({ t, lang, row, committing }: { t: DesktopUi; l
                   ))}
                 </ul>
                 <span>
-                  <QuietButton
-                    disabled={committing.busy}
-                    onClick={() =>
-                      void moveCommitments(committing, before, row.key).then((code) =>
-                        setSaid(code ? errorText(t, code) : fill(t.commitments.moved, { before: number, now: row.key.slice(5) })),
-                      )
-                    }
-                  >
-                    {fill(t.commitments.moveTo, { now: row.key.slice(5) })}
-                  </QuietButton>
+                  <RenumberedAction
+                    t={t}
+                    committing={committing}
+                    from={before}
+                    to={row.key}
+                    done={(text, ok) => {
+                      setSaid(text);
+                      if (ok) setMoved((n) => n + 1);
+                    }}
+                  />
                 </span>
               </div>
             );
@@ -474,6 +511,12 @@ export function OrphanCommitments({
 }) {
   const [said, setSaid] = useState<string | null>(null);
   const orphans = orphanCommitments(committing.projects, portfolio);
+  // After a move the item and its button are gone: the focus goes to what was said of it (the fourth review of #47).
+  const status = useRef<HTMLParagraphElement>(null);
+  const [moved, setMoved] = useState(0);
+  useEffect(() => {
+    if (moved > 0) focusOn(status.current);
+  }, [moved]);
   if (orphans.length === 0 && said === null) return null;
   return (
     <section
@@ -523,16 +566,16 @@ export function OrphanCommitments({
                   {/* The project is in the list under a number written otherwise: they can be moved to it, when asked. */}
                   {why === "renumbered" && now !== undefined && !committing.problem ? (
                     <span>
-                      <QuietButton
-                        disabled={committing.busy}
-                        onClick={() =>
-                          void moveCommitments(committing, key, `plan:${now}`).then((code) =>
-                            setSaid(code ? errorText(t, code) : fill(t.commitments.moved, { before: project, now })),
-                          )
-                        }
-                      >
-                        {fill(t.commitments.moveTo, { now })}
-                      </QuietButton>
+                      <RenumberedAction
+                        t={t}
+                        committing={committing}
+                        from={key}
+                        to={`plan:${now}`}
+                        done={(text, ok) => {
+                          setSaid(text);
+                          if (ok) setMoved((n) => n + 1);
+                        }}
+                      />
                     </span>
                   ) : null}
                   <ul className="m-0 grid list-none gap-[2px] p-0 pl-3 text-ink-2">
@@ -548,7 +591,7 @@ export function OrphanCommitments({
           </ul>
         </>
       ) : null}
-      <p role="status" className="orphan-commitments-status m-0 text-ink-2 empty:hidden">
+      <p ref={status} role="status" className="orphan-commitments-status m-0 text-ink-2 empty:hidden">
         {said}
       </p>
     </section>

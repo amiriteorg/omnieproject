@@ -8,7 +8,7 @@ import { TooltipProvider } from "./components/ui/tooltip.tsx";
 import { useUpdater } from "./components/update.tsx";
 import { errorText, withoutTryAgain } from "./components.tsx";
 import { adjustPortfolio } from "./lib/adjust.ts";
-import { commitmentsTotal, orphanCommitments, withCommitments } from "./lib/commitments.ts";
+import { commitmentsTotal, moveState, orphanCommitments, withCommitments } from "./lib/commitments.ts";
 import { api, capabilities, errorCode, isRecordFile, onExternalChange, type Portfolio } from "./lib/ipc.ts";
 import { keyAction } from "./lib/keys.ts";
 import { createLangChooser, hasStoredLang, rememberLang, startedWithoutStoredLang, storedLang } from "./lib/lang.ts";
@@ -206,6 +206,18 @@ export function App() {
     const all = keys.flatMap((o) => committing.projects[o.key] ?? []);
     return { count: all.length, total: commitmentsTotal(all) };
   }, [committing.projects, read.data]);
+  // Commitments kept under a project's earlier number ("036" where its sheet now says "36"), not yet moved to it: its forecast,
+  // on the list, in Penge pr. uge and on its page, doesn't count them, which is said wherever the person is, with the way to the
+  // project (the fourth review of #47).
+  const renumbered = useMemo(
+    () =>
+      orphanCommitments(committing.projects, read.data).flatMap((o) =>
+        o.why === "renumbered" && o.now !== undefined && moveState(committing.projects, o.key, `plan:${o.now}`) === "none"
+          ? [{ ...o, to: `plan:${o.now}`, now: o.now }]
+          : [],
+      ),
+    [committing.projects, read.data],
+  );
   const loaded: Loaded = useMemo(
     () => ({ data: adjusted, error: read.error, loading: read.loading, reload: read.reload }),
     [adjusted, read.error, read.loading, read.reload],
@@ -330,6 +342,21 @@ export function App() {
               )}
             </p>
           ) : null}
+          {renumbered.map((o) => (
+            <p key={o.key} className="banner warning commitments-renumbered-banner" role="status">
+              {fill(o.count === 1 ? t.commitments.renumberedBannerOne : t.commitments.renumberedBanner, {
+                count: o.count,
+                amount: o.total === null ? "–" : formatMoney(lang, o.total, "DKK"),
+                before: o.key.slice(5),
+                now: o.now,
+              })}{" "}
+              {view.kind === "project" && view.key === o.to ? null : (
+                <button type="button" className={LINK} onClick={() => setView({ kind: "project", key: o.to, from: listPlace })}>
+                  {fill(t.commitments.toProject, { now: o.now })}
+                </button>
+              )}
+            </p>
+          ))}
           {/* Phases that can't be read: none is shown or guessed, and the file is left as it is. */}
           {phasing.problem ? (
             <p className="banner warning" role="status">

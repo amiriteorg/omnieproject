@@ -4,11 +4,15 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import {
   BUSY,
+  type CommitmentStore,
   commitmentsTotal,
+  earlierKeys,
   invoicePassed,
   lineChoices,
   lineFound,
   monthChoices,
+  moveCommitments,
+  moveState,
   newCommitmentId,
   oneAtATime,
   orphanCommitments,
@@ -212,6 +216,20 @@ describe("orphanCommitments", () => {
   });
 
   // The third review of #47: a sheet renumbered "036" to "36" moves the project's key; its commitments are under the old one.
+  // The fourth review of #47: a number that isn't digits alone matched only as written, case and all.
+  it("leans uncertain for a number that isn't digits alone: any case, and its own runs of digits", () => {
+    const keptA = { "plan:A-036": [ordered("c1", "1")], "plan:2026-036": [ordered("c2", "1")] };
+    for (const file of ["a-036.xlsx", "A036.xlsx", "Sag 36.xlsx"]) {
+      const named = read([], { files: { read: 1, problems: [{ file, code: "not-a-budgetark" }] } });
+      expect(orphanCommitments({ "plan:A-036": keptA["plan:A-036"] }, named)[0]?.certain, file).toBe(false);
+    }
+    const dated = read([], { files: { read: 1, problems: [{ file: "2026_036.xlsx", code: "not-a-budgetark" }] } });
+    expect(orphanCommitments({ "plan:2026-036": keptA["plan:2026-036"] }, dated)[0]?.certain).toBe(false);
+    // A name with none of its digits is still no project of it.
+    const none = read([], { files: { read: 1, problems: [{ file: "B-77.xlsx", code: "not-a-budgetark" }] } });
+    expect(orphanCommitments({ "plan:A-036": keptA["plan:A-036"] }, none)[0]?.certain).toBe(true);
+  });
+
   it("is not certain, and says the number changed, where a project in the list has the same number written otherwise", () => {
     expect(orphanCommitments(kept, read(["plan:36", "plan:041"])).map((o) => [o.key, o.certain, o.why, o.now ?? null])).toEqual([
       ["plan:036", false, "renumbered", "36"],
@@ -273,5 +291,96 @@ describe("oneAtATime", () => {
     release();
     expect(await third).toBeNull();
     expect(ran).toEqual(["a", "c"]);
+  });
+});
+
+// The fourth review of #47: moving the commitments kept under a project's earlier number, against a store with commitments.rs's
+// rules (a revision each save names and moves on, every id once in the file, at most MAX in all), whose saves can be made to fail.
+function store(projects: Record<string, readonly Commitment[]>, max = 5000) {
+  let kept = { revision: 0, projects: { ...projects } };
+  const failing: string[] = [];
+  const s: CommitmentStore & { failNext: (code: string) => void; kept: () => typeof kept } = {
+    get projects() {
+      return kept.projects;
+    },
+    save: async (project, list) => {
+      const code = failing.shift();
+      if (code) return code;
+      const next = { ...kept.projects, [project]: list };
+      if (list.length === 0) delete next[project];
+      const all = Object.values(next).flat();
+      if (all.length > max) return "commitments-too-many";
+      if (new Set(all.map((c) => c.id)).size !== all.length) return "invalid-request";
+      kept = { revision: kept.revision + 1, projects: next };
+      return null;
+    },
+    failNext: (code) => failing.push(code),
+    kept: () => kept,
+  };
+  return s;
+}
+
+describe("moveCommitments", () => {
+  const kran = { ...ordered("c-1", "50000"), description: "Kran" };
+  const glas = { ...ordered("c-2", "1000"), description: "Glas" };
+
+  it("moves them under the key now and takes them from the earlier one", async () => {
+    const st = store({ "plan:038": [kran, glas] });
+    expect(earlierKeys(st.projects, "plan:38")).toEqual(["plan:038"]);
+    expect(await moveCommitments(st, "plan:038", "plan:38")).toBeNull();
+    expect(Object.keys(st.kept().projects)).toEqual(["plan:38"]);
+    expect(st.kept().projects["plan:38"]?.map((c) => [c.description, c.amount])).toEqual([
+      ["Kran", "50000"],
+      ["Glas", "1000"],
+    ]);
+  });
+
+  it("is safe to repeat: a move whose second save failed, tried again, adds no second copy", async () => {
+    const st = store({ "plan:038": [kran, glas] });
+    // The copies are saved; taking them from the earlier key fails (another window saved, say).
+    const saveTwice = st.save;
+    let calls = 0;
+    const flaky: CommitmentStore = {
+      get projects() {
+        return st.projects;
+      },
+      save: (p, l) => {
+        calls += 1;
+        return calls === 2 ? Promise.resolve("commitments-changed") : saveTwice(p, l);
+      },
+    };
+    expect(await moveCommitments(flaky, "plan:038", "plan:38")).toBe("commitments-changed");
+    expect(st.kept().projects["plan:38"]?.length).toBe(2);
+    // Tried again: only the earlier key is taken away; each is under the key now once.
+    expect(await moveCommitments(st, "plan:038", "plan:38")).toBeNull();
+    expect(Object.keys(st.kept().projects)).toEqual(["plan:38"]);
+    expect(st.kept().projects["plan:38"]?.map((c) => c.description)).toEqual(["Kran", "Glas"]);
+  });
+
+  it("tells a move not made, one whose copies are saved and the earlier ones still there, and one not needed", async () => {
+    const st = store({ "plan:038": [kran, glas] });
+    expect(moveState(st.projects, "plan:038", "plan:38")).toBe("none");
+    await st.save("plan:38", [
+      { ...kran, id: "c-1-m" },
+      { ...glas, id: "c-2-m" },
+    ]);
+    expect(moveState(st.projects, "plan:038", "plan:38")).toBe("copied");
+  });
+
+  it("keeps what is under the key now, and adds them after it", async () => {
+    const tag = { ...ordered("c-9", "7"), description: "Tag" };
+    const st = store({ "plan:038": [kran], "plan:38": [tag] });
+    expect(await moveCommitments(st, "plan:038", "plan:38")).toBeNull();
+    expect(st.kept().projects["plan:38"]?.map((c) => c.description)).toEqual(["Tag", "Kran"]);
+  });
+
+  // The copies are saved before the earlier ones are taken away, so for a moment the file holds both: where that passes the most
+  // the file may hold, the first save is refused and nothing changes. The person removes some, or the file has room again.
+  it("is refused, changing nothing, where the copies would take the file past the most it may hold", async () => {
+    const many = Array.from({ length: 4999 }, (_, i) => ordered(`x-${i}`, "1"));
+    const st = store({ "plan:041": many, "plan:038": [kran, glas] }, 5001);
+    expect(await moveCommitments(st, "plan:038", "plan:38")).toBe("commitments-too-many");
+    expect(st.kept().revision).toBe(0);
+    expect(st.kept().projects["plan:038"]).toEqual([kran, glas]);
   });
 });
