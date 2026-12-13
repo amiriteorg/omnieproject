@@ -87,7 +87,12 @@ export async function admissionOf(
 /**
  * Whether an invitation must be accepted with Microsoft (W4b): an invitation into an Entra-bound organization, or the recovery of a
  * person with a link (admission checks the person, not the session, so a new passkey would reach every Entra-bound organization of
- * theirs). A person linked in more than one tenant is recovered by the operator. null: a passkey will do.
+ * theirs). Only links in a tenant some organization is still bound to count: a link left from an old binding admits nothing.
+ * The operator recovers:
+ * - a person linked in more than one tenant (the plan's "a sign-in matching each link", made stricter);
+ * - a person who belongs to an Entra-bound organization without a link there: a passkey from a recovery (started in any of their
+ *   organizations) would let whoever holds it link their own identity there and enter as that person.
+ * null: a passkey will do.
  */
 export async function microsoftRequirement(
   db: D1Database,
@@ -100,10 +105,18 @@ export async function microsoftRequirement(
       .first<{ entra_tid: string | null }>();
     return org?.entra_tid ? "microsoft_required" : null;
   }
-  const links = await db
-    .prepare("SELECT count(*) AS n FROM microsoft_identities WHERE user_id = ?1")
+  const counts = await db
+    .prepare(
+      `SELECT
+         (SELECT count(*) FROM microsoft_identities i
+           WHERE i.user_id = ?1 AND EXISTS (SELECT 1 FROM organizations o WHERE o.entra_tid = i.tid)) AS links,
+         (SELECT count(*) FROM memberships m JOIN organizations o ON o.id = m.org_id
+           WHERE m.user_id = ?1 AND m.suspended_at IS NULL AND o.entra_tid IS NOT NULL
+             AND NOT EXISTS (SELECT 1 FROM microsoft_identities i WHERE i.user_id = ?1 AND i.tid = o.entra_tid)) AS unlinked`,
+    )
     .bind(invitation.user_id)
-    .first<{ n: number }>();
-  const n = links?.n ?? 0;
-  return n === 0 ? null : n === 1 ? "microsoft_required" : "operator_recovery";
+    .first<{ links: number; unlinked: number }>();
+  const links = counts?.links ?? 0;
+  if (links > 1 || (counts?.unlinked ?? 0) > 0) return "operator_recovery";
+  return links === 1 ? "microsoft_required" : null;
 }

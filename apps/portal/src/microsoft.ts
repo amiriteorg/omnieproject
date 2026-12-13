@@ -182,11 +182,10 @@ export async function microsoftAcceptStart(ctx: Ctx): Promise<Response> {
   const limited = await acceptLimit(ctx, body.token, now);
   if (limited) return limited;
   const invitation = await findInvitation(ctx, body.token, now);
-  if (!invitation || (await microsoftRequirement(env.DB, invitation)) !== "microsoft_required") {
-    log(deps, "invitation_attempt", { result: "refused", ip: ctx.ip });
-    return invitation && (await microsoftRequirement(env.DB, invitation)) === "operator_recovery"
-      ? json({ error: "operator_recovery" }, 409)
-      : unavailable();
+  const requirement = invitation ? await microsoftRequirement(env.DB, invitation) : null;
+  if (!invitation || requirement !== "microsoft_required") {
+    log(deps, "invitation_attempt", { org: invitation?.org_id, result: "refused", ip: ctx.ip });
+    return requirement === "operator_recovery" ? json({ error: "operator_recovery" }, 409) : unavailable();
   }
   let tenant: string;
   let displayName: string | undefined;
@@ -200,7 +199,10 @@ export async function microsoftAcceptStart(ctx: Ctx): Promise<Response> {
     tenant = org.entra_tid;
     displayName = name;
   } else {
-    const link = await env.DB.prepare("SELECT tid FROM microsoft_identities WHERE user_id = ?1")
+    // The person's one link in a tenant still bound (microsoftRequirement counted exactly one).
+    const link = await env.DB.prepare(
+      "SELECT i.tid FROM microsoft_identities i WHERE i.user_id = ?1 AND EXISTS (SELECT 1 FROM organizations o WHERE o.entra_tid = i.tid)",
+    )
       .bind(invitation.user_id)
       .first<{ tid: string }>();
     if (!link) return unavailable();
@@ -302,7 +304,8 @@ export async function microsoftReturn(ctx: Ctx): Promise<Response> {
   const code = params.get("code");
   if (params.has("error") || !code || code.length > 4096) return junk();
 
-  if ((row.purpose === "accept" || row.purpose === "recover") && row.tid && row.invitation_id) {
+  if (row.purpose === "accept" || row.purpose === "recover") {
+    if (!row.tid || !row.invitation_id) return junk();
     return invitationReturn(ctx, config, key, row as LoginRow & { tid: string; invitation_id: string }, code, unknown, failed);
   }
 
@@ -434,6 +437,16 @@ async function invitationReturn(
     now,
   );
   const claimGuard = env.DB.prepare("SELECT json(CASE WHEN changes() = 0 THEN 'invitation already used' ELSE '{}' END)");
+  // The tenant is checked again in the same transaction: an acceptance needs the organization still bound to this login's tenant
+  // (not rebound in the 10 minutes); a recovery, some organization still bound to it.
+  const tenantGuard =
+    invitation.purpose === "invite"
+      ? env.DB.prepare(
+          "SELECT json(CASE WHEN (SELECT entra_tid FROM organizations WHERE id = ?1) = ?2 THEN '{}' ELSE 'organization rebound' END)",
+        ).bind(invitation.org_id, tid)
+      : env.DB.prepare(
+          "SELECT json(CASE WHEN EXISTS (SELECT 1 FROM organizations WHERE entra_tid = ?1) THEN '{}' ELSE 'tenant unbound' END)",
+        ).bind(tid);
   const presented = presentedSessionId(ctx.request);
   const current = ctx.session ?? ctx.linkOnly;
   const stale = new Set([...(presented ? [await sha256Hex(presented)] : []), ...(current ? [current.idHash] : [])]);
@@ -449,15 +462,18 @@ async function invitationReturn(
     statements = [
       claim,
       claimGuard,
+      tenantGuard,
       env.DB.prepare("DELETE FROM sessions WHERE user_id = ?1").bind(userId),
       env.DB.prepare("DELETE FROM passkey_credentials WHERE user_id = ?1").bind(userId),
       grantStatement(ctx, tid, oid, sealed),
+      ...endStale,
     ];
   } else if (linked) {
     userId = linked.user_id;
     statements = [
       claim,
       claimGuard,
+      tenantGuard,
       env.DB.prepare("INSERT INTO memberships (user_id, org_id, role, created_at) VALUES (?1, ?2, ?3, ?4)").bind(
         userId,
         invitation.org_id,
@@ -473,6 +489,7 @@ async function invitationReturn(
     statements = [
       claim,
       claimGuard,
+      tenantGuard,
       env.DB.prepare("INSERT INTO users (id, email, display_name, created_at) VALUES (?1, ?2, ?3, ?4)").bind(
         userId,
         invitation.email,

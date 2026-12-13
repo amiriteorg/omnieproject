@@ -224,6 +224,10 @@ describe("recovering a person with a link", () => {
 
   it("a person linked in two tenants is recovered by the operator", async () => {
     const { boId, recoveryToken } = await member();
+    await db()
+      .prepare("INSERT INTO organizations (id, name, created_at, entra_tid) VALUES (?1, 'Beta', ?2, ?3)")
+      .bind(crypto.randomUUID(), world.time, OTHER_TID)
+      .run();
     await linkDirectly(boId, "5f6a7b8c-9d0e-4f1a-8b2c-d3e4f5a6b7c8", OTHER_TID);
     expect((await world.anonymous().post("/api/invitations/accept/options", { token: recoveryToken })).json.error).toBe(
       "operator_recovery",
@@ -240,5 +244,112 @@ describe("recovering a person with a link", () => {
     const token = tokenOf(recovery.json.link);
     expect((await world.anonymous().post("/api/invitations/accept/options", { token })).status).toBe(200);
     expect((await world.anonymous().post("/api/invitations/accept/microsoft/start", { token })).json.error).toBe("invitation_unavailable");
+  });
+});
+
+describe("after the security review of part 2", () => {
+  it("a person in an Entra-bound organization without a link there is recovered by the operator, whichever organization starts it", async () => {
+    // Cy belongs to Gamma (no tenant) and to Alpha (bound), and has no link: a passkey recovery from Gamma would let whoever holds
+    // it link their own identity into Alpha as Cy.
+    const { orgId: alpha, admin: alphaAdmin } = await bound();
+    const { orgId: gamma, admin } = await world.organization("Gamma", "admin@gamma.test");
+    await world.join(admin, gamma, "cy@gamma.test", "finance");
+    const cyId = (await db().prepare("SELECT id FROM users WHERE email = 'cy@gamma.test'").first<{ id: string }>())?.id;
+    await db()
+      .prepare("INSERT INTO memberships (user_id, org_id, role, created_at) VALUES (?1, ?2, 'finance', ?3)")
+      .bind(cyId, alpha, world.time)
+      .run();
+    expect(alphaAdmin).toBeDefined();
+    const recovery = await admin.client.post(`/api/organizations/${gamma}/recovery`, { email: "cy@gamma.test" });
+    const token = tokenOf(recovery.json.link);
+    expect((await world.anonymous().post("/api/invitations/accept/options", { token })).json.error).toBe("operator_recovery");
+  });
+
+  it("a recovery started in an organization without a tenant still needs the person's Microsoft link", async () => {
+    const { orgId: alpha, admin } = await bound();
+    const token = await invite(admin, alpha, "bo@alpha.test");
+    const bo = world.anonymous();
+    await acceptWithMicrosoft(bo, token, { tid: TID, oid: NEW_OID });
+    const boId = (await bo.get("/api/session")).json.user.id as string;
+    const { orgId: gamma, admin: gammaAdmin } = await world.organization("Gamma", "admin@gamma.test");
+    await db()
+      .prepare("INSERT INTO memberships (user_id, org_id, role, created_at) VALUES (?1, ?2, 'finance', ?3)")
+      .bind(boId, gamma, world.time)
+      .run();
+    const recovery = await gammaAdmin.client.post(`/api/organizations/${gamma}/recovery`, { email: "bo@alpha.test" });
+    const recoveryToken = tokenOf(recovery.json.link);
+    expect((await world.anonymous().post("/api/invitations/accept/options", { token: recoveryToken })).json.error).toBe(
+      "microsoft_required",
+    );
+    const fresh = world.anonymous();
+    const { back } = await acceptWithMicrosoft(fresh, recoveryToken, { tid: TID, oid: NEW_OID });
+    expect(back?.headers.get("location")).toBe("/");
+    expect((await fresh.get("/api/session")).json.user.id).toBe(boId);
+  });
+
+  it("a link left in a tenant no organization is bound to any more doesn't count: a passkey recovery will do", async () => {
+    const { orgId, admin } = await world.organization("Gamma", "admin@gamma.test");
+    await world.join(admin, orgId, "cy@gamma.test", "finance");
+    const cyId = (await db().prepare("SELECT id FROM users WHERE email = 'cy@gamma.test'").first<{ id: string }>())?.id ?? "";
+    await linkDirectly(cyId, NEW_OID, OTHER_TID);
+    const recovery = await admin.client.post(`/api/organizations/${orgId}/recovery`, { email: "cy@gamma.test" });
+    expect((await world.anonymous().post("/api/invitations/accept/options", { token: tokenOf(recovery.json.link) })).status).toBe(200);
+  });
+
+  it("an invitation used up while the person was at Microsoft makes nothing", async () => {
+    const { orgId, admin } = await bound();
+    const token = await invite(admin, orgId, "bo@alpha.test");
+    const browser = world.anonymous();
+    const start = await browser.post("/api/invitations/accept/microsoft/start", { token, displayName: "Bo" });
+    const authorize = String(start.json.url);
+    const code = ms.authorize(authorize, { tid: TID, oid: NEW_OID });
+    await db().prepare("UPDATE invitations SET used_at = ?1 WHERE email = 'bo@alpha.test'").bind(world.time).run();
+    const back = await browser.get(`/api/auth/microsoft/return?code=${code}&state=${new URL(authorize).searchParams.get("state")}`);
+    expect(back.headers.get("location")).toBe("/invite?microsoft=failed");
+    expect(await count("SELECT count(*) AS n FROM users WHERE email = 'bo@alpha.test'")).toBe(0);
+  });
+
+  it("an organization rebound to another tenant while the person was at Microsoft makes nothing", async () => {
+    const { orgId, admin } = await bound();
+    const token = await invite(admin, orgId, "bo@alpha.test");
+    const browser = world.anonymous();
+    const start = await browser.post("/api/invitations/accept/microsoft/start", { token, displayName: "Bo" });
+    const authorize = String(start.json.url);
+    const code = ms.authorize(authorize, { tid: TID, oid: NEW_OID });
+    await db().batch([
+      db()
+        .prepare("INSERT INTO organizations (id, name, created_at, entra_tid) VALUES (?1, 'Keeps TID onboarded', ?2, ?3)")
+        .bind(crypto.randomUUID(), world.time, TID),
+      db().prepare("UPDATE organizations SET entra_tid = ?2 WHERE id = ?1").bind(orgId, OTHER_TID),
+    ]);
+    const back = await browser.get(`/api/auth/microsoft/return?code=${code}&state=${new URL(authorize).searchParams.get("state")}`);
+    expect(back.headers.get("location")).toBe("/invite?microsoft=failed");
+    expect(await count("SELECT count(*) AS n FROM users WHERE email = 'bo@alpha.test'")).toBe(0);
+    expect(await count("SELECT count(*) AS n FROM invitations WHERE used_at IS NULL AND email = 'bo@alpha.test'")).toBe(1);
+  });
+
+  it("a passkey acceptance whose organization was bound between options and verify is refused", async () => {
+    const { orgId, admin } = await world.organization("Gamma", "admin@gamma.test");
+    const token = await invite(admin, orgId, "cy@gamma.test");
+    const cy = world.person("cy@gamma.test", "Cy");
+    const start = await cy.client.post("/api/invitations/accept/options", { token, displayName: "Cy" });
+    expect(start.status).toBe(200);
+    const response = await cy.auth.create(start.json.options);
+    await db().prepare("UPDATE organizations SET entra_tid = ?2 WHERE id = ?1").bind(orgId, TID).run();
+    const done = await cy.client.post("/api/invitations/accept/verify", { token, response });
+    expect(done.status).toBe(409);
+    expect(done.json.error).toBe("microsoft_required");
+    expect(await count("SELECT count(*) AS n FROM users WHERE email = 'cy@gamma.test'")).toBe(0);
+  });
+
+  it("a Microsoft acceptance ends the session the browser presented", async () => {
+    const { orgId, admin } = await bound();
+    const token = await invite(admin, orgId, "bo@alpha.test");
+    const before = admin.client.jar.get("__Host-omnie_session");
+    // The administrator opens the link in their own browser and accepts as Bo (a mistake, say): their session there ends.
+    await acceptWithMicrosoft(admin.client, token, { tid: TID, oid: NEW_OID });
+    const old = world.anonymous();
+    old.jar.set("__Host-omnie_session", before ?? "");
+    expect((await old.get("/api/session")).status).toBe(401);
   });
 });
