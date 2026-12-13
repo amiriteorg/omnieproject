@@ -177,6 +177,12 @@ describe("the ID token", () => {
     ["a guest (acct 1)", { claims: { acct: 1 } }],
     ["no acct", { drop: ["acct"] }],
     ["an oid that isn't a GUID", { claims: { oid: "not-a-guid" } }],
+    ["no iat", { drop: ["iat"] }],
+    ["no exp", { drop: ["exp"] }],
+    ["an audience given as a list", { claims: { aud: [CLIENT_ID] } }],
+    ["an empty kid", { header: { kid: "" } }],
+    ["a kid of 129 characters", { header: { kid: "k".repeat(129) } }],
+    ["a tid in upper case", { claims: { tid: TID.toUpperCase(), iss: `https://login.microsoftonline.com/${TID.toUpperCase()}/v2.0` } }],
   ];
   for (const [name, tamper] of refused) {
     it(`refuses ${name}: no session, the generic outcome`, async () => {
@@ -340,5 +346,109 @@ describe("who signs in", () => {
     for (let i = 0; i < 20; i++) expect((await browser.post("/api/auth/microsoft/start", {})).status).toBe(200);
     expect((await browser.post("/api/auth/microsoft/start", {})).status).toBe(429);
     expect((await browser.post("/api/auth/options", {})).status).toBe(429);
+  });
+});
+
+describe("after the security review", () => {
+  it("a sign-in ends the session the browser presented, also one that reading it just rotated", async () => {
+    const { userId } = await linked();
+    // A browser signed in with Microsoft, whose session is then flagged to be given a new ID on its next request (a role change).
+    const admin = world.anonymous();
+    const first = await signIn(admin);
+    expect(first.back?.headers.get("location")).toBe("/");
+    const before = admin.jar.get("__Host-omnie_session");
+    const start = await admin.post("/api/auth/microsoft/start", {});
+    const authorize = String(start.json.url);
+    const code = ms.authorize(authorize, { tid: TID, oid: OID });
+    // Flagged now, so it is the return itself that rotates it, before the sign-in ends it.
+    await world.env.DB.prepare("UPDATE sessions SET rotate = 1 WHERE user_id = ?1 AND method = 'microsoft'").bind(userId).run();
+    const again = await admin.get(`/api/auth/microsoft/return?code=${code}&state=${new URL(authorize).searchParams.get("state")}`);
+    expect(again.headers.get("location")).toBe("/");
+    const after = admin.jar.get("__Host-omnie_session");
+    expect(after).toBeDefined();
+    expect(after).not.toBe(before);
+    const microsoft = await world.env.DB.prepare("SELECT count(*) AS n FROM sessions WHERE user_id = ?1 AND method = 'microsoft'")
+      .bind(userId)
+      .first<{ n: number }>();
+    expect(microsoft?.n).toBe(1);
+  });
+
+  it("a return from another address than the start's counts for nothing against that address", async () => {
+    await linked();
+    const browser = world.anonymous();
+    const start = await browser.post("/api/auth/microsoft/start", {});
+    const authorize = String(start.json.url);
+    const code = ms.authorize(authorize, { tid: TID, oid: OID });
+    browser.ip = "198.51.100.20";
+    const back = await browser.get(`/api/auth/microsoft/return?code=${code}&state=${new URL(authorize).searchParams.get("state")}`);
+    expect(back.headers.get("location")).toBe("/?signin=failed");
+    expect(ms.calls.filter((c) => c.method === "POST")).toHaveLength(0);
+    expect(await rateKey("fail-unknown-cap:")).toBe(0);
+  });
+
+  it("past the junk cap the return still answers a 303, to the limited outcome", async () => {
+    await linked();
+    await world.env.DB.prepare("INSERT INTO rate_limits (key, window_start, count) VALUES ('junk:203.0.113.0', ?1, 300)")
+      .bind(world.time)
+      .run();
+    const back = await world.anonymous().get("/api/auth/microsoft/return?code=x&state=y");
+    expect(back.status).toBe(303);
+    expect(back.headers.get("location")).toBe("/?signin=limited");
+  });
+
+  it("an expired login, and Microsoft's error= with a code, are junk: Microsoft isn't asked", async () => {
+    await linked();
+    const browser = world.anonymous();
+    const start = await browser.post("/api/auth/microsoft/start", {});
+    const authorize = String(start.json.url);
+    const state = new URL(authorize).searchParams.get("state");
+    const code = ms.authorize(authorize, { tid: TID, oid: OID });
+    const withError = await browser.get(`/api/auth/microsoft/return?error=access_denied&code=${code}&state=${state}`);
+    expect(withError.headers.get("location")).toBe("/?signin=failed");
+    const late = world.anonymous();
+    const started = await late.post("/api/auth/microsoft/start", {});
+    const lateUrl = String(started.json.url);
+    const lateCode = ms.authorize(lateUrl, { tid: TID, oid: OID });
+    world.advance(10 * 60_000 + 1);
+    await late.get(`/api/auth/microsoft/return?code=${lateCode}&state=${new URL(lateUrl).searchParams.get("state")}`);
+    expect(ms.calls.filter((c) => c.method === "POST")).toHaveLength(0);
+    expect(await rateKey("fail-unknown-cap:")).toBe(0);
+    // Each was counted as junk (the second in a new 10-minute window, after the wait), never in the unknown cap.
+    expect(await rateKey("junk:")).toBe(1);
+  });
+
+  it("Microsoft's keys out of reach, garbage or empty: no sign-in, and asked again only after 5 minutes", async () => {
+    await linked();
+    for (const answer of [() => new Response("busy", { status: 500 }), () => new Response("not json"), () => Response.json({ keys: [] })]) {
+      forgetKeys();
+      ms.calls = [];
+      ms.keysAnswer = answer;
+      expect((await signIn(world.anonymous())).back?.headers.get("location")).toBe("/?signin=failed");
+      expect((await signIn(world.anonymous())).back?.headers.get("location")).toBe("/?signin=failed");
+      expect(ms.calls.filter((c) => c.method === "GET")).toHaveLength(1);
+    }
+    ms.keysAnswer = null;
+    world.advance(5 * 60_000 + 1);
+    expect((await signIn(world.anonymous())).back?.headers.get("location")).toBe("/");
+  });
+
+  it("a token answer without a refresh token, or with an oversized ID token, signs no one in", async () => {
+    await linked();
+    ms.tokenAnswer = () => Response.json({ id_token: "a.b.c" });
+    expect((await signIn(world.anonymous())).back?.headers.get("location")).toBe("/?signin=failed");
+    ms.tokenAnswer = () => Response.json({ id_token: "x".repeat(16_385), refresh_token: "r" });
+    expect((await signIn(world.anonymous())).back?.headers.get("location")).toBe("/?signin=failed");
+    expect(await sessionCount()).toBe(1);
+  });
+
+  it("an organization can't be bound to the personal-accounts tenant, or to a tenant that isn't a GUID", async () => {
+    const { orgId } = await linked();
+    for (const tid of [
+      "9188040d-6c67-4c5b-b112-36a304b66dad",
+      "7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4z",
+      "not-a-guid-not-a-guid-not-a-guid-xxxx",
+    ]) {
+      await expect(world.env.DB.prepare("UPDATE organizations SET entra_tid = ?2 WHERE id = ?1").bind(orgId, tid).run()).rejects.toThrow();
+    }
   });
 });

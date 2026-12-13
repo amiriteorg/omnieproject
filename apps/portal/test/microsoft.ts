@@ -54,6 +54,8 @@ export class FakeMicrosoft {
   calls: Call[] = [];
   /** Answers the token endpoint instead of the fake's own logic, where set (an outage, a refusal). */
   tokenAnswer: ((call: Call) => Response | Promise<Response>) | null = null;
+  /** Answers the keys endpoint instead of the published keys, where set (an outage, garbage). */
+  keysAnswer: (() => Response) | null = null;
   private tenants = new Map<string, { kid: string; keys: CryptoKeyPair; jwk: JsonWebKey }>();
   private codes = new Map<string, Issued>();
   private foreign: CryptoKeyPair | null = null;
@@ -75,6 +77,7 @@ export class FakeMicrosoft {
   reset(): void {
     this.calls = [];
     this.tokenAnswer = null;
+    this.keysAnswer = null;
     this.codes.clear();
   }
 
@@ -169,6 +172,7 @@ export class FakeMicrosoft {
       const url = new URL(request.url);
       const keys = /^\/([^/]+)\/discovery\/v2\.0\/keys$/.exec(url.pathname);
       if (url.origin === LOGIN && keys && request.method === "GET") {
+        if (this.keysAnswer) return this.keysAnswer();
         const tenant = this.tenants.get(keys[1] ?? "");
         const published = tenant ? [{ ...tenant.jwk, kid: tenant.kid, use: "sig", alg: "RS256" }] : [];
         return Response.json({ keys: published });

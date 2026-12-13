@@ -2,10 +2,15 @@
 -- and a link from one to a portal user is made only by accepting an invitation with Microsoft or by linking while signed in.
 -- No token is stored in the clear: the refresh token is sealed like the Connect tokens, under its own key.
 
--- The tenant an organization is bound to (several organizations may share one), set by the platform operator only. Passkeys can
--- be turned off only for an organization that has one.
+-- The tenant an organization is bound to (several organizations may share one), set by the platform operator only: a lower-case
+-- GUID, never the tenant of personal Microsoft accounts. Passkeys can be turned off only for an organization that has one.
 ALTER TABLE organizations ADD COLUMN entra_tid TEXT
-  CHECK (entra_tid IS NULL OR (length(entra_tid) = 36 AND entra_tid = lower(entra_tid)));
+  CHECK (entra_tid IS NULL OR (
+    length(entra_tid) = 36
+    AND substr(entra_tid, 9, 1) = '-' AND substr(entra_tid, 14, 1) = '-' AND substr(entra_tid, 19, 1) = '-' AND substr(entra_tid, 24, 1) = '-'
+    AND length(replace(entra_tid, '-', '')) = 32
+    AND ltrim(replace(entra_tid, '-', ''), '0123456789abcdef') = ''
+    AND entra_tid <> '9188040d-6c67-4c5b-b112-36a304b66dad'));
 ALTER TABLE organizations ADD COLUMN passkeys_off INTEGER NOT NULL DEFAULT 0
   CHECK (passkeys_off IN (0, 1) AND (passkeys_off = 0 OR entra_tid IS NOT NULL));
 CREATE INDEX organizations_entra_tid ON organizations (entra_tid) WHERE entra_tid IS NOT NULL;
@@ -21,7 +26,8 @@ CREATE TABLE microsoft_identities (
 ) STRICT;
 
 -- A started Microsoft sign-in: single-use (consumed with DELETE ... RETURNING), 10 minutes. state_hash is the SHA-256 of `state`;
--- cookie_hash of the pre-login cookie's value; nonce_hash of the nonce. The PKCE verifier is kept only for those 10 minutes.
+-- cookie_hash of the pre-login cookie's value; nonce_hash of the nonce. The PKCE verifier is kept only for those 10 minutes. ip is the
+-- truncated address that started it: a return from another counts for nothing against that address's caps.
 CREATE TABLE oidc_logins (
   state_hash   TEXT PRIMARY KEY,
   cookie_hash  TEXT NOT NULL,
@@ -33,6 +39,7 @@ CREATE TABLE oidc_logins (
   session_hash TEXT,
   user_id      TEXT,
   return_path  TEXT NOT NULL DEFAULT '/',
+  ip           TEXT NOT NULL,
   created_at   INTEGER NOT NULL,
   expires_at   INTEGER NOT NULL,
   CHECK ((purpose = 'sign-in') = (tid IS NULL))

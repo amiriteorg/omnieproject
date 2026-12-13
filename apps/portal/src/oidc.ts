@@ -186,14 +186,25 @@ interface TenantKeys {
 
 const tenantKeys = new Map<string, TenantKeys>();
 const lastFetch = new Map<string, number>();
+const inflight = new Map<string, Promise<TenantKeys | null>>();
 
 /** Forgets every tenant's keys (tests, each with its own fake Microsoft). */
 export function forgetKeys(): void {
   tenantKeys.clear();
   lastFetch.clear();
+  inflight.clear();
 }
 
-async function fetchKeys(deps: Deps, tid: string): Promise<TenantKeys | null> {
+/** One fetch of a tenant's keys at a time: concurrent returns share it. */
+function fetchKeys(deps: Deps, tid: string): Promise<TenantKeys | null> {
+  const running = inflight.get(tid);
+  if (running) return running;
+  const made = fetchKeysNow(deps, tid).finally(() => inflight.delete(tid));
+  inflight.set(tid, made);
+  return made;
+}
+
+async function fetchKeysNow(deps: Deps, tid: string): Promise<TenantKeys | null> {
   const now = deps.now();
   lastFetch.set(tid, now);
   let body: unknown;
@@ -228,11 +239,14 @@ async function fetchKeys(deps: Deps, tid: string): Promise<TenantKeys | null> {
  * 5 minutes per tenant. */
 async function keyFor(deps: Deps, tid: string, kid: string): Promise<CryptoKey | null> {
   const now = deps.now();
+  // Fetched at most once per 5 minutes per tenant, also while Microsoft's keys endpoint is failing; keys already held are kept
+  // until a fetch succeeds.
+  const recent = () => now - (lastFetch.get(tid) ?? Number.NEGATIVE_INFINITY) < KEYS_REFETCH_MS;
   let entry = tenantKeys.get(tid);
-  if (!entry || now - entry.fetchedAt >= KEYS_TTL_MS) entry = (await fetchKeys(deps, tid)) ?? undefined;
+  if ((!entry || now - entry.fetchedAt >= KEYS_TTL_MS) && !recent()) entry = (await fetchKeys(deps, tid)) ?? entry;
   const found = entry?.keys.get(kid);
   if (found) return found;
-  if (now - (lastFetch.get(tid) ?? 0) < KEYS_REFETCH_MS) return null;
+  if (recent()) return null;
   return (await fetchKeys(deps, tid))?.keys.get(kid) ?? null;
 }
 

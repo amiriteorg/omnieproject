@@ -59,10 +59,10 @@ export async function microsoftStart(ctx: Ctx): Promise<Response> {
   const cookie = randomToken(32);
   const { verifier, challenge } = await pkce();
   await env.DB.prepare(
-    `INSERT INTO oidc_logins (state_hash, cookie_hash, verifier, nonce_hash, purpose, return_path, created_at, expires_at)
-     VALUES (?1, ?2, ?3, ?4, 'sign-in', ?5, ?6, ?7)`,
+    `INSERT INTO oidc_logins (state_hash, cookie_hash, verifier, nonce_hash, purpose, return_path, ip, created_at, expires_at)
+     VALUES (?1, ?2, ?3, ?4, 'sign-in', ?5, ?6, ?7, ?8)`,
   )
-    .bind(await sha256Hex(state), await sha256Hex(cookie), verifier, await sha256Hex(nonce), returnTo, now, now + LOGIN_MS)
+    .bind(await sha256Hex(state), await sha256Hex(cookie), verifier, await sha256Hex(nonce), returnTo, ctx.ip, now, now + LOGIN_MS)
     .run();
   ctx.cookies.push(preLoginCookie(cookie, LOGIN_MS / 1000));
   log(deps, "ms_signin_start", { result: "ok", ip: ctx.ip });
@@ -71,6 +71,7 @@ export async function microsoftStart(ctx: Ctx): Promise<Response> {
 
 interface LoginRow {
   cookie_hash: string;
+  ip: string;
   verifier: string;
   nonce_hash: string;
   purpose: string;
@@ -97,7 +98,7 @@ export async function microsoftReturn(ctx: Ctx): Promise<Response> {
     const j = LIMITS.junkPerIp;
     const counted = await hit(env.DB, `junk:${ctx.ip}`, j.limit, j.windowMs, deps.now());
     log(deps, "ms_signin", { result: "failed", ip: ctx.ip });
-    return counted.allowed ? failed() : tooMany(counted.retryAfter);
+    return seeOther(counted.allowed ? "/?signin=failed" : "/?signin=limited");
   };
   const unknown = async (user?: string): Promise<Response> => {
     const u = LIMITS.unknownCeremoniesPerIp;
@@ -117,11 +118,13 @@ export async function microsoftReturn(ctx: Ctx): Promise<Response> {
   // Consumed first, right or wrong: a state answers one return.
   const row = await env.DB.prepare(
     `DELETE FROM oidc_logins WHERE state_hash = ?1 AND expires_at > ?2
-     RETURNING cookie_hash, verifier, nonce_hash, purpose, return_path`,
+     RETURNING cookie_hash, ip, verifier, nonce_hash, purpose, return_path`,
   )
     .bind(await sha256Hex(state), now)
     .first<LoginRow>();
-  if (!row || row.cookie_hash !== (await sha256Hex(cookie)) || row.purpose !== "sign-in") return junk();
+  // A return from another address than the start's is junk too: failures are counted against the address that started the login,
+  // so logins started elsewhere can't be spent against a shared /24's caps. (A person whose address changes in between starts again.)
+  if (!row || row.cookie_hash !== (await sha256Hex(cookie)) || row.purpose !== "sign-in" || row.ip !== ctx.ip) return junk();
   const code = params.get("code");
   if (params.has("error") || !code || code.length > 4096) return junk();
 
@@ -163,7 +166,9 @@ async function signIn(
   const now = deps.now();
   const sealed = await sealText(key, refreshContext(tid, oid), refreshToken);
   const { statement, cookie } = await newSessionStatement(env.DB, deps, userId, orgId, tid);
-  const stale = presentedSessionId(ctx.request);
+  // The session the browser presented ends: by the ID it sent and, where reading it just rotated it, by the new one.
+  const presented = presentedSessionId(ctx.request);
+  const stale = new Set([...(presented ? [await sha256Hex(presented)] : []), ...(ctx.session ? [ctx.session.idHash] : [])]);
   await env.DB.batch([
     env.DB.prepare(
       `INSERT INTO microsoft_grants (tid, oid, kid, nonce, ct, generation, ok_at) VALUES (?1, ?2, ?3, ?4, ?5, 1, ?6)
@@ -171,7 +176,7 @@ async function signIn(
          generation = microsoft_grants.generation + 1, ok_at = excluded.ok_at, failing_since = NULL, suspended_at = NULL,
          leased_until = NULL`,
     ).bind(tid, oid, sealed.kid, sealed.nonce, sealed.ct, now),
-    ...(stale ? [env.DB.prepare("DELETE FROM sessions WHERE id_hash = ?1").bind(await sha256Hex(stale))] : []),
+    ...[...stale].map((hash) => env.DB.prepare("DELETE FROM sessions WHERE id_hash = ?1").bind(hash)),
     statement,
   ]);
   ctx.cookies.push(cookie);
