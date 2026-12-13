@@ -2,6 +2,7 @@
 // fake Microsoft. Most tests are negatives. Invented tenants, people, addresses and keys only.
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { forgetKeys } from "../src/oidc.ts";
+import { randomToken, sha256Hex } from "../src/util.ts";
 import { CLIENT_ID, FakeMicrosoft, THUMBPRINT } from "./microsoft.ts";
 import { type Client, createWorld, type Person, tokenOf, type World } from "./world.ts";
 
@@ -363,5 +364,63 @@ describe("after the security review of part 2", () => {
     const old = world.anonymous();
     old.jar.set("__Host-omnie_session", before ?? "");
     expect((await old.get("/api/session")).status).toBe(401);
+  });
+});
+
+describe("the operator's recovery (docs/operations/operator-recovery.md)", () => {
+  it("a recovery the operator issued is completed with a passkey, also for a person linked in two tenants", async () => {
+    const { orgId: alpha, admin } = await bound();
+    const token = await invite(admin, alpha, "bo@alpha.test");
+    const boBrowser = world.anonymous();
+    await acceptWithMicrosoft(boBrowser, token, { tid: TID, oid: NEW_OID });
+    const boId = (await boBrowser.get("/api/session")).json.user.id as string;
+    await db()
+      .prepare("INSERT INTO organizations (id, name, created_at, entra_tid) VALUES (?1, 'Beta', ?2, ?3)")
+      .bind(crypto.randomUUID(), world.time, OTHER_TID)
+      .run();
+    await linkDirectly(boId, "5f6a7b8c-9d0e-4f1a-8b2c-d3e4f5a6b7c8", OTHER_TID);
+    // What scripts/operator-recovery.ts inserts.
+    const operatorToken = randomToken(32);
+    await db()
+      .prepare(
+        `INSERT INTO invitations (id, token_hash, purpose, org_id, email, user_id, invited_by, by_operator, created_at, expires_at)
+         VALUES (?1, ?2, 'recovery', ?3, 'bo@alpha.test', ?4, 'operator', 1, ?5, ?6)`,
+      )
+      .bind(crypto.randomUUID(), await sha256Hex(operatorToken), alpha, boId, world.time, world.time + 72 * 3600_000)
+      .run();
+    const bo = world.person("bo@alpha.test", "Bo");
+    expect((await bo.accept(operatorToken)).status).toBe(200);
+    expect((await bo.client.get("/api/session")).json.user.id).toBe(boId);
+    expect((await boBrowser.get("/api/session")).status).toBe(401);
+    // Not through Microsoft: the operator's recovery is the passkey path.
+    expect((await world.anonymous().post("/api/invitations/accept/microsoft/start", { token: operatorToken })).status).toBe(400);
+  });
+
+  it("an operator's link for a person who can recover with Microsoft (one link) still asks for Microsoft", async () => {
+    const { orgId: alpha, admin } = await bound();
+    const token = await invite(admin, alpha, "bo@alpha.test");
+    const boBrowser = world.anonymous();
+    await acceptWithMicrosoft(boBrowser, token, { tid: TID, oid: NEW_OID });
+    const boId = (await boBrowser.get("/api/session")).json.user.id as string;
+    const operatorToken = randomToken(32);
+    await db()
+      .prepare(
+        `INSERT INTO invitations (id, token_hash, purpose, org_id, email, user_id, invited_by, by_operator, created_at, expires_at)
+         VALUES (?1, ?2, 'recovery', ?3, 'bo@alpha.test', ?4, 'operator:OR-TEST', 1, ?5, ?6)`,
+      )
+      .bind(crypto.randomUUID(), await sha256Hex(operatorToken), alpha, boId, world.time, world.time + 24 * 3600_000)
+      .run();
+    const options = await world.anonymous().post("/api/invitations/accept/options", { token: operatorToken });
+    expect(options.status).toBe(409);
+    expect(options.json.error).toBe("microsoft_required");
+  });
+
+  it("an administrator's recovery is never the operator's, and only a recovery can be", async () => {
+    const { orgId, admin } = await world.organization("Gamma", "admin@gamma.test");
+    await world.join(admin, orgId, "cy@gamma.test", "finance");
+    const made = await admin.client.post(`/api/organizations/${orgId}/recovery`, { email: "cy@gamma.test", by_operator: 1 });
+    expect(made.status).toBe(201);
+    expect(await db().prepare("SELECT by_operator FROM invitations WHERE purpose = 'recovery'").first()).toEqual({ by_operator: 0 });
+    await expect(db().prepare("UPDATE invitations SET by_operator = 1 WHERE purpose = 'invite'").run()).rejects.toThrow();
   });
 });

@@ -42,6 +42,7 @@ describe("the migration", () => {
       "0003_microsoft.sql",
       "0004_oidc_display_name.sql",
       "0005_portal_flags.sql",
+      "0006_operator_recovery.sql",
     ]);
   });
 
