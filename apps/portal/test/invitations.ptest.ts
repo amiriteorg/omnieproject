@@ -229,5 +229,9 @@ describe("an invitation's lifecycle", () => {
     const old = world.anonymous();
     old.jar.set("__Host-omnie_session", before ?? "");
     expect((await old.get("/api/session")).status).toBe(401);
+    // The browser itself is signed in as the invited person now.
+    const now = await admin.client.get("/api/session");
+    expect(now.status).toBe(200);
+    expect(now.json.user.displayName).toBe("B");
   });
 });
