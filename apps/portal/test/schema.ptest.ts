@@ -40,6 +40,7 @@ describe("the migration", () => {
       "0002_connect_tokens.sql",
       "0003_microsoft.sql",
       "0004_oidc_display_name.sql",
+      "0006_operator_recovery.sql",
     ]);
   });
 

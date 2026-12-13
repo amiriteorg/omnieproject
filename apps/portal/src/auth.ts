@@ -167,6 +167,8 @@ export interface InvitationRow {
   role: Role | null;
   user_id: string | null;
   org_name: string;
+  /** 1 for a recovery the operator issued (migration 0006). */
+  by_operator: number;
 }
 
 export const unavailable = (): Response => json({ error: "invitation_unavailable" }, 400);
@@ -182,7 +184,7 @@ export function findInvitationById(ctx: Ctx, id: string, now: number): Promise<I
 
 async function usable(ctx: Ctx, where: "i.token_hash = ?1" | "i.id = ?1", key: string, now: number): Promise<InvitationRow | null> {
   const row = await ctx.env.DB.prepare(
-    `SELECT i.id, i.purpose, i.org_id, i.email, i.role, i.user_id, o.name AS org_name
+    `SELECT i.id, i.purpose, i.org_id, i.email, i.role, i.user_id, i.by_operator, o.name AS org_name
        FROM invitations i JOIN organizations o ON o.id = i.org_id
       WHERE ${where} AND i.used_at IS NULL AND i.expires_at > ?2`,
   )

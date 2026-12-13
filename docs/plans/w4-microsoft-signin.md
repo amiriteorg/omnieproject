@@ -162,8 +162,9 @@ question §4 leaves to W4, and names what only the owner can give.
     - a person who belongs to an Entra-bound organization without a link there, other than the one that started the
       recovery: a passkey from it would let whoever holds it link their own identity there and enter as that person. In the
       organization that started it, that is no more than its administrator can do already, so a passkey recovery is allowed.
-  - **Deploy blocker for W7:** the operator's recovery is a procedure that doesn't exist yet. It is written (and tested on a
-    local D1) before any organization is bound to a tenant.
+  - **The operator's recovery** is written: `docs/operations/operator-recovery.md` (checking who is asking, outside the
+    portal), `apps/portal/scripts/operator-recovery.ts` (local D1) and migration 0006 (`by_operator`, which only that script
+    sets). How the operator reaches the remote D1, and who may, is decided with W7.
 - **Turning passkeys off** in an organization deletes, in the same transaction, the sessions in it that aren't Microsoft
   sessions in its tenant.
 
