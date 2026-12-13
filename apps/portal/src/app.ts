@@ -14,7 +14,7 @@ import { type Ctx, forbidden, notFound, unauthorized } from "./ctx.ts";
 import type { Deps, Env } from "./env.ts";
 import { IMMUTABLE_MARK, secure } from "./headers.ts";
 import { log, truncateIp } from "./log.ts";
-import { microsoftLinkStart, microsoftReturn, microsoftStart } from "./microsoft.ts";
+import { microsoftAcceptStart, microsoftLinkStart, microsoftReturn, microsoftStart } from "./microsoft.ts";
 import { readSession } from "./session.ts";
 import { json } from "./util.ts";
 
@@ -96,6 +96,7 @@ async function dispatch(ctx: Ctx): Promise<Response> {
     if (path === "/api/auth/verify") return signInVerify(ctx);
     if (path === "/api/invitations/accept/options") return acceptOptions(ctx);
     if (path === "/api/invitations/accept/verify") return acceptVerify(ctx);
+    if (path === "/api/invitations/accept/microsoft/start") return microsoftAcceptStart(ctx);
     if (path === "/api/session/signout") return signOut(ctx);
   }
 

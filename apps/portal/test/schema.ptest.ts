@@ -35,7 +35,12 @@ describe("the migration", () => {
       ].sort(),
     );
     const applied = await db().prepare("SELECT name FROM d1_migrations").all<{ name: string }>();
-    expect(applied.results.map((m) => m.name)).toEqual(["0001_init.sql", "0002_connect_tokens.sql", "0003_microsoft.sql"]);
+    expect(applied.results.map((m) => m.name)).toEqual([
+      "0001_init.sql",
+      "0002_connect_tokens.sql",
+      "0003_microsoft.sql",
+      "0004_oidc_display_name.sql",
+    ]);
   });
 
   it("keeps a Microsoft refresh token only as ciphertext (W4): no column holds it in the clear", async () => {

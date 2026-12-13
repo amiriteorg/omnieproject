@@ -152,10 +152,18 @@ question §4 leaves to W4, and names what only the owner can give.
   - The `(tid, oid)` must be one of that user's own links.
   - Then `signed_in_at` moves (see below) and the session ID is reissued.
 - **Recovering a person who has any link** (purpose `recover`), whichever organization started the recovery:
-  - Completing it needs a Microsoft sign-in matching each of the person's links, one per tenant, since admission checks
-    the person and not the session: a new passkey would otherwise reach every Entra-bound organization they belong to.
+  - Completing it needs a Microsoft sign-in matching the person's link, since admission checks the person and not the
+    session: a new passkey would otherwise reach every Entra-bound organization they belong to. It revokes every session and
+    passkey they had; they add a passkey again from the Microsoft session.
+  - Only links in a tenant some organization is still bound to count. A link left from an old binding admits nothing.
   - A recovery never creates or replaces a link, so a leaked recovery link alone takes over nothing.
-  - A person who can't sign in with one of their links is recovered by the operator.
+  - **The operator recovers** (decided with W4b, stricter than "a sign-in matching each link"):
+    - a person linked in more than one tenant;
+    - a person who belongs to an Entra-bound organization without a link there, other than the one that started the
+      recovery: a passkey from it would let whoever holds it link their own identity there and enter as that person. In the
+      organization that started it, that is no more than its administrator can do already, so a passkey recovery is allowed.
+  - **Deploy blocker for W7:** the operator's recovery is a procedure that doesn't exist yet. It is written (and tested on a
+    local D1) before any organization is bound to a tenant.
 - **Turning passkeys off** in an organization deletes, in the same transaction, the sessions in it that aren't Microsoft
   sessions in its tenant.
 
