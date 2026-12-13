@@ -32,6 +32,8 @@ fn main() {
             "phases",
             "phase_set",
             "phase_remove",
+            "commitments",
+            "commitments_save",
             "economic_project",
             "update_check",
             "update_install",

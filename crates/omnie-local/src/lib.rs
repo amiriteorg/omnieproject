@@ -1,4 +1,4 @@
-//! Omnie Project's own local records (ADR-0009 W2b): budget edits, phases and the crew plan.
+//! Omnie Project's own local records (ADR-0009 W2b): budget edits, phases, the crew plan and commitments.
 //!
 //! The rules (what is valid, how a change is set or removed, the numbers, the limits, the JSON shapes) live here once,
 //! for the desktop app and for the web build's WebAssembly core. Neither the files nor the clock do: the desktop keeps
@@ -11,5 +11,6 @@
 //! `omnie-core` is the one dependency (the exact `Amount` of an edit). The crate builds for `wasm32-unknown-unknown`.
 
 pub mod budget_edits;
+pub mod commitments;
 pub mod crew;
 pub mod phases;
