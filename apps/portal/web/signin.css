@@ -99,3 +99,20 @@ button:disabled {
   margin: 16px 0 0;
   color: var(--error);
 }
+button.secondary {
+  margin-top: 12px;
+  color: var(--fg);
+  background: transparent;
+  border: 1px solid var(--line);
+}
+h2 {
+  margin: 24px 0 8px;
+  font-size: 1.125rem;
+}
+#link-list {
+  display: grid;
+  gap: 8px;
+  margin: 0 0 8px;
+  padding: 0;
+  list-style: none;
+}

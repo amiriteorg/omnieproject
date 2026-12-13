@@ -12,10 +12,17 @@
     <main>
       <img src="/_portal/omnie.webp" alt="" width="64" height="64" />
       <h1 data-i18n="signin.title">Log ind</h1>
-      <p data-i18n="signin.lead">Brug din adgangsnøgle for at komme ind i Omnie Project.</p>
+      <p id="signin-lead" data-i18n="signin.lead">Brug din adgangsnøgle for at komme ind i Omnie Project.</p>
       <button id="signin-button" type="button" data-i18n="signin.button">Log ind med adgangsnøgle</button>
+      <button id="microsoft-button" class="secondary" type="button" data-i18n="signin.microsoft" hidden>Log ind med Microsoft</button>
+      <section id="link" hidden aria-labelledby="link-title">
+        <h2 id="link-title" data-i18n="link.title">Forbind med Microsoft</h2>
+        <p data-i18n="link.lead">Din organisation bruger Microsoft til at logge ind. Forbind din Microsoft-konto én gang for at komme ind.</p>
+        <ul id="link-list"></ul>
+        <button id="signout-button" class="secondary" type="button" data-i18n="link.signout">Log ud</button>
+      </section>
       <p id="message" role="alert" hidden></p>
-      <p class="note" data-i18n="signin.note">Har du ikke en adgangsnøgle endnu, skal du bruge det invitationslink, din administrator har givet dig.</p>
+      <p id="signin-note" class="note" data-i18n="signin.note">Har du ikke en adgangsnøgle endnu, skal du bruge det invitationslink, din administrator har givet dig.</p>
     </main>
     <script type="module" src="/_portal/signin.js"></script>
   </body>

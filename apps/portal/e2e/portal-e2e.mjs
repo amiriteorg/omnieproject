@@ -348,6 +348,104 @@ try {
     "using the invitation link again is refused, in words",
   );
 
+  // 9. Microsoft on the pages (W4b). The Worker here has no Microsoft registration: the sign-in page doesn't offer it. The page's
+  // Microsoft paths are then driven with the Worker's answers stood in for (Playwright routes; nothing reaches Microsoft): the
+  // button, the way to Microsoft's address, the outcomes said in words, the link offer and the invitation's switch to Microsoft.
+  const plain = await browser.newContext({ ignoreHTTPSErrors: true });
+  const plainPage = await plain.newPage();
+  watch(plainPage, "plain");
+  // The page's own question to the Worker, and what it did with the answer (not a fixed wait: the button starts hidden).
+  const asked = plainPage.waitForResponse((r) => r.url().endsWith("/api/auth/methods"));
+  await plainPage.goto(`${origin}/`);
+  const methods = await (await asked).json();
+  await plainPage.evaluate(() => new Promise((r) => requestAnimationFrame(() => r(null))));
+  check(
+    methods.microsoft === false && (await plainPage.locator("#microsoft-button").isHidden()),
+    "without a Microsoft registration, the sign-in page offers passkeys only",
+  );
+  await plain.close();
+
+  const MS = "https://login.microsoftonline.com/organizations/oauth2/v2.0/authorize?client_id=x";
+  // In Danish, the page's default language (the browser here is English otherwise).
+  const stood = await browser.newContext({ ignoreHTTPSErrors: true, locale: "da-DK" });
+  const ms = await stood.newPage();
+  watch(ms, "microsoft");
+  const reply =
+    (body, status = 200) =>
+    (route) =>
+      route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
+  await ms.route("**/api/auth/methods", reply({ passkey: true, microsoft: true }));
+  await ms.route("**/api/auth/microsoft/start", reply({ url: MS }));
+  await ms.route("https://login.microsoftonline.com/**", (route) =>
+    route.fulfill({ status: 200, contentType: "text/html", body: "<!doctype html><title>Stand-in Microsoft</title>" }),
+  );
+  await ms.goto(`${origin}/?signin=failed`);
+  await ms.waitForSelector("#microsoft-button:not([hidden])", { timeout: 10_000 });
+  check(
+    /Microsoft/.test(await ms.textContent("#message")) && !ms.url().includes("signin="),
+    "a failed Microsoft sign-in is said in words, and the outcome leaves the address",
+  );
+  // An address that only looks like Microsoft's is never gone to.
+  await ms.route("**/api/auth/microsoft/start", reply({ url: "https://login.microsoftonline.com.evil.test/x" }));
+  await ms.click("#microsoft-button");
+  await ms.waitForFunction(() => /Noget gik galt/.test(document.getElementById("message")?.textContent ?? ""), null, { timeout: 10_000 });
+  check(ms.url() === `${origin}/`, "an address that isn't Microsoft's own login is never gone to", ms.url());
+  await ms.unroute("**/api/auth/microsoft/start");
+  await ms.route("**/api/auth/microsoft/start", reply({ url: MS }));
+  await ms.click("#microsoft-button");
+  await ms.waitForURL(/login\.microsoftonline\.com/, { timeout: 10_000 });
+  check(ms.url() === MS, "Log ind med Microsoft goes to the address the Worker answered");
+  await ms.goto(`${origin}/?link=failed`);
+  await ms.waitForSelector("#message:not([hidden])", { timeout: 10_000 });
+  check(/ikke forbundet/.test(await ms.textContent("#message")), "a failed link is said in words");
+
+  // A person who must link first: their organizations, each with its button; a link that needs a fresh passkey sign-in says so.
+  await ms.route(
+    "**/api/session",
+    reply({ user: { id: "u", displayName: "A" }, organization: null, linkRequired: [{ id: "o", name: "Alpha Byg" }] }),
+  );
+  await ms.route("**/api/auth/microsoft/link/start", reply({ error: "reauthentication_required" }, 403));
+  await ms.goto(`${origin}/`);
+  await ms.waitForSelector("#link:not([hidden])", { timeout: 10_000 });
+  await ms.click("#link-list button");
+  await ms.waitForSelector("#message:not([hidden])", { timeout: 10_000 });
+  const linkButton = await ms.textContent("#link-list button");
+  const linkMessage = await ms.textContent("#message");
+  check(
+    linkButton === "Forbind til Alpha Byg" && /adgangsnøgle igen/.test(linkMessage ?? ""),
+    "a person who must link is offered each organization, and told to sign in again first where that's needed",
+    `${linkButton} | ${linkMessage}`,
+  );
+
+  // A failed Microsoft invitation is said as that, not as an unusable invitation.
+  await ms.goto(`${origin}/invite?microsoft=failed`);
+  await ms.waitForSelector("#message:not([hidden])", { timeout: 10_000 });
+  check(
+    /fortsætte med Microsoft/.test(await ms.textContent("#message")),
+    "a failed Microsoft invitation is said as that",
+    await ms.textContent("#message"),
+  );
+
+  // An invitation into an organization that signs in with Microsoft: the passkey path's answer turns the page to Microsoft.
+  await ms.route("**/api/invitations/accept/options", reply({ error: "microsoft_required", organization: "Alpha Byg" }, 409));
+  await ms.route("**/api/invitations/accept/microsoft/start", reply({ url: MS }));
+  // A fresh load (from /invite, a new fragment alone wouldn't load the page again).
+  await ms.goto("about:blank");
+  await ms.goto(`${origin}/invite#invented-token`);
+  await ms.fill("#display-name", "Bo");
+  await ms.click("#register-button");
+  await ms.waitForSelector("#invite-microsoft:not([hidden])", { timeout: 10_000 });
+  check(
+    (await ms.locator("#register-button").isHidden()) &&
+      /Alpha Byg/.test(await ms.textContent("#message")) &&
+      (await ms.evaluate(() => document.activeElement?.id)) === "invite-microsoft",
+    "an invitation that needs Microsoft offers it in place of a passkey, naming the organization",
+  );
+  await ms.click("#invite-microsoft");
+  await ms.waitForURL(/login\.microsoftonline\.com/, { timeout: 10_000 });
+  check(ms.url() === MS, "Fortsæt med Microsoft goes to the address the Worker answered");
+  await stood.close();
+
   check(violations.length === 0, "no Content-Security-Policy violation and no page error on any page", violations.join(" | "));
   await browser.close();
 } catch (error) {

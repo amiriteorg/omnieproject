@@ -138,6 +138,12 @@ describe("signing in with Microsoft", () => {
     expect(ms.calls.filter((c) => c.method === "GET")).toHaveLength(1);
   });
 
+  it("the sign-in page is told whether Microsoft is offered", async () => {
+    expect((await world.anonymous().get("/api/auth/methods")).json).toEqual({ passkey: true, microsoft: true });
+    delete world.env.MS_CLIENT_ID;
+    expect((await world.anonymous().get("/api/auth/methods")).json).toEqual({ passkey: true, microsoft: false });
+  });
+
   it("is off without the whole registration: the start says so, and a return signs no one in", async () => {
     await linked();
     for (const missing of ["MS_CLIENT_ID", "MS_CLIENT_KEY", "MS_CLIENT_CERT_SHA256", "MS_TOKEN_KEY"] as const) {
