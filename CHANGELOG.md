@@ -44,8 +44,16 @@ repository on GitHub starts its own numbering.
   looked, while access still ends at 48 hours). The operator can turn passkeys off for a bound organization: it then
   admits only a Microsoft sign-in in its tenant. An invitation into a bound organization is accepted with Microsoft,
   and the recovery of a linked person is a Microsoft sign-in that matches the link (some cases go to the operator,
-  whose recovery procedure is still to come), so a leaked link alone takes nothing over. The sign-in and invitation
-  pages offer Microsoft where it is set up, in Danish and English.
+  #27), so a leaked link alone takes nothing over. The sign-in and invitation pages offer Microsoft where it is set
+  up, in Danish and English.
+- **Sign-in and invitation sessions end cleanly in the portal (#25, #29):** signing in with a passkey now also ends a
+  session that was just given a new ID on that same request, and accepting an invitation or recovery ends the session
+  the browser already had (someone else's, on a shared machine), instead of leaving it alive on the server.
+- **The operator's recovery in the portal (#27):** a person the portal can't let recover themselves (linked with
+  Microsoft in several tenants, or with an unlinked membership in a Microsoft-bound organization) is recovered by the
+  operator, after checking who is asking outside the portal (`docs/operations/operator-recovery.md`). The operator's
+  script shows who the person is and why before making anything, makes one link at a time on the portal's own address,
+  valid 24 hours, and only for those cases; the portal honours it only there.
 
 ## 0.14.0 (2026-12-12)
 
