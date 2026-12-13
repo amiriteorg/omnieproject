@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { newFingerprintKey } from "../lib/closes.ts";
-import { api, type Close, type Closes, errorCode, type FingerprintKey, type NewClose, onExternalChange, RECORD_FILES } from "../lib/ipc.ts";
+import { currentMonth } from "../lib/finances.ts";
+import { api, type Close, type Closes, errorCode, type FingerprintKey, isClosesFile, type NewClose, onExternalChange } from "../lib/ipc.ts";
 
 // Månedsafslutning (closes.rs): every monthly close as the app holds them, read once on start, after each save, and when
 // another window saved (the web build's other tabs). Kept on this computer only and never sent anywhere. The list's marker and
@@ -23,27 +24,37 @@ export interface Closing {
   readonly key: (create: boolean) => Promise<FingerprintKey | string>;
 }
 
+/** Earlier months first; within a month, in the order made (a stable sort keeps it). */
+const byPeriod = (a: Close, b: Close) => (a.period < b.period ? -1 : a.period > b.period ? 1 : 0);
+
 /** The closes as Rust keeps them; an answer without any (no file yet, or a backend that has none) is none. */
 const closesOf = (got: Partial<Closes> | null | undefined): readonly Close[] => (Array.isArray(got?.closes) ? got.closes : []);
+
+/** The years whose files the app reads: last year's and this one's (in Copenhagen). A close is made of last month or this one, and
+ * the last close is the newest of those years'; earlier years' files stay kept, unread until a view of the history needs them. */
+export const yearsRead = (now: Date): readonly [number, number] => {
+  const year = Number(currentMonth(now).slice(0, 4));
+  return [year - 1, year];
+};
 
 export function useCloses(): Closing {
   const [closes, setCloses] = useState<readonly Close[]>([]);
   const [ready, setReady] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  // The revision the page read, which a save names.
-  const revision = useRef(0);
+  // Each year's file's revision as the page read it, which a save into that year names.
+  const revision = useRef(new Map<number, number>());
   const [reads, setReads] = useState(0);
-  useEffect(() => onExternalChange((file) => (file === RECORD_FILES.closes ? setReads((n) => n + 1) : undefined)), []);
+  useEffect(() => onExternalChange((file) => (isClosesFile(file) ? setReads((n) => n + 1) : undefined)), []);
   useEffect(() => {
     let live = true;
     void reads;
-    api
-      .closes()
+    const years = yearsRead(new Date());
+    Promise.all(years.map((year) => api.closes(year)))
       .then((got) => {
         if (!live) return;
-        revision.current = typeof got?.revision === "number" ? got.revision : 0;
-        setCloses(closesOf(got));
+        revision.current = new Map(years.map((year, i) => [year, typeof got[i]?.revision === "number" ? got[i].revision : 0]));
+        setCloses(got.flatMap(closesOf));
         setProblem(null);
         setReady(true);
       })
@@ -61,9 +72,12 @@ export function useCloses(): Closing {
     running.current = true;
     setBusy(true);
     try {
-      const saved = await api.closesSave(close, revision.current);
-      revision.current = typeof saved?.revision === "number" ? saved.revision : revision.current + 1;
-      setCloses(closesOf(saved));
+      const year = Number(close.period.slice(0, 4));
+      const base = revision.current.get(year) ?? 0;
+      const saved = await api.closesSave(close, base);
+      revision.current.set(year, typeof saved?.revision === "number" ? saved.revision : base + 1);
+      // That year's closes as saved, beside the other year's as read.
+      setCloses((was) => [...was.filter((c) => !c.period.startsWith(`${year}-`)), ...closesOf(saved)].sort(byPeriod));
       return null;
     } catch (e) {
       const code = errorCode(e);

@@ -95,16 +95,28 @@ const cell = (v: { readonly state: string; readonly amount?: string }): bigint |
 /** A project's open commitments as its row carries them: none for a row without any recorded. */
 const commitmentsOf = (row: ProjectRow): readonly Commitment[] | CommitmentsUnknown => row.commitments ?? [];
 
+/** A cost line as a close names it: a 16-hex hash (FNV-1a, 64 bits) of its number and name by the forecast's own key
+ * (`lineKey`), all the split of a later change needs to match it, so a busy year's file stays small (the review of #50). Not a
+ * secret: a line's name is the customer's own, and a project has tens of lines, so two never meet by chance. */
+export function lineHash(line: { readonly number: string | null; readonly name: string }): string {
+  let h = 0xcbf29ce484222325n;
+  for (const byte of new TextEncoder().encode(lineKey(line))) {
+    h ^= BigInt(byte);
+    h = (h * 0x100000001b3n) & 0xffffffffffffffffn;
+  }
+  return h.toString(16).padStart(16, "0");
+}
+
 /** What is ordered, by line (none: on no line), each line once, in the order first met. */
 function onOrderOf(list: readonly Commitment[]): ClosedProject["onOrder"] | null {
-  const by = new Map<string, { line: Commitment["line"]; sum: bigint }>();
+  const by = new Map<string, { line: string | null; sum: bigint }>();
   for (const c of list) {
     const u = scaled(c.amount);
     if (u === null || u <= 0n) return null;
-    const key = c.line === null ? "" : `l${lineKey(c.line)}`;
-    const at = by.get(key);
+    const line = c.line === null ? null : lineHash(c.line);
+    const at = by.get(line ?? "");
     if (at) at.sum += u;
-    else by.set(key, { line: c.line === null ? null : { number: c.line.number, name: c.line.name }, sum: u });
+    else by.set(line ?? "", { line, sum: u });
   }
   return [...by.values()].map(({ line, sum }) => ({ line, amount: decimal(sum) }));
 }
@@ -140,7 +152,7 @@ export function snapshot(row: ProjectRow): Omit<ClosedProject, "economic"> {
     const own = l.figures.sheetBudget === undefined ? b : cell(l.figures.sheetBudget);
     budget = budget === null || b === null ? null : budget + b;
     edited = edited === null || b === null || own === null ? null : edited + b - own;
-    return { number: l.number, name: l.name, budget: b === null ? missing("unreadable") : known(b) };
+    return [lineHash(l), b === null ? "" : decimal(b)] as const;
   });
   // Hvor ender vi?, and again without e-conomic's booked cost: where they differ, that figure set the forecast, which would then
   // keep e-conomic's amount. Not kept until e-conomic consents (ADR-0002 decision 6, D-5).
@@ -311,15 +323,15 @@ export async function makeClose(input: {
  * the close didn't have at none, and no edits: what Hvor ender vi? would say had no budget been revised since. Null where a
  * budget the close kept is missing. */
 export function withBudgetsOf(plan: Plan, kept: ClosedProject["lines"]): Plan | null {
-  const pool = new Map<string, ClosedFigure[]>();
-  for (const l of kept) pool.set(lineKey(l), [...(pool.get(lineKey(l)) ?? []), l.budget]);
+  const pool = new Map<string, string[]>();
+  for (const [line, budget] of kept) pool.set(line, [...(pool.get(line) ?? []), budget]);
   let sum = 0n;
   let fine = true;
   const groups = plan.finances.groups.map((g) => ({
     ...g,
     lines: g.lines.map((l) => {
-      const b = pool.get(lineKey(l))?.shift();
-      const u = b === undefined ? 0n : units(b);
+      const b = pool.get(lineHash(l))?.shift();
+      const u = b === undefined ? 0n : scaled(b);
       if (u === null) fine = false;
       sum += u ?? 0n;
       const budget = { state: "amount", amount: decimal(u ?? 0n) } as const;
@@ -333,9 +345,23 @@ export function withBudgetsOf(plan: Plan, kept: ClosedProject["lines"]): Plan | 
   return { ...plan, finances: { ...plan.finances, groups, total: { ...total, budget: { state: "amount", amount: decimal(sum) } } } };
 }
 
-/** What a close had on order, as commitments the forecast counts. */
-const orderedAsCommitments = (onOrder: ClosedProject["onOrder"]): Commitment[] =>
-  onOrder.map((o, i) => ({ id: `o${i}`, description: "-", amount: o.amount, line: o.line, month: null }));
+/** What a close had on order, as commitments the forecast counts: a line by its hash, as the plan's line of that hash (the first
+ * one; the forecast then finds it there once, or twice and counts it in full on top, as it would have), or, where the plan no longer
+ * has it, as a line it can't find, which it adds in full on top. */
+function orderedAsCommitments(plan: Plan, onOrder: ClosedProject["onOrder"]): Commitment[] {
+  const lines = new Map<string, { number: string | null; name: string }>();
+  for (const l of plan.finances.groups.flatMap((g) => g.lines)) {
+    const h = lineHash(l);
+    if (!lines.has(h)) lines.set(h, { number: l.number, name: l.name });
+  }
+  return onOrder.map((o, i) => ({
+    id: `o${i}`,
+    description: "-",
+    amount: o.amount,
+    line: o.line === null ? null : (lines.get(o.line) ?? { number: null, name: `\u0000${o.line}` }),
+    month: null,
+  }));
+}
 
 export interface Comparison {
   /** As the close kept them, and as Hvor ender vi? says now. */
@@ -376,7 +402,7 @@ export function compare(closed: ClosedProject, row: ProjectRow): Comparison {
   const asThen = row.plan && closed.lines.length > 0 ? withBudgetsOf(row.plan, closed.lines) : null;
   const eBudget = asThen ? costOf(forecast(asThen, row.costToDate, given)) : null;
   const eOrdered =
-    asThen && "known" in closed.ordered ? costOf(forecast(asThen, row.costToDate, orderedAsCommitments(closed.onOrder))) : null;
+    asThen && "known" in closed.ordered ? costOf(forecast(asThen, row.costToDate, orderedAsCommitments(asThen, closed.onOrder))) : null;
   const revenueNow = row.plan?.revenue == null ? null : scaled(row.plan.revenue);
   const revenueThen = units(closed.revenue);
   const revenue = revenueNow === null || revenueThen === null || revenueNow === revenueThen ? null : decimal(revenueNow - revenueThen);

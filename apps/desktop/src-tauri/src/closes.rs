@@ -27,8 +27,14 @@ use tauri::State;
 use crate::AppState;
 use crate::settings::write_private;
 
-pub(crate) fn closes_path(settings_path: &Path) -> PathBuf {
-    settings_path.with_file_name(FILE)
+/// The folder the year files are kept in: the settings' own.
+pub(crate) fn closes_dir(settings_path: &Path) -> PathBuf {
+    settings_path.parent().map(Path::to_path_buf).unwrap_or_default()
+}
+
+/// A year's file (`closes-2026.json`) in that folder; none for a year outside 2000 to 2100.
+pub(crate) fn closes_path(dir: &Path, year: u32) -> Result<PathBuf, ClosesError> {
+    file_name(year).map(|name| dir.join(name)).ok_or(ClosesError::Invalid)
 }
 
 /// The system clock, in seconds since 1970: what the desktop passes the shared rules as `now`.
@@ -254,17 +260,25 @@ pub(crate) async fn closes_key_create(
         .map_err(|e| e.code().to_owned())
 }
 
+/// One year's closes (`closes-2026.json`); none, revision 0, where that year has no file.
 #[tauri::command]
-pub(crate) async fn closes(state: State<'_, AppState>) -> Result<Closes, String> {
+pub(crate) async fn closes(state: State<'_, AppState>, year: u32) -> Result<Closes, String> {
     let _held = state.closes_lock.lock().await;
-    load(&state.closes_path).map_err(|e| e.code().to_owned())
+    closes_path(&state.closes_dir, year)
+        .and_then(|path| load(&path))
+        .map_err(|e| e.code().to_owned())
 }
 
 /// Closes a month (or closes it again, as a restatement) as the webview sends it, and answers with every close as saved.
 #[tauri::command]
 pub(crate) async fn closes_save(state: State<'_, AppState>, close: NewClose, base: u64) -> Result<Closes, String> {
     let _held = state.closes_lock.lock().await;
-    save_at(&state.closes_path, SaveClose { close, base }, now()).map_err(|e| e.code().to_owned())
+    // The year file the close's month belongs in.
+    year_of(&close.period)
+        .ok_or(ClosesError::Invalid)
+        .and_then(|year| closes_path(&state.closes_dir, year))
+        .and_then(|path| save_at(&path, SaveClose { close, base }, now()))
+        .map_err(|e| e.code().to_owned())
 }
 
 #[cfg(test)]
@@ -322,7 +336,10 @@ mod tests {
         // Offered again (another window): the one kept stays.
         assert_eq!(create_key(&v, &path, key("0f1e2d3c4b5a6978", "22")), Ok(a));
         assert!(!path.exists(), "no file where the keychain keeps it");
-        assert!(!path.with_file_name(FILE).exists(), "nor anything in closes.json");
+        assert!(
+            !path.with_file_name("closes-2026.json").exists(),
+            "nor anything in a year's file"
+        );
         fs::remove_dir_all(path.parent().unwrap()).unwrap();
     }
 
@@ -397,7 +414,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("omnie-closes-{name}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
-        dir.join(FILE)
+        dir.join("closes-2026.json")
     }
 
     #[test]
@@ -577,7 +594,7 @@ mod tests {
         for path in checked {
             let lower = fs::read_to_string(path).unwrap().to_lowercase();
             for word in [
-                "closes.json",
+                "closes-20",
                 "closes.key",
                 "closes_key",
                 "closes-key",

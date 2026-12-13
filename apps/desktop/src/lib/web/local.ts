@@ -7,7 +7,7 @@
 // and kept in OPFS, and that is all.
 
 import type { AtomicFiles } from "./atomic.ts";
-import { CLOSES_FILE, CLOSES_KEY_FILE, COMMITMENTS_FILE, CREW_FILE, EDITS_FILE, PHASES_FILE } from "./layout.ts";
+import { CLOSES_FILE_PREFIX, CLOSES_KEY_FILE, COMMITMENTS_FILE, CREW_FILE, closesFile, EDITS_FILE, PHASES_FILE } from "./layout.ts";
 import type { RecordsAnswer, RecordsGlue } from "./reader.ts";
 
 type Use = (glue: RecordsGlue) => string;
@@ -37,7 +37,21 @@ export const COMMITMENTS: Kind = {
   notSaved: "commitments-not-saved",
   maxBytes: 4 * MIB,
 };
-export const CLOSES: Kind = { file: CLOSES_FILE, unreadable: "closes-unreadable", notSaved: "closes-not-saved", maxBytes: 16 * MIB };
+/** A year's closes: the file is named by the call (`fileOf`), `closes-2026.json`; this one is never read or written. */
+export const CLOSES: Kind = {
+  file: `${CLOSES_FILE_PREFIX}year.json`,
+  unreadable: "closes-unreadable",
+  notSaved: "closes-not-saved",
+  maxBytes: 16 * MIB,
+};
+/** The year of a month written YYYY-MM, or null. */
+const yearOf = (period: unknown): number | null =>
+  typeof period === "string" && /^\d{4}-(0[1-9]|1[0-2])$/.test(period) ? Number(period.slice(0, 4)) : null;
+/** The file a call names, or `invalid-request`. */
+const named = (file: string | null): string => {
+  if (file === null) throw "invalid-request";
+  return file;
+};
 /** The closes' fingerprint key (closes.rs `FingerprintKey`): its own file beside closes.json, never in it, as on a desktop with no
  * keychain. */
 export const CLOSES_KEY: Kind = {
@@ -49,7 +63,15 @@ export const CLOSES_KEY: Kind = {
 
 /** The commands, as `api` in ipc.ts calls them (the desktop's names, arguments and answers). A read has no change. */
 const COMMANDS: Readonly<
-  Record<string, { readonly kind: Kind; readonly run: (file: string | undefined, args: Args, now: bigint) => Use }>
+  Record<
+    string,
+    {
+      readonly kind: Kind;
+      /** The file the call names, where it isn't the kind's one (a year's closes). */
+      readonly fileOf?: (args: Args) => string;
+      readonly run: (file: string | undefined, args: Args, now: bigint) => Use;
+    }
+  >
 > = {
   budget_edits: { kind: EDITS, run: (file) => (g) => g.budget_edits(file) },
   budget_edit_set: {
@@ -104,7 +126,7 @@ const COMMANDS: Readonly<
       return (g) => g.commitments_save(file, save);
     },
   },
-  closes: { kind: CLOSES, run: (file) => (g) => g.closes(file) },
+  closes: { kind: CLOSES, fileOf: (args) => named(closesFile(args.year)), run: (file) => (g) => g.closes(file) },
   closes_key: { kind: CLOSES_KEY, run: (file) => (g) => g.closes_key(file) },
   closes_key_create: {
     kind: CLOSES_KEY,
@@ -116,6 +138,8 @@ const COMMANDS: Readonly<
   },
   closes_save: {
     kind: CLOSES,
+    // The year's file the close's month belongs in.
+    fileOf: (args) => named(closesFile(yearOf((args.close as { period?: unknown } | null)?.period))),
     run: (file, args, now) => {
       // The revision the page read is part of the request: the rules refuse a save made from an older one (`closes-changed`),
       // and any that would change or drop a close kept (`closes-immutable`), under this file's lock. Stamped `now`.
@@ -188,10 +212,10 @@ export class LocalRecords {
   /** The file's text, `undefined` where there is no file yet. A file that can't be read, past the limit or not UTF-8, is
    * rejected with the desktop's code and left as it is. (A file that is text but not what the module accepts is the module's
    * to say.) */
-  async #text(kind: Kind): Promise<string | undefined> {
+  async #text(kind: Kind, name: string): Promise<string | undefined> {
     // The size is the directory's to say, before a byte is read: a file past the desktop's limit is never read.
-    if (await this.#ports.files.exceeds(kind.file, kind.maxBytes)) throw kind.unreadable;
-    const bytes = await this.#ports.files.read(kind.file, isJson);
+    if (await this.#ports.files.exceeds(name, kind.maxBytes)) throw kind.unreadable;
+    const bytes = await this.#ports.files.read(name, isJson);
     if (bytes === null) return undefined;
     if (bytes.length > kind.maxBytes) throw kind.unreadable;
     try {
@@ -206,14 +230,15 @@ export class LocalRecords {
     const entry = COMMANDS[command];
     if (!entry || !Object.hasOwn(COMMANDS, command)) throw "not-in-web";
     const { kind } = entry;
+    const name = entry.fileOf ? entry.fileOf(args) : kind.file;
     const changes = CHANGES.has(command);
     let wrote = false;
     const answered = await this.#ports.locked(
-      kind.file,
+      name,
       async () => {
         // Taken once the lock is held: a change that waited for another tab's is stamped when it runs, not when it was asked.
         const now = BigInt(Math.floor(this.#ports.now() / 1000));
-        const text = await this.#text(kind);
+        const text = await this.#text(kind, name);
         const answer = await this.#ports.call(entry.run(text, args, now));
         if ("error" in answer) throw answer.error;
         const { file, answer: value } = answer.ok;
@@ -228,7 +253,7 @@ export class LocalRecords {
         if (changes && !(KEEPS.has(command) && file === undefined)) {
           if (typeof file !== "string") throw "unexpected";
           try {
-            await this.#ports.files.write(kind.file, new TextEncoder().encode(file));
+            await this.#ports.files.write(name, new TextEncoder().encode(file));
           } catch (error) {
             throw isQuota(error) ? "storage-full" : kind.notSaved;
           }
@@ -240,7 +265,7 @@ export class LocalRecords {
       },
       changes ? "exclusive" : "shared",
     );
-    if (wrote) this.#ports.changed(kind.file);
+    if (wrote) this.#ports.changed(name);
     return answered;
   }
 }

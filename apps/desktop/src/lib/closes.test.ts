@@ -15,6 +15,7 @@ import {
   fingerprintValues,
   lastClose,
   lastDay,
+  lineHash,
   makeClose,
   newestOf,
   newFingerprintKey,
@@ -137,6 +138,18 @@ describe("the months a close is made for", () => {
   });
 });
 
+describe("lineHash", () => {
+  it("is 16 hex characters, the same for the same number and name, and another for another", () => {
+    const glas = lineHash({ number: "14", name: "Glas" });
+    expect(glas).toMatch(/^[0-9a-f]{16}$/);
+    expect(lineHash({ number: "14", name: "Glas" })).toBe(glas);
+    expect(lineHash({ number: "14", name: "Glas " })).not.toBe(glas);
+    expect(lineHash({ number: null, name: "Glas" })).not.toBe(glas);
+    // FNV-1a of nothing is its offset basis.
+    expect(lineHash({ number: null, name: "" })).not.toBe("cbf29ce484222325");
+  });
+});
+
 describe("snapshot", () => {
   // The review of #50: the status is worked out from e-conomic's cost to date (overview.rs), and with the budget kept it would
   // bound e-conomic's amount: a close doesn't keep it.
@@ -164,14 +177,15 @@ describe("snapshot", () => {
       edited: { known: "20" },
       revenue: { known: "500" },
       ordered: { known: "17.5" },
+      // Each line by its hash, and its budget exactly: all a later split needs, and small.
       lines: [
-        { number: "1", name: "Glas", budget: { known: "100" } },
-        { number: "2", name: "Stål", budget: { known: "200" } },
+        [lineHash({ number: "1", name: "Glas" }), "100"],
+        [lineHash({ number: "2", name: "Stål" }), "200"],
       ],
     });
     // What is on order, by line: each line once.
     expect(s.onOrder).toEqual([
-      { line: { number: "1", name: "Glas" }, amount: "12.5" },
+      { line: lineHash({ number: "1", name: "Glas" }), amount: "12.5" },
       { line: null, amount: "5" },
     ]);
     // Nothing is kept of the row but these: no name, no e-conomic figure.

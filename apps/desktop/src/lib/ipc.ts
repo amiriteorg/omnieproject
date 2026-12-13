@@ -520,8 +520,10 @@ export interface ClosedProject {
   readonly revenue: ClosedFigure;
   /** What is ordered and not yet invoiced (Disponeret), in all and by line. */
   readonly ordered: ClosedFigure;
-  readonly lines: readonly { readonly number: string | null; readonly name: string; readonly budget: ClosedFigure }[];
-  readonly onOrder: readonly { readonly line: LineRef | null; readonly amount: string }[];
+  /** Each cost line by its hash (lib/closes.ts `lineHash`) and its budget, exactly; none where a budget couldn't be read. */
+  readonly lines: readonly (readonly [string, string])[];
+  /** What is ordered, by its line's hash (none: on no line). */
+  readonly onOrder: readonly { readonly line: string | null; readonly amount: string }[];
   /** Null for a project not paired with e-conomic. */
   readonly economic: { readonly fingerprint: Fingerprint } | { readonly notRead: string } | null;
 }
@@ -653,11 +655,12 @@ export const RECORD_FILES = {
   phases: "phases.json",
   crew: "crew.json",
   commitments: "commitments.json",
-  closes: "closes.json",
   closesKey: "closes.key",
 } as const;
+/** Whether a file is a year's monthly closes (closes.rs: `closes-2026.json`). */
+export const isClosesFile = (file: string): boolean => /^closes-\d{4}\.json$/.test(file);
 /** Whether a change notice is for one of the records, which their own views read again, and not for the list. */
-export const isRecordFile = (file: string): boolean => (Object.values(RECORD_FILES) as string[]).includes(file);
+export const isRecordFile = (file: string): boolean => (Object.values(RECORD_FILES) as string[]).includes(file) || isClosesFile(file);
 
 export { capabilities, onExternalChange };
 
@@ -727,8 +730,8 @@ export const api = {
    * project's as saved. */
   commitmentsSave: (project: string, commitments: readonly Commitment[], base: number) =>
     invoke<Commitments>("commitments_save", { project, commitments, base }),
-  /** Every monthly close (closes.rs), kept on this computer only. */
-  closes: () => invoke<Closes>("closes"),
+  /** One year's monthly closes (closes.rs, `closes-2026.json`), kept on this computer only. */
+  closes: (year: number) => invoke<Closes>("closes", { year }),
   /** Adds a close, made from the file's revision `base`; answers with every close as saved. */
   closesSave: (close: NewClose, base: number) => invoke<Closes>("closes_save", { close, base }),
   /** The closes' fingerprint key kept on this computer; `closes-key-missing` where there is none. */

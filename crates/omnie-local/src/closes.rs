@@ -22,13 +22,16 @@ use std::collections::{HashMap, HashSet};
 use omnie_core::Amount;
 use serde::{Deserialize, Serialize};
 
-/// The file's name: beside settings.json on the desktop, in the person's directory in the browser's storage.
-pub const FILE: &str = "closes.json";
-/// The file is never read if larger than this: about ten years of monthly closes of 50 projects of 30 lines, written
-/// compactly. A save that would make it larger is refused (`TooMany`), so what is saved can always be read.
+/// The closes are kept one file per year of the months closed (`closes-2026.json`), beside settings.json on the desktop and in
+/// the person's directory in the browser's storage, each by the rules here: a year's file holds that year's closes alone.
+/// Split so the file never fills up for good, and the app reads only the years it needs (this one and the last): a busy year,
+/// 200 projects of 60 lines closed and restated every month, is about 11.5 MB (the test `a_busy_year_of_closes_fits_and_reads_back`).
+pub const FILE_PREFIX: &str = "closes-";
+/// A year's file is never read if larger than this. A save that would make it larger is refused (`TooMany`), so what is saved
+/// can always be read.
 pub const MAX_BYTES: u64 = 16 * 1024 * 1024;
-/// The most closes the file may hold, restatements included: fifty years of months, and some.
-pub const MAX_CLOSES: usize = 1_000;
+/// The most closes a year's file may hold, restatements included.
+pub const MAX_CLOSES: usize = 400;
 /// The most projects one close may hold, and lines and things on order one project may.
 pub const MAX_PROJECTS: usize = 2_000;
 pub const MAX_LINES: usize = 1_000;
@@ -40,9 +43,6 @@ pub const CODE_CHARS: usize = 48;
 /// A project's key as the list makes it, and its number.
 pub const PROJECT_CHARS: usize = 300;
 pub const PROJECT_NUMBER_CHARS: usize = 64;
-/// A line's number and name as plans.rs cuts them, with the "…" a cut one ends in.
-pub const NUMBER_CHARS: usize = 21;
-pub const NAME_CHARS: usize = 81;
 /// The most values a fingerprint may say it was made of.
 pub const MAX_COUNT: u64 = 1_000_000;
 /// How far ahead of UTC a person's own month may be: a close of their month is never refused as one still to come.
@@ -104,8 +104,10 @@ pub struct ClosedProject {
     pub revenue: Figure,
     /// What is ordered and not yet invoiced, as recorded in Omnie, in all.
     pub ordered: Figure,
-    /// The cost lines' budgets as the forecast used them, in the sheet's order.
-    pub lines: Vec<ClosedLine>,
+    /// The cost lines' budgets as the forecast used them, in the sheet's order: each line by a 16-hex hash of its number and name
+    /// (lib/closes.ts `lineHash`, all the split of a later change needs to match a line) and its budget, exactly. None where a
+    /// budget couldn't be read (the budget in all is then missing too).
+    pub lines: Vec<LineBudget>,
     /// What is ordered, by the line it is on (none: on no line).
     pub on_order: Vec<OnOrder>,
     /// For a project paired with e-conomic: the fingerprint of e-conomic's figures for the month and those before, or why
@@ -121,28 +123,18 @@ pub enum Figure {
     Missing(String),
 }
 
+/// A cost line's budget: the hash that names the line, and the budget as an exact decimal. Written as a pair, `["…", "201628"]`,
+/// so a busy year's file stays small.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct ClosedLine {
-    pub number: Option<String>,
-    pub name: String,
-    pub budget: Figure,
-}
+pub struct LineBudget(pub String, pub String);
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct OnOrder {
-    pub line: Option<Line>,
+    /// The line it is on, by its hash; none for on no line.
+    pub line: Option<String>,
     /// Exact, above zero.
     pub amount: String,
-}
-
-/// A cost line of the Budgetark, by its number in the sheet (if it has one) and its name.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct Line {
-    pub number: Option<String>,
-    pub name: String,
 }
 
 /// All a close keeps from e-conomic: a fingerprint of its figures for the closed month and the months before, or, where they
@@ -349,7 +341,12 @@ pub fn check(all: &Closes) -> Result<(), ClosesError> {
     }
     let mut ids = HashSet::new();
     let mut newest: HashMap<&str, &str> = HashMap::new();
+    // One year's file: every close of the same year.
+    let year = all.closes.first().and_then(|c| c.period.get(..4));
     for close in &all.closes {
+        if close.period.get(..4) != year {
+            return Err(ClosesError::Invalid);
+        }
         check_close(close)?;
         if !ids.insert(close.id.as_str()) {
             return Err(ClosesError::Invalid);
@@ -404,10 +401,10 @@ pub fn check_project(p: &ClosedProject) -> Result<(), ClosesError> {
         && p.lines.len() <= MAX_LINES
         && p.lines
             .iter()
-            .all(|l| is_line(l.number.as_deref(), &l.name) && is_figure(&l.budget))
+            .all(|LineBudget(line, budget)| is_key_id(line) && is_amount(budget))
         && p.on_order.len() <= MAX_ORDERED
         && p.on_order.iter().all(|o| {
-            o.line.as_ref().is_none_or(|l| is_line(l.number.as_deref(), &l.name))
+            o.line.as_deref().is_none_or(is_key_id)
                 && is_amount(&o.amount)
                 && Amount::parse(&o.amount).is_ok_and(|a| !a.is_negative() && !a.is_zero())
         })
@@ -482,6 +479,22 @@ pub fn follows(before: &Closes, after: &Closes) -> Result<(), ClosesError> {
     }
 }
 
+/// A year's file name, `closes-2026.json`, for a year from 2000 to 2100; none for another.
+pub fn file_name(year: u32) -> Option<String> {
+    (2000..=2100)
+        .contains(&year)
+        .then(|| format!("{FILE_PREFIX}{year}.json"))
+}
+
+/// The year of a month written YYYY-MM, whose file its closes are kept in.
+pub fn year_of(period: &str) -> Option<u32> {
+    if is_month(period) {
+        period.get(..4)?.parse().ok()
+    } else {
+        None
+    }
+}
+
 /// An id the webview makes: 1 to 64 of a–z, A–Z, 0–9 and '-'.
 pub fn is_id(id: &str) -> bool {
     (1..=64).contains(&id.len()) && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
@@ -507,10 +520,6 @@ fn is_figure(f: &Figure) -> bool {
         Figure::Known(amount) => is_amount(amount),
         Figure::Missing(why) => is_code(why),
     }
-}
-
-fn is_line(number: Option<&str>, name: &str) -> bool {
-    number.is_none_or(|n| is_text(n, 1, NUMBER_CHARS)) && is_text(name, 0, NAME_CHARS)
 }
 
 fn is_sha256(text: &str) -> bool {
@@ -624,21 +633,17 @@ mod tests {
             edited: known("0"),
             revenue: known("2310000"),
             ordered: known("48000.5"),
-            lines: vec![ClosedLine {
-                number: Some("14".into()),
-                name: "Glas".into(),
-                budget: known("201628"),
-            }],
+            lines: vec![LineBudget(GLAS.into(), "201628".into())],
             on_order: vec![OnOrder {
-                line: Some(Line {
-                    number: Some("14".into()),
-                    name: "Glas".into(),
-                }),
+                line: Some(GLAS.into()),
                 amount: "48000.5".into(),
             }],
             economic: Some(Economic::Fingerprint(keyed(7))),
         }
     }
+
+    /// The hash lib/closes.ts names line 14 Glas by.
+    const GLAS: &str = "5c1b2f3a4d6e7f80";
 
     fn keyed(count: u64) -> Fingerprint {
         Fingerprint {
@@ -720,6 +725,15 @@ mod tests {
         assert_eq!(
             save(Closes::default(), request(close("k1", "2026-11", Some("k0")), 0), NOW),
             Err(ClosesError::NotNewest)
+        );
+    }
+
+    #[test]
+    fn a_years_file_holds_that_years_closes_alone() {
+        let one = save(Closes::default(), request(close("k1", "2026-11", None), 0), NOW).unwrap();
+        assert_eq!(
+            save(one, request(close("k2", "2025-12", None), 1), NOW),
+            Err(ClosesError::Invalid)
         );
     }
 
@@ -833,8 +847,16 @@ mod tests {
                 with(&|c| c.projects[0].on_order[0].amount = "-5".into()),
             ),
             (
-                "a reordering mark in a line's name",
-                with(&|c| c.projects[0].lines[0].name = "Glas \u{202E}".into()),
+                "a line hash that isn't one",
+                with(&|c| c.projects[0].lines[0].0 = "Glas".into()),
+            ),
+            (
+                "a line budget that isn't an amount",
+                with(&|c| c.projects[0].lines[0].1 = "201.628,00".into()),
+            ),
+            (
+                "what is on order on a line that isn't a hash",
+                with(&|c| c.projects[0].on_order[0].line = Some("14 Glas".into())),
             ),
             (
                 "a fingerprint that isn't one",
@@ -923,13 +945,17 @@ mod tests {
     fn more_than_the_file_may_hold_is_not_saved() {
         // At the count.
         let mut many = Closes::default();
+        // One year's file: its months, each closed and restated again and again, each restating the one before.
+        let mut newest: HashMap<String, String> = HashMap::new();
         for i in 0..MAX_CLOSES {
+            let period = format!("2026-{:02}", i % 12 + 1);
+            let id = format!("k{i}");
             many.closes.push(Close {
-                id: format!("k{i}"),
-                period: format!("{}-{:02}", 2000 + i / 12 % 100, i % 12 + 1),
+                id: id.clone(),
+                period: period.clone(),
                 made_at: stamp(NOW),
                 calculation: 1,
-                restates: None,
+                restates: newest.insert(period, id),
                 projects: vec![],
             });
         }
@@ -938,21 +964,17 @@ mod tests {
             check(&many).is_ok(),
             "the premise: at the count, every other rule holds"
         );
-        // 2026-11 is k322's month: one more close of it, restating that one.
-        assert_eq!(many.closes[322].period, "2026-11");
+        // One more close of November, restating its newest.
+        let last = newest.get("2026-11").cloned();
         assert_eq!(
-            save(many, request(close("kx", "2026-11", Some("k322")), 1), NOW),
+            save(many, request(close("kx", "2026-11", last.as_deref()), 1), NOW),
             Err(ClosesError::TooMany)
         );
         // Within the count, at the widest text: larger than parse reads, so not written.
         let wide_project = |i: usize| {
             let mut p = project(&format!("plan:{i}"));
             p.lines = (0..MAX_LINES)
-                .map(|_| ClosedLine {
-                    number: Some("€".repeat(NUMBER_CHARS)),
-                    name: "€".repeat(NAME_CHARS),
-                    budget: known("999999999999.99"),
-                })
+                .map(|_| LineBudget(GLAS.into(), "999999999999999999.99".into()))
                 .collect();
             p
         };
@@ -964,7 +986,7 @@ mod tests {
                 made_at: stamp(NOW),
                 calculation: 1,
                 restates: None,
-                projects: (0..60).map(wide_project).collect(),
+                projects: (0..500).map(wide_project).collect(),
             }],
         };
         assert!(check(&wide).is_ok(), "the premise: every other rule holds");
@@ -1017,5 +1039,65 @@ mod tests {
         short.key = "22".repeat(16);
         assert_eq!(keep_key(None, short), Err(ClosesError::Invalid));
         assert_eq!(ClosesError::KeyMissing.code(), "closes-key-missing");
+    }
+
+    /// A busy year, as the review of #50 sized it: 200 projects of 60 lines, every month closed and restated once (24 closes),
+    /// realistic line names and amounts, a keyed fingerprint each. One year's file must hold it, and read back, so ten years of
+    /// them can be kept. The time to read it is said.
+    #[test]
+    fn a_busy_year_of_closes_fits_and_reads_back() {
+        let project = |p: usize| ClosedProject {
+            key: format!("plan:{p:03}"),
+            number: format!("{p:03}"),
+            expected_cost: known("1657477.75"),
+            expected_result: known("652522.25"),
+            ratio: known("28.2"),
+            budget: known("1520000"),
+            edited: known("0"),
+            revenue: known("2310000"),
+            ordered: known("48000.5"),
+            lines: (0..60)
+                .map(|l| {
+                    LineBudget(
+                        format!("{:016x}", 0x5c1b_2f3a_4d6e_7f80_u64 + l),
+                        format!("{}.5", 201_628 + l),
+                    )
+                })
+                .collect(),
+            on_order: vec![OnOrder {
+                line: Some(GLAS.into()),
+                amount: "48000.5".into(),
+            }],
+            economic: Some(Economic::Fingerprint(keyed(6))),
+        };
+        let mut year = Closes::default();
+        let mut newest: HashMap<String, String> = HashMap::new();
+        for i in 0..24 {
+            let period = format!("2026-{:02}", i % 12 + 1);
+            let id = format!("k{i}");
+            year.closes.push(Close {
+                id: id.clone(),
+                period: period.clone(),
+                made_at: stamp(NOW),
+                calculation: 1,
+                restates: newest.insert(period, id),
+                projects: (0..200).map(project).collect(),
+            });
+        }
+        year.revision = 24;
+        let text = serialize(&year).expect("a busy year fits one file");
+        let started = std::time::Instant::now();
+        let back = parse(&text).expect("and reads back");
+        eprintln!(
+            "a busy year: {} closes, {} kB, read in {} ms",
+            back.closes.len(),
+            text.len() / 1000,
+            started.elapsed().as_millis()
+        );
+        assert!(text.len() as u64 <= MAX_BYTES);
+        assert_eq!(file_name(2026).as_deref(), Some("closes-2026.json"));
+        assert_eq!(year_of("2026-11"), Some(2026));
+        assert_eq!(file_name(1999), None);
+        assert_eq!(back, year);
     }
 }

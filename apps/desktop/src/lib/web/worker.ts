@@ -4,7 +4,7 @@
 //
 // What it keeps, all under the person's `/<organization>/<user>/` (layout.ts):
 //   settings.json         the settings, written whole or not at all (atomic.ts)
-//   budget-edits.json, phases.json, crew.json, commitments.json, closes.json, closes.key
+//   budget-edits.json, phases.json, crew.json, commitments.json, closes-<year>.json, closes.key
 //                         the person's own records, with the desktop's names and rules (local.ts)
 //   budgetark/<file>      Budgetarks the person added, copied in (where the source is "files")
 //   pairings.<organization>.json
@@ -32,7 +32,6 @@ import {
 import { forgetFolderHandle, loadFolderHandle, saveFolderHandle } from "./handles.ts";
 import {
   BUDGETARK_DIR,
-  CLOSES_FILE,
   CLOSES_KEY_FILE,
   COMMITMENTS_FILE,
   CREW_FILE,
@@ -41,6 +40,7 @@ import {
   EDITS_FILE,
   FILE_BYTES,
   isBudgetFile,
+  isClosesFile,
   lockName,
   MAX_FILES,
   PHASES_FILE,
@@ -79,7 +79,7 @@ interface Backend {
 }
 
 /** The files of the person's own records: a change to one is for their views, not for the plans. */
-const RECORD_FILES: readonly string[] = [EDITS_FILE, PHASES_FILE, CREW_FILE, COMMITMENTS_FILE, CLOSES_FILE, CLOSES_KEY_FILE];
+const RECORD_FILES: readonly string[] = [EDITS_FILE, PHASES_FILE, CREW_FILE, COMMITMENTS_FILE, CLOSES_KEY_FILE];
 
 const reader = new WasmReader<Exports>(loadWasm);
 /** How the worker reads e-conomic (W5b, economic.ts): its own origin's portal, the module, the page's clock. */
@@ -639,6 +639,6 @@ function heard(event: MessageEvent<{ file?: unknown }>): void {
   const file = typeof event.data?.file === "string" ? event.data.file : "";
   // What the plans were read from is the Budgetarks and the settings; another tab's change to a record doesn't touch it.
   // Nor does a change to the pairings (W5b): the list is made again from the same plans.
-  if (!RECORD_FILES.includes(file) && !file.startsWith("pairings.")) planCache.clear();
+  if (!RECORD_FILES.includes(file) && !isClosesFile(file) && !file.startsWith("pairings.")) planCache.clear();
   post({ event: "changed", file });
 }

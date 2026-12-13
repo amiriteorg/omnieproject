@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { AtomicFiles, type Dir } from "./atomic.ts";
-import { CLOSES_FILE, CLOSES_KEY_FILE, COMMITMENTS_FILE, CREW_FILE, EDITS_FILE, PHASES_FILE } from "./layout.ts";
+import { CLOSES_FILE_PREFIX, CLOSES_KEY_FILE, COMMITMENTS_FILE, CREW_FILE, EDITS_FILE, PHASES_FILE } from "./layout.ts";
 import { CLOSES, COMMITMENTS, CREW, EDITS, isRecordsCommand, LocalRecords, PHASES, revisionOf } from "./local.ts";
 import type { RecordsAnswer, RecordsGlue } from "./reader.ts";
 
@@ -99,13 +99,17 @@ describe("the files", () => {
       /pub const FILE: &str = "([^"]+)"/.exec(
         readFileSync(new URL(`../../../../../crates/omnie-local/src/${module}.rs`, import.meta.url), "utf8"),
       )?.[1];
-    expect([EDITS_FILE, PHASES_FILE, CREW_FILE, COMMITMENTS_FILE, CLOSES_FILE]).toEqual([
+    expect([EDITS_FILE, PHASES_FILE, CREW_FILE, COMMITMENTS_FILE]).toEqual([
       rust("budget_edits"),
       rust("phases"),
       rust("crew"),
       rust("commitments"),
-      rust("closes"),
     ]);
+    // The closes: one file per year, by the same prefix.
+    const prefix = /pub const FILE_PREFIX: &str = "([^"]+)"/.exec(
+      readFileSync(new URL("../../../../../crates/omnie-local/src/closes.rs", import.meta.url), "utf8"),
+    )?.[1];
+    expect(CLOSES_FILE_PREFIX).toBe(prefix);
   });
 
   it("are limited as the desktop limits them: the same most bytes the Rust side reads", () => {
@@ -423,17 +427,31 @@ describe("the monthly closes", () => {
     await records.run("closes_save", { close, base: 2, madeAt: "not passed on" });
     // As Tauri takes the arguments by name: the close and the base, and nothing else; the time is the rules', from the clock.
     expect(calls.map((c) => [c.call, c.change, c.now])).toEqual([["closes_save", JSON.stringify({ close, base: 2 }), 1_796_985_612n]]);
-    expect(locks).toEqual([{ file: CLOSES_FILE, mode: "exclusive" }]);
-    expect(JSON.parse(dec(kept.get(CLOSES_FILE)) ?? "null")).toMatchObject({ changed: "closes_save" });
-    expect(notices).toEqual([CLOSES_FILE]);
+    // Into its month's year's file.
+    expect(locks).toEqual([{ file: "closes-2026.json", mode: "exclusive" }]);
+    expect(JSON.parse(dec(kept.get("closes-2026.json")) ?? "null")).toMatchObject({ changed: "closes_save" });
+    expect(notices).toEqual(["closes-2026.json"]);
+  });
+
+  it("are read one year's file at a time, and a year or a month that isn't one names no file", async () => {
+    const { records, locks } = setup();
+    await records.run("closes", { year: 2025 });
+    expect(locks).toEqual([{ file: "closes-2025.json", mode: "shared" }]);
+    for (const year of [1999, 2101, 2026.5, "2026", null]) {
+      await expect(records.run("closes", { year })).rejects.toBe("invalid-request");
+    }
+    for (const close of [{}, { period: "2026-13" }, { period: "../x" }, null]) {
+      await expect(records.run("closes_save", { close, base: 0 })).rejects.toBe("invalid-request");
+    }
+    expect(locks).toHaveLength(1);
   });
 
   it("answer the rules' refusal of a change to a close kept with its code, and write nothing", async () => {
     const { records, kept, notices } = setup({
       moduleSays: (call) => (call === "closes_save" ? { error: "closes-immutable" } : null),
     });
-    await expect(records.run("closes_save", { close: {}, base: 0 })).rejects.toBe("closes-immutable");
-    expect(kept.has(CLOSES_FILE)).toBe(false);
+    await expect(records.run("closes_save", { close: { period: "2026-11" }, base: 0 })).rejects.toBe("closes-immutable");
+    expect(kept.has("closes-2026.json")).toBe(false);
     expect(notices).toEqual([]);
   });
 });
@@ -449,7 +467,7 @@ describe("the closes' fingerprint key", () => {
     expect(calls.map((c) => [c.call, c.change])).toEqual([["closes_key_create", JSON.stringify(offered)]]);
     expect(locks).toEqual([{ file: CLOSES_KEY_FILE, mode: "exclusive" }]);
     expect(kept.has(CLOSES_KEY_FILE)).toBe(true);
-    expect(kept.has(CLOSES_FILE)).toBe(false);
+    expect([...kept.keys()].some((f) => f.startsWith(CLOSES_FILE_PREFIX))).toBe(false);
     expect(notices).toEqual([CLOSES_KEY_FILE]);
   });
 

@@ -84,7 +84,11 @@ async function open(lang = "da", start = { revision: 0, closes: [] }, key = null
         settings: () => s,
         ai_settings: () => a,
         commitments: () => ({ revision: 0, projects: {} }),
-        closes: () => structuredClone(window.__kept),
+        // One year's file: that year's closes, by their month.
+        closes: (args) => ({
+          revision: window.__kept.revision,
+          closes: structuredClone(window.__kept.closes.filter((c) => c.period.startsWith(`${args.year}-`))),
+        }),
         closes_save: (args) => {
           window.__saves.push(structuredClone(args));
           if (args.base !== window.__kept.revision) throw "closes-changed";
@@ -293,7 +297,8 @@ let fingerprintKey = null;
 // forecast was 10.000 kr. lower then, and its contribution 10.000 kr. better.
 const earlier = structuredClone(firstClose);
 const was038 = earlier.projects.find((p) => p.key === "plan:038");
-was038.lines = was038.lines.map((l) => (l.name === "Bonus" ? { ...l, budget: { known: "9081" } } : l));
+// Bonus is the sheet's last line; a close names lines by a hash of their number and name.
+was038.lines = was038.lines.map((l, i, all) => (i === all.length - 1 ? [l[0], "9081"] : l));
 was038.budget = { known: "1510000" };
 was038.expectedCost = { known: "1647477.75" };
 was038.expectedResult = { known: "662522.25" };

@@ -1114,11 +1114,11 @@ async function child(url, fixtures) {
     ),
   );
 
-  // The monthly closes (Månedsafslutning): a month closed from Projekter is kept in closes.json with the desktop's rules (a
+  // The monthly closes (Månedsafslutning): a month closed from Projekter is kept in its year's file, closes-2026.json, with the desktop's rules (a
   // revision each save moves on, stamped by the rules, a restatement naming the close it replaces, and nothing kept changed), a
   // second tab hears of it, and a restatement from a tab that hasn't heard of another's is refused, in words, read again, and
   // never written over the other's.
-  const keptCloses = async () => JSON.parse(currentOf(await keptFile("closes.json"), "closes.json") ?? "null");
+  const keptCloses = async () => JSON.parse(currentOf(await keptFile("closes-2026.json"), "closes-2026.json") ?? "null");
   // Each opening of the dialog: Radix's scroll lock (8c) is refused by the CSP as it opens, and that refusal alone is let pass,
   // only while it opens; anything else refused is a failure.
   const closeMonth = async (pg, action) => {
@@ -1149,7 +1149,7 @@ async function child(url, fixtures) {
     await page.getByRole("button", { name: "Afslut måned", exact: true }).click();
     await page.getByRole("alertdialog").waitFor({ timeout: 5000 });
   }, [LOCK]);
-  check("and nothing was closed by opening it and pressing Escape", (await keptFile("closes.json"))["closes.json"] === undefined);
+  check("and nothing was closed by opening it and pressing Escape", (await keptFile("closes-2026.json"))["closes-2026.json"] === undefined);
   const closeSaid = (pg, words, what) => waitFor(pg, (w) => document.querySelector(".close-status")?.textContent?.includes(w), what, words);
   await closeMonth(page, "Afslut november 2026");
   check(
@@ -1159,7 +1159,7 @@ async function child(url, fixtures) {
   const firstCloses = await keptCloses();
   const closedTestvej = firstCloses?.closes?.[0]?.projects?.find((c) => c.key === `plan:${testvej}`);
   check(
-    "it is kept in closes.json as the desktop keeps it: November's first close of the 3 projects, stamped, one revision on",
+    "it is kept in closes-2026.json as the desktop keeps it: November's first close of the 3 projects, stamped, one revision on",
     firstCloses?.revision === 1 &&
       firstCloses.closes.length === 1 &&
       firstCloses.closes[0].period === "2026-11" &&
@@ -1192,7 +1192,7 @@ async function child(url, fixtures) {
     "a restatement from a stale revision is refused, in words: changed in another window, and fetched again",
     await closeSaid(tab2, "Månedsafslutningerne er ændret i et andet vindue. De er hentet igen: prøv igen.", "tab 2 to be refused"),
   );
-  check("and closes.json is as the other window left it", JSON.stringify(await keptCloses()) === closesBefore);
+  check("and closes-2026.json is as the other window left it", JSON.stringify(await keptCloses()) === closesBefore);
   await tab2.evaluate(() => {
     window.__deaf = false;
   });
@@ -1235,7 +1235,7 @@ async function child(url, fixtures) {
     JSON.stringify(editsFile),
   );
   check("and the commitments as commitments.json", has("commitments.json"), layout2.join(", "));
-  check("and the monthly closes as closes.json", has("closes.json"), layout2.join(", "));
+  check("and the monthly closes as closes-2026.json, the year of the month closed", has("closes-2026.json"), layout2.join(", "));
   const crewFile = JSON.parse(currentOf(await keptFile("crew.json"), "crew.json") ?? "null");
   check(
     "the plan is in crew.json",
@@ -1494,7 +1494,7 @@ async function child(url, fixtures) {
     "the commitments file is still as it was after the page read it too",
     (await textsOf(commitmentsTorn.written)).every((k) => k === "{ not json"),
   );
-  // The closes' fingerprint key (ADR-0002 decision 6): in OPFS in its own file, closes.key, beside closes.json and never in it,
+  // The closes' fingerprint key (ADR-0002 decision 6): in OPFS in its own file, closes.key, beside the closes' files and never in them,
   // made once and never replaced; a key file that can't be read is left as it is.
   const keyA = { id: "a1b2c3d4e5f60718", key: "11".repeat(32) };
   const keyB = { id: "0f1e2d3c4b5a6978", key: "22".repeat(32) };
@@ -1514,7 +1514,7 @@ async function child(url, fixtures) {
   );
   const keyFile = JSON.parse(currentOf(await keptFile("closes.key"), "closes.key") ?? "null");
   check("it is kept in closes.key, its own file", JSON.stringify(keyFile) === JSON.stringify(keyA), JSON.stringify(keyFile));
-  check("and never in closes.json", !(currentOf(await keptFile("closes.json"), "closes.json") ?? "").includes(keyA.key));
+  check("and never in a year's closes", !(currentOf(await keptFile("closes-2026.json"), "closes-2026.json") ?? "").includes(keyA.key));
   await refusals(
     "closes key",
     "closes.key",
@@ -1529,7 +1529,7 @@ async function child(url, fixtures) {
   // The monthly closes: refused by the save, left byte for byte as they were, and said in a banner; no close is offered.
   const closesTorn = await refusals(
     "closes",
-    "closes.json",
+    "closes-2026.json",
     "{ not json",
     [["closes_save", { close: { id: "k1", period: "2026-11", calculation: 1, restates: null, projects: [] }, base: 3 }]],
     "closes-unreadable",

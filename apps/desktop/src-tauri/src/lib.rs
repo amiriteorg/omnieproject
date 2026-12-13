@@ -106,8 +106,9 @@ pub(crate) struct AppState {
     /// The projects' commitments' file, beside the settings (commitments.rs), and the lock each read and save holds.
     pub commitments_path: std::path::PathBuf,
     pub commitments_lock: tokio::sync::Mutex<()>,
-    /// The monthly closes' file, beside the settings (closes.rs), and the lock each read and save holds.
-    pub closes_path: std::path::PathBuf,
+    /// The folder of the monthly closes' files (one per year, beside the settings: closes.rs), and the lock each read and save
+    /// holds.
+    pub closes_dir: std::path::PathBuf,
     /// The closes' fingerprint key's file, where there is no keychain to keep it (closes.rs).
     pub closes_key_path: std::path::PathBuf,
     pub closes_lock: tokio::sync::Mutex<()>,
@@ -163,7 +164,7 @@ pub fn run() {
                 phases_lock: tokio::sync::Mutex::new(()),
                 commitments_path: commitments::commitments_path(&settings_path),
                 commitments_lock: tokio::sync::Mutex::new(()),
-                closes_path: closes::closes_path(&settings_path),
+                closes_dir: closes::closes_dir(&settings_path),
                 closes_key_path: closes::key_path(&settings_path),
                 closes_lock: tokio::sync::Mutex::new(()),
                 settings_path,
