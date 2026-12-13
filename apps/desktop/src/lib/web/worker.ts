@@ -7,8 +7,10 @@
 //   budget-edits.json, phases.json, crew.json
 //                         the person's own records, with the desktop's names and rules (local.ts)
 //   budgetark/<file>      Budgetarks the person added, copied in (where the source is "files")
+//   pairings.<organization>.json
+//                         the person's pairings of Budgetarks to e-conomic's projects, served by the portal (economic.ts)
 // and, in IndexedDB under the same key, the folder handle (handles.ts; where the source is "folder").
-// Nothing of e-conomic's is ever written: this version has no connection to e-conomic yet.
+// e-conomic's figures are never written: read through the portal, they stay in memory (economic.ts).
 
 import type { AddedFiles, Plan, Portfolio, RefusedCode, Settings, WebSource, WebStorage } from "../ipc.ts";
 import { AtomicFiles, type Dir } from "./atomic.ts";

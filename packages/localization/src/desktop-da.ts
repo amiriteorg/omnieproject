@@ -32,7 +32,8 @@ export const desktopDa: DesktopUi = {
     errors: {
       "not-in-web": "Det kan webudgaven ikke endnu. Brug skrivebordsappen til det.",
       "signed-out": "Du er blevet logget ud. Log ind igen, og prøv så igen.",
-      "organization-changed": "Du har skiftet organisation i en anden fane. Indlæs siden igen, så det gælder den rigtige organisation.",
+      "organization-changed":
+        "En anden har logget ind, eller organisationen er skiftet, i en anden fane. Indlæs siden igen, så den gælder den, der er logget ind nu.",
       "pairings-readable": "Parringerne kan læses, så de er ikke startet forfra.",
       "economic-not-connected":
         "e-conomic er ikke forbundet for organisationen endnu. En administrator forbinder det under Indstillinger → Omnie Connect.",
@@ -1129,6 +1130,7 @@ export const desktopDa: DesktopUi = {
     signedInTo: "Du er logget ind i {org} gennem portalen.",
     signOut: "Log ud",
     signOutFailed: "Du blev ikke logget ud: portalen kunne ikke nås. Du er stadig logget ind. Prøv igen.",
+    clearFailed: "Dine filer i denne browser kunne ikke ryddes helt, så du er ikke logget ud. Du er stadig logget ind. Prøv igen.",
     signOutFailedCleared:
       "Dine filer i denne browser er ryddet, men du blev ikke logget ud: portalen kunne ikke nås. Du er stadig logget ind. Prøv igen.",
     clearLabel: "Ryd mine filer i denne browser, når jeg logger ud: kopierede Budgetark, justeringer, faser, bemanding og parringer.",
@@ -1165,7 +1167,7 @@ export const desktopDa: DesktopUi = {
       "source-unavailable": "Omnie Connect kan ikke starte en forbindelse lige nu. Prøv igen om lidt.",
       "signed-out": "Du er blevet logget ud. Log ind igen.",
       network: "Portalen kunne ikke nås. Tjek internetforbindelsen, og prøv igen.",
-      "organization-changed": "Du har skiftet organisation i en anden fane. Indlæs siden igen.",
+      "organization-changed": "En anden har logget ind, eller organisationen er skiftet, i en anden fane. Indlæs siden igen.",
       unexpected: "Noget uventet gik galt. Prøv igen.",
     },
   },
@@ -1180,7 +1182,7 @@ export const desktopDa: DesktopUi = {
     "not-connected": "e-conomic er ikke forbundet for organisationen endnu. Tallene fra Budgetarkene vises alene.",
     "signed-out": "Du er blevet logget ud. Log ind igen for at se tallene fra e-conomic.",
     "organization-changed":
-      "Du har skiftet organisation i en anden fane, mens e-conomic blev læst. Indlæs siden igen for at se den rigtige organisations tal.",
+      "En anden har logget ind, eller organisationen er skiftet, i en anden fane, mens e-conomic blev læst. Indlæs siden igen for at se de rigtige tal.",
   },
   readProblem: {
     unauthorized: "Omnie Connect afviste nøglen eller organisationen. Genstart appen, når det er rettet.",

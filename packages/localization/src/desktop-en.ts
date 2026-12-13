@@ -34,7 +34,8 @@ const EN = {
     errors: {
       "not-in-web": "That can't be done in the web version yet. Use the desktop app instead.",
       "signed-out": "You have been signed out. Sign in again, then try again.",
-      "organization-changed": "You switched organization in another tab. Reload the page so it applies to the right organization.",
+      "organization-changed":
+        "Someone else signed in, or the organization was switched, in another tab. Reload the page so it applies to whoever is signed in now.",
       "pairings-readable": "The pairings can be read, so they weren't started over.",
       "economic-not-connected":
         "e-conomic isn't connected for the organization yet. An administrator connects it under Settings → Omnie Connect.",
@@ -1137,6 +1138,7 @@ const EN = {
     signedInTo: "You are signed in to {org} through the portal.",
     signOut: "Sign out",
     signOutFailed: "You weren't signed out: the portal couldn't be reached. You are still signed in. Try again.",
+    clearFailed: "Your files in this browser couldn't all be cleared, so you weren't signed out. You are still signed in. Try again.",
     signOutFailedCleared:
       "Your files in this browser are cleared, but you weren't signed out: the portal couldn't be reached. You are still signed in. Try again.",
     clearLabel: "Clear my files in this browser when I sign out: copied Budgetarks, adjustments, phases, crew and pairings.",
@@ -1173,7 +1175,7 @@ const EN = {
       "source-unavailable": "Omnie Connect can't start a connection right now. Try again shortly.",
       "signed-out": "You have been signed out. Sign in again.",
       network: "The portal couldn't be reached. Check the internet connection, and try again.",
-      "organization-changed": "You switched organization in another tab. Reload the page.",
+      "organization-changed": "Someone else signed in, or the organization was switched, in another tab. Reload the page.",
       unexpected: "Something unexpected went wrong. Try again.",
     },
   },
@@ -1188,7 +1190,7 @@ const EN = {
     "not-connected": "e-conomic isn't connected for the organization yet. The Budgetarks' figures are shown on their own.",
     "signed-out": "You have been signed out. Sign in again to see the figures from e-conomic.",
     "organization-changed":
-      "You switched organization in another tab while e-conomic was being read. Reload the page to see the right organization's figures.",
+      "Someone else signed in, or the organization was switched, in another tab while e-conomic was being read. Reload the page to see the right figures.",
   },
   readProblem: {
     unauthorized: "Omnie Connect refused the token or the organization. Once it's fixed, restart the app.",
