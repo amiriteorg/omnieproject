@@ -3,7 +3,7 @@ import { Suspense, useCallback, useEffect, useId, useLayoutEffect, useMemo, useR
 import type { Loaded } from "../app.tsx";
 import { LoadBoundary } from "../components/load-boundary.tsx";
 import { CHIP, EMPTY, LINK, PAGE_BODY, PageHead } from "../components/page.tsx";
-import { KpiStrip, Panel, QuietButton, Reading } from "../components/panel.tsx";
+import { KpiStrip, PANEL_FOOT, Panel, QuietButton, Reading } from "../components/panel.tsx";
 import { Hook } from "../components/shell/mark.tsx";
 import { Button } from "../components/ui/button.tsx";
 import { Input } from "../components/ui/input.tsx";
@@ -816,6 +816,11 @@ export function ProjectsView({
                     ))}
                   </tbody>
                 </table>
+                {/* The table's amounts are whole kroner; the key figures above it are to the øre (the owner's decision of
+                    2026-12-13): said, so the two are never taken to disagree. */}
+                <footer className={PANEL_FOOT}>
+                  <p className="rounded-note m-0 text-ink-3">{t.list.rounded}</p>
+                </footer>
               </div>
             )}
           </Panel>

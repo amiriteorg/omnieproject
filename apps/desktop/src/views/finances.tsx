@@ -431,6 +431,9 @@ function CostsPanel({
           </p>
         ) : null}
         <p>{t.finances.costsNote}</p>
+        {/* The table's amounts are whole kroner; the key figures above them are to the øre (the owner's decision of
+            2026-12-13): said, so the two are never taken to disagree. */}
+        <p className="rounded-note">{t.finances.rounded}</p>
       </footer>
     </Panel>
   );
@@ -790,6 +793,8 @@ export function MonthsPanel({ t, lang, finances, summed }: { t: DesktopUi; lang:
         {(summed?.notes ?? [t.finances.monthsNote]).map((note) => (
           <p key={note}>{note}</p>
         ))}
+        {/* Only where the table is shown: the chart's own figures (its readout) are to the øre. */}
+        {asTable ? <p className="rounded-note">{t.finances.rounded}</p> : null}
       </footer>
     </Panel>
   );
