@@ -6,6 +6,8 @@ repository on GitHub starts its own numbering.
 
 ## Unreleased
 
+## 0.16.0 (2026-12-13)
+
 - **Projekter puts what needs attention first (#41, #43):** the list now opens by status, the worst first: over budget,
   then what needs fixing, e-conomic not read, no Budgetark, not in e-conomic, on track, closed last, by number within each. A sort
   you choose is still remembered. And a project whose Hvor ender vi? ends at a loss says so under its status
