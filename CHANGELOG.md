@@ -37,7 +37,7 @@ repository on GitHub starts its own numbering.
   deploy (W7):** the operator can bind an organization to its Microsoft (Entra ID) tenant; several organizations may
   share one. A person is their Microsoft tenant and object ID, never an email. Signing in uses OpenID Connect with
   PKCE, a certificate-signed client, and the ID token checked against Microsoft's keys (members of the tenant only, no
-  guests). Members of a bound organization link their Microsoft account once (after a passkey sign-in in the last 5
+  guests). Members of a bound organization link their Microsoft account once (after signing in within the last 5
   minutes), and the organization admits them only with that link and a check with Microsoft in the last 48 hours:
   every hour the portal redeems each person's Microsoft refresh token that is over 23 hours old, and ends the sessions
   of a person Microsoft no longer lets in (at most 10 a run; reaching that pauses suspensions until the operator has
