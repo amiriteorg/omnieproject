@@ -148,9 +148,10 @@ export function WhereWeEnd({ t, lang, row }: { t: DesktopUi; lang: Lang; row: Pr
           label={t.project.endCost}
           figure={f.cost}
           notes={[
-            // The rule that set it (the review of #47): the floor of the booked cost and the commitments, e-conomic's booked
-            // cost, or the lines (with what is on order on them, where there is some). Under a missing cost, Kpi shows its
-            // reason in place of these notes, so no rule is said under a dash.
+            // The rule that set it (the review of #47): the floor (what is spent to date, e-conomic's booked cost or the sheet's
+            // own if that is more, plus every open commitment), e-conomic's booked cost, or the lines (with what is on order on
+            // them, where there is some). Under a missing cost, Kpi shows its reason in place of these notes, so no rule is said
+            // under a dash.
             f.setBy === "floor"
               ? t.project.endCostNoteFloor
               : f.setBy === "economic"

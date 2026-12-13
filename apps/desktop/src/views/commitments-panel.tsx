@@ -16,6 +16,7 @@ import {
   lineKey,
   monthChoices,
   newCommitmentId,
+  numberKey,
   orphanCommitments,
   parseCommitmentAmount,
 } from "../lib/commitments.ts";
@@ -37,6 +38,27 @@ const moneyText = (lang: Lang, amount: string) => formatMoney(lang, amount, "DKK
 
 /** What saving the one being changed answers where another window has removed it since: nothing is saved (the review of #47). */
 const GONE = "commitment-gone";
+
+/** Moves the commitments kept under a project's earlier key (`from`, a number written otherwise: "036" for "36") to its key
+ * now (`to`), as the person asks: never by itself. Each gets a new id, so the file never holds one twice; they are added under
+ * the new key first, then taken from the old, so a failure between the two leaves them counted twice, never lost. Answers the
+ * error code, or null. */
+async function moveCommitments(committing: Committing, from: string, to: string): Promise<string | null> {
+  const moving = (committing.projects[from] ?? []).map((c) => ({ ...c, id: newCommitmentId() }));
+  const added = await committing.save(to, [...(committing.projects[to] ?? []), ...moving]);
+  if (added) return added;
+  return committing.save(from, []);
+}
+
+/** The keys of commitments kept under this project's earlier number ("036" where the sheet now says "36"), which the forecast
+ * doesn't count: said on the page, with the way to move them (the third review of #47). */
+function earlierKeys(committing: Committing, row: ProjectRow): readonly string[] {
+  if (!row.key.startsWith("plan:")) return [];
+  const own = numberKey(row.key.slice(5));
+  return Object.keys(committing.projects).filter(
+    (k) => k !== row.key && k.startsWith("plan:") && numberKey(k.slice(5)) === own && (committing.projects[k]?.length ?? 0) > 0,
+  );
+}
 
 /** What the form holds: the one being changed (null for a new one), and its fields as typed. */
 interface Draft {
@@ -102,6 +124,42 @@ export function CommitmentsPanel({ t, lang, row, committing }: { t: DesktopUi; l
         </p>
       ) : (
         <>
+          {earlierKeys(committing, row).map((before) => {
+            const kept = committing.projects[before] ?? [];
+            const sum = commitmentsTotal(kept);
+            const amount = sum === null ? "–" : moneyText(lang, sum);
+            const number = before.slice(5);
+            return (
+              <div key={before} className="commitments-renumbered banner warning mx-5 mt-3 grid gap-2" role="status">
+                <p className="m-0">
+                  {fill(kept.length === 1 ? t.commitments.renumberedNoticeOne : t.commitments.renumberedNotice, {
+                    count: kept.length,
+                    amount,
+                    before: number,
+                  })}
+                </p>
+                <ul className="m-0 grid list-none gap-[2px] p-0 pl-3">
+                  {kept.map((c) => (
+                    <li key={c.id}>
+                      {c.description} · {moneyText(lang, c.amount)}
+                    </li>
+                  ))}
+                </ul>
+                <span>
+                  <QuietButton
+                    disabled={committing.busy}
+                    onClick={() =>
+                      void moveCommitments(committing, before, row.key).then((code) =>
+                        setSaid(code ? errorText(t, code) : fill(t.commitments.moved, { before: number, now: row.key.slice(5) })),
+                      )
+                    }
+                  >
+                    {fill(t.commitments.moveTo, { now: row.key.slice(5) })}
+                  </QuietButton>
+                </span>
+              </div>
+            );
+          })}
           {list.length === 0 ? (
             committing.ready && !draft ? (
               <p className="commitments-none m-0 mt-3 px-5 text-[13.5px] text-ink-3">{t.commitments.none}</p>
@@ -428,9 +486,13 @@ export function OrphanCommitments({
             <Icon name="attention" size={15} className="text-warn" />
             {t.commitments.orphansTitle}
           </h3>
-          <p className="m-0 max-w-[68ch] text-ink-3">{t.commitments.orphansIntro}</p>
+          <p className="m-0 max-w-[68ch] text-ink-3">
+            {t.commitments.orphansIntro}
+            {/* Only where removal is offered for one of them. */}
+            {orphans.some((o) => o.certain) ? ` ${t.commitments.orphansRemoveHint}` : null}
+          </p>
           <ul className="m-0 grid list-none gap-2 p-0">
-            {orphans.map(({ key, count, total, certain, why }) => {
+            {orphans.map(({ key, count, total, certain, why, file, now }) => {
               const amount = total === null ? "–" : moneyText(lang, total);
               const project = key.replace(/^plan:/, "");
               return (
@@ -453,7 +515,26 @@ export function OrphanCommitments({
                     )}
                   </span>
                   {/* Removal is offered only where the project is known to be gone; otherwise why it isn't known. */}
-                  {why !== null ? <span className="orphan-commitments-why text-ink-3">{t.commitments.orphanWhy[why]}</span> : null}
+                  {why !== null ? (
+                    <span className="orphan-commitments-why text-ink-3">
+                      {fill(t.commitments.orphanWhy[why], { file: file ?? "", now: now ?? "" })}
+                    </span>
+                  ) : null}
+                  {/* The project is in the list under a number written otherwise: they can be moved to it, when asked. */}
+                  {why === "renumbered" && now !== undefined && !committing.problem ? (
+                    <span>
+                      <QuietButton
+                        disabled={committing.busy}
+                        onClick={() =>
+                          void moveCommitments(committing, key, `plan:${now}`).then((code) =>
+                            setSaid(code ? errorText(t, code) : fill(t.commitments.moved, { before: project, now })),
+                          )
+                        }
+                      >
+                        {fill(t.commitments.moveTo, { now })}
+                      </QuietButton>
+                    </span>
+                  ) : null}
                   <ul className="m-0 grid list-none gap-[2px] p-0 pl-3 text-ink-2">
                     {(committing.projects[key] ?? []).map((c) => (
                       <li key={c.id}>

@@ -825,7 +825,7 @@ export const desktopDa: DesktopUi = {
     cashLater: "Efter de viste uger: {in} ind, {out} ud.",
     cashNoWeeks: "Mangler at fakturere eller bruge, men ingen er sat på fra denne uge: {projects}.",
     cashMissing: "Tal mangler, så ikke talt med: {projects}.",
-    cashCommitments: "Disponeringerne kendes ikke, så det, der mangler at bruge, er ukendt og ikke talt med: {projects}.",
+    cashCommitments: "Disponeringerne kendes ikke, så det, der mangler at blive brugt, er ukendt og ikke talt med: {projects}.",
     cashPastForecast:
       "Allerede forbi prognosen, så det vides ikke, hvad der mangler at blive brugt, og ugernes netto er for højt: {projects}.",
     cashSameNumber: "Samme nummer på flere projekter på listen, så ikke talt med: {projects}.",
@@ -1165,13 +1165,23 @@ export const desktopDa: DesktopUi = {
     orphansShow: "Se dem i Indstillinger",
     orphansTitle: "Disponeringer for projekter, der ikke er på listen",
     orphansIntro:
-      "De er gemt under et projekt, der ikke er på listen nu: dets Budgetark er væk, omdøbt eller kan ikke læses. Prognoserne regner ikke med dem. Fjern dem kun, hvis projektet er afsluttet.",
+      "De er gemt under et projekt, der ikke er på listen nu: dets Budgetark er væk, omdøbt, har fået nyt nummer eller kan ikke læses. Prognoserne regner ikke med dem.",
+    renumberedNotice: "{count} disponeringer på i alt {amount} står under projektets tidligere nummer {before} og regnes ikke med.",
+    renumberedNoticeOne: "1 disponering på {amount} står under projektets tidligere nummer {before} og regnes ikke med.",
+    moveTo: "Flyt dem til {now}",
+    moved: "Disponeringerne er flyttet fra {before} til {now}.",
+    orphansRemoveHint: "Fjern dem kun, hvis projektet er afsluttet.",
     orphanProject: "{project}: {amount} i alt ({count})",
     orphanWhy: {
       "no-folder": "Der er ingen Budgetark-mappe at læse nu, så det vides ikke, om projektet er der. De kan fjernes, når mappen kan læses.",
       files:
         "Ikke alle Budgetark kan læses nu, eller to har samme nummer, så det vides ikke, om projektet er der. De kan fjernes, når alle kan læses.",
-      "economic-not-read": "e-conomic blev ikke læst denne gang, så det vides ikke, om projektet er der.",
+      "economic-not-read":
+        "e-conomic blev ikke læst denne gang, så det vides ikke, om projektet er der. De kan fjernes, når e-conomic kan læses.",
+      "named-file":
+        "{file} kunne ikke læses som et Budgetark, men navnet har projektets nummer, så det kan være projektet. De kan fjernes, når filen kan læses, eller er væk.",
+      renumbered:
+        "Projektet har nu nummeret {now} i Budgetarket, så disponeringerne står under det tidligere nummer og regnes ikke med, før de flyttes til det.",
     },
     listUnknown: {
       "commitments-unreadable": "Prognose ukendt: disponeringerne kan ikke læses",

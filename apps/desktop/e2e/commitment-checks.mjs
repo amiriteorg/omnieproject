@@ -547,14 +547,14 @@ const one = (id, description, amount, line = null, month = null) => ({ id, descr
   r038.key = "economic:e-conomic-1/38";
   locked.files = { read: 5, problems: [{ file: "038 - Østerbrogade 88.xlsx", code: "unreadable" }] };
   const pg = await open("da", kept038(one("c1", "Kran, Eksempel Kran A/S", "50000")), locked);
-  await pg.waitForTimeout(500);
+  await pg.getByRole("button", { name: "Indstillinger" }).first().click();
+  const section = pg.locator(".orphan-commitments");
+  // Listed in Indstillinger: the commitments are read, so the notice's absence below says something.
+  await section.waitFor();
   check(
     "a project whose Budgetark can't be read this time isn't said to be gone",
     (await pg.locator(".commitments-orphans").count()) === 0,
   );
-  await pg.getByRole("button", { name: "Indstillinger" }).first().click();
-  const section = pg.locator(".orphan-commitments");
-  await section.waitFor();
   const listed = flat(await section.innerText());
   check(
     "Indstillinger lists its commitments, says why removal isn't offered, and offers none",
@@ -562,6 +562,78 @@ const one = (id, description, amount, line = null, month = null) => ({ id, descr
       listed.includes("Ikke alle Budgetark kan læses nu, eller to har samme nummer, så det vides ikke, om projektet er der.") &&
       (await section.getByRole("button", { name: "Fjern dem" }).count()) === 0,
     listed,
+  );
+  await pg.close();
+}
+
+{
+  // The third review of #47: the reader says "not a Budgetark" also of a file it couldn't read whole (a sheet too large or
+  // corrupt, a header gone). 038's file so said: its name has the number, so its commitments may be the project's.
+  const damaged = structuredClone(portfolio);
+  damaged.projects = damaged.projects.filter((r) => r.number !== "038");
+  damaged.files = { read: 6, problems: [{ file: "038 - Østerbrogade 88.xlsx", code: "not-a-budgetark" }] };
+  const pg = await open("da", kept038(one("c1", "Kran, Eksempel Kran A/S", "50000")), damaged);
+  await pg.getByRole("button", { name: "Indstillinger" }).first().click();
+  const section = pg.locator(".orphan-commitments");
+  await section.waitFor();
+  const listed = flat(await section.innerText());
+  check(
+    "a file said not to be a Budgetark, named with the project's number, keeps its commitments from being called gone",
+    (await pg.locator(".commitments-orphans").count()) === 0 &&
+      listed.includes("038 - Østerbrogade 88.xlsx kunne ikke læses som et Budgetark, men navnet har projektets nummer") &&
+      !listed.includes("Fjern dem kun") &&
+      (await section.getByRole("button", { name: "Fjern dem" }).count()) === 0,
+    listed,
+  );
+  await pg.close();
+}
+
+{
+  // The third review of #47: the sheet renumbers 038 to 38, so its key is plan:38 and the commitments are under plan:038. The
+  // project's page says so, with what they are, and moves them when asked; Indstillinger says the number changed.
+  const renumbered = structuredClone(portfolio);
+  const r = renumbered.projects.find((x) => x.number === "038");
+  r.number = "38";
+  r.key = "plan:38";
+  r.plan.number = "38";
+  const pg = await open("da", kept038(one("c1", "Kran, Eksempel Kran A/S", "50000", LINE_8)), renumbered);
+  await pg.getByRole("button", { name: "Indstillinger" }).first().click();
+  const section = pg.locator(".orphan-commitments");
+  await section.waitFor();
+  const listed = flat(await section.innerText());
+  check(
+    "a renumbered project isn't said to be gone, and Indstillinger says its number changed, offering no removal",
+    (await pg.locator(".commitments-orphans").count()) === 0 &&
+      listed.includes("Projektet har nu nummeret 38 i Budgetarket, så disponeringerne står under det tidligere nummer") &&
+      (await section.getByRole("button", { name: "Fjern dem" }).count()) === 0,
+    listed,
+  );
+  await pg.getByRole("button", { name: "Projekter" }).first().click();
+  await pg.locator("table.list-table tbody tr").first().waitFor();
+  await pg.locator("table.list-table tbody tr", { hasText: "Østerbrogade 88" }).getByRole("button").first().click();
+  await pg.locator(".commitments-renumbered").waitFor();
+  const notice = flat(await pg.locator(".commitments-renumbered").innerText());
+  check(
+    "the project's page says they are under its earlier number and not counted, with what they are",
+    notice.includes("1 disponering på 50.000,00 kr. står under projektets tidligere nummer 038 og regnes ikke med.") &&
+      notice.includes("Kran, Eksempel Kran A/S · 50.000,00 kr.") &&
+      !(await ending(pg)).includes("disponeringer hæver"),
+    notice,
+  );
+  await pg.locator(".commitments-renumbered").getByRole("button", { name: "Flyt dem til 38" }).click();
+  await pg.locator(".commitments-renumbered").waitFor({ state: "detached" });
+  const kept = await pg.evaluate(() => window.__kept.projects);
+  check(
+    "moved when asked: under the project's key now, with new ids, and gone from the old one",
+    !("plan:038" in kept) && kept["plan:38"]?.length === 1 && kept["plan:38"][0].id !== "c1" && kept["plan:38"][0].amount === "50000",
+    JSON.stringify(kept),
+  );
+  // Line 8: 49.900 spent + 50.000 ordered = 99.900 against 52.105: 47.795 more.
+  check(
+    "and counted: Hvor ender vi? says what they add",
+    (await ending(pg)).includes("Åbne disponeringer hæver den forventede omkostning med 47.795,00 kr.") &&
+      (await panel(pg)).includes("Disponeringerne er flyttet fra 038 til 38."),
+    await ending(pg),
   );
   await pg.close();
 }

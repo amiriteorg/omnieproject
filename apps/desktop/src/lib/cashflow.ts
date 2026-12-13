@@ -172,7 +172,8 @@ export function cashFlow(rows: readonly ProjectRow[], plan: CrewPlan, thisWeek: 
       continue;
     }
     if (incoming === null || outgoing === null) {
-      const unknown = row.commitments !== undefined && "unknown" in row.commitments && outgoing === null;
+      // Only one with a Budgetark has a forecast the commitments could make missing (the third review of #47).
+      const unknown = row.plan !== null && row.commitments !== undefined && "unknown" in row.commitments && outgoing === null;
       leftOut.push({ number: row.number, name: row.name, why: unknown ? "commitments-unknown" : "figures-missing" });
       continue;
     }

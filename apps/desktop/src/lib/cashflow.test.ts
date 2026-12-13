@@ -138,6 +138,17 @@ describe("cashFlow and Hvor ender vi?", () => {
     expect(flow.weeks.every((w) => w.outgoing === "0")).toBe(true);
   });
 
+  // The third review of #47: one without a Budgetark has no forecast whatever the commitments, so it isn't named for them.
+  it("names a project without a Budgetark for its figures, not for the commitments, while they aren't known", () => {
+    const project = {
+      ...paired("300", "100", economic("100"), false),
+      number: "050",
+      commitments: { unknown: "commitments-unreadable" as const },
+    };
+    const flow = cashFlow([project], plan(on("050", THIS, 2)), THIS, THIS, 2);
+    expect(flow.leftOut).toEqual([{ number: "050", name: "Projekt 1", why: "figures-missing" }]);
+  });
+
   it("names a project whose cost to date has passed its forecast: what is still to spend isn't known, not nothing", () => {
     // e-conomic has booked 420 against a forecast of 300 + 100 over: the forecast is raised to the booked cost.
     const project = paired("300", "100", economic("420"));

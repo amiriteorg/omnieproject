@@ -1173,14 +1173,24 @@ const EN = {
     orphansShow: "See them in Settings",
     orphansTitle: "Commitments for projects not in the list",
     orphansIntro:
-      "These are kept under a project that isn't in the list now: its Budgetark is gone, renamed or can't be read. The forecasts don't count them. Remove them only if the project is done with.",
+      "These are kept under a project that isn't in the list now: its Budgetark is gone, renamed, renumbered or can't be read. The forecasts don't count them.",
+    renumberedNotice: "{count} commitments for {amount} in all are kept under the project's earlier number {before} and aren't counted.",
+    renumberedNoticeOne: "1 commitment for {amount} is kept under the project's earlier number {before} and isn't counted.",
+    moveTo: "Move them to {now}",
+    moved: "The commitments are moved from {before} to {now}.",
+    orphansRemoveHint: "Remove them only if the project is done with.",
     orphanProject: "{project}: {amount} in all ({count})",
     orphanWhy: {
       "no-folder":
         "There's no Budgetark folder to read now, so it isn't known whether the project is there. They can be removed once it can be read.",
       files:
         "Not every Budgetark can be read now, or two have the same number, so it isn't known whether the project is there. They can be removed once all can be read.",
-      "economic-not-read": "e-conomic wasn't read this time, so it isn't known whether the project is there.",
+      "economic-not-read":
+        "e-conomic wasn't read this time, so it isn't known whether the project is there. They can be removed once e-conomic can be read.",
+      "named-file":
+        "{file} couldn't be read as a Budgetark, but its name has the project's number, so it may be the project. They can be removed once the file can be read, or is gone.",
+      renumbered:
+        "The project now has the number {now} in its Budgetark, so these are kept under its earlier number and aren't counted until they are moved to it.",
     },
     listUnknown: {
       "commitments-unreadable": "Forecast unknown: the commitments can't be read",

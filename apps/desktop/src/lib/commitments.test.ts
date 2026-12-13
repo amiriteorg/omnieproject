@@ -195,6 +195,30 @@ describe("orphanCommitments", () => {
     expect(orphanCommitments(kept, notOne)[0]?.certain).toBe(true);
   });
 
+  // The third review of #47: the reader says "not a Budgetark" also of a file it couldn't read whole (a sheet too large or
+  // corrupt, a header gone), so a file so said whose name has the project's number may be the project.
+  it("is not certain a project is gone while a file said not to be a Budgetark has its number in its name", () => {
+    const named = read(["plan:041"], { files: { read: 2, problems: [{ file: "036 - Strandvejen.xlsx", code: "not-a-budgetark" }] } });
+    expect(orphanCommitments(kept, named).map((o) => [o.key, o.certain, o.why, o.file ?? null])).toEqual([
+      ["plan:036", false, "named-file", "036 - Strandvejen.xlsx"],
+      ["plan:999", true, null, null],
+    ]);
+    // Numbers compared as pairing compares them: "36" in the name is 036's.
+    const short = read(["plan:041"], { files: { read: 2, problems: [{ file: "Sag 36 kopi.xlsx", code: "not-a-budgetark" }] } });
+    expect(orphanCommitments(kept, short)[0]?.certain).toBe(false);
+    // Another number in the name is another project: 1036 isn't 036.
+    const other = read(["plan:041"], { files: { read: 2, problems: [{ file: "1036 Tag.xlsx", code: "not-a-budgetark" }] } });
+    expect(orphanCommitments(kept, other)[0]?.certain).toBe(true);
+  });
+
+  // The third review of #47: a sheet renumbered "036" to "36" moves the project's key; its commitments are under the old one.
+  it("is not certain, and says the number changed, where a project in the list has the same number written otherwise", () => {
+    expect(orphanCommitments(kept, read(["plan:36", "plan:041"])).map((o) => [o.key, o.certain, o.why, o.now ?? null])).toEqual([
+      ["plan:036", false, "renumbered", "36"],
+      ["plan:999", true, null, null],
+    ]);
+  });
+
   // The second review of #47: a project's key is plan:<number> only while its Budgetark is read. One that can't be read now (or is
   // set aside for a number another file has too), or no folder at all, may be the project: its commitments are not gone.
   it("is not certain a project is gone while a Budgetark can't be read, two share a number, or there is no folder", () => {

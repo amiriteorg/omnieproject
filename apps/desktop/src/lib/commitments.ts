@@ -74,37 +74,65 @@ export function lineFound(plan: Plan | null, line: LineRef): boolean {
 
 /** Why it isn't certain that the project a commitment is kept for is gone: no Budgetark folder to read; a Budgetark that can't
  * be read now, or is set aside for a number another file has too (its project's key is plan:<number> only while it is read);
- * or, for a key from e-conomic, e-conomic not read. */
-export type OrphanWhy = "no-folder" | "files" | "economic-not-read";
+ * a file said not to be a Budgetark whose name has the project's number (the reader says so also of a file it couldn't read
+ * whole: a sheet too large or corrupt, a header gone); a project in the list with the same number written otherwise ("36" for
+ * "036": the sheet was renumbered); or, for a key from e-conomic, e-conomic not read. */
+export type OrphanWhy = "no-folder" | "files" | "named-file" | "renumbered" | "economic-not-read";
 
-/** Budgetark problems that say the file is no project: everything else may hide one (a budget edit's orphans, lib/adjust.ts,
- * are judged alike; a duplicate number is uncertain here, since the commitments' key is the project's, not the file's). */
-const NO_PROJECT: readonly string[] = ["not-a-budgetark"];
+/** Which project a number names, as pairing by number counts it (plans.rs's `number_key`, web/plans.ts's `numberKey`): "036" and
+ * "36" are the same one. */
+export const numberKey = (number: string): string => (/^[0-9]{1,12}$/.test(number) ? String(Number(number)) : number);
 
-/** The commitments kept under keys no project in the list has now (its Budgetark gone, renamed or not read), by key, with
- * how many and their total: never let go of silently. `certain` only where the project is known to be gone, and only then may
- * they be removed or said to be on no project; otherwise `why` it isn't known (the second review of #47). None while the list
- * isn't read. */
-export function orphanCommitments(
-  projects: Readonly<Record<string, readonly Commitment[]>>,
-  portfolio: Pick<Portfolio, "projects" | "files" | "budgetFolder" | "liveProblem" | "readProblem"> | null,
-): readonly {
+/** Whether a file's name has the project's number in it: one of its runs of digits is the number (by `numberKey`), or, for a
+ * number that isn't digits alone, the name holds it as written. */
+function namesNumber(file: string, number: string): boolean {
+  const key = numberKey(number);
+  if (!/^[0-9]{1,12}$/.test(number)) return file.includes(number);
+  return (file.match(/[0-9]+/g) ?? []).some((run) => numberKey(run) === key);
+}
+
+export interface Orphan {
   readonly key: string;
   readonly count: number;
   readonly total: string | null;
   readonly certain: boolean;
   readonly why: OrphanWhy | null;
-}[] {
+  /** For "named-file": the file. */
+  readonly file?: string;
+  /** For "renumbered": the project's number in the list now. */
+  readonly now?: string;
+}
+
+/** The commitments kept under keys no project in the list has now (its Budgetark gone, renamed or not read), by key, with
+ * how many and their total: never let go of silently. `certain` only where the project is known to be gone, and only then may
+ * they be removed or said to be on no project; otherwise `why` it isn't known (the second and third reviews of #47). None while
+ * the list isn't read. */
+export function orphanCommitments(
+  projects: Readonly<Record<string, readonly Commitment[]>>,
+  portfolio: Pick<Portfolio, "projects" | "files" | "budgetFolder" | "liveProblem" | "readProblem"> | null,
+): readonly Orphan[] {
   if (!portfolio) return [];
   const listed = new Set(portfolio.projects.map((p) => p.key));
+  // The numbers of the projects with a Budgetark in the list now, by number_key.
+  const numbers = new Map(
+    portfolio.projects.flatMap((p) => (p.key.startsWith("plan:") ? [[numberKey(p.key.slice(5)), p.key.slice(5)]] : [])),
+  );
   const sheetsWhy: OrphanWhy | null =
-    portfolio.budgetFolder === null ? "no-folder" : portfolio.files.problems.some((p) => !NO_PROJECT.includes(p.code)) ? "files" : null;
+    portfolio.budgetFolder === null ? "no-folder" : portfolio.files.problems.some((p) => p.code !== "not-a-budgetark") ? "files" : null;
+  const notOnes = portfolio.files.problems.filter((p) => p.code === "not-a-budgetark").map((p) => p.file);
   const economicWhy: OrphanWhy | null = portfolio.liveProblem !== null || portfolio.readProblem !== null ? "economic-not-read" : null;
   return Object.entries(projects)
     .filter(([key, list]) => !listed.has(key) && list.length > 0)
-    .map(([key, list]) => {
-      const why = key.startsWith("economic:") ? economicWhy : sheetsWhy;
-      return { key, count: list.length, total: commitmentsTotal(list), certain: why === null, why };
+    .map(([key, list]): Orphan => {
+      const base = { key, count: list.length, total: commitmentsTotal(list) };
+      if (key.startsWith("economic:")) return { ...base, certain: economicWhy === null, why: economicWhy };
+      const number = key.startsWith("plan:") ? key.slice(5) : null;
+      const now = number === null ? undefined : numbers.get(numberKey(number));
+      if (now !== undefined) return { ...base, certain: false, why: "renumbered", now };
+      if (sheetsWhy !== null) return { ...base, certain: false, why: sheetsWhy };
+      const file = number === null ? undefined : notOnes.find((f) => namesNumber(f, number));
+      if (file !== undefined) return { ...base, certain: false, why: "named-file", file };
+      return { ...base, certain: true, why: null };
     });
 }
 
