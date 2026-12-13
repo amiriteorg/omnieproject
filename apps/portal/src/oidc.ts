@@ -113,7 +113,13 @@ export type Redeemed =
   /** Microsoft couldn't be reached, timed out or answered 5xx. */
   | { readonly kind: "unavailable" };
 
-async function redeem(config: MicrosoftConfig, deps: Deps, tenant: string, grant: Record<string, string>): Promise<Redeemed> {
+/** What Microsoft's token endpoint answered: the ID token and refresh token where it sent them. */
+type Answered =
+  | { readonly kind: "ok"; readonly idToken: string | null; readonly refreshToken: string | null }
+  | { readonly kind: "refused"; readonly error: string }
+  | { readonly kind: "unavailable"; readonly throttled: boolean };
+
+async function redeem(config: MicrosoftConfig, deps: Deps, tenant: string, grant: Record<string, string>): Promise<Answered> {
   const endpoint = tokenEndpoint(tenant);
   const body = new URLSearchParams({
     client_id: config.clientId,
@@ -130,43 +136,64 @@ async function redeem(config: MicrosoftConfig, deps: Deps, tenant: string, grant
       body: body.toString(),
     });
   } catch {
-    return { kind: "unavailable" };
+    return { kind: "unavailable", throttled: false };
   }
-  if (response.status >= 500) return { kind: "unavailable" };
+  if (response.status === 429) return { kind: "unavailable", throttled: true };
+  if (response.status >= 500) return { kind: "unavailable", throttled: false };
   let parsed: unknown;
   try {
     parsed = JSON.parse(await response.text());
   } catch {
-    return response.ok ? { kind: "unavailable" } : { kind: "refused", error: "invalid_response" };
+    return response.ok ? { kind: "unavailable", throttled: false } : { kind: "refused", error: "invalid_response" };
   }
   const answer = (typeof parsed === "object" && parsed !== null ? parsed : {}) as Record<string, unknown>;
   if (!response.ok) {
     // Only Microsoft's error code is kept, a fixed word: never its description, which may echo what was sent.
     const error = typeof answer.error === "string" && /^[a-z_]{1,64}$/.test(answer.error) ? answer.error : "invalid_request";
+    // Consent withdrawn (or never given) is about the registration in that tenant, not the person: it is told apart from the error
+    // that carries it (invalid_grant or interaction_required), so the 24-hour check doesn't take it for a person who lost access.
+    if (answer.suberror === "consent_required") return { kind: "refused", error: "consent_required" };
     return { kind: "refused", error };
   }
-  const idToken = answer.id_token;
-  const refreshToken = answer.refresh_token;
-  if (typeof idToken !== "string" || typeof refreshToken !== "string" || idToken.length > 16_384 || refreshToken.length > 8192) {
-    return { kind: "refused", error: "invalid_response" };
-  }
+  const idToken = answer.id_token === undefined ? null : answer.id_token;
+  const refreshToken = answer.refresh_token === undefined ? null : answer.refresh_token;
+  const fits = (value: unknown, max: number) => value === null || (typeof value === "string" && value.length > 0 && value.length <= max);
+  if (!fits(idToken, 16_384) || !fits(refreshToken, 8192)) return { kind: "refused", error: "invalid_response" };
   // Any access token in the answer is dropped unread.
-  return { kind: "ok", idToken, refreshToken };
+  return { kind: "ok", idToken: idToken as string | null, refreshToken: refreshToken as string | null };
 }
 
 /** Redeems an authorization code at the authority it was issued by (`organizations` for a plain sign-in, the tenant otherwise). */
-export function redeemCode(config: MicrosoftConfig, deps: Deps, tenant: string, code: string, verifier: string): Promise<Redeemed> {
-  return redeem(config, deps, tenant, {
+export async function redeemCode(config: MicrosoftConfig, deps: Deps, tenant: string, code: string, verifier: string): Promise<Redeemed> {
+  const answer = await redeem(config, deps, tenant, {
     grant_type: "authorization_code",
     code,
     redirect_uri: config.redirectUri,
     code_verifier: verifier,
   });
+  if (answer.kind !== "ok") return answer;
+  // A sign-in needs both: the ID token to know who it is, and the refresh token for the 24-hour check.
+  if (answer.idToken === null || answer.refreshToken === null) return { kind: "refused", error: "invalid_response" };
+  return { kind: "ok", idToken: answer.idToken, refreshToken: answer.refreshToken };
 }
 
-/** Redeems a refresh token at its own tenant (the 24-hour check). */
-export function redeemRefresh(config: MicrosoftConfig, deps: Deps, tid: string, refreshToken: string): Promise<Redeemed> {
-  return redeem(config, deps, tid, { grant_type: "refresh_token", refresh_token: refreshToken });
+/** Redeems a refresh token at its own tenant (the 24-hour check). Microsoft may answer a new refresh token, which replaces the old
+ * one; where it sends none, the old one is kept. Any ID token is not needed and not read. */
+export async function redeemRefresh(
+  config: MicrosoftConfig,
+  deps: Deps,
+  tid: string,
+  refreshToken: string,
+): Promise<
+  | { readonly kind: "ok"; readonly refreshToken: string }
+  | { readonly kind: "refused"; readonly error: string }
+  | { readonly kind: "unavailable"; readonly throttled: boolean }
+> {
+  const answer = await redeem(config, deps, tid, { grant_type: "refresh_token", refresh_token: refreshToken });
+  if (answer.kind !== "ok") return answer;
+  // A success that carries neither token isn't taken as a redemption.
+  if (answer.refreshToken === null && answer.idToken === null) return { kind: "refused", error: "invalid_response" };
+  return { kind: "ok", refreshToken: answer.refreshToken ?? refreshToken };
 }
 
 // ------------------------------------------------------------------------------------------------------------- the ID token

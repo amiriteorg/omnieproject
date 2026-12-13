@@ -60,6 +60,10 @@ export class FakeMicrosoft {
   keysDelayMs = 0;
   private tenants = new Map<string, { kid: string; keys: CryptoKeyPair; jwk: JsonWebKey }>();
   private codes = new Map<string, Issued>();
+  /** The refresh tokens it has issued and not rotated away, and whose they are. */
+  refreshTokens = new Map<string, Person>();
+  /** People whose refresh tokens Microsoft now refuses (disabled in Entra, sessions revoked), and how. */
+  refused = new Map<string, "invalid_grant" | "interaction_required">();
   private foreign: CryptoKeyPair | null = null;
   private readonly client: CryptoKeyPair;
   readonly clientKeyPem: string;
@@ -82,6 +86,15 @@ export class FakeMicrosoft {
     this.keysAnswer = null;
     this.keysDelayMs = 0;
     this.codes.clear();
+    this.refreshTokens.clear();
+    this.refused.clear();
+  }
+
+  /** A refresh token issued to `person`. */
+  private issueRefresh(person: Person): string {
+    const token = `refresh-${randomToken(24)}`;
+    this.refreshTokens.set(token, person);
+    return token;
   }
 
   /** A tenant with its own published signing key. */
@@ -187,6 +200,15 @@ export class FakeMicrosoft {
       const refuse = (error: string) =>
         Response.json({ error, error_description: "AADSTS: secret detail never to be shown" }, { status: 400 });
       if (form.get("client_id") !== CLIENT_ID || !(await this.assertionOk(form, request.url, now()))) return refuse("invalid_client");
+      if (form.get("grant_type") === "refresh_token") {
+        const owner = this.refreshTokens.get(form.get("refresh_token") ?? "");
+        if (!owner || owner.tid !== token[1]) return refuse("invalid_grant");
+        const refusal = this.refused.get(`${owner.tid}/${owner.oid}`);
+        if (refusal) return refuse(refusal);
+        // Microsoft rotates the refresh token; the old one is spent.
+        this.refreshTokens.delete(form.get("refresh_token") ?? "");
+        return Response.json({ token_type: "Bearer", access_token: "access-token-never-used", refresh_token: this.issueRefresh(owner) });
+      }
       if (form.get("grant_type") !== "authorization_code") return refuse("unsupported_grant_type");
       const issued = this.codes.get(form.get("code") ?? "");
       this.codes.delete(form.get("code") ?? "");
@@ -198,7 +220,7 @@ export class FakeMicrosoft {
         token_type: "Bearer",
         access_token: "access-token-never-used",
         id_token: await this.idToken(issued, now()),
-        refresh_token: `refresh-${randomToken(24)}`,
+        refresh_token: this.issueRefresh(issued.person),
       });
     }) as typeof fetch;
 }
