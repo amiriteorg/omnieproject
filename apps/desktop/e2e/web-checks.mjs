@@ -1592,6 +1592,8 @@ async function child(url, fixtures) {
     const portal = { role: "organization-admin", stored: false, reauth: true, puts: [], deletes: 0, polls: 0, signedOut: 0 };
     // A recovery waiting for this organization's consent (W3c), and the decisions the page sends.
     const recoveryId = "44444444-4444-4444-8444-444444444444";
+    // How often the page read the waiting recoveries: the notice's reads are checked by it, not only by what isn't shown.
+    let consentReads = 0;
     let consents = [
       {
         id: recoveryId,
@@ -1643,6 +1645,7 @@ async function child(url, fixtures) {
         }
       }
       if (path === `/api/organizations/${org}/recovery-consents` && request.method() === "GET") {
+        consentReads += 1;
         return route.fulfill({ json: { recoveries: consents } });
       }
       if (path === `/api/organizations/${org}/recovery-consents/${recoveryId}` && request.method() === "POST") {
@@ -1759,6 +1762,7 @@ async function child(url, fixtures) {
       (await shows("Forbindelsen er afbrudt")) && portal.deletes === 1,
     );
     portal.role = "finance";
+    const readsAsAdmin = consentReads;
     await settle();
     await page.reload();
     await toConnect();
@@ -1769,8 +1773,9 @@ async function child(url, fixtures) {
     await toList(page);
     await settle();
     check(
-      "a role that isn't the organization's administrator isn't told of a waiting recovery",
-      (await page.locator(".consent-notice").count()) === 0,
+      "a role that isn't the organization's administrator isn't told of a waiting recovery, and nothing asks for them",
+      (await page.locator(".consent-notice").count()) === 0 && consentReads === readsAsAdmin,
+      `${consentReads - readsAsAdmin} reads`,
     );
     // Signing out, clearing this person's files in this browser first (W3b, ADR-0009 §3): the portal's sign-out is asked,
     // the page goes to the portal's sign-in, and none of the person's files is left; the plain build's local/local is not
@@ -1831,9 +1836,14 @@ async function child(url, fixtures) {
         (await page.getByText("Pia Invented", { exact: false }).count()) === 0,
       `waiting ${waiting}, given ${given}, decisions ${JSON.stringify(decisions)}`,
     );
+    const readsBeforeLeaving = consentReads;
     await toList(page);
     await settle();
-    check("once it is decided, leaving Indstillinger, the notice is gone", (await page.locator(".consent-notice").count()) === 0);
+    check(
+      "once it is decided, leaving Indstillinger reads them again, and the notice is gone",
+      consentReads > readsBeforeLeaving && (await page.locator(".consent-notice").count()) === 0,
+      `${consentReads - readsBeforeLeaving} reads`,
+    );
     await page.getByRole("button", { name: "Indstillinger" }).first().click();
     await page.getByRole("button", { name: "Generelt" }).first().click();
     await page.getByLabel("Ryd mine filer i denne browser", { exact: false }).check();

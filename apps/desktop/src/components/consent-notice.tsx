@@ -10,6 +10,9 @@ import { LINK } from "./page.tsx";
 // for, so the first screen carries none of it.
 
 const AGAIN_MS = 5 * 60 * 1000;
+/** A read that failed for one of these keeps what was shown: it says nothing of the recoveries. Any other answer (signed out, the role
+ * gone) means none is this person's to decide. */
+const PASSING: ReadonlySet<unknown> = new Set(["network", "rate-limited", "unexpected"]);
 
 export function ConsentNotice({ t, inSettings, open }: { t: DesktopUi; inSettings: boolean; open: () => void }) {
   const [count, setCount] = useState(0);
@@ -17,7 +20,13 @@ export function ConsentNotice({ t, inSettings, open }: { t: DesktopUi; inSetting
   const round = useRef(0);
 
   useEffect(() => {
-    if (inSettings) return;
+    // In Indstillinger the panel shows them; on leaving, what was shown may have been decided there, so nothing is shown until
+    // the read answers.
+    if (inSettings) {
+      round.current += 1;
+      setCount(0);
+      return;
+    }
     let alive = true;
     let last = 0;
     const read = async () => {
@@ -28,8 +37,9 @@ export function ConsentNotice({ t, inSettings, open }: { t: DesktopUi; inSetting
         const session = await portal.portalSession();
         const found = session?.role === "organization-admin" ? (await portal.waitingRecoveries(session.orgId)).length : 0;
         if (alive && mine === round.current) setCount(found);
-      } catch {
-        // Kept as it was: the panel in Indstillinger says what went wrong.
+      } catch (error) {
+        // The panel in Indstillinger says what went wrong.
+        if (alive && mine === round.current && !PASSING.has(error)) setCount(0);
       }
     };
     void read();
