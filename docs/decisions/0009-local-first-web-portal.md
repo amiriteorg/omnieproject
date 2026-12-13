@@ -360,6 +360,11 @@ W3 (`apps/portal`) is built and runs locally with Wrangler and D1 in local mode;
 2. A recovery tells the person's old address.
 3. The recovery of an account that has other organizations needs those organizations' consent, because it revokes the account's sessions
    and passkeys in all of them.
+   - **Built (W3c, 2026-12-13, `docs/plans/w3c-recovery-consent.md`):** such a recovery (not the operator's) completes only once an
+     administrator of each other organization has consented, and one refusal voids it. The web build lists what waits for them under
+     Indstillinger → Generelt.
+   - **Still open:** the owner's sign-off on its lockout policy (one refusing or silent organization keeps the recovery from completing
+     everywhere), and telling those administrators by email that a recovery waits (with blocker 1's email).
 
 ### W6 status
 
