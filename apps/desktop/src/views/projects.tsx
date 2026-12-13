@@ -797,6 +797,8 @@ export function ProjectsView({
                               with the row, not only in a hover title a keyboard never reaches (the critique of 2026-12-13). */}
                           {p.status === "needs-attention" && p.plan?.problems[0] ? (
                             <span className="status-reason mt-[5px] block text-[12px] text-ink-3 leading-[1.3] hyphens-auto [overflow-wrap:anywhere]">
+                              {/* A separator for a screen reader, which otherwise runs the status into the reason. */}
+                              <span className="sr-only">{":\u00a0"}</span>
                               {problemText(lang, p.plan.problems[0])}
                             </span>
                           ) : null}

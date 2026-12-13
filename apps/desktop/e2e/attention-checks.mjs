@@ -49,10 +49,8 @@ const left = (all, label) => all.find((k) => k.startsWith(label)) ?? "";
   const row = pg.locator("table.list-table tbody tr", { hasText: "039" });
   const reason = flat(await row.locator(".status-cell").innerText());
   check("a project whose Budgetark needs fixing says what, in words under its status", /Kræver handling \| .*F42/.test(reason), reason);
-  check(
-    "and only that one: a project on track says nothing more under its status",
-    !(await pg.locator("table.list-table tbody tr", { hasText: "038" }).locator(".status-reason").count()),
-  );
+  const reasons = await pg.locator("table.list-table .status-reason").count();
+  check("and only that one: no other project says anything more under its status", reasons === 1, `${reasons} reasons`);
   check("nothing about it is left in a hover title only", (await row.locator(".status[title]").count()) === 0);
   await pg.close();
 }
@@ -68,7 +66,10 @@ const left = (all, label) => all.find((k) => k.startsWith(label)) ?? "";
   // One over budget: the singular, with its own amount.
   const d = structuredClone(portfolio);
   const r041 = d.projects.find((r) => r.number === "041");
+  // 041 brought under budget, consistently: what it has spent, what is left and its status.
+  r041.costToDate = { state: "known", amount: "1130000", source: "economic" };
   r041.budgetLeft = { state: "known", amount: "80000", source: "calculated" };
+  r041.status = "on-track";
   const pg = await list(d);
   const card = left(await kpis(pg), "Tilbage af budget");
   check("one over budget is said in the singular, with its amount", card.includes("heraf 1 over budget med 90.450,50 kr."), card);
