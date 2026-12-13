@@ -5,17 +5,29 @@ ADR-0009 §6 lets a WebGPU renderer for the Tidslinje's month bars ship only if 
 - on p95 frame time while scrolling, and on first render;
 - at 50 and 500 projects;
 - in Chromium and WebKit;
-- on a named physical Apple Silicon machine.
+- on a named physical Apple Silicon machine;
+- with no more memory.
 
 These are the DOM tracks' numbers, the baseline it would have to beat.
 
 ## How
 
-- **Script:** `apps/desktop/e2e/timeline-perf.mjs`, against the Vite dev server with the fake backend.
-- **Data:** invented only (`e2e/tl-data.mjs`). The invented sheets the Tidslinje gives a row are copied to 50 and 500
-  projects, each with its own number and name.
-- **First render:** from the click on Tidslinje until every row is in the page and a frame has been painted, over 10 runs.
-- **Scrolling:** the timeline scrolled 40 px a frame for 2 seconds, and the time between frames.
+- **Script:** `apps/desktop/e2e/timeline-perf.mjs`, against a production build (`vite build`, served by `vite preview`) with
+  the fake backend. The dev server renders React in development mode, and StrictMode twice, so its numbers aren't the app's:
+  a first run on it measured 588 ms at 500 projects in Chromium, against 202 ms here.
+- **Data:** invented only (`e2e/tl-data.mjs`).
+  - The invented sheets the Tidslinje gives a row are copied to 50 and 500 projects, each with its own number and name.
+  - The bars repeat those five sheets' patterns.
+  - One invented sheet has months the Tidslinje can't read, on purpose, and gets no row, so it isn't copied.
+- **First render:** from the press on Tidslinje (a capturing `pointerdown` listener, so Playwright's own steps aren't
+  counted) until every row is in the page and a frame has been painted.
+  - 20 runs are counted.
+  - One run before them is discarded: it loads the Tidslinje's code, which every later visit already has.
+  - Quantiles are nearest-rank: of 20 runs, p50 is the 10th and p95 the 19th.
+- **Scrolling:**
+  - The page is scrolled 40 px a frame for 2 seconds, there and back, and the time between frames is recorded.
+  - The script fails if the page didn't move.
+  - Horizontal scrolling of the months is measured the same way where they overflow.
 - **Viewport:** 1440 × 900.
 
 ## The machine
@@ -23,53 +35,62 @@ These are the DOM tracks' numbers, the baseline it would have to beat.
 - **Hardware:** Apple M3 Pro, the built-in Liquid Retina XDR display, on mains power.
 - **Browsers:** Google Chrome 156.0.8078.80 and Playwright 1.65.2's WebKit, both headless, as `e2e/browser.mjs` launches
   them.
-- **Frame rate:** both browsers delivered about 62 frames a second (124 frames in 2 s), so one frame is 16.7 ms.
-  - These headless runs paced frames at 60 Hz, so the scrolling floor is 16.7 ms here. Whether a headless browser ever
-    paces faster wasn't checked.
-  - A headed run on a 120 Hz setting would have a floor of 8.3 ms. That would change the scrolling half of the gate, and
-    this note's decision would be measured again before WebGPU is reconsidered.
+- **Frame rate:** the idle page's frame was 16.0 ms in both browsers (about 62 frames a second).
+  - These headless runs paced frames at 60 Hz, so no frame can come sooner than about 16.7 ms here.
+  - Whether a headless browser ever paces faster wasn't checked. A headed run on a 120 Hz setting would have a floor of
+    8.3 ms.
+- **Clock:** the timings came out in whole milliseconds, so a difference under 1 ms isn't visible.
 - **Date:** 2026-12-13.
 
 ## The numbers
 
-| Browser | Projects | First render p50 | First render p95 | Scrolling p95 frame |
+| Browser | Projects | First render p50 | First render p95 | Vertical scrolling p95 frame |
 |---|---|---|---|---|
-| Chromium | 50 | 134 ms | 253 ms | 17.0 ms |
-| Chromium | 500 | 588 ms | 846 ms | 18.0 ms |
-| WebKit | 50 | 147 ms | 177 ms | 18.0 ms |
-| WebKit | 500 | 644 ms | 754 ms | 22.0 ms |
+| Chromium | 50 | 62 ms | 69 ms | 17 ms |
+| Chromium | 500 | 202 ms | 222 ms | 18 ms |
+| WebKit | 50 | 67 ms | 75 ms | 17 ms |
+| WebKit | 500 | 354 ms | 379 ms | 21 ms |
 
-Memory wasn't read: `performance.memory` isn't available in these runs.
+- **Horizontal scrolling:** at 1440 px the months fit, so the months' row didn't scroll in any run, and there was nothing to
+  measure.
+- **Memory** wasn't read: `performance.memory` isn't available in these runs. §6's "no more memory" would have to be
+  measured before a renderer could ship.
 
 ## What it means for WebGPU
 
-- **Scrolling is already at the frame rate.**
-  - In three of the four cases the p95 frame is within about 1.3 ms of one 60 Hz frame (16.7 ms).
-  - A 20% better p95 would be about 14 ms, shorter than a frame. No renderer delivers that while the browser shows 60
-    frames a second.
-  - Only WebKit at 500 projects (22 ms) has room.
-- **First render is spent on the rows, not the bars.**
-  - §6 keeps the rows as DOM buttons with their spoken names, and only the bars would be drawn.
-  - At 500 projects, the 500 row buttons and their labels are built either way. A renderer for the bars alone can't take
-    out what the rows cost.
-  - The split between rows and bars wasn't measured, so this is an inference.
-- **Decision under §6:** the WebGPU renderer stays out, and this measurement is kept. It can't meet the scrolling half of
-  the gate in Chromium at either size, at the 60 Hz these runs had.
+- **Scrolling is at the frame rate.**
+  - In every case the p95 frame is within about 4 ms of one 60 Hz frame. In three of the four it is within 1.3 ms.
+  - A 20% better p95 would be about 14 ms at 17–18 ms, and about 17 ms at WebKit's 21 ms. All of these are at or below
+    one frame, which no renderer delivers while the browser shows 60 frames a second.
+  - **This is partly built into the measure.** Frame time can't go below one frame, so at 60 Hz the scrolling half of the
+    gate can't be met by anything once the DOM is at the frame rate.
+- **First render at 500 projects is 202 ms in Chromium and 354 ms in WebKit.**
+  - §6 keeps the rows as DOM buttons with their spoken names, and only the bars would be drawn. So a renderer can only
+    take out what the bars cost, not what the rows cost.
+  - How the time splits between rows and bars wasn't measured, so whether drawing the bars could save 20% is an open
+    question, not a finding.
+- **Decision under §6, provisional on these 60 Hz runs:** the WebGPU renderer stays out, and this measurement is kept.
+  - It can't meet the scrolling half of the gate at the frame rate these runs had.
+  - If a headed 120 Hz run shows scrolling above its frame, the gate is measured again before WebGPU is reconsidered.
 
-## What would help instead
+## Also seen
 
 - **The Tidslinje isn't virtualized.** All 500 rows are in the page. ADR-0009 §6 says lists are virtualized past 200
   rows, and nothing in the app is yet.
-- Virtualizing the Tidslinje's rows is the change most likely to cut first render at 500 projects, and WebKit's
-  scrolling there. It is a step of its own, measured with this same script before and after.
+- **What virtualizing might change (an inference):** it could cut first render at 500 projects, and WebKit's
+  scrolling there.
+- **Before acting on it:** measure it with this same script before and after, and check the screen-reader and keyboard
+  behaviour of the rows.
 
 ## Running it again
 
 ```sh
 cd apps/desktop
-bunx vite --port 5291 --strictPort &
-node e2e/timeline-perf.mjs http://localhost:5291/
-OMNIE_E2E_ENGINE=webkit node e2e/timeline-perf.mjs http://localhost:5291/
+bunx vite build --outDir /tmp/w6-dist
+bunx vite preview --outDir /tmp/w6-dist --port 5292 --strictPort &
+node e2e/timeline-perf.mjs http://localhost:5292/
+OMNIE_E2E_ENGINE=webkit node e2e/timeline-perf.mjs http://localhost:5292/
 ```
 
-The display must be awake: with it asleep, Chromium can't start its display link and the run fails.
+The display must be awake: with it asleep, Chromium can't start its display link and the run fails. Nothing else heavy
+should run at the same time.
