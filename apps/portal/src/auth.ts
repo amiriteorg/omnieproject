@@ -139,7 +139,10 @@ export async function signInVerify(ctx: Ctx): Promise<Response> {
   const activeOrg = admitted[0]?.id ?? null;
   const info = verified.authenticationInfo;
   const { statement, cookie } = await newSessionStatement(env.DB, deps, row.user_id, activeOrg);
-  const stale = presentedSessionId(ctx.request);
+  // The session the browser presented ends: by the ID it sent and, where reading it this request just rotated it, by the new one.
+  const presented = presentedSessionId(ctx.request);
+  const current = ctx.session ?? ctx.linkOnly;
+  const stale = new Set([...(presented ? [await sha256Hex(presented)] : []), ...(current ? [current.idHash] : [])]);
   await env.DB.batch([
     env.DB.prepare("UPDATE passkey_credentials SET counter = ?2, device_type = ?3, backed_up = ?4, last_used_at = ?5 WHERE id = ?1").bind(
       row.id,
@@ -148,10 +151,11 @@ export async function signInVerify(ctx: Ctx): Promise<Response> {
       info.credentialBackedUp ? 1 : 0,
       now,
     ),
-    ...(stale ? [env.DB.prepare("DELETE FROM sessions WHERE id_hash = ?1").bind(await sha256Hex(stale))] : []),
+    ...[...stale].map((hash) => env.DB.prepare("DELETE FROM sessions WHERE id_hash = ?1").bind(hash)),
     statement,
   ]);
   await clearFailures(env.DB, delayKey);
+  // After any rotation's cookie (pushed while reading the session): the browser keeps the last one set, this new session's.
   ctx.cookies.push(cookie);
   log(deps, "signin", { user: row.user_id, org: activeOrg ?? undefined, result: "ok", ip: ctx.ip });
   return json({ ok: true });
