@@ -1288,6 +1288,7 @@ const EN = {
     changedHint: "Close {month} again to keep a restated close.",
     notReadThen: "e-conomic wasn't read in full at the close, so there is nothing to compare with.",
     notReadNow: "e-conomic couldn't be read in full now, so it can't be said whether its figures have changed.",
+    olderCalculation: "The close was made with an older version of the calculation, so part of the change may come from the calculation.",
     noKey: "The fingerprint can't be compared: the key to the fingerprint isn't on this computer.",
   },
   web: {

@@ -96,7 +96,8 @@ export function SinceClose({
         setCheck({ state: "no-key" });
         return;
       }
-      const now = await fingerprint(await api.economicProject(row.key, lastDay(close.period)), close.period, key);
+      // By the close's own version of the calculation, never the app's.
+      const now = await fingerprint(await api.economicProject(row.key, lastDay(close.period)), close.period, key, close.calculation);
       if (!("fingerprint" in now)) setCheck({ state: "not-read-now" });
       else setCheck({ state: sameFingerprint(was, now.fingerprint) ? "same" : "changed" });
     } catch (e) {
@@ -113,7 +114,7 @@ export function SinceClose({
         {closed === null ? (
           <p className="since-close-absent m-0 text-[13.5px] text-ink-2">{fill(t.closes.notInClose, { month })}</p>
         ) : (
-          <Compared t={t} lang={lang} c={compare(closed, row)} thenText={thenText} nowText={nowText} />
+          <Compared t={t} lang={lang} c={compare(closed, row, close.calculation)} thenText={thenText} nowText={nowText} />
         )}
         {closed?.economic ? (
           <div className="since-close-economic mt-3 grid justify-items-start gap-2 text-[13.5px]">
@@ -239,6 +240,7 @@ function Compared({
           </li>
         ))}
       </ul>
+      {c.olderCalculation ? <p className="since-close-older m-0 mt-2 text-[12.5px] text-ink-3">{t.closes.olderCalculation}</p> : null}
       {c.revenue !== null ? (
         <p className="since-close-revenue m-0 mt-2 text-[12.5px] text-ink-3">
           {fill(t.closes.revenue, { amount: signed(lang, c.revenue) })}

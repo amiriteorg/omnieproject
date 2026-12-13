@@ -387,6 +387,24 @@ describe("makeClose", () => {
   });
 });
 
+describe("a close's own calculation version", () => {
+  // The review of #50: a fingerprint is rechecked by the version the close was made with, so a later version doesn't make every
+  // earlier close look changed.
+  it("is what a fingerprint is made and rechecked by", async () => {
+    expect(fingerprintText("2026-11", "DKK", [], 7)).toContain("omnie-close-fingerprint/7");
+    const v1 = await fingerprint(read(), "2026-11", KEY_A, 1);
+    const v2 = await fingerprint(read(), "2026-11", KEY_A, 2);
+    expect(v1).not.toEqual(v2);
+    expect(await fingerprint(read(), "2026-11", KEY_A, 1)).toEqual(v1);
+  });
+
+  it("is said where it is older than the app's", () => {
+    const kept: ClosedProject = { ...snapshot(row(plan("500", A, B))), economic: null };
+    expect(compare(kept, row(plan("500", A, B)), CALCULATION).olderCalculation).toBe(false);
+    expect(compare(kept, row(plan("500", A, B)), CALCULATION - 1).olderCalculation).toBe(true);
+  });
+});
+
 describe("without the fingerprints' key", () => {
   it("makes no fingerprint and reads nothing from e-conomic, saying why", async () => {
     let asked = 0;

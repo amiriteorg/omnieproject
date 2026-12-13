@@ -1279,6 +1279,7 @@ export const desktopDa: DesktopUi = {
     changedHint: "Afslut {month} igen for at gemme en rettet afslutning.",
     notReadThen: "e-conomic blev ikke læst helt ved afslutningen, så der er intet at sammenligne med.",
     notReadNow: "e-conomic kunne ikke læses helt nu, så det kan ikke siges, om tallene er ændret.",
+    olderCalculation: "Afslutningen er lavet med en ældre version af udregningen, så en del af ændringen kan skyldes udregningen.",
     noKey: "Fingerprintet kan ikke sammenlignes: nøglen til fingerprintet findes ikke på denne computer.",
   },
   web: {

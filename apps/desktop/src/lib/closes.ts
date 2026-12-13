@@ -214,9 +214,10 @@ export function fingerprintValues(read: EconomicProject, period: string): { read
   return { values: [...sorted, `total=${total}`, `invoiced=${invoiced}`, `invoices=${read.invoiceCount}`] };
 }
 
-/** The text hashed: a version, the month, the currency and the values, as JSON. */
-export const fingerprintText = (period: string, currency: string, values: readonly string[]): string =>
-  JSON.stringify([`omnie-close-fingerprint/${CALCULATION}`, period, currency, ...values]);
+/** The text hashed: the calculation's version, the month, the currency and the values, as JSON. A close is rechecked by its own
+ * version (`Close.calculation`), so a later one never makes an earlier close look changed. */
+export const fingerprintText = (period: string, currency: string, values: readonly string[], version = CALCULATION): string =>
+  JSON.stringify([`omnie-close-fingerprint/${version}`, period, currency, ...values]);
 
 /** The fingerprint's scheme (closes.rs SCHEME): an HMAC-SHA256 under this installation's own key. Keyed, because a plain hash over
  * a few amounts could be worked back to them by trying amounts, which would in effect keep e-conomic's figures (ADR-0002 decision
@@ -250,10 +251,11 @@ export async function fingerprint(
   read: EconomicProject,
   period: string,
   key: FingerprintKey,
+  version = CALCULATION,
 ): Promise<NonNullable<ClosedProject["economic"]>> {
   const got = fingerprintValues(read, period);
   if ("notRead" in got) return got;
-  const mac = await hmacSha256(key, fingerprintText(period, read.currency, got.values));
+  const mac = await hmacSha256(key, fingerprintText(period, read.currency, got.values, version));
   return mac === null
     ? { notRead: "economic-not-hashed" }
     : { fingerprint: { scheme: SCHEME, key: key.id, mac, count: got.values.length } };
@@ -379,6 +381,8 @@ export interface Comparison {
   readonly rest: string | null;
   /** The approved revenue now less then, where both are known and it moved. */
   readonly revenue: string | null;
+  /** The close was made with an older version of the calculation than the app's: part of the change may be the calculation's. */
+  readonly olderCalculation: boolean;
 }
 
 const diff = (a: bigint | null, b: bigint | null): string | null => (a === null || b === null ? null : decimal(a - b));
@@ -388,7 +392,7 @@ const costOf = (f: { readonly cost: Figure }): bigint | null => (f.cost.state ==
  * say it came from. In turn: the forecast now; the same with the budgets as the close kept them (the difference is the budget
  * revised); then with what was on order then too (the difference is what is on order); and the rest, from that to the close's own
  * figure, is cost booked since and anything else. Worked out live, never kept. */
-export function compare(closed: ClosedProject, row: ProjectRow): Comparison {
+export function compare(closed: ClosedProject, row: ProjectRow, calculation = CALCULATION): Comparison {
   const given = commitmentsOf(row);
   const now = row.plan
     ? forecast(row.plan, row.costToDate, given)
@@ -416,6 +420,7 @@ export function compare(closed: ClosedProject, row: ProjectRow): Comparison {
     ordered: diff(eBudget, eOrdered),
     rest: diff(eOrdered, units(atClose.cost)),
     revenue,
+    olderCalculation: calculation < CALCULATION,
   };
 }
 
