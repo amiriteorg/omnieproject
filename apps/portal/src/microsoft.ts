@@ -105,6 +105,12 @@ async function newLogin(
   return authorizeUrl(config, login.tenant, { state, nonce, challenge });
 }
 
+/** GET /api/auth/methods: which ways of signing in the sign-in page offers. Microsoft only where its registration is given. */
+export async function signInMethods(ctx: Ctx): Promise<Response> {
+  const microsoft = (await microsoftConfig(ctx.env)) !== null && (await refreshKey(ctx)) !== null;
+  return json({ passkey: true, microsoft });
+}
+
 /** POST /api/auth/microsoft/start {returnTo?}: a plain sign-in with Microsoft. */
 export async function microsoftStart(ctx: Ctx): Promise<Response> {
   const body = await readJson(ctx.request);

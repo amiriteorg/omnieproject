@@ -14,7 +14,7 @@ import { type Ctx, forbidden, notFound, unauthorized } from "./ctx.ts";
 import type { Deps, Env } from "./env.ts";
 import { IMMUTABLE_MARK, secure } from "./headers.ts";
 import { log, truncateIp } from "./log.ts";
-import { microsoftAcceptStart, microsoftLinkStart, microsoftReturn, microsoftStart } from "./microsoft.ts";
+import { microsoftAcceptStart, microsoftLinkStart, microsoftReturn, microsoftStart, signInMethods } from "./microsoft.ts";
 import { readSession } from "./session.ts";
 import { json } from "./util.ts";
 
@@ -90,6 +90,7 @@ async function dispatch(ctx: Ctx): Promise<Response> {
   if (read && path.startsWith("/_portal/")) return asset(ctx, path);
   if (read && path === "/invite") return asset(ctx, "/_portal/invite.html");
   if (method === "GET" && path === "/api/auth/microsoft/return") return microsoftReturn(ctx);
+  if (method === "GET" && path === "/api/auth/methods") return signInMethods(ctx);
   if (method === "POST") {
     if (path === "/api/auth/microsoft/start") return microsoftStart(ctx);
     if (path === "/api/auth/options") return signInOptions(ctx);
