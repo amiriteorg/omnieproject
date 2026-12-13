@@ -94,7 +94,12 @@ describe("linking", () => {
     expect(session.json.organization?.id).toBe(orgId);
     expect(await links()).toEqual([{ tid: TID, oid: OID, user_id: userId }]);
     const row = await db().prepare("SELECT method, ms_tid FROM sessions WHERE user_id = ?1").bind(userId).first();
-    expect(row).toEqual({ method: "microsoft", ms_tid: TID });
+    // A link proves the identity; it isn't a sign-in, so the session keeps how it was signed in.
+    expect(row).toEqual({ method: "passkey", ms_tid: null });
+    // The ID before the link is dead.
+    const old = world.anonymous();
+    old.jar.set("__Host-omnie_session", before ?? "");
+    expect((await old.get("/api/session")).status).toBe(401);
     expect(ms.calls.find((c) => c.method === "POST")?.url).toBe(`https://login.microsoftonline.com/${TID}/oauth2/v2.0/token`);
   });
 
@@ -209,7 +214,8 @@ describe("admission", () => {
   it("with passkeys off, only a Microsoft session in the tenant is admitted: a passkey sign-in is refused", async () => {
     const { orgId, admin } = await linked();
     await bind(orgId, TID, 1);
-    expect((await admin.client.get("/api/session")).json.organization?.id).toBe(orgId);
+    // The passkey session the person linked from is no longer admitted, and a passkey sign-in is refused.
+    expect((await admin.client.get("/api/session")).status).toBe(401);
     admin.client.jar.clear();
     expect((await admin.signIn()).status).toBe(403);
     const start = await admin.client.post("/api/auth/microsoft/start", {});
@@ -242,5 +248,98 @@ describe("admission", () => {
     expect(await db().prepare("SELECT count(*) AS n FROM connect_tokens").first<{ n: number }>()).toEqual({ n: 0 });
     expect((await admin.client.post("/api/session/organization", { organizationId: beta })).status).toBe(403);
     expect((await admin.client.get(`/api/organizations/${alpha}/members`)).status).toBe(200);
+  });
+});
+
+describe("after the security review of part 1", () => {
+  it("the link-only session refuses writes too", async () => {
+    const { orgId, admin } = await bound();
+    for (const [method, path, json] of [
+      ["POST", "/api/passkeys/options", {}],
+      ["POST", "/api/session/organization", { organizationId: orgId }],
+      ["POST", `/api/organizations/${orgId}/invitations`, { email: "x@alpha.test", role: "finance" }],
+      ["PUT", `/api/organizations/${orgId}/connect-token`, { token: `omnie-pt-${"a".repeat(43)}` }],
+      ["DELETE", `/api/organizations/${orgId}/connect-token`, undefined],
+    ] as const) {
+      const answer = await admin.client.request(path, { method, ...(json === undefined ? {} : { json }) });
+      expect(answer.status, `${method} ${path}`).toBe(403);
+      expect(answer.json.error).toBe("microsoft_link_required");
+    }
+  });
+
+  it("a link refused at the return changes nothing: the session keeps its ID", async () => {
+    const { orgId, admin, userId } = await bound();
+    const before = admin.client.jar.get("__Host-omnie_session");
+    const start = await admin.client.post("/api/auth/microsoft/link/start", { organizationId: orgId });
+    const authorize = String(start.json.url);
+    const code = ms.authorize(authorize, { tid: TID, oid: OID });
+    // Meanwhile the person got a link in this tenant (another tab): the database refuses a second one at the return.
+    await db()
+      .prepare("INSERT INTO microsoft_identities (tid, oid, user_id, created_at) VALUES (?1, ?2, ?3, ?4)")
+      .bind(TID, "9e8d7c6b-5a4f-4e3d-8c2b-1a0f9e8d7c6b", userId, world.time)
+      .run();
+    const back = await admin.client.get(`/api/auth/microsoft/return?code=${code}&state=${new URL(authorize).searchParams.get("state")}`);
+    expect(back.headers.get("location")).toBe("/?link=failed");
+    expect(admin.client.jar.get("__Host-omnie_session")).toBe(before);
+    expect((await db().prepare("SELECT count(*) AS n FROM microsoft_identities WHERE oid = ?1").bind(OID).first<{ n: number }>())?.n).toBe(
+      0,
+    );
+    expect((await db().prepare("SELECT count(*) AS n FROM microsoft_grants").first<{ n: number }>())?.n).toBe(0);
+  });
+
+  it("a person suspended between the start and the return links nothing", async () => {
+    const { orgId, admin, userId } = await bound();
+    const start = await admin.client.post("/api/auth/microsoft/link/start", { organizationId: orgId });
+    const authorize = String(start.json.url);
+    const code = ms.authorize(authorize, { tid: TID, oid: OID });
+    // A second organization keeps the person signed in, so the return reaches the link; their membership in Alpha is suspended.
+    const other = crypto.randomUUID();
+    await db().batch([
+      db().prepare("INSERT INTO organizations (id, name, created_at) VALUES (?1, 'Delta', ?2)").bind(other, world.time),
+      db()
+        .prepare("INSERT INTO memberships (user_id, org_id, role, created_at) VALUES (?1, ?2, 'finance', ?3)")
+        .bind(userId, other, world.time),
+      db().prepare("UPDATE memberships SET suspended_at = ?3 WHERE user_id = ?1 AND org_id = ?2").bind(userId, orgId, world.time),
+    ]);
+    const back = await admin.client.get(`/api/auth/microsoft/return?code=${code}&state=${new URL(authorize).searchParams.get("state")}`);
+    expect(back.headers.get("location")).toBe("/?link=failed");
+    expect(await links()).toEqual([]);
+  });
+
+  it("a return without the pre-login cookie still uses the login up", async () => {
+    const { orgId, admin } = await bound();
+    const start = await admin.client.post("/api/auth/microsoft/link/start", { organizationId: orgId });
+    const authorize = String(start.json.url);
+    const code = ms.authorize(authorize, { tid: TID, oid: OID });
+    const url = `/api/auth/microsoft/return?code=${code}&state=${new URL(authorize).searchParams.get("state")}`;
+    expect((await world.anonymous().get(url)).headers.get("location")).toBe("/?signin=failed");
+    expect((await admin.client.get(url)).headers.get("location")).toBe("/?signin=failed");
+    expect(await links()).toEqual([]);
+  });
+
+  it("a grant checked 47 hours 59 minutes ago still admits", async () => {
+    const { admin } = await (async () => {
+      const ctx = await bound();
+      await link(ctx.admin.client, ctx.orgId);
+      return ctx;
+    })();
+    await db()
+      .prepare("UPDATE microsoft_grants SET ok_at = ?1")
+      .bind(world.time - 48 * 3600_000 + 60_000)
+      .run();
+    expect((await admin.client.get("/api/session")).status).toBe(200);
+  });
+
+  it("signing in with Microsoft lifts a suspended grant", async () => {
+    const { orgId, admin } = await bound();
+    await link(admin.client, orgId);
+    await db().prepare("UPDATE microsoft_grants SET suspended_at = ?1").bind(world.time).run();
+    expect((await admin.client.get("/api/session")).status).toBe(401);
+    const start = await admin.client.post("/api/auth/microsoft/start", {});
+    const authorize = String(start.json.url);
+    const code = ms.authorize(authorize, { tid: TID, oid: OID });
+    await admin.client.get(`/api/auth/microsoft/return?code=${code}&state=${new URL(authorize).searchParams.get("state")}`);
+    expect((await admin.client.get("/api/session")).json.organization?.id).toBe(orgId);
+    expect(await db().prepare("SELECT suspended_at FROM microsoft_grants").first()).toEqual({ suspended_at: null });
   });
 });

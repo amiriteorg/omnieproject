@@ -225,16 +225,17 @@ export async function microsoftReturn(ctx: Ctx): Promise<Response> {
   const params = ctx.url.searchParams;
   const state = params.get("state");
   const cookie = parseCookies(ctx.request.headers.get("cookie")).get(PRE_LOGIN_COOKIE);
-  if (!state || !STATE.test(state) || !cookie || !STATE.test(cookie)) return junk();
+  if (!state || !STATE.test(state)) return junk();
   const now = deps.now();
-  // Consumed first, right or wrong: a state answers one return.
+  // Consumed first, right or wrong, also when the cookie is missing: a state answers one return, so a return URL carried to
+  // another browser (a person talked into pasting it back) can't be used after a failed try.
   const row = await env.DB.prepare(
     `DELETE FROM oidc_logins WHERE state_hash = ?1 AND expires_at > ?2
      RETURNING cookie_hash, ip, verifier, nonce_hash, purpose, tid, session_hash, user_id, return_path`,
   )
     .bind(await sha256Hex(state), now)
     .first<LoginRow>();
-  if (!row || row.cookie_hash !== (await sha256Hex(cookie))) return junk();
+  if (!row || !cookie || !STATE.test(cookie) || row.cookie_hash !== (await sha256Hex(cookie))) return junk();
   if (row.purpose === "link") outcome = "/?link=failed";
   else if (row.purpose !== "sign-in") return junk();
   startedFrom = row.ip;
@@ -257,9 +258,26 @@ export async function microsoftReturn(ctx: Ctx): Promise<Response> {
     const sealed = await sealText(key, refreshContext(tid, oid), redeemed.refreshToken);
     const id = randomToken(32);
     try {
-      // One transaction: the link (refused by the database if the identity is anyone's already, or the person has one in this
-      // tenant), its grant, and a new ID for the session, now proven with Microsoft in this tenant. Its sign-in time is kept.
+      // One transaction, all or nothing:
+      // - a new ID for the session (credentials changed), which must still be there: a guard fails the batch if it isn't (signed
+      //   out everywhere, say, while the person was at Microsoft). Its sign-in time and method are kept: a link proves the identity,
+      //   it isn't a sign-in (re-authenticating is its own step), and the session keeps any tenant it was signed in with;
+      // - a guard that the person is still a member, not suspended, of an organization bound to this tenant;
+      // - the link, which the database refuses if the identity is anyone's already or the person has one in this tenant;
+      // - its grant.
       await env.DB.batch([
+        env.DB.prepare("UPDATE sessions SET id_hash = ?2, last_seen_at = ?3, rotate = 0 WHERE id_hash = ?1 AND user_id = ?4").bind(
+          signedIn.idHash,
+          await sha256Hex(id),
+          now,
+          signedIn.userId,
+        ),
+        env.DB.prepare("SELECT json(CASE WHEN changes() = 0 THEN 'session gone' ELSE '{}' END)"),
+        env.DB.prepare(
+          `SELECT json(CASE WHEN EXISTS (SELECT 1 FROM memberships m JOIN organizations o ON o.id = m.org_id
+                                         WHERE m.user_id = ?1 AND m.suspended_at IS NULL AND o.entra_tid = ?2)
+                       THEN '{}' ELSE 'no longer a member' END)`,
+        ).bind(signedIn.userId, tid),
         env.DB.prepare("INSERT INTO microsoft_identities (tid, oid, user_id, created_at) VALUES (?1, ?2, ?3, ?4)").bind(
           tid,
           oid,
@@ -267,10 +285,6 @@ export async function microsoftReturn(ctx: Ctx): Promise<Response> {
           now,
         ),
         grantStatement(ctx, tid, oid, sealed),
-        env.DB.prepare(
-          `UPDATE sessions SET id_hash = ?2, method = 'microsoft', ms_tid = ?3, last_seen_at = ?4, rotate = 0
-            WHERE id_hash = ?1 AND user_id = ?5`,
-        ).bind(signedIn.idHash, await sha256Hex(id), tid, now, signedIn.userId),
       ]);
     } catch {
       log(deps, "ms_link", { user: signedIn.userId, result: "refused", ip: ctx.ip });
