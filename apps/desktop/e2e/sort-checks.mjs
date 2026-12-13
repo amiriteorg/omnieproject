@@ -51,10 +51,11 @@ check(
 );
 await pg.getByRole("button", { name: /^Status/ }).click();
 check("by status, the worst first", (await order())[0] === "036", (await order()).join(","));
-// Kept on this computer.
+// Kept on this computer: an order other than the one the list opens with (by status), so the check can tell.
+await pg.getByRole("button", { name: "Nr.", exact: true }).click();
 await pg.reload();
 await pg.getByRole("heading", { name: "Projekter" }).waitFor();
-check("the order is kept after a reload", (await pg.locator('th[aria-sort="ascending"]').innerText()).startsWith("Status"));
+check("the order is kept after a reload", (await pg.locator('th[aria-sort="ascending"]').innerText()).startsWith("Nr."));
 // The export follows it.
 await pg.getByRole("button", { name: "Eksportér" }).click();
 await pg.getByRole("menuitem", { name: "CSV-fil (.csv)" }).click();

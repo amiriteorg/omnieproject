@@ -30,9 +30,9 @@ import type { Section } from "./settings.tsx";
 const AskPanel = retryable(() => import("./ask.tsx").then((m) => ({ default: m.AskPanel })));
 const PhaseFilterSelect = retryable(() => import("./phase-filter.tsx").then((m) => ({ default: m.PhaseFilterSelect })));
 
-// Projekter: the portfolio's key figures, then one list of every project, sorted by number, that can be
-// narrowed to the projects with a problem. Each row reads its budget in one bar: spent against budget, red
-// past it.
+// Projekter: the portfolio's key figures, then one list of every project, by status (the worst first) unless another
+// order is chosen, that can be narrowed to the projects with a problem. Each row reads its budget in one bar: spent
+// against budget, red past it.
 
 const FILTERS = ["all", "over-budget", "needs-attention", "on-track", "missing-data", "unsigned"] as const;
 type Filter = (typeof FILTERS)[number];
