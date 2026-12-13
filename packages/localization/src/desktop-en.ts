@@ -147,6 +147,7 @@ const EN = {
     notRead: "The projects show here once they have been read.",
     noMatch: "No project matches “{query}”.",
     caption: "Projects: sold, budget and to date, in DKK excluding VAT",
+    expectedLoss: "Expected loss {amount}",
     usually: "Usually from {source}",
   },
   columns: {

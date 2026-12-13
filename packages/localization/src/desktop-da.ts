@@ -144,6 +144,7 @@ export const desktopDa: DesktopUi = {
     notRead: "Projekterne vises her, når de er læst.",
     noMatch: "Intet projekt matcher »{query}«.",
     caption: "Projekter: salg, budget og til dato, i kr. ekskl. moms",
+    expectedLoss: "Forventet tab {amount}",
     usually: "Normalt fra {source}",
   },
   columns: {

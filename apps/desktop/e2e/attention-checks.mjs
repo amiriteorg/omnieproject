@@ -4,6 +4,7 @@
 // only (data.mjs: 036 is over by 90.450,50 kr. and 041 by 80.000 kr., so 170.450,50 kr. in all; 039 has a cell without a number).
 import { launch } from "./browser.mjs";
 import { ai, portfolio, settings } from "./data.mjs";
+import { p as withSheets } from "./tl-data.mjs";
 
 const browser = await launch();
 const results = [];
@@ -87,6 +88,29 @@ const left = (all, label) => all.find((k) => k.startsWith(label)) ?? "";
   const pg = await list(d);
   const card = left(await kpis(pg), "Tilbage af budget");
   check("with none over budget, the card says nothing of overruns", !card.includes("over budget"), card);
+  await pg.close();
+}
+
+{
+  // A project heading for a loss says so under its status, whatever its cost to date (the owner's decision of 2026-12-13), with the
+  // same figure as its page's Hvor ender vi? (tl-data.mjs: 041, 044 and 045 end at a loss by the forecast's rule; the rest don't).
+  const pg = await list(withSheets);
+  const lines = await pg
+    .locator("table.list-table tbody tr")
+    .evaluateAll((rs) =>
+      rs.map((r) => [r.querySelector(".number")?.textContent ?? "", r.querySelector(".status-forecast")?.textContent ?? ""]),
+    );
+  const losing = lines
+    .filter(([, line]) => line)
+    .map(([n]) => n)
+    .sort();
+  check("the projects heading for a loss say so on the list, and only those", losing.join(",") === "041,044,045", losing.join(","));
+  const line045 = flat(lines.find(([n]) => n === "045")?.[1] ?? "");
+  check("with the expected loss in kroner and øre", line045.includes("Forventet tab 477.477,75 kr."), line045);
+  await pg.locator("table.list-table tbody tr", { hasText: "045" }).getByRole("button").first().click();
+  await pg.locator(".ending-figures").waitFor();
+  const page = flat(await pg.locator(".ending-figures").innerText());
+  check("the same figure as the project's Hvor ender vi?", page.includes("Forventet tab | 477.477,75 kr."), page);
   await pg.close();
 }
 
