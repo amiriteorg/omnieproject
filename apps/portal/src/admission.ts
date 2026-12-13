@@ -83,3 +83,27 @@ export async function admissionOf(
   }
   return { admitted, linkRequired };
 }
+
+/**
+ * Whether an invitation must be accepted with Microsoft (W4b): an invitation into an Entra-bound organization, or the recovery of a
+ * person with a link (admission checks the person, not the session, so a new passkey would reach every Entra-bound organization of
+ * theirs). A person linked in more than one tenant is recovered by the operator. null: a passkey will do.
+ */
+export async function microsoftRequirement(
+  db: D1Database,
+  invitation: { readonly purpose: "invite" | "recovery"; readonly org_id: string; readonly user_id: string | null },
+): Promise<"microsoft_required" | "operator_recovery" | null> {
+  if (invitation.purpose === "invite") {
+    const org = await db
+      .prepare("SELECT entra_tid FROM organizations WHERE id = ?1")
+      .bind(invitation.org_id)
+      .first<{ entra_tid: string | null }>();
+    return org?.entra_tid ? "microsoft_required" : null;
+  }
+  const links = await db
+    .prepare("SELECT count(*) AS n FROM microsoft_identities WHERE user_id = ?1")
+    .bind(invitation.user_id)
+    .first<{ n: number }>();
+  const n = links?.n ?? 0;
+  return n === 0 ? null : n === 1 ? "microsoft_required" : "operator_recovery";
+}

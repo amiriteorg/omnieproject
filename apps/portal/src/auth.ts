@@ -5,7 +5,7 @@ import {
   verifyAuthenticationResponse,
   verifyRegistrationResponse,
 } from "@simplewebauthn/server";
-import { admissionOf } from "./admission.ts";
+import { admissionOf, microsoftRequirement } from "./admission.ts";
 import { challengeOf, consumeChallenge, issueChallenge } from "./challenges.ts";
 import { LIMITS, type Role } from "./constants.ts";
 import { badRequest, type Ctx, forbidden, readJson, tooMany, unauthorized } from "./ctx.ts";
@@ -159,7 +159,7 @@ export async function signInVerify(ctx: Ctx): Promise<Response> {
 
 // ----------------------------------------------------------------------------------------------- invitation and recovery
 
-interface InvitationRow {
+export interface InvitationRow {
   id: string;
   purpose: "invite" | "recovery";
   org_id: string;
@@ -169,15 +169,24 @@ interface InvitationRow {
   org_name: string;
 }
 
-const unavailable = (): Response => json({ error: "invitation_unavailable" }, 400);
+export const unavailable = (): Response => json({ error: "invitation_unavailable" }, 400);
 
-async function findInvitation(ctx: Ctx, token: string, now: number): Promise<InvitationRow | null> {
+export async function findInvitation(ctx: Ctx, token: string, now: number): Promise<InvitationRow | null> {
+  return usable(ctx, "i.token_hash = ?1", await sha256Hex(token), now);
+}
+
+/** The same, by the invitation's ID (a Microsoft login that started from it, W4b). */
+export function findInvitationById(ctx: Ctx, id: string, now: number): Promise<InvitationRow | null> {
+  return usable(ctx, "i.id = ?1", id, now);
+}
+
+async function usable(ctx: Ctx, where: "i.token_hash = ?1" | "i.id = ?1", key: string, now: number): Promise<InvitationRow | null> {
   const row = await ctx.env.DB.prepare(
     `SELECT i.id, i.purpose, i.org_id, i.email, i.role, i.user_id, o.name AS org_name
        FROM invitations i JOIN organizations o ON o.id = i.org_id
-      WHERE i.token_hash = ?1 AND i.used_at IS NULL AND i.expires_at > ?2`,
+      WHERE ${where} AND i.used_at IS NULL AND i.expires_at > ?2`,
   )
-    .bind(await sha256Hex(token), now)
+    .bind(key, now)
     .first<InvitationRow>();
   if (!row) return null;
   // An invitation for an address that already has a place in this organization, and a recovery for someone no longer in it, can't be used.
@@ -197,7 +206,7 @@ async function findInvitation(ctx: Ctx, token: string, now: number): Promise<Inv
 }
 
 /** The 10-per-token-per-hour limit counts every attempt, for a token that exists and for one that doesn't. */
-async function acceptLimit(ctx: Ctx, token: string, now: number): Promise<Response | null> {
+export async function acceptLimit(ctx: Ctx, token: string, now: number): Promise<Response | null> {
   const results = [
     await hit(ctx.env.DB, `accept:${await sha256Hex(token)}`, LIMITS.acceptPerToken.limit, LIMITS.acceptPerToken.windowMs, now),
     await hit(ctx.env.DB, `accept-ip:${ctx.ip}`, LIMITS.acceptPerIp.limit, LIMITS.acceptPerIp.windowMs, now),
@@ -220,6 +229,12 @@ export async function acceptOptions(ctx: Ctx): Promise<Response> {
   if (!invitation) {
     log(deps, "invitation_attempt", { result: "refused", ip: ctx.ip });
     return unavailable();
+  }
+  // An invitation into an Entra-bound organization, or a recovery of a person with a Microsoft link, is done with Microsoft (W4b).
+  const microsoft = await microsoftRequirement(env.DB, invitation);
+  if (microsoft) {
+    log(deps, "invitation_attempt", { org: invitation.org_id, result: "refused", ip: ctx.ip });
+    return json({ error: microsoft, purpose: invitation.purpose, organization: invitation.org_name }, 409);
   }
   let userId: string;
   let displayName: string;
@@ -267,6 +282,12 @@ export async function acceptVerify(ctx: Ctx): Promise<Response> {
   if (!binding || !invitation || binding.invitation !== invitation.id || !binding.user || !binding.name) {
     log(deps, "invitation_attempt", { result: "refused", ip: ctx.ip });
     return unavailable();
+  }
+  // Checked again: the organization may have been bound to a tenant, or the person linked, since the options were given.
+  const microsoft = await microsoftRequirement(env.DB, invitation);
+  if (microsoft) {
+    log(deps, "invitation_attempt", { org: invitation.org_id, result: "refused", ip: ctx.ip });
+    return json({ error: microsoft }, 409);
   }
   let verified: Awaited<ReturnType<typeof verifyRegistrationResponse>>;
   try {
