@@ -1177,6 +1177,9 @@ const EN = {
     consentRefuseConfirm: "Refuse the recovery for {name}? It can't be completed then.",
     consentGiven: "Consent given.",
     consentRefused: "The recovery is refused.",
+    consentsWaitingOne: "A recovery of one of your members waits for your consent.",
+    consentsWaiting: "{count} recoveries of your members wait for your consent.",
+    consentsWaitingOpen: "Open in Settings",
     errors: {
       "reauthentication-required": "This needs a sign-in in the last five minutes. Sign in again to continue.",
       "recovery-closed": "The recovery is no longer waiting: it was decided, expired or withdrawn.",

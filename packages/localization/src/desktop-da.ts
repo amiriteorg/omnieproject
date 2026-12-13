@@ -1169,6 +1169,9 @@ export const desktopDa: DesktopUi = {
     consentRefuseConfirm: "Afvis gendannelsen for {name}? Så kan den ikke gennemføres.",
     consentGiven: "Samtykket er givet.",
     consentRefused: "Gendannelsen er afvist.",
+    consentsWaitingOne: "En gendannelse af et af jeres medlemmer venter på jeres samtykke.",
+    consentsWaiting: "{count} gendannelser af jeres medlemmer venter på jeres samtykke.",
+    consentsWaitingOpen: "Åbn i Indstillinger",
     errors: {
       "reauthentication-required": "Det kræver, at du har logget ind inden for de sidste fem minutter. Log ind igen for at fortsætte.",
       "recovery-closed": "Gendannelsen venter ikke længere: den er besluttet, udløbet eller trukket tilbage.",
