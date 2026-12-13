@@ -8,24 +8,27 @@ repository on GitHub starts its own numbering.
 
 - **e-conomic in the web build, through the portal (ADR-0009 W5b, #10–#12):** served by the portal for a signed-in
   person, the browser version has what the desktop has from e-conomic, read through the portal's pass-through with the
-  organization's own token, which never reaches the browser; e-conomic's figures stay in the page's memory and are
-  never stored. The list shows e-conomic's projects beside the Budgetarks and pairs them by number (001 is 1), and a person
-  pairs, moves and unpairs by hand, by the desktop's own rules, built to WebAssembly (`omnie_core::pairing`, moved there
-  unchanged); a paired project's page reads its costs by cost type and its invoicing. Answers for another organization
-  than the session's (a switch in another tab) are never used. In Indstillinger → Omnie Connect, an integration or
-  organization administrator pastes the organization's Connect token once (never shown again, never kept in the
-  browser), connects e-conomic through a link they click themselves, followed until the portal says it is approved, and
-  disconnects. The portal passes on Connect's own error answers by their code. The plain web build is unchanged.
+  organization's own token, which the portal never sends to the browser; e-conomic's figures stay in the page's memory
+  and are never stored. The list shows e-conomic's projects beside the Budgetarks and pairs them by number (001 is 1)
+  where e-conomic was read in full and exactly one project on each side has the number, and a person pairs, moves and
+  unpairs by hand, by the desktop's own rules, built to WebAssembly (`omnie_core::pairing`, moved there unchanged); a
+  paired project's page reads its costs by cost type and its invoicing. Answers for another organization than the
+  session's (a switch in another tab) are never used. In Indstillinger → Omnie Connect, an integration or organization
+  administrator, signed in within the last 5 minutes, pastes the organization's Connect token once (never shown again,
+  never kept in the browser), then connects e-conomic through a link they click themselves, followed until the portal
+  says it is approved. Disconnecting deletes the token in the portal; revoking it in Omnie Connect is a step of its
+  own, and the page says so. The portal passes on Connect's own error answers by their code. The plain web build works
+  as before.
 - **Each person's own files in the web build (ADR-0009 §3, W3b, #13):** served by the portal, the browser keeps a
   signed-in person's files under their own organization and person, so another person on the same browser never sees
   them; the plain web build keeps its one place. A command for anyone else than the one the page started with (another
   person signed in, a switch of organization) is refused, and the page says to reload. Where the browser's pairings
   file can't be read, Kilder and Indstillinger offer to start the pairings over, keeping the old file beside the new
   one.
-- **Signing out of the portal in the web build (ADR-0009 §3, W3b, #14):** Indstillinger → Generelt has "Log ud", with a
-  box to clear your own files from this browser first (they aren't encrypted there): only your organization's and
+- **Signing out of the portal in the web build (ADR-0009 §3, W3b, #14):** Indstillinger → Generelt has "Log ud", with
+  a box to clear your own files from this browser first (they aren't encrypted there): only your organization's and
   person's folder and the remembered folder link, never another person's. If clearing or signing out fails, the page
-  says so, and says whether your files were cleared.
+  says so; a failed sign-out also says whether your files were cleared.
 
 ## 0.14.0 (2026-12-12)
 
