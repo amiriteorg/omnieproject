@@ -29,6 +29,7 @@ describe("the migration", () => {
         "oidc_logins",
         "organizations",
         "passkey_credentials",
+        "portal_flags",
         "rate_limits",
         "sessions",
         "users",
@@ -40,6 +41,7 @@ describe("the migration", () => {
       "0002_connect_tokens.sql",
       "0003_microsoft.sql",
       "0004_oidc_display_name.sql",
+      "0005_portal_flags.sql",
       "0006_operator_recovery.sql",
     ]);
   });

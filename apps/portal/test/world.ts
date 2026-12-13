@@ -231,6 +231,7 @@ export class World {
     delete this.deps.connectTimeoutMs;
     this.connect = () => new Response(JSON.stringify({ connections: [] }), { headers: { "content-type": "application/json" } });
     for (const table of [
+      "portal_flags",
       "microsoft_grants",
       "microsoft_identities",
       "oidc_logins",

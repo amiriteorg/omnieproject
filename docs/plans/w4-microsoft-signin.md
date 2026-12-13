@@ -217,7 +217,19 @@ question §4 leaves to W4, and names what only the owner can give.
   `suspended_at` and the person's sessions are deleted. Signing in with Microsoft again stores a new grant and lifts the
   suspension.
 - **The backlog:** each run logs how many due grants it left (a number, no IDs), so a check falling behind is seen before
-  anyone reaches 48 hours.
+  anyone reaches 48 hours. It also logs how many were redeemed, suspended, failing, superseded and stopped by an error.
+- **Limits (decided with W4c's review):**
+  - At most 10 suspensions per run. Reaching that sets the `ms_suspensions_paused` flag (migration 0005), and no run
+    suspends anyone until the operator has looked and cleared it: many at once points at something other than the people.
+    Meanwhile admission still ends access at 48 hours from each grant's last check, so the pause fails closed.
+  - The suberror `consent_required` (consent withdrawn in the tenant), whichever error carries it, is failing, not a
+    suspension.
+  - Without the registration or the token key, a run with grants to check is an error the Cron event shows.
+  - A 429 from Microsoft stops the run; the rest waits for the next.
+  - At most 250 grants per run (about three subrequests each), and 20 seconds.
+  - Any error other than the generation guard stops the run, and the Cron event shows it failed.
+- **Deploy blocker for W7:** Cloudflare's own logs are off for the portal, so the check's counts are seen only by someone
+  watching. Before W7, decide how a failing check (`ms_check_errors`, a growing `ms_check_left`) reaches the operator.
 - **A network error, a timeout (10 s) or a 5xx:** `failing_since` is set if it wasn't, and the next run tries again.
   Admission ends at 48 hours from `ok_at`, as above, without any run having to notice.
 - **What the check doesn't catch:** Microsoft's revocation table shows a confidential client's refresh token survives a
