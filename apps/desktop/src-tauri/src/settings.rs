@@ -77,10 +77,18 @@ impl Settings {
 pub(crate) fn write_private(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     use std::io::Write;
     use std::os::unix::fs::OpenOptionsExt;
+    // Whatever is at the path goes first, and the file is made new (`create_new`): a link left there is never
+    // followed, nor a file with looser permissions, other ACLs, or a reader holding it open reused. Saves in one
+    // process are serialized (a lock per file). Two saves that still meet at the path (two copies of the app at
+    // once, say) make one fail with an error its caller reports, or one lost, never a file mixed of both.
+    match fs::remove_file(path) {
+        Ok(()) => {}
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+        Err(error) => return Err(error),
+    }
     let mut file = fs::OpenOptions::new()
         .write(true)
-        .create(true)
-        .truncate(true)
+        .create_new(true)
         .mode(0o600)
         .open(path)?;
     file.write_all(bytes)?;
@@ -227,6 +235,49 @@ mod tests {
             Settings::load(&path, Path::new("/home/x")).organization_name.as_deref(),
             Some("Byg & Altan ApS")
         );
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    // A file left at the path with looser permissions (a temporary file from an older version, say) is made private
+    // too: `mode` applies only when a file is created, so whatever is there is removed and the file made new.
+    #[cfg(unix)]
+    #[test]
+    fn a_file_already_there_with_looser_permissions_is_made_private() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = std::env::temp_dir().join(format!("omnie-write-private-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("record.json.tmp");
+        fs::write(&path, b"old").unwrap();
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o644)).unwrap();
+        write_private(&path, b"new").unwrap();
+        assert_eq!(fs::metadata(&path).unwrap().permissions().mode() & 0o777, 0o600);
+        assert_eq!(fs::read(&path).unwrap(), b"new");
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    // A link left at the path is replaced, never followed: the file it points at is untouched, and a reader that
+    // opened the old file before keeps the old file, not the new contents.
+    #[cfg(unix)]
+    #[test]
+    fn a_link_or_an_open_file_at_the_path_never_gets_the_new_contents() {
+        use std::io::Read;
+        use std::os::unix::fs::PermissionsExt;
+        let dir = std::env::temp_dir().join(format!("omnie-write-private-link-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let elsewhere = dir.join("elsewhere");
+        fs::write(&elsewhere, b"theirs").unwrap();
+        let path = dir.join("record.json.tmp");
+        std::os::unix::fs::symlink(&elsewhere, &path).unwrap();
+        write_private(&path, b"new").unwrap();
+        assert_eq!(fs::read(&elsewhere).unwrap(), b"theirs");
+        assert!(!fs::symlink_metadata(&path).unwrap().file_type().is_symlink());
+        assert_eq!(fs::metadata(&path).unwrap().permissions().mode() & 0o777, 0o600);
+        let mut early = fs::File::open(&path).unwrap();
+        write_private(&path, b"newer").unwrap();
+        let mut seen = String::new();
+        early.read_to_string(&mut seen).unwrap();
+        assert_eq!(seen, "new");
+        assert_eq!(fs::read(&path).unwrap(), b"newer");
         fs::remove_dir_all(&dir).unwrap();
     }
 }
