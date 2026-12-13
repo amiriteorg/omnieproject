@@ -32,7 +32,11 @@ pg.on("pageerror", (e) => errors.push(String(e)));
 await pg.goto(process.argv[2]);
 await pg.getByRole("heading", { name: "Projekter" }).waitFor();
 const order = () => pg.locator("table.list-table tbody .number").allInnerTexts();
-check("by number at first", (await order()).join(",") === "036,038,039,041,044,045,47", (await order()).join(","));
+// The list opens by status, the worst first and by number within each (the owner's decision of 2026-12-13): over budget (036, 041),
+// then what needs fixing (039), e-conomic not read (045), no Budgetark (47), not in e-conomic (044), on track (038).
+check("by status at first, the worst first", (await order()).join(",") === "036,041,039,045,47,044,038", (await order()).join(","));
+await pg.getByRole("button", { name: "Nr.", exact: true }).click();
+check("and by number when that is chosen", (await order()).join(",") === "036,038,039,041,044,045,47", (await order()).join(","));
 const used = pg.getByRole("button", { name: /^Budget brugt/ });
 await used.click();
 const desc = await order();
