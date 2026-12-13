@@ -300,6 +300,13 @@ describe("the fingerprint", () => {
     expect(same).toEqual(one);
   });
 
+  // Whether Connect lists a cost type at 0 (a posting and its reversal) isn't known here: a line at 0 adds nothing to any figure, so
+  // it is left out, and its coming or going never reads as a change.
+  it("is the same with or without a cost type at 0", async () => {
+    const zero = read({ lines: [...(read().lines ?? []), { number: "30", name: "Kran", amount: "0.00" }] });
+    expect(await fingerprint(zero, "2026-11", KEY_A)).toEqual(await fingerprint(read(), "2026-11", KEY_A));
+  });
+
   it("changes when a figure of the closed months changes, one more value, or a late invoice", async () => {
     const one = await fingerprint(read(), "2026-11", KEY_A);
     for (const changed of [

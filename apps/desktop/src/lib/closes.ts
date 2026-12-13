@@ -198,7 +198,8 @@ export function snapshot(row: ProjectRow, read: { readonly edits?: string | null
 export type NotRead = "economic-partial" | "economic-period" | "economic-unreadable" | "economic-not-hashed" | (string & {});
 
 /** The values a fingerprint is made of, in a stable order, from a read of e-conomic up to the month's last day: each cost type's
- * amount (by its number, never its name, which a person may rename), the total, what is invoiced net and in how many invoices.
+ * amount (by its number, never its name, which a person may rename; one at 0 left out), the total, what is invoiced net and in how
+ * many invoices.
  * Each amount exactly, as a plain decimal ("1200.50" and "1200.5" are one value). Null, with why, where the read isn't whole. */
 export function fingerprintValues(read: EconomicProject, period: string): { readonly values: string[] } | { readonly notRead: NotRead } {
   if (read.from !== ECONOMIC_FROM || read.to !== lastDay(period)) return { notRead: "economic-period" };
@@ -216,7 +217,9 @@ export function fingerprintValues(read: EconomicProject, period: string): { read
   const total = exact(read.total);
   const invoiced = exact(read.netInvoiced);
   if (lines.some((l) => l === null) || total === null || invoiced === null) return { notRead: "economic-unreadable" };
-  const sorted = (lines as string[]).sort();
+  // A cost type at 0 (a posting and its reversal, which a source may or may not list) adds nothing to any figure: left out, so its
+  // coming or going never reads as a change.
+  const sorted = (lines as string[]).filter((l) => !l.endsWith("=0")).sort();
   return { values: [...sorted, `total=${total}`, `invoiced=${invoiced}`, `invoices=${read.invoiceCount}`] };
 }
 
