@@ -56,6 +56,8 @@ export class FakeMicrosoft {
   tokenAnswer: ((call: Call) => Response | Promise<Response>) | null = null;
   /** Answers the keys endpoint instead of the published keys, where set (an outage, garbage). */
   keysAnswer: (() => Response) | null = null;
+  /** How long the keys endpoint takes to answer, so requests can overlap a fetch. */
+  keysDelayMs = 0;
   private tenants = new Map<string, { kid: string; keys: CryptoKeyPair; jwk: JsonWebKey }>();
   private codes = new Map<string, Issued>();
   private foreign: CryptoKeyPair | null = null;
@@ -78,6 +80,7 @@ export class FakeMicrosoft {
     this.calls = [];
     this.tokenAnswer = null;
     this.keysAnswer = null;
+    this.keysDelayMs = 0;
     this.codes.clear();
   }
 
@@ -172,6 +175,7 @@ export class FakeMicrosoft {
       const url = new URL(request.url);
       const keys = /^\/([^/]+)\/discovery\/v2\.0\/keys$/.exec(url.pathname);
       if (url.origin === LOGIN && keys && request.method === "GET") {
+        if (this.keysDelayMs > 0) await new Promise((r) => setTimeout(r, this.keysDelayMs));
         if (this.keysAnswer) return this.keysAnswer();
         const tenant = this.tenants.get(keys[1] ?? "");
         const published = tenant ? [{ ...tenant.jwk, kid: tenant.kid, use: "sig", alg: "RS256" }] : [];

@@ -186,27 +186,26 @@ interface TenantKeys {
 
 const tenantKeys = new Map<string, TenantKeys>();
 const lastFetch = new Map<string, number>();
-const inflight = new Map<string, Promise<TenantKeys | null>>();
 
 /** Forgets every tenant's keys (tests, each with its own fake Microsoft). */
 export function forgetKeys(): void {
   tenantKeys.clear();
   lastFetch.clear();
-  inflight.clear();
 }
 
-/** One fetch of a tenant's keys at a time: concurrent returns share it. */
-function fetchKeys(deps: Deps, tid: string): Promise<TenantKeys | null> {
-  const running = inflight.get(tid);
-  if (running) return running;
-  const made = fetchKeysNow(deps, tid).finally(() => inflight.delete(tid));
-  inflight.set(tid, made);
-  return made;
+/** A fetch of the tenant's keys. Its time is recorded when it ends, so requests that arrive while it is running fetch for
+ * themselves rather than finding a fetch "recent" that hasn't answered yet; a promise isn't shared across requests (a Worker's
+ * request shouldn't wait on another's I/O). */
+async function fetchKeys(deps: Deps, tid: string): Promise<TenantKeys | null> {
+  try {
+    return await fetchKeysNow(deps, tid);
+  } finally {
+    lastFetch.set(tid, deps.now());
+  }
 }
 
 async function fetchKeysNow(deps: Deps, tid: string): Promise<TenantKeys | null> {
   const now = deps.now();
-  lastFetch.set(tid, now);
   let body: unknown;
   try {
     const response = await call(deps, `${LOGIN_ORIGIN}/${tid}/discovery/v2.0/keys`, { method: "GET" });

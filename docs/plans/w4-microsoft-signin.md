@@ -124,8 +124,9 @@ question §4 leaves to W4, and names what only the owner can give.
     return path. It never shows Microsoft's `error` or `error_description`.
   - **What the return checks, in order:**
     1. the cookie;
-    2. the `oidc_logins` row for `state`, consumed, whose cookie hash matches and that was started from the same truncated
-       address (then the cookie is cleared);
+    2. the `oidc_logins` row for `state`, consumed, whose cookie hash matches (then the cookie is cleared). Its failures from
+       here on count against the truncated address that started the login, not the return's (a person's address may change
+       in between), so logins started elsewhere can't be spent against a shared /24's caps;
     3. the code, redeemed with the verifier and the client assertion;
     4. the ID token, as below.
   - **Only an existing link signs in.** An unknown `(tid, oid)` gets the same outcome as a failed passkey sign-in, and
@@ -302,7 +303,8 @@ question §4 leaves to W4, and names what only the owner can give.
 4. **W4d (needs the owner):**
    - the app registration: the client ID, and the certificate's thumbprint and private key through the secure prompt;
    - against a real test tenant: a sign-in, whether `max_age` moves `auth_time`, that `auth_time` and `acct` arrive for
-    people from a customer's tenant (not only the owner's), and which revocations the check catches;
+    people from a customer's tenant (not only the owner's), which revocations the check catches, and that
+    Microsoft's refresh tokens fit the 8192 characters the Worker accepts;
    - the ADR's W4 status.
    The Cron Trigger and the new secrets are deployed with W7, after the owner's approval.
 

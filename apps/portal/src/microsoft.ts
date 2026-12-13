@@ -100,9 +100,12 @@ export async function microsoftReturn(ctx: Ctx): Promise<Response> {
     log(deps, "ms_signin", { result: "failed", ip: ctx.ip });
     return seeOther(counted.allowed ? "/?signin=failed" : "/?signin=limited");
   };
+  // Counted against the address that started the login (a person's address may change before they return): so logins started
+  // elsewhere can't be spent against a shared /24's cap.
+  let startedFrom = ctx.ip;
   const unknown = async (user?: string): Promise<Response> => {
     const u = LIMITS.unknownCeremoniesPerIp;
-    await hit(env.DB, `fail-unknown-cap:${ctx.ip}`, u.limit, u.windowMs, deps.now());
+    await hit(env.DB, `fail-unknown-cap:${startedFrom}`, u.limit, u.windowMs, deps.now());
     log(deps, "ms_signin", { user, result: "failed", ip: ctx.ip });
     return failed();
   };
@@ -122,9 +125,8 @@ export async function microsoftReturn(ctx: Ctx): Promise<Response> {
   )
     .bind(await sha256Hex(state), now)
     .first<LoginRow>();
-  // A return from another address than the start's is junk too: failures are counted against the address that started the login,
-  // so logins started elsewhere can't be spent against a shared /24's caps. (A person whose address changes in between starts again.)
-  if (!row || row.cookie_hash !== (await sha256Hex(cookie)) || row.purpose !== "sign-in" || row.ip !== ctx.ip) return junk();
+  if (!row || row.cookie_hash !== (await sha256Hex(cookie)) || row.purpose !== "sign-in") return junk();
+  startedFrom = row.ip;
   const code = params.get("code");
   if (params.has("error") || !code || code.length > 4096) return junk();
 

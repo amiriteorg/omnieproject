@@ -373,17 +373,38 @@ describe("after the security review", () => {
     expect(microsoft?.n).toBe(1);
   });
 
-  it("a return from another address than the start's counts for nothing against that address", async () => {
+  it("a return from another address signs in, and its failures count against the address that started the login", async () => {
     await linked();
-    const browser = world.anonymous();
-    const start = await browser.post("/api/auth/microsoft/start", {});
-    const authorize = String(start.json.url);
-    const code = ms.authorize(authorize, { tid: TID, oid: OID });
-    browser.ip = "198.51.100.20";
-    const back = await browser.get(`/api/auth/microsoft/return?code=${code}&state=${new URL(authorize).searchParams.get("state")}`);
-    expect(back.headers.get("location")).toBe("/?signin=failed");
-    expect(ms.calls.filter((c) => c.method === "POST")).toHaveLength(0);
-    expect(await rateKey("fail-unknown-cap:")).toBe(0);
+    const moved = async (oid: string) => {
+      const browser = world.anonymous();
+      const start = await browser.post("/api/auth/microsoft/start", {});
+      const authorize = String(start.json.url);
+      const code = ms.authorize(authorize, { tid: TID, oid });
+      // Wi-Fi to mobile data between Microsoft's page and the return, say.
+      browser.ip = "198.51.100.20";
+      return browser.get(`/api/auth/microsoft/return?code=${code}&state=${new URL(authorize).searchParams.get("state")}`);
+    };
+    expect((await moved(OID)).headers.get("location")).toBe("/");
+    expect((await moved("3d4e5f6a-7b8c-4d9e-8f0a-b1c2d3e4f5a6")).headers.get("location")).toBe("/?signin=failed");
+    expect(await rateKey("fail-unknown-cap:203.0.113.0")).toBe(1);
+    expect(await rateKey("fail-unknown-cap:198.51.100.0")).toBe(0);
+  });
+
+  it("sign-ins arriving together on a cold key cache all succeed", async () => {
+    await linked();
+    const browsers = [world.anonymous(), world.anonymous(), world.anonymous()];
+    const pending = [];
+    for (const browser of browsers) {
+      const start = await browser.post("/api/auth/microsoft/start", {});
+      const authorize = String(start.json.url);
+      const code = ms.authorize(authorize, { tid: TID, oid: OID });
+      pending.push(() => browser.get(`/api/auth/microsoft/return?code=${code}&state=${new URL(authorize).searchParams.get("state")}`));
+    }
+    forgetKeys();
+    // Microsoft's keys take a while, so the later returns arrive while the first one's fetch is still running.
+    ms.keysDelayMs = 300;
+    const backs = await Promise.all(pending.map((go) => go()));
+    expect(backs.map((b) => b.headers.get("location"))).toEqual(["/", "/", "/"]);
   });
 
   it("past the junk cap the return still answers a 303, to the limited outcome", async () => {
