@@ -1126,10 +1126,12 @@ async function child(url, fixtures) {
     await pg.getByRole("alertdialog").getByRole("button", { name: action, exact: true }).click();
     await pg.getByRole("alertdialog").waitFor({ state: "detached" });
   };
-  const closeSaid = (pg, words, what) =>
-    waitFor(pg, (w) => document.querySelector(".close-status")?.textContent?.includes(w), what, words);
+  const closeSaid = (pg, words, what) => waitFor(pg, (w) => document.querySelector(".close-status")?.textContent?.includes(w), what, words);
   await closeMonth(page, "Afslut november 2026");
-  check("a month is closed from Projekter, and said", await closeSaid(page, "Afslutningen af november 2026 er gemt.", "the close to be kept"));
+  check(
+    "a month is closed from Projekter, and said",
+    await closeSaid(page, "Afslutningen af november 2026 er gemt.", "the close to be kept"),
+  );
   const firstCloses = await keptCloses();
   const closedTestvej = firstCloses?.closes?.[0]?.projects?.find((c) => c.key === `plan:${testvej}`);
   check(
