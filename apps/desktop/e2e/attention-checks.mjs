@@ -52,6 +52,16 @@ const left = (all, label) => all.find((k) => k.startsWith(label)) ?? "";
   const reasons = await pg.locator("table.list-table .status-reason").count();
   check("and only that one: no other project says anything more under its status", reasons === 1, `${reasons} reasons`);
   check("nothing about it is left in a hover title only", (await row.locator(".status[title]").count()) === 0);
+  // The table rounds to whole kroner while the key figures above it show øre: said under the table (the owner's decision of
+  // 2026-12-13), and on a project's page under its costs and its months.
+  const listNote = await pg.locator(".list .rounded-note").allInnerTexts();
+  check("the list says its amounts are rounded to whole kroner", listNote.length === 1 && listNote[0] === "Beløbene i tabellen er afrundet til hele kroner.", listNote.join(" | "));
+  await pg.locator("table.list-table tbody tr", { hasText: "036" }).getByRole("button").first().click();
+  // The project's page: the list (and its note) gone, then the page's own notes.
+  await pg.locator(".list .rounded-note").waitFor({ state: "detached" });
+  await pg.locator(".rounded-note").nth(1).waitFor({ timeout: 10_000 }).catch(() => undefined);
+  const pageNotes = await pg.locator(".rounded-note").count();
+  check("a project's cost table and month table say so too", pageNotes === 2, `${pageNotes} notes`);
   await pg.close();
 }
 
