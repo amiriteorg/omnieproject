@@ -514,10 +514,17 @@ describe("compare", () => {
       commitments: [ordered("c1", "100", A), ordered("c2", "30")],
     });
     const c = compare(then, now);
-    const sum = Number(c.budget) + Number(c.ordered) + Number(c.rest);
-    expect(sum).toBe(Number(c.costChange));
-    expect(c.budget).not.toBe("0");
-    expect(c.ordered).not.toBe("0");
+    // Worked by hand: now Glas 160 (60 + 100 ordered), Stål 280, Ny 40: 480. With the close's budgets (Ny none): 160 + 280 + 0 =
+    // 440, raised to the floor 340 + 130 = 470. With what was on order then too (nothing): 100 + 280 + 0 = 380. At the close, 350.
+    // So the budget 10, the commitments 90, the rest 30, and 130 in all. Each known, and exact (the review of #50: a check with
+    // every part null passed).
+    const parts = [c.budget, c.ordered, c.rest, c.costChange];
+    expect(parts).toEqual(["10", "90", "30", "130"]);
+    const [budget, orders, rest, change] = parts.map((p) => {
+      if (p === null) throw new Error("a part isn't known");
+      return BigInt(p);
+    });
+    expect((budget ?? 0n) + (orders ?? 0n) + (rest ?? 0n)).toBe(change);
     expect(c.revenue).toBe("100");
   });
 
