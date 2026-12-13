@@ -33,15 +33,17 @@ repository on GitHub starts its own numbering.
   that another person may have signed in, or the organization was switched, rather than only the switch. Clearing your
   files before signing out that fails says the files may not all be cleared and you are still signed in; a refusal
   before anything was touched says its own reason (the portal out of reach, say).
-- **Microsoft sign-in in the portal (ADR-0009 W4, #20–#23), off until the owner's Entra app registration is given at
+- **Microsoft sign-in in the portal (ADR-0009 W4, #20–#24), off until the owner's Entra app registration is given at
   deploy (W7):** an organization can be bound to its Microsoft (Entra ID) tenant by the operator. A person is their
   Microsoft tenant and object ID, never an email. Signing in uses OpenID Connect with PKCE, a certificate-signed
   client, and the ID token checked against Microsoft's keys (members of the tenant only, no guests). Members of a
   bound organization link their Microsoft account once (after a passkey sign-in in the last 5 minutes), and the
-  organization admits them only with that link; it may turn passkeys off. An invitation into a bound organization is
-  accepted with Microsoft, and the recovery of a linked person is a Microsoft sign-in that matches the link (some
-  cases go to the operator), so a leaked link alone takes nothing over. The sign-in and invitation pages offer
-  Microsoft where it is set up, in Danish and English.
+  organization admits them only with that link and a check with Microsoft in the last 48 hours: every hour the portal
+  redeems each person's Microsoft refresh token that is over 23 hours old, and ends the sessions of a person Microsoft
+  no longer lets in (at most 10 a run; reaching that pauses suspensions until the operator has looked); it may turn
+  passkeys off. An invitation into a bound organization is accepted with Microsoft, and the recovery of a linked
+  person is a Microsoft sign-in that matches the link (some cases go to the operator), so a leaked link alone takes
+  nothing over. The sign-in and invitation pages offer Microsoft where it is set up, in Danish and English.
 
 ## 0.14.0 (2026-12-12)
 
