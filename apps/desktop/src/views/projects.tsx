@@ -3,7 +3,7 @@ import { Suspense, useCallback, useEffect, useId, useLayoutEffect, useMemo, useR
 import type { Loaded } from "../app.tsx";
 import { LoadBoundary } from "../components/load-boundary.tsx";
 import { CHIP, EMPTY, LINK, PAGE_BODY, PageHead } from "../components/page.tsx";
-import { KpiStrip, Panel, QuietButton, Reading } from "../components/panel.tsx";
+import { KpiStrip, PANEL_FOOT, Panel, QuietButton, Reading } from "../components/panel.tsx";
 import { Hook } from "../components/shell/mark.tsx";
 import { Button } from "../components/ui/button.tsx";
 import { Input } from "../components/ui/input.tsx";
@@ -31,9 +31,9 @@ import type { Section } from "./settings.tsx";
 const AskPanel = retryable(() => import("./ask.tsx").then((m) => ({ default: m.AskPanel })));
 const PhaseFilterSelect = retryable(() => import("./phase-filter.tsx").then((m) => ({ default: m.PhaseFilterSelect })));
 
-// Projekter: the portfolio's key figures, then one list of every project, sorted by number, that can be
-// narrowed to the projects with a problem. Each row reads its budget in one bar: spent against budget, red
-// past it.
+// Projekter: the portfolio's key figures, then one list of every project, by status (the worst first) unless another
+// order is chosen, that can be narrowed to the projects with a problem. Each row reads its budget in one bar: spent
+// against budget, red past it.
 
 const FILTERS = ["all", "over-budget", "needs-attention", "on-track", "missing-data", "unsigned"] as const;
 type Filter = (typeof FILTERS)[number];
@@ -838,6 +838,11 @@ export function ProjectsView({
                     ))}
                   </tbody>
                 </table>
+                {/* The table's amounts are whole kroner; the key figures above it are to the øre (the owner's decision of
+                    2026-12-13): said, so the two are never taken to disagree. */}
+                <footer className={PANEL_FOOT}>
+                  <p className="rounded-note m-0 text-ink-3">{t.list.rounded}</p>
+                </footer>
               </div>
             )}
           </Panel>

@@ -145,6 +145,7 @@ export const desktopDa: DesktopUi = {
     noMatch: "Intet projekt matcher »{query}«.",
     caption: "Projekter: salg, budget og til dato, i kr. ekskl. moms",
     expectedLoss: "Forventet tab {amount}",
+    rounded: "Beløbene i tabellen er afrundet til hele kroner.",
     usually: "Normalt fra {source}",
   },
   columns: {
@@ -391,6 +392,7 @@ export const desktopDa: DesktopUi = {
     title: "Økonomi",
     costsTitle: "Omkostninger efter type",
     costsNote: "Fra Budgetarket: hver linjes reviderede budget og arkets egne omkostninger til dato.",
+    rounded: "Beløbene i tabellen er afrundet til hele kroner.",
     costType: "Omkostningstype",
     budget: "Budget",
     spent: "Brugt",
