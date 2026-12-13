@@ -6,6 +6,21 @@ repository on GitHub starts its own numbering.
 
 ## Unreleased
 
+- **Månedsafslutning, the monthly close:** Projekter → Afslut måned closes a month (the one just ended unless you choose
+  another; this month at the latest). It asks first, saying what is kept and that a close can't be changed afterwards.
+  - **What it keeps:** for each project on the list, its status and Omnie's own figures, each known or missing with why
+    (never 0). These are Hvor ender vi?'s expected cost, contribution and ratio (not kept where e-conomic's booked cost
+    set them), the Budgetark's budget and approved revenue, the budget edits made in Omnie, and what is on order. From
+    e-conomic it keeps only a fingerprint of the figures up to the month's end: a SHA-256 and a count, never amounts
+    (ADR-0002).
+  - **Closing a month again** is asked in its own words and kept as a restatement, linked to the close it replaces, which
+    stays unchanged.
+  - **A project's page** shows the change since the last close: the expected cost, contribution and ratio then and now. The
+    change in cost is split into budget revised, commitments changed, and e-conomic and other. On request, it reads
+    e-conomic again for the closed months and says whether their figures have changed since the close.
+  - **The list** says by how much a project's expected contribution is worse than at the last close.
+  - **Storage:** on this computer only (closes.json at 0600; the web build keeps it in the browser's storage), never changed
+    or deleted by the app, and never sent anywhere. Design: docs/plans/monthly-close.md.
 - **Disponeret, what is ordered and not yet invoiced:** a project's page (one with a Budgetark) has a panel to add, edit
   and remove its open commitments: what was ordered and from whom, the amount in DKK (exact, to the øre, above 0), and
   if you like the Budgetark cost line it belongs to and the month it is expected to be invoiced; the panel gives their
