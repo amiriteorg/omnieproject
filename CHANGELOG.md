@@ -30,21 +30,22 @@ repository on GitHub starts its own numbering.
   person's folder and the remembered folder link, never another person's. If clearing or signing out fails, the page
   says so; a failed sign-out also says whether your files were cleared.
 - **Clearer messages in the web build (#19):** a command refused because something changed in another tab now says
-  that another person may have signed in, or the organization was switched, rather than only the switch. Clearing your
-  files before signing out that fails says the files may not all be cleared and you are still signed in; a refusal
-  before anything was touched says its own reason (the portal out of reach, say).
+  that another person may have signed in, or the organization was switched, rather than only the switch. When clearing
+  your files before signing out fails, the page says the files may not all be cleared and you are still signed in; a
+  refusal before anything was touched says its own reason (the portal out of reach, say).
 - **Microsoft sign-in in the portal (ADR-0009 W4, #20–#24), off until the owner's Entra app registration is given at
-  deploy (W7):** an organization can be bound to its Microsoft (Entra ID) tenant by the operator. A person is their
-  Microsoft tenant and object ID, never an email. Signing in uses OpenID Connect with PKCE, a certificate-signed
-  client, and the ID token checked against Microsoft's keys (members of the tenant only, no guests). Members of a
-  bound organization link their Microsoft account once (after a passkey sign-in in the last 5 minutes), and the
-  organization admits them only with that link and a check with Microsoft in the last 48 hours: every hour the portal
-  redeems each person's Microsoft refresh token that is over 23 hours old, and ends the sessions of a person Microsoft
-  no longer lets in (at most 10 a run; reaching that pauses suspensions until the operator has looked). A bound
-  organization may turn passkeys off. An invitation into a bound organization is accepted with Microsoft, and the
-  recovery of a linked person is a Microsoft sign-in that matches the link (some cases go to the operator), so a
-  leaked link alone takes nothing over. The sign-in and invitation pages offer Microsoft where it is set up, in Danish
-  and English.
+  deploy (W7):** the operator can bind an organization to its Microsoft (Entra ID) tenant; several organizations may
+  share one. A person is their Microsoft tenant and object ID, never an email. Signing in uses OpenID Connect with
+  PKCE, a certificate-signed client, and the ID token checked against Microsoft's keys (members of the tenant only, no
+  guests). Members of a bound organization link their Microsoft account once (after a passkey sign-in in the last 5
+  minutes), and the organization admits them only with that link and a check with Microsoft in the last 48 hours:
+  every hour the portal redeems each person's Microsoft refresh token that is over 23 hours old, and ends the sessions
+  of a person Microsoft no longer lets in (at most 10 a run; reaching that pauses suspensions until the operator has
+  looked, while access still ends at 48 hours). The operator can turn passkeys off for a bound organization: it then
+  admits only a Microsoft sign-in in its tenant. An invitation into a bound organization is accepted with Microsoft,
+  and the recovery of a linked person is a Microsoft sign-in that matches the link (some cases go to the operator,
+  whose recovery procedure is still to come), so a leaked link alone takes nothing over. The sign-in and invitation
+  pages offer Microsoft where it is set up, in Danish and English.
 
 ## 0.14.0 (2026-12-12)
 
