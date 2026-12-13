@@ -328,6 +328,11 @@ export async function acceptVerify(ctx: Ctx): Promise<Response> {
   const claimGuard = env.DB.prepare("SELECT json(CASE WHEN changes() = 0 THEN 'invitation already used' ELSE '{}' END)");
   const credential = verified.registrationInfo.credential;
   const { statement: sessionStatement, cookie } = await newSessionStatement(env.DB, deps, binding.user, invitation.org_id);
+  // The session the browser presented, if any, ends: by the ID it sent and, where reading it this request rotated it, the new one.
+  const presented = presentedSessionId(ctx.request);
+  const current = ctx.session ?? ctx.linkOnly;
+  const stale = new Set([...(presented ? [await sha256Hex(presented)] : []), ...(current ? [current.idHash] : [])]);
+  const endStale = [...stale].map((hash) => env.DB.prepare("DELETE FROM sessions WHERE id_hash = ?1").bind(hash));
   const insertCredential = env.DB.prepare(
     `INSERT INTO passkey_credentials (id, user_id, public_key, counter, device_type, backed_up, transports, created_at)
      VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)`,
@@ -359,6 +364,7 @@ export async function acceptVerify(ctx: Ctx): Promise<Response> {
           invitation.role,
           now,
         ),
+        ...endStale,
         sessionStatement,
       ]);
     } else {
@@ -369,6 +375,7 @@ export async function acceptVerify(ctx: Ctx): Promise<Response> {
         env.DB.prepare("DELETE FROM sessions WHERE user_id = ?1").bind(binding.user),
         env.DB.prepare("DELETE FROM passkey_credentials WHERE user_id = ?1").bind(binding.user),
         insertCredential,
+        ...endStale,
         sessionStatement,
       ]);
     }
