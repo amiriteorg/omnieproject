@@ -116,8 +116,8 @@ const said = (pg, side) =>
   );
   const asked = await pg.evaluate(() => window.__asked);
   check(
-    "nothing beyond the list, the plan, the budget edits and the phases (all on this computer) was asked for",
-    asked.every((c) => ["portfolio", "settings", "ai_settings", "crew", "budget_edits", "phases"].includes(c)),
+    "nothing beyond the list, the plan, the budget edits, the phases and the commitments (all on this computer) was asked for",
+    asked.every((c) => ["portfolio", "settings", "ai_settings", "crew", "budget_edits", "phases", "commitments"].includes(c)),
     asked.join(","),
   );
 
