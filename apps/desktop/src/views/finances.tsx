@@ -793,7 +793,8 @@ export function MonthsPanel({ t, lang, finances, summed }: { t: DesktopUi; lang:
         {(summed?.notes ?? [t.finances.monthsNote]).map((note) => (
           <p key={note}>{note}</p>
         ))}
-        <p className="rounded-note">{t.finances.rounded}</p>
+        {/* Only where the table is shown: the chart's own figures (its readout) are to the øre. */}
+        {asTable ? <p className="rounded-note">{t.finances.rounded}</p> : null}
       </footer>
     </Panel>
   );
