@@ -1,5 +1,6 @@
 import { DEFAULT_LANG, type Lang, loadDesktopUi, loadedDesktopUi, readyDesktopUi } from "@omnie/localization";
 import { Suspense, startTransition, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ConsentNotice } from "./components/consent-notice.tsx";
 import { LoadBoundary, LoadFailed } from "./components/load-boundary.tsx";
 import { LINK } from "./components/page.tsx";
 import { type Place, Sidebar, type Theme } from "./components/shell/sidebar.tsx";
@@ -285,6 +286,14 @@ export function App() {
             <p className="banner warning" role="status">
               {t.adjust.unreadableBanner}
             </p>
+          ) : null}
+          {/* The web build the portal serves: recoveries waiting for the organization's consent, for its administrator (W3c). The
+            plain web build (no portal: "not-in-web") asks the portal nothing, and neither does a page whose person is signed out. */}
+          {capabilities.browserStorage &&
+          loaded.data &&
+          loaded.data.liveProblem !== "not-in-web" &&
+          loaded.data.liveProblem !== "signed-out" ? (
+            <ConsentNotice t={t} inSettings={view.kind === "settings"} open={() => go("settings", "general")} />
           ) : null}
           {/* Phases that can't be read: none is shown or guessed, and the file is left as it is. */}
           {phasing.problem ? (

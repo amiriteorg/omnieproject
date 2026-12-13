@@ -1592,6 +1592,8 @@ async function child(url, fixtures) {
     const portal = { role: "organization-admin", stored: false, reauth: true, puts: [], deletes: 0, polls: 0, signedOut: 0 };
     // A recovery waiting for this organization's consent (W3c), and the decisions the page sends.
     const recoveryId = "44444444-4444-4444-8444-444444444444";
+    // How often the page read the waiting recoveries: the notice's reads are checked by it, not only by what isn't shown.
+    let consentReads = 0;
     let consents = [
       {
         id: recoveryId,
@@ -1643,6 +1645,7 @@ async function child(url, fixtures) {
         }
       }
       if (path === `/api/organizations/${org}/recovery-consents` && request.method() === "GET") {
+        consentReads += 1;
         return route.fulfill({ json: { recoveries: consents } });
       }
       if (path === `/api/organizations/${org}/recovery-consents/${recoveryId}` && request.method() === "POST") {
@@ -1685,7 +1688,13 @@ async function child(url, fixtures) {
         );
     await settle();
     await page.reload();
+    // Outside Indstillinger, the administrator is told a recovery waits for the organization's consent (W3c).
+    check(
+      "the organization's administrator is told on arrival that a recovery waits for the organization's consent",
+      await shows("En gendannelse af et af jeres medlemmer venter på jeres samtykke."),
+    );
     await toConnect();
+    check("and not in Indstillinger, where it is decided", (await page.locator(".consent-notice").count()) === 0);
     check(
       "Indstillinger says e-conomic isn't connected for the organization yet",
       await shows("e-conomic er ikke forbundet for Testorg endnu."),
@@ -1753,12 +1762,20 @@ async function child(url, fixtures) {
       (await shows("Forbindelsen er afbrudt")) && portal.deletes === 1,
     );
     portal.role = "finance";
+    const readsAsAdmin = consentReads;
     await settle();
     await page.reload();
     await toConnect();
     check(
       "a role that may not connect sees the state and who connects, and no token field",
       (await shows("En administrator i organisationen forbinder e-conomic.")) && (await page.getByLabel("Connect-nøgle").count()) === 0,
+    );
+    await toList(page);
+    await settle();
+    check(
+      "a role that isn't the organization's administrator isn't told of a waiting recovery, and nothing asks for them",
+      (await page.locator(".consent-notice").count()) === 0 && consentReads === readsAsAdmin,
+      `${consentReads - readsAsAdmin} reads`,
     );
     // Signing out, clearing this person's files in this browser first (W3b, ADR-0009 §3): the portal's sign-out is asked,
     // the page goes to the portal's sign-in, and none of the person's files is left; the plain build's local/local is not
@@ -1790,8 +1807,8 @@ async function child(url, fixtures) {
     portal.role = "organization-admin";
     await page.reload();
     await settle();
-    await page.getByRole("button", { name: "Indstillinger" }).first().click();
-    await page.getByRole("button", { name: "Generelt" }).first().click();
+    // The notice's own button opens Indstillinger at Generelt, where the recovery is decided.
+    await page.getByRole("button", { name: "Åbn i Indstillinger" }).click();
     // A recovery waiting for this organization's consent: its administrator sees it, and consents (W3c).
     const waiting = await page
       .getByText("Pia Invented", { exact: false })
@@ -1819,6 +1836,16 @@ async function child(url, fixtures) {
         (await page.getByText("Pia Invented", { exact: false }).count()) === 0,
       `waiting ${waiting}, given ${given}, decisions ${JSON.stringify(decisions)}`,
     );
+    const readsBeforeLeaving = consentReads;
+    await toList(page);
+    await settle();
+    check(
+      "once it is decided, leaving Indstillinger reads them again, and the notice is gone",
+      consentReads > readsBeforeLeaving && (await page.locator(".consent-notice").count()) === 0,
+      `${consentReads - readsBeforeLeaving} reads`,
+    );
+    await page.getByRole("button", { name: "Indstillinger" }).first().click();
+    await page.getByRole("button", { name: "Generelt" }).first().click();
     await page.getByLabel("Ryd mine filer i denne browser", { exact: false }).check();
     await Promise.all([
       page.waitForURL(url, { timeout: 15_000 }).catch(() => undefined),
