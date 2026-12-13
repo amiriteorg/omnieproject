@@ -5,6 +5,9 @@ import { errorText } from "../components.tsx";
 import { api, errorCode } from "../lib/ipc.ts";
 import { type PortalSession, portalSession, signOut } from "../lib/web/portal.ts";
 
+/** Codes a clear is refused with before it touches anything (worker.ts run, scope.ts scopeOf). */
+const BEFORE_CLEARING: ReadonlySet<string> = new Set(["signed-out", "network", "organization-changed", "not-in-web"]);
+
 // Signing out of the portal (ADR-0009 §3, W3b), for Indstillinger in the web build it serves: who is signed in, and "Log ud",
 // which offers to clear the person's own files in this browser first, as on a computer others use too. The files aren't
 // encrypted (§3), and the page says so. The plain web build shows nothing.
@@ -48,7 +51,13 @@ export function PortalAccount({ t }: { t: DesktopUi }) {
             try {
               if (clear) await api.webClearOwn();
             } catch (e) {
-              setError(errorText(t, errorCode(e)));
+              // Refused before anything was cleared (signed out meanwhile, the portal out of reach, someone else signed in):
+              // those say so themselves. Anything else may have left files behind.
+              const code = errorCode(e);
+              // "network" has its words among the portal's own errors, not the app's.
+              setError(
+                code === "network" ? t.portal.errors.network : BEFORE_CLEARING.has(code) ? errorText(t, code) : t.portal.clearFailed,
+              );
               setBusy(false);
               return;
             }
