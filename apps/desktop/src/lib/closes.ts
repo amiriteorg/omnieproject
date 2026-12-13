@@ -122,7 +122,7 @@ function onOrderOf(list: readonly Commitment[]): ClosedProject["onOrder"] | null
 }
 
 /** Everything a close keeps of a project, but e-conomic's fingerprint (`makeClose` adds that). */
-export function snapshot(row: ProjectRow): Omit<ClosedProject, "economic"> {
+export function snapshot(row: ProjectRow, read: { readonly edits?: string | null } = {}): Omit<ClosedProject, "economic"> {
   const given = commitmentsOf(row);
   const list = "unknown" in given ? null : given;
   const onOrder = list === null ? null : onOrderOf(list);
@@ -175,6 +175,12 @@ export function snapshot(row: ProjectRow): Omit<ClosedProject, "economic"> {
               ? missing("no-ratio")
               : missing(full.result.state === "missing" ? full.result.reason : "incomplete"),
       };
+  // The budget edits not read (`read.edits`, why): the budget, the edits and the forecast they go into are missing, never kept
+  // as the sheet's alone with the edits as 0 (FIN-011; the review of #50).
+  if (read.edits) {
+    const why = missing(read.edits);
+    return { ...base, expectedCost: why, expectedResult: why, ratio: why, budget: why, edited: why, revenue, lines: [] };
+  }
   return {
     ...base,
     ...expected,
@@ -271,6 +277,12 @@ export const comparable = (kept: Fingerprint, key: FingerprintKey | null): boole
 export const sameFingerprint = (kept: Fingerprint, now: Fingerprint): boolean =>
   now.scheme === kept.scheme && now.key === kept.key && now.mac === kept.mac && now.count === kept.count;
 
+/** Whether a close can be made now: once what it reads besides the list is read, or known not to be readable (then those figures
+ * are kept as missing, with why): the budget edits, and the commitments (their `unknown`). Never while one is still being read,
+ * which a close would otherwise keep as nothing (the review of #50). */
+export const canClose = (edits: { readonly ready: boolean; readonly problem: string | null }, commitments: string | null): boolean =>
+  (edits.ready || edits.problem !== null) && commitments !== "commitments-not-read";
+
 /** A read's error as a code closes.rs takes (a–z, 0–9, '-'); anything else is e-conomic not being available. */
 export const readCode = (code: string): string => (/^[a-z0-9-]{1,48}$/.test(code) ? code : "economic-unavailable");
 
@@ -290,6 +302,8 @@ export async function makeClose(input: {
   readonly connections: readonly Connection[];
   readonly read: (key: string, to: string) => Promise<EconomicProject>;
   readonly code: (error: unknown) => string;
+  /** Why the budget edits couldn't be read (their code), or null where they were: the figures they go into are then missing. */
+  readonly edits?: string | null;
   /** The fingerprints' key, or why there is none now (its code): then no fingerprint is made, and e-conomic isn't read. */
   readonly key: FingerprintKey | string;
   readonly progress?: (done: number, of: number) => void;
@@ -313,7 +327,7 @@ export async function makeClose(input: {
       }
       done++;
     }
-    projects.push({ ...snapshot(row), economic });
+    projects.push({ ...snapshot(row, { edits: input.edits ?? null }), economic });
   }
   input.progress?.(done, paired.length);
   return { id: newCloseId(), period, calculation: CALCULATION, restates: newestOf(closes, period)?.id ?? null, projects };

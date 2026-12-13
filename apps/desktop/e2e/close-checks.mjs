@@ -57,11 +57,11 @@ const economicAnswer = (to, late = false) => ({
 
 /** The list, with a backend that keeps the closes as closes.rs does: a save names the revision it was made from and is refused
  * where the file has moved on, a close of a month that has one must restate its newest, and nothing kept is changed. */
-async function open(lang = "da", start = { revision: 0, closes: [] }, key = null) {
+async function open(lang = "da", start = { revision: 0, closes: [] }, key = null, edits = "read") {
   const pg = await browser.newPage({ viewport: { width: 1440, height: 900 } });
   pg.on("pageerror", (e) => errors.push(String(e)));
   await pg.addInitScript(
-    ([pf, s, a, l, kept, normal, late, fingerprintKey]) => {
+    ([pf, s, a, l, kept, normal, late, fingerprintKey, editsAre]) => {
       localStorage.setItem("omnie.lang", l);
       localStorage.setItem("omnie.place", "projects");
       localStorage.removeItem("omnie.filter");
@@ -84,6 +84,13 @@ async function open(lang = "da", start = { revision: 0, closes: [] }, key = null
         settings: () => s,
         ai_settings: () => a,
         commitments: () => ({ revision: 0, projects: {} }),
+        // The budget edits: none, a file that can't be read, or a read that never answers.
+        budget_edits: () =>
+          editsAre === "unreadable"
+            ? Promise.reject("budget-edits-unreadable")
+            : editsAre === "pending"
+              ? new Promise(() => {})
+              : { edits: [] },
         // One year's file: that year's closes, by their month.
         closes: (args) => ({
           revision: window.__kept.revision,
@@ -110,7 +117,7 @@ async function open(lang = "da", start = { revision: 0, closes: [] }, key = null
         transformCallback: () => 0,
       };
     },
-    [portfolio, settings, ai, lang, start, economicAnswer("2000-01-01"), economicAnswer("2000-01-01", true), key],
+    [portfolio, settings, ai, lang, start, economicAnswer("2000-01-01"), economicAnswer("2000-01-01", true), key, edits],
   );
   await pg.goto(process.argv[2]);
   await pg.locator("table.list-table tbody tr").first().waitFor();
@@ -393,6 +400,34 @@ const start = { revision: 1, closes: [{ ...earlier, madeAt: "2026-12-01T08:00:00
   check(
     "a project not paired with e-conomic has nothing to compare there",
     (await pg.locator(".since-close").getByRole("button", { name: "Sammenlign med e-conomic" }).count()) === 0,
+  );
+  await pg.close();
+}
+
+// What a close reads besides the list (the review of #50): not offered while the budget edits are still being read, and with them
+// unreadable, the figures they go into are kept as missing with why, never with the edits as 0.
+{
+  const pg = await open("da", undefined, null, "pending");
+  await pg.waitForTimeout(500);
+  check(
+    "while the budget edits are still being read, no close is offered",
+    (await pg.getByRole("button", { name: "Afslut måned", exact: true }).count()) === 0,
+  );
+  await pg.close();
+}
+{
+  const pg = await open("da", undefined, null, "unreadable");
+  await pg.getByRole("button", { name: "Afslut måned", exact: true }).click();
+  await dialog(pg).getByRole("button", { name: "Afslut november 2026" }).click();
+  await waitForStatus(pg, "Afslutningen af november 2026 er gemt.");
+  const kept038 = (await pg.evaluate(() => window.__saves))[0]?.close.projects.find((p) => p.key === "plan:038");
+  check(
+    "with the budget edits unreadable, the close keeps the edits, the budget and the forecast as missing with why",
+    kept038?.edited?.missing === "budget-edits-unreadable" &&
+      kept038.budget.missing === "budget-edits-unreadable" &&
+      kept038.expectedCost.missing === "budget-edits-unreadable" &&
+      kept038.revenue.known === "2310000",
+    JSON.stringify(kept038)?.slice(0, 300),
   );
   await pg.close();
 }

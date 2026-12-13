@@ -12,7 +12,7 @@ import {
   AlertDialogTitle,
 } from "../components/ui/alert-dialog.tsx";
 import { errorText } from "../components.tsx";
-import { canFingerprint, closablePeriods, defaultPeriod, makeClose, newestOf } from "../lib/closes.ts";
+import { canFingerprint, closablePeriods, defaultPeriod, makeClose, newestOf, readCode } from "../lib/closes.ts";
 import { api, errorCode, type Portfolio } from "../lib/ipc.ts";
 import { cn } from "../lib/utils.ts";
 import type { Closing } from "./closes.tsx";
@@ -33,6 +33,7 @@ export function CloseMonthDialog({
   lang,
   data,
   closing,
+  editsProblem,
   open,
   setOpen,
   returnTo,
@@ -41,6 +42,8 @@ export function CloseMonthDialog({
   lang: Lang;
   data: Portfolio;
   closing: Closing;
+  /** Why the budget edits couldn't be read, or null: the figures they go into are then kept as missing. */
+  editsProblem: string | null;
   open: boolean;
   setOpen: (open: boolean) => void;
   /** The button that opened it, which the focus goes back to. */
@@ -70,6 +73,7 @@ export function CloseMonthDialog({
         connections: data.connections,
         read: api.economicProject,
         code: errorCode,
+        edits: editsProblem === null ? null : readCode(editsProblem),
         key,
         progress: (done, of) => setRun({ state: "reading", period: chosen, done, count: of }),
       });

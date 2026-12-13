@@ -6,6 +6,7 @@ import { describe, expect, it } from "vitest";
 import {
   addMonths,
   CALCULATION,
+  canClose,
   closablePeriods,
   comparable,
   compare,
@@ -384,6 +385,28 @@ describe("makeClose", () => {
     expect(newestOf(closes, "2026-10")?.id).toBe("k2");
     expect(lastClose(closes)?.id).toBe("k3");
     expect(lastClose([])).toBeNull();
+  });
+});
+
+describe("what a close reads besides the list", () => {
+  // The review of #50: with the budget edits unreadable, or not read yet, a close kept the edits as 0, a missing figure as 0
+  // (FIN-011).
+  it("keeps the figures the budget edits go into as missing, with why, where they can't be read", () => {
+    const s = snapshot(row(plan("500", A, B)), { edits: "budget-edits-unreadable" });
+    for (const f of [s.edited, s.budget, s.expectedCost, s.expectedResult, s.ratio]) {
+      expect(f).toEqual({ missing: "budget-edits-unreadable" });
+    }
+    expect(s.lines).toEqual([]);
+    // The revenue isn't theirs: it is kept.
+    expect(s.revenue).toEqual({ known: "500" });
+  });
+
+  it("isn't offered until the budget edits and the commitments are read, or known not to be readable", () => {
+    expect(canClose({ ready: false, problem: null }, null)).toBe(false);
+    expect(canClose({ ready: true, problem: null }, "commitments-not-read")).toBe(false);
+    expect(canClose({ ready: true, problem: null }, null)).toBe(true);
+    // Unreadable is known: the close keeps those figures as missing.
+    expect(canClose({ ready: false, problem: "budget-edits-unreadable" }, "commitments-unreadable")).toBe(true);
   });
 });
 

@@ -11,7 +11,7 @@ import { Skeleton } from "../components/ui/skeleton.tsx";
 import { Amount, BudgetBar, ExportButton, fromSources, Kpi, StatusBadge, TAG, usedPercent } from "../components.tsx";
 import { Icon, type IconName } from "../icons.tsx";
 import { adjustedCount } from "../lib/adjust.ts";
-import { closedByKey, lastClose, worsened } from "../lib/closes.ts";
+import { canClose, closedByKey, lastClose, worsened } from "../lib/closes.ts";
 import { expectedLoss } from "../lib/forecast.ts";
 import { capabilities, type Figure, type FileCode, type Portfolio, type ProjectRow, type Status, type Totals } from "../lib/ipc.ts";
 import { followLens } from "../lib/lens.ts";
@@ -22,8 +22,10 @@ import { recall, remember } from "../lib/remember.ts";
 import { nextSort, parseSort, type Sort, type SortKey, scaled, sortRows } from "../lib/sort.ts";
 import { awaitsSignature, portfolioUnsignedNote } from "../lib/unsigned.ts";
 import { cn } from "../lib/utils.ts";
+import type { BudgetEditing } from "./budget-edit.tsx";
 import { OtherProjectNote } from "./budget-edit.tsx";
 import type { Closing } from "./closes.tsx";
+import type { Committing } from "./commitments.tsx";
 import { exportPhaseOf, PhaseText, type Phasing, phaseFilterLabel } from "./phase.tsx";
 import { retryable } from "./retryable.ts";
 import type { Section } from "./settings.tsx";
@@ -320,6 +322,8 @@ export function ProjectsView({
   returning = false,
   phasing,
   closing,
+  editing,
+  committing,
 }: {
   t: DesktopUi;
   lang: Lang;
@@ -336,6 +340,9 @@ export function ProjectsView({
   /** The monthly closes (views/closes.tsx): one is made here, and a project whose expected contribution is worse than at the
    * last one says so. */
   closing: Closing;
+  /** The budget edits and the commitments, which a close reads: it isn't offered while either is still being read. */
+  editing: Pick<BudgetEditing, "ready" | "problem">;
+  committing: Pick<Committing, "unknown">;
 }) {
   const [query, setShownQuery] = useState(() => kept.query);
   const setQuery = (q: string) => {
@@ -374,7 +381,8 @@ export function ProjectsView({
   const [closeOpen, setCloseOpen] = useState(false);
   const [closeAsked, setCloseAsked] = useState(false);
   const closeButton = useRef<HTMLButtonElement>(null);
-  const closeOffered = loaded.data !== null && capabilities.editing && closing.ready && closing.problem === null;
+  const closeOffered =
+    loaded.data !== null && capabilities.editing && closing.ready && closing.problem === null && canClose(editing, committing.unknown);
   // The tab row fades at its right edge only when there is more of it to scroll to: a fade over a row that fits
   // would half-hide its last tab's count for nothing (the review of #48).
   const [tabsOverflow, setTabsOverflow] = useState(false);
@@ -620,6 +628,7 @@ export function ProjectsView({
                 lang={lang}
                 data={loaded.data}
                 closing={closing}
+                editsProblem={editing.problem}
                 open={closeOpen}
                 setOpen={setCloseOpen}
                 returnTo={closeButton}

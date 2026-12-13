@@ -447,6 +447,8 @@ export function App() {
                   returning={returning}
                   phasing={phasing}
                   closing={closing}
+                  editing={editing}
+                  committing={committing}
                 />
               )}
               <Landed shown={shown} />
