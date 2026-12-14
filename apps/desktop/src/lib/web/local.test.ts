@@ -75,7 +75,7 @@ function setup(
     crew_save: (f, c) => answer("crew_save", f, c),
     commitments: (f) => answer("commitments", f),
     commitments_save: (f, c) => answer("commitments_save", f, c),
-    closes: (f) => answer("closes", f),
+    closes: (f, p) => answer("closes", f, p),
     closes_save: (f, c, n) => answer("closes_save", f, c, n),
     closes_key: (f) => answer("closes_key", f),
     closes_key_create: (f, c) => answer("closes_key_create", f, c),

@@ -306,6 +306,16 @@ pub fn parse(text: &str) -> Result<Closes, ClosesError> {
     Ok(all)
 }
 
+/// A month's file as its text holds it: [`parse`], and every close in it of `period`, the month its name says
+/// (`closes-2026-11.json`); one holding another month's closes is [`ClosesError::Unreadable`], left as it is.
+pub fn parse_month(text: &str, period: &str) -> Result<Closes, ClosesError> {
+    let all = parse(text)?;
+    if all.closes.iter().any(|c| c.period != period) {
+        return Err(ClosesError::Unreadable);
+    }
+    Ok(all)
+}
+
 /// The text of the file to write, whole and compact: refused, with nothing to write, if a rule is broken or the file would
 /// be larger than [`parse`] reads, so what is saved can always be read.
 pub fn serialize(all: &Closes) -> Result<String, ClosesError> {
@@ -690,6 +700,19 @@ mod tests {
         assert_eq!(file_name("2026-11").as_deref(), Some("closes-2026-11.json"));
         assert_eq!(file_name("1999-12"), None);
         assert_eq!(file_name("../x"), None);
+    }
+
+    /// The third review of #50: a month's file holds the closes of the month its name says, and one holding another's is read as
+    /// unreadable (left as it is), never as that month's.
+    #[test]
+    fn a_months_file_holds_the_closes_of_the_month_its_name_says() {
+        let text = serialize(&save(Closes::default(), request(close("k1", "2026-11", None), 0), NOW).unwrap()).unwrap();
+        assert!(parse_month(&text, "2026-11").is_ok());
+        assert_eq!(parse_month(&text, "2026-12"), Err(ClosesError::Unreadable));
+        assert_eq!(
+            parse_month(r#"{"revision":0,"closes":[]}"#, "2026-12"),
+            Ok(Closes::default())
+        );
     }
 
     #[test]

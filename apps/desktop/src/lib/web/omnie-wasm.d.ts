@@ -18,7 +18,7 @@ declare module "#omnie-wasm" {
   export function crew_save(file: string | undefined, plan: string): string;
   export function commitments(file: string | undefined): string;
   export function commitments_save(file: string | undefined, save: string): string;
-  export function closes(file: string | undefined): string;
+  export function closes(file: string | undefined, period: string): string;
   export function closes_save(file: string | undefined, save: string, now: bigint): string;
   export function closes_key(file: string | undefined): string;
   export function closes_key_create(file: string | undefined, offered: string): string;

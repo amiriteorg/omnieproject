@@ -45,6 +45,8 @@ fn commitments_save(project: &str, amount: &str, base: u64) -> String {
 }
 
 const CLOSED_PROJECT: &str = r#"{"key":"plan:036","number":"036","expectedCost":{"missing":"economic-figure"},"expectedResult":{"missing":"economic-figure"},"ratio":{"missing":"economic-figure"},"budget":{"known":"1520000"},"edited":{"known":"0"},"revenue":{"known":"1840000"},"ordered":{"known":"48000.5"},"lines":[["5c1b2f3a4d6e7f80","201628"]],"onOrder":[{"line":"5c1b2f3a4d6e7f80","amount":"48000.5"}],"economic":{"fingerprint":{"scheme":"hmac-sha256/1","key":"a1b2c3d4e5f60718","mac":"9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08","count":6}}}"#;
+/// The month the read cases' file is named for.
+const NOVEMBER: &str = "2026-11";
 const KEY_FILE: &str =
     r#"{"id":"a1b2c3d4e5f60718","key":"1111111111111111111111111111111111111111111111111111111111111111"}"#;
 const KEY_OFFERED: &str =
@@ -404,21 +406,34 @@ pub fn cases() -> Vec<Case> {
             NOW,
         ),
         // The monthly closes.
-        case("closes: no file", "closes", None, None, NOW),
-        case("closes: a file", "closes", Some(&closes_file()), None, NOW),
-        case("closes: broken file", "closes", Some("{\"revision\": 1,"), None, NOW),
+        case("closes: no file", "closes", None, Some(NOVEMBER), NOW),
+        case("closes: a file", "closes", Some(&closes_file()), Some(NOVEMBER), NOW),
+        case(
+            "closes: a file holding another month's closes than its name says",
+            "closes",
+            Some(&closes_file()),
+            Some("2026-12"),
+            NOW,
+        ),
+        case(
+            "closes: broken file",
+            "closes",
+            Some("{\"revision\": 1,"),
+            Some(NOVEMBER),
+            NOW,
+        ),
         case(
             "closes: an amount that isn't one",
             "closes",
             Some(&closes_file().replace("1520000", "1.520.000")),
-            None,
+            Some(NOVEMBER),
             NOW,
         ),
         case(
             "closes: a close whose restatement is broken",
             "closes",
             Some(&closes_file().replacen(r#""restates":null"#, r#""restates":"k9""#, 1)),
-            None,
+            Some(NOVEMBER),
             NOW,
         ),
         case(
@@ -485,7 +500,7 @@ pub fn cases() -> Vec<Case> {
                 r#""sha256":"#,
                 1,
             )),
-            None,
+            Some(NOVEMBER),
             NOW,
         ),
         case(
@@ -639,7 +654,15 @@ pub fn expected(case: &Case) -> Value {
         "closes" | "closes_save" => {
             let current = match file {
                 None => closes::Closes::default(),
-                Some(t) => closes::parse(t).map_err(|e| e.code().to_owned())?,
+                // A read names the month its file is for; a save, its close's.
+                Some(t) => {
+                    let period = if case.call == "closes" {
+                        case.change.clone().unwrap_or_default()
+                    } else {
+                        parsed::<closes::SaveClose>(case.change.as_ref())?.close.period
+                    };
+                    closes::parse_month(t, &period).map_err(|e| e.code().to_owned())?
+                }
             };
             if case.call == "closes" {
                 return done(None, value(&current));

@@ -42,8 +42,9 @@ fn now() -> u64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs())
 }
 
-/// The saved closes; none (revision 0) when there is no file yet. A file larger than the limit is never read.
-pub(crate) fn load(path: &Path) -> Result<Closes, ClosesError> {
+/// A month's saved closes, its file at `path`; none (revision 0) when there is no file yet. A file larger than the limit is never
+/// read, nor one holding another month's closes than `period`, which its name says.
+pub(crate) fn load(path: &Path, period: &str) -> Result<Closes, ClosesError> {
     let size = match fs::metadata(path) {
         Ok(meta) => meta.len(),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Closes::default()),
@@ -53,7 +54,7 @@ pub(crate) fn load(path: &Path) -> Result<Closes, ClosesError> {
         return Err(ClosesError::Unreadable);
     }
     let text = fs::read_to_string(path).map_err(|_| ClosesError::Unreadable)?;
-    parse(&text)
+    parse_month(&text, period)
 }
 
 /// Writes `next` in place of the file `current` was read from, whole or not at all: only where it keeps every close of
@@ -77,7 +78,7 @@ pub(crate) fn commit(path: &Path, current: &Closes, next: &Closes) -> Result<(),
 /// caller holds. Not over a file that can't be read (it may hold closes the person would lose), and not from a revision
 /// older than the file's.
 pub(crate) fn save_at(path: &Path, request: SaveClose, now: u64) -> Result<Closes, ClosesError> {
-    let current = load(path)?;
+    let current = load(path, &request.close.period)?;
     let next = save(current.clone(), request, now)?;
     commit(path, &current, &next)?;
     Ok(next)
@@ -319,7 +320,7 @@ pub(crate) async fn closes_key_create(
 pub(crate) async fn closes(state: State<'_, AppState>, period: String) -> Result<Closes, String> {
     let _held = state.closes_lock.lock().await;
     closes_path(&state.closes_dir, &period)
-        .and_then(|path| load(&path))
+        .and_then(|path| load(&path, &period))
         .map_err(|e| e.code().to_owned())
 }
 
@@ -574,16 +575,16 @@ mod tests {
     #[test]
     fn no_file_is_none_and_a_close_reads_back() {
         let path = scratch("roundtrip");
-        assert_eq!(load(&path), Ok(Closes::default()));
+        assert_eq!(load(&path, "2026-11"), Ok(Closes::default()));
         let saved = save_at(&path, request("k1", "2026-11", None, 0), NOW).unwrap();
         assert_eq!(saved.revision, 1);
         assert_eq!(saved.closes[0].made_at, "2026-12-13T10:40:12Z");
-        assert_eq!(load(&path), Ok(saved.clone()));
+        assert_eq!(load(&path, "2026-11"), Ok(saved.clone()));
         // A restatement, from the revision just read: both kept, the first as it was.
         let both = save_at(&path, request("k2", "2026-11", Some("k1"), 1), NOW).unwrap();
         assert_eq!(both.revision, 2);
         assert_eq!(both.closes[0], saved.closes[0]);
-        assert_eq!(load(&path), Ok(both));
+        assert_eq!(load(&path, "2026-11"), Ok(both));
         assert!(!path.with_extension("json.tmp").exists());
         fs::remove_dir_all(path.parent().unwrap()).unwrap();
     }
@@ -659,7 +660,7 @@ mod tests {
         ] {
             let path = scratch(case);
             fs::write(&path, text).unwrap();
-            assert_eq!(load(&path), Err(ClosesError::Unreadable), "{case}");
+            assert_eq!(load(&path, "2026-11"), Err(ClosesError::Unreadable), "{case}");
             // Nor saved over: the file may hold closes the person would lose.
             assert_eq!(
                 save_at(&path, request("k1", "2026-11", None, 1), NOW),
@@ -676,7 +677,7 @@ mod tests {
         let path = scratch("large");
         let f = fs::File::create(&path).unwrap();
         f.set_len(MAX_BYTES + 1).unwrap();
-        assert_eq!(load(&path), Err(ClosesError::Unreadable));
+        assert_eq!(load(&path, "2026-11"), Err(ClosesError::Unreadable));
         fs::remove_dir_all(path.parent().unwrap()).unwrap();
     }
 

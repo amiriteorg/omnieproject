@@ -180,15 +180,15 @@ pub fn commitments_save_json(file: Option<&str>, save_json: &str) -> String {
 
 // ---- the monthly closes
 
-fn current_closes(file: Option<&str>) -> Result<closes::Closes, &'static str> {
+fn current_closes(file: Option<&str>, period: &str) -> Result<closes::Closes, &'static str> {
     file.map_or(Ok(closes::Closes::default()), |text| {
-        closes::parse(text).map_err(closes::ClosesError::code)
+        closes::parse_month(text, period).map_err(closes::ClosesError::code)
     })
 }
 
-/// `closes`: every close in the file, with its revision.
-pub fn closes_json(file: Option<&str>) -> String {
-    reply(current_closes(file).map(|answer| Done { file: None, answer }))
+/// `closes`: every close in a month's file (`period`, the month its name says), with its revision.
+pub fn closes_json(file: Option<&str>, period: &str) -> String {
+    reply(current_closes(file, period).map(|answer| Done { file: None, answer }))
 }
 
 /// `closes_save`: `save_json` is `{"close", "base"}`, the desktop's arguments by name; `now` is seconds since 1970, the
@@ -196,8 +196,8 @@ pub fn closes_json(file: Option<&str>) -> String {
 /// (`closes-changed`), and never a file that changes or drops a close kept (`closes-immutable`).
 pub fn closes_save_json(file: Option<&str>, save_json: &str, now: u64) -> String {
     reply((|| {
-        let current = current_closes(file)?;
         let request: closes::SaveClose = change(save_json)?;
+        let current = current_closes(file, &request.close.period)?;
         let next = closes::save(current.clone(), request, now).map_err(closes::ClosesError::code)?;
         closes::follows(&current, &next).map_err(closes::ClosesError::code)?;
         let text = closes::serialize(&next).map_err(closes::ClosesError::code)?;
@@ -306,8 +306,8 @@ mod bindings {
 
     /// The monthly closes in the file's text (`undefined` for no file yet).
     #[wasm_bindgen]
-    pub fn closes(file: Option<String>) -> String {
-        super::closes_json(file.as_deref())
+    pub fn closes(file: Option<String>, period: &str) -> String {
+        super::closes_json(file.as_deref(), period)
     }
 
     /// Adds a close, made from the file's revision `base`, stamped `now` (seconds since 1970; a BigInt in JavaScript).

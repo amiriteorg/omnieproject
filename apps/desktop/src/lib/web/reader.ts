@@ -26,7 +26,7 @@ export interface RecordsGlue {
   crew_save(file: string | undefined, plan: string): string;
   commitments(file: string | undefined): string;
   commitments_save(file: string | undefined, save: string): string;
-  closes(file: string | undefined): string;
+  closes(file: string | undefined, period: string): string;
   closes_save(file: string | undefined, save: string, now: bigint): string;
   closes_key(file: string | undefined): string;
   closes_key_create(file: string | undefined, offered: string): string;

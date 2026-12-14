@@ -123,7 +123,12 @@ const COMMANDS: Readonly<
       return (g) => g.commitments_save(file, save);
     },
   },
-  closes: { kind: CLOSES, fileOf: (args) => named(closesFile(args.period)), run: (file) => (g) => g.closes(file) },
+  // The month the file is named for: the rules read it as unreadable where it holds another month's closes.
+  closes: {
+    kind: CLOSES,
+    fileOf: (args) => named(closesFile(args.period)),
+    run: (file, args) => (g) => g.closes(file, String(args.period)),
+  },
   closes_key: { kind: CLOSES_KEY, run: (file) => (g) => g.closes_key(file) },
   closes_key_create: {
     kind: CLOSES_KEY,

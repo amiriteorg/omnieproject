@@ -17,7 +17,8 @@ records (below):
 `commitments`, `commitments_save`, `closes` and `closes_save` (`src/local.rs`) are the desktop's rules for budget edits,
 phases, the crew plan, the commitments and the monthly closes, which are `crates/omnie-local`'s.
 Each takes the file's current text (`undefined` when there is no file yet), the change as the JSON the desktop's command
-takes its arguments as, and, for `budget_edit_set`, `phase_set` and `closes_save`, `now`: seconds since 1970 as a BigInt, which the
+takes its arguments as, `closes` also takes the month its file is named for (a file holding another month's closes is unreadable), and, for
+`budget_edit_set`, `phase_set` and `closes_save`, `now`: seconds since 1970 as a BigInt, which the
 page reads from its own clock (`Math.floor(Date.now() / 1000)`). The module reads no clock and no file.
 
 They answer `{"ok": {"file": "<the text to write>", "answer": <what the desktop's command answers>}}` (a read has no
