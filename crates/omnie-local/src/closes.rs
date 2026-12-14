@@ -152,12 +152,12 @@ pub enum Economic {
 /// figures (ADR-0002 decision 6); without the key, which is kept apart from the closes, it can't.
 pub const SCHEME: &str = "hmac-sha256/1";
 
-/// A fingerprint: the scheme, which key (its id, never the key), the MAC in lowercase hex, and how many values went in.
+/// A fingerprint: the scheme, which key (its id, never the key: `keyId`), the MAC in lowercase hex, and how many values went in.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Fingerprint {
     pub scheme: String,
-    pub key: String,
+    pub key_id: String,
     pub mac: String,
     pub count: u64,
 }
@@ -165,7 +165,7 @@ pub struct Fingerprint {
 impl Fingerprint {
     /// Made with [`SCHEME`], under a key id, with a MAC: every fingerprint a close keeps.
     pub fn is_keyed(&self) -> bool {
-        self.scheme == SCHEME && is_key_id(&self.key) && is_sha256(&self.mac)
+        self.scheme == SCHEME && is_key_id(&self.key_id) && is_sha256(&self.mac)
     }
 }
 
@@ -623,7 +623,7 @@ mod tests {
     fn keyed(count: u64) -> Fingerprint {
         Fingerprint {
             scheme: SCHEME.into(),
-            key: "a1b2c3d4e5f60718".into(),
+            key_id: "a1b2c3d4e5f60718".into(),
             mac: "a".repeat(64),
             count,
         }
@@ -860,7 +860,7 @@ mod tests {
                 "a key id that isn't one",
                 with(&|c| {
                     let mut f = keyed(1);
-                    f.key = "A1B2".into();
+                    f.key_id = "A1B2".into();
                     c.projects[0].economic = Some(Economic::Fingerprint(f));
                 }),
             ),
@@ -964,7 +964,7 @@ mod tests {
     fn a_plain_fingerprint_is_not_a_fingerprint() {
         let text = serialize(&save(Closes::default(), request(close("k1", "2026-11", None), 0), NOW).unwrap()).unwrap();
         let plain = text.replacen(
-            r#""scheme":"hmac-sha256/1","key":"a1b2c3d4e5f60718","mac":"#,
+            r#""scheme":"hmac-sha256/1","keyId":"a1b2c3d4e5f60718","mac":"#,
             r#""sha256":"#,
             1,
         );
@@ -972,12 +972,25 @@ mod tests {
         assert_eq!(parse(&plain), Err(ClosesError::Unreadable));
     }
 
+    /// The v0.18.0 gate: a fingerprint's key id stored as "key" read to gitleaks as an API key. It is stored as "keyId", and a
+    /// fingerprint has no field named "key".
+    #[test]
+    fn a_fingerprints_key_id_is_stored_as_key_id() {
+        let stored = serde_json::to_value(keyed(7)).unwrap();
+        assert_eq!(
+            stored.get("keyId").and_then(|v| v.as_str()),
+            Some("a1b2c3d4e5f60718"),
+            "{stored}"
+        );
+        assert!(stored.get("key").is_none(), "no field named key: {stored}");
+    }
+
     #[test]
     fn a_fingerprint_says_its_scheme_and_its_keys_id_never_the_key() {
         let keyed_text =
             serialize(&save(Closes::default(), request(close("k1", "2026-11", None), 0), NOW).unwrap()).unwrap();
         assert!(
-            keyed_text.contains(r#""fingerprint":{"scheme":"hmac-sha256/1","key":"a1b2c3d4e5f60718","mac":""#),
+            keyed_text.contains(r#""fingerprint":{"scheme":"hmac-sha256/1","keyId":"a1b2c3d4e5f60718","mac":""#),
             "{keyed_text}"
         );
     }

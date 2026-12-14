@@ -44,7 +44,7 @@ fn commitments_save(project: &str, amount: &str, base: u64) -> String {
     )
 }
 
-const CLOSED_PROJECT: &str = r#"{"key":"plan:036","number":"036","expectedCost":{"missing":"economic-figure"},"expectedResult":{"missing":"economic-figure"},"ratio":{"missing":"economic-figure"},"budget":{"known":"1520000"},"edited":{"known":"0"},"revenue":{"known":"1840000"},"ordered":{"known":"48000.5"},"lines":[["5c1b2f3a4d6e7f80","201628"]],"onOrder":[{"line":"5c1b2f3a4d6e7f80","amount":"48000.5"}],"economic":{"fingerprint":{"scheme":"hmac-sha256/1","key":"a1b2c3d4e5f60718","mac":"9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08","count":6}}}"#;
+const CLOSED_PROJECT: &str = r#"{"key":"plan:036","number":"036","expectedCost":{"missing":"economic-figure"},"expectedResult":{"missing":"economic-figure"},"ratio":{"missing":"economic-figure"},"budget":{"known":"1520000"},"edited":{"known":"0"},"revenue":{"known":"1840000"},"ordered":{"known":"48000.5"},"lines":[["5c1b2f3a4d6e7f80","201628"]],"onOrder":[{"line":"5c1b2f3a4d6e7f80","amount":"48000.5"}],"economic":{"fingerprint":{"scheme":"hmac-sha256/1","keyId":"a1b2c3d4e5f60718","mac":"9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08","count":6}}}"#;
 /// The month the read cases' file is named for.
 const NOVEMBER: &str = "2026-11";
 const KEY_FILE: &str =
@@ -496,7 +496,7 @@ pub fn cases() -> Vec<Case> {
             "closes: a file with a fingerprint that isn't keyed",
             "closes",
             Some(&closes_file().replacen(
-                r#""scheme":"hmac-sha256/1","key":"a1b2c3d4e5f60718","mac":"#,
+                r#""scheme":"hmac-sha256/1","keyId":"a1b2c3d4e5f60718","mac":"#,
                 r#""sha256":"#,
                 1,
             )),
@@ -508,7 +508,7 @@ pub fn cases() -> Vec<Case> {
             "closes_save",
             None,
             Some(&closes_save("k1", "2026-11", None, 0).replace(
-                r#""scheme":"hmac-sha256/1","key":"a1b2c3d4e5f60718","mac":"#,
+                r#""scheme":"hmac-sha256/1","keyId":"a1b2c3d4e5f60718","mac":"#,
                 r#""sha256":"#,
             )),
             NOW,

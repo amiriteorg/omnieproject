@@ -320,13 +320,13 @@ export async function fingerprint(
   const mac = await hmacSha256(key, fingerprintText(period, read.currency, got.values, version));
   return mac === null
     ? { notRead: "economic-not-hashed" }
-    : { fingerprint: { scheme: SCHEME, key: key.id, mac, count: got.values.length } };
+    : { fingerprint: { scheme: SCHEME, keyId: key.id, mac, count: got.values.length } };
 }
 
 /** Whether a fingerprint kept can be set against one made now: only one made with this scheme under the key this computer has.
  * One made under a key that isn't here (a new computer, a cleared keychain) can't: never "changed". */
 export const comparable = (kept: Fingerprint, key: FingerprintKey | null): boolean =>
-  kept.scheme === SCHEME && key !== null && kept.key === key.id;
+  kept.scheme === SCHEME && key !== null && kept.keyId === key.id;
 
 /** A recheck's result where it was made against this close (`close`, its id), else none: a result made before another tab added a
  * restatement is never said of the new close (the review of #50). */
@@ -335,7 +335,7 @@ export const resultFor = <T extends { readonly close: string }>(made: T | null, 
 
 /** Whether the figures read now are the ones the close fingerprinted, for a fingerprint that is `comparable`. */
 export const sameFingerprint = (kept: Fingerprint, now: Fingerprint): boolean =>
-  now.scheme === kept.scheme && now.key === kept.key && now.mac === kept.mac && now.count === kept.count;
+  now.scheme === kept.scheme && now.keyId === kept.keyId && now.mac === kept.mac && now.count === kept.count;
 
 /** Whether a close can be made now: once what it reads besides the list is read, or known not to be readable (then those figures
  * are kept as missing, with why): the budget edits, and the commitments (their `unknown`). Never while one is still being read,
