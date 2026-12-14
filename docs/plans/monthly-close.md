@@ -126,7 +126,8 @@ the closes:
     a failed write too) and linked to `closes.key`, which fails where one is already there, and then that one is read and used.
     On a filesystem without hard links (FAT, exFAT, some network shares) `closes.key` is made new where none is (`create_new`,
     0600), written and synced; another copy reading it half-written finds it unreadable, a refusal, never a reason for a
-    second key.
+    second key. A crash part way leaves it unreadable for good; nothing deletes it, and the desktop's words say it is
+    closes.key in the settings folder and that a half-written one was never used and can be moved aside for a new one.
   - **The keychain** has no "only where none is": both copies may keep their key, and the last write stays. Each reads the key
     back after keeping it and uses what is stored, so in nearly every case both use the one that stayed. In the narrow case
     where one copy makes a close before the other's key lands, that close's fingerprints were made with a key that is no
@@ -184,6 +185,8 @@ Like the commitments and the crew plan, on this computer only:
   - one that would change or drop a close kept is refused (`closes-immutable`);
   - a restatement must name the newest close of its month (`close-not-newest`).
 - **A corrupt file** is left untouched, and a banner names it (`closes-2026-10.json`). The other months are still used: one
-  file that can't be read hides no other.
+  file that can't be read hides no other. Where a month later than the close compared against can't be read, the comparison
+  and the list's note say so ("Afslutningen af november 2026 kan ikke læses, så der sammenlignes med oktober 2026"). A month
+  whose file can't be read is refused in the close dialog at once, naming the file, before anything is read from e-conomic.
 - **Never sent anywhere:** not to an AI or MCP, e-conomic, Omnie Connect or the portal. Tests hold that no other module, in
   Rust or the webview, names the closes, their files, their key or the app state's fields that hold them.
