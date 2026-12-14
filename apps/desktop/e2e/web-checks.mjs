@@ -2321,12 +2321,12 @@ async function child(url, fixtures) {
     await page.getByRole("button", { name: "Indstillinger" }).first().click();
     await page.getByRole("button", { name: "Generelt" }).first().click();
     await page.getByLabel("Ryd mine filer i denne browser", { exact: false }).check();
-    // Log ud goes to the portal's sign-in (here this origin's /): a navigation these checks start.
+    // Log ud goes to the portal's sign-in (here this origin's /): a navigation these checks start. The page is at that URL
+    // already, so waiting for the URL would return at once, in the document being left; what is waited for is the new
+    // document's load, and then that it is the sign-in.
     leaving.get(page)();
-    await Promise.all([
-      page.waitForURL(url, { timeout: 15_000 }).catch(() => undefined),
-      page.getByRole("button", { name: "Log ud" }).click(),
-    ]);
+    await Promise.all([page.waitForEvent("load", { timeout: 15_000 }), page.getByRole("button", { name: "Log ud" }).click()]);
+    await page.waitForURL(url, { timeout: 15_000 });
     await settle();
     const after = await filesUnder([org, "u1"]);
     check(
