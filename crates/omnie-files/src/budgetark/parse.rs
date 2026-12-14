@@ -912,6 +912,7 @@ pub fn parse_budgetark(sheet: &Sheet, options: &ParseOptions) -> Result<Budgetar
 
     let mut contract: Option<Line> = None;
     let mut revenue_total: Option<Line> = None;
+    let mut revenue_totals_also: Vec<Line> = Vec::new();
     let mut cost_total: Option<Line> = None;
     let mut hours: Option<Line> = None;
     let mut rate: Option<Line> = None;
@@ -983,6 +984,7 @@ pub fn parse_budgetark(sheet: &Sheet, options: &ParseOptions) -> Result<Budgetar
                         Some(l.cell.clone()),
                         &[("label", label.clone())],
                     ));
+                    revenue_totals_also.push(l);
                 } else if key.starts_with("indtægter i alt") {
                     revenue_total = Some(l);
                     section = Section::Costs;
@@ -1024,6 +1026,7 @@ pub fn parse_budgetark(sheet: &Sheet, options: &ParseOptions) -> Result<Budgetar
                 Some(l.cell.clone()),
                 &[("label", label.clone())],
             ));
+            revenue_totals_also.push(l.clone());
         }
         let group = if after_external_total {
             GroupKey::Other
@@ -1339,6 +1342,7 @@ pub fn parse_budgetark(sheet: &Sheet, options: &ParseOptions) -> Result<Budgetar
             })
             .collect(),
         revenue_total: strip(&revenue_total),
+        revenue_totals_also: revenue_totals_also.iter().map(strip).collect(),
         categories: categories
             .iter()
             .map(|c| Category {

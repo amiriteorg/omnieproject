@@ -315,6 +315,8 @@ describe("sheets as they come in", () => {
     expect(p.revenueTotal.cell).toBe(`B${rowOf(sheet, "Indtægter i alt") + 1}`);
     expect(p.changes.map((c) => c.label)).toContain(label);
     expect(p.exceptions.find((e) => e.code === "extra-revenue-total")?.cell).toBe(`B${rowOf(sheet, "Indtægter i alt ekskl. tillæg") + 1}`);
+    // The other total row is kept, so whether the two agree in Indt. til dato and the months can be told.
+    expect(p.revenueTotalsAlso?.map((l) => l.label)).toEqual(["Indtægter i alt ekskl. tillæg"]);
   });
 
   // The markers the look stops at, each on its own: a sheet with no Eksterne omkostninger heading has the hours.
@@ -337,6 +339,7 @@ describe("sheets as they come in", () => {
     expect(p.revenueTotal.cell).toBe("B5");
     expect(p.changes).toEqual([]);
     expect(p.exceptions.filter((e) => e.code === "ambiguous-revenue-total").map((e) => e.cell)).toEqual(["B8"]);
+    expect(p.revenueTotalsAlso?.map((l) => [l.label, l.toDate])).toEqual([["Indtægter i alt inkl. moms", "625"]]);
   });
 
   it("refuses a figure cell that holds an error or text, but only notes #DIV/0! in the hourly rate", () => {

@@ -182,6 +182,17 @@ fn total_ambiguous(project: &BudgetarkProject) -> bool {
         .any(|e| e.code == ExceptionCode::AmbiguousRevenueTotal)
 }
 
+/// Whether another row read as Indtægter i alt differs from the one taken as the total in what the revenue to date rests on
+/// (Indt. til dato, Før opstart, a month): then which is right can't be told, and Indt. til dato, Før opstart's and the
+/// months' revenue are unknown, never one row's chosen silently. Rows that agree leave them known (the third review of
+/// #57).
+fn totals_differ_to_date(project: &BudgetarkProject) -> bool {
+    let total = &project.revenue_total;
+    project.revenue_totals_also.iter().any(|other| {
+        other.to_date != total.to_date || other.before_start != total.before_start || other.months != total.months
+    })
+}
+
 /// How Budget PROJEKT's revenue lines, the contract's and every change order's, stand against Indtægter i alt's own, as
 /// [`column_check`] reads a column: `None` where no line has a figure in it.
 fn project_reconciliation(bad: &BadCells, project: &BudgetarkProject) -> Option<Reconciliation> {
@@ -277,9 +288,11 @@ fn change_orders(project: &BudgetarkProject) -> ChangeOrders {
 /// the total's: so a change order shown as Budget PROJEKT plus Budget reg. is checked in those columns, where the sheet
 /// counts it. A column with no figure on any of those lines isn't in use, and checks nothing. One in use that can't be
 /// checked (the total blank, or a cell that isn't a figure) leaves the sheet unreconciled, never taken as adding up.
-/// Solgt keeps its own check ([`revenue_mismatch`]).
+/// So does a total that is ambiguous: a row among the costs read as Indtægter i alt too ([`total_ambiguous`]), or another
+/// such row that differs from the total in Indt. til dato, Før opstart or a month ([`totals_differ_to_date`]); then
+/// which row is the total can't be told. Solgt keeps its own checks ([`revenue_mismatch`], [`project_reconciliation`]).
 fn reconcile(bad: &BadCells, project: &BudgetarkProject) -> Reconciliation {
-    if total_ambiguous(project) {
+    if total_ambiguous(project) || totals_differ_to_date(project) {
         return Reconciliation::AmbiguousTotal;
     }
     let lines: Vec<&Line> = std::iter::once(&project.contract)
@@ -431,8 +444,11 @@ pub fn to_plan(file: &str, project: &BudgetarkProject) -> Plan {
     let (cost_budget, cost_budget_unknown) = with_why(revised_value(&bad, project, costs));
     let (cost_to_date, cost_to_date_unknown) = with_why(bad.value(costs, costs.to_date.as_ref(), to_date));
     let invoiced = &project.revenue_total;
-    let (invoiced_to_date, invoiced_to_date_unknown) =
-        with_why(bad.value(invoiced, invoiced.to_date.as_ref(), to_date));
+    let (invoiced_to_date, invoiced_to_date_unknown) = if totals_differ_to_date(project) {
+        (None, Unknown::Unreadable)
+    } else {
+        with_why(bad.value(invoiced, invoiced.to_date.as_ref(), to_date))
+    };
     // Budget PROJEKT's lines that don't add up to the sheet's total leave revenue or cost unknown; said first, as
     // they are why a headline figure is a dash.
     let mismatches: Vec<PlanProblem> = [
@@ -792,9 +808,12 @@ fn finances(project: &BudgetarkProject) -> Finances {
     }
 
     let (costs, revenue) = (&project.cost_total, &project.revenue_total);
+    // Revenue in a month, or before the start, is unknown where another row read as Indtægter i alt differs there.
+    let revenue_known = !totals_differ_to_date(project);
     let in_month = |line: &Line, i: usize, cell: &str| {
         bad.value(line, line.months.get(i).and_then(Option::as_ref), Some(column(cell)))
     };
+    let revenue_in = |value: SheetValue| if revenue_known { value } else { SheetValue::Error };
     let month_figures: Vec<MonthFigures> = project
         .months
         .iter()
@@ -802,12 +821,12 @@ fn finances(project: &BudgetarkProject) -> Finances {
         .enumerate()
         .map(|(i, m)| MonthFigures {
             cost: in_month(costs, i, &m.cell),
-            revenue: in_month(revenue, i, &m.cell),
+            revenue: revenue_in(in_month(revenue, i, &m.cell)),
         })
         .collect();
     let before_start = MonthFigures {
         cost: bad.value(costs, costs.before_start.as_ref(), before_col),
-        revenue: bad.value(revenue, revenue.before_start.as_ref(), before_col),
+        revenue: revenue_in(bad.value(revenue, revenue.before_start.as_ref(), before_col)),
     };
     let running = MonthFigures::running(before_start, &month_figures);
     let months = project
@@ -1603,6 +1622,11 @@ mod tests {
             assert_eq!(labels, [label], "{label}: a change order, not a cost");
             let plan = to_plan("x.xlsx", &project);
             assert_eq!(plan.revenue.map(|a| a.to_string()).as_deref(), Some("1060"), "{label}");
+            assert_eq!(
+                plan.invoiced_to_date.map(|a| a.to_string()).as_deref(),
+                Some("500"),
+                "{label}: the two total rows agree in Indt. til dato"
+            );
             assert!(
                 plan.problems
                     .iter()
@@ -1633,6 +1657,11 @@ mod tests {
                 (None, Unknown::Unreadable),
                 "{marker}"
             );
+            assert_eq!(
+                (plan.invoiced_to_date, plan.invoiced_to_date_unknown),
+                (None, Unknown::Unreadable),
+                "{marker}: Indt. til dato, 500 or 625, can't be told"
+            );
             let ambiguous = plan.problems.iter().find(|p| p.code == "ambiguous-revenue-total");
             assert_eq!(
                 ambiguous.map(|p| (p.cell.as_deref(), p.params.get("label").map(String::as_str))),
@@ -1645,6 +1674,137 @@ mod tests {
                 Some(Reconciliation::AmbiguousTotal)
             );
         }
+    }
+
+    // The third review of #57: Indt. til dato, Før opstart and the month revenue are read from the row taken as the total.
+    // Where another row reads as Indtægter i alt too and its figures there differ, which is right can't be told: they are
+    // unknown, never one chosen silently. Rows that agree leave them known.
+    fn invoiced(sheet: &Sheet) -> (Option<String>, Unknown) {
+        let plan = to_plan("x.xlsx", &parse_budgetark(sheet, &ParseOptions::default()).unwrap());
+        (
+            plan.invoiced_to_date.map(|a| a.to_string()),
+            plan.invoiced_to_date_unknown,
+        )
+    }
+    const UNKNOWN: (Option<String>, Unknown) = (None, Unknown::Unreadable);
+
+    #[test]
+    fn indt_til_dato_is_unknown_where_two_total_rows_differ_in_it() {
+        // P3: the real total (500 to date), a cost line, a memo row "inkl. moms" (625); no marker, or a mistyped one.
+        for marker in [None, Some("Eksterne omkostninger:"), Some("Timesats (kr)")] {
+            let mut sheet = sheet();
+            let mut at = 5;
+            if let Some(m) = marker {
+                sheet.rows.insert(at, vec![None, t(m)]);
+                at += 1;
+            }
+            sheet.rows.insert(
+                at + 1,
+                vec![None, t("Indtægter i alt inkl. moms"), n("1250"), n("1375"), n("625")],
+            );
+            assert_eq!(invoiced(&sheet), UNKNOWN, "P3 {marker:?}: not 625");
+        }
+        // P4a: "inkl. moms" right after the total, then a marker.
+        let mut sheet = sheet();
+        sheet.rows.insert(
+            5,
+            vec![None, t("Indtægter i alt inkl. moms"), n("1250"), n("1375"), n("625")],
+        );
+        sheet.rows.insert(6, vec![None, t("Eksterne omkostninger")]);
+        assert_eq!(invoiced(&sheet), UNKNOWN, "P4a");
+        // P9: the same budgets, a different to-date: the budgets reconcile, Indt. til dato doesn't.
+        let mut sheet = super::tests::sheet();
+        sheet.rows.insert(
+            5,
+            vec![None, t("Indtægter i alt (kontrol)"), n("1000"), n("1100"), n("625")],
+        );
+        assert_eq!(invoiced(&sheet), UNKNOWN, "P9");
+        // P7: a marker between an earlier "ekskl." row and the real total: the "ekskl." row is taken.
+        let mut sheet = super::tests::sheet();
+        sheet.rows.insert(
+            4,
+            vec![None, t("Indtægter i alt ekskl. tillæg"), n("1000"), n("1100"), n("500")],
+        );
+        sheet.rows.insert(5, vec![None, t("Eksterne omkostninger")]);
+        sheet.rows[6] = vec![None, t("Indtægter i alt"), n("1000"), n("1100"), n("560")];
+        assert_eq!(invoiced(&sheet), UNKNOWN, "P7");
+    }
+
+    #[test]
+    fn indt_til_dato_stays_known_where_the_total_rows_agree_in_it() {
+        let mut sheet = sheet();
+        sheet.rows.insert(
+            4,
+            vec![None, t("Indtægter i alt ekskl. tillæg"), n("1000"), n("1100"), n("500")],
+        );
+        sheet
+            .rows
+            .insert(5, vec![None, t("Tillæg 1"), n("30"), n("30"), n("0")]);
+        sheet.rows[6] = vec![None, t("Indtægter i alt"), n("1030"), n("1130"), n("500")];
+        assert_eq!(invoiced(&sheet), (Some("500".to_owned()), Unknown::Blank));
+    }
+
+    #[test]
+    fn the_month_revenue_is_unknown_where_two_total_rows_differ_in_a_month() {
+        let with_months = |memo_month: &str| {
+            let mut sheet = sheet();
+            sheet.rows[1].push(t("Marts 2026"));
+            for row in sheet.rows.iter_mut().skip(3) {
+                let to_date = row.get(4).cloned().flatten();
+                row.push(to_date);
+            }
+            sheet.rows.insert(
+                5,
+                vec![
+                    None,
+                    t("Indtægter i alt inkl. moms"),
+                    n("1250"),
+                    n("1375"),
+                    n("500"),
+                    n(memo_month),
+                ],
+            );
+            to_plan("x.xlsx", &parse_budgetark(&sheet, &ParseOptions::default()).unwrap())
+        };
+        let differ = with_months("625");
+        assert_eq!(
+            differ.finances.months[0].figures.revenue,
+            SheetValue::Error,
+            "not 625 or 500 chosen"
+        );
+        assert_eq!(differ.finances.months[0].running.revenue, SheetValue::Error);
+        assert_eq!(
+            differ.finances.months[0].figures.cost,
+            SheetValue::of(Amount::parse("300").unwrap())
+        );
+        let agree = with_months("500");
+        assert_eq!(
+            agree.finances.months[0].figures.revenue,
+            SheetValue::of(Amount::parse("500").unwrap())
+        );
+    }
+
+    // P3b: a memo "Indtægter i alt (kontrol)" equal to the total in every budget column, and between them a cost line
+    // with no budget and 300 to date, read as a change order. The two total rows differ in Indt. til dato, so which is
+    // the total can't be told: the register's totals are unknown too.
+    #[test]
+    fn a_phantom_change_order_between_two_total_rows_leaves_the_register_unreconciled() {
+        let mut sheet = sheet();
+        sheet
+            .rows
+            .insert(5, vec![None, t("1 - Stillads"), n("0"), n("0"), n("300")]);
+        sheet.rows.insert(
+            6,
+            vec![None, t("Indtægter i alt (kontrol)"), n("1000"), n("1100"), n("800")],
+        );
+        let plan = to_plan("x.xlsx", &parse_budgetark(&sheet, &ParseOptions::default()).unwrap());
+        let changes = plan.change_orders.unwrap();
+        assert_eq!(
+            changes.items.len(),
+            1,
+            "the premise: the cost line is read as a change order"
+        );
+        assert_eq!(changes.reconciliation, Some(Reconciliation::AmbiguousTotal));
     }
 
     // One total row with words after it, as a template may write it, is the total as before.

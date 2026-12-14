@@ -121,6 +121,9 @@ export interface BudgetarkProject {
   readonly contract: Line;
   readonly changes: readonly RevenueChange[];
   readonly revenueTotal: Line;
+  /** The other rows read as Indtægter i alt, in the sheet's order: one above the total (extra-revenue-total) or among
+   * the costs (ambiguous-revenue-total). Left out where there is none. */
+  readonly revenueTotalsAlso?: readonly Line[];
   readonly categories: readonly Category[];
   readonly groupTotals: readonly { readonly label: string; readonly line: Line }[];
   readonly hours: Line | null;
@@ -484,6 +487,7 @@ export function parseBudgetark(sheet: Sheet, options: ParseOptions = {}): Budget
 
   let contract: Line | null = null;
   let revenueTotal: Line | null = null;
+  const revenueTotalsAlso: Line[] = [];
   let costTotal: Line | null = null;
   let hours: Line | null = null;
   let rate: Line | null = null;
@@ -528,6 +532,7 @@ export function parseBudgetark(sheet: Sheet, options: ParseOptions = {}): Budget
       const l = line(r);
       if (key.startsWith("indtægter i alt") && r !== revenueTotalRow) {
         exceptions.push({ code: "extra-revenue-total", severity: "error", cell: l.cell, params: { label } });
+        revenueTotalsAlso.push(l);
       } else if (key.startsWith("indtægter i alt")) {
         revenueTotal = l;
         section = "costs";
@@ -548,7 +553,10 @@ export function parseBudgetark(sheet: Sheet, options: ParseOptions = {}): Budget
     }
     // Costs.
     const l = line(r);
-    if (ambiguousTotals.has(r)) exceptions.push({ code: "ambiguous-revenue-total", severity: "error", cell: l.cell, params: { label } });
+    if (ambiguousTotals.has(r)) {
+      exceptions.push({ code: "ambiguous-revenue-total", severity: "error", cell: l.cell, params: { label } });
+      revenueTotalsAlso.push(l);
+    }
     if (key.startsWith("omkostninger i alt")) {
       costTotal = l;
       section = "after";
@@ -726,6 +734,7 @@ export function parseBudgetark(sheet: Sheet, options: ParseOptions = {}): Budget
     contract: strip(contract),
     changes: changes.map(strip),
     revenueTotal: strip(revenueTotal),
+    ...(revenueTotalsAlso.length > 0 ? { revenueTotalsAlso: revenueTotalsAlso.map(strip) } : {}),
     categories: categories.map(strip),
     groupTotals: groupTotals.map((g) => ({ label: g.label, line: strip(g.line) })),
     hours: hours ? strip(hours) : null,
