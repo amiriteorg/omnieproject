@@ -46,12 +46,13 @@ const active = (pg) =>
   check(
     "⌘K opens it on the field, the places then every project",
     focused === "combobox" &&
-      all.length === 6 + p.projects.length &&
+      all.length === 7 + p.projects.length &&
       all[0].startsWith("Projekter") &&
       all[3].startsWith("Bemanding") &&
-      all[5].startsWith("Indstillinger") &&
-      all[6].startsWith("036"),
-    `${all.length}: ${all.slice(0, 6).join(" / ").replaceAll("\n", " ")}`,
+      all[4].startsWith("Tillæg") &&
+      all[6].startsWith("Indstillinger") &&
+      all[7].startsWith("036"),
+    `${all.length}: ${all.slice(0, 7).join(" / ").replaceAll("\n", " ")}`,
   );
   await pg.keyboard.press("ArrowUp");
   const wrapped = await active(pg);

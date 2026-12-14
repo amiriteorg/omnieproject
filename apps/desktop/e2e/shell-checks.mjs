@@ -102,7 +102,7 @@ const aside = (pg) => pg.locator("aside");
     .getByRole("button", { name: /^Indstillinger/ })
     .click();
   await pg.getByRole("heading", { name: "Indstillinger", level: 1 }).waitFor();
-  check("pressed, the hook goes with it", (await marks()).join(" ") === "-:0 -:0 -:0 -:0 -:0 page:1", (await marks()).join(" "));
+  check("pressed, the hook goes with it", (await marks()).join(" ") === "-:0 -:0 -:0 -:0 -:0 -:0 page:1", (await marks()).join(" "));
   // The menu under the organization.
   await aside(pg)
     .getByRole("button", { name: /^Omnie/ })

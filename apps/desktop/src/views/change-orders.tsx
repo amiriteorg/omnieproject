@@ -1,4 +1,4 @@
-import { type DesktopUi, fill, type Lang } from "@omnie/localization";
+import { type DesktopUi, fill, formatMoney, type Lang } from "@omnie/localization";
 import { useMemo, useState } from "react";
 import type { Loaded } from "../app.tsx";
 import { FilterTabs } from "../components/filter-tabs.tsx";
@@ -205,9 +205,15 @@ export function ChangeOrdersView({
                         </th>
                         <td className={cn(CELL, "change-amount text-right tabular-nums")}>
                           {why === null && e.order.amount.state === "amount" ? (
-                            <span className={e.order.amount.amount.startsWith("-") ? "neg text-bad" : undefined}>
+                            e.order.amount.amount.startsWith("-") ? (
+                              // A deduction in red, written whole with a true minus: in its own span the sign alone is a
+                              // text a contrast check can't judge.
+                              <span className="neg text-bad">
+                                {formatMoney(lang, e.order.amount.amount, "DKK").replace(/^-/, "\u2212")}
+                              </span>
+                            ) : (
                               <Money lang={lang} amount={e.order.amount.amount} />
-                            </span>
+                            )
                           ) : (
                             <span className="missing text-ink-3">{why}</span>
                           )}
