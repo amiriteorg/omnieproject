@@ -16,6 +16,7 @@ use tauri::State;
 use tauri_plugin_dialog::DialogExt;
 
 use crate::plans::{FileProblem, PlansRead};
+use crate::settings::Unreadable;
 use crate::{AppState, Live, LiveProblem, open_live};
 
 /// Budgetark figures are in Danish kroner; e-conomic's are used only when the list is in the same currency.
@@ -312,17 +313,34 @@ pub(crate) struct SettingsJson {
     budget_folder: Option<String>,
     organization_name: Option<String>,
     live_problem: Option<LiveProblem>,
+    /// Only where the settings file couldn't be read: where a save moved it, or none until one has (the review of #64).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    unreadable_settings: Option<UnreadableJson>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct UnreadableJson {
+    kept_as: Option<String>,
 }
 
 #[tauri::command]
 pub(crate) async fn settings(state: State<'_, AppState>) -> Result<SettingsJson, String> {
     let settings = state.settings.lock().await.clone();
     let live_problem = live(&state).await.err();
+    let unreadable_settings = match settings.unreadable {
+        Unreadable::No => None,
+        Unreadable::Kept => Some(UnreadableJson { kept_as: None }),
+        Unreadable::SetAside(at) => Some(UnreadableJson {
+            kept_as: Some(at.display().to_string()),
+        }),
+    };
     Ok(SettingsJson {
         connect_dir: settings.connect_dir.display().to_string(),
         budget_folder: settings.budget_folder.map(|f| f.display().to_string()),
         organization_name: settings.organization_name,
         live_problem,
+        unreadable_settings,
     })
 }
 

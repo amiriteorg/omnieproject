@@ -581,6 +581,10 @@ export const desktopDa: DesktopUi = {
     unknownUntilRead: "Om e-conomic er forbundet, ses, når listen er læst. Læs den igen fra sidepanelet.",
     notSetUp: "Ikke sat op",
     cantUse: "Kan ikke bruges",
+    unreadableSettings:
+      "Indstillingerne, der er gemt på denne computer, kunne ikke læses, så standardindstillingerne bruges. Filen er ladt, som den er: når du ændrer en indstilling, gemmes den uændret ved siden af, som settings.json.unreadable-….",
+    unreadableSettingsKept:
+      "Indstillingerne, der var gemt på denne computer, kunne ikke læses. De er gemt uændret som {file}, og dine ændringer er gemt i nye indstillinger.",
     budgetark: "Budgetark",
     folderNow: "Mappe",
     filesProblem: "Filer, der ikke kunne bruges, står under Kilder.",

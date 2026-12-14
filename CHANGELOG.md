@@ -17,6 +17,12 @@ repository on GitHub starts its own numbering.
     and each Budgetark are read the same way (one shared reader): only a regular file, within its limit, never waited on.
     Each keeps its limit and its message; the settings, which had none, are read up to 1 MB, and past it the defaults are
     used, as for settings that can't be read.
+  - **Settings that can't be read are never written over (the review of #64):** where the desktop's settings file is there
+    but can't be read (not JSON, past 1 MB, a special file, a folder that isn't absolute), the defaults are used and
+    Indstillinger says so. The first change of a setting moves the file aside, unchanged, to
+    `settings.json.unreadable-<seconds since 1970>` beside it, and the page names it; before, that change wrote the
+    defaults over it, and the folders, the AI providers and their consents in it were lost without a word. Settings past
+    1 MB are never saved, so the app never writes settings it would then refuse to read.
 - **Unknown rather than wrong, where a Budgetark can't be checked:** Solgt is now known only where Budget PROJEKT's
   revenue lines are checked against Indtægter i alt and add up. A blank Indtægter i alt, or a revenue line that isn't a
   figure (signed or not), leaves Solgt unknown with why, and a blank total is named in Til rettelse, where a subtotal

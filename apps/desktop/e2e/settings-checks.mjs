@@ -12,7 +12,15 @@ const check = (name, ok, detail = "") => results.push(`${ok ? "PASS" : "FAIL"}  
 const errors = [];
 const focused = (pg) => pg.evaluate(() => `${document.activeElement?.tagName}:${document.activeElement?.textContent?.trim()}`);
 
-async function page({ lang = "da", aiData = ai, context = null, slowPortfolio = false, failedRead = false, place = "settings" } = {}) {
+async function page({
+  lang = "da",
+  aiData = ai,
+  settingsData = settings,
+  context = null,
+  slowPortfolio = false,
+  failedRead = false,
+  place = "settings",
+} = {}) {
   const ctx = context ?? (await browser.newContext({ viewport: { width: 1280, height: 820 } }));
   const pg = await ctx.newPage();
   pg.on("pageerror", (e) => errors.push(String(e)));
@@ -57,7 +65,7 @@ async function page({ lang = "da", aiData = ai, context = null, slowPortfolio = 
       };
       window.__TAURI_INTERNALS__ = { invoke: async (cmd, args) => (answers[cmd] ? answers[cmd](args) : null), transformCallback: () => 0 };
     },
-    [p, settings, aiData, lang, slowPortfolio, failedRead, place],
+    [p, settingsData, aiData, lang, slowPortfolio, failedRead, place],
   );
   await pg.goto(process.argv[2]);
   return { pg, ctx };
@@ -321,6 +329,50 @@ const section = (pg, name) => pg.getByRole("region", { name, exact: true });
   );
   check("in English", (await pg.getByRole("navigation", { name: "Sections" }).count()) === 1);
   await ctx.close();
+}
+
+// The review of #64: settings on the computer that couldn't be read are never written over, and the page says so: the
+// defaults are in use until a change, which keeps the file aside, unchanged, under the name it says.
+{
+  const notice = (pg) => pg.getByRole("status").filter({ hasText: "settings.json" });
+  const { pg, ctx } = await page();
+  await pg.getByRole("heading", { name: "Indstillinger", level: 1 }).waitFor();
+  check("read settings: no word of unreadable settings", (await notice(pg).count()) === 0);
+  await ctx.close();
+  for (const [lang, keptAs, words] of [
+    ["da", null, ["kunne ikke læses", "standardindstillingerne bruges", "settings.json.unreadable-"]],
+    ["en", null, ["couldn't be read", "the defaults are in use", "settings.json.unreadable-"]],
+    [
+      "da",
+      "/Users/eksempel/Library/Application Support/dk.omnie.project/settings.json.unreadable-1797158412",
+      [
+        "kunne ikke læses",
+        "gemt uændret som /Users/eksempel/Library/Application Support/dk.omnie.project/settings.json.unreadable-1797158412",
+      ],
+    ],
+    [
+      "en",
+      "/Users/eksempel/Library/Application Support/dk.omnie.project/settings.json.unreadable-1797158412",
+      [
+        "couldn't be read",
+        "kept, unchanged, as /Users/eksempel/Library/Application Support/dk.omnie.project/settings.json.unreadable-1797158412",
+      ],
+    ],
+  ]) {
+    const { pg, ctx } = await page({ lang, settingsData: { ...settings, unreadableSettings: { keptAs } } });
+    await pg.getByRole("heading", { name: lang === "da" ? "Indstillinger" : "Settings", level: 1 }).waitFor();
+    await notice(pg)
+      .first()
+      .waitFor({ timeout: 5000 })
+      .catch(() => {});
+    const text = (await notice(pg).count()) === 1 ? await notice(pg).innerText() : "";
+    check(
+      `unreadable settings (${lang}, ${keptAs ? "set aside" : "not yet"}): the page says so, in words`,
+      words.every((w) => text.includes(w)),
+      text,
+    );
+    await ctx.close();
+  }
 }
 
 for (const w of [900, 1440]) {

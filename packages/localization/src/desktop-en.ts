@@ -584,6 +584,10 @@ const EN = {
     unknownUntilRead: "Whether e-conomic is connected shows once the list has been read. Read it again from the sidebar.",
     notSetUp: "Not set up",
     cantUse: "Can't be used",
+    unreadableSettings:
+      "The settings saved on this computer couldn't be read, so the defaults are in use. The file is left as it is: when you change a setting, it is kept, unchanged, beside it as settings.json.unreadable-….",
+    unreadableSettingsKept:
+      "The settings saved on this computer couldn't be read. They are kept, unchanged, as {file}, and your changes are saved in new settings.",
     budgetark: "Budgetark",
     folderNow: "Folder",
     filesProblem: "Files that couldn't be used are listed under Sources.",

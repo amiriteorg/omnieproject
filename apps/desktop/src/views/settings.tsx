@@ -257,6 +257,13 @@ export function SettingsView({
           {errorText(t, error)}
         </p>
       ) : null}
+      {settings?.unreadableSettings ? (
+        <p className="banner warning" role="status">
+          {settings.unreadableSettings.keptAs === null
+            ? t.settings.unreadableSettings
+            : fill(t.settings.unreadableSettingsKept, { file: settings.unreadableSettings.keptAs })}
+        </p>
+      ) : null}
       <div className="grid items-start gap-6 @3xl:grid-cols-[176px_minmax(0,1fr)]">
         <nav aria-label={t.settings.sections} className="@3xl:sticky @3xl:top-6">
           <ul className="m-0 flex list-none flex-wrap gap-1 p-0 @3xl:grid">
