@@ -5,7 +5,7 @@ resolver = "3"
 members = ["crates/omnie-core", "crates/omnie-connect", "crates/omnie-files", "crates/omnie-workspace", "crates/omnie-ai", "crates/omnie-wasm", "crates/omnie-local", "apps/desktop/src-tauri"]
 
 [workspace.package]
-version = "0.17.0"
+version = "0.18.0"
 edition = "2024"
 rust-version = "1.94"
 license = "MIT"
