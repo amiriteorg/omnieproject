@@ -52,7 +52,7 @@ const KEY_OFFERED: &str =
 
 fn closes_file() -> String {
     format!(
-        r#"{{"revision":2,"closes":[{{"id":"k1","period":"2026-10","madeAt":"2026-11-02T08:00:00Z","calculation":1,"restates":null,"projects":[{CLOSED_PROJECT}]}},{{"id":"k2","period":"2026-11","madeAt":"2026-12-01T08:00:00Z","calculation":1,"restates":null,"projects":[{CLOSED_PROJECT}]}}]}}"#
+        r#"{{"revision":2,"closes":[{{"id":"k1","period":"2026-11","madeAt":"2026-12-01T08:00:00Z","calculation":1,"restates":null,"projects":[{CLOSED_PROJECT}]}},{{"id":"k2","period":"2026-11","madeAt":"2026-12-05T08:00:00Z","calculation":1,"restates":"k1","projects":[{CLOSED_PROJECT}]}}]}}"#
     )
 }
 
@@ -446,14 +446,14 @@ pub fn cases() -> Vec<Case> {
             "closes: from an older revision",
             "closes_save",
             Some(&closes_file()),
-            Some(&closes_save("k3", "2026-09", None, 1)),
+            Some(&closes_save("k3", "2026-11", Some("k2"), 1)),
             NOW,
         ),
         case(
             "closes: an id already kept",
             "closes_save",
             Some(&closes_file()),
-            Some(&closes_save("k1", "2026-09", None, 2)),
+            Some(&closes_save("k1", "2026-11", Some("k2"), 2)),
             NOW,
         ),
         case(
@@ -534,6 +534,13 @@ pub fn cases() -> Vec<Case> {
             "closes_key_create",
             Some("{"),
             Some(KEY_OFFERED),
+            NOW,
+        ),
+        case(
+            "closes: another month into this month's file",
+            "closes_save",
+            Some(&closes_file()),
+            Some(&closes_save("k3", "2026-10", None, 2)),
             NOW,
         ),
         case(

@@ -655,8 +655,8 @@ export const RECORD_FILES = {
   commitments: "commitments.json",
   closesKey: "closes.key",
 } as const;
-/** Whether a file is a year's monthly closes (closes.rs: `closes-2026.json`). */
-export const isClosesFile = (file: string): boolean => /^closes-\d{4}\.json$/.test(file);
+/** Whether a file is a month's closes (closes.rs: `closes-2026-11.json`). */
+export const isClosesFile = (file: string): boolean => /^closes-\d{4}-\d{2}\.json$/.test(file);
 /** Whether a change notice is for one of the records, which their own views read again, and not for the list. */
 export const isRecordFile = (file: string): boolean => (Object.values(RECORD_FILES) as string[]).includes(file) || isClosesFile(file);
 
@@ -728,8 +728,8 @@ export const api = {
    * project's as saved. */
   commitmentsSave: (project: string, commitments: readonly Commitment[], base: number) =>
     invoke<Commitments>("commitments_save", { project, commitments, base }),
-  /** One year's monthly closes (closes.rs, `closes-2026.json`), kept on this computer only. */
-  closes: (year: number) => invoke<Closes>("closes", { year }),
+  /** One month's closes: its close and its restatements (closes.rs, `closes-2026-11.json`), kept on this computer only. */
+  closes: (period: string) => invoke<Closes>("closes", { period }),
   /** Adds a close, made from the file's revision `base`; answers with every close as saved. */
   closesSave: (close: NewClose, base: number) => invoke<Closes>("closes_save", { close, base }),
   /** The closes' fingerprint key kept on this computer; `closes-key-missing` where there is none. */

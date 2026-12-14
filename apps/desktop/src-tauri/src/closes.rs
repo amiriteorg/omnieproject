@@ -27,14 +27,14 @@ use tauri::State;
 use crate::AppState;
 use crate::settings::write_private;
 
-/// The folder the year files are kept in: the settings' own.
+/// The folder the month files are kept in: the settings' own.
 pub(crate) fn closes_dir(settings_path: &Path) -> PathBuf {
     settings_path.parent().map(Path::to_path_buf).unwrap_or_default()
 }
 
-/// A year's file (`closes-2026.json`) in that folder; none for a year outside 2000 to 2100.
-pub(crate) fn closes_path(dir: &Path, year: u32) -> Result<PathBuf, ClosesError> {
-    file_name(year).map(|name| dir.join(name)).ok_or(ClosesError::Invalid)
+/// A month's file (`closes-2026-11.json`) in that folder; none for anything but a month written YYYY-MM.
+pub(crate) fn closes_path(dir: &Path, period: &str) -> Result<PathBuf, ClosesError> {
+    file_name(period).map(|name| dir.join(name)).ok_or(ClosesError::Invalid)
 }
 
 /// The system clock, in seconds since 1970: what the desktop passes the shared rules as `now`.
@@ -275,11 +275,11 @@ pub(crate) async fn closes_key_create(
         .map_err(|e| e.code().to_owned())
 }
 
-/// One year's closes (`closes-2026.json`); none, revision 0, where that year has no file.
+/// One month's closes (`closes-2026-11.json`): its close and its restatements; none, revision 0, where it has no file.
 #[tauri::command]
-pub(crate) async fn closes(state: State<'_, AppState>, year: u32) -> Result<Closes, String> {
+pub(crate) async fn closes(state: State<'_, AppState>, period: String) -> Result<Closes, String> {
     let _held = state.closes_lock.lock().await;
-    closes_path(&state.closes_dir, year)
+    closes_path(&state.closes_dir, &period)
         .and_then(|path| load(&path))
         .map_err(|e| e.code().to_owned())
 }
@@ -288,10 +288,8 @@ pub(crate) async fn closes(state: State<'_, AppState>, year: u32) -> Result<Clos
 #[tauri::command]
 pub(crate) async fn closes_save(state: State<'_, AppState>, close: NewClose, base: u64) -> Result<Closes, String> {
     let _held = state.closes_lock.lock().await;
-    // The year file the close's month belongs in.
-    year_of(&close.period)
-        .ok_or(ClosesError::Invalid)
-        .and_then(|year| closes_path(&state.closes_dir, year))
+    // The file of the close's month.
+    closes_path(&state.closes_dir, &close.period)
         .and_then(|path| save_at(&path, SaveClose { close, base }, now()))
         .map_err(|e| e.code().to_owned())
 }
@@ -383,8 +381,8 @@ mod tests {
         assert_eq!(create_key(&v, &path, key("0f1e2d3c4b5a6978", "22")), Ok(a));
         assert!(!path.exists(), "no file where the keychain keeps it");
         assert!(
-            !path.with_file_name("closes-2026.json").exists(),
-            "nor anything in a year's file"
+            !path.with_file_name("closes-2026-11.json").exists(),
+            "nor anything in a month's file"
         );
         fs::remove_dir_all(path.parent().unwrap()).unwrap();
     }
@@ -492,7 +490,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("omnie-closes-{name}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
-        dir.join("closes-2026.json")
+        dir.join("closes-2026-11.json")
     }
 
     #[test]
@@ -552,11 +550,11 @@ mod tests {
     fn a_save_that_changes_or_drops_a_close_kept_is_refused_and_the_file_is_untouched() {
         let path = scratch("immutable");
         save_at(&path, request("k1", "2026-11", None, 0), NOW).unwrap();
-        let current = save_at(&path, request("k2", "2026-10", None, 1), NOW).unwrap();
+        let current = save_at(&path, request("k2", "2026-11", Some("k1"), 1), NOW).unwrap();
         let kept = fs::read_to_string(&path).unwrap();
         // The same id again, which would stand in for the close kept.
         assert_eq!(
-            save_at(&path, request("k1", "2026-09", None, 2), NOW),
+            save_at(&path, request("k1", "2026-11", Some("k2"), 2), NOW),
             Err(ClosesError::Immutable)
         );
         // A file made any other way that changes or drops one: never written.

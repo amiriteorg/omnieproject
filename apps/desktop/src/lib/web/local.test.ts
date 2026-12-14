@@ -105,7 +105,7 @@ describe("the files", () => {
       rust("crew"),
       rust("commitments"),
     ]);
-    // The closes: one file per year, by the same prefix.
+    // The closes: one file per month, by the same prefix.
     const prefix = /pub const FILE_PREFIX: &str = "([^"]+)"/.exec(
       readFileSync(new URL("../../../../../crates/omnie-local/src/closes.rs", import.meta.url), "utf8"),
     )?.[1];
@@ -427,18 +427,18 @@ describe("the monthly closes", () => {
     await records.run("closes_save", { close, base: 2, madeAt: "not passed on" });
     // As Tauri takes the arguments by name: the close and the base, and nothing else; the time is the rules', from the clock.
     expect(calls.map((c) => [c.call, c.change, c.now])).toEqual([["closes_save", JSON.stringify({ close, base: 2 }), 1_796_985_612n]]);
-    // Into its month's year's file.
-    expect(locks).toEqual([{ file: "closes-2026.json", mode: "exclusive" }]);
-    expect(JSON.parse(dec(kept.get("closes-2026.json")) ?? "null")).toMatchObject({ changed: "closes_save" });
-    expect(notices).toEqual(["closes-2026.json"]);
+    // Into its month's file.
+    expect(locks).toEqual([{ file: "closes-2026-11.json", mode: "exclusive" }]);
+    expect(JSON.parse(dec(kept.get("closes-2026-11.json")) ?? "null")).toMatchObject({ changed: "closes_save" });
+    expect(notices).toEqual(["closes-2026-11.json"]);
   });
 
-  it("are read one year's file at a time, and a year or a month that isn't one names no file", async () => {
+  it("are read one month's file at a time, and a month that isn't one names no file", async () => {
     const { records, locks } = setup();
-    await records.run("closes", { year: 2025 });
-    expect(locks).toEqual([{ file: "closes-2025.json", mode: "shared" }]);
-    for (const year of [1999, 2101, 2026.5, "2026", null]) {
-      await expect(records.run("closes", { year })).rejects.toBe("invalid-request");
+    await records.run("closes", { period: "2025-12" });
+    expect(locks).toEqual([{ file: "closes-2025-12.json", mode: "shared" }]);
+    for (const period of ["1999-12", "2101-01", "2026-13", "2026", 2026, "../x", null]) {
+      await expect(records.run("closes", { period })).rejects.toBe("invalid-request");
     }
     for (const close of [{}, { period: "2026-13" }, { period: "../x" }, null]) {
       await expect(records.run("closes_save", { close, base: 0 })).rejects.toBe("invalid-request");
@@ -451,13 +451,13 @@ describe("the monthly closes", () => {
       moduleSays: (call) => (call === "closes_save" ? { error: "closes-immutable" } : null),
     });
     await expect(records.run("closes_save", { close: { period: "2026-11" }, base: 0 })).rejects.toBe("closes-immutable");
-    expect(kept.has("closes-2026.json")).toBe(false);
+    expect(kept.has("closes-2026-11.json")).toBe(false);
     expect(notices).toEqual([]);
   });
 });
 
 describe("the closes' fingerprint key", () => {
-  it("is kept in its own file, never a year's closes, under that file's lock, and the other tabs told", async () => {
+  it("is kept in its own file, never a month's closes, under that file's lock, and the other tabs told", async () => {
     const offered = { id: "a1b2c3d4e5f60718", key: "11".repeat(32) };
     // The rules keep the one offered where none is kept: the file to write, and the key.
     const { records, kept, calls, locks, notices } = setup({

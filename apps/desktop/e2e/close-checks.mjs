@@ -91,21 +91,22 @@ async function open(lang = "da", start = { revision: 0, closes: [] }, key = null
             : editsAre === "pending"
               ? new Promise(() => {})
               : { edits: [] },
-        // One year's file: that year's closes, by their month.
-        closes: (args) => ({
-          revision: window.__kept.revision,
-          closes: structuredClone(window.__kept.closes.filter((c) => c.period.startsWith(`${args.year}-`))),
-        }),
+        // One month's file: that month's close and its restatements, and its own revision, one per save (as closes.rs keeps it).
+        closes: (args) => {
+          const month = window.__kept.closes.filter((c) => c.period === args.period);
+          return { revision: month.length, closes: structuredClone(month) };
+        },
         closes_save: (args) => {
           window.__saves.push(structuredClone(args));
-          if (args.base !== window.__kept.revision) throw "closes-changed";
           const closes = window.__kept.closes;
+          if (args.base !== closes.filter((c) => c.period === args.close.period).length) throw "closes-changed";
           if (closes.some((c) => c.id === args.close.id)) throw "closes-immutable";
           const newest = closes.findLast((c) => c.period === args.close.period)?.id ?? null;
           if (args.close.restates !== newest) throw "close-not-newest";
           const madeAt = `${new Date().toISOString().slice(0, 19)}Z`;
           window.__kept = { revision: window.__kept.revision + 1, closes: [...closes, { ...args.close, madeAt }] };
-          return structuredClone(window.__kept);
+          const month = window.__kept.closes.filter((c) => c.period === args.close.period);
+          return { revision: month.length, closes: structuredClone(month) };
         },
         economic_project: (args) => {
           window.__asks.push(args);

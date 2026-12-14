@@ -22,16 +22,17 @@ use std::collections::{HashMap, HashSet};
 use omnie_core::Amount;
 use serde::{Deserialize, Serialize};
 
-/// The closes are kept one file per year of the months closed (`closes-2026.json`), beside settings.json on the desktop and in
-/// the person's directory in the browser's storage, each by the rules here: a year's file holds that year's closes alone.
-/// Split so the file never fills up for good, and the app reads only the years it needs (this one and the last): a busy year,
-/// 200 projects of 60 lines closed and restated every month, is about 11.5 MB (the test `a_busy_year_of_closes_fits_and_reads_back`).
+/// The closes are kept one file per month closed (`closes-2026-11.json`), beside settings.json on the desktop and in the person's
+/// directory in the browser's storage, each by the rules here: a month's file holds that month's close and its restatements alone.
+/// Split so a file never fills up for good: [`MAX_CLOSES`] of them, at 200 projects of 60 lines each, fit one file (the test
+/// `as_many_closes_as_the_cap_allows_fit_one_file`), which is 360 closes a year.
 pub const FILE_PREFIX: &str = "closes-";
-/// A year's file is never read if larger than this. A save that would make it larger is refused (`TooMany`), so what is saved
+/// A month's file is never read if larger than this. A save that would make it larger is refused (`TooMany`), so what is saved
 /// can always be read.
 pub const MAX_BYTES: u64 = 16 * 1024 * 1024;
-/// The most closes a year's file may hold, restatements included.
-pub const MAX_CLOSES: usize = 400;
+/// The most closes a month's file may hold: its first and its restatements. A cap a file can hold: this many closes of 200
+/// projects of 60 lines fit [`MAX_BYTES`] (the second review of #50); more, or larger, is refused (`TooMany`), and said.
+pub const MAX_CLOSES: usize = 30;
 /// The most projects one close may hold, and lines and things on order one project may.
 pub const MAX_PROJECTS: usize = 2_000;
 pub const MAX_LINES: usize = 1_000;
@@ -324,10 +325,10 @@ pub fn check(all: &Closes) -> Result<(), ClosesError> {
     }
     let mut ids = HashSet::new();
     let mut newest: HashMap<&str, &str> = HashMap::new();
-    // One year's file: every close of the same year.
-    let year = all.closes.first().and_then(|c| c.period.get(..4));
+    // One month's file: every close of the same month.
+    let month = all.closes.first().map(|c| c.period.as_str());
     for close in &all.closes {
-        if close.period.get(..4) != year {
+        if Some(close.period.as_str()) != month {
             return Err(ClosesError::Invalid);
         }
         check_close(close)?;
@@ -454,20 +455,9 @@ pub fn follows(before: &Closes, after: &Closes) -> Result<(), ClosesError> {
     }
 }
 
-/// A year's file name, `closes-2026.json`, for a year from 2000 to 2100; none for another.
-pub fn file_name(year: u32) -> Option<String> {
-    (2000..=2100)
-        .contains(&year)
-        .then(|| format!("{FILE_PREFIX}{year}.json"))
-}
-
-/// The year of a month written YYYY-MM, whose file its closes are kept in.
-pub fn year_of(period: &str) -> Option<u32> {
-    if is_month(period) {
-        period.get(..4)?.parse().ok()
-    } else {
-        None
-    }
+/// A month's file name, `closes-2026-11.json`, for a month written YYYY-MM from 2000 to 2100; none for anything else.
+pub fn file_name(period: &str) -> Option<String> {
+    is_month(period).then(|| format!("{FILE_PREFIX}{period}.json"))
 }
 
 /// An id the webview makes: 1 to 64 of a–z, A–Z, 0–9 and '-'.
@@ -665,26 +655,24 @@ mod tests {
     #[test]
     fn closing_a_month_again_is_a_restatement_of_its_newest_close_and_the_earlier_stays() {
         let one = save(Closes::default(), request(close("k1", "2026-11", None), 0), NOW).unwrap();
-        // Another month beside it: its first close restates none.
-        let two = save(one.clone(), request(close("k2", "2026-10", None), 1), NOW).unwrap();
         // The same month again without naming the close it replaces, or naming another: refused.
         assert_eq!(
-            save(two.clone(), request(close("k3", "2026-11", None), 2), NOW),
+            save(one.clone(), request(close("k2", "2026-11", None), 1), NOW),
             Err(ClosesError::NotNewest)
         );
         assert_eq!(
-            save(two.clone(), request(close("k3", "2026-11", Some("k2")), 2), NOW),
+            save(one.clone(), request(close("k2", "2026-11", Some("k0")), 1), NOW),
             Err(ClosesError::NotNewest)
         );
-        let three = save(two, request(close("k3", "2026-11", Some("k1")), 2), NOW).unwrap();
-        assert_eq!(three.closes.len(), 3);
-        assert_eq!(three.closes[0], one.closes[0], "the restated close is kept as it was");
+        let two = save(one.clone(), request(close("k2", "2026-11", Some("k1")), 1), NOW).unwrap();
+        assert_eq!(two.closes.len(), 2);
+        assert_eq!(two.closes[0], one.closes[0], "the restated close is kept as it was");
         // Its restatement is now the newest: the next restates it, not the first.
         assert_eq!(
-            save(three.clone(), request(close("k4", "2026-11", Some("k1")), 3), NOW),
+            save(two.clone(), request(close("k3", "2026-11", Some("k1")), 2), NOW),
             Err(ClosesError::NotNewest)
         );
-        assert!(save(three, request(close("k4", "2026-11", Some("k3")), 3), NOW).is_ok());
+        assert!(save(two, request(close("k3", "2026-11", Some("k2")), 2), NOW).is_ok());
         // A first close that names one restates nothing there is.
         assert_eq!(
             save(Closes::default(), request(close("k1", "2026-11", Some("k0")), 0), NOW),
@@ -693,23 +681,26 @@ mod tests {
     }
 
     #[test]
-    fn a_years_file_holds_that_years_closes_alone() {
+    fn a_months_file_holds_that_months_closes_alone() {
         let one = save(Closes::default(), request(close("k1", "2026-11", None), 0), NOW).unwrap();
         assert_eq!(
-            save(one, request(close("k2", "2025-12", None), 1), NOW),
+            save(one, request(close("k2", "2026-10", None), 1), NOW),
             Err(ClosesError::Invalid)
         );
+        assert_eq!(file_name("2026-11").as_deref(), Some("closes-2026-11.json"));
+        assert_eq!(file_name("1999-12"), None);
+        assert_eq!(file_name("../x"), None);
     }
 
     #[test]
     fn a_save_made_from_an_older_revision_is_refused() {
         let saved = save(Closes::default(), request(close("k1", "2026-11", None), 0), NOW).unwrap();
         assert_eq!(
-            save(saved.clone(), request(close("k2", "2026-10", None), 0), NOW),
+            save(saved.clone(), request(close("k2", "2026-11", Some("k1")), 0), NOW),
             Err(ClosesError::Changed)
         );
         assert_eq!(
-            save(saved, request(close("k2", "2026-10", None), 9), NOW),
+            save(saved, request(close("k2", "2026-11", Some("k1")), 9), NOW),
             Err(ClosesError::Changed)
         );
     }
@@ -718,11 +709,11 @@ mod tests {
     fn a_save_that_would_change_or_drop_a_close_kept_is_refused() {
         let one = save(Closes::default(), request(close("k1", "2026-11", None), 0), NOW).unwrap();
         // The same id again would stand in for the close kept.
-        let mut changed = close("k1", "2026-10", None);
+        let mut changed = close("k1", "2026-11", Some("k1"));
         changed.projects[0].expected_cost = known("1");
         assert_eq!(save(one.clone(), request(changed, 1), NOW), Err(ClosesError::Immutable));
         // Whatever else would change one, or take one away, or put another before it: never a file that follows.
-        let two = save(one.clone(), request(close("k2", "2026-10", None), 1), NOW).unwrap();
+        let two = save(one.clone(), request(close("k2", "2026-11", Some("k1")), 1), NOW).unwrap();
         let mut edited = two.clone();
         edited.closes[0].projects[0].expected_result = known("0");
         let mut dropped = two.clone();
@@ -897,17 +888,16 @@ mod tests {
     fn more_than_the_file_may_hold_is_not_saved() {
         // At the count.
         let mut many = Closes::default();
-        // One year's file: its months, each closed and restated again and again, each restating the one before.
-        let mut newest: HashMap<String, String> = HashMap::new();
+        // One month's file: the month closed, and restated again and again, each restating the one before.
+        let mut newest: Option<String> = None;
         for i in 0..MAX_CLOSES {
-            let period = format!("2026-{:02}", i % 12 + 1);
             let id = format!("k{i}");
             many.closes.push(Close {
                 id: id.clone(),
-                period: period.clone(),
+                period: "2026-11".into(),
                 made_at: stamp(NOW),
                 calculation: 1,
-                restates: newest.insert(period, id),
+                restates: newest.replace(id),
                 projects: vec![],
             });
         }
@@ -917,7 +907,7 @@ mod tests {
             "the premise: at the count, every other rule holds"
         );
         // One more close of November, restating its newest.
-        let last = newest.get("2026-11").cloned();
+        let last = newest.clone();
         assert_eq!(
             save(many, request(close("kx", "2026-11", last.as_deref()), 1), NOW),
             Err(ClosesError::TooMany)
@@ -1000,11 +990,10 @@ mod tests {
         assert_eq!(ClosesError::KeyMissing.code(), "closes-key-missing");
     }
 
-    /// A busy year, as the review of #50 sized it: 200 projects of 60 lines, every month closed and restated once (24 closes),
-    /// realistic line names and amounts, a keyed fingerprint each. One year's file must hold it, and read back, so ten years of
-    /// them can be kept. The time to read it is said.
+    /// The second review of #50: the cap must be one a file can hold. As many closes of one month as `MAX_CLOSES` allows, each of 200
+    /// projects of 60 lines with a keyed fingerprint, fit one file and read back.
     #[test]
-    fn a_busy_year_of_closes_fits_and_reads_back() {
+    fn as_many_closes_as_the_cap_allows_fit_one_file() {
         let project = |p: usize| ClosedProject {
             key: format!("plan:{p:03}"),
             number: format!("{p:03}"),
@@ -1029,34 +1018,22 @@ mod tests {
             }],
             economic: Some(Economic::Fingerprint(keyed(6))),
         };
-        let mut year = Closes::default();
-        let mut newest: HashMap<String, String> = HashMap::new();
-        for i in 0..24 {
-            let period = format!("2026-{:02}", i % 12 + 1);
+        let mut month = Closes::default();
+        let mut newest: Option<String> = None;
+        for i in 0..MAX_CLOSES {
             let id = format!("k{i}");
-            year.closes.push(Close {
+            month.closes.push(Close {
                 id: id.clone(),
-                period: period.clone(),
+                period: "2026-11".into(),
                 made_at: stamp(NOW),
                 calculation: 1,
-                restates: newest.insert(period, id),
+                restates: newest.replace(id),
                 projects: (0..200).map(project).collect(),
             });
         }
-        year.revision = 24;
-        let text = serialize(&year).expect("a busy year fits one file");
-        let started = std::time::Instant::now();
-        let back = parse(&text).expect("and reads back");
-        eprintln!(
-            "a busy year: {} closes, {} kB, read in {} ms",
-            back.closes.len(),
-            text.len() / 1000,
-            started.elapsed().as_millis()
-        );
-        assert!(text.len() as u64 <= MAX_BYTES);
-        assert_eq!(file_name(2026).as_deref(), Some("closes-2026.json"));
-        assert_eq!(year_of("2026-11"), Some(2026));
-        assert_eq!(file_name(1999), None);
-        assert_eq!(back, year);
+        month.revision = 1;
+        let text = serialize(&month).expect("the cap's worth of closes fits one file");
+        assert_eq!(parse(&text).map(|c| c.closes.len()), Ok(MAX_CLOSES));
+        eprintln!("{MAX_CLOSES} closes of 200 x 60: {} kB", text.len() / 1000);
     }
 }

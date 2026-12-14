@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { newFingerprintKey } from "../lib/closes.ts";
+import { addMonths, newFingerprintKey } from "../lib/closes.ts";
 import { currentMonth } from "../lib/finances.ts";
 import { api, type Close, type Closes, errorCode, type FingerprintKey, isClosesFile, type NewClose, onExternalChange } from "../lib/ipc.ts";
 
@@ -30,31 +30,31 @@ const byPeriod = (a: Close, b: Close) => (a.period < b.period ? -1 : a.period > 
 /** The closes as Rust keeps them; an answer without any (no file yet, or a backend that has none) is none. */
 const closesOf = (got: Partial<Closes> | null | undefined): readonly Close[] => (Array.isArray(got?.closes) ? got.closes : []);
 
-/** The years whose files the app reads: last year's and this one's (in Copenhagen). A close is made of last month or this one, and
- * the last close is the newest of those years'; earlier years' files stay kept, unread until a view of the history needs them. */
-export const yearsRead = (now: Date): readonly [number, number] => {
-  const year = Number(currentMonth(now).slice(0, 4));
-  return [year - 1, year];
-};
+/** How many months' files the app reads, this one included. */
+export const MONTHS_READ = 24;
+
+/** The months whose files the app reads: this one (in Copenhagen) and the 23 before it. A close is made of last month or this one,
+ * and the last close is the newest of them; earlier months' files stay kept, unread until a view of the history needs them. */
+export const monthsRead = (now: Date): readonly string[] => Array.from({ length: MONTHS_READ }, (_, i) => addMonths(currentMonth(now), -i));
 
 export function useCloses(): Closing {
   const [closes, setCloses] = useState<readonly Close[]>([]);
   const [ready, setReady] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  // Each year's file's revision as the page read it, which a save into that year names.
-  const revision = useRef(new Map<number, number>());
+  // Each month's file's revision as the page read it, which a save into that month names.
+  const revision = useRef(new Map<string, number>());
   const [reads, setReads] = useState(0);
   useEffect(() => onExternalChange((file) => (isClosesFile(file) ? setReads((n) => n + 1) : undefined)), []);
   useEffect(() => {
     let live = true;
     void reads;
-    const years = yearsRead(new Date());
-    Promise.all(years.map((year) => api.closes(year)))
+    const months = monthsRead(new Date());
+    Promise.all(months.map((month) => api.closes(month)))
       .then((got) => {
         if (!live) return;
-        revision.current = new Map(years.map((year, i) => [year, typeof got[i]?.revision === "number" ? got[i].revision : 0]));
-        setCloses(got.flatMap(closesOf));
+        revision.current = new Map(months.map((month, i) => [month, typeof got[i]?.revision === "number" ? got[i].revision : 0]));
+        setCloses(got.flatMap(closesOf).sort(byPeriod));
         setProblem(null);
         setReady(true);
       })
@@ -72,12 +72,11 @@ export function useCloses(): Closing {
     running.current = true;
     setBusy(true);
     try {
-      const year = Number(close.period.slice(0, 4));
-      const base = revision.current.get(year) ?? 0;
+      const base = revision.current.get(close.period) ?? 0;
       const saved = await api.closesSave(close, base);
-      revision.current.set(year, typeof saved?.revision === "number" ? saved.revision : base + 1);
-      // That year's closes as saved, beside the other year's as read.
-      setCloses((was) => [...was.filter((c) => !c.period.startsWith(`${year}-`)), ...closesOf(saved)].sort(byPeriod));
+      revision.current.set(close.period, typeof saved?.revision === "number" ? saved.revision : base + 1);
+      // That month's closes as saved, beside the other months' as read.
+      setCloses((was) => [...was.filter((c) => c.period !== close.period), ...closesOf(saved)].sort(byPeriod));
       return null;
     } catch (e) {
       const code = errorCode(e);

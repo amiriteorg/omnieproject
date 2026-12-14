@@ -37,16 +37,13 @@ export const COMMITMENTS: Kind = {
   notSaved: "commitments-not-saved",
   maxBytes: 4 * MIB,
 };
-/** A year's closes: the file is named by the call (`fileOf`), `closes-2026.json`; this one is never read or written. */
+/** A month's closes: the file is named by the call (`fileOf`), `closes-2026-11.json`; this one is never read or written. */
 export const CLOSES: Kind = {
-  file: `${CLOSES_FILE_PREFIX}year.json`,
+  file: `${CLOSES_FILE_PREFIX}month.json`,
   unreadable: "closes-unreadable",
   notSaved: "closes-not-saved",
   maxBytes: 16 * MIB,
 };
-/** The year of a month written YYYY-MM, or null. */
-const yearOf = (period: unknown): number | null =>
-  typeof period === "string" && /^\d{4}-(0[1-9]|1[0-2])$/.test(period) ? Number(period.slice(0, 4)) : null;
 /** The file a call names, or `invalid-request`. */
 const named = (file: string | null): string => {
   if (file === null) throw "invalid-request";
@@ -126,7 +123,7 @@ const COMMANDS: Readonly<
       return (g) => g.commitments_save(file, save);
     },
   },
-  closes: { kind: CLOSES, fileOf: (args) => named(closesFile(args.year)), run: (file) => (g) => g.closes(file) },
+  closes: { kind: CLOSES, fileOf: (args) => named(closesFile(args.period)), run: (file) => (g) => g.closes(file) },
   closes_key: { kind: CLOSES_KEY, run: (file) => (g) => g.closes_key(file) },
   closes_key_create: {
     kind: CLOSES_KEY,
@@ -138,8 +135,8 @@ const COMMANDS: Readonly<
   },
   closes_save: {
     kind: CLOSES,
-    // The year's file the close's month belongs in.
-    fileOf: (args) => named(closesFile(yearOf((args.close as { period?: unknown } | null)?.period))),
+    // The file of the close's month.
+    fileOf: (args) => named(closesFile((args.close as { period?: unknown } | null)?.period)),
     run: (file, args, now) => {
       // The revision the page read is part of the request: the rules refuse a save made from an older one (`closes-changed`),
       // and any that would change or drop a close kept (`closes-immutable`), under this file's lock. Stamped `now`.
