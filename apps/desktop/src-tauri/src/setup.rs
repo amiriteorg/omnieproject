@@ -278,9 +278,7 @@ pub(crate) async fn connect_setup(state: State<'_, AppState>, code: String, repl
     let name = kept_name(&code, before.as_deref(), settings.organization_name.as_deref());
     if settings.organization_name != name {
         settings.organization_name = name;
-        settings
-            .save(&state.settings_path)
-            .map_err(|_| "settings-not-saved".to_owned())?;
+        settings.save(&state.settings_path).map_err(|e| e.code().to_owned())?;
     }
     Ok(())
 }

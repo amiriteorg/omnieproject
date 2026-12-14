@@ -24,6 +24,7 @@ export function ConnectEconomic({
   connected,
   savedName,
   reload,
+  saved,
 }: {
   t: DesktopUi;
   disabled: boolean;
@@ -31,6 +32,8 @@ export function ConnectEconomic({
   connected: boolean;
   savedName: string | null;
   reload: () => Promise<void>;
+  /** After asking Connect, done or not: the organization's name may have been saved in the settings. */
+  saved?: () => void;
 }) {
   const [state, setState] = useState<Connecting | null>(null);
   // The organization's name, which the page in the browser shows; remembered once it has been used.
@@ -142,6 +145,7 @@ export function ConnectEconomic({
           api.connectEconomic(name.trim()).then(
             (s) => {
               starting.current = false;
+              saved?.();
               if (!alive.current) return;
               setBusy(false);
               setState(s);
@@ -149,6 +153,7 @@ export function ConnectEconomic({
             },
             (e: unknown) => {
               starting.current = false;
+              saved?.();
               if (!alive.current) return;
               setBusy(false);
               setError(errorCode(e));

@@ -50,6 +50,9 @@ export const desktopDa: DesktopUi = {
       "pairings-unreadable": "Parringsfilen kan ikke læses. Flyt den væk for at starte forfra.",
       "pairings-not-saved": "Parringen kunne ikke gemmes. Tjek, at der er plads på disken, og prøv igen.",
       "settings-not-saved": "Indstillingerne kunne ikke gemmes. Tjek, at der er plads på disken, og prøv igen.",
+      "settings-too-large": "Indstillingerne ville blive større, end appen kan læse igen (1 MB), så de er ikke gemt. Intet er ændret.",
+      "settings-aside-taken":
+        "Indstillingerne, der ikke kunne læses, skulle flyttes til side, men der ligger allerede en fil med det navn. Intet er gemt eller ændret. Prøv igen om et øjeblik.",
       "setup-code-invalid": "Det er ikke en opsætningskode til Omnie Connect. Kopiér hele den kode, du har fået, og prøv igen.",
       "setup-exists": "Omnie Connect er allerede sat op på denne computer.",
       "setup-not-written": "Opsætningen kunne ikke gemmes i indstillingsmappen. Tjek, at der er plads på disken, og prøv igen.",
@@ -581,6 +584,9 @@ export const desktopDa: DesktopUi = {
     unknownUntilRead: "Om e-conomic er forbundet, ses, når listen er læst. Læs den igen fra sidepanelet.",
     notSetUp: "Ikke sat op",
     cantUse: "Kan ikke bruges",
+    unreadableSettings:
+      "Indstillingerne, der er gemt på denne computer, kunne ikke læses, så standardindstillingerne bruges. Filen er ikke ændret: første gang du gemmer Omnie Connect, Budgetark-mappen eller AI, flyttes den uændret til side som settings.json.unreadable-….",
+    unreadableSettingsKept: "Indstillingerne, der var gemt på denne computer, kunne ikke læses. De er flyttet uændret til {file}.",
     budgetark: "Budgetark",
     folderNow: "Mappe",
     filesProblem: "Filer, der ikke kunne bruges, står under Kilder.",
@@ -815,6 +821,9 @@ export const desktopDa: DesktopUi = {
       id: "Det udbydernavn kan ikke bruges.",
       "no-such-provider": "Den udbyder er ikke sat op.",
       "settings-not-saved": "Indstillingerne kunne ikke gemmes.",
+      "settings-too-large": "Indstillingerne ville blive større, end appen kan læse igen (1 MB), så de er ikke gemt.",
+      "settings-aside-taken":
+        "Indstillingerne, der ikke kunne læses, skulle flyttes til side, men der ligger allerede en fil med det navn. Intet er gemt. Prøv igen om et øjeblik.",
       "too-many-providers": "Appen holder ikke flere udbydere. Fjern en først.",
       key: "Indstillingerne nævner en nøgle, appen ikke kan bruge. Gem udbyderen igen.",
     },
