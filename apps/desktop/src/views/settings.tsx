@@ -171,7 +171,8 @@ export function SettingsView({
   toSources: () => void;
   updater: Updater;
 }) {
-  const ai = useAi();
+  // A change in AI or connecting e-conomic saves the settings too: what the page says of them is read again after it.
+  const ai = useAi(() => reread());
   const [settings, setSettings] = useState<Settings | null>(null);
   const [error, setError] = useState<string | null>(null);
   // The web build: how many files the last adding refused, and a count that makes its notes read again.
@@ -216,6 +217,9 @@ export function SettingsView({
     setAt(to);
   };
 
+  const reread = () => {
+    api.settings().then(setSettings, () => {});
+  };
   const refresh = async () => {
     setSettings(await api.settings());
     await loaded.reload();
@@ -255,6 +259,13 @@ export function SettingsView({
       {error ? (
         <p className="banner critical" role="alert">
           {errorText(t, error)}
+        </p>
+      ) : null}
+      {settings?.unreadableSettings ? (
+        <p className="banner warning" role="status">
+          {settings.unreadableSettings.keptAs === null
+            ? t.settings.unreadableSettings
+            : fill(t.settings.unreadableSettingsKept, { file: settings.unreadableSettings.keptAs })}
         </p>
       ) : null}
       <div className="grid items-start gap-6 @3xl:grid-cols-[176px_minmax(0,1fr)]">
@@ -385,6 +396,7 @@ export function SettingsView({
                             connected
                             savedName={settings?.organizationName ?? null}
                             reload={loaded.reload}
+                            saved={reread}
                           />
                         </div>
                       )
@@ -398,6 +410,7 @@ export function SettingsView({
                             connected
                             savedName={settings?.organizationName ?? null}
                             reload={loaded.reload}
+                            saved={reread}
                           />
                         </div>
                       </details>
@@ -409,6 +422,7 @@ export function SettingsView({
                         connected={Boolean(data?.readProblem)}
                         savedName={settings?.organizationName ?? null}
                         reload={loaded.reload}
+                        saved={reread}
                       />
                     )}
                   </div>

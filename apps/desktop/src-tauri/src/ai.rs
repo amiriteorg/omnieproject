@@ -201,8 +201,7 @@ pub(crate) async fn ai_save_provider(
     if moved || !input.takes_key {
         next.ai.without_provider_consent(&id);
     }
-    next.save(&state.settings_path)
-        .map_err(|_| "settings-not-saved".to_owned())?;
+    next.save(&state.settings_path).map_err(|e| e.code().to_owned())?;
     *settings = next;
     // A request prepared for the provider as it was isn't sent to it as it is now.
     *state.pending.lock().await = None;
@@ -218,8 +217,7 @@ pub(crate) async fn ai_remove_provider(state: State<'_, AppState>, id: String) -
     let mut next = settings.clone();
     next.ai.providers.retain(|p| p.id != id.as_str());
     next.ai.without_provider_consent(&id);
-    next.save(&state.settings_path)
-        .map_err(|_| "settings-not-saved".to_owned())?;
+    next.save(&state.settings_path).map_err(|e| e.code().to_owned())?;
     *settings = next;
     *state.pending.lock().await = None;
     Ok(json(&settings.ai))
@@ -289,8 +287,7 @@ pub(crate) async fn ai_set_consent(
     if given {
         next.ai.consents.push(consent);
     }
-    next.save(&state.settings_path)
-        .map_err(|_| "settings-not-saved".to_owned())?;
+    next.save(&state.settings_path).map_err(|e| e.code().to_owned())?;
     *settings = next;
     Ok(json(&settings.ai))
 }

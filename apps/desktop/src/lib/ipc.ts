@@ -433,6 +433,8 @@ export interface Settings {
   readonly budgetFolder: string | null;
   readonly organizationName: string | null;
   readonly liveProblem: LiveProblem | null;
+  /** Only where the desktop's settings file couldn't be read: where a save moved it, or null until one has. */
+  readonly unreadableSettings?: { readonly keptAs: string | null };
 }
 
 export type PairOutcome = { readonly outcome: "paired" } | { readonly outcome: "taken"; readonly holder: string | null };
