@@ -97,6 +97,11 @@ pub enum ExceptionCode {
     MonthHeader,
     MonthOrder,
     UnsignedChange,
+    /// A row above Indtægter i alt whose label starts so too: not read as the total, nor as a change order.
+    ExtraRevenueTotal,
+    /// A row among the costs whose label starts "Indtægter i alt": not the total, but it can't be told that it isn't, so
+    /// what the revenue lines add up to is unknown.
+    AmbiguousRevenueTotal,
     ErrorCells,
     TotalMismatch,
     GroupUnmatched,
@@ -248,6 +253,10 @@ pub struct BudgetarkProject {
     pub contract: Line,
     pub changes: Vec<RevenueChange>,
     pub revenue_total: Line,
+    /// The other rows read as Indtægter i alt, in the sheet's order: one above the total (extra-revenue-total) or among
+    /// the costs (ambiguous-revenue-total). Left out where there is none.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub revenue_totals_also: Vec<Line>,
     pub categories: Vec<Category>,
     pub group_totals: Vec<GroupTotal>,
     pub hours: Option<Line>,

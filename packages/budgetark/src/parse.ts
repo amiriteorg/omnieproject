@@ -55,6 +55,8 @@ export type ExceptionCode =
   | "month-header"
   | "month-order"
   | "unsigned-change"
+  | "extra-revenue-total"
+  | "ambiguous-revenue-total"
   | "error-cells"
   | "total-mismatch"
   | "group-unmatched"
@@ -119,6 +121,9 @@ export interface BudgetarkProject {
   readonly contract: Line;
   readonly changes: readonly RevenueChange[];
   readonly revenueTotal: Line;
+  /** The other rows read as Indtægter i alt, in the sheet's order: one above the total (extra-revenue-total) or among
+   * the costs (ambiguous-revenue-total). Left out where there is none. */
+  readonly revenueTotalsAlso?: readonly Line[];
   readonly categories: readonly Category[];
   readonly groupTotals: readonly { readonly label: string; readonly line: Line }[];
   readonly hours: Line | null;
@@ -280,6 +285,13 @@ function assignYears(headers: readonly MonthHeader[], startYear: number | undefi
     years[i] ??= (years[i + 1] ?? 0) - (wrapped ? 1 : 0);
   }
   return years;
+}
+
+/** A row only the cost section has, which no change order is named: the Eksterne omkostninger heading, and the hours and
+ * their rate. Where one comes after Indtægter i alt, the costs have started. A cost line, in-house labour or a group's
+ * total isn't one: a change order may be numbered, be akkord work, or be a "Tillæg total" (the second review of #57). */
+function isCostMarker(key: string): boolean {
+  return key === "eksterne omkostninger" || key === "antal timer" || key === "timesats";
 }
 
 export function parseBudgetark(sheet: Sheet, options: ParseOptions = {}): BudgetarkProject {
@@ -475,6 +487,7 @@ export function parseBudgetark(sheet: Sheet, options: ParseOptions = {}): Budget
 
   let contract: Line | null = null;
   let revenueTotal: Line | null = null;
+  const revenueTotalsAlso: Line[] = [];
   let costTotal: Line | null = null;
   let hours: Line | null = null;
   let rate: Line | null = null;
@@ -484,6 +497,26 @@ export function parseBudgetark(sheet: Sheet, options: ParseOptions = {}): Budget
   let pendingGroup: Category[] = [];
   let section: "before" | "revenue" | "costs" | "after" = "before";
   let afterExternalTotal = false;
+  // Indtægter i alt is the last row of the revenue section whose label starts so: an earlier one ("Indtægter i alt
+  // ekskl. tillæg") is no total, nor a change order, and is said as a problem. Taking the first lost the change orders
+  // under it, and the lines added up without them. Once one is found, the look stops at a marker only the costs have
+  // (isCostMarker): a memo row "Indtægter i alt inkl. moms" past it is never the total. As it can't be told from one
+  // either, each such row before Omkostninger i alt is said as a problem, and what the lines add up to is unknown (the
+  // reviews of #57).
+  let revenueTotalRow: number | null = null;
+  const ambiguousTotals = new Set<number>();
+  let stopped = false;
+  for (let r = headerRow + 1, inRevenue = false; r < rows.length; r++) {
+    const label = text(at(r, labelCol)).replace(/\s+/g, " ").trim();
+    const key = label.toLowerCase();
+    if (!key) continue;
+    if (key.startsWith("bemærkninger") || key.startsWith("omkostninger i alt")) break;
+    if (!inRevenue) inRevenue = key === "indtægter";
+    else if (key.startsWith("indtægter i alt")) {
+      if (stopped) ambiguousTotals.add(r);
+      else revenueTotalRow = r;
+    } else if (revenueTotalRow !== null && isCostMarker(key)) stopped = true;
+  }
 
   for (let r = headerRow + 1; r < rows.length && section !== "after"; r++) {
     const label = text(at(r, labelCol)).replace(/\s+/g, " ").trim();
@@ -497,7 +530,10 @@ export function parseBudgetark(sheet: Sheet, options: ParseOptions = {}): Budget
     }
     if (section === "revenue") {
       const l = line(r);
-      if (key.startsWith("indtægter i alt")) {
+      if (key.startsWith("indtægter i alt") && r !== revenueTotalRow) {
+        exceptions.push({ code: "extra-revenue-total", severity: "error", cell: l.cell, params: { label } });
+        revenueTotalsAlso.push(l);
+      } else if (key.startsWith("indtægter i alt")) {
         revenueTotal = l;
         section = "costs";
       } else if (key.startsWith("entreprisesum")) contract = l;
@@ -517,6 +553,10 @@ export function parseBudgetark(sheet: Sheet, options: ParseOptions = {}): Budget
     }
     // Costs.
     const l = line(r);
+    if (ambiguousTotals.has(r)) {
+      exceptions.push({ code: "ambiguous-revenue-total", severity: "error", cell: l.cell, params: { label } });
+      revenueTotalsAlso.push(l);
+    }
     if (key.startsWith("omkostninger i alt")) {
       costTotal = l;
       section = "after";
@@ -694,6 +734,7 @@ export function parseBudgetark(sheet: Sheet, options: ParseOptions = {}): Budget
     contract: strip(contract),
     changes: changes.map(strip),
     revenueTotal: strip(revenueTotal),
+    ...(revenueTotalsAlso.length > 0 ? { revenueTotalsAlso: revenueTotalsAlso.map(strip) } : {}),
     categories: categories.map(strip),
     groupTotals: groupTotals.map((g) => ({ label: g.label, line: strip(g.line) })),
     hours: hours ? strip(hours) : null,

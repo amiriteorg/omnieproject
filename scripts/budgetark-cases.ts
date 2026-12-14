@@ -318,6 +318,39 @@ parseCase(
     [["Aftaleseddel Nr. 02 SKAL VÆRE UNDERSKREVET.", 4, num("4800")]],
   ),
 );
+// The review of #56: a row starting "Indtægter i alt" above the real total is no total, nor a change order.
+parseCase(
+  "801, an earlier row starting Indtægter i alt",
+  withRowAfter(base(0), "Entreprisesum (Underskrevet)", [undefined, str("Indtægter i alt ekskl. tillæg"), num("0"), num("1")]),
+);
+// The review of #57 (its probe E2b): a memo row starting "Indtægter i alt" among the costs is never the total.
+{
+  const sheet = base(0);
+  const rows = copy(sheet);
+  rows.splice(rowOf(sheet, "Omkostninger i alt"), 0, [undefined, str("Indtægter i alt inkl. moms"), num("0"), num("1")]);
+  parseCase("801, a row starting Indtægter i alt among the costs", { ...sheet, rows });
+}
+// The second review of #57: a change order like a cost row under an earlier "Indtægter i alt" row doesn't stop the look
+// for the total.
+for (const label of [
+  "Tillæg 1 ekstra akkordarbejde",
+  "Montage af ekstra værn (tillæg 2)",
+  "Tillæg 3 timeløn efter regning",
+  "2 - Tillæg ekstra værn",
+  "Tillæg total",
+]) {
+  const extra = withRowAfter(base(0), "Entreprisesum (Underskrevet)", [
+    undefined,
+    str("Indtægter i alt ekskl. tillæg"),
+    num("0"),
+    num("1"),
+  ]);
+  parseCase(
+    `801, an earlier Indtægter i alt row, then ${label}`,
+    withRowAfter(extra, "Indtægter i alt ekskl. tillæg", [undefined, str(label), num("0"), num("60")]),
+  );
+}
+parseCase("801, the total row with words after it", relabel(base(0), "Indtægter i alt", "Indtægter i alt ekskl. moms"));
 parseCase("801, an allonge", relabel(base(0), "Tillægsaftale nr. 1 Miljøsanering", "Allonge 1 (ikke underskrevet)"));
 parseCase("801, labels in capitals", relabel(relabel(base(0), "Indtægter", "INDTÆGTER"), "Omkostninger i alt", "OMKOSTNINGER I ALT"));
 

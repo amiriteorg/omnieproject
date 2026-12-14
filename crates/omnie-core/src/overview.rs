@@ -105,6 +105,9 @@ pub enum Reconciliation {
     TotalBlank,
     /// A column in use can't be checked: a cell in it, a line's or the total's, isn't a figure.
     CellUnreadable,
+    /// More than one row reads as Indtægter i alt, and which is the total can't be told: what the lines add up to isn't
+    /// checked against one chosen silently.
+    AmbiguousTotal,
 }
 
 /// One change order, as the sheet has it. The sheet holds no date for one, and no signature but the words of its
@@ -138,6 +141,8 @@ pub enum Unknown {
     Blank,
     Unreadable,
     TooLarge,
+    /// Two rows are labelled Indtægter i alt and don't agree: which is the total can't be told.
+    TotalsDisagree,
 }
 
 impl Unknown {
@@ -147,6 +152,7 @@ impl Unknown {
             Unknown::Blank => Missing::NotProvided,
             Unknown::Unreadable => Missing::SheetError,
             Unknown::TooLarge => Missing::Overflow,
+            Unknown::TotalsDisagree => Missing::TotalsDisagree,
         }
     }
 }
@@ -286,6 +292,11 @@ pub struct Finances {
     /// A month column without a month in its heading ("mdr") holds figures (the import's
     /// `value-in-unlabelled-month` warning): no month carries them, so the months add up short.
     pub unlabelled_figures: bool,
+    /// Two rows are labelled Indtægter i alt and don't agree: Før opstart's and the months' revenue, read from the one
+    /// taken as the total, are unknown for that, not for a cell that isn't a figure. Written only where it is so, so a
+    /// Plan without it reads as before.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub revenue_totals_disagree: bool,
 }
 
 /// Which block of the sheet a cost line is in.
@@ -450,6 +461,8 @@ pub enum Missing {
     Overflow,
     /// e-conomic wasn't read this time (not set up, unavailable or refused).
     NotRead,
+    /// Two rows of the Budgetark are labelled Indtægter i alt and don't agree, so which is the total can't be told.
+    TotalsDisagree,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -1246,6 +1259,7 @@ mod tests {
             left_out: false,
             month_problem: false,
             unlabelled_figures: false,
+            revenue_totals_disagree: false,
         };
         let plan = Plan {
             finances: finances.clone(),

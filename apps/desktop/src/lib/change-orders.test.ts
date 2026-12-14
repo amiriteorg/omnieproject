@@ -284,7 +284,7 @@ describe("the review of #56", () => {
 // The second review of #56: a sheet that couldn't be checked against Indtægter i alt is never taken as adding up.
 describe("the second review of #56", () => {
   it("1. a sheet that can't be checked leaves the totals unknown, saying the sheet can't be reconciled", () => {
-    for (const why of ["total-blank", "cell-unreadable"] as const) {
+    for (const why of ["total-blank", "cell-unreadable", "ambiguous-total"] as const) {
       const register = gather([row("1", read({ items: [order("B", "5", "0")], reconciliation: why }))]);
       expect(register.unreconciled.map((u) => [u.row.number, u.why])).toEqual([["1", why]]);
       expect(totals(register).notInvoiced.amount).toEqual({ state: "unknown", why: "sheets-unchecked" });
