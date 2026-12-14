@@ -216,7 +216,16 @@ async function choose(pg, trigger, name) {
     "it is remembered on this computer, as the filter tab is",
     (await pg.evaluate(() => localStorage.getItem("omnie.phaseFilter"))) === "udfoerelse",
   );
-  check("the focus goes back to the filter", (await trigger.evaluate((el) => el === document.activeElement)) === true);
+  // The select hands the focus back to its trigger a moment after its list closes (about 25 ms on Windows with Edge, where
+  // reading it at once found the page's body): waited for, up to five seconds, not read once.
+  check(
+    "the focus goes back to the filter",
+    await pg
+      .waitForFunction((el) => el === document.activeElement, await trigger.elementHandle(), { timeout: 5000 })
+      .then(() => true)
+      .catch(() => false),
+    await pg.evaluate(() => document.activeElement?.outerHTML.slice(0, 120) ?? "none"),
+  );
   // An export of the list as shown says the phase narrowed it (and carries no phase of its own).
   await pg.getByRole("button", { name: "Eksportér" }).click();
   await pg.getByRole("menuitem", { name: "CSV-fil (.csv)" }).click();
