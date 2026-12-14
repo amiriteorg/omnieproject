@@ -1290,6 +1290,8 @@ const EN = {
     changedHint: "A new close of {month} would keep the figures as they stand today; the earlier one is kept unchanged.",
     notReadThen: "e-conomic wasn't read in full at the close, so there is nothing to compare with.",
     notReadNow: "e-conomic couldn't be read in full now, so it can't be said whether its figures have changed.",
+    newerCalculation:
+      "The close was made with a newer version of Omnie, so e-conomic's figures can't be checked against it here. Update Omnie.",
     olderCalculation: "The close was made with an older version of the calculation, so part of the change may come from the calculation.",
     noKey: "The fingerprint can't be compared: the key to the fingerprint isn't on this computer.",
   },

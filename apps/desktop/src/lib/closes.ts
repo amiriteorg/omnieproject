@@ -223,6 +223,14 @@ export function fingerprintValues(read: EconomicProject, period: string): { read
   return { values: [...sorted, `total=${total}`, `invoiced=${invoiced}`, `invoices=${read.invoiceCount}`] };
 }
 
+/** The values rule of each calculation version a close may have been made with. Version 1 is the rule as it is now: nothing was
+ * released before it (the zero rule came within it). A change to the rule is a new version, added here beside the old, so a close
+ * is always rechecked by the rule it was made with (the second review of #50). */
+const VALUES_BY_VERSION: Readonly<Record<number, typeof fingerprintValues>> = { 1: fingerprintValues };
+
+/** Whether this app knows a calculation version's rule: a close from a newer version isn't rechecked here. */
+export const knowsCalculation = (version: number): boolean => Object.hasOwn(VALUES_BY_VERSION, version);
+
 /** The text hashed: the calculation's version, the month, the currency and the values, as JSON. A close is rechecked by its own
  * version (`Close.calculation`), so a later one never makes an earlier close look changed. */
 export const fingerprintText = (period: string, currency: string, values: readonly string[], version = CALCULATION): string =>
@@ -262,7 +270,10 @@ export async function fingerprint(
   key: FingerprintKey,
   version = CALCULATION,
 ): Promise<NonNullable<ClosedProject["economic"]>> {
-  const got = fingerprintValues(read, period);
+  // By the version's own rule; one this app doesn't know (a close made by a newer Omnie) isn't made or rechecked.
+  const rule = Object.hasOwn(VALUES_BY_VERSION, version) ? VALUES_BY_VERSION[version] : undefined;
+  if (rule === undefined) return { notRead: "calculation-newer" };
+  const got = rule(read, period);
   if ("notRead" in got) return got;
   const mac = await hmacSha256(key, fingerprintText(period, read.currency, got.values, version));
   return mac === null

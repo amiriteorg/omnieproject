@@ -14,6 +14,7 @@ import {
   fingerprint,
   fingerprintText,
   fingerprintValues,
+  knowsCalculation,
   lastClose,
   lastDay,
   lineHash,
@@ -436,6 +437,18 @@ describe("a close's own calculation version", () => {
     const v2 = await fingerprint(read(), "2026-11", KEY_A, 2);
     expect(v1).not.toEqual(v2);
     expect(await fingerprint(read(), "2026-11", KEY_A, 1)).toEqual(v1);
+  });
+
+  // The second review of #50: the version chose only the label, never the rule. Version 1 is the rule as it is now (nothing was
+  // released before it: zeros left out); a close is rechecked by its own version's rule, and one from a newer version than this
+  // app knows is not rechecked at all.
+  it("chooses the values rule, and a version this app doesn't know isn't rechecked", async () => {
+    expect(knowsCalculation(1)).toBe(true);
+    expect(knowsCalculation(CALCULATION)).toBe(true);
+    const zero = read({ lines: [...(read().lines ?? []), { number: "30", name: "Kran", amount: "0" }] });
+    expect(await fingerprint(zero, "2026-11", KEY_A, 1)).toEqual(await fingerprint(read(), "2026-11", KEY_A, 1));
+    expect(knowsCalculation(CALCULATION + 1)).toBe(false);
+    expect(await fingerprint(read(), "2026-11", KEY_A, CALCULATION + 1)).toEqual({ notRead: "calculation-newer" });
   });
 
   it("is said where it is older than the app's", () => {

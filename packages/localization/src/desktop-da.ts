@@ -1281,6 +1281,7 @@ export const desktopDa: DesktopUi = {
     changedHint: "En ny afslutning af {month} ville gemme tallene, som de står i dag; den tidligere gemmes uændret.",
     notReadThen: "e-conomic blev ikke læst helt ved afslutningen, så der er intet at sammenligne med.",
     notReadNow: "e-conomic kunne ikke læses helt nu, så det kan ikke siges, om tallene er ændret.",
+    newerCalculation: "Afslutningen er lavet med en nyere version af Omnie, så e-conomics tal kan ikke tjekkes mod den her. Opdatér Omnie.",
     olderCalculation: "Afslutningen er lavet med en ældre version af udregningen, så en del af ændringen kan skyldes udregningen.",
     noKey: "Fingerprintet kan ikke sammenlignes: nøglen til fingerprintet findes ikke på denne computer.",
   },

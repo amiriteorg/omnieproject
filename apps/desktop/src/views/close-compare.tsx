@@ -9,6 +9,7 @@ import {
   comparable,
   compare,
   fingerprint,
+  knowsCalculation,
   lastClose,
   lastDay,
   resultFor,
@@ -53,7 +54,7 @@ const CELL = "px-3 py-2 text-right tabular-nums";
 /** A recheck's result, and the close it was made against (`resultFor` shows it for that close only). */
 type Check = { readonly close: string } & (
   | { readonly state: "reading" }
-  | { readonly state: "same" | "changed" | "not-read-now" | "no-key" }
+  | { readonly state: "same" | "changed" | "not-read-now" | "no-key" | "newer" }
   | { readonly state: "failed"; readonly code: string }
 );
 
@@ -91,6 +92,11 @@ export function SinceClose({
     if (!kept.economic || !("fingerprint" in kept.economic)) return;
     const was = kept.economic.fingerprint;
     const against = close.id;
+    // Made by a newer Omnie, whose rule this one doesn't know: not rechecked, and said.
+    if (!knowsCalculation(close.calculation)) {
+      setCheck({ close: against, state: "newer" });
+      return;
+    }
     setCheck({ close: against, state: "reading" });
     try {
       const key = await closing.key(false);
@@ -144,6 +150,8 @@ export function SinceClose({
                   </p>
                   <p className="m-0 mt-[2px] text-ink-3">{fill(t.closes.changedHint, { month })}</p>
                 </>
+              ) : check?.state === "newer" ? (
+                <p className="fingerprint-newer m-0 text-ink-3">{t.closes.newerCalculation}</p>
               ) : check?.state === "no-key" ? (
                 <p className="fingerprint-no-key m-0 text-ink-3">{t.closes.noKey}</p>
               ) : check?.state === "not-read-now" ? (
