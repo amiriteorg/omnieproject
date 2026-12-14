@@ -120,7 +120,10 @@ the closes:
   key is its own file, `closes.key`, beside the settings (mode 0600, through `write_private`). A locked or refused keychain
   makes no second key: the close keeps "not read" with `closes-key-unavailable`. "No keychain" means only that no store opens on
   this system. Any error at run time (a locked keychain, a cancelled unlock: the Apple and Windows stores report those as a
-  platform failure) is the keychain refusing, never a reason to use the file.
+  platform failure) is the keychain refusing, never a reason to use the file. Nor is an empty keychain (#62): where a store
+  opened, `closes.key` is never read, so a file put beside the settings is never the key, and the close makes one in the
+  keychain. Where the key is the file (Linux, no keychain, and the web build), whoever can write the settings folder could put
+  one there.
 - **Two copies of the app at once** (there is no single-instance lock):
   - **The file** is never replaced: the key is written whole to a temporary file of the process's own (removed on every path,
     a failed write too) and linked to `closes.key`, which fails where one is already there, and then that one is read and used.

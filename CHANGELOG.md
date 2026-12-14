@@ -6,6 +6,13 @@ repository on GitHub starts its own numbering.
 
 ## Unreleased
 
+- **Månedsafslutning's files, hardened (the security audit, #62):** where the keychain opened (macOS, Windows), `closes.key`
+  is never read, so a file put beside the settings is never the fingerprints' key; a keychain with no key yet gets a new one,
+  as before. The file is the key only where there is no keychain (Linux, and the web build), and there whoever can write the
+  settings folder could put one. A month's file or the key's file that is a FIFO, a device or a folder (or a link to one) is
+  refused at once as unreadable, never waited on or read without end, and is read only up to its limit even if it grows. A
+  temporary key file a crash left behind (`closes.key.<pid>.<nanos>.tmp`) is taken away before a key is made. The Budgetark
+  reader's check for extra Indtægter i alt rows is a set lookup now, not a list scan; what it reads is unchanged.
 - **Unknown rather than wrong, where a Budgetark can't be checked:** Solgt is now known only where Budget PROJEKT's
   revenue lines are checked against Indtægter i alt and add up. A blank Indtægter i alt, or a revenue line that isn't a
   figure (signed or not), leaves Solgt unknown with why, and a blank total is named in Til rettelse, where a subtotal
