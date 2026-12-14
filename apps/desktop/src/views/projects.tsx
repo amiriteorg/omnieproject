@@ -381,8 +381,7 @@ export function ProjectsView({
   const [closeOpen, setCloseOpen] = useState(false);
   const [closeAsked, setCloseAsked] = useState(false);
   const closeButton = useRef<HTMLButtonElement>(null);
-  const closeOffered =
-    loaded.data !== null && capabilities.editing && closing.ready && closing.problem === null && canClose(editing, committing.unknown);
+  const closeOffered = loaded.data !== null && capabilities.editing && closing.ready && canClose(editing, committing.unknown);
   // The tab row fades at its right edge only when there is more of it to scroll to: a fade over a row that fits
   // would half-hide its last tab's count for nothing (the review of #48).
   const [tabsOverflow, setTabsOverflow] = useState(false);
@@ -497,7 +496,7 @@ export function ProjectsView({
   }, [projects]);
   // Where a project's expected contribution is worse than at the last monthly close (lib/closes.ts): by how much, said under its
   // status as the expected loss is, so a project slipping since the close is seen on the list. Worked out once per read.
-  const last = closing.problem === null ? lastClose(closing.closes) : null;
+  const last = lastClose(closing.closes);
   const slipped = useMemo(() => {
     const out = new Map<string, string>();
     const kept = closedByKey(last);

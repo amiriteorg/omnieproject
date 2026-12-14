@@ -361,10 +361,12 @@ export function App() {
               )}
             </p>
           ))}
-          {/* Monthly closes that can't be read: none is compared against or made, and the file is left as it is. */}
-          {closing.problem ? (
-            <p className="banner warning" role="status">
-              {t.closes.unreadableBanner}
+          {/* Months' closes that can't be read, each file by name: left as they are; the other months are used. */}
+          {closing.unreadable.length > 0 ? (
+            <p className="banner warning closes-unreadable" role="status">
+              {closing.unreadable.length === 1
+                ? fill(t.closes.unreadableOne, { file: closing.unreadable[0] ?? "" })
+                : fill(t.closes.unreadableMany, { count: closing.unreadable.length, files: closing.unreadable.join(", ") })}
             </p>
           ) : null}
           {/* Phases that can't be read: none is shown or guessed, and the file is left as it is. */}

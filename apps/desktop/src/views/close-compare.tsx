@@ -71,7 +71,7 @@ export function SinceClose({
   closing: Closing;
 }) {
   const [made, setCheck] = useState<Check | null>(null);
-  const close = closing.problem === null ? lastClose(closing.closes) : null;
+  const close = lastClose(closing.closes);
   if (!close) return null;
   // Only the result made against this close: one made before another tab added a restatement is not said of the new close.
   const check = resultFor(made, close.id);

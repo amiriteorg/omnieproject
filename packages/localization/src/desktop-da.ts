@@ -1251,8 +1251,10 @@ export const desktopDa: DesktopUi = {
     restated: "Den nye afslutning af {month} er gemt. Den tidligere er gemt uændret.",
     notReadSome: "e-conomic kunne ikke læses helt for {count} projekter: deres fingeraftryk er gemt som ikke læst.",
     notReadSomeOne: "e-conomic kunne ikke læses helt for 1 projekt: dets fingeraftryk er gemt som ikke læst.",
-    unreadableBanner:
-      "Månedsafslutningerne kunne ikke læses, så der sammenlignes ikke med dem, og ingen kan laves. Filen er ladt, som den er.",
+    unreadableOne:
+      "Filen {file} med månedsafslutninger kan ikke læses, så den måneds afslutninger bruges ikke, og den måned kan ikke afsluttes. Filen er ladt, som den er; de andre måneder bruges.",
+    unreadableMany:
+      "{count} filer med månedsafslutninger kan ikke læses: {files}. Deres måneders afslutninger bruges ikke, og filerne er ladt, som de er; de andre måneder bruges.",
     listWorse: "{amount} ringere end ved afslutningen af {month}",
     sectionTitle: "Siden sidste månedsafslutning",
     closedOn: "Afslutningen af {month}, lavet {date}.",

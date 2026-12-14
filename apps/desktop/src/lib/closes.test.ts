@@ -18,9 +18,12 @@ import {
   lastClose,
   lastDay,
   lineHash,
+  MONTHS_READ,
   makeClose,
+  monthsRead,
   newestOf,
   newFingerprintKey,
+  readMonths,
   resultFor,
   sameFingerprint,
   snapshot,
@@ -155,6 +158,43 @@ describe("lineHash", () => {
     expect(lineHash({ number: null, name: "Glas" })).not.toBe(glas);
     // FNV-1a of nothing is its offset basis.
     expect(lineHash({ number: null, name: "" })).not.toBe("cbf29ce484222325");
+  });
+});
+
+describe("the months read", () => {
+  it("are this month and the 23 before it", () => {
+    const months = monthsRead(new Date("2026-12-15T12:00:00+01:00"));
+    expect(MONTHS_READ).toBe(24);
+    expect(months).toHaveLength(24);
+    expect(months[0]).toBe("2026-12");
+    expect(months[1]).toBe("2026-11");
+    expect(months.at(-1)).toBe("2025-01");
+  });
+
+  // The third review of #50: one month's file that can't be read hid every close. The others are kept, and that one is named.
+  it("keep every month that can be read, and name each file that can't", () => {
+    const close = (id: string, period: string) => ({
+      id,
+      period,
+      madeAt: "2026-12-01T08:00:00Z",
+      calculation: 1,
+      restates: null,
+      projects: [],
+    });
+    const got = readMonths(
+      ["2026-12", "2026-11", "2026-10"],
+      [
+        { status: "fulfilled", value: { revision: 0, closes: [] } },
+        { status: "fulfilled", value: { revision: 1, closes: [close("k1", "2026-11")] } },
+        { status: "rejected", reason: "closes-unreadable" },
+      ],
+    );
+    expect(got.closes.map((c) => c.id)).toEqual(["k1"]);
+    expect(got.unreadable).toEqual(["closes-2026-10.json"]);
+    expect([...got.revisions]).toEqual([
+      ["2026-12", 0],
+      ["2026-11", 1],
+    ]);
   });
 });
 

@@ -4,6 +4,7 @@ import type {
   Close,
   ClosedFigure,
   ClosedProject,
+  Closes,
   Commitment,
   CommitmentsUnknown,
   EconomicProject,
@@ -70,6 +71,36 @@ export function newCloseId(): string {
       ? crypto.randomUUID()
       : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
   return `k-${random}`;
+}
+
+/** How many months' files the app reads, this one included. */
+export const MONTHS_READ = 24;
+
+/** The months whose files the app reads: this one (in Copenhagen) and the 23 before it. A close is made of last month or this one,
+ * and the last close is the newest of them; earlier months' files stay kept, unread until a view of the history needs them. */
+export const monthsRead = (now: Date): readonly string[] => Array.from({ length: MONTHS_READ }, (_, i) => addMonths(currentMonth(now), -i));
+
+/** The months' files as read, one result each: the closes of every month that could be read, earlier months first, each file's
+ * revision, and the name of each that couldn't (closes.rs `closes-2026-11.json`). One that can't be read hides no other (the
+ * third review of #50). */
+export function readMonths(
+  months: readonly string[],
+  got: readonly PromiseSettledResult<Partial<Closes> | null | undefined>[],
+): { readonly closes: readonly Close[]; readonly revisions: ReadonlyMap<string, number>; readonly unreadable: readonly string[] } {
+  const closes: Close[] = [];
+  const revisions = new Map<string, number>();
+  const unreadable: string[] = [];
+  months.forEach((month, i) => {
+    const result = got[i];
+    if (result?.status !== "fulfilled") {
+      unreadable.push(`closes-${month}.json`);
+      return;
+    }
+    revisions.set(month, typeof result.value?.revision === "number" ? result.value.revision : 0);
+    if (Array.isArray(result.value?.closes)) closes.push(...result.value.closes);
+  });
+  closes.sort((a, b) => (a.period < b.period ? -1 : a.period > b.period ? 1 : 0));
+  return { closes, revisions, unreadable };
 }
 
 /** The month's newest close (the end of its chain of restatements), which a later look compares against; null for none. */

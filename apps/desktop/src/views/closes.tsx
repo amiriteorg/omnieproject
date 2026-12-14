@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { addMonths, newFingerprintKey } from "../lib/closes.ts";
-import { currentMonth } from "../lib/finances.ts";
+import { monthsRead, newFingerprintKey, readMonths } from "../lib/closes.ts";
 import { api, type Close, type Closes, errorCode, type FingerprintKey, isClosesFile, type NewClose, onExternalChange } from "../lib/ipc.ts";
 
 // Månedsafslutning (closes.rs): every monthly close as the app holds them, read once on start, after each save, and when
@@ -11,8 +10,9 @@ export interface Closing {
   readonly closes: readonly Close[];
   /** Read once on start; until then, none can be made. */
   readonly ready: boolean;
-  /** Why the closes can't be read: none is compared against, and none can be made. */
-  readonly problem: string | null;
+  /** The months' files that can't be read, by name (`closes-2026-11.json`): left as they are, and said; the other months are
+   * used (the third review of #50). */
+  readonly unreadable: readonly string[];
   /** A close is being saved: until it answers, no other can be made. */
   readonly busy: boolean;
   /** Keeps a close: answers with the error code it failed with, or null. One asked while another runs does nothing and answers
@@ -30,17 +30,10 @@ const byPeriod = (a: Close, b: Close) => (a.period < b.period ? -1 : a.period > 
 /** The closes as Rust keeps them; an answer without any (no file yet, or a backend that has none) is none. */
 const closesOf = (got: Partial<Closes> | null | undefined): readonly Close[] => (Array.isArray(got?.closes) ? got.closes : []);
 
-/** How many months' files the app reads, this one included. */
-export const MONTHS_READ = 24;
-
-/** The months whose files the app reads: this one (in Copenhagen) and the 23 before it. A close is made of last month or this one,
- * and the last close is the newest of them; earlier months' files stay kept, unread until a view of the history needs them. */
-export const monthsRead = (now: Date): readonly string[] => Array.from({ length: MONTHS_READ }, (_, i) => addMonths(currentMonth(now), -i));
-
 export function useCloses(): Closing {
   const [closes, setCloses] = useState<readonly Close[]>([]);
   const [ready, setReady] = useState(false);
-  const [problem, setProblem] = useState<string | null>(null);
+  const [unreadable, setUnreadable] = useState<readonly string[]>([]);
   const [busy, setBusy] = useState(false);
   // Each month's file's revision as the page read it, which a save into that month names.
   const revision = useRef(new Map<string, number>());
@@ -50,17 +43,15 @@ export function useCloses(): Closing {
     let live = true;
     void reads;
     const months = monthsRead(new Date());
-    Promise.all(months.map((month) => api.closes(month)))
-      .then((got) => {
-        if (!live) return;
-        revision.current = new Map(months.map((month, i) => [month, typeof got[i]?.revision === "number" ? got[i].revision : 0]));
-        setCloses(got.flatMap(closesOf).sort(byPeriod));
-        setProblem(null);
-        setReady(true);
-      })
-      .catch((e: unknown) => {
-        if (live) setProblem(errorCode(e));
-      });
+    // Each month's file on its own: one that can't be read hides no other.
+    void Promise.allSettled(months.map((month) => api.closes(month))).then((got) => {
+      if (!live) return;
+      const read = readMonths(months, got);
+      revision.current = new Map(read.revisions);
+      setCloses(read.closes);
+      setUnreadable(read.unreadable);
+      setReady(true);
+    });
     return () => {
       live = false;
     };
@@ -95,5 +86,5 @@ export function useCloses(): Closing {
       return errorCode(e);
     }
   });
-  return { closes, ready, problem, busy, save, key };
+  return { closes, ready, unreadable, busy, save, key };
 }

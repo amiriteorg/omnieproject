@@ -1260,8 +1260,10 @@ const EN = {
     restated: "The new close of {month} is kept. The earlier one is kept unchanged.",
     notReadSome: "e-conomic couldn't be read in full for {count} projects: their fingerprint is kept as not read.",
     notReadSomeOne: "e-conomic couldn't be read in full for 1 project: its fingerprint is kept as not read.",
-    unreadableBanner:
-      "The monthly closes couldn't be read, so nothing is compared with them and none can be made. The file is left as it is.",
+    unreadableOne:
+      "The monthly closes' file {file} can't be read, so that month's closes aren't used and that month can't be closed. The file is left as it is; the other months are used.",
+    unreadableMany:
+      "{count} monthly closes' files can't be read: {files}. Their months' closes aren't used, and the files are left as they are; the other months are used.",
     listWorse: "{amount} worse than at the {month} close",
     sectionTitle: "Since the last monthly close",
     closedOn: "The close of {month}, made on {date}.",

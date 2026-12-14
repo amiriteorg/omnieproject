@@ -534,12 +534,13 @@ const start = { revision: 1, closes: [{ ...earlier, madeAt: "2026-12-01T08:00:00
   await pg.close();
 }
 
-// A file that can't be read: said once, nothing compared, and no close can be made.
+// A month's file that can't be read (the third review of #50): named in a banner, left as it is, and the other months still used: the
+// last close, November's, is still set against on the list.
 {
   const pg = await browser.newPage({ viewport: { width: 1440, height: 900 } });
   pg.on("pageerror", (e) => errors.push(String(e)));
   await pg.addInitScript(
-    ([pf, s, a]) => {
+    ([pf, s, a, kept]) => {
       localStorage.setItem("omnie.lang", "da");
       localStorage.setItem("omnie.place", "projects");
       const answers = {
@@ -547,20 +548,28 @@ const start = { revision: 1, closes: [{ ...earlier, madeAt: "2026-12-01T08:00:00
         settings: () => s,
         ai_settings: () => a,
         commitments: () => ({ revision: 0, projects: {} }),
-        closes: () => {
-          throw "closes-unreadable";
+        closes: (args) => {
+          if (args.period === "2026-10") throw "closes-unreadable";
+          const month = kept.closes.filter((c) => c.period === args.period);
+          return { revision: month.length, closes: month };
         },
       };
       window.__TAURI_INTERNALS__ = { invoke: async (cmd, args) => (answers[cmd] ? answers[cmd](args) : null), transformCallback: () => 0 };
     },
-    [portfolio, settings, ai],
+    [portfolio, settings, ai, start],
   );
   await pg.goto(process.argv[2]);
   await pg.locator("table.list-table tbody tr").first().waitFor();
-  await pg.getByText("Månedsafslutningerne kunne ikke læses").waitFor();
+  await pg.locator(".closes-unreadable").waitFor();
   check(
-    "a closes file that can't be read is said in a banner, and no close is offered",
-    (await pg.getByRole("button", { name: "Afslut måned" }).count()) === 0,
+    "a month's file that can't be read is named in a banner, the other months used",
+    flat(await pg.locator(".closes-unreadable").innerText()).startsWith("Filen closes-2026-10.json med månedsafslutninger kan ikke læses"),
+    flat(await pg.locator(".closes-unreadable").innerText()),
+  );
+  check(
+    "and November's close is still set against on the list",
+    (await noteOn(pg, "038")) === "10.000,00 kr. ringere end ved afslutningen af november 2026",
+    await noteOn(pg, "038"),
   );
   await pg.close();
 }

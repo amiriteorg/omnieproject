@@ -1544,12 +1544,12 @@ async function child(url, fixtures) {
   await page.getByText("3 projekter").first().waitFor({ timeout: 15_000 });
   await page.reload();
   await page.getByText("3 projekter").first().waitFor({ timeout: 15_000 });
-  await page.getByText("Månedsafslutningerne kunne ikke læses").first().waitFor({ timeout: 15_000 });
+  await page.getByText("Filen closes-2026-11.json med månedsafslutninger kan ikke læses").first().waitFor({ timeout: 15_000 });
   check(
-    "a closes file that can't be read is said in a banner, and no close is offered",
+    "a month's closes file that can't be read is named in a banner, and left as it is",
     (await text(page)).includes(
-      "Månedsafslutningerne kunne ikke læses, så der sammenlignes ikke med dem, og ingen kan laves. Filen er ladt, som den er.",
-    ) && (await page.getByRole("button", { name: "Afslut måned" }).count()) === 0,
+      "Filen closes-2026-11.json med månedsafslutninger kan ikke læses, så den måneds afslutninger bruges ikke, og den måned kan ikke afsluttes. Filen er ladt, som den er; de andre måneder bruges.",
+    ),
   );
   check(
     "the closes file is still as it was after the page read it too",
