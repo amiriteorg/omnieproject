@@ -467,7 +467,9 @@ async function child(url, fixtures) {
   const csp = response.headers()["content-security-policy"];
   check("the page carries ADR-0009's CSP exactly", csp === WEB_CSP, csp);
   check("it has 'wasm-unsafe-eval' and no 'unsafe-eval'", /(^|[ ;])'wasm-unsafe-eval'/.test(csp) && !/(^|[ ;])'unsafe-eval'/.test(csp));
-  // Tried from a message handler, not from evaluate's own call, which Playwright runs with the CSP's eval check off.
+  // Tried from a message handler, not from evaluate's own call, which Playwright runs with the CSP's eval check off. What the
+  // page refuses meanwhile is read from its own list (left as it is for the last check), and must be the eval only.
+  const refusedBefore = await page.evaluate(() => window.__violations.length);
   trying.add(page);
   const evalBlocked = await page.evaluate(
     () =>
@@ -493,7 +495,13 @@ async function child(url, fixtures) {
       }),
   );
   await new Promise((r) => setTimeout(r, 500)); // the browser's console reports what it refused a moment later
+  const evalRefused = await page.evaluate((from) => window.__violations.slice(from), refusedBefore);
   trying.delete(page);
+  check(
+    "while eval is tried, the CSP refuses eval and nothing else (the review of #73)",
+    evalRefused.length > 0 && evalRefused.every((v) => /^script-src(-elem)? eval$/.test(v)),
+    evalRefused.join(" | "),
+  );
   check(
     "new Function and the async Function constructor are refused, while WebAssembly compiles",
     evalBlocked[0] === "EvalError" && evalBlocked[1] === "EvalError" && evalBlocked[2] === "wasm-ok",
