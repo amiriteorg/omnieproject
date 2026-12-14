@@ -6,6 +6,19 @@ repository on GitHub starts its own numbering.
 
 ## Unreleased
 
+- **Tillæg, a register of change orders:** a new place after Bemanding (⌘5; Kilder moves to ⌘6, ⌘5 and ⌘4 in the web
+  build) lists every change order the Budgetarks hold, across the projects: each line between Entreprisesum and
+  Indtægter i alt, with its project, its words and cell, its amount (Revideret projekt, or Budget PROJEKT plus Budget reg.)
+  to the øre, signed or not, and invoiced or not. What needs attention comes first: the unsigned ones, then the signed ones
+  not invoiced in full. The totals at the top count them and add them up exactly, and are unknown rather than short where a
+  sheet can't be read in full. Filters (Alle, Ikke underskrevet, Ikke faktureret) and Eksportér (xlsx and CSV) work as on
+  Projekter.
+  - **Only what the sheet says:** unsigned is the sheet's own mark in a change order's text ("ikke underskrevet", "skal være
+    underskrevet"), as Solgt reads it (FIN-007); invoiced is the sheet's Indt. til dato for it, and unknown, with why,
+    where that is blank or not a figure. The sheet has no date for a change order, so no age is shown, and the page says so.
+    Neither the Betalingsplan nor e-conomic is matched to a change order: nothing links them soundly.
+  - **Read-only:** from the Budgetarks the list already reads, in the desktop app and in the web build alike; nothing is
+    written, and nothing is sent to an AI model, e-conomic, Connect or the portal.
 - **Månedsafslutning, the monthly close:** Projekter → Afslut måned closes the month just ended, or this one. It asks first,
   saying that a close keeps the figures as they stand now, with today's date, what is kept, and that a close can't be changed
   or deleted in Omnie. It is offered once the budget edits and commitments it reads are read.

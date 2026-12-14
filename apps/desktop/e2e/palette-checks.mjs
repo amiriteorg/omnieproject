@@ -251,7 +251,7 @@ for (const [w, theme] of [
   const pg = await page();
   await pg.keyboard.press("Meta+k");
   const sides = await dialog(pg).locator('[role="option"] .option-key').allInnerTexts();
-  check("each place shows its shortcut, ⌘1 to ⌘5 and ⌘,", sides.join(" ") === "⌘1 ⌘2 ⌘3 ⌘4 ⌘5 ⌘,", sides.join(" "));
+  check("each place shows its shortcut, ⌘1 to ⌘6 and ⌘,", sides.join(" ") === "⌘1 ⌘2 ⌘3 ⌘4 ⌘5 ⌘6 ⌘,", sides.join(" "));
   await pg.keyboard.type("indstil");
   await pg.keyboard.press("Enter");
   await pg.getByRole("heading", { name: "Indstillinger", level: 1 }).waitFor();

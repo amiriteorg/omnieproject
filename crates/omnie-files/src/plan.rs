@@ -7,8 +7,9 @@ use std::path::Path;
 
 use omnie_core::Amount;
 use omnie_core::overview::{
-    COST_LINES_SHOWN, CostFigures, CostGroup, CostLine, Finances, GroupKind, MONTHS_SHOWN, MonthFigures,
-    PROBLEMS_SHOWN, Plan, PlanMonth, PlanProblem, SheetValue, UNSIGNED_SHOWN, Unknown, UnsignedChange, UnsignedChanges,
+    CHANGE_ORDERS_SHOWN, COST_LINES_SHOWN, ChangeOrder, ChangeOrders, CostFigures, CostGroup, CostLine, Finances,
+    GroupKind, MONTHS_SHOWN, MonthFigures, PROBLEMS_SHOWN, Plan, PlanMonth, PlanProblem, SheetValue, UNSIGNED_SHOWN,
+    Unknown, UnsignedChange, UnsignedChanges,
 };
 use omnie_core::sheets::{HoursPlan, PaymentPlan};
 use serde::{Deserialize, Serialize};
@@ -181,6 +182,39 @@ fn unsigned_changes(project: &BudgetarkProject) -> UnsignedChanges {
     }
 }
 
+/// Every change order in the revenue section, signed or not, for the register of change orders: its amount as the
+/// revised budget reads it ([`revised_value`]) and its Indt. til dato, each an error where the import found one. The
+/// import keeps no line whose every figure is blank or 0 (the template's "Aftaleseddel Nr. 03 SKAL VÆRE
+/// UNDERSKREVET."), so none of those is among them.
+fn change_orders(project: &BudgetarkProject) -> ChangeOrders {
+    let bad = BadCells::of(project);
+    let to_date_col = role_column(project, ColumnRole::ToDate);
+    let all: Vec<ChangeOrder> = project
+        .changes
+        .iter()
+        .map(|c| ChangeOrder {
+            label: cut(&c.line.label, NAME_CHARS),
+            cell: c.line.cell.clone(),
+            signed: c.signed,
+            amount: revised_value(&bad, project, &c.line),
+            to_date: bad.value(&c.line, c.line.to_date.as_ref(), to_date_col),
+        })
+        .collect();
+    let rows_unread = [
+        ColumnRole::Project,
+        ColumnRole::Adjustment,
+        ColumnRole::Revised,
+        ColumnRole::ToDate,
+    ]
+    .into_iter()
+    .any(|role| bad.outside_the_revenue_lines(project, role_column(project, role)));
+    ChangeOrders {
+        more: all.len().saturating_sub(CHANGE_ORDERS_SHOWN),
+        items: all.into_iter().take(CHANGE_ORDERS_SHOWN).collect(),
+        rows_unread,
+    }
+}
+
 /// The cost budget as Budget PROJEKT holds it: its categories added up, as the web app adds them, on the same basis
 /// as approved revenue. As there, an error in a row among the cost lines that is none of them (a dropped line), or in
 /// Omkostninger i alt (where a row without a label shows its error), leaves it unknown, never short.
@@ -297,6 +331,7 @@ pub fn to_plan(file: &str, project: &BudgetarkProject) -> Plan {
         finances: finances(project),
         payment_plan: None,
         hours: None,
+        change_orders: Some(change_orders(project)),
     };
     fit(plan, PLAN_BYTES)
 }
@@ -364,8 +399,8 @@ pub fn with_companions(plan: Plan, companions: Companions) -> Plan {
 }
 
 /// The Plan, or past `max` bytes as JSON, the Plan without its hours by section, then without its lines and months,
-/// then without its payment plan's rows and notes, and should that still be too large, without its problems too
-/// (their count stays). The caps below bound the text, but a sheet can fill
+/// then without its payment plan's rows and notes, then without its change orders by name, and should that still be
+/// too large, without its problems too (their counts stay). The caps below bound the text, but a sheet can fill
 /// every one with the widest characters there are; the rest of it is still read.
 fn fit(mut plan: Plan, max: usize) -> Plan {
     let too_large = |plan: &Plan| serde_json::to_vec(plan).map_or(true, |json| json.len() > max);
@@ -393,6 +428,14 @@ fn fit(mut plan: Plan, max: usize) -> Plan {
         payments.items.clear();
         payments.notes.clear();
         payments.left_out = true;
+    }
+    // Then the change orders by name; how many stays, and the register says it can't count them.
+    if too_large(&plan)
+        && let Some(changes) = plan.change_orders.as_mut()
+        && !changes.items.is_empty()
+    {
+        changes.more = changes.more.saturating_add(changes.items.len());
+        changes.items.clear();
     }
     if too_large(&plan) {
         plan.more_problems = plan.more_problems.saturating_add(plan.problems.len());
@@ -910,6 +953,109 @@ mod tests {
             "a broken figure is unknown, never 0"
         );
         assert_eq!(plan.unsigned.changes[2].label, "Tilvalg 0 (ikke underskrevet)");
+    }
+
+    // The register of change orders: every change in the revenue section, signed or not, by its own words and cell,
+    // its amount (Revideret projekt, or Budget PROJEKT where that is blank) and its Indt. til dato; the template's
+    // empty line, every figure 0, is none.
+    #[test]
+    fn every_change_order_is_carried_with_its_amount_and_its_figure_to_date() {
+        let mut sheet = sheet();
+        let rows = [
+            vec![None, t("Tillægsaftale nr. 1 Ekstra dør"), n("34"), n("36"), n("36")],
+            vec![
+                None,
+                t("Tillægsaftale nr. 2 (ikke underskrevet)"),
+                n("10"),
+                None,
+                n("0"),
+            ],
+            vec![
+                None,
+                t("Aftaleseddel Nr. 03 SKAL VÆRE UNDERSKREVET."),
+                n("0"),
+                n("0"),
+                n("0"),
+            ],
+            vec![None, t("Tilvalg 1 Ekstra lys"), n("5"), n("5"), None],
+        ];
+        for (i, row) in rows.into_iter().enumerate() {
+            sheet.rows.insert(4 + i, row);
+        }
+        sheet.rows[8] = vec![None, t("Indtægter i alt"), n("1049"), n("1141"), n("536")];
+        let project = parse_budgetark(&sheet, &ParseOptions::default()).unwrap();
+        assert_eq!(
+            project.changes.len(),
+            3,
+            "the premise: the import keeps no line for the empty one"
+        );
+        let changes = to_plan("x.xlsx", &project).change_orders.unwrap();
+        let v = |x: &str| SheetValue::of(Amount::parse(x).unwrap());
+        let seen: Vec<(&str, &str, bool, SheetValue, SheetValue)> = changes
+            .items
+            .iter()
+            .map(|c| (c.label.as_str(), c.cell.as_str(), c.signed, c.amount, c.to_date))
+            .collect();
+        assert_eq!(
+            seen,
+            [
+                ("Tillægsaftale nr. 1 Ekstra dør", "B5", true, v("36"), v("36")),
+                // Revideret projekt blank: Budget PROJEKT (with Budget reg., which this sheet hasn't).
+                ("Tillægsaftale nr. 2 (ikke underskrevet)", "B6", false, v("10"), v("0")),
+                // A blank Indt. til dato is blank, never 0.
+                ("Tilvalg 1 Ekstra lys", "B8", true, v("5"), SheetValue::Blank),
+            ]
+        );
+        assert_eq!((changes.more, changes.rows_unread), (0, false));
+    }
+
+    // A cell holding an error is unknown, never 0; and an error in a revenue row the import didn't read as a line
+    // (one with no other figure) says the list may be short.
+    #[test]
+    fn a_change_orders_error_is_unknown_and_a_row_not_read_is_said() {
+        let error = || Some(Cell::Error { text: "#REF!".into() });
+        let mut sheet = sheet();
+        sheet
+            .rows
+            .insert(4, vec![None, t("Tillægsaftale nr. 1"), n("34"), n("34"), error()]);
+        let project = parse_budgetark(&sheet, &ParseOptions::default()).unwrap();
+        let changes = to_plan("x.xlsx", &project).change_orders.unwrap();
+        assert_eq!(changes.items[0].to_date, SheetValue::Error);
+        assert!(!changes.rows_unread);
+
+        let mut sheet = super::tests::sheet();
+        sheet
+            .rows
+            .insert(4, vec![None, t("Tillægsaftale nr. 1"), error(), None, None]);
+        let project = parse_budgetark(&sheet, &ParseOptions::default()).unwrap();
+        assert!(
+            project.changes.is_empty(),
+            "the premise: the import keeps no line for it"
+        );
+        let changes = to_plan("x.xlsx", &project).change_orders.unwrap();
+        assert!(changes.items.is_empty());
+        assert!(changes.rows_unread, "the list may be short, and says so");
+    }
+
+    // The first 60 by name; how many more, of all of them.
+    #[test]
+    fn the_change_orders_past_those_a_plan_carries_are_counted() {
+        let mut sheet = sheet();
+        for i in 0..CHANGE_ORDERS_SHOWN + 3 {
+            sheet
+                .rows
+                .insert(4 + i, vec![None, t(&format!("Tilvalg {i}")), n("1"), n("1"), None]);
+        }
+        let project = parse_budgetark(&sheet, &ParseOptions::default()).unwrap();
+        let changes = to_plan("x.xlsx", &project).change_orders.unwrap();
+        assert_eq!((changes.items.len(), changes.more), (CHANGE_ORDERS_SHOWN, 3));
+        assert_eq!(changes.items[0].label, "Tilvalg 0");
+    }
+
+    #[test]
+    fn a_sheet_without_change_orders_carries_none_and_says_it_was_read() {
+        let plan = to_plan("x.xlsx", &parse_budgetark(&sheet(), &ParseOptions::default()).unwrap());
+        assert_eq!(plan.change_orders, Some(ChangeOrders::default()));
     }
 
     #[test]

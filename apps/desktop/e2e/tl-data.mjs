@@ -46,4 +46,26 @@ p.projects[5].plan = {
   },
 };
 
+// Each Budgetark's change orders (Tillæg), as the Rust side sends them: one unsigned, signed ones invoiced in full, in
+// part, not at all and not known, a deduction, and two sheets with none.
+const change = (label, cell, amt, toDate, signed = true) => ({
+  label,
+  cell,
+  signed,
+  amount: amount(amt),
+  toDate: toDate === null ? blank : amount(toDate),
+});
+const changeOrders = {
+  "036": [
+    change("Tillægsaftale nr. 1 Ekstra gelænder", "B5", "44000", "44000"),
+    change("Aftaleseddel Nr. 02 Flytning af nedløb (ikke underskrevet)", "B6", "9800", "0", false),
+  ],
+  "038": [change("Tilvalg 1 Ekstra lysninger", "B5", "12400.5", "0"), change("Tillægsaftale nr. 2 Miljøsanering", "B6", "38500", "10000")],
+  "039": [change("Aftaleseddel Nr. 01 Tørledning", "B5", "18900", null)],
+  "041": [change("Tillægsaftale nr. 1 Ændringer", "B5", "-64000", "-64000")],
+};
+for (const r of p.projects) {
+  if (r.plan) r.plan.changeOrders = { items: changeOrders[r.number] ?? [], more: 0, rowsUnread: false };
+}
+
 export { ai, p, settings };

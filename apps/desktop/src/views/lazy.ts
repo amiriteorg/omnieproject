@@ -10,6 +10,7 @@ const loaders = {
   timeline: () => import("./timeline.tsx"),
   toFix: () => import("./to-fix.tsx"),
   crew: () => import("./crew.tsx"),
+  changeOrders: () => import("./change-orders.tsx"),
   sources: () => import("./sources.tsx"),
   settings: () => import("./settings.tsx"),
 };
@@ -18,6 +19,7 @@ export const ProjectView = retryable(() => loaders.project().then((m) => ({ defa
 export const TimelineView = retryable(() => loaders.timeline().then((m) => ({ default: m.TimelineView })));
 export const ToFixView = retryable(() => loaders.toFix().then((m) => ({ default: m.ToFixView })));
 export const CrewView = retryable(() => loaders.crew().then((m) => ({ default: m.CrewView })));
+export const ChangeOrdersView = retryable(() => loaders.changeOrders().then((m) => ({ default: m.ChangeOrdersView })));
 export const SourcesView = retryable(() => loaders.sources().then((m) => ({ default: m.SourcesView })));
 export const SettingsView = retryable(() => loaders.settings().then((m) => ({ default: m.SettingsView })));
 
@@ -28,9 +30,9 @@ export function warm(what: Place | "project"): void {
 }
 
 /** After the first screen is drawn, every place's chunk, one per idle callback and the page most often opened next first, so
- * ⌘2–⌘5 and ⌘, find their view already loaded. */
+ * ⌘2–⌘6 and ⌘, find their view already loaded. */
 export function warmWhenIdle(): void {
-  const order = ["project", "timeline", "toFix", "sources", "settings", "crew"] as const;
+  const order = ["project", "timeline", "toFix", "changeOrders", "sources", "settings", "crew"] as const;
   const idle = (run: () => void) =>
     typeof requestIdleCallback === "function" ? requestIdleCallback(run, { timeout: 4000 }) : setTimeout(run, 1000);
   const next = (i: number) => {

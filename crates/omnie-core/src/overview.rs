@@ -66,7 +66,49 @@ pub struct Plan {
     pub payment_plan: Option<PaymentPlan>,
     #[serde(default)]
     pub hours: Option<HoursPlan>,
+    /// Every change order in the revenue section, signed or not, for the register of change orders (Tillæg). `None`
+    /// in a Plan from before they were carried, which is not a sheet without any. Shown to the person and in their
+    /// own export only; the AI context is built field by field and never carries them.
+    #[serde(default)]
+    pub change_orders: Option<ChangeOrders>,
 }
+
+/// The change orders a Budgetark's revenue section holds: each line between Entreprisesum and Indtægter i alt
+/// (tillæg, tilvalg, aftalesedler and the like), in the sheet's order. A template's empty line (every figure blank
+/// or 0) is none.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ChangeOrders {
+    /// The first [`CHANGE_ORDERS_SHOWN`] of them.
+    pub items: Vec<ChangeOrder>,
+    /// How many more the sheet holds than `items` carries.
+    pub more: usize,
+    /// A row of the revenue section holds an error the import didn't read as a line: a change order may be missing
+    /// from `items`, so what they add up to is unknown, never short.
+    pub rows_unread: bool,
+}
+
+/// One change order, as the sheet has it. The sheet holds no date for one, and no signature but the words of its
+/// label.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ChangeOrder {
+    /// Its label as the sheet writes it.
+    pub label: String,
+    /// The label's cell, "B5".
+    pub cell: String,
+    /// False where the label says it isn't signed ("ikke underskrevet", "skal være underskrevet"), the mark the
+    /// sheet uses; true where it doesn't, as approved revenue counts it (FIN-007).
+    pub signed: bool,
+    /// Its amount: Revideret projekt, or where that is blank, Budget PROJEKT plus Budget reg. (an aftaleseddel is
+    /// often entered in Budget reg. alone).
+    pub amount: SheetValue,
+    /// Indt. til dato: what the sheet says has been invoiced of it.
+    pub to_date: SheetValue,
+}
+
+/// How many change orders a Plan names. A real sheet has a handful; the reading process's answer has a size cap.
+pub const CHANGE_ORDERS_SHOWN: usize = 60;
 
 /// Why a figure a Budgetark gives is unknown: blank in the sheet; a cell that can't be read, or lines that don't add up
 /// to the sheet's own total (the problems say which); or a sum too large to hold exactly.
@@ -781,6 +823,7 @@ mod tests {
             finances: Finances::default(),
             payment_plan: None,
             hours: None,
+            change_orders: None,
         }
     }
 

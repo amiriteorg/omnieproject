@@ -83,7 +83,8 @@ const aside = (pg) => pg.locator("aside");
   check(
     "the places in two groups, Overblik and Opsætning, Indstillinger last",
     groups.map((g) => g.toLowerCase()).join("|") === "overblik|opsætning" &&
-      places.map((x) => x.replace(/\s+\d+$/, "").trim()).join("|") === "Projekter|Tidslinje|Til rettelse|Bemanding|Kilder|Indstillinger",
+      places.map((x) => x.replace(/\s+\d+$/, "").trim()).join("|") ===
+        "Projekter|Tidslinje|Til rettelse|Bemanding|Tillæg|Kilder|Indstillinger",
     places.join("|"),
   );
   const marks = () =>
@@ -94,7 +95,7 @@ const aside = (pg) => pg.locator("aside");
     );
   check(
     "the place you are on, and only it, has the arm's hook",
-    (await marks()).join(" ") === "page:1 -:0 -:0 -:0 -:0 -:0",
+    (await marks()).join(" ") === "page:1 -:0 -:0 -:0 -:0 -:0 -:0",
     (await marks()).join(" "),
   );
   await aside(pg)
@@ -111,7 +112,7 @@ const aside = (pg) => pg.locator("aside");
   const items = (await menu.getByRole("menuitem").allInnerTexts()).map((x) => x.replace(/\s+/g, " ").trim());
   check(
     "its menu: Indstillinger and Kilder with their shortcuts, reading again, and Om Omnie",
-    items.join(" | ") === "Indstillinger ⌘, | Kilder ⌘5 | Læs e-conomic igen | Om Omnie",
+    items.join(" | ") === "Indstillinger ⌘, | Kilder ⌘6 | Læs e-conomic igen | Om Omnie",
     items.join(" | "),
   );
   await menu.getByRole("menuitem", { name: "Om Omnie" }).click();

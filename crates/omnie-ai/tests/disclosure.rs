@@ -10,7 +10,8 @@ use omnie_ai::{
 use omnie_core::Amount;
 use omnie_core::contract::{Currency, Id, ProjectToDate, SourceProject, Text};
 use omnie_core::overview::{
-    Pairing, Plan, ProjectRow, SheetValue, SourceRow, UnsignedChange, UnsignedChanges, portfolio,
+    ChangeOrder, ChangeOrders, Pairing, Plan, ProjectRow, SheetValue, SourceRow, UnsignedChange, UnsignedChanges,
+    portfolio,
 };
 use omnie_core::sheets::{HoursPlan, HoursSection, Invoice, PaymentItem, PaymentKind, PaymentPlan};
 use serde_json::{Value, json};
@@ -73,6 +74,18 @@ fn plan(number: &str, name: &str) -> Plan {
                 tasks: Vec::new(),
             }],
             ..HoursPlan::default()
+        }),
+        // The register of change orders (Tillæg) is the person's own, never sent.
+        change_orders: Some(ChangeOrders {
+            items: vec![ChangeOrder {
+                label: "Fortroligt tilvalg Nordfløj".into(),
+                cell: "B6".into(),
+                signed: true,
+                amount: SheetValue::of(a("16180.33")),
+                to_date: SheetValue::of(a("2718.28")),
+            }],
+            more: 0,
+            rows_unread: false,
         }),
     }
 }
@@ -234,6 +247,9 @@ fn an_internet_provider_with_consent_gets_no_economic_data() {
                 !text.contains(value),
                 "the payment plan or the hours went to a model: {value}"
             );
+        }
+        for value in ["Fortroligt tilvalg", "16180", "2718"] {
+            assert!(!text.contains(value), "a change order went to a model: {value}");
         }
     }
     // The Budgetarks' own names and figures are there.

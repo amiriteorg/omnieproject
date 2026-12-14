@@ -499,6 +499,30 @@ async function child(url, fixtures) {
   await page.getByText("3 projekter").first().waitFor({ timeout: 15_000 });
   await shows(page, "after a reload");
 
+  // Tillæg, from the browser's Budgetarks through the WebAssembly reader: each change order as the native reader gives
+  // it (portfolio.plans.json), and the sheets without any said in words.
+  const expectedOrders = rows.projects.flatMap((r) => (r.plan?.changeOrders?.items ?? []).map((o) => ({ row: r, o })));
+  await page
+    .locator(".places")
+    .getByRole("button", { name: /^Tillæg/ })
+    .click();
+  await page.getByRole("heading", { name: "Tillæg", level: 1 }).waitFor({ timeout: 15_000 });
+  const ordersListed = (await page.locator("table.change-order-table tbody tr").allInnerTexts()).map((s) => s.replace(/\s+/g, " "));
+  const ordersFoot = (await page.locator(".view-body > .finance-foot").innerText()).replace(/\s+/g, " ");
+  const withNone = rows.projects.filter((r) => r.plan?.changeOrders && r.plan.changeOrders.items.length === 0).length;
+  check(
+    "Tillæg lists the change orders the browser's Budgetarks hold, as the native reader reads them",
+    expectedOrders.length > 0 &&
+      ordersListed.length === expectedOrders.length &&
+      expectedOrders.every(({ row, o }) =>
+        ordersListed.some((l) => l.includes(row.number) && l.includes(o.label) && l.includes(money(o.amount.amount))),
+      ) &&
+      ordersFoot.includes(`${withNone} projekter har ingen tillæg i Budgetarket`),
+    `${ordersListed.join(" // ")} || ${ordersFoot}`,
+  );
+  await toList(page);
+  await page.getByText("3 projekter").first().waitFor({ timeout: 15_000 });
+
   // 6. A corrupt file is a problem, not a project.
   await toSettings(page);
   await add(page, [file(corrupt.id)]);

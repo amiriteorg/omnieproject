@@ -56,6 +56,30 @@ export interface Plan {
   /** The workbook's payment plan (Faktureringsskema) and hours (Timeregistrering): null or absent where it has none. */
   readonly paymentPlan?: PaymentPlan | null;
   readonly hours?: HoursPlan | null;
+  /** Every change order in the revenue section, for Tillæg (lib/change-orders.ts); null or absent in a Plan from before
+   * they were carried, which is not a sheet without any. */
+  readonly changeOrders?: ChangeOrders | null;
+}
+
+/** A Budgetark's change orders (omnie_core::overview::ChangeOrders): the first 60 in the sheet's order, how many more,
+ * and whether a revenue row holding an error wasn't read as a line, so one may be missing. */
+export interface ChangeOrders {
+  readonly items: readonly ChangeOrder[];
+  readonly more: number;
+  readonly rowsUnread: boolean;
+}
+
+/** One change order as the sheet has it: no date, and no signature but its label's words. */
+export interface ChangeOrder {
+  readonly label: string;
+  /** The label's cell, "B5". */
+  readonly cell: string;
+  /** False where the label says it isn't signed; true where it doesn't, as Solgt counts it (FIN-007). */
+  readonly signed: boolean;
+  /** Revideret projekt, or where blank, Budget PROJEKT plus Budget reg. */
+  readonly amount: SheetValue;
+  /** Indt. til dato: what the sheet says has been invoiced of it. */
+  readonly toDate: SheetValue;
 }
 
 // The workbook's two other sheets (crates/omnie-core/src/sheets.rs). Every figure a SheetValue: blank, an exact
