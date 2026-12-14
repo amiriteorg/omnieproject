@@ -25,10 +25,11 @@ import { Hook, Mark } from "./mark.tsx";
 // The sidebar: the octopus and the organization, Gå til, the places in two groups (Overblik, Opsætning), and at its
 // foot a newer version of Omnie while one is on offer, when e-conomic was read, the language and the theme. The window's darkest edge, as the icon's ground is.
 
-/** Kilder's number among the places: one less where Bemanding isn't offered (`capabilities.editing`). */
-const SOURCES_AT = capabilities.editing ? 5 : 4;
+/** Tillæg's and Kilder's numbers among the places: one less where Bemanding isn't offered (`capabilities.editing`). */
+const CHANGE_ORDERS_AT = capabilities.editing ? 5 : 4;
+const SOURCES_AT = CHANGE_ORDERS_AT + 1;
 
-export type Place = "projects" | "timeline" | "toFix" | "crew" | "sources" | "settings";
+export type Place = "projects" | "timeline" | "toFix" | "crew" | "changeOrders" | "sources" | "settings";
 export type Theme = "dark" | "light";
 
 function NavItem({
@@ -308,6 +309,15 @@ export function Sidebar({
               warm={() => warm("crew")}
             />
           ) : null}
+          <NavItem
+            icon="signature"
+            label={t.app.changeOrders}
+            current={place === "changeOrders"}
+            keys={shortcut(CHANGE_ORDERS_AT)}
+            title={hint(CHANGE_ORDERS_AT)}
+            onClick={() => go("changeOrders")}
+            warm={() => warm("changeOrders")}
+          />
         </Group>
         <Group label={t.app.setup}>
           <NavItem

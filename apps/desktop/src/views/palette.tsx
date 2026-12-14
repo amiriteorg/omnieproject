@@ -15,7 +15,7 @@ const QUIET_ON_CHOSEN = "text-ink-3 [[aria-selected=true]_&]:text-ink-2";
 // keyboard. A modal dialog: the page behind it can't be reached until it closes, Escape or a press outside closes
 // it, and the focus goes back where it was.
 
-export type PalettePlace = "projects" | "timeline" | "toFix" | "crew" | "sources" | "settings";
+export type PalettePlace = "projects" | "timeline" | "toFix" | "crew" | "changeOrders" | "sources" | "settings";
 
 /** The most projects listed at once: more than fit, few enough to stay quick. */
 const SHOWN = 50;
@@ -74,7 +74,14 @@ export function Palette({
     { kind: "place", place: "timeline", label: t.app.timeline, icon: "timeline", key: hint(2) },
     { kind: "place", place: "toFix", label: t.app.toFix, icon: "attention", key: hint(3) },
     ...(capabilities.editing ? [{ kind: "place", place: "crew", label: t.app.crew, icon: "crew", key: hint(4) } as const] : []),
-    { kind: "place", place: "sources", label: t.app.sources, icon: "sources", key: hint(capabilities.editing ? 5 : 4) },
+    {
+      kind: "place",
+      place: "changeOrders",
+      label: t.app.changeOrders,
+      icon: "signature",
+      key: hint(capabilities.editing ? 5 : 4),
+    },
+    { kind: "place", place: "sources", label: t.app.sources, icon: "sources", key: hint(capabilities.editing ? 6 : 5) },
     { kind: "place", place: "settings", label: t.app.settings, icon: "settings", key: SETTINGS_HINT },
   ];
   const typed = fold(query).trim().replace(/\s+/g, " ");

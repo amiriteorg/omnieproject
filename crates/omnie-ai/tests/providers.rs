@@ -162,6 +162,7 @@ fn rows() -> Vec<ProjectRow> {
             finances: Default::default(),
             payment_plan: None,
             hours: None,
+            change_orders: None,
         }),
         economic: None,
         revenue: known("1200000"),

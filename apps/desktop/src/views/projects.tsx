@@ -1,11 +1,11 @@
 import { type DesktopUi, fill, formatAmount, formatMoney, formatMonth, formatPercent, type Lang } from "@omnie/localization";
-import { Suspense, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Suspense, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { Loaded } from "../app.tsx";
+import { FilterTabs } from "../components/filter-tabs.tsx";
 import { LoadBoundary } from "../components/load-boundary.tsx";
-import { CHIP, EMPTY, LINK, PAGE_BODY, PageHead } from "../components/page.tsx";
+import { EMPTY, LINK, PAGE_BODY, PageHead } from "../components/page.tsx";
 import { KpiStrip, PANEL_FOOT, Panel, QuietButton, Reading } from "../components/panel.tsx";
 import { Hook } from "../components/shell/mark.tsx";
-import { Button } from "../components/ui/button.tsx";
 import { Input } from "../components/ui/input.tsx";
 import { Skeleton } from "../components/ui/skeleton.tsx";
 import { Amount, BudgetBar, ExportButton, fromSources, Kpi, StatusBadge, TAG, usedPercent } from "../components.tsx";
@@ -14,7 +14,6 @@ import { adjustedCount } from "../lib/adjust.ts";
 import { canClose, closedByKey, lastClose, laterUnreadable, worsened } from "../lib/closes.ts";
 import { expectedLoss } from "../lib/forecast.ts";
 import { capabilities, type Figure, type FileCode, type Portfolio, type ProjectRow, type Status, type Totals } from "../lib/ipc.ts";
-import { followLens } from "../lib/lens.ts";
 import { currentPhase, inPhaseFilter, PHASE_FILTERS, type PhaseFilter, phaseCounts } from "../lib/phases.ts";
 import { decimal } from "../lib/portfolio-months.ts";
 import { problemText } from "../lib/problems.ts";
@@ -60,10 +59,6 @@ const MISSING_DATA: ReadonlySet<Status> = new Set<Status>(["economic-not-read", 
 // What the list keeps while the app is open, so coming back from a project finds it as it was left: the search, and
 // where the page was scrolled to (the filter and the order are kept on this computer already). Never stored.
 const kept = { query: "", scroll: 0 };
-
-// Whether a row has more to its right than it shows: then, and only then, it fades at its edge; scrolled to the
-// end, its last tab shows whole.
-const overflows = (row: HTMLElement) => row.scrollWidth - row.scrollLeft - row.clientWidth > 1;
 
 // Every filter but one is a status; "Mangler underskrift" is the projects whose Solgt leaves unsigned changes out,
 // whatever their status, so they can be chased for a signature.
@@ -382,30 +377,6 @@ export function ProjectsView({
   const [closeAsked, setCloseAsked] = useState(false);
   const closeButton = useRef<HTMLButtonElement>(null);
   const closeOffered = loaded.data !== null && capabilities.editing && closing.ready && canClose(editing, committing.unknown);
-  // The tab row fades at its right edge only when there is more of it to scroll to: a fade over a row that fits
-  // would half-hide its last tab's count for nothing (the review of #48).
-  const [tabsOverflow, setTabsOverflow] = useState(false);
-  const tabsEl = useRef<HTMLFieldSetElement | null>(null);
-  // Watched while the row is on screen (it isn't while there are no projects), for its size and its scrolling.
-  const tabsRow = useCallback((row: HTMLFieldSetElement | null) => {
-    tabsEl.current = row;
-    if (!row) return;
-    const measure = () => setTabsOverflow(overflows(row));
-    row.addEventListener("scroll", measure, { passive: true });
-    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure);
-    observer?.observe(row);
-    // And the chosen tab's glass lens, sliding from tab to tab.
-    const lens = followLens(row);
-    return () => {
-      row.removeEventListener("scroll", measure);
-      observer?.disconnect();
-      lens();
-    };
-  }, []);
-  // And after every render, as tabs come and go with their counts and change with the language.
-  useEffect(() => {
-    if (tabsEl.current) setTabsOverflow(overflows(tabsEl.current));
-  });
   const projects = loaded.data?.projects ?? [];
 
   const counts = useMemo(() => {
@@ -655,57 +626,13 @@ export function ProjectsView({
         ) : projects.length === 0 ? null : (
           <Panel as="div" className="list panel overflow-clip">
             <div className="toolbar flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-border border-b px-2 py-2 @max-[760px]/work:px-1">
-              <fieldset
-                ref={tabsRow}
-                className={cn(
-                  // One row that never wraps: where it doesn't fit, it scrolls, and fades at its right edge while there is
-                  // more of it to see. Room above and below for a tab's focus ring, which the scrolling would clip. A tab
-                  // the keyboard reaches is brought clear of the fade (its scroll padding). Where the work area is narrow
-                  // the tabs draw closer, so five fit a 900px window (the QA run of 2026-12-09 found one cut mid-word).
-                  "tabs lens m-0 flex min-w-0 flex-1 flex-nowrap items-center gap-1 self-stretch overflow-x-auto scroll-pr-8 scroll-pl-1 border-0 p-0.5 [scrollbar-width:none] @max-[760px]/work:gap-0.5",
-                  tabsOverflow &&
-                    "overflowing [-webkit-mask-image:linear-gradient(to_right,currentColor_calc(100%-28px),transparent)] [mask-image:linear-gradient(to_right,currentColor_calc(100%-28px),transparent)]",
-                )}
-                aria-label={t.filter.label}
-              >
-                {tabs
-                  .filter(({ key }) => key === "all" || counts[key] > 0)
-                  .map(({ key, label, title }) => (
-                    <Button
-                      key={key}
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      className={cn(
-                        "tab h-8 shrink-0 gap-1.5 rounded-[8px] px-2.5 font-normal text-[13px] text-ink-3 transition-colors has-[>svg]:px-2.5",
-                        "@max-[760px]/work:gap-1 @max-[760px]/work:px-1.5 @max-[760px]/work:text-[12px] @max-[760px]/work:has-[>svg]:px-1.5",
-                        "hover:bg-hover hover:text-ink dark:hover:bg-hover",
-                        // Chosen, in ink and 500 under the row's glass lens (index.css's .lens), which draws its fill and ring.
-                        "aria-pressed:font-medium aria-pressed:text-ink aria-pressed:hover:bg-transparent dark:aria-pressed:hover:bg-transparent",
-                        // Under forced colours the fill and ring vanish: the chosen tab is outlined instead (inside it, as
-                        // the strip scrolls), and its focus ring still shows over that.
-                        "forced-colors:aria-pressed:not-focus-visible:-outline-offset-2 forced-colors:aria-pressed:not-focus-visible:outline-1 forced-colors:aria-pressed:not-focus-visible:outline-[CanvasText] forced-colors:aria-pressed:not-focus-visible:outline-solid",
-                        // The strip scrolls, which would cut a ring drawn outside a tab: its focus ring is drawn inside it.
-                        "focus-visible:-outline-offset-3 focus-visible:outline-2 focus-visible:outline-[var(--accent)] focus-visible:outline-solid focus-visible:ring-0",
-                      )}
-                      aria-pressed={filter === key}
-                      title={title}
-                      onClick={() => choose(key)}
-                      // Reached by the keyboard, a tab cut off by the strip's edge scrolls into view (a scrolling
-                      // fieldset doesn't do it by itself); ignored on pointer focus so clicking never shifts the target.
-                      onFocus={(e) => {
-                        if (e.currentTarget.matches(":focus-visible"))
-                          e.currentTarget.scrollIntoView({ block: "nearest", inline: "nearest" });
-                      }}
-                    >
-                      {key === "all" ? null : (
-                        <Icon name={FILTER_ICON[key]} size={15} className={cn("tab-icon size-[15px]", `tab-${key}`, TAB_TONE[key])} />
-                      )}
-                      {label}
-                      <span className={cn(CHIP, "@max-[760px]/work:min-w-5 @max-[760px]/work:px-1")}>{counts[key]}</span>
-                    </Button>
-                  ))}
-              </fieldset>
+              <FilterTabs
+                label={t.filter.label}
+                tabs={tabs.map((tab) => (tab.key === "all" ? tab : { ...tab, icon: FILTER_ICON[tab.key], tone: TAB_TONE[tab.key] }))}
+                counts={counts}
+                chosen={filter}
+                choose={choose}
+              />
               {/* The line under the tabs, so the tabs keep the whole row (five fit a 900px window): the phase filter, once the
                   phases are read, and Afslut måned at its right, once the closes are read. A month is closed here, beside the
                   projects it closes; in the page's head its actions would no longer fit beside the title at 1280px. */}
