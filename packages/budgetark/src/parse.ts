@@ -294,20 +294,31 @@ function isCostMarker(key: string): boolean {
   return key === "eksterne omkostninger" || key === "antal timer" || key === "timesats";
 }
 
-/** The words that mark a change order unsigned (FIN-007), anywhere in its label, in any case: the sheet's own ("ikke underskrevet",
- * "SKAL VÆRE UNDERSKREVET") and the other ways a sheet says it isn't signed yet. Without one, a change isn't read as unsigned.
- * The Rust port's `UNSIGNED_MARKS` is the same list. */
+/** The words that mark a change order unsigned (FIN-007), in any case, each where a word starts ("Strandvej underskrevet" and
+ * "Rikke godkendt" are not): the sheet's own ("ikke underskrevet", "SKAL VÆRE UNDERSKREVET") and the other ways a sheet says
+ * it isn't signed yet. Without one, a change isn't read as unsigned. The Rust port's `UNSIGNED_MARKS` is the same list. */
 export const UNSIGNED_MARKS = [
   "ikke underskre",
   "ikke-underskre",
   "ej underskre",
   "skal være underskrevet",
   "skal underskrives",
-  "ikke godkendt",
   "afventer underskrift",
   "mangler underskrift",
 ] as const;
-const UNSIGNED_MARK = new RegExp(UNSIGNED_MARKS.join("|"), "i");
+/** Marks that say so only as the change's status: at the end of its label or of its brackets ("Tillæg 4 (ikke godkendt)"),
+ * never where they name the work ("Udskiftning af ikke godkendt vindue", "tidl. ikke godkendt, nu underskrevet"). */
+export const UNSIGNED_STATUS_MARKS = ["ikke godkendt"] as const;
+// A letter before a mark makes it part of another word; the same letters as the Rust port's `is_word_letter`.
+const LETTERS = "a-zæøåäöüé";
+const UNSIGNED_MARK = new RegExp(
+  `(?<![${LETTERS}])(?:${UNSIGNED_MARKS.join("|")}|(?:${UNSIGNED_STATUS_MARKS.join("|")})(?=[\\s.!]*(?:[)\\]]|$)))`,
+  "i",
+);
+
+/** Whether a change order's label marks it unsigned: `UNSIGNED_MARKS` where a word starts, `UNSIGNED_STATUS_MARKS` as its
+ * status. Hyphens other than "-" are read as "-" and a soft hyphen as nothing, so "ikke‑underskrevet" is one. */
+export const isUnsignedLabel = (label: string): boolean => UNSIGNED_MARK.test(label.replace(/[\u2010\u2011]/g, "-").replace(/\u00ad/g, ""));
 
 export function parseBudgetark(sheet: Sheet, options: ParseOptions = {}): BudgetarkProject {
   const rows = sheet.rows;
@@ -560,7 +571,7 @@ export function parseBudgetark(sheet: Sheet, options: ParseOptions = {}): Budget
               ? "tilvalg"
               : "tillaeg"
             : "other";
-        const signed = !UNSIGNED_MARK.test(label);
+        const signed = !isUnsignedLabel(label);
         if (!signed) exceptions.push({ code: "unsigned-change", severity: "warning", cell: l.cell, params: { label } });
         changes.push({ ...l, kind, signed });
       }

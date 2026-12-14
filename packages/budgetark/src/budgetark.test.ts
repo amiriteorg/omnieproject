@@ -203,20 +203,32 @@ describe("Budgetark parser", () => {
       return change?.signed;
     };
     expect(signedOf(from), "the premise: the change is signed as it stands").toBe(true);
-    for (const mark of [
-      "ikke underskrevet",
-      "SKAL VÆRE UNDERSKREVET.",
-      "ikke godkendt",
-      "Skal underskrives",
-      "afventer underskrift",
-      "MANGLER UNDERSKRIFT",
-      "ikke-underskrevet",
-      "ej underskrevet",
+    for (const label of [
+      "Tillægsaftale nr. 1 (ikke underskrevet)",
+      "Aftaleseddel Nr. 01 SKAL VÆRE UNDERSKREVET.",
+      "Tillæg 1 Skal underskrives",
+      "Tillæg 1 (afventer underskrift)",
+      "Tillæg 1 MANGLER UNDERSKRIFT",
+      "Tillæg 1 (ikke-underskrevet)",
+      "Tillæg 1 (ikke\u2011underskrevet)",
+      "Tillæg 1 ej underskrevet",
+      "Tillæg 1 (ikke godkendt)",
+      "Tillæg 1 – IKKE GODKENDT.",
+      "Tillæg 1 ikke under\u00adskrevet",
     ]) {
-      expect(signedOf(`Tillægsaftale nr. 1 (${mark})`), mark).toBe(false);
+      expect(signedOf(label), label).toBe(false);
     }
-    expect(UNSIGNED_MARKS).toHaveLength(8);
-    for (const label of ["Tillægsaftale nr. 1 (underskrevet)", "Tillægsaftale nr. 1 (godkendt og underskrevet)"]) {
+    expect(UNSIGNED_MARKS).toHaveLength(7);
+    // The review of #71: a mark inside another word, and "ikke godkendt" naming the work rather than the change's status.
+    for (const label of [
+      "Tillægsaftale nr. 1 (underskrevet)",
+      "Tillægsaftale nr. 1 (godkendt og underskrevet)",
+      "Tillæg 3 Strandvej underskrevet",
+      "Tillæg 7 Rikke godkendt 3/4",
+      "Tillæg 4 Udskiftning af ikke godkendt vindue",
+      "Tillæg 5 Fjernelse af ikke godkendte materialer",
+      "Tillæg 6 (tidl. ikke godkendt, nu underskrevet)",
+    ]) {
       expect(signedOf(label), label).toBe(true);
     }
   });

@@ -36,19 +36,60 @@ pub struct ColumnSpec {
     pub required: bool,
 }
 
-/// The words that mark a change order unsigned (FIN-007), anywhere in its label, in any case: the sheet's own ("ikke
-/// underskrevet", "SKAL VÆRE UNDERSKREVET") and the other ways a sheet says it isn't signed yet. Without one, a change isn't
-/// read as unsigned. The TypeScript parser's `UNSIGNED_MARKS` is the same list.
-pub const UNSIGNED_MARKS: [&str; 8] = [
+/// The words that mark a change order unsigned (FIN-007), in any case, each where a word starts ("Strandvej underskrevet" and
+/// "Rikke godkendt" are not): the sheet's own ("ikke underskrevet", "SKAL VÆRE UNDERSKREVET") and the other ways a sheet says
+/// it isn't signed yet. Without one, a change isn't read as unsigned. The TypeScript parser's `UNSIGNED_MARKS` is the same list.
+pub const UNSIGNED_MARKS: [&str; 7] = [
     "ikke underskre",
     "ikke-underskre",
     "ej underskre",
     "skal være underskrevet",
     "skal underskrives",
-    "ikke godkendt",
     "afventer underskrift",
     "mangler underskrift",
 ];
+
+/// Marks that say so only as the change's status: at the end of its label or of its brackets ("Tillæg 4 (ikke godkendt)"),
+/// never where they name the work ("Udskiftning af ikke godkendt vindue", "tidl. ikke godkendt, nu underskrevet").
+pub const UNSIGNED_STATUS_MARKS: [&str; 1] = ["ikke godkendt"];
+
+/// A letter that makes a mark after it part of another word: the TypeScript parser's `[a-zæøåäöüé]` with the `i` flag.
+fn is_word_letter(c: char) -> bool {
+    c.is_ascii_alphabetic() || "æøåäöüéÆØÅÄÖÜÉ".contains(c)
+}
+
+/// Whether what follows a status mark ends it: spaces, "." and "!" up to the label's end or a closing bracket
+/// (`(?=[\s.!]*(?:[)\]]|$))`).
+fn ends_status(rest: &[char]) -> bool {
+    rest.iter()
+        .find(|&&c| !(js::is_space(c) || c == '.' || c == '!'))
+        .is_none_or(|&c| c == ')' || c == ']')
+}
+
+/// Whether a change order's label marks it unsigned: [`UNSIGNED_MARKS`] where a word starts, [`UNSIGNED_STATUS_MARKS`] as its
+/// status. Hyphens other than "-" are read as "-" and a soft hyphen as nothing, so "ikke‑underskrevet" is one. The TypeScript
+/// parser's `isUnsignedLabel`.
+pub fn is_unsigned_label(label: &str) -> bool {
+    let chars: Vec<char> = label
+        .chars()
+        .filter(|&c| c != '\u{ad}')
+        .map(|c| if c == '\u{2010}' || c == '\u{2011}' { '-' } else { c })
+        .collect();
+    (0..chars.len()).any(|i| {
+        let after_letter = i
+            .checked_sub(1)
+            .and_then(|p| chars.get(p))
+            .is_some_and(|&c| is_word_letter(c));
+        let Some(rest) = chars.get(i..) else {
+            return false;
+        };
+        !after_letter
+            && (UNSIGNED_MARKS.iter().any(|mark| js::match_ci(rest, mark).is_some())
+                || UNSIGNED_STATUS_MARKS
+                    .iter()
+                    .any(|mark| js::match_ci(rest, mark).is_some_and(|n| rest.get(n..).is_some_and(ends_status))))
+    })
+}
 
 /// `COLUMNS`, in its order (the order of `ColumnRole`).
 pub const COLUMNS: [ColumnSpec; 6] = [
@@ -1016,7 +1057,7 @@ pub fn parse_budgetark(sheet: &Sheet, options: &ParseOptions) -> Result<Budgetar
                     } else {
                         ChangeKind::Other
                     };
-                    let signed = !UNSIGNED_MARKS.iter().any(|mark| js::contains_ci(&label, mark));
+                    let signed = !is_unsigned_label(&label);
                     if !signed {
                         reader.exceptions.push(warning(
                             ExceptionCode::UnsignedChange,
