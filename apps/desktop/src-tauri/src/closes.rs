@@ -422,10 +422,11 @@ mod tests {
         let mine = key("0f1e2d3c4b5a6978", "22");
         // The other copy's key is in the file already when this one writes its own.
         fs::write(&path, serialize_key(&first).unwrap()).unwrap();
-        let kept = write_key_file(&path, &mine);
-        assert!(
-            format!("{kept:?}").contains(&first.id),
-            "the other's key is used: {kept:?}"
+        // Compared whole, its bytes too: a Debug text hides the key and would pass a key of the same id with other bytes.
+        assert_eq!(
+            write_key_file(&path, &mine),
+            Ok(first.clone()),
+            "the other's key is used"
         );
         assert_eq!(
             parse_key(&fs::read_to_string(&path).unwrap()),

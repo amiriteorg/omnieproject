@@ -64,7 +64,7 @@ const COMMANDS: Readonly<
     string,
     {
       readonly kind: Kind;
-      /** The file the call names, where it isn't the kind's one (a year's closes). */
+      /** The file the call names, where it isn't the kind's one (a month's closes). */
       readonly fileOf?: (args: Args) => string;
       readonly run: (file: string | undefined, args: Args, now: bigint) => Use;
     }

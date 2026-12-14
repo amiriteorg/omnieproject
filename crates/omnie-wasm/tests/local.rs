@@ -43,6 +43,17 @@ fn every_case_answers_what_the_shared_rules_answer() {
     for case in &all {
         assert_eq!(answer(&through_the_crate(case)), expected(case), "{}", case.name);
     }
+    // A close of another month into a month's file is refused, never kept beside that month's (the third review of #50).
+    let other_month = all
+        .iter()
+        .find(|c| c.name == "closes: another month into this month's file")
+        .map(expected);
+    assert!(
+        other_month
+            .as_ref()
+            .is_some_and(|a| a.get("error").is_some() && a.get("ok").is_none()),
+        "another month into a month's file is refused: {other_month:?}"
+    );
     // Every code the desktop sends for these files is answered by at least one case, and every call is exercised.
     let answers: Vec<String> = all.iter().map(|c| expected(c).to_string()).collect();
     for code in [
