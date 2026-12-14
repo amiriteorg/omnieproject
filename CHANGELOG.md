@@ -6,6 +6,25 @@ repository on GitHub starts its own numbering.
 
 ## Unreleased
 
+- **Månedsafslutning, the monthly close:** Projekter → Afslut måned closes the month just ended, or this one. It asks first,
+  saying that a close keeps the figures as they stand now, with today's date, what is kept, and that a close can't be changed
+  or deleted in Omnie. It is offered once the budget edits and commitments it reads are read.
+  - **What it keeps:** for each project on the list, Omnie's own figures, each known or missing with why (never 0). These are
+    Hvor ender vi?'s expected cost, contribution and ratio (not kept where e-conomic's booked cost set them), the Budgetark's
+    budget, line by line, and approved revenue, the budget edits made in Omnie, and what is on order. No status: it comes from
+    e-conomic's cost to date. From e-conomic only a fingerprint of the figures up to the month's end: an HMAC-SHA256 under a key
+    made on this computer and kept apart from the closes (the keychain on macOS and Windows, its own file elsewhere and in the
+    web build), and a count, never amounts (ADR-0002).
+  - **Closing a month again** is asked in its own words and kept as a restatement, linked to the close it replaces, which
+    stays unchanged.
+  - **A project's page** shows the change since the last close: the expected cost, contribution and ratio then and now. The
+    change in cost is split into budget revised, commitments changed, and e-conomic and other. On request, it reads
+    e-conomic again for the closed months and says whether their figures have changed since the close, or that it can't
+    compare when the key isn't on this computer.
+  - **The list** says by how much a project's expected contribution is worse than at the last close.
+  - **Storage:** on this computer only, one file per month (closes-2026-11.json at 0600, up to 30 closes of a month; the web
+    build keeps them in the browser's storage), never changed or deleted by the app, and never sent anywhere. Clearing your files in the web build on signing out
+    now names the commitments and the monthly closes too. Design: docs/plans/monthly-close.md.
 - **The Windows installer in Danish, and Amirite as publisher (#52):** the installer's own messages (already installed,
   uninstall, WebView2 and the like) are now in Danish too, where Tauri showed them in English; the publisher is
   Amirite, and the installer and the app carry "© 2026 Amirite". **Upgrading on Windows from 0.16 or 0.17 with the

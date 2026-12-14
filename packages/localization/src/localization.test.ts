@@ -154,3 +154,43 @@ describe("catalogues", () => {
     expect(calls).toBe(2);
   });
 });
+
+// The review of #50: clearing the web build's files on signing out deletes the person's directory, the commitments and the monthly
+// closes in it too, so the label names them; and a close's "can't be changed or deleted" is said of Omnie, with the clearing noted.
+describe("what clearing the web build's files removes", () => {
+  it("names the commitments and the monthly closes, in Danish and English", () => {
+    expect(DESKTOP_UI.da.portal.clearLabel).toMatch(/disponeringer/);
+    expect(DESKTOP_UI.da.portal.clearLabel).toMatch(/månedsafslutninger/);
+    expect(DESKTOP_UI.en.portal.clearLabel).toMatch(/commitments/);
+    expect(DESKTOP_UI.en.portal.clearLabel).toMatch(/monthly closes/);
+  });
+
+  it("is said where a close is said to be unchangeable", () => {
+    expect(DESKTOP_UI.da.closes.final).toMatch(/i Omnie/);
+    expect(DESKTOP_UI.en.closes.final).toMatch(/in Omnie/);
+    expect(DESKTOP_UI.da.closes.finalWeb).toMatch(/ryd/i);
+    expect(DESKTOP_UI.en.closes.finalWeb).toMatch(/clear/i);
+  });
+});
+
+// The second review of #50: one Danish word for a close's fingerprint, "fingeraftryk", as the strings that came first say it.
+describe("the Danish word for a fingerprint", () => {
+  it("is fingeraftryk throughout", () => {
+    const all = JSON.stringify(DESKTOP_UI.da);
+    expect(all).toMatch(/fingeraftryk/);
+    expect(all).not.toMatch(/fingerprint/i);
+  });
+});
+
+// The fourth review of #50: a key file left half-written by a crash answers unreadable for good; the desktop's words say where it is
+// and that it may be moved aside (it was never used), and nothing deletes it.
+describe("an unreadable fingerprint key on the desktop", () => {
+  it("says where the file is and that it can be moved aside", () => {
+    for (const lang of ["da", "en"] as const) {
+      const said = DESKTOP_UI[lang].app.errors["closes-key-unreadable"];
+      expect(said).toMatch(/closes\.key/);
+      expect(said).toMatch(lang === "da" ? /indstillingsmappe/ : /settings folder/);
+      expect(said).toMatch(lang === "da" ? /[Ff]lyt/ : /[Mm]ove/);
+    }
+  });
+});

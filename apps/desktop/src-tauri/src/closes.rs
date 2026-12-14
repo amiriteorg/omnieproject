@@ -1,0 +1,836 @@
+//! Månedsafslutning, the monthly closes, on the desktop: Omnie's own figures for each project as they were when a month was
+//! closed, and from e-conomic only a fingerprint (ADR-0002 decision 6). The owner's decision: kept on this computer only, like
+//! Omnie's other records, in its own file beside the settings and readable by the user alone (mode 0600; on Windows, as
+//! private as the user's own AppData folder). The rules are in `omnie_local::closes`, shared with the web build; this keeps
+//! the file: bounded when read, written whole or not at all, one lock for each read and save, a save made from an older
+//! revision of the file refused, and never a write that changes or drops a close already kept. It is never sent anywhere:
+//! not to an AI model, not to e-conomic or Omnie Connect, and not over MCP. A test holds that the modules which send
+//! things never name it.
+//!
+//! The fingerprints' key (`omnie_local::closes::FingerprintKey`, ADR-0002 decision 6) is kept apart from the closes' files, and
+//! never in it: in the operating system's keychain on macOS and Windows, through `keyring-core` itself (the store the AI
+//! provider keys use, not omnie-ai's helper, which serves provider keys and is a crate that sends). On Linux the store is the
+//! kernel's keyutils, which forgets at a reboot, and every fingerprint made before would no longer compare: there, and where
+//! no keychain can be opened, the key is kept in its own file, `closes.key` beside the settings (mode 0600, through
+//! `write_private`). A keychain that is locked or refused makes no second key: the close says its fingerprints weren't made.
+
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use keyring_core::api::CredentialStore;
+
+use omnie_local::closes::*;
+use tauri::State;
+
+use crate::AppState;
+use crate::settings::write_private;
+
+/// The folder the month files are kept in: the settings' own.
+pub(crate) fn closes_dir(settings_path: &Path) -> PathBuf {
+    settings_path.parent().map(Path::to_path_buf).unwrap_or_default()
+}
+
+/// A month's file (`closes-2026-11.json`) in that folder; none for anything but a month written YYYY-MM.
+pub(crate) fn closes_path(dir: &Path, period: &str) -> Result<PathBuf, ClosesError> {
+    file_name(period).map(|name| dir.join(name)).ok_or(ClosesError::Invalid)
+}
+
+/// The system clock, in seconds since 1970: what the desktop passes the shared rules as `now`.
+fn now() -> u64 {
+    SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs())
+}
+
+/// A month's saved closes, its file at `path`; none (revision 0) when there is no file yet. A file larger than the limit is never
+/// read, nor one holding another month's closes than `period`, which its name says.
+pub(crate) fn load(path: &Path, period: &str) -> Result<Closes, ClosesError> {
+    let size = match fs::metadata(path) {
+        Ok(meta) => meta.len(),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Closes::default()),
+        Err(_) => return Err(ClosesError::Unreadable),
+    };
+    if size > MAX_BYTES {
+        return Err(ClosesError::Unreadable);
+    }
+    let text = fs::read_to_string(path).map_err(|_| ClosesError::Unreadable)?;
+    parse_month(&text, period)
+}
+
+/// Writes `next` in place of the file `current` was read from, whole or not at all: only where it keeps every close of
+/// `current` as it was ([`follows`]), so no write of this app changes or drops one.
+pub(crate) fn commit(path: &Path, current: &Closes, next: &Closes) -> Result<(), ClosesError> {
+    follows(current, next)?;
+    // Never a file that `load` would then refuse: the file saved before stays.
+    let text = serialize(next)?;
+    if let Some(dir) = path.parent() {
+        fs::create_dir_all(dir).map_err(|_| ClosesError::NotSaved)?;
+    }
+    let tmp = path.with_extension("json.tmp");
+    write_private(&tmp, text.as_bytes()).map_err(|_| ClosesError::NotSaved)?;
+    fs::rename(&tmp, path).map_err(|_| {
+        let _ = fs::remove_file(&tmp);
+        ClosesError::NotSaved
+    })
+}
+
+/// Adds a close, made from the revision `request.base` and stamped `now`: read, added and written under the lock the
+/// caller holds. Not over a file that can't be read (it may hold closes the person would lose), and not from a revision
+/// older than the file's.
+pub(crate) fn save_at(path: &Path, request: SaveClose, now: u64) -> Result<Closes, ClosesError> {
+    let current = load(path, &request.close.period)?;
+    let next = save(current.clone(), request, now)?;
+    commit(path, &current, &next)?;
+    Ok(next)
+}
+
+// ---- the fingerprints' key
+
+/// The keychain's service and account the key is kept under.
+const KEYCHAIN_SERVICE: &str = "dk.omnie.project";
+const KEYCHAIN_ACCOUNT: &str = "closes-fingerprint-key";
+
+pub(crate) fn key_path(settings_path: &Path) -> PathBuf {
+    settings_path.with_file_name(KEY_FILE)
+}
+
+/// Why the keychain can't say: there is none to keep the key in (only where no store opens: the file is used), it is locked or
+/// refused, or failed at run time (nothing is made), or what it holds can't be read (left as it is).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum VaultError {
+    NoVault,
+    Refused,
+    Unreadable,
+}
+
+/// Where the key is kept first: the keychain in the app, a stand-in in tests.
+pub(crate) trait KeyVault: Send + Sync {
+    /// The text kept, or none.
+    fn get(&self) -> Result<Option<String>, VaultError>;
+    fn set(&self, text: &str) -> Result<(), VaultError>;
+}
+
+/// The operating system's keychain, one entry. Its errors are reduced to a code at once: some carry the stored bytes.
+struct OsKeychain(keyring_core::Entry);
+
+/// A keychain error at run time is the keychain refusing (locked, an unlock cancelled, access refused, "interaction not
+/// allowed": the stores say PlatformFailure for most of them), never "there is no keychain", which only a store that can't be
+/// opened is (`os_vault`). So a refusal never falls back to the file or makes a second key (the review of #50), as omnie-ai's
+/// `keychain_error` reads every other error as the keychain being unavailable.
+fn vault_error(error: &keyring_core::Error) -> VaultError {
+    use keyring_core::Error;
+    match error {
+        Error::BadEncoding(_) | Error::BadDataFormat(..) | Error::TooLong(..) => VaultError::Unreadable,
+        _ => VaultError::Refused,
+    }
+}
+
+impl KeyVault for OsKeychain {
+    fn get(&self) -> Result<Option<String>, VaultError> {
+        match self.0.get_password() {
+            Ok(text) => Ok(Some(text)),
+            Err(keyring_core::Error::NoEntry) => Ok(None),
+            Err(e) => Err(vault_error(&e)),
+        }
+    }
+
+    fn set(&self, text: &str) -> Result<(), VaultError> {
+        self.0.set_password(text).map_err(|e| vault_error(&e))
+    }
+}
+
+/// No keychain: everything is in the file.
+struct NoKeychain;
+
+impl KeyVault for NoKeychain {
+    fn get(&self) -> Result<Option<String>, VaultError> {
+        Err(VaultError::NoVault)
+    }
+
+    fn set(&self, _text: &str) -> Result<(), VaultError> {
+        Err(VaultError::NoVault)
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn platform_store() -> Option<Arc<CredentialStore>> {
+    let store: Arc<CredentialStore> = apple_native_keyring_store::keychain::Store::new().ok()?;
+    Some(store)
+}
+
+#[cfg(target_os = "windows")]
+fn platform_store() -> Option<Arc<CredentialStore>> {
+    let store: Arc<CredentialStore> = windows_native_keyring_store::Store::new().ok()?;
+    Some(store)
+}
+
+/// Linux's keyutils forgets at a reboot, and other systems have no store: the file.
+#[cfg(not(any(target_os = "macos", target_os = "windows")))]
+fn platform_store() -> Option<Arc<CredentialStore>> {
+    None
+}
+
+/// This computer's keychain, or none.
+fn os_vault() -> Box<dyn KeyVault> {
+    platform_store()
+        .and_then(|store| keyring_core::Entry::new_in_store(&store, KEYCHAIN_SERVICE, KEYCHAIN_ACCOUNT).ok())
+        .map_or_else(
+            || Box::new(NoKeychain) as Box<dyn KeyVault>,
+            |entry| Box::new(OsKeychain(entry)),
+        )
+}
+
+/// The key's file, bounded when read; none where there is none.
+fn load_key_file(path: &Path) -> Result<Option<FingerprintKey>, ClosesError> {
+    let size = match fs::metadata(path) {
+        Ok(meta) => meta.len(),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(_) => return Err(ClosesError::KeyUnreadable),
+    };
+    if size > KEY_MAX_BYTES {
+        return Err(ClosesError::KeyUnreadable);
+    }
+    parse_key(&fs::read_to_string(path).map_err(|_| ClosesError::KeyUnreadable)?).map(Some)
+}
+
+/// Keeps the key in its own file only where none is, and answers with the key kept there. Written whole (0600) to a temporary
+/// file of this process's own, then linked to the key's name, which fails where a file is there already: another copy of the app
+/// made its key first (there is no single-instance lock), and that one is read and used. Never a replace (the review of #50).
+fn write_key_file(path: &Path, key: &FingerprintKey) -> Result<FingerprintKey, ClosesError> {
+    keep_key_file(path, key, write_private, |from, to| fs::hard_link(from, to))
+}
+
+/// [`write_key_file`], its writing and linking given, so a test can stand in for a disk that fails or a filesystem without links.
+fn keep_key_file(
+    path: &Path,
+    key: &FingerprintKey,
+    write: impl Fn(&Path, &[u8]) -> std::io::Result<()>,
+    link: impl Fn(&Path, &Path) -> std::io::Result<()>,
+) -> Result<FingerprintKey, ClosesError> {
+    let text = serialize_key(key)?;
+    if let Some(dir) = path.parent() {
+        fs::create_dir_all(dir).map_err(|_| ClosesError::NotSaved)?;
+    }
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| d.subsec_nanos());
+    let tmp = path.with_extension(format!("key.{}.{nanos}.tmp", std::process::id()));
+    // The temporary file goes on every path, a write that fails part way too: no part of the key is left in it.
+    if write(&tmp, text.as_bytes()).is_err() {
+        let _ = fs::remove_file(&tmp);
+        return Err(ClosesError::NotSaved);
+    }
+    let linked = link(&tmp, path);
+    let _ = fs::remove_file(&tmp);
+    match linked {
+        Ok(()) => Ok(key.clone()),
+        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
+            load_key_file(path)?.ok_or(ClosesError::KeyUnreadable)
+        }
+        // A filesystem without hard links (FAT, exFAT, some network shares): the key's file made new where none is, then written
+        // and synced. Another copy reading it half-written finds it unreadable, a refusal, never a reason for a second key (the
+        // third review of #50).
+        Err(_) => match create_new_private(path, text.as_bytes()) {
+            Ok(()) => Ok(key.clone()),
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
+                load_key_file(path)?.ok_or(ClosesError::KeyUnreadable)
+            }
+            Err(_) => Err(ClosesError::NotSaved),
+        },
+    }
+}
+
+/// A file made new at `path` where none is (never through one that is), readable by the user alone (0600), written and synced; a
+/// write that fails takes away what it made.
+fn create_new_private(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    use std::io::Write;
+    let mut options = fs::OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+    let mut file = options.open(path)?;
+    let written = file.write_all(bytes).and_then(|()| file.sync_all());
+    if written.is_err() {
+        let _ = fs::remove_file(path);
+    }
+    written
+}
+
+/// The key kept on this computer: the keychain's, else the file's (where there is no keychain, or it was kept there before).
+/// `closes-key-missing` where there is none, `closes-key-unavailable` where the keychain is locked or refused.
+pub(crate) fn find_key(vault: &dyn KeyVault, path: &Path) -> Result<FingerprintKey, ClosesError> {
+    match vault.get() {
+        Ok(Some(text)) => parse_key(&text),
+        Ok(None) | Err(VaultError::NoVault) => load_key_file(path)?.ok_or(ClosesError::KeyMissing),
+        Err(VaultError::Refused) => Err(ClosesError::KeyUnavailable),
+        Err(VaultError::Unreadable) => Err(ClosesError::KeyUnreadable),
+    }
+}
+
+/// The key kept, or, where there is none, the one the page offers, kept now: in the keychain, or in the file where there is no
+/// keychain. Never replaces one kept, never makes a second while the keychain is locked or refused.
+pub(crate) fn create_key(
+    vault: &dyn KeyVault,
+    path: &Path,
+    offered: FingerprintKey,
+) -> Result<FingerprintKey, ClosesError> {
+    match find_key(vault, path) {
+        Err(ClosesError::KeyMissing) => {}
+        found => return found,
+    }
+    let (key, _) = keep_key(None, offered)?;
+    match vault.set(&serialize_key(&key)?) {
+        // Read back, and what is kept is used: another copy of the app may have kept its key in the same moment, and the keychain
+        // has no "only where none is"; both then use the one that stayed (the review of #50).
+        Ok(()) => find_key(vault, path),
+        Err(VaultError::NoVault) => write_key_file(path, &key),
+        Err(VaultError::Refused) => Err(ClosesError::KeyUnavailable),
+        Err(VaultError::Unreadable) => Err(ClosesError::NotSaved),
+    }
+}
+
+/// The fingerprints' key, for the page to make or compare a fingerprint with. Off the async workers: the keychain may wait for
+/// the person to allow it.
+#[tauri::command]
+pub(crate) async fn closes_key(state: State<'_, AppState>) -> Result<FingerprintKey, String> {
+    let _held = state.closes_lock.lock().await;
+    let path = state.closes_key_path.clone();
+    tauri::async_runtime::spawn_blocking(move || find_key(os_vault().as_ref(), &path))
+        .await
+        .map_err(|_| ClosesError::KeyUnavailable.code().to_owned())?
+        .map_err(|e| e.code().to_owned())
+}
+
+/// Keeps the key the page offers (its own random bytes) where none is kept yet, and answers with the key kept.
+#[tauri::command]
+pub(crate) async fn closes_key_create(
+    state: State<'_, AppState>,
+    offered: FingerprintKey,
+) -> Result<FingerprintKey, String> {
+    let _held = state.closes_lock.lock().await;
+    let path = state.closes_key_path.clone();
+    tauri::async_runtime::spawn_blocking(move || create_key(os_vault().as_ref(), &path, offered))
+        .await
+        .map_err(|_| ClosesError::KeyUnavailable.code().to_owned())?
+        .map_err(|e| e.code().to_owned())
+}
+
+/// One month's closes (`closes-2026-11.json`): its close and its restatements; none, revision 0, where it has no file.
+#[tauri::command]
+pub(crate) async fn closes(state: State<'_, AppState>, period: String) -> Result<Closes, String> {
+    let _held = state.closes_lock.lock().await;
+    closes_path(&state.closes_dir, &period)
+        .and_then(|path| load(&path, &period))
+        .map_err(|e| e.code().to_owned())
+}
+
+/// Closes a month (or closes it again, as a restatement) as the webview sends it, and answers with every close as saved.
+#[tauri::command]
+pub(crate) async fn closes_save(state: State<'_, AppState>, close: NewClose, base: u64) -> Result<Closes, String> {
+    let _held = state.closes_lock.lock().await;
+    // The file of the close's month.
+    closes_path(&state.closes_dir, &close.period)
+        .and_then(|path| save_at(&path, SaveClose { close, base }, now()))
+        .map_err(|e| e.code().to_owned())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// 2026-12-13T10:40:12Z.
+    const NOW: u64 = 1_797_158_412;
+
+    /// A keychain in memory, or one that is locked, or none; `racer`: another copy of the app keeps its key right after this one's.
+    struct TestVault {
+        kept: std::sync::Mutex<Option<String>>,
+        fails: Option<VaultError>,
+        racer: Option<String>,
+    }
+
+    impl KeyVault for TestVault {
+        fn get(&self) -> Result<Option<String>, VaultError> {
+            match self.fails {
+                Some(e) => Err(e),
+                None => Ok(self.kept.lock().unwrap().clone()),
+            }
+        }
+        fn set(&self, text: &str) -> Result<(), VaultError> {
+            match self.fails {
+                Some(e) => Err(e),
+                None => {
+                    *self.kept.lock().unwrap() = Some(self.racer.clone().unwrap_or_else(|| text.to_owned()));
+                    Ok(())
+                }
+            }
+        }
+    }
+
+    fn vault(fails: Option<VaultError>) -> TestVault {
+        TestVault {
+            kept: std::sync::Mutex::new(None),
+            fails,
+            racer: None,
+        }
+    }
+
+    /// The third review of #50: a write that fails part way (a full disk) leaves no temporary file with part of the key in it.
+    #[test]
+    fn a_write_that_fails_leaves_no_temporary_file() {
+        let path = scratch("key-full").with_file_name(KEY_FILE);
+        let full_disk = |at: &Path, bytes: &[u8]| {
+            fs::write(at, bytes.get(..8).unwrap_or_default())?;
+            Err(std::io::Error::other("no space left"))
+        };
+        let k = key("a1b2c3d4e5f60718", "11");
+        assert_eq!(
+            keep_key_file(&path, &k, full_disk, |from, to| fs::hard_link(from, to)),
+            Err(ClosesError::NotSaved)
+        );
+        let left: Vec<_> = fs::read_dir(path.parent().unwrap())
+            .unwrap()
+            .map(|e| e.unwrap().file_name())
+            .collect();
+        assert!(left.is_empty(), "nothing left behind: {left:?}");
+        fs::remove_dir_all(path.parent().unwrap()).unwrap();
+    }
+
+    /// The fourth review of #50: with no hard links, a key file left half-written by a crash is unreadable, for this save and every
+    /// later one: refused, never replaced and never a second key; the person may move it aside (it was never used).
+    #[test]
+    fn with_no_hard_links_a_half_written_key_file_is_unreadable_and_left() {
+        let path = scratch("key-half").with_file_name(KEY_FILE);
+        fs::write(&path, r#"{"id":"a1b2c3d4e5f6"#).unwrap();
+        let no_links = |_: &Path, _: &Path| Err(std::io::Error::from(std::io::ErrorKind::Unsupported));
+        let k = key("0f1e2d3c4b5a6978", "22");
+        assert_eq!(
+            keep_key_file(&path, &k, write_private, no_links),
+            Err(ClosesError::KeyUnreadable)
+        );
+        assert_eq!(
+            create_key(&vault(Some(VaultError::NoVault)), &path, k),
+            Err(ClosesError::KeyUnreadable)
+        );
+        assert_eq!(
+            fs::read_to_string(&path).unwrap(),
+            r#"{"id":"a1b2c3d4e5f6"#,
+            "left as it is"
+        );
+        fs::remove_dir_all(path.parent().unwrap()).unwrap();
+    }
+
+    /// The third review of #50: on a filesystem without hard links (FAT, exFAT, some network shares, where a system with no
+    /// keychain may keep its settings) the link fails as unsupported; the key is still kept, in the file made new where none is.
+    #[cfg(unix)]
+    #[test]
+    fn with_no_hard_links_the_key_is_still_kept_where_none_is() {
+        use std::os::unix::fs::PermissionsExt;
+        let path = scratch("key-nolinks").with_file_name(KEY_FILE);
+        let no_links = |_: &Path, _: &Path| Err(std::io::Error::from(std::io::ErrorKind::Unsupported));
+        let k = key("a1b2c3d4e5f60718", "11");
+        assert_eq!(keep_key_file(&path, &k, write_private, no_links), Ok(k.clone()));
+        assert_eq!(load_key_file(&path), Ok(Some(k.clone())));
+        assert_eq!(fs::metadata(&path).unwrap().permissions().mode() & 0o777, 0o600);
+        // Where another copy's is there already, that one is used, never replaced.
+        let other = key("0f1e2d3c4b5a6978", "22");
+        assert_eq!(keep_key_file(&path, &other, write_private, no_links), Ok(k));
+        fs::remove_dir_all(path.parent().unwrap()).unwrap();
+    }
+
+    /// The review of #50: two copies of the app may both find no key and both make one. The first kept wins: the file is made
+    /// only where none is (a link, never a replace), and the keychain's is read back after keeping, so both use the same key.
+    #[test]
+    fn two_copies_of_the_app_making_a_key_at_once_both_use_the_one_kept() {
+        let path = scratch("key-race").with_file_name(KEY_FILE);
+        let first = key("a1b2c3d4e5f60718", "11");
+        let mine = key("0f1e2d3c4b5a6978", "22");
+        // The other copy's key is in the file already when this one writes its own.
+        fs::write(&path, serialize_key(&first).unwrap()).unwrap();
+        // Compared whole, its bytes too: a Debug text hides the key and would pass a key of the same id with other bytes.
+        assert_eq!(
+            write_key_file(&path, &mine),
+            Ok(first.clone()),
+            "the other's key is used"
+        );
+        assert_eq!(
+            parse_key(&fs::read_to_string(&path).unwrap()),
+            Ok(first.clone()),
+            "never replaced"
+        );
+        // The keychain: the other copy's key landed after this one's.
+        let racing = TestVault {
+            kept: std::sync::Mutex::new(None),
+            fails: None,
+            racer: Some(serialize_key(&first).unwrap()),
+        };
+        assert_eq!(create_key(&racing, &path.with_file_name("none.key"), mine), Ok(first));
+        fs::remove_dir_all(path.parent().unwrap()).unwrap();
+    }
+
+    fn key(id: &str, byte: &str) -> FingerprintKey {
+        FingerprintKey {
+            id: id.into(),
+            key: byte.repeat(32),
+        }
+    }
+
+    #[test]
+    fn the_key_is_kept_in_the_keychain_never_in_closes_json_and_never_replaced() {
+        let path = scratch("key-keychain").with_file_name(KEY_FILE);
+        let v = vault(None);
+        assert_eq!(find_key(&v, &path), Err(ClosesError::KeyMissing));
+        let a = create_key(&v, &path, key("a1b2c3d4e5f60718", "11")).unwrap();
+        assert_eq!(find_key(&v, &path), Ok(a.clone()));
+        // Offered again (another window): the one kept stays.
+        assert_eq!(create_key(&v, &path, key("0f1e2d3c4b5a6978", "22")), Ok(a));
+        assert!(!path.exists(), "no file where the keychain keeps it");
+        assert!(
+            !path.with_file_name("closes-2026-11.json").exists(),
+            "nor anything in a month's file"
+        );
+        fs::remove_dir_all(path.parent().unwrap()).unwrap();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn with_no_keychain_the_key_is_its_own_file_readable_by_the_user_alone() {
+        use std::os::unix::fs::PermissionsExt;
+        let path = scratch("key-file").with_file_name(KEY_FILE);
+        let v = vault(Some(VaultError::NoVault));
+        let a = create_key(&v, &path, key("a1b2c3d4e5f60718", "11")).unwrap();
+        assert_eq!(fs::metadata(&path).unwrap().permissions().mode() & 0o777, 0o600);
+        assert_eq!(find_key(&v, &path), Ok(a.clone()));
+        assert_eq!(create_key(&v, &path, key("0f1e2d3c4b5a6978", "22")), Ok(a.clone()));
+        // A keychain that comes later finds the file's key, and makes no second one.
+        assert_eq!(find_key(&vault(None), &path), Ok(a));
+        assert!(!path.with_extension("key.tmp").exists());
+        fs::remove_dir_all(path.parent().unwrap()).unwrap();
+    }
+
+    /// The review of #50: a keychain error at run time (a cancelled unlock, a refused one, "interaction not allowed": the stores
+    /// say PlatformFailure for them) is the keychain refusing, never "there is no keychain". Only a store that can't be opened is.
+    #[test]
+    fn a_keychain_error_at_run_time_is_a_refusal_never_no_keychain() {
+        let platform: Box<dyn std::error::Error + Send + Sync> = "errSecUserCanceled".into();
+        assert_eq!(
+            vault_error(&keyring_core::Error::PlatformFailure(platform)),
+            VaultError::Refused
+        );
+        let access: Box<dyn std::error::Error + Send + Sync> = "locked".into();
+        assert_eq!(
+            vault_error(&keyring_core::Error::NoStorageAccess(access)),
+            VaultError::Refused
+        );
+        assert_eq!(
+            vault_error(&keyring_core::Error::BadEncoding(vec![0xff])),
+            VaultError::Unreadable
+        );
+        // Reading and keeping through a keychain that fails so: no key, nothing in a file.
+        let path = scratch("key-platform").with_file_name(KEY_FILE);
+        let failing = vault(Some(vault_error(&keyring_core::Error::PlatformFailure(
+            "cancelled".into(),
+        ))));
+        assert_eq!(find_key(&failing, &path), Err(ClosesError::KeyUnavailable));
+        assert_eq!(
+            create_key(&failing, &path, key("a1b2c3d4e5f60718", "11")),
+            Err(ClosesError::KeyUnavailable)
+        );
+        assert!(!path.exists(), "no second key in a file");
+        fs::remove_dir_all(path.parent().unwrap()).unwrap();
+    }
+
+    #[test]
+    fn a_locked_keychain_makes_no_second_key_and_a_bad_file_is_left_as_it_is() {
+        let path = scratch("key-locked").with_file_name(KEY_FILE);
+        let locked = vault(Some(VaultError::Refused));
+        assert_eq!(find_key(&locked, &path), Err(ClosesError::KeyUnavailable));
+        assert_eq!(
+            create_key(&locked, &path, key("a1b2c3d4e5f60718", "11")),
+            Err(ClosesError::KeyUnavailable)
+        );
+        assert!(!path.exists());
+        fs::write(&path, "nøgle").unwrap();
+        let none = vault(Some(VaultError::NoVault));
+        assert_eq!(find_key(&none, &path), Err(ClosesError::KeyUnreadable));
+        assert_eq!(
+            create_key(&none, &path, key("a1b2c3d4e5f60718", "11")),
+            Err(ClosesError::KeyUnreadable)
+        );
+        assert_eq!(fs::read_to_string(&path).unwrap(), "nøgle");
+        fs::remove_dir_all(path.parent().unwrap()).unwrap();
+    }
+
+    fn project(key: &str) -> ClosedProject {
+        ClosedProject {
+            key: key.into(),
+            number: key.trim_start_matches("plan:").into(),
+            expected_cost: Figure::Known("1657477.75".into()),
+            expected_result: Figure::Known("652522.25".into()),
+            ratio: Figure::Known("28.2".into()),
+            budget: Figure::Known("1520000".into()),
+            edited: Figure::Known("0".into()),
+            revenue: Figure::Known("2310000".into()),
+            ordered: Figure::Missing("not-read".into()),
+            lines: vec![],
+            on_order: vec![],
+            economic: Some(Economic::NotRead("economic-unavailable".into())),
+        }
+    }
+
+    fn request(id: &str, period: &str, restates: Option<&str>, base: u64) -> SaveClose {
+        SaveClose {
+            close: NewClose {
+                id: id.into(),
+                period: period.into(),
+                calculation: 1,
+                restates: restates.map(Into::into),
+                projects: vec![project("plan:036")],
+            },
+            base,
+        }
+    }
+
+    fn scratch(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("omnie-closes-{name}-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        dir.join("closes-2026-11.json")
+    }
+
+    #[test]
+    fn no_file_is_none_and_a_close_reads_back() {
+        let path = scratch("roundtrip");
+        assert_eq!(load(&path, "2026-11"), Ok(Closes::default()));
+        let saved = save_at(&path, request("k1", "2026-11", None, 0), NOW).unwrap();
+        assert_eq!(saved.revision, 1);
+        assert_eq!(saved.closes[0].made_at, "2026-12-13T10:40:12Z");
+        assert_eq!(load(&path, "2026-11"), Ok(saved.clone()));
+        // A restatement, from the revision just read: both kept, the first as it was.
+        let both = save_at(&path, request("k2", "2026-11", Some("k1"), 1), NOW).unwrap();
+        assert_eq!(both.revision, 2);
+        assert_eq!(both.closes[0], saved.closes[0]);
+        assert_eq!(load(&path, "2026-11"), Ok(both));
+        assert!(!path.with_extension("json.tmp").exists());
+        fs::remove_dir_all(path.parent().unwrap()).unwrap();
+    }
+
+    #[test]
+    fn the_clock_is_read_once_per_save_and_is_the_time_kept() {
+        let path = scratch("clock");
+        let before = now();
+        let saved = save_at(&path, request("k1", "2026-11", None, 0), before).unwrap();
+        assert!(is_stamp(&saved.closes[0].made_at));
+        assert!(now() >= before);
+        fs::remove_dir_all(path.parent().unwrap()).unwrap();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn the_file_is_readable_by_the_user_alone() {
+        use std::os::unix::fs::PermissionsExt;
+        let path = scratch("mode");
+        save_at(&path, request("k1", "2026-11", None, 0), NOW).unwrap();
+        assert_eq!(fs::metadata(&path).unwrap().permissions().mode() & 0o777, 0o600);
+        fs::remove_dir_all(path.parent().unwrap()).unwrap();
+    }
+
+    #[test]
+    fn a_save_from_an_older_revision_is_refused_and_the_other_save_is_kept() {
+        let path = scratch("conflict");
+        // Two windows read revision 0; the first closes November.
+        save_at(&path, request("k1", "2026-11", None, 0), NOW).unwrap();
+        let kept = fs::read_to_string(&path).unwrap();
+        // The second, made from revision 0, would close it beside the first: refused, and the file is as the first left it.
+        assert_eq!(
+            save_at(&path, request("k2", "2026-11", None, 0), NOW),
+            Err(ClosesError::Changed)
+        );
+        assert_eq!(ClosesError::Changed.code(), "closes-changed");
+        assert_eq!(fs::read_to_string(&path).unwrap(), kept);
+        fs::remove_dir_all(path.parent().unwrap()).unwrap();
+    }
+
+    #[test]
+    fn a_save_that_changes_or_drops_a_close_kept_is_refused_and_the_file_is_untouched() {
+        let path = scratch("immutable");
+        save_at(&path, request("k1", "2026-11", None, 0), NOW).unwrap();
+        let current = save_at(&path, request("k2", "2026-11", Some("k1"), 1), NOW).unwrap();
+        let kept = fs::read_to_string(&path).unwrap();
+        // The same id again, which would stand in for the close kept.
+        assert_eq!(
+            save_at(&path, request("k1", "2026-11", Some("k2"), 2), NOW),
+            Err(ClosesError::Immutable)
+        );
+        // A file made any other way that changes or drops one: never written.
+        let mut changed = current.clone();
+        changed.closes[0].projects[0].expected_cost = Figure::Known("1".into());
+        changed.revision += 1;
+        let mut dropped = current.clone();
+        dropped.closes.remove(0);
+        dropped.revision += 1;
+        for (case, next) in [("changed", &changed), ("dropped", &dropped)] {
+            assert_eq!(commit(&path, &current, next), Err(ClosesError::Immutable), "{case}");
+            assert_eq!(fs::read_to_string(&path).unwrap(), kept, "{case}: untouched");
+        }
+        assert_eq!(ClosesError::Immutable.code(), "closes-immutable");
+        fs::remove_dir_all(path.parent().unwrap()).unwrap();
+    }
+
+    #[test]
+    fn a_corrupt_file_is_an_error_and_is_left_as_it_is() {
+        for (case, text) in [
+            ("broken", "{\"revision\": 1, \"closes\": ["),
+            ("unknown-field", r#"{"revision":1,"closes":[],"more":1}"#),
+            ("not-json", "Månedsafslutning november: 652.522,25 kr."),
+        ] {
+            let path = scratch(case);
+            fs::write(&path, text).unwrap();
+            assert_eq!(load(&path, "2026-11"), Err(ClosesError::Unreadable), "{case}");
+            // Nor saved over: the file may hold closes the person would lose.
+            assert_eq!(
+                save_at(&path, request("k1", "2026-11", None, 1), NOW),
+                Err(ClosesError::Unreadable),
+                "{case}"
+            );
+            assert_eq!(fs::read_to_string(&path).unwrap(), text, "{case}: untouched");
+            fs::remove_dir_all(path.parent().unwrap()).unwrap();
+        }
+    }
+
+    /// The fourth review of #50: a month's file read for another month than the one it holds is unreadable, and left as it is.
+    #[test]
+    fn a_months_file_read_for_another_month_is_unreadable() {
+        let path = scratch("month");
+        save_at(&path, request("k1", "2026-11", None, 0), NOW).unwrap();
+        let kept = fs::read_to_string(&path).unwrap();
+        assert!(load(&path, "2026-11").is_ok());
+        assert_eq!(load(&path, "2026-12"), Err(ClosesError::Unreadable));
+        assert_eq!(fs::read_to_string(&path).unwrap(), kept);
+        fs::remove_dir_all(path.parent().unwrap()).unwrap();
+    }
+
+    #[test]
+    fn a_file_too_large_is_not_read() {
+        let path = scratch("large");
+        let f = fs::File::create(&path).unwrap();
+        f.set_len(MAX_BYTES + 1).unwrap();
+        assert_eq!(load(&path, "2026-11"), Err(ClosesError::Unreadable));
+        fs::remove_dir_all(path.parent().unwrap()).unwrap();
+    }
+
+    #[test]
+    fn a_month_still_to_come_is_not_closed() {
+        let path = scratch("future");
+        assert_eq!(
+            save_at(&path, request("k1", "2027-01", None, 0), NOW),
+            Err(ClosesError::Future)
+        );
+        assert!(!path.exists());
+        fs::remove_dir_all(path.parent().unwrap()).unwrap();
+    }
+
+    /// Every Rust source in `dir` and the folders under it.
+    fn sources(dir: &Path, found: &mut Vec<PathBuf>) {
+        for entry in fs::read_dir(dir).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                sources(&path, found);
+            } else if path.extension().is_some_and(|e| e == "rs") {
+                found.push(path);
+            }
+        }
+    }
+
+    /// What names the closes, their files, their key or the app's state that holds them: no module but this one and the wiring
+    /// may hold any of these.
+    const WORDS: [&str; 18] = [
+        "closes_dir",
+        "closes_path",
+        "closes_lock",
+        "closes_key_path",
+        "closes-20",
+        "closes.key",
+        "closes_key",
+        "closes-key",
+        "closes-fingerprint-key",
+        "fingerprintkey",
+        "closes::",
+        "closes_save",
+        "closedproject",
+        "closed_project",
+        "månedsafslut",
+        "maanedsafslut",
+        "monthly close",
+        "monthly_close",
+    ];
+
+    /// Every field of the app's state that holds the closes (their folder, their lock, their key's file) is on [`WORDS`], so a
+    /// module that read the files through the state would be caught (the review of #50: `closes_path` and `closes_lock` weren't).
+    #[test]
+    fn the_word_list_names_every_field_of_the_app_state_that_holds_the_closes() {
+        let wiring = fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("src/lib.rs")).unwrap();
+        let fields: Vec<&str> = wiring
+            .lines()
+            .filter_map(|l| l.trim().strip_prefix("pub ")?.split(':').next())
+            .filter(|f| f.starts_with("closes"))
+            .collect();
+        assert!(
+            fields.len() >= 3,
+            "the premise: the state's fields were found ({fields:?})"
+        );
+        for field in fields {
+            assert!(WORDS.contains(&field), "{field} is not on the word list");
+        }
+        assert!(WORDS.contains(&"closes-fingerprint-key"), "nor the keychain's entry");
+    }
+
+    /// The closes stay on this computer (the owner's decision). Only closes.rs and the app's wiring (lib.rs) name them: no
+    /// other module of the app (the AI, the MCP server, the commands, connecting, economic.rs, export, the reading process)
+    /// and no crate (omnie-ai, omnie-connect, omnie-workspace, omnie-core, …) does, so nothing there can send them. Found
+    /// at test time, so a new module is held too. A change that names them elsewhere is a change to this test, and needs
+    /// the owner's say.
+    #[test]
+    fn nothing_but_closes_rs_and_the_wiring_names_the_closes() {
+        let app = Path::new(env!("CARGO_MANIFEST_DIR"));
+        let mut found = Vec::new();
+        sources(&app.join("src"), &mut found);
+        for krate in fs::read_dir(app.join("../../../crates")).unwrap() {
+            let src = krate.unwrap().path().join("src");
+            if src.is_dir() {
+                sources(&src, &mut found);
+            }
+        }
+        // This module, the app's wiring (lib.rs), the shared rules' own module and wiring in omnie-local, and the web
+        // build's one adapter for them (omnie-wasm's local.rs). No crate that reaches an AI provider, e-conomic or Omnie
+        // Connect depends on omnie-local (crates/omnie-local/tests/isolation.rs holds that).
+        let local = app.join("../../../crates/omnie-local/src");
+        let wasm = app.join("../../../crates/omnie-wasm/src/local.rs");
+        let allowed = [
+            app.join("src/closes.rs"),
+            app.join("src/lib.rs"),
+            local.join("closes.rs"),
+            local.join("lib.rs"),
+            wasm,
+        ];
+        let checked: Vec<&PathBuf> = found.iter().filter(|p| !allowed.contains(p)).collect();
+        assert!(
+            checked.len() > 40,
+            "the premise: the app's modules and the crates were found ({})",
+            checked.len()
+        );
+        for module in [
+            "omnie-connect/src/client.rs",
+            "src/ai.rs",
+            "src/mcp.rs",
+            "src/economic.rs",
+        ] {
+            assert!(checked.iter().any(|p| p.ends_with(module)), "{module} is held");
+        }
+        for path in checked {
+            let lower = fs::read_to_string(path).unwrap().to_lowercase();
+            for word in WORDS {
+                assert!(!lower.contains(word), "{} names {word}", path.display());
+            }
+        }
+    }
+}

@@ -1,6 +1,6 @@
 [package]
 name = "omnie-local"
-description = "Omnie Project's own local records (ADR-0009 W2b): the rules for budget edits, phases, the crew plan and commitments, with no file or clock access"
+description = "Omnie Project's own local records (ADR-0009 W2b): the rules for budget edits, phases, the crew plan, commitments and the monthly closes, with no file or clock access"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

@@ -1,8 +1,8 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { AtomicFiles, type Dir } from "./atomic.ts";
-import { COMMITMENTS_FILE, CREW_FILE, EDITS_FILE, PHASES_FILE } from "./layout.ts";
-import { COMMITMENTS, CREW, EDITS, isRecordsCommand, LocalRecords, PHASES, revisionOf } from "./local.ts";
+import { CLOSES_FILE_PREFIX, CLOSES_KEY_FILE, COMMITMENTS_FILE, CREW_FILE, EDITS_FILE, PHASES_FILE } from "./layout.ts";
+import { CLOSES, COMMITMENTS, CREW, EDITS, isRecordsCommand, LocalRecords, PHASES, revisionOf } from "./local.ts";
 import type { RecordsAnswer, RecordsGlue } from "./reader.ts";
 
 // The orchestration around the module (local.ts): the files' names, the locks, the write, what is left as it is, the
@@ -75,6 +75,10 @@ function setup(
     crew_save: (f, c) => answer("crew_save", f, c),
     commitments: (f) => answer("commitments", f),
     commitments_save: (f, c) => answer("commitments_save", f, c),
+    closes: (f, p) => answer("closes", f, p),
+    closes_save: (f, c, n) => answer("closes_save", f, c, n),
+    closes_key: (f) => answer("closes_key", f),
+    closes_key_create: (f, c) => answer("closes_key_create", f, c),
   };
   const records = new LocalRecords({
     files,
@@ -101,6 +105,11 @@ describe("the files", () => {
       rust("crew"),
       rust("commitments"),
     ]);
+    // The closes: one file per month, by the same prefix.
+    const prefix = /pub const FILE_PREFIX: &str = "([^"]+)"/.exec(
+      readFileSync(new URL("../../../../../crates/omnie-local/src/closes.rs", import.meta.url), "utf8"),
+    )?.[1];
+    expect(CLOSES_FILE_PREFIX).toBe(prefix);
   });
 
   it("are limited as the desktop limits them: the same most bytes the Rust side reads", () => {
@@ -110,11 +119,12 @@ describe("the files", () => {
       );
       return Number(m?.[1]) * 1024 * 1024;
     };
-    expect([EDITS.maxBytes, PHASES.maxBytes, CREW.maxBytes, COMMITMENTS.maxBytes]).toEqual([
+    expect([EDITS.maxBytes, PHASES.maxBytes, CREW.maxBytes, COMMITMENTS.maxBytes, CLOSES.maxBytes]).toEqual([
       limit("budget_edits"),
       limit("phases"),
       limit("crew"),
       limit("commitments"),
+      limit("closes"),
     ]);
   });
 
@@ -130,6 +140,10 @@ describe("the files", () => {
       "crew_save",
       "commitments",
       "commitments_save",
+      "closes",
+      "closes_save",
+      "closes_key",
+      "closes_key_create",
     ]) {
       expect(isRecordsCommand(command)).toBe(true);
     }
@@ -402,6 +416,67 @@ describe("the commitments", () => {
     });
     await expect(records.run("commitments_save", { project: "plan:036", commitments: [], base: 0 })).rejects.toBe("commitments-changed");
     expect(kept.has(COMMITMENTS_FILE)).toBe(false);
+    expect(notices).toEqual([]);
+  });
+});
+
+describe("the monthly closes", () => {
+  it("are saved under the file's own lock with the revision they were read from, stamped by the page's clock, and the other tabs told", async () => {
+    const { records, kept, calls, locks, notices } = setup();
+    const close = { id: "k1", period: "2026-11", calculation: 1, restates: null, projects: [] };
+    await records.run("closes_save", { close, base: 2, madeAt: "not passed on" });
+    // As Tauri takes the arguments by name: the close and the base, and nothing else; the time is the rules', from the clock.
+    expect(calls.map((c) => [c.call, c.change, c.now])).toEqual([["closes_save", JSON.stringify({ close, base: 2 }), 1_796_985_612n]]);
+    // Into its month's file.
+    expect(locks).toEqual([{ file: "closes-2026-11.json", mode: "exclusive" }]);
+    expect(JSON.parse(dec(kept.get("closes-2026-11.json")) ?? "null")).toMatchObject({ changed: "closes_save" });
+    expect(notices).toEqual(["closes-2026-11.json"]);
+  });
+
+  it("are read one month's file at a time, and a month that isn't one names no file", async () => {
+    const { records, locks } = setup();
+    await records.run("closes", { period: "2025-12" });
+    expect(locks).toEqual([{ file: "closes-2025-12.json", mode: "shared" }]);
+    for (const period of ["1999-12", "2101-01", "2026-13", "2026", 2026, "../x", null]) {
+      await expect(records.run("closes", { period })).rejects.toBe("invalid-request");
+    }
+    for (const close of [{}, { period: "2026-13" }, { period: "../x" }, null]) {
+      await expect(records.run("closes_save", { close, base: 0 })).rejects.toBe("invalid-request");
+    }
+    expect(locks).toHaveLength(1);
+  });
+
+  it("answer the rules' refusal of a change to a close kept with its code, and write nothing", async () => {
+    const { records, kept, notices } = setup({
+      moduleSays: (call) => (call === "closes_save" ? { error: "closes-immutable" } : null),
+    });
+    await expect(records.run("closes_save", { close: { period: "2026-11" }, base: 0 })).rejects.toBe("closes-immutable");
+    expect(kept.has("closes-2026-11.json")).toBe(false);
+    expect(notices).toEqual([]);
+  });
+});
+
+describe("the closes' fingerprint key", () => {
+  it("is kept in its own file, never a month's closes, under that file's lock, and the other tabs told", async () => {
+    const offered = { id: "a1b2c3d4e5f60718", key: "11".repeat(32) };
+    // The rules keep the one offered where none is kept: the file to write, and the key.
+    const { records, kept, calls, locks, notices } = setup({
+      moduleSays: (call) => (call === "closes_key_create" ? { ok: { file: JSON.stringify(offered), answer: offered } } : null),
+    });
+    await records.run("closes_key_create", { offered, more: "not passed on" });
+    expect(calls.map((c) => [c.call, c.change])).toEqual([["closes_key_create", JSON.stringify(offered)]]);
+    expect(locks).toEqual([{ file: CLOSES_KEY_FILE, mode: "exclusive" }]);
+    expect(kept.has(CLOSES_KEY_FILE)).toBe(true);
+    expect([...kept.keys()].some((f) => f.startsWith(CLOSES_FILE_PREFIX))).toBe(false);
+    expect(notices).toEqual([CLOSES_KEY_FILE]);
+  });
+
+  it("writes nothing, and tells no tab, where a key is kept already and the rules answer it", async () => {
+    const { records, kept, notices } = setup({
+      moduleSays: (call) => (call === "closes_key_create" ? { ok: { answer: { id: "0f1e2d3c4b5a6978", key: "22".repeat(32) } } } : null),
+    });
+    await expect(records.run("closes_key_create", { offered: {} })).resolves.toEqual({ id: "0f1e2d3c4b5a6978", key: "22".repeat(32) });
+    expect(kept.has(CLOSES_KEY_FILE)).toBe(false);
     expect(notices).toEqual([]);
   });
 });

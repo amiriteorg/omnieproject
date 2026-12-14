@@ -504,6 +504,63 @@ export interface Commitments {
   readonly projects: Readonly<Record<string, readonly Commitment[]>>;
 }
 
+/** Månedsafslutning (closes.rs): a figure as a close keeps it, known as an exact decimal or missing with why (never 0). */
+export type ClosedFigure = { readonly known: string } | { readonly missing: string };
+/** A project as a close kept it: Omnie's own figures, and from e-conomic only a fingerprint (ADR-0002 decision 6). */
+export interface ClosedProject {
+  readonly key: string;
+  readonly number: string;
+  readonly expectedCost: ClosedFigure;
+  readonly expectedResult: ClosedFigure;
+  readonly ratio: ClosedFigure;
+  /** The cost budget Hvor ender vi? used (the Budgetark's with the edits made in Omnie), and of that, the edits. */
+  readonly budget: ClosedFigure;
+  readonly edited: ClosedFigure;
+  /** The Budgetark's approved revenue. */
+  readonly revenue: ClosedFigure;
+  /** What is ordered and not yet invoiced (Disponeret), in all and by line. */
+  readonly ordered: ClosedFigure;
+  /** Each cost line by its hash (lib/closes.ts `lineHash`) and its budget, exactly; none where a budget couldn't be read. */
+  readonly lines: readonly (readonly [string, string])[];
+  /** What is ordered, by its line's hash (none: on no line). */
+  readonly onOrder: readonly { readonly line: string | null; readonly amount: string }[];
+  /** Null for a project not paired with e-conomic. */
+  readonly economic: { readonly fingerprint: Fingerprint } | { readonly notRead: string } | null;
+}
+/** e-conomic's figures for the closed months, as a keyed hash (closes.rs): the scheme ("hmac-sha256/1"), which key (its id, never
+ * the key), the MAC and how many values went in. */
+export interface Fingerprint {
+  readonly scheme: string;
+  readonly key: string;
+  readonly mac: string;
+  readonly count: number;
+}
+/** The key fingerprints are made with: 32 random bytes and an id, both lowercase hex, kept on this computer only (the keychain, or
+ * its own file closes.key; in the web build its own file in OPFS), never in the closes' files and never sent anywhere. */
+export interface FingerprintKey {
+  readonly id: string;
+  readonly key: string;
+}
+/** A close as the webview sends it; the rules stamp when it was made. */
+export interface NewClose {
+  readonly id: string;
+  /** "YYYY-MM". */
+  readonly period: string;
+  readonly calculation: number;
+  /** The close of the same month this one restates (replaces), or null for the month's first. */
+  readonly restates: string | null;
+  readonly projects: readonly ClosedProject[];
+}
+export interface Close extends NewClose {
+  /** When it was made, in UTC ("2026-12-13T10:40:12Z"); no person's name. */
+  readonly madeAt: string;
+}
+/** Every close, in the order made, never changed or removed, and which save of the file they are. */
+export interface Closes {
+  readonly revision: number;
+  readonly closes: readonly Close[];
+}
+
 /** A paired project's own e-conomic figures, read when asked (economic.rs): never kept, never sent to an AI. */
 export interface EconomicCostLine {
   readonly number: string | null;
@@ -596,9 +653,12 @@ export const RECORD_FILES = {
   phases: "phases.json",
   crew: "crew.json",
   commitments: "commitments.json",
+  closesKey: "closes.key",
 } as const;
+/** Whether a file is a month's closes (closes.rs: `closes-2026-11.json`). */
+export const isClosesFile = (file: string): boolean => /^closes-\d{4}-\d{2}\.json$/.test(file);
 /** Whether a change notice is for one of the records, which their own views read again, and not for the list. */
-export const isRecordFile = (file: string): boolean => (Object.values(RECORD_FILES) as string[]).includes(file);
+export const isRecordFile = (file: string): boolean => (Object.values(RECORD_FILES) as string[]).includes(file) || isClosesFile(file);
 
 export { capabilities, onExternalChange };
 
@@ -668,6 +728,14 @@ export const api = {
    * project's as saved. */
   commitmentsSave: (project: string, commitments: readonly Commitment[], base: number) =>
     invoke<Commitments>("commitments_save", { project, commitments, base }),
+  /** One month's closes: its close and its restatements (closes.rs, `closes-2026-11.json`), kept on this computer only. */
+  closes: (period: string) => invoke<Closes>("closes", { period }),
+  /** Adds a close, made from the file's revision `base`; answers with every close as saved. */
+  closesSave: (close: NewClose, base: number) => invoke<Closes>("closes_save", { close, base }),
+  /** The closes' fingerprint key kept on this computer; `closes-key-missing` where there is none. */
+  closesKey: () => invoke<FingerprintKey>("closes_key"),
+  /** Keeps the key offered (made from the page's own random bytes) where none is kept yet; answers with the key kept. */
+  closesKeyCreate: (offered: FingerprintKey) => invoke<FingerprintKey>("closes_key_create", { offered }),
   /** Reads e-conomic now, for one paired project: its costs by type and net invoicing, to `to` (YYYY-MM-DD). */
   economicProject: (key: string, to: string) => invoke<EconomicProject>("economic_project", { key, to }),
   /** The web build served by the portal: starts the organization's pairings over where the file can't be read (W5b). */

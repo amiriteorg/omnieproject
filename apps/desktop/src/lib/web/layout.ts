@@ -29,6 +29,15 @@ export const EDITS_FILE = "budget-edits.json";
 export const PHASES_FILE = "phases.json";
 export const CREW_FILE = "crew.json";
 export const COMMITMENTS_FILE = "commitments.json";
+/** The monthly closes, one file per month closed (closes.rs FILE_PREFIX): `closes-2026-11.json`. */
+export const CLOSES_FILE_PREFIX = "closes-";
+/** A month's closes' file, for a month written YYYY-MM from 2000 to 2100; null for anything else. */
+export const closesFile = (period: unknown): string | null =>
+  typeof period === "string" && /^(20\d\d|2100)-(0[1-9]|1[0-2])$/.test(period) ? `${CLOSES_FILE_PREFIX}${period}.json` : null;
+/** Whether a file is a month's closes. */
+export const isClosesFile = (file: string): boolean => /^closes-\d{4}-\d{2}\.json$/.test(file);
+/** The closes' fingerprint key, in its own file (closes.rs KEY_FILE). */
+export const CLOSES_KEY_FILE = "closes.key";
 /** The directory a person's added Budgetark files are copied into. */
 export const BUDGETARK_DIR = "budgetark";
 /** The IndexedDB key of the chosen folder's handle, under the scope. */

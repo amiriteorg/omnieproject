@@ -93,6 +93,20 @@ const EN = {
       "commitments-not-saved": "The commitment couldn't be saved. Check that the disk has room, then try again.",
       "commitments-changed": "The commitments were changed in another window. They have been fetched again: try again.",
       "commitments-busy": "Another change to the commitments is still being saved. Try again in a moment.",
+      "closes-unreadable":
+        "A monthly closes' file (closes-<year>-<month>.json) can't be read, so nothing was saved and it is left as it is. Move it out of the app's settings folder to start that month again.",
+      "closes-too-many":
+        "The month has been closed so many times that there is no room for another close of it: 30 at most, or fewer for a very large portfolio. Those kept stay.",
+      "closes-not-saved": "The close couldn't be saved. Check that the disk has room, then try again.",
+      "closes-changed": "The monthly closes were changed in another window. They have been fetched again: try again.",
+      "closes-immutable": "A close that is kept can't be changed or removed, so nothing was saved.",
+      "close-not-newest": "The month was closed again in another window. The closes have been fetched again: try again.",
+      "close-future-month": "A month still to come can't be closed.",
+      "closes-busy": "A close is still being made. Try again in a moment.",
+      "closes-key-unavailable":
+        "The fingerprint's key couldn't be read from the keychain: it is locked, or access was refused. Unlock it, then try again.",
+      "closes-key-unreadable":
+        "The fingerprint's key can't be read, so it is left as it is, and fingerprints can't be made or compared. If it is closes.key in the app's settings folder and was left half-written by a crash, it was never used: move it out of the folder, and a new one is made at the next close. Otherwise, closes made with it can no longer be compared.",
     },
     // Where the app keeps these files in the browser's own storage and not in a settings folder (capabilities.browserStorage):
     // the same codes, said for the web version.
@@ -105,6 +119,10 @@ const EN = {
         "The phases' file can't be read, so nothing was saved and it is left as it is. It is in this browser's storage for Omnie, as phases.json.",
       "commitments-unreadable":
         "The commitments' file can't be read, so nothing was saved and it is left as it is. It is in this browser's storage for Omnie, as commitments.json.",
+      "closes-unreadable":
+        "A monthly closes' file can't be read, so nothing was saved and it is left as it is. It is in this browser's storage for Omnie, as closes-<year>-<month>.json.",
+      "closes-key-unreadable":
+        "The fingerprint's key can't be read, so it is left as it is. It is in this browser's storage for Omnie, as closes.key.",
     },
     tryAgain: "Try again",
   },
@@ -1216,6 +1234,75 @@ const EN = {
     unreadableBanner:
       "The commitments couldn't be read, so the forecasts can't be worked out and none can be recorded. The file is left as it is.",
   },
+  closes: {
+    close: "Close month",
+    title: "Close a month",
+    month: "Month",
+    thisMonth: "{month} (this month)",
+    keeps:
+      "For each of the {count} projects on the list, the close keeps the expected cost, contribution and ratio of Where will we end up?, the Budgetark's budget and approved revenue, the budget edits made in Omnie, and its open commitments.",
+    keepsOne:
+      "For the 1 project on the list, the close keeps the expected cost, contribution and ratio of Where will we end up?, the Budgetark's budget and approved revenue, the budget edits made in Omnie, and its open commitments.",
+    economic:
+      "From e-conomic it keeps only a fingerprint of the figures up to the end of {month}: a code, made with a key that is only on this computer, and how many figures it was made of, never the amounts. e-conomic is read now for the paired projects. Where e-conomic's booked cost sets the expected cost, the forecast isn't kept, as that would keep e-conomic's amount.",
+    local: "Kept on this computer only, and never sent anywhere.",
+    asOfToday: "A close keeps the figures as they stand now, today {today}, under {month}.",
+    final: "A close can't be changed or deleted in Omnie afterwards.",
+    finalWeb: "Clearing your files in this browser when you sign out removes the closes too, though.",
+    confirm: "Close {month}",
+    restateTitle: "Close {month} again?",
+    restateBody:
+      "The month was closed on {date}. Closing it again keeps the figures as they stand today in a new close of the month, which replaces it as the one compared against. The earlier close is kept unchanged.",
+    restateConfirm: "Close {month} again",
+    cancel: "Cancel",
+    reading: "Closing {month}: reading e-conomic ({done} of {count})…",
+    saving: "Closing {month}…",
+    done: "The close of {month} is kept.",
+    restated: "The new close of {month} is kept. The earlier one is kept unchanged.",
+    notReadSome: "e-conomic couldn't be read in full for {count} projects: their fingerprint is kept as not read.",
+    notReadSomeOne: "e-conomic couldn't be read in full for 1 project: its fingerprint is kept as not read.",
+    unreadableOne:
+      "The monthly closes' file {file} can't be read, so that month's closes aren't used and that month can't be closed. The file is left as it is; the other months are used.",
+    unreadableMany:
+      "{count} monthly closes' files can't be read: {files}. Their months' closes aren't used, and the files are left as they are; the other months are used.",
+    listWorse: "{amount} worse than at the {month} close",
+    monthUnreadable: "The file {file}, with the closes of {month}, can't be read, so {month} can't be closed. The file is left as it is.",
+    laterUnreadable: "The close of {unreadable} can't be read, so this is compared with {month}.",
+    sectionTitle: "Since the last monthly close",
+    closedOn: "The close of {month}, made on {date}.",
+    restatedOn: "The new close of {month}, made on {date}, which replaces the earlier one.",
+    notInClose: "The project wasn't part of the {month} close.",
+    figure: "Figure",
+    atClose: "At the close",
+    now: "Now",
+    change: "Change",
+    cost: "Expected cost",
+    result: "Expected contribution",
+    ratio: "Contribution ratio",
+    points: "{points} pts",
+    notKept: "Not kept",
+    notKeptEconomic: "Not kept: e-conomic's booked cost set it",
+    unknownNow: "Unknown",
+    splitTitle: "The change in expected cost",
+    splitBudget: "Budget revised",
+    splitOrdered: "Commitments changed",
+    splitRest: "e-conomic and other (cost booked since, and the rest)",
+    splitUnknown: "can't be worked out",
+    revenue: "The approved revenue changed by {amount}, which moves the contribution too.",
+    check: "Compare with e-conomic",
+    checking: "Reading e-conomic…",
+    same: "e-conomic's figures for the period are unchanged since the close.",
+    changed: "e-conomic's figures for the period have changed since the close.",
+    changedHint: "A new close of {month} would keep the figures as they stand today; the earlier one is kept unchanged.",
+    notReadThen: "e-conomic wasn't read in full at the close, so there is nothing to compare with.",
+    notReadNow: "e-conomic couldn't be read in full now, so it can't be said whether its figures have changed.",
+    newerCalculation:
+      "The close was made with a newer version of Omnie, so e-conomic's figures can't be checked against it here. Update Omnie.",
+    newerFigures:
+      "The close was made with a newer version of Omnie, so its figures may be worked out in a way this version doesn't know. Update Omnie.",
+    olderCalculation: "The close was made with an older version of the calculation, so part of the change may come from the calculation.",
+    noKey: "The fingerprint can't be compared: the key to the fingerprint isn't on this computer.",
+  },
   web: {
     addFiles: "Add files…",
     addMore: "Add files again…",
@@ -1251,7 +1338,8 @@ const EN = {
     clearFailed: "Your files in this browser couldn't all be cleared, so you weren't signed out. You are still signed in. Try again.",
     signOutFailedCleared:
       "Your files in this browser are cleared, but you weren't signed out: the portal couldn't be reached. You are still signed in. Try again.",
-    clearLabel: "Clear my files in this browser when I sign out: copied Budgetarks, adjustments, phases, crew and pairings.",
+    clearLabel:
+      "Clear my files in this browser when I sign out: copied Budgetarks, adjustments, phases, crew, commitments, monthly closes and pairings.",
     clearHint:
       "The files aren't encrypted in the browser. Clear them on a computer others use too. Next time, you add the Budgetarks again.",
     reading: "Reading whether e-conomic is connected …",

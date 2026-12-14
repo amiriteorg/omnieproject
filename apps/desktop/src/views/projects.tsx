@@ -1,4 +1,4 @@
-import { type DesktopUi, fill, formatAmount, formatMoney, formatPercent, type Lang } from "@omnie/localization";
+import { type DesktopUi, fill, formatAmount, formatMoney, formatMonth, formatPercent, type Lang } from "@omnie/localization";
 import { Suspense, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { Loaded } from "../app.tsx";
 import { LoadBoundary } from "../components/load-boundary.tsx";
@@ -11,6 +11,7 @@ import { Skeleton } from "../components/ui/skeleton.tsx";
 import { Amount, BudgetBar, ExportButton, fromSources, Kpi, StatusBadge, TAG, usedPercent } from "../components.tsx";
 import { Icon, type IconName } from "../icons.tsx";
 import { adjustedCount } from "../lib/adjust.ts";
+import { canClose, closedByKey, lastClose, laterUnreadable, worsened } from "../lib/closes.ts";
 import { expectedLoss } from "../lib/forecast.ts";
 import { capabilities, type Figure, type FileCode, type Portfolio, type ProjectRow, type Status, type Totals } from "../lib/ipc.ts";
 import { followLens } from "../lib/lens.ts";
@@ -21,7 +22,10 @@ import { recall, remember } from "../lib/remember.ts";
 import { nextSort, parseSort, type Sort, type SortKey, scaled, sortRows } from "../lib/sort.ts";
 import { awaitsSignature, portfolioUnsignedNote } from "../lib/unsigned.ts";
 import { cn } from "../lib/utils.ts";
+import type { BudgetEditing } from "./budget-edit.tsx";
 import { OtherProjectNote } from "./budget-edit.tsx";
+import type { Closing } from "./closes.tsx";
+import type { Committing } from "./commitments.tsx";
 import { exportPhaseOf, PhaseText, type Phasing, phaseFilterLabel } from "./phase.tsx";
 import { retryable } from "./retryable.ts";
 import type { Section } from "./settings.tsx";
@@ -30,6 +34,8 @@ import type { Section } from "./settings.tsx";
 // is on the first screen, whose JavaScript is budgeted (ADR-0009 decision 6).
 const AskPanel = retryable(() => import("./ask.tsx").then((m) => ({ default: m.AskPanel })));
 const PhaseFilterSelect = retryable(() => import("./phase-filter.tsx").then((m) => ({ default: m.PhaseFilterSelect })));
+// Afslut måned's dialog loads when it is first asked for: it is no part of the first screen either.
+const CloseMonthDialog = retryable(() => import("./close-month.tsx").then((m) => ({ default: m.CloseMonthDialog })));
 
 // Projekter: the portfolio's key figures, then one list of every project, by status (the worst first) unless another
 // order is chosen, that can be narrowed to the projects with a problem. Each row reads its budget in one bar: spent
@@ -315,6 +321,9 @@ export function ProjectsView({
   toSources,
   returning = false,
   phasing,
+  closing,
+  editing,
+  committing,
 }: {
   t: DesktopUi;
   lang: Lang;
@@ -328,6 +337,12 @@ export function ProjectsView({
   toSources: () => void;
   /** The projects' phases (views/phase.tsx): a column, and a filter. */
   phasing: Phasing;
+  /** The monthly closes (views/closes.tsx): one is made here, and a project whose expected contribution is worse than at the
+   * last one says so. */
+  closing: Closing;
+  /** The budget edits and the commitments, which a close reads: it isn't offered while either is still being read. */
+  editing: Pick<BudgetEditing, "ready" | "problem">;
+  committing: Pick<Committing, "unknown">;
 }) {
   const [query, setShownQuery] = useState(() => kept.query);
   const setQuery = (q: string) => {
@@ -362,6 +377,11 @@ export function ProjectsView({
   const phaseFilter: PhaseFilter = phasesShown ? chosenPhase : "all";
   const [asking, setAsking] = useState(false);
   const askButton = useRef<HTMLButtonElement>(null);
+  // Afslut måned: its dialog, once asked for, stays loaded, so what it says of a close under way stays on the page.
+  const [closeOpen, setCloseOpen] = useState(false);
+  const [closeAsked, setCloseAsked] = useState(false);
+  const closeButton = useRef<HTMLButtonElement>(null);
+  const closeOffered = loaded.data !== null && capabilities.editing && closing.ready && canClose(editing, committing.unknown);
   // The tab row fades at its right edge only when there is more of it to scroll to: a fade over a row that fits
   // would half-hide its last tab's count for nothing (the review of #48).
   const [tabsOverflow, setTabsOverflow] = useState(false);
@@ -474,6 +494,20 @@ export function ProjectsView({
     }
     return out;
   }, [projects]);
+  // Where a project's expected contribution is worse than at the last monthly close (lib/closes.ts): by how much, said under its
+  // status as the expected loss is, so a project slipping since the close is seen on the list. Worked out once per read.
+  const last = lastClose(closing.closes);
+  const unreadableLater = laterUnreadable(last, closing.unreadable);
+  const slipped = useMemo(() => {
+    const out = new Map<string, string>();
+    const kept = closedByKey(last);
+    for (const p of projects) {
+      const closed = kept.get(p.key);
+      const worse = closed ? worsened(closed, p) : null;
+      if (worse !== null) out.set(p.key, worse);
+    }
+    return out;
+  }, [projects, last]);
   const shown = useMemo(() => {
     const q = query.trim().toLowerCase();
     const matching = projects.filter(
@@ -586,6 +620,22 @@ export function ProjectsView({
             </>
           }
         />
+        {closeAsked && loaded.data ? (
+          <LoadBoundary t={t} resetKey="close-month" compact>
+            <Suspense fallback={null}>
+              <CloseMonthDialog
+                t={t}
+                lang={lang}
+                data={loaded.data}
+                closing={closing}
+                editsProblem={editing.problem}
+                open={closeOpen}
+                setOpen={setCloseOpen}
+                returnTo={closeButton}
+              />
+            </Suspense>
+          </LoadBoundary>
+        ) : null}
         {loaded.data && projects.length > 0 ? <PortfolioFigures t={t} lang={lang} totals={loaded.data.totals} rows={projects} /> : null}
         {/* "No projects yet" only when the list was read: a read that failed has its own banner, not an empty list. While
             the first read runs, the page holds its shape, quietly, and says what it is reading; on a reload it stays calm. */}
@@ -656,13 +706,33 @@ export function ProjectsView({
                     </Button>
                   ))}
               </fieldset>
-              {/* The phase filter, on its own line under the tabs; not shown until the phases are read. */}
-              {phasesShown ? (
-                <LoadBoundary t={t} resetKey="phase-filter" compact>
-                  <Suspense fallback={<div className="phase-filter h-[38px] basis-full" />}>
-                    <PhaseFilterSelect t={t} lang={lang} value={phaseFilter} counts={byPhase} onChange={choosePhase} />
-                  </Suspense>
-                </LoadBoundary>
+              {/* The line under the tabs, so the tabs keep the whole row (five fit a 900px window): the phase filter, once the
+                  phases are read, and Afslut måned at its right, once the closes are read. A month is closed here, beside the
+                  projects it closes; in the page's head its actions would no longer fit beside the title at 1280px. */}
+              {phasesShown || closeOffered ? (
+                <div className="toolbar-under flex basis-full items-center gap-2">
+                  {phasesShown ? (
+                    <LoadBoundary t={t} resetKey="phase-filter" compact>
+                      <Suspense fallback={<div className="phase-filter h-[38px] basis-full" />}>
+                        <PhaseFilterSelect t={t} lang={lang} value={phaseFilter} counts={byPhase} onChange={choosePhase} />
+                      </Suspense>
+                    </LoadBoundary>
+                  ) : null}
+                  {closeOffered ? (
+                    <QuietButton
+                      ref={closeButton}
+                      className="close-month mr-1 ml-auto shrink-0"
+                      disabled={closing.busy}
+                      onClick={() => {
+                        setCloseAsked(true);
+                        setCloseOpen(true);
+                      }}
+                    >
+                      <Icon name="check" size={14} />
+                      {t.closes.close}
+                    </QuietButton>
+                  ) : null}
+                </div>
               ) : null}
               {hiddenSort ? (
                 // Sorted by a column a narrow work area hides: then this says so, and how to go back (shown only where
@@ -829,6 +899,28 @@ export function ProjectsView({
                               <span className="min-w-0 [overflow-wrap:anywhere]">
                                 <span className="sr-only">{":\u00a0"}</span>
                                 {fill(t.list.expectedLoss, { amount: formatMoney(lang, losses.get(p.key) ?? "0", "DKK") })}
+                              </span>
+                            </span>
+                          ) : null}
+                          {/* Worse than at the last monthly close: by how much, and since which close. */}
+                          {slipped.has(p.key) && last ? (
+                            <span className="status-close-worse mt-[5px] flex items-start gap-[5px] text-[12px] text-warn leading-[1.3] tabular-nums">
+                              <Icon name="attention" size={13} className="mt-[1px] shrink-0" />
+                              <span className="min-w-0 [overflow-wrap:anywhere]">
+                                <span className="sr-only">{":\u00a0"}</span>
+                                {fill(t.closes.listWorse, {
+                                  amount: formatMoney(lang, slipped.get(p.key) ?? "0", "DKK"),
+                                  month: formatMonth(lang, last.period),
+                                })}
+                                {/* A later month whose file can't be read may hold the real last close: said with the note. */}
+                                {unreadableLater !== null ? (
+                                  <span className="status-close-later-unreadable block">
+                                    {fill(t.closes.laterUnreadable, {
+                                      unreadable: formatMonth(lang, unreadableLater),
+                                      month: formatMonth(lang, last.period),
+                                    })}
+                                  </span>
+                                ) : null}
                               </span>
                             </span>
                           ) : null}

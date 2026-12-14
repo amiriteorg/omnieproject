@@ -23,6 +23,10 @@ fn through_the_crate(case: &Case) -> String {
         "crew_save" => l::crew_save_json(file, change),
         "commitments" => l::commitments_json(file),
         "commitments_save" => l::commitments_save_json(file, change),
+        "closes" => l::closes_json(file, change),
+        "closes_save" => l::closes_save_json(file, change, case.now),
+        "closes_key" => l::closes_key_json(file),
+        "closes_key_create" => l::closes_key_create_json(file, change),
         // A call that doesn't exist answers nothing, which no case's expected answer is.
         _ => String::new(),
     }
@@ -39,6 +43,17 @@ fn every_case_answers_what_the_shared_rules_answer() {
     for case in &all {
         assert_eq!(answer(&through_the_crate(case)), expected(case), "{}", case.name);
     }
+    // A close of another month into a month's file is refused, never kept beside that month's (the third review of #50).
+    let other_month = all
+        .iter()
+        .find(|c| c.name == "closes: another month into this month's file")
+        .map(expected);
+    // Refused as the file it is: a file of another month's closes than the save's month is unreadable for it.
+    assert_eq!(
+        other_month,
+        Some(serde_json::json!({ "error": "closes-unreadable" })),
+        "another month into a month's file is refused"
+    );
     // Every code the desktop sends for these files is answered by at least one case, and every call is exercised.
     let answers: Vec<String> = all.iter().map(|c| expected(c).to_string()).collect();
     for code in [
@@ -52,6 +67,13 @@ fn every_case_answers_what_the_shared_rules_answer() {
         "commitments-unreadable",
         "commitment-invalid-amount",
         "commitments-changed",
+        "closes-unreadable",
+        "closes-changed",
+        "closes-immutable",
+        "close-not-newest",
+        "close-future-month",
+        "closes-key-missing",
+        "closes-key-unreadable",
         "invalid-request",
     ] {
         assert!(answers.iter().any(|a| a.contains(code)), "no case answers {code}");
@@ -67,6 +89,10 @@ fn every_case_answers_what_the_shared_rules_answer() {
         "crew_save",
         "commitments",
         "commitments_save",
+        "closes",
+        "closes_save",
+        "closes_key",
+        "closes_key_create",
     ] {
         assert!(all.iter().any(|c| c.call == call), "no case calls {call}");
     }
@@ -120,6 +146,10 @@ fn what_cant_be_answered_is_a_code_and_never_a_panic() {
             l::crew_save_json(None, garbage),
             l::commitments_json(Some(garbage)),
             l::commitments_save_json(None, garbage),
+            l::closes_json(Some(garbage), "2026-11"),
+            l::closes_save_json(None, garbage, NOW),
+            l::closes_key_json(Some(garbage)),
+            l::closes_key_create_json(None, garbage),
         ] {
             let v = answer(&answer_text);
             assert!(

@@ -26,6 +26,7 @@ export const LAZY = [
   "sources",
   "to-fix",
   "budget-edit-form",
+  "close-month",
   "desktop-en",
 ];
 

@@ -1,8 +1,9 @@
 // The web build in real browsers (ADR-0009 W2): builds it, serves dist-web with `vite preview` (which sends the CSP of
 // ADR-0009 decision 7, web-csp.ts), and in each engine Playwright has (Chromium, WebKit, Firefox) adds invented
 // Budgetarks through the file input, reads the list, reloads, adds a corrupt file, and checks that nothing threw and the
-// CSP held. Then (W2b) a budget edit, a phase (set, undone, set again), a crew plan and a project's commitments (Disponeret), kept
-// in OPFS, still there after a reload and seen by a second tab, a stale save of the crew plan or the commitments refused and read
+// CSP held. Then (W2b) a budget edit, a phase (set, undone, set again), a crew plan, a project's commitments (Disponeret) and a
+// monthly close, kept in OPFS, still there after a reload and seen by a second tab, a stale save of the crew plan, the commitments
+// or a close refused and read
 // again, files that can't be read left as they are, and no request to anything but this
 // origin's own static files while they ran. Run by `bun run --cwd apps/desktop check:web:e2e`; not part of the desktop's runs (run.mjs leaves it out).
 //
@@ -700,8 +701,8 @@ async function child(url, fixtures) {
   // hidden scrollbar (`[data-radix-select-viewport]`). `style-src 'self'` refuses them, as the desktop's identical one does,
   // and index.css restates their rules, so the page looks and behaves as intended. The checks are exact: the elements added
   // are exactly those expected, the browser refuses exactly as many as were added and nothing else, and the restated rules
-  // do their work. (An alert dialog, Radix's third, is only reached from unpairing a project or a stale pairing, which needs
-  // e-conomic: not reachable in the web version.)
+  // do their work. (An alert dialog, Radix's third, is reached in the web version from Afslut måned, and checked the same way
+  // with the monthly closes in 8d; unpairing a project or a stale pairing needs e-conomic.)
   const LOCK = /^\s*\.with-scroll-bars-hidden[\s\S]*body\[data-scroll-locked\]/;
   const VIEWPORT = /^\[data-radix-select-viewport\]\{scrollbar-width:none/;
   const styles = () => page.evaluate(() => [...document.querySelectorAll("style")].map((el) => el.textContent ?? ""));
@@ -1112,6 +1113,104 @@ async function child(url, fixtures) {
       null,
     ),
   );
+
+  // The monthly closes (Månedsafslutning): a month closed from Projekter is kept in its month's file, closes-2026-11.json, with the desktop's rules (a
+  // revision each save moves on, stamped by the rules, a restatement naming the close it replaces, and nothing kept changed), a
+  // second tab hears of it, and a restatement from a tab that hasn't heard of another's is refused, in words, read again, and
+  // never written over the other's.
+  const keptCloses = async () => JSON.parse(currentOf(await keptFile("closes-2026-11.json"), "closes-2026-11.json") ?? "null");
+  // Each opening of the dialog: Radix's scroll lock (8c) is refused by the CSP as it opens, and that refusal alone is let pass,
+  // only while it opens; anything else refused is a failure.
+  const closeMonth = async (pg, action) => {
+    await toList(pg);
+    await pg.getByText("3 projekter").first().waitFor({ timeout: 15_000 });
+    await pg.evaluate(() => {
+      window.__violations.length = 0;
+    });
+    trying = true;
+    await pg.getByRole("button", { name: "Afslut måned", exact: true }).click();
+    await pg.getByRole("alertdialog").waitFor({ timeout: 5000 });
+    await pg.waitForTimeout(300);
+    const refused = await pg.evaluate(() => window.__violations.splice(0));
+    trying = false;
+    check(
+      `opening Afslut måned (${action}), the CSP refused only Radix's scroll lock`,
+      refused.length <= 1 && refused.every((r) => r === "style-src-elem inline"),
+      JSON.stringify(refused),
+    );
+    await pg.getByRole("alertdialog").getByRole("button", { name: action, exact: true }).click();
+    await pg.getByRole("alertdialog").waitFor({ state: "detached" });
+  };
+  // The alert dialog under the CSP, as the select and the menu are in 8c: exactly the scroll lock's <style> added and refused,
+  // and the stylesheet's rule holding the page still.
+  await toList(page);
+  await page.getByText("3 projekter").first().waitFor({ timeout: 15_000 });
+  await modal("an alert dialog (Afslut måned)", async () => {
+    await page.getByRole("button", { name: "Afslut måned", exact: true }).click();
+    await page.getByRole("alertdialog").waitFor({ timeout: 5000 });
+  }, [LOCK]);
+  check(
+    "and nothing was closed by opening it and pressing Escape",
+    (await keptFile("closes-2026-11.json"))["closes-2026-11.json"] === undefined,
+  );
+  const closeSaid = (pg, words, what) => waitFor(pg, (w) => document.querySelector(".close-status")?.textContent?.includes(w), what, words);
+  await closeMonth(page, "Afslut november 2026");
+  check(
+    "a month is closed from Projekter, and said",
+    await closeSaid(page, "Afslutningen af november 2026 er gemt.", "the close to be kept"),
+  );
+  const firstCloses = await keptCloses();
+  const closedTestvej = firstCloses?.closes?.[0]?.projects?.find((c) => c.key === `plan:${testvej}`);
+  check(
+    "it is kept in closes-2026-11.json as the desktop keeps it: November's first close of the 3 projects, stamped, one revision on",
+    firstCloses?.revision === 1 &&
+      firstCloses.closes.length === 1 &&
+      firstCloses.closes[0].period === "2026-11" &&
+      firstCloses.closes[0].restates === null &&
+      /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/.test(firstCloses.closes[0].madeAt) &&
+      firstCloses.closes[0].projects.length === 3 &&
+      closedTestvej !== undefined &&
+      closedTestvej.economic === null &&
+      ("known" in closedTestvej.expectedCost || "missing" in closedTestvej.expectedCost),
+    JSON.stringify(firstCloses)?.slice(0, 400),
+  );
+  check(
+    "a second tab on the project's page sees the close, without reloading",
+    await waitFor(
+      tab2,
+      () => document.querySelector(".since-close")?.innerText.includes("Afslutningen af november 2026"),
+      "tab 2 to hear of the close",
+      null,
+    ),
+  );
+  // Two windows: A closes November again, B (which hasn't heard) closes it again from the closes it read before.
+  await tab2.evaluate(() => {
+    window.__deaf = true;
+  });
+  await closeMonth(page, "Afslut november 2026 igen");
+  await closeSaid(page, "Den nye afslutning af november 2026 er gemt.", "the restatement to be kept");
+  const closesBefore = JSON.stringify(await keptCloses());
+  await closeMonth(tab2, "Afslut november 2026 igen");
+  check(
+    "a restatement from a stale revision is refused, in words: changed in another window, and fetched again",
+    await closeSaid(tab2, "Månedsafslutningerne er ændret i et andet vindue. De er hentet igen: prøv igen.", "tab 2 to be refused"),
+  );
+  check("and closes-2026-11.json is as the other window left it", JSON.stringify(await keptCloses()) === closesBefore);
+  await tab2.evaluate(() => {
+    window.__deaf = false;
+  });
+  await closeMonth(tab2, "Afslut november 2026 igen");
+  await closeSaid(tab2, "Den nye afslutning af november 2026 er gemt.", "tab 2's restatement to be kept");
+  const allCloses = await keptCloses();
+  check(
+    "from what it read again, it goes through: three closes of November, each restating the one before, none changed",
+    allCloses?.revision === 3 &&
+      allCloses.closes.length === 3 &&
+      allCloses.closes[1].restates === allCloses.closes[0].id &&
+      allCloses.closes[2].restates === allCloses.closes[1].id &&
+      JSON.stringify(allCloses.closes.slice(0, 2)) === JSON.stringify(JSON.parse(closesBefore).closes),
+    JSON.stringify(allCloses?.closes?.map((c) => [c.id, c.restates])),
+  );
   await tab2.close();
 
   // The files: the desktop's names, in the person's directory, whole.
@@ -1139,6 +1238,7 @@ async function child(url, fixtures) {
     JSON.stringify(editsFile),
   );
   check("and the commitments as commitments.json", has("commitments.json"), layout2.join(", "));
+  check("and the monthly closes as closes-2026-11.json, the month closed", has("closes-2026-11.json"), layout2.join(", "));
   const crewFile = JSON.parse(currentOf(await keptFile("crew.json"), "crew.json") ?? "null");
   check(
     "the plan is in crew.json",
@@ -1396,6 +1496,64 @@ async function child(url, fixtures) {
   check(
     "the commitments file is still as it was after the page read it too",
     (await textsOf(commitmentsTorn.written)).every((k) => k === "{ not json"),
+  );
+  // The closes' fingerprint key (ADR-0002 decision 6): in OPFS in its own file, closes.key, beside the closes' files and never in them,
+  // made once and never replaced; a key file that can't be read is left as it is.
+  const keyA = { id: "a1b2c3d4e5f60718", key: "11".repeat(32) };
+  const keyB = { id: "0f1e2d3c4b5a6978", key: "22".repeat(32) };
+  const noKeyYet = await invoke("closes_key", {});
+  check(
+    "before any, there is no fingerprint key: closes-key-missing",
+    noKeyYet.ok === false && noKeyYet.code === "closes-key-missing",
+    JSON.stringify(noKeyYet),
+  );
+  const madeKey = await invoke("closes_key_create", { offered: keyA });
+  const keptKey = await invoke("closes_key_create", { offered: keyB });
+  const readKey = await invoke("closes_key", {});
+  check(
+    "the key offered first is kept, and one offered after it never replaces it",
+    madeKey.ok && keptKey.ok && readKey.ok && [madeKey, keptKey, readKey].every((a) => JSON.stringify(a.value) === JSON.stringify(keyA)),
+    JSON.stringify([madeKey, keptKey, readKey]),
+  );
+  const keyFile = JSON.parse(currentOf(await keptFile("closes.key"), "closes.key") ?? "null");
+  check("it is kept in closes.key, its own file", JSON.stringify(keyFile) === JSON.stringify(keyA), JSON.stringify(keyFile));
+  check(
+    "and never in a month's closes",
+    !(currentOf(await keptFile("closes-2026-11.json"), "closes-2026-11.json") ?? "").includes(keyA.key),
+  );
+  await refusals(
+    "closes key",
+    "closes.key",
+    "{ not json",
+    [
+      ["closes_key_create", { offered: keyB }],
+      ["closes_key", {}],
+    ],
+    "closes-key-unreadable",
+  );
+
+  // The monthly closes: refused by the save, left byte for byte as they were, and said in a banner; no close is offered.
+  const closesTorn = await refusals(
+    "closes",
+    "closes-2026-11.json",
+    "{ not json",
+    [["closes_save", { close: { id: "k1", period: "2026-11", calculation: 1, restates: null, projects: [] }, base: 3 }]],
+    "closes-unreadable",
+  );
+  await toList(page);
+  await page.getByText("3 projekter").first().waitFor({ timeout: 15_000 });
+  await page.reload();
+  await page.getByText("3 projekter").first().waitFor({ timeout: 15_000 });
+  await page.getByText("Filen closes-2026-11.json med månedsafslutninger kan ikke læses").first().waitFor({ timeout: 15_000 });
+  check(
+    "a month's closes file that can't be read is named in a banner, and left as it is",
+    (await text(page)).includes(
+      "Filen closes-2026-11.json med månedsafslutninger kan ikke læses, så den måneds afslutninger bruges ikke, og den måned kan ikke afsluttes. Filen er ladt, som den er; de andre måneder bruges.",
+    ),
+  );
+  check(
+    "the closes file is still as it was after the page read it too",
+    (await textsOf(closesTorn.written)).every((k) => k === "{ not json"),
   );
 
   // 8e. e-conomic through the portal (ADR-0009 W5b). The portal is stood in for by routes of this origin: /api/session (a

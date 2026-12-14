@@ -90,6 +90,20 @@ export const desktopDa: DesktopUi = {
       "commitments-not-saved": "Disponeringen kunne ikke gemmes. Tjek at der er plads på disken, og prøv igen.",
       "commitments-changed": "Disponeringerne er ændret i et andet vindue. De er hentet igen: prøv igen.",
       "commitments-busy": "En anden ændring af disponeringerne gemmes stadig. Prøv igen om et øjeblik.",
+      "closes-unreadable":
+        "En fil med månedsafslutninger (closes-<år>-<måned>.json) kan ikke læses, så intet er gemt, og den er ladt som den er. Flyt den ud af appens indstillingsmappe for at begynde forfra med den måned.",
+      "closes-too-many":
+        "Måneden er afsluttet så mange gange, at der ikke er plads til flere afslutninger af den: højst 30, eller færre for en meget stor portefølje. De gemte bevares.",
+      "closes-not-saved": "Afslutningen kunne ikke gemmes. Tjek at der er plads på disken, og prøv igen.",
+      "closes-changed": "Månedsafslutningerne er ændret i et andet vindue. De er hentet igen: prøv igen.",
+      "closes-immutable": "En gemt afslutning kan ikke ændres eller fjernes, så intet er gemt.",
+      "close-not-newest": "Måneden er afsluttet igen i et andet vindue. Afslutningerne er hentet igen: prøv igen.",
+      "close-future-month": "En måned, der ikke er kommet endnu, kan ikke afsluttes.",
+      "closes-busy": "En afslutning laves stadig. Prøv igen om et øjeblik.",
+      "closes-key-unavailable":
+        "Nøglen til fingeraftrykket kunne ikke hentes fra nøgleringen: den er låst, eller adgangen blev afvist. Lås den op, og prøv igen.",
+      "closes-key-unreadable":
+        "Nøglen til fingeraftrykket kan ikke læses, så den er ladt, som den er, og fingeraftryk kan ikke laves eller sammenlignes. Ligger den som closes.key i appens indstillingsmappe og blev halvt skrevet ved et nedbrud, har den aldrig været brugt: flyt den ud af mappen, så laves en ny ved næste afslutning. Ellers kan afslutninger lavet med den ikke længere sammenlignes.",
     },
     // Hvor appen gemmer disse filer i browserens eget lager og ikke i en indstillingsmappe (capabilities.browserStorage):
     // de samme koder, sagt for webudgaven.
@@ -102,6 +116,10 @@ export const desktopDa: DesktopUi = {
         "Filen med faser kan ikke læses, så intet er gemt, og den er ladt som den er. Den ligger i browserens lager for Omnie som phases.json.",
       "commitments-unreadable":
         "Filen med disponeringer kan ikke læses, så intet er gemt, og den er ladt som den er. Den ligger i browserens lager for Omnie som commitments.json.",
+      "closes-unreadable":
+        "En fil med månedsafslutninger kan ikke læses, så intet er gemt, og den er ladt som den er. Den ligger i browserens lager for Omnie som closes-<år>-<måned>.json.",
+      "closes-key-unreadable":
+        "Nøglen til fingeraftrykket kan ikke læses, så den er ladt, som den er. Den ligger i browserens lager for Omnie som closes.key.",
     },
     tryAgain: "Prøv igen",
   },
@@ -1206,6 +1224,74 @@ export const desktopDa: DesktopUi = {
     orphansRemoved: "Disponeringerne for {project} er fjernet.",
     unreadableBanner: "Disponeringerne kunne ikke læses, så prognoserne kan ikke regnes, og ingen kan tilføjes. Filen er ladt, som den er.",
   },
+  closes: {
+    close: "Afslut måned",
+    title: "Afslut en måned",
+    month: "Måned",
+    thisMonth: "{month} (denne måned)",
+    keeps:
+      "For hvert af de {count} projekter på listen gemmer afslutningen Hvor ender vi?s forventede omkostning, dækningsbidrag og dækningsgrad, Budgetarkets budget og godkendte omsætning, budgetjusteringer i Omnie og åbne disponeringer.",
+    keepsOne:
+      "For det ene projekt på listen gemmer afslutningen Hvor ender vi?s forventede omkostning, dækningsbidrag og dækningsgrad, Budgetarkets budget og godkendte omsætning, budgetjusteringer i Omnie og åbne disponeringer.",
+    economic:
+      "Fra e-conomic gemmes kun et fingeraftryk af tallene til og med {month}: en kode, lavet med en nøgle, der kun findes på denne computer, og hvor mange tal, den er lavet af, aldrig beløbene. e-conomic læses nu for de parrede projekter. Hvor e-conomics bogførte omkostning sætter den forventede omkostning, gemmes prognosen ikke, for så ville e-conomics beløb blive gemt.",
+    local: "Gemmes kun på denne computer og sendes aldrig nogen steder hen.",
+    asOfToday: "En afslutning gemmer tallene, som de står nu, i dag den {today}, under {month}.",
+    final: "En afslutning kan ikke ændres eller slettes i Omnie bagefter.",
+    finalWeb: "Rydder du dine filer i denne browser, når du logger ud, fjernes afslutningerne dog også.",
+    confirm: "Afslut {month}",
+    restateTitle: "Afslut {month} igen?",
+    restateBody:
+      "Måneden blev afsluttet {date}. Afslutter du igen, gemmes tallene, som de står i dag, i en ny afslutning af måneden, der erstatter den som den, der sammenlignes med. Den tidligere afslutning gemmes uændret.",
+    restateConfirm: "Afslut {month} igen",
+    cancel: "Annullér",
+    reading: "Afslutter {month}: læser e-conomic ({done} af {count})…",
+    saving: "Afslutter {month}…",
+    done: "Afslutningen af {month} er gemt.",
+    restated: "Den nye afslutning af {month} er gemt. Den tidligere er gemt uændret.",
+    notReadSome: "e-conomic kunne ikke læses helt for {count} projekter: deres fingeraftryk er gemt som ikke læst.",
+    notReadSomeOne: "e-conomic kunne ikke læses helt for 1 projekt: dets fingeraftryk er gemt som ikke læst.",
+    unreadableOne:
+      "Filen {file} med månedsafslutninger kan ikke læses, så den måneds afslutninger bruges ikke, og den måned kan ikke afsluttes. Filen er ladt, som den er; de andre måneder bruges.",
+    unreadableMany:
+      "{count} filer med månedsafslutninger kan ikke læses: {files}. Deres måneders afslutninger bruges ikke, og filerne er ladt, som de er; de andre måneder bruges.",
+    listWorse: "{amount} ringere end ved afslutningen af {month}",
+    monthUnreadable: "Filen {file} med afslutningerne af {month} kan ikke læses, så {month} kan ikke afsluttes. Filen er ladt, som den er.",
+    laterUnreadable: "Afslutningen af {unreadable} kan ikke læses, så der sammenlignes med {month}.",
+    sectionTitle: "Siden sidste månedsafslutning",
+    closedOn: "Afslutningen af {month}, lavet {date}.",
+    restatedOn: "Den nye afslutning af {month}, lavet {date}, som erstatter den tidligere.",
+    notInClose: "Projektet var ikke med i afslutningen af {month}.",
+    figure: "Tal",
+    atClose: "Ved afslutningen",
+    now: "Nu",
+    change: "Ændring",
+    cost: "Forventet omkostning",
+    result: "Forventet dækningsbidrag",
+    ratio: "Dækningsgrad",
+    points: "{points} point",
+    notKept: "Ikke gemt",
+    notKeptEconomic: "Ikke gemt: e-conomics bogførte omkostning satte den",
+    unknownNow: "Ukendt",
+    splitTitle: "Ændringen i forventet omkostning",
+    splitBudget: "Budget revideret",
+    splitOrdered: "Disponeret ændret",
+    splitRest: "e-conomic og andet (bogført siden m.m.)",
+    splitUnknown: "kan ikke regnes",
+    revenue: "Den godkendte omsætning er ændret med {amount}, hvilket også flytter dækningsbidraget.",
+    check: "Sammenlign med e-conomic",
+    checking: "Læser e-conomic…",
+    same: "e-conomics tal for perioden er uændrede siden afslutningen.",
+    changed: "e-conomics tal for perioden er ændret siden afslutningen.",
+    changedHint: "En ny afslutning af {month} ville gemme tallene, som de står i dag; den tidligere gemmes uændret.",
+    notReadThen: "e-conomic blev ikke læst helt ved afslutningen, så der er intet at sammenligne med.",
+    notReadNow: "e-conomic kunne ikke læses helt nu, så det kan ikke siges, om tallene er ændret.",
+    newerCalculation: "Afslutningen er lavet med en nyere version af Omnie, så e-conomics tal kan ikke tjekkes mod den her. Opdatér Omnie.",
+    newerFigures:
+      "Afslutningen er lavet med en nyere version af Omnie, så dens tal kan være regnet på en måde, denne version ikke kender. Opdatér Omnie.",
+    olderCalculation: "Afslutningen er lavet med en ældre version af udregningen, så en del af ændringen kan skyldes udregningen.",
+    noKey: "Fingeraftrykket kan ikke sammenlignes: nøglen til fingeraftrykket findes ikke på denne computer.",
+  },
   web: {
     addFiles: "Tilføj filer…",
     addMore: "Tilføj filer igen…",
@@ -1241,7 +1327,8 @@ export const desktopDa: DesktopUi = {
     clearFailed: "Dine filer i denne browser kunne ikke ryddes helt, så du blev ikke logget ud. Du er stadig logget ind. Prøv igen.",
     signOutFailedCleared:
       "Dine filer i denne browser er ryddet, men du blev ikke logget ud: portalen kunne ikke nås. Du er stadig logget ind. Prøv igen.",
-    clearLabel: "Ryd mine filer i denne browser, når jeg logger ud: kopierede Budgetark, justeringer, faser, bemanding og parringer.",
+    clearLabel:
+      "Ryd mine filer i denne browser, når jeg logger ud: kopierede Budgetark, justeringer, faser, bemanding, disponeringer, månedsafslutninger og parringer.",
     clearHint:
       "Filerne er ikke krypteret i browseren. Ryd dem på en computer, andre også bruger. Næste gang tilføjer du Budgetarkene igen.",
     reading: "Læser, om e-conomic er forbundet …",

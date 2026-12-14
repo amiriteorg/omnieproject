@@ -14,6 +14,8 @@ import { unsignedNote } from "../lib/unsigned.ts";
 import { cn } from "../lib/utils.ts";
 import { AskPanel } from "./ask.tsx";
 import { type BudgetEditing, otherProjectNotes } from "./budget-edit.tsx";
+import { SinceClose } from "./close-compare.tsx";
+import type { Closing } from "./closes.tsx";
 import type { Committing } from "./commitments.tsx";
 import { CommitmentsPanel } from "./commitments-panel.tsx";
 import { ProjectCrew } from "./crew.tsx";
@@ -189,6 +191,7 @@ export function ProjectView({
   editing,
   phasing,
   committing,
+  closing,
 }: {
   t: DesktopUi;
   lang: Lang;
@@ -207,6 +210,8 @@ export function ProjectView({
   phasing: Phasing;
   /** The projects' open commitments: this one's can be recorded (views/commitments.tsx), and its forecast counts them. */
   committing: Committing;
+  /** The monthly closes: this project against the last one (views/close-compare.tsx). */
+  closing: Closing;
 }) {
   const fixes = fixesOf(t, lang, row);
   const db = contribution(row.plan);
@@ -355,6 +360,9 @@ export function ProjectView({
           </KpiStrip>
 
           <WhereWeEnd t={t} lang={lang} row={row} />
+
+          {/* Since the last monthly close: its forecast then and now, and what the change came from. */}
+          <SinceClose t={t} lang={lang} row={row} data={data} closing={closing} />
 
           <div className="stands mb-4 grid grid-cols-2 gap-4 @max-[820px]/work:grid-cols-1">
             <Stand
