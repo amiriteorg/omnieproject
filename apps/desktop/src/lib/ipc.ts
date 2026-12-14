@@ -280,7 +280,8 @@ export interface Finances {
   readonly monthProblem: boolean;
   /** A month column without a month in its heading ("mdr") holds figures, which no month carries. */
   readonly unlabelledFigures: boolean;
-  /** Two rows are labelled Indtægter i alt and don't agree: Før opstart's and the months' revenue are unknown for that,
+  /** Two rows are labelled Indtægter i alt and which is the total can't be told (they disagree, or lines lie between
+   * them): Før opstart's and the months' revenue are unknown for that,
    * not for a cell that isn't a figure. Absent in a Plan from before. */
   readonly revenueTotalsDisagree?: boolean;
 }

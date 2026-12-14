@@ -78,6 +78,9 @@ export interface PortfolioMonths {
   readonly unlabelled: number;
   /** Projects with a cell in their months that can't be read: why a month is unknown. */
   readonly unreadable: readonly ProjectRow[];
+  /** Projects whose months' revenue is unknown because two rows of their sheet are labelled Indtægter i alt and which is
+   * the total can't be told (`Finances.revenueTotalsDisagree`), their costs known: said apart, as that. */
+  readonly disagreeing: readonly ProjectRow[];
   /** Projects whose Før opstart is in it, dated the month before their first month. */
   readonly beforeStart: number;
 }
@@ -88,6 +91,10 @@ export function portfolioMonths(rows: readonly ProjectRow[]): PortfolioMonths {
   const cost = new Map<number, Sum>();
   const revenue = new Map<number, Sum>();
   const unreadable: ProjectRow[] = [];
+  const disagreeing: ProjectRow[] = [];
+  // Whether a month's revenue is unknown for another reason than two disagreeing total rows: then the summed months
+  // can't say that reason alone.
+  let otherRevenueUnknown = false;
   let projects = 0;
   let tooLong = 0;
   let unlabelled = 0;
@@ -117,16 +124,21 @@ export function portfolioMonths(rows: readonly ProjectRow[]): PortfolioMonths {
       first = Math.min(first, start - 1);
       beforeStart += 1;
     }
-    let bad = unknown(finances.beforeStart.cost) || unknown(finances.beforeStart.revenue);
+    let badCost = unknown(finances.beforeStart.cost);
+    let badRevenue = unknown(finances.beforeStart.revenue);
     finances.months.forEach((m, i) => {
       const month = at[i] ?? start;
       put(cost, month, m.figures.cost);
       put(revenue, month, m.figures.revenue);
       first = Math.min(first, month);
       last = Math.max(last, month);
-      bad ||= unknown(m.figures.cost) || unknown(m.figures.revenue);
+      badCost ||= unknown(m.figures.cost);
+      badRevenue ||= unknown(m.figures.revenue);
     });
-    if (bad) unreadable.push(row);
+    const why = finances.revenueTotalsDisagree === true;
+    if (badCost || (badRevenue && !why)) unreadable.push(row);
+    else if (badRevenue) disagreeing.push(row);
+    if (badRevenue && !why) otherRevenueUnknown = true;
   }
   const months: PlanMonth[] = [];
   let runningCost: Sum = NOTHING;
@@ -151,6 +163,7 @@ export function portfolioMonths(rows: readonly ProjectRow[]): PortfolioMonths {
     tooLong,
     unlabelled,
     unreadable,
+    disagreeing,
     beforeStart,
     finances: {
       groups: [],
@@ -162,6 +175,7 @@ export function portfolioMonths(rows: readonly ProjectRow[]): PortfolioMonths {
       leftOut: false,
       monthProblem: false,
       unlabelledFigures: false,
+      ...(disagreeing.length > 0 && !otherRevenueUnknown ? { revenueTotalsDisagree: true } : {}),
     },
   };
 }

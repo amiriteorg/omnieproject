@@ -2,7 +2,7 @@ import { desktopUi } from "@omnie/localization";
 import { describe, expect, it } from "vitest";
 import { snapshot } from "./closes.ts";
 import { contribution, originalBudget } from "./contribution.ts";
-import { financesReport, portfolioReport } from "./export.ts";
+import { financesReport, portfolioReport, timelineReport } from "./export.ts";
 import { expectedLoss, forecast } from "./forecast.ts";
 import type { Figure, Plan, ProjectRow, SheetValue } from "./ipc.ts";
 import { problemText } from "./problems.ts";
@@ -144,5 +144,25 @@ describe("Solgt unknown because the sheet can't be checked", () => {
     };
     expect(noteOf(true)).toEqual({ kind: "text", text: da.finances.totalsDisagree });
     expect(noteOf(false)).toEqual({ kind: "text", text: da.finances.error });
+  });
+
+  // The fifth review of #57: Tidslinje's summed months say it too, as a sum resting on such a sheet.
+  it("says the summed months' revenue rests on a sheet whose total rows can't be told apart", () => {
+    const error: SheetValue = { state: "error" };
+    const summedMonths = (disagree: boolean) => ({
+      ...plan.finances,
+      groups: [],
+      months: [
+        { month: "2026-03", label: "2026-03", figures: { cost: a("100"), revenue: error }, running: { cost: a("100"), revenue: error } },
+      ],
+      ...(disagree ? { revenueTotalsDisagree: true } : {}),
+    });
+    const noteOf = (disagree: boolean) => {
+      const report = timelineReport(da, [], [], { finances: summedMonths(disagree), notes: [] }, "da", "2026-12");
+      const march = report.tables[1]?.rows.find((r) => r.cells[0]?.kind === "text" && r.cells[0].text === "2026-03");
+      return march?.cells.at(-1);
+    };
+    expect(noteOf(true)).toEqual({ kind: "text", text: da.finances.totalsDisagreeDerived });
+    expect(noteOf(false)).toEqual({ kind: "text", text: da.finances.errorDerived });
   });
 });
