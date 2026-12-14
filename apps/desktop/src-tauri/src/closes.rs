@@ -196,6 +196,16 @@ fn load_key_file(path: &Path) -> Result<Option<FingerprintKey>, ClosesError> {
 /// file of this process's own, then linked to the key's name, which fails where a file is there already: another copy of the app
 /// made its key first (there is no single-instance lock), and that one is read and used. Never a replace (the review of #50).
 fn write_key_file(path: &Path, key: &FingerprintKey) -> Result<FingerprintKey, ClosesError> {
+    keep_key_file(path, key, write_private, |from, to| fs::hard_link(from, to))
+}
+
+/// [`write_key_file`], its writing and linking given, so a test can stand in for a disk that fails or a filesystem without links.
+fn keep_key_file(
+    path: &Path,
+    key: &FingerprintKey,
+    write: impl Fn(&Path, &[u8]) -> std::io::Result<()>,
+    link: impl Fn(&Path, &Path) -> std::io::Result<()>,
+) -> Result<FingerprintKey, ClosesError> {
     let text = serialize_key(key)?;
     if let Some(dir) = path.parent() {
         fs::create_dir_all(dir).map_err(|_| ClosesError::NotSaved)?;
@@ -204,16 +214,41 @@ fn write_key_file(path: &Path, key: &FingerprintKey) -> Result<FingerprintKey, C
         .duration_since(UNIX_EPOCH)
         .map_or(0, |d| d.subsec_nanos());
     let tmp = path.with_extension(format!("key.{}.{nanos}.tmp", std::process::id()));
-    write_private(&tmp, text.as_bytes()).map_err(|_| ClosesError::NotSaved)?;
-    let linked = fs::hard_link(&tmp, path);
+    write(&tmp, text.as_bytes()).map_err(|_| ClosesError::NotSaved)?;
+    let linked = link(&tmp, path);
     let _ = fs::remove_file(&tmp);
     match linked {
         Ok(()) => Ok(key.clone()),
         Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
             load_key_file(path)?.ok_or(ClosesError::KeyUnreadable)
         }
-        Err(_) => Err(ClosesError::NotSaved),
+        // A filesystem without hard links (FAT, exFAT, some network shares): the key's file made new where none is, then written
+        // and synced. Another copy reading it half-written finds it unreadable, a refusal, never a reason for a second key (the
+        // third review of #50).
+        Err(_) => match create_new_private(path, text.as_bytes()) {
+            Ok(()) => Ok(key.clone()),
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
+                load_key_file(path)?.ok_or(ClosesError::KeyUnreadable)
+            }
+            Err(_) => Err(ClosesError::NotSaved),
+        },
     }
+}
+
+/// A file made new at `path` where none is (never through one that is), readable by the user alone (0600), written and synced; a
+/// write that fails takes away what it made.
+fn create_new_private(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    use std::io::Write;
+    let mut options = fs::OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+    let mut file = options.open(path)?;
+    let written = file.write_all(bytes).and_then(|()| file.sync_all());
+    if written.is_err() {
+        let _ = fs::remove_file(path);
+    }
+    written
 }
 
 /// The key kept on this computer: the keychain's, else the file's (where there is no keychain, or it was kept there before).
@@ -332,6 +367,24 @@ mod tests {
             fails,
             racer: None,
         }
+    }
+
+    /// The third review of #50: on a filesystem without hard links (FAT, exFAT, some network shares, where a system with no
+    /// keychain may keep its settings) the link fails as unsupported; the key is still kept, in the file made new where none is.
+    #[cfg(unix)]
+    #[test]
+    fn with_no_hard_links_the_key_is_still_kept_where_none_is() {
+        use std::os::unix::fs::PermissionsExt;
+        let path = scratch("key-nolinks").with_file_name(KEY_FILE);
+        let no_links = |_: &Path, _: &Path| Err(std::io::Error::from(std::io::ErrorKind::Unsupported));
+        let k = key("a1b2c3d4e5f60718", "11");
+        assert_eq!(keep_key_file(&path, &k, write_private, no_links), Ok(k.clone()));
+        assert_eq!(load_key_file(&path), Ok(Some(k.clone())));
+        assert_eq!(fs::metadata(&path).unwrap().permissions().mode() & 0o777, 0o600);
+        // Where another copy's is there already, that one is used, never replaced.
+        let other = key("0f1e2d3c4b5a6978", "22");
+        assert_eq!(keep_key_file(&path, &other, write_private, no_links), Ok(k));
+        fs::remove_dir_all(path.parent().unwrap()).unwrap();
     }
 
     /// The review of #50: two copies of the app may both find no key and both make one. The first kept wins: the file is made
