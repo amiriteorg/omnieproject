@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { monthsRead, newFingerprintKey, readMonths } from "../lib/closes.ts";
-import { api, type Close, type Closes, errorCode, type FingerprintKey, isClosesFile, type NewClose, onExternalChange } from "../lib/ipc.ts";
+import { type FingerprintSigner, monthsRead, newFingerprintKey, readMonths, webSigner } from "../lib/closes.ts";
+import { api, type Close, type Closes, capabilities, errorCode, isClosesFile, type NewClose, onExternalChange } from "../lib/ipc.ts";
 
 // Månedsafslutning (closes.rs): every monthly close as the app holds them, read once on start, after each save, and when
 // another window saved (the web build's other tabs). Kept on this computer only and never sent anywhere. The list's marker and
@@ -18,10 +18,11 @@ export interface Closing {
   /** Keeps a close: answers with the error code it failed with, or null. One asked while another runs does nothing and answers
    * `closes-busy`. A save the file had moved on from (`closes-changed`, `close-not-newest`) reads them again. */
   readonly save: (close: NewClose) => Promise<string | null>;
-  /** The fingerprints' key kept on this computer, or why there is none (its code: `closes-key-missing`, `closes-key-unavailable`,
-   * …). With `create`, one is made from this browser's random bytes and kept where none is kept yet. Kept apart from the closes,
-   * never sent anywhere. */
-  readonly key: (create: boolean) => Promise<FingerprintKey | string>;
+  /** What makes fingerprints under the key kept on this computer, or why there is none (its code: `closes-key-missing`,
+   * `closes-key-unavailable`, …). With `create`, one is made where none is kept yet. Kept apart from the closes, never sent
+   * anywhere. On the desktop the key stays in Rust and the page has its id alone (#62); the web build reads it, and uses Web
+   * Crypto. */
+  readonly key: (create: boolean) => Promise<FingerprintSigner | string>;
 }
 
 /** Earlier months first; within a month, in the order made (a stable sort keeps it). */
@@ -81,7 +82,20 @@ export function useCloses(): Closing {
   });
   const [key] = useState<Closing["key"]>(() => async (create: boolean) => {
     try {
-      return create ? await api.closesKeyCreate(newFingerprintKey()) : await api.closesKey();
+      if (!capabilities.backendFingerprints) {
+        return webSigner(create ? await api.closesKeyCreate(newFingerprintKey()) : await api.closesKey());
+      }
+      const id = await api.closesKeyId(create);
+      const signer: FingerprintSigner = {
+        id,
+        mac: async (period, currency, values, version) => {
+          const made = await api.closesFingerprint(period, currency, values, version);
+          // Never one under another key than the id the page was told.
+          if (made.keyId !== id) throw "closes-key-unavailable";
+          return made.mac;
+        },
+      };
+      return signer;
     } catch (e) {
       return errorCode(e);
     }

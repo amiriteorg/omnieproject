@@ -28,6 +28,7 @@ import {
   resultFor,
   sameFingerprint,
   snapshot,
+  webSigner,
   worsened,
 } from "./closes.ts";
 import type {
@@ -314,16 +315,33 @@ const read = (more: Partial<EconomicProject> = {}): EconomicProject => ({
 // this installation's own key, kept apart from the closes.
 const KEY_A = { id: "a1b2c3d4e5f60718", key: "11".repeat(32) };
 const KEY_B = { id: "0f1e2d3c4b5a6978", key: "22".repeat(32) };
+/** The keys as the web build signs with them (Web Crypto); the desktop's Rust gives the same MACs (the known answer below). */
+const SIGNS_A = webSigner(KEY_A);
+const SIGNS_B = webSigner(KEY_B);
+
+/** A known answer, shared with closes.rs (`the_fingerprint_is_the_webviews_byte_for_byte`): the same key, month, currency, values
+ * and version give the same MAC in Rust (the desktop, which keeps the key) and in Web Crypto (the web build), so closes made before
+ * the key moved into Rust still compare. Invented key and figures. */
+const KNOWN = {
+  values: ["cost-type:10=412500.5", "cost-type:20=98000", "cost-type:=1250", "total=511750.5", "invoiced=650000", "invoices=3"],
+  mac: "d23848c56db418bdf3c03e0164b5740c264fedb484111d3ec6d7e014095c5474",
+};
 
 describe("the fingerprint", () => {
+  it("is the known answer closes.rs gives, byte for byte", async () => {
+    expect(fingerprintValues(read(), "2026-11")).toEqual({ values: KNOWN.values });
+    expect(await fingerprint(read(), "2026-11", SIGNS_A, 1)).toEqual({
+      fingerprint: { scheme: "hmac-sha256/1", keyId: KEY_A.id, mac: KNOWN.mac, count: 6 },
+    });
+  });
   it("is different for the same values under two keys, and the same under one", async () => {
-    const a = await fingerprint(read(), "2026-11", KEY_A);
-    const b = await fingerprint(read(), "2026-11", KEY_B);
+    const a = await fingerprint(read(), "2026-11", SIGNS_A);
+    const b = await fingerprint(read(), "2026-11", SIGNS_B);
     expect(a).not.toEqual(b);
-    expect(await fingerprint(read(), "2026-11", KEY_A)).toEqual(a);
+    expect(await fingerprint(read(), "2026-11", SIGNS_A)).toEqual(a);
   });
   it("is an HMAC over e-conomic's figures up to the month's end, in a stable order, with how many values went in", async () => {
-    const got = await fingerprint(read(), "2026-11", KEY_A);
+    const got = await fingerprint(read(), "2026-11", SIGNS_A);
     if (!got || !("fingerprint" in got)) throw new Error("no fingerprint");
     const values = fingerprintValues(read(), "2026-11");
     expect(values).toEqual({
@@ -344,7 +362,7 @@ describe("the fingerprint", () => {
   });
 
   it("is the same for the same figures, whatever their order, the way an amount is written, a cost type's name or when read", async () => {
-    const one = await fingerprint(read(), "2026-11", KEY_A);
+    const one = await fingerprint(read(), "2026-11", SIGNS_A);
     const same = await fingerprint(
       read({
         lines: [
@@ -356,7 +374,7 @@ describe("the fingerprint", () => {
         retrievedAt: "2027-02-01T08:00:00Z",
       }),
       "2026-11",
-      KEY_A,
+      SIGNS_A,
     );
     expect(same).toEqual(one);
   });
@@ -365,27 +383,27 @@ describe("the fingerprint", () => {
   // it is left out, and its coming or going never reads as a change.
   it("is the same with or without a cost type at 0", async () => {
     const zero = read({ lines: [...(read().lines ?? []), { number: "30", name: "Kran", amount: "0.00" }] });
-    expect(await fingerprint(zero, "2026-11", KEY_A)).toEqual(await fingerprint(read(), "2026-11", KEY_A));
+    expect(await fingerprint(zero, "2026-11", SIGNS_A)).toEqual(await fingerprint(read(), "2026-11", SIGNS_A));
   });
 
   it("changes when a figure of the closed months changes, one more value, or a late invoice", async () => {
-    const one = await fingerprint(read(), "2026-11", KEY_A);
+    const one = await fingerprint(read(), "2026-11", SIGNS_A);
     for (const changed of [
       read({ lines: [{ number: "10", name: "Materialer", amount: "412500.51" }, ...(read().lines ?? []).slice(1)], total: "511750.51" }),
       read({ netInvoiced: "640000", invoiceCount: 4 }),
       read({ lines: [...(read().lines ?? []), { number: "30", name: "Kran", amount: "1" }], total: "511751.5" }),
     ]) {
-      expect(await fingerprint(changed, "2026-11", KEY_A)).not.toEqual(one);
+      expect(await fingerprint(changed, "2026-11", SIGNS_A)).not.toEqual(one);
     }
     // Another month's: never the same as this one's.
-    expect(await fingerprint(read({ to: "2026-10-31" }), "2026-10", KEY_A)).not.toEqual(one);
+    expect(await fingerprint(read({ to: "2026-10-31" }), "2026-10", SIGNS_A)).not.toEqual(one);
   });
 
   it("is not made of a read short of costs or invoicing, or for another span: then why", async () => {
-    expect(await fingerprint(read({ lines: null, total: null }), "2026-11", KEY_A)).toEqual({ notRead: "economic-partial" });
-    expect(await fingerprint(read({ netInvoiced: null, invoiceCount: null }), "2026-11", KEY_A)).toEqual({ notRead: "economic-partial" });
-    expect(await fingerprint(read({ to: "2026-12-15" }), "2026-11", KEY_A)).toEqual({ notRead: "economic-period" });
-    expect(await fingerprint(read({ total: "1.234,50" }), "2026-11", KEY_A)).toEqual({ notRead: "economic-unreadable" });
+    expect(await fingerprint(read({ lines: null, total: null }), "2026-11", SIGNS_A)).toEqual({ notRead: "economic-partial" });
+    expect(await fingerprint(read({ netInvoiced: null, invoiceCount: null }), "2026-11", SIGNS_A)).toEqual({ notRead: "economic-partial" });
+    expect(await fingerprint(read({ to: "2026-12-15" }), "2026-11", SIGNS_A)).toEqual({ notRead: "economic-period" });
+    expect(await fingerprint(read({ total: "1.234,50" }), "2026-11", SIGNS_A)).toEqual({ notRead: "economic-unreadable" });
   });
 });
 
@@ -408,7 +426,7 @@ describe("makeClose", () => {
       closes: [],
       connections,
       code: String,
-      key: KEY_A,
+      key: SIGNS_A,
       read: async (key, to) => {
         running++;
         expect(running).toBe(1);
@@ -440,7 +458,7 @@ describe("makeClose", () => {
       closes,
       connections: [{ ...connections[0], canReadInvoiced: false }] as unknown as Portfolio["connections"],
       code: String,
-      key: KEY_A,
+      key: SIGNS_A,
       read: async () => {
         asked++;
         return read();
@@ -493,10 +511,10 @@ describe("a close's own calculation version", () => {
   // earlier close look changed.
   it("is what a fingerprint is made and rechecked by", async () => {
     expect(fingerprintText("2026-11", "DKK", [], 7)).toContain("omnie-close-fingerprint/7");
-    const v1 = await fingerprint(read(), "2026-11", KEY_A, 1);
-    const v2 = await fingerprint(read(), "2026-11", KEY_A, 2);
+    const v1 = await fingerprint(read(), "2026-11", SIGNS_A, 1);
+    const v2 = await fingerprint(read(), "2026-11", SIGNS_A, 2);
     expect(v1).not.toEqual(v2);
-    expect(await fingerprint(read(), "2026-11", KEY_A, 1)).toEqual(v1);
+    expect(await fingerprint(read(), "2026-11", SIGNS_A, 1)).toEqual(v1);
   });
 
   // The second review of #50: the version chose only the label, never the rule. Version 1 is the rule as it is now (nothing was
@@ -506,9 +524,9 @@ describe("a close's own calculation version", () => {
     expect(knowsCalculation(1)).toBe(true);
     expect(knowsCalculation(CALCULATION)).toBe(true);
     const zero = read({ lines: [...(read().lines ?? []), { number: "30", name: "Kran", amount: "0" }] });
-    expect(await fingerprint(zero, "2026-11", KEY_A, 1)).toEqual(await fingerprint(read(), "2026-11", KEY_A, 1));
+    expect(await fingerprint(zero, "2026-11", SIGNS_A, 1)).toEqual(await fingerprint(read(), "2026-11", SIGNS_A, 1));
     expect(knowsCalculation(CALCULATION + 1)).toBe(false);
-    expect(await fingerprint(read(), "2026-11", KEY_A, CALCULATION + 1)).toEqual({ notRead: "calculation-newer" });
+    expect(await fingerprint(read(), "2026-11", SIGNS_A, CALCULATION + 1)).toEqual({ notRead: "calculation-newer" });
   });
 
   it("is said where it is older than the app's", () => {
@@ -541,7 +559,7 @@ describe("without the fingerprints' key", () => {
   });
 
   it("can't compare a fingerprint whose key isn't here, or of another scheme: never 'changed'", async () => {
-    const made = await fingerprint(read(), "2026-11", KEY_A);
+    const made = await fingerprint(read(), "2026-11", SIGNS_A);
     if (!("fingerprint" in made)) throw new Error("no fingerprint");
     const kept = made.fingerprint;
     expect(comparable(kept, KEY_A)).toBe(true);
@@ -551,8 +569,8 @@ describe("without the fingerprints' key", () => {
     // Another scheme.
     expect(comparable({ ...kept, scheme: "hmac-sha256/2" }, KEY_A)).toBe(false);
     // Under the same key: the same figures are the same, others aren't.
-    const again = await fingerprint(read(), "2026-11", KEY_A);
-    const late = await fingerprint(read({ netInvoiced: "640000" }), "2026-11", KEY_A);
+    const again = await fingerprint(read(), "2026-11", SIGNS_A);
+    const late = await fingerprint(read({ netInvoiced: "640000" }), "2026-11", SIGNS_A);
     if (!("fingerprint" in again) || !("fingerprint" in late)) throw new Error("no fingerprint");
     expect(sameFingerprint(kept, again.fingerprint)).toBe(true);
     expect(sameFingerprint(kept, late.fingerprint)).toBe(false);
@@ -664,14 +682,16 @@ describe("the closes in the webview", () => {
     expect(callers).toEqual(["views/closes.tsx"]);
   });
 
-  it("have their key fetched and kept by their own hook alone, and never named where a question to an AI is made", () => {
-    const callers = files.filter((f) => /\bapi\s*\.\s*closesKey(Create)?\b/.test(f.text)).map((f) => f.file);
+  it("have their key, or its id and its fingerprints, asked for by their own hook alone, and never named where a question to an AI is made", () => {
+    const callers = files.filter((f) => /\bapi\s*\.\s*closes(Key|KeyCreate|KeyId|Fingerprint)\b/.test(f.text)).map((f) => f.file);
     expect(callers).toEqual(["views/closes.tsx"]);
-    const naming = files.filter((f) => /\binvoke\b[^(]*\(\s*["'`]closes_key(_create)?["'`]/.test(f.text)).map((f) => f.file);
+    const naming = files
+      .filter((f) => /\binvoke\b[^(]*\(\s*["'`]closes_(key|key_create|key_id|fingerprint)["'`]/.test(f.text))
+      .map((f) => f.file);
     expect(naming).toEqual(["lib/ipc.ts"]);
     for (const file of ["views/ask.tsx", "views/ai-settings.tsx", "views/economic.tsx", "lib/export.ts"]) {
       const text = files.find((f) => f.file === file)?.text ?? "";
-      expect(text).not.toMatch(/closesKey|closes_key|closes\.key|FingerprintKey|newFingerprintKey/);
+      expect(text).not.toMatch(/closesKey|closes_key|closes\.key|closesFingerprint|closes_fingerprint|FingerprintKey|newFingerprintKey/);
     }
   });
 
