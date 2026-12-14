@@ -478,7 +478,7 @@ pub fn cases() -> Vec<Case> {
             NOW,
         ),
         case(
-            "closes: a file with a fingerprint made before they were keyed",
+            "closes: a file with a fingerprint that isn't keyed",
             "closes",
             Some(&closes_file().replacen(
                 r#""scheme":"hmac-sha256/1","key":"a1b2c3d4e5f60718","mac":"#,
@@ -489,7 +489,7 @@ pub fn cases() -> Vec<Case> {
             NOW,
         ),
         case(
-            "closes: a plain fingerprint, made now",
+            "closes: a fingerprint that isn't keyed, made now",
             "closes_save",
             None,
             Some(&closes_save("k1", "2026-11", None, 0).replace(

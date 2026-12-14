@@ -434,8 +434,8 @@ const start = { revision: 1, closes: [{ ...earlier, madeAt: "2026-12-01T08:00:00
   await pg.close();
 }
 
-// Without the key the close's fingerprints were made with (a new computer, a cleared keychain), and for a fingerprint made before
-// they were keyed: it can't be compared, said so, and never "changed".
+// Without the key the close's fingerprints were made with (a new computer, a cleared keychain): it can't be compared, said so, and
+// never "changed".
 {
   const pg = await open("da", start, null);
   await toProject(pg, "038");
@@ -466,23 +466,6 @@ const start = { revision: 1, closes: [{ ...earlier, madeAt: "2026-12-01T08:00:00
   );
   await pg.close();
 }
-{
-  const plain = structuredClone(start);
-  const p = plain.closes[0].projects.find((x) => x.key === "plan:038");
-  p.economic = { fingerprint: { sha256: "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08", count: 5 } };
-  const pg = await open("da", plain, fingerprintKey);
-  await toProject(pg, "038");
-  const section = pg.locator(".since-close");
-  check(
-    "a fingerprint made before they were keyed can't be compared either, and isn't offered",
-    flat(await section.locator(".since-close-economic").innerText()) ===
-      "Fingerprintet kan ikke sammenlignes: nøglen til fingerprintet findes ikke på denne computer." &&
-      (await section.getByRole("button", { name: "Sammenlign med e-conomic" }).count()) === 0,
-    flat(await section.locator(".since-close-economic").innerText()),
-  );
-  await pg.close();
-}
-
 // English.
 {
   const pg = await open("en", start, fingerprintKey);

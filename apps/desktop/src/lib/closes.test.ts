@@ -477,7 +477,7 @@ describe("without the fingerprints' key", () => {
     expect(close.projects[0]?.economic).toEqual({ notRead: "closes-key-unavailable" });
   });
 
-  it("can't compare a fingerprint whose key isn't here, or one made before they were keyed: never 'changed'", async () => {
+  it("can't compare a fingerprint whose key isn't here, or of another scheme: never 'changed'", async () => {
     const made = await fingerprint(read(), "2026-11", KEY_A);
     if (!("fingerprint" in made)) throw new Error("no fingerprint");
     const kept = made.fingerprint;
@@ -485,8 +485,8 @@ describe("without the fingerprints' key", () => {
     // No key on this computer (a new one, a cleared keychain), or another one.
     expect(comparable(kept, null)).toBe(false);
     expect(comparable(kept, KEY_B)).toBe(false);
-    // The plain scheme, from before.
-    expect(comparable({ sha256: "a".repeat(64), count: 6 }, KEY_A)).toBe(false);
+    // Another scheme.
+    expect(comparable({ ...kept, scheme: "hmac-sha256/2" }, KEY_A)).toBe(false);
     // Under the same key: the same figures are the same, others aren't.
     const again = await fingerprint(read(), "2026-11", KEY_A);
     const late = await fingerprint(read({ netInvoiced: "640000" }), "2026-11", KEY_A);

@@ -151,37 +151,20 @@ pub enum Economic {
 /// figures (ADR-0002 decision 6); without the key, which is kept apart from the closes, it can't.
 pub const SCHEME: &str = "hmac-sha256/1";
 
-/// A fingerprint: the scheme, which key (its id, never the key), the MAC in lowercase hex, and how many values went in. One made
-/// before fingerprints were keyed has a plain `sha256` and no scheme: it is read, and never compared, nor made now.
+/// A fingerprint: the scheme, which key (its id, never the key), the MAC in lowercase hex, and how many values went in.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Fingerprint {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub scheme: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub key: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub mac: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub sha256: Option<String>,
+    pub scheme: String,
+    pub key: String,
+    pub mac: String,
     pub count: u64,
 }
 
 impl Fingerprint {
-    /// Made with [`SCHEME`]: a key id and a MAC, and no plain hash.
+    /// Made with [`SCHEME`], under a key id, with a MAC: every fingerprint a close keeps.
     pub fn is_keyed(&self) -> bool {
-        self.scheme.as_deref() == Some(SCHEME)
-            && self.key.as_deref().is_some_and(is_key_id)
-            && self.mac.as_deref().is_some_and(is_sha256)
-            && self.sha256.is_none()
-    }
-
-    /// Made before fingerprints were keyed: a plain SHA-256 alone.
-    pub fn is_plain(&self) -> bool {
-        self.scheme.is_none()
-            && self.key.is_none()
-            && self.mac.is_none()
-            && self.sha256.as_deref().is_some_and(is_sha256)
+        self.scheme == SCHEME && is_key_id(&self.key) && is_sha256(&self.mac)
     }
 }
 
@@ -409,7 +392,7 @@ pub fn check_project(p: &ClosedProject) -> Result<(), ClosesError> {
                 && Amount::parse(&o.amount).is_ok_and(|a| !a.is_negative() && !a.is_zero())
         })
         && p.economic.as_ref().is_none_or(|e| match e {
-            Economic::Fingerprint(f) => (f.is_keyed() || f.is_plain()) && f.count <= MAX_COUNT,
+            Economic::Fingerprint(f) => f.is_keyed() && f.count <= MAX_COUNT,
             Economic::NotRead(why) => is_code(why),
         });
     if fine { Ok(()) } else { Err(ClosesError::Invalid) }
@@ -435,14 +418,6 @@ pub fn save(current: Closes, request: SaveClose, now: u64) -> Result<Closes, Clo
     let latest = stamp(now.saturating_add(AHEAD_SECONDS));
     if latest.get(..7).is_none_or(|month| new.period.as_str() > month) {
         return Err(ClosesError::Future);
-    }
-    // A close is made with keyed fingerprints only; a plain one is read where an earlier close has it, never made now.
-    let plain = new
-        .projects
-        .iter()
-        .any(|p| matches!(&p.economic, Some(Economic::Fingerprint(f)) if !f.is_keyed()));
-    if plain {
-        return Err(ClosesError::Invalid);
     }
     let newest = current
         .closes
@@ -647,21 +622,10 @@ mod tests {
 
     fn keyed(count: u64) -> Fingerprint {
         Fingerprint {
-            scheme: Some(SCHEME.into()),
-            key: Some("a1b2c3d4e5f60718".into()),
-            mac: Some("a".repeat(64)),
-            sha256: None,
+            scheme: SCHEME.into(),
+            key: "a1b2c3d4e5f60718".into(),
+            mac: "a".repeat(64),
             count,
-        }
-    }
-
-    fn plain() -> Fingerprint {
-        Fingerprint {
-            scheme: None,
-            key: None,
-            mac: None,
-            sha256: Some("b".repeat(64)),
-            count: 7,
         }
     }
 
@@ -862,7 +826,7 @@ mod tests {
                 "a fingerprint that isn't one",
                 with(&|c| {
                     let mut f = keyed(1);
-                    f.mac = Some("A".repeat(64));
+                    f.mac = "A".repeat(64);
                     c.projects[0].economic = Some(Economic::Fingerprint(f));
                 }),
             ),
@@ -874,7 +838,7 @@ mod tests {
                 "another scheme",
                 with(&|c| {
                     let mut f = keyed(1);
-                    f.scheme = Some("hmac-sha256/2".into());
+                    f.scheme = "hmac-sha256/2".into();
                     c.projects[0].economic = Some(Economic::Fingerprint(f));
                 }),
             ),
@@ -882,21 +846,9 @@ mod tests {
                 "a key id that isn't one",
                 with(&|c| {
                     let mut f = keyed(1);
-                    f.key = Some("A1B2".into());
+                    f.key = "A1B2".into();
                     c.projects[0].economic = Some(Economic::Fingerprint(f));
                 }),
-            ),
-            (
-                "a plain hash beside the MAC",
-                with(&|c| {
-                    let mut f = keyed(1);
-                    f.sha256 = Some("b".repeat(64));
-                    c.projects[0].economic = Some(Economic::Fingerprint(f));
-                }),
-            ),
-            (
-                "a plain fingerprint, made now",
-                with(&|c| c.projects[0].economic = Some(Economic::Fingerprint(plain()))),
             ),
             (
                 "not read, without a code",
@@ -993,15 +945,22 @@ mod tests {
         assert_eq!(serialize(&wide), Err(ClosesError::TooMany));
     }
 
+    /// The second review of #50: plain fingerprints existed only inside the change that keyed them, never released, so no file
+    /// holds one and none is read: a fingerprint is keyed, or the file isn't closes.
     #[test]
-    fn a_fingerprint_made_before_they_were_keyed_is_read_but_never_made() {
-        // A file with one: read as it is.
-        let mut one = save(Closes::default(), request(close("k1", "2026-11", None), 0), NOW).unwrap();
-        one.closes[0].projects[0].economic = Some(Economic::Fingerprint(plain()));
-        let text = serialize(&one).unwrap();
-        assert!(text.contains(r#""fingerprint":{"sha256":""#), "{text}");
-        assert_eq!(parse(&text), Ok(one.clone()));
-        // A keyed one says its scheme and its key's id, never the key.
+    fn a_plain_fingerprint_is_not_a_fingerprint() {
+        let text = serialize(&save(Closes::default(), request(close("k1", "2026-11", None), 0), NOW).unwrap()).unwrap();
+        let plain = text.replacen(
+            r#""scheme":"hmac-sha256/1","key":"a1b2c3d4e5f60718","mac":"#,
+            r#""sha256":"#,
+            1,
+        );
+        assert_ne!(plain, text, "the premise: a fingerprint was made plain");
+        assert_eq!(parse(&plain), Err(ClosesError::Unreadable));
+    }
+
+    #[test]
+    fn a_fingerprint_says_its_scheme_and_its_keys_id_never_the_key() {
         let keyed_text =
             serialize(&save(Closes::default(), request(close("k1", "2026-11", None), 0), NOW).unwrap()).unwrap();
         assert!(

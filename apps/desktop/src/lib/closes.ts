@@ -282,10 +282,9 @@ export async function fingerprint(
 }
 
 /** Whether a fingerprint kept can be set against one made now: only one made with this scheme under the key this computer has.
- * One made before fingerprints were keyed, or under a key that isn't here (a new computer, a cleared keychain), can't: never
- * "changed". */
+ * One made under a key that isn't here (a new computer, a cleared keychain) can't: never "changed". */
 export const comparable = (kept: Fingerprint, key: FingerprintKey | null): boolean =>
-  kept.scheme === SCHEME && key !== null && kept.key === key.id && typeof kept.mac === "string";
+  kept.scheme === SCHEME && key !== null && kept.key === key.id;
 
 /** A recheck's result where it was made against this close (`close`, its id), else none: a result made before another tab added a
  * restatement is never said of the new close (the review of #50). */

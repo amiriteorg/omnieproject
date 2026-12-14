@@ -528,13 +528,11 @@ export interface ClosedProject {
   readonly economic: { readonly fingerprint: Fingerprint } | { readonly notRead: string } | null;
 }
 /** e-conomic's figures for the closed months, as a keyed hash (closes.rs): the scheme ("hmac-sha256/1"), which key (its id, never
- * the key), the MAC and how many values went in. One made before fingerprints were keyed has a plain `sha256` and no scheme, and is
- * never compared. */
+ * the key), the MAC and how many values went in. */
 export interface Fingerprint {
-  readonly scheme?: string;
-  readonly key?: string;
-  readonly mac?: string;
-  readonly sha256?: string;
+  readonly scheme: string;
+  readonly key: string;
+  readonly mac: string;
   readonly count: number;
 }
 /** The key fingerprints are made with: 32 random bytes and an id, both lowercase hex, kept on this computer only (the keychain, or

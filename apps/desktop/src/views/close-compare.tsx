@@ -13,7 +13,6 @@ import {
   lastClose,
   lastDay,
   resultFor,
-  SCHEME,
   sameFingerprint,
 } from "../lib/closes.ts";
 import {
@@ -87,7 +86,7 @@ export function SinceClose({
   const nowText = (f: Figure) => (f.state === "known" ? money(lang, f.amount) : (t.missing[f.reason as Missing] ?? t.closes.unknownNow));
 
   // Under this computer's key, read without making one: where it isn't the key the close was fingerprinted with (or there is
-  // none, or the fingerprint is from before they were keyed), it can't be compared, and e-conomic isn't read for nothing.
+  // none), it can't be compared, and e-conomic isn't read for nothing.
   const recheck = async (kept: ClosedProject) => {
     if (!kept.economic || !("fingerprint" in kept.economic)) return;
     const was = kept.economic.fingerprint;
@@ -116,8 +115,6 @@ export function SinceClose({
       setCheck({ close: against, state: "failed", code: errorCode(e) });
     }
   };
-  /** Made before fingerprints were keyed: it can't be compared, whatever key is here. */
-  const plainThen = (e: NonNullable<ClosedProject["economic"]>) => "fingerprint" in e && e.fingerprint.scheme !== SCHEME;
 
   return (
     <Panel className="since-close mb-4" aria-labelledby="since-close-title">
@@ -132,8 +129,6 @@ export function SinceClose({
           <div className="since-close-economic mt-3 grid justify-items-start gap-2 text-[13.5px]">
             {"notRead" in closed.economic ? (
               <p className="m-0 text-ink-3">{t.closes.notReadThen}</p>
-            ) : plainThen(closed.economic) ? (
-              <p className="fingerprint-no-key m-0 text-ink-3">{t.closes.noKey}</p>
             ) : canFingerprint(row, data.connections) ? (
               <QuietButton className="since-close-check" disabled={check?.state === "reading"} onClick={() => void recheck(closed)}>
                 {check?.state === "reading" ? t.closes.checking : t.closes.check}
