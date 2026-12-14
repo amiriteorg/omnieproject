@@ -215,12 +215,42 @@ async function child(url, fixtures) {
   context.on("request", (r) => requests.push({ url: r.url(), method: r.method(), type: r.resourceType(), post: r.postData() }));
   // While the CSP is being tried, the browser logs what it refuses; that is the test, not a page error.
   let trying = false;
+  // For each watched page, marks the document it shows as one these checks are leaving: by a reload or a goto, or by pressing
+  // something that navigates (Log ud).
+  const leaving = new WeakMap();
   const watch = (pg, label) => {
+    // Which of the page's documents a request was asked for by (one per main-frame navigation), and the documents these
+    // checks have reloaded or navigated away from themselves.
+    let documentNo = 0;
+    const left = new Set();
+    leaving.set(pg, () => left.add(documentNo));
+    const askedBy = new WeakMap();
+    pg.on("framenavigated", (f) => {
+      if (f === pg.mainFrame()) documentNo += 1;
+    });
+    pg.on("request", (r) => askedBy.set(r, documentNo));
+    for (const name of ["reload", "goto"]) {
+      const navigate = pg[name].bind(pg);
+      pg[name] = (...args) => {
+        leaving.get(pg)();
+        return navigate(...args);
+      };
+    }
     pg.on("pageerror", (e) => problems.push(`${label}: ${e}`));
     pg.on("requestfailed", (r) => {
       // Since W3b the worker asks this origin's /api/session before each command (whose files): a reload cuts such an ask
       // short, which is the reload's, not a fault. Only that, exactly; any other failure of it is a problem.
       if (r.url() === `${url}api/session` && r.failure()?.errorText === "net::ERR_ABORTED") return;
+      // Once the first screen is drawn the app loads the places' chunks one by one (views/lazy.ts); WebKit has no
+      // requestIdleCallback, so a second apart. The old document's timer goes on until the next document commits, and can ask
+      // for a chunk after the reload (or Log ud) was asked for: WebKit cancels it with the document. That, only: a script of this origin's
+      // /assets, cancelled, asked for by a document these checks were already leaving.
+      if (
+        /^assets\/[^/]+\.js$/.test(r.url().startsWith(url) ? r.url().slice(url.length) : "") &&
+        r.failure()?.errorText === "cancelled" &&
+        left.has(askedBy.get(r))
+      )
+        return;
       problems.push(`${label} request: ${r.url()} ${r.failure()?.errorText}`);
     });
     pg.on("console", (m) => {
@@ -2245,6 +2275,8 @@ async function child(url, fixtures) {
     await page.getByRole("button", { name: "Indstillinger" }).first().click();
     await page.getByRole("button", { name: "Generelt" }).first().click();
     await page.getByLabel("Ryd mine filer i denne browser", { exact: false }).check();
+    // Log ud goes to the portal's sign-in (here this origin's /): a navigation these checks start.
+    leaving.get(page)();
     await Promise.all([
       page.waitForURL(url, { timeout: 15_000 }).catch(() => undefined),
       page.getByRole("button", { name: "Log ud" }).click(),
