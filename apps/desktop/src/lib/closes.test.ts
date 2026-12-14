@@ -17,6 +17,7 @@ import {
   knowsCalculation,
   lastClose,
   lastDay,
+  laterUnreadable,
   lineHash,
   MONTHS_READ,
   makeClose,
@@ -195,6 +196,18 @@ describe("the months read", () => {
       ["2026-12", 0],
       ["2026-11", 1],
     ]);
+  });
+});
+
+describe("a later month that can't be read", () => {
+  // The fourth review of #50: with November's file unreadable, October's close was compared against as if it were the last.
+  it("is the newest unreadable month later than the close compared against, or none", () => {
+    const october = { id: "k1", period: "2026-10", madeAt: "2026-11-02T08:00:00Z", calculation: 1, restates: null, projects: [] };
+    expect(laterUnreadable(october, ["closes-2026-11.json", "closes-2026-09.json"])).toBe("2026-11");
+    expect(laterUnreadable(october, ["closes-2026-11.json", "closes-2026-12.json"])).toBe("2026-12");
+    expect(laterUnreadable(october, ["closes-2026-09.json"])).toBeNull();
+    expect(laterUnreadable(october, [])).toBeNull();
+    expect(laterUnreadable(null, ["closes-2026-11.json"])).toBeNull();
   });
 });
 

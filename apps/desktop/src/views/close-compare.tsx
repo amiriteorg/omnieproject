@@ -12,6 +12,7 @@ import {
   knowsCalculation,
   lastClose,
   lastDay,
+  laterUnreadable,
   resultFor,
   sameFingerprint,
 } from "../lib/closes.ts";
@@ -76,6 +77,7 @@ export function SinceClose({
   // Only the result made against this close: one made before another tab added a restatement is not said of the new close.
   const check = resultFor(made, close.id);
   const closed = close.projects.find((p) => p.key === row.key) ?? null;
+  const unreadableLater = laterUnreadable(close, closing.unreadable);
   const month = formatMonth(lang, close.period);
   const when = fill(close.restates === null ? t.closes.closedOn : t.closes.restatedOn, {
     month,
@@ -120,6 +122,13 @@ export function SinceClose({
     <Panel className="since-close mb-4" aria-labelledby="since-close-title">
       <PanelHead id="since-close-title" title={t.closes.sectionTitle} description={when} />
       <div className="px-5 pt-3 pb-4">
+        {/* A later month whose file can't be read may hold the real last close: what this is set against is said. */}
+        {unreadableLater !== null ? (
+          <p className="since-close-later-unreadable m-0 mb-3 flex items-center gap-2 text-[13.5px] text-warn">
+            <Icon name="attention" size={15} />
+            {fill(t.closes.laterUnreadable, { unreadable: formatMonth(lang, unreadableLater), month })}
+          </p>
+        ) : null}
         {closed === null ? (
           <p className="since-close-absent m-0 text-[13.5px] text-ink-2">{fill(t.closes.notInClose, { month })}</p>
         ) : (

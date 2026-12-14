@@ -11,7 +11,7 @@ import { Skeleton } from "../components/ui/skeleton.tsx";
 import { Amount, BudgetBar, ExportButton, fromSources, Kpi, StatusBadge, TAG, usedPercent } from "../components.tsx";
 import { Icon, type IconName } from "../icons.tsx";
 import { adjustedCount } from "../lib/adjust.ts";
-import { canClose, closedByKey, lastClose, worsened } from "../lib/closes.ts";
+import { canClose, closedByKey, lastClose, laterUnreadable, worsened } from "../lib/closes.ts";
 import { expectedLoss } from "../lib/forecast.ts";
 import { capabilities, type Figure, type FileCode, type Portfolio, type ProjectRow, type Status, type Totals } from "../lib/ipc.ts";
 import { followLens } from "../lib/lens.ts";
@@ -497,6 +497,7 @@ export function ProjectsView({
   // Where a project's expected contribution is worse than at the last monthly close (lib/closes.ts): by how much, said under its
   // status as the expected loss is, so a project slipping since the close is seen on the list. Worked out once per read.
   const last = lastClose(closing.closes);
+  const unreadableLater = laterUnreadable(last, closing.unreadable);
   const slipped = useMemo(() => {
     const out = new Map<string, string>();
     const kept = closedByKey(last);
@@ -911,6 +912,15 @@ export function ProjectsView({
                                   amount: formatMoney(lang, slipped.get(p.key) ?? "0", "DKK"),
                                   month: formatMonth(lang, last.period),
                                 })}
+                                {/* A later month whose file can't be read may hold the real last close: said with the note. */}
+                                {unreadableLater !== null ? (
+                                  <span className="status-close-later-unreadable block">
+                                    {fill(t.closes.laterUnreadable, {
+                                      unreadable: formatMonth(lang, unreadableLater),
+                                      month: formatMonth(lang, last.period),
+                                    })}
+                                  </span>
+                                ) : null}
                               </span>
                             </span>
                           ) : null}

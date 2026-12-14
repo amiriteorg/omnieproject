@@ -103,6 +103,17 @@ export function readMonths(
   return { closes, revisions, unreadable };
 }
 
+/** The newest month whose file can't be read (`unreadable`, by name) and is later than the close compared against: that month's
+ * close may be the real last one, so what is compared against isn't (the fourth review of #50). Null where none is later. */
+export function laterUnreadable(close: Close | null, unreadable: readonly string[]): string | null {
+  if (close === null) return null;
+  const later = unreadable
+    .map((file) => /^closes-(\d{4}-\d{2})\.json$/.exec(file)?.[1])
+    .filter((month): month is string => month !== undefined && month > close.period)
+    .sort();
+  return later.at(-1) ?? null;
+}
+
 /** The month's newest close (the end of its chain of restatements), which a later look compares against; null for none. */
 export function newestOf(closes: readonly Close[], period: string): Close | null {
   return closes.findLast((c) => c.period === period) ?? null;

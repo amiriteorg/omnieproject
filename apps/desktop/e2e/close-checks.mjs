@@ -574,6 +574,51 @@ const start = { revision: 1, closes: [{ ...earlier, madeAt: "2026-12-01T08:00:00
   await pg.close();
 }
 
+// November's file can't be read and October's close can (the fourth review of #50): what is compared against is said, beside the
+// comparison and on the list's note, never October passed off as the last close.
+{
+  const october = structuredClone(start);
+  october.closes[0].period = "2026-10";
+  const pg = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  pg.on("pageerror", (e) => errors.push(String(e)));
+  await pg.addInitScript(
+    ([pf, s, a, kept]) => {
+      localStorage.setItem("omnie.lang", "da");
+      localStorage.setItem("omnie.place", "projects");
+      const answers = {
+        portfolio: () => pf,
+        settings: () => s,
+        ai_settings: () => a,
+        commitments: () => ({ revision: 0, projects: {} }),
+        closes: (args) => {
+          if (args.period === "2026-11") throw "closes-unreadable";
+          const month = kept.closes.filter((c) => c.period === args.period);
+          return { revision: month.length, closes: month };
+        },
+      };
+      window.__TAURI_INTERNALS__ = { invoke: async (cmd, args) => (answers[cmd] ? answers[cmd](args) : null), transformCallback: () => 0 };
+    },
+    [portfolio, settings, ai, october],
+  );
+  await pg.goto(process.argv[2]);
+  await pg.locator("table.list-table tbody tr").first().waitFor();
+  const note = await noteOn(pg, "038");
+  check(
+    "with November unreadable, the list's note says it is set against October",
+    note ===
+      "10.000,00 kr. ringere end ved afslutningen af oktober 2026 | Afslutningen af november 2026 kan ikke læses, så der sammenlignes med oktober 2026.",
+    note,
+  );
+  await toProject(pg, "038");
+  const said = flat(await pg.locator(".since-close-later-unreadable").innerText());
+  check(
+    "and the project's comparison says so beside it",
+    said === "Afslutningen af november 2026 kan ikke læses, så der sammenlignes med oktober 2026.",
+    said,
+  );
+  await pg.close();
+}
+
 check("no page errors", errors.length === 0, errors.join(" | "));
 await browser.close();
 console.log(results.join("\n"));
