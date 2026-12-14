@@ -107,6 +107,27 @@ pub(crate) fn write_private(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
 mod tests {
     use super::*;
 
+    // The Windows installer is Tauri's own template with one change (nsis/installer.nsi): the install folder stays under
+    // Software\omnie, where 0.16 and 0.17 kept it, so an upgrade finds an install in another folder now that the publisher
+    // is Amirite. The copy belongs to one Tauri CLI version: upgrading the CLI without re-copying it fails here.
+    #[test]
+    fn the_installer_template_is_the_pinned_tauri_clis_with_the_install_key_kept() {
+        let template = include_str!("../nsis/installer.nsi");
+        let package: serde_json::Value = serde_json::from_str(include_str!("../../package.json")).unwrap();
+        let cli = package["devDependencies"]["@tauri-apps/cli"]
+            .as_str()
+            .or_else(|| package["dependencies"]["@tauri-apps/cli"].as_str())
+            .expect("the premise: package.json pins @tauri-apps/cli");
+        assert!(
+            template.starts_with(&format!("; Omnie Project's Windows installer: Tauri @tauri-apps/cli {cli}'s own installer.nsi")),
+            "nsis/installer.nsi was copied from another Tauri CLI than {cli}: re-copy it, keeping MANUKEY"
+        );
+        assert!(template.contains("\n!define MANUKEY \"Software\\omnie\"\n"));
+        assert!(template.contains("!define MANUFACTURER \"{{manufacturer}}\""));
+        let conf: serde_json::Value = serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
+        assert_eq!(conf["bundle"]["windows"]["nsis"]["template"], "nsis/installer.nsi");
+    }
+
     #[test]
     fn the_settings_folder_is_the_one_tauri_uses() {
         let conf: serde_json::Value = serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();

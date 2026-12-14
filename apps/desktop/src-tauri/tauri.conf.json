@@ -40,7 +40,8 @@
     "windows": {
       "nsis": {
         "languages": ["Danish", "English"],
-        "customLanguageFiles": { "Danish": "nsis/Danish.nsh" }
+        "customLanguageFiles": { "Danish": "nsis/Danish.nsh" },
+        "template": "nsis/installer.nsi"
       }
     }
   },
