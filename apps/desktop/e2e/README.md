@@ -64,5 +64,8 @@ bun run --cwd apps/desktop check:web:e2e   # builds (build:web, which builds the
   figures, a reload, a second tab, a corrupt file, a file over 20 MiB, the OPFS layout and `move()`, no page errors, the CSP
   in force, and a corrupt `settings.json` left as it is. An engine Playwright hasn't installed is skipped and said so
   (`bunx playwright-core install firefox`). `OMNIE_E2E_ENGINES=chromium,webkit` picks engines; `--no-build` reuses `dist-web`.
+- `reload-mid-read.mjs` (#59) reloads on purpose while the worker still reads the files, and while a save of the commitments
+  is in flight, and checks the new document and every file's bytes. `OMNIE_E2E_MIDREAD_ROUNDS` sets its rounds (a whole number, at least 1; default 3);
+  `OMNIE_E2E_MIDREAD_ROUNDS=10` for a run under load.
 - WebKit gets a persistent context: Playwright's ephemeral one has no private file system (`getDirectory()` throws, as in
   Safari's private windows, where the page says so).
