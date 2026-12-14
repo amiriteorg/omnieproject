@@ -430,6 +430,8 @@ const EN = {
         "{project}: The sheet can't be reconciled: Indtægter i alt is blank, so whether the lines under Indtægter are all its change orders can't be seen.",
       "cell-unreadable":
         "{project}: The sheet can't be reconciled: a cell under Indtægter isn't a figure, so whether the lines are all its change orders can't be seen. See To fix.",
+      "ambiguous-total":
+        "{project}: The sheet can't be reconciled: more than one row is labelled Indtægter i alt, so which is the total can't be told. See To fix.",
       "not-checked": "{project}: The sheet can't be reconciled: it was read before change orders were reconciled. Read again.",
     },
     invoicedToDate: "Indt. til dato",

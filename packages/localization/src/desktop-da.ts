@@ -427,6 +427,8 @@ export const desktopDa: DesktopUi = {
         "{project}: Arket kan ikke afstemmes: Indtægter i alt er tom, så det kan ikke ses, om linjerne under Indtægter er alle tillæggene.",
       "cell-unreadable":
         "{project}: Arket kan ikke afstemmes: en celle under Indtægter er ikke et tal, så det kan ikke ses, om linjerne er alle tillæggene. Se Til rettelse.",
+      "ambiguous-total":
+        "{project}: Arket kan ikke afstemmes: flere linjer hedder Indtægter i alt, så det kan ikke ses, hvilken der er totalen. Se Til rettelse.",
       "not-checked": "{project}: Arket kan ikke afstemmes: det er læst, før tillæggene blev afstemt. Læs igen.",
     },
     invoicedToDate: "Indt. til dato",

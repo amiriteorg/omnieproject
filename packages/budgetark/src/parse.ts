@@ -56,6 +56,7 @@ export type ExceptionCode =
   | "month-order"
   | "unsigned-change"
   | "extra-revenue-total"
+  | "ambiguous-revenue-total"
   | "error-cells"
   | "total-mismatch"
   | "group-unmatched"
@@ -283,18 +284,13 @@ function assignYears(headers: readonly MonthHeader[], startYear: number | undefi
   return years;
 }
 
-/** A row the cost section knows by its label: a cost line, in-house labour, a group's total, Eksterne omkostninger, or
- * the hours and their rate. Where one comes after Indtægter i alt, the costs have started. */
-function startsTheCosts(label: string, key: string): boolean {
-  return (
-    key === "eksterne omkostninger" ||
-    key === "antal timer" ||
-    key === "timesats" ||
-    /total:?$/i.test(label) ||
-    /timeløn|akkord|^montage\b/i.test(label) ||
-    /^(\d{1,4})\s*-\s*(.+?):?$/.test(label)
-  );
+/** A row only the cost section has, which no change order is named: the Eksterne omkostninger heading, and the hours and
+ * their rate. Where one comes after Indtægter i alt, the costs have started. A cost line, in-house labour or a group's
+ * total isn't one: a change order may be numbered, be akkord work, or be a "Tillæg total" (the second review of #57). */
+function isCostMarker(key: string): boolean {
+  return key === "eksterne omkostninger" || key === "antal timer" || key === "timesats";
 }
+
 export function parseBudgetark(sheet: Sheet, options: ParseOptions = {}): BudgetarkProject {
   const rows = sheet.rows;
   const exceptions: ImportException[] = [];
@@ -499,18 +495,23 @@ export function parseBudgetark(sheet: Sheet, options: ParseOptions = {}): Budget
   let afterExternalTotal = false;
   // Indtægter i alt is the last row of the revenue section whose label starts so: an earlier one ("Indtægter i alt
   // ekskl. tillæg") is no total, nor a change order, and is said as a problem. Taking the first lost the change orders
-  // under it, and the lines added up without them. Once one is found, the look stops where the costs start (a row the
-  // cost section knows: a cost line, in-house labour, a group's total, Eksterne omkostninger, the hours): a memo row
-  // "Indtægter i alt inkl. moms" among the costs is never the total (the review of #57).
+  // under it, and the lines added up without them. Once one is found, the look stops at a marker only the costs have
+  // (isCostMarker): a memo row "Indtægter i alt inkl. moms" past it is never the total. As it can't be told from one
+  // either, each such row before Omkostninger i alt is said as a problem, and what the lines add up to is unknown (the
+  // reviews of #57).
   let revenueTotalRow: number | null = null;
+  const ambiguousTotals = new Set<number>();
+  let stopped = false;
   for (let r = headerRow + 1, inRevenue = false; r < rows.length; r++) {
     const label = text(at(r, labelCol)).replace(/\s+/g, " ").trim();
     const key = label.toLowerCase();
     if (!key) continue;
     if (key.startsWith("bemærkninger") || key.startsWith("omkostninger i alt")) break;
     if (!inRevenue) inRevenue = key === "indtægter";
-    else if (key.startsWith("indtægter i alt")) revenueTotalRow = r;
-    else if (revenueTotalRow !== null && startsTheCosts(label, key)) break;
+    else if (key.startsWith("indtægter i alt")) {
+      if (stopped) ambiguousTotals.add(r);
+      else revenueTotalRow = r;
+    } else if (revenueTotalRow !== null && isCostMarker(key)) stopped = true;
   }
 
   for (let r = headerRow + 1; r < rows.length && section !== "after"; r++) {
@@ -547,6 +548,7 @@ export function parseBudgetark(sheet: Sheet, options: ParseOptions = {}): Budget
     }
     // Costs.
     const l = line(r);
+    if (ambiguousTotals.has(r)) exceptions.push({ code: "ambiguous-revenue-total", severity: "error", cell: l.cell, params: { label } });
     if (key.startsWith("omkostninger i alt")) {
       costTotal = l;
       section = "after";

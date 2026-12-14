@@ -435,17 +435,15 @@ fn is_aftaleseddel(label: &str) -> bool {
         .is_some_and(|rest| js::match_ci(rest, "seddel").is_some())
 }
 
-/// `/timeløn|akkord|^montage\b/i`: in-house installation, paid by the hour (Timeløn) or by piece (Akkord).
-/// A row the cost section knows by its label: a cost line, in-house labour, a group's total, Eksterne omkostninger, or
-/// the hours and their rate. Where one comes after Indtægter i alt, the costs have started.
-fn starts_the_costs(label: &str, key: &str) -> bool {
+/// A row only the cost section has, which no change order is named: the Eksterne omkostninger heading, and the hours
+/// and their rate. Where one comes after Indtægter i alt, the costs have started. A cost line, in-house labour or a
+/// group's total isn't one: a change order may be numbered, be akkord work, or be a "Tillæg total" (the second review
+/// of #57).
+fn is_cost_marker(key: &str) -> bool {
     matches!(key, "eksterne omkostninger" | "antal timer" | "timesats")
-        || js::strip_suffix_ci(label, "total:").is_some()
-        || js::strip_suffix_ci(label, "total").is_some()
-        || is_labour(label)
-        || match_cost_line(label).is_some()
 }
 
+/// `/timeløn|akkord|^montage\b/i`: in-house installation, paid by the hour (Timeløn) or by piece (Akkord).
 fn is_labour(label: &str) -> bool {
     if js::contains_ci(label, "timeløn") || js::contains_ci(label, "akkord") {
         return true;
@@ -925,12 +923,15 @@ pub fn parse_budgetark(sheet: &Sheet, options: &ParseOptions) -> Result<Budgetar
     let mut after_external_total = false;
     // Indtægter i alt is the last row of the revenue section whose label starts so: an earlier one ("Indtægter i alt
     // ekskl. tillæg") is no total, nor a change order, and is said as a problem. Taking the first lost the change orders
-    // under it, and the lines added up without them. Once one is found, the look stops where the costs start (a row the
-    // cost section knows: a cost line, in-house labour, a group's total, Eksterne omkostninger, the hours): a memo row
-    // "Indtægter i alt inkl. moms" among the costs is never the total (the review of #57).
-    let revenue_total_row = {
+    // under it, and the lines added up without them. Once one is found, the look stops at a marker only the costs have
+    // ([`is_cost_marker`]): a memo row "Indtægter i alt inkl. moms" past it is never the total. As it can't be told from
+    // one either, each such row before Omkostninger i alt is said as a problem, and what the lines add up to is unknown
+    // (the reviews of #57).
+    let (revenue_total_row, ambiguous_totals) = {
         let mut in_revenue = false;
         let mut last = None;
+        let mut stopped = false;
+        let mut past: Vec<usize> = Vec::new();
         for r in header_row + 1..rows.len() {
             let key = js::collapse(&reader.label_text(r)).to_lowercase();
             if key.is_empty() {
@@ -942,12 +943,16 @@ pub fn parse_budgetark(sheet: &Sheet, options: &ParseOptions) -> Result<Budgetar
             if !in_revenue {
                 in_revenue = key == "indtægter";
             } else if key.starts_with("indtægter i alt") {
-                last = Some(r);
-            } else if last.is_some() && starts_the_costs(&js::collapse(&reader.label_text(r)), &key) {
-                break;
+                if stopped {
+                    past.push(r);
+                } else {
+                    last = Some(r);
+                }
+            } else if last.is_some() && is_cost_marker(&key) {
+                stopped = true;
             }
         }
-        last
+        (last, past)
     };
 
     for r in header_row + 1..rows.len() {
@@ -1012,6 +1017,14 @@ pub fn parse_budgetark(sheet: &Sheet, options: &ParseOptions) -> Result<Budgetar
         }
         // Costs.
         let l = reader.line(r);
+        if ambiguous_totals.contains(&r) {
+            reader.exceptions.push(ImportException::new(
+                ExceptionCode::AmbiguousRevenueTotal,
+                Severity::Error,
+                Some(l.cell.clone()),
+                &[("label", label.clone())],
+            ));
+        }
         let group = if after_external_total {
             GroupKey::Other
         } else {

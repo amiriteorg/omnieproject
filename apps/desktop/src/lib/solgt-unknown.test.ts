@@ -114,4 +114,14 @@ describe("Solgt unknown because the sheet can't be checked", () => {
       "A row above Indtægter i alt is labelled as a total: Indtægter i alt ekskl. tillæg. It isn't read as the total, nor as a change order (cell B5)",
     );
   });
+
+  it("names a row among the costs labelled Indtægter i alt as ambiguous, in Danish and English", () => {
+    const ambiguous = { code: "ambiguous-revenue-total", cell: "B8", params: { label: "Indtægter i alt inkl. moms" } };
+    expect(problemText("da", ambiguous)).toBe(
+      "En linje blandt omkostningerne hedder som indtægternes total: Indtægter i alt inkl. moms. Det kan ikke ses, hvilken linje der er Indtægter i alt, så Solgt og tillæggenes summer er ukendte (celle B8)",
+    );
+    expect(problemText("en", ambiguous)).toBe(
+      "A row among the costs is labelled as the revenue total: Indtægter i alt inkl. moms. Which row is Indtægter i alt can't be told, so Sold and the change orders' totals are unknown (cell B8)",
+    );
+  });
 });

@@ -105,6 +105,9 @@ pub enum Reconciliation {
     TotalBlank,
     /// A column in use can't be checked: a cell in it, a line's or the total's, isn't a figure.
     CellUnreadable,
+    /// More than one row reads as Indtægter i alt, and which is the total can't be told: what the lines add up to isn't
+    /// checked against one chosen silently.
+    AmbiguousTotal,
 }
 
 /// One change order, as the sheet has it. The sheet holds no date for one, and no signature but the words of its

@@ -11,7 +11,9 @@ repository on GitHub starts its own numbering.
   figure (signed or not), leaves Solgt unknown with why, and a blank total is named in Til rettelse, where a subtotal
   read as a change order was counted before. The total row is the last one of the revenue section whose label starts
   "Indtægter i alt": an earlier one ("Indtægter i alt ekskl. tillæg") is no longer taken as the total, which lost the
-  change orders under it and let Tillæg say there were none; it is named in Til rettelse instead.
+  change orders under it and let Tillæg say there were none; it is named in Til rettelse instead. A row starting
+  "Indtægter i alt" past the start of the costs (Eksterne omkostninger, Antal timer or Timesats) is never the total, but
+  as it can't be told from one, it is named in Til rettelse, and Solgt and the change orders' totals are unknown.
 - **Tillæg, a register of change orders:** a new place after Bemanding (⌘5; Kilder moves to ⌘6), in the desktop app and
   the web build alike, lists every change order the Budgetarks hold, across the projects: each line between Entreprisesum
   and Indtægter i alt, with its project, its words and cell, its amount (Revideret projekt, or Budget PROJEKT plus Budget reg.)

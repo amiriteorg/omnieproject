@@ -153,6 +153,9 @@ fn approved_revenue(project: &BudgetarkProject) -> Result<Amount, Unknown> {
     // are (FIN-011): a line that isn't a figure, signed or not, or a blank total, leaves nothing to check them by, and a
     // subtotal read as a change would be counted (the reviews of #56). Blank and too large say so first, above.
     let total = &project.revenue_total;
+    if total_ambiguous(project) {
+        return Err(Unknown::Unreadable);
+    }
     match project_reconciliation(&bad, project) {
         // A total past 18 digits is too large, as Solgt's own sum says it, not a cell that can't be read.
         Some(Reconciliation::CellUnreadable)
@@ -160,11 +163,23 @@ fn approved_revenue(project: &BudgetarkProject) -> Result<Amount, Unknown> {
         {
             Err(Unknown::TooLarge)
         }
-        Some(Reconciliation::Mismatch | Reconciliation::CellUnreadable | Reconciliation::TotalBlank) => {
-            Err(Unknown::Unreadable)
-        }
+        Some(
+            Reconciliation::Mismatch
+            | Reconciliation::CellUnreadable
+            | Reconciliation::TotalBlank
+            | Reconciliation::AmbiguousTotal,
+        ) => Err(Unknown::Unreadable),
         Some(Reconciliation::Reconciled) | None => Ok(sum),
     }
+}
+
+/// Whether a row among the costs reads as Indtægter i alt too: then which is the total can't be told, and nothing is
+/// checked against one chosen silently (the second review of #57).
+fn total_ambiguous(project: &BudgetarkProject) -> bool {
+    project
+        .exceptions
+        .iter()
+        .any(|e| e.code == ExceptionCode::AmbiguousRevenueTotal)
 }
 
 /// How Budget PROJEKT's revenue lines, the contract's and every change order's, stand against Indtægter i alt's own, as
@@ -264,6 +279,9 @@ fn change_orders(project: &BudgetarkProject) -> ChangeOrders {
 /// checked (the total blank, or a cell that isn't a figure) leaves the sheet unreconciled, never taken as adding up.
 /// Solgt keeps its own check ([`revenue_mismatch`]).
 fn reconcile(bad: &BadCells, project: &BudgetarkProject) -> Reconciliation {
+    if total_ambiguous(project) {
+        return Reconciliation::AmbiguousTotal;
+    }
     let lines: Vec<&Line> = std::iter::once(&project.contract)
         .chain(project.changes.iter().map(|c| &c.line))
         .collect();
@@ -1486,6 +1504,11 @@ mod tests {
         let mut sheet = sheet();
         sheet.rows[4][2] = None;
         let plan = to_plan("x.xlsx", &parse_budgetark(&sheet, &ParseOptions::default()).unwrap());
+        assert!(
+            plan.problems.iter().any(|p| p.code == "total-blank"),
+            "what to fix is listed: {:?}",
+            plan.problems
+        );
         let rows = portfolio(&[plan], None, |_| None, Currency::Dkk);
         assert_eq!(
             rows.first().map(|r| r.revenue),
@@ -1537,13 +1560,12 @@ mod tests {
         );
     }
 
-    // The review of #57 (its probe E2b): a memo row "Indtægter i alt inkl. moms" after the cost lines is never the total.
-    // The scan for the total stops where the costs start (here the first cost line), once it has found one, so the cost
-    // lines aren't read as change orders and the real total isn't blamed.
+    // Without a cost marker before it (no Eksterne omkostninger heading, no hours), a memo row "Indtægter i alt inkl.
+    // moms" among the costs can't be told from the total, and is taken as it: the cost lines are read as change orders.
+    // Then the lines don't add up to it, so Solgt is unknown, never wrong (the second review of #57).
     #[test]
-    fn a_row_labelled_indtaegter_i_alt_among_the_costs_is_not_the_total() {
+    fn without_a_cost_marker_a_memo_total_leaves_solgt_unknown_never_wrong() {
         let mut sheet = sheet();
-        // Entreprisesum, Indtægter i alt, then the costs: a second cost line, and the memo row after them.
         sheet
             .rows
             .insert(5, vec![None, t("2 - Stillads"), n("0"), n("0"), n("0")]);
@@ -1551,22 +1573,78 @@ mod tests {
             7,
             vec![None, t("Indtægter i alt inkl. moms"), n("1250"), n("1375"), n("625")],
         );
-        let project = parse_budgetark(&sheet, &ParseOptions::default()).unwrap();
-        assert_eq!(project.revenue_total.cell, "B5", "the real total");
-        assert!(
-            project.changes.is_empty(),
-            "no cost line is a change order: {:?}",
-            project.changes
+        let plan = to_plan("x.xlsx", &parse_budgetark(&sheet, &ParseOptions::default()).unwrap());
+        assert_eq!(plan.revenue, None, "{:?}", plan.problems);
+        assert_ne!(
+            plan.change_orders.unwrap().reconciliation,
+            Some(Reconciliation::Reconciled)
         );
-        let plan = to_plan("x.xlsx", &project);
-        assert_eq!(plan.revenue.map(|a| a.to_string()).as_deref(), Some("1000"));
-        assert!(
-            plan.problems.iter().all(|p| p.code != "extra-revenue-total"
-                && !(p.code == "total-mismatch" && p.params.get("what").map(String::as_str) == Some("revenue"))),
-            "the real total isn't blamed: {:?}",
-            plan.problems
-        );
-        assert_eq!(plan.change_orders.unwrap().items.len(), 0);
+    }
+
+    #[test]
+    fn a_change_order_that_looks_like_a_cost_row_doesnt_stop_the_look_for_the_total() {
+        for label in [
+            "Tillæg 1 ekstra akkordarbejde",
+            "Montage af ekstra værn (tillæg 2)",
+            "Tillæg 3 timeløn efter regning",
+            "2 - Tillæg ekstra værn",
+            "Tillæg total",
+        ] {
+            let mut sheet = sheet();
+            sheet.rows.insert(
+                4,
+                vec![None, t("Indtægter i alt ekskl. tillæg"), n("1000"), n("1100"), n("500")],
+            );
+            sheet.rows.insert(5, vec![None, t(label), n("60"), n("60"), n("0")]);
+            sheet.rows[6] = vec![None, t("Indtægter i alt"), n("1060"), n("1160"), n("500")];
+            let project = parse_budgetark(&sheet, &ParseOptions::default()).unwrap();
+            assert_eq!(project.revenue_total.cell, "B7", "{label}: the real total");
+            let labels: Vec<&str> = project.changes.iter().map(|c| c.line.label.as_str()).collect();
+            assert_eq!(labels, [label], "{label}: a change order, not a cost");
+            let plan = to_plan("x.xlsx", &project);
+            assert_eq!(plan.revenue.map(|a| a.to_string()).as_deref(), Some("1060"), "{label}");
+            assert!(
+                plan.problems
+                    .iter()
+                    .any(|p| p.code == "extra-revenue-total" && p.cell.as_deref() == Some("B5")),
+                "{label}: {:?}",
+                plan.problems
+            );
+        }
+    }
+
+    // The markers the look stops at, once it has a total: Eksterne omkostninger, Antal timer, Timesats. A row starting
+    // "Indtægter i alt" past one is never the total, and as it can't be told it isn't, it is said, and Solgt is unknown.
+    #[test]
+    fn a_row_labelled_indtaegter_i_alt_past_a_cost_marker_is_ambiguous_never_the_total() {
+        for marker in ["Eksterne omkostninger", "Antal timer", "Timesats"] {
+            let mut sheet = sheet();
+            sheet.rows.insert(5, vec![None, t(marker)]);
+            sheet.rows.insert(
+                7,
+                vec![None, t("Indtægter i alt inkl. moms"), n("1250"), n("1375"), n("625")],
+            );
+            let project = parse_budgetark(&sheet, &ParseOptions::default()).unwrap();
+            assert_eq!(project.revenue_total.cell, "B5", "{marker}: the real total");
+            assert!(project.changes.is_empty(), "{marker}: no cost line is a change order");
+            let plan = to_plan("x.xlsx", &project);
+            assert_eq!(
+                (plan.revenue, plan.revenue_unknown),
+                (None, Unknown::Unreadable),
+                "{marker}"
+            );
+            let ambiguous = plan.problems.iter().find(|p| p.code == "ambiguous-revenue-total");
+            assert_eq!(
+                ambiguous.map(|p| (p.cell.as_deref(), p.params.get("label").map(String::as_str))),
+                Some((Some("B8"), Some("Indtægter i alt inkl. moms"))),
+                "{marker}: {:?}",
+                plan.problems
+            );
+            assert_eq!(
+                plan.change_orders.unwrap().reconciliation,
+                Some(Reconciliation::AmbiguousTotal)
+            );
+        }
     }
 
     // One total row with words after it, as a template may write it, is the total as before.

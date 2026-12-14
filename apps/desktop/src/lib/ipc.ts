@@ -72,9 +72,9 @@ export interface ChangeOrders {
   readonly reconciliation?: Reconciliation | null;
 }
 
-/** Every column in use checked, and adding up; one that doesn't; or one that can't be checked (its total blank, or a cell
- * that isn't a figure). */
-export type Reconciliation = "reconciled" | "mismatch" | "total-blank" | "cell-unreadable";
+/** Every column in use checked, and adding up; one that doesn't; or one that can't be checked (its total blank, a cell
+ * that isn't a figure, or more than one row reading as Indtægter i alt). */
+export type Reconciliation = "reconciled" | "mismatch" | "total-blank" | "cell-unreadable" | "ambiguous-total";
 
 /** One change order as the sheet has it: no date, and no signature but its label's words. */
 export interface ChangeOrder {

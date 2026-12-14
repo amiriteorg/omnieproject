@@ -99,6 +99,9 @@ pub enum ExceptionCode {
     UnsignedChange,
     /// A row above Indtægter i alt whose label starts so too: not read as the total, nor as a change order.
     ExtraRevenueTotal,
+    /// A row among the costs whose label starts "Indtægter i alt": not the total, but it can't be told that it isn't, so
+    /// what the revenue lines add up to is unknown.
+    AmbiguousRevenueTotal,
     ErrorCells,
     TotalMismatch,
     GroupUnmatched,

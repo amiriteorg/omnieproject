@@ -275,9 +275,9 @@ describe("sheets as they come in", () => {
     });
   });
 
-  // The review of #57: a memo row starting "Indtægter i alt" among the costs is never the total, nor are the costs read
-  // as change orders.
-  it("stops looking for the total where the costs start", () => {
+  // The review of #57: a memo row starting "Indtægter i alt" past Eksterne omkostninger is never the total, nor are the
+  // costs read as change orders; as it can't be told from one, it is said, ambiguous (the second review).
+  it("stops looking for the total at Eksterne omkostninger, and says a row past it is ambiguous", () => {
     const sheet = base();
     const rows = sheet.rows.map((r) => [...r]);
     const at = rowOf(sheet, "Omkostninger i alt");
@@ -287,6 +287,56 @@ describe("sheets as they come in", () => {
     expect(memo.revenueTotal.cell).toBe(plain.revenueTotal.cell);
     expect(memo.changes.map((c) => c.label)).toEqual(plain.changes.map((c) => c.label));
     expect(memo.exceptions.some((e) => e.code === "extra-revenue-total")).toBe(false);
+    expect(memo.exceptions.find((e) => e.code === "ambiguous-revenue-total")).toEqual({
+      code: "ambiguous-revenue-total",
+      severity: "error",
+      cell: `B${at + 1}`,
+      params: { label: "Indtægter i alt inkl. moms" },
+    });
+  });
+
+  // The second review of #57: a change order under an earlier "Indtægter i alt ekskl. tillæg" that looks like a cost
+  // row stopped the look there, so the earlier row became the total and the change order a cost.
+  it.each([
+    "Tillæg 1 ekstra akkordarbejde",
+    "Montage af ekstra værn (tillæg 2)",
+    "Tillæg 3 timeløn efter regning",
+    "2 - Tillæg ekstra værn",
+    "Tillæg total",
+  ])("a change order like a cost row doesn't stop the look for the total: %s", (label) => {
+    const extra = withRowAfter(base(), "Entreprisesum (Underskrevet)", [
+      undefined,
+      str("Indtægter i alt ekskl. tillæg"),
+      num("0"),
+      num("1"),
+    ]);
+    const sheet = withRowAfter(extra, "Indtægter i alt ekskl. tillæg", [undefined, str(label), num("0"), num("60")]);
+    const p = parseBudgetark(sheet);
+    expect(p.revenueTotal.cell).toBe(`B${rowOf(sheet, "Indtægter i alt") + 1}`);
+    expect(p.changes.map((c) => c.label)).toContain(label);
+    expect(p.exceptions.find((e) => e.code === "extra-revenue-total")?.cell).toBe(`B${rowOf(sheet, "Indtægter i alt ekskl. tillæg") + 1}`);
+  });
+
+  // The markers the look stops at, each on its own: a sheet with no Eksterne omkostninger heading has the hours.
+  it.each(["Eksterne omkostninger", "Antal timer", "Timesats"])("stops at %s, and says a row past it is ambiguous", (marker) => {
+    const sheet: Sheet = {
+      name: "Forside",
+      rows: [
+        [undefined, str("001 - Testvej 1")],
+        [undefined, str("Altaner"), str("Budget PROJEKT"), str("Revideret projekt"), str("Indt./udg. til dato")],
+        [undefined, str("Indtægter")],
+        [undefined, str("Entreprisesum"), num("1000"), num("1100"), num("500")],
+        [undefined, str("Indtægter i alt"), num("1000"), num("1100"), num("500")],
+        [undefined, str(marker)],
+        [undefined, str("1 - Materialer"), num("600"), num("650.25"), num("300")],
+        [undefined, str("Indtægter i alt inkl. moms"), num("1250"), num("1375"), num("625")],
+        [undefined, str("Omkostninger i alt"), num("600"), num("650.25"), num("300")],
+      ],
+    };
+    const p = parseBudgetark(sheet);
+    expect(p.revenueTotal.cell).toBe("B5");
+    expect(p.changes).toEqual([]);
+    expect(p.exceptions.filter((e) => e.code === "ambiguous-revenue-total").map((e) => e.cell)).toEqual(["B8"]);
   });
 
   it("refuses a figure cell that holds an error or text, but only notes #DIV/0! in the hourly rate", () => {

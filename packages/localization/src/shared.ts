@@ -60,6 +60,8 @@ const EN = {
     "total-mismatch": "A total doesn't add up ({what}): {sum} against {total}",
     "total-blank": "A total is blank ({what}), so the lines above it can't be checked against it",
     "extra-revenue-total": "A row above Indtægter i alt is labelled as a total: {label}. It isn't read as the total, nor as a change order",
+    "ambiguous-revenue-total":
+      "A row among the costs is labelled as the revenue total: {label}. Which row is Indtægter i alt can't be told, so Sold and the change orders' totals are unknown",
     "group-unmatched": "No lines right above the {what} total add up to it ({total}); its lines count on their own",
     "to-date-mismatch": "To date doesn't match the months: {label}",
     "value-in-unlabelled-month": "Amount in a month column without a month",
@@ -137,6 +139,8 @@ export const sharedDa: Shared = {
     "total-mismatch": "En total stemmer ikke ({what}): {sum} mod {total}",
     "total-blank": "En total er tom ({what}), så linjerne over den kan ikke afstemmes mod den",
     "extra-revenue-total": "En linje over Indtægter i alt hedder som en total: {label}. Den læses hverken som totalen eller som et tillæg",
+    "ambiguous-revenue-total":
+      "En linje blandt omkostningerne hedder som indtægternes total: {label}. Det kan ikke ses, hvilken linje der er Indtægter i alt, så Solgt og tillæggenes summer er ukendte",
     "group-unmatched": "Ingen linjer lige over totalen for {what} giver den ({total}); linjerne tælles hver for sig",
     "to-date-mismatch": "Til dato stemmer ikke med månederne: {label}",
     "value-in-unlabelled-month": "Beløb i en månedskolonne uden måned",
