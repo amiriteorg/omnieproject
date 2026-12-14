@@ -62,11 +62,14 @@ export interface Plan {
 }
 
 /** A Budgetark's change orders (omnie_core::overview::ChangeOrders): the first 60 in the sheet's order, how many more,
- * and whether a revenue row holding an error wasn't read as a line, so one may be missing. */
+ * whether a revenue row holding an error wasn't read as a line, so one may be missing, and whether the lines add up. */
 export interface ChangeOrders {
   readonly items: readonly ChangeOrder[];
   readonly more: number;
   readonly rowsUnread: boolean;
+  /** Its revenue lines don't add up to Indtægter i alt (a subtotal read as one, a row not read); absent in a Plan from
+   * before it was checked. */
+  readonly unreconciled?: boolean;
 }
 
 /** One change order as the sheet has it: no date, and no signature but its label's words. */
@@ -74,7 +77,8 @@ export interface ChangeOrder {
   readonly label: string;
   /** The label's cell, "B5". */
   readonly cell: string;
-  /** False where the label says it isn't signed; true where it doesn't, as Solgt counts it (FIN-007). */
+  /** False where the label says it isn't signed; true where it doesn't, as Solgt counts it (FIN-007): not marked, which
+   * the register never shows as signed. */
   readonly signed: boolean;
   /** Revideret projekt, or where blank, Budget PROJEKT plus Budget reg. */
   readonly amount: SheetValue;

@@ -1,6 +1,6 @@
 import { desktopUi } from "@omnie/localization";
 import { describe, expect, it } from "vitest";
-import { type Entry, gather, inFilter, invoicedOf, invoicedText, needOf, totals } from "./change-orders.ts";
+import { type Entry, gather, inFilter, invoicedOf, invoicedText, needOf, readInFull, signedText, totals } from "./change-orders.ts";
 import { changeOrdersReport, reportCsv } from "./export.ts";
 import type { ChangeOrder, ChangeOrders, ProjectRow, SheetValue } from "./ipc.ts";
 
@@ -52,8 +52,8 @@ describe("invoicedOf: what the sheet's Indt. til dato says", () => {
   it("is unknown, with why, where the sheet doesn't say: a blank Indt. til dato is no 0", () => {
     expect(invoicedOf(order("Tillæg 1", "34000", null))).toEqual({ state: "unknown", why: "to-date-blank" });
     expect(invoicedOf(order("Tillæg 1", "34000", "ERR"))).toEqual({ state: "unknown", why: "to-date-unreadable" });
-    expect(invoicedOf(order("Tillæg 1", "ERR", "5000"))).toEqual({ state: "unknown", why: "amount-unknown" });
-    expect(invoicedOf(order("Tillæg 1", null, "5000"))).toEqual({ state: "unknown", why: "amount-unknown" });
+    expect(invoicedOf(order("Tillæg 1", "ERR", "5000"))).toEqual({ state: "unknown", why: "amount-unreadable" });
+    expect(invoicedOf(order("Tillæg 1", null, "5000"))).toEqual({ state: "unknown", why: "amount-blank" });
     expect(invoicedOf(order("Tillæg 1", "34000", "-5000"))).toEqual({ state: "unknown", why: "mismatch" });
     expect(invoicedOf(order("Tillæg 1", "0", "5000"))).toEqual({ state: "unknown", why: "mismatch" });
   });
@@ -125,27 +125,27 @@ describe("totals", () => {
         ),
       ]),
     );
-    expect(t.unsigned).toEqual({ count: 2, amount: { state: "known", amount: "0.3", source: "budgetark" } });
-    expect(t.notInvoiced).toEqual({ count: 2, amount: { state: "known", amount: "849.49", source: "budgetark" } });
-    expect(t.invoicedUnknown).toEqual({ count: 1, amount: { state: "known", amount: "500", source: "budgetark" } });
+    expect(t.unsigned).toEqual({ count: 2, amount: { state: "known", amount: "0.3" } });
+    expect(t.notInvoiced).toEqual({ count: 2, amount: { state: "known", amount: "849.49" } });
+    expect(t.invoicedUnknown).toEqual({ count: 1, amount: { state: "known", amount: "500" } });
   });
 
   it("is unknown where an amount can't be read, or where a sheet may hold more, never short", () => {
     const broken = totals(gather([row("1", orders(order("A (ikke underskrevet)", "ERR", "0", false), order("B", "5", "0")))]));
-    expect(broken.unsigned.amount).toEqual({ state: "missing", reason: "sheet-error" });
-    expect(broken.notInvoiced.amount).toEqual({ state: "known", amount: "5", source: "budgetark" });
+    expect(broken.unsigned.amount).toEqual({ state: "unknown", why: "amount-unreadable" });
+    expect(broken.notInvoiced.amount).toEqual({ state: "known", amount: "5" });
     const short = totals(gather([row("1", { items: [order("B", "5", "0")], more: 1, rowsUnread: false })]));
-    expect(short.notInvoiced).toEqual({ count: 1, amount: { state: "missing", reason: "incomplete" } });
+    expect(short.notInvoiced).toEqual({ count: 1, amount: { state: "unknown", why: "sheets-short" } });
     const unread = totals(gather([row("1", orders(order("B", "5", "0"))), row("2", { items: [], more: 0, rowsUnread: true })]));
-    expect(unread.notInvoiced.amount).toEqual({ state: "missing", reason: "incomplete" });
+    expect(unread.notInvoiced.amount).toEqual({ state: "unknown", why: "sheets-short" });
     const older = totals(gather([row("1", orders(order("B", "5", "0"))), row("2", undefined)]));
-    expect(older.notInvoiced.amount).toEqual({ state: "missing", reason: "incomplete" });
+    expect(older.notInvoiced.amount).toEqual({ state: "unknown", why: "sheets-short" });
   });
 
   it("counts nothing as 0 where there is nothing of the kind, the sheets read in full", () => {
     expect(totals(gather([row("1", orders())])).unsigned).toEqual({
       count: 0,
-      amount: { state: "known", amount: "0", source: "budgetark" },
+      amount: { state: "known", amount: "0" },
     });
   });
 });
@@ -199,7 +199,7 @@ describe("changeOrdersReport", () => {
       { kind: "text", text: "B5" },
       { kind: "amount", amount: "34000.5" },
       null,
-      { kind: "text", text: "Ja" },
+      { kind: "text", text: "Ikke markeret" },
       { kind: "text", text: "Nej" },
       { kind: "amount", amount: "0" },
       { kind: "text", text: "Ingen dato i arket" },
@@ -210,5 +210,71 @@ describe("changeOrdersReport", () => {
     const csv = reportCsv(report, "da");
     expect(csv).toContain(";34000,5;");
     expect(csv).toContain('"Kun de viste."');
+  });
+});
+
+// The review of #56: what the totals and the list say where the sheets don't say enough.
+describe("the review of #56", () => {
+  const known = (amount: string) => ({ state: "known", amount });
+  it("1. a sheet whose lines don't add up to Indtægter i alt leaves the totals unknown, and is said", () => {
+    const register = gather([
+      row("1", { items: [order("Tillæg 1", "10", "0"), order("Tillæg i alt", "30", "0")], more: 0, rowsUnread: false, unreconciled: true }),
+    ]);
+    expect(register.unreconciled.map((r) => r.number)).toEqual(["1"]);
+    expect(totals(register).notInvoiced).toEqual({ count: 2, amount: { state: "unknown", why: "sheets-short" } });
+    const empty = gather([row("2", { items: [], more: 0, rowsUnread: false, unreconciled: true })]);
+    expect(empty.none).toEqual([]);
+  });
+
+  it("2. a file that couldn't be read leaves the totals unknown; one that isn't a Budgetark doesn't", () => {
+    const rows = [row("1", orders(order("B", "5", "0"))), row("2", null, false)];
+    expect(totals(gather(rows, [{ code: "unreadable" }])).notInvoiced.amount).toEqual({ state: "unknown", why: "files-unread" });
+    expect(totals(gather(rows, [{ code: "duplicate-number" }])).notInvoiced.amount).toEqual({ state: "unknown", why: "files-unread" });
+    expect(totals(gather(rows, [{ code: "not-a-budgetark" }])).notInvoiced.amount).toEqual(known("5"));
+    expect(gather(rows, [{ code: "took-too-long" }, { code: "not-a-budgetark" }]).filesUnread).toBe(1);
+  });
+
+  it("3. a change order without the unsigned mark is shown as not marked, never as signed", () => {
+    const { entries } = gather([
+      row("1", orders(order("Tillæg 1 afventer underskrift", "5", "0"), order("Tillæg 2 (ikke underskrevet)", "5", "0", false))),
+    ]);
+    const byLabel = (l: string) => entries.find((e) => e.order.label.startsWith(l)) as Entry;
+    expect(signedText(da, byLabel("Tillæg 1"))).toBe("Ikke markeret");
+    expect(signedText(en, byLabel("Tillæg 1"))).toBe("Not marked");
+    expect(signedText(da, byLabel("Tillæg 2"))).toBe("Nej");
+    expect(changeOrdersReport(da, "da", entries, []).tables[0]?.rows.map((r) => r.cells[6])).toEqual([
+      { kind: "text", text: "Nej" },
+      { kind: "text", text: "Ikke markeret" },
+    ]);
+  });
+
+  it("5. an amount of 0 is nothing to invoice, not something not invoiced", () => {
+    expect(invoicedOf(order("Tillæg 1", "0", "0"))).toEqual({ state: "nothing" });
+    expect(invoicedOf(order("Tillæg 1", "0", null))).toEqual({ state: "nothing" });
+    const register = gather([row("1", orders(order("Tillæg 1", "0", "0"), order("Tillæg 2", "5", "0")))]);
+    expect(register.entries.filter((e) => inFilter("not-invoiced", e)).map((e) => e.order.label)).toEqual(["Tillæg 2"]);
+    expect(totals(register).notInvoiced).toEqual({ count: 1, amount: known("5") });
+    expect(invoicedText(da, "da", register.entries.find((e) => e.order.label === "Tillæg 1") as Entry)).toBe("Intet at fakturere");
+  });
+
+  it("6. a blank amount says so in its own words, never that the sheet must be fixed", () => {
+    expect(totals(gather([row("1", orders(order("A (ikke underskrevet)", null, "0", false)))])).unsigned.amount).toEqual({
+      state: "unknown",
+      why: "amount-blank",
+    });
+    expect(totals(gather([row("1", orders(order("A (ikke underskrevet)", "ERR", "0", false)))])).unsigned.amount).toEqual({
+      state: "unknown",
+      why: "amount-unreadable",
+    });
+    expect(invoicedOf(order("Tillæg 1", null, "5"))).toEqual({ state: "unknown", why: "amount-blank" });
+    expect(da.changeOrders.totalWhy["amount-blank"]).not.toContain("rettes");
+  });
+
+  it("7. the page says there are none only where every sheet was read in full", () => {
+    expect(readInFull(gather([row("1", orders())]))).toBe(true);
+    expect(readInFull(gather([row("1", { items: [], more: 0, rowsUnread: true })]))).toBe(false);
+    expect(readInFull(gather([row("1", undefined)]))).toBe(false);
+    expect(readInFull(gather([row("1", orders())], [{ code: "unreadable" }]))).toBe(false);
+    expect(readInFull(gather([row("1", orders())], [{ code: "not-a-budgetark" }]))).toBe(true);
   });
 });

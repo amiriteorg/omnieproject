@@ -520,6 +520,29 @@ async function child(url, fixtures) {
       ordersFoot.includes(`${withNone} projekter har ingen tillæg i Budgetarket`),
     `${ordersListed.join(" // ")} || ${ordersFoot}`,
   );
+  // The web build has no Bemanding, so the places after it count one less: Tillæg ⌘4, Kilder ⌘5, and the key goes there.
+  const keysOf = async (name) =>
+    page
+      .locator(".places")
+      .getByRole("button", { name: new RegExp(`^${name}`) })
+      .getAttribute("aria-keyshortcuts");
+  const [ordersKey, sourcesKey] = [await keysOf("Tillæg"), await keysOf("Kilder")];
+  await toList(page);
+  await page.getByText("3 projekter").first().waitFor({ timeout: 15_000 });
+  if (ordersKey) await page.keyboard.press(ordersKey);
+  const reached = await page
+    .getByRole("heading", { name: "Tillæg", level: 1 })
+    .waitFor({ timeout: 5000 })
+    .then(() => true)
+    .catch(() => false);
+  check(
+    "in the web build Tillæg is the fourth place and Kilder the fifth, and Tillæg's key goes there",
+    /\+4$/.test(ordersKey ?? "") &&
+      /\+5$/.test(sourcesKey ?? "") &&
+      (await page.locator(".places button", { hasText: "Bemanding" }).count()) === 0 &&
+      reached,
+    `${ordersKey} ${sourcesKey}`,
+  );
   await toList(page);
   await page.getByText("3 projekter").first().waitFor({ timeout: 15_000 });
 

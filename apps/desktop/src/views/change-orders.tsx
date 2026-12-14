@@ -5,13 +5,23 @@ import { FilterTabs } from "../components/filter-tabs.tsx";
 import { EMPTY, PAGE_BODY, PageHead } from "../components/page.tsx";
 import { KpiStrip, PANEL_FOOT, Panel } from "../components/panel.tsx";
 import { ExportButton, Kpi, Money } from "../components.tsx";
-import { type Filter, gather, inFilter, invoicedText, type Register, type Total, totals } from "../lib/change-orders.ts";
+import {
+  type Filter,
+  gather,
+  inFilter,
+  invoicedText,
+  type Register,
+  readInFull,
+  signedText,
+  type Total,
+  totals,
+} from "../lib/change-orders.ts";
 import type { SheetValue } from "../lib/ipc.ts";
 import { cn } from "../lib/utils.ts";
 import { Note } from "./to-fix.tsx";
 
-// Tillæg: every change order the Budgetarks hold, across the projects, what needs attention first: the unsigned ones,
-// then the signed ones not invoiced in full (lib/change-orders.ts). A project's name opens its page. Read from the
+// Tillæg: every change order the Budgetarks hold, across the projects, what needs attention first: the ones marked
+// unsigned, then the others not invoiced in full (lib/change-orders.ts). A project's name opens its page. Read from the
 // sheets only; nothing is written or sent anywhere.
 
 /** A table head: Ink 3, 12.5px, the lines between heads drawn as the list's are. */
@@ -51,15 +61,33 @@ export function registerNotes(t: DesktopUi, register: Register, files: number): 
       fill(count === 1 ? t.changeOrders.moreOne : t.changeOrders.more, { project: name(row), count }),
     ),
     ...register.rowsUnread.map((row) => fill(t.changeOrders.rowsUnread, { project: name(row) })),
+    ...register.unreconciled.map((row) => fill(t.changeOrders.unreconciled, { project: name(row) })),
     ...(files === 0 ? [] : [files === 1 ? t.toFix.filesOne : fill(t.toFix.files, { count: files })]),
     t.changeOrders.note,
   ];
 }
 
 function Figures({ t, lang, total }: { t: DesktopUi; lang: Lang; total: ReturnType<typeof totals> }) {
-  const kpi = (label: string, figure: Total, notes: readonly string[]) => (
-    <Kpi t={t} lang={lang} label={label} figure={figure.amount} notes={[counted(t, figure.count), ...notes]} />
-  );
+  // A total not known says why in the register's own words, with how many it would count.
+  const kpi = (label: string, figure: Total, notes: readonly string[]) =>
+    figure.amount.state === "known" ? (
+      <Kpi
+        t={t}
+        lang={lang}
+        label={label}
+        figure={{ state: "known", amount: figure.amount.amount, source: "budgetark" }}
+        notes={[counted(t, figure.count), ...notes]}
+      />
+    ) : (
+      <Kpi
+        t={t}
+        lang={lang}
+        label={label}
+        figure={{ state: "missing", reason: "incomplete" }}
+        notes={[]}
+        missingWhy={`${counted(t, figure.count)} · ${t.changeOrders.totalWhy[figure.amount.why]}`}
+      />
+    );
   return (
     <KpiStrip label={t.changeOrders.figures} className="grid-cols-3 @max-[900px]/work:grid-cols-1">
       {kpi(t.changeOrders.unsignedTotal, total.unsigned, [])}
@@ -84,7 +112,8 @@ export function ChangeOrdersView({
   toSources: () => void;
 }) {
   const projects = loaded.data?.projects;
-  const register = useMemo(() => gather(projects ?? []), [projects]);
+  const problems = loaded.data?.files.problems;
+  const register = useMemo(() => gather(projects ?? [], problems ?? []), [projects, problems]);
   const total = useMemo(() => totals(register), [register]);
   const files = loaded.data?.files.problems.length ?? 0;
   const notes = registerNotes(t, register, files);
@@ -147,7 +176,10 @@ export function ChangeOrdersView({
           }
         />
         {!loaded.data ? null : all === 0 ? (
-          <p className={EMPTY}>{anySheet ? t.changeOrders.nothing : t.toFix.noSheets}</p>
+          // None is said only where every sheet was read, and in full; otherwise the notes say what couldn't be.
+          <p className={EMPTY}>
+            {readInFull(register) ? (anySheet ? t.changeOrders.nothing : t.toFix.noSheets) : t.changeOrders.nothingRead}
+          </p>
         ) : (
           <>
             <Figures t={t} lang={lang} total={total} />
@@ -219,7 +251,7 @@ export function ChangeOrdersView({
                           )}
                         </td>
                         <td className={cn(CELL, "change-signed", e.order.signed ? undefined : "font-medium text-ink")}>
-                          {e.order.signed ? t.changeOrders.yes : t.changeOrders.no}
+                          {signedText(t, e)}
                         </td>
                         <td className={cn(CELL, "change-invoiced", e.invoiced.state === "unknown" ? "text-ink-3" : undefined)}>
                           {invoicedText(t, lang, e)}

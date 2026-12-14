@@ -86,6 +86,11 @@ pub struct ChangeOrders {
     /// A row of the revenue section holds an error the import didn't read as a line: a change order may be missing
     /// from `items`, so what they add up to is unknown, never short.
     pub rows_unread: bool,
+    /// The revenue section's lines don't add up to Indtægter i alt, in Budget PROJEKT (as Solgt checks it) or in the
+    /// amounts `items` gives (Revideret projekt, or Budget PROJEKT plus Budget reg. where it is blank): a subtotal read as
+    /// a change order, or a row the import didn't read. What they add up to is unknown, never too much or short.
+    #[serde(default)]
+    pub unreconciled: bool,
 }
 
 /// One change order, as the sheet has it. The sheet holds no date for one, and no signature but the words of its

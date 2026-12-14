@@ -86,6 +86,7 @@ fn plan(number: &str, name: &str) -> Plan {
             }],
             more: 0,
             rows_unread: false,
+            unreconciled: false,
         }),
     }
 }
@@ -210,6 +211,16 @@ fn a_provider_on_this_machine_needs_no_consent_but_gets_no_economic_data_until_d
     // model on this machine sees what was read from e-conomic.
     for value in ECONOMIC {
         assert!(!outgoing.body().contains(value), "{value} went to a model");
+    }
+    // Nor the register of change orders (Tillæg): the person's own, never sent, to a model here either.
+    let preview = serde_json::to_string(&outgoing).unwrap();
+    for text in [outgoing.body(), preview.as_str()] {
+        for value in ["Fortroligt tilvalg", "16180", "2718"] {
+            assert!(
+                !text.contains(value),
+                "a change order went to a model on this machine: {value}"
+            );
+        }
     }
     assert!(outgoing.context().economic.is_some());
     assert_eq!(

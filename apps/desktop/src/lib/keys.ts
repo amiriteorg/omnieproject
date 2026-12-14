@@ -1,7 +1,8 @@
 // The app's keys, as one pure decision, so it can be tested: with ⌘ on a Mac (where Ctrl has a text field's own
 // meanings, Ctrl K deleting to the end of a line) and Ctrl elsewhere; never with Shift or Alt (AltGr is Ctrl+Alt);
-// held down, once. ⌘K: Gå til. ⌘1–⌘5: the places in the sidebar's order, by the key's place on the keyboard
-// (number row or keypad), so on any layout. ⌘F: find. ⌘, Indstillinger, as a Mac app's settings always are.
+// held down, once. ⌘K: Gå til. ⌘1–⌘6 (⌘1–⌘5 in the web build): the places in the sidebar's order, by the key's place
+// on the keyboard (number row or keypad), so on any layout. ⌘F: find. ⌘, Indstillinger, as a Mac app's settings always
+// are.
 
 export type KeyAction =
   | { readonly kind: "goto" }

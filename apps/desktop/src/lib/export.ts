@@ -1,5 +1,5 @@
 import { type DesktopUi, fill, formatMoney, formatMonth, type Lang, TIME_ZONE } from "@omnie/localization";
-import { type Entry, invoicedText } from "./change-orders.ts";
+import { type Entry, invoicedText, signedText } from "./change-orders.ts";
 import { columnsOf } from "./finances.ts";
 import type { CostFigures, CostLine, Figure, Finances, MonthFigures, ProjectRow, SheetValue, UnplacedEdit } from "./ipc.ts";
 import { type EconomicInvoiced, paymentStatus, type Reconciliation, reconcileInvoiced, sheetInvoiced, toOreText } from "./payment-plan.ts";
@@ -738,7 +738,7 @@ export function toFixReport(t: DesktopUi, sheets: readonly SheetFixes[], notes: 
 }
 
 /** Tillæg as shown: a row per change order, in the page's order, with its project, its words and cell, its amount (empty
- * with why where the sheet has none, never 0), signed or not, invoiced in words and its Indt. til dato, and its date
+ * with why where the sheet has none, never 0), marked unsigned or not marked, invoiced in words and its Indt. til dato, and its date
  * (the sheet has none); then what the page says under them. */
 export function changeOrdersReport(t: DesktopUi, lang: Lang, entries: readonly Entry[], notes: readonly string[]): Report {
   const rows = entries.map((e) =>
@@ -749,7 +749,7 @@ export function changeOrdersReport(t: DesktopUi, lang: Lang, entries: readonly E
       text(e.order.cell),
       e.order.amount.state === "amount" ? amount(e.order.amount.amount) : null,
       e.order.amount.state === "amount" ? null : text(t.changeOrders.amountWhy[e.order.amount.state]),
-      text(e.order.signed ? t.changeOrders.yes : t.changeOrders.no),
+      text(signedText(t, e)),
       text(invoicedText(t, lang, e)),
       e.order.toDate.state === "amount" ? amount(e.order.toDate.amount) : null,
       text(t.changeOrders.noDate),

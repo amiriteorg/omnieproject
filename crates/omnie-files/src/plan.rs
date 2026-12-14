@@ -212,7 +212,39 @@ fn change_orders(project: &BudgetarkProject) -> ChangeOrders {
         more: all.len().saturating_sub(CHANGE_ORDERS_SHOWN),
         items: all.into_iter().take(CHANGE_ORDERS_SHOWN).collect(),
         rows_unread,
+        unreconciled: revenue_mismatch(project).is_some() || shown_mismatch(&bad, project),
     }
+}
+
+/// Whether the amounts the register shows, the contract's and each change order's ([`revised_value`]), don't add up to
+/// Indtægter i alt's own, beyond the rounding [`project_mismatch`] allows. A blank revised cell that [`revised_value`]
+/// reads as Budget PROJEKT plus Budget reg. while the sheet's total counts it as nothing differs too: the register would
+/// show what the sheet doesn't count. A cell that isn't an amount checks nothing here: that line's amount is unknown, and
+/// so are the totals that rest on it.
+fn shown_mismatch(bad: &BadCells, project: &BudgetarkProject) -> bool {
+    let lines: Vec<&Line> = std::iter::once(&project.contract)
+        .chain(project.changes.iter().map(|c| &c.line))
+        .collect();
+    let (Some(total), Some(sum)) = (
+        revised_value(bad, project, &project.revenue_total).amount(),
+        lines
+            .iter()
+            .try_fold(SheetValue::Blank, |sum, l| match revised_value(bad, project, l) {
+                v @ (SheetValue::Amount { .. } | SheetValue::Blank) => Some(sum.plus(v)),
+                _ => None,
+            })
+            .and_then(SheetValue::amount),
+    ) else {
+        return false;
+    };
+    let Ok(gap) = sum.checked_sub(total) else { return true };
+    let gap = if gap.is_negative() {
+        gap.checked_neg().unwrap_or(gap)
+    } else {
+        gap
+    };
+    let ore = lines.len().div_ceil(2) + 1;
+    Amount::parse(&format!("{}.{:02}", ore / 100, ore % 100)).is_ok_and(|limit| gap > limit)
 }
 
 /// The cost budget as Budget PROJEKT holds it: its categories added up, as the web app adds them, on the same basis
@@ -982,7 +1014,8 @@ mod tests {
         for (i, row) in rows.into_iter().enumerate() {
             sheet.rows.insert(4 + i, row);
         }
-        sheet.rows[8] = vec![None, t("Indtægter i alt"), n("1049"), n("1141"), n("536")];
+        // Revideret projekt's total counts Tillæg 2's blank as its Budget PROJEKT, as the register shows it.
+        sheet.rows[8] = vec![None, t("Indtægter i alt"), n("1049"), n("1151"), n("536")];
         let project = parse_budgetark(&sheet, &ParseOptions::default()).unwrap();
         assert_eq!(
             project.changes.len(),
@@ -1006,7 +1039,10 @@ mod tests {
                 ("Tilvalg 1 Ekstra lys", "B8", true, v("5"), SheetValue::Blank),
             ]
         );
-        assert_eq!((changes.more, changes.rows_unread), (0, false));
+        assert_eq!(
+            (changes.more, changes.rows_unread, changes.unreconciled),
+            (0, false, false)
+        );
     }
 
     // A cell holding an error is unknown, never 0; and an error in a revenue row the import didn't read as a line
@@ -1035,6 +1071,117 @@ mod tests {
         let changes = to_plan("x.xlsx", &project).change_orders.unwrap();
         assert!(changes.items.is_empty());
         assert!(changes.rows_unread, "the list may be short, and says so");
+    }
+
+    // The review of #56: lines that don't add up to Indtægter i alt can't be listed as the change orders. A subtotal read as
+    // a change counts twice; a row without a label isn't read at all. Either leaves what they add up to unknown, never
+    // too much or short. Checked in Budget PROJEKT (as Solgt is) and in the amounts the register shows (Revideret projekt,
+    // or Budget PROJEKT plus Budget reg. where that is blank), each against the total's own.
+    #[test]
+    fn a_subtotal_read_as_a_change_order_leaves_them_unreconciled() {
+        let mut sheet = sheet();
+        let rows = [
+            vec![None, t("Tillæg 1"), n("10"), n("10"), None],
+            vec![None, t("Tillæg 2"), n("20"), n("20"), None],
+            vec![None, t("Tillæg i alt"), n("30"), n("30"), None],
+        ];
+        for (i, row) in rows.into_iter().enumerate() {
+            sheet.rows.insert(4 + i, row);
+        }
+        sheet.rows[7] = vec![None, t("Indtægter i alt"), n("1030"), n("1130"), n("500")];
+        let project = parse_budgetark(&sheet, &ParseOptions::default()).unwrap();
+        assert_eq!(
+            project.changes.len(),
+            3,
+            "the premise: the subtotal is read as a change"
+        );
+        let changes = to_plan("x.xlsx", &project).change_orders.unwrap();
+        assert!(changes.unreconciled, "60 listed against the sheet's 30");
+    }
+
+    #[test]
+    fn a_revenue_row_without_a_label_leaves_them_unreconciled() {
+        let mut sheet = sheet();
+        sheet.rows.insert(4, vec![None, t("Tillæg 1"), n("10"), n("10"), None]);
+        sheet.rows.insert(5, vec![None, None, n("40"), n("40"), None]);
+        sheet.rows[6] = vec![None, t("Indtægter i alt"), n("1050"), n("1150"), n("500")];
+        let project = parse_budgetark(&sheet, &ParseOptions::default()).unwrap();
+        assert_eq!(
+            project.changes.len(),
+            1,
+            "the premise: the row without a label isn't read"
+        );
+        let changes = to_plan("x.xlsx", &project).change_orders.unwrap();
+        assert!(changes.unreconciled, "10 listed against the sheet's 50");
+    }
+
+    // Budget PROJEKT adds up, but the amounts the register shows don't: Revideret projekt, and a blank one there that the
+    // register reads as Budget PROJEKT while the sheet's own total counts it as nothing.
+    #[test]
+    fn the_amounts_shown_not_adding_up_leaves_them_unreconciled() {
+        let mut sheet = sheet();
+        sheet.rows.insert(4, vec![None, t("Tillæg 1"), n("10"), n("15"), None]);
+        sheet.rows[5] = vec![None, t("Indtægter i alt"), n("1010"), n("1110"), n("500")];
+        let project = parse_budgetark(&sheet, &ParseOptions::default()).unwrap();
+        let plan = to_plan("x.xlsx", &project);
+        assert!(plan.problems.is_empty(), "the premise: Budget PROJEKT adds up");
+        assert!(
+            plan.change_orders.unwrap().unreconciled,
+            "Revideret projekt: 1115 against 1110"
+        );
+
+        let mut sheet = super::tests::sheet();
+        sheet.rows.insert(4, vec![None, t("Tillæg 1"), n("10"), None, None]);
+        sheet.rows[5] = vec![None, t("Indtægter i alt"), n("1010"), n("1100"), n("500")];
+        let project = parse_budgetark(&sheet, &ParseOptions::default()).unwrap();
+        assert!(
+            to_plan("x.xlsx", &project).change_orders.unwrap().unreconciled,
+            "10 shown for it, the sheet's total counts nothing"
+        );
+    }
+
+    #[test]
+    fn lines_that_add_up_in_both_are_reconciled() {
+        let mut sheet = sheet();
+        sheet.rows.insert(4, vec![None, t("Tillæg 1"), n("10"), n("15"), None]);
+        sheet.rows.insert(5, vec![None, t("Tillæg 2"), n("5"), None, None]);
+        sheet.rows[6] = vec![None, t("Indtægter i alt"), n("1015"), n("1120"), n("500")];
+        let project = parse_budgetark(&sheet, &ParseOptions::default()).unwrap();
+        let plan = to_plan("x.xlsx", &project);
+        assert!(plan.problems.is_empty());
+        assert!(!plan.change_orders.unwrap().unreconciled, "1100 + 15 + 5 is 1120");
+    }
+
+    // The Plan too large: the change orders by name go before the problems, and how many there were stays.
+    #[test]
+    fn fit_drops_the_change_orders_by_name_and_keeps_their_count() {
+        let mut sheet = sheet();
+        for i in 0..CHANGE_ORDERS_SHOWN + 3 {
+            sheet
+                .rows
+                .insert(4 + i, vec![None, t(&format!("Tilvalg {i}")), n("1"), n("1"), None]);
+        }
+        let total = 4 + CHANGE_ORDERS_SHOWN + 3;
+        sheet.rows[total] = vec![None, t("Indtægter i alt"), n("1063"), n("1163"), n("500")];
+        let project = parse_budgetark(&sheet, &ParseOptions::default()).unwrap();
+        let plan = to_plan("x.xlsx", &project);
+        let mut without = plan.clone();
+        if let Some(c) = without.change_orders.as_mut() {
+            c.more = c.items.len();
+            c.items.clear();
+        }
+        without.finances = Finances {
+            left_out: true,
+            ..Finances::default()
+        };
+        let max = serde_json::to_vec(&without).unwrap().len();
+        let fitted = fit(plan, max);
+        let changes = fitted.change_orders.unwrap();
+        assert_eq!((changes.items.len(), changes.more), (0, CHANGE_ORDERS_SHOWN + 3));
+        assert_eq!(
+            fitted.problems, without.problems,
+            "the problems stay while the Plan fits without the names"
+        );
     }
 
     // The first 60 by name; how many more, of all of them.

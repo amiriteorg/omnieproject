@@ -44,6 +44,11 @@ async function page(data, { width = 1280, lang = "da" } = {}) {
   await pg.locator("h1").first().waitFor();
   return pg;
 }
+// The commands the page may send, each by its exact name: the reads the list and the shell make, and the two saves of an
+// export the person chose. Anything else, a write above all, fails the read-only check.
+const READS = new Set(["portfolio", "settings", "ai_settings", "phases", "closes", "commitments", "budget_edits", "crew", "update_check"]);
+const SAVES = new Set(["save_workbook", "save_export"]);
+const readOnly = (asked) => asked.every((c) => READS.has(c) || SAVES.has(c));
 const place = (pg, name = "Tillæg") => pg.locator(".places").getByRole("button", { name: new RegExp(`^${name}`) });
 const rows = (pg) => pg.locator("table.change-order-table tbody tr").allInnerTexts();
 
@@ -63,15 +68,15 @@ const rows = (pg) => pg.locator("table.change-order-table tbody tr").allInnerTex
   const subtitle = flat(await pg.locator(".view-title .subtitle").innerText());
   check(
     "the head says how many, in how many projects, and what needs attention",
-    subtitle === "6 tillæg i 4 projekter · 1 ikke underskrevet · 2 underskrevet, ikke faktureret",
+    subtitle === "6 tillæg i 4 projekter · 1 ikke underskrevet · 2 ikke markeret, ikke faktureret",
     subtitle,
   );
   const kpis = flat(await pg.locator(".kpis").innerText());
   check(
     "the totals: unsigned, signed not invoiced (what is left of them), and invoicing not known, exact",
     kpis.includes("Ikke underskrevet | 9.800,00 kr. | 1 tillæg") &&
-      kpis.includes("Underskrevet, ikke faktureret | 40.900,50 kr. | 2 tillæg | Det, der mangler at blive faktureret af dem") &&
-      kpis.includes("Underskrevet, faktureret ukendt | 18.900,00 kr. | 1 tillæg"),
+      kpis.includes("Ikke markeret, ikke faktureret | 40.900,50 kr. | 2 tillæg | Det, der mangler at blive faktureret af dem") &&
+      kpis.includes("Ikke markeret, faktureret ukendt | 18.900,00 kr. | 1 tillæg"),
     kpis,
   );
   const list = (await rows(pg)).map(flat);
@@ -80,13 +85,15 @@ const rows = (pg) => pg.locator("table.change-order-table tbody tr").allInnerTex
     list.length === 6 &&
       list[0] ===
         "036 Strandvejen 12 | Aftaleseddel Nr. 02 Flytning af nedløb (ikke underskrevet) | celle B6 | 9.800,00 kr. | Nej | Nej | Ingen dato i arket" &&
-      list[1].startsWith("038 Østerbrogade 88 | Tilvalg 1 Ekstra lysninger | celle B5 | 12.400,50 kr. | Ja | Nej") &&
+      list[1].startsWith("038 Østerbrogade 88 | Tilvalg 1 Ekstra lysninger | celle B5 | 12.400,50 kr. | Ikke markeret | Nej") &&
       list[2].includes("Tillægsaftale nr. 2 Miljøsanering") &&
       list[2].includes("Delvis: 10.000,00 kr. af 38.500,00 kr.") &&
       list[3].includes("Ukendt: arket har intet i Indt. til dato for det") &&
       list[4].startsWith("036 Strandvejen 12 | Tillægsaftale nr. 1 Ekstra gelænder") &&
       list[5].includes("−64.000,00 kr.") &&
-      list[5].includes("| Ja | Ja |"),
+      list[5].includes("| Ikke markeret | Ja |") &&
+      // Never "Ja" for signed: the sheet marks only what isn't signed (the review of #56).
+      list.every((r) => !r.includes("kr. | Ja |")),
     list.join(" // "),
   );
   check(
@@ -187,14 +194,11 @@ const rows = (pg) => pg.locator("table.change-order-table tbody tr").allInnerTex
   await pg.getByRole("heading", { name: "Tillæg", level: 1 }).waitFor();
   // Nothing is written or sent: the page asked only for what the list reads, and to save the person's own exports.
   const asked = [...new Set(await pg.evaluate(() => window.__asked))].sort();
+  check("read-only: nothing asked of the backend but the list's reads and the saves the person chose", readOnly(asked), asked.join(", "));
+  // The check itself refuses a write, whatever its name begins with (the review of #56).
   check(
-    "read-only: nothing asked of the backend but the list's reads and the saves the person chose",
-    asked.every(
-      (c) =>
-        ["portfolio", "settings", "ai_settings", "save_workbook", "save_export"].includes(c) ||
-        /^(phases|closes|commitments|budget_edits|crew|update_check|economic_project)/.test(c),
-    ),
-    asked.join(", "),
+    "the read-only check refuses every write",
+    ["closes_save", "closes_key_create", "commitments_save", "crew_save", "budget_edits_save", "phase_set"].every((c) => !readOnly([c])),
   );
   await pg.close();
 }
@@ -208,7 +212,8 @@ const rows = (pg) => pg.locator("table.change-order-table tbody tr").allInnerTex
   const foot = flat(await pg.locator(".view-body > .finance-foot").innerText());
   check(
     "in English too",
-    subtitle === "6 change orders in 4 projects · 1 not signed · 2 signed, not invoiced" &&
+    subtitle === "6 change orders in 4 projects · 1 not signed · 2 not marked, not invoiced" &&
+      flat((await rows(pg))[1] ?? "").includes("| Not marked | No |") &&
       first.includes("DKK 9,800.00 | No | No | No date in the sheet") &&
       foot.includes("2 projects have no change orders in their Budgetark: 044 Nørre Allé 7, 045 Vesterbrogade 21."),
     `${subtitle} // ${first} // ${foot}`,
@@ -235,8 +240,8 @@ const rows = (pg) => pg.locator("table.change-order-table tbody tr").allInnerTex
   );
   const kpis = flat(await pg.locator(".kpis").innerText());
   check(
-    "totals that can't be whole are unknown, with why",
-    !kpis.includes("kr.") && kpis.includes("Et tal, det regnes ud fra, mangler"),
+    "totals that can't be whole are unknown, with why in words",
+    !kpis.includes("kr.") && kpis.includes("2 tillæg · Et ark kan have flere tillæg, end listen viser. Se noterne under listen"),
     kpis,
   );
   const foot = flat(await pg.locator(".view-body > .finance-foot").innerText());
@@ -261,6 +266,52 @@ const rows = (pg) => pg.locator("table.change-order-table tbody tr").allInnerTex
   check(
     "no change orders at all: said in words, no totals and no table",
     body.includes("Ingen tillæg i Budgetarkene.") && (await pg.locator(".kpis").count()) === 0 && (await pg.locator("table").count()) === 0,
+    body,
+  );
+  await pg.close();
+}
+{
+  // The review of #56: a file that couldn't be read, a sheet whose lines don't add up, and an amount of 0.
+  const v = structuredClone(p);
+  v.files = { read: 6, problems: [...p.files.problems, { file: "Låst kalkule.xlsx", code: "unreadable" }] };
+  const by = (n) => v.projects.find((r) => r.number === n).plan;
+  by("041").changeOrders.unreconciled = true;
+  by("038").changeOrders.items[0].amount = { state: "amount", amount: "0" };
+  const pg = await page(v);
+  await place(pg).click();
+  await pg.getByRole("heading", { name: "Tillæg", level: 1 }).waitFor();
+  const kpis = flat(await pg.locator(".kpis").innerText());
+  check(
+    "a file that couldn't be read leaves the totals unknown, said in words",
+    !kpis.includes("kr.") && kpis.includes("Et Budgetark kunne ikke læses, så dets tillæg mangler. Se Kilder"),
+    kpis,
+  );
+  const foot = flat(await pg.locator(".view-body > .finance-foot").innerText());
+  check(
+    "a sheet whose lines don't add up to Indtægter i alt is said",
+    foot.includes("041 Frederiksberg Allé 3, bagbygning: linjerne under Indtægter giver ikke arkets Indtægter i alt"),
+    foot,
+  );
+  const zero = flat((await rows(pg)).find((r) => r.includes("Tilvalg 1 Ekstra lysninger")) ?? "");
+  check("an amount of 0 is nothing to invoice, and not among what isn't invoiced", zero.includes("| Intet at fakturere |"), zero);
+  const tabs = flat(await pg.locator(".change-order-list .tabs").innerText());
+  check("so Ikke faktureret counts one", tabs.includes("Ikke faktureret | 1"), tabs);
+  await pg.close();
+}
+{
+  // None listed, but a sheet not read in full: the page never says there are none (the review of #56).
+  const v = structuredClone(p);
+  for (const r of v.projects) if (r.plan) r.plan.changeOrders = { items: [], more: 0, rowsUnread: false };
+  v.projects.find((r) => r.number === "039").plan.changeOrders.rowsUnread = true;
+  const pg = await page(v);
+  await place(pg).click();
+  await pg.getByRole("heading", { name: "Tillæg", level: 1 }).waitFor();
+  const body = flat(await pg.locator(".view-body").innerText());
+  check(
+    "none listed with a sheet not read in full: says it of the sheets read in full only, and the notes say which",
+    !body.includes("Ingen tillæg i Budgetarkene.") &&
+      body.includes("Ingen tillæg i de Budgetark, der kunne læses helt.") &&
+      body.includes("039 Amagerbrogade 140: en linje under Indtægter kan ikke læses"),
     body,
   );
   await pg.close();
