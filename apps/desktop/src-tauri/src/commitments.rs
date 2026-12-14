@@ -13,24 +13,21 @@ use omnie_local::commitments::*;
 use tauri::State;
 
 use crate::AppState;
+use crate::record_file::read_bounded;
 use crate::settings::write_private;
 
 pub(crate) fn commitments_path(settings_path: &Path) -> PathBuf {
     settings_path.with_file_name(FILE)
 }
 
-/// The saved commitments; none (revision 0) when there is no file yet. A file larger than the limit is never read.
+/// The saved commitments; none (revision 0) when there is no file yet. A file larger than the limit is never read,
+/// nor anything but a regular file (`read_bounded`).
 pub(crate) fn load(path: &Path) -> Result<Commitments, CommitmentsError> {
-    let size = match fs::metadata(path) {
-        Ok(meta) => meta.len(),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Commitments::default()),
-        Err(_) => return Err(CommitmentsError::Unreadable),
-    };
-    if size > MAX_BYTES {
-        return Err(CommitmentsError::Unreadable);
+    match read_bounded(path, MAX_BYTES) {
+        Ok(Some(text)) => parse(&text),
+        Ok(None) => Ok(Commitments::default()),
+        Err(_) => Err(CommitmentsError::Unreadable),
     }
-    let text = fs::read_to_string(path).map_err(|_| CommitmentsError::Unreadable)?;
-    parse(&text)
 }
 
 /// Writes the commitments in place of the file before, whole or not at all.
@@ -303,5 +300,17 @@ mod tests {
                 assert!(!lower.contains(word), "{} names {word}", path.display());
             }
         }
+    }
+
+    /// The review of #63: a FIFO in the file's place is refused at once as unreadable, never waited on (`read_bounded`).
+    #[cfg(unix)]
+    #[test]
+    fn a_fifo_in_the_files_place_is_refused_never_waited_on() {
+        use crate::record_file::tests::{fifo, within};
+        let path = scratch("fifo");
+        fifo(&path);
+        let at = path.clone();
+        assert_eq!(within(move || load(&at)), Err(CommitmentsError::Unreadable));
+        fs::remove_dir_all(path.parent().unwrap()).unwrap();
     }
 }

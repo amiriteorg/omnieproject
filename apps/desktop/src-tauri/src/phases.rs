@@ -13,6 +13,7 @@ use omnie_local::phases::*;
 use tauri::State;
 
 use crate::AppState;
+use crate::record_file::read_bounded;
 use crate::settings::write_private;
 
 pub(crate) fn phases_path(settings_path: &Path) -> PathBuf {
@@ -20,18 +21,14 @@ pub(crate) fn phases_path(settings_path: &Path) -> PathBuf {
 }
 
 /// The saved phases; none when there is no file yet. A file that can't be read is an error, never none: it may hold
-/// what the person set. A file larger than the limit is never read.
+/// what the person set. A file larger than the limit is never read,
+/// nor anything but a regular file (`read_bounded`).
 pub(crate) fn load(path: &Path) -> Result<Phases, PhasesError> {
-    let size = match fs::metadata(path) {
-        Ok(meta) => meta.len(),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Phases::default()),
-        Err(_) => return Err(PhasesError::Unreadable),
-    };
-    if size > MAX_BYTES {
-        return Err(PhasesError::Unreadable);
+    match read_bounded(path, MAX_BYTES) {
+        Ok(Some(text)) => parse(&text),
+        Ok(None) => Ok(Phases::default()),
+        Err(_) => Err(PhasesError::Unreadable),
     }
-    let text = fs::read_to_string(path).map_err(|_| PhasesError::Unreadable)?;
-    parse(&text)
 }
 
 /// Saves the phases in place of those before, whole or not at all: written beside it, then renamed over it.
@@ -424,5 +421,17 @@ mod tests {
                 assert!(!lower.contains(word), "{} names {word}", path.display());
             }
         }
+    }
+
+    /// The review of #63: a FIFO in the file's place is refused at once as unreadable, never waited on (`read_bounded`).
+    #[cfg(unix)]
+    #[test]
+    fn a_fifo_in_the_files_place_is_refused_never_waited_on() {
+        use crate::record_file::tests::{fifo, within};
+        let path = scratch("fifo");
+        fifo(&path);
+        let at = path.clone();
+        assert_eq!(within(move || load(&at)), Err(PhasesError::Unreadable));
+        fs::remove_dir_all(path.parent().unwrap()).unwrap();
     }
 }

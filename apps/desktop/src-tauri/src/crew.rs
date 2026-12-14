@@ -12,24 +12,21 @@ use omnie_local::crew::*;
 use tauri::State;
 
 use crate::AppState;
+use crate::record_file::read_bounded;
 use crate::settings::write_private;
 
 pub(crate) fn crew_path(settings_path: &Path) -> PathBuf {
     settings_path.with_file_name(FILE)
 }
 
-/// The saved plan; an empty one when there is no file yet. A file larger than the limit is never read.
+/// The saved plan; an empty one when there is no file yet. A file larger than the limit is never read,
+/// nor anything but a regular file (`read_bounded`).
 pub(crate) fn load(path: &Path) -> Result<CrewPlan, CrewError> {
-    let size = match fs::metadata(path) {
-        Ok(meta) => meta.len(),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(CrewPlan::default()),
-        Err(_) => return Err(CrewError::Unreadable),
-    };
-    if size > MAX_BYTES {
-        return Err(CrewError::Unreadable);
+    match read_bounded(path, MAX_BYTES) {
+        Ok(Some(text)) => parse(&text),
+        Ok(None) => Ok(CrewPlan::default()),
+        Err(_) => Err(CrewError::Unreadable),
     }
-    let text = fs::read_to_string(path).map_err(|_| CrewError::Unreadable)?;
-    parse(&text)
 }
 
 /// Saves the plan in place of the one before, whole or not at all.
@@ -295,5 +292,17 @@ mod tests {
                 assert!(!lower.contains(word), "{} names {word}", path.display());
             }
         }
+    }
+
+    /// The review of #63: a FIFO in the file's place is refused at once as unreadable, never waited on (`read_bounded`).
+    #[cfg(unix)]
+    #[test]
+    fn a_fifo_in_the_files_place_is_refused_never_waited_on() {
+        use crate::record_file::tests::{fifo, within};
+        let path = scratch("fifo");
+        fifo(&path);
+        let at = path.clone();
+        assert_eq!(within(move || load(&at)), Err(CrewError::Unreadable));
+        fs::remove_dir_all(path.parent().unwrap()).unwrap();
     }
 }
