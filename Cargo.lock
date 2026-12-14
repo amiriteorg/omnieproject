@@ -2579,6 +2579,7 @@ name = "omnie-connect"
 version = "0.18.0"
 dependencies = [
  "omnie-core",
+ "omnie-fs",
  "reqwest",
  "serde",
  "serde_json",
@@ -2608,6 +2609,7 @@ dependencies = [
  "omnie-connect",
  "omnie-core",
  "omnie-files",
+ "omnie-fs",
  "omnie-local",
  "omnie-workspace",
  "open",
@@ -2641,6 +2643,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "omnie-fs"
+version = "0.18.0"
+
+[[package]]
 name = "omnie-local"
 version = "0.18.0"
 dependencies = [
@@ -2670,6 +2676,7 @@ version = "0.18.0"
 dependencies = [
  "omnie-connect",
  "omnie-core",
+ "omnie-fs",
  "serde",
  "serde_json",
  "thiserror 2.0.21",

@@ -8,7 +8,12 @@ use std::fs;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
+use omnie_fs::read_bounded;
 use serde::Deserialize;
+
+/// The most `connect.json` and `connect-token` are read to: a URL and an ID, and a token of at most 512 characters; 64 KiB
+/// is far past either, and still a bound. Each is read only as a regular file, never waited on (the audit of #62).
+pub const MAX_BYTES: u64 = 64 * 1024;
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum LiveConfigError {
@@ -79,11 +84,9 @@ impl LiveConfig {
         let config_path = dir.join("connect.json");
         let token_path = dir.join("connect-token");
 
-        let text = match fs::read_to_string(&config_path) {
-            Ok(text) => text,
-            Err(error) if error.kind() == ErrorKind::NotFound => {
-                return Err(LiveConfigError::MissingConfig(config_path));
-            }
+        let text = match read_bounded(&config_path, MAX_BYTES) {
+            Ok(Some(text)) => text,
+            Ok(None) => return Err(LiveConfigError::MissingConfig(config_path)),
             Err(error) => return Err(unreadable(&config_path, &error)),
         };
         let config: ConfigFile =
@@ -97,7 +100,12 @@ impl LiveConfig {
         if readable_by_others(&metadata) {
             return Err(LiveConfigError::TokenReadableByOthers(token_path));
         }
-        let token = fs::read_to_string(&token_path).map_err(|error| unreadable(&token_path, &error))?;
+        // Read only once its permissions are checked, and only as a regular file.
+        let token = match read_bounded(&token_path, MAX_BYTES) {
+            Ok(Some(token)) => token,
+            Ok(None) => return Err(LiveConfigError::MissingToken(token_path)),
+            Err(error) => return Err(unreadable(&token_path, &error)),
+        };
         let token = token.trim();
         if !is_token(token) {
             return Err(LiveConfigError::BadToken(token_path));

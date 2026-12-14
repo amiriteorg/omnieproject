@@ -82,6 +82,7 @@ scripts/cargo-lock.sh               # after a dependency change: resolve from cr
 | `crates/omnie-files`     | Local files (IMP-003): Excel, ODS, CSV and JSON readers, and the Budgetark parser.         |
 | `crates/omnie-workspace` | An organization's pairings, live reads through Connect, pairing by number.                 |
 | `crates/omnie-ai`        | AI-001: model providers, what a question may send, keys in the keychain, the MCP server.   |
+| `crates/omnie-fs`        | Reading a local file bounded: only a regular file, within a limit, never waited on (std).  |
 | `apps/desktop`           | The Tauri app: five places, the Budgetark folder, export, AI and agents.                   |
 
 #### Running the desktop app

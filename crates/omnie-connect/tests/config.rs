@@ -114,3 +114,58 @@ fn an_unreadable_config_is_an_error_not_a_default() {
         Err(LiveConfigError::Unreadable { .. })
     ));
 }
+
+/// What `f` answers, which must come within a few seconds: a read that waits on a FIFO fails here.
+#[cfg(unix)]
+fn within<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> T {
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let _ = tx.send(f());
+    });
+    rx.recv_timeout(std::time::Duration::from_secs(5))
+        .expect("answered, never waited on")
+}
+
+#[cfg(unix)]
+fn fifo(at: &Path) {
+    let made = std::process::Command::new("mkfifo").arg(at).status().unwrap();
+    assert!(made.success(), "the premise: a FIFO was made");
+}
+
+/// The audit of #62: `connect.json` or `connect-token` that is a FIFO is refused at once as unreadable, never waited on.
+/// The token's permission check still comes first: a FIFO others may read is refused as that.
+#[cfg(unix)]
+#[test]
+fn a_fifo_for_the_settings_is_refused_never_waited_on() {
+    let folder = Folder::new();
+    fifo(&folder.0.join("connect.json"));
+    let dir = folder.0.clone();
+    let answer = within(move || LiveConfig::load(&dir));
+    assert!(
+        matches!(&answer, Err(LiveConfigError::Unreadable { path, .. }) if path.ends_with("connect.json")),
+        "{answer:?}"
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn a_fifo_for_the_token_is_refused_never_waited_on_after_the_permission_check() {
+    let folder = Folder::new();
+    folder.write("connect.json", CONFIG, 0o600);
+    let token = folder.0.join("connect-token");
+    fifo(&token);
+    set_mode(&token, 0o644);
+    let dir = folder.0.clone();
+    assert_eq!(
+        within(move || LiveConfig::load(&dir)),
+        Err(LiveConfigError::TokenReadableByOthers(token.clone())),
+        "the permission check first"
+    );
+    set_mode(&token, 0o600);
+    let dir = folder.0.clone();
+    let answer = within(move || LiveConfig::load(&dir));
+    assert!(
+        matches!(&answer, Err(LiveConfigError::Unreadable { path, .. }) if path.ends_with("connect-token")),
+        "{answer:?}"
+    );
+}

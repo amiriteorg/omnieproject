@@ -9,13 +9,18 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
-use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
 // The rules live in omnie-core (ADR-0009 W5b), so the web build pairs the same way; re-exported so callers don't change.
 use omnie_core::pairing::Pairings;
 pub use omnie_core::pairing::{By, Link, SetOptions, is_project_number};
+use omnie_fs::read_bounded;
+
+/// The most a pairing file is read to (the audit of #62), only as a regular file, never waited on. A pairing is about 100
+/// bytes as written, 330 at most (a 64-character project number and identifiers, and a declined number); 16 MiB is some
+/// 50,000 of the largest, where a Budgetark folder holds at most 500 projects, and the limit the app's own records have.
+pub const MAX_BYTES: u64 = 16 * 1024 * 1024;
 
 #[derive(Debug, thiserror::Error)]
 pub enum LinksError {
@@ -47,9 +52,9 @@ impl FileLinks {
     }
 
     pub fn open(path: PathBuf) -> Result<FileLinks, LinksError> {
-        let text = match fs::read_to_string(&path) {
-            Ok(text) => text,
-            Err(error) if error.kind() == ErrorKind::NotFound => {
+        let text = match read_bounded(&path, MAX_BYTES) {
+            Ok(Some(text)) => text,
+            Ok(None) => {
                 return Ok(FileLinks {
                     path,
                     state: Mutex::new(Pairings::default()),

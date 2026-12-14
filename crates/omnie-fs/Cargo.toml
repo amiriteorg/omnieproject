@@ -1,0 +1,11 @@
+[package]
+name = "omnie-fs"
+description = "Reading a local file bounded (the audit of #62): only a regular file, within a limit, never waited on; std only"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true

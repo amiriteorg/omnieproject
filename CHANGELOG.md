@@ -6,6 +6,11 @@ repository on GitHub starts its own numbering.
 
 ## Unreleased
 
+- **Omnie Connect's settings, its token and the pairings are read bounded too (the security audit, #62):** `connect.json`
+  and `connect-token` (up to 64 KB each) and the pairing file (up to 16 MB) are read the way the app's own records are: only
+  a regular file, within its limit, never waited on, so a FIFO or a device in their place is refused at once with the
+  message each already had. The token's permissions are still checked before it is read. The one reader all of them share
+  is in a new crate of its own, `crates/omnie-fs`, with nothing but Rust's standard library.
 - **Månedsafslutning's files, hardened (the security audit, #62):** where the keychain opened (macOS, Windows), `closes.key`
   is never read, so a file put beside the settings is never the fingerprints' key; a keychain with no key yet gets a new one,
   as before. The file is the key only where there is no keychain (Linux, and the web build), and there whoever can write the
