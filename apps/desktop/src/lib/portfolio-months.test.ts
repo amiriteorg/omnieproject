@@ -210,4 +210,15 @@ describe("portfolioMonths and two Indtægter i alt rows that disagree", () => {
     expect(p.unreadable.map((r) => r.number)).toEqual(["1", "2"]);
     expect(p.finances.revenueTotalsDisagree).toBeFalsy();
   });
+
+  // The review of #60: one project's totals disagree and another's revenue cell can't be read, in the same month. The
+  // summed months mustn't give the two-totals reason alone, which would hide the other's unreadable cell.
+  it("gives the general reason where another project's revenue can't be read either", () => {
+    const disagreeing = project("1", [month("2026-03", a("10"), err)], { revenueTotalsDisagree: true });
+    const unreadable = project("2", [month("2026-03", a("5"), err)]);
+    const p = portfolioMonths([disagreeing, unreadable]);
+    expect(p.disagreeing.map((r) => r.number)).toEqual(["1"]);
+    expect(p.unreadable.map((r) => r.number)).toEqual(["2"]);
+    expect(p.finances.revenueTotalsDisagree).toBeFalsy();
+  });
 });

@@ -11,8 +11,8 @@ repository on GitHub starts its own numbering.
   figure (signed or not), leaves Solgt unknown with why, and a blank total is named in Til rettelse, where a subtotal
   read as a change order was counted before.
   - **Two Indtægter i alt rows that can't be told apart make the sheet's revenue unknown.** Where more than one row is
-    labelled Indtægter i alt and they differ in any column, or any line lies between two that agree (lines there can
-    only cancel out, so they are no change orders), Solgt, Indt. til dato, Før opstart, the months' revenue and Tillæg's
+    labelled Indtægter i alt and they differ in any column, or any line lies between two that agree (it can't be told
+    whether such a line is a change order, or a cost line where the costs have no heading), Solgt, Indt. til dato, Før opstart, the months' revenue and Tillæg's
     totals are all unknown ("To linjer hedder Indtægter i alt, og det kan ikke ses, hvilken der er totalen"), and the
     rows are named in Til rettelse; Tidslinje's summed months say the same of those projects. Two rows that agree in
     every column, with nothing between them, leave everything known. So a sheet with "Indtægter i alt ekskl. tillæg"
