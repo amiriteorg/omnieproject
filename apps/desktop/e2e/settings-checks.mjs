@@ -20,12 +20,13 @@ async function page({
   slowPortfolio = false,
   failedRead = false,
   place = "settings",
+  keptAfterSave = null,
 } = {}) {
   const ctx = context ?? (await browser.newContext({ viewport: { width: 1280, height: 820 } }));
   const pg = await ctx.newPage();
   pg.on("pageerror", (e) => errors.push(String(e)));
   await pg.addInitScript(
-    ([pf, s, a, language, slow, failed, at]) => {
+    ([pf, s, a, language, slow, failed, at, keptAfter]) => {
       if (!localStorage.getItem("omnie.lang")) localStorage.setItem("omnie.lang", language);
       if (at) localStorage.setItem("omnie.place", at);
       let current = a;
@@ -38,7 +39,8 @@ async function page({
           if (failed) throw "unexpected";
           return slow ? new Promise(() => {}) : pf;
         },
-        settings: () => s,
+        // As Rust answers once a save has moved settings that couldn't be read aside (`keptAfterSave`).
+        settings: () => (keptAfter && window.__saved + window.__calls.length > 0 ? { ...s, unreadableSettings: { keptAs: keptAfter } } : s),
         ai_settings: () => current,
         // As Rust answers: the settings with the change in them.
         ai_save_provider: ({ input }) => {
@@ -65,7 +67,7 @@ async function page({
       };
       window.__TAURI_INTERNALS__ = { invoke: async (cmd, args) => (answers[cmd] ? answers[cmd](args) : null), transformCallback: () => 0 };
     },
-    [p, settingsData, aiData, lang, slowPortfolio, failedRead, place],
+    [p, settingsData, aiData, lang, slowPortfolio, failedRead, place, keptAfterSave],
   );
   await pg.goto(process.argv[2]);
   return { pg, ctx };
@@ -340,14 +342,14 @@ const section = (pg, name) => pg.getByRole("region", { name, exact: true });
   check("read settings: no word of unreadable settings", (await notice(pg).count()) === 0);
   await ctx.close();
   for (const [lang, keptAs, words] of [
-    ["da", null, ["kunne ikke læses", "standardindstillingerne bruges", "settings.json.unreadable-"]],
-    ["en", null, ["couldn't be read", "the defaults are in use", "settings.json.unreadable-"]],
+    ["da", null, ["kunne ikke læses", "standardindstillingerne bruges", "Filen er ikke ændret", "settings.json.unreadable-"]],
+    ["en", null, ["couldn't be read", "the defaults are in use", "hasn't been changed", "settings.json.unreadable-"]],
     [
       "da",
       "/Users/eksempel/Library/Application Support/dk.omnie.project/settings.json.unreadable-1797158412",
       [
         "kunne ikke læses",
-        "gemt uændret som /Users/eksempel/Library/Application Support/dk.omnie.project/settings.json.unreadable-1797158412",
+        "flyttet uændret til /Users/eksempel/Library/Application Support/dk.omnie.project/settings.json.unreadable-1797158412",
       ],
     ],
     [
@@ -355,7 +357,7 @@ const section = (pg, name) => pg.getByRole("region", { name, exact: true });
       "/Users/eksempel/Library/Application Support/dk.omnie.project/settings.json.unreadable-1797158412",
       [
         "couldn't be read",
-        "kept, unchanged, as /Users/eksempel/Library/Application Support/dk.omnie.project/settings.json.unreadable-1797158412",
+        "moved, unchanged, to /Users/eksempel/Library/Application Support/dk.omnie.project/settings.json.unreadable-1797158412",
       ],
     ],
   ]) {
@@ -370,6 +372,26 @@ const section = (pg, name) => pg.getByRole("region", { name, exact: true });
       `unreadable settings (${lang}, ${keptAs ? "set aside" : "not yet"}): the page says so, in words`,
       words.every((w) => text.includes(w)),
       text,
+    );
+    await ctx.close();
+  }
+  // The review of #66: the first save is often in AI (a consent, a provider), which saves the settings without the rest of
+  // the page reading them again. The notice follows: it names where the file went, never still "hasn't been changed".
+  {
+    const kept = "/Users/eksempel/Library/Application Support/dk.omnie.project/settings.json.unreadable-1797158412";
+    const { pg, ctx } = await page({ settingsData: { ...settings, unreadableSettings: { keptAs: null } }, keptAfterSave: kept });
+    await pg.getByRole("heading", { name: "Indstillinger", level: 1 }).waitFor();
+    await notice(pg).first().waitFor();
+    const before = await notice(pg).innerText();
+    await section(pg, "AI").getByRole("switch", { name: "Organisationen giver samtykke til, at agenter læser Budgetarkets tal" }).click();
+    await pg
+      .waitForFunction((at) => document.body.innerText.includes(`flyttet uændret til ${at}`), kept, { timeout: 5000 })
+      .catch(() => {});
+    const after = (await notice(pg).count()) === 1 ? await notice(pg).innerText() : "";
+    check(
+      "a save from AI: the notice then names where the settings were moved, not that the file is unchanged",
+      before.includes("Filen er ikke ændret") && after.includes(`flyttet uændret til ${kept}`) && !after.includes("ikke ændret"),
+      after,
     );
     await ctx.close();
   }

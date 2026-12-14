@@ -37,7 +37,9 @@ const PRESETS: readonly Preset[] = [
 ];
 
 /** The AI settings and the one way to change them. */
-export function useAi() {
+/** The AI settings, and `act` to change them. `afterAct` runs after each change, done or not: a change saves the app's
+ * settings, which may move settings that couldn't be read aside, and the page says where (the review of #66). */
+export function useAi(afterAct?: () => void) {
   const [settings, setSettings] = useState<AiSettings | null>(null);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
@@ -54,6 +56,8 @@ export function useAi() {
     } catch (e) {
       setError(errorCode(e));
       return false;
+    } finally {
+      afterAct?.();
     }
   };
   return { settings, error, act };

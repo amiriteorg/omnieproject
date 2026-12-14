@@ -22,7 +22,9 @@ repository on GitHub starts its own numbering.
     Indstillinger says so. The first change of a setting moves the file aside, unchanged, to
     `settings.json.unreadable-<seconds since 1970>` beside it, and the page names it; before, that change wrote the
     defaults over it, and the folders, the AI providers and their consents in it were lost without a word. Settings past
-    1 MB are never saved, so the app never writes settings it would then refuse to read.
+    1 MB are never saved, so the app never writes settings it would then refuse to read. Both refusals, and a name already
+    taken for the file moved aside, are said in their own words, not as a full disk; and the notice follows a save made
+    in AI or when connecting e-conomic, without reopening the page.
 - **Unknown rather than wrong, where a Budgetark can't be checked:** Solgt is now known only where Budget PROJEKT's
   revenue lines are checked against Indtægter i alt and add up. A blank Indtægter i alt, or a revenue line that isn't a
   figure (signed or not), leaves Solgt unknown with why, and a blank total is named in Til rettelse, where a subtotal

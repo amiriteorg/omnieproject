@@ -171,7 +171,8 @@ export function SettingsView({
   toSources: () => void;
   updater: Updater;
 }) {
-  const ai = useAi();
+  // A change in AI or connecting e-conomic saves the settings too: what the page says of them is read again after it.
+  const ai = useAi(() => reread());
   const [settings, setSettings] = useState<Settings | null>(null);
   const [error, setError] = useState<string | null>(null);
   // The web build: how many files the last adding refused, and a count that makes its notes read again.
@@ -216,6 +217,9 @@ export function SettingsView({
     setAt(to);
   };
 
+  const reread = () => {
+    api.settings().then(setSettings, () => {});
+  };
   const refresh = async () => {
     setSettings(await api.settings());
     await loaded.reload();
@@ -392,6 +396,7 @@ export function SettingsView({
                             connected
                             savedName={settings?.organizationName ?? null}
                             reload={loaded.reload}
+                            saved={reread}
                           />
                         </div>
                       )
@@ -405,6 +410,7 @@ export function SettingsView({
                             connected
                             savedName={settings?.organizationName ?? null}
                             reload={loaded.reload}
+                            saved={reread}
                           />
                         </div>
                       </details>
@@ -416,6 +422,7 @@ export function SettingsView({
                         connected={Boolean(data?.readProblem)}
                         savedName={settings?.organizationName ?? null}
                         reload={loaded.reload}
+                        saved={reread}
                       />
                     )}
                   </div>

@@ -324,17 +324,23 @@ pub(crate) struct UnreadableJson {
     kept_as: Option<String>,
 }
 
-#[tauri::command]
-pub(crate) async fn settings(state: State<'_, AppState>) -> Result<SettingsJson, String> {
-    let settings = state.settings.lock().await.clone();
-    let live_problem = live(&state).await.err();
-    let unreadable_settings = match settings.unreadable {
+/// What the page is told of settings that couldn't be read: nothing where they were read; where they are kept once a save
+/// moved them (`keptAs`), or none until then.
+fn unreadable_json(unreadable: Unreadable) -> Option<UnreadableJson> {
+    match unreadable {
         Unreadable::No => None,
         Unreadable::Kept => Some(UnreadableJson { kept_as: None }),
         Unreadable::SetAside(at) => Some(UnreadableJson {
             kept_as: Some(at.display().to_string()),
         }),
-    };
+    }
+}
+
+#[tauri::command]
+pub(crate) async fn settings(state: State<'_, AppState>) -> Result<SettingsJson, String> {
+    let settings = state.settings.lock().await.clone();
+    let live_problem = live(&state).await.err();
+    let unreadable_settings = unreadable_json(settings.unreadable);
     Ok(SettingsJson {
         connect_dir: settings.connect_dir.display().to_string(),
         budget_folder: settings.budget_folder.map(|f| f.display().to_string()),
@@ -363,8 +369,24 @@ pub(crate) async fn choose_budget_folder(
     }
     let mut settings = state.settings.lock().await;
     settings.budget_folder = Some(folder.clone());
-    settings
-        .save(&state.settings_path)
-        .map_err(|_| "settings-not-saved".to_owned())?;
+    settings.save(&state.settings_path).map_err(|e| e.code().to_owned())?;
     Ok(Some(folder.display().to_string()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The review of #66: how the settings command says what became of settings that couldn't be read.
+    #[test]
+    fn unreadable_settings_are_said_as_kept_as() {
+        let said = |u| serde_json::to_value(unreadable_json(u)).unwrap();
+        assert_eq!(said(Unreadable::No), serde_json::Value::Null);
+        assert_eq!(said(Unreadable::Kept), serde_json::json!({ "keptAs": null }));
+        let at = std::path::PathBuf::from("/x/dk.omnie.project/settings.json.unreadable-1797158412");
+        assert_eq!(
+            said(Unreadable::SetAside(at)),
+            serde_json::json!({ "keptAs": "/x/dk.omnie.project/settings.json.unreadable-1797158412" })
+        );
+    }
 }

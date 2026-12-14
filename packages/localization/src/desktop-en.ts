@@ -53,6 +53,9 @@ const EN = {
       "pairings-unreadable": "The pairing file can't be read. Move it aside to start over.",
       "pairings-not-saved": "The pairing couldn't be saved. Check that the disk has room, then try again.",
       "settings-not-saved": "The settings couldn't be saved. Check that the disk has room, then try again.",
+      "settings-too-large": "The settings would be larger than the app can read back (1 MB), so they weren't saved. Nothing changed.",
+      "settings-aside-taken":
+        "The settings that couldn't be read were to be moved aside, but a file of that name is already there. Nothing was saved or changed. Try again in a moment.",
       "setup-code-invalid": "That isn't an Omnie Connect setup code. Copy the whole code you were given, and try again.",
       "setup-exists": "Omnie Connect is already set up on this computer.",
       "setup-not-written": "The setup couldn't be saved in the settings folder. Check that the disk has room, then try again.",
@@ -585,9 +588,8 @@ const EN = {
     notSetUp: "Not set up",
     cantUse: "Can't be used",
     unreadableSettings:
-      "The settings saved on this computer couldn't be read, so the defaults are in use. The file is left as it is: when you change a setting, it is kept, unchanged, beside it as settings.json.unreadable-….",
-    unreadableSettingsKept:
-      "The settings saved on this computer couldn't be read. They are kept, unchanged, as {file}, and your changes are saved in new settings.",
+      "The settings saved on this computer couldn't be read, so the defaults are in use. The file hasn't been changed: the first time you save Omnie Connect, the Budgetark folder or AI, it is moved aside, unchanged, as settings.json.unreadable-….",
+    unreadableSettingsKept: "The settings saved on this computer couldn't be read. They have been moved, unchanged, to {file}.",
     budgetark: "Budgetark",
     folderNow: "Folder",
     filesProblem: "Files that couldn't be used are listed under Sources.",
@@ -824,6 +826,9 @@ const EN = {
       id: "That provider name can't be used.",
       "no-such-provider": "That provider isn't set up.",
       "settings-not-saved": "The settings couldn't be saved.",
+      "settings-too-large": "The settings would be larger than the app can read back (1 MB), so they weren't saved.",
+      "settings-aside-taken":
+        "The settings that couldn't be read were to be moved aside, but a file of that name is already there. Nothing was saved. Try again in a moment.",
       "too-many-providers": "That's as many providers as the app keeps. Remove one first.",
       key: "The settings name a key the app can't use. Save the provider again.",
     },

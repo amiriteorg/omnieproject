@@ -61,6 +61,27 @@ pub(crate) enum Unreadable {
     SetAside(PathBuf),
 }
 
+/// Why the settings weren't saved, as the code the page shows (the review of #66). Nothing was written over in any of them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum SaveError {
+    /// Past [`MAX_BYTES`]: a file `load` would then refuse.
+    TooLarge,
+    /// The name the unreadable settings were to be moved to is taken.
+    AsideTaken,
+    /// The disk refused: full, or not allowed.
+    NotSaved,
+}
+
+impl SaveError {
+    pub(crate) fn code(self) -> &'static str {
+        match self {
+            SaveError::TooLarge => "settings-too-large",
+            SaveError::AsideTaken => "settings-aside-taken",
+            SaveError::NotSaved => "settings-not-saved",
+        }
+    }
+}
+
 impl Settings {
     fn defaults(home: &Path) -> Settings {
         Settings {
@@ -94,26 +115,30 @@ impl Settings {
     /// Writes the settings whole, never past [`MAX_BYTES`] (a file `load` would refuse). Where they came from a file that
     /// couldn't be read, that file is first moved aside ([`set_aside`]), never written over. The callers hold the settings'
     /// lock.
-    pub fn save(&mut self, path: &Path) -> std::io::Result<()> {
-        let text = serde_json::to_string_pretty(self).map_err(std::io::Error::other)?;
+    pub fn save(&mut self, path: &Path) -> Result<(), SaveError> {
+        let text = serde_json::to_string_pretty(self).map_err(|_| SaveError::NotSaved)?;
         if text.len() as u64 > MAX_BYTES {
-            return Err(std::io::ErrorKind::FileTooLarge.into());
+            return Err(SaveError::TooLarge);
         }
         if let Some(dir) = path.parent() {
-            fs::create_dir_all(dir)?;
+            fs::create_dir_all(dir).map_err(|_| SaveError::NotSaved)?;
         }
         let tmp = path.with_extension("json.tmp");
-        write_private(&tmp, text.as_bytes())?;
+        write_private(&tmp, text.as_bytes()).map_err(|_| SaveError::NotSaved)?;
         if self.unreadable == Unreadable::Kept {
             match set_aside(path) {
                 Ok(aside) => self.unreadable = aside.map_or(Unreadable::No, Unreadable::SetAside),
                 Err(error) => {
                     let _ = fs::remove_file(&tmp);
-                    return Err(error);
+                    return Err(if error.kind() == std::io::ErrorKind::AlreadyExists {
+                        SaveError::AsideTaken
+                    } else {
+                        SaveError::NotSaved
+                    });
                 }
             }
         }
-        fs::rename(tmp, path)
+        fs::rename(tmp, path).map_err(|_| SaveError::NotSaved)
     }
 }
 
@@ -453,6 +478,11 @@ mod tests {
         assert_eq!(aside.len(), 1, "set aside once");
         assert_eq!(aside[0].1, bytes, "whole, byte for byte");
         assert_eq!(
+            s.unreadable,
+            Unreadable::SetAside(path.with_file_name(&aside[0].0)),
+            "the state names the file, in the same folder"
+        );
+        assert_eq!(
             Settings::load(&path, home).budget_folder.as_deref(),
             Some(Path::new("/x/Budgetark")),
             "the new settings are saved"
@@ -506,9 +536,62 @@ mod tests {
         s.save(&path).unwrap();
         let kept = fs::read(&path).unwrap();
         s.organization_name = Some("x".repeat(usize::try_from(MAX_BYTES).unwrap()));
-        assert!(s.save(&path).is_err());
+        assert_eq!(s.save(&path), Err(SaveError::TooLarge));
+        assert_eq!(
+            SaveError::TooLarge.code(),
+            "settings-too-large",
+            "its own words, not the full disk's"
+        );
+        assert_eq!(SaveError::NotSaved.code(), "settings-not-saved");
         assert_eq!(fs::read(&path).unwrap(), kept, "left as it was");
         assert!(!path.with_extension("json.tmp").exists());
+        fs::remove_dir_all(path.parent().unwrap()).unwrap();
+    }
+
+    /// The review of #66: where the name to move the unreadable settings to is taken, nothing is moved or written: the file
+    /// stays as it was, the temporary file goes, the settings stay `Kept` (a later save tries again), and the code says so.
+    #[test]
+    fn a_taken_name_moves_nothing_and_keeps_the_state() {
+        let home = Path::new("/home/x");
+        let path = scratch("aside-taken");
+        let bytes = b"{\"connectDir\": \"/x/.config/omnie".to_vec();
+        fs::write(&path, &bytes).unwrap();
+        // Every name the next seconds could give is taken.
+        let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_secs();
+        for s in now..now + 5 {
+            fs::write(path.with_file_name(format!("settings.json.unreadable-{s}")), "other").unwrap();
+        }
+        let mut s = Settings::load(&path, home);
+        s.budget_folder = Some(PathBuf::from("/x/Budgetark"));
+        assert_eq!(s.save(&path), Err(SaveError::AsideTaken));
+        assert_eq!(SaveError::AsideTaken.code(), "settings-aside-taken");
+        assert_eq!(fs::read(&path).unwrap(), bytes, "left as it was");
+        assert!(!path.with_extension("json.tmp").exists(), "the temporary file is gone");
+        assert_eq!(s.unreadable, Unreadable::Kept);
+        fs::remove_dir_all(path.parent().unwrap()).unwrap();
+    }
+
+    /// The review of #66: the AI commands save a clone and keep it only once saved. A clone that fails to save leaves the
+    /// settings `Kept` and the file as it was; one that saves carries the file's new place.
+    #[test]
+    fn a_clone_that_fails_to_save_leaves_the_settings_kept() {
+        let home = Path::new("/home/x");
+        let path = scratch("clone");
+        let bytes = b"not json".to_vec();
+        fs::write(&path, &bytes).unwrap();
+        let settings = Settings::load(&path, home);
+        let mut next = settings.clone();
+        next.organization_name = Some("x".repeat(usize::try_from(MAX_BYTES).unwrap()));
+        assert_eq!(next.save(&path), Err(SaveError::TooLarge));
+        assert_eq!(settings.unreadable, Unreadable::Kept);
+        assert_eq!(fs::read(&path).unwrap(), bytes, "left as it was");
+        let mut next = settings.clone();
+        next.save(&path).unwrap();
+        assert!(
+            matches!(next.unreadable, Unreadable::SetAside(_)),
+            "{:?}",
+            next.unreadable
+        );
         fs::remove_dir_all(path.parent().unwrap()).unwrap();
     }
 }

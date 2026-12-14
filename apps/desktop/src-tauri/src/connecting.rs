@@ -43,9 +43,7 @@ pub(crate) async fn connect_economic(
         let mut settings = state.settings.lock().await;
         if settings.organization_name.as_deref() != Some(name.as_str()) {
             settings.organization_name = Some(name.as_str().to_owned());
-            settings
-                .save(&state.settings_path)
-                .map_err(|_| "settings-not-saved".to_owned())?;
+            settings.save(&state.settings_path).map_err(|e| e.code().to_owned())?;
         }
     }
     let live = live_client(&state).await?;
