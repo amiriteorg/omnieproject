@@ -250,6 +250,7 @@ function Compared({
         ))}
       </ul>
       {c.olderCalculation ? <p className="since-close-older m-0 mt-2 text-[12.5px] text-ink-3">{t.closes.olderCalculation}</p> : null}
+      {c.newerCalculation ? <p className="since-close-newer m-0 mt-2 text-[12.5px] text-ink-3">{t.closes.newerFigures}</p> : null}
       {c.revenue !== null ? (
         <p className="since-close-revenue m-0 mt-2 text-[12.5px] text-ink-3">
           {fill(t.closes.revenue, { amount: signed(lang, c.revenue) })}

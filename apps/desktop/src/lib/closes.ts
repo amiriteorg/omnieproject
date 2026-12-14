@@ -415,6 +415,8 @@ export interface Comparison {
   readonly revenue: string | null;
   /** The close was made with an older version of the calculation than the app's: part of the change may be the calculation's. */
   readonly olderCalculation: boolean;
+  /** The close was made with a newer version than this app knows: its figures were worked out by a rule this one doesn't have. */
+  readonly newerCalculation: boolean;
 }
 
 const diff = (a: bigint | null, b: bigint | null): string | null => (a === null || b === null ? null : decimal(a - b));
@@ -453,6 +455,7 @@ export function compare(closed: ClosedProject, row: ProjectRow, calculation = CA
     rest: diff(eOrdered, units(atClose.cost)),
     revenue,
     olderCalculation: calculation < CALCULATION,
+    newerCalculation: calculation > CALCULATION,
   };
 }
 

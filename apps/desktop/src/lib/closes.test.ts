@@ -462,6 +462,9 @@ describe("a close's own calculation version", () => {
     const kept: ClosedProject = { ...snapshot(row(plan("500", A, B))), economic: null };
     expect(compare(kept, row(plan("500", A, B)), CALCULATION).olderCalculation).toBe(false);
     expect(compare(kept, row(plan("500", A, B)), CALCULATION - 1).olderCalculation).toBe(true);
+    // The third review of #50: and where it is newer, the comparison of Omnie's own figures says so too.
+    expect(compare(kept, row(plan("500", A, B)), CALCULATION).newerCalculation).toBe(false);
+    expect(compare(kept, row(plan("500", A, B)), CALCULATION + 1).newerCalculation).toBe(true);
   });
 });
 

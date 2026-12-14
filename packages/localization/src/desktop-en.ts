@@ -1293,6 +1293,8 @@ const EN = {
     notReadNow: "e-conomic couldn't be read in full now, so it can't be said whether its figures have changed.",
     newerCalculation:
       "The close was made with a newer version of Omnie, so e-conomic's figures can't be checked against it here. Update Omnie.",
+    newerFigures:
+      "The close was made with a newer version of Omnie, so its figures may be worked out in a way this version doesn't know. Update Omnie.",
     olderCalculation: "The close was made with an older version of the calculation, so part of the change may come from the calculation.",
     noKey: "The fingerprint can't be compared: the key to the fingerprint isn't on this computer.",
   },

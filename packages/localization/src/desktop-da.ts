@@ -1283,6 +1283,8 @@ export const desktopDa: DesktopUi = {
     notReadThen: "e-conomic blev ikke læst helt ved afslutningen, så der er intet at sammenligne med.",
     notReadNow: "e-conomic kunne ikke læses helt nu, så det kan ikke siges, om tallene er ændret.",
     newerCalculation: "Afslutningen er lavet med en nyere version af Omnie, så e-conomics tal kan ikke tjekkes mod den her. Opdatér Omnie.",
+    newerFigures:
+      "Afslutningen er lavet med en nyere version af Omnie, så dens tal kan være regnet på en måde, denne version ikke kender. Opdatér Omnie.",
     olderCalculation: "Afslutningen er lavet med en ældre version af udregningen, så en del af ændringen kan skyldes udregningen.",
     noKey: "Fingeraftrykket kan ikke sammenlignes: nøglen til fingeraftrykket findes ikke på denne computer.",
   },

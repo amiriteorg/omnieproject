@@ -467,6 +467,29 @@ const start = { revision: 1, closes: [{ ...earlier, madeAt: "2026-12-01T08:00:00
   );
   await pg.close();
 }
+// A close made by a newer Omnie than this one (the third review of #50): its figures and its fingerprint are by a rule this version
+// doesn't have, so the comparison says so, and e-conomic isn't read to recheck it.
+{
+  const newer = structuredClone(start);
+  newer.closes[0].calculation = 2;
+  const pg = await open("da", newer, fingerprintKey);
+  await toProject(pg, "038");
+  const section = pg.locator(".since-close");
+  check(
+    "a close from a newer version says its figures may be worked out in a way this one doesn't know",
+    flat(await section.locator(".since-close-newer").innerText()).startsWith("Afslutningen er lavet med en nyere version af Omnie"),
+  );
+  await section.getByRole("button", { name: "Sammenlign med e-conomic" }).click();
+  await section.locator(".fingerprint-newer").waitFor({ timeout: 15_000 });
+  check(
+    "and its fingerprint isn't rechecked, said so, with nothing read from e-conomic",
+    flat(await section.locator(".fingerprint-newer").innerText()) ===
+      "Afslutningen er lavet med en nyere version af Omnie, så e-conomics tal kan ikke tjekkes mod den her. Opdatér Omnie." &&
+      (await pg.evaluate(() => window.__asks.length)) === 0,
+  );
+  await pg.close();
+}
+
 // English.
 {
   const pg = await open("en", start, fingerprintKey);
