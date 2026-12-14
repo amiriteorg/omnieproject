@@ -342,22 +342,27 @@ export function portfolioCsv(t: DesktopUi, lang: Lang, rows: readonly ProjectRow
 }
 
 // A figure from a sheet: its amount, or an empty cell and why.
-function sheetCells(t: DesktopUi, value: SheetValue, derived = false): [ExportCell, ExportCell] {
+function sheetCells(t: DesktopUi, value: SheetValue, derived = false, errorIs?: string): [ExportCell, ExportCell] {
   switch (value.state) {
     case "amount":
       return [amount(value.amount), null];
     case "blank":
       return [null, null];
     case "error":
-      return [null, text(derived ? t.finances.errorDerived : t.finances.error)];
+      return [null, text(errorIs ?? (derived ? t.finances.errorDerived : t.finances.error))];
     case "too-large":
       return [null, text(t.missing.overflow)];
   }
 }
 
 // Figures, then one note for whichever of them can't be read. `derived`: they are sums, so a bad one rests on a cell.
-function withNote(t: DesktopUi, values: readonly SheetValue[], derived = false): ExportCell[] {
-  const cells = values.map((v) => sheetCells(t, v, derived));
+function withNote(
+  t: DesktopUi,
+  values: readonly SheetValue[],
+  derived = false,
+  errorIs: readonly (string | undefined)[] = [],
+): ExportCell[] {
+  const cells = values.map((v, i) => sheetCells(t, v, derived, errorIs[i]));
   return [...cells.map(([figure]) => figure), cells.map(([, why]) => why).find((why) => why !== null) ?? null];
 }
 
@@ -378,7 +383,12 @@ function monthRows(t: DesktopUi, lang: Lang, finances: Finances, now: string, su
     const name = column.key === "before" ? t.finances.beforeStart : (dated[Number(column.key.slice(1))] ?? column.name);
     const f: MonthFigures = column.figures;
     const running: MonthFigures = column.running;
-    return plain([text(name), ...withNote(t, [f.cost, f.revenue, running.cost, running.revenue], summed)]);
+    // Two Indtægter i alt rows that don't agree leave the revenue unknown for that, said as such.
+    const revenueWhy = finances.revenueTotalsDisagree ? t.finances.totalsDisagree : undefined;
+    return plain([
+      text(name),
+      ...withNote(t, [f.cost, f.revenue, running.cost, running.revenue], summed, [undefined, revenueWhy, undefined, revenueWhy]),
+    ]);
   });
 }
 

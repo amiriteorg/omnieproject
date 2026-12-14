@@ -80,6 +80,7 @@ function SheetAmount({
   value,
   blankIs,
   derived = false,
+  errorIs,
 }: {
   t: DesktopUi;
   lang: Lang;
@@ -87,6 +88,8 @@ function SheetAmount({
   blankIs?: string | undefined;
   /** A sum or a difference, not a cell: an error is one it rests on. */
   derived?: boolean;
+  /** Why an unknown figure is unknown, where it isn't a cell that can't be read: two Indtægter i alt rows disagree. */
+  errorIs?: string | undefined;
 }) {
   switch (value.state) {
     case "amount":
@@ -94,7 +97,7 @@ function SheetAmount({
     case "blank":
       return <Dash why={blankIs ?? t.finances.blank} />;
     case "error":
-      return <Dash why={derived ? t.finances.errorDerived : t.finances.error} mark="?" />;
+      return <Dash why={errorIs ?? (derived ? t.finances.errorDerived : t.finances.error)} mark="?" />;
     case "too-large":
       return <Dash why={t.missing.overflow} mark="?" />;
   }
@@ -440,14 +443,14 @@ function CostsPanel({
 }
 
 // A figure in the readout: in kroner to the øre, or why there is none.
-function readoutAmount(t: DesktopUi, lang: Lang, value: SheetValue, derived = false): string {
+function readoutAmount(t: DesktopUi, lang: Lang, value: SheetValue, derived = false, errorIs?: string): string {
   switch (value.state) {
     case "amount":
       return formatMoney(lang, value.amount, "DKK");
     case "blank":
       return "–";
     case "error":
-      return derived ? t.finances.errorDerived : t.finances.error;
+      return errorIs ?? (derived ? t.finances.errorDerived : t.finances.error);
     case "too-large":
       return t.missing.overflow;
   }
@@ -463,11 +466,14 @@ function MonthChart({
   columns,
   summed,
   inset = "ml-[52px]",
+  revenueWhy,
 }: {
   t: DesktopUi;
   lang: Lang;
   columns: readonly Column[];
   summed: boolean;
+  /** Why the revenue is unknown where it isn't a cell that can't be read (`Finances.revenueTotalsDisagree`). */
+  revenueWhy?: string | undefined;
   /** The plot's left margin, which holds the amounts' labels: wider where it lines up with a timeline above it. */
   inset?: string | undefined;
 }) {
@@ -505,6 +511,8 @@ function MonthChart({
   const shown = shownIndex === null ? undefined : columns[shownIndex];
   const money = (value: SheetValue) => readoutAmount(t, lang, value, summed);
   const running = (value: SheetValue) => readoutAmount(t, lang, value, true);
+  const revenueMoney = (value: SheetValue) => readoutAmount(t, lang, value, summed, revenueWhy);
+  const revenueRunning = (value: SheetValue) => readoutAmount(t, lang, value, true, revenueWhy);
   // Read again with fewer months, the tab stop stays on a column that is there.
   const tabStop = Math.min(stop, columns.length - 1);
   const move = (e: KeyboardEvent, i: number) => {
@@ -539,7 +547,7 @@ function MonthChart({
               {t.finances.cost} {money(shown.figures.cost)}
             </span>
             <span>
-              {t.finances.invoiced} {money(shown.figures.revenue)}
+              {t.finances.invoiced} {revenueMoney(shown.figures.revenue)}
             </span>
             {shown.reached ? (
               <>
@@ -547,7 +555,7 @@ function MonthChart({
                   {t.finances.costSoFar} {running(shown.running.cost)}
                 </span>
                 <span className="text-ink-3">
-                  {t.finances.invoicedSoFar} {running(shown.running.revenue)}
+                  {t.finances.invoicedSoFar} {revenueRunning(shown.running.revenue)}
                 </span>
               </>
             ) : null}
@@ -579,7 +587,7 @@ function MonthChart({
             const label = fill(t.finances.columnLabel, {
               month: c.current ? `${c.name}, ${t.finances.thisMonth}` : c.name,
               cost: money(c.figures.cost),
-              invoiced: money(c.figures.revenue),
+              invoiced: revenueMoney(c.figures.revenue),
             });
             return (
               <li
@@ -599,7 +607,7 @@ function MonthChart({
                 )}
                 aria-label={
                   c.reached
-                    ? fill(t.finances.columnRunning, { label, cost: running(c.running.cost), invoiced: running(c.running.revenue) })
+                    ? fill(t.finances.columnRunning, { label, cost: running(c.running.cost), invoiced: revenueRunning(c.running.revenue) })
                     : label
                 }
                 aria-current={c.current ? "date" : undefined}
@@ -707,6 +715,8 @@ export function MonthsPanel({ t, lang, finances, summed }: { t: DesktopUi; lang:
   const columns = columnsOf(finances, lang, currentMonth(new Date()), t.finances);
   const anything = columns.some((c) => recorded(c.figures));
   const disagree = monthsAgainstLines(finances, columns);
+  // Two Indtægter i alt rows that don't agree leave the revenue unknown for that, said as such (the fourth review of #57).
+  const revenueWhy = finances.revenueTotalsDisagree ? t.finances.totalsDisagree : undefined;
 
   return (
     <Panel className="finance pt-1" aria-labelledby={titleId}>
@@ -756,13 +766,20 @@ export function MonthsPanel({ t, lang, finances, summed }: { t: DesktopUi; lang:
                     <SheetAmount t={t} lang={lang} value={c.figures.cost} blankIs={summed?.blank} derived={summed !== undefined} />
                   </td>
                   <td className={cn(CELL, NUM)}>
-                    <SheetAmount t={t} lang={lang} value={c.figures.revenue} blankIs={summed?.blank} derived={summed !== undefined} />
+                    <SheetAmount
+                      t={t}
+                      lang={lang}
+                      value={c.figures.revenue}
+                      blankIs={summed?.blank}
+                      derived={summed !== undefined}
+                      errorIs={revenueWhy}
+                    />
                   </td>
                   <td className={cn(CELL, NUM)}>
                     <SheetAmount t={t} lang={lang} value={c.running.cost} blankIs={t.finances.nothingYet} derived />
                   </td>
                   <td className={cn(CELL, NUM)}>
-                    <SheetAmount t={t} lang={lang} value={c.running.revenue} blankIs={t.finances.nothingYet} derived />
+                    <SheetAmount t={t} lang={lang} value={c.running.revenue} blankIs={t.finances.nothingYet} derived errorIs={revenueWhy} />
                   </td>
                 </tr>
               ))}
@@ -773,6 +790,7 @@ export function MonthsPanel({ t, lang, finances, summed }: { t: DesktopUi; lang:
         <MonthChart
           t={t}
           lang={lang}
+          revenueWhy={revenueWhy}
           columns={summed?.chart ? columnsOf(summed.chart, lang, currentMonth(new Date()), t.finances) : columns}
           summed={summed !== undefined}
           inset={summed?.inset}

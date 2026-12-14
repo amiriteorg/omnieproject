@@ -2,7 +2,7 @@ import { desktopUi } from "@omnie/localization";
 import { describe, expect, it } from "vitest";
 import { snapshot } from "./closes.ts";
 import { contribution, originalBudget } from "./contribution.ts";
-import { portfolioReport } from "./export.ts";
+import { financesReport, portfolioReport } from "./export.ts";
 import { expectedLoss, forecast } from "./forecast.ts";
 import type { Figure, Plan, ProjectRow, SheetValue } from "./ipc.ts";
 import { problemText } from "./problems.ts";
@@ -123,5 +123,26 @@ describe("Solgt unknown because the sheet can't be checked", () => {
     expect(problemText("en", ambiguous)).toBe(
       "A row among the costs is labelled as the revenue total: Indtægter i alt inkl. moms. Which row is Indtægter i alt can't be told, so Sold and the change orders' totals are unknown (cell B8)",
     );
+  });
+
+  // The fourth review of #57: where two Indtægter i alt rows disagree, Før opstart's and the months' revenue are unknown
+  // for that, said as such, not as a cell that isn't a figure.
+  it("says the months' revenue is unknown because two total rows disagree, not that a cell isn't a figure", () => {
+    const error: SheetValue = { state: "error" };
+    const months = (disagree: boolean) => ({
+      ...plan.finances,
+      beforeStart: { cost: blank, revenue: error },
+      months: [
+        { month: "2026-03", label: "Marts 2026", figures: { cost: a("100"), revenue: error }, running: { cost: a("100"), revenue: error } },
+      ],
+      revenueTotalsDisagree: disagree,
+    });
+    const noteOf = (disagree: boolean) => {
+      const table = financesReport(da, "da", row, months(disagree), "2026-12").tables.find((x) => x.header.includes(da.finances.month));
+      const march = table?.rows.find((r) => r.cells[0]?.kind === "text" && r.cells[0].text === "2026-03");
+      return march?.cells.at(-1);
+    };
+    expect(noteOf(true)).toEqual({ kind: "text", text: da.finances.totalsDisagree });
+    expect(noteOf(false)).toEqual({ kind: "text", text: da.finances.error });
   });
 });

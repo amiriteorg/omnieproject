@@ -491,6 +491,7 @@ fn a_budgetarks_cost_lines_and_months_dont_reach_a_model() {
         left_out: false,
         month_problem: false,
         unlabelled_figures: false,
+        revenue_totals_disagree: false,
     };
     for economic in [None, Some(economic())] {
         let r = row(

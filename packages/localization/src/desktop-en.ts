@@ -221,6 +221,7 @@ const EN = {
     "not-read": "e-conomic wasn't read this time",
     "commitments-unreadable": "The commitments can't be read, so the forecast can't be worked out",
     "commitments-not-read": "The commitments aren't read yet",
+    "totals-disagree": "Two rows are labelled Indtægter i alt and don't agree. See To fix in the Budgetark",
   },
   project: {
     figures: "Where it stands",
@@ -530,6 +531,7 @@ const EN = {
     blank: "Blank in the sheet",
     error: "The sheet's cell isn't a number. See To fix in the Budgetark",
     errorDerived: "Rests on a cell in the sheet that isn't a number",
+    totalsDisagree: "Two rows are labelled Indtægter i alt and don't agree, so the revenue isn't known",
     unreadableLine: "1 line can't be read",
     unreadableLines: "{count} lines can't be read",
     nothingYet: "Nothing recorded yet",

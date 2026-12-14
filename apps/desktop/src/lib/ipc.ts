@@ -19,7 +19,8 @@ export type Missing =
   | "overflow"
   | "not-read"
   | "commitments-unreadable"
-  | "commitments-not-read";
+  | "commitments-not-read"
+  | "totals-disagree";
 export type Figure =
   | { readonly state: "known"; readonly amount: string; readonly source: Source }
   | { readonly state: "missing"; readonly reason: Missing };
@@ -33,7 +34,7 @@ export interface Plan {
   readonly revenue: string | null;
   /** Why `revenue` is unknown; absent in a Plan from before it was sent. The key figures below carry theirs too
    * (`costBudgetUnknown`, `costToDateUnknown`, `invoicedToDateUnknown`); the read model gives each figure its reason. */
-  readonly revenueUnknown?: "blank" | "unreadable" | "too-large";
+  readonly revenueUnknown?: "blank" | "unreadable" | "too-large" | "totals-disagree";
   /** The cost budget as Budget PROJEKT holds it, the same basis as `revenue`. */
   readonly costBudgetProject: string | null;
   /** The changes the sheet marks unsigned with a figure in Budget PROJEKT, which `revenue` leaves out (FIN-007):
@@ -279,6 +280,9 @@ export interface Finances {
   readonly monthProblem: boolean;
   /** A month column without a month in its heading ("mdr") holds figures, which no month carries. */
   readonly unlabelledFigures: boolean;
+  /** Two rows are labelled Indtægter i alt and don't agree: Før opstart's and the months' revenue are unknown for that,
+   * not for a cell that isn't a figure. Absent in a Plan from before. */
+  readonly revenueTotalsDisagree?: boolean;
 }
 
 export interface PlanProblem {
