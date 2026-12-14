@@ -67,10 +67,14 @@ export interface ChangeOrders {
   readonly items: readonly ChangeOrder[];
   readonly more: number;
   readonly rowsUnread: boolean;
-  /** Its revenue lines don't add up to Indtægter i alt (a subtotal read as one, a row not read); absent in a Plan from
-   * before it was checked. */
-  readonly unreconciled?: boolean;
+  /** How its revenue lines stand against Indtægter i alt, each column the amounts rest on as the sheet sums it: only
+   * "reconciled" lets their totals be known. Absent in a Plan from before it was checked, which isn't known to add up. */
+  readonly reconciliation?: Reconciliation | null;
 }
+
+/** Every column in use checked, and adding up; one that doesn't; or one that can't be checked (its total blank, or a cell
+ * that isn't a figure). */
+export type Reconciliation = "reconciled" | "mismatch" | "total-blank" | "cell-unreadable";
 
 /** One change order as the sheet has it: no date, and no signature but its label's words. */
 export interface ChangeOrder {

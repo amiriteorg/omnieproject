@@ -378,6 +378,8 @@ export const desktopDa: DesktopUi = {
     totalWhy: {
       "files-unread": "Et Budgetark kunne ikke læses, så dets tillæg mangler. Se Kilder",
       "sheets-short": "Et ark kan have flere tillæg, end listen viser. Se noterne under listen",
+      "sheets-unreconciled": "Et arks linjer giver ikke dets Indtægter i alt. Se noterne under listen",
+      "sheets-unchecked": "Et ark kan ikke afstemmes mod dets Indtægter i alt. Se noterne under listen",
       "amount-unreadable": "Et tillægs beløb er ikke et tal i arket",
       "amount-blank": "Et tillæg har intet beløb i arket",
     },
@@ -420,6 +422,13 @@ export const desktopDa: DesktopUi = {
     moreOne: "{project}: 1 tillæg mere i arket vises ikke og er ikke talt med.",
     rowsUnread: "{project}: en linje under Indtægter kan ikke læses, så et tillæg kan mangle. Se Til rettelse.",
     unreconciled: "{project}: linjerne under Indtægter giver ikke arkets Indtægter i alt, så en linje kan være en sum eller mangle.",
+    unchecked: {
+      "total-blank":
+        "{project}: Arket kan ikke afstemmes: Indtægter i alt er tom, så det kan ikke ses, om linjerne under Indtægter er alle tillæggene.",
+      "cell-unreadable":
+        "{project}: Arket kan ikke afstemmes: en celle under Indtægter er ikke et tal, så det kan ikke ses, om linjerne er alle tillæggene. Se Til rettelse.",
+      "not-checked": "{project}: Arket kan ikke afstemmes: det er læst, før tillæggene blev afstemt. Læs igen.",
+    },
     invoicedToDate: "Indt. til dato",
   },
   toFix: {

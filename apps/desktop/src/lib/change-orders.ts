@@ -1,5 +1,5 @@
 import { type DesktopUi, fill, formatMoney, type Lang } from "@omnie/localization";
-import type { ChangeOrder, FileCode, ProjectRow, SheetValue } from "./ipc.ts";
+import type { ChangeOrder, FileCode, ProjectRow, Reconciliation, SheetValue } from "./ipc.ts";
 import { decimal } from "./portfolio-months.ts";
 import { scaled } from "./sort.ts";
 
@@ -68,6 +68,9 @@ export interface Entry {
   readonly need: Need;
 }
 
+/** Why a sheet isn't known to add up to Indtægter i alt. */
+export type Unreconciled = Exclude<Reconciliation, "reconciled"> | "not-checked";
+
 /** Every Budgetark's change orders, and what the page says of the sheets it can't list fully or at all. */
 export interface Register {
   /** What needs attention first (`Need`), then by project number, then in the sheet's order. */
@@ -80,8 +83,9 @@ export interface Register {
   readonly more: readonly { readonly row: ProjectRow; readonly count: number }[];
   /** A revenue row holding an error wasn't read as a line, so one may be missing. */
   readonly rowsUnread: readonly ProjectRow[];
-  /** Its revenue lines don't add up to Indtægter i alt, so what they add up to is unknown. */
-  readonly unreconciled: readonly ProjectRow[];
+  /** Not known to add up to Indtægter i alt, and why: its lines don't, it can't be checked, or its Plan doesn't say
+   * (`not-checked`). What its change orders add up to is unknown. */
+  readonly unreconciled: readonly { readonly row: ProjectRow; readonly why: Unreconciled }[];
   /** Files that couldn't be read as a Budgetark for another reason than not being one: their change orders aren't known. */
   readonly filesUnread: number;
 }
@@ -97,7 +101,7 @@ export function gather(rows: readonly ProjectRow[], files: readonly { readonly c
   const notCarried: ProjectRow[] = [];
   const more: { row: ProjectRow; count: number }[] = [];
   const rowsUnread: ProjectRow[] = [];
-  const unreconciled: ProjectRow[] = [];
+  const unreconciled: { row: ProjectRow; why: Unreconciled }[] = [];
   for (const row of rows) {
     if (!row.plan) continue;
     const orders = row.plan.changeOrders;
@@ -105,10 +109,12 @@ export function gather(rows: readonly ProjectRow[], files: readonly { readonly c
       notCarried.push(row);
       continue;
     }
-    if (orders.items.length === 0 && orders.more === 0 && !orders.rowsUnread && !orders.unreconciled) none.push(row);
+    // Only "reconciled" is: a Plan that doesn't say is not checked, never taken as adding up.
+    const reconciliation = orders.reconciliation ?? "not-checked";
+    if (orders.items.length === 0 && orders.more === 0 && !orders.rowsUnread && reconciliation === "reconciled") none.push(row);
     if (orders.more > 0) more.push({ row, count: orders.more });
     if (orders.rowsUnread) rowsUnread.push(row);
-    if (orders.unreconciled) unreconciled.push(row);
+    if (reconciliation !== "reconciled") unreconciled.push({ row, why: reconciliation });
     orders.items.forEach((order, index) => {
       const invoiced = invoicedOf(order);
       entries.push({ row, order, index, invoiced, need: needOf(order, invoiced) });
@@ -138,9 +144,16 @@ export function inFilter(filter: Filter, entry: Entry): boolean {
   return filter === "all" || entry.need === filter;
 }
 
-/** Why a total isn't known: a file that couldn't be read, a sheet that can't be listed in full, or a change order's
- * amount blank or not a figure. Never a total short of what the sheets hold. */
-export type TotalUnknown = "files-unread" | "sheets-short" | "amount-unreadable" | "amount-blank";
+/** Why a total isn't known: a file that couldn't be read; a sheet that can't be listed in full, whose lines don't add up
+ * to Indtægter i alt, or that can't be checked against it; or a change order's amount blank or not a figure. Never a
+ * total short of what the sheets hold, or more. */
+export type TotalUnknown =
+  | "files-unread"
+  | "sheets-short"
+  | "sheets-unreconciled"
+  | "sheets-unchecked"
+  | "amount-unreadable"
+  | "amount-blank";
 
 /** How many, and what they add up to, exactly, or why that isn't known. */
 export interface Total {
@@ -175,7 +188,16 @@ function total(entries: readonly Entry[], amountOf: (e: Entry) => bigint | null,
 /** The totals at the top: the ones marked unsigned and their amounts; the others not invoiced in full and what is left to
  * invoice of them; and the others whose invoicing isn't known, with their amounts. */
 export function totals(register: Register): { readonly unsigned: Total; readonly notInvoiced: Total; readonly invoicedUnknown: Total } {
-  const short: TotalUnknown | null = register.filesUnread > 0 ? "files-unread" : readInFull(register) ? null : "sheets-short";
+  const short: TotalUnknown | null =
+    register.filesUnread > 0
+      ? "files-unread"
+      : register.more.length > 0 || register.rowsUnread.length > 0 || register.notCarried.length > 0
+        ? "sheets-short"
+        : register.unreconciled.some((u) => u.why === "mismatch")
+          ? "sheets-unreconciled"
+          : register.unreconciled.length > 0
+            ? "sheets-unchecked"
+            : null;
   const of = (need: Need) => register.entries.filter((e) => e.need === need);
   const whole = (e: Entry) => units(e.order.amount);
   return {

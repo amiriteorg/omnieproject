@@ -34,7 +34,9 @@ const row = (number: string, changeOrders: ChangeOrders | null | undefined, plan
     name: `Eksempelvej ${number}`,
     plan: plan ? (changeOrders === undefined ? {} : { changeOrders }) : null,
   }) as unknown as ProjectRow;
-const orders = (...items: ChangeOrder[]): ChangeOrders => ({ items, more: 0, rowsUnread: false });
+const orders = (...items: ChangeOrder[]): ChangeOrders => ({ items, more: 0, rowsUnread: false, reconciliation: "reconciled" });
+/** Change orders as a sheet read with something short: reconciled unless said otherwise. */
+const read = (o: Partial<ChangeOrders>): ChangeOrders => ({ items: [], more: 0, rowsUnread: false, reconciliation: "reconciled", ...o });
 // Intl's spaces are no-break; compare as plain text.
 const plain = (s: string) => s.replace(/[  ]/g, " ");
 
@@ -97,8 +99,8 @@ describe("gather", () => {
     const register = gather([
       row("1", orders()),
       row("2", undefined),
-      row("3", { items: [order("Tillæg 1", "1", "0")], more: 4, rowsUnread: false }),
-      row("4", { items: [], more: 0, rowsUnread: true }),
+      row("3", read({ items: [order("Tillæg 1", "1", "0")], more: 4 })),
+      row("4", read({ rowsUnread: true })),
       row("5", null, false),
     ]);
     expect(register.none.map((r) => r.number)).toEqual(["1"]);
@@ -134,9 +136,9 @@ describe("totals", () => {
     const broken = totals(gather([row("1", orders(order("A (ikke underskrevet)", "ERR", "0", false), order("B", "5", "0")))]));
     expect(broken.unsigned.amount).toEqual({ state: "unknown", why: "amount-unreadable" });
     expect(broken.notInvoiced.amount).toEqual({ state: "known", amount: "5" });
-    const short = totals(gather([row("1", { items: [order("B", "5", "0")], more: 1, rowsUnread: false })]));
+    const short = totals(gather([row("1", read({ items: [order("B", "5", "0")], more: 1 }))]));
     expect(short.notInvoiced).toEqual({ count: 1, amount: { state: "unknown", why: "sheets-short" } });
-    const unread = totals(gather([row("1", orders(order("B", "5", "0"))), row("2", { items: [], more: 0, rowsUnread: true })]));
+    const unread = totals(gather([row("1", orders(order("B", "5", "0"))), row("2", read({ rowsUnread: true }))]));
     expect(unread.notInvoiced.amount).toEqual({ state: "unknown", why: "sheets-short" });
     const older = totals(gather([row("1", orders(order("B", "5", "0"))), row("2", undefined)]));
     expect(older.notInvoiced.amount).toEqual({ state: "unknown", why: "sheets-short" });
@@ -218,11 +220,11 @@ describe("the review of #56", () => {
   const known = (amount: string) => ({ state: "known", amount });
   it("1. a sheet whose lines don't add up to Indtægter i alt leaves the totals unknown, and is said", () => {
     const register = gather([
-      row("1", { items: [order("Tillæg 1", "10", "0"), order("Tillæg i alt", "30", "0")], more: 0, rowsUnread: false, unreconciled: true }),
+      row("1", read({ items: [order("Tillæg 1", "10", "0"), order("Tillæg i alt", "30", "0")], reconciliation: "mismatch" })),
     ]);
-    expect(register.unreconciled.map((r) => r.number)).toEqual(["1"]);
-    expect(totals(register).notInvoiced).toEqual({ count: 2, amount: { state: "unknown", why: "sheets-short" } });
-    const empty = gather([row("2", { items: [], more: 0, rowsUnread: false, unreconciled: true })]);
+    expect(register.unreconciled.map((u) => [u.row.number, u.why])).toEqual([["1", "mismatch"]]);
+    expect(totals(register).notInvoiced).toEqual({ count: 2, amount: { state: "unknown", why: "sheets-unreconciled" } });
+    const empty = gather([row("2", read({ reconciliation: "mismatch" }))]);
     expect(empty.none).toEqual([]);
   });
 
@@ -272,9 +274,34 @@ describe("the review of #56", () => {
 
   it("7. the page says there are none only where every sheet was read in full", () => {
     expect(readInFull(gather([row("1", orders())]))).toBe(true);
-    expect(readInFull(gather([row("1", { items: [], more: 0, rowsUnread: true })]))).toBe(false);
+    expect(readInFull(gather([row("1", read({ rowsUnread: true }))]))).toBe(false);
     expect(readInFull(gather([row("1", undefined)]))).toBe(false);
     expect(readInFull(gather([row("1", orders())], [{ code: "unreadable" }]))).toBe(false);
     expect(readInFull(gather([row("1", orders())], [{ code: "not-a-budgetark" }]))).toBe(true);
+  });
+});
+
+// The second review of #56: a sheet that couldn't be checked against Indtægter i alt is never taken as adding up.
+describe("the second review of #56", () => {
+  it("1. a sheet that can't be checked leaves the totals unknown, saying the sheet can't be reconciled", () => {
+    for (const why of ["total-blank", "cell-unreadable"] as const) {
+      const register = gather([row("1", read({ items: [order("B", "5", "0")], reconciliation: why }))]);
+      expect(register.unreconciled.map((u) => [u.row.number, u.why])).toEqual([["1", why]]);
+      expect(totals(register).notInvoiced.amount).toEqual({ state: "unknown", why: "sheets-unchecked" });
+      expect(readInFull(register)).toBe(false);
+      expect(register.none).toEqual([]);
+    }
+    expect(da.changeOrders.totalWhy["sheets-unchecked"]).toMatch(/^Et ark kan ikke afstemmes/);
+    expect(da.changeOrders.unchecked["total-blank"]).toContain("Arket kan ikke afstemmes:");
+  });
+
+  it("1. a Plan that doesn't say whether it reconciles counts as not checked, never as adding up", () => {
+    const register = gather([row("1", { items: [order("B", "5", "0")], more: 0, rowsUnread: false })]);
+    expect(register.unreconciled.map((u) => [u.row.number, u.why])).toEqual([["1", "not-checked"]]);
+    expect(totals(register).notInvoiced.amount).toEqual({ state: "unknown", why: "sheets-unchecked" });
+  });
+
+  it("1. only a reconciled sheet's totals are known", () => {
+    expect(totals(gather([row("1", orders(order("B", "5", "0")))])).notInvoiced.amount).toEqual({ state: "known", amount: "5" });
   });
 });

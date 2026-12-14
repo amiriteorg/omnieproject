@@ -17,9 +17,11 @@ repository on GitHub starts its own numbering.
     is the sheet's Indt. til dato for it; an amount of 0 is nothing to invoice; unknown, with why, where Indt. til dato or the
     amount is blank or not a figure. The sheet has no date for a change order, so no age is shown, and the page says so.
     Neither the Betalingsplan nor e-conomic is matched to a change order: nothing links them soundly.
-  - **Never short:** the totals are unknown, with why in words, where a Budgetark couldn't be read, a sheet holds more
-    change orders than are listed, a revenue row can't be read, or the revenue lines don't add up to Indtægter i alt (in
-    Budget PROJEKT or in the amounts shown). "Ingen tillæg" is said only where every sheet was read in full.
+  - **Never short, never too much:** the totals are unknown, with why in words, where a Budgetark couldn't be read, a
+    sheet holds more change orders than are listed, a revenue row can't be read, or the revenue lines don't add up to
+    Indtægter i alt or can't be checked against it ("Arket kan ikke afstemmes"). Each column the amounts rest on (Budget
+    PROJEKT, Budget reg., Revideret projekt) is checked as the sheet sums it. "Ingen tillæg" is said only where every
+    sheet was read in full.
   - **Read-only:** from the Budgetarks the list already reads, in the desktop app and in the web build alike; nothing is
     written, and nothing is sent to an AI model, e-conomic, Connect or the portal.
 

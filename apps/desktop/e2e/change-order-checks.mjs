@@ -198,7 +198,16 @@ const rows = (pg) => pg.locator("table.change-order-table tbody tr").allInnerTex
   // The check itself refuses a write, whatever its name begins with (the review of #56).
   check(
     "the read-only check refuses every write",
-    ["closes_save", "closes_key_create", "commitments_save", "crew_save", "budget_edits_save", "phase_set"].every((c) => !readOnly([c])),
+    [
+      "closes_save",
+      "closes_key_create",
+      "commitments_save",
+      "crew_save",
+      "budget_edit_set",
+      "budget_edit_remove",
+      "phase_set",
+      "phase_remove",
+    ].every((c) => !readOnly([c])),
   );
   await pg.close();
 }
@@ -258,7 +267,7 @@ const rows = (pg) => pg.locator("table.change-order-table tbody tr").allInnerTex
 {
   // No change orders anywhere: said, never a list of zeros.
   const v = structuredClone(p);
-  for (const r of v.projects) if (r.plan) r.plan.changeOrders = { items: [], more: 0, rowsUnread: false };
+  for (const r of v.projects) if (r.plan) r.plan.changeOrders = { items: [], more: 0, rowsUnread: false, reconciliation: "reconciled" };
   const pg = await page(v);
   await place(pg).click();
   await pg.getByRole("heading", { name: "Tillæg", level: 1 }).waitFor();
@@ -275,7 +284,8 @@ const rows = (pg) => pg.locator("table.change-order-table tbody tr").allInnerTex
   const v = structuredClone(p);
   v.files = { read: 6, problems: [...p.files.problems, { file: "Låst kalkule.xlsx", code: "unreadable" }] };
   const by = (n) => v.projects.find((r) => r.number === n).plan;
-  by("041").changeOrders.unreconciled = true;
+  by("041").changeOrders.reconciliation = "mismatch";
+  by("039").changeOrders.reconciliation = "total-blank";
   by("038").changeOrders.items[0].amount = { state: "amount", amount: "0" };
   const pg = await page(v);
   await place(pg).click();
@@ -288,8 +298,9 @@ const rows = (pg) => pg.locator("table.change-order-table tbody tr").allInnerTex
   );
   const foot = flat(await pg.locator(".view-body > .finance-foot").innerText());
   check(
-    "a sheet whose lines don't add up to Indtægter i alt is said",
-    foot.includes("041 Frederiksberg Allé 3, bagbygning: linjerne under Indtægter giver ikke arkets Indtægter i alt"),
+    "a sheet whose lines don't add up to Indtægter i alt is said, and one that can't be reconciled with it",
+    foot.includes("041 Frederiksberg Allé 3, bagbygning: linjerne under Indtægter giver ikke arkets Indtægter i alt") &&
+      foot.includes("039 Amagerbrogade 140: Arket kan ikke afstemmes: Indtægter i alt er tom"),
     foot,
   );
   const zero = flat((await rows(pg)).find((r) => r.includes("Tilvalg 1 Ekstra lysninger")) ?? "");
@@ -301,7 +312,7 @@ const rows = (pg) => pg.locator("table.change-order-table tbody tr").allInnerTex
 {
   // None listed, but a sheet not read in full: the page never says there are none (the review of #56).
   const v = structuredClone(p);
-  for (const r of v.projects) if (r.plan) r.plan.changeOrders = { items: [], more: 0, rowsUnread: false };
+  for (const r of v.projects) if (r.plan) r.plan.changeOrders = { items: [], more: 0, rowsUnread: false, reconciliation: "reconciled" };
   v.projects.find((r) => r.number === "039").plan.changeOrders.rowsUnread = true;
   const pg = await page(v);
   await place(pg).click();

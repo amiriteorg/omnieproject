@@ -61,7 +61,9 @@ export function registerNotes(t: DesktopUi, register: Register, files: number): 
       fill(count === 1 ? t.changeOrders.moreOne : t.changeOrders.more, { project: name(row), count }),
     ),
     ...register.rowsUnread.map((row) => fill(t.changeOrders.rowsUnread, { project: name(row) })),
-    ...register.unreconciled.map((row) => fill(t.changeOrders.unreconciled, { project: name(row) })),
+    ...register.unreconciled.map(({ row, why }) =>
+      fill(why === "mismatch" ? t.changeOrders.unreconciled : t.changeOrders.unchecked[why], { project: name(row) }),
+    ),
     ...(files === 0 ? [] : [files === 1 ? t.toFix.filesOne : fill(t.toFix.files, { count: files })]),
     t.changeOrders.note,
   ];

@@ -65,7 +65,7 @@ const changeOrders = {
   "041": [change("Tillægsaftale nr. 1 Ændringer", "B5", "-64000", "-64000")],
 };
 for (const r of p.projects) {
-  if (r.plan) r.plan.changeOrders = { items: changeOrders[r.number] ?? [], more: 0, rowsUnread: false };
+  if (r.plan) r.plan.changeOrders = { items: changeOrders[r.number] ?? [], more: 0, rowsUnread: false, reconciliation: "reconciled" };
 }
 
 export { ai, p, settings };

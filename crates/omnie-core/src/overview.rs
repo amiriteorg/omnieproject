@@ -86,11 +86,25 @@ pub struct ChangeOrders {
     /// A row of the revenue section holds an error the import didn't read as a line: a change order may be missing
     /// from `items`, so what they add up to is unknown, never short.
     pub rows_unread: bool,
-    /// The revenue section's lines don't add up to Indtægter i alt, in Budget PROJEKT (as Solgt checks it) or in the
-    /// amounts `items` gives (Revideret projekt, or Budget PROJEKT plus Budget reg. where it is blank): a subtotal read as
-    /// a change order, or a row the import didn't read. What they add up to is unknown, never too much or short.
+    /// Whether the revenue section's lines add up to Indtægter i alt, each column the amounts rest on (Budget PROJEKT,
+    /// Budget reg., Revideret projekt) as the sheet sums it. Only `reconciled` lets what they add up to be known. `None` in
+    /// a Plan from before it was checked, which is not known to be reconciled.
     #[serde(default)]
-    pub unreconciled: bool,
+    pub reconciliation: Option<Reconciliation>,
+}
+
+/// How a Budgetark's revenue lines stand against Indtægter i alt.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, serde::Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Reconciliation {
+    /// Every column in use was checked, and adds up.
+    Reconciled,
+    /// A column doesn't add up: a subtotal read as a change order, or a row the import didn't read.
+    Mismatch,
+    /// A column in use can't be checked: Indtægter i alt is blank in it.
+    TotalBlank,
+    /// A column in use can't be checked: a cell in it, a line's or the total's, isn't a figure.
+    CellUnreadable,
 }
 
 /// One change order, as the sheet has it. The sheet holds no date for one, and no signature but the words of its

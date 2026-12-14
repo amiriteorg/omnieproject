@@ -10,8 +10,8 @@ use omnie_ai::{
 use omnie_core::Amount;
 use omnie_core::contract::{Currency, Id, ProjectToDate, SourceProject, Text};
 use omnie_core::overview::{
-    ChangeOrder, ChangeOrders, Pairing, Plan, ProjectRow, SheetValue, SourceRow, UnsignedChange, UnsignedChanges,
-    portfolio,
+    ChangeOrder, ChangeOrders, Pairing, Plan, ProjectRow, Reconciliation, SheetValue, SourceRow, UnsignedChange,
+    UnsignedChanges, portfolio,
 };
 use omnie_core::sheets::{HoursPlan, HoursSection, Invoice, PaymentItem, PaymentKind, PaymentPlan};
 use serde_json::{Value, json};
@@ -86,7 +86,7 @@ fn plan(number: &str, name: &str) -> Plan {
             }],
             more: 0,
             rows_unread: false,
-            unreconciled: false,
+            reconciliation: Some(Reconciliation::Reconciled),
         }),
     }
 }

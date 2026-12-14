@@ -381,6 +381,8 @@ const EN = {
     totalWhy: {
       "files-unread": "A Budgetark couldn't be read, so its change orders are missing. See Sources",
       "sheets-short": "A sheet may hold more change orders than the list shows. See the notes under the list",
+      "sheets-unreconciled": "A sheet's lines don't add up to its Indtægter i alt. See the notes under the list",
+      "sheets-unchecked": "A sheet can't be reconciled with its Indtægter i alt. See the notes under the list",
       "amount-unreadable": "A change order's amount isn't a figure in the sheet",
       "amount-blank": "A change order has no amount in the sheet",
     },
@@ -423,6 +425,13 @@ const EN = {
     moreOne: "{project}: 1 more change order in the sheet isn't shown or counted.",
     rowsUnread: "{project}: a line under Indtægter can't be read, so a change order may be missing. See To fix.",
     unreconciled: "{project}: the lines under Indtægter don't add up to the sheet's Indtægter i alt, so a line may be a sum, or missing.",
+    unchecked: {
+      "total-blank":
+        "{project}: The sheet can't be reconciled: Indtægter i alt is blank, so whether the lines under Indtægter are all its change orders can't be seen.",
+      "cell-unreadable":
+        "{project}: The sheet can't be reconciled: a cell under Indtægter isn't a figure, so whether the lines are all its change orders can't be seen. See To fix.",
+      "not-checked": "{project}: The sheet can't be reconciled: it was read before change orders were reconciled. Read again.",
+    },
     invoicedToDate: "Indt. til dato",
   },
   toFix: {
