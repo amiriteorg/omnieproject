@@ -436,6 +436,16 @@ fn is_aftaleseddel(label: &str) -> bool {
 }
 
 /// `/timeløn|akkord|^montage\b/i`: in-house installation, paid by the hour (Timeløn) or by piece (Akkord).
+/// A row the cost section knows by its label: a cost line, in-house labour, a group's total, Eksterne omkostninger, or
+/// the hours and their rate. Where one comes after Indtægter i alt, the costs have started.
+fn starts_the_costs(label: &str, key: &str) -> bool {
+    matches!(key, "eksterne omkostninger" | "antal timer" | "timesats")
+        || js::strip_suffix_ci(label, "total:").is_some()
+        || js::strip_suffix_ci(label, "total").is_some()
+        || is_labour(label)
+        || match_cost_line(label).is_some()
+}
+
 fn is_labour(label: &str) -> bool {
     if js::contains_ci(label, "timeløn") || js::contains_ci(label, "akkord") {
         return true;
@@ -913,9 +923,11 @@ pub fn parse_budgetark(sheet: &Sheet, options: &ParseOptions) -> Result<Budgetar
     let mut pending_group: Vec<Category> = Vec::new();
     let mut section = Section::Before;
     let mut after_external_total = false;
-    // Indtægter i alt is the last row of the revenue section whose label starts so (before Omkostninger i alt): an
-    // earlier one ("Indtægter i alt ekskl. tillæg") is no total, nor a change order, and is said as a problem. Taking the
-    // first lost the change orders under it, and the lines added up without them.
+    // Indtægter i alt is the last row of the revenue section whose label starts so: an earlier one ("Indtægter i alt
+    // ekskl. tillæg") is no total, nor a change order, and is said as a problem. Taking the first lost the change orders
+    // under it, and the lines added up without them. Once one is found, the look stops where the costs start (a row the
+    // cost section knows: a cost line, in-house labour, a group's total, Eksterne omkostninger, the hours): a memo row
+    // "Indtægter i alt inkl. moms" among the costs is never the total (the review of #57).
     let revenue_total_row = {
         let mut in_revenue = false;
         let mut last = None;
@@ -931,6 +943,8 @@ pub fn parse_budgetark(sheet: &Sheet, options: &ParseOptions) -> Result<Budgetar
                 in_revenue = key == "indtægter";
             } else if key.starts_with("indtægter i alt") {
                 last = Some(r);
+            } else if last.is_some() && starts_the_costs(&js::collapse(&reader.label_text(r)), &key) {
+                break;
             }
         }
         last

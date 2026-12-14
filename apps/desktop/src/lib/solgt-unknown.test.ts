@@ -104,4 +104,14 @@ describe("Solgt unknown because the sheet can't be checked", () => {
       "En total er tom (indtægter, Budget PROJEKT), så linjerne over den kan ikke afstemmes mod den (celle B5)",
     );
   });
+
+  it("names an earlier row labelled Indtægter i alt as what to fix, in Danish and English", () => {
+    const extra = { code: "extra-revenue-total", cell: "B5", params: { label: "Indtægter i alt ekskl. tillæg" } };
+    expect(problemText("da", extra)).toBe(
+      "En linje over Indtægter i alt hedder som en total: Indtægter i alt ekskl. tillæg. Den læses hverken som totalen eller som et tillæg (celle B5)",
+    );
+    expect(problemText("en", extra)).toBe(
+      "A row above Indtægter i alt is labelled as a total: Indtægter i alt ekskl. tillæg. It isn't read as the total, nor as a change order (cell B5)",
+    );
+  });
 });

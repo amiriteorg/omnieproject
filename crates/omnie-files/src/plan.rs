@@ -152,7 +152,14 @@ fn approved_revenue(project: &BudgetarkProject) -> Result<Amount, Unknown> {
     // Known only where Budget PROJEKT's lines were checked against Indtægter i alt and add up, as the register's totals
     // are (FIN-011): a line that isn't a figure, signed or not, or a blank total, leaves nothing to check them by, and a
     // subtotal read as a change would be counted (the reviews of #56). Blank and too large say so first, above.
+    let total = &project.revenue_total;
     match project_reconciliation(&bad, project) {
+        // A total past 18 digits is too large, as Solgt's own sum says it, not a cell that can't be read.
+        Some(Reconciliation::CellUnreadable)
+            if bad.value(total, total.project.as_ref(), col) == SheetValue::TooLarge =>
+        {
+            Err(Unknown::TooLarge)
+        }
         Some(Reconciliation::Mismatch | Reconciliation::CellUnreadable | Reconciliation::TotalBlank) => {
             Err(Unknown::Unreadable)
         }
@@ -1412,7 +1419,8 @@ mod tests {
             let plan = to_plan("x.xlsx", &parse_budgetark(sheet, &ParseOptions::default()).unwrap());
             (plan.revenue.map(|a| a.to_string()), plan.revenue_unknown)
         };
-        // A subtotal, an error in an unsigned change order's Budget PROJEKT, and Indtægter i alt an error.
+        // A subtotal, and an error in an unsigned change order's Budget PROJEKT with Indtægter i alt a figure (the review of
+        // #57: without an error in the total, which left Solgt unknown on its own). #46's rule kept Solgt known here, at 1060.
         let mut rows = subtotal();
         rows.push(vec![
             None,
@@ -1422,7 +1430,7 @@ mod tests {
             n("5"),
             n("0"),
         ]);
-        let sheet = sheet_with_regulation(rows, [error(), None, n("1065"), n("500")]);
+        let sheet = sheet_with_regulation(rows, [n("1060"), None, n("1065"), n("500")]);
         assert_eq!(solgt(&sheet), (None, Unknown::Unreadable), "not 1060");
         // Indtægter i alt blank in Budget PROJEKT, with a subtotal.
         let sheet = sheet_with_regulation(subtotal(), [None, None, n("1060"), n("500")]);
@@ -1469,6 +1477,34 @@ mod tests {
         );
     }
 
+    // The review of #57: from a parsed sheet to the figure the list shows. A blank Indtægter i alt leaves Solgt missing
+    // with the sheet's reason on the list, and the portfolio's Solgt counts no project it can't check.
+    #[test]
+    fn a_sheet_that_cant_be_checked_shows_solgt_missing_on_the_list() {
+        use omnie_core::contract::Currency;
+        use omnie_core::overview::{Figure, Missing, portfolio, totals};
+        let mut sheet = sheet();
+        sheet.rows[4][2] = None;
+        let plan = to_plan("x.xlsx", &parse_budgetark(&sheet, &ParseOptions::default()).unwrap());
+        let rows = portfolio(&[plan], None, |_| None, Currency::Dkk);
+        assert_eq!(
+            rows.first().map(|r| r.revenue),
+            Some(Figure::Missing {
+                reason: Missing::SheetError
+            })
+        );
+        assert_eq!(totals(&rows).revenue_counted, 0);
+    }
+
+    // A total too large to read says so, as Solgt's other figures do, rather than that the sheet can't be read.
+    #[test]
+    fn a_revenue_total_too_large_to_read_says_too_large() {
+        let mut sheet = sheet();
+        sheet.rows[4][2] = n("1000000000000000000000");
+        let plan = to_plan("x.xlsx", &parse_budgetark(&sheet, &ParseOptions::default()).unwrap());
+        assert_eq!((plan.revenue, plan.revenue_unknown), (None, Unknown::TooLarge));
+    }
+
     // The review of #56: a row whose label starts "Indtægter i alt" above the real total was taken as the total, so the
     // change orders under it vanished and the sheet reconciled. The total is the last such row; an earlier one is no
     // change order, and is a problem to fix.
@@ -1499,6 +1535,38 @@ mod tests {
             "said as a problem to fix: {:?}",
             plan.problems
         );
+    }
+
+    // The review of #57 (its probe E2b): a memo row "Indtægter i alt inkl. moms" after the cost lines is never the total.
+    // The scan for the total stops where the costs start (here the first cost line), once it has found one, so the cost
+    // lines aren't read as change orders and the real total isn't blamed.
+    #[test]
+    fn a_row_labelled_indtaegter_i_alt_among_the_costs_is_not_the_total() {
+        let mut sheet = sheet();
+        // Entreprisesum, Indtægter i alt, then the costs: a second cost line, and the memo row after them.
+        sheet
+            .rows
+            .insert(5, vec![None, t("2 - Stillads"), n("0"), n("0"), n("0")]);
+        sheet.rows.insert(
+            7,
+            vec![None, t("Indtægter i alt inkl. moms"), n("1250"), n("1375"), n("625")],
+        );
+        let project = parse_budgetark(&sheet, &ParseOptions::default()).unwrap();
+        assert_eq!(project.revenue_total.cell, "B5", "the real total");
+        assert!(
+            project.changes.is_empty(),
+            "no cost line is a change order: {:?}",
+            project.changes
+        );
+        let plan = to_plan("x.xlsx", &project);
+        assert_eq!(plan.revenue.map(|a| a.to_string()).as_deref(), Some("1000"));
+        assert!(
+            plan.problems.iter().all(|p| p.code != "extra-revenue-total"
+                && !(p.code == "total-mismatch" && p.params.get("what").map(String::as_str) == Some("revenue"))),
+            "the real total isn't blamed: {:?}",
+            plan.problems
+        );
+        assert_eq!(plan.change_orders.unwrap().items.len(), 0);
     }
 
     // One total row with words after it, as a template may write it, is the total as before.

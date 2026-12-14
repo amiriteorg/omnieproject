@@ -283,6 +283,18 @@ function assignYears(headers: readonly MonthHeader[], startYear: number | undefi
   return years;
 }
 
+/** A row the cost section knows by its label: a cost line, in-house labour, a group's total, Eksterne omkostninger, or
+ * the hours and their rate. Where one comes after Indtægter i alt, the costs have started. */
+function startsTheCosts(label: string, key: string): boolean {
+  return (
+    key === "eksterne omkostninger" ||
+    key === "antal timer" ||
+    key === "timesats" ||
+    /total:?$/i.test(label) ||
+    /timeløn|akkord|^montage\b/i.test(label) ||
+    /^(\d{1,4})\s*-\s*(.+?):?$/.test(label)
+  );
+}
 export function parseBudgetark(sheet: Sheet, options: ParseOptions = {}): BudgetarkProject {
   const rows = sheet.rows;
   const exceptions: ImportException[] = [];
@@ -485,16 +497,20 @@ export function parseBudgetark(sheet: Sheet, options: ParseOptions = {}): Budget
   let pendingGroup: Category[] = [];
   let section: "before" | "revenue" | "costs" | "after" = "before";
   let afterExternalTotal = false;
-  // Indtægter i alt is the last row of the revenue section whose label starts so (before Omkostninger i alt): an
-  // earlier one ("Indtægter i alt ekskl. tillæg") is no total, nor a change order, and is said as a problem. Taking the
-  // first lost the change orders under it, and the lines added up without them.
+  // Indtægter i alt is the last row of the revenue section whose label starts so: an earlier one ("Indtægter i alt
+  // ekskl. tillæg") is no total, nor a change order, and is said as a problem. Taking the first lost the change orders
+  // under it, and the lines added up without them. Once one is found, the look stops where the costs start (a row the
+  // cost section knows: a cost line, in-house labour, a group's total, Eksterne omkostninger, the hours): a memo row
+  // "Indtægter i alt inkl. moms" among the costs is never the total (the review of #57).
   let revenueTotalRow: number | null = null;
   for (let r = headerRow + 1, inRevenue = false; r < rows.length; r++) {
-    const key = text(at(r, labelCol)).replace(/\s+/g, " ").trim().toLowerCase();
+    const label = text(at(r, labelCol)).replace(/\s+/g, " ").trim();
+    const key = label.toLowerCase();
     if (!key) continue;
     if (key.startsWith("bemærkninger") || key.startsWith("omkostninger i alt")) break;
     if (!inRevenue) inRevenue = key === "indtægter";
     else if (key.startsWith("indtægter i alt")) revenueTotalRow = r;
+    else if (revenueTotalRow !== null && startsTheCosts(label, key)) break;
   }
 
   for (let r = headerRow + 1; r < rows.length && section !== "after"; r++) {

@@ -275,6 +275,20 @@ describe("sheets as they come in", () => {
     });
   });
 
+  // The review of #57: a memo row starting "Indtægter i alt" among the costs is never the total, nor are the costs read
+  // as change orders.
+  it("stops looking for the total where the costs start", () => {
+    const sheet = base();
+    const rows = sheet.rows.map((r) => [...r]);
+    const at = rowOf(sheet, "Omkostninger i alt");
+    rows.splice(at, 0, [undefined, str("Indtægter i alt inkl. moms"), num("0"), num("1")]);
+    const memo = parseBudgetark({ ...sheet, rows });
+    const plain = parseBudgetark(base());
+    expect(memo.revenueTotal.cell).toBe(plain.revenueTotal.cell);
+    expect(memo.changes.map((c) => c.label)).toEqual(plain.changes.map((c) => c.label));
+    expect(memo.exceptions.some((e) => e.code === "extra-revenue-total")).toBe(false);
+  });
+
   it("refuses a figure cell that holds an error or text, but only notes #DIV/0! in the hourly rate", () => {
     const broken = parseBudgetark(withCell(base(), "3 - Døre & Vinduer", 5, { kind: "error", text: "#REF!" }));
     expect(broken.exceptions.find((e) => e.code === "error-cells" && e.params.label === "3 - Døre & Vinduer")?.severity).toBe("error");

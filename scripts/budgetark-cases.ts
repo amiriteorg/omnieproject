@@ -323,6 +323,13 @@ parseCase(
   "801, an earlier row starting Indtægter i alt",
   withRowAfter(base(0), "Entreprisesum (Underskrevet)", [undefined, str("Indtægter i alt ekskl. tillæg"), num("0"), num("1")]),
 );
+// The review of #57 (its probe E2b): a memo row starting "Indtægter i alt" among the costs is never the total.
+{
+  const sheet = base(0);
+  const rows = copy(sheet);
+  rows.splice(rowOf(sheet, "Omkostninger i alt"), 0, [undefined, str("Indtægter i alt inkl. moms"), num("0"), num("1")]);
+  parseCase("801, a row starting Indtægter i alt among the costs", { ...sheet, rows });
+}
 parseCase("801, the total row with words after it", relabel(base(0), "Indtægter i alt", "Indtægter i alt ekskl. moms"));
 parseCase("801, an allonge", relabel(base(0), "Tillægsaftale nr. 1 Miljøsanering", "Allonge 1 (ikke underskrevet)"));
 parseCase("801, labels in capitals", relabel(relabel(base(0), "Indtægter", "INDTÆGTER"), "Omkostninger i alt", "OMKOSTNINGER I ALT"));
