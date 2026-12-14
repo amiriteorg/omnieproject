@@ -192,18 +192,28 @@ fn load_key_file(path: &Path) -> Result<Option<FingerprintKey>, ClosesError> {
     parse_key(&fs::read_to_string(path).map_err(|_| ClosesError::KeyUnreadable)?).map(Some)
 }
 
-/// The key in its own file, made new at 0600, whole or not at all.
-fn write_key_file(path: &Path, key: &FingerprintKey) -> Result<(), ClosesError> {
+/// Keeps the key in its own file only where none is, and answers with the key kept there. Written whole (0600) to a temporary
+/// file of this process's own, then linked to the key's name, which fails where a file is there already: another copy of the app
+/// made its key first (there is no single-instance lock), and that one is read and used. Never a replace (the review of #50).
+fn write_key_file(path: &Path, key: &FingerprintKey) -> Result<FingerprintKey, ClosesError> {
     let text = serialize_key(key)?;
     if let Some(dir) = path.parent() {
         fs::create_dir_all(dir).map_err(|_| ClosesError::NotSaved)?;
     }
-    let tmp = path.with_extension("key.tmp");
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| d.subsec_nanos());
+    let tmp = path.with_extension(format!("key.{}.{nanos}.tmp", std::process::id()));
     write_private(&tmp, text.as_bytes()).map_err(|_| ClosesError::NotSaved)?;
-    fs::rename(&tmp, path).map_err(|_| {
-        let _ = fs::remove_file(&tmp);
-        ClosesError::NotSaved
-    })
+    let linked = fs::hard_link(&tmp, path);
+    let _ = fs::remove_file(&tmp);
+    match linked {
+        Ok(()) => Ok(key.clone()),
+        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
+            load_key_file(path)?.ok_or(ClosesError::KeyUnreadable)
+        }
+        Err(_) => Err(ClosesError::NotSaved),
+    }
 }
 
 /// The key kept on this computer: the keychain's, else the file's (where there is no keychain, or it was kept there before).
@@ -230,8 +240,10 @@ pub(crate) fn create_key(
     }
     let (key, _) = keep_key(None, offered)?;
     match vault.set(&serialize_key(&key)?) {
-        Ok(()) => Ok(key),
-        Err(VaultError::NoVault) => write_key_file(path, &key).map(|()| key),
+        // Read back, and what is kept is used: another copy of the app may have kept its key in the same moment, and the keychain
+        // has no "only where none is"; both then use the one that stayed (the review of #50).
+        Ok(()) => find_key(vault, path),
+        Err(VaultError::NoVault) => write_key_file(path, &key),
         Err(VaultError::Refused) => Err(ClosesError::KeyUnavailable),
         Err(VaultError::Unreadable) => Err(ClosesError::NotSaved),
     }
@@ -291,10 +303,11 @@ mod tests {
     /// 2026-12-13T10:40:12Z.
     const NOW: u64 = 1_797_158_412;
 
-    /// A keychain in memory, or one that is locked, or none.
+    /// A keychain in memory, or one that is locked, or none; `racer`: another copy of the app keeps its key right after this one's.
     struct TestVault {
         kept: std::sync::Mutex<Option<String>>,
         fails: Option<VaultError>,
+        racer: Option<String>,
     }
 
     impl KeyVault for TestVault {
@@ -308,7 +321,7 @@ mod tests {
             match self.fails {
                 Some(e) => Err(e),
                 None => {
-                    *self.kept.lock().unwrap() = Some(text.to_owned());
+                    *self.kept.lock().unwrap() = Some(self.racer.clone().unwrap_or_else(|| text.to_owned()));
                     Ok(())
                 }
             }
@@ -319,7 +332,37 @@ mod tests {
         TestVault {
             kept: std::sync::Mutex::new(None),
             fails,
+            racer: None,
         }
+    }
+
+    /// The review of #50: two copies of the app may both find no key and both make one. The first kept wins: the file is made
+    /// only where none is (a link, never a replace), and the keychain's is read back after keeping, so both use the same key.
+    #[test]
+    fn two_copies_of_the_app_making_a_key_at_once_both_use_the_one_kept() {
+        let path = scratch("key-race").with_file_name(KEY_FILE);
+        let first = key("a1b2c3d4e5f60718", "11");
+        let mine = key("0f1e2d3c4b5a6978", "22");
+        // The other copy's key is in the file already when this one writes its own.
+        fs::write(&path, serialize_key(&first).unwrap()).unwrap();
+        let kept = write_key_file(&path, &mine);
+        assert!(
+            format!("{kept:?}").contains(&first.id),
+            "the other's key is used: {kept:?}"
+        );
+        assert_eq!(
+            parse_key(&fs::read_to_string(&path).unwrap()),
+            Ok(first.clone()),
+            "never replaced"
+        );
+        // The keychain: the other copy's key landed after this one's.
+        let racing = TestVault {
+            kept: std::sync::Mutex::new(None),
+            fails: None,
+            racer: Some(serialize_key(&first).unwrap()),
+        };
+        assert_eq!(create_key(&racing, &path.with_file_name("none.key"), mine), Ok(first));
+        fs::remove_dir_all(path.parent().unwrap()).unwrap();
     }
 
     fn key(id: &str, byte: &str) -> FingerprintKey {
