@@ -435,6 +435,14 @@ fn is_aftaleseddel(label: &str) -> bool {
         .is_some_and(|rest| js::match_ci(rest, "seddel").is_some())
 }
 
+/// A row only the cost section has, which no change order is named: the Eksterne omkostninger heading, and the hours
+/// and their rate. Where one comes after Indtægter i alt, the costs have started. A cost line, in-house labour or a
+/// group's total isn't one: a change order may be numbered, be akkord work, or be a "Tillæg total" (the second review
+/// of #57).
+fn is_cost_marker(key: &str) -> bool {
+    matches!(key, "eksterne omkostninger" | "antal timer" | "timesats")
+}
+
 /// `/timeløn|akkord|^montage\b/i`: in-house installation, paid by the hour (Timeløn) or by piece (Akkord).
 fn is_labour(label: &str) -> bool {
     if js::contains_ci(label, "timeløn") || js::contains_ci(label, "akkord") {
@@ -904,6 +912,7 @@ pub fn parse_budgetark(sheet: &Sheet, options: &ParseOptions) -> Result<Budgetar
 
     let mut contract: Option<Line> = None;
     let mut revenue_total: Option<Line> = None;
+    let mut revenue_totals_also: Vec<Line> = Vec::new();
     let mut cost_total: Option<Line> = None;
     let mut hours: Option<Line> = None;
     let mut rate: Option<Line> = None;
@@ -913,6 +922,39 @@ pub fn parse_budgetark(sheet: &Sheet, options: &ParseOptions) -> Result<Budgetar
     let mut pending_group: Vec<Category> = Vec::new();
     let mut section = Section::Before;
     let mut after_external_total = false;
+    // Indtægter i alt is the last row of the revenue section whose label starts so: an earlier one ("Indtægter i alt
+    // ekskl. tillæg") is no total, nor a change order, and is said as a problem. Taking the first lost the change orders
+    // under it, and the lines added up without them. Once one is found, the look stops at a marker only the costs have
+    // ([`is_cost_marker`]): a memo row "Indtægter i alt inkl. moms" past it is never the total. As it can't be told from
+    // one either, each such row before Omkostninger i alt is said as a problem, and what the lines add up to is unknown
+    // (the reviews of #57).
+    let (revenue_total_row, ambiguous_totals) = {
+        let mut in_revenue = false;
+        let mut last = None;
+        let mut stopped = false;
+        let mut past: Vec<usize> = Vec::new();
+        for r in header_row + 1..rows.len() {
+            let key = js::collapse(&reader.label_text(r)).to_lowercase();
+            if key.is_empty() {
+                continue;
+            }
+            if key.starts_with("bemærkninger") || key.starts_with("omkostninger i alt") {
+                break;
+            }
+            if !in_revenue {
+                in_revenue = key == "indtægter";
+            } else if key.starts_with("indtægter i alt") {
+                if stopped {
+                    past.push(r);
+                } else {
+                    last = Some(r);
+                }
+            } else if last.is_some() && is_cost_marker(&key) {
+                stopped = true;
+            }
+        }
+        (last, past)
+    };
 
     for r in header_row + 1..rows.len() {
         if section == Section::After {
@@ -935,7 +977,15 @@ pub fn parse_budgetark(sheet: &Sheet, options: &ParseOptions) -> Result<Budgetar
             }
             Section::Revenue => {
                 let l = reader.line(r);
-                if key.starts_with("indtægter i alt") {
+                if key.starts_with("indtægter i alt") && Some(r) != revenue_total_row {
+                    reader.exceptions.push(ImportException::new(
+                        ExceptionCode::ExtraRevenueTotal,
+                        Severity::Error,
+                        Some(l.cell.clone()),
+                        &[("label", label.clone())],
+                    ));
+                    revenue_totals_also.push(l);
+                } else if key.starts_with("indtægter i alt") {
                     revenue_total = Some(l);
                     section = Section::Costs;
                 } else if key.starts_with("entreprisesum") {
@@ -969,6 +1019,15 @@ pub fn parse_budgetark(sheet: &Sheet, options: &ParseOptions) -> Result<Budgetar
         }
         // Costs.
         let l = reader.line(r);
+        if ambiguous_totals.contains(&r) {
+            reader.exceptions.push(ImportException::new(
+                ExceptionCode::AmbiguousRevenueTotal,
+                Severity::Error,
+                Some(l.cell.clone()),
+                &[("label", label.clone())],
+            ));
+            revenue_totals_also.push(l.clone());
+        }
         let group = if after_external_total {
             GroupKey::Other
         } else {
@@ -1283,6 +1342,7 @@ pub fn parse_budgetark(sheet: &Sheet, options: &ParseOptions) -> Result<Budgetar
             })
             .collect(),
         revenue_total: strip(&revenue_total),
+        revenue_totals_also: revenue_totals_also.iter().map(strip).collect(),
         categories: categories
             .iter()
             .map(|c| Category {

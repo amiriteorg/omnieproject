@@ -13,7 +13,7 @@ const COLUMNS: Readonly<Record<string, string>> = {
   revised: "Revideret projekt",
   toDate: "Indt./udg. til dato",
 };
-const TOTALS = new Set(["total-mismatch", "import-total-mismatch"]);
+const TOTALS = new Set(["total-mismatch", "import-total-mismatch", "total-blank"]);
 
 /// A Budgetark problem in words, with the same sentences the web app uses: amounts in kroner, months by name.
 /// An unknown code is named rather than hidden. `withCell`: the cell named after it, "(celle F42)", unless the sentence
