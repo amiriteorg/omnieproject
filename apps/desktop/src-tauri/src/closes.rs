@@ -93,8 +93,8 @@ pub(crate) fn key_path(settings_path: &Path) -> PathBuf {
     settings_path.with_file_name(KEY_FILE)
 }
 
-/// Why the keychain can't say: there is none to keep the key in (the file is used), it is locked or refused (nothing is made),
-/// or what it holds can't be read (left as it is).
+/// Why the keychain can't say: there is none to keep the key in (only where no store opens: the file is used), it is locked or
+/// refused, or failed at run time (nothing is made), or what it holds can't be read (left as it is).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum VaultError {
     NoVault,
@@ -112,12 +112,15 @@ pub(crate) trait KeyVault: Send + Sync {
 /// The operating system's keychain, one entry. Its errors are reduced to a code at once: some carry the stored bytes.
 struct OsKeychain(keyring_core::Entry);
 
+/// A keychain error at run time is the keychain refusing (locked, an unlock cancelled, access refused, "interaction not
+/// allowed": the stores say PlatformFailure for most of them), never "there is no keychain", which only a store that can't be
+/// opened is (`os_vault`). So a refusal never falls back to the file or makes a second key (the review of #50), as omnie-ai's
+/// `keychain_error` reads every other error as the keychain being unavailable.
 fn vault_error(error: &keyring_core::Error) -> VaultError {
     use keyring_core::Error;
     match error {
-        Error::NoStorageAccess(_) => VaultError::Refused,
         Error::BadEncoding(_) | Error::BadDataFormat(..) | Error::TooLong(..) => VaultError::Unreadable,
-        _ => VaultError::NoVault,
+        _ => VaultError::Refused,
     }
 }
 
@@ -356,6 +359,38 @@ mod tests {
         // A keychain that comes later finds the file's key, and makes no second one.
         assert_eq!(find_key(&vault(None), &path), Ok(a));
         assert!(!path.with_extension("key.tmp").exists());
+        fs::remove_dir_all(path.parent().unwrap()).unwrap();
+    }
+
+    /// The review of #50: a keychain error at run time (a cancelled unlock, a refused one, "interaction not allowed": the stores
+    /// say PlatformFailure for them) is the keychain refusing, never "there is no keychain". Only a store that can't be opened is.
+    #[test]
+    fn a_keychain_error_at_run_time_is_a_refusal_never_no_keychain() {
+        let platform: Box<dyn std::error::Error + Send + Sync> = "errSecUserCanceled".into();
+        assert_eq!(
+            vault_error(&keyring_core::Error::PlatformFailure(platform)),
+            VaultError::Refused
+        );
+        let access: Box<dyn std::error::Error + Send + Sync> = "locked".into();
+        assert_eq!(
+            vault_error(&keyring_core::Error::NoStorageAccess(access)),
+            VaultError::Refused
+        );
+        assert_eq!(
+            vault_error(&keyring_core::Error::BadEncoding(vec![0xff])),
+            VaultError::Unreadable
+        );
+        // Reading and keeping through a keychain that fails so: no key, nothing in a file.
+        let path = scratch("key-platform").with_file_name(KEY_FILE);
+        let failing = vault(Some(vault_error(&keyring_core::Error::PlatformFailure(
+            "cancelled".into(),
+        ))));
+        assert_eq!(find_key(&failing, &path), Err(ClosesError::KeyUnavailable));
+        assert_eq!(
+            create_key(&failing, &path, key("a1b2c3d4e5f60718", "11")),
+            Err(ClosesError::KeyUnavailable)
+        );
+        assert!(!path.exists(), "no second key in a file");
         fs::remove_dir_all(path.parent().unwrap()).unwrap();
     }
 
