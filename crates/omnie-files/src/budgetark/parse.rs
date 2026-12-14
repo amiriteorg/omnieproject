@@ -11,7 +11,7 @@
 //! The regular expressions of the TypeScript are written out by hand here (no regex engine), each next to
 //! the expression it stands for, with JavaScript's meaning of `\s`, `.`, `\b` and the `i` flag (`js.rs`).
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use unicode_normalization::UnicodeNormalization;
 
@@ -932,7 +932,7 @@ pub fn parse_budgetark(sheet: &Sheet, options: &ParseOptions) -> Result<Budgetar
         let mut in_revenue = false;
         let mut last = None;
         let mut stopped = false;
-        let mut past: Vec<usize> = Vec::new();
+        let mut past: HashSet<usize> = HashSet::new();
         for r in header_row + 1..rows.len() {
             let key = js::collapse(&reader.label_text(r)).to_lowercase();
             if key.is_empty() {
@@ -945,7 +945,7 @@ pub fn parse_budgetark(sheet: &Sheet, options: &ParseOptions) -> Result<Budgetar
                 in_revenue = key == "indtægter";
             } else if key.starts_with("indtægter i alt") {
                 if stopped {
-                    past.push(r);
+                    past.insert(r);
                 } else {
                     last = Some(r);
                 }
