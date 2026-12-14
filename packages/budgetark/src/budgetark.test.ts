@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { findBudgetark } from "./find.ts";
 import { excelAmount, plainDecimal, roundDecimal } from "./number.ts";
-import { BudgetarkLayoutError, parseBudgetark, readMonthHeader, sumAmounts } from "./parse.ts";
+import { BudgetarkLayoutError, parseBudgetark, readMonthHeader, sumAmounts, UNSIGNED_MARKS } from "./parse.ts";
 import { EXAMPLE_PROJECT, SYNTHETIC_PROJECTS, syntheticSheet, syntheticSheets } from "./synthetic.ts";
 import { writeXlsx } from "./write.ts";
 import { type CellValue, cellRef, crc32, openWorkbook, readFirstSheet, type Sheet, XlsxError } from "./xlsx.ts";
@@ -188,6 +188,37 @@ describe("Budgetark parser", () => {
     expect(p?.changes.find((c) => !c.signed)?.label).toMatch(/ikke underskrevet/);
     expect(p?.exceptions.map((e) => e.code)).toEqual(expect.arrayContaining(["unsigned-change", "no-sold-baseline"]));
     expect(projects.find((x) => x.number === "809")?.exceptions.map((e) => e.code)).not.toContain("no-sold-baseline");
+  });
+
+  it("reads each way a sheet says a change isn't signed yet, in any case, and not a label that says it is", () => {
+    const base = syntheticSheet(SYNTHETIC_PROJECTS[0] as (typeof SYNTHETIC_PROJECTS)[number]);
+    const from = "Tillægsaftale nr. 1 Miljøsanering";
+    const signedOf = (label: string) => {
+      const rows = base.rows.map((r) =>
+        r[1]?.kind === "string" && r[1].text === from ? r.map((c, i) => (i === 1 ? { kind: "string" as const, text: label } : c)) : r,
+      );
+      const p = parseBudgetark({ ...base, rows });
+      const change = p.changes.find((c) => c.label === label);
+      expect(change, label).toBeDefined();
+      return change?.signed;
+    };
+    expect(signedOf(from), "the premise: the change is signed as it stands").toBe(true);
+    for (const mark of [
+      "ikke underskrevet",
+      "SKAL VÆRE UNDERSKREVET.",
+      "ikke godkendt",
+      "Skal underskrives",
+      "afventer underskrift",
+      "MANGLER UNDERSKRIFT",
+      "ikke-underskrevet",
+      "ej underskrevet",
+    ]) {
+      expect(signedOf(`Tillægsaftale nr. 1 (${mark})`), mark).toBe(false);
+    }
+    expect(UNSIGNED_MARKS).toHaveLength(8);
+    for (const label of ["Tillægsaftale nr. 1 (underskrevet)", "Tillægsaftale nr. 1 (godkendt og underskrevet)"]) {
+      expect(signedOf(label), label).toBe(true);
+    }
   });
 
   it("dates month columns: a year carries forward, wraps in January, and is never guessed silently", () => {

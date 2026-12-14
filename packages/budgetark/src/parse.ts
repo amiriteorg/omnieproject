@@ -294,6 +294,21 @@ function isCostMarker(key: string): boolean {
   return key === "eksterne omkostninger" || key === "antal timer" || key === "timesats";
 }
 
+/** The words that mark a change order unsigned (FIN-007), anywhere in its label, in any case: the sheet's own ("ikke underskrevet",
+ * "SKAL VÆRE UNDERSKREVET") and the other ways a sheet says it isn't signed yet. Without one, a change isn't read as unsigned.
+ * The Rust port's `UNSIGNED_MARKS` is the same list. */
+export const UNSIGNED_MARKS = [
+  "ikke underskre",
+  "ikke-underskre",
+  "ej underskre",
+  "skal være underskrevet",
+  "skal underskrives",
+  "ikke godkendt",
+  "afventer underskrift",
+  "mangler underskrift",
+] as const;
+const UNSIGNED_MARK = new RegExp(UNSIGNED_MARKS.join("|"), "i");
+
 export function parseBudgetark(sheet: Sheet, options: ParseOptions = {}): BudgetarkProject {
   const rows = sheet.rows;
   const exceptions: ImportException[] = [];
@@ -545,7 +560,7 @@ export function parseBudgetark(sheet: Sheet, options: ParseOptions = {}): Budget
               ? "tilvalg"
               : "tillaeg"
             : "other";
-        const signed = !/ikke underskre|skal være underskrevet/i.test(label);
+        const signed = !UNSIGNED_MARK.test(label);
         if (!signed) exceptions.push({ code: "unsigned-change", severity: "warning", cell: l.cell, params: { label } });
         changes.push({ ...l, kind, signed });
       }

@@ -26,6 +26,7 @@ import {
   type SyntheticProjectSpec,
   sumAmounts,
   syntheticSheet,
+  UNSIGNED_MARKS,
   type Workbook,
   XlsxError,
   XlsxLimitError,
@@ -352,6 +353,17 @@ for (const label of [
 }
 parseCase("801, the total row with words after it", relabel(base(0), "Indtægter i alt", "Indtægter i alt ekskl. moms"));
 parseCase("801, an allonge", relabel(base(0), "Tillægsaftale nr. 1 Miljøsanering", "Allonge 1 (ikke underskrevet)"));
+// Each way a sheet says a change order isn't signed (FIN-007), in lower case and in the sheet's capitals; and a signed one that
+// says it is, which none of them marks.
+for (const mark of UNSIGNED_MARKS) {
+  for (const text of [mark, mark.toUpperCase()]) {
+    parseCase(`801, unsigned: ${text}`, relabel(base(0), "Tillægsaftale nr. 1 Miljøsanering", `Tillægsaftale nr. 1 (${text})`));
+  }
+}
+parseCase(
+  "801, signed and saying so",
+  relabel(base(0), "Tillægsaftale nr. 1 Miljøsanering", "Tillægsaftale nr. 1 (godkendt og underskrevet)"),
+);
 parseCase("801, labels in capitals", relabel(relabel(base(0), "Indtægter", "INDTÆGTER"), "Omkostninger i alt", "OMKOSTNINGER I ALT"));
 
 // Titles.

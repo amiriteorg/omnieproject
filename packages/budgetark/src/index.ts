@@ -25,6 +25,7 @@ export {
   readMonthHeader,
   sumAmounts,
   type TotalCheck,
+  UNSIGNED_MARKS,
 } from "./parse.ts";
 export {
   EXAMPLE_PROJECT,

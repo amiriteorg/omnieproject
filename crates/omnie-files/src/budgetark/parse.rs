@@ -36,6 +36,20 @@ pub struct ColumnSpec {
     pub required: bool,
 }
 
+/// The words that mark a change order unsigned (FIN-007), anywhere in its label, in any case: the sheet's own ("ikke
+/// underskrevet", "SKAL VÆRE UNDERSKREVET") and the other ways a sheet says it isn't signed yet. Without one, a change isn't
+/// read as unsigned. The TypeScript parser's `UNSIGNED_MARKS` is the same list.
+pub const UNSIGNED_MARKS: [&str; 8] = [
+    "ikke underskre",
+    "ikke-underskre",
+    "ej underskre",
+    "skal være underskrevet",
+    "skal underskrives",
+    "ikke godkendt",
+    "afventer underskrift",
+    "mangler underskrift",
+];
+
 /// `COLUMNS`, in its order (the order of `ColumnRole`).
 pub const COLUMNS: [ColumnSpec; 6] = [
     ColumnSpec {
@@ -1002,8 +1016,7 @@ pub fn parse_budgetark(sheet: &Sheet, options: &ParseOptions) -> Result<Budgetar
                     } else {
                         ChangeKind::Other
                     };
-                    let signed = !(js::contains_ci(&label, "ikke underskre")
-                        || js::contains_ci(&label, "skal være underskrevet"));
+                    let signed = !UNSIGNED_MARKS.iter().any(|mark| js::contains_ci(&label, mark));
                     if !signed {
                         reader.exceptions.push(warning(
                             ExceptionCode::UnsignedChange,
