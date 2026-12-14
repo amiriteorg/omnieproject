@@ -56,9 +56,13 @@ export function CloseMonthDialog({
   const current = periods[0];
   const kept = newestOf(closing.closes, period);
   const month = formatMonth(lang, period);
+  // The chosen month's file can't be read: no close of it can be kept, so none is started (the fourth review of #50).
+  const unreadableFile = closing.unreadable.includes(`closes-${period}.json`) ? `closes-${period}.json` : null;
   const count = data.projects.length;
 
   const start = async () => {
+    // Refused before anything is read from e-conomic: the month's file can't be read, and a close of it can't be kept.
+    if (closing.unreadable.includes(`closes-${period}.json`)) return;
     const chosen = period;
     const restating = newestOf(closing.closes, chosen) !== null;
     setRun({ state: "reading", period: chosen, done: 0, count: data.projects.filter((p) => p.economic !== null).length });
@@ -157,6 +161,11 @@ export function CloseMonthDialog({
                 </option>
               ))}
             </select>
+            {unreadableFile !== null ? (
+              <p className="close-unreadable m-0 mt-1 text-[13px] text-bad" role="alert">
+                {fill(t.closes.monthUnreadable, { file: unreadableFile, month })}
+              </p>
+            ) : null}
           </div>
           <AlertDialogFooter>
             <AlertDialogCancel className="border-input bg-surface-2 text-ink hover:bg-hover dark:bg-surface-2">
@@ -166,7 +175,7 @@ export function CloseMonthDialog({
             {/* Not while a close is still being made: one at a time. */}
             <AlertDialogAction
               className="close-confirm"
-              disabled={run?.state === "reading" || run?.state === "saving" || closing.busy}
+              disabled={run?.state === "reading" || run?.state === "saving" || closing.busy || unreadableFile !== null}
               onClick={() => void start()}
             >
               {fill(kept ? t.closes.restateConfirm : t.closes.confirm, { month })}

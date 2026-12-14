@@ -595,6 +595,13 @@ const start = { revision: 1, closes: [{ ...earlier, madeAt: "2026-12-01T08:00:00
           const month = kept.closes.filter((c) => c.period === args.period);
           return { revision: month.length, closes: month };
         },
+        economic_project: () => {
+          window.__asks = (window.__asks ?? 0) + 1;
+          throw "economic-unavailable";
+        },
+        closes_key: () => {
+          throw "closes-key-missing";
+        },
       };
       window.__TAURI_INTERNALS__ = { invoke: async (cmd, args) => (answers[cmd] ? answers[cmd](args) : null), transformCallback: () => 0 };
     },
@@ -609,6 +616,20 @@ const start = { revision: 1, closes: [{ ...earlier, madeAt: "2026-12-01T08:00:00
       "10.000,00 kr. ringere end ved afslutningen af oktober 2026 | Afslutningen af november 2026 kan ikke læses, så der sammenlignes med oktober 2026.",
     note,
   );
+  // Closing November, whose file can't be read: refused at once, the file named, nothing read from e-conomic.
+  await pg.getByRole("button", { name: "Afslut måned", exact: true }).click();
+  await dialog(pg).waitFor();
+  const refusal = flat(await dialog(pg).innerText());
+  check(
+    "closing a month whose file can't be read is refused at once, naming the file",
+    refusal.includes("Filen closes-2026-11.json med november 2026s afslutninger kan ikke læses") &&
+      (await dialog(pg).getByRole("button", { name: "Afslut november 2026" }).isDisabled()),
+    refusal.slice(0, 300),
+  );
+  await dialog(pg).getByRole("button", { name: "Afslut november 2026" }).click({ force: true });
+  await pg.waitForTimeout(300);
+  check("and nothing is read from e-conomic for it", (await pg.evaluate(() => window.__asks ?? 0)) === 0);
+  await pg.keyboard.press("Escape");
   await toProject(pg, "038");
   const said = flat(await pg.locator(".since-close-later-unreadable").innerText());
   check(

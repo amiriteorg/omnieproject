@@ -1265,6 +1265,7 @@ const EN = {
     unreadableMany:
       "{count} monthly closes' files can't be read: {files}. Their months' closes aren't used, and the files are left as they are; the other months are used.",
     listWorse: "{amount} worse than at the {month} close",
+    monthUnreadable: "The file {file}, with the closes of {month}, can't be read, so {month} can't be closed. The file is left as it is.",
     laterUnreadable: "The close of {unreadable} can't be read, so this is compared with {month}.",
     sectionTitle: "Since the last monthly close",
     closedOn: "The close of {month}, made on {date}.",

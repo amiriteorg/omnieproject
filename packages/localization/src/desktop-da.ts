@@ -1256,6 +1256,7 @@ export const desktopDa: DesktopUi = {
     unreadableMany:
       "{count} filer med månedsafslutninger kan ikke læses: {files}. Deres måneders afslutninger bruges ikke, og filerne er ladt, som de er; de andre måneder bruges.",
     listWorse: "{amount} ringere end ved afslutningen af {month}",
+    monthUnreadable: "Filen {file} med {month}s afslutninger kan ikke læses, så {month} kan ikke afsluttes. Filen er ladt, som den er.",
     laterUnreadable: "Afslutningen af {unreadable} kan ikke læses, så der sammenlignes med {month}.",
     sectionTitle: "Siden sidste månedsafslutning",
     closedOn: "Afslutningen af {month}, lavet {date}.",
