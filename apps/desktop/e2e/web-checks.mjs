@@ -275,6 +275,33 @@ async function child(url, fixtures) {
         },
       });
     }
+    // The commands the page sent a worker it made (the app's transport, lib/transport/web.ts) that aren't answered yet, so
+    // settle() can wait for them. The worker is the browser's own; only its postMessage and answers are looked at.
+    const asked = new Map();
+    window.__omnieAsked = () => [...asked.values()].reduce((n, ids) => n + ids.size, 0);
+    if (typeof window.Worker === "function") {
+      window.Worker = new Proxy(window.Worker, {
+        construct(Target, args) {
+          const worker = new Target(...args);
+          const ids = new Set();
+          asked.set(worker, ids);
+          const post = worker.postMessage;
+          worker.postMessage = function (message, ...rest) {
+            if (typeof message?.id === "number") ids.add(message.id);
+            return post.call(this, message, ...rest);
+          };
+          const terminate = worker.terminate;
+          worker.terminate = function () {
+            asked.delete(worker);
+            return terminate.call(this);
+          };
+          worker.addEventListener("message", (e) => {
+            if (typeof e.data?.id === "number") ids.delete(e.data.id);
+          });
+          return worker;
+        },
+      });
+    }
     // Anything that would ask the person for a folder or a permission is counted, so a page that asks on its own is seen.
     window.__prompts = [];
     if (typeof window.showDirectoryPicker === "function") {
@@ -303,15 +330,24 @@ async function child(url, fixtures) {
   };
   const toList = (pg) => pg.getByRole("button", { name: "Projekter" }).first().click();
   const add = async (pg, files) => pg.locator('[data-testid="add-files"]').setInputFiles(files);
-  // Quiet: no request started for half a second (at most five), so a reload cuts nothing short that was still reading.
+  // Quiet: for half a second no request started and no command a page sent its worker left unanswered (at most fifteen
+  // seconds), so a reload cuts nothing short that was still reading: the worker's reads of the browser's files aren't
+  // requests, and a reload cuts them short too.
   const settle = async () => {
-    let last = Date.now();
+    let busy = Date.now();
     const onRequest = () => {
-      last = Date.now();
+      busy = Date.now();
     };
     context.on("request", onRequest);
-    const until = Date.now() + 5000;
-    while (Date.now() - last < 500 && Date.now() < until) await new Promise((r) => setTimeout(r, 100));
+    const until = Date.now() + 15_000;
+    while (Date.now() - busy < 500 && Date.now() < until) {
+      for (const pg of context.pages()) {
+        if (pg.isClosed()) continue;
+        const open = await pg.evaluate(() => window.__omnieAsked?.() ?? 0).catch(() => 1);
+        if (open > 0) busy = Date.now();
+      }
+      await new Promise((r) => setTimeout(r, 100));
+    }
     context.off("request", onRequest);
   };
   const waitFor = async (pg, predicate, what, arg) => {
