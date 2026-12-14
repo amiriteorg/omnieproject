@@ -140,6 +140,13 @@ describe("the months a close is made for", () => {
 });
 
 describe("lineHash", () => {
+  // The second review of #50: fixed answers (FNV-1a 64 of the forecast's line key, worked out apart from this code), so a change to
+  // forecast.ts lineKey, which would leave every close's lines unmatched, is caught here.
+  it("gives the known answers", () => {
+    expect(lineHash({ number: "14", name: "Glas" })).toBe("9ab166dd3dbb29ef");
+    expect(lineHash({ number: null, name: "Montage altaner (Timeløn)" })).toBe("0ee00ae82c395100");
+  });
+
   it("is 16 hex characters, the same for the same number and name, and another for another", () => {
     const glas = lineHash({ number: "14", name: "Glas" });
     expect(glas).toMatch(/^[0-9a-f]{16}$/);

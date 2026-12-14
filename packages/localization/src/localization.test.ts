@@ -172,3 +172,12 @@ describe("what clearing the web build's files removes", () => {
     expect(DESKTOP_UI.en.closes.finalWeb).toMatch(/clear/i);
   });
 });
+
+// The second review of #50: one Danish word for a close's fingerprint, "fingeraftryk", as the strings that came first say it.
+describe("the Danish word for a fingerprint", () => {
+  it("is fingeraftryk throughout", () => {
+    const all = JSON.stringify(DESKTOP_UI.da);
+    expect(all).toMatch(/fingeraftryk/);
+    expect(all).not.toMatch(/fingerprint/i);
+  });
+});

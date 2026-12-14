@@ -125,7 +125,7 @@ pub enum Figure {
 }
 
 /// A cost line's budget: the hash that names the line, and the budget as an exact decimal. Written as a pair, `["…", "201628"]`,
-/// so a busy year's file stays small.
+/// so a busy month's file stays small.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LineBudget(pub String, pub String);
 

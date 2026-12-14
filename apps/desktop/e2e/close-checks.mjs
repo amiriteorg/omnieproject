@@ -446,7 +446,7 @@ const start = { revision: 1, closes: [{ ...earlier, madeAt: "2026-12-01T08:00:00
   const said = flat(await section.locator(".since-close-said").innerText());
   check(
     "with no key on this computer: kan ikke sammenlignes, nøglen findes ikke, never ændret",
-    said === "Fingerprintet kan ikke sammenlignes: nøglen til fingerprintet findes ikke på denne computer." && !said.includes("ændret"),
+    said === "Fingeraftrykket kan ikke sammenlignes: nøglen til fingeraftrykket findes ikke på denne computer." && !said.includes("ændret"),
     said,
   );
   check("and e-conomic isn't read for nothing", (await pg.evaluate(() => window.__asks.length)) === 0);

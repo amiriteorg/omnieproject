@@ -96,7 +96,7 @@ const cell = (v: { readonly state: string; readonly amount?: string }): bigint |
 const commitmentsOf = (row: ProjectRow): readonly Commitment[] | CommitmentsUnknown => row.commitments ?? [];
 
 /** A cost line as a close names it: a 16-hex hash (FNV-1a, 64 bits) of its number and name by the forecast's own key
- * (`lineKey`), all the split of a later change needs to match it, so a busy year's file stays small (the review of #50). Not a
+ * (`lineKey`), all the split of a later change needs to match it, so a busy month's file stays small (the review of #50). Not a
  * secret: a line's name is the customer's own, and a project has tens of lines, so two never meet by chance. */
 export function lineHash(line: { readonly number: string | null; readonly name: string }): string {
   let h = 0xcbf29ce484222325n;

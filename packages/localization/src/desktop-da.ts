@@ -101,9 +101,9 @@ export const desktopDa: DesktopUi = {
       "close-future-month": "En måned, der ikke er kommet endnu, kan ikke afsluttes.",
       "closes-busy": "En afslutning laves stadig. Prøv igen om et øjeblik.",
       "closes-key-unavailable":
-        "Nøglen til fingerprintet kunne ikke hentes fra nøgleringen: den er låst, eller adgangen blev afvist. Lås den op, og prøv igen.",
+        "Nøglen til fingeraftrykket kunne ikke hentes fra nøgleringen: den er låst, eller adgangen blev afvist. Lås den op, og prøv igen.",
       "closes-key-unreadable":
-        "Nøglen til fingerprintet kan ikke læses, så den er ladt, som den er, og fingerprints kan ikke laves eller sammenlignes.",
+        "Nøglen til fingeraftrykket kan ikke læses, så den er ladt, som den er, og fingeraftryk kan ikke laves eller sammenlignes.",
     },
     // Hvor appen gemmer disse filer i browserens eget lager og ikke i en indstillingsmappe (capabilities.browserStorage):
     // de samme koder, sagt for webudgaven.
@@ -119,7 +119,7 @@ export const desktopDa: DesktopUi = {
       "closes-unreadable":
         "En fil med månedsafslutninger kan ikke læses, så intet er gemt, og den er ladt som den er. Den ligger i browserens lager for Omnie som closes-<år>-<måned>.json.",
       "closes-key-unreadable":
-        "Nøglen til fingerprintet kan ikke læses, så den er ladt, som den er. Den ligger i browserens lager for Omnie som closes.key.",
+        "Nøglen til fingeraftrykket kan ikke læses, så den er ladt, som den er. Den ligger i browserens lager for Omnie som closes.key.",
     },
     tryAgain: "Prøv igen",
   },
@@ -1284,7 +1284,7 @@ export const desktopDa: DesktopUi = {
     notReadNow: "e-conomic kunne ikke læses helt nu, så det kan ikke siges, om tallene er ændret.",
     newerCalculation: "Afslutningen er lavet med en nyere version af Omnie, så e-conomics tal kan ikke tjekkes mod den her. Opdatér Omnie.",
     olderCalculation: "Afslutningen er lavet med en ældre version af udregningen, så en del af ændringen kan skyldes udregningen.",
-    noKey: "Fingerprintet kan ikke sammenlignes: nøglen til fingerprintet findes ikke på denne computer.",
+    noKey: "Fingeraftrykket kan ikke sammenlignes: nøglen til fingeraftrykket findes ikke på denne computer.",
   },
   web: {
     addFiles: "Tilføj filer…",
