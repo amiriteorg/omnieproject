@@ -22,8 +22,8 @@ repository on GitHub starts its own numbering.
     e-conomic again for the closed months and says whether their figures have changed since the close, or that it can't
     compare when the key isn't on this computer.
   - **The list** says by how much a project's expected contribution is worse than at the last close.
-  - **Storage:** on this computer only, one file per year (closes-2026.json at 0600; the web build keeps them in the browser's
-    storage), never changed or deleted by the app, and never sent anywhere. Clearing your files in the web build on signing out
+  - **Storage:** on this computer only, one file per month (closes-2026-11.json at 0600, up to 30 closes of a month; the web
+    build keeps them in the browser's storage), never changed or deleted by the app, and never sent anywhere. Clearing your files in the web build on signing out
     now names the commitments and the monthly closes too. Design: docs/plans/monthly-close.md.
 
 ## 0.17.0 (2026-12-13)

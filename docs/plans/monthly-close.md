@@ -60,8 +60,18 @@ Not kept:
 **The forecast set by e-conomic.** Hvor ender vi? never ends below what e-conomic has booked. Where that floor sets the
 expected cost, the cost would be e-conomic's own amount, and the floor case adds only Omnie's commitments to it. So the
 forecast is worked out a second time without e-conomic's figure. Where the two differ, the expected cost, contribution and
-ratio are kept as missing, `economic-figure`. Where they agree, the stored cost tells only that e-conomic's booked cost is at
-most that figure.
+ratio are kept as missing, `economic-figure`.
+
+**What a kept forecast says about e-conomic's cost.** It is accepted, and said plainly:
+
+- A kept expected cost is an upper bound on e-conomic's booked cost at the close: the forecast was the same without e-conomic's
+  figure, so the booked cost was at most the expected cost.
+- `economic-figure` says the opposite: e-conomic's booked cost was above Omnie's own forecast.
+- Neither is an amount, and neither can be had back as one: no stored figure, alone or with the others, gives e-conomic's cost.
+- Why the forecast is kept although it bounds e-conomic's cost, while the status was dropped: the forecast is Omnie's own
+  approved figure, which ADR-0002 decision 6 names as what a close records ("approved forecast, EAC assumptions"); the status is
+  not one of those, and the list works it out from e-conomic's cost to date. The owner may revisit this (the second review of
+  #50 recorded it as the coordinator's decision for now).
 
 **Budget edits not read.** Where budget-edits.json can't be read, the budget, the edits and the forecast they go into are kept
 as missing with its code. They are never kept as the sheet's alone with the edits as 0.
@@ -79,9 +89,12 @@ as missing with its code. They are never kept as the sheet's alone with the edit
   - the invoice count.
 - **Normalizing:** each amount is written as an exact plain decimal, so "1200.50" and "1200.5" are one value. The cost lines
   are sorted.
-- **Signing:** the JSON array `["omnie-close-fingerprint/<version>", period, currency, ...values]`, with the close's own
-  calculation version, is signed with HMAC-SHA256 (Web Crypto) under this installation's key. The close keeps the scheme
-  (`hmac-sha256/1`), the key's id, the MAC and how many values went in.
+- **Signing:** the JSON array `["omnie-close-fingerprint/<version>", period, currency, ...values]` is signed with HMAC-SHA256
+  (Web Crypto) under this installation's key. The close keeps the scheme (`hmac-sha256/1`), the key's id, the MAC and how many
+  values went in.
+- **The calculation version** chooses the values rule as well as the label. Version 1 is the rule as it stands (nothing was
+  released before it). A later rule is a new version, kept beside the old, so a close is always rechecked by its own rule. A
+  close made by a newer Omnie than this one isn't rechecked here, and the page says so.
 - **"Not read":** kept, with a reason, where e-conomic wasn't read in full:
   - the connection doesn't give both costs and invoicing (`economic-partial`);
   - the read failed (its code);
@@ -104,11 +117,17 @@ the closes:
   omnie-ai's helper, which serves provider keys and lives in a crate that sends. On Linux the store is the kernel's keyutils,
   which forgets at a reboot and would leave every earlier fingerprint uncomparable. So there, and where no keychain opens, the
   key is its own file, `closes.key`, beside the settings (mode 0600, through `write_private`). A locked or refused keychain
-  makes no second key: the close keeps "not read" with `closes-key-unavailable`.
+  makes no second key: the close keeps "not read" with `closes-key-unavailable`. "No keychain" means only that no store opens on
+  this system. Any error at run time (a locked keychain, a cancelled unlock: the Apple and Windows stores report those as a
+  platform failure) is the keychain refusing, never a reason to use the file.
+- **Two copies of the app at once** (there is no single-instance lock) both use the key kept first. The file is written to a
+  temporary file of the process's own and linked to `closes.key`, which fails where one is already there, and then that one
+  is used. The keychain's key is read back after it is kept.
 - **Web build:** its own file in OPFS, `closes.key`, beside the closes' files, by the same rules as the other records.
 - **Comparing:** only a fingerprint with the scheme `hmac-sha256/1` under the key this computer has. With no key (a new
-  computer, a cleared keychain), another key, or a plain fingerprint from before they were keyed, the page says "kan ikke
-  sammenlignes: nøglen til fingerprintet findes ikke på denne computer", never "ændret".
+  computer, a cleared keychain) or another key, the page says "kan ikke sammenlignes: nøglen til fingeraftrykket findes ikke
+  på denne computer", never "ændret". A fingerprint is always keyed: plain ones existed only inside the unreleased change that
+  keyed them, so nothing reads one.
 
 **Open questions about Connect** (asked by the review of #50). The contract (`packages/connect-client/src/contract.ts`) says
 only that a figure endpoint takes inclusive business dates of any length. Connect's code isn't in this repository, and the
@@ -140,15 +159,17 @@ says it can't be. No e-conomic amount is shown on its own beyond what the page a
 
 Like the commitments and the crew plan, on this computer only:
 
-- **One file per year** of the months closed, `closes-2026.json`, each by the same rules. A busy year, 200 projects of 60
-  lines closed and restated every month (24 closes), is 11.5 MB against a 16 MiB limit per file, and read back in under a
-  second (the test `a_busy_year_of_closes_fits_and_reads_back`). So no year fills up, and ten years are ten such files. The
-  app reads last year's file and this one's: the dialog offers only those months, and the last close is the newest in them.
-  Earlier years stay kept, unread until a view of the history needs them.
-- **Desktop:** the year files beside the settings, mode 0600 through `write_private`.
+- **One file per month** closed, `closes-2026-11.json`: the month's close and its restatements, each file by the same rules.
+- **The limit:** a month's file holds at most 30 closes (`MAX_CLOSES`), a cap a file can hold. 30 closes of 200 projects of 60
+  lines are 14.4 MB against 16 MiB (the test `as_many_closes_as_the_cap_allows_fit_one_file`), so 360 closes a year at that
+  size. A portfolio much larger than that fills a month's file sooner; the save is then refused, and the error says the limit.
+  Nothing kept is ever dropped.
+- **What the app reads:** this month's file and the 23 before. The dialog offers only the last two months, and the last close is
+  the newest of them. Earlier months stay kept, unread until a view of the history needs them.
+- **Desktop:** the month files beside the settings, mode 0600 through `write_private`.
 - **Web build:** OPFS, by the same rules (`crates/omnie-local/src/closes.rs`, through `omnie-wasm`).
 - **A file only grows:**
-  - a save adds one close to its year's file;
+  - a save adds one close to its month's file;
   - a save made from an older revision is refused (`closes-changed`);
   - one that would change or drop a close kept is refused (`closes-immutable`);
   - a restatement must name the newest close of its month (`close-not-newest`).
