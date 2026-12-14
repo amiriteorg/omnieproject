@@ -24,7 +24,8 @@ decisions. From e-conomic it keeps only a source fingerprint, never amounts, unt
   the latest month closed, and says when that close was made.
   - It shows the expected cost, contribution and ratio at the close, now, and the change.
   - The change in expected cost is split into what Omnie can attribute (see "The split" below).
-  - It says when the close was made with an older version of the calculation.
+  - It says when the close was made with an older version of the calculation, or with a newer one than this app knows (its
+    figures may be worked out by a rule this version doesn't have).
   - A project that wasn't in the close says so.
   - "Sammenlign med e-conomic" reads e-conomic again for the closed months, recomputes the fingerprint by the close's own
     calculation version, and says whether e-conomic's figures for the period are unchanged or have changed since the close.
@@ -120,9 +121,16 @@ the closes:
   makes no second key: the close keeps "not read" with `closes-key-unavailable`. "No keychain" means only that no store opens on
   this system. Any error at run time (a locked keychain, a cancelled unlock: the Apple and Windows stores report those as a
   platform failure) is the keychain refusing, never a reason to use the file.
-- **Two copies of the app at once** (there is no single-instance lock) both use the key kept first. The file is written to a
-  temporary file of the process's own and linked to `closes.key`, which fails where one is already there, and then that one
-  is used. The keychain's key is read back after it is kept.
+- **Two copies of the app at once** (there is no single-instance lock):
+  - **The file** is never replaced: the key is written whole to a temporary file of the process's own (removed on every path,
+    a failed write too) and linked to `closes.key`, which fails where one is already there, and then that one is read and used.
+    On a filesystem without hard links (FAT, exFAT, some network shares) `closes.key` is made new where none is (`create_new`,
+    0600), written and synced; another copy reading it half-written finds it unreadable, a refusal, never a reason for a
+    second key.
+  - **The keychain** has no "only where none is": both copies may keep their key, and the last write stays. Each reads the key
+    back after keeping it and uses what is stored, so in nearly every case both use the one that stayed. In the narrow case
+    where one copy makes a close before the other's key lands, that close's fingerprints were made with a key that is no
+    longer kept: comparing them says "kan ikke sammenlignes", never "ændret". That is accepted as residual risk.
 - **Web build:** its own file in OPFS, `closes.key`, beside the closes' files, by the same rules as the other records.
 - **Comparing:** only a fingerprint with the scheme `hmac-sha256/1` under the key this computer has. With no key (a new
   computer, a cleared keychain) or another key, the page says "kan ikke sammenlignes: nøglen til fingeraftrykket findes ikke
@@ -164,8 +172,10 @@ Like the commitments and the crew plan, on this computer only:
   lines are 14.4 MB against 16 MiB (the test `as_many_closes_as_the_cap_allows_fit_one_file`), so 360 closes a year at that
   size. A portfolio much larger than that fills a month's file sooner; the save is then refused, and the error says the limit.
   Nothing kept is ever dropped.
-- **What the app reads:** this month's file and the 23 before. The dialog offers only the last two months, and the last close is
-  the newest of them. Earlier months stay kept, unread until a view of the history needs them.
+- **What the app reads:** this month's file and the 23 before, each on its own. The dialog offers only the last two months, and
+  the last close is the newest of them. Earlier months stay kept, unread until a view of the history needs them.
+- **A month's file holds the closes of the month its name says**; one holding another month's is unreadable, never read as
+  that month's.
 - **Desktop:** the month files beside the settings, mode 0600 through `write_private`.
 - **Web build:** OPFS, by the same rules (`crates/omnie-local/src/closes.rs`, through `omnie-wasm`).
 - **A file only grows:**
@@ -173,6 +183,7 @@ Like the commitments and the crew plan, on this computer only:
   - a save made from an older revision is refused (`closes-changed`);
   - one that would change or drop a close kept is refused (`closes-immutable`);
   - a restatement must name the newest close of its month (`close-not-newest`).
-- **A corrupt file** is left untouched, and a banner says so.
+- **A corrupt file** is left untouched, and a banner names it (`closes-2026-10.json`). The other months are still used: one
+  file that can't be read hides no other.
 - **Never sent anywhere:** not to an AI or MCP, e-conomic, Omnie Connect or the portal. Tests hold that no other module, in
   Rust or the webview, names the closes, their files, their key or the app state's fields that hold them.
