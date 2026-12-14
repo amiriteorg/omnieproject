@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { chmod, mkdir, mkdtemp, readFile, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -9,7 +10,7 @@ import { afterAll, describe, expect, it } from "vitest";
 import type { z } from "zod";
 import { createApp } from "../app.ts";
 import { demoWorkspace } from "../demo.ts";
-import { FileLinks, LiveConfigError, liveFromEnvironment } from "../live.ts";
+import { boundedJson, FileLinks, LiveConfigError, liveFromEnvironment } from "../live.ts";
 import { InMemoryProjects } from "../repository.ts";
 
 // Live e-conomic beside the workbooks (INT-002), on the synthetic demo with a stand-in for Omnie Connect
@@ -381,6 +382,52 @@ describe("live configuration on this machine", () => {
     const run = liveFromEnvironment({ OMNIE_CONNECT_LIVE: "1", OMNIE_CONNECT_DIR: dir }, "synthetic");
     await expect(run).rejects.toBeInstanceOf(LiveConfigError);
     await expect(run).rejects.toThrow(/Can't read .*connect\.json/);
+  });
+
+  // The audit of #62: each file is opened once and read to a bound; what isn't a regular file is refused without waiting.
+  it("refuses a file that isn't a regular file or is too large, without reading it whole or waiting on it", async () => {
+    const refused = async (dir: string, message: RegExp) => {
+      const run = liveFromEnvironment({ OMNIE_CONNECT_LIVE: "1", OMNIE_CONNECT_DIR: dir }, "synthetic");
+      await expect(run).rejects.toBeInstanceOf(LiveConfigError);
+      await expect(run).rejects.toThrow(message);
+    };
+    // A configuration with a megabyte of padding.
+    const big = await folder({ token });
+    await writeFile(join(big, "connect.json"), `${JSON.stringify(config)}${" ".repeat(1024 * 1024)}`);
+    await refused(big, /Can't read .*connect\.json.*larger than/);
+    // A link to a device that never ends.
+    const device = await folder({ token });
+    await symlink("/dev/zero", join(device, "connect.json"));
+    await refused(device, /Can't read .*connect\.json.*not a regular file/);
+    // A FIFO where the token should be: opening it would wait for a writer.
+    const fifo = await folder({ config });
+    execFileSync("mkfifo", ["-m", "600", join(fifo, "connect-token")]);
+    await refused(fifo, /Can't read .*connect-token.*not a regular file/);
+    // A token file of 5,000 bytes, its owner's only.
+    const long = await folder({ config, token: "a".repeat(5000) });
+    await refused(long, /Can't read .*connect-token.*larger than/);
+    // Pairings past their bound.
+    const links = await folder({ config, token });
+    await writeFile(join(links, `live-links.${ORG}.synthetic.json`), " ".repeat(4 * 1024 * 1024 + 1));
+    await refused(links, /Can't read .*live-links.*larger than/);
+  });
+
+  it("reads a Connect answer to a bound, and refuses one past it", async () => {
+    expect(await boundedJson(new Response('{"a":1}'), 16)).toEqual({ a: 1 });
+    await expect(boundedJson(new Response(`"${"x".repeat(32)}"`), 16)).rejects.toThrow(/too large/);
+    // A Content-Length past the bound is refused before the body is read.
+    const declared = new Response("{}", { headers: { "content-length": "1000000" } });
+    await expect(boundedJson(declared, 16)).rejects.toThrow(/too large/);
+    // A body that never ends is cut off at the bound.
+    let sent = 0;
+    const endless = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        sent += 1024;
+        controller.enqueue(new Uint8Array(1024).fill(32));
+      },
+    });
+    await expect(boundedJson(new Response(endless), 64 * 1024)).rejects.toThrow(/too large/);
+    expect(sent).toBeLessThan(1024 * 1024);
   });
 
   it("keeps pairings in a file only its owner can read, replaced whole, one to one", async () => {
