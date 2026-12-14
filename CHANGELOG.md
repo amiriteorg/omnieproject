@@ -6,7 +6,9 @@ repository on GitHub starts its own numbering.
 
 ## Unreleased
 
-- **Månedsafslutning, the monthly close:** Projekter → Afslut måned closes the month just ended, or this one. It asks first,
+## 0.18.0 (2026-12-14)
+
+- **Månedsafslutning, the monthly close (#50):** Projekter → Afslut måned closes the month just ended, or this one. It asks first,
   saying that a close keeps the figures as they stand now, with today's date, what is kept, and that a close can't be changed
   or deleted in Omnie. It is offered once the budget edits and commitments it reads are read.
   - **What it keeps:** for each project on the list, Omnie's own figures, each known or missing with why (never 0). These are
@@ -25,7 +27,7 @@ repository on GitHub starts its own numbering.
   - **Storage:** on this computer only, one file per month (closes-2026-11.json at 0600, up to 30 closes of a month; the web
     build keeps them in the browser's storage), never changed or deleted by the app, and never sent anywhere. Clearing your files in the web build on signing out
     now names the commitments and the monthly closes too. Design: docs/plans/monthly-close.md.
-- **The Windows installer in Danish, and Amirite as publisher (#52):** the installer's own messages (already installed,
+- **The Windows installer in Danish, and Amirite as publisher (#52, #53):** the installer's own messages (already installed,
   uninstall, WebView2 and the like) are now in Danish too, where Tauri showed them in English; the publisher is
   Amirite, and the installer and the app carry "© 2026 Amirite". The installer keeps where the app is installed under
   the same name as before, so an upgrade from 0.16 or 0.17, with the installer or from inside the app, finds an install
