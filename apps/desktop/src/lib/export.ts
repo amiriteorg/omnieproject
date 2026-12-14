@@ -384,7 +384,7 @@ function monthRows(t: DesktopUi, lang: Lang, finances: Finances, now: string, su
     const f: MonthFigures = column.figures;
     const running: MonthFigures = column.running;
     // Two Indtægter i alt rows that don't agree leave the revenue unknown for that, said as such.
-    const revenueWhy = finances.revenueTotalsDisagree ? t.finances.totalsDisagree : undefined;
+    const revenueWhy = finances.revenueTotalsDisagree ? (summed ? t.finances.totalsDisagreeDerived : t.finances.totalsDisagree) : undefined;
     return plain([
       text(name),
       ...withNote(t, [f.cost, f.revenue, running.cost, running.revenue], summed, [undefined, revenueWhy, undefined, revenueWhy]),

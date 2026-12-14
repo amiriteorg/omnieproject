@@ -141,7 +141,7 @@ pub enum Unknown {
     Blank,
     Unreadable,
     TooLarge,
-    /// Two rows are labelled Indtægter i alt and don't agree: which is the total can't be told.
+    /// Two rows are labelled Indtægter i alt and which is the total can't be told: they disagree, or lines lie between them.
     TotalsDisagree,
 }
 
@@ -292,9 +292,9 @@ pub struct Finances {
     /// A month column without a month in its heading ("mdr") holds figures (the import's
     /// `value-in-unlabelled-month` warning): no month carries them, so the months add up short.
     pub unlabelled_figures: bool,
-    /// Two rows are labelled Indtægter i alt and don't agree: Før opstart's and the months' revenue, read from the one
-    /// taken as the total, are unknown for that, not for a cell that isn't a figure. Written only where it is so, so a
-    /// Plan without it reads as before.
+    /// Two rows are labelled Indtægter i alt and which is the total can't be told: Før opstart's and the months' revenue,
+    /// read from the one taken as the total, are unknown for that, not for a cell that isn't a figure. Written only where
+    /// it is so, so a Plan without it reads as before.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub revenue_totals_disagree: bool,
 }
@@ -461,7 +461,8 @@ pub enum Missing {
     Overflow,
     /// e-conomic wasn't read this time (not set up, unavailable or refused).
     NotRead,
-    /// Two rows of the Budgetark are labelled Indtægter i alt and don't agree, so which is the total can't be told.
+    /// Two rows of the Budgetark are labelled Indtægter i alt, and they disagree or lines lie between them, so which is the
+    /// total can't be told.
     TotalsDisagree,
 }
 

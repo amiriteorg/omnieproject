@@ -190,3 +190,24 @@ describe("onSpan", () => {
     expect(onSpan(finances, index("2026-12"), index("2026-11")).months).toEqual(months);
   });
 });
+
+// The fifth review of #57: a project whose revenue is unknown because two Indtægter i alt rows disagree is said as that,
+// not as a cell in its months that can't be read.
+describe("portfolioMonths and two Indtægter i alt rows that disagree", () => {
+  it("names the project apart from those with a cell that can't be read, and carries the reason to the months", () => {
+    const disagreeing = project("1", [month("2026-03", a("10"), err)], { revenueTotalsDisagree: true });
+    const p = portfolioMonths([disagreeing, project("2", [month("2026-03", a("5"), a("7"))])]);
+    expect(p.unreadable).toEqual([]);
+    expect(p.disagreeing.map((r) => r.number)).toEqual(["1"]);
+    expect(p.finances.revenueTotalsDisagree).toBe(true);
+    expect(p.finances.months[0]?.figures.cost).toEqual(a("15"));
+  });
+
+  it("is said as a cell that can't be read where the costs are unknown too, and the months' reason is the general one", () => {
+    const both = project("1", [month("2026-03", err, err)], { revenueTotalsDisagree: true });
+    const unreadable = project("2", [month("2026-03", a("1"), err)]);
+    const p = portfolioMonths([both, unreadable]);
+    expect(p.unreadable.map((r) => r.number)).toEqual(["1", "2"]);
+    expect(p.finances.revenueTotalsDisagree).toBeFalsy();
+  });
+});

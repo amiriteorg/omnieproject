@@ -139,7 +139,7 @@ fn approved_revenue(project: &BudgetarkProject) -> Result<Amount, Unknown> {
     // lines alone would come out short: an error in a revenue row that is none of them leaves the sum unknown. A row
     // without a label isn't read at all, so its error shows only in Indtægter i alt: an error there does too.
     let (bad, col) = (BadCells::of(project), project_column(project));
-    if totals_disagree(project) {
+    if revenue_unknowable(project) {
         return Err(Unknown::TotalsDisagree);
     }
     if bad.outside_the_revenue_lines(project, col)
@@ -201,6 +201,30 @@ fn totals_disagree(project: &BudgetarkProject) -> bool {
             || other.before_start != total.before_start
             || other.months != total.months
     })
+}
+
+/// Whether a revenue line (the contract's or a change order's) lies between two rows read as Indtægter i alt. Where those
+/// rows agree, the lines between can only cancel out, so they are no change orders: what was taken as the total can't be
+/// trusted (the fifth review of #57, its A2 and A2u). Where they disagree, [`totals_disagree`] says so already.
+fn lines_between_totals(project: &BudgetarkProject) -> bool {
+    let rows: Vec<u32> = std::iter::once(&project.revenue_total)
+        .chain(&project.revenue_totals_also)
+        .filter_map(|l| row_of(&l.cell))
+        .collect();
+    let (Some(&first), Some(&last)) = (rows.iter().min(), rows.iter().max()) else {
+        return false;
+    };
+    std::iter::once(&project.contract)
+        .chain(project.changes.iter().map(|c| &c.line))
+        .filter_map(|l| row_of(&l.cell))
+        .any(|r| r > first && r < last)
+}
+
+/// Whether the sheet's revenue figures rest on a total that can't be trusted: two rows read as Indtægter i alt that
+/// disagree, or lines between two that agree. Then Solgt, Indt. til dato, Før opstart's and the months' revenue and the
+/// register's totals are unknown.
+fn revenue_unknowable(project: &BudgetarkProject) -> bool {
+    totals_disagree(project) || lines_between_totals(project)
 }
 
 /// How Budget PROJEKT's revenue lines, the contract's and every change order's, stand against Indtægter i alt's own, as
@@ -302,7 +326,7 @@ fn change_orders(project: &BudgetarkProject) -> ChangeOrders {
 /// such row that differs from the total in any figure column ([`totals_disagree`]); then
 /// which row is the total can't be told. Solgt keeps its own checks ([`revenue_mismatch`], [`project_reconciliation`]).
 fn reconcile(bad: &BadCells, project: &BudgetarkProject) -> Reconciliation {
-    if total_ambiguous(project) || totals_disagree(project) {
+    if total_ambiguous(project) || revenue_unknowable(project) {
         return Reconciliation::AmbiguousTotal;
     }
     let lines: Vec<&Line> = std::iter::once(&project.contract)
@@ -454,7 +478,7 @@ pub fn to_plan(file: &str, project: &BudgetarkProject) -> Plan {
     let (cost_budget, cost_budget_unknown) = with_why(revised_value(&bad, project, costs));
     let (cost_to_date, cost_to_date_unknown) = with_why(bad.value(costs, costs.to_date.as_ref(), to_date));
     let invoiced = &project.revenue_total;
-    let (invoiced_to_date, invoiced_to_date_unknown) = if totals_disagree(project) {
+    let (invoiced_to_date, invoiced_to_date_unknown) = if revenue_unknowable(project) {
         (None, Unknown::TotalsDisagree)
     } else {
         with_why(bad.value(invoiced, invoiced.to_date.as_ref(), to_date))
@@ -819,7 +843,7 @@ fn finances(project: &BudgetarkProject) -> Finances {
 
     let (costs, revenue) = (&project.cost_total, &project.revenue_total);
     // Revenue in a month, or before the start, is unknown where another row read as Indtægter i alt disagrees.
-    let revenue_known = !totals_disagree(project);
+    let revenue_known = !revenue_unknowable(project);
     let in_month = |line: &Line, i: usize, cell: &str| {
         bad.value(line, line.months.get(i).and_then(Option::as_ref), Some(column(cell)))
     };
@@ -836,7 +860,13 @@ fn finances(project: &BudgetarkProject) -> Finances {
         .collect();
     let before_start = MonthFigures {
         cost: bad.value(costs, costs.before_start.as_ref(), before_col),
-        revenue: revenue_in(bad.value(revenue, revenue.before_start.as_ref(), before_col)),
+        // Unknown only where the sheet has a Før opstart column: without one there is nothing before the start, and an
+        // unknown there would draw a column of "?" (the fifth review of #57).
+        revenue: if before_col.is_some() {
+            revenue_in(bad.value(revenue, revenue.before_start.as_ref(), before_col))
+        } else {
+            bad.value(revenue, revenue.before_start.as_ref(), before_col)
+        },
     };
     let running = MonthFigures::running(before_start, &month_figures);
     let months = project
@@ -1866,9 +1896,12 @@ mod tests {
             (None, Unknown::TotalsDisagree),
             "{shape}: Indt. til dato"
         );
-        assert_eq!(
-            plan.finances.before_start.revenue,
-            SheetValue::Error,
+        // Unknown where the sheet has a Før opstart column, absent where it hasn't one: never an amount.
+        assert!(
+            matches!(
+                plan.finances.before_start.revenue,
+                SheetValue::Error | SheetValue::Blank
+            ),
             "{shape}: Før opstart"
         );
         assert!(
@@ -1951,23 +1984,121 @@ mod tests {
         assert_revenue_unknown(&plan_of(&ekskl), "#56");
     }
 
-    // What is left (the fourth review of #57, said in the CHANGELOG): two total rows that agree in every column, with a
-    // cost line between them whose budgets are all 0, are trusted, and the cost line is listed as a change order of 0.
-    // Its figures stay right: Solgt and Indt. til dato as the total's, and nothing added to an amount.
+    // The fifth review of #57 (A2, A2u): two total rows that agree, with lines between them. As the rows agree, those lines
+    // can only cancel out, so they are no change orders: the sheet is ambiguous, and every revenue figure is unknown.
     #[test]
-    fn a_zero_budget_cost_line_between_agreeing_total_rows_is_listed_at_0_with_the_figures_right() {
-        let sheet = full_sheet(vec![
-            line("2 - Stillads", "0", "0", "300", "0", "300"),
-            line("Indtægter i alt (kontrol)", "1000", "1100", "500", "200", "300"),
+    fn lines_between_two_agreeing_total_rows_leave_the_revenue_unknown() {
+        let memo = || line("Indtægter i alt (kontrol)", "1000", "1100", "500", "200", "300");
+        // A2: two cost lines that cancel (the not-invoiced total came out known at 300 for 0).
+        let a2 = full_sheet(vec![
+            line("2 - Stillads", "300", "300", "0", "0", "0"),
+            line("3 - Kredit", "-300", "-300", "0", "0", "0"),
+            memo(),
         ]);
+        assert_revenue_unknown(&plan_of(&a2), "A2");
+        // A2u: the same, the -300 marked unsigned (Solgt came out known at 1300 for 1000).
+        let a2u = full_sheet(vec![
+            line("2 - Stillads", "300", "300", "0", "0", "0"),
+            line("3 - Kredit (ikke underskrevet)", "-300", "-300", "0", "0", "0"),
+            memo(),
+        ]);
+        assert_revenue_unknown(&plan_of(&a2u), "A2u");
+        // The one left known and wrong before (a cost line of 0 between agreeing rows, listed as a change order of 0).
+        let zero = full_sheet(vec![line("2 - Stillads", "0", "0", "300", "0", "300"), memo()]);
+        assert_revenue_unknown(&plan_of(&zero), "a 0-budget line between");
+    }
+
+    // The fifth review of #57: each figure column on its own. A memo right after the total that differs only in it.
+    // Columns: Budget SALG, Budget PROJEKT, Budget reg., Revideret projekt, Indt./udg. til dato.
+    fn with_every_budget_column(memo: [&str; 5]) -> Sheet {
+        let header = [
+            "Budget SALG",
+            "Budget PROJEKT",
+            "Budget reg.",
+            "Revideret projekt",
+            "Indt./udg. til dato",
+        ];
+        let row = |label: &str, f: [&str; 5]| {
+            let mut row = vec![None, t(label)];
+            row.extend(f.iter().map(|x| n(x)));
+            row
+        };
+        let mut head = vec![None, t("Altaner")];
+        head.extend(header.iter().map(|h| t(h)));
+        let total = ["1000", "1000", "100", "1100", "500"];
+        let cost = ["600", "600", "0", "600", "300"];
+        Sheet {
+            name: "Forside".into(),
+            hidden: false,
+            date1904: false,
+            rows: vec![
+                vec![None, t("001 - Testvej 1")],
+                head,
+                vec![None, t("Indtægter")],
+                row("Entreprisesum", total),
+                row("Indtægter i alt", total),
+                row("Indtægter i alt (kontrol)", memo),
+                row("1 - Materialer", cost),
+                row("Omkostninger i alt", cost),
+            ],
+        }
+    }
+
+    #[test]
+    fn a_memo_differing_only_in_budget_salg_leaves_the_revenue_unknown() {
+        let sheet = with_every_budget_column(["1001", "1000", "100", "1100", "500"]);
+        assert_revenue_unknown(&plan_of(&sheet), "Budget SALG");
+    }
+
+    #[test]
+    fn a_memo_differing_only_in_budget_projekt_leaves_the_revenue_unknown() {
+        let sheet = with_every_budget_column(["1000", "1001", "100", "1100", "500"]);
+        assert_revenue_unknown(&plan_of(&sheet), "Budget PROJEKT");
+    }
+
+    #[test]
+    fn a_memo_differing_only_in_budget_reg_leaves_the_revenue_unknown() {
+        let sheet = with_every_budget_column(["1000", "1000", "101", "1100", "500"]);
+        assert_revenue_unknown(&plan_of(&sheet), "Budget reg.");
+    }
+
+    // N11: only in Revideret projekt.
+    #[test]
+    fn a_memo_differing_only_in_revideret_projekt_leaves_the_revenue_unknown() {
+        let sheet = with_every_budget_column(["1000", "1000", "100", "1101", "500"]);
+        assert_revenue_unknown(&plan_of(&sheet), "Revideret projekt");
+    }
+
+    // And agreeing in every one of them, everything is known.
+    #[test]
+    fn a_memo_agreeing_in_every_budget_column_leaves_the_revenue_known() {
+        let plan = plan_of(&with_every_budget_column(["1000", "1000", "100", "1100", "500"]));
+        assert_eq!(plan.revenue.map(|a| a.to_string()).as_deref(), Some("1000"));
+        assert_eq!(plan.invoiced_to_date.map(|a| a.to_string()).as_deref(), Some("500"));
+    }
+
+    // The fifth review of #57: a sheet without a Før opstart column has nothing before the start; disagreeing total rows
+    // don't make one up as unknown (which drew a "Før opstart" column of "?" and an extra month on the portfolio).
+    #[test]
+    fn without_a_foer_opstart_column_it_stays_absent_where_total_rows_disagree() {
+        let mut sheet = sheet();
+        sheet.rows.insert(
+            5,
+            vec![None, t("Indtægter i alt (kontrol)"), n("1000"), n("1100"), n("625")],
+        );
         let plan = plan_of(&sheet);
-        let s = |a: Option<Amount>| a.map(|a| a.to_string());
-        assert_eq!(s(plan.revenue).as_deref(), Some("1000"));
-        assert_eq!(s(plan.invoiced_to_date).as_deref(), Some("500"));
-        let changes = plan.change_orders.unwrap();
-        assert_eq!(changes.reconciliation, Some(Reconciliation::Reconciled));
-        let amounts: Vec<SheetValue> = changes.items.iter().map(|c| c.amount).collect();
-        assert_eq!(amounts, [SheetValue::of(Amount::parse("0").unwrap())], "listed, at 0");
+        assert_eq!(plan.revenue, None, "the premise: the rows disagree");
+        assert_eq!(plan.finances.before_start.revenue, SheetValue::Blank);
+        // With the column, it is unknown (N2).
+        let n2 = full_sheet(vec![line(
+            "Indtægter i alt (kontrol)",
+            "1000",
+            "1100",
+            "500",
+            "250",
+            "300",
+        )]);
+        assert_eq!(plan_of(&n2).finances.before_start.revenue, SheetValue::Error);
     }
 
     // Two rows labelled Indtægter i alt that agree in every column leave every revenue figure known; the extra one is

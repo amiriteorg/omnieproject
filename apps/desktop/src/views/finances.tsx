@@ -716,7 +716,7 @@ export function MonthsPanel({ t, lang, finances, summed }: { t: DesktopUi; lang:
   const anything = columns.some((c) => recorded(c.figures));
   const disagree = monthsAgainstLines(finances, columns);
   // Two Indtægter i alt rows that don't agree leave the revenue unknown for that, said as such (the fourth review of #57).
-  const revenueWhy = finances.revenueTotalsDisagree ? t.finances.totalsDisagree : undefined;
+  const revenueWhy = finances.revenueTotalsDisagree ? (summed ? t.finances.totalsDisagreeDerived : t.finances.totalsDisagree) : undefined;
 
   return (
     <Panel className="finance pt-1" aria-labelledby={titleId}>

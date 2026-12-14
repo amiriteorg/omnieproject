@@ -218,7 +218,7 @@ export const desktopDa: DesktopUi = {
     "not-read": "e-conomic blev ikke læst denne gang",
     "commitments-unreadable": "Disponeringerne kan ikke læses, så prognosen kan ikke regnes",
     "commitments-not-read": "Disponeringerne er ikke læst endnu",
-    "totals-disagree": "To linjer hedder Indtægter i alt og stemmer ikke overens. Se Ret i Budgetarket",
+    "totals-disagree": "To linjer hedder Indtægter i alt, og det kan ikke ses, hvilken der er totalen. Se Ret i Budgetarket",
   },
   project: {
     figures: "Hvor projektet står",
@@ -494,6 +494,10 @@ export const desktopDa: DesktopUi = {
     portfolioUnreadable: "Måneder vist som ? kan ikke lægges sammen: {projects} har et tal i deres måneder, der ikke kan læses.",
     portfolioUnreadableOne: "Måneder vist som ? kan ikke lægges sammen: {project} har et tal i sine måneder, der ikke kan læses.",
     portfolioMore: "{count} flere",
+    portfolioDisagree:
+      "Indtægterne i månederne kan ikke lægges sammen: {projects} har to linjer, der hedder Indtægter i alt, og det kan ikke ses, hvilken der er totalen.",
+    portfolioDisagreeOne:
+      "Indtægterne i månederne kan ikke lægges sammen: {project} har to linjer, der hedder Indtægter i alt, og det kan ikke ses, hvilken der er totalen.",
     portfolioBlank: "Intet registreret i måneden",
     portfolioEmpty: "Ingen måned har tal endnu.",
     misordered: "{count} Budgetark har månedskolonner, der ikke kan placeres (se Til rettelse), og vises ikke.",
@@ -527,7 +531,8 @@ export const desktopDa: DesktopUi = {
     blank: "Tom i arket",
     error: "Cellen i arket er ikke et tal. Se Ret i Budgetarket",
     errorDerived: "Bygger på en celle i arket, der ikke er et tal",
-    totalsDisagree: "To linjer hedder Indtægter i alt og stemmer ikke overens, så indtægterne kendes ikke",
+    totalsDisagree: "To linjer hedder Indtægter i alt, og det kan ikke ses, hvilken der er totalen, så indtægterne kendes ikke",
+    totalsDisagreeDerived: "Bygger på et Budgetark, hvor to linjer hedder Indtægter i alt, og det ikke kan ses, hvilken der er totalen",
     unreadableLine: "1 linje kan ikke læses",
     unreadableLines: "{count} linjer kan ikke læses",
     nothingYet: "Intet registreret endnu",
