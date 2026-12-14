@@ -253,6 +253,28 @@ describe("sheets as they come in", () => {
   const str = (text: string): CellValue => ({ kind: "string", text });
   const num = (text: string): CellValue => ({ kind: "number", text });
 
+  // The review of #56: a row starting "Indtægter i alt" above the real total was taken as the total, so the change
+  // orders under it vanished. The total is the last such row of the revenue section; an earlier one is a problem.
+  it("takes the last row starting Indtægter i alt as the total, and says an earlier one is a problem", () => {
+    const sheet = withRowAfter(base(), "Entreprisesum (Underskrevet)", [
+      undefined,
+      str("Indtægter i alt ekskl. tillæg"),
+      num("0"),
+      num("1"),
+    ]);
+    const p = parseBudgetark(sheet);
+    const changes = parseBudgetark(base()).changes.map((c) => c.label);
+    expect(p.changes.map((c) => c.label)).toEqual(changes);
+    expect(p.revenueTotal.cell).toBe(`B${rowOf(sheet, "Indtægter i alt") + 1}`);
+    const extra = p.exceptions.find((e) => e.code === "extra-revenue-total");
+    expect(extra).toEqual({
+      code: "extra-revenue-total",
+      severity: "error",
+      cell: `B${rowOf(sheet, "Indtægter i alt ekskl. tillæg") + 1}`,
+      params: { label: "Indtægter i alt ekskl. tillæg" },
+    });
+  });
+
   it("refuses a figure cell that holds an error or text, but only notes #DIV/0! in the hourly rate", () => {
     const broken = parseBudgetark(withCell(base(), "3 - Døre & Vinduer", 5, { kind: "error", text: "#REF!" }));
     expect(broken.exceptions.find((e) => e.code === "error-cells" && e.params.label === "3 - Døre & Vinduer")?.severity).toBe("error");

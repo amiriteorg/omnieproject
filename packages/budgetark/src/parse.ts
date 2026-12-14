@@ -55,6 +55,7 @@ export type ExceptionCode =
   | "month-header"
   | "month-order"
   | "unsigned-change"
+  | "extra-revenue-total"
   | "error-cells"
   | "total-mismatch"
   | "group-unmatched"
@@ -484,6 +485,17 @@ export function parseBudgetark(sheet: Sheet, options: ParseOptions = {}): Budget
   let pendingGroup: Category[] = [];
   let section: "before" | "revenue" | "costs" | "after" = "before";
   let afterExternalTotal = false;
+  // Indtægter i alt is the last row of the revenue section whose label starts so (before Omkostninger i alt): an
+  // earlier one ("Indtægter i alt ekskl. tillæg") is no total, nor a change order, and is said as a problem. Taking the
+  // first lost the change orders under it, and the lines added up without them.
+  let revenueTotalRow: number | null = null;
+  for (let r = headerRow + 1, inRevenue = false; r < rows.length; r++) {
+    const key = text(at(r, labelCol)).replace(/\s+/g, " ").trim().toLowerCase();
+    if (!key) continue;
+    if (key.startsWith("bemærkninger") || key.startsWith("omkostninger i alt")) break;
+    if (!inRevenue) inRevenue = key === "indtægter";
+    else if (key.startsWith("indtægter i alt")) revenueTotalRow = r;
+  }
 
   for (let r = headerRow + 1; r < rows.length && section !== "after"; r++) {
     const label = text(at(r, labelCol)).replace(/\s+/g, " ").trim();
@@ -497,7 +509,9 @@ export function parseBudgetark(sheet: Sheet, options: ParseOptions = {}): Budget
     }
     if (section === "revenue") {
       const l = line(r);
-      if (key.startsWith("indtægter i alt")) {
+      if (key.startsWith("indtægter i alt") && r !== revenueTotalRow) {
+        exceptions.push({ code: "extra-revenue-total", severity: "error", cell: l.cell, params: { label } });
+      } else if (key.startsWith("indtægter i alt")) {
         revenueTotal = l;
         section = "costs";
       } else if (key.startsWith("entreprisesum")) contract = l;

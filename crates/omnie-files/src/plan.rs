@@ -145,10 +145,43 @@ fn approved_revenue(project: &BudgetarkProject) -> Result<Amount, Unknown> {
     {
         return Err(Unknown::Unreadable);
     }
-    project_sum_why(
+    let sum = project_sum_why(
         project,
         std::iter::once(&project.contract).chain(project.changes.iter().filter(|c| c.signed).map(|c| &c.line)),
-    )
+    )?;
+    // Known only where Budget PROJEKT's lines were checked against Indtægter i alt and add up, as the register's totals
+    // are (FIN-011): a line that isn't a figure, signed or not, or a blank total, leaves nothing to check them by, and a
+    // subtotal read as a change would be counted (the reviews of #56). Blank and too large say so first, above.
+    match project_reconciliation(&bad, project) {
+        Some(Reconciliation::Mismatch | Reconciliation::CellUnreadable | Reconciliation::TotalBlank) => {
+            Err(Unknown::Unreadable)
+        }
+        Some(Reconciliation::Reconciled) | None => Ok(sum),
+    }
+}
+
+/// How Budget PROJEKT's revenue lines, the contract's and every change order's, stand against Indtægter i alt's own, as
+/// [`column_check`] reads a column: `None` where no line has a figure in it.
+fn project_reconciliation(bad: &BadCells, project: &BudgetarkProject) -> Option<Reconciliation> {
+    let lines: Vec<&Line> = std::iter::once(&project.contract)
+        .chain(project.changes.iter().map(|c| &c.line))
+        .collect();
+    column_check(bad, project_column(project), &lines, &project.revenue_total, |l| {
+        l.project.clone()
+    })
+}
+
+/// Indtægter i alt blank in Budget PROJEKT while its lines have figures: nothing to check them by, so Solgt is unknown,
+/// and this is what to fix.
+fn revenue_total_blank(project: &BudgetarkProject) -> Option<PlanProblem> {
+    (project_reconciliation(&BadCells::of(project), project) == Some(Reconciliation::TotalBlank)).then(|| PlanProblem {
+        code: "total-blank".into(),
+        cell: Some(project.revenue_total.cell.clone()),
+        params: BTreeMap::from([
+            ("what".to_owned(), "revenue".to_owned()),
+            ("field".to_owned(), "project".to_owned()),
+        ]),
+    })
 }
 
 /// The changes the sheet marks unsigned that have a figure in Budget PROJEKT, which approved revenue leaves out: a
@@ -377,10 +410,14 @@ pub fn to_plan(file: &str, project: &BudgetarkProject) -> Plan {
         with_why(bad.value(invoiced, invoiced.to_date.as_ref(), to_date));
     // Budget PROJEKT's lines that don't add up to the sheet's total leave revenue or cost unknown; said first, as
     // they are why a headline figure is a dash.
-    let mismatches: Vec<PlanProblem> = [revenue_mismatch(project), cost_mismatch(project)]
-        .into_iter()
-        .flatten()
-        .collect();
+    let mismatches: Vec<PlanProblem> = [
+        revenue_mismatch(project),
+        revenue_total_blank(project),
+        cost_mismatch(project),
+    ]
+    .into_iter()
+    .flatten()
+    .collect();
     let plan = Plan {
         // A sheet's title has no length limit; the reading process's answer has.
         number: cut(&project.number, PROJECT_NUMBER_CHARS),
@@ -1358,6 +1395,124 @@ mod tests {
         );
     }
 
+    // Solgt is known only where Budget PROJEKT's lines are checked against Indtægter i alt and add up: a sheet that can't
+    // be checked leaves it unknown, with why, never the lines' sum taken on trust (FIN-011). The probes of the reviews
+    // of #56.
+    #[test]
+    fn approved_revenue_is_unknown_where_budget_projekt_cant_be_checked() {
+        let error = || Some(Cell::Error { text: "#REF!".into() });
+        let subtotal = || {
+            vec![
+                vec![None, t("Tillæg 1"), n("10"), None, n("10"), n("0")],
+                vec![None, t("Tillæg 2"), n("20"), None, n("20"), n("0")],
+                vec![None, t("Tillæg i alt"), n("30"), None, n("30"), n("0")],
+            ]
+        };
+        let solgt = |sheet: &Sheet| {
+            let plan = to_plan("x.xlsx", &parse_budgetark(sheet, &ParseOptions::default()).unwrap());
+            (plan.revenue.map(|a| a.to_string()), plan.revenue_unknown)
+        };
+        // A subtotal, an error in an unsigned change order's Budget PROJEKT, and Indtægter i alt an error.
+        let mut rows = subtotal();
+        rows.push(vec![
+            None,
+            t("Tillæg 3 (ikke underskrevet)"),
+            error(),
+            None,
+            n("5"),
+            n("0"),
+        ]);
+        let sheet = sheet_with_regulation(rows, [error(), None, n("1065"), n("500")]);
+        assert_eq!(solgt(&sheet), (None, Unknown::Unreadable), "not 1060");
+        // Indtægter i alt blank in Budget PROJEKT, with a subtotal.
+        let sheet = sheet_with_regulation(subtotal(), [None, None, n("1060"), n("500")]);
+        assert_eq!(
+            solgt(&sheet),
+            (None, Unknown::Unreadable),
+            "not 1060 against nothing to check"
+        );
+        // And a sheet that adds up is known, as before.
+        let sheet = sheet_with_regulation(
+            vec![vec![None, t("Tillæg 1"), n("10"), None, n("10"), n("0")]],
+            [n("1010"), None, n("1010"), n("500")],
+        );
+        assert_eq!(solgt(&sheet), (Some("1010".to_owned()), Unknown::Blank));
+    }
+
+    // Text in a line's Budget PROJEKT: Excel's SUM passes over it, so the total is a figure, but the lines can't be added
+    // to check it. A subtotal above it was counted in Solgt (1060 for 1030).
+    #[test]
+    fn approved_revenue_is_unknown_where_a_line_is_text_and_the_lines_cant_be_checked() {
+        let rows = vec![
+            vec![None, t("Tillæg 1"), n("10"), None, n("10"), n("0")],
+            vec![None, t("Tillæg 2"), n("20"), None, n("20"), n("0")],
+            vec![None, t("Tillæg i alt"), n("30"), None, n("30"), n("0")],
+            vec![
+                None,
+                t("Tillæg 3 (ikke underskrevet)"),
+                t("ca. 5"),
+                None,
+                n("5"),
+                n("0"),
+            ],
+        ];
+        let sheet = sheet_with_regulation(rows, [n("1060"), None, n("1065"), n("500")]);
+        let plan = to_plan("x.xlsx", &parse_budgetark(&sheet, &ParseOptions::default()).unwrap());
+        assert_eq!(
+            (plan.revenue.map(|a| a.to_string()), plan.revenue_unknown),
+            (None, Unknown::Unreadable)
+        );
+        assert!(
+            plan.problems.iter().any(|p| p.code == "error-cells"),
+            "the cell to fix is named: {:?}",
+            plan.problems
+        );
+    }
+
+    // The review of #56: a row whose label starts "Indtægter i alt" above the real total was taken as the total, so the
+    // change orders under it vanished and the sheet reconciled. The total is the last such row; an earlier one is no
+    // change order, and is a problem to fix.
+    #[test]
+    fn an_earlier_row_labelled_indtaegter_i_alt_is_not_the_total() {
+        let mut sheet = sheet();
+        sheet.rows.insert(
+            4,
+            vec![None, t("Indtægter i alt ekskl. tillæg"), n("1000"), n("1100"), n("500")],
+        );
+        sheet
+            .rows
+            .insert(5, vec![None, t("Tillæg 1"), n("30"), n("30"), n("0")]);
+        sheet.rows[6] = vec![None, t("Indtægter i alt"), n("1030"), n("1130"), n("500")];
+        let project = parse_budgetark(&sheet, &ParseOptions::default()).unwrap();
+        assert_eq!(project.revenue_total.cell, "B7", "the last such row is the total");
+        let labels: Vec<&str> = project.changes.iter().map(|c| c.line.label.as_str()).collect();
+        assert_eq!(labels, ["Tillæg 1"], "the earlier one is no change order");
+        let plan = to_plan("x.xlsx", &project);
+        assert_eq!(plan.revenue.map(|a| a.to_string()).as_deref(), Some("1030"));
+        let changes = plan.change_orders.unwrap();
+        assert_eq!(changes.items.len(), 1);
+        assert_eq!(changes.reconciliation, Some(Reconciliation::Reconciled));
+        let extra = plan.problems.iter().find(|p| p.code == "extra-revenue-total");
+        assert_eq!(
+            extra.map(|p| (p.cell.as_deref(), p.params.get("label").map(String::as_str))),
+            Some((Some("B5"), Some("Indtægter i alt ekskl. tillæg"))),
+            "said as a problem to fix: {:?}",
+            plan.problems
+        );
+    }
+
+    // One total row with words after it, as a template may write it, is the total as before.
+    #[test]
+    fn a_single_total_row_with_words_after_it_is_the_total() {
+        let mut sheet = sheet();
+        sheet.rows[4][1] = t("Indtægter i alt ekskl. moms");
+        let project = parse_budgetark(&sheet, &ParseOptions::default()).unwrap();
+        assert_eq!(project.revenue_total.cell, "B5");
+        let plan = to_plan("x.xlsx", &project);
+        assert_eq!(plan.revenue.map(|a| a.to_string()).as_deref(), Some("1000"));
+        assert!(plan.problems.is_empty(), "{:?}", plan.problems);
+    }
+
     // The first 60 by name; how many more, of all of them.
     #[test]
     fn the_change_orders_past_those_a_plan_carries_are_counted() {
@@ -1391,7 +1546,9 @@ mod tests {
         assert_eq!(plan.unsigned, UnsignedChanges::default());
     }
 
-    // An unsigned change whose PROJEKT cell isn't an amount is still left out, but by how much is unknown.
+    // An unsigned change whose PROJEKT cell isn't an amount is still left out, but by how much is unknown. And as the
+    // lines can't be added to check them against Indtægter i alt, Solgt is unknown too (the reviews of #56, which
+    // replace #46's rule that it stays known).
     #[test]
     fn an_unsigned_change_that_is_not_an_amount_counts_with_its_amount_unknown() {
         let mut sheet = sheet();
@@ -1410,9 +1567,9 @@ mod tests {
         assert_eq!(plan.unsigned.count, 1);
         assert_eq!(plan.unsigned.revenue, None);
         assert_eq!(
-            plan.revenue.map(|a| a.to_string()).as_deref(),
-            Some("1000"),
-            "an unsigned change isn't approved revenue, broken or not"
+            (plan.revenue, plan.revenue_unknown),
+            (None, Unknown::Unreadable),
+            "unsigned or not, the lines can't be checked against their total"
         );
     }
 
@@ -1622,8 +1779,8 @@ mod tests {
     }
 
     // The review of #46: the import reads an error as blank, so a sheet with one adds up short; the cell is the problem,
-    // not the total. An unsigned change with a broken PROJEKT cell leaves Solgt known (it doesn't count), with no
-    // total-mismatch blamed, and a signed one leaves it unknown for its own cell.
+    // not the total, and no total-mismatch is blamed. Since the reviews of #56 Solgt is unknown either way, signed or
+    // unsigned: the lines can't be added to check them against Indtægter i alt.
     #[test]
     fn a_line_that_is_not_an_amount_is_its_own_problem_not_the_totals() {
         let error = || Some(Cell::Error { text: "#REF!".into() });
@@ -1640,7 +1797,7 @@ mod tests {
         );
         one.rows[5] = vec![None, t("Indtægter i alt"), n("1034"), n("1134"), n("500")];
         let plan = to_plan("x.xlsx", &parse_budgetark(&one, &ParseOptions::default()).unwrap());
-        assert_eq!(plan.revenue.map(|a| a.to_string()).as_deref(), Some("1000"));
+        assert_eq!(plan.revenue, None);
         assert!(
             plan.problems.iter().all(|p| p.code != "total-mismatch"),
             "{:?}",
@@ -1662,17 +1819,28 @@ mod tests {
         );
     }
 
-    // A blank total has nothing to check against: the lines stand, as before, and nothing more needs attention.
+    // A blank Indtægter i alt has nothing to check the revenue lines against, so Solgt is unknown, and the blank total
+    // is the problem to fix (the reviews of #56; it once left the lines' sum known). The costs are checked as before: a
+    // blank Omkostninger i alt still leaves theirs known.
     #[test]
-    fn a_blank_total_leaves_the_lines_known() {
+    fn a_blank_revenue_total_leaves_solgt_unknown_and_is_the_problem() {
         let mut sheet = sheet();
         sheet.rows[4][2] = None;
         sheet.rows[6][2] = None;
         let plan = to_plan("x.xlsx", &parse_budgetark(&sheet, &ParseOptions::default()).unwrap());
         let s = |a: Option<Amount>| a.map(|a| a.to_string());
-        assert_eq!(s(plan.revenue).as_deref(), Some("1000"));
+        assert_eq!(
+            (s(plan.revenue).as_deref(), plan.revenue_unknown),
+            (None, Unknown::Unreadable)
+        );
         assert_eq!(s(plan.cost_budget_project).as_deref(), Some("600"));
         assert!(plan.problems.iter().all(|p| p.code != "total-mismatch"));
+        let blank = plan.problems.iter().find(|p| p.code == "total-blank");
+        assert_eq!(
+            blank.map(|p| (p.cell.as_deref(), p.params.get("what").map(String::as_str))),
+            Some((Some("B5"), Some("revenue")))
+        );
+        assert!(plan.needs_attention);
     }
 
     // As with revenue: a cost line whose only figure is an error isn't among the categories, and a row without a

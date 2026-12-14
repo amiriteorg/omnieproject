@@ -6,6 +6,12 @@ repository on GitHub starts its own numbering.
 
 ## Unreleased
 
+- **Unknown rather than wrong, where a Budgetark can't be checked:** Solgt is now known only where Budget PROJEKT's
+  revenue lines are checked against Indtægter i alt and add up. A blank Indtægter i alt, or a revenue line that isn't a
+  figure (signed or not), leaves Solgt unknown with why, and a blank total is named in Til rettelse, where a subtotal
+  read as a change order was counted before. The total row is the last one of the revenue section whose label starts
+  "Indtægter i alt": an earlier one ("Indtægter i alt ekskl. tillæg") is no longer taken as the total, which lost the
+  change orders under it and let Tillæg say there were none; it is named in Til rettelse instead.
 - **Tillæg, a register of change orders:** a new place after Bemanding (⌘5; Kilder moves to ⌘6), in the desktop app and
   the web build alike, lists every change order the Budgetarks hold, across the projects: each line between Entreprisesum
   and Indtægter i alt, with its project, its words and cell, its amount (Revideret projekt, or Budget PROJEKT plus Budget reg.)

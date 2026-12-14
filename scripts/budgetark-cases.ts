@@ -318,6 +318,12 @@ parseCase(
     [["Aftaleseddel Nr. 02 SKAL VÆRE UNDERSKREVET.", 4, num("4800")]],
   ),
 );
+// The review of #56: a row starting "Indtægter i alt" above the real total is no total, nor a change order.
+parseCase(
+  "801, an earlier row starting Indtægter i alt",
+  withRowAfter(base(0), "Entreprisesum (Underskrevet)", [undefined, str("Indtægter i alt ekskl. tillæg"), num("0"), num("1")]),
+);
+parseCase("801, the total row with words after it", relabel(base(0), "Indtægter i alt", "Indtægter i alt ekskl. moms"));
 parseCase("801, an allonge", relabel(base(0), "Tillægsaftale nr. 1 Miljøsanering", "Allonge 1 (ikke underskrevet)"));
 parseCase("801, labels in capitals", relabel(relabel(base(0), "Indtægter", "INDTÆGTER"), "Omkostninger i alt", "OMKOSTNINGER I ALT"));
 

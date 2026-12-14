@@ -1,0 +1,107 @@
+import { desktopUi } from "@omnie/localization";
+import { describe, expect, it } from "vitest";
+import { snapshot } from "./closes.ts";
+import { contribution, originalBudget } from "./contribution.ts";
+import { portfolioReport } from "./export.ts";
+import { expectedLoss, forecast } from "./forecast.ts";
+import type { Figure, Plan, ProjectRow, SheetValue } from "./ipc.ts";
+import { problemText } from "./problems.ts";
+import { unsignedNote } from "./unsigned.ts";
+
+// Since the reviews of #56, Solgt (approved revenue) is unknown where Budget PROJEKT's revenue lines can't be checked
+// against Indtægter i alt (a blank total, a line that isn't a figure) or don't add up. Every place that reads it says it is
+// missing, with why, and none breaks or stands a figure in for it: the forecast and its expected loss, DB and DG, the
+// monthly close, the list's export and the unsigned note. Invented figures only.
+
+const da = desktopUi("da");
+const a = (amount: string): SheetValue => ({ state: "amount", amount });
+const blank: SheetValue = { state: "blank" };
+
+/** A Budgetark whose Indtægter i alt is blank in Budget PROJEKT: its costs known, Solgt not. */
+const plan: Plan = {
+  number: "036",
+  name: "Eksempelvej 1",
+  file: "036.xlsx",
+  revenue: null,
+  revenueUnknown: "unreadable",
+  costBudgetProject: "600",
+  unsigned: { count: 0, revenue: null },
+  costToDate: "300",
+  needsAttention: true,
+  problems: [{ code: "total-blank", cell: "B5", params: { what: "revenue", field: "project" } }],
+  moreProblems: 0,
+  finances: {
+    groups: [
+      {
+        kind: "sheet",
+        label: null,
+        lines: [{ number: "1", name: "Materialer", labour: false, figures: { budget: a("600"), toDate: a("300"), left: a("300") } }],
+        total: { budget: a("600"), toDate: a("300"), left: a("300") },
+      },
+    ],
+    total: { budget: a("600"), toDate: a("300"), left: a("300") },
+    moreLines: 0,
+    beforeStart: { cost: blank, revenue: blank },
+    months: [],
+    moreMonths: 0,
+    leftOut: false,
+    monthProblem: false,
+    unlabelledFigures: false,
+  },
+};
+const missing: Figure = { state: "missing", reason: "sheet-error" };
+const known = (amount: string, source: "budgetark" | "economic" | "calculated" = "budgetark"): Figure => ({
+  state: "known",
+  amount,
+  source,
+});
+const row = {
+  key: "plan:036",
+  number: "036",
+  name: "Eksempelvej 1",
+  plan,
+  economic: null,
+  revenue: missing,
+  costBudget: known("600"),
+  costToDate: known("300"),
+  invoiced: { state: "missing", reason: "not-provided" },
+  leftToInvoice: { state: "missing", reason: "incomplete" },
+  budgetLeft: known("300", "calculated"),
+  status: "needs-attention",
+  commitments: [],
+} as unknown as ProjectRow;
+
+describe("Solgt unknown because the sheet can't be checked", () => {
+  it("leaves the forecast's result and DB unknown, never worked out from nothing", () => {
+    const f = forecast(plan, row.costToDate, []);
+    expect(f.cost.state).toBe("known");
+    expect(f.result).toEqual({ state: "missing", reason: "incomplete" });
+    expect(f.ratio).toBeNull();
+    expect(expectedLoss(plan, row.costToDate, [])).toBeNull();
+    expect(contribution(plan)).toEqual({ state: "missing", reason: "incomplete" });
+    expect(originalBudget(plan).revenue.state).toBe("missing");
+  });
+
+  it("keeps it in a monthly close as missing, with why", () => {
+    expect(snapshot(row).revenue).toEqual({ missing: "unreadable" });
+  });
+
+  it("exports it as an empty cell with why, never 0", () => {
+    const table = portfolioReport(da, [row], null).tables[0];
+    const header = table?.header ?? [];
+    const cells = table?.rows[0]?.cells ?? [];
+    const at = header.indexOf(da.columns.revenue);
+    expect(cells[at]).toBeNull();
+    expect(cells[at + 1]).toEqual({ kind: "text", text: da.missing["sheet-error"] });
+  });
+
+  it("says no unsigned note beside a Solgt that isn't known", () => {
+    expect(unsignedNote(da, "da", { ...plan, unsigned: { count: 1, revenue: "34" } }, row.revenue)).toBeNull();
+  });
+
+  it("names the blank total as what to fix, in Til rettelse's words", () => {
+    expect(problemText("da", plan.problems[0] as Plan["problems"][number])).toBe(
+      "En total er tom (indtægter, Budget PROJEKT), så linjerne over den kan ikke afstemmes mod den (celle B5)",
+    );
+  });
+});

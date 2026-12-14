@@ -913,6 +913,28 @@ pub fn parse_budgetark(sheet: &Sheet, options: &ParseOptions) -> Result<Budgetar
     let mut pending_group: Vec<Category> = Vec::new();
     let mut section = Section::Before;
     let mut after_external_total = false;
+    // Indtægter i alt is the last row of the revenue section whose label starts so (before Omkostninger i alt): an
+    // earlier one ("Indtægter i alt ekskl. tillæg") is no total, nor a change order, and is said as a problem. Taking the
+    // first lost the change orders under it, and the lines added up without them.
+    let revenue_total_row = {
+        let mut in_revenue = false;
+        let mut last = None;
+        for r in header_row + 1..rows.len() {
+            let key = js::collapse(&reader.label_text(r)).to_lowercase();
+            if key.is_empty() {
+                continue;
+            }
+            if key.starts_with("bemærkninger") || key.starts_with("omkostninger i alt") {
+                break;
+            }
+            if !in_revenue {
+                in_revenue = key == "indtægter";
+            } else if key.starts_with("indtægter i alt") {
+                last = Some(r);
+            }
+        }
+        last
+    };
 
     for r in header_row + 1..rows.len() {
         if section == Section::After {
@@ -935,7 +957,14 @@ pub fn parse_budgetark(sheet: &Sheet, options: &ParseOptions) -> Result<Budgetar
             }
             Section::Revenue => {
                 let l = reader.line(r);
-                if key.starts_with("indtægter i alt") {
+                if key.starts_with("indtægter i alt") && Some(r) != revenue_total_row {
+                    reader.exceptions.push(ImportException::new(
+                        ExceptionCode::ExtraRevenueTotal,
+                        Severity::Error,
+                        Some(l.cell.clone()),
+                        &[("label", label.clone())],
+                    ));
+                } else if key.starts_with("indtægter i alt") {
                     revenue_total = Some(l);
                     section = Section::Costs;
                 } else if key.starts_with("entreprisesum") {

@@ -97,6 +97,8 @@ pub enum ExceptionCode {
     MonthHeader,
     MonthOrder,
     UnsignedChange,
+    /// A row above Indtægter i alt whose label starts so too: not read as the total, nor as a change order.
+    ExtraRevenueTotal,
     ErrorCells,
     TotalMismatch,
     GroupUnmatched,
