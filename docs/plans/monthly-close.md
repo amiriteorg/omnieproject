@@ -47,7 +47,7 @@ stored as 0 (FIN-011).
 | each cost line's budget, by a 16-hex hash of the line's number and name | the Budgetark and Omnie's budget edits |
 | approved revenue | the Budgetark |
 | what is on order, in all and by line (by the same hash) | Omnie's commitments |
-| e-conomic: a keyed fingerprint (scheme, key id, MAC, count), or why not read | computed from e-conomic's figures, which are then dropped |
+| e-conomic: a keyed fingerprint (`scheme`, `keyId`, `mac`, `count`), or why not read | computed from e-conomic's figures, which are then dropped |
 | when it was made, and the calculation version (`CALCULATION`, lib/closes.ts) | the clock; no person's name or email |
 
 Not kept:
@@ -91,7 +91,7 @@ as missing with its code. They are never kept as the sheet's alone with the edit
 - **Normalizing:** each amount is written as an exact plain decimal, so "1200.50" and "1200.5" are one value. The cost lines
   are sorted.
 - **Signing:** the JSON array `["omnie-close-fingerprint/<version>", period, currency, ...values]` is signed with HMAC-SHA256
-  (Web Crypto) under this installation's key. The close keeps the scheme (`hmac-sha256/1`), the key's id, the MAC and how many
+  (Web Crypto) under this installation's key. The close keeps the scheme (`hmac-sha256/1`), the key's id (`keyId`, never the key), the MAC and how many
   values went in.
 - **The calculation version** chooses the values rule as well as the label. Version 1 is the rule as it stands (nothing was
   released before it). A later rule is a new version, kept beside the old, so a close is always rechecked by its own rule. A

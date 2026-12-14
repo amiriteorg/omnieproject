@@ -551,11 +551,12 @@ export interface ClosedProject {
   /** Null for a project not paired with e-conomic. */
   readonly economic: { readonly fingerprint: Fingerprint } | { readonly notRead: string } | null;
 }
-/** e-conomic's figures for the closed months, as a keyed hash (closes.rs): the scheme ("hmac-sha256/1"), which key (its id, never
- * the key), the MAC and how many values went in. */
+/** e-conomic's figures for the closed months, as a keyed hash (closes.rs): the scheme ("hmac-sha256/1"), which key (`keyId`, its id,
+ * never the key), the MAC and how many values went in. */
 export interface Fingerprint {
   readonly scheme: string;
-  readonly key: string;
+  /** Which key it was made with: the key's id, never the key. */
+  readonly keyId: string;
   readonly mac: string;
   readonly count: number;
 }

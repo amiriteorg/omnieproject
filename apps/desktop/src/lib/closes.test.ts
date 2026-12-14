@@ -334,7 +334,7 @@ describe("the fingerprint", () => {
     // An HMAC-SHA256 under the key, as Node's own makes it, with its scheme and the key's id, never the key.
     expect(got.fingerprint).toEqual({
       scheme: "hmac-sha256/1",
-      key: KEY_A.id,
+      keyId: KEY_A.id,
       mac: createHmac("sha256", Buffer.from(KEY_A.key, "hex")).update(text).digest("hex"),
       count: 6,
     });
@@ -423,7 +423,7 @@ describe("makeClose", () => {
     expect(close).toMatchObject({ period: "2026-11", calculation: CALCULATION, restates: null });
     expect(close.id).toMatch(/^[A-Za-z0-9-]{1,64}$/);
     expect(close.projects.map((p) => p.economic)).toEqual([
-      { fingerprint: { scheme: "hmac-sha256/1", key: KEY_A.id, mac: expect.stringMatching(/^[0-9a-f]{64}$/), count: 6 } },
+      { fingerprint: { scheme: "hmac-sha256/1", keyId: KEY_A.id, mac: expect.stringMatching(/^[0-9a-f]{64}$/), count: 6 } },
       null,
       { notRead: "economic-rate-limited" },
     ]);

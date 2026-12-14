@@ -246,7 +246,8 @@ let fingerprintKey = null;
   check(
     "from e-conomic, a keyed fingerprint: its scheme, the key's id, a MAC and a count, and nothing for a project that isn't paired",
     p038?.economic?.fingerprint?.scheme === "hmac-sha256/1" &&
-      p038.economic.fingerprint.key === fingerprintKey?.id &&
+      p038.economic.fingerprint.keyId === fingerprintKey?.id &&
+      !("key" in p038.economic.fingerprint) &&
       /^[0-9a-f]{64}$/.test(p038.economic.fingerprint.mac ?? "") &&
       p038.economic.fingerprint.count === 5 &&
       p044?.economic === null,
