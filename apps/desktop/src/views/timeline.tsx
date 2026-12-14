@@ -178,12 +178,14 @@ const NAMED = 5;
 /** `inFile`: for an export, where the projects aren't above and a month that can't be added up isn't "?". */
 function portfolioNotes(t: DesktopUi, lang: Lang, portfolio: PortfolioMonths, inFile = false): string[] {
   const label = (p: ProjectRow) => (p.name ? `${p.number} ${p.name}` : p.number);
-  const all = portfolio.unreadable;
-  const named = (all.length > NAMED + 1 ? all.slice(0, NAMED) : all).map(label);
-  const rest = portfolio.unreadable.length - named.length;
-  const projects = new Intl.ListFormat(LOCALES[lang], { type: "conjunction" }).format(
-    rest > 0 ? [...named, fill(t.timeline.portfolioMore, { count: rest })] : named,
-  );
+  const listed = (all: readonly ProjectRow[]) => {
+    const named = (all.length > NAMED + 1 ? all.slice(0, NAMED) : all).map(label);
+    const rest = all.length - named.length;
+    return new Intl.ListFormat(LOCALES[lang], { type: "conjunction" }).format(
+      rest > 0 ? [...named, fill(t.timeline.portfolioMore, { count: rest })] : named,
+    );
+  };
+  const projects = listed(portfolio.unreadable);
   return [
     portfolio.projects === 1
       ? inFile
@@ -207,6 +209,14 @@ function portfolioNotes(t: DesktopUi, lang: Lang, portfolio: PortfolioMonths, in
           portfolio.unreadable.length === 1
             ? fill(inFile ? t.timeline.portfolioUnreadableFileOne : t.timeline.portfolioUnreadableOne, { project: projects })
             : fill(inFile ? t.timeline.portfolioUnreadableFile : t.timeline.portfolioUnreadable, { projects }),
+        ]),
+    // Revenue unknown because two Indtægter i alt rows can't be told apart, said as that (the fifth review of #57).
+    ...(portfolio.disagreeing.length === 0
+      ? []
+      : [
+          portfolio.disagreeing.length === 1
+            ? fill(t.timeline.portfolioDisagreeOne, { project: listed(portfolio.disagreeing) })
+            : fill(t.timeline.portfolioDisagree, { projects: listed(portfolio.disagreeing) }),
         ]),
   ];
 }

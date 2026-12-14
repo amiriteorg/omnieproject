@@ -10,16 +10,16 @@ repository on GitHub starts its own numbering.
   revenue lines are checked against Indtægter i alt and add up. A blank Indtægter i alt, or a revenue line that isn't a
   figure (signed or not), leaves Solgt unknown with why, and a blank total is named in Til rettelse, where a subtotal
   read as a change order was counted before.
-  - **Two Indtægter i alt rows that disagree make the sheet's revenue unknown.** Where more than one row is labelled
-    Indtægter i alt and they differ in any column, Solgt, Indt. til dato, Før opstart, the months' revenue and Tillæg's
-    totals are all unknown ("To linjer hedder Indtægter i alt og stemmer ikke overens"), and the rows are named in Til
-    rettelse. Rows that agree in every column leave them known. So a sheet with "Indtægter i alt ekskl. tillæg" above
-    its change orders and the real total below now shows its revenue as unknown.
+  - **Two Indtægter i alt rows that can't be told apart make the sheet's revenue unknown.** Where more than one row is
+    labelled Indtægter i alt and they differ in any column, or any line lies between two that agree (it can't be told
+    whether such a line is a change order, or a cost line where the costs have no heading), Solgt, Indt. til dato, Før opstart, the months' revenue and Tillæg's
+    totals are all unknown ("To linjer hedder Indtægter i alt, og det kan ikke ses, hvilken der er totalen"), and the
+    rows are named in Til rettelse; Tidslinje's summed months say the same of those projects. Two rows that agree in
+    every column, with nothing between them, leave everything known. So a sheet with "Indtægter i alt ekskl. tillæg"
+    above its change orders and the real total below shows its revenue as unknown.
   - The total is the last such row of the revenue section, never one past the start of the costs (Eksterne
     omkostninger, Antal timer or Timesats). An earlier one is no longer taken as the total, which lost the change
     orders under it and let Tillæg say there were none.
-  - Still known and wrong: two total rows that agree in every column, with a cost line between them whose budgets are
-    all 0, list that cost line in Tillæg as a change order of 0 kr. The totals stay right, but the count is one too many.
 - **Tillæg, a register of change orders:** a new place after Bemanding (⌘5; Kilder moves to ⌘6), in the desktop app and
   the web build alike, lists every change order the Budgetarks hold, across the projects: each line between Entreprisesum
   and Indtægter i alt, with its project, its words and cell, its amount (Revideret projekt, or Budget PROJEKT plus Budget reg.)

@@ -221,7 +221,7 @@ const EN = {
     "not-read": "e-conomic wasn't read this time",
     "commitments-unreadable": "The commitments can't be read, so the forecast can't be worked out",
     "commitments-not-read": "The commitments aren't read yet",
-    "totals-disagree": "Two rows are labelled Indtægter i alt and don't agree. See To fix in the Budgetark",
+    "totals-disagree": "Two rows are labelled Indtægter i alt, and which is the total can't be told. See To fix in the Budgetark",
   },
   project: {
     figures: "Where it stands",
@@ -498,6 +498,10 @@ const EN = {
     portfolioUnreadable: "Months shown as ? can't be added up: {projects} hold a figure in their months that can't be read.",
     portfolioUnreadableOne: "Months shown as ? can't be added up: {project} holds a figure in its months that can't be read.",
     portfolioMore: "{count} more",
+    portfolioDisagree:
+      "The months' revenue can't be added up: {projects} have two rows labelled Indtægter i alt, and which is the total can't be told.",
+    portfolioDisagreeOne:
+      "The months' revenue can't be added up: {project} has two rows labelled Indtægter i alt, and which is the total can't be told.",
     portfolioBlank: "Nothing recorded this month",
     portfolioEmpty: "No month has figures yet.",
     misordered: "{count} Budgetarks have month columns that can't be placed (see To fix) and aren't shown.",
@@ -531,7 +535,8 @@ const EN = {
     blank: "Blank in the sheet",
     error: "The sheet's cell isn't a number. See To fix in the Budgetark",
     errorDerived: "Rests on a cell in the sheet that isn't a number",
-    totalsDisagree: "Two rows are labelled Indtægter i alt and don't agree, so the revenue isn't known",
+    totalsDisagree: "Two rows are labelled Indtægter i alt, and which is the total can't be told, so the revenue isn't known",
+    totalsDisagreeDerived: "Rests on a Budgetark where two rows are labelled Indtægter i alt and which is the total can't be told",
     unreadableLine: "1 line can't be read",
     unreadableLines: "{count} lines can't be read",
     nothingYet: "Nothing recorded yet",
