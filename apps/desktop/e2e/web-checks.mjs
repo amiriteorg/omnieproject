@@ -1521,7 +1521,6 @@ async function child(url, fixtures) {
     settle,
     problems,
     plainPage,
-    leaving,
     listed: (pg) => pg.getByText("3 projekter").first().waitFor({ timeout: 15_000 }),
     toProject,
     commitmentsPanel,
