@@ -214,7 +214,11 @@ fn keep_key_file(
         .duration_since(UNIX_EPOCH)
         .map_or(0, |d| d.subsec_nanos());
     let tmp = path.with_extension(format!("key.{}.{nanos}.tmp", std::process::id()));
-    write(&tmp, text.as_bytes()).map_err(|_| ClosesError::NotSaved)?;
+    // The temporary file goes on every path, a write that fails part way too: no part of the key is left in it.
+    if write(&tmp, text.as_bytes()).is_err() {
+        let _ = fs::remove_file(&tmp);
+        return Err(ClosesError::NotSaved);
+    }
     let linked = link(&tmp, path);
     let _ = fs::remove_file(&tmp);
     match linked {
@@ -367,6 +371,27 @@ mod tests {
             fails,
             racer: None,
         }
+    }
+
+    /// The third review of #50: a write that fails part way (a full disk) leaves no temporary file with part of the key in it.
+    #[test]
+    fn a_write_that_fails_leaves_no_temporary_file() {
+        let path = scratch("key-full").with_file_name(KEY_FILE);
+        let full_disk = |at: &Path, bytes: &[u8]| {
+            fs::write(at, bytes.get(..8).unwrap_or_default())?;
+            Err(std::io::Error::other("no space left"))
+        };
+        let k = key("a1b2c3d4e5f60718", "11");
+        assert_eq!(
+            keep_key_file(&path, &k, full_disk, |from, to| fs::hard_link(from, to)),
+            Err(ClosesError::NotSaved)
+        );
+        let left: Vec<_> = fs::read_dir(path.parent().unwrap())
+            .unwrap()
+            .map(|e| e.unwrap().file_name())
+            .collect();
+        assert!(left.is_empty(), "nothing left behind: {left:?}");
+        fs::remove_dir_all(path.parent().unwrap()).unwrap();
     }
 
     /// The third review of #50: on a filesystem without hard links (FAT, exFAT, some network shares, where a system with no
