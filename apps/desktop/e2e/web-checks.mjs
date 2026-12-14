@@ -215,12 +215,42 @@ async function child(url, fixtures) {
   context.on("request", (r) => requests.push({ url: r.url(), method: r.method(), type: r.resourceType(), post: r.postData() }));
   // While the CSP is being tried, the browser logs what it refuses; that is the test, not a page error.
   let trying = false;
+  // For each watched page, marks the document it shows as one these checks are leaving: by a reload or a goto, or by pressing
+  // something that navigates (Log ud).
+  const leaving = new WeakMap();
   const watch = (pg, label) => {
+    // Which of the page's documents a request was asked for by (one per main-frame navigation), and the documents these
+    // checks have reloaded or navigated away from themselves.
+    let documentNo = 0;
+    const left = new Set();
+    leaving.set(pg, () => left.add(documentNo));
+    const askedBy = new WeakMap();
+    pg.on("framenavigated", (f) => {
+      if (f === pg.mainFrame()) documentNo += 1;
+    });
+    pg.on("request", (r) => askedBy.set(r, documentNo));
+    for (const name of ["reload", "goto"]) {
+      const navigate = pg[name].bind(pg);
+      pg[name] = (...args) => {
+        leaving.get(pg)();
+        return navigate(...args);
+      };
+    }
     pg.on("pageerror", (e) => problems.push(`${label}: ${e}`));
     pg.on("requestfailed", (r) => {
       // Since W3b the worker asks this origin's /api/session before each command (whose files): a reload cuts such an ask
       // short, which is the reload's, not a fault. Only that, exactly; any other failure of it is a problem.
       if (r.url() === `${url}api/session` && r.failure()?.errorText === "net::ERR_ABORTED") return;
+      // Once the first screen is drawn the app loads the places' chunks one by one (views/lazy.ts); WebKit has no
+      // requestIdleCallback, so a second apart. The old document's timer goes on until the next document commits, and can ask
+      // for a chunk after the reload (or Log ud) was asked for: WebKit cancels it with the document. That, only: a script of this origin's
+      // /assets, cancelled, asked for by a document these checks were already leaving.
+      if (
+        /^assets\/[^/]+\.js$/.test(r.url().startsWith(url) ? r.url().slice(url.length) : "") &&
+        r.failure()?.errorText === "cancelled" &&
+        left.has(askedBy.get(r))
+      )
+        return;
       problems.push(`${label} request: ${r.url()} ${r.failure()?.errorText}`);
     });
     pg.on("console", (m) => {
@@ -275,6 +305,33 @@ async function child(url, fixtures) {
         },
       });
     }
+    // The commands the page sent a worker it made (the app's transport, lib/transport/web.ts) that aren't answered yet, so
+    // settle() can wait for them. The worker is the browser's own; only its postMessage and answers are looked at.
+    const asked = new Map();
+    window.__omnieAsked = () => [...asked.values()].reduce((n, ids) => n + ids.size, 0);
+    if (typeof window.Worker === "function") {
+      window.Worker = new Proxy(window.Worker, {
+        construct(Target, args) {
+          const worker = new Target(...args);
+          const ids = new Set();
+          asked.set(worker, ids);
+          const post = worker.postMessage;
+          worker.postMessage = function (message, ...rest) {
+            if (typeof message?.id === "number") ids.add(message.id);
+            return post.call(this, message, ...rest);
+          };
+          const terminate = worker.terminate;
+          worker.terminate = function () {
+            asked.delete(worker);
+            return terminate.call(this);
+          };
+          worker.addEventListener("message", (e) => {
+            if (typeof e.data?.id === "number") ids.delete(e.data.id);
+          });
+          return worker;
+        },
+      });
+    }
     // Anything that would ask the person for a folder or a permission is counted, so a page that asks on its own is seen.
     window.__prompts = [];
     if (typeof window.showDirectoryPicker === "function") {
@@ -303,15 +360,24 @@ async function child(url, fixtures) {
   };
   const toList = (pg) => pg.getByRole("button", { name: "Projekter" }).first().click();
   const add = async (pg, files) => pg.locator('[data-testid="add-files"]').setInputFiles(files);
-  // Quiet: no request started for half a second (at most five), so a reload cuts nothing short that was still reading.
+  // Quiet: for half a second no request started and no command a page sent its worker left unanswered (at most fifteen
+  // seconds), so a reload cuts nothing short that was still reading: the worker's reads of the browser's files aren't
+  // requests, and a reload cuts them short too.
   const settle = async () => {
-    let last = Date.now();
+    let busy = Date.now();
     const onRequest = () => {
-      last = Date.now();
+      busy = Date.now();
     };
     context.on("request", onRequest);
-    const until = Date.now() + 5000;
-    while (Date.now() - last < 500 && Date.now() < until) await new Promise((r) => setTimeout(r, 100));
+    const until = Date.now() + 15_000;
+    while (Date.now() - busy < 500 && Date.now() < until) {
+      for (const pg of context.pages()) {
+        if (pg.isClosed()) continue;
+        const open = await pg.evaluate(() => window.__omnieAsked?.() ?? 0).catch(() => 1);
+        if (open > 0) busy = Date.now();
+      }
+      await new Promise((r) => setTimeout(r, 100));
+    }
     context.off("request", onRequest);
   };
   const waitFor = async (pg, predicate, what, arg) => {
@@ -495,6 +561,7 @@ async function child(url, fixtures) {
   await shows(page, "after adding");
 
   // 5. Reload: they are still there (OPFS).
+  await settle();
   await page.reload();
   await page.getByText("3 projekter").first().waitFor({ timeout: 15_000 });
   await shows(page, "after a reload");
@@ -734,6 +801,7 @@ async function child(url, fixtures) {
       () => window.__sameDocument === true && localStorage.getItem("omnie.lang") === "en" && document.documentElement.lang === "en",
     ),
   );
+  await settle();
   await page.reload();
   await page.getByRole("heading", { name: "Settings", level: 1 }).waitFor({ timeout: 15_000 });
   check("a reload opens in English, the first render waiting for its chunk", (await page.locator("html").getAttribute("lang")) === "en");
@@ -1302,6 +1370,7 @@ async function child(url, fixtures) {
   // Reload: all three are still there.
   await toList(page);
   await page.getByText("3 projekter").first().waitFor({ timeout: 15_000 });
+  await settle();
   await page.reload();
   await page.getByText("3 projekter").first().waitFor({ timeout: 15_000 });
   await page.evaluate(() => fetch("/").then((r) => r.text()));
@@ -1467,6 +1536,7 @@ async function child(url, fixtures) {
   );
   await toList(page);
   await page.getByText("3 projekter").first().waitFor({ timeout: 15_000 });
+  await settle();
   await page.reload();
   await page.getByText("3 projekter").first().waitFor({ timeout: 15_000 });
   await toProject(page);
@@ -1518,6 +1588,7 @@ async function child(url, fixtures) {
   );
   await toList(page);
   await page.getByText("3 projekter").first().waitFor({ timeout: 15_000 });
+  await settle();
   await page.reload();
   await page.getByText("3 projekter").first().waitFor({ timeout: 15_000 });
   await page.getByText("Disponeringerne kunne ikke læses").first().waitFor({ timeout: 15_000 });
@@ -1587,6 +1658,7 @@ async function child(url, fixtures) {
   );
   await toList(page);
   await page.getByText("3 projekter").first().waitFor({ timeout: 15_000 });
+  await settle();
   await page.reload();
   await page.getByText("3 projekter").first().waitFor({ timeout: 15_000 });
   await page.getByText("Filen closes-2026-11.json med månedsafslutninger kan ikke læses").first().waitFor({ timeout: 15_000 });
@@ -2157,6 +2229,7 @@ async function child(url, fixtures) {
     const sharedBefore = await filesUnder(["local", "local"]);
     // The organization's administrator again, for the recoveries waiting for its consent (W3c), on a fresh page.
     portal.role = "organization-admin";
+    await settle();
     await page.reload();
     await settle();
     // The notice's own button opens Indstillinger at Generelt, where the recovery is decided.
@@ -2179,14 +2252,24 @@ async function child(url, fixtures) {
         () => true,
         () => false,
       );
+    // The outcome is said as soon as the decision is answered; the row goes when the list, read again after it, answers.
+    const gone = await page
+      .getByText("Pia Invented", { exact: false })
+      .first()
+      .waitFor({ state: "detached", timeout: 10_000 })
+      .then(
+        () => true,
+        () => false,
+      );
     check(
       "an administrator sees a recovery waiting for the organization's consent, consents, and it is gone from the list",
       waiting &&
         given &&
+        gone &&
         decisions.length === 1 &&
         JSON.parse(decisions[0] ?? "{}").decision === "consent" &&
         (await page.getByText("Pia Invented", { exact: false }).count()) === 0,
-      `waiting ${waiting}, given ${given}, decisions ${JSON.stringify(decisions)}`,
+      `waiting ${waiting}, given ${given}, gone ${gone}, decisions ${JSON.stringify(decisions)}`,
     );
     const readsBeforeLeaving = consentReads;
     await toList(page);
@@ -2199,6 +2282,8 @@ async function child(url, fixtures) {
     await page.getByRole("button", { name: "Indstillinger" }).first().click();
     await page.getByRole("button", { name: "Generelt" }).first().click();
     await page.getByLabel("Ryd mine filer i denne browser", { exact: false }).check();
+    // Log ud goes to the portal's sign-in (here this origin's /): a navigation these checks start.
+    leaving.get(page)();
     await Promise.all([
       page.waitForURL(url, { timeout: 15_000 }).catch(() => undefined),
       page.getByRole("button", { name: "Log ud" }).click(),
@@ -2264,6 +2349,7 @@ async function child(url, fixtures) {
   `);
   check("the settings files were torn for the test", torn.error === undefined && torn.written.length >= 1, JSON.stringify(torn));
   const copiesBefore = await copiesOf();
+  await settle();
   await page.reload();
   await page.getByRole("button", { name: "Kilder" }).first().click();
   // The page before stays until Kilder is ready, and it says this too (Indstillinger → Budgetark): Kilder's own heading first.
