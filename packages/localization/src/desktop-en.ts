@@ -105,7 +105,8 @@ const EN = {
       "closes-busy": "A close is still being made. Try again in a moment.",
       "closes-key-unavailable":
         "The fingerprint's key couldn't be read from the keychain: it is locked, or access was refused. Unlock it, then try again.",
-      "closes-key-unreadable": "The fingerprint's key can't be read, so it is left as it is, and fingerprints can't be made or compared.",
+      "closes-key-unreadable":
+        "The fingerprint's key can't be read, so it is left as it is, and fingerprints can't be made or compared. If it is closes.key in the app's settings folder and was left half-written by a crash, it was never used: move it out of the folder, and a new one is made at the next close. Otherwise, closes made with it can no longer be compared.",
     },
     // Where the app keeps these files in the browser's own storage and not in a settings folder (capabilities.browserStorage):
     // the same codes, said for the web version.

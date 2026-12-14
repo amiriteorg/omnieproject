@@ -103,7 +103,7 @@ export const desktopDa: DesktopUi = {
       "closes-key-unavailable":
         "Nøglen til fingeraftrykket kunne ikke hentes fra nøgleringen: den er låst, eller adgangen blev afvist. Lås den op, og prøv igen.",
       "closes-key-unreadable":
-        "Nøglen til fingeraftrykket kan ikke læses, så den er ladt, som den er, og fingeraftryk kan ikke laves eller sammenlignes.",
+        "Nøglen til fingeraftrykket kan ikke læses, så den er ladt, som den er, og fingeraftryk kan ikke laves eller sammenlignes. Ligger den som closes.key i appens indstillingsmappe og blev halvt skrevet ved et nedbrud, har den aldrig været brugt: flyt den ud af mappen, så laves en ny ved næste afslutning. Ellers kan afslutninger lavet med den ikke længere sammenlignes.",
     },
     // Hvor appen gemmer disse filer i browserens eget lager og ikke i en indstillingsmappe (capabilities.browserStorage):
     // de samme koder, sagt for webudgaven.

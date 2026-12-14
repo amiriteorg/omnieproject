@@ -395,6 +395,30 @@ mod tests {
         fs::remove_dir_all(path.parent().unwrap()).unwrap();
     }
 
+    /// The fourth review of #50: with no hard links, a key file left half-written by a crash is unreadable, for this save and every
+    /// later one: refused, never replaced and never a second key; the person may move it aside (it was never used).
+    #[test]
+    fn with_no_hard_links_a_half_written_key_file_is_unreadable_and_left() {
+        let path = scratch("key-half").with_file_name(KEY_FILE);
+        fs::write(&path, r#"{"id":"a1b2c3d4e5f6"#).unwrap();
+        let no_links = |_: &Path, _: &Path| Err(std::io::Error::from(std::io::ErrorKind::Unsupported));
+        let k = key("0f1e2d3c4b5a6978", "22");
+        assert_eq!(
+            keep_key_file(&path, &k, write_private, no_links),
+            Err(ClosesError::KeyUnreadable)
+        );
+        assert_eq!(
+            create_key(&vault(Some(VaultError::NoVault)), &path, k),
+            Err(ClosesError::KeyUnreadable)
+        );
+        assert_eq!(
+            fs::read_to_string(&path).unwrap(),
+            r#"{"id":"a1b2c3d4e5f6"#,
+            "left as it is"
+        );
+        fs::remove_dir_all(path.parent().unwrap()).unwrap();
+    }
+
     /// The third review of #50: on a filesystem without hard links (FAT, exFAT, some network shares, where a system with no
     /// keychain may keep its settings) the link fails as unsupported; the key is still kept, in the file made new where none is.
     #[cfg(unix)]

@@ -181,3 +181,16 @@ describe("the Danish word for a fingerprint", () => {
     expect(all).not.toMatch(/fingerprint/i);
   });
 });
+
+// The fourth review of #50: a key file left half-written by a crash answers unreadable for good; the desktop's words say where it is
+// and that it may be moved aside (it was never used), and nothing deletes it.
+describe("an unreadable fingerprint key on the desktop", () => {
+  it("says where the file is and that it can be moved aside", () => {
+    for (const lang of ["da", "en"] as const) {
+      const said = DESKTOP_UI[lang].app.errors["closes-key-unreadable"];
+      expect(said).toMatch(/closes\.key/);
+      expect(said).toMatch(lang === "da" ? /indstillingsmappe/ : /settings folder/);
+      expect(said).toMatch(lang === "da" ? /[Ff]lyt/ : /[Mm]ove/);
+    }
+  });
+});
