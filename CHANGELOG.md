@@ -6,58 +6,6 @@ repository on GitHub starts its own numbering.
 
 ## Unreleased
 
-- **Månedsafslutning's files, hardened (the security audit, #62):** where the keychain opened (macOS, Windows), `closes.key`
-  is never read, so a file put beside the settings is never the fingerprints' key; a keychain with no key yet gets a new one,
-  as before. The file is the key only where there is no keychain (Linux, and the web build), and there whoever can write the
-  settings folder could put one. A month's file or the key's file that is a FIFO, a device or a folder (or a link to one) is
-  refused at once as unreadable, never waited on or read without end, and is read only up to its limit even if it grows. A
-  temporary key file a crash left behind (`closes.key.<pid>.<nanos>.tmp`) is taken away before a key is made. The Budgetark
-  reader's check for extra Indtægter i alt rows is a set lookup now, not a list scan; what it reads is unchanged.
-  - **Every record file now has this protection:** the commitments, budget edits, crew plan and phases files, the settings
-    and each Budgetark are read the same way (one shared reader): only a regular file, within its limit, never waited on.
-    Each keeps its limit and its message; the settings, which had none, are read up to 1 MB, and past it the defaults are
-    used, as for settings that can't be read.
-  - **Settings that can't be read are never written over (the review of #64):** where the desktop's settings file is there
-    but can't be read (not JSON, past 1 MB, a special file, a folder that isn't absolute), the defaults are used and
-    Indstillinger says so. The first change of a setting moves the file aside, unchanged, to
-    `settings.json.unreadable-<seconds since 1970>` beside it, and the page names it; before, that change wrote the
-    defaults over it, and the folders, the AI providers and their consents in it were lost without a word. Settings past
-    1 MB are never saved, so the app never writes settings it would then refuse to read. Both refusals, and a name already
-    taken for the file moved aside, are said in their own words, not as a full disk; and the notice follows a save made
-    in AI or when connecting e-conomic, without reopening the page.
-- **Unknown rather than wrong, where a Budgetark can't be checked:** Solgt is now known only where Budget PROJEKT's
-  revenue lines are checked against Indtægter i alt and add up. A blank Indtægter i alt, or a revenue line that isn't a
-  figure (signed or not), leaves Solgt unknown with why, and a blank total is named in Til rettelse, where a subtotal
-  read as a change order was counted before.
-  - **Two Indtægter i alt rows that can't be told apart make the sheet's revenue unknown.** Where more than one row is
-    labelled Indtægter i alt and they differ in any column, or any line lies between two that agree (it can't be told
-    whether such a line is a change order, or a cost line where the costs have no heading), Solgt, Indt. til dato, Før opstart, the months' revenue and Tillæg's
-    totals are all unknown ("To linjer hedder Indtægter i alt, og det kan ikke ses, hvilken der er totalen"), and the
-    rows are named in Til rettelse; Tidslinje's summed months say the same of those projects. Two rows that agree in
-    every column, with nothing between them, leave everything known. So a sheet with "Indtægter i alt ekskl. tillæg"
-    above its change orders and the real total below shows its revenue as unknown.
-  - The total is the last such row of the revenue section, never one past the start of the costs (Eksterne
-    omkostninger, Antal timer or Timesats). An earlier one is no longer taken as the total, which lost the change
-    orders under it and let Tillæg say there were none.
-- **Tillæg, a register of change orders:** a new place after Bemanding (⌘5; Kilder moves to ⌘6), in the desktop app and
-  the web build alike, lists every change order the Budgetarks hold, across the projects: each line between Entreprisesum
-  and Indtægter i alt, with its project, its words and cell, its amount (Revideret projekt, or Budget PROJEKT plus Budget reg.)
-  to the øre, whether the sheet marks it unsigned, and whether it is invoiced. What needs attention comes first: the ones
-  marked unsigned, then the others not invoiced in full. The totals at the top count them and add them up exactly. Filters
-  (Alle, Ikke underskrevet, Ikke faktureret) and Eksportér (xlsx and CSV) work as on Projekter.
-  - **Only what the sheet says:** a change order is unsigned where its text says so ("ikke underskrevet", "skal være
-    underskrevet"), the mark Solgt reads (FIN-007); one without the mark shows as "Ikke markeret", never as signed. Invoiced
-    is the sheet's Indt. til dato for it; an amount of 0 is nothing to invoice; unknown, with why, where Indt. til dato or the
-    amount is blank or not a figure. The sheet has no date for a change order, so no age is shown, and the page says so.
-    Neither the Betalingsplan nor e-conomic is matched to a change order: nothing links them soundly.
-  - **Never short, never too much:** the totals are unknown, with why in words, where a Budgetark couldn't be read, a
-    sheet holds more change orders than are listed, a revenue row can't be read, or the revenue lines don't add up to
-    Indtægter i alt or can't be checked against it ("Arket kan ikke afstemmes"). Each column the amounts rest on (Budget
-    PROJEKT, Budget reg., Revideret projekt) is checked as the sheet sums it. "Ingen tillæg" is said only where every
-    sheet was read in full.
-  - **Read-only:** from the Budgetarks the list already reads, in the desktop app and in the web build alike; nothing is
-    written, and nothing is sent to an AI model, e-conomic, Connect or the portal.
-
 ## 0.18.0 (2026-12-14)
 
 - **Månedsafslutning, the monthly close (#50):** Projekter → Afslut måned closes the month just ended, or this one. It asks first,
@@ -79,11 +27,62 @@ repository on GitHub starts its own numbering.
   - **Storage:** on this computer only, one file per month (closes-2026-11.json at 0600, up to 30 closes of a month; the web
     build keeps them in the browser's storage), never changed or deleted by the app, and never sent anywhere. Clearing your files in the web build on signing out
     now names the commitments and the monthly closes too. Design: docs/plans/monthly-close.md.
+- **Tillæg, a register of change orders (#56):** a new place after Bemanding (⌘5; Kilder moves to ⌘6), in the desktop app and
+  the web build alike, lists every change order the Budgetarks hold, across the projects: each line between Entreprisesum
+  and Indtægter i alt, with its project, its words and cell, its amount (Revideret projekt, or Budget PROJEKT plus Budget reg.)
+  to the øre, whether the sheet marks it unsigned, and whether it is invoiced. What needs attention comes first: the ones
+  marked unsigned, then the others not invoiced in full. The totals at the top count them and add them up exactly. Filters
+  (Alle, Ikke underskrevet, Ikke faktureret) and Eksportér (xlsx and CSV) work as on Projekter.
+  - **Only what the sheet says:** a change order is unsigned where its text says so ("ikke underskrevet", "skal være
+    underskrevet"), the mark Solgt reads (FIN-007); one without the mark shows as "Ikke markeret", never as signed. Invoiced
+    is the sheet's Indt. til dato for it; an amount of 0 is nothing to invoice; unknown, with why, where Indt. til dato or the
+    amount is blank or not a figure. The sheet has no date for a change order, so no age is shown, and the page says so.
+    Neither the Betalingsplan nor e-conomic is matched to a change order: nothing links them soundly.
+  - **Never short, never too much:** the totals are unknown, with why in words, where a Budgetark couldn't be read, a
+    sheet holds more change orders than are listed, a revenue row can't be read, or the revenue lines don't add up to
+    Indtægter i alt or can't be checked against it ("Arket kan ikke afstemmes"). Each column the amounts rest on (Budget
+    PROJEKT, Budget reg., Revideret projekt) is checked as the sheet sums it. "Ingen tillæg" is said only where every
+    sheet was read in full.
+  - **Read-only:** from the Budgetarks the list already reads, in the desktop app and in the web build alike; nothing is
+    written, and nothing is sent to an AI model, e-conomic, Connect or the portal.
+- **Unknown rather than wrong, where a Budgetark can't be checked (#57, #60):** Solgt is now known only where Budget PROJEKT's
+  revenue lines are checked against Indtægter i alt and add up. A blank Indtægter i alt, or a revenue line that isn't a
+  figure (signed or not), leaves Solgt unknown with why, and a blank total is named in Til rettelse, where a subtotal
+  read as a change order was counted before.
+  - **Two Indtægter i alt rows that can't be told apart make the sheet's revenue unknown.** Where more than one row is
+    labelled Indtægter i alt and they differ in any column, or any line lies between two that agree (it can't be told
+    whether such a line is a change order, or a cost line where the costs have no heading), Solgt, Indt. til dato, Før opstart, the months' revenue and Tillæg's
+    totals are all unknown ("To linjer hedder Indtægter i alt, og det kan ikke ses, hvilken der er totalen"), and the
+    rows are named in Til rettelse; Tidslinje's summed months say the same of those projects. Two rows that agree in
+    every column, with nothing between them, leave everything known. So a sheet with "Indtægter i alt ekskl. tillæg"
+    above its change orders and the real total below shows its revenue as unknown.
+  - The total is the last such row of the revenue section, never one past the start of the costs (Eksterne
+    omkostninger, Antal timer or Timesats). An earlier one is no longer taken as the total, which lost the change
+    orders under it and let Tillæg say there were none.
 - **The Windows installer in Danish, and Amirite as publisher (#52, #53):** the installer's own messages (already installed,
   uninstall, WebView2 and the like) are now in Danish too, where Tauri showed them in English; the publisher is
   Amirite, and the installer and the app carry "© 2026 Amirite". The installer keeps where the app is installed under
   the same name as before, so an upgrade from 0.16 or 0.17, with the installer or from inside the app, finds an install
   in any folder and its shortcuts, as before (the installer is Tauri's own, with that one change: nsis/installer.nsi).
+- **Månedsafslutning's files, and every record file, hardened (the security audit, #62–#66):** where the keychain opened (macOS, Windows), `closes.key`
+  is never read, so a file put beside the settings is never the fingerprints' key; a keychain with no key yet gets a new one,
+  as before. The file is the key only where there is no keychain (Linux, and the web build), and there whoever can write the
+  settings folder could put one. A month's file or the key's file that is a FIFO, a device or a folder (or a link to one) is
+  refused at once as unreadable, never waited on or read without end, and is read only up to its limit even if it grows. A
+  temporary key file a crash left behind (`closes.key.<pid>.<nanos>.tmp`) is taken away before a key is made. The Budgetark
+  reader's check for extra Indtægter i alt rows is a set lookup now, not a list scan; what it reads is unchanged.
+  - **Every record file now has this protection:** the commitments, budget edits, crew plan and phases files, the settings
+    and each Budgetark are read the same way (one shared reader): only a regular file, within its limit, never waited on.
+    Each keeps its limit and its message; the settings, which had none, are read up to 1 MB, and past it the defaults are
+    used, as for settings that can't be read.
+  - **Settings that can't be read are never written over (the review of #64):** where the desktop's settings file is there
+    but can't be read (not JSON, past 1 MB, a special file, a folder that isn't absolute), the defaults are used and
+    Indstillinger says so. The first change of a setting moves the file aside, unchanged, to
+    `settings.json.unreadable-<seconds since 1970>` beside it, and the page names it; before, that change wrote the
+    defaults over it, and the folders, the AI providers and their consents in it were lost without a word. Settings past
+    1 MB are never saved, so the app never writes settings it would then refuse to read. Both refusals, and a name already
+    taken for the file moved aside, are said in their own words, not as a full disk; and the notice follows a save made
+    in AI or when connecting e-conomic, without reopening the page.
 
 ## 0.17.0 (2026-12-13)
 
