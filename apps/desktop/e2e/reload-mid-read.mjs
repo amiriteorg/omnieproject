@@ -51,12 +51,18 @@ function armScript() {
         sent = performance.now();
         clearTimeout(never);
         if (time) return;
-        setTimeout(() => {
-          const open = window.__omnieOpen();
-          const after = Math.round(performance.now() - sent);
+        setTimeout(async () => {
           window.__omnieTap = undefined;
-          if (!open.includes(command)) return note({ reloaded: false, why: `${command} answered within ${after} ms`, within: after });
-          note({ reloaded: true, open, after });
+          const answered = () => !window.__omnieOpen().includes(command);
+          const missed = () => {
+            const after = Math.round(performance.now() - sent);
+            note({ reloaded: false, why: `${command} answered within ${after} ms`, within: after });
+          };
+          if (answered()) return missed();
+          // The checks are told before the reload is asked for, so what this document logs from now on is known to be its going.
+          await window.__omnieGoing();
+          if (answered()) return missed();
+          note({ reloaded: true, open: window.__omnieOpen(), after: Math.round(performance.now() - sent) });
           location.reload();
         }, delay);
       } else if (event === "answered" && time && sent !== null) {
@@ -123,8 +129,9 @@ export async function reloadMidReadChecks(h) {
   const askedBy = new WeakMap();
   const madeBy = new WeakMap();
   const reloaded = new Set();
-  // Where in `problems` each document began to go (its main frame's next navigation was asked for): only what it logs from
-  // then on is its going's. What it logged before, while it was the page, is its own, reloaded later or not.
+  // Where in `problems` each document began to go: told by the arm before it reloads (`__omnieGoing`, awaited), or set before
+  // page.reload. Only what it logs from then on is its going's; what it logged before, while it was the page, is its own,
+  // reloaded later or not. (Firefox reports a load or a worker's error cut short by a reload before the reload's own request.)
   const goingFrom = new Map();
   // The lines the page's listener (web-checks.mjs `watch`, registered before these, so it has run for the same event) added
   // for a reloaded document's cut-short work: by their place in `problems`, with the document. Only a line it did add, for
@@ -138,10 +145,10 @@ export async function reloadMidReadChecks(h) {
   const onNavigated = (f) => {
     if (f === page.mainFrame()) documentNo += 1;
   };
-  const onRequest = (r) => {
-    askedBy.set(r, documentNo);
-    if (r.isNavigationRequest() && r.frame() === page.mainFrame() && !goingFrom.has(documentNo)) goingFrom.set(documentNo, problems.length);
-  };
+  const onRequest = (r) => askedBy.set(r, documentNo);
+  await page.exposeBinding("__omnieGoing", () => {
+    if (!goingFrom.has(documentNo)) goingFrom.set(documentNo, problems.length);
+  });
   const onWorker = (w) => madeBy.set(w, documentNo);
   // A file of this origin's that the document or its worker was still loading (a view, the worker's script, the WebAssembly,
   // an image; never the portal's /api or /connect), cut short in the engine's own words.
@@ -164,6 +171,7 @@ export async function reloadMidReadChecks(h) {
   /** Reloads the page (web-checks.mjs marks it as one it leaves), and notes the document as reloaded. */
   const reload = async (options) => {
     reloaded.add(documentNo);
+    if (!goingFrom.has(documentNo)) goingFrom.set(documentNo, problems.length);
     await page.reload(options);
   };
 
@@ -192,7 +200,9 @@ export async function reloadMidReadChecks(h) {
     const armed = documentNo + 1;
     await reload({ waitUntil: "commit" }).catch(() => undefined);
     const note = await outcome();
+    // A document that told it was going but then found its command answered didn't go: it is excused nothing.
     if (note?.reloaded) reloaded.add(armed);
+    else goingFrom.delete(armed);
     return note;
   };
 
@@ -394,6 +404,7 @@ export async function reloadMidReadChecks(h) {
     await addCommitment(page, description, "250").catch(() => undefined);
     const note = await outcome();
     if (!note?.reloaded) {
+      goingFrom.delete(armed);
       saves.missed += 1;
       saveSpan = Math.min(saveSpan, (note?.within ?? saveSpan) * 0.9);
       info(`mid-save: an attempt at round ${round + 1} missed (${note?.why ?? "no note"}), delay ${delay} ms`);
@@ -485,7 +496,14 @@ export async function reloadMidReadChecks(h) {
   during.forEach((p, i) => {
     const doc = claimed.get(problemsFrom + i);
     if (reloaded.has(doc) && problemsFrom + i >= goingFrom.get(doc)) old.push(p);
-    else problems.push(p);
+    else {
+      problems.push(p);
+      // Why it stays, for whoever reads a failure: whose it was, whether that document was reloaded, and from where it went.
+      if (doc !== undefined)
+        info(
+          `mid-read: kept a line of document ${doc} (reloaded: ${reloaded.has(doc)}, at ${problemsFrom + i}, going from ${goingFrom.get(doc)}): ${p.slice(0, 160)}`,
+        );
+    }
   });
   info(`mid-read: the reloaded documents logged ${old.length} line(s) as they were cut short: ${JSON.stringify(old.slice(0, 4))}`);
   return { reads, saves };
