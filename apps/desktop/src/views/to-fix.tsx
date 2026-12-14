@@ -102,7 +102,7 @@ function Sheet({ t, sheet, open, loaded }: { t: DesktopUi; sheet: SheetFixes; op
 
 /** A note under the sheets; one ending "Se Kilder." takes the person there, where the files that couldn't be used are
  * listed. The file keeps the words as they are. */
-function Note({ t, note, toSources }: { t: DesktopUi; note: string; toSources: () => void }) {
+export function Note({ t, note, toSources }: { t: DesktopUi; note: string; toSources: () => void }) {
   const link = `${t.toFix.seeSources}.`;
   if (!note.endsWith(link)) return <p className="m-0 text-ink-3">{note}</p>;
   return (

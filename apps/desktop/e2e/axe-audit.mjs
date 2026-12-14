@@ -211,6 +211,7 @@ for (const theme of ["dark", "light"]) {
             timeline: "Tidslinje",
             toFix: "Til rettelse",
             crew: "Bemanding",
+            changeOrders: "Tillæg",
             assign: "Sæt på projekt",
             editIda: /^Ida Holm Tømrer, /,
             sources: "Kilder",
@@ -230,6 +231,7 @@ for (const theme of ["dark", "light"]) {
             timeline: "Timeline",
             toFix: "To fix",
             crew: "Crew",
+            changeOrders: "Change orders",
             assign: "Put on a project",
             editIda: /^Ida Holm Tømrer, /,
             sources: "Sources",
@@ -275,6 +277,7 @@ for (const theme of ["dark", "light"]) {
       ["timeline", t.timeline],
       ["toFix", t.toFix],
       ["crew", t.crew],
+      ["changeOrders", t.changeOrders],
       ["sources", t.sources],
       ["settings", t.settings],
     ]) {

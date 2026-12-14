@@ -18,28 +18,40 @@ import { sheetsToFix } from "./lib/to-fix.ts";
 import { useBudgetEdits } from "./views/budget-edit.tsx";
 import { useCloses } from "./views/closes.tsx";
 import { useCommitments } from "./views/commitments.tsx";
-import { CrewView, ProjectView, SettingsView, SourcesView, TimelineView, ToFixView, warm, warmWhenIdle } from "./views/lazy.ts";
+import {
+  ChangeOrdersView,
+  CrewView,
+  ProjectView,
+  SettingsView,
+  SourcesView,
+  TimelineView,
+  ToFixView,
+  warm,
+  warmWhenIdle,
+} from "./views/lazy.ts";
 import { Palette } from "./views/palette.tsx";
 import { usePhases } from "./views/phase.tsx";
 import { ProjectsView } from "./views/projects.tsx";
 import type { Section } from "./views/settings.tsx";
 
-// The places (ADR-0008 decision 9, amended): the list, the timeline, what to fix, the crew plan, one project, the
-// sources, and the settings.
+// The places (ADR-0008 decision 9, amended): the list, the timeline, what to fix, the crew plan, the change orders, one
+// project, the sources, and the settings.
 
 /** The places a project's page is opened from, and goes back to. */
-type ListPlace = "projects" | "timeline" | "toFix" | "crew";
+type ListPlace = "projects" | "timeline" | "toFix" | "crew" | "changeOrders";
 type View =
   | { readonly kind: Exclude<Place, "settings"> }
   | { readonly kind: "settings"; readonly section?: Section | undefined }
   | { readonly kind: "project"; readonly key: string; readonly from: ListPlace };
 
 const PLACE_KEY = "omnie.place";
-/** ⌘1–⌘5, in the sidebar's order. Indstillinger is ⌘, instead, as a Mac app's settings are. */
+/** ⌘1–⌘6, in the sidebar's order. Indstillinger is ⌘, instead, as a Mac app's settings are. */
 // Bemanding edits the crew plan, which the web version can't keep yet: without `editing` it is not a place, and the
 // places after it count one less.
 const PLACES = (
-  capabilities.editing ? ["projects", "timeline", "toFix", "crew", "sources"] : ["projects", "timeline", "toFix", "sources"]
+  capabilities.editing
+    ? ["projects", "timeline", "toFix", "crew", "changeOrders", "sources"]
+    : ["projects", "timeline", "toFix", "changeOrders", "sources"]
 ) as readonly Place[];
 const REMEMBERED: readonly Place[] = [...PLACES, "settings"];
 // The theme the person chose, and only that: written when they pick one, never just for opening the app. (Versions
@@ -148,7 +160,7 @@ export function App() {
   const setView = useCallback((next: View) => startTransition(() => setViewNow(next)), []);
   // "Gå til", open or not: ⌘K (Ctrl K off a Mac) opens it, and closes it again.
   const [going, setGoing] = useState(false);
-  // The app's keys (lib/keys.ts): ⌘K Gå til, ⌘1–⌘5 the places, ⌘, Indstillinger, ⌘F the list's search, or Gå til
+  // The app's keys (lib/keys.ts): ⌘K Gå til, ⌘1–⌘6 the places, ⌘, Indstillinger, ⌘F the list's search, or Gå til
   // where there is none.
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
@@ -411,7 +423,9 @@ export function App() {
                         ? t.app.toFix
                         : view.from === "crew"
                           ? t.app.crew
-                          : t.app.projects
+                          : view.from === "changeOrders"
+                            ? t.app.changeOrders
+                            : t.app.projects
                   }
                   back={() => setView({ kind: view.from })}
                   toCrew={() => setView({ kind: "crew" })}
@@ -422,6 +436,14 @@ export function App() {
                 />
               ) : place === "crew" ? (
                 <CrewView t={t} lang={lang} loaded={loaded} open={(key) => setView({ kind: "project", key, from: "crew" })} />
+              ) : place === "changeOrders" ? (
+                <ChangeOrdersView
+                  t={t}
+                  lang={lang}
+                  loaded={loaded}
+                  open={(key) => setView({ kind: "project", key, from: "changeOrders" })}
+                  toSources={() => go("sources")}
+                />
               ) : place === "toFix" ? (
                 <ToFixView
                   t={t}

@@ -46,12 +46,13 @@ const active = (pg) =>
   check(
     "⌘K opens it on the field, the places then every project",
     focused === "combobox" &&
-      all.length === 6 + p.projects.length &&
+      all.length === 7 + p.projects.length &&
       all[0].startsWith("Projekter") &&
       all[3].startsWith("Bemanding") &&
-      all[5].startsWith("Indstillinger") &&
-      all[6].startsWith("036"),
-    `${all.length}: ${all.slice(0, 6).join(" / ").replaceAll("\n", " ")}`,
+      all[4].startsWith("Tillæg") &&
+      all[6].startsWith("Indstillinger") &&
+      all[7].startsWith("036"),
+    `${all.length}: ${all.slice(0, 7).join(" / ").replaceAll("\n", " ")}`,
   );
   await pg.keyboard.press("ArrowUp");
   const wrapped = await active(pg);
@@ -251,7 +252,7 @@ for (const [w, theme] of [
   const pg = await page();
   await pg.keyboard.press("Meta+k");
   const sides = await dialog(pg).locator('[role="option"] .option-key').allInnerTexts();
-  check("each place shows its shortcut, ⌘1 to ⌘5 and ⌘,", sides.join(" ") === "⌘1 ⌘2 ⌘3 ⌘4 ⌘5 ⌘,", sides.join(" "));
+  check("each place shows its shortcut, ⌘1 to ⌘6 and ⌘,", sides.join(" ") === "⌘1 ⌘2 ⌘3 ⌘4 ⌘5 ⌘6 ⌘,", sides.join(" "));
   await pg.keyboard.type("indstil");
   await pg.keyboard.press("Enter");
   await pg.getByRole("heading", { name: "Indstillinger", level: 1 }).waitFor();

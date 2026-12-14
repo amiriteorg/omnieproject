@@ -275,6 +275,7 @@ export function Kpi({
   overLabel,
   figure,
   notes,
+  missingWhy,
 }: {
   t: DesktopUi;
   lang: Lang;
@@ -284,6 +285,8 @@ export function Kpi({
   figure: Figure;
   /** What it covers, then where it is from: one or two short lines, and between them what it leaves out, if anything. */
   notes: readonly string[];
+  /** Why a missing figure is missing, where the page says it in its own words rather than by the figure's reason. */
+  missingWhy?: string;
 }) {
   const negative = figure.state === "known" && figure.amount.startsWith("-");
   const over = negative && overLabel !== undefined;
@@ -312,7 +315,7 @@ export function Kpi({
           </dd>
         ))
       ) : (
-        <dd className={KPI_NOTE}>{unbroken(t.missing[figure.reason])}</dd>
+        <dd className={KPI_NOTE}>{unbroken(missingWhy ?? t.missing[figure.reason])}</dd>
       )}
     </div>
   );

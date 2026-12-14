@@ -1,4 +1,4 @@
-// The places by keyboard: ⌘1–⌘5, ⌘, for Indstillinger, and ⌘F for the list's search (or Gå til elsewhere). Invented data only.
+// The places by keyboard: ⌘1–⌘6, ⌘, for Indstillinger, and ⌘F for the list's search (or Gå til elsewhere). Invented data only.
 import { launch, pressButton } from "./browser.mjs";
 import { ai, p, settings } from "./tl-data.mjs";
 
@@ -22,7 +22,8 @@ for (const [key, title] of [
   ["Meta+2", "Tidslinje"],
   ["Meta+3", "Til rettelse"],
   ["Meta+4", "Bemanding"],
-  ["Meta+5", "Kilder"],
+  ["Meta+5", "Tillæg"],
+  ["Meta+6", "Kilder"],
   ["Meta+Comma", "Indstillinger"],
   ["Meta+1", "Projekter"],
 ]) {
@@ -39,7 +40,10 @@ const nav = await pg
   .evaluateAll((els) => els.map((e) => `${e.getAttribute("aria-keyshortcuts")}|${e.getAttribute("title")}`));
 check(
   "each place says its shortcut",
-  nav.join(" ").includes("Meta+1|⌘1") && nav.join(" ").includes("Meta+5|⌘5") && nav.join(" ").includes("Meta+,|⌘,"),
+  nav.join(" ").includes("Meta+1|⌘1") &&
+    nav.join(" ").includes("Meta+5|⌘5") &&
+    nav.join(" ").includes("Meta+6|⌘6") &&
+    nav.join(" ").includes("Meta+,|⌘,"),
   nav.join(" / "),
 );
 // ⌘F on the list: its search, with what was typed selected.

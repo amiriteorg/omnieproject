@@ -59,7 +59,7 @@ fn sheet_of(title: &str, income: [&str; 3], costs: [&str; 3]) -> Sheet {
     )
 }
 
-/// Cost lines, groups and months, with Danish letters in the names.
+/// Cost lines, groups and months, with Danish letters in the names, and an unsigned change order.
 fn with_months() -> Sheet {
     let row = |label: &str, figures: [Option<&str>; 7]| {
         let mut row = vec![None, t(label)];
@@ -69,6 +69,15 @@ fn with_months() -> Sheet {
     let sums = [
         Some("1000"),
         Some("1000"),
+        Some("600"),
+        None,
+        Some("200"),
+        Some("400"),
+        None,
+    ];
+    let with_change = [
+        Some("1050"),
+        Some("1050"),
         Some("600"),
         None,
         Some("200"),
@@ -91,7 +100,12 @@ fn with_months() -> Sheet {
             head_row(&["Før opstart", "Marts 2026", "April", "Maj"]),
             vec![None, t("Indtægter")],
             row("Entreprisesum", sums),
-            row("Indtægter i alt", sums),
+            // A change order not yet signed, for Tillæg: approved revenue leaves it out, the sheet's own total counts it.
+            row(
+                "Tillægsaftale nr. 1 Ekstra trappe (ikke underskrevet)",
+                [Some("50"), Some("50"), Some("0"), None, None, None, None],
+            ),
+            row("Indtægter i alt", with_change),
             vec![None, t("Eksterne omkostninger")],
             row(
                 "1 - Beton",

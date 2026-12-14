@@ -6,6 +6,25 @@ repository on GitHub starts its own numbering.
 
 ## Unreleased
 
+- **Tillæg, a register of change orders:** a new place after Bemanding (⌘5; Kilder moves to ⌘6), in the desktop app and
+  the web build alike, lists every change order the Budgetarks hold, across the projects: each line between Entreprisesum
+  and Indtægter i alt, with its project, its words and cell, its amount (Revideret projekt, or Budget PROJEKT plus Budget reg.)
+  to the øre, whether the sheet marks it unsigned, and whether it is invoiced. What needs attention comes first: the ones
+  marked unsigned, then the others not invoiced in full. The totals at the top count them and add them up exactly. Filters
+  (Alle, Ikke underskrevet, Ikke faktureret) and Eksportér (xlsx and CSV) work as on Projekter.
+  - **Only what the sheet says:** a change order is unsigned where its text says so ("ikke underskrevet", "skal være
+    underskrevet"), the mark Solgt reads (FIN-007); one without the mark shows as "Ikke markeret", never as signed. Invoiced
+    is the sheet's Indt. til dato for it; an amount of 0 is nothing to invoice; unknown, with why, where Indt. til dato or the
+    amount is blank or not a figure. The sheet has no date for a change order, so no age is shown, and the page says so.
+    Neither the Betalingsplan nor e-conomic is matched to a change order: nothing links them soundly.
+  - **Never short, never too much:** the totals are unknown, with why in words, where a Budgetark couldn't be read, a
+    sheet holds more change orders than are listed, a revenue row can't be read, or the revenue lines don't add up to
+    Indtægter i alt or can't be checked against it ("Arket kan ikke afstemmes"). Each column the amounts rest on (Budget
+    PROJEKT, Budget reg., Revideret projekt) is checked as the sheet sums it. "Ingen tillæg" is said only where every
+    sheet was read in full.
+  - **Read-only:** from the Budgetarks the list already reads, in the desktop app and in the web build alike; nothing is
+    written, and nothing is sent to an AI model, e-conomic, Connect or the portal.
+
 ## 0.18.0 (2026-12-14)
 
 - **Månedsafslutning, the monthly close (#50):** Projekter → Afslut måned closes the month just ended, or this one. It asks first,
