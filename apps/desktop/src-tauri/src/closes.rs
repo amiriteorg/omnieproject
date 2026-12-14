@@ -28,6 +28,7 @@ use omnie_local::closes::*;
 use tauri::State;
 
 use crate::AppState;
+use crate::record_file::read_bounded;
 use crate::settings::write_private;
 
 /// The folder the month files are kept in: the settings' own.
@@ -43,31 +44,6 @@ pub(crate) fn closes_path(dir: &Path, period: &str) -> Result<PathBuf, ClosesErr
 /// The system clock, in seconds since 1970: what the desktop passes the shared rules as `now`.
 fn now() -> u64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs())
-}
-
-/// The text of the file at `path`, none where there is no file. Only a regular file of at most `max` bytes is read, a symlink
-/// followed only to one: a FIFO, a device (/dev/zero) or a folder is refused before it is opened, never waited on or read
-/// without end. The file opened is checked again and read through `take(max + 1)`, so one swapped or grown past `max` after the
-/// check is refused too (the audit of #62).
-fn read_bounded(path: &Path, max: u64) -> std::io::Result<Option<String>> {
-    use std::io::Read;
-    let refused = || std::io::Error::from(std::io::ErrorKind::InvalidData);
-    match fs::metadata(path) {
-        Ok(meta) if meta.is_file() && meta.len() <= max => {}
-        Ok(_) => return Err(refused()),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
-        Err(e) => return Err(e),
-    }
-    let file = fs::File::open(path)?;
-    if !file.metadata()?.is_file() {
-        return Err(refused());
-    }
-    let mut text = String::new();
-    file.take(max.saturating_add(1)).read_to_string(&mut text)?;
-    if text.len() as u64 > max {
-        return Err(refused());
-    }
-    Ok(Some(text))
 }
 
 /// A month's saved closes, its file at `path`; none (revision 0) when there is no file yet. A file larger than the limit is never
@@ -609,29 +585,15 @@ mod tests {
         fs::remove_dir_all(dir).unwrap();
     }
 
-    /// What `f` answers, which must come within a few seconds: a read that waits on a FIFO or reads /dev/zero without end fails.
-    #[cfg(unix)]
-    fn within<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> T {
-        let (tx, rx) = std::sync::mpsc::channel();
-        std::thread::spawn(move || {
-            let _ = tx.send(f());
-        });
-        rx.recv_timeout(std::time::Duration::from_secs(5))
-            .expect("answered, never waited on")
-    }
-
     /// The audit of #62, item 4: a month's file or the key's file that is a FIFO, or a symlink to a device or a folder, is refused
     /// at once (closes-unreadable, closes-key-unreadable), never waited on or read without end. A symlink to a file is read.
     #[cfg(unix)]
     #[test]
     fn a_fifo_or_a_symlink_to_a_device_or_folder_is_refused_never_waited_on() {
+        use crate::record_file::tests::{fifo, within};
         let path = scratch("special");
         let dir = path.parent().unwrap().to_path_buf();
         let key_file = dir.join(KEY_FILE);
-        let fifo = |at: &Path| {
-            let made = std::process::Command::new("mkfifo").arg(at).status().unwrap();
-            assert!(made.success(), "the premise: a FIFO was made");
-        };
         let link = |to: &Path, at: &Path| std::os::unix::fs::symlink(to, at).unwrap();
         type Make = Box<dyn Fn(&Path)>;
         let cases: [(&str, Make); 4] = [
@@ -664,6 +626,79 @@ mod tests {
         link(&dir.join("real.key"), &key_file);
         assert_eq!(load_key_file(&key_file), Ok(Some(k)));
         fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// The review of #63: a symlink to a regular file outside the settings folder is followed and read, as a file there would
+    /// be. Kept so: whoever can put a link in the folder can put the file itself there, and a folder kept elsewhere through a
+    /// link still works. Where a keychain opened, the key's file isn't read at all.
+    #[cfg(unix)]
+    #[test]
+    fn a_symlink_to_a_regular_file_outside_the_folder_is_followed() {
+        let path = scratch("outside");
+        let dir = path.parent().unwrap().to_path_buf();
+        let elsewhere = scratch("outside-target").with_file_name("kept-elsewhere.json");
+        let saved = save_at(&elsewhere, request("k1", "2026-11", None, 0), NOW).unwrap();
+        std::os::unix::fs::symlink(&elsewhere, &path).unwrap();
+        assert_eq!(load(&path, "2026-11"), Ok(saved));
+        let k = key("a1b2c3d4e5f60718", "11");
+        let key_elsewhere = elsewhere.with_file_name("kept-elsewhere.key");
+        fs::write(&key_elsewhere, serialize_key(&k).unwrap()).unwrap();
+        std::os::unix::fs::symlink(&key_elsewhere, dir.join(KEY_FILE)).unwrap();
+        assert_eq!(find_key(&vault(Some(VaultError::NoVault)), &dir.join(KEY_FILE)), Ok(k));
+        assert_eq!(
+            find_key(&vault(None), &dir.join(KEY_FILE)),
+            Err(ClosesError::KeyMissing)
+        );
+        fs::remove_dir_all(dir).unwrap();
+        fs::remove_dir_all(elsewhere.parent().unwrap()).unwrap();
+    }
+
+    /// The review of #63: a month's file of exactly [`MAX_BYTES`] is read; the key's file one byte past [`KEY_MAX_BYTES`] is not
+    /// (and one of exactly that is).
+    #[test]
+    fn a_file_of_exactly_the_limit_is_read_and_a_key_file_one_byte_past_it_is_not() {
+        let path = scratch("exact");
+        let saved = save_at(&path, request("k1", "2026-11", None, 0), NOW).unwrap();
+        let mut text = fs::read_to_string(&path).unwrap();
+        text.push_str(&" ".repeat(usize::try_from(MAX_BYTES).unwrap() - text.len()));
+        fs::write(&path, &text).unwrap();
+        assert_eq!(fs::metadata(&path).unwrap().len(), MAX_BYTES, "the premise");
+        assert_eq!(load(&path, "2026-11"), Ok(saved));
+        let key_file = path.with_file_name(KEY_FILE);
+        let k = key("a1b2c3d4e5f60718", "11");
+        let mut text = serialize_key(&k).unwrap();
+        text.push_str(&" ".repeat(usize::try_from(KEY_MAX_BYTES).unwrap() - text.len()));
+        fs::write(&key_file, &text).unwrap();
+        assert_eq!(load_key_file(&key_file), Ok(Some(k)), "exactly the limit");
+        text.push(' ');
+        fs::write(&key_file, &text).unwrap();
+        assert_eq!(
+            load_key_file(&key_file),
+            Err(ClosesError::KeyUnreadable),
+            "one byte past it"
+        );
+        fs::remove_dir_all(path.parent().unwrap()).unwrap();
+    }
+
+    /// The review of #63: the sweep runs while `closes.key` is there too; the temporary file goes, the key's file is left
+    /// byte for byte, and is the key used.
+    #[test]
+    fn the_sweep_leaves_the_key_file_as_it_is() {
+        let path = scratch("sweep-kept").with_file_name(KEY_FILE);
+        let kept = key("a1b2c3d4e5f60718", "11");
+        let text = serialize_key(&kept).unwrap();
+        fs::write(&path, &text).unwrap();
+        let left = path.with_file_name("closes.key.4242.123456789.tmp");
+        fs::write(&left, "{").unwrap();
+        let none = vault(Some(VaultError::NoVault));
+        assert_eq!(create_key(&none, &path, key("0f1e2d3c4b5a6978", "22")), Ok(kept));
+        assert!(!left.exists(), "the temporary file is gone");
+        assert_eq!(
+            fs::read_to_string(&path).unwrap(),
+            text,
+            "the key's file is left as it is"
+        );
+        fs::remove_dir_all(path.parent().unwrap()).unwrap();
     }
 
     /// The review of #50: a keychain error at run time (a cancelled unlock, a refused one, "interaction not allowed": the stores

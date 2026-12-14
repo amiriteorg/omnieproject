@@ -13,6 +13,8 @@ use omnie_files::limits;
 use omnie_files::plan::{FileCode, plan_from_bytes};
 use serde::Serialize;
 
+use crate::record_file::read_bytes;
+
 /// The spreadsheet formats a Budgetark can be kept in.
 const EXTENSIONS: [&str; 5] = ["xlsx", "xlsm", "xlsb", "xls", "ods"];
 /// More files than this in the folder is a folder chosen by mistake, not a set of Budgetarks.
@@ -57,7 +59,12 @@ pub(crate) fn read_one(path: &Path, file: &str, size: u64) -> Result<Plan, FileC
     if size > limits::FILE_BYTES {
         return Err(FileCode::TooLarge);
     }
-    let bytes = fs::read(path).map_err(|_| FileCode::Unreadable)?;
+    // Only a regular file, and no more than the limit even if it grew since it was listed (`read_bytes`).
+    let bytes = match read_bytes(path, limits::FILE_BYTES) {
+        Ok(Some(bytes)) => bytes,
+        Err(e) if e.kind() == std::io::ErrorKind::FileTooLarge => return Err(FileCode::TooLarge),
+        Ok(None) | Err(_) => return Err(FileCode::Unreadable),
+    };
     plan_from_bytes(bytes, file, size)
 }
 
@@ -409,5 +416,24 @@ mod tests {
         ] {
             assert!(!is_budget_file(no), "{no}");
         }
+    }
+
+    /// The review of #63: a Budgetark swapped for a FIFO after the folder was listed is refused at once as unreadable,
+    /// never waited on (`read_bytes`).
+    #[cfg(unix)]
+    #[test]
+    fn a_fifo_in_a_budgetarks_place_is_refused_never_waited_on() {
+        use crate::record_file::tests::{fifo, within};
+        let dir = std::env::temp_dir().join(format!("omnie-plans-fifo-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("701 Budget.xlsx");
+        fifo(&path);
+        let at = path.clone();
+        assert_eq!(
+            within(move || read_one(&at, "701 Budget.xlsx", 0).err()),
+            Some(FileCode::Unreadable)
+        );
+        fs::remove_dir_all(&dir).unwrap();
     }
 }

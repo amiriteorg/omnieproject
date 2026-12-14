@@ -13,6 +13,10 @@ repository on GitHub starts its own numbering.
   refused at once as unreadable, never waited on or read without end, and is read only up to its limit even if it grows. A
   temporary key file a crash left behind (`closes.key.<pid>.<nanos>.tmp`) is taken away before a key is made. The Budgetark
   reader's check for extra Indtægter i alt rows is a set lookup now, not a list scan; what it reads is unchanged.
+  - **Every record file now has this protection:** the commitments, budget edits, crew plan and phases files, the settings
+    and each Budgetark are read the same way (one shared reader): only a regular file, within its limit, never waited on.
+    Each keeps its limit and its message; the settings, which had none, are read up to 1 MB, and past it the defaults are
+    used, as for settings that can't be read.
 - **Unknown rather than wrong, where a Budgetark can't be checked:** Solgt is now known only where Budget PROJEKT's
   revenue lines are checked against Indtægter i alt and add up. A blank Indtægter i alt, or a revenue line that isn't a
   figure (signed or not), leaves Solgt unknown with why, and a blank total is named in Til rettelse, where a subtotal

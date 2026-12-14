@@ -15,6 +15,7 @@ mod isolated;
 mod mcp;
 mod phases;
 mod plans;
+mod record_file;
 mod settings;
 mod setup;
 mod update;

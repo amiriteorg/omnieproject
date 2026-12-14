@@ -7,9 +7,15 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 
 use crate::ai::AiSettings;
+use crate::record_file::read_bounded;
 
 /// The app's identifier, as tauri.conf.json names it: the settings live in `<config dir>/<identifier>`.
 const IDENTIFIER: &str = "dk.omnie.project";
+
+/// The most the settings file is read to: they are two folders, a name and the AI providers' choices, a few kilobytes at
+/// most; a megabyte is far past any that are real, and still a bound (the audit of #62). A larger file is not used, as one
+/// that can't be read isn't: the defaults are.
+const MAX_BYTES: u64 = 1024 * 1024;
 
 /// Where the settings file is, and the user's home folder: the same for the app and its `--mcp` mode,
 /// which runs without Tauri. `None` when the system doesn't say where those are.
@@ -48,10 +54,12 @@ impl Settings {
     }
 
     /// The saved settings, or the defaults if there are none or they can't be used. A relative path is
-    /// never used: it would resolve against wherever the app happens to run.
+    /// never used: it would resolve against wherever the app happens to run. Read only from a regular file of at most
+    /// [`MAX_BYTES`] (`read_bounded`).
     pub fn load(path: &Path, home: &Path) -> Settings {
-        let saved = fs::read_to_string(path)
+        let saved = read_bounded(path, MAX_BYTES)
             .ok()
+            .flatten()
             .and_then(|text| serde_json::from_str::<Settings>(&text).ok());
         match saved {
             Some(s) if s.connect_dir.is_absolute() && s.budget_folder.as_deref().is_none_or(Path::is_absolute) => s,
@@ -320,6 +328,23 @@ mod tests {
         early.read_to_string(&mut seen).unwrap();
         assert_eq!(seen, "new");
         assert_eq!(fs::read(&path).unwrap(), b"newer");
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// The review of #63: a FIFO in the settings file's place is never waited on; the defaults are used, as for settings
+    /// that can't be read (`read_bounded`).
+    #[cfg(unix)]
+    #[test]
+    fn a_fifo_in_the_settings_place_gives_the_defaults_never_waited_on() {
+        use crate::record_file::tests::{fifo, within};
+        let dir = std::env::temp_dir().join(format!("omnie-settings-fifo-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let home = dir.join("home");
+        let path = dir.join("settings.json");
+        fifo(&path);
+        let (at, from) = (path.clone(), home.clone());
+        assert_eq!(within(move || Settings::load(&at, &from)), Settings::defaults(&home));
         fs::remove_dir_all(&dir).unwrap();
     }
 }
