@@ -6,6 +6,15 @@ repository on GitHub starts its own numbering.
 
 ## Unreleased
 
+- **The Windows installer in Danish, and Amirite as publisher (#52):** the installer's own messages (already installed,
+  uninstall, WebView2 and the like) are now in Danish too, where Tauri showed them in English; the publisher is
+  Amirite, and the installer and the app carry "© 2026 Amirite". **Upgrading on Windows from 0.16 or 0.17 with the
+  installer:** the installer may say "Kunne ikke afinstallere!" ("Unable to uninstall!") once, since it now looks for
+  the earlier version under the new publisher's name. Choose "Afinstaller ikke" ("Do not uninstall") and continue: the
+  new version installs into the default folder, over an earlier install there; one installed in another folder is left
+  beside it and can be removed from Windows' list of apps. An update from inside the app, to the default folder, isn't
+  affected.
+
 ## 0.17.0 (2026-12-13)
 
 - **Disponeret, what is ordered and not yet invoiced (#47):** a project's page (one with a Budgetark) has a panel to
