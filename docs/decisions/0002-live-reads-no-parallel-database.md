@@ -177,6 +177,23 @@ Amendment of 2026-11-26:
 - §1.3, §4.2, §5.1 and INT-003: Connect's expiring cache.
 - `monthly_snapshot`: approved source summary figures only once e-conomic consents.
 
+Amendment of 2026-12-14: how the desktop's monthly close (#50, #55) meets decision 6. The plan is
+`docs/plans/monthly-close.md`; the security audit is #62, item 6.
+- **The fingerprint is keyed and covers aggregates, not entries.** The desktop reads e-conomic's project totals, not
+  its entries, so the close can't hash source rows and their highest entry number.
+  - It signs, with HMAC-SHA256 under a random key per installation, the totals the close relied on for the closed
+    month and the months before it: each cost type's amount, the total, net invoiced and the invoice count.
+  - It keeps only the scheme, the key's id, the MAC and how many values went in. It never keeps the key or the
+    values.
+  - A plain hash of a few amounts could be worked back by trying amounts, which is why it is keyed.
+  - The key is in the macOS or Windows keychain, otherwise a private file beside the closes.
+- **What a close can still tell about e-conomic, never an amount:**
+  - Omnie's own expected cost is kept only where e-conomic's booked cost didn't set it. So a kept figure implies
+    "booked at or below Omnie's forecast", and the reason `economic-figure` implies "above".
+  - The fingerprint's count says how many cost types had an amount.
+  - These are within decision 6, which allows the count. They are recorded here so that e-conomic's answer to D-5
+    can be read against them.
+
 Omnie Project's backups (§7.3) contain no accounting data unless e-conomic consents to closed figures.
 
 ## Rollback
