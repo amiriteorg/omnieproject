@@ -160,8 +160,8 @@ export function App() {
   const setView = useCallback((next: View) => startTransition(() => setViewNow(next)), []);
   // "Gå til", open or not: ⌘K (Ctrl K off a Mac) opens it, and closes it again.
   const [going, setGoing] = useState(false);
-  // The app's keys (lib/keys.ts): ⌘K Gå til, ⌘1–⌘6 the places (⌘1–⌘5 in the web build), ⌘, Indstillinger, ⌘F the
-  // list's search, or Gå til where there is none.
+  // The app's keys (lib/keys.ts): ⌘K Gå til, ⌘1–⌘6 the places, ⌘, Indstillinger, ⌘F the list's search, or Gå til
+  // where there is none.
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       const action = keyAction(e, MAC, PLACES.length);

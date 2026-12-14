@@ -520,13 +520,14 @@ async function child(url, fixtures) {
       ordersFoot.includes(`${withNone} projekter har ingen tillæg i Budgetarket`),
     `${ordersListed.join(" // ")} || ${ordersFoot}`,
   );
-  // The web build has no Bemanding, so the places after it count one less: Tillæg ⌘4, Kilder ⌘5, and the key goes there.
+  // The web build keeps the crew plan too (`capabilities.editing`), so its places are numbered as the desktop's: Bemanding ⌘4,
+  // Tillæg ⌘5, Kilder ⌘6, and Tillæg's key goes there.
   const keysOf = async (name) =>
     page
       .locator(".places")
       .getByRole("button", { name: new RegExp(`^${name}`) })
       .getAttribute("aria-keyshortcuts");
-  const [ordersKey, sourcesKey] = [await keysOf("Tillæg"), await keysOf("Kilder")];
+  const [crewKey, ordersKey, sourcesKey] = [await keysOf("Bemanding"), await keysOf("Tillæg"), await keysOf("Kilder")];
   await toList(page);
   await page.getByText("3 projekter").first().waitFor({ timeout: 15_000 });
   if (ordersKey) await page.keyboard.press(ordersKey);
@@ -536,12 +537,9 @@ async function child(url, fixtures) {
     .then(() => true)
     .catch(() => false);
   check(
-    "in the web build Tillæg is the fourth place and Kilder the fifth, and Tillæg's key goes there",
-    /\+4$/.test(ordersKey ?? "") &&
-      /\+5$/.test(sourcesKey ?? "") &&
-      (await page.locator(".places button", { hasText: "Bemanding" }).count()) === 0 &&
-      reached,
-    `${ordersKey} ${sourcesKey}`,
+    "in the web build Tillæg is the fifth place, after Bemanding, and Kilder the sixth, and Tillæg's key goes there",
+    /\+4$/.test(crewKey ?? "") && /\+5$/.test(ordersKey ?? "") && /\+6$/.test(sourcesKey ?? "") && reached,
+    `${crewKey} ${ordersKey} ${sourcesKey}`,
   );
   await toList(page);
   await page.getByText("3 projekter").first().waitFor({ timeout: 15_000 });

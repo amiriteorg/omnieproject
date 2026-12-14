@@ -6,9 +6,9 @@ repository on GitHub starts its own numbering.
 
 ## Unreleased
 
-- **Tillæg, a register of change orders:** a new place after Bemanding (⌘5; Kilder moves to ⌘6, ⌘5 and ⌘4 in the web
-  build) lists every change order the Budgetarks hold, across the projects: each line between Entreprisesum and
-  Indtægter i alt, with its project, its words and cell, its amount (Revideret projekt, or Budget PROJEKT plus Budget reg.)
+- **Tillæg, a register of change orders:** a new place after Bemanding (⌘5; Kilder moves to ⌘6), in the desktop app and
+  the web build alike, lists every change order the Budgetarks hold, across the projects: each line between Entreprisesum
+  and Indtægter i alt, with its project, its words and cell, its amount (Revideret projekt, or Budget PROJEKT plus Budget reg.)
   to the øre, whether the sheet marks it unsigned, and whether it is invoiced. What needs attention comes first: the ones
   marked unsigned, then the others not invoiced in full. The totals at the top count them and add them up exactly. Filters
   (Alle, Ikke underskrevet, Ikke faktureret) and Eksportér (xlsx and CSV) work as on Projekter.
