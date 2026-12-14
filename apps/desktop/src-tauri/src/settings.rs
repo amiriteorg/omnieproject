@@ -119,7 +119,9 @@ mod tests {
             .or_else(|| package["dependencies"]["@tauri-apps/cli"].as_str())
             .expect("the premise: package.json pins @tauri-apps/cli");
         assert!(
-            template.starts_with(&format!("; Omnie Project's Windows installer: Tauri @tauri-apps/cli {cli}'s own installer.nsi")),
+            template.starts_with(&format!(
+                "; Omnie Project's Windows installer: Tauri @tauri-apps/cli {cli}'s own installer.nsi"
+            )),
             "nsis/installer.nsi was copied from another Tauri CLI than {cli}: re-copy it, keeping MANUKEY"
         );
         assert!(template.contains("\n!define MANUKEY \"Software\\omnie\"\n"));
