@@ -107,6 +107,48 @@ pub(crate) fn write_private(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
 mod tests {
     use super::*;
 
+    // The Windows installer is Tauri's own template with one change (nsis/installer.nsi): the install folder stays under
+    // Software\omnie, where 0.16 and 0.17 kept it, so an upgrade finds an install in another folder now that the publisher
+    // is Amirite. The copy belongs to one Tauri CLI version: upgrading the CLI without re-copying it fails here.
+    #[test]
+    fn the_installer_template_is_the_pinned_tauri_clis_with_the_install_key_kept() {
+        let template = include_str!("../nsis/installer.nsi");
+        let package: serde_json::Value = serde_json::from_str(include_str!("../../package.json")).unwrap();
+        let cli = package["devDependencies"]["@tauri-apps/cli"]
+            .as_str()
+            .or_else(|| package["dependencies"]["@tauri-apps/cli"].as_str())
+            .expect("the premise: package.json pins @tauri-apps/cli");
+        assert!(
+            template.starts_with(&format!(
+                "; Omnie Project's Windows installer: Tauri @tauri-apps/cli {cli}'s own installer.nsi"
+            )),
+            "nsis/installer.nsi was copied from another Tauri CLI than {cli}: re-copy it, keeping MANUKEY"
+        );
+        assert!(template.contains("\n!define MANUKEY \"Software\\omnie\"\n"));
+        assert!(template.contains("!define MANUFACTURER \"{{manufacturer}}\""));
+        let conf: serde_json::Value = serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
+        assert_eq!(conf["bundle"]["windows"]["nsis"]["template"], "nsis/installer.nsi");
+        // And the rest is Tauri's file as it is at that version: taken back to it (the header dropped, the one change
+        // undone), it has the fingerprint (64-bit FNV-1a) and length of Tauri's own. A new CLI version needs both anew.
+        let change = template
+            .split_once("; Omnie: the one change from Tauri's template.")
+            .and_then(|(_, rest)| rest.split_once("!define MANUKEY \"Software\\omnie\"\n"))
+            .map(|(comment, _)| {
+                format!("; Omnie: the one change from Tauri's template.{comment}!define MANUKEY \"Software\\omnie\"\n")
+            })
+            .expect("the premise: the change is marked");
+        let body = template.splitn(4, '\n').nth(3).unwrap();
+        let tauris = body.replacen(&change, "!define MANUKEY \"Software\\${MANUFACTURER}\"\n", 1);
+        let fnv = tauris.bytes().fold(0xcbf2_9ce4_8422_2325_u64, |h, b| {
+            (h ^ u64::from(b)).wrapping_mul(0x0000_0100_0000_01b3)
+        });
+        assert_eq!(
+            (fnv, tauris.len()),
+            (0xb281_1ab2_5f9d_2054, 23_542),
+            "nsis/installer.nsi is no longer Tauri {cli}'s file"
+        );
+    }
+
     #[test]
     fn the_settings_folder_is_the_one_tauri_uses() {
         let conf: serde_json::Value = serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
