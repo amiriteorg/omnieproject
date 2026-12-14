@@ -697,6 +697,18 @@ mod tests {
         }
     }
 
+    /// The fourth review of #50: a month's file read for another month than the one it holds is unreadable, and left as it is.
+    #[test]
+    fn a_months_file_read_for_another_month_is_unreadable() {
+        let path = scratch("month");
+        save_at(&path, request("k1", "2026-11", None, 0), NOW).unwrap();
+        let kept = fs::read_to_string(&path).unwrap();
+        assert!(load(&path, "2026-11").is_ok());
+        assert_eq!(load(&path, "2026-12"), Err(ClosesError::Unreadable));
+        assert_eq!(fs::read_to_string(&path).unwrap(), kept);
+        fs::remove_dir_all(path.parent().unwrap()).unwrap();
+    }
+
     #[test]
     fn a_file_too_large_is_not_read() {
         let path = scratch("large");
