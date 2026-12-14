@@ -392,39 +392,61 @@ pub(crate) fn fingerprint_of(
     })
 }
 
+/// What the closes' lock holds (`AppState::closes_lock`): the key as last read, or none.
+pub(crate) type HeldKey = Option<FingerprintKey>;
+
 /// The id of the key kept on this computer; with `create`, the key is made where there is none (the first close), never a
-/// second. Without it, `closes-key-missing` where there is none: a recheck never makes one.
+/// second. Without it, `closes-key-missing` where there is none: a recheck never makes one. (The command keeps the key it reads.)
+#[cfg(test)]
 pub(crate) fn key_id(vault: &dyn KeyVault, path: &Path, create: bool) -> Result<String, ClosesError> {
-    let key = if create {
-        create_key(vault, path, new_key()?)?
-    } else {
-        find_key(vault, path)?
-    };
-    Ok(key.id)
+    key_now(vault, path, create).map(|key| key.id)
 }
 
-/// A fingerprint now, under the key kept on this computer; none is made here (`closes-key-missing`).
+/// The key kept on this computer, read now; with `create`, made first where there is none, never a second.
+fn key_now(vault: &dyn KeyVault, path: &Path, create: bool) -> Result<FingerprintKey, ClosesError> {
+    if create {
+        create_key(vault, path, new_key()?)
+    } else {
+        find_key(vault, path)
+    }
+}
+
+/// A fingerprint now, under the key kept on this computer; none is made here (`closes-key-missing`). Under `held`, the key as
+/// last read, where there is one: a close asks [`key_id`] first, which reads it, and then one fingerprint for each project, so the
+/// keychain is read once a close, not once a project (a keychain that asks each time would ask for each: the review of #70).
 pub(crate) fn fingerprint_now(
     vault: &dyn KeyVault,
     path: &Path,
+    held: &mut Option<FingerprintKey>,
     period: &str,
     currency: &str,
     values: &[String],
     version: u32,
 ) -> Result<Fingerprint, ClosesError> {
-    fingerprint_of(&find_key(vault, path)?, period, currency, values, version)
+    let key = match held.take() {
+        Some(key) => key,
+        None => find_key(vault, path)?,
+    };
+    let made = fingerprint_of(&key, period, currency, values, version);
+    *held = Some(key);
+    made
 }
 
 /// The id of the fingerprints' key, made first with `create` (closing a month) where there is none; never the key. Off the async
 /// workers: the keychain may wait for the person to allow it.
 #[tauri::command]
 pub(crate) async fn closes_key_id(state: State<'_, AppState>, create: bool) -> Result<String, String> {
-    let _held = state.closes_lock.lock().await;
+    let mut held = state.closes_lock.lock().await;
+    // Read again at each close and recheck: the key held before is let go first, so one no longer kept is never used.
+    *held = None;
     let path = state.closes_key_path.clone();
-    tauri::async_runtime::spawn_blocking(move || key_id(os_vault().as_ref(), &path, create))
+    let key = tauri::async_runtime::spawn_blocking(move || key_now(os_vault().as_ref(), &path, create))
         .await
         .map_err(|_| ClosesError::KeyUnavailable.code().to_owned())?
-        .map_err(|e| e.code().to_owned())
+        .map_err(|e| e.code().to_owned())?;
+    let id = key.id.clone();
+    *held = Some(key);
+    Ok(id)
 }
 
 /// A fingerprint of e-conomic's values for a month (the page chooses them by the calculation's `version`), made here under the
@@ -437,14 +459,25 @@ pub(crate) async fn closes_fingerprint(
     values: Vec<String>,
     version: u32,
 ) -> Result<Fingerprint, String> {
-    let _held = state.closes_lock.lock().await;
+    let mut held = state.closes_lock.lock().await;
     let path = state.closes_key_path.clone();
-    tauri::async_runtime::spawn_blocking(move || {
-        fingerprint_now(os_vault().as_ref(), &path, &period, &currency, &values, version)
+    let mut key = held.take();
+    let (made, key) = tauri::async_runtime::spawn_blocking(move || {
+        let made = fingerprint_now(
+            os_vault().as_ref(),
+            &path,
+            &mut key,
+            &period,
+            &currency,
+            &values,
+            version,
+        );
+        (made, key)
     })
     .await
-    .map_err(|_| ClosesError::KeyUnavailable.code().to_owned())?
-    .map_err(|e| e.code().to_owned())
+    .map_err(|_| ClosesError::KeyUnavailable.code().to_owned())?;
+    *held = key;
+    made.map_err(|e| e.code().to_owned())
 }
 
 /// One month's closes (`closes-2026-11.json`): its close and its restatements; none, revision 0, where it has no file.
@@ -478,10 +511,12 @@ mod tests {
         kept: std::sync::Mutex<Option<String>>,
         fails: Option<VaultError>,
         racer: Option<String>,
+        reads: std::sync::atomic::AtomicUsize,
     }
 
     impl KeyVault for TestVault {
         fn get(&self) -> Result<Option<String>, VaultError> {
+            self.reads.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
             match self.fails {
                 Some(e) => Err(e),
                 None => Ok(self.kept.lock().unwrap().clone()),
@@ -503,6 +538,7 @@ mod tests {
             kept: std::sync::Mutex::new(None),
             fails,
             racer: None,
+            reads: Default::default(),
         }
     }
 
@@ -594,6 +630,7 @@ mod tests {
             kept: std::sync::Mutex::new(None),
             fails: None,
             racer: Some(serialize_key(&first).unwrap()),
+            reads: Default::default(),
         };
         assert_eq!(create_key(&racing, &path.with_file_name("none.key"), mine), Ok(first));
         fs::remove_dir_all(path.parent().unwrap()).unwrap();
@@ -678,12 +715,46 @@ mod tests {
         assert_eq!(key_id(&v, &path, false), Ok(id.clone()));
         // A fingerprint now is under that key, and is what the key gives.
         let values = vec!["total=1".to_owned()];
-        let made = fingerprint_now(&v, &path, "2026-11", "DKK", &values, 1).unwrap();
+        let made = fingerprint_now(&v, &path, &mut None, "2026-11", "DKK", &values, 1).unwrap();
         assert_eq!(made, fingerprint_of(&kept, "2026-11", "DKK", &values, 1).unwrap());
         // Two installations: two keys.
         let w = vault(None);
         assert_ne!(key_id(&w, &path, true).unwrap(), id);
         fs::remove_dir_all(path.parent().unwrap()).unwrap();
+    }
+
+    /// The review of #70: a close's fingerprints, one for each project, read the keychain once, not once a project (a keychain
+    /// that asks each time would ask for each); with no key held, the first reads it and holds it. None is held after a failure.
+    #[test]
+    fn a_close_reads_the_keychain_once_not_once_a_project() {
+        use std::sync::atomic::Ordering::Relaxed;
+        let path = scratch("key-once").with_file_name(KEY_FILE);
+        let v = vault(None);
+        let mut held = None;
+        assert_eq!(
+            fingerprint_now(&v, &path, &mut held, "2026-11", "DKK", &[], 1),
+            Err(ClosesError::KeyMissing)
+        );
+        assert_eq!(held, None);
+        let key = key_now(&v, &path, true).unwrap();
+        let reads = v.reads.load(Relaxed);
+        let mut held = Some(key.clone());
+        for n in 0..5 {
+            let values = vec![format!("total={n}")];
+            assert_eq!(
+                fingerprint_now(&v, &path, &mut held, "2026-11", "DKK", &values, 1),
+                fingerprint_of(&key, "2026-11", "DKK", &values, 1)
+            );
+        }
+        assert_eq!(v.reads.load(Relaxed), reads, "the key held is used");
+        assert_eq!(held.as_ref(), Some(&key));
+        let mut none = None;
+        let values = vec!["total=1".to_owned()];
+        fingerprint_now(&v, &path, &mut none, "2026-11", "DKK", &values, 1).unwrap();
+        fingerprint_now(&v, &path, &mut none, "2026-11", "DKK", &values, 1).unwrap();
+        assert_eq!(v.reads.load(Relaxed), reads + 1, "read once, then held");
+        assert_eq!(none, Some(key));
+        fs::remove_dir_all(path.parent().unwrap()).ok();
     }
 
     /// Without a key a fingerprint is never made (a recheck says it can't compare), and a keychain that refuses or holds what
@@ -693,7 +764,7 @@ mod tests {
         let path = scratch("key-codes").with_file_name(KEY_FILE);
         let values = vec!["total=1".to_owned()];
         assert_eq!(
-            fingerprint_now(&vault(None), &path, "2026-11", "DKK", &values, 1),
+            fingerprint_now(&vault(None), &path, &mut None, "2026-11", "DKK", &values, 1),
             Err(ClosesError::KeyMissing)
         );
         for (fails, code) in [
@@ -709,7 +780,7 @@ mod tests {
                 );
             }
             assert_eq!(
-                fingerprint_now(&v, &path, "2026-11", "DKK", &values, 1).map_err(ClosesError::code),
+                fingerprint_now(&v, &path, &mut None, "2026-11", "DKK", &values, 1).map_err(ClosesError::code),
                 Err(code)
             );
         }
