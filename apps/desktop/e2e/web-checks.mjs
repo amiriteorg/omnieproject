@@ -2134,14 +2134,24 @@ async function child(url, fixtures) {
         () => true,
         () => false,
       );
+    // The outcome is said as soon as the decision is answered; the row goes when the list, read again after it, answers.
+    const gone = await page
+      .getByText("Pia Invented", { exact: false })
+      .first()
+      .waitFor({ state: "detached", timeout: 10_000 })
+      .then(
+        () => true,
+        () => false,
+      );
     check(
       "an administrator sees a recovery waiting for the organization's consent, consents, and it is gone from the list",
       waiting &&
         given &&
+        gone &&
         decisions.length === 1 &&
         JSON.parse(decisions[0] ?? "{}").decision === "consent" &&
         (await page.getByText("Pia Invented", { exact: false }).count()) === 0,
-      `waiting ${waiting}, given ${given}, decisions ${JSON.stringify(decisions)}`,
+      `waiting ${waiting}, given ${given}, gone ${gone}, decisions ${JSON.stringify(decisions)}`,
     );
     const readsBeforeLeaving = consentReads;
     await toList(page);
