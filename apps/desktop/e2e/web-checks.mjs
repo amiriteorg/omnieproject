@@ -214,10 +214,12 @@ async function child(url, fixtures) {
   // Every request the context sees, the worker's included (the wasm is the proof: it is fetched by the worker).
   const requests = [];
   context.on("request", (r) => requests.push({ url: r.url(), method: r.method(), type: r.resourceType(), post: r.postData() }));
-  // While the CSP is being tried, the browser logs what it refuses; that is the test, not a page error. Only those refusals
-  // are let pass then: any other console error in that window is a problem, as at any other time.
-  let trying = false;
-  const REFUSAL = /content[ -]security[ -]policy|refused to|csp/i;
+  // While the CSP is being tried on a page, the browser logs what it refuses; that is the test, not a page error. Only those
+  // refusals, and only on the page being tried, are let pass then: any other console error, or a refusal on another page, is a
+  // problem, as at any other time (the audit of #62). A refusal names the policy in every engine: Chromium's and WebKit's
+  // "… violates the following Content Security Policy directive …", Firefox's "Content-Security-Policy: …".
+  const trying = new Set();
+  const REFUSAL = /\bcontent[ -]security[ -]policy\b/i;
   // For each watched page, marks the document it shows as one these checks are leaving: by a reload or a goto, or by pressing
   // something that navigates (Log ud).
   const leaving = new WeakMap();
@@ -259,7 +261,7 @@ async function child(url, fixtures) {
     pg.on("console", (m) => {
       const text = m.text();
       const refusal = REFUSAL.test(text);
-      if (trying && refusal) return;
+      if (trying.has(pg) && refusal) return;
       if (m.type() === "error") problems.push(`${label} console: ${text}`);
       if (refusal) violations.push(`${label}: ${text}`);
     });
@@ -466,7 +468,7 @@ async function child(url, fixtures) {
   check("the page carries ADR-0009's CSP exactly", csp === WEB_CSP, csp);
   check("it has 'wasm-unsafe-eval' and no 'unsafe-eval'", /(^|[ ;])'wasm-unsafe-eval'/.test(csp) && !/(^|[ ;])'unsafe-eval'/.test(csp));
   // Tried from a message handler, not from evaluate's own call, which Playwright runs with the CSP's eval check off.
-  trying = true;
+  trying.add(page);
   const evalBlocked = await page.evaluate(
     () =>
       new Promise((resolve) => {
@@ -491,7 +493,7 @@ async function child(url, fixtures) {
       }),
   );
   await new Promise((r) => setTimeout(r, 500)); // the browser's console reports what it refused a moment later
-  trying = false;
+  trying.delete(page);
   check(
     "new Function and the async Function constructor are refused, while WebAssembly compiles",
     evalBlocked[0] === "EvalError" && evalBlocked[1] === "EvalError" && evalBlocked[2] === "wasm-ok",
@@ -843,7 +845,7 @@ async function child(url, fixtures) {
       window.__violations.length = 0;
     });
     const before = await styles();
-    trying = true;
+    trying.add(page);
     await open();
     await page.waitForTimeout(300);
     const after = await styles();
@@ -854,7 +856,7 @@ async function child(url, fixtures) {
     }));
     await page.keyboard.press("Escape");
     await page.waitForTimeout(300);
-    trying = false;
+    trying.delete(page);
     const added = after.filter((text) => !before.includes(text));
     const matched = expected.map((pattern) => added.filter((text) => pattern.test(text)).length);
     check(
@@ -907,7 +909,7 @@ async function child(url, fixtures) {
     await pg.evaluate(() => {
       window.__violations.length = 0;
     });
-    trying = true;
+    trying.add(pg);
     const trigger = pg.locator(".phase-panel").getByRole("combobox", { name: "Ny fase" });
     await trigger.focus();
     await pg.keyboard.press("Enter");
@@ -917,7 +919,7 @@ async function child(url, fixtures) {
     await pg.getByRole("listbox").waitFor({ state: "detached" });
     await pg.waitForTimeout(300);
     selectRefusals.push(...(await pg.evaluate(() => window.__violations.splice(0))));
-    trying = false;
+    trying.delete(pg);
   };
   const toProject = async (pg) => {
     await toList(pg);
@@ -1260,13 +1262,13 @@ async function child(url, fixtures) {
       window.__violations.length = 0;
     });
     const before = await styles(pg);
-    trying = true;
+    trying.add(pg);
     await pg.getByRole("button", { name: "Afslut måned", exact: true }).click();
     await pg.getByRole("alertdialog").waitFor({ timeout: 5000 });
     await pg.waitForTimeout(300);
     const after = await styles(pg);
     const refused = await pg.evaluate(() => window.__violations.splice(0));
-    trying = false;
+    trying.delete(pg);
     const added = after.filter((text) => !before.includes(text));
     check(
       `opening Afslut måned (${action}), the CSP refused only Radix's scroll lock`,
