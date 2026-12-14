@@ -622,7 +622,7 @@ const start = { revision: 1, closes: [{ ...earlier, madeAt: "2026-12-01T08:00:00
   const refusal = flat(await dialog(pg).innerText());
   check(
     "closing a month whose file can't be read is refused at once, naming the file",
-    refusal.includes("Filen closes-2026-11.json med november 2026s afslutninger kan ikke læses") &&
+    refusal.includes("Filen closes-2026-11.json med afslutningerne af november 2026 kan ikke læses") &&
       (await dialog(pg).getByRole("button", { name: "Afslut november 2026" }).isDisabled()),
     refusal.slice(0, 300),
   );
