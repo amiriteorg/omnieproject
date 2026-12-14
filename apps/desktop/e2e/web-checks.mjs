@@ -561,6 +561,7 @@ async function child(url, fixtures) {
   await shows(page, "after adding");
 
   // 5. Reload: they are still there (OPFS).
+  await settle();
   await page.reload();
   await page.getByText("3 projekter").first().waitFor({ timeout: 15_000 });
   await shows(page, "after a reload");
@@ -800,6 +801,7 @@ async function child(url, fixtures) {
       () => window.__sameDocument === true && localStorage.getItem("omnie.lang") === "en" && document.documentElement.lang === "en",
     ),
   );
+  await settle();
   await page.reload();
   await page.getByRole("heading", { name: "Settings", level: 1 }).waitFor({ timeout: 15_000 });
   check("a reload opens in English, the first render waiting for its chunk", (await page.locator("html").getAttribute("lang")) === "en");
@@ -1368,6 +1370,7 @@ async function child(url, fixtures) {
   // Reload: all three are still there.
   await toList(page);
   await page.getByText("3 projekter").first().waitFor({ timeout: 15_000 });
+  await settle();
   await page.reload();
   await page.getByText("3 projekter").first().waitFor({ timeout: 15_000 });
   await page.evaluate(() => fetch("/").then((r) => r.text()));
@@ -1533,6 +1536,7 @@ async function child(url, fixtures) {
   );
   await toList(page);
   await page.getByText("3 projekter").first().waitFor({ timeout: 15_000 });
+  await settle();
   await page.reload();
   await page.getByText("3 projekter").first().waitFor({ timeout: 15_000 });
   await toProject(page);
@@ -1584,6 +1588,7 @@ async function child(url, fixtures) {
   );
   await toList(page);
   await page.getByText("3 projekter").first().waitFor({ timeout: 15_000 });
+  await settle();
   await page.reload();
   await page.getByText("3 projekter").first().waitFor({ timeout: 15_000 });
   await page.getByText("Disponeringerne kunne ikke læses").first().waitFor({ timeout: 15_000 });
@@ -1653,6 +1658,7 @@ async function child(url, fixtures) {
   );
   await toList(page);
   await page.getByText("3 projekter").first().waitFor({ timeout: 15_000 });
+  await settle();
   await page.reload();
   await page.getByText("3 projekter").first().waitFor({ timeout: 15_000 });
   await page.getByText("Filen closes-2026-11.json med månedsafslutninger kan ikke læses").first().waitFor({ timeout: 15_000 });
@@ -2223,6 +2229,7 @@ async function child(url, fixtures) {
     const sharedBefore = await filesUnder(["local", "local"]);
     // The organization's administrator again, for the recoveries waiting for its consent (W3c), on a fresh page.
     portal.role = "organization-admin";
+    await settle();
     await page.reload();
     await settle();
     // The notice's own button opens Indstillinger at Generelt, where the recovery is decided.
@@ -2342,6 +2349,7 @@ async function child(url, fixtures) {
   `);
   check("the settings files were torn for the test", torn.error === undefined && torn.written.length >= 1, JSON.stringify(torn));
   const copiesBefore = await copiesOf();
+  await settle();
   await page.reload();
   await page.getByRole("button", { name: "Kilder" }).first().click();
   // The page before stays until Kilder is ready, and it says this too (Indstillinger → Budgetark): Kilder's own heading first.
