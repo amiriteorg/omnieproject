@@ -214,8 +214,10 @@ async function child(url, fixtures) {
   // Every request the context sees, the worker's included (the wasm is the proof: it is fetched by the worker).
   const requests = [];
   context.on("request", (r) => requests.push({ url: r.url(), method: r.method(), type: r.resourceType(), post: r.postData() }));
-  // While the CSP is being tried, the browser logs what it refuses; that is the test, not a page error.
+  // While the CSP is being tried, the browser logs what it refuses; that is the test, not a page error. Only those refusals
+  // are let pass then: any other console error in that window is a problem, as at any other time.
   let trying = false;
+  const REFUSAL = /content[ -]security[ -]policy|refused to|csp/i;
   // For each watched page, marks the document it shows as one these checks are leaving: by a reload or a goto, or by pressing
   // something that navigates (Log ud).
   const leaving = new WeakMap();
@@ -255,10 +257,11 @@ async function child(url, fixtures) {
       problems.push(`${label} request: ${r.url()} ${r.failure()?.errorText}`);
     });
     pg.on("console", (m) => {
-      if (trying) return;
       const text = m.text();
+      const refusal = REFUSAL.test(text);
+      if (trying && refusal) return;
       if (m.type() === "error") problems.push(`${label} console: ${text}`);
-      if (/content security policy|refused to|csp/i.test(text)) violations.push(`${label}: ${text}`);
+      if (refusal) violations.push(`${label}: ${text}`);
     });
     pg.on("response", (r) => responses.push({ url: r.url(), type: r.request().resourceType(), headers: r.headers() }));
   };
@@ -834,7 +837,7 @@ async function child(url, fixtures) {
   // with the monthly closes in 8d; unpairing a project or a stale pairing needs e-conomic.)
   const LOCK = /^\s*\.with-scroll-bars-hidden[\s\S]*body\[data-scroll-locked\]/;
   const VIEWPORT = /^\[data-radix-select-viewport\]\{scrollbar-width:none/;
-  const styles = () => page.evaluate(() => [...document.querySelectorAll("style")].map((el) => el.textContent ?? ""));
+  const styles = (pg = page) => pg.evaluate(() => [...document.querySelectorAll("style")].map((el) => el.textContent ?? ""));
   const modal = async (name, open, expected) => {
     await page.evaluate(() => {
       window.__violations.length = 0;
@@ -1249,23 +1252,26 @@ async function child(url, fixtures) {
   // never written over the other's.
   const keptCloses = async () => JSON.parse(currentOf(await keptFile("closes-2026-11.json"), "closes-2026-11.json") ?? "null");
   // Each opening of the dialog: Radix's scroll lock (8c) is refused by the CSP as it opens, and that refusal alone is let pass,
-  // only while it opens; anything else refused is a failure.
+  // only while it opens, matched to the scroll lock's <style> as 8c's modal() matches it; anything else refused is a failure.
   const closeMonth = async (pg, action) => {
     await toList(pg);
     await pg.getByText("3 projekter").first().waitFor({ timeout: 15_000 });
     await pg.evaluate(() => {
       window.__violations.length = 0;
     });
+    const before = await styles(pg);
     trying = true;
     await pg.getByRole("button", { name: "Afslut måned", exact: true }).click();
     await pg.getByRole("alertdialog").waitFor({ timeout: 5000 });
     await pg.waitForTimeout(300);
+    const after = await styles(pg);
     const refused = await pg.evaluate(() => window.__violations.splice(0));
     trying = false;
+    const added = after.filter((text) => !before.includes(text));
     check(
       `opening Afslut måned (${action}), the CSP refused only Radix's scroll lock`,
-      refused.length <= 1 && refused.every((r) => r === "style-src-elem inline"),
-      JSON.stringify(refused),
+      added.length === 1 && LOCK.test(added[0]) && refused.length === added.length && refused.every((r) => r === "style-src-elem inline"),
+      `${JSON.stringify(refused)}, ${added.length} added: ${added.map((a) => JSON.stringify(a.slice(0, 50))).join(" ")}`,
     );
     await pg.getByRole("alertdialog").getByRole("button", { name: action, exact: true }).click();
     await pg.getByRole("alertdialog").waitFor({ state: "detached" });
@@ -2315,12 +2321,12 @@ async function child(url, fixtures) {
     await page.getByRole("button", { name: "Indstillinger" }).first().click();
     await page.getByRole("button", { name: "Generelt" }).first().click();
     await page.getByLabel("Ryd mine filer i denne browser", { exact: false }).check();
-    // Log ud goes to the portal's sign-in (here this origin's /): a navigation these checks start.
+    // Log ud goes to the portal's sign-in (here this origin's /): a navigation these checks start. The page is at that URL
+    // already, so waiting for the URL would return at once, in the document being left; what is waited for is the new
+    // document's load, and then that it is the sign-in.
     leaving.get(page)();
-    await Promise.all([
-      page.waitForURL(url, { timeout: 15_000 }).catch(() => undefined),
-      page.getByRole("button", { name: "Log ud" }).click(),
-    ]);
+    await Promise.all([page.waitForEvent("load", { timeout: 15_000 }), page.getByRole("button", { name: "Log ud" }).click()]);
+    await page.waitForURL(url, { timeout: 15_000 });
     await settle();
     const after = await filesUnder([org, "u1"]);
     check(
