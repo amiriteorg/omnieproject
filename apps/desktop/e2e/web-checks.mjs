@@ -22,6 +22,7 @@ import { chromium, firefox, webkit } from "playwright-core";
 import { WEB_CSP } from "../web-csp.ts";
 import { ENGINE, launch, OUT } from "./browser.mjs";
 import { chunkFailureChecks } from "./chunk-failure.mjs";
+import { reloadMidReadChecks } from "./reload-mid-read.mjs";
 
 const desktop = fileURLToPath(new URL("..", import.meta.url));
 const root = fileURLToPath(new URL("../../..", import.meta.url));
@@ -309,15 +310,26 @@ async function child(url, fixtures) {
     // settle() can wait for them. The worker is the browser's own; only its postMessage and answers are looked at.
     const asked = new Map();
     window.__omnieAsked = () => [...asked.values()].reduce((n, ids) => n + ids.size, 0);
+    // Which commands those are, by name; and `__omnieTap`, if a check sets it, is told as each is sent and answered
+    // (reload-mid-read.mjs reloads while one is open).
+    window.__omnieOpen = () => [...asked.values()].flatMap((ids) => [...ids.values()]);
+    // What went wrong in this document, and only this one (a document's window is its own): its uncaught errors and
+    // rejections, and every answer of its workers that is `unexpected`. A reload's old document can't add to the new one's.
+    window.__omnieFaults = [];
+    window.addEventListener("error", (e) => window.__omnieFaults.push(`error: ${e.message}`));
+    window.addEventListener("unhandledrejection", (e) => window.__omnieFaults.push(`rejection: ${e.reason}`));
     if (typeof window.Worker === "function") {
       window.Worker = new Proxy(window.Worker, {
         construct(Target, args) {
           const worker = new Target(...args);
-          const ids = new Set();
+          const ids = new Map();
           asked.set(worker, ids);
           const post = worker.postMessage;
           worker.postMessage = function (message, ...rest) {
-            if (typeof message?.id === "number") ids.add(message.id);
+            if (typeof message?.id === "number") {
+              ids.set(message.id, String(message.command));
+              window.__omnieTap?.("sent", String(message.command));
+            }
             return post.call(this, message, ...rest);
           };
           const terminate = worker.terminate;
@@ -326,7 +338,11 @@ async function child(url, fixtures) {
             return terminate.call(this);
           };
           worker.addEventListener("message", (e) => {
-            if (typeof e.data?.id === "number") ids.delete(e.data.id);
+            if (typeof e.data?.id !== "number") return;
+            const command = ids.get(e.data.id);
+            if (e.data.ok === false && e.data.code === "unexpected") window.__omnieFaults.push(`unexpected: ${command}`);
+            ids.delete(e.data.id);
+            if (command !== undefined) window.__omnieTap?.("answered", command);
           });
           return worker;
         },
@@ -1495,6 +1511,24 @@ async function child(url, fixtures) {
       return Promise.all(list.map(async (n) => await (await (await dir.getFileHandle(n)).getFile()).text()));
     }, names);
   check("the app's worker file is known, for the commands sent to it", workerUrl !== undefined, String(workerUrl));
+
+  // A reload while the worker still reads the files, and one while a save is in flight, on purpose (#59): the new document is
+  // whole, with the same list and records, and every file as it was (e2e/reload-mid-read.mjs).
+  await reloadMidReadChecks({
+    page,
+    check,
+    info: (line) => console.log(`INFO  ${line}`),
+    settle,
+    problems,
+    plainPage,
+    leaving,
+    listed: (pg) => pg.getByText("3 projekter").first().waitFor({ timeout: 15_000 }),
+    toProject,
+    commitmentsPanel,
+    addCommitment,
+    invoke,
+  });
+
   const editArgs = {
     who: { project: "1", projectName: "x", file: "x.xlsx" },
     line: { number: null, name: "x" },
