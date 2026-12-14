@@ -13,6 +13,9 @@
 //! kernel's keyutils, which forgets at a reboot, and every fingerprint made before would no longer compare: there, and where
 //! no keychain can be opened, the key is kept in its own file, `closes.key` beside the settings (mode 0600, through
 //! `write_private`). A keychain that is locked or refused makes no second key: the close says its fingerprints weren't made.
+//! Where a keychain opened, the file is never read (the audit of #62): a file planted beside the settings is never the key. Where
+//! the key is the file (Linux, a system with no keychain, and the web build), whoever can write the settings folder can put one
+//! there; nothing here can tell it from the app's own.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -42,19 +45,39 @@ fn now() -> u64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs())
 }
 
-/// A month's saved closes, its file at `path`; none (revision 0) when there is no file yet. A file larger than the limit is never
-/// read, nor one holding another month's closes than `period`, which its name says.
-pub(crate) fn load(path: &Path, period: &str) -> Result<Closes, ClosesError> {
-    let size = match fs::metadata(path) {
-        Ok(meta) => meta.len(),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Closes::default()),
-        Err(_) => return Err(ClosesError::Unreadable),
-    };
-    if size > MAX_BYTES {
-        return Err(ClosesError::Unreadable);
+/// The text of the file at `path`, none where there is no file. Only a regular file of at most `max` bytes is read, a symlink
+/// followed only to one: a FIFO, a device (/dev/zero) or a folder is refused before it is opened, never waited on or read
+/// without end. The file opened is checked again and read through `take(max + 1)`, so one swapped or grown past `max` after the
+/// check is refused too (the audit of #62).
+fn read_bounded(path: &Path, max: u64) -> std::io::Result<Option<String>> {
+    use std::io::Read;
+    let refused = || std::io::Error::from(std::io::ErrorKind::InvalidData);
+    match fs::metadata(path) {
+        Ok(meta) if meta.is_file() && meta.len() <= max => {}
+        Ok(_) => return Err(refused()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(e) => return Err(e),
     }
-    let text = fs::read_to_string(path).map_err(|_| ClosesError::Unreadable)?;
-    parse_month(&text, period)
+    let file = fs::File::open(path)?;
+    if !file.metadata()?.is_file() {
+        return Err(refused());
+    }
+    let mut text = String::new();
+    file.take(max.saturating_add(1)).read_to_string(&mut text)?;
+    if text.len() as u64 > max {
+        return Err(refused());
+    }
+    Ok(Some(text))
+}
+
+/// A month's saved closes, its file at `path`; none (revision 0) when there is no file yet. A file larger than the limit is never
+/// read, nor one holding another month's closes than `period`, which its name says, nor anything but a regular file.
+pub(crate) fn load(path: &Path, period: &str) -> Result<Closes, ClosesError> {
+    match read_bounded(path, MAX_BYTES) {
+        Ok(Some(text)) => parse_month(&text, period),
+        Ok(None) => Ok(Closes::default()),
+        Err(_) => Err(ClosesError::Unreadable),
+    }
 }
 
 /// Writes `next` in place of the file `current` was read from, whole or not at all: only where it keeps every close of
@@ -180,17 +203,42 @@ fn os_vault() -> Box<dyn KeyVault> {
         )
 }
 
-/// The key's file, bounded when read; none where there is none.
+/// The key's file, bounded when read and only a regular file; none where there is none.
 fn load_key_file(path: &Path) -> Result<Option<FingerprintKey>, ClosesError> {
-    let size = match fs::metadata(path) {
-        Ok(meta) => meta.len(),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
-        Err(_) => return Err(ClosesError::KeyUnreadable),
-    };
-    if size > KEY_MAX_BYTES {
-        return Err(ClosesError::KeyUnreadable);
+    match read_bounded(path, KEY_MAX_BYTES) {
+        Ok(Some(text)) => parse_key(&text).map(Some),
+        Ok(None) => Ok(None),
+        Err(_) => Err(ClosesError::KeyUnreadable),
     }
-    parse_key(&fs::read_to_string(path).map_err(|_| ClosesError::KeyUnreadable)?).map(Some)
+}
+
+/// Takes away the temporary files [`keep_key_file`] makes beside the key's file (`closes.key.<pid>.<nanos>.tmp`) that a crash
+/// between the write and the link left behind (the audit of #62). Only names of exactly that form; under the closes' lock, so
+/// none of this process's own is in use. Another copy of the app's, taken away between its write and its link, makes that copy's
+/// link fail, and it keeps the key in the file made new where none is, as on a filesystem without links.
+fn sweep_key_temps(path: &Path) {
+    let (Some(dir), Some(name)) = (path.parent(), path.file_name().and_then(|n| n.to_str())) else {
+        return;
+    };
+    let Ok(entries) = fs::read_dir(dir) else {
+        return;
+    };
+    let digits = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
+    for entry in entries.flatten() {
+        let file = entry.file_name();
+        let Some(rest) = file
+            .to_str()
+            .and_then(|f| f.strip_prefix(name)?.strip_prefix('.')?.strip_suffix(".tmp"))
+        else {
+            continue;
+        };
+        if rest
+            .split_once('.')
+            .is_some_and(|(pid, nanos)| digits(pid) && digits(nanos))
+        {
+            let _ = fs::remove_file(entry.path());
+        }
+    }
 }
 
 /// Keeps the key in its own file only where none is, and answers with the key kept there. Written whole (0600) to a temporary
@@ -256,12 +304,13 @@ fn create_new_private(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     written
 }
 
-/// The key kept on this computer: the keychain's, else the file's (where there is no keychain, or it was kept there before).
-/// `closes-key-missing` where there is none, `closes-key-unavailable` where the keychain is locked or refused.
+/// The key kept on this computer: the keychain's, or the file's only where there is no keychain (never where one opened, the
+/// audit of #62). `closes-key-missing` where there is none, `closes-key-unavailable` where the keychain is locked or refused.
 pub(crate) fn find_key(vault: &dyn KeyVault, path: &Path) -> Result<FingerprintKey, ClosesError> {
     match vault.get() {
         Ok(Some(text)) => parse_key(&text),
-        Ok(None) | Err(VaultError::NoVault) => load_key_file(path)?.ok_or(ClosesError::KeyMissing),
+        Ok(None) => Err(ClosesError::KeyMissing),
+        Err(VaultError::NoVault) => load_key_file(path)?.ok_or(ClosesError::KeyMissing),
         Err(VaultError::Refused) => Err(ClosesError::KeyUnavailable),
         Err(VaultError::Unreadable) => Err(ClosesError::KeyUnreadable),
     }
@@ -274,6 +323,7 @@ pub(crate) fn create_key(
     path: &Path,
     offered: FingerprintKey,
 ) -> Result<FingerprintKey, ClosesError> {
+    sweep_key_temps(path);
     match find_key(vault, path) {
         Err(ClosesError::KeyMissing) => {}
         found => return found,
@@ -500,11 +550,120 @@ mod tests {
         let a = create_key(&v, &path, key("a1b2c3d4e5f60718", "11")).unwrap();
         assert_eq!(fs::metadata(&path).unwrap().permissions().mode() & 0o777, 0o600);
         assert_eq!(find_key(&v, &path), Ok(a.clone()));
-        assert_eq!(create_key(&v, &path, key("0f1e2d3c4b5a6978", "22")), Ok(a.clone()));
-        // A keychain that comes later finds the file's key, and makes no second one.
-        assert_eq!(find_key(&vault(None), &path), Ok(a));
+        assert_eq!(create_key(&v, &path, key("0f1e2d3c4b5a6978", "22")), Ok(a));
         assert!(!path.with_extension("key.tmp").exists());
         fs::remove_dir_all(path.parent().unwrap()).unwrap();
+    }
+
+    /// The audit of #62, item 2: where a keychain opened, `closes.key` is never read, so a file planted beside the settings is
+    /// never the key. A keychain with no entry has no key yet: the close makes one in the keychain, and the file is left as it is.
+    #[test]
+    fn where_a_keychain_opened_a_key_file_is_never_read() {
+        let path = scratch("key-planted").with_file_name(KEY_FILE);
+        let planted = key("a1b2c3d4e5f60718", "11");
+        fs::write(&path, serialize_key(&planted).unwrap()).unwrap();
+        let v = vault(None);
+        assert_eq!(find_key(&v, &path), Err(ClosesError::KeyMissing));
+        let mine = key("0f1e2d3c4b5a6978", "22");
+        assert_eq!(create_key(&v, &path, mine.clone()), Ok(mine.clone()));
+        assert_eq!(v.kept.lock().unwrap().clone(), Some(serialize_key(&mine).unwrap()));
+        assert_eq!(find_key(&v, &path), Ok(mine));
+        assert_eq!(
+            parse_key(&fs::read_to_string(&path).unwrap()),
+            Ok(planted.clone()),
+            "left as it is"
+        );
+        // Where there is no keychain, the file is the key.
+        assert_eq!(find_key(&vault(Some(VaultError::NoVault)), &path), Ok(planted));
+        fs::remove_dir_all(path.parent().unwrap()).unwrap();
+    }
+
+    /// The audit of #62, item 3: a crash between the key's temporary file and its link leaves `closes.key.<pid>.<nanos>.tmp`.
+    /// It is taken away before a key is made, and nothing else in the folder is.
+    #[test]
+    fn a_temporary_key_file_left_by_a_crash_is_taken_away_before_a_key_is_made() {
+        let path = scratch("key-sweep").with_file_name(KEY_FILE);
+        let dir = path.parent().unwrap().to_path_buf();
+        let left = dir.join("closes.key.4242.123456789.tmp");
+        fs::write(&left, r#"{"id":"a1b2c3d4e5f6"#).unwrap();
+        let others = [
+            "closes.key.4242.tmp",
+            "closes.key.x.1.tmp",
+            "closes.key.4242.123456789.tmp.bak",
+            "closes.key..1.tmp",
+            "other.key.4242.123456789.tmp",
+            "closes-2026-11.json",
+        ];
+        for name in others {
+            fs::write(dir.join(name), name).unwrap();
+        }
+        for v in [vault(Some(VaultError::NoVault)), vault(None)] {
+            fs::write(&left, r#"{"id":"a1b2c3d4e5f6"#).unwrap();
+            let _ = fs::remove_file(&path);
+            assert!(create_key(&v, &path, key("0f1e2d3c4b5a6978", "22")).is_ok());
+            assert!(!left.exists(), "the crash's temporary file is gone");
+            for name in others {
+                assert_eq!(fs::read_to_string(dir.join(name)).unwrap(), name, "{name} is left");
+            }
+        }
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// What `f` answers, which must come within a few seconds: a read that waits on a FIFO or reads /dev/zero without end fails.
+    #[cfg(unix)]
+    fn within<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> T {
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let _ = tx.send(f());
+        });
+        rx.recv_timeout(std::time::Duration::from_secs(5))
+            .expect("answered, never waited on")
+    }
+
+    /// The audit of #62, item 4: a month's file or the key's file that is a FIFO, or a symlink to a device or a folder, is refused
+    /// at once (closes-unreadable, closes-key-unreadable), never waited on or read without end. A symlink to a file is read.
+    #[cfg(unix)]
+    #[test]
+    fn a_fifo_or_a_symlink_to_a_device_or_folder_is_refused_never_waited_on() {
+        let path = scratch("special");
+        let dir = path.parent().unwrap().to_path_buf();
+        let key_file = dir.join(KEY_FILE);
+        let fifo = |at: &Path| {
+            let made = std::process::Command::new("mkfifo").arg(at).status().unwrap();
+            assert!(made.success(), "the premise: a FIFO was made");
+        };
+        let link = |to: &Path, at: &Path| std::os::unix::fs::symlink(to, at).unwrap();
+        type Make = Box<dyn Fn(&Path)>;
+        let cases: [(&str, Make); 4] = [
+            ("fifo", Box::new(fifo)),
+            ("/dev/zero", Box::new(move |at| link(Path::new("/dev/zero"), at))),
+            ("/dev/null", Box::new(move |at| link(Path::new("/dev/null"), at))),
+            ("folder", Box::new(move |at| link(Path::new("/"), at))),
+        ];
+        for (case, make) in cases {
+            make(&path);
+            let at = path.clone();
+            assert_eq!(
+                within(move || load(&at, "2026-11")),
+                Err(ClosesError::Unreadable),
+                "{case}"
+            );
+            make(&key_file);
+            let at = key_file.clone();
+            assert_eq!(
+                within(move || load_key_file(&at)),
+                Err(ClosesError::KeyUnreadable),
+                "{case}"
+            );
+            fs::remove_file(&path).unwrap();
+            fs::remove_file(&key_file).unwrap();
+        }
+        // A symlink to a file is followed.
+        let k = key("a1b2c3d4e5f60718", "11");
+        fs::write(dir.join("real.key"), serialize_key(&k).unwrap()).unwrap();
+        link(&dir.join("real.key"), &key_file);
+        assert_eq!(load_key_file(&key_file), Ok(Some(k)));
+        fs::remove_dir_all(dir).unwrap();
     }
 
     /// The review of #50: a keychain error at run time (a cancelled unlock, a refused one, "interaction not allowed": the stores
