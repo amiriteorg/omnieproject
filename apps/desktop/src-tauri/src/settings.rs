@@ -128,6 +128,25 @@ mod tests {
         assert!(template.contains("!define MANUFACTURER \"{{manufacturer}}\""));
         let conf: serde_json::Value = serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
         assert_eq!(conf["bundle"]["windows"]["nsis"]["template"], "nsis/installer.nsi");
+        // And the rest is Tauri's file as it is at that version: taken back to it (the header dropped, the one change
+        // undone), it has the fingerprint (64-bit FNV-1a) and length of Tauri's own. A new CLI version needs both anew.
+        let change = template
+            .split_once("; Omnie: the one change from Tauri's template.")
+            .and_then(|(_, rest)| rest.split_once("!define MANUKEY \"Software\\omnie\"\n"))
+            .map(|(comment, _)| {
+                format!("; Omnie: the one change from Tauri's template.{comment}!define MANUKEY \"Software\\omnie\"\n")
+            })
+            .expect("the premise: the change is marked");
+        let body = template.splitn(4, '\n').nth(3).unwrap();
+        let tauris = body.replacen(&change, "!define MANUKEY \"Software\\${MANUFACTURER}\"\n", 1);
+        let fnv = tauris.bytes().fold(0xcbf2_9ce4_8422_2325_u64, |h, b| {
+            (h ^ u64::from(b)).wrapping_mul(0x0000_0100_0000_01b3)
+        });
+        assert_eq!(
+            (fnv, tauris.len()),
+            (0xb281_1ab2_5f9d_2054, 23_542),
+            "nsis/installer.nsi is no longer Tauri {cli}'s file"
+        );
     }
 
     #[test]

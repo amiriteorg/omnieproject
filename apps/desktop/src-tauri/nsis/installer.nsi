@@ -81,7 +81,7 @@ ${StrLoc}
 !define UNINSTKEY "${WINDOWSUNINSTKEY}\${PRODUCTNAME}"
 ; Omnie: the one change from Tauri's template. The install folder is kept under Software\omnie, the key 0.16 and 0.17
 ; wrote when the publisher was taken from the identifier, so an upgrade still finds an install in another folder (and
-; its shortcuts) now that the publisher is Amirite. The publisher shown (Publisher, CompanyName) is still ${MANUFACTURER}.
+; its shortcuts) now that the publisher is Amirite. The list of apps still shows ${MANUFACTURER} as Publisher.
 !define MANUKEY "Software\omnie"
 !define MANUPRODUCTKEY "${MANUKEY}\${PRODUCTNAME}"
 !define UNINSTALLERSIGNCOMMAND "{{uninstaller_sign_cmd}}"
