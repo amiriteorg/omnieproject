@@ -142,7 +142,7 @@ fn a_fifo_for_the_settings_is_refused_never_waited_on() {
     let dir = folder.0.clone();
     let answer = within(move || LiveConfig::load(&dir));
     assert!(
-        matches!(&answer, Err(LiveConfigError::Unreadable { path, .. }) if path.ends_with("connect.json")),
+        matches!(&answer, Err(LiveConfigError::Unreadable { path, kind }) if path.ends_with("connect.json") && kind == "InvalidData"),
         "{answer:?}"
     );
 }
@@ -165,7 +165,36 @@ fn a_fifo_for_the_token_is_refused_never_waited_on_after_the_permission_check() 
     let dir = folder.0.clone();
     let answer = within(move || LiveConfig::load(&dir));
     assert!(
-        matches!(&answer, Err(LiveConfigError::Unreadable { path, .. }) if path.ends_with("connect-token")),
+        matches!(&answer, Err(LiveConfigError::Unreadable { path, kind }) if path.ends_with("connect-token") && kind == "InvalidData"),
+        "{answer:?}"
+    );
+}
+
+/// The review of #68: `connect.json` or `connect-token` one byte past [`MAX_BYTES`] is unreadable, said as too large; at the
+/// limit it is read. Invented text only, never printed.
+#[test]
+fn settings_or_a_token_past_the_limit_are_unreadable() {
+    use omnie_connect::config::MAX_BYTES;
+    let limit = usize::try_from(MAX_BYTES).unwrap();
+    let padded = |text: &str, len: usize| format!("{text}{}", " ".repeat(len - text.len()));
+
+    let folder = Folder::new();
+    folder.write("connect.json", &padded(CONFIG, limit), 0o600);
+    folder.write("connect-token", TOKEN, 0o600);
+    assert!(LiveConfig::load(&folder.0).is_ok(), "at the limit: read");
+    folder.write("connect.json", &padded(CONFIG, limit + 1), 0o600);
+    let answer = LiveConfig::load(&folder.0);
+    assert!(
+        matches!(&answer, Err(LiveConfigError::Unreadable { path, kind }) if path.ends_with("connect.json") && kind == "FileTooLarge"),
+        "{answer:?}"
+    );
+
+    let folder = Folder::new();
+    folder.write("connect.json", CONFIG, 0o600);
+    folder.write("connect-token", &padded(TOKEN, limit + 1), 0o600);
+    let answer = LiveConfig::load(&folder.0);
+    assert!(
+        matches!(&answer, Err(LiveConfigError::Unreadable { path, kind }) if path.ends_with("connect-token") && kind == "FileTooLarge"),
         "{answer:?}"
     );
 }

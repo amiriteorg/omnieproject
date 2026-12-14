@@ -543,7 +543,11 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("omnie-setup-fifo-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
+        assert!(!configured(&dir), "nothing there yet");
         fifo(&dir.join("connect.json"));
+        // Not taken for a missing file: the folder counts as set up (a setup never writes over it), and names no
+        // organization.
+        assert!(configured(&dir), "a FIFO there is something there");
         let at = dir.clone();
         assert_eq!(within(move || organization_in(&at)), None);
         fs::remove_dir_all(&dir).unwrap();

@@ -13,28 +13,48 @@ use std::path::Path;
 /// The text of the file at `path`, none where there is no file. Not text (UTF-8) is refused as `InvalidData`, as are a
 /// FIFO, a device and a folder; one over `max` bytes as `FileTooLarge`.
 pub fn read_bounded(path: &Path, max: u64) -> Result<Option<String>> {
-    read_bytes(path, max)?
+    read_bounded_with(path, max, |_| Ok(()))
+}
+
+/// [`read_bounded`], with `check` run on what is at `path` before anything else is checked, and again on the file opened,
+/// so the file read is the one checked (a secret's permissions, say). An error from `check` is answered as it is.
+pub fn read_bounded_with(path: &Path, max: u64, check: impl Fn(&fs::Metadata) -> Result<()>) -> Result<Option<String>> {
+    read_checked(path, max, check, || {})?
         .map(|bytes| String::from_utf8(bytes).map_err(|_| Error::from(ErrorKind::InvalidData)))
         .transpose()
 }
 
 /// The bytes of the file at `path`, as [`read_bounded`] reads them.
 pub fn read_bytes(path: &Path, max: u64) -> Result<Option<Vec<u8>>> {
-    read_checked(path, max, || {})
+    read_checked(path, max, |_| Ok(()), || {})
 }
 
-/// [`read_bytes`], with `between` run after the first check and before the file is opened, so a test can swap or grow it there.
-fn read_checked(path: &Path, max: u64, between: impl FnOnce()) -> Result<Option<Vec<u8>>> {
-    match fs::metadata(path) {
-        Ok(meta) if !meta.is_file() => return Err(ErrorKind::InvalidData.into()),
-        Ok(meta) if meta.len() > max => return Err(ErrorKind::FileTooLarge.into()),
-        Ok(_) => {}
+/// [`read_bytes`] with [`read_bounded_with`]'s `check`, and `between` run after the first check and before the file is
+/// opened, so a test can swap or grow it there. The path is looked up twice, no fewer: a FIFO would hold `open` itself, so
+/// what is there is checked before it is opened, and the file opened is checked again.
+fn read_checked(
+    path: &Path,
+    max: u64,
+    check: impl Fn(&fs::Metadata) -> Result<()>,
+    between: impl FnOnce(),
+) -> Result<Option<Vec<u8>>> {
+    let there = match fs::metadata(path) {
+        Ok(meta) => meta,
         Err(e) if e.kind() == ErrorKind::NotFound => return Ok(None),
         Err(e) => return Err(e),
+    };
+    check(&there)?;
+    if !there.is_file() {
+        return Err(ErrorKind::InvalidData.into());
+    }
+    if there.len() > max {
+        return Err(ErrorKind::FileTooLarge.into());
     }
     between();
     let file = fs::File::open(path)?;
-    if !file.metadata()?.is_file() {
+    let opened = file.metadata()?;
+    check(&opened)?;
+    if !opened.is_file() {
         return Err(ErrorKind::InvalidData.into());
     }
     let mut bytes = Vec::new();
@@ -61,7 +81,7 @@ mod tests {
     }
 
     fn scratch(name: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("omnie-record-file-{name}-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("omnie-fs-{name}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
         dir
@@ -98,7 +118,7 @@ mod tests {
                 std::os::unix::fs::symlink(to, &swapped).unwrap();
             };
             assert_eq!(
-                read_checked(&at, 100, swap).unwrap_err().kind(),
+                read_checked(&at, 100, |_| Ok(()), swap).unwrap_err().kind(),
                 ErrorKind::InvalidData,
                 "{case}"
             );
@@ -124,9 +144,51 @@ mod tests {
                     .set_len(1 << 40)
                     .unwrap()
             };
-            read_checked(&grown, 100, grow).map_err(|e| e.kind())
+            read_checked(&grown, 100, |_| Ok(()), grow).map_err(|e| e.kind())
         });
         assert_eq!(refused, Err(ErrorKind::FileTooLarge));
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// The review of #68: `check` runs on what is there first, and again on the file opened. A file that passes it, swapped
+    /// before it is opened for one that wouldn't (a secret others may read), is refused by the check on the opened file.
+    #[cfg(unix)]
+    #[test]
+    fn the_check_runs_again_on_the_file_opened() {
+        use std::os::unix::fs::PermissionsExt;
+        let private = |meta: &fs::Metadata| {
+            if meta.permissions().mode() & 0o077 == 0 {
+                Ok(())
+            } else {
+                Err(Error::other("readable by others"))
+            }
+        };
+        let dir = scratch("check");
+        let at = dir.join("secret");
+        let mode = |p: &Path, m: u32| fs::set_permissions(p, fs::Permissions::from_mode(m)).unwrap();
+        fs::write(&at, "invented").unwrap();
+        mode(&at, 0o600);
+        assert_eq!(
+            read_bounded_with(&at, 100, private).unwrap().as_deref(),
+            Some("invented")
+        );
+        mode(&at, 0o644);
+        assert_eq!(
+            read_bounded_with(&at, 100, private).unwrap_err().to_string(),
+            "readable by others",
+            "checked first"
+        );
+        mode(&at, 0o600);
+        let swapped = at.clone();
+        let other = dir.join("other");
+        fs::write(&other, "invented too").unwrap();
+        mode(&other, 0o644);
+        let swap = move || fs::rename(&other, &swapped).unwrap();
+        assert_eq!(
+            read_checked(&at, 100, private, swap).unwrap_err().to_string(),
+            "readable by others",
+            "the file opened is checked too"
+        );
         fs::remove_dir_all(dir).unwrap();
     }
 }

@@ -5,10 +5,9 @@
 //! `connect-token` holds the token and is readable by its owner only (`chmod 600`), like an SSH key.
 
 use std::fs;
-use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
-use omnie_fs::read_bounded;
+use omnie_fs::{read_bounded, read_bounded_with};
 use serde::Deserialize;
 
 /// The most `connect.json` and `connect-token` are read to: a URL and an ID, and a token of at most 512 characters; 64 KiB
@@ -58,6 +57,18 @@ impl std::fmt::Debug for LiveConfig {
     }
 }
 
+/// The token's permission check refusing, told apart from the file system's own errors.
+#[derive(Debug)]
+struct ReadableByOthers;
+
+impl std::fmt::Display for ReadableByOthers {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("readable by others")
+    }
+}
+
+impl std::error::Error for ReadableByOthers {}
+
 fn unreadable(path: &Path, error: &std::io::Error) -> LiveConfigError {
     LiveConfigError::Unreadable {
         path: path.to_owned(),
@@ -92,18 +103,21 @@ impl LiveConfig {
         let config: ConfigFile =
             serde_json::from_str(&text).map_err(|_| LiveConfigError::BadConfig(config_path.clone()))?;
 
-        let metadata = match fs::metadata(&token_path) {
-            Ok(metadata) => metadata,
-            Err(error) if error.kind() == ErrorKind::NotFound => return Err(LiveConfigError::MissingToken(token_path)),
-            Err(error) => return Err(unreadable(&token_path, &error)),
+        // Its permissions are checked first, and again on the file opened, so the token read is the one checked; only a
+        // regular file is read.
+        let private = |metadata: &fs::Metadata| {
+            if readable_by_others(metadata) {
+                Err(std::io::Error::other(ReadableByOthers))
+            } else {
+                Ok(())
+            }
         };
-        if readable_by_others(&metadata) {
-            return Err(LiveConfigError::TokenReadableByOthers(token_path));
-        }
-        // Read only once its permissions are checked, and only as a regular file.
-        let token = match read_bounded(&token_path, MAX_BYTES) {
+        let token = match read_bounded_with(&token_path, MAX_BYTES, private) {
             Ok(Some(token)) => token,
             Ok(None) => return Err(LiveConfigError::MissingToken(token_path)),
+            Err(error) if error.get_ref().is_some_and(|e| e.is::<ReadableByOthers>()) => {
+                return Err(LiveConfigError::TokenReadableByOthers(token_path));
+            }
             Err(error) => return Err(unreadable(&token_path, &error)),
         };
         let token = token.trim();
