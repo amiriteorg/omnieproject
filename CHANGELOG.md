@@ -6,6 +6,14 @@ repository on GitHub starts its own numbering.
 
 ## Unreleased
 
+- **More ways a sheet says a change order isn't signed:** besides "ikke underskrevet" and "skal være underskrevet", a change
+  order whose label says "skal underskrives", "afventer underskrift", "mangler underskrift", "ikke-underskrevet" or
+  "ej underskrevet" (in any case) is now read as unsigned (FIN-007), and so is one whose label ends in "ikke godkendt" or has
+  it in its brackets ("Tillæg 4 (ikke godkendt)"; not "Udskiftning af ikke godkendt vindue", where it names the work). Each
+  mark counts only where a word starts, so "Strandvej underskrevet" is not one. Solgt leaves an unsigned change out until it
+  is signed, Til underskrift and the change-order register list it, and the import says so as for the others; the register's
+  note names the marks. A project whose sheet uses one of these words can show a lower Solgt than before, with the change
+  named under "Ikke medregnet". Both parsers share the rule, and each wording is a case the Rust parser replays.
 - **Månedsafslutning's key stays in Rust on the desktop (the security audit, #62):** the fingerprints' key is now made in
   the app's Rust side from the operating system's random source, and each fingerprint is made there, so the window never holds
   the key and a script in it could neither read it nor put its own in its place. The window learns only the key's id, which

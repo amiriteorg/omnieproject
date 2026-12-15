@@ -8,9 +8,9 @@ import { scaled } from "./sort.ts";
 // list doesn't read already, and nothing is sent anywhere.
 //
 // What the sheet says, and only that:
-// - signed: the sheet marks a change order that isn't signed in its label ("ikke underskrevet", "skal være
-//   underskrevet"). One without the mark is shown as not marked, never as signed: Solgt counts it (FIN-007), but other
-//   words for the same ("afventer underskrift") don't make the mark, and the sheet has no signature to say otherwise.
+// - signed: the sheet marks a change order that isn't signed in its label (the parsers' UNSIGNED_MARKS: "ikke
+//   underskrevet", "skal være underskrevet", "afventer underskrift" and the like). One without a mark is shown as not
+//   marked, never as signed: Solgt counts it (FIN-007), and the sheet has no signature to say otherwise.
 // - invoiced: its Indt. til dato, what the sheet says has been invoiced of it, set against its amount. Neither
 //   e-conomic (which invoices a project, not a change order) nor the Betalingsplan (its rows share no key with the
 //   Projektbudget's lines) can be matched to one soundly, so neither is used.
