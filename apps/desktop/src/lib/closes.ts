@@ -305,11 +305,25 @@ export async function hmacSha256(key: FingerprintKey, text: string): Promise<str
   return hex(new Uint8Array(await subtle.sign("HMAC", k, new TextEncoder().encode(text))));
 }
 
-/** A close's e-conomic part for a read: the fingerprint under `key`, or why there is none. */
+/** What makes the fingerprints' MACs under this installation's key: its id, and a MAC of a month's values under it. On the desktop
+ * the key stays in Rust, which makes the MAC (`closes_fingerprint`); in the web build it is the key itself, through Web Crypto
+ * (`webSigner`). Both over the same text, so a close compares wherever it was made. */
+export interface FingerprintSigner {
+  readonly id: string;
+  readonly mac: (period: string, currency: string, values: readonly string[], version: number) => Promise<string | null>;
+}
+
+/** The web build's signer: the key read from its storage, and Web Crypto. */
+export const webSigner = (key: FingerprintKey): FingerprintSigner => ({
+  id: key.id,
+  mac: (period, currency, values, version) => hmacSha256(key, fingerprintText(period, currency, values, version)),
+});
+
+/** A close's e-conomic part for a read: the fingerprint under the signer's key, or why there is none. */
 export async function fingerprint(
   read: EconomicProject,
   period: string,
-  key: FingerprintKey,
+  key: FingerprintSigner,
   version = CALCULATION,
 ): Promise<NonNullable<ClosedProject["economic"]>> {
   // By the version's own rule; one this app doesn't know (a close made by a newer Omnie) isn't made or rechecked.
@@ -317,7 +331,7 @@ export async function fingerprint(
   if (rule === undefined) return { notRead: "calculation-newer" };
   const got = rule(read, period);
   if ("notRead" in got) return got;
-  const mac = await hmacSha256(key, fingerprintText(period, read.currency, got.values, version));
+  const mac = await key.mac(period, read.currency, got.values, version);
   return mac === null
     ? { notRead: "economic-not-hashed" }
     : { fingerprint: { scheme: SCHEME, keyId: key.id, mac, count: got.values.length } };
@@ -325,7 +339,7 @@ export async function fingerprint(
 
 /** Whether a fingerprint kept can be set against one made now: only one made with this scheme under the key this computer has.
  * One made under a key that isn't here (a new computer, a cleared keychain) can't: never "changed". */
-export const comparable = (kept: Fingerprint, key: FingerprintKey | null): boolean =>
+export const comparable = (kept: Fingerprint, key: { readonly id: string } | null): boolean =>
   kept.scheme === SCHEME && key !== null && kept.keyId === key.id;
 
 /** A recheck's result where it was made against this close (`close`, its id), else none: a result made before another tab added a
@@ -364,8 +378,9 @@ export async function makeClose(input: {
   readonly code: (error: unknown) => string;
   /** Why the budget edits couldn't be read (their code), or null where they were: the figures they go into are then missing. */
   readonly edits?: string | null;
-  /** The fingerprints' key, or why there is none now (its code): then no fingerprint is made, and e-conomic isn't read. */
-  readonly key: FingerprintKey | string;
+  /** What makes the fingerprints under this installation's key, or why there is none now (its code): then no fingerprint is
+   * made, and e-conomic isn't read. */
+  readonly key: FingerprintSigner | string;
   readonly progress?: (done: number, of: number) => void;
 }): Promise<NewClose> {
   const { rows, period, closes, connections } = input;

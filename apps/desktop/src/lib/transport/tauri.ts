@@ -14,6 +14,7 @@ export const capabilities: Capabilities = {
   update: true,
   ai: true,
   connect: true,
+  backendFingerprints: true,
 };
 
 /** Hears that the files changed somewhere else (another tab of the web build). The desktop has one window of its own. */

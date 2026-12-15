@@ -35,6 +35,8 @@ export const capabilities: Capabilities = {
   update: false,
   ai: false,
   connect: false,
+  // No boundary between the page and its storage here: the page makes them with Web Crypto.
+  backendFingerprints: false,
 };
 
 let worker: Worker | null = null;

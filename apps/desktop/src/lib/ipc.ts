@@ -772,10 +772,17 @@ export const api = {
   closes: (period: string) => invoke<Closes>("closes", { period }),
   /** Adds a close, made from the file's revision `base`; answers with every close as saved. */
   closesSave: (close: NewClose, base: number) => invoke<Closes>("closes_save", { close, base }),
-  /** The closes' fingerprint key kept on this computer; `closes-key-missing` where there is none. */
+  /** The web build (`capabilities.backendFingerprints` false): the closes' fingerprint key kept in its storage;
+   * `closes-key-missing` where there is none. */
   closesKey: () => invoke<FingerprintKey>("closes_key"),
-  /** Keeps the key offered (made from the page's own random bytes) where none is kept yet; answers with the key kept. */
+  /** The web build: keeps the key offered (made from the page's own random bytes) where none is kept yet; answers with the key kept. */
   closesKeyCreate: (offered: FingerprintKey) => invoke<FingerprintKey>("closes_key_create", { offered }),
+  /** The desktop (`capabilities.backendFingerprints`): the id of the key kept in Rust, made first with `create` where there is
+   * none; never the key. `closes-key-missing` where there is none. */
+  closesKeyId: (create: boolean) => invoke<string>("closes_key_id", { create }),
+  /** The desktop: a fingerprint of e-conomic's values for a month, made in Rust under the key kept there. */
+  closesFingerprint: (period: string, currency: string, values: readonly string[], version: number) =>
+    invoke<Fingerprint>("closes_fingerprint", { period, currency, values, version }),
   /** Reads e-conomic now, for one paired project: its costs by type and net invoicing, to `to` (YYYY-MM-DD). */
   economicProject: (key: string, to: string) => invoke<EconomicProject>("economic_project", { key, to }),
   /** The web build served by the portal: starts the organization's pairings over where the file can't be read (W5b). */

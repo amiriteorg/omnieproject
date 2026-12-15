@@ -20,4 +20,7 @@ export interface Capabilities {
   readonly ai: boolean;
   /** What the browser keeps, and whether it will keep it (`web_storage`, `web_source`): the web build's own. */
   readonly browserStorage: boolean;
+  /** The monthly closes' fingerprints are made by the backend, under a key the page never holds (`closes_key_id`,
+   * `closes_fingerprint`: the desktop's Rust, #62). Otherwise the page makes them with Web Crypto under the key it reads. */
+  readonly backendFingerprints: boolean;
 }
