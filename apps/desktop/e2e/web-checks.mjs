@@ -223,7 +223,7 @@ async function child(url, fixtures) {
   // For each watched page, marks the document it shows as one these checks are leaving: by a reload or a goto, or by pressing
   // something that navigates (Log ud).
   const leaving = new WeakMap();
-  const watch = (pg, label) => {
+  const watch = async (pg, label) => {
     // Which of the page's documents a request was asked for by (one per main-frame navigation), and the documents these
     // checks have reloaded or navigated away from themselves.
     let documentNo = 0;
@@ -266,6 +266,17 @@ async function child(url, fixtures) {
       if (refusal) violations.push(`${label}: ${text}`);
     });
     pg.on("response", (r) => responses.push({ url: r.url(), type: r.request().resourceType(), headers: r.headers() }));
+    // What the CSP refuses in the page's worker: Chromium logs it to the page's DevTools log as the worker's, which Playwright
+    // passes on to neither console (the review of #74). Only its refusals are taken from there; the rest of the worker's
+    // console reaches the handler above already.
+    if (ENGINE === "chromium") {
+      const devtools = await context.newCDPSession(pg);
+      devtools.on("Log.entryAdded", ({ entry }) => {
+        if (entry.source !== "worker" || !REFUSAL.test(entry.text)) return;
+        if (!trying.has(pg)) violations.push(`${label} worker: ${entry.text}`);
+      });
+      await devtools.send("Log.enable");
+    }
   };
   const pageNet = [];
   await context.exposeBinding("__omnieNet", (_source, entry) => {
@@ -372,7 +383,7 @@ async function child(url, fixtures) {
     document.addEventListener("securitypolicyviolation", (e) => window.__violations.push(`${e.violatedDirective} ${e.blockedURI}`));
   });
   const page = await context.newPage();
-  watch(page, "page");
+  await watch(page, "page");
 
   const text = (pg) => pg.locator("main").innerText();
   const toSettings = async (pg) => {
@@ -559,7 +570,7 @@ async function child(url, fixtures) {
 
   // A second tab hears of a change and reads again, with no reload.
   const other = await context.newPage();
-  watch(other, "tab 2");
+  await watch(other, "tab 2");
   await other.goto(url);
   await other.getByText("2 projekter").first().waitFor({ timeout: 15_000 });
   await toSettings(page);
@@ -967,7 +978,7 @@ async function child(url, fixtures) {
 
   await toProject(page);
   const tab2 = await context.newPage();
-  watch(tab2, "tab 2");
+  await watch(tab2, "tab 2");
   // This tab's worker can be made deaf to the other tabs' notices (window.__deaf), so that it holds a plan that has gone stale,
   // as a tab does that hasn't yet heard: the page's messages from its worker with a "changed" event are dropped.
   await tab2.addInitScript(() => {
@@ -2360,10 +2371,16 @@ async function child(url, fixtures) {
   }
 
   // 9. No page errors, nothing the CSP refused.
+  // What the CSP refuses in the worker reaches these checks in WebKit (its console) and Chromium (its DevTools log, see watch),
+  // not in Firefox, which refuses it but reports it nowhere Playwright hears (measured with Playwright 1.65.2, 2026-12-15). An
+  // eval the worker doesn't catch is a page error in every engine; one it catches is reported by none. The worker is the same
+  // code in every engine, so the check says which it covers.
   const browserViolations = await page.evaluate(() => window.__violations);
   check("no page errors", problems.length === 0, problems.slice(0, 3).join(" | "));
   check(
-    "no CSP violation, on the page or in its worker",
+    ENGINE === "firefox"
+      ? "no CSP violation on the page (the worker's: in Chromium's and WebKit's runs)"
+      : "no CSP violation, on the page or in its worker",
     violations.length === 0 && browserViolations.length === 0,
     [...violations, ...browserViolations].slice(0, 3).join(" | "),
   );
