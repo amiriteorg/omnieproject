@@ -12,6 +12,10 @@ repository on GitHub starts its own numbering.
   every fingerprint names anyway. Fingerprints are byte for byte what they were, so earlier closes still compare; with no key on
   the computer, or another one, a close still says it can't be compared, without reading e-conomic. The web build keeps making
   them in the browser, where there is no such boundary.
+- **Live e-conomic in the local server reads to a bound (audit #62):** connect.json, the Connect token and the pairings are
+  each opened once and read to at most 64 KiB, 4 KiB and 4 MiB. A FIFO, a device or a link to one is refused without
+  waiting on it. The token's owner-only check is made on the file that is read, so it can't be swapped in between. An answer
+  from Connect is read to at most 8 MiB, and a longer one is refused as an answer that can't be read, never held whole.
 
 ## 0.18.0 (2026-12-14)
 
