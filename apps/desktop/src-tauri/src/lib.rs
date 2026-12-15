@@ -112,7 +112,8 @@ pub(crate) struct AppState {
     pub closes_dir: std::path::PathBuf,
     /// The closes' fingerprint key's file, where there is no keychain to keep it (closes.rs).
     pub closes_key_path: std::path::PathBuf,
-    pub closes_lock: tokio::sync::Mutex<()>,
+    /// Held by each read and save; it holds the key as last read, so a close's fingerprints read the keychain once (closes.rs).
+    pub closes_lock: tokio::sync::Mutex<closes::HeldKey>,
     /// The list as the person last saw it: what a question to an AI is about.
     pub last_rows: tokio::sync::Mutex<Vec<omnie_core::overview::ProjectRow>>,
     /// The request last prepared for an AI, shown to the person and waiting to be sent.
@@ -167,7 +168,7 @@ pub fn run() {
                 commitments_lock: tokio::sync::Mutex::new(()),
                 closes_dir: closes::closes_dir(&settings_path),
                 closes_key_path: closes::key_path(&settings_path),
-                closes_lock: tokio::sync::Mutex::new(()),
+                closes_lock: tokio::sync::Mutex::new(None),
                 settings_path,
                 live: tokio::sync::Mutex::new(None),
             });
@@ -205,8 +206,8 @@ pub fn run() {
             commitments::commitments_save,
             closes::closes,
             closes::closes_save,
-            closes::closes_key,
-            closes::closes_key_create,
+            closes::closes_key_id,
+            closes::closes_fingerprint,
             economic::economic_project,
             update::update_check,
             update::update_install,
