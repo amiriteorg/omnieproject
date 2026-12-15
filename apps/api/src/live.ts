@@ -1,4 +1,5 @@
-import { mkdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
+import { constants } from "node:fs";
+import { mkdir, open, rename, rm, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, isAbsolute, join } from "node:path";
 import { ConnectClient, type FetchLike } from "@omnie/connect-client";
@@ -40,12 +41,44 @@ export class LiveConfigError extends Error {
 
 const code = (err: unknown) => (err as { code?: string }).code;
 
-async function readText(path: string, what: string): Promise<string | null> {
+// The most each file is read to: far past what it holds (a URL and an ID; a token of at most 512 characters; a pairing of
+// some 120 bytes for each project). A larger one is refused, never read into memory (the audit of #62).
+const CONFIG_MAX_BYTES = 64 * 1024;
+const TOKEN_MAX_BYTES = 4 * 1024;
+const LINKS_MAX_BYTES = 4 * 1024 * 1024;
+// The most a Connect answer is read to: a page of 1,000 entries is about 1 MB.
+export const RESPONSE_MAX_BYTES = 8 * 1024 * 1024;
+
+// A file's text, or null where there is none. Opened once, and what was opened is checked: a regular file (a FIFO or a
+// device is refused, and opened without waiting for a writer), at most `max` bytes, and with `ownerOnly`, readable by its
+// owner only, the same file that is read, so it can't be swapped between the check and the read.
+async function readText(path: string, what: string, max: number, ownerOnly = false): Promise<string | null> {
+  let file: Awaited<ReturnType<typeof open>>;
   try {
-    return await readFile(path, "utf8");
+    file = await open(path, constants.O_RDONLY | constants.O_NONBLOCK);
   } catch (err) {
     if (code(err) === "ENOENT") return null;
     throw new LiveConfigError(`Can't read ${path} (${what}): ${code(err) ?? "unknown error"}`);
+  }
+  try {
+    const info = await file.stat();
+    if (!info.isFile()) throw new LiveConfigError(`Can't read ${path} (${what}): not a regular file`);
+    // Like an SSH key: a token others on this machine can read isn't used.
+    if (ownerOnly && (info.mode & 0o077) !== 0) throw new LiveConfigError(`${path} must be readable by you only: chmod 600 ${path}`);
+    const buffer = Buffer.alloc(max + 1);
+    let length = 0;
+    while (length <= max) {
+      const { bytesRead } = await file.read(buffer, length, max + 1 - length, null);
+      if (bytesRead === 0) break;
+      length += bytesRead;
+    }
+    if (length > max) throw new LiveConfigError(`Can't read ${path} (${what}): larger than ${max} bytes`);
+    return buffer.toString("utf8", 0, length);
+  } catch (err) {
+    if (err instanceof LiveConfigError) throw err;
+    throw new LiveConfigError(`Can't read ${path} (${what}): ${code(err) ?? "unknown error"}`);
+  } finally {
+    await file.close();
   }
 }
 
@@ -65,7 +98,7 @@ export class FileLinks implements LiveLinks {
   }
 
   static async open(path: string): Promise<FileLinks> {
-    const text = await readText(path, "pairings");
+    const text = await readText(path, "pairings", LINKS_MAX_BYTES);
     if (text === null) return new FileLinks(path, new Map(), new Set());
     let parsed: z.infer<typeof LinksFile>;
     try {
@@ -145,9 +178,35 @@ export class FileLinks implements LiveLinks {
   }
 }
 
+// A Connect answer's JSON, read to at most `max` bytes: a longer one is refused (the client reads it as an answer it can't
+// read), never held whole. Its Content-Length is believed only to refuse early.
+export async function boundedJson(res: Response, max = RESPONSE_MAX_BYTES): Promise<unknown> {
+  const declared = Number(res.headers.get("content-length") ?? "");
+  if (Number.isFinite(declared) && declared > max) {
+    await res.body?.cancel();
+    throw new Error("response too large");
+  }
+  const chunks: Uint8Array[] = [];
+  let length = 0;
+  if (res.body) {
+    const reader = res.body.getReader();
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      length += value.byteLength;
+      if (length > max) {
+        await reader.cancel();
+        throw new Error("response too large");
+      }
+      chunks.push(value);
+    }
+  }
+  return JSON.parse(Buffer.concat(chunks, length).toString("utf8"));
+}
+
 const fetchAdapter: FetchLike = async (url, init) => {
   const res = await fetch(url, init as RequestInit);
-  return res;
+  return { status: res.status, headers: res.headers, json: () => boundedJson(res) };
 };
 
 export async function liveFromEnvironment(
@@ -164,7 +223,7 @@ export async function liveFromEnvironment(
   const configPath = join(dir, "connect.json");
   const tokenPath = join(dir, "connect-token");
 
-  const configText = await readText(configPath, "configuration");
+  const configText = await readText(configPath, "configuration", CONFIG_MAX_BYTES);
   if (configText === null) throw new LiveConfigError(`No ${configPath}: live e-conomic needs its Connect URL and organization ID there`);
   let config: z.infer<typeof Config>;
   try {
@@ -173,17 +232,9 @@ export async function liveFromEnvironment(
     throw new LiveConfigError(`${configPath} needs exactly "url" and "organizationId" (a UUID)`);
   }
 
-  let mode: number;
-  try {
-    mode = (await stat(tokenPath)).mode;
-  } catch (err) {
-    throw new LiveConfigError(
-      code(err) === "ENOENT" ? `No ${tokenPath}: live e-conomic needs Omnie Project's Connect token there` : `Can't read ${tokenPath}`,
-    );
-  }
-  // Like an SSH key: a token others on this machine can read isn't used.
-  if ((mode & 0o077) !== 0) throw new LiveConfigError(`${tokenPath} must be readable by you only: chmod 600 ${tokenPath}`);
-  const token = ((await readText(tokenPath, "token")) ?? "").trim();
+  const tokenText = await readText(tokenPath, "token", TOKEN_MAX_BYTES, true);
+  if (tokenText === null) throw new LiveConfigError(`No ${tokenPath}: live e-conomic needs Omnie Project's Connect token there`);
+  const token = tokenText.trim();
   if (!/^[A-Za-z0-9._~+/=-]{32,512}$/.test(token)) throw new LiveConfigError(`${tokenPath} doesn't hold a token`);
 
   let client: ConnectClient;
