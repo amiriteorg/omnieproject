@@ -16,6 +16,10 @@
 //! Where a keychain opened, the file is never read (the audit of #62): a file planted beside the settings is never the key. Where
 //! the key is the file (Linux, a system with no keychain, and the web build), whoever can write the settings folder can put one
 //! there; nothing here can tell it from the app's own.
+//!
+//! The key never leaves Rust (the audit of #62, item 1): it is made here from the operating system's random source (`ring`), and
+//! each fingerprint's HMAC-SHA256 is made here (`closes_fingerprint`), over the same text the webview hashed before, so closes
+//! made then still compare. The page is told the key's id alone (`closes_key_id`), which every fingerprint names anyway.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -292,8 +296,8 @@ pub(crate) fn find_key(vault: &dyn KeyVault, path: &Path) -> Result<FingerprintK
     }
 }
 
-/// The key kept, or, where there is none, the one the page offers, kept now: in the keychain, or in the file where there is no
-/// keychain. Never replaces one kept, never makes a second while the keychain is locked or refused.
+/// The key kept, or, where there is none, the one offered ([`new_key`]), kept now: in the keychain, or in the file where there is
+/// no keychain. Never replaces one kept, never makes a second while the keychain is locked or refused.
 pub(crate) fn create_key(
     vault: &dyn KeyVault,
     path: &Path,
@@ -315,30 +319,165 @@ pub(crate) fn create_key(
     }
 }
 
-/// The fingerprints' key, for the page to make or compare a fingerprint with. Off the async workers: the keychain may wait for
-/// the person to allow it.
-#[tauri::command]
-pub(crate) async fn closes_key(state: State<'_, AppState>) -> Result<FingerprintKey, String> {
-    let _held = state.closes_lock.lock().await;
-    let path = state.closes_key_path.clone();
-    tauri::async_runtime::spawn_blocking(move || find_key(os_vault().as_ref(), &path))
-        .await
-        .map_err(|_| ClosesError::KeyUnavailable.code().to_owned())?
-        .map_err(|e| e.code().to_owned())
+/// A new key from the operating system's random source: 32 bytes, and 8 for its id, which names it in each fingerprint and is
+/// never derived from it (as the webview made one before).
+fn new_key() -> Result<FingerprintKey, ClosesError> {
+    use ring::rand::{SecureRandom, SystemRandom};
+    let random = SystemRandom::new();
+    let mut key = [0u8; 32];
+    let mut id = [0u8; 8];
+    random.fill(&mut key).map_err(|_| ClosesError::KeyUnavailable)?;
+    random.fill(&mut id).map_err(|_| ClosesError::KeyUnavailable)?;
+    Ok(FingerprintKey {
+        id: hex(&id),
+        key: hex(&key),
+    })
 }
 
-/// Keeps the key the page offers (its own random bytes) where none is kept yet, and answers with the key kept.
+fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+/// The most values a fingerprint is made of: a project's cost types, its total and its invoicing come to a few dozen.
+const MAX_VALUES: usize = 10_000;
+/// The longest value, currency or the like taken: far past a cost type's number and an exact amount.
+const MAX_VALUE_CHARS: usize = 512;
+
+/// The text a fingerprint's MAC is over, the webview's `fingerprintText` byte for byte: JSON of `omnie-close-fingerprint/<version>`,
+/// the month, the currency and the values, as `JSON.stringify` writes strings. Refused (`closes-invalid`) where the month isn't
+/// one or the rest is past what a read of e-conomic gives.
+pub(crate) fn fingerprint_text(
+    period: &str,
+    currency: &str,
+    values: &[String],
+    version: u32,
+) -> Result<String, ClosesError> {
+    let fine = |text: &str| !text.is_empty() && text.len() <= MAX_VALUE_CHARS;
+    if file_name(period).is_none()
+        || !fine(currency)
+        || version == 0
+        || values.len() > MAX_VALUES
+        || !values.iter().all(|v| v.len() <= MAX_VALUE_CHARS)
+    {
+        return Err(ClosesError::Invalid);
+    }
+    let tag = format!("omnie-close-fingerprint/{version}");
+    let all: Vec<&str> = [tag.as_str(), period, currency]
+        .into_iter()
+        .chain(values.iter().map(String::as_str))
+        .collect();
+    serde_json::to_string(&all).map_err(|_| ClosesError::Invalid)
+}
+
+/// A fingerprint under `key`: its HMAC-SHA256 over [`fingerprint_text`], with the scheme, the key's id and how many values went in.
+pub(crate) fn fingerprint_of(
+    key: &FingerprintKey,
+    period: &str,
+    currency: &str,
+    values: &[String],
+    version: u32,
+) -> Result<Fingerprint, ClosesError> {
+    let text = fingerprint_text(period, currency, values, version)?;
+    let bytes: Vec<u8> = (0..key.key.len())
+        .step_by(2)
+        .map(|i| key.key.get(i..i + 2).and_then(|b| u8::from_str_radix(b, 16).ok()))
+        .collect::<Option<_>>()
+        .ok_or(ClosesError::KeyUnreadable)?;
+    let mac = ring::hmac::sign(&ring::hmac::Key::new(ring::hmac::HMAC_SHA256, &bytes), text.as_bytes());
+    Ok(Fingerprint {
+        scheme: SCHEME.to_owned(),
+        key_id: key.id.clone(),
+        mac: hex(mac.as_ref()),
+        count: values.len() as u64,
+    })
+}
+
+/// What the closes' lock holds (`AppState::closes_lock`): the key as last read, or none.
+pub(crate) type HeldKey = Option<FingerprintKey>;
+
+/// The id of the key kept on this computer; with `create`, the key is made where there is none (the first close), never a
+/// second. Without it, `closes-key-missing` where there is none: a recheck never makes one. (The command keeps the key it reads.)
+#[cfg(test)]
+pub(crate) fn key_id(vault: &dyn KeyVault, path: &Path, create: bool) -> Result<String, ClosesError> {
+    key_now(vault, path, create).map(|key| key.id)
+}
+
+/// The key kept on this computer, read now; with `create`, made first where there is none, never a second.
+fn key_now(vault: &dyn KeyVault, path: &Path, create: bool) -> Result<FingerprintKey, ClosesError> {
+    if create {
+        create_key(vault, path, new_key()?)
+    } else {
+        find_key(vault, path)
+    }
+}
+
+/// A fingerprint now, under the key kept on this computer; none is made here (`closes-key-missing`). Under `held`, the key as
+/// last read, where there is one: a close asks [`key_id`] first, which reads it, and then one fingerprint for each project, so the
+/// keychain is read once a close, not once a project (a keychain that asks each time would ask for each: the review of #70).
+pub(crate) fn fingerprint_now(
+    vault: &dyn KeyVault,
+    path: &Path,
+    held: &mut Option<FingerprintKey>,
+    period: &str,
+    currency: &str,
+    values: &[String],
+    version: u32,
+) -> Result<Fingerprint, ClosesError> {
+    let key = match held.take() {
+        Some(key) => key,
+        None => find_key(vault, path)?,
+    };
+    let made = fingerprint_of(&key, period, currency, values, version);
+    *held = Some(key);
+    made
+}
+
+/// The id of the fingerprints' key, made first with `create` (closing a month) where there is none; never the key. Off the async
+/// workers: the keychain may wait for the person to allow it.
 #[tauri::command]
-pub(crate) async fn closes_key_create(
-    state: State<'_, AppState>,
-    offered: FingerprintKey,
-) -> Result<FingerprintKey, String> {
-    let _held = state.closes_lock.lock().await;
+pub(crate) async fn closes_key_id(state: State<'_, AppState>, create: bool) -> Result<String, String> {
+    let mut held = state.closes_lock.lock().await;
+    // Read again at each close and recheck: the key held before is let go first, so one no longer kept is never used.
+    *held = None;
     let path = state.closes_key_path.clone();
-    tauri::async_runtime::spawn_blocking(move || create_key(os_vault().as_ref(), &path, offered))
+    let key = tauri::async_runtime::spawn_blocking(move || key_now(os_vault().as_ref(), &path, create))
         .await
         .map_err(|_| ClosesError::KeyUnavailable.code().to_owned())?
-        .map_err(|e| e.code().to_owned())
+        .map_err(|e| e.code().to_owned())?;
+    let id = key.id.clone();
+    *held = Some(key);
+    Ok(id)
+}
+
+/// A fingerprint of e-conomic's values for a month (the page chooses them by the calculation's `version`), made here under the
+/// key kept on this computer: the scheme, the key's id, the MAC and the count, never the key.
+#[tauri::command]
+pub(crate) async fn closes_fingerprint(
+    state: State<'_, AppState>,
+    period: String,
+    currency: String,
+    values: Vec<String>,
+    version: u32,
+) -> Result<Fingerprint, String> {
+    let mut held = state.closes_lock.lock().await;
+    let path = state.closes_key_path.clone();
+    let mut key = held.take();
+    let (made, key) = tauri::async_runtime::spawn_blocking(move || {
+        let made = fingerprint_now(
+            os_vault().as_ref(),
+            &path,
+            &mut key,
+            &period,
+            &currency,
+            &values,
+            version,
+        );
+        (made, key)
+    })
+    .await
+    .map_err(|_| ClosesError::KeyUnavailable.code().to_owned())?;
+    *held = key;
+    made.map_err(|e| e.code().to_owned())
 }
 
 /// One month's closes (`closes-2026-11.json`): its close and its restatements; none, revision 0, where it has no file.
@@ -372,10 +511,12 @@ mod tests {
         kept: std::sync::Mutex<Option<String>>,
         fails: Option<VaultError>,
         racer: Option<String>,
+        reads: std::sync::atomic::AtomicUsize,
     }
 
     impl KeyVault for TestVault {
         fn get(&self) -> Result<Option<String>, VaultError> {
+            self.reads.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
             match self.fails {
                 Some(e) => Err(e),
                 None => Ok(self.kept.lock().unwrap().clone()),
@@ -397,6 +538,7 @@ mod tests {
             kept: std::sync::Mutex::new(None),
             fails,
             racer: None,
+            reads: Default::default(),
         }
     }
 
@@ -488,8 +630,165 @@ mod tests {
             kept: std::sync::Mutex::new(None),
             fails: None,
             racer: Some(serialize_key(&first).unwrap()),
+            reads: Default::default(),
         };
         assert_eq!(create_key(&racing, &path.with_file_name("none.key"), mine), Ok(first));
+        fs::remove_dir_all(path.parent().unwrap()).unwrap();
+    }
+
+    /// The known answer closes.test.ts checks too (`KNOWN`): the webview's fingerprint for this key and these values, byte for
+    /// byte, so closes made before the key moved into Rust still compare. Invented key and figures.
+    #[test]
+    fn the_fingerprint_is_the_webviews_byte_for_byte() {
+        let values: Vec<String> = [
+            "cost-type:10=412500.5",
+            "cost-type:20=98000",
+            "cost-type:=1250",
+            "total=511750.5",
+            "invoiced=650000",
+            "invoices=3",
+        ]
+        .map(String::from)
+        .to_vec();
+        let got = fingerprint_of(&key("a1b2c3d4e5f60718", "11"), "2026-11", "DKK", &values, 1).unwrap();
+        assert_eq!(
+            got,
+            Fingerprint {
+                scheme: SCHEME.into(),
+                key_id: "a1b2c3d4e5f60718".into(),
+                mac: "d23848c56db418bdf3c03e0164b5740c264fedb484111d3ec6d7e014095c5474".into(),
+                count: 6,
+            }
+        );
+        assert!(got.is_keyed());
+        // Another version, month or key is another MAC.
+        let other = |k: &FingerprintKey, period: &str, version: u32| {
+            fingerprint_of(k, period, "DKK", &values, version).unwrap().mac
+        };
+        assert_ne!(other(&key("a1b2c3d4e5f60718", "11"), "2026-11", 2), got.mac);
+        assert_ne!(other(&key("a1b2c3d4e5f60718", "11"), "2026-10", 1), got.mac);
+        assert_ne!(other(&key("a1b2c3d4e5f60718", "22"), "2026-11", 1), got.mac);
+    }
+
+    /// The text the MAC is over is the webview's `fingerprintText`: JSON of the version's tag, the month, the currency and the
+    /// values, as `JSON.stringify` writes it (escapes included).
+    #[test]
+    fn the_text_is_what_json_stringify_writes() {
+        let values = vec!["a\"b\\c\u{1}\n".to_owned(), "æøå €".to_owned()];
+        assert_eq!(
+            fingerprint_text("2026-11", "DKK", &values, 1).unwrap(),
+            r#"["omnie-close-fingerprint/1","2026-11","DKK","a\"b\\c\u0001\n","æøå €"]"#
+        );
+        // What isn't a month, or is far past what a read gives, is refused, never fingerprinted.
+        assert_eq!(
+            fingerprint_text("2026-13", "DKK", &values, 1),
+            Err(ClosesError::Invalid)
+        );
+        assert_eq!(fingerprint_text("2026-11", "", &values, 1), Err(ClosesError::Invalid));
+        assert_eq!(
+            fingerprint_text("2026-11", "DKK", &vec!["1".to_owned(); MAX_VALUES + 1], 1),
+            Err(ClosesError::Invalid)
+        );
+        assert_eq!(
+            fingerprint_text("2026-11", "DKK", &values, 0),
+            Err(ClosesError::Invalid)
+        );
+    }
+
+    /// The review of #62, item 1: the key is made here, from the OS's random source, once: asked with `create`, the first time;
+    /// the same key after, and none made by a look without `create`. The page gets its id, never the key.
+    #[test]
+    fn the_key_is_made_in_rust_once_and_only_when_asked() {
+        let path = scratch("key-rust").with_file_name(KEY_FILE);
+        let v = vault(None);
+        assert_eq!(
+            key_id(&v, &path, false),
+            Err(ClosesError::KeyMissing),
+            "a look makes none"
+        );
+        assert_eq!(v.kept.lock().unwrap().clone(), None);
+        let id = key_id(&v, &path, true).unwrap();
+        let kept = parse_key(&v.kept.lock().unwrap().clone().unwrap()).unwrap();
+        assert_eq!(kept.id, id);
+        assert!(is_key_id(&id) && kept.key.len() == 64 && kept.key != "0".repeat(64));
+        assert_eq!(key_id(&v, &path, true), Ok(id.clone()), "made once");
+        assert_eq!(key_id(&v, &path, false), Ok(id.clone()));
+        // A fingerprint now is under that key, and is what the key gives.
+        let values = vec!["total=1".to_owned()];
+        let made = fingerprint_now(&v, &path, &mut None, "2026-11", "DKK", &values, 1).unwrap();
+        assert_eq!(made, fingerprint_of(&kept, "2026-11", "DKK", &values, 1).unwrap());
+        // Two installations: two keys.
+        let w = vault(None);
+        assert_ne!(key_id(&w, &path, true).unwrap(), id);
+        fs::remove_dir_all(path.parent().unwrap()).unwrap();
+    }
+
+    /// The review of #70: a close's fingerprints, one for each project, read the keychain once, not once a project (a keychain
+    /// that asks each time would ask for each); with no key held, the first reads it and holds it. None is held after a failure.
+    #[test]
+    fn a_close_reads_the_keychain_once_not_once_a_project() {
+        use std::sync::atomic::Ordering::Relaxed;
+        let path = scratch("key-once").with_file_name(KEY_FILE);
+        let v = vault(None);
+        let mut held = None;
+        assert_eq!(
+            fingerprint_now(&v, &path, &mut held, "2026-11", "DKK", &[], 1),
+            Err(ClosesError::KeyMissing)
+        );
+        assert_eq!(held, None);
+        let key = key_now(&v, &path, true).unwrap();
+        let reads = v.reads.load(Relaxed);
+        let mut held = Some(key.clone());
+        for n in 0..5 {
+            let values = vec![format!("total={n}")];
+            assert_eq!(
+                fingerprint_now(&v, &path, &mut held, "2026-11", "DKK", &values, 1),
+                fingerprint_of(&key, "2026-11", "DKK", &values, 1)
+            );
+        }
+        assert_eq!(v.reads.load(Relaxed), reads, "the key held is used");
+        assert_eq!(held.as_ref(), Some(&key));
+        let mut none = None;
+        let values = vec!["total=1".to_owned()];
+        fingerprint_now(&v, &path, &mut none, "2026-11", "DKK", &values, 1).unwrap();
+        fingerprint_now(&v, &path, &mut none, "2026-11", "DKK", &values, 1).unwrap();
+        assert_eq!(v.reads.load(Relaxed), reads + 1, "read once, then held");
+        assert_eq!(none, Some(key));
+        fs::remove_dir_all(path.parent().unwrap()).ok();
+    }
+
+    /// Without a key a fingerprint is never made (a recheck says it can't compare), and a keychain that refuses or holds what
+    /// can't be read gives the codes it gave before.
+    #[test]
+    fn no_key_or_a_refusing_keychain_gives_the_codes_it_gave() {
+        let path = scratch("key-codes").with_file_name(KEY_FILE);
+        let values = vec!["total=1".to_owned()];
+        assert_eq!(
+            fingerprint_now(&vault(None), &path, &mut None, "2026-11", "DKK", &values, 1),
+            Err(ClosesError::KeyMissing)
+        );
+        for (fails, code) in [
+            (VaultError::Refused, "closes-key-unavailable"),
+            (VaultError::Unreadable, "closes-key-unreadable"),
+        ] {
+            let v = vault(Some(fails));
+            for create in [false, true] {
+                assert_eq!(
+                    key_id(&v, &path, create).map_err(ClosesError::code),
+                    Err(code),
+                    "{fails:?} {create}"
+                );
+            }
+            assert_eq!(
+                fingerprint_now(&v, &path, &mut None, "2026-11", "DKK", &values, 1).map_err(ClosesError::code),
+                Err(code)
+            );
+        }
+        assert!(!path.exists(), "no key in a file where a keychain refuses");
+        // Where there is no keychain, the file: made once, then used.
+        let none = vault(Some(VaultError::NoVault));
+        let id = key_id(&none, &path, true).unwrap();
+        assert_eq!(key_id(&none, &path, false), Ok(id));
         fs::remove_dir_all(path.parent().unwrap()).unwrap();
     }
 
@@ -937,7 +1236,7 @@ mod tests {
 
     /// What names the closes, their files, their key or the app's state that holds them: no module but this one and the wiring
     /// may hold any of these.
-    const WORDS: [&str; 18] = [
+    const WORDS: [&str; 19] = [
         "closes_dir",
         "closes_path",
         "closes_lock",
@@ -950,6 +1249,7 @@ mod tests {
         "fingerprintkey",
         "closes::",
         "closes_save",
+        "closes_fingerprint",
         "closedproject",
         "closed_project",
         "månedsafslut",

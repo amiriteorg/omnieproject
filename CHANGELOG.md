@@ -6,6 +6,12 @@ repository on GitHub starts its own numbering.
 
 ## Unreleased
 
+- **Månedsafslutning's key stays in Rust on the desktop (the security audit, #62):** the fingerprints' key is now made in
+  the app's Rust side from the operating system's random source, and each fingerprint is made there, so the window never holds
+  the key and a script in it could neither read it nor put its own in its place. The window learns only the key's id, which
+  every fingerprint names anyway. Fingerprints are byte for byte what they were, so earlier closes still compare; with no key on
+  the computer, or another one, a close still says it can't be compared, without reading e-conomic. The web build keeps making
+  them in the browser, where there is no such boundary.
 - **Live e-conomic in the local server reads to a bound (audit #62):** connect.json, the Connect token and the pairings are
   each opened once and read to at most 64 KiB, 4 KiB and 4 MiB. A FIFO, a device or a link to one is refused without
   waiting on it. The token's owner-only check is made on the file that is read, so it can't be swapped in between. An answer
