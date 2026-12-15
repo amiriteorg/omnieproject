@@ -2360,10 +2360,14 @@ async function child(url, fixtures) {
   }
 
   // 9. No page errors, nothing the CSP refused.
+  // What the CSP refuses in the worker (a fetch, an eval) reaches these checks only in WebKit, whose console reports it. Chromium
+  // and Firefox refuse it too but report it nowhere Playwright hears: not on the page's or the worker's console, not as a
+  // request, not in Chromium's DevTools issues (measured with Playwright 1.65.2, 2026-12-15). The worker is the same code in
+  // every engine, so WebKit's run is the one that covers it, and the check says which it covers.
   const browserViolations = await page.evaluate(() => window.__violations);
   check("no page errors", problems.length === 0, problems.slice(0, 3).join(" | "));
   check(
-    "no CSP violation, on the page or in its worker",
+    ENGINE === "webkit" ? "no CSP violation, on the page or in its worker" : "no CSP violation on the page (the worker's: in WebKit's run)",
     violations.length === 0 && browserViolations.length === 0,
     [...violations, ...browserViolations].slice(0, 3).join(" | "),
   );
