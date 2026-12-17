@@ -114,6 +114,39 @@ function compare(before, after, ignore = () => false) {
   return { changed, temps };
 }
 
+/** Both reads must be commitments documents, even when the bytes match. A missing generation can give two undefined reads. */
+export function classifySave(oldText, nowText, description) {
+  // Check the file shape here. The app's reader owns the rules for the values of individual commitments.
+  const snapshot = (text) => {
+    try {
+      const file = JSON.parse(text);
+      if (!Number.isSafeInteger(file?.revision) || file.revision < 0) return null;
+      const projects = file.projects;
+      if (!projects || typeof projects !== "object" || Array.isArray(projects)) return null;
+      for (const list of Object.values(projects)) {
+        if (!Array.isArray(list) || !list.length) return null;
+        if (!list.every((c) => typeof c?.id === "string" && typeof c.description === "string" && typeof c.amount === "string")) return null;
+      }
+      return file;
+    } catch {
+      return null;
+    }
+  };
+  const was = snapshot(oldText);
+  const now = snapshot(nowText);
+  if (!was || !now) return "torn";
+  if (nowText === oldText) return "old";
+
+  const key = Object.keys(now.projects).find((k) => now.projects[k].some((c) => c.description === description));
+  if (!key || now.revision !== was.revision + 1) return "torn";
+  const added = now.projects[key].filter((c) => c.description === description);
+  const rest = now.projects[key].filter((c) => c.description !== description);
+  if (added.length !== 1 || added[0].amount !== "250") return "torn";
+  if (JSON.stringify(rest) !== JSON.stringify(was.projects[key] ?? [])) return "torn";
+  if (JSON.stringify({ ...now.projects, [key]: undefined }) !== JSON.stringify({ ...was.projects, [key]: undefined })) return "torn";
+  return "new";
+}
+
 export async function reloadMidReadChecks(h) {
   const { page, check, info, settle, problems, plainPage, listed, toProject, commitmentsPanel, addCommitment, invoke } = h;
   if (ROUNDS === null) {
@@ -422,25 +455,7 @@ export async function reloadMidReadChecks(h) {
     reloaded.add(armed);
     const doc = await newDocument();
     const nowText = await currentCommitments();
-    let kept = "torn";
-    if (nowText === oldText) kept = "old";
-    else {
-      try {
-        const was = JSON.parse(oldText);
-        const now = JSON.parse(nowText);
-        const key = Object.keys(now.projects).find((k) => now.projects[k].some((c) => c.description === description));
-        const added = key ? now.projects[key].filter((c) => c.description === description) : [];
-        const rest = key ? now.projects[key].filter((c) => c.description !== description) : [];
-        if (
-          now.revision === was.revision + 1 &&
-          added.length === 1 &&
-          added[0].amount === "250" &&
-          JSON.stringify(rest) === JSON.stringify(was.projects[key] ?? []) &&
-          JSON.stringify({ ...now.projects, [key]: undefined }) === JSON.stringify({ ...was.projects, [key]: undefined })
-        )
-          kept = "new";
-      } catch {}
-    }
+    const kept = classifySave(oldText, nowText, description);
     saves[kept] += 1;
     const { changed } = compare(oldFiles, await fingerprints(page), isCommitments);
     await toProject(page);
