@@ -1,4 +1,14 @@
-import { changeMember, createInvitation, listMembers, sessionInfo, startRecovery, switchOrganization } from "./admin.ts";
+import {
+  changeMember,
+  createInvitation,
+  listInvitations,
+  listMembers,
+  resendInvitation,
+  sessionInfo,
+  startRecovery,
+  switchOrganization,
+  withdrawInvitation,
+} from "./admin.ts";
 import {
   acceptOptions,
   acceptVerify,
@@ -80,7 +90,7 @@ async function route(request: Request, env: Env, deps: Deps, url: URL): Promise<
 }
 
 const ORG_PATH =
-  /^\/api\/organizations\/([^/]+)\/(invitations|recovery|recovery-consents|members|connect-token)(?:\/([^/]+)(?:\/(suspend|unsuspend))?)?$/;
+  /^\/api\/organizations\/([^/]+)\/(invitations|recovery|recovery-consents|members|connect-token)(?:\/([^/]+)(?:\/(suspend|unsuspend|resend))?)?$/;
 
 async function dispatch(ctx: Ctx): Promise<Response> {
   const { request, url } = ctx;
@@ -159,6 +169,9 @@ function organizationRoute(
 ): Promise<Response> {
   const method = ctx.request.method;
   if (area === "invitations" && !userId && method === "POST") return createInvitation(ctx, orgId);
+  if (area === "invitations" && !userId && method === "GET") return listInvitations(ctx, orgId);
+  if (area === "invitations" && userId && !action && method === "DELETE") return withdrawInvitation(ctx, orgId, userId);
+  if (area === "invitations" && userId && action === "resend" && method === "POST") return resendInvitation(ctx, orgId, userId);
   if (area === "recovery" && !userId && method === "POST") return startRecovery(ctx, orgId);
   if (area === "members" && !userId && method === "GET") return listMembers(ctx, orgId);
   if (area === "recovery-consents" && !action) {

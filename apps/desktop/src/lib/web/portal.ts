@@ -288,6 +288,64 @@ export async function recover(orgId: string, email: string, fetcher: Fetch = fet
   return sentOf(await post(fetcher, orgArea(orgId, "recovery"), { email }), origin);
 }
 
+/** An invitation nobody has used yet: to whom, with what role, and when it was sent and runs out. */
+export interface PendingInvitation {
+  readonly id: string;
+  readonly email: string;
+  readonly role: PortalRole;
+  readonly invitedAt: string;
+  readonly expiresAt: string;
+}
+
+/** The open invitations, for the organization's administrators. Anything that isn't one is left out. */
+export async function pendingInvitations(orgId: string, fetcher: Fetch = fetch): Promise<PendingInvitation[]> {
+  const body = (await call(fetcher, orgArea(orgId, "invitations"))) as { invitations?: unknown } | null;
+  const list = Array.isArray(body?.invitations) ? (body.invitations as unknown[]) : [];
+  const when = (value: unknown): value is string => typeof value === "string" && !Number.isNaN(Date.parse(value));
+  return list.flatMap((i) => {
+    const item = (typeof i === "object" && i !== null ? i : {}) as Record<string, unknown>;
+    return typeof item.id === "string" &&
+      MEMBER_ID.test(item.id) &&
+      typeof item.email === "string" &&
+      isRole(item.role) &&
+      when(item.invitedAt) &&
+      when(item.expiresAt)
+      ? [{ id: item.id, email: item.email, role: item.role, invitedAt: item.invitedAt, expiresAt: item.expiresAt }]
+      : [];
+  });
+}
+
+/** A request about one open invitation: the portal's 404 (used, withdrawn, expired or not this organization's) is said as that. */
+async function aboutInvitation(fetcher: Fetch, url: string, init: RequestInit): Promise<unknown> {
+  let response: Response;
+  try {
+    response = await fetcher(url, { ...base, ...init });
+  } catch {
+    throw "network";
+  }
+  const body: unknown = await response.json().catch(() => null);
+  if (response.ok) return body;
+  if (response.status === 404) throw "invitation-gone";
+  throw codeOf(response.status, body);
+}
+
+/** Withdraws an open invitation: its link stops working. */
+export async function withdrawInvitation(orgId: string, id: string, fetcher: Fetch = fetch): Promise<void> {
+  if (!MEMBER_ID.test(id)) throw "invalid-request";
+  await aboutInvitation(fetcher, `${orgArea(orgId, "invitations")}/${id}`, { method: "DELETE" });
+}
+
+/** Sends an open invitation again, with a new link; the old one stops working. */
+export async function resendInvitation(orgId: string, id: string, fetcher: Fetch = fetch, origin = here()): Promise<Sent> {
+  if (!MEMBER_ID.test(id)) throw "invalid-request";
+  const body = await aboutInvitation(fetcher, `${orgArea(orgId, "invitations")}/${id}/resend`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: "{}",
+  });
+  return sentOf(body, origin);
+}
+
 /** Removes a member from the organization. Their sessions in it end at once. */
 export async function removeMember(orgId: string, userId: string, fetcher: Fetch = fetch): Promise<void> {
   if (!MEMBER_ID.test(userId)) throw "invalid-request";
