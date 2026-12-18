@@ -1,4 +1,4 @@
-// Til rettelse against invented data: every Budgetark's problems in one place. Invented data only.
+// Fejl i Budgetark against invented data: every Budgetark's problems in one place. Invented data only.
 import { launch, OUT } from "./browser.mjs";
 import { ai, p, settings } from "./tl-data.mjs";
 
@@ -29,16 +29,16 @@ async function page(data, width = 1280) {
   await pg.getByRole("heading", { name: "Projekter" }).waitFor();
   return pg;
 }
-const place = (pg) => pg.locator(".places").getByRole("button", { name: /Til rettelse/ });
+const place = (pg) => pg.locator(".places").getByRole("button", { name: /Fejl i Budgetark/ });
 {
   const pg = await page(p);
   check(
     "the sidebar counts the Budgetarks with something to fix",
-    (await place(pg).innerText()).replace(/\s+/g, " ").trim() === "Til rettelse 1",
+    (await place(pg).innerText()).replace(/\s+/g, " ").trim() === "Fejl i Budgetark 1",
     await place(pg).innerText(),
   );
   await place(pg).click();
-  await pg.getByRole("heading", { name: "Til rettelse", level: 1 }).waitFor();
+  await pg.getByRole("heading", { name: "Fejl i Budgetark", level: 1 }).waitFor();
   const subtitle = await pg.locator(".view-title .subtitle").innerText();
   check("it says how much there is, in how many sheets", subtitle === "1 ting at rette i 1 Budgetark", subtitle);
   const panel = await pg.locator(".to-fix").first().innerText();
@@ -54,7 +54,7 @@ const place = (pg) => pg.locator(".places").getByRole("button", { name: /Til ret
   const foot = await pg.locator(".view-body > .finance-foot").innerText();
   check(
     "files that couldn't be read are said, and where to look",
-    foot.includes("1 fil kunne ikke bruges. Se Kilder."),
+    foot.includes("1 fil kunne ikke bruges. Se Datakilder."),
     foot.replaceAll("\n", " | "),
   );
   await pg
@@ -65,12 +65,12 @@ const place = (pg) => pg.locator(".places").getByRole("button", { name: /Til ret
   await pg.getByRole("heading", { name: /Amagerbrogade 140/, level: 1 }).waitFor();
   const crumb = await pg.locator(".crumbs .crumb").innerText();
   check(
-    "a project's name opens it, and the way back says Til rettelse",
-    crumb === "Til rettelse" && (await place(pg).getAttribute("aria-current")) === "page",
+    "a project's name opens it, and the way back says Fejl i Budgetark",
+    crumb === "Fejl i Budgetark" && (await place(pg).getAttribute("aria-current")) === "page",
     crumb,
   );
   await pg.locator(".crumbs .crumb").click();
-  await pg.getByRole("heading", { name: "Til rettelse", level: 1 }).waitFor();
+  await pg.getByRole("heading", { name: "Fejl i Budgetark", level: 1 }).waitFor();
   check("and leads back", true);
   await pg.locator(".view-actions").getByRole("button", { name: "Eksportér" }).click();
   await pg.getByRole("menuitem", { name: "Excel-projektmappe (.xlsx)" }).click();
@@ -79,7 +79,7 @@ const place = (pg) => pg.locator(".places").getByRole("button", { name: /Til ret
   const line = book.sheets[0].rows[1].cells.map((c) => c?.text ?? null);
   check(
     "its export: a row per thing, the cell in its own column",
-    book.sheets[0].name === "Til rettelse" && line[0] === "039" && line[4] === "F42" && !line[3].includes("celle"),
+    book.sheets[0].name === "Fejl i Budgetark" && line[0] === "039" && line[4] === "F42" && !line[3].includes("celle"),
     JSON.stringify(line),
   );
   await pg.close();
@@ -91,9 +91,9 @@ const place = (pg) => pg.locator(".places").getByRole("button", { name: /Til ret
   by("036").finances.unlabelledFigures = true;
   by("039").moreProblems = 2;
   const pg = await page(v);
-  check("both sheets counted", (await place(pg).innerText()).replace(/\s+/g, " ").trim() === "Til rettelse 2");
+  check("both sheets counted", (await place(pg).innerText()).replace(/\s+/g, " ").trim() === "Fejl i Budgetark 2");
   await place(pg).click();
-  await pg.getByRole("heading", { name: "Til rettelse", level: 1 }).waitFor();
+  await pg.getByRole("heading", { name: "Fejl i Budgetark", level: 1 }).waitFor();
   const subtitle = await pg.locator(".view-title .subtitle").innerText();
   check("what a Plan leaves out is counted too", subtitle === "4 ting at rette i 2 Budgetark", subtitle);
   const all = await pg.locator(".view-body").innerText();
@@ -130,7 +130,7 @@ const place = (pg) => pg.locator(".places").getByRole("button", { name: /Til ret
   plan036.moreProblems = 1;
   const pg = await page(v);
   await place(pg).click();
-  await pg.getByRole("heading", { name: "Til rettelse", level: 1 }).waitFor();
+  await pg.getByRole("heading", { name: "Fejl i Budgetark", level: 1 }).waitFor();
   const panels = await pg.locator(".to-fix").allInnerTexts();
   const only = panels.find((x) => x.includes("Amagerbrogade 140")) ?? "";
   const one = panels.find((x) => x.includes("Strandvejen 12")) ?? "";
@@ -163,9 +163,9 @@ const place = (pg) => pg.locator(".places").getByRole("button", { name: /Til ret
       r.plan.needsAttention = false;
     }
   const pg = await page(v);
-  check("no count when there is nothing to fix", (await place(pg).innerText()).replace(/\s+/g, " ").trim() === "Til rettelse");
+  check("no count when there is nothing to fix", (await place(pg).innerText()).replace(/\s+/g, " ").trim() === "Fejl i Budgetark");
   await place(pg).click();
-  await pg.getByRole("heading", { name: "Til rettelse", level: 1 }).waitFor();
+  await pg.getByRole("heading", { name: "Fejl i Budgetark", level: 1 }).waitFor();
   await pg.getByText("Intet at rette i Budgetarkene.").waitFor();
   check("it says there is nothing, with no export", (await pg.locator(".view-actions").count()) === 0);
   await pg.close();
@@ -173,7 +173,7 @@ const place = (pg) => pg.locator(".places").getByRole("button", { name: /Til ret
 {
   const pg = await page(p, 900);
   await place(pg).click();
-  await pg.getByRole("heading", { name: "Til rettelse", level: 1 }).waitFor();
+  await pg.getByRole("heading", { name: "Fejl i Budgetark", level: 1 }).waitFor();
   check("at 900px nothing runs past the window", (await pg.evaluate(() => document.documentElement.scrollWidth)) === 900);
   await pg.screenshot({
     path: `${OUT}/to-fix-900.png`,

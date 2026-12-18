@@ -104,8 +104,8 @@ const active = (pg) =>
   await pg.keyboard.type("til ret");
   const place = await options(pg);
   await pg.keyboard.press("Enter");
-  await pg.getByRole("heading", { name: "Til rettelse", level: 1 }).waitFor();
-  check("a place by its name", place.length === 1 && place[0].startsWith("Til rettelse"), place.join(" / ").replaceAll("\n", " "));
+  await pg.getByRole("heading", { name: "Fejl i Budgetark", level: 1 }).waitFor();
+  check("a place by its name", place.length === 1 && place[0].startsWith("Fejl i Budgetark"), place.join(" / ").replaceAll("\n", " "));
   // Nothing fits.
   await pg.keyboard.press("Meta+k");
   await pg.keyboard.type("zzz");

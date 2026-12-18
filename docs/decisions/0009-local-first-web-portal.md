@@ -374,7 +374,7 @@ deploy. Asked, the owner chose:
   (COMP-001). Blockers 1 and 2 are done: links go only by email, never in the API response, and a completed recovery tells the person's
   address. Without mail, a deployed portal makes no link at all.
 - **The first organization** is the one already in Connect, with the same ID. The owner is its first administrator, and invites the rest
-  from the web app (Indstillinger → Generelt → Brugere).
+  from the web app (Brugere, in the sidebar and in Indstillinger).
 - **Microsoft sign-in (W4)** stays off until the owner's app registration exists; passkeys only until then.
 
 ### W6 status

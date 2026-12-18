@@ -108,7 +108,7 @@ async function page({ lang = "da", project = "Strandvejen 12", height = 820, dat
   const links = await bar.getByRole("button").allInnerTexts();
   check(
     "the sections bar names the page's sections",
-    links.join(",") === "Økonomi,Fra e-conomic,Disponeret,Bemanding,Kilder",
+    links.join(",") === "Økonomi,Fra e-conomic,Disponeret,Bemanding,Datakilder",
     links.join(","),
   );
   // In the order the page has them: the bar reads as the page does.

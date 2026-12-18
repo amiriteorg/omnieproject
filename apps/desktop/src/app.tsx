@@ -307,6 +307,22 @@ export function App() {
   // project is opened, on Escape (the focus back on the menu button), on a press beside it, and when the window widens.
   const compact = useCompact();
   const [drawer, setDrawer] = useState(false);
+  // On the portal (the web build), whether the person administers the organization: Brugere is then offered. The portal's client is
+  // loaded only here, after the first screen, and the portal checks the role again on every request.
+  const [portalAdmin, setPortalAdmin] = useState(false);
+  useEffect(() => {
+    if (!capabilities.browserStorage) return;
+    let alive = true;
+    void import("./lib/web/portal.ts")
+      .then((portal) => portal.portalSession())
+      .then((s) => {
+        if (alive) setPortalAdmin(s?.role === "organization-admin");
+      })
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, []);
   const menuButton = useRef<HTMLButtonElement>(null);
   // biome-ignore lint/correctness/useExhaustiveDependencies: a new view is what closes it.
   useEffect(() => setDrawer(false), [view, compact]);
@@ -354,6 +370,8 @@ export function App() {
           updater={updater}
           drawer={compact}
           open={drawer}
+          people={portalAdmin}
+          at={view.kind === "settings" ? view.section : undefined}
         />
         {compact ? (
           <>
@@ -409,7 +427,7 @@ export function App() {
           loaded.data &&
           loaded.data.liveProblem !== "not-in-web" &&
           loaded.data.liveProblem !== "signed-out" ? (
-            <ConsentNotice t={t} inSettings={view.kind === "settings"} open={() => go("settings", "general")} />
+            <ConsentNotice t={t} inSettings={view.kind === "settings"} open={() => go("settings", portalAdmin ? "people" : "general")} />
           ) : null}
           {/* Commitments that can't be read: the forecasts are missing, each saying why, and this says so once. */}
           {committing.problem ? (
@@ -470,6 +488,7 @@ export function App() {
                   theme={theme}
                   setTheme={chooseTheme}
                   section={view.section}
+                  people={portalAdmin}
                   toSources={() => go("sources")}
                   editing={editing}
                   committing={committing}

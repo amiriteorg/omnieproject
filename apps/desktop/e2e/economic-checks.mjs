@@ -358,12 +358,12 @@ const asks = (pg) => pg.evaluate(() => window.__asks);
     const read = await card(p, answer);
     check(
       "the cost to date says the bookings differ, and where to look",
-      read.costNote.includes("Bogføringen siger 511.750,50 kr.: se Fra e-conomic"),
+      read.costNote.includes("Bogføringen siger 511.750,50 kr.: se Tal fra e-conomic"),
       read.costNote,
     );
     check(
       "the invoiced figure says the invoices differ, and the panel sets them side by side",
-      read.invoicedNote.includes("Fakturaerne siger 650.000,00 kr.: se Fra e-conomic") &&
+      read.invoicedNote.includes("Fakturaerne siger 650.000,00 kr.: se Tal fra e-conomic") &&
         /^e-conomics projektkort \(hentet [^)]+\) siger faktureret 1\.200\.000,00 kr\., 550\.000,00 kr\. mere end fakturaerne\.$/.test(
           read.invoiced ?? "",
         ),

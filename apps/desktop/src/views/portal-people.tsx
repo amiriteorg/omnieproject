@@ -17,7 +17,7 @@ import {
   signOut,
 } from "../lib/web/portal.ts";
 
-// The organization's people (ADR-0009 W7), for Indstillinger in the web build the portal serves: inviting by email, the members, a
+// The organization's people (ADR-0009 W7), for Indstillinger → Brugere in the web build the portal serves: inviting by email, the members, a
 // new passkey for one who lost theirs, and removing one. Shown only to an organization administrator. The portal checks the role,
 // a recent sign-in (inviting and recovering need one in the last five minutes) and everything else again on every request, and
 // mails the links itself: the page never sees one, unless the portal is a local one without mail.
@@ -42,7 +42,7 @@ export function PortalPeople({ t }: { t: DesktopUi }) {
   const alive = useRef(true);
   const round = useRef(0);
   const status = useRef<HTMLParagraphElement>(null);
-  const ids = { email: useId(), role: useId(), title: useId(), members: useId() };
+  const ids = { email: useId(), role: useId(), members: useId() };
 
   const words = useCallback(
     (code: string) => {
@@ -131,10 +131,8 @@ export function PortalPeople({ t }: { t: DesktopUi }) {
   };
 
   return (
-    <section className="portal-people grid gap-3 border-border border-t pt-4" aria-labelledby={ids.title}>
-      <h3 id={ids.title} className="m-0 font-medium text-[length:inherit]">
-        {t.portal.peopleTitle}
-      </h3>
+    // Inside Indstillinger → Brugere, whose heading names it.
+    <div className="portal-people grid gap-3">
       <p className="m-0 text-[12.5px] text-ink-3">{fill(t.portal.peopleLead, { org })}</p>
       <form className="flex flex-wrap items-end gap-2" onSubmit={submit}>
         <label className="grid min-w-[14rem] flex-1 gap-1 text-[12.5px]" htmlFor={ids.email}>
@@ -236,6 +234,6 @@ export function PortalPeople({ t }: { t: DesktopUi }) {
           </ul>
         </>
       ) : null}
-    </section>
+    </div>
   );
 }

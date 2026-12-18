@@ -58,8 +58,8 @@ export async function chunkFailureChecks(context, url, check, { languageChunk = 
     check("the chunk was asked for and refused", state.refused > 0, `${state.refused} requests`);
     check("the sidebar is still there", (await places.getByRole("button").count()) >= 4 && (await pg.locator("main").count()) === 1);
     check("and the page did not reload under it", state.loads === 1, `${state.loads} loads`);
-    await places.getByRole("button", { name: /Til rettelse/ }).click();
-    await pg.getByRole("heading", { name: "Til rettelse", level: 1 }).waitFor({ timeout: 15_000 });
+    await places.getByRole("button", { name: /Fejl i Budgetark/ }).click();
+    await pg.getByRole("heading", { name: "Fejl i Budgetark", level: 1 }).waitFor({ timeout: 15_000 });
     check("another place opens, and the message goes", (await pg.getByText("Siden kunne ikke indlæses.").count()) === 0);
     await pg.unroute(timeline);
     await places.getByRole("button", { name: "Tidslinje" }).click();
@@ -96,7 +96,7 @@ export async function chunkFailureChecks(context, url, check, { languageChunk = 
   }
 
   // 3. A file fetched ahead and gone is not a view anyone opened: no reload, no message. The app warms every place when it is
-  // idle; Kilder's file is refused before that, and the page waits until it has been asked for.
+  // idle; Datakilder's file is refused before that, and the page waits until it has been asked for.
   {
     const { pg, state } = await refusing(context, chunkOf("sources"), { stamped: false });
     await pg.goto(url);
