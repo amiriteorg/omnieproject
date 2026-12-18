@@ -569,6 +569,78 @@ body[data-scroll-locked] {
   [data-theme="dark"] .liquid::backdrop {
     background-color: rgba(0, 0, 0, 0.45);
   }
+  /* A narrow window (lib/compact.ts): the top bar, and the sidebar as a drawer over the page. */
+  .topbar {
+    position: sticky;
+    top: 0;
+    z-index: 40;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    min-height: 56px;
+    padding: env(safe-area-inset-top) max(6px, env(safe-area-inset-right)) 0 max(6px, env(safe-area-inset-left));
+    background: var(--sidebar);
+    border-bottom: 1px solid var(--line);
+    box-shadow: var(--sidebar-edge);
+  }
+  .topbar-where {
+    display: flex;
+    flex: 1;
+    min-width: 0;
+    align-items: center;
+    gap: 8px;
+    font-weight: 600;
+    font-size: 16px;
+    letter-spacing: -0.01em;
+    color: var(--ink);
+  }
+  .topbar-button {
+    display: inline-grid;
+    place-items: center;
+    flex: none;
+    width: 44px;
+    height: 44px;
+    border: 0;
+    border-radius: 10px;
+    background: transparent;
+    color: var(--ink);
+    cursor: pointer;
+  }
+  .topbar-button:hover {
+    background: var(--hover);
+  }
+  .topbar-button:focus-visible {
+    outline: 2px solid var(--focus-ink);
+    outline-offset: -3px;
+  }
+  .drawer {
+    transition:
+      transform 220ms cubic-bezier(0.2, 0.8, 0.2, 1),
+      visibility 0s;
+  }
+  .drawer-closed {
+    transform: translateX(-102%);
+    visibility: hidden;
+    transition:
+      transform 200ms cubic-bezier(0.4, 0, 1, 1),
+      visibility 0s 200ms;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .drawer,
+    .drawer-closed {
+      transition: none;
+    }
+  }
+  .drawer-scrim {
+    position: fixed;
+    inset: 0;
+    z-index: 45;
+    background-color: rgba(20, 28, 38, 0.28);
+  }
+  [data-theme="dark"] .drawer-scrim {
+    background-color: rgba(0, 0, 0, 0.55);
+  }
+
   /* The same under Radix's alert dialog, which draws its dimmed page as an element. */
   .liquid-scrim {
     background-color: rgba(20, 28, 38, 0.18);
@@ -730,5 +802,192 @@ body[data-scroll-locked] {
       opacity: 0;
       transform: translateY(-2px);
     }
+  }
+}
+
+/* A phone (a work area under 600px): the project list is a card per project rather than a table too narrow for its names.
+   Each row is a grid: its number and name, then its status (with its phase and what needs fixing), then the budget bar. The
+   header row becomes a line of sort buttons, so the list sorts as before. Outside the layers, so it wins over the table's
+   own utilities. The markup is the same at every width: a screen reader still reads a table. */
+@container work (max-width: 599.98px) {
+  .list-table,
+  .list-table > tbody {
+    display: block;
+  }
+  .list-table > thead {
+    display: block;
+    border-bottom: 1px solid var(--line);
+  }
+  .list-table > thead > tr {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px 4px;
+    padding: 6px 8px;
+  }
+  .list-table > thead > tr > th {
+    position: static;
+    display: block;
+    width: auto;
+    padding: 0;
+    box-shadow: none;
+    background: transparent;
+  }
+  .list-table > thead > tr > th > span,
+  .list-table > thead > tr > th > div {
+    display: none;
+  }
+  .list-table > thead > tr > th.col-phase,
+  .list-table > thead > tr > th.optional {
+    display: none;
+  }
+  .list-table > tbody > tr {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-areas:
+      "number name"
+      "status status"
+      "bar bar";
+    column-gap: 10px;
+    row-gap: 8px;
+    padding: 14px 14px 15px;
+  }
+  .list-table > tbody > tr + tr {
+    border-top: 1px solid var(--line);
+  }
+  .list-table > tbody > tr > * {
+    display: block;
+    padding: 0;
+    border: 0;
+  }
+  .list-table > tbody > tr > .number {
+    grid-area: number;
+    align-self: baseline;
+  }
+  .list-table > tbody > tr > .name {
+    grid-area: name;
+    align-self: baseline;
+    font-size: 15px;
+  }
+  .list-table > tbody > tr > .status-cell {
+    grid-area: status;
+  }
+  .list-table > tbody > tr > .bar-cell {
+    grid-area: bar;
+  }
+  .list-table > tbody > tr > .phase-cell,
+  .list-table > tbody > tr > .optional {
+    display: none;
+  }
+}
+
+/* A phone (a work area under 480px): the key figures are a row to swipe through, each card most of the width with the next
+   one showing at the edge, rather than four cards stacked a screen high above the list. Outside the layers, so it wins over
+   the strip's own columns. */
+@container work (max-width: 479.98px) {
+  .kpis {
+    grid-template-columns: none;
+    grid-auto-flow: column;
+    grid-auto-columns: 86%;
+    gap: 10px;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scroll-snap-type: x mandatory;
+    scrollbar-width: none;
+    margin-inline: -4px;
+    padding: 4px 4px 8px;
+  }
+  .kpis > .kpi {
+    scroll-snap-align: center;
+  }
+}
+
+/* A phone: each change order is a card, the project and the amount on top, then the change itself, then signed and
+   invoiced side by side, rather than six columns too narrow for a word. The same table to a screen reader. */
+@container work (max-width: 599.98px) {
+  .change-order-table,
+  .change-order-table > tbody {
+    display: block;
+  }
+  .change-order-table > thead {
+    display: none;
+  }
+  .change-order-table > tbody > tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      "project amount"
+      "change change"
+      "signed invoiced";
+    gap: 6px 12px;
+    padding: 14px 16px 15px;
+  }
+  .change-order-table > tbody > tr + tr {
+    border-top: 1px solid var(--line);
+  }
+  .change-order-table > tbody > tr > * {
+    display: block;
+    padding: 0;
+    border: 0;
+  }
+  .change-order-table > tbody > tr > :nth-child(1) {
+    grid-area: project;
+  }
+  .change-order-table > tbody > tr > :nth-child(2) {
+    grid-area: change;
+  }
+  .change-order-table > tbody > tr > .change-amount {
+    grid-area: amount;
+  }
+  .change-order-table > tbody > tr > .change-signed {
+    grid-area: signed;
+    font-size: 12.5px;
+  }
+  .change-order-table > tbody > tr > .change-invoiced {
+    grid-area: invoiced;
+    font-size: 12.5px;
+    text-align: right;
+  }
+  .change-order-table > tbody > tr > .change-date {
+    display: none;
+  }
+}
+/* With no header row on a phone, signed and invoiced say which they are. Hidden from a screen reader, which has the
+   column's header. */
+@container work (max-width: 599.98px) {
+  .change-order-table .change-signed::before,
+  .change-order-table .change-invoiced::before {
+    content: attr(data-label) ": " / "";
+    color: var(--ink-3);
+    font-weight: 400;
+  }
+}
+
+/* A touch screen: no keyboard hints (⌘K, ⌘1) where there is usually no keyboard, and buttons, fields and tabs at least
+   44px high, a fingertip's size (Apple's guide; WCAG 2.5.5). A mouse or trackpad keeps the desktop's sizes. */
+@media (hover: none) and (pointer: coarse) {
+  kbd[data-slot="kbd"],
+  kbd[data-slot="kbd-group"] {
+    display: none;
+  }
+}
+@media (pointer: coarse) {
+  [data-slot="button"],
+  [data-slot="select-trigger"],
+  .lens > button,
+  select,
+  input:not([type="checkbox"], [type="radio"], [type="range"]) {
+    min-height: 44px;
+  }
+  .list-table .sort {
+    min-height: 40px;
+  }
+}
+
+/* A phone: the cost and month tables still scroll sideways in their panel, but the cost type gives up some of its width
+   so more of the amounts are in view. */
+@container work (max-width: 599.98px) {
+  .costs .cost-name,
+  .months tbody th {
+    min-width: 150px;
   }
 }

@@ -289,7 +289,7 @@ const empty = {
   if (asked) {
     const disabledWhileAsking = await dialog.locator("input[type=number]").isDisabled();
     check("…fields are disabled while the remove confirmation is open", disabledWhileAsking);
-    await dialog.locator(".crew-ask").getByRole("button", { name: "Annuller" }).click();
+    await dialog.locator(".crew-ask").getByRole("button", { name: "Annullér" }).click();
     await pg.waitForTimeout(50);
     const focusAfterCancel = await pg.evaluate(() => document.activeElement?.className ?? "");
     check(

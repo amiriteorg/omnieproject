@@ -128,6 +128,9 @@ export const desktopDa: DesktopUi = {
     tryAgain: "Prøv igen",
     demoBanner:
       "Eksempel: Eksempel Altaner A/S er et opdigtet firma, og alle tal er opfundne. Det, du ændrer, gemmes kun, så længe siden er åben.",
+    // The top bar's menu button on a narrow screen, which opens and closes the places (components/shell/topbar.tsx).
+    openMenu: "Åbn menuen",
+    closeMenu: "Luk menuen",
   },
   summary: {
     projects: "{count} projekter",
@@ -878,7 +881,7 @@ export const desktopDa: DesktopUi = {
     role: "Fag (valgfrit)",
     rolePlaceholder: "fx Tømrer",
     save: "Gem",
-    cancel: "Annuller",
+    cancel: "Annullér",
     remove: "Fjern",
     removePersonAsk: "Fjern {name} fra holdet? Det, personen er sat på, fjernes også.",
     assignNew: "Sæt på projekt",
@@ -1324,9 +1327,9 @@ export const desktopDa: DesktopUi = {
     month: "Måned",
     thisMonth: "{month} (denne måned)",
     keeps:
-      "For hvert af de {count} projekter på listen gemmer afslutningen Hvor ender vi?s forventede omkostning, dækningsbidrag og dækningsgrad, Budgetarkets budget og godkendte omsætning, budgetjusteringer i Omnie og åbne disponeringer.",
+      "For hvert af de {count} projekter på listen gemmer afslutningen prognosens (Hvor ender vi?) forventede omkostning, dækningsbidrag og dækningsgrad, Budgetarkets budget og godkendte omsætning, budgetjusteringer i Omnie og åbne disponeringer.",
     keepsOne:
-      "For det ene projekt på listen gemmer afslutningen Hvor ender vi?s forventede omkostning, dækningsbidrag og dækningsgrad, Budgetarkets budget og godkendte omsætning, budgetjusteringer i Omnie og åbne disponeringer.",
+      "For det ene projekt på listen gemmer afslutningen prognosens (Hvor ender vi?) forventede omkostning, dækningsbidrag og dækningsgrad, Budgetarkets budget og godkendte omsætning, budgetjusteringer i Omnie og åbne disponeringer.",
     economic:
       "Fra e-conomic gemmes kun et fingeraftryk af tallene til og med {month}: en kode, lavet med en nøgle, der kun findes på denne computer, og hvor mange tal, den er lavet af, aldrig beløbene. e-conomic læses nu for de parrede projekter. Hvor e-conomics bogførte omkostning sætter den forventede omkostning, gemmes prognosen ikke, for så ville e-conomics beløb blive gemt.",
     local: "Gemmes kun på denne computer og sendes aldrig nogen steder hen.",

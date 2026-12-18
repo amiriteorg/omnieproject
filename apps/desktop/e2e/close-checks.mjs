@@ -182,7 +182,7 @@ let fingerprintKey = null;
   check(
     "it says what is kept for each project, from e-conomic only a fingerprint, on this computer only",
     said.includes("En afslutning gemmer tallene, som de står nu, i dag den 15. december 2026, under november 2026.") &&
-      said.includes("For hvert af de 7 projekter på listen gemmer afslutningen Hvor ender vi?s forventede omkostning") &&
+      said.includes("For hvert af de 7 projekter på listen gemmer afslutningen prognosens (Hvor ender vi?) forventede omkostning") &&
       said.includes("Budgetarkets budget og godkendte omsætning") &&
       said.includes("åbne disponeringer") &&
       said.includes("kun et fingeraftryk af tallene til og med november 2026") &&

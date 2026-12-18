@@ -14,7 +14,7 @@ function demoHeaders(): Plugin {
     `  Content-Security-Policy: ${WEB_CSP}`,
     "  Referrer-Policy: no-referrer",
     "  X-Content-Type-Options: nosniff",
-    "  Strict-Transport-Security: max-age=31536000",
+    "  Strict-Transport-Security: max-age=31536000; includeSubDomains",
     "  X-Robots-Tag: noindex",
     "  Cache-Control: no-store",
     "/assets/*",

@@ -4,17 +4,20 @@ import { ConsentNotice } from "./components/consent-notice.tsx";
 import { LoadBoundary, LoadFailed } from "./components/load-boundary.tsx";
 import { LINK } from "./components/page.tsx";
 import { type Place, Sidebar, type Theme } from "./components/shell/sidebar.tsx";
+import { TopBar } from "./components/shell/topbar.tsx";
 import { TooltipProvider } from "./components/ui/tooltip.tsx";
 import { useUpdater } from "./components/update.tsx";
 import { errorText, withoutTryAgain } from "./components.tsx";
 import { adjustPortfolio } from "./lib/adjust.ts";
 import { commitmentsTotal, moveState, orphanCommitments, withCommitments } from "./lib/commitments.ts";
+import { useCompact } from "./lib/compact.ts";
 import { api, capabilities, errorCode, isRecordFile, onExternalChange, type Portfolio } from "./lib/ipc.ts";
 import { keyAction } from "./lib/keys.ts";
 import { createLangChooser, hasStoredLang, rememberLang, startedWithoutStoredLang, storedLang } from "./lib/lang.ts";
 import { MAC } from "./lib/platform.ts";
 import { recall, remember } from "./lib/remember.ts";
 import { sheetsToFix } from "./lib/to-fix.ts";
+import { sameView, stateOf, viewIn } from "./lib/view-history.ts";
 import { useBudgetEdits } from "./views/budget-edit.tsx";
 import { useCloses } from "./views/closes.tsx";
 import { useCommitments } from "./views/commitments.tsx";
@@ -54,6 +57,8 @@ const PLACES = (
     : ["projects", "timeline", "toFix", "changeOrders", "sources"]
 ) as readonly Place[];
 const REMEMBERED: readonly Place[] = [...PLACES, "settings"];
+/** The kinds of view a history entry may hold (lib/view-history.ts). */
+const KINDS: ReadonlySet<string> = new Set<string>([...REMEMBERED, "project"]);
 // The theme the person chose, and only that: written when they pick one, never just for opening the app. (Versions
 // before the glass world wrote "omnie.theme" on every start, so a stored "dark" there was no choice; it is not read.)
 // public/theme.js reads the same key to set the theme before the first paint.
@@ -157,7 +162,25 @@ export function App() {
   const [view, setViewNow] = useState<View>(() => ({ kind: recall(PLACE_KEY, REMEMBERED, "projects") }));
   // A place is changed in a transition: the view before stays until the next one (a lazy chunk, views/lazy.ts) is ready,
   // so opening one for the first time shows no empty box.
-  const setView = useCallback((next: View) => startTransition(() => setViewNow(next)), []);
+  // Each place gone to is an entry in the window's history (lib/view-history.ts), so Back returns to the place before; one
+  // left by itself (a project gone from a read) replaces its entry instead.
+  const setView = useCallback((next: View, replace = false) => {
+    if (replace) history.replaceState(stateOf(next), "");
+    else if (!sameView(viewIn(history.state), next)) history.pushState(stateOf(next), "");
+    startTransition(() => setViewNow(next));
+  }, []);
+  // The first entry holds the place it opened at; Back and Forward show the place their entry holds. Only kinds the app
+  // has are taken: a project that has gone since leaves for its list, as below.
+  const opened = useRef(view);
+  useEffect(() => {
+    history.replaceState(stateOf(opened.current), "");
+    const onPop = (e: PopStateEvent) => {
+      const back = viewIn(e.state);
+      if (back && KINDS.has(back.kind)) startTransition(() => setViewNow(back as View));
+    };
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, []);
   // "Gå til", open or not: ⌘K (Ctrl K off a Mac) opens it, and closes it again.
   const [going, setGoing] = useState(false);
   // The app's keys (lib/keys.ts): ⌘K Gå til, ⌘1–⌘6 the places, ⌘, Indstillinger, ⌘F the list's search, or Gå til
@@ -269,7 +292,7 @@ export function App() {
   // A project gone from a new read leaves its page for the place it was opened from, so it can't reopen by itself
   // when a later read brings it back.
   useEffect(() => {
-    if (view.kind === "project" && loaded.data && !project) setView({ kind: view.from });
+    if (view.kind === "project" && loaded.data && !project) setView({ kind: view.from }, true);
   }, [view, loaded.data, project, setView]);
   // The place in the sidebar that is current: a project's page belongs to the place it was opened from.
   const place: Place = view.kind === "project" ? view.from : view.kind;
@@ -278,6 +301,24 @@ export function App() {
   useEffect(() => {
     remember(PLACE_KEY, place);
   }, [place]);
+
+  // A narrow window (lib/compact.ts): the places are a drawer behind the top bar's menu button. It closes when a place or a
+  // project is opened, on Escape (the focus back on the menu button), on a press beside it, and when the window widens.
+  const compact = useCompact();
+  const [drawer, setDrawer] = useState(false);
+  const menuButton = useRef<HTMLButtonElement>(null);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a new view is what closes it.
+  useEffect(() => setDrawer(false), [view, compact]);
+  useEffect(() => {
+    if (!drawer) return;
+    const key = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      setDrawer(false);
+      menuButton.current?.focus();
+    };
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  }, [drawer]);
   // What the heading focus below is keyed on: the place, or the settings' section.
   const shown = view.kind === "project" ? null : view.kind === "settings" && view.section ? `settings:${view.section}` : view.kind;
   const problem = loaded.data?.liveProblem
@@ -292,7 +333,7 @@ export function App() {
 
   return (
     <TooltipProvider delayDuration={400}>
-      <div className="app grid min-h-screen grid-cols-[232px_minmax(0,1fr)] max-[1080px]:grid-cols-[200px_minmax(0,1fr)]">
+      <div className="app grid min-h-screen grid-cols-[232px_minmax(0,1fr)] max-[1080px]:grid-cols-[200px_minmax(0,1fr)] max-[900px]:grid-cols-[minmax(0,1fr)] max-[900px]:grid-rows-[auto_1fr]">
         <Sidebar
           t={t}
           lang={lang}
@@ -306,9 +347,29 @@ export function App() {
           openPalette={() => setGoing(true)}
           warm={warm}
           updater={updater}
+          drawer={compact}
+          open={drawer}
         />
-        {/* The work area: a size container ("work"), its padding 28/32px, 24/22px under 1080px. */}
-        <main className="main @container/work min-w-0 max-w-[1480px] px-[32px] pt-[28px] pb-[56px] max-[1080px]:px-[22px] max-[1080px]:pt-[24px] max-[1080px]:pb-[48px]">
+        {compact ? (
+          <>
+            <TopBar
+              t={t}
+              place={place}
+              open={drawer}
+              toggle={() => setDrawer((d) => !d)}
+              openPalette={() => setGoing(true)}
+              menuRef={menuButton}
+            />
+            {/* Beside the open drawer: a press there closes it. Not a control of its own: Escape and the menu button are. */}
+            {drawer ? <div className="drawer-scrim" aria-hidden="true" onClick={() => setDrawer(false)} /> : null}
+          </>
+        ) : null}
+        {/* The work area: a size container ("work"), its padding 28/32px, 24/22px under 1080px, 16px on a narrow screen and
+            12px on a phone, with room for a phone's rounded corners and home bar. */}
+        <main
+          inert={compact && drawer}
+          className="main @container/work min-w-0 max-w-[1480px] px-[32px] pt-[28px] pb-[56px] max-[1080px]:px-[22px] max-[1080px]:pt-[24px] max-[1080px]:pb-[48px] max-[900px]:px-4 max-[900px]:pt-4 max-[900px]:pb-[max(40px,env(safe-area-inset-bottom))] max-[520px]:px-3"
+        >
           {langFailed ? <LoadFailed t={t} /> : null}
           {/* The demo build: an invented company, said on every place so no figure is taken for a real one. */}
           {capabilities.demo ? (

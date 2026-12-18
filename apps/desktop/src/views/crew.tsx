@@ -302,9 +302,10 @@ export function CrewView({ t, lang, loaded, open }: { t: DesktopUi; lang: Lang; 
           </div>
         ) : (
           <Panel as="div" className="crew">
-            {/* One row at any width (the QA run of 2026-12-08 found it wrapping at 900px): the trade's field gives way
-                first. The panel's own buttons, a size under the page's. */}
-            <div className="crew-nav flex flex-nowrap items-center gap-2 px-5 pt-[14px] pb-[10px]">
+            {/* One row down to a phone (the QA run of 2026-12-08 found it wrapping at 900px): the trade's field gives way
+                first. On a phone the weeks and the trade go under the buttons rather than past the panel. The panel's
+                own buttons, a size under the page's. */}
+            <div className="crew-nav flex flex-nowrap items-center gap-2 px-5 pt-[14px] pb-[10px] @max-[600px]/work:flex-wrap @max-[600px]/work:px-4 @max-[600px]/work:[&>.crew-trade]:ml-0">
               <QuietButton className="flex-none" onClick={() => setStart(addWeeks(start, -STEP))}>
                 <Icon name="back" size={15} />
                 {t.crew.earlier}
@@ -340,7 +341,7 @@ export function CrewView({ t, lang, loaded, open }: { t: DesktopUi; lang: Lang; 
                 </label>
               ) : null}
             </div>
-            <div className="tl-scroll mx-5 overflow-x-auto pb-2" ref={setScroller}>
+            <div className="tl-scroll mx-5 overflow-x-auto pb-2 @max-[600px]/work:mx-4" ref={setScroller}>
               <div className="crew-body" style={{ "--weeks": count } as CSSProperties}>
                 <div className="crew-head h-[42px] items-center border-border border-b text-[11.5px] text-ink-3" aria-hidden="true">
                   <span className="crew-name-head sticky left-0 z-[1] bg-card font-medium text-[12.5px]">{t.crew.person}</span>
@@ -1166,11 +1167,12 @@ export function ProjectCrew({
       {on.length === 0 ? (
         <p className="m-0 mt-[10px] px-5 text-ink-2">{t.crew.onProjectNone}</p>
       ) : (
-        // One grid down the list, a subgrid per line, as Til underskrift's: who, which weeks, and its dates.
-        <ul className="m-0 mt-[10px] grid max-w-[calc(860px+40px)] list-none grid-cols-[minmax(0,1fr)_auto_auto] gap-x-4 gap-y-2 px-5">
+        // One grid down the list, a subgrid per line, as Til underskrift's: who, which weeks, and its dates. On a phone
+        // the name has a line of its own, the weeks and dates under it, rather than a column a letter wide.
+        <ul className="m-0 mt-[10px] grid max-w-[calc(860px+40px)] list-none grid-cols-[minmax(0,1fr)_auto_auto] gap-x-4 gap-y-2 px-5 @max-[600px]/work:grid-cols-[minmax(0,1fr)_auto] @max-[600px]/work:gap-y-0">
           {on.map(({ person, assignment: a }) => (
-            <li key={a.id} className="col-span-full grid grid-cols-subgrid items-baseline">
-              <span className="[overflow-wrap:anywhere]">
+            <li key={a.id} className="col-span-full grid grid-cols-subgrid items-baseline @max-[600px]/work:pb-2">
+              <span className="[overflow-wrap:anywhere] @max-[600px]/work:col-span-full">
                 {person.name}
                 {person.role ? (
                   <>

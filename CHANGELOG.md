@@ -6,6 +6,17 @@ repository on GitHub starts its own numbering.
 
 ## Unreleased
 
+- **Back and Forward move between the app's places:** each place and project page gone to is an entry in the window's
+  history (the address unchanged), so the browser's Back returns to the place before rather than leaving the web demo and
+  losing what was changed in it (the QA run of 2026-12-18). Also "Annullér" everywhere, and the monthly close's text no
+  longer says "Hvor ender vi?s".
+- **Phones and tablets (a window under 900px):** the sidebar becomes a menu behind a top bar (its button, the place's name
+  and Gå til), with the page behind it inert and Escape closing it. On a phone the project list and Tillæg are a card per row,
+  the list's head a row of sort buttons; the key figures are a row to swipe; Bemanding's week buttons and the project page's
+  crew wrap rather than run off the page; no key figure is wider than its card. On a touch screen buttons, fields and tabs
+  are at least 44px high and the ⌘ hints are hidden. A mouse or trackpad at 900px and over is unchanged.
+- **The demo's headers (the security review of 2026-12-18):** HSTS covers subdomains, and a file that isn't there is a
+  404 rather than the page under a year-long cache.
 - **A demo of the app on the web (`vite build --mode demo`):** the desktop app's interface, built for the browser with a third
   transport (`transport/demo.ts`) that answers from an invented company, Eksempel Altaner A/S: seven Budgetarks and an
   e-conomic agreement, with cost lines, months, payment plans, change orders, phases, Bemanding and commitments, placed around

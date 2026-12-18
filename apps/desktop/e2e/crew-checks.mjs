@@ -156,7 +156,7 @@ const focused = (pg) => pg.evaluate(() => `${document.activeElement?.tagName}:${
     (await pg.getByRole("combobox", { name: "Person", exact: true }).inputValue()) === bo.id &&
       (await pg.getByRole("combobox", { name: "Fra uge", exact: true }).inputValue()) === "2026-12-21",
   );
-  await pg.getByRole("button", { name: "Annuller" }).click();
+  await pg.getByRole("button", { name: "Annullér" }).click();
   await dialog(pg).waitFor({ state: "detached" });
   check(
     "opened from a week's space, which takes no focus, it gives the focus to the heading",
