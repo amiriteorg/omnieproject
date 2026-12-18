@@ -269,7 +269,7 @@ const STATES = [
     name: "unreadable",
     data: () => data({ live: "token-readable-by-others" }),
     da: ["Faktureret i e-conomic | – | e-conomic kan ikke læses. Datakilder siger hvorfor.", "Ikke sammenlignet med e-conomic."],
-    en: ["Invoiced in e-conomic | – | e-conomic can't be read. Sources says why.", "Not compared with e-conomic."],
+    en: ["Invoiced in e-conomic | – | e-conomic can't be read. Data sources says why.", "Not compared with e-conomic."],
     absent: { da: ["ikke forbundet"], en: ["isn't connected"] },
     look: "none",
   },

@@ -78,7 +78,7 @@ await pg.getByRole("heading", { name: "Tidslinje", level: 1 }).waitFor();
 await pg.waitForTimeout(150);
 check("from a field too", (await h1()) === "Tidslinje");
 // The review of #42.
-const focused = () => pg.evaluate(() => `${document.activeElement?.tagName}:${document.activeElement?.textContent?.trim().slice(0, 14)}`);
+const focused = () => pg.evaluate(() => `${document.activeElement?.tagName}:${document.activeElement?.textContent?.trim().slice(0, 20)}`);
 await pg.keyboard.press("Meta+1");
 await pg.getByRole("heading", { name: "Projekter", level: 1 }).waitFor();
 await pg.locator(".view-actions input[type=search]").focus();
