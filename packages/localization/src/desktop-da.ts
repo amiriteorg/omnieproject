@@ -231,6 +231,7 @@ export const desktopDa: DesktopUi = {
   project: {
     figures: "Hvor projektet står",
     budgetLeftIs: "Omkostningsbudget − omkostning til dato",
+    budgetLeftIsEconomic: "Omkostningsbudget − omkostning til dato ifølge e-conomic",
     overBudgetBy: "Over budget med",
     toFix: "Ret i Budgetarket",
     moreProblems: "… og {count} flere i arket.",
@@ -265,7 +266,7 @@ export const desktopDa: DesktopUi = {
     verdictOriginalLossNoRatio: "Oprindeligt budget (Budget PROJEKT): tab {db}; ingen DG, da intet er solgt.",
     endForecast: "Prognose",
     endCost: "Forventet omkostning",
-    endCostNote: "Hver linjes reviderede budget, plus overskridelsen hidtil",
+    endCostNote: "Hver linjes reviderede budget, eller det brugte, hvis det er mere",
     endRaised: "Mindst det, e-conomic har bogført til dato",
     endCostNoteCommitted: "Hver linjes reviderede budget, eller det brugte og bestilte, hvis det er mere",
     endCostNoteFloor: "Det brugte til dato (det bogførte i e-conomic, eller arkets eget, hvis det er mere) plus alle åbne disponeringer",

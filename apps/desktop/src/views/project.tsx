@@ -371,7 +371,13 @@ export function ProjectView({
               title={t.columns.budgetLeft}
               overTitle={t.project.overBudgetBy}
               figure={row.budgetLeft}
-              formula={t.project.budgetLeftIs}
+              // Where the cost to date is e-conomic's, it says so: the cost table below is the sheet's own, so its total
+              // over budget can differ (the QA run of 2026-12-18 found the two looking like a contradiction).
+              formula={
+                row.costToDate.state === "known" && row.costToDate.source === "economic"
+                  ? t.project.budgetLeftIsEconomic
+                  : t.project.budgetLeftIs
+              }
               part={row.costToDate}
               whole={row.costBudget}
               bar="spent"

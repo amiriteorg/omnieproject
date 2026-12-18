@@ -234,6 +234,7 @@ const EN = {
   project: {
     figures: "Where it stands",
     budgetLeftIs: "Cost budget − cost to date",
+    budgetLeftIsEconomic: "Cost budget − cost to date according to e-conomic",
     overBudgetBy: "Over budget by",
     toFix: "To fix in the Budgetark",
     moreProblems: "… and {count} more in the sheet.",
@@ -268,7 +269,7 @@ const EN = {
     verdictOriginalLossNoRatio: "Original budget (Budget PROJEKT): a loss of {db}; no ratio, as nothing is sold.",
     endForecast: "Forecast",
     endCost: "Expected cost",
-    endCostNote: "Each line's revised budget, plus its overrun so far",
+    endCostNote: "Each line's revised budget, or what it has spent, if that is more",
     endRaised: "At least what e-conomic has booked to date",
     endCostNoteCommitted: "Each line's revised budget, or what it has spent and has on order, if that is more",
     endCostNoteFloor: "What is spent to date (booked in e-conomic, or the sheet's own if that is more) plus every open commitment",
