@@ -144,9 +144,19 @@ export async function reloadMidReadChecks(h) {
   const origin = new URL(page.url()).origin;
   // A new document starts with the main frame's navigation request: Back and Forward (lib/view-history.ts) push and replace
   // history entries in the same document, which Playwright reports as the frame navigating too.
+  // Until the new document commits, the old one is still the page, and what is asked for then is its own.
+  let committing = false;
   const onRequest = (r) => {
-    if (r.isNavigationRequest() && r.frame() === page.mainFrame()) documentNo += 1;
-    askedBy.set(r, documentNo);
+    if (r.isNavigationRequest() && r.frame() === page.mainFrame()) {
+      documentNo += 1;
+      committing = true;
+      askedBy.set(r, documentNo);
+      return;
+    }
+    askedBy.set(r, committing ? documentNo - 1 : documentNo);
+  };
+  const onCommit = (frame) => {
+    if (frame === page.mainFrame()) committing = false;
   };
   await page.exposeBinding("__omnieGoing", () => {
     if (!goingFrom.has(documentNo)) goingFrom.set(documentNo, problems.length);
@@ -166,6 +176,7 @@ export async function reloadMidReadChecks(h) {
     if (m.type() === "error" && worker !== null) claim(`page console: ${m.text()}`, madeBy.get(worker));
   };
   page.on("request", onRequest);
+  page.on("framenavigated", onCommit);
   page.on("worker", onWorker);
   page.on("requestfailed", onFailed);
   page.on("console", onConsole);
@@ -488,6 +499,7 @@ export async function reloadMidReadChecks(h) {
   // document's own faults are checked above, from inside it): those lines, by their place, are taken off the page's problems,
   // and counted. Everything else stays.
   page.off("request", onRequest);
+  page.off("framenavigated", onCommit);
   page.off("worker", onWorker);
   page.off("requestfailed", onFailed);
   page.off("console", onConsole);

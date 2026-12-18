@@ -230,11 +230,22 @@ async function child(url, fixtures) {
     const left = new Set();
     leaving.set(pg, () => left.add(documentNo));
     const askedBy = new WeakMap();
+    // From the main frame's navigation request until the new document commits, the old one is still the page and its timers
+    // still run: what is asked for then is the old document's.
+    let committing = false;
     // A new document starts with the main frame's navigation request: Back and Forward (lib/view-history.ts) push and
     // replace history entries in the same document, which Playwright reports as the frame navigating too.
     pg.on("request", (r) => {
-      if (r.isNavigationRequest() && r.frame() === pg.mainFrame()) documentNo += 1;
-      askedBy.set(r, documentNo);
+      if (r.isNavigationRequest() && r.frame() === pg.mainFrame()) {
+        documentNo += 1;
+        committing = true;
+        askedBy.set(r, documentNo);
+        return;
+      }
+      askedBy.set(r, committing ? documentNo - 1 : documentNo);
+    });
+    pg.on("framenavigated", (frame) => {
+      if (frame === pg.mainFrame()) committing = false;
     });
     for (const name of ["reload", "goto"]) {
       const navigate = pg[name].bind(pg);
@@ -250,11 +261,12 @@ async function child(url, fixtures) {
       if (r.url() === `${url}api/session` && r.failure()?.errorText === "net::ERR_ABORTED") return;
       // Once the first screen is drawn the app loads the places' chunks one by one (views/lazy.ts); WebKit has no
       // requestIdleCallback, so a second apart. The old document's timer goes on until the next document commits, and can ask
-      // for a chunk after the reload (or Log ud) was asked for: WebKit cancels it with the document. That, only: a script of this origin's
-      // /assets, cancelled, asked for by a document these checks were already leaving.
+      // for a chunk after the reload (or Log ud) was asked for: the engine cuts it short with the document (WebKit says
+      // "cancelled", Chromium net::ERR_ABORTED, Firefox NS_BINDING_ABORTED). That, only: a script of this origin's /assets, cut
+      // short, asked for by a document these checks were already leaving.
       if (
         /^assets\/[^/]+\.js$/.test(r.url().startsWith(url) ? r.url().slice(url.length) : "") &&
-        r.failure()?.errorText === "cancelled" &&
+        ["cancelled", "net::ERR_ABORTED", "NS_BINDING_ABORTED"].includes(r.failure()?.errorText ?? "") &&
         left.has(askedBy.get(r))
       )
         return;
