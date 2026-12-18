@@ -230,10 +230,12 @@ async function child(url, fixtures) {
     const left = new Set();
     leaving.set(pg, () => left.add(documentNo));
     const askedBy = new WeakMap();
-    pg.on("framenavigated", (f) => {
-      if (f === pg.mainFrame()) documentNo += 1;
+    // A new document starts with the main frame's navigation request: Back and Forward (lib/view-history.ts) push and
+    // replace history entries in the same document, which Playwright reports as the frame navigating too.
+    pg.on("request", (r) => {
+      if (r.isNavigationRequest() && r.frame() === pg.mainFrame()) documentNo += 1;
+      askedBy.set(r, documentNo);
     });
-    pg.on("request", (r) => askedBy.set(r, documentNo));
     for (const name of ["reload", "goto"]) {
       const navigate = pg[name].bind(pg);
       pg[name] = (...args) => {

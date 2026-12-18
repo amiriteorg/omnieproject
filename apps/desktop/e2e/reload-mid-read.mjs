@@ -142,10 +142,12 @@ export async function reloadMidReadChecks(h) {
     if (at >= problemsFrom && problems[at] === text && !claimed.has(at)) claimed.set(at, doc);
   };
   const origin = new URL(page.url()).origin;
-  const onNavigated = (f) => {
-    if (f === page.mainFrame()) documentNo += 1;
+  // A new document starts with the main frame's navigation request: Back and Forward (lib/view-history.ts) push and replace
+  // history entries in the same document, which Playwright reports as the frame navigating too.
+  const onRequest = (r) => {
+    if (r.isNavigationRequest() && r.frame() === page.mainFrame()) documentNo += 1;
+    askedBy.set(r, documentNo);
   };
-  const onRequest = (r) => askedBy.set(r, documentNo);
   await page.exposeBinding("__omnieGoing", () => {
     if (!goingFrom.has(documentNo)) goingFrom.set(documentNo, problems.length);
   });
@@ -163,7 +165,6 @@ export async function reloadMidReadChecks(h) {
     const worker = m.worker();
     if (m.type() === "error" && worker !== null) claim(`page console: ${m.text()}`, madeBy.get(worker));
   };
-  page.on("framenavigated", onNavigated);
   page.on("request", onRequest);
   page.on("worker", onWorker);
   page.on("requestfailed", onFailed);
@@ -486,7 +487,6 @@ export async function reloadMidReadChecks(h) {
   // What the reloaded documents and their workers logged as they were cut short is theirs, not the new documents' (each new
   // document's own faults are checked above, from inside it): those lines, by their place, are taken off the page's problems,
   // and counted. Everything else stays.
-  page.off("framenavigated", onNavigated);
   page.off("request", onRequest);
   page.off("worker", onWorker);
   page.off("requestfailed", onFailed);
