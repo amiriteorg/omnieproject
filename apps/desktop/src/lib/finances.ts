@@ -42,9 +42,11 @@ export function currentMonth(now: Date): string {
   return new Intl.DateTimeFormat("en-CA", { timeZone: TIME_ZONE, year: "numeric", month: "2-digit" }).format(now).slice(0, 7);
 }
 
-/** An axis line's amount, short, its round number kept: "250 t", "1,25 t", "1,25 mio." / "250k", "1.25k". */
+/** An axis line's amount, short, its round number kept: "250 t kr.", "1,25 t kr.", "1,25 mio." / "250k", "1.25k". Danish
+ * thousands say kroner, as Bemanding's "t kr." do: a bare "t" is hours in Timer and Bemanding. */
 export function axisAmount(lang: Lang, value: number): string {
-  return new Intl.NumberFormat(LOCALES[lang], { notation: "compact", maximumSignificantDigits: 3 }).format(value).replace(/^-/, "−");
+  const short = new Intl.NumberFormat(LOCALES[lang], { notation: "compact", maximumSignificantDigits: 3 }).format(value).replace(/^-/, "−");
+  return lang === "da" ? short.replace(/(\s)t$/u, "$1t kr.") : short;
 }
 
 export interface Column {

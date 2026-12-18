@@ -351,7 +351,7 @@ const start = { revision: 1, closes: [{ ...earlier, madeAt: "2026-12-01T08:00:00
       shown.includes("Afslutningen af november 2026, lavet 1. december 2026") &&
       shown.includes("Forventet omkostning | 1.647.477,75 kr. | 1.657.477,75 kr. | +10.000,00 kr.") &&
       shown.includes("Forventet dækningsbidrag | 662.522,25 kr. | 652.522,25 kr. | −10.000,00 kr.") &&
-      shown.includes("Dækningsgrad | 28,7 % | 28,2 % | −0,5 point"),
+      shown.includes("Dækningsgrad | 28,7 % | 28,2 % | −0,5 procentpoint"),
     shown,
   );
   check(

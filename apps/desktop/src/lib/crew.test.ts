@@ -11,6 +11,7 @@ import {
   lastDay,
   lastWeek,
   mondayOf,
+  namesake,
   onProject,
   overlapsFor,
   overlapWeeksText,
@@ -359,5 +360,20 @@ describe("the plan on a project's page and in an export", () => {
         expect(table.sheet).toMatch(/^[\p{L}\p{N} \-.,()&]{1,31}$/u);
       }
     }
+  });
+});
+
+describe("namesake", () => {
+  const bo = { id: "p1", name: "Bo Lind", role: "Byggeleder" };
+  const team = [bo, { id: "p2", name: "Ida Holm", role: "Tømrer" }];
+
+  it("finds someone already on the crew with the same name and trade, whatever the case", () => {
+    expect(namesake(team, { id: "new", name: "bo lind", role: "BYGGELEDER" })).toEqual(bo);
+  });
+
+  it("is no one for a person with another trade, or for the person themselves", () => {
+    expect(namesake(team, { id: "new", name: "Bo Lind", role: "Montør" })).toBeUndefined();
+    expect(namesake(team, bo)).toBeUndefined();
+    expect(namesake(team, { id: "new", name: "Emil Brandt", role: "Byggeleder" })).toBeUndefined();
   });
 });

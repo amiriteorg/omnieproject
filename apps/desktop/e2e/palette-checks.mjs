@@ -44,15 +44,16 @@ const active = (pg) =>
   const focused = await pg.evaluate(() => document.activeElement?.getAttribute("role"));
   const all = await options(pg);
   check(
-    "⌘K opens it on the field, the places then every project",
+    "⌘K opens it on the field, the places, Afslut måned, then every project",
     focused === "combobox" &&
-      all.length === 7 + p.projects.length &&
+      all.length === 8 + p.projects.length &&
       all[0].startsWith("Projekter") &&
       all[3].startsWith("Bemanding") &&
       all[4].startsWith("Tillæg") &&
       all[6].startsWith("Indstillinger") &&
-      all[7].startsWith("036"),
-    `${all.length}: ${all.slice(0, 7).join(" / ").replaceAll("\n", " ")}`,
+      all[7] === "Afslut måned" &&
+      all[8].startsWith("036"),
+    `${all.length}: ${all.slice(0, 8).join(" / ").replaceAll("\n", " ")}`,
   );
   await pg.keyboard.press("ArrowUp");
   const wrapped = await active(pg);
@@ -244,6 +245,25 @@ for (const [w, theme] of [
   await pg.keyboard.type("brogade");
   await pg.screenshot({ path: `${out}/palette-${w}-${theme}.png` });
   check(`at ${w}px it fits`, (await pg.evaluate(() => document.documentElement.scrollWidth)) === w);
+  await pg.close();
+}
+{
+  // Afslut måned from Gå til (the QA run of 2026-12-18 looked for it there): to Projekter, with its dialog open.
+  const pg = await page();
+  await pg.getByRole("button", { name: "Tidslinje", exact: true }).first().click();
+  await pg.getByRole("heading", { name: "Tidslinje", level: 1 }).waitFor();
+  await pg.keyboard.press("Meta+k");
+  await pg.keyboard.type("afslut");
+  check("Afslut måned by its name", (await options(pg)).join(" / ") === "Afslut måned", (await options(pg)).join(" / "));
+  await pg.keyboard.press("Enter");
+  const close = pg.getByRole("alertdialog", { name: "Afslut en måned" });
+  await close.waitFor({ timeout: 5000 }).catch(() => {});
+  check(
+    "…chosen, it opens Afslut en måned over Projekter",
+    // The modal hides the page from the accessibility tree, so the page's heading is read from the DOM.
+    (await close.isVisible()) && (await pg.locator("main h1").innerText()) === "Projekter",
+    await pg.locator("main h1").innerText(),
+  );
   await pg.close();
 }
 {
