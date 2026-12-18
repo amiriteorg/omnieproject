@@ -4,7 +4,7 @@ import { LINK } from "./page.tsx";
 
 // Recoveries waiting for this organization's consent (ADR-0009 W3c), said on every place of the web build the portal serves, so an
 // organization administrator learns of them without opening Indstillinger: a recovery waits 72 hours at most, and until email comes
-// (COMP-001) nothing else tells them. Decided in Indstillinger → Generelt (views/portal-consents.tsx), where this isn't shown.
+// (COMP-001) nothing else tells them. Decided in Indstillinger → Brugere (views/portal-consents.tsx), where this isn't shown.
 // Read when the app starts, when Indstillinger is left (a decision there changes it), and when the page is shown again after five
 // minutes. A read that fails says nothing here: the panel in Indstillinger says it. The portal's client is loaded only when asked
 // for, so the first screen carries none of it.

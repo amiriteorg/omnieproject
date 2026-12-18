@@ -73,7 +73,7 @@ bunx wrangler deploy --env production                                           
 Once, at go-live: Email Sending enabled for omnie.dk (`wrangler email sending enable omnie.dk`, which adds its DNS records),
 `CONNECT_TOKEN_KEY` set with `wrangler secret put --env production`, and the first organization made with
 `bun run portal:bootstrap -- --env production --org "…" --org-id <its ID in Connect> --email <first administrator>`, which mails the
-first administrator's invitation. Everyone else is invited from the web app, under Indstillinger → Generelt → Brugere.
+first administrator's invitation. Everyone else is invited from the web app, under Brugere (Indstillinger → Brugere).
 
 ## Deploy blockers for W7, and where they stand
 

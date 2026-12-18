@@ -630,13 +630,13 @@ async function child(url, fixtures) {
     `${ordersListed.join(" // ")} || ${ordersFoot}`,
   );
   // The web build keeps the crew plan too (`capabilities.editing`), so its places are numbered as the desktop's: Bemanding ⌘4,
-  // Tillæg ⌘5, Kilder ⌘6, and Tillæg's key goes there.
+  // Tillæg ⌘5, Datakilder ⌘6, and Tillæg's key goes there.
   const keysOf = async (name) =>
     page
       .locator(".places")
       .getByRole("button", { name: new RegExp(`^${name}`) })
       .getAttribute("aria-keyshortcuts");
-  const [crewKey, ordersKey, sourcesKey] = [await keysOf("Bemanding"), await keysOf("Tillæg"), await keysOf("Kilder")];
+  const [crewKey, ordersKey, sourcesKey] = [await keysOf("Bemanding"), await keysOf("Tillæg"), await keysOf("Datakilder")];
   await toList(page);
   await page.getByText("3 projekter").first().waitFor({ timeout: 15_000 });
   if (ordersKey) await page.keyboard.press(ordersKey);
@@ -646,7 +646,7 @@ async function child(url, fixtures) {
     .then(() => true)
     .catch(() => false);
   check(
-    "in the web build Tillæg is the fifth place, after Bemanding, and Kilder the sixth, and Tillæg's key goes there",
+    "in the web build Tillæg is the fifth place, after Bemanding, and Datakilder the sixth, and Tillæg's key goes there",
     /\+4$/.test(crewKey ?? "") && /\+5$/.test(ordersKey ?? "") && /\+6$/.test(sourcesKey ?? "") && reached,
     `${crewKey} ${ordersKey} ${sourcesKey}`,
   );
@@ -658,9 +658,9 @@ async function child(url, fixtures) {
   await add(page, [file(corrupt.id)]);
   await page.getByText("4 kopieret ind i denne browser").waitFor({ timeout: 15_000 });
   check("a corrupt file is counted as one that couldn't be used", (await text(page)).includes("1 fil kunne ikke bruges"));
-  await page.getByRole("button", { name: "Kilder" }).first().click();
-  // The page before stays until Kilder is ready, and it says this too (Indstillinger → Budgetark): Kilder's own heading first.
-  await page.getByRole("heading", { name: "Kilder", level: 1 }).waitFor({ timeout: 15_000 });
+  await page.getByRole("button", { name: "Datakilder" }).first().click();
+  // The page before stays until Datakilder is ready, and it says this too (Indstillinger → Budgetark): Datakilder's own heading first.
+  await page.getByRole("heading", { name: "Datakilder", level: 1 }).waitFor({ timeout: 15_000 });
   await page.getByText("Filer, der ikke kunne bruges").waitFor({ timeout: 15_000 });
   const sources = await text(page);
   check(
@@ -1931,7 +1931,7 @@ async function child(url, fixtures) {
       );
       check("and the Cache API holds nothing", kept.caches.length === 0, JSON.stringify(kept.caches));
       // A pairings file that can't be read (torn, as a crash in a write would leave it, whichever way this browser keeps it):
-      // Kilder says so in the web build's words, and starting over keeps the file's bytes beside it and pairs by number again.
+      // Datakilder says so in the web build's words, and starting over keeps the file's bytes beside it and pairs by number again.
       const tornPairings = await plainPage(`
         const dir = await (await (await navigator.storage.getDirectory()).getDirectoryHandle("${org}")).getDirectoryHandle("u1");
         out.written = [];
@@ -1949,7 +1949,7 @@ async function child(url, fixtures) {
       );
       await settle();
       await page.reload();
-      await page.getByRole("button", { name: "Kilder" }).first().click();
+      await page.getByRole("button", { name: "Datakilder" }).first().click();
       const offered = await page
         .getByRole("button", { name: "Start parringerne forfra" })
         .first()
@@ -2184,7 +2184,7 @@ async function child(url, fixtures) {
     });
     const toConnect = async () => {
       await page.getByRole("button", { name: "Indstillinger" }).first().click();
-      await page.getByRole("button", { name: "Omnie Connect" }).first().click();
+      await page.getByRole("button", { name: "e-conomic", exact: true }).first().click();
     };
     const shows = (words) =>
       page
@@ -2475,9 +2475,9 @@ async function child(url, fixtures) {
   const copiesBefore = await copiesOf();
   await settle();
   await page.reload();
-  await page.getByRole("button", { name: "Kilder" }).first().click();
-  // The page before stays until Kilder is ready, and it says this too (Indstillinger → Budgetark): Kilder's own heading first.
-  await page.getByRole("heading", { name: "Kilder", level: 1 }).waitFor({ timeout: 15_000 });
+  await page.getByRole("button", { name: "Datakilder" }).first().click();
+  // The page before stays until Datakilder is ready, and it says this too (Indstillinger → Budgetark): Datakilder's own heading first.
+  await page.getByRole("heading", { name: "Datakilder", level: 1 }).waitFor({ timeout: 15_000 });
   await page.getByText("Filer, der ikke kunne bruges").waitFor({ timeout: 15_000 });
   check("a settings file that can't be read is reported", (await text(page)).includes("settings.json"));
   await toSettings(page);

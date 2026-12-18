@@ -20,10 +20,10 @@ await pg.getByRole("heading", { name: "Projekter", level: 1 }).waitFor();
 const h1 = () => pg.locator("h1").first().innerText();
 for (const [key, title] of [
   ["Meta+2", "Tidslinje"],
-  ["Meta+3", "Til rettelse"],
+  ["Meta+3", "Fejl i Budgetark"],
   ["Meta+4", "Bemanding"],
   ["Meta+5", "Tillæg"],
-  ["Meta+6", "Kilder"],
+  ["Meta+6", "Datakilder"],
   ["Meta+Comma", "Indstillinger"],
   ["Meta+1", "Projekter"],
 ]) {
@@ -63,11 +63,11 @@ await pg.waitForTimeout(150);
 check("⌘F elsewhere opens Gå til", await pg.getByRole("dialog").isVisible());
 // From Gå til, ⌘3 goes there and closes it.
 await pg.keyboard.press("Meta+3");
-await pg.getByRole("heading", { name: "Til rettelse", level: 1 }).waitFor();
+await pg.getByRole("heading", { name: "Fejl i Budgetark", level: 1 }).waitFor();
 await pg.waitForTimeout(150);
 check(
   "a place's shortcut from Gå til goes there and closes it",
-  (await h1()) === "Til rettelse" && !(await pg.getByRole("dialog").isVisible()),
+  (await h1()) === "Fejl i Budgetark" && !(await pg.getByRole("dialog").isVisible()),
 );
 // In a field, ⌘1 still goes to the place (a field has no ⌘1 of its own).
 await pg.keyboard.press("Meta+1");
@@ -78,7 +78,7 @@ await pg.getByRole("heading", { name: "Tidslinje", level: 1 }).waitFor();
 await pg.waitForTimeout(150);
 check("from a field too", (await h1()) === "Tidslinje");
 // The review of #42.
-const focused = () => pg.evaluate(() => `${document.activeElement?.tagName}:${document.activeElement?.textContent?.trim().slice(0, 14)}`);
+const focused = () => pg.evaluate(() => `${document.activeElement?.tagName}:${document.activeElement?.textContent?.trim().slice(0, 20)}`);
 await pg.keyboard.press("Meta+1");
 await pg.getByRole("heading", { name: "Projekter", level: 1 }).waitFor();
 await pg.locator(".view-actions input[type=search]").focus();
@@ -86,9 +86,9 @@ await pg.keyboard.press("Meta+2");
 await pg.getByRole("heading", { name: "Tidslinje", level: 1 }).waitFor();
 await pg.waitForTimeout(150);
 check("after a jump the keyboard starts on the page's heading", (await focused()) === "H1:Tidslinje", await focused());
-await pressButton(pg.locator(".places").getByRole("button", { name: /Til rettelse/ }));
+await pressButton(pg.locator(".places").getByRole("button", { name: /Fejl i Budgetark/ }));
 await pg.waitForTimeout(150);
-check("a place pressed in the sidebar keeps the focus", (await focused()).startsWith("BUTTON:Til rettelse"), await focused());
+check("a place pressed in the sidebar keeps the focus", (await focused()).startsWith("BUTTON:Fejl i Budgetark"), await focused());
 await pg.keyboard.press("Meta+1");
 await pg.getByRole("heading", { name: "Projekter", level: 1 }).waitFor();
 await pg.keyboard.press("Meta+k");

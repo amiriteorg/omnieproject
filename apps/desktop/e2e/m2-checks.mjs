@@ -1,5 +1,5 @@
 // The list and a project's page on the new system (DESK-059) against invented data: a loading state while the list,
-// Fra e-conomic and Bemanding are read; "Se Kilder" on Til rettelse goes to Kilder; Solgt and Faktureret show at 1280px
+// Fra e-conomic and Bemanding are read; "Se Datakilder" on Fejl i Budgetark goes to Datakilder; Solgt and Faktureret show at 1280px
 // and give way in turn at 1024 and 900px; the filter tabs keep to one row at 900px, as Bemanding's week bar does; and
 // the sidebar's hook is clear of the window's edge. Invented data only; nothing is sent anywhere.
 import { launch } from "./browser.mjs";
@@ -113,10 +113,10 @@ async function page({ width = 1280, place = "projects", lang = "da", hold = [], 
   await pg.close();
 }
 
-// "Se Kilder" on Til rettelse.
+// "Se Datakilder" on Fejl i Budgetark.
 for (const [lang, words, heading] of [
-  ["da", "Se Kilder", "Kilder"],
-  ["en", "See Sources", "Sources"],
+  ["da", "Se Datakilder", "Datakilder"],
+  ["en", "See Data sources", "Data sources"],
 ]) {
   const data = structuredClone(p);
   data.files = { read: 6, problems: [{ file: "Gammel kalkule.xlsx", code: "not-a-budgetark" }] };
@@ -239,13 +239,13 @@ for (const lang of ["da", "en"]) {
   await pg.close();
 }
 {
-  // On Til rettelse a project's number sits beside its name, not over it: the old tables' .grid rules no longer reach
+  // On Fejl i Budgetark a project's number sits beside its name, not over it: the old tables' .grid rules no longer reach
   // the shell's Tailwind grid.
   const pg = await page({ place: "toFix" });
   const number = pg.locator(".sheet-title .number").first();
   await number.waitFor();
   const box = await number.evaluate((el) => ({ width: el.getBoundingClientRect().width, needs: el.scrollWidth }));
-  check("Til rettelse's project number has its own room", box.width >= box.needs && box.width > 10, JSON.stringify(box));
+  check("Fejl i Budgetark's project number has its own room", box.width >= box.needs && box.width > 10, JSON.stringify(box));
   await pg.close();
 }
 

@@ -45,8 +45,9 @@ function NavItem({
   icon: IconName;
   label: string;
   current: boolean;
-  keys: string;
-  title: string;
+  /** The place's shortcut and its hint; a place without one (Brugere) has neither. */
+  keys?: string | undefined;
+  title?: string | undefined;
   count?: number | undefined;
   onClick: () => void;
   /** Loads the place ahead of its being opened (views/lazy.ts). */
@@ -181,6 +182,8 @@ export function Sidebar({
   updater,
   drawer = false,
   open = false,
+  people = false,
+  at,
 }: {
   t: DesktopUi;
   lang: Lang;
@@ -197,6 +200,10 @@ export function Sidebar({
   /** A narrow window (lib/compact.ts): the sidebar is a drawer over the page, shown while `open`, out of reach while not. */
   drawer?: boolean;
   open?: boolean;
+  /** An organization administrator on the portal: Brugere is offered, which opens Indstillinger → Brugere. */
+  people?: boolean;
+  /** The section of Indstillinger shown, if it is shown. */
+  at?: Section | undefined;
 }) {
   const org = loaded.data?.organizationName ?? null;
   // Gone somewhere from the menu, the keyboard starts there (the page's heading, or the section's), not back on the
@@ -352,10 +359,19 @@ export function Sidebar({
             onClick={() => go("sources")}
             warm={() => warm("sources")}
           />
+          {people ? (
+            <NavItem
+              icon="people"
+              label={t.app.people}
+              current={place === "settings" && at === "people"}
+              onClick={() => go("settings", "people")}
+              warm={() => warm("settings")}
+            />
+          ) : null}
           <NavItem
             icon="settings"
             label={t.app.settings}
-            current={place === "settings"}
+            current={place === "settings" && !(people && at === "people")}
             keys={SETTINGS_SHORTCUT}
             title={SETTINGS_HINT}
             onClick={() => go("settings")}

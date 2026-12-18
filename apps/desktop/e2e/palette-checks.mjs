@@ -31,10 +31,10 @@ const active = (pg) =>
   });
 {
   const pg = await page();
-  const goto = pg.getByRole("button", { name: /Gå til/ });
+  const goto = pg.getByRole("button", { name: /Søg eller gå til/ });
   check(
     "the sidebar offers it, with its shortcut",
-    (await goto.innerText()).replace(/\s+/g, " ").trim() === "Gå til… ⌘K" &&
+    (await goto.innerText()).replace(/\s+/g, " ").trim() === "Søg eller gå til… ⌘K" &&
       (await goto.getAttribute("aria-label")) === null &&
       (await goto.getAttribute("aria-keyshortcuts")) === "Meta+K",
     await goto.innerText(),
@@ -101,11 +101,11 @@ const active = (pg) =>
   );
   // A place by name.
   await pg.keyboard.press("Meta+k");
-  await pg.keyboard.type("til ret");
+  await pg.keyboard.type("fejl i budget");
   const place = await options(pg);
   await pg.keyboard.press("Enter");
-  await pg.getByRole("heading", { name: "Til rettelse", level: 1 }).waitFor();
-  check("a place by its name", place.length === 1 && place[0].startsWith("Til rettelse"), place.join(" / ").replaceAll("\n", " "));
+  await pg.getByRole("heading", { name: "Fejl i Budgetark", level: 1 }).waitFor();
+  check("a place by its name", place.length === 1 && place[0].startsWith("Fejl i Budgetark"), place.join(" / ").replaceAll("\n", " "));
   // Nothing fits.
   await pg.keyboard.press("Meta+k");
   await pg.keyboard.type("zzz");
@@ -123,7 +123,7 @@ const active = (pg) =>
   await pg.keyboard.press("Escape");
   check("Escape closes it", !(await dialog(pg).isVisible()));
   // Opened from its button: Escape gives the focus back to it; a press outside closes it; ⌘K again closes it.
-  await pressButton(pg.getByRole("button", { name: /Gå til/ }));
+  await pressButton(pg.getByRole("button", { name: /Søg eller gå til/ }));
   await dialog(pg).waitFor();
   await pg.keyboard.press("Escape");
   check("the focus goes back where it was", (await pg.evaluate(() => document.activeElement?.className)) === "goto");
