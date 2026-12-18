@@ -154,6 +154,94 @@ export async function createInvitation(ctx: Ctx, orgId: string): Promise<Respons
     : json({ link: linkFor(ctx, token), email, role: body.role, expiresAt }, 201);
 }
 
+// ------------------------------------------------------------------------------------------------ open invitations
+
+/** An invitation that can still be used: not used, withdrawn or expired, and for an address that isn't a member here yet. */
+const OPEN_INVITE = `i.purpose = 'invite' AND i.used_at IS NULL AND i.voided_at IS NULL AND i.expires_at > ?2
+  AND NOT EXISTS (SELECT 1 FROM memberships m JOIN users u ON u.id = m.user_id WHERE m.org_id = i.org_id AND u.email = i.email)`;
+
+/** GET /api/organizations/:org/invitations: the invitations nobody has used yet, for the organization's administrators. Never a link: only
+ * its hash is stored. */
+export async function listInvitations(ctx: Ctx, orgId: string): Promise<Response> {
+  const denied = await requireAdmin(ctx, orgId);
+  if (denied) return denied;
+  const { results } = await ctx.env.DB.prepare(
+    `SELECT i.id, i.email, i.role, i.created_at, i.expires_at FROM invitations i WHERE i.org_id = ?1 AND ${OPEN_INVITE}
+      ORDER BY i.created_at DESC LIMIT 200`,
+  )
+    .bind(orgId, ctx.deps.now())
+    .all<{ id: string; email: string; role: Role; created_at: number; expires_at: number }>();
+  return json({
+    invitations: results.map((r) => ({
+      id: r.id,
+      email: r.email,
+      role: r.role,
+      invitedAt: new Date(r.created_at).toISOString(),
+      expiresAt: new Date(r.expires_at).toISOString(),
+    })),
+  });
+}
+
+/** DELETE /api/organizations/:org/invitations/:id: an administrator withdraws an open invitation; its link stops working at once. The same
+ * 404 for one that doesn't exist, is another organization's, or can't be used any more. */
+export async function withdrawInvitation(ctx: Ctx, orgId: string, id: string): Promise<Response> {
+  const denied = await requireAdmin(ctx, orgId);
+  if (denied) return denied;
+  const now = ctx.deps.now();
+  const done = await ctx.env.DB.prepare(`UPDATE invitations AS i SET voided_at = ?2 WHERE i.id = ?3 AND i.org_id = ?1 AND ${OPEN_INVITE}`)
+    .bind(orgId, now, id)
+    .run();
+  log(ctx.deps, "invitation_withdraw", {
+    user: ctx.session?.userId,
+    org: orgId,
+    result: done.meta.changes === 1 ? "ok" : "refused",
+    ip: ctx.ip,
+  });
+  return done.meta.changes === 1 ? json({ ok: true }) : notFound();
+}
+
+/** POST /api/organizations/:org/invitations/:id/resend: a new link for an open invitation, mailed to its address, valid 72 hours from now.
+ * The old link stops working. Like inviting, it needs a recent sign-in and counts towards the organization's daily quota. */
+export async function resendInvitation(ctx: Ctx, orgId: string, id: string): Promise<Response> {
+  const denied = await requireAdmin(ctx, orgId, true);
+  if (denied) return denied;
+  const { env, deps, session } = ctx;
+  const via = deliveryOr503(ctx, orgId, "invitation_resend");
+  if (via instanceof Response) return via;
+  const now = deps.now();
+  const row = await env.DB.prepare(`SELECT i.email, i.role FROM invitations i WHERE i.id = ?3 AND i.org_id = ?1 AND ${OPEN_INVITE}`)
+    .bind(orgId, now, id)
+    .first<{ email: string; role: Role }>();
+  if (!row) return notFound();
+  const limited = await inviteQuota(ctx, orgId);
+  if (limited) return limited;
+  const token = randomToken(32);
+  const expiresAt = now + LIMITS.invitationMs;
+  const swapped = await env.DB.prepare(
+    `UPDATE invitations AS i SET token_hash = ?4, expires_at = ?5 WHERE i.id = ?3 AND i.org_id = ?1 AND ${OPEN_INVITE}`,
+  )
+    .bind(orgId, now, id, await sha256Hex(token), expiresAt)
+    .run();
+  if (swapped.meta.changes !== 1) return notFound();
+  if (via === "email") {
+    const mail = invitationMail({
+      organization: orgName(ctx, orgId),
+      inviter: session?.displayName ?? null,
+      role: row.role,
+      link: linkFor(ctx, token),
+    });
+    if (!(await send(env, row.email, mail))) {
+      // The new link reached nobody, and the old one is gone: the invitation stays listed, to be sent again.
+      log(deps, "invitation_resend", { user: session?.userId, org: orgId, result: "failed", ip: ctx.ip });
+      return json({ error: "email_failed" }, 502);
+    }
+  }
+  log(deps, "invitation_resend", { user: session?.userId, org: orgId, result: "ok", ip: ctx.ip });
+  return via === "email"
+    ? json({ sent: true, email: row.email, role: row.role, expiresAt }, 201)
+    : json({ link: linkFor(ctx, token), email: row.email, role: row.role, expiresAt }, 201);
+}
+
 /** POST /api/organizations/:org/recovery {email}: an administrator starts the recovery of a member. The link is mailed to a member's address;
  * for an address that is not a member nothing is sent, and the answer is the same, so it doesn't tell whether the address exists. A local
  * portal without mail answers with the link in either case (for a non-member, one that will never work). */

@@ -1,4 +1,4 @@
-import { type DesktopUi, fill } from "@omnie/localization";
+import { type DesktopUi, fill, type Lang } from "@omnie/localization";
 import { type FormEvent, useCallback, useEffect, useId, useRef, useState } from "react";
 import { Button } from "../components/ui/button.tsx";
 import { Input } from "../components/ui/input.tsx";
@@ -7,14 +7,18 @@ import {
   invite,
   type Member,
   members,
+  type PendingInvitation,
   type PortalRole,
   type PortalSession,
+  pendingInvitations,
   portalSession,
   ROLES,
   recover,
   removeMember,
+  resendInvitation,
   type Sent,
   signOut,
+  withdrawInvitation,
 } from "../lib/web/portal.ts";
 
 // The organization's people (ADR-0009 W7), for Indstillinger → Brugere in the web build the portal serves: inviting by email, the members, a
@@ -31,9 +35,10 @@ interface Said {
   readonly link?: string;
 }
 
-export function PortalPeople({ t }: { t: DesktopUi }) {
+export function PortalPeople({ t, lang }: { t: DesktopUi; lang: Lang }) {
   const [session, setSession] = useState<PortalSession | null>(null);
   const [list, setList] = useState<Member[]>([]);
+  const [pending, setPending] = useState<PendingInvitation[]>([]);
   const [email, setEmail] = useState("");
   const [role, setRole] = useState<PortalRole>("project-manager");
   const [said, setSaid] = useState<Said | null>(null);
@@ -42,7 +47,7 @@ export function PortalPeople({ t }: { t: DesktopUi }) {
   const alive = useRef(true);
   const round = useRef(0);
   const status = useRef<HTMLParagraphElement>(null);
-  const ids = { email: useId(), role: useId(), members: useId() };
+  const ids = { email: useId(), role: useId(), members: useId(), pending: useId() };
 
   const words = useCallback(
     (code: string) => {
@@ -59,13 +64,16 @@ export function PortalPeople({ t }: { t: DesktopUi }) {
     },
     [words],
   );
-  /** Reads the members again; only the newest read counts. A failed read keeps what was shown, and says so. */
+  /** Reads the members and the open invitations again; only the newest read counts. A failed read keeps what was shown, and says so. */
   const load = useCallback(
     async (s: PortalSession) => {
       const mine = ++round.current;
       try {
-        const found = await members(s.orgId);
-        if (alive.current && mine === round.current) setList(found);
+        const [found, open] = await Promise.all([members(s.orgId), pendingInvitations(s.orgId)]);
+        if (alive.current && mine === round.current) {
+          setList(found);
+          setPending(open);
+        }
       } catch (e) {
         if (alive.current && mine === round.current) failed(e);
       }
@@ -121,6 +129,17 @@ export function PortalPeople({ t }: { t: DesktopUi }) {
   const newPasskey = (m: Member) => {
     if (!window.confirm(fill(t.portal.recoverConfirm, { name: m.name }))) return;
     act(async () => outcome(await recover(session.orgId, m.email), t.portal.recovered, t.portal.recoveredLink, m.email));
+  };
+  const date = (iso: string) =>
+    new Intl.DateTimeFormat(lang === "da" ? "da-DK" : "en-GB", { dateStyle: "medium", timeStyle: "short" }).format(new Date(iso));
+  const again = (p: PendingInvitation) =>
+    act(async () => outcome(await resendInvitation(session.orgId, p.id), t.portal.resent, t.portal.resentLink, p.email));
+  const withdraw = (p: PendingInvitation) => {
+    if (!window.confirm(fill(t.portal.withdrawConfirm, { email: p.email }))) return;
+    act(async () => {
+      await withdrawInvitation(session.orgId, p.id);
+      return { ok: true, text: fill(t.portal.withdrawn, { email: p.email }) };
+    });
   };
   const remove = (m: Member) => {
     if (!window.confirm(fill(t.portal.removeConfirm, { name: m.name, org }))) return;
@@ -187,6 +206,49 @@ export function PortalPeople({ t }: { t: DesktopUi }) {
         >
           {t.portal.signInAgain}
         </Button>
+      ) : null}
+      {pending.length > 0 ? (
+        <>
+          <h4 id={ids.pending} className="m-0 font-medium text-[length:inherit]">
+            {t.portal.pendingTitle}
+          </h4>
+          <ul className="m-0 grid list-none gap-2 p-0" aria-labelledby={ids.pending}>
+            {pending.map((p) => (
+              <li key={p.id} className="pending flex flex-wrap items-center gap-3">
+                <span className="grid min-w-0 flex-1">
+                  <span className="truncate">{p.email}</span>
+                  <span className="truncate text-[12.5px] text-ink-3">
+                    {fill(t.portal.pendingLine, {
+                      role: t.portal.roles[p.role],
+                      invited: date(p.invitedAt),
+                      expires: date(p.expiresAt),
+                    })}
+                  </span>
+                </span>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={busy}
+                  aria-label={fill(t.portal.resendFor, { email: p.email })}
+                  onClick={() => again(p)}
+                >
+                  {t.portal.resend}
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={busy}
+                  aria-label={fill(t.portal.withdrawFor, { email: p.email })}
+                  onClick={() => withdraw(p)}
+                >
+                  {t.portal.withdraw}
+                </Button>
+              </li>
+            ))}
+          </ul>
+        </>
       ) : null}
       {list.length > 0 ? (
         <>

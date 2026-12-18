@@ -6,15 +6,18 @@ import {
   follower,
   invite,
   members,
+  pendingInvitations,
   portalSession,
   recover,
   removeMember,
   removeToken,
+  resendInvitation,
   saveToken,
   signOut,
   startConnecting,
   tokenState,
   waitingRecoveries,
+  withdrawInvitation,
 } from "./portal.ts";
 
 // The web build's page against the portal's own API (W5b, slice 3), with a fake portal: what it asks and how, and each
@@ -355,5 +358,48 @@ describe("people (W7)", () => {
     await expect(invite("x", "pia@example.test", "finance", p.fetch, ORIGIN)).rejects.toBe("invalid-request");
     await expect(removeMember(ORG, "../../x", p.fetch)).rejects.toBe("invalid-request");
     expect(p.asked).toHaveLength(0);
+  });
+});
+
+describe("open invitations (W7)", () => {
+  const ORIGIN = "https://portal.test";
+  const ID = "66666666-6666-4666-8666-666666666666";
+  const open = {
+    id: ID,
+    email: "pia@example.test",
+    role: "finance",
+    invitedAt: "2026-12-18T10:00:00.000Z",
+    expiresAt: "2026-12-21T10:00:00.000Z",
+  };
+
+  it("lists those the portal gives, and leaves out anything that isn't one", async () => {
+    const p = portal(() =>
+      json({ invitations: [open, { ...open, id: "../x" }, { ...open, role: "owner" }, { ...open, expiresAt: "soon" }, null] }),
+    );
+    expect(await pendingInvitations(ORG, p.fetch)).toEqual([open]);
+    expect(p.asked[0]?.url).toBe(`/api/organizations/${ORG}/invitations`);
+  });
+
+  it("withdraws one by DELETE, and says one that has gone as that", async () => {
+    const d = portal(() => json({ ok: true }));
+    await withdrawInvitation(ORG, ID, d.fetch);
+    expect(d.asked[0]?.url).toBe(`/api/organizations/${ORG}/invitations/${ID}`);
+    expect(d.asked[0]?.init.method).toBe("DELETE");
+    await expect(withdrawInvitation(ORG, ID, portal(() => json({ error: "not_found" }, 404)).fetch)).rejects.toBe("invitation-gone");
+    await expect(withdrawInvitation(ORG, "../x", d.fetch)).rejects.toBe("invalid-request");
+  });
+
+  it("sends one again by POST, says it was mailed, and says the portal's refusals in words", async () => {
+    const r = portal(() => json({ sent: true, email: "pia@example.test", role: "finance", expiresAt: 1 }, 201));
+    expect(await resendInvitation(ORG, ID, r.fetch, ORIGIN)).toEqual({ mailed: true });
+    expect(r.asked[0]?.url).toBe(`/api/organizations/${ORG}/invitations/${ID}/resend`);
+    expect(r.asked[0]?.init.method).toBe("POST");
+    for (const [status, error, code] of [
+      [404, "not_found", "invitation-gone"],
+      [403, "reauthentication_required", "reauthentication-required"],
+      [502, "email_failed", "email-failed"],
+    ] as const) {
+      await expect(resendInvitation(ORG, ID, portal(() => json({ error }, status)).fetch, ORIGIN)).rejects.toBe(code);
+    }
   });
 });

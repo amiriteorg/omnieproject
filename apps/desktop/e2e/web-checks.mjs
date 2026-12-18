@@ -2091,6 +2091,18 @@ async function child(url, fixtures) {
     const decisions = [];
     // The organization's people (W7): who was invited, and with what.
     const invitations = [];
+    // The open invitations the portal lists, and which were withdrawn.
+    const pendingId = "77777777-7777-4777-8777-777777777777";
+    let pending = [
+      {
+        id: pendingId,
+        email: "venter@example.test",
+        role: "sales",
+        invitedAt: "2026-12-12T10:00:00.000Z",
+        expiresAt: "2026-12-15T10:00:00.000Z",
+      },
+    ];
+    const withdrawn = [];
     // The refusals this section asks for (401 after signing out, 403, 409) are logged by some browsers as failed loads; those,
     // only from here,
     // are taken off the page's problems at the end.
@@ -2147,6 +2159,14 @@ async function child(url, fixtures) {
             ],
           },
         });
+      }
+      if (path === `/api/organizations/${org}/invitations` && request.method() === "GET") {
+        return route.fulfill({ json: { invitations: pending } });
+      }
+      if (path === `/api/organizations/${org}/invitations/${pendingId}` && request.method() === "DELETE") {
+        withdrawn.push(pendingId);
+        pending = [];
+        return route.fulfill({ json: { ok: true } });
       }
       if (path === `/api/organizations/${org}/invitations` && request.method() === "POST") {
         invitations.push(request.postData());
@@ -2388,6 +2408,29 @@ async function child(url, fixtures) {
         JSON.stringify(JSON.parse(invitations[0] ?? "{}")) === JSON.stringify({ email: "Ny@Example.Test", role: "project-manager" }) &&
         (await page.getByLabel("E-mailadresse").inputValue()) === "",
       `invitations ${JSON.stringify(invitations)}`,
+    );
+    // The open invitations (W7): listed with their role, and one is withdrawn after asking.
+    const listed = await page
+      .getByText("venter@example.test")
+      .first()
+      .waitFor({ timeout: 10_000 })
+      .then(
+        () => true,
+        () => false,
+      );
+    page.once("dialog", (dialog) => dialog.accept());
+    await page.getByRole("button", { name: "Træk invitationen til venter@example.test tilbage" }).click();
+    const gone = await page
+      .getByText("Invitationen til venter@example.test er trukket tilbage.")
+      .waitFor({ timeout: 10_000 })
+      .then(
+        () => true,
+        () => false,
+      );
+    check(
+      "an administrator sees the open invitations, and withdrawing one asks first, then takes it off the list",
+      listed && gone && withdrawn.length === 1 && (await page.locator(".portal-people .pending").count()) === 0,
+      `listed ${listed}, gone ${gone}, withdrawn ${withdrawn.length}`,
     );
     const readsBeforeLeaving = consentReads;
     await toList(page);
