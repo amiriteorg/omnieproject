@@ -153,6 +153,8 @@ async function page(portfolio = p) {
     [p, settings, ai],
   );
   await pg.goto(process.argv[2]);
+  // Below 900px the places are in a drawer, opened from the top bar's menu button (components/shell/topbar.tsx).
+  await pg.getByRole("button", { name: "Åbn menuen" }).click();
   await pg.locator(".places").getByRole("button", { name: "Tidslinje" }).click();
   await pg.getByRole("heading", { name: "Tidslinje", level: 1 }).waitFor();
   await pg.locator(".tl-rows").waitFor();

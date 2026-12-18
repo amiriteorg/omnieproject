@@ -7,12 +7,14 @@ const chunkOf = (name) => new RegExp(`(/src/views/${name}\\.tsx|/assets/${name}-
 const STAMP = "omnie.preload-reloaded";
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-/** A page that counts its own loads (main-frame navigations) and the requests it refused for `chunk`. */
+/** A page that counts its own loads (each document loaded) and the requests it refused for `chunk`. */
 async function refusing(context, chunk, { stamped }) {
   const pg = await context.newPage();
   const state = { loads: 0, refused: 0, errors: [] };
-  pg.on("framenavigated", (f) => {
-    if (f === pg.mainFrame()) state.loads += 1;
+  // A document loaded, not a navigation within it: Back and Forward (lib/view-history.ts) push and replace history entries,
+  // which Playwright reports as the main frame navigating too.
+  pg.on("domcontentloaded", () => {
+    state.loads += 1;
   });
   pg.on("pageerror", (e) => state.errors.push(String(e)));
   // Always opens on Projekter, whatever place the context's earlier pages left remembered (a remembered place whose file is
