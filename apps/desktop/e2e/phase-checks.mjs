@@ -273,15 +273,19 @@ async function choose(pg, trigger, name) {
     .locator("fieldset.tabs")
     .getByRole("button", { name: /^Alle projekter/ })
     .click();
-  // A search that leaves none in the phase: the search's own line.
+  // A search that leaves none in the phase: said as the search finding nothing in the phase, which may be what hides the
+  // match, with the way back to every phase (the QA run of 2026-12-18 found "Intet projekt matcher »Amager«" while 039
+  // Amagerbrogade 140 was only in another phase).
   const search = pg.locator('.view-actions input[type="search"]');
   await search.fill("Amager");
   const said = await text(pg.locator("p.empty"));
   check(
-    "a search that empties the phase's projects says the search found nothing, not that no project is in the phase",
-    said === "Intet projekt matcher »Amager«." && (await pg.locator(".phase-no-match").count()) === 0,
+    "a search that empties the phase's projects says the search found nothing in the phase, not that no project is in it",
+    said === "Intet projekt i den valgte fase matcher »Amager«. Vis alle faser",
     said,
   );
+  await pg.locator("p.empty").getByRole("button", { name: "Vis alle faser" }).click();
+  check("…and Vis alle faser finds it", JSON.stringify(await numbersShown(pg)) === '["039"]', (await numbersShown(pg)).join());
   await search.fill("");
   await pg
     .locator("fieldset.tabs")

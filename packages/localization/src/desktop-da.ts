@@ -1238,6 +1238,7 @@ export const desktopDa: DesktopUi = {
     filterAll: "Alle faser",
     noMatch: "Intet projekt er i fasen »{phase}«.",
     noMatchTab: "Intet projekt under »{tab}« er i den valgte fase.",
+    noMatchSearch: "Intet projekt i den valgte fase matcher »{query}«.",
     noneMatch: "Alle projekter har en fase.",
     showAll: "Vis alle faser",
     notRead: "Faserne kan ikke læses",

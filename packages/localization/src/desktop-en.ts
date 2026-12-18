@@ -1245,6 +1245,7 @@ const EN = {
     filterAll: "All phases",
     noMatch: "No project is in the phase “{phase}”.",
     noMatchTab: "No project under “{tab}” is in the phase chosen.",
+    noMatchSearch: "No project in the phase chosen matches “{query}”.",
     noneMatch: "Every project has a phase.",
     showAll: "Show all phases",
     notRead: "The phases can't be read",

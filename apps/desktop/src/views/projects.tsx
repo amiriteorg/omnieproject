@@ -682,6 +682,15 @@ export function ProjectsView({
                   {t.phases.showAll}
                 </button>
               </p>
+            ) : shown.length === 0 && query.trim() !== "" && phaseFilter !== "all" ? (
+              // The search and the phase together leave none: said, with the way back to every phase, since the phase may be
+              // what hides the match (the QA run of 2026-12-18).
+              <p className={cn(EMPTY, "phase-no-match")}>
+                {fill(t.phases.noMatchSearch, { query })}{" "}
+                <button type="button" className={LINK} onClick={() => choosePhase("all")}>
+                  {t.phases.showAll}
+                </button>
+              </p>
             ) : shown.length === 0 && query.trim() !== "" ? (
               // The search emptied it: the search's own line.
               <p className={EMPTY}>{fill(t.list.noMatch, { query })}</p>
