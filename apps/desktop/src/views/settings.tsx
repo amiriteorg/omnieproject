@@ -255,7 +255,8 @@ export function SettingsView({
 
   return (
     <section className="view settings-view">
-      <PageHead title={t.app.settings} summary={t.settings.summary} />
+      {/* Without AI (the web builds), the page doesn't promise a section it hasn't (the QA run of 2026-12-18). */}
+      <PageHead title={t.app.settings} summary={capabilities.ai ? t.settings.summary : t.settings.summaryNoAi} />
       {error ? (
         <p className="banner critical" role="alert">
           {errorText(t, error)}
@@ -517,7 +518,9 @@ export function SettingsView({
                 {settings ? <span className="break-all font-mono text-[12.5px] text-ink-2">{settings.connectDir}</span> : t.app.reading}
                 <p className="mt-1 mb-0 text-[12.5px] text-ink-3">{t.settings.connectFolderHint}</p>
               </Fact>
-              <Fact label={t.settings.appData}>{t.settings.appDataValue}</Fact>
+              <Fact label={t.settings.appData}>
+                {capabilities.demo ? t.settings.appDataValueDemo : capabilities.ai ? t.settings.appDataValue : t.settings.appDataValueNoAi}
+              </Fact>
               <Fact label={t.settings.crewPlan}>{t.settings.crewPlanValue}</Fact>
               <Fact label={t.settings.economicData}>{t.settings.economicDataValue}</Fact>
             </dl>

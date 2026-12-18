@@ -585,6 +585,7 @@ const EN = {
   },
   settings: {
     summary: "How Omnie is set up on this computer: its language and look, Omnie Connect, the Budgetark folder and AI.",
+    summaryNoAi: "How Omnie is set up: its language and look, Omnie Connect and the Budgetarks.",
     sections: "Sections",
     general: "General",
     generalIntro: "How the app looks and speaks. Remembered on this computer.",
@@ -611,6 +612,8 @@ const EN = {
     appData: "This app's own settings",
     appDataValue:
       "The Budgetark folder, the AI providers and consents, and the crew plan are kept in the app's settings on this computer. AI keys are in the system keychain.",
+    appDataValueNoAi: "The Budgetarks, your changes and the crew plan are kept in the browser on this computer.",
+    appDataValueDemo: "Nothing is kept: what you change in the example lasts only while the page is open.",
     crewPlan: "Crew plan",
     crewPlanValue: "Stays on this computer: never sent to e-conomic, Omnie Connect or an AI.",
     economicData: "Figures from e-conomic",

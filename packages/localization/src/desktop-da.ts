@@ -583,6 +583,7 @@ export const desktopDa: DesktopUi = {
   },
   settings: {
     summary: "Sådan er Omnie sat op på denne computer: sprog og udseende, Omnie Connect, Budgetark-mappen og AI.",
+    summaryNoAi: "Sådan er Omnie sat op: sprog og udseende, Omnie Connect og Budgetarkene.",
     sections: "Afsnit",
     general: "Generelt",
     generalIntro: "Hvordan appen ser ud og taler. Huskes på denne computer.",
@@ -609,6 +610,8 @@ export const desktopDa: DesktopUi = {
     appData: "Appens egne indstillinger",
     appDataValue:
       "Budgetark-mappen, AI-udbyderne og samtykkerne og bemandingsplanen gemmes i appens indstillinger på denne computer. AI-nøgler ligger i systemets nøglering.",
+    appDataValueNoAi: "Budgetarkene, dine ændringer og bemandingsplanen gemmes i browseren på denne computer.",
+    appDataValueDemo: "Intet gemmes: det, du ændrer i eksemplet, holdes kun, så længe siden er åben.",
     crewPlan: "Bemandingsplan",
     crewPlanValue: "Bliver på denne computer: sendes aldrig til e-conomic, Omnie Connect eller en AI.",
     economicData: "Tal fra e-conomic",
