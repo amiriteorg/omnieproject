@@ -364,7 +364,18 @@ W3 (`apps/portal`) is built and runs locally with Wrangler and D1 in local mode;
      administrator of each other organization has consented, and one refusal voids it. The web build lists what waits for them under
      Indstillinger → Generelt.
    - **Still open:** the owner's sign-off on its lockout policy (one refusing or silent organization keeps the recovery from completing
-     everywhere), and telling those administrators by email that a recovery waits (with blocker 1's email).
+     everywhere). Telling those administrators by email that a recovery waits was built with blocker 1's email.
+
+### W7 status
+
+On 2026-12-18 the owner asked for the portal to go live so that people can be given access by an email invitation, and approved the
+deploy. Asked, the owner chose:
+- **Email:** Cloudflare Email Sending (a `send_email` binding) from noreply@omnie.dk, so that no processor is added beyond Cloudflare
+  (COMP-001). Blockers 1 and 2 are done: links go only by email, never in the API response, and a completed recovery tells the person's
+  address. Without mail, a deployed portal makes no link at all.
+- **The first organization** is the one already in Connect, with the same ID. The owner is its first administrator, and invites the rest
+  from the web app (Indstillinger → Generelt → Brugere).
+- **Microsoft sign-in (W4)** stays off until the owner's app registration exists; passkeys only until then.
 
 ### W6 status
 
