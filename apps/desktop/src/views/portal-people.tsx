@@ -1,0 +1,241 @@
+import { type DesktopUi, fill } from "@omnie/localization";
+import { type FormEvent, useCallback, useEffect, useId, useRef, useState } from "react";
+import { Button } from "../components/ui/button.tsx";
+import { Input } from "../components/ui/input.tsx";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../components/ui/select.tsx";
+import {
+  invite,
+  type Member,
+  members,
+  type PortalRole,
+  type PortalSession,
+  portalSession,
+  ROLES,
+  recover,
+  removeMember,
+  type Sent,
+  signOut,
+} from "../lib/web/portal.ts";
+
+// The organization's people (ADR-0009 W7), for Indstillinger in the web build the portal serves: inviting by email, the members, a
+// new passkey for one who lost theirs, and removing one. Shown only to an organization administrator. The portal checks the role,
+// a recent sign-in (inviting and recovering need one in the last five minutes) and everything else again on every request, and
+// mails the links itself: the page never sees one, unless the portal is a local one without mail.
+
+const SIGN_IN: ReadonlySet<string> = new Set(["reauthentication-required", "signed-out"]);
+
+interface Said {
+  readonly ok: boolean;
+  readonly text: string;
+  /** A link to pass on by hand, on a local portal without mail. */
+  readonly link?: string;
+}
+
+export function PortalPeople({ t }: { t: DesktopUi }) {
+  const [session, setSession] = useState<PortalSession | null>(null);
+  const [list, setList] = useState<Member[]>([]);
+  const [email, setEmail] = useState("");
+  const [role, setRole] = useState<PortalRole>("project-manager");
+  const [said, setSaid] = useState<Said | null>(null);
+  const [signInAgain, setSignInAgain] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const alive = useRef(true);
+  const round = useRef(0);
+  const status = useRef<HTMLParagraphElement>(null);
+  const ids = { email: useId(), role: useId(), title: useId(), members: useId() };
+
+  const words = useCallback(
+    (code: string) => {
+      const known: Readonly<Record<string, string>> = t.portal.errors;
+      return Object.hasOwn(known, code) ? (known[code] ?? t.portal.errors.unexpected) : t.portal.errors.unexpected;
+    },
+    [t],
+  );
+  const failed = useCallback(
+    (e: unknown) => {
+      const code = typeof e === "string" ? e : "unexpected";
+      setSignInAgain(SIGN_IN.has(code));
+      setSaid({ ok: false, text: words(code) });
+    },
+    [words],
+  );
+  /** Reads the members again; only the newest read counts. A failed read keeps what was shown, and says so. */
+  const load = useCallback(
+    async (s: PortalSession) => {
+      const mine = ++round.current;
+      try {
+        const found = await members(s.orgId);
+        if (alive.current && mine === round.current) setList(found);
+      } catch (e) {
+        if (alive.current && mine === round.current) failed(e);
+      }
+    },
+    [failed],
+  );
+
+  useEffect(() => {
+    alive.current = true;
+    void portalSession().then((s) => {
+      if (!alive.current || !s || s.role !== "organization-admin") return;
+      setSession(s);
+      void load(s);
+    });
+    return () => {
+      alive.current = false;
+    };
+  }, [load]);
+
+  if (!session) return null;
+  const org = session.orgName;
+  const me = session.userId;
+
+  /** Runs one action: busy while it runs, its outcome in the status line (which takes the focus), and the list read again. */
+  const act = (run: () => Promise<Said>) => {
+    setBusy(true);
+    setSaid(null);
+    setSignInAgain(false);
+    void run()
+      .then((s) => {
+        if (alive.current) setSaid(s);
+      }, failed)
+      .finally(() => {
+        if (!alive.current) return;
+        setBusy(false);
+        status.current?.focus();
+        void load(session);
+      });
+  };
+  const outcome = (sent: Sent, mailed: string, byHand: string, to: string): Said =>
+    sent.mailed ? { ok: true, text: fill(mailed, { email: to }) } : { ok: true, text: fill(byHand, { email: to }), link: sent.link };
+
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    const to = email.trim();
+    if (to === "") return;
+    act(async () => {
+      const sent = await invite(session.orgId, to, role);
+      setEmail("");
+      return outcome(sent, t.portal.invited, t.portal.invitedLink, to.toLowerCase());
+    });
+  };
+  const newPasskey = (m: Member) => {
+    if (!window.confirm(fill(t.portal.recoverConfirm, { name: m.name }))) return;
+    act(async () => outcome(await recover(session.orgId, m.email), t.portal.recovered, t.portal.recoveredLink, m.email));
+  };
+  const remove = (m: Member) => {
+    if (!window.confirm(fill(t.portal.removeConfirm, { name: m.name, org }))) return;
+    act(async () => {
+      await removeMember(session.orgId, m.id);
+      return { ok: true, text: fill(t.portal.removed, { name: m.name, org }) };
+    });
+  };
+
+  return (
+    <section className="portal-people grid gap-3 border-border border-t pt-4" aria-labelledby={ids.title}>
+      <h3 id={ids.title} className="m-0 font-medium text-[length:inherit]">
+        {t.portal.peopleTitle}
+      </h3>
+      <p className="m-0 text-[12.5px] text-ink-3">{fill(t.portal.peopleLead, { org })}</p>
+      <form className="flex flex-wrap items-end gap-2" onSubmit={submit}>
+        <label className="grid min-w-[14rem] flex-1 gap-1 text-[12.5px]" htmlFor={ids.email}>
+          {t.portal.inviteEmail}
+          <Input
+            id={ids.email}
+            type="email"
+            autoComplete="off"
+            spellCheck={false}
+            required
+            maxLength={320}
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+          />
+        </label>
+        <div className="grid gap-1 text-[12.5px]">
+          <label htmlFor={ids.role}>{t.portal.inviteRole}</label>
+          <Select value={role} onValueChange={(v) => setRole(v as PortalRole)}>
+            <SelectTrigger id={ids.role} className="min-w-[12rem]">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {ROLES.map((r) => (
+                <SelectItem key={r} value={r}>
+                  {t.portal.roles[r]}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+        <Button type="submit" disabled={busy}>
+          {t.portal.inviteSend}
+        </Button>
+      </form>
+      <p className="m-0 text-[12.5px] text-ink-3">{t.portal.rolesHint}</p>
+      {/* Always there, so a screen reader hears what is put in it. */}
+      <p ref={status} tabIndex={-1} className={said ? `banner m-0 ${said.ok ? "ok" : "warning"}` : "m-0"} role="status">
+        {said?.text ?? ""}
+      </p>
+      {said?.link ? <Input readOnly aria-label={t.portal.inviteEmail} value={said.link} onFocus={(e) => e.currentTarget.select()} /> : null}
+      {signInAgain ? (
+        <Button
+          type="button"
+          variant="outline"
+          className="justify-self-start"
+          onClick={() => {
+            // Signed out, the portal shows its sign-in page, which asks for the passkey again.
+            void signOut()
+              .catch(() => undefined)
+              .then(() => window.location.assign("/"));
+          }}
+        >
+          {t.portal.signInAgain}
+        </Button>
+      ) : null}
+      {list.length > 0 ? (
+        <>
+          <h4 id={ids.members} className="m-0 font-medium text-[length:inherit]">
+            {t.portal.membersTitle}
+          </h4>
+          <ul className="m-0 grid list-none gap-2 p-0" aria-labelledby={ids.members}>
+            {list.map((m) => (
+              <li key={m.id} className="member flex flex-wrap items-center gap-3">
+                <span className="grid min-w-0 flex-1">
+                  <span className="truncate">
+                    {m.name}
+                    {m.id === me ? ` (${t.portal.memberYou})` : ""}
+                  </span>
+                  <span className="truncate text-[12.5px] text-ink-3">
+                    {m.email} · {m.suspended ? fill(t.portal.memberSuspended, { role: t.portal.roles[m.role] }) : t.portal.roles[m.role]}
+                  </span>
+                </span>
+                {m.id === me ? null : (
+                  <>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      disabled={busy}
+                      aria-label={fill(t.portal.recoverFor, { name: m.name })}
+                      onClick={() => newPasskey(m)}
+                    >
+                      {t.portal.recover}
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      disabled={busy}
+                      aria-label={fill(t.portal.removeFor, { name: m.name, org })}
+                      onClick={() => remove(m)}
+                    >
+                      {t.portal.remove}
+                    </Button>
+                  </>
+                )}
+              </li>
+            ))}
+          </ul>
+        </>
+      ) : null}
+    </section>
+  );
+}

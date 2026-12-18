@@ -24,6 +24,10 @@ export interface Env {
    * previous one, which only decrypts. */
   MS_TOKEN_KEY?: string;
   MS_TOKEN_KEY_PREVIOUS?: string;
+  /** Cloudflare Email Sending (W7, src/mail.ts): the `send_email` binding and the address the mails come from. Bound in production only;
+   * unbound, a local portal hands links to the administrator and any other refuses to make them. */
+  MAIL?: SendEmail;
+  MAIL_FROM?: string;
 }
 
 /** What a test replaces: the clock, and the fetch the pass-through calls Connect with (a fake Connect). The Worker itself passes

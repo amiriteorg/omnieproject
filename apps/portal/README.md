@@ -1,8 +1,8 @@
 # Omnie portal (ADR-0009 W3)
 
 A Cloudflare Worker that serves the built web app (`apps/desktop/dist-web`) only to a signed-in session and owns sign-in.
-It runs locally with Wrangler and D1 in local mode. It is not deployed (W7, with the owner's approval). Microsoft sign-in
-(W4) and the Connect pass-through (W5) come later.
+It runs locally with Wrangler and D1 in local mode, and in production at https://app.omnie.dk (`--env production`, W7). The owner
+approved going live on 2026-12-18, with invitations by email; each later deploy needs the owner's approval again.
 
 ## Run it
 
@@ -38,8 +38,10 @@ socket), and the e2e makes its own certificate with openssl and tells only its o
   by `scripts/build.ts` into `.assets/_portal/`, with the web app beside it). `scripts/bootstrap.ts`: the first organization.
 - The EU jurisdiction of the production D1 is chosen when it is created (`wrangler d1 create omnie-portal --jurisdiction eu`), a
   deploy-time step this repository does not take.
-- No email is sent yet: an administrator is shown an invitation or recovery link once, to pass on. An email provider is a subprocessor
-  (COMP-001).
+- Email (`src/mail.ts`) goes through Cloudflare Email Sending, a `send_email` binding (MAIL), from noreply@omnie.dk. The owner chose it on
+  2026-12-18 so that no processor is added beyond Cloudflare (COMP-001). With MAIL bound, an invitation or recovery link goes only to its
+  address and never in the API response. A local portal (https://localhost, RP ID localhost) has no MAIL, and the link is the answer, for
+  the administrator to pass on; anywhere else without MAIL, no link is made (503 `email_unavailable`).
 
 ## Sign-in limits, and what a shared address costs
 
@@ -57,17 +59,33 @@ from that /24. IPv4-mapped IPv6 addresses count as their IPv4 /24.
 Inviting, starting a recovery and changing a role need a passkey sign-in in the last five minutes (`reauthentication_required`, which the
 page says as "Log ind igen for at fortsætte").
 
-## Deploy blockers for W7
+## Deploying (W7)
 
-The Worker returns invitation and recovery links in its API response so that an administrator can pass them on. That is only acceptable while
-nothing is deployed. Before W7:
+Each deploy needs the owner's approval. From the repository root:
 
-1. Links go only to their target address, by email (COMP-001), never in the API response.
-2. A recovery tells the person's old address.
+```sh
+rm -rf apps/desktop/dist-web && bun run portal:build                                          # a fresh web build and the sign-in page
+cd apps/portal
+bunx wrangler d1 migrations apply DB --remote --env production                                  # the production D1 (EU jurisdiction)
+bunx wrangler deploy --env production                                                           # app.omnie.dk
+```
+
+Once, at go-live: Email Sending enabled for omnie.dk (`wrangler email sending enable omnie.dk`, which adds its DNS records),
+`CONNECT_TOKEN_KEY` set with `wrangler secret put --env production`, and the first organization made with
+`bun run portal:bootstrap -- --env production --org "…" --org-id <its ID in Connect> --email <first administrator>`, which mails the
+first administrator's invitation. Everyone else is invited from the web app, under Indstillinger → Generelt → Brugere.
+
+## Deploy blockers for W7, and where they stand
+
+1. Links go only to their target address, by email (COMP-001), never in the API response. **Done** (`src/mail.ts`).
+2. A recovery tells the person's address. **Done**: a completed recovery mails the address on the account.
 3. The recovery of an account that has other organizations needs those organizations' consent: it revokes the account's sessions and passkeys
-   in all of them.
+   in all of them. **Built** (W3c), and their administrators are now told by email that a recovery waits. **Still open:** the owner's sign-off
+   on its lockout policy (one refusing or silent organization keeps the recovery from completing everywhere). It matters only for a person
+   in more than one organization.
 
 ## Rollback
 
-Not deployed, so there is nothing to roll back in production. Remove `apps/portal` and its scripts in the root `package.json`; the
-desktop app and the web build don't depend on it.
+Redeploy the previous version (`wrangler rollback --env production`), or withdraw the portal as ADR-0009 says: revoke every session,
+delete the D1's personal data after the retention period, and leave people's browser files to them. The desktop app and the web build
+don't depend on the portal.

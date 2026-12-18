@@ -2089,6 +2089,8 @@ async function child(url, fixtures) {
       },
     ];
     const decisions = [];
+    // The organization's people (W7): who was invited, and with what.
+    const invitations = [];
     // The refusals this section asks for (401 after signing out, 403, 409) are logged by some browsers as failed loads; those,
     // only from here,
     // are taken off the page's problems at the end.
@@ -2129,6 +2131,27 @@ async function child(url, fixtures) {
           portal.stored = false;
           return route.fulfill({ status: 204 });
         }
+      }
+      if (path === `/api/organizations/${org}/members` && request.method() === "GET") {
+        return route.fulfill({
+          json: {
+            members: [
+              { id: "u1", displayName: "Test", email: "test@example.test", role: "organization-admin", suspended: false },
+              {
+                id: "55555555-5555-4555-8555-555555555555",
+                displayName: "Bo Invented",
+                email: "bo@example.test",
+                role: "finance",
+                suspended: false,
+              },
+            ],
+          },
+        });
+      }
+      if (path === `/api/organizations/${org}/invitations` && request.method() === "POST") {
+        invitations.push(request.postData());
+        const body = JSON.parse(request.postData() ?? "{}");
+        return route.fulfill({ status: 201, json: { sent: true, email: body.email, role: body.role, expiresAt: 0 } });
       }
       if (path === `/api/organizations/${org}/recovery-consents` && request.method() === "GET") {
         consentReads += 1;
@@ -2332,6 +2355,39 @@ async function child(url, fixtures) {
         JSON.parse(decisions[0] ?? "{}").decision === "consent" &&
         (await page.getByText("Pia Invented", { exact: false }).count()) === 0,
       `waiting ${waiting}, given ${given}, gone ${gone}, decisions ${JSON.stringify(decisions)}`,
+    );
+    // Inviting by email (W7): the address and role go to the portal in one request, and the page says it was mailed, never a link.
+    const bo = await page
+      .getByText("Bo Invented", { exact: false })
+      .first()
+      .waitFor({ timeout: 10_000 })
+      .then(
+        () => true,
+        () => false,
+      );
+    check(
+      "an administrator sees the organization's members, with a new passkey and removing offered for others but not themselves",
+      bo &&
+        (await page.getByRole("button", { name: "Fjern Bo Invented fra Testorg" }).count()) === 1 &&
+        (await page.getByRole("button", { name: "Fjern Test fra Testorg" }).count()) === 0 &&
+        (await page.getByText("Test (dig)").count()) === 1,
+    );
+    await page.getByLabel("E-mailadresse").fill("Ny@Example.Test");
+    await page.getByRole("button", { name: "Send invitation" }).click();
+    const mailed = await page
+      .getByText("Invitationen er sendt til ny@example.test.", { exact: false })
+      .waitFor({ timeout: 10_000 })
+      .then(
+        () => true,
+        () => false,
+      );
+    check(
+      "inviting sends the address and the chosen role once, says the invitation was mailed, and empties the field",
+      mailed &&
+        invitations.length === 1 &&
+        JSON.stringify(JSON.parse(invitations[0] ?? "{}")) === JSON.stringify({ email: "Ny@Example.Test", role: "project-manager" }) &&
+        (await page.getByLabel("E-mailadresse").inputValue()) === "",
+      `invitations ${JSON.stringify(invitations)}`,
     );
     const readsBeforeLeaving = consentReads;
     await toList(page);
