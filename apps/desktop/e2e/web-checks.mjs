@@ -390,7 +390,8 @@ async function child(url, fixtures) {
   const text = (pg) => pg.locator("main").innerText();
   const toSettings = async (pg) => {
     await pg.getByRole("button", { name: "Indstillinger" }).first().click();
-    await pg.getByRole("button", { name: "Budgetark" }).first().click();
+    // Exact: the sidebar's "Fejl i Budgetark" holds the word too.
+    await pg.getByRole("button", { name: "Budgetark", exact: true }).first().click();
   };
   const toList = (pg) => pg.getByRole("button", { name: "Projekter" }).first().click();
   const add = async (pg, files) => pg.locator('[data-testid="add-files"]').setInputFiles(files);
@@ -1483,10 +1484,15 @@ async function child(url, fixtures) {
       .join(" | "),
   );
   const pageCalls = pageNet.slice(netPage);
+  // The page's own ask of the same /api/session (since W7: whether someone is signed in to the portal, for Brugere and Kom i
+  // gang), a plain fetch GET with nothing sent, once per document; anything else, there included, is still refused.
+  const pageOk = (e) =>
+    ((e.api === "fetch" || e.api === "xhr") && e.method === "GET" && ownStatic(e.url)) ||
+    (e.api === "fetch" && e.method === "GET" && e.url === `${origin}/api/session`);
   check(
-    "no script-made fetch, XHR, beacon, socket or event source from the page during them, across the reload, but plain GETs of this origin's own files",
-    pageCalls.every((e) => (e.api === "fetch" || e.api === "xhr") && e.method === "GET" && ownStatic(e.url)),
-    JSON.stringify(pageCalls.filter((e) => !((e.api === "fetch" || e.api === "xhr") && e.method === "GET" && ownStatic(e.url)))),
+    "no script-made fetch, XHR, beacon, socket or event source from the page during them, across the reload, but plain GETs of this origin's own files and its session",
+    pageCalls.every(pageOk),
+    JSON.stringify(pageCalls.filter((e) => !pageOk(e))),
   );
   check(
     "and that log is alive: the check's own fetch before the reload and the one after it are both in it",
@@ -2222,6 +2228,18 @@ async function child(url, fixtures) {
       "the organization's administrator is told on arrival that a recovery waits for the organization's consent",
       await shows("En gendannelse af et af jeres medlemmer venter på jeres samtykke."),
     );
+    // Kom i gang (W7): the person's Budgetarks are read (from 8e) and a colleague is there, e-conomic isn't connected.
+    await toList(page);
+    const steps = page.locator(".first-steps");
+    check(
+      "Kom i gang greets the administrator with the organization, and ticks off what is there: 2 of 3",
+      (await shows("Kom i gang med Omnie i Testorg")) &&
+        (await shows("2 af 3 er gjort.")) &&
+        (await shows("Der er inviteret flere til Testorg.")) &&
+        (await steps.locator(".step.done").count()) === 2,
+    );
+    await steps.getByRole("button", { name: "Forbind e-conomic" }).click();
+    check("its e-conomic step goes to Indstillinger → e-conomic", await shows("e-conomic er ikke forbundet for Testorg endnu."));
     await toConnect();
     check("and not in Indstillinger, where it is decided", (await page.locator(".consent-notice").count()) === 0);
     check(
@@ -2305,6 +2323,25 @@ async function child(url, fixtures) {
       "a role that isn't the organization's administrator isn't told of a waiting recovery, and nothing asks for them",
       (await page.locator(".consent-notice").count()) === 0 && consentReads === readsAsAdmin,
       `${consentReads - readsAsAdmin} reads`,
+    );
+    check(
+      "for a role that can't connect e-conomic, Kom i gang says who does, with no button for it and no step to invite",
+      (await shows("En administrator i Testorg forbinder e-conomic.")) &&
+        (await steps.getByRole("button", { name: "Forbind e-conomic" }).count()) === 0 &&
+        (await steps.locator(".step").count()) === 2,
+      `${await steps.locator(".step").count()} steps`,
+    );
+    await page.getByRole("button", { name: "Skjul Kom i gang" }).click();
+    const hiddenAtOnce = (await steps.count()) === 0;
+    await settle();
+    await page.reload();
+    await toList(page);
+    await page.locator(".list").first().waitFor({ timeout: 15_000 });
+    await settle();
+    check(
+      "hiding Kom i gang takes it away, and it stays away after a reload",
+      hiddenAtOnce && (await steps.count()) === 0,
+      `at once ${hiddenAtOnce}, after ${await steps.count()}`,
     );
     // Signing out, clearing this person's files in this browser first (W3b, ADR-0009 §3): the portal's sign-out is asked,
     // the page goes to the portal's sign-in, and none of the person's files is left; the plain build's local/local is not
@@ -2393,7 +2430,7 @@ async function child(url, fixtures) {
         (await page.getByText("Test (dig)").count()) === 1,
     );
     await page.getByLabel("E-mailadresse").fill("Ny@Example.Test");
-    await page.getByRole("button", { name: "Send invitation" }).click();
+    await page.getByRole("button", { name: "Send invitation", exact: true }).click();
     const mailed = await page
       .getByText("Invitationen er sendt til ny@example.test.", { exact: false })
       .waitFor({ timeout: 10_000 })

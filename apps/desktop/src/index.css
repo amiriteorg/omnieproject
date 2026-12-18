@@ -30,6 +30,7 @@
 @source "./views/portal-people.tsx";
 @source "./views/ai-settings.tsx";
 @source "./views/projects.tsx";
+@source "./views/first-steps.tsx";
 @source "./views/project.tsx";
 @source "./views/to-fix.tsx";
 @source "./views/change-orders.tsx";
