@@ -19,6 +19,7 @@ import {
   lastWeek,
   MAX_WEEKS,
   mondayOf,
+  namesake,
   newId,
   onProject,
   overlapsFor,
@@ -486,6 +487,7 @@ export function CrewView({ t, lang, loaded, open }: { t: DesktopUi; lang: Lang; 
         <PersonDialog
           t={t}
           person={editing.person}
+          people={plan.people}
           planned={editing.person ? plan.assignments.filter((a) => a.person === editing.person?.id).length : 0}
           saving={saving}
           onClose={() => setEditing(null)}
@@ -701,6 +703,7 @@ function Dialog({
 function PersonDialog({
   t,
   person,
+  people,
   planned,
   saving,
   onClose,
@@ -709,6 +712,7 @@ function PersonDialog({
 }: {
   t: DesktopUi;
   person: CrewPerson | null;
+  people: readonly CrewPerson[];
   planned: number;
   saving: boolean;
   onClose: () => void;
@@ -726,6 +730,7 @@ function PersonDialog({
   }, [asking]);
   const title = person ? t.crew.personEdit : t.crew.personNew;
   const kept = planText(name, 80);
+  const twin = kept ? namesake(people, { id: person?.id ?? "", name: kept, role: planText(role, 60) }) : undefined;
   return (
     <Dialog label={title} busy={saving} onClose={onClose}>
       <form
@@ -761,6 +766,13 @@ function PersonDialog({
             onChange={(e) => setRole(e.target.value)}
           />
         </label>
+        <div role="status">
+          {twin ? (
+            <p className="banner warning crew-twin m-0 text-[13px]">
+              {fill(twin.role ? t.crew.namesakeRole : t.crew.namesake, { name: twin.name, role: twin.role })}
+            </p>
+          ) : null}
+        </div>
         {asking && person ? (
           <div className="crew-ask" role="alert">
             <p className="m-0 mb-2">{fill(t.crew.removePersonAsk, { name: person.name })}</p>
@@ -863,7 +875,8 @@ function AssignDialog({
     matching.find((p) => p.plan !== null) ??
     matching[0];
   const count = Number(weeks);
-  const fine = person !== "" && project !== "" && Number.isInteger(count) && count >= 1 && count <= MAX_WEEKS;
+  const weeksFine = Number.isInteger(count) && count >= 1 && count <= MAX_WEEKS;
+  const fine = person !== "" && project !== "" && weeksFine;
   // Åbn projekt leaves the dialog without saving: once something in it is changed, its name says so.
   const changed =
     before !== null && (person !== before.person || project !== before.project || from !== before.from || count !== before.weeks);
@@ -967,9 +980,17 @@ function AssignDialog({
               value={weeks}
               disabled={saving || asking}
               onChange={(e) => setWeeks(e.target.value)}
+              aria-invalid={!weeksFine}
+              aria-describedby={weeksFine ? undefined : "crew-weeks-problem"}
             />
           </label>
         </div>
+        {/* Gem waits for a whole number of weeks; it says why rather than only greying out (the QA run of 2026-12-18). */}
+        {weeksFine ? null : (
+          <p id="crew-weeks-problem" className="m-0 text-[12.5px] text-bad">
+            {fill(t.crew.weekCountProblem, { max: MAX_WEEKS })}
+          </p>
+        )}
         <div className="min-w-0">
           {error ? (
             <p className="banner critical" role="alert">
