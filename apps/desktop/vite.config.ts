@@ -2,8 +2,33 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
-import { defineConfig } from "vite";
+import { defineConfig, type Plugin } from "vite";
 import { WEB_CSP } from "./web-csp.ts";
+
+// The demo's response headers, for Cloudflare's static assets (wrangler.demo.jsonc reads dist-demo/_headers): the web build's
+// CSP and headers (ADR-0009 decision 7), hashed assets cached for good and everything else never, and no search engine
+// indexing an invented company.
+function demoHeaders(): Plugin {
+  const headers = [
+    "/*",
+    `  Content-Security-Policy: ${WEB_CSP}`,
+    "  Referrer-Policy: no-referrer",
+    "  X-Content-Type-Options: nosniff",
+    "  Strict-Transport-Security: max-age=31536000",
+    "  X-Robots-Tag: noindex",
+    "  Cache-Control: no-store",
+    "/assets/*",
+    "  ! Cache-Control",
+    "  Cache-Control: public, max-age=31536000, immutable",
+    "",
+  ].join("\n");
+  return {
+    name: "omnie-demo-headers",
+    generateBundle() {
+      this.emitFile({ type: "asset", fileName: "_headers", source: headers });
+    },
+  };
+}
 
 // The app's version, as the bundle the release builds says it (tauri.conf.json), for Indstillinger → Om Omnie.
 const tauri = JSON.parse(readFileSync(new URL("./src-tauri/tauri.conf.json", import.meta.url), "utf8")) as { version: string };
@@ -12,15 +37,18 @@ const tauri = JSON.parse(readFileSync(new URL("./src-tauri/tauri.conf.json", imp
 // `bun run tauri dev` starts this dev server on a fixed local port. Tailwind CSS builds the styles of the shadcn/ui
 // components (src/components/ui) at build time; nothing of it loads at run time.
 // `vite build --mode web` builds the web version (ADR-0009): the same app, with `#transport` the web backend instead of
-// Tauri, into dist-web. Any other mode is the desktop app's.
+// Tauri, into dist-web. `vite build --mode demo` builds the demo: the web version answered from an invented company
+// (transport/demo.ts), into dist-demo. Any other mode is the desktop app's.
 export default defineConfig(({ mode }) => {
-  const web = mode === "web";
+  const demo = mode === "demo";
+  const web = mode === "web" || demo;
+  const transport = demo ? "./src/lib/transport/demo.ts" : web ? "./src/lib/transport/web.ts" : "./src/lib/transport/tauri.ts";
   return {
-    plugins: [react(), tailwindcss()],
+    plugins: [react(), tailwindcss(), ...(demo ? [demoHeaders()] : [])],
     resolve: {
       alias: {
         "@": fileURLToPath(new URL("./src", import.meta.url)),
-        "#transport": fileURLToPath(new URL(web ? "./src/lib/transport/web.ts" : "./src/lib/transport/tauri.ts", import.meta.url)),
+        "#transport": fileURLToPath(new URL(transport, import.meta.url)),
         // Only the web build's worker imports it; the desktop build never reaches the worker, so it needs no ./pkg.
         "#omnie-wasm": fileURLToPath(new URL("./src/lib/web/pkg/omnie_wasm.js", import.meta.url)),
       },
@@ -40,7 +68,7 @@ export default defineConfig(({ mode }) => {
         : {}),
     },
     build: {
-      outDir: web ? "dist-web" : "dist",
+      outDir: demo ? "dist-demo" : web ? "dist-web" : "dist",
       emptyOutDir: true,
       sourcemap: false,
       target: "es2023",

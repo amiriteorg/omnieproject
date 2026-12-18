@@ -310,6 +310,12 @@ export function App() {
         {/* The work area: a size container ("work"), its padding 28/32px, 24/22px under 1080px. */}
         <main className="main @container/work min-w-0 max-w-[1480px] px-[32px] pt-[28px] pb-[56px] max-[1080px]:px-[22px] max-[1080px]:pt-[24px] max-[1080px]:pb-[48px]">
           {langFailed ? <LoadFailed t={t} /> : null}
+          {/* The demo build: an invented company, said on every place so no figure is taken for a real one. */}
+          {capabilities.demo ? (
+            <p className="banner note demo-banner" role="note">
+              {t.app.demoBanner}
+            </p>
+          ) : null}
           {loaded.error ? (
             <p className="banner critical" role="alert">
               {withoutTryAgain(errorText(t, loaded.error), t.app.tryAgain)}{" "}

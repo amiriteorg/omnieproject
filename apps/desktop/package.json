@@ -10,6 +10,7 @@
     "tauri": "tauri",
     "e2e": "node e2e/run.mjs",
     "build:web": "bun run --cwd ../.. wasm:web && vite build --mode web",
+    "build:demo": "bun run --cwd ../.. wasm:web && vite build --mode demo",
     "check:web": "node e2e/web-build.mjs",
     "check:web:e2e": "node e2e/web-checks.mjs"
   },
