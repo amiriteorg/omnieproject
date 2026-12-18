@@ -6,6 +6,7 @@ import { KpiStrip, Panel, QuietButton } from "../components/panel.tsx";
 import { Button } from "../components/ui/button.tsx";
 import { BudgetBar, DrawScope, errorText, Kpi, Money, StatusBadge, sourceNote } from "../components.tsx";
 import { Icon } from "../icons.tsx";
+import { numberKey } from "../lib/commitments.ts";
 import { contribution, contributionRatio, originalBudget } from "../lib/contribution.ts";
 import { api, capabilities, type EconomicProject, errorCode, type Figure, type Portfolio, type ProjectRow } from "../lib/ipc.ts";
 import { economicInvoiced } from "../lib/payment-plan.ts";
@@ -109,6 +110,8 @@ function Pairing({ t, row, data, reload }: { t: DesktopUi; row: ProjectRow; data
       setError(errorCode(e));
     }
   };
+  const chosen = data.unpaired.find((u) => `${u.connectionId}\u0000${u.sourceProjectId}` === choice);
+  const otherNumber = chosen !== undefined && numberKey(chosen.number) !== numberKey(plan.number);
   const pair = (connectionId: string, sourceProjectId: string, replaces: string | null) =>
     run(async () => {
       const outcome = await api.pair(plan.number, connectionId, sourceProjectId, replaces);
@@ -152,11 +155,23 @@ function Pairing({ t, row, data, reload }: { t: DesktopUi; row: ProjectRow; data
               ))}
             </select>
           </label>
-          <Button type="submit" className="h-9" disabled={!choice}>
+          <Button
+            type="submit"
+            className="h-9"
+            disabled={!choice}
+            aria-describedby={chosen && otherNumber ? "pair-other-number" : undefined}
+          >
             {t.project.pair}
           </Button>
         </form>
       )}
+      {/* Paired by hand, the numbers needn't match: it is said before the pairing, not refused (the QA run of 2026-12-18
+          found a mismatch accepted silently). */}
+      {!row.economic && chosen && otherNumber ? (
+        <p id="pair-other-number" className="banner warning m-0" role="status">
+          {fill(t.project.otherNumber, { project: plan.number, economic: chosen.number })}
+        </p>
+      ) : null}
       {taken?.holder ? (
         <p className="banner warning m-0" role="status">
           {fill(t.project.taken, { number: taken.holder })}{" "}
@@ -471,7 +486,10 @@ export function ProjectView({
                   <p className="m-0">
                     {fill(t.project.economicCard, { number: row.economic.number, company: row.economic.connectionName })}
                   </p>
-                  <p className="m-0 text-ink-3">{row.economic.byNumber ? t.project.pairedByNumber : t.project.pairedByHand}</p>
+                  {/* A project only in e-conomic isn't paired with anything (the QA run of 2026-12-18 found it said "by hand"). */}
+                  <p className="m-0 text-ink-3">
+                    {!row.plan ? t.project.economicOnly : row.economic.byNumber ? t.project.pairedByNumber : t.project.pairedByHand}
+                  </p>
                   {row.economic.closed ? <p className="m-0 text-ink-3">{t.project.closedInEconomic}</p> : null}
                 </>
               ) : (
