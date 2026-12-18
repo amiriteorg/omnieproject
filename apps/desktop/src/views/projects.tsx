@@ -319,6 +319,8 @@ export function ProjectsView({
   closing,
   editing,
   committing,
+  closeWanted = false,
+  closeShown,
 }: {
   t: DesktopUi;
   lang: Lang;
@@ -338,6 +340,9 @@ export function ProjectsView({
   /** The budget edits and the commitments, which a close reads: it isn't offered while either is still being read. */
   editing: Pick<BudgetEditing, "ready" | "problem">;
   committing: Pick<Committing, "unknown">;
+  /** Afslut måned was chosen in Gå til: its dialog opens here, once it is offered, and `closeShown` says it did. */
+  closeWanted?: boolean;
+  closeShown?: () => void;
 }) {
   const [query, setShownQuery] = useState(() => kept.query);
   const setQuery = (q: string) => {
@@ -378,6 +383,12 @@ export function ProjectsView({
   const closeButton = useRef<HTMLButtonElement>(null);
   const closeOffered = loaded.data !== null && capabilities.editing && closing.ready && canClose(editing, committing.unknown);
   const projects = loaded.data?.projects ?? [];
+  useEffect(() => {
+    if (!closeWanted || !closeOffered) return;
+    setCloseAsked(true);
+    setCloseOpen(true);
+    closeShown?.();
+  }, [closeWanted, closeOffered, closeShown]);
 
   const counts = useMemo(() => {
     const count = (f: Filter) => projects.filter((p) => inFilter(f, p)).length;

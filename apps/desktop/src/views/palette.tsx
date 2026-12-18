@@ -22,6 +22,7 @@ const SHOWN = 50;
 
 type Choice =
   | { readonly kind: "place"; readonly place: PalettePlace; readonly label: string; readonly icon: IconName; readonly key: string }
+  | { readonly kind: "closeMonth"; readonly label: string }
   | { readonly kind: "project"; readonly row: ProjectRow };
 
 export function Palette({
@@ -31,6 +32,7 @@ export function Palette({
   onClose,
   onPlace,
   onProject,
+  onCloseMonth,
 }: {
   t: DesktopUi;
   open: boolean;
@@ -38,6 +40,8 @@ export function Palette({
   onClose: () => void;
   onPlace: (place: PalettePlace) => void;
   onProject: (key: string) => void;
+  /** Afslut måned, where Projekter offers it now; without it, Gå til doesn't (the QA run of 2026-12-18 looked for it here). */
+  onCloseMonth?: (() => void) | undefined;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const field = useRef<HTMLInputElement>(null);
@@ -83,11 +87,12 @@ export function Palette({
     },
     { kind: "place", place: "sources", label: t.app.sources, icon: "sources", key: hint(capabilities.editing ? 6 : 5) },
     { kind: "place", place: "settings", label: t.app.settings, icon: "settings", key: SETTINGS_HINT },
+    ...(onCloseMonth ? [{ kind: "closeMonth", label: t.closes.close } as const] : []),
   ];
   const typed = fold(query).trim().replace(/\s+/g, " ");
   const found = useMemo(() => findProjects(projects, query), [projects, query]);
   const choices: readonly Choice[] = [
-    ...places.filter((c) => c.kind === "place" && fold(c.label).includes(typed)),
+    ...places.filter((c) => c.kind !== "project" && fold(c.label).includes(typed)),
     ...found.slice(0, SHOWN).map((row): Choice => ({ kind: "project", row })),
   ];
   const rest = found.length - Math.min(found.length, SHOWN);
@@ -133,6 +138,7 @@ export function Palette({
     if (!choice) return;
     onClose();
     if (choice.kind === "place") onPlace(choice.place);
+    else if (choice.kind === "closeMonth") onCloseMonth?.();
     else onProject(choice.row.key);
   };
   const keys = (e: KeyboardEvent) => {
@@ -196,7 +202,7 @@ export function Palette({
           // pointer choose, Enter or a click opens. An option can take the focus, but isn't a tab stop.
           // biome-ignore lint/a11y/useKeyWithClickEvents: the field's keys work the list
           <div
-            key={choice.kind === "place" ? choice.place : choice.row.key}
+            key={choice.kind === "place" ? choice.place : choice.kind === "closeMonth" ? "close-month" : choice.row.key}
             id={optionId(i)}
             role="option"
             tabIndex={-1}
@@ -215,6 +221,11 @@ export function Palette({
                 {/* Its shortcut, where "Sted" stood on every place (the UI/UX critique of 2026-12-08): the way there
                     without Gå til next time; the same chip as the sidebar's ⌘K. */}
                 <Kbd className={cn("option-side option-key ml-auto border border-input bg-transparent", QUIET_ON_CHOSEN)}>{choice.key}</Kbd>
+              </>
+            ) : choice.kind === "closeMonth" ? (
+              <>
+                <Icon name="check" size={16} />
+                <span className="option-name min-w-0 truncate">{choice.label}</span>
               </>
             ) : (
               <>

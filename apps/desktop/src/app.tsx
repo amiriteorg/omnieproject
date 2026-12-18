@@ -9,6 +9,7 @@ import { TooltipProvider } from "./components/ui/tooltip.tsx";
 import { useUpdater } from "./components/update.tsx";
 import { errorText, withoutTryAgain } from "./components.tsx";
 import { adjustPortfolio } from "./lib/adjust.ts";
+import { canClose } from "./lib/closes.ts";
 import { commitmentsTotal, moveState, orphanCommitments, withCommitments } from "./lib/commitments.ts";
 import { useCompact } from "./lib/compact.ts";
 import { api, capabilities, errorCode, isRecordFile, onExternalChange, type Portfolio } from "./lib/ipc.ts";
@@ -330,6 +331,10 @@ export function App() {
   const toFix = useMemo(() => sheetsToFix(t, lang, loaded.data?.projects ?? []).length, [t, lang, loaded.data]);
 
   const go = (to: Place, section?: Section) => setView(to === "settings" ? { kind: "settings", section } : { kind: to });
+  // Afslut måned from Gå til: to Projekter, where its dialog opens (views/projects.tsx), offered where the button there is.
+  const [closeWanted, setCloseWanted] = useState(false);
+  const closeOffered =
+    loaded.data !== null && capabilities.editing && closing.ready && !closing.busy && canClose(editing, committing.unknown);
 
   return (
     <TooltipProvider delayDuration={400}>
@@ -540,6 +545,8 @@ export function App() {
                   closing={closing}
                   editing={editing}
                   committing={committing}
+                  closeWanted={closeWanted}
+                  closeShown={() => setCloseWanted(false)}
                 />
               )}
               <Landed shown={shown} />
@@ -554,6 +561,14 @@ export function App() {
           onPlace={(to) => go(to)}
           // A project opened from here belongs to the place it was opened over, as one opened from there does.
           onProject={(key) => setView({ kind: "project", key, from: listPlace })}
+          onCloseMonth={
+            closeOffered
+              ? () => {
+                  setCloseWanted(true);
+                  go("projects");
+                }
+              : undefined
+          }
         />
       </div>
     </TooltipProvider>
