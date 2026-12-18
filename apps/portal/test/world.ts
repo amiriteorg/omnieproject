@@ -171,8 +171,19 @@ export const CONNECT_ORIGIN = "https://connect.test";
 export const TOKEN_KEY = `k2:${"B".repeat(42)}A`;
 export const TOKEN_KEY_PREVIOUS = `k1:${"C".repeat(42)}A`;
 
+/** A mail the fake Cloudflare Email Sending was given. */
+export interface SentMail {
+  from: { name: string; email: string };
+  to: string;
+  subject: string;
+  text: string;
+}
+
 export class World {
   time = Date.parse("2026-12-14T09:00:00Z");
+  /** What the fake MAIL binding sent (after withMail()), and whether it refuses the next sends. */
+  mail: SentMail[] = [];
+  mailFails = false;
   connectCalls: ConnectCall[] = [];
   connect: ConnectHandler = () => new Response(JSON.stringify({ connections: [] }), { headers: { "content-type": "application/json" } });
   deps: Deps = {
@@ -223,9 +234,27 @@ export class World {
     return new Client(this);
   }
 
+  /** Binds MAIL and MAIL_FROM, as production does (src/mail.ts): links then go only by mail. The fake keeps what it is given, and when
+   * mailFails is set it throws, with an error that carries the address, as a real refusal might. */
+  withMail(): void {
+    this.env.MAIL = {
+      send: async (message: SentMail) => {
+        if (this.mailFails) throw new Error(`refused: ${message.to}`);
+        this.mail.push(message);
+        return { messageId: `m${this.mail.length}` };
+      },
+    } as unknown as SendEmail;
+    this.env.MAIL_FROM = "noreply@omnie.test";
+  }
+
   /** Empties every table, as a fresh database. */
   async reset(): Promise<void> {
     this.time = Date.parse("2026-12-14T09:00:00Z");
+    this.mail.length = 0;
+    this.mailFails = false;
+    delete this.env.MAIL;
+    delete this.env.MAIL_FROM;
+    this.env.RP_ID = RP_ID;
     this.logs.length = 0;
     this.connectCalls.length = 0;
     delete this.deps.connectTimeoutMs;
@@ -279,7 +308,11 @@ export class World {
     const invitation = await admin.client.post(`/api/organizations/${orgId}/invitations`, { email, role });
     if (invitation.status !== 201) throw new Error(`invite failed: ${invitation.text}`);
     const person = this.person(email, name);
-    const done = await person.accept(tokenOf(invitation.json.link));
+    // With mail bound the link is only in the mail to the address; otherwise it is the answer.
+    const link = invitation.json.sent
+      ? (this.mail.findLast((m) => m.to === email)?.text.match(/https:\/\/\S+\/invite#\S+/)?.[0] ?? "")
+      : invitation.json.link;
+    const done = await person.accept(tokenOf(link));
     if (done.status !== 200) throw new Error(`accept failed: ${done.text}`);
     return person;
   }

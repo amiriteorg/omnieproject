@@ -2,6 +2,7 @@ import { LIMITS, ROLES, type Role } from "./constants.ts";
 import { badRequest, type Ctx, forbidden, notFound, readJson, tooMany, unauthorized } from "./ctx.ts";
 import { hit } from "./limits.ts";
 import { log } from "./log.ts";
+import { consentMail, type Delivery, delivery, invitationMail, recoveryMail, send } from "./mail.ts";
 import { rotate } from "./session.ts";
 import { isOrgId, json, normalizeEmail, randomToken, sha256Hex } from "./util.ts";
 
@@ -91,12 +92,31 @@ async function inviteQuota(ctx: Ctx, orgId: string): Promise<Response | null> {
   return tooMany(r.retryAfter);
 }
 
-/** The link an administrator passes on, shown once: the token is in the fragment, so it never reaches a server log or a Referer. */
+/** The link, mailed to its address (or, on a local portal without mail, shown once to the administrator): the token is in the fragment,
+ * so it never reaches a server log or a Referer. */
 function linkFor(ctx: Ctx, token: string): string {
   return `${ctx.env.PORTAL_ORIGIN}/invite#${token}`;
 }
 
-/** POST /api/organizations/:org/invitations {email, role}. There is no email provider yet (COMP-001): the link is the answer. */
+/** How links reach people here (src/mail.ts), or the 503 a deployed portal without mail answers, before anything is made. */
+function deliveryOr503(ctx: Ctx, orgId: string, event: string): Delivery | Response {
+  const via = delivery(ctx.env);
+  if (via) return via;
+  log(ctx.deps, event, { user: ctx.session?.userId, org: orgId, result: "failed", ip: ctx.ip });
+  return json({ error: "email_unavailable" }, 503);
+}
+
+const orgName = (ctx: Ctx, orgId: string): string => ctx.session?.organizations.find((o) => o.id === orgId)?.name ?? "";
+
+/** An invitation or recovery whose mail didn't go is deleted: nobody has its link, and the administrator is told to try again. */
+async function undeliverable(ctx: Ctx, id: string, orgId: string, event: string): Promise<Response> {
+  await ctx.env.DB.prepare("DELETE FROM invitations WHERE id = ?1 AND used_at IS NULL").bind(id).run();
+  log(ctx.deps, event, { user: ctx.session?.userId, org: orgId, result: "failed", ip: ctx.ip });
+  return json({ error: "email_failed" }, 502);
+}
+
+/** POST /api/organizations/:org/invitations {email, role}. The link is mailed to the address (src/mail.ts); only a local portal without
+ * mail answers with it. */
 export async function createInvitation(ctx: Ctx, orgId: string): Promise<Response> {
   const denied = await requireAdmin(ctx, orgId, true);
   if (denied) return denied;
@@ -104,24 +124,39 @@ export async function createInvitation(ctx: Ctx, orgId: string): Promise<Respons
   const body = await readJson(ctx.request);
   const email = normalizeEmail(body?.email);
   if (!body || !email || !isRole(body.role)) return badRequest("invalid_invitation");
+  const via = deliveryOr503(ctx, orgId, "invitation_create");
+  if (via instanceof Response) return via;
   const limited = await inviteQuota(ctx, orgId);
   if (limited) return limited;
   const now = deps.now();
   const token = randomToken(32);
   const expiresAt = now + LIMITS.invitationMs;
+  const id = crypto.randomUUID();
   await env.DB.prepare(
     `INSERT INTO invitations (id, token_hash, purpose, org_id, email, role, invited_by, created_at, expires_at)
      VALUES (?1, ?2, 'invite', ?3, ?4, ?5, ?6, ?7, ?8)`,
   )
-    .bind(crypto.randomUUID(), await sha256Hex(token), orgId, email, body.role, session?.userId ?? null, now, expiresAt)
+    .bind(id, await sha256Hex(token), orgId, email, body.role, session?.userId ?? null, now, expiresAt)
     .run();
+  if (via === "email") {
+    const mail = invitationMail({
+      organization: orgName(ctx, orgId),
+      inviter: session?.displayName ?? null,
+      role: body.role,
+      link: linkFor(ctx, token),
+    });
+    if (!(await send(env, email, mail))) return undeliverable(ctx, id, orgId, "invitation_create");
+  }
   log(deps, "invitation_create", { user: session?.userId, org: orgId, result: "ok", ip: ctx.ip });
   // The same answer for an address that already has an account anywhere and for one that doesn't.
-  return json({ link: linkFor(ctx, token), email, role: body.role, expiresAt }, 201);
+  return via === "email"
+    ? json({ sent: true, email, role: body.role, expiresAt }, 201)
+    : json({ link: linkFor(ctx, token), email, role: body.role, expiresAt }, 201);
 }
 
-/** POST /api/organizations/:org/recovery {email}: an administrator starts the recovery of a member. The answer is a link in either case; for
- * an address that is not a member it is one that will never work, so the answer doesn't tell whether the address exists. */
+/** POST /api/organizations/:org/recovery {email}: an administrator starts the recovery of a member. The link is mailed to a member's address;
+ * for an address that is not a member nothing is sent, and the answer is the same, so it doesn't tell whether the address exists. A local
+ * portal without mail answers with the link in either case (for a non-member, one that will never work). */
 export async function startRecovery(ctx: Ctx, orgId: string): Promise<Response> {
   const denied = await requireAdmin(ctx, orgId, true);
   if (denied) return denied;
@@ -129,6 +164,8 @@ export async function startRecovery(ctx: Ctx, orgId: string): Promise<Response> 
   const body = await readJson(ctx.request);
   const email = normalizeEmail(body?.email);
   if (!body || !email) return badRequest("invalid_recovery");
+  const via = deliveryOr503(ctx, orgId, "recovery_start");
+  if (via instanceof Response) return via;
   const limited = await inviteQuota(ctx, orgId);
   if (limited) return limited;
   const now = deps.now();
@@ -143,21 +180,51 @@ export async function startRecovery(ctx: Ctx, orgId: string): Promise<Response> 
     // One open recovery per person per starting organization (W3c), in one statement so two starts at once make one. Another
     // organization's open recovery doesn't count, so no organization can hold this one's, and the answer says nothing about the
     // person's other memberships.
+    const id = crypto.randomUUID();
     const made = await env.DB.prepare(
       `INSERT INTO invitations (id, token_hash, purpose, org_id, email, user_id, invited_by, created_at, expires_at)
        SELECT ?1, ?2, 'recovery', ?3, ?4, ?5, ?6, ?7, ?8
         WHERE NOT EXISTS (SELECT 1 FROM invitations WHERE purpose = 'recovery' AND org_id = ?3 AND user_id = ?5
                              AND used_at IS NULL AND voided_at IS NULL AND expires_at > ?7)`,
     )
-      .bind(crypto.randomUUID(), await sha256Hex(token), orgId, email, member.id, session?.userId ?? null, now, expiresAt)
+      .bind(id, await sha256Hex(token), orgId, email, member.id, session?.userId ?? null, now, expiresAt)
       .run();
     if (made.meta.changes !== 1) {
       log(deps, "recovery_start", { user: member.id, org: orgId, result: "refused", ip: ctx.ip });
       return json({ error: "recovery_open" }, 409);
     }
+    if (via === "email") {
+      const mail = recoveryMail({ organization: orgName(ctx, orgId), link: linkFor(ctx, token) });
+      if (!(await send(env, email, mail))) return undeliverable(ctx, id, orgId, "recovery_start");
+      await askForConsent(ctx, member.id, orgId);
+    }
   }
   log(deps, "recovery_start", { user: member?.id, org: orgId, result: member ? "ok" : "noop", ip: ctx.ip });
-  return json({ link: linkFor(ctx, token), email, expiresAt }, 201);
+  return via === "email" ? json({ sent: true, email, expiresAt }, 201) : json({ link: linkFor(ctx, token), email, expiresAt }, 201);
+}
+
+/** The administrators of the person's other organizations are told that a recovery waits for their decision (W3c). A mail that doesn't go
+ * is logged and nothing more: the recovery waits on their page all the same. */
+async function askForConsent(ctx: Ctx, userId: string, startedIn: string): Promise<void> {
+  const { results } = await ctx.env.DB.prepare(
+    `SELECT DISTINCT a.email, o.name AS org_name, p.display_name AS person
+       FROM memberships pm
+       JOIN memberships am ON am.org_id = pm.org_id AND am.role = 'organization-admin' AND am.suspended_at IS NULL AND am.user_id <> pm.user_id
+       JOIN users a ON a.id = am.user_id
+       JOIN users p ON p.id = pm.user_id
+       JOIN organizations o ON o.id = pm.org_id
+      WHERE pm.user_id = ?1 AND pm.org_id <> ?2`,
+  )
+    .bind(userId, startedIn)
+    .all<{ email: string; org_name: string; person: string }>();
+  for (const row of results) {
+    const sent = await send(
+      ctx.env,
+      row.email,
+      consentMail({ organization: row.org_name, person: row.person, origin: ctx.env.PORTAL_ORIGIN }),
+    );
+    if (!sent) log(ctx.deps, "recovery_consent_mail", { user: userId, result: "failed", ip: ctx.ip });
+  }
 }
 
 /** GET /api/organizations/:org/members: administrators only. */

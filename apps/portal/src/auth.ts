@@ -11,6 +11,7 @@ import { LIMITS, type Role } from "./constants.ts";
 import { badRequest, type Ctx, forbidden, readJson, tooMany, unauthorized } from "./ctx.ts";
 import { clearFailures, failureWait, hit, peekLimit, recordFailure, sweep } from "./limits.ts";
 import { log } from "./log.ts";
+import { delivery, recoveredMail, send } from "./mail.ts";
 import { clearedCookie, newSessionStatement, presentedSessionId, rotate } from "./session.ts";
 import { json, normalizeName, sha256Hex, toBase64Url, utf8 } from "./util.ts";
 
@@ -392,7 +393,19 @@ export async function acceptVerify(ctx: Ctx): Promise<Response> {
         ? "operator_recovery_complete"
         : "recovery_complete";
   log(deps, event, { user: binding.user, org: invitation.org_id, result: "ok", ip: ctx.ip });
+  if (invitation.purpose === "recovery") await tellRecovered(ctx, binding.user, invitation.org_id);
   return json({ ok: true });
+}
+
+/** A completed recovery is told to the person's address (W7 blocker 2), so a recovery they didn't ask for doesn't go unnoticed. A mail that
+ * doesn't go is logged; the recovery stands. Without mail (a local portal) nothing is sent. */
+export async function tellRecovered(ctx: Ctx, userId: string, orgId: string): Promise<void> {
+  const { env, deps } = ctx;
+  if (delivery(env) !== "email") return;
+  const user = await env.DB.prepare("SELECT email FROM users WHERE id = ?1").bind(userId).first<{ email: string }>();
+  if (!user || !(await send(env, user.email, recoveredMail({ origin: env.PORTAL_ORIGIN })))) {
+    log(deps, "recovery_notice", { user: userId, org: orgId, result: "failed", ip: ctx.ip });
+  }
 }
 
 // ------------------------------------------------------------------------------------------------------- adding a passkey
