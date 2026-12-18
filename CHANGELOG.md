@@ -6,6 +6,14 @@ repository on GitHub starts its own numbering.
 
 ## Unreleased
 
+- **A demo of the app on the web (`vite build --mode demo`):** the desktop app's interface, built for the browser with a third
+  transport (`transport/demo.ts`) that answers from an invented company, Eksempel Altaner A/S: seven Budgetarks and an
+  e-conomic agreement, with cost lines, months, payment plans, change orders, phases, Bemanding and commitments, placed around
+  today. Every amount is exact and adds up as overview.rs's would; tests hold the sums, the statuses and the totals. Every place
+  says it is an example. Budget edits, phases, the crew plan, commitments and a monthly close work, kept in the page's memory
+  only; exports are saved as in the web build. It reads no Budgetark and no e-conomic, and sends nothing anywhere. The build
+  writes the web build's CSP and headers into `dist-demo/_headers`, and `wrangler.demo.jsonc` serves it as static files at
+  demo.omnie.dk, deployed only with the owner's approval. The desktop app and the web build are unchanged and carry none of it.
 - **More ways a sheet says a change order isn't signed:** besides "ikke underskrevet" and "skal være underskrevet", a change
   order whose label says "skal underskrives", "afventer underskrift", "mangler underskrift", "ikke-underskrevet" or
   "ej underskrevet" (in any case) is now read as unsigned (FIN-007), and so is one whose label ends in "ikke godkendt" or has

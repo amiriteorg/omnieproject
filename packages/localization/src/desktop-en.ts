@@ -129,6 +129,8 @@ const EN = {
         "The fingerprint's key can't be read, so it is left as it is. It is in this browser's storage for Omnie, as closes.key.",
     },
     tryAgain: "Try again",
+    demoBanner:
+      "Example: Eksempel Altaner A/S is an invented company, and every figure is made up. What you change is kept only while the page is open.",
   },
   summary: {
     projects: "{count} projects",

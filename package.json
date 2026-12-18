@@ -11,7 +11,7 @@
     "check": "bun run lint && bun run typecheck && bun run contract:check && bun scripts/contract-cases.ts --check && bun scripts/budgetark-cases.ts --check && bun run test && bun run test:bun",
     "lint": "biome check .",
     "format": "biome check --write .",
-    "typecheck": "tsc -p packages/tsconfig.json && tsc -p apps/api/tsconfig.json && tsc -p apps/web/tsconfig.json && tsc -p apps/desktop/tsconfig.json && tsc -p apps/desktop/tsconfig.web.json && tsc -p apps/portal/tsconfig.json && tsc -p apps/portal/tsconfig.web.json && tsc -p apps/portal/tsconfig.tools.json && tsc -p tests/tsconfig.json",
+    "typecheck": "tsc -p packages/tsconfig.json && tsc -p apps/api/tsconfig.json && tsc -p apps/web/tsconfig.json && tsc -p apps/desktop/tsconfig.json && tsc -p apps/desktop/tsconfig.web.json && tsc -p apps/desktop/tsconfig.demo.json && tsc -p apps/portal/tsconfig.json && tsc -p apps/portal/tsconfig.web.json && tsc -p apps/portal/tsconfig.tools.json && tsc -p tests/tsconfig.json",
     "test": "vitest run",
     "test:bun": "bun test",
     "dev:api": "bun --watch apps/api/src/server.ts",

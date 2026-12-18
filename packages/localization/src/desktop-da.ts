@@ -126,6 +126,8 @@ export const desktopDa: DesktopUi = {
         "Nøglen til fingeraftrykket kan ikke læses, så den er ladt, som den er. Den ligger i browserens lager for Omnie som closes.key.",
     },
     tryAgain: "Prøv igen",
+    demoBanner:
+      "Eksempel: Eksempel Altaner A/S er et opdigtet firma, og alle tal er opfundne. Det, du ændrer, gemmes kun, så længe siden er åben.",
   },
   summary: {
     projects: "{count} projekter",
