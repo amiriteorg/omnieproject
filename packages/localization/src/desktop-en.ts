@@ -1376,7 +1376,7 @@ const EN = {
     cost: "Expected cost",
     result: "Expected contribution",
     ratio: "Contribution ratio",
-    points: "{points} pts",
+    points: "{points} percentage points",
     notKept: "Not kept",
     notKeptEconomic: "Not kept: e-conomic's booked cost set it",
     unknownNow: "Unknown",

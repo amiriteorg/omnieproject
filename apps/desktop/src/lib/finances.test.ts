@@ -165,8 +165,9 @@ describe("months against lines", () => {
 
 describe("axis labels", () => {
   it.each([
-    ["da", 250_000, "250 t"],
-    ["da", 1_250, "1,25 t"],
+    // Thousands say kroner, as Bemanding's "t kr." do: a bare "t" is hours in Timer and Bemanding (the QA run of 2026-12-18).
+    ["da", 250_000, "250 t kr."],
+    ["da", 1_250, "1,25 t kr."],
     ["da", 1_250_000, "1,25 mio."],
     ["en", 1_250, "1.25k"],
     ["en", 0.25, "0.25"],

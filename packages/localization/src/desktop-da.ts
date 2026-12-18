@@ -1366,7 +1366,7 @@ export const desktopDa: DesktopUi = {
     cost: "Forventet omkostning",
     result: "Forventet dækningsbidrag",
     ratio: "Dækningsgrad",
-    points: "{points} point",
+    points: "{points} procentpoint",
     notKept: "Ikke gemt",
     notKeptEconomic: "Ikke gemt: e-conomics bogførte omkostning satte den",
     unknownNow: "Ukendt",
