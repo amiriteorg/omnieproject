@@ -4,11 +4,13 @@ import { ConsentNotice } from "./components/consent-notice.tsx";
 import { LoadBoundary, LoadFailed } from "./components/load-boundary.tsx";
 import { LINK } from "./components/page.tsx";
 import { type Place, Sidebar, type Theme } from "./components/shell/sidebar.tsx";
+import { TopBar } from "./components/shell/topbar.tsx";
 import { TooltipProvider } from "./components/ui/tooltip.tsx";
 import { useUpdater } from "./components/update.tsx";
 import { errorText, withoutTryAgain } from "./components.tsx";
 import { adjustPortfolio } from "./lib/adjust.ts";
 import { commitmentsTotal, moveState, orphanCommitments, withCommitments } from "./lib/commitments.ts";
+import { useCompact } from "./lib/compact.ts";
 import { api, capabilities, errorCode, isRecordFile, onExternalChange, type Portfolio } from "./lib/ipc.ts";
 import { keyAction } from "./lib/keys.ts";
 import { createLangChooser, hasStoredLang, rememberLang, startedWithoutStoredLang, storedLang } from "./lib/lang.ts";
@@ -278,6 +280,24 @@ export function App() {
   useEffect(() => {
     remember(PLACE_KEY, place);
   }, [place]);
+
+  // A narrow window (lib/compact.ts): the places are a drawer behind the top bar's menu button. It closes when a place or a
+  // project is opened, on Escape (the focus back on the menu button), on a press beside it, and when the window widens.
+  const compact = useCompact();
+  const [drawer, setDrawer] = useState(false);
+  const menuButton = useRef<HTMLButtonElement>(null);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a new view is what closes it.
+  useEffect(() => setDrawer(false), [view, compact]);
+  useEffect(() => {
+    if (!drawer) return;
+    const key = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      setDrawer(false);
+      menuButton.current?.focus();
+    };
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  }, [drawer]);
   // What the heading focus below is keyed on: the place, or the settings' section.
   const shown = view.kind === "project" ? null : view.kind === "settings" && view.section ? `settings:${view.section}` : view.kind;
   const problem = loaded.data?.liveProblem
@@ -292,7 +312,7 @@ export function App() {
 
   return (
     <TooltipProvider delayDuration={400}>
-      <div className="app grid min-h-screen grid-cols-[232px_minmax(0,1fr)] max-[1080px]:grid-cols-[200px_minmax(0,1fr)]">
+      <div className="app grid min-h-screen grid-cols-[232px_minmax(0,1fr)] max-[1080px]:grid-cols-[200px_minmax(0,1fr)] max-[900px]:grid-cols-[minmax(0,1fr)] max-[900px]:grid-rows-[auto_1fr]">
         <Sidebar
           t={t}
           lang={lang}
@@ -306,9 +326,29 @@ export function App() {
           openPalette={() => setGoing(true)}
           warm={warm}
           updater={updater}
+          drawer={compact}
+          open={drawer}
         />
-        {/* The work area: a size container ("work"), its padding 28/32px, 24/22px under 1080px. */}
-        <main className="main @container/work min-w-0 max-w-[1480px] px-[32px] pt-[28px] pb-[56px] max-[1080px]:px-[22px] max-[1080px]:pt-[24px] max-[1080px]:pb-[48px]">
+        {compact ? (
+          <>
+            <TopBar
+              t={t}
+              place={place}
+              open={drawer}
+              toggle={() => setDrawer((d) => !d)}
+              openPalette={() => setGoing(true)}
+              menuRef={menuButton}
+            />
+            {/* Beside the open drawer: a press there closes it. Not a control of its own: Escape and the menu button are. */}
+            {drawer ? <div className="drawer-scrim" aria-hidden="true" onClick={() => setDrawer(false)} /> : null}
+          </>
+        ) : null}
+        {/* The work area: a size container ("work"), its padding 28/32px, 24/22px under 1080px, 16px on a narrow screen and
+            12px on a phone, with room for a phone's rounded corners and home bar. */}
+        <main
+          inert={compact && drawer}
+          className="main @container/work min-w-0 max-w-[1480px] px-[32px] pt-[28px] pb-[56px] max-[1080px]:px-[22px] max-[1080px]:pt-[24px] max-[1080px]:pb-[48px] max-[900px]:px-4 max-[900px]:pt-4 max-[900px]:pb-[max(40px,env(safe-area-inset-bottom))] max-[520px]:px-3"
+        >
           {langFailed ? <LoadFailed t={t} /> : null}
           {/* The demo build: an invented company, said on every place so no figure is taken for a real one. */}
           {capabilities.demo ? (

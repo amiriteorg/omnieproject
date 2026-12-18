@@ -252,10 +252,16 @@ export function ChangeOrdersView({
                             <span className="missing text-ink-3">{why}</span>
                           )}
                         </td>
-                        <td className={cn(CELL, "change-signed", e.order.signed ? undefined : "font-medium text-ink")}>
+                        <td
+                          className={cn(CELL, "change-signed", e.order.signed ? undefined : "font-medium text-ink")}
+                          data-label={t.changeOrders.signed}
+                        >
                           {signedText(t, e)}
                         </td>
-                        <td className={cn(CELL, "change-invoiced", e.invoiced.state === "unknown" ? "text-ink-3" : undefined)}>
+                        <td
+                          className={cn(CELL, "change-invoiced", e.invoiced.state === "unknown" ? "text-ink-3" : undefined)}
+                          data-label={t.changeOrders.invoiced}
+                        >
                           {invoicedText(t, lang, e)}
                         </td>
                         <td className={cn(CELL, "change-date text-ink-3", DATE_COLUMN)}>{t.changeOrders.noDate}</td>

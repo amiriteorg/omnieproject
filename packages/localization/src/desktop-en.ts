@@ -131,6 +131,9 @@ const EN = {
     tryAgain: "Try again",
     demoBanner:
       "Example: Eksempel Altaner A/S is an invented company, and every figure is made up. What you change is kept only while the page is open.",
+    // The top bar's menu button on a narrow screen, which opens and closes the places (components/shell/topbar.tsx).
+    openMenu: "Open the menu",
+    closeMenu: "Close the menu",
   },
   summary: {
     projects: "{count} projects",

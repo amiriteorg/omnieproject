@@ -128,6 +128,9 @@ export const desktopDa: DesktopUi = {
     tryAgain: "Prøv igen",
     demoBanner:
       "Eksempel: Eksempel Altaner A/S er et opdigtet firma, og alle tal er opfundne. Det, du ændrer, gemmes kun, så længe siden er åben.",
+    // The top bar's menu button on a narrow screen, which opens and closes the places (components/shell/topbar.tsx).
+    openMenu: "Åbn menuen",
+    closeMenu: "Luk menuen",
   },
   summary: {
     projects: "{count} projekter",

@@ -1,0 +1,59 @@
+import type { DesktopUi } from "@omnie/localization";
+import type { Ref } from "react";
+import { Icon } from "@/icons.tsx";
+import { Mark } from "./mark.tsx";
+import type { Place } from "./sidebar.tsx";
+
+// The top bar of a narrow window (lib/compact.ts: under 900px, a tablet held upright or a phone), where the sidebar has
+// stepped aside into a drawer: the menu button that opens it, the octopus and where you are, and Gå til. Wider, it isn't
+// drawn at all. It stays at the top while the page scrolls under it, on the sidebar's frosted ground. Its buttons are 44px,
+// as a finger needs.
+
+export function TopBar({
+  t,
+  place,
+  open,
+  toggle,
+  openPalette,
+  menuRef,
+}: {
+  t: DesktopUi;
+  place: Place;
+  /** Whether the drawer is open. */
+  open: boolean;
+  toggle: () => void;
+  openPalette: () => void;
+  menuRef: Ref<HTMLButtonElement>;
+}) {
+  const names: Record<Place, string> = {
+    projects: t.app.projects,
+    timeline: t.app.timeline,
+    toFix: t.app.toFix,
+    crew: t.app.crew,
+    changeOrders: t.app.changeOrders,
+    sources: t.app.sources,
+    settings: t.app.settings,
+  };
+  return (
+    <header className="topbar">
+      <button
+        ref={menuRef}
+        type="button"
+        className="topbar-button"
+        aria-expanded={open}
+        aria-controls="places-drawer"
+        aria-label={open ? t.app.closeMenu : t.app.openMenu}
+        onClick={toggle}
+      >
+        <Icon name={open ? "close" : "menu"} size={20} />
+      </button>
+      <span className="topbar-where">
+        <Mark className="size-7 shrink-0" />
+        <span className="truncate">{names[place]}</span>
+      </span>
+      <button type="button" className="topbar-button" aria-haspopup="dialog" aria-label={t.palette.open} onClick={openPalette}>
+        <Icon name="search" size={19} />
+      </button>
+    </header>
+  );
+}
