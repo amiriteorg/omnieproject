@@ -25,6 +25,7 @@ import { LiveProblemBanner } from "./pairings-reset.tsx";
 import { PortalAccount } from "./portal-account.tsx";
 import { PortalConsents } from "./portal-consents.tsx";
 import { PortalEconomic } from "./portal-economic.tsx";
+import { PortalPeople } from "./portal-people.tsx";
 import { AddFilesButton, WebSourceNotes } from "./web-source.tsx";
 
 // Indstillinger: everything that sets Omnie up on this computer, on one page in five sections. Generelt (language,
@@ -337,6 +338,8 @@ export function SettingsView({
               {capabilities.browserStorage ? <PortalAccount t={t} /> : null}
               {/* Recoveries waiting for this organization's consent (W3c), for its administrators; otherwise nothing. */}
               {capabilities.browserStorage ? <PortalConsents t={t} lang={lang} /> : null}
+              {/* The organization's people: inviting by email, a new passkey, removing (W7), for its administrators; otherwise nothing. */}
+              {capabilities.browserStorage ? <PortalPeople t={t} /> : null}
             </div>
           </SettingsSection>
 
