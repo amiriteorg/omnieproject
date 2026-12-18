@@ -384,7 +384,7 @@ const EN = {
     all: "All",
     unsigned: "Not signed",
     unsignedTitle: "Change orders whose text in the sheet says they aren't signed",
-    notInvoiced: "Not invoiced",
+    notInvoiced: "Not marked, not invoiced",
     notInvoicedTitle: "Change orders the sheet doesn't mark as unsigned and doesn't say are invoiced in full",
     unsignedTotal: "Not signed",
     notInvoicedTotal: "Not marked, not invoiced",

@@ -381,7 +381,8 @@ export const desktopDa: DesktopUi = {
     all: "Alle",
     unsigned: "Ikke underskrevet",
     unsignedTitle: "Tillæg, hvis tekst i arket siger, at de ikke er underskrevet",
-    notInvoiced: "Ikke faktureret",
+    // As the summary and the key figure say it: the unsigned ones aren't counted here (the QA run of 2026-12-18).
+    notInvoiced: "Ikke markeret, ikke faktureret",
     notInvoicedTitle: "Tillæg, som arket ikke markerer som ikke underskrevet, og som det ikke siger er faktureret helt",
     unsignedTotal: "Ikke underskrevet",
     notInvoicedTotal: "Ikke markeret, ikke faktureret",

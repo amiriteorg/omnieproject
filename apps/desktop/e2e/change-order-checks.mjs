@@ -124,7 +124,7 @@ const rows = (pg) => pg.locator("table.change-order-table tbody tr").allInnerTex
   );
   // The filters.
   const tabs = flat(await pg.locator(".change-order-list .tabs").innerText());
-  check("the filter tabs, each with its count", tabs === "Alle | 6 | Ikke underskrevet | 1 | Ikke faktureret | 2", tabs);
+  check("the filter tabs, each with its count", tabs === "Alle | 6 | Ikke underskrevet | 1 | Ikke markeret, ikke faktureret | 2", tabs);
   await pg
     .locator(".change-order-list .tabs")
     .getByRole("button", { name: /^Ikke underskrevet/ })
@@ -137,7 +137,7 @@ const rows = (pg) => pg.locator("table.change-order-table tbody tr").allInnerTex
   );
   await pg
     .locator(".change-order-list .tabs")
-    .getByRole("button", { name: /^Ikke faktureret/ })
+    .getByRole("button", { name: /^Ikke markeret, ikke faktureret/ })
     .click();
   const notInvoiced = (await rows(pg)).map(flat);
   check(
@@ -163,7 +163,7 @@ const rows = (pg) => pg.locator("table.change-order-table tbody tr").allInnerTex
       body[0][0] === "038" &&
       body[0][4] === "12400.5" &&
       body[1][8] === "10000" &&
-      said.some((n) => n.startsWith("Kun de viste projekter: 2 af 6 (Ikke faktureret)")),
+      said.some((n) => n.startsWith("Kun de viste projekter: 2 af 6 (Ikke markeret, ikke faktureret)")),
     JSON.stringify({ header, body, said }),
   );
   await pg.locator(".view-actions").getByRole("button", { name: "Eksportér" }).click();
@@ -306,7 +306,7 @@ const rows = (pg) => pg.locator("table.change-order-table tbody tr").allInnerTex
   const zero = flat((await rows(pg)).find((r) => r.includes("Tilvalg 1 Ekstra lysninger")) ?? "");
   check("an amount of 0 is nothing to invoice, and not among what isn't invoiced", zero.includes("| Intet at fakturere |"), zero);
   const tabs = flat(await pg.locator(".change-order-list .tabs").innerText());
-  check("so Ikke faktureret counts one", tabs.includes("Ikke faktureret | 1"), tabs);
+  check("so Ikke faktureret counts one", tabs.includes("Ikke markeret, ikke faktureret | 1"), tabs);
   await pg.close();
 }
 {
