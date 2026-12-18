@@ -2420,7 +2420,7 @@ async function child(url, fixtures) {
       );
     page.once("dialog", (dialog) => dialog.accept());
     await page.getByRole("button", { name: "Træk invitationen til venter@example.test tilbage" }).click();
-    const gone = await page
+    const withdrawnSaid = await page
       .getByText("Invitationen til venter@example.test er trukket tilbage.")
       .waitFor({ timeout: 10_000 })
       .then(
@@ -2429,8 +2429,8 @@ async function child(url, fixtures) {
       );
     check(
       "an administrator sees the open invitations, and withdrawing one asks first, then takes it off the list",
-      listed && gone && withdrawn.length === 1 && (await page.locator(".portal-people .pending").count()) === 0,
-      `listed ${listed}, gone ${gone}, withdrawn ${withdrawn.length}`,
+      listed && withdrawnSaid && withdrawn.length === 1 && (await page.locator(".portal-people .pending").count()) === 0,
+      `listed ${listed}, said ${withdrawnSaid}, withdrawn ${withdrawn.length}`,
     );
     const readsBeforeLeaving = consentReads;
     await toList(page);
