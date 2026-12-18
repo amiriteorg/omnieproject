@@ -6,6 +6,10 @@ repository on GitHub starts its own numbering.
 
 ## Unreleased
 
+- **Back and Forward move between the app's places:** each place and project page gone to is an entry in the window's
+  history (the address unchanged), so the browser's Back returns to the place before rather than leaving the web demo and
+  losing what was changed in it (the QA run of 2026-12-18). Also "Annullér" everywhere, and the monthly close's text no
+  longer says "Hvor ender vi?s".
 - **Phones and tablets (a window under 900px):** the sidebar becomes a menu behind a top bar (its button, the place's name
   and Gå til), with the page behind it inert and Escape closing it. On a phone the project list and Tillæg are a card per row,
   the list's head a row of sort buttons; the key figures are a row to swipe; Bemanding's week buttons and the project page's

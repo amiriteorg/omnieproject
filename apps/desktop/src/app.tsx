@@ -17,6 +17,7 @@ import { createLangChooser, hasStoredLang, rememberLang, startedWithoutStoredLan
 import { MAC } from "./lib/platform.ts";
 import { recall, remember } from "./lib/remember.ts";
 import { sheetsToFix } from "./lib/to-fix.ts";
+import { sameView, stateOf, viewIn } from "./lib/view-history.ts";
 import { useBudgetEdits } from "./views/budget-edit.tsx";
 import { useCloses } from "./views/closes.tsx";
 import { useCommitments } from "./views/commitments.tsx";
@@ -56,6 +57,8 @@ const PLACES = (
     : ["projects", "timeline", "toFix", "changeOrders", "sources"]
 ) as readonly Place[];
 const REMEMBERED: readonly Place[] = [...PLACES, "settings"];
+/** The kinds of view a history entry may hold (lib/view-history.ts). */
+const KINDS: ReadonlySet<string> = new Set<string>([...REMEMBERED, "project"]);
 // The theme the person chose, and only that: written when they pick one, never just for opening the app. (Versions
 // before the glass world wrote "omnie.theme" on every start, so a stored "dark" there was no choice; it is not read.)
 // public/theme.js reads the same key to set the theme before the first paint.
@@ -159,7 +162,25 @@ export function App() {
   const [view, setViewNow] = useState<View>(() => ({ kind: recall(PLACE_KEY, REMEMBERED, "projects") }));
   // A place is changed in a transition: the view before stays until the next one (a lazy chunk, views/lazy.ts) is ready,
   // so opening one for the first time shows no empty box.
-  const setView = useCallback((next: View) => startTransition(() => setViewNow(next)), []);
+  // Each place gone to is an entry in the window's history (lib/view-history.ts), so Back returns to the place before; one
+  // left by itself (a project gone from a read) replaces its entry instead.
+  const setView = useCallback((next: View, replace = false) => {
+    if (replace) history.replaceState(stateOf(next), "");
+    else if (!sameView(viewIn(history.state), next)) history.pushState(stateOf(next), "");
+    startTransition(() => setViewNow(next));
+  }, []);
+  // The first entry holds the place it opened at; Back and Forward show the place their entry holds. Only kinds the app
+  // has are taken: a project that has gone since leaves for its list, as below.
+  const opened = useRef(view);
+  useEffect(() => {
+    history.replaceState(stateOf(opened.current), "");
+    const onPop = (e: PopStateEvent) => {
+      const back = viewIn(e.state);
+      if (back && KINDS.has(back.kind)) startTransition(() => setViewNow(back as View));
+    };
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, []);
   // "Gå til", open or not: ⌘K (Ctrl K off a Mac) opens it, and closes it again.
   const [going, setGoing] = useState(false);
   // The app's keys (lib/keys.ts): ⌘K Gå til, ⌘1–⌘6 the places, ⌘, Indstillinger, ⌘F the list's search, or Gå til
@@ -271,7 +292,7 @@ export function App() {
   // A project gone from a new read leaves its page for the place it was opened from, so it can't reopen by itself
   // when a later read brings it back.
   useEffect(() => {
-    if (view.kind === "project" && loaded.data && !project) setView({ kind: view.from });
+    if (view.kind === "project" && loaded.data && !project) setView({ kind: view.from }, true);
   }, [view, loaded.data, project, setView]);
   // The place in the sidebar that is current: a project's page belongs to the place it was opened from.
   const place: Place = view.kind === "project" ? view.from : view.kind;
