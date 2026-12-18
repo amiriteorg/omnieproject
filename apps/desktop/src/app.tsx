@@ -19,6 +19,7 @@ import { MAC } from "./lib/platform.ts";
 import { recall, remember } from "./lib/remember.ts";
 import { sheetsToFix } from "./lib/to-fix.ts";
 import { sameView, stateOf, viewIn } from "./lib/view-history.ts";
+import type { PortalSession } from "./lib/web/portal.ts";
 import { useBudgetEdits } from "./views/budget-edit.tsx";
 import { useCloses } from "./views/closes.tsx";
 import { useCommitments } from "./views/commitments.tsx";
@@ -307,16 +308,18 @@ export function App() {
   // project is opened, on Escape (the focus back on the menu button), on a press beside it, and when the window widens.
   const compact = useCompact();
   const [drawer, setDrawer] = useState(false);
-  // On the portal (the web build), whether the person administers the organization: Brugere is then offered. The portal's client is
-  // loaded only here, after the first screen, and the portal checks the role again on every request.
-  const [portalAdmin, setPortalAdmin] = useState(false);
+  // On the portal (the web build), who is signed in: Brugere is offered to an administrator of the organization, and Projekter
+  // shows Kom i gang from it. The portal's client is loaded only here, after the first screen, and the portal checks the role
+  // again on every request.
+  const [portalSession, setPortalSession] = useState<PortalSession | null>(null);
+  const portalAdmin = portalSession?.role === "organization-admin";
   useEffect(() => {
     if (!capabilities.browserStorage) return;
     let alive = true;
     void import("./lib/web/portal.ts")
       .then((portal) => portal.portalSession())
       .then((s) => {
-        if (alive) setPortalAdmin(s?.role === "organization-admin");
+        if (alive) setPortalSession(s);
       })
       .catch(() => undefined);
     return () => {
@@ -566,6 +569,7 @@ export function App() {
                   committing={committing}
                   closeWanted={closeWanted}
                   closeShown={() => setCloseWanted(false)}
+                  session={portalSession}
                 />
               )}
               <Landed shown={shown} />
