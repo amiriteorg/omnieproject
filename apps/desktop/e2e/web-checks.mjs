@@ -2093,7 +2093,17 @@ async function child(url, fixtures) {
   {
     const org = "7c1e2f4a-0b3d-4e5f-8a9b-1c2d3e4f5a6b";
     const token = `omnie-pt-${"Q".repeat(43)}`;
-    const portal = { role: "organization-admin", stored: false, reauth: true, puts: [], deletes: 0, polls: 0, signedOut: 0 };
+    const portal = {
+      role: "organization-admin",
+      stored: false,
+      reauth: true,
+      puts: [],
+      deletes: 0,
+      polls: 0,
+      signedOut: 0,
+      passkeyAsks: 0,
+      everywhere: 0,
+    };
     // A recovery waiting for this organization's consent (W3c), and the decisions the page sends.
     const recoveryId = "44444444-4444-4444-8444-444444444444";
     // How often the page read the waiting recoveries: the notice's reads are checked by it, not only by what isn't shown.
@@ -2130,6 +2140,15 @@ async function child(url, fixtures) {
       const path = new URL(request.url()).pathname;
       if (path === "/api/session/signout" && request.method() === "POST") {
         portal.signedOut += 1;
+        return route.fulfill({ json: { ok: true } });
+      }
+      // Another passkey (Indstillinger → Generelt): the portal wants a recent sign-in, which these checks' session isn't.
+      if (path === "/api/passkeys/options" && request.method() === "POST") {
+        portal.passkeyAsks += 1;
+        return route.fulfill({ status: 403, json: { error: "reauthentication_required" } });
+      }
+      if (path === "/api/session/signout-everywhere") {
+        portal.everywhere += 1;
         return route.fulfill({ json: { ok: true } });
       }
       if (path === "/api/session") {
@@ -2491,12 +2510,38 @@ async function child(url, fixtures) {
     );
     await page.getByRole("button", { name: "Indstillinger" }).first().click();
     await page.getByRole("button", { name: "Generelt" }).first().click();
+    // Another passkey: where the portal wants a recent sign-in, the page says so and offers to sign in again (no browser
+    // ceremony starts: the portal refused before any options were given).
+    await page.getByRole("button", { name: "Tilføj adgangsnøgle", exact: true }).click();
+    const passkeyRefused = await page
+      .getByText("Det kræver, at du har logget ind inden for de sidste fem minutter.", { exact: false })
+      .waitFor({ timeout: 10_000 })
+      .then(
+        () => true,
+        () => false,
+      );
+    check(
+      "Tilføj adgangsnøgle, where the portal wants a recent sign-in, says so and offers to sign in again",
+      passkeyRefused &&
+        portal.passkeyAsks === 1 &&
+        (await page.locator(".portal-account").getByRole("button", { name: "Log ind igen", exact: true }).count()) === 1,
+      `said ${passkeyRefused}, asks ${portal.passkeyAsks}`,
+    );
+    // Log ud på alle enheder asks first; declined, nothing is sent and the person stays.
+    page.once("dialog", (dialog) => dialog.dismiss());
+    await page.getByRole("button", { name: "Log ud på alle enheder", exact: true }).click();
+    await settle();
+    check(
+      "Log ud på alle enheder asks first, and declined, sends nothing",
+      portal.everywhere === 0 && portal.signedOut === 0 && (await page.getByRole("button", { name: "Log ud", exact: true }).count()) === 1,
+      `everywhere ${portal.everywhere}, signed out ${portal.signedOut}`,
+    );
     await page.getByLabel("Ryd mine filer i denne browser", { exact: false }).check();
     // Log ud goes to the portal's sign-in (here this origin's /): a navigation these checks start. The page is at that URL
     // already, so waiting for the URL would return at once, in the document being left; what is waited for is the new
     // document's load, and then that it is the sign-in.
     leaving.get(page)();
-    await Promise.all([page.waitForEvent("load", { timeout: 15_000 }), page.getByRole("button", { name: "Log ud" }).click()]);
+    await Promise.all([page.waitForEvent("load", { timeout: 15_000 }), page.getByRole("button", { name: "Log ud", exact: true }).click()]);
     await page.waitForURL(url, { timeout: 15_000 });
     await settle();
     const after = await filesUnder([org, "u1"]);

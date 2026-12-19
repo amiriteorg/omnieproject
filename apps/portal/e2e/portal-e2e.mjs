@@ -1,7 +1,8 @@
 // The portal in a real browser (ADR-0009 W3), `bun run portal:e2e`: builds the portal's files, creates a throw-away local D1, bootstraps an
 // organization with the bootstrap script, starts `wrangler dev --local` over https with a self-signed certificate made here, and drives
 // Chromium with a CDP virtual authenticator (WebAuthn domain): open the invitation, register a passkey, land on the app, reload (still signed
-// in), sign out (the sign-in page), sign in with the passkey, sign out everywhere (a second browser context is signed out too).
+// in), sign out (the sign-in page), sign in with the passkey, add a passkey on a second device from Indstillinger, sign out everywhere
+// from the app (a second browser context, signed in with the added passkey, is signed out too).
 // Also the security headers on the real files, and no Content-Security-Policy violation on any page.
 //
 // Chromium only: Playwright's WebKit and Firefox have no CDP, so no virtual authenticator (not run, not verified). Nothing leaves this machine:
@@ -167,21 +168,20 @@ try {
     });
     page.on("pageerror", (e) => violations.push(`${label}: page error ${e.message}`));
   };
+  const AUTHENTICATOR = {
+    protocol: "ctap2",
+    transport: "internal",
+    hasResidentKey: true,
+    hasUserVerification: true,
+    isUserVerified: true,
+    automaticPresenceSimulation: true,
+  };
   const newContext = async () => {
     const context = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1280, height: 800 } });
     const page = await context.newPage();
     const cdp = await context.newCDPSession(page);
     await cdp.send("WebAuthn.enable");
-    const { authenticatorId } = await cdp.send("WebAuthn.addVirtualAuthenticator", {
-      options: {
-        protocol: "ctap2",
-        transport: "internal",
-        hasResidentKey: true,
-        hasUserVerification: true,
-        isUserVerified: true,
-        automaticPresenceSimulation: true,
-      },
-    });
+    const { authenticatorId } = await cdp.send("WebAuthn.addVirtualAuthenticator", { options: AUTHENTICATOR });
     return { context, page, cdp, authenticatorId };
   };
   const session = (page) =>
@@ -314,7 +314,53 @@ try {
   const afterSignIn = (await one.context.cookies()).find((c) => c.name === "__Host-omnie_session");
   check(Boolean(afterSignIn) && afterSignIn.value !== cookie.value, "a new session ID was issued at sign-in");
 
-  // 7. A second browser (its own context and authenticator, given the same passkey): sign out everywhere ends both.
+  // 6b. Another passkey, from the app's Indstillinger (the sign-in above is recent, as the portal wants). The browser here is English.
+  await one.page
+    .getByRole("button", { name: /^(Indstillinger|Settings)$/ })
+    .first()
+    .click();
+  await one.page
+    .getByRole("button", { name: /^(Generelt|General)$/ })
+    .first()
+    .click();
+  const addButton = one.page.getByRole("button", { name: /^(Tilføj adgangsnøgle|Add a passkey)$/ });
+  const status = one.page.locator(".portal-account [role=status]").first();
+  const saysNext = async (pattern) => {
+    await one.page.waitForFunction(
+      ([selector, source]) => new RegExp(source).test(document.querySelector(selector)?.textContent ?? ""),
+      [".portal-account [role=status]", pattern.source],
+      { timeout: 15_000 },
+    );
+    return (await status.textContent()) ?? "";
+  };
+  await addButton.click();
+  const refusedText = await saysNext(/allerede en adgangsnøgle|already has a passkey/);
+  const stillOne = await one.cdp.send("WebAuthn.getCredentials", { authenticatorId: one.authenticatorId });
+  check(
+    stillOne.credentials.length === 1,
+    "adding a passkey on the device that holds one already is refused by the device, and said in words",
+    refusedText,
+  );
+  // A second device: this browser's authenticator is swapped for a new one, as a phone or a security key would be offered.
+  await one.cdp.send("WebAuthn.removeVirtualAuthenticator", { authenticatorId: one.authenticatorId });
+  one.authenticatorId = (await one.cdp.send("WebAuthn.addVirtualAuthenticator", { options: AUTHENTICATOR })).authenticatorId;
+  const beforeAdding = (await one.context.cookies()).find((c) => c.name === "__Host-omnie_session");
+  await addButton.click();
+  const addedText = await saysNext(/er tilføjet|is added/);
+  const added = await one.cdp.send("WebAuthn.getCredentials", { authenticatorId: one.authenticatorId });
+  const afterAdding = (await one.context.cookies()).find((c) => c.name === "__Host-omnie_session");
+  check(
+    added.credentials.length === 1 && added.credentials[0].isResidentCredential,
+    "Indstillinger adds a passkey on a second device, and says so",
+    addedText,
+  );
+  check(
+    Boolean(afterAdding) && afterAdding.value !== beforeAdding?.value && (await session(one.page)).status === 200,
+    "adding a passkey gives the session a new ID, and the person stays signed in",
+  );
+
+  // 7. A second browser (its own context and authenticator, given the passkey just added): it signs in with it, and the app's
+  // "Log ud på alle enheder" ends both.
   const two = await newContext();
   watch(two.page, "second");
   // The passkey as it is now (its signature counter has moved on with the sign-ins), given to the second browser's authenticator.
@@ -326,12 +372,17 @@ try {
   await two.page.waitForSelector("#root", { state: "attached", timeout: 20_000 }).catch(async () => {
     throw new Error(`the second browser did not get in: ${await two.page.textContent("#message").catch(() => "(no message)")}`);
   });
-  check(await appLoaded(two.page), "the same passkey signs in on a second browser");
+  check(await appLoaded(two.page), "the added passkey signs in on a second browser");
   check((await session(one.page)).status === 200 && (await session(two.page)).status === 200, "both browsers are signed in");
-  const everywhere = await one.page.evaluate(
-    async () => (await fetch("/api/session/signout-everywhere", { method: "POST", credentials: "same-origin" })).status,
+  const everywhereAnswer = one.page.waitForResponse((r) => r.url() === `${origin}/api/session/signout-everywhere`);
+  one.page.once("dialog", (dialog) => dialog.accept());
+  await one.page.getByRole("button", { name: /^(Log ud på alle enheder|Sign out on all devices)$/ }).click();
+  check(
+    (await everywhereAnswer).status() === 200,
+    "Log ud på alle enheder asks first, then POST /api/session/signout-everywhere answers 200",
   );
-  check(everywhere === 200, "POST /api/session/signout-everywhere answers 200");
+  await one.page.waitForSelector("#signin-button", { timeout: 15_000 });
+  check((await one.page.title()).startsWith("Log ind"), "and the browser it was pressed in shows the sign-in page");
   check((await session(two.page)).status === 401 && (await session(one.page)).status === 401, "sign out everywhere ended both sessions");
   await two.page.goto(`${origin}/`);
   check((await two.page.title()).startsWith("Log ind"), "the second browser shows the sign-in page");
