@@ -1,0 +1,157 @@
+# ADR-0010: Omnie's own records in one SQLite database per organization, a Durable Object in the EU
+
+- **Status:** accepted
+- **Date:** 2026-12-19
+- **Decided by:** the product owner, 2026-12-19:
+  - They want Omnie to become the platform for the sales calculation and offer, budgets and their revisions, change
+    orders, the payment plan, the monthly state of completion, hours and subcontractors, and to be "secure and
+    team/multiuser ready".
+  - Asked where these records live, the owner chose **"Server, per organization"**.
+  - They then approved this ADR as written: "approve ADR-0010".
+- **Deploying it** is a production change of its own. The compliance plan's steps
+  ([eu-denmark-plan.md](../compliance/eu-denmark-plan.md)) come before any client's personal data goes in.
+- **Amends:**
+  - [ADR-0005](0005-database-and-tenant-isolation.md) decisions 1–4, for the Cloudflare deployment. Omnie's records
+    live in SQLite, one database per organization, instead of in PostgreSQL behind `Cluster.tenant()`. ADR-0005's code
+    in `packages/database` stays for the Bun API, which has no users of these records.
+  - [ADR-0008](0008-rust-tauri-desktop-app.md) decision 6 and step 6. The server that holds Omnie's own records is the
+    portal's Worker and this store, not a Rust Project server on PostgreSQL. Step 6 was never built.
+  - [ADR-0009](0009-local-first-web-portal.md): its web build becomes the store's first client. A Budgetark and
+    everything else the person keeps in the browser stay there; only records made in Omnie go to the store.
+- **Keeps:**
+  - ADR-0005 decision 6's rules, enforced by the database: OMN01, OMN03, OMN04, OMN05, OMN06 and OMN07. OMN02 arrives
+    with change orders (module 4).
+  - ADR-0002: nothing read from e-conomic is stored. The store holds what people make in Omnie.
+  - ADR-0003: the customer hosts nothing.
+  - FIN-002 (an approval records who, when, the version, the role and why), FIN-013 (a stale save or approval is refused,
+    never merged) and FIN-014 (no integration or agent ever approves).
+
+## Context
+
+- The portal (app.omnie.dk) already runs on Cloudflare: a Worker, with D1 in the EU jurisdiction for organizations, people,
+  passkeys and sessions.
+- The platform modules need Omnie's own records on a server, shared by an organization's people, versioned, approved
+  and audited. Examples: a calculation, an offer, a budget revision, a change order.
+- ADR-0005 put those records in PostgreSQL, one database per organization, and ADR-0008's step 6 was to serve them
+  from a Rust server. Neither exists in production. Running a PostgreSQL cluster means a server to patch, back up,
+  watch and secure, outside the platform the portal already runs on.
+- A Durable Object with SQLite storage gives each organization its own database:
+  - addressed by name;
+  - placed in a jurisdiction;
+  - run one request at a time, so a check and a write can't be split by another request;
+  - with transactions and triggers, which is what ADR-0005's rules need.
+
+## Decision
+
+### 1. One store per organization, named by the session only
+
+- The class `OrgStore` (`apps/portal/src/store/object.ts`) is a SQLite-backed Durable Object. It is bound as `ORG_STORE`,
+  and created by the migration tag `org-store-1` in `wrangler.jsonc`.
+- An organization's store is `ORG_STORE.jurisdiction("eu").idFromName(<organization ID>)`: its own SQLite database,
+  kept in the EU.
+- `storeOf()` in `apps/portal/src/records.ts` is the only way to reach a store, as `Cluster.tenant()` is in ADR-0005.
+  The organization ID comes from the signed-in session, never from a path, query or body.
+- The store holds no organization ID. The object it runs in is the organization's own.
+- Only this Worker can call the object, through its typed methods. There is no SQL from outside and no other caller.
+- D1 keeps what it keeps today: organizations, people, roles, passkeys and sessions. The store keeps a person's ID and
+  name in each version. The name shown beside a record is read from D1; the stored name stays as the audit says it.
+
+### 2. A record is a versioned JSON body
+
+- A record has a kind (`calculation` first) and an ID, belongs to a project number or to none, and has a title.
+  Its body is a JSON object of at most 256 KiB, nested at most 24 deep.
+- **A save adds a version**:
+  - it names the version it was made from, and is refused with 409 `version_conflict` if that is no longer the head,
+    with the head and who saved it (FIN-013);
+  - a version is never changed;
+  - each version keeps the SHA-256 of its body.
+- **Approving freezes a record** at the version the approver names (FIN-013). It records:
+  - the approver;
+  - when;
+  - the role that authorized it;
+  - a rationale, which is required (FIN-002).
+  After that, a save answers 409 `record_approved`.
+- **A record is never deleted.**
+- **Roles are set per kind in code** (`KINDS` in `records.ts`). For calculations:
+  - every role but `integration-admin` reads;
+  - management, finance, project manager and sales write;
+  - management and finance approve.
+  An integration or an agent, the Omnie MCP included, is never given approval (FIN-014).
+- The routes are under `/api/records/<kind>`. They need a session and, for writes, the portal's Origin (ADR-0006
+  decision 3). Without the binding they answer 503 `store_unavailable`, and the rest of the portal works.
+- Amounts in a body are decimal strings, read by the finance engine's parser, as ADR-0005 decision 5 has them as
+  NUMERIC. Each kind's own checks, such as module 1's for a calculation, hold the engine's limit of 18 integer and 12
+  fraction digits. The store doesn't read the body.
+
+### 3. The database keeps the rules, and writes the audit
+
+These rules are SQL constraints and triggers (`apps/portal/src/store/schema.ts`), so code that forgets one is still
+refused:
+
+| Code | Rule |
+|---|---|
+| OMN01 | An approved record is never changed. Approving changes nothing but its state and who approved it. |
+| OMN03 | Every save raises the version by exactly one, and the version saved is the record's head. |
+| OMN04 | Saved versions and the audit trail are append-only. |
+| OMN05 | A record is never deleted. |
+| OMN06 | Every write names its actor. An approval also names its role and its rationale. |
+| OMN07 | A new record starts as a draft at version 1, with no approval. |
+
+- **The audit trail is written by triggers**, in the same transaction, from what the change itself records: who, when,
+  which version, and for an approval the role and the rationale. No write path can leave it out.
+- **Where this differs from ADR-0005:**
+  - The actor and the time come from the Worker: the session's person and the runtime's clock. ADR-0005 has them from
+    the database session (`set_config`) and the database's clock.
+  - ADR-0005's claim "even by raw SQL" is kept by having no SQL path in: nothing outside this Worker can reach the
+    object, and the object offers no SQL. It is not kept by the database alone.
+  - Anyone who can deploy the Worker can change all of this. That is the same trust as a PostgreSQL superuser in
+    ADR-0005.
+
+### 4. Migrations
+
+- The migrations are a TypeScript list of SQL statements (`MIGRATIONS`). A migration is applied whole or not at all,
+  and recorded with the SHA-256 of its text.
+- Before the object answers anything, the constructor migrates inside `blockConcurrencyWhile`.
+- It refuses if an applied migration has changed, or if the store has one the code doesn't know. A refused migration
+  throws, the object resets, and every request to that store fails until the code is right. It fails closed.
+- Applied migrations must be the first n of the list, so the "missing below" case of ADR-0005 can't arise.
+
+### 5. Tests
+
+- **`test/store.ptest.ts`** runs the store and its schema on Node's SQLite. It tries every rule with SQL that goes around
+  the code.
+- **`test/records.ptest.ts`** runs the routes through the Worker with a fake namespace, which refuses any jurisdiction
+  but `eu`. It covers:
+  - roles;
+  - isolation: another organization's session reaches only its own store, whatever the request names;
+  - conflicts;
+  - the bounds, the Origin check and the missing binding.
+- **`test/store-workerd.ptest.ts`** runs the real `OrgStore` in workerd (wrangler's `unstable_startWorker`), over RPC.
+  The probe Worker is under `test/workerd/` and is never deployed. It shows the Durable Object's adapter
+  (`sql.exec`, `transactionSync`, the migration) and the triggers in Cloudflare's SQLite.
+- **workerd doesn't implement jurisdictions.** So:
+  - the EU choice is tested in `storeOf`, through the fake;
+  - it is confirmed on Cloudflare at the first deploy;
+  - `wrangler dev` can't reach records.
+
+## Consequences
+
+- **Each organization's records are a separate database**, as in ADR-0005, without a cluster to run.
+- **A record can always be read back** as it was at every version, with its history, through the routes. The
+  owner wants every module viewable and exportable as a spreadsheet. Each kind's spreadsheet export arrives with its
+  module: the calculation's with module 1.
+- **Backups.** Cloudflare's documentation describes point-in-time recovery for SQLite-backed Durable Objects, over the
+  last 30 days. This is inferred from the docs, not tried here. A restore procedure is written and tested before the
+  first client's records are kept.
+- **Removing an organization's records** at the end of a contract (GDPR) is an operator action that doesn't exist yet.
+  It comes with the compliance plan. Until then nothing is deleted.
+- **Leaving Cloudflare.** The store's SQL is plain SQLite behind a two-method interface (`Sql`). Moving to PostgreSQL
+  or elsewhere means exporting each organization's records as JSON, with versions and audit, and importing them. The
+  records' format doesn't change.
+
+## Rollback
+
+- **Before any client's record is written:** remove the binding and add a `deleted_classes` migration for `OrgStore`.
+  The routes then answer 503 and nothing else changes.
+- **After:** export each organization's records first. A Durable Object class that holds data is deleted only with the
+  owner's approval.

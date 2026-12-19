@@ -1,0 +1,8 @@
+// The test-only Worker of store-workerd.ptest.ts (entry.ts): the organization store run by workerd, never deployed.
+{
+  "name": "omnie-store-probe",
+  "main": "entry.ts",
+  "compatibility_date": "2026-12-01",
+  "durable_objects": { "bindings": [{ "name": "ORG_STORE", "class_name": "ProbeStore" }] },
+  "migrations": [{ "tag": "probe-1", "new_sqlite_classes": ["ProbeStore"] }]
+}

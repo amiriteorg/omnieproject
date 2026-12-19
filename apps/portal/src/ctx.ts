@@ -17,11 +17,12 @@ export interface Ctx {
   cookies: string[];
 }
 
-/** The request's body as text, read in bytes with a bound: a declared Content-Length over the limit is refused without reading, and a body
- * without one (or lying) is cut off as soon as it passes the limit. null if it is too large. */
-async function boundedText(request: Request): Promise<string | null> {
+/** The request's body as text, read in bytes with a bound (`limit`, MAX_BODY_BYTES unless a route allows more): a declared
+ * Content-Length over the limit is refused without reading, and a body without one (or lying) is cut off as soon as it passes the
+ * limit. null if it is too large. */
+async function boundedText(request: Request, limit = MAX_BODY_BYTES): Promise<string | null> {
   const declared = request.headers.get("content-length");
-  if (declared !== null && (!/^\d{1,9}$/.test(declared) || Number(declared) > MAX_BODY_BYTES)) return null;
+  if (declared !== null && (!/^\d{1,9}$/.test(declared) || Number(declared) > limit)) return null;
   if (!request.body) return "";
   const reader = request.body.getReader();
   const chunks: Uint8Array[] = [];
@@ -30,7 +31,7 @@ async function boundedText(request: Request): Promise<string | null> {
     const { done, value } = await reader.read();
     if (done) break;
     total += value.byteLength;
-    if (total > MAX_BODY_BYTES) {
+    if (total > limit) {
       await reader.cancel();
       return null;
     }
@@ -46,8 +47,8 @@ async function boundedText(request: Request): Promise<string | null> {
 }
 
 /** The request's JSON body as an object, or null if it is missing, too large (in bytes), not JSON or not an object. */
-export async function readJson(request: Request): Promise<Record<string, unknown> | null> {
-  const text = await boundedText(request);
+export async function readJson(request: Request, limit = MAX_BODY_BYTES): Promise<Record<string, unknown> | null> {
+  const text = await boundedText(request, limit);
   if (text === null) return null;
   try {
     const value: unknown = text === "" ? {} : JSON.parse(text);

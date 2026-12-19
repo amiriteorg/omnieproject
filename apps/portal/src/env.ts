@@ -33,6 +33,9 @@ export interface Env {
    * unbound, a local portal hands links to the administrator and any other refuses to make them. */
   MAIL?: SendEmail;
   MAIL_FROM?: string;
+  /** Each organization's own store of what its people make in Omnie (ADR-0010, store/object.ts): one SQLite Durable Object per
+   * organization, in the EU jurisdiction. Unbound, the records routes answer 503. */
+  ORG_STORE?: DurableObjectNamespace;
 }
 
 /** What a test replaces: the clock, and the fetch the pass-through calls Connect with (a fake Connect). The Worker itself passes

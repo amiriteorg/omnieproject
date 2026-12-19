@@ -1,0 +1,59 @@
+// The organization's store as a Durable Object (ADR-0010): one per organization, named by its ID, in the EU jurisdiction,
+// with its own SQLite database. The Worker reaches it only through records.ts, which names it from the signed-in session's
+// organization and never from the request. Imported by the Worker's entry (index.ts) alone: the tests run the same
+// RecordStore on Node's SQLite (test/store-sqlite.ts), as `cloudflare:workers` exists only in the Workers runtime.
+
+import { DurableObject } from "cloudflare:workers";
+import type { Env } from "../env.ts";
+import {
+  type ApproveInput,
+  type AuditEvent,
+  type CreateInput,
+  type OrgRecords,
+  type RecordHead,
+  RecordStore,
+  type SaveInput,
+  type StoredRecord,
+  type VersionInfo,
+  type Written,
+} from "./records.ts";
+import type { Sql, SqlValue } from "./sql.ts";
+
+export class OrgStore extends DurableObject<Env> implements OrgRecords {
+  readonly #store: RecordStore;
+
+  constructor(ctx: DurableObjectState, env: Env) {
+    super(ctx, env);
+    const storage = ctx.storage;
+    const sql: Sql = {
+      all: <T extends Record<string, SqlValue>>(query: string, ...bindings: SqlValue[]) =>
+        storage.sql.exec<T>(query, ...bindings).toArray(),
+      transaction: (body) => storage.transactionSync(body),
+    };
+    this.#store = new RecordStore(sql);
+    // Nothing is read or written until the schema is the code's: a request waits for this.
+    void ctx.blockConcurrencyWhile(() => this.#store.migrate(new Date().toISOString()));
+  }
+
+  list(kind: string, project?: string | null): Promise<RecordHead[]> {
+    return this.#store.list(kind, project);
+  }
+  get(kind: string, id: string, version?: number): Promise<StoredRecord | null> {
+    return this.#store.get(kind, id, version);
+  }
+  history(kind: string, id: string): Promise<VersionInfo[] | null> {
+    return this.#store.history(kind, id);
+  }
+  create(input: CreateInput): Promise<Written> {
+    return this.#store.create(input);
+  }
+  save(input: SaveInput): Promise<Written> {
+    return this.#store.save(input);
+  }
+  approve(input: ApproveInput): Promise<Written> {
+    return this.#store.approve(input);
+  }
+  audit(limit: number): Promise<AuditEvent[]> {
+    return this.#store.audit(limit);
+  }
+}

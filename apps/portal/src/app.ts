@@ -29,6 +29,7 @@ import { IMMUTABLE_MARK, secure } from "./headers.ts";
 import { log, truncateIp } from "./log.ts";
 import { microsoftAcceptStart, microsoftLinkStart, microsoftReturn, microsoftStart, signInMethods } from "./microsoft.ts";
 import { createOrganization, inviteAdministrator, listOrganizations } from "./operator.ts";
+import { isRecordsPath, recordsRoute } from "./records.ts";
 import { readSession } from "./session.ts";
 import { json } from "./util.ts";
 
@@ -153,6 +154,7 @@ async function dispatch(ctx: Ctx): Promise<Response> {
       if (method === "GET") return listOrganizations(ctx);
       if (method === "POST") return createOrganization(ctx);
     }
+    if (isRecordsPath(path)) return recordsRoute(ctx);
     const operatorInvite = /^\/api\/operator\/organizations\/([^/]+)\/invitations$/.exec(path);
     if (operatorInvite && method === "POST") return inviteAdministrator(ctx, decode(operatorInvite[1]));
     const match = ORG_PATH.exec(path);

@@ -1,0 +1,206 @@
+// The organization's records over HTTP (ADR-0010): who may read, write and approve each kind, that a request reaches only its
+// session's organization's store, and how a save that lost a race or came after approval is answered. Invented data only.
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { RECORD_BODY_BYTES } from "../src/records.ts";
+import { createWorld, type Person, type World } from "./world.ts";
+
+let world: World;
+beforeAll(async () => {
+  world = await createWorld();
+});
+afterAll(() => world.close());
+beforeEach(() => world.reset());
+
+const CALCULATION = {
+  title: "Testvej 1, tilbud",
+  project: "017",
+  body: { types: [{ name: "Type A", lines: [{ text: "Værn", quantity: "7.1", price: "1550" }] }] },
+};
+
+async function team() {
+  const { orgId, admin } = await world.organization("Alpha", "admin@alpha.test");
+  const sales = await world.join(admin, orgId, "sales@alpha.test", "sales", "Sara Sales");
+  const finance = await world.join(admin, orgId, "finance@alpha.test", "finance", "Finn Finance");
+  return { orgId, admin, sales, finance };
+}
+
+async function created(person: Person) {
+  const r = await person.client.post("/api/records/calculation", CALCULATION);
+  expect(r.status).toBe(201);
+  return r.json.record as { id: string; version: number };
+}
+
+describe("a calculation", () => {
+  it("is made by sales, read back with who made it, and listed by project", async () => {
+    const { sales, admin } = await team();
+    const record = await created(sales);
+    expect(record).toMatchObject({ version: 1, state: "draft", project: "017", title: "Testvej 1, tilbud" });
+
+    const got = await admin.client.get(`/api/records/calculation/${record.id}`);
+    expect(got.status).toBe(200);
+    expect(got.json.body).toEqual(CALCULATION.body);
+    expect(got.json.names).toEqual({ [sales.userId]: "Sara Sales" });
+
+    expect((await admin.client.get("/api/records/calculation?project=017")).json.records).toHaveLength(1);
+    expect((await admin.client.get("/api/records/calculation?project=018")).json.records).toHaveLength(0);
+  });
+
+  it("a save from the head adds a version; one from an older version is answered 409 with who saved in between", async () => {
+    const { sales, finance } = await team();
+    const { id } = await created(sales);
+    const path = `/api/records/calculation/${id}`;
+    const first = await finance.client.request(path, {
+      method: "PUT",
+      json: { ...CALCULATION, version: 1, body: { types: [] }, note: "Ryddet" },
+    });
+    expect(first).toMatchObject({ status: 200, json: { record: { version: 2, updatedBy: finance.userId } } });
+
+    const late = await sales.client.request(path, { method: "PUT", json: { ...CALCULATION, version: 1 } });
+    expect(late.status).toBe(409);
+    expect(late.json).toMatchObject({ error: "version_conflict", record: { version: 2, updatedBy: finance.userId } });
+    expect(late.json.names[finance.userId]).toBe("Finn Finance");
+
+    expect((await sales.client.get(path)).json.body).toEqual({ types: [] });
+    expect((await sales.client.get(`${path}?version=1`)).json.body).toEqual(CALCULATION.body);
+    const history = await sales.client.get(`${path}/history`);
+    expect(history.json.versions.map((v: { version: number; note: string | null }) => [v.version, v.note])).toEqual([
+      [2, "Ryddet"],
+      [1, null],
+    ]);
+  });
+
+  it("approved by finance at the version they saw, it is frozen", async () => {
+    const { sales, finance } = await team();
+    const { id } = await created(sales);
+    const path = `/api/records/calculation/${id}`;
+    expect((await sales.client.post(`${path}/approve`, { version: 1, note: "Solgt" })).status).toBe(403);
+    expect((await finance.client.post(`${path}/approve`, { version: 2, note: "Solgt" })).json.error).toBe("version_conflict");
+    expect((await finance.client.post(`${path}/approve`, { version: 1 })).json.error).toBe("bad_note");
+    expect((await finance.client.post(`${path}/approve`, { version: 1, note: "  " })).json.error).toBe("bad_note");
+    expect(await finance.client.post(`${path}/approve`, { version: 1, note: " Solgt til kunden " })).toMatchObject({
+      status: 200,
+      json: { record: { state: "approved", approvedBy: finance.userId, approvedRole: "finance", approvedNote: "Solgt til kunden" } },
+    });
+    const after = await sales.client.request(path, { method: "PUT", json: { ...CALCULATION, version: 1 } });
+    expect(after).toMatchObject({ status: 409, json: { error: "record_approved" } });
+  });
+});
+
+describe("who may do what", () => {
+  it("an auditor and an organization administrator read but don't write", async () => {
+    const { orgId, admin, sales } = await team();
+    const auditor = await world.join(admin, orgId, "audit@alpha.test", "auditor");
+    const { id } = await created(sales);
+    for (const reader of [auditor, admin]) {
+      expect((await reader.client.get(`/api/records/calculation/${id}`)).status).toBe(200);
+      expect((await reader.client.post("/api/records/calculation", CALCULATION)).status).toBe(403);
+      expect(
+        (await reader.client.request(`/api/records/calculation/${id}`, { method: "PUT", json: { ...CALCULATION, version: 1 } })).status,
+      ).toBe(403);
+      expect((await reader.client.post(`/api/records/calculation/${id}/approve`, { version: 1, note: "Solgt" })).status).toBe(403);
+    }
+  });
+
+  it("an integration administrator doesn't see records", async () => {
+    const { orgId, admin, sales } = await team();
+    const integration = await world.join(admin, orgId, "int@alpha.test", "integration-admin");
+    const { id } = await created(sales);
+    expect((await integration.client.get("/api/records/calculation")).status).toBe(403);
+    expect((await integration.client.get(`/api/records/calculation/${id}`)).status).toBe(403);
+  });
+
+  it("the audit trail is for administration, management, finance and auditors, not sales", async () => {
+    const { sales, finance, admin } = await team();
+    const { id } = await created(sales);
+    await finance.client.post(`/api/records/calculation/${id}/approve`, { version: 1, note: "Solgt" });
+    expect((await sales.client.get("/api/records-audit")).status).toBe(403);
+    const trail = await admin.client.get("/api/records-audit");
+    expect(trail.status).toBe(200);
+    expect(
+      trail.json.events.map((e: { action: string; actor: string; role: string | null; note: string | null }) => [
+        e.action,
+        e.actor,
+        e.role,
+        e.note,
+      ]),
+    ).toEqual([
+      ["approve", finance.userId, "finance", "Solgt"],
+      ["create", sales.userId, null, null],
+    ]);
+  });
+
+  it("without a session nothing is answered", async () => {
+    const r = await world.anonymous().get("/api/records/calculation");
+    expect(r.status).toBe(401);
+    expect(world.stores.asked).toEqual([]);
+  });
+
+  it("an unknown kind is not found", async () => {
+    const { sales } = await team();
+    expect((await sales.client.get("/api/records/invoice")).status).toBe(404);
+    expect((await sales.client.post("/api/records/invoice", CALCULATION)).status).toBe(404);
+  });
+});
+
+describe("one organization's records", () => {
+  it("are reached only through its own sessions, whatever the request names", async () => {
+    const alpha = await team();
+    const beta = await world.organization("Beta", "admin@beta.test");
+    const betaSales = await world.join(beta.admin, beta.orgId, "sales@beta.test", "sales");
+    const { id } = await created(alpha.sales);
+
+    world.stores.asked.length = 0;
+    expect((await betaSales.client.get(`/api/records/calculation/${id}`)).status).toBe(404);
+    expect((await betaSales.client.get("/api/records/calculation")).json.records).toEqual([]);
+    const put = await betaSales.client.request(`/api/records/calculation/${id}`, { method: "PUT", json: { ...CALCULATION, version: 1 } });
+    expect(put.status).toBe(404);
+    expect((await betaSales.client.get(`/api/records/calculation?org=${alpha.orgId}`)).json.records).toEqual([]);
+    expect(new Set(world.stores.asked)).toEqual(new Set([beta.orgId]));
+  });
+});
+
+describe("what a write must be", () => {
+  it("is refused without the portal's Origin, and nothing is written", async () => {
+    const { sales } = await team();
+    const r = await sales.client.request("/api/records/calculation", { json: CALCULATION, bare: true });
+    expect(r.status).toBe(403);
+    expect((await sales.client.get("/api/records/calculation")).json.records).toEqual([]);
+  });
+
+  it("a body past the bound, or nested past the bound, is refused", async () => {
+    const { sales } = await team();
+    const big = { ...CALCULATION, body: { text: "x".repeat(RECORD_BODY_BYTES) } };
+    expect(await sales.client.post("/api/records/calculation", big)).toMatchObject({ status: 400, json: { error: "bad_body" } });
+    let deep: Record<string, unknown> = {};
+    for (let i = 0; i < 30; i++) deep = { d: deep };
+    expect(await sales.client.post("/api/records/calculation", { ...CALCULATION, body: deep })).toMatchObject({
+      status: 400,
+      json: { error: "bad_body" },
+    });
+    // Larger than the portal's other writes may be, and still within a record's bound.
+    const large = { ...CALCULATION, body: { text: "x".repeat(64 * 1024) } };
+    expect((await sales.client.post("/api/records/calculation", large)).status).toBe(201);
+  });
+
+  it("a title, project, note and version are checked", async () => {
+    const { sales } = await team();
+    const post = (json: unknown) => sales.client.post("/api/records/calculation", json);
+    expect((await post({ ...CALCULATION, title: " " })).json.error).toBe("bad_title");
+    expect((await post({ ...CALCULATION, title: "a\u0000b" })).json.error).toBe("bad_title");
+    expect((await post({ ...CALCULATION, project: 17 })).json.error).toBe("bad_project");
+    expect((await post({ ...CALCULATION, body: [1] })).json.error).toBe("bad_body");
+    expect((await post({ ...CALCULATION, note: "x".repeat(501) })).json.error).toBe("bad_note");
+    const { id } = await created(sales);
+    const put = (json: unknown) => sales.client.request(`/api/records/calculation/${id}`, { method: "PUT", json });
+    expect((await put({ ...CALCULATION })).json.error).toBe("bad_version");
+    expect((await put({ ...CALCULATION, version: 0 })).json.error).toBe("bad_version");
+    expect((await sales.client.get(`/api/records/calculation/${id}?version=x`)).json.error).toBe("bad_version");
+  });
+
+  it("without the store's binding, the records answer 503 and the rest of the portal works", async () => {
+    const { sales } = await team();
+    delete world.env.ORG_STORE;
+    expect(await sales.client.get("/api/records/calculation")).toMatchObject({ status: 503, json: { error: "store_unavailable" } });
+    expect((await sales.client.get("/api/session")).status).toBe(200);
+  });
+});
