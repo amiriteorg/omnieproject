@@ -4,19 +4,38 @@
 
 use std::io::{Cursor, Read};
 
+use omnie_files::xlsx_write::MAX_FORMULA_CHARS;
 use omnie_files::xlsx_write::{
     Book, Line, Look, MAX_COLUMNS, MAX_ROWS, MAX_SHEETS, MAX_TEXT_BYTES, Page, Value, WriteError, write_xlsx,
 };
 use omnie_files::{Cell, SheetReader, open};
 
 fn text(s: &str) -> Option<Value> {
-    Some(Value::Text { text: s.into() })
+    Some(Value::Text {
+        text: s.into(),
+        input: false,
+    })
 }
 fn amount(s: &str) -> Option<Value> {
-    Some(Value::Amount { amount: s.into() })
+    Some(Value::Amount {
+        amount: s.into(),
+        input: false,
+    })
 }
 fn count(n: u32) -> Option<Value> {
-    Some(Value::Count { count: n })
+    Some(Value::Count { count: n, input: false })
+}
+fn input(s: &str) -> Option<Value> {
+    Some(Value::Number {
+        number: s.into(),
+        input: true,
+    })
+}
+fn formula(f: &str, amount: Option<&str>) -> Option<Value> {
+    Some(Value::Formula {
+        formula: f.into(),
+        amount: amount.map(Into::into),
+    })
 }
 fn line(look: Look, cells: Vec<Option<Value>>) -> Line {
     Line { cells, look }
@@ -27,6 +46,7 @@ fn page(name: &str, rows: Vec<Line>) -> Page {
         rows,
         freeze_rows: 1,
         freeze_columns: 2,
+        hidden_columns: vec![],
     }
 }
 
@@ -194,6 +214,224 @@ fn the_webviews_json_is_read_strictly() {
         r#"{"sheets":[{"name":"A","rows":[{"cells":[{"kind":"count","count":"7"}]}]}]}"#,
         r#"{"sheets":[{"name":"A","rows":[{"cells":[{"kind":"text","text":"x","style":1}]}]}]}"#,
         r#"{"sheets":[{"name":"A","rows":[{"look":"bold","cells":[]}]}]}"#,
+    ] {
+        assert!(serde_json::from_str::<Book>(bad).is_err(), "{bad}");
+    }
+}
+
+/// A small invented calculation: one type of two lines, counted 4 times, at a 25 % DG.
+fn calculation() -> Book {
+    let key = |k: &str| text(k);
+    Book {
+        sheets: vec![Page {
+            name: "Kalkulation".into(),
+            rows: vec![
+                line(Look::Title, vec![key("omnie-calculation"), text("Prøvevej 1")]),
+                line(Look::Plain, vec![key("value"), text("DG %"), input("25")]),
+                line(
+                    Look::Header,
+                    vec![
+                        None,
+                        text("Tekst"),
+                        text("Antal"),
+                        text("Enhedspris"),
+                        text("Pr. enhed"),
+                    ],
+                ),
+                line(
+                    Look::Strong,
+                    vec![
+                        key("group"),
+                        Some(Value::Text {
+                            text: "Type A".into(),
+                            input: true,
+                        }),
+                        Some(Value::Count { count: 4, input: true }),
+                        None,
+                        formula("SUM(E5:E7)", Some("36.6")),
+                    ],
+                ),
+                line(
+                    Look::Plain,
+                    vec![
+                        key("item"),
+                        text("Stål"),
+                        input("2.4"),
+                        Some(Value::Amount {
+                            amount: "12.5".into(),
+                            input: true,
+                        }),
+                        formula("C5*D5", Some("30")),
+                    ],
+                ),
+                line(
+                    Look::Plain,
+                    vec![
+                        key("percent"),
+                        text("Avance"),
+                        input("22"),
+                        None,
+                        formula("SUMPRODUCT(C5:C7,D5:D7)*C6/100", Some("6.6")),
+                    ],
+                ),
+                line(
+                    Look::Plain,
+                    vec![
+                        key("end"),
+                        Some(Value::Text {
+                            text: String::new(),
+                            input: true,
+                        }),
+                    ],
+                ),
+                line(
+                    Look::Strong,
+                    vec![
+                        None,
+                        text("Salgspris"),
+                        None,
+                        None,
+                        formula("IF(C2<100,E4*C4*100/(100-C2),\"\")", Some("195.2")),
+                    ],
+                ),
+                line(
+                    Look::Strong,
+                    vec![None, text("DG"), None, None, formula("IF(E8>0,E8,\"\")", None)],
+                ),
+            ],
+            freeze_rows: 3,
+            freeze_columns: 0,
+            hidden_columns: vec![0],
+        }],
+    }
+}
+
+#[test]
+fn formulas_are_written_with_omnies_figures_and_read_back() {
+    let file = write_xlsx(&calculation()).unwrap();
+    let sheet = entry(&file, "xl/worksheets/sheet1.xml");
+    // The formula, and Omnie's figure as its value, in the amount format; bold in a bold row.
+    assert!(
+        sheet.contains(r#"<c r="E5" s="2"><f>C5*D5</f><v>30</v></c>"#),
+        "{sheet}"
+    );
+    assert!(sheet.contains(r#"<c r="E4" s="3"><f>SUM(E5:E7)</f><v>36.6</v></c>"#));
+    // A comparison is escaped; a formula with no figure has no value.
+    assert!(sheet.contains(r#"<f>IF(C2&lt;100,E4*C4*100/(100-C2),&quot;&quot;)</f><v>195.2</v>"#));
+    assert!(sheet.contains(r#"<c r="E9" s="3"><f>IF(E8&gt;0,E8,&quot;&quot;)</f></c>"#));
+    // Inputs are filled: a number as it is, an amount, a count, bold text in a bold row.
+    assert!(sheet.contains(r#"<c r="C5" s="9"><v>2.4</v></c>"#));
+    assert!(sheet.contains(r#"<c r="D5" s="11"><v>12.5</v></c>"#));
+    assert!(sheet.contains(r#"<c r="C4" s="14"><v>4</v></c>"#));
+    assert!(sheet.contains(r#"<c r="B4" s="10" t="inlineStr">"#));
+    // An empty input is a filled cell with nothing in it; an empty text that isn't one is no cell.
+    assert!(sheet.contains(r#"<row r="7"><c r="A7" s="0" t="inlineStr"><is><t xml:space="preserve">end</t></is></c><c r="B7" s="9"/></row>"#));
+    // The keys' column is hidden.
+    assert!(
+        sheet.contains(r#"<col min="1" max="1" width="9" hidden="1" customWidth="1"/>"#),
+        "{sheet}"
+    );
+    // Excel works the formulas out on open; a workbook without any isn't told to.
+    assert!(entry(&file, "xl/workbook.xml").contains(r#"<calcPr calcId="191029" fullCalcOnLoad="1"/></workbook>"#));
+    assert!(!entry(&write_xlsx(&book()).unwrap(), "xl/workbook.xml").contains("calcPr"));
+    // The styles have the fill and every format a cell refers to.
+    let styles = entry(&file, "xl/styles.xml");
+    assert!(styles.contains(r#"<cellXfs count="15">"#) && styles.matches("<xf ").count() == 16);
+
+    // Read back as a spreadsheet reads it: the figures cached, the formulas beside them.
+    let mut read = open(file, "kalkulation.xlsx").unwrap();
+    let values = read.read(0).unwrap();
+    let n = |s: &str| Some(Cell::number(s));
+    assert_eq!(
+        values.rows[4][1..5],
+        [Some(Cell::text("Stål")), n("2.4"), n("12.5"), n("30")]
+    );
+    assert_eq!(values.rows[3][4], n("36.6"));
+    assert_eq!(
+        values.rows[0][0],
+        Some(Cell::text("omnie-calculation")),
+        "the key is there, hidden"
+    );
+    let formulas = read.formulas(0, 100, 10, 1 << 20).unwrap();
+    let at = |r: usize, c: usize| {
+        formulas
+            .cells
+            .iter()
+            .find(|(fr, fc, _)| (*fr, *fc) == (r, c))
+            .map(|(_, _, f)| f.as_str())
+    };
+    assert_eq!(at(4, 4), Some("C5*D5"));
+    assert_eq!(at(5, 4), Some("SUMPRODUCT(C5:C7,D5:D7)*C6/100"));
+    assert_eq!(at(7, 4), Some(r#"IF(C2<100,E4*C4*100/(100-C2),"")"#));
+}
+
+#[test]
+fn a_formula_omnie_doesnt_write_is_refused_whatever_the_webview_sent() {
+    for bad in [
+        "HYPERLINK(\"https://example.com\")",
+        "Ark2!A1",
+        "cmd|' /c calc'!A0",
+        "A1 + 1",
+    ] {
+        let mut b = calculation();
+        b.sheets[0].rows[4].cells[4] = formula(bad, Some("30"));
+        assert_eq!(
+            write_xlsx(&b),
+            Err(WriteError::Formula {
+                sheet: 0,
+                row: 4,
+                cell: 4
+            }),
+            "{bad}"
+        );
+    }
+    let mut b = calculation();
+    b.sheets[0].rows[4].cells[4] = formula(&"A1+".repeat(MAX_FORMULA_CHARS / 3 + 1), None);
+    assert!(matches!(write_xlsx(&b), Err(WriteError::Formula { .. })));
+    // Its figure must be an exact decimal, as an amount's.
+    let mut b = calculation();
+    b.sheets[0].rows[4].cells[4] = formula("C5*D5", Some("3e1"));
+    assert_eq!(
+        write_xlsx(&b),
+        Err(WriteError::Amount {
+            sheet: 0,
+            row: 4,
+            cell: 4
+        })
+    );
+    let mut b = calculation();
+    b.sheets[0].rows[4].cells[2] = input("2,4");
+    assert_eq!(
+        write_xlsx(&b),
+        Err(WriteError::Amount {
+            sheet: 0,
+            row: 4,
+            cell: 2
+        })
+    );
+    let mut b = calculation();
+    b.sheets[0].hidden_columns = vec![u32::try_from(MAX_COLUMNS).unwrap()];
+    assert_eq!(write_xlsx(&b), Err(WriteError::HiddenColumn(0)));
+}
+
+#[test]
+fn the_new_cells_are_read_strictly_too() {
+    let ok = r#"{"sheets":[{"name":"A","hiddenColumns":[0],"rows":[{"cells":[{"kind":"number","number":"2.4","input":true},{"kind":"formula","formula":"A1*2","amount":"4.8"},{"kind":"formula","formula":"A1*2"},{"kind":"count","count":3,"input":true}]}]}]}"#;
+    let parsed: Book = serde_json::from_str(ok).unwrap();
+    assert_eq!(parsed.sheets[0].hidden_columns, [0]);
+    assert_eq!(
+        parsed.sheets[0].rows[0].cells[2],
+        Some(Value::Formula {
+            formula: "A1*2".into(),
+            amount: None
+        })
+    );
+    for bad in [
+        r#"{"sheets":[{"name":"A","rows":[{"cells":[{"kind":"formula","formula":"A1","input":true}]}]}]}"#,
+        r#"{"sheets":[{"name":"A","rows":[{"cells":[{"kind":"formula","formula":"A1","amount":5}]}]}]}"#,
+        r#"{"sheets":[{"name":"A","rows":[{"cells":[{"kind":"number","number":2.4}]}]}]}"#,
+        r#"{"sheets":[{"name":"A","rows":[{"cells":[{"kind":"text","text":"x","input":"yes"}]}]}]}"#,
+        r#"{"sheets":[{"name":"A","hiddenColumns":[-1],"rows":[]}]}"#,
     ] {
         assert!(serde_json::from_str::<Book>(bad).is_err(), "{bad}");
     }

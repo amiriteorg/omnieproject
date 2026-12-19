@@ -210,8 +210,14 @@ fn page(sheet: &Sheet) -> Page {
                 cells: row
                     .iter()
                     .map(|cell| match cell {
-                        Some(Cell::Text { text }) => Some(Value::Text { text: text.clone() }),
-                        Some(Cell::Number { text }) => Some(Value::Amount { amount: text.clone() }),
+                        Some(Cell::Text { text }) => Some(Value::Text {
+                            text: text.clone(),
+                            input: false,
+                        }),
+                        Some(Cell::Number { text }) => Some(Value::Amount {
+                            amount: text.clone(),
+                            input: false,
+                        }),
                         _ => None,
                     })
                     .collect(),
@@ -220,6 +226,7 @@ fn page(sheet: &Sheet) -> Page {
             .collect(),
         freeze_rows: 0,
         freeze_columns: 0,
+        hidden_columns: vec![],
     }
 }
 
