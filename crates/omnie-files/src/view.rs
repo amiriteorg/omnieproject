@@ -121,8 +121,10 @@ pub fn sheet_cells(sheet: &Sheet, index: usize, formulas: &Formulas) -> SheetCel
         .iter()
         .rposition(|row| row.iter().any(Option::is_some))
         .map_or(0, |r| r + 1);
-    let total_columns = sheet.rows[..total_rows]
+    let total_columns = sheet
+        .rows
         .iter()
+        .take(total_rows)
         .filter_map(|row| row.iter().rposition(Option::is_some))
         .max()
         .map_or(0, |c| c + 1);
