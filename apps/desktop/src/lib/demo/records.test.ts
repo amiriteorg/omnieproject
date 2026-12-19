@@ -1,0 +1,95 @@
+import { readCalculation } from "@omnie/finance";
+import { describe, expect, it } from "vitest";
+import { newCalculation } from "../calculation.ts";
+import type { Records, Result } from "../records.ts";
+import { demoRecords } from "./records.ts";
+
+// The demo's records: the portal's rules (versions, conflicts, approval freezes, figures worked out on saving) in the page's
+// memory, starting from two invented calculations.
+
+const NOW = new Date("2026-12-19T09:00:00Z");
+const value = <T>(r: Result<T>): T => {
+  if (!r.ok) throw new Error(`expected ok, got ${r.failure.code}`);
+  return r.value;
+};
+
+async function draftOf(records: Records) {
+  const { records: listed } = value(await records.list("calculation"));
+  const draft = listed.find((h) => h.state === "draft");
+  if (!draft) throw new Error("no draft");
+  return draft;
+}
+
+describe("the demo's records", () => {
+  it("start with an approved and a draft calculation, both readable, with the figures worked out", async () => {
+    const records = demoRecords(() => NOW);
+    const { records: listed, names } = value(await records.list("calculation"));
+    expect(listed.map((h) => h.state)).toEqual(["draft", "approved"]);
+    expect(names).toEqual({ demo: "Demo" });
+    const approved = listed[1];
+    expect(approved).toMatchObject({ project: "048", approvedRole: "finance", approvedBy: "demo" });
+    expect(approved?.approvedNote).not.toBe("");
+    for (const head of listed) {
+      const got = value(await records.get("calculation", head.id));
+      expect(readCalculation(got.body).ok).toBe(true);
+      const figures = (got.body as { figures: { cost: string; price: string | null; undistributed: string } }).figures;
+      expect(Number(figures.price)).toBeGreaterThan(Number(figures.cost));
+      expect(figures.undistributed).toBe("0");
+    }
+    expect(value(await records.list("calculation", "048")).records).toHaveLength(1);
+    expect(value(await records.list("offer")).records).toEqual([]);
+  });
+
+  it("a save from the newest version adds one; from an older one it is a conflict, saying who saved", async () => {
+    const records = demoRecords(() => NOW);
+    const head = await draftOf(records);
+    const body = newCalculation([{ number: "2", name: "Stål" }]);
+    const saved = value(await records.save("calculation", head.id, head.version, { title: "Ny", project: "036", body, note: "Ryddet" }));
+    expect(saved.record).toMatchObject({ version: 2, title: "Ny", project: "036", updatedAt: NOW.toISOString() });
+    const late = await records.save("calculation", head.id, head.version, { title: "Gammel", project: null, body, note: null });
+    expect(late).toEqual({ ok: false, failure: { code: "conflict", head: saved.record, names: { demo: "Demo" } } });
+    const history = value(await records.history("calculation", head.id));
+    expect(history.map((v) => [v.version, v.note])).toEqual([
+      [2, "Ryddet"],
+      [1, null],
+    ]);
+    expect(history[0]?.sha256).toMatch(/^[0-9a-f]{64}$/);
+    // Version 1 is still there as it was.
+    expect(value(await records.get("calculation", head.id, 1)).body).not.toEqual(value(await records.get("calculation", head.id)).body);
+  });
+
+  it("keeps the figures it works out, never ones it was sent, and refuses a body it can't read", async () => {
+    const records = demoRecords(() => NOW);
+    const body = { ...newCalculation([]), figures: { cost: "1", price: "999999" } };
+    const written = value(await records.create("calculation", { title: "Tom", project: null, body, note: null }));
+    const got = value(await records.get("calculation", written.record.id));
+    expect((got.body as { figures: { cost: string } }).figures.cost).toBe("0");
+    const bad = await records.create("calculation", { title: "Forkert", project: null, body: { format: 2 }, note: null });
+    expect(bad.ok).toBe(false);
+    expect(!bad.ok && bad.failure.code).toBe("bad-record");
+  });
+
+  it("an approval needs a reason, and freezes the record", async () => {
+    const records = demoRecords(() => NOW);
+    const head = await draftOf(records);
+    expect(await records.approve("calculation", head.id, head.version, "  ")).toEqual({ ok: false, failure: { code: "bad-input" } });
+    const done = value(await records.approve("calculation", head.id, head.version, " Solgt "));
+    expect(done.record).toMatchObject({ state: "approved", approvedNote: "Solgt", approvedRole: "finance", version: head.version });
+    const after = await records.save("calculation", head.id, head.version, {
+      title: "x",
+      project: null,
+      body: newCalculation(),
+      note: null,
+    });
+    expect(!after.ok && after.failure.code).toBe("approved");
+  });
+
+  it("a body read back is a copy: changing it changes nothing kept", async () => {
+    const records = demoRecords(() => NOW);
+    const head = await draftOf(records);
+    const got = value(await records.get("calculation", head.id));
+    (got.body as { groups: unknown[] }).groups.length = 0;
+    expect((value(await records.get("calculation", head.id)).body as { groups: unknown[] }).groups.length).toBeGreaterThan(0);
+    expect(await records.get("calculation", crypto.randomUUID())).toEqual({ ok: false, failure: { code: "not-found" } });
+  });
+});

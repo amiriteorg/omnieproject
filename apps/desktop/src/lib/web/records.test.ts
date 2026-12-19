@@ -1,0 +1,130 @@
+import { describe, expect, it } from "vitest";
+import type { RecordHead } from "../records.ts";
+import { webRecords } from "./records.ts";
+
+// The web build's page against the portal's records (ADR-0010), with a fake portal: what it asks and how, and each answer
+// in the page's words. Invented IDs and data only.
+
+const ORG = "11111111-1111-4111-8111-111111111111";
+const OTHER = "22222222-2222-4222-8222-222222222222";
+const ID = "33333333-3333-4333-8333-333333333333";
+
+const HEAD: RecordHead = {
+  kind: "calculation",
+  id: ID,
+  project: "017",
+  title: "Testvej 1, tilbud",
+  version: 2,
+  state: "draft",
+  createdAt: "2026-12-01T09:00:00.000Z",
+  createdBy: "u1",
+  updatedAt: "2026-12-02T09:00:00.000Z",
+  updatedBy: "u2",
+  approvedAt: null,
+  approvedBy: null,
+  approvedRole: null,
+  approvedNote: null,
+};
+
+const json = (body: unknown, status = 200, org: string | null = ORG) =>
+  new Response(JSON.stringify(body), {
+    status,
+    headers: { "content-type": "application/json", ...(org ? { "omnie-organization": org } : {}) },
+  });
+
+function portal(answer: (url: string, init: RequestInit) => Response | Promise<Response>) {
+  const asked: { url: string; init: RequestInit }[] = [];
+  const records = webRecords(ORG, async (url, init) => {
+    asked.push({ url, init });
+    return answer(url, init);
+  });
+  return { records, asked };
+}
+
+const DRAFT = { title: "Testvej 1, tilbud", project: "017", body: { format: 1 }, note: "Første bud" };
+
+describe("the portal's records, from the page", () => {
+  it("asks the portal's paths, same origin, never cached, naming the organization the page shows", async () => {
+    const { records, asked } = portal(() => json({ records: [HEAD], names: { u1: "Ida", u2: "Bo" } }));
+    const listed = await records.list("calculation", "017");
+    expect(listed).toEqual({ ok: true, value: { records: [HEAD], names: { u1: "Ida", u2: "Bo" } } });
+    await records.get("calculation", ID, 1);
+    await records.history("calculation", ID);
+    expect(asked.map((a) => a.url)).toEqual([
+      "/api/records/calculation?project=017",
+      `/api/records/calculation/${ID}?version=1`,
+      `/api/records/calculation/${ID}/history`,
+    ]);
+    for (const { init } of asked) {
+      expect(init).toMatchObject({ credentials: "same-origin", cache: "no-store", redirect: "error" });
+      expect((init.headers as Record<string, string>)["omnie-organization"]).toBe(ORG);
+    }
+  });
+
+  it("writes a create, a save from a version, and an approval with its reason, as the portal reads them", async () => {
+    const { records, asked } = portal(() => json({ record: HEAD, names: {} }, 201));
+    expect(await records.create("calculation", DRAFT)).toEqual({ ok: true, value: { record: HEAD, names: {} } });
+    await records.save("calculation", ID, 2, DRAFT);
+    await records.approve("calculation", ID, 2, "Solgt efter møde");
+    expect(asked.map((a) => [a.init.method, a.url, JSON.parse(String(a.init.body))])).toEqual([
+      ["POST", "/api/records/calculation", DRAFT],
+      ["PUT", `/api/records/calculation/${ID}`, { ...DRAFT, version: 2 }],
+      ["POST", `/api/records/calculation/${ID}/approve`, { version: 2, note: "Solgt efter møde" }],
+    ]);
+    for (const { init } of asked) {
+      expect(init.headers).toEqual({ "content-type": "application/json", "omnie-organization": ORG });
+    }
+  });
+
+  it("a save that lost a race says who saved in between; one after approval says it is approved", async () => {
+    const later = { ...HEAD, version: 3, updatedBy: "u3" };
+    const race = portal(() => json({ error: "version_conflict", record: later, names: { u3: "Ole" } }, 409));
+    expect(await race.records.save("calculation", ID, 2, DRAFT)).toEqual({
+      ok: false,
+      failure: { code: "conflict", head: later, names: { u3: "Ole" } },
+    });
+    const frozen = { ...HEAD, state: "approved" as const };
+    const approved = portal(() => json({ error: "record_approved", record: frozen, names: {} }, 409));
+    expect(await approved.records.approve("calculation", ID, 2, "Igen")).toEqual({
+      ok: false,
+      failure: { code: "approved", head: frozen, names: {} },
+    });
+  });
+
+  it("a body the portal can't read comes back field by field", async () => {
+    const problems = [{ path: "groups.0.lines.0.quantity", problem: "not-a-number" }];
+    const { records } = portal(() => json({ error: "bad_record", problems }, 400));
+    expect(await records.create("calculation", DRAFT)).toEqual({ ok: false, failure: { code: "bad-record", problems } });
+  });
+
+  it("each other answer in a word", async () => {
+    const cases: [Response, string][] = [
+      [json({ error: "unauthorized" }, 401), "signed-out"],
+      [json({ error: "forbidden" }, 403), "forbidden"],
+      [json({ error: "not_found" }, 404), "not-found"],
+      [json({ error: "bad_title" }, 400), "bad-input"],
+      [json({ error: "store_unavailable" }, 503), "unavailable"],
+      [json({ error: "organization_changed" }, 409), "organization-changed"],
+      [new Response("<html>", { status: 502 }), "unexpected"],
+    ];
+    for (const [response, code] of cases) {
+      const { records } = portal(() => response);
+      expect(await records.list("calculation")).toEqual({ ok: false, failure: { code } });
+    }
+    const offline = portal(() => Promise.reject(new TypeError("Failed to fetch")));
+    expect(await offline.records.list("calculation")).toEqual({ ok: false, failure: { code: "network" } });
+  });
+
+  it("an answer for another organization than the page's is not taken, even a 200", async () => {
+    const { records } = portal(() => json({ records: [HEAD], names: {} }, 200, OTHER));
+    expect(await records.list("calculation")).toEqual({ ok: false, failure: { code: "organization-changed" } });
+  });
+
+  it("a kind or ID the portal wouldn't take is refused before any request", async () => {
+    const { records, asked } = portal(() => json({}));
+    expect(await records.list("../session")).toEqual({ ok: false, failure: { code: "bad-input" } });
+    expect(await records.get("calculation", "../../api/session")).toEqual({ ok: false, failure: { code: "bad-input" } });
+    expect(await records.approve("calculation", "x", 1, "Ja")).toEqual({ ok: false, failure: { code: "bad-input" } });
+    expect(asked).toEqual([]);
+  });
+});

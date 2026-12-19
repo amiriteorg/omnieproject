@@ -9,8 +9,8 @@ import {
   type RoundingStep,
   readCalculation,
 } from "@omnie/finance";
+import type { Lang } from "@omnie/localization";
 import { type ParsedAmount, parseTypedNumber, type TypedLimits } from "./adjust.ts";
-import type { Lang } from "./lang.ts";
 
 // The sales calculation on the page (module 1): changing one, a step at a time, each step a new calculation (never a
 // change in place), so the page can show it, undo it and save it whole. The figures are @omnie/finance's, the same engine
@@ -52,11 +52,14 @@ export function newGroup(name: string, budgetLines: readonly BudgetLine[]): Calc
   return { id: newId(), name, count: "1", lines: [newItem(budgetLines)] };
 }
 
-export function newItem(budgetLines: readonly BudgetLine[]): CalculationLine {
+export type ItemLine = Extract<CalculationLine, { kind: "item" }>;
+export type PercentLine = Extract<CalculationLine, { kind: "percent" }>;
+
+export function newItem(budgetLines: readonly BudgetLine[]): ItemLine {
   return { id: newId(), kind: "item", text: "", quantity: "1", unit: "stk", unitCost: "0", budgetLine: budgetLines[0]?.number ?? null };
 }
 
-export function newPercent(budgetLines: readonly BudgetLine[]): CalculationLine {
+export function newPercent(budgetLines: readonly BudgetLine[]): PercentLine {
   return { id: newId(), kind: "percent", text: "", percent: "0", budgetLine: budgetLines.at(-1)?.number ?? null };
 }
 
@@ -158,12 +161,12 @@ export function switchRule(c: Calculation, rule: PriceRule["rule"], figures: Cal
   const cost = figures.cost;
   let pricing: PriceRule;
   if (rule === "fixed") {
-    pricing = { rule, amount: price && price.gte(0) ? price.toDecimalPlaces(2).toFixed() : "0", roundTo };
+    pricing = { rule, amount: price?.gte(0) ? price.toDecimalPlaces(2).toFixed() : "0", roundTo };
   } else if (rule === "markup") {
     const factor = price && cost.gt(0) ? price.div(cost).toDecimalPlaces(6) : null;
     pricing = { rule, factor: factor?.gt(0) && factor.lt(1000) ? factor.toFixed() : "1.5", roundTo };
   } else {
-    const margin = price && price.gt(0) ? price.minus(cost).div(price).times(100).toDecimalPlaces(2) : null;
+    const margin = price?.gt(0) ? price.minus(cost).div(price).times(100).toDecimalPlaces(2) : null;
     pricing = { rule, percent: margin?.lt(100) && margin.gte(-900) ? margin.toFixed() : "25", roundTo };
   }
   return { ...c, pricing };
