@@ -112,7 +112,7 @@ export function stamp(iso: string): string {
 }
 
 /** The kinds of file an export is saved as. */
-export type ExportKind = "xlsx" | "csv";
+export type ExportKind = "xlsx" | "csv" | "pdf";
 
 /** A file name for an export: the words given, then the date, as letters, digits and hyphens, then the kind. */
 export function exportName(words: readonly string[], now: Date, kind: ExportKind = "csv"): string {
@@ -212,6 +212,39 @@ export interface BookSheet {
 /** What `save_workbook` takes (omnie_files::xlsx_write::Book). */
 export interface Book {
   readonly sheets: readonly BookSheet[];
+}
+
+/** A part of a PDF document (omnie_files::pdf_write::Block), from the top down. */
+export type DocumentBlock =
+  | { readonly kind: "title"; readonly text: string }
+  | { readonly kind: "heading"; readonly text: string }
+  /** A line break starts a new paragraph. */
+  | { readonly kind: "text"; readonly text: string }
+  /** Who it is to at the left, facts about it at the right. */
+  | {
+      readonly kind: "addressed";
+      readonly to: readonly string[];
+      readonly facts: readonly { readonly label: string; readonly value: string }[];
+    }
+  | {
+      readonly kind: "table";
+      /** `width`: a share of the table, 1 to 12, at least a twelfth of all the shares. */
+      readonly columns: readonly { readonly label: string; readonly width: number; readonly right?: boolean }[];
+      readonly rows: readonly { readonly cells: readonly string[]; readonly note?: string }[];
+    }
+  | { readonly kind: "totals"; readonly rows: readonly { readonly label: string; readonly amount: string; readonly strong?: boolean }[] }
+  | { readonly kind: "sign"; readonly lines: readonly string[] };
+
+/** What `save_document` takes (omnie_files::pdf_write::Document): a PDF, laid out by Rust on A4 pages. */
+export interface PdfDocument {
+  readonly title: string;
+  readonly lang: "da" | "en";
+  readonly sender: { readonly name: string; readonly lines?: readonly string[] };
+  /** Large and pale across every page: "UDKAST" on a draft. */
+  readonly mark?: string;
+  readonly blocks: readonly DocumentBlock[];
+  /** `page`: "{page}" and "{pages}" are the page's number and how many there are. */
+  readonly footer: { readonly text: string; readonly page: string };
 }
 
 // An amount Rust writes as a number: what Omnie's exact decimals are. Anything else is written as text.

@@ -13,11 +13,14 @@ import {
   newPercent,
   nextGroupName,
   nextItem,
+  paragraphs,
   parseField,
   parseFieldExpression,
   removeGroup,
+  sameCalculation,
   setBudgetLines,
   switchRule,
+  tidy,
   updateGroup,
   updateLine,
 } from "./calculation.ts";
@@ -187,5 +190,25 @@ describe("a change that changes nothing", () => {
     expect(updateLine(c, g.id, line.id, { quantity: "7.1" })).toBe(c);
     expect(updateGroup(c, g.id, { count: "4" })).toBe(c);
     expect(updateLine(c, g.id, line.id, { quantity: "7.2" })).not.toBe(c);
+  });
+});
+
+describe("the offer's words, as they are saved (module 2)", () => {
+  it("keep their line breaks, one each, and nothing else a control character", () => {
+    expect(paragraphs("Kære kunde,\r\nHer er\ttilbuddet.\rTak.\u0007", 100)).toBe("Kære kunde,\nHer er tilbuddet.\nTak. ");
+    expect(paragraphs("abc", 2)).toBe("ab");
+  });
+
+  it("are trimmed, and two calculations saying the same are the same whatever order their fields were set in", () => {
+    const { c, g } = oneType();
+    const offer = { title: " Altaner ", intro: "Hej\n", validDays: 30, vatPercent: "25", payment: "", terms: " AB 18 " };
+    const a = { ...updateGroup(c, g.id, {}), offer, groups: c.groups.map((x) => ({ ...x, description: " Stål " })) };
+    const b = { offer: { ...offer }, ...c, groups: c.groups.map((x) => ({ description: "Stål", ...x })) };
+    expect(sameCalculation(a, b)).toBe(true);
+    expect(tidy(a).offer).toEqual({ title: "Altaner", intro: "Hej", validDays: 30, vatPercent: "25", payment: "", terms: "AB 18" });
+    expect(tidy(a).groups[0]?.description).toBe("Stål");
+    // A description of nothing is none, as the store reads it.
+    expect(tidy({ ...c, groups: c.groups.map((x) => ({ ...x, description: "  " })) }).groups[0]).not.toHaveProperty("description");
+    expect(sameCalculation(a, { ...a, offer: { ...offer, validDays: 14 } })).toBe(false);
   });
 });

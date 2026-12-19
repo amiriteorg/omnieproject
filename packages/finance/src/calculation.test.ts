@@ -8,6 +8,8 @@ import {
   type CalculationLine,
   calculate,
   Exact,
+  type OfferText,
+  offerTotals,
   type PriceRule,
   readCalculation,
   storedFigures,
@@ -228,6 +230,76 @@ describe("reading a calculation", () => {
     expect(read.ok ? [] : read.problems).toContainEqual({ path: "groups", problem: "too-many" });
     expect(readCalculation(null).ok).toBe(false);
     expect(readCalculation([]).ok).toBe(false);
+  });
+});
+
+describe("the offer's words (module 2)", () => {
+  const body = () => JSON.parse(JSON.stringify(example({ rule: "margin", percent: "25", roundTo: "100" })));
+  const OFFER: OfferText = {
+    title: "Altaner, Testvej 12",
+    intro: "Tak for henvendelsen.\nPriserne er faste.",
+    validDays: 30,
+    vatPercent: "25",
+    payment: "30 % ved ordre, resten ved aflevering.",
+    terms: "Tilbuddet er givet efter AB 18.",
+  };
+
+  it("are kept with the calculation, paragraphs and each type's description included", () => {
+    const b = body();
+    b.offer = OFFER;
+    b.groups[0].description = "Galvaniseret stål.\nGlasværn.";
+    const read = readCalculation(b);
+    expect(read.ok).toBe(true);
+    if (!read.ok) return;
+    expect(read.calculation.offer).toEqual(OFFER);
+    expect(read.calculation.groups[0]?.description).toBe("Galvaniseret stål.\nGlasværn.");
+    // A group with nothing to say has no description, so a body without one reads back as it was.
+    expect(read.calculation.groups[1]).not.toHaveProperty("description");
+    b.groups[0].description = "  ";
+    const blank = readCalculation(b);
+    expect(blank.ok && blank.calculation.groups[0]).not.toHaveProperty("description");
+  });
+
+  it("are optional: a calculation without them reads as before", () => {
+    const read = readCalculation(body());
+    expect(read.ok && read.calculation).not.toHaveProperty("offer");
+  });
+
+  it("are read as strictly as the figures: by path, nothing guessed", () => {
+    const b = body();
+    b.offer = { ...OFFER, validDays: 0, vatPercent: "101", intro: "a\tb", colour: "red" };
+    b.groups[0].description = "x".repeat(1001);
+    const read = readCalculation(b);
+    expect(read.ok ? [] : read.problems).toEqual(
+      expect.arrayContaining([
+        { path: "offer.validDays", problem: "out-of-range" },
+        { path: "offer.vatPercent", problem: "out-of-range" },
+        { path: "offer.intro", problem: "not-text" },
+        { path: "offer.colour", problem: "unknown" },
+        { path: "groups.0.description", problem: "too-long" },
+      ]),
+    );
+    for (const validDays of [1.5, "30", 366, undefined]) {
+      const c = body();
+      c.offer = { ...OFFER, validDays };
+      expect(readCalculation(c).ok, String(validDays)).toBe(false);
+    }
+    const title = body();
+    title.offer = { ...OFFER, title: "a\nb" };
+    expect(readCalculation(title).ok).toBe(false);
+    const missing = body();
+    missing.offer = { title: "" };
+    expect(missing.offer && readCalculation(missing).ok).toBe(false);
+    expect(readCalculation({ ...body(), offer: "tilbud" }).ok).toBe(false);
+  });
+
+  it("put VAT on the price to the øre, half up", () => {
+    const t = offerTotals(new Exact("730900"), "25");
+    expect([t.price, t.vat, t.total].map((d) => d.toFixed())).toEqual(["730900", "182725", "913625"]);
+    // 0.02 × 25 % is 0.005: half up to 0.01.
+    expect(offerTotals(new Exact("0.02"), "25").vat.toFixed()).toBe("0.01");
+    expect(offerTotals(new Exact("1234.57"), "0").total.toFixed()).toBe("1234.57");
+    expect(offerTotals(new Exact("99.99"), "12.5").vat.toFixed()).toBe("12.5");
   });
 });
 

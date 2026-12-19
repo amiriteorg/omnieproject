@@ -454,6 +454,21 @@ export function calculationFromSheet(rows: readonly (readonly ViewCell[])[], tot
   return { ok: true, title: textOf(rows[0]?.[TEXT]), calculation: read.calculation };
 }
 
+/** A workbook read back, with what the workbook doesn't hold kept from the calculation it was exported from: the offer's
+ * words (module 2) and each type's description, matched by the type's key. A type added in Excel has none; one deleted
+ * there takes its description with it. Never lost on the way to Excel and back. */
+export function withOfferWords(from: Calculation, read: Calculation): Calculation {
+  const descriptions = new Map(from.groups.flatMap((g) => (g.description ? [[g.id, g.description] as const] : [])));
+  return {
+    ...read,
+    groups: read.groups.map((g) => {
+      const description = descriptions.get(g.id);
+      return description === undefined ? g : { ...g, description };
+    }),
+    ...(from.offer ? { offer: from.offer } : {}),
+  };
+}
+
 /** What was wrong with a file, said: each cell and its problem, in the page's words ("C14: ikke et tal"). */
 export function fileProblemsText(c: Strings, problems: readonly FileProblem[]): string {
   const said = (p: FileProblemCode): string => {

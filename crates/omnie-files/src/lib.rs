@@ -23,6 +23,7 @@
 //! - [`plan`] turns a workbook's bytes into the overview's `Plan` ([`plan::plan_from_bytes`]), with no operating-system
 //!   service, so the web build runs it too (ADR-0009).
 //! - [`number`] turns Excel's numbers into exact decimal text, and [`typed`] reads amounts typed as text.
+//! - [`pdf_write`] writes a document as a PDF (module 2): an offer, laid out on A4 pages.
 //! - [`xlsx_write`] writes an export as an `.xlsx` workbook (DESK-007): amounts as numbers, text as text Excel
 //!   never evaluates.
 //!
@@ -36,6 +37,7 @@ mod error;
 mod json;
 pub mod number;
 mod ods_scan;
+pub mod pdf_write;
 pub mod plan;
 pub mod template;
 pub mod typed;

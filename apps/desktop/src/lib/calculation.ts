@@ -209,16 +209,41 @@ export const forInput = (value: string, lang: Lang): string => value.replace("."
  * and at most `max` characters. Not trimmed while typing; `tidy` trims what is saved. */
 export const plain = (text: string, max: number): string => text.replace(/\p{Cc}/gu, " ").slice(0, max);
 
-/** Every text of a calculation trimmed, as it is saved. */
+/** Running text a person typed (an offer's opening, its terms, a type's description), as @omnie/finance takes it: line
+ * breaks kept, as one each, and every other control character a space; at most `max` characters. */
+export const paragraphs = (text: string, max: number): string =>
+  text
+    .replace(/\r\n?/g, "\n")
+    .replace(/[^\P{Cc}\n]/gu, " ")
+    .slice(0, max);
+
+/** Every text of a calculation trimmed, as it is saved, in the order the store keeps its fields (so two calculations
+ * that say the same are the same, whatever order their fields were set in). A description of nothing is none. */
 export function tidy(c: Calculation): Calculation {
   return {
-    ...c,
-    budgetLines: c.budgetLines.map((b) => ({ ...b, name: b.name.trim() })),
+    format: c.format,
+    currency: c.currency,
+    pricing: c.pricing,
+    budgetLines: c.budgetLines.map((b) => ({ number: b.number, name: b.name.trim() })),
     groups: c.groups.map((g) => ({
-      ...g,
+      id: g.id,
       name: g.name.trim(),
+      count: g.count,
       lines: g.lines.map((l) => (l.kind === "item" ? { ...l, text: l.text.trim(), unit: l.unit.trim() } : { ...l, text: l.text.trim() })),
+      ...(g.description?.trim() ? { description: g.description.trim() } : {}),
     })),
+    ...(c.offer
+      ? {
+          offer: {
+            title: c.offer.title.trim(),
+            intro: c.offer.intro.trim(),
+            validDays: c.offer.validDays,
+            vatPercent: c.offer.vatPercent,
+            payment: c.offer.payment.trim(),
+            terms: c.offer.terms.trim(),
+          },
+        }
+      : {}),
   };
 }
 

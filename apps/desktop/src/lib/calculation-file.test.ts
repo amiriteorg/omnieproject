@@ -2,7 +2,7 @@ import { type Calculation, calculate, type PriceRule, storedFigures } from "@omn
 import { desktopUi } from "@omnie/localization";
 import { describe, expect, it } from "vitest";
 import calculationCase from "./calculation-case.json";
-import { calculationBook, calculationFromSheet, FILE_MARK, fileProblemsText, type ReadFile } from "./calculation-file.ts";
+import { calculationBook, calculationFromSheet, FILE_MARK, fileProblemsText, type ReadFile, withOfferWords } from "./calculation-file.ts";
 import type { Book, BookCell } from "./export.ts";
 import type { ViewCell } from "./ipc.ts";
 
@@ -258,5 +258,28 @@ describe("calculationFromSheet", () => {
     const rows = read(bookOf(calc()));
     (rows[rowOf(rows, "item:b2")] as ViewCell[])[0] = "line:b2";
     expect(problems(back(rows))).toEqual([{ cell: "A17", problem: "unknown-row" }]);
+  });
+});
+
+describe("the offer's words, which the workbook doesn't hold (module 2)", () => {
+  it("are kept from the calculation it was exported from, each type's description by its key", () => {
+    const x: Calculation = {
+      ...calc(),
+      groups: calc().groups.map((g) => (g.id === "a" ? { ...g, description: "Stål og glas." } : g)),
+      offer: { title: "", intro: "Kære kunde.", validDays: 30, vatPercent: "25", payment: "Netto 8 dage.", terms: "" },
+    };
+    const rows = read(bookOf(x));
+    const file = back(rows);
+    if (!file.ok) throw new Error(file.reason);
+    // The sheet has neither.
+    expect(file.calculation.offer).toBeUndefined();
+    expect(file.calculation.groups[0]).not.toHaveProperty("description");
+    // Kept, so Excel and back changes nothing.
+    expect(withOfferWords(x, file.calculation)).toEqual(x);
+    // A type deleted in Excel takes its description with it; one added there has none.
+    const fewer = { ...file.calculation, groups: file.calculation.groups.filter((g) => g.id !== "a") };
+    expect(withOfferWords(x, fewer).groups.map((g) => g.description)).toEqual([undefined]);
+    // A calculation without offer words gets none.
+    expect(withOfferWords(calc(), file.calculation)).not.toHaveProperty("offer");
   });
 });

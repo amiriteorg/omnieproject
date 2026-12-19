@@ -532,16 +532,23 @@ async function folderHandle(): Promise<FileSystemDirectoryHandle> {
 
 /** An export's workbook (transport/web.ts asks for it, then saves it from the page): the `.xlsx` file's bytes, written by
  * the desktop's writer in the module, or the desktop's code. Nothing is kept. */
-async function writeWorkbook(args: Record<string, unknown>): Promise<Uint8Array> {
-  const book = args.book;
-  if (typeof book !== "object" || book === null || Array.isArray(book)) throw "invalid-request";
-  let json: string;
+/** An object the page sent, as JSON for Rust to read strictly; anything else is refused. */
+function asJson(value: unknown): string {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) throw "invalid-request";
   try {
-    json = JSON.stringify(book);
+    return JSON.stringify(value);
   } catch {
     throw "invalid-request";
   }
-  return reader.workbook(json);
+}
+
+async function writeWorkbook(args: Record<string, unknown>): Promise<Uint8Array> {
+  return reader.workbook(asJson(args.book));
+}
+
+/** An offer's PDF (module 2): the document the page laid out, written by omnie_files::pdf_write. */
+async function writeDocument(args: Record<string, unknown>): Promise<Uint8Array> {
+  return reader.pdf(asJson(args.document));
 }
 
 /** A workbook the person picked to import (a sales calculation, module 1c): its first sheet that isn't hidden, as the
@@ -651,6 +658,7 @@ async function run(command: string, args: Record<string, unknown>): Promise<unkn
   // Whose files: asked of the portal for every command that keeps or reads any, and held to the person the worker was bound
   // to (W3b). The command is given this state: never one another command saw while it was waiting.
   if (command === "write_workbook") return writeWorkbook(args);
+  if (command === "write_document") return writeDocument(args);
   if (command === "view_workbook_bytes") return viewBytes(args);
   const state = await portal();
   bindScope(state);

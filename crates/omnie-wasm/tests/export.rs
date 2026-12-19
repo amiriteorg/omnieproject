@@ -4,11 +4,13 @@
 
 #[path = "common/book_cases.rs"]
 mod book_cases;
+#[path = "common/document_cases.rs"]
+mod document_cases;
 
 use book_cases::{Want, cases};
 use omnie_files::xlsx_write::{Book, write_xlsx};
 use omnie_files::{Cell, SheetReader, open};
-use omnie_wasm::write_workbook_bytes;
+use omnie_wasm::{write_document_bytes, write_workbook_bytes};
 
 #[test]
 fn every_case_gives_the_bytes_or_the_code_the_desktop_gives() {
@@ -89,4 +91,51 @@ fn the_webviews_calculation_is_written_with_its_formulas_and_reads_back() {
     // Every figure is a formula: 4 totals, 4 for each type, 2 for each line, 1 for each budget line and what is on none.
     assert_eq!(sheet.formulas.len(), 4 + 2 * 4 + 5 * 2 + 3 + 1);
     assert!(!sheet.formulas_left_out);
+}
+
+#[test]
+fn every_document_gives_the_bytes_or_the_code() {
+    let mut bytes_cases = 0;
+    let mut code_cases = 0;
+    for case in document_cases::cases() {
+        let got = write_document_bytes(&case.json);
+        match case.want {
+            document_cases::Want::Bytes => {
+                let document: omnie_files::pdf_write::Document = serde_json::from_str(&case.json).unwrap();
+                assert_eq!(
+                    got.unwrap(),
+                    omnie_files::pdf_write::write_pdf(&document).unwrap(),
+                    "{}",
+                    case.name
+                );
+                bytes_cases += 1;
+            }
+            document_cases::Want::Code(code) => {
+                assert_eq!(got.unwrap_err(), code, "{}", case.name);
+                code_cases += 1;
+            }
+        }
+    }
+    assert!(bytes_cases >= 3 && code_cases >= 5);
+}
+
+#[test]
+fn the_webviews_offer_is_a_pdf_that_says_its_prices() {
+    // apps/desktop/src/lib/offer-case.json, which the webview's tests build (offer-document.test.ts).
+    let json = include_str!("../../../apps/desktop/src/lib/offer-case.json");
+    let bytes = write_document_bytes(json).unwrap();
+    let pdf = std::str::from_utf8(&bytes).unwrap();
+    assert!(pdf.starts_with("%PDF-1.7\n") && pdf.ends_with("%%EOF\n"));
+    for said in [
+        "(Tilbud: Altaner, Testvej 12)",
+        "(44.400,00)",
+        "(I alt inkl. moms)",
+        "(Side 1 af 1)",
+        "(Tilbud nr.)",
+    ] {
+        assert!(pdf.contains(said), "{said}");
+    }
+    // Saved, so no draft's mark; and the no-break space before "kr." is WinAnsi's \240.
+    assert!(!pdf.contains("(UDKAST)"));
+    assert!(pdf.contains("(65.000,00\\240kr.)"));
 }

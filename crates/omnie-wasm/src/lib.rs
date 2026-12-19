@@ -12,6 +12,7 @@ pub mod project;
 use omnie_core::contract::Currency;
 use omnie_core::overview::{Plan, ProjectRow, Totals, portfolio as build_portfolio, totals};
 use omnie_files::limits;
+use omnie_files::pdf_write::{Document, PdfError, write_pdf};
 use omnie_files::plan::{FileCode, plan_from_bytes};
 use omnie_files::xlsx_write::{Book, WriteError, write_xlsx};
 use serde::Serialize;
@@ -89,6 +90,22 @@ pub fn write_workbook_bytes(book_json: &str) -> Result<Vec<u8>, &'static str> {
     let bytes = write_xlsx(&book).map_err(|e| match e {
         WriteError::TooLarge => "export-too-large",
         WriteError::Archive => "export-not-saved",
+        _ => "invalid-request",
+    })?;
+    if bytes.len() > EXPORT_MAX_BYTES {
+        return Err("export-too-large");
+    }
+    Ok(bytes)
+}
+
+/// Writes a PDF from the `Document` the page sends (an offer, module 2), as JSON: the bytes of the `.pdf` file, or the
+/// code a workbook's export answers with: `invalid-request` (a document that isn't a `Document`, or can't be written
+/// from) and `export-too-large` (more text, or more pages, than a document may have). The bytes are
+/// `omnie_files::pdf_write::write_pdf`'s, the same for the same document.
+pub fn write_document_bytes(document_json: &str) -> Result<Vec<u8>, &'static str> {
+    let document: Document = serde_json::from_str(document_json).map_err(|_| "invalid-request")?;
+    let bytes = write_pdf(&document).map_err(|e| match e {
+        PdfError::TooLarge | PdfError::Pages => "export-too-large",
         _ => "invalid-request",
     })?;
     if bytes.len() > EXPORT_MAX_BYTES {
@@ -254,9 +271,16 @@ mod bindings {
     pub fn write_workbook(book_json: &str) -> Result<Vec<u8>, String> {
         super::write_workbook_bytes(book_json).map_err(str::to_owned)
     }
+
+    /// Writes the `.pdf` file for a `Document` (an offer): its bytes, or a thrown string, the code
+    /// (`invalid-request`, `export-too-large`). A thrown string is an answer, not a trap.
+    #[wasm_bindgen]
+    pub fn write_document(document_json: &str) -> Result<Vec<u8>, String> {
+        super::write_document_bytes(document_json).map_err(str::to_owned)
+    }
 }
 
 pub use bindings::{
     apply_by_number, connections_to_read, economic_project, live, pairings_change, portfolio, read_budgetark,
-    write_workbook,
+    write_document, write_workbook,
 };

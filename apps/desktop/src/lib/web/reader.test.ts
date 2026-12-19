@@ -158,6 +158,10 @@ describe("an export's workbook", () => {
           if (json.includes("odd")) throw "something-else";
           return new Uint8Array([0x50, 0x4b, 3, 4]);
         },
+        write_document(json) {
+          if (json.includes("big")) throw "export-too-large";
+          return new TextEncoder().encode("%PDF-1.7");
+        },
       };
     };
     return { made, load };
@@ -179,6 +183,13 @@ describe("an export's workbook", () => {
 
   it("never passes on a code the desktop doesn't answer with", async () => {
     await expect(new WasmReader(writer().load).workbook('"odd"')).rejects.toBe("unexpected");
+  });
+
+  it("writes an offer's PDF the same way: its bytes, or the module's code", async () => {
+    const reader = new WasmReader(writer().load);
+    expect(new TextDecoder().decode(await reader.pdf('{"blocks":[]}'))).toBe("%PDF-1.7");
+    await expect(reader.pdf('"big"')).rejects.toBe("export-too-large");
+    expect(reader.traps).toBe(0);
   });
 
   it("answers a trap as export-not-saved, and writes the next on a new instance", async () => {

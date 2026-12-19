@@ -67,6 +67,25 @@ export interface CalculationGroup {
   /** How many units of it: a whole number. Shared costs are a group counted once. */
   readonly count: string;
   readonly lines: readonly CalculationLine[];
+  /** What the offer says under its name (module 2): what the customer gets. Absent where there is nothing to say. */
+  readonly description?: string;
+}
+
+/** What the customer is told (module 2): the offer's words, beside the figures. Nothing here is a cost, and no price is
+ * typed: the offer's prices are the calculation's figures. Absent from a calculation until someone writes one. */
+export interface OfferText {
+  /** The offer's title; empty, the calculation's own. */
+  readonly title: string;
+  /** The letter's opening. A line break starts a new paragraph. */
+  readonly intro: string;
+  /** How many days the offer holds from its date: 1 to 365. */
+  readonly validDays: number;
+  /** VAT in percent of the price: 25 in Denmark. */
+  readonly vatPercent: string;
+  /** How the customer pays (until the payment plan, module 5). */
+  readonly payment: string;
+  /** What the price assumes and the standard terms it is given on (forbehold, AB 18). */
+  readonly terms: string;
 }
 
 export interface Calculation {
@@ -75,6 +94,7 @@ export interface Calculation {
   readonly pricing: PriceRule;
   readonly budgetLines: readonly BudgetLine[];
   readonly groups: readonly CalculationGroup[];
+  readonly offer?: OfferText;
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -88,6 +108,17 @@ export const CALCULATION_LIMITS = {
   text: 200,
   unit: 20,
   id: 40,
+  /** A group's description in the offer. */
+  description: 1000,
+} as const;
+
+/** What an offer's words may hold: each fits the PDF it is written into (omnie_files::pdf_write). */
+export const OFFER_LIMITS = {
+  title: 200,
+  intro: 4000,
+  payment: 4000,
+  terms: 8000,
+  validDays: 365,
 } as const;
 
 /** A field that isn't what it must be: where (a JSON path such as `groups.0.lines.2.quantity`) and what. */
@@ -116,10 +147,14 @@ const PERCENT = boundedDecimal(4, 2, true);
 const COUNT = /^(0|[1-9]\d{0,5})$/;
 const FACTOR = boundedDecimal(3, 6, false);
 const AMOUNT = boundedDecimal(15, 2, false);
+const VAT = boundedDecimal(3, 2, false);
 const ID = /^[A-Za-z0-9_-]{1,40}$/;
 const BUDGET_NUMBER = /^[A-Za-z0-9.-]{1,12}$/;
 // biome-ignore lint/suspicious/noControlCharactersInRegex: control characters are what is refused
 const CONTROL = /[\u0000-\u001f\u007f]/;
+// The same, but for the line feed that starts a paragraph.
+// biome-ignore lint/suspicious/noControlCharactersInRegex: control characters are what is refused
+const CONTROL_BUT_LINE_FEED = /[\u0000-\u0009\u000b-\u001f\u007f]/;
 
 type Json = Record<string, unknown>;
 const isObject = (v: unknown): v is Json => typeof v === "object" && v !== null && !Array.isArray(v);
@@ -133,14 +168,14 @@ class Reader {
   only(o: Json, allowed: readonly string[], path: string): void {
     for (const key of Object.keys(o)) if (!allowed.includes(key)) this.fail(`${path}${key}`, "unknown");
   }
-  text(o: Json, key: string, path: string, max: number, optional = false): string {
+  text(o: Json, key: string, path: string, max: number, optional = false, paragraphs = false): string {
     const v = o[key];
     if (v === undefined && optional) return "";
     if (v === undefined) {
       this.fail(`${path}${key}`, "missing");
       return "";
     }
-    if (typeof v !== "string" || CONTROL.test(v)) {
+    if (typeof v !== "string" || (paragraphs ? CONTROL_BUT_LINE_FEED : CONTROL).test(v)) {
       this.fail(`${path}${key}`, "not-text");
       return "";
     }
@@ -200,7 +235,7 @@ class Reader {
 export function readCalculation(body: unknown): ReadCalculation {
   const r = new Reader();
   if (!isObject(body)) return { ok: false, problems: [{ path: "", problem: "unknown" }] };
-  r.only(body, ["format", "currency", "pricing", "budgetLines", "groups", "figures"], "");
+  r.only(body, ["format", "currency", "pricing", "budgetLines", "groups", "offer", "figures"], "");
   if (body.format !== CALCULATION_FORMAT) r.fail("format", body.format === undefined ? "missing" : "unknown");
   const currency = body.currency;
   if (typeof currency !== "string" || !Object.hasOwn(CURRENCIES, currency)) r.fail("currency", "unknown");
@@ -235,7 +270,7 @@ export function readCalculation(body: unknown): ReadCalculation {
       r.fail(path.slice(0, -1), "unknown");
       continue;
     }
-    r.only(raw, ["id", "name", "count", "lines"], path);
+    r.only(raw, ["id", "name", "count", "lines", "description"], path);
     const lines: CalculationLine[] = [];
     for (const [l, rawLine] of r.list(raw, "lines", path, CALCULATION_LIMITS.linesPerGroup).entries()) {
       const at = `${path}lines.${l}.`;
@@ -265,17 +300,27 @@ export function readCalculation(body: unknown): ReadCalculation {
         r.fail(`${at}kind`, rawLine.kind === undefined ? "missing" : "unknown");
       }
     }
+    const description = r.text(raw, "description", path, CALCULATION_LIMITS.description, true, true);
     groups.push({
       id: r.id(raw, "id", path, ids),
       name: r.text(raw, "name", path, CALCULATION_LIMITS.text),
       count: r.decimal(raw, "count", path, COUNT),
       lines,
+      ...(description === "" ? {} : { description }),
     });
   }
   if (lineCount > CALCULATION_LIMITS.lines) r.fail("groups", "too-many");
+  const offer = body.offer === undefined ? undefined : readOffer(r, body.offer);
 
   if (r.problems.length > 0 || pricing === null) return { ok: false, problems: r.problems };
-  const calculation: Calculation = { format: CALCULATION_FORMAT, currency: currency as Currency, pricing, budgetLines, groups };
+  const calculation: Calculation = {
+    format: CALCULATION_FORMAT,
+    currency: currency as Currency,
+    pricing,
+    budgetLines,
+    groups,
+    ...(offer === undefined ? {} : { offer }),
+  };
   // Each input is within its bounds; the figures they come to must be Omnie amounts too, or the calculation is refused
   // as too large, never rounded to fit.
   const figures = calculate(calculation);
@@ -294,6 +339,26 @@ function fitsAmounts(f: CalculationFigures): boolean {
     ...f.budget.map((b) => b.cost),
   ];
   return all.every((d) => d.abs().lt(LARGEST));
+}
+
+function readOffer(r: Reader, raw: unknown): OfferText | undefined {
+  if (!isObject(raw)) {
+    r.fail("offer", "unknown");
+    return undefined;
+  }
+  r.only(raw, ["title", "intro", "validDays", "vatPercent", "payment", "terms"], "offer.");
+  const days = raw.validDays;
+  const validDays = typeof days === "number" && Number.isInteger(days) && days >= 1 && days <= OFFER_LIMITS.validDays ? days : 0;
+  if (validDays === 0)
+    r.fail("offer.validDays", days === undefined ? "missing" : typeof days === "number" ? "out-of-range" : "not-a-number");
+  return {
+    title: r.text(raw, "title", "offer.", OFFER_LIMITS.title),
+    intro: r.text(raw, "intro", "offer.", OFFER_LIMITS.intro, false, true),
+    validDays,
+    vatPercent: r.decimal(raw, "vatPercent", "offer.", VAT, (d) => d.lte(100)),
+    payment: r.text(raw, "payment", "offer.", OFFER_LIMITS.payment, false, true),
+    terms: r.text(raw, "terms", "offer.", OFFER_LIMITS.terms, false, true),
+  };
 }
 
 function readPricing(r: Reader, raw: unknown): PriceRule | null {
@@ -487,6 +552,21 @@ function share(total: Dec, weights: readonly Dec[], whole: Dec, currency: Curren
     left = left.minus(1);
   }
   return result.map((u) => u.div(minor));
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The offer's totals (module 2): the price the figures came to, the VAT on it and the two together, to the øre.
+
+export interface OfferTotals {
+  readonly price: Dec;
+  /** The price × the VAT percent, rounded half up to two decimals: what the customer pays on top. */
+  readonly vat: Dec;
+  readonly total: Dec;
+}
+
+export function offerTotals(price: Dec, vatPercent: string): OfferTotals {
+  const vat = new Exact(price).times(vatPercent).div(HUNDRED).toDecimalPlaces(2, Dec.ROUND_HALF_UP);
+  return { price, vat, total: new Exact(price).plus(vat) };
 }
 
 // ---------------------------------------------------------------------------------------------------------------------

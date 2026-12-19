@@ -58,6 +58,7 @@ import {
   updateGroup,
   updateLine,
 } from "../lib/calculation.ts";
+import { withOfferWords } from "../lib/calculation-file.ts";
 import { MAC } from "../lib/platform.ts";
 import { mayApprove, mayWrite, type Names, type RecordHead, type Records, type RecordsFailure, type VersionInfo } from "../lib/records.ts";
 import { cn } from "../lib/utils.ts";
@@ -478,11 +479,13 @@ export function CalculationEditor({
       setMessage({ text: read.text, alert: true });
       return;
     }
-    if (working && sameCalculation(read.calculation, working.calculation)) {
+    // The offer's words and the types' descriptions aren't in the workbook: kept, never lost on the way back.
+    const next = working ? withOfferWords(working.calculation, read.calculation) : read.calculation;
+    if (working && sameCalculation(next, working.calculation)) {
       setMessage({ text: fill(c.file.same, { name: read.name }) });
       return;
     }
-    change(() => read.calculation);
+    change(() => next);
     setMessage({ text: fill(c.file.imported, { name: read.name }), undo: true });
   };
   const dropping = useFileDrop(editable, (file) => void importFile(file));
