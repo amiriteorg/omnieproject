@@ -1,0 +1,314 @@
+// An organization's records (ADR-0010): what its people make in Omnie (a calculation, an offer, a change order, …), each a
+// JSON body kept version by version. A save adds a version and never changes one; a save names the version it was made
+// from, so a save made from an older one is refused, not lost under the other; an approved record is frozen, with who
+// approved it, in which role and why (FIN-002). The schema enforces the same (store/schema.ts), so a mistake here is refused
+// there too, and its triggers write the audit trail from each change.
+//
+// This class holds no organization ID: the Durable Object it runs in is the organization's own (store/object.ts), reached
+// only from the signed-in session's organization (records.ts).
+
+import { sha256Hex } from "../util.ts";
+import { MIGRATIONS } from "./schema.ts";
+import type { Sql, SqlValue } from "./sql.ts";
+
+export interface Actor {
+  readonly id: string;
+  readonly name: string;
+}
+
+export type RecordState = "draft" | "approved";
+
+export interface RecordHead {
+  readonly kind: string;
+  readonly id: string;
+  readonly project: string | null;
+  readonly title: string;
+  readonly version: number;
+  readonly state: RecordState;
+  readonly createdAt: string;
+  readonly createdBy: string;
+  readonly updatedAt: string;
+  readonly updatedBy: string;
+  readonly approvedAt: string | null;
+  readonly approvedBy: string | null;
+  readonly approvedRole: string | null;
+  readonly approvedNote: string | null;
+}
+
+export interface VersionInfo {
+  readonly version: number;
+  readonly at: string;
+  readonly by: string;
+  readonly byName: string;
+  readonly note: string | null;
+  readonly sha256: string;
+}
+
+/** A record as it was at one version (its head unless another was asked for), with the body of that version. */
+export interface StoredRecord {
+  readonly head: RecordHead;
+  readonly shown: VersionInfo;
+  readonly body: Record<string, unknown>;
+}
+
+export type Written =
+  | { readonly ok: true; readonly head: RecordHead }
+  | { readonly ok: false; readonly error: "not-found" }
+  /** Saved from a version that is no longer the head: someone saved in between. The head is said, so the client can show it. */
+  | { readonly ok: false; readonly error: "conflict"; readonly head: RecordHead }
+  | { readonly ok: false; readonly error: "approved"; readonly head: RecordHead };
+
+export interface AuditEvent {
+  readonly seq: number;
+  readonly at: string;
+  readonly actor: string;
+  readonly actorName: string;
+  readonly action: "create" | "save" | "approve";
+  readonly kind: string;
+  readonly id: string;
+  readonly version: number;
+  /** For an approval: the role it was made in. */
+  readonly role: string | null;
+  /** A save's note, or an approval's rationale. */
+  readonly note: string | null;
+}
+
+/** What the Worker may ask of an organization's store: the Durable Object's RPC methods (store/object.ts), and in the tests the
+ * store itself. */
+export interface OrgRecords {
+  list(kind: string, project?: string | null): Promise<RecordHead[]>;
+  get(kind: string, id: string, version?: number): Promise<StoredRecord | null>;
+  history(kind: string, id: string): Promise<VersionInfo[] | null>;
+  create(input: CreateInput): Promise<Written>;
+  save(input: SaveInput): Promise<Written>;
+  approve(input: ApproveInput): Promise<Written>;
+  audit(limit: number): Promise<AuditEvent[]>;
+}
+
+export interface CreateInput {
+  readonly kind: string;
+  readonly project: string | null;
+  readonly title: string;
+  readonly body: Record<string, unknown>;
+  readonly note: string | null;
+  readonly actor: Actor;
+  readonly at: string;
+}
+
+export interface SaveInput extends Omit<CreateInput, "kind"> {
+  readonly kind: string;
+  readonly id: string;
+  /** The version the change was made from: the head, or the save is refused as a conflict. */
+  readonly expected: number;
+}
+
+export interface ApproveInput {
+  readonly kind: string;
+  readonly id: string;
+  readonly expected: number;
+  readonly actor: Actor;
+  /** The role the approver holds, which is what authorized it. */
+  readonly role: string;
+  /** Why it is approved. */
+  readonly note: string;
+  readonly at: string;
+}
+
+type Row = Record<string, SqlValue>;
+
+const HEAD = `SELECT kind, id, project, title, version, state, created_at, created_by, updated_at, updated_by, approved_at, approved_by,
+  approved_role, approved_note FROM record`;
+
+function head(row: Row): RecordHead {
+  return {
+    kind: String(row.kind),
+    id: String(row.id),
+    project: row.project === null ? null : String(row.project),
+    title: String(row.title),
+    version: Number(row.version),
+    state: row.state === "approved" ? "approved" : "draft",
+    createdAt: String(row.created_at),
+    createdBy: String(row.created_by),
+    updatedAt: String(row.updated_at),
+    updatedBy: String(row.updated_by),
+    approvedAt: row.approved_at === null ? null : String(row.approved_at),
+    approvedBy: row.approved_by === null ? null : String(row.approved_by),
+    approvedRole: row.approved_role === null ? null : String(row.approved_role),
+    approvedNote: row.approved_note === null ? null : String(row.approved_note),
+  };
+}
+
+function version(row: Row): VersionInfo {
+  return {
+    version: Number(row.version),
+    at: String(row.at),
+    by: String(row.by),
+    byName: String(row.by_name),
+    note: row.note === null ? null : String(row.note),
+    sha256: String(row.sha256),
+  };
+}
+
+export class RecordStore implements OrgRecords {
+  readonly #sql: Sql;
+  constructor(sql: Sql) {
+    this.#sql = sql;
+  }
+
+  /** Applies the migrations not yet applied, each recorded with its SHA-256. Refuses, changing nothing, where an applied one
+   * has changed or the store has one this code doesn't know: code and data must agree before anything is read. */
+  async migrate(at: string): Promise<void> {
+    const sums = await Promise.all(MIGRATIONS.map((statements) => sha256Hex(statements.join("\n;\n"))));
+    this.#sql.transaction(() => {
+      this.#sql.all("CREATE TABLE IF NOT EXISTS schema_migration (n INTEGER PRIMARY KEY, sha256 TEXT NOT NULL, at TEXT NOT NULL)");
+      const applied = this.#sql.all<{ n: number; sha256: string }>("SELECT n, sha256 FROM schema_migration ORDER BY n");
+      if (applied.length > MIGRATIONS.length) throw new Error("the store has a migration this code doesn't know");
+      applied.forEach((row, i) => {
+        if (row.n !== i + 1 || row.sha256 !== sums[i]) throw new Error(`migration ${i + 1} was applied in another form`);
+      });
+      for (let i = applied.length; i < MIGRATIONS.length; i++) {
+        for (const statement of MIGRATIONS[i] ?? []) this.#sql.all(statement);
+        this.#sql.all("INSERT INTO schema_migration (n, sha256, at) VALUES (?, ?, ?)", i + 1, sums[i] ?? "", at);
+      }
+    });
+  }
+
+  async list(kind: string, project?: string | null): Promise<RecordHead[]> {
+    const rows =
+      project === undefined
+        ? this.#sql.all(`${HEAD} WHERE kind = ? ORDER BY updated_at DESC, id LIMIT 500`, kind)
+        : this.#sql.all(`${HEAD} WHERE kind = ? AND project IS ? ORDER BY updated_at DESC, id LIMIT 500`, kind, project);
+    return rows.map(head);
+  }
+
+  #head(kind: string, id: string): RecordHead | null {
+    const row = this.#sql.all(`${HEAD} WHERE kind = ? AND id = ?`, kind, id)[0];
+    return row ? head(row) : null;
+  }
+
+  async get(kind: string, id: string, at?: number): Promise<StoredRecord | null> {
+    const found = this.#head(kind, id);
+    if (!found) return null;
+    const row = this.#sql.all(
+      "SELECT version, at, by, by_name, note, sha256, body FROM record_version WHERE kind = ? AND id = ? AND version = ?",
+      kind,
+      id,
+      at ?? found.version,
+    )[0];
+    if (!row) return null;
+    return { head: found, shown: version(row), body: JSON.parse(String(row.body)) as Record<string, unknown> };
+  }
+
+  async history(kind: string, id: string): Promise<VersionInfo[] | null> {
+    if (!this.#head(kind, id)) return null;
+    return this.#sql
+      .all("SELECT version, at, by, by_name, note, sha256 FROM record_version WHERE kind = ? AND id = ? ORDER BY version DESC", kind, id)
+      .map(version);
+  }
+
+  async create(input: CreateInput): Promise<Written> {
+    const text = JSON.stringify(input.body);
+    const sum = await sha256Hex(text);
+    const id = crypto.randomUUID();
+    return this.#sql.transaction(() => {
+      const { kind, project, title, actor, at, note } = input;
+      this.#sql.all(
+        `INSERT INTO record (kind, id, project, title, version, state, created_at, created_by, updated_at, updated_by)
+         VALUES (?, ?, ?, ?, 1, 'draft', ?, ?, ?, ?)`,
+        kind,
+        id,
+        project,
+        title,
+        at,
+        actor.id,
+        at,
+        actor.id,
+      );
+      this.#version(kind, id, 1, text, sum, actor, at, note);
+      return { ok: true, head: this.#head(kind, id) as RecordHead };
+    });
+  }
+
+  async save(input: SaveInput): Promise<Written> {
+    const text = JSON.stringify(input.body);
+    const sum = await sha256Hex(text);
+    return this.#sql.transaction((): Written => {
+      const { kind, id, project, title, actor, at, note, expected } = input;
+      const now = this.#head(kind, id);
+      if (!now) return { ok: false, error: "not-found" };
+      if (now.state === "approved") return { ok: false, error: "approved", head: now };
+      if (now.version !== expected) return { ok: false, error: "conflict", head: now };
+      const next = expected + 1;
+      this.#sql.all(
+        "UPDATE record SET version = ?, project = ?, title = ?, updated_at = ?, updated_by = ? WHERE kind = ? AND id = ?",
+        next,
+        project,
+        title,
+        at,
+        actor.id,
+        kind,
+        id,
+      );
+      this.#version(kind, id, next, text, sum, actor, at, note);
+      return { ok: true, head: this.#head(kind, id) as RecordHead };
+    });
+  }
+
+  async approve(input: ApproveInput): Promise<Written> {
+    return this.#sql.transaction((): Written => {
+      const { kind, id, expected, actor, role, note, at } = input;
+      const now = this.#head(kind, id);
+      if (!now) return { ok: false, error: "not-found" };
+      if (now.state === "approved") return { ok: false, error: "approved", head: now };
+      // What is approved is what the person saw: the head they name, or nothing.
+      if (now.version !== expected) return { ok: false, error: "conflict", head: now };
+      this.#sql.all(
+        `UPDATE record SET state = 'approved', approved_at = ?, approved_by = ?, approved_by_name = ?, approved_role = ?,
+           approved_note = ? WHERE kind = ? AND id = ?`,
+        at,
+        actor.id,
+        actor.name,
+        role,
+        note,
+        kind,
+        id,
+      );
+      return { ok: true, head: this.#head(kind, id) as RecordHead };
+    });
+  }
+
+  async audit(limit: number): Promise<AuditEvent[]> {
+    return this.#sql
+      .all(
+        "SELECT seq, at, actor, actor_name, action, kind, id, version, role, note FROM audit_event ORDER BY seq DESC LIMIT ?",
+        Math.max(1, Math.min(500, Math.trunc(limit))),
+      )
+      .map((r) => ({
+        seq: Number(r.seq),
+        at: String(r.at),
+        actor: String(r.actor),
+        actorName: String(r.actor_name),
+        action: r.action as AuditEvent["action"],
+        kind: String(r.kind),
+        id: String(r.id),
+        version: Number(r.version),
+        role: r.role === null ? null : String(r.role),
+        note: r.note === null ? null : String(r.note),
+      }));
+  }
+
+  #version(kind: string, id: string, n: number, body: string, sum: string, actor: Actor, at: string, note: string | null): void {
+    this.#sql.all(
+      "INSERT INTO record_version (kind, id, version, body, sha256, at, by, by_name, note) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+      kind,
+      id,
+      n,
+      body,
+      sum,
+      at,
+      actor.id,
+      actor.name,
+      note,
+    );
+  }
+}

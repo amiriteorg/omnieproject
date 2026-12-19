@@ -3,6 +3,9 @@ import type { Env } from "./env.ts";
 import { log } from "./log.ts";
 import { checkGrants } from "./refresh-check.ts";
 
+// The organizations' stores (ADR-0010): the Durable Object class the ORG_STORE binding names.
+export { OrgStore } from "./store/object.ts";
+
 export default {
   fetch: (request: Request, env: Env): Promise<Response> => handle(request, env),
   // The 24-hour check of the Microsoft refresh tokens (W4c), run by the Cron Trigger in wrangler.jsonc. Awaited, so a run that

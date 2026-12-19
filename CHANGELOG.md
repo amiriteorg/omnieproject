@@ -6,6 +6,17 @@ repository on GitHub starts its own numbering.
 
 ## Unreleased
 
+- **Each organization's records, on the server (module 0, ADR-0010, proposed):** the base the platform modules build
+  on: the calculation and offer first, then budgets, change orders and the payment plan. Each organization has its
+  own SQLite database, a Durable Object in the EU jurisdiction, reached only from the signed-in session's
+  organization.
+  - A record is kept version by version. A save made from a version that is no longer the newest is refused with who
+    saved in between, never lost under theirs.
+  - Approving freezes a record, with who approved it, in which role and why. Integrations and agents never approve.
+  - Nothing is deleted. The database keeps these rules itself and writes the audit trail.
+
+  Not deployed: the binding waits for the owner's approval of ADR-0010.
+
 - **Costs by type: the Budgetark beside e-conomic (Tal fra e-conomic):** read from e-conomic, a project with a
   Budgetark shows each of its cost lines with the budget, what the Budgetark says is spent, and what e-conomic booked
   under the cost type of the same number, in whole kroner, with a line booked past its budget marked. Lines are matched

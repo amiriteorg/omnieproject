@@ -36,6 +36,11 @@
   // The relying party and the origin the browser's Origin header must equal. Local: https://localhost:8787 (wrangler dev
   // --local-protocol https). Production, set at deploy time: PORTAL_ORIGIN https://app.omnie.dk and RP_ID app.omnie.dk, so that
   // sibling hosts can't use these passkeys. The e2e overrides PORTAL_ORIGIN for its own port (--var).
+  // Each organization's store (ADR-0010): one SQLite Durable Object per organization. Bindings aren't inherited by an
+  // environment, so production names it again; the migration is the class's, once.
+  "durable_objects": { "bindings": [{ "name": "ORG_STORE", "class_name": "OrgStore" }] },
+  "migrations": [{ "tag": "org-store-1", "new_sqlite_classes": ["OrgStore"] }],
+
   "vars": {
     "PORTAL_ORIGIN": "https://localhost:8787",
     "RP_ID": "localhost",
@@ -78,6 +83,7 @@
       ],
       // Cloudflare Email Sending (src/mail.ts), on omnie.dk, from this one address only. With MAIL bound, links go only by mail.
       "send_email": [{ "name": "MAIL", "allowed_sender_addresses": ["noreply@omnie.dk"] }],
+      "durable_objects": { "bindings": [{ "name": "ORG_STORE", "class_name": "OrgStore" }] },
       "vars": {
         "PORTAL_ORIGIN": "https://app.omnie.dk",
         "RP_ID": "app.omnie.dk",

@@ -1,0 +1,120 @@
+// The organization store's schema (ADR-0010), one list of statements per migration, applied in order and recorded with a
+// SHA-256 of their text. The rules that matter most are the database's own, as ADR-0005 has them for PostgreSQL, so code
+// that forgets one is still refused:
+//
+// | Code  | Rule |
+// |-------|------|
+// | OMN01 | An approved record is never changed, and approving changes nothing but its state and who approved it. |
+// | OMN03 | Every save raises a record's version by exactly one, and the version saved is the record's head. |
+// | OMN04 | A saved version and the audit trail are append-only: never changed, never deleted. |
+// | OMN05 | A record is never deleted. |
+// | OMN06 | Every write names its actor; an approval also its role and its rationale (FIN-002). |
+// | OMN07 | A new record starts as a draft at version 1, with no approval. |
+//
+// The audit trail is the database's job, as in ADR-0005: triggers write it, in the same transaction as the change, from what
+// the change itself says (who, when, which version), so no write is left out of it.
+//
+// Each statement stands alone (a trigger's body holds semicolons of its own), so they are never split from one string.
+
+export const MIGRATIONS: readonly (readonly string[])[] = [
+  [
+    `CREATE TABLE record (
+      kind TEXT NOT NULL CHECK (length(kind) BETWEEN 1 AND 40 AND kind NOT GLOB '*[^a-z-]*'),
+      id TEXT NOT NULL CHECK (length(id) = 36),
+      project TEXT CHECK (project IS NULL OR length(project) BETWEEN 1 AND 40),
+      title TEXT NOT NULL CHECK (length(title) BETWEEN 1 AND 200),
+      version INTEGER NOT NULL CHECK (version >= 1),
+      state TEXT NOT NULL CHECK (state IN ('draft', 'approved')),
+      created_at TEXT NOT NULL CHECK (length(created_at) > 0),
+      created_by TEXT NOT NULL CHECK (length(created_by) > 0),
+      updated_at TEXT NOT NULL CHECK (length(updated_at) > 0),
+      updated_by TEXT NOT NULL CHECK (length(updated_by) > 0),
+      approved_at TEXT,
+      approved_by TEXT,
+      approved_by_name TEXT,
+      approved_role TEXT,
+      approved_note TEXT CHECK (approved_note IS NULL OR length(approved_note) <= 500),
+      -- ifnull: a CHECK that comes out NULL passes, so a missing field must count as empty, not as unknown.
+      CHECK (state = 'draft' OR (ifnull(length(approved_at), 0) > 0 AND ifnull(length(approved_by), 0) > 0
+        AND ifnull(length(approved_by_name), 0) > 0 AND ifnull(length(approved_role), 0) > 0
+        AND ifnull(length(approved_note), 0) > 0)),
+      CHECK (state = 'approved' OR (approved_at IS NULL AND approved_by IS NULL AND approved_by_name IS NULL
+        AND approved_role IS NULL AND approved_note IS NULL)),
+      PRIMARY KEY (kind, id)
+    ) WITHOUT ROWID`,
+    `CREATE INDEX record_by_project ON record (kind, project)`,
+    `CREATE TABLE record_version (
+      kind TEXT NOT NULL,
+      id TEXT NOT NULL,
+      version INTEGER NOT NULL,
+      body TEXT NOT NULL CHECK (json_valid(body) AND json_type(body) = 'object'),
+      sha256 TEXT NOT NULL CHECK (length(sha256) = 64),
+      at TEXT NOT NULL CHECK (length(at) > 0),
+      by TEXT NOT NULL CHECK (length(by) > 0),
+      by_name TEXT NOT NULL CHECK (length(by_name) > 0),
+      note TEXT CHECK (note IS NULL OR length(note) <= 500),
+      PRIMARY KEY (kind, id, version),
+      FOREIGN KEY (kind, id) REFERENCES record (kind, id)
+    ) WITHOUT ROWID`,
+    `CREATE TABLE audit_event (
+      seq INTEGER PRIMARY KEY,
+      at TEXT NOT NULL,
+      actor TEXT NOT NULL,
+      actor_name TEXT NOT NULL,
+      action TEXT NOT NULL CHECK (action IN ('create', 'save', 'approve')),
+      kind TEXT NOT NULL,
+      id TEXT NOT NULL,
+      version INTEGER NOT NULL,
+      role TEXT,
+      note TEXT
+    )`,
+    `CREATE TRIGGER record_starts_as_draft BEFORE INSERT ON record
+     BEGIN
+       SELECT RAISE(ABORT, 'OMN07: a new record starts as a draft at version 1, with no approval')
+         WHERE NEW.version IS NOT 1 OR NEW.state IS NOT 'draft' OR NEW.approved_at IS NOT NULL
+            OR NEW.created_at IS NOT NEW.updated_at OR NEW.created_by IS NOT NEW.updated_by;
+     END`,
+    `CREATE TRIGGER record_never_deleted BEFORE DELETE ON record
+     BEGIN SELECT RAISE(ABORT, 'OMN05: a record is never deleted'); END`,
+    `CREATE TRIGGER record_changes BEFORE UPDATE ON record
+     BEGIN
+       SELECT RAISE(ABORT, 'OMN01: an approved record is never changed') WHERE OLD.state = 'approved';
+       SELECT RAISE(ABORT, 'OMN01: a record keeps its kind, its id and who made it, and when')
+         WHERE NEW.kind IS NOT OLD.kind OR NEW.id IS NOT OLD.id OR NEW.created_at IS NOT OLD.created_at
+            OR NEW.created_by IS NOT OLD.created_by;
+       SELECT RAISE(ABORT, 'OMN01: approving changes nothing but the state and who approved it')
+         WHERE NEW.state = 'approved'
+           AND (NEW.version IS NOT OLD.version OR NEW.title IS NOT OLD.title OR NEW.project IS NOT OLD.project
+             OR NEW.updated_at IS NOT OLD.updated_at OR NEW.updated_by IS NOT OLD.updated_by);
+       SELECT RAISE(ABORT, 'OMN03: every save raises the version by exactly one')
+         WHERE NEW.state = 'draft' AND NEW.version IS NOT OLD.version + 1;
+     END`,
+    `CREATE TRIGGER record_version_is_head BEFORE INSERT ON record_version
+     BEGIN
+       SELECT RAISE(ABORT, 'OMN01: an approved record takes no new version')
+         WHERE (SELECT state FROM record WHERE kind = NEW.kind AND id = NEW.id) = 'approved';
+       SELECT RAISE(ABORT, 'OMN03: the version saved is the record''s head')
+         WHERE NEW.version IS NOT (SELECT version FROM record WHERE kind = NEW.kind AND id = NEW.id);
+     END`,
+    `CREATE TRIGGER audit_version AFTER INSERT ON record_version
+     BEGIN
+       INSERT INTO audit_event (at, actor, actor_name, action, kind, id, version, note)
+       VALUES (NEW.at, NEW.by, NEW.by_name, CASE WHEN NEW.version = 1 THEN 'create' ELSE 'save' END, NEW.kind, NEW.id,
+               NEW.version, NEW.note);
+     END`,
+    `CREATE TRIGGER audit_approval AFTER UPDATE OF state ON record WHEN OLD.state = 'draft' AND NEW.state = 'approved'
+     BEGIN
+       INSERT INTO audit_event (at, actor, actor_name, action, kind, id, version, role, note)
+       VALUES (NEW.approved_at, NEW.approved_by, NEW.approved_by_name, 'approve', NEW.kind, NEW.id, NEW.version,
+               NEW.approved_role, NEW.approved_note);
+     END`,
+    `CREATE TRIGGER record_version_never_changed BEFORE UPDATE ON record_version
+     BEGIN SELECT RAISE(ABORT, 'OMN04: a saved version is never changed'); END`,
+    `CREATE TRIGGER record_version_never_deleted BEFORE DELETE ON record_version
+     BEGIN SELECT RAISE(ABORT, 'OMN04: a saved version is never deleted'); END`,
+    `CREATE TRIGGER audit_never_changed BEFORE UPDATE ON audit_event
+     BEGIN SELECT RAISE(ABORT, 'OMN04: the audit trail is append-only'); END`,
+    `CREATE TRIGGER audit_never_deleted BEFORE DELETE ON audit_event
+     BEGIN SELECT RAISE(ABORT, 'OMN04: the audit trail is append-only'); END`,
+  ],
+];

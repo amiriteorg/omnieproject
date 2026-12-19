@@ -9,6 +9,7 @@ import { handle } from "../src/app.ts";
 import type { Deps, Env } from "../src/env.ts";
 import { randomToken, sha256Hex } from "../src/util.ts";
 import { type Behavior, SoftwareAuthenticator } from "./authenticator.ts";
+import { FakeNamespace } from "./store-sqlite.ts";
 
 export const ORIGIN = "https://localhost:8787";
 export const RP_ID = "localhost";
@@ -209,12 +210,15 @@ export class World {
     }) as typeof fetch,
   };
   logs: string[] = [];
+  /** The organizations' stores (ADR-0010), on Node's SQLite: one per organization the Worker asks for. */
+  readonly stores = new FakeNamespace();
   private originalLog = console.log;
   readonly env: Env;
   private readonly dispose: () => Promise<void>;
   private readonly dir: string;
   constructor(env: Env, dispose: () => Promise<void>, dir: string) {
     this.env = env;
+    this.env.ORG_STORE = this.stores as unknown as DurableObjectNamespace;
     this.dispose = dispose;
     this.dir = dir;
     console.log = (...args: unknown[]) => {
@@ -256,6 +260,8 @@ export class World {
     delete this.env.MAIL_FROM;
     this.env.RP_ID = RP_ID;
     this.logs.length = 0;
+    this.stores.reset();
+    this.env.ORG_STORE = this.stores as unknown as DurableObjectNamespace;
     this.connectCalls.length = 0;
     delete this.deps.connectTimeoutMs;
     this.connect = () => new Response(JSON.stringify({ connections: [] }), { headers: { "content-type": "application/json" } });
