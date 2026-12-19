@@ -11,11 +11,17 @@
 // The store is the session's organization's and no other: its name comes from the session, never from the request, so no path,
 // query or body can reach another organization's records. What each role may do is said per kind below; a kind not listed is
 // not found.
+//
+// The session's organization is the one last switched to, perhaps in another tab. So the page names the organization it shows
+// (header omnie-organization), and if that is no longer the session's the request is answered 409 `organization_changed`
+// before the store is reached: a calculation is never saved into an organization the person isn't looking at. Every answer
+// says whose records it is (the same header). A request that names none (not the page's) is answered for the session's.
 
 import { readCalculation, storedFigures } from "@omnie/finance";
 import type { Role } from "./constants.ts";
 import { badRequest, type Ctx, forbidden, notFound, readJson } from "./ctx.ts";
 import type { Env } from "./env.ts";
+import type { Session } from "./session.ts";
 import type { Actor, OrgRecords, RecordHead, Written } from "./store/records.ts";
 import { json } from "./util.ts";
 
@@ -78,6 +84,14 @@ export function isRecordsPath(path: string): boolean {
 export async function recordsRoute(ctx: Ctx): Promise<Response> {
   const session = ctx.session;
   if (!session) return forbidden();
+  const response = await answer(ctx, session);
+  response.headers.set("omnie-organization", session.orgId);
+  return response;
+}
+
+async function answer(ctx: Ctx, session: Session): Promise<Response> {
+  const named = ctx.request.headers.get("omnie-organization");
+  if (named !== null && named !== session.orgId) return json({ error: "organization_changed" }, 409);
   const store = storeOf(ctx.env, session.orgId);
   if (!store) return json({ error: "store_unavailable" }, 503);
   const method = ctx.request.method;

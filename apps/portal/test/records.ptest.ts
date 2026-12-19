@@ -198,6 +198,40 @@ describe("one organization's records", () => {
     expect((await betaSales.client.get(`/api/records/calculation?org=${alpha.orgId}`)).json.records).toEqual([]);
     expect(new Set(world.stores.asked)).toEqual(new Set([beta.orgId]));
   });
+
+  it("a page that names another organization than the session's (switched in another tab) is refused, and nothing is written", async () => {
+    const alpha = await team();
+    const beta = await world.organization("Beta", "admin@beta.test");
+    await world.env.DB.prepare("INSERT INTO memberships (user_id, org_id, role, created_at) VALUES (?1, ?2, 'finance', ?3)")
+      .bind(alpha.finance.userId, beta.orgId, world.time + 1)
+      .run();
+    const { id } = await created(alpha.finance);
+    // The page shows Alpha; another tab switches the session to Beta.
+    expect((await alpha.finance.client.post("/api/session/organization", { organizationId: beta.orgId })).status).toBe(200);
+    const page = { "omnie-organization": alpha.orgId };
+
+    world.stores.asked.length = 0;
+    const create = await alpha.finance.client.post("/api/records/calculation", CALCULATION, page);
+    expect(create).toMatchObject({ status: 409, json: { error: "organization_changed" } });
+    expect(create.headers.get("omnie-organization")).toBe(beta.orgId);
+    for (const r of [
+      await alpha.finance.client.get("/api/records/calculation", page),
+      await alpha.finance.client.request(`/api/records/calculation/${id}`, {
+        method: "PUT",
+        json: { ...CALCULATION, version: 1 },
+        headers: page,
+      }),
+      await alpha.finance.client.post(`/api/records/calculation/${id}/approve`, { version: 1, note: "Solgt" }, page),
+    ]) {
+      expect(r).toMatchObject({ status: 409, json: { error: "organization_changed" } });
+    }
+    expect(world.stores.asked).toEqual([]);
+
+    // Named as the session's, it is answered, and says whose it is.
+    const listed = await alpha.finance.client.get("/api/records/calculation", { "omnie-organization": beta.orgId });
+    expect(listed).toMatchObject({ status: 200, json: { records: [] } });
+    expect(listed.headers.get("omnie-organization")).toBe(beta.orgId);
+  });
 });
 
 describe("what a write must be", () => {

@@ -36,6 +36,8 @@
 @source "./views/project.tsx";
 @source "./views/to-fix.tsx";
 @source "./views/change-orders.tsx";
+@source "./views/calculations.tsx";
+@source "./views/calculation-editor.tsx";
 @source "./views/ending.tsx";
 @source "./views/economic.tsx";
 @source "./views/timeline.tsx";

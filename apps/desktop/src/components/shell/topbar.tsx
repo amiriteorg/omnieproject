@@ -31,6 +31,7 @@ export function TopBar({
     toFix: t.app.toFix,
     crew: t.app.crew,
     changeOrders: t.app.changeOrders,
+    calculations: t.app.calculations,
     sources: t.app.sources,
     settings: t.app.settings,
   };

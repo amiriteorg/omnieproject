@@ -50,6 +50,19 @@ const MARKS: Readonly<Record<Lang, { readonly group: string; readonly decimal: s
  * a guess: "1.5" in Danish is neither one and a half nor fifteen.
  */
 export function parseAmountInput(text: string, lang: Lang): ParsedAmount {
+  return parseTypedNumber(text, lang, { whole: MAX_WHOLE, decimals: MAX_DECIMALS, negative: false });
+}
+
+/** What a typed number may be: at most `whole` whole digits and `decimals` decimals, and below 0 only if `negative`. */
+export interface TypedLimits {
+  readonly whole: number;
+  readonly decimals: number;
+  readonly negative: boolean;
+}
+
+/** `parseAmountInput`'s reading, within other limits: a calculation's quantities and unit costs take four decimals,
+ * a unit cost may be below 0 (a deduction). */
+export function parseTypedNumber(text: string, lang: Lang, limits: TypedLimits): ParsedAmount {
   const { group, decimal: mark } = MARKS[lang];
   let s = text
     .replace(/[\s  ]+/gu, " ")
@@ -77,13 +90,13 @@ export function parseAmountInput(text: string, lang: Lang): ParsedAmount {
     if (!grouped) return { ok: false, problem: "not-a-number" };
     digits = parts.join("");
   }
-  if (negative) return { ok: false, problem: "negative" };
-  if (fraction.length > MAX_DECIMALS) return { ok: false, problem: "decimals" };
+  if (negative && !limits.negative) return { ok: false, problem: "negative" };
+  if (fraction.length > limits.decimals) return { ok: false, problem: "decimals" };
   const significant = digits.replace(/^0+(?=\d)/, "");
-  if (significant.length > MAX_WHOLE) return { ok: false, problem: "too-large" };
+  if (significant.length > limits.whole) return { ok: false, problem: "too-large" };
   const units = scaled(fraction ? `${significant}.${fraction}` : significant);
   if (units === null) return { ok: false, problem: "not-a-number" };
-  return { ok: true, amount: decimal(units) };
+  return { ok: true, amount: decimal(negative ? -units : units) };
 }
 
 /** An exact decimal as the field shows it to be changed: the language's decimal mark, no thousands separators, the

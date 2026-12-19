@@ -6,8 +6,28 @@ repository on GitHub starts its own numbering.
 
 ## Unreleased
 
+- **Kalkulationer: making a sales calculation (module 1, second part):** a new place in the sidebar, on the portal
+  for anyone signed in whose role reads calculations, and in the demo with two invented ones. Not in the desktop app yet.
+  - **The calculation:** types (a balcony type counted six times, the site once) with their lines and surcharges, the
+    price by DG, markup factor or an agreed price, unit prices rounded as chosen, and the key figures: cost, price, DB,
+    DG and the factor. The cost and price per budget line, and what isn't on one yet. The figures are worked out by the
+    same engine the portal checks with on saving.
+  - **Fast to type:** Enter goes down a column as in a spreadsheet, and on the last line starts a new one, with the
+    unit and budget line of the line above. A description typed before (in this calculation or another one opened)
+    brings back its unit, unit cost and budget line. A number field takes a sum such as `2,4*3,1`, worked out exactly,
+    with the result beside it. A new calculation starts with the newest one's budget lines.
+  - **No questions first:** removing a type, discarding changes and every other change can be undone, and the page
+    says what was done with Undo beside it. Changes not saved yet are kept when you go back to the list or to another
+    place, and the list shows which ones; closing the page asks first. ⌘S saves.
+  - **Saved as versions,** with an optional note; the versions can be shown, read only. A save from an older version
+    says who saved in between and offers to open theirs or save yours as the newest.
+  - **Approving** asks why, keeps it with the name and role, and freezes the calculation; copy it as new to work on.
+    Only management and finance are offered it, and the portal checks again.
+  - **The portal refuses a request for another organization than the page shows** (switched in another tab), before
+    anything is read or written.
+
 - **The sales calculation's figures (module 1, first part):** the engine and the format a calculation is kept in, in
-  `@omnie/finance`. The screen to make one comes next.
+  `@omnie/finance`.
   - **Cost:** built from groups, such as a balcony type counted four times or the site counted once. Each group has
     lines (a quantity at a unit cost) and surcharges (a percentage of the group's lines).
   - **Price:** set by a markup factor, a target DG, or a fixed amount. Unit prices are rounded to the øre, the krone, or

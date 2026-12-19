@@ -24,6 +24,7 @@ import { useBudgetEdits } from "./views/budget-edit.tsx";
 import { useCloses } from "./views/closes.tsx";
 import { useCommitments } from "./views/commitments.tsx";
 import {
+  CalculationsView,
   ChangeOrdersView,
   CrewView,
   ProjectView,
@@ -39,8 +40,8 @@ import { usePhases } from "./views/phase.tsx";
 import { ProjectsView } from "./views/projects.tsx";
 import type { Section } from "./views/settings.tsx";
 
-// The places (ADR-0008 decision 9, amended): the list, the timeline, what to fix, the crew plan, the change orders, one
-// project, the sources, and the settings.
+// The places (ADR-0008 decision 9, amended): the list, the timeline, what to fix, the crew plan, the change orders, the
+// calculations (where the organization's records can be had), one project, the sources, and the settings.
 
 /** The places a project's page is opened from, and goes back to. */
 type ListPlace = "projects" | "timeline" | "toFix" | "crew" | "changeOrders";
@@ -58,7 +59,10 @@ const PLACES = (
     ? ["projects", "timeline", "toFix", "crew", "changeOrders", "sources"]
     : ["projects", "timeline", "toFix", "changeOrders", "sources"]
 ) as readonly Place[];
-const REMEMBERED: readonly Place[] = [...PLACES, "settings"];
+// Kalkulationer has no ⌘ number (it came after them; the numbers stay as people learned them), and is remembered only
+// where it is offered (RECORDS), so the app never opens on a place it doesn't show.
+const RECORDS = capabilities.demo || capabilities.browserStorage;
+const REMEMBERED: readonly Place[] = [...PLACES, ...(RECORDS ? (["calculations"] as const) : []), "settings"];
 /** The kinds of view a history entry may hold (lib/view-history.ts). */
 const KINDS: ReadonlySet<string> = new Set<string>([...REMEMBERED, "project"]);
 // The theme the person chose, and only that: written when they pick one, never just for opening the app. (Versions
@@ -299,7 +303,7 @@ export function App() {
   // The place in the sidebar that is current: a project's page belongs to the place it was opened from.
   const place: Place = view.kind === "project" ? view.from : view.kind;
   // A list place, for a project opened from Gå til over a place that isn't one.
-  const listPlace: ListPlace = place === "sources" || place === "settings" ? "projects" : place;
+  const listPlace: ListPlace = place === "sources" || place === "settings" || place === "calculations" ? "projects" : place;
   useEffect(() => {
     remember(PLACE_KEY, place);
   }, [place]);
@@ -312,8 +316,15 @@ export function App() {
   // shows Kom i gang from it. The portal's client is loaded only here, after the first screen, and the portal checks the role
   // again on every request.
   const [portalSession, setPortalSession] = useState<PortalSession | null>(null);
+  // Whether the portal has said who is signed in (or that no one is): until then Kalkulationer reads, rather than say it
+  // has nothing.
+  const [portalAsked, setPortalAsked] = useState(!capabilities.browserStorage);
   const portalAdmin = portalSession?.role === "organization-admin";
   const portalOperator = portalSession?.operator === true;
+  // Kalkulationer: the demo's invented records, or the organization's on the portal for anyone signed in whose role reads
+  // them (not an integration administrator). The portal decides again on every request.
+  const recordsRole = capabilities.demo ? "finance" : (portalSession?.role ?? null);
+  const calculations = capabilities.demo || (portalSession !== null && portalSession.role !== "integration-admin");
   // The person's other organizations, to switch to from the menu.
   const otherOrganizations = portalSession ? portalSession.organizations.filter((o) => o.id !== portalSession.orgId) : [];
   useEffect(() => {
@@ -324,7 +335,10 @@ export function App() {
       .then((s) => {
         if (alive) setPortalSession(s);
       })
-      .catch(() => undefined);
+      .catch(() => undefined)
+      .finally(() => {
+        if (alive) setPortalAsked(true);
+      });
     return () => {
       alive = false;
     };
@@ -378,6 +392,7 @@ export function App() {
           open={drawer}
           people={portalAdmin}
           clients={portalOperator}
+          calculations={calculations}
           organizations={otherOrganizations}
           at={view.kind === "settings" ? view.section : undefined}
         />
@@ -536,6 +551,15 @@ export function App() {
                 />
               ) : place === "crew" ? (
                 <CrewView t={t} lang={lang} loaded={loaded} open={(key) => setView({ kind: "project", key, from: "crew" })} />
+              ) : place === "calculations" ? (
+                <CalculationsView
+                  t={t}
+                  lang={lang}
+                  orgId={capabilities.demo ? null : (portalSession?.orgId ?? null)}
+                  waiting={!capabilities.demo && !portalAsked}
+                  role={recordsRole}
+                  projects={loaded.data?.projects ?? []}
+                />
               ) : place === "changeOrders" ? (
                 <ChangeOrdersView
                   t={t}
@@ -588,6 +612,7 @@ export function App() {
           projects={loaded.data?.projects ?? []}
           onClose={() => setGoing(false)}
           onPlace={(to) => go(to)}
+          calculations={calculations}
           // A project opened from here belongs to the place it was opened over, as one opened from there does.
           onProject={(key) => setView({ kind: "project", key, from: listPlace })}
           onCloseMonth={

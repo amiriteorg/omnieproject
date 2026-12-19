@@ -16,6 +16,7 @@
   },
   "dependencies": {
     "@omnie/domain": "workspace:*",
+    "@omnie/finance": "workspace:*",
     "@omnie/localization": "workspace:*",
     "@simplewebauthn/browser": "14.2.0",
     "@tauri-apps/api": "2.13.0",

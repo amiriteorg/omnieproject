@@ -1,0 +1,111 @@
+import { capabilities } from "./ipc.ts";
+
+// The organization's records (ADR-0010), from the page: a calculation, and later an offer, a budget revision, a change
+// order. On the portal (the web build) they are the organization's store, through /api/records (web/records.ts); in the
+// demo an invented one kept in the page's memory (demo/records.ts); the desktop app has none yet. What each role may do
+// is the portal's to decide, on every request; the page only offers what the role can.
+
+export type RecordState = "draft" | "approved";
+
+export interface RecordHead {
+  readonly kind: string;
+  readonly id: string;
+  readonly project: string | null;
+  readonly title: string;
+  readonly version: number;
+  readonly state: RecordState;
+  readonly createdAt: string;
+  readonly createdBy: string;
+  readonly updatedAt: string;
+  readonly updatedBy: string;
+  readonly approvedAt: string | null;
+  readonly approvedBy: string | null;
+  readonly approvedRole: string | null;
+  readonly approvedNote: string | null;
+}
+
+export interface VersionInfo {
+  readonly version: number;
+  readonly at: string;
+  readonly by: string;
+  readonly byName: string;
+  readonly note: string | null;
+  readonly sha256: string;
+}
+
+/** People's names by their IDs, as the portal knows them now. */
+export type Names = Readonly<Record<string, string>>;
+
+export interface StoredRecord {
+  readonly head: RecordHead;
+  /** The version shown: the head, or the one asked for. */
+  readonly shown: VersionInfo;
+  readonly body: unknown;
+  readonly names: Names;
+}
+
+export interface Written {
+  readonly record: RecordHead;
+  readonly names: Names;
+}
+
+/** Why a request didn't do what was asked, in a word the page says in full. */
+export type RecordsFailure =
+  /** Saved or approved from a version that is no longer the newest: someone saved in between (the head says who). */
+  | { readonly code: "conflict"; readonly head: RecordHead; readonly names: Names }
+  /** It is approved, and so can't be changed. */
+  | { readonly code: "approved"; readonly head: RecordHead; readonly names: Names }
+  /** The body isn't one the portal reads: where, field by field. */
+  | { readonly code: "bad-record"; readonly problems: readonly { readonly path: string; readonly problem: string }[] }
+  | {
+      readonly code:
+        | "signed-out"
+        | "forbidden"
+        | "not-found"
+        | "bad-input"
+        | "unavailable"
+        | "network"
+        | "unexpected"
+        /** The session was switched to another organization (in another tab) since the page was opened. */
+        | "organization-changed";
+    };
+
+export type Result<T> = { readonly ok: true; readonly value: T } | { readonly ok: false; readonly failure: RecordsFailure };
+
+export interface Draft {
+  readonly title: string;
+  readonly project: string | null;
+  readonly body: unknown;
+  readonly note: string | null;
+}
+
+export interface Records {
+  list(kind: string, project?: string): Promise<Result<{ readonly records: readonly RecordHead[]; readonly names: Names }>>;
+  get(kind: string, id: string, version?: number): Promise<Result<StoredRecord>>;
+  history(kind: string, id: string): Promise<Result<readonly VersionInfo[]>>;
+  create(kind: string, draft: Draft): Promise<Result<Written>>;
+  /** A save made from `version`: refused as a conflict if that is no longer the newest. */
+  save(kind: string, id: string, version: number, draft: Draft): Promise<Result<Written>>;
+  /** Approves `version`, saying why: refused as a conflict if that is no longer the newest. */
+  approve(kind: string, id: string, version: number, note: string): Promise<Result<Written>>;
+}
+
+/** The roles that may change and approve calculations, as the portal has them (apps/portal/src/records.ts). The page
+ * offers by these; the portal decides. */
+export const CALCULATION_ROLES = {
+  write: ["management", "finance", "project-manager", "sales"],
+  approve: ["management", "finance"],
+} as const satisfies Record<string, readonly string[]>;
+
+export const mayWrite = (role: string | null): boolean => role !== null && (CALCULATION_ROLES.write as readonly string[]).includes(role);
+export const mayApprove = (role: string | null): boolean =>
+  role !== null && (CALCULATION_ROLES.approve as readonly string[]).includes(role);
+
+/** The records this build has: the demo's, the portal's for the organization the page shows (`orgId`, from the portal
+ * session), or none (the desktop app, or a web page with no one signed in). Loaded when first asked for, so the first screen
+ * carries neither. */
+export async function recordsHere(orgId: string | null): Promise<Records | null> {
+  if (capabilities.demo) return (await import("./demo/records.ts")).demoRecords();
+  if (capabilities.browserStorage && orgId !== null) return (await import("./web/records.ts")).webRecords(orgId);
+  return null;
+}
