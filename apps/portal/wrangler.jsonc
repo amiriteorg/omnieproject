@@ -59,5 +59,34 @@
   // addresses). The Worker's own log lines are what src/log.ts writes: IDs, the event, its result and the time, never an email,
   // a name, a token, a code or a challenge, and addresses truncated. Logpush stays unconfigured. In the dashboard, also keep
   // Web Analytics, Rocket Loader and Email Obfuscation off for the hostname (decision 7).
-  "observability": { "enabled": false }
+  "observability": { "enabled": false },
+
+  // Production (W7): `wrangler deploy --env production`, each deploy with the owner's approval. The owner approved going live on
+  // 2026-12-18 with invitations by email. Bindings and vars are not inherited from the top level, so each is named here.
+  "env": {
+    "production": {
+      "name": "omnie-portal",
+      "routes": [{ "pattern": "app.omnie.dk", "custom_domain": true }],
+      // Created 2026-12-18 with `wrangler d1 create omnie-portal --jurisdiction eu` (ADR-0009 decision 4).
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_name": "omnie-portal",
+          "database_id": "f84e3d3c-aa94-47c8-848d-85476afd64b1",
+          "migrations_dir": "migrations"
+        }
+      ],
+      // Cloudflare Email Sending (src/mail.ts), on omnie.dk, from this one address only. With MAIL bound, links go only by mail.
+      "send_email": [{ "name": "MAIL", "allowed_sender_addresses": ["noreply@omnie.dk"] }],
+      "vars": {
+        "PORTAL_ORIGIN": "https://app.omnie.dk",
+        "RP_ID": "app.omnie.dk",
+        "RP_NAME": "Omnie Project",
+        "MAIL_FROM": "noreply@omnie.dk",
+        "CONNECT_ORIGIN": "https://e-conomic.omnie.dk"
+      }
+      // Secrets, set with `wrangler secret put --env production`, never here: CONNECT_TOKEN_KEY. Microsoft sign-in (MS_*) stays
+      // unset until the owner's app registration exists (W4); the sign-in page then offers passkeys only.
+    }
+  }
 }

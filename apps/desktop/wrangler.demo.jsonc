@@ -1,0 +1,19 @@
+// The demo (vite build --mode demo, transport/demo.ts) as static files on Cloudflare: an invented company, no Worker code,
+// no storage, nothing sent anywhere. `bun run build:demo`, then `wrangler deploy --config wrangler.demo.jsonc`: each deploy
+// needs the owner's approval. Headers, the CSP among them, are in dist-demo/_headers (vite.config.ts).
+{
+  "name": "omnie-demo",
+  "compatibility_date": "2026-12-01",
+  // Only on its own hostname: no workers.dev address and no preview URLs.
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [{ "pattern": "demo.omnie.dk", "custom_domain": true }],
+  // No fallback page: the demo has one address (it keeps its place in the page, not the URL), so a file that isn't
+  // there is a 404. A fallback would answer a missing /assets/ file with index.html under that file's year-long cache
+  // (the security review of 2026-12-18).
+  "assets": {
+    "directory": "./dist-demo",
+    "not_found_handling": "none"
+  },
+  "observability": { "enabled": false }
+}

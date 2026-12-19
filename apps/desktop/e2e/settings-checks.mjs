@@ -1,6 +1,6 @@
 // Indstillinger (DESK-057) against invented data: one page in five sections, reached by ⌘, as well as the sidebar.
 // Generelt sets the language and the theme, remembered as the sidebar's; Omnie Connect waits for the list before it
-// offers to connect; AI keeps the providers, their keys, the consents and the agents' setup (from Kilder's Avanceret,
+// offers to connect; AI keeps the providers, their keys, the consents and the agents' setup (from Datakilder's Avanceret,
 // which it replaces), with Cancel and Escape on a new provider and a question before one is removed; Om Omnie says the
 // version and where things are kept. Invented data only; nothing is sent anywhere.
 import { launch } from "./browser.mjs";
@@ -81,7 +81,7 @@ const section = (pg, name) => pg.getByRole("region", { name, exact: true });
   await pg.getByRole("heading", { name: "Indstillinger", level: 1 }).waitFor();
   check("⌘, opens Indstillinger, the keyboard on its heading", (await focused(pg)) === "H1:Indstillinger", await focused(pg));
   const headings = await pg.locator("main h2").allInnerTexts();
-  check("one page, five sections", headings.join(" | ") === "Generelt | Omnie Connect | Budgetark | AI | Om Omnie", headings.join(" | "));
+  check("one page, five sections", headings.join(" | ") === "Generelt | e-conomic | Budgetark | AI | Om Omnie", headings.join(" | "));
   const nav = pg.getByRole("navigation", { name: "Afsnit" });
   await nav.getByRole("button", { name: "Om Omnie" }).click();
   await pg.waitForTimeout(600);
@@ -273,7 +273,7 @@ const section = (pg, name) => pg.getByRole("region", { name, exact: true });
   const { pg, ctx } = await page({ slowPortfolio: true });
   await pg.getByRole("heading", { name: "Indstillinger", level: 1 }).waitFor();
   await pg.waitForTimeout(200);
-  const connect = section(pg, "Omnie Connect");
+  const connect = section(pg, "e-conomic");
   check(
     "while e-conomic is read, it says so, and offers no connecting",
     (await connect.getByRole("button", { name: "Forbind e-conomic" }).count()) === 0 && (await connect.innerText()).includes("Læser…"),
@@ -285,7 +285,7 @@ const section = (pg, name) => pg.getByRole("region", { name, exact: true });
   // The read failed: whether e-conomic is connected is still unknown, but connecting stays possible (review of #100).
   const { pg, ctx } = await page({ failedRead: true });
   await pg.getByRole("heading", { name: "Indstillinger", level: 1 }).waitFor();
-  const connect = section(pg, "Omnie Connect");
+  const connect = section(pg, "e-conomic");
   await connect.getByText("Om e-conomic er forbundet, ses, når listen er læst.", { exact: false }).waitFor();
   check(
     "a failed read says it is unknown, and still offers connecting",
@@ -322,7 +322,7 @@ const section = (pg, name) => pg.getByRole("region", { name, exact: true });
   // Read and connected, its state in a word with its icon; connecting another agreement waits behind its own button.
   const { pg, ctx } = await page({ lang: "en" });
   await pg.getByRole("heading", { name: "Settings", level: 1 }).waitFor();
-  const connect = section(pg, "Omnie Connect");
+  const connect = section(pg, "e-conomic");
   const state = await connect.locator("[data-slot=badge]").innerText();
   check(
     "connected, it says so in words, with an icon",

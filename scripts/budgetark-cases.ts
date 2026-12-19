@@ -26,6 +26,8 @@ import {
   type SyntheticProjectSpec,
   sumAmounts,
   syntheticSheet,
+  UNSIGNED_MARKS,
+  UNSIGNED_STATUS_MARKS,
   type Workbook,
   XlsxError,
   XlsxLimitError,
@@ -352,6 +354,25 @@ for (const label of [
 }
 parseCase("801, the total row with words after it", relabel(base(0), "Indtægter i alt", "Indtægter i alt ekskl. moms"));
 parseCase("801, an allonge", relabel(base(0), "Tillægsaftale nr. 1 Miljøsanering", "Allonge 1 (ikke underskrevet)"));
+// Each way a sheet says a change order isn't signed (FIN-007), in lower case and in the sheet's capitals; "ikke godkendt" as a
+// status. And labels none of them marks: signed and saying so, a mark inside another word, "ikke godkendt" naming the work.
+for (const mark of [...UNSIGNED_MARKS, ...UNSIGNED_STATUS_MARKS.map((m) => `(${m})`)]) {
+  for (const text of [mark, mark.toUpperCase()]) {
+    parseCase(`801, unsigned: ${text}`, relabel(base(0), "Tillægsaftale nr. 1 Miljøsanering", `Tillægsaftale nr. 1 ${text}`));
+  }
+}
+for (const label of [
+  "Tillægsaftale nr. 1 – ikke godkendt.",
+  "Tillægsaftale nr. 1 (ikke\u2011underskrevet)",
+  "Tillægsaftale nr. 1 ikke under\u00adskrevet",
+  "Tillægsaftale nr. 1 (godkendt og underskrevet)",
+  "Tillægsaftale nr. 1 Strandvej underskrevet",
+  "Tillægsaftale nr. 1 Rikke godkendt 3/4",
+  "Tillægsaftale nr. 1 Udskiftning af ikke godkendt vindue",
+  "Tillægsaftale nr. 1 (tidl. ikke godkendt, nu underskrevet)",
+]) {
+  parseCase(`801, the label ${label}`, relabel(base(0), "Tillægsaftale nr. 1 Miljøsanering", label));
+}
 parseCase("801, labels in capitals", relabel(relabel(base(0), "Indtægter", "INDTÆGTER"), "Omkostninger i alt", "OMKOSTNINGER I ALT"));
 
 // Titles.

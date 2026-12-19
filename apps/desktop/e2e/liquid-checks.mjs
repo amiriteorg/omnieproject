@@ -465,7 +465,7 @@ for (const theme of ["light", "dark"]) {
 // Each move, frame by frame (rAF): a long hop along the filter and back never takes the lens outside its row (nor
 // grows the row's scrolling), and overshoots 4px at most, at a window where the row fits and one where it scrolls;
 // between the sidebar's groups of places it doesn't slide over the label, it is simply there.
-for (const width of [1280, 760]) {
+for (const width of [1280, 560]) {
   const pg = await page({ width });
   const frames = (sel, act) =>
     pg.evaluate(
@@ -527,7 +527,8 @@ for (const width of [1280, 760]) {
   const outside = Math.max(...hop.map((f) => Math.max(f.x + f.w - f.cr, -f.x)));
   const added = Math.max(...hop.map((f) => f.sw - Math.max(f.cw, Math.ceil(f.real))));
   const flips = new Set(hop.map((f) => f.sw > f.cw)).size > 1;
-  // At 760px the row scrolls (its content wider than it); at 1280px it doesn't. Either way, the hop never changes that.
+  // At 560px the row scrolls (its content wider than it); at 1280px it doesn't. Either way, the hop never changes that. (It
+  // was 760px, until the places went into a drawer below 900px and gave the row the window's width, where it fits.)
   check(
     `a long hop along the filter, there and back, stays inside the row and leaves its scrolling as it was (${width}px${row.sw > row.cw ? ", the row scrolling" : ""})`,
     outside <= 0.5 && added <= 0 && !flips && (width === 1280 ? row.sw <= row.cw : row.sw > row.cw),
@@ -700,7 +701,7 @@ for (const reducedMotion of ["no-preference", "reduce"]) {
   await close(pg);
 }
 
-// The theme's tips sit above their own segment (centred on it), clear of Læs igen on the e-conomic card above, in both
+// The theme's tips sit above their own segment (centred on it), clear of Hent nye tal on the e-conomic card above, in both
 // themes and both languages, for each of the two.
 for (const [theme, lang, word] of [
   ["light", "da", "Mørk"],
@@ -726,12 +727,12 @@ for (const [theme, lang, word] of [
   const b = await trigger.boundingBox();
   const read = await pg
     .locator("aside")
-    .getByRole("button", { name: lang === "en" ? "Read again" : "Læs igen" })
+    .getByRole("button", { name: lang === "en" ? "Refresh figures" : "Hent nye tal" })
     .boundingBox();
   const said = (await tip.innerText()).trim();
   const centre = Math.abs(t.x + t.width / 2 - (b.x + b.width / 2));
   check(
-    `the theme's tip (${word}) sits above its own segment, clear of ${lang === "en" ? "Read again" : "Læs igen"} (${theme})`,
+    `the theme's tip (${word}) sits above its own segment, clear of ${lang === "en" ? "Refresh figures" : "Hent nye tal"} (${theme})`,
     said === word && t.y + t.height <= b.y && centre < 2 && t.y >= read.y + read.height,
     JSON.stringify({ t, b, read, centre }),
   );

@@ -21,10 +21,12 @@ import { recall, remember } from "../lib/remember.ts";
 import { nextSort, parseSort, type Sort, type SortKey, scaled, sortRows } from "../lib/sort.ts";
 import { awaitsSignature, portfolioUnsignedNote } from "../lib/unsigned.ts";
 import { cn } from "../lib/utils.ts";
+import type { PortalSession } from "../lib/web/portal.ts";
 import type { BudgetEditing } from "./budget-edit.tsx";
 import { OtherProjectNote } from "./budget-edit.tsx";
 import type { Closing } from "./closes.tsx";
 import type { Committing } from "./commitments.tsx";
+import { FirstSteps } from "./first-steps.tsx";
 import { exportPhaseOf, PhaseText, type Phasing, phaseFilterLabel } from "./phase.tsx";
 import { retryable } from "./retryable.ts";
 import type { Section } from "./settings.tsx";
@@ -319,6 +321,9 @@ export function ProjectsView({
   closing,
   editing,
   committing,
+  closeWanted = false,
+  closeShown,
+  session = null,
 }: {
   t: DesktopUi;
   lang: Lang;
@@ -328,6 +333,8 @@ export function ProjectsView({
   returning?: boolean;
   /** Goes to a section of Indstillinger, from what an empty list needs. */
   toSettings: (section: Section) => void;
+  /** On the portal, who is signed in: Kom i gang (views/first-steps.tsx) is shown from it. Null elsewhere. */
+  session?: PortalSession | null;
   /** Goes to Kilder, from a list that couldn't be read. */
   toSources: () => void;
   /** The projects' phases (views/phase.tsx): a column, and a filter. */
@@ -338,6 +345,9 @@ export function ProjectsView({
   /** The budget edits and the commitments, which a close reads: it isn't offered while either is still being read. */
   editing: Pick<BudgetEditing, "ready" | "problem">;
   committing: Pick<Committing, "unknown">;
+  /** Afslut måned was chosen in Gå til: its dialog opens here, once it is offered, and `closeShown` says it did. */
+  closeWanted?: boolean;
+  closeShown?: () => void;
 }) {
   const [query, setShownQuery] = useState(() => kept.query);
   const setQuery = (q: string) => {
@@ -371,6 +381,8 @@ export function ProjectsView({
   const phasesShown = phasing.ready && phasing.problem === null;
   const phaseFilter: PhaseFilter = phasesShown ? chosenPhase : "all";
   const [asking, setAsking] = useState(false);
+  // Whether Kom i gang is shown: the empty list's own guide then stays away, so the page doesn't say it twice.
+  const [stepsShown, setStepsShown] = useState(false);
   const askButton = useRef<HTMLButtonElement>(null);
   // Afslut måned: its dialog, once asked for, stays loaded, so what it says of a close under way stays on the page.
   const [closeOpen, setCloseOpen] = useState(false);
@@ -378,6 +390,12 @@ export function ProjectsView({
   const closeButton = useRef<HTMLButtonElement>(null);
   const closeOffered = loaded.data !== null && capabilities.editing && closing.ready && canClose(editing, committing.unknown);
   const projects = loaded.data?.projects ?? [];
+  useEffect(() => {
+    if (!closeWanted || !closeOffered) return;
+    setCloseAsked(true);
+    setCloseOpen(true);
+    closeShown?.();
+  }, [closeWanted, closeOffered, closeShown]);
 
   const counts = useMemo(() => {
     const count = (f: Filter) => projects.filter((p) => inFilter(f, p)).length;
@@ -607,13 +625,19 @@ export function ProjectsView({
             </Suspense>
           </LoadBoundary>
         ) : null}
+        {session && loaded.data ? (
+          <FirstSteps t={t} session={session} data={loaded.data} toSettings={toSettings} onShown={setStepsShown} />
+        ) : null}
         {loaded.data && projects.length > 0 ? <PortfolioFigures t={t} lang={lang} totals={loaded.data.totals} rows={projects} /> : null}
         {/* "No projects yet" only when the list was read: a read that failed has its own banner, not an empty list. While
             the first read runs, the page holds its shape, quietly, and says what it is reading; on a reload it stays calm. */}
         {projects.length === 0 && loaded.loading && loaded.data === null && loaded.error === null ? (
           <ListLoading t={t} />
         ) : projects.length === 0 && loaded.error === null && loaded.data ? (
-          <FirstRun t={t} data={loaded.data} toSettings={toSettings} />
+          // Kom i gang, where shown, already says what is needed.
+          stepsShown ? null : (
+            <FirstRun t={t} data={loaded.data} toSettings={toSettings} />
+          )
         ) : projects.length === 0 && loaded.error !== null ? (
           // A read that failed: the banner says why and offers to try again; the page stays calm.
           <div className={cn(EMPTY, "not-read flex flex-wrap items-center justify-center gap-x-2 gap-y-1")}>
@@ -678,6 +702,15 @@ export function ProjectsView({
               // Narrowed to a phase no project at all is in: said, with the way back to every phase.
               <p className={cn(EMPTY, "phase-no-match")}>
                 {phaseFilter === "none" ? t.phases.noneMatch : fill(t.phases.noMatch, { phase: phaseFilterLabel(t, lang, phaseFilter) })}{" "}
+                <button type="button" className={LINK} onClick={() => choosePhase("all")}>
+                  {t.phases.showAll}
+                </button>
+              </p>
+            ) : shown.length === 0 && query.trim() !== "" && phaseFilter !== "all" ? (
+              // The search and the phase together leave none: said, with the way back to every phase, since the phase may be
+              // what hides the match (the QA run of 2026-12-18).
+              <p className={cn(EMPTY, "phase-no-match")}>
+                {fill(t.phases.noMatchSearch, { query })}{" "}
                 <button type="button" className={LINK} onClick={() => choosePhase("all")}>
                   {t.phases.showAll}
                 </button>

@@ -19,6 +19,7 @@ const WRITES: [string, string][] = [
   ["POST", "/api/session/organization"],
   ["POST", "/api/passkeys/options"],
   ["POST", "/api/passkeys/verify"],
+  ["DELETE", "/api/passkeys/CREDENTIAL"],
   ["POST", "/api/organizations/ORG/invitations"],
   ["POST", "/api/organizations/ORG/recovery"],
   ["PATCH", "/api/organizations/ORG/members/USER"],
@@ -34,7 +35,7 @@ describe("a write", () => {
     const { orgId, admin } = await world.organization("Alpha", "admin@alpha.test");
     const before = await world.env.DB.prepare("SELECT count(*) AS n FROM sessions").first<{ n: number }>();
     for (const [method, template] of WRITES) {
-      const path = template.replace("ORG", orgId).replace("USER", admin.userId);
+      const path = template.replace("ORG", orgId).replace("USER", admin.userId).replace("CREDENTIAL", admin.auth.id);
       for (const origin of [
         undefined,
         "https://evil.example",

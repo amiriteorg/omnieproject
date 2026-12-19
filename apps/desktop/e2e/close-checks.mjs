@@ -69,16 +69,28 @@ async function open(lang = "da", start = { revision: 0, closes: [] }, key = null
       window.__saves = [];
       window.__asks = [];
       window.__late = false;
-      // The fingerprints' key, as closes.rs keeps it apart from the closes: none until a close makes one, never replaced.
+      // The fingerprints' key, as closes.rs keeps it apart from the closes and from the page: none until a close makes one (here,
+      // from this test's random bytes, as Rust makes it from the OS's), never replaced. The page is told its id alone, and asks
+      // for fingerprints (#62).
       window.__key = fingerprintKey;
+      const hex = (bytes) => [...bytes].map((b) => b.toString(16).padStart(2, "0")).join("");
       const answers = {
-        closes_key: () => {
+        closes_key_id: (args) => {
+          if (!window.__key && args.create) {
+            const take = (n) => crypto.getRandomValues(new Uint8Array(n));
+            window.__key = { id: hex(take(8)), key: hex(take(32)) };
+          }
           if (!window.__key) throw "closes-key-missing";
-          return structuredClone(window.__key);
+          return window.__key.id;
         },
-        closes_key_create: (args) => {
-          window.__key ??= structuredClone(args.offered);
-          return structuredClone(window.__key);
+        // As closes.rs makes one: an HMAC-SHA256 under the key kept, over the webview's fingerprint text.
+        closes_fingerprint: async (args) => {
+          if (!window.__key) throw "closes-key-missing";
+          const bytes = Uint8Array.from(window.__key.key.match(/../g), (b) => Number.parseInt(b, 16));
+          const k = await crypto.subtle.importKey("raw", bytes, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+          const text = JSON.stringify([`omnie-close-fingerprint/${args.version}`, args.period, args.currency, ...args.values]);
+          const mac = hex(new Uint8Array(await crypto.subtle.sign("HMAC", k, new TextEncoder().encode(text))));
+          return { scheme: "hmac-sha256/1", keyId: window.__key.id, mac, count: args.values.length };
         },
         portfolio: () => pf,
         settings: () => s,
@@ -170,7 +182,7 @@ let fingerprintKey = null;
   check(
     "it says what is kept for each project, from e-conomic only a fingerprint, on this computer only",
     said.includes("En afslutning gemmer tallene, som de står nu, i dag den 15. december 2026, under november 2026.") &&
-      said.includes("For hvert af de 7 projekter på listen gemmer afslutningen Hvor ender vi?s forventede omkostning") &&
+      said.includes("For hvert af de 7 projekter på listen gemmer afslutningen prognosens (Hvor ender vi?) forventede omkostning") &&
       said.includes("Budgetarkets budget og godkendte omsætning") &&
       said.includes("åbne disponeringer") &&
       said.includes("kun et fingeraftryk af tallene til og med november 2026") &&
@@ -339,7 +351,7 @@ const start = { revision: 1, closes: [{ ...earlier, madeAt: "2026-12-01T08:00:00
       shown.includes("Afslutningen af november 2026, lavet 1. december 2026") &&
       shown.includes("Forventet omkostning | 1.647.477,75 kr. | 1.657.477,75 kr. | +10.000,00 kr.") &&
       shown.includes("Forventet dækningsbidrag | 662.522,25 kr. | 652.522,25 kr. | −10.000,00 kr.") &&
-      shown.includes("Dækningsgrad | 28,7 % | 28,2 % | −0,5 point"),
+      shown.includes("Dækningsgrad | 28,7 % | 28,2 % | −0,5 procentpoint"),
     shown,
   );
   check(
@@ -600,7 +612,7 @@ const start = { revision: 1, closes: [{ ...earlier, madeAt: "2026-12-01T08:00:00
           window.__asks = (window.__asks ?? 0) + 1;
           throw "economic-unavailable";
         },
-        closes_key: () => {
+        closes_key_id: () => {
           throw "closes-key-missing";
         },
       };

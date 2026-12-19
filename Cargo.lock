@@ -2614,6 +2614,7 @@ dependencies = [
  "omnie-workspace",
  "open",
  "reqwest",
+ "ring",
  "serde",
  "serde_json",
  "tauri",

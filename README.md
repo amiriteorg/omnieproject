@@ -171,6 +171,21 @@ Nothing changes until you import a preview. Files are read in memory and not kep
 ([ADR-0007](docs/decisions/0007-importing-budgetark-in-the-app.md)). An example workbook to try it with can be
 downloaded from the page.
 
+### The desktop app's demo, on the web
+
+The desktop app's interface, built for the browser and answered from an invented company, Eksempel Altaner A/S
+([apps/desktop/src/lib/demo/portfolio.ts](apps/desktop/src/lib/demo/portfolio.ts)): seven Budgetarks and an e-conomic
+agreement, with cost lines, months, payment plans, change orders, phases, a crew plan and commitments. Every figure is
+exact and adds up as the Rust core's would (its tests hold that), and the months are placed around today. It reads no
+Budgetark and no e-conomic. What a person changes (budget edits, phases, Bemanding, commitments, a monthly close) is kept
+in the page's memory until it is closed, and nothing is sent anywhere. Every place says it is an example.
+
+```sh
+bun run --cwd apps/desktop build:demo                                      # WebAssembly, then dist-demo with its _headers
+bunx --cwd apps/desktop vite preview --mode demo --outDir dist-demo        # serve it locally under the web CSP
+bunx --cwd apps/portal wrangler deploy --config ../desktop/wrangler.demo.jsonc   # static files at demo.omnie.dk: owner's approval
+```
+
 ### One organization, live
 
 `bun run live -- [<folder>]` runs Omnie Project for one real organization on this machine, rather than the demo.

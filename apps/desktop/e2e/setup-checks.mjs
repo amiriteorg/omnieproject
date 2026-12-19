@@ -1,4 +1,4 @@
-// Setting Omnie Connect up with a code in Indstillinger (in Kilder until DESK-057), against a fake backend: offered where Connect isn't set up yet, the
+// Setting Omnie Connect up with a code in Indstillinger (in Datakilder until DESK-057), against a fake backend: offered where Connect isn't set up yet, the
 // code hidden as it is typed, checked first with where it points shown (host and organization, never the key), set
 // up only once the person says so, settings already there replaced only through their own button, cancel emptying
 // the field, and a code that isn't one said in words. Invented codes only; nothing is sent anywhere.
@@ -96,7 +96,7 @@ const calls = (pg) => pg.evaluate(() => window.__calls);
   );
   check("a code that replaces nothing doesn't say it does", !said.includes("erstatter"));
   await confirm.getByRole("button", { name: "Sæt op" }).click();
-  const card = pg.getByRole("region", { name: "Omnie Connect", exact: true });
+  const card = pg.getByRole("region", { name: "e-conomic", exact: true });
   await card.locator(".banner.ok").waitFor();
   const sent = (await calls(pg)).filter((c) => c.cmd === "setup");
   check(

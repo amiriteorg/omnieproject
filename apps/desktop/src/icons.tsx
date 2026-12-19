@@ -23,6 +23,8 @@ const PATHS = {
   back: "m14.5 6-6 6 6 6",
   forward: "m9.5 6 6 6-6 6",
   // Two people, one behind the other: the crew.
+  // A person and a plus: the organization's people, and inviting more.
+  people: "M10 11.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Zm-6 8.5a6 6 0 0 1 12 0M19 8v6m-3-3h6",
   crew: "M9 11.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Zm-6 8.5a6 6 0 0 1 12 0m1-15.2a3.5 3.5 0 0 1 0 6.4M18.5 14.6A6 6 0 0 1 21 20",
   search: "M10.5 17.5a7 7 0 1 0 0-14 7 7 0 0 0 0 14Zm5-2 5 5",
   sun: "M12 16.5a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9ZM12 2.5v2m0 15v2M2.5 12h2m15 0h2M5.3 5.3l1.4 1.4m10.6 10.6 1.4 1.4m0-13.4-1.4 1.4M6.7 17.3l-1.4 1.4",
@@ -30,6 +32,8 @@ const PATHS = {
   internet: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Zm-9-9h18M12 3c2.4 2.5 3.7 5.5 3.7 9s-1.3 6.5-3.7 9c-2.4-2.5-3.7-5.5-3.7-9S9.6 5.5 12 3Z",
   folder: "M3.5 6.5a1 1 0 0 1 1-1h5l2 2h8a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1h-15a1 1 0 0 1-1-1Z",
   close: "m6 6 12 12M18 6 6 18",
+  // Three lines: the places, behind the menu button on a narrow screen.
+  menu: "M4 7h16M4 12h16M4 17h16",
   export: "M12 3.5v11m-4.5-4.5 4.5 4.5 4.5-4.5M4.5 15.5v4h15v-4",
   sortUp: "m7 14 5-5 5 5",
   sortDown: "m7 10 5 5 5-5",

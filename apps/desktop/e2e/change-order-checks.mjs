@@ -55,11 +55,11 @@ const rows = (pg) => pg.locator("table.change-order-table tbody tr").allInnerTex
 {
   const pg = await page(p);
   check(
-    "the sidebar has Tillæg after Projekter's siblings, with ⌘5, and Kilder moves to ⌘6",
+    "the sidebar has Tillæg after Projekter's siblings, with ⌘5, and Datakilder moves to ⌘6",
     (await pg.locator(".places button").allInnerTexts()).map((s) => s.trim().split("\n")[0]).join(" | ") ===
-      "Projekter | Tidslinje | Til rettelse | Bemanding | Tillæg | Kilder | Indstillinger" &&
+      "Projekter | Tidslinje | Fejl i Budgetark | Bemanding | Tillæg | Datakilder | Indstillinger" &&
       (await place(pg).getAttribute("aria-keyshortcuts")) === "Meta+5" &&
-      (await place(pg, "Kilder").getAttribute("aria-keyshortcuts")) === "Meta+6",
+      (await place(pg, "Datakilder").getAttribute("aria-keyshortcuts")) === "Meta+6",
     (await pg.locator(".places button").allInnerTexts()).join(" | "),
   );
   await pg.keyboard.press("Meta+5");
@@ -117,14 +117,14 @@ const rows = (pg) => pg.locator("table.change-order-table tbody tr").allInnerTex
   check(
     "the sheets with none are said in words, never as 0, with the files that couldn't be read",
     foot.includes("2 projekter har ingen tillæg i Budgetarket: 044 Nørre Allé 7, 045 Vesterbrogade 21.") &&
-      foot.includes("1 fil kunne ikke bruges. Se Kilder.") &&
+      foot.includes("1 fil kunne ikke bruges. Se Datakilder.") &&
       foot.includes("Arket har ingen dato for et tillæg") &&
       !foot.includes("Valby Langgade"),
     foot,
   );
   // The filters.
   const tabs = flat(await pg.locator(".change-order-list .tabs").innerText());
-  check("the filter tabs, each with its count", tabs === "Alle | 6 | Ikke underskrevet | 1 | Ikke faktureret | 2", tabs);
+  check("the filter tabs, each with its count", tabs === "Alle | 6 | Ikke underskrevet | 1 | Ikke markeret, ikke faktureret | 2", tabs);
   await pg
     .locator(".change-order-list .tabs")
     .getByRole("button", { name: /^Ikke underskrevet/ })
@@ -137,7 +137,7 @@ const rows = (pg) => pg.locator("table.change-order-table tbody tr").allInnerTex
   );
   await pg
     .locator(".change-order-list .tabs")
-    .getByRole("button", { name: /^Ikke faktureret/ })
+    .getByRole("button", { name: /^Ikke markeret, ikke faktureret/ })
     .click();
   const notInvoiced = (await rows(pg)).map(flat);
   check(
@@ -163,7 +163,7 @@ const rows = (pg) => pg.locator("table.change-order-table tbody tr").allInnerTex
       body[0][0] === "038" &&
       body[0][4] === "12400.5" &&
       body[1][8] === "10000" &&
-      said.some((n) => n.startsWith("Kun de viste projekter: 2 af 6 (Ikke faktureret)")),
+      said.some((n) => n.startsWith("Kun de viste projekter: 2 af 6 (Ikke markeret, ikke faktureret)")),
     JSON.stringify({ header, body, said }),
   );
   await pg.locator(".view-actions").getByRole("button", { name: "Eksportér" }).click();
@@ -258,7 +258,7 @@ const rows = (pg) => pg.locator("table.change-order-table tbody tr").allInnerTex
     "each sheet that can't be listed in full says so",
     foot.includes("038 Østerbrogade 88: 2 tillæg mere i arket vises ikke og er ikke talt med.") &&
       foot.includes("039 Amagerbrogade 140: en linje under Indtægter kan ikke læses, så et tillæg kan mangle.") &&
-      foot.includes("1 Budgetark er læst, før tillæg blev talt med, så dets kendes ikke. Læs igen.") &&
+      foot.includes("1 Budgetark er læst, før tillæg blev talt med, så dets kendes ikke. Hent nye tal.") &&
       foot.includes("1 projekt har ingen tillæg i Budgetarket: 045 Vesterbrogade 21."),
     foot,
   );
@@ -293,7 +293,7 @@ const rows = (pg) => pg.locator("table.change-order-table tbody tr").allInnerTex
   const kpis = flat(await pg.locator(".kpis").innerText());
   check(
     "a file that couldn't be read leaves the totals unknown, said in words",
-    !kpis.includes("kr.") && kpis.includes("Et Budgetark kunne ikke læses, så dets tillæg mangler. Se Kilder"),
+    !kpis.includes("kr.") && kpis.includes("Et Budgetark kunne ikke læses, så dets tillæg mangler. Se Datakilder"),
     kpis,
   );
   const foot = flat(await pg.locator(".view-body > .finance-foot").innerText());
@@ -306,7 +306,7 @@ const rows = (pg) => pg.locator("table.change-order-table tbody tr").allInnerTex
   const zero = flat((await rows(pg)).find((r) => r.includes("Tilvalg 1 Ekstra lysninger")) ?? "");
   check("an amount of 0 is nothing to invoice, and not among what isn't invoiced", zero.includes("| Intet at fakturere |"), zero);
   const tabs = flat(await pg.locator(".change-order-list .tabs").innerText());
-  check("so Ikke faktureret counts one", tabs.includes("Ikke faktureret | 1"), tabs);
+  check("so Ikke faktureret counts one", tabs.includes("Ikke markeret, ikke faktureret | 1"), tabs);
   await pg.close();
 }
 {

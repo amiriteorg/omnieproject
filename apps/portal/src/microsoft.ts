@@ -1,5 +1,5 @@
 import { admissionOf, CONSENTED, consentPending, microsoftRequirement } from "./admission.ts";
-import { acceptLimit, findInvitation, findInvitationById, unavailable } from "./auth.ts";
+import { acceptLimit, findInvitation, findInvitationById, tellRecovered, unavailable } from "./auth.ts";
 import { parseKey, type Sealed, sealText, type TokenKey } from "./connect-token.ts";
 import { LIMITS } from "./constants.ts";
 import { badRequest, type Ctx, forbidden, readJson, tooMany, unauthorized } from "./ctx.ts";
@@ -542,5 +542,6 @@ async function invitationReturn(
     result: "ok",
     ip: ctx.ip,
   });
+  if (invitation.purpose === "recovery") await tellRecovered(ctx, userId, invitation.org_id);
   return seeOther("/");
 }

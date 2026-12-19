@@ -119,8 +119,8 @@ pub struct ChangeOrder {
     pub label: String,
     /// The label's cell, "B5".
     pub cell: String,
-    /// False where the label says it isn't signed ("ikke underskrevet", "skal være underskrevet"), the mark the
-    /// sheet uses; true where it doesn't, as approved revenue counts it (FIN-007).
+    /// False where the label says it isn't signed ("ikke underskrevet", "skal være underskrevet" and the other marks of
+    /// omnie-files' `UNSIGNED_MARKS`); true where it doesn't, as approved revenue counts it (FIN-007).
     pub signed: bool,
     /// Its amount: Revideret projekt, or where that is blank, Budget PROJEKT plus Budget reg. (an aftaleseddel is
     /// often entered in Budget reg. alone).

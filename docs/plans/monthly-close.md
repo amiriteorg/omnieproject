@@ -91,8 +91,15 @@ as missing with its code. They are never kept as the sheet's alone with the edit
 - **Normalizing:** each amount is written as an exact plain decimal, so "1200.50" and "1200.5" are one value. The cost lines
   are sorted.
 - **Signing:** the JSON array `["omnie-close-fingerprint/<version>", period, currency, ...values]` is signed with HMAC-SHA256
-  (Web Crypto) under this installation's key. The close keeps the scheme (`hmac-sha256/1`), the key's id (`keyId`, never the key), the MAC and how many
+  under this installation's key. The close keeps the scheme (`hmac-sha256/1`), the key's id (`keyId`, never the key), the MAC and how many
   values went in.
+  - **Where it runs (#62):** on the desktop, in Rust (`closes_fingerprint`, with `ring`): the page sends the month, the currency,
+    the values and the calculation version, and gets the fingerprint back, never the key. It learns the key's id alone
+    (`closes_key_id`), which every fingerprint names anyway, before it reads e-conomic, so a recheck without the key reads
+    nothing. In the web build, in the page with Web Crypto, under the key in its own file: there is no boundary between the page
+    and its storage there.
+  - Both write the same text byte for byte, so a close compares wherever it was made; a known answer is checked in both
+    languages (`closes.test.ts` and `closes.rs`).
 - **The calculation version** chooses the values rule as well as the label. Version 1 is the rule as it stands (nothing was
   released before it). A later rule is a new version, kept beside the old, so a close is always rechecked by its own rule. A
   close made by a newer Omnie than this one isn't rechecked here, and the page says so.
@@ -112,7 +119,9 @@ ADR-0002 decision 6 rules out. Under a secret key, trying amounts gets nowhere w
 the closes:
 
 - **The key:** 32 random bytes and a random 8-byte id, made on this computer the first time a close needs one, and never
-  replaced. It never goes into the closes' files, and nothing sends it.
+  replaced. It never goes into the closes' files, and nothing sends it. On the desktop it is made in Rust from the operating
+  system's random source and never reaches the webview (#62), so a script in the page couldn't take it or put one of its own in
+  its place; in the web build the page makes it from the browser's random bytes.
 - **Desktop:** the operating system's keychain on macOS and Windows (service `dk.omnie.project`, entry
   `closes-fingerprint-key`), through `keyring-core` itself, the store the AI provider keys use. It doesn't go through
   omnie-ai's helper, which serves provider keys and lives in a crate that sends. On Linux the store is the kernel's keyutils,

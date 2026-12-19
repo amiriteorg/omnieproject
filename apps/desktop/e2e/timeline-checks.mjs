@@ -153,6 +153,8 @@ async function page(portfolio = p) {
     [p, settings, ai],
   );
   await pg.goto(process.argv[2]);
+  // Below 900px the places are in a drawer, opened from the top bar's menu button (components/shell/topbar.tsx).
+  await pg.getByRole("button", { name: "Åbn menuen" }).click();
   await pg.locator(".places").getByRole("button", { name: "Tidslinje" }).click();
   await pg.getByRole("heading", { name: "Tidslinje", level: 1 }).waitFor();
   await pg.locator(".tl-rows").waitFor();
@@ -184,7 +186,7 @@ async function page(portfolio = p) {
   await pg.close();
 }
 {
-  // A failed "Læs igen" after a good read keeps the timeline under the banner; the scroll still follows this month.
+  // A failed "Hent nye tal" after a good read keeps the timeline under the banner; the scroll still follows this month.
   const pg = await browser.newPage({ viewport: { width: 1000, height: 820 } });
   await pg.addInitScript(
     ([pf, st, a]) => {
@@ -213,7 +215,7 @@ async function page(portfolio = p) {
   await pg.evaluate(() => {
     window.__failNext = true;
   });
-  await pg.getByRole("button", { name: "Læs igen" }).click();
+  await pg.getByRole("button", { name: "Hent nye tal" }).click();
   await pg.locator(".banner.critical").waitFor();
   check("a failed read keeps the rows under the banner", (await pg.locator(".tl-row").count()) === 5);
   await pg.getByRole("button", { name: "Prøv igen" }).click();

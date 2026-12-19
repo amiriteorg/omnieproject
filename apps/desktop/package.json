@@ -10,12 +10,14 @@
     "tauri": "tauri",
     "e2e": "node e2e/run.mjs",
     "build:web": "bun run --cwd ../.. wasm:web && vite build --mode web",
+    "build:demo": "bun run --cwd ../.. wasm:web && vite build --mode demo",
     "check:web": "node e2e/web-build.mjs",
     "check:web:e2e": "node e2e/web-checks.mjs"
   },
   "dependencies": {
     "@omnie/domain": "workspace:*",
     "@omnie/localization": "workspace:*",
+    "@simplewebauthn/browser": "14.2.0",
     "@tauri-apps/api": "2.13.0",
     "class-variance-authority": "0.7.1",
     "clsx": "2.1.1",

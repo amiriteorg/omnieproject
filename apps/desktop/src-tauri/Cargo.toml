@@ -34,6 +34,8 @@ tokio = { workspace = true, features = ["sync"] }
 # The monthly closes' fingerprint key in the keychain (closes.rs): the AI provider keys' store, used directly, not through
 # omnie-ai, a crate that sends. Linux's keyutils forgets at a reboot, so there the key is a file instead.
 keyring-core.workspace = true
+# The closes' fingerprint key made, and its HMAC computed, here, never in the webview (#62).
+ring.workspace = true
 
 [target.'cfg(target_os = "macos")'.dependencies]
 apple-native-keyring-store.workspace = true

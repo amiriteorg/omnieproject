@@ -165,12 +165,12 @@ const STATES = [
     da: [
       "Faktureret i e-conomic | 921.000,00 kr. | Ekskl. moms, e-conomics projektkort | Hentet 4 min. siden",
       "Forskel | 125.000,00 kr. | Arket siger mere",
-      "Arket siger 125.000,00 kr. mere faktureret end e-conomic. | Se efter, om en faktura mangler på projektet i e-conomic, eller om arkets kolonne Faktureret har en for meget. | Hent fra e-conomic under Fra e-conomic for det fakturerede netto (fakturaer − kreditnotaer).",
+      "Arket siger 125.000,00 kr. mere faktureret end e-conomic. | Se efter, om en faktura mangler på projektet i e-conomic, eller om arkets kolonne Faktureret har en for meget. | Hent fra e-conomic under Tal fra e-conomic for det fakturerede netto (fakturaer − kreditnotaer).",
     ],
     en: [
       "Invoiced in e-conomic | DKK 921,000.00 | Excl. VAT, e-conomic's project card | Read 4 min ago",
       "Difference | DKK 125,000.00 | The sheet says more",
-      "The sheet says DKK 125,000.00 more invoiced than e-conomic. | Check whether an invoice is missing from the project in e-conomic, or whether the sheet's Faktureret column has one too many. | Read from e-conomic under From e-conomic for the net invoiced (invoices − credit notes).",
+      "The sheet says DKK 125,000.00 more invoiced than e-conomic. | Check whether an invoice is missing from the project in e-conomic, or whether the sheet's Faktureret column has one too many. | Read from e-conomic under Figures from e-conomic for the net invoiced (invoices − credit notes).",
     ],
     look: "warn",
   },
@@ -244,17 +244,17 @@ const STATES = [
     answer: { ...invoicesRead, netInvoiced: "1046000", retrievedAt: "2026-12-15T09:00:00Z" },
     da: [
       "Faktureret i e-conomic | 1.106.000,00 kr. | Ekskl. moms, e-conomics projektkort | Hentet 4 min. siden",
-      "Projektkortet er hentet efter fakturaerne i Fra e-conomic (hentet 2 timer siden), så tallet her er projektkortets. Hent igen i Fra e-conomic for fakturaerne.",
+      "Projektkortet er hentet efter fakturaerne i Tal fra e-conomic (hentet 2 timer siden), så tallet her er projektkortets. Hent igen i Tal fra e-conomic for fakturaerne.",
       "e-conomic siger 60.000,00 kr. mere faktureret end arket.",
     ],
     en: [
       "Invoiced in e-conomic | DKK 1,106,000.00 | Excl. VAT, e-conomic's project card | Read 4 min ago",
-      "The project card was read after the invoices in From e-conomic (read 2 hr ago), so the figure here is the card's. Read again in From e-conomic for the invoices.",
+      "The project card was read after the invoices in Figures from e-conomic (read 2 hr ago), so the figure here is the card's. Read again in Figures from e-conomic for the invoices.",
       "e-conomic says DKK 60,000.00 more invoiced than the sheet.",
     ],
     absent: {
-      da: ["Stemmer med e-conomic", "Hent fra e-conomic under Fra e-conomic"],
-      en: ["Matches e-conomic", "Read from e-conomic under From e-conomic"],
+      da: ["Stemmer med e-conomic", "Hent fra e-conomic under Tal fra e-conomic"],
+      en: ["Matches e-conomic", "Read from e-conomic under Figures from e-conomic"],
     },
     look: "warn",
   },
@@ -268,8 +268,8 @@ const STATES = [
   {
     name: "unreadable",
     data: () => data({ live: "token-readable-by-others" }),
-    da: ["Faktureret i e-conomic | – | e-conomic kan ikke læses. Kilder siger hvorfor.", "Ikke sammenlignet med e-conomic."],
-    en: ["Invoiced in e-conomic | – | e-conomic can't be read. Sources says why.", "Not compared with e-conomic."],
+    da: ["Faktureret i e-conomic | – | e-conomic kan ikke læses. Datakilder siger hvorfor.", "Ikke sammenlignet med e-conomic."],
+    en: ["Invoiced in e-conomic | – | e-conomic can't be read. Data sources says why.", "Not compared with e-conomic."],
     absent: { da: ["ikke forbundet"], en: ["isn't connected"] },
     look: "none",
   },

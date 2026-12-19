@@ -6,6 +6,8 @@
 
 /** A signed-in person as the portal says: the active organization and the person's role in it. */
 export interface PortalSession {
+  /** The signed-in person's ID: how the page knows which member is "you". */
+  readonly userId: string;
   readonly orgId: string;
   readonly orgName: string;
   readonly role: string;
@@ -45,6 +47,13 @@ function codeOf(status: number, body: unknown): string {
   if (error === "not_configured") return "portal-not-configured";
   if (error === "not_connected") return "not-connected";
   if (error === "connect_unavailable") return "connect-unavailable";
+  if (error === "email_unavailable") return "email-unavailable";
+  if (error === "email_failed") return "email-failed";
+  if (error === "invalid_invitation" || error === "invalid_recovery") return "invalid-email";
+  if (error === "last_administrator") return "last-administrator";
+  if (error === "recovery_open") return "recovery-open";
+  if (error === "registration_failed" || error === "challenge_invalid") return "passkey-failed";
+  if (error === "last_passkey") return "last-passkey";
   if (status === 403) return "forbidden";
   if (status === 429) return "rate-limited";
   if (status === 503) return "source-unavailable";
@@ -87,12 +96,18 @@ export async function portalSession(fetcher: Fetch = fetch): Promise<PortalSessi
   try {
     const response = await fetcher("/api/session", base);
     if (response.status !== 200 || !(response.headers.get("content-type") ?? "").includes("application/json")) return null;
-    const body = (await response.json()) as { organization?: { id?: unknown; name?: unknown }; role?: unknown };
+    const body = (await response.json()) as {
+      user?: { id?: unknown };
+      organization?: { id?: unknown; name?: unknown };
+      role?: unknown;
+    };
+    const user = body.user?.id;
     const id = body.organization?.id;
     const name = body.organization?.name;
     const role = body.role;
-    if (typeof id !== "string" || !UUID.test(id) || typeof name !== "string" || typeof role !== "string") return null;
-    return { orgId: id, orgName: name, role, admin: ADMIN_ROLES.has(role) };
+    if (typeof user !== "string" || typeof id !== "string" || !UUID.test(id) || typeof name !== "string" || typeof role !== "string")
+      return null;
+    return { userId: user, orgId: id, orgName: name, role, admin: ADMIN_ROLES.has(role) };
   } catch {
     return null;
   }
@@ -207,9 +222,232 @@ export async function decideRecovery(orgId: string, id: string, decision: "conse
   throw codeOf(response.status, body);
 }
 
+// ------------------------------------------------------------------------------------------------ people (W7)
+
+/** The roles of plan section 6.3, in the order the page offers them. */
+export const ROLES = ["organization-admin", "management", "finance", "project-manager", "sales", "auditor", "integration-admin"] as const;
+export type PortalRole = (typeof ROLES)[number];
+const isRole = (value: unknown): value is PortalRole => typeof value === "string" && (ROLES as readonly string[]).includes(value);
+
+/** A member of the organization, as its administrators see them. */
+export interface Member {
+  readonly id: string;
+  readonly name: string;
+  readonly email: string;
+  readonly role: PortalRole;
+  readonly suspended: boolean;
+}
+
+/** What inviting (or starting a recovery) did: mailed to the address, or, on a local portal without mail, the link to pass on. */
+export type Sent = { readonly mailed: true } | { readonly mailed: false; readonly link: string };
+
+/** A member's ID as it may go into a path: the portal's are UUIDs, and it checks them again. */
+const MEMBER_ID = /^[A-Za-z0-9-]{1,64}$/;
+
+const orgArea = (orgId: string, area: "invitations" | "recovery" | "members") => {
+  if (!UUID.test(orgId)) throw "invalid-request";
+  return `/api/organizations/${orgId}/${area}`;
+};
+
+const post = (fetcher: Fetch, url: string, body: unknown) =>
+  call(fetcher, url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+
+/** The page's own origin: a link is shown only if it is to this portal's invitation page. */
+const here = (): string => globalThis.location?.origin ?? "";
+
+function sentOf(body: unknown, origin: string): Sent {
+  const answer = (typeof body === "object" && body !== null ? body : {}) as { sent?: unknown; link?: unknown };
+  if (answer.sent === true) return { mailed: true };
+  if (origin !== "" && typeof answer.link === "string" && answer.link.startsWith(`${origin}/invite#`)) {
+    return { mailed: false, link: answer.link };
+  }
+  throw "unexpected";
+}
+
+/** The organization's members, for its administrators. Anything that isn't one is left out. */
+export async function members(orgId: string, fetcher: Fetch = fetch): Promise<Member[]> {
+  const body = (await call(fetcher, orgArea(orgId, "members"))) as { members?: unknown } | null;
+  const list = Array.isArray(body?.members) ? (body.members as unknown[]) : [];
+  return list.flatMap((m) => {
+    const item = (typeof m === "object" && m !== null ? m : {}) as Record<string, unknown>;
+    return typeof item.id === "string" &&
+      MEMBER_ID.test(item.id) &&
+      typeof item.displayName === "string" &&
+      typeof item.email === "string" &&
+      isRole(item.role)
+      ? [{ id: item.id, name: item.displayName, email: item.email, role: item.role, suspended: item.suspended === true }]
+      : [];
+  });
+}
+
+/** Invites an address with a role. The portal mails the link; the page never sees it, unless the portal is a local one without mail. */
+export async function invite(orgId: string, email: string, role: PortalRole, fetcher: Fetch = fetch, origin = here()): Promise<Sent> {
+  return sentOf(await post(fetcher, orgArea(orgId, "invitations"), { email, role }), origin);
+}
+
+/** Lets a member make a new passkey: the portal mails them a recovery link, which removes their old passkeys when used. */
+export async function recover(orgId: string, email: string, fetcher: Fetch = fetch, origin = here()): Promise<Sent> {
+  return sentOf(await post(fetcher, orgArea(orgId, "recovery"), { email }), origin);
+}
+
+/** An invitation nobody has used yet: to whom, with what role, and when it was sent and runs out. */
+export interface PendingInvitation {
+  readonly id: string;
+  readonly email: string;
+  readonly role: PortalRole;
+  readonly invitedAt: string;
+  readonly expiresAt: string;
+}
+
+/** The open invitations, for the organization's administrators. Anything that isn't one is left out. */
+export async function pendingInvitations(orgId: string, fetcher: Fetch = fetch): Promise<PendingInvitation[]> {
+  const body = (await call(fetcher, orgArea(orgId, "invitations"))) as { invitations?: unknown } | null;
+  const list = Array.isArray(body?.invitations) ? (body.invitations as unknown[]) : [];
+  const when = (value: unknown): value is string => typeof value === "string" && !Number.isNaN(Date.parse(value));
+  return list.flatMap((i) => {
+    const item = (typeof i === "object" && i !== null ? i : {}) as Record<string, unknown>;
+    return typeof item.id === "string" &&
+      MEMBER_ID.test(item.id) &&
+      typeof item.email === "string" &&
+      isRole(item.role) &&
+      when(item.invitedAt) &&
+      when(item.expiresAt)
+      ? [{ id: item.id, email: item.email, role: item.role, invitedAt: item.invitedAt, expiresAt: item.expiresAt }]
+      : [];
+  });
+}
+
+/** A request about one open invitation: the portal's 404 (used, withdrawn, expired or not this organization's) is said as that. */
+async function aboutInvitation(fetcher: Fetch, url: string, init: RequestInit): Promise<unknown> {
+  let response: Response;
+  try {
+    response = await fetcher(url, { ...base, ...init });
+  } catch {
+    throw "network";
+  }
+  const body: unknown = await response.json().catch(() => null);
+  if (response.ok) return body;
+  if (response.status === 404) throw "invitation-gone";
+  throw codeOf(response.status, body);
+}
+
+/** Withdraws an open invitation: its link stops working. */
+export async function withdrawInvitation(orgId: string, id: string, fetcher: Fetch = fetch): Promise<void> {
+  if (!MEMBER_ID.test(id)) throw "invalid-request";
+  await aboutInvitation(fetcher, `${orgArea(orgId, "invitations")}/${id}`, { method: "DELETE" });
+}
+
+/** Sends an open invitation again, with a new link; the old one stops working. */
+export async function resendInvitation(orgId: string, id: string, fetcher: Fetch = fetch, origin = here()): Promise<Sent> {
+  if (!MEMBER_ID.test(id)) throw "invalid-request";
+  const body = await aboutInvitation(fetcher, `${orgArea(orgId, "invitations")}/${id}/resend`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: "{}",
+  });
+  return sentOf(body, origin);
+}
+
+/** Removes a member from the organization. Their sessions in it end at once. */
+export async function removeMember(orgId: string, userId: string, fetcher: Fetch = fetch): Promise<void> {
+  if (!MEMBER_ID.test(userId)) throw "invalid-request";
+  await call(fetcher, `${orgArea(orgId, "members")}/${userId}`, { method: "DELETE" });
+}
+
 /** Signs out, so the portal's sign-in page asks for the passkey again: the way to a recent sign-in. */
 export async function signOut(fetcher: Fetch = fetch): Promise<void> {
   await call(fetcher, "/api/session/signout", { method: "POST" });
+}
+
+/** Ends every session of the signed-in person, this browser's included (ADR-0009 §3): for a lost or shared device. */
+export async function signOutEverywhere(fetcher: Fetch = fetch): Promise<void> {
+  await call(fetcher, "/api/session/signout-everywhere", { method: "POST" });
+}
+
+/** The browser's passkey ceremony: the portal's registration options in, the authenticator's answer out. */
+export type CreatePasskey = (options: unknown) => Promise<unknown>;
+
+// The sign-in page's own library (apps/portal/web/signin.ts), loaded only when a passkey is added: no other build pays for it.
+const createPasskey: CreatePasskey = async (options) => {
+  const { startRegistration } = await import("@simplewebauthn/browser");
+  return startRegistration({ optionsJSON: options as never });
+};
+
+/** Why the browser made no passkey, in the page's words (the WebAuthn errors, as @simplewebauthn/browser names them). */
+function ceremonyCode(error: unknown): string {
+  const name = error instanceof Error ? error.name : "";
+  if (name === "InvalidStateError") return "passkey-exists"; // this authenticator has one for Omnie already
+  if (name === "NotAllowedError" || name === "AbortError") return "passkey-cancelled";
+  if (typeof window !== "undefined" && typeof window.PublicKeyCredential === "undefined") return "passkey-unsupported";
+  return "passkey-failed";
+}
+
+/** One of the signed-in person's passkeys, as the portal lists them: when it was made and last used, and whether it syncs between the
+ * person's devices (a password manager's) or lives on one device or security key. */
+export interface Passkey {
+  readonly id: string;
+  readonly createdAt: string;
+  readonly lastUsedAt: string | null;
+  readonly synced: boolean;
+}
+
+/** A credential ID as WebAuthn makes it (base64url, at most 1,023 bytes); the portal refuses anything else too. */
+const CREDENTIAL_ID = /^[A-Za-z0-9_-]{1,1364}$/;
+
+/** The signed-in person's own passkeys, oldest first. Anything that isn't one is left out. */
+export async function passkeys(fetcher: Fetch = fetch): Promise<Passkey[]> {
+  const body = (await call(fetcher, "/api/passkeys")) as { passkeys?: unknown } | null;
+  const list = Array.isArray(body?.passkeys) ? (body.passkeys as unknown[]) : [];
+  const when = (value: unknown): value is string => typeof value === "string" && !Number.isNaN(Date.parse(value));
+  return list.flatMap((p) => {
+    const item = (typeof p === "object" && p !== null ? p : {}) as Record<string, unknown>;
+    return typeof item.id === "string" &&
+      CREDENTIAL_ID.test(item.id) &&
+      when(item.createdAt) &&
+      (item.lastUsedAt === null || when(item.lastUsedAt)) &&
+      typeof item.synced === "boolean"
+      ? [{ id: item.id, createdAt: item.createdAt, lastUsedAt: item.lastUsedAt, synced: item.synced }]
+      : [];
+  });
+}
+
+/** Removes one of the person's passkeys. The portal ends their other sessions with it, never takes the last one ("last-passkey"),
+ * and says one that is gone already as 404 ("passkey-gone"). */
+export async function removePasskey(id: string, fetcher: Fetch = fetch): Promise<void> {
+  if (!CREDENTIAL_ID.test(id)) throw "invalid-request";
+  let response: Response;
+  try {
+    response = await fetcher(`/api/passkeys/${id}`, { ...base, method: "DELETE" });
+  } catch {
+    throw "network";
+  }
+  const body: unknown = await response.json().catch(() => null);
+  if (response.ok) return;
+  if (response.status === 404) throw "passkey-gone";
+  throw codeOf(response.status, body);
+}
+
+/** Adds a passkey for the signed-in person (ADR-0009 §3: it needs a sign-in in the last five minutes, which the portal checks). The
+ * portal's options exclude the person's passkeys, so an authenticator that holds one already refuses ("passkey-exists"). */
+export async function addPasskey(fetcher: Fetch = fetch, create: CreatePasskey = createPasskey): Promise<void> {
+  const started = await call(fetcher, "/api/passkeys/options", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: "{}",
+  });
+  const options = typeof started === "object" && started !== null ? (started as { options?: unknown }).options : undefined;
+  if (typeof options !== "object" || options === null) throw "unexpected";
+  let response: unknown;
+  try {
+    response = await create(options);
+  } catch (e) {
+    throw ceremonyCode(e);
+  }
+  await call(fetcher, "/api/passkeys/verify", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ response }),
+  });
 }
 
 /** Codes worth asking again for: the way to the portal, or the portal or Connect busy for a moment (as the desktop's

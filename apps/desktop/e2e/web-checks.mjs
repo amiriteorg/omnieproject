@@ -214,24 +214,39 @@ async function child(url, fixtures) {
   // Every request the context sees, the worker's included (the wasm is the proof: it is fetched by the worker).
   const requests = [];
   context.on("request", (r) => requests.push({ url: r.url(), method: r.method(), type: r.resourceType(), post: r.postData() }));
-  // While the CSP is being tried, the browser logs what it refuses; that is the test, not a page error. Only those refusals
-  // are let pass then: any other console error in that window is a problem, as at any other time.
-  let trying = false;
-  const REFUSAL = /content[ -]security[ -]policy|refused to|csp/i;
+  // While the CSP is being tried on a page, the browser logs what it refuses; that is the test, not a page error. Only those
+  // refusals, and only on the page being tried, are let pass then: any other console error, or a refusal on another page, is a
+  // problem, as at any other time (the audit of #62). A refusal names the policy in every engine: Chromium's and WebKit's
+  // "… violates the following Content Security Policy directive …", Firefox's "Content-Security-Policy: …".
+  const trying = new Set();
+  const REFUSAL = /\bcontent[ -]security[ -]policy\b/i;
   // For each watched page, marks the document it shows as one these checks are leaving: by a reload or a goto, or by pressing
   // something that navigates (Log ud).
   const leaving = new WeakMap();
-  const watch = (pg, label) => {
+  const watch = async (pg, label) => {
     // Which of the page's documents a request was asked for by (one per main-frame navigation), and the documents these
     // checks have reloaded or navigated away from themselves.
     let documentNo = 0;
     const left = new Set();
     leaving.set(pg, () => left.add(documentNo));
     const askedBy = new WeakMap();
-    pg.on("framenavigated", (f) => {
-      if (f === pg.mainFrame()) documentNo += 1;
+    // From the main frame's navigation request until the new document commits, the old one is still the page and its timers
+    // still run: what is asked for then is the old document's.
+    let committing = false;
+    // A new document starts with the main frame's navigation request: Back and Forward (lib/view-history.ts) push and
+    // replace history entries in the same document, which Playwright reports as the frame navigating too.
+    pg.on("request", (r) => {
+      if (r.isNavigationRequest() && r.frame() === pg.mainFrame()) {
+        documentNo += 1;
+        committing = true;
+        askedBy.set(r, documentNo);
+        return;
+      }
+      askedBy.set(r, committing ? documentNo - 1 : documentNo);
     });
-    pg.on("request", (r) => askedBy.set(r, documentNo));
+    pg.on("framenavigated", (frame) => {
+      if (frame === pg.mainFrame()) committing = false;
+    });
     for (const name of ["reload", "goto"]) {
       const navigate = pg[name].bind(pg);
       pg[name] = (...args) => {
@@ -246,11 +261,12 @@ async function child(url, fixtures) {
       if (r.url() === `${url}api/session` && r.failure()?.errorText === "net::ERR_ABORTED") return;
       // Once the first screen is drawn the app loads the places' chunks one by one (views/lazy.ts); WebKit has no
       // requestIdleCallback, so a second apart. The old document's timer goes on until the next document commits, and can ask
-      // for a chunk after the reload (or Log ud) was asked for: WebKit cancels it with the document. That, only: a script of this origin's
-      // /assets, cancelled, asked for by a document these checks were already leaving.
+      // for a chunk after the reload (or Log ud) was asked for: the engine cuts it short with the document (WebKit says
+      // "cancelled", Chromium net::ERR_ABORTED, Firefox NS_BINDING_ABORTED). That, only: a script of this origin's /assets, cut
+      // short, asked for by a document these checks were already leaving.
       if (
         /^assets\/[^/]+\.js$/.test(r.url().startsWith(url) ? r.url().slice(url.length) : "") &&
-        r.failure()?.errorText === "cancelled" &&
+        ["cancelled", "net::ERR_ABORTED", "NS_BINDING_ABORTED"].includes(r.failure()?.errorText ?? "") &&
         left.has(askedBy.get(r))
       )
         return;
@@ -259,11 +275,22 @@ async function child(url, fixtures) {
     pg.on("console", (m) => {
       const text = m.text();
       const refusal = REFUSAL.test(text);
-      if (trying && refusal) return;
+      if (trying.has(pg) && refusal) return;
       if (m.type() === "error") problems.push(`${label} console: ${text}`);
       if (refusal) violations.push(`${label}: ${text}`);
     });
     pg.on("response", (r) => responses.push({ url: r.url(), type: r.request().resourceType(), headers: r.headers() }));
+    // What the CSP refuses in the page's worker: Chromium logs it to the page's DevTools log as the worker's, which Playwright
+    // passes on to neither console (the review of #74). Only its refusals are taken from there; the rest of the worker's
+    // console reaches the handler above already.
+    if (ENGINE === "chromium") {
+      const devtools = await context.newCDPSession(pg);
+      devtools.on("Log.entryAdded", ({ entry }) => {
+        if (entry.source !== "worker" || !REFUSAL.test(entry.text)) return;
+        if (!trying.has(pg)) violations.push(`${label} worker: ${entry.text}`);
+      });
+      await devtools.send("Log.enable");
+    }
   };
   const pageNet = [];
   await context.exposeBinding("__omnieNet", (_source, entry) => {
@@ -370,12 +397,13 @@ async function child(url, fixtures) {
     document.addEventListener("securitypolicyviolation", (e) => window.__violations.push(`${e.violatedDirective} ${e.blockedURI}`));
   });
   const page = await context.newPage();
-  watch(page, "page");
+  await watch(page, "page");
 
   const text = (pg) => pg.locator("main").innerText();
   const toSettings = async (pg) => {
     await pg.getByRole("button", { name: "Indstillinger" }).first().click();
-    await pg.getByRole("button", { name: "Budgetark" }).first().click();
+    // Exact: the sidebar's "Fejl i Budgetark" holds the word too.
+    await pg.getByRole("button", { name: "Budgetark", exact: true }).first().click();
   };
   const toList = (pg) => pg.getByRole("button", { name: "Projekter" }).first().click();
   const add = async (pg, files) => pg.locator('[data-testid="add-files"]').setInputFiles(files);
@@ -465,8 +493,10 @@ async function child(url, fixtures) {
   const csp = response.headers()["content-security-policy"];
   check("the page carries ADR-0009's CSP exactly", csp === WEB_CSP, csp);
   check("it has 'wasm-unsafe-eval' and no 'unsafe-eval'", /(^|[ ;])'wasm-unsafe-eval'/.test(csp) && !/(^|[ ;])'unsafe-eval'/.test(csp));
-  // Tried from a message handler, not from evaluate's own call, which Playwright runs with the CSP's eval check off.
-  trying = true;
+  // Tried from a message handler, not from evaluate's own call, which Playwright runs with the CSP's eval check off. What the
+  // page refuses meanwhile is read from its own list (left as it is for the last check), and must be the eval only.
+  const refusedBefore = await page.evaluate(() => window.__violations.length);
+  trying.add(page);
   const evalBlocked = await page.evaluate(
     () =>
       new Promise((resolve) => {
@@ -491,7 +521,13 @@ async function child(url, fixtures) {
       }),
   );
   await new Promise((r) => setTimeout(r, 500)); // the browser's console reports what it refused a moment later
-  trying = false;
+  const evalRefused = await page.evaluate((from) => window.__violations.slice(from), refusedBefore);
+  trying.delete(page);
+  check(
+    "while eval is tried, the CSP refuses eval and nothing else (the review of #73)",
+    evalRefused.length > 0 && evalRefused.every((v) => /^script-src(-elem)? eval$/.test(v)),
+    evalRefused.join(" | "),
+  );
   check(
     "new Function and the async Function constructor are refused, while WebAssembly compiles",
     evalBlocked[0] === "EvalError" && evalBlocked[1] === "EvalError" && evalBlocked[2] === "wasm-ok",
@@ -549,7 +585,7 @@ async function child(url, fixtures) {
 
   // A second tab hears of a change and reads again, with no reload.
   const other = await context.newPage();
-  watch(other, "tab 2");
+  await watch(other, "tab 2");
   await other.goto(url);
   await other.getByText("2 projekter").first().waitFor({ timeout: 15_000 });
   await toSettings(page);
@@ -607,13 +643,13 @@ async function child(url, fixtures) {
     `${ordersListed.join(" // ")} || ${ordersFoot}`,
   );
   // The web build keeps the crew plan too (`capabilities.editing`), so its places are numbered as the desktop's: Bemanding ⌘4,
-  // Tillæg ⌘5, Kilder ⌘6, and Tillæg's key goes there.
+  // Tillæg ⌘5, Datakilder ⌘6, and Tillæg's key goes there.
   const keysOf = async (name) =>
     page
       .locator(".places")
       .getByRole("button", { name: new RegExp(`^${name}`) })
       .getAttribute("aria-keyshortcuts");
-  const [crewKey, ordersKey, sourcesKey] = [await keysOf("Bemanding"), await keysOf("Tillæg"), await keysOf("Kilder")];
+  const [crewKey, ordersKey, sourcesKey] = [await keysOf("Bemanding"), await keysOf("Tillæg"), await keysOf("Datakilder")];
   await toList(page);
   await page.getByText("3 projekter").first().waitFor({ timeout: 15_000 });
   if (ordersKey) await page.keyboard.press(ordersKey);
@@ -623,7 +659,7 @@ async function child(url, fixtures) {
     .then(() => true)
     .catch(() => false);
   check(
-    "in the web build Tillæg is the fifth place, after Bemanding, and Kilder the sixth, and Tillæg's key goes there",
+    "in the web build Tillæg is the fifth place, after Bemanding, and Datakilder the sixth, and Tillæg's key goes there",
     /\+4$/.test(crewKey ?? "") && /\+5$/.test(ordersKey ?? "") && /\+6$/.test(sourcesKey ?? "") && reached,
     `${crewKey} ${ordersKey} ${sourcesKey}`,
   );
@@ -635,9 +671,9 @@ async function child(url, fixtures) {
   await add(page, [file(corrupt.id)]);
   await page.getByText("4 kopieret ind i denne browser").waitFor({ timeout: 15_000 });
   check("a corrupt file is counted as one that couldn't be used", (await text(page)).includes("1 fil kunne ikke bruges"));
-  await page.getByRole("button", { name: "Kilder" }).first().click();
-  // The page before stays until Kilder is ready, and it says this too (Indstillinger → Budgetark): Kilder's own heading first.
-  await page.getByRole("heading", { name: "Kilder", level: 1 }).waitFor({ timeout: 15_000 });
+  await page.getByRole("button", { name: "Datakilder" }).first().click();
+  // The page before stays until Datakilder is ready, and it says this too (Indstillinger → Budgetark): Datakilder's own heading first.
+  await page.getByRole("heading", { name: "Datakilder", level: 1 }).waitFor({ timeout: 15_000 });
   await page.getByText("Filer, der ikke kunne bruges").waitFor({ timeout: 15_000 });
   const sources = await text(page);
   check(
@@ -843,7 +879,7 @@ async function child(url, fixtures) {
       window.__violations.length = 0;
     });
     const before = await styles();
-    trying = true;
+    trying.add(page);
     await open();
     await page.waitForTimeout(300);
     const after = await styles();
@@ -854,7 +890,7 @@ async function child(url, fixtures) {
     }));
     await page.keyboard.press("Escape");
     await page.waitForTimeout(300);
-    trying = false;
+    trying.delete(page);
     const added = after.filter((text) => !before.includes(text));
     const matched = expected.map((pattern) => added.filter((text) => pattern.test(text)).length);
     check(
@@ -907,7 +943,7 @@ async function child(url, fixtures) {
     await pg.evaluate(() => {
       window.__violations.length = 0;
     });
-    trying = true;
+    trying.add(pg);
     const trigger = pg.locator(".phase-panel").getByRole("combobox", { name: "Ny fase" });
     await trigger.focus();
     await pg.keyboard.press("Enter");
@@ -917,7 +953,7 @@ async function child(url, fixtures) {
     await pg.getByRole("listbox").waitFor({ state: "detached" });
     await pg.waitForTimeout(300);
     selectRefusals.push(...(await pg.evaluate(() => window.__violations.splice(0))));
-    trying = false;
+    trying.delete(pg);
   };
   const toProject = async (pg) => {
     await toList(pg);
@@ -957,7 +993,7 @@ async function child(url, fixtures) {
 
   await toProject(page);
   const tab2 = await context.newPage();
-  watch(tab2, "tab 2");
+  await watch(tab2, "tab 2");
   // This tab's worker can be made deaf to the other tabs' notices (window.__deaf), so that it holds a plan that has gone stale,
   // as a tab does that hasn't yet heard: the page's messages from its worker with a "changed" event are dropped.
   await tab2.addInitScript(() => {
@@ -1260,13 +1296,13 @@ async function child(url, fixtures) {
       window.__violations.length = 0;
     });
     const before = await styles(pg);
-    trying = true;
+    trying.add(pg);
     await pg.getByRole("button", { name: "Afslut måned", exact: true }).click();
     await pg.getByRole("alertdialog").waitFor({ timeout: 5000 });
     await pg.waitForTimeout(300);
     const after = await styles(pg);
     const refused = await pg.evaluate(() => window.__violations.splice(0));
-    trying = false;
+    trying.delete(pg);
     const added = after.filter((text) => !before.includes(text));
     check(
       `opening Afslut måned (${action}), the CSP refused only Radix's scroll lock`,
@@ -1460,10 +1496,15 @@ async function child(url, fixtures) {
       .join(" | "),
   );
   const pageCalls = pageNet.slice(netPage);
+  // The page's own ask of the same /api/session (since W7: whether someone is signed in to the portal, for Brugere and Kom i
+  // gang), a plain fetch GET with nothing sent, once per document; anything else, there included, is still refused.
+  const pageOk = (e) =>
+    ((e.api === "fetch" || e.api === "xhr") && e.method === "GET" && ownStatic(e.url)) ||
+    (e.api === "fetch" && e.method === "GET" && e.url === `${origin}/api/session`);
   check(
-    "no script-made fetch, XHR, beacon, socket or event source from the page during them, across the reload, but plain GETs of this origin's own files",
-    pageCalls.every((e) => (e.api === "fetch" || e.api === "xhr") && e.method === "GET" && ownStatic(e.url)),
-    JSON.stringify(pageCalls.filter((e) => !((e.api === "fetch" || e.api === "xhr") && e.method === "GET" && ownStatic(e.url)))),
+    "no script-made fetch, XHR, beacon, socket or event source from the page during them, across the reload, but plain GETs of this origin's own files and its session",
+    pageCalls.every(pageOk),
+    JSON.stringify(pageCalls.filter((e) => !pageOk(e))),
   );
   check(
     "and that log is alive: the check's own fetch before the reload and the one after it are both in it",
@@ -1908,7 +1949,7 @@ async function child(url, fixtures) {
       );
       check("and the Cache API holds nothing", kept.caches.length === 0, JSON.stringify(kept.caches));
       // A pairings file that can't be read (torn, as a crash in a write would leave it, whichever way this browser keeps it):
-      // Kilder says so in the web build's words, and starting over keeps the file's bytes beside it and pairs by number again.
+      // Datakilder says so in the web build's words, and starting over keeps the file's bytes beside it and pairs by number again.
       const tornPairings = await plainPage(`
         const dir = await (await (await navigator.storage.getDirectory()).getDirectoryHandle("${org}")).getDirectoryHandle("u1");
         out.written = [];
@@ -1926,7 +1967,7 @@ async function child(url, fixtures) {
       );
       await settle();
       await page.reload();
-      await page.getByRole("button", { name: "Kilder" }).first().click();
+      await page.getByRole("button", { name: "Datakilder" }).first().click();
       const offered = await page
         .getByRole("button", { name: "Start parringerne forfra" })
         .first()
@@ -2052,7 +2093,23 @@ async function child(url, fixtures) {
   {
     const org = "7c1e2f4a-0b3d-4e5f-8a9b-1c2d3e4f5a6b";
     const token = `omnie-pt-${"Q".repeat(43)}`;
-    const portal = { role: "organization-admin", stored: false, reauth: true, puts: [], deletes: 0, polls: 0, signedOut: 0 };
+    const portal = {
+      role: "organization-admin",
+      stored: false,
+      reauth: true,
+      puts: [],
+      deletes: 0,
+      polls: 0,
+      signedOut: 0,
+      passkeyAsks: 0,
+      everywhere: 0,
+      // The person's passkeys (invented IDs), and which were removed.
+      passkeys: [
+        { id: "cGFzc2tleS1vbmU", createdAt: "2026-12-01T10:00:00.000Z", lastUsedAt: "2026-12-18T08:00:00.000Z", synced: true },
+        { id: "cGFzc2tleS10d28", createdAt: "2026-12-10T10:00:00.000Z", lastUsedAt: null, synced: false },
+      ],
+      removedPasskeys: [],
+    };
     // A recovery waiting for this organization's consent (W3c), and the decisions the page sends.
     const recoveryId = "44444444-4444-4444-8444-444444444444";
     // How often the page read the waiting recoveries: the notice's reads are checked by it, not only by what isn't shown.
@@ -2066,6 +2123,20 @@ async function child(url, fixtures) {
       },
     ];
     const decisions = [];
+    // The organization's people (W7): who was invited, and with what.
+    const invitations = [];
+    // The open invitations the portal lists, and which were withdrawn.
+    const pendingId = "77777777-7777-4777-8777-777777777777";
+    let pending = [
+      {
+        id: pendingId,
+        email: "venter@example.test",
+        role: "sales",
+        invitedAt: "2026-12-12T10:00:00.000Z",
+        expiresAt: "2026-12-15T10:00:00.000Z",
+      },
+    ];
+    const withdrawn = [];
     // The refusals this section asks for (401 after signing out, 403, 409) are logged by some browsers as failed loads; those,
     // only from here,
     // are taken off the page's problems at the end.
@@ -2075,6 +2146,22 @@ async function child(url, fixtures) {
       const path = new URL(request.url()).pathname;
       if (path === "/api/session/signout" && request.method() === "POST") {
         portal.signedOut += 1;
+        return route.fulfill({ json: { ok: true } });
+      }
+      // Another passkey (Indstillinger → Generelt): the portal wants a recent sign-in, which these checks' session isn't.
+      if (path === "/api/passkeys/options" && request.method() === "POST") {
+        portal.passkeyAsks += 1;
+        return route.fulfill({ status: 403, json: { error: "reauthentication_required" } });
+      }
+      if (path === "/api/passkeys" && request.method() === "GET") return route.fulfill({ json: { passkeys: portal.passkeys } });
+      if (path.startsWith("/api/passkeys/") && request.method() === "DELETE") {
+        const id = path.slice("/api/passkeys/".length);
+        portal.removedPasskeys.push(id);
+        portal.passkeys = portal.passkeys.filter((p) => p.id !== id);
+        return route.fulfill({ json: { ok: true } });
+      }
+      if (path === "/api/session/signout-everywhere") {
+        portal.everywhere += 1;
         return route.fulfill({ json: { ok: true } });
       }
       if (path === "/api/session") {
@@ -2107,6 +2194,35 @@ async function child(url, fixtures) {
           return route.fulfill({ status: 204 });
         }
       }
+      if (path === `/api/organizations/${org}/members` && request.method() === "GET") {
+        return route.fulfill({
+          json: {
+            members: [
+              { id: "u1", displayName: "Test", email: "test@example.test", role: "organization-admin", suspended: false },
+              {
+                id: "55555555-5555-4555-8555-555555555555",
+                displayName: "Bo Invented",
+                email: "bo@example.test",
+                role: "finance",
+                suspended: false,
+              },
+            ],
+          },
+        });
+      }
+      if (path === `/api/organizations/${org}/invitations` && request.method() === "GET") {
+        return route.fulfill({ json: { invitations: pending } });
+      }
+      if (path === `/api/organizations/${org}/invitations/${pendingId}` && request.method() === "DELETE") {
+        withdrawn.push(pendingId);
+        pending = [];
+        return route.fulfill({ json: { ok: true } });
+      }
+      if (path === `/api/organizations/${org}/invitations` && request.method() === "POST") {
+        invitations.push(request.postData());
+        const body = JSON.parse(request.postData() ?? "{}");
+        return route.fulfill({ status: 201, json: { sent: true, email: body.email, role: body.role, expiresAt: 0 } });
+      }
       if (path === `/api/organizations/${org}/recovery-consents` && request.method() === "GET") {
         consentReads += 1;
         return route.fulfill({ json: { recoveries: consents } });
@@ -2138,7 +2254,7 @@ async function child(url, fixtures) {
     });
     const toConnect = async () => {
       await page.getByRole("button", { name: "Indstillinger" }).first().click();
-      await page.getByRole("button", { name: "Omnie Connect" }).first().click();
+      await page.getByRole("button", { name: "e-conomic", exact: true }).first().click();
     };
     const shows = (words) =>
       page
@@ -2156,6 +2272,18 @@ async function child(url, fixtures) {
       "the organization's administrator is told on arrival that a recovery waits for the organization's consent",
       await shows("En gendannelse af et af jeres medlemmer venter på jeres samtykke."),
     );
+    // Kom i gang (W7): the person's Budgetarks are read (from 8e) and a colleague is there, e-conomic isn't connected.
+    await toList(page);
+    const steps = page.locator(".first-steps");
+    check(
+      "Kom i gang greets the administrator with the organization, and ticks off what is there: 2 of 3",
+      (await shows("Kom i gang med Omnie i Testorg")) &&
+        (await shows("2 af 3 er gjort.")) &&
+        (await shows("Der er inviteret flere til Testorg.")) &&
+        (await steps.locator(".step.done").count()) === 2,
+    );
+    await steps.getByRole("button", { name: "Forbind e-conomic" }).click();
+    check("its e-conomic step goes to Indstillinger → e-conomic", await shows("e-conomic er ikke forbundet for Testorg endnu."));
     await toConnect();
     check("and not in Indstillinger, where it is decided", (await page.locator(".consent-notice").count()) === 0);
     check(
@@ -2240,6 +2368,25 @@ async function child(url, fixtures) {
       (await page.locator(".consent-notice").count()) === 0 && consentReads === readsAsAdmin,
       `${consentReads - readsAsAdmin} reads`,
     );
+    check(
+      "for a role that can't connect e-conomic, Kom i gang says who does, with no button for it and no step to invite",
+      (await shows("En administrator i Testorg forbinder e-conomic.")) &&
+        (await steps.getByRole("button", { name: "Forbind e-conomic" }).count()) === 0 &&
+        (await steps.locator(".step").count()) === 2,
+      `${await steps.locator(".step").count()} steps`,
+    );
+    await page.getByRole("button", { name: "Skjul Kom i gang" }).click();
+    const hiddenAtOnce = (await steps.count()) === 0;
+    await settle();
+    await page.reload();
+    await toList(page);
+    await page.locator(".list").first().waitFor({ timeout: 15_000 });
+    await settle();
+    check(
+      "hiding Kom i gang takes it away, and it stays away after a reload",
+      hiddenAtOnce && (await steps.count()) === 0,
+      `at once ${hiddenAtOnce}, after ${await steps.count()}`,
+    );
     // Signing out, clearing this person's files in this browser first (W3b, ADR-0009 §3): the portal's sign-out is asked,
     // the page goes to the portal's sign-in, and none of the person's files is left; the plain build's local/local is not
     // theirs and stays as it was.
@@ -2310,6 +2457,62 @@ async function child(url, fixtures) {
         (await page.getByText("Pia Invented", { exact: false }).count()) === 0,
       `waiting ${waiting}, given ${given}, gone ${gone}, decisions ${JSON.stringify(decisions)}`,
     );
+    // Inviting by email (W7): the address and role go to the portal in one request, and the page says it was mailed, never a link.
+    const bo = await page
+      .getByText("Bo Invented", { exact: false })
+      .first()
+      .waitFor({ timeout: 10_000 })
+      .then(
+        () => true,
+        () => false,
+      );
+    check(
+      "an administrator sees the organization's members, with a new passkey and removing offered for others but not themselves",
+      bo &&
+        (await page.getByRole("button", { name: "Fjern Bo Invented fra Testorg" }).count()) === 1 &&
+        (await page.getByRole("button", { name: "Fjern Test fra Testorg" }).count()) === 0 &&
+        (await page.getByText("Test (dig)").count()) === 1,
+    );
+    await page.getByLabel("E-mailadresse").fill("Ny@Example.Test");
+    await page.getByRole("button", { name: "Send invitation", exact: true }).click();
+    const mailed = await page
+      .getByText("Invitationen er sendt til ny@example.test.", { exact: false })
+      .waitFor({ timeout: 10_000 })
+      .then(
+        () => true,
+        () => false,
+      );
+    check(
+      "inviting sends the address and the chosen role once, says the invitation was mailed, and empties the field",
+      mailed &&
+        invitations.length === 1 &&
+        JSON.stringify(JSON.parse(invitations[0] ?? "{}")) === JSON.stringify({ email: "Ny@Example.Test", role: "project-manager" }) &&
+        (await page.getByLabel("E-mailadresse").inputValue()) === "",
+      `invitations ${JSON.stringify(invitations)}`,
+    );
+    // The open invitations (W7): listed with their role, and one is withdrawn after asking.
+    const listed = await page
+      .getByText("venter@example.test")
+      .first()
+      .waitFor({ timeout: 10_000 })
+      .then(
+        () => true,
+        () => false,
+      );
+    page.once("dialog", (dialog) => dialog.accept());
+    await page.getByRole("button", { name: "Træk invitationen til venter@example.test tilbage" }).click();
+    const withdrawnSaid = await page
+      .getByText("Invitationen til venter@example.test er trukket tilbage.")
+      .waitFor({ timeout: 10_000 })
+      .then(
+        () => true,
+        () => false,
+      );
+    check(
+      "an administrator sees the open invitations, and withdrawing one asks first, then takes it off the list",
+      listed && withdrawnSaid && withdrawn.length === 1 && (await page.locator(".portal-people .pending").count()) === 0,
+      `listed ${listed}, said ${withdrawnSaid}, withdrawn ${withdrawn.length}`,
+    );
     const readsBeforeLeaving = consentReads;
     await toList(page);
     await settle();
@@ -2320,12 +2523,93 @@ async function child(url, fixtures) {
     );
     await page.getByRole("button", { name: "Indstillinger" }).first().click();
     await page.getByRole("button", { name: "Generelt" }).first().click();
+    // Another passkey: where the portal wants a recent sign-in, the page says so and offers to sign in again (no browser
+    // ceremony starts: the portal refused before any options were given).
+    await page.getByRole("button", { name: "Tilføj adgangsnøgle", exact: true }).click();
+    const passkeyRefused = await page
+      .getByText("Det kræver, at du har logget ind inden for de sidste fem minutter.", { exact: false })
+      .waitFor({ timeout: 10_000 })
+      .then(
+        () => true,
+        () => false,
+      );
+    check(
+      "Tilføj adgangsnøgle, where the portal wants a recent sign-in, says so and offers to sign in again",
+      passkeyRefused &&
+        portal.passkeyAsks === 1 &&
+        (await page.locator(".portal-account").getByRole("button", { name: "Log ind igen", exact: true }).count()) === 1,
+      `said ${passkeyRefused}, asks ${portal.passkeyAsks}`,
+    );
+    // The person's passkeys: listed with when each was made and used, and whether it syncs. Removing one asks first; declined,
+    // nothing is sent; accepted, that one goes, and the last one left can't be removed.
+    const passkeyRows = page.locator(".portal-account .passkey");
+    const listedKeys = await passkeyRows
+      .nth(1)
+      .waitFor({ timeout: 10_000 })
+      .then(
+        () => true,
+        () => false,
+      );
+    const rowsText = listedKeys ? (await passkeyRows.allInnerTexts()).map((r) => r.replace(/\s+/g, " ")) : [];
+    check(
+      "Generelt lists the person's passkeys: made, last used or not yet, and whether each syncs",
+      rowsText.length === 2 &&
+        /Adgangsnøgle 1/.test(rowsText[0]) &&
+        /oprettet 1\. dec\. 2026/.test(rowsText[0]) &&
+        /senest brugt 18\. dec\. 2026/.test(rowsText[0]) &&
+        /synkroniseres mellem dine enheder/.test(rowsText[0]) &&
+        /ikke brugt til at logge ind endnu/.test(rowsText[1]) &&
+        /på én enhed eller sikkerhedsnøgle/.test(rowsText[1]),
+      JSON.stringify(rowsText),
+    );
+    const removeSecond = page.getByRole("button", { name: "Fjern adgangsnøgle 2, oprettet 10. dec. 2026", exact: true });
+    page.once("dialog", (dialog) => dialog.dismiss());
+    await removeSecond.click();
+    await settle();
+    const declinedKept = portal.removedPasskeys.length === 0 && (await passkeyRows.count()) === 2;
+    page.once("dialog", (dialog) => dialog.accept());
+    await removeSecond.click();
+    const removedSaid = await page
+      .getByText("Adgangsnøglen er fjernet, og du er logget ud alle andre steder end her.")
+      .waitFor({ timeout: 10_000 })
+      .then(
+        () => true,
+        () => false,
+      );
+    check(
+      "removing a passkey asks first (declined, nothing is sent), then removes that one and says the other sessions ended",
+      declinedKept && removedSaid && JSON.stringify(portal.removedPasskeys) === JSON.stringify(["cGFzc2tleS10d28"]),
+      `declined kept ${declinedKept}, said ${removedSaid}, removed ${JSON.stringify(portal.removedPasskeys)}`,
+    );
+    // The list is read again after the answer is said: what is checked is the list once the removed row has gone.
+    await passkeyRows
+      .nth(1)
+      .waitFor({ state: "detached", timeout: 10_000 })
+      .catch(() => undefined);
+    check(
+      "the only passkey left has no Fjern, and the page says why",
+      (await passkeyRows.count()) === 1 &&
+        (await page
+          .locator(".portal-account")
+          .getByRole("button", { name: /^Fjern adgangsnøgle/ })
+          .count()) === 0 &&
+        (await page.getByText("Det er din eneste adgangsnøgle, så den kan ikke fjernes.", { exact: false }).count()) === 1,
+    );
+    // Log ud på alle enheder asks first; declined, nothing is sent and the person stays.
+    page.once("dialog", (dialog) => dialog.dismiss());
+    await page.getByRole("button", { name: "Log ud på alle enheder", exact: true }).click();
+    await settle();
+    check(
+      "Log ud på alle enheder asks first, and declined, sends nothing",
+      portal.everywhere === 0 && portal.signedOut === 0 && (await page.getByRole("button", { name: "Log ud", exact: true }).count()) === 1,
+      `everywhere ${portal.everywhere}, signed out ${portal.signedOut}`,
+    );
     await page.getByLabel("Ryd mine filer i denne browser", { exact: false }).check();
     // Log ud goes to the portal's sign-in (here this origin's /): a navigation these checks start. The page is at that URL
     // already, so waiting for the URL would return at once, in the document being left; what is waited for is the new
     // document's load, and then that it is the sign-in.
     leaving.get(page)();
-    await Promise.all([page.waitForEvent("load", { timeout: 15_000 }), page.getByRole("button", { name: "Log ud" }).click()]);
+    await Promise.all([page.waitForEvent("load", { timeout: 15_000 }), page.getByRole("button", { name: "Log ud", exact: true }).click()]);
     await page.waitForURL(url, { timeout: 15_000 });
     await settle();
     const after = await filesUnder([org, "u1"]);
@@ -2350,10 +2634,16 @@ async function child(url, fixtures) {
   }
 
   // 9. No page errors, nothing the CSP refused.
+  // What the CSP refuses in the worker reaches these checks in WebKit (its console) and Chromium (its DevTools log, see watch),
+  // not in Firefox, which refuses it but reports it nowhere Playwright hears (measured with Playwright 1.65.2, 2026-12-15). An
+  // eval the worker doesn't catch is a page error in every engine; one it catches is reported by none. The worker is the same
+  // code in every engine, so the check says which it covers.
   const browserViolations = await page.evaluate(() => window.__violations);
   check("no page errors", problems.length === 0, problems.slice(0, 3).join(" | "));
   check(
-    "no CSP violation, on the page or in its worker",
+    ENGINE === "firefox"
+      ? "no CSP violation on the page (the worker's: in Chromium's and WebKit's runs)"
+      : "no CSP violation, on the page or in its worker",
     violations.length === 0 && browserViolations.length === 0,
     [...violations, ...browserViolations].slice(0, 3).join(" | "),
   );
@@ -2390,9 +2680,9 @@ async function child(url, fixtures) {
   const copiesBefore = await copiesOf();
   await settle();
   await page.reload();
-  await page.getByRole("button", { name: "Kilder" }).first().click();
-  // The page before stays until Kilder is ready, and it says this too (Indstillinger → Budgetark): Kilder's own heading first.
-  await page.getByRole("heading", { name: "Kilder", level: 1 }).waitFor({ timeout: 15_000 });
+  await page.getByRole("button", { name: "Datakilder" }).first().click();
+  // The page before stays until Datakilder is ready, and it says this too (Indstillinger → Budgetark): Datakilder's own heading first.
+  await page.getByRole("heading", { name: "Datakilder", level: 1 }).waitFor({ timeout: 15_000 });
   await page.getByText("Filer, der ikke kunne bruges").waitFor({ timeout: 15_000 });
   check("a settings file that can't be read is reported", (await text(page)).includes("settings.json"));
   await toSettings(page);

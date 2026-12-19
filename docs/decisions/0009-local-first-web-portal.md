@@ -161,6 +161,10 @@ A Cloudflare Worker, `apps/portal`, serves the built app and owns sign-in.
 - A challenge is single-use, lives 5 minutes, and is consumed atomically (D1 `DELETE … RETURNING`, or a
   Durable Object).
 - Adding another passkey needs a sign-in in the last 5 minutes.
+- A person sees their own passkeys (when each was made and last used, and whether it syncs) and can remove one, for a
+  lost device. Removing needs a sign-in in the last 5 minutes and never takes the last passkey. Which session a passkey
+  signed in is not recorded, so a removal ends every other session of the person. Added 2026-12-19 (PR "Indstillinger:
+  see and remove your passkeys").
 - **Recent passkey sign-in.** These also need a passkey sign-in in the last 5 minutes; otherwise the answer is 403
   `reauthentication_required`:
   - inviting, starting a recovery and changing a role. Added 2026-12-12 by W3's security review, and implemented in
@@ -364,7 +368,18 @@ W3 (`apps/portal`) is built and runs locally with Wrangler and D1 in local mode;
      administrator of each other organization has consented, and one refusal voids it. The web build lists what waits for them under
      Indstillinger → Generelt.
    - **Still open:** the owner's sign-off on its lockout policy (one refusing or silent organization keeps the recovery from completing
-     everywhere), and telling those administrators by email that a recovery waits (with blocker 1's email).
+     everywhere). Telling those administrators by email that a recovery waits was built with blocker 1's email.
+
+### W7 status
+
+On 2026-12-18 the owner asked for the portal to go live so that people can be given access by an email invitation, and approved the
+deploy. Asked, the owner chose:
+- **Email:** Cloudflare Email Sending (a `send_email` binding) from noreply@omnie.dk, so that no processor is added beyond Cloudflare
+  (COMP-001). Blockers 1 and 2 are done: links go only by email, never in the API response, and a completed recovery tells the person's
+  address. Without mail, a deployed portal makes no link at all.
+- **The first organization** is the one already in Connect, with the same ID. The owner is its first administrator, and invites the rest
+  from the web app (Brugere, in the sidebar and in Indstillinger).
+- **Microsoft sign-in (W4)** stays off until the owner's app registration exists; passkeys only until then.
 
 ### W6 status
 

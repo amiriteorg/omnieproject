@@ -59,7 +59,7 @@ async function page({ lang = "da", project = "Strandvejen 12", height = 820, dat
   check(
     "the expected cost: the budget plus each line's overrun so far",
     figures[0]?.startsWith("Forventet omkostning 1.657.477,75 kr.") &&
-      figures[0].includes("Hver linjes reviderede budget, plus overskridelsen hidtil"),
+      figures[0].includes("Hver linjes reviderede budget, eller det brugte, hvis det er mere"),
     figures[0],
   );
   check(
@@ -108,7 +108,7 @@ async function page({ lang = "da", project = "Strandvejen 12", height = 820, dat
   const links = await bar.getByRole("button").allInnerTexts();
   check(
     "the sections bar names the page's sections",
-    links.join(",") === "Økonomi,Fra e-conomic,Disponeret,Bemanding,Kilder",
+    links.join(",") === "Økonomi,Tal fra e-conomic,Disponeret,Bemanding,Datakilder",
     links.join(","),
   );
   // In the order the page has them: the bar reads as the page does.

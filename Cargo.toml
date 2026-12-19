@@ -60,6 +60,9 @@ keyring-core = "=1.1.0"
 apple-native-keyring-store = { version = "=1.0.3", features = ["keychain"] }
 windows-native-keyring-store = { version = "=1.1.0", default-features = false }
 linux-keyutils-keyring-store = "=1.0.0"
+# The monthly closes' fingerprints (apps/desktop/src-tauri/src/closes.rs, #62): the key made from the OS's random source and
+# the HMAC-SHA256 made in Rust, so the webview never holds the key. The version rustls already brings (Cargo.lock), owner-approved.
+ring = "=0.17.14"
 # AI-001: the MCP server, stdio only. No chrono (RUSTSEC-2026-0543) and no HTTP transports.
 rmcp = { version = "=3.12.1", default-features = false, features = ["server", "transport-io"] }
 

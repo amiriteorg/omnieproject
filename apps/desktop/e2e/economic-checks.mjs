@@ -295,6 +295,12 @@ const asks = (pg) => pg.evaluate(() => window.__asks);
       (await panel.count()) === 1,
     await ask.innerText(),
   );
+  // What unpairing does to the list's totals is said before it is done (the QA run of 2026-12-18).
+  check(
+    "…and that the e-conomic project is then listed on its own, Faktureret counting both",
+    (await ask.innerText()).includes("Indtil da står 36 Strandvejen 12 som sit eget projekt på listen, og Faktureret tæller begge med."),
+    await ask.innerText(),
+  );
   await ask.getByRole("button", { name: "Annullér" }).click();
   await ask.waitFor({ state: "detached" });
   // Radix gives the focus back a moment after the dialog is gone: wait for it (a second at most), then check where it is.
@@ -307,6 +313,14 @@ const asks = (pg) => pg.evaluate(() => window.__asks);
   await ask.getByRole("button", { name: "Fjern parring", exact: true }).click();
   await panel.waitFor({ state: "detached" });
   await pg.locator(".pair-form select").selectOption({ label: "47 · Valby Langgade 60" });
+  // Paired by hand, numbers that differ are said before the pairing, not refused (the QA run of 2026-12-18).
+  const differ = pg.locator("#pair-other-number");
+  check(
+    "a chosen e-conomic project whose number differs says so before it is paired",
+    (await text(differ)) === "Numrene er forskellige: projekt 036 og e-conomic 47. Par kun, hvis det er samme projekt." &&
+      (await pg.getByRole("button", { name: "Par", exact: true }).getAttribute("aria-describedby")) === "pair-other-number",
+    await text(differ),
+  );
   await pg.getByRole("button", { name: "Par", exact: true }).click();
   await panel.waitFor();
   check(
@@ -344,12 +358,12 @@ const asks = (pg) => pg.evaluate(() => window.__asks);
     const read = await card(p, answer);
     check(
       "the cost to date says the bookings differ, and where to look",
-      read.costNote.includes("Bogføringen siger 511.750,50 kr.: se Fra e-conomic"),
+      read.costNote.includes("Bogføringen siger 511.750,50 kr.: se Tal fra e-conomic"),
       read.costNote,
     );
     check(
       "the invoiced figure says the invoices differ, and the panel sets them side by side",
-      read.invoicedNote.includes("Fakturaerne siger 650.000,00 kr.: se Fra e-conomic") &&
+      read.invoicedNote.includes("Fakturaerne siger 650.000,00 kr.: se Tal fra e-conomic") &&
         /^e-conomics projektkort \(hentet [^)]+\) siger faktureret 1\.200\.000,00 kr\., 550\.000,00 kr\. mere end fakturaerne\.$/.test(
           read.invoiced ?? "",
         ),

@@ -1,0 +1,8 @@
+{
+  // The whole app typechecked again with "#transport" the demo's transport (vite --mode demo): every call site in ipc.ts
+  // must fit demo.ts as it fits Tauri's and the web build's. Run by `bun run typecheck`.
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "paths": { "@/*": ["./src/*"], "#transport": ["./src/lib/transport/demo.ts"] }
+  }
+}

@@ -84,7 +84,7 @@ const aside = (pg) => pg.locator("aside");
     "the places in two groups, Overblik and Opsætning, Indstillinger last",
     groups.map((g) => g.toLowerCase()).join("|") === "overblik|opsætning" &&
       places.map((x) => x.replace(/\s+\d+$/, "").trim()).join("|") ===
-        "Projekter|Tidslinje|Til rettelse|Bemanding|Tillæg|Kilder|Indstillinger",
+        "Projekter|Tidslinje|Fejl i Budgetark|Bemanding|Tillæg|Datakilder|Indstillinger",
     places.join("|"),
   );
   const marks = () =>
@@ -111,8 +111,8 @@ const aside = (pg) => pg.locator("aside");
   await menu.waitFor();
   const items = (await menu.getByRole("menuitem").allInnerTexts()).map((x) => x.replace(/\s+/g, " ").trim());
   check(
-    "its menu: Indstillinger and Kilder with their shortcuts, reading again, and Om Omnie",
-    items.join(" | ") === "Indstillinger ⌘, | Kilder ⌘6 | Læs e-conomic igen | Om Omnie",
+    "its menu: Indstillinger and Datakilder with their shortcuts, reading again, and Om Omnie",
+    items.join(" | ") === "Indstillinger ⌘, | Datakilder ⌘6 | Hent nye tal fra e-conomic | Om Omnie",
     items.join(" | "),
   );
   await menu.getByRole("menuitem", { name: "Om Omnie" }).click();
@@ -128,20 +128,20 @@ const aside = (pg) => pg.locator("aside");
   // Reading again, from the card at the sidebar's foot; while it reads, it says so.
   const pg = await page({ slowSecond: true });
   const card = aside(pg)
-    .locator("div", { has: pg.getByRole("button", { name: "Læs igen" }) })
+    .locator("div", { has: pg.getByRole("button", { name: "Hent nye tal" }) })
     .last();
   check("the card says when e-conomic was read", (await card.locator("time").count()) === 1);
   const before = await pg.evaluate(() => {
     window.__slow = true;
     return window.__reads;
   });
-  await card.getByRole("button", { name: "Læs igen" }).click();
+  await card.getByRole("button", { name: "Hent nye tal" }).click();
   await pg.waitForTimeout(100);
   check(
-    "Læs igen reads again, and the card says it is reading",
+    "Hent nye tal reads again, and the card says it is reading",
     (await pg.evaluate(() => window.__reads)) === before + 1 &&
       (await card.innerText()).includes("Læser…") &&
-      (await card.getByRole("button", { name: "Læs igen" }).isDisabled()),
+      (await card.getByRole("button", { name: "Hent nye tal" }).isDisabled()),
   );
   const spin = await card
     .locator("svg")
@@ -151,12 +151,12 @@ const aside = (pg) => pg.locator("aside");
   await pg.close();
   const still = await page({ slowSecond: true, reducedMotion: "reduce" });
   const card2 = aside(still)
-    .locator("div", { has: still.getByRole("button", { name: "Læs igen" }) })
+    .locator("div", { has: still.getByRole("button", { name: "Hent nye tal" }) })
     .last();
   await still.evaluate(() => {
     window.__slow = true;
   });
-  await card2.getByRole("button", { name: "Læs igen" }).click();
+  await card2.getByRole("button", { name: "Hent nye tal" }).click();
   await still.waitForTimeout(100);
   const none = await card2
     .locator("svg")

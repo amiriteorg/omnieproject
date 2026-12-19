@@ -219,7 +219,13 @@ export function ChangeOrdersView({
                   {shown.map((e) => {
                     const why = amountWhy(t, e.order.amount);
                     return (
-                      <tr key={`${e.row.key} ${e.order.cell}`} className={`need-${e.need}`}>
+                      // The whole row opens the project, as a row of Projekter does; its name stays the button the
+                      // keyboard and a screen reader use (the QA run of 2026-12-18 found the row doing nothing).
+                      <tr
+                        key={`${e.row.key} ${e.order.cell}`}
+                        onClick={() => open(e.row.key)}
+                        className={`need-${e.need} cursor-pointer hover:bg-hover`}
+                      >
                         <td className={cn(CELL, "pl-4")}>
                           <button
                             type="button"
@@ -252,10 +258,16 @@ export function ChangeOrdersView({
                             <span className="missing text-ink-3">{why}</span>
                           )}
                         </td>
-                        <td className={cn(CELL, "change-signed", e.order.signed ? undefined : "font-medium text-ink")}>
+                        <td
+                          className={cn(CELL, "change-signed", e.order.signed ? undefined : "font-medium text-ink")}
+                          data-label={t.changeOrders.signed}
+                        >
                           {signedText(t, e)}
                         </td>
-                        <td className={cn(CELL, "change-invoiced", e.invoiced.state === "unknown" ? "text-ink-3" : undefined)}>
+                        <td
+                          className={cn(CELL, "change-invoiced", e.invoiced.state === "unknown" ? "text-ink-3" : undefined)}
+                          data-label={t.changeOrders.invoiced}
+                        >
                           {invoicedText(t, lang, e)}
                         </td>
                         <td className={cn(CELL, "change-date text-ink-3", DATE_COLUMN)}>{t.changeOrders.noDate}</td>

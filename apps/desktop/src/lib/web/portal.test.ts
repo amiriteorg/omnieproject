@@ -1,16 +1,27 @@
 import { describe, expect, it } from "vitest";
 import {
+  addPasskey,
   type Connecting,
   connectingStatus,
   decideRecovery,
   follower,
+  invite,
+  members,
+  passkeys,
+  pendingInvitations,
   portalSession,
+  recover,
+  removeMember,
+  removePasskey,
   removeToken,
+  resendInvitation,
   saveToken,
   signOut,
+  signOutEverywhere,
   startConnecting,
   tokenState,
   waitingRecoveries,
+  withdrawInvitation,
 } from "./portal.ts";
 
 // The web build's page against the portal's own API (W5b, slice 3), with a fake portal: what it asks and how, and each
@@ -42,8 +53,8 @@ describe("portalSession", () => {
       ["finance", false],
       ["project-manager", false],
     ] as const) {
-      const p = portal(() => json({ organization: { id: ORG, name: "Alfa" }, role }));
-      expect(await portalSession(p.fetch)).toEqual({ orgId: ORG, orgName: "Alfa", role, admin });
+      const p = portal(() => json({ user: { id: "u1" }, organization: { id: ORG, name: "Alfa" }, role }));
+      expect(await portalSession(p.fetch)).toEqual({ userId: "u1", orgId: ORG, orgName: "Alfa", role, admin });
     }
   });
 
@@ -51,7 +62,8 @@ describe("portalSession", () => {
     for (const answer of [
       () => new Response("<!doctype html>", { headers: { "content-type": "text/html" } }),
       () => json({ error: "unauthorized" }, 401),
-      () => json({ organization: { id: "x", name: "Alfa" }, role: "finance" }),
+      () => json({ user: { id: "u1" }, organization: { id: "x", name: "Alfa" }, role: "finance" }),
+      () => json({ organization: { id: ORG, name: "Alfa" }, role: "finance" }),
     ]) {
       expect(await portalSession(portal(answer).fetch)).toBeNull();
     }
@@ -268,5 +280,245 @@ describe("recoveries waiting for consent (W3c)", () => {
       "reauthentication-required",
     );
     await expect(decideRecovery(ORG, "../x", "consent", p.fetch)).rejects.toBe("invalid-request");
+  });
+});
+
+describe("people (W7)", () => {
+  const ORIGIN = "https://portal.test";
+  const USER = "33333333-3333-4333-8333-333333333333";
+
+  it("lists the members the portal gives, and leaves out anything that isn't one", async () => {
+    const p = portal(() =>
+      json({
+        members: [
+          { id: USER, displayName: "Pia Invented", email: "pia@example.test", role: "finance", suspended: false },
+          { id: OTHER, displayName: "Bo Invented", email: "bo@example.test", role: "organization-admin", suspended: true },
+          { id: "../x", displayName: "X", email: "x@example.test", role: "finance", suspended: false },
+          { id: USER, displayName: "Y", email: "y@example.test", role: "owner", suspended: false },
+          null,
+        ],
+      }),
+    );
+    expect(await members(ORG, p.fetch)).toEqual([
+      { id: USER, name: "Pia Invented", email: "pia@example.test", role: "finance", suspended: false },
+      { id: OTHER, name: "Bo Invented", email: "bo@example.test", role: "organization-admin", suspended: true },
+    ]);
+    expect(p.asked[0]?.url).toBe(`/api/organizations/${ORG}/members`);
+  });
+
+  it("invites with one POST of the address and role, and says the portal mailed it", async () => {
+    const p = portal(() => json({ sent: true, email: "pia@example.test", role: "finance", expiresAt: 1 }, 201));
+    expect(await invite(ORG, "pia@example.test", "finance", p.fetch, ORIGIN)).toEqual({ mailed: true });
+    expect(p.asked).toHaveLength(1);
+    expect(p.asked[0]?.url).toBe(`/api/organizations/${ORG}/invitations`);
+    expect(p.asked[0]?.init.method).toBe("POST");
+    expect(JSON.parse(String(p.asked[0]?.init.body))).toEqual({ email: "pia@example.test", role: "finance" });
+  });
+
+  it("shows a link only from a local portal without mail, and only one to this portal's invitation page", async () => {
+    const link = `${ORIGIN}/invite#${"t".repeat(43)}`;
+    const local = portal(() => json({ link, email: "pia@example.test" }, 201));
+    expect(await invite(ORG, "pia@example.test", "finance", local.fetch, ORIGIN)).toEqual({ mailed: false, link });
+    for (const other of ["https://evil.test/invite#x", `${ORIGIN}/elsewhere#x`, 42]) {
+      const p = portal(() => json({ link: other }, 201));
+      await expect(invite(ORG, "pia@example.test", "finance", p.fetch, ORIGIN)).rejects.toBe("unexpected");
+    }
+  });
+
+  it("says each refusal in the page's words", async () => {
+    for (const [status, error, code] of [
+      [503, "email_unavailable", "email-unavailable"],
+      [502, "email_failed", "email-failed"],
+      [400, "invalid_invitation", "invalid-email"],
+      [403, "reauthentication_required", "reauthentication-required"],
+      [403, "forbidden", "forbidden"],
+      [429, "too_many_attempts", "rate-limited"],
+    ] as const) {
+      const p = portal(() => json({ error }, status));
+      await expect(invite(ORG, "pia@example.test", "finance", p.fetch, ORIGIN)).rejects.toBe(code);
+    }
+    await expect(recover(ORG, "pia@example.test", portal(() => json({ error: "recovery_open" }, 409)).fetch, ORIGIN)).rejects.toBe(
+      "recovery-open",
+    );
+    await expect(removeMember(ORG, USER, portal(() => json({ error: "last_administrator" }, 409)).fetch)).rejects.toBe(
+      "last-administrator",
+    );
+  });
+
+  it("starts a recovery by the member's address, and removes a member by ID", async () => {
+    const r = portal(() => json({ sent: true, email: "pia@example.test", expiresAt: 1 }, 201));
+    expect(await recover(ORG, "pia@example.test", r.fetch, ORIGIN)).toEqual({ mailed: true });
+    expect(r.asked[0]?.url).toBe(`/api/organizations/${ORG}/recovery`);
+    expect(JSON.parse(String(r.asked[0]?.init.body))).toEqual({ email: "pia@example.test" });
+    const d = portal(() => json({ ok: true }));
+    await removeMember(ORG, USER, d.fetch);
+    expect(d.asked[0]?.url).toBe(`/api/organizations/${ORG}/members/${USER}`);
+    expect(d.asked[0]?.init.method).toBe("DELETE");
+  });
+
+  it("asks nothing for an organization or member that isn't an ID", async () => {
+    const p = portal(() => json({}));
+    await expect(members("../x", p.fetch)).rejects.toBe("invalid-request");
+    await expect(invite("x", "pia@example.test", "finance", p.fetch, ORIGIN)).rejects.toBe("invalid-request");
+    await expect(removeMember(ORG, "../../x", p.fetch)).rejects.toBe("invalid-request");
+    expect(p.asked).toHaveLength(0);
+  });
+});
+
+describe("open invitations (W7)", () => {
+  const ORIGIN = "https://portal.test";
+  const ID = "66666666-6666-4666-8666-666666666666";
+  const open = {
+    id: ID,
+    email: "pia@example.test",
+    role: "finance",
+    invitedAt: "2026-12-18T10:00:00.000Z",
+    expiresAt: "2026-12-21T10:00:00.000Z",
+  };
+
+  it("lists those the portal gives, and leaves out anything that isn't one", async () => {
+    const p = portal(() =>
+      json({ invitations: [open, { ...open, id: "../x" }, { ...open, role: "owner" }, { ...open, expiresAt: "soon" }, null] }),
+    );
+    expect(await pendingInvitations(ORG, p.fetch)).toEqual([open]);
+    expect(p.asked[0]?.url).toBe(`/api/organizations/${ORG}/invitations`);
+  });
+
+  it("withdraws one by DELETE, and says one that has gone as that", async () => {
+    const d = portal(() => json({ ok: true }));
+    await withdrawInvitation(ORG, ID, d.fetch);
+    expect(d.asked[0]?.url).toBe(`/api/organizations/${ORG}/invitations/${ID}`);
+    expect(d.asked[0]?.init.method).toBe("DELETE");
+    await expect(withdrawInvitation(ORG, ID, portal(() => json({ error: "not_found" }, 404)).fetch)).rejects.toBe("invitation-gone");
+    await expect(withdrawInvitation(ORG, "../x", d.fetch)).rejects.toBe("invalid-request");
+  });
+
+  it("sends one again by POST, says it was mailed, and says the portal's refusals in words", async () => {
+    const r = portal(() => json({ sent: true, email: "pia@example.test", role: "finance", expiresAt: 1 }, 201));
+    expect(await resendInvitation(ORG, ID, r.fetch, ORIGIN)).toEqual({ mailed: true });
+    expect(r.asked[0]?.url).toBe(`/api/organizations/${ORG}/invitations/${ID}/resend`);
+    expect(r.asked[0]?.init.method).toBe("POST");
+    for (const [status, error, code] of [
+      [404, "not_found", "invitation-gone"],
+      [403, "reauthentication_required", "reauthentication-required"],
+      [502, "email_failed", "email-failed"],
+    ] as const) {
+      await expect(resendInvitation(ORG, ID, portal(() => json({ error }, status)).fetch, ORIGIN)).rejects.toBe(code);
+    }
+  });
+});
+
+describe("the person's own account", () => {
+  const OPTIONS = { challenge: "c2FtcGxl", rp: { id: "portal.example.test", name: "Omnie" } };
+  const named = (name: string) => Object.assign(new Error(name), { name });
+
+  it("signs out everywhere by POST, and says a portal out of reach as that", async () => {
+    const p = portal(() => json({ ok: true }));
+    await signOutEverywhere(p.fetch);
+    expect(p.asked.map((a) => [a.url, a.init.method])).toEqual([["/api/session/signout-everywhere", "POST"]]);
+    expect(p.asked[0]?.init).toMatchObject({ credentials: "same-origin", cache: "no-store", redirect: "error" });
+    await expect(signOutEverywhere(portal(() => json({ error: "unauthorized" }, 401)).fetch)).rejects.toBe("signed-out");
+    const offline = async () => {
+      throw new TypeError("offline");
+    };
+    await expect(signOutEverywhere(offline)).rejects.toBe("network");
+  });
+
+  it("adds a passkey: the portal's options to the browser, and the browser's answer back to the portal", async () => {
+    const p = portal((url) => (url === "/api/passkeys/options" ? json({ options: OPTIONS }) : json({ ok: true })));
+    const given: unknown[] = [];
+    await addPasskey(p.fetch, async (options) => {
+      given.push(options);
+      return { id: "credential", type: "public-key" };
+    });
+    expect(given).toEqual([OPTIONS]);
+    expect(p.asked.map((a) => [a.url, a.init.method])).toEqual([
+      ["/api/passkeys/options", "POST"],
+      ["/api/passkeys/verify", "POST"],
+    ]);
+    expect(JSON.parse(String(p.asked[1]?.init.body))).toEqual({ response: { id: "credential", type: "public-key" } });
+  });
+
+  it("asks the browser for nothing when the portal refuses to start, and says why", async () => {
+    for (const [status, body, code] of [
+      [403, { error: "reauthentication_required" }, "reauthentication-required"],
+      [401, { error: "unauthorized" }, "signed-out"],
+      [429, { error: "rate_limited" }, "rate-limited"],
+      [200, { nothing: true }, "unexpected"],
+    ] as const) {
+      let asked = 0;
+      const create = async () => {
+        asked += 1;
+        return {};
+      };
+      await expect(addPasskey(portal(() => json(body, status)).fetch, create)).rejects.toBe(code);
+      expect(asked).toBe(0);
+    }
+  });
+
+  it("says the browser's refusal in words and sends the portal nothing more", async () => {
+    for (const [error, code] of [
+      [named("InvalidStateError"), "passkey-exists"],
+      [named("NotAllowedError"), "passkey-cancelled"],
+      [named("AbortError"), "passkey-cancelled"],
+      [named("UnknownError"), "passkey-failed"],
+    ] as const) {
+      const p = portal(() => json({ options: OPTIONS }));
+      await expect(
+        addPasskey(p.fetch, async () => {
+          throw error;
+        }),
+      ).rejects.toBe(code);
+      expect(p.asked.map((a) => a.url)).toEqual(["/api/passkeys/options"]);
+    }
+  });
+
+  it("says a passkey the portal didn't accept as not added", async () => {
+    for (const error of ["registration_failed", "challenge_invalid"]) {
+      const p = portal((url) => (url === "/api/passkeys/options" ? json({ options: OPTIONS }) : json({ error }, 400)));
+      await expect(addPasskey(p.fetch, async () => ({}))).rejects.toBe("passkey-failed");
+    }
+  });
+});
+
+describe("the person's passkeys", () => {
+  const key = { id: "Y3JlZC0x_-", createdAt: "2026-12-12T10:00:00.000Z", lastUsedAt: null, synced: true };
+
+  it("lists them from GET /api/passkeys, leaving out anything that isn't one", async () => {
+    const used = { ...key, id: "Y3JlZC0y", lastUsedAt: "2026-12-18T08:00:00.000Z", synced: false };
+    const p = portal(() =>
+      json({
+        passkeys: [
+          key,
+          used,
+          { ...key, id: "../x" },
+          { ...key, createdAt: "soon" },
+          { ...key, synced: "yes" },
+          { ...key, lastUsedAt: 1 },
+          null,
+        ],
+      }),
+    );
+    expect(await passkeys(p.fetch)).toEqual([key, used]);
+    expect(p.asked[0]?.url).toBe("/api/passkeys");
+    expect(p.asked[0]?.init).toMatchObject({ credentials: "same-origin", cache: "no-store", redirect: "error" });
+    expect(await passkeys(portal(() => json({})).fetch)).toEqual([]);
+    await expect(passkeys(portal(() => json({ error: "unauthorized" }, 401)).fetch)).rejects.toBe("signed-out");
+  });
+
+  it("removes one by DELETE, and says each refusal in words", async () => {
+    const d = portal(() => json({ ok: true }));
+    await removePasskey(key.id, d.fetch);
+    expect(d.asked.map((a) => [a.url, a.init.method])).toEqual([[`/api/passkeys/${key.id}`, "DELETE"]]);
+    for (const [status, body, code] of [
+      [404, { error: "not_found" }, "passkey-gone"],
+      [409, { error: "last_passkey" }, "last-passkey"],
+      [403, { error: "reauthentication_required" }, "reauthentication-required"],
+      [401, { error: "unauthorized" }, "signed-out"],
+    ] as const) {
+      await expect(removePasskey(key.id, portal(() => json(body, status)).fetch)).rejects.toBe(code);
+    }
+    await expect(removePasskey("../x", d.fetch)).rejects.toBe("invalid-request");
+    expect(d.asked).toHaveLength(1);
   });
 });

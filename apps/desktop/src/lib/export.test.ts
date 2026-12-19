@@ -788,7 +788,7 @@ describe("toFixReport", () => {
   it("is a row per thing to fix, with its project, file and cell, then what a Plan left out, then the notes", () => {
     const records = filled(read(reportCsv(toFixReport(t, [sheet], [t.toFix.note]), "da"), ";"));
     expect(records).toEqual([
-      ["Nr.", "Projekt", "Fil", "Til rettelse", "Celle"],
+      ["Nr.", "Projekt", "Fil", "Fejl i Budgetark", "Celle"],
       ["036", "Strandvejen 12", "036 - Strandvejen 12.xlsx", "Celler uden et tal: F42", "F42"],
       ["036", "Strandvejen 12", "036 - Strandvejen 12.xlsx", t.toFix.unlabelled.replaceAll('"', "\u201D"), ""],
       ["036", "Strandvejen 12", "036 - Strandvejen 12.xlsx", "... og 3 flere i arket.", ""],
@@ -803,7 +803,7 @@ describe("toFixReport", () => {
 
   it("is one sheet in a workbook, its number and name kept in view", () => {
     const book = reportBook(toFixReport(t, [sheet], []));
-    expect(book.sheets.map((s) => [s.name, s.freezeRows, s.freezeColumns])).toEqual([["Til rettelse", 1, 2]]);
+    expect(book.sheets.map((s) => [s.name, s.freezeRows, s.freezeColumns])).toEqual([["Fejl i Budgetark", 1, 2]]);
   });
 });
 
@@ -1042,7 +1042,7 @@ describe("the payment plan in a project's export", () => {
       { kind: "amount", amount: "100000" },
       {
         kind: "text",
-        text: "Fra e-conomic: ekskl. moms, projektkortet, hentet 2026-12-15 11:50. Projektkortet er hentet efter fakturaerne i Fra e-conomic (hentet 2026-12-15 10:00).",
+        text: "Fra e-conomic: ekskl. moms, projektkortet, hentet 2026-12-15 11:50. Projektkortet er hentet efter fakturaerne i Tal fra e-conomic (hentet 2026-12-15 10:00).",
       },
     ]);
   });

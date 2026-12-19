@@ -31,10 +31,10 @@ const active = (pg) =>
   });
 {
   const pg = await page();
-  const goto = pg.getByRole("button", { name: /Gå til/ });
+  const goto = pg.getByRole("button", { name: /Søg eller gå til/ });
   check(
     "the sidebar offers it, with its shortcut",
-    (await goto.innerText()).replace(/\s+/g, " ").trim() === "Gå til… ⌘K" &&
+    (await goto.innerText()).replace(/\s+/g, " ").trim() === "Søg eller gå til… ⌘K" &&
       (await goto.getAttribute("aria-label")) === null &&
       (await goto.getAttribute("aria-keyshortcuts")) === "Meta+K",
     await goto.innerText(),
@@ -44,15 +44,16 @@ const active = (pg) =>
   const focused = await pg.evaluate(() => document.activeElement?.getAttribute("role"));
   const all = await options(pg);
   check(
-    "⌘K opens it on the field, the places then every project",
+    "⌘K opens it on the field, the places, Afslut måned, then every project",
     focused === "combobox" &&
-      all.length === 7 + p.projects.length &&
+      all.length === 8 + p.projects.length &&
       all[0].startsWith("Projekter") &&
       all[3].startsWith("Bemanding") &&
       all[4].startsWith("Tillæg") &&
       all[6].startsWith("Indstillinger") &&
-      all[7].startsWith("036"),
-    `${all.length}: ${all.slice(0, 7).join(" / ").replaceAll("\n", " ")}`,
+      all[7] === "Afslut måned" &&
+      all[8].startsWith("036"),
+    `${all.length}: ${all.slice(0, 8).join(" / ").replaceAll("\n", " ")}`,
   );
   await pg.keyboard.press("ArrowUp");
   const wrapped = await active(pg);
@@ -100,11 +101,11 @@ const active = (pg) =>
   );
   // A place by name.
   await pg.keyboard.press("Meta+k");
-  await pg.keyboard.type("til ret");
+  await pg.keyboard.type("fejl i budget");
   const place = await options(pg);
   await pg.keyboard.press("Enter");
-  await pg.getByRole("heading", { name: "Til rettelse", level: 1 }).waitFor();
-  check("a place by its name", place.length === 1 && place[0].startsWith("Til rettelse"), place.join(" / ").replaceAll("\n", " "));
+  await pg.getByRole("heading", { name: "Fejl i Budgetark", level: 1 }).waitFor();
+  check("a place by its name", place.length === 1 && place[0].startsWith("Fejl i Budgetark"), place.join(" / ").replaceAll("\n", " "));
   // Nothing fits.
   await pg.keyboard.press("Meta+k");
   await pg.keyboard.type("zzz");
@@ -122,7 +123,7 @@ const active = (pg) =>
   await pg.keyboard.press("Escape");
   check("Escape closes it", !(await dialog(pg).isVisible()));
   // Opened from its button: Escape gives the focus back to it; a press outside closes it; ⌘K again closes it.
-  await pressButton(pg.getByRole("button", { name: /Gå til/ }));
+  await pressButton(pg.getByRole("button", { name: /Søg eller gå til/ }));
   await dialog(pg).waitFor();
   await pg.keyboard.press("Escape");
   check("the focus goes back where it was", (await pg.evaluate(() => document.activeElement?.className)) === "goto");
@@ -244,6 +245,25 @@ for (const [w, theme] of [
   await pg.keyboard.type("brogade");
   await pg.screenshot({ path: `${out}/palette-${w}-${theme}.png` });
   check(`at ${w}px it fits`, (await pg.evaluate(() => document.documentElement.scrollWidth)) === w);
+  await pg.close();
+}
+{
+  // Afslut måned from Gå til (the QA run of 2026-12-18 looked for it there): to Projekter, with its dialog open.
+  const pg = await page();
+  await pg.getByRole("button", { name: "Tidslinje", exact: true }).first().click();
+  await pg.getByRole("heading", { name: "Tidslinje", level: 1 }).waitFor();
+  await pg.keyboard.press("Meta+k");
+  await pg.keyboard.type("afslut");
+  check("Afslut måned by its name", (await options(pg)).join(" / ") === "Afslut måned", (await options(pg)).join(" / "));
+  await pg.keyboard.press("Enter");
+  const close = pg.getByRole("alertdialog", { name: "Afslut en måned" });
+  await close.waitFor({ timeout: 5000 }).catch(() => {});
+  check(
+    "…chosen, it opens Afslut en måned over Projekter",
+    // The modal hides the page from the accessibility tree, so the page's heading is read from the DOM.
+    (await close.isVisible()) && (await pg.locator("main h1").innerText()) === "Projekter",
+    await pg.locator("main h1").innerText(),
+  );
   await pg.close();
 }
 {

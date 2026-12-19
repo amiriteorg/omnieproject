@@ -25,14 +25,16 @@ import { LiveProblemBanner } from "./pairings-reset.tsx";
 import { PortalAccount } from "./portal-account.tsx";
 import { PortalConsents } from "./portal-consents.tsx";
 import { PortalEconomic } from "./portal-economic.tsx";
+import { PortalPeople } from "./portal-people.tsx";
 import { AddFilesButton, WebSourceNotes } from "./web-source.tsx";
 
-// Indstillinger: everything that sets Omnie up on this computer, on one page in five sections. Generelt (language,
-// theme and the automatic check for updates), Omnie Connect (the setup code and connecting e-conomic), Budgetark (the folder), AI (providers, keys,
+// Indstillinger: everything that sets Omnie up on this computer, on one page in up to six sections. Generelt (language,
+// theme and the automatic check for updates), Brugere (on the portal, for its administrators: the organization's people),
+// e-conomic (Omnie Connect's setup code and connecting e-conomic), Budgetark (the folder), AI (providers, keys,
 // consent and the agents' MCP setup) and Om Omnie (the version and its updates, and where what is kept is kept). Kilder shows what
 // these give; this is where they are set.
 
-export const SECTIONS = ["general", "connect", "budgetark", "ai", "about"] as const;
+export const SECTIONS = ["general", "people", "connect", "budgetark", "ai", "about"] as const;
 export type Section = (typeof SECTIONS)[number];
 
 const sectionId = (s: Section) => `settings-${s}`;
@@ -137,6 +139,7 @@ export function connectState(
 
 const NAV: ReadonlyArray<readonly [Section, IconName | "hook"]> = [
   ["general", "settings"],
+  ["people", "people"],
   ["connect", "sources"],
   ["budgetark", "folder"],
   ...(capabilities.ai ? ([["ai", "ask"]] as const) : []),
@@ -155,6 +158,7 @@ export function SettingsView({
   editing,
   committing,
   updater,
+  people = false,
 }: {
   t: DesktopUi;
   loaded: Loaded;
@@ -170,6 +174,8 @@ export function SettingsView({
   section?: Section | undefined;
   toSources: () => void;
   updater: Updater;
+  /** An organization administrator on the portal (the web build): the page has Brugere, where people are invited. */
+  people?: boolean;
 }) {
   // A change in AI or connecting e-conomic saves the settings too: what the page says of them is read again after it.
   const ai = useAi(() => reread());
@@ -247,7 +253,8 @@ export function SettingsView({
   };
   const title: Readonly<Record<Section, string>> = {
     general: t.settings.general,
-    connect: t.sources.connect,
+    people: t.app.people,
+    connect: t.settings.economic,
     budgetark: t.settings.budgetark,
     ai: t.settings.ai,
     about: t.settings.about,
@@ -255,7 +262,8 @@ export function SettingsView({
 
   return (
     <section className="view settings-view">
-      <PageHead title={t.app.settings} summary={t.settings.summary} />
+      {/* Without AI (the web builds), the page doesn't promise a section it hasn't (the QA run of 2026-12-18). */}
+      <PageHead title={t.app.settings} summary={capabilities.ai ? t.settings.summary : t.settings.summaryNoAi} />
       {error ? (
         <p className="banner critical" role="alert">
           {errorText(t, error)}
@@ -271,7 +279,7 @@ export function SettingsView({
       <div className="grid items-start gap-6 @3xl:grid-cols-[176px_minmax(0,1fr)]">
         <nav aria-label={t.settings.sections} className="@3xl:sticky @3xl:top-6">
           <ul className="m-0 flex list-none flex-wrap gap-1 p-0 @3xl:grid">
-            {NAV.map(([s, icon]) => (
+            {NAV.filter(([s]) => s !== "people" || people).map(([s, icon]) => (
               <li key={s}>
                 <Button
                   type="button"
@@ -333,11 +341,19 @@ export function SettingsView({
                 </Row>
               ) : null}
               {/* The web build served by the portal: who is signed in, and signing out (W3b); otherwise nothing. */}
-              {capabilities.browserStorage ? <PortalAccount t={t} /> : null}
-              {/* Recoveries waiting for this organization's consent (W3c), for its administrators; otherwise nothing. */}
-              {capabilities.browserStorage ? <PortalConsents t={t} lang={lang} /> : null}
+              {capabilities.browserStorage ? <PortalAccount t={t} lang={lang} /> : null}
             </div>
           </SettingsSection>
+
+          {/* Brugere (W7): the organization's people, and the recoveries waiting for its consent (W3c), for its administrators. */}
+          {people ? (
+            <SettingsSection section="people" title={title.people} intro={t.settings.peopleIntro} headingRef={keep("people")}>
+              <div className="grid gap-5">
+                <PortalPeople t={t} lang={lang} />
+                <PortalConsents t={t} lang={lang} />
+              </div>
+            </SettingsSection>
+          ) : null}
 
           <SettingsSection section="connect" title={title.connect} intro={t.sources.connectIntro} headingRef={keep("connect")}>
             <div className="grid gap-5">
@@ -517,7 +533,9 @@ export function SettingsView({
                 {settings ? <span className="break-all font-mono text-[12.5px] text-ink-2">{settings.connectDir}</span> : t.app.reading}
                 <p className="mt-1 mb-0 text-[12.5px] text-ink-3">{t.settings.connectFolderHint}</p>
               </Fact>
-              <Fact label={t.settings.appData}>{t.settings.appDataValue}</Fact>
+              <Fact label={t.settings.appData}>
+                {capabilities.demo ? t.settings.appDataValueDemo : capabilities.ai ? t.settings.appDataValue : t.settings.appDataValueNoAi}
+              </Fact>
               <Fact label={t.settings.crewPlan}>{t.settings.crewPlanValue}</Fact>
               <Fact label={t.settings.economicData}>{t.settings.economicDataValue}</Fact>
             </dl>

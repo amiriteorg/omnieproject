@@ -8,9 +8,10 @@ import {
 import { admissionOf, CONSENTED, consentPending, microsoftRequirement } from "./admission.ts";
 import { challengeOf, consumeChallenge, issueChallenge } from "./challenges.ts";
 import { LIMITS, type Role } from "./constants.ts";
-import { badRequest, type Ctx, forbidden, readJson, tooMany, unauthorized } from "./ctx.ts";
+import { badRequest, type Ctx, forbidden, notFound, readJson, tooMany, unauthorized } from "./ctx.ts";
 import { clearFailures, failureWait, hit, peekLimit, recordFailure, sweep } from "./limits.ts";
 import { log } from "./log.ts";
+import { delivery, recoveredMail, send } from "./mail.ts";
 import { clearedCookie, newSessionStatement, presentedSessionId, rotate } from "./session.ts";
 import { json, normalizeName, sha256Hex, toBase64Url, utf8 } from "./util.ts";
 
@@ -392,7 +393,19 @@ export async function acceptVerify(ctx: Ctx): Promise<Response> {
         ? "operator_recovery_complete"
         : "recovery_complete";
   log(deps, event, { user: binding.user, org: invitation.org_id, result: "ok", ip: ctx.ip });
+  if (invitation.purpose === "recovery") await tellRecovered(ctx, binding.user, invitation.org_id);
   return json({ ok: true });
+}
+
+/** A completed recovery is told to the person's address (W7 blocker 2), so a recovery they didn't ask for doesn't go unnoticed. A mail that
+ * doesn't go is logged; the recovery stands. Without mail (a local portal) nothing is sent. */
+export async function tellRecovered(ctx: Ctx, userId: string, orgId: string): Promise<void> {
+  const { env, deps } = ctx;
+  if (delivery(env) !== "email") return;
+  const user = await env.DB.prepare("SELECT email FROM users WHERE id = ?1").bind(userId).first<{ email: string }>();
+  if (!user || !(await send(env, user.email, recoveredMail({ origin: env.PORTAL_ORIGIN })))) {
+    log(deps, "recovery_notice", { user: userId, org: orgId, result: "failed", ip: ctx.ip });
+  }
 }
 
 // ------------------------------------------------------------------------------------------------------- adding a passkey
@@ -476,6 +489,74 @@ export async function addPasskeyVerify(ctx: Ctx): Promise<Response> {
     .first<{ expires_at: number }>();
   if (row) ctx.cookies.push((await rotate(env.DB, deps, session.idHash, row.expires_at, {})).cookie);
   log(deps, "passkey_add", { user: session.userId, org: session.orgId, result: "ok", ip: ctx.ip });
+  return json({ ok: true });
+}
+
+// ------------------------------------------------------------------------------------------- the person's own passkeys
+
+/** A credential ID as WebAuthn makes it: base64url, at most 1,023 bytes. */
+const CREDENTIAL_ID = /^[A-Za-z0-9_-]{1,1364}$/;
+
+/** GET /api/passkeys: the signed-in person's own passkeys, oldest first. Public facts only: the ID (which the browser has anyway),
+ * when it was made and last used, and whether it syncs between devices (the backup flag). Never a key, counter or transport. */
+export async function listPasskeys(ctx: Ctx): Promise<Response> {
+  const { env, session } = ctx;
+  if (!session) return unauthorized();
+  const { results } = await env.DB.prepare(
+    "SELECT id, created_at, last_used_at, backed_up FROM passkey_credentials WHERE user_id = ?1 ORDER BY created_at, id",
+  )
+    .bind(session.userId)
+    .all<{ id: string; created_at: number; last_used_at: number | null; backed_up: number }>();
+  return json({
+    passkeys: results.map((r) => ({
+      id: r.id,
+      createdAt: new Date(r.created_at).toISOString(),
+      lastUsedAt: r.last_used_at === null ? null : new Date(r.last_used_at).toISOString(),
+      synced: r.backed_up === 1,
+    })),
+  });
+}
+
+/**
+ * DELETE /api/passkeys/:id: removes one of the person's own passkeys, for a device that is lost or no longer used. Needs a sign-in in
+ * the last 5 minutes, as adding one does. The last passkey never goes (409 `last_passkey`): the person would be locked out. The rule
+ * is in the statement itself, so two removals at once can't both pass it. Which session a passkey signed in is not recorded, so a
+ * removal ends every other session of the person, in the same transaction; this one gets a new ID (the credentials changed).
+ * Another person's passkey, or one that doesn't exist, is 404 alike.
+ */
+export async function removePasskey(ctx: Ctx, credentialId: string): Promise<Response> {
+  const { env, deps, session } = ctx;
+  if (!session) return unauthorized();
+  const now = deps.now();
+  if (now - session.signedInAt > LIMITS.reauthMs) {
+    log(deps, "passkey_remove", { user: session.userId, org: session.orgId, result: "refused", ip: ctx.ip });
+    return json({ error: "reauthentication_required" }, 403);
+  }
+  if (!CREDENTIAL_ID.test(credentialId)) return notFound();
+  const mine = await env.DB.prepare("SELECT 1 AS found FROM passkey_credentials WHERE id = ?1 AND user_id = ?2")
+    .bind(credentialId, session.userId)
+    .first<{ found: number }>();
+  if (!mine) return notFound();
+  const results = await env.DB.batch([
+    env.DB.prepare(
+      `DELETE FROM passkey_credentials WHERE id = ?1 AND user_id = ?2
+         AND (SELECT count(*) FROM passkey_credentials WHERE user_id = ?2) > 1`,
+    ).bind(credentialId, session.userId),
+    // Only once the passkey is gone (it was the person's own, checked above): every other session of theirs goes with it.
+    env.DB.prepare(
+      `DELETE FROM sessions WHERE user_id = ?1 AND id_hash <> ?2
+         AND NOT EXISTS (SELECT 1 FROM passkey_credentials WHERE id = ?3)`,
+    ).bind(session.userId, session.idHash, credentialId),
+  ]);
+  if ((results[0]?.meta.changes ?? 0) === 0) {
+    log(deps, "passkey_remove", { user: session.userId, org: session.orgId, result: "refused", ip: ctx.ip });
+    return json({ error: "last_passkey" }, 409);
+  }
+  const row = await env.DB.prepare("SELECT expires_at FROM sessions WHERE id_hash = ?1")
+    .bind(session.idHash)
+    .first<{ expires_at: number }>();
+  if (row) ctx.cookies.push((await rotate(env.DB, deps, session.idHash, row.expires_at, {})).cookie);
+  log(deps, "passkey_remove", { user: session.userId, org: session.orgId, result: "ok", ip: ctx.ip });
   return json({ ok: true });
 }
 

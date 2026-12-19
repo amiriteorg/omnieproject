@@ -1,5 +1,5 @@
 import { type DesktopUi, fill, formatAgo, type Lang } from "@omnie/localization";
-import { type ComponentProps, type ReactNode, useRef } from "react";
+import { type ComponentProps, type ReactNode, useEffect, useRef } from "react";
 import type { Loaded } from "@/app.tsx";
 import { Button } from "@/components/ui/button.tsx";
 import {
@@ -45,8 +45,9 @@ function NavItem({
   icon: IconName;
   label: string;
   current: boolean;
-  keys: string;
-  title: string;
+  /** The place's shortcut and its hint; a place without one (Brugere) has neither. */
+  keys?: string | undefined;
+  title?: string | undefined;
   count?: number | undefined;
   onClick: () => void;
   /** Loads the place ahead of its being opened (views/lazy.ts). */
@@ -179,6 +180,10 @@ export function Sidebar({
   openPalette,
   warm,
   updater,
+  drawer = false,
+  open = false,
+  people = false,
+  at,
 }: {
   t: DesktopUi;
   lang: Lang;
@@ -192,6 +197,13 @@ export function Sidebar({
   openPalette: () => void;
   warm: (place: Place) => void;
   updater: Updater;
+  /** A narrow window (lib/compact.ts): the sidebar is a drawer over the page, shown while `open`, out of reach while not. */
+  drawer?: boolean;
+  open?: boolean;
+  /** An organization administrator on the portal: Brugere is offered, which opens Indstillinger → Brugere. */
+  people?: boolean;
+  /** The section of Indstillinger shown, if it is shown. */
+  at?: Section | undefined;
 }) {
   const org = loaded.data?.organizationName ?? null;
   // Gone somewhere from the menu, the keyboard starts there (the page's heading, or the section's), not back on the
@@ -201,8 +213,26 @@ export function Sidebar({
     went.current = section ? `#settings-${section} h2` : "main h1";
     go(to, section);
   };
+  // Opened as a drawer, the keyboard starts on the place you are at, as a menu does.
+  const aside = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (drawer && open) aside.current?.querySelector<HTMLElement>(".places [aria-current=page]")?.focus({ preventScroll: true });
+  }, [drawer, open]);
   return (
-    <aside className="frost sticky top-0 flex h-screen min-w-0 flex-col border-border border-r bg-[var(--sidebar)] shadow-[var(--sidebar-edge)] pt-4 pr-3 pb-3.5 pl-[18px]">
+    <aside
+      ref={aside}
+      id="places-drawer"
+      // Closed, the drawer is out of reach: not seen, not tabbed to, not read.
+      inert={drawer && !open}
+      aria-label={drawer ? t.app.name : undefined}
+      className={cn(
+        "frost flex min-w-0 flex-col border-border border-r bg-[var(--sidebar)] shadow-[var(--sidebar-edge)] pt-4 pr-3 pb-3.5 pl-[18px]",
+        drawer
+          ? "drawer fixed inset-y-0 left-0 z-50 h-dvh w-[min(300px,86vw)] overflow-y-auto overscroll-contain pt-[max(16px,env(safe-area-inset-top))] pb-[max(14px,env(safe-area-inset-bottom))]"
+          : "sticky top-0 h-screen",
+        drawer && !open && "drawer-closed",
+      )}
+    >
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <Button
@@ -329,10 +359,19 @@ export function Sidebar({
             onClick={() => go("sources")}
             warm={() => warm("sources")}
           />
+          {people ? (
+            <NavItem
+              icon="people"
+              label={t.app.people}
+              current={place === "settings" && at === "people"}
+              onClick={() => go("settings", "people")}
+              warm={() => warm("settings")}
+            />
+          ) : null}
           <NavItem
             icon="settings"
             label={t.app.settings}
-            current={place === "settings"}
+            current={place === "settings" && !(people && at === "people")}
             keys={SETTINGS_SHORTCUT}
             title={SETTINGS_HINT}
             onClick={() => go("settings")}

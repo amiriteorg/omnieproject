@@ -85,7 +85,7 @@ check("no page errors", errors.length === 0, errors.join(" | "));
   const above2 = await page2.locator(".timeline .finance-foot").innerText();
   check(
     "a sheet whose months can't be placed is left off the timeline, and said",
-    above2.includes("1 Budgetark har månedskolonner, der ikke kan placeres (se Til rettelse), og vises ikke.") &&
+    above2.includes("1 Budgetark har månedskolonner, der ikke kan placeres (se Fejl i Budgetark), og vises ikke.") &&
       (await page2.locator(".timeline").getByText("Frederiksberg Allé 3").count()) === 0,
     above2.replaceAll("\n", " | "),
   );

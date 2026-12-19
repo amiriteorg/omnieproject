@@ -194,7 +194,7 @@ const empty = {
   check("…and offers no Spørg AI", (await pg.getByRole("button", { name: "Spørg AI" }).count()) === 0);
   for (const [button, section] of [
     ["Vælg mappen", "Budgetark"],
-    ["Sæt Omnie Connect op", "Omnie Connect"],
+    ["Sæt Omnie Connect op", "e-conomic"],
   ]) {
     const way = pg.getByRole("button", { name: button });
     if ((await way.count()) === 0) {
@@ -289,7 +289,7 @@ const empty = {
   if (asked) {
     const disabledWhileAsking = await dialog.locator("input[type=number]").isDisabled();
     check("…fields are disabled while the remove confirmation is open", disabledWhileAsking);
-    await dialog.locator(".crew-ask").getByRole("button", { name: "Annuller" }).click();
+    await dialog.locator(".crew-ask").getByRole("button", { name: "Annullér" }).click();
     await pg.waitForTimeout(50);
     const focusAfterCancel = await pg.evaluate(() => document.activeElement?.className ?? "");
     check(
@@ -315,7 +315,7 @@ const empty = {
   const calm = (await pg.locator(".not-read").count()) ? await text(pg.locator(".not-read")) : "";
   check(
     "…over a calm page that says what will be there, and where to look",
-    calm.includes("Projekterne vises her, når de er læst.") && calm.includes("Se Kilder"),
+    calm.includes("Projekterne vises her, når de er læst.") && calm.includes("Se Datakilder"),
     calm,
   );
   const before = await pg.evaluate(() => window.__reads);
@@ -391,19 +391,19 @@ for (const width of [1280, 900]) {
 }
 
 {
-  // (8) Til rettelse names a cell once, with Læs igen beside the file.
+  // (8) Fejl i Budgetark names a cell once, with Hent nye tal beside the file.
   const pg = await page({ place: "toFix" });
   const panel = pg.locator(".to-fix").first();
   await panel.waitFor();
   const body = await text(panel);
   check("a problem names its cell once", body.includes(": F42") && body.split("F42").length === 2, body);
   const before = await pg.evaluate(() => window.__reads);
-  const again = panel.getByRole("button", { name: "Læs igen" });
+  const again = panel.getByRole("button", { name: "Hent nye tal" });
   if (await again.count()) {
     await again.click();
     await pg.waitForTimeout(200);
   }
-  check("…and Læs igen beside it reads the sheets again", (await pg.evaluate(() => window.__reads)) === before + 1);
+  check("…and Hent nye tal beside it reads the sheets again", (await pg.evaluate(() => window.__reads)) === before + 1);
   await close(pg);
 }
 

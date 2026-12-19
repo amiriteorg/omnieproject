@@ -223,3 +223,113 @@ describe("adding another passkey", () => {
     expect((await admin.client.post("/api/passkeys/verify", { response: wrongOrigin })).status).toBe(400);
   });
 });
+
+describe("the person's own passkeys", () => {
+  type Admin = Awaited<ReturnType<typeof world.organization>>["admin"];
+  /** A second passkey for the person (as from another device): a Person with the same address, its own authenticator. */
+  async function secondPasskey(admin: Admin) {
+    const device = world.person(admin.email, "Second device");
+    const options = await admin.client.post("/api/passkeys/options");
+    const done = await admin.client.post("/api/passkeys/verify", { response: await device.auth.create(options.json.options) });
+    expect(done.status).toBe(200);
+    device.client = world.anonymous();
+    return device;
+  }
+  const count = async (userId?: string) =>
+    (
+      await world.env.DB.prepare("SELECT count(*) AS n FROM passkey_credentials WHERE ?1 IS NULL OR user_id = ?1")
+        .bind(userId ?? null)
+        .first<{ n: number }>()
+    )?.n;
+
+  it("lists only the person's own, oldest first, with when each was made and used and whether it syncs; nothing secret", async () => {
+    const { orgId, admin } = await world.organization("Alpha", "admin@alpha.test");
+    const other = await world.join(admin, orgId, "o@alpha.test", "sales");
+    world.advance(60_000);
+    const device = await secondPasskey(admin);
+    const r = await admin.client.get("/api/passkeys");
+    expect(r.status).toBe(200);
+    expect(Object.keys(r.json)).toEqual(["passkeys"]);
+    expect(r.json.passkeys.map((p: { id: string }) => p.id)).toEqual([admin.auth.id, device.auth.id]);
+    for (const p of r.json.passkeys) {
+      expect(Object.keys(p).sort()).toEqual(["createdAt", "id", "lastUsedAt", "synced"]);
+      expect(typeof p.synced).toBe("boolean");
+      expect(Number.isNaN(Date.parse(p.createdAt))).toBe(false);
+    }
+    expect(r.json.passkeys[1].lastUsedAt).toBeNull();
+    expect((await device.signIn()).status).toBe(200);
+    const used = (await device.client.get("/api/passkeys")).json.passkeys[1];
+    expect(Date.parse(used.lastUsedAt)).toBe(world.time);
+    expect((await other.client.get("/api/passkeys")).json.passkeys.map((p: { id: string }) => p.id)).toEqual([other.auth.id]);
+    expect((await world.anonymous().get("/api/passkeys")).status).toBe(401);
+  });
+
+  it("removes one: this session stays with a new ID, every other session of the person ends, and it no longer signs in", async () => {
+    const { orgId, admin } = await world.organization("Alpha", "admin@alpha.test");
+    const colleague = await world.join(admin, orgId, "c@alpha.test", "sales");
+    const device = await secondPasskey(admin);
+    expect((await device.signIn()).status).toBe(200);
+    const before = admin.client.sessionCookie;
+    const r = await admin.client.delete(`/api/passkeys/${encodeURIComponent(device.auth.id)}`);
+    expect(r).toMatchObject({ status: 200, json: { ok: true } });
+    expect(admin.client.sessionCookie).toBeDefined();
+    expect(admin.client.sessionCookie).not.toBe(before);
+    expect((await admin.client.get("/api/session")).status).toBe(200);
+    expect((await device.client.get("/api/session")).status).toBe(401);
+    expect((await colleague.client.get("/api/session")).status).toBe(200);
+    expect(await count(admin.userId)).toBe(1);
+    device.client = world.anonymous();
+    device.client.ip = "198.51.100.9";
+    expect((await device.signIn()).status).toBe(401);
+    admin.client = world.anonymous();
+    expect((await admin.signIn()).status).toBe(200);
+  });
+
+  it("never removes the last one", async () => {
+    const { admin } = await world.organization("Alpha", "admin@alpha.test");
+    const elsewhere = world.person(admin.email, admin.name);
+    elsewhere.auth = admin.auth;
+    expect((await elsewhere.signIn()).status).toBe(200);
+    const r = await admin.client.delete(`/api/passkeys/${admin.auth.id}`);
+    expect(r).toMatchObject({ status: 409, json: { error: "last_passkey" } });
+    expect(await count(admin.userId)).toBe(1);
+    expect((await elsewhere.client.get("/api/session")).status).toBe(200);
+  });
+
+  it("keeps one when two removals of the person's only two come at once", async () => {
+    const { admin } = await world.organization("Alpha", "admin@alpha.test");
+    const device = await secondPasskey(admin);
+    const [a, b] = await Promise.all([
+      admin.client.delete(`/api/passkeys/${admin.auth.id}`),
+      admin.client.delete(`/api/passkeys/${device.auth.id}`),
+    ]);
+    expect([a.status, b.status].sort()).toEqual([200, 409]);
+    expect(await count(admin.userId)).toBe(1);
+  });
+
+  it("is 404 alike for another person's passkey, one that doesn't exist and an ID that isn't one; nothing changes", async () => {
+    const { orgId, admin } = await world.organization("Alpha", "admin@alpha.test");
+    const other = await world.join(admin, orgId, "o@alpha.test", "sales");
+    await secondPasskey(admin);
+    const answers = new Set<string>();
+    for (const id of [other.auth.id, "AAAAAAAAAAAAAAAAAAAAAA", "not%20an%20id", "x".repeat(1365)]) {
+      const r = await admin.client.delete(`/api/passkeys/${id}`);
+      expect(r.status, id.slice(0, 20)).toBe(404);
+      answers.add(r.text);
+    }
+    expect([...answers]).toEqual(['{"error":"not_found"}']);
+    expect(await count()).toBe(3);
+    expect((await other.client.get("/api/session")).status).toBe(200);
+  });
+
+  it("needs a sign-in in the last 5 minutes", async () => {
+    const { admin } = await world.organization("Alpha", "admin@alpha.test");
+    const device = await secondPasskey(admin);
+    world.advance(5 * MINUTE + 1);
+    const refused = await admin.client.delete(`/api/passkeys/${device.auth.id}`);
+    expect(refused).toMatchObject({ status: 403, json: { error: "reauthentication_required" } });
+    expect(await count(admin.userId)).toBe(2);
+    expect((await admin.signIn()).status).toBe(200);
+    expect((await admin.client.delete(`/api/passkeys/${device.auth.id}`)).status).toBe(200);
+  });
+});

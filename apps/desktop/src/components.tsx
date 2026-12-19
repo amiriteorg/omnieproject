@@ -291,14 +291,14 @@ export function Kpi({
   const negative = figure.state === "known" && figure.amount.startsWith("-");
   const over = negative && overLabel !== undefined;
   return (
-    <div className="kpi min-w-0 px-[18px] pt-[16px] pb-[17px]">
+    <div className="kpi min-w-0 px-[18px] pt-[16px] pb-[17px] [container-type:inline-size] @max-[600px]/work:px-[15px] @max-[600px]/work:pt-[13px] @max-[600px]/work:pb-[14px]">
       <dt className={over ? "kpi-over neg flex items-center gap-[6px] font-medium text-[13px] text-bad" : "text-[13px] text-ink-2"}>
         {over ? <Icon name="over" size={15} /> : null}
         {over ? overLabel : label}
       </dt>
       <dd
         className={cn(
-          "kpi-value m-0 mt-[10px] whitespace-nowrap font-semibold text-[24px] leading-[1.2] tracking-[-0.02em] tabular-nums",
+          "kpi-value m-0 mt-[10px] whitespace-nowrap font-semibold text-[min(24px,11cqi)] leading-[1.2] tracking-[-0.02em] tabular-nums",
           negative && "neg text-bad",
         )}
       >
