@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   addPasskey,
   type Connecting,
+  changeRole,
   connectingStatus,
   decideRecovery,
   follower,
@@ -19,6 +20,7 @@ import {
   signOut,
   signOutEverywhere,
   startConnecting,
+  suspendMember,
   tokenState,
   waitingRecoveries,
   withdrawInvitation,
@@ -520,5 +522,46 @@ describe("the person's passkeys", () => {
     }
     await expect(removePasskey("../x", d.fetch)).rejects.toBe("invalid-request");
     expect(d.asked).toHaveLength(1);
+  });
+});
+
+describe("a member's role and suspension (W7)", () => {
+  const MEMBER = "33333333-3333-4333-8333-333333333333";
+
+  it("changes a role by PATCH with the role, and says the portal's refusals in words", async () => {
+    const p = portal(() => json({ ok: true }));
+    await changeRole(ORG, MEMBER, "finance", p.fetch);
+    expect(p.asked.map((a) => [a.url, a.init.method])).toEqual([[`/api/organizations/${ORG}/members/${MEMBER}`, "PATCH"]]);
+    expect(JSON.parse(String(p.asked[0]?.init.body))).toEqual({ role: "finance" });
+    for (const [status, error, code] of [
+      [403, "reauthentication_required", "reauthentication-required"],
+      [409, "last_administrator", "last-administrator"],
+      [404, "not_found", "member-gone"],
+      [403, "forbidden", "forbidden"],
+    ] as const) {
+      await expect(changeRole(ORG, MEMBER, "sales", portal(() => json({ error }, status)).fetch)).rejects.toBe(code);
+    }
+  });
+
+  it("sends nothing for a role or an ID that isn't one", async () => {
+    const p = portal(() => json({ ok: true }));
+    await expect(changeRole(ORG, MEMBER, "owner" as never, p.fetch)).rejects.toBe("invalid-request");
+    await expect(changeRole(ORG, "../x", "sales", p.fetch)).rejects.toBe("invalid-request");
+    await expect(suspendMember(ORG, "../x", true, p.fetch)).rejects.toBe("invalid-request");
+    expect(p.asked).toHaveLength(0);
+  });
+
+  it("suspends and lifts it by POST, and says the two-administrator rule in words", async () => {
+    const p = portal(() => json({ ok: true }));
+    await suspendMember(ORG, MEMBER, true, p.fetch);
+    await suspendMember(ORG, MEMBER, false, p.fetch);
+    expect(p.asked.map((a) => [a.url, a.init.method])).toEqual([
+      [`/api/organizations/${ORG}/members/${MEMBER}/suspend`, "POST"],
+      [`/api/organizations/${ORG}/members/${MEMBER}/unsuspend`, "POST"],
+    ]);
+    await expect(suspendMember(ORG, MEMBER, true, portal(() => json({ error: "last_administrator" }, 409)).fetch)).rejects.toBe(
+      "last-administrator",
+    );
+    await expect(suspendMember(ORG, MEMBER, true, portal(() => json({ error: "not_found" }, 404)).fetch)).rejects.toBe("member-gone");
   });
 });

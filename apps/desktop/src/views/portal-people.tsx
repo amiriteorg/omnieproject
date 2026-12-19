@@ -4,6 +4,7 @@ import { Button } from "../components/ui/button.tsx";
 import { Input } from "../components/ui/input.tsx";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../components/ui/select.tsx";
 import {
+  changeRole,
   invite,
   type Member,
   members,
@@ -18,13 +19,15 @@ import {
   resendInvitation,
   type Sent,
   signOut,
+  suspendMember,
   withdrawInvitation,
 } from "../lib/web/portal.ts";
 
 // The organization's people (ADR-0009 W7), for Indstillinger → Brugere in the web build the portal serves: inviting by email, the members, a
-// new passkey for one who lost theirs, and removing one. Shown only to an organization administrator. The portal checks the role,
-// a recent sign-in (inviting and recovering need one in the last five minutes) and everything else again on every request, and
-// mails the links itself: the page never sees one, unless the portal is a local one without mail.
+// role changed, a suspension (and lifting it), a new passkey for one who lost theirs, and removing one. Shown only to an organization
+// administrator. The portal checks the role, a recent sign-in (inviting, recovering and changing a role need one in the last five
+// minutes), the two-administrator rule and everything else again on every request, and mails the links itself: the page never sees
+// one, unless the portal is a local one without mail.
 
 const SIGN_IN: ReadonlySet<string> = new Set(["reauthentication-required", "signed-out"]);
 
@@ -141,6 +144,28 @@ export function PortalPeople({ t, lang }: { t: DesktopUi; lang: Lang }) {
       return { ok: true, text: fill(t.portal.withdrawn, { email: p.email }) };
     });
   };
+  const giveRole = (m: Member, next: PortalRole) => {
+    if (next === m.role) return;
+    const named = { name: m.name, role: t.portal.roles[next], org };
+    // Declined, nothing is sent; the menu shows the role the member has, which is still the list's.
+    if (!window.confirm(fill(t.portal.roleConfirm, named))) return;
+    act(async () => {
+      await changeRole(session.orgId, m.id, next);
+      return { ok: true, text: fill(t.portal.roleChanged, named) };
+    });
+  };
+  const suspend = (m: Member) => {
+    if (!window.confirm(fill(t.portal.suspendConfirm, { name: m.name, org }))) return;
+    act(async () => {
+      await suspendMember(session.orgId, m.id, true);
+      return { ok: true, text: fill(t.portal.suspendedSaid, { name: m.name, org }) };
+    });
+  };
+  const unsuspend = (m: Member) =>
+    act(async () => {
+      await suspendMember(session.orgId, m.id, false);
+      return { ok: true, text: fill(t.portal.unsuspended, { name: m.name, org }) };
+    });
   const remove = (m: Member) => {
     if (!window.confirm(fill(t.portal.removeConfirm, { name: m.name, org }))) return;
     act(async () => {
@@ -269,6 +294,28 @@ export function PortalPeople({ t, lang }: { t: DesktopUi; lang: Lang }) {
                 </span>
                 {m.id === me ? null : (
                   <>
+                    <Select value={m.role} disabled={busy} onValueChange={(v) => giveRole(m, v as PortalRole)}>
+                      <SelectTrigger className="w-44" size="sm" aria-label={fill(t.portal.roleFor, { name: m.name })}>
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {ROLES.map((r) => (
+                          <SelectItem key={r} value={r}>
+                            {t.portal.roles[r]}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      disabled={busy}
+                      aria-label={fill(m.suspended ? t.portal.unsuspendFor : t.portal.suspendFor, { name: m.name, org })}
+                      onClick={() => (m.suspended ? unsuspend(m) : suspend(m))}
+                    >
+                      {m.suspended ? t.portal.unsuspend : t.portal.suspend}
+                    </Button>
                     <Button
                       type="button"
                       size="sm"

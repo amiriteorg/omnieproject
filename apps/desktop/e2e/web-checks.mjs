@@ -2137,6 +2137,10 @@ async function child(url, fixtures) {
       },
     ];
     const withdrawn = [];
+    // Bo, a member whose role and suspension the page changes, and what it sent for him.
+    const boId = "55555555-5555-4555-8555-555555555555";
+    const boState = { role: "finance", suspended: false };
+    const memberChanges = [];
     // The refusals this section asks for (401 after signing out, 403, 409) are logged by some browsers as failed loads; those,
     // only from here,
     // are taken off the page's problems at the end.
@@ -2199,16 +2203,26 @@ async function child(url, fixtures) {
           json: {
             members: [
               { id: "u1", displayName: "Test", email: "test@example.test", role: "organization-admin", suspended: false },
-              {
-                id: "55555555-5555-4555-8555-555555555555",
-                displayName: "Bo Invented",
-                email: "bo@example.test",
-                role: "finance",
-                suspended: false,
-              },
+              { id: boId, displayName: "Bo Invented", email: "bo@example.test", role: boState.role, suspended: boState.suspended },
             ],
           },
         });
+      }
+      // A role changed, a suspension and its lifting (W7): what the page sends for Bo, and Bo as the portal then lists him.
+      if (path === `/api/organizations/${org}/members/${boId}` && request.method() === "PATCH") {
+        memberChanges.push(`role ${request.postData()}`);
+        boState.role = JSON.parse(request.postData() ?? "{}").role;
+        return route.fulfill({ json: { ok: true } });
+      }
+      if (path === `/api/organizations/${org}/members/${boId}/suspend` && request.method() === "POST") {
+        memberChanges.push("suspend");
+        boState.suspended = true;
+        return route.fulfill({ json: { ok: true } });
+      }
+      if (path === `/api/organizations/${org}/members/${boId}/unsuspend` && request.method() === "POST") {
+        memberChanges.push("unsuspend");
+        boState.suspended = false;
+        return route.fulfill({ json: { ok: true } });
       }
       if (path === `/api/organizations/${org}/invitations` && request.method() === "GET") {
         return route.fulfill({ json: { invitations: pending } });
@@ -2472,6 +2486,81 @@ async function child(url, fixtures) {
         (await page.getByRole("button", { name: "Fjern Bo Invented fra Testorg" }).count()) === 1 &&
         (await page.getByRole("button", { name: "Fjern Test fra Testorg" }).count()) === 0 &&
         (await page.getByText("Test (dig)").count()) === 1,
+    );
+    // A role (W7): the member's menu asks first; declined, nothing is sent and the menu still shows the role he has.
+    const boRole = page.getByRole("combobox", { name: "Rolle for Bo Invented", exact: true });
+    // Radix's select adds <style> elements at run time, which style-src 'self' refuses (8c holds that, exactly): what the browser
+    // refused while the menu was open is kept apart, and checked to be only that.
+    const roleRefusals = [];
+    const pickRole = async (name, answer) => {
+      await page.evaluate(() => {
+        window.__violations.length = 0;
+      });
+      trying.add(page);
+      page.once("dialog", (dialog) => (answer ? dialog.accept() : dialog.dismiss()));
+      await boRole.click();
+      await page.getByRole("option", { name, exact: true }).click();
+      await page.getByRole("listbox").waitFor({ state: "detached" });
+      await page.waitForTimeout(300);
+      roleRefusals.push(...(await page.evaluate(() => window.__violations.splice(0))));
+      trying.delete(page);
+      await settle();
+    };
+    await pickRole("Salg", false);
+    const declinedRole = memberChanges.length === 0 && (await boRole.innerText()).trim() === "Økonomi";
+    await pickRole("Salg", true);
+    const roleSaid = await page
+      .getByText("Bo Invented har nu rollen Salg i Testorg.")
+      .waitFor({ timeout: 10_000 })
+      .then(
+        () => true,
+        () => false,
+      );
+    check(
+      "a member's role: the menu asks first (declined, nothing is sent), then sends the new role and shows it",
+      declinedRole &&
+        roleSaid &&
+        JSON.stringify(memberChanges) === JSON.stringify(['role {"role":"sales"}']) &&
+        (await boRole.innerText()).trim() === "Salg",
+      `declined ${declinedRole}, said ${roleSaid}, sent ${JSON.stringify(memberChanges)}`,
+    );
+    // Suspending asks first, and the row then says so and offers to lift it, which asks nothing.
+    page.once("dialog", (dialog) => dialog.accept());
+    await page.getByRole("button", { name: "Suspendér Bo Invented i Testorg", exact: true }).click();
+    const lift = page.getByRole("button", { name: "Ophæv suspenderingen af Bo Invented i Testorg", exact: true });
+    const suspendedShown = await lift.waitFor({ timeout: 10_000 }).then(
+      () => true,
+      () => false,
+    );
+    const rowSays = suspendedShown
+      ? (await page.locator(".portal-people .member").filter({ hasText: "Bo Invented" }).innerText()).replace(/\s+/g, " ")
+      : "";
+    await lift.click();
+    const liftedSaid = await page
+      .getByText("Bo Invented kan logge ind i Testorg igen.")
+      .waitFor({ timeout: 10_000 })
+      .then(
+        () => true,
+        () => false,
+      );
+    check(
+      "suspending asks first, the row then says suspended and offers to lift it, and lifting it is sent and said",
+      suspendedShown &&
+        rowSays.includes("Salg, suspenderet") &&
+        liftedSaid &&
+        JSON.stringify(memberChanges.slice(1)) === JSON.stringify(["suspend", "unsuspend"]) &&
+        (await page.getByRole("button", { name: "Suspendér Bo Invented i Testorg", exact: true }).count()) === 1,
+      `shown ${suspendedShown}, row ${rowSays}, said ${liftedSaid}, sent ${JSON.stringify(memberChanges)}`,
+    );
+    check(
+      "the only thing the CSP refused while the role menu was open is the select's run-time style elements, as in 8c",
+      roleRefusals.length > 0 && roleRefusals.every((r) => r === "style-src-elem inline"),
+      JSON.stringify(roleRefusals),
+    );
+    check(
+      "and none of it is offered for the administrator themselves",
+      (await page.getByRole("combobox", { name: "Rolle for Test", exact: true }).count()) === 0 &&
+        (await page.getByRole("button", { name: "Suspendér Test i Testorg", exact: true }).count()) === 0,
     );
     await page.getByLabel("E-mailadresse").fill("Ny@Example.Test");
     await page.getByRole("button", { name: "Send invitation", exact: true }).click();
