@@ -699,6 +699,39 @@ describe("headers and months as other versions of the sheet write them", () => {
     expect(read("Bemærkning")).toBe("other");
   });
 
+  it("reads a month header with a note in brackets after it, and keeps the note in its label", () => {
+    const header = (text: string) => readMonthHeader(str(text));
+    expect(header("November 2026 (foreløbig)")).toEqual({
+      kind: "month",
+      index: 10,
+      year: 2026,
+      label: "November 2026 (foreløbig)",
+    });
+    expect(header("maj (prognose)")).toMatchObject({ kind: "month", index: 4, year: null });
+    expect(header("2026-03 (est.)")).toMatchObject({ kind: "month", index: 2, year: 2026 });
+    // A note has a letter in it: a year in brackets is not a note, and is not read as the year either.
+    expect(header("Januar (2026)").kind).toBe("other");
+    expect(header("(foreløbig)").kind).toBe("other");
+    expect(header("Q3 (foreløbig)").kind).toBe("other");
+    expect(header("Bemærkning (intern)").kind).toBe("other");
+    expect(header("Jan (a) (b)").kind).toBe("other");
+  });
+
+  it("takes a provisional month's column as the month it names", () => {
+    const original = parseBudgetark(base());
+    // The second month's column, as the sheet writes it: the case's own text, then a note.
+    const label = `${original.months[1]?.label ?? ""} (foreløbig)`;
+    const p = parseBudgetark(
+      withHeader(base(), (h) => {
+        h[11] = str(label);
+      }),
+    );
+    expect(original.exceptions.filter((e) => e.severity === "error")).toEqual([]);
+    expect(p.months.map((m) => m.month)).toEqual(original.months.map((m) => m.month));
+    expect(p.exceptions.filter((e) => e.severity === "error")).toEqual([]);
+    expect(p.months[1]?.label).toBe(label);
+  });
+
   it("says where it found everything, and which totals add up", () => {
     const p = parseBudgetark(base());
     expect(p.layout.headerRow).toBe(2);
