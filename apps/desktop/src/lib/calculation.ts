@@ -66,7 +66,7 @@ export function newPercent(budgetLines: readonly BudgetLine[]): PercentLine {
 
 // ── Changing it ──────────────────────────────────────────────────────────────────────────────────────────────────────
 
-type GroupPatch = Partial<Pick<CalculationGroup, "name" | "count">>;
+type GroupPatch = Partial<{ name: string; count: string; unit: string; description: string }>;
 type LinePatch = Partial<{ text: string; quantity: string; unit: string; unitCost: string; percent: string; budgetLine: string | null }>;
 
 const mapGroup = (c: Calculation, groupId: string, fn: (g: CalculationGroup) => CalculationGroup): Calculation => ({
@@ -218,7 +218,8 @@ export const paragraphs = (text: string, max: number): string =>
     .slice(0, max);
 
 /** Every text of a calculation trimmed, as it is saved, in the order the store keeps its fields (so two calculations
- * that say the same are the same, whatever order their fields were set in). A description of nothing is none. */
+ * that say the same are the same, whatever order their fields were set in). A description or a unit of nothing is
+ * none. */
 export function tidy(c: Calculation): Calculation {
   return {
     format: c.format,
@@ -229,6 +230,7 @@ export function tidy(c: Calculation): Calculation {
       id: g.id,
       name: g.name.trim(),
       count: g.count,
+      ...(g.unit?.trim() ? { unit: g.unit.trim() } : {}),
       lines: g.lines.map((l) => (l.kind === "item" ? { ...l, text: l.text.trim(), unit: l.unit.trim() } : { ...l, text: l.text.trim() })),
       ...(g.description?.trim() ? { description: g.description.trim() } : {}),
     })),

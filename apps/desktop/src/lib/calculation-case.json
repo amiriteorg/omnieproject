@@ -217,7 +217,8 @@
             },
             {
               "kind": "text",
-              "text": "stk."
+              "text": "stk.",
+              "input": true
             },
             null,
             null,
@@ -398,7 +399,8 @@
             },
             {
               "kind": "text",
-              "text": "stk."
+              "text": "stk.",
+              "input": true
             },
             null,
             null,
