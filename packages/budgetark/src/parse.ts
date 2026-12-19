@@ -206,11 +206,17 @@ type HeaderCell =
   | { readonly kind: "blank" }
   | { readonly kind: "other"; readonly label: string };
 
+// "November 2026 (foreløbig)" is "November 2026": a last note in round brackets with a letter in it and no other
+// bracket, after the space before it. The label is already collapsed, so that space is one " " at most.
+const withoutNote = (label: string): string => /^(.*?) ?\([^()]*\p{Alphabetic}[^()]*\)$/u.exec(label)?.[1] ?? label;
+
 const fullYear = (y: string) => (y.length === 2 ? 2000 + Number(y) : Number(y));
 const inYears = (y: number) => y >= 1990 && y <= 2100;
 
 // A month header: "januar", "januar 2026", "jan. 26", "Jan-26", "2026-01", "01/2026", a date written as text,
-// or a date cell (Excel stores a date as a day number). Anything else is not a month.
+// or a date cell (Excel stores a date as a day number). Anything else is not a month. A note in brackets after the
+// month, with a letter in it ("November 2026 (foreløbig)"), is the sheet's own remark: the month is read without it
+// and the label keeps it. A year in brackets is no note.
 export function readMonthHeader(v: CellValue | undefined, date1904 = false): HeaderCell {
   if (!v) return { kind: "blank" };
   if (v.kind === "number") {
@@ -227,7 +233,8 @@ export function readMonthHeader(v: CellValue | undefined, date1904 = false): Hea
   const label = v.text.replace(/\s+/g, " ").trim();
   if (label === "") return { kind: "blank" };
   if (label.toLowerCase() === "mdr") return { kind: "unlabelled", label };
-  const named = /^([a-zæøå]+)\.?(?:[\s\-/.']+'?(\d{2}|\d{4}))?$/i.exec(label);
+  const head = withoutNote(label);
+  const named = /^([a-zæøå]+)\.?(?:[\s\-/.']+'?(\d{2}|\d{4}))?$/i.exec(head);
   if (named) {
     const index = MONTH_NAMES[(named[1] ?? "").toLowerCase()];
     const year = named[2] ? fullYear(named[2]) : null;
@@ -235,8 +242,8 @@ export function readMonthHeader(v: CellValue | undefined, date1904 = false): Hea
     return { kind: "other", label };
   }
   // 2026-01, 2026/01, 2026-01-31; 01-2026, 1/2026, 01.2026; 31-01-2026, 31.01.2026.
-  const ym = /^(\d{4})[-/.](\d{1,2})(?:[-/.]\d{1,2})?$/.exec(label);
-  const my = /^(?:\d{1,2}[-/.])?(\d{1,2})[-/.](\d{4})$/.exec(label);
+  const ym = /^(\d{4})[-/.](\d{1,2})(?:[-/.]\d{1,2})?$/.exec(head);
+  const my = /^(?:\d{1,2}[-/.])?(\d{1,2})[-/.](\d{4})$/.exec(head);
   const [year, month] = ym ? [Number(ym[1]), Number(ym[2])] : my ? [Number(my[2]), Number(my[1])] : [0, 0];
   if (month >= 1 && month <= 12 && inYears(year)) return { kind: "month", index: month - 1, year, label };
   return { kind: "other", label };
