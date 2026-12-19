@@ -59,6 +59,7 @@
       "name": "@omnie/portal",
       "version": "0.0.0",
       "dependencies": {
+        "@omnie/finance": "workspace:*",
         "@simplewebauthn/server": "14.2.0",
       },
       "devDependencies": {

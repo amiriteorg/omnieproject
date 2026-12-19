@@ -5,6 +5,7 @@
   "type": "module",
   "description": "Omnie Project's web portal (ADR-0009 W3): a Cloudflare Worker that serves the built web app and owns sign-in. Runs locally with Wrangler and D1 in local mode; not deployed.",
   "dependencies": {
+    "@omnie/finance": "workspace:*",
     "@simplewebauthn/server": "14.2.0"
   },
   "devDependencies": {
