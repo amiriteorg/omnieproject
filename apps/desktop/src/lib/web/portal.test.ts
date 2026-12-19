@@ -7,10 +7,12 @@ import {
   follower,
   invite,
   members,
+  passkeys,
   pendingInvitations,
   portalSession,
   recover,
   removeMember,
+  removePasskey,
   removeToken,
   resendInvitation,
   saveToken,
@@ -476,5 +478,47 @@ describe("the person's own account", () => {
       const p = portal((url) => (url === "/api/passkeys/options" ? json({ options: OPTIONS }) : json({ error }, 400)));
       await expect(addPasskey(p.fetch, async () => ({}))).rejects.toBe("passkey-failed");
     }
+  });
+});
+
+describe("the person's passkeys", () => {
+  const key = { id: "Y3JlZC0x_-", createdAt: "2026-12-12T10:00:00.000Z", lastUsedAt: null, synced: true };
+
+  it("lists them from GET /api/passkeys, leaving out anything that isn't one", async () => {
+    const used = { ...key, id: "Y3JlZC0y", lastUsedAt: "2026-12-18T08:00:00.000Z", synced: false };
+    const p = portal(() =>
+      json({
+        passkeys: [
+          key,
+          used,
+          { ...key, id: "../x" },
+          { ...key, createdAt: "soon" },
+          { ...key, synced: "yes" },
+          { ...key, lastUsedAt: 1 },
+          null,
+        ],
+      }),
+    );
+    expect(await passkeys(p.fetch)).toEqual([key, used]);
+    expect(p.asked[0]?.url).toBe("/api/passkeys");
+    expect(p.asked[0]?.init).toMatchObject({ credentials: "same-origin", cache: "no-store", redirect: "error" });
+    expect(await passkeys(portal(() => json({})).fetch)).toEqual([]);
+    await expect(passkeys(portal(() => json({ error: "unauthorized" }, 401)).fetch)).rejects.toBe("signed-out");
+  });
+
+  it("removes one by DELETE, and says each refusal in words", async () => {
+    const d = portal(() => json({ ok: true }));
+    await removePasskey(key.id, d.fetch);
+    expect(d.asked.map((a) => [a.url, a.init.method])).toEqual([[`/api/passkeys/${key.id}`, "DELETE"]]);
+    for (const [status, body, code] of [
+      [404, { error: "not_found" }, "passkey-gone"],
+      [409, { error: "last_passkey" }, "last-passkey"],
+      [403, { error: "reauthentication_required" }, "reauthentication-required"],
+      [401, { error: "unauthorized" }, "signed-out"],
+    ] as const) {
+      await expect(removePasskey(key.id, portal(() => json(body, status)).fetch)).rejects.toBe(code);
+    }
+    await expect(removePasskey("../x", d.fetch)).rejects.toBe("invalid-request");
+    expect(d.asked).toHaveLength(1);
   });
 });

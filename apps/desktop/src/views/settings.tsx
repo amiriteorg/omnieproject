@@ -341,7 +341,7 @@ export function SettingsView({
                 </Row>
               ) : null}
               {/* The web build served by the portal: who is signed in, and signing out (W3b); otherwise nothing. */}
-              {capabilities.browserStorage ? <PortalAccount t={t} /> : null}
+              {capabilities.browserStorage ? <PortalAccount t={t} lang={lang} /> : null}
             </div>
           </SettingsSection>
 

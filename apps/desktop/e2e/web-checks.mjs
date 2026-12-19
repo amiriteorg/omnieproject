@@ -2103,6 +2103,12 @@ async function child(url, fixtures) {
       signedOut: 0,
       passkeyAsks: 0,
       everywhere: 0,
+      // The person's passkeys (invented IDs), and which were removed.
+      passkeys: [
+        { id: "cGFzc2tleS1vbmU", createdAt: "2026-12-01T10:00:00.000Z", lastUsedAt: "2026-12-18T08:00:00.000Z", synced: true },
+        { id: "cGFzc2tleS10d28", createdAt: "2026-12-10T10:00:00.000Z", lastUsedAt: null, synced: false },
+      ],
+      removedPasskeys: [],
     };
     // A recovery waiting for this organization's consent (W3c), and the decisions the page sends.
     const recoveryId = "44444444-4444-4444-8444-444444444444";
@@ -2146,6 +2152,13 @@ async function child(url, fixtures) {
       if (path === "/api/passkeys/options" && request.method() === "POST") {
         portal.passkeyAsks += 1;
         return route.fulfill({ status: 403, json: { error: "reauthentication_required" } });
+      }
+      if (path === "/api/passkeys" && request.method() === "GET") return route.fulfill({ json: { passkeys: portal.passkeys } });
+      if (path.startsWith("/api/passkeys/") && request.method() === "DELETE") {
+        const id = path.slice("/api/passkeys/".length);
+        portal.removedPasskeys.push(id);
+        portal.passkeys = portal.passkeys.filter((p) => p.id !== id);
+        return route.fulfill({ json: { ok: true } });
       }
       if (path === "/api/session/signout-everywhere") {
         portal.everywhere += 1;
@@ -2526,6 +2539,61 @@ async function child(url, fixtures) {
         portal.passkeyAsks === 1 &&
         (await page.locator(".portal-account").getByRole("button", { name: "Log ind igen", exact: true }).count()) === 1,
       `said ${passkeyRefused}, asks ${portal.passkeyAsks}`,
+    );
+    // The person's passkeys: listed with when each was made and used, and whether it syncs. Removing one asks first; declined,
+    // nothing is sent; accepted, that one goes, and the last one left can't be removed.
+    const passkeyRows = page.locator(".portal-account .passkey");
+    const listedKeys = await passkeyRows
+      .nth(1)
+      .waitFor({ timeout: 10_000 })
+      .then(
+        () => true,
+        () => false,
+      );
+    const rowsText = listedKeys ? (await passkeyRows.allInnerTexts()).map((r) => r.replace(/\s+/g, " ")) : [];
+    check(
+      "Generelt lists the person's passkeys: made, last used or not yet, and whether each syncs",
+      rowsText.length === 2 &&
+        /Adgangsnøgle 1/.test(rowsText[0]) &&
+        /oprettet 1\. dec\. 2026/.test(rowsText[0]) &&
+        /senest brugt 18\. dec\. 2026/.test(rowsText[0]) &&
+        /synkroniseres mellem dine enheder/.test(rowsText[0]) &&
+        /ikke brugt til at logge ind endnu/.test(rowsText[1]) &&
+        /på én enhed eller sikkerhedsnøgle/.test(rowsText[1]),
+      JSON.stringify(rowsText),
+    );
+    const removeSecond = page.getByRole("button", { name: "Fjern adgangsnøgle 2, oprettet 10. dec. 2026", exact: true });
+    page.once("dialog", (dialog) => dialog.dismiss());
+    await removeSecond.click();
+    await settle();
+    const declinedKept = portal.removedPasskeys.length === 0 && (await passkeyRows.count()) === 2;
+    page.once("dialog", (dialog) => dialog.accept());
+    await removeSecond.click();
+    const removedSaid = await page
+      .getByText("Adgangsnøglen er fjernet, og du er logget ud alle andre steder end her.")
+      .waitFor({ timeout: 10_000 })
+      .then(
+        () => true,
+        () => false,
+      );
+    check(
+      "removing a passkey asks first (declined, nothing is sent), then removes that one and says the other sessions ended",
+      declinedKept && removedSaid && JSON.stringify(portal.removedPasskeys) === JSON.stringify(["cGFzc2tleS10d28"]),
+      `declined kept ${declinedKept}, said ${removedSaid}, removed ${JSON.stringify(portal.removedPasskeys)}`,
+    );
+    // The list is read again after the answer is said: what is checked is the list once the removed row has gone.
+    await passkeyRows
+      .nth(1)
+      .waitFor({ state: "detached", timeout: 10_000 })
+      .catch(() => undefined);
+    check(
+      "the only passkey left has no Fjern, and the page says why",
+      (await passkeyRows.count()) === 1 &&
+        (await page
+          .locator(".portal-account")
+          .getByRole("button", { name: /^Fjern adgangsnøgle/ })
+          .count()) === 0 &&
+        (await page.getByText("Det er din eneste adgangsnøgle, så den kan ikke fjernes.", { exact: false }).count()) === 1,
     );
     // Log ud på alle enheder asks first; declined, nothing is sent and the person stays.
     page.once("dialog", (dialog) => dialog.dismiss());
