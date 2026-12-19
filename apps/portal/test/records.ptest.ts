@@ -294,3 +294,83 @@ describe("what a write must be", () => {
     expect((await sales.client.get("/api/session")).status).toBe(200);
   });
 });
+
+/** A budget in module 3's format (@omnie/finance): made from `basis`, with one budget line. */
+function budgetBody(basis: { kind: string; id: string; version: number }, revenue = "35216", cost = "22010", reason = "") {
+  return {
+    format: 1,
+    currency: "DKK",
+    stage: basis.kind === "calculation" ? "original" : "revision",
+    basis,
+    revenue,
+    lines: [{ number: "1", name: "Stål", cost }],
+    reason,
+  };
+}
+
+describe("a project's budget (module 3)", () => {
+  async function sold() {
+    const t = await team();
+    const manager = await world.join(t.admin, t.orgId, "pm@alpha.test", "project-manager", "Pia Projekt");
+    const calc = await created(t.sales);
+    expect((await t.finance.client.post(`/api/records/calculation/${calc.id}/approve`, { version: 1, note: "Solgt" })).status).toBe(200);
+    return { ...t, manager, calc: { kind: "calculation", id: calc.id, version: 1 } };
+  }
+  const make = (person: Person, body: unknown, project: string | null = "017") =>
+    person.client.post("/api/records/budget", { title: "Testvej 1, budget", project, body });
+
+  it("is made from the sold calculation by who runs the project, kept with the figures the server worked out", async () => {
+    const { manager, sales, calc } = await sold();
+    expect((await make(sales, budgetBody(calc))).status).toBe(403);
+    const r = await make(manager, { ...budgetBody(calc), figures: { cost: "1", ratio: "99" } });
+    expect(r.status).toBe(201);
+    const got = await sales.client.get(`/api/records/budget/${r.json.record.id}`);
+    expect(got.json.body.figures).toEqual({ engine: "omnie-budget-1", cost: "22010", margin: "13206", ratio: "37.5" });
+  });
+
+  it("belongs to a project, and is made only from that project's approved calculation", async () => {
+    const { manager, sales, calc } = await sold();
+    expect(await make(manager, budgetBody(calc), null)).toMatchObject({ status: 400, json: { error: "bad_project" } });
+    const draft = await created(sales);
+    const refused = async (body: unknown, project = "017") => (await make(manager, body, project)).json;
+    expect(await refused(budgetBody({ kind: "calculation", id: draft.id, version: 1 }))).toEqual({
+      error: "bad_basis",
+      problem: "basis-not-approved",
+    });
+    expect((await refused(budgetBody(calc), "018")).problem).toBe("basis-other-project");
+    expect((await refused(budgetBody({ ...calc, version: 2 }))).problem).toBe("basis-not-approved");
+    expect((await refused(budgetBody({ ...calc, id: "0b9e41aa-0000-4000-8000-000000000009" }))).problem).toBe("basis-missing");
+    expect((await refused({ ...budgetBody(calc), revenue: "-1" })).error).toBe("bad_record");
+    expect((await manager.client.get("/api/records/budget?project=017")).json.records).toHaveLength(0);
+  });
+
+  it("approved, it is revised by a new budget that names it and says why; the chain can't fork", async () => {
+    const { manager, finance, calc } = await sold();
+    const first = (await make(manager, budgetBody(calc))).json.record;
+    expect((await manager.client.post(`/api/records/budget/${first.id}/approve`, { version: 1, note: "Overdraget" })).status).toBe(403);
+    expect((await finance.client.post(`/api/records/budget/${first.id}/approve`, { version: 1, note: "Overdraget" })).status).toBe(200);
+    // The project has its budget: another original is refused, a revision is how it changes.
+    expect((await make(manager, budgetBody(calc))).json.problem).toBe("budget-exists");
+    const basis = { kind: "budget", id: first.id, version: 1 };
+    expect((await make(manager, budgetBody(basis, "40000", "25000"))).json.error).toBe("bad_record");
+    const a = (await make(manager, budgetBody(basis, "40000", "25000", "Tillæg 1"))).json.record;
+    const b = (await make(manager, budgetBody(basis, "36000", "23000", "Tillæg 2"))).json.record;
+    expect(a.version).toBe(1);
+    // Two revisions of the same budget: the first approved is the project's budget, the other is refused as it is
+    // approved, and saved again, never a fork.
+    expect((await finance.client.post(`/api/records/budget/${a.id}/approve`, { version: 1, note: "Tillæg 1 godkendt" })).status).toBe(200);
+    const late = await finance.client.post(`/api/records/budget/${b.id}/approve`, { version: 1, note: "Tillæg 2" });
+    expect(late).toMatchObject({ status: 409, json: { error: "bad_basis", problem: "basis-not-newest" } });
+    const resave = await manager.client.request(`/api/records/budget/${b.id}`, {
+      method: "PUT",
+      json: { title: "Testvej 1, budget", project: "017", version: 1, body: budgetBody(basis, "36000", "23000", "Tillæg 2") },
+    });
+    expect(resave.json.problem).toBe("basis-not-newest");
+    const onTop = budgetBody({ kind: "budget", id: a.id, version: 1 }, "44000", "27000", "Tillæg 2, oven på 1");
+    expect((await make(manager, onTop)).status).toBe(201);
+    // An approved one is answered as approved, not checked again.
+    expect((await finance.client.post(`/api/records/budget/${a.id}/approve`, { version: 1, note: "Igen" })).json.error).toBe(
+      "record_approved",
+    );
+  });
+});
