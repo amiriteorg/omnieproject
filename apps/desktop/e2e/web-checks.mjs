@@ -270,7 +270,11 @@ async function child(url, fixtures) {
         left.has(askedBy.get(r))
       )
         return;
-      problems.push(`${label} request: ${r.url()} ${r.failure()?.errorText}`);
+      // Where it happened, so a failure seen only on CI can be placed: which of the page's documents asked, whether these
+      // checks were leaving it, and the check just before.
+      const asked = askedBy.get(r);
+      const where = `document ${asked ?? "?"}${left.has(asked) ? " (being left)" : ""}, ${r.resourceType()}, after "${results.at(-1)?.slice(6, 90) ?? "the start"}"`;
+      problems.push(`${label} request: ${r.url()} ${r.failure()?.errorText} [${where}]`);
     });
     pg.on("console", (m) => {
       const text = m.text();
