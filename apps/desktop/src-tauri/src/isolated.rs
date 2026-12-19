@@ -28,11 +28,14 @@ use std::time::{Duration, Instant};
 use omnie_core::overview::Plan;
 use serde::{Deserialize, Serialize};
 
-use crate::plans::read_one;
+use crate::plans::{read_one, view_one};
 use omnie_files::plan::FileCode;
+use omnie_files::view::WorkbookView;
 
 /// The argument that puts the app in reading mode.
 pub(crate) const READ_FLAG: &str = "--omnie-read-budgetark";
+/// The same, for the sheet view: `--omnie-view-workbook <path> <sheet index, or ->`, one sheet of any workbook.
+pub(crate) const VIEW_FLAG: &str = "--omnie-view-workbook";
 /// How long one file may take. Reading a real Budgetark takes well under a second.
 pub(crate) const TIME_LIMIT: Duration = Duration::from_secs(20);
 /// The most a reading process may allocate. A real Budgetark takes a few MB.
@@ -48,6 +51,14 @@ enum Answer {
     Problem(FileCode),
 }
 
+/// What the reading process answers for the sheet view.
+#[derive(Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+enum ViewAnswer {
+    View(Box<WorkbookView>),
+    Problem(FileCode),
+}
+
 /// In reading mode: reads the file named after [`READ_FLAG`], answers on stdout and returns the exit
 /// code. `None` when the app wasn't started in reading mode.
 pub(crate) fn run_from_args() -> Option<i32> {
@@ -57,11 +68,38 @@ pub(crate) fn run_from_args() -> Option<i32> {
     if flag == TEST_ALLOCATE_FLAG {
         return Some(test_allocate(args.next()));
     }
-    if flag != READ_FLAG {
+    if flag != READ_FLAG && flag != VIEW_FLAG {
         return None;
     }
     if crate::ALLOCATOR.set_limit(MEMORY_LIMIT).is_err() {
         return Some(1);
+    }
+    if flag == VIEW_FLAG {
+        let (Some(path), Some(sheet), None) = (args.next(), args.next(), args.next()) else {
+            return Some(2);
+        };
+        let sheet = match sheet.to_str() {
+            Some("-") => None,
+            Some(index) => match index.parse::<usize>() {
+                Ok(index) => Some(index),
+                Err(_) => return Some(2),
+            },
+            None => return Some(2),
+        };
+        let path = Path::new(&path);
+        let file = path.file_name().and_then(|n| n.to_str()).unwrap_or_default().to_owned();
+        let size = std::fs::metadata(path).map(|m| m.len()).unwrap_or(u64::MAX);
+        let answer = match view_one(path, &file, size, sheet) {
+            Ok(view) => ViewAnswer::View(Box::new(view)),
+            Err(code) => ViewAnswer::Problem(code),
+        };
+        return match serde_json::to_string(&answer) {
+            Ok(json) => {
+                print_answer(&json);
+                Some(0)
+            }
+            Err(_) => Some(1),
+        };
     }
     let (Some(path), None) = (args.next(), args.next()) else {
         return Some(2);
@@ -185,6 +223,26 @@ pub(crate) fn read_isolated(exe: &Path, path: &Path) -> Result<Plan, FileCode> {
         Ok(out) => match serde_json::from_slice::<Answer>(&out) {
             Ok(Answer::Plan(plan)) => Ok(*plan),
             Ok(Answer::Problem(code)) => Err(code),
+            Err(_) => Err(FileCode::Unreadable),
+        },
+        Err(ChildFailure::TimedOut) => Err(FileCode::TookTooLong),
+        Err(ChildFailure::OutOfMemory) => Err(FileCode::TooLarge),
+        Err(ChildFailure::NotStarted) => Err(FileCode::ReaderNotStarted),
+        Err(ChildFailure::Failed) => Err(FileCode::Unreadable),
+    }
+}
+
+/// One sheet of a workbook, for the sheet view, through a copy of `exe` in reading mode: the same limits as a Budgetark.
+pub(crate) fn view_isolated(exe: &Path, path: &Path, sheet: Option<usize>) -> Result<WorkbookView, FileCode> {
+    let mut command = Command::new(exe);
+    command
+        .arg(VIEW_FLAG)
+        .arg(path)
+        .arg(sheet.map_or_else(|| "-".to_owned(), |s| s.to_string()));
+    match run_child(command, TIME_LIMIT) {
+        Ok(out) => match serde_json::from_slice::<ViewAnswer>(&out) {
+            Ok(ViewAnswer::View(view)) => Ok(*view),
+            Ok(ViewAnswer::Problem(code)) => Err(code),
             Err(_) => Err(FileCode::Unreadable),
         },
         Err(ChildFailure::TimedOut) => Err(FileCode::TookTooLong),

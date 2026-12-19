@@ -248,6 +248,37 @@ fn log_problem(what: &str, code: &str) {
 
 /// Pairs a Budgetark project with an e-conomic project, by hand. `replaces` names the project that holds
 /// it now, if the person chose to move it.
+/// The sheet view: one sheet of a spreadsheet in the Budgetark folder, a Budgetark or not, by its file name as the list
+/// shows it, read in its own reading process as every file is. `sheet` is its place in the workbook's list of sheets, or
+/// none for the first that isn't hidden. Only a file directly in the folder opens (`plans::listed_file`). An error is the
+/// file's code, as the list says it (`not-in-folder` for a name that isn't one of the folder's spreadsheets).
+#[tauri::command]
+pub(crate) async fn view_workbook(
+    state: State<'_, AppState>,
+    file: String,
+    sheet: Option<usize>,
+) -> Result<omnie_files::view::WorkbookView, String> {
+    let folder = state
+        .settings
+        .lock()
+        .await
+        .budget_folder
+        .clone()
+        .ok_or_else(|| "no-folder".to_owned())?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let path = crate::plans::listed_file(&folder, &file).ok_or_else(|| "not-in-folder".to_owned())?;
+        let exe = std::env::current_exe().map_err(|_| "reader-not-started".to_owned())?;
+        crate::isolated::view_isolated(&exe, &path, sheet).map_err(|code| {
+            serde_json::to_value(code)
+                .ok()
+                .and_then(|v| v.as_str().map(str::to_owned))
+                .unwrap_or_else(|| "unreadable".to_owned())
+        })
+    })
+    .await
+    .map_err(|_| "unreadable".to_owned())?
+}
+
 #[tauri::command]
 pub(crate) async fn pair(
     state: State<'_, AppState>,

@@ -11,6 +11,7 @@ use std::time::SystemTime;
 use omnie_core::overview::{Plan, small_number};
 use omnie_files::limits;
 use omnie_files::plan::{FileCode, plan_from_bytes};
+use omnie_files::view::{WorkbookView, view_from_bytes};
 use serde::Serialize;
 
 use crate::record_file::read_bytes;
@@ -66,6 +67,33 @@ pub(crate) fn read_one(path: &Path, file: &str, size: u64) -> Result<Plan, FileC
         Ok(None) | Err(_) => return Err(FileCode::Unreadable),
     };
     plan_from_bytes(bytes, file, size)
+}
+
+/// One sheet of a workbook in this process, for the sheet view. Only the reading process ([`crate::isolated`]) and tests
+/// call it; the pure part is [`view_from_bytes`], which the web build calls too.
+pub(crate) fn view_one(path: &Path, file: &str, size: u64, sheet: Option<usize>) -> Result<WorkbookView, FileCode> {
+    if size > limits::FILE_BYTES {
+        return Err(FileCode::TooLarge);
+    }
+    let bytes = match read_bytes(path, limits::FILE_BYTES) {
+        Ok(Some(bytes)) => bytes,
+        Err(e) if e.kind() == std::io::ErrorKind::FileTooLarge => return Err(FileCode::TooLarge),
+        Ok(None) | Err(_) => return Err(FileCode::Unreadable),
+    };
+    view_from_bytes(bytes, file, size, sheet)
+}
+
+/// The path of a spreadsheet directly in `folder`, by its name as the list shows it: a plain file name of a spreadsheet the
+/// folder is read for, and a regular file there. `None` for anything else (a path, `..`, a hidden or lock file, another
+/// kind of file, one that isn't there), so the sheet view opens nothing outside the folder.
+pub(crate) fn listed_file(folder: &Path, name: &str) -> Option<PathBuf> {
+    let plain = !name.is_empty() && name != "." && name != ".." && !name.contains(['/', '\\', '\0']);
+    if !plain || !is_budget_file(name) {
+        return None;
+    }
+    let path = folder.join(name);
+    let meta = fs::symlink_metadata(&path).ok()?;
+    meta.file_type().is_file().then_some(path)
 }
 
 fn is_budget_file(name: &str) -> bool {
@@ -416,6 +444,43 @@ mod tests {
         ] {
             assert!(!is_budget_file(no), "{no}");
         }
+    }
+
+    /// The sheet view opens a spreadsheet directly in the folder by its listed name, and nothing else.
+    #[test]
+    fn the_sheet_view_opens_only_a_spreadsheet_directly_in_the_folder() {
+        let dir = std::env::temp_dir().join(format!("omnie-plans-listed-{}", std::process::id()));
+        let inner = dir.join("inner");
+        fs::create_dir_all(&inner).unwrap();
+        fs::write(dir.join("001 - Havnegade.xlsx"), b"x").unwrap();
+        fs::write(inner.join("deep.xlsx"), b"x").unwrap();
+        fs::write(dir.join("notes.txt"), b"x").unwrap();
+        fs::write(dir.join("~$001.xlsx"), b"x").unwrap();
+        fs::create_dir_all(dir.join("folder.xlsx")).unwrap();
+        assert_eq!(
+            listed_file(&dir, "001 - Havnegade.xlsx"),
+            Some(dir.join("001 - Havnegade.xlsx"))
+        );
+        for no in [
+            "inner/deep.xlsx",
+            "../x.xlsx",
+            "..",
+            ".",
+            "",
+            "notes.txt",
+            "~$001.xlsx",
+            "missing.xlsx",
+            "folder.xlsx",
+            "a\\b.xlsx",
+        ] {
+            assert_eq!(listed_file(&dir, no), None, "{no}");
+        }
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink(inner.join("deep.xlsx"), dir.join("link.xlsx")).unwrap();
+            assert_eq!(listed_file(&dir, "link.xlsx"), None);
+        }
+        fs::remove_dir_all(&dir).unwrap();
     }
 
     /// The review of #63: a Budgetark swapped for a FIFO after the folder was listed is refused at once as unreadable,

@@ -18,7 +18,7 @@ use crate::budgetark::{
     BudgetarkProject, ColumnRole, ExceptionCode, FoundBudgetark, GroupKey, Line, ParseOptions, Severity, find_budgetark,
 };
 use crate::template::{Companions, find_companions};
-use crate::{ReadError, limits, open};
+use crate::{ReadError, Workbook, limits, open};
 
 /// Why a file in the folder isn't used, as a code the webview translates.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -992,20 +992,26 @@ fn cut(value: &str, max: usize) -> String {
     cut
 }
 
-/// Reads one Budgetark from a workbook's bytes, in this process. `size` is the file's size as the caller knows it,
-/// checked against [`limits::FILE_BYTES`] before anything is read.
-pub fn plan_from_bytes(bytes: Vec<u8>, file: &str, size: u64) -> Result<Plan, FileCode> {
+/// Opens a workbook from its bytes, as the reader's codes say a file can't be: more than [`limits::FILE_BYTES`] is
+/// `too-large` before anything is read. Shared by [`plan_from_bytes`] and the sheet view (`crate::view`).
+pub(crate) fn open_file(bytes: Vec<u8>, file: &str, size: u64) -> Result<Workbook, FileCode> {
     if size > limits::FILE_BYTES {
         return Err(FileCode::TooLarge);
     }
-    let mut workbook = open(bytes, file).map_err(|e| match e {
+    open(bytes, file).map_err(|e| match e {
         ReadError::TooLarge(_) | ReadError::SheetTooLarge(_) => FileCode::TooLarge,
         // Not reached from the folder: it takes spreadsheets only (EXTENSIONS), and `open` reads only .csv, .tsv
         // and .txt as delimited text. Were it reached, the file wouldn't be a spreadsheet the app reads.
         ReadError::Unsupported | ReadError::NeedsDelimiter(_) => FileCode::Unsupported,
         ReadError::Encrypted => FileCode::Encrypted,
         ReadError::Corrupt(_) | ReadError::NoSuchSheet(_) => FileCode::Unreadable,
-    })?;
+    })
+}
+
+/// Reads one Budgetark from a workbook's bytes, in this process. `size` is the file's size as the caller knows it,
+/// checked against [`limits::FILE_BYTES`] before anything is read.
+pub fn plan_from_bytes(bytes: Vec<u8>, file: &str, size: u64) -> Result<Plan, FileCode> {
+    let mut workbook = open_file(bytes, file, size)?;
     let stem = Path::new(file).file_stem().and_then(|s| s.to_str()).unwrap_or(file);
     let options = ParseOptions {
         start_year: None,

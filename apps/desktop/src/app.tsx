@@ -504,7 +504,7 @@ export function App() {
                   updater={updater}
                 />
               ) : view.kind === "sources" ? (
-                <SourcesView t={t} loaded={loaded} toSettings={(section) => go("settings", section)} />
+                <SourcesView t={t} lang={lang} loaded={loaded} toSettings={(section) => go("settings", section)} />
               ) : view.kind === "project" && project && loaded.data ? (
                 <ProjectView
                   // A page per project: going to another one (Gå til, a re-read) starts it afresh, its question and

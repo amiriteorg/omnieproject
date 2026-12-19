@@ -1730,3 +1730,62 @@ fn two_sheets_with_one_name_are_refused() {
     let file = xlsx_parts(&sheets("Ark", "ark"), &rels, "", "");
     assert_eq!(open(file, "x.xlsx").unwrap().sheets().len(), 2);
 }
+
+#[test]
+fn the_sheet_view_shows_formulas_beside_the_values_shared_ones_written_out_for_each_cell() {
+    let cells = r#"<row r="1"><c r="A1"><v>2</v></c><c r="B1"><f t="shared" ref="B1:B3" si="0">A1*2</f><v>4</v></c><c r="C1" t="str"><f>"Sum: "&amp;SUM(B1:B3)</f><v>Sum: 12</v></c></row><row r="2"><c r="A2"><v>1</v></c><c r="B2"><f t="shared" si="0"/><v>2</v></c></row><row r="3"><c r="A3"><v>3</v></c><c r="B3"><f t="shared" si="0"/><v>6</v></c></row>"#;
+    let file = xlsx(
+        &[XlsxSheet {
+            name: "Ark1",
+            state: None,
+            xml: worksheet(cells),
+        }],
+        &[],
+        false,
+        false,
+    );
+    let size = u64::try_from(file.len()).unwrap();
+    let view = omnie_files::view::view_from_bytes(file, "Formler.xlsx", size, None).unwrap();
+    let shown = view.sheet.unwrap();
+    assert_eq!(
+        shown.rows[0][1],
+        Some(omnie_files::view::ViewCell::Number { n: "4".into() })
+    );
+    assert_eq!(
+        shown.formulas,
+        vec![
+            (0, 1, "A1*2".to_owned()),
+            (0, 2, r#""Sum: "&SUM(B1:B3)"#.to_owned()),
+            (1, 1, "A2*2".to_owned()),
+            (2, 1, "A3*2".to_owned()),
+        ]
+    );
+    assert!(!shown.formulas_left_out);
+
+    // Only the part that can be shown is read, and no more text than asked for is kept.
+    let mut book = open(
+        xlsx(
+            &[XlsxSheet {
+                name: "Ark1",
+                state: None,
+                xml: worksheet(cells),
+            }],
+            &[],
+            false,
+            false,
+        ),
+        "Formler.xlsx",
+    )
+    .unwrap();
+    let first_row = book.formulas(0, 1, 2, 1000).unwrap();
+    assert_eq!(first_row.cells, vec![(0, 1, "A1*2".to_owned())]);
+    let little = book.formulas(0, 10, 10, 6).unwrap();
+    assert_eq!((little.cells.len(), little.left_out), (1, true));
+}
+
+#[test]
+fn a_delimited_file_has_no_formulas() {
+    let view = omnie_files::view::view_from_bytes(b"=SUM(A1)\n".to_vec(), "x.csv", 9, None).unwrap();
+    let shown = view.sheet.unwrap();
+    assert!(shown.formulas.is_empty() && !shown.formulas_left_out);
+}

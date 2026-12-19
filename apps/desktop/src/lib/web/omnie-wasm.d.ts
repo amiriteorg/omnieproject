@@ -8,6 +8,8 @@ declare module "#omnie-wasm" {
   export function discard(): void;
   export function read_budgetark(bytes: Uint8Array, file: string): string;
   export function portfolio(plansJson: string): string;
+  /** The sheet view: `{"ok": <WorkbookView>}` or `{"error": "<code>"}`; `sheet` negative for the first shown sheet. */
+  export function view_workbook(bytes: Uint8Array, file: string, sheet: number): string;
   export function budget_edits(file: string | undefined): string;
   export function budget_edit_set(file: string | undefined, change: string, now: bigint): string;
   export function budget_edit_remove(file: string | undefined, change: string): string;

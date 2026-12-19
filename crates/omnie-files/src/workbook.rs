@@ -54,7 +54,7 @@ use std::io::Cursor;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
 use calamine::{Data, DataRef, Ods, Reader, SheetType, SheetVisible, Xls, Xlsb, Xlsx};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::cell::{Cell, Sheet, SheetBuilder, SheetInfo};
 use crate::error::{Limit, ReadError, limits};
@@ -69,7 +69,7 @@ pub trait SheetReader {
 }
 
 /// The kind of file a workbook was read from.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Format {
     /// Excel 2007 and later (`.xlsx`, and `.xlsm`, whose macros are never run).
@@ -404,6 +404,100 @@ impl Workbook {
     pub fn date1904(&self) -> bool {
         self.date1904
     }
+
+    /// The formulas of one sheet's top-left `rows` × `columns` cells, for reading on screen: `(row, column, text)`, the
+    /// text as the workbook keeps it, without the leading `=`. Only formulas are read, never run. At most `keep` bytes
+    /// of text are kept; the second value says the rest were left out.
+    ///
+    /// An `.xlsx` is streamed, its shared formulas written out for each cell, and the walk stops at the first row past
+    /// `rows`. An `.xls` or `.ods` has its formulas in memory already (calamine decodes them when it opens one). In an
+    /// `.xlsb` a shared or array formula's cells are left out: writing them out needs the whole sheet's at once. A
+    /// delimited or JSON file has none.
+    pub fn formulas(&mut self, index: usize, rows: usize, columns: usize, keep: usize) -> Result<Formulas, ReadError> {
+        let info = self.sheets.get(index).ok_or(ReadError::NoSuchSheet(index))?.clone();
+        let mut kept = Formulas::default();
+        let mut bytes = 0_usize;
+        // Whether to go on: false once `keep` is reached.
+        let mut add = |row: usize, col: usize, text: String, kept: &mut Formulas| -> bool {
+            if text.is_empty() || row >= rows || col >= columns {
+                return true;
+            }
+            bytes = bytes.saturating_add(text.len());
+            if bytes > keep {
+                kept.left_out = true;
+                return false;
+            }
+            kept.cells.push((row, col, text));
+            true
+        };
+        let at = |n: u32| usize::try_from(n).unwrap_or(usize::MAX);
+        match &mut self.source {
+            Source::Xlsx(xlsx) => guarded(|| {
+                let mut cells = xlsx.worksheet_cells_reader(&info.name).map_err(corrupt)?;
+                while let Some(cell) = cells.next_formula().map_err(corrupt)? {
+                    let (row, col) = cell.get_position();
+                    if at(row) >= rows {
+                        break;
+                    }
+                    if !add(at(row), at(col), cell.get_value().clone(), &mut kept) {
+                        break;
+                    }
+                }
+                Ok(())
+            })?,
+            Source::Xlsb(xlsb) => guarded(|| {
+                let mut cells = xlsb.worksheet_cells_reader(&info.name).map_err(corrupt)?;
+                while let Some(cell) = cells.next_formula().map_err(corrupt)? {
+                    let (row, col) = cell.get_position();
+                    if !add(at(row), at(col), cell.get_value().clone(), &mut kept) {
+                        break;
+                    }
+                }
+                Ok(())
+            })?,
+            Source::Xls(xls) => guarded(|| {
+                range_formulas(
+                    &xls.worksheet_formula(&info.name).map_err(corrupt)?,
+                    &mut add,
+                    &mut kept,
+                )
+            })?,
+            Source::Ods(ods) => guarded(|| {
+                range_formulas(
+                    &ods.worksheet_formula(&info.name).map_err(corrupt)?,
+                    &mut add,
+                    &mut kept,
+                )
+            })?,
+            Source::Single(_) => {}
+        }
+        Ok(kept)
+    }
+}
+
+/// A sheet's formulas, as [`Workbook::formulas`] reads them.
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub struct Formulas {
+    /// `(row, column, text)`, zero-based, in row order.
+    pub cells: Vec<(usize, usize, String)>,
+    /// More formulas were there than were kept.
+    pub left_out: bool,
+}
+
+fn range_formulas(
+    range: &calamine::Range<String>,
+    add: &mut impl FnMut(usize, usize, String, &mut Formulas) -> bool,
+    kept: &mut Formulas,
+) -> Result<(), ReadError> {
+    let (row0, col0) = range.start().unwrap_or((0, 0));
+    for (r, c, text) in range.used_cells() {
+        let row = usize::try_from(row0).unwrap_or(usize::MAX).saturating_add(r);
+        let col = usize::try_from(col0).unwrap_or(usize::MAX).saturating_add(c);
+        if !add(row, col, text.clone(), kept) {
+            break;
+        }
+    }
+    Ok(())
 }
 
 impl SheetReader for Workbook {

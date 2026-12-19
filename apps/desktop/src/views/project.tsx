@@ -28,6 +28,7 @@ import { OfferPanel } from "./offer.tsx";
 import { PaymentPlanPanel } from "./payment-plan.tsx";
 import type { Phasing } from "./phase.tsx";
 import { PhasePanel } from "./phase-panel.tsx";
+import { OpenSheets } from "./sheet-viewer.tsx";
 import { FIX_HEADING, FixPanel } from "./to-fix.tsx";
 import { ToSign } from "./to-sign.tsx";
 
@@ -474,9 +475,14 @@ export function ProjectView({
             <Panel as="article" className="grid content-start gap-1.5 px-5 py-4">
               <h3 className="m-0 font-semibold text-[14px] text-ink">{t.project.budgetark}</h3>
               {row.plan ? (
-                <p className="m-0 text-ink-2">
-                  {t.project.file}: <span className="font-mono text-[12.5px] text-ink">{row.plan.file}</span>
-                </p>
+                <>
+                  <p className="m-0 text-ink-2">
+                    {t.project.file}: <span className="font-mono text-[12.5px] text-ink">{row.plan.file}</span>
+                  </p>
+                  <div className="mt-1.5">
+                    <OpenSheets t={t} lang={lang} file={row.plan.file} label={t.sheet.openWorkbook} />
+                  </div>
+                </>
               ) : (
                 <p className="m-0 text-ink-3">{t.project.noBudgetark}</p>
               )}

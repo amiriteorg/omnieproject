@@ -3,7 +3,7 @@
 // So when a call into the instance throws, it is discarded, never called again, and the next call instantiates a new one;
 // the file that caused it is answered as `unreadable`.
 
-import type { FileCode, Plan } from "../ipc.ts";
+import type { FileCode, Plan, WorkbookView } from "../ipc.ts";
 
 /** What the worker calls in the module: the exports of crates/omnie-wasm. */
 export interface Glue {
@@ -36,6 +36,11 @@ export interface RecordsGlue {
  * as JSON, or a thrown string, the code the desktop answers with. A thrown string is an answer, not a trap. */
 export interface ExportGlue {
   write_workbook(bookJson: string): Uint8Array;
+}
+
+/** What the worker calls for the sheet view (crates/omnie-wasm `view_workbook`): `sheet` negative for the first shown. */
+export interface ViewGlue {
+  view_workbook(bytes: Uint8Array, file: string, sheet: number): string;
 }
 
 /** The codes `write_workbook` answers with, as the desktop's `save_workbook` does. */
@@ -141,6 +146,20 @@ export class WasmReader<G extends Glue = Glue> {
     if ("code" in answer) throw WORKBOOK_CODES.includes(answer.code) ? answer.code : "unexpected";
     if (!(answer.bytes instanceof Uint8Array)) throw "export-not-saved";
     return answer.bytes;
+  }
+
+  /**
+   * A workbook's sheets and one sheet's values, for the sheet view. Rejects with the file's code, as the desktop's
+   * `view_workbook` does; a trap drops the instance and rejects with "unreadable", for that file alone.
+   */
+  async view(this: WasmReader<G & ViewGlue>, bytes: Uint8Array, file: string, sheet: number | null): Promise<WorkbookView> {
+    const index = sheet === null ? -1 : sheet;
+    const called = await this.#call((glue) => JSON.parse(glue.view_workbook(bytes, file, index)) as unknown);
+    if (!("value" in called)) throw "unreadable";
+    const answer = called.value as { ok?: WorkbookView; error?: unknown };
+    if (typeof answer?.error === "string") throw answer.error;
+    if (typeof answer?.ok !== "object" || answer.ok === null || !Array.isArray(answer.ok.sheets)) throw "unreadable";
+    return answer.ok;
   }
 
   /** A call that answers text (the e-conomic calls, W5b). A trap rejects with "unexpected": the instance is dropped and

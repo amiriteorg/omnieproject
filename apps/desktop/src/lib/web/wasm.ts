@@ -3,10 +3,10 @@
 // that trapped.
 
 import type { EconomicGlue } from "./economic.ts";
-import type { ExportGlue, Glue, RecordsGlue } from "./reader.ts";
+import type { ExportGlue, Glue, RecordsGlue, ViewGlue } from "./reader.ts";
 
-/** What the module exports: the reader's functions, the person's own records' and the export's workbook writer. */
-export type Exports = Glue & RecordsGlue & ExportGlue & EconomicGlue;
+/** What the module exports: the reader's functions, the person's own records', the export's workbook writer and the sheet view. */
+export type Exports = Glue & RecordsGlue & ExportGlue & ViewGlue & EconomicGlue;
 
 let started = false;
 
