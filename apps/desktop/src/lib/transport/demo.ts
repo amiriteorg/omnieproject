@@ -209,7 +209,7 @@ let next = 0;
 
 /** An answer from the web build's worker: only its `write_workbook` and `view_workbook_bytes`, which read and keep nothing
  * of anyone's. */
-function fromWorker<T>(command: "write_workbook" | "view_workbook_bytes", args: InvokeArgs): Promise<T> {
+function fromWorker<T>(command: "write_workbook" | "write_document" | "view_workbook_bytes", args: InvokeArgs): Promise<T> {
   worker ??= new Worker(new URL("../web/worker.ts", import.meta.url), { type: "module" });
   const made = worker;
   next += 1;
@@ -229,22 +229,27 @@ function fromWorker<T>(command: "write_workbook" | "view_workbook_bytes", args: 
 }
 const writeWorkbook = (book: unknown): Promise<Uint8Array> => fromWorker("write_workbook", { book });
 
-async function saveExport(command: "save_export" | "save_workbook", args: InvokeArgs): Promise<Saved> {
+type SaveCommand = "save_export" | "save_workbook" | "save_document";
+const SAVE_KINDS = { save_export: "csv", save_workbook: "xlsx", save_document: "pdf" } as const;
+const isSave = (command: string): command is SaveCommand => Object.hasOwn(SAVE_KINDS, command);
+
+async function saveExport(command: SaveCommand, args: InvokeArgs): Promise<Saved> {
   const { csvBytes, saveBytes, validName } = await import("../web/save.ts");
-  const kind = command === "save_export" ? "csv" : "xlsx";
+  const kind = SAVE_KINDS[command];
   const name = args.name;
   if (typeof name !== "string" || !validName(name, kind)) return Promise.reject("invalid-request");
   if (kind === "csv") {
     if (typeof args.content !== "string") return Promise.reject("invalid-request");
     return saveBytes(name, kind, csvBytes(args.content));
   }
+  if (kind === "pdf") return saveBytes(name, kind, await fromWorker<Uint8Array>("write_document", { document: args.document }));
   return saveBytes(name, kind, await writeWorkbook(args.book));
 }
 
 /** Answers a command as the backend would, a moment later, or rejects with a code. Answers are copies: the page never
  * holds the demo's own state. */
 export function invoke<T>(command: string, args: InvokeArgs = {}): Promise<T> {
-  if (command === "save_export" || command === "save_workbook") return saveExport(command, args) as Promise<T>;
+  if (isSave(command)) return saveExport(command, args) as Promise<T>;
   // A file the person picked to import: read in the worker, as the web build reads it.
   if (command === "view_workbook_bytes") return fromWorker<T>(command, args);
   return new Promise<T>((resolve, reject) => {

@@ -112,19 +112,25 @@ async function allowFolder(): Promise<Permission> {
   }
 }
 
+type SaveCommand = "save_export" | "save_workbook" | "save_document";
+const SAVE_KINDS = { save_export: "csv", save_workbook: "xlsx", save_document: "pdf" } as const;
+const isSave = (command: string): command is SaveCommand => Object.hasOwn(SAVE_KINDS, command);
+
 /** Saves an export as the desktop's `save_export` and `save_workbook` do (web/save.ts, loaded only when one is saved): the
- * name checked first, a workbook written by the worker, then the browser's save dialog or a download. */
-async function saveExport(command: "save_export" | "save_workbook", args: InvokeArgs = {}): Promise<Saved> {
+ * name checked first, a workbook or a PDF written by the worker, then the browser's save dialog or a download. */
+async function saveExport(command: SaveCommand, args: InvokeArgs = {}): Promise<Saved> {
   const { csvBytes, saveBytes, validName } = await import("../web/save.ts");
-  const kind = command === "save_export" ? "csv" : "xlsx";
+  const kind = SAVE_KINDS[command];
   const name = args.name;
   if (typeof name !== "string" || !validName(name, kind)) return Promise.reject("invalid-request");
   let bytes: Uint8Array;
   if (kind === "csv") {
     if (typeof args.content !== "string") return Promise.reject("invalid-request");
     bytes = csvBytes(args.content);
-  } else {
+  } else if (kind === "xlsx") {
     bytes = await send<Uint8Array>("write_workbook", { book: args.book });
+  } else {
+    bytes = await send<Uint8Array>("write_document", { document: args.document });
   }
   return saveBytes(name, kind, bytes);
 }
@@ -133,7 +139,7 @@ async function saveExport(command: "save_export" | "save_workbook", args: Invoke
 export function invoke<T>(command: string, args?: InvokeArgs): Promise<T> {
   if (command === "choose_budget_folder") return chooseFolder() as Promise<T>;
   if (command === "allow_budget_folder") return allowFolder() as Promise<T>;
-  if (command === "save_export" || command === "save_workbook") return saveExport(command, args) as Promise<T>;
+  if (isSave(command)) return saveExport(command, args) as Promise<T>;
   return send<T>(command, args);
 }
 

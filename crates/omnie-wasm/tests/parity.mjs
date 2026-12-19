@@ -33,6 +33,7 @@ let {
   read_budgetark: readBudgetark,
   portfolio,
   write_workbook: writeWorkbook,
+  write_document: writeDocument,
   live,
   connections_to_read: connectionsToRead,
   apply_by_number: applyByNumber,
@@ -94,6 +95,7 @@ for (const { id, kind, file } of manifest) {
       read_budgetark: readBudgetark,
       portfolio,
       write_workbook: writeWorkbook,
+      write_document: writeDocument,
       live,
       connections_to_read: connectionsToRead,
       apply_by_number: applyByNumber,
@@ -141,6 +143,7 @@ for (const { id, kind, file } of manifest) {
       read_budgetark: readBudgetark,
       portfolio,
       write_workbook: writeWorkbook,
+      write_document: writeDocument,
       live,
       connections_to_read: connectionsToRead,
       apply_by_number: applyByNumber,
@@ -271,6 +274,7 @@ let bookCodes = 0;
           read_budgetark: readBudgetark,
           portfolio,
           write_workbook: writeWorkbook,
+          write_document: writeDocument,
           live,
           connections_to_read: connectionsToRead,
           apply_by_number: applyByNumber,
@@ -292,6 +296,50 @@ let bookCodes = 0;
     }
   }
   if (bookBytes < 3 || bookCodes < 5) failures.push(`books: too few cases (${bookBytes} byte-identical, ${bookCodes} codes)`);
+}
+// The PDF export (module 2): each document through the wasm build's `write_document` must give the bytes the native
+// writer gave, or throw the same code as a string.
+let documentBytes = 0;
+let documentCodes = 0;
+{
+  const documents = JSON.parse(readFileSync(join(fixturesDir, "documents.json"), "utf8"));
+  for (const { id, name, expected } of documents) {
+    const json = readFileSync(join(fixturesDir, `document${id}.json`), "utf8");
+    let got;
+    try {
+      got = { bytes: writeDocument(json) };
+    } catch (e) {
+      if (typeof e !== "string") {
+        traps += 1;
+        failures.push(`document case ${id} "${name}": wasm trapped (${e?.constructor?.name}: ${e?.message})`);
+        ({
+          read_budgetark: readBudgetark,
+          portfolio,
+          write_workbook: writeWorkbook,
+          write_document: writeDocument,
+          live,
+          connections_to_read: connectionsToRead,
+          apply_by_number: applyByNumber,
+          economic_project: economicProject,
+        } = instantiate());
+        continue;
+      }
+      got = { code: e };
+    }
+    if (expected.bytes) {
+      const want = readFileSync(join(fixturesDir, `document${id}.pdf`));
+      if (!got.bytes) failures.push(`document case ${id} "${name}": wasm threw ${got.code}; native wrote ${want.length} bytes`);
+      else if (Buffer.compare(Buffer.from(got.bytes), want) !== 0)
+        failures.push(`document case ${id} "${name}": native and wasm bytes differ (${want.length} vs ${got.bytes.length})`);
+      else documentBytes += 1;
+    } else if (got.code !== expected.error) {
+      failures.push(`document case ${id} "${name}": native code ${expected.error}; wasm ${got.code ?? `${got.bytes.length} bytes`}`);
+    } else {
+      documentCodes += 1;
+    }
+  }
+  if (documentBytes < 3 || documentCodes < 5)
+    failures.push(`documents: too few cases (${documentBytes} byte-identical, ${documentCodes} codes)`);
 }
 // e-conomic in the web build (W5b): each live input and connections answer through the wasm build must answer what the
 // native code answered, the same JSON.
@@ -318,6 +366,7 @@ let liveChecked = 0;
         read_budgetark: readBudgetark,
         portfolio,
         write_workbook: writeWorkbook,
+        write_document: writeDocument,
         live,
         connections_to_read: connectionsToRead,
         apply_by_number: applyByNumber,
@@ -340,7 +389,7 @@ if (unread.length > 0) failures.push(`no workbook read in: ${unread.join(", ")} 
 if (numberCount === 0) failures.push("no JSON numbers were found to check: the number scan is broken");
 for (const f of failures) console.error(`FAIL ${f}`);
 console.log(
-  `${manifest.length} cases ${JSON.stringify(counts)}; ${okAnswers} answered ok; ${localChecked} local-record cases; ${bookBytes} workbooks byte-identical, ${bookCodes} workbook codes equal; ${liveChecked} live answers equal; ${traps} wasm traps; ` +
+  `${manifest.length} cases ${JSON.stringify(counts)}; ${okAnswers} answered ok; ${localChecked} local-record cases; ${bookBytes} workbooks byte-identical, ${bookCodes} workbook codes equal; ${documentBytes} PDFs byte-identical, ${documentCodes} PDF codes equal; ${liveChecked} live answers equal; ${traps} wasm traps; ` +
     `${numberCount} JSON numbers checked (all exact integers unless failed above); ${failures.length} failures`,
 );
 process.exit(failures.length === 0 ? 0 : 1);

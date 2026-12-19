@@ -26,6 +26,8 @@ declare module "#omnie-wasm" {
   export function closes_key_create(file: string | undefined, offered: string): string;
   /** The `.xlsx` file's bytes for a `Book` as JSON; throws a string, the desktop's code, where it can't be written. */
   export function write_workbook(bookJson: string): Uint8Array;
+  /** The `.pdf` file's bytes for a `Document` as JSON; throws a string, the code, where it can't be written. */
+  export function write_document(documentJson: string): Uint8Array;
   /** e-conomic in the web build (W5b, crates/omnie-wasm live.rs): each takes and answers JSON. */
   export function connections_to_read(answerJson: string): string;
   export function live(inputJson: string): string;

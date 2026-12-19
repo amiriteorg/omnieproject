@@ -1,5 +1,5 @@
 import { type Channel, capabilities, invoke, onExternalChange } from "#transport";
-import type { Book } from "./export.ts";
+import type { Book, PdfDocument } from "./export.ts";
 import type { Phase, Phases } from "./phases.ts";
 
 // What the Rust side answers (apps/desktop/src-tauri/src/commands.rs, crates/omnie-core/src/overview.rs).
@@ -818,6 +818,9 @@ export const api = {
   // cancelled. The webview only suggests a plain file name; the path stays on the Rust side.
   saveExport: (name: string, content: string) => invoke<Saved>("save_export", { name, content }),
   saveWorkbook: (name: string, book: Book) => invoke<Saved>("save_workbook", { name, book }),
+  /** A PDF (an offer, module 2), written by the same Rust writer in the web build's worker. The desktop app has no
+   * command for it yet: it has no calculations to make an offer from. */
+  saveDocument: (name: string, document: PdfDocument) => invoke<Saved>("save_document", { name, document }),
   crew: () => invoke<CrewPlan>("crew"),
   /** Saves the whole plan; answers with it as saved. */
   crewSave: (plan: CrewPlan) => invoke<CrewPlan>("crew_save", { plan, base: plan.revision ?? null }),

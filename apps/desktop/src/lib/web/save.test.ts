@@ -55,6 +55,8 @@ describe("validName: the desktop's rule for a suggested name", () => {
       expect(validName(bad, "xlsx"), JSON.stringify(bad)).toBe(false);
     }
     expect(validName("a.xlsx", "csv")).toBe(false);
+    for (const good of ["tilbud-7F3A2C1D-2-2026-12-19.pdf", "Tilbud.PDF"]) expect(validName(good, "pdf"), good).toBe(true);
+    for (const bad of ["a.xlsx", "a.pdf.csv", "../a.pdf", "PRN.pdf", ".pdf"]) expect(validName(bad, "pdf"), bad).toBe(false);
   });
 
   it("reads a device's name in ASCII upper case only, as the desktop does", () => {

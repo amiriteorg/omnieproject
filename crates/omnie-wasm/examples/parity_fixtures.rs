@@ -12,6 +12,8 @@
 mod book_cases;
 #[path = "../tests/common/mod.rs"]
 mod common;
+#[path = "../tests/common/document_cases.rs"]
+mod document_cases;
 #[path = "../tests/common/live_cases.rs"]
 mod live_cases;
 #[path = "../tests/common/local_cases.rs"]
@@ -99,6 +101,21 @@ fn main() -> Result<(), Box<dyn Error>> {
         books.push(json!({ "id": i, "name": case.name, "expected": expected }));
     }
     fs::write(dir.join("books.json"), serde_json::to_string(&books)?)?;
+    // The PDF export (module 2): each document's JSON, and the bytes (or the code) the native writer gives for it.
+    let mut documents = Vec::new();
+    for (i, case) in document_cases::cases().iter().enumerate() {
+        fs::write(dir.join(format!("document{i}.json")), &case.json)?;
+        let expected = match (&case.want, omnie_wasm::write_document_bytes(&case.json)) {
+            (document_cases::Want::Bytes, Ok(bytes)) => {
+                fs::write(dir.join(format!("document{i}.pdf")), bytes)?;
+                json!({ "bytes": true })
+            }
+            (document_cases::Want::Code(want), Err(code)) if *want == code => json!({ "error": code }),
+            _ => return Err(format!("document case {} did not answer as expected natively", case.name).into()),
+        };
+        documents.push(json!({ "id": i, "name": case.name, "expected": expected }));
+    }
+    fs::write(dir.join("documents.json"), serde_json::to_string(&documents)?)?;
     // e-conomic in the web build (W5b): each live input and connections answer, and what the native code answers.
     let mut live = Vec::new();
     for (i, (name, input)) in live_cases::live().into_iter().enumerate() {

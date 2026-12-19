@@ -39,6 +39,10 @@ describe("saving an export in the web build", () => {
     for (const name of ["../a.xlsx", "a.csv", "a.xls"]) {
       await expect(invoke("save_workbook", { name, book: { sheets: [] } }), name).rejects.toBe("invalid-request");
     }
+    // An offer's PDF (module 2) by the same rule, with its own ending.
+    for (const name of ["../tilbud.pdf", "tilbud.xlsx", "tilbud.pdf.exe", "CON.pdf", ".pdf"]) {
+      await expect(invoke("save_document", { name, document: { blocks: [] } }), name).rejects.toBe("invalid-request");
+    }
     await expect(invoke("save_export", { content: "a" })).rejects.toBe("invalid-request");
     expect(workers).toBe(0);
     expect(dialogs).toBe(0);

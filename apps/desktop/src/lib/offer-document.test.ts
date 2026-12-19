@@ -1,0 +1,248 @@
+import { type Calculation, calculate, type PriceRule } from "@omnie/finance";
+import { desktopUi } from "@omnie/localization";
+import { describe, expect, it } from "vitest";
+import type { DocumentBlock, PdfDocument } from "./export.ts";
+import offerCase from "./offer-case.json";
+import { addDays, defaultOffer, type OfferSource, offerDocument, offerFlaws, offerNumber, unprintable } from "./offer-document.ts";
+
+// Invented figures and names only: two types and the shared costs, priced at a DG of 22 %, to the hundred.
+const c = desktopUi("da").calculation.offer;
+const NBSP = " ";
+
+function calc(pricing: PriceRule = { rule: "margin", percent: "22", roundTo: "100" }): Calculation {
+  return {
+    format: 1,
+    currency: "DKK",
+    pricing,
+    budgetLines: [{ number: "1", name: "Montage" }],
+    groups: [
+      {
+        id: "a",
+        name: "Type A, hængealtan",
+        count: "12",
+        description: "Galvaniseret stål og glasværn.",
+        lines: [
+          { id: "a1", kind: "item", text: "Stålkonsol", quantity: "2", unit: "stk", unitCost: "450.5", budgetLine: "1" },
+          { id: "a2", kind: "item", text: "Montage", quantity: "3.5", unit: "time", unitCost: "520", budgetLine: "1" },
+          { id: "a3", kind: "percent", text: "Tillæg", percent: "5", budgetLine: "1" },
+        ],
+      },
+      {
+        id: "b",
+        name: "Type B",
+        count: "0",
+        lines: [{ id: "b1", kind: "item", text: "Konsol", quantity: "1", unit: "stk", unitCost: "800", budgetLine: "1" }],
+      },
+      {
+        id: "s",
+        name: "Byggeplads",
+        count: "1",
+        lines: [
+          { id: "s1", kind: "item", text: "Glasværn", quantity: "4.2", unit: "m", unitCost: "1180.25", budgetLine: "1" },
+          { id: "s2", kind: "item", text: "Kørsel", quantity: "1", unit: "stk", unitCost: "950", budgetLine: "1" },
+        ],
+      },
+    ],
+  };
+}
+
+const source = (
+  x: Calculation = calc(),
+  saved: OfferSource["saved"] = { id: "7f3a2c1d-0000-4000-8000-000000000001", version: 2 },
+): OfferSource => ({
+  title: "Altaner, Testvej 12",
+  calculation: x,
+  figures: calculate(x),
+  sender: "Eksempel Altaner ApS",
+  to: ["Andelsboligforeningen Testgården", "Testvej 12", "8000 Aarhus C"],
+  saved,
+  today: "2026-12-19",
+});
+
+function made(s: OfferSource = source()): { document: PdfDocument; name: string } {
+  const offer = offerDocument(c, "da", s);
+  if (!offer.ok) throw new Error(offer.reason);
+  return offer;
+}
+const block = <K extends DocumentBlock["kind"]>(d: PdfDocument, kind: K) =>
+  d.blocks.find((b): b is Extract<DocumentBlock, { kind: K }> => b.kind === kind);
+
+describe("an offer from a calculation (module 2)", () => {
+  it("says what each type is, how many, and its price, with the totals and VAT", () => {
+    const { document, name } = made();
+    // Type A's unit cost is 2 × 450.5 + 3.5 × 520 and 5 %: 2,857.05; at a DG of 22 % that is 3,662.88, to the hundred
+    // 3,700. The site's is 5,907.05: 7,573.14, so 7,600. Type B is counted 0 and left out.
+    expect(block(document, "table")?.rows).toEqual([
+      { cells: ["Type A, hængealtan", "12", "3.700,00", "44.400,00"], note: "Galvaniseret stål og glasværn." },
+      { cells: ["Byggeplads", "1", "7.600,00", "7.600,00"] },
+    ]);
+    expect(block(document, "totals")?.rows).toEqual([
+      { label: "I alt ekskl. moms", amount: `52.000,00${NBSP}kr.` },
+      { label: `Moms 25${NBSP}%`, amount: `13.000,00${NBSP}kr.` },
+      { label: "I alt inkl. moms", amount: `65.000,00${NBSP}kr.`, strong: true },
+    ]);
+    expect(block(document, "addressed")).toEqual({
+      kind: "addressed",
+      to: ["Andelsboligforeningen Testgården", "Testvej 12", "8000 Aarhus C"],
+      facts: [
+        { label: "Dato", value: "19. december 2026" },
+        { label: "Gyldigt til", value: "18. januar 2027" },
+        { label: "Tilbud nr.", value: "7F3A2C1D-2" },
+      ],
+    });
+    expect(block(document, "title")?.text).toBe("Tilbud: Altaner, Testvej 12");
+    expect(document.title).toBe("Tilbud: Altaner, Testvej 12");
+    expect(document.mark).toBeUndefined();
+    expect(document.footer).toEqual({ text: "Tilbud 7F3A2C1D-2", page: "Side {page} af {pages}" });
+    expect(block(document, "sign")?.lines).toEqual(["Dato og underskrift, kunden", "Dato og underskrift, Eksempel Altaner ApS"]);
+    // The number and the date name the file: never the title, which may hold a customer's name or address.
+    expect(name).toBe("tilbud-7F3A2C1D-2-2026-12-19.pdf");
+  });
+
+  it("never says a cost, the margin or the DG: they stay in the company", () => {
+    const x = calc();
+    const f = calculate(x);
+    const said = JSON.stringify(made().document);
+    const da = (d: { toFixed(): string }) =>
+      new Intl.NumberFormat("da-DK", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Number(d.toFixed()));
+    // Every number the document says, whole: "7.600,00" is one, and holds no "800".
+    const numbers = said.match(/\d[\d.,]*\d|\d/g) ?? [];
+    const secrets = [
+      f.cost,
+      ...f.groups.flatMap((g) => [g.unitCost, g.cost]),
+      ...[f.margin, f.ratio].flatMap((m) => (m.known ? [m.value] : [])),
+    ];
+    for (const secret of secrets.filter((d) => !d.isZero())) {
+      expect(numbers, secret.toFixed()).not.toContain(da(secret));
+      expect(numbers, secret.toFixed()).not.toContain(secret.toFixed());
+    }
+    for (const line of x.groups.flatMap((g) => g.lines)) expect(said).not.toContain(line.text);
+  });
+
+  it("a draft has no number and says so across every page", () => {
+    const { document, name } = made(source(calc(), null));
+    expect(document.mark).toBe("UDKAST");
+    expect(block(document, "addressed")?.facts.map((f) => f.label)).toEqual(["Dato", "Gyldigt til"]);
+    expect(document.footer.text).toBe("Tilbud, udkast");
+    expect(name).toBe("tilbud-2026-12-19.pdf");
+  });
+
+  it("is in the offer's own words where it has them", () => {
+    const x: Calculation = {
+      ...calc(),
+      offer: {
+        title: "Nye altaner",
+        intro: "Kære bestyrelse.\nHer er vores tilbud.",
+        validDays: 14,
+        vatPercent: "12.5",
+        payment: "Netto 8 dage.",
+        terms: "Givet efter AB 18.",
+      },
+    };
+    const { document } = made(source(x));
+    expect(document.title).toBe("Tilbud: Nye altaner");
+    expect(block(document, "addressed")?.facts[1]).toEqual({ label: "Gyldigt til", value: "2. januar 2027" });
+    expect(block(document, "totals")?.rows[1]).toEqual({ label: `Moms 12,5${NBSP}%`, amount: `6.500,00${NBSP}kr.` });
+    expect(document.blocks.map((b) => (b.kind === "heading" || b.kind === "text" ? `${b.kind}: ${b.text}` : b.kind))).toEqual([
+      "addressed",
+      "title",
+      "text: Kære bestyrelse.\nHer er vores tilbud.",
+      "table",
+      "totals",
+      "heading: Betaling",
+      "text: Netto 8 dage.",
+      "heading: Forbehold og vilkår",
+      "text: Givet efter AB 18.",
+      "sign",
+    ]);
+    // Without payment or terms, no heading stands empty.
+    const plain = made().document.blocks.map((b) => b.kind);
+    expect(plain).toEqual(["addressed", "title", "text", "table", "totals", "sign"]);
+    expect(block(made().document, "text")?.text).toBe(defaultOffer(c).intro);
+  });
+
+  it("can't be made with nothing to offer, or a type without a price", () => {
+    const none = calc();
+    expect(offerDocument(c, "da", source({ ...none, groups: none.groups.map((g) => ({ ...g, count: "0" })) }))).toEqual({
+      ok: false,
+      reason: "no-lines",
+    });
+    // A fixed price over a cost of 0 has no unit prices.
+    const free = calc({ rule: "fixed", amount: "1000", roundTo: "1" });
+    const zero = { ...free, groups: free.groups.map((g) => ({ ...g, lines: [] })) };
+    expect(offerDocument(c, "da", source(zero))).toEqual({ ok: false, reason: "no-price" });
+  });
+
+  it("numbers and dates as the offer says them", () => {
+    expect(offerNumber({ id: "0b9e-41", version: 12 })).toBe("0B9E41-12");
+    expect(addDays("2026-12-19", 30)).toBe("2027-01-18");
+    expect(addDays("2028-02-28", 1)).toBe("2028-02-29");
+  });
+
+  it("is the document Rust writes in its own tests (crates/omnie-wasm tests/export.rs)", () => {
+    expect(made().document).toEqual(offerCase);
+  });
+
+  it("is in English too", () => {
+    const en = desktopUi("en").calculation.offer;
+    const offer = offerDocument(en, "en", source());
+    if (!offer.ok) throw new Error(offer.reason);
+    expect(offer.document.lang).toBe("en");
+    expect(block(offer.document, "totals")?.rows.map((r) => r.label)).toEqual(["Total excl. VAT", "VAT 25%", "Total incl. VAT"]);
+    expect(offer.name).toBe("offer-7F3A2C1D-2-2026-12-19.pdf");
+  });
+});
+
+describe("what to look at before an offer is sent", () => {
+  const codes = (s: OfferSource) => offerFlaws(c, s).map((f) => f.code);
+
+  it("nothing, for a saved offer to someone with every type named and priced", () => {
+    expect(offerFlaws(c, source())).toEqual([{ code: "left-out", level: "note", names: ["Type B"] }]);
+  });
+
+  it("stops where there is nothing to offer, or a type without a price", () => {
+    const x = calc();
+    expect(codes(source({ ...x, groups: x.groups.map((g) => ({ ...g, count: "0" })) }))).toEqual(expect.arrayContaining(["no-lines"]));
+    const free = calc({ rule: "fixed", amount: "1000", roundTo: "1" });
+    expect(codes(source({ ...free, groups: free.groups.map((g) => ({ ...g, lines: [] })) }))).toContain("no-price");
+    expect(offerFlaws(c, source()).filter((f) => f.level === "stop")).toEqual([]);
+  });
+
+  it("finds a type offered for nothing, one without a name, and two with the same", () => {
+    const x = calc();
+    const [a, , site] = x.groups;
+    if (!a || !site) throw new Error("fixture missing");
+    const groups = [
+      { ...a, name: "  " },
+      { ...site, id: "s2", name: "Byggeplads", lines: [] },
+      site,
+      { ...site, id: "s3", name: "byggeplads " },
+    ];
+    expect(offerFlaws(c, source({ ...x, groups }))).toEqual([
+      { code: "unnamed", level: "check", group: "a" },
+      { code: "zero-price", level: "check", group: "s2" },
+      { code: "same-name", level: "check", group: "s", name: "Byggeplads" },
+      { code: "same-name", level: "check", group: "s3", name: "byggeplads" },
+    ]);
+  });
+
+  it("finds an offer to nobody, a draft, and letters the PDF can't show", () => {
+    const x: Calculation = { ...calc(), offer: { ...defaultOffer(c), intro: "Til Łukasz og Dvořák 👍" } };
+    expect(offerFlaws(c, { ...source(x, null), to: ["", " "] })).toEqual([
+      { code: "no-recipient", level: "check" },
+      { code: "unprintable", level: "check", letters: "Ł ř 👍" },
+      { code: "left-out", level: "note", names: ["Type B"] },
+      { code: "draft", level: "note" },
+    ]);
+  });
+
+  it("says which letters the PDF shows as they are: Danish, Western European, the signs of WinAnsi", () => {
+    expect(unprintable("Æblegrød på 25 m² – 1.000 € “citat” • ½\nny linje")).toEqual([]);
+    expect(unprintable("č č ł 日\t")).toEqual(["č", "ł", "日", "\t"]);
+    // As the PDF writes them (pdf_write's tests): an accent typed apart is put with its letter, and what shows as
+    // nothing is left out, so neither is a flaw; an accent with no letter to go with is.
+    expect(unprintable("e\u0301")).toEqual([]);
+    expect(unprintable("a\u200bb\u00adc\ufeff\u200ed\u2028")).toEqual([]);
+    expect(unprintable("q\u0301")).toEqual(["\u0301"]);
+  });
+});

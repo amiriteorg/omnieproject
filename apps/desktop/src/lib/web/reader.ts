@@ -36,6 +36,8 @@ export interface RecordsGlue {
  * as JSON, or a thrown string, the code the desktop answers with. A thrown string is an answer, not a trap. */
 export interface ExportGlue {
   write_workbook(bookJson: string): Uint8Array;
+  /** A PDF's bytes for a `Document` as JSON (crates/omnie-wasm `write_document`), or a thrown code. */
+  write_document(documentJson: string): Uint8Array;
 }
 
 /** What the worker calls for the sheet view (crates/omnie-wasm `view_workbook`): `sheet` negative for the first shown. */
@@ -133,9 +135,18 @@ export class WasmReader<G extends Glue = Glue> {
    * the instance goes on; any other throw is a trap, which drops the instance and rejects with "export-not-saved".
    */
   async workbook(this: WasmReader<G & ExportGlue>, bookJson: string): Promise<Uint8Array> {
+    return this.#export((glue) => glue.write_workbook(bookJson));
+  }
+
+  /** An offer's PDF (module 2): its bytes, or a rejection with a code, as `workbook`. */
+  async pdf(this: WasmReader<G & ExportGlue>, documentJson: string): Promise<Uint8Array> {
+    return this.#export((glue) => glue.write_document(documentJson));
+  }
+
+  async #export(this: WasmReader<G & ExportGlue>, write: (glue: G & ExportGlue) => Uint8Array): Promise<Uint8Array> {
     const called = await this.#call((glue) => {
       try {
-        return { bytes: glue.write_workbook(bookJson) };
+        return { bytes: write(glue) };
       } catch (error) {
         if (typeof error === "string") return { code: error };
         throw error;

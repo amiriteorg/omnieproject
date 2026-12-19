@@ -6,6 +6,26 @@ repository on GitHub starts its own numbering.
 
 ## Unreleased
 
+- **Tilbud as a PDF, the engine (module 2, first part):** nothing on the page yet; the next part puts it there.
+  - **The offer a calculation makes:** each type counted more than 0, with its description, count, unit price and
+    amount; the totals excluding VAT, the VAT and the total including it, to the øre; the offer's opening, payment
+    terms and terms and reservations; lines to sign on. It says the calculation's prices and never its costs, DB or
+    DG: a test fails if any of them shows up. A calculation not saved, or with changes not saved, is a draft: it has
+    no offer number and says "UDKAST" across every page. The file is named by the offer's number and the date, never
+    by a title that might hold a customer's name or address.
+  - **The offer's words are kept with the calculation:** the title, the opening, how many days it holds (30 to start
+    with), the VAT (25 %), payment and terms, and a description per type. They are read as strictly as the figures,
+    and a calculation without them reads as before. Going to Excel and back keeps them: the workbook doesn't hold
+    them, so they are taken from the calculation it was exported from.
+  - **Checks itself before it is sent:** it stops where nothing is counted or a type has no price, and names what to
+    look at: a type offered for 0, a type without a name, two types with the same name, nobody to send it to, letters
+    the PDF can't show, the types counted 0 that are left out, and a draft.
+  - **The PDF writer** (Rust, in the browser's worker as in the desktop): A4 pages in Helvetica, which every reader has,
+    so no font is embedded; Danish and Western European letters as they are, others without their accent or as "?".
+    Text wraps by the fonts' own widths, amounts sit flush right, a long table repeats its head on each page and a
+    row taller than a page runs on. Nothing in the file runs or fetches anything: no link, script, form or attachment.
+    The same offer gives the same bytes, natively and in the browser (checked byte for byte).
+
 - **Kalkulationer to Excel and back (module 1, third part):**
   - **Eksportér til Excel** saves the calculation as it shows, saved or not, as a workbook that works like the page. The
     yellow cells are the inputs: counts, quantities, unit costs, surcharges, the DG or factor, and the rounding. Every
