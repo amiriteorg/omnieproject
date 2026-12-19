@@ -97,6 +97,16 @@ describe("the portal's records, from the page", () => {
     expect(await records.create("calculation", DRAFT)).toEqual({ ok: false, failure: { code: "bad-record", problems } });
   });
 
+  it("a budget on the wrong basis says which rule it broke; a rule the page doesn't know is unexpected", async () => {
+    const wrong = portal(() => json({ error: "bad_basis", problem: "budget-exists" }, 409));
+    expect(await wrong.records.create("budget", DRAFT)).toEqual({
+      ok: false,
+      failure: { code: "bad-basis", problem: "budget-exists" },
+    });
+    const unknown = portal(() => json({ error: "bad_basis", problem: "moon-phase" }, 409));
+    expect(await unknown.records.create("budget", DRAFT)).toEqual({ ok: false, failure: { code: "unexpected" } });
+  });
+
   it("each other answer in a word", async () => {
     const cases: [Response, string][] = [
       [json({ error: "unauthorized" }, 401), "signed-out"],

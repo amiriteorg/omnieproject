@@ -2027,6 +2027,16 @@ const EN = {
       approved: "It has been approved in between, so it can't be changed.",
     },
   },
+  // A project's budget and its revisions (module 3).
+  budgets: {
+    basis: {
+      "basis-missing": "What the budget is made from doesn't exist.",
+      "basis-not-approved": "A budget is made only from an approved calculation or an approved budget, at the version approved.",
+      "basis-other-project": "What the budget is made from belongs to another project.",
+      "budget-exists": "The project already has an approved budget. Revise that one instead.",
+      "basis-not-newest": "The project's budget was revised in the meantime. Make the revision from the newest approved budget.",
+    },
+  },
   liveProblem: {
     "not-configured":
       "Omnie Connect isn't set up on this computer yet. Set it up with the code you were given, under Settings → e-conomic.",

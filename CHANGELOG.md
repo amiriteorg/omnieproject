@@ -6,6 +6,19 @@ repository on GitHub starts its own numbering.
 
 ## Unreleased
 
+- **Budget versions, the record (module 3, first part):** nothing on the page yet; the next part puts it there.
+  - **A project's budget** is a record of its own: the revenue, the cost of each budget line, and the figures the
+    portal works out from them (cost, margin, DG). The first comes from the project's approved calculation, at the
+    version approved: its price is the revenue and each budget line keeps its cost, to the øre. A calculation with no
+    price, or with cost on no budget line, is refused with the reason.
+  - **Revised, never rewritten:** an approved budget is frozen. A change is a revision of the newest approved budget,
+    with a reason, which is required. Two budgets can be set side by side line by line, with the change in cost and
+    in DG points.
+  - **The rules hold in the portal:** a budget belongs to a project. Its basis must be that project's approved
+    calculation, or its newest approved budget. A second original, or a revision of one already revised, is refused
+    when it is saved and again when it is approved, with the rule it broke, in Danish and English. Project managers
+    write budgets; management and finance approve them.
+
 - **Tilbud on the calculation's page (module 2, second part):**
   - **One press for the offer:** a Tilbud panel under the budget holds the offer's words: heading, opening, days valid,
     VAT, payment, and terms and reservations. It also holds who the offer is to, and **Tilbud som PDF**. A calculation
