@@ -1,0 +1,680 @@
+{
+  "sheets": [
+    {
+      "name": "Kalkulation",
+      "rows": [
+        {
+          "cells": [
+            {
+              "kind": "text",
+              "text": "omnie-calculation:1"
+            },
+            {
+              "kind": "text",
+              "text": "Prøvevej 1, tilbud"
+            }
+          ],
+          "look": "title"
+        },
+        {
+          "cells": [
+            {
+              "kind": "text",
+              "text": "currency:DKK"
+            },
+            {
+              "kind": "text",
+              "text": "Fra Omnie 19.12.2026 10.00. Ret de gule felter, så regner formlerne med. Indlæs filen i Omnie for at gemme ændringerne."
+            }
+          ],
+          "look": "note"
+        },
+        {
+          "cells": [],
+          "look": "plain"
+        },
+        {
+          "cells": [
+            {
+              "kind": "text",
+              "text": "rule:margin"
+            },
+            {
+              "kind": "text",
+              "text": "Pris ud fra: Dækningsgrad (DG)"
+            },
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            {
+              "kind": "text",
+              "text": "Kostpris"
+            },
+            {
+              "kind": "formula",
+              "formula": "SUM(H10,H15)",
+              "amount": "40191.65"
+            }
+          ],
+          "look": "plain"
+        },
+        {
+          "cells": [
+            {
+              "kind": "text",
+              "text": "value"
+            },
+            {
+              "kind": "text",
+              "text": "DG %"
+            },
+            {
+              "kind": "number",
+              "number": "22",
+              "input": true
+            },
+            null,
+            null,
+            null,
+            null,
+            null,
+            {
+              "kind": "text",
+              "text": "Salgspris"
+            },
+            {
+              "kind": "formula",
+              "formula": "SUM(J10,J15)",
+              "amount": "52000"
+            }
+          ],
+          "look": "plain"
+        },
+        {
+          "cells": [
+            {
+              "kind": "text",
+              "text": "round"
+            },
+            {
+              "kind": "text",
+              "text": "Rund enhedspriser af til (DKK)"
+            },
+            {
+              "kind": "number",
+              "number": "100",
+              "input": true
+            },
+            null,
+            null,
+            null,
+            null,
+            null,
+            {
+              "kind": "text",
+              "text": "Dækningsbidrag (DB)"
+            },
+            {
+              "kind": "formula",
+              "formula": "IF(J5=\"\",\"\",J5-J4)",
+              "amount": "11808.35"
+            }
+          ],
+          "look": "plain"
+        },
+        {
+          "cells": [
+            {
+              "kind": "text",
+              "text": "totals"
+            },
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            {
+              "kind": "text",
+              "text": "Dækningsgrad (DG) %"
+            },
+            {
+              "kind": "formula",
+              "formula": "IF(J5=\"\",\"\",IF(J5>0,(J5-J4)/J5*100,\"\"))",
+              "amount": "22.708365384615"
+            }
+          ],
+          "look": "plain"
+        },
+        {
+          "cells": [],
+          "look": "plain"
+        },
+        {
+          "cells": [
+            {
+              "kind": "text",
+              "text": "head"
+            },
+            {
+              "kind": "text",
+              "text": "Beskrivelse"
+            },
+            {
+              "kind": "text",
+              "text": "Mængde"
+            },
+            {
+              "kind": "text",
+              "text": "Enhed"
+            },
+            {
+              "kind": "text",
+              "text": "Enhedskost"
+            },
+            {
+              "kind": "text",
+              "text": "Budgetlinje"
+            },
+            {
+              "kind": "text",
+              "text": "Kostpris, 1 stk."
+            },
+            {
+              "kind": "text",
+              "text": "Kostpris i alt"
+            },
+            {
+              "kind": "text",
+              "text": "Salgspris, 1 stk."
+            },
+            {
+              "kind": "text",
+              "text": "Salgspris i alt"
+            }
+          ],
+          "look": "header"
+        },
+        {
+          "cells": [
+            {
+              "kind": "text",
+              "text": "group:a"
+            },
+            {
+              "kind": "text",
+              "text": "Type A",
+              "input": true
+            },
+            {
+              "kind": "count",
+              "count": 12,
+              "input": true
+            },
+            {
+              "kind": "text",
+              "text": "stk."
+            },
+            null,
+            null,
+            {
+              "kind": "formula",
+              "formula": "SUM(G11:G14)",
+              "amount": "2857.05"
+            },
+            {
+              "kind": "formula",
+              "formula": "G10*C10",
+              "amount": "34284.6"
+            },
+            {
+              "kind": "formula",
+              "formula": "ROUND(G10*100/(100-$C$5),ROUND(-LOG10($C$6),0))",
+              "amount": "3700"
+            },
+            {
+              "kind": "formula",
+              "formula": "I10*C10",
+              "amount": "44400"
+            }
+          ],
+          "look": "strong"
+        },
+        {
+          "cells": [
+            {
+              "kind": "text",
+              "text": "item:a1"
+            },
+            {
+              "kind": "text",
+              "text": "Stålkonsol",
+              "input": true
+            },
+            {
+              "kind": "number",
+              "number": "2",
+              "input": true
+            },
+            {
+              "kind": "text",
+              "text": "stk",
+              "input": true
+            },
+            {
+              "kind": "amount",
+              "amount": "450.5",
+              "input": true
+            },
+            {
+              "kind": "text",
+              "text": "2",
+              "input": true
+            },
+            {
+              "kind": "formula",
+              "formula": "C11*E11",
+              "amount": "901"
+            },
+            {
+              "kind": "formula",
+              "formula": "G11*$C$10",
+              "amount": "10812"
+            }
+          ],
+          "look": "plain"
+        },
+        {
+          "cells": [
+            {
+              "kind": "text",
+              "text": "item:a2"
+            },
+            {
+              "kind": "text",
+              "text": "Montage",
+              "input": true
+            },
+            {
+              "kind": "number",
+              "number": "3.5",
+              "input": true
+            },
+            {
+              "kind": "text",
+              "text": "time",
+              "input": true
+            },
+            {
+              "kind": "amount",
+              "amount": "520",
+              "input": true
+            },
+            {
+              "kind": "text",
+              "text": "1",
+              "input": true
+            },
+            {
+              "kind": "formula",
+              "formula": "C12*E12",
+              "amount": "1820"
+            },
+            {
+              "kind": "formula",
+              "formula": "G12*$C$10",
+              "amount": "21840"
+            }
+          ],
+          "look": "plain"
+        },
+        {
+          "cells": [
+            {
+              "kind": "text",
+              "text": "percent:a3"
+            },
+            {
+              "kind": "text",
+              "text": "Tillæg",
+              "input": true
+            },
+            {
+              "kind": "number",
+              "number": "5",
+              "input": true
+            },
+            {
+              "kind": "text",
+              "text": "%"
+            },
+            null,
+            {
+              "kind": "text",
+              "text": "1",
+              "input": true
+            },
+            {
+              "kind": "formula",
+              "formula": "SUMPRODUCT(C11:C14,E11:E14)*C13/100",
+              "amount": "136.05"
+            },
+            {
+              "kind": "formula",
+              "formula": "G13*$C$10",
+              "amount": "1632.6"
+            }
+          ],
+          "look": "plain"
+        },
+        {
+          "cells": [
+            {
+              "kind": "text",
+              "text": "end"
+            }
+          ],
+          "look": "plain"
+        },
+        {
+          "cells": [
+            {
+              "kind": "text",
+              "text": "group:b"
+            },
+            {
+              "kind": "text",
+              "text": "Fælles",
+              "input": true
+            },
+            {
+              "kind": "count",
+              "count": 1,
+              "input": true
+            },
+            {
+              "kind": "text",
+              "text": "stk."
+            },
+            null,
+            null,
+            {
+              "kind": "formula",
+              "formula": "SUM(G16:G18)",
+              "amount": "5907.05"
+            },
+            {
+              "kind": "formula",
+              "formula": "G15*C15",
+              "amount": "5907.05"
+            },
+            {
+              "kind": "formula",
+              "formula": "ROUND(G15*100/(100-$C$5),ROUND(-LOG10($C$6),0))",
+              "amount": "7600"
+            },
+            {
+              "kind": "formula",
+              "formula": "I15*C15",
+              "amount": "7600"
+            }
+          ],
+          "look": "strong"
+        },
+        {
+          "cells": [
+            {
+              "kind": "text",
+              "text": "item:b1"
+            },
+            {
+              "kind": "text",
+              "text": "Glasværn",
+              "input": true
+            },
+            {
+              "kind": "number",
+              "number": "4.2",
+              "input": true
+            },
+            {
+              "kind": "text",
+              "text": "m",
+              "input": true
+            },
+            {
+              "kind": "amount",
+              "amount": "1180.25",
+              "input": true
+            },
+            {
+              "kind": "text",
+              "text": "12",
+              "input": true
+            },
+            {
+              "kind": "formula",
+              "formula": "C16*E16",
+              "amount": "4957.05"
+            },
+            {
+              "kind": "formula",
+              "formula": "G16*$C$15",
+              "amount": "4957.05"
+            }
+          ],
+          "look": "plain"
+        },
+        {
+          "cells": [
+            {
+              "kind": "text",
+              "text": "item:b2"
+            },
+            {
+              "kind": "text",
+              "text": "Kørsel",
+              "input": true
+            },
+            {
+              "kind": "number",
+              "number": "1",
+              "input": true
+            },
+            {
+              "kind": "text",
+              "text": "stk",
+              "input": true
+            },
+            {
+              "kind": "amount",
+              "amount": "950",
+              "input": true
+            },
+            {
+              "kind": "text",
+              "text": "",
+              "input": true
+            },
+            {
+              "kind": "formula",
+              "formula": "C17*E17",
+              "amount": "950"
+            },
+            {
+              "kind": "formula",
+              "formula": "G17*$C$15",
+              "amount": "950"
+            }
+          ],
+          "look": "plain"
+        },
+        {
+          "cells": [
+            {
+              "kind": "text",
+              "text": "end"
+            }
+          ],
+          "look": "plain"
+        },
+        {
+          "cells": [],
+          "look": "plain"
+        },
+        {
+          "cells": [
+            {
+              "kind": "text",
+              "text": "budgets"
+            },
+            {
+              "kind": "text",
+              "text": "Budgetlinjer"
+            }
+          ],
+          "look": "section"
+        },
+        {
+          "cells": [
+            {
+              "kind": "text",
+              "text": "head"
+            },
+            {
+              "kind": "text",
+              "text": "Navn"
+            },
+            null,
+            null,
+            null,
+            {
+              "kind": "text",
+              "text": "Nr."
+            },
+            null,
+            {
+              "kind": "text",
+              "text": "Kostpris i alt"
+            }
+          ],
+          "look": "header"
+        },
+        {
+          "cells": [
+            {
+              "kind": "text",
+              "text": "budget"
+            },
+            {
+              "kind": "text",
+              "text": "Montage",
+              "input": true
+            },
+            null,
+            null,
+            null,
+            {
+              "kind": "text",
+              "text": "1",
+              "input": true
+            },
+            null,
+            {
+              "kind": "formula",
+              "formula": "SUMIF($F$10:$F$18,F22,$H$10:$H$18)",
+              "amount": "23472.6"
+            }
+          ],
+          "look": "plain"
+        },
+        {
+          "cells": [
+            {
+              "kind": "text",
+              "text": "budget"
+            },
+            {
+              "kind": "text",
+              "text": "Stål",
+              "input": true
+            },
+            null,
+            null,
+            null,
+            {
+              "kind": "text",
+              "text": "2",
+              "input": true
+            },
+            null,
+            {
+              "kind": "formula",
+              "formula": "SUMIF($F$10:$F$18,F23,$H$10:$H$18)",
+              "amount": "10812"
+            }
+          ],
+          "look": "plain"
+        },
+        {
+          "cells": [
+            {
+              "kind": "text",
+              "text": "budget"
+            },
+            {
+              "kind": "text",
+              "text": "Glas",
+              "input": true
+            },
+            null,
+            null,
+            null,
+            {
+              "kind": "text",
+              "text": "12",
+              "input": true
+            },
+            null,
+            {
+              "kind": "formula",
+              "formula": "SUMIF($F$10:$F$18,F24,$H$10:$H$18)",
+              "amount": "4957.05"
+            }
+          ],
+          "look": "plain"
+        },
+        {
+          "cells": [
+            {
+              "kind": "text",
+              "text": "rest"
+            },
+            {
+              "kind": "text",
+              "text": "Ikke på en budgetlinje"
+            },
+            null,
+            null,
+            null,
+            null,
+            null,
+            {
+              "kind": "formula",
+              "formula": "J4-SUM(H22:H24)",
+              "amount": "950"
+            }
+          ],
+          "look": "strong"
+        }
+      ],
+      "freezeRows": 9,
+      "freezeColumns": 0,
+      "hiddenColumns": [0]
+    }
+  ]
+}

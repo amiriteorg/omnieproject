@@ -42,6 +42,11 @@ pub fn cases() -> Vec<BookCase> {
             "the webview's own book",
             include_str!("../../../../apps/desktop/src/lib/book-case.json").to_owned(),
         ),
+        // What the webview builds for a sales calculation (module 1c): formulas, inputs, the keys' column hidden.
+        ok(
+            "the webview's calculation",
+            include_str!("../../../../apps/desktop/src/lib/calculation-case.json").to_owned(),
+        ),
         ok("one small sheet", sheet_named("Projekter")),
         ok(
             "every kind of cell, frozen, with empty cells",
