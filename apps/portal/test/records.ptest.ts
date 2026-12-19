@@ -11,10 +11,22 @@ beforeAll(async () => {
 afterAll(() => world.close());
 beforeEach(() => world.reset());
 
+/** A calculation in module 1's format (@omnie/finance): one group of the given lines, counted twice, at a markup of 1.6. */
+function calculationBody(lines: readonly Record<string, unknown>[]) {
+  return {
+    format: 1,
+    currency: "DKK",
+    pricing: { rule: "markup", factor: "1.6", roundTo: "1" },
+    budgetLines: [{ number: "1", name: "Stål" }],
+    groups: [{ id: "a", name: "Type A", count: "2", lines }],
+  };
+}
+const EMPTIED = calculationBody([]);
+
 const CALCULATION = {
   title: "Testvej 1, tilbud",
   project: "017",
-  body: { types: [{ name: "Type A", lines: [{ text: "Værn", quantity: "7.1", price: "1550" }] }] },
+  body: calculationBody([{ id: "a1", kind: "item", text: "Værn", quantity: "7.1", unit: "m", unitCost: "1550", budgetLine: "1" }]),
 };
 
 async function team() {
@@ -38,7 +50,7 @@ describe("a calculation", () => {
 
     const got = await admin.client.get(`/api/records/calculation/${record.id}`);
     expect(got.status).toBe(200);
-    expect(got.json.body).toEqual(CALCULATION.body);
+    expect(got.json.body).toEqual({ ...CALCULATION.body, figures: expect.objectContaining({ cost: "22010", price: "35216" }) });
     expect(got.json.names).toEqual({ [sales.userId]: "Sara Sales" });
 
     expect((await admin.client.get("/api/records/calculation?project=017")).json.records).toHaveLength(1);
@@ -51,7 +63,7 @@ describe("a calculation", () => {
     const path = `/api/records/calculation/${id}`;
     const first = await finance.client.request(path, {
       method: "PUT",
-      json: { ...CALCULATION, version: 1, body: { types: [] }, note: "Ryddet" },
+      json: { ...CALCULATION, version: 1, body: EMPTIED, note: "Ryddet" },
     });
     expect(first).toMatchObject({ status: 200, json: { record: { version: 2, updatedBy: finance.userId } } });
 
@@ -60,8 +72,8 @@ describe("a calculation", () => {
     expect(late.json).toMatchObject({ error: "version_conflict", record: { version: 2, updatedBy: finance.userId } });
     expect(late.json.names[finance.userId]).toBe("Finn Finance");
 
-    expect((await sales.client.get(path)).json.body).toEqual({ types: [] });
-    expect((await sales.client.get(`${path}?version=1`)).json.body).toEqual(CALCULATION.body);
+    expect((await sales.client.get(path)).json.body).toMatchObject({ ...EMPTIED, figures: { cost: "0", price: "0" } });
+    expect((await sales.client.get(`${path}?version=1`)).json.body).toMatchObject(CALCULATION.body);
     const history = await sales.client.get(`${path}/history`);
     expect(history.json.versions.map((v: { version: number; note: string | null }) => [v.version, v.note])).toEqual([
       [2, "Ryddet"],
@@ -83,6 +95,35 @@ describe("a calculation", () => {
     });
     const after = await sales.client.request(path, { method: "PUT", json: { ...CALCULATION, version: 1 } });
     expect(after).toMatchObject({ status: 409, json: { error: "record_approved" } });
+  });
+});
+
+describe("a calculation's body", () => {
+  it("is checked field by field, and refused with where it can't be read", async () => {
+    const { sales } = await team();
+    const body = calculationBody([{ id: "a1", kind: "item", text: "Værn", quantity: "7,1", unit: "m", unitCost: 1550, budgetLine: "1" }]);
+    const r = await sales.client.post("/api/records/calculation", { ...CALCULATION, body });
+    expect(r.status).toBe(400);
+    expect(r.json.error).toBe("bad_record");
+    expect(r.json.problems).toEqual(
+      expect.arrayContaining([
+        { path: "groups.0.lines.0.quantity", problem: "not-a-number" },
+        { path: "groups.0.lines.0.unitCost", problem: "not-a-number" },
+      ]),
+    );
+    expect((await sales.client.post("/api/records/calculation", { ...CALCULATION, body: { types: [] } })).json.error).toBe("bad_record");
+    expect((await sales.client.get("/api/records/calculation")).json.records).toEqual([]);
+  });
+
+  it("is kept with the figures the server worked out, never the ones it was sent", async () => {
+    const { sales } = await team();
+    const forged = { ...CALCULATION.body, figures: { cost: "1", price: "999999999", ratio: "99" } };
+    const made = await sales.client.post("/api/records/calculation", { ...CALCULATION, body: forged });
+    expect(made.status).toBe(201);
+    const got = await sales.client.get(`/api/records/calculation/${made.json.record.id}`);
+    // 7.1 × 1 550 = 11 005 a unit, two units: 22 010. At 1.6: 17 608 a unit, 35 216 in all.
+    expect(got.json.body.figures).toMatchObject({ engine: "calc-1", cost: "22010", price: "35216", margin: "13206" });
+    expect(got.json.body.figures.groups).toEqual([{ id: "a", unitCost: "11005", cost: "22010", unitPrice: "17608", price: "35216" }]);
   });
 });
 
@@ -177,8 +218,23 @@ describe("what a write must be", () => {
       status: 400,
       json: { error: "bad_body" },
     });
-    // Larger than the portal's other writes may be, and still within a record's bound.
-    const large = { ...CALCULATION, body: { text: "x".repeat(64 * 1024) } };
+    // Larger than the portal's other writes may be, and still within a record's bound: two groups of 150 long lines.
+    const groups = [0, 1].map((g) => ({
+      id: `g${g}`,
+      name: "Type",
+      count: "1",
+      lines: Array.from({ length: 150 }, (_, i) => ({
+        id: `l${g}-${i}`,
+        kind: "item",
+        text: "x".repeat(180),
+        quantity: "1",
+        unit: "stk",
+        unitCost: "10",
+        budgetLine: "1",
+      })),
+    }));
+    const large = { ...CALCULATION, body: { ...calculationBody([]), groups } };
+    expect(JSON.stringify(large).length).toBeGreaterThan(64 * 1024);
     expect((await sales.client.post("/api/records/calculation", large)).status).toBe(201);
   });
 

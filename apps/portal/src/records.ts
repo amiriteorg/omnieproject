@@ -12,6 +12,7 @@
 // query or body can reach another organization's records. What each role may do is said per kind below; a kind not listed is
 // not found.
 
+import { readCalculation, storedFigures } from "@omnie/finance";
 import type { Role } from "./constants.ts";
 import { badRequest, type Ctx, forbidden, notFound, readJson } from "./ctx.ts";
 import type { Env } from "./env.ts";
@@ -29,6 +30,21 @@ interface Kind {
   /** Approving freezes a record (a sold calculation, a signed change order), with who approved it, in which role and why
    * (FIN-002). It is a person's act: no integration or agent role is ever given it (FIN-014). */
   readonly approve: readonly Role[];
+  /** Checks a body of the kind and gives what is kept: the body as read, with what the server works out itself (a
+   * calculation's figures, so a frozen one carries the figures the server worked out, never the client's). Problems
+   * are answered 400 `bad_record`. A kind without it keeps any JSON object. */
+  readonly prepare?: (body: Record<string, unknown>) => Prepared;
+}
+
+type Prepared =
+  | { readonly ok: true; readonly body: Record<string, unknown> }
+  | { readonly ok: false; readonly problems: readonly unknown[] };
+
+/** A calculation (module 1): read in full, and its figures worked out by the engine in @omnie/finance. */
+function prepareCalculation(body: Record<string, unknown>): Prepared {
+  const read = readCalculation(body);
+  if (!read.ok) return read;
+  return { ok: true, body: { ...read.calculation, figures: storedFigures(read.figures) } };
 }
 
 const EVERYONE_BUT_INTEGRATION: readonly Role[] = ["organization-admin", "management", "finance", "project-manager", "sales", "auditor"];
@@ -39,6 +55,7 @@ export const KINDS: Readonly<Record<string, Kind>> = {
     read: EVERYONE_BUT_INTEGRATION,
     write: ["management", "finance", "project-manager", "sales"],
     approve: ["management", "finance"],
+    prepare: prepareCalculation,
   },
 };
 
@@ -95,7 +112,9 @@ export async function recordsRoute(ctx: Ctx): Promise<Response> {
       if (!may(kind.write)) return forbidden();
       const input = await recordInput(ctx);
       if (typeof input === "string") return badRequest(input);
-      return written(ctx, await store.create({ kind: kindName, ...input, actor, at }), 201);
+      const prepared = kind.prepare ? kind.prepare(input.body) : { ok: true as const, body: input.body };
+      if (!prepared.ok) return json({ error: "bad_record", problems: prepared.problems.slice(0, 20) }, 400);
+      return written(ctx, await store.create({ kind: kindName, ...input, body: prepared.body, actor, at }), 201);
     }
     return notFound();
   }
@@ -113,8 +132,10 @@ export async function recordsRoute(ctx: Ctx): Promise<Response> {
       if (!may(kind.write)) return forbidden();
       const input = await recordInput(ctx, true);
       if (typeof input === "string") return badRequest(input);
+      const prepared = kind.prepare ? kind.prepare(input.body) : { ok: true as const, body: input.body };
+      if (!prepared.ok) return json({ error: "bad_record", problems: prepared.problems.slice(0, 20) }, 400);
       const { expected, ...rest } = input;
-      return written(ctx, await store.save({ kind: kindName, id, expected: expected ?? 0, ...rest, actor, at }));
+      return written(ctx, await store.save({ kind: kindName, id, expected: expected ?? 0, ...rest, body: prepared.body, actor, at }));
     }
     return notFound();
   }

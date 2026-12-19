@@ -8,6 +8,27 @@ export {
   workInProgress,
 } from "./bridge.ts";
 export {
+  type BudgetLine,
+  type BudgetLineFigures,
+  CALCULATION_ENGINE,
+  CALCULATION_FORMAT,
+  CALCULATION_LIMITS,
+  type Calculation,
+  type CalculationFigures,
+  type CalculationGroup,
+  type CalculationLine,
+  type CalculationProblem,
+  calculate,
+  type GroupFigures,
+  type PriceRule,
+  type ReadCalculation,
+  ROUNDING_STEPS,
+  type RoundingStep,
+  readCalculation,
+  type StoredFigures,
+  storedFigures,
+} from "./calculation.ts";
+export {
   type AssumptionStatus,
   approvedBudgetCost,
   approvedContractRevenue,

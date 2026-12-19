@@ -6,6 +6,18 @@ repository on GitHub starts its own numbering.
 
 ## Unreleased
 
+- **The sales calculation's figures (module 1, first part):** the engine and the format a calculation is kept in, in
+  `@omnie/finance`. The screen to make one comes next.
+  - **Cost:** built from groups, such as a balcony type counted four times or the site counted once. Each group has
+    lines (a quantity at a unit cost) and surcharges (a percentage of the group's lines).
+  - **Price:** set by a markup factor, a target DG, or a fixed amount. Unit prices are rounded to the øre, the krone, or
+    to tens, hundreds or thousands, and what the rounding added is shown. Change the DG and the price to charge follows.
+  - **Budget lines:** each line can go on a line of the project budget. The price is shared over the budget lines to the
+    øre. Cost on no budget line is shown as the difference, which must be 0.
+  - **Exact throughout:** too large is refused, never rounded to fit.
+  - **The portal checks every calculation it saves** and works out the figures itself, so an approved calculation keeps
+    the figures the server worked out, never the browser's.
+
 - **Each organization's records, on the server (module 0, ADR-0010):** the base the platform modules build
   on: the calculation and offer first, then budgets, change orders and the payment plan. Each organization has its
   own SQLite database, a Durable Object in the EU jurisdiction, reached only from the signed-in session's
