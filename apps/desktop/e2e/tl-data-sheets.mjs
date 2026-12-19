@@ -1,5 +1,6 @@
-// tl-data with Strandvejen 12's workbook carrying a payment plan (Faktureringsskema) and hours (Timeregistrering), as
-// the reading process sends them (DESK-068): for payments-hours-checks.mjs and axe-payments.mjs. Invented data only.
+// tl-data with Strandvejen 12's workbook carrying a payment plan (Faktureringsskema), hours (Timeregistrering) and the
+// offer it was sold on (Tilbud), as the reading process sends them (DESK-068): for payments-hours-checks.mjs,
+// offer-checks.mjs and axe-payments.mjs. Invented data only.
 import { ai, p as base, settings } from "./tl-data.mjs";
 
 const v = (amount) => ({ state: "amount", amount });
@@ -96,9 +97,62 @@ const hoursFilled = {
   fitters: v("2"),
 };
 
+// The offer the project was sold on (Tilbud) and its calculation, as the reading process sends them.
+const offerLine = (kind, label, detail, cell, quantity, unit, total) => ({
+  kind,
+  label,
+  detail,
+  cell,
+  quantity: v(quantity),
+  unit: v(unit),
+  total: v(total),
+});
+const offer = {
+  sheet: "Tilbud",
+  problem: null,
+  number: "036-2025",
+  date: "2025-03-14",
+  validDays: 60,
+  exclVat: v("1840000"),
+  vat: v("460000"),
+  inclVat: v("2300000"),
+  lines: [
+    offerLine("item", "Type A ca. 1500 x 3000 mm - inkl. 2 fags dør", "korte indspændinger", "A54", "14", "110000", "1540000"),
+    offerLine("item", "Type B ca. 1300 x 3400 mm - inkl. 3 fags dør", null, "A56", "4", "120000", "480000"),
+    offerLine("item", "Type C ca. 1000 x 2000 mm - fransk altan", null, "A58", "0", "0", "0"),
+    offerLine("shared", "Myndighedsbehandling", null, "A61", "1", "120000", "120000"),
+    offerLine("shared", "Byggeplads", null, "A62", "1", "160000", "160000"),
+  ],
+  moreLines: 0,
+  linesTotal: v("2300000"),
+  schedule: [
+    { label: "Myndighedsbehandling", duration: "7 - 8 uger" },
+    { label: "Montage", duration: "6 - 8 uger" },
+  ],
+  options: [
+    { group: "Døre", label: "Ny trælysning fra gulv til loft", cell: "A90", price: v("4500") },
+    { group: "Diverse", label: "Ny overligger over vindue (pr. stk.)", cell: "A95", price: v("8800") },
+  ],
+  moreOptions: 0,
+  terms: ["Indvendigt malerarbejde indgår ikke i tilbuddet.", "Tilbud er gældende 60 dage"],
+  moreTerms: 0,
+  calculation: {
+    sheet: "Budgetfordeling",
+    cost: v("1520000"),
+    contribution: v("320000"),
+    margin: v("0.173913"),
+    hours: v("1240"),
+    gearing: v("1.6"),
+  },
+  withheld: 2,
+  leftOut: false,
+  also: [],
+};
+
 const p = structuredClone(base);
 const strandvejen = p.projects.find((r) => r.number === "036");
 strandvejen.plan.paymentPlan = paymentPlan;
 strandvejen.plan.hours = hoursFilled;
+strandvejen.plan.offer = offer;
 
-export { ai, hoursEmpty, hoursFilled, p, paymentPlan, settings };
+export { ai, hoursEmpty, hoursFilled, offer, p, paymentPlan, settings };

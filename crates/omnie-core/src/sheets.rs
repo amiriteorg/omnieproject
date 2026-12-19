@@ -1,13 +1,15 @@
-//! What the Budgetark workbook's two other sheets say, read beside its Projektbudget (DESK-068): the payment plan
-//! ("Faktureringsskema") and the hours ("Timeregistrering"). Both are optional: a workbook without them is read as
-//! before, and a sheet that is there but can't be read says why rather than failing the workbook.
+//! What the Budgetark workbook's other sheets say, read beside its Projektbudget (DESK-068): the payment plan
+//! ("Faktureringsskema"), the hours ("Timeregistrering") and the offer the project was sold on ("Tilbud", with its
+//! calculation from "Budgetfordeling" or "Gearing"). Each is optional: a workbook without them is read as before, and a
+//! sheet that is there but can't be read says why rather than failing the workbook.
 //!
 //! Every figure is a [`SheetValue`]: blank, an exact amount, a cell that isn't one, or too large; never a float and
 //! never a zero standing in for nothing. Hours are exact decimals too (the sheet's 13.333333333333332 is read to six
 //! places and only rounded for display).
 //!
-//! Privacy: the payment plan's header block names the customer (name, e-mail, phone, CVR). None of it is read,
-//! kept, shown or exported; nothing here has a field that could hold it.
+//! Privacy: the payment plan's header block names the customer (name, e-mail, phone, CVR), and the offer's names the
+//! customer and the person who wrote it. None of it is read, kept, shown or exported; nothing here has a field that
+//! could hold it, and every text kept from the offer has passed the same test for contact details.
 
 use std::collections::BTreeMap;
 
@@ -222,6 +224,119 @@ pub struct HoursPlan {
     pub unreadable: Vec<String>,
     /// Other sheets in the workbook with the name, which weren't read.
     #[serde(default)]
+    pub also: Vec<String>,
+}
+
+/// How many of an offer's lines, steps, options and terms a Plan carries: a real offer has a handful to a few dozen of
+/// each, and the reading process's answer has a size cap.
+pub const OFFER_LINES_SHOWN: usize = 40;
+pub const OFFER_STEPS_SHOWN: usize = 20;
+pub const OFFER_OPTIONS_SHOWN: usize = 60;
+pub const OFFER_TERMS_SHOWN: usize = 40;
+
+/// A line of the offer's price table (Entreprisesum): something offered, or a cost shared by all of it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum OfferLineKind {
+    /// "Type A ca. 1500 x 4100 mm - inkl. 3 fags dør", a unit offered at a quantity and a price each.
+    Item,
+    /// Under "Fællesudgifter": "Myndighedsbehandling", "Byggeplads".
+    Shared,
+}
+
+/// One line of the offer's price table, as the sheet writes it. Prices are incl. VAT where the sheet says so in its
+/// column headings, as the table's own are.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OfferLine {
+    pub kind: OfferLineKind,
+    pub label: String,
+    /// The line under it that says more ("korte indspændinger - inkl. Indbliksskærm"), where there is one and it
+    /// doesn't look like contact details.
+    pub detail: Option<String>,
+    /// The label's cell, "A54".
+    pub cell: String,
+    /// Antal: 0 is a type the offer prices but doesn't include.
+    pub quantity: SheetValue,
+    /// Stk. pris.
+    pub unit: SheetValue,
+    /// Samlet.
+    pub total: SheetValue,
+}
+
+/// A step of the offer's estimated schedule (Estimeret tidsplan): "Myndighedsbehandling", "7 - 8 uger".
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OfferStep {
+    pub label: String,
+    /// As the sheet writes it; a duration is words and ranges, never a figure to add up.
+    pub duration: String,
+}
+
+/// An option the offer prices (Tilvalgspriser), under its group heading where it has one ("Døre").
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OfferOption {
+    pub group: Option<String>,
+    pub label: String,
+    pub cell: String,
+    pub price: SheetValue,
+}
+
+/// What the offer's own calculation says it costs and earns (Budgetfordeling, or Gearing where there is none): the
+/// margin sold, to set against the budget's now.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OfferCalculation {
+    /// The sheet it was read from.
+    pub sheet: String,
+    /// Kostpris i alt, ex. VAT.
+    pub cost: SheetValue,
+    /// Dækningsbidrag.
+    pub contribution: SheetValue,
+    /// Dækningsgrad as the sheet holds it, a fraction: 0.375 is 37.5 %.
+    pub margin: SheetValue,
+    /// Antal timer: the hours the calculation prices.
+    pub hours: SheetValue,
+    /// The mark-up on cost (Gearing), 1.6 where the price is 1.6 times the cost.
+    pub gearing: SheetValue,
+}
+
+/// The offer the project was sold on (a sheet named "Tilbud"), read beside its Budgetark.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Offer {
+    /// The sheet's name in the workbook.
+    pub sheet: String,
+    /// Why the sheet couldn't be read; the rest is empty then.
+    pub problem: Option<SheetProblem>,
+    /// Tilbuds nummer, "017-2025".
+    pub number: Option<String>,
+    /// The offer's date, "YYYY-MM-DD".
+    pub date: Option<String>,
+    /// How many days the offer holds ("Tilbud er gældende 60 dage").
+    pub valid_days: Option<u32>,
+    /// Entreprisesum ekskl. moms, the VAT, and incl. VAT.
+    pub excl_vat: SheetValue,
+    pub vat: SheetValue,
+    pub incl_vat: SheetValue,
+    /// The price table in the sheet's order, types at 0 included.
+    pub lines: Vec<OfferLine>,
+    pub more_lines: usize,
+    /// Every line's total added up, those past [`OFFER_LINES_SHOWN`] too, against `incl_vat`.
+    pub lines_total: SheetValue,
+    pub schedule: Vec<OfferStep>,
+    pub options: Vec<OfferOption>,
+    pub more_options: usize,
+    /// Forudsætninger & forbehold, one per line.
+    pub terms: Vec<String>,
+    pub more_terms: usize,
+    pub calculation: Option<OfferCalculation>,
+    /// Texts left out because they looked like contact details.
+    pub withheld: usize,
+    /// The Plan was too large to carry the lines, options and terms; the totals stay.
+    pub left_out: bool,
+    /// Other sheets in the workbook with the name, which weren't read.
     pub also: Vec<String>,
 }
 

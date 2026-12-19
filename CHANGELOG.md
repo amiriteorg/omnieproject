@@ -6,6 +6,18 @@ repository on GitHub starts its own numbering.
 
 ## Unreleased
 
+- **The offer the project was sold on (Tilbud):** where a Budgetark's workbook has a sheet named Tilbud, a project's page
+  shows it, with its own entry in the page's section bar:
+  - its number, date and how long it held;
+  - the price table as the offer gives it (incl. VAT), with the types priced at quantity 0 kept apart, and a warning
+    where the lines don't add up to the offer's total;
+  - behind disclosures, the estimated schedule, the option prices and the assumptions and reservations;
+  - from its calculation (Budgetfordeling, or Gearing), the cost, the contribution margin (DB and DG), the hours and
+    the mark-up.
+
+  Everything is found by its label, never by a fixed cell. The block naming the customer and the person who wrote the
+  offer is never read, and every text kept passes the test for contact details first. Like the payment plan and the
+  hours, the offer is never sent to an AI or an agent (`omnie-ai`'s disclosure test).
 - **Omnie Connect's settings, its token and the pairings are read bounded too (the security audit, #62):** `connect.json`
   and `connect-token` (up to 64 KB each) and the pairing file (up to 16 MB) are read the way the app's own records are: only
   a regular file, within its limit, never waited on, so a FIFO or a device in their place is refused at once with the

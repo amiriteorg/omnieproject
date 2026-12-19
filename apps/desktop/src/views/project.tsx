@@ -24,6 +24,7 @@ import { differsToOre, EconomicCosts } from "./economic.tsx";
 import { SectionBar, WhereWeEnd } from "./ending.tsx";
 import { FinancesSection } from "./finances.tsx";
 import { HoursPanel } from "./hours.tsx";
+import { OfferPanel } from "./offer.tsx";
 import { PaymentPlanPanel } from "./payment-plan.tsx";
 import type { Phasing } from "./phase.tsx";
 import { PhasePanel } from "./phase-panel.tsx";
@@ -454,6 +455,8 @@ export function ProjectView({
             beside e-conomic's, the last read of its invoices or else its project card. */}
           <PaymentPlanPanel t={t} lang={lang} row={row} economic={invoicedInEconomic} />
           <HoursPanel t={t} lang={lang} row={row} />
+          {/* The offer the project was sold on, and its calculation (views/offer.tsx). */}
+          <OfferPanel t={t} lang={lang} row={row} />
 
           {/* What is ordered and not yet invoiced, recorded here and kept on this computer only: Hvor ender vi? counts it. */}
           {/* Only for a project with a Budgetark: one known from e-conomic alone has no forecast, and its key changes once a

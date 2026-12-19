@@ -1,6 +1,6 @@
-//! The Budgetark workbook's two other sheets (DESK-068): the payment plan ("Faktureringsskema",
-//! [`parse_payment_plan`]) and the hours ("Timeregistrering", [`parse_hours`]), found beside the Projektbudget by
-//! [`find_companions`].
+//! The Budgetark workbook's other sheets (DESK-068): the payment plan ("Faktureringsskema",
+//! [`parse_payment_plan`]), the hours ("Timeregistrering", [`parse_hours`]) and the offer ("Tilbud", [`parse_offer`],
+//! with its calculation, [`parse_calculation`]), found beside the Projektbudget by [`find_companions`].
 //!
 //! Nothing here is found by a fixed cell address: real files shift columns, and merged and empty cells move things.
 //! Each figure is found by its label or its column heading, compared as [`header_key`] compares them (case, spacing
@@ -15,10 +15,12 @@
 
 mod find;
 mod hours;
+mod offer;
 mod payment_plan;
 
 pub use find::{Companions, find_companions};
 pub use hours::parse_hours;
+pub use offer::{parse_calculation, parse_offer};
 pub use payment_plan::parse_payment_plan;
 
 use omnie_core::Amount;

@@ -41,6 +41,7 @@
 @source "./views/to-sign.tsx";
 @source "./views/payment-plan.tsx";
 @source "./views/hours.tsx";
+@source "./views/offer.tsx";
 @source "./views/finances.tsx";
 @source "./views/budget-edit.tsx";
 @source "./views/budget-edit-form.tsx";

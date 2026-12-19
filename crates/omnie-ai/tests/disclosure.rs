@@ -13,7 +13,10 @@ use omnie_core::overview::{
     ChangeOrder, ChangeOrders, Pairing, Plan, ProjectRow, Reconciliation, SheetValue, SourceRow, UnsignedChange,
     UnsignedChanges, portfolio,
 };
-use omnie_core::sheets::{HoursPlan, HoursSection, Invoice, PaymentItem, PaymentKind, PaymentPlan};
+use omnie_core::sheets::{
+    HoursPlan, HoursSection, Invoice, Offer, OfferCalculation, OfferLine, OfferLineKind, OfferOption, OfferStep,
+    PaymentItem, PaymentKind, PaymentPlan,
+};
 use serde_json::{Value, json};
 
 fn a(text: &str) -> Amount {
@@ -74,6 +77,41 @@ fn plan(number: &str, name: &str) -> Plan {
                 tasks: Vec::new(),
             }],
             ..HoursPlan::default()
+        }),
+        // The offer and its calculation are shown to the person, never sent.
+        offer: Some(Offer {
+            sheet: "Tilbud".into(),
+            number: Some("TB-27183".into()),
+            excl_vat: SheetValue::of(a("57721.5")),
+            lines: vec![OfferLine {
+                kind: OfferLineKind::Item,
+                label: "Fortrolig altantype".into(),
+                detail: Some("Fortrolig ophængning".into()),
+                cell: "A54".into(),
+                quantity: SheetValue::of(a("3")),
+                unit: SheetValue::of(a("19240.5")),
+                total: SheetValue::of(a("57721.5")),
+            }],
+            schedule: vec![OfferStep {
+                label: "Fortrolig fase".into(),
+                duration: "11 - 13 uger".into(),
+            }],
+            options: vec![OfferOption {
+                group: Some("Fortrolig gruppe".into()),
+                label: "Fortroligt tilvalgspris".into(),
+                cell: "A90".into(),
+                price: SheetValue::of(a("4669.2")),
+            }],
+            terms: vec!["Fortroligt forbehold".into()],
+            calculation: Some(OfferCalculation {
+                sheet: "Budgetfordeling".into(),
+                cost: SheetValue::of(a("36073.4")),
+                contribution: SheetValue::of(a("21648.1")),
+                margin: SheetValue::of(a("0.3751")),
+                hours: SheetValue::of(a("77.7")),
+                gearing: SheetValue::of(a("1.6")),
+            }),
+            ..Offer::default()
         }),
         // The register of change orders (Tillæg) is the person's own, never sent.
         change_orders: Some(ChangeOrders {
@@ -261,6 +299,24 @@ fn an_internet_provider_with_consent_gets_no_economic_data() {
         }
         for value in ["Fortroligt tilvalg", "16180", "2718"] {
             assert!(!text.contains(value), "a change order went to a model: {value}");
+        }
+        for value in [
+            "TB-27183",
+            "57721",
+            "Fortrolig altantype",
+            "Fortrolig ophængning",
+            "19240",
+            "Fortrolig fase",
+            "Fortrolig gruppe",
+            "4669",
+            "Fortroligt forbehold",
+            "36073",
+            "21648",
+            "0.3751",
+            "77.7",
+            "Budgetfordeling",
+        ] {
+            assert!(!text.contains(value), "the offer went to a model: {value}");
         }
     }
     // The Budgetarks' own names and figures are there.
