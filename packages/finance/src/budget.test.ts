@@ -1,0 +1,241 @@
+import { describe, expect, it } from "vitest";
+import {
+  type BasisHead,
+  basisProblem,
+  budgetFigures,
+  budgetFromCalculation,
+  compareBudgets,
+  newestApproved,
+  type ProjectBudget,
+  readBudget,
+  revisionOf,
+  storedBudgetFigures,
+} from "./budget.ts";
+import { type Calculation, calculate } from "./calculation.ts";
+
+// Invented figures only. The totals are the plan's reference fixture (MASTER_PLAN §2.3): sold for 5,000,000 at a cost of
+// 3,750,000, a DG of 25 %; with approved changes the revenue is 5,500,000 and the cost 4,300,000, a DG of 21.8181… %.
+
+const CALC_ID = "0b9e41aa-0000-4000-8000-000000000001";
+const BUDGET_ID = "0b9e41aa-0000-4000-8000-000000000002";
+
+function original(): ProjectBudget {
+  return {
+    format: 1,
+    currency: "DKK",
+    stage: "original",
+    basis: { kind: "calculation", id: CALC_ID, version: 3 },
+    revenue: "5000000",
+    lines: [
+      { number: "1", name: "Montage", cost: "1250000" },
+      { number: "2", name: "Stål", cost: "1800000.50" },
+      { number: "12", name: "Glas", cost: "699999.50" },
+    ],
+    reason: "",
+  };
+}
+
+const body = (b: ProjectBudget = original()) => JSON.parse(JSON.stringify(b));
+
+describe("a project's budget (module 3)", () => {
+  it("is read whole, and its cost, DB and DG are worked out here", () => {
+    const read = readBudget(body());
+    expect(read.ok).toBe(true);
+    if (!read.ok) return;
+    expect(read.budget).toEqual(original());
+    expect(storedBudgetFigures(read.figures)).toEqual({ engine: "omnie-budget-1", cost: "3750000", margin: "1250000", ratio: "25" });
+  });
+
+  it("never takes the client's figures: they are worked out again", () => {
+    const read = readBudget({ ...body(), figures: { cost: "1", margin: "4999999", ratio: "99.99" } });
+    expect(read.ok && storedBudgetFigures(read.figures).ratio).toBe("25");
+  });
+
+  it("is read as strictly as a calculation: by path, nothing guessed", () => {
+    const b = body();
+    b.colour = "red";
+    b.revenue = "-1";
+    b.lines[1].number = "1";
+    b.lines[2].cost = "1.005";
+    b.lines.push({ number: "13", name: "x".repeat(201), cost: "0" });
+    b.basis.version = 0;
+    const read = readBudget(b);
+    expect(read.ok ? [] : read.problems).toEqual(
+      expect.arrayContaining([
+        { path: "colour", problem: "unknown" },
+        { path: "revenue", problem: "not-a-number" },
+        { path: "lines.1.number", problem: "duplicate" },
+        { path: "lines.2.cost", problem: "not-a-number" },
+        { path: "lines.3.name", problem: "too-long" },
+        { path: "basis.version", problem: "out-of-range" },
+      ]),
+    );
+    expect(readBudget({ ...body(), lines: Array.from({ length: 201 }, (_, i) => ({ number: String(i), name: "", cost: "0" })) }).ok).toBe(
+      false,
+    );
+    expect(readBudget({ ...body(), basis: { kind: "calculation", id: "../x", version: 1 } }).ok).toBe(false);
+    expect(readBudget("budget").ok).toBe(false);
+  });
+
+  it("is an original made from a calculation, or a revision of a budget that says why", () => {
+    expect(readBudget({ ...body(), basis: { kind: "budget", id: BUDGET_ID, version: 1 } })).toMatchObject({
+      ok: false,
+      problems: [{ path: "basis.kind", problem: "unknown" }],
+    });
+    const revision = { ...body(), stage: "revision", basis: { kind: "budget", id: BUDGET_ID, version: 2 } };
+    expect(readBudget(revision)).toMatchObject({ ok: false, problems: [{ path: "reason", problem: "missing" }] });
+    expect(readBudget({ ...revision, reason: "  " })).toMatchObject({ ok: false, problems: [{ path: "reason", problem: "missing" }] });
+    const why = readBudget({ ...revision, reason: "Tillæg 1: ekstra altan på 4. sal.\nGodkendt af kunden." });
+    expect(why.ok && why.budget.reason).toBe("Tillæg 1: ekstra altan på 4. sal.\nGodkendt af kunden.");
+    expect(readBudget({ ...body(), stage: "forecast" }).ok).toBe(false);
+  });
+
+  it("has no DG for a revenue of 0, and says so rather than 0", () => {
+    const read = readBudget({ ...body(), revenue: "0" });
+    expect(read.ok && read.figures.ratio).toEqual({ known: false, reason: "zero-revenue" });
+    expect(read.ok && storedBudgetFigures(read.figures)).toMatchObject({ margin: "-3750000", ratio: null });
+  });
+});
+
+describe("the original budget a sold calculation makes", () => {
+  function sold(): Calculation {
+    return {
+      format: 1,
+      currency: "DKK",
+      pricing: { rule: "margin", percent: "25", roundTo: "1" },
+      budgetLines: [
+        { number: "1", name: "Montage" },
+        { number: "2", name: "Stål" },
+        { number: "12", name: "Glas" },
+      ],
+      groups: [
+        {
+          id: "a",
+          name: "Tagpap, 2 lag",
+          count: "2",
+          unit: "m²",
+          lines: [
+            { id: "a1", kind: "item", text: "Stål", quantity: "3", unit: "stk", unitCost: "333.3333", budgetLine: "2" },
+            { id: "a2", kind: "item", text: "Montage", quantity: "1.5", unit: "timer", unitCost: "425", budgetLine: "1" },
+          ],
+        },
+      ],
+    };
+  }
+
+  it("is its price and its cost per budget line, to the øre, every line of the firm's kept", () => {
+    const c = sold();
+    const made = budgetFromCalculation(c, calculate(c), { id: CALC_ID, version: 4 });
+    expect(made).toEqual({
+      ok: true,
+      budget: {
+        format: 1,
+        currency: "DKK",
+        stage: "original",
+        basis: { kind: "calculation", id: CALC_ID, version: 4 },
+        // One unit costs 999.9999 + 637.5 = 1,637.4999; at a DG of 25 % that is 2,183.3332, to the krone 2,183, × 2.
+        revenue: "4366",
+        lines: [
+          { number: "1", name: "Montage", cost: "1275" },
+          // 2 × 999.9999 = 1,999.9998, to the øre.
+          { number: "2", name: "Stål", cost: "2000" },
+          { number: "12", name: "Glas", cost: "0" },
+        ],
+        reason: "",
+      },
+    });
+    if (made.ok) expect(readBudget(JSON.parse(JSON.stringify(made.budget))).ok).toBe(true);
+  });
+
+  it("can't be made from a calculation with no price, or with cost on no budget line", () => {
+    const c = sold();
+    const free = { ...c, pricing: { rule: "fixed" as const, amount: "1000", roundTo: "1" as const }, groups: [] };
+    expect(budgetFromCalculation(free, calculate(free), { id: CALC_ID, version: 1 })).toEqual({ ok: false, reason: "no-price" });
+    const loose: Calculation = {
+      ...c,
+      groups: c.groups.map((g) => ({ ...g, lines: g.lines.map((l) => (l.id === "a2" ? { ...l, budgetLine: null } : l)) })),
+    };
+    expect(budgetFromCalculation(loose, calculate(loose), { id: CALC_ID, version: 1 })).toEqual({ ok: false, reason: "undistributed" });
+  });
+});
+
+describe("a revision, and what it changes", () => {
+  it("starts as the approved budget, as a revision of it, with a reason still to write", () => {
+    expect(revisionOf(original(), { id: BUDGET_ID, version: 1 })).toEqual({
+      ...original(),
+      stage: "revision",
+      basis: { kind: "budget", id: BUDGET_ID, version: 1 },
+      reason: "",
+    });
+  });
+
+  it("says each line's change, a line added or removed included, and DB and DG in total (the plan's fixture)", () => {
+    const after: ProjectBudget = {
+      ...revisionOf(original(), { id: BUDGET_ID, version: 1 }),
+      revenue: "5500000",
+      lines: [
+        { number: "1", name: "Montage", cost: "1450000" },
+        { number: "2", name: "Stål, galvaniseret", cost: "2000000.50" },
+        { number: "4", name: "Stillads", cost: "849999.50" },
+      ],
+      reason: "Tillæg 1",
+    };
+    const compared = compareBudgets(original(), after);
+    const text = (d: { toFixed(): string } | null) => (d === null ? null : d.toFixed());
+    expect(compared.lines.map((l) => [l.number, l.name, text(l.before), text(l.after), text(l.change)])).toEqual([
+      ["1", "Montage", "1250000", "1450000", "200000"],
+      ["2", "Stål, galvaniseret", "1800000.5", "2000000.5", "200000"],
+      ["4", "Stillads", null, "849999.5", "849999.5"],
+      ["12", "Glas", "699999.5", null, "-699999.5"],
+    ]);
+    expect(text(compared.cost.after)).toBe("4300000");
+    expect(text(compared.margin.change)).toBe("-50000");
+    expect(compared.ratio.after?.toDecimalPlaces(6).toFixed()).toBe("21.818182");
+    expect(compared.ratio.change?.toDecimalPlaces(6).toFixed()).toBe("-3.181818");
+    expect(budgetFigures(after).margin.toFixed()).toBe("1200000");
+    // A DG that isn't known has no change: never a change from or to 0.
+    expect(compareBudgets({ ...original(), revenue: "0" }, after).ratio).toMatchObject({ before: null, change: null });
+  });
+});
+
+describe("what a budget is made from, checked against the store", () => {
+  const calculation: BasisHead = { kind: "calculation", state: "approved", version: 3, project: "048" };
+  const revision = { ...revisionOf(original(), { id: BUDGET_ID, version: 2 }), reason: "Tillæg 1" };
+  const approvedBudget: BasisHead = { kind: "budget", state: "approved", version: 2, project: "048" };
+
+  it("an original: the project's sold calculation, at the version approved, while the project has no budget", () => {
+    expect(basisProblem(original(), "048", calculation, null)).toBeNull();
+    // Sold before the project had its number: still its calculation.
+    expect(basisProblem(original(), "048", { ...calculation, project: null }, null)).toBeNull();
+    expect(basisProblem(original(), "048", null, null)).toBe("basis-missing");
+    expect(basisProblem(original(), "048", { ...calculation, kind: "budget" }, null)).toBe("basis-missing");
+    expect(basisProblem(original(), "048", { ...calculation, state: "draft" }, null)).toBe("basis-not-approved");
+    expect(basisProblem(original(), "048", { ...calculation, version: 4 }, null)).toBe("basis-not-approved");
+    expect(basisProblem(original(), "048", { ...calculation, project: "049" }, null)).toBe("basis-other-project");
+    expect(basisProblem(original(), "048", calculation, { id: BUDGET_ID })).toBe("budget-exists");
+  });
+
+  it("a revision: the project's newest approved budget, never an older one or another project's", () => {
+    expect(basisProblem(revision, "048", approvedBudget, { id: BUDGET_ID })).toBeNull();
+    expect(basisProblem(revision, "048", approvedBudget, { id: "0b9e41aa-0000-4000-8000-000000000003" })).toBe("basis-not-newest");
+    expect(basisProblem(revision, "048", approvedBudget, null)).toBe("basis-not-newest");
+    expect(basisProblem(revision, "048", { ...approvedBudget, project: null }, { id: BUDGET_ID })).toBe("basis-other-project");
+    expect(basisProblem(revision, "048", { ...approvedBudget, state: "draft" }, { id: BUDGET_ID })).toBe("basis-not-approved");
+  });
+});
+
+describe("the project's budget now", () => {
+  it("is the end of the chain of approved budgets, found by what each revises, never by a clock two approvals share", () => {
+    const at = "2026-12-20T10:00:00Z";
+    const chain = [
+      { id: "rev-2", approvedAt: at, revises: "rev-1" },
+      { id: "original", approvedAt: at, revises: null },
+      { id: "rev-1", approvedAt: at, revises: "original" },
+    ];
+    expect(newestApproved(chain)?.id).toBe("rev-2");
+    expect(newestApproved(chain.slice(1))?.id).toBe("rev-1");
+    expect(newestApproved([])).toBeNull();
+    // Two ends (a store read as it is): the one approved last.
+    expect(newestApproved([...chain, { id: "fork", approvedAt: "2026-12-21T09:00:00Z", revises: "rev-1" }])?.id).toBe("fork");
+  });
+});
