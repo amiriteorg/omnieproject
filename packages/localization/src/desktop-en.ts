@@ -120,6 +120,7 @@ const EN = {
     // Where the app keeps these files in the browser's own storage and not in a settings folder (capabilities.browserStorage):
     // the same codes, said for the web version.
     errorsWeb: {
+      "not-in-folder": "That file is no longer among the Budgetarks. Load the figures again, then try again.",
       "crew-unreadable":
         "The crew plan's file can't be read, so it is left as it is. Nothing was saved. It is in this browser's storage for Omnie, as crew.json.",
       "budget-edits-unreadable":
@@ -1749,6 +1750,25 @@ const EN = {
     inviteCancel: "Cancel",
     invitedMailed: "{email} has been emailed an invitation to {name}, valid for 72 hours.",
     invitedLink: "This portal can't send email, so pass this link to {email}:",
+  },
+  files: {
+    title: "The files",
+    intro: "Each Budgetark, the project it is read as, and the e-conomic project it is paired with. Pair or change it here.",
+    project: "Project {number} {name}",
+    paired: "e-conomic project {number} {name}",
+    notPaired: "Not paired with an e-conomic project",
+    noEconomic: "e-conomic isn't available, so the files can't be paired now.",
+    choose: "Pair",
+    change: "Change",
+    done: "Done",
+    remove: "Remove",
+    removeTitle: "Remove {file} from Omnie?",
+    removeBody:
+      "Omnie's copy in this browser is removed. Your own file isn't touched, and you can add it again. Its pairing and what you recorded for the project stay until you remove them.",
+    removed: "{file} was removed.",
+    folderNote: "These are read from the folder: to take a file out of Omnie, move it out of the folder.",
+    none: "No files yet.",
+    notUsed: "Not used: {reason}",
   },
   liveProblem: {
     "not-configured":

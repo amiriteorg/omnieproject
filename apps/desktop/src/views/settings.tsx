@@ -21,6 +21,7 @@ import { OrphanEdits } from "./budget-edit-form.tsx";
 import type { Committing } from "./commitments.tsx";
 import { OrphanCommitments } from "./commitments-panel.tsx";
 import { ConnectEconomic, SetupCode } from "./connect.tsx";
+import { FileList } from "./file-list.tsx";
 import { LiveProblemBanner } from "./pairings-reset.tsx";
 import { PortalAccount } from "./portal-account.tsx";
 import { PortalClients } from "./portal-clients.tsx";
@@ -504,6 +505,7 @@ export function SettingsView({
                 </div>
               </Row>
               <WebSourceNotes t={t} version={webVersion} refused={refused} onAllow={() => void act(api.allowBudgetFolder)} />
+              {data ? <FileList t={t} data={data} version={webVersion} reload={refresh} /> : null}
               <OrphanEdits t={t} lang={lang} portfolio={data ?? null} editing={editing} />
               <OrphanCommitments t={t} lang={lang} portfolio={data ?? null} committing={committing} />
               {fileProblems > 0 ? (

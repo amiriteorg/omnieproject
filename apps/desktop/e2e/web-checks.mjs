@@ -786,6 +786,52 @@ async function child(url, fixtures) {
     `INFO  this browser writes whole by ${plain ? "move() over the old file" : "numbered generations and a pointer (move() can't replace)"}: ${layout.join(", ")}`,
   );
 
+  // 8a. Removing a copy from Indstillinger → Budgetark's file list: Omnie's copy in this browser goes, with every
+  // generation of it, under the copies' lock, asked once more; the others stay. The corrupt file of 6 is the one removed,
+  // so the three projects the sections below read are still there.
+  {
+    const corruptName = manifestName(manifest, corrupt.id);
+    const list = page.getByTestId("file-list");
+    await list.waitFor({ timeout: 15_000 });
+    const removeButtons = await list.getByRole("button", { name: /^Fjern/ }).count();
+    check("each copy in the browser has its Fjern: the three projects and the corrupt file", removeButtons === 4, String(removeButtons));
+    // A Radix modal: its scroll lock's <style> is refused by the CSP and the stylesheet's rules hold it (8c), so the
+    // refusal is let pass while it is open, on this page only.
+    trying.add(page);
+    await list.getByRole("button", { name: `Fjern ${corruptName}`, exact: true }).click();
+    const dialog = page.getByRole("alertdialog");
+    await dialog.waitFor({ timeout: 5000 });
+    const asked = await dialog.innerText();
+    await dialog.getByRole("button", { name: "Fjern", exact: true }).click();
+    await dialog.waitFor({ state: "detached", timeout: 5000 });
+    trying.delete(page);
+    check(
+      "it asks first, naming the file and saying the person's own file isn't touched",
+      asked.includes(corruptName) && asked.includes("Din egen fil røres ikke"),
+    );
+    await page.getByText(`${corruptName} er fjernet.`).waitFor({ timeout: 15_000 });
+    await page.getByText("3 kopieret ind i denne browser").waitFor({ timeout: 15_000 });
+    const after = await copiesOf();
+    check(
+      "the copy is gone from the browser's storage, with all its generations, and the others are there",
+      !after.some((n) => n.startsWith(corruptName)) && good.every((g) => after.includes(manifestName(manifest, g.id))),
+      after.join(", "),
+    );
+    const files = await list.locator("li[data-file]").evaluateAll((els) => els.map((el) => el.getAttribute("data-file")));
+    check(
+      "the list and the count of files that couldn't be used no longer have it",
+      !files.includes(corruptName) && files.length === 3 && !(await text(page)).includes("kunne ikke bruges"),
+      files.join(", "),
+    );
+    // As the dialog says, it can be added again: and is, as the sections below (reload-mid-read.mjs) count it.
+    await add(page, [file(corrupt.id)]);
+    await page.getByText("4 kopieret ind i denne browser").waitFor({ timeout: 15_000 });
+    check(
+      "a removed file can be added again, and is listed again",
+      (await list.locator(`li[data-file="${corruptName}"]`).count()) === 1 && (await copiesOf()).some((n) => n.startsWith(corruptName)),
+    );
+  }
+
   // 8b. What can't work in the web version isn't offered, and nothing warns of it: no AI, no update. The capabilities say
   // so; the browser's name is never asked. What the web build keeps itself since W2b (the crew plan, budget edits and
   // phases) is offered, as on the desktop: 8d uses it; and exporting since W2d, which 8b1 uses.

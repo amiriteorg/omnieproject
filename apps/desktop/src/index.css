@@ -56,6 +56,8 @@
 @source "./views/ask.tsx";
 @source "./views/palette.tsx";
 @source "./views/web-source.tsx";
+@source "./views/pairing.tsx";
+@source "./views/file-list.tsx";
 
 /* The world, drawn from the app icon: an octopus of frosted ice glass on white, its body frost (#e2e6ea), its
    ribbons a step deeper (#cad1d9 → #afbac5) and its edges the glass's darker rim (#98a4b2 → #808e9e), with a fine
