@@ -13,6 +13,10 @@ export interface PortalSession {
   readonly role: string;
   /** Whether the role may paste the token, connect and disconnect (the portal checks it again on every request). */
   readonly admin: boolean;
+  /** Every organization the person belongs to, the active one included: more than one, and the page offers to switch. */
+  readonly organizations: readonly { readonly id: string; readonly name: string }[];
+  /** The platform operator, who sees Kunder (the portal checks it again on every request). */
+  readonly operator: boolean;
 }
 
 /** The token's state for the organization: whether one is stored, and since when. */
@@ -54,6 +58,9 @@ function codeOf(status: number, body: unknown): string {
   if (error === "recovery_open") return "recovery-open";
   if (error === "registration_failed" || error === "challenge_invalid") return "passkey-failed";
   if (error === "last_passkey") return "last-passkey";
+  if (error === "invalid_organization") return "invalid-organization";
+  if (error === "onboarding_unavailable") return "onboarding-unavailable";
+  if (error === "connect_failed") return "connect-failed";
   if (status === 403) return "forbidden";
   if (status === 429) return "rate-limited";
   if (status === 503) return "source-unavailable";
@@ -100,6 +107,8 @@ export async function portalSession(fetcher: Fetch = fetch): Promise<PortalSessi
       user?: { id?: unknown };
       organization?: { id?: unknown; name?: unknown };
       role?: unknown;
+      organizations?: unknown;
+      operator?: unknown;
     };
     const user = body.user?.id;
     const id = body.organization?.id;
@@ -107,7 +116,19 @@ export async function portalSession(fetcher: Fetch = fetch): Promise<PortalSessi
     const role = body.role;
     if (typeof user !== "string" || typeof id !== "string" || !UUID.test(id) || typeof name !== "string" || typeof role !== "string")
       return null;
-    return { userId: user, orgId: id, orgName: name, role, admin: ADMIN_ROLES.has(role) };
+    const organizations = (Array.isArray(body.organizations) ? (body.organizations as unknown[]) : []).flatMap((o) => {
+      const item = (typeof o === "object" && o !== null ? o : {}) as { id?: unknown; name?: unknown };
+      return typeof item.id === "string" && UUID.test(item.id) && typeof item.name === "string" ? [{ id: item.id, name: item.name }] : [];
+    });
+    return {
+      userId: user,
+      orgId: id,
+      orgName: name,
+      role,
+      admin: ADMIN_ROLES.has(role),
+      organizations: organizations.some((o) => o.id === id) ? organizations : [{ id, name }, ...organizations],
+      operator: body.operator === true,
+    };
   } catch {
     return null;
   }
@@ -551,4 +572,101 @@ export function follower(deps: FollowerDeps, { waitMs = 3000, maxAsks = 400, max
     ask(waitMs);
   };
   return { start, stop };
+}
+
+// ------------------------------------------------------------------------------------------------ organizations
+
+/** Makes another of the person's organizations the active one. The page is loaded again after it: everything on it is that
+ * organization's. */
+export async function switchOrganization(orgId: string, fetcher: Fetch = fetch): Promise<void> {
+  if (!UUID.test(orgId)) throw "invalid-request";
+  await post(fetcher, "/api/session/organization", { organizationId: orgId });
+}
+
+/** An organization as the operator's Kunder page lists it: counts only, never a member's name or address. */
+export interface ClientOrganization {
+  readonly id: string;
+  readonly name: string;
+  readonly createdAt: string;
+  readonly members: number;
+  readonly admins: number;
+  readonly invitations: number;
+  /** Whether Omnie Connect's token is stored, so its administrators can connect e-conomic themselves. */
+  readonly connect: boolean;
+  /** Whether the operator is a member, and can switch to it. */
+  readonly member: boolean;
+}
+
+const count = (value: unknown): number => (typeof value === "number" && Number.isInteger(value) && value >= 0 ? value : 0);
+
+/** Every organization, for the operator. Anything that isn't one is left out. */
+export async function clientOrganizations(fetcher: Fetch = fetch): Promise<ClientOrganization[]> {
+  const body = (await call(fetcher, "/api/operator/organizations")) as { organizations?: unknown } | null;
+  const list = Array.isArray(body?.organizations) ? (body.organizations as unknown[]) : [];
+  return list.flatMap((o) => {
+    const item = (typeof o === "object" && o !== null ? o : {}) as Record<string, unknown>;
+    return typeof item.id === "string" && UUID.test(item.id) && typeof item.name === "string" && typeof item.createdAt === "string"
+      ? [
+          {
+            id: item.id,
+            name: item.name,
+            createdAt: item.createdAt,
+            members: count(item.members),
+            admins: count(item.admins),
+            invitations: count(item.invitations),
+            connect: item.connect === true,
+            member: item.member === true,
+          },
+        ]
+      : [];
+  });
+}
+
+/** What onboarding did: the new organization, whether the operator is in it, and the administrator's invitation (mailed, not sent, a
+ * link on a local portal without mail, or none asked for). */
+export interface Onboarded {
+  readonly id: string;
+  readonly name: string;
+  readonly member: boolean;
+  readonly invitation: "sent" | "failed" | "none" | { readonly link: string };
+}
+
+/** Onboards a client: the portal makes the organization, has Omnie Connect name it and issue its key (stored by the portal, never
+ * shown), adds the operator if asked, and mails the administrator's invitation. */
+export async function onboardClient(
+  input: { readonly name: string; readonly adminEmail: string; readonly addMe: boolean },
+  fetcher: Fetch = fetch,
+  origin = here(),
+): Promise<Onboarded> {
+  const adminEmail = input.adminEmail.trim();
+  const body = (await post(fetcher, "/api/operator/organizations", {
+    name: input.name,
+    ...(adminEmail === "" ? {} : { adminEmail }),
+    addMe: input.addMe,
+  })) as { organization?: { id?: unknown; name?: unknown }; member?: unknown; invitation?: unknown; link?: unknown } | null;
+  const id = body?.organization?.id;
+  const name = body?.organization?.name;
+  if (typeof id !== "string" || !UUID.test(id) || typeof name !== "string") throw "unexpected";
+  const link = body?.link;
+  const invitation =
+    body?.invitation === "sent" || body?.invitation === "failed"
+      ? body.invitation
+      : body?.invitation === "link" && typeof link === "string" && origin !== "" && link.startsWith(`${origin}/invite#`)
+        ? { link }
+        : "none";
+  return { id, name, member: body?.member === true, invitation };
+}
+
+/** Invites an administrator into an organization, for the operator. */
+export async function inviteClientAdministrator(orgId: string, email: string, fetcher: Fetch = fetch, origin = here()): Promise<Sent> {
+  if (!UUID.test(orgId)) throw "invalid-request";
+  const body = (await post(fetcher, `/api/operator/organizations/${orgId}/invitations`, { email })) as {
+    invitation?: unknown;
+    link?: unknown;
+  } | null;
+  if (body?.invitation === "sent") return { mailed: true };
+  if (body?.invitation === "link" && typeof body.link === "string" && origin !== "" && body.link.startsWith(`${origin}/invite#`)) {
+    return { mailed: false, link: body.link };
+  }
+  throw "unexpected";
 }

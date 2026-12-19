@@ -3,6 +3,7 @@ import { badRequest, type Ctx, forbidden, notFound, readJson, tooMany, unauthori
 import { hit } from "./limits.ts";
 import { log } from "./log.ts";
 import { consentMail, type Delivery, delivery, invitationMail, recoveryMail, send } from "./mail.ts";
+import { isOperator } from "./operator.ts";
 import { rotate } from "./session.ts";
 import { isOrgId, json, normalizeEmail, randomToken, sha256Hex } from "./util.ts";
 
@@ -30,6 +31,7 @@ export function sessionInfo(ctx: Ctx): Response {
     organization: { id: s.orgId, name: s.orgName },
     role: s.role,
     organizations: s.organizations,
+    ...(isOperator(ctx.env, s.userId) ? { operator: true } : {}),
   });
 }
 

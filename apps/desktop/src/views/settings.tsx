@@ -23,6 +23,7 @@ import { OrphanCommitments } from "./commitments-panel.tsx";
 import { ConnectEconomic, SetupCode } from "./connect.tsx";
 import { LiveProblemBanner } from "./pairings-reset.tsx";
 import { PortalAccount } from "./portal-account.tsx";
+import { PortalClients } from "./portal-clients.tsx";
 import { PortalConsents } from "./portal-consents.tsx";
 import { PortalEconomic } from "./portal-economic.tsx";
 import { PortalPeople } from "./portal-people.tsx";
@@ -34,7 +35,7 @@ import { AddFilesButton, WebSourceNotes } from "./web-source.tsx";
 // consent and the agents' MCP setup) and Om Omnie (the version and its updates, and where what is kept is kept). Kilder shows what
 // these give; this is where they are set.
 
-export const SECTIONS = ["general", "people", "connect", "budgetark", "ai", "about"] as const;
+export const SECTIONS = ["general", "people", "clients", "connect", "budgetark", "ai", "about"] as const;
 export type Section = (typeof SECTIONS)[number];
 
 const sectionId = (s: Section) => `settings-${s}`;
@@ -140,6 +141,7 @@ export function connectState(
 const NAV: ReadonlyArray<readonly [Section, IconName | "hook"]> = [
   ["general", "settings"],
   ["people", "people"],
+  ["clients", "internet"],
   ["connect", "sources"],
   ["budgetark", "folder"],
   ...(capabilities.ai ? ([["ai", "ask"]] as const) : []),
@@ -159,6 +161,7 @@ export function SettingsView({
   committing,
   updater,
   people = false,
+  clients = false,
 }: {
   t: DesktopUi;
   loaded: Loaded;
@@ -176,6 +179,8 @@ export function SettingsView({
   updater: Updater;
   /** An organization administrator on the portal (the web build): the page has Brugere, where people are invited. */
   people?: boolean;
+  /** The platform operator on the portal: the page has Kunder, where clients are set up. */
+  clients?: boolean;
 }) {
   // A change in AI or connecting e-conomic saves the settings too: what the page says of them is read again after it.
   const ai = useAi(() => reread());
@@ -254,6 +259,7 @@ export function SettingsView({
   const title: Readonly<Record<Section, string>> = {
     general: t.settings.general,
     people: t.app.people,
+    clients: t.app.clients,
     connect: t.settings.economic,
     budgetark: t.settings.budgetark,
     ai: t.settings.ai,
@@ -279,7 +285,7 @@ export function SettingsView({
       <div className="grid items-start gap-6 @3xl:grid-cols-[176px_minmax(0,1fr)]">
         <nav aria-label={t.settings.sections} className="@3xl:sticky @3xl:top-6">
           <ul className="m-0 flex list-none flex-wrap gap-1 p-0 @3xl:grid">
-            {NAV.filter(([s]) => s !== "people" || people).map(([s, icon]) => (
+            {NAV.filter(([s]) => (s !== "people" || people) && (s !== "clients" || clients)).map(([s, icon]) => (
               <li key={s}>
                 <Button
                   type="button"
@@ -352,6 +358,13 @@ export function SettingsView({
                 <PortalPeople t={t} lang={lang} />
                 <PortalConsents t={t} lang={lang} />
               </div>
+            </SettingsSection>
+          ) : null}
+
+          {/* Kunder: the platform operator sets up a client in one step, and sees every organization on the portal. */}
+          {clients ? (
+            <SettingsSection section="clients" title={title.clients} intro={t.settings.clientsIntro} headingRef={keep("clients")}>
+              <PortalClients t={t} lang={lang} />
             </SettingsSection>
           ) : null}
 

@@ -313,6 +313,9 @@ export function App() {
   // again on every request.
   const [portalSession, setPortalSession] = useState<PortalSession | null>(null);
   const portalAdmin = portalSession?.role === "organization-admin";
+  const portalOperator = portalSession?.operator === true;
+  // The person's other organizations, to switch to from the menu.
+  const otherOrganizations = portalSession ? portalSession.organizations.filter((o) => o.id !== portalSession.orgId) : [];
   useEffect(() => {
     if (!capabilities.browserStorage) return;
     let alive = true;
@@ -374,6 +377,8 @@ export function App() {
           drawer={compact}
           open={drawer}
           people={portalAdmin}
+          clients={portalOperator}
+          organizations={otherOrganizations}
           at={view.kind === "settings" ? view.section : undefined}
         />
         {compact ? (
@@ -492,6 +497,7 @@ export function App() {
                   setTheme={chooseTheme}
                   section={view.section}
                   people={portalAdmin}
+                  clients={portalOperator}
                   toSources={() => go("sources")}
                   editing={editing}
                   committing={committing}
