@@ -544,6 +544,16 @@ async function writeWorkbook(args: Record<string, unknown>): Promise<Uint8Array>
   return reader.workbook(json);
 }
 
+/** A workbook the person picked to import (a sales calculation, module 1c): its first sheet that isn't hidden, as the
+ * sheet view reads it, by the same module and limits. Its bytes are the page's, not read from the source: nothing is kept
+ * and no one's files are read, so no portal is asked. Codes: "invalid-request", "too-large", or the file's own. */
+async function viewBytes(args: Record<string, unknown>): Promise<WorkbookView> {
+  const { bytes, file } = args;
+  if (!(bytes instanceof Uint8Array) || typeof file !== "string" || !isBudgetFile(file) || /[/\\]/.test(file)) throw "invalid-request";
+  if (bytes.byteLength > FILE_BYTES) throw "too-large";
+  return reader.view(bytes, file, null);
+}
+
 /** Pairs or unpairs a project by hand (the desktop's `pair` and `unpair`), in the signed-in organization's pairings. The
  * plain web build has no e-conomic to pair with: "not-in-web". A list made for another organization than the session's
  * now (the person switched in another tab) can't change this one's pairings: "organization-changed", and the page reads
@@ -641,6 +651,7 @@ async function run(command: string, args: Record<string, unknown>): Promise<unkn
   // Whose files: asked of the portal for every command that keeps or reads any, and held to the person the worker was bound
   // to (W3b). The command is given this state: never one another command saw while it was waiting.
   if (command === "write_workbook") return writeWorkbook(args);
+  if (command === "view_workbook_bytes") return viewBytes(args);
   const state = await portal();
   bindScope(state);
   switch (command) {

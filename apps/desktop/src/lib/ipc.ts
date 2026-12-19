@@ -860,6 +860,9 @@ export const api = {
   /** Reads e-conomic now, for one paired project: its costs by type and net invoicing, to `to` (YYYY-MM-DD). */
   /** One file of the Budgetark source, as it is: its sheets and one sheet's values (the first shown sheet without `sheet`). */
   viewWorkbook: (file: string, sheet?: number) => invoke<WorkbookView>("view_workbook", { file, sheet: sheet ?? null }),
+  /** A workbook the person picked, by its bytes (the web build's and the demo's, to import a sales calculation): its first
+   * sheet that isn't hidden. `file` names its format ("import.xlsx"). */
+  viewWorkbookBytes: (file: string, bytes: Uint8Array) => invoke<WorkbookView>("view_workbook_bytes", { file, bytes }),
   economicProject: (key: string, to: string) => invoke<EconomicProject>("economic_project", { key, to }),
   /** The web build served by the portal: starts the organization's pairings over where the file can't be read (W5b). */
   webPairingsReset: () => invoke<null>("web_pairings_reset"),

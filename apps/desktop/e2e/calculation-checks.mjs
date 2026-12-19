@@ -3,13 +3,15 @@
 // its versions shown, approved with a reason and then read only; a new one and a copy; typing it fast (Enter down the
 // lines and on into a new one, a line typed before brought back whole, a sum worked out in a field); a type removed and
 // brought back by Undo; changes discarded; unsaved changes kept across the list and other places; English; a narrow
-// window; and axe-core's WCAG 2.2 A and AA rules on the list and the editor, light and dark. Invented data only. Not part
+// window; to Excel and back (module 1c); and axe-core's WCAG 2.2 A and AA rules on the list and the editor, light and
+// dark. Invented data only. Not part
 // of run.mjs (the desktop's dev server has no records):
 //
 //   bunx vite --mode demo --port 4797 --strictPort     (in apps/desktop)
 //   node apps/desktop/e2e/calculation-checks.mjs http://127.0.0.1:4797/
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
+import { crc32, deflateRawSync, inflateRawSync } from "node:zlib";
 import { launch } from "./browser.mjs";
 
 const axe = readFileSync(createRequire(import.meta.url).resolve("axe-core/axe.min.js"), "utf8");
@@ -51,6 +53,75 @@ const message = (pg) =>
     .innerText()
     .catch(() => "");
 const listRows = (pg) => pg.locator("table.calculations tbody tr").allInnerTexts();
+
+// A workbook's parts, and a workbook made of them again: what Excel does to a file the person changes, as far as this
+// needs (a cell's value), with no library. Only the zip the writer makes (and this) is read.
+function unzip(file) {
+  const parts = new Map();
+  const end = file.lastIndexOf(Buffer.from([0x50, 0x4b, 0x05, 0x06]));
+  let at = file.readUInt32LE(end + 16);
+  for (let n = file.readUInt16LE(end + 10); n > 0; n--) {
+    const method = file.readUInt16LE(at + 10);
+    const size = file.readUInt32LE(at + 20);
+    const nameLength = file.readUInt16LE(at + 28);
+    const name = file.subarray(at + 46, at + 46 + nameLength).toString("utf8");
+    const local = file.readUInt32LE(at + 42);
+    const start = local + 30 + file.readUInt16LE(local + 26) + file.readUInt16LE(local + 28);
+    const data = file.subarray(start, start + size);
+    parts.set(name, method === 8 ? inflateRawSync(data) : Buffer.from(data));
+    at += 46 + nameLength + file.readUInt16LE(at + 30) + file.readUInt16LE(at + 32);
+  }
+  return parts;
+}
+function zip(parts) {
+  const locals = [];
+  const centrals = [];
+  let offset = 0;
+  for (const [name, data] of parts) {
+    const packed = deflateRawSync(data);
+    const nameBytes = Buffer.from(name, "utf8");
+    const head = Buffer.alloc(30);
+    head.writeUInt32LE(0x04034b50, 0);
+    head.writeUInt16LE(20, 4);
+    head.writeUInt16LE(8, 8);
+    head.writeUInt16LE(0x21, 12);
+    head.writeUInt32LE(crc32(data), 14);
+    head.writeUInt32LE(packed.length, 18);
+    head.writeUInt32LE(data.length, 22);
+    head.writeUInt16LE(nameBytes.length, 26);
+    const central = Buffer.alloc(46);
+    central.writeUInt32LE(0x02014b50, 0);
+    central.writeUInt16LE(20, 4);
+    central.writeUInt16LE(20, 6);
+    central.writeUInt16LE(8, 10);
+    central.writeUInt16LE(0x21, 14);
+    central.writeUInt32LE(crc32(data), 16);
+    central.writeUInt32LE(packed.length, 20);
+    central.writeUInt32LE(data.length, 24);
+    central.writeUInt16LE(nameBytes.length, 28);
+    central.writeUInt32LE(offset, 42);
+    locals.push(head, nameBytes, packed);
+    centrals.push(central, nameBytes);
+    offset += 30 + nameBytes.length + packed.length;
+  }
+  const directory = Buffer.concat(centrals);
+  const end = Buffer.alloc(22);
+  end.writeUInt32LE(0x06054b50, 0);
+  end.writeUInt16LE(parts.size, 8);
+  end.writeUInt16LE(parts.size, 10);
+  end.writeUInt32LE(directory.length, 12);
+  end.writeUInt32LE(offset, 16);
+  return Buffer.concat([...locals, directory, end]);
+}
+/** The workbook with its sheet changed as `edit` says. */
+function edited(file, edit) {
+  const parts = unzip(file);
+  const sheet = "xl/worksheets/sheet1.xml";
+  parts.set(sheet, Buffer.from(edit(parts.get(sheet).toString("utf8")), "utf8"));
+  return zip(parts);
+}
+const XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+const pick = (pg, name, buffer) => pg.locator('input[type="file"]').setInputFiles({ name, mimeType: XLSX, buffer });
 
 {
   const pg = await page();
@@ -278,6 +349,116 @@ const listRows = (pg) => pg.locator("table.calculations tbody tr").allInnerTexts
   check("in English", text.includes("Contribution ratio (DG)") && text.includes("DKK"), text);
   const wide = await pg.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   check("700px wide: nothing runs off the page", wide <= 0, `${wide}px`);
+  await pg.close();
+}
+
+// Excel (module 1c): the calculation saved as a workbook with live formulas (the browser's save dialog stood in for, as in
+// web-checks.mjs: a test can't press a system dialog), read back as it is, read back changed (the figures follow, Undo
+// takes it back), a cell that can't be read said by its name, a file that isn't one refused, a file dropped on the page,
+// and a new calculation from a file on the list. Written and read by the WebAssembly, as in the web build.
+{
+  const pg = await page();
+  await pg.evaluate(() => {
+    window.__saved = [];
+    window.showSaveFilePicker = async (options) => ({
+      name: options.suggestedName,
+      createWritable: async () => ({
+        write: async (blob) => {
+          window.__saved.push({ name: options.suggestedName, bytes: [...new Uint8Array(await blob.arrayBuffer())] });
+        },
+        close: async () => {},
+      }),
+    });
+  });
+  await toCalculations(pg);
+  await openDraft(pg);
+  const before = await kpis(pg);
+  await pg.getByRole("button", { name: "Eksportér til Excel" }).click();
+  await pg.getByText(/^Gemt som .+\.xlsx\.$/).waitFor({ timeout: 15_000 });
+  const saved = await pg.evaluate(() => window.__saved);
+  const file = Buffer.from(saved[0]?.bytes ?? []);
+  const parts = file.length > 0 ? unzip(file) : new Map();
+  const sheet = parts.get("xl/worksheets/sheet1.xml")?.toString("utf8") ?? "";
+  check(
+    "Eksportér til Excel: a workbook named after the calculation, its figures live formulas with Omnie's beside them",
+    saved.length === 1 &&
+      /^Eksempelvej-7-tilbud-\d{4}-\d{2}-\d{2}\.xlsx$/.test(saved[0].name) &&
+      sheet.includes('<c r="J4" s="2"><f>SUM(H10,H18)</f><v>276504.9</v></c>') &&
+      sheet.includes('<c r="C10" s="14"><v>6</v></c>') &&
+      sheet.includes('hidden="1"') &&
+      (parts.get("xl/workbook.xml")?.toString("utf8") ?? "").includes('fullCalcOnLoad="1"'),
+    `${saved[0]?.name} ${file.length} bytes`,
+  );
+
+  await pick(pg, "kalkulation.xlsx", file);
+  await pg.getByText("kalkulation.xlsx er som kalkulationen. Intet er ændret.").waitFor({ timeout: 15_000 });
+  check("read back as it was saved: nothing changed", (await kpis(pg)) === before && !(await pg.locator(".save-bar").count()));
+
+  // Type A counted 8 times rather than 6, in Excel.
+  const eight = edited(file, (x) => x.replace('<c r="C10" s="14"><v>6</v></c>', '<c r="C10" s="14"><v>8</v></c>'));
+  await pick(pg, "rettet.xlsx", eight);
+  await pg.getByText("Indlæst fra rettet.xlsx. Gem for at beholde det.").waitFor({ timeout: 15_000 });
+  const after = await kpis(pg);
+  check(
+    "read back changed: the count is 8, the figures follow, and it isn't saved yet",
+    (await field(pg, "Antal, Type A").inputValue()) === "8" && after !== before && (await pg.locator(".save-bar").count()) === 1,
+    after,
+  );
+  await pg.locator(".calc-message").getByRole("button", { name: "Fortryd" }).click();
+  check("Undo takes the file back", (await kpis(pg)) === before && (await field(pg, "Antal, Type A").inputValue()) === "6");
+
+  const unreadable = edited(file, (x) =>
+    x.replace('<c r="C10" s="14"><v>6</v></c>', '<c r="C10" s="14" t="inlineStr"><is><t>seks</t></is></c>'),
+  );
+  await pick(pg, "seks.xlsx", unreadable);
+  const said = await pg.getByRole("alert").filter({ hasText: "seks.xlsx" }).innerText({ timeout: 15_000 });
+  check(
+    "a cell that can't be read is said by its name, and nothing is changed",
+    said === "seks.xlsx blev ikke indlæst: C10: ikke et tal." && (await kpis(pg)) === before,
+    said,
+  );
+  const other = edited(file, (x) => x.replace("omnie-calculation:1", "Projekt"));
+  await pick(pg, "andet.xlsx", other);
+  const refused = await pg.getByRole("alert").filter({ hasText: "andet.xlsx" }).innerText({ timeout: 15_000 });
+  check(
+    "a workbook that isn't an Omnie calculation is refused, saying so",
+    /^andet\.xlsx er ikke en kalkulation fra Omnie\./.test(refused),
+    refused,
+  );
+
+  // Dropped anywhere on the window: said while it is dragged over, read when it is let go.
+  const drag = (type) =>
+    pg.evaluate(
+      ([kind, bytes]) => {
+        const data = new DataTransfer();
+        data.items.add(new File([new Uint8Array(bytes)], "sluppet.xlsx", { type: "application/octet-stream" }));
+        // Over the sidebar, outside the editor: the whole window takes the file.
+        document.querySelector("nav")?.dispatchEvent(new DragEvent(kind, { dataTransfer: data, bubbles: true, cancelable: true }));
+      },
+      [type, [...eight]],
+    );
+  await drag("dragenter");
+  await drag("dragover");
+  const hint = await pg.locator(".drop-hint").innerText();
+  await drag("drop");
+  await pg.getByText("Indlæst fra sluppet.xlsx. Gem for at beholde det.").waitFor({ timeout: 15_000 });
+  check(
+    "a file dropped anywhere on the window (here the sidebar): the page says to let go, then reads it",
+    hint === "Slip filen for at indlæse den" && (await pg.locator(".drop-hint").count()) === 0 && (await kpis(pg)) === after,
+  );
+  await pg.locator(".calc-message").getByRole("button", { name: "Fortryd" }).click();
+
+  // On the list: a new calculation from a file, named as the file says, not saved yet.
+  await pg.getByRole("button", { name: "Alle kalkulationer" }).click();
+  await pick(pg, "fra-excel.xlsx", eight);
+  await pg.getByRole("heading", { name: "Eksempelvej 7, tilbud", level: 1 }).waitFor({ timeout: 15_000 });
+  check(
+    "Ny fra Excel: a new calculation from the file, not saved yet",
+    (await message(pg)) === "Indlæst fra fra-excel.xlsx: en ny kalkulation, ikke gemt endnu." &&
+      (await kpis(pg)) === after &&
+      (await pg.locator(".calc-state").innerText()) === "Ikke gemt",
+    await message(pg),
+  );
   await pg.close();
 }
 

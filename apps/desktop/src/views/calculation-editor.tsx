@@ -61,6 +61,7 @@ import {
 import { MAC } from "../lib/platform.ts";
 import { mayApprove, mayWrite, type Names, type RecordHead, type Records, type RecordsFailure, type VersionInfo } from "../lib/records.ts";
 import { cn } from "../lib/utils.ts";
+import { DropHint, ImportButton, readCalculationFile, saveCalculationFile, useFileDrop } from "./calculation-file-actions.tsx";
 
 // One sales calculation (module 1): its types and their lines, the price by a rule, the key figures and the cost and price
 // per budget line, worked out by @omnie/finance as the portal does on saving, so what the page shows is what is kept. Each
@@ -77,10 +78,11 @@ export interface Working {
   readonly project: string | null;
 }
 
-/** What the editor opens: a kept record, or a new one not saved yet (blank or a copy), `key` telling new ones apart. */
+/** What the editor opens: a kept record, or a new one not saved yet (blank, a copy, or read from a file named `file`),
+ * `key` telling new ones apart. */
 export type Opened =
   | { readonly kind: "stored"; readonly id: string }
-  | { readonly kind: "new"; readonly key: string; readonly working: Working; readonly copied: boolean };
+  | { readonly kind: "new"; readonly key: string; readonly working: Working; readonly copied: boolean; readonly file?: string };
 
 /** Changes not saved yet, kept when the person goes back to the list or to another place: in this page's memory only,
  * never anywhere else, one per calculation, and put back when it is opened again. Closing the page asks first. */
@@ -289,10 +291,18 @@ export function CalculationEditor({
   const [undo, setUndo] = useState<{ readonly steps: readonly Working[]; readonly key: string | null }>({ steps: [], key: null });
   const [busy, setBusy] = useState<"save" | "approve" | null>(null);
   const [failure, setFailure] = useState<RecordsFailure | null>(null);
-  /** What was just done, said; with Undo beside it where that is the way back (a type removed, changes discarded). */
-  const [message, setMessage] = useState<{ readonly text: string; readonly undo?: boolean } | null>(
-    resumed ? { text: c.resumed } : opened.kind === "new" && opened.copied ? { text: c.copied } : null,
+  /** What was just done, said; with Undo beside it where that is the way back (a type removed, changes discarded, a file
+   * read in), or as an alert where it couldn't be done. */
+  const [message, setMessage] = useState<{ readonly text: string; readonly undo?: boolean; readonly alert?: boolean } | null>(
+    resumed
+      ? { text: c.resumed }
+      : opened.kind === "new" && opened.file
+        ? { text: fill(c.file.importedNew, { name: opened.file }) }
+        : opened.kind === "new" && opened.copied
+          ? { text: c.copied }
+          : null,
   );
+  const [exporting, setExporting] = useState(false);
   const [note, setNote] = useState("");
   /** An older version being looked at: read only. */
   const [viewing, setViewing] = useState<number | null>(null);
@@ -451,6 +461,31 @@ export function CalculationEditor({
     if (!working) return;
     openNew({ ...working, title: plain(fill(c.copyTitle, { title: working.title.trim() }), CALCULATION_TEXT) }, true);
   };
+  /** The calculation as the page shows it, saved or not, as an Excel workbook with live formulas. */
+  const exportFile = async () => {
+    if (!working || exporting) return;
+    setExporting(true);
+    const said = await saveCalculationFile(t, lang, working.title.trim() || c.newTitle, working.calculation);
+    setExporting(false);
+    if (said) setMessage({ text: said });
+  };
+  /** A workbook read back: its calculation in place of this one's, in one step Undo takes back. Title and project stay. */
+  const importFile = async (file: File) => {
+    if (!editable) return;
+    setMessage({ text: fill(c.file.reading, { name: file.name }) });
+    const read = await readCalculationFile(t, lang, file);
+    if (!read.ok) {
+      setMessage({ text: read.text, alert: true });
+      return;
+    }
+    if (working && sameCalculation(read.calculation, working.calculation)) {
+      setMessage({ text: fill(c.file.same, { name: read.name }) });
+      return;
+    }
+    change(() => read.calculation);
+    setMessage({ text: fill(c.file.imported, { name: read.name }), undo: true });
+  };
+  const dropping = useFileDrop(editable, (file) => void importFile(file));
   const showVersion = (version: number | null) => {
     if (!id) return;
     setFailure(null);
@@ -506,6 +541,7 @@ export function CalculationEditor({
 
   return (
     <div className="calculation-editor grid gap-4 pb-24">
+      {dropping ? <DropHint text={c.file.drop} /> : null}
       <p className="m-0 -mb-2">{leave}</p>
       <PageHead
         className="mb-0"
@@ -532,6 +568,11 @@ export function CalculationEditor({
                 {c.history}
               </QuietButton>
             ) : null}
+            <QuietButton onClick={() => void exportFile()} aria-disabled={exporting}>
+              <Icon name="export" />
+              {c.file.export}
+            </QuietButton>
+            {editable ? <ImportButton label={c.file.import} onFile={(file) => void importFile(file)} /> : null}
             {mayWrite(role) && head ? (
               <QuietButton onClick={copyAsNew}>
                 <Icon name="copy" />
@@ -570,7 +611,7 @@ export function CalculationEditor({
         />
       ) : null}
       {message ? (
-        <p className="banner note m-0 calc-message" role="status">
+        <p className={cn("banner m-0 calc-message", message.alert ? "critical" : "note")} role={message.alert ? "alert" : "status"}>
           {message.text}
           {message.undo && undo.steps.length > 0 ? (
             <>

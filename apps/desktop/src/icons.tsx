@@ -35,6 +35,7 @@ const PATHS = {
   // Three lines: the places, behind the menu button on a narrow screen.
   menu: "M4 7h16M4 12h16M4 17h16",
   export: "M12 3.5v11m-4.5-4.5 4.5 4.5 4.5-4.5M4.5 15.5v4h15v-4",
+  import: "M12 14.5v-11m-4.5 4.5 4.5-4.5 4.5 4.5M4.5 15.5v4h15v-4",
   sortUp: "m7 14 5-5 5 5",
   sortDown: "m7 10 5 5 5-5",
   sortBoth: "m8 10 4-4 4 4M8 14l4 4 4-4",

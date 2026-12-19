@@ -6,6 +6,24 @@ repository on GitHub starts its own numbering.
 
 ## Unreleased
 
+- **Kalkulationer to Excel and back (module 1, third part):**
+  - **Eksportér til Excel** saves the calculation as it shows, saved or not, as a workbook that works like the page. The
+    yellow cells are the inputs: counts, quantities, unit costs, surcharges, the DG or factor, and the rounding. Every
+    figure is a live formula: each line's cost, each type's unit cost and price, cost, price, DB, DG, and the cost per
+    budget line. Change a count in Excel and the totals follow. Beside each formula is the figure Omnie worked out, so a
+    preview that doesn't calculate shows the right one.
+  - **Indlæs fra Excel**, or a file dropped on the page, reads the workbook back into the open calculation as changes
+    not saved yet, in one step Undo takes back. Rows added in Excel are read where they sit: a line in a type (a
+    surcharge where its unit is "%"), or a budget line under the budget lines. Only the inputs are read, and the figures
+    are worked out again by Omnie's engine. What can't be read is named by its cell ("C14: ikke et tal"), and nothing is
+    changed. **Ny fra Excel** on the list starts a new calculation from a file.
+  - **Safe by construction:** the Excel writer takes only formulas that reference the same sheet, with arithmetic and
+    six functions (SUM, SUMIF, SUMPRODUCT, ROUND, IF, LOG10). So no formula reaches another sheet, a file, a link or a
+    command. Text a person typed is never a formula. The file is read by the same bounded reader as the sheet view, in
+    the browser's worker, and nothing of it is kept but the calculation it comes to.
+  - **Checked against an independent spreadsheet engine:** 43 invented calculations exported and recalculated. All 2,408
+    formula cells came to Omnie's own figures, within 3×10⁻¹⁴, a DG to 12 places against a double.
+
 - **Kalkulationer: making a sales calculation (module 1, second part):** a new place in the sidebar, on the portal
   for anyone signed in whose role reads calculations, and in the demo with two invented ones. Not in the desktop app yet.
   - **The calculation:** types (a balcony type counted six times, the site once) with their lines and surcharges, the

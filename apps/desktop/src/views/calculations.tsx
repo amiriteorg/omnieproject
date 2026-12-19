@@ -8,6 +8,7 @@ import { calculationOf, newCalculation, newId } from "../lib/calculation.ts";
 import { mayWrite, type Names, type RecordHead, type Records, type RecordsFailure, recordsHere } from "../lib/records.ts";
 import { cn } from "../lib/utils.ts";
 import { CalculationEditor, failureText, KIND, keptDrafts, type Opened, type Working } from "./calculation-editor.tsx";
+import { DropHint, ImportButton, readCalculationFile, useFileDrop } from "./calculation-file-actions.tsx";
 
 // Kalkulationer (module 1): the organization's sales calculations, newest first, and one opened to work on. Kept in the
 // organization's store on the portal (ADR-0010), or the demo's invented ones in the page's memory; the desktop app has
@@ -75,6 +76,20 @@ export function CalculationsView({
   }, [read, opened]);
 
   const open = (at: Opened) => setOpened({ at, n: (opened?.n ?? 0) + 1 });
+  /** Why a file picked or dropped wasn't opened. */
+  const [refused, setRefused] = useState<string | null>(null);
+  /** A workbook read back as a new calculation, not saved yet, named as the file says. */
+  const fromFile = async (file: File) => {
+    setRefused(null);
+    const read = await readCalculationFile(t, lang, file);
+    if (!read.ok) {
+      setRefused(read.text);
+      return;
+    }
+    const title = read.title || read.name.replace(/\.[^.]*$/, "") || c.newTitle;
+    open({ kind: "new", key: newId(), working: { calculation: read.calculation, title, project: null }, copied: false, file: read.name });
+  };
+  const dropping = useFileDrop(Boolean(records) && mayWrite(role) && !opened, (file) => void fromFile(file));
   const startNew = () => {
     // A new one starts from the budget lines of the newest calculation, so a firm's lines are typed once.
     const newest = list.state === "ready" ? list.records[0] : undefined;
@@ -140,6 +155,7 @@ export function CalculationsView({
   };
   return (
     <div className={PAGE_BODY}>
+      {dropping ? <DropHint text={c.file.drop} /> : null}
       <PageHead
         title={c.title}
         summary={
@@ -152,13 +168,21 @@ export function CalculationsView({
         }
         actions={
           mayWrite(role) ? (
-            <Button type="button" size="sm" onClick={startNew} disabled={list.state === "loading"}>
-              <Icon name="plus" />
-              {c.newEstimate}
-            </Button>
+            <>
+              <ImportButton label={c.file.newFromFile} onFile={(file) => void fromFile(file)} />
+              <Button type="button" size="sm" onClick={startNew} disabled={list.state === "loading"}>
+                <Icon name="plus" />
+                {c.newEstimate}
+              </Button>
+            </>
           ) : null
         }
       />
+      {refused ? (
+        <p className="banner critical calc-refused" role="alert">
+          {refused}
+        </p>
+      ) : null}
       {list.state === "loading" ? (
         <Reading>{c.reading}</Reading>
       ) : list.state === "failed" ? (

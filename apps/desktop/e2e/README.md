@@ -62,8 +62,11 @@ node apps/desktop/e2e/calculation-checks.mjs http://127.0.0.1:4797/
 A calculation opened, changed, undone, saved as a new version, its versions shown, approved with a reason and then
 read only; a new one and a copy; typing it fast (Enter down the lines and on into a new one, a line typed before
 brought back whole, a sum worked out in a field); a type removed and brought back by Undo; changes discarded; unsaved
-changes kept across the list and other places; English; a 700px window; and axe-core's WCAG 2.2 A and AA rules on the
-list and the editor, light and dark.
+changes kept across the list and other places; English; a 700px window; to Excel and back (the workbook saved through
+the browser's save dialog, stood in for; read back unchanged, read back with a count changed and taken back by Undo, a
+cell that can't be read named, a file that isn't a calculation refused, a file dropped on the page, a new calculation
+from a file on the list; the WebAssembly writes and reads, so `bun run wasm:web` first after a change in Rust); and
+axe-core's WCAG 2.2 A and AA rules on the list and the editor, light and dark.
 
 ## The web build's checks (ADR-0009)
 
