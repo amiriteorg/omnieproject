@@ -431,6 +431,26 @@ export type FileCode =
   | "not-a-budgetark"
   | "duplicate-number"
   | "reader-not-started";
+/** A cell in the sheet view (crates/omnie-files view.rs): text as a string, a boolean, a number's exact decimal text as
+ * `{n}`, an Excel error as `{e}`; an empty cell is null. */
+export type ViewCell = string | boolean | { readonly n: string } | { readonly e: string } | null;
+/** A workbook as it is, for reading on screen: its sheets, and one sheet's values (or why it isn't shown). */
+export interface WorkbookView {
+  readonly format: "xlsx" | "xlsb" | "xls" | "ods" | "csv" | "json";
+  readonly sheets: readonly { readonly name: string; readonly hidden: boolean }[];
+  readonly sheet: {
+    readonly index: number;
+    readonly date1904: boolean;
+    readonly rows: readonly (readonly ViewCell[])[];
+    /** The shown cells' formulas, `[row, column, text]` without the leading "=": read, never run. */
+    readonly formulas: readonly (readonly [number, number, string])[];
+    /** Some couldn't be read or were too many: a cell without one may still have one. */
+    readonly formulasLeftOut: boolean;
+    readonly totalRows: number;
+    readonly totalColumns: number;
+  } | null;
+  readonly problem: "too-large" | "unreadable" | null;
+}
 export type StaleReason = "project-not-loaded" | "connection-gone" | "source-gone";
 
 export interface Portfolio {
@@ -836,6 +856,8 @@ export const api = {
   closesFingerprint: (period: string, currency: string, values: readonly string[], version: number) =>
     invoke<Fingerprint>("closes_fingerprint", { period, currency, values, version }),
   /** Reads e-conomic now, for one paired project: its costs by type and net invoicing, to `to` (YYYY-MM-DD). */
+  /** One file of the Budgetark source, as it is: its sheets and one sheet's values (the first shown sheet without `sheet`). */
+  viewWorkbook: (file: string, sheet?: number) => invoke<WorkbookView>("view_workbook", { file, sheet: sheet ?? null }),
   economicProject: (key: string, to: string) => invoke<EconomicProject>("economic_project", { key, to }),
   /** The web build served by the portal: starts the organization's pairings over where the file can't be read (W5b). */
   webPairingsReset: () => invoke<null>("web_pairings_reset"),

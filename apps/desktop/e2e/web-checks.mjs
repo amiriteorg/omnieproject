@@ -621,6 +621,39 @@ async function child(url, fixtures) {
   await page.getByText("3 projekter").first().waitFor({ timeout: 15_000 });
   await shows(page, "after a reload");
 
+  // 5b. The sheet view in the web build: the worker reads the browser's copy through the WebAssembly reader, the dialog
+  // shows its sheets and values, and nothing is written.
+  {
+    const row = rows.projects[0];
+    await page.getByRole("button", { name: row.name }).first().click();
+    const opener = page.getByRole("button", { name: new RegExp(`^Åbn regneark ${row.number}`) });
+    await opener.waitFor({ timeout: 15_000 });
+    const before = await copiesOf();
+    // A Radix modal: its scroll lock's <style> is refused by the CSP and the stylesheet's rules hold it (8c), so the
+    // refusal is let pass while it is open, on this page only.
+    trying.add(page);
+    await opener.click();
+    const grid = page.locator(".sheet-viewer .sheet-grid td");
+    const shown = await grid
+      .first()
+      .waitFor({ timeout: 15_000 })
+      .then(() => true)
+      .catch(() => false);
+    const tabs = shown ? await page.locator(".sheet-viewer .sheet-tabs button, .sheet-viewer h2").allInnerTexts() : [];
+    const cells = shown ? await grid.allInnerTexts() : [];
+    check(
+      "the web build opens a Budgetark's sheets from the browser's copy, with its values",
+      shown && cells.some((c) => c.includes(row.number) || c.includes(row.name)),
+      `${tabs.join(", ")} | ${cells.slice(0, 12).join(" | ")}`,
+    );
+    await page.keyboard.press("Escape");
+    await page.locator(".sheet-viewer").waitFor({ state: "detached", timeout: 5000 });
+    trying.delete(page);
+    check("opening it writes nothing", JSON.stringify(await copiesOf()) === JSON.stringify(before));
+    await toList(page);
+    await page.getByText("3 projekter").first().waitFor({ timeout: 15_000 });
+  }
+
   // Tillæg, from the browser's Budgetarks through the WebAssembly reader: each change order as the native reader gives
   // it (portfolio.plans.json), and the sheets without any said in words.
   const expectedOrders = rows.projects.flatMap((r) => (r.plan?.changeOrders?.items ?? []).map((o) => ({ row: r, o })));

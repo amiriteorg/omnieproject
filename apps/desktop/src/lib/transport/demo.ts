@@ -6,6 +6,7 @@
 // a code the page already says in words.
 
 import * as demo from "../demo/portfolio.ts";
+import { demoView } from "../demo/sheet.ts";
 import type {
   BudgetEdit,
   BudgetEdits,
@@ -153,6 +154,12 @@ function answer(command: string, args: InvokeArgs): unknown {
       const row = list().projects.find((r) => r.key === text(args.key));
       if (!row?.economic) throw "not-paired";
       return demo.economicProject(row, text(args.to), new Date());
+    }
+    case "view_workbook": {
+      const made = company.made.find((m) => m.plan.file === text(args.file));
+      if (!made) throw "not-in-folder";
+      const sheet = typeof args.sheet === "number" ? args.sheet : null;
+      return demoView(made.plan, sheet);
     }
     case "budget_edits":
       return { edits };

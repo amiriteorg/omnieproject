@@ -1,4 +1,4 @@
-import { type DesktopUi, fill } from "@omnie/localization";
+import { type DesktopUi, fill, type Lang } from "@omnie/localization";
 import { type ReactNode, useEffect, useId, useState } from "react";
 import type { Loaded } from "../app.tsx";
 import { Confirm } from "../components/confirm.tsx";
@@ -11,10 +11,14 @@ import { Icon } from "../icons.tsx";
 import { api, errorCode, type Settings } from "../lib/ipc.ts";
 import { LiveProblemBanner } from "./pairings-reset.tsx";
 import { connectState, type Section, StateBadge } from "./settings.tsx";
+import { OpenSheets } from "./sheet-viewer.tsx";
 
 // Kilder: what the figures come from, at a glance. The e-conomic connections and how each stands, the Budgetark
 // folder and the files that couldn't be used, how the projects are paired, and pairings that point nowhere. Setting
 // any of it up is in Indstillinger, one click away from each card.
+
+/** The file problems whose file opened: it can be shown as it is. */
+const VIEWABLE: ReadonlySet<string> = new Set(["not-a-budgetark", "duplicate-number"]);
 
 function SourceCard({ title, intro, action, children }: { title: string; intro: string; action?: ReactNode; children: ReactNode }) {
   const headingId = useId();
@@ -54,7 +58,17 @@ function ToSettings({ label, onClick }: { label: string; onClick: () => void }) 
   );
 }
 
-export function SourcesView({ t, loaded, toSettings }: { t: DesktopUi; loaded: Loaded; toSettings: (section: Section) => void }) {
+export function SourcesView({
+  t,
+  lang,
+  loaded,
+  toSettings,
+}: {
+  t: DesktopUi;
+  lang: Lang;
+  loaded: Loaded;
+  toSettings: (section: Section) => void;
+}) {
   const [settings, setSettings] = useState<Settings | null>(null);
   const [error, setError] = useState<string | null>(null);
   const data = loaded.data;
@@ -193,6 +207,9 @@ export function SourcesView({ t, loaded, toSettings }: { t: DesktopUi; loaded: L
                     <Icon name="noBudgetark" size={15} className="text-warn" />
                     <span className="font-mono text-[12.5px] text-ink">{p.file}</span>
                     <span className="text-ink-2">{t.sources.fileProblem[p.code]}</span>
+                    {/* A file that opened but isn't used can be looked at as it is: why it isn't a Budgetark, or which
+                        of two with the same number to keep. */}
+                    {VIEWABLE.has(p.code) ? <OpenSheets t={t} lang={lang} file={p.file} label={t.sheet.open} className="ml-auto" /> : null}
                   </li>
                 ))}
               </ul>

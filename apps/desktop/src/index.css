@@ -21,6 +21,7 @@
 @source "./icons.tsx";
 @source "./app.tsx";
 @source "./views/settings.tsx";
+@source "./views/sheet-viewer.tsx";
 @source "./views/sources.tsx";
 @source "./views/connect.tsx";
 @source "./views/portal-economic.tsx";

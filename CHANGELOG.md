@@ -6,6 +6,21 @@ repository on GitHub starts its own numbering.
 
 ## Unreleased
 
+- **Open any workbook, and check its formulas (the sheet view):** a project's page has "Åbn regneark" / "Open workbook"
+  for its Budgetark, and Datakilder has "Vis ark" / "Open sheets" for a file that opened but isn't used (not a
+  Budgetark, or a second file with the same project number). It opens in a dialog, a sheet at a time:
+  - every sheet listed (a hidden one marked), the columns lettered and the rows numbered as in Excel, the headers kept in
+    sight while the sheet scrolls both ways, and numbers in the language's way with every digit kept;
+  - a formula bar: the chosen cell's name and its formula, read but never run, each reference in it a button that goes
+    to the cell (on another sheet too), and the cells the formula uses marked on the sheet. Cells worked out by a formula
+    are marked in the corner; "Vis formler" shows every formula in its cell;
+  - the arrow keys move between cells; on a phone the dialog fills the screen and the sheet scrolls in its own place;
+  - bounded so it stays quick: at most 2,000 rows, 100 columns and 192 KB a sheet, drawn 200 rows at a time, and what
+    was left out is said.
+
+  The desktop reads the file in its reading process, the web build in its worker through the WebAssembly reader, and
+  the demo shows an invented workbook. Nothing is changed, kept or sent anywhere. Formatting isn't shown, and a date is
+  the day number Excel keeps. In an `.xlsb`, a formula filled across cells isn't shown in them.
 - **Onboarding clients (Kunder):** the platform operator sets up a client in one step from Indstillinger → Kunder:
   - the portal makes the organization;
   - Omnie Connect names it and issues its key, which the portal stores sealed (nobody sees or copies it);

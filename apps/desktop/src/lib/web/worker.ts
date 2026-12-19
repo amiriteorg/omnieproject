@@ -13,7 +13,7 @@
 // and, in IndexedDB under the same key, the folder handle (handles.ts; where the source is "folder").
 // e-conomic's figures are never written: read through the portal, they stay in memory (economic.ts).
 
-import type { AddedFiles, Plan, Portfolio, RefusedCode, Settings, WebSource, WebStorage } from "../ipc.ts";
+import type { AddedFiles, Plan, Portfolio, RefusedCode, Settings, WebSource, WebStorage, WorkbookView } from "../ipc.ts";
 import { AtomicFiles, type Dir } from "./atomic.ts";
 import {
   changePairing,
@@ -559,6 +559,45 @@ async function pairingsResetCommand(state: PortalState): Promise<null> {
   return null;
 }
 
+/**
+ * The sheet view of one file of the source (as the desktop's `view_workbook`): its sheets, and one sheet's values. Only a
+ * file the source lists by that plain name, at most FILE_BYTES; nothing is kept. Codes: "invalid-request", "no-folder",
+ * "folder-unreadable", "not-in-folder", or the file's own ("too-large", "unreadable", "unsupported", ...).
+ */
+async function viewCommand(args: Record<string, unknown>): Promise<WorkbookView> {
+  const file = typeof args.file === "string" ? args.file : null;
+  const sheet = args.sheet ?? null;
+  if (file === null || (sheet !== null && !(Number.isSafeInteger(sheet) && (sheet as number) >= 0))) throw "invalid-request";
+  const b = await ready();
+  const loaded = await loadSettings(b);
+  const where = await source(loaded.state === "ok" ? loaded.settings : DEFAULT_SETTINGS);
+  if (where.mode === null) throw "no-folder";
+  if (!isBudgetFile(file) || file.includes("/") || file.includes("\\")) throw "not-in-folder";
+  const read = async (size: number, bytes: () => Promise<Uint8Array | null>) => {
+    if (size > FILE_BYTES) throw "too-large";
+    const got = await bytes().catch(() => null);
+    if (got === null) throw "unreadable";
+    return reader.view(got, file, sheet as number | null);
+  };
+  if (where.mode === "folder") {
+    if ((await folderPermission(where.handle)) !== "granted") throw "folder-unreadable";
+    const handle = await where.handle.getFileHandle(file).catch(() => null);
+    if (!handle) throw "not-in-folder";
+    const got = await handle.getFile().catch(() => null);
+    if (!got) throw "unreadable";
+    return read(got.size, async () => new Uint8Array(await got.arrayBuffer()));
+  }
+  return locked(
+    BUDGETARK_DIR,
+    async () => {
+      const stat = await b.copiesDirApi.stat(file);
+      if (!stat) throw "not-in-folder";
+      return read(stat.size, () => b.copiesDirApi.read(file));
+    },
+    "shared",
+  );
+}
+
 /** Clears the signed-in person's own files in this browser before they sign out (W3b, ADR-0009 §3): their directory, every
  * copy, record and pairing in it, and their folder handle. Under their start-up lock, so no other tab of theirs is starting
  * meanwhile; the other tabs are told, and read again (finding nothing). Never the plain web build's, and never another
@@ -609,6 +648,8 @@ async function run(command: string, args: Record<string, unknown>): Promise<unkn
       return pairingsResetCommand(state);
     case "web_clear_own":
       return clearOwnCommand(state);
+    case "view_workbook":
+      return viewCommand(args);
     default:
       if (isRecordsCommand(command)) return (await ready()).records.run(command, args);
       throw "not-in-web";
