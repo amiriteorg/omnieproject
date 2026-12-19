@@ -74,7 +74,7 @@ function Dash({ why, mark = "–" }: { why: string; mark?: "–" | "?" }) {
 // A figure from the sheet in a table cell: whole kroner, a dash for a blank, or a question mark saying why it can't
 // be read. `blankIs` says what a blank means where it isn't a blank cell (a running total before anything is
 // recorded).
-function SheetAmount({
+export function SheetAmount({
   t,
   lang,
   value,

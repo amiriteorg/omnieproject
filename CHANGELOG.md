@@ -6,6 +6,13 @@ repository on GitHub starts its own numbering.
 
 ## Unreleased
 
+- **Costs by type: the Budgetark beside e-conomic (Tal fra e-conomic):** read from e-conomic, a project with a
+  Budgetark shows each of its cost lines with the budget, what the Budgetark says is spent, and what e-conomic booked
+  under the cost type of the same number, in whole kroner, with a line booked past its budget marked. Lines are matched
+  by number only; what e-conomic booked under a number no line has is listed apart ("Kun i e-conomic"), so nothing
+  booked is left out, and where no number matches it says so and how to make them compare. Under it, the invoicing as a
+  share of the contract sum and what is left to invoice. It fits a phone's width, and the demo shows it.
+
 - **The files, in one list (Indstillinger → Budgetark):** every Budgetark with the project it is read as and the
   e-conomic project it is paired with, paired or changed right there, and the files that aren't used with the reason.
   A file added in the browser can be removed: Omnie's copy goes (asked first), the person's own file is never touched,

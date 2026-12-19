@@ -126,6 +126,17 @@ describe("the demo company", () => {
     }
   });
 
+  it("books a Budgetark project's costs mostly under its own line numbers, and the rest apart", () => {
+    const r = list.projects.find((x) => x.economic && x.plan);
+    expect(r).toBeDefined();
+    if (!r?.plan) return;
+    const e = economicProject(r, "2026-12-18", NOW);
+    const numbers = new Set(r.plan.finances.groups.flatMap((g) => g.lines).map((l) => l.number));
+    const matched = (e.lines ?? []).filter((l) => numbers.has(l.number));
+    expect(matched.length).toBeGreaterThan(3);
+    expect((e.lines ?? []).filter((l) => !numbers.has(l.number)).map((l) => l.number)).toContain("1090");
+  });
+
   it("pairs by hand, and unpairs", () => {
     const unpaired = portfolio(c, new Map([["036", null]]), NOW);
     expect(unpaired.projects.find((r) => r.number === "036")?.economic).toBeNull();

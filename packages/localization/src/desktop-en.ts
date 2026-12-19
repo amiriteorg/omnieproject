@@ -1026,6 +1026,21 @@ const EN = {
     introCosts:
       "What is booked on this project by cost type, read from e-conomic when you ask, up to today. Not kept, and never sent to an AI. Omnie Connect doesn't give what the project has invoiced yet.",
     doneInvoiced: "Read from e-conomic: {amount} invoiced net. What is booked by cost type isn't given yet.",
+    compare: "Costs by type: Budgetark and e-conomic",
+    compareNote: "Lines are matched by number: what is booked under a cost type stands beside the Budgetark's line of the same number.",
+    line: "Line",
+    budget: "Budget",
+    spent: "Spent (Budgetark)",
+    booked: "Booked (e-conomic)",
+    notBooked: "Nothing booked under this number",
+    overBudget: "over budget",
+    sheetTotal: "Total",
+    onlyEconomic: "Only in e-conomic",
+    onlyEconomicNote: "Cost types with no line of the same number in the Budgetark.",
+    noneMatch:
+      "None of e-conomic's cost types has the number of a line in the Budgetark, so they are listed apart. Give them the same numbers to compare them line by line.",
+    ofContract: "That is {percent} of the contract sum of {contract}, and {left} is still to be invoiced.",
+    overContract: "That is {percent} of the contract sum of {contract}: {over} more.",
   },
   payments: {
     title: "Payment plan",

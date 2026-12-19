@@ -1,13 +1,16 @@
-import { type DesktopUi, fill, formatAgo, formatDate, formatMoney, type Lang } from "@omnie/localization";
+import { type DesktopUi, fill, formatAgo, formatDate, formatMoney, formatPercent, type Lang } from "@omnie/localization";
 import { useEffect, useRef, useState } from "react";
 import { Panel, QuietButton } from "../components/panel.tsx";
 import { Hook } from "../components/shell/mark.tsx";
 import { Skeleton } from "../components/ui/skeleton.tsx";
-import { errorText, Money } from "../components.tsx";
+import { Amount, errorText, Money, unbroken } from "../components.tsx";
 import { Icon } from "../icons.tsx";
-import { api, type EconomicProject, errorCode, type Portfolio, type ProjectRow } from "../lib/ipc.ts";
+import { againstContract, compareCosts } from "../lib/cost-compare.ts";
+import { api, type EconomicCostLine, type EconomicProject, errorCode, type Finances, type Portfolio, type ProjectRow } from "../lib/ipc.ts";
 import { decimal } from "../lib/portfolio-months.ts";
 import { scaled } from "../lib/sort.ts";
+import { cn } from "../lib/utils.ts";
+import { SheetAmount } from "./finances.tsx";
 
 /** Units (10⁻¹² kr., lib/sort.ts) rounded to whole øre, half away from zero: each figure as it is shown, so what is
  * compared is what is on screen. */
@@ -103,6 +106,167 @@ function BesideTheCard({
   );
 }
 
+// The amount columns are as narrow as their figures (w-px), so the names have the rest of a phone's width.
+const TH = "border-border border-b py-[6px] pr-[10px] pl-0 text-left font-medium text-[12.5px] text-ink-3";
+const TD = "border-border border-b py-[6px] pr-[10px] pl-0 text-left";
+const NUM = "whitespace-nowrap text-right";
+const FOOT = "border-b-0 border-t border-t-line-strong font-semibold";
+
+/** The Budgetark's cost lines beside what e-conomic booked under the same numbers, and what matches no line apart. */
+function CompareCosts({
+  t,
+  lang,
+  finances,
+  lines,
+  total,
+  currency,
+}: {
+  t: DesktopUi;
+  lang: Lang;
+  finances: Finances;
+  lines: readonly EconomicCostLine[];
+  total: string;
+  currency: string;
+}) {
+  const c = compareCosts(finances, lines);
+  return (
+    <>
+      <p className="economic-note m-0 mb-[6px] text-ink-3">
+        {c.matched === 0 && lines.length > 0 ? t.economic.noneMatch : t.economic.compareNote}
+      </p>
+      {/* Relative: the cells' screen-reader text is placed absolutely, and so stays inside the scroll, not past the page. */}
+      <div className="relative max-w-[860px] overflow-x-auto">
+        <table className="economic-compare mb-[10px] w-full border-collapse tabular-nums @max-md/work:text-[13px]">
+          <caption className="caption-top pb-[6px] text-left font-medium text-[13px] text-ink-2">{t.economic.compare}</caption>
+          <thead>
+            <tr>
+              <th scope="col" className={TH}>
+                {t.economic.line}
+              </th>
+              <th scope="col" className={cn(TH, "w-px text-right")}>
+                {t.economic.budget}
+              </th>
+              <th scope="col" className={cn(TH, "w-px text-right")}>
+                {t.economic.spent}
+              </th>
+              <th scope="col" className={cn(TH, "w-px text-right")}>
+                {unbroken(t.economic.booked)}
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {c.lines.map((l, i) => (
+              // A sheet's lines may repeat a number or have none: their place is their identity.
+              // biome-ignore lint/suspicious/noArrayIndexKey: see above
+              <tr key={i}>
+                {/* The number in the row's own header, left out where the work area is as narrow as a phone's, so the
+                    name has room beside the three amounts. A name may be one long run (Container/Byggeplads/…): it
+                    breaks anywhere, so the amounts keep their place. */}
+                <th scope="row" className={cn(TD, "font-normal")}>
+                  <span className="flex gap-1.5">
+                    <span className="w-[2.25em] shrink-0 text-ink-3 @max-md/work:hidden">{l.number ?? ""}</span>
+                    <span className="min-w-0 [overflow-wrap:anywhere]">{l.name}</span>
+                  </span>
+                </th>
+                <td className={cn(TD, NUM)}>
+                  <SheetAmount t={t} lang={lang} value={l.budget} />
+                </td>
+                <td className={cn(TD, NUM)}>
+                  <SheetAmount t={t} lang={lang} value={l.spent} />
+                </td>
+                <td className={cn(TD, NUM, l.over && "font-medium text-bad")}>
+                  {l.booked === null ? (
+                    <SheetAmount t={t} lang={lang} value={{ state: "blank" }} blankIs={t.economic.notBooked} />
+                  ) : (
+                    <>
+                      {/* Whole kroner, as the Budgetark's columns beside it: the same figures, read across. */}
+                      <Amount t={t} lang={lang} figure={{ state: "known", amount: l.booked, source: "economic" }} />
+                      {l.over ? <span className="sr-only">, {t.economic.overBudget}</span> : null}
+                    </>
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+          <tfoot>
+            <tr>
+              <th scope="row" className={cn(TD, FOOT)}>
+                {t.economic.sheetTotal}
+              </th>
+              <td className={cn(TD, NUM, FOOT)}>
+                <SheetAmount t={t} lang={lang} value={finances.total.budget} derived />
+              </td>
+              <td className={cn(TD, NUM, FOOT)}>
+                <SheetAmount t={t} lang={lang} value={finances.total.toDate} derived />
+              </td>
+              <td className={cn(TD, NUM, FOOT)}>
+                <Amount t={t} lang={lang} figure={{ state: "known", amount: total, source: "economic" }} />
+              </td>
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+      {c.economicOnly.length > 0 ? (
+        <table className="economic-only mb-[10px] w-full max-w-[860px] border-collapse tabular-nums">
+          <caption className="caption-top pb-[6px] text-left text-[13px] text-ink-2">
+            <span className="font-medium">{t.economic.onlyEconomic}.</span>{" "}
+            <span className="text-ink-3">{t.economic.onlyEconomicNote}</span>
+          </caption>
+          <tbody>
+            {c.economicOnly.map((l, i) => (
+              // biome-ignore lint/suspicious/noArrayIndexKey: e-conomic may give a line no cost type: its place is its identity.
+              <tr key={i}>
+                <td className={cn(TD, "w-[4em] text-ink-3")}>{l.number ?? ""}</td>
+                <th scope="row" className={cn(TD, "font-normal")}>
+                  {l.name ?? t.economic.noType}
+                </th>
+                <td className={cn(TD, NUM)}>
+                  <Money lang={lang} amount={l.amount} currency={currency} />
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      ) : null}
+    </>
+  );
+}
+
+/** What was invoiced as a share of the contract sum, and what is left to invoice. Nothing where the contract isn't known. */
+function OfContract({
+  t,
+  lang,
+  row,
+  invoiced,
+  currency,
+}: {
+  t: DesktopUi;
+  lang: Lang;
+  row: ProjectRow;
+  invoiced: string;
+  currency: string;
+}) {
+  if (row.revenue.state !== "known") return null;
+  const share = againstContract(invoiced, row.revenue.amount);
+  if (!share) return null;
+  const money = (amount: string) => formatMoney(lang, amount, currency);
+  return (
+    <p className="economic-contract m-0 mb-[4px] tabular-nums">
+      {share.over === null
+        ? fill(t.economic.ofContract, {
+            percent: formatPercent(lang, share.percent),
+            contract: money(row.revenue.amount),
+            left: money(share.left ?? "0"),
+          })
+        : fill(t.economic.overContract, {
+            percent: formatPercent(lang, share.percent),
+            contract: money(row.revenue.amount),
+            over: money(share.over),
+          })}
+    </p>
+  );
+}
+
 // Fra e-conomic, on a paired project's page: its costs by cost type and what it has invoiced, read from e-conomic
 // when the person asks (ADR-0002: never on a schedule), up to today. Not kept, and never sent to an AI (economic.rs).
 // Each half shows where the connection gives it; the panel shows where it gives either.
@@ -167,6 +331,9 @@ export function EconomicCosts({
       setReading(false);
     }
   };
+  // Beside the Budgetark where it has cost lines to compare with (not where its text was too much to read them).
+  const sheet = row.plan?.finances;
+  const finances = sheet && !sheet.leftOut && sheet.groups.some((g) => g.lines.length > 0) ? sheet : null;
   const count = read?.invoiceCount ?? 0;
   // The invoiced sentence around its amount, each half filled, so a language may put the count on either side.
   const [before = "", after = ""] = (count === 1 ? t.economic.invoicedOne : t.economic.invoiced).split("{amount}");
@@ -212,7 +379,9 @@ export function EconomicCosts({
       {read ? (
         <div>
           {/* A half not given has no place here: the intro says it isn't given. */}
-          {read.lines === null || read.total === null ? null : read.lines.length === 0 ? (
+          {read.lines === null || read.total === null ? null : finances ? (
+            <CompareCosts t={t} lang={lang} finances={finances} lines={read.lines} total={read.total} currency={read.currency} />
+          ) : read.lines.length === 0 ? (
             <p className="economic-note m-0 mb-[10px]">{t.economic.noLines}</p>
           ) : (
             <table className="mt-[6px] mb-[10px] w-full max-w-[860px] border-collapse tabular-nums">
@@ -277,6 +446,9 @@ export function EconomicCosts({
                 </>
               )}
             </p>
+          )}
+          {read.netInvoiced === null ? null : (
+            <OfContract t={t} lang={lang} row={row} invoiced={read.netInvoiced} currency={read.currency} />
           )}
           {read.netInvoiced === null ? null : (
             <InvoicedBesideTheCard

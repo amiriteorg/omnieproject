@@ -11,6 +11,7 @@ import type {
   CostGroup,
   CostLine,
   CrewPlan,
+  EconomicCostLine,
   EconomicProject,
   Figure,
   HoursPlan,
@@ -780,15 +781,42 @@ const COST_TYPES = [
   { number: "1090", name: "Øvrige omkostninger", share: 45 },
 ] as const;
 
+/** Where the project has a Budgetark: its cost booked under cost types numbered as the sheet's lines, in proportion to
+ * what each line says is spent, and a little under types the sheet has no number for (its in-house labour, and the
+ * rest), so the comparison shows both. Null where the sheet says nothing is spent. */
+function bySheet(row: ProjectRow, cost: bigint): EconomicCostLine[] | null {
+  const spent = (row.plan?.finances.groups ?? [])
+    .flatMap((g) => g.lines)
+    .map((line) => ({ line, ore: line.figures.toDate.state === "amount" ? toOre(line.figures.toDate.amount) : 0n }))
+    .filter((x) => x.ore > 0n);
+  const all = spent.reduce((a, x) => a + x.ore, 0n);
+  if (all === 0n) return null;
+  const shared = (cost * 97n) / 100n;
+  let placed = 0n;
+  let labour = 0n;
+  const lines: EconomicCostLine[] = [];
+  for (const { line, ore: weight } of spent) {
+    const ore = (shared * weight) / all;
+    placed += ore;
+    if (line.number) lines.push({ number: line.number, name: line.name, amount: money(ore) });
+    else labour += ore;
+  }
+  if (labour > 0n) lines.push({ number: "1030", name: "Timeløn, montage", amount: money(labour) });
+  lines.push({ number: "1090", name: "Øvrige omkostninger", amount: money(cost - placed) });
+  return lines;
+}
+
 /** A paired project's costs by type and net invoicing, as Connect would answer (economic.rs), to `to`. */
 export function economicProject(row: ProjectRow, to: string, retrievedAt: Date): EconomicProject {
   const cost = row.costToDate.state === "known" ? toOre(row.costToDate.amount) : 0n;
   let placed = 0n;
-  const lines = COST_TYPES.map((t, i) => {
-    const ore = i === COST_TYPES.length - 1 ? cost - placed : (cost * BigInt(t.share)) / 1000n;
-    placed += ore;
-    return { number: t.number, name: t.name, amount: money(ore) };
-  });
+  const lines =
+    bySheet(row, cost) ??
+    COST_TYPES.map((t, i) => {
+      const ore = i === COST_TYPES.length - 1 ? cost - placed : (cost * BigInt(t.share)) / 1000n;
+      placed += ore;
+      return { number: t.number, name: t.name, amount: money(ore) };
+    });
   const invoices = row.plan?.paymentPlan?.items.filter((it) => it.invoice !== null).length ?? 2;
   return {
     // From the start of e-conomic's books, as the desktop reads it (economic.rs, closes.ts ECONOMIC_FROM).

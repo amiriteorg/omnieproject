@@ -1023,6 +1023,21 @@ export const desktopDa: DesktopUi = {
     introCosts:
       "Det bogførte på projektet efter omkostningstype, læst fra e-conomic, når du beder om det, til i dag. Gemmes ikke, og sendes aldrig til en AI. Omnie Connect giver endnu ikke, hvad der er faktureret.",
     doneInvoiced: "Hentet fra e-conomic: {amount} faktureret netto. Det bogførte efter omkostningstype gives ikke endnu.",
+    compare: "Omkostninger efter type: Budgetark og e-conomic",
+    compareNote: "Linjerne parres på nummer: det bogførte under en omkostningstype står ud for Budgetarkets linje med samme nummer.",
+    line: "Linje",
+    budget: "Budget",
+    spent: "Brugt (Budgetark)",
+    booked: "Bogført (e-conomic)",
+    notBooked: "Intet bogført under nummeret",
+    overBudget: "over budget",
+    sheetTotal: "I alt",
+    onlyEconomic: "Kun i e-conomic",
+    onlyEconomicNote: "Omkostningstyper uden en linje med samme nummer i Budgetarket.",
+    noneMatch:
+      "Ingen af e-conomics omkostningstyper har samme nummer som en linje i Budgetarket, så de står for sig. Giv dem samme numre, så sammenlignes de linje for linje.",
+    ofContract: "Det er {percent} af kontraktsummen på {contract}, og {left} mangler at blive faktureret.",
+    overContract: "Det er {percent} af kontraktsummen på {contract}: {over} mere.",
   },
   payments: {
     title: "Betalingsplan",
