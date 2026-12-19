@@ -2722,6 +2722,145 @@ async function child(url, fixtures) {
     problems.push(...during.filter((p) => !refusals(p)));
   }
 
+  // 8g. Onboarding clients (Kunder) and switching organization, with the portal stood in for: the platform operator sees
+  // Kunder, sets up a client (what the page sends, and what it says), and switches to another of their organizations from
+  // the menu at the top left. At a phone's width, Kunder fits without scrolling sideways.
+  {
+    const org = "7c1e2f4a-0b3d-4e5f-8a9b-1c2d3e4f5a6b";
+    const other = "8d2f3a5b-1c4e-4f6a-9b0c-2d3e4f5a6b7c";
+    const created = "9e3a4b6c-2d5f-4a7b-8c1d-3e4f5a6b7c8d";
+    const asked = { onboard: [], switched: [] };
+    // Anything the page asked that these stand-ins don't answer.
+    const unanswered = [];
+    await context.route(`${url}api/**`, (route) => {
+      const request = route.request();
+      const path = new URL(request.url()).pathname;
+      if (path === "/api/session") {
+        return route.fulfill({
+          json: {
+            user: { id: "u1", displayName: "Test" },
+            organization: { id: org, name: "Testorg" },
+            role: "organization-admin",
+            organizations: [
+              { id: org, name: "Testorg", role: "organization-admin" },
+              { id: other, name: "Anden Org ApS", role: "finance" },
+            ],
+            operator: true,
+          },
+        });
+      }
+      if (path === "/api/operator/organizations" && request.method() === "GET") {
+        return route.fulfill({
+          json: {
+            organizations: [
+              {
+                id: org,
+                name: "Testorg",
+                createdAt: "2026-12-01T09:00:00.000Z",
+                members: 3,
+                admins: 2,
+                invitations: 0,
+                connect: true,
+                member: true,
+              },
+              {
+                id: other,
+                name: "Anden Org ApS",
+                createdAt: "2026-12-10T09:00:00.000Z",
+                members: 1,
+                admins: 1,
+                invitations: 1,
+                connect: false,
+                member: false,
+              },
+            ],
+          },
+        });
+      }
+      if (path === "/api/operator/organizations" && request.method() === "POST") {
+        asked.onboard.push(JSON.parse(request.postData() ?? "{}"));
+        return route.fulfill({
+          status: 201,
+          json: { organization: { id: created, name: "Eksempel Byg A/S" }, member: true, invitation: "sent" },
+        });
+      }
+      if (path === "/api/session/organization" && request.method() === "POST") {
+        asked.switched.push(JSON.parse(request.postData() ?? "{}").organizationId);
+        return route.fulfill({ json: { ok: true } });
+      }
+      // The rest of what the page reads of the portal, as an organization with nothing more in it answers.
+      if (path === `/api/organizations/${org}/connect-token`)
+        return route.fulfill({ json: { connected: true, since: "2026-12-01T09:00:00.000Z" } });
+      if (path === `/api/organizations/${org}/members`) return route.fulfill({ json: { members: [] } });
+      if (path === `/api/organizations/${org}/invitations`) return route.fulfill({ json: { invitations: [] } });
+      if (path === `/api/organizations/${org}/recovery-consents`) return route.fulfill({ json: { recoveries: [] } });
+      if (path === "/api/passkeys") return route.fulfill({ json: { passkeys: [] } });
+      unanswered.push(`${request.method()} ${path}`);
+      return route.fulfill({ status: 404, json: { error: "not_found" } });
+    });
+    leaving.get(page)();
+    await page.reload();
+    await toList(page);
+    await settle();
+    const kunder = page.getByRole("button", { name: "Kunder", exact: true }).first();
+    check("the operator is offered Kunder", (await kunder.count()) === 1);
+    await kunder.click();
+    await settle();
+    const section = page.locator("#settings-clients");
+    check(
+      "Kunder lists the organizations with counts only, and which are ready in Omnie Connect",
+      (await section.getByText("Anden Org ApS", { exact: true }).count()) === 1 &&
+        (await section.getByText("Ikke i Omnie Connect", { exact: true }).count()) === 1 &&
+        (await section.getByText("Klar i Omnie Connect", { exact: true }).count()) === 1 &&
+        (await section.getByRole("button", { name: "Åbn Testorg" }).count()) === 1 &&
+        (await section.getByRole("button", { name: "Åbn Anden Org ApS" }).count()) === 0,
+    );
+    await section.getByLabel("Firmanavn", { exact: true }).fill("Eksempel Byg A/S");
+    await section.getByLabel("Administratorens e-mail", { exact: true }).first().fill("Ejer@Example.Test");
+    await section.getByRole("button", { name: "Opret kunde", exact: true }).click();
+    await settle();
+    check(
+      "setting up a client sends the name, the address in lower case and that the operator joins, and says it was mailed",
+      JSON.stringify(asked.onboard) === JSON.stringify([{ name: "Eksempel Byg A/S", adminEmail: "ejer@example.test", addMe: true }]) &&
+        (await section
+          .getByRole("status")
+          .getByText("Eksempel Byg A/S er oprettet. ejer@example.test har fået en invitation", { exact: false })
+          .count()) === 1,
+      JSON.stringify(asked.onboard),
+    );
+    // At a phone's width Kunder fits: nothing scrolls sideways.
+    const wide = page.viewportSize();
+    await page.setViewportSize({ width: 390, height: 844 });
+    await settle();
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    check("Kunder fits a phone's width", overflow <= 0, `${overflow}px too wide`);
+    if (wide) await page.setViewportSize(wide);
+    await settle();
+    // Switching: the menu at the top left offers the other organization, and choosing it asks the portal, then loads the page again.
+    // The menu's scroll lock adds a <style> element the CSP refuses, as 8c checks; that refusal is expected while it is open.
+    trying.add(page);
+    await page
+      .getByRole("button", { name: /^Omnie/ })
+      .first()
+      .click();
+    const item = page.getByRole("menuitem", { name: "Skift til Anden Org ApS" });
+    check(
+      "the menu offers the person's other organization, and not the one they are in",
+      (await item.count()) === 1 && (await page.getByRole("menuitem", { name: "Skift til Testorg" }).count()) === 0,
+    );
+    leaving.get(page)();
+    await Promise.all([page.waitForEvent("load", { timeout: 15_000 }), item.click()]);
+    trying.delete(page);
+    await settle();
+    check("choosing it switches the session to it and loads the page again", JSON.stringify(asked.switched) === JSON.stringify([other]));
+    check("the page asked the portal nothing these checks don't stand in for", unanswered.length === 0, unanswered.join(", "));
+    await context.unroute(`${url}api/**`);
+    leaving.get(page)();
+    await page.reload();
+    await toList(page);
+    await settle();
+  }
+
   // 9. No page errors, nothing the CSP refused.
   // What the CSP refuses in the worker reaches these checks in WebKit (its console) and Chromium (its DevTools log, see watch),
   // not in Firefox, which refuses it but reports it nowhere Playwright hears (measured with Playwright 1.65.2, 2026-12-15). An

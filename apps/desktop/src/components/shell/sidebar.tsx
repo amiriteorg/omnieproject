@@ -6,6 +6,7 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuShortcut,
   DropdownMenuTrigger,
@@ -183,6 +184,8 @@ export function Sidebar({
   drawer = false,
   open = false,
   people = false,
+  clients = false,
+  organizations = [],
   at,
 }: {
   t: DesktopUi;
@@ -202,6 +205,10 @@ export function Sidebar({
   open?: boolean;
   /** An organization administrator on the portal: Brugere is offered, which opens Indstillinger → Brugere. */
   people?: boolean;
+  /** The platform operator on the portal: Kunder is offered, which opens Indstillinger → Kunder. */
+  clients?: boolean;
+  /** On the portal, the person's other organizations: the menu offers to switch to each, which loads the page again for it. */
+  organizations?: readonly { readonly id: string; readonly name: string }[];
   /** The section of Indstillinger shown, if it is shown. */
   at?: Section | undefined;
 }) {
@@ -277,6 +284,27 @@ export function Sidebar({
             <Icon name="refresh" />
             {t.app.readEconomic}
           </DropdownMenuItem>
+          {organizations.length > 0 ? (
+            <>
+              <DropdownMenuSeparator />
+              <DropdownMenuLabel className="font-normal text-[12px] text-ink-3">{t.app.organizations}</DropdownMenuLabel>
+              {organizations.map((o) => (
+                <DropdownMenuItem
+                  key={o.id}
+                  onSelect={() => {
+                    void import("@/lib/web/portal.ts")
+                      .then((portal) => portal.switchOrganization(o.id))
+                      // Everything on the page is the active organization's: it is loaded again for the new one.
+                      .then(() => window.location.assign("/"))
+                      .catch(() => window.alert(t.app.switchFailed));
+                  }}
+                >
+                  <Icon name="forward" />
+                  <span className="truncate">{fill(t.app.switchOrganization, { name: o.name })}</span>
+                </DropdownMenuItem>
+              ))}
+            </>
+          ) : null}
           <DropdownMenuSeparator />
           <DropdownMenuItem onSelect={() => goFromMenu("settings", "about")}>
             <Hook />
@@ -368,10 +396,19 @@ export function Sidebar({
               warm={() => warm("settings")}
             />
           ) : null}
+          {clients ? (
+            <NavItem
+              icon="internet"
+              label={t.app.clients}
+              current={place === "settings" && at === "clients"}
+              onClick={() => go("settings", "clients")}
+              warm={() => warm("settings")}
+            />
+          ) : null}
           <NavItem
             icon="settings"
             label={t.app.settings}
-            current={place === "settings" && !(people && at === "people")}
+            current={place === "settings" && !(people && at === "people") && !(clients && at === "clients")}
             keys={SETTINGS_SHORTCUT}
             title={SETTINGS_HINT}
             onClick={() => go("settings")}

@@ -3,11 +3,14 @@ import {
   addPasskey,
   type Connecting,
   changeRole,
+  clientOrganizations,
   connectingStatus,
   decideRecovery,
   follower,
   invite,
+  inviteClientAdministrator,
   members,
+  onboardClient,
   passkeys,
   pendingInvitations,
   portalSession,
@@ -21,6 +24,7 @@ import {
   signOutEverywhere,
   startConnecting,
   suspendMember,
+  switchOrganization,
   tokenState,
   waitingRecoveries,
   withdrawInvitation,
@@ -56,7 +60,15 @@ describe("portalSession", () => {
       ["project-manager", false],
     ] as const) {
       const p = portal(() => json({ user: { id: "u1" }, organization: { id: ORG, name: "Alfa" }, role }));
-      expect(await portalSession(p.fetch)).toEqual({ userId: "u1", orgId: ORG, orgName: "Alfa", role, admin });
+      expect(await portalSession(p.fetch)).toEqual({
+        userId: "u1",
+        orgId: ORG,
+        orgName: "Alfa",
+        role,
+        admin,
+        organizations: [{ id: ORG, name: "Alfa" }],
+        operator: false,
+      });
     }
   });
 
@@ -563,5 +575,129 @@ describe("a member's role and suspension (W7)", () => {
       "last-administrator",
     );
     await expect(suspendMember(ORG, MEMBER, true, portal(() => json({ error: "not_found" }, 404)).fetch)).rejects.toBe("member-gone");
+  });
+});
+
+describe("organizations: switching, and the operator's Kunder", () => {
+  const ORIGIN = "https://app.omnie.test";
+  it("lists the person's organizations, says an operator is one, and leaves out what isn't an organization", async () => {
+    const p = portal(() =>
+      json({
+        user: { id: "u1" },
+        organization: { id: ORG, name: "Alfa" },
+        role: "finance",
+        organizations: [{ id: ORG, name: "Alfa" }, { id: OTHER, name: "Beta" }, { id: "not-a-uuid", name: "X" }, "junk"],
+        operator: true,
+      }),
+    );
+    const s = await portalSession(p.fetch);
+    expect(s?.organizations).toEqual([
+      { id: ORG, name: "Alfa" },
+      { id: OTHER, name: "Beta" },
+    ]);
+    expect(s?.operator).toBe(true);
+    // Only a literal true is an operator.
+    const q = portal(() => json({ user: { id: "u1" }, organization: { id: ORG, name: "Alfa" }, role: "finance", operator: "yes" }));
+    expect((await portalSession(q.fetch))?.operator).toBe(false);
+  });
+
+  it("switches by posting the organization, and refuses anything that isn't one before asking", async () => {
+    const p = portal(() => json({ ok: true }));
+    await switchOrganization(OTHER, p.fetch);
+    expect(p.asked[0]?.url).toBe("/api/session/organization");
+    expect(p.asked[0]?.init.method).toBe("POST");
+    expect(JSON.parse(String(p.asked[0]?.init.body))).toEqual({ organizationId: OTHER });
+    await expect(switchOrganization("../x", p.fetch)).rejects.toBe("invalid-request");
+    expect(p.asked).toHaveLength(1);
+    await expect(switchOrganization(OTHER, portal(() => json({ error: "forbidden" }, 403)).fetch)).rejects.toBe("forbidden");
+  });
+
+  it("lists the organizations with counts only, and leaves out what isn't one", async () => {
+    const p = portal(() =>
+      json({
+        organizations: [
+          {
+            id: ORG,
+            name: "Alfa",
+            createdAt: "2026-12-19T09:00:00.000Z",
+            members: 2,
+            admins: 1,
+            invitations: 1,
+            connect: true,
+            member: true,
+          },
+          { id: OTHER, name: "Beta", createdAt: "2026-12-18T09:00:00.000Z", members: -1, admins: "x", connect: "yes" },
+          { id: "bad", name: "Gamma", createdAt: "2026-12-18T09:00:00.000Z" },
+        ],
+      }),
+    );
+    expect(await clientOrganizations(p.fetch)).toEqual([
+      { id: ORG, name: "Alfa", createdAt: "2026-12-19T09:00:00.000Z", members: 2, admins: 1, invitations: 1, connect: true, member: true },
+      {
+        id: OTHER,
+        name: "Beta",
+        createdAt: "2026-12-18T09:00:00.000Z",
+        members: 0,
+        admins: 0,
+        invitations: 0,
+        connect: false,
+        member: false,
+      },
+    ]);
+    expect(p.asked[0]?.url).toBe("/api/operator/organizations");
+  });
+
+  it("onboards a client: sends the name, the address only if given, and whether to add the operator; says what became of the invitation", async () => {
+    const created = (extra: Record<string, unknown>) =>
+      json({ organization: { id: OTHER, name: "Beta A/S" }, member: true, ...extra }, 201);
+    const p = portal(() => created({ invitation: "sent" }));
+    expect(await onboardClient({ name: "Beta A/S", adminEmail: " ejer@beta.test ", addMe: true }, p.fetch, ORIGIN)).toEqual({
+      id: OTHER,
+      name: "Beta A/S",
+      member: true,
+      invitation: "sent",
+    });
+    expect(JSON.parse(String(p.asked[0]?.init.body))).toEqual({ name: "Beta A/S", adminEmail: "ejer@beta.test", addMe: true });
+    const me = portal(() => created({ invitation: null }));
+    expect((await onboardClient({ name: "Beta A/S", adminEmail: "", addMe: true }, me.fetch, ORIGIN)).invitation).toBe("none");
+    expect(JSON.parse(String(me.asked[0]?.init.body))).toEqual({ name: "Beta A/S", addMe: true });
+    const failed = portal(() => created({ invitation: "failed" }));
+    expect((await onboardClient({ name: "Beta A/S", adminEmail: "a@b.test", addMe: false }, failed.fetch, ORIGIN)).invitation).toBe(
+      "failed",
+    );
+    // A link only to this portal's own invitation page.
+    const local = portal(() => created({ invitation: "link", link: `${ORIGIN}/invite#tok` }));
+    expect((await onboardClient({ name: "B", adminEmail: "a@b.test", addMe: false }, local.fetch, ORIGIN)).invitation).toEqual({
+      link: `${ORIGIN}/invite#tok`,
+    });
+    const elsewhere = portal(() => created({ invitation: "link", link: "https://evil.test/invite#tok" }));
+    expect((await onboardClient({ name: "B", adminEmail: "a@b.test", addMe: false }, elsewhere.fetch, ORIGIN)).invitation).toBe("none");
+  });
+
+  it("says the portal's refusals in the page's words", async () => {
+    for (const [status, error, code] of [
+      [400, "invalid_organization", "invalid-organization"],
+      [503, "onboarding_unavailable", "onboarding-unavailable"],
+      [502, "connect_failed", "connect-failed"],
+      [403, "reauthentication_required", "reauthentication-required"],
+      [404, "not_found", "unexpected"],
+    ] as const) {
+      await expect(
+        onboardClient({ name: "B", adminEmail: "", addMe: true }, portal(() => json({ error }, status)).fetch, ORIGIN),
+      ).rejects.toBe(code);
+    }
+  });
+
+  it("invites an administrator into an organization", async () => {
+    const p = portal(() => json({ invitation: "sent" }, 201));
+    expect(await inviteClientAdministrator(OTHER, "admin@beta.test", p.fetch, ORIGIN)).toEqual({ mailed: true });
+    expect(p.asked[0]?.url).toBe(`/api/operator/organizations/${OTHER}/invitations`);
+    expect(JSON.parse(String(p.asked[0]?.init.body))).toEqual({ email: "admin@beta.test" });
+    const local = portal(() => json({ invitation: "link", link: `${ORIGIN}/invite#tok` }, 201));
+    expect(await inviteClientAdministrator(OTHER, "admin@beta.test", local.fetch, ORIGIN)).toEqual({
+      mailed: false,
+      link: `${ORIGIN}/invite#tok`,
+    });
+    await expect(inviteClientAdministrator("x/../y", "a@b.test", p.fetch, ORIGIN)).rejects.toBe("invalid-request");
   });
 });

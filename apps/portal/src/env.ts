@@ -14,6 +14,11 @@ export interface Env {
   CONNECT_TOKEN_KEY?: string;
   /** During a key rotation, the previous key, which only decrypts (a secret). */
   CONNECT_TOKEN_KEY_PREVIOUS?: string;
+  /** Omnie Connect's onboarding key, `omnie-ok-…` (a secret): names a new organization in Connect and issues its first token, for the
+   * operator's Kunder page (src/operator.ts). Unset, onboarding answers 503. */
+  CONNECT_ONBOARDING_KEY?: string;
+  /** The platform operators' user IDs, comma separated (a var): who sees the Kunder page. Unset, nobody does. */
+  OPERATORS?: string;
   /** Microsoft sign-in (W4): the app registration's client ID (a var). Unset, Microsoft sign-in is off. */
   MS_CLIENT_ID?: string;
   /** The registration certificate's private key, PKCS#8 as PEM or base64url DER (a secret). */

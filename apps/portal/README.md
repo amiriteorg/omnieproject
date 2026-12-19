@@ -75,6 +75,35 @@ Once, at go-live: Email Sending enabled for omnie.dk (`wrangler email sending en
 `bun run portal:bootstrap -- --env production --org "…" --org-id <its ID in Connect> --email <first administrator>`, which mails the
 first administrator's invitation. Everyone else is invited from the web app, under Brugere (Indstillinger → Brugere).
 
+## Onboarding clients (Kunder)
+
+The platform operator sets up a client from the web app, under **Kunder** (Indstillinger → Kunder), in one step (`src/operator.ts`):
+
+1. The portal makes a new organization ID and asks Omnie Connect's onboarding route to name it and issue its first token
+   (`POST /api/v1/onboarding/organizations/<id>`, with `CONNECT_ONBOARDING_KEY`). Connect refuses an organization it knows already,
+   so the key can't touch an existing one.
+2. The token is sealed at once with `CONNECT_TOKEN_KEY` and stored as an administrator's pasted token is. Nobody sees or copies it.
+3. In one batch: the organization, its token, the operator's own administrator membership (if asked for), and the first administrator's
+   invitation, which is mailed as any invitation is.
+
+The client's administrator then accepts the invitation, connects their own e-conomic under Indstillinger → e-conomic (Forbind
+e-conomic, approved inside e-conomic), and invites their colleagues under Brugere. The operator can invite an administrator into any
+organization from the same page (`POST /api/operator/organizations/<id>/invitations`), e.g. after setting one up for themself.
+
+Who is an operator: the user IDs in `OPERATORS`, a secret (comma separated), so no ID is in the repository. Anyone else gets a 404 on every
+operator route. Making anything needs a sign-in in the last five minutes, at most 20 onboardings per operator per day, and a write from
+another site is refused. The list shows counts only, never a member's name or address. Logged by IDs only.
+
+Once, to turn it on (the owner's approval): make the onboarding key, give Connect its SHA-256 and the portal the key, and name the
+operators. The key is never printed:
+
+```sh
+KEY="omnie-ok-$(openssl rand -base64 32 | tr '+/' '-_' | tr -d '=')"
+printf %s "$KEY" | shasum -a 256 | cut -d' ' -f1 | bunx wrangler secret put ONBOARDING_KEY_SHA256   # in Omnie Connect's checkout
+printf %s "$KEY" | bunx wrangler secret put CONNECT_ONBOARDING_KEY --env production                # here, apps/portal
+printf %s "<operator user ID>" | bunx wrangler secret put OPERATORS --env production
+```
+
 ## Deploy blockers for W7, and where they stand
 
 1. Links go only to their target address, by email (COMP-001), never in the API response. **Done** (`src/mail.ts`).

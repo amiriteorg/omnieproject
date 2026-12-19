@@ -6,6 +6,16 @@ repository on GitHub starts its own numbering.
 
 ## Unreleased
 
+- **Onboarding clients (Kunder):** the platform operator sets up a client in one step from Indstillinger → Kunder:
+  - the portal makes the organization;
+  - Omnie Connect names it and issues its key, which the portal stores sealed (nobody sees or copies it);
+  - the first administrator gets an invitation by email, and the operator can join as an administrator too.
+
+  The client then connects their own e-conomic under Indstillinger → e-conomic, and invites their colleagues under
+  Brugere. Kunder lists every organization with counts only, and can invite an administrator into any of them. Only the
+  operators named in the `OPERATORS` secret see it, and making anything needs a sign-in in the last five minutes.
+- **Switching organization:** someone in more than one organization switches between them from the menu at the top left.
+
 - **The offer the project was sold on (Tilbud):** where a Budgetark's workbook has a sheet named Tilbud, a project's page
   shows it, with its own entry in the page's section bar:
   - its number, date and how long it held;

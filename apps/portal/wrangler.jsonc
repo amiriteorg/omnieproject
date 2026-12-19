@@ -85,7 +85,8 @@
         "MAIL_FROM": "noreply@omnie.dk",
         "CONNECT_ORIGIN": "https://e-conomic.omnie.dk"
       }
-      // Secrets, set with `wrangler secret put --env production`, never here: CONNECT_TOKEN_KEY. Microsoft sign-in (MS_*) stays
+      // Secrets, set with `wrangler secret put --env production`, never here: CONNECT_TOKEN_KEY; for Kunder (README, "Onboarding
+      // clients"), CONNECT_ONBOARDING_KEY and OPERATORS (the operators' user IDs, kept out of the repository). Microsoft sign-in (MS_*) stays
       // unset until the owner's app registration exists (W4); the sign-in page then offers passkeys only.
     }
   }

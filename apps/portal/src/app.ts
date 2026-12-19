@@ -28,6 +28,7 @@ import type { Deps, Env } from "./env.ts";
 import { IMMUTABLE_MARK, secure } from "./headers.ts";
 import { log, truncateIp } from "./log.ts";
 import { microsoftAcceptStart, microsoftLinkStart, microsoftReturn, microsoftStart, signInMethods } from "./microsoft.ts";
+import { createOrganization, inviteAdministrator, listOrganizations } from "./operator.ts";
 import { readSession } from "./session.ts";
 import { json } from "./util.ts";
 
@@ -148,6 +149,12 @@ async function dispatch(ctx: Ctx): Promise<Response> {
       if (path === "/api/passkeys/options") return addPasskeyOptions(ctx);
       if (path === "/api/passkeys/verify") return addPasskeyVerify(ctx);
     }
+    if (path === "/api/operator/organizations") {
+      if (method === "GET") return listOrganizations(ctx);
+      if (method === "POST") return createOrganization(ctx);
+    }
+    const operatorInvite = /^\/api\/operator\/organizations\/([^/]+)\/invitations$/.exec(path);
+    if (operatorInvite && method === "POST") return inviteAdministrator(ctx, decode(operatorInvite[1]));
     const match = ORG_PATH.exec(path);
     if (match) return organizationRoute(ctx, decode(match[1]), match[2], decode(match[3]), match[4]);
     return notFound();
