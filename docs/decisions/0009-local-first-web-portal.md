@@ -161,6 +161,10 @@ A Cloudflare Worker, `apps/portal`, serves the built app and owns sign-in.
 - A challenge is single-use, lives 5 minutes, and is consumed atomically (D1 `DELETE … RETURNING`, or a
   Durable Object).
 - Adding another passkey needs a sign-in in the last 5 minutes.
+- A person sees their own passkeys (when each was made and last used, and whether it syncs) and can remove one, for a
+  lost device. Removing needs a sign-in in the last 5 minutes and never takes the last passkey. Which session a passkey
+  signed in is not recorded, so a removal ends every other session of the person. Added 2026-12-19 (PR "Indstillinger:
+  see and remove your passkeys").
 - **Recent passkey sign-in.** These also need a passkey sign-in in the last 5 minutes; otherwise the answer is 403
   `reauthentication_required`:
   - inviting, starting a recovery and changing a role. Added 2026-12-12 by W3's security review, and implemented in

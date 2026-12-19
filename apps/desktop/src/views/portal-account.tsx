@@ -1,9 +1,18 @@
-import { type DesktopUi, fill } from "@omnie/localization";
-import { useEffect, useId, useRef, useState } from "react";
+import { type DesktopUi, fill, type Lang } from "@omnie/localization";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { Button } from "../components/ui/button.tsx";
 import { errorText } from "../components.tsx";
 import { api, errorCode } from "../lib/ipc.ts";
-import { addPasskey, type PortalSession, portalSession, signOut, signOutEverywhere } from "../lib/web/portal.ts";
+import {
+  addPasskey,
+  type Passkey,
+  type PortalSession,
+  passkeys,
+  portalSession,
+  removePasskey,
+  signOut,
+  signOutEverywhere,
+} from "../lib/web/portal.ts";
 
 /** Codes a clear is refused with before it touches anything (worker.ts run, scope.ts scopeOf). */
 const BEFORE_CLEARING: ReadonlySet<string> = new Set(["signed-out", "network", "organization-changed", "not-in-web"]);
@@ -16,10 +25,11 @@ interface Said {
 }
 
 // The signed-in person's own account in the portal (ADR-0009 §3, W3b), for Indstillinger in the web build it serves: who is signed
-// in; another passkey, so a lost device doesn't lock them out; "Log ud", and "Log ud på alle enheder" for a lost or shared device.
+// in; their passkeys, another one so a lost device doesn't lock them out, and removing one of a lost device; "Log ud", and "Log ud på
+// alle enheder" for a lost or shared device.
 // Both sign-outs offer to clear the person's own files in this browser first, as on a computer others use too. The files aren't
 // encrypted (§3), and the page says so. The plain web build shows nothing.
-export function PortalAccount({ t }: { t: DesktopUi }) {
+export function PortalAccount({ t, lang }: { t: DesktopUi; lang: Lang }) {
   const [session, setSession] = useState<PortalSession | null>(null);
   const [clear, setClear] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -28,18 +38,42 @@ export function PortalAccount({ t }: { t: DesktopUi }) {
   const [said, setSaid] = useState<Said | null>(null);
   /** Which part a new sign-in answers, so its button sits under that part's message. */
   const [signInAgain, setSignInAgain] = useState<"passkey" | "everywhere" | null>(null);
+  /** The person's passkeys as last read; null until read, or when the read failed (`unread`). */
+  const [keys, setKeys] = useState<readonly Passkey[] | null>(null);
+  const [unread, setUnread] = useState(false);
+  const [removing, setRemoving] = useState(false);
   const alive = useRef(true);
-  const ids = { clear: useId(), passkeys: useId(), everywhere: useId() };
+  const round = useRef(0);
+  const status = useRef<HTMLParagraphElement>(null);
+  const ids = { clear: useId(), passkeys: useId(), list: useId(), everywhere: useId() };
+  /** Reads the passkeys again; only the newest read counts. A failed read keeps what was shown, and says so. */
+  const load = useCallback(async () => {
+    const mine = ++round.current;
+    try {
+      const found = await passkeys();
+      if (alive.current && mine === round.current) {
+        setKeys(found);
+        setUnread(false);
+      }
+    } catch {
+      if (alive.current && mine === round.current) setUnread(true);
+    }
+  }, []);
   useEffect(() => {
     alive.current = true;
     void portalSession().then((s) => {
-      if (alive.current) setSession(s);
+      if (!alive.current) return;
+      setSession(s);
+      if (s) void load();
     });
     return () => {
       alive.current = false;
     };
-  }, []);
+  }, [load]);
   if (!session) return null;
+
+  const date = (iso: string): string =>
+    new Intl.DateTimeFormat(lang === "da" ? "da-DK" : "en-GB", { dateStyle: "medium" }).format(new Date(iso));
 
   const portalWords = (code: string): string => {
     const known: Readonly<Record<string, string>> = t.portal.errors;
@@ -53,6 +87,7 @@ export function PortalAccount({ t }: { t: DesktopUi }) {
     try {
       await addPasskey();
       if (alive.current) setSaid({ ok: true, text: t.portal.passkeyAdded });
+      void load();
     } catch (e) {
       const code = typeof e === "string" ? e : "unexpected";
       if (alive.current) {
@@ -61,6 +96,31 @@ export function PortalAccount({ t }: { t: DesktopUi }) {
       }
     } finally {
       if (alive.current) setAdding(false);
+    }
+  };
+
+  /** Removes one, after asking: the portal ends the person's other sessions with it, and this one stays. The list is read again either
+   * way, so a passkey removed elsewhere meanwhile goes from it too. */
+  const remove = async (key: Passkey, n: number) => {
+    const named = { n: String(n), date: date(key.createdAt) };
+    if (!window.confirm(fill(t.portal.passkeyRemoveConfirm, named))) return;
+    setRemoving(true);
+    setSaid(null);
+    setSignInAgain(null);
+    try {
+      await removePasskey(key.id);
+      if (alive.current) setSaid({ ok: true, text: t.portal.passkeyRemoved });
+    } catch (e) {
+      const code = typeof e === "string" ? e : "unexpected";
+      if (alive.current) {
+        setSignInAgain(SIGN_IN.has(code) ? "passkey" : null);
+        setSaid({ ok: false, text: portalWords(code) });
+      }
+    } finally {
+      if (alive.current) setRemoving(false);
+      await load();
+      // The button pressed may be gone with its row: the focus goes to what was said.
+      status.current?.focus();
     }
   };
 
@@ -128,11 +188,46 @@ export function PortalAccount({ t }: { t: DesktopUi }) {
           {t.portal.passkeysTitle}
         </h4>
         <p className="m-0 text-[12.5px] text-ink-3">{t.portal.passkeysLead}</p>
+        {keys && keys.length > 0 ? (
+          <ul id={ids.list} className="passkeys m-0 grid list-none gap-2 p-0" aria-label={t.portal.passkeysList}>
+            {keys.map((key, i) => {
+              const named = { n: String(i + 1), date: date(key.createdAt) };
+              return (
+                <li key={key.id} className="passkey flex flex-wrap items-center justify-between gap-2">
+                  <span className="grid">
+                    <span>{fill(t.portal.passkeyName, named)}</span>
+                    <span className="text-[12.5px] text-ink-3">
+                      {[
+                        fill(t.portal.passkeyCreated, named),
+                        key.lastUsedAt ? fill(t.portal.passkeyUsed, { date: date(key.lastUsedAt) }) : t.portal.passkeyUnused,
+                        key.synced ? t.portal.passkeySynced : t.portal.passkeyOneDevice,
+                      ].join(" · ")}
+                    </span>
+                  </span>
+                  {keys.length > 1 ? (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      disabled={removing}
+                      aria-label={fill(t.portal.passkeyRemoveFor, named)}
+                      onClick={() => void remove(key, i + 1)}
+                    >
+                      {t.portal.passkeyRemove}
+                    </Button>
+                  ) : null}
+                </li>
+              );
+            })}
+          </ul>
+        ) : null}
+        {keys && keys.length === 1 ? <p className="m-0 text-[12.5px] text-ink-3">{t.portal.passkeyOnlyOne}</p> : null}
+        {unread ? <p className="banner warning m-0">{t.portal.passkeysUnread}</p> : null}
         <Button type="button" variant="outline" className="justify-self-start" disabled={adding} onClick={() => void add()}>
           {t.portal.passkeyAdd}
         </Button>
         {/* Always there, so a screen reader hears what is put in it. */}
-        <p className={said ? `banner m-0 ${said.ok ? "ok" : "warning"}` : "m-0"} role="status">
+        <p ref={status} tabIndex={-1} className={said ? `banner m-0 ${said.ok ? "ok" : "warning"}` : "m-0"} role="status">
           {said?.text ?? ""}
         </p>
         {signInAgain === "passkey" ? signInButton : null}

@@ -53,6 +53,7 @@ function codeOf(status: number, body: unknown): string {
   if (error === "last_administrator") return "last-administrator";
   if (error === "recovery_open") return "recovery-open";
   if (error === "registration_failed" || error === "challenge_invalid") return "passkey-failed";
+  if (error === "last_passkey") return "last-passkey";
   if (status === 403) return "forbidden";
   if (status === 429) return "rate-limited";
   if (status === 503) return "source-unavailable";
@@ -379,6 +380,51 @@ function ceremonyCode(error: unknown): string {
   if (name === "NotAllowedError" || name === "AbortError") return "passkey-cancelled";
   if (typeof window !== "undefined" && typeof window.PublicKeyCredential === "undefined") return "passkey-unsupported";
   return "passkey-failed";
+}
+
+/** One of the signed-in person's passkeys, as the portal lists them: when it was made and last used, and whether it syncs between the
+ * person's devices (a password manager's) or lives on one device or security key. */
+export interface Passkey {
+  readonly id: string;
+  readonly createdAt: string;
+  readonly lastUsedAt: string | null;
+  readonly synced: boolean;
+}
+
+/** A credential ID as WebAuthn makes it (base64url, at most 1,023 bytes); the portal refuses anything else too. */
+const CREDENTIAL_ID = /^[A-Za-z0-9_-]{1,1364}$/;
+
+/** The signed-in person's own passkeys, oldest first. Anything that isn't one is left out. */
+export async function passkeys(fetcher: Fetch = fetch): Promise<Passkey[]> {
+  const body = (await call(fetcher, "/api/passkeys")) as { passkeys?: unknown } | null;
+  const list = Array.isArray(body?.passkeys) ? (body.passkeys as unknown[]) : [];
+  const when = (value: unknown): value is string => typeof value === "string" && !Number.isNaN(Date.parse(value));
+  return list.flatMap((p) => {
+    const item = (typeof p === "object" && p !== null ? p : {}) as Record<string, unknown>;
+    return typeof item.id === "string" &&
+      CREDENTIAL_ID.test(item.id) &&
+      when(item.createdAt) &&
+      (item.lastUsedAt === null || when(item.lastUsedAt)) &&
+      typeof item.synced === "boolean"
+      ? [{ id: item.id, createdAt: item.createdAt, lastUsedAt: item.lastUsedAt, synced: item.synced }]
+      : [];
+  });
+}
+
+/** Removes one of the person's passkeys. The portal ends their other sessions with it, never takes the last one ("last-passkey"),
+ * and says one that is gone already as 404 ("passkey-gone"). */
+export async function removePasskey(id: string, fetcher: Fetch = fetch): Promise<void> {
+  if (!CREDENTIAL_ID.test(id)) throw "invalid-request";
+  let response: Response;
+  try {
+    response = await fetcher(`/api/passkeys/${id}`, { ...base, method: "DELETE" });
+  } catch {
+    throw "network";
+  }
+  const body: unknown = await response.json().catch(() => null);
+  if (response.ok) return;
+  if (response.status === 404) throw "passkey-gone";
+  throw codeOf(response.status, body);
 }
 
 /** Adds a passkey for the signed-in person (ADR-0009 §3: it needs a sign-in in the last five minutes, which the portal checks). The

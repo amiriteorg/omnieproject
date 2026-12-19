@@ -1,7 +1,7 @@
 // The portal in a real browser (ADR-0009 W3), `bun run portal:e2e`: builds the portal's files, creates a throw-away local D1, bootstraps an
 // organization with the bootstrap script, starts `wrangler dev --local` over https with a self-signed certificate made here, and drives
 // Chromium with a CDP virtual authenticator (WebAuthn domain): open the invitation, register a passkey, land on the app, reload (still signed
-// in), sign out (the sign-in page), sign in with the passkey, add a passkey on a second device from Indstillinger, sign out everywhere
+// in), sign out (the sign-in page), sign in with the passkey, add a passkey on a second device from Indstillinger and remove the first, sign out everywhere
 // from the app (a second browser context, signed in with the added passkey, is signed out too).
 // Also the security headers on the real files, and no Content-Security-Policy violation on any page.
 //
@@ -357,6 +357,27 @@ try {
   check(
     Boolean(afterAdding) && afterAdding.value !== beforeAdding?.value && (await session(one.page)).status === 200,
     "adding a passkey gives the session a new ID, and the person stays signed in",
+  );
+  // 6c. The list shows both; the first passkey (the old device's) is removed, and the person stays signed in here with the new one.
+  const rows = one.page.locator(".portal-account .passkey");
+  await rows.nth(1).waitFor({ timeout: 15_000 });
+  check((await rows.count()) === 2, "Indstillinger lists both passkeys");
+  const removeAnswer = one.page.waitForResponse((r) => r.request().method() === "DELETE" && r.url().includes("/api/passkeys/"));
+  one.page.once("dialog", (dialog) => dialog.accept());
+  await one.page.getByRole("button", { name: /^(Fjern adgangsnøgle 1|Remove passkey 1),/ }).click();
+  check((await removeAnswer).status() === 200, "removing the old device's passkey asks first, then DELETE answers 200");
+  const removedText = await saysNext(/er fjernet|is removed/);
+  // The list is read again after the answer is said: what is checked is the list once the removed row has gone.
+  await rows
+    .nth(1)
+    .waitFor({ state: "detached", timeout: 15_000 })
+    .catch(() => undefined);
+  check(
+    (await rows.count()) === 1 &&
+      (await session(one.page)).status === 200 &&
+      (await one.page.getByRole("button", { name: /^(Fjern adgangsnøgle|Remove passkey)/ }).count()) === 0,
+    "one passkey is left, it has no remove button, and the person stays signed in",
+    removedText,
   );
 
   // 7. A second browser (its own context and authenticator, given the passkey just added): it signs in with it, and the app's

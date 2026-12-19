@@ -14,6 +14,8 @@ import {
   acceptVerify,
   addPasskeyOptions,
   addPasskeyVerify,
+  listPasskeys,
+  removePasskey,
   signInOptions,
   signInVerify,
   signOut,
@@ -137,6 +139,8 @@ async function dispatch(ctx: Ctx): Promise<Response> {
 
   if (path.startsWith("/api/")) {
     if (method === "GET" && path === "/api/session") return sessionInfo(ctx);
+    if (method === "GET" && path === "/api/passkeys") return listPasskeys(ctx);
+    if (method === "DELETE" && path.startsWith("/api/passkeys/")) return removePasskey(ctx, decode(path.slice("/api/passkeys/".length)));
     if (method === "POST") {
       if (path === "/api/auth/microsoft/link/start") return microsoftLinkStart(ctx);
       if (path === "/api/session/organization") return switchOrganization(ctx);
