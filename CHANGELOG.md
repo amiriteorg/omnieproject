@@ -6,6 +6,11 @@ repository on GitHub starts its own numbering.
 
 ## Unreleased
 
+- **The files, in one list (Indstillinger → Budgetark):** every Budgetark with the project it is read as and the
+  e-conomic project it is paired with, paired or changed right there, and the files that aren't used with the reason.
+  A file added in the browser can be removed: Omnie's copy goes (asked first), the person's own file is never touched,
+  and it can be added again. A chosen folder's files are never deleted by Omnie: the list says to move one out instead.
+
 - **Open any workbook, and check its formulas (the sheet view):** a project's page has "Åbn regneark" / "Open workbook"
   for its Budgetark, and Datakilder has "Vis ark" / "Open sheets" for a file that opened but isn't used (not a
   Budgetark, or a second file with the same project number). It opens in a dialog, a sheet at a time:
@@ -21,6 +26,7 @@ repository on GitHub starts its own numbering.
   The desktop reads the file in its reading process, the web build in its worker through the WebAssembly reader, and
   the demo shows an invented workbook. Nothing is changed, kept or sent anywhere. Formatting isn't shown, and a date is
   the day number Excel keeps. In an `.xlsb`, a formula filled across cells isn't shown in them.
+
 - **Onboarding clients (Kunder):** the platform operator sets up a client in one step from Indstillinger → Kunder:
   - the portal makes the organization;
   - Omnie Connect names it and issues its key, which the portal stores sealed (nobody sees or copies it);

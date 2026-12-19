@@ -182,6 +182,20 @@ export class AtomicFiles {
     }
   }
 
+  /**
+   * Removes a copy the person asked to take out: the file, and a pointer or generations of it left from generations mode,
+   * so nothing of it reads back. Other files are never touched. Answers whether there was anything of it.
+   */
+  async removeCopy(name: string): Promise<boolean> {
+    const parts = [name, pointerName(name), ...(await this.#generations(name)).map((n) => generationName(name, n))];
+    const there = new Set(await this.#dir.list());
+    const found = parts.filter((part) => there.has(part));
+    // The file itself last: until it goes, a failure leaves the copy readable as it was, not half removed.
+    for (const part of found.filter((p) => p !== name)) await this.#dir.remove(part);
+    if (there.has(name)) await this.#dir.remove(name);
+    return found.length > 0;
+  }
+
   async #writeByMove(name: string, bytes: Uint8Array): Promise<void> {
     const temp = tempName(name);
     try {

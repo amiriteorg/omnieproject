@@ -795,6 +795,8 @@ export const api = {
   allowBudgetFolder: () => invoke<"granted" | "prompt" | "denied">("allow_budget_folder"),
   /** The web build only. */
   webStorage: () => invoke<WebStorage>("web_storage"),
+  /** The web build, where the Budgetarks are added files: removes Omnie's copy of one. Never a folder's file. */
+  removeBudgetFile: (file: string) => invoke<null>("remove_budget_file", { file }),
   aiSettings: () => invoke<AiSettings>("ai_settings"),
   aiSaveProvider: (input: AiProviderInput) => invoke<AiSettings>("ai_save_provider", { input }),
   aiRemoveProvider: (id: string) => invoke<AiSettings>("ai_remove_provider", { id }),

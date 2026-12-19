@@ -314,12 +314,15 @@ const asks = (pg) => pg.evaluate(() => window.__asks);
   await panel.waitFor({ state: "detached" });
   await pg.locator(".pair-form select").selectOption({ label: "47 · Valby Langgade 60" });
   // Paired by hand, numbers that differ are said before the pairing, not refused (the QA run of 2026-12-18).
-  const differ = pg.locator("#pair-other-number");
+  // The note's id is React's own (useId, as the file list shows several pairings on one page): followed from the button.
+  const described = await pg.getByRole("button", { name: "Par", exact: true }).getAttribute("aria-describedby");
+  const differ = pg.locator(`[id="${described}"]`);
   check(
-    "a chosen e-conomic project whose number differs says so before it is paired",
-    (await text(differ)) === "Numrene er forskellige: projekt 036 og e-conomic 47. Par kun, hvis det er samme projekt." &&
-      (await pg.getByRole("button", { name: "Par", exact: true }).getAttribute("aria-describedby")) === "pair-other-number",
-    await text(differ),
+    "a chosen e-conomic project whose number differs says so before it is paired, and the Par button is described by it",
+    described !== null &&
+      (await differ.count()) === 1 &&
+      (await text(differ)) === "Numrene er forskellige: projekt 036 og e-conomic 47. Par kun, hvis det er samme projekt.",
+    described === null ? "no aria-describedby" : await text(differ),
   );
   await pg.getByRole("button", { name: "Par", exact: true }).click();
   await panel.waitFor();

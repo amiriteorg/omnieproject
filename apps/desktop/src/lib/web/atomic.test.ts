@@ -311,6 +311,29 @@ describe("orphans", () => {
   });
 });
 
+describe("removing a copy", () => {
+  it("takes the copy, and any pointer or generation of it, and nothing else", async () => {
+    const { dir, files } = memory();
+    const atomic = new AtomicFiles(dir, "move");
+    await atomic.writeCopy("001 - A.xlsx", bytes("a"));
+    await atomic.writeCopy("002 - B.xlsx", bytes("b"));
+    files.set("001 - A.xlsx.ptr", bytes("0"));
+    files.set("001 - A.xlsx.g0", bytes("old"));
+    files.set("001 - A.xlsx.gone", bytes("not a generation"));
+    expect(await atomic.removeCopy("001 - A.xlsx")).toBe(true);
+    expect(names(files)).toEqual(["001 - A.xlsx.gone", "002 - B.xlsx"]);
+    expect(await atomic.read("001 - A.xlsx")).toBeNull();
+  });
+
+  it("says when there was nothing to remove", async () => {
+    const { dir, files } = memory();
+    const atomic = new AtomicFiles(dir, "move");
+    await atomic.writeCopy("002 - B.xlsx", bytes("b"));
+    expect(await atomic.removeCopy("001 - A.xlsx")).toBe(false);
+    expect(names(files)).toEqual(["002 - B.xlsx"]);
+  });
+});
+
 describe("a copy that can be made again", () => {
   it("replaces the old copy where the browser can move over a file", async () => {
     const { dir, files } = memory();

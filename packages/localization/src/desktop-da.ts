@@ -117,6 +117,7 @@ export const desktopDa: DesktopUi = {
     // Hvor appen gemmer disse filer i browserens eget lager og ikke i en indstillingsmappe (capabilities.browserStorage):
     // de samme koder, sagt for webudgaven.
     errorsWeb: {
+      "not-in-folder": "Filen er ikke længere blandt Budgetarkene. Hent tallene igen, og prøv igen.",
       "crew-unreadable":
         "Filen med bemandingsplanen kan ikke læses, så den er ladt som den er. Intet er gemt. Den ligger i browserens lager for Omnie som crew.json.",
       "budget-edits-unreadable":
@@ -1741,6 +1742,25 @@ export const desktopDa: DesktopUi = {
     inviteCancel: "Annuller",
     invitedMailed: "{email} har fået en invitation til {name} på e-mail, gyldig i 72 timer.",
     invitedLink: "Portalen kan ikke sende e-mail, så giv dette link til {email}:",
+  },
+  files: {
+    title: "Filerne",
+    intro: "Hvert Budgetark, det projekt det læses som, og det e-conomic-projekt det er parret med. Par eller skift det her.",
+    project: "Projekt {number} {name}",
+    paired: "e-conomic-projekt {number} {name}",
+    notPaired: "Ikke parret med et e-conomic-projekt",
+    noEconomic: "e-conomic er ikke tilgængeligt, så filerne kan ikke parres nu.",
+    choose: "Par",
+    change: "Skift",
+    done: "Færdig",
+    remove: "Fjern",
+    removeTitle: "Fjern {file} fra Omnie?",
+    removeBody:
+      "Omnies kopi i denne browser fjernes. Din egen fil røres ikke, og du kan tilføje den igen. Parringen og det, du har registreret på projektet, bliver liggende, til du fjerner det.",
+    removed: "{file} er fjernet.",
+    folderNote: "Filerne læses fra mappen: flyt en fil ud af mappen for at tage den ud af Omnie.",
+    none: "Ingen filer endnu.",
+    notUsed: "Bruges ikke: {reason}",
   },
   liveProblem: {
     "not-configured":

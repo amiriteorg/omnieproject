@@ -479,6 +479,26 @@ async function addFiles(args: Record<string, unknown>): Promise<AddedFiles> {
   return { added, refused };
 }
 
+/**
+ * Removes a Budgetark the person added in this browser (Indstillinger → Budgetark): Omnie's copy only, under the copies'
+ * lock, and the other tabs are told. Never a file of a chosen folder: those are the person's own, and leave Omnie by
+ * being moved out of the folder. Codes: "invalid-request" (no plain Budgetark name, or the source isn't added files),
+ * "not-in-folder" (no such copy).
+ */
+async function removeFile(args: Record<string, unknown>): Promise<null> {
+  const file = typeof args.file === "string" ? args.file : null;
+  if (file === null || !isBudgetFile(file) || file.includes("/") || file.includes("\\")) throw "invalid-request";
+  const b = await ready();
+  const loaded = await loadSettings(b);
+  const where = await source(loaded.state === "ok" ? loaded.settings : DEFAULT_SETTINGS);
+  if (where.mode !== "files") throw "invalid-request";
+  const removed = await locked(BUDGETARK_DIR, () => b.copies.removeCopy(file));
+  if (!removed) throw "not-in-folder";
+  planCache.delete(file);
+  changed(BUDGETARK_DIR);
+  return null;
+}
+
 async function webSource(): Promise<WebSource> {
   const b = await ready();
   const loaded = await loadSettings(b);
@@ -650,6 +670,8 @@ async function run(command: string, args: Record<string, unknown>): Promise<unkn
       return clearOwnCommand(state);
     case "view_workbook":
       return viewCommand(args);
+    case "remove_budget_file":
+      return removeFile(args);
     default:
       if (isRecordsCommand(command)) return (await ready()).records.run(command, args);
       throw "not-in-web";
