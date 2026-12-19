@@ -6,6 +6,11 @@ repository on GitHub starts its own numbering.
 
 ## Unreleased
 
+- **A month with a note after it is still that month:** a Budgetark month header such as "November 2026 (foreløbig)"
+  or "maj (prognose)" is read as the month it names, and its label keeps the note. Before, the note made the column no
+  month at all: the project was marked for attention and the month left out of its months and the timeline, though the
+  sheet's totals counted it. A note has a letter in it, so a year in brackets, "Januar (2026)", is still no month. Both
+  readers, the TypeScript and the Rust, read it alike (`budgetark-cases.json`).
 - **Omnie Connect's settings, its token and the pairings are read bounded too (the security audit, #62):** `connect.json`
   and `connect-token` (up to 64 KB each) and the pairing file (up to 16 MB) are read the way the app's own records are: only
   a regular file, within its limit, never waited on, so a FIFO or a device in their place is refused at once with the

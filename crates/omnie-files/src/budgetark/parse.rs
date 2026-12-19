@@ -291,8 +291,26 @@ fn match_numeric_month(label: &str) -> Option<(i64, i64)> {
     }
 }
 
+/// `withoutNote`, `/^(.*?) ?\([^()]*\p{Alphabetic}[^()]*\)$/u`: "November 2026 (foreløbig)" is "November 2026". A
+/// last note in round brackets with a letter in it and no other bracket, after the space before it. The label is
+/// already collapsed, so that space is one " " at most.
+fn without_note(label: &str) -> &str {
+    let Some(rest) = label.strip_suffix(')') else {
+        return label;
+    };
+    let Some(open) = rest.rfind('(') else { return label };
+    let note = &rest[open + 1..];
+    if note.contains(')') || !note.chars().any(char::is_alphabetic) {
+        return label;
+    }
+    let head = &label[..open];
+    head.strip_suffix(' ').unwrap_or(head)
+}
+
 /// `readMonthHeader`: a month header is "januar", "januar 2026", "jan. 26", "Jan-26", "2026-01", "01/2026", a
-/// date written as text, or a date cell (Excel stores a date as a day number). Anything else is not a month.
+/// date written as text, or a date cell (Excel stores a date as a day number). Anything else is not a month. A note
+/// in brackets after the month, with a letter in it ("November 2026 (foreløbig)"), is the sheet's own remark: the
+/// month is read without it and the label keeps it. A year in brackets is no note.
 pub fn read_month_header(v: Option<&Cell>, date1904: bool) -> HeaderCell {
     let Some(v) = v else { return HeaderCell::Blank };
     let text = match v {
@@ -325,7 +343,8 @@ pub fn read_month_header(v: Option<&Cell>, date1904: bool) -> HeaderCell {
     if label.to_lowercase() == "mdr" {
         return HeaderCell::Unlabelled { label };
     }
-    if let Some((name, year)) = match_named(&label) {
+    let head = without_note(&label);
+    if let Some((name, year)) = match_named(head) {
         let year = year.as_deref().map(full_year);
         // A month name looked up as a plain table: unlike the TypeScript object, "constructor" is no month.
         return match month_index(&name.to_lowercase()) {
@@ -333,7 +352,7 @@ pub fn read_month_header(v: Option<&Cell>, date1904: bool) -> HeaderCell {
             _ => HeaderCell::Other { label },
         };
     }
-    if let Some((year, month)) = match_numeric_month(&label)
+    if let Some((year, month)) = match_numeric_month(head)
         && (1..=12).contains(&month)
         && in_years(year)
     {
