@@ -1456,6 +1456,16 @@ export const desktopDa: DesktopUi = {
       "Start parringerne forfra? Projekter med samme nummer parres igen af sig selv; dem, du har parret selv, skal parres igen.",
     signedInTo: "Du er logget ind i {org} gennem portalen.",
     signOut: "Log ud",
+    signOutEverywhere: "Log ud på alle enheder",
+    signOutEverywhereHint:
+      "Logger dig ud alle steder, du er logget ind, også her. Brug det, hvis du har mistet en enhed eller har været logget ind på en andens computer.",
+    signOutEverywhereConfirm: "Log ud på alle enheder? Du bliver også logget ud her.",
+    signOutEverywhereSignedOut: "Du var allerede logget ud her, så du blev ikke logget ud de andre steder. Log ind igen, og prøv igen.",
+    passkeysTitle: "Adgangsnøgler",
+    passkeysLead:
+      "Mister du den enhed, din adgangsnøgle ligger på, skal en administrator give dig adgang igen. Tilføj en adgangsnøgle mere, fx på din telefon eller en sikkerhedsnøgle. Browseren spørger, hvor den skal gemmes.",
+    passkeyAdd: "Tilføj adgangsnøgle",
+    passkeyAdded: "Adgangsnøglen er tilføjet. Du kan logge ind med den fra nu af.",
     signOutFailed: "Du blev ikke logget ud: portalen kunne ikke nås. Du er stadig logget ind. Prøv igen.",
     clearFailed: "Dine filer i denne browser kunne ikke ryddes helt, så du blev ikke logget ud. Du er stadig logget ind. Prøv igen.",
     signOutFailedCleared:
@@ -1559,6 +1569,10 @@ export const desktopDa: DesktopUi = {
       "last-administrator": "Der skal være mindst to administratorer, så en administrator kan først fjernes, når der er tre.",
       "invitation-gone": "Invitationen er allerede brugt, trukket tilbage eller udløbet.",
       "recovery-open": "Personen har allerede fået et link til en ny adgangsnøgle, som ikke er brugt endnu.",
+      "passkey-exists": "Den enhed har allerede en adgangsnøgle til Omnie. Vælg en anden, fx din telefon.",
+      "passkey-cancelled": "Afbrudt. Der blev ikke tilføjet en adgangsnøgle.",
+      "passkey-unsupported": "Denne browser kan ikke oprette adgangsnøgler.",
+      "passkey-failed": "Adgangsnøglen blev ikke tilføjet. Prøv igen.",
       unexpected: "Noget uventet gik galt. Prøv igen.",
     },
   },

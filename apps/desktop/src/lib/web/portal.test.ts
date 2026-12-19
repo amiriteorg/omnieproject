@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  addPasskey,
   type Connecting,
   connectingStatus,
   decideRecovery,
@@ -14,6 +15,7 @@ import {
   resendInvitation,
   saveToken,
   signOut,
+  signOutEverywhere,
   startConnecting,
   tokenState,
   waitingRecoveries,
@@ -400,6 +402,79 @@ describe("open invitations (W7)", () => {
       [502, "email_failed", "email-failed"],
     ] as const) {
       await expect(resendInvitation(ORG, ID, portal(() => json({ error }, status)).fetch, ORIGIN)).rejects.toBe(code);
+    }
+  });
+});
+
+describe("the person's own account", () => {
+  const OPTIONS = { challenge: "c2FtcGxl", rp: { id: "portal.example.test", name: "Omnie" } };
+  const named = (name: string) => Object.assign(new Error(name), { name });
+
+  it("signs out everywhere by POST, and says a portal out of reach as that", async () => {
+    const p = portal(() => json({ ok: true }));
+    await signOutEverywhere(p.fetch);
+    expect(p.asked.map((a) => [a.url, a.init.method])).toEqual([["/api/session/signout-everywhere", "POST"]]);
+    expect(p.asked[0]?.init).toMatchObject({ credentials: "same-origin", cache: "no-store", redirect: "error" });
+    await expect(signOutEverywhere(portal(() => json({ error: "unauthorized" }, 401)).fetch)).rejects.toBe("signed-out");
+    const offline = async () => {
+      throw new TypeError("offline");
+    };
+    await expect(signOutEverywhere(offline)).rejects.toBe("network");
+  });
+
+  it("adds a passkey: the portal's options to the browser, and the browser's answer back to the portal", async () => {
+    const p = portal((url) => (url === "/api/passkeys/options" ? json({ options: OPTIONS }) : json({ ok: true })));
+    const given: unknown[] = [];
+    await addPasskey(p.fetch, async (options) => {
+      given.push(options);
+      return { id: "credential", type: "public-key" };
+    });
+    expect(given).toEqual([OPTIONS]);
+    expect(p.asked.map((a) => [a.url, a.init.method])).toEqual([
+      ["/api/passkeys/options", "POST"],
+      ["/api/passkeys/verify", "POST"],
+    ]);
+    expect(JSON.parse(String(p.asked[1]?.init.body))).toEqual({ response: { id: "credential", type: "public-key" } });
+  });
+
+  it("asks the browser for nothing when the portal refuses to start, and says why", async () => {
+    for (const [status, body, code] of [
+      [403, { error: "reauthentication_required" }, "reauthentication-required"],
+      [401, { error: "unauthorized" }, "signed-out"],
+      [429, { error: "rate_limited" }, "rate-limited"],
+      [200, { nothing: true }, "unexpected"],
+    ] as const) {
+      let asked = 0;
+      const create = async () => {
+        asked += 1;
+        return {};
+      };
+      await expect(addPasskey(portal(() => json(body, status)).fetch, create)).rejects.toBe(code);
+      expect(asked).toBe(0);
+    }
+  });
+
+  it("says the browser's refusal in words and sends the portal nothing more", async () => {
+    for (const [error, code] of [
+      [named("InvalidStateError"), "passkey-exists"],
+      [named("NotAllowedError"), "passkey-cancelled"],
+      [named("AbortError"), "passkey-cancelled"],
+      [named("UnknownError"), "passkey-failed"],
+    ] as const) {
+      const p = portal(() => json({ options: OPTIONS }));
+      await expect(
+        addPasskey(p.fetch, async () => {
+          throw error;
+        }),
+      ).rejects.toBe(code);
+      expect(p.asked.map((a) => a.url)).toEqual(["/api/passkeys/options"]);
+    }
+  });
+
+  it("says a passkey the portal didn't accept as not added", async () => {
+    for (const error of ["registration_failed", "challenge_invalid"]) {
+      const p = portal((url) => (url === "/api/passkeys/options" ? json({ options: OPTIONS }) : json({ error }, 400)));
+      await expect(addPasskey(p.fetch, async () => ({}))).rejects.toBe("passkey-failed");
     }
   });
 });

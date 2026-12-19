@@ -34,6 +34,7 @@
       "dependencies": {
         "@omnie/domain": "workspace:*",
         "@omnie/localization": "workspace:*",
+        "@simplewebauthn/browser": "14.2.0",
         "@tauri-apps/api": "2.13.0",
         "class-variance-authority": "0.7.1",
         "clsx": "2.1.1",

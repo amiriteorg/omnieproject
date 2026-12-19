@@ -1466,6 +1466,16 @@ const EN = {
       "Start the pairings over? Projects with the same number are paired again by themselves; those you paired yourself need pairing again.",
     signedInTo: "You are signed in to {org} through the portal.",
     signOut: "Sign out",
+    signOutEverywhere: "Sign out on all devices",
+    signOutEverywhereHint:
+      "Signs you out everywhere you are signed in, here too. Use it if you have lost a device or signed in on someone else's computer.",
+    signOutEverywhereConfirm: "Sign out on all devices? You are signed out here too.",
+    signOutEverywhereSignedOut: "You were signed out here already, so you weren't signed out anywhere else. Sign in again, then try again.",
+    passkeysTitle: "Passkeys",
+    passkeysLead:
+      "If you lose the device your passkey is on, an administrator has to let you in again. Add another passkey, for example on your phone or a security key. The browser asks where to keep it.",
+    passkeyAdd: "Add a passkey",
+    passkeyAdded: "The passkey is added. You can sign in with it from now on.",
     signOutFailed: "You weren't signed out: the portal couldn't be reached. You are still signed in. Try again.",
     clearFailed: "Your files in this browser couldn't all be cleared, so you weren't signed out. You are still signed in. Try again.",
     signOutFailedCleared:
@@ -1569,6 +1579,10 @@ const EN = {
       "last-administrator": "There must be at least two administrators, so an administrator can only be removed once there are three.",
       "invitation-gone": "The invitation was already used, withdrawn or has expired.",
       "recovery-open": "This person already has a link for a new passkey that hasn't been used yet.",
+      "passkey-exists": "That device already has a passkey for Omnie. Choose another, such as your phone.",
+      "passkey-cancelled": "Cancelled. No passkey was added.",
+      "passkey-unsupported": "This browser can't create passkeys.",
+      "passkey-failed": "The passkey wasn't added. Try again.",
       unexpected: "Something unexpected went wrong. Try again.",
     },
   },

@@ -52,6 +52,7 @@ function codeOf(status: number, body: unknown): string {
   if (error === "invalid_invitation" || error === "invalid_recovery") return "invalid-email";
   if (error === "last_administrator") return "last-administrator";
   if (error === "recovery_open") return "recovery-open";
+  if (error === "registration_failed" || error === "challenge_invalid") return "passkey-failed";
   if (status === 403) return "forbidden";
   if (status === 429) return "rate-limited";
   if (status === 503) return "source-unavailable";
@@ -355,6 +356,52 @@ export async function removeMember(orgId: string, userId: string, fetcher: Fetch
 /** Signs out, so the portal's sign-in page asks for the passkey again: the way to a recent sign-in. */
 export async function signOut(fetcher: Fetch = fetch): Promise<void> {
   await call(fetcher, "/api/session/signout", { method: "POST" });
+}
+
+/** Ends every session of the signed-in person, this browser's included (ADR-0009 §3): for a lost or shared device. */
+export async function signOutEverywhere(fetcher: Fetch = fetch): Promise<void> {
+  await call(fetcher, "/api/session/signout-everywhere", { method: "POST" });
+}
+
+/** The browser's passkey ceremony: the portal's registration options in, the authenticator's answer out. */
+export type CreatePasskey = (options: unknown) => Promise<unknown>;
+
+// The sign-in page's own library (apps/portal/web/signin.ts), loaded only when a passkey is added: no other build pays for it.
+const createPasskey: CreatePasskey = async (options) => {
+  const { startRegistration } = await import("@simplewebauthn/browser");
+  return startRegistration({ optionsJSON: options as never });
+};
+
+/** Why the browser made no passkey, in the page's words (the WebAuthn errors, as @simplewebauthn/browser names them). */
+function ceremonyCode(error: unknown): string {
+  const name = error instanceof Error ? error.name : "";
+  if (name === "InvalidStateError") return "passkey-exists"; // this authenticator has one for Omnie already
+  if (name === "NotAllowedError" || name === "AbortError") return "passkey-cancelled";
+  if (typeof window !== "undefined" && typeof window.PublicKeyCredential === "undefined") return "passkey-unsupported";
+  return "passkey-failed";
+}
+
+/** Adds a passkey for the signed-in person (ADR-0009 §3: it needs a sign-in in the last five minutes, which the portal checks). The
+ * portal's options exclude the person's passkeys, so an authenticator that holds one already refuses ("passkey-exists"). */
+export async function addPasskey(fetcher: Fetch = fetch, create: CreatePasskey = createPasskey): Promise<void> {
+  const started = await call(fetcher, "/api/passkeys/options", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: "{}",
+  });
+  const options = typeof started === "object" && started !== null ? (started as { options?: unknown }).options : undefined;
+  if (typeof options !== "object" || options === null) throw "unexpected";
+  let response: unknown;
+  try {
+    response = await create(options);
+  } catch (e) {
+    throw ceremonyCode(e);
+  }
+  await call(fetcher, "/api/passkeys/verify", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ response }),
+  });
 }
 
 /** Codes worth asking again for: the way to the portal, or the portal or Connect busy for a moment (as the desktop's
