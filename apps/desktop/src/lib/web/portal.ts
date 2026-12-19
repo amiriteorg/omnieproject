@@ -354,6 +354,42 @@ export async function removeMember(orgId: string, userId: string, fetcher: Fetch
   await call(fetcher, `${orgArea(orgId, "members")}/${userId}`, { method: "DELETE" });
 }
 
+/** A request about one member: the portal's 404 (no longer a member of the organization) is said as that. */
+async function aboutMember(fetcher: Fetch, url: string, init: RequestInit): Promise<void> {
+  let response: Response;
+  try {
+    response = await fetcher(url, { ...base, ...init });
+  } catch {
+    throw "network";
+  }
+  const body: unknown = await response.json().catch(() => null);
+  if (response.ok) return;
+  if (response.status === 404) throw "member-gone";
+  throw codeOf(response.status, body);
+}
+
+/** Gives a member another role. The portal wants a sign-in in the last five minutes for it, keeps two active administrators where
+ * there are two (`last-administrator`), and gives the member's sessions a new ID with the new role. */
+export async function changeRole(orgId: string, userId: string, role: PortalRole, fetcher: Fetch = fetch): Promise<void> {
+  if (!MEMBER_ID.test(userId) || !isRole(role)) throw "invalid-request";
+  await aboutMember(fetcher, `${orgArea(orgId, "members")}/${userId}`, {
+    method: "PATCH",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ role }),
+  });
+}
+
+/** Suspends a member (their sessions in the organization end at once; nothing is deleted), or lifts it. Suspending keeps two active
+ * administrators where there are two, as removing does. */
+export async function suspendMember(orgId: string, userId: string, suspend: boolean, fetcher: Fetch = fetch): Promise<void> {
+  if (!MEMBER_ID.test(userId)) throw "invalid-request";
+  await aboutMember(fetcher, `${orgArea(orgId, "members")}/${userId}/${suspend ? "suspend" : "unsuspend"}`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: "{}",
+  });
+}
+
 /** Signs out, so the portal's sign-in page asks for the passkey again: the way to a recent sign-in. */
 export async function signOut(fetcher: Fetch = fetch): Promise<void> {
   await call(fetcher, "/api/session/signout", { method: "POST" });
