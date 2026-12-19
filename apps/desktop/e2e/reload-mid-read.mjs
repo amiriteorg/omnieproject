@@ -33,6 +33,46 @@ const TEMP = /\.tmp-[a-z0-9]+-[a-z0-9]+$/;
 const ABORTED = ["net::ERR_ABORTED", "NS_BINDING_ABORTED", "cancelled"];
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+/** A commitments document as the file holds it: an object with a whole-number revision and each project's list. Anything else (no
+ * file, a pointer to a generation that isn't there, cut-off or other JSON) is no document. */
+function commitmentsDocument(text) {
+  if (typeof text !== "string") return null;
+  let doc;
+  try {
+    doc = JSON.parse(text);
+  } catch {
+    return null;
+  }
+  const projects = doc?.projects;
+  if (typeof doc !== "object" || doc === null || !Number.isInteger(doc.revision)) return null;
+  if (typeof projects !== "object" || projects === null || Array.isArray(projects)) return null;
+  return Object.values(projects).every(Array.isArray) ? doc : null;
+}
+
+/**
+ * Which version of the commitments a save cut by a reload left (issue #75): "old" when the file is the document it was, "new" when
+ * it is that document with exactly the one commitment `description` (250) added and the revision one up, else "torn". Both texts
+ * must be documents first: two reads that found no file, or the same broken text twice, are equal but are no old version.
+ */
+export function keptVersion(oldText, nowText, description) {
+  const was = commitmentsDocument(oldText);
+  const now = commitmentsDocument(nowText);
+  if (!was || !now) return "torn";
+  if (nowText === oldText) return "old";
+  const key = Object.keys(now.projects).find((k) => now.projects[k].some((c) => c?.description === description));
+  if (!key) return "torn";
+  const added = now.projects[key].filter((c) => c?.description === description);
+  const rest = now.projects[key].filter((c) => c?.description !== description);
+  const others = (doc) => JSON.stringify({ ...doc.projects, [key]: undefined });
+  return now.revision === was.revision + 1 &&
+    added.length === 1 &&
+    added[0].amount === "250" &&
+    JSON.stringify(rest) === JSON.stringify(was.projects[key] ?? []) &&
+    others(now) === others(was)
+    ? "new"
+    : "torn";
+}
+
 /**
  * In every document of the page: `__omnieArm({ command, delay })` waits for `command` to be sent to the worker (web-checks.mjs's
  * `__omnieTap`), then `delay` ms, and if it is still open then, notes what was open in sessionStorage (which the tab's next
@@ -356,6 +396,50 @@ export async function reloadMidReadChecks(h) {
 
   // 2. Reload while a save of the commitments is in flight: the file is the old version or the new one, never torn, and the
   // new document shows what it holds, with no fault.
+  // The rounds' judge first, on texts made here (issue #75): what is no document is never the old version, even read twice.
+  {
+    const doc = { revision: 4, projects: { "plan:A": [{ id: "a", description: "Eksisterende", amount: "10" }] } };
+    const text = JSON.stringify(doc);
+    const added = JSON.stringify({
+      revision: 5,
+      projects: { "plan:A": [...doc.projects["plan:A"], { id: "b", description: "Ny, Eksempel A/S", amount: "250" }] },
+    });
+    const twiceAdded = JSON.stringify({
+      revision: 5,
+      projects: {
+        "plan:A": [
+          ...doc.projects["plan:A"],
+          { id: "b", description: "Ny, Eksempel A/S", amount: "250" },
+          { id: "c", description: "Ny, Eksempel A/S", amount: "250" },
+        ],
+      },
+    });
+    const judged = {
+      unchanged: keptVersion(text, text, "Ny, Eksempel A/S"),
+      saved: keptVersion(text, added, "Ny, Eksempel A/S"),
+      cutOff: keptVersion(text, added.slice(0, -9), "Ny, Eksempel A/S"),
+      twice: keptVersion(text, twiceAdded, "Ny, Eksempel A/S"),
+      bothMissing: keptVersion(undefined, undefined, "Ny, Eksempel A/S"),
+      bothBroken: keptVersion("{", "{", "Ny, Eksempel A/S"),
+      bothNotDocuments: keptVersion("[]", "[]", "Ny, Eksempel A/S"),
+      wasMissing: keptVersion(undefined, added, "Ny, Eksempel A/S"),
+    };
+    check(
+      "mid-save's judge: unchanged is old, one commitment added is new; cut-off, added twice, missing or broken (even twice) is torn",
+      JSON.stringify(judged) ===
+        JSON.stringify({
+          unchanged: "old",
+          saved: "new",
+          cutOff: "torn",
+          twice: "torn",
+          bothMissing: "torn",
+          bothBroken: "torn",
+          bothNotDocuments: "torn",
+          wasMissing: "torn",
+        }),
+      JSON.stringify(judged),
+    );
+  }
   const isCommitments = (name) => name.startsWith("commitments.json");
   const currentCommitments = async () => {
     const texts = await page.evaluate(async () => {
@@ -434,25 +518,7 @@ export async function reloadMidReadChecks(h) {
     reloaded.add(armed);
     const doc = await newDocument();
     const nowText = await currentCommitments();
-    let kept = "torn";
-    if (nowText === oldText) kept = "old";
-    else {
-      try {
-        const was = JSON.parse(oldText);
-        const now = JSON.parse(nowText);
-        const key = Object.keys(now.projects).find((k) => now.projects[k].some((c) => c.description === description));
-        const added = key ? now.projects[key].filter((c) => c.description === description) : [];
-        const rest = key ? now.projects[key].filter((c) => c.description !== description) : [];
-        if (
-          now.revision === was.revision + 1 &&
-          added.length === 1 &&
-          added[0].amount === "250" &&
-          JSON.stringify(rest) === JSON.stringify(was.projects[key] ?? []) &&
-          JSON.stringify({ ...now.projects, [key]: undefined }) === JSON.stringify({ ...was.projects, [key]: undefined })
-        )
-          kept = "new";
-      } catch {}
-    }
+    const kept = keptVersion(oldText, nowText, description);
     saves[kept] += 1;
     const { changed } = compare(oldFiles, await fingerprints(page), isCommitments);
     await toProject(page);
