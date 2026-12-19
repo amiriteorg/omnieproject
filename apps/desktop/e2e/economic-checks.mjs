@@ -54,18 +54,19 @@ async function page({ lang = "da", fail = null, data = p, ans = answer } = {}) {
 const asks = (pg) => pg.evaluate(() => window.__asks);
 
 {
+  // A project only e-conomic knows (no Budgetark): its costs by type as e-conomic gives them, on their own.
   const pg = await page();
-  await pg.getByRole("button", { name: "Strandvejen 12" }).click();
+  await pg.getByRole("button", { name: "Valby Langgade 60" }).click();
   await pg.locator(".crumbs").waitFor();
   const panel = pg.locator("section.economic-costs");
   check("a paired project's page has Fra e-conomic, read only when asked", (await panel.count()) === 1 && (await asks(pg)).length === 0);
   check("it says it isn't kept or sent to an AI", (await text(panel)).includes("Gemmes ikke, og sendes aldrig til en AI."));
   await panel.getByRole("button", { name: "Hent fra e-conomic" }).click();
-  await panel.locator("table").waitFor();
+  await panel.locator("table").first().waitFor();
   const asked = await asks(pg);
   check(
     "it asks for this project, up to today",
-    asked.length === 1 && asked[0].key === "plan:036" && asked[0].to === "2026-12-15",
+    asked.length === 1 && asked[0].key === "economic:e-conomic-1/47" && asked[0].to === "2026-12-15",
     JSON.stringify(asked),
   );
   const rows = await panel.locator("tbody tr").evaluateAll((trs) => trs.map((tr) => [...tr.cells].map((c) => c.innerText.trim())));
@@ -118,7 +119,7 @@ const asks = (pg) => pg.evaluate(() => window.__asks);
   await pg.locator(".crumbs").waitFor();
   const panel = pg.locator("section.economic-costs");
   await panel.getByRole("button", { name: "Read from e-conomic" }).click();
-  await panel.locator("table").waitFor();
+  await panel.locator("table").first().waitFor();
   check(
     "in English",
     (await text(panel.locator(".economic-invoiced"))).startsWith("Invoiced net:"),
@@ -210,10 +211,10 @@ const asks = (pg) => pg.evaluate(() => window.__asks);
     await text(panel.locator(".economic-note").first()),
   );
   await panel.getByRole("button", { name: "Read from e-conomic" }).click();
-  await panel.locator("table").waitFor();
+  await panel.locator("table").first().waitFor();
   check(
-    "read, the costs show and no invoicing line",
-    (await panel.locator("tbody tr").count()) === 3 && (await panel.locator(".economic-invoiced").count()) === 0,
+    "read, the costs show and no invoicing line: none of the three has a number of the Budgetark's, so all are kept apart",
+    (await panel.locator("table.economic-only tbody tr").count()) === 3 && (await panel.locator(".economic-invoiced").count()) === 0,
   );
   await pg.close();
 }
@@ -225,7 +226,7 @@ const asks = (pg) => pg.evaluate(() => window.__asks);
   await pg.locator(".crumbs").waitFor();
   const panel = pg.locator("section.economic-costs");
   await panel.getByRole("button", { name: "Hent fra e-conomic" }).click();
-  await panel.locator("table").waitFor();
+  await panel.locator("table").first().waitFor();
   check(
     "a screen reader hears one short line when the read is done",
     (await text(panel.getByRole("status"))) === "Hentet fra e-conomic: 511.750,50 kr. bogført i alt.",
@@ -282,7 +283,7 @@ const asks = (pg) => pg.evaluate(() => window.__asks);
   await pg.locator(".crumbs").waitFor();
   const panel = pg.locator("section.economic-costs");
   await panel.getByRole("button", { name: "Hent fra e-conomic" }).click();
-  await panel.locator("table").waitFor();
+  await panel.locator("table").first().waitFor();
   // Removing a pairing is asked once more (QA, 2026-12-08): one click only asks, and nothing is removed until the
   // dialog's own button is pressed.
   await pg.getByRole("button", { name: "Fjern parring", exact: true }).click();
@@ -341,9 +342,9 @@ const asks = (pg) => pg.evaluate(() => window.__asks);
     await pg.locator(".crumbs").waitFor();
     const panel = pg.locator("section.economic-costs");
     await panel.getByRole("button", { name: lang === "da" ? "Hent fra e-conomic" : "Read from e-conomic" }).click();
-    await panel.locator("table").waitFor();
+    await panel.locator("table").first().waitFor();
     const said = {
-      caption: await text(panel.locator("table caption")),
+      caption: await text(panel.locator("table caption").first()),
       card: (await panel.locator(".economic-card:not(.economic-card-invoiced)").count())
         ? await text(panel.locator(".economic-card:not(.economic-card-invoiced)"))
         : null,
@@ -387,7 +388,11 @@ const asks = (pg) => pg.evaluate(() => window.__asks);
   // project list, some minutes before: the line says when.
   const readAgo = /^e-conomics projektkort \(hentet [^)]+\) siger /;
   const differs = await card(p, answer);
-  check("the table says it is what is booked", differs.caption === "Bogført på projektet efter omkostningstype", differs.caption);
+  check(
+    "beside a Budgetark, the table says it sets the two side by side",
+    differs.caption === "Omkostninger efter type: Budgetark og e-conomic",
+    differs.caption,
+  );
   check(
     "the card's figure beside it, when it was read, and how much more it says",
     readAgo.test(differs.card ?? "") &&
@@ -453,6 +458,89 @@ const asks = (pg) => pg.evaluate(() => window.__asks);
   );
   check("…but the invoices are, as they differ from the card's", (await panel.locator(".economic-card-invoiced").count()) === 1);
   await pg.close();
+}
+
+{
+  // Costs by type beside the Budgetark (Strandvejen 12): each of its lines with its budget, what it says is spent, and
+  // what e-conomic booked under the same number; what matches no line apart; and the invoicing against the contract.
+  const matching = {
+    ...answer,
+    lines: [
+      { number: "2", name: "Stål", amount: "310000" },
+      { number: "14", name: "Glas og beslag", amount: "200000" },
+      { number: "1090", name: "Øvrige omkostninger", amount: "4500" },
+      { number: null, name: null, amount: "1250" },
+    ],
+    total: "515750",
+    netInvoiced: "920000",
+  };
+  const open = async (ans, viewport) => {
+    const pg = await page({ ans });
+    if (viewport) await pg.setViewportSize(viewport);
+    await pg.getByRole("button", { name: "Strandvejen 12" }).click();
+    await pg.locator(".crumbs").waitFor();
+    const panel = pg.locator("section.economic-costs");
+    await panel.getByRole("button", { name: "Hent fra e-conomic" }).click();
+    await panel.locator("table.economic-compare").waitFor();
+    return { pg, panel };
+  };
+  const { pg, panel } = await open(matching);
+  const rowOf = async (name) =>
+    panel
+      .locator("table.economic-compare tbody tr")
+      // The row's header is its number and its name: found by the name at its end.
+      .filter({ has: pg.getByRole("rowheader", { name: new RegExp(`^(\\d+ )?${name}$`) }) })
+      .evaluate((tr) => [...tr.cells].map((c) => c.innerText.replace(/\s+/g, " ").trim()));
+  const steel = await rowOf("Stål");
+  check(
+    "a line with its budget, what the Budgetark says is spent, and what e-conomic booked under its number",
+    steel[0] === "2 Stål" && steel[1] === "274.803" && steel[2] === "305.523" && steel[3].startsWith("310.000"),
+    JSON.stringify(steel),
+  );
+  check(
+    "booked past the line's budget is marked, in words too",
+    (await panel.locator("table.economic-compare tbody tr").first().locator("td.text-bad").count()) === 0 &&
+      (await rowOf("Stål")).at(-1).includes("over budget") &&
+      (await panel.locator("td.text-bad").count()) === 1,
+  );
+  const glass = await rowOf("Glas");
+  check("matched by number, whatever e-conomic calls it", glass[0] === "14 Glas" && glass[3] === "200.000", JSON.stringify(glass));
+  const ibond = await rowOf("iBond");
+  check("a line nothing is booked under says so", ibond[3].includes("Intet bogført under nummeret"), JSON.stringify(ibond));
+  check(
+    "the Budgetark's totals and the booked total under them",
+    (await text(panel.locator("table.economic-compare tfoot"))).replace(/\u00a0/g, " ").startsWith("I alt 1.520.000 1.610.451 515.750"),
+    await text(panel.locator("table.economic-compare tfoot")),
+  );
+  const only = await text(panel.locator("table.economic-only"));
+  check(
+    "what matches no line is kept apart, so nothing booked is left out",
+    only.startsWith("Kun i e-conomic.") &&
+      only.includes("1090 Øvrige omkostninger 4.500,00") &&
+      only.includes("Uden omkostningstype 1.250,00"),
+    only,
+  );
+  check(
+    "the invoicing as a share of the contract, and what is left to invoice",
+    /^Det er 50,0\s?% af kontraktsummen på 1\.840\.000,00 kr\., og 920\.000,00 kr\. mangler at blive faktureret\.$/.test(
+      await text(panel.locator(".economic-contract")),
+    ),
+    await text(panel.locator(".economic-contract")),
+  );
+  await pg.close();
+
+  const none = await open(answer);
+  check(
+    "where no number matches, it says so, and how to make them compare",
+    (await text(none.panel.locator(".economic-note").nth(1))).startsWith("Ingen af e-conomics omkostningstyper har samme nummer"),
+    await text(none.panel.locator(".economic-note").nth(1)),
+  );
+  await none.pg.close();
+
+  const phone = await open(matching, { width: 390, height: 844 });
+  const page_ = await phone.pg.evaluate(() => document.documentElement.scrollWidth);
+  check("on a phone the table scrolls in its own place, and the page doesn't", page_ <= 390, String(page_));
+  await phone.pg.close();
 }
 
 check("no page errors", errors.length === 0, errors.join(" | "));
