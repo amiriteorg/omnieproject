@@ -99,7 +99,10 @@ The app has five places, ⌘1–⌘5, and **Gå til** (⌘K) finds a project or 
 - **Projekter**: the portfolio's key figures and one list, filtered by status or to **Til underskrift**, and
   sorted by any column. A project's page shows what to fix in its Budgetark, its key figures, budget left, left to
   invoice, and dækningsbidrag and dækningsgrad on the original budget. It also lists the changes still to be
-  signed, its costs by type and month (**Økonomi**), and its pairing with an e-conomic project.
+  signed, its costs by type and month (**Økonomi**), and its pairing with an e-conomic project. Where its workbook has
+  them, it shows the payment plan (Faktureringsskema), the hours (Timeregistrering) and the offer it was sold on
+  (**Tilbud**: the price table, schedule, option prices and terms, with the calculation's cost, DB and DG from
+  Budgetfordeling or Gearing). The customer's contact details on those sheets are never read.
 - **Tidslinje**: every project by its Budgetark's months, with all projects month by month under it (or only
   those under way, with **Kun i gang**).
 - **Til rettelse**: every Budgetark's problems in one place, in sentences that quote the sheet and name the cell

@@ -62,6 +62,7 @@ fn snapshot() -> Snapshot {
         finances: Default::default(),
         payment_plan: None,
         hours: None,
+        offer: None,
         change_orders: None,
     };
     let source = |id: &str, number: &str, name: &str| SourceRow {

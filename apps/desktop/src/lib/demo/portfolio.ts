@@ -14,6 +14,7 @@ import type {
   EconomicProject,
   Figure,
   HoursPlan,
+  Offer,
   PaymentItem,
   PaymentPlan,
   Plan,
@@ -481,6 +482,7 @@ function makeProject(spec: ProjectSpec, now: number): Made {
     },
     paymentPlan,
     hours: spec.hours ? hoursFor(spec) : null,
+    offer: spec.hours ? offerFor(spec) : null,
     changeOrders: { items: changeOrders, more: 0, rowsUnread: false, reconciliation: "reconciled" },
   };
   const economic =
@@ -494,6 +496,79 @@ function makeProject(spec: ProjectSpec, now: number): Made {
           invoices,
         };
   return { plan, invoiced: invoicedTotal, economic };
+}
+
+/** The offer a project was sold on (Tilbud), its lines adding up to the contract incl. VAT, and its calculation
+ * (Budgetfordeling): the cost budget sold, and the hours Timeregistrering budgets. */
+function offerFor(spec: ProjectSpec): Offer {
+  const v = (x: string): SheetValue => ({ state: "amount", amount: x });
+  const contractOre = kr(spec.contract);
+  const inclOre = (contractOre * 125n) / 100n;
+  // Items take what the shared costs leave, in whole kroner per balcony; Type A takes the øre left over.
+  const [authority, site] = [120_000n, 160_000n];
+  const [countA, countB, unitB] = [14n, 4n, 120_000n];
+  const left = inclOre / 100n - authority - site;
+  const unitA = (left - countB * unitB) / countA;
+  const rest = left - countA * unitA - countB * unitB;
+  const line = (kind: "item" | "shared", label: string, detail: string | null, cell: string, n: bigint, unit: bigint, total: bigint) => ({
+    kind,
+    label,
+    detail,
+    cell,
+    quantity: v(String(n)),
+    unit: v(String(unit)),
+    total: v(String(total)),
+  });
+  const contribution = contractOre - kr(spec.costBudget);
+  return {
+    sheet: "Tilbud",
+    problem: null,
+    number: `${spec.number}-2025`,
+    date: "2025-03-14",
+    validDays: 60,
+    exclVat: amount(contractOre),
+    vat: amount(inclOre - contractOre),
+    inclVat: amount(inclOre),
+    lines: [
+      line("item", "Type A ca. 1500 x 3000 mm - inkl. 2 fags dør", "korte indspændinger", "A54", countA, unitA, countA * unitA + rest),
+      line("item", "Type B ca. 1300 x 3400 mm - inkl. 3 fags dør", "muranker / stag", "A56", countB, unitB, countB * unitB),
+      line("item", "Type C ca. 1000 x 2000 mm - fransk altan", null, "A58", 0n, 0n, 0n),
+      line("shared", "Myndighedsbehandling", null, "A61", 1n, authority, authority),
+      line("shared", "Byggeplads", null, "A62", 1n, site, site),
+    ],
+    moreLines: 0,
+    linesTotal: amount(inclOre),
+    schedule: [
+      { label: "Opmåling af ejendommen", duration: "2 - 3 uger" },
+      { label: "Myndighedsbehandling", duration: "7 - 8 uger" },
+      { label: "Produktion af altaner og døre", duration: "8 - 10 uger" },
+      { label: "Montage", duration: "6 - 8 uger" },
+    ],
+    options: [
+      { group: "Døre", label: "Ny trælysning fra gulv til loft", cell: "A90", price: v("4500") },
+      { group: "Døre", label: "Indadgående dør, inkl. ny lysning", cell: "A91", price: v("4000") },
+      { group: "Diverse", label: "Ny overligger over vindue (pr. stk.)", cell: "A95", price: v("8800") },
+    ],
+    moreOptions: 0,
+    terms: [
+      "Det forudsættes, at projektet kan godkendes af de lokale myndigheder.",
+      "Indvendigt malerarbejde indgår ikke i tilbuddet.",
+      "Tilbud er gældende 60 dage",
+    ],
+    moreTerms: 0,
+    calculation: {
+      sheet: "Budgetfordeling",
+      cost: amount(kr(spec.costBudget)),
+      contribution: amount(contribution),
+      // The fraction to six places, exactly: 0.173913 for 320,000 of 1,840,000.
+      margin: v(`0.${String((contribution * 1_000_000n) / contractOre).padStart(6, "0")}`),
+      hours: v("1240"),
+      gearing: v("1.6"),
+    },
+    withheld: 0,
+    leftOut: false,
+    also: [],
+  };
 }
 
 /** Timeregistrering for a project well under way: hours budgeted, produced and used, by section. */

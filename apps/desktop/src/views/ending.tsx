@@ -279,6 +279,7 @@ const SECTIONS = [
   ["economic-costs", "sectionEconomic"],
   ["payments-title", "sectionPayments"],
   ["hours-title", "sectionHours"],
+  ["offer-title", "sectionOffer"],
   ["commitments-title", "sectionCommitments"],
   ["crew-on", "sectionCrew"],
   ["sources-title", "sectionSources"],

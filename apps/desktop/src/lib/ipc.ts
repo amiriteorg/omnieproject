@@ -57,6 +57,8 @@ export interface Plan {
   /** The workbook's payment plan (Faktureringsskema) and hours (Timeregistrering): null or absent where it has none. */
   readonly paymentPlan?: PaymentPlan | null;
   readonly hours?: HoursPlan | null;
+  /** The offer the project was sold on (Tilbud) and its calculation: null or absent where the workbook has none. */
+  readonly offer?: Offer | null;
   /** Every change order in the revenue section, for Tillæg (lib/change-orders.ts); null or absent in a Plan from before
    * they were carried, which is not a sheet without any. */
   readonly changeOrders?: ChangeOrders | null;
@@ -168,6 +170,56 @@ export interface WeekFigures {
   readonly previous: SheetValue;
   readonly this: SheetValue;
   readonly change: SheetValue;
+}
+
+/** A line of the offer's price table (omnie_core::sheets::OfferLine): something offered, or a cost shared by all of it.
+ * Prices as the table has them, incl. VAT. */
+export interface OfferLine {
+  readonly kind: "item" | "shared";
+  readonly label: string;
+  /** The line under it that says more, where it doesn't look like contact details. */
+  readonly detail: string | null;
+  readonly cell: string;
+  /** 0 is a type the offer prices but doesn't include. */
+  readonly quantity: SheetValue;
+  readonly unit: SheetValue;
+  readonly total: SheetValue;
+}
+
+/** What the offer's own calculation says (Budgetfordeling, or Gearing): `margin` a fraction, 0.375 for 37.5 %. */
+export interface OfferCalculation {
+  readonly sheet: string;
+  readonly cost: SheetValue;
+  readonly contribution: SheetValue;
+  readonly margin: SheetValue;
+  readonly hours: SheetValue;
+  readonly gearing: SheetValue;
+}
+
+/** The offer the project was sold on (omnie_core::sheets::Offer). */
+export interface Offer {
+  readonly sheet: string;
+  readonly problem: SheetProblem | null;
+  readonly number: string | null;
+  /** "YYYY-MM-DD". */
+  readonly date: string | null;
+  readonly validDays: number | null;
+  readonly exclVat: SheetValue;
+  readonly vat: SheetValue;
+  readonly inclVat: SheetValue;
+  readonly lines: readonly OfferLine[];
+  readonly moreLines: number;
+  /** Every line's total added up, against `inclVat`. */
+  readonly linesTotal: SheetValue;
+  readonly schedule: readonly { readonly label: string; readonly duration: string }[];
+  readonly options: readonly { readonly group: string | null; readonly label: string; readonly cell: string; readonly price: SheetValue }[];
+  readonly moreOptions: number;
+  readonly terms: readonly string[];
+  readonly moreTerms: number;
+  readonly calculation: OfferCalculation | null;
+  readonly withheld: number;
+  readonly leftOut: boolean;
+  readonly also: readonly string[];
 }
 
 /** Each figure null where the sheet has no such line, and blank where it isn't filled in (a block of 0s nobody has

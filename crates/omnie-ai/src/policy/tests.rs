@@ -63,6 +63,7 @@ fn plan() -> Plan {
         finances: Default::default(),
         payment_plan: None,
         hours: None,
+        offer: None,
         change_orders: None,
     }
 }

@@ -13,7 +13,7 @@ use serde::Serialize;
 
 use crate::amount::Amount;
 use crate::contract::{Currency, SourceProject};
-use crate::sheets::{HoursPlan, PaymentPlan};
+use crate::sheets::{HoursPlan, Offer, PaymentPlan};
 
 /// What a Budgetark says about a project, reduced to what the list needs.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, serde::Deserialize)]
@@ -66,6 +66,10 @@ pub struct Plan {
     pub payment_plan: Option<PaymentPlan>,
     #[serde(default)]
     pub hours: Option<HoursPlan>,
+    /// The offer the project was sold on (Tilbud) and its calculation, where the workbook has them: for the project's
+    /// page only. The AI context is built field by field and never carries it.
+    #[serde(default)]
+    pub offer: Option<Offer>,
     /// Every change order in the revenue section, signed or not, for the register of change orders (Tillæg). `None`
     /// in a Plan from before they were carried, which is not a sheet without any. Shown to the person and in their
     /// own export only; the AI context is built field by field and never carries them.
@@ -856,6 +860,7 @@ mod tests {
             finances: Finances::default(),
             payment_plan: None,
             hours: None,
+            offer: None,
             change_orders: None,
         }
     }

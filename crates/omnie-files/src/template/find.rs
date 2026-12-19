@@ -7,8 +7,10 @@
 //! why ([`SheetProblem`]); a workbook without either is read exactly as before. The Budgetark's own sheet is never
 //! one of them, and at most [`MAX_TRIED`] sheets are looked at, visible ones first.
 
-use omnie_core::sheets::{HoursPlan, PaymentPlan, SheetProblem};
+use omnie_core::overview::SheetValue;
+use omnie_core::sheets::{HoursPlan, Offer, OfferCalculation, PaymentPlan, SheetProblem};
 
+use super::offer::{parse_calculation, parse_offer};
 use super::{hours::parse_hours, key, looks_personal, payment_plan::parse_payment_plan};
 use crate::budgetark::MAX_TRIED;
 use crate::cell::Sheet;
@@ -19,6 +21,7 @@ use crate::workbook::SheetReader;
 pub struct Companions {
     pub payment_plan: Option<PaymentPlan>,
     pub hours: Option<HoursPlan>,
+    pub offer: Option<Offer>,
 }
 
 /// The sheets, read once each when first needed: `None` until read, then the sheet or `None` if it couldn't be.
@@ -126,7 +129,27 @@ pub fn find_companions<R: SheetReader + ?Sized>(workbook: &mut R, budgetark: &st
         },
         |hours, others| hours.also = others,
     );
-    let mut companions = Companions { payment_plan, hours };
+    let mut offer = find_one(
+        &mut sheets,
+        &order,
+        &["tilbud"],
+        parse_offer,
+        |sheet, problem| Offer {
+            sheet,
+            problem: Some(problem),
+            ..Offer::default()
+        },
+        |offer, others| offer.also = others,
+    );
+    // The offer's calculation, by its sheet's name only: a sheet of figures is no calculation for being one.
+    if let Some(offer) = offer.as_mut().filter(|o| o.problem.is_none()) {
+        offer.calculation = calculation(&mut sheets, &order);
+    }
+    let mut companions = Companions {
+        payment_plan,
+        hours,
+        offer,
+    };
     // A sheet's name is shown ("Fra arket …") and exported: one that looks like contact details is held back too.
     if let Some(plan) = companions.payment_plan.as_mut() {
         plan.withheld += hold_names(&mut plan.sheet, &mut plan.also);
@@ -134,7 +157,50 @@ pub fn find_companions<R: SheetReader + ?Sized>(workbook: &mut R, budgetark: &st
     if let Some(hours) = companions.hours.as_mut() {
         hours.withheld += hold_names(&mut hours.sheet, &mut hours.also);
     }
+    if let Some(offer) = companions.offer.as_mut() {
+        offer.withheld += hold_names(&mut offer.sheet, &mut offer.also);
+        if let Some(calculation) = offer.calculation.as_mut() {
+            offer.withheld += hold_names(&mut calculation.sheet, &mut Vec::new());
+        }
+    }
     companions
+}
+
+/// The first sheet in `order` whose name has `name` in it, one named exactly so first.
+fn named<R: SheetReader + ?Sized>(sheets: &Sheets<'_, R>, order: &[usize], name: &str) -> Option<usize> {
+    let infos = sheets.workbook.sheets();
+    let has = |i: usize, exact: bool| {
+        infos.get(i).is_some_and(|s| {
+            let k = key(&s.name);
+            if exact { k == name } else { k.contains(name) }
+        })
+    };
+    order
+        .iter()
+        .copied()
+        .find(|&i| has(i, true))
+        .or_else(|| order.iter().copied().find(|&i| has(i, false)))
+}
+
+/// The calculation: "Budgetfordeling" where the workbook has it, with the mark-up from "Gearing"; otherwise "Gearing".
+fn calculation<R: SheetReader + ?Sized>(sheets: &mut Sheets<'_, R>, order: &[usize]) -> Option<OfferCalculation> {
+    let read = |sheets: &mut Sheets<'_, R>, index: Option<usize>| -> Option<OfferCalculation> {
+        sheets.get(index?).map(parse_calculation)?.ok()
+    };
+    let gearing_at = named(sheets, order, "gearing");
+    let budget_at = named(sheets, order, "budgetfordeling");
+    let gearing = read(sheets, gearing_at);
+    match read(sheets, budget_at) {
+        Some(mut calculation) => {
+            if calculation.gearing == SheetValue::Blank
+                && let Some(g) = gearing.as_ref()
+            {
+                calculation.gearing = g.gearing;
+            }
+            Some(calculation)
+        }
+        None => gearing,
+    }
 }
 
 /// Empties a sheet name that looks like contact details and drops other names that do: how many were held back.
@@ -232,6 +298,79 @@ mod tests {
         assert_eq!((plan.sheet.as_str(), plan.items.len()), (" faktureringsskema ", 1));
         assert_eq!(found.hours.unwrap().sections.len(), 1);
         assert!(!b.reads.contains(&0), "the Budgetark's own sheet isn't read again");
+    }
+
+    fn offer(name: &str) -> Sheet {
+        sheet(
+            name,
+            vec![
+                vec!["Type", "Antal", "Stk. pris inkl. moms", "Samlet inkl. moms"],
+                vec!["Type A", "1", "125.000", "125.000"],
+                vec!["Entreprisesum inkl. moms", "", "", "125.000"],
+            ],
+        )
+    }
+
+    #[test]
+    fn finds_the_offer_and_its_calculation_with_the_mark_up_beside_it() {
+        let names = ["Projektbudget", "Tilbud", "Gearing", "Type A", "Budgetfordeling"];
+        let mut b = book(
+            vec![
+                Ok(sheet("Projektbudget", vec![])),
+                Ok(offer("Tilbud")),
+                Ok(sheet(
+                    "Gearing",
+                    vec![vec!["GEARING", "1,6"], vec!["DB i Procent og DKK", "0,3", "30.000"]],
+                )),
+                Ok(sheet("Type A", vec![vec!["Kostpris i alt", "99"]])),
+                Ok(sheet(
+                    "Budgetfordeling",
+                    vec![
+                        vec!["Budgetpost", "Type A", "I alt"],
+                        vec!["Kostpris i alt", "70.000", "70.000"],
+                        vec!["Dækningsbidrag", "", "30.000"],
+                    ],
+                )),
+            ],
+            &names,
+        );
+        let found = find_companions(&mut b, "Projektbudget");
+        let offer = found.offer.unwrap();
+        assert_eq!((offer.sheet.as_str(), offer.lines.len()), ("Tilbud", 1));
+        let calculation = offer.calculation.unwrap();
+        assert_eq!(calculation.sheet, "Budgetfordeling");
+        let v = |t: &str| SheetValue::of(omnie_core::Amount::parse(t).unwrap());
+        assert_eq!(
+            (calculation.cost, calculation.contribution, calculation.gearing),
+            (v("70000"), v("30000"), v("1.6"))
+        );
+    }
+
+    #[test]
+    fn without_a_budgetfordeling_the_calculation_is_gearing_and_without_a_tilbud_there_is_no_offer() {
+        let mut b = book(
+            vec![
+                Ok(sheet("Projektbudget", vec![])),
+                Ok(offer("Tilbud")),
+                Ok(sheet(
+                    "Gearing",
+                    vec![vec!["GEARING", "1,6"], vec!["DB i Procent og DKK", "0,3", "30.000"]],
+                )),
+            ],
+            &["Projektbudget", "Tilbud", "Gearing"],
+        );
+        let calculation = find_companions(&mut b, "Projektbudget")
+            .offer
+            .unwrap()
+            .calculation
+            .unwrap();
+        assert_eq!(calculation.sheet, "Gearing");
+        assert_eq!(calculation.cost, SheetValue::Blank);
+        let mut none = book(
+            vec![Ok(sheet("Projektbudget", vec![])), Ok(hours("Timeregistrering"))],
+            &["Projektbudget", "Timeregistrering"],
+        );
+        assert_eq!(find_companions(&mut none, "Projektbudget").offer, None);
     }
 
     #[test]

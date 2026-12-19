@@ -11,7 +11,7 @@ use omnie_core::overview::{
     GroupKind, MONTHS_SHOWN, MonthFigures, PROBLEMS_SHOWN, Plan, PlanMonth, PlanProblem, Reconciliation, SheetValue,
     UNSIGNED_SHOWN, Unknown, UnsignedChange, UnsignedChanges,
 };
-use omnie_core::sheets::{HoursPlan, PaymentPlan};
+use omnie_core::sheets::{HoursPlan, Offer, PaymentPlan};
 use serde::{Deserialize, Serialize};
 
 use crate::budgetark::{
@@ -528,6 +528,7 @@ pub fn to_plan(file: &str, project: &BudgetarkProject) -> Plan {
         finances: finances(project),
         payment_plan: None,
         hours: None,
+        offer: None,
         change_orders: Some(change_orders(project)),
     };
     fit(plan, PLAN_BYTES)
@@ -585,17 +586,51 @@ fn tidy_hours(mut hours: HoursPlan) -> HoursPlan {
     hours
 }
 
+/// How long one of an offer's terms may be: a sentence or two.
+const TERM_CHARS: usize = 400;
+
+/// The texts of an offer, cut as the Plan's other texts are.
+fn tidy_offer(mut offer: Offer) -> Offer {
+    offer.sheet = cut(&offer.sheet, SHEET_NAME_CHARS);
+    if let Some(problem) = offer.problem.as_mut() {
+        problem.params.values_mut().for_each(|v| *v = shortened(v));
+    }
+    offer.number = offer.number.as_deref().map(|n| cut(n, NUMBER_CHARS));
+    offer.date = offer.date.as_deref().map(|d| cut(d, DATE_CHARS));
+    for line in &mut offer.lines {
+        line.label = cut(&line.label, ROW_LABEL_CHARS);
+        line.detail = line.detail.as_deref().map(|d| cut(d, ROW_LABEL_CHARS));
+    }
+    for step in &mut offer.schedule {
+        step.label = cut(&step.label, ROW_LABEL_CHARS);
+        step.duration = cut(&step.duration, LABEL_CHARS);
+    }
+    for option in &mut offer.options {
+        option.group = option.group.as_deref().map(|g| cut(g, ROW_LABEL_CHARS));
+        option.label = cut(&option.label, ROW_LABEL_CHARS);
+    }
+    offer.terms.iter_mut().for_each(|t| *t = cut(t, TERM_CHARS));
+    if let Some(calculation) = offer.calculation.as_mut() {
+        calculation.sheet = cut(&calculation.sheet, SHEET_NAME_CHARS);
+    }
+    offer.also.truncate(NAMED_SHEETS);
+    offer.also.iter_mut().for_each(|n| *n = cut(n, SHEET_NAME_CHARS));
+    offer
+}
+
 /// The Plan with the workbook's payment plan and hours, fitted to the reading process's answer again.
 pub fn with_companions(plan: Plan, companions: Companions) -> Plan {
     let plan = Plan {
         payment_plan: companions.payment_plan.map(tidy_payment_plan),
         hours: companions.hours.map(tidy_hours),
+        offer: companions.offer.map(tidy_offer),
         ..plan
     };
     fit(plan, PLAN_BYTES)
 }
 
-/// The Plan, or past `max` bytes as JSON, the Plan without its hours by section, then without its lines and months,
+/// The Plan, or past `max` bytes as JSON, the Plan without its hours by section, then without its offer's lines,
+/// schedule, options and terms, then without its lines and months,
 /// then without its payment plan's rows and notes, then without its change orders by name, and should that still be
 /// too large, without its problems too (their counts stay). The caps below bound the text, but a sheet can fill
 /// every one with the widest characters there are; the rest of it is still read.
@@ -608,6 +643,20 @@ fn fit(mut plan: Plan, max: usize) -> Plan {
     {
         hours.sections.clear();
         hours.left_out = true;
+    }
+    // Then the offer's lines, schedule, options and terms; its totals and calculation stay.
+    if too_large(&plan)
+        && let Some(offer) = plan.offer.as_mut()
+        && !(offer.lines.is_empty() && offer.schedule.is_empty() && offer.options.is_empty() && offer.terms.is_empty())
+    {
+        offer.more_lines = offer.more_lines.saturating_add(offer.lines.len());
+        offer.more_options = offer.more_options.saturating_add(offer.options.len());
+        offer.more_terms = offer.more_terms.saturating_add(offer.terms.len());
+        offer.lines.clear();
+        offer.schedule.clear();
+        offer.options.clear();
+        offer.terms.clear();
+        offer.left_out = true;
     }
     if too_large(&plan) {
         plan.finances = Finances {
@@ -3452,6 +3501,22 @@ mod tests {
                 ],
                 ..HoursPlan::default()
             }),
+            offer: Some(Offer {
+                lines: vec![
+                    omnie_core::sheets::OfferLine {
+                        kind: omnie_core::sheets::OfferLineKind::Item,
+                        label: wide.clone(),
+                        detail: Some(wide.clone()),
+                        cell: "A1".into(),
+                        quantity: SheetValue::Blank,
+                        unit: SheetValue::Blank,
+                        total: SheetValue::Blank,
+                    };
+                    omnie_core::sheets::OFFER_LINES_SHOWN
+                ],
+                terms: vec![wide.clone(); omnie_core::sheets::OFFER_TERMS_SHOWN],
+                ..Offer::default()
+            }),
         };
         let plan = with_companions(to_plan("006.xlsx", &project), companions.clone());
         assert!(serde_json::to_vec(&plan).unwrap().len() <= PLAN_BYTES);
@@ -3480,5 +3545,15 @@ mod tests {
             (omnie_core::sheets::PAYMENT_ITEMS_SHOWN, omnie_core::sheets::NOTES_SHOWN)
         );
         assert!(tight.finances.left_out);
+        // The offer's lines and terms went before the payment rows; how many stays.
+        let offer = tight.offer.unwrap();
+        assert!(offer.left_out && offer.lines.is_empty() && offer.terms.is_empty());
+        assert_eq!(
+            (offer.more_lines, offer.more_terms),
+            (
+                omnie_core::sheets::OFFER_LINES_SHOWN,
+                omnie_core::sheets::OFFER_TERMS_SHOWN
+            )
+        );
     }
 }

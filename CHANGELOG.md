@@ -6,6 +6,18 @@ repository on GitHub starts its own numbering.
 
 ## Unreleased
 
+- **The offer the project was sold on (Tilbud):** where a Budgetark's workbook has a sheet named Tilbud, a project's page
+  shows it, with its own entry in the page's section bar:
+  - its number, date and how long it held;
+  - the price table as the offer gives it (incl. VAT), with the types priced at quantity 0 kept apart, and a warning
+    where the lines don't add up to the offer's total;
+  - behind disclosures, the estimated schedule, the option prices and the assumptions and reservations;
+  - from its calculation (Budgetfordeling, or Gearing), the cost, the contribution margin (DB and DG), the hours and
+    the mark-up.
+
+  Everything is found by its label, never by a fixed cell. The block naming the customer and the person who wrote the
+  offer is never read, and every text kept passes the test for contact details first. Like the payment plan and the
+  hours, the offer is never sent to an AI or an agent (`omnie-ai`'s disclosure test).
 - **A month with a note after it is still that month:** a Budgetark month header such as "November 2026 (foreløbig)"
   or "maj (prognose)" is read as the month it names, and its label keeps the note. Before, the note made the column no
   month at all: the project was marked for attention and the month left out of its months and the timeline, though the
