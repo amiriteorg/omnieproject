@@ -158,6 +158,33 @@ pub fn live_json(input_json: &str) -> String {
     }
 }
 
+/// What [`view_workbook_json`] answers: `{"ok": <WorkbookView>}` or `{"error": "<code>"}`.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "lowercase")]
+enum ViewAnswer {
+    Ok(Box<omnie_files::view::WorkbookView>),
+    Error(FileCode),
+}
+
+/// The sheet view (`omnie_files::view`): a workbook's sheets and one sheet's values, as JSON, `{"ok": <WorkbookView>}`
+/// or `{"error": "<code>"}`. `sheet` is the sheet's place in the list, or negative for the first that isn't hidden. The
+/// same limits and panic handling as [`read_budgetark_json`].
+pub fn view_workbook_json(bytes: Vec<u8>, file: &str, sheet: i32) -> String {
+    let size = u64::try_from(bytes.len()).unwrap_or(u64::MAX);
+    let answer = if size > limits::FILE_BYTES {
+        ViewAnswer::Error(FileCode::TooLarge)
+    } else {
+        let name = file.to_owned();
+        let sheet = usize::try_from(sheet).ok();
+        match std::panic::catch_unwind(move || omnie_files::view::view_from_bytes(bytes, &name, size, sheet)) {
+            Ok(Ok(view)) => ViewAnswer::Ok(Box::new(view)),
+            Ok(Err(code)) => ViewAnswer::Error(code),
+            Err(_) => ViewAnswer::Error(FileCode::Unreadable),
+        }
+    };
+    serde_json::to_string(&answer).unwrap_or_else(|_| r#"{"error":"unreadable"}"#.to_owned())
+}
+
 fn answer_json(answer: &Answer) -> String {
     serde_json::to_string(answer).unwrap_or_else(|_| r#"{"error":"unreadable"}"#.to_owned())
 }
@@ -173,6 +200,14 @@ mod bindings {
     #[wasm_bindgen]
     pub fn read_budgetark(bytes: Vec<u8>, file: &str) -> String {
         super::read_budgetark_json(bytes, file)
+    }
+
+    /// One sheet of any workbook, for the sheet view: `{"ok": <WorkbookView>}` or `{"error": "<code>"}`. `sheet` is
+    /// the sheet's place in the workbook's list, or -1 for the first that isn't hidden. A trap is handled as for
+    /// `read_budgetark`.
+    #[wasm_bindgen]
+    pub fn view_workbook(bytes: Vec<u8>, file: &str, sheet: i32) -> String {
+        super::view_workbook_json(bytes, file, sheet)
     }
 
     /// The portfolio of the plans `read_budgetark` answered (a JSON array of them): `{"projects": [...],

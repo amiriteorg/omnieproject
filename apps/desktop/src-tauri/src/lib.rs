@@ -181,6 +181,7 @@ pub fn run() {
             commands::unpair,
             commands::settings,
             commands::choose_budget_folder,
+            commands::view_workbook,
             ai::ai_settings,
             ai::ai_save_provider,
             ai::ai_remove_provider,

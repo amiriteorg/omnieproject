@@ -11,6 +11,7 @@ fn main() {
             "unpair",
             "settings",
             "choose_budget_folder",
+            "view_workbook",
             "ai_settings",
             "ai_save_provider",
             "ai_remove_provider",

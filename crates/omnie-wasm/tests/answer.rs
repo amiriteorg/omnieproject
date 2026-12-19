@@ -182,3 +182,28 @@ fn the_currency_is_the_one_the_desktop_uses() {
     let lib = include_str!("../src/lib.rs");
     assert!(lib.contains("const CURRENCY: Currency = Currency::Dkk;"));
 }
+
+fn view(bytes: &[u8], file: &str, sheet: i32) -> Value {
+    serde_json::from_str(&omnie_wasm::view_workbook_json(bytes.to_vec(), file, sheet)).unwrap_or(Value::Null)
+}
+
+/// The sheet view on the web: the same answer as the desktop's reading process, as `{"ok"}` or `{"error"}`.
+#[test]
+fn the_sheet_view_answers_a_sheet_or_a_code() {
+    for sheet in [-1, 0, 5] {
+        let answer = view(b"Navn\tAntal\nAltan\t3\n", "liste.tsv", sheet);
+        assert_eq!(answer["ok"]["format"], "csv", "{answer}");
+        assert_eq!(answer["ok"]["sheet"]["rows"][1][0], "Altan", "{answer}");
+        assert_eq!(answer["ok"]["sheets"][0]["name"], "liste", "{answer}");
+    }
+    assert_eq!(
+        view(b"not a workbook", "x.xlsx", -1),
+        serde_json::json!({"error": "unreadable"})
+    );
+    assert_eq!(view(b"%PDF", "x.pdf", -1), serde_json::json!({"error": "unsupported"}));
+    let too_large = vec![0_u8; usize::try_from(omnie_files::limits::FILE_BYTES).unwrap() + 1];
+    assert_eq!(
+        view(&too_large, "x.xlsx", -1),
+        serde_json::json!({"error": "too-large"})
+    );
+}

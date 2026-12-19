@@ -39,6 +39,7 @@ mod ods_scan;
 pub mod plan;
 pub mod template;
 pub mod typed;
+pub mod view;
 mod workbook;
 mod xls_formula;
 mod xls_scan;
@@ -50,4 +51,4 @@ mod zip_scan;
 
 pub use cell::{Cell, Row, Sheet, SheetInfo, cell_ref};
 pub use error::{Limit, ReadError, limits};
-pub use workbook::{Format, SheetReader, Workbook, open, open_delimited};
+pub use workbook::{Format, Formulas, SheetReader, Workbook, open, open_delimited};
