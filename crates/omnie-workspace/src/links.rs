@@ -9,13 +9,18 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
-use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
 // The rules live in omnie-core (ADR-0009 W5b), so the web build pairs the same way; re-exported so callers don't change.
 use omnie_core::pairing::Pairings;
 pub use omnie_core::pairing::{By, Link, SetOptions, is_project_number};
+use omnie_fs::read_bounded;
+
+/// The most a pairing file is read to (the audit of #62), only as a regular file, never waited on. A pairing is about 100
+/// bytes as written, 330 at most (a 64-character project number and identifiers, and a declined number); 16 MiB is some
+/// 50,000 of the largest, where a Budgetark folder holds at most 500 projects, and the limit the app's own records have.
+pub const MAX_BYTES: u64 = 16 * 1024 * 1024;
 
 #[derive(Debug, thiserror::Error)]
 pub enum LinksError {
@@ -47,9 +52,9 @@ impl FileLinks {
     }
 
     pub fn open(path: PathBuf) -> Result<FileLinks, LinksError> {
-        let text = match fs::read_to_string(&path) {
-            Ok(text) => text,
-            Err(error) if error.kind() == ErrorKind::NotFound => {
+        let text = match read_bounded(&path, MAX_BYTES) {
+            Ok(Some(text)) => text,
+            Ok(None) => {
                 return Ok(FileLinks {
                     path,
                     state: Mutex::new(Pairings::default()),
@@ -107,6 +112,10 @@ impl FileLinks {
 
     fn write(&self, state: &Pairings) -> Result<(), LinksError> {
         let text = state.to_text();
+        // Never a file `open` would then refuse: nothing is written, and the pairings stay as they were (the review of #68).
+        if text.len() as u64 > MAX_BYTES {
+            return Err(io(&self.path, &std::io::ErrorKind::FileTooLarge.into()));
+        }
         if let Some(dir) = self.path.parent() {
             create_private_dir(dir).map_err(|e| io(dir, &e))?;
         }
@@ -195,6 +204,39 @@ mod tests {
         early.read_to_string(&mut seen).unwrap();
         assert_eq!(seen, "new");
         assert_eq!(fs::read(&path).unwrap(), b"newer");
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// The review of #68: a save never writes a pairing file `open` would refuse. Pairings past [`MAX_BYTES`] are not
+    /// written: an error the callers already show ("pairings-not-saved"), the file saved before left as it was, and no
+    /// temporary file left behind.
+    #[test]
+    fn pairings_past_the_read_limit_are_never_written() {
+        let dir = std::env::temp_dir().join(format!("omnie-links-cap-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("live-links.json");
+        let links = FileLinks::open(path.clone()).unwrap();
+        assert!(
+            links
+                .set("001", Some(Link::new("e-conomic-1", "1")), SetOptions::default())
+                .unwrap()
+        );
+        let kept = fs::read(&path).unwrap();
+        let mut big = links.state().clone();
+        let id = "c".repeat(64);
+        for n in 0..100_000 {
+            big.links.insert(format!("{n:0>64}"), Link::new(&id, &id));
+        }
+        assert!(big.to_text().len() as u64 > MAX_BYTES, "the premise");
+        let refused = links.write(&big);
+        assert!(
+            matches!(&refused, Err(LinksError::Io { kind, .. }) if kind == "FileTooLarge"),
+            "{refused:?}"
+        );
+        assert_eq!(fs::read(&path).unwrap(), kept, "left as it was");
+        let left: Vec<_> = fs::read_dir(&dir).unwrap().map(|e| e.unwrap().file_name()).collect();
+        assert_eq!(left.len(), 1, "no temporary file: {left:?}");
         fs::remove_dir_all(&dir).unwrap();
     }
 }

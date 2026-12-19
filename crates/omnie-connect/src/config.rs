@@ -5,10 +5,14 @@
 //! `connect-token` holds the token and is readable by its owner only (`chmod 600`), like an SSH key.
 
 use std::fs;
-use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
+use omnie_fs::{read_bounded, read_bounded_with};
 use serde::Deserialize;
+
+/// The most `connect.json` and `connect-token` are read to: a URL and an ID, and a token of at most 512 characters; 64 KiB
+/// is far past either, and still a bound. Each is read only as a regular file, never waited on (the audit of #62).
+pub const MAX_BYTES: u64 = 64 * 1024;
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum LiveConfigError {
@@ -53,6 +57,18 @@ impl std::fmt::Debug for LiveConfig {
     }
 }
 
+/// The token's permission check refusing, told apart from the file system's own errors.
+#[derive(Debug)]
+struct ReadableByOthers;
+
+impl std::fmt::Display for ReadableByOthers {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("readable by others")
+    }
+}
+
+impl std::error::Error for ReadableByOthers {}
+
 fn unreadable(path: &Path, error: &std::io::Error) -> LiveConfigError {
     LiveConfigError::Unreadable {
         path: path.to_owned(),
@@ -79,25 +95,31 @@ impl LiveConfig {
         let config_path = dir.join("connect.json");
         let token_path = dir.join("connect-token");
 
-        let text = match fs::read_to_string(&config_path) {
-            Ok(text) => text,
-            Err(error) if error.kind() == ErrorKind::NotFound => {
-                return Err(LiveConfigError::MissingConfig(config_path));
-            }
+        let text = match read_bounded(&config_path, MAX_BYTES) {
+            Ok(Some(text)) => text,
+            Ok(None) => return Err(LiveConfigError::MissingConfig(config_path)),
             Err(error) => return Err(unreadable(&config_path, &error)),
         };
         let config: ConfigFile =
             serde_json::from_str(&text).map_err(|_| LiveConfigError::BadConfig(config_path.clone()))?;
 
-        let metadata = match fs::metadata(&token_path) {
-            Ok(metadata) => metadata,
-            Err(error) if error.kind() == ErrorKind::NotFound => return Err(LiveConfigError::MissingToken(token_path)),
+        // Its permissions are checked first, and again on the file opened, so the token read is the one checked; only a
+        // regular file is read.
+        let private = |metadata: &fs::Metadata| {
+            if readable_by_others(metadata) {
+                Err(std::io::Error::other(ReadableByOthers))
+            } else {
+                Ok(())
+            }
+        };
+        let token = match read_bounded_with(&token_path, MAX_BYTES, private) {
+            Ok(Some(token)) => token,
+            Ok(None) => return Err(LiveConfigError::MissingToken(token_path)),
+            Err(error) if error.get_ref().is_some_and(|e| e.is::<ReadableByOthers>()) => {
+                return Err(LiveConfigError::TokenReadableByOthers(token_path));
+            }
             Err(error) => return Err(unreadable(&token_path, &error)),
         };
-        if readable_by_others(&metadata) {
-            return Err(LiveConfigError::TokenReadableByOthers(token_path));
-        }
-        let token = fs::read_to_string(&token_path).map_err(|error| unreadable(&token_path, &error))?;
         let token = token.trim();
         if !is_token(token) {
             return Err(LiveConfigError::BadToken(token_path));

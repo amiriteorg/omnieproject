@@ -6,6 +6,13 @@ repository on GitHub starts its own numbering.
 
 ## Unreleased
 
+- **Omnie Connect's settings, its token and the pairings are read bounded too (the security audit, #62):** `connect.json`
+  and `connect-token` (up to 64 KB each) and the pairing file (up to 16 MB) are read the way the app's own records are: only
+  a regular file, within its limit, never waited on, so a FIFO or a device in their place is refused at once with the
+  message each already had. The token's permissions are still checked before it is read, and now again on the file opened,
+  so the token read is the one checked. Pairings past 16 MB are never saved, so a save never writes a file the app would
+  then refuse to read. The one reader all of them share is in a new crate of its own, `crates/omnie-fs`, with nothing but
+  Rust's standard library.
 - **Back and Forward move between the app's places:** each place and project page gone to is an entry in the window's
   history (the address unchanged), so the browser's Back returns to the place before rather than leaving the web demo and
   losing what was changed in it (the QA run of 2026-12-18). Also "Annullér" everywhere, and the monthly close's text no

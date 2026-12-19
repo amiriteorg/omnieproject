@@ -10,13 +10,14 @@ use std::fs;
 use std::io::Write;
 use std::path::Path;
 
-use omnie_connect::config::is_token;
+use omnie_connect::config::{self, is_token};
 use omnie_connect::{ConnectClient, ConnectOptions};
 use omnie_core::contract::OrganizationName;
 use serde::{Deserialize, Serialize};
 use tauri::State;
 
 use crate::AppState;
+use crate::record_file::read_bounded;
 
 const PREFIX: &str = "omnie-connect-1.";
 /// A code is a few hundred characters; anything far longer isn't one.
@@ -135,9 +136,9 @@ pub(crate) fn configured(dir: &Path) -> bool {
     FILES.iter().any(|name| fs::symlink_metadata(dir.join(name)).is_ok())
 }
 
-/// The organization the folder's settings are for, if they say.
+/// The organization the folder's settings are for, if they say; read as `LiveConfig::load` reads them, bounded.
 fn organization_in(dir: &Path) -> Option<String> {
-    let text = fs::read_to_string(dir.join("connect.json")).ok()?;
+    let text = read_bounded(&dir.join("connect.json"), config::MAX_BYTES).ok()??;
     let value: serde_json::Value = serde_json::from_str(&text).ok()?;
     value.get("organizationId")?.as_str().map(str::to_owned)
 }
@@ -532,5 +533,23 @@ mod tests {
             write(Path::new("relative"), &parse(&code("")).unwrap(), true),
             Err("setup-not-written")
         );
+    }
+
+    /// The audit of #62: a `connect.json` that is a FIFO names no organization, at once, never waited on.
+    #[cfg(unix)]
+    #[test]
+    fn a_fifo_for_the_settings_names_no_organization_never_waited_on() {
+        use crate::record_file::tests::{fifo, within};
+        let dir = std::env::temp_dir().join(format!("omnie-setup-fifo-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        assert!(!configured(&dir), "nothing there yet");
+        fifo(&dir.join("connect.json"));
+        // Not taken for a missing file: the folder counts as set up (a setup never writes over it), and names no
+        // organization.
+        assert!(configured(&dir), "a FIFO there is something there");
+        let at = dir.clone();
+        assert_eq!(within(move || organization_in(&at)), None);
+        fs::remove_dir_all(&dir).unwrap();
     }
 }

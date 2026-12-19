@@ -3,7 +3,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing)]
 
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use omnie_core::contract::{Connection, SourceProject};
@@ -302,4 +302,55 @@ fn stale_pairings_say_why() {
     assert!(stale_pairings(None, None, &links).is_empty());
     let none_loaded: Vec<String> = Vec::new();
     assert_eq!(stale_pairings(Some(&none_loaded), None, &links).len(), 4);
+}
+
+/// What `f` answers, which must come within a few seconds: a read that waits on a FIFO fails here.
+#[cfg(unix)]
+fn within<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> T {
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let _ = tx.send(f());
+    });
+    rx.recv_timeout(std::time::Duration::from_secs(5))
+        .expect("answered, never waited on")
+}
+
+#[cfg(unix)]
+fn fifo(at: &Path) {
+    let made = std::process::Command::new("mkfifo").arg(at).status().unwrap();
+    assert!(made.success(), "the premise: a FIFO was made");
+}
+
+/// The audit of #62: a pairing file that is a FIFO is refused at once (an error, never an empty start), never waited on.
+#[cfg(unix)]
+#[test]
+fn a_pairing_file_that_is_a_fifo_is_refused_never_waited_on() {
+    let dir = Dir::new();
+    fs::create_dir_all(&dir.0).unwrap();
+    fifo(&dir.file());
+    let path = dir.file();
+    let answer = within(move || FileLinks::open(path).map(|_| ()));
+    assert!(matches!(&answer, Err(LinksError::Io { .. })), "{answer:?}");
+}
+
+/// The review of #68: a pairing file one byte past the limit is an error (said as too large), never an empty start that a
+/// save would then write over.
+#[test]
+fn a_pairing_file_past_the_limit_is_an_error_never_an_empty_start() {
+    use omnie_workspace::links::MAX_BYTES;
+    let dir = Dir::new();
+    fs::create_dir_all(&dir.0).unwrap();
+    let text = "{\"version\":1,\"links\":{}}";
+    let padded = format!(
+        "{text}{}",
+        " ".repeat(usize::try_from(MAX_BYTES).unwrap() + 1 - text.len())
+    );
+    fs::write(dir.file(), &padded).unwrap();
+    let answer = FileLinks::open(dir.file()).map(|_| ());
+    assert!(
+        matches!(&answer, Err(LinksError::Io { kind, .. }) if kind == "FileTooLarge"),
+        "{answer:?}"
+    );
+    fs::write(dir.file(), &padded[..padded.len() - 1]).unwrap();
+    assert!(FileLinks::open(dir.file()).is_ok(), "at the limit: read");
 }

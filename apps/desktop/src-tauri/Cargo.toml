@@ -18,6 +18,7 @@ cap.workspace = true
 omnie-core.workspace = true
 omnie-connect.workspace = true
 omnie-files.workspace = true
+omnie-fs.workspace = true
 omnie-local.workspace = true
 omnie-ai.workspace = true
 dirs.workspace = true

@@ -2,7 +2,7 @@
 # the desktop app covers the web app.
 [workspace]
 resolver = "3"
-members = ["crates/omnie-core", "crates/omnie-connect", "crates/omnie-files", "crates/omnie-workspace", "crates/omnie-ai", "crates/omnie-wasm", "crates/omnie-local", "apps/desktop/src-tauri"]
+members = ["crates/omnie-core", "crates/omnie-connect", "crates/omnie-files", "crates/omnie-workspace", "crates/omnie-ai", "crates/omnie-wasm", "crates/omnie-local", "crates/omnie-fs", "apps/desktop/src-tauri"]
 
 [workspace.package]
 version = "0.18.0"
@@ -20,6 +20,7 @@ omnie-workspace = { path = "crates/omnie-workspace" }
 omnie-ai = { path = "crates/omnie-ai" }
 omnie-wasm = { path = "crates/omnie-wasm" }
 omnie-local = { path = "crates/omnie-local" }
+omnie-fs = { path = "crates/omnie-fs" }
 serde = { version = "=1.0.228", features = ["derive"] }
 serde_json = "=1.0.157"
 thiserror = "=2.0.21"
