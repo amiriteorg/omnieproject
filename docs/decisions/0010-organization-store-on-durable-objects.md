@@ -1,11 +1,15 @@
 # ADR-0010: Omnie's own records in one SQLite database per organization, a Durable Object in the EU
 
-- **Status:** proposed. It needs the owner's approval in its pull request before the first deploy that binds it.
+- **Status:** accepted
 - **Date:** 2026-12-19
-- **Asked by:** the product owner, 2026-12-19. They want Omnie to become the platform for the sales calculation and
-  offer, budgets and their revisions, change orders, the payment plan, the monthly state of completion, hours and
-  subcontractors, and to be "secure and team/multiuser ready". Asked where these records live, the owner chose
-  **"Server, per organization"**. The technology below is this ADR's proposal.
+- **Decided by:** the product owner, 2026-12-19:
+  - They want Omnie to become the platform for the sales calculation and offer, budgets and their revisions, change
+    orders, the payment plan, the monthly state of completion, hours and subcontractors, and to be "secure and
+    team/multiuser ready".
+  - Asked where these records live, the owner chose **"Server, per organization"**.
+  - They then approved this ADR as written: "approve ADR-0010".
+- **Deploying it** is a production change of its own. The compliance plan's steps
+  ([eu-denmark-plan.md](../compliance/eu-denmark-plan.md)) come before any client's personal data goes in.
 - **Amends:**
   - [ADR-0005](0005-database-and-tenant-isolation.md) decisions 1–4, for the Cloudflare deployment. Omnie's records
     live in SQLite, one database per organization, instead of in PostgreSQL behind `Cluster.tenant()`. ADR-0005's code
