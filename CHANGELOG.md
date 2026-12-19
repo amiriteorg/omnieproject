@@ -6,6 +6,25 @@ repository on GitHub starts its own numbering.
 
 ## Unreleased
 
+- **Tilbud on the calculation's page (module 2, second part):**
+  - **One press for the offer:** a Tilbud panel under the budget holds the offer's words: heading, opening, days valid,
+    VAT, payment, and terms and reservations. It also holds who the offer is to, and **Tilbud som PDF**. A calculation
+    saved and unchanged gives a numbered offer. With changes not saved, the press saves first and makes the offer from
+    the version saved, so what is sent is what is kept. **Lav et udkast uden at gemme** makes a draft to look at first.
+  - **Checks itself in place:** before it is sent, the panel names what to look at. Each check has its way to the fix:
+    **Skriv modtager** goes to the field, **Gå til typen** to a type, and **Kald den Type A (2)** tells two types of
+    one name apart in one step, which Undo takes back. A number outside its range, such as 120 % VAT, is said and not
+    kept. An offer is called ready to send only when it is saved and nothing is left to look at.
+  - **For any trade:** each type has its own unit (m², lbm, sæt; empty, a piece). The offer counts it in that unit
+    ("480 m²"), and it goes to Excel and back as a yellow cell. Each type also has a text for the offer, shown under
+    its name.
+  - **Written once:** a new calculation starts with the newest one's opening, days valid, VAT, payment and terms,
+    never its heading.
+  - **Who it is to stays on the page:** a customer's name and address are kept in the page's memory only, by
+    calculation, and are gone when the page is closed. They are never kept in the calculation, the store or the
+    browser's storage, until the store has a part for personal data that can be blanked (ADR-0010, the compliance
+    plan).
+
 - **Tilbud as a PDF, the engine (module 2, first part):** nothing on the page yet; the next part puts it there.
   - **The offer a calculation makes:** each type counted more than 0, with its description, count, unit price and
     amount; the totals excluding VAT, the VAT and the total including it, to the øre; the offer's opening, payment

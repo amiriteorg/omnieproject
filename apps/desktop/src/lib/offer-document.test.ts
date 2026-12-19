@@ -3,7 +3,20 @@ import { desktopUi } from "@omnie/localization";
 import { describe, expect, it } from "vitest";
 import type { DocumentBlock, PdfDocument } from "./export.ts";
 import offerCase from "./offer-case.json";
-import { addDays, defaultOffer, type OfferSource, offerDocument, offerFlaws, offerNumber, unprintable } from "./offer-document.ts";
+import {
+  addDays,
+  carriedOffer,
+  defaultOffer,
+  freeName,
+  type OfferSource,
+  offerDocument,
+  offerFlaws,
+  offerNumber,
+  recipientLines,
+  recipientText,
+  today,
+  unprintable,
+} from "./offer-document.ts";
 
 // Invented figures and names only: two types and the shared costs, priced at a DG of 22 %, to the hundred.
 const c = desktopUi("da").calculation.offer;
@@ -173,6 +186,49 @@ describe("an offer from a calculation (module 2)", () => {
     expect(offerDocument(c, "da", source(zero))).toEqual({ ok: false, reason: "no-price" });
   });
 
+  it("says each type's count in its own unit, for any trade", () => {
+    // A roofer's offer: a roof by the square metre, the gutters by the running metre, the scaffold as one.
+    const roof: Calculation = {
+      ...calc(),
+      groups: [
+        {
+          id: "r",
+          name: "Tagpap, 2 lag",
+          count: "480",
+          unit: "m²",
+          lines: [{ id: "r1", kind: "item", text: "Tagpap", quantity: "1", unit: "m²", unitCost: "310", budgetLine: "1" }],
+        },
+        {
+          id: "g",
+          name: "Tagrender",
+          count: "62",
+          unit: "lbm",
+          lines: [{ id: "g1", kind: "item", text: "Zink", quantity: "1", unit: "m", unitCost: "245", budgetLine: "1" }],
+        },
+        {
+          id: "s",
+          name: "Stillads",
+          count: "1",
+          lines: [{ id: "s1", kind: "item", text: "Leje", quantity: "1", unit: "uge", unitCost: "9000", budgetLine: "1" }],
+        },
+      ],
+    };
+    expect(block(made(source(roof)).document, "table")?.rows.map((r) => r.cells[1])).toEqual(["480 m²", "62 lbm", "1"]);
+  });
+
+  it("carries the firm's own words to the next calculation's offer, but never its title", () => {
+    const words = {
+      title: "Tagudskiftning, Testvej 3",
+      intro: "Tak.",
+      validDays: 14,
+      vatPercent: "25",
+      payment: "Netto 8 dage.",
+      terms: "AB 18.",
+    };
+    expect(carriedOffer(words)).toEqual({ ...words, title: "" });
+    expect(carriedOffer(undefined)).toBeUndefined();
+  });
+
   it("numbers and dates as the offer says them", () => {
     expect(offerNumber({ id: "0b9e-41", version: 12 })).toBe("0B9E41-12");
     expect(addDays("2026-12-19", 30)).toBe("2027-01-18");
@@ -244,5 +300,32 @@ describe("what to look at before an offer is sent", () => {
     expect(unprintable("e\u0301")).toEqual([]);
     expect(unprintable("a\u200bb\u00adc\ufeff\u200ed\u2028")).toEqual([]);
     expect(unprintable("q\u0301")).toEqual(["\u0301"]);
+  });
+});
+
+describe("the panel's small parts", () => {
+  it("keeps a recipient to the lines and characters the PDF takes, line breaks and all", () => {
+    expect(recipientText("A\r\nB\rC\tD")).toBe("A\nB\nC D");
+    expect(recipientText(["1", "2", "3", "4", "5", "6", "7"].join("\n"))).toBe("1\n2\n3\n4\n5\n6");
+    expect(recipientText("x".repeat(130)).length).toBe(120);
+    // Lines kept while typing, empty ones and spaces included; the offer has the trimmed ones with something in them.
+    expect(recipientText("Testgården\n\n")).toBe("Testgården\n\n");
+    expect(recipientLines("  Testgården \n\n Testvej 12\n ")).toEqual(["Testgården", "Testvej 12"]);
+  });
+
+  it("dates the offer in Denmark, whatever the clock's own zone", () => {
+    // 23:30 UTC on the 19th is already the 20th in Copenhagen.
+    expect(today(new Date("2026-12-19T23:30:00Z"))).toBe("2026-12-20");
+    expect(today(new Date("2026-06-30T21:59:00Z"))).toBe("2026-06-30");
+  });
+
+  it("finds a name no other type has, within the length a name may be", () => {
+    const x = calc();
+    const twice = {
+      ...x,
+      groups: [...x.groups, { ...x.groups[1], id: "b2", name: "Type B" }, { ...x.groups[1], id: "b3", name: "type b (2)" }],
+    } as Calculation;
+    expect(freeName(twice, "Type B", 200)).toBe("Type B (3)");
+    expect(freeName(x, "y".repeat(200), 200)).toBe(`${"y".repeat(196)} (2)`);
   });
 });

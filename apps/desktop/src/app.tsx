@@ -559,6 +559,7 @@ export function App() {
                   waiting={!capabilities.demo && !portalAsked}
                   role={recordsRole}
                   projects={loaded.data?.projects ?? []}
+                  sender={portalSession?.orgName ?? loaded.data?.organizationName ?? ""}
                 />
               ) : place === "changeOrders" ? (
                 <ChangeOrdersView

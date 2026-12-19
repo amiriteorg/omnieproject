@@ -1,0 +1,365 @@
+import { type Calculation, type CalculationFigures, OFFER_LIMITS, type OfferText } from "@omnie/finance";
+import { type DesktopUi, fill, type Lang } from "@omnie/localization";
+import { useEffect, useId, useRef, useState } from "react";
+import { FIELD_LABEL, LINK } from "../components/page.tsx";
+import { Panel, PanelHead } from "../components/panel.tsx";
+import { Button } from "../components/ui/button.tsx";
+import { errorText } from "../components.tsx";
+import { Icon } from "../icons.tsx";
+import { CALCULATION_TEXT, calculate, updateGroup } from "../lib/calculation.ts";
+import { api, errorCode } from "../lib/ipc.ts";
+import {
+  freeName,
+  type OfferFlaw,
+  type OfferSource,
+  offerDocument,
+  offerFlaws,
+  offerOf,
+  RECIPIENT_LIMITS,
+  recipientLines,
+  recipientText,
+  today,
+} from "../lib/offer-document.ts";
+import { cn } from "../lib/utils.ts";
+import { NumberField, TextArea, TextField } from "./calculation-fields.tsx";
+
+// Tilbud on a calculation's page (module 2): the offer's words, who it is to, what to look at before it is sent, and one
+// press for the PDF (lib/offer-document.ts, written by Rust). Saved changes make a numbered offer: with changes not
+// saved, the press saves first, so what is sent is what is kept; a draft without a number is there for a look first.
+//
+// Who it is to is a customer's name and address, which the store doesn't take yet (the compliance plan, ADR-0010): kept
+// in this page's memory only, as changes not saved are, by calculation, and gone when the page is closed.
+
+const recipients = new Map<string, string>();
+
+/** A calculation as saved: what an offer made after saving is made from. */
+export interface SavedOffer {
+  readonly saved: { readonly id: string; readonly version: number };
+  readonly calculation: Calculation;
+  readonly title: string;
+}
+
+type Status = { readonly text: string; readonly alert: boolean } | null;
+
+export function OfferPanel({
+  t,
+  lang,
+  calc,
+  title,
+  figures,
+  editable,
+  change,
+  shown,
+  sender,
+  places,
+  saveFirst,
+}: {
+  t: DesktopUi;
+  lang: Lang;
+  calc: Calculation;
+  /** The calculation's own title: the offer's where the offer has none. */
+  title: string;
+  figures: CalculationFigures;
+  editable: boolean;
+  change: (fn: (c: Calculation) => Calculation, key?: string | null) => void;
+  /** The saved version the page shows unchanged, or null: then an offer made now is a draft. */
+  shown: { readonly id: string; readonly version: number } | null;
+  /** The organization's name: who the offer is from. */
+  sender: string;
+  /** Where the recipient is kept in the page's memory: the calculation as opened, and its record once it has one. */
+  places: readonly string[];
+  /** Saves the changes, answering with what was saved, or why it wasn't; null where there is nothing to save, or it
+   * can't be. */
+  saveFirst: (() => Promise<SavedOffer | { readonly failed: string }>) | null;
+}) {
+  const o = t.calculation.offer;
+  const p = o.panel;
+  const offer = offerOf(o, calc);
+  const [to, setToNow] = useState(() => places.map((k) => recipients.get(k)).find((v) => v !== undefined) ?? "");
+  const setTo = (typed: string) => {
+    const kept = recipientText(typed);
+    setToNow(kept);
+    for (const k of places) recipients.set(k, kept);
+  };
+  // A new calculation saved has its record: the recipient is kept under it too.
+  const placesKey = places.join(" ");
+  // biome-ignore lint/correctness/useExhaustiveDependencies: kept again when there is a new place to keep it.
+  useEffect(() => {
+    for (const k of places) if (to !== "") recipients.set(k, to);
+  }, [placesKey]);
+  const [busy, setBusy] = useState(false);
+  const [status, setStatus] = useState<Status>(null);
+  const toField = useRef<HTMLTextAreaElement>(null);
+  const toNote = useId();
+
+  const words = (patch: Partial<OfferText>, key: string) =>
+    change((x) => {
+      const now = offerOf(o, x);
+      const next = { ...now, ...patch };
+      const same = Object.entries(patch).every(([k, v]) => now[k as keyof OfferText] === v);
+      return same && x.offer ? x : { ...x, offer: next };
+    }, `offer:${key}`);
+
+  const source = (calculation: Calculation, saved: OfferSource["saved"], ownTitle: string): OfferSource => ({
+    title: ownTitle,
+    calculation,
+    figures: calculation === calc ? figures : calculate(calculation),
+    sender,
+    to: recipientLines(to),
+    saved,
+    today: today(),
+  });
+  const flaws = offerFlaws(o, source(calc, shown, title));
+  const stopped = flaws.some((f) => f.level === "stop");
+  const checks = flaws.filter((f) => f.level !== "stop" && f.code !== "draft");
+
+  const make = async (from: { calculation: Calculation; saved: OfferSource["saved"]; title: string }) => {
+    const made = offerDocument(o, lang, source(from.calculation, from.saved, from.title));
+    if (!made.ok) {
+      setStatus({ text: p.flaws[made.reason], alert: true });
+      return;
+    }
+    try {
+      const saved = await api.saveDocument(made.name, made.document);
+      if (typeof saved === "string") setStatus({ text: fill(t.export.saved, { name: saved }), alert: false });
+      else if (saved) setStatus({ text: fill(t.export.downloaded, { name: saved.downloaded }), alert: false });
+      else setStatus(null);
+    } catch (error) {
+      const code = errorCode(error);
+      setStatus({ text: code === "export-too-large" ? p.tooLong : errorText(t, code), alert: true });
+    }
+  };
+  const press = async (draft: boolean) => {
+    if (busy || stopped) return;
+    setBusy(true);
+    setStatus({ text: p.making, alert: false });
+    try {
+      if (saveFirst && !draft) {
+        const done = await saveFirst();
+        if ("failed" in done) {
+          setStatus({ text: done.failed, alert: true });
+          return;
+        }
+        await make(done);
+      } else {
+        await make({ calculation: calc, saved: draft ? null : shown, title });
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const groupName = (id: string) => calc.groups.find((g) => g.id === id)?.name.trim() || "–";
+  /** The type in view, and its name to type in where it can be changed. */
+  const goTo = (id: string) => {
+    const type = document.querySelector<HTMLElement>(`[aria-labelledby="calc-group-${CSS.escape(id)}"]`);
+    type?.scrollIntoView({ block: "center" });
+    const name = type?.querySelector<HTMLInputElement>("input");
+    if (name && !name.disabled) name.focus({ preventScroll: true });
+  };
+  const said = (f: OfferFlaw): { text: string; fix?: { label: string; run: () => void } } => {
+    switch (f.code) {
+      case "no-lines":
+      case "no-price":
+        return { text: p.flaws[f.code] };
+      case "no-recipient":
+        return { text: p.flaws["no-recipient"], fix: { label: p.writeTo, run: () => toField.current?.focus() } };
+      case "zero-price":
+        return { text: fill(p.flaws["zero-price"], { name: groupName(f.group) }), fix: { label: p.goTo, run: () => goTo(f.group) } };
+      case "unnamed":
+        return { text: p.flaws.unnamed, fix: { label: p.goTo, run: () => goTo(f.group) } };
+      case "same-name": {
+        const name = freeName(calc, f.name, CALCULATION_TEXT);
+        return {
+          text: fill(p.flaws["same-name"], { name: f.name }),
+          ...(editable
+            ? { fix: { label: fill(p.rename, { name }), run: () => change((x) => updateGroup(x, f.group, { name })) } }
+            : { fix: { label: p.goTo, run: () => goTo(f.group) } }),
+        };
+      }
+      case "unprintable":
+        return { text: fill(p.flaws.unprintable, { letters: f.letters }) };
+      case "left-out":
+        return { text: fill(p.flaws["left-out"], { names: f.names.join(", ") }) };
+      case "draft":
+        return { text: p.flaws.draft };
+    }
+  };
+
+  const shownFlaws = [...flaws.filter((f) => f.level === "stop"), ...checks, ...flaws.filter((f) => f.code === "draft")];
+  return (
+    <Panel aria-labelledby="calc-offer" className="calc-offer">
+      <PanelHead id="calc-offer" title={p.heading} description={p.note} />
+      <div className="grid gap-5 px-5 pt-1 pb-5 @min-[760px]/work:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+        <div className="grid content-start gap-3">
+          <div className="grid gap-1.5">
+            <span className={FIELD_LABEL} aria-hidden="true">
+              {p.titleLabel}
+            </span>
+            <TextField
+              value={offer.title}
+              label={p.titleLabel}
+              max={OFFER_LIMITS.title}
+              disabled={!editable}
+              placeholder={title.trim()}
+              className="h-9"
+              onValue={(v) => words({ title: v }, "title")}
+            />
+          </div>
+          <div className="grid gap-1.5">
+            <span className={FIELD_LABEL} aria-hidden="true">
+              {p.intro}
+            </span>
+            <TextArea
+              value={offer.intro}
+              label={p.intro}
+              max={OFFER_LIMITS.intro}
+              disabled={!editable}
+              rows={3}
+              onValue={(v) => words({ intro: v }, "intro")}
+            />
+          </div>
+          <div className="grid grid-cols-2 gap-3 @min-[760px]/work:max-w-[320px]">
+            <div className="grid gap-1.5">
+              <span className={FIELD_LABEL} aria-hidden="true">
+                {p.validDays}
+              </span>
+              <NumberField
+                t={t}
+                lang={lang}
+                field="days"
+                value={String(offer.validDays)}
+                label={p.validDays}
+                disabled={!editable}
+                className="h-9"
+                range={{ min: "1", max: String(OFFER_LIMITS.validDays) }}
+                onValue={(v) => words({ validDays: Number(v) }, "validDays")}
+              />
+            </div>
+            <div className="grid gap-1.5">
+              <span className={FIELD_LABEL} aria-hidden="true">
+                {p.vat}
+              </span>
+              <NumberField
+                t={t}
+                lang={lang}
+                field="vat"
+                value={offer.vatPercent}
+                label={p.vat}
+                disabled={!editable}
+                className="h-9"
+                range={{ min: "0", max: "100" }}
+                onValue={(v) => words({ vatPercent: v }, "vat")}
+              />
+            </div>
+          </div>
+          <div className="grid gap-1.5">
+            <span className={FIELD_LABEL} aria-hidden="true">
+              {p.payment}
+            </span>
+            <TextArea
+              value={offer.payment}
+              label={p.payment}
+              max={OFFER_LIMITS.payment}
+              disabled={!editable}
+              onValue={(v) => words({ payment: v }, "payment")}
+            />
+          </div>
+          <div className="grid gap-1.5">
+            <span className={FIELD_LABEL} aria-hidden="true">
+              {p.terms}
+            </span>
+            <TextArea
+              value={offer.terms}
+              label={p.terms}
+              max={OFFER_LIMITS.terms}
+              disabled={!editable}
+              rows={3}
+              onValue={(v) => words({ terms: v }, "terms")}
+            />
+          </div>
+        </div>
+
+        <div className="grid content-start gap-4">
+          <div className="grid gap-1.5">
+            <label className={FIELD_LABEL} htmlFor={`${toNote}-to`}>
+              {p.to}
+            </label>
+            <textarea
+              ref={toField}
+              id={`${toNote}-to`}
+              aria-describedby={toNote}
+              rows={4}
+              maxLength={RECIPIENT_LIMITS.lines * (RECIPIENT_LIMITS.chars + 1)}
+              className="calc-offer-to h-auto w-full min-w-0 resize-y rounded-md border border-input bg-field px-3 py-1.5 text-[13.5px] text-ink leading-snug placeholder:text-ink-3 focus-visible:border-ring focus-visible:outline-hidden focus-visible:ring-[3px] focus-visible:ring-ring/50 [field-sizing:content]"
+              value={to}
+              onChange={(e) => setTo(e.target.value)}
+            />
+            <span id={toNote} className="text-[12px] text-ink-3 leading-snug">
+              {p.toNote}
+            </span>
+          </div>
+
+          <section aria-labelledby={`${toNote}-checks`} className="calc-offer-checks grid gap-2">
+            <h3 id={`${toNote}-checks`} className="m-0 font-medium text-[13px] text-ink-2">
+              {p.checks}
+            </h3>
+            {/* Ready only when there is nothing to look at and it isn't a draft: a draft is never "ready to send". */}
+            {checks.length === 0 && !stopped && shown !== null ? (
+              <p className="m-0 flex items-center gap-1.5 text-[13px] text-good">
+                <Icon name="check" size={15} />
+                {p.ready}
+              </p>
+            ) : null}
+            <ul className="m-0 grid list-none gap-1.5 p-0">
+              {shownFlaws.map((f, i) => {
+                const { text, fix } = said(f);
+                return (
+                  <li
+                    // biome-ignore lint/suspicious/noArrayIndexKey: the flaws have no ids, and are said again each time.
+                    key={`${f.code}:${i}`}
+                    data-flaw={f.code}
+                    className={cn(
+                      "flex items-start gap-1.5 text-[13px] leading-snug",
+                      f.level === "stop" ? "text-bad" : f.level === "check" ? "text-ink" : "text-ink-3",
+                    )}
+                  >
+                    <Icon name={f.level === "note" ? "pending" : "attention"} size={15} className="mt-[1px] shrink-0" />
+                    <span>
+                      {text}
+                      {fix ? (
+                        <>
+                          {" "}
+                          <button type="button" className={LINK} onClick={fix.run}>
+                            {fix.label}
+                          </button>
+                        </>
+                      ) : null}
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+            <Button type="button" size="sm" onClick={() => void press(false)} disabled={busy || stopped} className="calc-offer-make">
+              <Icon name="export" />
+              {saveFirst ? p.saveAndMake : p.make}
+            </Button>
+            {saveFirst ? (
+              <button type="button" className={cn(LINK, "text-[13px]")} onClick={() => void press(true)} disabled={busy || stopped}>
+                {p.draftInstead}
+              </button>
+            ) : null}
+          </div>
+          {status ? (
+            <p className={cn("m-0 text-[13px]", status.alert ? "text-bad" : "text-ink-2")} role={status.alert ? "alert" : "status"}>
+              {status.text}
+            </p>
+          ) : null}
+        </div>
+      </div>
+    </Panel>
+  );
+}

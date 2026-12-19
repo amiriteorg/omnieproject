@@ -1,6 +1,6 @@
 import type { Calculation, CalculationFigures, OfferText } from "@omnie/finance";
 import { offerTotals } from "@omnie/finance";
-import { type DesktopUi, fill, formatAmount, formatDate, formatMoney, formatPercent, type Lang } from "@omnie/localization";
+import { type DesktopUi, fill, formatAmount, formatDate, formatMoney, formatPercent, type Lang, TIME_ZONE } from "@omnie/localization";
 import { type DocumentBlock, exportName, type PdfDocument } from "./export.ts";
 
 // The offer a calculation makes (module 2): what the customer is sent, as a PDF Rust lays out (omnie_files::pdf_write).
@@ -22,9 +22,45 @@ export function defaultOffer(c: OfferUi): OfferText {
 /** The calculation's offer words, or the defaults where it has none yet. */
 export const offerOf = (c: OfferUi, calculation: Calculation): OfferText => calculation.offer ?? defaultOffer(c);
 
+/** The words a new calculation's offer starts with, from the organization's newest one: its opening, validity, VAT,
+ * payment and terms, which a firm writes once, but never its title, which is that job's. */
+export const carriedOffer = (from: OfferText | undefined): OfferText | undefined => (from ? { ...from, title: "" } : undefined);
+
 /** Who an offer is to: a line each, as many and as long as the PDF takes (omnie_files::pdf_write MAX_LINES and
  * MAX_LINE_CHARS). */
 export const RECIPIENT_LIMITS = { lines: 6, chars: 120 } as const;
+
+/** What a person typed as the recipient, as the field keeps it: at most RECIPIENT_LIMITS' lines, each at most its
+ * characters, no control character but the line breaks. */
+export const recipientText = (typed: string): string =>
+  typed
+    .replace(/\r\n?/g, "\n")
+    .replace(/[^\P{Cc}\n]/gu, " ")
+    .split("\n")
+    .slice(0, RECIPIENT_LIMITS.lines)
+    .map((line) => line.slice(0, RECIPIENT_LIMITS.chars))
+    .join("\n");
+
+/** The recipient's lines as the offer has them: trimmed, the empty ones left out. */
+export const recipientLines = (text: string): string[] =>
+  recipientText(text)
+    .split("\n")
+    .map((line) => line.trim())
+    .filter((line) => line !== "");
+
+/** Today in Denmark, YYYY-MM-DD: the offer's date wherever the page is opened. */
+export const today = (now: Date = new Date()): string =>
+  new Intl.DateTimeFormat("en-CA", { timeZone: TIME_ZONE, year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
+
+/** A name for a type that no other type of the calculation has: `name (2)`, `name (3)`, … */
+export function freeName(calculation: Calculation, name: string, max: number): string {
+  const taken = new Set(calculation.groups.map((g) => g.name.trim().toLowerCase()));
+  for (let n = 2; ; n++) {
+    const suffix = ` (${n})`;
+    const next = `${name.trim().slice(0, max - suffix.length)}${suffix}`;
+    if (!taken.has(next.toLowerCase())) return next;
+  }
+}
 
 export interface OfferSource {
   /** The calculation's own title, the offer's where the offer has none. */
@@ -79,7 +115,7 @@ export function offerDocument(c: OfferUi, lang: Lang, source: OfferSource): Offe
     rows.push({
       cells: [
         group.name,
-        formatAmount(lang, group.count),
+        group.unit ? `${formatAmount(lang, group.count)} ${group.unit}` : formatAmount(lang, group.count),
         formatAmount(lang, f.unitPrice.value.toFixed(), 2),
         formatAmount(lang, f.price.value.toFixed(), 2),
       ],

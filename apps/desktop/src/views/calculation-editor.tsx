@@ -1,5 +1,5 @@
 import type { BudgetLine, Calculation, CalculationFigures, CalculationLine, Dec, Figure, RoundingStep } from "@omnie/finance";
-import { ROUNDING_STEPS } from "@omnie/finance";
+import { CALCULATION_LIMITS, ROUNDING_STEPS } from "@omnie/finance";
 import { type DesktopUi, fill, formatAmount, formatDateTime, formatPercent, type Lang } from "@omnie/localization";
 import {
   type ComponentProps,
@@ -26,7 +26,6 @@ import {
 import { Button } from "../components/ui/button.tsx";
 import { KPI_NOTE, Money } from "../components.tsx";
 import { Icon } from "../icons.tsx";
-import type { AmountProblem } from "../lib/adjust.ts";
 import {
   addGroup,
   addLine,
@@ -38,7 +37,6 @@ import {
   copyGroup,
   describeLine,
   type Field,
-  forInput,
   itemKey,
   type KnownItem,
   knownItems,
@@ -47,7 +45,6 @@ import {
   newPercent,
   nextGroupName,
   nextItem,
-  parseFieldExpression,
   plain,
   removeGroup,
   removeLine,
@@ -62,7 +59,9 @@ import { withOfferWords } from "../lib/calculation-file.ts";
 import { MAC } from "../lib/platform.ts";
 import { mayApprove, mayWrite, type Names, type RecordHead, type Records, type RecordsFailure, type VersionInfo } from "../lib/records.ts";
 import { cn } from "../lib/utils.ts";
+import { NARROW, NumberField, TextArea, TextField } from "./calculation-fields.tsx";
 import { DropHint, ImportButton, readCalculationFile, saveCalculationFile, useFileDrop } from "./calculation-file-actions.tsx";
+import { OfferPanel, type SavedOffer } from "./offer-panel.tsx";
 
 // One sales calculation (module 1): its types and their lines, the price by a rule, the key figures and the cost and price
 // per budget line, worked out by @omnie/finance as the portal does on saving, so what the page shows is what is kept. Each
@@ -120,123 +119,9 @@ const money = (lang: Lang, d: Dec): ReactNode => <Money lang={lang} amount={d.to
 const amount = (lang: Lang, d: Dec): string =>
   formatAmount(lang, d.toDecimalPlaces(2).toFixed(), d.toDecimalPlaces(2).isInteger() ? 0 : 2).replace(/^-/, "\u2212");
 
-const NARROW = "h-8 text-[13.5px]";
 const CELL = "px-2 py-1.5 align-top";
 const HEAD = "px-2 pt-2 pb-1.5 text-left align-bottom font-medium text-[12.5px] text-ink-3";
 const ITEMS_LIST = "calc-known-items";
-
-// ── Fields ──────────────────────────────────────────────────────────────────────────────────────────────────────────
-
-/** A number typed in the language's way, or a sum of them ("2,4*3,1"), worked out exactly as it is typed, the result
- * beside it: kept once it reads, said why where it doesn't. A value changed from elsewhere (Undo, another rule) shows as
- * it is now; leaving the field shows what is kept. */
-function NumberField({
-  t,
-  lang,
-  field,
-  value,
-  label,
-  disabled,
-  onValue,
-  className,
-}: {
-  t: DesktopUi;
-  lang: Lang;
-  field: Field;
-  value: string;
-  label: string;
-  disabled: boolean;
-  onValue: (value: string) => void;
-  className?: string;
-}) {
-  const [text, setText] = useState(() => forInput(value, lang));
-  const [problem, setProblem] = useState<AmountProblem | null>(null);
-  const [computed, setComputed] = useState(false);
-  const [shown, setShown] = useState(`${lang}:${value}`);
-  if (shown !== `${lang}:${value}`) {
-    setShown(`${lang}:${value}`);
-    setText(forInput(value, lang));
-    setProblem(null);
-    setComputed(false);
-  }
-  const id = useId();
-  return (
-    <span className="relative grid min-w-0 gap-1">
-      <input
-        type="text"
-        inputMode="decimal"
-        autoComplete="off"
-        aria-label={label}
-        aria-invalid={problem ? true : undefined}
-        aria-describedby={problem || computed ? id : undefined}
-        disabled={disabled}
-        className={cn(FIELD, NARROW, "text-right tabular-nums", className)}
-        value={text}
-        onChange={(e) => {
-          const typed = e.target.value;
-          setText(typed);
-          const parsed = parseFieldExpression(field, typed, lang);
-          if (!parsed.ok) {
-            setProblem(parsed.problem);
-            setComputed(false);
-            return;
-          }
-          setProblem(null);
-          setComputed(parsed.computed === true);
-          setShown(`${lang}:${parsed.amount}`);
-          onValue(parsed.amount);
-        }}
-        onBlur={() => {
-          if (problem !== null) return;
-          setText(forInput(value, lang));
-          setComputed(false);
-        }}
-      />
-      {problem ? (
-        <span id={id} className="text-[12px] text-bad leading-tight">
-          {t.calculation.problems[problem]}
-        </span>
-      ) : computed ? (
-        <span id={id} className="text-right text-[12px] text-ink-3 tabular-nums leading-tight">
-          {fill(t.calculation.computed, { value: forInput(value, lang) })}
-        </span>
-      ) : null}
-    </span>
-  );
-}
-
-function TextField({
-  value,
-  label,
-  max,
-  disabled,
-  onValue,
-  className,
-  list,
-}: {
-  value: string;
-  label: string;
-  max: number;
-  disabled: boolean;
-  onValue: (value: string) => void;
-  className?: string;
-  /** A datalist of what has been typed before, offered as the person types. */
-  list?: string | undefined;
-}) {
-  return (
-    <input
-      type="text"
-      autoComplete="off"
-      aria-label={label}
-      maxLength={max}
-      disabled={disabled}
-      className={cn(FIELD, NARROW, className)}
-      value={value}
-      list={list}
-      onChange={(e) => onValue(plain(e.target.value, max))}
-    />
-  );
-}
 
 /** A key figure: its label, the amount large, or a dash with why it isn't known; a line under it. */
 function Key({ label, value, note }: { label: string; value: ReactNode | null; note: string | null }) {
@@ -269,6 +154,7 @@ export function CalculationEditor({
   opened,
   close,
   openNew,
+  sender,
 }: {
   t: DesktopUi;
   lang: Lang;
@@ -278,6 +164,8 @@ export function CalculationEditor({
   opened: Opened;
   close: () => void;
   openNew: (working: Working, copied: boolean) => void;
+  /** The organization's name: who its offers are from. */
+  sender: string;
 }) {
   const c = t.calculation;
   // Changes kept from before (the list, another place) are put back over what is read.
@@ -415,8 +303,9 @@ export function CalculationEditor({
     setMessage({ text: c.discarded, undo: true });
   };
 
-  const save = async (on?: number) => {
-    if (!working || busy) return;
+  /** Saves what the page shows: answers with what was saved, or why it wasn't (said at the top too). */
+  const save = async (on?: number): Promise<SavedOffer | { readonly failed: string }> => {
+    if (!working || busy) return { failed: failureText(t, { code: "unexpected" }) };
     const body = tidy(working.calculation);
     const draft = { title: working.title.trim() || c.newTitle, project: working.project, body, note: note.trim() || null };
     setBusy("save");
@@ -425,7 +314,7 @@ export function CalculationEditor({
     setBusy(null);
     if (!done.ok) {
       setFailure(done.failure);
-      return;
+      return { failed: failureText(t, done.failure) };
     }
     const now: Working = { calculation: body, title: draft.title, project: draft.project };
     setHead(done.value.record);
@@ -436,6 +325,7 @@ export function CalculationEditor({
     setVersions(null);
     seen.set(done.value.record.id, body);
     setMessage({ text: done.value.record.version === 1 ? c.created : fill(c.saved, { version: done.value.record.version }) });
+    return { saved: { id: done.value.record.id, version: done.value.record.version }, calculation: body, title: draft.title };
   };
 
   // ⌘S saves, as anywhere.
@@ -534,6 +424,9 @@ export function CalculationEditor({
   }
 
   const calc = working.calculation;
+  // The saved version the page shows unchanged, which an offer made now is numbered by; none while changes aren't saved.
+  const shown =
+    head && viewing !== null ? { id: head.id, version: viewing } : head && !dirty ? { id: head.id, version: head.version } : null;
   const summary = head
     ? fill(c.version, { version: viewing ?? head.version, when: formatDateTime(lang, head.updatedAt), name: nameOf(head.updatedBy) })
     : c.notSavedYet;
@@ -739,6 +632,19 @@ export function CalculationEditor({
       ) : null}
 
       <Budget t={t} lang={lang} calc={calc} figures={figures} editable={editable} change={change} />
+      <OfferPanel
+        t={t}
+        lang={lang}
+        calc={calc}
+        title={working.title.trim() || c.newTitle}
+        figures={figures}
+        editable={editable}
+        change={change}
+        shown={shown}
+        sender={sender}
+        places={head ? [draftKey(opened), head.id] : [draftKey(opened)]}
+        saveFirst={editable && dirty ? () => save() : null}
+      />
       {editable ? (
         <datalist id={ITEMS_LIST}>
           {[...known.values()].map((k) => (
@@ -983,6 +889,21 @@ function Group({
             onValue={(v) => change((x) => updateGroup(x, group.id, { count: v }), `group-count:${group.id}`)}
           />
         </div>
+        <div className="grid w-[84px] gap-1.5">
+          <span className={FIELD_LABEL} aria-hidden="true">
+            {c.groupUnit}
+          </span>
+          {/* What one unit is, for any trade (m², lbm, sæt); empty, a piece. */}
+          <TextField
+            value={group.unit ?? ""}
+            label={`${c.groupUnit}, ${name}`}
+            max={CALCULATION_UNIT}
+            disabled={!editable}
+            placeholder={c.file.countUnit}
+            className="h-9"
+            onValue={(v) => change((x) => updateGroup(x, group.id, { unit: v }), `group-unit:${group.id}`)}
+          />
+        </div>
         <p className="m-0 min-w-[200px] flex-[2] pb-2 text-[13px] text-ink-2 tabular-nums">
           {figures?.unitPrice.known
             ? fill(c.groupTotal, {
@@ -1039,6 +960,21 @@ function Group({
           </div>
         ) : null}
       </div>
+      {editable || group.description ? (
+        <div className="px-5 pb-3">
+          {/* What the offer says under the type's name: what the customer gets (module 2). */}
+          <TextArea
+            value={group.description ?? ""}
+            label={`${c.groupDescription}, ${name}`}
+            max={CALCULATION_LIMITS.description}
+            disabled={!editable}
+            rows={1}
+            placeholder={c.groupDescriptionHint}
+            className="calc-group-description"
+            onValue={(v) => change((x) => updateGroup(x, group.id, { description: v }), `group-description:${group.id}`)}
+          />
+        </div>
+      ) : null}
       <div className="overflow-x-auto px-3 pb-3">
         <table className="w-full min-w-[760px] table-fixed border-collapse text-[13.5px]">
           <thead>
