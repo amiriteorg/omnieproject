@@ -196,3 +196,69 @@ jobs:
           done
           curl -sf -o /dev/null http://127.0.0.1:4795/ || { cat /tmp/vite.log; exit 1; }
           bun run --cwd apps/desktop e2e
+
+  # The web build in a real browser (apps/desktop/e2e/web-checks.mjs, ADR-0009 W2): the build the portal serves, with its
+  # WebAssembly reader, under its CSP (vite preview over a throwaway TLS certificate), against invented Budgetarks and a
+  # stood-in portal. It covers what the dev-server checks above can't: OPFS, the worker, the portal's pages (Brugere, Kom i
+  # gang, e-conomic through the portal) and that nothing but this origin's own files is fetched. Chromium only: the same
+  # pinned headless shell. rustup, the toolchain and wasm-bindgen-cli (the version Cargo.lock holds, which
+  # scripts/wasm-web.sh insists on) are pinned release binaries, checked against their SHA-256. No secrets, nothing sent.
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      CARGO_TERM_COLOR: never
+      RUSTUP_INIT_SHA256: b1c8cb14e30889e7e2999e6b69e62d9e9b9ffc0f4df8180564d306d9680e6c55
+      WASM_BINDGEN_VERSION: 0.2.130
+      WASM_BINDGEN_SHA256: 9687f3bb551b9f66f37ed32a40d7913a00f7962db653054e56857bc306c3227f
+      CHROME_VERSION: 159.0.8154.6
+      CHROME_SHA256: 77a6442fd3c8acd3bef9e1067fc26f5ef464277d22f0e8cb58dc3e4077a3e458
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.2
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 26
+      - run: bun install --frozen-lockfile
+      - name: Install rustup 1.29.3, the pinned toolchain and the wasm32 target
+        run: |
+          curl -sSfL -o /tmp/rustup-init https://static.rust-lang.org/rustup/archive/1.29.3/x86_64-unknown-linux-gnu/rustup-init
+          echo "${RUSTUP_INIT_SHA256}  /tmp/rustup-init" | sha256sum -c -
+          chmod +x /tmp/rustup-init
+          /tmp/rustup-init -y --no-modify-path --profile minimal --default-toolchain none
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+          "$HOME/.cargo/bin/rustup" toolchain install
+          "$HOME/.cargo/bin/rustup" target add wasm32-unknown-unknown
+      - name: Install wasm-bindgen-cli, checked against its SHA-256
+        run: |
+          name="wasm-bindgen-${WASM_BINDGEN_VERSION}-x86_64-unknown-linux-musl"
+          curl -sSfL --proto '=https' -o /tmp/wasm-bindgen.tgz "https://github.com/wasm-bindgen/wasm-bindgen/releases/download/${WASM_BINDGEN_VERSION}/${name}.tar.gz"
+          echo "${WASM_BINDGEN_SHA256}  /tmp/wasm-bindgen.tgz" | sha256sum -c -
+          tar xzf /tmp/wasm-bindgen.tgz -C /tmp
+          install -m 755 "/tmp/${name}/wasm-bindgen" "$HOME/.cargo/bin/wasm-bindgen"
+          "$HOME/.cargo/bin/wasm-bindgen" --version
+      - name: The system libraries headless Chrome needs on Linux (apt, through playwright-core's own list)
+        run: |
+          SUDO="$(command -v sudo || true)"
+          $SUDO apt-get update -q
+          $SUDO apt-get install -y -q --no-install-recommends unzip fonts-liberation
+          ./apps/desktop/node_modules/.bin/playwright-core install-deps chromium-headless-shell
+      - name: Liberation Sans for the app's system font (apps/desktop/e2e/fonts.conf)
+        run: |
+          mkdir -p "$HOME/.config/fontconfig"
+          cp apps/desktop/e2e/fonts.conf "$HOME/.config/fontconfig/fonts.conf"
+      - name: Chrome for Testing's headless shell, checked against its SHA-256
+        run: |
+          curl -sSfL --proto '=https' -o /tmp/chrome.zip "https://storage.googleapis.com/chrome-for-testing-public/${CHROME_VERSION}/linux64/chrome-headless-shell-linux64.zip"
+          echo "${CHROME_SHA256}  /tmp/chrome.zip" | sha256sum -c -
+          unzip -q /tmp/chrome.zip -d /tmp
+      - name: The web build's browser checks (builds the web version, then runs them)
+        working-directory: apps/desktop
+        env:
+          OMNIE_E2E_ENGINES: chromium
+          OMNIE_E2E_CHROME: /tmp/chrome-headless-shell-linux64/chrome-headless-shell
+        run: bun run check:web:e2e
