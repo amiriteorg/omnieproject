@@ -6,10 +6,15 @@ import {
   calculate,
   calculationOf,
   copyGroup,
+  describeLine,
+  knownItems,
   moveLine,
   newCalculation,
   newPercent,
+  nextGroupName,
+  nextItem,
   parseField,
+  parseFieldExpression,
   removeGroup,
   setBudgetLines,
   switchRule,
@@ -23,10 +28,16 @@ const BUDGET = [
   { number: "2", name: "Montage" },
 ];
 
+/** The thing, or the test fails here: a fixture that isn't there is a broken test, not a case to handle. */
+function must<T>(value: T | undefined): T {
+  if (value === undefined) throw new Error("fixture missing");
+  return value;
+}
+
 function oneType() {
   let c = newCalculation(BUDGET);
-  const g = c.groups[0]!;
-  const line = g.lines[0]!;
+  const g = must(c.groups[0]);
+  const line = must(g.lines[0]);
   c = updateGroup(c, g.id, { count: "4" });
   c = updateLine(c, g.id, line.id, { text: "Værn", quantity: "7.1", unitCost: "1550" });
   return { c, g, line };
@@ -121,5 +132,60 @@ describe("switching how the price is set", () => {
     const empty = { ...newCalculation(BUDGET), groups: [] };
     expect(switchRule(empty, "markup", calculate(empty)).pricing).toMatchObject({ rule: "markup", factor: "1.5" });
     expect(switchRule(empty, "fixed", calculate(empty)).pricing).toMatchObject({ rule: "fixed", amount: "0" });
+  });
+});
+
+describe("typing it fast", () => {
+  it("works out a sum typed in a field, exactly, in the language's way", () => {
+    expect(parseFieldExpression("quantity", "2,4*3,1", "da")).toEqual({ ok: true, amount: "7.44", computed: true });
+    expect(parseFieldExpression("quantity", "=2.4×3.1", "en")).toEqual({ ok: true, amount: "7.44", computed: true });
+    expect(parseFieldExpression("quantity", "(1,2 + 0,3) x 4", "da")).toEqual({ ok: true, amount: "6", computed: true });
+    expect(parseFieldExpression("unitCost", "1.200 - 1.500", "da")).toEqual({ ok: true, amount: "-300", computed: true });
+    expect(parseFieldExpression("unitCost", "-(100+50)/3", "da")).toEqual({ ok: true, amount: "-50", computed: true });
+    // 0.1 + 0.2 is 0.3, not 0.30000000000000004.
+    expect(parseFieldExpression("quantity", "0,1+0,2", "da")).toEqual({ ok: true, amount: "0.3", computed: true });
+    // More decimals than the field keeps: half up to them.
+    expect(parseFieldExpression("quantity", "10/3", "da")).toEqual({ ok: true, amount: "3.3333", computed: true });
+    expect(parseFieldExpression("quantity", "2/3", "da")).toEqual({ ok: true, amount: "0.6667", computed: true });
+    expect(parseFieldExpression("count", "5/2", "da")).toEqual({ ok: true, amount: "3", computed: true });
+  });
+
+  it("a plain number is read as before, and what isn't a sum is not a number", () => {
+    expect(parseFieldExpression("quantity", "7,1", "da")).toEqual({ ok: true, amount: "7.1" });
+    expect(parseFieldExpression("unitCost", "-1.234,5", "da")).toEqual({ ok: true, amount: "-1234.5" });
+    for (const text of ["2*", "(2+3", "2+*3", "4/0", "2 3", "1,2,3*2", "abc*2", "2)"]) {
+      expect(parseFieldExpression("quantity", text, "da")).toEqual({ ok: false, problem: "not-a-number" });
+    }
+    expect(parseFieldExpression("quantity", "1-2", "da")).toEqual({ ok: false, problem: "negative" });
+    expect(parseFieldExpression("count", "999999*10", "da")).toEqual({ ok: false, problem: "too-large" });
+  });
+
+  it("a line typed before comes back with its unit, cost and budget line, unless the line has a cost of its own", () => {
+    const { c, g } = oneType();
+    const known = knownItems([c]);
+    const blank = nextItem(c, g.id);
+    expect(describeLine(c, blank, "  værn ", known)).toEqual({ text: "  værn ", unit: "stk", unitCost: "1550", budgetLine: "1" });
+    expect(describeLine(c, { ...blank, unitCost: "99" }, "Værn", known)).toEqual({ text: "Værn" });
+    expect(describeLine(c, blank, "Noget nyt", known)).toEqual({ text: "Noget nyt" });
+    // A budget line the calculation doesn't have isn't brought along.
+    const elsewhere = setBudgetLines(c, [{ number: "2", name: "Montage" }]);
+    expect(describeLine(elsewhere, blank, "Værn", knownItems([c]))).toEqual({ text: "Værn", unit: "stk", unitCost: "1550" });
+  });
+
+  it("a new line is as the one above it; a new type's name is the next letter", () => {
+    const { c, g, line } = oneType();
+    const onTwo = updateLine(c, g.id, line.id, { unit: "m", budgetLine: "2" });
+    expect(nextItem(onTwo, g.id)).toMatchObject({ kind: "item", unit: "m", budgetLine: "2", unitCost: "0" });
+    expect(nextGroupName(c, "Type {letter}")).toBe("Type B");
+    expect(nextGroupName(addGroup(c, "Type B"), "Type {letter}")).toBe("Type C");
+  });
+});
+
+describe("a change that changes nothing", () => {
+  it("is no step: the calculation given back is the same one", () => {
+    const { c, g, line } = oneType();
+    expect(updateLine(c, g.id, line.id, { quantity: "7.1" })).toBe(c);
+    expect(updateGroup(c, g.id, { count: "4" })).toBe(c);
+    expect(updateLine(c, g.id, line.id, { quantity: "7.2" })).not.toBe(c);
   });
 });

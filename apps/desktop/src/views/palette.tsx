@@ -15,13 +15,14 @@ const QUIET_ON_CHOSEN = "text-ink-3 [[aria-selected=true]_&]:text-ink-2";
 // keyboard. A modal dialog: the page behind it can't be reached until it closes, Escape or a press outside closes
 // it, and the focus goes back where it was.
 
-export type PalettePlace = "projects" | "timeline" | "toFix" | "crew" | "changeOrders" | "sources" | "settings";
+export type PalettePlace = "projects" | "timeline" | "toFix" | "crew" | "changeOrders" | "calculations" | "sources" | "settings";
 
 /** The most projects listed at once: more than fit, few enough to stay quick. */
 const SHOWN = 50;
 
 type Choice =
-  | { readonly kind: "place"; readonly place: PalettePlace; readonly label: string; readonly icon: IconName; readonly key: string }
+  /** `key` is the place's shortcut, or null for one without (Kalkulationer, which came after the numbers were given). */
+  | { readonly kind: "place"; readonly place: PalettePlace; readonly label: string; readonly icon: IconName; readonly key: string | null }
   | { readonly kind: "closeMonth"; readonly label: string }
   | { readonly kind: "project"; readonly row: ProjectRow };
 
@@ -33,6 +34,7 @@ export function Palette({
   onPlace,
   onProject,
   onCloseMonth,
+  calculations = false,
 }: {
   t: DesktopUi;
   open: boolean;
@@ -42,6 +44,8 @@ export function Palette({
   onProject: (key: string) => void;
   /** Afslut måned, where Projekter offers it now; without it, Gå til doesn't (the QA run of 2026-12-18 looked for it here). */
   onCloseMonth?: (() => void) | undefined;
+  /** Kalkulationer is offered, where the sidebar offers it. */
+  calculations?: boolean;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const field = useRef<HTMLInputElement>(null);
@@ -85,6 +89,7 @@ export function Palette({
       icon: "signature",
       key: hint(capabilities.editing ? 5 : 4),
     },
+    ...(calculations ? [{ kind: "place", place: "calculations", label: t.app.calculations, icon: "calculation", key: null } as const] : []),
     { kind: "place", place: "sources", label: t.app.sources, icon: "sources", key: hint(capabilities.editing ? 6 : 5) },
     { kind: "place", place: "settings", label: t.app.settings, icon: "settings", key: SETTINGS_HINT },
     ...(onCloseMonth ? [{ kind: "closeMonth", label: t.closes.close } as const] : []),
@@ -220,7 +225,11 @@ export function Palette({
                 <span className="option-name min-w-0 truncate">{choice.label}</span>
                 {/* Its shortcut, where "Sted" stood on every place (the UI/UX critique of 2026-12-08): the way there
                     without Gå til next time; the same chip as the sidebar's ⌘K. */}
-                <Kbd className={cn("option-side option-key ml-auto border border-input bg-transparent", QUIET_ON_CHOSEN)}>{choice.key}</Kbd>
+                {choice.key === null ? null : (
+                  <Kbd className={cn("option-side option-key ml-auto border border-input bg-transparent", QUIET_ON_CHOSEN)}>
+                    {choice.key}
+                  </Kbd>
+                )}
               </>
             ) : choice.kind === "closeMonth" ? (
               <>

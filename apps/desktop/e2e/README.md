@@ -48,6 +48,23 @@ presses ⌘ wherever it runs. On Linux the app's font stack would fall to DejaVu
 the job points `system-ui` and `sans-serif` at Liberation Sans instead (`fonts.conf`), and a check that depends on
 where text runs out of room finds that point rather than assuming one width.
 
+## Kalkulationer, in the demo build (module 1)
+
+`calculation-checks.mjs` is not part of the runs above either: Kalkulationer is offered only where the organization's
+records can be had, and the desktop's dev server has none. It runs against the demo build's dev server, whose records
+are the demo's invented ones, kept in the page's memory with the portal's rules (`src/lib/demo/records.ts`):
+
+```sh
+(cd apps/desktop && bunx vite --mode demo --port 4797 --strictPort)   # the demo on http://127.0.0.1:4797/
+node apps/desktop/e2e/calculation-checks.mjs http://127.0.0.1:4797/
+```
+
+A calculation opened, changed, undone, saved as a new version, its versions shown, approved with a reason and then
+read only; a new one and a copy; typing it fast (Enter down the lines and on into a new one, a line typed before
+brought back whole, a sum worked out in a field); a type removed and brought back by Undo; changes discarded; unsaved
+changes kept across the list and other places; English; a 700px window; and axe-core's WCAG 2.2 A and AA rules on the
+list and the editor, light and dark.
+
 ## The web build's checks (ADR-0009)
 
 `web-checks.mjs` is not part of the runs above (`run.mjs` leaves it out): it needs the web version built and its own server.

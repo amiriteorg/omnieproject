@@ -1,5 +1,6 @@
 import {
   type BudgetLine,
+  CALCULATION_LIMITS,
   type Calculation,
   type CalculationFigures,
   type CalculationGroup,
@@ -84,8 +85,14 @@ function moved<T extends { readonly id: string }>(list: readonly T[], id: string
 }
 
 export const addGroup = (c: Calculation, name: string): Calculation => ({ ...c, groups: [...c.groups, newGroup(name, c.budgetLines)] });
-export const updateGroup = (c: Calculation, groupId: string, patch: GroupPatch): Calculation =>
-  mapGroup(c, groupId, (g) => ({ ...g, ...patch }));
+/** Whether a patch would change nothing: then the step returns the calculation it was given, so it is no step for Undo. */
+const changes = (on: object, patch: object): boolean =>
+  Object.entries(patch).some(([k, v]) => v !== undefined && (on as Record<string, unknown>)[k] !== v);
+
+export const updateGroup = (c: Calculation, groupId: string, patch: GroupPatch): Calculation => {
+  const group = c.groups.find((g) => g.id === groupId);
+  return group && changes(group, patch) ? mapGroup(c, groupId, (g) => ({ ...g, ...patch })) : c;
+};
 export const removeGroup = (c: Calculation, groupId: string): Calculation => ({ ...c, groups: c.groups.filter((g) => g.id !== groupId) });
 export const moveGroup = (c: Calculation, groupId: string, by: -1 | 1): Calculation => ({ ...c, groups: moved(c.groups, groupId, by) });
 /** A copy of a group, right after it: a type that differs from another by a line or two. */
@@ -99,8 +106,10 @@ export function copyGroup(c: Calculation, groupId: string, name: string): Calcul
 
 export const addLine = (c: Calculation, groupId: string, line: CalculationLine): Calculation =>
   mapGroup(c, groupId, (g) => ({ ...g, lines: [...g.lines, line] }));
-export const updateLine = (c: Calculation, groupId: string, lineId: string, patch: LinePatch): Calculation =>
-  mapGroup(c, groupId, (g) => ({
+export const updateLine = (c: Calculation, groupId: string, lineId: string, patch: LinePatch): Calculation => {
+  const line = c.groups.find((g) => g.id === groupId)?.lines.find((l) => l.id === lineId);
+  if (!line || !changes(line, patch)) return c;
+  return mapGroup(c, groupId, (g) => ({
     ...g,
     lines: g.lines.map((l) => {
       if (l.id !== lineId) return l;
@@ -113,6 +122,7 @@ export const updateLine = (c: Calculation, groupId: string, lineId: string, patc
       return { ...l, ...own };
     }),
   }));
+};
 export const removeLine = (c: Calculation, groupId: string, lineId: string): Calculation =>
   mapGroup(c, groupId, (g) => ({ ...g, lines: g.lines.filter((l) => l.id !== lineId) }));
 export const moveLine = (c: Calculation, groupId: string, lineId: string, by: -1 | 1): Calculation =>
@@ -182,3 +192,184 @@ export function calculationOf(body: unknown): { readonly calculation: Calculatio
 }
 
 export { calculate };
+
+// ── On the page ──────────────────────────────────────────────────────────────────────────────────────────────────────
+
+/** The longest text of a calculation (a title, a type's name, a line's description), and of a line's unit. */
+export const CALCULATION_TEXT = CALCULATION_LIMITS.text;
+export const CALCULATION_UNIT = CALCULATION_LIMITS.unit;
+
+const DECIMAL_MARK: Readonly<Record<Lang, string>> = { da: ",", en: "." };
+
+/** A kept decimal ("-1234.5") as a person types it in the language ("-1234,5"): no thousands separators, which a field
+ * being changed would trip over. */
+export const forInput = (value: string, lang: Lang): string => value.replace(".", DECIMAL_MARK[lang]);
+
+/** Text a person typed, as @omnie/finance takes it: no control characters (a pasted tab or line break becomes a space),
+ * and at most `max` characters. Not trimmed while typing; `tidy` trims what is saved. */
+export const plain = (text: string, max: number): string => text.replace(/\p{Cc}/gu, " ").slice(0, max);
+
+/** Every text of a calculation trimmed, as it is saved. */
+export function tidy(c: Calculation): Calculation {
+  return {
+    ...c,
+    budgetLines: c.budgetLines.map((b) => ({ ...b, name: b.name.trim() })),
+    groups: c.groups.map((g) => ({
+      ...g,
+      name: g.name.trim(),
+      lines: g.lines.map((l) => (l.kind === "item" ? { ...l, text: l.text.trim(), unit: l.unit.trim() } : { ...l, text: l.text.trim() })),
+    })),
+  };
+}
+
+/** The name a new type gets: "Type B" after one, "Type AA" after Z, never one the calculation has. */
+export function nextGroupName(c: Calculation, pattern: string): string {
+  const taken = new Set(c.groups.map((g) => g.name.trim()));
+  for (let i = c.groups.length; ; i++) {
+    let letter = "";
+    for (let n = i; n >= 0; n = Math.floor(n / 26) - 1) letter = String.fromCharCode(65 + (n % 26)) + letter;
+    const name = pattern.replace("{letter}", letter);
+    if (!taken.has(name)) return name;
+  }
+}
+
+/** Whether two calculations are the same, as they would be saved. */
+export const sameCalculation = (a: Calculation, b: Calculation): boolean => JSON.stringify(tidy(a)) === JSON.stringify(tidy(b));
+
+/** A budget line's number as typed, if it is one @omnie/finance takes. */
+export const budgetNumber = (text: string): string | null => {
+  const number = text.trim();
+  return /^[A-Za-z0-9.-]{1,12}$/.test(number) ? number : null;
+};
+
+// ── Typing it fast ───────────────────────────────────────────────────────────────────────────────────────────────────
+
+type Ratio = { readonly n: bigint; readonly d: bigint };
+const gcd = (a: bigint, b: bigint): bigint => (b === 0n ? (a < 0n ? -a : a) : gcd(b, a % b));
+const ratio = (n: bigint, d: bigint): Ratio => {
+  const sign = d < 0n ? -1n : 1n;
+  const g = gcd(n, d) || 1n;
+  return { n: (sign * n) / g, d: (sign * d) / g };
+};
+const EXPRESSION = /[+*×xX/÷:()]|.[-−]/u;
+
+/** A field's reading, and whether it was worked out from a sum the person typed ("2,4*3,1", "=1200/3"). */
+export type ParsedField = ParsedAmount & { readonly computed?: boolean };
+
+/**
+ * What a person typed in a number field: a number in the language's way, or a sum of them with + − × ÷ and brackets (×
+ * as * or x, ÷ as / or :, an Excel-style "=" in front allowed), worked out exactly. A result with more decimals than
+ * the field keeps is rounded half up to them, which the field then shows. Anything else is not a number, never a guess.
+ */
+export function parseFieldExpression(field: Field, text: string, lang: Lang): ParsedField {
+  const limits = FIELD_LIMITS[field];
+  const typed = text.trim().replace(/^=\s*/u, "");
+  if (!EXPRESSION.test(typed)) return parseTypedNumber(typed, lang, limits);
+  const tokens = typed.match(/\d[\d.,]*|[+\-−*×xX/÷:()]|\S/gu) ?? [];
+  let at = 0;
+  const operand = (token: string): Ratio | null => {
+    const read = parseTypedNumber(token, lang, { whole: 18, decimals: 12, negative: false });
+    if (!read.ok) return null;
+    const [whole = "0", fraction = ""] = read.amount.split(".");
+    return ratio(BigInt(whole + fraction), 10n ** BigInt(fraction.length));
+  };
+  // expr = term (± term)*; term = factor (×÷ factor)*; factor = −factor | number | (expr)
+  const factor = (): Ratio | null => {
+    const token = tokens[at++];
+    if (token === undefined) return null;
+    if (token === "-" || token === "−") {
+      const f = factor();
+      return f && { n: -f.n, d: f.d };
+    }
+    if (token === "(") {
+      const inner = expr();
+      return tokens[at++] === ")" ? inner : null;
+    }
+    return /^\d/.test(token) ? operand(token) : null;
+  };
+  const term = (): Ratio | null => {
+    let left = factor();
+    while (left && /^[*×xX/÷:]$/u.test(tokens[at] ?? "")) {
+      const op = tokens[at++] as string;
+      const right = factor();
+      if (!right) return null;
+      if (/^[*×xX]$/u.test(op)) left = ratio(left.n * right.n, left.d * right.d);
+      else if (right.n === 0n) return null;
+      else left = ratio(left.n * right.d, left.d * right.n);
+    }
+    return left;
+  };
+  const expr = (): Ratio | null => {
+    let left = term();
+    while (left && /^[+\-−]$/u.test(tokens[at] ?? "")) {
+      const minus = tokens[at++] !== "+";
+      const right = term();
+      if (!right) return null;
+      left = ratio(left.n * right.d + (minus ? -1n : 1n) * right.n * left.d, left.d * right.d);
+    }
+    return left;
+  };
+  const value = expr();
+  if (!value || at !== tokens.length) return { ok: false, problem: "not-a-number" };
+  // Half up to the field's decimals, away from zero on a tie.
+  const scale = 10n ** BigInt(limits.decimals);
+  const negative = value.n < 0n;
+  const abs = negative ? -value.n : value.n;
+  let units = (abs * scale) / value.d;
+  if (2n * ((abs * scale) % value.d) >= value.d) units += 1n;
+  if (negative && units !== 0n && !limits.negative) return { ok: false, problem: "negative" };
+  const digits = units.toString().padStart(limits.decimals + 1, "0");
+  const whole = digits.slice(0, digits.length - limits.decimals);
+  if (whole.length > limits.whole) return { ok: false, problem: "too-large" };
+  const fraction = digits.slice(whole.length).replace(/0+$/, "");
+  const amount = `${negative && units !== 0n ? "-" : ""}${whole}${fraction ? `.${fraction}` : ""}`;
+  return { ok: true, amount, computed: true };
+}
+
+/** A line typed before: what its description brings with it when it is typed again. */
+export interface KnownItem {
+  readonly text: string;
+  readonly unit: string;
+  readonly unitCost: string;
+  readonly budgetLine: string | null;
+}
+
+/** A description as it is matched: case and spaces aside. */
+export const itemKey = (text: string): string => text.trim().replace(/\s+/gu, " ").toLocaleLowerCase("da");
+
+/** The item lines of calculations by their description, the later calculation's where two say the same, so a line
+ * typed once comes back with its unit, cost and budget line. Lines with no description or no cost aren't kept. */
+export function knownItems(calculations: readonly Calculation[]): Map<string, KnownItem> {
+  const known = new Map<string, KnownItem>();
+  for (const c of calculations) {
+    for (const g of c.groups) {
+      for (const l of g.lines) {
+        if (l.kind !== "item" || itemKey(l.text) === "" || l.unitCost === "0") continue;
+        known.set(itemKey(l.text), { text: l.text.trim(), unit: l.unit, unitCost: l.unitCost, budgetLine: l.budgetLine });
+      }
+    }
+  }
+  return known;
+}
+
+/** A line's description changed: the change, and where it is a description typed before and the line has no cost yet,
+ * its unit, unit cost and budget line too (one the calculation has). A line already priced keeps its own. */
+export function describeLine(
+  c: Calculation,
+  line: CalculationLine,
+  text: string,
+  known: ReadonlyMap<string, KnownItem>,
+): Partial<{ text: string; unit: string; unitCost: string; budgetLine: string | null }> {
+  const found = line.kind === "item" && line.unitCost === "0" ? known.get(itemKey(text)) : undefined;
+  if (!found) return { text };
+  const onLine = found.budgetLine !== null && c.budgetLines.some((b) => b.number === found.budgetLine);
+  return { text, unit: found.unit, unitCost: found.unitCost, ...(onLine ? { budgetLine: found.budgetLine } : {}) };
+}
+
+/** A new line for a type, as the one above it: its unit and budget line, so a run of similar lines is typed, not set. */
+export function nextItem(c: Calculation, groupId: string): ItemLine {
+  const line = newItem(c.budgetLines);
+  const above = c.groups.find((g) => g.id === groupId)?.lines.at(-1);
+  if (!above) return line;
+  return { ...line, unit: above.kind === "item" ? above.unit : line.unit, budgetLine: above.budgetLine };
+}

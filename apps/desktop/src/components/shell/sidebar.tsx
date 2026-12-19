@@ -30,7 +30,7 @@ import { Hook, Mark } from "./mark.tsx";
 const CHANGE_ORDERS_AT = capabilities.editing ? 5 : 4;
 const SOURCES_AT = CHANGE_ORDERS_AT + 1;
 
-export type Place = "projects" | "timeline" | "toFix" | "crew" | "changeOrders" | "sources" | "settings";
+export type Place = "projects" | "timeline" | "toFix" | "crew" | "changeOrders" | "calculations" | "sources" | "settings";
 export type Theme = "dark" | "light";
 
 function NavItem({
@@ -185,6 +185,7 @@ export function Sidebar({
   open = false,
   people = false,
   clients = false,
+  calculations = false,
   organizations = [],
   at,
 }: {
@@ -207,6 +208,9 @@ export function Sidebar({
   people?: boolean;
   /** The platform operator on the portal: Kunder is offered, which opens Indstillinger → Kunder. */
   clients?: boolean;
+  /** Where the organization's records can be had (the portal, signed in; the demo): Kalkulationer is offered. It has no
+   * ⌘ number, so the places' numbers stay as they were. */
+  calculations?: boolean;
   /** On the portal, the person's other organizations: the menu offers to switch to each, which loads the page again for it. */
   organizations?: readonly { readonly id: string; readonly name: string }[];
   /** The section of Indstillinger shown, if it is shown. */
@@ -376,6 +380,15 @@ export function Sidebar({
             onClick={() => go("changeOrders")}
             warm={() => warm("changeOrders")}
           />
+          {calculations ? (
+            <NavItem
+              icon="calculation"
+              label={t.app.calculations}
+              current={place === "calculations"}
+              onClick={() => go("calculations")}
+              warm={() => warm("calculations")}
+            />
+          ) : null}
         </Group>
         <Group label={t.app.setup}>
           <NavItem

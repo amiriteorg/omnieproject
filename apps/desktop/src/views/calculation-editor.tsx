@@ -1,0 +1,1494 @@
+import type { BudgetLine, Calculation, CalculationFigures, CalculationLine, Dec, Figure, RoundingStep } from "@omnie/finance";
+import { ROUNDING_STEPS } from "@omnie/finance";
+import { type DesktopUi, fill, formatAmount, formatDateTime, formatPercent, type Lang } from "@omnie/localization";
+import {
+  type ComponentProps,
+  type FormEvent,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import { FIELD, FIELD_LABEL, LINK, PageHead, SELECT } from "../components/page.tsx";
+import { KpiStrip, Panel, PanelHead, QuietButton, Reading } from "../components/panel.tsx";
+import {
+  AlertDialog,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "../components/ui/alert-dialog.tsx";
+import { Button } from "../components/ui/button.tsx";
+import { KPI_NOTE, Money } from "../components.tsx";
+import { Icon } from "../icons.tsx";
+import type { AmountProblem } from "../lib/adjust.ts";
+import {
+  addGroup,
+  addLine,
+  budgetNumber,
+  CALCULATION_TEXT,
+  CALCULATION_UNIT,
+  calculate,
+  calculationOf,
+  copyGroup,
+  describeLine,
+  type Field,
+  forInput,
+  itemKey,
+  type KnownItem,
+  knownItems,
+  moveGroup,
+  moveLine,
+  newPercent,
+  nextGroupName,
+  nextItem,
+  parseFieldExpression,
+  plain,
+  removeGroup,
+  removeLine,
+  sameCalculation,
+  setBudgetLines,
+  switchRule,
+  tidy,
+  updateGroup,
+  updateLine,
+} from "../lib/calculation.ts";
+import { MAC } from "../lib/platform.ts";
+import { mayApprove, mayWrite, type Names, type RecordHead, type Records, type RecordsFailure, type VersionInfo } from "../lib/records.ts";
+import { cn } from "../lib/utils.ts";
+
+// One sales calculation (module 1): its types and their lines, the price by a rule, the key figures and the cost and price
+// per budget line, worked out by @omnie/finance as the portal does on saving, so what the page shows is what is kept. Each
+// change is a step that Undo takes back. Saved as a new version of the record (ADR-0010): one saved from a version that
+// isn't the newest any more says who saved in between and lets the person open theirs or save on top. Approving it, with
+// a reason, freezes it; an approved one is read, and copied to work from.
+
+export const KIND = "calculation";
+
+/** What the person is working on: the calculation, and the record's title and project. */
+export interface Working {
+  readonly calculation: Calculation;
+  readonly title: string;
+  readonly project: string | null;
+}
+
+/** What the editor opens: a kept record, or a new one not saved yet (blank or a copy), `key` telling new ones apart. */
+export type Opened =
+  | { readonly kind: "stored"; readonly id: string }
+  | { readonly kind: "new"; readonly key: string; readonly working: Working; readonly copied: boolean };
+
+/** Changes not saved yet, kept when the person goes back to the list or to another place: in this page's memory only,
+ * never anywhere else, one per calculation, and put back when it is opened again. Closing the page asks first. */
+export interface Unsaved {
+  readonly opened: Opened;
+  /** The record and version the changes were made from; null for a new one. */
+  readonly from: { readonly id: string; readonly version: number } | null;
+  readonly working: Working;
+}
+const drafts = new Map<string, Unsaved>();
+export const draftKey = (opened: Opened): string => (opened.kind === "stored" ? opened.id : `new:${opened.key}`);
+export const keptDrafts = (): ReadonlyMap<string, Unsaved> => drafts;
+let editing = false;
+const ask = (e: BeforeUnloadEvent) => e.preventDefault();
+/** The page asks before it is closed while anything is unsaved, open or kept. */
+function guard(): void {
+  if (editing || drafts.size > 0) window.addEventListener("beforeunload", ask);
+  else window.removeEventListener("beforeunload", ask);
+}
+function keepDraft(key: string, draft: Unsaved | null): void {
+  if (draft) drafts.set(key, draft);
+  else drafts.delete(key);
+  guard();
+}
+
+/** The calculations this page has read, by record, newest read last: what their lines suggest when typed again. */
+const seen = new Map<string, Calculation>();
+
+const sameWorking = (a: Working, b: Working): boolean =>
+  a.title.trim() === b.title.trim() && a.project === b.project && sameCalculation(a.calculation, b.calculation);
+
+const money = (lang: Lang, d: Dec): ReactNode => <Money lang={lang} amount={d.toDecimalPlaces(2).toFixed()} />;
+/** An amount in a table or a sentence, to the krone where it is whole and to the øre where it isn't, with a true minus. */
+const amount = (lang: Lang, d: Dec): string =>
+  formatAmount(lang, d.toDecimalPlaces(2).toFixed(), d.toDecimalPlaces(2).isInteger() ? 0 : 2).replace(/^-/, "\u2212");
+
+const NARROW = "h-8 text-[13.5px]";
+const CELL = "px-2 py-1.5 align-top";
+const HEAD = "px-2 pt-2 pb-1.5 text-left align-bottom font-medium text-[12.5px] text-ink-3";
+const ITEMS_LIST = "calc-known-items";
+
+// ── Fields ──────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+/** A number typed in the language's way, or a sum of them ("2,4*3,1"), worked out exactly as it is typed, the result
+ * beside it: kept once it reads, said why where it doesn't. A value changed from elsewhere (Undo, another rule) shows as
+ * it is now; leaving the field shows what is kept. */
+function NumberField({
+  t,
+  lang,
+  field,
+  value,
+  label,
+  disabled,
+  onValue,
+  className,
+}: {
+  t: DesktopUi;
+  lang: Lang;
+  field: Field;
+  value: string;
+  label: string;
+  disabled: boolean;
+  onValue: (value: string) => void;
+  className?: string;
+}) {
+  const [text, setText] = useState(() => forInput(value, lang));
+  const [problem, setProblem] = useState<AmountProblem | null>(null);
+  const [computed, setComputed] = useState(false);
+  const [shown, setShown] = useState(`${lang}:${value}`);
+  if (shown !== `${lang}:${value}`) {
+    setShown(`${lang}:${value}`);
+    setText(forInput(value, lang));
+    setProblem(null);
+    setComputed(false);
+  }
+  const id = useId();
+  return (
+    <span className="relative grid min-w-0 gap-1">
+      <input
+        type="text"
+        inputMode="decimal"
+        autoComplete="off"
+        aria-label={label}
+        aria-invalid={problem ? true : undefined}
+        aria-describedby={problem || computed ? id : undefined}
+        disabled={disabled}
+        className={cn(FIELD, NARROW, "text-right tabular-nums", className)}
+        value={text}
+        onChange={(e) => {
+          const typed = e.target.value;
+          setText(typed);
+          const parsed = parseFieldExpression(field, typed, lang);
+          if (!parsed.ok) {
+            setProblem(parsed.problem);
+            setComputed(false);
+            return;
+          }
+          setProblem(null);
+          setComputed(parsed.computed === true);
+          setShown(`${lang}:${parsed.amount}`);
+          onValue(parsed.amount);
+        }}
+        onBlur={() => {
+          if (problem !== null) return;
+          setText(forInput(value, lang));
+          setComputed(false);
+        }}
+      />
+      {problem ? (
+        <span id={id} className="text-[12px] text-bad leading-tight">
+          {t.calculation.problems[problem]}
+        </span>
+      ) : computed ? (
+        <span id={id} className="text-right text-[12px] text-ink-3 tabular-nums leading-tight">
+          {fill(t.calculation.computed, { value: forInput(value, lang) })}
+        </span>
+      ) : null}
+    </span>
+  );
+}
+
+function TextField({
+  value,
+  label,
+  max,
+  disabled,
+  onValue,
+  className,
+  list,
+}: {
+  value: string;
+  label: string;
+  max: number;
+  disabled: boolean;
+  onValue: (value: string) => void;
+  className?: string;
+  /** A datalist of what has been typed before, offered as the person types. */
+  list?: string | undefined;
+}) {
+  return (
+    <input
+      type="text"
+      autoComplete="off"
+      aria-label={label}
+      maxLength={max}
+      disabled={disabled}
+      className={cn(FIELD, NARROW, className)}
+      value={value}
+      list={list}
+      onChange={(e) => onValue(plain(e.target.value, max))}
+    />
+  );
+}
+
+/** A key figure: its label, the amount large, or a dash with why it isn't known; a line under it. */
+function Key({ label, value, note }: { label: string; value: ReactNode | null; note: string | null }) {
+  return (
+    <div className="kpi min-w-0 px-[18px] pt-[16px] pb-[17px]">
+      <dt className="text-[13px] text-ink-2">{label}</dt>
+      <dd className="m-0 mt-[10px] whitespace-nowrap font-semibold text-[22px] leading-[1.2] tracking-[-0.02em] tabular-nums">
+        {value ?? <span className="text-ink-3">–</span>}
+      </dd>
+      {note ? <dd className={KPI_NOTE}>{note}</dd> : null}
+    </div>
+  );
+}
+
+const why = (t: DesktopUi, figure: Figure<Dec>): string | null =>
+  figure.known
+    ? null
+    : (t.calculation.unknown[figure.reason as keyof DesktopUi["calculation"]["unknown"]] ?? t.calculation.unknown.incomplete);
+
+// ── The editor ──────────────────────────────────────────────────────────────────────────────────────────────────────
+
+type Loaded = { readonly state: "loading" } | { readonly state: "failed"; readonly failure: RecordsFailure } | { readonly state: "ready" };
+
+export function CalculationEditor({
+  t,
+  lang,
+  records,
+  role,
+  projects,
+  opened,
+  close,
+  openNew,
+}: {
+  t: DesktopUi;
+  lang: Lang;
+  records: Records;
+  role: string | null;
+  projects: readonly { readonly number: string; readonly name: string }[];
+  opened: Opened;
+  close: () => void;
+  openNew: (working: Working, copied: boolean) => void;
+}) {
+  const c = t.calculation;
+  // Changes kept from before (the list, another place) are put back over what is read.
+  const [resumed] = useState(() => drafts.get(draftKey(opened)) ?? null);
+  const fresh = opened.kind === "new" ? opened.working : null;
+  const [loaded, setLoaded] = useState<Loaded>(opened.kind === "new" ? { state: "ready" } : { state: "loading" });
+  const [head, setHead] = useState<RecordHead | null>(null);
+  const [names, setNames] = useState<Names>({});
+  /** What is kept at the version the page is from; null for a new one not saved yet. */
+  const [saved, setSaved] = useState<Working | null>(null);
+  const [working, setWorking] = useState<Working | null>(resumed?.working ?? fresh);
+  const [undo, setUndo] = useState<{ readonly steps: readonly Working[]; readonly key: string | null }>({ steps: [], key: null });
+  const [busy, setBusy] = useState<"save" | "approve" | null>(null);
+  const [failure, setFailure] = useState<RecordsFailure | null>(null);
+  /** What was just done, said; with Undo beside it where that is the way back (a type removed, changes discarded). */
+  const [message, setMessage] = useState<{ readonly text: string; readonly undo?: boolean } | null>(
+    resumed ? { text: c.resumed } : opened.kind === "new" && opened.copied ? { text: c.copied } : null,
+  );
+  const [note, setNote] = useState("");
+  /** An older version being looked at: read only. */
+  const [viewing, setViewing] = useState<number | null>(null);
+  const [versions, setVersions] = useState<readonly VersionInfo[] | null>(null);
+  const [historyOpen, setHistoryOpen] = useState(false);
+
+  const id = head?.id ?? (opened.kind === "stored" ? opened.id : null);
+  const load = useCallback(
+    async (recordId: string, version?: number, keep?: Working) => {
+      setLoaded({ state: "loading" });
+      const got = await records.get(KIND, recordId, version);
+      if (!got.ok) {
+        setLoaded({ state: "failed", failure: got.failure });
+        return;
+      }
+      const read = calculationOf(got.value.body);
+      if (!read) {
+        setLoaded({ state: "failed", failure: { code: "unexpected" } });
+        return;
+      }
+      const at: Working = { calculation: read.calculation, title: got.value.head.title, project: got.value.head.project };
+      if (version === undefined) seen.set(recordId, read.calculation);
+      setHead(got.value.head);
+      setNames((n) => ({ ...n, ...got.value.names }));
+      setViewing(version !== undefined && version !== got.value.head.version ? version : null);
+      if (version === undefined || version === got.value.head.version) setSaved(at);
+      setWorking(keep ?? at);
+      setUndo({ steps: [], key: null });
+      setLoaded({ state: "ready" });
+      return got.value;
+    },
+    [records],
+  );
+
+  // Opened: read it, and put back changes kept from before over it, saying if it has been saved since.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: read once, when opened.
+  useEffect(() => {
+    if (opened.kind !== "stored") return;
+    void load(opened.id, undefined, resumed?.working).then((got) => {
+      if (got && resumed?.from && got.head.version !== resumed.from.version) {
+        setFailure({ code: got.head.state === "approved" ? "approved" : "conflict", head: got.head, names: got.names });
+      }
+    });
+  }, []);
+
+  const figures = useMemo(() => (working ? calculate(working.calculation) : null), [working]);
+  const dirty = working !== null && (saved === null || !sameWorking(working, saved));
+  const approved = head?.state === "approved";
+  const editable = mayWrite(role) && !approved && viewing === null && loaded.state === "ready";
+
+  // Unsaved changes: kept in this page's memory when the person goes to the list or another place, and the page asks
+  // before it is closed. Kept under the record once it has one (a new one saved).
+  const keep = useRef<{ readonly key: string; readonly draft: Unsaved | null }>({ key: draftKey(opened), draft: null });
+  const stored: Opened = head ? { kind: "stored", id: head.id } : opened;
+  keep.current = {
+    key: draftKey(stored),
+    draft:
+      dirty && working && viewing === null ? { opened: stored, from: head ? { id: head.id, version: head.version } : null, working } : null,
+  };
+  // biome-ignore lint/correctness/useExhaustiveDependencies: kept as it is when the editor goes.
+  useEffect(() => {
+    drafts.delete(draftKey(opened));
+    return () => keepDraft(keep.current.key, keep.current.draft);
+  }, []);
+  useEffect(() => {
+    editing = dirty;
+    guard();
+    return () => {
+      editing = false;
+      guard();
+    };
+  }, [dirty]);
+  // What has been typed before, in this calculation and the others this page has read: offered as a line is described.
+  const known = useMemo(
+    () => (working ? knownItems([...[...seen.entries()].filter(([k]) => k !== id).map(([, v]) => v), working.calculation]) : new Map()),
+    [working, id],
+  );
+
+  /** A step: the calculation or the record's title or project changed. Typing in one field is one step until another is
+   * changed, so Undo takes back a word, not a letter. */
+  const step = (next: (w: Working) => Working, key: string | null = null) => {
+    if (!working || !editable) return;
+    const after = next(working);
+    if (after === working) return;
+    setUndo((u) => (key !== null && u.key === key ? u : { steps: [...u.steps.slice(-99), working], key }));
+    setWorking(after);
+    setMessage(null);
+  };
+  const change = (fn: (calc: Calculation) => Calculation, key: string | null = null) =>
+    step((w) => {
+      const calculation = fn(w.calculation);
+      return calculation === w.calculation ? w : { ...w, calculation };
+    }, key);
+  const back = () => {
+    const last = undo.steps.at(-1);
+    if (!last) return;
+    setWorking(last);
+    setUndo((u) => ({ steps: u.steps.slice(0, -1), key: null }));
+    setMessage(null);
+  };
+  /** Back to what is saved, in one step that Undo takes back. A new one not saved yet is let go of. */
+  const discard = () => {
+    if (!saved) {
+      keep.current = { key: keep.current.key, draft: null };
+      close();
+      return;
+    }
+    step(() => saved);
+    setMessage({ text: c.discarded, undo: true });
+  };
+
+  const save = async (on?: number) => {
+    if (!working || busy) return;
+    const body = tidy(working.calculation);
+    const draft = { title: working.title.trim() || c.newTitle, project: working.project, body, note: note.trim() || null };
+    setBusy("save");
+    setFailure(null);
+    const done = head ? await records.save(KIND, head.id, on ?? head.version, draft) : await records.create(KIND, draft);
+    setBusy(null);
+    if (!done.ok) {
+      setFailure(done.failure);
+      return;
+    }
+    const now: Working = { calculation: body, title: draft.title, project: draft.project };
+    setHead(done.value.record);
+    setNames((n) => ({ ...n, ...done.value.names }));
+    setSaved(now);
+    setWorking(now);
+    setNote("");
+    setVersions(null);
+    seen.set(done.value.record.id, body);
+    setMessage({ text: done.value.record.version === 1 ? c.created : fill(c.saved, { version: done.value.record.version }) });
+  };
+
+  // ⌘S saves, as anywhere.
+  const saveRef = useRef(save);
+  saveRef.current = save;
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      const modifier = MAC ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey;
+      if (!modifier || e.altKey || e.shiftKey || e.key.toLowerCase() !== "s") return;
+      e.preventDefault();
+      if (editable && dirty) void saveRef.current();
+    };
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  }, [editable, dirty]);
+
+  const takeTheirs = () => {
+    if (!id) return;
+    setFailure(null);
+    setMessage(null);
+    void load(id);
+  };
+  const copyAsNew = () => {
+    if (!working) return;
+    openNew({ ...working, title: plain(fill(c.copyTitle, { title: working.title.trim() }), CALCULATION_TEXT) }, true);
+  };
+  const showVersion = (version: number | null) => {
+    if (!id) return;
+    setFailure(null);
+    setMessage(null);
+    void load(id, version ?? undefined);
+  };
+  const toggleHistory = async () => {
+    const open = !historyOpen;
+    setHistoryOpen(open);
+    if (!open || !id || versions) return;
+    const got = await records.history(KIND, id);
+    if (got.ok) setVersions(got.value);
+    else setFailure(got.failure);
+  };
+
+  // ── Drawing ───────────────────────────────────────────────────────────────────────────────────────────────────────
+
+  const nameOf = (person: string | null) => (person ? (names[person] ?? c.someone) : c.someone);
+  const roleName = (r: string | null) => (r ? (t.portal.roles[r as keyof DesktopUi["portal"]["roles"]] ?? r) : "");
+  const leave = (
+    <button type="button" className={LINK} onClick={close}>
+      {c.back}
+    </button>
+  );
+
+  if (loaded.state === "loading" && !working) {
+    return (
+      <div>
+        <p className="m-0 mb-3">{leave}</p>
+        <Reading>{c.reading}</Reading>
+      </div>
+    );
+  }
+  if (loaded.state === "failed" || !working || !figures) {
+    return (
+      <div>
+        <p className="m-0 mb-3">{leave}</p>
+        <p className="banner critical" role="alert">
+          {failureText(t, loaded.state === "failed" ? loaded.failure : { code: "unexpected" })}
+        </p>
+      </div>
+    );
+  }
+
+  const calc = working.calculation;
+  const summary = head
+    ? fill(c.version, { version: viewing ?? head.version, when: formatDateTime(lang, head.updatedAt), name: nameOf(head.updatedBy) })
+    : c.notSavedYet;
+  const projectOptions = [...projects];
+  if (working.project !== null && !projects.some((p) => p.number === working.project)) {
+    projectOptions.push({ number: working.project, name: "" });
+  }
+
+  return (
+    <div className="calculation-editor grid gap-4 pb-24">
+      <p className="m-0 -mb-2">{leave}</p>
+      <PageHead
+        className="mb-0"
+        title={working.title.trim() || c.newTitle}
+        beside={
+          <span
+            className={cn("calc-state inline-flex items-center gap-1.5 font-medium text-[13px]", approved ? "text-good" : "text-ink-2")}
+          >
+            {approved ? <Icon name="check" size={15} /> : null}
+            {approved ? c.state.approved : dirty ? c.unsaved : c.state.draft}
+          </span>
+        }
+        summary={summary}
+        actions={
+          <>
+            {editable ? (
+              <QuietButton onClick={back} disabled={undo.steps.length === 0}>
+                <Icon name="undo" />
+                {c.undo}
+              </QuietButton>
+            ) : null}
+            {id ? (
+              <QuietButton aria-pressed={historyOpen} onClick={() => void toggleHistory()}>
+                {c.history}
+              </QuietButton>
+            ) : null}
+            {mayWrite(role) && head ? (
+              <QuietButton onClick={copyAsNew}>
+                <Icon name="copy" />
+                {c.copyAsNew}
+              </QuietButton>
+            ) : null}
+            {head && !approved && viewing === null && mayApprove(role) ? (
+              <Approve
+                t={t}
+                records={records}
+                head={head}
+                dirty={dirty}
+                title={working.title}
+                done={(h, n) => {
+                  setHead(h);
+                  setNames((all) => ({ ...all, ...n }));
+                  setVersions(null);
+                  setMessage(null);
+                }}
+                unsavedFirst={() => setMessage({ text: c.approveUnsaved })}
+              />
+            ) : null}
+          </>
+        }
+      />
+
+      {failure ? (
+        <FailureBanner
+          t={t}
+          lang={lang}
+          failure={failure}
+          nameOf={nameOf}
+          takeTheirs={takeTheirs}
+          saveOnTop={(v) => void save(v)}
+          busy={busy !== null}
+        />
+      ) : null}
+      {message ? (
+        <p className="banner note m-0 calc-message" role="status">
+          {message.text}
+          {message.undo && undo.steps.length > 0 ? (
+            <>
+              {" "}
+              <button type="button" className={LINK} onClick={back}>
+                {c.undo}
+              </button>
+            </>
+          ) : null}
+        </p>
+      ) : null}
+      {viewing !== null ? (
+        <p className="banner note m-0" role="status">
+          {fill(c.showing, { version: viewing })}{" "}
+          <button type="button" className={LINK} onClick={() => showVersion(null)}>
+            {c.showNewest}
+          </button>
+        </p>
+      ) : approved && head ? (
+        <p className="banner note m-0 calc-approved" role="note">
+          {fill(c.approved, {
+            when: formatDateTime(lang, head.approvedAt ?? head.updatedAt),
+            name: nameOf(head.approvedBy),
+            role: roleName(head.approvedRole),
+            note: head.approvedNote ?? "",
+          })}{" "}
+          {c.approvedReadOnly}
+        </p>
+      ) : !mayWrite(role) ? (
+        <p className="banner note m-0" role="note">
+          {c.readOnly}
+        </p>
+      ) : null}
+
+      {historyOpen && id ? (
+        <History t={t} lang={lang} versions={versions} current={viewing ?? head?.version ?? null} show={showVersion} />
+      ) : null}
+
+      <Panel className="grid gap-4 p-5 @min-[760px]/work:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+        <label className="grid gap-1.5">
+          <span className={FIELD_LABEL}>{c.titleLabel}</span>
+          <input
+            type="text"
+            className={FIELD}
+            maxLength={200}
+            disabled={!editable}
+            value={working.title}
+            onChange={(e) => step((w) => ({ ...w, title: plain(e.target.value, 200) }), "title")}
+          />
+        </label>
+        <label className="grid gap-1.5">
+          <span className={FIELD_LABEL}>{c.projectLabel}</span>
+          <select
+            className={SELECT}
+            disabled={!editable}
+            value={working.project ?? ""}
+            onChange={(e) => step((w) => ({ ...w, project: e.target.value === "" ? null : e.target.value }))}
+          >
+            <option value="">{c.noProject}</option>
+            {projectOptions.map((p) => (
+              <option key={p.number} value={p.number}>
+                {p.name ? `${p.number} ${p.name}` : p.number}
+              </option>
+            ))}
+          </select>
+        </label>
+      </Panel>
+
+      <Pricing t={t} lang={lang} calc={calc} figures={figures} editable={editable} change={change} />
+
+      <KpiStrip label={c.figures} className="mb-0">
+        <Key label={c.cost} value={money(lang, figures.cost)} note={null} />
+        <Key
+          label={c.price}
+          value={figures.price.known ? money(lang, figures.price.value) : null}
+          note={
+            figures.price.known
+              ? figures.rounding.known && !figures.rounding.value.isZero()
+                ? fill(c.rounding, { amount: amount(lang, figures.rounding.value) })
+                : null
+              : why(t, figures.price)
+          }
+        />
+        <Key label={c.margin} value={figures.margin.known ? money(lang, figures.margin.value) : null} note={why(t, figures.margin)} />
+        <Key
+          label={c.ratio}
+          value={figures.ratio.known ? formatPercent(lang, figures.ratio.value.toDecimalPlaces(4).toFixed(), 1) : null}
+          note={
+            figures.ratio.known
+              ? figures.markup.known
+                ? fill(c.markup, { factor: formatAmount(lang, figures.markup.value.toDecimalPlaces(3).toFixed(), 3) })
+                : null
+              : why(t, figures.ratio)
+          }
+        />
+      </KpiStrip>
+
+      {calc.groups.map((group, g) => {
+        const gf = figures.groups[g];
+        return (
+          <Group
+            key={group.id}
+            t={t}
+            lang={lang}
+            calc={calc}
+            index={g}
+            figures={gf}
+            editable={editable}
+            change={change}
+            known={known}
+            removed={(name) => setMessage({ text: fill(c.removed, { name }), undo: true })}
+          />
+        );
+      })}
+      {editable ? (
+        <div>
+          <QuietButton onClick={() => change((x) => addGroup(x, nextGroupName(x, c.groupDefault)))}>
+            <Icon name="plus" />
+            {c.addGroup}
+          </QuietButton>
+        </div>
+      ) : null}
+
+      <Budget t={t} lang={lang} calc={calc} figures={figures} editable={editable} change={change} />
+      {editable ? (
+        <datalist id={ITEMS_LIST}>
+          {[...known.values()].map((k) => (
+            <option key={itemKey(k.text)} value={k.text} />
+          ))}
+        </datalist>
+      ) : null}
+
+      {editable && dirty ? (
+        <form
+          className="save-bar liquid sticky bottom-3 z-10 flex flex-wrap items-center gap-3 rounded-xl border px-4 py-3"
+          onSubmit={(e: FormEvent) => {
+            e.preventDefault();
+            void save();
+          }}
+        >
+          <span className="font-medium text-[13px] text-ink-2">{c.unsaved}</span>
+          <button type="button" className={cn(LINK, "text-[13px]")} onClick={discard}>
+            {c.discard}
+          </button>
+          <input
+            type="text"
+            className={cn(FIELD, NARROW, "min-w-[200px] flex-1")}
+            aria-label={c.saveNote}
+            placeholder={c.saveNote}
+            maxLength={500}
+            value={note}
+            onChange={(e) => setNote(plain(e.target.value, 500))}
+          />
+          <Button type="submit" size="sm" disabled={busy !== null} aria-keyshortcuts={MAC ? "Meta+S" : "Control+S"}>
+            {busy === "save" ? c.saving : c.save}
+          </Button>
+        </form>
+      ) : null}
+    </div>
+  );
+}
+
+/** A row's own action (move, remove): a quiet icon, so a table of lines reads as its figures, not as its buttons. */
+function RowButton({ className, ...props }: ComponentProps<typeof Button>) {
+  return (
+    <Button
+      type="button"
+      variant="ghost"
+      size="icon-sm"
+      className={cn("text-ink-3 hover:text-ink disabled:opacity-30", className)}
+      {...props}
+    />
+  );
+}
+
+// ── Pieces ──────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+function Pricing({
+  t,
+  lang,
+  calc,
+  figures,
+  editable,
+  change,
+}: {
+  t: DesktopUi;
+  lang: Lang;
+  calc: Calculation;
+  figures: CalculationFigures;
+  editable: boolean;
+  change: (fn: (c: Calculation) => Calculation, key?: string | null) => void;
+}) {
+  const c = t.calculation;
+  const p = calc.pricing;
+  const field: Field = p.rule === "markup" ? "factor" : p.rule === "margin" ? "margin" : "amount";
+  const value = p.rule === "markup" ? p.factor : p.rule === "margin" ? p.percent : p.amount;
+  return (
+    <Panel aria-labelledby="calc-pricing">
+      <PanelHead id="calc-pricing" title={c.pricing} description={c.pricingNote} />
+      <div className="grid gap-4 px-5 pt-1 pb-5 @min-[760px]/work:grid-cols-3">
+        <label className="grid gap-1.5">
+          <span className={FIELD_LABEL}>{c.rule}</span>
+          <select
+            className={SELECT}
+            disabled={!editable}
+            value={p.rule}
+            onChange={(e) => change((x) => switchRule(x, e.target.value as typeof p.rule, figures))}
+          >
+            {(["margin", "markup", "fixed"] as const).map((r) => (
+              <option key={r} value={r}>
+                {c.rules[r]}
+              </option>
+            ))}
+          </select>
+        </label>
+        <div className="grid gap-1.5">
+          <span className={FIELD_LABEL} aria-hidden="true">
+            {c.ruleValue[p.rule]}
+          </span>
+          <NumberField
+            t={t}
+            lang={lang}
+            field={field}
+            value={value}
+            label={c.ruleValue[p.rule]}
+            disabled={!editable}
+            className="h-9 text-[14px]"
+            onValue={(v) =>
+              change(
+                (x) =>
+                  x.pricing.rule === "markup"
+                    ? { ...x, pricing: { ...x.pricing, factor: v } }
+                    : x.pricing.rule === "margin"
+                      ? { ...x, pricing: { ...x.pricing, percent: v } }
+                      : { ...x, pricing: { ...x.pricing, amount: v } },
+                "pricing",
+              )
+            }
+          />
+        </div>
+        <label className="grid gap-1.5">
+          <span className={FIELD_LABEL}>{c.roundTo}</span>
+          <select
+            className={SELECT}
+            disabled={!editable}
+            value={p.roundTo}
+            onChange={(e) => change((x) => ({ ...x, pricing: { ...x.pricing, roundTo: e.target.value as RoundingStep } }))}
+          >
+            {ROUNDING_STEPS.map((s) => (
+              <option key={s} value={s}>
+                {c.steps[s]}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+    </Panel>
+  );
+}
+
+function Group({
+  t,
+  lang,
+  calc,
+  index,
+  figures,
+  editable,
+  change,
+  known,
+  removed,
+}: {
+  t: DesktopUi;
+  lang: Lang;
+  calc: Calculation;
+  index: number;
+  figures: CalculationFigures["groups"][number] | undefined;
+  editable: boolean;
+  change: (fn: (c: Calculation) => Calculation, key?: string | null) => void;
+  known: ReadonlyMap<string, KnownItem>;
+  removed: (name: string) => void;
+}) {
+  const c = t.calculation;
+  const group = calc.groups[index];
+  // A line added from the keyboard (Enter on the last line) takes the focus, at its description.
+  const body = useRef<HTMLTableSectionElement>(null);
+  const focusLine = useRef<string | null>(null);
+  useEffect(() => {
+    if (!focusLine.current) return;
+    body.current?.querySelector<HTMLInputElement>(`tr[data-line="${focusLine.current}"] input`)?.focus();
+    focusLine.current = null;
+  });
+  if (!group) return null;
+  const addItem = (fromKeyboard: boolean) => {
+    const line = nextItem(calc, group.id);
+    if (fromKeyboard) focusLine.current = line.id;
+    change((x) => addLine(x, group.id, line));
+  };
+  /** Enter goes down a column as in a spreadsheet, Shift+Enter up; Enter on the last line starts a new one, as the one
+   * above it. In a field's own list (a select open, a suggestion chosen) the key is the field's. */
+  const onKey = (e: ReactKeyboardEvent<HTMLTableSectionElement>) => {
+    if (e.key !== "Enter" || e.altKey || e.metaKey || e.ctrlKey || !editable) return;
+    const target = e.target as HTMLElement;
+    const cell = target.closest("td");
+    const row = cell?.parentElement as HTMLTableRowElement | null;
+    if (!cell || !row || !(target instanceof HTMLInputElement || target instanceof HTMLSelectElement)) return;
+    e.preventDefault();
+    const rows = body.current?.rows;
+    const to = rows?.[row.sectionRowIndex + (e.shiftKey ? -1 : 1)];
+    if (to) {
+      const field = to.cells[cell.cellIndex]?.querySelector<HTMLElement>("input, select") ?? to.querySelector<HTMLElement>("input");
+      field?.focus();
+      if (field instanceof HTMLInputElement) field.select();
+    } else if (!e.shiftKey) {
+      addItem(true);
+    }
+  };
+  const headingId = `calc-group-${group.id}`;
+  const name = group.name.trim() || fill(c.groupDefault, { letter: String(index + 1) });
+  const budgetSelect = (line: CalculationLine, n: number) => (
+    <select
+      className={cn(SELECT, NARROW, "min-w-[150px]")}
+      aria-label={`${c.budgetLine}, ${fill(c.lineActions, { n, group: name })}`}
+      disabled={!editable}
+      value={line.budgetLine !== null && calc.budgetLines.some((b) => b.number === line.budgetLine) ? line.budgetLine : ""}
+      onChange={(e) => change((x) => updateLine(x, group.id, line.id, { budgetLine: e.target.value === "" ? null : e.target.value }))}
+    >
+      <option value="">{c.noBudgetLine}</option>
+      {calc.budgetLines.map((b) => (
+        <option key={b.number} value={b.number}>
+          {`${b.number} ${b.name}`}
+        </option>
+      ))}
+    </select>
+  );
+  return (
+    <Panel aria-labelledby={headingId} className="calc-group">
+      <div className="flex flex-wrap items-end gap-3 px-5 pt-4 pb-3">
+        <h2 id={headingId} className="sr-only">
+          {fill(c.groupActions, { name })}
+        </h2>
+        <div className="grid min-w-[180px] flex-1 gap-1.5">
+          <span className={FIELD_LABEL} aria-hidden="true">
+            {c.groupName}
+          </span>
+          <TextField
+            value={group.name}
+            label={c.groupName}
+            max={CALCULATION_TEXT}
+            disabled={!editable}
+            className="h-9 font-semibold text-[15px]"
+            onValue={(v) => change((x) => updateGroup(x, group.id, { name: v }), `group-name:${group.id}`)}
+          />
+        </div>
+        <div className="grid w-[96px] gap-1.5">
+          <span className={FIELD_LABEL} aria-hidden="true">
+            {c.units}
+          </span>
+          <NumberField
+            t={t}
+            lang={lang}
+            field="count"
+            value={group.count}
+            label={`${c.units}, ${name}`}
+            disabled={!editable}
+            className="h-9"
+            onValue={(v) => change((x) => updateGroup(x, group.id, { count: v }), `group-count:${group.id}`)}
+          />
+        </div>
+        <p className="m-0 min-w-[200px] flex-[2] pb-2 text-[13px] text-ink-2 tabular-nums">
+          {figures?.unitPrice.known
+            ? fill(c.groupTotal, {
+                count: formatAmount(lang, group.count),
+                price: amount(lang, figures.unitPrice.value),
+                total: figures.price.known ? amount(lang, figures.price.value) : "–",
+              })
+            : null}
+          {figures ? (
+            <span className="block text-ink-3">
+              {fill(c.perUnit, {
+                cost: amount(lang, figures.unitCost),
+                price: figures.unitPrice.known ? amount(lang, figures.unitPrice.value) : "–",
+              })}
+            </span>
+          ) : null}
+        </p>
+        {editable ? (
+          <div className="flex items-center gap-1 pb-0.5">
+            <QuietButton
+              size="icon-sm"
+              aria-label={`${c.moveUp}: ${name}`}
+              disabled={index === 0}
+              onClick={() => change((x) => moveGroup(x, group.id, -1))}
+            >
+              <Icon name="up" />
+            </QuietButton>
+            <QuietButton
+              size="icon-sm"
+              aria-label={`${c.moveDown}: ${name}`}
+              disabled={index === calc.groups.length - 1}
+              onClick={() => change((x) => moveGroup(x, group.id, 1))}
+            >
+              <Icon name="down" />
+            </QuietButton>
+            <QuietButton
+              aria-label={`${c.copyGroup}: ${name}`}
+              onClick={() => change((x) => copyGroup(x, group.id, plain(fill(c.copyOf, { name }), CALCULATION_TEXT)))}
+            >
+              <Icon name="copy" />
+              {c.copyGroup}
+            </QuietButton>
+            {/* Removed at once, said, with Undo beside it: no question first. */}
+            <QuietButton
+              aria-label={`${c.removeGroup}: ${name}`}
+              onClick={() => {
+                change((x) => removeGroup(x, group.id));
+                removed(name);
+              }}
+            >
+              <Icon name="remove" />
+              {c.removeGroup}
+            </QuietButton>
+          </div>
+        ) : null}
+      </div>
+      <div className="overflow-x-auto px-3 pb-3">
+        <table className="w-full min-w-[760px] table-fixed border-collapse text-[13.5px]">
+          <thead>
+            <tr>
+              <th className={HEAD}>{c.lineText}</th>
+              <th className={cn(HEAD, "w-[10%] text-right")}>{c.quantity}</th>
+              <th className={cn(HEAD, "w-[8%]")}>{c.unit}</th>
+              <th className={cn(HEAD, "w-[11%] text-right")}>{c.unitCost}</th>
+              <th className={cn(HEAD, "w-[19%]")}>{c.budgetLine}</th>
+              <th className={cn(HEAD, "w-[10%] text-right")}>{c.lineCost}</th>
+              {editable ? (
+                <th className={cn(HEAD, "w-[100px]")}>
+                  <span className="sr-only">{c.actions}</span>
+                </th>
+              ) : null}
+            </tr>
+          </thead>
+          <tbody ref={body} onKeyDown={onKey}>
+            {group.lines.map((line, i) => {
+              const n = i + 1;
+              const label = (what: string) => `${what}, ${fill(c.lineActions, { n, group: name })}`;
+              const cost = figures?.lines[i];
+              return (
+                <tr key={line.id} data-line={line.id} className="border-border border-t">
+                  <td className={CELL}>
+                    <TextField
+                      value={line.text}
+                      label={label(c.lineText)}
+                      max={CALCULATION_TEXT}
+                      disabled={!editable}
+                      list={line.kind === "item" ? ITEMS_LIST : undefined}
+                      onValue={(v) => change((x) => updateLine(x, group.id, line.id, describeLine(x, line, v, known)), `text:${line.id}`)}
+                    />
+                  </td>
+                  {line.kind === "item" ? (
+                    <>
+                      <td className={CELL}>
+                        <NumberField
+                          t={t}
+                          lang={lang}
+                          field="quantity"
+                          value={line.quantity}
+                          label={label(c.quantity)}
+                          disabled={!editable}
+                          onValue={(v) => change((x) => updateLine(x, group.id, line.id, { quantity: v }), `quantity:${line.id}`)}
+                        />
+                      </td>
+                      <td className={CELL}>
+                        <TextField
+                          value={line.unit}
+                          label={label(c.unit)}
+                          max={CALCULATION_UNIT}
+                          disabled={!editable}
+                          onValue={(v) => change((x) => updateLine(x, group.id, line.id, { unit: v }), `unit:${line.id}`)}
+                        />
+                      </td>
+                      <td className={CELL}>
+                        <NumberField
+                          t={t}
+                          lang={lang}
+                          field="unitCost"
+                          value={line.unitCost}
+                          label={label(c.unitCost)}
+                          disabled={!editable}
+                          onValue={(v) => change((x) => updateLine(x, group.id, line.id, { unitCost: v }), `unitCost:${line.id}`)}
+                        />
+                      </td>
+                    </>
+                  ) : (
+                    <>
+                      <td className={CELL}>
+                        <NumberField
+                          t={t}
+                          lang={lang}
+                          field="percent"
+                          value={line.percent}
+                          label={label(c.percent)}
+                          disabled={!editable}
+                          onValue={(v) => change((x) => updateLine(x, group.id, line.id, { percent: v }), `percent:${line.id}`)}
+                        />
+                      </td>
+                      <td className={cn(CELL, "pt-3 text-[12.5px] text-ink-3")} colSpan={2}>
+                        {c.percentOf}
+                      </td>
+                    </>
+                  )}
+                  <td className={CELL}>{budgetSelect(line, n)}</td>
+                  <td className={cn(CELL, "pt-3 text-right tabular-nums")}>{cost ? amount(lang, cost) : "–"}</td>
+                  {editable ? (
+                    <td className={cn(CELL, "whitespace-nowrap")}>
+                      <RowButton
+                        aria-label={label(c.moveUp)}
+                        disabled={i === 0}
+                        onClick={() => change((x) => moveLine(x, group.id, line.id, -1))}
+                      >
+                        <Icon name="up" />
+                      </RowButton>
+                      <RowButton
+                        aria-label={label(c.moveDown)}
+                        disabled={i === group.lines.length - 1}
+                        onClick={() => change((x) => moveLine(x, group.id, line.id, 1))}
+                      >
+                        <Icon name="down" />
+                      </RowButton>
+                      <RowButton aria-label={label(c.removeLine)} onClick={() => change((x) => removeLine(x, group.id, line.id))}>
+                        <Icon name="remove" />
+                      </RowButton>
+                    </td>
+                  ) : null}
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+      {editable ? (
+        <div className="flex flex-wrap items-center gap-2 border-border border-t px-5 py-3">
+          <QuietButton onClick={() => addItem(false)}>
+            <Icon name="plus" />
+            {c.addLine}
+          </QuietButton>
+          <QuietButton
+            onClick={() =>
+              change((x) => addLine(x, group.id, { ...newPercent(x.budgetLines), budgetLine: nextItem(x, group.id).budgetLine }))
+            }
+          >
+            <Icon name="plus" />
+            {c.addPercent}
+          </QuietButton>
+          <span className="ml-auto text-[12.5px] text-ink-3">{c.enterHint}</span>
+        </div>
+      ) : null}
+    </Panel>
+  );
+}
+
+function Budget({
+  t,
+  lang,
+  calc,
+  figures,
+  editable,
+  change,
+}: {
+  t: DesktopUi;
+  lang: Lang;
+  calc: Calculation;
+  figures: CalculationFigures;
+  editable: boolean;
+  change: (fn: (c: Calculation) => Calculation, key?: string | null) => void;
+}) {
+  const c = t.calculation;
+  const [number, setNumber] = useState("");
+  const [name, setName] = useState("");
+  const [problem, setProblem] = useState<string | null>(null);
+  const add = (e: FormEvent) => {
+    e.preventDefault();
+    const n = budgetNumber(number);
+    if (n === null) {
+      setProblem(c.budgetNumberBad);
+      return;
+    }
+    if (calc.budgetLines.some((b) => b.number === n)) {
+      setProblem(fill(c.budgetNumberTaken, { number: n }));
+      return;
+    }
+    const line: BudgetLine = { number: n, name: plain(name, CALCULATION_TEXT).trim() };
+    change((x) => setBudgetLines(x, [...x.budgetLines, line]));
+    setNumber("");
+    setName("");
+    setProblem(null);
+  };
+  const off = !figures.undistributed.isZero();
+  return (
+    <Panel aria-labelledby="calc-budget">
+      <PanelHead id="calc-budget" title={c.budget} description={c.budgetNote} />
+      <div className="overflow-x-auto px-3 pb-2">
+        <table className="w-full min-w-[560px] border-collapse text-[13.5px]">
+          <thead>
+            <tr>
+              <th className={cn(HEAD, "w-[12%]")}>{c.budgetNumber}</th>
+              <th className={HEAD}>{c.budgetName}</th>
+              <th className={cn(HEAD, "text-right")}>{c.budgetCost}</th>
+              <th className={cn(HEAD, "text-right")}>{c.budgetPrice}</th>
+              {editable ? <th className={HEAD} /> : null}
+            </tr>
+          </thead>
+          <tbody>
+            {calc.budgetLines.map((b, i) => {
+              const f = figures.budget[i];
+              return (
+                <tr key={b.number} className="border-border border-t">
+                  <td className={cn(CELL, "pt-3 tabular-nums")}>{b.number}</td>
+                  <td className={CELL}>
+                    <TextField
+                      value={b.name}
+                      label={`${c.budgetName}, ${b.number}`}
+                      max={CALCULATION_TEXT}
+                      disabled={!editable}
+                      onValue={(v) =>
+                        change(
+                          (x) =>
+                            setBudgetLines(
+                              x,
+                              x.budgetLines.map((y) => (y.number === b.number ? { ...y, name: v } : y)),
+                            ),
+                          `budget-name:${b.number}`,
+                        )
+                      }
+                    />
+                  </td>
+                  <td className={cn(CELL, "pt-3 text-right tabular-nums")}>{f ? amount(lang, f.cost) : "–"}</td>
+                  <td className={cn(CELL, "pt-3 text-right tabular-nums")}>{f?.price.known ? amount(lang, f.price.value) : "–"}</td>
+                  {editable ? (
+                    <td className={cn(CELL, "w-0")}>
+                      <RowButton
+                        aria-label={fill(c.removeBudgetLine, { number: b.number })}
+                        onClick={() =>
+                          change((x) =>
+                            setBudgetLines(
+                              x,
+                              x.budgetLines.filter((y) => y.number !== b.number),
+                            ),
+                          )
+                        }
+                      >
+                        <Icon name="remove" />
+                      </RowButton>
+                    </td>
+                  ) : null}
+                </tr>
+              );
+            })}
+            <tr className={cn("border-border border-t", off && "text-bad")}>
+              <td className={cn(CELL, "pt-3")} colSpan={2}>
+                {c.undistributed}
+              </td>
+              <td className={cn(CELL, "pt-3 text-right tabular-nums")}>{amount(lang, figures.undistributed)}</td>
+              <td className={CELL} colSpan={editable ? 2 : 1} />
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <p className={cn("m-0 px-5 pb-3 text-[13px]", off ? "text-bad" : "text-ink-3")} role="status">
+        {off ? fill(c.undistributedNote, { amount: amount(lang, figures.undistributed) }) : c.distributed}
+      </p>
+      {editable ? (
+        <form className="flex flex-wrap items-start gap-2 border-border border-t px-5 py-3" onSubmit={add}>
+          <input
+            type="text"
+            className={cn(FIELD, NARROW, "w-[90px]")}
+            aria-label={c.budgetNumber}
+            placeholder={c.budgetNumber}
+            maxLength={12}
+            value={number}
+            aria-invalid={problem ? true : undefined}
+            onChange={(e) => setNumber(e.target.value)}
+          />
+          <input
+            type="text"
+            className={cn(FIELD, NARROW, "min-w-[180px] flex-1")}
+            aria-label={c.budgetName}
+            placeholder={c.budgetName}
+            maxLength={CALCULATION_TEXT}
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+          />
+          <QuietButton type="submit">
+            <Icon name="plus" />
+            {c.addBudgetLine}
+          </QuietButton>
+          {problem ? (
+            <p className="m-0 basis-full text-[12.5px] text-bad" role="alert">
+              {problem}
+            </p>
+          ) : null}
+        </form>
+      ) : null}
+    </Panel>
+  );
+}
+
+function History({
+  t,
+  lang,
+  versions,
+  current,
+  show,
+}: {
+  t: DesktopUi;
+  lang: Lang;
+  versions: readonly VersionInfo[] | null;
+  current: number | null;
+  show: (version: number | null) => void;
+}) {
+  const c = t.calculation;
+  const newest = versions?.[0]?.version ?? null;
+  return (
+    <Panel aria-labelledby="calc-history">
+      <PanelHead id="calc-history" title={c.history} />
+      {versions === null ? (
+        <Reading className="px-5 pb-4">{c.reading}</Reading>
+      ) : (
+        <ol className="m-0 grid list-none gap-0 px-5 pb-3">
+          {versions.map((v) => (
+            <li key={v.version} className="flex flex-wrap items-baseline gap-x-3 gap-y-1 border-border border-t py-2 text-[13.5px]">
+              <span className="font-medium">{fill(c.historyItem, { version: v.version })}</span>
+              <span className="text-ink-3">{fill(c.historyBy, { when: formatDateTime(lang, v.at), name: v.byName })}</span>
+              {v.note ? <span className="text-ink-2">“{v.note}”</span> : null}
+              {v.version === current ? null : (
+                <button type="button" className={cn(LINK, "ml-auto")} onClick={() => show(v.version === newest ? null : v.version)}>
+                  {c.show}
+                </button>
+              )}
+            </li>
+          ))}
+        </ol>
+      )}
+    </Panel>
+  );
+}
+
+function Approve({
+  t,
+  records,
+  head,
+  dirty,
+  title,
+  done,
+  unsavedFirst,
+}: {
+  t: DesktopUi;
+  records: Records;
+  head: RecordHead;
+  dirty: boolean;
+  title: string;
+  done: (head: RecordHead, names: Names) => void;
+  unsavedFirst: () => void;
+}) {
+  const c = t.calculation;
+  const [open, setOpen] = useState(false);
+  const [note, setNote] = useState("");
+  const [problem, setProblem] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const noteId = useId();
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (note.trim() === "") {
+      setProblem(c.approveNeedsNote);
+      return;
+    }
+    setBusy(true);
+    const got = await records.approve(KIND, head.id, head.version, note.trim());
+    setBusy(false);
+    if (!got.ok) {
+      setProblem(failureText(t, got.failure));
+      return;
+    }
+    setOpen(false);
+    setNote("");
+    done(got.value.record, got.value.names);
+  };
+  return (
+    <>
+      <Button
+        type="button"
+        size="sm"
+        onClick={() => {
+          if (dirty) {
+            unsavedFirst();
+            return;
+          }
+          setProblem(null);
+          setOpen(true);
+        }}
+      >
+        <Icon name="check" />
+        {c.approve}
+      </Button>
+      <AlertDialog open={open} onOpenChange={setOpen}>
+        <AlertDialogContent className="approve-dialog sm:max-w-md">
+          <form onSubmit={(e) => void submit(e)} className="grid gap-4">
+            <AlertDialogHeader>
+              <AlertDialogTitle className="text-[17px] text-ink">
+                {fill(c.approveTitle, { title: title.trim() || c.newTitle })}
+              </AlertDialogTitle>
+              <AlertDialogDescription className="text-[13.5px] text-ink-2">
+                {fill(c.approveBody, { version: head.version })}
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <label className="grid gap-1.5" htmlFor={noteId}>
+              <span className={FIELD_LABEL}>{c.approveNote}</span>
+              <textarea
+                id={noteId}
+                className={cn(FIELD, "h-auto min-h-[84px] py-2")}
+                maxLength={500}
+                value={note}
+                aria-invalid={problem ? true : undefined}
+                onChange={(e) => setNote(noteOf(e.target.value))}
+              />
+            </label>
+            {problem ? (
+              <p className="m-0 text-[13px] text-bad" role="alert">
+                {problem}
+              </p>
+            ) : null}
+            <AlertDialogFooter>
+              <Button
+                type="button"
+                variant="outline"
+                className="border-input bg-surface-2 text-ink hover:bg-hover"
+                onClick={() => setOpen(false)}
+              >
+                {c.cancel}
+              </Button>
+              <Button type="submit" disabled={busy}>
+                {busy ? c.approving : c.approve}
+              </Button>
+            </AlertDialogFooter>
+          </form>
+        </AlertDialogContent>
+      </AlertDialog>
+    </>
+  );
+}
+
+function FailureBanner({
+  t,
+  lang,
+  failure,
+  nameOf,
+  takeTheirs,
+  saveOnTop,
+  busy,
+}: {
+  t: DesktopUi;
+  lang: Lang;
+  failure: RecordsFailure;
+  nameOf: (person: string | null) => string;
+  takeTheirs: () => void;
+  saveOnTop: (version: number) => void;
+  busy: boolean;
+}) {
+  const c = t.calculation;
+  if (failure.code === "conflict") {
+    const theirs = failure.head;
+    return (
+      <div className="banner warning m-0 calc-conflict" role="alert">
+        <p className="m-0">
+          {fill(c.conflict, {
+            name: failure.names[theirs.updatedBy] ?? nameOf(theirs.updatedBy),
+            version: theirs.version,
+            when: formatDateTime(lang, theirs.updatedAt),
+          })}
+        </p>
+        <p className="m-0 mt-2 flex flex-wrap gap-3">
+          <button type="button" className={LINK} onClick={takeTheirs}>
+            {c.takeTheirs}
+          </button>
+          <button type="button" className={LINK} disabled={busy} onClick={() => saveOnTop(theirs.version)}>
+            {c.saveOnTop}
+          </button>
+        </p>
+      </div>
+    );
+  }
+  return (
+    <div className="banner critical m-0" role="alert">
+      {failureText(t, failure)}
+      {failure.code === "approved" ? (
+        <>
+          {" "}
+          <button type="button" className={LINK} onClick={takeTheirs}>
+            {c.takeTheirs}
+          </button>
+        </>
+      ) : null}
+    </div>
+  );
+}
+
+/** What a failure says to the person. */
+export function failureText(t: DesktopUi, failure: RecordsFailure): string {
+  const c = t.calculation;
+  if (failure.code === "bad-record") {
+    const fields = failure.problems
+      .slice(0, 5)
+      .map((p) => `${p.path} (${c.fieldProblem[p.problem as keyof DesktopUi["calculation"]["fieldProblem"]] ?? p.problem})`)
+      .join(", ");
+    return fill(c.failure["bad-record"], { fields });
+  }
+  return c.failure[failure.code];
+}
+
+/** An approval's reason as the portal takes it: a line break kept, any other control character a space. */
+// biome-ignore lint/suspicious/noControlCharactersInRegex: control characters are what is taken out
+const noteOf = (text: string): string => text.replace(/[\u0000-\u0009\u000b-\u001f\u007f-\u009f]/g, " ").slice(0, 500);

@@ -39,6 +39,15 @@ const PATHS = {
   sortDown: "m7 10 5 5 5-5",
   sortBoth: "m8 10 4-4 4 4M8 14l4 4 4-4",
   check: "m5 12.5 4.5 4.5L19 7.5",
+  // The sales calculation (module 1): a calculator for the place, and the editor's own actions.
+  calculation:
+    "M6.5 3.5h11a1 1 0 0 1 1 1v15a1 1 0 0 1-1 1h-11a1 1 0 0 1-1-1v-15a1 1 0 0 1 1-1Zm2 3.5h7v3h-7Zm0 6.5h.01m3.5 0h.01m3.5 0h.01M8.5 17h.01m3.5 0h.01m3.5 0h.01",
+  plus: "M12 5v14M5 12h14",
+  remove: "M4.5 7h15M9.5 7V4.5h5V7m-8 0 1 13h9l1-13",
+  up: "m6 14.5 6-6 6 6",
+  down: "m6 9.5 6 6 6-6",
+  copy: "M8.5 8.5h11v11h-11Zm-4 7v-11h11",
+  undo: "M9 14.5 4.5 10 9 5.5M4.5 10H15a5 5 0 0 1 0 10h-3",
   settings:
     "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6Zm7.4-3a7.5 7.5 0 0 0-.1-1.2l2-1.6-2-3.4-2.4.9a7.4 7.4 0 0 0-2-1.2L14.5 3h-5l-.4 2.5a7.4 7.4 0 0 0-2 1.2l-2.4-.9-2 3.4 2 1.6a7.6 7.6 0 0 0 0 2.4l-2 1.6 2 3.4 2.4-.9a7.4 7.4 0 0 0 2 1.2l.4 2.5h5l.4-2.5a7.4 7.4 0 0 0 2-1.2l2.4.9 2-3.4-2-1.6c.1-.4.1-.8.1-1.2Z",
 } as const;

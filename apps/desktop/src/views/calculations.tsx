@@ -1,0 +1,225 @@
+import { type DesktopUi, fill, formatDateTime, type Lang } from "@omnie/localization";
+import { useCallback, useEffect, useState } from "react";
+import { EMPTY, LINK, PAGE_BODY, PageHead } from "../components/page.tsx";
+import { Panel, Reading } from "../components/panel.tsx";
+import { Button } from "../components/ui/button.tsx";
+import { Icon } from "../icons.tsx";
+import { calculationOf, newCalculation, newId } from "../lib/calculation.ts";
+import { mayWrite, type Names, type RecordHead, type Records, type RecordsFailure, recordsHere } from "../lib/records.ts";
+import { cn } from "../lib/utils.ts";
+import { CalculationEditor, failureText, KIND, keptDrafts, type Opened, type Working } from "./calculation-editor.tsx";
+
+// Kalkulationer (module 1): the organization's sales calculations, newest first, and one opened to work on. Kept in the
+// organization's store on the portal (ADR-0010), or the demo's invented ones in the page's memory; the desktop app has
+// none yet and doesn't offer the place. What a role may do is the portal's to decide; the page offers only what it can.
+
+const HEAD =
+  "whitespace-normal bg-card px-3 py-2.5 text-left align-bottom font-medium text-[12.5px] text-ink-3 shadow-[inset_0_-1px_0_var(--line)]";
+const CELL = "px-3 py-3 align-top [overflow-wrap:anywhere]";
+
+/** The calculation open when the person went to another place: open again when they come back, as they left it. */
+let lastOpened: Opened | null = null;
+
+type List =
+  | { readonly state: "loading" }
+  | { readonly state: "failed"; readonly failure: RecordsFailure }
+  | { readonly state: "ready"; readonly records: readonly RecordHead[]; readonly names: Names };
+
+export function CalculationsView({
+  t,
+  lang,
+  orgId,
+  role,
+  projects,
+  waiting = false,
+}: {
+  t: DesktopUi;
+  lang: Lang;
+  /** The organization the page shows (the portal session's), whose records these are; null in the demo. */
+  orgId: string | null;
+  role: string | null;
+  projects: readonly { readonly number: string; readonly name: string }[];
+  /** Who is signed in isn't known yet: the records are asked for once it is. */
+  waiting?: boolean;
+}) {
+  const c = t.calculation;
+  const [records, setRecords] = useState<Records | null | undefined>(undefined);
+  const [list, setList] = useState<List>({ state: "loading" });
+  const [opened, setOpenedNow] = useState<{ readonly at: Opened; readonly n: number } | null>(() =>
+    lastOpened ? { at: lastOpened, n: 0 } : null,
+  );
+  const setOpened = (next: { readonly at: Opened; readonly n: number } | null) => {
+    lastOpened = next?.at ?? null;
+    setOpenedNow(next);
+  };
+
+  useEffect(() => {
+    if (waiting) return;
+    let alive = true;
+    void recordsHere(orgId).then((r) => {
+      if (alive) setRecords(r);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [orgId, waiting]);
+
+  const read = useCallback(async () => {
+    if (!records) return;
+    setList({ state: "loading" });
+    const got = await records.list(KIND);
+    setList(got.ok ? { state: "ready", records: got.value.records, names: got.value.names } : { state: "failed", failure: got.failure });
+  }, [records]);
+  useEffect(() => {
+    if (!opened) void read();
+  }, [read, opened]);
+
+  const open = (at: Opened) => setOpened({ at, n: (opened?.n ?? 0) + 1 });
+  const startNew = () => {
+    // A new one starts from the budget lines of the newest calculation, so a firm's lines are typed once.
+    const newest = list.state === "ready" ? list.records[0] : undefined;
+    const fresh = (budgetLines: Parameters<typeof newCalculation>[0]): Working => ({
+      calculation: newCalculation(budgetLines),
+      title: c.newTitle,
+      project: null,
+    });
+    if (!records || !newest) {
+      open({ kind: "new", key: newId(), working: fresh([]), copied: false });
+      return;
+    }
+    void records.get(KIND, newest.id).then((got) => {
+      const from = got.ok ? calculationOf(got.value.body) : null;
+      open({ kind: "new", key: newId(), working: fresh(from ? from.calculation.budgetLines : []), copied: false });
+    });
+  };
+
+  if (records === undefined) {
+    return (
+      <div className={PAGE_BODY}>
+        <PageHead title={c.title} />
+        <Reading>{c.reading}</Reading>
+      </div>
+    );
+  }
+  if (records === null) {
+    return (
+      <div className={PAGE_BODY}>
+        <PageHead title={c.title} />
+        <p className={EMPTY}>{c.unavailableHere}</p>
+      </div>
+    );
+  }
+  if (opened) {
+    return (
+      <div className={PAGE_BODY}>
+        <CalculationEditor
+          // A new opening starts the editor afresh: another record, or a copy, never one shown under the other's name.
+          key={opened.n}
+          t={t}
+          lang={lang}
+          records={records}
+          role={role}
+          projects={projects}
+          opened={opened.at}
+          close={() => setOpened(null)}
+          openNew={(working, copied) => open({ kind: "new", key: newId(), working, copied })}
+        />
+      </div>
+    );
+  }
+
+  const ready = list.state === "ready" ? list : null;
+  // Changes not saved yet, kept in this page: new calculations first, and the records they were made to marked.
+  const kept = keptDrafts();
+  const fresh = [...kept.values()].filter((d) => d.opened.kind === "new");
+  const drafts = ready ? ready.records.filter((r) => r.state === "draft").length : 0;
+  const projectName = (number: string | null) => {
+    if (number === null) return c.noProject;
+    const p = projects.find((x) => x.number === number);
+    return p ? `${p.number} ${p.name}` : number;
+  };
+  return (
+    <div className={PAGE_BODY}>
+      <PageHead
+        title={c.title}
+        summary={
+          ready && ready.records.length > 0
+            ? [
+                ready.records.length === 1 ? c.countOne : fill(c.count, { count: ready.records.length }),
+                ...(drafts > 0 ? [fill(c.drafts, { count: drafts })] : []),
+              ].join(" · ")
+            : null
+        }
+        actions={
+          mayWrite(role) ? (
+            <Button type="button" size="sm" onClick={startNew} disabled={list.state === "loading"}>
+              <Icon name="plus" />
+              {c.newEstimate}
+            </Button>
+          ) : null
+        }
+      />
+      {list.state === "loading" ? (
+        <Reading>{c.reading}</Reading>
+      ) : list.state === "failed" ? (
+        <p className="banner critical" role="alert">
+          {failureText(t, list.failure)}{" "}
+          <button type="button" className={LINK} onClick={() => void read()}>
+            {t.app.tryAgain}
+          </button>
+        </p>
+      ) : list.records.length === 0 && fresh.length === 0 ? (
+        <Panel>
+          <p className={EMPTY}>{mayWrite(role) ? c.noneWrite : c.none}</p>
+        </Panel>
+      ) : (
+        <Panel className="overflow-x-auto">
+          <table className="calculations w-full border-collapse text-[14px]">
+            <thead>
+              <tr>
+                <th className={HEAD}>{c.columns.title}</th>
+                <th className={HEAD}>{c.columns.project}</th>
+                <th className={HEAD}>{c.columns.state}</th>
+                <th className={cn(HEAD, "hidden @min-[700px]/work:table-cell")}>{c.columns.saved}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {fresh.map((d) => (
+                <tr key={d.opened.kind === "new" ? d.opened.key : ""} className="border-border border-t first:border-t-0">
+                  <td className={CELL}>
+                    <button type="button" className={cn(LINK, "text-left text-ink")} onClick={() => open(d.opened)}>
+                      {d.working.title.trim() || c.newTitle}
+                    </button>
+                  </td>
+                  <td className={cn(CELL, "text-ink-2")}>{projectName(d.working.project)}</td>
+                  <td className={cn(CELL, "whitespace-nowrap font-medium text-ink")}>{c.newDraft}</td>
+                  <td className={cn(CELL, "hidden @min-[700px]/work:table-cell")} />
+                </tr>
+              ))}
+              {list.records.map((r) => (
+                <tr key={r.id} className="border-border border-t first:border-t-0">
+                  <td className={CELL}>
+                    <button type="button" className={cn(LINK, "text-left text-ink")} onClick={() => open({ kind: "stored", id: r.id })}>
+                      {r.title}
+                    </button>
+                  </td>
+                  <td className={cn(CELL, "text-ink-2")}>{projectName(r.project)}</td>
+                  <td className={cn(CELL, "whitespace-nowrap", r.state === "approved" ? "text-good" : "text-ink-2")}>
+                    <span className="inline-flex items-center gap-1.5">
+                      {r.state === "approved" ? <Icon name="check" size={15} /> : null}
+                      {c.state[r.state]}
+                    </span>
+                    {kept.has(r.id) ? <span className="ml-2 font-medium text-ink">· {c.unsaved}</span> : null}
+                  </td>
+                  <td className={cn(CELL, "hidden text-ink-3 tabular-nums @min-[700px]/work:table-cell")}>
+                    {fill(c.savedBy, { when: formatDateTime(lang, r.updatedAt), name: list.names[r.updatedBy] ?? c.someone })}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </Panel>
+      )}
+    </div>
+  );
+}

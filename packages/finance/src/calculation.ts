@@ -330,6 +330,8 @@ export interface GroupFigures {
   readonly id: string;
   /** One unit's cost: its item lines and its percentages of them. */
   readonly unitCost: Dec;
+  /** Each line's cost for one unit, in the group's order (not kept: the page shows it beside the line). */
+  readonly lines: readonly Dec[];
   /** The unit cost × the count. */
   readonly cost: Dec;
   /** One unit's price, rounded to the rule's step. Unknown for a fixed price over a cost of 0 or less. */
@@ -405,6 +407,7 @@ export function calculate(c: Calculation): CalculationFigures {
     return {
       id: group.id,
       unitCost,
+      lines: costs,
       cost: unitCost.times(group.count),
       unitPrice,
       price: unitPrice.known ? known(unitPrice.value.times(group.count)) : unitPrice,
