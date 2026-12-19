@@ -175,11 +175,14 @@ export async function reloadMidReadChecks(h) {
   const goingFrom = new Map();
   // The lines the page's listener (web-checks.mjs `watch`, registered before these, so it has run for the same event) added
   // for a reloaded document's cut-short work: by their place in `problems`, with the document. Only a line it did add, for
-  // this very event, is claimed: an event it excused itself adds nothing, and so claims nothing.
+  // this very event, is claimed: an event it excused itself adds nothing, and so claims nothing. A failed request's line
+  // ends with where it happened (` [document …]`, web-checks.mjs), which is kept: the line is that text and that alone.
   const claimed = new Map();
   const claim = (text, doc) => {
     const at = problems.length - 1;
-    if (at >= problemsFrom && problems[at] === text && !claimed.has(at)) claimed.set(at, doc);
+    const line = problems[at];
+    const same = line === text || (text.startsWith("page request: ") && line?.startsWith(`${text} [`) && line.endsWith("]"));
+    if (at >= problemsFrom && same && !claimed.has(at)) claimed.set(at, doc);
   };
   const origin = new URL(page.url()).origin;
   // A new document starts with the main frame's navigation request: Back and Forward (lib/view-history.ts) push and replace
