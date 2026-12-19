@@ -1,5 +1,7 @@
 // `bun run portal:build`: puts the Worker's static files together in apps/portal/.assets (never committed):
-//   - the built web app, apps/desktop/dist-web (built first, `bun run --cwd apps/desktop build:web`, if it isn't there),
+//   - the built web app, apps/desktop/dist-web, built afresh every time (`bun run --cwd apps/desktop build:web`): a dist-web left
+//     from another branch or an older checkout is never what gets served, tested or deployed (a reused one once had portal:e2e
+//     test old pages). The build takes seconds once cargo's cache is warm,
 //   - the sign-in page under /_portal/: its two HTML files, its stylesheet, the logo, and its script, bundled from web/signin.ts
 //     (with @simplewebauthn/browser) into one file, so the page needs no inline script and loads only from 'self'.
 import { cpSync, existsSync, mkdirSync, rmSync } from "node:fs";
@@ -11,15 +13,16 @@ const root = join(portal, "..", "..");
 const dist = join(root, "apps", "desktop", "dist-web");
 const out = join(portal, ".assets");
 
-if (!existsSync(join(dist, "index.html"))) {
-  // The desktop app's own web build (it builds the WebAssembly first, which needs cargo on the PATH), not apps/web's.
-  const built = Bun.spawnSync(["bun", "run", "--cwd", "apps/desktop", "build:web"], {
-    cwd: root,
-    stdio: ["inherit", "inherit", "inherit"],
-    env: { ...process.env, PATH: `${join(homedir(), ".cargo", "bin")}:${process.env.PATH}` },
-  });
-  if (built.exitCode !== 0) throw new Error("the web build failed");
-}
+// The desktop app's own web build (it builds the WebAssembly first, which needs cargo on the PATH), not apps/web's. What was in
+// dist-web goes first, so a build that fails or writes nothing can't leave the old files to be copied.
+rmSync(dist, { recursive: true, force: true });
+const built = Bun.spawnSync(["bun", "run", "--cwd", "apps/desktop", "build:web"], {
+  cwd: root,
+  stdio: ["inherit", "inherit", "inherit"],
+  env: { ...process.env, PATH: `${join(homedir(), ".cargo", "bin")}:${process.env.PATH}` },
+});
+if (built.exitCode !== 0) throw new Error("the web build failed");
+if (!existsSync(join(dist, "index.html"))) throw new Error("the web build wrote no index.html");
 rmSync(out, { recursive: true, force: true });
 cpSync(dist, out, { recursive: true });
 mkdirSync(join(out, "_portal"), { recursive: true });

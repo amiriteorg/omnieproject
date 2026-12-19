@@ -64,7 +64,7 @@ page says as "Log ind igen for at fortsætte").
 Each deploy needs the owner's approval. From the repository root:
 
 ```sh
-rm -rf apps/desktop/dist-web && bun run portal:build                                          # a fresh web build and the sign-in page
+bun run portal:build                                                                          # a fresh web build and the sign-in page
 cd apps/portal
 bunx wrangler d1 migrations apply DB --remote --env production                                  # the production D1 (EU jurisdiction)
 bunx wrangler deploy --env production                                                           # app.omnie.dk
