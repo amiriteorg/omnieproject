@@ -49,3 +49,44 @@ fn the_bytes_read_back_with_the_sheets_the_page_named() {
     let list = read.read(0).unwrap();
     assert_eq!(list.cell(0, 0), Some(&Cell::text("Nr.")));
 }
+
+#[test]
+fn the_webviews_calculation_is_written_with_its_formulas_and_reads_back() {
+    // apps/desktop/src/lib/calculation-case.json, which the webview's tests build (calculation-file.test.ts): every
+    // formula one the writer takes, and each read back beside the figure Omnie cached for it.
+    let json = include_str!("../../../apps/desktop/src/lib/calculation-case.json");
+    let bytes = write_workbook_bytes(json).unwrap();
+    let view = omnie_files::view::view_from_bytes(bytes.clone(), "kalkulation.xlsx", bytes.len() as u64, None).unwrap();
+    let sheet = view.sheet.unwrap();
+    assert_eq!(view.sheets[0].name, "Kalkulation");
+    let n = |s: &str| Some(omnie_files::view::ViewCell::Number { n: s.into() });
+    let t = |s: &str| Some(omnie_files::view::ViewCell::Text(s.into()));
+    assert_eq!(sheet.rows[0][0], t("omnie-calculation:1"));
+    // Row 11 (from 1): Stålkonsol, 2 × 450.5 = 901 for one unit, × 12 = 10812.
+    assert_eq!(
+        sheet.rows[10][1..8],
+        [
+            t("Stålkonsol"),
+            n("2"),
+            t("stk"),
+            n("450.5"),
+            t("2"),
+            n("901"),
+            n("10812")
+        ]
+    );
+    let formula = |r: usize, c: usize| {
+        sheet
+            .formulas
+            .iter()
+            .find(|(fr, fc, _)| (*fr, *fc) == (r, c))
+            .map(|(_, _, f)| f.as_str())
+    };
+    assert_eq!(formula(10, 6), Some("C11*E11"));
+    assert_eq!(formula(12, 6), Some("SUMPRODUCT(C11:C14,E11:E14)*C13/100"));
+    assert_eq!(formula(9, 8), Some("ROUND(G10*100/(100-$C$5),ROUND(-LOG10($C$6),0))"));
+    assert_eq!(formula(3, 9), Some("SUM(H10,H15)"));
+    // Every figure is a formula: 4 totals, 4 for each type, 2 for each line, 1 for each budget line and what is on none.
+    assert_eq!(sheet.formulas.len(), 4 + 2 * 4 + 5 * 2 + 3 + 1);
+    assert!(!sheet.formulas_left_out);
+}

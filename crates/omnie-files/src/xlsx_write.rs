@@ -7,6 +7,14 @@
 //! a number with a thousands format; Excel keeps it as a double (15 significant digits), so a sum Excel works
 //! out may differ from Omnie's exact one in the last øre of a very large figure, which the export can't change.
 //!
+//! A formula (a sales calculation's totals, module 1c) is the one cell Excel works out. Its text is held to what
+//! Omnie writes, checked here whatever the webview sent ([`formula`]): references to cells of the same sheet,
+//! numbers, the empty text, arithmetic and comparisons, and six functions (`SUM`, `SUMIF`, `SUMPRODUCT`, `ROUND`,
+//! `IF`, `LOG10`). So no formula reaches another sheet, another file, a link, a name, a command (DDE) or anything
+//! Excel fetches. Beside it is the figure Omnie worked out, cached as its value, so a reader that doesn't calculate
+//! (a preview, or LibreOffice by default) shows the right figure; the workbook asks Excel to calculate on open.
+//! An input cell (`input`), one a person is meant to change, is filled a pale yellow.
+//!
 //! The file is the minimal SpreadsheetML package Excel, Numbers, LibreOffice and Google Sheets read: content
 //! types, the workbook and its relationships, one worksheet per sheet and a style sheet. The same input gives
 //! the same bytes (every entry is dated 1980-01-01), so an export can be checked against another.
@@ -34,6 +42,13 @@ pub const MAX_CELL_UNITS: usize = 32_767;
 /// after it).
 const MAX_WHOLE_DIGITS: usize = 30;
 const MAX_FRACTION_DIGITS: usize = 12;
+/// The most characters a formula may have: a total of 50 types' cells is some 400.
+pub const MAX_FORMULA_CHARS: usize = 1024;
+/// The functions a formula may call: classic ones every spreadsheet has, none of which reaches outside the sheet.
+const FUNCTIONS: [&str; 6] = ["SUM", "SUMIF", "SUMPRODUCT", "ROUND", "IF", "LOG10"];
+/// Excel's last column (XFD) and row.
+const LAST_COLUMN: usize = 16_384;
+const LAST_ROW: usize = 1_048_576;
 
 /// A workbook to write: its sheets in order, the first one open.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
@@ -53,6 +68,9 @@ pub struct Page {
     pub freeze_rows: u32,
     #[serde(default)]
     pub freeze_columns: u32,
+    /// Columns kept out of sight (0 is A): what a person needn't read, such as the keys a file is read back by.
+    #[serde(default)]
+    pub hidden_columns: Vec<u32>,
 }
 
 /// One row: its cells from the left (`None` is an empty cell) and how it looks.
@@ -69,11 +87,49 @@ pub struct Line {
 #[serde(tag = "kind", rename_all = "lowercase", deny_unknown_fields)]
 pub enum Value {
     /// Text, shown as it is.
-    Text { text: String },
+    Text {
+        text: String,
+        #[serde(default)]
+        input: bool,
+    },
     /// An exact decimal ("-1234.5"), written as a number shown with thousands and two decimals.
-    Amount { amount: String },
+    Amount {
+        amount: String,
+        #[serde(default)]
+        input: bool,
+    },
     /// A whole number of things (months, projects), shown with thousands and no decimals.
-    Count { count: u32 },
+    Count {
+        count: u32,
+        #[serde(default)]
+        input: bool,
+    },
+    /// An exact decimal shown as it is, with no fixed decimals: a quantity, a percent, a factor.
+    Number {
+        number: String,
+        #[serde(default)]
+        input: bool,
+    },
+    /// A formula Excel works out ([`formula`] says which it takes), without the leading `=`, shown as an amount;
+    /// `amount` is the figure Omnie worked out, an exact decimal, or `None` where there is none (Excel shows the
+    /// formula's empty text).
+    Formula {
+        formula: String,
+        #[serde(default)]
+        amount: Option<String>,
+    },
+}
+
+impl Value {
+    fn input(&self) -> bool {
+        match self {
+            Value::Text { input, .. }
+            | Value::Amount { input, .. }
+            | Value::Count { input, .. }
+            | Value::Number { input, .. } => *input,
+            Value::Formula { .. } => false,
+        }
+    }
 }
 
 /// How a row looks.
@@ -110,6 +166,10 @@ pub enum WriteError {
     Frozen(usize),
     #[error("sheet {sheet}, row {row}, cell {cell}: not an exact decimal")]
     Amount { sheet: usize, row: usize, cell: usize },
+    #[error("sheet {sheet}, row {row}, cell {cell}: not a formula Omnie writes")]
+    Formula { sheet: usize, row: usize, cell: usize },
+    #[error("sheet {0}: a hidden column past the last one a row may have")]
+    HiddenColumn(usize),
     #[error("more than {MAX_TEXT_BYTES} bytes of text")]
     TooLarge,
     #[error("the archive couldn't be written")]
@@ -129,7 +189,7 @@ pub fn write_xlsx(book: &Book) -> Result<Vec<u8>, WriteError> {
     };
     put("[Content_Types].xml", &content_types(book.sheets.len()))?;
     put("_rels/.rels", ROOT_RELS)?;
-    put("xl/workbook.xml", &workbook(book))?;
+    put("xl/workbook.xml", &workbook(book, has_formulas(book)))?;
     put("xl/_rels/workbook.xml.rels", &workbook_rels(book.sheets.len()))?;
     put("xl/styles.xml", STYLES)?;
     for (i, page) in book.sheets.iter().enumerate() {
@@ -156,32 +216,198 @@ fn check(book: &Book) -> Result<(), WriteError> {
         if page.freeze_rows > MAX_FROZEN || page.freeze_columns > MAX_FROZEN {
             return Err(WriteError::Frozen(s));
         }
+        if page.hidden_columns.len() > MAX_COLUMNS
+            || page
+                .hidden_columns
+                .iter()
+                .any(|&c| usize::try_from(c).map_or(true, |c| c >= MAX_COLUMNS))
+        {
+            return Err(WriteError::HiddenColumn(s));
+        }
         for (r, line) in page.rows.iter().enumerate() {
             if line.cells.len() > MAX_COLUMNS {
                 return Err(WriteError::Columns { sheet: s, row: r });
             }
             for (c, value) in line.cells.iter().enumerate() {
                 bytes = bytes.saturating_add(match value {
-                    Some(Value::Text { text }) => text.len(),
-                    Some(Value::Amount { amount }) => amount.len(),
+                    Some(Value::Text { text, .. }) => text.len(),
+                    Some(Value::Amount { amount, .. }) => amount.len(),
+                    Some(Value::Number { number, .. }) => number.len(),
+                    Some(Value::Formula { formula, amount }) => formula.len() + amount.as_ref().map_or(0, String::len),
                     Some(Value::Count { .. }) | None => 0,
                 });
                 if bytes > MAX_TEXT_BYTES {
                     return Err(WriteError::TooLarge);
                 }
-                if let Some(Value::Amount { amount }) = value
-                    && !decimal(amount)
-                {
-                    return Err(WriteError::Amount {
-                        sheet: s,
-                        row: r,
-                        cell: c,
-                    });
+                let at = (s, r, c);
+                match value {
+                    Some(Value::Amount { amount, .. } | Value::Number { number: amount, .. }) if !decimal(amount) => {
+                        return Err(amount_error(at));
+                    }
+                    Some(Value::Formula {
+                        amount: Some(amount), ..
+                    }) if !decimal(amount) => {
+                        return Err(amount_error(at));
+                    }
+                    Some(Value::Formula { formula: text, .. }) if !formula(text) => {
+                        return Err(WriteError::Formula {
+                            sheet: s,
+                            row: r,
+                            cell: c,
+                        });
+                    }
+                    _ => {}
                 }
             }
         }
     }
     Ok(())
+}
+
+fn amount_error((sheet, row, cell): (usize, usize, usize)) -> WriteError {
+    WriteError::Amount { sheet, row, cell }
+}
+
+fn has_formulas(book: &Book) -> bool {
+    book.sheets.iter().any(|page| {
+        page.rows
+            .iter()
+            .any(|line| line.cells.iter().any(|v| matches!(v, Some(Value::Formula { .. }))))
+    })
+}
+
+/// A formula as Omnie writes one, its text without the leading `=`: references to this sheet's cells (`C9`,
+/// `$C$5`) and ranges of them (`G10:G14`), plain numbers, the empty text (`""`), `+ - * /`, comparisons, brackets,
+/// commas between arguments, and the [`FUNCTIONS`]. Nothing else, so nothing that reaches past the sheet: no
+/// sheet or file names (`!`, `[`, `'`), no defined names, no other text, no spaces, no DDE (`|`), no `@` or `#`.
+/// Checked a character at a time, brackets balanced; what it computes is the caller's to say.
+pub fn formula(text: &str) -> bool {
+    let bytes = text.as_bytes();
+    if bytes.is_empty() || bytes.len() > MAX_FORMULA_CHARS {
+        return false;
+    }
+    // It starts and ends with a value (or a bracket, or a minus before one): never with "=", which Excel would read
+    // as part of the formula, nor with an operator left hanging.
+    let starts = bytes
+        .first()
+        .is_some_and(|b| b.is_ascii_alphanumeric() || matches!(b, b'$' | b'(' | b'-' | b'"'));
+    let ends = bytes
+        .last()
+        .is_some_and(|b| b.is_ascii_alphanumeric() || matches!(b, b')' | b'"'));
+    if !(starts && ends) {
+        return false;
+    }
+    let mut depth = 0usize;
+    let mut i = 0;
+    while let Some(&b) = bytes.get(i) {
+        match b {
+            b'(' => {
+                depth += 1;
+                i += 1;
+            }
+            b')' => {
+                let Some(less) = depth.checked_sub(1) else {
+                    return false;
+                };
+                depth = less;
+                i += 1;
+            }
+            b'+' | b'-' | b'*' | b'/' | b',' | b'<' | b'>' | b'=' => i += 1,
+            b'"' => {
+                // Only the empty text.
+                if bytes.get(i + 1) != Some(&b'"') {
+                    return false;
+                }
+                i += 2;
+            }
+            b'0'..=b'9' => {
+                let start = i;
+                while bytes.get(i).is_some_and(u8::is_ascii_digit) {
+                    i += 1;
+                }
+                if bytes.get(i) == Some(&b'.') {
+                    i += 1;
+                    let fraction = i;
+                    while bytes.get(i).is_some_and(u8::is_ascii_digit) {
+                        i += 1;
+                    }
+                    if i == fraction {
+                        return false;
+                    }
+                }
+                // A number stands alone: "1E5" or "12A" is not one.
+                if i - start > 30
+                    || bytes
+                        .get(i)
+                        .is_some_and(|b| b.is_ascii_alphanumeric() || *b == b'$' || *b == b'.')
+                {
+                    return false;
+                }
+            }
+            b'A'..=b'Z' | b'$' => {
+                let start = i;
+                while bytes
+                    .get(i)
+                    .is_some_and(|b| b.is_ascii_uppercase() || b.is_ascii_digit() || *b == b'$')
+                {
+                    i += 1;
+                }
+                let word = text.get(start..i).unwrap_or_default();
+                if bytes.get(i) == Some(&b'(') {
+                    if !FUNCTIONS.contains(&word) {
+                        return false;
+                    }
+                } else {
+                    if !reference(word) {
+                        return false;
+                    }
+                    // A range: a reference, a colon, a reference.
+                    if bytes.get(i) == Some(&b':') {
+                        i += 1;
+                        let from = i;
+                        while bytes
+                            .get(i)
+                            .is_some_and(|b| b.is_ascii_uppercase() || b.is_ascii_digit() || *b == b'$')
+                        {
+                            i += 1;
+                        }
+                        if !reference(text.get(from..i).unwrap_or_default()) {
+                            return false;
+                        }
+                    }
+                }
+                if bytes
+                    .get(i)
+                    .is_some_and(|b| b.is_ascii_lowercase() || *b == b'_' || *b == b'.')
+                {
+                    return false;
+                }
+            }
+            _ => return false,
+        }
+    }
+    depth == 0
+}
+
+/// A cell of this sheet, as `C9` or `$C$9`: one to three letters up to XFD, then a row from 1 to Excel's last.
+fn reference(word: &str) -> bool {
+    let rest = word.strip_prefix('$').unwrap_or(word);
+    let letters = rest.bytes().take_while(u8::is_ascii_uppercase).count();
+    let (column_letters, rest) = rest.split_at(letters);
+    let digits = rest.strip_prefix('$').unwrap_or(rest);
+    if !(1..=3).contains(&column_letters.len())
+        || digits.is_empty()
+        || digits.len() > 7
+        || digits.starts_with('0')
+        || !digits.bytes().all(|b| b.is_ascii_digit())
+    {
+        return false;
+    }
+    let column = column_letters
+        .bytes()
+        .fold(0usize, |n, b| n * 26 + usize::from(b - b'A') + 1);
+    let row: usize = digits.parse().unwrap_or(0);
+    column <= LAST_COLUMN && (1..=LAST_ROW).contains(&row)
 }
 
 /// A name Excel takes for a sheet: 1 to 31 characters, not "History" (Excel keeps it), and only letters,
@@ -265,7 +491,8 @@ fn column(index: usize) -> String {
 }
 
 // The style sheet's cell formats, by index: 0 text, 1 bold, 2 amount, 3 bold amount, 4 title, 5 note, 6 head,
-// 7 count, 8 bold count.
+// 7 count, 8 bold count; then the same, filled as an input: 9 text, 10 bold, 11 amount, 12 bold amount, 13 count,
+// 14 bold count. A number shown as it is takes the text's format (General).
 const TEXT: u8 = 0;
 const BOLD: u8 = 1;
 const AMOUNT: u8 = 2;
@@ -275,15 +502,32 @@ const NOTE: u8 = 5;
 const HEAD: u8 = 6;
 const COUNT: u8 = 7;
 const BOLD_COUNT: u8 = 8;
+const INPUT: u8 = 9;
+const BOLD_INPUT: u8 = 10;
+const INPUT_AMOUNT: u8 = 11;
+const BOLD_INPUT_AMOUNT: u8 = 12;
+const INPUT_COUNT: u8 = 13;
+const BOLD_INPUT_COUNT: u8 = 14;
 
 fn style(look: Look, value: &Value) -> u8 {
-    if matches!(value, Value::Count { .. }) {
-        return match look {
-            Look::Plain | Look::Note => COUNT,
-            Look::Title | Look::Section | Look::Header | Look::Strong => BOLD_COUNT,
+    let bold = matches!(look, Look::Title | Look::Section | Look::Header | Look::Strong);
+    if value.input() {
+        return match (value, bold) {
+            (Value::Amount { .. }, false) => INPUT_AMOUNT,
+            (Value::Amount { .. }, true) => BOLD_INPUT_AMOUNT,
+            (Value::Count { .. }, false) => INPUT_COUNT,
+            (Value::Count { .. }, true) => BOLD_INPUT_COUNT,
+            (_, false) => INPUT,
+            (_, true) => BOLD_INPUT,
         };
     }
-    let amount = matches!(value, Value::Amount { .. });
+    if matches!(value, Value::Count { .. }) {
+        return if bold { BOLD_COUNT } else { COUNT };
+    }
+    if matches!(value, Value::Number { .. }) {
+        return if bold { BOLD } else { TEXT };
+    }
+    let amount = matches!(value, Value::Amount { .. } | Value::Formula { .. });
     match (look, amount) {
         (Look::Plain, false) => TEXT,
         (Look::Plain | Look::Note, true) => AMOUNT,
@@ -299,8 +543,14 @@ fn style(look: Look, value: &Value) -> u8 {
 /// separators and two decimals.
 fn shown_width(value: &Value) -> usize {
     match value {
-        Value::Text { text } => text.chars().count(),
-        Value::Amount { amount } => {
+        Value::Text { text, .. } => text.chars().count(),
+        Value::Number { number, .. } => number.len(),
+        // A formula's figure, or a total's width where it has none.
+        Value::Formula { amount: None, .. } => 12,
+        Value::Amount { amount, .. }
+        | Value::Formula {
+            amount: Some(amount), ..
+        } => {
             let whole = amount
                 .trim_start_matches('-')
                 .split('.')
@@ -309,7 +559,7 @@ fn shown_width(value: &Value) -> usize {
                 .len();
             usize::from(amount.starts_with('-')) + whole + whole.saturating_sub(1) / 3 + 3
         }
-        Value::Count { count } => {
+        Value::Count { count, .. } => {
             let digits = count.to_string().len();
             digits + digits.saturating_sub(1) / 3
         }
@@ -371,12 +621,26 @@ fn worksheet(page: &Page, first: bool) -> String {
         );
     }
     let widths = widths(page);
-    if !widths.is_empty() {
+    let hidden = |i: usize| {
+        page.hidden_columns
+            .iter()
+            .any(|&c| usize::try_from(c).is_ok_and(|c| c == i))
+    };
+    let last_hidden = page
+        .hidden_columns
+        .iter()
+        .filter_map(|&c| usize::try_from(c).ok())
+        .max()
+        .map_or(0, |c| c + 1);
+    let columns = widths.len().max(last_hidden);
+    if columns > 0 {
         xml.push_str("<cols>");
-        for (i, w) in widths.iter().enumerate() {
+        for i in 0..columns {
+            let w = widths.get(i).copied().unwrap_or(8);
+            let gone = if hidden(i) { r#" hidden="1""# } else { "" };
             let _ = write!(
                 xml,
-                r#"<col min="{n}" max="{n}" width="{w}" customWidth="1"/>"#,
+                r#"<col min="{n}" max="{n}" width="{w}"{gone} customWidth="1"/>"#,
                 n = i + 1
             );
         }
@@ -384,16 +648,20 @@ fn worksheet(page: &Page, first: bool) -> String {
     }
     xml.push_str("<sheetData>");
     for (r, line) in page.rows.iter().enumerate() {
-        // An empty text is no cell, and a row of no cells isn't written.
+        // An empty text is no cell (an empty input is a filled cell with nothing in it, so it shows where to type), and a
+        // row of no cells isn't written.
         let mut cells = String::new();
         for (c, value) in line.cells.iter().enumerate() {
             let Some(value) = value else { continue };
             let at = format!("{}{}", column(c), r + 1);
             let s = style(line.look, value);
             match value {
-                Value::Text { text } => {
+                Value::Text { text, input } => {
                     let text = clean(text);
                     if text.is_empty() {
+                        if *input {
+                            let _ = write!(cells, r#"<c r="{at}" s="{s}"/>"#);
+                        }
                         continue;
                     }
                     let _ = write!(
@@ -403,11 +671,20 @@ fn worksheet(page: &Page, first: bool) -> String {
                     escape(&text, &mut cells);
                     cells.push_str("</t></is></c>");
                 }
-                Value::Amount { amount } => {
+                Value::Amount { amount, .. } | Value::Number { number: amount, .. } => {
                     let _ = write!(cells, r#"<c r="{at}" s="{s}"><v>{amount}</v></c>"#);
                 }
-                Value::Count { count } => {
+                Value::Count { count, .. } => {
                     let _ = write!(cells, r#"<c r="{at}" s="{s}"><v>{count}</v></c>"#);
+                }
+                Value::Formula { formula, amount } => {
+                    let _ = write!(cells, r#"<c r="{at}" s="{s}"><f>"#);
+                    escape(formula, &mut cells);
+                    cells.push_str("</f>");
+                    if let Some(amount) = amount {
+                        let _ = write!(cells, "<v>{amount}</v>");
+                    }
+                    cells.push_str("</c>");
                 }
             }
         }
@@ -419,7 +696,7 @@ fn worksheet(page: &Page, first: bool) -> String {
     xml
 }
 
-fn workbook(book: &Book) -> String {
+fn workbook(book: &Book, formulas: bool) -> String {
     let mut xml = String::from(XML_HEAD);
     xml.push_str(r#"<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><bookViews><workbookView activeTab="0"/></bookViews><sheets>"#);
     for (i, page) in book.sheets.iter().enumerate() {
@@ -427,7 +704,12 @@ fn workbook(book: &Book) -> String {
         escape(&page.name, &mut xml);
         let _ = write!(xml, r#"" sheetId="{n}" r:id="rId{n}"/>"#, n = i + 1);
     }
-    xml.push_str("</sheets></workbook>");
+    xml.push_str("</sheets>");
+    // Excel works the formulas out when it opens the file, rather than show only the figures cached beside them.
+    if formulas {
+        xml.push_str(r#"<calcPr calcId="191029" fullCalcOnLoad="1"/>"#);
+    }
+    xml.push_str("</workbook>");
     xml
 }
 
@@ -480,10 +762,10 @@ const STYLES: &str = concat!(
     r#"<font><b/><sz val="13"/><name val="Calibri"/><family val="2"/></font>"#,
     r#"<font><sz val="11"/><color rgb="FF6B6B6B"/><name val="Calibri"/><family val="2"/></font>"#,
     "</fonts>",
-    r#"<fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills>"#,
+    r#"<fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFFFF2CC"/><bgColor indexed="64"/></patternFill></fill></fills>"#,
     r#"<borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border><border><left/><right/><top/><bottom style="thin"><color auto="1"/></bottom><diagonal/></border></borders>"#,
     r#"<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>"#,
-    r#"<cellXfs count="9">"#,
+    r#"<cellXfs count="15">"#,
     r#"<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>"#,
     r#"<xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/>"#,
     r#"<xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>"#,
@@ -493,6 +775,12 @@ const STYLES: &str = concat!(
     r#"<xf numFmtId="0" fontId="1" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1"/>"#,
     r#"<xf numFmtId="3" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>"#,
     r#"<xf numFmtId="3" fontId="1" fillId="0" borderId="0" xfId="0" applyNumberFormat="1" applyFont="1"/>"#,
+    r#"<xf numFmtId="0" fontId="0" fillId="2" borderId="0" xfId="0" applyFill="1"/>"#,
+    r#"<xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/>"#,
+    r#"<xf numFmtId="164" fontId="0" fillId="2" borderId="0" xfId="0" applyNumberFormat="1" applyFill="1"/>"#,
+    r#"<xf numFmtId="164" fontId="1" fillId="2" borderId="0" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1"/>"#,
+    r#"<xf numFmtId="3" fontId="0" fillId="2" borderId="0" xfId="0" applyNumberFormat="1" applyFill="1"/>"#,
+    r#"<xf numFmtId="3" fontId="1" fillId="2" borderId="0" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1"/>"#,
     "</cellXfs>",
     r#"<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>"#,
     "</styleSheet>"
@@ -557,6 +845,72 @@ mod tests {
     }
 
     #[test]
+    fn formulas_are_only_the_ones_omnie_writes() {
+        for good in [
+            "C9*E9",
+            "SUM(G10:G14)",
+            "SUMPRODUCT(C10:C14,E10:E14)*C12/100",
+            "G10*$C$10",
+            "ROUND(G10*100/(100-$C$5),ROUND(-LOG10($C$6),0))",
+            "IF($J$4>0,ROUND(G10*$C$5/$J$4,ROUND(-LOG10($C$6),0)),\"\")",
+            "IF(J5>0,(J5-J4)/J5*100,\"\")",
+            "SUMIF($F$10:$F$40,F44,$H$10:$H$40)",
+            "J4-SUM(H44:H46)",
+            "SUM(H10,H22,H31)",
+            "XFD1048576",
+            "0.5*A1",
+            "-A1",
+            "A1<>B1",
+        ] {
+            assert!(formula(good), "{good}");
+        }
+        for bad in [
+            "",
+            "=A1",
+            "A1 + B1",
+            "Ark2!A1",
+            "'Ark 2'!A1",
+            "[1]Ark1!A1",
+            "cmd|' /c calc'!A0",
+            "HYPERLINK(\"https://x\",\"x\")",
+            "WEBSERVICE(\"https://x\")",
+            "INDIRECT(\"A1\")",
+            "IMPORTXML(A1,A2)",
+            "_xlfn.SUM(A1)",
+            "sum(A1)",
+            "Total",
+            "TOTAL*2",
+            "A0",
+            "XFE1",
+            "AAAA1",
+            "A1048577",
+            "A01",
+            "\"x\"",
+            "A1&B1",
+            "A1%",
+            "A1^2",
+            "@A1",
+            "#REF!",
+            "{1,2}",
+            "SUM(A1",
+            "SUM(A1))",
+            ")(",
+            "1E5",
+            "1.",
+            ".5",
+            "1.2.3",
+            "A1:B",
+            "A1:SUM(B1)",
+            "LOG10(A1);A2",
+            "A1+",
+            "*A1",
+            &format!("A1{}", "+A1".repeat(MAX_FORMULA_CHARS)),
+        ] {
+            assert!(!formula(bad), "{bad:?}");
+        }
+    }
+
+    #[test]
     fn sheet_names_are_ones_excel_takes() {
         for good in ["Projekter", "Måneder", "Costs & months", "036 (2026)"] {
             assert!(sheet_name(good), "{good}");
@@ -587,6 +941,7 @@ mod tests {
                 Line {
                     cells: vec![Some(Value::Text {
                         text: "A long title that runs on".repeat(4),
+                        input: false,
                     })],
                     look: Look::Title,
                 },
@@ -594,14 +949,19 @@ mod tests {
                 Line {
                     cells: vec![Some(Value::Text {
                         text: "Omkostninger efter type".into(),
+                        input: false,
                     })],
                     look: Look::Section,
                 },
                 Line {
                     cells: vec![
-                        Some(Value::Text { text: "Nr.".into() }),
+                        Some(Value::Text {
+                            text: "Nr.".into(),
+                            input: false,
+                        }),
                         Some(Value::Amount {
                             amount: "-1234567.5".into(),
+                            input: false,
                         }),
                     ],
                     look: Look::Plain,
@@ -609,6 +969,7 @@ mod tests {
             ],
             freeze_rows: 0,
             freeze_columns: 0,
+            hidden_columns: vec![],
         };
         // "-1.234.567,50" is 13 characters, plus 2.
         assert_eq!(widths(&page), [8, 15]);

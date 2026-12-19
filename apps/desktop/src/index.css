@@ -38,6 +38,7 @@
 @source "./views/change-orders.tsx";
 @source "./views/calculations.tsx";
 @source "./views/calculation-editor.tsx";
+@source "./views/calculation-file-actions.tsx";
 @source "./views/ending.tsx";
 @source "./views/economic.tsx";
 @source "./views/timeline.tsx";

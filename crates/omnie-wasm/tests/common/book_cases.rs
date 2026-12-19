@@ -42,12 +42,26 @@ pub fn cases() -> Vec<BookCase> {
             "the webview's own book",
             include_str!("../../../../apps/desktop/src/lib/book-case.json").to_owned(),
         ),
+        // What the webview builds for a sales calculation (module 1c): formulas, inputs, the keys' column hidden.
+        ok(
+            "the webview's calculation",
+            include_str!("../../../../apps/desktop/src/lib/calculation-case.json").to_owned(),
+        ),
         ok("one small sheet", sheet_named("Projekter")),
         ok(
             "every kind of cell, frozen, with empty cells",
             r#"{"sheets":[{"name":"Tidslinje","freezeRows":1,"freezeColumns":1,"rows":[{"cells":[{"kind":"text","text":"Titel"}],"look":"title"},{"cells":[{"kind":"text","text":"Sektion"}],"look":"section"},{"cells":[{"kind":"text","text":"Nr."},null,{"kind":"text","text":"Måneder"}],"look":"header"},{"cells":[{"kind":"text","text":"=SUM(A1)"},null,{"kind":"count","count":12}]},{"cells":[{"kind":"amount","amount":"-1234.5"},{"kind":"amount","amount":"0"},{"kind":"count","count":0}],"look":"strong"},{"cells":[{"kind":"text","text":"Note med æ, ø og å <&>"}],"look":"note"}]},{"name":"Anden","rows":[]}]}"#.to_owned(),
         ),
+        ok(
+            "formulas with Omnie's figures, inputs and a hidden column",
+            r#"{"sheets":[{"name":"Kalkulation","freezeRows":2,"hiddenColumns":[0],"rows":[{"cells":[{"kind":"text","text":"omnie-calculation"},{"kind":"text","text":"Prøvevej 1"}],"look":"title"},{"cells":[null,{"kind":"text","text":"Antal"},{"kind":"text","text":"Enhedspris"},{"kind":"text","text":"I alt"}],"look":"header"},{"cells":[{"kind":"text","text":"item"},{"kind":"number","number":"2.4","input":true},{"kind":"amount","amount":"12.5","input":true},{"kind":"formula","formula":"B3*C3","amount":"30"}]},{"cells":[{"kind":"text","text":"group"},{"kind":"count","count":4,"input":true},null,{"kind":"formula","formula":"IF(D3>0,D3*B4,\"\")"}],"look":"strong"}]}]}"#.to_owned(),
+        ),
         bad("not json", "{".to_owned(), "invalid-request"),
+        bad(
+            "a formula Omnie doesn't write",
+            r#"{"sheets":[{"name":"A","rows":[{"cells":[{"kind":"formula","formula":"HYPERLINK(\"https://example.com\")"}]}]}]}"#.to_owned(),
+            "invalid-request",
+        ),
         bad("an unknown field", r#"{"sheets":[],"extra":1}"#.to_owned(), "invalid-request"),
         bad("no sheets", r#"{"sheets":[]}"#.to_owned(), "invalid-request"),
         bad("nine sheets", many_sheets, "invalid-request"),

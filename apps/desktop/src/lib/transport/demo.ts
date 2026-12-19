@@ -207,8 +207,9 @@ function answer(command: string, args: InvokeArgs): unknown {
 let worker: Worker | null = null;
 let next = 0;
 
-/** The workbook's bytes, from the web build's worker: only its `write_workbook`, which reads and keeps nothing. */
-function writeWorkbook(book: unknown): Promise<Uint8Array> {
+/** An answer from the web build's worker: only its `write_workbook` and `view_workbook_bytes`, which read and keep nothing
+ * of anyone's. */
+function fromWorker<T>(command: "write_workbook" | "view_workbook_bytes", args: InvokeArgs): Promise<T> {
   worker ??= new Worker(new URL("../web/worker.ts", import.meta.url), { type: "module" });
   const made = worker;
   next += 1;
@@ -218,14 +219,15 @@ function writeWorkbook(book: unknown): Promise<Uint8Array> {
       const message = event.data;
       if ("event" in message || message.id !== id) return;
       made.removeEventListener("message", hear);
-      if (message.ok) resolve(message.value as Uint8Array);
+      if (message.ok) resolve(message.value as T);
       else reject(message.code);
     };
     made.addEventListener("message", hear);
-    const request: WorkerRequest = { id, command: "write_workbook", args: { book } };
+    const request: WorkerRequest = { id, command, args };
     made.postMessage(request);
   });
 }
+const writeWorkbook = (book: unknown): Promise<Uint8Array> => fromWorker("write_workbook", { book });
 
 async function saveExport(command: "save_export" | "save_workbook", args: InvokeArgs): Promise<Saved> {
   const { csvBytes, saveBytes, validName } = await import("../web/save.ts");
@@ -243,6 +245,8 @@ async function saveExport(command: "save_export" | "save_workbook", args: Invoke
  * holds the demo's own state. */
 export function invoke<T>(command: string, args: InvokeArgs = {}): Promise<T> {
   if (command === "save_export" || command === "save_workbook") return saveExport(command, args) as Promise<T>;
+  // A file the person picked to import: read in the worker, as the web build reads it.
+  if (command === "view_workbook_bytes") return fromWorker<T>(command, args);
   return new Promise<T>((resolve, reject) => {
     setTimeout(() => {
       try {

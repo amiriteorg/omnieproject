@@ -187,8 +187,16 @@ export function reportCsv(report: Report, lang: Lang): string {
   return toCsv(lines, style);
 }
 
-/** A workbook's cell: as the report's, sent to Rust as JSON. */
-export type BookCell = Exclude<ExportCell, null> | null;
+/** A workbook's cell, sent to Rust as JSON (omnie_files::xlsx_write::Value): a report's, or a sales calculation's, which
+ * also has inputs (filled, for the person to change), numbers shown as they are, and formulas Excel works out, each with
+ * the figure Omnie worked out beside it. */
+export type BookCell =
+  | { readonly kind: "text"; readonly text: string; readonly input?: boolean }
+  | { readonly kind: "amount"; readonly amount: string; readonly input?: boolean }
+  | { readonly kind: "count"; readonly count: number; readonly input?: boolean }
+  | { readonly kind: "number"; readonly number: string; readonly input?: boolean }
+  | { readonly kind: "formula"; readonly formula: string; readonly amount?: string }
+  | null;
 export interface BookRow {
   readonly cells: readonly BookCell[];
   readonly look: "plain" | "title" | "section" | "header" | "strong" | "note";
@@ -198,6 +206,8 @@ export interface BookSheet {
   readonly rows: readonly BookRow[];
   readonly freezeRows: number;
   readonly freezeColumns: number;
+  /** Columns kept out of sight (0 is A). */
+  readonly hiddenColumns?: readonly number[];
 }
 /** What `save_workbook` takes (omnie_files::xlsx_write::Book). */
 export interface Book {
