@@ -37,7 +37,7 @@ import {
   toInvoice,
 } from "../lib/key-figures.ts";
 import { localToday } from "../lib/phases.ts";
-import { portfolioMonths } from "../lib/portfolio-months.ts";
+import { portfolioMonths, untilNow } from "../lib/portfolio-months.ts";
 import { type RecordsFailure, recordsHere } from "../lib/records.ts";
 import { type KeptStade, readStades, sheetInvoiced, stadeFlaws, stadeRows, whereTheMoneyIs } from "../lib/stade-record.ts";
 import { type FirmRow, readSubcontracts, totals } from "../lib/subcontracts.ts";
@@ -45,9 +45,9 @@ import { lateMonths, readTeam } from "../lib/team-hours.ts";
 import { cn } from "../lib/utils.ts";
 import { failureText, Key, money } from "./calculation-editor.tsx";
 import { MonthsPanel } from "./finances.tsx";
-import { InOutChart } from "./key-figures-chart.tsx";
+import { InOutPanel } from "./key-figures-chart.tsx";
 import type { PlansTarget } from "./payment-plans.tsx";
-import { MoneyChart } from "./stade-chart.tsx";
+import { MoneyPanel } from "./stade-chart.tsx";
 import { portfolioNotes } from "./timeline.tsx";
 
 // Nøgletal (module 9): the business on one page, for people who read a picture faster than a table. The figures now;
@@ -384,11 +384,7 @@ export function KeyFiguresView({
             ) : null}
           </Panel>
           {fromRecords && inOut && inOut.months.length > 0 ? (
-            <Panel aria-labelledby="kf-in-out" className="kf-in-out px-5 pb-4">
-              <PanelHead id="kf-in-out" className="px-0" title={k.inOut.title} description={k.inOut.note} />
-              <div className="mt-3">
-                <InOutChart t={t} lang={lang} months={inOut.months} now={today.slice(0, 7)} />
-              </div>
+            <InOutPanel t={t} lang={lang} months={inOut.months} now={today.slice(0, 7)}>
               {inOut.months.every((m) => m.invoiced.isZero() && m.planned.isZero()) ? (
                 // Only the subcontractors drawn: said, with the way to where the customers' half comes from.
                 <div className="mt-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-2 text-[12.5px] text-ink-2">
@@ -424,22 +420,18 @@ export function KeyFiguresView({
                   ) : null}
                 </div>
               ) : null}
-            </Panel>
+            </InOutPanel>
           ) : null}
           {fromRecords && ready && money$.length > 0 ? (
-            <Panel aria-labelledby="kf-money" className="kf-money px-5 pb-4">
-              <PanelHead id="kf-money" className="px-0" title={t.stade.money.title} description={t.stade.money.note} />
-              <div className="mt-3">
-                <MoneyChart t={t} lang={lang} months={money$} />
-              </div>
-            </Panel>
+            <MoneyPanel t={t} lang={lang} months={money$} id="kf-money" className="kf-money" />
           ) : null}
           {portfolio.projects > 0 ? (
             <div className="kf-months">
               <MonthsPanel
                 t={t}
                 lang={lang}
-                finances={portfolio.finances}
+                // Up to this month: the months to come with nothing in them yet would only push the chart's bars together.
+                finances={untilNow(portfolio.finances, today.slice(0, 7))}
                 summed={{
                   title: t.timeline.portfolioMonths,
                   notes: portfolioNotes(t, lang, portfolio, false, monthsLead),
@@ -719,16 +711,26 @@ function MarginChart({ t, lang, m, open }: { t: DesktopUi; lang: Lang; m: Margin
           ["size-[10px] rounded-full bg-bad forced-colors:bg-[Highlight]", fill(c.fell, { points: FELL_POINTS })],
         ]}
       />
-      <ul className="m-0 mt-2 grid list-none gap-0 p-0">
-        {rows.map((r) => (
-          <li key={r.key}>
-            <MarginLine t={t} lang={lang} r={r} axis={axis} open={open} />
-          </li>
-        ))}
-      </ul>
-      <div className={cn(ROW, "mt-1 px-2 @max-[700px]/work:hidden")} aria-hidden="true">
-        <span className="pr-2 text-right text-[11.5px] text-ink-3">{c.axis}</span>
-        <span className="relative h-[16px]">
+      <div className="relative mt-2">
+        {/* The gridlines, drawn once behind every row so they run unbroken. On a narrow page, where a row's name is above
+            its line, each row draws its own. */}
+        <div className={cn(ROW, "pointer-events-none absolute inset-0 px-2 @max-[700px]/work:hidden")} aria-hidden="true">
+          <span />
+          <span className="relative self-stretch">
+            <Gridlines axis={axis} />
+          </span>
+        </div>
+        <ul className="m-0 grid list-none gap-0 p-0">
+          {rows.map((r) => (
+            <li key={r.key}>
+              <MarginLine t={t} lang={lang} r={r} axis={axis} open={open} />
+            </li>
+          ))}
+        </ul>
+      </div>
+      <div className={cn(ROW, "mt-1 px-2")} aria-hidden="true">
+        <span className="pr-2 text-right text-[11.5px] text-ink-3 @max-[700px]/work:hidden">{c.axis}</span>
+        <span className="relative h-[16px] @max-[700px]/work:col-span-2">
           {axis.ticks.map((v) => (
             <span
               key={v}
@@ -747,6 +749,17 @@ function MarginChart({ t, lang, m, open }: { t: DesktopUi; lang: Lang; m: Margin
       ) : null}
     </div>
   );
+}
+
+/** The DG axis's lines, from top to bottom of what holds them; 0 stronger than the rest. */
+function Gridlines({ axis, className }: { axis: DgAxis; className?: string }) {
+  return axis.ticks.map((v) => (
+    <span
+      key={v}
+      className={cn("absolute inset-y-0 w-px", v === 0 ? "bg-line-strong" : "bg-border", className)}
+      style={{ left: `${((v - axis.from) / (axis.to - axis.from)) * 100}%` }}
+    />
+  ));
 }
 
 function MarginLine({ t, lang, r, axis, open }: { t: DesktopUi; lang: Lang; r: MarginRow; axis: DgAxis; open: (key: string) => void }) {
@@ -777,13 +790,7 @@ function MarginLine({ t, lang, r, axis, open }: { t: DesktopUi; lang: Lang; r: M
         <span className="mr-1 text-ink-3 tabular-nums">{r.number}</span> <span className="font-medium text-ink">{r.name}</span>
       </span>
       <span className="relative h-[18px] @max-[700px]/work:col-span-2 @max-[700px]/work:row-start-2" aria-hidden="true">
-        {axis.ticks.map((v) => (
-          <span
-            key={v}
-            className={cn("absolute inset-y-0 w-px", v === 0 ? "bg-line-strong" : "bg-border")}
-            style={{ left: `${((v - axis.from) / (axis.to - axis.from)) * 100}%` }}
-          />
-        ))}
+        <Gridlines axis={axis} className="hidden @max-[700px]/work:block" />
         <span
           className={cn(
             "absolute top-1/2 h-[2px] -translate-y-1/2 rounded-full",

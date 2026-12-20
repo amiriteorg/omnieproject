@@ -440,8 +440,8 @@
       },
       "series-cost": {
         "role": "data",
-        "displayName": "Cost Series Slate",
-        "canonical": "#4a5f78",
+        "displayName": "Cost Series Steel",
+        "canonical": "#26578b",
         "cssVar": "--series-cost",
         "theme": "light",
         "tonalRamp": [
@@ -900,8 +900,8 @@
       },
       "series-cost-dark": {
         "role": "data",
-        "displayName": "Cost Series Slate (night glass)",
-        "canonical": "#b9c6d6",
+        "displayName": "Cost Series Steel (night glass)",
+        "canonical": "#346ba6",
         "cssVar": "--series-cost",
         "theme": "dark",
         "tonalRamp": [
@@ -1217,9 +1217,7 @@
         "purpose": "Work container: the list gives up Solgt."
       }
     ],
-    "unverified": [
-      "Dataviz series validation not re-run for series-cost #4a5f78 / #b9c6d6 against series-invoiced #7a62d6 / #9a86e8."
-    ],
+    "unverified": [],
     "glass": {
       "appliesTo": [
         "dropdown menus and submenus",

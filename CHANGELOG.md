@@ -6,6 +6,26 @@ repository on GitHub starts its own numbering.
 
 ## Unreleased
 
+- **More of what the audit of 2026-12-20 found** ([each finding, and what became of it](docs/audit/2026-12-20.md)).
+  - **Hvor ender vi?** draws "Fra budget til forventet": a bar from the budget's DB to the expected DB, step by step.
+    The steps are regulations, adjustments, the three lines furthest over budget, the rest, and what is committed.
+  - **Ind og ud and Hvor er pengene** can be shown as a table with every month at once, in whole kroner. A screen
+    reader names every chart by its title, not by its legend.
+  - **DG pr. projekt** keeps its scale on a phone, and its gridlines run unbroken from row to row.
+  - **Chart colours:** costs are a steel blue in both modes. In dark mode they were the brightest mark on the page and
+    are now the quietest series. Stade's shading between work done and invoiced is easier to see in dark mode. The
+    three series pass the dataviz palette checks in light and dark.
+  - **Alle projekter, måned for måned** on Nøgletal ends at this month, instead of running through months to come with
+    nothing in them.
+  - **Stade:** a project invoiced ahead of its work by 1 % of its value or more says so, and asks whether the stade is
+    set too low. A way goes to that month's figures.
+  - **On a phone,** the Stade and Betalingsplaner lists no longer split a word across lines.
+  - **Underentreprenører:** an invoice dated after today says so, and a firm with nothing to approve offers "Godkend et
+    beløb" instead of "Godkend 0".
+  - **Projekter:** Enter in the search opens the first project found, and ↓ goes to the list.
+  - **Timer:** a month not over says "Åben" and when it can be approved, not "Ikke godkendt". Its export is named by
+    the month, such as "timer-december-2026-2026-12-15.xlsx".
+  - **The demo** approves last month's hours on the 3rd of this month, after the month has ended.
 - **The flows, after the audit of 2026-12-20** ([what was found, and what became of each](docs/audit/2026-12-20.md)).
   - **Dialogs you can use from the keyboard:** an approve, sign or hold dialog opens with the focus in its first field.
     ⌘Enter submits it, and closing it puts the focus back on the button that opened it, or on the page's heading if that

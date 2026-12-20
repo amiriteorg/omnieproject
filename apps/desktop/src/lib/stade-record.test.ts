@@ -176,6 +176,16 @@ describe("a stade's months beside what was invoiced", () => {
     });
   });
 
+  it("says invoiced ahead of the work, from 1 % of its value, as the stade may be set too low", () => {
+    // The audit of 2026-12-20: a project 81.332 ahead said "Intet at se på".
+    const by = (total: string) => stadeRows(stade(), () => ({ amount: parseDecimal(total), source: "economic" as const }));
+    const over = stadeFlaws(stade(), by("760000"), undefined, "2026-12-03").find((f) => f.kind === "over-invoiced");
+    expect(over?.kind === "over-invoiced" && [over.month, over.amount.toFixed()]).toEqual(["2026-11", "60000"]);
+    // 5.000 ahead is half a per cent of the 1.000.000: not said.
+    expect(stadeFlaws(stade(), by("705000"), undefined, "2026-12-03").map((f) => f.kind)).not.toContain("over-invoiced");
+    expect(stadeFlaws(stade(), by("710000"), undefined, "2026-12-03").map((f) => f.kind)).toContain("over-invoiced");
+  });
+
   it("says a part without a name, and parts worth nothing", () => {
     const s = addPart({ ...stade(), parts: [{ id: "a", name: "A", value: "0" }] }, { id: "x", name: " ", value: "0" });
     expect(stadeFlaws(s, [], undefined, "2026-12-25").map((f) => f.kind)).toEqual(["part-name", "no-value", "month-missing"]);

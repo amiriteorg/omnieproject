@@ -17,6 +17,28 @@ import { launch, NOW } from "./browser.mjs";
 const axe = readFileSync(createRequire(import.meta.url).resolve("axe-core/axe.min.js"), "utf8");
 const url = process.argv[2] ?? "http://127.0.0.1:4810/";
 const browser = await launch();
+
+/** The words split across two lines in the cells `selector` finds: none where every column is wide enough for its
+ * longest word. Words a screen reader alone hears (sr-only, 1px wide) aren't on the screen and aren't counted. */
+async function brokenWords(pg, selector) {
+  return pg.locator(selector).evaluateAll((cells) =>
+    cells.flatMap((cell) => {
+      const out = [];
+      const walker = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT);
+      for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+        if (n.parentElement?.closest(".sr-only")) continue;
+        for (const m of n.data.matchAll(/\S+/g)) {
+          const r = document.createRange();
+          r.setStart(n, m.index);
+          r.setEnd(n, m.index + m[0].length);
+          if (new Set([...r.getClientRects()].map((x) => Math.round(x.top))).size > 1) out.push(m[0]);
+        }
+      }
+      return out;
+    }),
+  );
+}
+
 const results = [];
 const check = (name, ok, detail = "") => results.push(`${ok ? "PASS" : "FAIL"}  ${name}${detail ? `  (${detail})` : ""}`);
 const errors = [];
@@ -134,8 +156,44 @@ const after = monthName(new Date(now.getFullYear(), now.getMonth(), 1));
     ring.outline === ring.accent && ring.width === "2px" && ring.style === "solid",
     JSON.stringify(ring),
   );
+  // The audit of 2026-12-20 (C10): as a table, every month at once, the newest last, with what each column is.
+  const months = Number((await chart.getAttribute("aria-valuemax")) ?? -1) + 1;
+  const panel = pg.locator(".stade-money");
+  await panel
+    .getByRole("button", { name: "Vis som tabel" })
+    .click({ timeout: 5_000 })
+    .catch(() => {});
+  const table = panel.getByRole("table", { name: "Hvor er pengene" });
+  const heads = (await table.locator("thead th").allInnerTexts()).map((h) => h.trim());
+  const body = await table.locator("tbody tr").allInnerTexts();
+  check(
+    "where the money is, as a table: a row a month, the newest last, under- and over-invoiced each a column",
+    body.length === months &&
+      body.at(-1)?.startsWith(lastMonth) &&
+      heads.join("|") === "Måned|Udført|Faktureret|Underfaktureret|Overfaktureret|Projekter",
+    `${heads.join("|")} | ${body.length}/${months} | ${body.at(-1)?.slice(0, 40)}`,
+  );
+  // One format in a column: whole kroner, said under the table, as Måned for måned says it.
+  check(
+    "its amounts are whole kroner, and it says so",
+    body.length > 0 &&
+      !body.some((r) => /\d,\d\d/.test(r)) &&
+      (await panel.getByText("Beløbene i tabellen er afrundet til hele kroner.").count()) === 1,
+    body.find((r) => /\d,\d\d/.test(r)) ?? "",
+  );
+  await panel
+    .getByRole("button", { name: "Vis som diagram" })
+    .click({ timeout: 5_000 })
+    .catch(() => {});
+  check("and back to the chart", (await panel.getByRole("slider").count()) === 1);
   const waiting = await pg.locator(".stade-waiting li").allInnerTexts();
   check("projects without a stade, each with a way to start one", waiting.length === 3 && waiting[0].includes("039"), waiting.join(" | "));
+  // The audit of 2026-12-20 (M10): at 390 the list split "95, / 0 / %", "nov. 202 / 6" and "Østerbroga / de 88". On a
+  // phone every word is whole.
+  await pg.setViewportSize({ width: 390, height: 844 });
+  await pg.waitForTimeout(300);
+  const split = await brokenWords(pg, ".stade-table th, .stade-table td");
+  check("on a phone, no word in the list is split across lines", split.length === 0, split.join(" | "));
   await pg.close();
 }
 
@@ -164,6 +222,11 @@ const after = monthName(new Date(now.getFullYear(), now.getMonth(), 1));
   );
   const look = await flaws(pg);
   check("an under-invoiced project says so, with the way to its payment plan", look.includes("under-invoiced"), look.join());
+  // The audit of 2026-12-20 (C10): the chart was announced by its legend, not its title.
+  check(
+    "its chart is a figure named by its title",
+    (await pg.getByRole("figure", { name: "Udført og faktureret", exact: true }).count()) === 1,
+  );
   const progress = pg.locator(".stade-progress-chart [role=slider]");
   const text = await progress.getAttribute("aria-valuetext");
   check(
@@ -280,6 +343,33 @@ const after = monthName(new Date(now.getFullYear(), now.getMonth(), 1));
     "and its note says where the sum came from",
     started.includes("Budgetarkets godkendte omsætning") && !started.includes("Planen begynder med en andel"),
     started,
+  );
+  await pg.close();
+}
+
+// ── Invoiced ahead of the work ───────────────────────────────────────────────────────────────────────────────────────
+// The audit of 2026-12-20 (M16): 038, invoiced 81.332 ahead of its work, said "Intet at se på".
+{
+  const pg = await page();
+  await toStade(pg);
+  await pg.getByRole("button", { name: "038 Østerbrogade 88" }).click();
+  await pg.getByRole("heading", { name: "Stade: 038 Østerbrogade 88" }).waitFor();
+  const look = await flaws(pg);
+  const over = pg.locator('[data-flaw="over-invoiced"]');
+  const said = spaced(await over.innerText({ timeout: 2_000 }).catch(() => "")).replace(/\s+/g, " ");
+  check(
+    "an over-invoiced project says so, and asks whether its stade is set too low",
+    /^Overfaktureret [\d.]+ ved udgangen af november 2026: faktureret forud for arbejdet\. Er stadet sat for lavt/.test(said),
+    `${look.join()} | ${said}`,
+  );
+  await over
+    .getByRole("button", { name: "Gå til november 2026" })
+    .click({ timeout: 5_000 })
+    .catch(() => {});
+  check(
+    "its way goes to the month's first figure, to correct it",
+    await pg.evaluate(() => document.activeElement?.closest("[data-fix]")?.getAttribute("data-fix")?.startsWith("cell-2026-11-") ?? false),
+    await pg.evaluate(() => `${document.activeElement?.tagName} ${document.activeElement?.getAttribute("aria-label") ?? ""}`),
   );
   await pg.close();
 }
@@ -427,6 +517,17 @@ for (const theme of ["light", "dark"]) {
   await pg.locator(".stade-editor").waitFor();
   const editor = await audit(pg);
   check(`axe, the editor (${theme})`, editor.length === 0, editor.join(", "));
+  // The audit of 2026-12-20 (C18): the shading between the lines, at 12 %, could hardly be seen in dark mode.
+  if (theme === "dark") {
+    const shading = await pg
+      .locator(".stade-progress-chart svg path[class*=fill-series]")
+      .evaluateAll((ps) => ps.map((p) => Number(getComputedStyle(p).opacity)));
+    check(
+      "in dark mode the shading between work done and invoiced is at least 20 %",
+      shading.length > 0 && shading.every((o) => o >= 0.2),
+      shading.join(" "),
+    );
+  }
   await pg.close();
 }
 

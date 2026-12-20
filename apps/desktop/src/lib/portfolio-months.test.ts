@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Finances, PlanMonth, ProjectRow, SheetValue } from "./ipc.ts";
-import { decimal, onSpan, plus, portfolioMonths } from "./portfolio-months.ts";
+import { decimal, onSpan, plus, portfolioMonths, untilNow } from "./portfolio-months.ts";
 
 const a = (x: string): SheetValue => ({ state: "amount", amount: x });
 const blank: SheetValue = { state: "blank" };
@@ -142,6 +142,24 @@ describe("portfolioMonths", () => {
 
   it("is empty without projects to add", () => {
     expect(portfolioMonths([]).finances.months).toEqual([]);
+  });
+
+  it("ends at this month where the months after it have no figures yet", () => {
+    // The audit of 2026-12-20: Nøgletal's months ran 11 empty months into the future.
+    const p = portfolioMonths([
+      project("1", [month("2026-10", a("5")), month("2026-11", a("5")), month("2026-12"), month("2027-01"), month("2027-02")]),
+    ]).finances;
+    expect(untilNow(p, "2026-12").months.map((m) => m.month)).toEqual(["2026-10", "2026-11", "2026-12"]);
+    // A month to come with a figure is kept, and every month before it.
+    const ahead = portfolioMonths([
+      project("1", [month("2026-11", a("5")), month("2027-01"), month("2027-02", blank, a("9")), month("2027-03")]),
+    ]).finances;
+    expect(untilNow(ahead, "2026-12").months.map((m) => m.month)).toEqual(["2026-11", "2026-12", "2027-01", "2027-02"]);
+    // An empty month up to this one is kept: nothing booked is something to see. An unknown figure is never dropped.
+    const quiet = portfolioMonths([
+      project("1", [month("2026-09", a("5")), month("2026-10"), month("2026-11"), month("2027-01", { state: "error" })]),
+    ]).finances;
+    expect(untilNow(quiet, "2026-11").months.map((m) => m.month)).toEqual(["2026-09", "2026-10", "2026-11", "2026-12", "2027-01"]);
   });
 
   it("crosses a year", () => {

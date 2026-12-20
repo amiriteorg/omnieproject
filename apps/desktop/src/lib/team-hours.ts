@@ -256,17 +256,20 @@ const row = (cells: readonly ExportCell[], look: ExportRow["look"] = "plain"): E
 
 /** The month as an export: the grid (a row per person, a column per day, the total and whether it is approved), every
  * line as registered (the person, the day, the project, the hours and the note: the working-time record per person and
- * day), and the hours by project. Leaves the computer only as the person saves it. */
+ * day), and the hours by project. A month not over yet is open rather than not approved. Leaves the computer only as
+ * the person saves it. */
 export function teamReport(
   w: DesktopUi["teamHours"],
   month: string,
   monthName: string,
   people: readonly PersonMonth[],
   names: ReadonlyMap<string, string>,
+  open: boolean,
 ): Report {
   const x = w.export;
   const days = monthDays(month);
-  const state = (p: PersonMonth) => (p.kept === null ? x.noSheet : p.kept.head.state === "approved" ? x.approved : x.notApproved);
+  const state = (p: PersonMonth) =>
+    p.kept === null ? x.noSheet : p.kept.head.state === "approved" ? x.approved : open ? x.open : x.notApproved;
   const grid = people.map((p) =>
     row([text(p.name), ...days.map((d) => (dayHours(p, d) > 0 ? hours(dayHours(p, d)) : null)), hours(p.total), text(state(p))]),
   );

@@ -208,10 +208,10 @@ export function TeamHoursView({
                 below
                 t={t}
                 lang={lang}
-                words={() => [w.fileWord, month]}
+                words={() => [w.fileWord, name]}
                 report={async () => {
                   const { teamReport } = await import("../lib/team-hours.ts");
-                  return teamReport(w, month, name, people, projectNames);
+                  return teamReport(w, month, name, people, projectNames, !over);
                 }}
               />
             ) : null}
@@ -282,11 +282,23 @@ export function TeamHoursView({
                   value={hoursText(t, lang, total)}
                   note={people.length === 1 ? w.peopleOne : fill(w.people, { count: people.length })}
                 />
-                <Key
-                  label={w.approved}
-                  value={fill(w.approvedOf, { done: approved.length, count: sheets.length })}
-                  note={fill(over ? w.dueWas : w.due, { date: dayMonth(lang, dueDay(month)) })}
-                />
+                {over ? (
+                  <Key
+                    label={w.approved}
+                    value={fill(w.approvedOf, { done: approved.length, count: sheets.length })}
+                    note={fill(w.dueWas, { date: dayMonth(lang, dueDay(month)) })}
+                  />
+                ) : (
+                  // A month not over can't be approved yet: it is open, not "0 of 5 approved".
+                  <Key
+                    label={w.status}
+                    value={w.open}
+                    note={fill(w.openFrom, {
+                      from: dayMonth(lang, `${addMonths(month, 1)}-01`),
+                      date: dayMonth(lang, dueDay(month)),
+                    })}
+                  />
+                )}
                 <Key
                   label={w.projects}
                   value={String(monthByProject(people).length)}
@@ -557,7 +569,9 @@ function Grid({
                         {w.approve}
                       </QuietButton>
                     ) : (
-                      <span className="text-[12.5px] text-ink-3">{state === "none" ? w.state.none : w.state.draft}</span>
+                      <span className="text-[12.5px] text-ink-3">
+                        {state === "none" ? w.state.none : over ? w.state.draft : w.state.open}
+                      </span>
                     )}
                   </td>
                 </tr>

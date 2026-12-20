@@ -225,7 +225,8 @@ export function stadeRows(stade: ProjectStade, invoicedBy: (month: string) => In
 
 /** Cost progress this far ahead of the work done, in percentage points, is said. */
 export const COST_AHEAD_POINTS = 15;
-/** Under-invoicing of at least this share of the work's value, in percent, is said, with the payment plan to act on it. */
+/** Under-invoicing of at least this share of the work's value, in percent, is said, with the payment plan to act on it;
+ * over-invoicing too, with the month's figures, as the stade may be set too low. */
 export const UNDER_SHARE = 1;
 
 export type StadeFlaw =
@@ -244,7 +245,9 @@ export type StadeFlaw =
   /** The cost so far is a larger share of the budget than the work done is of the whole, by COST_AHEAD_POINTS or more. */
   | { readonly kind: "cost-ahead"; readonly month: string; readonly completion: Dec; readonly cost: Dec }
   /** At the newest month, invoiced behind the work done by UNDER_SHARE % of the value or more. */
-  | { readonly kind: "under-invoiced"; readonly month: string; readonly amount: Dec };
+  | { readonly kind: "under-invoiced"; readonly month: string; readonly amount: Dec }
+  /** At the newest month, invoiced ahead of the work done by UNDER_SHARE % of the value or more. */
+  | { readonly kind: "over-invoiced"; readonly month: string; readonly amount: Dec };
 
 /** What to look at in a stade, most pressing first. `revenue`: the project's approved revenue, where known. */
 export function stadeFlaws(stade: ProjectStade, rows: readonly StadeRow[], project: StadeProject | undefined, today: string): StadeFlaw[] {
@@ -278,9 +281,11 @@ export function stadeFlaws(stade: ProjectStade, rows: readonly StadeRow[], proje
     if (cost.minus(last.percent).gte(COST_AHEAD_POINTS))
       flaws.push({ kind: "cost-ahead", month: last.month, completion: last.percent, cost });
   }
-  if (last?.billing && last.billing.state === "under" && !value.isZero()) {
-    const share = last.billing.difference.abs().times(100).dividedBy(value);
-    if (share.gte(UNDER_SHARE)) flaws.push({ kind: "under-invoiced", month: last.month, amount: last.billing.difference.abs() });
+  if (last?.billing && last.billing.state !== "even" && !value.isZero()) {
+    const amount = last.billing.difference.abs();
+    if (amount.times(100).dividedBy(value).gte(UNDER_SHARE)) {
+      flaws.push({ kind: last.billing.state === "under" ? "under-invoiced" : "over-invoiced", month: last.month, amount });
+    }
   }
   return flaws;
 }

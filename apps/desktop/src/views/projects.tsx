@@ -574,6 +574,19 @@ export function ProjectsView({
                     placeholder={t.list.search}
                     aria-label={t.list.search}
                     onChange={(e) => setQuery(e.target.value)}
+                    // From the search, the keyboard goes straight to what it found (the audit of 2026-12-20, S11): Enter
+                    // opens the first project found, ArrowDown goes to it in the list.
+                    onKeyDown={(e) => {
+                      const first = shown[0];
+                      if (!first || e.nativeEvent.isComposing) return;
+                      if (e.key === "Enter" && query.trim() !== "") {
+                        e.preventDefault();
+                        open(first.key);
+                      } else if (e.key === "ArrowDown") {
+                        e.preventDefault();
+                        e.currentTarget.closest("main")?.querySelector<HTMLElement>("tbody .row-link")?.focus();
+                      }
+                    }}
                     className="h-9 w-[250px] bg-[var(--field-bg)] pl-8 text-sm shadow-none placeholder:text-ink-3 dark:bg-[var(--field-bg)] @max-[720px]/work:w-[200px]"
                   />
                 </div>

@@ -43,7 +43,7 @@ import { Look, projectLabel, type Said } from "./budget-editor.tsx";
 import { amount, FailureBanner, failureText, Key, money } from "./calculation-editor.tsx";
 import { NARROW, NumberField, TextField } from "./calculation-fields.tsx";
 import type { PlansTarget } from "./payment-plans.tsx";
-import { MoneyChart, ProgressChart } from "./stade-chart.tsx";
+import { MoneyPanel, ProgressChart } from "./stade-chart.tsx";
 
 // Stade (module 6): how far each project's work has got, month by month, its work done beside what it has invoiced, and
 // across the projects where the money is: work done and not yet invoiced, and invoicing ahead of the work. Kept in the
@@ -311,21 +311,24 @@ export function StadeView({
                 <Key label={s.under} value={under ? money(lang, under) : null} note={s.underNote} />
                 <Key label={s.over} value={over ? money(lang, over) : null} note={s.overNote} />
               </KpiStrip>
-              <Panel aria-labelledby="stade-money" className="stade-money px-5 pb-4">
-                <PanelHead id="stade-money" className="px-0" title={s.money.title} description={s.money.note} />
-                <div className="mt-3">
-                  <MoneyChart t={t} lang={lang} months={whereTheMoneyIs(rows.map((r) => ({ rows: r.months })))} />
-                </div>
-              </Panel>
+              <MoneyPanel
+                t={t}
+                lang={lang}
+                months={whereTheMoneyIs(rows.map((r) => ({ rows: r.months })))}
+                id="stade-money"
+                className="stade-money"
+              />
               <Panel as="div" className="overflow-clip">
                 <table className="stade-table w-full table-fixed border-collapse text-[13.5px]">
                   <caption className="sr-only">{s.caption}</caption>
                   <thead>
                     <tr>
-                      <th scope="col" className={cn(HEAD, "w-[28%] pl-4")}>
+                      {/* On a phone the project and the stade take more of the row, so no word is split (the audit of
+                          2026-12-20, M10: "Østerbroga / de 88", "95, / 0 / %"). */}
+                      <th scope="col" className={cn(HEAD, "w-[28%] pl-4 @max-[520px]/work:w-[33%]")}>
                         {s.columns.project}
                       </th>
-                      <th scope="col" className={cn(HEAD, "w-[22%]")}>
+                      <th scope="col" className={cn(HEAD, "w-[22%] @max-[520px]/work:w-[25%]")}>
                         {s.columns.stade}
                       </th>
                       <th scope="col" className={cn(HEAD, "w-[124px] text-right", WIDE_COLUMN)}>
@@ -416,9 +419,12 @@ function Meter({ lang, percent, month }: { lang: Lang; percent: Dec | null; mont
   const share = percent === null ? 0 : Math.min(100, Math.max(0, Number(percent.toFixed(2))));
   return (
     <span className="grid gap-1">
-      <span className="flex items-baseline justify-between gap-2">
-        <span className="font-semibold tabular-nums">{percent === null ? "–" : formatPercent(lang, percent.toFixed())}</span>
-        <span className="text-[12.5px] text-ink-3">{formatMonth(lang, month, "short")}</span>
+      {/* Each kept whole; where both don't fit on a line, the month goes under the percent. */}
+      <span className="flex flex-wrap items-baseline justify-between gap-x-2">
+        <span className="whitespace-nowrap font-semibold tabular-nums">
+          {percent === null ? "–" : formatPercent(lang, percent.toFixed())}
+        </span>
+        <span className="whitespace-nowrap text-[12.5px] text-ink-3">{formatMonth(lang, month, "short")}</span>
       </span>
       <span className="block h-[6px] overflow-hidden rounded-full bg-[var(--track)]" aria-hidden="true">
         <span className="block h-full rounded-full bg-series-earned" style={{ width: `${share}%` }} />
@@ -782,6 +788,16 @@ function StadeEditor({
               ? { label: e.fix["under-invoiced"], run: () => toPaymentPlans({ kind: "make", project }) }
               : null,
         };
+      case "over-invoiced": {
+        const month = formatMonth(lang, f.month);
+        const first = stade.parts[0];
+        return {
+          stop: false,
+          text: fill(e.flaw["over-invoiced"], { amount: amount(lang, f.amount), month }),
+          fix:
+            editable && first ? { label: fill(e.fix["over-invoiced"], { month }), run: () => goTo(`cell-${f.month}-${first.id}`) } : null,
+        };
+      }
     }
   };
 
@@ -945,7 +961,7 @@ function StadeEditor({
             </p>
           ) : null}
           <div className="mt-3">
-            <ProgressChart t={t} lang={lang} rows={rows} />
+            <ProgressChart t={t} lang={lang} rows={rows} labelledBy="stade-chart" />
           </div>
         </Panel>
       ) : null}

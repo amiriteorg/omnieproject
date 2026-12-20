@@ -1,12 +1,14 @@
 import type { Dec } from "@omnie/finance";
 import { type DesktopUi, fill, formatMonth, formatPercent, type Lang } from "@omnie/localization";
 import { type KeyboardEvent, type PointerEvent, type ReactNode, useLayoutEffect, useRef, useState } from "react";
-import { ChartKey } from "../components/panel.tsx";
+import { LINK } from "../components/page.tsx";
+import { ChartKey, Panel, PanelHead } from "../components/panel.tsx";
 import { position, type Scale, scaleFor } from "../lib/chart.ts";
 import { axisAmount } from "../lib/finances.ts";
 import type { MoneyMonth, StadeRow } from "../lib/stade-record.ts";
 import { cn } from "../lib/utils.ts";
 import { amount } from "./calculation-editor.tsx";
+import { CELL, HEAD, NUM, TABLE } from "./finances.tsx";
 
 // The stade's two charts (module 6), drawn to the dataviz method: a project's work done beside what it has invoiced, month
 // by month, the gap between them washed in the colour of whichever is ahead; and across the projects, where the money is:
@@ -127,7 +129,21 @@ export const num = (d: Dec) => Number(d.toFixed(2));
 
 // ── A project's work done beside what it has invoiced ─────────────────────────────────────────────────────────────────
 
-export function ProgressChart({ t, lang, rows }: { t: DesktopUi; lang: Lang; rows: readonly StadeRow[] }) {
+/** The wash between the lines: stronger in dark mode, where 12 % could hardly be seen (the audit of 2026-12-20). */
+const WASH = "opacity-[0.12] dark:opacity-20";
+
+export function ProgressChart({
+  t,
+  lang,
+  rows,
+  labelledBy,
+}: {
+  t: DesktopUi;
+  lang: Lang;
+  rows: readonly StadeRow[];
+  /** The id of the title the chart is named by: its legend is its caption, not its name (the audit of 2026-12-20). */
+  labelledBy: string;
+}) {
   const s = t.stade.chart;
   const [box, width] = useWidth();
   const { active, setActive, shown, keys, pointer } = useMonth(rows.length);
@@ -201,7 +217,7 @@ export function ProgressChart({ t, lang, rows }: { t: DesktopUi; lang: Lang; row
         : fill(row.billing.state === "under" ? s.under : s.over, { amount: amount(lang, row.billing.difference.abs()) });
 
   return (
-    <figure className="stade-progress-chart m-0">
+    <figure className="stade-progress-chart m-0" aria-labelledby={labelledBy}>
       <ChartKey
         as="figcaption"
         keys={[
@@ -249,7 +265,7 @@ export function ProgressChart({ t, lang, rows }: { t: DesktopUi; lang: Lang; row
           <Grid scale={scale} width={width - right + 8} plot={plot} lang={lang} />
           {washes.map((w, i) => (
             // biome-ignore lint/suspicious/noArrayIndexKey: drawn again whole each time.
-            <path key={i} d={w.d} className={w.ahead === "earned" ? "fill-series-earned" : "fill-series-invoiced"} opacity={0.12} />
+            <path key={i} d={w.d} className={cn(w.ahead === "earned" ? "fill-series-earned" : "fill-series-invoiced", WASH)} />
           ))}
           {active !== null ? <line x1={x(shown)} x2={x(shown)} y1={TOP} y2={TOP + plot} className="stroke-ink-3" strokeWidth={1} /> : null}
           <path d={earnedPath} fill="none" className="stroke-series-earned" strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
@@ -314,7 +330,18 @@ export function barPath(x: number, w: number, from: number, to: number): string 
   return `M${x},${from}V${to - r}Q${x},${to} ${x + r},${to}H${x + w - r}Q${x + w},${to} ${x + w},${to - r}V${from}Z`;
 }
 
-export function MoneyChart({ t, lang, months }: { t: DesktopUi; lang: Lang; months: readonly MoneyMonth[] }) {
+export function MoneyChart({
+  t,
+  lang,
+  months,
+  labelledBy,
+}: {
+  t: DesktopUi;
+  lang: Lang;
+  months: readonly MoneyMonth[];
+  /** The id of the title the chart is named by: its legend is its caption, not its name (the audit of 2026-12-20). */
+  labelledBy: string;
+}) {
   const s = t.stade.chart;
   const [box, width] = useWidth();
   const { active, setActive, shown, keys, pointer } = useMonth(months.length);
@@ -347,7 +374,7 @@ export function MoneyChart({ t, lang, months }: { t: DesktopUi; lang: Lang; mont
     ].join(" · ");
 
   return (
-    <figure className="stade-money-chart m-0">
+    <figure className="stade-money-chart m-0" aria-labelledby={labelledBy}>
       <ChartKey
         as="figcaption"
         keys={[
@@ -410,5 +437,96 @@ export function MoneyChart({ t, lang, months }: { t: DesktopUi; lang: Lang; mont
         </svg>
       </div>
     </figure>
+  );
+}
+
+/** An amount in a chart's table: whole kroner, so a column has one format (the audit of 2026-12-20, S16); the table says
+ * so under it, and the chart's readout keeps the øre. */
+export const whole = (lang: Lang, d: Dec): string => amount(lang, d.toDecimalPlaces(0));
+
+/** What a chart's table says under it: its amounts are whole kroner. */
+export function Rounded({ t }: { t: DesktopUi }) {
+  return <p className="m-0 mt-2 text-[12.5px] text-ink-3">{t.finances.rounded}</p>;
+}
+
+/** A chart's own way to its table and back (the audit of 2026-12-20, C10), as Måned for måned has it. */
+export function ChartOrTable({ t, asTable, toggle }: { t: DesktopUi; asTable: boolean; toggle: () => void }) {
+  return (
+    <button type="button" className={LINK} onClick={toggle}>
+      {asTable ? t.finances.showChart : t.finances.showTable}
+    </button>
+  );
+}
+
+/** Hvor er pengene as a table: every month at once, the newest last, what each column is said. */
+function MoneyTable({ t, lang, months }: { t: DesktopUi; lang: Lang; months: readonly MoneyMonth[] }) {
+  const s = t.stade;
+  return (
+    <div className="relative overflow-x-auto">
+      <table className={cn(TABLE, "stade-money-table")}>
+        <caption className="sr-only">{s.money.title}</caption>
+        <thead>
+          <tr>
+            <th scope="col" className={HEAD}>
+              {t.finances.month}
+            </th>
+            {[s.columns.earned, s.columns.invoiced, s.money.under, s.money.over, s.money.projects].map((h) => (
+              <th key={h} scope="col" className={cn(HEAD, NUM)}>
+                {h}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {months.map((m) => (
+            <tr key={m.month}>
+              <th scope="row" className={cn(CELL, "font-normal")}>
+                {formatMonth(lang, m.month)}
+              </th>
+              <td className={cn(CELL, NUM)}>{whole(lang, m.earned)}</td>
+              <td className={cn(CELL, NUM)}>{whole(lang, m.invoiced)}</td>
+              <td className={cn(CELL, NUM)}>{whole(lang, m.under)}</td>
+              <td className={cn(CELL, NUM)}>{whole(lang, m.over)}</td>
+              <td className={cn(CELL, NUM)}>
+                {m.counted}
+                {m.unknown > 0 ? <span className="block text-[12px] text-ink-3">{fill(s.chart.leftOut, { count: m.unknown })}</span> : null}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <Rounded t={t} />
+    </div>
+  );
+}
+
+/** Hvor er pengene in its panel, on Stade and Nøgletal: the chart, or the same months as a table. */
+export function MoneyPanel({
+  t,
+  lang,
+  months,
+  id,
+  className,
+}: {
+  t: DesktopUi;
+  lang: Lang;
+  months: readonly MoneyMonth[];
+  id: string;
+  className: string;
+}) {
+  const [asTable, setAsTable] = useState(false);
+  return (
+    <Panel aria-labelledby={id} className={cn(className, "px-5 pb-4")}>
+      <PanelHead
+        id={id}
+        className="px-0"
+        title={t.stade.money.title}
+        description={t.stade.money.note}
+        actions={months.length > 0 ? <ChartOrTable t={t} asTable={asTable} toggle={() => setAsTable((v) => !v)} /> : null}
+      />
+      <div className="mt-3">
+        {asTable ? <MoneyTable t={t} lang={lang} months={months} /> : <MoneyChart t={t} lang={lang} months={months} labelledBy={id} />}
+      </div>
+    </Panel>
   );
 }

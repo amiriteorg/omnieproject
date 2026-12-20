@@ -348,6 +348,50 @@ const rows = async (pg) => (await pg.locator(".kf-margins li button").allInnerTe
     ring.outline === ring.accent && ring.width === "2px" && ring.style === "solid",
     JSON.stringify(ring),
   );
+  // The audit of 2026-12-20 (C10): the chart could be read only a month at a time. As a table, every month at once.
+  await chart
+    .getByRole("button", { name: "Vis som tabel" })
+    .click({ timeout: 5_000 })
+    .catch(() => {});
+  const inOutRows = await chart
+    .getByRole("table", { name: "Ind og ud, måned for måned" })
+    .locator("tbody tr")
+    .evaluateAll((rs) => rs.map((r) => r.innerText.replace(/\s+/g, " ").trim()));
+  const december = inOutRows.find((r) => r.startsWith("december 2026")) ?? "";
+  check(
+    "Ind og ud as a table: a row a month in whole kroner, this month's overdue said with its amount, and no chart",
+    inOutRows.length === 9 &&
+      /heraf forfalden [\d.]+/.test(december) &&
+      !inOutRows.some((r) => /\d,\d\d/.test(r)) &&
+      (await chart.getByText("Beløbene i tabellen er afrundet til hele kroner.").count()) === 1 &&
+      (await chart.getByRole("slider").count()) === 0,
+    inOutRows.join(" | "),
+  );
+  await chart
+    .getByRole("button", { name: "Vis som diagram" })
+    .click({ timeout: 5_000 })
+    .catch(() => {});
+  check("and back to the chart", (await chart.getByRole("slider").count()) === 1);
+  const money = pg.locator(".kf-money");
+  await money
+    .getByRole("button", { name: "Vis som tabel" })
+    .click({ timeout: 5_000 })
+    .catch(() => {});
+  const moneyRows = await money.getByRole("table", { name: "Hvor er pengene" }).locator("tbody tr").count();
+  check(
+    "Hvor er pengene as a table too, and no chart",
+    moneyRows >= 1 && (await money.getByRole("slider").count()) === 0,
+    `${moneyRows} rows`,
+  );
+  await money
+    .getByRole("button", { name: "Vis som diagram" })
+    .click({ timeout: 5_000 })
+    .catch(() => {});
+  check(
+    "with as many months as its chart",
+    moneyRows === Number((await money.getByRole("slider").getAttribute("aria-valuemax")) ?? -1) + 1,
+    `${moneyRows}`,
+  );
   // A phone: the overdue figure's words for a screen reader stay inside the row of figures, so the page isn't wider than it.
   await pg.setViewportSize({ width: 390, height: 900 });
   await pg.waitForTimeout(300);
@@ -451,6 +495,85 @@ const rows = async (pg) => (await pg.locator(".kf-margins li button").allInnerTe
   await pg.close();
 }
 
+// ── DG pr. projekt: its scale at every width ─────────────────────────────────────────────────────────────────────────
+// The audit of 2026-12-20 (C16): below 700 px the scale was hidden, leaving tick lines without numbers, and the tick
+// lines were drawn row by row, so they read as dashed.
+{
+  const pg = await page();
+  await toPlace(pg);
+  const chart = pg.locator(".kf-margins .margin-chart");
+  // Every gridline as drawn (visible segments, grouped by where they stand): the widest break down any of them between the
+  // first row and the last, and how far the scale's numbers are from the lines.
+  const measure = () =>
+    chart.evaluate((el) => {
+      const rows = [...el.querySelectorAll("li")].map((li) => li.getBoundingClientRect());
+      const from = (rows[0]?.top ?? 0) + (rows[0]?.height ?? 0) / 2;
+      const to = (rows.at(-1)?.top ?? 0) + (rows.at(-1)?.height ?? 0) / 2;
+      const lines = new Map();
+      for (const l of el.querySelectorAll("span.w-px")) {
+        const r = l.getBoundingClientRect();
+        if (r.height === 0 || r.width === 0) continue;
+        const x = Math.round(r.left);
+        lines.set(x, [...(lines.get(x) ?? []), r]);
+      }
+      let gap = lines.size > 1 ? 0 : 99;
+      for (const parts of lines.values()) {
+        parts.sort((a, b) => a.top - b.top);
+        let reached = from;
+        for (const r of parts) {
+          if (r.bottom < from || r.top > to) continue;
+          gap = Math.max(gap, r.top - reached);
+          reached = Math.max(reached, r.bottom);
+        }
+        gap = Math.max(gap, to - reached);
+      }
+      const at = [...lines.keys()].sort((a, b) => a - b);
+      const numbers = [...el.querySelectorAll(":scope > div[aria-hidden=true] span.tabular-nums")]
+        .filter((n) => n.getBoundingClientRect().width > 0)
+        .map((n) => {
+          const r = n.getBoundingClientRect();
+          return { text: n.textContent, mid: r.left + r.width / 2 };
+        });
+      const off = numbers.length === at.length ? Math.max(...numbers.map((n, i) => Math.abs(n.mid - (at[i] ?? 0) - 0.5))) : 99;
+      return { gap: Math.round(gap * 10) / 10, numbers: numbers.map((n) => n.text), off: Math.round(off * 10) / 10 };
+    });
+  const wide = await measure();
+  check("DG pr. projekt at 1280: its gridlines run unbroken from row to row", wide.gap <= 0.5, `${wide.gap}px between rows`);
+  check(
+    "at 1280 its scale's numbers sit on its gridlines",
+    wide.numbers.length >= 2 && wide.off <= 1,
+    `${wide.numbers.join(" ")}, ${wide.off}px off`,
+  );
+  // The audit of 2026-12-20 (C10): a screen reader announced each chart by its legend ("Faktureret til kunder / Planlagt
+  // …"), not by its title.
+  const titles = ["Ind og ud, måned for måned", "Hvor er pengene", "Alle projekter, måned for måned"];
+  const unnamed = [];
+  for (const name of titles) if ((await pg.getByRole("figure", { name, exact: true }).count()) !== 1) unnamed.push(name);
+  check("each chart is a figure named by its title", unnamed.length === 0, unnamed.length ? `not found: ${unnamed.join(" | ")}` : "");
+  // The audit of 2026-12-20 (C6): Alle projekter, måned for måned ran on through 11 months to come with nothing in them.
+  const months = pg.locator(".kf-months");
+  await months.getByRole("button", { name: "Vis som tabel" }).click();
+  const firsts = (await months.locator("tbody tr").evaluateAll((trs) => trs.map((tr) => tr.cells[0]?.textContent ?? ""))).map((x) =>
+    x.replace(/\s+/g, " ").trim(),
+  );
+  check(
+    "Alle projekter, måned for måned ends at this month: no months to come with nothing in them",
+    firsts.length > 1 && /december 2026$/i.test(firsts.at(-1) ?? ""),
+    `${firsts.length} months, ${firsts[0]} – ${firsts.at(-1)}`,
+  );
+  await months.getByRole("button", { name: "Vis som diagram" }).click();
+  await pg.setViewportSize({ width: 390, height: 900 });
+  await pg.waitForTimeout(300);
+  const phone = await measure();
+  check(
+    "on a phone it keeps its scale, the numbers on its gridlines",
+    phone.numbers.length >= 2 && phone.numbers.every((n) => /%$/.test(n ?? "")) && phone.off <= 1,
+    `${phone.numbers.join(" ") || "no numbers"}, ${phone.off}px off`,
+  );
+  check("on a phone nothing is wider than the window", (await pg.evaluate(() => document.documentElement.scrollWidth)) <= 390);
+  await pg.close();
+}
+
 // ── axe-core's WCAG 2.2 A and AA rules, light and dark ───────────────────────────────────────────────────────────────
 for (const theme of ["light", "dark"]) {
   const pg = await page();
@@ -458,6 +581,40 @@ for (const theme of ["light", "dark"]) {
   await toPlace(pg);
   const list = await audit(pg);
   check(`axe, the place (${theme})`, list.length === 0, list.join(", "));
+  // The audit of 2026-12-20 (C18): in dark mode costs (#b9c6d6, OKLCH lightness 0.82) were the loudest series, and in
+  // both modes they read as grey. The chart colours as the page has them, by OKLCH lightness and chroma: each in the
+  // dataviz band, and in dark mode costs the quietest.
+  {
+    const series = await pg.evaluate(() => {
+      const lin = (c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+      const oklch = (hex) => {
+        const [r, g, b] = [1, 3, 5].map((i) => lin(Number.parseInt(hex.slice(i, i + 2), 16) / 255));
+        const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
+        const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
+        const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
+        const L = 0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s;
+        const A = 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s;
+        const B = 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s;
+        return { hex, L: Math.round(L * 1000) / 1000, C: Math.round(Math.hypot(A, B) * 1000) / 1000 };
+      };
+      const css = getComputedStyle(document.documentElement);
+      return Object.fromEntries(
+        ["cost", "invoiced", "earned"].map((n) => [n, oklch(css.getPropertyValue(`--series-${n}`).trim().toLowerCase())]),
+      );
+    });
+    const { cost, invoiced, earned } = series;
+    const [low, high] = theme === "dark" ? [0.48, 0.7] : [0.43, 0.78];
+    check(
+      theme === "dark"
+        ? "in dark mode costs are the quietest series, and every series is in the band (lightness 0.48–0.70, chroma 0.10 or more)"
+        : "in light mode every series is in the band (lightness 0.43–0.78, chroma 0.10 or more)",
+      (theme === "light" || (cost.L < invoiced.L && cost.L < earned.L)) &&
+        Object.values(series).every((x) => x.L >= low && x.L <= high && x.C >= 0.1),
+      Object.entries(series)
+        .map(([n, x]) => `${n} ${x.hex} L ${x.L} C ${x.C}`)
+        .join(", "),
+    );
+  }
   await pg.close();
 }
 

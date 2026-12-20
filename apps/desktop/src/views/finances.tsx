@@ -47,11 +47,11 @@ import { EditedAmount, EditedNote, EditForm, EditStatus, lineLabel, UnplacedEdit
 // The tables' cells: 9px rows (a compact table), 16px sides (10px where the work area is under 820px), parted by
 // hairlines; a block's first row and the total over a strong hairline. Heads are 12.5px/500 Ink 3, parted by vertical
 // hairlines. Amounts are right-aligned and tabular.
-const CELL =
+export const CELL =
   "px-4 py-[9px] text-left align-middle whitespace-nowrap @max-[820px]/work:px-[10px] [tr+tr>&]:border-border [tr+tr>&]:border-t [tbody+tbody>tr:first-child>&]:border-line-strong [tbody+tbody>tr:first-child>&]:border-t [tfoot_&]:border-line-strong [tfoot_&]:border-t";
-const HEAD = cn(CELL, "py-[10px] border-border border-b font-medium text-[12.5px] text-ink-3 [th+&]:border-l");
-const NUM = "num text-right";
-const TABLE = "w-full border-collapse tabular-nums [&_tbody_tr]:hover:bg-hover";
+export const HEAD = cn(CELL, "py-[10px] border-border border-b font-medium text-[12.5px] text-ink-3 [th+&]:border-l");
+export const NUM = "num text-right";
+export const TABLE = "w-full border-collapse tabular-nums [&_tbody_tr]:hover:bg-hover";
 /** A panel's title: a section title, as every panel's. */
 const TITLE = "m-0 font-semibold text-[15px] text-ink tracking-[-0.005em]";
 /** A panel's head: its title, and at its right what it says or offers. */
@@ -467,11 +467,14 @@ function MonthChart({
   summed,
   inset = "ml-[52px]",
   revenueWhy,
+  labelledBy,
 }: {
   t: DesktopUi;
   lang: Lang;
   columns: readonly Column[];
   summed: boolean;
+  /** The id of the title the chart is named by: its legend is its caption, not its name (the audit of 2026-12-20). */
+  labelledBy: string;
   /** Why the revenue is unknown where it isn't a cell that can't be read (`Finances.revenueTotalsDisagree`). */
   revenueWhy?: string | undefined;
   /** The plot's left margin, which holds the amounts' labels: wider where it lines up with a timeline above it. */
@@ -526,7 +529,7 @@ function MonthChart({
   };
 
   return (
-    <figure className="m-0 px-5 pb-[6px]">
+    <figure className="m-0 px-5 pb-[6px]" aria-labelledby={labelledBy}>
       {/* The two series in their own colours, the one exception to colour meaning status. */}
       <ChartKey
         as="figcaption"
@@ -794,6 +797,7 @@ export function MonthsPanel({ t, lang, finances, summed }: { t: DesktopUi; lang:
           columns={summed?.chart ? columnsOf(summed.chart, lang, currentMonth(new Date()), t.finances) : columns}
           summed={summed !== undefined}
           inset={summed?.inset}
+          labelledBy={titleId}
         />
       )}
       <footer className={cn(PANEL_FOOT, "[&_p]:m-0 [&_p]:text-ink-3")}>

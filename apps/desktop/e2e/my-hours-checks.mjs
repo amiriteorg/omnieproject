@@ -204,6 +204,16 @@ check(
     (await pg.locator(".day-card input").evaluateAll((els) => els.every((e) => e.disabled))) &&
     (await pg.getByRole("button", { name: /^Samme som/ }).count()) === 0,
 );
+// The audit of 2026-12-20 (P16): the demo said November was approved on 25 November, before it was over; a month is
+// approved once it has ended.
+const approvedOn = (
+  await pg
+    .getByRole("note")
+    .filter({ hasText: "Godkendt af Demo" })
+    .innerText()
+    .catch(() => "")
+).replace(/\s+/g, " ");
+check("approved once the month was over: in December, not November", /Godkendt af Demo \d+\. december/.test(approvedOn), approvedOn);
 check("the month's chart says its hours by project in words", (await pg.locator(".month li").count()) >= 2);
 check("axe: Mine timer on a phone, light", (await audit(pg)).length === 0, (await audit(pg)).join(" | "));
 await pg.getByRole("button", { name: "Næste måned" }).click();

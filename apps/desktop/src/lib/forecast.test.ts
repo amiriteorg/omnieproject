@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { costRowId, expectedLoss, forecast, overruns } from "./forecast.ts";
+import { bridge, costRowId, expectedLoss, forecast, overruns } from "./forecast.ts";
 import type { Commitment, CostFigures, CostGroup, CostLine, Figure, Finances, PaymentItem, Plan, SheetValue } from "./ipc.ts";
 
 // Invented lines only.
@@ -416,5 +416,66 @@ describe("overruns", () => {
 
   it("gives each line's row an id", () => {
     expect(costRowId(1, 0)).toBe("cost-line-1-0");
+  });
+});
+
+describe("bridge", () => {
+  // From the DB of the original budget to the expected one, step by step, by the forecast's own rule; the steps add up to
+  // the expected DB exactly, or there is no bridge.
+  const sum = (b: NonNullable<ReturnType<typeof bridge>>) => b.steps.reduce((n, s) => n + Number(s.amount), Number(b.start));
+
+  it("is nothing where nothing moves the DB, or where either end isn't known", () => {
+    const even = plan("1000", [group(line("Glas", a("300"), a("250"), "14"), line("Stål", a("200"), a("200"), "2"))], {}, "500");
+    expect(bridge(even)).toBeNull();
+    expect(bridge(plan("1000", [group(line("Glas", a("300"), a("350"), "14"))]))).toBeNull();
+    expect(bridge(plan("1000", [group(line("Glas", a("300"), error, "14"))], {}, "300"))).toBeNull();
+    expect(bridge(null)).toBeNull();
+  });
+
+  it("names the lines furthest past their budget, the rest as one step, the furthest first", () => {
+    const job = plan(
+      "1000",
+      [
+        group(line("Glas", a("300"), a("350"), "14"), line("Stål", a("200"), a("260"), "2")),
+        group(line("Alu", a("100"), a("101")), line("Træ", a("50"), a("52.5"))),
+      ],
+      {},
+      "650",
+    );
+    const b = bridge(job, undefined, [], 2);
+    expect(b?.start).toBe("350");
+    expect(b?.end).toBe("236.5");
+    expect(b?.steps).toEqual([
+      { kind: "line", amount: "-60", group: 0, line: 1, number: "2", name: "Stål" },
+      { kind: "line", amount: "-50", group: 0, line: 0, number: "14", name: "Glas" },
+      { kind: "lines", amount: "-3.5", count: 2 },
+    ]);
+    expect(b && sum(b)).toBe(236.5);
+  });
+
+  it("says the sheet's regulation, Omnie's edits, e-conomic's booked cost and the commitments, each once, adding up", () => {
+    // Original cost budget 450; Glas is edited in Omnie from the sheet's 300 to 320.
+    const glas: CostLine = {
+      number: "14",
+      name: "Glas",
+      labour: false,
+      figures: { ...figures(a("320"), a("250")), sheetBudget: a("300") },
+    };
+    const job = plan("1000", [group(glas, line("Stål", a("200"), a("230"), "2"))], {}, "450");
+    // The sheet's own lines come to 500 against 450 (regulated 50), Omnie's edit adds 20, Stål is 30 past its budget:
+    // 550. e-conomic has booked 600, 50 more. Ordered on Stål 40, and the floor (600 booked + 40 ordered) is 640.
+    const ordered: Commitment = { id: "c1", description: "Bestilt", amount: "40", line: { number: "2", name: "Stål" }, month: null };
+    const b = bridge(job, economic("600"), [ordered]);
+    expect(b?.steps.map((s) => [s.kind, s.amount])).toEqual([
+      ["regulated", "-50"],
+      ["adjusted", "-20"],
+      ["line", "-30"],
+      ["economic", "-50"],
+      ["committed", "-40"],
+    ]);
+    expect(b?.start).toBe("550");
+    expect(b?.end).toBe("360");
+    expect(forecast(job, economic("600"), [ordered]).result).toEqual({ state: "known", amount: "360", source: "calculated" });
+    expect(b && sum(b)).toBe(360);
   });
 });

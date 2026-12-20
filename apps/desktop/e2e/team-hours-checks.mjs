@@ -84,6 +84,40 @@ check(
     (await pg.locator(".team-grid").innerText()).includes("Måneden kan godkendes, når den er omme."),
 );
 check("the next month can't be chosen", await pg.getByRole("button", { name: "Næste måned" }).isDisabled());
+// The audit of 2026-12-20 (P22): a month not over said "Ikke godkendt" and "Godkendt 0 af 5" before it could be
+// approved, and its export was named "timer-2026-12-2026-12-15", the month and the day of the export run together.
+const status = (
+  await pg
+    .locator(".kpi")
+    .filter({ hasText: "Status" })
+    .innerText({ timeout: 2_000 })
+    .catch(() => "")
+).split("\n");
+check(
+  "a month not over is open: its figures and its rows say Åben, not Ikke godkendt",
+  status[1] === "Åben" &&
+    /^Kan godkendes fra 1\. januar/.test(status.at(-1) ?? "") &&
+    !(await pg.locator(".team-grid").innerText()).includes("Ikke godkendt") &&
+    (await pg.locator(".team-table tbody td").getByText("Åben", { exact: true }).count()) >= 4,
+  status.join(" | ") || "no Status",
+);
+{
+  await pg.evaluate(() => {
+    window.showSaveFilePicker = undefined;
+  });
+  const [download] = await Promise.all([
+    pg.waitForEvent("download", { timeout: 15_000 }),
+    (async () => {
+      await pg.getByRole("button", { name: "Eksportér" }).click();
+      await pg.getByRole("menuitem", { name: /CSV-fil/ }).click();
+    })(),
+  ]);
+  check(
+    "the export is named by the month, then the day it was made",
+    download.suggestedFilename() === "timer-december-2026-2026-12-15.csv",
+    download.suggestedFilename(),
+  );
+}
 const late = pg.getByRole("note").filter({ hasText: "November 2026 er ikke godkendt for Ahmed Rahimi" });
 check("last month, not approved for one person past the 5th, is said above the page", (await late.count()) === 1);
 check(
