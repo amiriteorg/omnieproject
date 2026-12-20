@@ -9,6 +9,7 @@ import type {
   Result,
   StoredRecord,
   VersionInfo,
+  Work,
   Written,
 } from "../records.ts";
 
@@ -22,6 +23,9 @@ type Fetch = (url: string, init: RequestInit) => Promise<Response>;
 const base: RequestInit = { credentials: "same-origin", cache: "no-store", redirect: "error" };
 const KIND = /^[a-z-]{1,40}$/;
 const ID = /^[0-9a-f-]{36}$/;
+/** A portal user ID, as the portal takes one for `?subject=`. */
+const PERSON = /^[A-Za-z0-9_-]{1,64}$/;
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
 /** Every rule the page can say in words; one it doesn't know is unexpected. */
 const RULES: readonly RecordRule[] = [
   ...BASIS_PROBLEMS,
@@ -87,6 +91,15 @@ const json = (method: string, payload: unknown): RequestInit => ({
   body: JSON.stringify(payload),
 });
 
+/** A project the person is on, as the portal answers it; anything else is left out. */
+function work(item: unknown): Work[] {
+  const w = (typeof item === "object" && item !== null ? item : {}) as Record<string, unknown>;
+  const day = (v: unknown) => typeof v === "string" && DAY.test(v);
+  return typeof w.project === "string" && typeof w.projectName === "string" && day(w.from) && (w.to === null || day(w.to))
+    ? [{ project: w.project, projectName: w.projectName, from: w.from as string, to: w.to as string | null }]
+    : [];
+}
+
 const names = (body: Record<string, unknown>): Names => (typeof body.names === "object" && body.names ? (body.names as Names) : {});
 const written = (body: Record<string, unknown>): Written => ({ record: body.record as RecordHead, names: names(body) });
 
@@ -99,11 +112,17 @@ export function webRecords(orgId: string, fetcher: Fetch = (url, init) => fetch(
   };
   const refused = <T>(): Result<T> => ({ ok: false, failure: { code: "bad-input" } });
   return {
-    list(kind, project) {
+    list(kind, project, subject) {
       const at = path(kind);
-      if (!at) return Promise.resolve(refused());
-      const query = project === undefined ? "" : `?project=${encodeURIComponent(project)}`;
-      return call(fetcher, orgId, `${at}${query}`, {}, (b) => ({ records: (b.records ?? []) as RecordHead[], names: names(b) }));
+      if (!at || (subject !== undefined && !PERSON.test(subject))) return Promise.resolve(refused());
+      const query = new URLSearchParams();
+      if (project !== undefined) query.set("project", project);
+      if (subject !== undefined) query.set("subject", subject);
+      const asked = query.toString();
+      return call(fetcher, orgId, asked ? `${at}?${asked}` : at, {}, (b) => ({
+        records: (b.records ?? []) as RecordHead[],
+        names: names(b),
+      }));
     },
     get(kind, id, version) {
       const at = path(kind, id);
@@ -135,6 +154,9 @@ export function webRecords(orgId: string, fetcher: Fetch = (url, init) => fetch(
       const at = path(kind, id, "approve");
       if (!at) return Promise.resolve(refused());
       return call(fetcher, orgId, at, json("POST", { version, note }), written);
+    },
+    myWork() {
+      return call(fetcher, orgId, "/api/my-work", {}, (b) => (Array.isArray(b.work) ? b.work.flatMap(work) : []));
     },
   };
 }

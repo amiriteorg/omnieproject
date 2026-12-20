@@ -15,6 +15,7 @@ const loaders = {
   budgets: () => import("./budgets.tsx"),
   paymentPlans: () => import("./payment-plans.tsx"),
   stade: () => import("./stade.tsx"),
+  myHours: () => import("./my-hours.tsx"),
   sources: () => import("./sources.tsx"),
   settings: () => import("./settings.tsx"),
 };
@@ -28,6 +29,8 @@ export const CalculationsView = retryable(() => loaders.calculations().then((m) 
 export const BudgetsView = retryable(() => loaders.budgets().then((m) => ({ default: m.BudgetsView })));
 export const PaymentPlansView = retryable(() => loaders.paymentPlans().then((m) => ({ default: m.PaymentPlansView })));
 export const StadeView = retryable(() => loaders.stade().then((m) => ({ default: m.StadeView })));
+/** A fitter's page, and all of the app they are shown (module 7). */
+export const FitterApp = retryable(() => loaders.myHours().then((m) => ({ default: m.FitterApp })));
 export const SourcesView = retryable(() => loaders.sources().then((m) => ({ default: m.SourcesView })));
 export const SettingsView = retryable(() => loaders.settings().then((m) => ({ default: m.SettingsView })));
 

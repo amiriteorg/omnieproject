@@ -1519,7 +1519,9 @@ export function failureText(t: DesktopUi, failure: RecordsFailure, kind: RecordK
             ? t.paymentPlans.failure["bad-record"]
             : kind === "stade"
               ? t.stade.failure["bad-record"]
-              : c.failure["bad-record"];
+              : kind === "timesheet"
+                ? t.timesheets.failure["bad-record"]
+                : c.failure["bad-record"];
     return fill(said, { fields });
   }
   if (failure.code === "bad-basis") {
@@ -1535,6 +1537,7 @@ export function failureText(t: DesktopUi, failure: RecordsFailure, kind: RecordK
   if (failure.code === "not-found" && kind === "change-order") return t.changeOrderRecords.failure["not-found"];
   if (failure.code === "not-found" && kind === "payment-plan") return t.paymentPlans.failure["not-found"];
   if (failure.code === "not-found" && kind === "stade") return t.stade.failure["not-found"];
+  if (failure.code === "not-found" && kind === "timesheet") return t.timesheets.failure["not-found"];
   // A change order approved is one signed.
   if (failure.code === "approved" && kind === "change-order") return t.changeOrderRecords.failure.approved;
   return c.failure[failure.code];

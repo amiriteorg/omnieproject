@@ -198,6 +198,7 @@ export function Sidebar({
   clients = false,
   calculations = false,
   organizations = [],
+  seeAsFitter,
   at,
 }: {
   t: DesktopUi;
@@ -224,6 +225,8 @@ export function Sidebar({
   calculations?: boolean;
   /** On the portal, the person's other organizations: the menu offers to switch to each, which loads the page again for it. */
   organizations?: readonly { readonly id: string; readonly name: string }[];
+  /** The demo: the menu offers to see it as one of its fitters, whose page is Mine timer (module 7). */
+  seeAsFitter?: (() => void) | undefined;
   /** The section of Indstillinger shown, if it is shown. */
   at?: Section | undefined;
 }) {
@@ -318,6 +321,15 @@ export function Sidebar({
                   <span className="truncate">{fill(t.app.switchOrganization, { name: o.name })}</span>
                 </DropdownMenuItem>
               ))}
+            </>
+          ) : null}
+          {seeAsFitter ? (
+            <>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem onSelect={seeAsFitter}>
+                <Icon name="people" />
+                {t.myHours.asFitter}
+              </DropdownMenuItem>
             </>
           ) : null}
           <DropdownMenuSeparator />

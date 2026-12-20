@@ -44,6 +44,8 @@ export interface PortalSession {
   readonly orgName: string;
   /** The signed-in person's ID: with the organization, where the person's files are kept (W3b). */
   readonly userId: string;
+  /** Their role in the organization, as the portal says it; null where it says none. A fitter reaches no e-conomic. */
+  readonly role: string | null;
 }
 
 /** Whether the portal serves the page, and for whom (W3b): a signed-in person's organization; `signed-out` (the portal
@@ -79,12 +81,16 @@ export async function portalState(deps: EconomicDeps): Promise<PortalState> {
   if (response.status === 401) return { kind: "signed-out" };
   if (response.status !== 200) return { kind: "unavailable" };
   try {
-    const body = (await response.json()) as { organization?: { id?: unknown; name?: unknown }; user?: { id?: unknown } };
+    const body = (await response.json()) as {
+      organization?: { id?: unknown; name?: unknown };
+      user?: { id?: unknown };
+      role?: unknown;
+    };
     const id = body.organization?.id;
     const name = body.organization?.name;
     const user = body.user?.id;
     return typeof id === "string" && UUID.test(id) && typeof name === "string" && typeof user === "string"
-      ? { kind: "session", orgId: id, orgName: name, userId: user }
+      ? { kind: "session", orgId: id, orgName: name, userId: user, role: typeof body.role === "string" ? body.role : null }
       : { kind: "unavailable" };
   } catch {
     return { kind: "unavailable" };

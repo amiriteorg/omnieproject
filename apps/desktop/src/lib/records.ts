@@ -2,9 +2,10 @@ import type { BasisProblem, ChangeOrderProblem, HoursProblem, PaymentPlanProblem
 import { capabilities } from "./ipc.ts";
 
 // The organization's records (ADR-0010), from the page: a calculation and its offer, a budget and its revisions, a change
-// order, a payment plan. On the portal (the web build) they are the organization's store, through /api/records (web/records.ts); in the
-// demo an invented one kept in the page's memory (demo/records.ts); the desktop app has none yet. What each role may do
-// is the portal's to decide, on every request; the page only offers what the role can.
+// order, a payment plan, a stade, a project's crew and a person's hours. On the portal (the web build) they are the
+// organization's store, through /api/records (web/records.ts); in the demo an invented one kept in the page's memory
+// (demo/records.ts); the desktop app has none yet. What each role may do is the portal's to decide, on every request; the
+// page only offers what the role can.
 
 export type RecordState = "draft" | "approved";
 
@@ -88,8 +89,23 @@ export interface Draft {
   readonly note: string | null;
 }
 
+/** A project the signed-in person is on (module 7, `/api/my-work`): its number, its name, and their first and last day on
+ * it (`to` null while open). All of a project a fitter is shown. */
+export interface Work {
+  readonly project: string;
+  readonly projectName: string;
+  readonly from: string;
+  readonly to: string | null;
+}
+
 export interface Records {
-  list(kind: string, project?: string): Promise<Result<{ readonly records: readonly RecordHead[]; readonly names: Names }>>;
+  /** A kind's records, of one project and about one person (`subject`, module 7) where asked; a role that reaches only its
+   * own records of the kind gets those, whatever was asked. */
+  list(
+    kind: string,
+    project?: string,
+    subject?: string,
+  ): Promise<Result<{ readonly records: readonly RecordHead[]; readonly names: Names }>>;
   get(kind: string, id: string, version?: number): Promise<Result<StoredRecord>>;
   history(kind: string, id: string): Promise<Result<readonly VersionInfo[]>>;
   create(kind: string, draft: Draft): Promise<Result<Written>>;
@@ -97,6 +113,8 @@ export interface Records {
   save(kind: string, id: string, version: number, draft: Draft): Promise<Result<Written>>;
   /** Approves `version`, saying why: refused as a conflict if that is no longer the newest. */
   approve(kind: string, id: string, version: number, note: string): Promise<Result<Written>>;
+  /** The projects whose crew names the signed-in person (module 7). */
+  myWork(): Promise<Result<readonly Work[]>>;
 }
 
 /** The roles that may change and approve calculations, as the portal has them (apps/portal/src/records.ts). The page
@@ -133,12 +151,34 @@ export const STADE_ROLES = {
   approve: [],
 } as const satisfies Record<string, readonly string[]>;
 
+/** Who is on a project (module 7): kept by who runs it. Never approved. */
+export const CREW_ROLES = {
+  write: ["management", "project-manager"],
+  approve: [],
+} as const satisfies Record<string, readonly string[]>;
+
+/** A person's month of hours (module 7): a fitter keeps their own, who runs the projects anyone's; approved by them, never
+ * by the fitter, and frozen once approved. */
+export const TIMESHEET_ROLES = {
+  write: ["management", "project-manager", "fitter"],
+  approve: ["management", "project-manager"],
+} as const satisfies Record<string, readonly string[]>;
+
+/** What an hour costs (module 7): kept by management and finance alone. */
+export const RATES_ROLES = {
+  write: ["management", "finance"],
+  approve: [],
+} as const satisfies Record<string, readonly string[]>;
+
 const ROLES = {
   calculation: CALCULATION_ROLES,
   budget: BUDGET_ROLES,
   "change-order": CHANGE_ORDER_ROLES,
   "payment-plan": PAYMENT_PLAN_ROLES,
   stade: STADE_ROLES,
+  crew: CREW_ROLES,
+  timesheet: TIMESHEET_ROLES,
+  rates: RATES_ROLES,
 } as const;
 export type RecordKind = keyof typeof ROLES;
 
@@ -148,6 +188,16 @@ export const mayApprove = (role: string | null, kind: RecordKind = "calculation"
   role !== null && (ROLES[kind].approve as readonly string[]).includes(role);
 
 let demo: Promise<Records> | null = null;
+/** The fitter the demo can be seen as (module 7): invented, as the demo's four other fitters are. */
+export const DEMO_FITTER = { id: "demo-fitter", name: "Mads Kjær" } as const;
+
+/** Who the demo is seen as (demo/records.ts): the office, or the fitter whose page is Mine timer (module 7). */
+let demoActor: "office" | "fitter" = "office";
+
+/** The demo only: sees it as the office or as its fitter from the next request on. */
+export function actInDemo(as: "office" | "fitter"): void {
+  demoActor = as;
+}
 
 /** The records this build has: the demo's, the portal's for the organization the page shows (`orgId`, from the portal
  * session), or none (the desktop app, or a web page with no one signed in). Loaded when first asked for, so the first screen
@@ -155,7 +205,12 @@ let demo: Promise<Records> | null = null;
  * after another place. */
 export async function recordsHere(orgId: string | null): Promise<Records | null> {
   if (capabilities.demo) {
-    demo ??= import("./demo/records.ts").then((m) => m.demoRecords());
+    demo ??= import("./demo/records.ts").then((m) =>
+      m.demoRecords(
+        () => new Date(),
+        () => demoActor,
+      ),
+    );
     return demo;
   }
   if (capabilities.browserStorage && orgId !== null) return (await import("./web/records.ts")).webRecords(orgId);

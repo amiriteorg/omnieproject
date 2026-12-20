@@ -6,6 +6,23 @@ repository on GitHub starts its own numbering.
 
 ## Unreleased
 
+- **Mine timer: a fitter's page (module 7, second part):** what a fitter sees when they sign in, laid out for a phone
+  ([plan](docs/plans/m7-hours.md)).
+  - **Only their own hours:** _Mine timer_ and a menu for the language, the look and signing out. None of the office's
+    places is offered, and the page asks e-conomic nothing (the portal refuses a fitter Connect anyway).
+  - **Today, ready:** the page opens on today with each project the fitter is on that day. Hours go in a quarter of
+    an hour at a press of − or +, or typed as 7,5, 7½ or 7:30. The first + on an empty line gives the rest of their
+    usual day. Yesterday's projects and hours are one press away (_Samme som i går_), and a line can have a note.
+  - **The week as a strip of bars** to move between days, and **the month as a chart** of each day's hours by project,
+    with each project's hours in words beside its colour. ← and → move a day; a day still to come can't be chosen.
+  - **What it finds, with the fix:** hours on a project the fitter isn't on that day (_Fjern_), a day over 12 hours
+    (_Vis dagen_), hours on a day still to come.
+  - **Saving:** nothing is kept until _Gem_ (or ⌘S), and each change can be taken back with _Fortryd_ until then.
+    Leaving with hours not saved asks first. If the office changed the month meanwhile, the fitter's changes are put
+    on top of the office's, to look over and save again. A month someone approved is shown frozen, with who approved
+    it. Without a connection, the hours stay on the page to save again. They are never kept in the browser.
+  - **The demo** can be seen as its fitter, Mads Kjær (invented), from the Omnie menu at the top left. The demo has
+    five invented fitters on five projects, with last month's and this month's hours, and the hourly rates.
 - **Hours: fitters, and what they may reach (module 7, first part):** the portal's side of fitters registering their
   own hours ([plan](docs/plans/m7-hours.md)).
   - **A new role, _Montør_ (fitter),** invited as anyone else is. A fitter reaches their own hours on the projects they

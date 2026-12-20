@@ -168,6 +168,30 @@ describe("the portal's records, from the page", () => {
     expect(await records.list("../session")).toEqual({ ok: false, failure: { code: "bad-input" } });
     expect(await records.get("calculation", "../../api/session")).toEqual({ ok: false, failure: { code: "bad-input" } });
     expect(await records.approve("calculation", "x", 1, "Ja")).toEqual({ ok: false, failure: { code: "bad-input" } });
+    expect(await records.list("timesheet", undefined, "../u1")).toEqual({ ok: false, failure: { code: "bad-input" } });
     expect(asked).toEqual([]);
+  });
+
+  it("a person's records are asked by subject, with the project where there is one (module 7)", async () => {
+    const { records, asked } = portal(() => json({ records: [], names: {} }));
+    await records.list("timesheet", undefined, "u1");
+    await records.list("timesheet", "017", "u_2-b");
+    expect(asked.map((a) => a.url)).toEqual(["/api/records/timesheet?subject=u1", "/api/records/timesheet?project=017&subject=u_2-b"]);
+  });
+
+  it("the projects the person is on, as the portal says them; an entry it can't read is left out (module 7)", async () => {
+    const work = [
+      { project: "036", projectName: "Testvej 1", from: "2026-11-02", to: null },
+      { project: "041", projectName: "Prøvegade 3", from: "2026-10-01", to: "2026-11-30" },
+      { project: "050", projectName: "Uden dato", from: "i går", to: null },
+      { project: 51, projectName: "Tal", from: "2026-10-01", to: null },
+      null,
+    ];
+    const { records, asked } = portal(() => json({ work }));
+    expect(await records.myWork()).toEqual({ ok: true, value: work.slice(0, 2) });
+    expect(asked[0]?.url).toBe("/api/my-work");
+    expect(asked[0]?.init.headers).toMatchObject({ "omnie-organization": ORG });
+    const refused = portal(() => json({ error: "forbidden" }, 403));
+    expect(await refused.records.myWork()).toEqual({ ok: false, failure: { code: "forbidden" } });
   });
 });

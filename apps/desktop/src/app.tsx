@@ -16,6 +16,7 @@ import { api, capabilities, errorCode, isRecordFile, onExternalChange, type Port
 import { keyAction } from "./lib/keys.ts";
 import { createLangChooser, hasStoredLang, rememberLang, startedWithoutStoredLang, storedLang } from "./lib/lang.ts";
 import { MAC } from "./lib/platform.ts";
+import { actInDemo, DEMO_FITTER } from "./lib/records.ts";
 import { recall, remember } from "./lib/remember.ts";
 import { sheetsToFix } from "./lib/to-fix.ts";
 import { sameView, stateOf, viewIn } from "./lib/view-history.ts";
@@ -30,6 +31,7 @@ import {
   CalculationsView,
   ChangeOrdersView,
   CrewView,
+  FitterApp,
   PaymentPlansView,
   ProjectView,
   SettingsView,
@@ -340,9 +342,15 @@ export function App() {
   const [portalAsked, setPortalAsked] = useState(!capabilities.browserStorage);
   const portalAdmin = portalSession?.role === "organization-admin";
   const portalOperator = portalSession?.operator === true;
+  // The demo is seen as the office or as one of its fitters (module 7): a fitter is shown Mine timer and nothing else.
+  const [demoAs, setDemoAs] = useState<"office" | "fitter">("office");
+  const seeDemoAs = (as: "office" | "fitter") => {
+    actInDemo(as);
+    setDemoAs(as);
+  };
   // Kalkulationer: the demo's invented records, or the organization's on the portal for anyone signed in whose role reads
   // them (not an integration administrator). The portal decides again on every request.
-  const recordsRole = capabilities.demo ? "finance" : (portalSession?.role ?? null);
+  const recordsRole = capabilities.demo ? (demoAs === "fitter" ? "fitter" : "finance") : (portalSession?.role ?? null);
   const calculations = capabilities.demo || (portalSession !== null && portalSession.role !== "integration-admin");
   // The person's other organizations, to switch to from the menu.
   const otherOrganizations = portalSession ? portalSession.organizations.filter((o) => o.id !== portalSession.orgId) : [];
@@ -410,6 +418,30 @@ export function App() {
   const closeOffered =
     loaded.data !== null && capabilities.editing && closing.ready && !closing.busy && canClose(editing, committing.unknown);
 
+  // A fitter (module 7): their own page, laid out for a phone, in place of the office's places.
+  if (recordsRole === "fitter") {
+    return (
+      <TooltipProvider delayDuration={400}>
+        <LoadBoundary t={t} resetKey="fitter" reloads>
+          <Suspense fallback={<Loading text={t.app.loading} />}>
+            <FitterApp
+              t={t}
+              lang={lang}
+              setLang={chooseLang}
+              theme={theme}
+              setTheme={chooseTheme}
+              organization={capabilities.demo ? (loaded.data?.organizationName ?? "") : (portalSession?.orgName ?? "")}
+              orgId={capabilities.demo ? null : (portalSession?.orgId ?? null)}
+              waiting={!capabilities.demo && !portalAsked}
+              person={capabilities.demo ? DEMO_FITTER : { id: portalSession?.userId ?? "", name: portalSession?.userName ?? "" }}
+              demo={capabilities.demo ? { toOffice: () => seeDemoAs("office") } : null}
+            />
+          </Suspense>
+        </LoadBoundary>
+      </TooltipProvider>
+    );
+  }
+
   return (
     <TooltipProvider delayDuration={400}>
       <div className="app grid min-h-screen grid-cols-[232px_minmax(0,1fr)] max-[1080px]:grid-cols-[200px_minmax(0,1fr)] max-[900px]:grid-cols-[minmax(0,1fr)] max-[900px]:grid-rows-[auto_1fr]">
@@ -432,6 +464,7 @@ export function App() {
           clients={portalOperator}
           calculations={calculations}
           organizations={otherOrganizations}
+          seeAsFitter={capabilities.demo ? () => seeDemoAs("fitter") : undefined}
           at={view.kind === "settings" ? view.section : undefined}
         />
         {compact ? (

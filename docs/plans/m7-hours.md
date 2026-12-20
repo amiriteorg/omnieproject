@@ -82,7 +82,15 @@ projects and sign in with a passkey; they see only their projects and their own 
 - **7a, the portal:** the role and D1 migration 0008; store migration 2 (subject); the kinds `crew`, `timesheet`
   and `rates` with their rules in @omnie/finance; `/api/my-work`; the fitter refused everywhere else, Connect
   included. The demo's store and the web build's rules the same. Tests for every refusal.
-- **7b, the fitter's page:** _Mine timer_ on a phone.
+- **7b, the fitter's page:** _Mine timer_ on a phone. Decided as it was built:
+  - The page holds what isn't saved in memory only, never in the browser's storage (`lib/remember.ts` keeps choices of
+    how to look and nothing else, and a phone may be shared): leaving asks first, and a save that fails keeps the
+    hours on the page.
+  - A save that meets someone else's (a version conflict, or a month made meanwhile) reads the month again and puts the
+    days the fitter changed on top, for them to look over and save again.
+  - The worker asks e-conomic nothing for a fitter's session (`/api/session` says the role), so the page doesn't knock
+    on Connect's door only to be refused.
+  - The demo is seen as its fitter from the Omnie menu; the demo's banner stays one line.
 - **7c, the office:** _Montører_ on the project's page, the _Timer_ place, rates, cost and export.
 
 ## Deploying

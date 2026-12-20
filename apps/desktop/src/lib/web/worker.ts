@@ -384,6 +384,9 @@ async function portfolioCommand(state: PortalState): Promise<Portfolio> {
     lastPaired = new Map();
     if (state.kind === "signed-out") return own({ liveProblem: "signed-out" });
     if (state.kind === "unavailable") return own({ readProblem: "unavailable" });
+    // A fitter reaches no e-conomic (module 7): the portal refuses them its Connect pass-through, so it isn't asked, and
+    // their page (Mine timer) shows no list.
+    if (state.role === "fitter") return own({});
     listedOrg = state.orgId;
     // Every number the Budgetarks hold, only where a source was read and all of it: a pairing is said not to be loaded only
     // then (with no source, or one that couldn't be read, nothing is known not to be there).
