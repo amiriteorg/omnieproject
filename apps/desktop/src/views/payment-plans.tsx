@@ -78,6 +78,7 @@ export function PaymentPlansView({
   orgId,
   role,
   projects,
+  connections = [],
   waiting = false,
 }: {
   t: DesktopUi;
@@ -87,6 +88,8 @@ export function PaymentPlansView({
   role: string | null;
   /** The projects, with what e-conomic says each has invoiced where the list read it. */
   projects: readonly PlanProject[];
+  /** The e-conomic connections, and whether each gives a project's invoices one by one. */
+  connections?: readonly { readonly id: string; readonly canReadInvoices?: boolean }[];
   /** Who is signed in isn't known yet: the records are asked for once it is. */
   waiting?: boolean;
 }) {
@@ -212,6 +215,7 @@ export function PaymentPlansView({
           records={records}
           role={role}
           projects={projects}
+          connections={connections}
           opened={opened.at}
           kept={ready?.kept ?? []}
           sold={ready?.sold ?? []}

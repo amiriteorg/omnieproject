@@ -20,7 +20,7 @@ import { z } from "zod";
 //     `Omnie-Organization: <Project organization ID>`. Connect serves only connections bound to that
 //     organization and answers 404 for any other, so nothing reveals that another tenant's data exists.
 
-export const CONTRACT_VERSION = "1.3.0";
+export const CONTRACT_VERSION = "1.4.0";
 
 export const AmountString = z
   .string()
@@ -41,7 +41,7 @@ export const Provider = z
   .describe("Open: e-conomic today; other values may appear within v1 and mean a provider this client doesn't know");
 
 // What a connection can answer. Project shows what a source can't provide instead of a zero.
-export const KNOWN_CAPABILITIES = ["projects", "project-to-date", "project-cost-totals", "project-invoiced", "project-entries"] as const;
+export const KNOWN_CAPABILITIES = ["projects", "project-to-date", "project-cost-totals", "project-invoiced", "project-entries", "project-invoices"] as const;
 export const Capability = z
   .union([z.enum(KNOWN_CAPABILITIES), OpenValue])
   .describe("Open: other values may appear within v1 and mean a capability this client doesn't use");
@@ -132,6 +132,29 @@ export const ProjectInvoiced = z.object({
 });
 export type ProjectInvoiced = z.infer<typeof ProjectInvoiced>;
 
+// A project's invoices and credit notes for a period, one by one (1.4.0): what a payment plan needs to tell an
+// instalment that is paid from one that is open or overdue. Nothing about the customer. Every amount is in the
+// connection's currency, converted as the source converted it; a credit note's are negative. Whether an invoice is
+// paid, and whether it is late, is Project's to say from remainder and dueDate: Connect passes on what the source has.
+export const SourceInvoice = z.object({
+  number: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/).describe("The invoice's number in the source, as printed on it"),
+  date: IsoDate.describe("The invoice date"),
+  dueDate: IsoDate.nullable().describe("When it falls due, as the source has it; null where the source has none"),
+  netAmount: AmountString.describe("Excluding VAT"),
+  grossAmount: AmountString.describe("Including VAT"),
+  remainder: AmountString.describe("Still to be paid, including VAT, as the source has it: 0 once it is settled"),
+});
+export type SourceInvoice = z.infer<typeof SourceInvoice>;
+export const ProjectInvoices = z.object({
+  connectionId: Id,
+  sourceProjectId: Id,
+  period: Period,
+  currency: CurrencyCode,
+  items: z.array(SourceInvoice).max(1000).describe("By number, lowest first"),
+  retrievedAt: IsoDateTime,
+});
+export type ProjectInvoices = z.infer<typeof ProjectInvoices>;
+
 // Drill-down to the entries behind a total (FIN-012). Entry text can contain personal data; Project
 // shows it and never stores it (ADR-0002).
 export const SourceEntry = z.object({
@@ -179,8 +202,9 @@ export type ErrorBody = z.infer<typeof ErrorBody>;
 export const PeriodQuery = z.object({ from: IsoDate, to: IsoDate });
 export const EntriesQuery = PeriodQuery.extend({ cursor: z.string().max(200).optional() });
 
-// A connection started from Omnie Project for its organization (1.3.0). Project sends the organization's name,
-// which the person sees on the consent page, and opens `url` in their browser; they approve read access in the
+// A connection started from Omnie Project for its organization (1.3.0). The consent page names the organization: the
+// name the operator set for it in Connect when there is one, else the name Project sends (1.3.1). Project opens `url`
+// in the person's browser; they approve read access in the
 // source there, and Connect binds the new connection to the organization that asked. The link is used once and
 // expires at `expiresAt` (15 minutes).
 // No control characters, and none of the invisible or direction-changing ones a name could hide behind (soft
@@ -194,7 +218,9 @@ export const ConnectSessionRequest = z.object({
     .min(1)
     .max(200)
     .regex(new RegExp(`^[^${HIDDEN}]*[^${HIDDEN}\\s][^${HIDDEN}]*$`))
-    .describe("The organization's name in Omnie Project, shown to the person who connects"),
+    .describe(
+      "The organization's name in Omnie Project. The person who connects is shown the name the operator set for the organization in Connect when there is one, and this name only when there isn't",
+    ),
 });
 export type ConnectSessionRequest = z.infer<typeof ConnectSessionRequest>;
 
@@ -250,6 +276,14 @@ export const ENDPOINTS = {
     query: PeriodQuery,
     response: ProjectInvoiced,
   },
+  projectInvoices: {
+    method: "GET",
+    path: "/v1/connections/{connectionId}/projects/{sourceProjectId}/invoices",
+    summary: "The invoices and credit notes for a period, one by one, with what is still to be paid (1.4.0)",
+    capability: "project-invoices",
+    query: PeriodQuery,
+    response: ProjectInvoices,
+  },
   projectEntries: {
     method: "GET",
     path: "/v1/connections/{connectionId}/projects/{sourceProjectId}/entries",
@@ -268,7 +302,7 @@ export const ENDPOINTS = {
       "400": "bad_request: invalid body or organization",
       "401": "unauthorized: missing or invalid service token",
       "500": "internal",
-      "503": "source_unavailable: connecting isn't open on this Connect",
+      "503": "source_unavailable: connecting isn't open on this Connect, or not yet for this organization (an organization's own token starts connections once the operator has set its name)",
     },
   },
   connectSession: {

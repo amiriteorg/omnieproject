@@ -18,7 +18,7 @@ import {
 import { type DesktopUi, fill, formatDate, type Lang } from "@omnie/localization";
 import { calculationOf, newId, paragraphs, plain } from "./calculation.ts";
 import { type KeptChangeOrder, readChangeOrders } from "./change-order.ts";
-import type { Figure } from "./ipc.ts";
+import type { EconomicInvoice, Figure } from "./ipc.ts";
 import { isPhase, type Phase, phaseName } from "./phases.ts";
 import type { RecordHead, RecordKind, Records, RecordsFailure } from "./records.ts";
 
@@ -234,11 +234,14 @@ export function balance(p: ProjectPaymentPlan, of: string | null, difference: De
 
 // ── Beside e-conomic (module 5c) ──────────────────────────────────────────────────────────────────────────────────────
 
-/** A project as the plans' pages name it, with what e-conomic's card says it has invoiced where the list read it. */
+/** A project as the plans' pages name it, with what e-conomic's card says it has invoiced where the list read it, and
+ * where it is paired, its row's key and connection, which its invoices are read through (module 5d). */
 export interface PlanProject {
   readonly number: string;
   readonly name: string;
   readonly invoiced?: Figure;
+  readonly key?: string;
+  readonly economic?: { readonly connectionId: string } | null;
 }
 
 /** What e-conomic says the project has invoiced excl. VAT, from its project card as the list read it (a project row's
@@ -268,6 +271,146 @@ export function nextText(t: DesktopUi, lang: Lang, next: PaymentMilestone | null
   // A row named for its phase ("Opstart", "Ved opstart") says it already.
   return name.toLocaleLowerCase(lang).includes(phase) ? name : fill(p.nextAt, { name, phase });
 }
+
+// ── Paid, open or overdue, from e-conomic's invoices (module 5d) ─────────────────────────────────────────────────────
+
+/** A project's invoices one by one, read from e-conomic when the person asked (project-invoices): never kept. */
+export interface PlanInvoices {
+  /** The project they are of, by its number, so a read is never shown on another project's plan. */
+  readonly project: string;
+  readonly currency: string;
+  readonly invoices: readonly EconomicInvoice[];
+  readonly retrievedAt: string;
+}
+
+/** The invoice number a row's text holds, as e-conomic numbers them: "1043", "Faktura 1043" and "nr. 01043" are 1043.
+ * Null where it holds no number, or more than one, which can't be told apart. */
+export function invoiceKey(text: string): string | null {
+  const runs = text.match(/\d+/g);
+  if (runs?.length !== 1) return null;
+  return (runs[0] as string).replace(/^0+(?=\d)/, "");
+}
+
+/** What e-conomic says of a row's invoice. Remainders are incl. VAT, as e-conomic keeps them; `partly` where some of it
+ * is paid. A row without an invoice isn't in the map. */
+export type RowPaid =
+  /** e-conomic has no invoice of that number on the project: a typo, or one sent on another project. */
+  | { readonly state: "not-found"; readonly invoice: string }
+  /** The number is a credit note's, not an invoice's. */
+  | { readonly state: "credit-note"; readonly found: EconomicInvoice }
+  | { readonly state: "paid"; readonly found: EconomicInvoice }
+  /** Not paid, and not yet due (or e-conomic has no due date for it). */
+  | { readonly state: "open"; readonly found: EconomicInvoice; readonly remainder: Dec; readonly partly: boolean }
+  /** Not paid by its due date. */
+  | { readonly state: "overdue"; readonly found: EconomicInvoice; readonly remainder: Dec; readonly partly: boolean };
+
+/** An invoice whose amount excl. VAT isn't what the rows naming it add up to: `difference` is the invoice's less theirs. */
+export interface InvoiceAmount {
+  readonly invoice: EconomicInvoice;
+  readonly ids: readonly string[];
+  readonly difference: Dec;
+}
+
+/** The plan beside the project's invoices. */
+export interface PlanPaid {
+  readonly rows: ReadonlyMap<string, RowPaid>;
+  /** e-conomic's invoices and credit notes on the project that no row names, by number. */
+  readonly unplanned: readonly EconomicInvoice[];
+  readonly amounts: readonly InvoiceAmount[];
+  readonly paid: number;
+  readonly open: number;
+  readonly overdue: number;
+  /** Still to be paid on the plan's invoices, and of that what is overdue: incl. VAT. */
+  readonly outstanding: Dec;
+  readonly overdueAmount: Dec;
+}
+
+/**
+ * The plan's rows beside the project's invoices as e-conomic has them, on `today` ("YYYY-MM-DD"). Null where they
+ * can't be set side by side: the read is of another project, or in another currency than the plan. A row's invoice is
+ * found by its number (`invoiceKey`); several rows may name one invoice, which is then compared with them together. An
+ * invoice is paid when nothing of it remains, overdue when something does after its due date.
+ */
+export function planPaid(plan: ProjectPaymentPlan, project: string | null, read: PlanInvoices, today: string): PlanPaid | null {
+  if (project === null || read.project !== project || read.currency !== plan.currency) return null;
+  const byNumber = new Map(read.invoices.map((i) => [invoiceKey(i.number) ?? i.number, i]));
+  const rows = new Map<string, RowPaid>();
+  const named = new Map<string, string[]>();
+  let paid = 0;
+  let open = 0;
+  let overdue = 0;
+  let outstanding = parseDecimal("0");
+  let overdueAmount = parseDecimal("0");
+  const counted = new Set<string>();
+  for (const m of plan.milestones) {
+    if (m.invoice === null || m.invoice.trim() === "") continue;
+    const key = invoiceKey(m.invoice);
+    const found = key === null ? undefined : byNumber.get(key);
+    if (!found || key === null) {
+      rows.set(m.id, { state: "not-found", invoice: m.invoice.trim() });
+      continue;
+    }
+    named.set(key, [...(named.get(key) ?? []), m.id]);
+    if (parseDecimal(found.netAmount).isNegative()) {
+      rows.set(m.id, { state: "credit-note", found });
+      continue;
+    }
+    const remainder = parseDecimal(found.remainder);
+    const late = found.dueDate !== null && found.dueDate < today;
+    // Nothing left (or less than nothing, overpaid) is paid; decimal's isPositive is true for 0, so it isn't asked.
+    const state: RowPaid =
+      remainder.isZero() || remainder.isNegative()
+        ? { state: "paid", found }
+        : { state: late ? "overdue" : "open", found, remainder, partly: remainder.lt(parseDecimal(found.grossAmount)) };
+    rows.set(m.id, state);
+    // An invoice billing several rows is counted once.
+    if (counted.has(key)) continue;
+    counted.add(key);
+    if (state.state === "paid") paid += 1;
+    else {
+      outstanding = outstanding.plus(remainder);
+      if (state.state === "overdue") {
+        overdue += 1;
+        overdueAmount = overdueAmount.plus(remainder);
+      } else open += 1;
+    }
+  }
+  const amounts: InvoiceAmount[] = [];
+  for (const [key, ids] of named) {
+    const invoice = byNumber.get(key);
+    if (!invoice || parseDecimal(invoice.netAmount).isNegative()) continue;
+    const rowsSum = ids.reduce((a, id) => a.plus(parseDecimal(plan.milestones.find((m) => m.id === id)?.amount ?? "0")), parseDecimal("0"));
+    const difference = parseDecimal(invoice.netAmount).minus(rowsSum).toDecimalPlaces(2);
+    if (!difference.isZero()) amounts.push({ invoice, ids, difference });
+  }
+  const unplanned = read.invoices.filter((i) => !named.has(invoiceKey(i.number) ?? i.number));
+  return { rows, unplanned, amounts, paid, open, overdue, outstanding, overdueAmount };
+}
+
+/** What the payments come to, in words: how many are paid, not due yet and overdue, and what is still to be paid (in
+ * `money`'s words) or that all is paid; `tone` is "bad" with any overdue, "good" with all paid. */
+export function paidSummary(
+  t: DesktopUi,
+  paid: PlanPaid,
+  invoiced: boolean,
+  money: (d: Dec) => string,
+): { readonly counts: string; readonly rest: string; readonly tone: "bad" | "plain" | "good" } {
+  const w = t.paymentPlans.paid;
+  const counts = [
+    paid.paid > 0 ? fill(w.paid, { count: paid.paid }) : null,
+    paid.open > 0 ? (paid.open === 1 ? w.openOne : fill(w.open, { count: paid.open })) : null,
+    paid.overdue > 0 ? (paid.overdue === 1 ? w.overdueOne : fill(w.overdue, { count: paid.overdue })) : null,
+  ]
+    .filter((x): x is string => x !== null)
+    .join(" · ");
+  const outstanding = !paid.outstanding.isZero();
+  const rest = outstanding ? fill(w.outstanding, { amount: money(paid.outstanding) }) : invoiced ? w.allPaid : w.noInvoices;
+  return { counts, rest, tone: paid.overdue > 0 ? "bad" : outstanding || !invoiced ? "plain" : "good" };
+}
+
+/** A row for an invoice or credit note the plan doesn't have, as e-conomic has it: its number, date and amount. */
+export const rowForInvoice = (invoice: EconomicInvoice, name: string): PaymentMilestone =>
+  newMilestone({ name, due: invoice.date, amount: decimalString(parseDecimal(invoice.netAmount)), invoice: invoice.number });
 
 // ── Read from the store ───────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -381,8 +524,26 @@ export type PlanFlaw =
   /** A row whose date has passed without an invoice. Fix: go to its invoice. */
   | { readonly kind: "overdue"; readonly id: string; readonly name: string; readonly due: string }
   /** e-conomic has invoiced more than the rows with an invoice say (`difference` above 0), or less. Fix, for more: go to
-   * the next row's invoice, where the number of the one sent is likely to go. */
-  | { readonly kind: "economic-invoiced"; readonly economic: Dec; readonly difference: Dec; readonly next: PaymentMilestone | null };
+   * the next row's invoice, where the number of the one sent is likely to go. Not where the invoices were read one by
+   * one: the flaws below say then which invoice it is. */
+  | { readonly kind: "economic-invoiced"; readonly economic: Dec; readonly difference: Dec; readonly next: PaymentMilestone | null }
+  /** Invoices not paid by their due date (module 5d): how many, what is still to be paid incl. VAT, the oldest due date. */
+  | {
+      readonly kind: "invoice-overdue";
+      readonly ids: readonly string[];
+      readonly count: number;
+      readonly amount: Dec;
+      readonly since: string;
+    }
+  /** A row's invoice number e-conomic doesn't have on the project. Fix: go to it. */
+  | { readonly kind: "invoice-not-found"; readonly id: string; readonly invoice: string }
+  /** A row's invoice number is a credit note's. Fix: go to it. */
+  | { readonly kind: "invoice-credit-note"; readonly id: string; readonly invoice: string }
+  /** An invoice isn't for what the rows naming it add up to. Fix, for one row: take the invoice's amount. */
+  | { readonly kind: "invoice-amount"; readonly amount: InvoiceAmount }
+  /** An invoice or credit note on the project in e-conomic that no row names. Fix: write it on the next row not
+   * invoiced, or, for a credit note or where every row is, add a row for it. */
+  | { readonly kind: "invoice-unplanned"; readonly invoice: EconomicInvoice; readonly next: PaymentMilestone | null };
 
 /** The flaws the portal refuses a save for: the plan can't be kept as it is. */
 export const STOPS: ReadonlySet<PlanFlaw["kind"]> = new Set([
@@ -398,7 +559,8 @@ const byNumber = (a: KeptChangeOrder, b: KeptChangeOrder) =>
 
 /** What to look at in a plan being worked on, what the portal would refuse first. `kept` are the organization's plans
  * (its own left out by `id`); `sold` the sold calculations; `changeOrders` the change orders; `today` "YYYY-MM-DD";
- * `economic`, what e-conomic says the project has invoiced excl. VAT, or null where that isn't known. */
+ * `economic`, what e-conomic says the project has invoiced excl. VAT, or null where that isn't known; `paid`, the plan
+ * beside the project's invoices where they were read (planPaid). */
 export function planFlaws(
   working: PlanWorking,
   id: string | null,
@@ -407,6 +569,7 @@ export function planFlaws(
   changeOrders: readonly KeptChangeOrder[],
   today: string,
   economic: string | null = null,
+  paid: PlanPaid | null = null,
 ): PlanFlaw[] {
   const { plan, project } = working;
   const flaws: PlanFlaw[] = [];
@@ -449,9 +612,32 @@ export function planFlaws(
   for (const m of plan.milestones) {
     if (m.invoice === null && m.due !== null && m.due < today) flaws.push({ kind: "overdue", id: m.id, name: m.name.trim(), due: m.due });
   }
-  const difference = economicDifference(plan, paymentPlanFigures(plan).invoiced, economic);
-  if (difference !== null && economic !== null) {
-    flaws.push({ kind: "economic-invoiced", economic: parseDecimal(economic), difference, next: nextMilestone(plan) });
+  if (paid === null) {
+    const difference = economicDifference(plan, paymentPlanFigures(plan).invoiced, economic);
+    if (difference !== null && economic !== null) {
+      flaws.push({ kind: "economic-invoiced", economic: parseDecimal(economic), difference, next: nextMilestone(plan) });
+    }
+    return flaws;
   }
+  const late = plan.milestones.flatMap((m) => {
+    const r = paid.rows.get(m.id);
+    return r?.state === "overdue" ? [{ id: m.id, due: r.found.dueDate ?? today }] : [];
+  });
+  if (late.length > 0) {
+    flaws.push({
+      kind: "invoice-overdue",
+      ids: late.map((x) => x.id),
+      count: paid.overdue,
+      amount: paid.overdueAmount,
+      since: late.map((x) => x.due).sort()[0] as string,
+    });
+  }
+  for (const m of plan.milestones) {
+    const r = paid.rows.get(m.id);
+    if (r?.state === "not-found") flaws.push({ kind: "invoice-not-found", id: m.id, invoice: r.invoice });
+    if (r?.state === "credit-note") flaws.push({ kind: "invoice-credit-note", id: m.id, invoice: r.found.number });
+  }
+  for (const a of paid.amounts) flaws.push({ kind: "invoice-amount", amount: a });
+  for (const invoice of paid.unplanned) flaws.push({ kind: "invoice-unplanned", invoice, next: nextMilestone(plan) });
   return flaws;
 }

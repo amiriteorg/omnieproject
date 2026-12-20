@@ -22,7 +22,7 @@ use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use crate::amount::Amount;
 use crate::time::{BusinessDate, Timestamp};
 
-pub const CONTRACT_VERSION: &str = "1.3.0";
+pub const CONTRACT_VERSION: &str = "1.4.0";
 
 /// The largest integer a JSON number carries exactly in JavaScript, and so the largest zod's `int()` takes.
 const MAX_SAFE_INTEGER: u64 = (1 << 53) - 1;
@@ -120,6 +120,7 @@ open_enum!(
         ProjectCostTotals = "project-cost-totals",
         ProjectInvoiced = "project-invoiced",
         ProjectEntries = "project-entries",
+        ProjectInvoices = "project-invoices",
     }
 );
 
@@ -404,6 +405,33 @@ pub struct ProjectInvoiced {
     pub vat: Vat,
     pub net_invoiced: Amount,
     pub invoice_count: Count,
+    pub retrieved_at: Timestamp,
+}
+
+/// One invoice or credit note naming a project (1.4.0): what a payment plan needs to tell an instalment that is paid
+/// from one that is open or overdue, and nothing about the customer. Amounts in the connection's currency; a credit
+/// note's are negative. Whether it is paid, and whether it is late, is Project's to say from `remainder` and `due_date`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SourceInvoice {
+    pub number: Id,
+    pub date: BusinessDate,
+    #[serde(deserialize_with = "nullable")]
+    pub due_date: Option<BusinessDate>,
+    pub net_amount: Amount,
+    pub gross_amount: Amount,
+    pub remainder: Amount,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProjectInvoices {
+    pub connection_id: Id,
+    pub source_project_id: Id,
+    pub period: Period,
+    pub currency: Currency,
+    #[serde(deserialize_with = "at_most::<_, _, 1000>")]
+    pub items: Vec<SourceInvoice>,
     pub retrieved_at: Timestamp,
 }
 

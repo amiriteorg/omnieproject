@@ -466,6 +466,8 @@ export interface Portfolio {
     readonly canReadCosts: boolean;
     /** Whether what a project has invoiced may be read through it (Fra e-conomic). */
     readonly canReadInvoiced: boolean;
+    /** Whether a project's invoices may be read one by one, with what is still to be paid (the payment plan). */
+    readonly canReadInvoices: boolean;
   }[];
   readonly retrievedAt: string | null;
   readonly projects: readonly ProjectRow[];
@@ -679,6 +681,16 @@ export interface EconomicCostLine {
   readonly name: string | null;
   readonly amount: string;
 }
+/** One invoice or credit note of a paired project, as e-conomic has it (project-invoices): amounts in the read's
+ * currency, a credit note's negative; the remainder is what is still to be paid, incl. VAT, 0 once settled. */
+export interface EconomicInvoice {
+  readonly number: string;
+  readonly date: string;
+  readonly dueDate: string | null;
+  readonly netAmount: string;
+  readonly grossAmount: string;
+  readonly remainder: string;
+}
 export interface EconomicProject {
   readonly from: string;
   readonly to: string;
@@ -690,6 +702,10 @@ export interface EconomicProject {
   readonly netInvoiced: string | null;
   readonly invoiceCount: number | null;
   readonly retrievedAt: string;
+  /** The invoices one by one, where they were asked for and given; absent or null otherwise. */
+  readonly invoices?: readonly EconomicInvoice[] | null;
+  /** Why they couldn't be read (a code the page says in words), the rest of the read still shown. */
+  readonly invoicesError?: string | null;
 }
 
 /** Which cost line of a Budgetark: its number in the sheet (if any) and its name, as the Plan gives them. */
@@ -866,7 +882,8 @@ export const api = {
   /** A workbook the person picked, by its bytes (the web build's and the demo's, to import a sales calculation): its first
    * sheet that isn't hidden. `file` names its format ("import.xlsx"). */
   viewWorkbookBytes: (file: string, bytes: Uint8Array) => invoke<WorkbookView>("view_workbook_bytes", { file, bytes }),
-  economicProject: (key: string, to: string) => invoke<EconomicProject>("economic_project", { key, to }),
+  /** With `invoices` (only where the connection can give them, `canReadInvoices`), the invoices one by one too. */
+  economicProject: (key: string, to: string, invoices = false) => invoke<EconomicProject>("economic_project", { key, to, invoices }),
   /** The web build served by the portal: starts the organization's pairings over where the file can't be read (W5b). */
   webPairingsReset: () => invoke<null>("web_pairings_reset"),
   /** The web build served by the portal: clears the signed-in person's own files in this browser, before signing out (W3b). */

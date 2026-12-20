@@ -4,7 +4,9 @@
 // contract, said, and put right in a press, then taken back with Undo and put right again; an invoice number written,
 // the list's figures and next instalment; a signed change order taken in as an instalment of its own; unsaved changes
 // kept across places; the project's page and its way to the plan; e-conomic's invoicing set beside the plan (module 5c),
-// with the way to the invoice, the list's mark and the project's page agreeing; the plan exported as CSV; a second plan for the project said, with the way to the
+// with the way to the invoice, the list's mark and the project's page agreeing; the plan exported as CSV; the invoices
+// read one by one (module 5d): a number e-conomic doesn't have and an invoice no instalment names, each said with its
+// fix, the instalment then overdue, and the project's page saying so; a second plan for the project said, with the way to the
 // first; English in a narrow window; and axe-core's WCAG 2.2 A and AA rules on the project's page, and on the list and the
 // editor, light and dark. Invented data only. Not part of run.mjs (the desktop's dev server has no records):
 //
@@ -286,14 +288,13 @@ async function signedChangeOrder(pg) {
     `${taken.replace(/\s+/g, " ")} ${takenAmount}`,
   );
 
-  // Unsaved changes are kept across places.
+  // Unsaved changes are kept across places: left for Projekter (shown, so the editor is gone), and back.
   await toPlace(pg, /^Projekter/);
+  await pg.getByRole("heading", { name: "Projekter", level: 1 }).waitFor();
   await toPlans(pg);
-  check(
-    "unsaved changes are kept across places",
-    (await message(pg)).includes("ikke er gemt, er her stadig") &&
-      (await pg.locator("table.payment-plan-rows tbody tr[data-row]").count()) === 5,
-  );
+  const kept = await message(pg);
+  const keptRows = await pg.locator("table.payment-plan-rows tbody tr[data-row]").count();
+  check("unsaved changes are kept across places", kept.includes("ikke er gemt, er her stadig") && keptRows === 5, `${kept} | ${keptRows}`);
   await pg.keyboard.press(`${MOD}+s`);
   await pg.locator(".save-bar").waitFor({ state: "detached" });
 
@@ -313,6 +314,71 @@ async function signedChangeOrder(pg) {
   await pg.locator(".project-payment-plan").getByRole("button", { name: "Åbn betalingsplan" }).click();
   await pg.getByRole("heading", { name: HEADING, level: 1 }).waitFor();
   check("its button opens the plan", true);
+
+  // The invoices read one by one (module 5d). The demo's e-conomic has one on the project, 1061, for what the first
+  // instalment bills, and not paid; the first instalment says 1042, which e-conomic doesn't have.
+  const payments = pg.locator(".payment-plan-payments");
+  await payments.getByRole("button", { name: "Hent betalinger fra e-conomic" }).click();
+  await payments.getByRole("button", { name: "Hent igen" }).waitFor();
+  const read = await flaws(pg);
+  const unplannedText = await pg.locator('[data-flaw="invoice-unplanned"]').innerText();
+  check(
+    "the invoices read: a number e-conomic doesn't have, and its invoice no instalment names, each said with its fix",
+    read.join() === "invoice-not-found,invoice-unplanned" &&
+      (await pg.locator('[data-flaw="invoice-not-found"]').innerText()).includes("Faktura 1042 på Solgt findes ikke") &&
+      unplannedText.includes("Faktura 1061") &&
+      unplannedText.includes("Skriv den på Opstart") &&
+      (await pg.locator('[data-paid="not-found"]').count()) === 1,
+    `${read.join()} | ${unplannedText.replace(/\s+/g, " ")}`,
+  );
+  // Its fix writes the number on the next instalment; Undo takes it back.
+  await pg.locator('[data-flaw="invoice-unplanned"]').getByRole("button").click();
+  const written = await pg.getByLabel("Faktura, Opstart", { exact: true }).inputValue();
+  check(
+    "the fix writes it on the next instalment, said with Undo",
+    written === "1061" && (await message(pg)).includes("Faktura 1061 er skrevet på Opstart"),
+    `${written} ${await message(pg)}`,
+  );
+  await pg.locator(".payment-plan-message").getByRole("button", { name: "Fortryd" }).click();
+  check("Undo takes it back", (await pg.getByLabel("Faktura, Opstart", { exact: true }).inputValue()) === "");
+  // The number put right where it was wrong: the first instalment's invoice, overdue, with what is still to be paid.
+  await pg.locator('[data-flaw="invoice-not-found"]').getByRole("button", { name: "Ret nummeret" }).click();
+  const focused = await pg.evaluate(() => document.activeElement?.getAttribute("aria-label"));
+  await pg.keyboard.press(`${MOD}+a`);
+  await pg.keyboard.type("1061");
+  const after = await flaws(pg);
+  const line = await pg.locator("[data-paid]").first().innerText();
+  const summary = await payments.locator(".payment-plan-paid-summary").innerText();
+  const late = after.join() === "invoice-overdue";
+  check(
+    "put right: the instalment's invoice found, overdue (or not due yet), with what is outstanding incl. VAT",
+    focused === "Faktura, Solgt" &&
+      (late
+        ? line.startsWith("Forfalden") &&
+          summary.includes("1 forfalden") &&
+          (await pg.locator('[data-flaw="invoice-overdue"]').innerText()).includes("793.750")
+        : after.length === 0 && line.startsWith("Forfalder") && summary.includes("1 ikke forfalden endnu")) &&
+      summary.includes("793.750"),
+    `${focused} | ${after.join()} | ${line} | ${summary.replace(/\s+/g, " ")}`,
+  );
+  const paymentsAxe = await audit(pg, ".payment-plan-editor");
+  check("axe, the editor with its payments read", paymentsAxe.length === 0, paymentsAxe.join(", "));
+  await pg.keyboard.press(`${MOD}+s`);
+  await pg.locator(".save-bar").waitFor({ state: "detached" });
+  // The project's page, read from e-conomic there: the plan's payments said too.
+  await toPlace(pg, /^Projekter/);
+  await pg.getByRole("heading", { name: "Projekter", level: 1 }).waitFor();
+  await pg.getByText("Lyngby Hovedgade 22").first().click();
+  await pg.locator(".economic-costs").getByRole("button", { name: "Hent fra e-conomic" }).click();
+  await pg.locator(".project-payment-plan-paid").waitFor({ timeout: 15_000 });
+  const projectPaid = await pg.locator(".project-payment-plan-paid").innerText();
+  check(
+    "the project's page, read from e-conomic: the plan's payments said",
+    projectPaid.startsWith("Betalinger hentet") && projectPaid.includes(late ? "1 forfalden" : "1 ikke forfalden endnu"),
+    projectPaid,
+  );
+  await pg.locator(".project-payment-plan").getByRole("button", { name: "Åbn betalingsplan" }).click();
+  await pg.getByRole("heading", { name: HEADING, level: 1 }).waitFor();
 
   // A second plan for the project: said, with the way to the first.
   await toList(pg);

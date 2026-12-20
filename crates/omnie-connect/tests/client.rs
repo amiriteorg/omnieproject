@@ -300,6 +300,45 @@ async fn a_figure_must_answer_the_question_asked() {
     }
 }
 
+const INVOICES: &str = r#"{"connectionId":"e-conomic-1","sourceProjectId":"17","period":{"from":"2026-01-01","to":"2026-11-30"},"currency":"DKK","items":[{"number":"553","date":"2026-11-02","dueDate":"2026-11-10","netAmount":"4000","grossAmount":"5000","remainder":"1250.5"},{"number":"554","date":"2026-11-20","dueDate":null,"netAmount":"-400","grossAmount":"-500","remainder":"0"}],"retrievedAt":"2026-12-06T09:00:00Z"}"#;
+
+#[tokio::test]
+async fn reads_a_projects_invoices_one_by_one_for_the_question_asked() {
+    let (base, seen) = serve(json(200, INVOICES)).await;
+    let client = client(&base);
+    let invoices = client
+        .project_invoices("e-conomic-1", "17", "2026-01-01", "2026-11-30")
+        .await
+        .unwrap();
+    assert!(
+        seen.lock().unwrap()[0]
+            .starts_with("GET /v1/connections/e-conomic-1/projects/17/invoices?from=2026-01-01&to=2026-11-30 HTTP/1.1")
+    );
+    let [open, credit] = invoices.items.as_slice() else {
+        panic!("two invoices")
+    };
+    assert_eq!(
+        (
+            open.number.as_str(),
+            open.remainder.to_string(),
+            open.due_date.as_ref().map(|d| d.as_str().to_owned())
+        ),
+        ("553", "1250.5".to_owned(), Some("2026-11-10".to_owned()))
+    );
+    assert_eq!(
+        (credit.net_amount.to_string(), credit.due_date.is_none()),
+        ("-400".to_owned(), true)
+    );
+    let error = client
+        .project_invoices("e-conomic-1", "18", "2026-01-01", "2026-11-30")
+        .await
+        .unwrap_err();
+    assert_eq!(
+        (error.code, error.status),
+        (ConnectErrorCode::InvalidResponse, Some(200))
+    );
+}
+
 #[tokio::test]
 async fn the_cursor_is_encoded_like_encode_uri_component() {
     let body = r#"{"connectionId":"e-conomic-1","sourceProjectId":"17","period":{"from":"2026-01-01","to":"2026-01-31"},"currency":"DKK","vat":"excl","items":[],"nextCursor":null,"retrievedAt":"2026-12-06T09:00:00Z"}"#;

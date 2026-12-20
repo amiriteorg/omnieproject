@@ -13,7 +13,8 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use omnie_core::contract::{
     ConnectSession, ConnectSessionRequest, ConnectSessionStatus, ConnectionList, ErrorBody, ErrorCode, Id,
-    OrganizationName, Period, ProjectCostTotals, ProjectEntries, ProjectInvoiced, SourceProjectList, is_id,
+    OrganizationName, Period, ProjectCostTotals, ProjectEntries, ProjectInvoiced, ProjectInvoices, SourceProjectList,
+    is_id,
 };
 use omnie_core::time::{BusinessDate, Timestamp};
 use reqwest::header::{ACCEPT, AUTHORIZATION, HeaderMap, HeaderValue, USER_AGENT};
@@ -207,7 +208,13 @@ macro_rules! retrieved {
         }
     )+};
 }
-retrieved!(SourceProjectList, ProjectCostTotals, ProjectInvoiced, ProjectEntries);
+retrieved!(
+    SourceProjectList,
+    ProjectCostTotals,
+    ProjectInvoiced,
+    ProjectInvoices,
+    ProjectEntries
+);
 macro_rules! not_retrieved {
     ($($type:ty),+) => {$(
         impl Retrieved for $type {
@@ -340,6 +347,30 @@ impl ConnectClient {
         let value: ProjectInvoiced = self
             .get(
                 &["connections", connection_id, "projects", source_project_id, "invoiced"],
+                &[("from", from), ("to", to)],
+            )
+            .await?;
+        answers(
+            (&value.connection_id, &value.source_project_id, &value.period),
+            connection_id,
+            source_project_id,
+            &asked,
+        )?;
+        Ok(value)
+    }
+
+    /// The invoices and credit notes for a period, one by one, with what is still to be paid (1.4.0).
+    pub async fn project_invoices(
+        &self,
+        connection_id: &str,
+        source_project_id: &str,
+        from: &str,
+        to: &str,
+    ) -> ConnectResult<ProjectInvoices> {
+        let asked = period(from, to)?;
+        let value: ProjectInvoices = self
+            .get(
+                &["connections", connection_id, "projects", source_project_id, "invoices"],
                 &[("from", from), ("to", to)],
             )
             .await?;

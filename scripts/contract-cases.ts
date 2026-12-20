@@ -34,6 +34,7 @@ const SCHEMAS = {
   ProjectCostTotals: contract.ProjectCostTotals,
   ProjectInvoiced: contract.ProjectInvoiced,
   ProjectEntries: contract.ProjectEntries,
+  ProjectInvoices: contract.ProjectInvoices,
   ErrorBody: contract.ErrorBody,
   ConnectSessionRequest: contract.ConnectSessionRequest,
   ConnectSession: contract.ConnectSession,
@@ -251,6 +252,42 @@ const invoiced: Json = {
 add("ProjectInvoiced", "net invoiced", invoiced);
 add("ProjectInvoiced", "invoice count as a string", variant(invoiced, ["invoiceCount"], "2"));
 add("ProjectInvoiced", "an unknown currency", variant(invoiced, ["currency"], "GBP"));
+
+// A project's invoices one by one (1.4.0).
+const invoice: Json = {
+  number: "553",
+  date: "2026-11-02",
+  dueDate: "2026-11-10",
+  netAmount: "4000",
+  grossAmount: "5000",
+  remainder: "1250.5",
+};
+const invoices: Json = {
+  connectionId: "e-conomic-1234567",
+  sourceProjectId: "17",
+  period: { from: "2026-01-01", to: "2026-11-30" },
+  currency: "DKK",
+  items: [invoice],
+  retrievedAt: "2026-12-06T10:00:00Z",
+};
+add("ProjectInvoices", "invoices", invoices);
+add("ProjectInvoices", "none", variant(invoices, ["items"], []));
+add("ProjectInvoices", "a due date of null", variant(invoices, ["items", 0, "dueDate"], null));
+add("ProjectInvoices", "without dueDate", variant(invoices, ["items", 0, "dueDate"], undefined));
+add(
+  "ProjectInvoices",
+  "a credit note",
+  variant(variant(invoices, ["items", 0, "netAmount"], "-400.25"), ["items", 0, "grossAmount"], "-500.31"),
+);
+add("ProjectInvoices", "a remainder as a number", variant(invoices, ["items", 0, "remainder"], 1250.5));
+add("ProjectInvoices", "without remainder", variant(invoices, ["items", 0, "remainder"], undefined));
+add("ProjectInvoices", "a number with a space", variant(invoices, ["items", 0, "number"], "55 3"));
+add("ProjectInvoices", "an empty number", variant(invoices, ["items", 0, "number"], ""));
+add("ProjectInvoices", "a due date that isn't one", variant(invoices, ["items", 0, "dueDate"], "10.11.2026"));
+add("ProjectInvoices", "an unknown currency", variant(invoices, ["currency"], "GBP"));
+add("ProjectInvoices", "an unknown field", variant(invoices, ["items", 0, "customer"], "Kunde ApS"));
+addRepeated("ProjectInvoices", "1,000 invoices", invoices, ["items"], 1000);
+addRepeated("ProjectInvoices", "1,001 invoices", invoices, ["items"], 1001);
 
 const entry: Json = {
   entryNumber: 1042,

@@ -381,6 +381,11 @@ export function ProjectView({
               role={budgets.role}
               toPaymentPlans={toPaymentPlans}
               economic={invoicedInEconomic}
+              invoices={
+                read?.invoices
+                  ? { project: row.number, currency: read.currency, invoices: read.invoices, retrievedAt: read.retrievedAt }
+                  : null
+              }
             />
           ) : null}
           <PaymentPlanPanel t={t} lang={lang} row={row} economic={invoicedInEconomic} />
