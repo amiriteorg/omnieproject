@@ -1,6 +1,6 @@
 import { CHANGE_ORDER_LIMITS, type ChangeOrderState, changeOrderFigures, type Dec } from "@omnie/finance";
 import { type DesktopUi, fill, formatDateTime, formatPercent, type Lang } from "@omnie/localization";
-import { type FormEvent, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { type FormEvent, type ReactNode, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { FIELD, FIELD_LABEL, LINK, PageHead, SELECT } from "../components/page.tsx";
 import { KpiStrip, Panel, PanelHead, QuietButton, Reading } from "../components/panel.tsx";
 import { Button } from "../components/ui/button.tsx";
@@ -363,6 +363,18 @@ export function ChangeOrderEditor({
   const flaws = !signed && viewing === null ? changeOrderFlaws(working, id, others, inForce?.lines.map((l) => l.number) ?? null) : [];
   // Rejected or withdrawn is a choice, not a fault: it is said only to whoever might sign it.
   const shownFlaws = flaws.filter((f) => f.kind !== "closed" || mayStillSign);
+  // At a loss (as its flaw says: a price that doesn't pay its cost; a deduction lowers DB by its nature), DB and DG are in
+  // the bad colour with the icon and say so, signed or not (the audit of 2026-12-20 found them in plain ink).
+  const loss = figures?.margin.isNegative() === true && !figures.cost.plus(figures.margin).isNegative();
+  const lossy = (value: ReactNode) =>
+    loss ? (
+      <span className="inline-flex items-center gap-1.5 text-bad">
+        <Icon name="attention" size={18} className="shrink-0" />
+        {value}
+      </span>
+    ) : (
+      value
+    );
   // The project is chosen only for one not saved yet.
   const projectFree = editable && head === null;
   const projectOptions = [...projects];
@@ -423,7 +435,7 @@ export function ChangeOrderEditor({
       case "no-cost":
         return { stop: false, text: e.flaw["no-cost"], fix: editable ? { label: e.fix["no-cost"], run: () => goTo("add-line") } : null };
       case "loss":
-        return { stop: false, text: fill(e.flaw.loss, { amount: amount(lang, figures.margin.negated()) }), fix: null };
+        return { stop: false, warn: true, text: fill(e.flaw.loss, { amount: amount(lang, figures.margin.negated()) }), fix: null };
       case "not-in-budget":
         return { stop: false, text: fill(e.flaw["not-in-budget"], { number: f.number, stage: inForce?.stage ?? "" }), fix: null };
     }
@@ -680,11 +692,11 @@ export function ChangeOrderEditor({
       <KpiStrip label={e.lines} className="mb-0">
         <Key label={e.revenue} value={money(lang, figures.cost.plus(figures.margin))} note={null} />
         <Key label={e.cost} value={money(lang, figures.cost)} note={null} />
-        <Key label={e.margin} value={money(lang, figures.margin)} note={null} />
+        <Key label={e.margin} value={lossy(money(lang, figures.margin))} note={loss ? e.loss : null} />
         <Key
           label={e.ratio}
-          value={figures.ratio.known ? percent(lang, figures.ratio.value) : null}
-          note={figures.ratio.known ? null : e.noRatio}
+          value={figures.ratio.known ? lossy(percent(lang, figures.ratio.value)) : null}
+          note={figures.ratio.known ? (loss ? e.loss : null) : e.noRatio}
         />
       </KpiStrip>
 

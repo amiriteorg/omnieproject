@@ -138,6 +138,18 @@ async function approvedBudget(pg) {
     (await pg.getByLabel("Budgetlinje, 1", { exact: true }).inputValue()) === budgetLine1,
     budgetLine1,
   );
+  // The audit of 2026-12-20: a change order at a loss showed DB and DG in plain ink and its line in the neutral colour. The
+  // figures are now in the bad colour with the icon and say "Tab", and the line is a warning.
+  await lineCost(pg, "1").fill("14000");
+  const lossDb = pg.locator("dl.kpis .kpi").filter({ hasText: "DB" }).first();
+  const lossLine = pg.locator('[data-flaw="loss"]');
+  check(
+    "at a loss, DB says so with the icon and the word, and the line is a warning",
+    (await lossDb.locator("svg").count()) === 1 &&
+      (await lossDb.innerText()).includes("Tab") &&
+      ((await lossLine.getAttribute("class").catch(() => "")) ?? "").includes("text-warn"),
+    `${(await lossDb.innerText()).replace(/\s+/g, " ")} | ${await lossLine.getAttribute("class").catch(() => "")}`,
+  );
   await lineCost(pg, "1").fill("8000");
   const figures = await kpis(pg);
   check(

@@ -216,6 +216,9 @@ await pg.getByRole("menuitemradio", { name: "Mørk" }).click();
 await pg.waitForTimeout(200);
 check("axe: Mine timer on a phone, dark", (await audit(pg)).length === 0, (await audit(pg)).join(" | "));
 await pg.getByRole("button", { name: "Menu" }).click();
+// The menu marks the theme chosen with a dot that can be seen.
+const dot = await pg.getByRole("menuitemradio", { name: "Mørk" }).locator(".rounded-full").boundingBox();
+check("the menu's dot marks the theme chosen", (dot?.width ?? 0) >= 6 && (dot?.height ?? 0) >= 6, JSON.stringify(dot));
 await pg.getByRole("menuitemradio", { name: "English" }).click();
 await pg.getByRole("heading", { name: "My hours", exact: true }).waitFor({ timeout: 10_000 });
 await pg.locator(".day-card").waitFor({ timeout: 10_000 });

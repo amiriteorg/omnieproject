@@ -33,7 +33,7 @@ import {
 import { cn } from "../lib/utils.ts";
 import { failureText, Key } from "./calculation-editor.tsx";
 import { HourRatesPanel } from "./hour-rates.tsx";
-import { MyHoursView } from "./my-hours.tsx";
+import { MyHoursView, officeUnsaved } from "./my-hours.tsx";
 
 // Timer (module 7): everyone's hours in a month, for who runs the projects. A grid of people by day, each day shaded by
 // its hours and said in numbers; the month's totals; what Omnie finds (hours off a crew, a long day, a weekday forgotten,
@@ -241,6 +241,14 @@ export function TeamHoursView({
           {said}
         </p>
       ) : null}
+      {officeUnsaved(orgId).map((u) => (
+        <p key={u.person} className="banner warning mt-0 mb-4" role="note">
+          {fill(u.days === 1 ? w.keptOne : w.kept, { days: u.days, name: u.name })}{" "}
+          <button type="button" className={LINK} onClick={() => open({ person: u.person, name: u.name }, u.first || undefined)}>
+            {w.keptOpen}
+          </button>
+        </p>
+      ))}
       {ready
         ? lateMonths(ready.drafts, month, today).map((late) => (
             <p key={late.month} className="banner warning mt-0 mb-4" role="note">
@@ -464,7 +472,9 @@ function Grid({
         <table className="team-table w-full min-w-[960px] table-fixed border-separate border-spacing-[2px] text-[11.5px]">
           <caption className="sr-only">{fill(w.grid.caption, { month: monthName(lang, month) })}</caption>
           <colgroup>
-            <col className="w-[148px]" />
+            {/* Narrow enough that each weekday has room for a total such as 37,5 at 1280 (the audit of 2026-12-20); names
+                that don't fit are cut short with an ellipsis, as before. */}
+            <col className="w-[116px]" />
             {days.map((d) => (
               <col key={d} className={narrow(d) ? "w-[8px]" : undefined} />
             ))}
@@ -613,13 +623,23 @@ function ByProject({
       <PanelHead id={id} title={w.byProject.title} description={w.byProject.note} />
       <ul className="m-0 grid list-none gap-2.5 px-5 pt-2 pb-5">
         {rows.map((r) => (
-          <li key={r.project} className="grid grid-cols-[minmax(0,14rem)_minmax(0,1fr)_auto] items-center gap-3 text-[13.5px]">
-            <span className="min-w-0 truncate">
+          <li
+            key={r.project}
+            // On a phone the bar has a row of its own under the name and the hours (the audit of 2026-12-20 found no room
+            // left for it at 390 px).
+            className="grid grid-cols-[minmax(0,14rem)_minmax(0,1fr)_auto] items-center gap-3 text-[13.5px] @max-[520px]/work:grid-cols-[minmax(0,1fr)_auto] @max-[520px]/work:gap-y-1.5"
+          >
+            <span className="min-w-0 truncate @max-[520px]/work:col-start-1 @max-[520px]/work:row-start-1">
               <span className="mr-1.5 text-ink-3 tabular-nums">{r.project}</span>
               {names.get(r.project) ?? ""}
             </span>
-            <span className="h-2.5 min-w-0 rounded-r-[4px] bg-ring" style={{ width: `${(r.quarters / top) * 100}%` }} aria-hidden="true" />
-            <span className="whitespace-nowrap text-ink-2 tabular-nums">
+            <span
+              data-bar
+              className="h-2.5 min-w-0 rounded-r-[4px] bg-ring @max-[520px]/work:col-span-2 @max-[520px]/work:row-start-2"
+              style={{ width: `${(r.quarters / top) * 100}%` }}
+              aria-hidden="true"
+            />
+            <span className="whitespace-nowrap text-ink-2 tabular-nums @max-[520px]/work:col-start-2 @max-[520px]/work:row-start-1">
               <span className="font-medium text-ink">{hoursText(t, lang, r.quarters)}</span> ·{" "}
               {r.people === 1 ? w.peopleOne : fill(w.people, { count: r.people })}
             </span>

@@ -130,7 +130,16 @@ const pick = (pg, name, buffer) => pg.locator('input[type="file"]').setInputFile
   check("the sidebar offers Kalkulationer, without a ⌘ number", (await nav.count()) === 1 && !/⌘/.test(await nav.innerText()));
   await pg.keyboard.press("Meta+k");
   check("Gå til offers it", (await pg.getByRole("option", { name: /Kalkulationer/ }).count()) === 1);
-  await pg.keyboard.press("Escape");
+  // Chosen there, the place opens with the focus on its heading, not left on the page behind Gå til.
+  await pg.keyboard.type("Kalkul");
+  await pg.keyboard.press("Enter");
+  await pg.getByRole("heading", { name: "Kalkulationer", level: 1 }).waitFor();
+  await pg.waitForTimeout(200);
+  check(
+    "chosen in Gå til, Kalkulationer opens with the focus on its heading",
+    await pg.locator("main h1").evaluate((e) => e === document.activeElement),
+    await pg.evaluate(() => document.activeElement?.tagName ?? ""),
+  );
 
   await toCalculations(pg);
   const rows = await listRows(pg);
@@ -143,7 +152,16 @@ const pick = (pg, name, buffer) => pg.locator('input[type="file"]').setInputFile
   );
   check("its summary counts them", /2 kalkulationer · 1 som kladde/.test(await pg.locator(".view-head").innerText()));
 
-  await openDraft(pg);
+  // Opened from the keyboard, the calculation takes the focus on its heading: the row that had it is gone.
+  await pg.getByRole("button", { name: "Eksempelvej 7, tilbud" }).focus();
+  await pg.keyboard.press("Enter");
+  await pg.getByRole("heading", { name: "Eksempelvej 7, tilbud", level: 1 }).waitFor();
+  await pg.waitForTimeout(200);
+  check(
+    "opened from the list, the focus is on the calculation's heading",
+    await pg.locator("main h1").evaluate((e) => e === document.activeElement),
+    await pg.evaluate(() => document.activeElement?.tagName ?? ""),
+  );
   const start = await kpis(pg);
   check(
     "opened: the figures worked out by @omnie/finance",
@@ -224,6 +242,28 @@ const pick = (pg, name, buffer) => pg.locator('input[type="file"]').setInputFile
     (await pg.locator(`tr:has([aria-label="Mængde, linje ${n} i Type A"])`).innerText()).includes("10.788"),
   );
 
+  // A DG of 100 % or more has no price: said in the field as it is typed, key by key, and the figures stay as they were
+  // at the last DG that had one. (It once divided by zero and took the page, and the unsaved changes, with it.) The
+  // discarding below takes it back.
+  const dg = field(pg, "DG %");
+  await dg.focus();
+  await dg.press("Meta+a");
+  for (const key of "10") await pg.keyboard.press(key);
+  const atTen = await kpis(pg);
+  await pg.keyboard.press("0");
+  check(
+    "a DG of 100 % is said to be out of range, and the page and its figures stay",
+    (await dg.count()) === 1 &&
+      (await dg.getAttribute("aria-invalid")) === "true" &&
+      (await pg.getByText(/^Skriv et tal fra [-−]900 til 99,99\.$/).count()) === 1 &&
+      (await pg.locator(".calculation-editor").count()) === 1 &&
+      (await kpis(pg)) === atTen,
+    await pg
+      .locator("main")
+      .innerText()
+      .then((s) => s.replace(/\s+/g, " ").slice(0, 160)),
+  );
+
   // Discarded: back to what is saved, with Undo beside it.
   await pg.getByRole("button", { name: "Kassér ændringer" }).click();
   check("discarding goes back to the saved version", (await lineCount()) === before && (await message(pg)).includes("kasseret"));
@@ -262,14 +302,43 @@ const pick = (pg, name, buffer) => pg.locator('input[type="file"]').setInputFile
   await pg.getByRole("button", { name: "Godkend" }).click();
   const dialog = pg.getByRole("alertdialog");
   await dialog.waitFor();
+  const reason = dialog.getByRole("textbox", { name: "Hvorfor den godkendes" });
+  check("the dialog opens with the focus in its reason, ready to type", await reason.evaluate((e) => e === document.activeElement));
+  await pg.keyboard.press("Escape");
+  await dialog.waitFor({ state: "detached" });
+  // The dialog gives the focus back just after it is gone (Radix, in a timeout): waited for, at most 2 s.
+  await pg
+    .waitForFunction(() => document.activeElement?.textContent?.trim() === "Godkend", null, { timeout: 2_000 })
+    .catch(() => undefined);
+  const back = await pg.getByRole("button", { name: "Godkend" }).evaluate((e) => e === document.activeElement);
+  check("Escape closes it, and the focus goes back to Godkend", back);
+  if (back) await pg.keyboard.press("Enter");
+  else await pg.getByRole("button", { name: "Godkend" }).click();
+  await dialog.waitFor();
   await dialog.getByRole("button", { name: "Godkend" }).click();
   check(
     "approving without a reason is refused, said in the dialog",
     (await dialog.getByText("Skriv hvorfor den godkendes.").count()) === 1,
   );
-  await dialog.getByRole("textbox", { name: "Hvorfor den godkendes" }).fill("Accepteret af kunden");
-  await dialog.getByRole("button", { name: "Godkend" }).click();
+  await reason.focus();
+  await pg.keyboard.type("Accepteret af kunden");
+  await pg.keyboard.press("Meta+Enter");
+  const sent = await dialog.waitFor({ state: "detached", timeout: 5_000 }).then(
+    () => true,
+    () => false,
+  );
+  check("⌘Enter in the reason approves", sent);
+  if (!sent) await dialog.getByRole("button", { name: "Godkend" }).click();
   await pg.locator(".calc-approved").waitFor();
+  // Godkend goes once the approval is drawn, and the focus with it: waited for, at most 2 s.
+  await pg
+    .waitForFunction(() => document.activeElement === document.querySelector("main h1"), null, { timeout: 2_000 })
+    .catch(() => undefined);
+  check(
+    "approved, the focus goes to the page's heading, as Godkend is gone",
+    await pg.locator("main h1").evaluate((e) => e === document.activeElement),
+    await pg.evaluate(() => `${document.activeElement?.tagName} ${document.activeElement?.textContent?.slice(0, 40)}`),
+  );
   const approved = await pg.locator(".calc-approved").innerText();
   check(
     "approved: who, in which role, and why; nothing can be changed any more",

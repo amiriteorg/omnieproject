@@ -169,14 +169,22 @@ export type InvoicedSource = "economic" | "sheet";
 export interface Invoiced {
   readonly amount: Dec;
   readonly source: InvoicedSource;
+  /** Where the Budgetark's months end before the month asked about: its last month, whose figure this is. */
+  readonly asOf?: string;
 }
 
-/** What the Budgetark says was invoiced by the end of `month`: its running revenue there, Før opstart included. Null where
- * the sheet has no such month or its figure isn't one. */
+/** What the Budgetark says was invoiced by the end of `month`: its running revenue there, Før opstart included. A month
+ * past the sheet's last (written before that month came) takes its last month's, said to be from then (the audit of
+ * 2026-12-20 found a project left out of Stade's figures for it). Null where the sheet has no such month otherwise, has
+ * months it left out, or its figure isn't one. */
 export function sheetInvoiced(plan: Plan | null | undefined, month: string): Invoiced | null {
-  const at = plan?.finances.months.find((m) => m.month === month);
-  if (at?.running.revenue.state !== "amount") return null;
-  return { amount: parseDecimal(at.running.revenue.amount), source: "sheet" };
+  const months = plan?.finances.months ?? [];
+  const at = months.find((m) => m.month === month);
+  if (at) return at.running.revenue.state === "amount" ? { amount: parseDecimal(at.running.revenue.amount), source: "sheet" } : null;
+  const last = months.at(-1);
+  if (!last?.month || last.month >= month || (plan?.finances.moreMonths ?? 0) > 0) return null;
+  if (last.running.revenue.state !== "amount") return null;
+  return { amount: parseDecimal(last.running.revenue.amount), source: "sheet", asOf: last.month };
 }
 
 /** What e-conomic's invoices add up to by the end of `month`, excl. VAT: every one dated in it or before, credit notes

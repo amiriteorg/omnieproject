@@ -741,7 +741,7 @@ export function BudgetEditor({
                   fix: editable ? { label: e.fix.unnamed, run: () => goTo(`line-${f.number}`) } : null,
                 };
               case "loss":
-                return { stop: false, text: fill(e.flaw.loss, { amount: amount(lang, figures.margin.negated()) }), fix: null };
+                return { stop: false, warn: true, text: fill(e.flaw.loss, { amount: amount(lang, figures.margin.negated()) }), fix: null };
               case "unchanged":
                 return { stop: false, text: fill(e.flaw.unchanged, { stage: stageName(t, basisStep?.step ?? 0) }), fix: null };
               case "change-orders-waiting":
@@ -835,11 +835,16 @@ function Lines({
     setName("");
     setProblem(null);
   };
+  // A cost up is bad, down good: said by the arrow and in words too, not by colour alone (the audit of 2026-12-20).
   const changeCell = (d: Dec | null): ReactNode =>
     d === null || d.isZero() ? (
       <span className="text-ink-3">–</span>
     ) : (
-      <span className={d.isNegative() ? "text-good" : "text-bad"}>{signed(lang, d)}</span>
+      <span className={cn("budget-change inline-flex items-center justify-end gap-1", d.isNegative() ? "text-good" : "text-bad")}>
+        <Icon name={d.isNegative() ? "down" : "up"} size={13} className="shrink-0" />
+        {signed(lang, d)}
+        <span className="sr-only">{d.isNegative() ? e.less : e.more}</span>
+      </span>
     );
   const total = budgetFigures(budget).cost;
   return (
@@ -1090,6 +1095,8 @@ function ChangeOrdersPanel({
 export interface Said {
   /** The portal would refuse it: it can't be approved as it is. */
   readonly stop: boolean;
+  /** Allowed, but a warning all the same (a loss): said in the warning colour. */
+  readonly warn?: boolean;
   readonly text: string;
   readonly fix: { readonly label: string; readonly run: () => void } | null;
 }
@@ -1130,7 +1137,7 @@ export function Look<F extends { readonly kind: string }>({
                 // biome-ignore lint/suspicious/noArrayIndexKey: the flaws have no ids, and are said again each time.
                 key={`${f.kind}:${i}`}
                 data-flaw={f.kind}
-                className={cn("flex items-start gap-1.5 text-[13px] leading-snug", s.stop ? "text-bad" : "text-ink")}
+                className={cn("flex items-start gap-1.5 text-[13px] leading-snug", s.stop ? "text-bad" : s.warn ? "text-warn" : "text-ink")}
               >
                 <Icon name="attention" size={15} className="mt-[1px] shrink-0" />
                 <span>

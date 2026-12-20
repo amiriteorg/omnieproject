@@ -103,8 +103,10 @@ const rows = async (pg) => (await pg.locator(".kf-margins li button").allInnerTe
   const waiting = await figure(pg, "Til beslutning");
   check(
     "from the records: under- and over-invoiced at each stade's newest month, and the invoices to decide",
-    under === "Udført, ikke faktureret 385.940,00 kr. 3 projekter, hver ved sin nyeste stade · 1 uden kendt fakturering" &&
-      over === "Faktureret forud for arbejdet 81.332,00 kr. 3 projekter, hver ved sin nyeste stade · 1 uden kendt fakturering" &&
+    // 041's stade is past its Budgetark's last month: what was invoiced by then counts (the audit of 2026-12-20), so no
+    // project is left out; 041 is invoiced in full, so the amounts are as before.
+    under === "Udført, ikke faktureret 385.940,00 kr. 4 projekter, hver ved sin nyeste stade" &&
+      over === "Faktureret forud for arbejdet 81.332,00 kr. 4 projekter, hver ved sin nyeste stade" &&
       waiting === "Til beslutning 336.000,00 kr. 5 fakturaer fra underentreprenører",
     `${under} | ${over} | ${waiting}`,
   );
