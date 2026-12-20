@@ -573,6 +573,7 @@ const firmRow = (pg, name) => pg.locator(".ue-firms tbody tr").filter({ hasText:
       na.includes("Approve 169,490"),
     na,
   );
+  check("in English: the work drawn as Progress, not Stade", /Progress 95\s?%/.test(na) && !na.includes("Stade"), na);
   const fits = await pg.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
   const table = await pg.locator(".ue-firms").evaluate((e) => e.scrollWidth <= e.clientWidth + 1);
   check("a narrow window: nothing wider than it, the firms' table within its panel", fits && table, `${fits} ${table}`);

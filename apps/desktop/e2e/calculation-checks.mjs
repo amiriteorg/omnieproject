@@ -679,6 +679,19 @@ const pick = (pg, name, buffer) => pg.locator('input[type="file"]').setInputFile
   await pg.close();
 }
 
+// On a phone the lines' table scrolls inside its panel, the page doesn't (the QC of 2026-12-20: the hidden name of the actions'
+// column was placed against the page, beyond the table, and widened it by 299px).
+{
+  const pg = await page();
+  await toCalculations(pg);
+  await openDraft(pg);
+  await pg.setViewportSize({ width: 390, height: 844 });
+  await pg.waitForTimeout(200);
+  const wide = await pg.evaluate(() => document.documentElement.scrollWidth);
+  check("a calculation on a phone: the page doesn't scroll sideways", wide <= 390, `${wide}px`);
+  await pg.close();
+}
+
 // axe-core's WCAG 2.2 A and AA rules on the list and the editor, light and dark.
 for (const theme of ["light", "dark"]) {
   const pg = await page();

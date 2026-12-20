@@ -71,6 +71,18 @@ check(
   /^5 personer · [\d,]+ t i december 2026$/.test(await summary(pg)),
   await summary(pg),
 );
+// A day with no hours is said with its date and the question, never two full stops ("tors. 3. dec.. Glemt …", the QC of
+// 2026-12-20: the short date ends with one of its own).
+{
+  const gaps = (await pg.locator(".team-flaws li").allInnerTexts())
+    .map((s) => s.replace(/\s+/g, " "))
+    .filter((s) => s.includes("ingen timer"));
+  check(
+    "a day without hours: the date, then · glemt eller fridag?, no double full stop",
+    gaps.length > 0 && gaps.every((s) => s.includes(" · glemt eller fridag?") && !s.includes("..")),
+    gaps.join(" | "),
+  );
+}
 check(
   "a day's hours are in its cell; today and the days to come have none",
   /^\d+(,\d+)?$/.test(await cell(pg, "Mads Kjær", 14)) &&

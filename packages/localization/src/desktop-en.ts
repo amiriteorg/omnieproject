@@ -2677,7 +2677,7 @@ const EN = {
     unsavedOne: "1 day not saved",
     save: "Save",
     saving: "Saving…",
-    saved: "Saved {time}",
+    saved: "Saved at {time}",
     undo: "Undo",
     keys: "← → changes day · {save} saves",
     merged: "The office changed the month meanwhile. Your changes are on top of theirs: look them over, and save again.",
@@ -2723,7 +2723,7 @@ const EN = {
     flaw: {
       "not-on": "{name}: hours on {project} on {day}, but not on it that day.",
       "long-day": "{name} has {hours} on {day}.",
-      gap: "{name}: no hours on {day}. Forgotten, or a day off?",
+      gap: "{name}: no hours on {day} · forgotten or a day off?",
       unapproved: "{name}: {month} isn't approved. It was due by {date}.",
       missing: "{name}: on a project in {month}, no timesheet.",
     },
@@ -2930,7 +2930,7 @@ const EN = {
     judgedStade: "Progress {percent} for {part} at the end of {month}",
     judgedOffice: "The office's judgement: {percent}",
     /** Drawn short above the work's bars; the sentences above are said to a screen reader. */
-    judgedStadeShort: "Stade {percent} · {part} · {month}",
+    judgedStadeShort: "Progress {percent} · {part} · {month}",
     judgedOfficeShort: "Office: {percent}",
     meterJustified: "justified {amount}",
     meterInvoiced: "invoiced {amount}",

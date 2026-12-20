@@ -3082,7 +3082,8 @@ async function child(url, fixtures) {
       (await page.getByRole("textbox", { name: "Timer på 017 Testvej 1" }).inputValue()) === "7,5",
     );
     await page.getByRole("button", { name: "Gem", exact: true }).click();
-    await page.getByText(/^Gemt \d/).waitFor({ timeout: 10_000 });
+    // "Gemt kl. 12.00": the time it was saved (the QC of 2026-12-20).
+    await page.getByText(/^Gemt kl\. \d/).waitFor({ timeout: 10_000 });
     const made = asked.created[0];
     check(
       "the day is saved as the fitter's own timesheet for the month, with no project",

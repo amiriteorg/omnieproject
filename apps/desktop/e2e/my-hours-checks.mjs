@@ -166,8 +166,12 @@ await note.press("Enter");
 // Saved with ⌘S; still there after the office and back.
 await pg.locator("h1").click();
 await pg.keyboard.press(`${MOD}+s`);
-await pg.getByText(/^Gemt \d/).waitFor({ timeout: 10_000 });
-check("⌘S saves the day", (await bar()).startsWith("Gemt"), await bar());
+// "Gemt kl. 21.12": a time, never read as the 21st of December (the QC of 2026-12-20).
+await pg
+  .getByText(/^Gemt kl\. \d/)
+  .waitFor({ timeout: 10_000 })
+  .catch(() => {});
+check("⌘S saves the day, said as a time", /^Gemt kl\. \d{2}\.\d{2}/.test(await bar()), await bar());
 const monthAfter = await pg.locator(".month p").first().innerText();
 check("the month's hours count the day", nbsp(monthBefore) === "76 t" && nbsp(monthAfter) === "83,5 t", `${monthBefore} → ${monthAfter}`);
 await pg.setViewportSize({ width: 1280, height: 900 });

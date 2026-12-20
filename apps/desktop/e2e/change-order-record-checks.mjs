@@ -432,6 +432,53 @@ async function approvedBudget(pg) {
   await pg.close();
 }
 
+// The list on a phone and in a narrow window (the QC of 2026-12-20): the fixed money columns left the project and the change
+// order 0px, "048 Lyngby Hovedgade 22" one letter to a line. Narrower than 760px the project is a line under the change order;
+// on a phone DB is left to the opened one.
+{
+  const pg = await page();
+  await toChangeOrders(pg);
+  await pg.getByRole("button", { name: "Ny aftaleseddel" }).click();
+  await pg.getByLabel("Projekt", { exact: true }).selectOption({ label: "048 Lyngby Hovedgade 22" });
+  await pg.getByRole("textbox", { name: "Pris for kunden" }).fill("12000");
+  await addLine(pg, "1", "Montage");
+  await lineCost(pg, "1").fill("8000");
+  await save(pg);
+  await toList(pg);
+  const row = pg.locator(".change-order-records-table tbody tr").first();
+  const measure = () =>
+    row.evaluate((tr) => {
+      const order = tr.querySelector("th[scope=row]");
+      const line = [...order.querySelectorAll("span")].find((s) => s.textContent.includes("Lyngby"));
+      const shown = (el) => el !== undefined && el !== null && getComputedStyle(el).display !== "none";
+      return {
+        order: Math.round(order.getBoundingClientRect().width),
+        row: Math.round(tr.getBoundingClientRect().height),
+        line: shown(line) ? line.innerText : null,
+        projectColumn: shown(tr.querySelector("td")),
+        wide: document.documentElement.scrollWidth,
+      };
+    });
+  const wide = await measure();
+  check(
+    "a change order's list, 1280px: the project in its own column, not again under the change order",
+    wide.projectColumn && wide.line === null,
+    JSON.stringify(wide),
+  );
+  for (const width of [390, 600]) {
+    await pg.setViewportSize({ width, height: 900 });
+    await pg.waitForTimeout(200);
+    const m = await measure();
+    check(
+      `a change order's list, ${width}px: the change order has room, the project is a line under it`,
+      m.order >= 120 && m.row <= 120 && !m.projectColumn && (m.line ?? "").replace(/\s+/g, " ").includes("048 Lyngby Hovedgade 22"),
+      JSON.stringify(m),
+    );
+    check(`a change order's list, ${width}px: the page doesn't scroll sideways`, m.wide <= width, `${m.wide}px`);
+  }
+  await pg.close();
+}
+
 // axe-core's WCAG 2.2 A and AA rules on the list and the editor, light and dark.
 for (const theme of ["light", "dark"]) {
   const pg = await page();

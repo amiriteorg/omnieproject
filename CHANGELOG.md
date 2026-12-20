@@ -6,6 +6,10 @@ repository on GitHub starts its own numbering.
 
 ## Unreleased
 
+- **What the QC before go-live found.** Tillæg on a phone shows the project under the change order (it was one letter to
+  a line); a calculation's page no longer scrolls sideways on a phone; in Stade a figure Omnie puts the focus in is
+  selected, so typing replaces it ("98" over 95 made "9598"); the demo's Budgetark problem names a cell its workbook
+  has; "Gemt kl. 21.12", one full stop in Timer's flags, "Progress" in English, "Annullér" everywhere.
 - **A project opens on its money.** Its page starts with the figures, the budget, Økonomi, e-conomic, both payment
   plans together, Stade and UE; the Fase form moved down, and the phase stands under the title as a chip that jumps to
   it. The sections bar names every section, in the page's order and short words ("UE", "Kilder"), and scrolls on a
@@ -30,7 +34,7 @@ repository on GitHub starts its own numbering.
   "✎ 2 31.300,00 kr. ikke medregnet", "▲ 2 over budget · 101.211,06 kr."), each sentence kept as the tooltip and for
   a screen reader. On Underentreprenører each invoice to decide is drawn against the work ("Stade 74 % · Hele
   projektet · nov. 2026", what the work justifies and what is invoiced as two bars), not said in twenty words. Timer's
-  flags start with the person: "Ahmed Rahimi: ingen timer tors. 3. dec. Glemt, eller fridag?"
+  flags start with the person: "Ahmed Rahimi: ingen timer tors. 3. dec. · glemt eller fridag?"
 - **Less text.** A page shows its figures; what a panel is waits behind an ⓘ beside its title, one press away. A line in
   sight under a title is a fact (the next instalment, a date, a count), never more than 15 words. Where records are kept
   is a padlock beside the title ("Kun på denne computer"), the sheet a figure was read from a sheet icon and "file ›

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { CostFigures, Figure, SheetValue } from "../ipc.ts";
 import { company, crew, economicProject, money, phases, portfolio, toOre, totals } from "./portfolio.ts";
+import { demoView } from "./sheet.ts";
 
 // The demo's invented company must read as the Rust side's answers do: every figure exact, each total the sum of what it
 // totals, every status by overview.rs's rule. A demo whose figures don't add up would show the app wrong.
@@ -33,6 +34,22 @@ describe("the demo company", () => {
     expect(list.projects.filter((r) => r.plan).length).toBe(7);
     expect(list.projects.filter((r) => !r.plan).map((r) => r.number)).toEqual(["52"]);
     expect(list.unpaired.map((u) => u.number)).toEqual(["52"]);
+  });
+
+  // The QC of 2026-12-20: Fejl i Budgetark named "Glas (celle H19)", a cell the demo's workbook doesn't have (A–E, 21 rows).
+  it("names a problem's cell where the workbook the viewer opens has it: the line's Til dato", () => {
+    const withProblem = c.made.filter(({ plan }) => plan.problems.length > 0);
+    expect(withProblem.length).toBeGreaterThan(0);
+    for (const { plan } of withProblem) {
+      for (const problem of plan.problems) {
+        const cell = problem.cell ?? "";
+        expect(cell).toMatch(/^D\d+$/);
+        const rows = demoView(plan, 0).sheet?.rows ?? [];
+        const row = rows[Number(cell.slice(1)) - 1] ?? [];
+        expect(row[1]).toBe(problem.params.label);
+        expect(rows[2]?.[3]).toBe("Til dato");
+      }
+    }
   });
 
   it("adds up every sheet: lines to groups, groups to the total, left = budget less to date", () => {

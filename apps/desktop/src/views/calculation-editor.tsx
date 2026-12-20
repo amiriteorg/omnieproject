@@ -1020,7 +1020,9 @@ function Group({
               <th className={cn(HEAD, "w-[19%]")}>{c.budgetLine}</th>
               <th className={cn(HEAD, "w-[10%] text-right")}>{c.lineCost}</th>
               {editable ? (
-                <th className={cn(HEAD, "w-[100px]")}>
+                // Relative, so the hidden name is placed inside the scrolling table, not beyond it: placed against the page,
+                // it widened a phone's page by 299px (the QC of 2026-12-20).
+                <th className={cn(HEAD, "relative w-[100px]")}>
                   <span className="sr-only">{c.actions}</span>
                 </th>
               ) : null}
