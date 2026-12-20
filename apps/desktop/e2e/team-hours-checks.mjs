@@ -373,6 +373,32 @@ for (const theme of ["light", "dark"]) {
   await pg.close();
 }
 
+// A phone: the month's grid is wider than the window, and opens where the work is, today in this month, the totals and
+// states in a month that is over (the QC of 2026-12-20: it opened at the 1st, this week, I alt and Status off-screen).
+{
+  const pg = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  pg.on("pageerror", (e) => errors.push(String(e)));
+  await pg.addInitScript(() => localStorage.setItem("omnie.place", "hours"));
+  await pg.goto(url);
+  await pg.locator(".team-grid").waitFor({ timeout: 30_000 });
+  await pg.waitForTimeout(300);
+  const inView = (selector) =>
+    pg.locator(".team-table").evaluate((table, sel) => {
+      const box = table.parentElement.getBoundingClientRect();
+      const sticky = table.querySelector("thead th").getBoundingClientRect().width;
+      const cell = table.querySelector(sel)?.getBoundingClientRect();
+      return cell ? { left: Math.round(cell.left - box.left - sticky), right: Math.round(box.right - cell.right) } : null;
+    }, selector);
+  const today = await inView("thead th.text-ring");
+  check("Timer on a phone opens on today's column", today !== null && today.left >= -1 && today.right >= -1, JSON.stringify(today));
+  await pg.getByRole("button", { name: "Forrige måned" }).click();
+  await pg.locator(".view-body header p").filter({ hasText: "november 2026" }).waitFor({ timeout: 10_000 });
+  await pg.waitForTimeout(300);
+  const total = await inView("thead th:nth-last-child(2)");
+  check("…and a month that is over on its totals", total !== null && total.left >= -1 && total.right >= -1, JSON.stringify(total));
+  await pg.close();
+}
+
 check("no errors in the page", errors.length === 0, errors.join(" | "));
 await browser.close();
 console.log(results.join("\n"));
