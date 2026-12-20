@@ -6,6 +6,9 @@ repository on GitHub starts its own numbering.
 
 ## Unreleased
 
+- **A project's running totals, drawn.** "Måned | I alt" on a project's months chart turns its bars into two lines,
+  costs and invoicing to date, against the budget and what was sold, each a dashed line with its name and amount. The
+  figures above say how far each has come: "102 % af budget", "90 % af solgt".
 - **Charts stay put on a phone.** Moving between months, the figures above a chart wrapped to a new height and the
   chart under them jumped; with the mouse resting on it, the arrow keys got stuck. The figures now keep the height of
   the tallest month.
