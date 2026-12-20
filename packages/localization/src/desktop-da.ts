@@ -3215,6 +3215,7 @@ export const desktopDa: DesktopUi = {
       none: "Intet at se på lige nu.",
       fell: "DG er faldet {points} siden salget",
       overBudget: "Omkostningerne er over budget",
+      overBudgetBy: "Over budget med {amount}",
       instalments: "{count} rater forfaldne til fakturering, {amount}, den ældste fra {date}",
       instalmentsOne: "1 rate forfalden til fakturering, {amount}, fra {date}",
       stadeMissing: "Stade for {month} mangler",

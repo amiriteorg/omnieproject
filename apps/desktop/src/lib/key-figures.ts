@@ -442,8 +442,8 @@ export function toInvoice(plans: readonly { readonly milestones: readonly Paymen
 export type LookAt =
   /** DG expected fell more than FELL_POINTS since it was sold. Way: the project. */
   | { readonly kind: "fell"; readonly moved: Dec }
-  /** The project is over its budget (overview's rule). Way: the project. */
-  | { readonly kind: "over-budget" }
+  /** The project is over its budget (overview's rule), by how much where its budget left is known. Way: the project. */
+  | { readonly kind: "over-budget"; readonly by: Dec | null }
   /** Payment plan rows dated before today with no invoice. Way: the plan. */
   | { readonly kind: "instalments-overdue"; readonly plan: string; readonly count: number; readonly amount: Dec; readonly oldest: string }
   /** The stade: a month missing, invoiced behind the work, or cost ahead of it. Way: Stade for the project. */
@@ -482,7 +482,11 @@ export function lookAt(input: {
     by.set(project, [...(by.get(project) ?? []), item]);
   };
   for (const r of input.margins.rows) if (r.moved.lt(-FELL_POINTS)) add(r.number, { kind: "fell", moved: r.moved });
-  for (const p of input.projects) if (p.status === "over-budget") add(p.number, { kind: "over-budget" });
+  for (const p of input.projects)
+    if (p.status === "over-budget") {
+      const left = amountOf(p.budgetLeft);
+      add(p.number, { kind: "over-budget", by: left?.lt(0) ? left.abs() : null });
+    }
   for (const plan of input.plans) {
     const late = plan.milestones.filter((m) => m.invoice === null && m.due !== null && m.due < input.today);
     if (late.length === 0) continue;

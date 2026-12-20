@@ -9,6 +9,7 @@ import {
   dgAxis,
   inAndOut,
   keyFiguresReport,
+  lookAt,
   margins,
   percentOf,
   portfolioNow,
@@ -161,6 +162,20 @@ describe("portfolioNow", () => {
   it("has no DG where nothing is known", () => {
     const none = portfolioNow([]);
     expect([none.soldRatio, none.expectedRatio, none.moved, none.invoicedShare]).toEqual([null, null, null, null]);
+  });
+});
+
+describe("lookAt", () => {
+  // The QC of 2026-12-20: "Omkostningerne er over budget" said no amount; Projekter's row and the project's page do.
+  it("says by how much a project is over its budget, as its page does", () => {
+    const got = lookAt({ projects: list.projects, margins: margins(list.projects), plans: [], stades: [], firms: [], today: "2026-12-15" });
+    const over = list.projects.filter((p) => p.status === "over-budget");
+    expect(over.length).toBeGreaterThan(0);
+    for (const p of over) {
+      const item = got.find((g) => g.number === p.number)?.items.find((i) => i.kind === "over-budget");
+      const by = item?.kind === "over-budget" ? (item.by?.toFixed(2) ?? null) : "missing";
+      expect(by).toBe(p.budgetLeft.state === "known" ? d(p.budgetLeft.amount).abs().toFixed(2) : null);
+    }
   });
 });
 

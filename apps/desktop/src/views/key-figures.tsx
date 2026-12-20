@@ -517,7 +517,7 @@ function lookLines(
       case "fell":
         return { text: fill(c.fell, { points: formatPoints(lang, l.moved.abs().toFixed(1)).replace(/^\+/, "") }), tone: "bad", way: null };
       case "over-budget":
-        return { text: c.overBudget, tone: "bad", way: null };
+        return { text: l.by ? fill(c.overBudgetBy, { amount: kr(lang, l.by) }) : c.overBudget, tone: "bad", way: null };
       case "instalments-overdue":
         return {
           text: fill(l.count === 1 ? c.instalmentsOne : c.instalments, {

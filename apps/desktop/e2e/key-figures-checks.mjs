@@ -188,7 +188,8 @@ const rows = async (pg) => (await pg.locator(".kf-margins li button").allInnerTe
   check(
     "each said in words with its icon: the fall in DG, over budget, a subcontractor beyond the work, invoiced behind the work",
     first.includes("DG er faldet 6,0 procentpoint siden salget") &&
-      first.includes("Omkostningerne er over budget") &&
+      // The QC of 2026-12-20: with its amount, the words of the project's page.
+      first.includes("Over budget med 50.826,66 kr.") &&
       first.includes("Nordlys Altanmontage ApS: faktura NA-2077 er 25.510,00 kr. ud over arbejdet") &&
       first.includes("Faktureret 89.800,00 kr. bag det udførte i november 2026") &&
       (await look.locator(":scope > ul > li").first().locator("svg.text-bad").count()) >= 3,

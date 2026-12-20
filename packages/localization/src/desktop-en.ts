@@ -3221,6 +3221,7 @@ const EN = {
       none: "Nothing to look at right now.",
       fell: "DG has fallen {points} since it was sold",
       overBudget: "Costs are over budget",
+      overBudgetBy: "Over budget by {amount}",
       instalments: "{count} instalments overdue to invoice, {amount}, the oldest from {date}",
       instalmentsOne: "1 instalment overdue to invoice, {amount}, from {date}",
       stadeMissing: "Progress for {month} is missing",
