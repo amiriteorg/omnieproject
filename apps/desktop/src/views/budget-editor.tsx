@@ -9,7 +9,6 @@ import { Icon } from "../icons.tsx";
 import {
   addLine,
   BUDGET_KIND,
-  type BudgetFlaw,
   type BudgetWorking,
   budgetChains,
   budgetFlaws,
@@ -904,18 +903,35 @@ function Lines({
 
 // ── What to look at ─────────────────────────────────────────────────────────────────────────────────────────────────────
 
-interface Said {
+export interface Said {
   /** The portal would refuse it: it can't be approved as it is. */
   readonly stop: boolean;
   readonly text: string;
   readonly fix: { readonly label: string; readonly run: () => void } | null;
 }
 
-function Look({ t, flaws, ready, said }: { t: DesktopUi; flaws: readonly BudgetFlaw[]; ready: boolean; said: (f: BudgetFlaw) => Said }) {
-  const e = t.budgets.editor;
+/** What to look at before a record is approved, each said with its way to the fix: a budget's, or (with its `words`) a
+ * change order's. */
+export function Look<F extends { readonly kind: string }>({
+  t,
+  flaws,
+  ready,
+  said,
+  words,
+  className = "budget-look",
+}: {
+  t: DesktopUi;
+  flaws: readonly F[];
+  ready: boolean;
+  said: (f: F) => Said;
+  words?: { readonly look: string; readonly ready: string; readonly readyToApprove: string };
+  className?: string;
+}) {
+  const e = words ?? t.budgets.editor;
+  const id = useId();
   return (
-    <Panel aria-labelledby="budget-look" className="budget-look px-5 pt-1 pb-4">
-      <PanelHead id="budget-look" className="px-0" title={e.look} />
+    <Panel aria-labelledby={id} className={cn(className, "px-5 pt-1 pb-4")}>
+      <PanelHead id={id} className="px-0" title={e.look} />
       {flaws.length === 0 ? (
         <p className="m-0 flex items-center gap-1.5 text-[13px] text-good" role="status">
           <Icon name="check" size={15} />

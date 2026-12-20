@@ -1,0 +1,387 @@
+import { type ChangeOrderTotal, changeOrderFigures, changeOrderTotals, type Dec } from "@omnie/finance";
+import { type DesktopUi, fill, formatPercent, type Lang } from "@omnie/localization";
+import { type ReactNode, useCallback, useEffect, useId, useMemo, useState } from "react";
+import { FilterTabs } from "../components/filter-tabs.tsx";
+import { EMPTY, LINK, PAGE_BODY, PageHead } from "../components/page.tsx";
+import { KpiStrip, Panel, Reading } from "../components/panel.tsx";
+import { Button } from "../components/ui/button.tsx";
+import { Icon } from "../icons.tsx";
+import { newId } from "../lib/calculation.ts";
+import {
+  type ChangeOrderFilter,
+  type ChangeOrderStatus,
+  type ChangeOrdersRead,
+  compareChangeOrders,
+  inChangeOrderFilter,
+  newChangeOrder,
+  readChangeOrders,
+  statusOf,
+} from "../lib/change-order.ts";
+import { mayWrite, type Records, recordsHere } from "../lib/records.ts";
+import { cn } from "../lib/utils.ts";
+import { amount, failureText, Key, money } from "./calculation-editor.tsx";
+import { ChangeOrderEditor, changeOrderDraftKey, keptChangeOrderDrafts, type OpenedChangeOrder } from "./change-order-editor.tsx";
+
+// Aftalesedler (module 4), on Tillæg above what the Budgetarks say: each project's change orders as the organization keeps
+// them, what each brings in and costs and where it stands, what is signed (sold, FIN-007) and what waits for the customer
+// in total, those waiting first; a change order written, signed or opened in a press. Kept in the organization's store on
+// the portal (ADR-0010), or the demo's in the page's memory; the desktop app has none yet and shows the Budgetarks' alone.
+// What a role may do is the portal's to decide; the page offers only what it can.
+
+const HEAD =
+  "whitespace-normal bg-card px-3 py-2.5 text-left align-bottom font-medium text-[12.5px] text-ink-3 shadow-[inset_0_-1px_0_var(--line)]";
+const CELL = "px-3 py-3 align-top [overflow-wrap:anywhere]";
+// The cost's column, from where the work area has room for it; narrower, the price and DB say enough.
+const COST_COLUMN = "hidden @min-[760px]/work:table-cell";
+
+/** The change order open when the person went to another place: open again when they come back, as they left it. */
+let lastOpened: OpenedChangeOrder | null = null;
+
+type List = { readonly state: "loading" } | ChangeOrdersRead;
+
+/** A row of the list: a kept change order, or a new one not saved yet. */
+interface Row {
+  readonly key: string;
+  readonly opened: OpenedChangeOrder;
+  readonly project: string | null;
+  readonly number: string;
+  readonly description: string;
+  readonly revenue: Dec;
+  readonly cost: Dec;
+  readonly margin: Dec;
+  readonly status: ChangeOrderStatus;
+  readonly unsaved: boolean;
+}
+
+/** What Budgetarkene say on the same page, below the change orders: the page's summary of them, its export, and the list. */
+export interface SheetPart {
+  readonly summary: string | null;
+  readonly actions: ReactNode;
+  readonly body: ReactNode;
+}
+
+export function ChangeOrderRecordsPage({
+  t,
+  lang,
+  orgId,
+  role,
+  projects,
+  waiting = false,
+  sheets,
+}: {
+  t: DesktopUi;
+  lang: Lang;
+  /** The organization the page shows (the portal session's), whose records these are; null in the demo. */
+  orgId: string | null;
+  role: string | null;
+  projects: readonly { readonly number: string; readonly name: string }[];
+  /** Who is signed in isn't known yet: the records are asked for once it is. */
+  waiting?: boolean;
+  sheets: SheetPart;
+}) {
+  const r = t.changeOrderRecords;
+  const [records, setRecords] = useState<Records | null | undefined>(undefined);
+  const [list, setList] = useState<List>({ state: "loading" });
+  const [opened, setOpenedNow] = useState<{ readonly at: OpenedChangeOrder; readonly n: number } | null>(() =>
+    lastOpened ? { at: lastOpened, n: 0 } : null,
+  );
+  const setOpened = (next: { readonly at: OpenedChangeOrder; readonly n: number } | null) => {
+    lastOpened = next?.at ?? null;
+    setOpenedNow(next);
+  };
+  const [chosen, setChosen] = useState<ChangeOrderFilter>("all");
+  const sheetsId = useId();
+
+  useEffect(() => {
+    if (waiting) return;
+    let alive = true;
+    void recordsHere(orgId).then((got) => {
+      if (alive) setRecords(got);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [orgId, waiting]);
+
+  /** Reads the list; while a change order is open, quietly, so the editor stays as it is. */
+  const read = useCallback(
+    async (quiet = false) => {
+      if (!records) return;
+      if (!quiet) setList({ state: "loading" });
+      const got = await readChangeOrders(records);
+      if (got.state !== "failed" || !quiet) setList(got);
+    },
+    [records],
+  );
+  useEffect(() => {
+    void read();
+  }, [read]);
+
+  const open = (at: OpenedChangeOrder) => setOpened({ at, n: (opened?.n ?? 0) + 1 });
+  const writes = mayWrite(role, "change-order");
+  const ready = list.state === "ready" ? list : null;
+
+  const rows = useMemo<Row[]>(() => {
+    const unsaved = keptChangeOrderDrafts();
+    const kept: Row[] = (ready?.kept ?? []).map((k) => {
+      const draft = unsaved.get(k.head.id);
+      return {
+        key: k.head.id,
+        opened: { kind: "stored", id: k.head.id },
+        project: k.head.project,
+        number: k.order.number,
+        description: k.order.description,
+        revenue: k.figures.cost.plus(k.figures.margin),
+        cost: k.figures.cost,
+        margin: k.figures.margin,
+        status: statusOf(k),
+        unsaved: draft !== undefined,
+      };
+    });
+    const fresh: Row[] = [...unsaved.values()]
+      .filter((d) => d.opened.kind === "new")
+      .map((d) => {
+        const f = changeOrderFigures(d.working.order);
+        return {
+          key: changeOrderDraftKey(d.opened),
+          opened: d.opened,
+          project: d.working.project,
+          number: d.working.order.number,
+          description: d.working.order.description,
+          revenue: f.cost.plus(f.margin),
+          cost: f.cost,
+          margin: f.margin,
+          status: d.working.order.state,
+          unsaved: true,
+        };
+      });
+    return [...fresh, ...kept].sort(compareChangeOrders);
+    // The drafts are read again each time the list is: after the editor closes, it is read quietly.
+  }, [ready]);
+
+  if (records === undefined) {
+    return (
+      <div className={PAGE_BODY}>
+        <PageHead title={t.app.changeOrders} />
+        <Reading>{r.reading}</Reading>
+      </div>
+    );
+  }
+  if (records !== null && opened) {
+    return (
+      <div className={PAGE_BODY}>
+        <ChangeOrderEditor
+          key={opened.n}
+          t={t}
+          lang={lang}
+          records={records}
+          role={role}
+          projects={projects}
+          opened={opened.at}
+          kept={ready?.kept ?? []}
+          close={() => {
+            setOpened(null);
+            void read(true);
+          }}
+          changed={() => void read(true)}
+        />
+      </div>
+    );
+  }
+
+  const counts = {
+    all: rows.length,
+    pending: rows.filter((x) => inChangeOrderFilter("pending", x.status)).length,
+    signed: rows.filter((x) => inChangeOrderFilter("signed", x.status)).length,
+    draft: rows.filter((x) => inChangeOrderFilter("draft", x.status)).length,
+    closed: rows.filter((x) => inChangeOrderFilter("closed", x.status)).length,
+  } satisfies Record<ChangeOrderFilter, number>;
+  // A filter nothing is in any longer (after reading again) falls back to all.
+  const filter: ChangeOrderFilter = counts[chosen] > 0 ? chosen : "all";
+  const shown = rows.filter((x) => inChangeOrderFilter(filter, x.status));
+  const tabs = [
+    { key: "all", label: r.filter.all },
+    { key: "pending", label: r.filter.pending, title: r.filter.pendingTitle, icon: "signature", tone: "text-ink-2" },
+    { key: "signed", label: r.filter.signed, icon: "check", tone: "text-good" },
+    { key: "draft", label: r.filter.draft },
+    { key: "closed", label: r.filter.closed },
+  ] as const;
+  const totals = changeOrderTotals((ready?.kept ?? []).map((k) => ({ record: k.head.state, order: k.order })));
+  const summary =
+    records !== null && rows.length > 0
+      ? [
+          rows.length === 1 ? r.countOne : fill(r.count, { count: rows.length }),
+          ...(counts.pending > 0 ? [fill(r.pendingCount, { count: counts.pending })] : []),
+          ...(counts.draft > 0 ? [counts.draft === 1 ? r.draftCountOne : fill(r.draftCount, { count: counts.draft })] : []),
+        ].join(" · ")
+      : null;
+  const startNew = () => open({ kind: "new", key: newId(), working: { order: newChangeOrder(""), project: null } });
+
+  return (
+    <div className={PAGE_BODY}>
+      <PageHead
+        title={t.app.changeOrders}
+        // The change orders' summary, the Budgetarks' under their own heading; where the organization's can't be had, the
+        // page is the Budgetarks' alone.
+        summary={records === null ? sheets.summary : summary}
+        actions={
+          // Where the organization's change orders can't be had, the page is the Budgetarks' alone, their export with it.
+          records === null ? (
+            sheets.actions
+          ) : writes ? (
+            <Button type="button" size="sm" onClick={startNew}>
+              <Icon name="plus" />
+              {r.add}
+            </Button>
+          ) : null
+        }
+      />
+      {records === null ? null : list.state === "loading" ? (
+        <Reading>{r.reading}</Reading>
+      ) : list.state === "failed" ? (
+        <p className="banner critical" role="alert">
+          {failureText(t, list.failure, "change-order")}{" "}
+          <button type="button" className={LINK} onClick={() => void read()}>
+            {t.app.tryAgain}
+          </button>
+        </p>
+      ) : (
+        <div className="change-order-records grid gap-4">
+          {list.unreadable > 0 ? (
+            <p className="banner warning m-0" role="status">
+              {list.unreadable === 1 ? r.unreadableOne : fill(r.unreadable, { count: list.unreadable })}
+            </p>
+          ) : null}
+          {rows.length === 0 ? (
+            <Panel>
+              <p className={EMPTY}>{writes ? r.noneWrite : r.none}</p>
+            </Panel>
+          ) : (
+            <>
+              <Totals t={t} lang={lang} signed={totals.signed} pending={totals.pending} />
+              <Panel as="div" className="overflow-clip">
+                <div className="toolbar flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-border border-b px-2 py-2 @max-[760px]/work:px-1">
+                  <FilterTabs label={t.filter.label} tabs={tabs} counts={counts} chosen={filter} choose={setChosen} />
+                </div>
+                <table className="change-order-records-table w-full table-fixed border-collapse text-[13.5px]">
+                  <caption className="sr-only">{r.caption}</caption>
+                  <thead>
+                    <tr>
+                      <th scope="col" className={cn(HEAD, "w-[22%] pl-4")}>
+                        {r.columns.project}
+                      </th>
+                      <th scope="col" className={HEAD}>
+                        {r.columns.order}
+                      </th>
+                      <th scope="col" className={cn(HEAD, "w-[124px] text-right")}>
+                        {r.columns.revenue}
+                      </th>
+                      <th scope="col" className={cn(HEAD, "w-[124px] text-right", COST_COLUMN)}>
+                        {r.columns.cost}
+                      </th>
+                      <th scope="col" className={cn(HEAD, "w-[124px] text-right")}>
+                        {r.columns.margin}
+                      </th>
+                      <th scope="col" className={cn(HEAD, "w-[150px]")}>
+                        {r.columns.status}
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody className="[&>tr+tr>*]:border-border [&>tr+tr>*]:border-t">
+                    {shown.map((row) => (
+                      // The whole row opens the change order; its number stays the button the keyboard and a screen
+                      // reader use.
+                      <tr key={row.key} data-status={row.status} onClick={() => open(row.opened)} className="cursor-pointer hover:bg-hover">
+                        <td className={cn(CELL, "pl-4")}>
+                          {/* The project's number quieter than its name, as the Budgetarks' list below has it. */}
+                          {row.project === null ? (
+                            "–"
+                          ) : (
+                            <>
+                              <span className="mr-1 text-ink-3 tabular-nums">{row.project}</span>{" "}
+                              {projects.find((p) => p.number === row.project)?.name ?? ""}
+                            </>
+                          )}
+                        </td>
+                        <th scope="row" className={cn(CELL, "text-left font-normal")}>
+                          <button
+                            type="button"
+                            className="row-link cursor-pointer border-0 bg-transparent p-0 text-left font-medium text-ink decoration-[var(--line-strong)] underline-offset-[3px] hover:underline"
+                            onClick={(ev) => {
+                              ev.stopPropagation();
+                              open(row.opened);
+                            }}
+                          >
+                            {row.number.trim() === "" ? r.editor.headingNew : row.number}
+                          </button>
+                          <span className="block truncate text-[12.5px] text-ink-3">
+                            {row.description.split("\n")[0]?.trim() || r.noDescription}
+                          </span>
+                        </th>
+                        <td className={cn(CELL, "text-right tabular-nums")}>{amount(lang, row.revenue)}</td>
+                        <td className={cn(CELL, "text-right tabular-nums", COST_COLUMN)}>{amount(lang, row.cost)}</td>
+                        <td className={cn(CELL, "text-right tabular-nums", row.margin.isNegative() ? "text-bad" : undefined)}>
+                          {amount(lang, row.margin)}
+                        </td>
+                        <td className={cn(CELL, row.status === "signed" ? "text-good" : "text-ink-2")}>
+                          <span className="inline-flex items-center gap-1.5">
+                            {row.status === "signed" ? <Icon name="check" size={15} /> : null}
+                            {row.status === "disputed" ? <Icon name="attention" size={15} className="text-bad" /> : null}
+                            {r.status[row.status]}
+                          </span>
+                          {row.unsaved ? <span className="block text-[12.5px] text-ink-3">{r.notSaved}</span> : null}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </Panel>
+            </>
+          )}
+        </div>
+      )}
+      <section aria-labelledby={records === null ? undefined : sheetsId} className={records === null ? undefined : "mt-8"}>
+        {records === null ? null : (
+          <header className="mb-3 flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
+            <div className="grid min-w-0 gap-1">
+              <h2 id={sheetsId} className="m-0 font-semibold text-[17px] text-ink tracking-[-0.01em]">
+                {r.sheets}
+              </h2>
+              {sheets.summary ? <p className="m-0 text-[13px] text-ink-3">{sheets.summary}</p> : null}
+            </div>
+            {sheets.actions}
+          </header>
+        )}
+        {sheets.body}
+      </section>
+    </div>
+  );
+}
+
+const ratioOf = (lang: Lang, total: ChangeOrderTotal): string | null =>
+  total.revenue.isZero() ? null : formatPercent(lang, total.margin.dividedBy(total.revenue).times(100).toDecimalPlaces(4).toFixed(), 1);
+
+/** What is signed (sold) and what waits for the customer, each in total. */
+function Totals({ t, lang, signed, pending }: { t: DesktopUi; lang: Lang; signed: ChangeOrderTotal; pending: ChangeOrderTotal }) {
+  const r = t.changeOrderRecords;
+  // How many, and what they cost; for none, nothing to say.
+  const noteOf = (total: ChangeOrderTotal) =>
+    total.count === 0
+      ? null
+      : fill(r.totalNote, {
+          count: total.count === 1 ? r.countOne : fill(r.count, { count: total.count }),
+          cost: amount(lang, total.cost),
+        });
+  const ratio = ratioOf(lang, signed);
+  return (
+    <KpiStrip label={r.figures} className="mb-0 grid-cols-3 @max-[900px]/work:grid-cols-1">
+      <Key label={r.signedTotal} value={money(lang, signed.revenue)} note={noteOf(signed)} />
+      <Key
+        label={r.marginTotal}
+        value={money(lang, signed.margin)}
+        note={signed.count === 0 ? null : ratio === null ? r.noRatio : fill(r.marginNote, { ratio })}
+      />
+      <Key label={r.pendingTotal} value={money(lang, pending.revenue)} note={noteOf(pending)} />
+    </KpiStrip>
+  );
+}

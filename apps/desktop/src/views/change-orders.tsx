@@ -1,9 +1,9 @@
 import { type DesktopUi, fill, formatMoney, type Lang } from "@omnie/localization";
-import { useMemo, useState } from "react";
+import { Suspense, useMemo, useState } from "react";
 import type { Loaded } from "../app.tsx";
 import { FilterTabs } from "../components/filter-tabs.tsx";
 import { EMPTY, PAGE_BODY, PageHead } from "../components/page.tsx";
-import { KpiStrip, PANEL_FOOT, Panel } from "../components/panel.tsx";
+import { KpiStrip, PANEL_FOOT, Panel, Reading } from "../components/panel.tsx";
 import { ExportButton, Kpi, Money } from "../components.tsx";
 import {
   type Filter,
@@ -18,11 +18,17 @@ import {
 } from "../lib/change-orders.ts";
 import type { SheetValue } from "../lib/ipc.ts";
 import { cn } from "../lib/utils.ts";
+import { retryable } from "./retryable.ts";
 import { Note } from "./to-fix.tsx";
+
+// Where the organization's records can be had (the web build and the demo), the change orders kept in Omnie lead the page
+// (module 4, change-order-records.tsx), loaded only there: the desktop's chunk doesn't carry them.
+const ChangeOrderRecordsPage = retryable(() => import("./change-order-records.tsx").then((m) => ({ default: m.ChangeOrderRecordsPage })));
 
 // Tillæg: every change order the Budgetarks hold, across the projects, what needs attention first: the ones marked
 // unsigned, then the others not invoiced in full (lib/change-orders.ts). A project's name opens its page. Read from the
-// sheets only; nothing is written or sent anywhere.
+// sheets only; nothing is written or sent anywhere. Where the organization keeps change orders in Omnie, they come first,
+// and this list follows under its own heading.
 
 /** A table head: Ink 3, 12.5px, the lines between heads drawn as the list's are. */
 const HEAD =
@@ -105,6 +111,7 @@ export function ChangeOrdersView({
   loaded,
   open,
   toSources,
+  records = null,
 }: {
   t: DesktopUi;
   lang: Lang;
@@ -112,6 +119,14 @@ export function ChangeOrdersView({
   open: (key: string) => void;
   /** Goes to Kilder, from the note on the files that couldn't be used. */
   toSources: () => void;
+  /** Where the organization's change orders can be had: whose (the portal session's organization, null in the demo), who
+   * is asking, and the projects they are named by. Null in the desktop app. */
+  records?: {
+    readonly orgId: string | null;
+    readonly waiting: boolean;
+    readonly role: string | null;
+    readonly projects: readonly { readonly number: string; readonly name: string }[];
+  } | null;
 }) {
   const projects = loaded.data?.projects;
   const problems = loaded.data?.files.problems;
@@ -148,144 +163,168 @@ export function ChangeOrdersView({
           .join(" · ");
   const anySheet = (projects ?? []).some((p) => p.plan !== null);
 
+  const exportButton =
+    all > 0 ? (
+      // The change orders as shown: the filter applies.
+      <ExportButton
+        below
+        t={t}
+        lang={lang}
+        words={() => [t.export.changeOrders]}
+        report={async () => {
+          // The export's code loads when it is asked for, not with the page.
+          const { changeOrdersReport, onlySome } = await import("../lib/export.ts");
+          const only = onlySome(t, {
+            filter: filter === "all" ? null : (tabs.find((tab) => tab.key === filter)?.label ?? filter),
+            query: "",
+            shown: shown.length,
+            all,
+          });
+          return changeOrdersReport(t, lang, shown, [...only, ...notes]);
+        }}
+      />
+    ) : null;
+  const listing = (
+    <>
+      {!loaded.data ? null : all === 0 ? (
+        // None is said only where every sheet was read, and in full; otherwise the notes say what couldn't be.
+        <p className={EMPTY}>
+          {readInFull(register) ? (anySheet ? t.changeOrders.nothing : t.toFix.noSheets) : t.changeOrders.nothingRead}
+        </p>
+      ) : (
+        <>
+          <Figures t={t} lang={lang} total={total} />
+          <Panel as="div" className="change-order-list overflow-clip">
+            <div className="toolbar flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-border border-b px-2 py-2 @max-[760px]/work:px-1">
+              <FilterTabs label={t.filter.label} tabs={tabs} counts={counts} chosen={filter} choose={setChosen} />
+            </div>
+            {/* A fixed layout, always its panel's width: the project and the amounts have widths of their own, the
+                  change order's text the rest; long words break rather than push it wider. */}
+            <table className="change-order-table w-full table-fixed border-collapse text-[13.5px]">
+              <caption className="sr-only">{t.changeOrders.caption}</caption>
+              <thead>
+                <tr>
+                  <th scope="col" className={cn(HEAD, "change-project w-[20%] pl-4")}>
+                    {t.changeOrders.project}
+                  </th>
+                  <th scope="col" className={cn(HEAD, "change-head")}>
+                    {t.changeOrders.change}
+                  </th>
+                  <th scope="col" className={cn(HEAD, "w-[136px] text-right")}>
+                    {t.changeOrders.amount}
+                  </th>
+                  <th scope="col" className={cn(HEAD, "w-[96px]")}>
+                    {t.changeOrders.signed}
+                  </th>
+                  <th scope="col" className={cn(HEAD, "w-[19%]")}>
+                    {t.changeOrders.invoiced}
+                  </th>
+                  <th scope="col" className={cn(HEAD, "w-[112px]", DATE_COLUMN)}>
+                    {t.changeOrders.date}
+                  </th>
+                </tr>
+              </thead>
+              <tbody className="[&>tr+tr>*]:border-border [&>tr+tr>*]:border-t">
+                {shown.map((e) => {
+                  const why = amountWhy(t, e.order.amount);
+                  return (
+                    // The whole row opens the project, as a row of Projekter does; its name stays the button the
+                    // keyboard and a screen reader use (the QA run of 2026-12-18 found the row doing nothing).
+                    <tr
+                      key={`${e.row.key} ${e.order.cell}`}
+                      onClick={() => open(e.row.key)}
+                      className={`need-${e.need} cursor-pointer hover:bg-hover`}
+                    >
+                      <td className={cn(CELL, "pl-4")}>
+                        <button
+                          type="button"
+                          className="row-link cursor-pointer border-0 bg-transparent p-0 text-left font-medium text-ink decoration-[var(--line-strong)] underline-offset-[3px] hover:underline"
+                          onClick={() => open(e.row.key)}
+                        >
+                          <span className="number mr-1 text-ink-3 tabular-nums">{e.row.number}</span> {e.row.name}
+                        </button>
+                      </td>
+                      <th scope="row" className={cn(CELL, "text-left font-normal")}>
+                        <span className="change-label block">{e.order.label}</span>
+                        <span className="change-cell block text-[12px] text-ink-3">{fill(t.project.cell, { cell: e.order.cell })}</span>
+                        <span className={cn("change-date-under text-[12px] text-ink-3", DATE_UNDER)}>
+                          <span className="sr-only">{`${t.changeOrders.date}:\u00a0`}</span>
+                          {t.changeOrders.noDate}
+                        </span>
+                      </th>
+                      <td className={cn(CELL, "change-amount text-right tabular-nums")}>
+                        {why === null && e.order.amount.state === "amount" ? (
+                          e.order.amount.amount.startsWith("-") ? (
+                            // A deduction in red, written whole with a true minus: in its own span the sign alone is a
+                            // text a contrast check can't judge.
+                            <span className="neg text-bad">{formatMoney(lang, e.order.amount.amount, "DKK").replace(/^-/, "\u2212")}</span>
+                          ) : (
+                            <Money lang={lang} amount={e.order.amount.amount} />
+                          )
+                        ) : (
+                          <span className="missing text-ink-3">{why}</span>
+                        )}
+                      </td>
+                      <td
+                        className={cn(CELL, "change-signed", e.order.signed ? undefined : "font-medium text-ink")}
+                        data-label={t.changeOrders.signed}
+                      >
+                        {signedText(t, e)}
+                      </td>
+                      <td
+                        className={cn(CELL, "change-invoiced", e.invoiced.state === "unknown" ? "text-ink-3" : undefined)}
+                        data-label={t.changeOrders.invoiced}
+                      >
+                        {invoicedText(t, lang, e)}
+                      </td>
+                      <td className={cn(CELL, "change-date text-ink-3", DATE_COLUMN)}>{t.changeOrders.noDate}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </Panel>
+        </>
+      )}
+      {loaded.data ? (
+        <footer className={PANEL_FOOT}>
+          {notes.map((note) => (
+            <Note key={note} t={t} note={note} toSources={toSources} />
+          ))}
+        </footer>
+      ) : null}
+    </>
+  );
+
+  if (records) {
+    return (
+      <section className="view change-orders">
+        <Suspense
+          fallback={
+            <div className={PAGE_BODY}>
+              <PageHead title={t.app.changeOrders} />
+              <Reading>{t.changeOrderRecords.reading}</Reading>
+            </div>
+          }
+        >
+          <ChangeOrderRecordsPage
+            t={t}
+            lang={lang}
+            orgId={records.orgId}
+            waiting={records.waiting}
+            role={records.role}
+            projects={records.projects}
+            sheets={{ summary, actions: exportButton, body: listing }}
+          />
+        </Suspense>
+      </section>
+    );
+  }
   return (
     <section className="view change-orders">
       <div className={PAGE_BODY}>
-        <PageHead
-          title={t.app.changeOrders}
-          summary={summary}
-          actions={
-            all > 0 ? (
-              // The change orders as shown: the filter applies.
-              <ExportButton
-                below
-                t={t}
-                lang={lang}
-                words={() => [t.export.changeOrders]}
-                report={async () => {
-                  // The export's code loads when it is asked for, not with the page.
-                  const { changeOrdersReport, onlySome } = await import("../lib/export.ts");
-                  const only = onlySome(t, {
-                    filter: filter === "all" ? null : (tabs.find((tab) => tab.key === filter)?.label ?? filter),
-                    query: "",
-                    shown: shown.length,
-                    all,
-                  });
-                  return changeOrdersReport(t, lang, shown, [...only, ...notes]);
-                }}
-              />
-            ) : null
-          }
-        />
-        {!loaded.data ? null : all === 0 ? (
-          // None is said only where every sheet was read, and in full; otherwise the notes say what couldn't be.
-          <p className={EMPTY}>
-            {readInFull(register) ? (anySheet ? t.changeOrders.nothing : t.toFix.noSheets) : t.changeOrders.nothingRead}
-          </p>
-        ) : (
-          <>
-            <Figures t={t} lang={lang} total={total} />
-            <Panel as="div" className="change-order-list overflow-clip">
-              <div className="toolbar flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-border border-b px-2 py-2 @max-[760px]/work:px-1">
-                <FilterTabs label={t.filter.label} tabs={tabs} counts={counts} chosen={filter} choose={setChosen} />
-              </div>
-              {/* A fixed layout, always its panel's width: the project and the amounts have widths of their own, the
-                  change order's text the rest; long words break rather than push it wider. */}
-              <table className="change-order-table w-full table-fixed border-collapse text-[13.5px]">
-                <caption className="sr-only">{t.changeOrders.caption}</caption>
-                <thead>
-                  <tr>
-                    <th scope="col" className={cn(HEAD, "change-project w-[20%] pl-4")}>
-                      {t.changeOrders.project}
-                    </th>
-                    <th scope="col" className={cn(HEAD, "change-head")}>
-                      {t.changeOrders.change}
-                    </th>
-                    <th scope="col" className={cn(HEAD, "w-[136px] text-right")}>
-                      {t.changeOrders.amount}
-                    </th>
-                    <th scope="col" className={cn(HEAD, "w-[96px]")}>
-                      {t.changeOrders.signed}
-                    </th>
-                    <th scope="col" className={cn(HEAD, "w-[19%]")}>
-                      {t.changeOrders.invoiced}
-                    </th>
-                    <th scope="col" className={cn(HEAD, "w-[112px]", DATE_COLUMN)}>
-                      {t.changeOrders.date}
-                    </th>
-                  </tr>
-                </thead>
-                <tbody className="[&>tr+tr>*]:border-border [&>tr+tr>*]:border-t">
-                  {shown.map((e) => {
-                    const why = amountWhy(t, e.order.amount);
-                    return (
-                      // The whole row opens the project, as a row of Projekter does; its name stays the button the
-                      // keyboard and a screen reader use (the QA run of 2026-12-18 found the row doing nothing).
-                      <tr
-                        key={`${e.row.key} ${e.order.cell}`}
-                        onClick={() => open(e.row.key)}
-                        className={`need-${e.need} cursor-pointer hover:bg-hover`}
-                      >
-                        <td className={cn(CELL, "pl-4")}>
-                          <button
-                            type="button"
-                            className="row-link cursor-pointer border-0 bg-transparent p-0 text-left font-medium text-ink decoration-[var(--line-strong)] underline-offset-[3px] hover:underline"
-                            onClick={() => open(e.row.key)}
-                          >
-                            <span className="number mr-1 text-ink-3 tabular-nums">{e.row.number}</span> {e.row.name}
-                          </button>
-                        </td>
-                        <th scope="row" className={cn(CELL, "text-left font-normal")}>
-                          <span className="change-label block">{e.order.label}</span>
-                          <span className="change-cell block text-[12px] text-ink-3">{fill(t.project.cell, { cell: e.order.cell })}</span>
-                          <span className={cn("change-date-under text-[12px] text-ink-3", DATE_UNDER)}>
-                            <span className="sr-only">{`${t.changeOrders.date}:\u00a0`}</span>
-                            {t.changeOrders.noDate}
-                          </span>
-                        </th>
-                        <td className={cn(CELL, "change-amount text-right tabular-nums")}>
-                          {why === null && e.order.amount.state === "amount" ? (
-                            e.order.amount.amount.startsWith("-") ? (
-                              // A deduction in red, written whole with a true minus: in its own span the sign alone is a
-                              // text a contrast check can't judge.
-                              <span className="neg text-bad">
-                                {formatMoney(lang, e.order.amount.amount, "DKK").replace(/^-/, "\u2212")}
-                              </span>
-                            ) : (
-                              <Money lang={lang} amount={e.order.amount.amount} />
-                            )
-                          ) : (
-                            <span className="missing text-ink-3">{why}</span>
-                          )}
-                        </td>
-                        <td
-                          className={cn(CELL, "change-signed", e.order.signed ? undefined : "font-medium text-ink")}
-                          data-label={t.changeOrders.signed}
-                        >
-                          {signedText(t, e)}
-                        </td>
-                        <td
-                          className={cn(CELL, "change-invoiced", e.invoiced.state === "unknown" ? "text-ink-3" : undefined)}
-                          data-label={t.changeOrders.invoiced}
-                        >
-                          {invoicedText(t, lang, e)}
-                        </td>
-                        <td className={cn(CELL, "change-date text-ink-3", DATE_COLUMN)}>{t.changeOrders.noDate}</td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </Panel>
-          </>
-        )}
-        {loaded.data ? (
-          <footer className={PANEL_FOOT}>
-            {notes.map((note) => (
-              <Note key={note} t={t} note={note} toSources={toSources} />
-            ))}
-          </footer>
-        ) : null}
+        <PageHead title={t.app.changeOrders} summary={summary} actions={exportButton} />
+        {listing}
       </div>
     </section>
   );

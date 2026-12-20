@@ -6,6 +6,23 @@ repository on GitHub starts its own numbering.
 
 ## Unreleased
 
+- **Aftalesedler on Tillæg (module 4, second part):** the organization's change orders lead the page, above what the
+  Budgetarks say, which follows under its own heading as before. The desktop app, which has no records yet, shows the
+  Budgetarks' alone.
+  - **What is signed and what waits:** the price, cost and DB of the signed change orders, which are sold, and the
+    price of those with the customer, which aren't yet. Those waiting for the customer come first, a disputed one
+    first of all; the filters show those waiting, signed, being written, or rejected or withdrawn.
+  - **Written in a few keys:** **Ny aftaleseddel**, the project, and its next number is given in the project's own
+    way ("AS-3" after "AS-2"). The price and the cost on each budget line give DB and DG as they are typed. The lines
+    of the project's budget in force are offered as the number is typed, and named as the budget names them. Each
+    change is a step Undo takes back, ⌘S saves, and changes not saved are kept across places.
+  - **Signed with how:** **Marker som underskrevet** asks how the customer signed (an email, on paper) and keeps it
+    with the name and role of who recorded it. A signed change order is frozen.
+  - **Says what to look at, with the fix:** a number the project already has, with the next free one in a press; no
+    project or number; a line without a name; a price with no cost; a price that doesn't pay its cost; a line the
+    budget in force doesn't have, which the revision that takes it in will add. To whoever may sign it, a rejected or
+    withdrawn one is said not to be signable, with the fix that sets it back to submitted.
+
 - **Aftalesedler, the record (module 4, first part):** nothing on the page yet; the next part puts it there.
   - **A change order** is a record of its own, on a project: its number, what is agreed, what the customer pays for
     it (below 0 for a deduction), and what it costs on each budget line. The portal works out its cost, DB and DG.
