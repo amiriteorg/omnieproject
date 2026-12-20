@@ -18,6 +18,7 @@ import {
   PLANS_IN_A_SHEET,
   placeRow,
   planText,
+  projectColours,
   sameTrade,
   tidy,
   tradesOf,
@@ -375,5 +376,30 @@ describe("namesake", () => {
     expect(namesake(team, { id: "new", name: "Bo Lind", role: "Montør" })).toBeUndefined();
     expect(namesake(team, bo)).toBeUndefined();
     expect(namesake(team, { id: "new", name: "Emil Brandt", role: "Byggeleder" })).toBeUndefined();
+  });
+});
+
+describe("projectColours", () => {
+  const a = (id: string, project: string): CrewAssignment => ({ id, person: "p1", project, projectName: "", from: "2026-12-14", weeks: 1 });
+  it("gives each project in the plan one of eight colours by its number, the same on every row, the rest none", () => {
+    const plan: CrewPlan = {
+      people: [],
+      assignments: ["046", "039", "041", "039", "101", "102", "103", "104", "105", "106"].map((p, i) => a(`a${i}`, p)),
+    };
+    const colours = projectColours(plan);
+    expect([...colours.entries()]).toEqual([
+      ["039", 1],
+      ["041", 2],
+      ["046", 3],
+      ["101", 4],
+      ["102", 5],
+      ["103", 6],
+      ["104", 7],
+      ["105", 8],
+    ]);
+    expect(colours.get("106")).toBeUndefined();
+  });
+  it("numbers ordered as numbers, so 9 comes before 10", () => {
+    expect([...projectColours({ people: [], assignments: [a("x", "10"), a("y", "9")] }).keys()]).toEqual(["9", "10"]);
   });
 });

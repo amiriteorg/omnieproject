@@ -37,6 +37,7 @@ import {
   type Placed,
   placeRow,
   planText,
+  projectColours,
   sameTrade,
   tradesOf,
   weeksFrom,
@@ -275,6 +276,7 @@ export function CrewView({ t, lang, loaded, open }: { t: DesktopUi; lang: Lang; 
   }, [scroller]);
   const weeks = useMemo(() => weeksFrom(start, count), [start, count]);
   const people = useMemo(() => byName(plan?.people ?? []), [plan]);
+  const colours = useMemo(() => projectColours(plan ?? { people: [], assignments: [] }), [plan]);
   // One trade at a time, once the crew has two or more: the rows, who is free and the double bookings follow it. It
   // holds only while its control is there: with fewer than two trades, or its own gone, it lets go, and isn't taken
   // up again when that trade comes back (the review of #67).
@@ -435,6 +437,7 @@ export function CrewView({ t, lang, loaded, open }: { t: DesktopUi; lang: Lang; 
                       t={t}
                       person={person}
                       plan={plan}
+                      colours={colours}
                       weeks={weeks}
                       thisWeek={thisWeek}
                       double={new Set(doubles.filter((d) => d.person.id === person.id).map((d) => d.week))}
@@ -611,6 +614,7 @@ function Row({
   t,
   person,
   plan,
+  colours,
   weeks,
   thisWeek,
   double,
@@ -621,6 +625,7 @@ function Row({
   t: DesktopUi;
   person: CrewPerson;
   plan: CrewPlan;
+  colours: ReadonlyMap<string, number>;
   weeks: readonly string[];
   thisWeek: string;
   double: ReadonlySet<string>;
@@ -685,18 +690,28 @@ function Row({
         ))}
         {placed.map((p) => {
           const label = barLabel(t, p);
+          const colour = colours.get(p.assignment.project);
           return (
             <button
               key={p.assignment.id}
               type="button"
-              // A 28px bar in Ink 2 with Ground text; ink on hover. One going on past the weeks shown ends square there.
+              // A 28px bar in its project's colour: ink on a tint of it, the colour itself on its leading edge (a ninth
+              // project and on, slate); more of it on hover. One going on past the weeks shown ends square there. Too
+              // short for the name, the number alone: the name is in its label and title.
               className={cn(
-                "crew-bar z-0 mx-[2px] flex min-w-0 cursor-pointer items-center gap-[6px] overflow-hidden whitespace-nowrap rounded-[6px] border-0 bg-ink-2 px-2 font-medium text-[12px] text-background",
-                "hover:bg-ink focus-visible:outline-2 focus-visible:outline-[var(--accent)] focus-visible:outline-offset-1 focus-visible:outline-solid forced-colors:border forced-colors:border-[ButtonText]",
+                "crew-bar @container/bar z-0 mx-[2px] flex min-w-0 cursor-pointer items-center gap-[6px] overflow-hidden whitespace-nowrap rounded-[6px] border-0 bg-[color-mix(in_srgb,var(--bar)_16%,var(--surface))] px-2 font-medium text-[12px] text-ink shadow-[inset_3px_0_0_var(--bar)]",
+                "hover:bg-[color-mix(in_srgb,var(--bar)_28%,var(--surface))] focus-visible:outline-2 focus-visible:outline-[var(--accent)] focus-visible:outline-offset-1 focus-visible:outline-solid forced-colors:border forced-colors:border-[ButtonText]",
                 p.before && "before ml-0 rounded-l-none",
                 p.after && "after mr-0 rounded-r-none",
               )}
-              style={{ gridColumn: `${p.first + 1} / ${p.last + 2}`, gridRow: p.lane + 1 }}
+              style={
+                {
+                  gridColumn: `${p.first + 1} / ${p.last + 2}`,
+                  gridRow: p.lane + 1,
+                  "--bar": colour === undefined ? "var(--fill)" : `var(--project-${colour})`,
+                } as CSSProperties
+              }
+              data-colour={colour ?? "none"}
               aria-label={label}
               title={label}
               onClick={() => onBar(p.assignment)}
@@ -706,7 +721,7 @@ function Row({
               {p.assignment.projectName ? (
                 <>
                   {" "}
-                  <span className="truncate">{p.assignment.projectName}</span>
+                  <span className="truncate @max-[96px]/bar:hidden">{p.assignment.projectName}</span>
                 </>
               ) : null}
             </button>

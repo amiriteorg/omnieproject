@@ -802,6 +802,42 @@ const focused = (pg) => pg.evaluate(() => `${document.activeElement?.tagName}:${
   await pg.close();
 }
 
+{
+  // The QC of 2026-12-20: every bar was the same slate, and a short one cut its name to "041 Fr…". A project has its
+  // own colour, the same on every row; a bar too short for its name says the number, the name in its label.
+  const pg = await page({
+    people: [
+      { id: "p1", name: "Ida Holm", role: "" },
+      { id: "p2", name: "Bo Lind", role: "" },
+    ],
+    assignments: [
+      { id: "a1", person: "p1", project: "036", projectName: "Strandvejen 12", from: "2026-12-14", weeks: 4 },
+      { id: "a2", person: "p2", project: "036", projectName: "Strandvejen 12", from: "2026-12-14", weeks: 4 },
+      { id: "a3", person: "p2", project: "041", projectName: "Frederiksberg Allé 3, bagbygning", from: "2027-01-11", weeks: 1 },
+    ],
+  });
+  const bars = await pg.locator(".crew-bar").evaluateAll((bs) =>
+    bs.map((b) => ({
+      project: b.querySelector("span")?.textContent,
+      edge: getComputedStyle(b).boxShadow,
+      text: b.innerText.trim(),
+      label: b.getAttribute("aria-label") ?? "",
+    })),
+  );
+  const of = (n) => bars.filter((b) => b.project === n);
+  check(
+    "a project has its own colour, the same on every row",
+    of("036").length === 2 && of("036")[0].edge === of("036")[1].edge && of("041")[0]?.edge !== of("036")[0].edge,
+    bars.map((b) => `${b.project} ${b.edge}`).join(" | "),
+  );
+  check(
+    "a bar too short for its name says the number, the name still in its label",
+    of("041")[0]?.text === "041" && of("041")[0]?.label.includes("Frederiksberg Allé 3, bagbygning"),
+    JSON.stringify(of("041")[0]),
+  );
+  await pg.close();
+}
+
 check("no page errors", errors.length === 0, errors.join(" | "));
 console.log(results.join("\n"));
 await browser.close();
