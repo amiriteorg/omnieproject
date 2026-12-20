@@ -272,6 +272,17 @@ export function CalculationEditor({
   const dirty = working !== null && (saved === null || !sameWorking(working, saved));
   const approved = head?.state === "approved";
   const editable = mayWrite(role) && !approved && viewing === null && loaded.state === "ready";
+  // A new calculation, or a copy, opens in its title, selected, ready to be named: not three Tabs from the heading (the
+  // audit of 2026-12-20, Sales 5; the QC the same day). Once, so a later change doesn't take the focus back.
+  const titleField = useRef<HTMLInputElement>(null);
+  const named = useRef(false);
+  useEffect(() => {
+    const field = titleField.current;
+    if (named.current || opened.kind !== "new" || !editable || !field) return;
+    named.current = true;
+    field.focus();
+    field.select();
+  }, [opened.kind, editable]);
 
   // Unsaved changes: kept in this page's memory when the person goes to the list or another place, and the page asks
   // before it is closed. Kept under the record once it has one (a new one saved).
@@ -588,6 +599,7 @@ export function CalculationEditor({
         <label className="grid gap-1.5">
           <span className={FIELD_LABEL}>{c.titleLabel}</span>
           <input
+            ref={titleField}
             type="text"
             className={FIELD}
             maxLength={200}
