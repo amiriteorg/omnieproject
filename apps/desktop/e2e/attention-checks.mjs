@@ -58,7 +58,7 @@ const left = (all, label) => all.find((k) => k.startsWith(label)) ?? "";
   const listNote = await pg.locator(".list .rounded-note").allInnerTexts();
   check(
     "the list says its amounts are rounded to whole kroner",
-    listNote.length === 1 && listNote[0] === "Beløbene i tabellen er afrundet til hele kroner.",
+    listNote.length === 1 && listNote[0] === "Afrundet til hele kr.",
     listNote.join(" | "),
   );
   await pg.locator("table.list-table tbody tr", { hasText: "036" }).getByRole("button").first().click();

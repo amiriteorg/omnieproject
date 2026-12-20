@@ -91,7 +91,7 @@ export function PhasePanel({ t, lang, row, phasing }: { t: DesktopUi; lang: Lang
 
   return (
     <Panel className="phase-panel mb-4 pb-4" aria-labelledby={`${id}-title`}>
-      <PanelHead id={`${id}-title`} title={t.phases.title} description={t.phases.intro} />
+      <PanelHead id={`${id}-title`} title={t.phases.title} info={t.phases.intro} kept={t.app.keptHere} />
       <div className="grid gap-3 px-5 pt-3">
         {unreadable ? (
           <p className="banner warning m-0" role="status">

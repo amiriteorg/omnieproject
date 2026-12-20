@@ -1,8 +1,9 @@
 import { DEFAULT_LANG, fill, formatMoney, type Lang, loadDesktopUi, loadedDesktopUi, readyDesktopUi } from "@omnie/localization";
-import { Suspense, startTransition, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, Suspense, startTransition, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ConsentNotice } from "./components/consent-notice.tsx";
 import { LoadBoundary, LoadFailed } from "./components/load-boundary.tsx";
 import { LINK } from "./components/page.tsx";
+import { AboutWord } from "./components/panel.tsx";
 import { type Place, Sidebar, type Theme } from "./components/shell/sidebar.tsx";
 import { TopBar } from "./components/shell/topbar.tsx";
 import { TooltipProvider } from "./components/ui/tooltip.tsx";
@@ -463,7 +464,7 @@ export function App() {
   // A fitter (module 7): their own page, laid out for a phone, in place of the office's places.
   if (recordsRole === "fitter") {
     return (
-      <TooltipProvider delayDuration={400}>
+      <Above about={t.app.about}>
         <LoadBoundary t={t} resetKey="fitter" reloads>
           <Suspense fallback={<Loading text={t.app.loading} />}>
             <FitterApp
@@ -480,12 +481,12 @@ export function App() {
             />
           </Suspense>
         </LoadBoundary>
-      </TooltipProvider>
+      </Above>
     );
   }
 
   return (
-    <TooltipProvider delayDuration={400}>
+    <Above about={t.app.about}>
       <div className="app grid min-h-screen grid-cols-[232px_minmax(0,1fr)] max-[1080px]:grid-cols-[200px_minmax(0,1fr)] max-[900px]:grid-cols-[minmax(0,1fr)] max-[900px]:grid-rows-[auto_1fr]">
         <Sidebar
           t={t}
@@ -831,6 +832,15 @@ export function App() {
           }
         />
       </div>
+    </Above>
+  );
+}
+
+/** What every page's pieces read from above: the tooltips' delay, and the word the ⓘ beside a panel's title says. */
+function Above({ about, children }: { about: string; children: ReactNode }) {
+  return (
+    <TooltipProvider delayDuration={400}>
+      <AboutWord.Provider value={about}>{children}</AboutWord.Provider>
     </TooltipProvider>
   );
 }

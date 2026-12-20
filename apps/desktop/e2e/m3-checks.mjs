@@ -120,9 +120,16 @@ for (const theme of ["dark"]) {
     await pg.getByRole("heading", { name: "Strandvejen 12", level: 1 }).waitFor();
     await pg.locator("section.crew-on").waitFor();
     heights.project = await pg.locator(".view-actions button").evaluateAll((els) => els.map((e) => e.getBoundingClientRect().height));
+    // The ⓘ beside a title isn't an action of the panel: it has its own size, checked below.
     heights.sections = await pg
-      .locator(".finances-head button, section.crew-on header button")
+      .locator(".finances-head button:not(.about), section.crew-on header button:not(.about)")
       .evaluateAll((els) => els.map((e) => e.getBoundingClientRect().height));
+    heights.about = await pg.locator("main button.about").evaluateAll((els) =>
+      els.map((e) => {
+        const b = e.getBoundingClientRect();
+        return Math.min(b.width, b.height);
+      }),
+    );
     await pg.close();
   }
   const page32 = [...heights.timeline, ...heights.crew, ...heights.list, ...heights.project];
@@ -137,6 +144,12 @@ for (const theme of ["dark"]) {
     "every panel and section action is one height, a size under a page's",
     panel28.length >= 5 && panel28.every((h) => near(h, panel28[0])) && panel28[0] < page32[0] - 2,
     `${panel28.join(", ")} under ${page32[0]}`,
+  );
+  // WCAG 2.5.8: a target at least 24 px square, whatever the root font size.
+  check(
+    "every ⓘ beside a title is at least 24 px square",
+    heights.about.length >= 2 && heights.about.every((s) => s >= 24 - 0.1),
+    heights.about.join(", "),
   );
 }
 

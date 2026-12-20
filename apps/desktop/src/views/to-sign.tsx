@@ -15,7 +15,7 @@ export function ToSign({ t, lang, plan }: { t: DesktopUi; lang: Lang; plan: Plan
   const more = unsigned.count - changes.length;
   return (
     <Panel className="to-sign mt-4 pb-4" aria-labelledby="to-sign">
-      <PanelHead id="to-sign" title={t.project.toSign} description={t.project.toSignIs} />
+      <PanelHead id="to-sign" title={t.project.toSign} info={t.project.toSignIs} />
       {/* One grid for the list, each line a subgrid of it, so amounts and cells line up down the list whatever their
           width; kept to a reading width, so a label and its figure stay one line to the eye on a wide window. The pen
           in Ink 2, as it isn't a status. */}

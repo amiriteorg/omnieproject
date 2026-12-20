@@ -48,7 +48,7 @@ import { MonthsPanel } from "./finances.tsx";
 import { InOutPanel } from "./key-figures-chart.tsx";
 import type { PlansTarget } from "./payment-plans.tsx";
 import { MoneyPanel } from "./stade-chart.tsx";
-import { portfolioNotes } from "./timeline.tsx";
+import { portfolioAbout, portfolioWarnings } from "./timeline.tsx";
 
 // Nøgletal (module 9): the business on one page, for people who read a picture faster than a table. The figures now;
 // what there is to look at across the modules, project by project, with the way to each fix; each project's DG as sold
@@ -369,7 +369,7 @@ export function KeyFiguresView({
         <div className="grid gap-4">
           {fromRecords && things ? <LookAtPanel t={t} groups={things} ways={ways} /> : null}
           <Panel aria-labelledby="kf-margins" className="kf-margins">
-            <PanelHead id="kf-margins" title={k.margins.title} description={k.margins.note} />
+            <PanelHead id="kf-margins" title={k.margins.title} info={k.margins.note} />
             <div className="px-5 pt-3 pb-4">
               {m.rows.length === 0 ? (
                 <p className="m-0 text-[13px] text-ink-3">{k.margins.none}</p>
@@ -434,7 +434,8 @@ export function KeyFiguresView({
                 finances={untilNow(portfolio.finances, today.slice(0, 7))}
                 summed={{
                   title: t.timeline.portfolioMonths,
-                  notes: portfolioNotes(t, lang, portfolio, false, monthsLead),
+                  notes: portfolioAbout(t, portfolio, false, monthsLead),
+                  warnings: portfolioWarnings(t, lang, portfolio),
                   blank: t.timeline.portfolioBlank,
                   empty: t.timeline.portfolioEmpty,
                 }}
@@ -581,7 +582,7 @@ function LookAtPanel({ t, groups, ways }: { t: DesktopUi; groups: readonly LookG
   };
   return (
     <Panel aria-labelledby="kf-look" className="kf-look">
-      <PanelHead id="kf-look" title={c.title} description={count === 0 ? c.none : `${summary}. ${c.note}`} />
+      <PanelHead id="kf-look" title={c.title} description={count === 0 ? c.none : summary} info={count === 0 ? undefined : c.note} />
       {count > 0 ? (
         <ul className="m-0 grid list-none gap-0 p-0 px-5 pt-2 pb-4">
           {shown.map((g, gi) => {

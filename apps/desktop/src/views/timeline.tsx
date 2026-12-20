@@ -178,6 +178,24 @@ const NAMED = 5;
 /** `inFile`: for an export, where the projects aren't above and a month that can't be added up isn't "?". `lead`: what
  * the months are, said first in place of the timeline's own words (Nøgletal's, where no projects are listed above). */
 export function portfolioNotes(t: DesktopUi, lang: Lang, portfolio: PortfolioMonths, inFile = false, lead?: string): string[] {
+  return [...portfolioAbout(t, portfolio, inFile, lead), ...portfolioWarnings(t, lang, portfolio, inFile)];
+}
+
+/** What the summed months are: which sheets they add up, and where Før opstart is counted. Behind the panel's ⓘ. */
+export function portfolioAbout(t: DesktopUi, portfolio: PortfolioMonths, inFile = false, lead?: string): string[] {
+  return [
+    lead ??
+      (portfolio.projects === 1
+        ? inFile
+          ? t.timeline.portfolioNoteFileOne
+          : t.timeline.portfolioNoteOne
+        : fill(inFile ? t.timeline.portfolioNoteFile : t.timeline.portfolioNote, { count: portfolio.projects })),
+    ...(portfolio.beforeStart > 0 ? [t.timeline.portfolioBeforeStart] : []),
+  ];
+}
+
+/** What is left out of the sum, or can't be added up: in sight, never behind the ⓘ. */
+export function portfolioWarnings(t: DesktopUi, lang: Lang, portfolio: PortfolioMonths, inFile = false): string[] {
   const label = (p: ProjectRow) => (p.name ? `${p.number} ${p.name}` : p.number);
   const listed = (all: readonly ProjectRow[]) => {
     const named = (all.length > NAMED + 1 ? all.slice(0, NAMED) : all).map(label);
@@ -188,13 +206,6 @@ export function portfolioNotes(t: DesktopUi, lang: Lang, portfolio: PortfolioMon
   };
   const projects = listed(portfolio.unreadable);
   return [
-    lead ??
-      (portfolio.projects === 1
-        ? inFile
-          ? t.timeline.portfolioNoteFileOne
-          : t.timeline.portfolioNoteOne
-        : fill(inFile ? t.timeline.portfolioNoteFile : t.timeline.portfolioNote, { count: portfolio.projects })),
-    ...(portfolio.beforeStart > 0 ? [t.timeline.portfolioBeforeStart] : []),
     ...(portfolio.tooLong === 0
       ? []
       : [portfolio.tooLong === 1 ? t.timeline.portfolioTooLongOne : fill(t.timeline.portfolioTooLong, { count: portfolio.tooLong })]),
@@ -473,7 +484,8 @@ export function TimelineView({
               finances={portfolio.finances}
               summed={{
                 title: t.timeline.portfolioMonths,
-                notes: portfolioNotes(t, lang, portfolio),
+                notes: portfolioAbout(t, portfolio),
+                warnings: portfolioWarnings(t, lang, portfolio),
                 blank: t.timeline.portfolioBlank,
                 empty: t.timeline.portfolioEmpty,
                 // On the timeline's months; where they fit without scrolling, its plot starts where they do, under the

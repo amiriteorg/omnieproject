@@ -750,7 +750,7 @@ function Pricing({
   const value = p.rule === "markup" ? p.factor : p.rule === "margin" ? p.percent : p.amount;
   return (
     <Panel aria-labelledby="calc-pricing">
-      <PanelHead id="calc-pricing" title={c.pricing} description={c.pricingNote} />
+      <PanelHead id="calc-pricing" title={c.pricing} info={c.pricingNote} />
       <div className="grid gap-4 px-5 pt-1 pb-5 @min-[760px]/work:grid-cols-3">
         <label className="grid gap-1.5">
           <span className={FIELD_LABEL}>{c.rule}</span>
@@ -1184,7 +1184,7 @@ function Budget({
   const off = !figures.undistributed.isZero();
   return (
     <Panel aria-labelledby="calc-budget">
-      <PanelHead id="calc-budget" title={c.budget} description={c.budgetNote} />
+      <PanelHead id="calc-budget" title={c.budget} info={c.budgetNote} />
       <div className="overflow-x-auto px-3 pb-2">
         <table className="w-full min-w-[560px] border-collapse text-[13.5px]">
           <thead>

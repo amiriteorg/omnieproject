@@ -1,6 +1,6 @@
 import { type DesktopUi, fill, formatMoney, formatPercent, type Lang } from "@omnie/localization";
 import { type RefObject, useEffect, useState } from "react";
-import { Panel } from "../components/panel.tsx";
+import { AboutButton, AboutText, Panel, useAbout } from "../components/panel.tsx";
 import { Button } from "../components/ui/button.tsx";
 import { Kpi, TAG } from "../components.tsx";
 import { Icon } from "../icons.tsx";
@@ -165,6 +165,7 @@ function BridgeRow({
  * it (hollow), and says how much in words; nothing where nothing moves it, or where it wouldn't add up. */
 function DbBridge({ t, lang, b }: { t: DesktopUi; lang: Lang; b: Bridge }) {
   const x = t.project.bridge;
+  const about = useAbout();
   const start = Number(b.start);
   // Running totals for the drawing only; every amount is said exactly, from the strings.
   let now = start;
@@ -189,10 +190,15 @@ function DbBridge({ t, lang, b }: { t: DesktopUi; lang: Lang; b: Bridge }) {
   };
   return (
     <figure className="ending-bridge m-0 border-border border-t px-5 pt-[14px] pb-[10px]" aria-labelledby="ending-bridge-title">
-      <h3 id="ending-bridge-title" className="m-0 font-medium text-[13px] text-ink-2">
-        {x.title}
-      </h3>
-      <p className="m-0 mt-[2px] mb-[8px] max-w-[68ch] text-[12.5px] text-ink-3">{x.note}</p>
+      <div className="flex items-center gap-1">
+        <h3 id="ending-bridge-title" className="m-0 font-medium text-[13px] text-ink-2">
+          {x.title}
+        </h3>
+        <AboutButton about={about} of="ending-bridge-title" />
+      </div>
+      <AboutText about={about} className="mt-[2px] mb-[8px] text-[12.5px]">
+        <p>{x.note}</p>
+      </AboutText>
       {/* One grid for every row (each a subgrid of it), so every track is as wide and the bars line up. */}
       <ol className="m-0 grid list-none grid-cols-[minmax(0,15rem)_minmax(0,1fr)_auto] gap-x-3 p-0 text-[13px] tabular-nums @max-[520px]/work:grid-cols-[minmax(0,1fr)_auto] @max-[520px]/work:gap-y-1">
         <BridgeRow label={x.start} amount={moneyText(lang, b.start)} kind="total" from={0} to={start} at={at} />

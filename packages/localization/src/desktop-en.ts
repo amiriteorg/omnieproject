@@ -8,6 +8,12 @@ import type { Widen } from "./shared.ts";
 const EN = {
   app: {
     name: "Omnie Project",
+    /** The ⓘ beside a panel's title, said with the title: what the panel is. */
+    about: "About",
+    /** A padlock chip beside a panel's title: its records are kept here and sent nowhere. */
+    keptHere: "On this computer only",
+    /** A padlock chip: what the panel shows is read when asked, not stored, and never sent to an AI. */
+    notKept: "Not stored · never to an AI",
     loading: "Loading…",
     loadFailed: "The page couldn't be loaded.",
     reload: "Reload",
@@ -142,8 +148,8 @@ const EN = {
         "The fingerprint's key can't be read, so it is left as it is. It is in this browser's storage for Omnie, as closes.key.",
     },
     tryAgain: "Try again",
-    demoBanner:
-      "Example: Eksempel Altaner A/S is an invented company, and every figure is made up. What you change is kept only while the page is open.",
+    // The demo build: an invented company, said on every place in a line, so no figure is taken for a real one.
+    demoBanner: "Demo · invented company · nothing is saved",
     // The top bar's menu button on a narrow screen, which opens and closes the places (components/shell/topbar.tsx).
     openMenu: "Open the menu",
     closeMenu: "Close the menu",
@@ -219,7 +225,7 @@ const EN = {
     noMatch: "No project matches “{query}”.",
     caption: "Projects: sold, budget and to date, in DKK excluding VAT",
     expectedLoss: "Expected loss {amount}",
-    rounded: "The amounts in the table are rounded to whole kroner.",
+    rounded: "Rounded to whole kroner.",
     usually: "Usually from {source}",
   },
   columns: {
@@ -317,10 +323,10 @@ const EN = {
     verdictOriginalLossNoRatio: "Original budget (Budget PROJEKT): a loss of {db}; no ratio, as nothing is sold.",
     endForecast: "Forecast",
     endCost: "Expected cost",
-    endCostNote: "Each line's revised budget, or what it has spent, if that is more",
+    endCostNote: "Per line: revised budget, or spent if more",
     endRaised: "At least what e-conomic has booked to date",
-    endCostNoteCommitted: "Each line's revised budget, or what it has spent and has on order, if that is more",
-    endCostNoteFloor: "What is spent to date (booked in e-conomic, or the sheet's own if that is more) plus every open commitment",
+    endCostNoteCommitted: "Per line: revised budget, or spent + on order if more",
+    endCostNoteFloor: "Spent to date (e-conomic, or the sheet if more) + open commitments",
     endNotRead: "e-conomic wasn't read this time, so what it has booked isn't counted: it may end higher",
     endResult: "Expected contribution",
     endLoss: "Expected loss",
@@ -575,7 +581,7 @@ const EN = {
     title: "Finances",
     costsTitle: "Costs by type",
     costsNote: "From the Budgetark: each line's revised budget and the sheet's own cost to date.",
-    rounded: "The amounts in the table are rounded to whole kroner.",
+    rounded: "Rounded to whole kroner.",
     costType: "Cost type",
     budget: "Budget",
     spent: "Spent",
@@ -976,7 +982,7 @@ const EN = {
     sheetWeeks: "Week by week",
     weeksShown: "Week {fromWeek}, {fromYear} to week {toWeek}, {toYear}, as shown",
     onProject: "Crew",
-    onProjectIs: "Who is put on this project in Crew ({key}). Kept on this computer only.",
+    onProjectIs: "Who is put on this project in Crew ({key}).",
     onProjectNone: "No one is put on this project yet.",
     onProjectLine: "Week {from} to week {to}",
     onProjectLineOne: "Week {from}",
@@ -1021,8 +1027,7 @@ const EN = {
   },
   economic: {
     title: "Figures from e-conomic",
-    intro:
-      "What is booked on this project by cost type, and what it has invoiced, read from e-conomic when you ask, up to today. Not kept, and never sent to an AI.",
+    intro: "What is booked on this project by cost type, and what it has invoiced, read from e-conomic when you ask, up to today.",
     read: "Read from e-conomic",
     readAgain: "Read again",
     reading: "Reading…",
@@ -1046,9 +1051,9 @@ const EN = {
     cardWhy:
       "The card doesn't always count everything booked on the project, and it may have been read before the latest was booked. The figures above are the bookings.",
     introInvoiced:
-      "What this project has invoiced, read from e-conomic when you ask, up to today. Not kept, and never sent to an AI. Omnie Connect doesn't give what is booked on it by cost type yet.",
+      "What this project has invoiced, read from e-conomic when you ask, up to today. Omnie Connect doesn't give what is booked on it by cost type yet.",
     introCosts:
-      "What is booked on this project by cost type, read from e-conomic when you ask, up to today. Not kept, and never sent to an AI. Omnie Connect doesn't give what the project has invoiced yet.",
+      "What is booked on this project by cost type, read from e-conomic when you ask, up to today. Omnie Connect doesn't give what the project has invoiced yet.",
     doneInvoiced: "Read from e-conomic: {amount} invoiced net. What is booked by cost type isn't given yet.",
     compare: "Costs by type: Budgetark and e-conomic",
     compareNote: "Lines are matched by number: what is booked under a cost type stands beside the Budgetark's line of the same number.",
@@ -1339,7 +1344,7 @@ const EN = {
   },
   phases: {
     title: "Phase",
-    intro: "Where the project is in its course, from the date each phase took effect. Kept on this computer only and never sent anywhere.",
+    intro: "Where the project is in its course, from the date each phase took effect.",
     none: "No phase",
     since: "since {date}",
     next: "New phase",
@@ -1378,7 +1383,7 @@ const EN = {
   commitments: {
     title: "Committed",
     intro:
-      "What has been ordered and not yet invoiced. The forecast counts it, so a coming loss shows before the supplier's invoice is booked; remove it once the invoice is. Kept on this computer only and never sent anywhere.",
+      "What has been ordered and not yet invoiced. The forecast counts it, so a coming loss shows before the supplier's invoice is booked; remove it once the invoice is.",
     add: "Add commitment",
     addTitle: "New commitment",
     editTitle: "Edit commitment",

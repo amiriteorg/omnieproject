@@ -1149,7 +1149,8 @@ export function ProjectCrew({
       <PanelHead
         id="crew-on"
         title={t.crew.onProject}
-        description={fill(t.crew.onProjectIs, { key: hint(4) })}
+        info={fill(t.crew.onProjectIs, { key: hint(4) })}
+        kept={t.app.keptHere}
         actions={
           <>
             <QuietButton onClick={() => setAdding(true)}>{t.crew.planOnProject}</QuietButton>

@@ -1,5 +1,5 @@
-// The app's icons, drawn on one 24-unit grid with one stroke, so they read as a set at any size. Each carries
-// meaning next to a word, never instead of one: an icon is aria-hidden and the word beside it is the label.
+// The app's icons, drawn on one 24-unit grid with one stroke, so they read as a set at any size. An icon is aria-hidden:
+// the word beside it is the label, or, where it stands alone (the ⓘ beside a panel's title), its button's name.
 
 const PATHS = {
   // Status
@@ -10,6 +10,8 @@ const PATHS = {
   unpaired: "M9.5 14.5 6 18a2.8 2.8 0 0 1-4-4l3.5-3.5m9 3 3.5-3.5a2.8 2.8 0 0 0-4-4L10.5 9.5M8 8 3 3m18 18-5-5",
   closed: "M6 10.5h12v10H6Zm2.5 0V7.5a3.5 3.5 0 0 1 7 0v3",
   onTrack: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Zm-4-9 2.8 2.8L16.5 9",
+  // An i in a ring: what something is, one press away (a panel's explanation).
+  info: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Zm0-10.5v5.5m0-8.2v.01",
   // A clock: still to come (a payment plan's row not yet invoiced).
   pending: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Zm0-13.5V12l3 2",
   hours: "M12 21.5a8 8 0 1 0 0-16 8 8 0 0 0 0 16Zm0-12v4.5l2.5 1.5M9.5 2.5h5M19 6l1.5-1.5",
@@ -31,6 +33,8 @@ const PATHS = {
   sun: "M12 16.5a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9ZM12 2.5v2m0 15v2M2.5 12h2m15 0h2M5.3 5.3l1.4 1.4m10.6 10.6 1.4 1.4m0-13.4-1.4 1.4M6.7 17.3l-1.4 1.4",
   moon: "M20 14.5A8.5 8.5 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5Z",
   internet: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Zm-9-9h18M12 3c2.4 2.5 3.7 5.5 3.7 9s-1.3 6.5-3.7 9c-2.4-2.5-3.7-5.5-3.7-9S9.6 5.5 12 3Z",
+  // A page with a grid on it: a workbook's sheet, where figures were read from.
+  sheet: "M6 3.5h8l4 4v13H6Zm8 0v4h4M8.5 11h7v6.5h-7Zm0 3.25h7M12 11v6.5",
   folder: "M3.5 6.5a1 1 0 0 1 1-1h5l2 2h8a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1h-15a1 1 0 0 1-1-1Z",
   close: "m6 6 12 12M18 6 6 18",
   // Three lines: the places, behind the menu button on a narrow screen.

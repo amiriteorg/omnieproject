@@ -6,6 +6,12 @@ import type { DesktopUi } from "./desktop-en.ts";
 export const desktopDa: DesktopUi = {
   app: {
     name: "Omnie Project",
+    /** The ⓘ beside a panel's title, said with the title: what the panel is. */
+    about: "Forklaring",
+    /** A padlock chip beside a panel's title: its records are kept here and sent nowhere. */
+    keptHere: "Kun på denne computer",
+    /** A padlock chip: what the panel shows is read when asked, not stored, and never sent to an AI. */
+    notKept: "Gemmes ikke · aldrig til AI",
     loading: "Indlæser…",
     loadFailed: "Siden kunne ikke indlæses.",
     reload: "Genindlæs",
@@ -139,8 +145,8 @@ export const desktopDa: DesktopUi = {
         "Nøglen til fingeraftrykket kan ikke læses, så den er ladt, som den er. Den ligger i browserens lager for Omnie som closes.key.",
     },
     tryAgain: "Prøv igen",
-    demoBanner:
-      "Eksempel: Eksempel Altaner A/S er et opdigtet firma, og alle tal er opfundne. Det, du ændrer, gemmes kun, så længe siden er åben.",
+    // The demo build: an invented company, said on every place in a line, so no figure is taken for a real one.
+    demoBanner: "Demo · opdigtet firma · intet gemmes",
     // The top bar's menu button on a narrow screen, which opens and closes the places (components/shell/topbar.tsx).
     openMenu: "Åbn menuen",
     closeMenu: "Luk menuen",
@@ -216,7 +222,7 @@ export const desktopDa: DesktopUi = {
     noMatch: "Intet projekt matcher »{query}«.",
     caption: "Projekter: salg, budget og til dato, i kr. ekskl. moms",
     expectedLoss: "Forventet tab {amount}",
-    rounded: "Beløbene i tabellen er afrundet til hele kroner.",
+    rounded: "Afrundet til hele kr.",
     usually: "Normalt fra {source}",
   },
   columns: {
@@ -314,10 +320,10 @@ export const desktopDa: DesktopUi = {
     verdictOriginalLossNoRatio: "Oprindeligt budget (Budget PROJEKT): tab {db}; ingen DG, da intet er solgt.",
     endForecast: "Prognose",
     endCost: "Forventet omkostning",
-    endCostNote: "Hver linjes reviderede budget, eller det brugte, hvis det er mere",
+    endCostNote: "Pr. linje: revideret budget, eller brugt, hvis mere",
     endRaised: "Mindst det, e-conomic har bogført til dato",
-    endCostNoteCommitted: "Hver linjes reviderede budget, eller det brugte og bestilte, hvis det er mere",
-    endCostNoteFloor: "Det brugte til dato (det bogførte i e-conomic, eller arkets eget, hvis det er mere) plus alle åbne disponeringer",
+    endCostNoteCommitted: "Pr. linje: revideret budget, eller brugt + bestilt, hvis mere",
+    endCostNoteFloor: "Brugt til dato (e-conomic, eller arket, hvis mere) + åbne disponeringer",
     endNotRead: "e-conomic blev ikke læst denne gang, så det bogførte er ikke talt med: den kan ende højere",
     endResult: "Forventet dækningsbidrag",
     endLoss: "Forventet tab",
@@ -572,7 +578,7 @@ export const desktopDa: DesktopUi = {
     title: "Økonomi",
     costsTitle: "Omkostninger efter type",
     costsNote: "Fra Budgetarket: hver linjes reviderede budget og arkets egne omkostninger til dato.",
-    rounded: "Beløbene i tabellen er afrundet til hele kroner.",
+    rounded: "Afrundet til hele kr.",
     costType: "Omkostningstype",
     budget: "Budget",
     spent: "Brugt",
@@ -972,7 +978,7 @@ export const desktopDa: DesktopUi = {
     sheetWeeks: "Uge for uge",
     weeksShown: "Uge {fromWeek}, {fromYear} til uge {toWeek}, {toYear}, som vist",
     onProject: "Bemanding",
-    onProjectIs: "Hvem der er sat på projektet i Bemanding ({key}). Gemmes kun på denne computer.",
+    onProjectIs: "Hvem der er sat på projektet i Bemanding ({key}).",
     onProjectNone: "Ingen er sat på projektet endnu.",
     onProjectLine: "Uge {from} til uge {to}",
     onProjectLineOne: "Uge {from}",
@@ -1018,8 +1024,7 @@ export const desktopDa: DesktopUi = {
   },
   economic: {
     title: "Tal fra e-conomic",
-    intro:
-      "Det bogførte på projektet efter omkostningstype og hvad der er faktureret, læst fra e-conomic, når du beder om det, til i dag. Gemmes ikke, og sendes aldrig til en AI.",
+    intro: "Det bogførte på projektet efter omkostningstype og hvad der er faktureret, læst fra e-conomic, når du beder om det, til i dag.",
     read: "Hent fra e-conomic",
     readAgain: "Hent igen",
     reading: "Henter…",
@@ -1043,9 +1048,9 @@ export const desktopDa: DesktopUi = {
     cardWhy:
       "Projektkortet tæller ikke altid alt det bogførte på projektet med, og det kan være hentet, før det seneste blev bogført. Tallene ovenfor er bogføringen.",
     introInvoiced:
-      "Hvad projektet har faktureret, læst fra e-conomic, når du beder om det, til i dag. Gemmes ikke, og sendes aldrig til en AI. Omnie Connect giver endnu ikke det bogførte efter omkostningstype.",
+      "Hvad projektet har faktureret, læst fra e-conomic, når du beder om det, til i dag. Omnie Connect giver endnu ikke det bogførte efter omkostningstype.",
     introCosts:
-      "Det bogførte på projektet efter omkostningstype, læst fra e-conomic, når du beder om det, til i dag. Gemmes ikke, og sendes aldrig til en AI. Omnie Connect giver endnu ikke, hvad der er faktureret.",
+      "Det bogførte på projektet efter omkostningstype, læst fra e-conomic, når du beder om det, til i dag. Omnie Connect giver endnu ikke, hvad der er faktureret.",
     doneInvoiced: "Hentet fra e-conomic: {amount} faktureret netto. Det bogførte efter omkostningstype gives ikke endnu.",
     compare: "Omkostninger efter type: Budgetark og e-conomic",
     compareNote: "Linjerne parres på nummer: det bogførte under en omkostningstype står ud for Budgetarkets linje med samme nummer.",
@@ -1332,7 +1337,7 @@ export const desktopDa: DesktopUi = {
   },
   phases: {
     title: "Fase",
-    intro: "Hvor projektet er i sit forløb, fra den dato hver fase trådte i kraft. Gemmes kun på denne computer og sendes ingen steder.",
+    intro: "Hvor projektet er i sit forløb, fra den dato hver fase trådte i kraft.",
     none: "Ingen fase",
     since: "siden {date}",
     next: "Ny fase",
@@ -1371,7 +1376,7 @@ export const desktopDa: DesktopUi = {
   commitments: {
     title: "Disponeret",
     intro:
-      "Det, der er bestilt og endnu ikke faktureret. Prognosen regner med det, så et kommende tab ses, før leverandørens faktura er bogført; fjern det, når fakturaen er. Gemmes kun på denne computer og sendes aldrig nogen steder hen.",
+      "Det, der er bestilt og endnu ikke faktureret. Prognosen regner med det, så et kommende tab ses, før leverandørens faktura er bogført; fjern det, når fakturaen er.",
     add: "Tilføj disponering",
     addTitle: "Ny disponering",
     editTitle: "Redigér disponering",

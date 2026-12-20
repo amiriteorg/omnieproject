@@ -157,7 +157,7 @@ export function ProjectFittersPanel({
       <PanelHead
         id="fitters-title"
         title={f.title}
-        description={f.intro}
+        info={f.intro}
         actions={
           toHours ? (
             <QuietButton onClick={toHours}>

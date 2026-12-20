@@ -1,5 +1,5 @@
 import { type DesktopUi, fill, formatAmount, formatPercent, type Lang } from "@omnie/localization";
-import { PANEL_FOOT, Panel, PanelHead } from "../components/panel.tsx";
+import { PANEL_FOOT, Panel, PanelHead, SourceFile } from "../components/panel.tsx";
 import { TAG } from "../components.tsx";
 import { Icon } from "../icons.tsx";
 import {
@@ -58,7 +58,7 @@ export function HoursPanel({ t, lang, row }: { t: DesktopUi; lang: Lang; row: Pr
           <span className={TAG}>{t.hours.source}</span>
         </>
       }
-      description={t.hours.intro}
+      info={t.hours.intro}
     />
   );
   if (hours.problem) {
@@ -184,7 +184,11 @@ export function HoursPanel({ t, lang, row }: { t: DesktopUi; lang: Lang; row: Pr
             {withheld === 1 ? t.hours.withheldOne : fill(t.hours.withheld, { count: withheld })}
           </p>
         ) : null}
-        <p className="m-0 text-ink-3">{fill(t.hours.from, { sheet: hours.sheet || t.hours.heldBack, file: row.plan.file })}</p>
+        <SourceFile
+          file={row.plan.file}
+          sheet={hours.sheet || t.hours.heldBack}
+          said={fill(t.hours.from, { sheet: hours.sheet || t.hours.heldBack, file: row.plan.file })}
+        />
         {hours.also && hours.also.length > 0 ? (
           <p className="hours-also m-0 text-ink-3">{fill(t.hours.also, { sheets: hours.also.join(", ") })}</p>
         ) : null}

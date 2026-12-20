@@ -73,7 +73,6 @@ export function registerNotes(t: DesktopUi, register: Register, files: number): 
       fill(why === "mismatch" ? t.changeOrders.unreconciled : t.changeOrders.unchecked[why], { project: name(row) }),
     ),
     ...(files === 0 ? [] : [files === 1 ? t.toFix.filesOne : fill(t.toFix.files, { count: files })]),
-    t.changeOrders.note,
   ];
 }
 
@@ -184,7 +183,7 @@ export function ChangeOrdersView({
             shown: shown.length,
             all,
           });
-          return changeOrdersReport(t, lang, shown, [...only, ...notes]);
+          return changeOrdersReport(t, lang, shown, [...only, ...notes, t.changeOrders.note]);
         }}
       />
     ) : null;
@@ -290,7 +289,7 @@ export function ChangeOrdersView({
           </Panel>
         </>
       )}
-      {loaded.data ? (
+      {loaded.data && notes.length > 0 ? (
         <footer className={PANEL_FOOT}>
           {notes.map((note) => (
             <Note key={note} t={t} note={note} toSources={toSources} />
@@ -319,7 +318,7 @@ export function ChangeOrdersView({
             role={records.role}
             projects={records.projects}
             toBudgets={records.toBudgets}
-            sheets={{ summary, actions: exportButton, body: listing }}
+            sheets={{ summary, about: t.changeOrders.note, actions: exportButton, body: listing }}
           />
         </Suspense>
       </section>
@@ -328,7 +327,7 @@ export function ChangeOrdersView({
   return (
     <section className="view change-orders">
       <div className={PAGE_BODY}>
-        <PageHead title={t.app.changeOrders} summary={summary} actions={exportButton} />
+        <PageHead title={t.app.changeOrders} summary={summary} info={t.changeOrders.note} actions={exportButton} />
         {listing}
       </div>
     </section>

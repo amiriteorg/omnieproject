@@ -3,7 +3,7 @@ import { type DesktopUi, fill, formatPercent, type Lang } from "@omnie/localizat
 import { type ReactNode, useCallback, useEffect, useId, useMemo, useState } from "react";
 import { FilterTabs } from "../components/filter-tabs.tsx";
 import { EMPTY, LINK, PAGE_BODY, PageHead } from "../components/page.tsx";
-import { KpiStrip, Panel, Reading } from "../components/panel.tsx";
+import { AboutButton, AboutText, KpiStrip, Panel, Reading, useAbout } from "../components/panel.tsx";
 import { Button } from "../components/ui/button.tsx";
 import { Icon } from "../icons.tsx";
 import { budgetsInForce, type Step } from "../lib/budget.ts";
@@ -59,9 +59,11 @@ interface Row {
   readonly unsaved: boolean;
 }
 
-/** What Budgetarkene say on the same page, below the change orders: the page's summary of them, its export, and the list. */
+/** What Budgetarkene say on the same page, below the change orders: the page's summary of them, how they are read
+ * (behind the ⓘ), its export, and the list. */
 export interface SheetPart {
   readonly summary: string | null;
+  readonly about: ReactNode;
   readonly actions: ReactNode;
   readonly body: ReactNode;
 }
@@ -103,6 +105,7 @@ export function ChangeOrderRecordsPage({
   const [inForce, setInForce] = useState<ReadonlyMap<string, Step> | null>(null);
   const [chosen, setChosen] = useState<ChangeOrderFilter>("all");
   const sheetsId = useId();
+  const sheetsAbout = useAbout();
 
   useEffect(() => {
     if (waiting) return;
@@ -371,10 +374,14 @@ export function ChangeOrderRecordsPage({
         {records === null ? null : (
           <header className="mb-3 flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
             <div className="grid min-w-0 gap-1">
-              <h2 id={sheetsId} className="m-0 font-semibold text-[17px] text-ink tracking-[-0.01em]">
-                {r.sheets}
-              </h2>
+              <div className="flex items-center gap-1.5">
+                <h2 id={sheetsId} className="m-0 font-semibold text-[17px] text-ink tracking-[-0.01em]">
+                  {r.sheets}
+                </h2>
+                <AboutButton about={sheetsAbout} of={sheetsId} />
+              </div>
               {sheets.summary ? <p className="m-0 text-[13px] text-ink-3">{sheets.summary}</p> : null}
+              <AboutText about={sheetsAbout}>{sheets.about}</AboutText>
             </div>
             {sheets.actions}
           </header>

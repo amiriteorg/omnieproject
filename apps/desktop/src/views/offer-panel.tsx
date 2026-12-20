@@ -189,7 +189,7 @@ export function OfferPanel({
   const shownFlaws = [...flaws.filter((f) => f.level === "stop"), ...checks, ...flaws.filter((f) => f.code === "draft")];
   return (
     <Panel aria-labelledby="calc-offer" className="calc-offer">
-      <PanelHead id="calc-offer" title={p.heading} description={p.note} />
+      <PanelHead id="calc-offer" title={p.heading} info={p.note} />
       <div className="grid gap-5 px-5 pt-1 pb-5 @min-[760px]/work:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <div className="grid content-start gap-3">
           <div className="grid gap-1.5">
