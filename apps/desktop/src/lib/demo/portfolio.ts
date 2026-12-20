@@ -28,6 +28,7 @@ import type {
   Status,
 } from "../ipc.ts";
 import type { Phase } from "../phases.ts";
+import { toDateCell } from "./sheet.ts";
 
 export const ORGANIZATION = "Eksempel Altaner A/S";
 export const CONNECTION_ID = "e-conomic-demo";
@@ -158,7 +159,7 @@ interface ProjectSpec {
   readonly phase: Phase;
   /** When the phase took effect, in days before today. */
   readonly phaseDays: number;
-  readonly problem?: { readonly code: string; readonly cell: string; readonly params: Readonly<Record<string, string>> };
+  readonly problem?: { readonly code: string; readonly params: Readonly<Record<string, string>> };
   readonly hours?: boolean;
 }
 
@@ -214,7 +215,8 @@ const PROJECTS: readonly ProjectSpec[] = [
     changes: [{ label: "Aftaleseddel nr. 01 Tørledning", amount: 18_900, signed: true }],
     phase: "opstart",
     phaseDays: 24,
-    problem: { code: "import-to-date-mismatch", cell: "H19", params: { label: "Glas" } },
+    // Its cell is where Glas's "Til dato" stands in the demo's Budget PROJEKT (toDateCell), so the viewer can show it.
+    problem: { code: "import-to-date-mismatch", params: { label: "Glas" } },
   },
   {
     number: "041",
@@ -469,7 +471,7 @@ function makeProject(spec: ProjectSpec, now: number): Made {
     },
     costToDate: money(toDate),
     needsAttention: spec.problem !== undefined,
-    problems: spec.problem ? [spec.problem] : [],
+    problems: spec.problem ? [{ ...spec.problem, cell: toDateCell(groups, spec.problem.params.label ?? "") }] : [],
     moreProblems: 0,
     finances: {
       groups,

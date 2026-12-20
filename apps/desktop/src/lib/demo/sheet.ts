@@ -1,7 +1,7 @@
 // The demo's sheet view: an invented Budgetark's sheets, made from its plan (./portfolio.ts), as the Rust side's
 // `view_workbook` would answer for a workbook that holds them. Nothing is read: the figures are the plan's own.
 
-import type { CostFigures, Plan, SheetValue, ViewCell, WorkbookView } from "../ipc.ts";
+import type { CostFigures, CostGroup, Plan, SheetValue, ViewCell, WorkbookView } from "../ipc.ts";
 
 const SHEETS = [
   { name: "Budget PROJEKT", hidden: false },
@@ -13,6 +13,21 @@ const value = (v: SheetValue): ViewCell => (v.state === "amount" ? { n: v.amount
 const figures = (f: CostFigures): ViewCell[] => [value(f.budget), value(f.toDate), value(f.left)];
 
 type Shown = { rows: ViewCell[][]; formulas: [number, number, string][] };
+
+/** Where a cost line's "Til dato" stands in Budget PROJEKT as `budget` lays it out (three rows of heading, a row per group with
+ * a name, a row per line; "Til dato" in column D), so a demo problem names a cell the viewer shows. Null where no line has
+ * the name. */
+export function toDateCell(groups: readonly CostGroup[], name: string): string | null {
+  let row = 3;
+  for (const group of groups) {
+    if (group.label !== null) row += 1;
+    for (const line of group.lines) {
+      row += 1;
+      if (line.name === name) return `D${row}`;
+    }
+  }
+  return null;
+}
 
 function budget(plan: Plan): Shown {
   const formulas: [number, number, string][] = [];
