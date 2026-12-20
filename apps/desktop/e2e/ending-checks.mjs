@@ -76,24 +76,19 @@ async function page({ lang = "da", project = "Strandvejen 12", height = 820, dat
     (await text(panel.locator(".ending-rule"))).includes("Ikke medregnet: omkostninger, der ikke er bogført"),
   );
 
-  // What the eye reads on each line (each also tells a screen reader where it leads), then the line saying how many more.
-  const why = await panel
-    .locator(".ending-why li .ending-text, .ending-why li.ending-more")
-    .evaluateAll((ls) => ls.map((l) => l.innerText.replace(/\s+/g, " ").trim()));
+  // The QC of 2026-12-20: Hvorfor said the bridge again in sentences. The bridge names the three lines furthest past
+  // their budget, each a way to its row (and telling a screen reader so); Hvorfor says only what the bridge doesn't.
+  const lines = await panel.locator(".ending-bridge .bridge-link .bridge-label").allInnerTexts();
   check(
-    "Hvorfor: the three lines furthest past their budget, the furthest first",
-    why[0] === "Montage altaner (Timeløn): 70.440,00 kr. over, 112,3 % af budgettet" &&
-      why[1] === "14 Glas: 33.418,95 kr. over, 116,6 % af budgettet" &&
-      why[2] === "2 Stål: 30.720,15 kr. over, 111,2 % af budgettet",
-    why.join(" | "),
+    "the bridge's lines furthest past their budget, the furthest first, each a way to its row",
+    lines.join(" | ") === "Montage altaner (Timeløn) over budget | 14 Glas over budget | 2 Stål over budget",
+    lines.join(" | "),
   );
-  check("and how many more there are", why[3] === "og 4 linjer mere over budget", why[3]);
+  check("Hvorfor doesn't say the bridge again: here it has nothing more to say", (await panel.locator(".ending-why").count()) === 0);
   const overInTable = await pg.locator(".finance-summary").innerText();
-  check("as many as the cost table counts over", overInTable.includes("7 af"), overInTable);
+  check("the 3 lines and 4 more are as many as the cost table counts over", overInTable.includes("7 af"), overInTable);
 
-  await panel
-    .getByRole("button", { name: /^14 Glas: 33\.418,95 kr\. over, 116,6 % af budgettet\s*\.\s*Vis linjen i omkostningstabellen$/ })
-    .click();
+  await panel.getByRole("button", { name: /^14 Glas over budget\s*\.\s*Vis linjen i omkostningstabellen$/ }).click();
   const focused = await pg.evaluate(() => {
     const el = document.activeElement;
     return { tag: el?.tagName, name: el?.querySelector(".line-name")?.textContent, top: el?.getBoundingClientRect().top };
@@ -243,9 +238,10 @@ async function page({ lang = "da", project = "Strandvejen 12", height = 820, dat
   check(
     "in English",
     (await panel.getByRole("heading", { name: "Where will we end up?" }).count()) === 1 &&
-      (await text(panel.locator(".ending-why .ending-text").first())) ===
-        "Montage altaner (Timeløn): DKK 70,440.00 over, 112.3% of its budget",
-    await text(panel.locator(".ending-why .ending-text").first()),
+      (await panel
+        .getByRole("button", { name: /^Montage altaner \(Timeløn\) over budget\s*\.\s*Show the line in the cost table$/ })
+        .count()) === 1,
+    await text(panel.locator(".ending-bridge .bridge-link").first()),
   );
   await pg.close();
 }
@@ -286,13 +282,15 @@ function changed(change) {
     r.plan.costBudgetProject = "1420000";
   });
   const pg = await page({ data });
-  const why = pg.locator("section.ending .ending-why");
-  await why.waitFor();
+  const bridge = pg.locator("section.ending .ending-bridge");
+  await bridge.waitFor();
+  // Drawn as the bridge's first step, so Hvorfor doesn't say it again (the QC of 2026-12-20).
   check(
-    "a regulated cost budget is named among the reasons, first",
-    (await text(why.locator("li").first())) === "Omkostningsbudgettet er reguleret op med 100.000,00 kr. i forhold til det oprindelige",
-    await text(why.locator("li").first()),
+    "a regulated cost budget is the bridge's first step",
+    (await text(bridge.locator("li").nth(1))) === "Budgettet reguleret i Budgetarket −100.000,00 kr.",
+    await text(bridge.locator("li").nth(1)),
   );
+  check("and Hvorfor doesn't say it again", (await pg.locator("section.ending .ending-why").count()) === 0);
   await pg.close();
 }
 

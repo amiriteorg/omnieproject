@@ -135,6 +135,7 @@ function BridgeRow({
   from,
   to,
   at,
+  go,
 }: {
   label: string;
   amount: string;
@@ -142,6 +143,8 @@ function BridgeRow({
   from: number;
   to: number;
   at: (v: number) => number;
+  /** A line's way to its row among the costs, and what it says to a screen reader. */
+  go?: { readonly to: () => void; readonly said: string } | undefined;
 }) {
   const left = at(Math.min(from, to));
   const width = at(Math.max(from, to)) - left;
@@ -149,8 +152,20 @@ function BridgeRow({
   const up = !total && to > from;
   return (
     <li data-kind={kind} className="bridge-row col-span-3 grid grid-cols-subgrid items-center py-[3px] @max-[520px]/work:col-span-2">
-      {/* The amount's sign says which way it moves the DB, in words as on the screen. */}
-      <span className={cn("bridge-label min-w-0", total ? "font-medium text-ink" : "text-ink-2")}>{label}</span>
+      {/* The amount's sign says which way it moves the DB, in words as on the screen. A line past its budget leads to its
+          row among the costs, as Hvorfor's lines did (the QC of 2026-12-20: Hvorfor said this chart again in sentences). */}
+      {go ? (
+        <button
+          type="button"
+          className="bridge-link group/line min-w-0 cursor-pointer border-0 bg-transparent p-0 text-left font-normal text-[13px] text-ink-2 hover:text-ink"
+          onClick={go.to}
+        >
+          <span className="bridge-label decoration-line-strong underline-offset-[3px] group-hover/line:underline">{label}</span>
+          <span className="sr-only">. {go.said}</span>
+        </button>
+      ) : (
+        <span className={cn("bridge-label min-w-0", total ? "font-medium text-ink" : "text-ink-2")}>{label}</span>
+      )}
       {/* The track, the bar on it; under 520px on a row of its own, under the words. */}
       <span aria-hidden="true" className="bridge-track relative h-[14px] @max-[520px]/work:order-last @max-[520px]/work:col-span-2">
         <span
@@ -221,6 +236,11 @@ function DbBridge({ t, lang, b }: { t: DesktopUi; lang: Lang; b: Bridge }) {
             from={from}
             to={to}
             at={at}
+            go={
+              s.kind === "line"
+                ? { to: () => bringTo(document.getElementById(costRowId(s.group, s.line)), "center"), said: t.project.whyGo }
+                : undefined
+            }
           />
         ))}
         <BridgeRow label={x.end} amount={moneyText(lang, b.end)} kind="total" from={0} to={Number(b.end)} at={at} />
@@ -245,6 +265,18 @@ export function WhereWeEnd({ t, lang, row }: { t: DesktopUi; lang: Lang; row: Pr
   const differs = economic !== null && sheet !== null && economic !== sheet;
   // The unsigned changes the expected result's revenue leaves out (FIN-004).
   const unsigned = forecastUnsignedNote(t, lang, row.plan, f.result);
+  // Where the bridge is drawn, it names the regulation, the edits, the lines past their budget (each leading to its row)
+  // and the open commitments, with their amounts; Hvorfor then says only what it doesn't (the QC of 2026-12-20: Hvorfor
+  // said the chart again in sentences). Without a bridge, Hvorfor says them all, as before.
+  const drawn = b !== null;
+  const none =
+    count === 0 && unknown === 0 && complete && regulated === null && f.adjusted === null && f.committed === null && unsigned === null;
+  const why =
+    unsigned !== null ||
+    f.unplaced !== null ||
+    unknown > 0 ||
+    none ||
+    (!drawn && (regulated !== null || f.adjusted !== null || f.committed !== null || top.length > 0));
   return (
     <Panel className="ending mb-4" aria-labelledby="ending-title">
       <header className="ending-head flex items-center gap-2.5 px-5 pt-4">
@@ -289,88 +321,85 @@ export function WhereWeEnd({ t, lang, row }: { t: DesktopUi; lang: Lang; row: Pr
       <Verdict t={t} lang={lang} row={row} expected={f.result} />
       <Pace t={t} lang={lang} row={row} expectedCost={f.cost} />
       {b === null ? null : <DbBridge t={t} lang={lang} b={b} />}
-      {/* Hvorfor: under a hairline, a quiet heading, then the regulation and the lines furthest past their budget. */}
-      <div className="ending-why border-border border-t px-5 pt-[14px]">
-        <h3 className="m-0 mb-[6px] font-medium text-[13px] text-ink-2">{t.project.why}</h3>
-        <ul className="m-0 list-none p-0">
-          {regulated !== null && f.regulated !== null ? (
-            <li className={NOTE}>
-              {fill(f.regulated.startsWith("-") ? t.project.regulatedDown : t.project.regulatedUp, {
-                amount: formatMoney(lang, regulated, "DKK"),
-              })}
-            </li>
-          ) : null}
-          {unsigned !== null ? <li className={cn(NOTE, "ending-unsigned")}>{unsigned}</li> : null}
-          {/* Budget edits made in Omnie, which the expected cost uses: how far they move the budget from the sheet's own. */}
-          {f.adjusted !== null ? (
-            <li className={cn(NOTE, "ending-edited")}>
-              {f.adjusted === "0"
-                ? t.adjust.whySame
-                : fill(f.adjusted.startsWith("-") ? t.adjust.whyDown : t.adjust.whyUp, {
-                    amount: formatMoney(lang, f.adjusted.replace(/^-/, ""), "DKK"),
-                  })}
-            </li>
-          ) : null}
-          {/* Open commitments recorded in Omnie (Disponeret), where they raise the expected cost: by how much. */}
-          {f.committed !== null ? (
-            <li className={cn(NOTE, "ending-committed")}>
-              {fill(t.project.whyCommitted, { amount: formatMoney(lang, f.committed, "DKK") })}
-            </li>
-          ) : null}
-          {/* Of that, what is ordered on lines the sheet no longer has exactly once, added in full. */}
-          {f.unplaced !== null ? (
-            <li className={cn(NOTE, "ending-unplaced")}>{fill(t.project.whyUnplaced, { amount: formatMoney(lang, f.unplaced, "DKK") })}</li>
-          ) : null}
-          {top.map((o) => {
-            const name = o.number ? `${o.number} ${o.name}` : o.name;
-            const over = formatMoney(lang, o.over, "DKK");
-            return (
-              <li key={costRowId(o.group, o.line)}>
-                {/* A line that leads to its row: underlined in a strong hairline under the pointer. */}
-                <button
-                  type="button"
-                  className="ending-line group/line inline-flex cursor-pointer items-center gap-2 border-0 bg-transparent px-0 py-[4px] text-left font-normal text-[13.5px] text-ink tabular-nums"
-                  onClick={() => bringTo(document.getElementById(costRowId(o.group, o.line)), "center")}
-                >
-                  <span className="inline-flex flex-none text-bad">
-                    <Icon name="over" size={14} />
-                  </span>
-                  <span className="ending-text decoration-line-strong underline-offset-[3px] group-hover/line:underline">
-                    {o.used === null
-                      ? fill(t.project.whyLineNoRatio, { name, over })
-                      : fill(t.project.whyLine, { name, over, used: ratioText(lang, o.used) })}
-                  </span>
-                  {/* Its name is what it says (WCAG 2.5.3), then where it leads, for a screen reader. */}
-                  <span className="sr-only">. {t.project.whyGo}</span>
-                </button>
+      {/* Hvorfor: under a hairline, a quiet heading, then the regulation and the lines furthest past their budget, where
+          the bridge doesn't draw them; nothing where it has nothing more to say. */}
+      {why ? (
+        <div className="ending-why border-border border-t px-5 pt-[14px]">
+          <h3 className="m-0 mb-[6px] font-medium text-[13px] text-ink-2">{t.project.why}</h3>
+          <ul className="m-0 list-none p-0">
+            {!drawn && regulated !== null && f.regulated !== null ? (
+              <li className={NOTE}>
+                {fill(f.regulated.startsWith("-") ? t.project.regulatedDown : t.project.regulatedUp, {
+                  amount: formatMoney(lang, regulated, "DKK"),
+                })}
               </li>
-            );
-          })}
-          {more > 0 ? (
-            <li className="ending-more pt-[4px] pl-[22px] text-[12.5px] text-ink-3">
-              {more === 1 ? t.project.whyMoreOne : fill(t.project.whyMore, { count: more })}
-            </li>
-          ) : null}
-          {unknown > 0 ? (
-            <li className={NOTE}>
-              <span className="inline-flex items-center gap-2 text-warn">
-                <Icon name="attention" size={14} />
-                {unknown === 1 ? t.finances.unreadableLine : fill(t.finances.unreadableLines, { count: unknown })}
-              </span>
-            </li>
-          ) : null}
-          {/* "None over" only where every line was read and can be. */}
-          {count === 0 &&
-          unknown === 0 &&
-          complete &&
-          regulated === null &&
-          f.adjusted === null &&
-          f.committed === null &&
-          unsigned === null ? (
-            <li className="text-ink-3">{t.project.whyNone}</li>
-          ) : null}
-        </ul>
-      </div>
+            ) : null}
+            {unsigned !== null ? <li className={cn(NOTE, "ending-unsigned")}>{unsigned}</li> : null}
+            {/* Budget edits made in Omnie, which the expected cost uses: how far they move the budget from the sheet's own. */}
+            {!drawn && f.adjusted !== null ? (
+              <li className={cn(NOTE, "ending-edited")}>
+                {f.adjusted === "0"
+                  ? t.adjust.whySame
+                  : fill(f.adjusted.startsWith("-") ? t.adjust.whyDown : t.adjust.whyUp, {
+                      amount: formatMoney(lang, f.adjusted.replace(/^-/, ""), "DKK"),
+                    })}
+              </li>
+            ) : null}
+            {/* Open commitments recorded in Omnie (Disponeret), where they raise the expected cost: by how much. */}
+            {!drawn && f.committed !== null ? (
+              <li className={cn(NOTE, "ending-committed")}>
+                {fill(t.project.whyCommitted, { amount: formatMoney(lang, f.committed, "DKK") })}
+              </li>
+            ) : null}
+            {/* Of that, what is ordered on lines the sheet no longer has exactly once, added in full. */}
+            {f.unplaced !== null ? (
+              <li className={cn(NOTE, "ending-unplaced")}>
+                {fill(t.project.whyUnplaced, { amount: formatMoney(lang, f.unplaced, "DKK") })}
+              </li>
+            ) : null}
+            {(drawn ? [] : top).map((o) => {
+              const name = o.number ? `${o.number} ${o.name}` : o.name;
+              const over = formatMoney(lang, o.over, "DKK");
+              return (
+                <li key={costRowId(o.group, o.line)}>
+                  {/* A line that leads to its row: underlined in a strong hairline under the pointer. */}
+                  <button
+                    type="button"
+                    className="ending-line group/line inline-flex cursor-pointer items-center gap-2 border-0 bg-transparent px-0 py-[4px] text-left font-normal text-[13.5px] text-ink tabular-nums"
+                    onClick={() => bringTo(document.getElementById(costRowId(o.group, o.line)), "center")}
+                  >
+                    <span className="inline-flex flex-none text-bad">
+                      <Icon name="over" size={14} />
+                    </span>
+                    <span className="ending-text decoration-line-strong underline-offset-[3px] group-hover/line:underline">
+                      {o.used === null
+                        ? fill(t.project.whyLineNoRatio, { name, over })
+                        : fill(t.project.whyLine, { name, over, used: ratioText(lang, o.used) })}
+                    </span>
+                    {/* Its name is what it says (WCAG 2.5.3), then where it leads, for a screen reader. */}
+                    <span className="sr-only">. {t.project.whyGo}</span>
+                  </button>
+                </li>
+              );
+            })}
+            {!drawn && more > 0 ? (
+              <li className="ending-more pt-[4px] pl-[22px] text-[12.5px] text-ink-3">
+                {more === 1 ? t.project.whyMoreOne : fill(t.project.whyMore, { count: more })}
+              </li>
+            ) : null}
+            {unknown > 0 ? (
+              <li className={NOTE}>
+                <span className="inline-flex items-center gap-2 text-warn">
+                  <Icon name="attention" size={14} />
+                  {unknown === 1 ? t.finances.unreadableLine : fill(t.finances.unreadableLines, { count: unknown })}
+                </span>
+              </li>
+            ) : null}
+            {/* "None over" only where every line was read and can be. */}
+            {none ? <li className="text-ink-3">{t.project.whyNone}</li> : null}
+          </ul>
+        </div>
+      ) : null}
       <div className="ending-rule px-5 pt-3 pb-4 text-[12.5px] text-ink-3">
         {/* A fact about these figures stays in view; how the forecast is made waits behind its own disclosure. */}
         {differs ? (
