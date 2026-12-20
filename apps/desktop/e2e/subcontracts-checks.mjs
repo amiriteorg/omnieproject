@@ -318,6 +318,35 @@ const firmRow = (pg, name) => pg.locator(".ue-firms tbody tr").filter({ hasText:
     ep,
   );
 
+  // The audit of 2026-12-20 (M17): an invoice dated 1 June 2027 was taken without a word, and one the work has nothing
+  // left for offered "Godkend 0". Dated after today, it says so; with nothing left, approving asks for the amount.
+  await pg.getByRole("button", { name: "Ny faktura" }).first().click();
+  await form.waitFor();
+  // Tagværket Øst's work has nothing left to approve: all it justifies is approved.
+  const tag = (await form.getByLabel("Firma", { exact: true }).locator("option").allTextContents()).find((o) => o.startsWith("Tagværket"));
+  await form.getByLabel("Firma", { exact: true }).selectOption({ label: tag ?? "" });
+  await form.getByLabel("Dato", { exact: true }).fill("2027-06-01");
+  await form.getByLabel("Fakturanummer").fill("T-1");
+  await form.getByLabel("Beløb ekskl. moms").fill("1.000");
+  await form.getByLabel("Fakturanummer").press("Enter");
+  await pg
+    .getByText(/Faktura T-1 fra .* er registreret\./)
+    .waitFor({ timeout: 10_000 })
+    .catch(() => {});
+  const ahead = line(pg, "T-1");
+  const aheadText = flat(await ahead.innerText().catch(() => ""));
+  check(
+    "an invoice dated after today says so, with the date, as something to look at",
+    aheadText.includes("Fakturaen er dateret 1. juni 2027, efter i dag. Er datoen rigtig?") &&
+      (await ahead.locator("li.text-warn", { hasText: "efter i dag" }).locator("svg").count()) === 1,
+    aheadText,
+  );
+  check(
+    "where the work has nothing left for it, no Godkend 0: approving asks for the amount",
+    !/Godkend 0(\D|$)/.test(aheadText) && (await ahead.getByRole("button", { name: /^Godkend et beløb af faktura T-1/ }).count()) === 1,
+    aheadText,
+  );
+
   await pg.getByRole("button", { name: "Ny underentreprise" }).click();
   const firm = pg.locator(".ue-firm-form");
   await firm.waitFor();

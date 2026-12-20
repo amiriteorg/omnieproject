@@ -261,6 +261,16 @@ describe("what Omnie finds", () => {
     expect(invoiceFlaws(inv, g.invoices[0] as InvoiceFigures, g.contract, "2026-12-15").map((x) => x.kind)).toEqual(["no-progress", "due"]);
     expect(invoiceFlaws(inv, g.invoices[0] as InvoiceFigures, g.contract, "2026-12-15").at(-1)).toEqual({ kind: "due", days: -14 });
   });
+
+  it("finds one dated after today, which is likely a typing error (the audit of 2026-12-20, M17); not one dated today", () => {
+    const ahead = invoice({ number: "T-1", date: "2027-06-01", amount: "1000" });
+    const g = subcontractFigures(s, [{ id: "t", invoice: ahead, approved: false }], (inv) => progressOf(s, inv, STADE));
+    const found = invoiceFlaws(ahead, g.invoices[0] as InvoiceFigures, g.contract, "2026-12-15");
+    expect(found.find((x) => x.kind === "dated-ahead")).toEqual({ kind: "dated-ahead", date: "2027-06-01" });
+    const today = invoice({ number: "T-2", date: "2026-12-15", amount: "1000" });
+    const h = subcontractFigures(s, [{ id: "u", invoice: today, approved: false }], (inv) => progressOf(s, inv, STADE));
+    expect(invoiceFlaws(today, h.invoices[0] as InvoiceFigures, h.contract, "2026-12-15").map((x) => x.kind)).not.toContain("dated-ahead");
+  });
 });
 
 describe("the portal's rules", () => {

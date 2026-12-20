@@ -511,6 +511,8 @@ function flawText(u: DesktopUi["subcontracts"], lang: Lang, f: InvoiceFlaw): str
       return u.flaws["no-progress"];
     case "stade-old":
       return fill(u.flaws["stade-old"], { month: formatMonth(lang, f.month) });
+    case "dated-ahead":
+      return fill(u.flaws["dated-ahead"], { date: formatDate(lang, f.date) });
     case "due":
       return null;
   }
@@ -623,15 +625,23 @@ function DecisionLine({
       {writes ? (
         <div className="decision-actions ml-auto flex flex-wrap items-center justify-end gap-2 @min-[760px]/work:ml-0 @min-[760px]/work:w-[15.5rem]">
           {!held && figures.may !== null && approves ? (
-            <Button
-              size="sm"
-              disabled={busy}
-              aria-label={fill(u.approveLabel, { ...labels, amount: kr(lang, figures.may) })}
-              onClick={approve}
-            >
-              <Icon name="check" />
-              {fill(u.approve, { amount: amount(lang, figures.may) })}
-            </Button>
+            figures.may.isZero() ? (
+              // Nothing left that the work justifies: no "Godkend 0" in one press (the audit of 2026-12-20, M17). Approving
+              // asks for the amount, and its note says what goes beyond the work.
+              <QuietButton disabled={busy} aria-label={fill(u.approveChooseLabel, labels)} onClick={approve}>
+                {u.approveChoose}
+              </QuietButton>
+            ) : (
+              <Button
+                size="sm"
+                disabled={busy}
+                aria-label={fill(u.approveLabel, { ...labels, amount: kr(lang, figures.may) })}
+                onClick={approve}
+              >
+                <Icon name="check" />
+                {fill(u.approve, { amount: amount(lang, figures.may) })}
+              </Button>
+            )
           ) : null}
           {!held && figures.may === null ? (
             <QuietButton aria-label={fill(u.assessLabel, labels)} disabled={busy} onClick={(e) => openLine("assess", e.currentTarget)}>

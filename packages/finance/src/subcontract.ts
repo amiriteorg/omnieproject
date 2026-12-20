@@ -364,7 +364,9 @@ export type InvoiceFlaw =
   /** The stade part's newest month is before the month before the invoice's: behind. */
   | { readonly kind: "stade-old"; readonly month: string }
   /** Waiting, with its due date `days` away (0 today), or past it (below 0). */
-  | { readonly kind: "due"; readonly days: number };
+  | { readonly kind: "due"; readonly days: number }
+  /** Dated after today: likely a typing error (the audit of 2026-12-20, M17), and a stade can't say the work by then. */
+  | { readonly kind: "dated-ahead"; readonly date: string };
 
 /** The month before `month` ("2027-01" → "2026-12"). */
 function monthBefore(month: string): string {
@@ -389,6 +391,7 @@ export function invoiceFlaws(invoice: SubcontractInvoice, f: InvoiceFigures, con
   if (f.progress?.from === "stade" && f.progress.month && f.progress.month < monthBefore(invoice.date.slice(0, 7))) {
     found.push({ kind: "stade-old", month: f.progress.month });
   }
+  if (invoice.date > today) found.push({ kind: "dated-ahead", date: invoice.date });
   if (invoice.due && f.state === "waiting") {
     const days = daysBetween(today, invoice.due);
     if (days <= DUE_SOON_DAYS) found.push({ kind: "due", days });
