@@ -214,6 +214,16 @@ async function child(url, fixtures) {
   // Every request the context sees, the worker's included (the wasm is the proof: it is fetched by the worker).
   const requests = [];
   context.on("request", (r) => requests.push({ url: r.url(), method: r.method(), type: r.resourceType(), post: r.postData() }));
+  // This origin's static files being downloaded: a chunk, a font, or the 3 MB wasm the worker fetches. settle() waits for
+  // them, so a reload or a goto that follows never cuts one short (a wasm or a font still downloading when settle() saw
+  // 500 ms with no new request was the "no page errors" failure CI had now and then, ERR_ABORTED from the document being
+  // left). /api/ and /connect/ are left out: some checks answer them late or never, on purpose.
+  const downloading = new Set();
+  const isAsset = (r) => r.url().startsWith(url) && !/^(api|connect)\//.test(r.url().slice(url.length));
+  context.on("request", (r) => {
+    if (isAsset(r)) downloading.add(r);
+  });
+  for (const ended of ["requestfinished", "requestfailed"]) context.on(ended, (r) => downloading.delete(r));
   // While the CSP is being tried on a page, the browser logs what it refuses; that is the test, not a page error. Only those
   // refusals, and only on the page being tried, are let pass then: any other console error, or a refusal on another page, is a
   // problem, as at any other time (the audit of #62). A refusal names the policy in every engine: Chromium's and WebKit's
@@ -421,7 +431,7 @@ async function child(url, fixtures) {
     };
     context.on("request", onRequest);
     const until = Date.now() + 15_000;
-    while (Date.now() - busy < 500 && Date.now() < until) {
+    while ((Date.now() - busy < 500 || downloading.size > 0) && Date.now() < until) {
       for (const pg of context.pages()) {
         if (pg.isClosed()) continue;
         const open = await pg.evaluate(() => window.__omnieAsked?.() ?? 0).catch(() => 1);
