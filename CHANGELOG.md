@@ -30,7 +30,7 @@ repository on GitHub starts its own numbering.
   "✎ 2 31.300,00 kr. ikke medregnet", "▲ 2 over budget · 101.211,06 kr."), each sentence kept as the tooltip and for
   a screen reader. On Underentreprenører each invoice to decide is drawn against the work ("Stade 74 % · Hele
   projektet · nov. 2026", what the work justifies and what is invoiced as two bars), not said in twenty words. Timer's
-  flags start with the person: "Ahmed Rahimi: ingen timer tors. 3. dec. Glemt, eller fridag?"
+  flags start with the person: "Ahmed Rahimi: ingen timer tors. 3. dec. · glemt eller fridag?"
 - **Less text.** A page shows its figures; what a panel is waits behind an ⓘ beside its title, one press away. A line in
   sight under a title is a fact (the next instalment, a date, a count), never more than 15 words. Where records are kept
   is a padlock beside the title ("Kun på denne computer"), the sheet a figure was read from a sheet icon and "file ›
