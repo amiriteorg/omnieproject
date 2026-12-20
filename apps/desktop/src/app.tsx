@@ -634,6 +634,7 @@ export function App() {
                   }}
                   toPaymentPlans={toPaymentPlans}
                   toStade={toStade}
+                  toHours={hours ? () => go("hours") : null}
                 />
               ) : place === "crew" ? (
                 <CrewView t={t} lang={lang} loaded={loaded} open={(key) => setView({ kind: "project", key, from: "crew" })} />

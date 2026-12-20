@@ -194,4 +194,41 @@ describe("the portal's records, from the page", () => {
     const refused = portal(() => json({ error: "forbidden" }, 403));
     expect(await refused.records.myWork()).toEqual({ ok: false, failure: { code: "forbidden" } });
   });
+
+  it("the organization's fitters, by ID and name; an entry it can't read is left out (module 7)", async () => {
+    const fitters = [{ user: "u1", name: "Ida Testesen" }, { user: "bad id!", name: "X" }, { user: "u2" }, null];
+    const { records, asked } = portal(() => json({ fitters }));
+    expect(await records.fitters()).toEqual({ ok: true, value: [{ user: "u1", name: "Ida Testesen" }] });
+    expect(asked[0]?.url).toBe("/api/fitters");
+  });
+
+  it("a project's hours and their cost, asked by its number; an answer that isn't one is unexpected (module 7)", async () => {
+    const answer = {
+      project: "036",
+      currency: "DKK",
+      hours: "22.5",
+      cost: "6150.00",
+      unpriced: "7.5",
+      months: [
+        { month: "2026-12", hours: "22.5", cost: "6150.00", unpriced: "7.5" },
+        { month: "december", hours: "1", cost: "1", unpriced: "0" },
+      ],
+      people: [
+        { user: "u1", name: "Ida Testesen", hours: "15" },
+        { user: "u2", name: "Bo", hours: "mange" },
+      ],
+    };
+    const { records, asked } = portal(() => json(answer));
+    expect(await records.hoursCost("036 B")).toEqual({
+      ok: true,
+      value: { ...answer, months: answer.months.slice(0, 1), people: answer.people.slice(0, 1) },
+    });
+    expect(asked[0]?.url).toBe("/api/hours-cost?project=036+B");
+    expect(await records.hoursCost("  ")).toEqual({ ok: false, failure: { code: "bad-input" } });
+    expect(asked).toHaveLength(1);
+    const odd = portal(() => json({ ...answer, cost: "a lot" }));
+    expect(await odd.records.hoursCost("036")).toEqual({ ok: false, failure: { code: "unexpected" } });
+    const refused = portal(() => json({ error: "forbidden" }, 403));
+    expect(await refused.records.hoursCost("036")).toEqual({ ok: false, failure: { code: "forbidden" } });
+  });
 });

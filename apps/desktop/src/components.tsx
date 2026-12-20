@@ -157,7 +157,7 @@ function useDrawIn(key: string | null, shown: boolean): boolean {
 /** A bar's track: 6px (8px on a project's page), a glass tube (index.css, .track), the used share in solid glass and past
  * the whole the overrun in red. Drawing only. Both draw in from the left, 520ms, only where motion is welcome, and
  * only on the bar's first appearance in the session (`drawKey`, or the page's DrawScope and the bar's `drawRole`). */
-function Track({
+export function Track({
   drawn,
   large = false,
   drawKey,

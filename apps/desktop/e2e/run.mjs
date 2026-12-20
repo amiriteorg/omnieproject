@@ -22,6 +22,7 @@ const WEB_BUILD_ONLY = [
   "stade-checks.mjs",
   "my-hours-checks.mjs",
   "team-hours-checks.mjs",
+  "fitters-checks.mjs",
 ];
 const OTHERS = ["list-sweep2.mjs", "axe-audit.mjs", "axe-unsigned.mjs", "axe-to-sign.mjs", "axe-payments.mjs"];
 const suites = readdirSync(dir)

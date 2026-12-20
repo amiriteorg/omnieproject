@@ -27,6 +27,7 @@ import { PaymentPlanPanel } from "./payment-plan.tsx";
 import type { Phasing } from "./phase.tsx";
 import { PhasePanel } from "./phase-panel.tsx";
 import { ProjectBudgetPanel, type ToBudgets } from "./project-budget.tsx";
+import { ProjectFittersPanel } from "./project-fitters.tsx";
 import { ProjectPaymentPlanPanel, type ToPaymentPlans } from "./project-payment-plan.tsx";
 import { ProjectStadePanel, type ToStade } from "./project-stade.tsx";
 import { OpenSheets } from "./sheet-viewer.tsx";
@@ -113,6 +114,7 @@ export function ProjectView({
   budgets = null,
   toPaymentPlans = null,
   toStade = null,
+  toHours = null,
 }: {
   t: DesktopUi;
   lang: Lang;
@@ -144,6 +146,8 @@ export function ProjectView({
   toPaymentPlans?: ToPaymentPlans | null;
   /** The way to Stade, for the project's stade kept in Omnie (module 6); where `budgets` is. */
   toStade?: ToStade | null;
+  /** The way to Timer (module 7), from the project's fitters; where `budgets` is and the person reads everyone's hours. */
+  toHours?: (() => void) | null;
 }) {
   const fixes = fixesOf(t, lang, row);
   const db = contribution(row.plan);
@@ -417,6 +421,18 @@ export function ProjectView({
             <CommitmentsPanel t={t} lang={lang} row={row} committing={committing} />
           ) : null}
 
+          {/* Who registers hours on the project, and what they cost (module 7), where the organization's records are. */}
+          {budgets ? (
+            <ProjectFittersPanel
+              t={t}
+              lang={lang}
+              row={row}
+              orgId={budgets.orgId}
+              waiting={budgets.waiting}
+              role={budgets.role}
+              toHours={toHours ?? undefined}
+            />
+          ) : null}
           <ProjectCrew t={t} lang={lang} project={row.number} projectKey={row.key} projects={data.projects} open={toCrew} />
 
           <h2 id="sources-title" className="section-title mt-8 mb-3 scroll-mt-[64px] font-semibold text-[15px] text-ink">

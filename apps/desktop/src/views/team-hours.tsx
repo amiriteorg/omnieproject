@@ -32,6 +32,7 @@ import {
 } from "../lib/team-hours.ts";
 import { cn } from "../lib/utils.ts";
 import { failureText, Key } from "./calculation-editor.tsx";
+import { HourRatesPanel } from "./hour-rates.tsx";
 import { MyHoursView } from "./my-hours.tsx";
 
 // Timer (module 7): everyone's hours in a month, for who runs the projects. A grid of people by day, each day shaded by
@@ -39,6 +40,7 @@ import { MyHoursView } from "./my-hours.tsx";
 // a month not approved by the 5th of the next, a month not begun), each with what fixes it; approving a month, one
 // person's or every one with nothing to look at, in one step; the hours by project; and the month as a spreadsheet. A
 // person's month opens as Mine timer does, for the office to correct, each correction a version that says who and why.
+// Under it, for management and finance, Timesatser: what an hour of each person's costs (hour-rates.tsx).
 // Nothing here scores, ranks or compares people (compliance plan §3): they are listed by name, never by hours.
 
 /** A day's shade: the accent mixed into the card, so every step keeps the ink's contrast in both themes. */
@@ -311,6 +313,7 @@ export function TeamHoursView({
               <ByProject t={t} lang={lang} people={people} names={projectNames} />
             </>
           )}
+          {records && mayWrite(role, "rates") ? <HourRatesPanel t={t} lang={lang} records={records} today={today} /> : null}
         </div>
       ) : null}
       {records ? (

@@ -1521,7 +1521,11 @@ export function failureText(t: DesktopUi, failure: RecordsFailure, kind: RecordK
               ? t.stade.failure["bad-record"]
               : kind === "timesheet"
                 ? t.timesheets.failure["bad-record"]
-                : c.failure["bad-record"];
+                : kind === "crew"
+                  ? t.fitters.failure["bad-record"]
+                  : kind === "rates"
+                    ? t.hourRates.failure["bad-record"]
+                    : c.failure["bad-record"];
     return fill(said, { fields });
   }
   if (failure.code === "bad-basis") {

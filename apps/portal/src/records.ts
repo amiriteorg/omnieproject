@@ -8,6 +8,8 @@
 //   POST /api/records/<kind>/<id>/approve              { version, note }: freezes it at that version, saying why
 //   GET  /api/records-audit[?limit=<n>]                the organization's audit trail, newest first
 //   GET  /api/my-work                                  the projects whose crew names the signed-in person (module 7)
+//   GET  /api/fitters                                  the organization's fitters, ID and name, for a crew (module 7)
+//   GET  /api/hours-cost?project=<number>              a project's hours, and their cost at each person's rate (module 7)
 //
 // The store is the session's organization's and no other: its name comes from the session, never from the request, so no path,
 // query or body can reach another organization's records. What each role may do is said per kind below; a kind not listed is
@@ -40,6 +42,7 @@ import {
   changeOrderProblem,
   changeOrdersProblem,
   type HoursProblem,
+  hoursByProject,
   newestApproved,
   oneOf,
   type PaymentPlanProblem,
@@ -61,6 +64,7 @@ import {
   storedPaymentPlanFigures,
   storedStadeFigures,
   storedTimesheetFigures,
+  type Timesheet,
   timesheetProblem,
 } from "@omnie/finance";
 import type { Role } from "./constants.ts";
@@ -400,6 +404,9 @@ export const KINDS: Readonly<Record<string, Kind>> = {
 };
 
 const AUDIT_READERS: readonly Role[] = ["organization-admin", "management", "finance", "auditor"];
+/** Who sees what a project's hours cost (module 7): who runs projects and who keeps the books. The cost, never the rates:
+ * a project manager doesn't read those. */
+const HOURS_COST_READERS: readonly Role[] = ["management", "finance", "project-manager", "auditor"];
 
 /** The session's organization's store, or null where the Worker has none bound (a portal without ADR-0010's binding). */
 export function storeOf(env: Env, orgId: string): OrgRecords | null {
@@ -412,7 +419,13 @@ export function storeOf(env: Env, orgId: string): OrgRecords | null {
 const RECORD_PATH = /^\/api\/records\/([a-z-]{1,40})(?:\/([0-9a-f-]{36})(?:\/(history|approve))?)?$/;
 
 export function isRecordsPath(path: string): boolean {
-  return path === "/api/records-audit" || path === "/api/my-work" || RECORD_PATH.test(path);
+  return (
+    path === "/api/records-audit" ||
+    path === "/api/my-work" ||
+    path === "/api/fitters" ||
+    path === "/api/hours-cost" ||
+    RECORD_PATH.test(path)
+  );
 }
 
 /** A person's portal user ID, as a subject asked for. */
@@ -447,6 +460,60 @@ async function answer(ctx: Ctx, session: Session): Promise<Response> {
     const limit = Number(ctx.url.searchParams.get("limit") ?? "100");
     const events = await store.audit(Number.isFinite(limit) ? limit : 100);
     return json({ events });
+  }
+
+  // The organization's fitters who aren't suspended, by ID and name: whom a project's crew can name. Who reads crews reads
+  // this; no address, no other role, nothing of anyone else.
+  if (path === "/api/fitters") {
+    if (method !== "GET") return notFound();
+    if (!(KINDS.crew?.read ?? []).includes(session.role)) return forbidden();
+    const { results } = await ctx.env.DB.prepare(
+      `SELECT u.id AS user, u.display_name AS name FROM memberships m JOIN users u ON u.id = m.user_id
+        WHERE m.org_id = ?1 AND m.role = 'fitter' AND m.suspended_at IS NULL ORDER BY u.display_name, u.id`,
+    )
+      .bind(session.orgId)
+      .all<{ user: string; name: string }>();
+    return json({ fitters: results });
+  }
+
+  // A project's hours from everyone's timesheets, and what they cost at each person's rate on each day: in all, by month,
+  // and the hours by person. The cost is worked out here, so who runs a project sees it without the rates; hours with no
+  // rate for their person and day are said apart (`unpriced`), never costed at nothing.
+  if (path === "/api/hours-cost") {
+    if (method !== "GET") return notFound();
+    if (!HOURS_COST_READERS.includes(session.role)) return forbidden();
+    const project = ctx.url.searchParams.get("project");
+    if (project === null || !plainText(project, 40) || project.trim() === "") return badRequest("bad_project");
+    const sheets: Timesheet[] = [];
+    for (const head of await store.list("timesheet")) {
+      const kept = await store.get("timesheet", head.id);
+      const read = kept ? readTimesheet(kept.body) : null;
+      if (!read?.ok) continue;
+      const days = read.timesheet.days
+        .map((d) => ({ ...d, lines: d.lines.filter((l) => l.project === project) }))
+        .filter((d) => d.lines.length > 0);
+      if (days.length > 0) sheets.push({ ...read.timesheet, days });
+    }
+    const ratesHead = (await store.list("rates"))[0];
+    const ratesKept = ratesHead ? await store.get("rates", ratesHead.id) : null;
+    const ratesRead = ratesKept ? readRates(ratesKept.body) : null;
+    const rates = ratesRead?.ok ? ratesRead.rates : null;
+    const sum = (of: readonly Timesheet[]) => {
+      const f = hoursByProject(of, rates)[0];
+      return { hours: f?.hours.toFixed() ?? "0", cost: f?.cost.toFixed(2) ?? "0.00", unpriced: f?.unpriced.toFixed() ?? "0" };
+    };
+    const months = [...new Set(sheets.map((s) => s.month))]
+      .sort()
+      .map((month) => ({ month, ...sum(sheets.filter((s) => s.month === month)) }));
+    const people = [...new Set(sheets.map((s) => s.person))]
+      .map((user) => {
+        const theirs = sheets.filter((s) => s.person === user);
+        // Their name as their newest month has it.
+        const newest = [...theirs].sort((a, b) => a.month.localeCompare(b.month)).at(-1);
+        return { user, name: newest?.name ?? "", hours: sum(theirs).hours };
+      })
+      .sort((a, b) => a.name.localeCompare(b.name, "da") || a.user.localeCompare(b.user));
+    return json({ project, currency: rates?.currency ?? null, ...sum(sheets), months, people });
   }
 
   // The projects whose crew names the signed-in person, with their days on each: all of a project a fitter is shown.

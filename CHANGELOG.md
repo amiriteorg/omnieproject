@@ -6,6 +6,17 @@ repository on GitHub starts its own numbering.
 
 ## Unreleased
 
+- **Montører and Timesatser: a project's crew and what its hours cost (module 7, fourth part)**
+  ([plan](docs/plans/m7-hours.md)).
+  - **On a project's page:** who is on it and from when, with their hours registered in Omnie. Beside them, what the
+    hours cost at each person's rate, set against the Budgetark's labour budget and budgeted hours with the share used.
+    A project manager sees the cost and never a person's rate: the portal works it out.
+  - **Putting people on:** a fitter from a day, in one press (today, unless another day is chosen, and kept for the next
+    one). End someone today, or take off one put on by mistake who has no hours. Each change is saved at once, with
+    Fortryd.
+  - **Timesatser,** on Timer for management and finance: each person's rate now, and any set ahead. A new rate counts
+    from its day, so earlier hours keep the rate they had. A fitter with no rate is said above the list, with the way to
+    set one, since their hours are left out of the cost until then.
 - **Timer: everyone's hours in a month (module 7, third part):** a new place for who runs the projects and who keeps
   the books ([plan](docs/plans/m7-hours.md)).
   - **The month as a grid:** a row per person, a column per day, each day's hours in numbers on a shade of how many.

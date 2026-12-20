@@ -98,6 +98,26 @@ export interface Work {
   readonly to: string | null;
 }
 
+/** One of the organization's fitters, whom a crew can name (module 7, `/api/fitters`). */
+export interface Fitter {
+  readonly user: string;
+  readonly name: string;
+}
+
+/** A project's hours from everyone's timesheets and their cost at each person's rate on each day (module 7,
+ * `/api/hours-cost`): in all, by month, and the hours by person, never a person's cost (it would say their rate). Hours
+ * with no rate for their person and day are `unpriced`, not costed at nothing. Decimals as text; the currency the rates'
+ * (null where there are none). */
+export interface HoursCost {
+  readonly project: string;
+  readonly currency: string | null;
+  readonly hours: string;
+  readonly cost: string;
+  readonly unpriced: string;
+  readonly months: readonly { readonly month: string; readonly hours: string; readonly cost: string; readonly unpriced: string }[];
+  readonly people: readonly { readonly user: string; readonly name: string; readonly hours: string }[];
+}
+
 export interface Records {
   /** A kind's records, of one project and about one person (`subject`, module 7) where asked; a role that reaches only its
    * own records of the kind gets those, whatever was asked. */
@@ -115,6 +135,10 @@ export interface Records {
   approve(kind: string, id: string, version: number, note: string): Promise<Result<Written>>;
   /** The projects whose crew names the signed-in person (module 7). */
   myWork(): Promise<Result<readonly Work[]>>;
+  /** The organization's fitters, for a crew (module 7). */
+  fitters(): Promise<Result<readonly Fitter[]>>;
+  /** A project's hours and what they cost (module 7). */
+  hoursCost(project: string): Promise<Result<HoursCost>>;
 }
 
 /** The roles that may change and approve calculations, as the portal has them (apps/portal/src/records.ts). The page

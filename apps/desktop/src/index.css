@@ -48,6 +48,8 @@
 @source "./views/project-budget.tsx";
 @source "./views/payment-plans.tsx";
 @source "./views/project-stade.tsx";
+@source "./views/project-fitters.tsx";
+@source "./views/hour-rates.tsx";
 @source "./views/my-hours.tsx";
 @source "./views/team-hours.tsx";
 @source "./views/stade.tsx";

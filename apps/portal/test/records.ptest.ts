@@ -703,6 +703,20 @@ describe("hours (module 7)", () => {
     expect((await t.fitter.client.post("/api/records/crew", { title: "x", project: "018", body: {} })).status).toBe(403);
   });
 
+  it("the office is given the organization's fitters by ID and name, nothing more; a fitter isn't", async () => {
+    const t = await crewed();
+    const listed = await t.manager.client.get("/api/fitters");
+    expect(listed.json).toEqual({
+      fitters: [
+        { user: t.fitter.userId, name: "Ada Montør" },
+        { user: t.other.userId, name: "Bo Montør" },
+      ],
+    });
+    expect((await t.admin.client.get("/api/fitters")).status).toBe(200);
+    expect((await t.fitter.client.get("/api/fitters")).status).toBe(403);
+    expect((await t.manager.client.post("/api/fitters", {})).status).toBe(404);
+  });
+
   it("a fitter keeps their own month, on the projects they are on, up to today", async () => {
     const t = await crewed();
     const made = await t.fitter.client.post("/api/records/timesheet", sheet(t.fitter, [day("2026-12-01"), day("2026-12-14")]));
@@ -818,5 +832,77 @@ describe("hours (module 7)", () => {
     expect((await t.finance.client.post("/api/records/rates", { ...rates, project: "017" })).json.error).toBe("bad_project");
     expect((await t.finance.client.post("/api/records/rates", rates)).status).toBe(201);
     expect((await t.finance.client.post("/api/records/rates", rates)).json).toEqual({ error: "bad_basis", problem: "rates-exist" });
+  });
+
+  it("a project's hours cost each person's rate on each day: who runs it sees the cost, never the rates", async () => {
+    const t = await crewed();
+    // Bo joins the crew on the 7th; he has no rate, so his hours are said apart and cost nothing here.
+    const crew = {
+      title: "Testvej 1, montører",
+      project: "017",
+      body: {
+        format: 1,
+        projectName: "Testvej 1",
+        people: [
+          { user: t.fitter.userId, name: "Ada Montør", from: "2026-12-01", to: null },
+          { user: t.other.userId, name: "Bo Montør", from: "2026-12-07", to: null },
+        ],
+        note: "",
+      },
+    };
+    expect((await t.manager.client.request(`/api/records/crew/${t.crewId}`, { method: "PUT", json: { ...crew, version: 1 } })).status).toBe(
+      200,
+    );
+    expect((await t.fitter.client.post("/api/records/timesheet", sheet(t.fitter, [day("2026-12-01"), day("2026-12-14")]))).status).toBe(
+      201,
+    );
+    expect((await t.other.client.post("/api/records/timesheet", sheet(t.other, [day("2026-12-08")]))).status).toBe(201);
+    // Ada's rate rises on the 10th: the 1st at 400, the 14th at 420.
+    const rates = {
+      title: "Timesatser",
+      project: null,
+      body: {
+        format: 1,
+        currency: "DKK",
+        people: [
+          { user: t.fitter.userId, name: "Ada Montør", rate: "400", from: "2026-01-01" },
+          { user: t.fitter.userId, name: "Ada Montør", rate: "420", from: "2026-12-10" },
+        ],
+      },
+    };
+    expect((await t.finance.client.post("/api/records/rates", rates)).status).toBe(201);
+    const cost = await t.manager.client.get("/api/hours-cost?project=017");
+    expect(cost.json).toMatchObject({
+      project: "017",
+      currency: "DKK",
+      hours: "22.5",
+      cost: "6150.00",
+      unpriced: "7.5",
+      months: [{ month: "2026-12", hours: "22.5", cost: "6150.00", unpriced: "7.5" }],
+    });
+    // By person, hours only: no cost, so no rate, of anyone.
+    expect(cost.json.people).toHaveLength(2);
+    expect(cost.json.people.find((p: { user: string }) => p.user === t.fitter.userId)).toEqual({
+      user: t.fitter.userId,
+      name: "Montør",
+      hours: "15",
+    });
+    expect(JSON.stringify(cost.json)).not.toMatch(/"rate"|"400"|"420"/);
+    // A project with no hours is nothing, at nothing.
+    expect((await t.finance.client.get("/api/hours-cost?project=018")).json).toEqual({
+      project: "018",
+      currency: "DKK",
+      hours: "0",
+      cost: "0.00",
+      unpriced: "0",
+      months: [],
+      people: [],
+    });
+    // Asked without a project, by a fitter, by sales or by the organization's administrator; or written to.
+    expect((await t.manager.client.get("/api/hours-cost")).json).toEqual({ error: "bad_project" });
+    expect((await t.fitter.client.get("/api/hours-cost?project=017")).status).toBe(403);
+    expect((await t.sales.client.get("/api/hours-cost?project=017")).status).toBe(403);
+    expect((await t.admin.client.get("/api/hours-cost?project=017")).status).toBe(403);
+    expect((await t.manager.client.post("/api/hours-cost?project=017", {})).status).toBe(404);
   });
 });

@@ -339,6 +339,27 @@ describe("the demo's hours (module 7)", () => {
     expect(value(await records.list("rates")).records).toHaveLength(1);
   });
 
+  it("the office has the fitters to put on a crew, and a project's hours at their rates; a fitter has neither", async () => {
+    const { records, act } = seen();
+    const fitters = value(await records.fitters());
+    expect(fitters.map((f) => f.name)).toEqual(["Ahmed Rahimi", "Jonas Friis", "Mads Kjær", "Nora Bech", "Peter Holm", "Sara Lind"]);
+    const cost = value(await records.hoursCost("036"));
+    expect(cost.currency).toBe("DKK");
+    expect(Number(cost.hours)).toBeGreaterThan(0);
+    expect(cost.unpriced).toBe("0");
+    // Each line at its person's rate: the cost is between the lowest rate and the highest, times the hours.
+    expect(Number(cost.cost)).toBeGreaterThanOrEqual(395 * Number(cost.hours));
+    expect(Number(cost.cost)).toBeLessThanOrEqual(470 * Number(cost.hours));
+    expect(cost.months.map((m) => m.month)).toEqual(["2026-11", "2026-12"]);
+    // Peter left 036 in September, before the hours the demo has: Mads and Sara have hours on it.
+    expect(cost.people.map((p) => p.name)).toEqual(["Mads Kjær", "Sara Lind"]);
+    expect(cost.people.reduce((a, p) => a + Number(p.hours), 0)).toBe(Number(cost.hours));
+    expect(value(await records.hoursCost("999"))).toMatchObject({ hours: "0", cost: "0.00", months: [], people: [] });
+    act("fitter");
+    expect(await records.fitters()).toEqual({ ok: false, failure: { code: "forbidden" } });
+    expect(await records.hoursCost("036")).toEqual({ ok: false, failure: { code: "forbidden" } });
+  });
+
   it("a fitter reaches their own hours and the projects they are on, nothing else", async () => {
     const { records, act } = seen();
     const sara = value(await records.list("timesheet", undefined, "demo-sara")).records[0];

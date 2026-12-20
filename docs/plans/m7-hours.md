@@ -104,7 +104,24 @@ projects and sign in with a passkey; they see only their projects and their own 
     the reason it asks for, kept on the version with who saved it.
   - The demo's office is management (it was finance, which neither approves hours nor keeps crews).
 - **7d, the project's crew and cost:** _Montører_ on the project's page, the rates, and what the hours cost
-  (`GET /api/hours-cost`, worked out on the portal so a project manager sees the cost and never the rates).
+  (`GET /api/hours-cost`, worked out on the portal so a project manager sees the cost and never the rates). Decided as
+  it was built:
+  - The cost is every timesheet's lines on the project at each person's rate on each day, approved or not, so it moves
+    as the hours are registered. Hours with no rate are said apart and left out of the cost, never costed at nothing.
+    The answer has the hours by person and month and the cost by month, never a person's cost (it would say their rate).
+  - `GET /api/fitters` lists the organization's fitters (not suspended) for a crew: who reads crews may ask.
+  - The panel sets the cost beside the Budgetark's labour budget (its one labour block) and its budgeted hours, each with
+    the share used. A sheet with no labour block, or more than one, gives no share rather than a guess.
+  - Who runs the project puts a fitter on from a day (today, unless said; the day is kept for the next, as a team often
+    starts together), ends one today, or takes off one with no hours (put on by mistake). Each is saved at once with
+    Fortryd. One with hours is ended, never taken off, and hours that can't be read are never taken for none.
+  - _Timesatser_ sits on Timer for management and finance, who alone keep and read the rates. A new rate is an entry from
+    its day, so the hours before it keep the rate they had; one set ahead waits for its day and can be taken off. A
+    fitter with no rate is said above the list with the way to set it.
+  - Known limits, for the owner to weigh: where one person alone has hours on a project, or in a month of it, the cost
+    divided by the hours is their rate. The portal doesn't hide that, as the cost is the point; what a project manager
+    never gets is the rates themselves. And `/api/hours-cost` reads every timesheet in the organization for each
+    project asked about: fine for a firm's few dozen fitters, worth an index by project if it grows past that.
 
 ## Deploying
 

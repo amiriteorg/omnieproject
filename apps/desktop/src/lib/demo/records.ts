@@ -3,6 +3,7 @@ import {
   basisProblem,
   changeOrderProblem,
   changeOrdersProblem,
+  hoursByProject,
   newestApproved,
   oneOf,
   type ProjectCrew,
@@ -22,10 +23,23 @@ import {
   storedPaymentPlanFigures,
   storedStadeFigures,
   storedTimesheetFigures,
+  type Timesheet,
   timesheetProblem,
 } from "@omnie/finance";
 import { copenhagenDay } from "../my-hours.ts";
-import type { Draft, Names, RecordHead, Records, RecordsFailure, Result, StoredRecord, VersionInfo, Work, Written } from "../records.ts";
+import type {
+  Draft,
+  HoursCost,
+  Names,
+  RecordHead,
+  Records,
+  RecordsFailure,
+  Result,
+  StoredRecord,
+  VersionInfo,
+  Work,
+  Written,
+} from "../records.ts";
 import { DEMO_FITTER } from "../records.ts";
 
 // The demo's records (vite --mode demo): the organization's store as the portal keeps it (ADR-0010), in the page's
@@ -48,6 +62,8 @@ const FITTERS = [
   { id: "demo-ahmed", name: "Ahmed Rahimi" },
   { id: "demo-peter", name: "Peter Holm" },
   { id: "demo-nora", name: "Nora Bech" },
+  // On no project yet: one to put on a crew.
+  { id: "demo-jonas", name: "Jonas Friis" },
 ] as const;
 const NAMES: Names = Object.fromEntries([DEMO_PERSON, ...FITTERS].map((p) => [p.id, p.name]));
 
@@ -569,7 +585,13 @@ export function demoRecords(now: () => Date = () => new Date(), actor: () => Dem
         body: {
           format: 1,
           currency: "DKK",
-          people: FITTERS.map((p, i) => ({ user: p.id, name: p.name, rate: String(395 + i * 15), from: monthDay(today, -12) })),
+          // Jonas, new and on no project yet, has no rate: Timesatser says so, with the way to set it.
+          people: FITTERS.filter((p) => p.id !== "demo-jonas").map((p, i) => ({
+            user: p.id,
+            name: p.name,
+            rate: String(395 + i * 15),
+            from: monthDay(today, -12),
+          })),
         },
         note: null,
       },
@@ -702,6 +724,42 @@ export function demoRecords(now: () => Date = () => new Date(), actor: () => Dem
         }
       }
       return ok(work.sort((a, b) => a.project.localeCompare(b.project, "da", { numeric: true })));
+    },
+    async fitters() {
+      await ready;
+      if (fitter()) return { ok: false, failure: { code: "forbidden" } };
+      return ok([...FITTERS].map((p) => ({ user: p.id, name: p.name })).sort((a, b) => a.name.localeCompare(b.name, "da")));
+    },
+    // As the portal works it out (apps/portal/src/records.ts): the project's lines from every timesheet, at each person's
+    // rate on each day; by person, hours only.
+    async hoursCost(project) {
+      await ready;
+      if (fitter()) return { ok: false, failure: { code: "forbidden" } };
+      const sheets: Timesheet[] = [];
+      for (const r of heads("timesheet")) {
+        const read = readTimesheet(r.versions.at(-1)?.body);
+        if (!read.ok) continue;
+        const days = read.timesheet.days
+          .map((d) => ({ ...d, lines: d.lines.filter((l) => l.project === project) }))
+          .filter((d) => d.lines.length > 0);
+        if (days.length > 0) sheets.push({ ...read.timesheet, days });
+      }
+      const ratesRead = readRates(heads("rates")[0]?.versions.at(-1)?.body);
+      const rates = ratesRead.ok ? ratesRead.rates : null;
+      const sum = (of: readonly Timesheet[]) => {
+        const f = hoursByProject(of, rates)[0];
+        return { hours: f?.hours.toFixed() ?? "0", cost: f?.cost.toFixed(2) ?? "0.00", unpriced: f?.unpriced.toFixed() ?? "0" };
+      };
+      const months = [...new Set(sheets.map((s) => s.month))]
+        .sort()
+        .map((month) => ({ month, ...sum(sheets.filter((s) => s.month === month)) }));
+      const people = [...new Set(sheets.map((s) => s.person))]
+        .map((user) => {
+          const theirs = sheets.filter((s) => s.person === user).sort((a, b) => a.month.localeCompare(b.month));
+          return { user, name: theirs.at(-1)?.name ?? "", hours: sum(theirs).hours };
+        })
+        .sort((a, b) => a.name.localeCompare(b.name, "da") || a.user.localeCompare(b.user));
+      return ok<HoursCost>({ project, currency: rates?.currency ?? null, ...sum(sheets), months, people });
     },
   };
 }
