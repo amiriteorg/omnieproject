@@ -240,13 +240,16 @@ export function KeyFiguresView({
   }[] = [
     {
       label: k.sold,
-      value: now.counted > 0 ? now.revenue : null,
+      // Projekter's Solgt, every project in it; its DG and DB only on the projects whose DG is known (the QC of 2026-12-20).
+      value: now.approvedCounted > 0 ? now.approved : null,
       unit: "kr",
-      note:
+      note: also(
         now.counted > 0 && now.soldRatio
-          ? also(fill(k.soldNote, { ratio: pct(lang, now.soldRatio), amount: kr(lang, now.sold) }), leftOut(k, now.leftOut))
+          ? also(fill(k.soldNote, { ratio: pct(lang, now.soldRatio), amount: kr(lang, now.sold) }), noMargin(k, now.leftOut))
           : k.soldNone,
-      shown: now.counted > 0 ? money(lang, now.revenue) : null,
+        leftOut(k, now.approvedLeftOut),
+      ),
+      shown: now.approvedCounted > 0 ? money(lang, now.approved) : null,
     },
     {
       label: k.expected,
@@ -696,6 +699,10 @@ function stadeNote(k: DesktopUi["keyFigures"], counted: number, unknown: number)
 /** How many projects a figure leaves out, said beside it (FIN-011); nothing where none is. */
 function leftOut(k: DesktopUi["keyFigures"], count: number): string | null {
   return count === 0 ? null : count === 1 ? k.leftOutOne : fill(k.leftOut, { count });
+}
+
+function noMargin(k: DesktopUi["keyFigures"], count: number): string | null {
+  return count === 0 ? null : count === 1 ? k.noMarginOne : fill(k.noMargin, { count });
 }
 
 const also = (said: string, more: string | null) => (more ? `${said} · ${more}` : said);

@@ -3170,6 +3170,9 @@ const EN = {
     stadeUnknown: "{count} with invoicing not known",
     leftOut: "{count} projects not included",
     leftOutOne: "1 project not included",
+    /** After Solgt's DG and DB: the projects in Solgt whose DG can't be worked out, so DG and DB leave them out. */
+    noMargin: "{count} projects without a DG",
+    noMarginOne: "1 project without a DG",
     waiting: "Awaiting a decision",
     waitingNote: "{count} subcontractor invoices",
     waitingNoteOne: "1 subcontractor invoice",

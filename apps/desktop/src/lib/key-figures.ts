@@ -94,9 +94,14 @@ export function margins(projects: readonly ProjectRow[]): Margins {
   return { rows, leftOut };
 }
 
-/** The portfolio now: sold and expected, summed over the projects whose DG is known both ways; invoiced against the
- * approved revenue, summed over the projects where both are known. */
+/** The portfolio now: what is sold, as Projekter sums it; sold and expected DB, summed over the projects whose DG is known
+ * both ways; invoiced against the approved revenue, summed over the projects where both are known. */
 export interface PortfolioNow {
+  /** Solgt: the approved revenue of every project where it is known, the same sum as Projekter's. */
+  readonly approved: Dec;
+  readonly approvedCounted: number;
+  readonly approvedLeftOut: number;
+  /** The approved revenue of the projects in the DG figures only: what their DG is worked out on. */
   readonly revenue: Dec;
   readonly sold: Dec;
   readonly soldRatio: Dec | null;
@@ -126,6 +131,14 @@ export function portfolioNow(projects: readonly ProjectRow[], m: Margins = margi
   }
   const soldRatio = percentOf(sold, revenue);
   const expectedRatio = percentOf(expected, revenue);
+  let approved = zero();
+  let approvedCounted = 0;
+  for (const p of projects) {
+    const r = amountOf(p.revenue);
+    if (r === null) continue;
+    approved = approved.plus(r);
+    approvedCounted += 1;
+  }
   let invoiced = zero();
   let invoicedOf = zero();
   let invoicedCounted = 0;
@@ -138,6 +151,9 @@ export function portfolioNow(projects: readonly ProjectRow[], m: Margins = margi
     invoicedCounted += 1;
   }
   return {
+    approved,
+    approvedCounted,
+    approvedLeftOut: projects.length - approvedCounted,
     revenue,
     sold,
     soldRatio,

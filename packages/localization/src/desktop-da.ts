@@ -3164,6 +3164,9 @@ export const desktopDa: DesktopUi = {
     stadeUnknown: "{count} uden kendt fakturering",
     leftOut: "{count} projekter ikke med",
     leftOutOne: "1 projekt ikke med",
+    /** After Solgt's DG and DB: the projects in Solgt whose DG can't be worked out, so DG and DB leave them out. */
+    noMargin: "{count} projekter uden DG",
+    noMarginOne: "1 projekt uden DG",
     waiting: "Til beslutning",
     waitingNote: "{count} fakturaer fra underentreprenører",
     waitingNoteOne: "1 faktura fra en underentreprenør",

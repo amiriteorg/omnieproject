@@ -85,8 +85,9 @@ const rows = async (pg) => (await pg.locator(".kf-margins li button").allInnerTe
   );
   const sold = await figure(pg, "Solgt");
   check(
-    "sold: the approved revenue, its DG and DB, and the project left out said",
-    sold === "Solgt 14.155.800,00 kr. DG 18,3 % · DB 2.595.800,00 kr. · 1 projekt ikke med",
+    // The QC of 2026-12-20: Projekter's Solgt (14.395.800), the project without a Budgetark in it; DG and DB without it.
+    "sold: Projekter's Solgt, its DG and DB, and the project without a DG said",
+    sold === "Solgt 14.395.800,00 kr. DG 18,3 % · DB 2.595.800,00 kr. · 1 projekt uden DG",
     sold,
   );
   const expected = await figure(pg, "Forventet DG");
@@ -456,7 +457,7 @@ const rows = async (pg) => (await pg.locator(".kf-margins li button").allInnerTe
     csv.includes('"Nøgletal";"Beløb";"Procent";"Note"') &&
       csv.includes('"Projekt";"Projektnavn";"Hvad"') &&
       csv.includes('"Måned";"Faktureret til kunder";"Planlagt til kunder";"Heraf forfalden"') &&
-      csv.includes('"Solgt";14155800;;') &&
+      csv.includes('"Solgt";14395800;;') &&
       csv.includes('"036";"Strandvejen 12"') &&
       csv.includes("intet Budgetark") &&
       csv.includes('"Måned";"Udført";"Faktureret";"Ikke faktureret";"Faktureret forud"') &&

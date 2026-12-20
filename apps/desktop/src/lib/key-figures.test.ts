@@ -144,6 +144,15 @@ describe("portfolioNow", () => {
     expect([now.counted, now.leftOut]).toEqual([m.rows.length, 1]);
   });
 
+  // The QC of 2026-12-20: Solgt was 14.155.800 on Nøgletal and 14.395.800 on Projekter, the project without a Budgetark
+  // left out of one. Solgt is now the same sum in both places; DG and DB stay on the projects whose DG is known.
+  it("says as sold what Projekter says: every project whose approved revenue is known", () => {
+    const all = list.projects.reduce((a, p) => (p.revenue.state === "known" ? a.plus(d(p.revenue.amount)) : a), d("0"));
+    expect(now.approved.toFixed(2)).toBe(all.toFixed(2));
+    expect([now.approvedCounted, now.approvedLeftOut]).toEqual([list.projects.length, 0]);
+    expect(now.approved.gt(now.revenue)).toBe(true);
+  });
+
   it("counts invoicing only where both it and the approved revenue are known", () => {
     expect(now.invoicedCounted + now.invoicedLeftOut).toBe(list.projects.length);
     expect(now.invoicedShare?.toFixed(1)).toBe(percentOf(now.invoiced, now.invoicedOf)?.toFixed(1));
