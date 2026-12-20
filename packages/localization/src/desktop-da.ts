@@ -168,8 +168,8 @@ export const desktopDa: DesktopUi = {
     attentionOne: "heraf 1 kræver handling",
     overruns: "heraf {count} over budget med i alt {amount}",
     overrunOne: "heraf 1 over budget med {amount}",
-    /** Drawn beside the over icon, for the sentence above: how many, and by how much in all. */
-    overrunsShort: "{count} over budget · {amount}",
+    /** Drawn after the over icon and the count, for the sentence above: by how much in all. */
+    overrunsShort: "over budget · {amount}",
     /** Drawn after the pen and the count of unsigned changes, for the sentence Solgt says. */
     unsignedShort: "{amount} ikke medregnet",
     unsignedShortUnknown: "ikke medregnet",

@@ -171,8 +171,8 @@ const EN = {
     attentionOne: "1 of them needs attention",
     overruns: "{count} of them over budget by {amount} in all",
     overrunOne: "1 of them over budget by {amount}",
-    /** Drawn beside the over icon, for the sentence above: how many, and by how much in all. */
-    overrunsShort: "{count} over budget · {amount}",
+    /** Drawn after the over icon and the count, for the sentence above: by how much in all. */
+    overrunsShort: "over budget · {amount}",
     /** Drawn after the pen and the count of unsigned changes, for the sentence Solgt says. */
     unsignedShort: "{amount} not counted",
     unsignedShortUnknown: "not counted",

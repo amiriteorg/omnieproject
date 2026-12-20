@@ -269,10 +269,15 @@ function PortfolioFigures({ t, lang, totals, rows }: { t: DesktopUi; lang: Lang;
       ? []
       : [
           {
+            // Only the icon and the count in the count's box; the words after it wrap as text does. Inside the box they
+            // wrapped in English, and the box then lay over the sentence said in its place (axe: partially obscured).
             shown: (
-              <Counted icon="over" tone="bad">
-                {fill(t.kpi.overrunsShort, { count: overruns.length, amount: overAmount })}
-              </Counted>
+              <span className="font-medium text-bad">
+                <Counted icon="over" tone="bad">
+                  {overruns.length}
+                </Counted>{" "}
+                {fill(t.kpi.overrunsShort, { amount: overAmount })}
+              </span>
             ),
             said: fill(overruns.length === 1 ? t.kpi.overrunOne : t.kpi.overruns, { count: overruns.length, amount: overAmount }),
           },
