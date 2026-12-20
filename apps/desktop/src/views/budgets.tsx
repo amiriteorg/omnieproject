@@ -1,0 +1,345 @@
+import { budgetFromCalculation } from "@omnie/finance";
+import { type DesktopUi, fill, formatPercent, type Lang } from "@omnie/localization";
+import { useCallback, useEffect, useState } from "react";
+import { EMPTY, LINK, PAGE_BODY, PageHead } from "../components/page.tsx";
+import { Panel, PanelHead, Reading } from "../components/panel.tsx";
+import { Button } from "../components/ui/button.tsx";
+import { Icon } from "../icons.tsx";
+import { BUDGET_KIND, budgetChains, budgetOf, type KeptBudget, readyForBudget } from "../lib/budget.ts";
+import { calculate, calculationOf, newId } from "../lib/calculation.ts";
+import { mayWrite, type RecordHead, type Records, type RecordsFailure, recordsHere } from "../lib/records.ts";
+import { cn } from "../lib/utils.ts";
+import { BudgetEditor, budgetDraftKey, keptBudgetDrafts, type OpenedBudget, projectLabel, stageName } from "./budget-editor.tsx";
+import { amount, KIND as CALCULATION, failureText } from "./calculation-editor.tsx";
+
+// Budgetter (module 3): each project's budget, the original made from its sold calculation and each revision of it, with
+// the one in force and what is in progress; and the sold calculations still waiting for a budget, each made into one in a
+// press. Kept in the organization's store on the portal (ADR-0010), or the demo's in the page's memory; the desktop app
+// has none yet and doesn't offer the place. What a role may do is the portal's to decide; the page offers only what it
+// can.
+
+const HEAD =
+  "whitespace-normal bg-card px-3 py-2.5 text-left align-bottom font-medium text-[12.5px] text-ink-3 shadow-[inset_0_-1px_0_var(--line)]";
+const CELL = "px-3 py-3 align-top [overflow-wrap:anywhere]";
+
+/** The budget open when the person went to another place: open again when they come back, as they left it. */
+let lastOpened: OpenedBudget | null = null;
+
+type List =
+  | { readonly state: "loading" }
+  | { readonly state: "failed"; readonly failure: RecordsFailure }
+  | {
+      readonly state: "ready";
+      readonly kept: readonly KeptBudget[];
+      readonly calculations: readonly RecordHead[];
+      /** Budgets whose body can't be read: left out, and said. */
+      readonly unreadable: number;
+    };
+
+/** The organization's budgets read whole (a chain is by what each is made from), and its calculations by head. */
+async function readAll(records: Records): Promise<List> {
+  const heads = await records.list(BUDGET_KIND);
+  if (!heads.ok) return { state: "failed", failure: heads.failure };
+  const bodies = await Promise.all(heads.value.records.map((h) => records.get(BUDGET_KIND, h.id)));
+  const kept: KeptBudget[] = [];
+  let unreadable = 0;
+  for (const got of bodies) {
+    if (!got.ok) {
+      if (got.failure.code !== "not-found") return { state: "failed", failure: got.failure };
+      continue;
+    }
+    const read = budgetOf(got.value.body);
+    if (read) kept.push({ head: got.value.head, ...read });
+    else unreadable += 1;
+  }
+  const calculations = await records.list(CALCULATION);
+  if (!calculations.ok) return { state: "failed", failure: calculations.failure };
+  return { state: "ready", kept, calculations: calculations.value.records, unreadable };
+}
+
+export function BudgetsView({
+  t,
+  lang,
+  orgId,
+  role,
+  projects,
+  waiting = false,
+}: {
+  t: DesktopUi;
+  lang: Lang;
+  /** The organization the page shows (the portal session's), whose records these are; null in the demo. */
+  orgId: string | null;
+  role: string | null;
+  projects: readonly { readonly number: string; readonly name: string }[];
+  /** Who is signed in isn't known yet: the records are asked for once it is. */
+  waiting?: boolean;
+}) {
+  const b = t.budgets;
+  const [records, setRecords] = useState<Records | null | undefined>(undefined);
+  const [list, setList] = useState<List>({ state: "loading" });
+  const [opened, setOpenedNow] = useState<{ readonly at: OpenedBudget; readonly n: number } | null>(() =>
+    lastOpened ? { at: lastOpened, n: 0 } : null,
+  );
+  const setOpened = (next: { readonly at: OpenedBudget; readonly n: number } | null) => {
+    lastOpened = next?.at ?? null;
+    setOpenedNow(next);
+  };
+  /** A sold calculation being made into a budget, and why one couldn't be, by calculation. */
+  const [making, setMaking] = useState<string | null>(null);
+  const [refused, setRefused] = useState<{ readonly id: string; readonly text: string } | null>(null);
+
+  useEffect(() => {
+    if (waiting) return;
+    let alive = true;
+    void recordsHere(orgId).then((r) => {
+      if (alive) setRecords(r);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [orgId, waiting]);
+
+  /** Reads the list; while a budget is open, quietly, so the editor stays as it is. */
+  const read = useCallback(
+    async (quiet = false) => {
+      if (!records) return;
+      if (!quiet) setList({ state: "loading" });
+      const got = await readAll(records);
+      if (got.state !== "failed" || !quiet) setList(got);
+    },
+    [records],
+  );
+  useEffect(() => {
+    void read();
+  }, [read]);
+
+  const open = (at: OpenedBudget) => setOpened({ at, n: (opened?.n ?? 0) + 1 });
+  /** A sold calculation made into its project's original budget: its price, and its cost on each budget line. */
+  const make = async (calculation: RecordHead) => {
+    if (!records || making) return;
+    setRefused(null);
+    setMaking(calculation.id);
+    const got = await records.get(CALCULATION, calculation.id);
+    setMaking(null);
+    if (!got.ok) {
+      setRefused({ id: calculation.id, text: failureText(t, got.failure) });
+      return;
+    }
+    const read = calculationOf(got.value.body);
+    const made = read
+      ? budgetFromCalculation(read.calculation, calculate(read.calculation), { id: calculation.id, version: got.value.head.version })
+      : null;
+    if (!made?.ok) {
+      setRefused({ id: calculation.id, text: b.fromCalculation[made ? made.reason : "unreadable"] });
+      return;
+    }
+    open({ kind: "new", key: newId(), working: { budget: made.budget, project: got.value.head.project } });
+  };
+
+  if (records === undefined) {
+    return (
+      <div className={PAGE_BODY}>
+        <PageHead title={b.title} />
+        <Reading>{b.reading}</Reading>
+      </div>
+    );
+  }
+  if (records === null) {
+    return (
+      <div className={PAGE_BODY}>
+        <PageHead title={b.title} />
+        <p className={EMPTY}>{b.unavailableHere}</p>
+      </div>
+    );
+  }
+  if (opened) {
+    return (
+      <div className={PAGE_BODY}>
+        <BudgetEditor
+          key={opened.n}
+          t={t}
+          lang={lang}
+          records={records}
+          role={role}
+          projects={projects}
+          opened={opened.at}
+          kept={list.state === "ready" ? list.kept : []}
+          calculations={list.state === "ready" ? list.calculations : []}
+          close={() => {
+            setOpened(null);
+            void read(true);
+          }}
+          open={open}
+          changed={() => void read(true)}
+        />
+      </div>
+    );
+  }
+
+  const ready = list.state === "ready" ? list : null;
+  const writes = mayWrite(role, "budget");
+  // Changes not saved yet, kept in this page: new budgets by what they are made from, and the records they were made to.
+  const unsaved = [...keptBudgetDrafts().values()];
+  const fresh = unsaved.filter((d) => d.opened.kind === "new");
+  const waitingFor = ready ? readyForBudget(ready.calculations, ready.kept) : [];
+  const chains = ready ? [...budgetChains(ready.kept).values()].sort((x, y) => x.project.localeCompare(y.project, "da")) : [];
+  const drafts = chains.reduce((n, c) => n + c.drafts.length, 0);
+  return (
+    <div className={PAGE_BODY}>
+      <PageHead
+        title={b.title}
+        summary={
+          chains.length > 0
+            ? [
+                chains.length === 1 ? b.countOne : fill(b.count, { count: chains.length }),
+                ...(drafts > 0 ? [fill(b.drafts, { count: drafts })] : []),
+              ].join(" · ")
+            : null
+        }
+      />
+      {list.state === "loading" ? (
+        <Reading>{b.reading}</Reading>
+      ) : list.state === "failed" ? (
+        <p className="banner critical" role="alert">
+          {failureText(t, list.failure, "budget")}{" "}
+          <button type="button" className={LINK} onClick={() => void read()}>
+            {t.app.tryAgain}
+          </button>
+        </p>
+      ) : (
+        <div className="grid gap-4">
+          {list.unreadable > 0 ? (
+            <p className="banner warning m-0" role="status">
+              {list.unreadable === 1 ? b.unreadableOne : fill(b.unreadable, { count: list.unreadable })}
+            </p>
+          ) : null}
+          {waitingFor.length > 0 ? (
+            <Panel aria-labelledby="budgets-ready" className="budgets-ready">
+              <PanelHead id="budgets-ready" title={b.ready.title} description={b.ready.note} />
+              <ul className="m-0 grid list-none p-0">
+                {waitingFor.map((calc) => {
+                  const begun = fresh.find((d) => d.working.budget.basis.id === calc.id);
+                  return (
+                    <li key={calc.id} className="grid gap-1 border-border border-t px-5 py-3">
+                      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+                        <span className="min-w-0 flex-1">
+                          <span className="font-medium text-ink">{calc.title}</span>
+                          <span className="ml-3 text-[13px] text-ink-2">
+                            {calc.project === null ? b.ready.noProject : projectLabel(projects, calc.project)}
+                          </span>
+                        </span>
+                        {begun ? (
+                          <Button type="button" size="sm" variant="outline" onClick={() => open(begun.opened)}>
+                            {b.ready.resume}
+                          </Button>
+                        ) : writes ? (
+                          <Button type="button" size="sm" onClick={() => void make(calc)} disabled={making !== null}>
+                            <Icon name="plus" />
+                            {making === calc.id ? b.ready.making : b.ready.make}
+                          </Button>
+                        ) : null}
+                      </div>
+                      {refused?.id === calc.id ? (
+                        <p className="m-0 text-[13px] text-bad" role="alert">
+                          {refused.text}
+                        </p>
+                      ) : null}
+                    </li>
+                  );
+                })}
+              </ul>
+            </Panel>
+          ) : null}
+          {chains.length === 0 ? (
+            <Panel>
+              <p className={EMPTY}>{writes ? b.noneWrite : b.none}</p>
+            </Panel>
+          ) : (
+            <Panel className="overflow-x-auto">
+              <table className="budgets w-full border-collapse text-[14px]">
+                <thead>
+                  <tr>
+                    <th className={HEAD}>{b.columns.project}</th>
+                    <th className={HEAD}>{b.columns.now}</th>
+                    <th className={cn(HEAD, "text-right")}>{b.columns.revenue}</th>
+                    <th className={cn(HEAD, "hidden text-right @min-[700px]/work:table-cell")}>{b.columns.cost}</th>
+                    <th className={cn(HEAD, "text-right")}>{b.columns.ratio}</th>
+                    <th className={HEAD}>{b.columns.next}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {chains.map((chain) => {
+                    const current = chain.current;
+                    const newRevision = fresh.find((d) => d.working.project === chain.project && d.working.budget.stage === "revision");
+                    const draft = chain.drafts.find((d) => !d.stale) ?? chain.drafts[0];
+                    // The row opens what is in progress, else the budget in force.
+                    const target: OpenedBudget | null = newRevision
+                      ? newRevision.opened
+                      : draft
+                        ? { kind: "stored", id: draft.head.id }
+                        : current
+                          ? { kind: "stored", id: current.head.id }
+                          : null;
+                    const draftUnsaved = draft ? unsaved.some((d) => budgetDraftKey(d.opened) === draft.head.id) : false;
+                    const next = newRevision
+                      ? fill(b.notSaved, {
+                          stage: stageName(
+                            t,
+                            (chain.approved.find((s) => s.head.id === newRevision.working.budget.basis.id)?.step ??
+                              chain.approved.length - 1) + 1,
+                          ),
+                        })
+                      : draft
+                        ? fill(draftUnsaved ? b.notSaved : b.inProgress, { stage: stageName(t, draft.step) })
+                        : "";
+                    return (
+                      <tr key={chain.project} className="border-border border-t first:border-t-0">
+                        <td className={CELL}>
+                          {target ? (
+                            <button type="button" className={cn(LINK, "text-left text-ink")} onClick={() => open(target)}>
+                              {projectLabel(projects, chain.project)}
+                            </button>
+                          ) : (
+                            projectLabel(projects, chain.project)
+                          )}
+                        </td>
+                        <td className={cn(CELL, current ? "text-ink" : "text-ink-3")}>
+                          {current ? (
+                            <span className="inline-flex items-center gap-1.5">
+                              <Icon name="check" size={15} className="text-good" />
+                              {stageName(t, current.step)}
+                            </span>
+                          ) : (
+                            b.noneApproved
+                          )}
+                          {chain.forked.length > 0 ? (
+                            <span className="mt-1 flex items-center gap-1.5 text-[13px] text-bad">
+                              <Icon name="attention" size={14} />
+                              {b.forkedRow}
+                            </span>
+                          ) : null}
+                        </td>
+                        <td className={cn(CELL, "text-right tabular-nums")}>
+                          {current ? amount(lang, current.figures.cost.plus(current.figures.margin)) : "–"}
+                        </td>
+                        <td className={cn(CELL, "hidden text-right tabular-nums @min-[700px]/work:table-cell")}>
+                          {current ? amount(lang, current.figures.cost) : "–"}
+                        </td>
+                        <td className={cn(CELL, "text-right tabular-nums")}>
+                          {current?.figures.ratio.known
+                            ? formatPercent(lang, current.figures.ratio.value.toDecimalPlaces(4).toFixed(), 1)
+                            : "–"}
+                        </td>
+                        <td className={cn(CELL, "text-ink-2")}>{next}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </Panel>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}

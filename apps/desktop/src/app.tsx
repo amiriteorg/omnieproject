@@ -24,6 +24,7 @@ import { useBudgetEdits } from "./views/budget-edit.tsx";
 import { useCloses } from "./views/closes.tsx";
 import { useCommitments } from "./views/commitments.tsx";
 import {
+  BudgetsView,
   CalculationsView,
   ChangeOrdersView,
   CrewView,
@@ -41,7 +42,7 @@ import { ProjectsView } from "./views/projects.tsx";
 import type { Section } from "./views/settings.tsx";
 
 // The places (ADR-0008 decision 9, amended): the list, the timeline, what to fix, the crew plan, the change orders, the
-// calculations (where the organization's records can be had), one project, the sources, and the settings.
+// calculations and the budgets (where the organization's records can be had), one project, the sources, and the settings.
 
 /** The places a project's page is opened from, and goes back to. */
 type ListPlace = "projects" | "timeline" | "toFix" | "crew" | "changeOrders";
@@ -59,10 +60,10 @@ const PLACES = (
     ? ["projects", "timeline", "toFix", "crew", "changeOrders", "sources"]
     : ["projects", "timeline", "toFix", "changeOrders", "sources"]
 ) as readonly Place[];
-// Kalkulationer has no ⌘ number (it came after them; the numbers stay as people learned them), and is remembered only
-// where it is offered (RECORDS), so the app never opens on a place it doesn't show.
+// Kalkulationer and Budgetter have no ⌘ number (they came after them; the numbers stay as people learned them), and are
+// remembered only where they are offered (RECORDS), so the app never opens on a place it doesn't show.
 const RECORDS = capabilities.demo || capabilities.browserStorage;
-const REMEMBERED: readonly Place[] = [...PLACES, ...(RECORDS ? (["calculations"] as const) : []), "settings"];
+const REMEMBERED: readonly Place[] = [...PLACES, ...(RECORDS ? (["calculations", "budgets"] as const) : []), "settings"];
 /** The kinds of view a history entry may hold (lib/view-history.ts). */
 const KINDS: ReadonlySet<string> = new Set<string>([...REMEMBERED, "project"]);
 // The theme the person chose, and only that: written when they pick one, never just for opening the app. (Versions
@@ -303,7 +304,8 @@ export function App() {
   // The place in the sidebar that is current: a project's page belongs to the place it was opened from.
   const place: Place = view.kind === "project" ? view.from : view.kind;
   // A list place, for a project opened from Gå til over a place that isn't one.
-  const listPlace: ListPlace = place === "sources" || place === "settings" || place === "calculations" ? "projects" : place;
+  const listPlace: ListPlace =
+    place === "sources" || place === "settings" || place === "calculations" || place === "budgets" ? "projects" : place;
   useEffect(() => {
     remember(PLACE_KEY, place);
   }, [place]);
@@ -560,6 +562,15 @@ export function App() {
                   role={recordsRole}
                   projects={loaded.data?.projects ?? []}
                   sender={portalSession?.orgName ?? loaded.data?.organizationName ?? ""}
+                />
+              ) : place === "budgets" ? (
+                <BudgetsView
+                  t={t}
+                  lang={lang}
+                  orgId={capabilities.demo ? null : (portalSession?.orgId ?? null)}
+                  waiting={!capabilities.demo && !portalAsked}
+                  role={recordsRole}
+                  projects={loaded.data?.projects ?? []}
                 />
               ) : place === "changeOrders" ? (
                 <ChangeOrdersView

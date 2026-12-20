@@ -57,7 +57,16 @@ import {
 } from "../lib/calculation.ts";
 import { withOfferWords } from "../lib/calculation-file.ts";
 import { MAC } from "../lib/platform.ts";
-import { mayApprove, mayWrite, type Names, type RecordHead, type Records, type RecordsFailure, type VersionInfo } from "../lib/records.ts";
+import {
+  mayApprove,
+  mayWrite,
+  type Names,
+  type RecordHead,
+  type RecordKind,
+  type Records,
+  type RecordsFailure,
+  type VersionInfo,
+} from "../lib/records.ts";
 import { cn } from "../lib/utils.ts";
 import { NARROW, NumberField, TextArea, TextField } from "./calculation-fields.tsx";
 import { DropHint, ImportButton, readCalculationFile, saveCalculationFile, useFileDrop } from "./calculation-file-actions.tsx";
@@ -69,7 +78,7 @@ import { OfferPanel, type SavedOffer } from "./offer-panel.tsx";
 // isn't the newest any more says who saved in between and lets the person open theirs or save on top. Approving it, with
 // a reason, freezes it; an approved one is read, and copied to work from.
 
-export const KIND = "calculation";
+export const KIND = "calculation" satisfies RecordKind;
 
 /** What the person is working on: the calculation, and the record's title and project. */
 export interface Working {
@@ -114,9 +123,9 @@ const seen = new Map<string, Calculation>();
 const sameWorking = (a: Working, b: Working): boolean =>
   a.title.trim() === b.title.trim() && a.project === b.project && sameCalculation(a.calculation, b.calculation);
 
-const money = (lang: Lang, d: Dec): ReactNode => <Money lang={lang} amount={d.toDecimalPlaces(2).toFixed()} />;
+export const money = (lang: Lang, d: Dec): ReactNode => <Money lang={lang} amount={d.toDecimalPlaces(2).toFixed()} />;
 /** An amount in a table or a sentence, to the krone where it is whole and to the øre where it isn't, with a true minus. */
-const amount = (lang: Lang, d: Dec): string =>
+export const amount = (lang: Lang, d: Dec): string =>
   formatAmount(lang, d.toDecimalPlaces(2).toFixed(), d.toDecimalPlaces(2).isInteger() ? 0 : 2).replace(/^-/, "\u2212");
 
 const CELL = "px-2 py-1.5 align-top";
@@ -124,7 +133,7 @@ const HEAD = "px-2 pt-2 pb-1.5 text-left align-bottom font-medium text-[12.5px] 
 const ITEMS_LIST = "calc-known-items";
 
 /** A key figure: its label, the amount large, or a dash with why it isn't known; a line under it. */
-function Key({ label, value, note }: { label: string; value: ReactNode | null; note: string | null }) {
+export function Key({ label, value, note }: { label: string; value: ReactNode | null; note: string | null }) {
   return (
     <div className="kpi min-w-0 px-[18px] pt-[16px] pb-[17px]">
       <dt className="text-[13px] text-ink-2">{label}</dt>
@@ -684,7 +693,7 @@ export function CalculationEditor({
 }
 
 /** A row's own action (move, remove): a quiet icon, so a table of lines reads as its figures, not as its buttons. */
-function RowButton({ className, ...props }: ComponentProps<typeof Button>) {
+export function RowButton({ className, ...props }: ComponentProps<typeof Button>) {
   return (
     <Button
       type="button"
@@ -1257,7 +1266,7 @@ function Budget({
   );
 }
 
-function History({
+export function History({
   t,
   lang,
   versions,
@@ -1297,9 +1306,10 @@ function History({
   );
 }
 
-function Approve({
+export function Approve({
   t,
   records,
+  kind = KIND,
   head,
   dirty,
   title,
@@ -1308,6 +1318,7 @@ function Approve({
 }: {
   t: DesktopUi;
   records: Records;
+  kind?: RecordKind;
   head: RecordHead;
   dirty: boolean;
   title: string;
@@ -1327,10 +1338,10 @@ function Approve({
       return;
     }
     setBusy(true);
-    const got = await records.approve(KIND, head.id, head.version, note.trim());
+    const got = await records.approve(kind, head.id, head.version, note.trim());
     setBusy(false);
     if (!got.ok) {
-      setProblem(failureText(t, got.failure));
+      setProblem(failureText(t, got.failure, kind));
       return;
     }
     setOpen(false);
@@ -1401,9 +1412,10 @@ function Approve({
   );
 }
 
-function FailureBanner({
+export function FailureBanner({
   t,
   lang,
+  kind = KIND,
   failure,
   nameOf,
   takeTheirs,
@@ -1412,6 +1424,7 @@ function FailureBanner({
 }: {
   t: DesktopUi;
   lang: Lang;
+  kind?: RecordKind;
   failure: RecordsFailure;
   nameOf: (person: string | null) => string;
   takeTheirs: () => void;
@@ -1443,7 +1456,7 @@ function FailureBanner({
   }
   return (
     <div className="banner critical m-0" role="alert">
-      {failureText(t, failure)}
+      {failureText(t, failure, kind)}
       {failure.code === "approved" ? (
         <>
           {" "}
@@ -1456,17 +1469,18 @@ function FailureBanner({
   );
 }
 
-/** What a failure says to the person. */
-export function failureText(t: DesktopUi, failure: RecordsFailure): string {
+/** What a failure says to the person; about a budget where `kind` is one. */
+export function failureText(t: DesktopUi, failure: RecordsFailure, kind: RecordKind = KIND): string {
   const c = t.calculation;
   if (failure.code === "bad-record") {
     const fields = failure.problems
       .slice(0, 5)
       .map((p) => `${p.path} (${c.fieldProblem[p.problem as keyof DesktopUi["calculation"]["fieldProblem"]] ?? p.problem})`)
       .join(", ");
-    return fill(c.failure["bad-record"], { fields });
+    return fill(kind === "budget" ? t.budgets.failure["bad-record"] : c.failure["bad-record"], { fields });
   }
   if (failure.code === "bad-basis") return t.budgets.basis[failure.problem];
+  if (failure.code === "not-found" && kind === "budget") return t.budgets.failure["not-found"];
   return c.failure[failure.code];
 }
 

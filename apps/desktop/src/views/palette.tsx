@@ -15,7 +15,16 @@ const QUIET_ON_CHOSEN = "text-ink-3 [[aria-selected=true]_&]:text-ink-2";
 // keyboard. A modal dialog: the page behind it can't be reached until it closes, Escape or a press outside closes
 // it, and the focus goes back where it was.
 
-export type PalettePlace = "projects" | "timeline" | "toFix" | "crew" | "changeOrders" | "calculations" | "sources" | "settings";
+export type PalettePlace =
+  | "projects"
+  | "timeline"
+  | "toFix"
+  | "crew"
+  | "changeOrders"
+  | "calculations"
+  | "budgets"
+  | "sources"
+  | "settings";
 
 /** The most projects listed at once: more than fit, few enough to stay quick. */
 const SHOWN = 50;
@@ -90,6 +99,7 @@ export function Palette({
       key: hint(capabilities.editing ? 5 : 4),
     },
     ...(calculations ? [{ kind: "place", place: "calculations", label: t.app.calculations, icon: "calculation", key: null } as const] : []),
+    ...(calculations ? [{ kind: "place", place: "budgets", label: t.app.budgets, icon: "budget", key: null } as const] : []),
     { kind: "place", place: "sources", label: t.app.sources, icon: "sources", key: hint(capabilities.editing ? 6 : 5) },
     { kind: "place", place: "settings", label: t.app.settings, icon: "settings", key: SETTINGS_HINT },
     ...(onCloseMonth ? [{ kind: "closeMonth", label: t.closes.close } as const] : []),

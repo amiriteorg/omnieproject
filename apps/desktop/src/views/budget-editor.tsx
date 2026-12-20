@@ -1,0 +1,1091 @@
+import { BUDGET_LIMITS, type BudgetComparison, budgetFigures, compareBudgets, type Dec, rebaseRevision, revisionOf } from "@omnie/finance";
+import { type DesktopUi, fill, formatAmount, formatDateTime, formatPercent, type Lang } from "@omnie/localization";
+import { type FormEvent, type ReactNode, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { FIELD, FIELD_LABEL, LINK, PageHead, SELECT } from "../components/page.tsx";
+import { KpiStrip, Panel, PanelHead, QuietButton, Reading } from "../components/panel.tsx";
+import { Button } from "../components/ui/button.tsx";
+import { Icon } from "../icons.tsx";
+import {
+  addLine,
+  BUDGET_KIND,
+  type BudgetFlaw,
+  type BudgetWorking,
+  budgetChains,
+  budgetFlaws,
+  budgetOf,
+  type Chain,
+  type KeptBudget,
+  removeLine,
+  type Step,
+  sameBudget,
+  setLine,
+  setReason,
+  setRevenue,
+  tidyBudget,
+} from "../lib/budget.ts";
+import { budgetNumber, newId, plain } from "../lib/calculation.ts";
+import { MAC } from "../lib/platform.ts";
+import { mayApprove, mayWrite, type Names, type RecordHead, type Records, type RecordsFailure, type VersionInfo } from "../lib/records.ts";
+import { cn } from "../lib/utils.ts";
+import { Approve, amount, FailureBanner, failureText, History, Key, money, RowButton } from "./calculation-editor.tsx";
+import { NARROW, NumberField, TextArea, TextField } from "./calculation-fields.tsx";
+
+// One project budget (module 3): its revenue and the cost of each budget line, with DB and DG worked out by
+// @omnie/finance as the portal does on saving. An original is made from the sold calculation; once approved it is frozen,
+// and a change is a revision of it, which says why and is set beside the budget it revises, line by line. Each change is a
+// step that Undo takes back. What is to be looked at before it is approved is said in place, each with its way to the fix:
+// a revision made from a budget revised since is moved onto the newest in one step. Saved and approved as the calculation
+// is (ADR-0010), whose parts it shares.
+
+/** What the editor opens: a kept budget, or a new one not saved yet, `key` telling new ones apart. */
+export type OpenedBudget =
+  | { readonly kind: "stored"; readonly id: string }
+  | { readonly kind: "new"; readonly key: string; readonly working: BudgetWorking };
+
+/** Changes not saved yet, kept when the person goes back to the list or to another place: in this page's memory only,
+ * one per budget, put back when it is opened again. Closing the page asks first. */
+export interface UnsavedBudget {
+  readonly opened: OpenedBudget;
+  readonly from: { readonly id: string; readonly version: number } | null;
+  readonly working: BudgetWorking;
+}
+const drafts = new Map<string, UnsavedBudget>();
+export const budgetDraftKey = (opened: OpenedBudget): string => (opened.kind === "stored" ? opened.id : `new:${opened.key}`);
+export const keptBudgetDrafts = (): ReadonlyMap<string, UnsavedBudget> => drafts;
+let editing = false;
+const ask = (e: BeforeUnloadEvent) => e.preventDefault();
+function guard(): void {
+  if (editing || drafts.size > 0) window.addEventListener("beforeunload", ask);
+  else window.removeEventListener("beforeunload", ask);
+}
+function keepDraft(key: string, draft: UnsavedBudget | null): void {
+  if (draft) drafts.set(key, draft);
+  else drafts.delete(key);
+  guard();
+}
+
+/** A step of a project's chain in words: the original, or its nth revision. */
+export const stageName = (t: DesktopUi, step: number): string =>
+  step === 0 ? t.budgets.stage.original : fill(t.budgets.stage.revision, { n: step });
+
+/** A project as the page names it: its number and name, or its number where the list doesn't have it. */
+export const projectLabel = (projects: readonly { readonly number: string; readonly name: string }[], number: string): string => {
+  const p = projects.find((x) => x.number === number);
+  return p ? `${p.number} ${p.name}`.trim() : number;
+};
+
+/** The step a budget being worked on is, or would be, in its project's chain. */
+export function stepOf(working: BudgetWorking, id: string | null, approved: boolean, chain: Chain | null): number {
+  // An approved one in the chain is its step; one beside it (forked) is the step it would have been.
+  const at = approved && id ? chain?.approved.find((s) => s.head.id === id) : undefined;
+  if (at) return at.step;
+  if (working.budget.stage === "original") return 0;
+  const basis = chain?.approved.find((s) => s.head.id === working.budget.basis.id);
+  return basis ? basis.step + 1 : Math.max(1, chain?.approved.length ?? 1);
+}
+
+/** A change in DG, in points with its sign: "+1,2", "−3,2". */
+const points = (lang: Lang, d: Dec): string => {
+  const r = d.toDecimalPlaces(1);
+  const text = formatAmount(lang, r.abs().toFixed(1), 1);
+  return r.isZero() ? text : `${r.isNegative() ? "−" : "+"}${text}`;
+};
+const percent = (lang: Lang, d: Dec): string => formatPercent(lang, d.toDecimalPlaces(4).toFixed(), 1);
+/** A change in an amount, with its sign. */
+const signed = (lang: Lang, d: Dec): string => (d.isPositive() && !d.isZero() ? `+${amount(lang, d)}` : amount(lang, d));
+
+const CELL = "px-2 py-1.5 align-top";
+const HEAD = "px-2 pt-2 pb-1.5 text-left align-bottom font-medium text-[12.5px] text-ink-3";
+
+type Loaded = { readonly state: "loading" } | { readonly state: "failed"; readonly failure: RecordsFailure } | { readonly state: "ready" };
+
+export function BudgetEditor({
+  t,
+  lang,
+  records,
+  role,
+  projects,
+  opened,
+  kept,
+  calculations,
+  close,
+  open,
+  changed,
+}: {
+  t: DesktopUi;
+  lang: Lang;
+  records: Records;
+  role: string | null;
+  projects: readonly { readonly number: string; readonly name: string }[];
+  opened: OpenedBudget;
+  /** The organization's budgets as the list last read them: the chain, and what a revision is set beside. */
+  kept: readonly KeptBudget[];
+  /** The organization's calculations: the one an original is made from, by name. */
+  calculations: readonly RecordHead[];
+  close: () => void;
+  open: (opened: OpenedBudget) => void;
+  /** Something was saved or approved: the list is read again. */
+  changed: () => void;
+}) {
+  const b = t.budgets;
+  const e = b.editor;
+  const c = t.calculation;
+  const [resumed] = useState(() => drafts.get(budgetDraftKey(opened)) ?? null);
+  const [loaded, setLoaded] = useState<Loaded>(opened.kind === "new" ? { state: "ready" } : { state: "loading" });
+  const [head, setHead] = useState<RecordHead | null>(null);
+  const [names, setNames] = useState<Names>({});
+  const [saved, setSaved] = useState<BudgetWorking | null>(null);
+  const [working, setWorking] = useState<BudgetWorking | null>(resumed?.working ?? (opened.kind === "new" ? opened.working : null));
+  const [undo, setUndo] = useState<{ readonly steps: readonly BudgetWorking[]; readonly key: string | null }>({ steps: [], key: null });
+  const [busy, setBusy] = useState(false);
+  const [failure, setFailure] = useState<RecordsFailure | null>(null);
+  const [message, setMessage] = useState<{ readonly text: string; readonly undo?: boolean; readonly alert?: boolean } | null>(
+    resumed ? { text: c.resumed } : null,
+  );
+  const [note, setNote] = useState("");
+  const [viewing, setViewing] = useState<number | null>(null);
+  const [versions, setVersions] = useState<readonly VersionInfo[] | null>(null);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const root = useRef<HTMLDivElement>(null);
+  const projectId = useId();
+
+  const id = head?.id ?? (opened.kind === "stored" ? opened.id : null);
+  const load = useCallback(
+    async (recordId: string, version?: number, keep?: BudgetWorking) => {
+      setLoaded({ state: "loading" });
+      const got = await records.get(BUDGET_KIND, recordId, version);
+      if (!got.ok) {
+        setLoaded({ state: "failed", failure: got.failure });
+        return;
+      }
+      const read = budgetOf(got.value.body);
+      if (!read) {
+        setLoaded({ state: "failed", failure: { code: "unexpected" } });
+        return;
+      }
+      const at: BudgetWorking = { budget: read.budget, project: got.value.head.project };
+      setHead(got.value.head);
+      setNames((n) => ({ ...n, ...got.value.names }));
+      setViewing(version !== undefined && version !== got.value.head.version ? version : null);
+      if (version === undefined || version === got.value.head.version) setSaved(at);
+      setWorking(keep ?? at);
+      setUndo({ steps: [], key: null });
+      setLoaded({ state: "ready" });
+      return got.value;
+    },
+    [records],
+  );
+  // biome-ignore lint/correctness/useExhaustiveDependencies: read once, when opened.
+  useEffect(() => {
+    if (opened.kind !== "stored") return;
+    void load(opened.id, undefined, resumed?.working).then((got) => {
+      if (got && resumed?.from && got.head.version !== resumed.from.version) {
+        setFailure({ code: got.head.state === "approved" ? "approved" : "conflict", head: got.head, names: got.names });
+      }
+    });
+  }, []);
+
+  const dirty = working !== null && (saved === null || !sameBudget(working.budget, saved.budget) || working.project !== saved.project);
+  const approved = head?.state === "approved";
+  const editable = mayWrite(role, "budget") && !approved && viewing === null && loaded.state === "ready";
+
+  const keep = useRef<{ readonly key: string; readonly draft: UnsavedBudget | null }>({ key: budgetDraftKey(opened), draft: null });
+  const stored: OpenedBudget = head ? { kind: "stored", id: head.id } : opened;
+  keep.current = {
+    key: budgetDraftKey(stored),
+    draft:
+      dirty && working && viewing === null ? { opened: stored, from: head ? { id: head.id, version: head.version } : null, working } : null,
+  };
+  // biome-ignore lint/correctness/useExhaustiveDependencies: kept as it is when the editor goes.
+  useEffect(() => {
+    drafts.delete(budgetDraftKey(opened));
+    return () => keepDraft(keep.current.key, keep.current.draft);
+  }, []);
+  useEffect(() => {
+    editing = dirty;
+    guard();
+    return () => {
+      editing = false;
+      guard();
+    };
+  }, [dirty]);
+
+  const project = working?.project ?? null;
+  const chain = useMemo(() => (project === null ? null : (budgetChains(kept).get(project) ?? null)), [kept, project]);
+  const basisKept = working?.budget.stage === "revision" ? (kept.find((k) => k.head.id === working.budget.basis.id) ?? null) : null;
+  const figures = useMemo(() => (working ? budgetFigures(working.budget) : null), [working]);
+  const comparison: BudgetComparison | null = useMemo(
+    () => (working && basisKept ? compareBudgets(basisKept.budget, working.budget) : null),
+    [working, basisKept],
+  );
+
+  const step = (next: (w: BudgetWorking) => BudgetWorking, key: string | null = null) => {
+    if (!working || !editable) return;
+    const after = next(working);
+    if (after === working) return;
+    setUndo((u) => (key !== null && u.key === key ? u : { steps: [...u.steps.slice(-99), working], key }));
+    setWorking(after);
+    setMessage(null);
+  };
+  const change = (fn: (x: BudgetWorking["budget"]) => BudgetWorking["budget"], key: string | null = null) =>
+    step((w) => {
+      const budget = fn(w.budget);
+      return budget === w.budget ? w : { ...w, budget };
+    }, key);
+  const back = () => {
+    const last = undo.steps.at(-1);
+    if (!last) return;
+    setWorking(last);
+    setUndo((u) => ({ steps: u.steps.slice(0, -1), key: null }));
+    setMessage(null);
+  };
+  const discard = () => {
+    if (!saved) {
+      keep.current = { key: keep.current.key, draft: null };
+      close();
+      return;
+    }
+    step(() => saved);
+    setMessage({ text: c.discarded, undo: true });
+  };
+
+  /** Puts the person in the field a fix is about, where it can be changed. */
+  const goTo = (fix: string) => {
+    const at = root.current?.querySelector<HTMLElement>(`[data-fix="${fix}"]`);
+    const field = at?.matches("input, select, textarea") ? at : at?.querySelector<HTMLElement>("input, select, textarea");
+    (field ?? at)?.scrollIntoView({ block: "center" });
+    if (field && !(field as HTMLInputElement).disabled) field.focus();
+  };
+
+  const stepNow = working ? stepOf(working, id, approved, chain) : 0;
+  const stage = stageName(t, stepNow);
+  const heading = fill(e.heading, { project: project === null ? e.chooseProject : projectLabel(projects, project), stage });
+
+  const save = async (on?: number) => {
+    if (!working || busy) return;
+    if (working.project === null) {
+      setMessage({ text: e.flaw["no-project"], alert: true });
+      goTo("project");
+      return;
+    }
+    const body = tidyBudget(working.budget);
+    const title = plain(fill(e.recordTitle, { project: projectLabel(projects, working.project), stage }), 200);
+    const draft = { title, project: working.project, body, note: note.trim() || null };
+    setBusy(true);
+    setFailure(null);
+    const done = head ? await records.save(BUDGET_KIND, head.id, on ?? head.version, draft) : await records.create(BUDGET_KIND, draft);
+    setBusy(false);
+    if (!done.ok) {
+      setFailure(done.failure);
+      return;
+    }
+    const now: BudgetWorking = { budget: body, project: working.project };
+    setHead(done.value.record);
+    setNames((n) => ({ ...n, ...done.value.names }));
+    setSaved(now);
+    setWorking(now);
+    setNote("");
+    setVersions(null);
+    setMessage({ text: done.value.record.version === 1 ? c.created : fill(c.saved, { version: done.value.record.version }) });
+    changed();
+  };
+  const saveRef = useRef(save);
+  saveRef.current = save;
+  useEffect(() => {
+    const key = (ev: KeyboardEvent) => {
+      const modifier = MAC ? ev.metaKey && !ev.ctrlKey : ev.ctrlKey && !ev.metaKey;
+      if (!modifier || ev.altKey || ev.shiftKey || ev.key.toLowerCase() !== "s") return;
+      ev.preventDefault();
+      if (editable && dirty) void saveRef.current();
+    };
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  }, [editable, dirty]);
+
+  const takeTheirs = () => {
+    if (!id) return;
+    setFailure(null);
+    setMessage(null);
+    void load(id);
+  };
+  const showVersion = (version: number | null) => {
+    if (!id) return;
+    setFailure(null);
+    setMessage(null);
+    void load(id, version ?? undefined);
+  };
+  const toggleHistory = async () => {
+    const show = !historyOpen;
+    setHistoryOpen(show);
+    if (!show || !id || versions) return;
+    const got = await records.history(BUDGET_KIND, id);
+    if (got.ok) setVersions(got.value);
+    else setFailure(got.failure);
+  };
+  /** A revision made from a budget revised since: its changes moved onto the budget in force, in one step. */
+  const moveOnto = (current: Step) => {
+    if (!basisKept) return;
+    step((w) => ({
+      ...w,
+      budget: rebaseRevision(basisKept.budget, w.budget, current.budget, { id: current.head.id, version: current.head.version }),
+    }));
+    setMessage({ text: fill(e.moved, { stage: stageName(t, current.step) }), undo: true });
+  };
+
+  // ── Drawing ───────────────────────────────────────────────────────────────────────────────────────────────────────
+
+  const nameOf = (person: string | null) => (person ? (names[person] ?? c.someone) : c.someone);
+  const roleName = (r: string | null) => (r ? (t.portal.roles[r as keyof DesktopUi["portal"]["roles"]] ?? r) : "");
+  const leave = (
+    <button type="button" className={LINK} onClick={close}>
+      {b.back}
+    </button>
+  );
+  if (loaded.state === "loading" && !working) {
+    return (
+      <div>
+        <p className="m-0 mb-3">{leave}</p>
+        <Reading>{b.reading}</Reading>
+      </div>
+    );
+  }
+  if (loaded.state === "failed" || !working || !figures) {
+    return (
+      <div>
+        <p className="m-0 mb-3">{leave}</p>
+        <p className="banner critical" role="alert">
+          {failureText(t, loaded.state === "failed" ? loaded.failure : { code: "unexpected" }, "budget")}
+        </p>
+      </div>
+    );
+  }
+
+  const budget = working.budget;
+  const current = chain?.current ?? null;
+  const isCurrent = approved && current?.head.id === head?.id;
+  // A revision of this one already begun, saved or in this page's memory: opened rather than a second one started.
+  const begun = head
+    ? ([...drafts.values()].find((d) => d.opened.kind === "new" && d.working.budget.basis.id === head.id)?.opened ??
+      chain?.drafts.find((d) => d.budget.basis.id === head.id && !d.stale)?.head.id ??
+      null)
+    : null;
+  const flaws = !approved && viewing === null ? budgetFlaws(working, basisKept?.budget ?? null, chain) : [];
+  const basisCalculation = budget.basis.kind === "calculation" ? calculations.find((x) => x.id === budget.basis.id) : undefined;
+  const basisStep = basisKept ? chain?.approved.find((s) => s.head.id === basisKept.head.id) : undefined;
+  const madeFrom =
+    budget.basis.kind === "calculation"
+      ? fill(e.fromCalculation, { title: basisCalculation?.title ?? "…", version: budget.basis.version })
+      : fill(e.fromBudget, {
+          stage: stageName(t, basisStep?.step ?? Math.max(0, stepNow - 1)),
+          when: basisKept ? formatDateTime(lang, basisKept.head.approvedAt ?? basisKept.head.updatedAt) : "–",
+        });
+  // The project is chosen only for a new original whose calculation was sold before the project had a number.
+  const projectFree = editable && head === null && opened.kind === "new" && opened.working.project === null;
+  const projectOptions = [...projects];
+  if (project !== null && !projects.some((p) => p.number === project)) projectOptions.push({ number: project, name: "" });
+
+  return (
+    <div ref={root} className="budget-editor grid gap-4 pb-24">
+      <p className="m-0 -mb-2">{leave}</p>
+      <PageHead
+        className="mb-0"
+        title={heading}
+        beside={
+          <span
+            className={cn("budget-state inline-flex items-center gap-1.5 font-medium text-[13px]", approved ? "text-good" : "text-ink-2")}
+          >
+            {approved ? <Icon name="check" size={15} /> : null}
+            {approved ? (isCurrent ? e.current : c.state.approved) : dirty ? c.unsaved : c.state.draft}
+          </span>
+        }
+        summary={
+          head
+            ? fill(c.version, {
+                version: viewing ?? head.version,
+                when: formatDateTime(lang, head.updatedAt),
+                name: nameOf(head.updatedBy),
+              })
+            : c.notSavedYet
+        }
+        actions={
+          <>
+            {editable ? (
+              <QuietButton onClick={back} disabled={undo.steps.length === 0}>
+                <Icon name="undo" />
+                {c.undo}
+              </QuietButton>
+            ) : null}
+            {id ? (
+              <QuietButton aria-pressed={historyOpen} onClick={() => void toggleHistory()}>
+                {c.history}
+              </QuietButton>
+            ) : null}
+            {isCurrent && head && mayWrite(role, "budget") && viewing === null ? (
+              begun ? (
+                <Button type="button" size="sm" onClick={() => open(typeof begun === "string" ? { kind: "stored", id: begun } : begun)}>
+                  {e.openRevision}
+                </Button>
+              ) : (
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={() =>
+                    open({
+                      kind: "new",
+                      key: newId(),
+                      working: { budget: revisionOf(budget, { id: head.id, version: head.version }), project: head.project },
+                    })
+                  }
+                >
+                  <Icon name="plus" />
+                  {e.revise}
+                </Button>
+              )
+            ) : null}
+            {head && !approved && viewing === null && mayApprove(role, "budget") ? (
+              <Approve
+                t={t}
+                records={records}
+                kind="budget"
+                head={head}
+                dirty={dirty}
+                title={heading}
+                done={(h, n) => {
+                  setHead(h);
+                  setNames((all) => ({ ...all, ...n }));
+                  setVersions(null);
+                  setMessage(null);
+                  changed();
+                }}
+                unsavedFirst={() => setMessage({ text: c.approveUnsaved })}
+              />
+            ) : null}
+          </>
+        }
+      />
+
+      {failure ? (
+        <FailureBanner
+          t={t}
+          lang={lang}
+          kind="budget"
+          failure={failure}
+          nameOf={nameOf}
+          takeTheirs={takeTheirs}
+          saveOnTop={(v) => void save(v)}
+          busy={busy}
+        />
+      ) : null}
+      {message ? (
+        <p className={cn("banner m-0 budget-message", message.alert ? "critical" : "note")} role={message.alert ? "alert" : "status"}>
+          {message.text}
+          {message.undo && undo.steps.length > 0 ? (
+            <>
+              {" "}
+              <button type="button" className={LINK} onClick={back}>
+                {c.undo}
+              </button>
+            </>
+          ) : null}
+        </p>
+      ) : null}
+      {viewing !== null ? (
+        <p className="banner note m-0" role="status">
+          {fill(c.showing, { version: viewing })}{" "}
+          <button type="button" className={LINK} onClick={() => showVersion(null)}>
+            {c.showNewest}
+          </button>
+        </p>
+      ) : approved && head ? (
+        <p className="banner note m-0 budget-approved" role="note">
+          {fill(c.approved, {
+            when: formatDateTime(lang, head.approvedAt ?? head.updatedAt),
+            name: nameOf(head.approvedBy),
+            role: roleName(head.approvedRole),
+            note: head.approvedNote ?? "",
+          })}{" "}
+          {isCurrent || !current ? e.approvedReadOnly : fill(e.approvedOlder, { stage: stageName(t, current.step) })}
+        </p>
+      ) : !mayWrite(role, "budget") ? (
+        <p className="banner note m-0" role="note">
+          {e.readOnly}
+        </p>
+      ) : null}
+      {chain?.current
+        ? chain.forked.map((k) => (
+            <Forked key={k.head.id} t={t} chain={chain} forked={k} kept={kept} writes={mayWrite(role, "budget")} open={open} />
+          ))
+        : null}
+
+      {historyOpen && id ? (
+        <History t={t} lang={lang} versions={versions} current={viewing ?? head?.version ?? null} show={showVersion} />
+      ) : null}
+
+      <Panel className="grid gap-4 p-5 @min-[760px]/work:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+        <p className="m-0 text-[13.5px] text-ink-2 @min-[760px]/work:col-span-2 budget-basis">{madeFrom}</p>
+        <div className="grid gap-1.5">
+          <label className={FIELD_LABEL} htmlFor={projectId}>
+            {e.project}
+          </label>
+          {projectFree ? (
+            <select
+              id={projectId}
+              data-fix="project"
+              className={SELECT}
+              value={project ?? ""}
+              onChange={(ev) => step((w) => ({ ...w, project: ev.target.value === "" ? null : ev.target.value }))}
+            >
+              <option value="">{e.chooseProject}</option>
+              {projectOptions.map((p) => (
+                <option key={p.number} value={p.number}>
+                  {p.name ? `${p.number} ${p.name}` : p.number}
+                </option>
+              ))}
+            </select>
+          ) : (
+            <input
+              id={projectId}
+              data-fix="project"
+              type="text"
+              className={FIELD}
+              disabled
+              value={project === null ? "" : projectLabel(projects, project)}
+            />
+          )}
+        </div>
+        <div className="grid gap-1.5" data-fix="revenue">
+          <span className={FIELD_LABEL} aria-hidden="true">
+            {e.revenue}
+          </span>
+          <NumberField
+            t={t}
+            lang={lang}
+            field="amount"
+            value={budget.revenue}
+            label={e.revenue}
+            disabled={!editable}
+            onValue={(v) => change((x) => setRevenue(x, v), "revenue")}
+          />
+          <span className="text-[12.5px] text-ink-3">{e.revenueNote}</span>
+        </div>
+      </Panel>
+
+      <KpiStrip label={e.lines} className="mb-0">
+        <Key label={e.revenue} value={money(lang, figures.cost.plus(figures.margin))} note={null} />
+        <Key label={e.cost} value={money(lang, figures.cost)} note={null} />
+        <Key label={e.margin} value={money(lang, figures.margin)} note={null} />
+        <Key
+          label={e.ratio}
+          value={figures.ratio.known ? percent(lang, figures.ratio.value) : null}
+          note={
+            comparison?.ratio.change && basisKept
+              ? fill(e.ratioChange, { change: points(lang, comparison.ratio.change), stage: stageName(t, basisStep?.step ?? 0) })
+              : figures.ratio.known
+                ? null
+                : e.noRatio
+          }
+        />
+      </KpiStrip>
+
+      <Lines t={t} lang={lang} budget={budget} comparison={comparison} editable={editable} change={change} setMessage={setMessage} />
+
+      <Panel aria-labelledby="budget-reason" className="grid gap-2 px-5 pt-1 pb-4">
+        <PanelHead
+          id="budget-reason"
+          className="px-0"
+          title={budget.stage === "revision" ? e.reason : e.note}
+          description={budget.stage === "revision" ? e.reasonHint : e.noteHint}
+        />
+        <div data-fix="reason">
+          <TextArea
+            value={budget.reason}
+            label={budget.stage === "revision" ? e.reason : e.note}
+            max={BUDGET_LIMITS.reason}
+            disabled={!editable}
+            rows={3}
+            onValue={(v) => change((x) => setReason(x, v), "reason")}
+          />
+        </div>
+      </Panel>
+
+      {!approved && viewing === null ? (
+        <Look
+          t={t}
+          flaws={flaws}
+          ready={head !== null && !dirty && mayApprove(role, "budget")}
+          said={(f) => {
+            switch (f.kind) {
+              case "exists":
+                return {
+                  stop: true,
+                  text: fill(e.flaw.exists, { stage: stageName(t, f.current.step) }),
+                  fix: {
+                    label: fill(e.fix.exists, { stage: stageName(t, f.current.step) }),
+                    run: () => open({ kind: "stored", id: f.current.head.id }),
+                  },
+                };
+              case "stale":
+                return {
+                  stop: true,
+                  text: fill(e.flaw.stale, { stage: stageName(t, f.current.step) }),
+                  fix:
+                    basisKept && editable
+                      ? { label: fill(e.fix.stale, { stage: stageName(t, f.current.step) }), run: () => moveOnto(f.current) }
+                      : null,
+                };
+              case "no-project":
+                return {
+                  stop: true,
+                  text: e.flaw["no-project"],
+                  fix: projectFree ? { label: e.fix["no-project"], run: () => goTo("project") } : null,
+                };
+              case "no-reason":
+                return {
+                  stop: true,
+                  text: e.flaw["no-reason"],
+                  fix: editable ? { label: e.fix["no-reason"], run: () => goTo("reason") } : null,
+                };
+              case "negative-revenue":
+                return {
+                  stop: true,
+                  text: e.flaw["negative-revenue"],
+                  fix: editable ? { label: e.fix["negative-revenue"], run: () => goTo("revenue") } : null,
+                };
+              case "unnamed":
+                return {
+                  stop: false,
+                  text: fill(e.flaw.unnamed, { number: f.number }),
+                  fix: editable ? { label: e.fix.unnamed, run: () => goTo(`line-${f.number}`) } : null,
+                };
+              case "loss":
+                return { stop: false, text: fill(e.flaw.loss, { amount: amount(lang, figures.margin.negated()) }), fix: null };
+              case "unchanged":
+                return { stop: false, text: fill(e.flaw.unchanged, { stage: stageName(t, basisStep?.step ?? 0) }), fix: null };
+            }
+          }}
+        />
+      ) : null}
+
+      {chain ? <ChainPanel t={t} lang={lang} chain={chain} shown={id} open={open} /> : null}
+
+      {editable && dirty ? (
+        <form
+          className="save-bar liquid sticky bottom-3 z-10 flex flex-wrap items-center gap-3 rounded-xl border px-4 py-3"
+          onSubmit={(ev: FormEvent) => {
+            ev.preventDefault();
+            void save();
+          }}
+        >
+          <span className="font-medium text-[13px] text-ink-2">{c.unsaved}</span>
+          <button type="button" className={cn(LINK, "text-[13px]")} onClick={discard}>
+            {c.discard}
+          </button>
+          <input
+            type="text"
+            className={cn(FIELD, NARROW, "min-w-[200px] flex-1")}
+            aria-label={c.saveNote}
+            placeholder={c.saveNote}
+            maxLength={500}
+            value={note}
+            onChange={(ev) => setNote(plain(ev.target.value, 500))}
+          />
+          <Button type="submit" size="sm" disabled={busy} aria-keyshortcuts={MAC ? "Meta+S" : "Control+S"}>
+            {busy ? c.saving : c.save}
+          </Button>
+        </form>
+      ) : null}
+    </div>
+  );
+}
+
+// ── The lines, beside the budget a revision revises ─────────────────────────────────────────────────────────────────────
+
+function Lines({
+  t,
+  lang,
+  budget,
+  comparison,
+  editable,
+  change,
+  setMessage,
+}: {
+  t: DesktopUi;
+  lang: Lang;
+  budget: BudgetWorking["budget"];
+  comparison: BudgetComparison | null;
+  editable: boolean;
+  change: (fn: (x: BudgetWorking["budget"]) => BudgetWorking["budget"], key?: string | null) => void;
+  setMessage: (m: { readonly text: string; readonly undo?: boolean; readonly alert?: boolean } | null) => void;
+}) {
+  const e = t.budgets.editor;
+  const c = t.calculation;
+  const [number, setNumber] = useState("");
+  const [name, setName] = useState("");
+  const [problem, setProblem] = useState<string | null>(null);
+  const byNumber = new Map((comparison?.lines ?? []).map((l) => [l.number, l]));
+  const removed = (comparison?.lines ?? []).filter((l) => l.after === null);
+  const add = (ev: FormEvent) => {
+    ev.preventDefault();
+    const n = budgetNumber(number);
+    if (n === null) {
+      setProblem(c.budgetNumberBad);
+      return;
+    }
+    if (budget.lines.some((l) => l.number === n)) {
+      setProblem(fill(c.budgetNumberTaken, { number: n }));
+      return;
+    }
+    change((x) => addLine(x, n, name));
+    setNumber("");
+    setName("");
+    setProblem(null);
+  };
+  const changeCell = (d: Dec | null): ReactNode =>
+    d === null || d.isZero() ? (
+      <span className="text-ink-3">–</span>
+    ) : (
+      <span className={d.isNegative() ? "text-good" : "text-bad"}>{signed(lang, d)}</span>
+    );
+  const total = budgetFigures(budget).cost;
+  return (
+    <Panel aria-labelledby="budget-lines">
+      <PanelHead id="budget-lines" title={e.lines} description={e.linesNote} />
+      <div className="overflow-x-auto px-3 pb-2">
+        <table className="budget-lines w-full min-w-[620px] border-collapse text-[13.5px]">
+          <thead>
+            <tr>
+              <th className={cn(HEAD, "w-[10%]")}>{e.number}</th>
+              <th className={HEAD}>{e.name}</th>
+              {comparison ? <th className={cn(HEAD, "text-right")}>{e.before}</th> : null}
+              <th className={cn(HEAD, "w-[22%] text-right")}>{comparison ? e.now : e.lineCost}</th>
+              {comparison ? <th className={cn(HEAD, "text-right")}>{e.change}</th> : null}
+              {editable ? <th className={HEAD} /> : null}
+            </tr>
+          </thead>
+          <tbody>
+            {budget.lines.map((l) => {
+              const was = byNumber.get(l.number);
+              return (
+                <tr key={l.number} className="border-border border-t" data-line={l.number}>
+                  <td className={cn(CELL, "pt-3 tabular-nums")}>{l.number}</td>
+                  <td className={CELL} data-fix={`line-${l.number}`}>
+                    <TextField
+                      value={l.name}
+                      label={`${e.name}, ${l.number}`}
+                      max={BUDGET_LIMITS.name}
+                      disabled={!editable}
+                      onValue={(v) => change((x) => setLine(x, l.number, { name: v }), `line-name:${l.number}`)}
+                    />
+                  </td>
+                  {comparison ? (
+                    <td className={cn(CELL, "pt-3 text-right text-ink-2 tabular-nums")}>
+                      {was?.before ? amount(lang, was.before) : <span className="text-ink-3">{e.added}</span>}
+                    </td>
+                  ) : null}
+                  <td className={CELL}>
+                    <NumberField
+                      t={t}
+                      lang={lang}
+                      field="budgetCost"
+                      value={l.cost}
+                      label={`${e.lineCost}, ${l.number}`}
+                      disabled={!editable}
+                      onValue={(v) => change((x) => setLine(x, l.number, { cost: v }), `line-cost:${l.number}`)}
+                    />
+                  </td>
+                  {comparison ? <td className={cn(CELL, "pt-3 text-right tabular-nums")}>{changeCell(was?.change ?? null)}</td> : null}
+                  {editable ? (
+                    <td className={cn(CELL, "w-0")}>
+                      <RowButton
+                        aria-label={fill(e.removeLine, { number: l.number })}
+                        onClick={() => {
+                          change((x) => removeLine(x, l.number));
+                          setMessage({ text: fill(c.removed, { name: `${l.number} ${l.name}`.trim() }), undo: true });
+                        }}
+                      >
+                        <Icon name="remove" />
+                      </RowButton>
+                    </td>
+                  ) : null}
+                </tr>
+              );
+            })}
+            {removed.map((l) => (
+              <tr key={`removed:${l.number}`} className="budget-removed border-border border-t text-ink-3">
+                <td className={cn(CELL, "pt-3 tabular-nums")}>{l.number}</td>
+                <td className={cn(CELL, "pt-3")}>
+                  <s>{l.name}</s>
+                </td>
+                <td className={cn(CELL, "pt-3 text-right tabular-nums")}>{l.before ? amount(lang, l.before) : "–"}</td>
+                <td className={cn(CELL, "pt-3 text-right")}>{e.removed}</td>
+                <td className={cn(CELL, "pt-3 text-right tabular-nums")}>{changeCell(l.change)}</td>
+                {editable ? <td className={CELL} /> : null}
+              </tr>
+            ))}
+            <tr className="budget-total border-border border-t font-medium">
+              <td className={cn(CELL, "pt-3")} colSpan={2}>
+                {e.total}
+              </td>
+              {comparison ? (
+                <td className={cn(CELL, "pt-3 text-right tabular-nums")}>
+                  {comparison.cost.before ? amount(lang, comparison.cost.before) : "–"}
+                </td>
+              ) : null}
+              <td className={cn(CELL, "pt-3 pr-3 text-right tabular-nums")}>{amount(lang, total)}</td>
+              {comparison ? <td className={cn(CELL, "pt-3 text-right tabular-nums")}>{changeCell(comparison.cost.change)}</td> : null}
+              {editable ? <td className={CELL} /> : null}
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      {editable ? (
+        <form className="flex flex-wrap items-start gap-2 border-border border-t px-5 py-3" onSubmit={add}>
+          <input
+            type="text"
+            className={cn(FIELD, NARROW, "w-[90px]")}
+            aria-label={e.number}
+            placeholder={e.number}
+            maxLength={12}
+            value={number}
+            aria-invalid={problem ? true : undefined}
+            onChange={(ev) => setNumber(ev.target.value)}
+          />
+          <input
+            type="text"
+            className={cn(FIELD, NARROW, "min-w-[180px] flex-1")}
+            aria-label={e.name}
+            placeholder={e.name}
+            maxLength={BUDGET_LIMITS.name}
+            value={name}
+            onChange={(ev) => setName(ev.target.value)}
+          />
+          <QuietButton type="submit">
+            <Icon name="plus" />
+            {e.addLine}
+          </QuietButton>
+          {problem ? (
+            <p className="m-0 basis-full text-[12.5px] text-bad" role="alert">
+              {problem}
+            </p>
+          ) : null}
+        </form>
+      ) : null}
+    </Panel>
+  );
+}
+
+// ── What to look at ─────────────────────────────────────────────────────────────────────────────────────────────────────
+
+interface Said {
+  /** The portal would refuse it: it can't be approved as it is. */
+  readonly stop: boolean;
+  readonly text: string;
+  readonly fix: { readonly label: string; readonly run: () => void } | null;
+}
+
+function Look({ t, flaws, ready, said }: { t: DesktopUi; flaws: readonly BudgetFlaw[]; ready: boolean; said: (f: BudgetFlaw) => Said }) {
+  const e = t.budgets.editor;
+  return (
+    <Panel aria-labelledby="budget-look" className="budget-look px-5 pt-1 pb-4">
+      <PanelHead id="budget-look" className="px-0" title={e.look} />
+      {flaws.length === 0 ? (
+        <p className="m-0 flex items-center gap-1.5 text-[13px] text-good" role="status">
+          <Icon name="check" size={15} />
+          {ready ? e.readyToApprove : e.ready}
+        </p>
+      ) : (
+        <ul className="m-0 grid list-none gap-1.5 p-0">
+          {flaws.map((f, i) => {
+            const s = said(f);
+            return (
+              <li
+                // biome-ignore lint/suspicious/noArrayIndexKey: the flaws have no ids, and are said again each time.
+                key={`${f.kind}:${i}`}
+                data-flaw={f.kind}
+                className={cn("flex items-start gap-1.5 text-[13px] leading-snug", s.stop ? "text-bad" : "text-ink")}
+              >
+                <Icon name="attention" size={15} className="mt-[1px] shrink-0" />
+                <span>
+                  {s.text}
+                  {s.fix ? (
+                    <>
+                      {" "}
+                      <button type="button" className={LINK} onClick={s.fix.run}>
+                        {s.fix.label}
+                      </button>
+                    </>
+                  ) : null}
+                </span>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </Panel>
+  );
+}
+
+/** An approved budget beside the chain (a second revision of one budget, approved at the same moment as the one in
+ * force): said, with its fix, a revision of the budget in force that takes in its changes too. */
+function Forked({
+  t,
+  chain,
+  forked,
+  kept,
+  writes,
+  open,
+}: {
+  t: DesktopUi;
+  chain: Chain;
+  forked: KeptBudget;
+  kept: readonly KeptBudget[];
+  writes: boolean;
+  open: (opened: OpenedBudget) => void;
+}) {
+  const e = t.budgets.editor;
+  const current = chain.current;
+  if (!current) return null;
+  const base = forked.budget.stage === "revision" ? kept.find((k) => k.head.id === forked.budget.basis.id) : undefined;
+  const baseStep = chain.approved.find((s) => s.head.id === base?.head.id)?.step;
+  const other = forked.budget.stage === "original" ? 0 : (baseStep ?? 0) + 1;
+  const stage = stageName(t, current.step);
+  return (
+    <p className="banner warning m-0 budget-forked" role="alert">
+      {fill(e.forked, { other: stageName(t, other), stage })}
+      {writes && base ? (
+        <>
+          {" "}
+          <button
+            type="button"
+            className={LINK}
+            onClick={() =>
+              open({
+                kind: "new",
+                key: newId(),
+                working: {
+                  budget: rebaseRevision(base.budget, forked.budget, current.budget, {
+                    id: current.head.id,
+                    version: current.head.version,
+                  }),
+                  project: chain.project,
+                },
+              })
+            }
+          >
+            {fill(e.fix.forked, { stage })}
+          </button>
+        </>
+      ) : null}
+    </p>
+  );
+}
+
+// ── The project's chain ─────────────────────────────────────────────────────────────────────────────────────────────────
+
+function ChainPanel({
+  t,
+  lang,
+  chain,
+  shown,
+  open,
+}: {
+  t: DesktopUi;
+  lang: Lang;
+  chain: Chain;
+  shown: string | null;
+  open: (opened: OpenedBudget) => void;
+}) {
+  const b = t.budgets;
+  const e = b.editor;
+  const unsaved = [...drafts.values()].filter(
+    (d) => d.opened.kind === "new" && d.working.project === chain.project && d.working.budget.stage === "revision",
+  );
+  const rows: {
+    readonly key: string;
+    readonly stage: string;
+    readonly state: string;
+    readonly budget: BudgetWorking["budget"];
+    readonly current: boolean;
+    readonly opened: OpenedBudget;
+  }[] = [
+    ...chain.approved.map((s) => ({
+      key: s.head.id,
+      stage: stageName(t, s.step),
+      state: fill(e.approvedWhen, { when: formatDateTime(lang, s.head.approvedAt ?? s.head.updatedAt) }),
+      budget: s.budget,
+      current: s.head.id === chain.current?.head.id,
+      opened: { kind: "stored", id: s.head.id } as const,
+    })),
+    ...chain.drafts.map((d) => ({
+      key: d.head.id,
+      stage: stageName(t, d.step),
+      state: e.draft,
+      budget: drafts.get(d.head.id)?.working.budget ?? d.budget,
+      current: false,
+      opened: { kind: "stored", id: d.head.id } as const,
+    })),
+    ...unsaved.map((d) => ({
+      key: budgetDraftKey(d.opened),
+      stage: stageName(t, (chain.approved.find((s) => s.head.id === d.working.budget.basis.id)?.step ?? chain.approved.length - 1) + 1),
+      state: e.notSaved,
+      budget: d.working.budget,
+      current: false,
+      opened: d.opened,
+    })),
+  ];
+  let before: BudgetWorking["budget"] | null = null;
+  return (
+    <Panel aria-labelledby="budget-chain">
+      <PanelHead id="budget-chain" title={e.chain} description={e.chainNote} />
+      <div className="overflow-x-auto px-3 pb-2">
+        <table className="budget-chain w-full min-w-[620px] border-collapse text-[13.5px]">
+          <thead>
+            <tr>
+              <th className={HEAD}>{e.chainStage}</th>
+              <th className={HEAD}>{t.calculation.columns.state}</th>
+              <th className={cn(HEAD, "text-right")}>{b.columns.revenue}</th>
+              <th className={cn(HEAD, "text-right")}>{b.columns.cost}</th>
+              <th className={cn(HEAD, "text-right")}>{b.columns.ratio}</th>
+              <th className={cn(HEAD, "text-right")}>{e.change}</th>
+              <th className={HEAD} />
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r) => {
+              const f = budgetFigures(r.budget);
+              const was = before ? budgetFigures(before) : null;
+              const moved = was?.ratio.known && f.ratio.known ? f.ratio.value.minus(was.ratio.value) : null;
+              if (r.state !== e.draft && r.state !== e.notSaved) before = r.budget;
+              const here = (r.opened.kind === "stored" ? r.opened.id : null) === shown;
+              return (
+                <tr key={r.key} className={cn("border-border border-t", here && "bg-hover")} aria-current={here ? "true" : undefined}>
+                  <td className={cn(CELL, "pt-2.5 font-medium")}>
+                    {r.stage}
+                    {r.current ? (
+                      <>
+                        {" "}
+                        <span className="ml-1 font-normal text-good">· {e.current}</span>
+                      </>
+                    ) : null}
+                  </td>
+                  <td className={cn(CELL, "pt-2.5 text-ink-2")}>{r.state}</td>
+                  <td className={cn(CELL, "pt-2.5 text-right tabular-nums")}>{amount(lang, f.cost.plus(f.margin))}</td>
+                  <td className={cn(CELL, "pt-2.5 text-right tabular-nums")}>{amount(lang, f.cost)}</td>
+                  <td className={cn(CELL, "pt-2.5 text-right tabular-nums")}>{f.ratio.known ? percent(lang, f.ratio.value) : "–"}</td>
+                  <td className={cn(CELL, "pt-2.5 text-right tabular-nums")}>{moved ? points(lang, moved) : "–"}</td>
+                  <td className={cn(CELL, "pt-2.5 text-right")}>
+                    {here ? null : (
+                      <button type="button" className={LINK} onClick={() => open(r.opened)}>
+                        {e.open}
+                      </button>
+                    )}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </Panel>
+  );
+}
