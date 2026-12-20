@@ -341,6 +341,9 @@ function CostsPanel({
               </th>
               <th scope="col" className={cn(HEAD, NUM)}>
                 {t.finances.spent}
+                {/* Where it is from, as the list's columns say theirs: the sheet's own, which can lag e-conomic's (the QC
+                    of 2026-12-20: "I alt … over" here was read against Over budget med, from e-conomic). */}
+                <span className="th-source mt-px block font-normal text-[11px] text-ink-3">{t.source.budgetark}</span>
               </th>
               <th scope="col" className={cn(HEAD, NUM)}>
                 {t.finances.left}

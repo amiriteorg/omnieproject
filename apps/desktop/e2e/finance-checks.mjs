@@ -69,6 +69,15 @@ async function page(p) {
     said === "Brugt i alt: 1.610.450,50 kr. ifølge arket, 1.650.000,00 kr. ifølge e-conomic.",
     said,
   );
+  // The QC of 2026-12-20: the table's "I alt … over" (the sheet's) was read against Over budget med (e-conomic's). The
+  // table's Brugt says at its head where it is from, as the list's columns do.
+  const head = await pg
+    .locator("section.finance table.costs thead th")
+    .nth(3)
+    .innerText()
+    .then((s) => s.replace(/\s+/g, " ").trim())
+    .catch(() => "");
+  check("the cost table's Brugt says it is the Budgetark's", head === "Brugt Budgetark", head);
   await pg.close();
 }
 {

@@ -314,7 +314,7 @@ const EN = {
     bookedSays: "The bookings say {amount}: see Figures from e-conomic",
     invoicesSay: "The invoices say {amount}: see Figures from e-conomic",
     howForecast: "How the forecast is made",
-    paceUnder: "By cost: about {amount} not invoiced (spent {progress}, invoiced {invoiced}).",
+    paceUnder: "By cost: about {amount} done, not invoiced (spent {progress}, invoiced {invoiced}).",
     paceAhead: "By cost: about {amount} invoiced ahead (spent {progress}, invoiced {invoiced}).",
     paceEven: "By cost: invoicing keeps pace with the work (spent {progress}, invoiced {invoiced}).",
     paceHow:

@@ -590,7 +590,7 @@ const verdictOf = async (data, lang = "da") => {
   const under = await line("Strandvejen 12");
   check(
     "invoiced behind the work: by cost, named so, what the work is worth past what is invoiced, as an estimate, and not what may be invoiced",
-    under.said === "Efter omkostning: ca. 587.794 kr. ikke faktureret (brugt 97 %, faktureret 65 %)." &&
+    under.said === "Efter omkostning: ca. 587.794 kr. udført, ikke faktureret (brugt 97 %, faktureret 65 %)." &&
       (under.how ?? "").startsWith("Et skøn:") &&
       (under.how ?? "").includes("Det siger ikke, hvad der må faktureres"),
     JSON.stringify(under),
@@ -626,7 +626,7 @@ const verdictOf = async (data, lang = "da") => {
   );
   check("invoiced past the contract (changes not yet signed may be billed): nothing said", (await withInvoiced("2000000")) === null);
   const english = await line("Strandvejen 12", "en");
-  check("in English", english.said === "By cost: about DKK 587,794 not invoiced (spent 97%, invoiced 65%).", english.said);
+  check("in English", english.said === "By cost: about DKK 587,794 done, not invoiced (spent 97%, invoiced 65%).", english.said);
 }
 
 check("no page errors", errors.length === 0, errors.join(" | "));
