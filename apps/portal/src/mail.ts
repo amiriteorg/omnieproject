@@ -50,6 +50,7 @@ const ROLE_NAMES: Record<Role, { da: string; en: string }> = {
   sales: { da: "salg", en: "sales" },
   auditor: { da: "revisor", en: "auditor" },
   "integration-admin": { da: "integrationsadministrator", en: "integration administrator" },
+  fitter: { da: "montør", en: "fitter" },
 };
 
 const SIGNATURE = "Omnie Project\n";

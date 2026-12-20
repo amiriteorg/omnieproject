@@ -22,6 +22,8 @@ export interface RecordHead {
   readonly kind: string;
   readonly id: string;
   readonly project: string | null;
+  /** The person the record is about (a portal user ID), or null: a person's timesheet is theirs (module 7). */
+  readonly subject: string | null;
   readonly title: string;
   readonly version: number;
   readonly state: RecordState;
@@ -76,7 +78,8 @@ export interface AuditEvent {
 /** What the Worker may ask of an organization's store: the Durable Object's RPC methods (store/object.ts), and in the tests the
  * store itself. */
 export interface OrgRecords {
-  list(kind: string, project?: string | null): Promise<RecordHead[]>;
+  /** A kind's records, newest first: a project's where `project` is given, a person's where `subject` is. */
+  list(kind: string, project?: string | null, subject?: string): Promise<RecordHead[]>;
   get(kind: string, id: string, version?: number): Promise<StoredRecord | null>;
   history(kind: string, id: string): Promise<VersionInfo[] | null>;
   create(input: CreateInput): Promise<Written>;
@@ -88,6 +91,8 @@ export interface OrgRecords {
 export interface CreateInput {
   readonly kind: string;
   readonly project: string | null;
+  /** The person the record is about, kept as it is made and never changed (OMN08); a save names none. */
+  readonly subject?: string | null;
   readonly title: string;
   readonly body: Record<string, unknown>;
   readonly note: string | null;
@@ -95,7 +100,7 @@ export interface CreateInput {
   readonly at: string;
 }
 
-export interface SaveInput extends Omit<CreateInput, "kind"> {
+export interface SaveInput extends Omit<CreateInput, "kind" | "subject"> {
   readonly kind: string;
   readonly id: string;
   /** The version the change was made from: the head, or the save is refused as a conflict. */
@@ -116,7 +121,7 @@ export interface ApproveInput {
 
 type Row = Record<string, SqlValue>;
 
-const HEAD = `SELECT kind, id, project, title, version, state, created_at, created_by, updated_at, updated_by, approved_at, approved_by,
+const HEAD = `SELECT kind, id, project, subject, title, version, state, created_at, created_by, updated_at, updated_by, approved_at, approved_by,
   approved_role, approved_note FROM record`;
 
 function head(row: Row): RecordHead {
@@ -124,6 +129,7 @@ function head(row: Row): RecordHead {
     kind: String(row.kind),
     id: String(row.id),
     project: row.project === null ? null : String(row.project),
+    subject: row.subject === null || row.subject === undefined ? null : String(row.subject),
     title: String(row.title),
     version: Number(row.version),
     state: row.state === "approved" ? "approved" : "draft",
@@ -173,12 +179,18 @@ export class RecordStore implements OrgRecords {
     });
   }
 
-  async list(kind: string, project?: string | null): Promise<RecordHead[]> {
-    const rows =
-      project === undefined
-        ? this.#sql.all(`${HEAD} WHERE kind = ? ORDER BY updated_at DESC, id LIMIT 500`, kind)
-        : this.#sql.all(`${HEAD} WHERE kind = ? AND project IS ? ORDER BY updated_at DESC, id LIMIT 500`, kind, project);
-    return rows.map(head);
+  async list(kind: string, project?: string | null, subject?: string): Promise<RecordHead[]> {
+    const where = ["kind = ?"];
+    const bindings: SqlValue[] = [kind];
+    if (project !== undefined) {
+      where.push("project IS ?");
+      bindings.push(project);
+    }
+    if (subject !== undefined) {
+      where.push("subject = ?");
+      bindings.push(subject);
+    }
+    return this.#sql.all(`${HEAD} WHERE ${where.join(" AND ")} ORDER BY updated_at DESC, id LIMIT 500`, ...bindings).map(head);
   }
 
   #head(kind: string, id: string): RecordHead | null {
@@ -213,11 +225,12 @@ export class RecordStore implements OrgRecords {
     return this.#sql.transaction(() => {
       const { kind, project, title, actor, at, note } = input;
       this.#sql.all(
-        `INSERT INTO record (kind, id, project, title, version, state, created_at, created_by, updated_at, updated_by)
-         VALUES (?, ?, ?, ?, 1, 'draft', ?, ?, ?, ?)`,
+        `INSERT INTO record (kind, id, project, subject, title, version, state, created_at, created_by, updated_at, updated_by)
+         VALUES (?, ?, ?, ?, ?, 1, 'draft', ?, ?, ?, ?)`,
         kind,
         id,
         project,
+        input.subject ?? null,
         title,
         at,
         actor.id,

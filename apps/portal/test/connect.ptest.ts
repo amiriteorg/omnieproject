@@ -237,6 +237,28 @@ describe("the allowlist", () => {
     expect(world.connectCalls).toHaveLength(1);
   });
 
+  it("refuses a fitter every route, reads included: no figure from the accounting system is theirs (module 7)", async () => {
+    const { alpha } = await setup();
+    const fitter = await world.join(alpha.admin, alpha.orgId, "ada@alpha.test", "fitter");
+    const q = "?from=2026-01-01&to=2026-12-31";
+    for (const path of [
+      "/connect/v1/connections",
+      "/connect/v1/connections/conn-a/projects",
+      `/connect/v1/connections/conn-a/projects/proj-a/cost-totals${q}`,
+      `/connect/v1/connections/conn-a/projects/proj-a/invoiced${q}`,
+      `/connect/v1/connections/conn-a/projects/proj-a/invoices${q}`,
+      `/connect/v1/connections/conn-a/projects/proj-a/entries${q}`,
+      "/connect/v1/connect-sessions/sess-1",
+    ]) {
+      expect((await fitter.client.get(path)).status, path).toBe(403);
+    }
+    expect((await fitter.client.post("/connect/v1/connect-sessions", {})).status).toBe(403);
+    expect(world.connectCalls).toHaveLength(0);
+    // The same organization's finance reads them.
+    const finance = await world.join(alpha.admin, alpha.orgId, "f@alpha.test", "finance");
+    expect((await finance.client.get("/connect/v1/connections")).status).toBe(200);
+  });
+
   it("refuses an admin route from another site, and a write without the portal's Origin", async () => {
     const { alpha } = await setup();
     expect((await alpha.admin.client.get("/connect/v1/connect-sessions/sess-1", { "sec-fetch-site": "cross-site" })).status).toBe(403);

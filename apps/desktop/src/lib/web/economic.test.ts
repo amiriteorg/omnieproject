@@ -107,8 +107,17 @@ describe("portalState", () => {
 
   it("is the session's organization and person where the portal answers for a signed-in person", async () => {
     const p = portal({ "/api/session": () => json({ organization: { id: ORG, name: "Alfa" }, user: { id: "u" } }) });
-    expect(await portalState(deps(p.fetch, glue({}).call))).toEqual({ kind: "session", orgId: ORG, orgName: "Alfa", userId: "u" });
+    expect(await portalState(deps(p.fetch, glue({}).call))).toEqual({
+      kind: "session",
+      orgId: ORG,
+      orgName: "Alfa",
+      userId: "u",
+      role: null,
+    });
     expect(p.asked[0]?.init).toMatchObject({ credentials: "same-origin", cache: "no-store", redirect: "manual" });
+    // With the person's role, where the portal says it (module 7: a fitter reaches no e-conomic).
+    const q = portal({ "/api/session": () => json({ organization: { id: ORG, name: "Alfa" }, user: { id: "u" }, role: "fitter" }) });
+    expect(await portalState(deps(q.fetch, glue({}).call))).toMatchObject({ kind: "session", role: "fitter" });
   });
 
   it("is signed-out where the portal answers 401", async () => {

@@ -1,0 +1,1299 @@
+import { type DesktopUi, fill, type Lang, LOCALES, TIME_ZONE } from "@omnie/localization";
+import { type ReactNode, type RefObject, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { FIELD, FIELD_LABEL, LINK, PAGE_BODY, PageHead } from "../components/page.tsx";
+import { Panel, PanelHead, PanelLoading, QuietButton, useLate } from "../components/panel.tsx";
+import { Mark } from "../components/shell/mark.tsx";
+import type { Theme } from "../components/shell/sidebar.tsx";
+import { Button } from "../components/ui/button.tsx";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "../components/ui/dropdown-menu.tsx";
+import { Icon } from "../icons.tsx";
+import {
+  addDays,
+  addMonths,
+  byProject,
+  changedDays,
+  copenhagenDay,
+  copied,
+  DAY_QUARTERS,
+  dayOf,
+  dayQuarters,
+  emptySheet,
+  type Flaw,
+  flaws,
+  hoursOf,
+  type Line,
+  lastFilled,
+  merged,
+  monthDays,
+  onDay,
+  parseHours,
+  quarters,
+  type Sheet,
+  sheetFrom,
+  sheetQuarters,
+  usualDay,
+  weekday,
+  weekNumber,
+  weekOf,
+  withDay,
+  withHours,
+  withNote,
+} from "../lib/my-hours.ts";
+import { MAC } from "../lib/platform.ts";
+import { type Names, type RecordHead, type Records, type RecordsFailure, recordsHere, type Work } from "../lib/records.ts";
+import { cn } from "../lib/utils.ts";
+
+// Mine timer (module 7): a fitter's page, and all of Omnie they are shown, laid out for a phone first. Today is open on
+// arrival; each project they are on that day has its hours, a quarter of an hour at a press or typed as 7,5 or 7:30; the
+// day before's lines are one press away. The week's days are a strip of bars to move between, the month a chart by
+// project. What Omnie finds (hours on a project they aren't on that day, a day over 12 hours) is said with what fixes it.
+// Nothing is saved until Gem, and every change can be undone until then; a month someone approved is frozen. The portal
+// decides again on every request (module 7a): a fitter reaches their own timesheets and the projects they are on.
+// The office opens a person's month here too, from Timer (module 7c): the same page, with the person's projects from the
+// crews, a way back, and a reason asked for each save, which the version keeps with who saved it.
+
+/** A person's projects take the first three colours by their place in the person's list, the rest one grey. */
+const SWATCH = ["bg-project-1", "bg-project-2", "bg-project-3"] as const;
+const OTHER = "bg-fill";
+
+interface Kept {
+  readonly head: RecordHead;
+  readonly sheet: Sheet;
+}
+
+type Loaded =
+  | { readonly state: "loading" }
+  | { readonly state: "failed"; readonly failure: RecordsFailure }
+  | { readonly state: "ready"; readonly work: readonly Work[]; readonly kept: ReadonlyMap<string, Kept>; readonly names: Names };
+
+/** A month's changes not yet saved: the sheet as the person left it, and the days that differ from the saved one. */
+interface Edit {
+  readonly sheet: Sheet;
+  readonly touched: readonly string[];
+}
+
+type Status =
+  | { readonly kind: "saving" }
+  | { readonly kind: "saved"; readonly at: Date }
+  | { readonly kind: "note"; readonly text: string }
+  | { readonly kind: "error"; readonly text: string };
+
+/** Hours in the language's way, "7,5 t" / "7.5 h". */
+const hoursText = (t: DesktopUi, lang: Lang, q: number) => fill(t.hours.unit, { hours: number(lang, q) });
+const number = (lang: Lang, q: number) => (lang === "da" ? hoursOf(q).replace(".", ",") : hoursOf(q));
+
+const at = (date: string) => new Date(`${date}T00:00:00Z`);
+const longDay = (lang: Lang, date: string) =>
+  new Intl.DateTimeFormat(LOCALES[lang], { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" }).format(at(date));
+const shortDay = (lang: Lang, date: string) =>
+  new Intl.DateTimeFormat(LOCALES[lang], { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" }).format(at(date));
+const weekdayShort = (lang: Lang, date: string) =>
+  new Intl.DateTimeFormat(LOCALES[lang], { weekday: "short", timeZone: "UTC" }).format(at(date)).replace(/\.$/, "");
+const monthName = (lang: Lang, month: string) =>
+  new Intl.DateTimeFormat(LOCALES[lang], { month: "long", year: "numeric", timeZone: "UTC" }).format(at(`${month}-01`));
+const clock = (lang: Lang, when: Date) =>
+  new Intl.DateTimeFormat(LOCALES[lang], { hour: "2-digit", minute: "2-digit", timeZone: TIME_ZONE }).format(when);
+const dayMonth = (lang: Lang, date: string) =>
+  new Intl.DateTimeFormat(LOCALES[lang], { day: "numeric", month: "long", timeZone: "UTC" }).format(at(date));
+/** The hours' unit alone: "t" / "h". */
+const unit = (t: DesktopUi) => fill(t.hours.unit, { hours: "" }).trim();
+const capital = (text: string) => text.charAt(0).toLocaleUpperCase() + text.slice(1);
+
+/** What a failure says, in the timesheet's words where it has its own (as failureText in calculation-editor.tsx does,
+ * which this page doesn't load). */
+function said(t: DesktopUi, failure: RecordsFailure): string {
+  if (failure.code === "bad-basis") {
+    const rule = failure.problem as keyof DesktopUi["timesheets"]["rules"];
+    return t.timesheets.rules[rule] ?? t.calculation.failure.unexpected;
+  }
+  if (failure.code === "bad-record") {
+    return fill(t.timesheets.failure["bad-record"], { fields: failure.problems.map((p) => p.path).join(", ") });
+  }
+  if (failure.code === "not-found") return t.timesheets.failure["not-found"];
+  return t.calculation.failure[failure.code];
+}
+
+/** Reads the person's projects (or takes them, where the office opened the month: `given`, from the crews) and their
+ * timesheets, each month's whole. A timesheet that can't be had fails it all, so a month is never shown empty that isn't. */
+async function readMine(records: Records, person: string, given?: readonly Work[]): Promise<Loaded> {
+  const [mine, list] = await Promise.all([given ? null : records.myWork(), records.list("timesheet", undefined, person)]);
+  if (mine && !mine.ok) return { state: "failed", failure: mine.failure };
+  if (!list.ok) return { state: "failed", failure: list.failure };
+  const work = given ?? (mine?.ok ? mine.value : []);
+  const heads = list.value.records.filter((h) => h.subject === person);
+  const got = await Promise.all(heads.map((h) => records.get("timesheet", h.id)));
+  const kept = new Map<string, Kept>();
+  for (const g of got) {
+    if (!g.ok) return { state: "failed", failure: g.failure };
+    const sheet = sheetFrom(g.value.body);
+    if (sheet && !kept.has(sheet.month)) kept.set(sheet.month, { head: g.value.head, sheet });
+  }
+  return { state: "ready", work, kept, names: list.value.names };
+}
+
+export function MyHoursView({
+  t,
+  lang,
+  orgId,
+  waiting,
+  person,
+  office,
+}: {
+  t: DesktopUi;
+  lang: Lang;
+  orgId: string | null;
+  /** The portal hasn't said who is signed in yet. */
+  waiting: boolean;
+  /** The signed-in fitter: their portal ID and name; or, from Timer, the person whose month the office opened. */
+  person: { readonly id: string; readonly name: string };
+  /** From Timer (module 7c): the person's projects from the crews, the day to open on, whether the office may only look
+   * (`locked`), and the way back. */
+  office?: { readonly work: readonly Work[]; readonly date: string; readonly locked: boolean; readonly back: () => void } | undefined;
+}) {
+  const m = t.myHours;
+  const w = t.teamHours;
+  const [records, setRecords] = useState<Records | null | undefined>(undefined);
+  useEffect(() => {
+    if (waiting) return;
+    let alive = true;
+    void recordsHere(orgId).then((got) => {
+      if (alive) setRecords(got);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [orgId, waiting]);
+  const [loaded, setLoaded] = useState<Loaded>({ state: "loading" });
+  // The office's crews are taken as the month is opened: a new array on each of Timer's renders isn't a new read.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: office.work, as said.
+  const read = useCallback(async (): Promise<Loaded | null> => {
+    if (!records) return null;
+    const got = await readMine(records, person.id, office?.work);
+    setLoaded(got);
+    return got;
+  }, [records, person.id]);
+  useEffect(() => {
+    void read();
+  }, [read]);
+
+  // Today in Copenhagen, as the portal has it; read again when the page is shown again, so a phone left open overnight
+  // opens on the new day.
+  const [today, setToday] = useState(() => copenhagenDay(new Date()));
+  useEffect(() => {
+    const seen = () => {
+      if (document.visibilityState === "visible") setToday(copenhagenDay(new Date()));
+    };
+    document.addEventListener("visibilitychange", seen);
+    return () => document.removeEventListener("visibilitychange", seen);
+  }, []);
+  const [month, setMonth] = useState(() => (office?.date ?? today).slice(0, 7));
+  const [date, setDate] = useState(() => office?.date ?? today);
+  // Why the office corrects the hours: asked for before each save, kept on the version.
+  const [reason, setReason] = useState("");
+  const reasonField = useRef<HTMLInputElement>(null);
+  const [edits, setEdits] = useState<Readonly<Record<string, Edit>>>({});
+  const [undos, setUndos] = useState<readonly { readonly month: string; readonly date: string; readonly edit: Edit | undefined }[]>([]);
+  const [status, setStatus] = useState<Status | null>(null);
+  useEffect(() => {
+    if (status?.kind !== "saved") return;
+    const timer = setTimeout(() => setStatus(null), 4000);
+    return () => clearTimeout(timer);
+  }, [status]);
+
+  const ready = loaded.state === "ready" ? loaded : null;
+  const work = ready?.work ?? [];
+  const stored = ready?.kept.get(month) ?? null;
+  const sheetOf = (mo: string) => edits[mo]?.sheet ?? ready?.kept.get(mo)?.sheet ?? null;
+  const sheet = sheetOf(month);
+  const before = sheetOf(addMonths(month, -1));
+  const approved = stored?.head.state === "approved";
+  // Frozen: approved, or the office may only look.
+  const frozen = approved || (office?.locked ?? false);
+  const unsaved = Object.values(edits).reduce((n, e) => n + e.touched.length, 0);
+  const saving = status?.kind === "saving";
+
+  // The earliest month there is something for: the first day on a project, or a timesheet kept.
+  const firstMonth = useMemo(() => {
+    const months = [today.slice(0, 7), ...work.map((w) => w.from.slice(0, 7)), ...(ready ? [...ready.kept.keys()] : [])];
+    return months.sort()[0] ?? today.slice(0, 7);
+  }, [today, work, ready]);
+
+  // Leaving with hours not saved asks first, as the browser does.
+  useEffect(() => {
+    if (unsaved === 0) return;
+    const stay = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = "";
+    };
+    window.addEventListener("beforeunload", stay);
+    return () => window.removeEventListener("beforeunload", stay);
+  }, [unsaved]);
+
+  const pick = (next: string) => {
+    if (next > today || next.slice(0, 7) < firstMonth) return;
+    setMonth(next.slice(0, 7));
+    setDate(next);
+  };
+  const toMonth = (next: string) => {
+    if (next > today.slice(0, 7) || next < firstMonth) return;
+    setMonth(next);
+    setDate(next === today.slice(0, 7) ? today : (monthDays(next).at(-1) ?? today));
+  };
+
+  /** The month changed to `next` (on the day shown): one step back for Fortryd, and the days that now differ. */
+  const change = (next: Sheet) => {
+    if (frozen) return;
+    setUndos((u) => [...u.slice(-49), { month, date, edit: edits[month] }]);
+    const touched = changedDays(stored?.sheet ?? null, next);
+    setEdits(({ [month]: _, ...rest }) => (touched.length > 0 ? { ...rest, [month]: { sheet: next, touched } } : rest));
+    if (status?.kind !== "saving") setStatus(null);
+  };
+  const base = () => sheet ?? emptySheet(person.id, person.name || person.id, month);
+  const undo = () => {
+    const last = undos.at(-1);
+    if (!last || saving) return;
+    setUndos((u) => u.slice(0, -1));
+    setEdits(({ [last.month]: _, ...rest }) => (last.edit ? { ...rest, [last.month]: last.edit } : rest));
+    setMonth(last.month);
+    setDate(last.date);
+    setStatus(null);
+  };
+
+  const save = async () => {
+    const edit = edits[month];
+    if (!records || !edit || saving) return;
+    if (office && reason.trim() === "") {
+      setStatus({ kind: "error", text: w.reasonNeeded });
+      reasonField.current?.focus();
+      return;
+    }
+    setStatus({ kind: "saving" });
+    const name = edit.sheet.name || person.name || person.id;
+    const draft = { title: fill(m.recordTitle, { name, month }), project: null, body: edit.sheet, note: office ? reason.trim() : null };
+    const result = stored
+      ? await records.save("timesheet", stored.head.id, stored.head.version, draft)
+      : await records.create("timesheet", draft);
+    const drop = () => {
+      setEdits(({ [month]: _, ...rest }) => rest);
+      setUndos((u) => u.filter((x) => x.month !== month));
+    };
+    if (result.ok) {
+      const head = result.value.record;
+      setLoaded((now) => (now.state === "ready" ? { ...now, kept: new Map(now.kept).set(month, { head, sheet: edit.sheet }) } : now));
+      drop();
+      setReason("");
+      setStatus({ kind: "saved", at: new Date() });
+      return;
+    }
+    const failure = result.failure;
+    // Someone saved the month meanwhile (the office, or this person in another tab): their changes and these together,
+    // for the person to look over and save again. Approved meanwhile, nothing more can be saved.
+    if (
+      failure.code === "conflict" ||
+      failure.code === "approved" ||
+      (failure.code === "bad-basis" && failure.problem === "timesheet-exists")
+    ) {
+      const again = await read();
+      const newest = again?.state === "ready" ? again.kept.get(month) : undefined;
+      if (newest && newest.head.state !== "approved") {
+        const next = merged(newest.sheet, edit.sheet, new Set(edit.touched));
+        const touched = changedDays(newest.sheet, next);
+        setEdits(({ [month]: _, ...rest }) => (touched.length > 0 ? { ...rest, [month]: { sheet: next, touched } } : rest));
+        setStatus({ kind: "note", text: m.merged });
+        return;
+      }
+      if (newest) {
+        drop();
+        setStatus({ kind: "note", text: m.approvedMeanwhile });
+        return;
+      }
+    }
+    setStatus({ kind: "error", text: failure.code === "network" ? m.offline : said(t, failure) });
+  };
+
+  // ⌘S saves (Ctrl+S elsewhere), anywhere on the page; ⌘Z undoes outside a field; ← and → move a day.
+  const keys = useRef({ save, undo, pick, date });
+  keys.current = { save, undo, pick, date };
+  useEffect(() => {
+    const press = (e: KeyboardEvent) => {
+      const command = MAC ? e.metaKey : e.ctrlKey;
+      const field = e.target instanceof HTMLElement && e.target.closest("input, textarea, select, [contenteditable], [role=menu]");
+      if (command && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "s") {
+        e.preventDefault();
+        void keys.current.save();
+      } else if (command && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "z" && !field) {
+        e.preventDefault();
+        keys.current.undo();
+      } else if (!field && !command && !e.altKey && !e.shiftKey && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {
+        e.preventDefault();
+        keys.current.pick(addDays(keys.current.date, e.key === "ArrowLeft" ? -1 : 1));
+      }
+    };
+    window.addEventListener("keydown", press);
+    return () => window.removeEventListener("keydown", press);
+  }, []);
+
+  const late = useLate(400);
+  const colour = (project: string) => {
+    const i = work.findIndex((w) => w.project === project);
+    return i >= 0 && i < SWATCH.length ? (SWATCH[i] as string) : OTHER;
+  };
+  const nameOf = (project: string) => work.find((w) => w.project === project)?.projectName ?? "";
+  const found = ready ? flaws(sheet, work, today) : [];
+
+  return (
+    <div className={cn(PAGE_BODY, "my-hours mx-auto grid w-full max-w-[640px] gap-4")}>
+      {office ? (
+        <QuietButton className="justify-self-start" onClick={office.back}>
+          <Icon name="back" />
+          {w.back}
+        </QuietButton>
+      ) : null}
+      <PageHead
+        className="mb-1"
+        title={office ? person.name : m.title}
+        summary={office ? capital(monthName(lang, month)) : [person.name, capital(monthName(lang, month))].filter(Boolean).join(" · ")}
+      />
+      {office && !frozen ? (
+        <p className="banner note m-0" role="note">
+          {fill(w.correcting, { name: person.name })}
+        </p>
+      ) : null}
+      {loaded.state === "loading" || records === undefined ? (
+        late ? (
+          <PanelLoading reading={m.reading} lines={3} />
+        ) : null
+      ) : loaded.state === "failed" ? (
+        <p className="banner critical m-0" role="alert">
+          {said(t, loaded.failure)}{" "}
+          <button type="button" className={LINK} onClick={() => void read()}>
+            {t.app.tryAgain}
+          </button>
+        </p>
+      ) : null}
+      {ready ? (
+        <>
+          {work.length === 0 && ready.kept.size === 0 ? (
+            <p className="banner note m-0" role="note">
+              {m.noWork}
+            </p>
+          ) : null}
+          <WeekStrip t={t} lang={lang} date={date} today={today} first={firstMonth} sheets={sheetOf} colour={colour} pick={pick} />
+          <DayCard
+            t={t}
+            lang={lang}
+            date={date}
+            today={today}
+            work={work}
+            sheet={sheet}
+            before={before}
+            approved={frozen}
+            approval={stored?.head ?? null}
+            names={ready.names}
+            colour={colour}
+            nameOf={nameOf}
+            pick={pick}
+            first={firstMonth}
+            change={(next) => change(next)}
+            base={base}
+            office={office !== undefined}
+          />
+          {found.length > 0 ? <Flaws t={t} lang={lang} found={found} locked={frozen} sheet={base()} change={change} show={pick} /> : null}
+          <MonthCard
+            t={t}
+            lang={lang}
+            month={month}
+            date={date}
+            today={today}
+            first={firstMonth}
+            sheet={sheet}
+            colour={colour}
+            nameOf={nameOf}
+            pick={pick}
+            toMonth={toMonth}
+          />
+          <p className="m-0 hidden text-center text-[12px] text-ink-3 md:block">{fill(m.keys, { save: MAC ? "⌘S" : "Ctrl+S" })}</p>
+          <SaveBar
+            t={t}
+            lang={lang}
+            unsaved={unsaved}
+            status={status}
+            canUndo={undos.length > 0}
+            undo={undo}
+            save={() => void save()}
+            reason={office ? { value: reason, set: setReason, field: reasonField } : undefined}
+          />
+        </>
+      ) : null}
+    </div>
+  );
+}
+
+/** The week of the day shown, Monday to Sunday: a column for each day with its hours as a bar by project and in words.
+ * A press shows that day; a day still to come can't be chosen. */
+function WeekStrip({
+  t,
+  lang,
+  date,
+  today,
+  first,
+  sheets,
+  colour,
+  pick,
+}: {
+  t: DesktopUi;
+  lang: Lang;
+  date: string;
+  today: string;
+  first: string;
+  sheets: (month: string) => Sheet | null;
+  colour: (project: string) => string;
+  pick: (date: string) => void;
+}) {
+  const m = t.myHours;
+  const id = useId();
+  const week = weekOf(date);
+  const monday = week[0] ?? date;
+  const days = week.map((d) => ({ date: d, day: dayOf(sheets(d.slice(0, 7)), d) }));
+  const total = days.reduce((a, d) => a + dayQuarters(d.day), 0);
+  // The tallest bar is a 12-hour day, or the week's longest where one is longer.
+  const top = Math.max(48, ...days.map((d) => dayQuarters(d.day)));
+  return (
+    <Panel aria-labelledby={id} className="week px-2.5 pt-3 pb-3">
+      <div className="flex items-center justify-between gap-2 px-1">
+        <QuietButton
+          size="icon-sm"
+          aria-label={m.previousWeek}
+          disabled={addDays(monday, -1).slice(0, 7) < first}
+          onClick={() => pick(addDays(monday, -7) < first ? addDays(monday, -1) : addDays(monday, -7))}
+        >
+          <Icon name="back" />
+        </QuietButton>
+        <h2 id={id} className="m-0 text-center font-semibold text-[15px] tabular-nums">
+          {fill(m.week, { week: weekNumber(monday) })}
+          <span className="font-normal text-ink-3 tabular-nums"> · {hoursText(t, lang, total)}</span>
+        </h2>
+        <QuietButton
+          size="icon-sm"
+          aria-label={m.nextWeek}
+          disabled={addDays(monday, 7) > today}
+          onClick={() => pick(addDays(date, 7) > today ? addDays(monday, 7) : addDays(date, 7))}
+        >
+          <Icon name="forward" />
+        </QuietButton>
+      </div>
+      <ol className="m-0 mt-2.5 grid list-none grid-cols-7 gap-1 p-0">
+        {days.map(({ date: d, day }) => {
+          const q = dayQuarters(day);
+          const ahead = d > today;
+          const weekend = weekday(d) > 4;
+          return (
+            <li key={d} className="min-w-0">
+              <button
+                type="button"
+                aria-pressed={d === date}
+                aria-current={d === today ? "date" : undefined}
+                disabled={ahead || d.slice(0, 7) < first}
+                onClick={() => pick(d)}
+                className={cn(
+                  "day grid w-full min-w-0 cursor-pointer justify-items-center gap-1 rounded-[10px] border border-transparent px-0.5 pt-1.5 pb-1.5 text-ink-2",
+                  "hover:bg-hover disabled:cursor-default disabled:opacity-45 disabled:hover:bg-transparent",
+                  "aria-pressed:border-[color-mix(in_srgb,var(--accent)_55%,transparent)] aria-pressed:bg-[color-mix(in_srgb,var(--surface)_86%,var(--accent))] aria-pressed:text-ink",
+                  "focus-visible:outline-hidden focus-visible:ring-[3px] focus-visible:ring-ring/50",
+                  "forced-colors:aria-pressed:outline-2 forced-colors:aria-pressed:outline-[CanvasText] forced-colors:aria-pressed:outline-solid",
+                  weekend && "text-ink-3",
+                )}
+              >
+                {/* Named by what it shows, the month and the unit said too: "tirs 15. december 7,5 t". */}
+                <span className="text-[11px] uppercase tracking-[0.04em]">{weekdayShort(lang, d)} </span>
+                <span className={cn("font-semibold text-[16px] tabular-nums leading-none", d === today && "text-ring")}>
+                  <span aria-hidden="true">{Number(d.slice(8))}</span>
+                  <span className="sr-only">{dayMonth(lang, d)} </span>
+                </span>
+                <span
+                  className="relative flex h-[34px] w-[10px] flex-col-reverse gap-[2px] overflow-hidden rounded-[3px] bg-track"
+                  aria-hidden="true"
+                >
+                  {(day?.lines ?? []).map((l) => (
+                    <span
+                      key={l.project}
+                      className={cn("w-full shrink-0 first:rounded-b-[3px] last:rounded-t-[3px]", colour(l.project))}
+                      style={{ height: `${(quarters(l.hours) / top) * 100}%` }}
+                    />
+                  ))}
+                </span>
+                {q > 0 ? (
+                  <span className="text-[11.5px] tabular-nums">
+                    {number(lang, q)}
+                    <span className="sr-only"> {unit(t)}</span>
+                  </span>
+                ) : (
+                  <span className="text-[11.5px]">
+                    <span aria-hidden="true">–</span>
+                    <span className="sr-only">{m.none}</span>
+                  </span>
+                )}
+              </button>
+            </li>
+          );
+        })}
+      </ol>
+    </Panel>
+  );
+}
+
+/** The day shown: each project the person is on, with its hours and a note; the last day's lines offered in one press;
+ * what isn't kept said with why. */
+function DayCard({
+  t,
+  lang,
+  date,
+  today,
+  first,
+  work,
+  sheet,
+  before,
+  approved,
+  approval,
+  names,
+  colour,
+  nameOf,
+  pick,
+  change,
+  base,
+  office = false,
+}: {
+  t: DesktopUi;
+  lang: Lang;
+  date: string;
+  today: string;
+  first: string;
+  /** Opened by the office (Timer): what an approval says is said to the office. */
+  office?: boolean;
+  work: readonly Work[];
+  sheet: Sheet | null;
+  before: Sheet | null;
+  approved: boolean;
+  approval: RecordHead | null;
+  names: Names;
+  colour: (project: string) => string;
+  nameOf: (project: string) => string;
+  pick: (date: string) => void;
+  change: (next: Sheet) => void;
+  base: () => Sheet;
+}) {
+  const m = t.myHours;
+  const id = useId();
+  const hintId = useId();
+  const day = dayOf(sheet, date);
+  const lines = day?.lines ?? [];
+  const total = dayQuarters(day);
+  const on = onDay(work, date);
+  // The person's projects that day, then any line on one they aren't on (kept by someone, or before the crew changed).
+  const rows: { project: string; line: Line | undefined; on: boolean }[] = [
+    ...on.map((w) => ({ project: w.project, line: lines.find((l) => l.project === w.project), on: true })),
+    ...lines.filter((l) => !on.some((w) => w.project === l.project)).map((l) => ({ project: l.project, line: l, on: false })),
+  ];
+  const ahead = date > today;
+  const locked = approved || ahead;
+  const last = !locked && lines.length === 0 ? lastFilled(date, [sheet, before]) : null;
+  const offered = last ? copied(last, date, work) : [];
+  const usual = usualDay([sheet, before]);
+  const yesterday = addDays(today, -1);
+  const when = date === today ? m.today : date === yesterday ? m.yesterday : null;
+  const approver = approval?.approvedBy ? names[approval.approvedBy] : undefined;
+  return (
+    <Panel aria-labelledby={id} className="day-card">
+      <header className="flex items-start justify-between gap-3 px-5 pt-4">
+        <div className="grid min-w-0 gap-0.5">
+          <h2 id={id} className="m-0 font-semibold text-[18px] tracking-[-0.01em]">
+            {capital(longDay(lang, date))}
+          </h2>
+          <p className="m-0 text-[13px] text-ink-3 tabular-nums">
+            {when ? <span className="font-medium text-ring">{when} · </span> : null}
+            {fill(m.dayTotal, { hours: hoursText(t, lang, total) })}
+          </p>
+        </div>
+        <div className="flex shrink-0 gap-1.5">
+          <QuietButton
+            size="icon"
+            aria-label={m.previousDay}
+            disabled={addDays(date, -1).slice(0, 7) < first}
+            onClick={() => pick(addDays(date, -1))}
+          >
+            <Icon name="back" />
+          </QuietButton>
+          <QuietButton size="icon" aria-label={m.nextDay} disabled={addDays(date, 1) > today} onClick={() => pick(addDays(date, 1))}>
+            <Icon name="forward" />
+          </QuietButton>
+        </div>
+      </header>
+      {approved && approval?.approvedAt ? (
+        <p className="m-0 mx-5 mt-3 flex items-start gap-2 rounded-lg bg-good-soft px-3 py-2 text-[13px] text-ink-2" role="note">
+          <Icon name="check" className="mt-[2px] text-good" />
+          {fill(
+            office
+              ? approver
+                ? t.teamHours.approvedOffice
+                : t.teamHours.approvedOfficeSomeone
+              : approver
+                ? m.approved
+                : m.approvedSomeone,
+            // The day and the month, without a weekday's abbreviation, whose full stop would meet the sentence's.
+            { who: approver ?? "", date: dayMonth(lang, copenhagenDay(new Date(approval.approvedAt))) },
+          )}
+        </p>
+      ) : null}
+      {ahead ? <p className="m-0 px-5 pt-3 pb-4 text-[13.5px] text-ink-3">{m.future}</p> : null}
+      {!ahead && rows.length === 0 ? <p className="m-0 px-5 pt-3 pb-4 text-[13.5px] text-ink-3">{m.noWorkDay}</p> : null}
+      {offered.length > 0 && last ? (
+        <div className="px-5 pt-3">
+          <button
+            type="button"
+            className="same flex w-full cursor-pointer items-center gap-3 rounded-[12px] border border-[color-mix(in_srgb,var(--accent)_45%,transparent)] border-dashed bg-[color-mix(in_srgb,var(--surface)_92%,var(--accent))] px-3.5 py-2.5 text-left hover:bg-[color-mix(in_srgb,var(--surface)_86%,var(--accent))] focus-visible:outline-hidden focus-visible:ring-[3px] focus-visible:ring-ring/50"
+            onClick={() => change(withDay(base(), date, offered))}
+          >
+            <Icon name="copy" className="text-ring" />
+            <span className="grid min-w-0 gap-0.5">
+              <span className="font-semibold text-[14px] text-ink">
+                {last.date === addDays(date, -1) && date === today ? m.sameYesterday : fill(m.same, { day: shortDay(lang, last.date) })}
+              </span>
+              <span className="text-[12.5px] text-ink-3 tabular-nums">
+                {offered.map((l) => `${l.project} ${hoursText(t, lang, quarters(l.hours))}`).join(" · ")}
+                {" — "}
+                {m.sameHint}
+              </span>
+            </span>
+          </button>
+        </div>
+      ) : null}
+      {!ahead && rows.length > 0 ? (
+        <ul className="m-0 list-none p-0 pt-1 pb-2">
+          {rows.map((row) => (
+            <HoursRow
+              key={row.project}
+              t={t}
+              lang={lang}
+              project={row.project}
+              name={nameOf(row.project)}
+              colour={colour(row.project)}
+              line={row.line}
+              room={DAY_QUARTERS - (total - (row.line ? quarters(row.line.hours) : 0))}
+              usual={Math.max(1, Math.min(usual - total, DAY_QUARTERS - total))}
+              locked={approved}
+              notOn={!row.on}
+              hintId={hintId}
+              setHours={(q) => change(withHours(base(), date, row.project, q))}
+              setNote={(note) => change(withNote(base(), date, row.project, note))}
+            />
+          ))}
+        </ul>
+      ) : null}
+      <p id={hintId} className="sr-only">
+        {m.hint}
+      </p>
+    </Panel>
+  );
+}
+
+/** One project's hours on the day: − and + a quarter of an hour (the first + on an empty line the person's usual day),
+ * or typed; and its note. */
+function HoursRow({
+  t,
+  lang,
+  project,
+  name,
+  colour,
+  line,
+  room,
+  usual,
+  locked,
+  notOn,
+  hintId,
+  setHours,
+  setNote,
+}: {
+  t: DesktopUi;
+  lang: Lang;
+  project: string;
+  name: string;
+  colour: string;
+  line: Line | undefined;
+  /** The most this line may have, in quarters, with the day's other lines as they are. */
+  room: number;
+  usual: number;
+  locked: boolean;
+  notOn: boolean;
+  hintId: string;
+  setHours: (q: number) => void;
+  setNote: (note: string) => void;
+}) {
+  const m = t.myHours;
+  const q = line ? quarters(line.hours) : 0;
+  const label = name ? `${project} ${name}` : project;
+  const [noting, setNoting] = useState(false);
+  const noteId = useId();
+  return (
+    <li className={cn("row grid gap-2 border-border border-t px-5 py-3 first:border-t-0", notOn && "bg-warn-soft")}>
+      <div className="flex items-center gap-3">
+        <span className={cn("size-2.5 shrink-0 rounded-full", colour)} aria-hidden="true" />
+        <div className="grid min-w-0 flex-1 justify-items-start gap-0.5">
+          <span className="max-w-full truncate font-medium text-[15px]">{label}</span>
+          {line && !notOn && !locked && !noting && !line.note ? (
+            <button type="button" className={cn(LINK, "text-[12.5px] text-ink-3")} onClick={() => setNoting(true)}>
+              {m.addNote}
+            </button>
+          ) : null}
+          {notOn ? (
+            <span className="flex items-center gap-1 text-[12.5px] text-warn">
+              <Icon name="attention" size={13} />
+              {fill(m.notOn, { project })}
+            </span>
+          ) : null}
+        </div>
+        {notOn && !locked ? (
+          <QuietButton onClick={() => setHours(0)}>
+            <Icon name="remove" />
+            {m.remove}
+          </QuietButton>
+        ) : (
+          <div className="stepper flex shrink-0 items-center gap-1.5">
+            <Button
+              type="button"
+              variant="outline"
+              size="icon-lg"
+              className="rounded-full"
+              aria-label={fill(m.less, { project: label })}
+              disabled={locked || q === 0}
+              onClick={() => setHours(Math.max(0, q - 1))}
+            >
+              <Icon name="minus" />
+            </Button>
+            <HoursField
+              t={t}
+              lang={lang}
+              q={q}
+              room={room}
+              label={fill(m.hoursOn, { project: label })}
+              hintId={hintId}
+              disabled={locked}
+              commit={setHours}
+            />
+            <Button
+              type="button"
+              variant="outline"
+              size="icon-lg"
+              className="rounded-full"
+              aria-label={fill(m.more, { project: label })}
+              disabled={locked || q >= room}
+              onClick={() => setHours(q === 0 ? Math.min(usual, room) : Math.min(q + 1, room))}
+            >
+              <Icon name="plus" />
+            </Button>
+          </div>
+        )}
+      </div>
+      {line && !notOn && (noting || line.note) ? (
+        <NoteField
+          id={noteId}
+          label={fill(m.noteOn, { project: label })}
+          note={line.note}
+          disabled={locked}
+          focus={noting}
+          commit={(note) => {
+            setNoting(false);
+            if (note !== line.note) setNote(note);
+          }}
+        />
+      ) : null}
+    </li>
+  );
+}
+
+/** Hours typed: 7,5, 7.5, 7½ or 7:30, rounded to the quarter and shown so; something that isn't hours of a day is said
+ * and left for the person to put right (Escape takes it back). */
+function HoursField({
+  t,
+  lang,
+  q,
+  room,
+  label,
+  hintId,
+  disabled,
+  commit,
+}: {
+  t: DesktopUi;
+  lang: Lang;
+  q: number;
+  room: number;
+  label: string;
+  hintId: string;
+  disabled: boolean;
+  commit: (q: number) => void;
+}) {
+  const shown = q === 0 ? "" : number(lang, q);
+  // What the person is typing, while they are; the hours as kept otherwise, so a press of − or + shows at once.
+  const [typed, setTyped] = useState<string | null>(null);
+  const [bad, setBad] = useState(false);
+  const errorId = useId();
+  const text = typed ?? shown;
+  const done = () => {
+    if (typed === null) return;
+    const parsed = parseHours(typed);
+    if (parsed === null || parsed > room) {
+      setBad(true);
+      return;
+    }
+    setBad(false);
+    setTyped(null);
+    if (parsed !== q) commit(parsed);
+  };
+  return (
+    <span className="relative">
+      <input
+        type="text"
+        inputMode="decimal"
+        enterKeyHint="done"
+        autoComplete="off"
+        placeholder="0"
+        value={text}
+        disabled={disabled}
+        aria-label={label}
+        aria-invalid={bad || undefined}
+        aria-describedby={bad ? errorId : hintId}
+        onChange={(e) => setTyped(e.target.value)}
+        onFocus={(e) => e.currentTarget.select()}
+        onBlur={done}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") {
+            e.preventDefault();
+            done();
+          } else if (e.key === "Escape") {
+            setTyped(null);
+            setBad(false);
+          }
+        }}
+        className={cn(
+          "hours h-10 w-[68px] rounded-[10px] border border-input bg-field px-1 text-center font-semibold text-[17px] text-ink tabular-nums",
+          "placeholder:text-ink-3 focus-visible:border-ring focus-visible:outline-hidden focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:opacity-60",
+          "aria-invalid:border-bad aria-invalid:ring-[3px] aria-invalid:ring-bad/25",
+        )}
+      />
+      {bad ? (
+        <span
+          id={errorId}
+          role="alert"
+          className="absolute top-full right-0 z-10 mt-1 w-[220px] rounded-md bg-card px-2 py-1 text-[12px] text-bad shadow-[var(--shadow)]"
+        >
+          {t.myHours.notHours}
+        </span>
+      ) : null}
+    </span>
+  );
+}
+
+function NoteField({
+  id,
+  label,
+  note,
+  disabled,
+  focus,
+  commit,
+}: {
+  id: string;
+  label: string;
+  note: string;
+  disabled: boolean;
+  focus: boolean;
+  commit: (note: string) => void;
+}) {
+  const [text, setText] = useState(note);
+  useEffect(() => setText(note), [note]);
+  return (
+    <input
+      id={id}
+      type="text"
+      aria-label={label}
+      value={text}
+      maxLength={500}
+      disabled={disabled}
+      // biome-ignore lint/a11y/noAutofocus: opened by the person's own press on Tilføj note, to type in.
+      autoFocus={focus}
+      onChange={(e) => setText(e.target.value)}
+      onBlur={() => commit(text.trim())}
+      onKeyDown={(e) => {
+        if (e.key === "Enter") e.currentTarget.blur();
+        if (e.key === "Escape") setText(note);
+      }}
+      className="h-9 w-full rounded-md border border-input bg-field px-3 text-[13.5px] text-ink placeholder:text-ink-3 focus-visible:border-ring focus-visible:outline-hidden focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:opacity-60"
+    />
+  );
+}
+
+/** What Omnie found in the month, each with what fixes it: a line on a project the person isn't on, a day on its way,
+ * taken away in a press; a long day, shown to check. */
+function Flaws({
+  t,
+  lang,
+  found,
+  locked,
+  sheet,
+  change,
+  show,
+}: {
+  t: DesktopUi;
+  lang: Lang;
+  found: readonly Flaw[];
+  locked: boolean;
+  sheet: Sheet;
+  change: (next: Sheet) => void;
+  show: (date: string) => void;
+}) {
+  const m = t.myHours;
+  const id = useId();
+  return (
+    <Panel aria-labelledby={id} className="flaws border-[color-mix(in_srgb,var(--warn)_35%,var(--line))]">
+      <PanelHead
+        id={id}
+        title={
+          <>
+            <Icon name="attention" className="text-warn" />
+            {found.length === 1 ? m.lookOne : fill(m.look, { count: found.length })}
+          </>
+        }
+      />
+      <ul className="m-0 grid list-none gap-0 p-0 pt-2 pb-2">
+        {found.map((f) => {
+          const day = capital(shortDay(lang, f.date));
+          const text =
+            f.kind === "not-on"
+              ? fill(m.flaw["not-on"], { day, project: f.project })
+              : f.kind === "long-day"
+                ? fill(m.flaw["long-day"], { day, hours: hoursText(t, lang, f.quarters) })
+                : fill(m.flaw.ahead, { day });
+          return (
+            <li
+              key={`${f.kind}${f.date}${f.kind === "not-on" ? f.project : ""}`}
+              className="flex flex-wrap items-center gap-x-3 gap-y-1.5 px-5 py-2"
+            >
+              <span className="min-w-0 flex-1 text-[13.5px] text-ink-2">{text}</span>
+              {f.kind === "long-day" ? (
+                <QuietButton onClick={() => show(f.date)}>{m.showDay}</QuietButton>
+              ) : locked ? null : (
+                <QuietButton
+                  onClick={() => change(f.kind === "not-on" ? withHours(sheet, f.date, f.project, 0) : withDay(sheet, f.date, []))}
+                >
+                  <Icon name="remove" />
+                  {m.remove}
+                </QuietButton>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </Panel>
+  );
+}
+
+/** The month: its hours in all, a bar for each day stacked by project (a press shows the day), and each project's hours
+ * in words beside its colour, so no figure is told by colour alone. */
+function MonthCard({
+  t,
+  lang,
+  month,
+  date,
+  today,
+  first,
+  sheet,
+  colour,
+  nameOf,
+  pick,
+  toMonth,
+}: {
+  t: DesktopUi;
+  lang: Lang;
+  month: string;
+  date: string;
+  today: string;
+  first: string;
+  sheet: Sheet | null;
+  colour: (project: string) => string;
+  nameOf: (project: string) => string;
+  pick: (date: string) => void;
+  toMonth: (month: string) => void;
+}) {
+  const m = t.myHours;
+  const id = useId();
+  const days = monthDays(month);
+  const total = sheetQuarters(sheet);
+  const worked = sheet?.days.filter((d) => d.lines.length > 0).length ?? 0;
+  const projects = byProject(sheet);
+  const top = Math.max(48, ...days.map((d) => dayQuarters(dayOf(sheet, d))));
+  const name = monthName(lang, month);
+  return (
+    <Panel aria-labelledby={id} className="month">
+      <header className="flex items-center justify-between gap-2 px-4 pt-3.5">
+        <QuietButton
+          size="icon-sm"
+          aria-label={m.previousMonth}
+          disabled={addMonths(month, -1) < first}
+          onClick={() => toMonth(addMonths(month, -1))}
+        >
+          <Icon name="back" />
+        </QuietButton>
+        <h2 id={id} className="m-0 font-semibold text-[15px]">
+          {capital(fill(m.month, { month: name }))}
+        </h2>
+        <QuietButton
+          size="icon-sm"
+          aria-label={m.nextMonth}
+          disabled={addMonths(month, 1) > today.slice(0, 7)}
+          onClick={() => toMonth(addMonths(month, 1))}
+        >
+          <Icon name="forward" />
+        </QuietButton>
+      </header>
+      <div className="px-5 pt-3">
+        <p className="m-0 font-[650] text-[32px] leading-none tracking-[-0.02em] tabular-nums">{hoursText(t, lang, total)}</p>
+        <p className="m-0 mt-1.5 text-[13px] text-ink-3 tabular-nums">
+          {total === 0
+            ? fill(m.monthNone, { month: name })
+            : fill(worked === 1 ? m.monthSummaryOne : m.monthSummary, { hours: hoursText(t, lang, total), days: worked })}
+        </p>
+      </div>
+      {/* The bars say what the words below and the week's strip say; a press on one is a shortcut for a pointer. */}
+      <div className="month-bars mx-4 mt-3 flex h-[96px] items-end gap-[2px]" aria-hidden="true">
+        {days.map((d) => {
+          const day = dayOf(sheet, d);
+          const ahead = d > today;
+          return (
+            <button
+              key={d}
+              type="button"
+              tabIndex={-1}
+              disabled={ahead}
+              onClick={() => pick(d)}
+              className={cn(
+                "relative flex h-full min-w-0 flex-1 cursor-pointer flex-col-reverse gap-[2px] rounded-t-[3px] pb-0 disabled:cursor-default",
+                weekday(d) === 0 && d !== days[0] && "ml-[5px]",
+                d === date && "outline-2 outline-[var(--accent)] outline-offset-1 outline-solid",
+              )}
+            >
+              {(day?.lines ?? []).map((l) => (
+                <span
+                  key={l.project}
+                  className={cn("w-full shrink-0 last:rounded-t-[3px]", colour(l.project))}
+                  style={{ height: `${(quarters(l.hours) / top) * 100}%` }}
+                />
+              ))}
+              {d === today ? <span className="absolute -bottom-[7px] left-1/2 size-[4px] -translate-x-1/2 rounded-full bg-ring" /> : null}
+            </button>
+          );
+        })}
+      </div>
+      <div className="mx-4 h-px bg-line-strong" aria-hidden="true" />
+      {projects.length > 0 ? (
+        <ul className="m-0 grid list-none gap-1.5 px-5 pt-3.5 pb-4">
+          {projects.map((p) => (
+            <li key={p.project} className="flex items-center gap-2.5 text-[13.5px]">
+              <span className={cn("size-2.5 shrink-0 rounded-[3px]", colour(p.project))} aria-hidden="true" />
+              <span className="min-w-0 flex-1 truncate text-ink-2">
+                {p.project} {nameOf(p.project)}
+              </span>
+              <span className="font-medium tabular-nums">{hoursText(t, lang, p.quarters)}</span>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <div className="pb-4" />
+      )}
+    </Panel>
+  );
+}
+
+/** Under the page while something isn't saved, or was just: how many days, Fortryd and Gem; or what the last save said. */
+function SaveBar({
+  t,
+  lang,
+  unsaved,
+  status,
+  canUndo,
+  undo,
+  save,
+  reason,
+}: {
+  t: DesktopUi;
+  lang: Lang;
+  unsaved: number;
+  status: Status | null;
+  canUndo: boolean;
+  undo: () => void;
+  save: () => void;
+  /** The office's reason for a correction (from Timer): asked for beside Gem. */
+  reason?:
+    | { readonly value: string; readonly set: (value: string) => void; readonly field: RefObject<HTMLInputElement | null> }
+    | undefined;
+}) {
+  const m = t.myHours;
+  const reasonId = useId();
+  if (unsaved === 0 && status === null) return null;
+  const text: ReactNode =
+    status?.kind === "saving"
+      ? m.saving
+      : status?.kind === "saved"
+        ? fill(m.saved, { time: clock(lang, status.at) })
+        : status?.kind === "note" || status?.kind === "error"
+          ? status.text
+          : unsaved === 1
+            ? m.unsavedOne
+            : fill(m.unsaved, { count: unsaved });
+  return (
+    <div
+      className={cn(
+        "save-bar liquid sticky bottom-[max(12px,env(safe-area-inset-bottom))] z-20 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-2xl border px-4 py-3",
+        status?.kind === "error" && "border-[color-mix(in_srgb,var(--bad)_45%,var(--line))]",
+      )}
+    >
+      <p
+        className={cn("m-0 min-w-[10ch] flex-1 text-[13.5px]", status?.kind === "error" ? "text-bad" : "text-ink-2")}
+        role={status?.kind === "error" ? "alert" : "status"}
+      >
+        {status?.kind === "saved" ? <Icon name="check" className="mr-1.5 inline align-[-3px] text-good" /> : null}
+        {text}
+      </p>
+      {reason && unsaved > 0 ? (
+        <label className="grid w-full gap-1 order-first" htmlFor={reasonId}>
+          <span className={FIELD_LABEL}>{t.teamHours.reason}</span>
+          <input
+            ref={reason.field}
+            id={reasonId}
+            className={FIELD}
+            maxLength={500}
+            value={reason.value}
+            onChange={(e) => reason.set(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") save();
+            }}
+          />
+        </label>
+      ) : null}
+      {canUndo && unsaved > 0 ? (
+        <QuietButton size="default" onClick={undo} disabled={status?.kind === "saving"}>
+          <Icon name="undo" />
+          {m.undo}
+        </QuietButton>
+      ) : null}
+      {unsaved > 0 ? (
+        <Button type="button" className="min-w-[96px]" onClick={save} disabled={status?.kind === "saving"}>
+          {m.save}
+        </Button>
+      ) : null}
+    </div>
+  );
+}
+
+/** All of the app a fitter is shown: Omnie and their organization, Mine timer, and a menu with the language, the look
+ * and signing out. No sidebar, no other place: the portal refuses them anyway. */
+export function FitterApp({
+  t,
+  lang,
+  setLang,
+  theme,
+  setTheme,
+  organization,
+  orgId,
+  waiting,
+  person,
+  demo,
+}: {
+  t: DesktopUi;
+  lang: Lang;
+  setLang: (lang: Lang) => void;
+  theme: Theme;
+  setTheme: (theme: Theme) => void;
+  organization: string;
+  orgId: string | null;
+  waiting: boolean;
+  person: { readonly id: string; readonly name: string };
+  /** The demo: going back to the office's view. */
+  demo: { readonly toOffice: () => void } | null;
+}) {
+  const m = t.myHours;
+  const [failed, setFailed] = useState(false);
+  const signOut = () => {
+    setFailed(false);
+    void import("../lib/web/portal.ts")
+      .then((portal) => portal.signOut())
+      .then(
+        () => window.location.assign("/"),
+        (e: unknown) => (e === "signed-out" ? window.location.assign("/") : setFailed(true)),
+      );
+  };
+  return (
+    <div className="fitter-app min-h-screen">
+      <header className="sticky top-0 z-30 border-border border-b bg-[color-mix(in_srgb,var(--ground)_82%,transparent)] backdrop-blur-md">
+        <div className="mx-auto flex max-w-[680px] items-center gap-3 px-4 py-2.5 pt-[max(10px,env(safe-area-inset-top))]">
+          <Mark className="size-8" />
+          <span className="grid min-w-0 flex-1 leading-tight">
+            <span className="font-bold text-[16px] tracking-[-0.02em]">Omnie</span>
+            {organization ? <span className="truncate text-[12px] text-ink-3">{organization}</span> : null}
+          </span>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <QuietButton size="icon" aria-label={m.menu}>
+                <Icon name="menu" />
+              </QuietButton>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-56">
+              <DropdownMenuLabel>{t.app.language}</DropdownMenuLabel>
+              <DropdownMenuRadioGroup value={lang} onValueChange={(v) => setLang(v === "en" ? "en" : "da")}>
+                <DropdownMenuRadioItem value="da">Dansk</DropdownMenuRadioItem>
+                <DropdownMenuRadioItem value="en">English</DropdownMenuRadioItem>
+              </DropdownMenuRadioGroup>
+              <DropdownMenuSeparator />
+              <DropdownMenuLabel>{t.app.appearance}</DropdownMenuLabel>
+              <DropdownMenuRadioGroup value={theme} onValueChange={(v) => setTheme(v === "dark" ? "dark" : "light")}>
+                <DropdownMenuRadioItem value="light">{t.app.light}</DropdownMenuRadioItem>
+                <DropdownMenuRadioItem value="dark">{t.app.dark}</DropdownMenuRadioItem>
+              </DropdownMenuRadioGroup>
+              <DropdownMenuSeparator />
+              {demo ? (
+                <DropdownMenuItem onSelect={demo.toOffice}>
+                  <Icon name="back" />
+                  {m.toOffice}
+                </DropdownMenuItem>
+              ) : (
+                <DropdownMenuItem onSelect={signOut}>{m.signOut}</DropdownMenuItem>
+              )}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </div>
+      </header>
+      <main className="main mx-auto max-w-[680px] px-4 pt-4 pb-[max(40px,env(safe-area-inset-bottom))] max-[520px]:px-3">
+        {demo ? (
+          <p className="banner note demo-banner" role="note">
+            {fill(m.demo, { name: person.name })}{" "}
+            <button type="button" className={cn(LINK, "whitespace-nowrap")} onClick={demo.toOffice}>
+              {m.toOffice}
+            </button>
+          </p>
+        ) : null}
+        {failed ? (
+          <p className="banner critical" role="alert">
+            {t.portal.signOutFailed}
+          </p>
+        ) : null}
+        <MyHoursView t={t} lang={lang} orgId={orgId} waiting={waiting} person={person} />
+      </main>
+    </div>
+  );
+}

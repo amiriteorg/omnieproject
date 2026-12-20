@@ -25,6 +25,7 @@ export type PalettePlace =
   | "budgets"
   | "paymentPlans"
   | "stade"
+  | "hours"
   | "sources"
   | "settings";
 
@@ -46,6 +47,7 @@ export function Palette({
   onProject,
   onCloseMonth,
   calculations = false,
+  hours = false,
 }: {
   t: DesktopUi;
   open: boolean;
@@ -57,6 +59,8 @@ export function Palette({
   onCloseMonth?: (() => void) | undefined;
   /** Kalkulationer is offered, where the sidebar offers it. */
   calculations?: boolean;
+  /** Timer is offered, where the sidebar offers it (module 7). */
+  hours?: boolean;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const field = useRef<HTMLInputElement>(null);
@@ -104,6 +108,7 @@ export function Palette({
     ...(calculations ? [{ kind: "place", place: "budgets", label: t.app.budgets, icon: "budget", key: null } as const] : []),
     ...(calculations ? [{ kind: "place", place: "paymentPlans", label: t.app.paymentPlans, icon: "paymentPlan", key: null } as const] : []),
     ...(calculations ? [{ kind: "place", place: "stade", label: t.app.stade, icon: "stade", key: null } as const] : []),
+    ...(calculations && hours ? [{ kind: "place", place: "hours", label: t.app.hours, icon: "hours", key: null } as const] : []),
     { kind: "place", place: "sources", label: t.app.sources, icon: "sources", key: hint(capabilities.editing ? 6 : 5) },
     { kind: "place", place: "settings", label: t.app.settings, icon: "settings", key: SETTINGS_HINT },
     ...(onCloseMonth ? [{ kind: "closeMonth", label: t.closes.close } as const] : []),

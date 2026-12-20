@@ -1,8 +1,8 @@
 import { budgetFromCalculation, calculate, readCalculation, revisionOf } from "@omnie/finance";
 import { describe, expect, it } from "vitest";
 import { newCalculation } from "../calculation.ts";
-import type { Records, Result } from "../records.ts";
-import { demoRecords } from "./records.ts";
+import { DEMO_FITTER, type Records, type Result } from "../records.ts";
+import { type DemoActor, demoRecords } from "./records.ts";
 
 // The demo's records: the portal's rules (versions, conflicts, approval freezes, figures worked out on saving) in the page's
 // memory, starting from two invented calculations.
@@ -27,7 +27,7 @@ describe("the demo's records", () => {
     expect(listed.map((h) => h.state)).toEqual(["draft", "approved"]);
     expect(names).toEqual({ demo: "Demo" });
     const approved = listed[1];
-    expect(approved).toMatchObject({ project: "048", approvedRole: "finance", approvedBy: "demo" });
+    expect(approved).toMatchObject({ project: "048", approvedRole: "management", approvedBy: "demo" });
     expect(approved?.approvedNote).not.toBe("");
     for (const head of listed) {
       const got = value(await records.get("calculation", head.id));
@@ -74,7 +74,7 @@ describe("the demo's records", () => {
     const head = await draftOf(records);
     expect(await records.approve("calculation", head.id, head.version, "  ")).toEqual({ ok: false, failure: { code: "bad-input" } });
     const done = value(await records.approve("calculation", head.id, head.version, " Solgt "));
-    expect(done.record).toMatchObject({ state: "approved", approvedNote: "Solgt", approvedRole: "finance", version: head.version });
+    expect(done.record).toMatchObject({ state: "approved", approvedNote: "Solgt", approvedRole: "management", version: head.version });
     const after = await records.save("calculation", head.id, head.version, {
       title: "x",
       project: null,
@@ -310,5 +310,115 @@ describe("the demo's stades (module 6)", () => {
     expect((await records.create("stade", draft(stade(), "049"))).ok).toBe(true);
     expect(value(await records.save("stade", first.id, 1, draft(stade()))).record.version).toBe(2);
     expect(await failure(records.approve("stade", first.id, 2, "Ok"))).toEqual({ code: "forbidden" });
+  });
+});
+
+describe("the demo's hours (module 7)", () => {
+  // 2026-12-15, a Tuesday, at noon in Copenhagen: the fitter's month so far is 1–14 December.
+  const TUESDAY = new Date("2026-12-15T11:00:00Z");
+  const seen = () => {
+    let as: DemoActor = "office";
+    const records = demoRecords(
+      () => TUESDAY,
+      () => as,
+    );
+    return { records, act: (next: DemoActor) => (as = next) };
+  };
+  type Sheet = { person: string; month: string; days: { date: string; lines: { project: string; hours: string; note: string }[] }[] };
+
+  it("the office has each project's crew, everyone's hours and the rates", async () => {
+    const { records } = seen();
+    const crews = value(await records.list("crew"));
+    expect(crews.records.map((h) => h.project).sort()).toEqual(["036", "038", "039", "041", "046"]);
+    const sheets = value(await records.list("timesheet"));
+    expect(new Set(sheets.records.map((h) => h.subject)).size).toBe(5);
+    expect(value(await records.list("timesheet", undefined, "demo-sara")).records.every((h) => h.subject === "demo-sara")).toBe(true);
+    // Last month approved, but for one person, still waiting.
+    const waiting = sheets.records.filter((h) => h.state === "draft" && h.title.endsWith("2026-11"));
+    expect(waiting.map((h) => h.subject)).toEqual(["demo-ahmed"]);
+    expect(value(await records.list("rates")).records).toHaveLength(1);
+  });
+
+  it("the office has the fitters to put on a crew, and a project's hours at their rates; a fitter has neither", async () => {
+    const { records, act } = seen();
+    const fitters = value(await records.fitters());
+    expect(fitters.map((f) => f.name)).toEqual(["Ahmed Rahimi", "Jonas Friis", "Mads Kjær", "Nora Bech", "Peter Holm", "Sara Lind"]);
+    const cost = value(await records.hoursCost("036"));
+    expect(cost.currency).toBe("DKK");
+    expect(Number(cost.hours)).toBeGreaterThan(0);
+    expect(cost.unpriced).toBe("0");
+    // Each line at its person's rate: the cost is between the lowest rate and the highest, times the hours.
+    expect(Number(cost.cost)).toBeGreaterThanOrEqual(395 * Number(cost.hours));
+    expect(Number(cost.cost)).toBeLessThanOrEqual(470 * Number(cost.hours));
+    expect(cost.months.map((m) => m.month)).toEqual(["2026-11", "2026-12"]);
+    // Peter left 036 in September, before the hours the demo has: Mads and Sara have hours on it.
+    expect(cost.people.map((p) => p.name)).toEqual(["Mads Kjær", "Sara Lind"]);
+    expect(cost.people.reduce((a, p) => a + Number(p.hours), 0)).toBe(Number(cost.hours));
+    expect(value(await records.hoursCost("999"))).toMatchObject({ hours: "0", cost: "0.00", months: [], people: [] });
+    act("fitter");
+    expect(await records.fitters()).toEqual({ ok: false, failure: { code: "forbidden" } });
+    expect(await records.hoursCost("036")).toEqual({ ok: false, failure: { code: "forbidden" } });
+  });
+
+  it("a fitter reaches their own hours and the projects they are on, nothing else", async () => {
+    const { records, act } = seen();
+    const sara = value(await records.list("timesheet", undefined, "demo-sara")).records[0];
+    act("fitter");
+    expect(value(await records.myWork())).toEqual([
+      { project: "036", projectName: "Strandvejen 12", from: "2026-04-01", to: null },
+      { project: "038", projectName: "Østerbrogade 88", from: "2026-12-01", to: null },
+      { project: "046", projectName: "Valby Langgade 60", from: "2026-06-01", to: null },
+    ]);
+    // Their own list, whatever is asked.
+    const mine = value(await records.list("timesheet", undefined, "demo-sara")).records;
+    expect(mine.map((h) => [h.subject, h.state, h.title])).toEqual([
+      [DEMO_FITTER.id, "draft", "Mads Kjær, timer 2026-12"],
+      [DEMO_FITTER.id, "approved", "Mads Kjær, timer 2026-11"],
+    ]);
+    for (const kind of ["crew", "rates", "calculation", "stade"]) {
+      expect(await records.list(kind)).toEqual({ ok: false, failure: { code: "forbidden" } });
+    }
+    if (!sara) throw new Error("no timesheet of Sara's");
+    expect(await records.get("timesheet", sara.id)).toEqual({ ok: false, failure: { code: "not-found" } });
+    expect(await records.history("timesheet", sara.id)).toEqual({ ok: false, failure: { code: "not-found" } });
+    const december = value(await records.get("timesheet", mine[0]?.id ?? ""));
+    const body = december.body as Sheet;
+    expect(body.days.at(-1)?.date).toBe("2026-12-14");
+    expect(await records.approve("timesheet", december.head.id, december.head.version, "Ja")).toEqual({
+      ok: false,
+      failure: { code: "forbidden" },
+    });
+  });
+
+  it("a fitter's day is kept by the portal's rules: their projects, no day ahead, one sheet a month, never another's", async () => {
+    const { records, act } = seen();
+    act("fitter");
+    const [december, november] = value(await records.list("timesheet")).records;
+    if (!december || !november) throw new Error("no timesheets");
+    const body = value(await records.get("timesheet", december.id)).body as Sheet;
+    const withDay = (date: string, project: string, hours = "7.5") => ({
+      ...body,
+      days: [...body.days, { date, lines: [{ project, hours, note: "" }] }],
+    });
+    const draft = (b: unknown) => ({ title: december.title, project: null, body: b, note: null });
+    const saved = value(await records.save("timesheet", december.id, december.version, draft(withDay("2026-12-15", "036"))));
+    expect(saved.record).toMatchObject({ version: 2, updatedBy: DEMO_FITTER.id, subject: DEMO_FITTER.id });
+    expect(value(await records.history("timesheet", december.id))[0]).toMatchObject({ by: DEMO_FITTER.id, byName: "Mads Kjær" });
+    const v = saved.record.version;
+    const rule = (problem: string) => ({ ok: false, failure: { code: "bad-basis", problem } });
+    expect(await records.save("timesheet", december.id, v, draft(withDay("2026-12-15", "039")))).toEqual(rule("not-on-crew"));
+    expect(await records.save("timesheet", december.id, v, draft(withDay("2026-12-16", "036")))).toEqual(rule("future-day"));
+    expect(await records.create("timesheet", draft(body))).toEqual(rule("timesheet-exists"));
+    expect(await records.create("timesheet", draft({ ...body, person: "demo-sara", name: "Sara Lind" }))).toEqual({
+      ok: false,
+      failure: { code: "forbidden" },
+    });
+    expect(await records.save("timesheet", december.id, v, draft({ ...body, person: "demo-sara" }))).toEqual({
+      ok: false,
+      failure: { code: "bad-input" },
+    });
+    // Last month is approved: frozen.
+    const old = value(await records.get("timesheet", november.id)).body;
+    expect((await records.save("timesheet", november.id, november.version, draft(old))).ok).toBe(false);
   });
 });

@@ -2944,6 +2944,122 @@ async function child(url, fixtures) {
     await settle();
   }
 
+  // 8h. A fitter (module 7), with the portal stood in for: the page is Mine timer and nothing else, laid out for a phone;
+  // the worker asks e-conomic nothing (the portal refuses a fitter Connect); the person's projects come from /api/my-work
+  // and their timesheets are asked for by their own ID; a day's hours, the person's usual day at the first press, are saved
+  // as a new timesheet for the month, about them, with no project.
+  {
+    const org = "5a6b7c8d-9e0f-4a1b-8c2d-3e4f5a6b7c8d";
+    const id = "6b7c8d9e-0f1a-4b2c-9d3e-4f5a6b7c8d9e";
+    const today = await page.evaluate(() =>
+      new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Copenhagen", year: "numeric", month: "2-digit", day: "2-digit" }).format(
+        new Date(),
+      ),
+    );
+    const month = today.slice(0, 7);
+    const asked = { lists: [], created: [] };
+    const unanswered = [];
+    const from = requests.length;
+    await context.route(`${url}api/**`, (route) => {
+      const request = route.request();
+      const where = new URL(request.url());
+      const path = where.pathname;
+      if (path === "/api/session") {
+        return route.fulfill({
+          json: {
+            user: { id: "u1", displayName: "Test Montør" },
+            organization: { id: org, name: "Testorg" },
+            role: "fitter",
+            organizations: [{ id: org, name: "Testorg", role: "fitter" }],
+          },
+        });
+      }
+      if (path === "/api/my-work") {
+        return route.fulfill({ json: { work: [{ project: "017", projectName: "Testvej 1", from: "2026-01-01", to: null }] } });
+      }
+      if (path === "/api/records/timesheet" && request.method() === "GET") {
+        asked.lists.push(where.search);
+        return route.fulfill({ json: { records: [], names: {} } });
+      }
+      if (path === "/api/records/timesheet" && request.method() === "POST") {
+        const draft = JSON.parse(request.postData() ?? "{}");
+        asked.created.push(draft);
+        const at = "2026-12-15T11:00:00.000Z";
+        return route.fulfill({
+          status: 201,
+          json: {
+            record: {
+              kind: "timesheet",
+              id,
+              project: null,
+              subject: "u1",
+              title: draft.title,
+              version: 1,
+              state: "draft",
+              createdAt: at,
+              createdBy: "u1",
+              updatedAt: at,
+              updatedBy: "u1",
+              approvedAt: null,
+              approvedBy: null,
+              approvedRole: null,
+              approvedNote: null,
+            },
+            names: { u1: "Test Montør" },
+          },
+        });
+      }
+      unanswered.push(`${request.method()} ${path}`);
+      return route.fulfill({ status: 404, json: { error: "not_found" } });
+    });
+    const wide = page.viewportSize();
+    await page.setViewportSize({ width: 390, height: 844 });
+    leaving.get(page)();
+    await page.reload();
+    await page.getByRole("heading", { name: "Mine timer", exact: true }).waitFor({ timeout: 15_000 });
+    await page.locator(".day-card").waitFor({ timeout: 15_000 });
+    await settle();
+    check(
+      "a fitter is shown Mine timer and none of the office's places",
+      (await page.getByRole("button", { name: "Projekter" }).count()) === 0 &&
+        (await page.getByRole("button", { name: "Indstillinger" }).count()) === 0 &&
+        (await page.getByText("Test Montør", { exact: false }).count()) > 0,
+    );
+    check("Mine timer fits a phone's width", (await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)) <= 0);
+    await page.getByRole("button", { name: "Et kvarter mere på 017 Testvej 1" }).click();
+    check(
+      "the first press of + offers the usual day, 7,5 hours",
+      (await page.getByRole("textbox", { name: "Timer på 017 Testvej 1" }).inputValue()) === "7,5",
+    );
+    await page.getByRole("button", { name: "Gem", exact: true }).click();
+    await page.getByText(/^Gemt \d/).waitFor({ timeout: 10_000 });
+    const made = asked.created[0];
+    check(
+      "the day is saved as the fitter's own timesheet for the month, with no project",
+      asked.created.length === 1 &&
+        made.project === null &&
+        made.body.person === "u1" &&
+        made.body.name === "Test Montør" &&
+        made.body.month === month &&
+        JSON.stringify(made.body.days) === JSON.stringify([{ date: today, lines: [{ project: "017", hours: "7.5", note: "" }] }]),
+      JSON.stringify(asked.created),
+    );
+    check(
+      "the fitter's timesheets are asked for by their own ID",
+      asked.lists.length > 0 && asked.lists.every((q) => q === "?subject=u1"),
+      asked.lists.join(", "),
+    );
+    const connect = requests.slice(from).filter((r) => new URL(r.url).pathname.startsWith("/connect/"));
+    check("the fitter's page, and its worker, ask e-conomic nothing", connect.length === 0, connect.map((r) => r.url).join(", "));
+    check("the fitter's page asked the portal nothing these checks don't stand in for", unanswered.length === 0, unanswered.join(", "));
+    await context.unroute(`${url}api/**`);
+    if (wide) await page.setViewportSize(wide);
+    leaving.get(page)();
+    await page.reload();
+    await toList(page);
+    await settle();
+  }
+
   // 9. No page errors, nothing the CSP refused.
   // What the CSP refuses in the worker reaches these checks in WebKit (its console) and Chromium (its DevTools log, see watch),
   // not in Firefox, which refuses it but reports it nowhere Playwright hears (measured with Playwright 1.65.2, 2026-12-15). An

@@ -1,0 +1,240 @@
+// Timer (module 7) in the demo build (`vite --mode demo`): the office's view of its five invented fitters' hours, on the
+// fixed clock (Tuesday 15 December). The month opens with everyone by name and each day's hours; days still to come and
+// approving wait for the month to be over; November, left unapproved for one person past the 5th, is said above the page
+// with the way to it; there it is approved from its row, the note said for the office and asked for when cleared; an
+// approved month isn't asked about again; a month before anyone registered says who is missing; a person's month opens
+// as Mine timer does, its correction saved only with a reason, and the grid shows it on the way back; the export offers a
+// workbook and CSV; Gå til finds Timer; English in a narrow window; and axe-core's WCAG 2.2 A and AA rules, light and dark.
+// Invented data only. Not part of run.mjs (the desktop's dev server has no records):
+//
+//   bunx vite --mode demo --port 4810 --strictPort     (in apps/desktop)
+//   node apps/desktop/e2e/team-hours-checks.mjs http://127.0.0.1:4810/
+import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { launch } from "./browser.mjs";
+
+const axe = readFileSync(createRequire(import.meta.url).resolve("axe-core/axe.min.js"), "utf8");
+const url = process.argv[2] ?? "http://127.0.0.1:4810/";
+const browser = await launch();
+const results = [];
+const check = (name, ok, detail = "") => results.push(`${ok ? "PASS" : "FAIL"}  ${name}${detail ? `  (${detail})` : ""}`);
+const errors = [];
+const MOD = process.platform === "darwin" ? "Meta" : "Control";
+const PEOPLE = ["Ahmed Rahimi", "Mads Kjær", "Nora Bech", "Peter Holm", "Sara Lind"];
+
+async function page(width = 1280) {
+  const pg = await browser.newPage({ viewport: { width, height: 900 } });
+  pg.on("pageerror", (e) => errors.push(String(e)));
+  pg.on("dialog", (d) => void d.accept());
+  await pg.goto(url);
+  await pg.getByRole("heading", { name: /^(Projekter|Projects)$/ }).waitFor({ timeout: 30_000 });
+  return pg;
+}
+const toHours = async (pg, name = "Timer") => {
+  await pg.getByRole("navigation").getByRole("button", { name, exact: true }).click();
+  await pg.locator(".team-grid").waitFor({ timeout: 15_000 });
+};
+const audit = async (pg) => {
+  await pg.addScriptTag({ content: axe });
+  return pg.evaluate(async () => {
+    const r = await window.axe.run(document, {
+      runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"] },
+    });
+    return r.violations.map(
+      (v) =>
+        `${v.id}: ${v.nodes
+          .map((n) => n.target.join(" "))
+          .slice(0, 3)
+          .join("; ")}`,
+    );
+  });
+};
+const summary = (pg) => pg.locator(".view-body header p").first().innerText();
+const names = (pg) => pg.locator(".team-table tbody th").allInnerTexts();
+/** A person's hours on a day of the month shown, as the grid writes them ("" for none). */
+const cell = (pg, person, day) =>
+  pg
+    .locator(".team-table tbody tr")
+    .filter({ has: pg.getByRole("rowheader", { name: person }) })
+    .locator("td")
+    .nth(day - 1)
+    .innerText();
+const kpi = (pg, label) => pg.locator(".kpi").filter({ hasText: label }).locator("dd").first().innerText();
+
+const pg = await page();
+await toHours(pg);
+
+// ── December, not over ───────────────────────────────────────────────────────────────────────────────────────────────
+check("Timer opens on this month, everyone by name", (await names(pg)).join("|") === PEOPLE.join("|"), (await names(pg)).join("|"));
+check(
+  "the month's people and hours are said under the heading",
+  /^5 personer · [\d,]+ t i december 2026$/.test(await summary(pg)),
+  await summary(pg),
+);
+check(
+  "a day's hours are in its cell; today and the days to come have none",
+  /^\d+(,\d+)?$/.test(await cell(pg, "Mads Kjær", 14)) &&
+    (await cell(pg, "Mads Kjær", 15)) === "" &&
+    (await cell(pg, "Mads Kjær", 22)) === "",
+  `${await cell(pg, "Mads Kjær", 14)} | ${await cell(pg, "Mads Kjær", 15)}`,
+);
+check(
+  "a month not over can't be approved yet, and says so",
+  (await pg.getByRole("button", { name: /^Godkend/ }).count()) === 0 &&
+    (await pg.locator(".team-grid").innerText()).includes("Måneden kan godkendes, når den er omme."),
+);
+check("the next month can't be chosen", await pg.getByRole("button", { name: "Næste måned" }).isDisabled());
+const late = pg.getByRole("note").filter({ hasText: "November 2026 er ikke godkendt for Ahmed Rahimi" });
+check("last month, not approved for one person past the 5th, is said above the page", (await late.count()) === 1);
+check(
+  "the page fits its window; the grid scrolls within its panel",
+  await pg.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
+);
+
+// ── November: approved from its row ──────────────────────────────────────────────────────────────────────────────────
+await late.getByRole("button", { name: "Vis november 2026" }).click();
+await pg.locator(".view-body header p").filter({ hasText: "november 2026" }).waitFor({ timeout: 10_000 });
+check("the way to November opens it", /i november 2026$/.test(await summary(pg)), await summary(pg));
+check("four of five Novembers are approved", (await kpi(pg, "Godkendt")) === "4 af 5", await kpi(pg, "Godkendt"));
+const flawsText = await pg.locator(".team-flaws").innerText();
+check(
+  "what Omnie finds is only in the month not approved, with its fix",
+  flawsText.includes("Ahmed Rahimi: november 2026 er ikke godkendt. Fristen var 5. december.") &&
+    !/Mads Kjær|Nora Bech|Peter Holm|Sara Lind/.test(flawsText),
+  flawsText.replace(/\s+/g, " "),
+);
+await pg.getByRole("button", { name: "Godkend november 2026 for Ahmed Rahimi" }).click();
+const dialog = pg.getByRole("alertdialog");
+await dialog.waitFor();
+const note = dialog.getByRole("textbox", { name: "Note til godkendelsen" });
+check(
+  "approving asks whose month, with the note said for the office",
+  (await dialog.getByRole("heading").innerText()) === "Godkend november 2026 for Ahmed Rahimi?" &&
+    (await note.inputValue()) === "Gennemgået og godkendt",
+  await dialog.getByRole("heading").innerText(),
+);
+await note.fill("");
+await dialog.getByRole("button", { name: "Godkend" }).click();
+check(
+  "an approval without a note is refused before it is sent",
+  (await dialog.getByRole("alert").innerText()) === "Skriv en note til godkendelsen.",
+);
+await note.fill("Set igennem med Ahmed");
+await dialog.getByRole("button", { name: "Godkend" }).click();
+await pg.getByRole("status").filter({ hasText: "1 måned er godkendt." }).waitFor({ timeout: 10_000 });
+await pg.waitForTimeout(300);
+check(
+  "approved: the row says so, five of five, and nothing more is asked about the month",
+  (await pg.locator(".team-table tbody tr").first().innerText()).includes("Godkendt") &&
+    (await kpi(pg, "Godkendt")) === "5 af 5" &&
+    (await pg.locator(".team-flaws").count()) === 0,
+  await kpi(pg, "Godkendt"),
+);
+
+// ── October: before anyone registered ────────────────────────────────────────────────────────────────────────────────
+await pg.getByRole("button", { name: "Forrige måned" }).click();
+await pg.locator(".view-body header p").filter({ hasText: "oktober 2026" }).waitFor({ timeout: 10_000 });
+await pg.locator(".team-flaws").waitFor({ timeout: 10_000 });
+check(
+  "a month over with people on a crew and no timesheet says who, with the way to their month",
+  (await pg
+    .locator(".team-flaws li")
+    .filter({ hasText: "Ahmed Rahimi var sat på et projekt i oktober 2026, men har ingen timeseddel." })
+    .count()) === 1 && (await pg.locator(".team-flaws").getByRole("button", { name: "Åbn måneden" }).count()) === 5,
+);
+
+// ── December again: a person's month corrected by the office ─────────────────────────────────────────────────────────
+await pg.getByRole("button", { name: "Næste måned" }).click();
+await pg.getByRole("button", { name: "Næste måned" }).click();
+await pg.locator(".view-body header p").filter({ hasText: "december 2026" }).waitFor({ timeout: 10_000 });
+check(
+  "the late month is no longer said once it is approved",
+  (await pg.getByRole("note").filter({ hasText: "er ikke godkendt for" }).count()) === 0,
+);
+await pg.getByRole("button", { name: "Mads Kjær", exact: true }).click();
+await pg.getByRole("heading", { name: "Mads Kjær", level: 1 }).waitFor({ timeout: 10_000 });
+await pg.locator(".day-card").waitFor();
+check(
+  "a person's month opens on today, as Mine timer, with what correcting means",
+  (await pg.locator(".day-card h2").innerText()) === "Tirsdag 15. december" &&
+    (await pg.getByRole("note").filter({ hasText: "Du retter timerne for Mads Kjær." }).count()) === 1,
+  await pg.locator(".day-card h2").innerText(),
+);
+await pg.locator(".day-card .same").click();
+const reason = pg.getByRole("textbox", { name: "Hvorfor timerne rettes" });
+await reason.waitFor();
+await pg.keyboard.press(`${MOD}+s`);
+await pg.getByRole("alert").filter({ hasText: "Skriv hvorfor timerne rettes, før de gemmes." }).waitFor({ timeout: 5_000 });
+check(
+  "a correction isn't saved without its reason, and the reason's field has the focus",
+  await reason.evaluate((e) => e === document.activeElement),
+);
+await reason.fill("Glemt at skrive i går");
+await reason.press("Enter");
+await pg.locator(".save-bar").filter({ hasText: /Gemt/ }).waitFor({ timeout: 10_000 });
+check("with its reason, the correction is saved", (await pg.locator(".save-bar").innerText()).includes("Gemt"));
+await pg.getByRole("button", { name: "Tilbage til Timer" }).click();
+await pg.locator(".team-grid").waitFor({ timeout: 10_000 });
+await pg.waitForTimeout(300);
+check(
+  "back on Timer, the grid has the corrected day",
+  /^\d+(,\d+)?$/.test(await cell(pg, "Mads Kjær", 15)),
+  await cell(pg, "Mads Kjær", 15),
+);
+
+// ── Export and Gå til ────────────────────────────────────────────────────────────────────────────────────────────────
+await pg.getByRole("button", { name: "Eksportér" }).click();
+check(
+  "the month exports as a workbook or CSV",
+  (await pg.getByRole("menuitem", { name: /Excel-projektmappe/ }).count()) === 1 &&
+    (await pg.getByRole("menuitem", { name: /CSV-fil/ }).count()) === 1,
+);
+await pg.keyboard.press("Escape");
+await pg.keyboard.press(`${MOD}+k`);
+await pg.getByRole("combobox").fill("timer");
+check("Gå til finds Timer", (await pg.getByRole("option", { name: "Timer" }).count()) === 1);
+await pg.keyboard.press("Escape");
+await pg.close();
+
+// ── English, in a narrow window ──────────────────────────────────────────────────────────────────────────────────────
+{
+  const pg = await page(760);
+  await pg
+    .getByRole("button", { name: "Open menu" })
+    .or(pg.getByRole("button", { name: "Åbn menu" }))
+    .first()
+    .click();
+  await pg.getByRole("button", { name: "EN", exact: true }).click();
+  await toHours(pg, "Hours");
+  await pg.getByRole("heading", { name: "Hours", level: 1 }).waitFor();
+  const legend = await pg.locator(".team-grid").innerText();
+  const fits = await pg.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1);
+  const scrolls = await pg.locator(".team-grid .overflow-x-auto").evaluate((e) => e.scrollWidth > e.clientWidth);
+  check(
+    "English, a narrow window: the page fits and the grid scrolls within its panel",
+    legend.includes("Hours on a day:") && /^5 people · [\d.]+ h in December 2026$/.test(await summary(pg)) && fits && scrolls,
+    `${await summary(pg)} | ${fits} ${scrolls}`,
+  );
+  await pg.close();
+}
+
+// ── axe-core's WCAG 2.2 A and AA rules, light and dark ───────────────────────────────────────────────────────────────
+for (const theme of ["light", "dark"]) {
+  const pg = await page();
+  if (theme === "dark") await pg.getByRole("button", { name: "Mørk" }).click();
+  await toHours(pg);
+  const grid = await audit(pg);
+  check(`axe, Timer (${theme})`, grid.length === 0, grid.join(", "));
+  await pg.getByRole("button", { name: "Mads Kjær", exact: true }).click();
+  await pg.locator(".day-card").waitFor();
+  const person = await audit(pg);
+  check(`axe, a person's month from Timer (${theme})`, person.length === 0, person.join(", "));
+  await pg.close();
+}
+
+check("no errors in the page", errors.length === 0, errors.join(" | "));
+await browser.close();
+console.log(results.join("\n"));
+const failed = results.filter((r) => r.startsWith("FAIL")).length;
+console.log(`\n${results.length - failed} pass, ${failed} fail`);
+process.exit(failed ? 1 : 0);

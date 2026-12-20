@@ -10,6 +10,7 @@
 // | OMN05 | A record is never deleted. |
 // | OMN06 | Every write names its actor; an approval also its role and its rationale (FIN-002). |
 // | OMN07 | A new record starts as a draft at version 1, with no approval. |
+// | OMN08 | A record keeps its subject, the person it is about (migration 2). |
 //
 // The audit trail is the database's job, as in ADR-0005: triggers write it, in the same transaction as the change, from what
 // the change itself says (who, when, which version), so no write is left out of it.
@@ -116,5 +117,15 @@ export const MIGRATIONS: readonly (readonly string[])[] = [
      BEGIN SELECT RAISE(ABORT, 'OMN04: the audit trail is append-only'); END`,
     `CREATE TRIGGER audit_never_deleted BEFORE DELETE ON audit_event
      BEGIN SELECT RAISE(ABORT, 'OMN04: the audit trail is append-only'); END`,
+  ],
+  // 2. A record's subject (module 7, docs/plans/m7-hours.md): the person it is about, a portal user ID, as a person's
+  // timesheet is theirs. A role that reaches only its own records of a kind is given those whose subject it is. Null for
+  // a record about no one person; set when the record is made, and never changed.
+  [
+    `ALTER TABLE record ADD COLUMN subject TEXT CHECK (subject IS NULL OR (length(subject) BETWEEN 1 AND 64
+      AND subject NOT GLOB '*[^A-Za-z0-9_-]*'))`,
+    `CREATE INDEX record_by_subject ON record (kind, subject)`,
+    `CREATE TRIGGER record_keeps_subject BEFORE UPDATE ON record WHEN NEW.subject IS NOT OLD.subject
+     BEGIN SELECT RAISE(ABORT, 'OMN08: a record keeps its subject'); END`,
   ],
 ];

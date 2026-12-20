@@ -6,6 +6,63 @@ repository on GitHub starts its own numbering.
 
 ## Unreleased
 
+- **Montører and Timesatser: a project's crew and what its hours cost (module 7, fourth part)**
+  ([plan](docs/plans/m7-hours.md)).
+  - **On a project's page:** who is on it and from when, with their hours registered in Omnie. Beside them, what the
+    hours cost at each person's rate, set against the Budgetark's labour budget and budgeted hours with the share used.
+    A project manager sees the cost and never a person's rate: the portal works it out.
+  - **Putting people on:** a fitter from a day, in one press (today, unless another day is chosen, and kept for the next
+    one). End someone today, or take off one put on by mistake who has no hours. Each change is saved at once, with
+    Fortryd.
+  - **Timesatser,** on Timer for management and finance: each person's rate now, and any set ahead. A new rate counts
+    from its day, so earlier hours keep the rate they had. A fitter with no rate is said above the list, with the way to
+    set one, since their hours are left out of the cost until then.
+- **Timer: everyone's hours in a month (module 7, third part):** a new place for who runs the projects and who keeps
+  the books ([plan](docs/plans/m7-hours.md)).
+  - **The month as a grid:** a row per person, a column per day, each day's hours in numbers on a shade of how many.
+    Each person's total and whether their month is approved, the day totals under it, and the hours by project as bars
+    with how many people worked on each. People are listed by name, never ranked by their hours.
+  - **What Omnie finds, with the way to it:** hours on a project the person isn't on that day, a day over 12 hours, a
+    weekday without hours between two with (forgotten, or a day off), a month not approved by the 5th of the next, and
+    someone on a crew with no timesheet for a month that is over. An earlier month past its day is said above the page.
+  - **Approving:** once a month is over, one person's from their row, or everyone's with nothing found in one step,
+    with a note. Approved hours are frozen, and nothing in them is asked about again.
+  - **Correcting:** a person's month opens as _Mine timer_ does. Each correction is saved with its reason, kept on the
+    version with who saved it.
+  - **Export:** the month as a workbook or CSV, with the grid, every line as registered and the hours by project.
+  - **The demo's office is now management** rather than finance, so it can approve hours. An approval in the demo now
+    says _som Ledelse_.
+- **Mine timer: a fitter's page (module 7, second part):** what a fitter sees when they sign in, laid out for a phone
+  ([plan](docs/plans/m7-hours.md)).
+  - **Only their own hours:** _Mine timer_ and a menu for the language, the look and signing out. None of the office's
+    places is offered, and the page asks e-conomic nothing (the portal refuses a fitter Connect anyway).
+  - **Today, ready:** the page opens on today with each project the fitter is on that day. Hours go in a quarter of
+    an hour at a press of − or +, or typed as 7,5, 7½ or 7:30. The first + on an empty line gives the rest of their
+    usual day. Yesterday's projects and hours are one press away (_Samme som i går_), and a line can have a note.
+  - **The week as a strip of bars** to move between days, and **the month as a chart** of each day's hours by project,
+    with each project's hours in words beside its colour. ← and → move a day; a day still to come can't be chosen.
+  - **What it finds, with the fix:** hours on a project the fitter isn't on that day (_Fjern_), a day over 12 hours
+    (_Vis dagen_), hours on a day still to come.
+  - **Saving:** nothing is kept until _Gem_ (or ⌘S), and each change can be taken back with _Fortryd_ until then.
+    Leaving with hours not saved asks first. If the office changed the month meanwhile, the fitter's changes are put
+    on top of the office's, to look over and save again. A month someone approved is shown frozen, with who approved
+    it. Without a connection, the hours stay on the page to save again. They are never kept in the browser.
+  - **The demo** can be seen as its fitter, Mads Kjær (invented), from the Omnie menu at the top left. The demo has
+    five invented fitters on five projects, with last month's and this month's hours, and the hourly rates.
+- **Hours: fitters, and what they may reach (module 7, first part):** the portal's side of fitters registering their
+  own hours ([plan](docs/plans/m7-hours.md)).
+  - **A new role, _Montør_ (fitter),** invited as anyone else is. A fitter reaches their own hours on the projects they
+    are on, and nothing else: no other record, no audit trail, and no route of Omnie Connect, so no figure from
+    e-conomic. D1 migration 0008 adds the role; it makes `memberships`, `invitations` and `recovery_consents` again,
+    every row kept.
+  - **Three kinds of record:** a project's crew (who is on it, from which day to which), a person's timesheet for a
+    month (their hours each day, to the quarter hour, on their projects), and the organization's hourly rates (for
+    management and finance only). The portal refuses a second crew or list of rates, a person's month twice, a day
+    after today, and hours on a project whose crew doesn't name the person that day.
+  - **A record's subject:** the person it is about, kept as it is made and never changed (OMN08, store migration 2). A
+    fitter's list is theirs whatever they ask, and another's timesheet is not found. Who runs the project corrects a
+    month, each correction a version saying who and why, and approves it, which freezes it.
+  - `GET /api/my-work` gives the signed-in person the projects whose crew names them, with their days on each.
 - **Stade: the page, its charts and where the money is (module 6, second part):** a new _Stade_ in the sidebar.
   - **The list** gives each project's newest month: its completion, the work done, what is invoiced and the difference,
     _Underfaktureret_ or _Overfaktureret_ in words beside its colour. Above it the sums, counted only where what is

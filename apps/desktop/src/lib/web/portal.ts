@@ -8,6 +8,8 @@
 export interface PortalSession {
   /** The signed-in person's ID: how the page knows which member is "you". */
   readonly userId: string;
+  /** Their name as the portal has it ("" where it has none): what their own timesheet is kept under (module 7). */
+  readonly userName: string;
   readonly orgId: string;
   readonly orgName: string;
   readonly role: string;
@@ -104,7 +106,7 @@ export async function portalSession(fetcher: Fetch = fetch): Promise<PortalSessi
     const response = await fetcher("/api/session", base);
     if (response.status !== 200 || !(response.headers.get("content-type") ?? "").includes("application/json")) return null;
     const body = (await response.json()) as {
-      user?: { id?: unknown };
+      user?: { id?: unknown; displayName?: unknown };
       organization?: { id?: unknown; name?: unknown };
       role?: unknown;
       organizations?: unknown;
@@ -120,8 +122,10 @@ export async function portalSession(fetcher: Fetch = fetch): Promise<PortalSessi
       const item = (typeof o === "object" && o !== null ? o : {}) as { id?: unknown; name?: unknown };
       return typeof item.id === "string" && UUID.test(item.id) && typeof item.name === "string" ? [{ id: item.id, name: item.name }] : [];
     });
+    const userName = body.user?.displayName;
     return {
       userId: user,
+      userName: typeof userName === "string" ? userName : "",
       orgId: id,
       orgName: name,
       role,
@@ -246,7 +250,16 @@ export async function decideRecovery(orgId: string, id: string, decision: "conse
 // ------------------------------------------------------------------------------------------------ people (W7)
 
 /** The roles of plan section 6.3, in the order the page offers them. */
-export const ROLES = ["organization-admin", "management", "finance", "project-manager", "sales", "auditor", "integration-admin"] as const;
+export const ROLES = [
+  "organization-admin",
+  "management",
+  "finance",
+  "project-manager",
+  "sales",
+  "auditor",
+  "integration-admin",
+  "fitter",
+] as const;
 export type PortalRole = (typeof ROLES)[number];
 const isRole = (value: unknown): value is PortalRole => typeof value === "string" && (ROLES as readonly string[]).includes(value);
 

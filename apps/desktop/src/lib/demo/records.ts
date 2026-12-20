@@ -3,31 +3,69 @@ import {
   basisProblem,
   changeOrderProblem,
   changeOrdersProblem,
+  hoursByProject,
   newestApproved,
+  oneOf,
+  type ProjectCrew,
   paymentPlanProblem,
   readBudget,
   readCalculation,
   readChangeOrder,
+  readCrew,
   readPaymentPlan,
+  readRates,
   readStade,
+  readTimesheet,
   stadeProblem,
   storedBudgetFigures,
   storedChangeOrderFigures,
   storedFigures,
   storedPaymentPlanFigures,
   storedStadeFigures,
+  storedTimesheetFigures,
+  type Timesheet,
+  timesheetProblem,
 } from "@omnie/finance";
-import type { Draft, Names, RecordHead, Records, RecordsFailure, Result, StoredRecord, VersionInfo, Written } from "../records.ts";
+import { copenhagenDay } from "../my-hours.ts";
+import type {
+  Draft,
+  HoursCost,
+  Names,
+  RecordHead,
+  Records,
+  RecordsFailure,
+  Result,
+  StoredRecord,
+  VersionInfo,
+  Work,
+  Written,
+} from "../records.ts";
+import { DEMO_FITTER } from "../records.ts";
 
 // The demo's records (vite --mode demo): the organization's store as the portal keeps it (ADR-0010), in the page's
 // memory only, with the portal's rules: a save names the version it was made from and is refused as a conflict if that is
 // no longer the newest, an approval freezes a record, nothing is deleted, and a calculation is read and its figures worked
 // out by @omnie/finance as the portal does; a budget belongs to a project and is made only from what it may be (module 3,
 // `basisProblem`); a change order belongs to a project, has the project's one number, and isn't signed once decided
-// against (module 4, `changeOrderProblem`). Two invented calculations to start from. Gone when the page is closed.
+// against (module 4, `changeOrderProblem`); who is on a project, a person's month of hours and what an hour costs (module 7),
+// with a fitter's reach: the demo is seen as the office or as one of its fitters (`DemoActor`, DEMO_FITTER), who reaches
+// their own timesheets and the projects they are on, nothing else, as the portal has it. Two invented calculations to
+// start from, four stades, five fitters on five projects with their hours. Gone when the page is closed.
+
+/** Who the demo is seen as: the office (finance, as the demo has always been) or one of its fitters. */
+export type DemoActor = "office" | "fitter";
 
 const DEMO_PERSON = { id: "demo", name: "Demo" };
-const NAMES: Names = { [DEMO_PERSON.id]: DEMO_PERSON.name };
+const FITTERS = [
+  DEMO_FITTER,
+  { id: "demo-sara", name: "Sara Lind" },
+  { id: "demo-ahmed", name: "Ahmed Rahimi" },
+  { id: "demo-peter", name: "Peter Holm" },
+  { id: "demo-nora", name: "Nora Bech" },
+  // On no project yet: one to put on a crew.
+  { id: "demo-jonas", name: "Jonas Friis" },
+] as const;
+const NAMES: Names = Object.fromEntries([DEMO_PERSON, ...FITTERS].map((p) => [p.id, p.name]));
 
 interface Kept {
   head: RecordHead;
@@ -58,6 +96,19 @@ function prepare(
     const read = readStade(body);
     if (!read.ok) return { ok: false, problems: [...read.problems] };
     return { ok: true, body: { ...read.stade, figures: storedStadeFigures(read.figures) } };
+  }
+  if (kind === "crew") {
+    const read = readCrew(body);
+    return read.ok ? { ok: true, body: { ...read.crew } } : { ok: false, problems: [...read.problems] };
+  }
+  if (kind === "timesheet") {
+    const read = readTimesheet(body);
+    if (!read.ok) return { ok: false, problems: [...read.problems] };
+    return { ok: true, body: { ...read.timesheet, figures: storedTimesheetFigures(read.figures) } };
+  }
+  if (kind === "rates") {
+    const read = readRates(body);
+    return read.ok ? { ok: true, body: { ...read.rates } } : { ok: false, problems: [...read.problems] };
   }
   if (kind !== "calculation") return { ok: false, problems: [{ path: "", problem: "unknown" }] };
   const read = readCalculation(body);
@@ -145,6 +196,128 @@ function demoStade(spec: StadeSpec, today: Date): unknown {
   return { format: 1, currency: "DKK", parts: spec.parts.map(({ from: _, ...p }) => p), months, note: "" };
 }
 
+// ---- The invented crews and hours (module 7) ---------------------------------------------------------------------------
+
+const isoDay = (ms: number) => new Date(ms).toISOString().slice(0, 10);
+const DAY_MS = 86_400_000;
+
+/** The first of the month `months` from the one `today` is in, YYYY-MM-DD; or, with `last`, the month's last day. */
+function monthDay(today: string, months: number, last = false): string {
+  const [y, m] = [Number(today.slice(0, 4)), Number(today.slice(5, 7))];
+  return isoDay(Date.UTC(y, m - 1 + months + (last ? 1 : 0), last ? 0 : 1));
+}
+
+/** Who is on which project, from the first of a month (`from`, months from this one) to the last of one (`to`), or open. */
+const CREWS: readonly {
+  readonly project: string;
+  readonly name: string;
+  readonly people: readonly { readonly who: (typeof FITTERS)[number]; readonly from: number; readonly to?: number }[];
+}[] = [
+  {
+    project: "036",
+    name: "Strandvejen 12",
+    people: [
+      { who: FITTERS[0], from: -8 },
+      { who: FITTERS[1], from: -8 },
+      { who: FITTERS[3], from: -8, to: -3 },
+    ],
+  },
+  {
+    project: "038",
+    name: "Østerbrogade 88",
+    people: [
+      { who: FITTERS[1], from: -5 },
+      { who: FITTERS[2], from: -5 },
+      // Mads is new on it this month: his list has it from the first.
+      { who: FITTERS[0], from: 0 },
+    ],
+  },
+  {
+    project: "039",
+    name: "Amagerbrogade 140",
+    people: [
+      { who: FITTERS[2], from: -3 },
+      { who: FITTERS[4], from: -1 },
+    ],
+  },
+  {
+    project: "041",
+    name: "Frederiksberg Allé 3, bagbygning",
+    people: [{ who: FITTERS[3], from: -11, to: -1 }],
+  },
+  {
+    project: "046",
+    name: "Valby Langgade 60",
+    people: [
+      { who: FITTERS[0], from: -6 },
+      { who: FITTERS[3], from: -6 },
+      { who: FITTERS[4], from: -6, to: -1 },
+    ],
+  },
+];
+
+function demoCrew(spec: (typeof CREWS)[number], today: string): ProjectCrew {
+  return {
+    format: 1,
+    projectName: spec.name,
+    people: spec.people.map((p) => ({
+      user: p.who.id,
+      name: p.who.name,
+      from: monthDay(today, p.from),
+      to: p.to === undefined ? null : monthDay(today, p.to, true),
+    })),
+    note: "",
+  };
+}
+
+/** A small number from text, the same every time: what makes one invented day differ from the next. */
+function seed(text: string): number {
+  let h = 7;
+  for (const c of text) h = (h * 31 + c.charCodeAt(0)) % 1_000_003;
+  return h;
+}
+
+/** A person's invented month of hours, `months` from this one: each weekday on the projects they are on that day, up to
+ * yesterday; now and then a day off (no reason is ever kept), a long day, or a day split over two projects. */
+function demoTimesheet(
+  person: (typeof FITTERS)[number],
+  crews: readonly ProjectCrew[],
+  projects: readonly string[],
+  today: string,
+  months: number,
+) {
+  const first = monthDay(today, months);
+  const last = monthDay(today, months, true);
+  const days: { date: string; lines: { project: string; hours: string; note: string }[] }[] = [];
+  for (let at = Date.parse(first); isoDay(at) <= last && isoDay(at) < today; at += DAY_MS) {
+    const date = isoDay(at);
+    const weekday = (new Date(at).getUTCDay() + 6) % 7; // Monday 0
+    if (weekday > 4) continue;
+    const n = seed(`${person.id}${date}`);
+    // A day off now and then, never in the last few days: the person registers as they go.
+    if (n % 19 === 0 && Date.parse(today) - at > 3 * DAY_MS) continue;
+    const on = projects.filter((_, i) => {
+      const crew = crews[i];
+      const me = crew?.people.find((p) => p.user === person.id);
+      return me !== undefined && me.from <= date && (me.to === null || date <= me.to);
+    });
+    if (on.length === 0) continue;
+    const day = n % 11 === 0 ? 9 : weekday === 4 ? 7 : 7.5;
+    const lines =
+      on.length > 1 && n % 3 !== 0
+        ? [
+            { project: on[weekday % on.length] as string, hours: "4", note: "" },
+            { project: on[(weekday + 1) % on.length] as string, hours: String(day - 4), note: "" },
+          ]
+        : [{ project: on[weekday % on.length] as string, hours: String(day), note: n % 23 === 0 ? "Ventede på kran" : "" }];
+    days.push({ date, lines });
+  }
+  return { format: 1, person: person.id, name: person.name, month: first.slice(0, 7), days, note: "" };
+}
+
+/** A timesheet's title: the person and the month. */
+export const timesheetTitle = (name: string, month: string) => `${name}, timer ${month}`;
+
 // ---- The invented calculations ---------------------------------------------------------------------------------------
 
 // The demo firm's numbered Budgetark lines (demo/portfolio.ts), and its labour line, which the template leaves unnumbered:
@@ -203,10 +376,23 @@ function balconies(typeCount: string, glass: string, dg: string) {
   };
 }
 
-export function demoRecords(now: () => Date = () => new Date()): Records {
+export function demoRecords(now: () => Date = () => new Date(), actor: () => DemoActor = () => "office"): Records {
   const kept = new Map<string, Kept>();
   const key = (kind: string, id: string) => `${kind}/${id}`;
   const stamp = () => now().toISOString();
+  /** Who is asking, and in what role: the office as finance, or the fitter. */
+  const who = () => (actor() === "fitter" ? { ...DEMO_FITTER, role: "fitter" } : { ...DEMO_PERSON, role: DEMO_ROLE });
+  const fitter = () => actor() === "fitter";
+  /** What the fitter reaches, as the portal's KINDS have it: their own timesheets, nothing else. */
+  const reaches = (kind: string) => !fitter() || kind === "timesheet";
+  const sees = (head: RecordHead) => !fitter() || head.subject === DEMO_FITTER.id;
+  const heads = (kind: string) => [...kept.values()].filter((r) => r.head.kind === kind);
+  /** A project's crew as kept, or null. */
+  const crewOf = (project: string): ProjectCrew | null => {
+    const found = heads("crew").find((r) => r.head.project === project);
+    const read = found ? readCrew(found.versions.at(-1)?.body) : null;
+    return read?.ok ? read.crew : null;
+  };
 
   /** A record as a rule reads it: its head, and its body at the head's version; null where the store hasn't it. */
   const named = (kind: string, id: string) => {
@@ -217,6 +403,37 @@ export function demoRecords(now: () => Date = () => new Date()): Records {
   /** Why a budget, change order or payment plan can't be kept for its project, or signed (`approving`), as the portal
    * checks it (apps/portal/src/records.ts), or null; any other kind, null. `id` is the record's own, null for a new one. */
   function refused(kind: string, body: unknown, project: string | null, id: string | null, approving = false): RecordsFailure | null {
+    if (kind === "crew") {
+      if (project === null) return { code: "bad-input" };
+      const problem = oneOf(
+        id,
+        heads("crew")
+          .filter((r) => r.head.project === project)
+          .map((r) => r.head.id),
+        "crew-exists",
+      );
+      return problem ? { code: "bad-basis", problem } : null;
+    }
+    if (kind === "rates") {
+      if (project !== null) return { code: "bad-input" };
+      const problem = oneOf(
+        id,
+        heads("rates").map((r) => r.head.id),
+        "rates-exist",
+      );
+      return problem ? { code: "bad-basis", problem } : null;
+    }
+    if (kind === "timesheet") {
+      if (project !== null) return { code: "bad-input" };
+      const read = readTimesheet(body);
+      if (!read.ok) return null;
+      const sheet = read.timesheet;
+      const others = heads("timesheet")
+        .filter((r) => r.head.subject === sheet.person && (r.versions.at(-1)?.body as { month?: unknown })?.month === sheet.month)
+        .map((r) => r.head.id);
+      const problem = timesheetProblem(id, sheet, others, crewOf, copenhagenDay(now()));
+      return problem ? { code: "bad-basis", problem } : null;
+    }
     if (kind === "stade") {
       if (project === null) return { code: "bad-input" };
       const others = [...kept.values()].filter((r) => r.head.kind === "stade" && r.head.project === project).map((r) => r.head.id);
@@ -267,7 +484,16 @@ export function demoRecords(now: () => Date = () => new Date()): Records {
     return problem ? { code: "bad-basis", problem } : null;
   }
 
-  async function put(kind: string, draft: Draft, at: string, approve?: string): Promise<Kept> {
+  /** A record as made by `by` (the one asking, or for the invented ones, who would have made it), approved where `approve`
+   * says why, by `approver` in their role. */
+  async function put(
+    kind: string,
+    draft: Draft,
+    at: string,
+    approve?: string,
+    by: { readonly id: string; readonly name: string } = who(),
+    approver: { readonly id: string; readonly role: string } = { id: DEMO_PERSON.id, role: DEMO_ROLE },
+  ): Promise<Kept> {
     const prepared = prepare(kind, draft.body);
     if (!prepared.ok) throw new Error("demo record");
     const id = crypto.randomUUID();
@@ -275,23 +501,24 @@ export function demoRecords(now: () => Date = () => new Date()): Records {
       kind,
       id,
       project: draft.project,
+      subject: kind === "timesheet" ? (prepared.body as { person: string }).person : null,
       title: draft.title,
       version: 1,
       state: approve ? "approved" : "draft",
       createdAt: at,
-      createdBy: DEMO_PERSON.id,
+      createdBy: by.id,
       updatedAt: at,
-      updatedBy: DEMO_PERSON.id,
+      updatedBy: by.id,
       approvedAt: approve ? at : null,
-      approvedBy: approve ? DEMO_PERSON.id : null,
-      approvedRole: approve ? "finance" : null,
+      approvedBy: approve ? approver.id : null,
+      approvedRole: approve ? approver.role : null,
       approvedNote: approve ?? null,
     };
     const info: VersionInfo = {
       version: 1,
       at,
-      by: DEMO_PERSON.id,
-      byName: DEMO_PERSON.name,
+      by: by.id,
+      byName: by.name,
       note: draft.note,
       sha256: await sha256(JSON.stringify(prepared.body)),
     };
@@ -321,76 +548,155 @@ export function demoRecords(now: () => Date = () => new Date()): Records {
         new Date(now().getTime() - 3 * day).toISOString(),
       );
     }
+    // Five fitters on five projects (module 7): each project's crew, and each person's hours last month and this, up to
+    // yesterday. Last month approved by a project manager, but for one person, who is still waiting.
+    const today = copenhagenDay(now());
+    const crews = CREWS.map((spec) => demoCrew(spec, today));
+    for (const [i, spec] of CREWS.entries()) {
+      await put(
+        "crew",
+        { title: `${spec.project} ${spec.name}, montører`, project: spec.project, body: crews[i], note: null },
+        new Date(now().getTime() - 60 * day).toISOString(),
+        undefined,
+        DEMO_PERSON,
+      );
+    }
+    const projects = CREWS.map((c) => c.project);
+    for (const person of FITTERS) {
+      for (const months of [-1, 0]) {
+        const sheet = demoTimesheet(person, crews, projects, today, months);
+        if (sheet.days.length === 0) continue;
+        const approved = months === -1 && person.id !== "demo-ahmed";
+        await put(
+          "timesheet",
+          { title: timesheetTitle(person.name, sheet.month), project: null, body: sheet, note: null },
+          new Date(now().getTime() - (months === -1 ? 20 : 1) * day).toISOString(),
+          approved ? "Gennemgået og godkendt" : undefined,
+          person,
+          { id: DEMO_PERSON.id, role: "project-manager" },
+        );
+      }
+    }
+    await put(
+      "rates",
+      {
+        title: "Timesatser",
+        project: null,
+        body: {
+          format: 1,
+          currency: "DKK",
+          // Jonas, new and on no project yet, has no rate: Timesatser says so, with the way to set it.
+          people: FITTERS.filter((p) => p.id !== "demo-jonas").map((p, i) => ({
+            user: p.id,
+            name: p.name,
+            rate: String(395 + i * 15),
+            from: monthDay(today, -12),
+          })),
+        },
+        note: null,
+      },
+      new Date(now().getTime() - 90 * day).toISOString(),
+      undefined,
+      DEMO_PERSON,
+    );
   })();
 
   const ok = <T>(value: T): Result<T> => ({ ok: true, value });
   const missing = <T>(): Result<T> => ({ ok: false, failure: { code: "not-found" } });
 
+  const forbidden = <T>(): Result<T> => ({ ok: false, failure: { code: "forbidden" } });
+  /** The names of the people the heads name, as the portal answers them. */
+  const namesOf = (...shown: RecordHead[]): Names =>
+    Object.fromEntries(
+      shown
+        .flatMap((h) => [h.createdBy, h.updatedBy, h.approvedBy])
+        .filter((id): id is string => id !== null && NAMES[id] !== undefined)
+        .map((id) => [id, NAMES[id] as string]),
+    );
+
   return {
-    async list(kind, project) {
+    async list(kind, project, subject) {
       await ready;
+      if (!reaches(kind)) return forbidden();
+      // The fitter's list is theirs, whatever was asked.
+      const about = fitter() ? DEMO_FITTER.id : subject;
       const records = [...kept.values()]
         .map((r) => r.head)
-        .filter((h) => h.kind === kind && (project === undefined || h.project === project))
+        .filter((h) => h.kind === kind && (project === undefined || h.project === project) && (about === undefined || h.subject === about))
         .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
-      return ok({ records, names: NAMES });
+      return ok({ records, names: namesOf(...records) });
     },
     async get(kind, id, version) {
       await ready;
+      if (!reaches(kind)) return forbidden();
       const record = kept.get(key(kind, id));
       const at = record?.versions[(version ?? record.head.version) - 1];
-      if (!record || !at) return missing();
-      return ok<StoredRecord>({ head: record.head, shown: at.info, body: structuredClone(at.body), names: NAMES });
+      if (!record || !at || !sees(record.head)) return missing();
+      return ok<StoredRecord>({ head: record.head, shown: at.info, body: structuredClone(at.body), names: namesOf(record.head) });
     },
     async history(kind, id) {
       await ready;
+      if (!reaches(kind)) return forbidden();
       const record = kept.get(key(kind, id));
-      return record ? ok([...record.versions].reverse().map((v) => v.info)) : missing();
+      return record && sees(record.head) ? ok([...record.versions].reverse().map((v) => v.info)) : missing();
     },
     async create(kind, draft) {
       await ready;
+      if (!reaches(kind)) return forbidden();
       const prepared = prepare(kind, draft.body);
       if (!prepared.ok) return { ok: false, failure: { code: "bad-record", problems: prepared.problems } };
+      // A fitter's timesheet is about them: one about anyone else is refused, as the portal refuses it.
+      if (fitter() && (prepared.body as { person?: unknown }).person !== DEMO_FITTER.id) return forbidden();
       const no = refused(kind, prepared.body, draft.project, null);
       if (no) return { ok: false, failure: no };
       const record = await put(kind, draft, stamp());
-      return ok<Written>({ record: record.head, names: NAMES });
+      return ok<Written>({ record: record.head, names: namesOf(record.head) });
     },
     async save(kind, id, version, draft) {
       await ready;
+      if (!reaches(kind)) return forbidden();
       const record = kept.get(key(kind, id));
-      if (!record) return missing();
-      if (record.head.state === "approved") return { ok: false, failure: { code: "approved", head: record.head, names: NAMES } };
-      if (record.head.version !== version) return { ok: false, failure: { code: "conflict", head: record.head, names: NAMES } };
+      if (!record || !sees(record.head)) return missing();
+      if (record.head.state === "approved")
+        return { ok: false, failure: { code: "approved", head: record.head, names: namesOf(record.head) } };
+      if (record.head.version !== version)
+        return { ok: false, failure: { code: "conflict", head: record.head, names: namesOf(record.head) } };
       const prepared = prepare(kind, draft.body);
       if (!prepared.ok) return { ok: false, failure: { code: "bad-record", problems: prepared.problems } };
+      // A record keeps its subject (OMN08).
+      if (kind === "timesheet" && (prepared.body as { person?: unknown }).person !== record.head.subject) {
+        return { ok: false, failure: { code: "bad-input" } };
+      }
       const no = refused(kind, prepared.body, draft.project, id);
       if (no) return { ok: false, failure: no };
       const at = stamp();
       const next = version + 1;
+      const by = who();
       record.versions.push({
         info: {
           version: next,
           at,
-          by: DEMO_PERSON.id,
-          byName: DEMO_PERSON.name,
+          by: by.id,
+          byName: by.name,
           note: draft.note,
           sha256: await sha256(JSON.stringify(prepared.body)),
         },
         body: prepared.body,
       });
-      record.head = { ...record.head, version: next, title: draft.title, project: draft.project, updatedAt: at, updatedBy: DEMO_PERSON.id };
-      return ok<Written>({ record: record.head, names: NAMES });
+      record.head = { ...record.head, version: next, title: draft.title, project: draft.project, updatedAt: at, updatedBy: by.id };
+      return ok<Written>({ record: record.head, names: namesOf(record.head) });
     },
     async approve(kind, id, version, note) {
       await ready;
       // No one approves a payment plan (module 5): the portal answers 403 before it looks for the record.
-      // Nor a stade (module 6).
-      if (kind === "payment-plan" || kind === "stade") return { ok: false, failure: { code: "forbidden" } };
+      // Nor a stade (module 6), a crew or the rates (module 7); and a fitter approves nothing, their own hours least.
+      if (kind === "payment-plan" || kind === "stade" || kind === "crew" || kind === "rates" || fitter()) return forbidden();
       const record = kept.get(key(kind, id));
       if (!record) return missing();
-      if (record.head.state === "approved") return { ok: false, failure: { code: "approved", head: record.head, names: NAMES } };
-      if (record.head.version !== version) return { ok: false, failure: { code: "conflict", head: record.head, names: NAMES } };
+      if (record.head.state === "approved")
+        return { ok: false, failure: { code: "approved", head: record.head, names: namesOf(record.head) } };
+      if (record.head.version !== version)
+        return { ok: false, failure: { code: "conflict", head: record.head, names: namesOf(record.head) } };
       if (note.trim() === "") return { ok: false, failure: { code: "bad-input" } };
       // Checked again as it is approved: another budget may have been approved since it was saved, and a change order
       // decided against isn't signed.
@@ -401,13 +707,62 @@ export function demoRecords(now: () => Date = () => new Date()): Records {
         state: "approved",
         approvedAt: stamp(),
         approvedBy: DEMO_PERSON.id,
-        approvedRole: "finance",
+        approvedRole: DEMO_ROLE,
         approvedNote: note.trim(),
       };
-      return ok<Written>({ record: record.head, names: NAMES });
+      return ok<Written>({ record: record.head, names: namesOf(record.head) });
+    },
+    async myWork() {
+      await ready;
+      const me = who().id;
+      const work: Work[] = [];
+      for (const r of heads("crew")) {
+        const read = readCrew(r.versions.at(-1)?.body);
+        const on = read.ok ? read.crew.people.find((p) => p.user === me) : undefined;
+        if (read.ok && on && r.head.project !== null) {
+          work.push({ project: r.head.project, projectName: read.crew.projectName, from: on.from, to: on.to });
+        }
+      }
+      return ok(work.sort((a, b) => a.project.localeCompare(b.project, "da", { numeric: true })));
+    },
+    async fitters() {
+      await ready;
+      if (fitter()) return { ok: false, failure: { code: "forbidden" } };
+      return ok([...FITTERS].map((p) => ({ user: p.id, name: p.name })).sort((a, b) => a.name.localeCompare(b.name, "da")));
+    },
+    // As the portal works it out (apps/portal/src/records.ts): the project's lines from every timesheet, at each person's
+    // rate on each day; by person, hours only.
+    async hoursCost(project) {
+      await ready;
+      if (fitter()) return { ok: false, failure: { code: "forbidden" } };
+      const sheets: Timesheet[] = [];
+      for (const r of heads("timesheet")) {
+        const read = readTimesheet(r.versions.at(-1)?.body);
+        if (!read.ok) continue;
+        const days = read.timesheet.days
+          .map((d) => ({ ...d, lines: d.lines.filter((l) => l.project === project) }))
+          .filter((d) => d.lines.length > 0);
+        if (days.length > 0) sheets.push({ ...read.timesheet, days });
+      }
+      const ratesRead = readRates(heads("rates")[0]?.versions.at(-1)?.body);
+      const rates = ratesRead.ok ? ratesRead.rates : null;
+      const sum = (of: readonly Timesheet[]) => {
+        const f = hoursByProject(of, rates)[0];
+        return { hours: f?.hours.toFixed() ?? "0", cost: f?.cost.toFixed(2) ?? "0.00", unpriced: f?.unpriced.toFixed() ?? "0" };
+      };
+      const months = [...new Set(sheets.map((s) => s.month))]
+        .sort()
+        .map((month) => ({ month, ...sum(sheets.filter((s) => s.month === month)) }));
+      const people = [...new Set(sheets.map((s) => s.person))]
+        .map((user) => {
+          const theirs = sheets.filter((s) => s.person === user).sort((a, b) => a.month.localeCompare(b.month));
+          return { user, name: theirs.at(-1)?.name ?? "", hours: sum(theirs).hours };
+        })
+        .sort((a, b) => a.name.localeCompare(b.name, "da") || a.user.localeCompare(b.user));
+      return ok<HoursCost>({ project, currency: rates?.currency ?? null, ...sum(sheets), months, people });
     },
   };
 }
 
-/** The demo person's role: finance, who may change and approve calculations. */
-export const DEMO_ROLE = "finance";
+/** The demo person's role: management, who may do all the office does (app.tsx says the same). */
+export const DEMO_ROLE = "management";

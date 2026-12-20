@@ -12,6 +12,7 @@ const PATHS = {
   onTrack: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Zm-4-9 2.8 2.8L16.5 9",
   // A clock: still to come (a payment plan's row not yet invoiced).
   pending: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Zm0-13.5V12l3 2",
+  hours: "M12 21.5a8 8 0 1 0 0-16 8 8 0 0 0 0 16Zm0-12v4.5l2.5 1.5M9.5 2.5h5M19 6l1.5-1.5",
   // A pen over a signature's line: one still to be given (not the "edit" pencil).
   signature: "M10 16.5 18.6 7.9a2 2 0 0 0-2.8-2.8L7.2 13.7 6.5 17Zm4.4-10 2.8 2.8M3 20.5c1.3-1.6 2.4-1.6 3 0s1.8 1.6 3 0 2.4-1.6 3 0h8.5",
   // Places and actions
@@ -49,6 +50,8 @@ const PATHS = {
   paymentPlan:
     "M5 5.5h14a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-13a1 1 0 0 1 1-1Zm-1 4.5h16M8.5 3.5v4m7-4v4M7.5 14h3m3 0h3m-9 3.5h3",
   plus: "M12 5v14M5 12h14",
+  // One stroke: a quarter of an hour less (Mine timer, module 7).
+  minus: "M5 12h14",
   stade: "M4 20h16M6.5 20v-4m4.5 4v-8m4.5 8V8M20 20V4",
   remove: "M4.5 7h15M9.5 7V4.5h5V7m-8 0 1 13h9l1-13",
   up: "m6 14.5 6-6 6 6",

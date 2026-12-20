@@ -40,6 +40,7 @@ export type Place =
   | "budgets"
   | "paymentPlans"
   | "stade"
+  | "hours"
   | "sources"
   | "settings";
 export type Theme = "dark" | "light";
@@ -197,7 +198,9 @@ export function Sidebar({
   people = false,
   clients = false,
   calculations = false,
+  hours = false,
   organizations = [],
+  seeAsFitter,
   at,
 }: {
   t: DesktopUi;
@@ -222,8 +225,12 @@ export function Sidebar({
   /** Where the organization's records can be had (the portal, signed in; the demo): Kalkulationer is offered. It has no
    * ⌘ number, so the places' numbers stay as they were. */
   calculations?: boolean;
+  /** Where the person reads everyone's timesheets (module 7): Timer is offered. */
+  hours?: boolean;
   /** On the portal, the person's other organizations: the menu offers to switch to each, which loads the page again for it. */
   organizations?: readonly { readonly id: string; readonly name: string }[];
+  /** The demo: the menu offers to see it as one of its fitters, whose page is Mine timer (module 7). */
+  seeAsFitter?: (() => void) | undefined;
   /** The section of Indstillinger shown, if it is shown. */
   at?: Section | undefined;
 }) {
@@ -318,6 +325,15 @@ export function Sidebar({
                   <span className="truncate">{fill(t.app.switchOrganization, { name: o.name })}</span>
                 </DropdownMenuItem>
               ))}
+            </>
+          ) : null}
+          {seeAsFitter ? (
+            <>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem onSelect={seeAsFitter}>
+                <Icon name="people" />
+                {t.myHours.asFitter}
+              </DropdownMenuItem>
             </>
           ) : null}
           <DropdownMenuSeparator />
@@ -420,6 +436,9 @@ export function Sidebar({
           ) : null}
           {calculations ? (
             <NavItem icon="stade" label={t.app.stade} current={place === "stade"} onClick={() => go("stade")} warm={() => warm("stade")} />
+          ) : null}
+          {calculations && hours ? (
+            <NavItem icon="hours" label={t.app.hours} current={place === "hours"} onClick={() => go("hours")} warm={() => warm("hours")} />
           ) : null}
         </Group>
         <Group label={t.app.setup}>

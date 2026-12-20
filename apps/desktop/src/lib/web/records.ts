@@ -1,6 +1,8 @@
-import { BASIS_PROBLEMS, CHANGE_ORDER_PROBLEMS, PAYMENT_PLAN_PROBLEMS, STADE_PROBLEMS } from "@omnie/finance";
+import { BASIS_PROBLEMS, CHANGE_ORDER_PROBLEMS, HOURS_PROBLEMS, PAYMENT_PLAN_PROBLEMS, STADE_PROBLEMS } from "@omnie/finance";
 import type {
   Draft,
+  Fitter,
+  HoursCost,
   Names,
   RecordHead,
   RecordRule,
@@ -9,6 +11,7 @@ import type {
   Result,
   StoredRecord,
   VersionInfo,
+  Work,
   Written,
 } from "../records.ts";
 
@@ -22,8 +25,17 @@ type Fetch = (url: string, init: RequestInit) => Promise<Response>;
 const base: RequestInit = { credentials: "same-origin", cache: "no-store", redirect: "error" };
 const KIND = /^[a-z-]{1,40}$/;
 const ID = /^[0-9a-f-]{36}$/;
+/** A portal user ID, as the portal takes one for `?subject=`. */
+const PERSON = /^[A-Za-z0-9_-]{1,64}$/;
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
 /** Every rule the page can say in words; one it doesn't know is unexpected. */
-const RULES: readonly RecordRule[] = [...BASIS_PROBLEMS, ...CHANGE_ORDER_PROBLEMS, ...PAYMENT_PLAN_PROBLEMS, ...STADE_PROBLEMS];
+const RULES: readonly RecordRule[] = [
+  ...BASIS_PROBLEMS,
+  ...CHANGE_ORDER_PROBLEMS,
+  ...HOURS_PROBLEMS,
+  ...PAYMENT_PLAN_PROBLEMS,
+  ...STADE_PROBLEMS,
+];
 
 /** What the portal's answer means for the page. */
 function failure(status: number, body: Record<string, unknown>): RecordsFailure {
@@ -81,6 +93,49 @@ const json = (method: string, payload: unknown): RequestInit => ({
   body: JSON.stringify(payload),
 });
 
+/** A project the person is on, as the portal answers it; anything else is left out. */
+function work(item: unknown): Work[] {
+  const w = (typeof item === "object" && item !== null ? item : {}) as Record<string, unknown>;
+  const day = (v: unknown) => typeof v === "string" && DAY.test(v);
+  return typeof w.project === "string" && typeof w.projectName === "string" && day(w.from) && (w.to === null || day(w.to))
+    ? [{ project: w.project, projectName: w.projectName, from: w.from as string, to: w.to as string | null }]
+    : [];
+}
+
+/** A fitter as the portal answers one; anything else is left out. */
+function fitter(item: unknown): Fitter[] {
+  const f = (typeof item === "object" && item !== null ? item : {}) as Record<string, unknown>;
+  return typeof f.user === "string" && PERSON.test(f.user) && typeof f.name === "string" ? [{ user: f.user, name: f.name }] : [];
+}
+
+const DECIMAL = /^-?\d+(\.\d+)?$/;
+const MONTH = /^\d{4}-\d{2}$/;
+/** A project's hours and cost as the portal answers them; null where the answer isn't one. */
+function hoursCost(b: Record<string, unknown>): HoursCost | null {
+  const dec = (v: unknown): v is string => typeof v === "string" && DECIMAL.test(v);
+  const rows = (v: unknown) =>
+    Array.isArray(v) ? (v as Record<string, unknown>[]).filter((x) => typeof x === "object" && x !== null) : null;
+  const months = rows(b.months);
+  const people = rows(b.people);
+  if (typeof b.project !== "string" || !(b.currency === null || typeof b.currency === "string")) return null;
+  if (!dec(b.hours) || !dec(b.cost) || !dec(b.unpriced) || !months || !people) return null;
+  return {
+    project: b.project,
+    currency: b.currency as string | null,
+    hours: b.hours,
+    cost: b.cost,
+    unpriced: b.unpriced,
+    months: months.flatMap((m) =>
+      typeof m.month === "string" && MONTH.test(m.month) && dec(m.hours) && dec(m.cost) && dec(m.unpriced)
+        ? [{ month: m.month, hours: m.hours, cost: m.cost, unpriced: m.unpriced }]
+        : [],
+    ),
+    people: people.flatMap((p) =>
+      typeof p.user === "string" && typeof p.name === "string" && dec(p.hours) ? [{ user: p.user, name: p.name, hours: p.hours }] : [],
+    ),
+  };
+}
+
 const names = (body: Record<string, unknown>): Names => (typeof body.names === "object" && body.names ? (body.names as Names) : {});
 const written = (body: Record<string, unknown>): Written => ({ record: body.record as RecordHead, names: names(body) });
 
@@ -93,11 +148,17 @@ export function webRecords(orgId: string, fetcher: Fetch = (url, init) => fetch(
   };
   const refused = <T>(): Result<T> => ({ ok: false, failure: { code: "bad-input" } });
   return {
-    list(kind, project) {
+    list(kind, project, subject) {
       const at = path(kind);
-      if (!at) return Promise.resolve(refused());
-      const query = project === undefined ? "" : `?project=${encodeURIComponent(project)}`;
-      return call(fetcher, orgId, `${at}${query}`, {}, (b) => ({ records: (b.records ?? []) as RecordHead[], names: names(b) }));
+      if (!at || (subject !== undefined && !PERSON.test(subject))) return Promise.resolve(refused());
+      const query = new URLSearchParams();
+      if (project !== undefined) query.set("project", project);
+      if (subject !== undefined) query.set("subject", subject);
+      const asked = query.toString();
+      return call(fetcher, orgId, asked ? `${at}?${asked}` : at, {}, (b) => ({
+        records: (b.records ?? []) as RecordHead[],
+        names: names(b),
+      }));
     },
     get(kind, id, version) {
       const at = path(kind, id);
@@ -129,6 +190,18 @@ export function webRecords(orgId: string, fetcher: Fetch = (url, init) => fetch(
       const at = path(kind, id, "approve");
       if (!at) return Promise.resolve(refused());
       return call(fetcher, orgId, at, json("POST", { version, note }), written);
+    },
+    myWork() {
+      return call(fetcher, orgId, "/api/my-work", {}, (b) => (Array.isArray(b.work) ? b.work.flatMap(work) : []));
+    },
+    fitters() {
+      return call(fetcher, orgId, "/api/fitters", {}, (b) => (Array.isArray(b.fitters) ? b.fitters.flatMap(fitter) : []));
+    },
+    async hoursCost(project) {
+      if (project.trim() === "" || project.length > 40) return refused();
+      const got = await call(fetcher, orgId, `/api/hours-cost?${new URLSearchParams({ project })}`, {}, hoursCost);
+      if (!got.ok) return got;
+      return got.value ? { ok: true, value: got.value } : { ok: false, failure: { code: "unexpected" } };
     },
   };
 }

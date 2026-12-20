@@ -126,6 +126,13 @@ describe("the portal's records, from the page", () => {
     expect(await refused.records.create("stade", DRAFT)).toEqual({ ok: false, failure: { code: "bad-basis", problem: "stade-exists" } });
   });
 
+  it("the hours' rules are said the same way: one crew and one list of rates, a person's month once, on their projects, up to today (module 7)", async () => {
+    for (const problem of ["crew-exists", "timesheet-exists", "rates-exist", "not-on-crew", "future-day"]) {
+      const refused = portal(() => json({ error: "bad_basis", problem }, 409));
+      expect(await refused.records.create("timesheet", DRAFT)).toEqual({ ok: false, failure: { code: "bad-basis", problem } });
+    }
+  });
+
   it("a change order's rules are said the same way: a number the project has, one decided against signed (module 4)", async () => {
     for (const problem of ["number-taken", "closed"]) {
       const refused = portal(() => json({ error: "bad_basis", problem }, 409));
@@ -161,6 +168,67 @@ describe("the portal's records, from the page", () => {
     expect(await records.list("../session")).toEqual({ ok: false, failure: { code: "bad-input" } });
     expect(await records.get("calculation", "../../api/session")).toEqual({ ok: false, failure: { code: "bad-input" } });
     expect(await records.approve("calculation", "x", 1, "Ja")).toEqual({ ok: false, failure: { code: "bad-input" } });
+    expect(await records.list("timesheet", undefined, "../u1")).toEqual({ ok: false, failure: { code: "bad-input" } });
     expect(asked).toEqual([]);
+  });
+
+  it("a person's records are asked by subject, with the project where there is one (module 7)", async () => {
+    const { records, asked } = portal(() => json({ records: [], names: {} }));
+    await records.list("timesheet", undefined, "u1");
+    await records.list("timesheet", "017", "u_2-b");
+    expect(asked.map((a) => a.url)).toEqual(["/api/records/timesheet?subject=u1", "/api/records/timesheet?project=017&subject=u_2-b"]);
+  });
+
+  it("the projects the person is on, as the portal says them; an entry it can't read is left out (module 7)", async () => {
+    const work = [
+      { project: "036", projectName: "Testvej 1", from: "2026-11-02", to: null },
+      { project: "041", projectName: "Prøvegade 3", from: "2026-10-01", to: "2026-11-30" },
+      { project: "050", projectName: "Uden dato", from: "i går", to: null },
+      { project: 51, projectName: "Tal", from: "2026-10-01", to: null },
+      null,
+    ];
+    const { records, asked } = portal(() => json({ work }));
+    expect(await records.myWork()).toEqual({ ok: true, value: work.slice(0, 2) });
+    expect(asked[0]?.url).toBe("/api/my-work");
+    expect(asked[0]?.init.headers).toMatchObject({ "omnie-organization": ORG });
+    const refused = portal(() => json({ error: "forbidden" }, 403));
+    expect(await refused.records.myWork()).toEqual({ ok: false, failure: { code: "forbidden" } });
+  });
+
+  it("the organization's fitters, by ID and name; an entry it can't read is left out (module 7)", async () => {
+    const fitters = [{ user: "u1", name: "Ida Testesen" }, { user: "bad id!", name: "X" }, { user: "u2" }, null];
+    const { records, asked } = portal(() => json({ fitters }));
+    expect(await records.fitters()).toEqual({ ok: true, value: [{ user: "u1", name: "Ida Testesen" }] });
+    expect(asked[0]?.url).toBe("/api/fitters");
+  });
+
+  it("a project's hours and their cost, asked by its number; an answer that isn't one is unexpected (module 7)", async () => {
+    const answer = {
+      project: "036",
+      currency: "DKK",
+      hours: "22.5",
+      cost: "6150.00",
+      unpriced: "7.5",
+      months: [
+        { month: "2026-12", hours: "22.5", cost: "6150.00", unpriced: "7.5" },
+        { month: "december", hours: "1", cost: "1", unpriced: "0" },
+      ],
+      people: [
+        { user: "u1", name: "Ida Testesen", hours: "15" },
+        { user: "u2", name: "Bo", hours: "mange" },
+      ],
+    };
+    const { records, asked } = portal(() => json(answer));
+    expect(await records.hoursCost("036 B")).toEqual({
+      ok: true,
+      value: { ...answer, months: answer.months.slice(0, 1), people: answer.people.slice(0, 1) },
+    });
+    expect(asked[0]?.url).toBe("/api/hours-cost?project=036+B");
+    expect(await records.hoursCost("  ")).toEqual({ ok: false, failure: { code: "bad-input" } });
+    expect(asked).toHaveLength(1);
+    const odd = portal(() => json({ ...answer, cost: "a lot" }));
+    expect(await odd.records.hoursCost("036")).toEqual({ ok: false, failure: { code: "unexpected" } });
+    const refused = portal(() => json({ error: "forbidden" }, 403));
+    expect(await refused.records.hoursCost("036")).toEqual({ ok: false, failure: { code: "forbidden" } });
   });
 });
