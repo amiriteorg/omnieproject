@@ -2549,6 +2549,15 @@ export const desktopDa: DesktopUi = {
       "change-order-currency": "En aftaleseddel, betalingsplanen fakturerer, er i en anden valuta end planen.",
     },
   },
+  stade: {
+    failure: {
+      "bad-record": "Portalen kunne ikke læse stadet: {fields}.",
+      "not-found": "Stadet findes ikke længere.",
+    },
+    rules: {
+      "stade-exists": "Projektet har allerede et stade. Ret det i stedet.",
+    },
+  },
   liveProblem: {
     "not-configured":
       "Omnie Connect er ikke sat op på denne computer endnu. Sæt det op med den kode, du har fået, under Indstillinger → e-conomic.",

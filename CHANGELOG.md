@@ -6,6 +6,15 @@ repository on GitHub starts its own numbering.
 
 ## Unreleased
 
+- **Stade: the record and its rules (module 6, first part):** how far a project's work has got, month by month.
+  - **One per project**, of its own kind in the organization's store (ADR-0010). Its work is measured in parts, each with
+    the value it is worth excl. VAT: the whole project as one, or by building, stairwell or phase, and each signed change
+    order on its own. Each month says each part's completion at the month's end in percent.
+  - **Physical completion**, as judged on site, never cost progress (plan §3.2). The portal works out each month's work
+    done (_udført_): each part's value times its completion, to the øre, and the project's completion from it.
+  - **Never approved:** management, finance and project managers keep it, each save a version. The portal and the demo
+    refuse a second stade for a project, a month twice or out of order, and a completion that isn't 0–100 % of a part the
+    stade has. What is invoiced stays e-conomic's, read live (ADR-0002), to set beside it.
 - **Betalingsplaner: paid, open or overdue (module 5, fourth part):** each instalment's invoice beside e-conomic's.
   - **Read when asked.** _Hent betalinger fra e-conomic_ in the plan reads the project's invoices one by one. So does
     _Hent fra e-conomic_ on the project's page. Nothing is kept (ADR-0002). It reads through Omnie Connect's new

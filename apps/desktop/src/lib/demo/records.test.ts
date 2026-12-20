@@ -284,3 +284,31 @@ describe("the demo's payment plans (module 5)", () => {
     expect(await failure(records.approve("payment-plan", first.id, 2, "Aftalt"))).toEqual({ code: "forbidden" });
   });
 });
+
+describe("the demo's stades (module 6)", () => {
+  const stade = (months: readonly unknown[] = []) => ({
+    format: 1,
+    currency: "DKK",
+    parts: [{ id: "a", name: "Hele projektet", value: "1000000" }],
+    months,
+    note: "",
+  });
+  const draft = (body: unknown, project: string | null = "048") => ({ title: "Stade", project, body, note: null });
+  const failure = async (r: Promise<Result<unknown>>) => {
+    const got = await r;
+    return got.ok ? null : got.failure;
+  };
+
+  it("follow the portal's rules: a project's, its one, each month's work done worked out; never approved", async () => {
+    const records = demoRecords(() => NOW);
+    expect(await failure(records.create("stade", draft(stade(), null)))).toEqual({ code: "bad-input" });
+    expect((await failure(records.create("stade", draft({ ...stade(), parts: [] }))))?.code).toBe("bad-record");
+    const first = value(await records.create("stade", draft(stade([{ month: "2026-11", percents: { a: "42.5" }, note: "" }])))).record;
+    const kept = value(await records.get("stade", first.id)).body as { figures: { months: { earned: string; percent: string }[] } };
+    expect(kept.figures.months).toEqual([{ month: "2026-11", earned: "425000", percent: "42.5" }]);
+    expect(await failure(records.create("stade", draft(stade())))).toEqual({ code: "bad-basis", problem: "stade-exists" });
+    expect((await records.create("stade", draft(stade(), "049"))).ok).toBe(true);
+    expect(value(await records.save("stade", first.id, 1, draft(stade()))).record.version).toBe(2);
+    expect(await failure(records.approve("stade", first.id, 2, "Ok"))).toEqual({ code: "forbidden" });
+  });
+});

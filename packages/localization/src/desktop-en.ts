@@ -2554,6 +2554,15 @@ const EN = {
       "change-order-currency": "A change order the payment plan invoices is in another currency than the plan.",
     },
   },
+  stade: {
+    failure: {
+      "bad-record": "The portal couldn't read the progress record: {fields}.",
+      "not-found": "The progress record no longer exists.",
+    },
+    rules: {
+      "stade-exists": "The project already has a progress record. Edit that one instead.",
+    },
+  },
   liveProblem: {
     "not-configured":
       "Omnie Connect isn't set up on this computer yet. Set it up with the code you were given, under Settings → e-conomic.",

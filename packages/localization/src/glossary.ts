@@ -36,6 +36,14 @@ export const GLOSSARY = {
   igva: { da: "Igangværende arbejder (IGVA)", en: "Work in progress (WIP)", meaning: "Revenue recognised on unfinished projects." },
   ordrebeholdning: { da: "Ordrebeholdning", en: "Order backlog", meaning: "Contracted revenue not yet recognised." },
   sjak: { da: "Sjak", en: "Crew", meaning: "A team that works on site together." },
+  stade: {
+    da: "Stade",
+    en: "Progress valuation",
+    meaning: "Physical completion of a project's work at a month's end, as judged on site. Not cost progress.",
+  },
+  udfoert: { da: "Udført", en: "Earned", meaning: "What the work done is worth: each part's value times its completion." },
+  underfaktureret: { da: "Underfaktureret", en: "Under-invoiced", meaning: "Work done and not yet invoiced: invoiced below earned." },
+  overfaktureret: { da: "Overfaktureret", en: "Over-invoiced", meaning: "Invoiced ahead of the work done: invoiced above earned." },
 } as const satisfies Record<string, GlossaryEntry>;
 
 export type GlossaryKey = keyof typeof GLOSSARY;

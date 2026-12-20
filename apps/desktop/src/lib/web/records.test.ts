@@ -121,6 +121,11 @@ describe("the portal's records, from the page", () => {
     }
   });
 
+  it("a stade's own rule is said the same way: one per project (module 6)", async () => {
+    const refused = portal(() => json({ error: "bad_basis", problem: "stade-exists" }, 409));
+    expect(await refused.records.create("stade", DRAFT)).toEqual({ ok: false, failure: { code: "bad-basis", problem: "stade-exists" } });
+  });
+
   it("a change order's rules are said the same way: a number the project has, one decided against signed (module 4)", async () => {
     for (const problem of ["number-taken", "closed"]) {
       const refused = portal(() => json({ error: "bad_basis", problem }, 409));

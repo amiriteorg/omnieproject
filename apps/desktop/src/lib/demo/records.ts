@@ -9,10 +9,13 @@ import {
   readCalculation,
   readChangeOrder,
   readPaymentPlan,
+  readStade,
+  stadeProblem,
   storedBudgetFigures,
   storedChangeOrderFigures,
   storedFigures,
   storedPaymentPlanFigures,
+  storedStadeFigures,
 } from "@omnie/finance";
 import type { Draft, Names, RecordHead, Records, RecordsFailure, Result, StoredRecord, VersionInfo, Written } from "../records.ts";
 
@@ -50,6 +53,11 @@ function prepare(
     const read = readPaymentPlan(body);
     if (!read.ok) return { ok: false, problems: [...read.problems] };
     return { ok: true, body: { ...read.plan, figures: storedPaymentPlanFigures(read.figures) } };
+  }
+  if (kind === "stade") {
+    const read = readStade(body);
+    if (!read.ok) return { ok: false, problems: [...read.problems] };
+    return { ok: true, body: { ...read.stade, figures: storedStadeFigures(read.figures) } };
   }
   if (kind !== "calculation") return { ok: false, problems: [{ path: "", problem: "unknown" }] };
   const read = readCalculation(body);
@@ -134,6 +142,12 @@ export function demoRecords(now: () => Date = () => new Date()): Records {
   /** Why a budget, change order or payment plan can't be kept for its project, or signed (`approving`), as the portal
    * checks it (apps/portal/src/records.ts), or null; any other kind, null. `id` is the record's own, null for a new one. */
   function refused(kind: string, body: unknown, project: string | null, id: string | null, approving = false): RecordsFailure | null {
+    if (kind === "stade") {
+      if (project === null) return { code: "bad-input" };
+      const others = [...kept.values()].filter((r) => r.head.kind === "stade" && r.head.project === project).map((r) => r.head.id);
+      const problem = stadeProblem(id, others);
+      return problem ? { code: "bad-basis", problem } : null;
+    }
     if (kind === "payment-plan") {
       if (project === null) return { code: "bad-input" };
       const read = readPaymentPlan(body);
@@ -288,7 +302,8 @@ export function demoRecords(now: () => Date = () => new Date()): Records {
     async approve(kind, id, version, note) {
       await ready;
       // No one approves a payment plan (module 5): the portal answers 403 before it looks for the record.
-      if (kind === "payment-plan") return { ok: false, failure: { code: "forbidden" } };
+      // Nor a stade (module 6).
+      if (kind === "payment-plan" || kind === "stade") return { ok: false, failure: { code: "forbidden" } };
       const record = kept.get(key(kind, id));
       if (!record) return missing();
       if (record.head.state === "approved") return { ok: false, failure: { code: "approved", head: record.head, names: NAMES } };
