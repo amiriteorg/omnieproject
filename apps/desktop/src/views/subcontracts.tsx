@@ -32,7 +32,7 @@ import {
 } from "../lib/subcontracts.ts";
 import { cn } from "../lib/utils.ts";
 import { amount, failureText, Key, money } from "./calculation-editor.tsx";
-import { FirmBars } from "./subcontracts-chart.tsx";
+import { FirmBars, OPEN_PART } from "./subcontracts-chart.tsx";
 
 // Underentreprenører (module 8): the place where a subcontractor's invoice is set against how far the firm's work has
 // got, and decided. The invoices waiting come first, the overdue at the top, each with what the progress justifies and
@@ -504,10 +504,19 @@ function judgedShort(u: DesktopUi["subcontracts"], lang: Lang, d: Decision): str
 }
 
 /** An invoice against the work, drawn as the firm's bars below are (subcontracts-chart.tsx): what the work justifies in
- * the stade's orange; what is invoiced in the costs' steel blue, what was approved before lighter, this invoice solid,
- * and the part of it beyond the work in red. Both as shares of the contract (or more, where the invoices pass it). Words
+ * the stade's orange; what is invoiced in the costs' steel blue, what was approved before open (its edge in the blue),
+ * this invoice filled after a gap, and the part of it beyond the work in red; the words say how much was before (the QC
+ * of 2026-12-20: two shades of blue, at 40 %, said nowhere). Both as shares of the contract (or more, where the invoices pass it). Words
  * for a screen reader are the line's own; this is drawing only. */
-function WorkMeter({ lang, d, words }: { lang: Lang; d: Decision; words: { justified: string; invoiced: string } }) {
+function WorkMeter({
+  lang,
+  d,
+  words,
+}: {
+  lang: Lang;
+  d: Decision;
+  words: { justified: string; invoiced: string; invoicedBefore: string };
+}) {
   const { figures } = d;
   const justified = figures.justified;
   const amount = parseDecimal(d.bill.body.amount);
@@ -530,15 +539,16 @@ function WorkMeter({ lang, d, words }: { lang: Lang; d: Decision; words: { justi
       </span>
       <span className="text-ink-3">{fill(words.justified, { amount: kr(lang, justified) })}</span>
       <span className={BAR}>
+        {before.gt(0) ? (
+          <span className={cn(PART, "left-0 rounded-[3px] [--part:var(--series-cost)]", OPEN_PART)} style={{ width: `${at(before)}%` }} />
+        ) : null}
         <span
           className={cn(
             PART,
-            "left-0 bg-series-cost opacity-40 dark:opacity-60 forced-colors:border-[Canvas] forced-colors:border-r-2 forced-colors:bg-[Highlight] forced-colors:opacity-100",
+            "bg-series-cost forced-colors:bg-[Highlight]",
+            // A gap of the card's colour between the two, as between any two fills.
+            before.gt(0) && "border-l-2 border-l-[var(--surface)]",
           )}
-          style={{ width: `${at(before)}%` }}
-        />
-        <span
-          className={cn(PART, "bg-series-cost forced-colors:bg-[Highlight]")}
           style={{ left: `${at(before)}%`, width: `${at(before.plus(inside)) - at(before)}%` }}
         />
         {beyond.gt(0) ? (
@@ -548,7 +558,11 @@ function WorkMeter({ lang, d, words }: { lang: Lang; d: Decision; words: { justi
           />
         ) : null}
       </span>
-      <span className="text-ink-3">{fill(words.invoiced, { amount: kr(lang, invoiced) })}</span>
+      <span className="text-ink-3">
+        {before.gt(0)
+          ? fill(words.invoicedBefore, { amount: kr(lang, invoiced), before: kr(lang, before) })
+          : fill(words.invoiced, { amount: kr(lang, invoiced) })}
+      </span>
     </div>
   );
 }
@@ -670,7 +684,11 @@ function DecisionLine({
             <span aria-hidden="true" className="text-[12.5px] text-ink-2">
               {judgedDrawn}
             </span>
-            <WorkMeter lang={lang} d={d} words={{ justified: u.meterJustified, invoiced: u.meterInvoiced }} />
+            <WorkMeter
+              lang={lang}
+              d={d}
+              words={{ justified: u.meterJustified, invoiced: u.meterInvoiced, invoicedBefore: u.meterInvoicedBefore }}
+            />
           </div>
         ) : null}
         {held ? (

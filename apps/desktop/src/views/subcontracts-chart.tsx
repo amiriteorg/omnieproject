@@ -6,12 +6,14 @@ import type { FirmRow } from "../lib/subcontracts.ts";
 import { cn } from "../lib/utils.ts";
 
 // Each firm's invoicing against its work done (module 8), on Underentreprenører and on a project's page: both as shares of
-// the firm's contract, so firms of any size sit side by side. Work done is in the stade's earned orange, invoicing in its
-// invoiced violet (validated apart for every colour vision, dataviz); the amounts are said beside each bar, and in words
-// for a screen reader. The firms' table is its table view.
+// the firm's contract, so firms of any size sit side by side. Work done is in the stade's earned orange, the firm's
+// invoicing in the costs' steel blue, as subcontractors' invoices are everywhere (validated apart for every colour
+// vision, dataviz); the amounts are said beside each bar, and in words for a screen reader. The firms' table is its
+// table view.
 //
-// The orange is what may be paid for the work (contract × stade × (1 − retention), as each invoice is judged), the share
-// held back until handover lighter after it; where invoices still to decide go beyond that, the row says by how much, as
+// The filled orange is what may be paid for the work (contract × stade × (1 − retention), as each invoice is judged), the
+// share held back until handover open after it: its edge in the orange itself, 3:1 or more on the card (at 40 % it was
+// 1.74:1, the QC of 2026-12-20); where invoices still to decide go beyond that, the row says by how much, as
 // the page's "Ud over arbejdet" does (the audit of 2026-12-20 found the chart saying fine where the page said beyond).
 
 const kr = (lang: Lang, d: Dec) => formatMoney(lang, d.toDecimalPlaces(2).toFixed(), "DKK");
@@ -27,6 +29,9 @@ const payableOf = (earned: Dec, retention: string) =>
 const beyondOf = (r: FirmRow) =>
   r.figures.invoices.reduce((sum, f) => (f.state === "waiting" && f.beyond ? sum.plus(f.beyond) : sum), parseDecimal("0"));
 const SWATCH = "inline-block size-[8px] shrink-0 rounded-[2px]";
+/** A part drawn open: its colour (--part) on its edge, a breath of it inside. */
+export const OPEN_PART =
+  "shadow-[inset_0_0_0_1.5px_var(--part)] bg-[color-mix(in_srgb,var(--part)_12%,transparent)] forced-colors:border forced-colors:border-[CanvasText] forced-colors:bg-transparent forced-colors:shadow-none";
 
 export function FirmBars({ t, lang, rows, className }: { t: DesktopUi; lang: Lang; rows: readonly FirmRow[]; className?: string }) {
   const u = t.subcontracts;
@@ -36,14 +41,7 @@ export function FirmBars({ t, lang, rows, className }: { t: DesktopUi; lang: Lan
       <ChartKey
         keys={[
           ["h-[8px] w-[14px] bg-series-earned forced-colors:bg-[CanvasText]", u.chart.earned],
-          ...(holds
-            ? [
-                [
-                  "h-[8px] w-[14px] bg-series-earned opacity-40 forced-colors:border forced-colors:border-[CanvasText] forced-colors:bg-transparent forced-colors:opacity-100",
-                  u.chart.held,
-                ] as const,
-              ]
-            : []),
+          ...(holds ? [[cn("h-[8px] w-[14px] rounded-[2px] [--part:var(--series-earned)]", OPEN_PART), u.chart.held] as const] : []),
           ["h-[8px] w-[14px] bg-series-cost forced-colors:bg-[Highlight]", u.chart.invoiced],
         ]}
       />
@@ -78,7 +76,7 @@ export function FirmBars({ t, lang, rows, className }: { t: DesktopUi; lang: Lan
                   {held > 0 ? (
                     <span
                       data-part="held"
-                      className="block h-full rounded-r-[4px] bg-series-earned opacity-40 forced-colors:border forced-colors:border-[CanvasText] forced-colors:bg-transparent forced-colors:opacity-100"
+                      className={cn("block h-full rounded-r-[4px] [--part:var(--series-earned)]", OPEN_PART)}
                       style={{ width: `${held}%` }}
                     />
                   ) : null}

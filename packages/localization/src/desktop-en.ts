@@ -2943,6 +2943,7 @@ const EN = {
     judgedOfficeShort: "Office: {percent}",
     meterJustified: "justified {amount}",
     meterInvoiced: "invoiced {amount}",
+    meterInvoicedBefore: "invoiced {amount}, {before} of it before",
     justifies: "The work justifies {amount} in all, {before} approved before",
     justifiesFirst: "The work justifies {amount}",
     may: "May be approved: {amount}",
@@ -3006,7 +3007,7 @@ const EN = {
     },
     chart: {
       title: "Invoiced against work done",
-      note: "For each firm: what the work is worth at its progress, and what the firm has invoiced. The dark orange is what may be paid for the work; the light orange is held back until handover. Where the violet is longer than the dark orange, it has invoiced beyond the work.",
+      note: "For each firm: what the work is worth at its progress, and what the firm has invoiced. The filled orange is what may be paid for the work; the open orange is held back until handover. Where the blue is longer than the filled orange, it has invoiced beyond the work.",
       earned: "Earned at progress",
       held: "Held back until handover",
       beyond: "{amount} beyond the work",

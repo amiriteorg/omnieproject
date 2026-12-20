@@ -2938,6 +2938,7 @@ export const desktopDa: DesktopUi = {
     judgedOfficeShort: "Kontoret: {percent}",
     meterJustified: "berettiget {amount}",
     meterInvoiced: "faktureret {amount}",
+    meterInvoicedBefore: "faktureret {amount}, heraf {before} før",
     justifies: "Arbejdet berettiger {amount} i alt, {before} godkendt før",
     justifiesFirst: "Arbejdet berettiger {amount}",
     may: "Kan godkendes: {amount}",
@@ -3001,7 +3002,7 @@ export const desktopDa: DesktopUi = {
     },
     chart: {
       title: "Faktureret mod udført arbejde",
-      note: "For hvert firma: hvad arbejdet er værd efter stade, og hvad firmaet har faktureret. Den mørke orange er det, der må betales for arbejdet; den lyse holdes tilbage til aflevering. Er den violette længere end den mørke orange, er der faktureret ud over arbejdet.",
+      note: "For hvert firma: hvad arbejdet er værd efter stade, og hvad firmaet har faktureret. Den fyldte orange er det, der må betales for arbejdet; den åbne holdes tilbage til aflevering. Er den blå længere end den fyldte orange, er der faktureret ud over arbejdet.",
       earned: "Udført efter stade",
       held: "Holdes tilbage til aflevering",
       beyond: "{amount} ud over arbejdet",
