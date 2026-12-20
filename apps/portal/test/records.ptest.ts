@@ -695,7 +695,17 @@ describe("hours (module 7)", () => {
       work: [{ project: "017", projectName: "Testvej 1", from: "2026-12-01", to: null }],
     });
     expect((await t.other.client.get("/api/my-work")).json).toEqual({ work: [] });
-    for (const kind of ["calculation", "budget", "change-order", "payment-plan", "stade", "crew", "rates"]) {
+    for (const kind of [
+      "calculation",
+      "budget",
+      "change-order",
+      "payment-plan",
+      "stade",
+      "crew",
+      "rates",
+      "subcontract",
+      "subcontract-invoice",
+    ]) {
       expect((await t.fitter.client.get(`/api/records/${kind}`)).status, kind).toBe(403);
     }
     expect((await t.fitter.client.get(`/api/records/crew/${t.crewId}`)).status).toBe(403);
@@ -904,5 +914,111 @@ describe("hours (module 7)", () => {
     expect((await t.sales.client.get("/api/hours-cost?project=017")).status).toBe(403);
     expect((await t.admin.client.get("/api/hours-cost?project=017")).status).toBe(403);
     expect((await t.manager.client.post("/api/hours-cost?project=017", {})).status).toBe(404);
+  });
+});
+
+describe("subcontractors (module 8)", () => {
+  const subcontract = (name = "Testmontage ApS") => ({
+    format: 1,
+    currency: "DKK",
+    name,
+    trade: "Montage",
+    value: "400000",
+    extras: [],
+    retention: "10",
+    part: null,
+    note: "",
+  });
+  const invoice = (subcontractId: string, number = "F-1", more: Record<string, unknown> = {}) => ({
+    format: 1,
+    subcontract: subcontractId,
+    number,
+    date: "2026-12-01",
+    due: "2026-12-31",
+    amount: "100000",
+    claimed: "30",
+    assessed: "25",
+    approved: null,
+    hold: "",
+    note: "",
+    ...more,
+  });
+  /** A team with a project manager and an auditor, and a subcontract on project 017. */
+  async function contracted() {
+    const t = await team();
+    const manager = await world.join(t.admin, t.orgId, "pm@alpha.test", "project-manager", "Pia Projekt");
+    const auditor = await world.join(t.admin, t.orgId, "audit@alpha.test", "auditor", "Aud Itor");
+    const made = await manager.client.post("/api/records/subcontract", { title: "Testmontage", project: "017", body: subcontract() });
+    expect(made.status).toBe(201);
+    return { ...t, manager, auditor, scId: made.json.record.id as string };
+  }
+  const post = (person: Person, body: unknown, project: string | null = "017") =>
+    person.client.post("/api/records/subcontract-invoice", { title: "Faktura", project, body });
+  const put = (person: Person, id: string, version: number, body: unknown) =>
+    person.client.request(`/api/records/subcontract-invoice/${id}`, {
+      method: "PUT",
+      json: { title: "Faktura", project: "017", version, body },
+    });
+
+  it("a subcontract is kept by who runs the project and finance, read by the auditor, a project's, and never approved", async () => {
+    const t = await contracted();
+    expect((await t.sales.client.post("/api/records/subcontract", { title: "X", project: "017", body: subcontract() })).status).toBe(403);
+    expect((await t.auditor.client.post("/api/records/subcontract", { title: "X", project: "017", body: subcontract() })).status).toBe(403);
+    expect((await t.finance.client.post("/api/records/subcontract", { title: "X", project: null, body: subcontract() })).json.error).toBe(
+      "bad_project",
+    );
+    expect(
+      (
+        await t.finance.client.post("/api/records/subcontract", {
+          title: "X",
+          project: "017",
+          body: { ...subcontract(), email: "a@b.test" },
+        })
+      ).json.error,
+    ).toBe("bad_record");
+    // Several firms on one project.
+    expect(
+      (await t.finance.client.post("/api/records/subcontract", { title: "Y", project: "017", body: subcontract("Stillads A/S") })).status,
+    ).toBe(201);
+    expect((await t.auditor.client.get(`/api/records/subcontract/${t.scId}`)).json.body.name).toBe("Testmontage ApS");
+    expect((await t.manager.client.post(`/api/records/subcontract/${t.scId}/approve`, { version: 1, note: "Ok" })).status).toBe(403);
+  });
+
+  it("an invoice is on one of its project's subcontracts, its number once on the subcontract", async () => {
+    const t = await contracted();
+    expect((await post(t.manager, invoice(t.scId))).status).toBe(201);
+    expect((await post(t.manager, invoice(t.scId, "f-1"))).json).toEqual({ error: "bad_basis", problem: "invoice-number-exists" });
+    // Another project's subcontract isn't this one's.
+    expect((await post(t.manager, invoice(t.scId, "F-2"), "018")).json).toEqual({ error: "bad_basis", problem: "subcontract-missing" });
+    expect((await post(t.manager, invoice("00000000-0000-4000-8000-000000000000", "F-2"))).json).toEqual({
+      error: "bad_basis",
+      problem: "subcontract-missing",
+    });
+    // The same number from another firm is theirs.
+    const other = await t.manager.client.post("/api/records/subcontract", {
+      title: "Y",
+      project: "017",
+      body: subcontract("Stillads A/S"),
+    });
+    expect((await post(t.manager, invoice(other.json.record.id, "F-1"))).status).toBe(201);
+    expect((await post(t.sales, invoice(t.scId, "F-3"))).status).toBe(403);
+    expect((await post(t.manager, invoice(t.scId, "F-3", { approved: "100000.01" }))).json.error).toBe("bad_record");
+  });
+
+  it("is approved with what is approved of it and no hold, by who runs the project or finance; approved, it is frozen", async () => {
+    const t = await contracted();
+    const made = await post(t.manager, invoice(t.scId));
+    const id = made.json.record.id as string;
+    const approve = (person: Person, version: number) =>
+      person.client.post(`/api/records/subcontract-invoice/${id}/approve`, { version, note: "Godkendt efter stade" });
+    expect((await approve(t.manager, 1)).json).toEqual({ error: "bad_basis", problem: "approved-missing" });
+    expect((await put(t.manager, id, 1, invoice(t.scId, "F-1", { approved: "90000", hold: "Mangler dokumentation" }))).status).toBe(200);
+    expect((await approve(t.manager, 2)).json).toEqual({ error: "bad_basis", problem: "invoice-held" });
+    expect((await put(t.manager, id, 2, invoice(t.scId, "F-1", { approved: "90000" }))).status).toBe(200);
+    expect((await approve(t.sales, 3)).status).toBe(403);
+    expect((await approve(t.auditor, 3)).status).toBe(403);
+    const done = await approve(t.finance, 3);
+    expect(done.json.record).toMatchObject({ state: "approved", approvedRole: "finance" });
+    expect((await put(t.manager, id, 3, invoice(t.scId, "F-1", { approved: "100000" }))).json.error).toBe("record_approved");
   });
 });

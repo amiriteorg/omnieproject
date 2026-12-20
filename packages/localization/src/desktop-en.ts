@@ -2823,6 +2823,20 @@ const EN = {
       "bad-record": "The portal couldn't read the rates: {fields}.",
     },
   },
+  subcontracts: {
+    failure: {
+      "bad-record": "The portal couldn't read the subcontract: {fields}.",
+      "bad-invoice": "The portal couldn't read the invoice: {fields}.",
+      "not-found": "It no longer exists.",
+      approved: "The invoice is approved and can't be changed. It is kept as it was approved.",
+    },
+    rules: {
+      "subcontract-missing": "The invoice isn't on one of the project's subcontracts.",
+      "invoice-number-exists": "The subcontract already has an invoice with that number.",
+      "approved-missing": "Say how much of the invoice is approved.",
+      "invoice-held": "The invoice is held. Lift the hold before approving it.",
+    },
+  },
   stade: {
     failure: {
       "bad-record": "The portal couldn't read the progress record: {fields}.",

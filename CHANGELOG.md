@@ -6,6 +6,18 @@ repository on GitHub starts its own numbering.
 
 ## Unreleased
 
+- **Subcontractors: the records and their rules (module 8, first part)** ([plan](docs/plans/m8-subcontractors.md)).
+  - **A subcontract:** a firm's contract on a project. It holds the contract sum excl. VAT, what has been agreed in
+    addition since (a deduction below 0), the share held back until handover (up to 50 %), and the part of the
+    project's stade that measures the work, if any. It is never approved. No contact details are kept.
+  - **A subcontractor's invoice,** judged by how far the firm's work has got. That is the stade part's completion at
+    the end of the invoice's month, or what the office says, never only the firm's own word. Omnie works out what the
+    work justifies (contract × progress, less the share held back, less what was approved before) and what the
+    invoice may be approved for.
+  - **Approving one** says what is approved of it, and freezes it with who approved it and why: kept as bookkeeping
+    material. The portal and the demo refuse an invoice on another project's subcontract, a number the firm has used,
+    and approving without an amount or while it is held.
+  - **The demo** has six invented firms on five projects, their invoices showing each case.
 - **Montører and Timesatser: a project's crew and what its hours cost (module 7, fourth part)**
   ([plan](docs/plans/m7-hours.md)).
   - **On a project's page:** who is on it and from when, with their hours registered in Omnie. Beside them, what the

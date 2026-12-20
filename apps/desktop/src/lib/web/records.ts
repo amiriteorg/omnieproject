@@ -1,4 +1,11 @@
-import { BASIS_PROBLEMS, CHANGE_ORDER_PROBLEMS, HOURS_PROBLEMS, PAYMENT_PLAN_PROBLEMS, STADE_PROBLEMS } from "@omnie/finance";
+import {
+  BASIS_PROBLEMS,
+  CHANGE_ORDER_PROBLEMS,
+  HOURS_PROBLEMS,
+  PAYMENT_PLAN_PROBLEMS,
+  STADE_PROBLEMS,
+  SUBCONTRACT_PROBLEMS,
+} from "@omnie/finance";
 import type {
   Draft,
   Fitter,
@@ -35,6 +42,7 @@ const RULES: readonly RecordRule[] = [
   ...HOURS_PROBLEMS,
   ...PAYMENT_PLAN_PROBLEMS,
   ...STADE_PROBLEMS,
+  ...SUBCONTRACT_PROBLEMS,
 ];
 
 /** What the portal's answer means for the page. */

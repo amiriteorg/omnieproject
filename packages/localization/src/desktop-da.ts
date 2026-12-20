@@ -2817,6 +2817,20 @@ export const desktopDa: DesktopUi = {
       "bad-record": "Portalen kunne ikke læse timesatserne: {fields}.",
     },
   },
+  subcontracts: {
+    failure: {
+      "bad-record": "Portalen kunne ikke læse underentreprisen: {fields}.",
+      "bad-invoice": "Portalen kunne ikke læse fakturaen: {fields}.",
+      "not-found": "Den findes ikke længere.",
+      approved: "Fakturaen er godkendt og kan ikke ændres. Den gemmes, som den blev godkendt.",
+    },
+    rules: {
+      "subcontract-missing": "Fakturaen hører ikke til en underentreprise på projektet.",
+      "invoice-number-exists": "Underentreprisen har allerede en faktura med det nummer.",
+      "approved-missing": "Skriv, hvor meget af fakturaen der godkendes.",
+      "invoice-held": "Fakturaen er holdt. Ophæv holdet, før den godkendes.",
+    },
+  },
   stade: {
     failure: {
       "bad-record": "Portalen kunne ikke læse stadet: {fields}.",

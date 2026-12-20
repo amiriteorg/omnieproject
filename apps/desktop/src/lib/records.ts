@@ -1,4 +1,4 @@
-import type { BasisProblem, ChangeOrderProblem, HoursProblem, PaymentPlanProblem, StadeProblem } from "@omnie/finance";
+import type { BasisProblem, ChangeOrderProblem, HoursProblem, PaymentPlanProblem, StadeProblem, SubcontractProblem } from "@omnie/finance";
 import { capabilities } from "./ipc.ts";
 
 // The organization's records (ADR-0010), from the page: a calculation and its offer, a budget and its revisions, a change
@@ -54,7 +54,7 @@ export interface Written {
 }
 
 /** A rule a record of one kind keeps against the organization's others, as the portal names it (409 `bad_basis`). */
-export type RecordRule = BasisProblem | ChangeOrderProblem | HoursProblem | PaymentPlanProblem | StadeProblem;
+export type RecordRule = BasisProblem | ChangeOrderProblem | HoursProblem | PaymentPlanProblem | StadeProblem | SubcontractProblem;
 
 /** Why a request didn't do what was asked, in a word the page says in full. */
 export type RecordsFailure =
@@ -197,6 +197,18 @@ export const RATES_ROLES = {
   approve: [],
 } as const satisfies Record<string, readonly string[]>;
 
+/** A firm's subcontract on a project (module 8): kept by who runs the project and finance. Never approved. */
+export const SUBCONTRACT_ROLES = {
+  write: ["management", "finance", "project-manager"],
+  approve: [],
+} as const satisfies Record<string, readonly string[]>;
+
+/** A subcontractor's invoice (module 8): approved for what the work justifies, which freezes it, by the same. */
+export const SUBCONTRACT_INVOICE_ROLES = {
+  write: ["management", "finance", "project-manager"],
+  approve: ["management", "finance", "project-manager"],
+} as const satisfies Record<string, readonly string[]>;
+
 const ROLES = {
   calculation: CALCULATION_ROLES,
   budget: BUDGET_ROLES,
@@ -206,6 +218,8 @@ const ROLES = {
   crew: CREW_ROLES,
   timesheet: TIMESHEET_ROLES,
   rates: RATES_ROLES,
+  subcontract: SUBCONTRACT_ROLES,
+  "subcontract-invoice": SUBCONTRACT_INVOICE_ROLES,
 } as const;
 export type RecordKind = keyof typeof ROLES;
 
