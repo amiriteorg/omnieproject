@@ -12,6 +12,9 @@ repository on GitHub starts its own numbering.
   - **Ind og ud and Hvor er pengene** can be shown as a table with every month at once, in whole kroner. A screen
     reader names every chart by its title, not by its legend.
   - **DG pr. projekt** keeps its scale on a phone, and its gridlines run unbroken from row to row.
+  - **Chart colours:** costs are a steel blue in both modes. In dark mode they were the brightest mark on the page and
+    are now the quietest series. Stade's shading between work done and invoiced is easier to see in dark mode. The
+    three series pass the dataviz palette checks in light and dark.
   - **Alle projekter, måned for måned** on Nøgletal ends at this month, instead of running through months to come with
     nothing in them.
   - **Stade:** a project invoiced ahead of its work by 1 % of its value or more says so, and asks whether the stade is

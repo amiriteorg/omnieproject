@@ -517,6 +517,17 @@ for (const theme of ["light", "dark"]) {
   await pg.locator(".stade-editor").waitFor();
   const editor = await audit(pg);
   check(`axe, the editor (${theme})`, editor.length === 0, editor.join(", "));
+  // The audit of 2026-12-20 (C18): the shading between the lines, at 12 %, could hardly be seen in dark mode.
+  if (theme === "dark") {
+    const shading = await pg
+      .locator(".stade-progress-chart svg path[class*=fill-series]")
+      .evaluateAll((ps) => ps.map((p) => Number(getComputedStyle(p).opacity)));
+    check(
+      "in dark mode the shading between work done and invoiced is at least 20 %",
+      shading.length > 0 && shading.every((o) => o >= 0.2),
+      shading.join(" "),
+    );
+  }
   await pg.close();
 }
 

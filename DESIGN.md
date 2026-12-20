@@ -27,7 +27,7 @@ colors:
   track: "rgba(64, 86, 114, 0.05)"
   dots: "rgba(64, 86, 114, 0.4)"
   fill: "#6b8096"
-  series-cost: "#4a5f78"
+  series-cost: "#26578b"
   series-invoiced: "#7a62d6"
   glass: "rgba(255, 255, 255, 0.62)"
   glass-solid: "#fbfcfd"
@@ -56,7 +56,7 @@ colors:
   track-dark: "rgba(186, 204, 226, 0.04)"
   dots-dark: "rgba(186, 204, 226, 0.34)"
   fill-dark: "#8fa4bc"
-  series-cost-dark: "#b9c6d6"
+  series-cost-dark: "#346ba6"
   series-invoiced-dark: "#9a86e8"
   glass-dark: "rgba(15, 20, 27, 0.7)"
   glass-solid-dark: "#141b24"
@@ -285,10 +285,12 @@ frontmatter carries the light value under the plain key and the night-glass valu
 ### Bars and charts
 - **Track** (`track`): a bar's clear tube. **Dots** (`dots`): the icon's halftone inside the 8px bar and the sidebar's
   frost. **Fill** (`fill`): the used share, solid glass; it is 4.1:1 (light) and 7.0:1 (dark) against clear glass.
-- **Series** (`series-cost`, `series-invoiced`): Økonomi's month chart only. Costs in the glass's slate; invoicing in
-  violet, carried over unchanged from the previous world. The dataviz palette validation was **not re-run** for the
-  new `series-cost` values (#4a5f78 light, #b9c6d6 dark): their separation from violet and from the track is
-  unverified.
+- **Series** (`series-cost`, `series-invoiced`, `series-earned`): the charts' three series. Costs in steel blue, the
+  glass's slate with enough colour to read as a series; invoicing in violet; work done in burnt orange. Validated with
+  the dataviz palette validator, every pair, in both modes (the audit of 2026-12-20, Charts 18): light #26578b,
+  #7a62d6, #c8661c on white, dark #346ba6, #9a86e8, #dc7f3a on the dark surface pass the lightness band, the chroma
+  floor, colour-blind and normal-vision separation, and 3:1 contrast. In dark mode costs are the quietest of the three;
+  at #b9c6d6 they had been the loudest mark on the page.
 
 ### Glass
 - **Liquid Glass** (`glass`, CSS `--glass`): the chrome that opens over the page, frosted white at 72% in light glass,

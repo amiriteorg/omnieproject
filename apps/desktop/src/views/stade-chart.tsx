@@ -129,6 +129,9 @@ export const num = (d: Dec) => Number(d.toFixed(2));
 
 // ── A project's work done beside what it has invoiced ─────────────────────────────────────────────────────────────────
 
+/** The wash between the lines: stronger in dark mode, where 12 % could hardly be seen (the audit of 2026-12-20). */
+const WASH = "opacity-[0.12] dark:opacity-20";
+
 export function ProgressChart({
   t,
   lang,
@@ -262,7 +265,7 @@ export function ProgressChart({
           <Grid scale={scale} width={width - right + 8} plot={plot} lang={lang} />
           {washes.map((w, i) => (
             // biome-ignore lint/suspicious/noArrayIndexKey: drawn again whole each time.
-            <path key={i} d={w.d} className={w.ahead === "earned" ? "fill-series-earned" : "fill-series-invoiced"} opacity={0.12} />
+            <path key={i} d={w.d} className={cn(w.ahead === "earned" ? "fill-series-earned" : "fill-series-invoiced", WASH)} />
           ))}
           {active !== null ? <line x1={x(shown)} x2={x(shown)} y1={TOP} y2={TOP + plot} className="stroke-ink-3" strokeWidth={1} /> : null}
           <path d={earnedPath} fill="none" className="stroke-series-earned" strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
