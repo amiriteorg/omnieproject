@@ -219,6 +219,126 @@ async function page(p) {
   check("and nothing breaks", errors.length === 0, errors.join(" | "));
   await pg.close();
 }
+{
+  // The audit of 2026-12-20 (Charts 19): the running totals were only words in the readout. To date, they are drawn as
+  // two lines against the budget (1.520.000) and what was sold (1.840.000).
+  const { pg, errors } = await page(portfolio);
+  await pg.getByRole("button", { name: "Strandvejen 12" }).click();
+  await pg.getByRole("heading", { name: "Økonomi" }).waitFor();
+  const panel = pg.locator("section", { has: pg.getByRole("heading", { name: "Måned for måned" }) }).last();
+  const views = panel.getByRole("group", { name: "Visning" });
+  const has = (await views.count()) === 1;
+  check(
+    "the months can be seen per month or to date, per month at first",
+    has &&
+      (await views.getByRole("button", { name: "Måned", exact: true }).getAttribute("aria-pressed")) === "true" &&
+      (await views.getByRole("button", { name: "I alt", exact: true }).getAttribute("aria-pressed")) === "false",
+  );
+  if (has) {
+    await pg.mouse.move(5, 5);
+    await views.getByRole("button", { name: "I alt", exact: true }).click();
+    await pg.mouse.move(5, 5);
+    const drawn = await panel.evaluate((p) => {
+      const svg = p.querySelector("svg.to-date");
+      const box = svg?.getBoundingClientRect();
+      const columns = [...p.querySelectorAll(".column")].map((c) => {
+        const r = c.getBoundingClientRect();
+        return { x: r.x + r.width / 2 - (box?.x ?? 0), reached: (c.getAttribute("aria-label") ?? "").includes("i alt til da") };
+      });
+      const ends = (d) => {
+        const points = [...(d ?? "").matchAll(/[ML]([\d.]+),([\d.]+)/g)].map((m) => ({ x: Number(m[1]), y: Number(m[2]) }));
+        return { first: points[0], last: points.at(-1), count: points.length };
+      };
+      const target = (key) => {
+        const g = svg?.querySelector(`.target.${key}`);
+        return {
+          y: Number(g?.querySelector("line")?.getAttribute("y1")),
+          dash: g?.querySelector("line")?.getAttribute("stroke-dasharray"),
+          text: g?.querySelector("text")?.textContent,
+        };
+      };
+      return {
+        columns,
+        cost: ends(svg?.querySelector("path.line.cost")?.getAttribute("d")),
+        revenue: ends(svg?.querySelector("path.line.revenue")?.getAttribute("d")),
+        budget: target("budget"),
+        sold: target("sold"),
+        bars: p.querySelectorAll(".bars .bar").length,
+        name: p.querySelector("ul")?.getAttribute("aria-label"),
+        readout: p.querySelector(".readout")?.innerText.replace(/\s+/g, " ").replaceAll("\u00a0", " "),
+        key: [...p.querySelectorAll("figcaption li, figcaption span")].map((e) => e.textContent).join("|"),
+      };
+    });
+    const lastReached = drawn.columns.map((c) => c.reached).lastIndexOf(true);
+    check(
+      "to date: no bars, two lines, the budget and what was sold as dashed lines with their names and amounts",
+      drawn.bars === 0 &&
+        drawn.cost.count >= 2 &&
+        drawn.revenue.count >= 2 &&
+        drawn.budget.text === "Budget 1.520.000" &&
+        drawn.sold.text === "Solgt 1.840.000" &&
+        drawn.budget.dash === "6 4" &&
+        drawn.sold.y < drawn.budget.y,
+      JSON.stringify({ bars: drawn.bars, cost: drawn.cost.count, revenue: drawn.revenue.count, budget: drawn.budget, sold: drawn.sold }),
+    );
+    check(
+      "each line runs to the last month reached, at its column's middle; costs end above the budget, as they are past it",
+      lastReached > 0 &&
+        Math.abs((drawn.cost.last?.x ?? -9) - drawn.columns[lastReached].x) <= 1 &&
+        Math.abs((drawn.revenue.last?.x ?? -9) - drawn.columns[lastReached].x) <= 1 &&
+        Math.abs((drawn.cost.first?.x ?? -9) - drawn.columns[0].x) <= 1 &&
+        (drawn.cost.last?.y ?? 999) < drawn.budget.y &&
+        (drawn.revenue.last?.y ?? 0) > drawn.sold.y,
+      `last reached ${lastReached} at ${drawn.columns[lastReached]?.x}; cost ${JSON.stringify(drawn.cost.last)}, invoiced ${JSON.stringify(drawn.revenue.last)}`,
+    );
+    check(
+      "the readout gives the totals and how far they are towards budget and sold",
+      drawn.readout?.startsWith(
+        "november 2026 Omkostninger i alt til da 1.580.450,50 · 104 % af budget Faktureret i alt til da 1.200.000 · 65 % af solgt",
+      ) === true,
+      drawn.readout,
+    );
+    check(
+      "named for a screen reader as what it shows",
+      drawn.name === "Omkostninger og fakturering i alt til da, mod budget og solgt",
+      drawn.name,
+    );
+    // The keys move the shown month, and its points with it.
+    await panel.locator('.column[tabindex="0"]').focus();
+    await pg.keyboard.press("Home");
+    const home = await panel.evaluate((p) => ({
+      readout: p.querySelector(".readout")?.innerText.replace(/\s+/g, " "),
+      points: [...p.querySelectorAll("svg.to-date circle.point")].map((c) => Number(c.getAttribute("cx"))),
+    }));
+    check(
+      "Home: Før opstart, its cost alone, and its point at the first column",
+      home.readout?.startsWith("Før opstart Omkostninger i alt til da 30.000 · 2 % af budget") === true &&
+        home.points.length === 1 &&
+        Math.abs(home.points[0] - drawn.columns[0].x) <= 1,
+      `${home.readout} // ${home.points.join(",")}`,
+    );
+    await pg.keyboard.press("End");
+    const end = (await panel.locator(".readout").innerText()).replace(/\s+/g, " ");
+    check("End: a month not reached says so, with no totals", end.startsWith("februar 2027 Intet registreret endnu"), end);
+    await views.getByRole("button", { name: "Måned", exact: true }).click();
+    check(
+      "and back per month: the bars again, no lines",
+      (await panel.locator(".bars .bar").count()) > 0 && (await panel.locator("svg.to-date").count()) === 0,
+    );
+    await panel.getByRole("button", { name: "Vis som tabel" }).click();
+    check("a table has no view to choose", (await panel.getByRole("group", { name: "Visning" }).count()) === 0);
+  }
+  check("no page errors, to date", errors.length === 0, errors.join(" | "));
+  await pg.close();
+}
+{
+  // The months of all projects added up have no budget or sold price of their own to be drawn against: per month only.
+  const { pg } = await page(portfolio);
+  await pg.locator(".places").getByRole("button", { name: "Tidslinje" }).click();
+  await pg.getByRole("heading", { name: "Alle projekter, måned for måned" }).waitFor();
+  check("all projects' months: no to-date view", (await pg.getByRole("group", { name: "Visning" }).count()) === 0);
+  await pg.close();
+}
 console.log(results.join("\n"));
 await browser.close();
 process.exit(results.some((r) => r.startsWith("FAIL")) ? 1 : 0);

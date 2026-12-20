@@ -1,7 +1,8 @@
-import { type DesktopUi, fill, formatAmount, formatMoney, type Lang } from "@omnie/localization";
+import { type DesktopUi, fill, formatAmount, formatMoney, formatPercent, type Lang } from "@omnie/localization";
 import { Fragment, type KeyboardEvent, type ReactNode, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { LINK } from "../components/page.tsx";
 import { AboutButton, AboutText, ChartKey, PANEL_FOOT, Panel, Readout, useAbout } from "../components/panel.tsx";
+import { Segment, Segmented } from "../components/segmented.tsx";
 import { Button } from "../components/ui/button.tsx";
 import { Amount, ExportButton, Meter } from "../components.tsx";
 import { Icon } from "../icons.tsx";
@@ -473,6 +474,19 @@ function readoutAmount(t: DesktopUi, lang: Lang, value: SheetValue, derived = fa
 const SIDE = { cost: "right-[calc(50%+1px)]", invoiced: "left-[calc(50%+1px)]" } as const;
 const LABEL = "min-w-0 overflow-x-clip overflow-y-visible text-ellipsis";
 
+/** What a project's running totals are drawn against (the audit of 2026-12-20, Charts 19): its cost budget and what it
+ * was sold for, each where it is known. */
+export interface Targets {
+  readonly budget: string | null;
+  readonly sold: string | null;
+}
+
+/** A months chart's two views: each month's own figures, or everything up to and including it. */
+type MonthsView = "month" | "total";
+
+/** The plot's height above the months' names (220px less their 34px). */
+const PLOT = 186;
+
 function MonthChart({
   t,
   lang,
@@ -481,11 +495,16 @@ function MonthChart({
   inset = "ml-[52px]",
   revenueWhy,
   labelledBy,
+  view = "month",
+  targets,
 }: {
   t: DesktopUi;
   lang: Lang;
   columns: readonly Column[];
   summed: boolean;
+  /** Each month's own figures, or the running totals as two lines against `targets`. */
+  view?: MonthsView;
+  targets?: Targets | undefined;
   /** The id of the title the chart is named by: its legend is its caption, not its name (the audit of 2026-12-20). */
   labelledBy: string;
   /** Why the revenue is unknown where it isn't a cell that can't be read (`Finances.revenueTotalsDisagree`). */
@@ -517,8 +536,20 @@ function MonthChart({
   // so the chart is one stop on the way through the page, not one per month.
   const [stop, setStop] = useState(Math.max(latest, 0));
   const refs = useRef<(HTMLLIElement | null)[]>([]);
-  // Months recorded only as errors, or zeros, still get an axis: their marks sit on its zero line.
-  const scale = scaleFor(columns.flatMap((c) => [Number(amountOf(c.figures.cost) ?? 0), Number(amountOf(c.figures.revenue) ?? 0)])) ?? {
+  const toDate = view === "total";
+  // A running total is drawn up to the last month that records anything, as the readout and the table give it.
+  const runningOf = (c: Column, series: "cost" | "revenue"): string | null => (c.reached ? amountOf(c.running[series]) : null);
+  const targetsDrawn = [targets?.budget ?? null, targets?.sold ?? null].filter((v): v is string => v !== null);
+  // Months recorded only as errors, or zeros, still get an axis: their marks sit on its zero line. To date, the axis
+  // reaches the budget and what was sold too, so the lines are seen against them.
+  const scale = scaleFor(
+    toDate
+      ? [
+          ...columns.flatMap((c) => [runningOf(c, "cost"), runningOf(c, "revenue")]).filter((v): v is string => v !== null),
+          ...targetsDrawn,
+        ].map(Number)
+      : columns.flatMap((c) => [Number(amountOf(c.figures.cost) ?? 0), Number(amountOf(c.figures.revenue) ?? 0)]),
+  ) ?? {
     top: 1,
     bottom: 0,
     ticks: [0],
@@ -529,6 +560,11 @@ function MonthChart({
   const running = (value: SheetValue, drawn = false) => readoutAmount(t, lang, value, true, undefined, drawn);
   const revenueMoney = (value: SheetValue, drawn = false) => readoutAmount(t, lang, value, summed, revenueWhy, drawn);
   const revenueRunning = (value: SheetValue, drawn = false) => readoutAmount(t, lang, value, true, revenueWhy, drawn);
+  // How far a running total has come towards its target, in whole percent; none where either isn't known.
+  const share = (value: SheetValue, of: string | null | undefined): string | null => {
+    const v = amountOf(value);
+    return v === null || !of || Number(of) <= 0 ? null : formatPercent(lang, String(Math.round((Number(v) / Number(of)) * 100)), 0);
+  };
   // Read again with fewer months, the tab stop stays on a column that is there.
   const tabStop = Math.min(stop, columns.length - 1);
   const move = (e: KeyboardEvent, i: number) => {
@@ -546,39 +582,76 @@ function MonthChart({
       {/* The two series in their own colours, the one exception to colour meaning status. */}
       <ChartKey
         as="figcaption"
-        keys={[
-          ["size-[10px] bg-series-cost forced-colors:forced-color-adjust-none forced-colors:bg-[CanvasText]", t.finances.cost],
-          [
-            "size-[10px] bg-series-invoiced forced-colors:forced-color-adjust-none forced-colors:border forced-colors:border-[CanvasText] forced-colors:bg-[Highlight]",
-            t.finances.invoiced,
-          ],
-        ]}
+        keys={
+          toDate
+            ? [
+                ["h-[2px] w-[14px] bg-series-cost forced-colors:forced-color-adjust-none forced-colors:bg-[CanvasText]", t.finances.cost],
+                [
+                  "h-[2px] w-[14px] bg-series-invoiced forced-colors:forced-color-adjust-none forced-colors:bg-[Highlight]",
+                  t.finances.invoiced,
+                ],
+              ]
+            : [
+                ["size-[10px] bg-series-cost forced-colors:forced-color-adjust-none forced-colors:bg-[CanvasText]", t.finances.cost],
+                [
+                  "size-[10px] bg-series-invoiced forced-colors:forced-color-adjust-none forced-colors:border forced-colors:border-[CanvasText] forced-colors:bg-[Highlight]",
+                  t.finances.invoiced,
+                ],
+              ]
+        }
       />
       {/* Each column's spoken label already says its month and figures, so the readout isn't announced too. */}
       <Readout
         className="mb-[14px]"
         shown={shownIndex}
-        months={columns.map((c) => (
-          <>
-            <span className="readout-month font-semibold">{c.current ? `${c.name} · ${t.finances.thisMonth}` : c.name}</span>
-            <span>
-              {t.finances.cost} {money(c.figures.cost, true)}
-            </span>
-            <span>
-              {t.finances.invoiced} {revenueMoney(c.figures.revenue, true)}
-            </span>
-            {c.reached ? (
+        months={columns.map((c) => {
+          const month = <span className="readout-month font-semibold">{c.current ? `${c.name} · ${t.finances.thisMonth}` : c.name}</span>;
+          if (toDate) {
+            const ofBudget = share(c.running.cost, targets?.budget);
+            const ofSold = share(c.running.revenue, targets?.sold);
+            return c.reached ? (
               <>
-                <span className="text-ink-3">
+                {month}
+                <span>
                   {t.finances.costSoFar} {running(c.running.cost, true)}
+                  {ofBudget ? (
+                    <span className="whitespace-nowrap text-ink-3"> · {fill(t.finances.ofBudget, { percent: ofBudget })}</span>
+                  ) : null}
                 </span>
-                <span className="text-ink-3">
+                <span>
                   {t.finances.invoicedSoFar} {revenueRunning(c.running.revenue, true)}
+                  {ofSold ? <span className="whitespace-nowrap text-ink-3"> · {fill(t.finances.ofSold, { percent: ofSold })}</span> : null}
                 </span>
               </>
-            ) : null}
-          </>
-        ))}
+            ) : (
+              <>
+                {month}
+                <span className="text-ink-3">{t.finances.nothingYet}</span>
+              </>
+            );
+          }
+          return (
+            <>
+              {month}
+              <span>
+                {t.finances.cost} {money(c.figures.cost, true)}
+              </span>
+              <span>
+                {t.finances.invoiced} {revenueMoney(c.figures.revenue, true)}
+              </span>
+              {c.reached ? (
+                <>
+                  <span className="text-ink-3">
+                    {t.finances.costSoFar} {running(c.running.cost, true)}
+                  </span>
+                  <span className="text-ink-3">
+                    {t.finances.invoicedSoFar} {revenueRunning(c.running.revenue, true)}
+                  </span>
+                </>
+              ) : null}
+            </>
+          );
+        })}
       />
       {/* The plot: hairlines at round amounts, labelled compactly in Ink 3 to their left, over a stronger zero line, as
           the other charts draw theirs; 34px under it for the months' names. */}
@@ -596,7 +669,7 @@ function MonthChart({
             </div>
           ))}
         </div>
-        <ul ref={plot} className="absolute inset-0 m-0 flex list-none p-0" aria-label={t.finances.chart}>
+        <ul ref={plot} className="absolute inset-0 m-0 flex list-none p-0" aria-label={toDate ? t.finances.chartToDate : t.finances.chart}>
           {columns.map((c, i) => {
             const cost = bar(scale, Number(amountOf(c.figures.cost) ?? 0));
             const invoiced = bar(scale, Number(amountOf(c.figures.revenue) ?? 0));
@@ -639,8 +712,9 @@ function MonthChart({
                 onKeyDown={(e) => move(e, i)}
               >
                 <span className="bars relative block flex-1" aria-hidden="true">
-                  {/* A figure that can't be read is marked in its own place, so the month doesn't look empty. */}
-                  {(["cost", "invoiced"] as const).map((series) => {
+                  {/* A figure that can't be read is marked in its own place, so the month doesn't look empty. To date,
+                      the lines over the columns are drawn instead. */}
+                  {(toDate ? [] : (["cost", "invoiced"] as const)).map((series) => {
                     const value = series === "cost" ? c.figures.cost : c.figures.revenue;
                     const drawn = series === "cost" ? cost : invoiced;
                     return unknown(value) ? (
@@ -703,8 +777,154 @@ function MonthChart({
             );
           })}
         </ul>
+        {toDate ? (
+          <ToDateLines
+            t={t}
+            lang={lang}
+            columns={columns}
+            columnPx={columnPx}
+            y={(v) => (1 - position(scale, v)) * PLOT}
+            runningOf={runningOf}
+            targets={targets}
+            shown={shownIndex}
+          />
+        ) : null}
       </div>
     </figure>
+  );
+}
+
+/** The running totals as two 2px lines over the months' columns, each month's point at its column's middle, broken where
+ * a total can't be read; the budget and what was sold as dashed reference lines across the plot, in Ink 2, under the
+ * data, with their name and amount at the left, where running totals are still low (at the right they end near their
+ * targets, over the names); and the shown month's two points. Drawn for the eye: the columns under it
+ * are what the pointer, the keys and a screen reader use. */
+function ToDateLines({
+  t,
+  lang,
+  columns,
+  columnPx,
+  y,
+  runningOf,
+  targets,
+  shown,
+}: {
+  t: DesktopUi;
+  lang: Lang;
+  columns: readonly Column[];
+  columnPx: number;
+  y: (v: number) => number;
+  runningOf: (c: Column, series: "cost" | "revenue") => string | null;
+  targets: Targets | undefined;
+  shown: number | null;
+}) {
+  const width = columnPx * columns.length;
+  const x = (i: number) => (i + 0.5) * columnPx;
+  const runs = (series: "cost" | "revenue"): string[] => {
+    const out: string[] = [];
+    let run = "";
+    let points = 0;
+    const end = () => {
+      // A lone point is drawn as a dot (a line to itself, with round caps).
+      if (points === 1) run += run.replace("M", "L");
+      if (run) out.push(run);
+      run = "";
+      points = 0;
+    };
+    columns.forEach((c, i) => {
+      const v = runningOf(c, series);
+      if (v === null) {
+        end();
+        return;
+      }
+      run += `${run ? "L" : "M"}${x(i)},${y(Number(v))}`;
+      points += 1;
+    });
+    end();
+    return out;
+  };
+  // Each target's name above its line; under it where the other's is within a line's height above, or the top is near.
+  const lines = (
+    [
+      ["budget", targets?.budget ?? null, t.finances.budgetLine],
+      ["sold", targets?.sold ?? null, t.finances.soldLine],
+    ] as const
+  )
+    .flatMap(([key, value, words]) =>
+      value === null ? [] : [{ key, at: y(Number(value)), text: fill(words, { amount: plain(lang, value) }) }],
+    )
+    .sort((a, b) => a.at - b.at)
+    .map((line, i, all) => {
+      const crowded = (i > 0 && line.at - (all[i - 1]?.at ?? 0) < 14) || line.at < 14;
+      return { ...line, label: crowded ? line.at + 13 : line.at - 5 };
+    });
+  const point = shown === null ? undefined : columns[shown];
+  return (
+    <svg className="to-date pointer-events-none absolute top-0 left-0 overflow-visible" width={width} height={PLOT} aria-hidden="true">
+      {lines.map((line) => (
+        <g key={line.key} className={cn("target", line.key)}>
+          <line
+            x1={0}
+            x2={width}
+            y1={line.at}
+            y2={line.at}
+            strokeWidth={1.5}
+            strokeDasharray="6 4"
+            className="stroke-ink-2 forced-colors:stroke-[GrayText]"
+          />
+          <text
+            x={4}
+            y={line.label}
+            paintOrder="stroke"
+            strokeWidth={3}
+            strokeLinejoin="round"
+            className="fill-ink-2 stroke-surface text-[11.5px] tabular-nums forced-colors:fill-[CanvasText] forced-colors:stroke-[Canvas]"
+          >
+            {line.text}
+          </text>
+        </g>
+      ))}
+      {(["cost", "revenue"] as const).map((series) =>
+        runs(series).map((d) => (
+          <path
+            key={`${series}-${d}`}
+            d={d}
+            fill="none"
+            strokeWidth={2}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            className={cn(
+              "line",
+              series,
+              series === "cost"
+                ? "stroke-series-cost forced-colors:stroke-[CanvasText]"
+                : "stroke-series-invoiced forced-colors:stroke-[Highlight]",
+            )}
+          />
+        )),
+      )}
+      {point && shown !== null
+        ? (["cost", "revenue"] as const).map((series) => {
+            const v = runningOf(point, series);
+            return v === null ? null : (
+              <circle
+                key={series}
+                cx={x(shown)}
+                cy={y(Number(v))}
+                r={4.5}
+                strokeWidth={2}
+                className={cn(
+                  "point stroke-surface forced-colors:stroke-[Canvas]",
+                  series,
+                  series === "cost"
+                    ? "fill-series-cost forced-colors:fill-[CanvasText]"
+                    : "fill-series-invoiced forced-colors:fill-[Highlight]",
+                )}
+              />
+            );
+          })
+        : null}
+    </svg>
   );
 }
 
@@ -727,8 +947,22 @@ export interface Summed {
 }
 
 /** Month by month: a project's, or the portfolio's added up. */
-export function MonthsPanel({ t, lang, finances, summed }: { t: DesktopUi; lang: Lang; finances: Finances; summed?: Summed }) {
+export function MonthsPanel({
+  t,
+  lang,
+  finances,
+  summed,
+  targets,
+}: {
+  t: DesktopUi;
+  lang: Lang;
+  finances: Finances;
+  summed?: Summed;
+  /** A project's budget and sold price: given, the chart can also be seen to date, its running totals against them. */
+  targets?: Targets;
+}) {
   const [asTable, setAsTable] = useState(false);
+  const [view, setView] = useState<MonthsView>("month");
   const titleId = useId();
   const about = useAbout();
   const title = summed?.title ?? t.finances.monthsTitle;
@@ -744,7 +978,8 @@ export function MonthsPanel({ t, lang, finances, summed }: { t: DesktopUi; lang:
 
   return (
     <Panel className="finance pt-1" aria-labelledby={titleId}>
-      <header className={HEADER}>
+      {/* Where the title and the controls don't fit side by side (a phone), the controls go under the title. */}
+      <header className={cn(HEADER, "flex-wrap gap-y-2")}>
         <div className="flex items-center gap-1.5">
           <Heading id={titleId} className={TITLE}>
             {title}
@@ -752,9 +987,25 @@ export function MonthsPanel({ t, lang, finances, summed }: { t: DesktopUi; lang:
           <AboutButton about={about} of={titleId} />
         </div>
         {anything ? (
-          <button type="button" className={LINK} onClick={() => setAsTable((v) => !v)}>
-            {asTable ? t.finances.showChart : t.finances.showTable}
-          </button>
+          <div className="flex shrink-0 items-center gap-3">
+            {targets && !asTable ? (
+              <Segmented label={t.finances.view}>
+                {(
+                  [
+                    ["month", t.finances.perMonth],
+                    ["total", t.finances.toDate],
+                  ] as const
+                ).map(([key, word]) => (
+                  <Segment key={key} pressed={view === key} onClick={() => setView(key)}>
+                    {word}
+                  </Segment>
+                ))}
+              </Segmented>
+            ) : null}
+            <button type="button" className={LINK} onClick={() => setAsTable((v) => !v)}>
+              {asTable ? t.finances.showChart : t.finances.showTable}
+            </button>
+          </div>
         ) : null}
       </header>
       <AboutText about={about} className="px-5 pb-[10px] [&>*+*]:mt-1">
@@ -827,6 +1078,8 @@ export function MonthsPanel({ t, lang, finances, summed }: { t: DesktopUi; lang:
           summed={summed !== undefined}
           inset={summed?.inset}
           labelledBy={titleId}
+          view={targets ? view : "month"}
+          targets={targets}
         />
       )}
       {foot ? (
@@ -906,7 +1159,15 @@ export function FinancesSection({
               <UnplacedEdits t={t} lang={lang} who={whoOf(row)} unplaced={row.adjusted?.unplaced ?? []} editing={editing} />
             </Panel>
           ) : null}
-          <MonthsPanel t={t} lang={lang} finances={finances} />
+          <MonthsPanel
+            t={t}
+            lang={lang}
+            finances={finances}
+            targets={{
+              budget: row.costBudget.state === "known" ? row.costBudget.amount : null,
+              sold: row.revenue.state === "known" ? row.revenue.amount : null,
+            }}
+          />
         </>
       )}
     </section>
