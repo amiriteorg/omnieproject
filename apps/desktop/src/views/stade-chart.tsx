@@ -184,6 +184,9 @@ export const num = (d: Dec) => Number(d.toFixed(2));
 
 // ── A project's work done beside what it has invoiced ─────────────────────────────────────────────────────────────────
 
+/** A month only some projects have reached: its bars, and its key's swatch, faded (the audit of 2026-12-20, Money 8). */
+const FADED = "opacity-40 dark:opacity-45";
+
 /** The wash between the lines: stronger in dark mode, where 12 % could hardly be seen (the audit of 2026-12-20). */
 const WASH = "opacity-[0.12] dark:opacity-20";
 const WASH_EARNED = `fill-series-earned forced-colors:fill-[CanvasText] ${WASH}`;
@@ -419,8 +422,12 @@ export function MoneyChart({
 }) {
   const s = t.stade.chart;
   const [box, width] = useWidth();
-  // It opens on the newest month with a stade: laid on Nøgletal's shared span, the months after it are empty.
-  const newest = months.reduce((last, mm, i) => (mm.counted + mm.unknown > 0 ? i : last), -1);
+  // It opens on the newest month with a stade that no project is still to reach (the audit of 2026-12-20, Money 8: a
+  // December one project had reached read as if the under-invoicing had shrunk); laid on Nøgletal's shared span, the
+  // months after it are empty.
+  const had = (mm: MoneyMonth) => mm.counted + mm.unknown > 0;
+  const whole$ = months.reduce((last, mm, i) => (had(mm) && mm.behind === 0 ? i : last), -1);
+  const newest = whole$ >= 0 ? whole$ : months.reduce((last, mm, i) => (had(mm) ? i : last), -1);
   const { active, setActive, shown, keys, pointer } = useMonth(months.length, newest >= 0 ? newest : months.length - 1);
   if (months.length === 0) return null;
   const plot = HEIGHT - TOP - BOTTOM;
@@ -441,14 +448,23 @@ export function MoneyChart({
   );
   const m = months[shown];
   const net = (mm: MoneyMonth) => mm.over.minus(mm.under);
+  // How many projects a month counts; "1 af 4 projekter" where some are still to reach it.
+  const counted = (mm: MoneyMonth) =>
+    mm.behind > 0
+      ? fill(s.countedOf, { count: mm.counted, total: mm.counted + mm.unknown + mm.behind })
+      : mm.counted === 1
+        ? s.countedOne
+        : fill(s.counted, { count: mm.counted });
   const said = (mm: MoneyMonth) =>
     [
       fill(s.underAt, { amount: amount(lang, mm.under) }),
       fill(s.overAt, { amount: amount(lang, mm.over) }),
       fill(net(mm).isNegative() ? s.netUnder : s.netOver, { amount: amount(lang, net(mm).abs()) }),
-      mm.counted === 1 ? s.countedOne : fill(s.counted, { count: mm.counted }),
+      counted(mm),
       ...(mm.unknown > 0 ? [fill(s.leftOut, { count: mm.unknown })] : []),
     ].join(" · ");
+  const partial = (mm: MoneyMonth) => had(mm) && mm.behind > 0;
+  const anyPartial = months.some(partial);
 
   return (
     <figure className="stade-money-chart m-0" aria-labelledby={labelledBy}>
@@ -457,6 +473,8 @@ export function MoneyChart({
         keys={[
           ["size-[10px] bg-series-earned forced-colors:bg-[CanvasText]", s.underKey],
           ["size-[10px] bg-series-invoiced forced-colors:bg-[Highlight]", s.overKey],
+          // A month only some projects have reached is drawn faded, and the key says so where there is one.
+          ...(anyPartial ? ([[`size-[10px] bg-series-earned ${FADED} forced-colors:bg-[GrayText]`, s.partialKey]] as const) : []),
         ]}
       />
       <Readout>
@@ -466,7 +484,7 @@ export function MoneyChart({
             <span>{fill(s.underAt, { amount: amount(lang, m.under) })}</span>
             <span>{fill(s.overAt, { amount: amount(lang, m.over) })}</span>
             <span className="text-ink-2">
-              {m.counted === 0 ? s.noneCounted : m.counted === 1 ? s.countedOne : fill(s.counted, { count: m.counted })}
+              {m.counted === 0 ? s.noneCounted : counted(m)}
               {m.unknown > 0 ? ` · ${fill(s.leftOut, { count: m.unknown })}` : ""}
             </span>
           </>
@@ -495,10 +513,22 @@ export function MoneyChart({
             <g key={mm.month}>
               {/* An empty month draws nothing, not a 1px stub at the line. */}
               {num(mm.over) > 0 ? (
-                <path d={barPath(x(i), barW, zero - 1, y(num(mm.over)))} className="fill-series-invoiced forced-colors:fill-[Highlight]" />
+                <path
+                  d={barPath(x(i), barW, zero - 1, y(num(mm.over)))}
+                  className={cn(
+                    "fill-series-invoiced forced-colors:fill-[Highlight]",
+                    partial(mm) && `partial ${FADED} forced-colors:fill-[GrayText]`,
+                  )}
+                />
               ) : null}
               {num(mm.under) > 0 ? (
-                <path d={barPath(x(i), barW, zero + 1, y(-num(mm.under)))} className="fill-series-earned forced-colors:fill-[CanvasText]" />
+                <path
+                  d={barPath(x(i), barW, zero + 1, y(-num(mm.under)))}
+                  className={cn(
+                    "fill-series-earned forced-colors:fill-[CanvasText]",
+                    partial(mm) && `partial ${FADED} forced-colors:fill-[GrayText]`,
+                  )}
+                />
               ) : null}
             </g>
           ))}
@@ -569,7 +599,7 @@ function MoneyTable({ t, lang, months }: { t: DesktopUi; lang: Lang; months: rea
               <td className={cn(CELL, NUM)}>{whole(lang, m.under)}</td>
               <td className={cn(CELL, NUM)}>{whole(lang, m.over)}</td>
               <td className={cn(CELL, NUM)}>
-                {m.counted}
+                {m.behind > 0 ? fill(s.chart.countedOf, { count: m.counted, total: m.counted + m.unknown + m.behind }) : m.counted}
                 {m.unknown > 0 ? <span className="block text-[12px] text-ink-3">{fill(s.chart.leftOut, { count: m.unknown })}</span> : null}
               </td>
             </tr>

@@ -3374,6 +3374,8 @@ const EN = {
       netOver: "Net over-invoiced {amount}",
       counted: "{count} projects",
       countedOne: "1 project",
+      countedOf: "{count} of {total} projects",
+      partialKey: "Not every project there yet",
       noneCounted: "No project with progress and known invoicing",
       leftOut: "{count} without known invoicing",
       moneyLabel: "Where the money is, {count} months. {month}: {summary}. Use the arrow keys for another month.",

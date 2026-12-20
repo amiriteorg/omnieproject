@@ -531,6 +531,45 @@ for (const theme of ["light", "dark"]) {
   await pg.close();
 }
 
+{
+  // The audit of 2026-12-20 (Money 8): with December added for 036 only, Hvor er pengene opened on December, "168.000 …
+  // 1 projekt", as if the under-invoicing had shrunk. Now it opens on the newest month every project has reached, and a
+  // month only some have reached says how many of them, drawn faded, the key saying why.
+  const pg = await page();
+  await toStade(pg);
+  await pg.getByRole("button", { name: "036 Strandvejen 12" }).click();
+  await pg.getByRole("heading", { name: "Stade: 036 Strandvejen 12", level: 1 }).waitFor({ timeout: 15_000 });
+  await pg.getByRole("button", { name: "Tilføj december 2026" }).click();
+  await pg.waitForFunction(() => document.activeElement?.getAttribute("aria-label")?.endsWith("procent færdig"));
+  await pg.keyboard.press(`${MOD}+s`);
+  await pg.locator(".save-bar").waitFor({ state: "detached", timeout: 10_000 });
+  await pg.getByRole("button", { name: "← Stade" }).click();
+  const money = pg.locator(".stade-money-chart");
+  await money.waitFor({ timeout: 15_000 });
+  const opened = (await money.locator(".readout").innerText()).replace(/\s+/g, " ");
+  const slider = money.getByRole("slider");
+  await slider.focus();
+  await pg.keyboard.press("End");
+  const december = (await money.locator(".readout").innerText()).replace(/\s+/g, " ");
+  const faded = await money.locator("path.partial").count();
+  const key = (await money.locator("figcaption").innerText()).replace(/\s+/g, " ");
+  check(
+    "a December only 036 has reached: Hvor er pengene opens on November, the newest month every project has",
+    opened.startsWith("november 2026") && opened.includes("4 projekter"),
+    opened,
+  );
+  // Of the four with a stade, 041 is done (100 % in November): it isn't expected in December, so 036 is 1 of 3.
+  check(
+    "December says 1 af 3 projekter (041 is done), drawn faded, the key saying why",
+    december.startsWith("december 2026") &&
+      december.includes("1 af 3 projekter") &&
+      faded >= 1 &&
+      key.includes("Ikke alle projekter nået endnu"),
+    `${december} | ${faded} faded | ${key}`,
+  );
+  await pg.close();
+}
+
 check("no errors in the page", errors.length === 0, errors.join(" | "));
 await browser.close();
 console.log(results.join("\n"));

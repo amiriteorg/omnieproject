@@ -3368,6 +3368,8 @@ export const desktopDa: DesktopUi = {
       netOver: "Netto overfaktureret {amount}",
       counted: "{count} projekter",
       countedOne: "1 projekt",
+      countedOf: "{count} af {total} projekter",
+      partialKey: "Ikke alle projekter nået endnu",
       noneCounted: "Intet projekt med stade og kendt fakturering",
       leftOut: "{count} uden kendt fakturering",
       moneyLabel: "Hvor er pengene, {count} måneder. {month}: {summary}. Brug piletasterne for en anden måned.",
