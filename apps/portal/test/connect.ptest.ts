@@ -28,7 +28,7 @@ function bindings(orgA: string, orgB: string) {
     if (!mine || call.headers.authorization !== `Bearer ${mine.token}`) return json({ error: "unauthorized" }, 401);
     const path = new URL(call.url).pathname;
     if (path === "/v1/connections") return json({ connections: [{ id: mine.connection }] });
-    const m = /^\/v1\/connections\/([^/]+)\/projects(?:\/([^/]+)\/(cost-totals|invoiced|entries))?$/.exec(path);
+    const m = /^\/v1\/connections\/([^/]+)\/projects(?:\/([^/]+)\/(cost-totals|invoiced|invoices|entries))?$/.exec(path);
     if (!m || m[1] !== mine.connection || (m[2] !== undefined && m[2] !== mine.project)) return json({ error: "not_found" }, 404);
     return json({ connectionId: mine.connection, ok: true });
   };
@@ -143,6 +143,7 @@ describe("the allowlist", () => {
       "/connect/v1/connections/conn-a/projects",
       `/connect/v1/connections/conn-a/projects/proj-a/cost-totals${q}`,
       `/connect/v1/connections/conn-a/projects/proj-a/invoiced${q}`,
+      `/connect/v1/connections/conn-a/projects/proj-a/invoices${q}`,
       `/connect/v1/connections/conn-a/projects/proj-a/entries${q}`,
       `/connect/v1/connections/conn-a/projects/proj-a/entries${q}&cursor=abc.DEF_123-~:/`,
     ]) {

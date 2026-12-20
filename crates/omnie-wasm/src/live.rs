@@ -138,6 +138,7 @@ pub struct ConnectionJson {
     problem: Option<ConnectionProblem>,
     can_read_costs: bool,
     can_read_invoiced: bool,
+    can_read_invoices: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -255,6 +256,7 @@ pub fn live(input: &LiveInput) -> LiveAnswer {
                 problem: c.problem,
                 can_read_costs: c.connection.can(&Capability::ProjectCostTotals),
                 can_read_invoiced: c.connection.can(&Capability::ProjectInvoiced),
+                can_read_invoices: c.connection.can(&Capability::ProjectInvoices),
             })
             .collect();
         answer.unpaired = answer

@@ -1,5 +1,5 @@
 import { parseDecimal } from "@omnie/finance";
-import { type DesktopUi, fill, type Lang } from "@omnie/localization";
+import { type DesktopUi, fill, formatAgo, type Lang } from "@omnie/localization";
 import { useEffect, useState } from "react";
 import { KpiStrip, Panel, PanelHead, Reading } from "../components/panel.tsx";
 import { Button } from "../components/ui/button.tsx";
@@ -11,11 +11,16 @@ import {
   nextMilestone,
   nextText,
   PAYMENT_PLAN_KIND,
+  type PlanInvoices,
   type PlansRead,
+  paidSummary,
+  planPaid,
   readPaymentPlans,
   soldFor,
 } from "../lib/payment-plan-record.ts";
+import { localToday } from "../lib/phases.ts";
 import { mayWrite, type Records, recordsHere } from "../lib/records.ts";
+import { cn } from "../lib/utils.ts";
 import { amount, Key, money } from "./calculation-editor.tsx";
 // A type only, gone from the built page: Betalingsplaner's chunk loads when it is opened, not with the project's.
 import type { PlansTarget } from "./payment-plans.tsx";
@@ -39,6 +44,7 @@ export function ProjectPaymentPlanPanel({
   role,
   toPaymentPlans,
   economic,
+  invoices = null,
 }: {
   t: DesktopUi;
   lang: Lang;
@@ -52,6 +58,8 @@ export function ProjectPaymentPlanPanel({
   toPaymentPlans: ToPaymentPlans;
   /** What e-conomic says the project has invoiced (the read of its invoices, else its card), set beside the plan's. */
   economic: EconomicInvoiced;
+  /** The project's invoices one by one, from the page's last read of e-conomic where it gave them (module 5d). */
+  invoices?: PlanInvoices | null;
 }) {
   const p = t.paymentPlans;
   const [records, setRecords] = useState<Records | null | undefined>(undefined);
@@ -123,6 +131,17 @@ export function ProjectPaymentPlanPanel({
   // The plan's rows with an invoice beside what e-conomic has invoiced, where that is known and in the plan's kroner.
   const known = economic.state === "known" && plan.plan.currency === "DKK" ? economic.amount : null;
   const difference = economicDifference(plan.plan, plan.figures.invoiced, known);
+  // Whether its instalments' invoices are paid, from the same read.
+  const paid = invoices === null ? null : planPaid(plan.plan, project, invoices, localToday());
+  const said =
+    paid === null
+      ? null
+      : paidSummary(
+          t,
+          paid,
+          plan.plan.milestones.some((m) => m.invoice !== null),
+          (d) => amount(lang, d),
+        );
   return (
     <Panel aria-labelledby="project-payment-plan" className="project-payment-plan">
       <PanelHead
@@ -149,6 +168,20 @@ export function ProjectPaymentPlanPanel({
           {difference === null
             ? fill(p.project.same, { amount: amount(lang, parseDecimal(known)) })
             : fill(p.project.differs, { economic: amount(lang, parseDecimal(known)), plan: amount(lang, plan.figures.invoiced) })}
+        </p>
+      )}
+      {said === null || invoices === null ? null : (
+        <p
+          className={cn(
+            "project-payment-plan-paid m-0 px-5 pb-4 text-[13px]",
+            said.tone === "bad" ? "text-bad" : said.tone === "good" ? "text-good" : "text-ink-2",
+          )}
+          role="status"
+        >
+          {fill(p.project.paid, {
+            ago: formatAgo(lang, invoices.retrievedAt, new Date()),
+            summary: [said.counts, said.rest].filter((x) => x !== "").join(". "),
+          })}
         </p>
       )}
     </Panel>

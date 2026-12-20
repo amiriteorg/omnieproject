@@ -316,7 +316,8 @@ export function EconomicCosts({
   const fetchNow = async () => {
     setReading(true);
     try {
-      const got = await api.economicProject(row.key, today());
+      // Its invoices one by one too, where the connection gives them, for the payment plan beside it (module 5d).
+      const got = await api.economicProject(row.key, today(), connection.canReadInvoices === true);
       if (!mounted.current) return;
       setRead(got);
       onRead?.(got);

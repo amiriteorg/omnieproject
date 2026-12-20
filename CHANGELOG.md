@@ -6,6 +6,23 @@ repository on GitHub starts its own numbering.
 
 ## Unreleased
 
+- **Betalingsplaner: paid, open or overdue (module 5, fourth part):** each instalment's invoice beside e-conomic's.
+  - **Read when asked.** _Hent betalinger fra e-conomic_ in the plan reads the project's invoices one by one. So does
+    _Hent fra e-conomic_ on the project's page. Nothing is kept (ADR-0002). It reads through Omnie Connect's new
+    `project-invoices` (contract 1.4.0), only where the connection gives it, so a Connect without it is never asked.
+  - **Each instalment** finds its invoice by its number, however it is written ("Faktura 1043" is 1043). Under the
+    number it says _Betalt_, _Forfalder_ with its date, _Forfalden_ with its date, and what is still to be paid where
+    some of it is.
+  - **What it finds, each with its fix where Omnie has one:**
+    - invoices not paid on time, with what is outstanding incl. VAT (a reminder is sent from e-conomic);
+    - a number e-conomic doesn't have on the project, or one that is a credit note (_Ret nummeret_ goes to it);
+    - an invoice for another amount than its instalment (_Sæt … til …_);
+    - an invoice or credit note no instalment names (_Skriv den på …_ the next one, or a row added for it).
+
+    Several instalments on one invoice are compared together. These replace the card's total once the invoices are
+    read.
+  - **The project's page** says how many are paid, not due yet and overdue, and what is outstanding.
+
 - **Betalingsplaner beside e-conomic, and exported (module 5, third part):**
   - **What e-conomic has invoiced** is set beside the plan's instalments with an invoice number, to the øre, in
     kroner. Read live, never stored (ADR-0002): on the project's page from the read of its invoices, else its card; on

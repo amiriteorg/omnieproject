@@ -107,6 +107,7 @@ export function TextField({
   className,
   list,
   placeholder,
+  describedBy,
 }: {
   value: string;
   label: string;
@@ -117,12 +118,15 @@ export function TextField({
   /** A datalist of what has been typed before, offered as the person types. */
   list?: string | undefined;
   placeholder?: string | undefined;
+  /** The id of what is said about the value, read with it (a row's invoice: whether it is paid). */
+  describedBy?: string | undefined;
 }) {
   return (
     <input
       type="text"
       autoComplete="off"
       aria-label={label}
+      aria-describedby={describedBy}
       maxLength={max}
       disabled={disabled}
       className={cn(FIELD, NARROW, className)}

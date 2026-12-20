@@ -607,6 +607,7 @@ export function App() {
                   waiting={!capabilities.demo && !portalAsked}
                   role={recordsRole}
                   projects={loaded.data?.projects ?? []}
+                  connections={loaded.data?.connections ?? []}
                 />
               ) : place === "changeOrders" ? (
                 <ChangeOrdersView

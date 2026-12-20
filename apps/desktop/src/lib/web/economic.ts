@@ -309,20 +309,32 @@ const FROM = "2000-01-01";
 
 /**
  * A paired project's own figures (the desktop's `economic_project`): its costs by cost type and its net invoicing, from
- * the first day to `to`, read now through the portal, for `orgId` only, and built by the module as the desktop builds them.
+ * the first day to `to`, and with `invoices` its invoices one by one, read now through the portal, for `orgId` only, and
+ * built by the module as the desktop builds them.
  * Rejects with the desktop's codes, or "signed-out", "economic-not-connected" (the organization has no token in the
  * portal) and "organization-changed".
  */
-export async function readProject(deps: EconomicDeps, orgId: string, paired: Paired, to: string): Promise<unknown> {
+export async function readProject(deps: EconomicDeps, orgId: string, paired: Paired, to: string, invoices = false): Promise<unknown> {
   const base = `connections/${encodeURIComponent(paired.connectionId)}/projects/${encodeURIComponent(paired.sourceProjectId)}`;
   const query = `?from=${FROM}&to=${encodeURIComponent(to)}`;
-  const [costs, invoiced] = await Promise.all([answered(deps, `${base}/cost-totals${query}`), answered(deps, `${base}/invoiced${query}`)]);
-  for (const got of [costs, invoiced]) {
+  const [costs, invoiced, each] = await Promise.all([
+    answered(deps, `${base}/cost-totals${query}`),
+    answered(deps, `${base}/invoiced${query}`),
+    invoices ? answered(deps, `${base}/invoices${query}`) : null,
+  ]);
+  for (const got of each ? [costs, invoiced, each] : [costs, invoiced]) {
     if (got.org !== null && got.org !== orgId) throw "organization-changed";
     if (got.answer.status === 401) throw "signed-out";
     if (notConnected(got.answer)) throw "economic-not-connected";
   }
-  const input = { ...paired, to, costs: costs.answer, invoiced: invoiced.answer, nowMs: deps.now() };
+  const input = {
+    ...paired,
+    to,
+    costs: costs.answer,
+    invoiced: invoiced.answer,
+    ...(each ? { invoices: each.answer } : {}),
+    nowMs: deps.now(),
+  };
   const answer = parse(await deps.call((g) => g.economic_project(JSON.stringify(input))));
   if (typeof answer.error === "string") throw answer.error;
   if (!("ok" in answer)) throw "unexpected";

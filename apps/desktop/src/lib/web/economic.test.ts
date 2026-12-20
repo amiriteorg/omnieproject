@@ -391,6 +391,35 @@ describe("readProject", () => {
     });
   });
 
+  it("asks for the invoices one by one only where told, and gives the module their answer too", async () => {
+    const p = portal({
+      [`${base}/cost-totals${query}`]: () => json({ c: 1 }),
+      [`${base}/invoiced${query}`]: () => json({ i: 1 }),
+      [`${base}/invoices${query}`]: () => json({ items: [] }),
+    });
+    const g = glue({ economic_project: () => ({ ok: { total: "1" } }) });
+    await readProject(deps(p.fetch, g.call), ORG, paired, "2026-12-12", true);
+    expect(p.asked.map((a) => a.url).sort()).toEqual([
+      `${base}/cost-totals${query}`,
+      `${base}/invoiced${query}`,
+      `${base}/invoices${query}`,
+    ]);
+    expect(JSON.parse(g.given.economic_project?.[0] ?? "{}")).toMatchObject({ invoices: { status: 200 } });
+    // Their own 401 is everyone's: signed out.
+    const out = portal({
+      [`${base}/cost-totals${query}`]: () => json({}),
+      [`${base}/invoiced${query}`]: () => json({}),
+      [`${base}/invoices${query}`]: () => json({ error: "unauthorized" }, 401, null),
+    });
+    await expect(readProject(deps(out.fetch, glue({}).call), ORG, paired, "2026-12-12", true)).rejects.toBe("signed-out");
+    // Not told: not asked, and the module isn't given them.
+    const q = portal({ [`${base}/cost-totals${query}`]: () => json({}), [`${base}/invoiced${query}`]: () => json({}) });
+    const h = glue({ economic_project: () => ({ ok: {} }) });
+    await readProject(deps(q.fetch, h.call), ORG, paired, "2026-12-12");
+    expect(q.asked).toHaveLength(2);
+    expect(JSON.parse(h.given.economic_project?.[0] ?? "{}")).not.toHaveProperty("invoices");
+  });
+
   it("rejects with the module's code, and says a 401, a 409 and another organization's answer itself", async () => {
     const refused = glue({ economic_project: () => ({ error: "economic-needs-reconnect" }) });
     const p = portal({ [`${base}/cost-totals${query}`]: () => json({}), [`${base}/invoiced${query}`]: () => json({}) });

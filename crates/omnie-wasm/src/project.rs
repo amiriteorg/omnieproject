@@ -1,10 +1,13 @@
 //! A paired project's own e-conomic figures in the web build (ADR-0009 W5b), from the two answers the web worker fetched
-//! through the portal (cost totals and invoiced), as the desktop's `economic_project` command builds them
+//! through the portal (cost totals and invoiced), and the invoices one by one where it asked for them (PAY-001), as the
+//! desktop's `economic_project` command builds them
 //! (apps/desktop/src-tauri/src/economic.rs): each answer checked against the contract, the clock and the question asked;
 //! a half the connection can't give left out; any other failure the answer, in the desktop's codes. Nothing is kept.
 
-use omnie_core::contract::{ErrorBody, ErrorCode, Period, ProjectCostTotals, ProjectInvoiced, retrieved_too_late};
-use omnie_core::project_figures::{EconomicProjectJson, FROM, answers, code_of, project_json};
+use omnie_core::contract::{
+    ErrorBody, ErrorCode, Period, ProjectCostTotals, ProjectInvoiced, ProjectInvoices, retrieved_too_late,
+};
+use omnie_core::project_figures::{EconomicProjectJson, FROM, answers, code_of, project_json, with_invoices};
 use omnie_core::time::BusinessDate;
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
@@ -21,6 +24,9 @@ pub struct ProjectInput {
     pub to: String,
     pub costs: Answered,
     pub invoiced: Answered,
+    /// The invoices one by one, where the worker asked for them.
+    #[serde(default)]
+    pub invoices: Option<Answered>,
     pub now_ms: i64,
 }
 
@@ -42,6 +48,15 @@ trait Figures {
 }
 
 impl Figures for ProjectCostTotals {
+    fn about(&self) -> (&omnie_core::contract::Id, &omnie_core::contract::Id, &Period) {
+        (&self.connection_id, &self.source_project_id, &self.period)
+    }
+    fn retrieved(&self) -> &omnie_core::time::Timestamp {
+        &self.retrieved_at
+    }
+}
+
+impl Figures for ProjectInvoices {
     fn about(&self) -> (&omnie_core::contract::Id, &omnie_core::contract::Id, &Period) {
         (&self.connection_id, &self.source_project_id, &self.period)
     }
@@ -98,5 +113,19 @@ pub fn economic_project(input: &ProjectInput) -> Result<EconomicProjectJson, &'s
     let asked = asked_period(&input.to)?;
     let costs = optional::<ProjectCostTotals>(&input.costs, input, &asked)?;
     let invoiced = optional::<ProjectInvoiced>(&input.invoiced, input, &asked)?;
-    project_json(costs.as_ref(), invoiced.as_ref())
+    let json = project_json(costs.as_ref(), invoiced.as_ref())?;
+    // The invoices' failure is their own, as on the desktop (economic.rs `attach`).
+    let invoices = input
+        .invoices
+        .as_ref()
+        .map(|answer| optional::<ProjectInvoices>(answer, input, &asked));
+    let invoices = match invoices {
+        None | Some(Ok(None)) => None,
+        Some(Ok(Some(v))) => Some(Ok(v)),
+        Some(Err(code)) => Some(Err(code)),
+    };
+    Ok(with_invoices(
+        json,
+        invoices.as_ref().map(|r| r.as_ref().map_err(|c| *c)),
+    ))
 }

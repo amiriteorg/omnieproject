@@ -73,6 +73,57 @@ fn leaves_out_a_half_the_connection_cant_give_and_says_so_when_neither_can() {
     assert_eq!(neither, json!({"error": "economic-capability-missing"}));
 }
 
+fn invoices(project: &str, to: &str, at: &str) -> String {
+    json!({"connectionId": "c1", "sourceProjectId": project, "period": {"from": "2000-01-01", "to": to},
+        "currency": "DKK",
+        "items": [{"number": "553", "date": "2026-11-02", "dueDate": "2026-11-10",
+                   "netAmount": "4000.00", "grossAmount": "5000.00", "remainder": "1250.50"}],
+        "retrievedAt": at})
+    .to_string()
+}
+
+fn ask_with_invoices(to: &str, invoices: Value) -> Value {
+    let input = json!({"connectionId": "c1", "sourceProjectId": "s1", "to": to,
+        "costs": ok(&costs("s1", to, AT)), "invoiced": ok(&invoiced("s1", to, AT)), "invoices": invoices, "nowMs": NOW_MS});
+    serde_json::from_str(&economic_project_json(&input.to_string())).unwrap()
+}
+
+#[test]
+fn gives_the_invoices_one_by_one_where_asked_and_says_their_failure_on_its_own() {
+    let to = "2026-12-12";
+    let read = ask_with_invoices(to, ok(&invoices("s1", to, AT)));
+    assert_eq!(
+        read["ok"]["invoices"],
+        json!([{"number": "553", "date": "2026-11-02", "dueDate": "2026-11-10",
+                "netAmount": "4000", "grossAmount": "5000", "remainder": "1250.5"}])
+    );
+    assert_eq!(read["ok"]["invoicesError"], Value::Null);
+    // Not asked: none, and no error, as before.
+    let before = ask(to, ok(&costs("s1", to, AT)), ok(&invoiced("s1", to, AT)));
+    assert_eq!(
+        (&before["ok"]["invoices"], &before["ok"]["invoicesError"]),
+        (&Value::Null, &Value::Null)
+    );
+    // The connection can't give them: none, and no error.
+    let missing = ask_with_invoices(to, refused(422, CAPABILITY_MISSING));
+    assert_eq!(
+        (&missing["ok"]["invoices"], &missing["ok"]["invoicesError"]),
+        (&Value::Null, &Value::Null)
+    );
+    // They failed, or answered another question: said, and the figures still there.
+    let limited = ask_with_invoices(
+        to,
+        refused(429, r#"{"error":{"code":"rate_limited","message":"Later"}}"#),
+    );
+    assert_eq!(limited["ok"]["invoicesError"], "economic-rate-limited");
+    assert_eq!(limited["ok"]["netInvoiced"], "5000");
+    let other = ask_with_invoices(to, ok(&invoices("s2", to, AT)));
+    assert_eq!(
+        (&other["ok"]["invoices"], &other["ok"]["invoicesError"]),
+        (&Value::Null, &json!("economic-unavailable"))
+    );
+}
+
 #[test]
 fn never_shows_an_answer_to_another_question_or_one_read_in_the_future() {
     let to = "2026-12-12";

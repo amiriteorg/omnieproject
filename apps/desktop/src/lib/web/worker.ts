@@ -586,7 +586,7 @@ async function economicProjectCommand(args: Record<string, unknown>, state: Port
   if (listedOrg !== state.orgId) throw "organization-changed";
   const paired = lastPaired.get(key);
   if (!paired) throw "not-paired";
-  return readProject(economic, state.orgId, paired, to);
+  return readProject(economic, state.orgId, paired, to, args.invoices === true);
 }
 
 /** Starts the signed-in organization's pairings over, where the file can't be read (economic.ts resetPairings). */

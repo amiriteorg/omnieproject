@@ -17,6 +17,7 @@ export type ConnectRoute =
   | "projects"
   | "cost-totals"
   | "invoiced"
+  | "invoices"
   | "entries"
   | "connect-session-create"
   | "connect-session-status";
@@ -51,6 +52,14 @@ const ROUTES: readonly RouteSpec[] = [
     name: "invoiced",
     method: "GET",
     parts: ["connections", ID, "projects", ID, "invoiced"],
+    query: PERIOD,
+    required: PERIOD,
+    admin: false,
+  },
+  {
+    name: "invoices",
+    method: "GET",
+    parts: ["connections", ID, "projects", ID, "invoices"],
     query: PERIOD,
     required: PERIOD,
     admin: false,

@@ -10,6 +10,7 @@ import {
   DEFAULT_SPLIT,
   defaultMilestones,
   economicDifference,
+  invoiceKey,
   type KeptPlan,
   moveMilestone,
   newMilestone,
@@ -19,8 +20,10 @@ import {
   PAYMENT_PLAN_KIND,
   type PlanFlaw,
   planFlaws,
+  planPaid,
   readPaymentPlans,
   removeMilestones,
+  rowForInvoice,
   type SoldCalculation,
   samePlan,
   setMilestone,
@@ -308,5 +311,111 @@ describe("a payment plan beside e-conomic (module 5c)", () => {
     const less = planFlaws({ plan: invoiced, project: "048" }, null, [], [s], [], TODAY, "0");
     expect((less[0] as Extract<PlanFlaw, { kind: "economic-invoiced" }>).difference.toFixed()).toBe("-200");
     expect(planFlaws({ plan: invoiced, project: "048" }, null, [], [s], [], TODAY, "200")).toEqual([]);
+  });
+});
+
+describe("a payment plan's invoices paid, open or overdue (module 5d)", () => {
+  const s = sold(1, "048", "1000");
+  const plan = planFor(s);
+  const [a, b, c, d] = plan.milestones;
+  if (!a || !b || !c || !d) throw new Error("rows");
+  // Invented invoices, as e-conomic has them on the project: amounts excl. and incl. VAT, and what is still to be paid.
+  const invoice = (number: string, net: string, remainder: string, dueDate: string | null = "2026-12-01") => ({
+    number,
+    date: "2026-11-20",
+    dueDate,
+    netAmount: net,
+    grossAmount: parseDecimal(net).times(1.25).toFixed(),
+    remainder,
+  });
+  const read = (invoices: ReturnType<typeof invoice>[], project = "048", currency = "DKK") => ({
+    project,
+    currency,
+    invoices,
+    retrievedAt: "2026-12-20T09:00:00Z",
+  });
+  const invoiced = (p: ProjectPaymentPlan, numbers: readonly (string | null)[]) =>
+    numbers.reduce((x, n, i) => setMilestone(x, x.milestones[i]?.id ?? "", { invoice: n }), p);
+
+  it("finds a row's invoice by its number however it is written, and not where it can't tell which", () => {
+    expect(["1043", "Faktura 1043", "nr. 01043", " 1043 "].map(invoiceKey)).toEqual(["1043", "1043", "1043", "1043"]);
+    expect(invoiceKey("0")).toBe("0");
+    expect(invoiceKey("1043/1044")).toBeNull();
+    expect(invoiceKey("faktura")).toBeNull();
+  });
+
+  it("says each row's invoice paid, open, overdue or partly paid, one not in e-conomic, and the invoices no row names", () => {
+    const p = invoiced(plan, ["1042", "Faktura 1043", "1050", null]);
+    const got = planPaid(
+      p,
+      "048",
+      read([
+        invoice("1042", "200", "0"),
+        invoice("1043", "310", "200", "2026-12-10"),
+        invoice("1044", "400", "500", "2026-12-28"),
+        invoice("1045", "-50", "0"),
+      ]),
+      TODAY,
+    );
+    expect(got?.rows.get(a.id)).toMatchObject({ state: "paid" });
+    expect(got?.rows.get(b.id)).toMatchObject({ state: "overdue", partly: true });
+    expect(got?.rows.get(c.id)).toEqual({ state: "not-found", invoice: "1050" });
+    expect(got?.rows.has(d.id)).toBe(false);
+    expect([got?.paid, got?.open, got?.overdue]).toEqual([1, 0, 1]);
+    expect([got?.outstanding.toFixed(), got?.overdueAmount.toFixed()]).toEqual(["200", "200"]);
+    expect(got?.unplanned.map((i) => i.number)).toEqual(["1044", "1045"]);
+    // 1043 is for 310 excl. VAT; its row says 300.
+    expect(got?.amounts.map((x) => [x.invoice.number, x.ids, x.difference.toFixed()])).toEqual([["1043", [b.id], "10"]]);
+  });
+
+  it("is open, not overdue, on its due date or with none, and counts an invoice billing two rows once, against both", () => {
+    const p = invoiced(plan, ["1042", "1043", "1046", "1046"]);
+    const got = planPaid(
+      p,
+      "048",
+      read([invoice("1042", "200", "250", TODAY), invoice("1043", "300", "375", null), invoice("1046", "500", "625", "2026-12-21")]),
+      TODAY,
+    );
+    expect([...(got?.rows.values() ?? [])].map((r) => r.state)).toEqual(["open", "open", "open", "open"]);
+    expect([got?.open, got?.overdue, got?.outstanding.toFixed()]).toEqual([3, 0, "1250"]);
+    expect(got?.amounts).toEqual([]);
+  });
+
+  it("isn't set beside another project's invoices, or invoices in another currency", () => {
+    const p = invoiced(plan, ["1042"]);
+    expect(planPaid(p, "048", read([invoice("1042", "200", "0")], "049"), TODAY)).toBeNull();
+    expect(planPaid(p, "048", read([invoice("1042", "200", "0")], "048", "EUR"), TODAY)).toBeNull();
+    expect(planPaid(p, null, read([invoice("1042", "200", "0")]), TODAY)).toBeNull();
+  });
+
+  it("says what to look at from the invoices, in place of the total e-conomic's card gives", () => {
+    const p = invoiced(plan, ["1042", "1043", "1050", "1045"]);
+    const paid = planPaid(
+      p,
+      "048",
+      read([
+        invoice("1042", "200", "250", "2026-12-01"),
+        invoice("1043", "290", "0"),
+        invoice("1045", "-100", "0"),
+        invoice("1047", "75", "0"),
+      ]),
+      TODAY,
+    );
+    const flaws = planFlaws({ plan: p, project: "048" }, null, [], [s], [], TODAY, "9999", paid);
+    expect(kinds(flaws)).toEqual(["invoice-overdue", "invoice-not-found", "invoice-credit-note", "invoice-amount", "invoice-unplanned"]);
+    expect(flaws[0]).toMatchObject({ ids: [a.id], count: 1, since: "2026-12-01" });
+    expect((flaws[0] as Extract<PlanFlaw, { kind: "invoice-overdue" }>).amount.toFixed()).toBe("250");
+    expect(flaws[1]).toEqual({ kind: "invoice-not-found", id: c.id, invoice: "1050" });
+    expect(flaws[2]).toEqual({ kind: "invoice-credit-note", id: d.id, invoice: "1045" });
+    expect((flaws[3] as Extract<PlanFlaw, { kind: "invoice-amount" }>).amount.difference.toFixed()).toBe("-10");
+    // Every row has an invoice, so there is no next one to write 1047 on.
+    expect(flaws[4]).toMatchObject({ invoice: { number: "1047" }, next: null });
+    // Not read one by one: the card's total, as before.
+    expect(kinds(planFlaws({ plan: p, project: "048" }, null, [], [s], [], TODAY, "9999"))).toEqual(["economic-invoiced"]);
+  });
+
+  it("makes a row for an invoice or credit note the plan doesn't have, with its number, date and amount", () => {
+    const row = rowForInvoice(invoice("1045", "-100.50", "0"), "Kreditnota 1045");
+    expect(row).toMatchObject({ name: "Kreditnota 1045", due: "2026-11-20", amount: "-100.5", invoice: "1045", changeOrder: null });
   });
 });

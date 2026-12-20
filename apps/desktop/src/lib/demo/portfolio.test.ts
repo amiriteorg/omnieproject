@@ -126,6 +126,26 @@ describe("the demo company", () => {
     }
   });
 
+  it("answers a paired project's invoices one by one only when asked, adding up to its net invoiced, the newest still open", () => {
+    let some = 0;
+    for (const r of list.projects.filter((x) => x.economic)) {
+      expect(economicProject(r, "2026-12-18", NOW).invoices).toBeNull();
+      const items = economicProject(r, "2026-12-18", NOW, true).invoices ?? [];
+      const net = r.invoiced.state === "known" ? toOre(r.invoiced.amount) : 0n;
+      expect(
+        items.reduce((a, i) => a + toOre(i.netAmount), 0n),
+        r.number,
+      ).toBe(net);
+      expect(items.map((i) => Number(i.number))).toEqual(items.map((i) => Number(i.number)).sort((a, b) => a - b));
+      for (const [n, i] of items.entries()) {
+        expect(i.date <= "2026-12-18" && i.dueDate !== null && i.dueDate > i.date).toBe(true);
+        expect(i.remainder).toBe(n === items.length - 1 ? i.grossAmount : "0");
+      }
+      if (items.length > 1) some += 1;
+    }
+    expect(some).toBeGreaterThan(0);
+  });
+
   it("books a Budgetark project's costs mostly under its own line numbers, and the rest apart", () => {
     const r = list.projects.find((x) => x.economic && x.plan);
     expect(r).toBeDefined();

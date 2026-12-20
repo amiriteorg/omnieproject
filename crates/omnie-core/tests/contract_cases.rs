@@ -6,7 +6,7 @@
 use omnie_core::Amount;
 use omnie_core::contract::{
     CONTRACT_VERSION, ConnectSession, ConnectSessionRequest, ConnectSessionStatus, ConnectionList, ErrorBody,
-    ProjectCostTotals, ProjectEntries, ProjectInvoiced, SourceProjectList,
+    ProjectCostTotals, ProjectEntries, ProjectInvoiced, ProjectInvoices, SourceProjectList,
 };
 use omnie_core::time::{BusinessDate, Timestamp};
 use serde::Serialize;
@@ -72,6 +72,7 @@ fn rust_accepts_exactly_what_zod_accepts() {
             "ProjectCostTotals" => check::<ProjectCostTotals>(value),
             "ProjectInvoiced" => check::<ProjectInvoiced>(value),
             "ProjectEntries" => check::<ProjectEntries>(value),
+            "ProjectInvoices" => check::<ProjectInvoices>(value),
             "ErrorBody" => check::<ErrorBody>(value),
             "ConnectSessionRequest" => check::<ConnectSessionRequest>(value),
             "ConnectSession" => check::<ConnectSession>(value),

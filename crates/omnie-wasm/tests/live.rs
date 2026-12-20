@@ -242,8 +242,8 @@ fn reads_two_connections_as_the_desktop_lists_them() {
     assert_eq!(
         answer["connections"],
         json!([
-            {"id": "conn-a", "name": "Alfa Byg", "needsReconnect": false, "problem": null, "canReadCosts": true, "canReadInvoiced": false},
-            {"id": "conn-b", "name": "Beta Byg", "needsReconnect": false, "problem": null, "canReadCosts": true, "canReadInvoiced": false}
+            {"id": "conn-a", "name": "Alfa Byg", "needsReconnect": false, "problem": null, "canReadCosts": true, "canReadInvoiced": false, "canReadInvoices": false},
+            {"id": "conn-b", "name": "Beta Byg", "needsReconnect": false, "problem": null, "canReadCosts": true, "canReadInvoiced": false, "canReadInvoices": false}
         ])
     );
     assert_eq!(

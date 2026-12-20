@@ -153,7 +153,7 @@ function answer(command: string, args: InvokeArgs): unknown {
     case "economic_project": {
       const row = list().projects.find((r) => r.key === text(args.key));
       if (!row?.economic) throw "not-paired";
-      return demo.economicProject(row, text(args.to), new Date());
+      return demo.economicProject(row, text(args.to), new Date(), args.invoices === true);
     }
     case "view_workbook": {
       const made = company.made.find((m) => m.plan.file === text(args.file));

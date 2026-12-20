@@ -1,10 +1,10 @@
 //! A paired project's own e-conomic figures, read when the person asks on its page (ADR-0002: never on a schedule):
 //! what it has cost by cost type, and what it has invoiced net and in how many invoices, from the first day e-conomic
-//! can hold to today. Shown on the page, never kept. Nothing read from e-conomic goes to an AI model (D-5) or over
+//! can hold to today; and where the page asks, the invoices one by one with what is still to be paid (PAY-001). Shown on the page, never kept. Nothing read from e-conomic goes to an AI model (D-5) or over
 //! MCP: the AI's context is built from the list's rows, and this never joins them.
 
 use omnie_connect::{ConnectError, ConnectErrorCode};
-use omnie_core::contract::{ProjectCostTotals, ProjectInvoiced};
+use omnie_core::contract::{ProjectCostTotals, ProjectInvoiced, ProjectInvoices};
 use omnie_core::time::BusinessDate;
 use tauri::State;
 
@@ -46,12 +46,14 @@ pub(crate) fn read_code(error: &ConnectError) -> &'static str {
 }
 
 /// The project's costs by type and its net invoicing, read now. `key` is a row of the list last read, which must be
-/// paired with an e-conomic project; `to` is today where the person is (YYYY-MM-DD).
+/// paired with an e-conomic project; `to` is today where the person is (YYYY-MM-DD). With `invoices`, which the page
+/// sets only where the connection says it can answer them (project-invoices), its invoices one by one as well.
 #[tauri::command]
 pub(crate) async fn economic_project(
     state: State<'_, AppState>,
     key: String,
     to: String,
+    invoices: Option<bool>,
 ) -> Result<EconomicProjectJson, String> {
     if BusinessDate::parse(&to).is_err() || to.as_str() < FROM {
         return Err("invalid-request".into());
@@ -66,13 +68,38 @@ pub(crate) async fn economic_project(
     let live = live_client(&state)
         .await
         .map_err(|_| "economic-not-set-up".to_owned())?;
-    let (costs, invoiced) = tokio::join!(
+    let ask_invoices = invoices.unwrap_or(false);
+    let (costs, invoiced, invoices) = tokio::join!(
         live.client
             .project_cost_totals(&paired.connection_id, &paired.source_project_id, FROM, &to),
         live.client
             .project_invoiced(&paired.connection_id, &paired.source_project_id, FROM, &to),
+        async {
+            if ask_invoices {
+                Some(
+                    live.client
+                        .project_invoices(&paired.connection_id, &paired.source_project_id, FROM, &to)
+                        .await,
+                )
+            } else {
+                None
+            }
+        },
     );
-    combine(costs, invoiced)
+    let json = combine(costs, invoiced)?;
+    Ok(attach(json, invoices))
+}
+
+/// The invoices one by one beside the rest of the read: left out where the connection can't give them, and any other
+/// failure said on its own, so the figures still show.
+fn attach(json: EconomicProjectJson, invoices: Option<Result<ProjectInvoices, ConnectError>>) -> EconomicProjectJson {
+    let invoices = match invoices {
+        None => None,
+        Some(Err(e)) if e.code == ConnectErrorCode::CapabilityMissing => None,
+        Some(Err(e)) => Some(Err(read_code(&e))),
+        Some(Ok(v)) => Some(Ok(v)),
+    };
+    omnie_core::project_figures::with_invoices(json, invoices.as_ref().map(|r| r.as_ref().map_err(|c| *c)))
 }
 
 /// The two reads as the page gets them: each the connection can't answer left out, any other failure the answer.
@@ -231,6 +258,77 @@ mod tests {
         assert_eq!((only_costs.net_invoiced, only_costs.invoice_count), (None, None));
         assert_eq!(only_costs.total.as_deref(), Some("1300"));
         assert_eq!(project_json(None, None), Err("economic-capability-missing".into()));
+    }
+
+    fn invoices(currency: &str, at: &str) -> ProjectInvoices {
+        serde_json::from_value(serde_json::json!({
+            "connectionId": "c1", "sourceProjectId": "s1",
+            "period": {"from": FROM, "to": "2026-12-08"},
+            "currency": currency,
+            "items": [
+                {"number": "553", "date": "2026-11-02", "dueDate": "2026-11-10", "netAmount": "4000.00", "grossAmount": "5000.00", "remainder": "1250.50"},
+                {"number": "554", "date": "2026-11-20", "dueDate": null, "netAmount": "-400", "grossAmount": "-500", "remainder": "0"}
+            ],
+            "retrievedAt": at
+        }))
+        .unwrap()
+    }
+
+    #[test]
+    fn the_invoices_come_one_by_one_beside_the_figures_and_their_failure_is_their_own() {
+        let at = "2026-12-08T09:00:02Z";
+        let read = || combine(Ok(costs("DKK", at)), Ok(invoiced("DKK", at))).unwrap();
+        let json = attach(read(), Some(Ok(invoices("DKK", "2026-12-08T09:00:01Z"))));
+        let items = json.invoices.unwrap();
+        assert_eq!(
+            items[0],
+            omnie_core::project_figures::InvoiceJson {
+                number: "553".into(),
+                date: "2026-11-02".into(),
+                due_date: Some("2026-11-10".into()),
+                net_amount: "4000".into(),
+                gross_amount: "5000".into(),
+                remainder: "1250.5".into(),
+            }
+        );
+        assert_eq!(
+            (items[1].due_date.as_deref(), items[1].net_amount.as_str()),
+            (None, "-400")
+        );
+        // Read earlier than the rest, so the read's time is theirs.
+        assert_eq!(json.retrieved_at, "2026-12-08T09:00:01Z");
+        assert_eq!(json.invoices_error, None);
+        // Not asked, or not given: nothing, and no error.
+        let not_asked = attach(read(), None);
+        assert_eq!((not_asked.invoices, not_asked.invoices_error), (None, None));
+        let err = |code| ConnectError {
+            code,
+            status: None,
+            retry_after_seconds: None,
+        };
+        let missing = attach(read(), Some(Err(err(ConnectErrorCode::CapabilityMissing))));
+        assert_eq!((missing.invoices, missing.invoices_error), (None, None));
+        // Failed: said, and the figures still there.
+        let failed = attach(read(), Some(Err(err(ConnectErrorCode::RateLimited))));
+        assert_eq!(
+            (failed.invoices, failed.invoices_error),
+            (None, Some("economic-rate-limited"))
+        );
+        assert_eq!(failed.net_invoiced.as_deref(), Some("5000"));
+        // About another currency or other days: never shown beside the rest.
+        let other = attach(read(), Some(Ok(invoices("EUR", at))));
+        assert_eq!(
+            (other.invoices, other.invoices_error),
+            (None, Some("economic-unavailable"))
+        );
+        let mut shorter = invoices("DKK", at);
+        shorter.period.to = BusinessDate::parse("2026-12-07").unwrap();
+        let shorter = attach(read(), Some(Ok(shorter)));
+        assert_eq!(
+            (shorter.invoices, shorter.invoices_error),
+            (None, Some("economic-unavailable"))
+        );
+        assert_eq!(shorter.retrieved_at, at);
     }
 
     #[test]

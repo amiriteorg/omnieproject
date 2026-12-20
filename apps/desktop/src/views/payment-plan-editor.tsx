@@ -3,19 +3,22 @@ import {
   PAYMENT_PLAN_LIMITS,
   type PaymentPlanContract,
   type ProjectPaymentPlan,
+  parseDecimal,
   paymentPlanFigures,
   percentOf,
   shareOf,
 } from "@omnie/finance";
-import { type DesktopUi, fill, formatDate, formatDateTime, type Lang } from "@omnie/localization";
+import { type DesktopUi, fill, formatAgo, formatDate, formatDateTime, type Lang } from "@omnie/localization";
 import { type FormEvent, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { FIELD, FIELD_LABEL, LINK, PageHead, SELECT } from "../components/page.tsx";
 import { KpiStrip, Panel, PanelHead, QuietButton, Reading } from "../components/panel.tsx";
+import { Hook } from "../components/shell/mark.tsx";
 import { Button } from "../components/ui/button.tsx";
-import { ExportButton } from "../components.tsx";
+import { ExportButton, errorText } from "../components.tsx";
 import { Icon } from "../icons.tsx";
 import { plain } from "../lib/calculation.ts";
 import type { KeptChangeOrder } from "../lib/change-order.ts";
+import { api, errorCode } from "../lib/ipc.ts";
 import {
   addMilestones,
   balance,
@@ -28,11 +31,17 @@ import {
   newPlan,
   PAYMENT_PLAN_KIND,
   type PlanFlaw,
+  type PlanInvoices,
+  type PlanPaid,
   type PlanProject,
   type PlanWorking,
+  paidSummary,
   planFlaws,
   planOf,
+  planPaid,
+  type RowPaid,
   removeMilestones,
+  rowForInvoice,
   type SoldCalculation,
   STOPS,
   samePlan,
@@ -101,6 +110,7 @@ export function PaymentPlanEditor({
   records,
   role,
   projects,
+  connections = [],
   opened,
   kept,
   sold,
@@ -115,6 +125,8 @@ export function PaymentPlanEditor({
   role: string | null;
   /** The projects, with what e-conomic says each has invoiced where the list read it. */
   projects: readonly PlanProject[];
+  /** The e-conomic connections, and whether each gives a project's invoices one by one (module 5d). */
+  connections?: readonly { readonly id: string; readonly canReadInvoices?: boolean }[];
   opened: OpenedPlan;
   /** The organization's plans, sold calculations and change orders as the list last read them. */
   kept: readonly KeptPlan[];
@@ -271,6 +283,39 @@ export function PaymentPlanEditor({
 
   const heading = project === null ? e.headingNew : fill(e.heading, { project: projectLabel(projects, project) });
 
+  // The project's invoices one by one, read from e-conomic when the person asks (module 5d): held here only, and let go
+  // when the plan's project changes, so a read is never shown on another project's plan.
+  const [invoices, setInvoices] = useState<InvoicesRead>({ state: "idle" });
+  const projectNow = useRef(project);
+  projectNow.current = project;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: let go whenever the project changes, which is the point.
+  useEffect(() => {
+    setInvoices({ state: "idle" });
+  }, [project]);
+  const projectRow = projects.find((x) => x.number === project);
+  const readable =
+    projectRow?.key !== undefined &&
+    !!projectRow.economic &&
+    connections.some((x) => x.id === projectRow.economic?.connectionId && x.canReadInvoices === true);
+  const readInvoices = async () => {
+    const key = projectRow?.key;
+    const asked = project;
+    if (key === undefined || asked === null) return;
+    setInvoices({ state: "reading" });
+    try {
+      const got = await api.economicProject(key, localToday(), true);
+      if (projectNow.current !== asked) return;
+      if (got.invoices) {
+        setInvoices({
+          state: "read",
+          read: { project: asked, currency: got.currency, invoices: got.invoices, retrievedAt: got.retrievedAt },
+        });
+      } else setInvoices({ state: "failed", code: got.invoicesError ?? "economic-capability-missing" });
+    } catch (error) {
+      if (projectNow.current === asked) setInvoices({ state: "failed", code: errorCode(error) });
+    }
+  };
+
   const save = async (on?: number) => {
     if (!working || busy) return;
     if (working.project === null) {
@@ -366,7 +411,8 @@ export function PaymentPlanEditor({
   const today = localToday();
   // What e-conomic says the project has invoiced, from its card as the list read it.
   const economic = cardInvoiced(projects.find((x) => x.number === project));
-  const flaws = viewing === null ? planFlaws(working, id, kept, sold, changeOrders, today, economic) : [];
+  const paid = invoices.state === "read" ? planPaid(plan, project, invoices.read, today) : null;
+  const flaws = viewing === null ? planFlaws(working, id, kept, sold, changeOrders, today, economic, paid) : [];
   const projectFree = editable && head === null;
   const projectOptions: { readonly number: string; readonly name: string }[] = [...projects];
   if (project !== null && !projects.some((x) => x.number === project)) projectOptions.push({ number: project, name: "" });
@@ -508,6 +554,80 @@ export function PaymentPlanEditor({
             editable && more && next
               ? { label: fill(e.fix["economic-invoiced"], { name: rowName(next.id) }), run: () => goTo(`invoice-${next.id}`) }
               : null,
+        };
+      }
+      case "invoice-overdue":
+        return {
+          stop,
+          text: fill(f.count === 1 ? e.flaw["invoice-overdue-one"] : e.flaw["invoice-overdue"], {
+            count: f.count,
+            amount: amount(lang, f.amount),
+            date: formatDate(lang, f.since),
+            name: f.ids.map(rowName).join(", "),
+          }),
+          fix: null,
+        };
+      case "invoice-not-found":
+      case "invoice-credit-note":
+        return {
+          stop,
+          text: fill(e.flaw[f.kind], { invoice: f.invoice, name: rowName(f.id) }),
+          fix: editable ? { label: e.fix[f.kind], run: () => goTo(`invoice-${f.id}`) } : null,
+        };
+      case "invoice-amount": {
+        const a = f.amount;
+        const net = parseDecimal(a.invoice.netAmount);
+        const names = a.ids.map(rowName).join(", ");
+        const only = a.ids.length === 1 ? a.ids[0] : undefined;
+        return {
+          stop,
+          text: fill(a.difference.isNegative() ? e.flaw["invoice-amount-less"] : e.flaw["invoice-amount-more"], {
+            invoice: a.invoice.number,
+            amount: amount(lang, net),
+            difference: amount(lang, a.difference.abs()),
+            name: names,
+          }),
+          fix:
+            editable && only !== undefined
+              ? {
+                  label: fill(e.fix["invoice-amount"], { name: names, amount: amount(lang, net) }),
+                  run: () => {
+                    change((x) => setMilestone(x, only, { amount: a.invoice.netAmount }));
+                    setMessage({ text: fill(p.paid.amountSet, { name: names, amount: amount(lang, net) }), undo: true });
+                  },
+                }
+              : null,
+        };
+      }
+      case "invoice-unplanned": {
+        const inv = f.invoice;
+        const credit = parseDecimal(inv.netAmount).isNegative();
+        const next = credit ? null : f.next;
+        const rowNameFor = fill(credit ? p.paid.rowCreditNote : p.paid.rowInvoice, { invoice: inv.number });
+        return {
+          stop,
+          text: fill(credit ? e.flaw["invoice-unplanned-credit"] : e.flaw["invoice-unplanned"], {
+            invoice: inv.number,
+            date: formatDate(lang, inv.date),
+            amount: amount(lang, parseDecimal(inv.netAmount).abs()),
+          }),
+          fix: !editable
+            ? null
+            : next
+              ? {
+                  label: fill(e.fix["invoice-unplanned"], { name: rowName(next.id) }),
+                  run: () => {
+                    change((x) => setMilestone(x, next.id, { invoice: inv.number }));
+                    setMessage({ text: fill(p.paid.written, { invoice: inv.number, name: rowName(next.id) }), undo: true });
+                  },
+                }
+              : {
+                  label: e.fix["invoice-unplanned-new"],
+                  run: () => {
+                    change((x) => addMilestones(x, [rowForInvoice(inv, plain(rowNameFor, PAYMENT_PLAN_LIMITS.name))]));
+                    setMessage({ text: fill(p.paid.added, { name: rowNameFor }), undo: true });
+                  },
+                },
         };
       }
     }
@@ -740,6 +860,18 @@ export function PaymentPlanEditor({
         <Key label={e.toInvoice} value={money(lang, figures.toInvoice)} note={p.exclVat} />
       </KpiStrip>
 
+      {readable || invoices.state !== "idle" ? (
+        <Payments
+          t={t}
+          lang={lang}
+          state={invoices}
+          paid={paid}
+          invoiced={plan.milestones.some((m) => m.invoice !== null)}
+          readable={readable}
+          read={() => void readInvoices()}
+        />
+      ) : null}
+
       <Rows
         t={t}
         lang={lang}
@@ -750,6 +882,7 @@ export function PaymentPlanEditor({
         change={change}
         rowName={rowName}
         setMessage={setMessage}
+        paid={paid?.rows ?? null}
       />
 
       {viewing === null ? (
@@ -793,6 +926,100 @@ export function PaymentPlanEditor({
   );
 }
 
+// ── Payments, from e-conomic (module 5d) ─────────────────────────────────────────────────────────────────────────────
+
+/** The project's invoices as read for the plan: not yet asked for, on their way, read, or why they couldn't be. */
+type InvoicesRead =
+  | { readonly state: "idle" }
+  | { readonly state: "reading" }
+  | { readonly state: "read"; readonly read: PlanInvoices }
+  | { readonly state: "failed"; readonly code: string };
+
+function Payments({
+  t,
+  lang,
+  state,
+  paid,
+  invoiced,
+  readable,
+  read,
+}: {
+  t: DesktopUi;
+  lang: Lang;
+  state: InvoicesRead;
+  /** The plan beside the invoices; null where they aren't read, or can't be set beside it (another currency). */
+  paid: PlanPaid | null;
+  /** Whether any row has an invoice. */
+  invoiced: boolean;
+  readable: boolean;
+  read: () => void;
+}) {
+  const w = t.paymentPlans.paid;
+  const reading = state.state === "reading";
+  const said = paid === null ? null : paidSummary(t, paid, invoiced, (d) => amount(lang, d));
+  return (
+    <Panel className="payment-plan-payments pb-4" aria-labelledby="payment-plan-payments" aria-busy={reading}>
+      <PanelHead
+        id="payment-plan-payments"
+        title={w.title}
+        description={w.note}
+        actions={
+          readable ? (
+            <QuietButton disabled={reading} onClick={read}>
+              {reading ? <Hook className="size-4 motion-safe:animate-spin" /> : <Icon name="refresh" size={15} />}
+              {reading ? w.reading : state.state === "read" ? w.readAgain : w.read}
+            </QuietButton>
+          ) : null
+        }
+      />
+      <div className="grid gap-1 px-5 pt-2 text-[13.5px]" role="status">
+        {state.state === "failed" ? (
+          <p className="banner critical m-0" role="alert">
+            {errorText(t, state.code)}
+          </p>
+        ) : null}
+        {state.state === "read" && paid === null ? (
+          <p className="m-0 text-ink-2">{fill(w.notCompared, { currency: state.read.currency })}</p>
+        ) : null}
+        {state.state === "read" && said !== null ? (
+          <>
+            <p className="payment-plan-paid-summary m-0 flex flex-wrap items-center gap-x-3 gap-y-1">
+              {said.counts ? <span className={cn("font-medium", said.tone === "bad" ? "text-bad" : "text-ink")}>{said.counts}</span> : null}
+              <span className={said.tone === "bad" ? "text-bad" : said.tone === "good" ? "text-good" : "text-ink-2"}>{said.rest}</span>
+            </p>
+            <p className="m-0 text-[12.5px] text-ink-3">{fill(w.readAt, { ago: formatAgo(lang, state.read.retrievedAt, new Date()) })}</p>
+          </>
+        ) : null}
+      </div>
+    </Panel>
+  );
+}
+
+/** A row's invoice as e-conomic has it, in a few words under the number. */
+function PaidLine({ t, lang, id, paid }: { t: DesktopUi; lang: Lang; id: string; paid: RowPaid }) {
+  const s = t.paymentPlans.paid.state;
+  const missing = (r: { readonly remainder: Dec; readonly partly: boolean }) =>
+    r.partly ? ` · ${fill(s.missing, { amount: amount(lang, r.remainder) })}` : "";
+  const [text, tone, icon] =
+    paid.state === "paid"
+      ? [s.paid, "text-good", "check" as const]
+      : paid.state === "open"
+        ? [
+            (paid.found.dueDate === null ? s.openUndated : fill(s.open, { date: formatDate(lang, paid.found.dueDate) })) + missing(paid),
+            "text-ink-2",
+            null,
+          ]
+        : paid.state === "overdue"
+          ? [fill(s.overdue, { date: formatDate(lang, paid.found.dueDate ?? "") }) + missing(paid), "text-bad", "attention" as const]
+          : [s[paid.state], "text-warn", "attention" as const];
+  return (
+    <span id={id} className={cn("payment-plan-paid mt-1 flex items-center gap-1 text-[12.5px]", tone)} data-paid={paid.state}>
+      {icon ? <Icon name={icon} size={13} /> : null}
+      {text}
+    </span>
+  );
+}
+
 // ── The instalments ───────────────────────────────────────────────────────────────────────────────────────────────────
 
 function Rows({
@@ -805,6 +1032,7 @@ function Rows({
   change,
   rowName,
   setMessage,
+  paid,
 }: {
   t: DesktopUi;
   lang: Lang;
@@ -816,6 +1044,8 @@ function Rows({
   change: (fn: (x: ProjectPaymentPlan) => ProjectPaymentPlan, key?: string | null) => void;
   rowName: (id: string) => string;
   setMessage: (m: Message | null) => void;
+  /** Each row's invoice as e-conomic has it, where the invoices were read. */
+  paid: ReadonlyMap<string, RowPaid> | null;
 }) {
   const e = t.paymentPlans.editor;
   const c = t.calculation;
@@ -932,8 +1162,10 @@ function Rows({
                       label={`${e.columns.invoice}, ${label}`}
                       max={PAYMENT_PLAN_LIMITS.invoice}
                       disabled={!editable}
+                      describedBy={paid?.has(m.id) ? `paid-${m.id}` : undefined}
                       onValue={(v) => change((x) => setMilestone(x, m.id, { invoice: v === "" ? null : v }), `invoice:${m.id}`)}
                     />
+                    {paid?.get(m.id) ? <PaidLine t={t} lang={lang} id={`paid-${m.id}`} paid={paid.get(m.id) as RowPaid} /> : null}
                   </td>
                   {editable ? (
                     <td className={cn(CELL, "whitespace-nowrap")}>

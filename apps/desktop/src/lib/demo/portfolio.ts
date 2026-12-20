@@ -12,6 +12,7 @@ import type {
   CostLine,
   CrewPlan,
   EconomicCostLine,
+  EconomicInvoice,
   EconomicProject,
   Figure,
   HoursPlan,
@@ -728,7 +729,15 @@ export function portfolio(c: DemoCompany, pairings: Pairings, retrievedAt: Date)
     readProblem: null,
     organizationName: ORGANIZATION,
     connections: [
-      { id: CONNECTION_ID, name: ORGANIZATION, needsReconnect: false, problem: null, canReadCosts: true, canReadInvoiced: true },
+      {
+        id: CONNECTION_ID,
+        name: ORGANIZATION,
+        needsReconnect: false,
+        problem: null,
+        canReadCosts: true,
+        canReadInvoiced: true,
+        canReadInvoices: true,
+      },
     ],
     retrievedAt: retrievedAt.toISOString(),
     projects: rows,
@@ -806,8 +815,44 @@ function bySheet(row: ProjectRow, cost: bigint): EconomicCostLine[] | null {
   return lines;
 }
 
-/** A paired project's costs by type and net invoicing, as Connect would answer (economic.rs), to `to`. */
-export function economicProject(row: ProjectRow, to: string, retrievedAt: Date): EconomicProject {
+const plusDays = (date: string, days: number) => new Date(Date.parse(`${date}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
+
+/**
+ * A paired project's invoices one by one, as Connect would answer project-invoices, to `to`: the Budgetark's invoiced
+ * instalments, and where e-conomic has more invoiced than they add up to, one invoice more for the rest, so that they
+ * add up to the net invoiced as Connect's do. Each falls due 8 days after its date; the newest is still to be paid in
+ * full, the rest are paid.
+ */
+export function economicInvoices(row: ProjectRow, to: string): EconomicInvoice[] {
+  const made: { number: string; date: string; net: bigint }[] = [];
+  for (const it of row.plan?.paymentPlan?.items ?? []) {
+    const inv = it.invoice;
+    if (!inv?.number || !inv.date || !/^\d{4}-\d{2}-\d{2}$/.test(inv.date) || inv.date > to || inv.amount.state !== "amount") continue;
+    made.push({ number: inv.number, date: inv.date, net: toOre(inv.amount.amount) });
+  }
+  made.sort((a, b) => Number(a.number) - Number(b.number));
+  const net = row.invoiced.state === "known" ? toOre(row.invoiced.amount) : 0n;
+  const rest = net - sum(made.map((m) => m.net));
+  if (rest > 0n) {
+    const last = made.at(-1);
+    made.push({ number: String(Number(last?.number ?? 9000) + 1), date: last?.date ?? to, net: rest });
+  }
+  return made.map((m, i) => {
+    const gross = pct(m.net, 125);
+    return {
+      number: m.number,
+      date: m.date,
+      dueDate: plusDays(m.date, 8),
+      netAmount: money(m.net),
+      grossAmount: money(gross),
+      remainder: money(i === made.length - 1 ? gross : 0n),
+    };
+  });
+}
+
+/** A paired project's costs by type and net invoicing, as Connect would answer (economic.rs), to `to`; with `invoices`,
+ * its invoices one by one too. */
+export function economicProject(row: ProjectRow, to: string, retrievedAt: Date, invoices = false): EconomicProject {
   const cost = row.costToDate.state === "known" ? toOre(row.costToDate.amount) : 0n;
   let placed = 0n;
   const lines =
@@ -817,7 +862,7 @@ export function economicProject(row: ProjectRow, to: string, retrievedAt: Date):
       placed += ore;
       return { number: t.number, name: t.name, amount: money(ore) };
     });
-  const invoices = row.plan?.paymentPlan?.items.filter((it) => it.invoice !== null).length ?? 2;
+  const count = row.plan?.paymentPlan?.items.filter((it) => it.invoice !== null).length ?? 2;
   return {
     // From the start of e-conomic's books, as the desktop reads it (economic.rs, closes.ts ECONOMIC_FROM).
     from: "2000-01-01",
@@ -826,8 +871,10 @@ export function economicProject(row: ProjectRow, to: string, retrievedAt: Date):
     lines,
     total: money(cost),
     netInvoiced: row.invoiced.state === "known" ? row.invoiced.amount : null,
-    invoiceCount: invoices,
+    invoiceCount: count,
     retrievedAt: retrievedAt.toISOString(),
+    invoices: invoices ? economicInvoices(row, to) : null,
+    invoicesError: null,
   };
 }
 

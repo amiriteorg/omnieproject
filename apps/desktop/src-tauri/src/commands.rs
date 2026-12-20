@@ -61,6 +61,8 @@ pub(crate) struct ConnectionJson {
     can_read_costs: bool,
     /// Whether the connection can say what a project has invoiced in a period (Fra e-conomic).
     can_read_invoiced: bool,
+    /// Whether it can give a project's invoices one by one, with what is still to be paid (the payment plan, PAY-001).
+    can_read_invoices: bool,
 }
 
 #[derive(Serialize)]
@@ -209,6 +211,7 @@ pub(crate) async fn portfolio(state: State<'_, AppState>) -> Result<PortfolioJso
                 problem: c.problem,
                 can_read_costs: c.connection.can(&Capability::ProjectCostTotals),
                 can_read_invoiced: c.connection.can(&Capability::ProjectInvoiced),
+                can_read_invoices: c.connection.can(&Capability::ProjectInvoices),
             })
             .collect();
         json.unpaired = json
