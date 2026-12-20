@@ -215,8 +215,9 @@ const panel = async (pg) => flat(await pg.locator(".commitments-panel").innerTex
   const after = await ending(pg);
   check("Hvor ender vi? now ends at a loss of 345.272,75 kr.", after.includes("Forventet tab | 345.272,75 kr."), after);
   check(
-    "and says why, with the amount the commitments add",
-    after.includes("Åbne disponeringer hæver den forventede omkostning med 997.795,00 kr."),
+    // A step of the bridge "Fra budget til forventet", which Hvorfor no longer says again (the QC of 2026-12-20).
+    "and says why, with the amount the commitments take off the DB",
+    after.includes("Åbne disponeringer | −997.795,00 kr."),
     after,
   );
   check("the expected cost says it counts what is on order", after.includes("Pr. linje: revideret budget, eller brugt + bestilt"), after);
@@ -247,7 +248,7 @@ const panel = async (pg) => flat(await pg.locator(".commitments-panel").innerTex
   const afterEdit = await ending(pg);
   check(
     "Hvor ender vi? follows the edit: a loss of 95.272,75 kr., 747.795,00 kr. from the commitments",
-    afterEdit.includes("Forventet tab | 95.272,75 kr.") && afterEdit.includes("med 747.795,00 kr."),
+    afterEdit.includes("Forventet tab | 95.272,75 kr.") && afterEdit.includes("Åbne disponeringer | −747.795,00 kr."),
     afterEdit,
   );
   await toList(pg);
@@ -355,7 +356,7 @@ const panel = async (pg) => flat(await pg.locator(".commitments-panel").innerTex
   const end = await ending(pg);
   check(
     "Hvor ender vi? in English",
-    end.includes("Expected loss | DKK 345,272.75") && end.includes("Open commitments raise the expected cost by DKK 997,795.00"),
+    end.includes("Expected loss | DKK 345,272.75") && end.includes("Open commitments | −DKK 997,795.00"),
     end,
   );
   await cp(pg).getByRole("button", { name: "Add commitment", exact: true }).click();
@@ -671,7 +672,7 @@ const one = (id, description, amount, line = null, month = null) => ({ id, descr
   // Line 8: 49.900 spent + 50.000 ordered = 99.900 against 52.105: 47.795 more.
   check(
     "and counted: Hvor ender vi? says what they add",
-    (await ending(pg)).includes("Åbne disponeringer hæver den forventede omkostning med 47.795,00 kr.") &&
+    (await ending(pg)).includes("Åbne disponeringer | −47.795,00 kr.") &&
       (await panel(pg)).includes("Disponeringen er flyttet fra 038 til 38."),
     await ending(pg),
   );
