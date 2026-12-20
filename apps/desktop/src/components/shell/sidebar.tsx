@@ -41,6 +41,7 @@ export type Place =
   | "paymentPlans"
   | "stade"
   | "hours"
+  | "subcontracts"
   | "sources"
   | "settings";
 export type Theme = "dark" | "light";
@@ -439,6 +440,15 @@ export function Sidebar({
           ) : null}
           {calculations && hours ? (
             <NavItem icon="hours" label={t.app.hours} current={place === "hours"} onClick={() => go("hours")} warm={() => warm("hours")} />
+          ) : null}
+          {calculations ? (
+            <NavItem
+              icon="subcontract"
+              label={t.app.subcontracts}
+              current={place === "subcontracts"}
+              onClick={() => go("subcontracts")}
+              warm={() => warm("subcontracts")}
+            />
           ) : null}
         </Group>
         <Group label={t.app.setup}>

@@ -1,0 +1,1523 @@
+import { type Dec, type InvoiceFlaw, type ProjectStade, parseDecimal, type Subcontract, type SubcontractInvoice } from "@omnie/finance";
+import { type DesktopUi, fill, formatDate, formatMoney, formatMonth, formatPercent, type Lang } from "@omnie/localization";
+import { type FormEvent, type KeyboardEvent, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { EMPTY, FIELD, FIELD_LABEL, LINK, PAGE_BODY, PageHead, SELECT } from "../components/page.tsx";
+import { ChartKey, KpiStrip, Panel, PanelHead, QuietButton, Reading } from "../components/panel.tsx";
+import {
+  AlertDialog,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "../components/ui/alert-dialog.tsx";
+import { Button } from "../components/ui/button.tsx";
+import { ExportButton } from "../components.tsx";
+import { Icon } from "../icons.tsx";
+import { amountForInput, parseTypedNumber } from "../lib/adjust.ts";
+import { copenhagenDay } from "../lib/my-hours.ts";
+import { mayApprove, mayWrite, type Records, recordsHere } from "../lib/records.ts";
+import {
+  addDays,
+  type Decision,
+  decisions,
+  dueOf,
+  type FirmRow,
+  type KeptBill,
+  newInvoice,
+  newSubcontract,
+  readSubcontracts,
+  type SubcontractsRead,
+  totals,
+} from "../lib/subcontracts.ts";
+import { cn } from "../lib/utils.ts";
+import { amount, failureText, Key, money } from "./calculation-editor.tsx";
+
+// Underentreprenører (module 8): the place where a subcontractor's invoice is set against how far the firm's work has
+// got, and decided. The invoices waiting come first, the overdue at the top, each with what the progress justifies and
+// what Omnie finds, and the fix beside it: approve what the work justifies, hold it with why, or judge the progress where
+// nothing measures it. Then each firm's invoicing against its work done as bars, and the firms with their figures, each
+// opening on its invoices. A subcontract and an invoice are registered here with today's date and the usual 30 days
+// filled in. An approval is frozen and kept as bookkeeping material; Omnie pays nothing (ADR-0002).
+
+const HEAD =
+  "whitespace-normal bg-card px-3 py-2.5 text-left align-bottom font-medium text-[12.5px] text-ink-3 shadow-[inset_0_-1px_0_var(--line)]";
+const CELL = "px-3 py-3 align-top [overflow-wrap:anywhere]";
+const WIDE = "hidden @min-[900px]/work:table-cell";
+/** Left out of a narrow window, where the firm, its progress and what is approved are what fits. */
+const NARROW = "@max-[560px]/work:hidden";
+
+type Read = { readonly state: "loading" } | SubcontractsRead;
+type Form = { readonly kind: "firm"; readonly edit: FirmRow | null } | { readonly kind: "invoice"; readonly firm: string | null };
+type Said = { readonly text: string; readonly bad?: boolean; readonly undo?: () => Promise<void> };
+
+const dayDiff = (from: string, to: string) => Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000);
+/** A percent as said: whole where it is, else to one decimal. */
+const pct = (lang: Lang, d: Dec | string) => {
+  const v = typeof d === "string" ? parseDecimal(d) : d;
+  return formatPercent(lang, v.toFixed(), v.isInteger() ? 0 : 1);
+};
+const kr = (lang: Lang, d: Dec | string) => formatMoney(lang, typeof d === "string" ? d : d.toDecimalPlaces(2).toFixed(), "DKK");
+
+/** A sentence ending on an abbreviation (kr., dec.): its full stop is the abbreviation's, not a second one. */
+const sentence = (text: string) => text.replace(/\.\.$/, ".");
+
+/** When an invoice is due, said from today. */
+function dueText(u: DesktopUi["subcontracts"], lang: Lang, due: string, today: string): { text: string; tone: "bad" | "warn" | null } {
+  const days = dayDiff(today, due);
+  if (days < 0) return { text: days === -1 ? u.overdueOne : fill(u.overdue, { days: -days }), tone: "bad" };
+  if (days === 0) return { text: u.dueToday, tone: "warn" };
+  if (days === 1) return { text: u.dueTomorrow, tone: "warn" };
+  if (days <= 5) return { text: fill(u.dueIn, { days }), tone: "warn" };
+  return { text: fill(u.dueOn, { date: formatDate(lang, due) }), tone: null };
+}
+
+/** An amount as typed in the language: to the øre, below 0 only for a credit note, never 0. */
+function parseAmount(
+  text: string,
+  lang: Lang,
+): { ok: true; amount: string } | { ok: false; problem: keyof DesktopUi["subcontracts"]["amountProblems"] } {
+  const read = parseTypedNumber(text, lang, { whole: 13, decimals: 2, negative: true });
+  if (!read.ok) return read;
+  if (/^-?0(\.0*)?$/.test(read.amount)) return { ok: false, problem: "zero" };
+  return read;
+}
+
+/** A percent as typed: 0 to 100, to two decimals; null where it is left empty. */
+function parsePercent(text: string, lang: Lang): { ok: true; percent: string | null } | { ok: false } {
+  if (text.trim() === "") return { ok: true, percent: null };
+  const read = parseTypedNumber(text.replace(/%$/, "").trim(), lang, { whole: 3, decimals: 2, negative: false });
+  if (!read.ok || parseDecimal(read.amount).gt(100)) return { ok: false };
+  return { ok: true, percent: read.amount };
+}
+
+export function SubcontractsView({
+  t,
+  lang,
+  orgId,
+  waiting = false,
+  role,
+  projects,
+  toStade,
+}: {
+  t: DesktopUi;
+  lang: Lang;
+  orgId: string | null;
+  waiting?: boolean;
+  role: string | null;
+  projects: readonly { readonly number: string; readonly name: string }[];
+  /** Opens a project's stade, where a stade behind is brought up to date. */
+  toStade?: ((project: string) => void) | null;
+}) {
+  const u = t.subcontracts;
+  const [records, setRecords] = useState<Records | null | undefined>(undefined);
+  const [read, setRead] = useState<Read>({ state: "loading" });
+  const [form, setForm] = useState<Form | null>(null);
+  // A form closed, the keyboard goes back to the button that opened it.
+  const opener = useRef<HTMLElement | null>(null);
+  const openForm = (next: Form) => {
+    opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    setForm(next);
+  };
+  const closeForm = () => {
+    setForm(null);
+    opener.current?.focus();
+  };
+  const [approving, setApproving] = useState<Decision | null>(null);
+  const [said, setSaid] = useState<Said | null>(null);
+  const [busy, setBusy] = useState(false);
+  const today = copenhagenDay(new Date());
+
+  useEffect(() => {
+    if (waiting) return;
+    let alive = true;
+    void recordsHere(orgId).then((got) => {
+      if (alive) setRecords(got);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [orgId, waiting]);
+  const reread = useCallback(
+    async (quiet = false) => {
+      if (!records) return;
+      if (!quiet) setRead({ state: "loading" });
+      const got = await readSubcontracts(records, today);
+      if (got.state !== "failed" || !quiet) setRead(got);
+    },
+    [records, today],
+  );
+  useEffect(() => {
+    void reread();
+  }, [reread]);
+
+  const ready = read.state === "ready" ? read : null;
+  const rows = ready?.firms ?? [];
+  const writes = mayWrite(role, "subcontract-invoice");
+  const approves = mayApprove(role, "subcontract-invoice");
+  const names = useMemo(() => new Map(projects.map((p) => [p.number, p.name] as const)), [projects]);
+  const toDecide = useMemo(() => decisions(rows), [rows]);
+  const sums = useMemo(() => totals(rows, today), [rows, today]);
+  const projectText = (project: string | null) => (project ? `${project} ${names.get(project) ?? ""}`.trim() : "–");
+
+  /** Saves an invoice's new body, saying `text`; Fortryd puts the one before back. */
+  const change = async (bill: KeptBill, body: SubcontractInvoice, text: string, note: string | null = null) => {
+    if (!records || busy) return;
+    setBusy(true);
+    const got = await records.save("subcontract-invoice", bill.head.id, bill.head.version, {
+      title: bill.head.title,
+      project: bill.head.project,
+      body,
+      note,
+    });
+    setBusy(false);
+    if (!got.ok) {
+      setSaid({ text: got.failure.code === "conflict" ? u.said.conflict : failureText(t, got.failure, "subcontract-invoice"), bad: true });
+      void reread(true);
+      return;
+    }
+    const before = bill.body;
+    const version = got.value.record.version;
+    setSaid({
+      text,
+      undo: async () => {
+        const back = await records.save("subcontract-invoice", bill.head.id, version, {
+          title: bill.head.title,
+          project: bill.head.project,
+          body: before,
+          note: null,
+        });
+        setSaid(back.ok ? { text: u.said.undone } : { text: failureText(t, back.failure, "subcontract-invoice"), bad: true });
+        await reread(true);
+      },
+    });
+    await reread(true);
+  };
+
+  if (records === undefined) {
+    return (
+      <div className={PAGE_BODY}>
+        <PageHead title={u.title} />
+        <Reading>{u.reading}</Reading>
+      </div>
+    );
+  }
+
+  const summary =
+    records !== null && ready && rows.length > 0
+      ? [
+          rows.length === 1 ? u.summaryFirmsOne : fill(u.summaryFirms, { count: rows.length }),
+          sums.waitingCount > 0 ? fill(u.summaryWaiting, { count: sums.waitingCount }) : u.summaryNothing,
+        ].join(" · ")
+      : null;
+
+  return (
+    <div className={cn(PAGE_BODY, "subcontracts")}>
+      <PageHead
+        title={u.title}
+        summary={summary}
+        actions={
+          records === null || !ready ? null : (
+            <div className="flex flex-wrap items-center gap-2">
+              {writes ? (
+                <QuietButton onClick={() => openForm({ kind: "firm", edit: null })}>
+                  <Icon name="plus" />
+                  {u.addFirm}
+                </QuietButton>
+              ) : null}
+              {writes && rows.length > 0 ? (
+                <Button size="sm" onClick={() => openForm({ kind: "invoice", firm: null })}>
+                  <Icon name="plus" />
+                  {u.addInvoice}
+                </Button>
+              ) : null}
+              {rows.length > 0 ? (
+                <ExportButton
+                  below
+                  t={t}
+                  lang={lang}
+                  words={() => [u.export.fileWord]}
+                  report={async () => {
+                    const { subcontractsReport } = await import("../lib/subcontracts.ts");
+                    return subcontractsReport(u, rows, names);
+                  }}
+                />
+              ) : null}
+            </div>
+          )
+        }
+      />
+      {records === null ? (
+        <p className="banner note m-0" role="note">
+          {u.notHere}
+        </p>
+      ) : read.state === "loading" ? (
+        <Reading>{u.reading}</Reading>
+      ) : read.state === "failed" ? (
+        <p className="banner critical" role="alert">
+          {failureText(t, read.failure, "subcontract")}{" "}
+          <button type="button" className={LINK} onClick={() => void reread()}>
+            {t.app.tryAgain}
+          </button>
+        </p>
+      ) : (
+        <div className="grid gap-4">
+          {said ? (
+            <p className={cn("banner m-0", said.bad ? "critical" : "note")} role={said.bad ? "alert" : "status"}>
+              {sentence(said.text)}{" "}
+              {said.undo && !said.bad ? (
+                <button
+                  type="button"
+                  className={LINK}
+                  disabled={busy}
+                  onClick={() => {
+                    const undo = said.undo;
+                    setSaid(null);
+                    void undo?.();
+                  }}
+                >
+                  {u.said.undo}
+                </button>
+              ) : null}
+            </p>
+          ) : null}
+          {read.unreadable > 0 ? (
+            <p className="banner warning m-0" role="status">
+              {read.unreadable === 1 ? u.unreadableOne : fill(u.unreadable, { count: read.unreadable })}
+            </p>
+          ) : null}
+          {form?.kind === "firm" ? (
+            <FirmForm
+              t={t}
+              lang={lang}
+              records={records}
+              projects={projects}
+              stades={read.stades}
+              edit={form.edit}
+              close={closeForm}
+              done={(text) => {
+                closeForm();
+                setSaid({ text });
+                void reread(true);
+              }}
+            />
+          ) : null}
+          {form?.kind === "invoice" ? (
+            <InvoiceForm
+              t={t}
+              lang={lang}
+              records={records}
+              rows={rows}
+              firm={form.firm}
+              today={today}
+              projectText={projectText}
+              close={closeForm}
+              done={(text) => {
+                closeForm();
+                setSaid({ text });
+                void reread(true);
+              }}
+            />
+          ) : null}
+          {rows.length === 0 ? (
+            form ? null : (
+              <Panel>
+                <p className={EMPTY}>{writes ? u.noneWrite : u.none}</p>
+              </Panel>
+            )
+          ) : (
+            <>
+              <KpiStrip label={u.figures} className="mb-0">
+                <Key
+                  label={u.kpi.waiting}
+                  value={money(lang, sums.waiting)}
+                  note={[
+                    sums.waitingCount === 1 ? u.kpi.waitingNoteOne : fill(u.kpi.waitingNote, { count: sums.waitingCount }),
+                    ...(sums.overdue > 0 ? [fill(u.kpi.overdueNote, { count: sums.overdue })] : []),
+                  ].join(" · ")}
+                />
+                <Key
+                  label={u.kpi.beyond}
+                  value={money(lang, sums.beyond)}
+                  note={sums.beyondCount > 0 ? u.kpi.beyondNote : u.kpi.beyondNone}
+                />
+                <Key
+                  label={u.kpi.held}
+                  value={money(lang, sums.held)}
+                  note={sums.heldCount === 1 ? u.kpi.heldNoteOne : fill(u.kpi.heldNote, { count: sums.heldCount })}
+                />
+                <Key label={u.kpi.retained} value={money(lang, sums.retained)} note={`${u.kpi.retainedNote} · ${u.exclVat}`} />
+              </KpiStrip>
+              <Panel aria-labelledby="ue-decisions" className="ue-decisions">
+                <PanelHead id="ue-decisions" title={u.decisions.title} description={u.decisions.note} />
+                {toDecide.length === 0 ? (
+                  <p className="m-0 px-5 pt-3 pb-4 text-[13.5px] text-ink-3">{u.decisions.none}</p>
+                ) : (
+                  <ul className="m-0 mt-3 grid list-none gap-0 p-0">
+                    {toDecide.map((d) => (
+                      <DecisionLine
+                        key={d.bill.head.id}
+                        t={t}
+                        lang={lang}
+                        d={d}
+                        today={today}
+                        project={projectText(d.row.firm.head.project)}
+                        writes={writes}
+                        approves={approves}
+                        busy={busy}
+                        approve={() => setApproving(d)}
+                        hold={(reason) =>
+                          void change(
+                            d.bill,
+                            { ...d.bill.body, hold: reason },
+                            fill(u.said.held, { number: d.bill.body.number, firm: d.row.firm.body.name }),
+                            reason,
+                          )
+                        }
+                        unhold={() =>
+                          void change(
+                            d.bill,
+                            { ...d.bill.body, hold: "" },
+                            fill(u.said.unheld, { number: d.bill.body.number, firm: d.row.firm.body.name }),
+                          )
+                        }
+                        assess={(percent) =>
+                          void change(
+                            d.bill,
+                            { ...d.bill.body, assessed: percent },
+                            fill(u.said.assessed, { number: d.bill.body.number, firm: d.row.firm.body.name, percent: pct(lang, percent) }),
+                          )
+                        }
+                        toStade={toStade && d.row.firm.head.project ? () => toStade(d.row.firm.head.project ?? "") : null}
+                      />
+                    ))}
+                  </ul>
+                )}
+              </Panel>
+              <FirmsChart t={t} lang={lang} rows={rows} />
+              <FirmsTable
+                t={t}
+                lang={lang}
+                rows={rows}
+                today={today}
+                projectText={projectText}
+                writes={writes}
+                edit={(row) => openForm({ kind: "firm", edit: row })}
+                invoice={(row) => openForm({ kind: "invoice", firm: row.firm.head.id })}
+              />
+            </>
+          )}
+        </div>
+      )}
+      {records ? (
+        <ApproveDialog
+          t={t}
+          lang={lang}
+          records={records}
+          d={approving}
+          close={() => setApproving(null)}
+          done={(text, bad) => {
+            setApproving(null);
+            setSaid(bad ? { text, bad } : { text });
+            void reread(true);
+          }}
+        />
+      ) : null}
+    </div>
+  );
+}
+
+/** How an invoice is judged, said: the stade part and month, or the office's judgement. */
+function judgedText(u: DesktopUi["subcontracts"], lang: Lang, d: Decision): string | null {
+  const p = d.figures.progress;
+  if (!p) return null;
+  if (p.from === "assessed") return fill(u.judgedOffice, { percent: pct(lang, p.percent) });
+  return fill(u.judgedStade, {
+    percent: pct(lang, p.percent),
+    part: d.row.partName ?? "",
+    month: formatMonth(lang, p.month ?? ""),
+  });
+}
+
+function flawText(u: DesktopUi["subcontracts"], lang: Lang, f: InvoiceFlaw): string | null {
+  switch (f.kind) {
+    case "beyond-work":
+      return fill(u.flaws["beyond-work"], { beyond: kr(lang, f.beyond), may: kr(lang, f.may) });
+    case "beyond-contract":
+      return fill(u.flaws["beyond-contract"], { over: kr(lang, f.over) });
+    case "claimed-ahead":
+      return fill(u.flaws["claimed-ahead"], { claimed: pct(lang, f.claimed), judged: pct(lang, f.judged) });
+    case "no-progress":
+      return u.flaws["no-progress"];
+    case "stade-old":
+      return fill(u.flaws["stade-old"], { month: formatMonth(lang, f.month) });
+    case "due":
+      return null;
+  }
+}
+
+/** An invoice to decide: what it is and when it is due, what the work justifies, what Omnie finds, and the fix. */
+function DecisionLine({
+  t,
+  lang,
+  d,
+  today,
+  project,
+  writes,
+  approves,
+  busy,
+  approve,
+  hold,
+  unhold,
+  assess,
+  toStade,
+}: {
+  t: DesktopUi;
+  lang: Lang;
+  d: Decision;
+  today: string;
+  project: string;
+  writes: boolean;
+  approves: boolean;
+  busy: boolean;
+  approve: () => void;
+  hold: (reason: string) => void;
+  unhold: () => void;
+  assess: (percent: string) => void;
+  toStade: (() => void) | null;
+}) {
+  const u = t.subcontracts;
+  const { bill, figures, row } = d;
+  const [open, setOpen] = useState<"hold" | "assess" | null>(null);
+  // Left with Escape or Annullér, the keyboard goes back to the button that opened the field.
+  const back = useRef<HTMLElement | null>(null);
+  const openLine = (kind: "hold" | "assess", button: HTMLElement) => {
+    back.current = button;
+    setOpen(kind);
+  };
+  const due = bill.body.due ? dueText(u, lang, bill.body.due, today) : null;
+  const judged = judgedText(u, lang, d);
+  const found = d.flaws.map((f) => flawText(u, lang, f)).filter((x): x is string => x !== null);
+  const held = figures.state === "held";
+  const labels = { number: bill.body.number, firm: row.firm.body.name };
+  return (
+    <li className="decision flex flex-wrap items-start gap-x-5 gap-y-2 border-border border-t px-5 py-3.5">
+      <div className="grid min-w-[16rem] flex-1 gap-1">
+        <span className="font-medium text-[14px] text-ink">
+          {row.firm.body.name} <span className="font-normal text-ink-3">· {project}</span>
+        </span>
+        <span className="text-[12.5px] text-ink-3 tabular-nums">
+          {fill(u.invoiceLine, { number: bill.body.number, date: formatDate(lang, bill.body.date) })}
+          {due ? (
+            <>
+              {" · "}
+              <span className={cn(due.tone === "bad" && "font-medium text-bad", due.tone === "warn" && "font-medium text-warn")}>
+                {due.text}
+              </span>
+            </>
+          ) : null}
+        </span>
+        {judged ? (
+          <span className="text-[13px] text-ink-2">
+            {judged}
+            {figures.justified ? (
+              <>
+                {" · "}
+                {figures.approvedBefore.isZero()
+                  ? fill(u.justifiesFirst, { amount: kr(lang, figures.justified) })
+                  : fill(u.justifies, { amount: kr(lang, figures.justified), before: kr(lang, figures.approvedBefore) })}
+              </>
+            ) : null}
+          </span>
+        ) : null}
+        {held ? (
+          <span className="flex items-center gap-1.5 text-[13px] text-ink-2">
+            <Icon name="attention" size={13} className="text-warn" />
+            {fill(u.heldBecause, { reason: bill.body.hold })}
+          </span>
+        ) : null}
+        {found.length > 0 ? (
+          <ul className="m-0 grid list-none gap-0.5 p-0">
+            {found.map((text) => (
+              <li key={text} className="flex items-start gap-1.5 text-[13px] text-warn">
+                <Icon name="attention" size={13} className="mt-[3px]" />
+                <span>{text}</span>
+              </li>
+            ))}
+          </ul>
+        ) : null}
+      </div>
+      <div className="grid gap-0.5 @min-[760px]/work:min-w-[9rem] @min-[760px]/work:justify-items-end @min-[760px]/work:text-right">
+        <span className="font-semibold text-[16px] tabular-nums">{kr(lang, bill.body.amount)}</span>
+        {figures.may && !figures.may.eq(parseDecimal(bill.body.amount)) ? (
+          <span className="text-[12.5px] text-ink-2 tabular-nums">{fill(u.may, { amount: kr(lang, figures.may) })}</span>
+        ) : null}
+      </div>
+      {writes ? (
+        <div className="decision-actions ml-auto flex flex-wrap items-center justify-end gap-2 @min-[760px]/work:ml-0 @min-[760px]/work:w-[15.5rem]">
+          {!held && figures.may !== null && approves ? (
+            <Button
+              size="sm"
+              disabled={busy}
+              aria-label={fill(u.approveLabel, { ...labels, amount: kr(lang, figures.may) })}
+              onClick={approve}
+            >
+              <Icon name="check" />
+              {fill(u.approve, { amount: amount(lang, figures.may) })}
+            </Button>
+          ) : null}
+          {!held && figures.may === null ? (
+            <QuietButton aria-label={fill(u.assessLabel, labels)} disabled={busy} onClick={(e) => openLine("assess", e.currentTarget)}>
+              {u.assess}
+            </QuietButton>
+          ) : null}
+          {d.flaws.some((f) => f.kind === "stade-old") && toStade ? (
+            <QuietButton onClick={toStade}>
+              <Icon name="stade" />
+              {u.toStade}
+            </QuietButton>
+          ) : null}
+          {held ? (
+            <QuietButton aria-label={fill(u.unholdLabel, labels)} disabled={busy} onClick={unhold}>
+              {u.unhold}
+            </QuietButton>
+          ) : (
+            <QuietButton aria-label={fill(u.holdLabel, labels)} disabled={busy} onClick={(e) => openLine("hold", e.currentTarget)}>
+              {u.hold}
+            </QuietButton>
+          )}
+        </div>
+      ) : null}
+      {open ? (
+        <LineForm
+          u={u}
+          lang={lang}
+          kind={open}
+          busy={busy}
+          close={() => {
+            setOpen(null);
+            back.current?.focus();
+          }}
+          save={(value) => {
+            setOpen(null);
+            if (open === "hold") hold(value);
+            else assess(value);
+          }}
+        />
+      ) : null}
+    </li>
+  );
+}
+
+/** A hold's reason, or the office's judgement of the progress, typed in the line; Enter saves, Escape leaves it. */
+function LineForm({
+  u,
+  lang,
+  kind,
+  busy,
+  close,
+  save,
+}: {
+  u: DesktopUi["subcontracts"];
+  lang: Lang;
+  kind: "hold" | "assess";
+  busy: boolean;
+  close: () => void;
+  save: (value: string) => void;
+}) {
+  const id = useId();
+  const input = useRef<HTMLInputElement>(null);
+  const [text, setText] = useState("");
+  const [problem, setProblem] = useState<string | null>(null);
+  useEffect(() => input.current?.focus(), []);
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    if (kind === "hold") {
+      if (text.trim() === "") return setProblem(u.holdNeeded);
+      return save(text.trim());
+    }
+    const read = parsePercent(text, lang);
+    if (!read.ok || read.percent === null) return setProblem(u.percentProblem);
+    save(read.percent);
+  };
+  return (
+    <form
+      onSubmit={submit}
+      onKeyDown={(e: KeyboardEvent) => {
+        if (e.key !== "Escape") return;
+        e.preventDefault();
+        e.stopPropagation();
+        close();
+      }}
+      className="line-form flex basis-full flex-wrap items-end gap-3 pt-1"
+    >
+      <div className={cn("grid gap-1", kind === "hold" ? "min-w-[16rem] flex-1" : "w-[12rem]")}>
+        <label htmlFor={id} className={FIELD_LABEL}>
+          {kind === "hold" ? u.holdReason : u.assessField}
+        </label>
+        <input
+          ref={input}
+          id={id}
+          className={cn(FIELD, kind === "assess" && "text-right tabular-nums")}
+          inputMode={kind === "assess" ? "decimal" : undefined}
+          autoComplete="off"
+          maxLength={kind === "hold" ? 500 : 8}
+          placeholder={kind === "hold" ? u.holdHint : undefined}
+          value={text}
+          aria-invalid={problem ? true : undefined}
+          aria-describedby={problem ? `${id}-problem` : undefined}
+          onChange={(e) => {
+            setText(e.target.value);
+            setProblem(null);
+          }}
+        />
+      </div>
+      <Button type="submit" size="sm" disabled={busy}>
+        {kind === "hold" ? u.holdSave : u.assessSave}
+      </Button>
+      <QuietButton onClick={close}>{u.cancel}</QuietButton>
+      {problem ? (
+        <p id={`${id}-problem`} className="m-0 basis-full text-[13px] text-bad" role="alert">
+          {problem}
+        </p>
+      ) : null}
+    </form>
+  );
+}
+
+/** Approving an invoice: the amount, what the work justifies said beside it, and the note the approval keeps. */
+function ApproveDialog({
+  t,
+  lang,
+  records,
+  d,
+  close,
+  done,
+}: {
+  t: DesktopUi;
+  lang: Lang;
+  records: Records;
+  d: Decision | null;
+  close: () => void;
+  done: (text: string, bad?: boolean) => void;
+}) {
+  const u = t.subcontracts;
+  const a = u.approveDialog;
+  const [value, setValue] = useState("");
+  const [note, setNote] = useState("");
+  const [problem, setProblem] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const amountId = useId();
+  const noteId = useId();
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a new invoice starts from what its work justifies.
+  useEffect(() => {
+    if (!d) return;
+    const may = d.figures.may ?? parseDecimal(d.bill.body.amount);
+    setValue(amountForInput(may.toDecimalPlaces(2).toFixed(), lang));
+    setProblem(null);
+    const p = d.figures.progress;
+    const percent = p ? pct(lang, p.percent) : "";
+    setNote(
+      d.figures.beyond && p
+        ? fill(a.notePart, {
+            may: kr(lang, may),
+            amount: kr(lang, d.bill.body.amount),
+            percent,
+            beyond: kr(lang, d.figures.beyond),
+          })
+        : p
+          ? fill(p.from === "stade" ? a.noteStade : a.noteOffice, { percent })
+          : a.notePlain,
+    );
+  }, [d]);
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!d || busy) return;
+    const read = parseAmount(value, lang);
+    if (!read.ok) return setProblem(u.amountProblems[read.problem]);
+    const whole = parseDecimal(d.bill.body.amount);
+    const given = parseDecimal(read.amount);
+    const fits = whole.isNegative() ? given.eq(whole) : !given.isNegative() && given.lte(whole);
+    if (!fits) return setProblem(sentence(fill(a.amountOver, { amount: kr(lang, whole) })));
+    if (note.trim() === "") return setProblem(a.needsNote);
+    setBusy(true);
+    const saved = await records.save("subcontract-invoice", d.bill.head.id, d.bill.head.version, {
+      title: d.bill.head.title,
+      project: d.bill.head.project,
+      body: { ...d.bill.body, approved: given.toDecimalPlaces(2).toFixed(), hold: "" },
+      note: null,
+    });
+    const got = saved.ok ? await records.approve("subcontract-invoice", d.bill.head.id, saved.value.record.version, note.trim()) : saved;
+    setBusy(false);
+    if (!got.ok) return done(failureText(t, got.failure, "subcontract-invoice"), true);
+    done(fill(u.said.approved, { number: d.bill.body.number, firm: d.row.firm.body.name, amount: kr(lang, given) }));
+  };
+  return (
+    <AlertDialog open={d !== null} onOpenChange={(open) => (open ? null : close())}>
+      <AlertDialogContent className="approve-invoice sm:max-w-md">
+        <form onSubmit={(e) => void submit(e)} className="grid gap-4">
+          <AlertDialogHeader>
+            <AlertDialogTitle className="text-[17px] text-ink">{fill(a.title, { number: d?.bill.body.number ?? "" })}</AlertDialogTitle>
+            <AlertDialogDescription className="text-[13.5px] text-ink-2">
+              {d ? fill(a.body, { firm: d.row.firm.body.name, amount: kr(lang, d.bill.body.amount) }) : ""}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <div className="grid gap-1.5">
+            <label htmlFor={amountId} className={FIELD_LABEL}>
+              {a.amount}
+            </label>
+            <input
+              id={amountId}
+              className={cn(FIELD, "text-right tabular-nums")}
+              inputMode="decimal"
+              autoComplete="off"
+              value={value}
+              aria-describedby={`${amountId}-hint`}
+              onChange={(e) => {
+                setValue(e.target.value);
+                setProblem(null);
+              }}
+            />
+            {d?.figures.may ? (
+              <span id={`${amountId}-hint`} className="text-[12px] text-ink-3">
+                {fill(a.amountHint, { may: kr(lang, d.figures.may) })}
+              </span>
+            ) : (
+              <span id={`${amountId}-hint`} className="sr-only" />
+            )}
+          </div>
+          <div className="grid gap-1.5">
+            <label htmlFor={noteId} className={FIELD_LABEL}>
+              {a.note}
+            </label>
+            <input id={noteId} className={FIELD} maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} />
+          </div>
+          {problem ? (
+            <p className="m-0 text-[13px] text-bad" role="alert">
+              {problem}
+            </p>
+          ) : null}
+          <AlertDialogFooter>
+            <Button type="button" variant="outline" className="border-input bg-surface-2 text-ink hover:bg-hover" onClick={close}>
+              {u.cancel}
+            </Button>
+            <Button type="submit" disabled={busy}>
+              {busy ? a.approving : a.confirm}
+            </Button>
+          </AlertDialogFooter>
+        </form>
+      </AlertDialogContent>
+    </AlertDialog>
+  );
+}
+
+/** Each firm's invoicing against its work done, as shares of its contract: work done in the earned orange, invoicing in
+ * the invoiced violet (the stade's two colours), each said in words beside it. */
+function FirmsChart({ t, lang, rows }: { t: DesktopUi; lang: Lang; rows: readonly FirmRow[] }) {
+  const u = t.subcontracts;
+  const share = (part: Dec | null, whole: Dec) =>
+    part === null || whole.isZero() ? 0 : Math.max(0, Math.min(100, Number(part.dividedBy(whole).times(100).toFixed(2))));
+  return (
+    <Panel aria-labelledby="ue-chart" className="ue-chart px-5 pb-5">
+      <PanelHead id="ue-chart" className="px-0" title={u.chart.title} description={u.chart.note} />
+      <ChartKey
+        className="mt-3"
+        keys={[
+          ["h-[8px] w-[14px] bg-series-earned forced-colors:bg-[CanvasText]", u.chart.earned],
+          ["h-[8px] w-[14px] bg-series-invoiced forced-colors:bg-[Highlight]", u.chart.invoiced],
+        ]}
+      />
+      <ul className="m-0 mt-3 grid list-none gap-3.5 p-0">
+        {rows.map((r) => {
+          const earned = r.figures.earned;
+          const label = fill(u.chart.label, {
+            firm: r.firm.body.name,
+            earned: earned ? kr(lang, earned) : u.chart.notMeasured,
+            invoiced: kr(lang, r.figures.invoiced),
+          });
+          return (
+            <li
+              key={r.firm.head.id}
+              className="grid grid-cols-[minmax(0,13rem)_minmax(0,1fr)_minmax(0,11rem)] items-center gap-x-4 text-[13px] @max-[700px]/work:grid-cols-[minmax(0,1fr)_minmax(0,9rem)]"
+              title={label}
+            >
+              <span className="min-w-0 truncate font-medium text-ink @max-[700px]/work:col-start-1 @max-[700px]/work:row-start-1">
+                {r.firm.body.name}
+              </span>
+              <span className="grid gap-[2px] @max-[700px]/work:col-span-2 @max-[700px]/work:row-start-2" aria-hidden="true">
+                <span className="block h-[8px] rounded-[2px] bg-[var(--track)]">
+                  <span
+                    className="block h-full rounded-r-[4px] bg-series-earned forced-colors:bg-[CanvasText]"
+                    style={{ width: `${share(earned, r.figures.contract)}%` }}
+                  />
+                </span>
+                <span className="block h-[8px] rounded-[2px] bg-[var(--track)]">
+                  <span
+                    className="block h-full rounded-r-[4px] bg-series-invoiced forced-colors:bg-[Highlight]"
+                    style={{ width: `${share(r.figures.invoiced, r.figures.contract)}%` }}
+                  />
+                </span>
+              </span>
+              <span className="grid text-right text-[12.5px] text-ink-2 tabular-nums @max-[700px]/work:col-start-2 @max-[700px]/work:row-start-1">
+                <span className="sr-only">{label}</span>
+                <span aria-hidden="true">{earned ? amount(lang, earned) : u.chart.notMeasured}</span>
+                <span aria-hidden="true">{amount(lang, r.figures.invoiced)}</span>
+              </span>
+            </li>
+          );
+        })}
+      </ul>
+    </Panel>
+  );
+}
+
+/** The firms with their figures; each opens on its invoices. */
+function FirmsTable({
+  t,
+  lang,
+  rows,
+  today,
+  projectText,
+  writes,
+  edit,
+  invoice,
+}: {
+  t: DesktopUi;
+  lang: Lang;
+  rows: readonly FirmRow[];
+  today: string;
+  projectText: (project: string | null) => string;
+  writes: boolean;
+  edit: (row: FirmRow) => void;
+  invoice: (row: FirmRow) => void;
+}) {
+  const u = t.subcontracts;
+  const [shown, setShown] = useState<string | null>(null);
+  return (
+    <Panel as="div" className="ue-firms overflow-clip">
+      <table className="w-full table-fixed border-collapse text-[13.5px]">
+        <caption className="sr-only">{u.table.caption}</caption>
+        <thead>
+          <tr>
+            <th scope="col" className={cn(HEAD, "w-[32%] pl-5 @max-[560px]/work:w-[50%]")}>
+              {u.table.firm}
+            </th>
+            <th scope="col" className={cn(HEAD, "text-right", NARROW)}>
+              {u.table.contract}
+            </th>
+            <th scope="col" className={cn(HEAD, "w-[15%] @max-[560px]/work:w-[26%]")}>
+              {u.table.progress}
+            </th>
+            <th scope="col" className={cn(HEAD, "text-right", WIDE)}>
+              {u.table.invoiced}
+            </th>
+            <th scope="col" className={cn(HEAD, "text-right")}>
+              {u.table.approved}
+            </th>
+            <th scope="col" className={cn(HEAD, "text-right", WIDE)}>
+              {u.table.retained}
+            </th>
+            <th scope="col" className={cn(HEAD, "pr-5 text-right", WIDE)}>
+              {u.table.left}
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((r) => {
+            const open = shown === r.firm.head.id;
+            const extras = r.firm.body.extras.length;
+            const p = r.figures.progress;
+            return [
+              <tr key={r.firm.head.id} className="border-border border-t hover:bg-hover">
+                <th scope="row" className={cn(CELL, "pl-5 text-left font-normal")}>
+                  <button
+                    type="button"
+                    aria-expanded={open}
+                    className="flex cursor-pointer items-start gap-1.5 border-0 bg-transparent p-0 text-left"
+                    onClick={() => setShown(open ? null : r.firm.head.id)}
+                  >
+                    <Icon name={open ? "down" : "forward"} size={14} className="mt-[3px] text-ink-3" />
+                    <span className="grid gap-0.5">
+                      <span className="font-medium text-ink">{r.firm.body.name}</span>
+                      <span className="text-[12.5px] text-ink-3">
+                        {[projectText(r.firm.head.project), r.firm.body.trade].filter(Boolean).join(" · ")}
+                      </span>
+                    </span>
+                  </button>
+                </th>
+                <td className={cn(CELL, "text-right tabular-nums", NARROW)}>
+                  {amount(lang, r.figures.contract)}
+                  {extras > 0 ? (
+                    <span className="block text-[12px] text-ink-3">
+                      {extras === 1 ? u.table.extrasOne : fill(u.table.extras, { count: extras })}
+                    </span>
+                  ) : null}
+                </td>
+                <td className={CELL}>
+                  {p ? (
+                    <span className="grid gap-1">
+                      <span className="whitespace-nowrap font-semibold tabular-nums">{pct(lang, p.percent)}</span>
+                      <span className="block h-[6px] overflow-hidden rounded-full bg-[var(--track)]" aria-hidden="true">
+                        <span
+                          className="block h-full rounded-full bg-series-earned"
+                          style={{ width: `${Math.min(100, Number(p.percent.toFixed(2)))}%` }}
+                        />
+                      </span>
+                      <span className={cn("text-[12px] text-ink-3", NARROW)}>
+                        {r.partName ? fill(u.table.measuredBy, { part: r.partName }) : u.table.byOffice}
+                      </span>
+                    </span>
+                  ) : (
+                    <span className="text-[12.5px] text-ink-3">{u.chart.notMeasured}</span>
+                  )}
+                </td>
+                <td className={cn(CELL, "text-right tabular-nums", WIDE)}>{amount(lang, r.figures.invoiced)}</td>
+                <td className={cn(CELL, "text-right tabular-nums")}>{amount(lang, r.figures.approved)}</td>
+                <td className={cn(CELL, "text-right tabular-nums", WIDE)}>{amount(lang, r.figures.retained)}</td>
+                <td className={cn(CELL, "pr-5 text-right tabular-nums", WIDE, r.figures.left.isNegative() && "font-medium text-bad")}>
+                  {amount(lang, r.figures.left)}
+                </td>
+              </tr>,
+              open ? (
+                <tr key={`${r.firm.head.id}-open`} className="ue-firm-open bg-surface-2/50">
+                  <td colSpan={7} className="px-5 pt-1 pb-4">
+                    <FirmInvoices t={t} lang={lang} row={r} today={today} />
+                    {writes ? (
+                      <div className="mt-3 flex flex-wrap gap-2">
+                        <QuietButton onClick={() => invoice(r)}>
+                          <Icon name="plus" />
+                          {u.addInvoice}
+                        </QuietButton>
+                        <QuietButton aria-label={fill(u.table.editLabel, { firm: r.firm.body.name })} onClick={() => edit(r)}>
+                          {u.table.edit}
+                        </QuietButton>
+                      </div>
+                    ) : null}
+                  </td>
+                </tr>
+              ) : null,
+            ];
+          })}
+        </tbody>
+      </table>
+    </Panel>
+  );
+}
+
+/** A firm's invoices, oldest first: what each asked, what it was judged by, and how it was decided. */
+function FirmInvoices({ t, lang, row, today }: { t: DesktopUi; lang: Lang; row: FirmRow; today: string }) {
+  const u = t.subcontracts;
+  if (row.figures.invoices.length === 0) return <p className="m-0 pt-2 text-[13px] text-ink-3">{u.table.noInvoices}</p>;
+  return (
+    <table className="mt-1 w-full border-collapse text-[13px]">
+      <caption className="sr-only">{fill(u.table.invoices, { firm: row.firm.body.name })}</caption>
+      <thead>
+        <tr className="text-[12px] text-ink-3">
+          <th scope="col" className="py-1.5 pr-3 text-left font-medium">
+            {u.export.number}
+          </th>
+          <th scope="col" className="py-1.5 pr-3 text-left font-medium">
+            {u.export.date}
+          </th>
+          <th scope="col" className="py-1.5 pr-3 text-right font-medium">
+            {u.export.amount}
+          </th>
+          <th scope="col" className={cn("py-1.5 pr-3 text-right font-medium", NARROW)}>
+            {u.table.progress}
+          </th>
+          <th scope="col" className={cn("py-1.5 pr-3 text-right font-medium", NARROW)}>
+            {u.export.justified}
+          </th>
+          <th scope="col" className="py-1.5 text-left font-medium">
+            {u.export.state}
+          </th>
+        </tr>
+      </thead>
+      <tbody>
+        {row.figures.invoices.map((f) => {
+          const bill = row.bills.find((b) => b.head.id === f.id);
+          if (!bill) return null;
+          const due = bill.body.due && f.state === "waiting" ? dueText(u, lang, bill.body.due, today) : null;
+          return (
+            <tr key={f.id} className="border-border border-t">
+              <td className="py-1.5 pr-3 tabular-nums">{bill.body.number}</td>
+              <td className="py-1.5 pr-3 tabular-nums">{formatDate(lang, bill.body.date)}</td>
+              <td className="py-1.5 pr-3 text-right tabular-nums">{amount(lang, parseDecimal(bill.body.amount))}</td>
+              <td className={cn("py-1.5 pr-3 text-right tabular-nums", NARROW)}>{f.progress ? pct(lang, f.progress.percent) : "–"}</td>
+              <td className={cn("py-1.5 pr-3 text-right tabular-nums", NARROW)}>{f.justified ? amount(lang, f.justified) : "–"}</td>
+              <td className="py-1.5">
+                {f.state === "approved" ? (
+                  <span className="text-good">
+                    {fill(u.table.state.approved, { amount: kr(lang, bill.body.approved ?? bill.body.amount) })}
+                  </span>
+                ) : f.state === "held" ? (
+                  <span className="text-warn">{u.table.state.held}</span>
+                ) : (
+                  <span>
+                    {u.table.state.waiting}
+                    {due ? <span className={cn("ml-1", due.tone === "bad" ? "text-bad" : "text-ink-3")}>· {due.text}</span> : null}
+                  </span>
+                )}
+              </td>
+            </tr>
+          );
+        })}
+      </tbody>
+    </table>
+  );
+}
+
+/** A subcontract, new or changed: the firm, its trade, the contract and its additions, what is held back, and the stade
+ * part it is measured by (the project's one part, where it has only one). */
+function FirmForm({
+  t,
+  lang,
+  records,
+  projects,
+  stades,
+  edit,
+  close,
+  done,
+}: {
+  t: DesktopUi;
+  lang: Lang;
+  records: Records;
+  projects: readonly { readonly number: string; readonly name: string }[];
+  stades: ReadonlyMap<string, ProjectStade>;
+  edit: FirmRow | null;
+  close: () => void;
+  done: (text: string) => void;
+}) {
+  const u = t.subcontracts;
+  const f = u.firmForm;
+  const id = useId();
+  const first = useRef<HTMLSelectElement & HTMLInputElement>(null);
+  const [project, setProject] = useState(edit?.firm.head.project ?? "");
+  const start: Subcontract = edit?.firm.body ?? newSubcontract(null);
+  const [name, setName] = useState(start.name);
+  const [trade, setTrade] = useState(start.trade);
+  const [value, setValue] = useState(edit ? amountForInput(start.value, lang) : "");
+  const [retention, setRetention] = useState(amountForInput(start.retention, lang));
+  const [part, setPart] = useState<string | null>(start.part);
+  const [extras, setExtras] = useState(start.extras.map((e) => ({ ...e, text: amountForInput(e.value, lang) })));
+  const [problem, setProblem] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const stade = project ? (stades.get(project) ?? null) : null;
+  useEffect(() => first.current?.focus(), []);
+  const pickProject = (next: string) => {
+    setProject(next);
+    setPart(newSubcontract(stades.get(next) ?? null).part);
+  };
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (busy) return;
+    if (!project) return setProblem(f.projectNeeded);
+    if (name.trim() === "") return setProblem(f.nameNeeded);
+    const sum = parseAmount(value, lang);
+    if (!sum.ok || sum.amount.startsWith("-")) return setProblem(u.amountProblems[sum.ok ? "negative" : sum.problem]);
+    const kept = parsePercent(retention, lang);
+    if (!kept.ok || (kept.percent !== null && parseDecimal(kept.percent).gt(50))) return setProblem(u.percentProblem);
+    const read: Subcontract["extras"][number][] = [];
+    for (const x of extras) {
+      if (x.name.trim() === "") return setProblem(f.extraNeeded);
+      const v = parseAmount(x.text, lang);
+      if (!v.ok) return setProblem(u.amountProblems[v.problem]);
+      read.push({ id: x.id, name: x.name.trim(), value: v.amount });
+    }
+    const body: Subcontract = {
+      ...start,
+      name: name.trim(),
+      trade: trade.trim(),
+      value: sum.amount,
+      retention: kept.percent ?? "0",
+      part,
+      extras: read,
+    };
+    const draft = { title: `${project} ${body.name}`, project, body, note: null };
+    setBusy(true);
+    const got = edit
+      ? await records.save("subcontract", edit.firm.head.id, edit.firm.head.version, draft)
+      : await records.create("subcontract", draft);
+    setBusy(false);
+    if (!got.ok) return setProblem(got.failure.code === "conflict" ? u.said.conflict : failureText(t, got.failure, "subcontract"));
+    done(
+      edit
+        ? fill(u.said.firmSaved, { firm: body.name })
+        : fill(u.said.firm, { firm: body.name, project: `${project} ${projects.find((p) => p.number === project)?.name ?? ""}`.trim() }),
+    );
+  };
+  return (
+    <Panel aria-labelledby={`${id}-title`} className="ue-firm-form">
+      <PanelHead id={`${id}-title`} title={edit ? fill(f.editTitle, { firm: edit.firm.body.name }) : f.title} />
+      <form
+        onSubmit={(e) => void submit(e)}
+        onKeyDown={(e: KeyboardEvent) => {
+          if (e.key !== "Escape") return;
+          e.preventDefault();
+          close();
+        }}
+        className="grid gap-3.5 px-5 pt-3 pb-5"
+      >
+        <div className="grid grid-cols-2 gap-3 @max-[700px]/work:grid-cols-1">
+          {edit ? null : (
+            <div className="grid gap-1">
+              <label htmlFor={`${id}-project`} className={FIELD_LABEL}>
+                {f.project}
+              </label>
+              <select ref={first} id={`${id}-project`} className={SELECT} value={project} onChange={(e) => pickProject(e.target.value)}>
+                <option value="">{f.projectPick}</option>
+                {projects.map((p) => (
+                  <option key={p.number} value={p.number}>
+                    {p.number} {p.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+          <div className="grid gap-1">
+            <label htmlFor={`${id}-name`} className={FIELD_LABEL}>
+              {f.name}
+            </label>
+            <input
+              ref={edit ? first : undefined}
+              id={`${id}-name`}
+              className={FIELD}
+              maxLength={200}
+              autoComplete="off"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+            />
+          </div>
+          <div className="grid gap-1">
+            <label htmlFor={`${id}-trade`} className={FIELD_LABEL}>
+              {f.trade}
+            </label>
+            <input
+              id={`${id}-trade`}
+              className={FIELD}
+              maxLength={120}
+              autoComplete="off"
+              placeholder={f.tradeHint}
+              value={trade}
+              onChange={(e) => setTrade(e.target.value)}
+            />
+          </div>
+          <div className="grid gap-1">
+            <label htmlFor={`${id}-value`} className={FIELD_LABEL}>
+              {f.value}
+            </label>
+            <input
+              id={`${id}-value`}
+              className={cn(FIELD, "text-right tabular-nums")}
+              inputMode="decimal"
+              autoComplete="off"
+              value={value}
+              onChange={(e) => setValue(e.target.value)}
+            />
+          </div>
+          <div className="grid gap-1">
+            <label htmlFor={`${id}-retention`} className={FIELD_LABEL}>
+              {f.retention}
+            </label>
+            <input
+              id={`${id}-retention`}
+              className={cn(FIELD, "text-right tabular-nums")}
+              inputMode="decimal"
+              autoComplete="off"
+              value={retention}
+              onChange={(e) => setRetention(e.target.value)}
+            />
+          </div>
+          <div className="grid gap-1">
+            <label htmlFor={`${id}-part`} className={FIELD_LABEL}>
+              {f.part}
+            </label>
+            <select
+              id={`${id}-part`}
+              className={SELECT}
+              value={part ?? ""}
+              disabled={!stade}
+              aria-describedby={stade ? undefined : `${id}-nostade`}
+              onChange={(e) => setPart(e.target.value === "" ? null : e.target.value)}
+            >
+              <option value="">{f.partNone}</option>
+              {(stade?.parts ?? []).map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
+              ))}
+            </select>
+            {project && !stade ? (
+              <span id={`${id}-nostade`} className="text-[12px] text-ink-3">
+                {f.noStade}
+              </span>
+            ) : null}
+          </div>
+        </div>
+        <fieldset className="m-0 grid gap-2 border-0 p-0">
+          <legend className={cn(FIELD_LABEL, "mb-1")}>{f.extras}</legend>
+          {extras.map((x, i) => (
+            <div key={x.id} className="flex flex-wrap items-center gap-2">
+              <input
+                aria-label={f.extraName}
+                className={cn(FIELD, "min-w-[12rem] flex-1")}
+                maxLength={200}
+                value={x.name}
+                onChange={(e) => setExtras(extras.map((y, j) => (j === i ? { ...y, name: e.target.value } : y)))}
+              />
+              <input
+                aria-label={f.extraValue}
+                className={cn(FIELD, "w-[10rem] text-right tabular-nums")}
+                inputMode="decimal"
+                value={x.text}
+                onChange={(e) => setExtras(extras.map((y, j) => (j === i ? { ...y, text: e.target.value } : y)))}
+              />
+              <QuietButton
+                size="icon"
+                aria-label={fill(f.extraRemove, { name: x.name || f.extraName })}
+                onClick={() => setExtras(extras.filter((_, j) => j !== i))}
+              >
+                <Icon name="remove" />
+              </QuietButton>
+            </div>
+          ))}
+          <div>
+            <QuietButton
+              onClick={() => setExtras([...extras, { id: `x${Date.now().toString(36)}${extras.length}`, name: "", value: "0", text: "" }])}
+            >
+              <Icon name="plus" />
+              {f.extraAdd}
+            </QuietButton>
+          </div>
+        </fieldset>
+        {problem ? (
+          <p className="banner critical m-0" role="alert">
+            {problem}
+          </p>
+        ) : null}
+        <div className="flex flex-wrap gap-2">
+          <Button type="submit" size="sm" disabled={busy}>
+            {edit ? f.saveEdit : f.save}
+          </Button>
+          <QuietButton onClick={close}>{u.cancel}</QuietButton>
+        </div>
+      </form>
+    </Panel>
+  );
+}
+
+/** An invoice as it came: whose, its number, its dates (due 30 days on, unless changed), its amount, and the progress the
+ * firm claims or the office judges, both optional. */
+function InvoiceForm({
+  t,
+  lang,
+  records,
+  rows,
+  firm,
+  today,
+  projectText,
+  close,
+  done,
+}: {
+  t: DesktopUi;
+  lang: Lang;
+  records: Records;
+  rows: readonly FirmRow[];
+  firm: string | null;
+  today: string;
+  projectText: (project: string | null) => string;
+  close: () => void;
+  done: (text: string) => void;
+}) {
+  const u = t.subcontracts;
+  const f = u.invoiceForm;
+  const id = useId();
+  const first = useRef<HTMLSelectElement & HTMLInputElement>(null);
+  const [who, setWho] = useState(firm ?? (rows.length === 1 ? (rows[0]?.firm.head.id ?? "") : ""));
+  const [number, setNumber] = useState("");
+  const [date, setDate] = useState(today);
+  const [due, setDue] = useState(dueOf(today));
+  const [dueTouched, setDueTouched] = useState(false);
+  const [value, setValue] = useState("");
+  const [claimed, setClaimed] = useState("");
+  const [assessed, setAssessed] = useState("");
+  const [problem, setProblem] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => first.current?.focus(), []);
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (busy) return;
+    const row = rows.find((r) => r.firm.head.id === who);
+    if (!row) return setProblem(f.firmNeeded);
+    if (number.trim() === "") return setProblem(f.numberNeeded);
+    const sum = parseAmount(value, lang);
+    if (!sum.ok) return setProblem(u.amountProblems[sum.problem]);
+    const c = parsePercent(claimed, lang);
+    const a = parsePercent(assessed, lang);
+    if (!c.ok || !a.ok) return setProblem(u.percentProblem);
+    const body: SubcontractInvoice = {
+      ...newInvoice(row.firm.head.id, date),
+      number: number.trim(),
+      date,
+      due: due || null,
+      amount: sum.amount,
+      claimed: c.percent,
+      assessed: a.percent,
+    };
+    setBusy(true);
+    const got = await records.create("subcontract-invoice", {
+      title: `${row.firm.body.name} ${body.number}`,
+      project: row.firm.head.project,
+      body,
+      note: null,
+    });
+    setBusy(false);
+    if (!got.ok) return setProblem(failureText(t, got.failure, "subcontract-invoice"));
+    done(fill(u.said.invoice, { number: body.number, firm: row.firm.body.name }));
+  };
+  return (
+    <Panel aria-labelledby={`${id}-title`} className="ue-invoice-form">
+      <PanelHead id={`${id}-title`} title={f.title} />
+      <form
+        onSubmit={(e) => void submit(e)}
+        onKeyDown={(e: KeyboardEvent) => {
+          if (e.key !== "Escape") return;
+          e.preventDefault();
+          close();
+        }}
+        className="grid gap-3.5 px-5 pt-3 pb-5"
+      >
+        <div className="grid grid-cols-3 gap-3 @max-[760px]/work:grid-cols-2 @max-[520px]/work:grid-cols-1">
+          <div className="col-span-2 grid gap-1 @max-[520px]/work:col-span-1">
+            <label htmlFor={`${id}-firm`} className={FIELD_LABEL}>
+              {f.firm}
+            </label>
+            <select
+              ref={firm ? undefined : first}
+              id={`${id}-firm`}
+              className={SELECT}
+              value={who}
+              onChange={(e) => setWho(e.target.value)}
+            >
+              <option value="">{f.firmPick}</option>
+              {rows.map((r) => (
+                <option key={r.firm.head.id} value={r.firm.head.id}>
+                  {r.firm.body.name} · {projectText(r.firm.head.project)}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="grid gap-1">
+            <label htmlFor={`${id}-number`} className={FIELD_LABEL}>
+              {f.number}
+            </label>
+            <input
+              ref={firm ? first : undefined}
+              id={`${id}-number`}
+              className={FIELD}
+              maxLength={40}
+              autoComplete="off"
+              value={number}
+              onChange={(e) => setNumber(e.target.value)}
+            />
+          </div>
+          <div className="grid gap-1">
+            <label htmlFor={`${id}-date`} className={FIELD_LABEL}>
+              {f.date}
+            </label>
+            <input
+              id={`${id}-date`}
+              type="date"
+              className={FIELD}
+              value={date}
+              required
+              onChange={(e) => {
+                setDate(e.target.value);
+                // The due date follows the date until it is set on its own.
+                if (!dueTouched && e.target.value) setDue(addDays(e.target.value, 30));
+              }}
+            />
+          </div>
+          <div className="grid gap-1">
+            <label htmlFor={`${id}-due`} className={FIELD_LABEL}>
+              {f.due}
+            </label>
+            <input
+              id={`${id}-due`}
+              type="date"
+              className={FIELD}
+              value={due}
+              min={date}
+              onChange={(e) => {
+                setDue(e.target.value);
+                setDueTouched(true);
+              }}
+            />
+          </div>
+          <div className="grid gap-1">
+            <label htmlFor={`${id}-amount`} className={FIELD_LABEL}>
+              {f.amount}
+            </label>
+            <input
+              id={`${id}-amount`}
+              className={cn(FIELD, "text-right tabular-nums")}
+              inputMode="decimal"
+              autoComplete="off"
+              value={value}
+              aria-describedby={`${id}-amount-hint`}
+              onChange={(e) => setValue(e.target.value)}
+            />
+            <span id={`${id}-amount-hint`} className="text-[12px] text-ink-3">
+              {f.amountHint}
+            </span>
+          </div>
+          <div className="grid gap-1">
+            <label htmlFor={`${id}-claimed`} className={FIELD_LABEL}>
+              {f.claimed}
+            </label>
+            <input
+              id={`${id}-claimed`}
+              className={cn(FIELD, "text-right tabular-nums")}
+              inputMode="decimal"
+              autoComplete="off"
+              value={claimed}
+              aria-describedby={`${id}-claimed-hint`}
+              onChange={(e) => setClaimed(e.target.value)}
+            />
+            <span id={`${id}-claimed-hint`} className="text-[12px] text-ink-3">
+              {f.claimedHint}
+            </span>
+          </div>
+          <div className="grid gap-1">
+            <label htmlFor={`${id}-assessed`} className={FIELD_LABEL}>
+              {f.assessed}
+            </label>
+            <input
+              id={`${id}-assessed`}
+              className={cn(FIELD, "text-right tabular-nums")}
+              inputMode="decimal"
+              autoComplete="off"
+              value={assessed}
+              aria-describedby={`${id}-assessed-hint`}
+              onChange={(e) => setAssessed(e.target.value)}
+            />
+            <span id={`${id}-assessed-hint`} className="text-[12px] text-ink-3">
+              {f.assessedHint}
+            </span>
+          </div>
+        </div>
+        {problem ? (
+          <p className="banner critical m-0" role="alert">
+            {problem}
+          </p>
+        ) : null}
+        <div className="flex flex-wrap gap-2">
+          <Button type="submit" size="sm" disabled={busy}>
+            {f.save}
+          </Button>
+          <QuietButton onClick={close}>{u.cancel}</QuietButton>
+        </div>
+      </form>
+    </Panel>
+  );
+}

@@ -79,3 +79,24 @@ approval of a subcontractor's invoice is kept as bookkeeping material: never del
   tests for every rule and refusal.
 - **8b, the place:** _Underentreprenører_, its decisions, forms, approval and hold, export, and its e2e.
 - **8c, the project's page:** the panel, and what Omnie finds there.
+
+## Decided while building 8b
+
+- **What was approved before** an invoice still to decide is every approval on the subcontract, whatever its date: its
+  approval comes after them all. An approved invoice keeps what was approved before it by date. (8a counted only
+  earlier dates for both, so approving a newer invoice first freed an older one to be approved for the same work.)
+- **Two invoices waiting** are each judged against what is approved, not against each other: approving one lowers
+  what the other may be approved for, and the place reads the figures again after every decision.
+- **Approving** saves the amount and clears a hold, then approves; the portal checks the amount is there and the
+  invoice not held (8a). The amount may be anything from 0 to the invoice's: Omnie says what the work justifies, the
+  office decides.
+- **The chart** draws each firm's work done and invoiced as shares of its contract, so firms of any size sit side by
+  side; the amounts are said beside each and in words for a screen reader.
+- **In a narrow window** the firms' table keeps the firm, its progress and what is approved; the export has every
+  column.
+
+## Known limits after 8b
+
+- The way to Stade is offered only where Omnie finds a stade behind; a firm measured by no part is changed on its
+  subcontract (_Ret underentreprise_ → _Måles med_).
+- An invoice can't be deleted from the place: one registered by mistake is held with why, as on the portal.

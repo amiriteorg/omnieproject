@@ -37,6 +37,7 @@ import {
   SettingsView,
   SourcesView,
   StadeView,
+  SubcontractsView,
   TeamHoursView,
   TimelineView,
   ToFixView,
@@ -74,7 +75,7 @@ const PLACES = (
 const RECORDS = capabilities.demo || capabilities.browserStorage;
 const REMEMBERED: readonly Place[] = [
   ...PLACES,
-  ...(RECORDS ? (["calculations", "budgets", "paymentPlans", "stade", "hours"] as const) : []),
+  ...(RECORDS ? (["calculations", "budgets", "paymentPlans", "stade", "hours", "subcontracts"] as const) : []),
   "settings",
 ];
 /** The kinds of view a history entry may hold (lib/view-history.ts). */
@@ -324,7 +325,8 @@ export function App() {
     place === "budgets" ||
     place === "paymentPlans" ||
     place === "stade" ||
-    place === "hours"
+    place === "hours" ||
+    place === "subcontracts"
       ? "projects"
       : place;
   useEffect(() => {
@@ -676,6 +678,16 @@ export function App() {
                   waiting={!capabilities.demo && !portalAsked}
                   role={recordsRole}
                   projects={loaded.data?.projects ?? []}
+                />
+              ) : place === "subcontracts" ? (
+                <SubcontractsView
+                  t={t}
+                  lang={lang}
+                  orgId={capabilities.demo ? null : (portalSession?.orgId ?? null)}
+                  waiting={!capabilities.demo && !portalAsked}
+                  role={recordsRole}
+                  projects={loaded.data?.projects ?? []}
+                  toStade={toStade}
                 />
               ) : place === "paymentPlans" ? (
                 <PaymentPlansView

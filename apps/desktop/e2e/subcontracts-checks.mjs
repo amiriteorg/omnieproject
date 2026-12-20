@@ -1,0 +1,433 @@
+// Underentreprenører (module 8) in the demo build (`vite --mode demo`), on the fixed clock (Tuesday 15 December 2026):
+// the place from the sidebar, its key figures, the invoices to decide in order with what Omnie finds on each; approving
+// one for what the work justifies (an amount over the invoice refused); holding one with Enter (no reason refused),
+// Fortryd, and Escape back on its button; lifting a hold; judging the progress where nothing measures it; registering an
+// invoice (its number taken, 0, the due date following the date) and a subcontract (its stade part offered); a firm opened
+// on its invoices and changed; the export as CSV and a workbook; English in a narrow window; and axe-core's WCAG 2.2 A and
+// AA rules, light and dark. Invented data only. Not part of run.mjs (the desktop's dev server has no records):
+//
+//   bunx vite --mode demo --port 4810 --strictPort     (in apps/desktop)
+//   node apps/desktop/e2e/subcontracts-checks.mjs http://127.0.0.1:4810/
+import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { launch } from "./browser.mjs";
+
+const axe = readFileSync(createRequire(import.meta.url).resolve("axe-core/axe.min.js"), "utf8");
+const url = process.argv[2] ?? "http://127.0.0.1:4810/";
+const browser = await launch();
+const results = [];
+const check = (name, ok, detail = "") => results.push(`${ok ? "PASS" : "FAIL"}  ${name}${detail ? `  (${detail})` : ""}`);
+const errors = [];
+
+async function page(width = 1280) {
+  const pg = await browser.newPage({ viewport: { width, height: 900 } });
+  pg.on("pageerror", (e) => errors.push(String(e)));
+  await pg.goto(url);
+  await pg.getByRole("heading", { name: /^(Projekter|Projects)$/ }).waitFor({ timeout: 30_000 });
+  return pg;
+}
+const toPlace = async (pg, name = "Underentreprenører") => {
+  await pg.getByRole("button", { name }).first().click();
+  await pg.locator(".ue-decisions").waitFor({ timeout: 15_000 });
+};
+const audit = async (pg) => {
+  await pg.addScriptTag({ content: axe });
+  return pg.evaluate(async () => {
+    const r = await window.axe.run(document, {
+      runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"] },
+    });
+    return r.violations.map(
+      (v) =>
+        `${v.id}: ${v.nodes
+          .map((n) => n.target.join(" "))
+          .slice(0, 3)
+          .join("; ")}`,
+    );
+  });
+};
+const flat = (s) => s.replace(/\s+/g, " ").trim();
+const lines = async (pg) => (await pg.locator(".ue-decisions li.decision").allInnerTexts()).map(flat);
+const line = (pg, number) => pg.locator(".ue-decisions li.decision").filter({ hasText: `Faktura ${number} ` });
+const said = async (pg) =>
+  flat(await pg.locator(".subcontracts .banner[role=status], .subcontracts .banner[role=alert]").first().innerText());
+const kpi = async (pg) =>
+  flat(await pg.locator(".subcontracts [aria-label='Nøgletal for underentreprenører'], .subcontracts dl").first().innerText());
+const focused = (pg) => pg.evaluate(() => document.activeElement?.getAttribute("aria-label") ?? document.activeElement?.textContent ?? "");
+const firmRow = (pg, name) => pg.locator(".ue-firms tbody tr").filter({ hasText: name }).first();
+
+// ── The place: its figures and what is to decide, in order ─────────────────────────────────────────────────────────
+{
+  const pg = await page();
+  await toPlace(pg);
+  check(
+    "Underentreprenører opens from the sidebar, its heading and summary",
+    (await pg.getByRole("heading", { level: 1, name: "Underentreprenører" }).count()) === 1 &&
+      (await pg.getByText("6 firmaer · 5 til beslutning").count()) === 1,
+  );
+  const figures = await kpi(pg);
+  check(
+    "its key figures: to decide, beyond the work, held, held back",
+    figures.includes("336.000,00 kr.") &&
+      figures.includes("5 fakturaer · 1 forfaldne") &&
+      figures.includes("25.510,00 kr.") &&
+      figures.includes("90.000,00 kr.") &&
+      figures.includes("51.555,56 kr."),
+    figures,
+  );
+  const all = await lines(pg);
+  const order = all.map((l) => l.match(/Faktura (\S+)/)?.[1]);
+  check(
+    "to decide: the overdue first, then by due date, the held last",
+    order.join(" ") === "KF-131 S-5602 NA-2077 EP-9080 GA-77 KF-118",
+    order.join(" "),
+  );
+  check("one overdue says so", (all[0] ?? "").includes("forfalden for 3 dage siden"), all[0]);
+  const na = flat(await line(pg, "NA-2077").innerText());
+  check(
+    "one beyond the work says by how much, what the firm claims against the stade, and what may be approved",
+    na.includes("Stade 95 % for Opgang A ved udgangen af november 2026") &&
+      na.includes("25.510,00 kr. ud over arbejdet: stade berettiger 169.490,00 kr. af fakturaen.") &&
+      na.includes("Firmaet siger 100 %, stade siger 95 %.") &&
+      na.includes("Kan godkendes: 169.490,00 kr.") &&
+      na.includes("Godkend 169.490"),
+    na,
+  );
+  const s = flat(await line(pg, "S-5602").innerText());
+  check(
+    "one judged by the office says so, and what was approved before",
+    s.includes("Kontorets vurdering: 75 %") && s.includes("72.000,00 kr. i alt, 48.000,00 kr. godkendt før"),
+    s,
+  );
+  const ga = flat(await line(pg, "GA-77").innerText());
+  check(
+    "one with nothing to judge it by offers to judge it, not to approve it",
+    ga.includes("Ingen del af stade måler arbejdet") && ga.includes("Vurdér stade") && !ga.includes("Godkend"),
+    ga,
+  );
+  const kf = flat(await line(pg, "KF-118").innerText());
+  check("one held says why and offers to lift it", kf.includes("Holdt: Mangler dokumentation") && kf.includes("Ophæv hold"), kf);
+  const words = flat((await pg.locator(".ue-chart li .sr-only").first().textContent()) ?? "");
+  check(
+    "the chart says each firm's work done and invoicing in words",
+    words === "Højt & Sikkert Stillads ApS: udført 72.000,00 kr., faktureret 72.000,00 kr.",
+    words,
+  );
+  await pg.close();
+}
+
+// ── Approving one for what the work justifies ──────────────────────────────────────────────────────────────────────
+{
+  const pg = await page();
+  await toPlace(pg);
+  await line(pg, "NA-2077")
+    .getByRole("button", { name: /^Godkend 169\.490/ })
+    .click();
+  const dialog = pg.getByRole("alertdialog");
+  await dialog.waitFor();
+  const amount = dialog.getByLabel("Godkendt beløb");
+  const note = dialog.getByLabel("Note til godkendelsen");
+  check(
+    "the approval starts from what the work justifies, its note saying why",
+    (await amount.inputValue()) === "169490" &&
+      flat(await note.inputValue()) === "Godkendt 169.490,00 kr. af 195.000,00 kr. efter stade 95 %; 25.510,00 kr. ud over arbejdet",
+    `${await amount.inputValue()} | ${await note.inputValue()}`,
+  );
+  await amount.fill("200.000");
+  await dialog.getByRole("button", { name: "Godkend", exact: true }).click();
+  const over = flat(await dialog.getByRole("alert").innerText());
+  check("more than the invoice is refused", over === "Højst fakturaens beløb, 195.000,00 kr.", over);
+  await amount.fill("169.490");
+  await dialog.getByRole("button", { name: "Godkend", exact: true }).click();
+  await dialog.waitFor({ state: "detached" });
+  check(
+    "approved, said with the amount",
+    (await said(pg)) === "Faktura NA-2077 fra Nordlys Altanmontage ApS er godkendt for 169.490,00 kr.",
+    await said(pg),
+  );
+  check(
+    "it leaves the decisions, and the firm's approved figure takes it",
+    (await line(pg, "NA-2077").count()) === 0 &&
+      (await pg.getByText("6 firmaer · 4 til beslutning").count()) === 1 &&
+      flat(await firmRow(pg, "Nordlys").innerText()).includes("374.490"),
+    flat(await firmRow(pg, "Nordlys").innerText()),
+  );
+  await pg.close();
+}
+
+// ── Holding one, Fortryd, Escape; lifting a hold; judging the progress ─────────────────────────────────────────────
+{
+  const pg = await page();
+  await toPlace(pg);
+  const hold = line(pg, "S-5602").getByRole("button", { name: "Hold faktura S-5602 fra Højt & Sikkert Stillads ApS" });
+  await hold.click();
+  const reason = line(pg, "S-5602").getByLabel("Hvorfor holdes den?");
+  check("Hold opens its reason in the line, the keyboard in it", (await reason.evaluate((e) => e === document.activeElement)) === true);
+  await reason.press("Escape");
+  check(
+    "Escape leaves it, back on its button",
+    (await reason.count()) === 0 && (await focused(pg)) === "Hold faktura S-5602 fra Højt & Sikkert Stillads ApS",
+    await focused(pg),
+  );
+  await hold.click();
+  await reason.press("Enter");
+  check("no reason is refused", flat(await line(pg, "S-5602").getByRole("alert").innerText()) === "Skriv, hvorfor den holdes.");
+  await reason.fill("Mangler stilladsrapport");
+  await reason.press("Enter");
+  await pg.getByText("Faktura S-5602 fra Højt & Sikkert Stillads ApS er holdt.").waitFor();
+  const held = flat(await line(pg, "S-5602").innerText());
+  check(
+    "held with Enter: said, its reason shown, approval no longer offered, and last in the list",
+    held.includes("Holdt: Mangler stilladsrapport") &&
+      !held.includes("Godkend") &&
+      (await lines(pg)).at(-1)?.includes("S-5602") === true &&
+      (await kpi(pg)).includes("114.000,00 kr."),
+    held,
+  );
+  await pg.getByRole("button", { name: "Fortryd" }).click();
+  await pg.getByText("Fortrudt.").waitFor();
+  check("Fortryd takes the hold back", flat(await line(pg, "S-5602").innerText()).includes("Godkend 24.000"));
+
+  await line(pg, "KF-118")
+    .getByRole("button", { name: /^Ophæv hold på faktura KF-118/ })
+    .click();
+  await pg.getByText("Holdet på faktura KF-118 fra Fugemester Nord ApS er ophævet.").waitFor();
+  check(
+    "a hold lifted, it may be approved for what the work justifies",
+    flat(await line(pg, "KF-118").innerText()).includes("Godkend 90.000"),
+  );
+
+  await line(pg, "GA-77")
+    .getByRole("button", { name: /^Vurdér stade for faktura GA-77/ })
+    .click();
+  const percent = line(pg, "GA-77").getByLabel("Stade i procent af kontrakten");
+  await percent.fill("150");
+  await percent.press("Enter");
+  check(
+    "a judgement above 100 % is refused",
+    flat(await line(pg, "GA-77").getByRole("alert").innerText()) === "Skriv et tal fra 0 til 100.",
+  );
+  await percent.fill("60");
+  await percent.press("Enter");
+  await pg.getByText("Faktura GA-77 fra Glasværket Amager ApS er vurderet til 60 %.").waitFor();
+  const ga = flat(await line(pg, "GA-77").innerText());
+  // 64,000 × 60 % × 90 % = 34,560: all of the 32,000 asked.
+  check(
+    "judged, it is measured by the office and may be approved",
+    ga.includes("Kontorets vurdering: 60 %") && ga.includes("Arbejdet berettiger 34.560,00 kr.") && ga.includes("Godkend 32.000"),
+    ga,
+  );
+  await pg.close();
+}
+
+// ── Registering an invoice and a subcontract ───────────────────────────────────────────────────────────────────────
+{
+  const pg = await page();
+  await toPlace(pg);
+  const add = pg.getByRole("button", { name: "Ny faktura" }).first();
+  await add.click();
+  const form = pg.locator(".ue-invoice-form");
+  await form.waitFor();
+  check(
+    "a new invoice starts on the firm, dated today and due 30 days on",
+    (await form.getByLabel("Firma", { exact: true }).evaluate((e) => e === document.activeElement)) &&
+      (await form.getByLabel("Dato", { exact: true }).inputValue()) === "2026-12-15" &&
+      (await form.getByLabel("Forfalder").inputValue()) === "2027-01-14",
+  );
+  await form.getByLabel("Dato", { exact: true }).fill("2026-12-01");
+  check("the due date follows the date", (await form.getByLabel("Forfalder").inputValue()) === "2026-12-31");
+  await form.getByLabel("Dato", { exact: true }).fill("2026-12-15");
+  await form.getByLabel("Firma", { exact: true }).selectOption({ label: "Lysbuen El ApS · 046 Valby Langgade 60" });
+  await form.getByLabel("Fakturanummer").fill("ep-9080");
+  await form.getByLabel("Beløb ekskl. moms").fill("0");
+  await form.getByRole("button", { name: "Registrér" }).click();
+  check("0 is refused", flat(await form.getByRole("alert").innerText()) === "Beløbet kan ikke være 0.");
+  await form.getByLabel("Beløb ekskl. moms").fill("12.500");
+  await form.getByRole("button", { name: "Registrér" }).click();
+  await form.getByRole("alert").filter({ hasText: "allerede" }).waitFor();
+  check(
+    "a number the firm has already is refused, whatever its case",
+    flat(await form.getByRole("alert").innerText()) === "Underentreprisen har allerede en faktura med det nummer.",
+  );
+  await form.getByLabel("Fakturanummer").fill("EP-9101");
+  await form.getByLabel("Fakturanummer").press("Enter");
+  await pg.getByText("Faktura EP-9101 fra Lysbuen El ApS er registreret.").waitFor();
+  const ep = flat(await line(pg, "EP-9101").innerText());
+  check(
+    // 152,500 × 74 % × 90 % = 101,565, less 70,000 approved: all of the 12,500 asked.
+    "registered with Enter: it is to decide, due 14 January, and may be approved for what the work has left",
+    ep.includes("forfalder 14. januar 2027") && ep.includes("Godkend 12.500") && (await pg.locator(".ue-invoice-form").count()) === 0,
+    ep,
+  );
+
+  await pg.getByRole("button", { name: "Ny underentreprise" }).click();
+  const firm = pg.locator(".ue-firm-form");
+  await firm.waitFor();
+  await firm.getByLabel("Projekt").press("Escape");
+  check(
+    "Escape leaves a form, back on the button that opened it",
+    (await firm.count()) === 0 && (await focused(pg)).includes("Ny underentreprise"),
+    await focused(pg),
+  );
+  await pg.getByRole("button", { name: "Ny underentreprise" }).click();
+  await firm.getByLabel("Projekt").selectOption({ label: "036 Strandvejen 12" });
+  const parts = await firm.getByLabel("Måles med").locator("option").allInnerTexts();
+  check(
+    "a project's stade parts are offered to measure the work by",
+    parts[0] === "Kontoret vurderer stade" && parts.includes("Opgang A") && (await firm.getByLabel("Måles med").isEnabled()),
+    parts.join(", "),
+  );
+  check("10 % is held back unless changed", (await firm.getByLabel("Tilbageholdes til aflevering (%)").inputValue()) === "10");
+  await firm.getByRole("button", { name: "Opret" }).click();
+  check("a firm needs its name", flat(await firm.getByRole("alert").innerText()) === "Skriv firmaets navn.");
+  await firm.getByLabel("Firma", { exact: true }).fill("Testfirma Rækværk ApS");
+  await firm.getByLabel("Fag").fill("Rækværk");
+  await firm.getByLabel("Kontraktsum ekskl. moms").fill("80.000");
+  await firm.getByLabel("Måles med").selectOption({ label: "Opgang A" });
+  await firm.getByRole("button", { name: "Tilføj tillæg" }).click();
+  await firm.getByLabel("Tillæg", { exact: true }).fill("Ekstra håndliste");
+  await firm.getByLabel("Beløb", { exact: true }).fill("4.000");
+  await firm.getByRole("button", { name: "Opret" }).click();
+  await pg.getByText("Testfirma Rækværk ApS er oprettet på 036 Strandvejen 12.").waitFor();
+  const row = flat(await firmRow(pg, "Testfirma Rækværk ApS").innerText());
+  check(
+    "created: listed with its contract and addition, measured by its part",
+    row.includes("84.000") &&
+      row.includes("inkl. 1 tillæg") &&
+      row.includes("Måles med Opgang A") &&
+      (await pg.getByText("7 firmaer").count()) === 1,
+    row,
+  );
+  await pg.close();
+}
+
+// ── A firm opened on its invoices, and changed ─────────────────────────────────────────────────────────────────────
+{
+  const pg = await page();
+  await toPlace(pg);
+  const open = pg.locator(".ue-firms").getByRole("button", { name: /^Nordlys Altanmontage ApS/ });
+  await open.click();
+  const invoices = pg.getByRole("table", { name: "Fakturaer fra Nordlys Altanmontage ApS" });
+  const rows = (await invoices.locator("tbody tr").allInnerTexts()).map(flat);
+  check(
+    "a firm opens on its invoices, oldest first, each with how it was decided",
+    (await open.getAttribute("aria-expanded")) === "true" &&
+      rows.length === 3 &&
+      rows[0]?.startsWith("NA-2041") === true &&
+      rows[0]?.includes("Godkendt 95.000,00 kr.") === true &&
+      rows[2]?.includes("Venter") === true,
+    rows.join(" | "),
+  );
+  await pg.getByRole("button", { name: "Ret underentreprise med Nordlys Altanmontage ApS" }).click();
+  const form = pg.locator(".ue-firm-form");
+  await form.waitFor();
+  check(
+    "changing a firm starts on its name, as kept",
+    (await form.getByLabel("Firma", { exact: true }).inputValue()) === "Nordlys Altanmontage ApS",
+  );
+  await form.getByLabel("Tilbageholdes til aflevering (%)").fill("5");
+  await form.getByRole("button", { name: "Gem", exact: true }).click();
+  await pg.getByText("Nordlys Altanmontage ApS er gemt.").waitFor();
+  // 205,000 approved is 95 % of the work behind it: 10,789.47 held back.
+  check(
+    "changed: what is held back follows",
+    flat(await firmRow(pg, "Nordlys").innerText()).includes("10.789,47"),
+    flat(await firmRow(pg, "Nordlys").innerText()),
+  );
+  await pg.close();
+}
+
+// ── The export ─────────────────────────────────────────────────────────────────────────────────────────────────────
+{
+  const pg = await page();
+  await toPlace(pg);
+  await pg.evaluate(() => {
+    window.__saved = [];
+    window.showSaveFilePicker = async (options) => ({
+      name: options.suggestedName,
+      createWritable: async () => ({
+        write: async (blob) => {
+          window.__saved.push({ name: options.suggestedName, bytes: [...new Uint8Array(await blob.arrayBuffer())] });
+        },
+        close: async () => {},
+      }),
+    });
+  });
+  for (const as of [/^CSV/, /^Excel/]) {
+    await pg.getByRole("button", { name: "Eksportér" }).click();
+    await pg.getByRole("menuitem", { name: as }).click();
+    await pg.waitForFunction((n) => window.__saved.length === n, as.source.includes("CSV") ? 1 : 2, { timeout: 15_000 });
+  }
+  const saved = await pg.evaluate(() => window.__saved);
+  const csv = new TextDecoder().decode(new Uint8Array(saved[0]?.bytes ?? []));
+  check(
+    "exported as CSV: the firms and the invoices, figures as amounts",
+    csv.includes('"Projekt";"Projektnavn";"Firma";"Fag";"Kontrakt med tillæg"') &&
+      csv.includes('"Nordlys Altanmontage ApS";"Montage af altaner";438000') &&
+      csv.includes('"NA-2077"') &&
+      /^underentreprenører.*\.csv$/.test(saved[0]?.name ?? ""),
+    `${saved[0]?.name} ${csv.slice(0, 200)}`,
+  );
+  const book = Buffer.from(saved[1]?.bytes ?? []);
+  check(
+    "exported as a workbook, the firms and the invoices each a sheet",
+    book.subarray(0, 4).join(",") === "80,75,3,4" &&
+      book.includes("xl/worksheets/sheet2.xml") &&
+      !book.includes("xl/worksheets/sheet3.xml") &&
+      /^underentreprenører.*\.xlsx$/.test(saved[1]?.name ?? ""),
+    `${saved[1]?.name} ${book.length} bytes`,
+  );
+  await pg.close();
+}
+
+// ── English, in a narrow window ────────────────────────────────────────────────────────────────────────────────────
+{
+  const pg = await page(420);
+  await pg.locator(".topbar button").first().click();
+  await pg.getByRole("button", { name: "EN", exact: true }).first().click();
+  await toPlace(pg, "Subcontractors");
+  const na = flat(await pg.locator(".ue-decisions li.decision").filter({ hasText: "Invoice NA-2077 " }).innerText());
+  check(
+    "in English: its heading, summary and what Omnie finds",
+    (await pg.getByRole("heading", { level: 1, name: "Subcontractors" }).count()) === 1 &&
+      (await pg.getByText("6 firms · 5 to decide").count()) === 1 &&
+      na.includes("DKK 25,510.00 beyond the work") &&
+      na.includes("Approve 169,490"),
+    na,
+  );
+  const fits = await pg.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
+  const table = await pg.locator(".ue-firms").evaluate((e) => e.scrollWidth <= e.clientWidth + 1);
+  check("a narrow window: nothing wider than it, the firms' table within its panel", fits && table, `${fits} ${table}`);
+  await pg.close();
+}
+
+// ── axe-core's WCAG 2.2 A and AA rules, light and dark ───────────────────────────────────────────────────────────────
+for (const theme of ["light", "dark"]) {
+  const pg = await page();
+  if (theme === "dark") await pg.getByRole("button", { name: "Mørk" }).click();
+  await toPlace(pg);
+  await pg
+    .locator(".ue-firms")
+    .getByRole("button", { name: /^Nordlys/ })
+    .click();
+  const list = await audit(pg);
+  check(`axe, the place with a firm open (${theme})`, list.length === 0, list.join(", "));
+  await line(pg, "S-5602")
+    .getByRole("button", { name: /^Hold faktura/ })
+    .click();
+  await pg.getByRole("button", { name: "Ny faktura" }).first().click();
+  await pg.locator(".ue-invoice-form").waitFor();
+  const forms = await audit(pg);
+  check(`axe, a form and a hold's reason open (${theme})`, forms.length === 0, forms.join(", "));
+  await line(pg, "EP-9080")
+    .getByRole("button", { name: /^Godkend/ })
+    .click();
+  await pg.getByRole("alertdialog").waitFor();
+  const dialog = await audit(pg);
+  check(`axe, the approval (${theme})`, dialog.length === 0, dialog.join(", "));
+  await pg.close();
+}
+
+check("no errors in the page", errors.length === 0, errors.join(" | "));
+await browser.close();
+console.log(results.join("\n"));
+process.exit(results.some((r) => r.startsWith("FAIL")) ? 1 : 0);
