@@ -1,6 +1,6 @@
 import { type DesktopUi, fill, formatMonth, type Lang } from "@omnie/localization";
 import { type ReactNode, useState } from "react";
-import { ChartKey, Panel, PanelHead } from "../components/panel.tsx";
+import { ChartKey, Panel, PanelHead, Readout } from "../components/panel.tsx";
 import { Icon } from "../icons.tsx";
 import { position, type Scale, scaleFor } from "../lib/chart.ts";
 import type { InOutMonth } from "../lib/key-figures.ts";
@@ -18,7 +18,6 @@ import {
   MonthTick,
   monthTicks,
   num,
-  Readout,
   Rounded,
   TOP,
   useMonth,
@@ -112,8 +111,9 @@ export function InOutChart({
           ...(overdue ? ([["size-[10px] rounded-full bg-bad forced-colors:bg-[Mark]", c.overdue]] as const) : []),
         ]}
       />
-      <Readout>
-        {m ? (
+      <Readout
+        shown={shown}
+        months={months.map((m) => (
           <>
             <span className="font-semibold">{formatMonth(lang, m.month)}</span>
             {none(m) ? (
@@ -132,8 +132,8 @@ export function InOutChart({
             <span className="text-ink-2">{fill(c.approvedAt, { amount: amount(lang, m.approved) })}</span>
             <span className="text-ink-2">{fill(c.waitingAt, { amount: amount(lang, m.waiting) })}</span>
           </>
-        ) : null}
-      </Readout>
+        ))}
+      />
       <div
         ref={box}
         role="slider"

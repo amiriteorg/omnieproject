@@ -1,7 +1,7 @@
 import { type DesktopUi, fill, formatAmount, formatMoney, type Lang } from "@omnie/localization";
 import { Fragment, type KeyboardEvent, type ReactNode, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { LINK } from "../components/page.tsx";
-import { AboutButton, AboutText, ChartKey, PANEL_FOOT, Panel, useAbout } from "../components/panel.tsx";
+import { AboutButton, AboutText, ChartKey, PANEL_FOOT, Panel, Readout, useAbout } from "../components/panel.tsx";
 import { Button } from "../components/ui/button.tsx";
 import { Amount, ExportButton, Meter } from "../components.tsx";
 import { Icon } from "../icons.tsx";
@@ -524,7 +524,6 @@ function MonthChart({
     ticks: [0],
   };
   const shownIndex = active ?? (latest >= 0 ? latest : null);
-  const shown = shownIndex === null ? undefined : columns[shownIndex];
   // Said in kroner and øre to a screen reader; drawn in the readout as the other charts draw theirs.
   const money = (value: SheetValue, drawn = false) => readoutAmount(t, lang, value, summed, undefined, drawn);
   const running = (value: SheetValue, drawn = false) => readoutAmount(t, lang, value, true, undefined, drawn);
@@ -556,29 +555,31 @@ function MonthChart({
         ]}
       />
       {/* Each column's spoken label already says its month and figures, so the readout isn't announced too. */}
-      <p className="readout mt-[10px] mb-[14px] flex min-h-[21px] flex-wrap gap-x-4 gap-y-1 text-[13px] tabular-nums" aria-hidden="true">
-        {shown ? (
+      <Readout
+        className="mb-[14px]"
+        shown={shownIndex}
+        months={columns.map((c) => (
           <>
-            <span className="readout-month font-semibold">{shown.current ? `${shown.name} · ${t.finances.thisMonth}` : shown.name}</span>
+            <span className="readout-month font-semibold">{c.current ? `${c.name} · ${t.finances.thisMonth}` : c.name}</span>
             <span>
-              {t.finances.cost} {money(shown.figures.cost, true)}
+              {t.finances.cost} {money(c.figures.cost, true)}
             </span>
             <span>
-              {t.finances.invoiced} {revenueMoney(shown.figures.revenue, true)}
+              {t.finances.invoiced} {revenueMoney(c.figures.revenue, true)}
             </span>
-            {shown.reached ? (
+            {c.reached ? (
               <>
                 <span className="text-ink-3">
-                  {t.finances.costSoFar} {running(shown.running.cost, true)}
+                  {t.finances.costSoFar} {running(c.running.cost, true)}
                 </span>
                 <span className="text-ink-3">
-                  {t.finances.invoicedSoFar} {revenueRunning(shown.running.revenue, true)}
+                  {t.finances.invoicedSoFar} {revenueRunning(c.running.revenue, true)}
                 </span>
               </>
             ) : null}
           </>
-        ) : null}
-      </p>
+        ))}
+      />
       {/* The plot: hairlines at round amounts, labelled compactly in Ink 3 to their left, over a stronger zero line, as
           the other charts draw theirs; 34px under it for the months' names. */}
       <div className={cn("relative h-[220px]", inset)}>

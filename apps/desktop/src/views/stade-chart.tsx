@@ -1,8 +1,8 @@
 import type { Dec } from "@omnie/finance";
 import { type DesktopUi, fill, formatMonth, formatPercent, type Lang } from "@omnie/localization";
-import { type KeyboardEvent, type PointerEvent, type ReactNode, useLayoutEffect, useRef, useState } from "react";
+import { type KeyboardEvent, type PointerEvent, useLayoutEffect, useRef, useState } from "react";
 import { LINK } from "../components/page.tsx";
-import { ChartKey, Panel, PanelHead } from "../components/panel.tsx";
+import { ChartKey, Panel, PanelHead, Readout } from "../components/panel.tsx";
 import { position, type Scale, scaleFor } from "../lib/chart.ts";
 import { axisAmount, CROWDED, currentMonth } from "../lib/finances.ts";
 import type { MoneyMonth, StadeRow } from "../lib/stade-record.ts";
@@ -172,14 +172,6 @@ export function Halves({ zero, plot, above, below }: { zero: number; plot: numbe
   );
 }
 
-export function Readout({ children }: { children: ReactNode }) {
-  return (
-    <p className="readout mt-[10px] mb-[10px] flex min-h-[21px] flex-wrap gap-x-4 gap-y-1 text-[13px] tabular-nums" aria-hidden="true">
-      {children}
-    </p>
-  );
-}
-
 export const num = (d: Dec) => Number(d.toFixed(2));
 
 // ── A project's work done beside what it has invoiced ─────────────────────────────────────────────────────────────────
@@ -285,8 +277,9 @@ export function ProgressChart({
           ["h-[2px] w-[14px] bg-series-invoiced forced-colors:bg-[Highlight]", s.invoiced],
         ]}
       />
-      <Readout>
-        {r ? (
+      <Readout
+        shown={shown}
+        months={rows.map((r) => (
           <>
             <span className="font-semibold">{formatMonth(lang, r.month)}</span>
             <span>
@@ -298,8 +291,8 @@ export function ProgressChart({
             <span>{r.invoiced ? fill(s.invoicedAt, { amount: amount(lang, r.invoiced.amount) }) : s.unknownInvoiced}</span>
             {r.invoiced ? <span className="text-ink-2">{billingText(r)}</span> : null}
           </>
-        ) : null}
-      </Readout>
+        ))}
+      />
       <div
         ref={box}
         // A slider over the months: one stop, the arrow keys move it, and the month's figures are its value's words.
@@ -477,8 +470,9 @@ export function MoneyChart({
           ...(anyPartial ? ([[`size-[10px] bg-series-earned ${FADED} forced-colors:bg-[GrayText]`, s.partialKey]] as const) : []),
         ]}
       />
-      <Readout>
-        {m ? (
+      <Readout
+        shown={shown}
+        months={months.map((m) => (
           <>
             <span className="font-semibold">{formatMonth(lang, m.month)}</span>
             <span>{fill(s.underAt, { amount: amount(lang, m.under) })}</span>
@@ -488,8 +482,8 @@ export function MoneyChart({
               {m.unknown > 0 ? ` · ${fill(s.leftOut, { count: m.unknown })}` : ""}
             </span>
           </>
-        ) : null}
-      </Readout>
+        ))}
+      />
       <div
         ref={box}
         role="slider"

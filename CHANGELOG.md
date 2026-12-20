@@ -6,6 +6,9 @@ repository on GitHub starts its own numbering.
 
 ## Unreleased
 
+- **Charts stay put on a phone.** Moving between months, the figures above a chart wrapped to a new height and the
+  chart under them jumped; with the mouse resting on it, the arrow keys got stuck. The figures now keep the height of
+  the tallest month.
 - **A month not every project has reached.** When one project's stade reaches a month the others haven't, Hvor er
   pengene drew that month as if it were the whole firm's. Now it is faded, the key says "Ikke alle projekter nået
   endnu", the readout says "1 af 3 projekter", and the chart opens on the newest month every project has reached.
