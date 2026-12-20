@@ -47,6 +47,12 @@ pub fn cases() -> Vec<BookCase> {
             "the webview's calculation",
             include_str!("../../../../apps/desktop/src/lib/calculation-case.json").to_owned(),
         ),
+        // What the webview builds for a revised project budget (module 3): beside the budget it revises, with a line
+        // added and one removed.
+        ok(
+            "the webview's budget",
+            include_str!("../../../../apps/desktop/src/lib/budget-case.json").to_owned(),
+        ),
         ok("one small sheet", sheet_named("Projekter")),
         ok(
             "every kind of cell, frozen, with empty cells",

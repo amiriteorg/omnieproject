@@ -4,6 +4,7 @@ import { type FormEvent, type ReactNode, useCallback, useEffect, useId, useMemo,
 import { FIELD, FIELD_LABEL, LINK, PageHead, SELECT } from "../components/page.tsx";
 import { KpiStrip, Panel, PanelHead, QuietButton, Reading } from "../components/panel.tsx";
 import { Button } from "../components/ui/button.tsx";
+import { errorText } from "../components.tsx";
 import { Icon } from "../icons.tsx";
 import {
   addLine,
@@ -23,7 +24,9 @@ import {
   setRevenue,
   tidyBudget,
 } from "../lib/budget.ts";
+import { budgetBook } from "../lib/budget-file.ts";
 import { budgetNumber, newId, plain } from "../lib/calculation.ts";
+import { api, errorCode } from "../lib/ipc.ts";
 import { MAC } from "../lib/platform.ts";
 import { mayApprove, mayWrite, type Names, type RecordHead, type Records, type RecordsFailure, type VersionInfo } from "../lib/records.ts";
 import { cn } from "../lib/utils.ts";
@@ -146,6 +149,7 @@ export function BudgetEditor({
   const [viewing, setViewing] = useState<number | null>(null);
   const [versions, setVersions] = useState<readonly VersionInfo[] | null>(null);
   const [historyOpen, setHistoryOpen] = useState(false);
+  const [exporting, setExporting] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const projectId = useId();
 
@@ -372,17 +376,45 @@ export function BudgetEditor({
   const flaws = !approved && viewing === null ? budgetFlaws(working, basisKept?.budget ?? null, chain) : [];
   const basisCalculation = budget.basis.kind === "calculation" ? calculations.find((x) => x.id === budget.basis.id) : undefined;
   const basisStep = basisKept ? chain?.approved.find((s) => s.head.id === basisKept.head.id) : undefined;
+  const basisStage = stageName(t, basisStep?.step ?? Math.max(0, stepNow - 1));
   const madeFrom =
     budget.basis.kind === "calculation"
       ? fill(e.fromCalculation, { title: basisCalculation?.title ?? "…", version: budget.basis.version })
       : fill(e.fromBudget, {
-          stage: stageName(t, basisStep?.step ?? Math.max(0, stepNow - 1)),
+          stage: basisStage,
           when: basisKept ? formatDateTime(lang, basisKept.head.approvedAt ?? basisKept.head.updatedAt) : "–",
         });
   // The project is chosen only for a new original whose calculation was sold before the project had a number.
   const projectFree = editable && head === null && opened.kind === "new" && opened.working.project === null;
   const projectOptions = [...projects];
   if (project !== null && !projects.some((p) => p.number === project)) projectOptions.push({ number: project, name: "" });
+  /** The budget as the page shows it, saved or not, as a workbook with live formulas: named by the project's number and
+   * the step, never by the project's name. */
+  const exportFile = async () => {
+    if (exporting) return;
+    setExporting(true);
+    try {
+      const { exportName } = await import("../lib/export.ts");
+      const now = new Date();
+      const name = exportName([b.file.name, ...(project === null ? [] : [project]), stage], now, "xlsx");
+      const book = budgetBook(t, {
+        title: heading,
+        madeFrom,
+        stage,
+        beforeStage: basisKept ? basisStage : null,
+        budget,
+        before: basisKept?.budget ?? null,
+        when: formatDateTime(lang, now.toISOString()),
+      });
+      const done = await api.saveWorkbook(name, book);
+      if (typeof done === "string") setMessage({ text: fill(t.export.saved, { name: done }) });
+      else if (done) setMessage({ text: fill(t.export.downloaded, { name: done.downloaded }) });
+    } catch (error) {
+      setMessage({ text: errorText(t, errorCode(error)), alert: true });
+    } finally {
+      setExporting(false);
+    }
+  };
 
   return (
     <div ref={root} className="budget-editor grid gap-4 pb-24">
@@ -420,6 +452,10 @@ export function BudgetEditor({
                 {c.history}
               </QuietButton>
             ) : null}
+            <QuietButton onClick={() => void exportFile()} aria-disabled={exporting}>
+              <Icon name="export" />
+              {c.file.export}
+            </QuietButton>
             {isCurrent && head && mayWrite(role, "budget") && viewing === null ? (
               begun ? (
                 <Button type="button" size="sm" onClick={() => open(typeof begun === "string" ? { kind: "stored", id: begun } : begun)}>

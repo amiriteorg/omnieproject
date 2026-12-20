@@ -94,6 +94,42 @@ fn the_webviews_calculation_is_written_with_its_formulas_and_reads_back() {
 }
 
 #[test]
+fn the_webviews_budget_is_written_with_its_formulas_and_reads_back() {
+    // apps/desktop/src/lib/budget-case.json, which the webview's tests build (budget-file.test.ts): a revision beside
+    // the budget it revises, each figure a formula the writer takes, read back beside the figure Omnie cached for it.
+    let json = include_str!("../../../apps/desktop/src/lib/budget-case.json");
+    let bytes = write_workbook_bytes(json).unwrap();
+    let view = omnie_files::view::view_from_bytes(bytes.clone(), "budget.xlsx", bytes.len() as u64, None).unwrap();
+    let sheet = view.sheet.unwrap();
+    assert_eq!(view.sheets[0].name, "Budget");
+    let n = |s: &str| Some(omnie_files::view::ViewCell::Number { n: s.into() });
+    let t = |s: &str| Some(omnie_files::view::ViewCell::Text(s.into()));
+    assert_eq!(sheet.rows[0][0], t("omnie-budget:1"));
+    // Row 12 (from 1): Montage, 1250000 before, 1450000 now, 200000 more.
+    assert_eq!(
+        sheet.rows[11][1..6],
+        [t("1"), t("Montage"), n("1250000"), n("1450000"), n("200000")]
+    );
+    let formula = |r: usize, c: usize| {
+        sheet
+            .formulas
+            .iter()
+            .find(|(fr, fc, _)| (*fr, *fc) == (r, c))
+            .map(|(_, _, f)| f.as_str())
+    };
+    assert_eq!(formula(5, 5), Some("E6-D6"));
+    assert_eq!(formula(6, 3), Some("D17"));
+    assert_eq!(formula(8, 4), Some("IF(E6>0,E8/E6*100,\"\")"));
+    assert_eq!(formula(8, 5), Some("IF(D9=\"\",\"\",IF(E9=\"\",\"\",E9-D9))"));
+    assert_eq!(formula(14, 5), Some("0-D15"));
+    assert_eq!(formula(16, 4), Some("SUM(E12:E16)"));
+    // Every figure is a formula: the revenue's change, 3 each for cost, DB, DG and the total, and the change of each
+    // line, the three kept and the one removed.
+    assert_eq!(sheet.formulas.len(), 1 + 3 * 4 + 4);
+    assert!(!sheet.formulas_left_out);
+}
+
+#[test]
 fn every_document_gives_the_bytes_or_the_code() {
     let mut bytes_cases = 0;
     let mut code_cases = 0;

@@ -2132,6 +2132,13 @@ const EN = {
       approvedReadOnly: "An approved budget can't be changed. Revise it to change the project's budget.",
       approvedOlder: "An approved budget can't be changed. It has been revised since: {stage} is in force.",
     },
+    file: {
+      sheet: "Budget",
+      name: "Budget",
+      note: "From Omnie, {when}. The yellow cells can be changed: Excel works out the cost, DB and DG. Nothing here changes the budget kept in Omnie.",
+      ratio: "Contribution ratio (DG) %",
+      removed: "{name} (removed)",
+    },
     failure: {
       "bad-record": "The portal couldn't read the budget: {fields}.",
       "not-found": "The budget no longer exists.",

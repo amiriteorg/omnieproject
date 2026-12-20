@@ -2125,6 +2125,13 @@ export const desktopDa: DesktopUi = {
       approvedReadOnly: "Et godkendt budget kan ikke ændres. Revidér det for at ændre projektets budget.",
       approvedOlder: "Et godkendt budget kan ikke ændres. Det er revideret siden: {stage} gælder.",
     },
+    file: {
+      sheet: "Budget",
+      name: "Budget",
+      note: "Fra Omnie, {when}. De gule felter kan ændres: Excel regner omkostning, DB og DG ud. Intet her ændrer budgettet i Omnie.",
+      ratio: "Dækningsgrad (DG) %",
+      removed: "{name} (fjernet)",
+    },
     failure: {
       "bad-record": "Portalen kunne ikke læse budgettet: {fields}.",
       "not-found": "Budgettet findes ikke længere.",
