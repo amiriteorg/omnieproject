@@ -2,7 +2,7 @@ import { type Dec, type InvoiceFlaw, type ProjectStade, parseDecimal, type Subco
 import { type DesktopUi, fill, formatDate, formatMoney, formatMonth, formatPercent, type Lang } from "@omnie/localization";
 import { type FormEvent, type KeyboardEvent, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { EMPTY, FIELD, FIELD_LABEL, LINK, PAGE_BODY, PageHead, SELECT } from "../components/page.tsx";
-import { ChartKey, KpiStrip, Panel, PanelHead, QuietButton, Reading } from "../components/panel.tsx";
+import { KpiStrip, Panel, PanelHead, QuietButton, Reading } from "../components/panel.tsx";
 import {
   AlertDialog,
   AlertDialogContent,
@@ -32,6 +32,7 @@ import {
 } from "../lib/subcontracts.ts";
 import { cn } from "../lib/utils.ts";
 import { amount, failureText, Key, money } from "./calculation-editor.tsx";
+import { FirmBars } from "./subcontracts-chart.tsx";
 
 // Underentreprenører (module 8): the place where a subcontractor's invoice is set against how far the firm's work has
 // got, and decided. The invoices waiting come first, the overdue at the top, each with what the progress justifies and
@@ -48,7 +49,9 @@ const WIDE = "hidden @min-[900px]/work:table-cell";
 const NARROW = "@max-[560px]/work:hidden";
 
 type Read = { readonly state: "loading" } | SubcontractsRead;
-type Form = { readonly kind: "firm"; readonly edit: FirmRow | null } | { readonly kind: "invoice"; readonly firm: string | null };
+type Form =
+  | { readonly kind: "firm"; readonly edit: FirmRow | null; readonly project?: string | null }
+  | { readonly kind: "invoice"; readonly firm: string | null };
 type Said = { readonly text: string; readonly bad?: boolean; readonly undo?: () => Promise<void> };
 
 const dayDiff = (from: string, to: string) => Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000);
@@ -91,6 +94,16 @@ function parsePercent(text: string, lang: Lang): { ok: true; percent: string | n
   return { ok: true, percent: read.amount };
 }
 
+/** The project shown, kept while the app is open: back on the place, it is as it was left. */
+let lastOnly: string | null = null;
+/** What the project's page asked for: the place shown for its project, a new subcontract's form open on it where `add`. */
+let askedFor: { readonly project: string | null; readonly add: boolean } | null = null;
+
+/** Shows the place for `project` (all projects for null) when it next opens; with `add`, a new subcontract's form on it. */
+export function showInSubcontracts(project: string | null, add = false): void {
+  askedFor = { project, add };
+}
+
 export function SubcontractsView({
   t,
   lang,
@@ -123,6 +136,11 @@ export function SubcontractsView({
     setForm(null);
     opener.current?.focus();
   };
+  const [only, setOnlyState] = useState<string | null>(lastOnly);
+  const setOnly = (project: string | null) => {
+    lastOnly = project;
+    setOnlyState(project);
+  };
   const [approving, setApproving] = useState<Decision | null>(null);
   const [said, setSaid] = useState<Said | null>(null);
   const [busy, setBusy] = useState(false);
@@ -152,7 +170,22 @@ export function SubcontractsView({
   }, [reread]);
 
   const ready = read.state === "ready" ? read : null;
-  const rows = ready?.firms ?? [];
+  // Asked for from a project's page: its project, and the form for a new subcontract on it where asked.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: taken once, when the firms are read.
+  useEffect(() => {
+    if (!ready || askedFor === null) return;
+    const asked = askedFor;
+    askedFor = null;
+    setOnly(asked.project);
+    if (asked.add) openForm({ kind: "firm", edit: null, project: asked.project });
+  }, [ready]);
+  const all = ready?.firms ?? [];
+  const rows = useMemo(() => (only === null ? all : all.filter((r) => r.firm.head.project === only)), [all, only]);
+  // The projects with firms, and the one shown if it has none yet.
+  const withFirms = useMemo(() => {
+    const numbers = [...new Set(all.map((r) => r.firm.head.project ?? ""))].filter(Boolean);
+    return only !== null && !numbers.includes(only) ? [...numbers, only] : numbers;
+  }, [all, only]);
   const writes = mayWrite(role, "subcontract-invoice");
   const approves = mayApprove(role, "subcontract-invoice");
   const names = useMemo(() => new Map(projects.map((p) => [p.number, p.name] as const)), [projects]);
@@ -236,7 +269,7 @@ export function SubcontractsView({
                   below
                   t={t}
                   lang={lang}
-                  words={() => [u.export.fileWord]}
+                  words={() => (only ? [u.export.fileWord, only] : [u.export.fileWord])}
                   report={async () => {
                     const { subcontractsReport } = await import("../lib/subcontracts.ts");
                     return subcontractsReport(u, rows, names);
@@ -262,6 +295,26 @@ export function SubcontractsView({
         </p>
       ) : (
         <div className="grid gap-4">
+          {withFirms.length > 1 || only !== null ? (
+            <div className="ue-filter flex flex-wrap items-center gap-2">
+              <label htmlFor="ue-project" className={FIELD_LABEL}>
+                {u.filter}
+              </label>
+              <select
+                id="ue-project"
+                className={cn(SELECT, "w-auto min-w-[16rem]")}
+                value={only ?? ""}
+                onChange={(e) => setOnly(e.target.value === "" ? null : e.target.value)}
+              >
+                <option value="">{u.allProjects}</option>
+                {withFirms.map((number) => (
+                  <option key={number} value={number}>
+                    {projectText(number)}
+                  </option>
+                ))}
+              </select>
+            </div>
+          ) : null}
           {said ? (
             <p className={cn("banner m-0", said.bad ? "critical" : "note")} role={said.bad ? "alert" : "status"}>
               {sentence(said.text)}{" "}
@@ -294,6 +347,7 @@ export function SubcontractsView({
               projects={projects}
               stades={read.stades}
               edit={form.edit}
+              project={form.project ?? only}
               close={closeForm}
               done={(text) => {
                 closeForm();
@@ -322,7 +376,7 @@ export function SubcontractsView({
           {rows.length === 0 ? (
             form ? null : (
               <Panel>
-                <p className={EMPTY}>{writes ? u.noneWrite : u.none}</p>
+                <p className={EMPTY}>{only !== null ? u.project.none : writes ? u.noneWrite : u.none}</p>
               </Panel>
             )
           ) : (
@@ -344,7 +398,13 @@ export function SubcontractsView({
                 <Key
                   label={u.kpi.held}
                   value={money(lang, sums.held)}
-                  note={sums.heldCount === 1 ? u.kpi.heldNoteOne : fill(u.kpi.heldNote, { count: sums.heldCount })}
+                  note={
+                    sums.heldCount === 0
+                      ? u.kpi.heldNone
+                      : sums.heldCount === 1
+                        ? u.kpi.heldNoteOne
+                        : fill(u.kpi.heldNote, { count: sums.heldCount })
+                  }
                 />
                 <Key label={u.kpi.retained} value={money(lang, sums.retained)} note={`${u.kpi.retainedNote} · ${u.exclVat}`} />
               </KpiStrip>
@@ -811,62 +871,13 @@ function ApproveDialog({
   );
 }
 
-/** Each firm's invoicing against its work done, as shares of its contract: work done in the earned orange, invoicing in
- * the invoiced violet (the stade's two colours), each said in words beside it. */
+/** Each firm's invoicing against its work done (views/subcontracts-chart.tsx), in its panel. */
 function FirmsChart({ t, lang, rows }: { t: DesktopUi; lang: Lang; rows: readonly FirmRow[] }) {
   const u = t.subcontracts;
-  const share = (part: Dec | null, whole: Dec) =>
-    part === null || whole.isZero() ? 0 : Math.max(0, Math.min(100, Number(part.dividedBy(whole).times(100).toFixed(2))));
   return (
     <Panel aria-labelledby="ue-chart" className="ue-chart px-5 pb-5">
       <PanelHead id="ue-chart" className="px-0" title={u.chart.title} description={u.chart.note} />
-      <ChartKey
-        className="mt-3"
-        keys={[
-          ["h-[8px] w-[14px] bg-series-earned forced-colors:bg-[CanvasText]", u.chart.earned],
-          ["h-[8px] w-[14px] bg-series-invoiced forced-colors:bg-[Highlight]", u.chart.invoiced],
-        ]}
-      />
-      <ul className="m-0 mt-3 grid list-none gap-3.5 p-0">
-        {rows.map((r) => {
-          const earned = r.figures.earned;
-          const label = fill(u.chart.label, {
-            firm: r.firm.body.name,
-            earned: earned ? kr(lang, earned) : u.chart.notMeasured,
-            invoiced: kr(lang, r.figures.invoiced),
-          });
-          return (
-            <li
-              key={r.firm.head.id}
-              className="grid grid-cols-[minmax(0,13rem)_minmax(0,1fr)_minmax(0,11rem)] items-center gap-x-4 text-[13px] @max-[700px]/work:grid-cols-[minmax(0,1fr)_minmax(0,9rem)]"
-              title={label}
-            >
-              <span className="min-w-0 truncate font-medium text-ink @max-[700px]/work:col-start-1 @max-[700px]/work:row-start-1">
-                {r.firm.body.name}
-              </span>
-              <span className="grid gap-[2px] @max-[700px]/work:col-span-2 @max-[700px]/work:row-start-2" aria-hidden="true">
-                <span className="block h-[8px] rounded-[2px] bg-[var(--track)]">
-                  <span
-                    className="block h-full rounded-r-[4px] bg-series-earned forced-colors:bg-[CanvasText]"
-                    style={{ width: `${share(earned, r.figures.contract)}%` }}
-                  />
-                </span>
-                <span className="block h-[8px] rounded-[2px] bg-[var(--track)]">
-                  <span
-                    className="block h-full rounded-r-[4px] bg-series-invoiced forced-colors:bg-[Highlight]"
-                    style={{ width: `${share(r.figures.invoiced, r.figures.contract)}%` }}
-                  />
-                </span>
-              </span>
-              <span className="grid text-right text-[12.5px] text-ink-2 tabular-nums @max-[700px]/work:col-start-2 @max-[700px]/work:row-start-1">
-                <span className="sr-only">{label}</span>
-                <span aria-hidden="true">{earned ? amount(lang, earned) : u.chart.notMeasured}</span>
-                <span aria-hidden="true">{amount(lang, r.figures.invoiced)}</span>
-              </span>
-            </li>
-          );
-        })}
-      </ul>
+      <FirmBars t={t} lang={lang} rows={rows} className="mt-3" />
     </Panel>
   );
 }
@@ -1076,6 +1087,7 @@ function FirmForm({
   projects,
   stades,
   edit,
+  project: startProject = null,
   close,
   done,
 }: {
@@ -1085,6 +1097,8 @@ function FirmForm({
   projects: readonly { readonly number: string; readonly name: string }[];
   stades: ReadonlyMap<string, ProjectStade>;
   edit: FirmRow | null;
+  /** A new one's project, where the place is shown for one. */
+  project?: string | null;
   close: () => void;
   done: (text: string) => void;
 }) {
@@ -1092,8 +1106,8 @@ function FirmForm({
   const f = u.firmForm;
   const id = useId();
   const first = useRef<HTMLSelectElement & HTMLInputElement>(null);
-  const [project, setProject] = useState(edit?.firm.head.project ?? "");
-  const start: Subcontract = edit?.firm.body ?? newSubcontract(null);
+  const [project, setProject] = useState(edit?.firm.head.project ?? startProject ?? "");
+  const start: Subcontract = edit?.firm.body ?? newSubcontract(startProject ? (stades.get(startProject) ?? null) : null);
   const [name, setName] = useState(start.name);
   const [trade, setTrade] = useState(start.trade);
   const [value, setValue] = useState(edit ? amountForInput(start.value, lang) : "");

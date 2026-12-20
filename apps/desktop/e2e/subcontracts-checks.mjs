@@ -379,6 +379,53 @@ const firmRow = (pg, name) => pg.locator(".ue-firms tbody tr").filter({ hasText:
   await pg.close();
 }
 
+// ── On a project's page, and the place shown for its project ──────────────────────────────────────────────────────
+{
+  const pg = await page();
+  await pg.getByText("Strandvejen 12", { exact: true }).first().click();
+  const panel = pg.locator(".project-subcontracts");
+  await panel.locator(".firm-bars").waitFor({ timeout: 15_000 });
+  const text = flat(await panel.innerText());
+  check(
+    "a project's page: its firms' contracts, work done, invoiced and approved, what waits, and the firms as bars",
+    text.includes("2 firmaer · beløb ekskl. moms") &&
+      text.includes("Kontrakter 534.000,00 kr.") &&
+      text.includes("Udført efter stade 488.100,00 kr. Alle firmaer målt") &&
+      text.includes("Faktureret 472.000,00 kr. 253.000,00 kr. godkendt") &&
+      text.includes("Til beslutning 219.000,00 kr. 2 fakturaer") &&
+      (await panel.locator(".firm-bars li").count()) === 2,
+    text,
+  );
+  check("what Omnie finds there is said, with the way to it", text.includes("1 faktura har noget at se på"));
+  await panel.getByRole("button", { name: "Åbn i Underentreprenører" }).click();
+  await pg.locator(".ue-decisions").waitFor();
+  check(
+    "its way to Underentreprenører shows the place for the project",
+    (await pg.locator("#ue-project").inputValue()) === "036" && (await pg.getByText("2 firmaer · 2 til beslutning").count()) === 1,
+  );
+  await pg.locator("#ue-project").selectOption({ label: "Alle projekter" });
+  check("all projects again, from the same choice", (await pg.getByText("6 firmaer · 5 til beslutning").count()) === 1);
+
+  await pg.getByRole("button", { name: "Projekter" }).first().click();
+  await pg.getByRole("heading", { name: "Projekter" }).waitFor();
+  await pg.getByText("Nørre Allé 7", { exact: true }).filter({ visible: true }).first().click();
+  const none = pg.locator(".project-subcontracts");
+  await none.getByText("Ingen underentreprenører på projektet endnu.").waitFor({ timeout: 15_000 });
+  await none.getByRole("button", { name: "Ny underentreprise" }).click();
+  const form = pg.locator(".ue-firm-form");
+  await form.waitFor({ timeout: 15_000 });
+  check(
+    "a project with none: its first subcontract's form opens on the project",
+    (await pg.locator("#ue-project").inputValue()) === "044" && (await form.getByLabel("Projekt").inputValue()) === "044",
+  );
+  await form.getByLabel("Firma", { exact: true }).fill("Testfirma Stillads ApS");
+  await form.getByLabel("Kontraktsum ekskl. moms").fill("50.000");
+  await form.getByLabel("Kontraktsum ekskl. moms").press("Enter");
+  await pg.getByText("Testfirma Stillads ApS er oprettet på 044 Nørre Allé 7.").waitFor();
+  check("created there, and listed for the project", (await pg.getByText("1 firma · Intet til beslutning").count()) === 1);
+  await pg.close();
+}
+
 // ── English, in a narrow window ────────────────────────────────────────────────────────────────────────────────────
 {
   const pg = await page(420);

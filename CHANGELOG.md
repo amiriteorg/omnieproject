@@ -6,6 +6,15 @@ repository on GitHub starts its own numbering.
 
 ## Unreleased
 
+- **Subcontractors on a project's page (module 8, third part)** ([plan](docs/plans/m8-subcontractors.md)).
+  - **The panel:** what the project's subcontracts come to with their additions, their work done by the stade (and how
+    many firms are measured), what they have invoiced and what is approved, and what waits for a decision and how much
+    of it is overdue. Each firm's work done against its invoicing is shown as bars. What Omnie finds on the invoices
+    waiting is said, with the way to it.
+  - **The way there:** _Åbn i Underentreprenører_ shows the place for the project. A project with none offers its first
+    subcontract, its form open on the project.
+  - **On Underentreprenører:** a choice of project, kept while the app is open. A new subcontract starts on the project
+    shown, and the export is named for it.
 - **Underentreprenører: the subcontractors' place (module 8, second part)** ([plan](docs/plans/m8-subcontractors.md)).
   - **To decide:** every invoice waiting, the overdue first, then by due date, the held last. Each says how the work
     is measured (the stade part at the month's end, or the office's judgement), what it justifies and what was approved

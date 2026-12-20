@@ -421,6 +421,13 @@ export function App() {
       .then((m) => m.showInStade(project))
       .catch(() => {})
       .finally(() => go("stade"));
+  // And Underentreprenører's, from the project's page: the place shown for the project, a new subcontract's form open
+  // on it where asked.
+  const toSubcontracts = (project: string, add = false) =>
+    void import("./views/subcontracts.tsx")
+      .then((m) => m.showInSubcontracts(project, add))
+      .catch(() => {})
+      .finally(() => go("subcontracts"));
   // Afslut måned from Gå til: to Projekter, where its dialog opens (views/projects.tsx), offered where the button there is.
   const [closeWanted, setCloseWanted] = useState(false);
   const closeOffered =
@@ -636,6 +643,7 @@ export function App() {
                   }}
                   toPaymentPlans={toPaymentPlans}
                   toStade={toStade}
+                  toSubcontracts={toSubcontracts}
                   toHours={hours ? () => go("hours") : null}
                 />
               ) : place === "crew" ? (

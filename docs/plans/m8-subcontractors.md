@@ -95,6 +95,13 @@ approval of a subcontractor's invoice is kept as bookkeeping material: never del
 - **In a narrow window** the firms' table keeps the firm, its progress and what is approved; the export has every
   column.
 
+## Decided while building 8c
+
+- **The project's page reads every subcontract** and shows its own: one read for the place and the page, cached by
+  version, as Stade's panel does. A portal query by project is for when an organization's lists grow long.
+- **The place shown for a project** is kept while the app is open (as Stade keeps the stade opened), so going back
+  from a project's page finds it as left; _Alle projekter_ is one choice away.
+
 ## Known limits after 8b
 
 - The way to Stade is offered only where Omnie finds a stade behind; a firm measured by no part is changed on its
