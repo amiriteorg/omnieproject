@@ -3151,6 +3151,8 @@ const EN = {
   },
   keyFigures: {
     title: "Key figures",
+    /** The bar of the page's sections, under its head; the sections whose titles are long are named short in it. */
+    sections: { label: "Sections", inOut: "In and out", months: "All projects" },
     summary: "{count} projects, from their Budgetarks and e-conomic",
     summaryOne: "1 project, from its Budgetark and e-conomic",
     figures: "Key figures now",

@@ -10,10 +10,11 @@ import {
   type Lang,
   LOCALES,
 } from "@omnie/localization";
-import { type ReactNode, useCallback, useEffect, useId, useMemo, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import type { Loaded } from "../app.tsx";
 import { LINK, PAGE_BODY, PageHead } from "../components/page.tsx";
 import { ChartKey, KpiStrip, PANEL_FOOT, Panel, PanelHead, QuietButton } from "../components/panel.tsx";
+import { SectionsBar } from "../components/section-bar.tsx";
 import { ExportButton } from "../components.tsx";
 import { Icon } from "../icons.tsx";
 import { currentMonth } from "../lib/finances.ts";
@@ -114,6 +115,7 @@ export function KeyFiguresView({
 }) {
   const k = t.keyFigures;
   const projects = loaded.data?.projects;
+  const body = useRef<HTMLDivElement>(null);
   const m = useMemo(() => margins(projects ?? []), [projects]);
   const now = useMemo(() => portfolioNow(projects ?? [], m), [projects, m]);
   const portfolio = useMemo(() => portfolioMonths(projects ?? []), [projects]);
@@ -350,7 +352,7 @@ export function KeyFiguresView({
 
   return (
     <section className="view">
-      <div className={PAGE_BODY}>
+      <div ref={body} className={PAGE_BODY}>
         <PageHead
           title={t.app.keyFigures}
           summary={projects.length === 1 ? k.summaryOne : fill(k.summary, { count: projects.length })}
@@ -375,6 +377,18 @@ export function KeyFiguresView({
               }
             />
           }
+        />
+        {/* The page's sections, each a Tab or two away (the QC of 2026-12-20: the first chart was 24 Tabs in). */}
+        <SectionsBar
+          label={k.sections.label}
+          page={body}
+          sections={[
+            { ids: ["kf-look"], name: k.lookAt.title },
+            { ids: ["kf-margins"], name: k.margins.title },
+            { ids: ["kf-in-out"], name: k.sections.inOut },
+            { ids: ["kf-money"], name: t.stade.money.title },
+            { ids: ["kf-months"], name: k.sections.months },
+          ]}
         />
         <KpiStrip label={k.figures} className={cn("key-figures", !fromRecords && "grid-cols-3")}>
           {figures.map((f) => (
@@ -455,6 +469,7 @@ export function KeyFiguresView({
                 lang={lang}
                 finances={sums}
                 summed={{
+                  id: "kf-months",
                   title: t.timeline.portfolioMonths,
                   notes: portfolioAbout(t, portfolio, false, monthsLead),
                   warnings: portfolioWarnings(t, lang, portfolio),

@@ -909,6 +909,43 @@ for (const theme of ["light", "dark"]) {
   await pg.close();
 }
 
+{
+  // The QC of 2026-12-20: the first chart was 24 Tabs into the page, past every way in At se på and every project in DG
+  // pr. projekt. A bar of the page's sections, as a project's page has, leads to each, from the keyboard too.
+  const pg = await page();
+  await toPlace(pg);
+  await pg.locator(".kf-money").waitFor({ timeout: 15_000 });
+  const bar = pg.getByRole("navigation", { name: "Afsnit" });
+  const names = await bar
+    .getByRole("button")
+    .allInnerTexts()
+    .catch(() => []);
+  check(
+    "Nøgletal's sections bar names its sections, in the page's order",
+    names.join(",") === "At se på,DG pr. projekt,Ind og ud,Hvor er pengene,Alle projekter",
+    names.join(","),
+  );
+  // From the page's heading: Eksportér, then the bar.
+  await pg.getByRole("heading", { name: PLACE, level: 1 }).focus();
+  let tabs = 0;
+  for (; tabs < 10; tabs++) {
+    await pg.keyboard.press("Tab");
+    if (await pg.evaluate(() => document.activeElement?.textContent?.trim() === "Hvor er pengene")) break;
+  }
+  await pg.keyboard.press("Enter");
+  await pg.waitForTimeout(300);
+  const at = await pg.evaluate(() => {
+    const el = document.activeElement;
+    return { tag: el?.tagName, text: el?.textContent?.trim(), top: Math.round(el?.getBoundingClientRect().top ?? -1) };
+  });
+  check(
+    "a chart is a few Tabs away: the bar, then Enter brings its heading to the top, with the focus",
+    tabs < 5 && /^H[23]$/.test(at.tag ?? "") && at.text?.startsWith("Hvor er pengene") && at.top > 0 && at.top < 200,
+    `${tabs + 1} Tabs, ${JSON.stringify(at)}`,
+  );
+  await pg.close();
+}
+
 check("no errors in the page", errors.length === 0, errors.join(" | "));
 await browser.close();
 console.log(results.join("\n"));

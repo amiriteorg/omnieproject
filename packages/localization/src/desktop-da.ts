@@ -3145,6 +3145,8 @@ export const desktopDa: DesktopUi = {
   },
   keyFigures: {
     title: "Nøgletal",
+    /** The bar of the page's sections, under its head; the sections whose titles are long are named short in it. */
+    sections: { label: "Afsnit", inOut: "Ind og ud", months: "Alle projekter" },
     summary: "{count} projekter, fra deres Budgetark og e-conomic",
     summaryOne: "1 projekt, fra dets Budgetark og e-conomic",
     figures: "Nøgletal nu",

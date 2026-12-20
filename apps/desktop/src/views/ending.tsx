@@ -1,6 +1,7 @@
 import { type DesktopUi, fill, formatMoney, formatPercent, type Lang } from "@omnie/localization";
 import { type RefObject, useEffect, useState } from "react";
 import { AboutButton, AboutText, Panel, useAbout } from "../components/panel.tsx";
+import { bringTo, SectionsBar } from "../components/section-bar.tsx";
 import { Button } from "../components/ui/button.tsx";
 import { Kpi, TAG } from "../components.tsx";
 import { Icon } from "../icons.tsx";
@@ -21,18 +22,6 @@ import { cn } from "../lib/utils.ts";
 
 /** A ratio with the minus sign amounts have (U+2212), not a hyphen. */
 const ratioText = (lang: Lang, ratio: string) => formatPercent(lang, ratio, 1).replace(/^-/, "−");
-
-/** Brings an element into view and gives it the focus, so the keyboard and the eye are both there. It takes the focus
- * only while it has it: a row or heading clicked with the mouse never shows a focus ring of its own (the review of #76). */
-function bringTo(element: HTMLElement | null, block: ScrollLogicalPosition) {
-  if (!element) return;
-  element.scrollIntoView({ block });
-  if (!element.hasAttribute("tabindex")) {
-    element.setAttribute("tabindex", "-1");
-    element.addEventListener("blur", () => element.removeAttribute("tabindex"), { once: true });
-  }
-  element.focus({ preventScroll: true });
-}
 
 /** A money amount with the minus sign amounts have (U+2212), not a hyphen. */
 const moneyText = (lang: Lang, amount: string) => formatMoney(lang, amount, "DKK").replace(/^-/, "−");
@@ -437,45 +426,5 @@ const SECTIONS = [
 ] as const;
 
 export function SectionBar({ t, page }: { t: DesktopUi; page: RefObject<HTMLElement | null> }) {
-  // Some sections arrive after the page does (Bemanding reads its plan), so the bar follows what is there. Not a layout
-  // effect: the page's ref, on the element around the bar, is set only after the bar's own layout effects have run.
-  const [present, setPresent] = useState<readonly string[]>([]);
-  useEffect(() => {
-    const root = page.current;
-    if (!root) return;
-    const look = () => {
-      const now = SECTIONS.flatMap(([ids]) => ids.filter((id) => root.querySelector(`#${id}`) !== null).slice(0, 1));
-      setPresent((was) => (was.length === now.length && was.every((id, i) => id === now[i]) ? was : now));
-    };
-    look();
-    const watch = new MutationObserver(look);
-    watch.observe(root, { childList: true, subtree: true });
-    return () => watch.disconnect();
-  }, [page]);
-  if (present.length < 2) return null;
-  return (
-    // Stays at the top of the window while the page scrolls: quiet buttons on the ground, a hairline under them. The
-    // headings they lead to stop below it.
-    // On a phone it is one row that scrolls sideways, not three rows held over the page.
-    <nav
-      className="section-bar sticky top-0 z-[3] mb-4 flex flex-wrap gap-1 border-border border-b bg-background py-2 @max-[600px]/work:flex-nowrap @max-[600px]/work:overflow-x-auto @max-[600px]/work:[scrollbar-width:none]"
-      aria-label={t.project.sections}
-    >
-      {SECTIONS.flatMap(([ids, key]) => {
-        const id = ids.find((i) => present.includes(i));
-        return id ? [[id, key] as const] : [];
-      }).map(([id, key]) => (
-        <Button
-          key={id}
-          type="button"
-          variant="ghost"
-          size="sm"
-          className="section-link h-7 shrink-0 rounded-[7px] px-2.5 font-normal text-[13px] text-ink-2 hover:bg-hover hover:text-ink dark:hover:bg-hover"
-          onClick={() => bringTo(document.getElementById(id), "start")}
-        >
-          {t.project[key]}
-        </Button>
-      ))}
-    </nav>
-  );
+  return <SectionsBar label={t.project.sections} page={page} sections={SECTIONS.map(([ids, key]) => ({ ids, name: t.project[key] }))} />;
 }
