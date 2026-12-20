@@ -526,6 +526,23 @@ for (const theme of ["light", "dark"]) {
     phone.h <= 46 && phone.scrolls && phone.page <= 390,
     JSON.stringify(phone),
   );
+  // Hvor ender vi?'s two figures, each within its own box on a phone (the QC of 2026-12-20: "1.633.783,46 kr." needed
+  // 196px of a 154px column and ran into the line between them).
+  const ending = await pg.locator(".ending-figures .kpi").evaluateAll((kpis) =>
+    kpis.map((kpi) => {
+      const box = kpi.getBoundingClientRect();
+      const value = kpi.querySelector(".kpi-value");
+      const pad = Number.parseFloat(getComputedStyle(kpi).paddingRight) || 0;
+      const range = document.createRange();
+      range.selectNodeContents(value);
+      return { value: value.textContent, over: Math.round(range.getBoundingClientRect().right - (box.right - pad)) };
+    }),
+  );
+  check(
+    "on a phone Hvor ender vi?'s figures each fit their box",
+    ending.length === 2 && ending.every((e) => e.over <= 0),
+    JSON.stringify(ending),
+  );
   await pg.close();
 }
 

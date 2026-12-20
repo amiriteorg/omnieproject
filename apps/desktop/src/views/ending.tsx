@@ -244,8 +244,8 @@ export function WhereWeEnd({ t, lang, row }: { t: DesktopUi; lang: Lang; row: Pr
         <span className={TAG}>{t.project.endForecast}</span>
       </header>
       {/* The page's loudest figures: "Hvor ender vi?" answers first. Down a little in a narrow window, so nine whole
-          digits still fit their half. */}
-      <dl className="ending-figures m-0 grid grid-cols-2 [&>.kpi+.kpi]:border-border [&>.kpi+.kpi]:border-l [&_.kpi-value]:text-[clamp(30px,3.4vw,38px)] [&_.kpi-value]:leading-[1.1] [&_.kpi-value]:tracking-[-0.03em]">
+          digits still fit their half; on a phone one above the other, as no half holds them (the QC of 2026-12-20). */}
+      <dl className="ending-figures m-0 grid grid-cols-2 @max-[520px]/work:grid-cols-1 [&>.kpi+.kpi]:border-border [&>.kpi+.kpi]:border-l @max-[520px]/work:[&>.kpi+.kpi]:border-t @max-[520px]/work:[&>.kpi+.kpi]:border-l-0 [&_.kpi-value]:text-[clamp(30px,3.4vw,38px)] [&_.kpi-value]:leading-[1.1] [&_.kpi-value]:tracking-[-0.03em]">
         <Kpi
           t={t}
           lang={lang}
