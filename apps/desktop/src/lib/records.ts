@@ -1,8 +1,8 @@
-import type { BasisProblem, ChangeOrderProblem } from "@omnie/finance";
+import type { BasisProblem, ChangeOrderProblem, PaymentPlanProblem } from "@omnie/finance";
 import { capabilities } from "./ipc.ts";
 
-// The organization's records (ADR-0010), from the page: a calculation, and later an offer, a budget revision, a change
-// order. On the portal (the web build) they are the organization's store, through /api/records (web/records.ts); in the
+// The organization's records (ADR-0010), from the page: a calculation and its offer, a budget and its revisions, a change
+// order, a payment plan. On the portal (the web build) they are the organization's store, through /api/records (web/records.ts); in the
 // demo an invented one kept in the page's memory (demo/records.ts); the desktop app has none yet. What each role may do
 // is the portal's to decide, on every request; the page only offers what the role can.
 
@@ -51,7 +51,7 @@ export interface Written {
 }
 
 /** A rule a record of one kind keeps against the organization's others, as the portal names it (409 `bad_basis`). */
-export type RecordRule = BasisProblem | ChangeOrderProblem;
+export type RecordRule = BasisProblem | ChangeOrderProblem | PaymentPlanProblem;
 
 /** Why a request didn't do what was asked, in a word the page says in full. */
 export type RecordsFailure =
@@ -117,7 +117,19 @@ export const CHANGE_ORDER_ROLES = {
   approve: ["management", "finance", "project-manager"],
 } as const satisfies Record<string, readonly string[]>;
 
-const ROLES = { calculation: CALCULATION_ROLES, budget: BUDGET_ROLES, "change-order": CHANGE_ORDER_ROLES } as const;
+/** And a project's payment plan (module 5): kept by who runs the project and who invoices. Never approved: it is kept as
+ * it changes, each save a version, as the invoicing it plans goes on. */
+export const PAYMENT_PLAN_ROLES = {
+  write: ["management", "finance", "project-manager"],
+  approve: [],
+} as const satisfies Record<string, readonly string[]>;
+
+const ROLES = {
+  calculation: CALCULATION_ROLES,
+  budget: BUDGET_ROLES,
+  "change-order": CHANGE_ORDER_ROLES,
+  "payment-plan": PAYMENT_PLAN_ROLES,
+} as const;
 export type RecordKind = keyof typeof ROLES;
 
 export const mayWrite = (role: string | null, kind: RecordKind = "calculation"): boolean =>

@@ -6,6 +6,21 @@ repository on GitHub starts its own numbering.
 
 ## Unreleased
 
+- **Betalingsplan, the record (module 5, first part):** nothing on the page yet; the next part puts it there.
+  - **A payment plan** is a record of its own, one per project: what the customer is invoiced and when. Each row is a
+    milestone with a name, the lifecycle phase it falls due at or a date, and what it invoices excluding VAT; a row
+    may invoice a signed change order, and name the invoice that billed it by its number in the accounting system.
+    The plan has the VAT percent and the payment terms in days.
+  - **What it invoices:** the project's sold calculation, or, for a project sold before Omnie, the contract sum stated.
+  - **The portal works out** what is planned, the VAT on each row as it would be invoiced (rounded half up to the øre),
+    what the customer pays, and what is invoiced and still to invoice.
+  - **Invoices stay the accounting system's,** read live (ADR-0002): the plan keeps only which invoice bills a row.
+  - **Kept as it changes:** each save is a version with who saved it and why. No one approves a payment plan, as the
+    invoicing it plans goes on for the project's life.
+  - **The rules hold in the portal:** a plan belongs to a project and is its one; it invoices the project's sold
+    calculation as it was sold, and only the project's signed change orders, all in the plan's currency. Each refusal
+    says the rule, in Danish and English. Management, finance and project managers keep payment plans.
+
 - **Signed change orders in the budget (module 4, third part):** what a signed change order does to the project's
   budget, DB and DG, and the revision that takes it in.
   - **Said where it isn't in yet:** on the project's page, how many signed change orders the budget in force doesn't

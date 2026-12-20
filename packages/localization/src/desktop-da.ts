@@ -2327,6 +2327,23 @@ export const desktopDa: DesktopUi = {
         "En afvist eller trukket aftaleseddel kan ikke underskrives. Har kunden alligevel skrevet under, så sæt den tilbage til sendt først.",
     },
   },
+  // A project's payment plan as a record of the organization's (module 5).
+  paymentPlans: {
+    failure: {
+      "bad-record": "Portalen kunne ikke læse betalingsplanen: {fields}.",
+      "not-found": "Betalingsplanen findes ikke længere.",
+    },
+    rules: {
+      "basis-missing": "Den kalkulation, betalingsplanen fakturerer, findes ikke.",
+      "basis-other-project": "Den kalkulation, betalingsplanen fakturerer, hører til et andet projekt.",
+      "basis-not-approved": "En betalingsplan fakturerer projektets solgte kalkulation, som den blev solgt.",
+      "contract-currency": "Den solgte kalkulation er i en anden valuta end betalingsplanen.",
+      "plan-exists": "Projektet har allerede en betalingsplan. Ret den i stedet.",
+      "change-order-missing": "En aftaleseddel, betalingsplanen fakturerer, findes ikke i projektet.",
+      "change-order-unsigned": "En betalingsplan fakturerer kun underskrevne aftalesedler.",
+      "change-order-currency": "En aftaleseddel, betalingsplanen fakturerer, er i en anden valuta end planen.",
+    },
+  },
   liveProblem: {
     "not-configured":
       "Omnie Connect er ikke sat op på denne computer endnu. Sæt det op med den kode, du har fået, under Indstillinger → e-conomic.",

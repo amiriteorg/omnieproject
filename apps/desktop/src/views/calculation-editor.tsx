@@ -6,9 +6,10 @@ import type {
   ChangeOrderProblem,
   Dec,
   Figure,
+  PaymentPlanProblem,
   RoundingStep,
 } from "@omnie/finance";
-import { CALCULATION_LIMITS, CHANGE_ORDER_PROBLEMS, ROUNDING_STEPS } from "@omnie/finance";
+import { CALCULATION_LIMITS, CHANGE_ORDER_PROBLEMS, PAYMENT_PLAN_PROBLEMS, ROUNDING_STEPS } from "@omnie/finance";
 import { type DesktopUi, fill, formatAmount, formatDateTime, formatPercent, type Lang } from "@omnie/localization";
 import {
   type ComponentProps,
@@ -1488,8 +1489,11 @@ export function FailureBanner({
 }
 
 const isChangeOrderRule = (rule: string): rule is ChangeOrderProblem => (CHANGE_ORDER_PROBLEMS as readonly string[]).includes(rule);
+/** A rule only a payment plan has. */
+const isPlanRule = (rule: string): rule is (typeof PAYMENT_PLAN_PROBLEMS)[number] =>
+  (PAYMENT_PLAN_PROBLEMS as readonly string[]).includes(rule);
 
-/** What a failure says to the person; about a budget or a change order where `kind` is one. */
+/** What a failure says to the person; about a budget, a change order or a payment plan where `kind` is one. */
 export function failureText(t: DesktopUi, failure: RecordsFailure, kind: RecordKind = KIND): string {
   const c = t.calculation;
   if (failure.code === "bad-record") {
@@ -1502,15 +1506,21 @@ export function failureText(t: DesktopUi, failure: RecordsFailure, kind: RecordK
         ? t.budgets.failure["bad-record"]
         : kind === "change-order"
           ? t.changeOrderRecords.failure["bad-record"]
-          : c.failure["bad-record"];
+          : kind === "payment-plan"
+            ? t.paymentPlans.failure["bad-record"]
+            : c.failure["bad-record"];
     return fill(said, { fields });
   }
   if (failure.code === "bad-basis") {
     const rule = failure.problem;
-    return isChangeOrderRule(rule) ? t.changeOrderRecords.rules[rule] : t.budgets.basis[rule];
+    if (isChangeOrderRule(rule)) return t.changeOrderRecords.rules[rule];
+    // A payment plan's rules in its own words: a budget's say "budget".
+    if (kind === "payment-plan" || isPlanRule(rule)) return t.paymentPlans.rules[rule as PaymentPlanProblem] ?? c.failure.unexpected;
+    return t.budgets.basis[rule];
   }
   if (failure.code === "not-found" && kind === "budget") return t.budgets.failure["not-found"];
   if (failure.code === "not-found" && kind === "change-order") return t.changeOrderRecords.failure["not-found"];
+  if (failure.code === "not-found" && kind === "payment-plan") return t.paymentPlans.failure["not-found"];
   // A change order approved is one signed.
   if (failure.code === "approved" && kind === "change-order") return t.changeOrderRecords.failure.approved;
   return c.failure[failure.code];

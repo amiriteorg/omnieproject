@@ -503,3 +503,93 @@ describe("a budget's signed change orders (module 4)", () => {
     expect((await manager.client.get(`/api/records/budget/${first.id}`)).json.body).not.toHaveProperty("changeOrders");
   });
 });
+
+/** A payment plan in module 5's format (@omnie/finance): what it invoices, and its rows. */
+function paymentPlanBody(contract: unknown, milestones: readonly Record<string, unknown>[] = []) {
+  return { format: 1, currency: "DKK", contract, vatPercent: "25", termsDays: 8, milestones, note: "" };
+}
+const planRow = (id: string, amount: string, changeOrder: string | null = null) => ({
+  id,
+  name: `Rate ${id}`,
+  phase: "byggetilladelse",
+  due: null,
+  amount,
+  changeOrder,
+  invoice: null,
+});
+
+describe("a project's payment plan (module 5)", () => {
+  async function sold() {
+    const t = await team();
+    const manager = await world.join(t.admin, t.orgId, "pm@alpha.test", "project-manager", "Pia Projekt");
+    const auditor = await world.join(t.admin, t.orgId, "audit@alpha.test", "auditor", "Aud Itor");
+    const calc = await created(t.sales);
+    expect((await t.finance.client.post(`/api/records/calculation/${calc.id}/approve`, { version: 1, note: "Solgt" })).status).toBe(200);
+    return { ...t, manager, auditor, contract: { kind: "calculation", id: calc.id, version: 1 } };
+  }
+  const make = (person: Person, body: unknown, project: string | null = "017") =>
+    person.client.post("/api/records/payment-plan", { title: "Testvej 1, betalingsplan", project, body });
+  const save = (person: Person, id: string, version: number, body: unknown, project = "017") =>
+    person.client.request(`/api/records/payment-plan/${id}`, {
+      method: "PUT",
+      json: { title: "Testvej 1, betalingsplan", project, version, body },
+    });
+
+  it("is kept by who runs the project and who invoices, read by the auditor, with the totals the server worked out", async () => {
+    const { manager, sales, auditor, finance, contract } = await sold();
+    expect((await make(sales, paymentPlanBody(contract))).status).toBe(403);
+    expect((await make(auditor, paymentPlanBody(contract))).status).toBe(403);
+    const r = await make(manager, {
+      ...paymentPlanBody(contract, [planRow("m1", "10000.03"), planRow("m2", "25216")]),
+      figures: { total: "1" },
+    });
+    expect(r.status).toBe(201);
+    const got = await auditor.client.get(`/api/records/payment-plan/${r.json.record.id}`);
+    // 2,500.0075 rounded half up as it is invoiced: 2,500.01; and 6,304.
+    expect(got.json.body.figures).toEqual({
+      engine: "omnie-payment-plan-1",
+      planned: "35216.03",
+      vat: "8804.01",
+      total: "44020.04",
+      invoiced: "0",
+      toInvoice: "35216.03",
+    });
+    expect(
+      (await save(finance, r.json.record.id, 1, paymentPlanBody(contract, [{ ...planRow("m1", "10000.03"), invoice: "1042" }]))).status,
+    ).toBe(200);
+    // Never approved: it is kept as it changes.
+    for (const person of [manager, finance]) {
+      const approve = await person.client.post(`/api/records/payment-plan/${r.json.record.id}/approve`, { version: 2, note: "Aftalt" });
+      expect(approve.status).toBe(403);
+    }
+  });
+
+  it("is the project's one, invoicing its sold calculation and its signed change orders", async () => {
+    const { manager, sales, contract } = await sold();
+    expect(await make(manager, paymentPlanBody(contract), null)).toMatchObject({ status: 400, json: { error: "bad_project" } });
+    const refused = async (body: unknown, project = "017") => (await make(manager, body, project)).json;
+    expect(await refused(paymentPlanBody(contract), "018")).toEqual({ error: "bad_basis", problem: "basis-other-project" });
+    expect((await refused(paymentPlanBody({ ...contract, version: 2 }))).problem).toBe("basis-not-approved");
+    expect((await refused(paymentPlanBody({ ...contract, id: crypto.randomUUID() }))).problem).toBe("basis-missing");
+    const offer = await created(sales);
+    expect((await refused(paymentPlanBody({ ...contract, id: offer.id }))).problem).toBe("basis-not-approved");
+    expect((await refused({ ...paymentPlanBody(contract), currency: "EUR" })).problem).toBe("contract-currency");
+    expect((await refused(paymentPlanBody(contract, [planRow("m1", "1", "x")]))).error).toBe("bad_record");
+
+    const changeOrder = (
+      await manager.client.post("/api/records/change-order", { title: "AS-1", project: "017", body: changeOrderBody("AS-1") })
+    ).json.record;
+    const withOrder = paymentPlanBody(contract, [planRow("m1", "35216"), planRow("m2", "12000", changeOrder.id)]);
+    expect((await refused(withOrder)).problem).toBe("change-order-unsigned");
+    expect(
+      (await manager.client.post(`/api/records/change-order/${changeOrder.id}/approve`, { version: 1, note: "Underskrevet" })).status,
+    ).toBe(200);
+    const plan = await make(manager, withOrder);
+    expect(plan.status).toBe(201);
+    // The project's one: a second is refused; the plan saved again isn't.
+    expect((await refused(paymentPlanBody(contract))).problem).toBe("plan-exists");
+    expect((await save(manager, plan.json.record.id, 1, withOrder)).status).toBe(200);
+    // Another project's, sold before Omnie: the contract sum stated.
+    expect((await make(manager, paymentPlanBody({ kind: "stated", amount: "900000" }), "018")).status).toBe(201);
+  });
+});
