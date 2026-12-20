@@ -222,4 +222,34 @@ describe("where the money is", () => {
     ]);
     expect(whereTheMoneyIs([], 24, { from: "2026-07", to: "2026-12" })).toEqual([]);
   });
+
+  // The audit of 2026-12-20, Money 8: a month only some projects have reached is said as part of the picture.
+  it("counts the projects still to reach a month: begun before it, not done, their newest month earlier", () => {
+    const invoiced = () => ({ amount: parseDecimal("100000"), source: "sheet" as const });
+    // To November, half done; to December; and one done (100 %) in October, two months in.
+    const behind = stadeRows(stade(), invoiced);
+    const ahead = stadeRows(
+      { ...stade(), months: [...stade().months, { month: "2026-12", percents: { a: "100", b: "70" }, note: "" }] },
+      invoiced,
+    );
+    const done = stadeRows(
+      {
+        ...stade(),
+        months: [
+          { month: "2026-09", percents: { a: "25", b: "0" }, note: "" },
+          { month: "2026-10", percents: { a: "100", b: "100" }, note: "" },
+        ],
+      },
+      invoiced,
+    );
+    const months = whereTheMoneyIs([{ rows: behind }, { rows: ahead }, { rows: done }]);
+    expect(months.map((m) => [m.month, m.counted, m.behind])).toEqual([
+      ["2026-09", 3, 0],
+      ["2026-10", 3, 0],
+      // The one done in October isn't expected in November.
+      ["2026-11", 2, 0],
+      // December: one has it, one is still to reach it, the done one isn't counted either way.
+      ["2026-12", 1, 1],
+    ]);
+  });
 });

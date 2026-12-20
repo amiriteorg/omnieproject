@@ -6,6 +6,9 @@ repository on GitHub starts its own numbering.
 
 ## Unreleased
 
+- **A month not every project has reached.** When one project's stade reaches a month the others haven't, Hvor er
+  pengene drew that month as if it were the whole firm's. Now it is faded, the key says "Ikke alle projekter nået
+  endnu", the readout says "1 af 3 projekter", and the chart opens on the newest month every project has reached.
 - **One month axis on Nøgletal.** Ind og ud, Hvor er pengene and Alle projekter, måned for måned had three spans of
   months, bars of two widths, dashed gridlines in one and "592.923,74 kr." beside "385.940". Now they share one span and
   one plot width, so November sits in the same place in all three, labelled alike, also on a phone. Every month axis in

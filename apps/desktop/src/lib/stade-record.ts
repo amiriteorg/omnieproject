@@ -304,6 +304,9 @@ export interface MoneyMonth {
   readonly counted: number;
   /** The projects with a stade that month left out, as what was invoiced by its end isn't known. */
   readonly unknown: number;
+  /** The projects still to reach the month: their stade began before it and isn't at 100 %, but its newest month is
+   * earlier (the audit of 2026-12-20, Money 8). A month with any is only part of the picture. */
+  readonly behind: number;
 }
 
 /** Month by month, from the first month any stade has to the newest (at most `max` months, the newest kept), or on
@@ -323,7 +326,14 @@ export function whereTheMoneyIs(
   const first = span?.from ?? (sorted[0] as string);
   const lastMonth = span?.to ?? (sorted.at(-1) as string);
   for (let m = first; m <= lastMonth; m = nextMonth(m)) all.push(m);
+  // Each stade's first and newest month, and whether its newest says the work is done.
+  const reach = stades.flatMap((s) => {
+    const first = s.rows[0];
+    const newest = s.rows.at(-1);
+    return first && newest ? [{ first: first.month, newest: newest.month, done: newest.percent?.gte(100) ?? false }] : [];
+  });
   return (span ? all : all.slice(-max)).map((month) => {
+    const behind = reach.filter((r) => r.first < month && r.newest < month && !r.done).length;
     let under = zero();
     let over = zero();
     let earned = zero();
@@ -343,6 +353,6 @@ export function whereTheMoneyIs(
       if (r.billing.state === "under") under = under.plus(r.billing.difference.abs());
       if (r.billing.state === "over") over = over.plus(r.billing.difference);
     }
-    return { month, under, over, earned, invoiced, counted, unknown };
+    return { month, under, over, earned, invoiced, counted, unknown, behind };
   });
 }
