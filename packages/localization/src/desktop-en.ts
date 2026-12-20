@@ -2916,6 +2916,11 @@ const EN = {
     dueOn: "due {date}",
     judgedStade: "Progress {percent} for {part} at the end of {month}",
     judgedOffice: "The office's judgement: {percent}",
+    /** Drawn short above the work's bars; the sentences above are said to a screen reader. */
+    judgedStadeShort: "Stade {percent} · {part} · {month}",
+    judgedOfficeShort: "Office: {percent}",
+    meterJustified: "justified {amount}",
+    meterInvoiced: "invoiced {amount}",
     justifies: "The work justifies {amount} in all, {before} approved before",
     justifiesFirst: "The work justifies {amount}",
     may: "May be approved: {amount}",

@@ -2910,6 +2910,11 @@ export const desktopDa: DesktopUi = {
     dueOn: "forfalder {date}",
     judgedStade: "Stade {percent} for {part} ved udgangen af {month}",
     judgedOffice: "Kontorets vurdering: {percent}",
+    /** Drawn short above the work's bars; the sentences above are said to a screen reader. */
+    judgedStadeShort: "Stade {percent} · {part} · {month}",
+    judgedOfficeShort: "Kontoret: {percent}",
+    meterJustified: "berettiget {amount}",
+    meterInvoiced: "faktureret {amount}",
     justifies: "Arbejdet berettiger {amount} i alt, {before} godkendt før",
     justifiesFirst: "Arbejdet berettiger {amount}",
     may: "Kan godkendes: {amount}",
