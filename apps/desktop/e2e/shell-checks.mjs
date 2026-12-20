@@ -84,7 +84,7 @@ const aside = (pg) => pg.locator("aside");
     "the places in two groups, Overblik and Opsætning, Indstillinger last",
     groups.map((g) => g.toLowerCase()).join("|") === "overblik|opsætning" &&
       places.map((x) => x.replace(/\s+\d+$/, "").trim()).join("|") ===
-        "Projekter|Tidslinje|Fejl i Budgetark|Bemanding|Tillæg|Datakilder|Indstillinger",
+        "Projekter|Tidslinje|Nøgletal|Fejl i Budgetark|Bemanding|Tillæg|Datakilder|Indstillinger",
     places.join("|"),
   );
   const marks = () =>
@@ -95,14 +95,14 @@ const aside = (pg) => pg.locator("aside");
     );
   check(
     "the place you are on, and only it, has the arm's hook",
-    (await marks()).join(" ") === "page:1 -:0 -:0 -:0 -:0 -:0 -:0",
+    (await marks()).join(" ") === "page:1 -:0 -:0 -:0 -:0 -:0 -:0 -:0",
     (await marks()).join(" "),
   );
   await aside(pg)
     .getByRole("button", { name: /^Indstillinger/ })
     .click();
   await pg.getByRole("heading", { name: "Indstillinger", level: 1 }).waitFor();
-  check("pressed, the hook goes with it", (await marks()).join(" ") === "-:0 -:0 -:0 -:0 -:0 -:0 page:1", (await marks()).join(" "));
+  check("pressed, the hook goes with it", (await marks()).join(" ") === "-:0 -:0 -:0 -:0 -:0 -:0 -:0 page:1", (await marks()).join(" "));
   // The menu under the organization.
   await aside(pg)
     .getByRole("button", { name: /^Omnie/ })

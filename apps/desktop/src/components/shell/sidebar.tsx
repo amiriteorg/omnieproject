@@ -33,6 +33,7 @@ const SOURCES_AT = CHANGE_ORDERS_AT + 1;
 export type Place =
   | "projects"
   | "timeline"
+  | "keyFigures"
   | "toFix"
   | "crew"
   | "changeOrders"
@@ -377,6 +378,13 @@ export function Sidebar({
             title={hint(2)}
             onClick={() => go("timeline")}
             warm={() => warm("timeline")}
+          />
+          <NavItem
+            icon="keyFigures"
+            label={t.app.keyFigures}
+            current={place === "keyFigures"}
+            onClick={() => go("keyFigures")}
+            warm={() => warm("keyFigures")}
           />
           <NavItem
             icon="attention"

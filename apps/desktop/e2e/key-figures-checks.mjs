@@ -1,0 +1,261 @@
+// Nøgletal (module 9) in the demo build (`vite --mode demo`), on the fixed clock (Tuesday 15 December 2026): the place
+// from the sidebar and from Gå til, remembered; its six figures, the same as Stade's and Underentreprenører's own; DG per
+// project, the most fallen first, said in words and opened with a press or the keyboard, its page going back to Nøgletal;
+// the project left out said; Hvor er pengene and the months; the export as CSV and a workbook; English in a narrow
+// window; and axe-core's WCAG 2.2 A and AA rules, light and dark. Invented data only. Not part of run.mjs (the figures
+// from the organization's records are the demo's and the portal's):
+//
+//   bunx vite --mode demo --port 4810 --strictPort     (in apps/desktop)
+//   node apps/desktop/e2e/key-figures-checks.mjs http://127.0.0.1:4810/
+import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { launch } from "./browser.mjs";
+
+const axe = readFileSync(createRequire(import.meta.url).resolve("axe-core/axe.min.js"), "utf8");
+const url = process.argv[2] ?? "http://127.0.0.1:4810/";
+const browser = await launch();
+const results = [];
+const check = (name, ok, detail = "") => results.push(`${ok ? "PASS" : "FAIL"}  ${name}${detail ? `  (${detail})` : ""}`);
+const errors = [];
+
+async function page(width = 1280) {
+  const pg = await browser.newPage({ viewport: { width, height: 900 } });
+  pg.on("pageerror", (e) => errors.push(String(e)));
+  await pg.goto(url);
+  await pg.getByRole("heading", { name: /^(Projekter|Projects)$/ }).waitFor({ timeout: 30_000 });
+  return pg;
+}
+const PLACE = "Nøgletal";
+const toPlace = async (pg, name = PLACE) => {
+  await pg.locator(".places").getByRole("button", { name, exact: true }).click();
+  await ready(pg, name);
+};
+// The figures from the records are read after the page is drawn: ready when they no longer say they are being read.
+const ready = async (pg, name = PLACE) => {
+  await pg.getByRole("heading", { name, level: 1 }).waitFor({ timeout: 15_000 });
+  await pg.locator(".kf-margins").waitFor({ timeout: 15_000 });
+  await pg.waitForFunction(() => !document.querySelector(".key-figures")?.textContent?.includes("…"), null, { timeout: 15_000 });
+};
+const audit = async (pg) => {
+  await pg.addScriptTag({ content: axe });
+  return pg.evaluate(async () => {
+    const r = await window.axe.run(document, {
+      runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"] },
+    });
+    return r.violations.map(
+      (v) =>
+        `${v.id}: ${v.nodes
+          .map((n) => n.target.join(" "))
+          .slice(0, 3)
+          .join("; ")}`,
+    );
+  });
+};
+// Spaces as one (Danish figures hold no-break spaces), and a minus as a hyphen.
+const flat = (s) => s.replace(/\s+/g, " ").replace(/−/g, "-").trim();
+/** A figure's label, value and note, by its label. */
+const figure = async (pg, label) => {
+  const key = pg.locator(".key-figures > .kpi").filter({ has: pg.locator("dt", { hasText: new RegExp(`^${label}$`) }) });
+  return flat(await key.innerText());
+};
+const rows = async (pg) => (await pg.locator(".kf-margins li button").allInnerTexts()).map(flat);
+
+// ── The place, its figures, and DG per project ─────────────────────────────────────────────────────────────────────
+{
+  const pg = await page();
+  const names = (await pg.locator(".places button").allInnerTexts()).map((s) => s.trim().split("\n")[0]);
+  check(
+    "the sidebar has Nøgletal after Tidslinje, without a ⌘ number",
+    names.indexOf("Nøgletal") === names.indexOf("Tidslinje") + 1 &&
+      (await pg.locator(".places").getByRole("button", { name: PLACE }).getAttribute("aria-keyshortcuts")) === null,
+    names.join(" | "),
+  );
+  await toPlace(pg);
+  check(
+    "it opens there, the current place, and says how many projects",
+    (await pg.locator(".places").getByRole("button", { name: PLACE }).getAttribute("aria-current")) === "page" &&
+      (await pg.getByText("8 projekter, fra deres Budgetark og e-conomic").count()) === 1,
+  );
+  const labels = (await pg.locator(".key-figures dt").allInnerTexts()).map(flat);
+  check(
+    "six figures, in order",
+    labels.join(" | ") === "Solgt | Forventet DG | Faktureret | Udført, ikke faktureret | Faktureret forud for arbejdet | Til beslutning",
+    labels.join(" | "),
+  );
+  const sold = await figure(pg, "Solgt");
+  check(
+    "sold: the approved revenue, its DG and DB, and the project left out said",
+    sold === "Solgt 14.155.800,00 kr. DG 18,3 % · DB 2.595.800,00 kr. · 1 projekt ikke med",
+    sold,
+  );
+  const expected = await figure(pg, "Forventet DG");
+  check("expected DG, and how far it moved since it was sold", expected === "Forventet DG 17,1 % -1,2 procentpoint siden salget", expected);
+  const invoiced = await figure(pg, "Faktureret");
+  check(
+    "invoiced, as a share of the approved revenue, with its meter",
+    invoiced === "Faktureret 7.357.800,00 kr. 51,1 % af den godkendte omsætning" &&
+      (await pg.locator(".key-figures .bg-series-invoiced").count()) === 1,
+    invoiced,
+  );
+  const under = await figure(pg, "Udført, ikke faktureret");
+  const over = await figure(pg, "Faktureret forud for arbejdet");
+  const waiting = await figure(pg, "Til beslutning");
+  check(
+    "from the records: under- and over-invoiced at each stade's newest month, and the invoices to decide",
+    under === "Udført, ikke faktureret 385.940,00 kr. 3 projekter, hver ved sin nyeste stade · 1 uden kendt fakturering" &&
+      over === "Faktureret forud for arbejdet 81.332,00 kr. 3 projekter, hver ved sin nyeste stade · 1 uden kendt fakturering" &&
+      waiting === "Til beslutning 336.000,00 kr. 5 fakturaer fra underentreprenører",
+    `${under} | ${over} | ${waiting}`,
+  );
+
+  const lines = await rows(pg);
+  check(
+    "DG per project: every project with a Budgetark, the most fallen first",
+    lines.length === 7 &&
+      lines[0]?.startsWith("036 Strandvejen 12: DG 19,3 % som solgt, 13,3 % forventet nu, -6,0 procentpoint.") &&
+      lines[1]?.startsWith("041 Frederiksberg Allé 3, bagbygning: DG 18,6 % som solgt, 14,5 % forventet nu, -4,1 procentpoint.") &&
+      lines.slice(2).every((l) => l.includes("uændret")),
+    lines.join(" / "),
+  );
+  const fallen = pg.locator(".kf-margins li button").first();
+  check(
+    "a fall of more than 2 points in the bad colour, with its icon and the points in words",
+    (await fallen.locator(".text-bad svg, svg.text-bad").count()) >= 1 &&
+      (await fallen.locator(".bg-bad").count()) >= 2 &&
+      (await pg.locator(".kf-margins li button").nth(2).locator(".bg-bad").count()) === 0,
+  );
+  check("its name for a screen reader says the whole line", (await fallen.getAttribute("title"))?.endsWith("-6,0 procentpoint.") ?? false);
+  check("the project left out is said, and why", (await pg.getByText("Ikke med: 1 uden Budgetark.").count()) === 1);
+  check(
+    "Hvor er pengene, and the months added up, below",
+    (await pg.locator(".kf-money svg").count()) >= 1 &&
+      (await pg.getByText("Budgetarkene for 7 projekter med daterede måneder, lagt sammen: hvad hver måned viser.").count()) === 1,
+  );
+
+  // Pressing a project opens its page, which goes back to Nøgletal.
+  await fallen.click();
+  await pg.getByRole("heading", { name: "Strandvejen 12", level: 1 }).waitFor({ timeout: 15_000 });
+  check(
+    "a project opens with a press, its page under Nøgletal",
+    (await pg.locator(".places").getByRole("button", { name: PLACE }).getAttribute("aria-current")) === "page",
+  );
+  await pg.keyboard.press("Meta+[");
+  await ready(pg).catch(() => {});
+  if ((await pg.getByRole("heading", { name: PLACE, level: 1 }).count()) === 0) await pg.goBack();
+  await ready(pg);
+  check("and back to Nøgletal", (await pg.getByRole("heading", { name: PLACE, level: 1 }).count()) === 1);
+  // From the keyboard: the second project, Enter.
+  await pg.locator(".kf-margins li button").nth(1).focus();
+  await pg.keyboard.press("Enter");
+  await pg.getByRole("heading", { name: "Frederiksberg Allé 3, bagbygning", level: 1 }).waitFor({ timeout: 15_000 });
+  check("and with the keyboard", true);
+
+  // The same figures as the places they come from.
+  await pg.locator(".places").getByRole("button", { name: "Stade", exact: true }).click();
+  await pg.locator("dl[aria-label='Stade i alt']").waitFor({ timeout: 15_000 });
+  const stade = flat(await pg.locator("dl[aria-label='Stade i alt']").innerText());
+  check(
+    "under- and over-invoiced as Stade says them",
+    stade.includes("Underfaktureret 385.940,00 kr.") && stade.includes("Overfaktureret 81.332,00 kr."),
+    stade,
+  );
+  await pg.locator(".places").getByRole("button", { name: "Underentreprenører" }).click();
+  await pg.locator(".ue-decisions").waitFor({ timeout: 15_000 });
+  const ue = flat(await pg.locator(".subcontracts dl").first().innerText());
+  check("to decide as Underentreprenører says it", ue.includes("Til beslutning 336.000,00 kr. 5 fakturaer"), ue);
+  await pg.close();
+}
+
+// ── Gå til, remembered, and the export ─────────────────────────────────────────────────────────────────────────────
+{
+  const pg = await page();
+  await pg.keyboard.press("Meta+k");
+  await pg.keyboard.type("nøgle");
+  await pg.keyboard.press("Enter");
+  await ready(pg);
+  check("Gå til finds it", (await pg.getByRole("heading", { name: PLACE, level: 1 }).count()) === 1);
+  await pg.reload();
+  await ready(pg).catch(() => {});
+  check("and it opens there again after a reload", (await pg.getByRole("heading", { name: PLACE, level: 1 }).count()) === 1);
+
+  await pg.evaluate(() => {
+    window.__saved = [];
+    window.showSaveFilePicker = async (options) => ({
+      name: options.suggestedName,
+      createWritable: async () => ({
+        write: async (blob) => {
+          window.__saved.push({ name: options.suggestedName, bytes: [...new Uint8Array(await blob.arrayBuffer())] });
+        },
+        close: async () => {},
+      }),
+    });
+  });
+  for (const as of [/^CSV/, /^Excel/]) {
+    await pg.getByRole("button", { name: "Eksportér" }).click();
+    await pg.getByRole("menuitem", { name: as }).click();
+    await pg.waitForFunction((n) => window.__saved.length === n, as.source.includes("CSV") ? 1 : 2, { timeout: 15_000 });
+  }
+  const saved = await pg.evaluate(() => window.__saved);
+  const csv = new TextDecoder().decode(new Uint8Array(saved[0]?.bytes ?? []));
+  check(
+    "exported as CSV: the figures, DG per project with the one left out, and where the money is",
+    csv.includes('"Nøgletal";"Beløb";"Procent";"Note"') &&
+      csv.includes('"Solgt";14155800;;') &&
+      csv.includes('"036";"Strandvejen 12"') &&
+      csv.includes("intet Budgetark") &&
+      csv.includes('"Måned";"Udført";"Faktureret";"Ikke faktureret";"Faktureret forud"') &&
+      /^nøgletal.*\.csv$/.test(saved[0]?.name ?? ""),
+    `${saved[0]?.name} ${csv.slice(0, 300)}`,
+  );
+  const book = Buffer.from(saved[1]?.bytes ?? []);
+  check(
+    "exported as a workbook, a sheet each",
+    book.subarray(0, 4).join(",") === "80,75,3,4" &&
+      book.includes("xl/worksheets/sheet3.xml") &&
+      !book.includes("xl/worksheets/sheet4.xml") &&
+      /^nøgletal.*\.xlsx$/.test(saved[1]?.name ?? ""),
+    `${saved[1]?.name} ${book.length} bytes`,
+  );
+  await pg.close();
+}
+
+// ── English, in a narrow window ────────────────────────────────────────────────────────────────────────────────────
+{
+  const pg = await page(420);
+  await pg.locator(".topbar button").first().click();
+  await pg.getByRole("button", { name: "EN", exact: true }).first().click();
+  await toPlace(pg, "Key figures");
+  const labels = (await pg.locator(".key-figures dt").allInnerTexts()).map(flat);
+  const first = flat((await pg.locator(".kf-margins li button").first().getAttribute("title")) ?? "");
+  check(
+    "in English: its figures and DG per project",
+    labels[0] === "Sold" &&
+      labels[1] === "Expected DG" &&
+      (await pg.getByText("Not included: 1 without a Budgetark.").count()) === 1 &&
+      first === "036 Strandvejen 12: DG 19.3% as sold, 13.3% expected now, -6.0 pp.",
+    `${labels.join(" | ")} / ${first}`,
+  );
+  const fits = await pg.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
+  const chart = await pg.locator(".kf-margins").evaluate((e) => e.scrollWidth <= e.clientWidth + 1);
+  check("a narrow window: nothing wider than it, DG per project within its panel", fits && chart, `${fits} ${chart}`);
+  check(
+    "a fall still has its icon where the points beside it aren't shown",
+    await pg.locator(".kf-margins li button").first().locator("svg.text-bad").first().isVisible(),
+  );
+  await pg.close();
+}
+
+// ── axe-core's WCAG 2.2 A and AA rules, light and dark ───────────────────────────────────────────────────────────────
+for (const theme of ["light", "dark"]) {
+  const pg = await page();
+  if (theme === "dark") await pg.getByRole("button", { name: "Mørk" }).click();
+  await toPlace(pg);
+  const list = await audit(pg);
+  check(`axe, the place (${theme})`, list.length === 0, list.join(", "));
+  await pg.close();
+}
+
+check("no errors in the page", errors.length === 0, errors.join(" | "));
+await browser.close();
+console.log(results.join("\n"));
+process.exit(results.some((r) => r.startsWith("FAIL")) ? 1 : 0);

@@ -53,6 +53,7 @@ const PATHS = {
   // One stroke: a quarter of an hour less (Mine timer, module 7).
   minus: "M5 12h14",
   stade: "M4 20h16M6.5 20v-4m4.5 4v-8m4.5 8V8M20 20V4",
+  keyFigures: "M4 17a8 8 0 0 1 16 0M12 17l4.5-5M3.5 20.5h17",
   // A hard hat: another firm's crew on the job, a subcontractor (module 8).
   subcontract: "M3.5 18h17M5.5 18v-2.5a6.5 6.5 0 0 1 13 0V18M10 9.2V6.5h4v2.7",
   remove: "M4.5 7h15M9.5 7V4.5h5V7m-8 0 1 13h9l1-13",

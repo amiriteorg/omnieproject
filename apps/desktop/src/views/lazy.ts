@@ -8,6 +8,7 @@ import { retryable } from "./retryable.ts";
 const loaders = {
   project: () => import("./project.tsx"),
   timeline: () => import("./timeline.tsx"),
+  keyFigures: () => import("./key-figures.tsx"),
   toFix: () => import("./to-fix.tsx"),
   crew: () => import("./crew.tsx"),
   changeOrders: () => import("./change-orders.tsx"),
@@ -24,6 +25,7 @@ const loaders = {
 
 export const ProjectView = retryable(() => loaders.project().then((m) => ({ default: m.ProjectView })));
 export const TimelineView = retryable(() => loaders.timeline().then((m) => ({ default: m.TimelineView })));
+export const KeyFiguresView = retryable(() => loaders.keyFigures().then((m) => ({ default: m.KeyFiguresView })));
 export const ToFixView = retryable(() => loaders.toFix().then((m) => ({ default: m.ToFixView })));
 export const CrewView = retryable(() => loaders.crew().then((m) => ({ default: m.CrewView })));
 export const ChangeOrdersView = retryable(() => loaders.changeOrders().then((m) => ({ default: m.ChangeOrdersView })));

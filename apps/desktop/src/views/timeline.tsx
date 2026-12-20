@@ -175,8 +175,9 @@ function Notes({ t, timeline }: { t: DesktopUi; timeline: Timeline }) {
 // What the portfolio's months are, and what isn't in them. Projects whose months can't be read are named, up to five
 // and then "2 more" (six are all named, rather than "1 more").
 const NAMED = 5;
-/** `inFile`: for an export, where the projects aren't above and a month that can't be added up isn't "?". */
-function portfolioNotes(t: DesktopUi, lang: Lang, portfolio: PortfolioMonths, inFile = false): string[] {
+/** `inFile`: for an export, where the projects aren't above and a month that can't be added up isn't "?". `lead`: what
+ * the months are, said first in place of the timeline's own words (Nøgletal's, where no projects are listed above). */
+export function portfolioNotes(t: DesktopUi, lang: Lang, portfolio: PortfolioMonths, inFile = false, lead?: string): string[] {
   const label = (p: ProjectRow) => (p.name ? `${p.number} ${p.name}` : p.number);
   const listed = (all: readonly ProjectRow[]) => {
     const named = (all.length > NAMED + 1 ? all.slice(0, NAMED) : all).map(label);
@@ -187,11 +188,12 @@ function portfolioNotes(t: DesktopUi, lang: Lang, portfolio: PortfolioMonths, in
   };
   const projects = listed(portfolio.unreadable);
   return [
-    portfolio.projects === 1
-      ? inFile
-        ? t.timeline.portfolioNoteFileOne
-        : t.timeline.portfolioNoteOne
-      : fill(inFile ? t.timeline.portfolioNoteFile : t.timeline.portfolioNote, { count: portfolio.projects }),
+    lead ??
+      (portfolio.projects === 1
+        ? inFile
+          ? t.timeline.portfolioNoteFileOne
+          : t.timeline.portfolioNoteOne
+        : fill(inFile ? t.timeline.portfolioNoteFile : t.timeline.portfolioNote, { count: portfolio.projects })),
     ...(portfolio.beforeStart > 0 ? [t.timeline.portfolioBeforeStart] : []),
     ...(portfolio.tooLong === 0
       ? []

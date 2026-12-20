@@ -6,6 +6,20 @@ repository on GitHub starts its own numbering.
 
 ## Unreleased
 
+- **Nøgletal: the business on one page (module 9, first part)** ([plan](docs/plans/m9-dashboards.md)).
+  - **Six figures now:** what is sold and its DG and DB; the DG expected where the jobs end (_Hvor ender vi?_ summed)
+    and how many points it moved, in the bad colour with its icon when it fell more than 2; what is invoiced, as a
+    share of the approved revenue with a meter; work done and not invoiced, and invoiced ahead of the work, each
+    project at its newest stade (the same figures as Stade's); and what waits for a decision from the subcontractors
+    (the same as Underentreprenører's). Each figure says how many projects it leaves out.
+  - **DG per project:** each project's DG as sold (a ring) and as expected now (a dot), with a line between them, the
+    most fallen first. A fall of more than 2 points is in the bad colour with an icon. Every line is said in words, and
+    one press or Enter opens the project, whose page goes back to Nøgletal. The twelve most fallen are shown, then all
+    on asking. Projects left out are said, and why.
+  - **Month by month:** Hvor er pengene over every project with a stade, and the Budgetarks' months added up.
+  - **Export** as CSV or a workbook: the figures, DG per project with those left out, and where the money is.
+  - **Where:** in the sidebar after Tidslinje and in Gå til, remembered. The desktop app, which has no records yet, shows
+    the figures from the Budgetarks and e-conomic.
 - **Subcontractors on a project's page (module 8, third part)** ([plan](docs/plans/m8-subcontractors.md)).
   - **The panel:** what the project's subcontracts come to with their additions, their work done by the stade (and how
     many firms are measured), what they have invoiced and what is approved, and what waits for a decision and how much
