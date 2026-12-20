@@ -6,6 +6,47 @@ repository on GitHub starts its own numbering.
 
 ## Unreleased
 
+- **Subcontractors on a project's page (module 8, third part)** ([plan](docs/plans/m8-subcontractors.md)).
+  - **The panel:** what the project's subcontracts come to with their additions, their work done by the stade (and how
+    many firms are measured), what they have invoiced and what is approved, and what waits for a decision and how much
+    of it is overdue. Each firm's work done against its invoicing is shown as bars. What Omnie finds on the invoices
+    waiting is said, with the way to it.
+  - **The way there:** _Åbn i Underentreprenører_ shows the place for the project. A project with none offers its first
+    subcontract, its form open on the project.
+  - **On Underentreprenører:** a choice of project, kept while the app is open. A new subcontract starts on the project
+    shown, and the export is named for it.
+- **Underentreprenører: the subcontractors' place (module 8, second part)** ([plan](docs/plans/m8-subcontractors.md)).
+  - **To decide:** every invoice waiting, the overdue first, then by due date, the held last. Each says how the work
+    is measured (the stade part at the month's end, or the office's judgement), what it justifies and what was approved
+    before. Beside it is what Omnie finds: beyond the work and by how much, beyond the contract, the firm claiming
+    ahead of the stade, nothing to judge it by, a stade behind. Each comes with its fix.
+  - **Deciding:** approve what the work justifies in one press. The amount starts at that and the note says why, and
+    more than the invoice is refused. Or hold it with a reason (Enter saves, Escape leaves, Fortryd takes it back), lift
+    a hold, or judge the progress where no stade part measures the work.
+  - **Key figures:** what waits and how much is overdue, what goes beyond the work, what is held, and what is held
+    back until handover. A chart shows each firm's work done (orange) against what it has invoiced (violet), each said
+    in words.
+  - **The firms:** contract with additions, progress, invoiced, approved, held back and left. Each opens on its
+    invoices and how each was decided.
+  - **Registering:** a subcontract (the project's stade part offered, 10 % held back unless changed, additions) and an
+    invoice. The invoice is dated today and due 30 days on, the due date following the date until set. A credit note is
+    entered with minus in front.
+  - **Export** to CSV and Excel: the firms and the invoices, each a sheet.
+- **Fixed:** an invoice waiting for approval counted only the approvals dated before it. Approving a newer invoice
+  first left an older one free to be approved for work already paid for. It now counts every approval on the
+  subcontract.
+- **Subcontractors: the records and their rules (module 8, first part)** ([plan](docs/plans/m8-subcontractors.md)).
+  - **A subcontract:** a firm's contract on a project. It holds the contract sum excl. VAT, what has been agreed in
+    addition since (a deduction below 0), the share held back until handover (up to 50 %), and the part of the
+    project's stade that measures the work, if any. It is never approved. No contact details are kept.
+  - **A subcontractor's invoice,** judged by how far the firm's work has got. That is the stade part's completion at
+    the end of the invoice's month, or what the office says, never only the firm's own word. Omnie works out what the
+    work justifies (contract × progress, less the share held back, less what was approved before) and what the
+    invoice may be approved for.
+  - **Approving one** says what is approved of it, and freezes it with who approved it and why: kept as bookkeeping
+    material. The portal and the demo refuse an invoice on another project's subcontract, a number the firm has used,
+    and approving without an amount or while it is held.
+  - **The demo** has six invented firms on five projects, their invoices showing each case.
 - **Montører and Timesatser: a project's crew and what its hours cost (module 7, fourth part)**
   ([plan](docs/plans/m7-hours.md)).
   - **On a project's page:** who is on it and from when, with their hours registered in Omnie. Beside them, what the

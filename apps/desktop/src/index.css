@@ -54,6 +54,9 @@
 @source "./views/team-hours.tsx";
 @source "./views/stade.tsx";
 @source "./views/stade-chart.tsx";
+@source "./views/subcontracts.tsx";
+@source "./views/subcontracts-chart.tsx";
+@source "./views/project-subcontracts.tsx";
 @source "./views/payment-plan-editor.tsx";
 @source "./views/project-payment-plan.tsx";
 @source "./views/ending.tsx";

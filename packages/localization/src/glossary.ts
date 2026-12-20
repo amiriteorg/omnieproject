@@ -44,6 +44,16 @@ export const GLOSSARY = {
   udfoert: { da: "Udført", en: "Earned", meaning: "What the work done is worth: each part's value times its completion." },
   underfaktureret: { da: "Underfaktureret", en: "Under-invoiced", meaning: "Work done and not yet invoiced: invoiced below earned." },
   overfaktureret: { da: "Overfaktureret", en: "Over-invoiced", meaning: "Invoiced ahead of the work done: invoiced above earned." },
+  underentreprenoer: {
+    da: "Underentreprenør (UE)",
+    en: "Subcontractor",
+    meaning: "A firm doing part of a project's work under contract to the client, invoicing the client for it.",
+  },
+  tilbageholdelse: {
+    da: "Tilbageholdelse",
+    en: "Retention",
+    meaning: "A share of what a subcontractor's work justifies, held back until handover.",
+  },
 } as const satisfies Record<string, GlossaryEntry>;
 
 export type GlossaryKey = keyof typeof GLOSSARY;

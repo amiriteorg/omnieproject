@@ -55,8 +55,11 @@ import {
   readPaymentPlan,
   readRates,
   readStade,
+  readSubcontract,
+  readSubcontractInvoice,
   readTimesheet,
   type StadeProblem,
+  type SubcontractProblem,
   stadeProblem,
   storedBudgetFigures,
   storedChangeOrderFigures,
@@ -64,6 +67,7 @@ import {
   storedPaymentPlanFigures,
   storedStadeFigures,
   storedTimesheetFigures,
+  subcontractInvoiceProblem,
   type Timesheet,
   timesheetProblem,
 } from "@omnie/finance";
@@ -317,6 +321,46 @@ async function checkRates(
   );
 }
 
+/** A firm's subcontract on a project (module 8): read in full. */
+function prepareSubcontract(body: Record<string, unknown>): Prepared {
+  const read = readSubcontract(body);
+  return read.ok ? { ok: true, body: { ...read.subcontract } } : read;
+}
+
+/** A subcontractor's invoice (module 8): read in full. */
+function prepareSubcontractInvoice(body: Record<string, unknown>): Prepared {
+  const read = readSubcontractInvoice(body);
+  return read.ok ? { ok: true, body: { ...read.invoice } } : read;
+}
+
+/** An invoice beside the project's subcontracts and its subcontract's other invoices (`subcontractInvoiceProblem` in
+ * @omnie/finance, the demo's too): on one of the project's subcontracts, its number once there, and approved only with
+ * what is approved of it and no hold. */
+async function checkSubcontractInvoice(
+  store: OrgRecords,
+  body: Record<string, unknown>,
+  project: string | null,
+  at: CheckedAt,
+): Promise<SubcontractProblem | null> {
+  const read = readSubcontractInvoice(body);
+  if (!read.ok || project === null) return null;
+  const subcontracts = (await store.list("subcontract", project)).map((r) => r.id);
+  const others = await Promise.all(
+    (await store.list("subcontract-invoice", project)).map(async (r) => {
+      const kept = await store.get("subcontract-invoice", r.id);
+      const same = kept?.body.subcontract === read.invoice.subcontract;
+      return { id: r.id, number: same && typeof kept?.body.number === "string" ? kept.body.number : "" };
+    }),
+  );
+  return subcontractInvoiceProblem(
+    at.id,
+    read.invoice,
+    at.approving,
+    subcontracts,
+    others.filter((o) => o.number !== ""),
+  );
+}
+
 const EVERYONE_BUT_INTEGRATION: readonly Role[] = ["organization-admin", "management", "finance", "project-manager", "sales", "auditor"];
 
 export const KINDS: Readonly<Record<string, Kind>> = {
@@ -400,6 +444,25 @@ export const KINDS: Readonly<Record<string, Kind>> = {
     prepare: prepareRates,
     project: "none",
     check: checkRates,
+  },
+  // A firm's subcontract on a project (module 8): kept by who runs the project and finance. Never approved: it changes as
+  // the work goes on, each save a version.
+  subcontract: {
+    read: EVERYONE_BUT_INTEGRATION,
+    write: ["management", "finance", "project-manager"],
+    approve: [],
+    prepare: prepareSubcontract,
+    project: "required",
+  },
+  // A subcontractor's invoice (module 8), judged by how far the firm's work has got. Approving it says what is approved
+  // of it, for paying in e-conomic; it is frozen from then on and kept as bookkeeping material (compliance plan §2).
+  "subcontract-invoice": {
+    read: EVERYONE_BUT_INTEGRATION,
+    write: ["management", "finance", "project-manager"],
+    approve: ["management", "finance", "project-manager"],
+    prepare: prepareSubcontractInvoice,
+    project: "required",
+    check: checkSubcontractInvoice,
   },
 };
 

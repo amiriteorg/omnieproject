@@ -1,4 +1,15 @@
-import { budgetFromCalculation, calculate, readCalculation, revisionOf } from "@omnie/finance";
+import {
+  budgetFromCalculation,
+  calculate,
+  invoiceFlaws,
+  progressOf,
+  readCalculation,
+  readStade,
+  readSubcontract,
+  readSubcontractInvoice,
+  revisionOf,
+  subcontractFigures,
+} from "@omnie/finance";
 import { describe, expect, it } from "vitest";
 import { newCalculation } from "../calculation.ts";
 import { DEMO_FITTER, type Records, type Result } from "../records.ts";
@@ -420,5 +431,89 @@ describe("the demo's hours (module 7)", () => {
     // Last month is approved: frozen.
     const old = value(await records.get("timesheet", november.id)).body;
     expect((await records.save("timesheet", november.id, november.version, draft(old))).ok).toBe(false);
+  });
+});
+
+describe("the demo's subcontractors (module 8)", () => {
+  const AT = new Date("2026-12-15T09:00:00Z");
+
+  /** Every invoice by number: its state, what it may be approved for, and what Omnie finds on it. */
+  async function judged(records: Records) {
+    const out = new Map<string, { state: string; may: string | null; flaws: string[]; id: string; project: string | null }>();
+    const stades = value(await records.list("stade")).records;
+    const invoices = value(await records.list("subcontract-invoice")).records;
+    for (const h of value(await records.list("subcontract")).records) {
+      const read = readSubcontract(value(await records.get("subcontract", h.id)).body);
+      if (!read.ok) throw new Error("subcontract");
+      const sh = stades.find((x) => x.project === h.project);
+      const st = sh ? readStade(value(await records.get("stade", sh.id)).body) : null;
+      const stade = st?.ok ? st.stade : null;
+      const kept = [];
+      for (const ih of invoices.filter((x) => x.project === h.project)) {
+        const r = readSubcontractInvoice(value(await records.get("subcontract-invoice", ih.id)).body);
+        if (r.ok && r.invoice.subcontract === h.id) kept.push({ id: ih.id, invoice: r.invoice, approved: ih.state === "approved" });
+      }
+      const f = subcontractFigures(read.subcontract, kept, (i) => progressOf(read.subcontract, i, stade));
+      for (const x of f.invoices) {
+        const k = kept.find((q) => q.id === x.id);
+        if (!k) continue;
+        out.set(k.invoice.number, {
+          id: k.id,
+          project: h.project,
+          state: x.state,
+          may: x.may?.toFixed() ?? null,
+          flaws: invoiceFlaws(k.invoice, x, f.contract, "2026-12-15").map((q) => q.kind),
+        });
+      }
+    }
+    return out;
+  }
+
+  it("has six firms on five projects, their invoices showing each case Omnie finds", async () => {
+    const records = demoRecords(() => AT);
+    const firms = value(await records.list("subcontract")).records;
+    expect(firms.map((h) => h.project).sort()).toEqual(["036", "036", "038", "039", "041", "046"]);
+    const all = await judged(records);
+    expect(all.get("S-5602")).toMatchObject({ state: "waiting", may: "24000", flaws: ["due"] });
+    expect(all.get("NA-2077")).toMatchObject({ state: "waiting", may: "169490", flaws: ["beyond-work", "claimed-ahead", "due"] });
+    expect(all.get("KF-118")).toMatchObject({ state: "held", flaws: [] });
+    expect(all.get("KF-131")).toMatchObject({ state: "waiting", flaws: ["due"] });
+    expect(all.get("GA-77")).toMatchObject({ state: "waiting", may: null, flaws: ["no-progress"] });
+    expect(all.get("EP-9080")).toMatchObject({ state: "waiting", may: "25000", flaws: [] });
+    // Approved ones were approved for what the work justified then, and are decided.
+    expect([...all.values()].filter((x) => x.state === "approved")).toHaveLength(7);
+    expect([...all.values()].filter((x) => x.state === "approved").every((x) => x.flaws.length === 0)).toBe(true);
+  });
+
+  it("keeps the portal's rules: one number per firm, approved with an amount and no hold, a firm's contract never approved", async () => {
+    const records = demoRecords(() => AT);
+    const all = await judged(records);
+    const s5602 = all.get("S-5602");
+    const kf118 = all.get("KF-118");
+    if (!s5602 || !kf118) throw new Error("no invoices");
+    const got = value(await records.get("subcontract-invoice", s5602.id));
+    const body = got.body as Record<string, unknown>;
+    const draft = (b: unknown) => ({ title: "Faktura", project: "036", body: b, note: null });
+    const rule = (problem: string) => ({ ok: false, failure: { code: "bad-basis", problem } });
+    expect(await records.create("subcontract-invoice", draft({ ...body, number: "s-5602" }))).toEqual(rule("invoice-number-exists"));
+    expect(await records.create("subcontract-invoice", { ...draft({ ...body, number: "S-9999" }), project: "038" })).toEqual(
+      rule("subcontract-missing"),
+    );
+    expect(await records.approve("subcontract-invoice", s5602.id, got.head.version, "Ok")).toEqual(rule("approved-missing"));
+    const saved = value(await records.save("subcontract-invoice", s5602.id, got.head.version, draft({ ...body, approved: "24000" })));
+    const done = value(await records.approve("subcontract-invoice", s5602.id, saved.record.version, "Godkendt efter stade"));
+    expect(done.record).toMatchObject({ state: "approved", approvedNote: "Godkendt efter stade" });
+    const held = value(await records.get("subcontract-invoice", kf118.id));
+    const heldBody = held.body as Record<string, unknown>;
+    const withAmount = value(
+      await records.save("subcontract-invoice", kf118.id, held.head.version, {
+        ...draft({ ...heldBody, approved: "90000" }),
+        project: "038",
+      }),
+    );
+    expect(await records.approve("subcontract-invoice", kf118.id, withAmount.record.version, "Ok")).toEqual(rule("invoice-held"));
+    const firm = value(await records.list("subcontract", "036")).records[0];
+    if (!firm) throw new Error("no firm");
+    expect(await records.approve("subcontract", firm.id, firm.version, "Ok")).toEqual({ ok: false, failure: { code: "forbidden" } });
   });
 });

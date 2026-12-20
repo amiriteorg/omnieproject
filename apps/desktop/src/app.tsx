@@ -37,6 +37,7 @@ import {
   SettingsView,
   SourcesView,
   StadeView,
+  SubcontractsView,
   TeamHoursView,
   TimelineView,
   ToFixView,
@@ -74,7 +75,7 @@ const PLACES = (
 const RECORDS = capabilities.demo || capabilities.browserStorage;
 const REMEMBERED: readonly Place[] = [
   ...PLACES,
-  ...(RECORDS ? (["calculations", "budgets", "paymentPlans", "stade", "hours"] as const) : []),
+  ...(RECORDS ? (["calculations", "budgets", "paymentPlans", "stade", "hours", "subcontracts"] as const) : []),
   "settings",
 ];
 /** The kinds of view a history entry may hold (lib/view-history.ts). */
@@ -324,7 +325,8 @@ export function App() {
     place === "budgets" ||
     place === "paymentPlans" ||
     place === "stade" ||
-    place === "hours"
+    place === "hours" ||
+    place === "subcontracts"
       ? "projects"
       : place;
   useEffect(() => {
@@ -419,6 +421,13 @@ export function App() {
       .then((m) => m.showInStade(project))
       .catch(() => {})
       .finally(() => go("stade"));
+  // And Underentreprenører's, from the project's page: the place shown for the project, a new subcontract's form open
+  // on it where asked.
+  const toSubcontracts = (project: string, add = false) =>
+    void import("./views/subcontracts.tsx")
+      .then((m) => m.showInSubcontracts(project, add))
+      .catch(() => {})
+      .finally(() => go("subcontracts"));
   // Afslut måned from Gå til: to Projekter, where its dialog opens (views/projects.tsx), offered where the button there is.
   const [closeWanted, setCloseWanted] = useState(false);
   const closeOffered =
@@ -634,6 +643,7 @@ export function App() {
                   }}
                   toPaymentPlans={toPaymentPlans}
                   toStade={toStade}
+                  toSubcontracts={toSubcontracts}
                   toHours={hours ? () => go("hours") : null}
                 />
               ) : place === "crew" ? (
@@ -676,6 +686,16 @@ export function App() {
                   waiting={!capabilities.demo && !portalAsked}
                   role={recordsRole}
                   projects={loaded.data?.projects ?? []}
+                />
+              ) : place === "subcontracts" ? (
+                <SubcontractsView
+                  t={t}
+                  lang={lang}
+                  orgId={capabilities.demo ? null : (portalSession?.orgId ?? null)}
+                  waiting={!capabilities.demo && !portalAsked}
+                  role={recordsRole}
+                  projects={loaded.data?.projects ?? []}
+                  toStade={toStade}
                 />
               ) : place === "paymentPlans" ? (
                 <PaymentPlansView

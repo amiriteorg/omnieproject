@@ -30,6 +30,7 @@ import { ProjectBudgetPanel, type ToBudgets } from "./project-budget.tsx";
 import { ProjectFittersPanel } from "./project-fitters.tsx";
 import { ProjectPaymentPlanPanel, type ToPaymentPlans } from "./project-payment-plan.tsx";
 import { ProjectStadePanel, type ToStade } from "./project-stade.tsx";
+import { ProjectSubcontractsPanel, type ToSubcontracts } from "./project-subcontracts.tsx";
 import { OpenSheets } from "./sheet-viewer.tsx";
 import { FIX_HEADING, FixPanel } from "./to-fix.tsx";
 import { ToSign } from "./to-sign.tsx";
@@ -114,6 +115,7 @@ export function ProjectView({
   budgets = null,
   toPaymentPlans = null,
   toStade = null,
+  toSubcontracts = null,
   toHours = null,
 }: {
   t: DesktopUi;
@@ -146,6 +148,8 @@ export function ProjectView({
   toPaymentPlans?: ToPaymentPlans | null;
   /** The way to Stade, for the project's stade kept in Omnie (module 6); where `budgets` is. */
   toStade?: ToStade | null;
+  /** The way to Underentreprenører (module 8), for the project's subcontractors; where `budgets` is. */
+  toSubcontracts?: ToSubcontracts | null;
   /** The way to Timer (module 7), from the project's fitters; where `budgets` is and the person reads everyone's hours. */
   toHours?: (() => void) | null;
 }) {
@@ -407,6 +411,18 @@ export function ProjectView({
               role={budgets.role}
               toStade={toStade}
               invoices={read?.invoices ? { invoices: read.invoices, retrievedAt: read.retrievedAt } : null}
+            />
+          ) : null}
+          {/* Its subcontractors (module 8): their work done against what they have invoiced, and what waits. */}
+          {budgets && toSubcontracts ? (
+            <ProjectSubcontractsPanel
+              t={t}
+              lang={lang}
+              number={row.number}
+              orgId={budgets.orgId}
+              waiting={budgets.waiting}
+              role={budgets.role}
+              toSubcontracts={toSubcontracts}
             />
           ) : null}
           <PaymentPlanPanel t={t} lang={lang} row={row} economic={invoicedInEconomic} />

@@ -121,6 +121,13 @@ describe("the portal's records, from the page", () => {
     }
   });
 
+  it("a subcontractor's invoice's rules are said the same way: on its project's subcontract, its number once, approved with an amount and no hold (module 8)", async () => {
+    for (const problem of ["subcontract-missing", "invoice-number-exists", "approved-missing", "invoice-held"]) {
+      const refused = portal(() => json({ error: "bad_basis", problem }, 409));
+      expect(await refused.records.create("subcontract-invoice", DRAFT)).toEqual({ ok: false, failure: { code: "bad-basis", problem } });
+    }
+  });
+
   it("a stade's own rule is said the same way: one per project (module 6)", async () => {
     const refused = portal(() => json({ error: "bad_basis", problem: "stade-exists" }, 409));
     expect(await refused.records.create("stade", DRAFT)).toEqual({ ok: false, failure: { code: "bad-basis", problem: "stade-exists" } });

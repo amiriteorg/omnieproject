@@ -8,6 +8,7 @@ import type {
   Figure,
   PaymentPlanProblem,
   RoundingStep,
+  SubcontractProblem,
 } from "@omnie/finance";
 import {
   CALCULATION_LIMITS,
@@ -16,6 +17,7 @@ import {
   type HoursProblem,
   PAYMENT_PLAN_PROBLEMS,
   ROUNDING_STEPS,
+  SUBCONTRACT_PROBLEMS,
 } from "@omnie/finance";
 import { type DesktopUi, fill, formatAmount, formatDateTime, formatPercent, type Lang } from "@omnie/localization";
 import {
@@ -1498,6 +1500,8 @@ export function FailureBanner({
 const isChangeOrderRule = (rule: string): rule is ChangeOrderProblem => (CHANGE_ORDER_PROBLEMS as readonly string[]).includes(rule);
 /** A rule of the hours kinds (module 7): a crew, a timesheet, the rates. */
 const isHoursRule = (rule: string): rule is HoursProblem => (HOURS_PROBLEMS as readonly string[]).includes(rule);
+/** A rule of the subcontractor kinds (module 8). */
+const isSubcontractRule = (rule: string): rule is SubcontractProblem => (SUBCONTRACT_PROBLEMS as readonly string[]).includes(rule);
 /** A rule only a payment plan has. */
 const isPlanRule = (rule: string): rule is (typeof PAYMENT_PLAN_PROBLEMS)[number] =>
   (PAYMENT_PLAN_PROBLEMS as readonly string[]).includes(rule);
@@ -1525,7 +1529,11 @@ export function failureText(t: DesktopUi, failure: RecordsFailure, kind: RecordK
                   ? t.fitters.failure["bad-record"]
                   : kind === "rates"
                     ? t.hourRates.failure["bad-record"]
-                    : c.failure["bad-record"];
+                    : kind === "subcontract"
+                      ? t.subcontracts.failure["bad-record"]
+                      : kind === "subcontract-invoice"
+                        ? t.subcontracts.failure["bad-invoice"]
+                        : c.failure["bad-record"];
     return fill(said, { fields });
   }
   if (failure.code === "bad-basis") {
@@ -1533,6 +1541,7 @@ export function failureText(t: DesktopUi, failure: RecordsFailure, kind: RecordK
     if (isChangeOrderRule(rule)) return t.changeOrderRecords.rules[rule];
     if (rule === "stade-exists") return t.stade.rules[rule];
     if (isHoursRule(rule)) return t.timesheets.rules[rule];
+    if (isSubcontractRule(rule)) return t.subcontracts.rules[rule];
     // A payment plan's rules in its own words: a budget's say "budget".
     if (kind === "payment-plan" || isPlanRule(rule)) return t.paymentPlans.rules[rule as PaymentPlanProblem] ?? c.failure.unexpected;
     return t.budgets.basis[rule];
@@ -1542,6 +1551,10 @@ export function failureText(t: DesktopUi, failure: RecordsFailure, kind: RecordK
   if (failure.code === "not-found" && kind === "payment-plan") return t.paymentPlans.failure["not-found"];
   if (failure.code === "not-found" && kind === "stade") return t.stade.failure["not-found"];
   if (failure.code === "not-found" && kind === "timesheet") return t.timesheets.failure["not-found"];
+  if (failure.code === "not-found" && (kind === "subcontract" || kind === "subcontract-invoice"))
+    return t.subcontracts.failure["not-found"];
+  // A subcontractor's invoice approved was decided, and is kept as it was.
+  if (failure.code === "approved" && kind === "subcontract-invoice") return t.subcontracts.failure.approved;
   // A change order approved is one signed.
   if (failure.code === "approved" && kind === "change-order") return t.changeOrderRecords.failure.approved;
   return c.failure[failure.code];

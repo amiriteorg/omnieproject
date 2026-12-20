@@ -8,6 +8,7 @@ import {
   oneOf,
   type ProjectCrew,
   paymentPlanProblem,
+  progressOf,
   readBudget,
   readCalculation,
   readChangeOrder,
@@ -15,7 +16,10 @@ import {
   readPaymentPlan,
   readRates,
   readStade,
+  readSubcontract,
+  readSubcontractInvoice,
   readTimesheet,
+  type SubcontractInvoice,
   stadeProblem,
   storedBudgetFigures,
   storedChangeOrderFigures,
@@ -23,6 +27,8 @@ import {
   storedPaymentPlanFigures,
   storedStadeFigures,
   storedTimesheetFigures,
+  subcontractFigures,
+  subcontractInvoiceProblem,
   type Timesheet,
   timesheetProblem,
 } from "@omnie/finance";
@@ -49,8 +55,10 @@ import { DEMO_FITTER } from "../records.ts";
 // `basisProblem`); a change order belongs to a project, has the project's one number, and isn't signed once decided
 // against (module 4, `changeOrderProblem`); who is on a project, a person's month of hours and what an hour costs (module 7),
 // with a fitter's reach: the demo is seen as the office or as one of its fitters (`DemoActor`, DEMO_FITTER), who reaches
-// their own timesheets and the projects they are on, nothing else, as the portal has it. Two invented calculations to
-// start from, four stades, five fitters on five projects with their hours. Gone when the page is closed.
+// their own timesheets and the projects they are on, nothing else, as the portal has it; subcontracts and their invoices
+// (module 8), an invoice on one of its project's subcontracts, its number once there, approved only with what is approved
+// of it and no hold (`subcontractInvoiceProblem`). Two invented calculations to start from, four stades, five fitters on
+// five projects with their hours, six firms with their invoices. Gone when the page is closed.
 
 /** Who the demo is seen as: the office (finance, as the demo has always been) or one of its fitters. */
 export type DemoActor = "office" | "fitter";
@@ -109,6 +117,14 @@ function prepare(
   if (kind === "rates") {
     const read = readRates(body);
     return read.ok ? { ok: true, body: { ...read.rates } } : { ok: false, problems: [...read.problems] };
+  }
+  if (kind === "subcontract") {
+    const read = readSubcontract(body);
+    return read.ok ? { ok: true, body: { ...read.subcontract } } : { ok: false, problems: [...read.problems] };
+  }
+  if (kind === "subcontract-invoice") {
+    const read = readSubcontractInvoice(body);
+    return read.ok ? { ok: true, body: { ...read.invoice } } : { ok: false, problems: [...read.problems] };
   }
   if (kind !== "calculation") return { ok: false, problems: [{ path: "", problem: "unknown" }] };
   const read = readCalculation(body);
@@ -195,6 +211,109 @@ function demoStade(spec: StadeSpec, today: Date): unknown {
   });
   return { format: 1, currency: "DKK", parts: spec.parts.map(({ from: _, ...p }) => p), months, note: "" };
 }
+
+// ---- The invented subcontractors (module 8) ----------------------------------------------------------------------------
+
+// Six invented firms on five projects, their invoices dated in days from today. One is ready to approve as it is, one
+// asks beyond the work and claims more than the stade says, one is overdue, one held for want of documentation, one
+// firm's work is judged by what the office says, as no stade part measures it, and one has nothing to judge it by yet.
+interface InvoiceSpec {
+  readonly number: string;
+  /** Days from today. */
+  readonly date: number;
+  /** Days added to the usual 30 to its due date. */
+  readonly due?: number;
+  readonly amount: string;
+  readonly claimed?: string;
+  readonly assessed?: string;
+  readonly hold?: string;
+  readonly approved?: boolean;
+}
+
+const SUBCONTRACTS: readonly {
+  readonly project: string;
+  readonly name: string;
+  readonly trade: string;
+  readonly value: string;
+  readonly extras?: readonly { readonly id: string; readonly name: string; readonly value: string }[];
+  readonly retention: string;
+  readonly part: string | null;
+  readonly invoices: readonly InvoiceSpec[];
+}[] = [
+  {
+    project: "036",
+    name: "Nordlys Altanmontage ApS",
+    trade: "Montage af altaner",
+    value: "420000",
+    extras: [{ id: "x1", name: "Ekstra gelænder, opgang A", value: "18000" }],
+    retention: "10",
+    part: "a",
+    invoices: [
+      { number: "NA-2041", date: -78, amount: "95000", approved: true },
+      { number: "NA-2058", date: -47, amount: "110000", approved: true },
+      { number: "NA-2077", date: -5, due: -20, amount: "195000", claimed: "100" },
+    ],
+  },
+  {
+    project: "036",
+    name: "Højt & Sikkert Stillads ApS",
+    trade: "Stillads",
+    value: "96000",
+    retention: "0",
+    part: null,
+    invoices: [
+      { number: "S-5510", date: -16, amount: "48000", assessed: "50", approved: true },
+      { number: "S-5602", date: -7, due: -18, amount: "24000", assessed: "75" },
+    ],
+  },
+  {
+    project: "038",
+    name: "Fugemester Nord ApS",
+    trade: "Facade og fuger",
+    value: "310000",
+    retention: "5",
+    part: "whole",
+    invoices: [
+      { number: "KF-118", date: -25, amount: "90000", hold: "Mangler dokumentation for fugerne i opgang 2" },
+      { number: "KF-131", date: -12, due: -21, amount: "60000", claimed: "45" },
+    ],
+  },
+  {
+    project: "046",
+    name: "Lysbuen El ApS",
+    trade: "El",
+    value: "140000",
+    extras: [{ id: "x1", name: "Lys i altanlofter", value: "12500" }],
+    retention: "10",
+    part: "whole",
+    invoices: [
+      { number: "EP-9001", date: -61, amount: "40000", approved: true },
+      { number: "EP-9044", date: -20, amount: "30000", approved: true },
+      { number: "EP-9080", date: -4, amount: "25000" },
+    ],
+  },
+  {
+    project: "039",
+    name: "Glasværket Amager ApS",
+    trade: "Glas til værn",
+    value: "64000",
+    retention: "10",
+    part: null,
+    invoices: [{ number: "GA-77", date: -3, amount: "32000", claimed: "50" }],
+  },
+  {
+    project: "041",
+    name: "Tagværket Øst ApS",
+    trade: "Tag",
+    value: "210000",
+    retention: "10",
+    part: "whole",
+    invoices: [
+      { number: "TØ-301", date: -150, amount: "90000", approved: true },
+      { number: "TØ-322", date: -40, amount: "99000", approved: true },
+    ],
+  },
+];
 
 // ---- The invented crews and hours (module 7) ---------------------------------------------------------------------------
 
@@ -434,6 +553,23 @@ export function demoRecords(now: () => Date = () => new Date(), actor: () => Dem
       const problem = timesheetProblem(id, sheet, others, crewOf, copenhagenDay(now()));
       return problem ? { code: "bad-basis", problem } : null;
     }
+    if (kind === "subcontract") return project === null ? { code: "bad-input" } : null;
+    if (kind === "subcontract-invoice") {
+      if (project === null) return { code: "bad-input" };
+      const read = readSubcontractInvoice(body);
+      if (!read.ok) return null;
+      const subcontracts = heads("subcontract")
+        .filter((r) => r.head.project === project)
+        .map((r) => r.head.id);
+      const others = heads("subcontract-invoice")
+        .filter((r) => r.head.project === project)
+        .flatMap((r) => {
+          const o = readSubcontractInvoice(r.versions.at(-1)?.body);
+          return o.ok && o.invoice.subcontract === read.invoice.subcontract ? [{ id: r.head.id, number: o.invoice.number }] : [];
+        });
+      const problem = subcontractInvoiceProblem(id, read.invoice, approving, subcontracts, others);
+      return problem ? { code: "bad-basis", problem } : null;
+    }
     if (kind === "stade") {
       if (project === null) return { code: "bad-input" };
       const others = [...kept.values()].filter((r) => r.head.kind === "stade" && r.head.project === project).map((r) => r.head.id);
@@ -527,6 +663,68 @@ export function demoRecords(now: () => Date = () => new Date(), actor: () => Dem
     return record;
   }
 
+  /** The invented subcontracts (module 8) and their invoices, each approved one for what the work justified then. */
+  async function seedSubcontracts(at: Date, day: number) {
+    const dayOf = (offset: number) => copenhagenDay(new Date(at.getTime() + offset * day));
+    const stadeOf = (project: string) => {
+      const r = heads("stade").find((x) => x.head.project === project);
+      const read = readStade(r?.versions.at(-1)?.body);
+      return read.ok ? read.stade : null;
+    };
+    for (const spec of SUBCONTRACTS) {
+      const sc = {
+        format: 1,
+        currency: "DKK",
+        name: spec.name,
+        trade: spec.trade,
+        value: spec.value,
+        extras: spec.extras ?? [],
+        retention: spec.retention,
+        part: spec.part,
+        note: "",
+      };
+      const made = await put(
+        "subcontract",
+        { title: `${spec.project} ${spec.name}`, project: spec.project, body: sc, note: null },
+        new Date(at.getTime() - 120 * day).toISOString(),
+      );
+      const read = readSubcontract(sc);
+      if (!read.ok) throw new Error("demo subcontract");
+      const stade = stadeOf(spec.project);
+      const kept: { id: string; invoice: SubcontractInvoice; approved: boolean }[] = [];
+      for (const inv of spec.invoices) {
+        const body: SubcontractInvoice = {
+          format: 1,
+          subcontract: made.head.id,
+          number: inv.number,
+          date: dayOf(inv.date),
+          due: dayOf(inv.date + 30 + (inv.due ?? 0)),
+          amount: inv.amount,
+          claimed: inv.claimed ?? null,
+          assessed: inv.assessed ?? null,
+          approved: null,
+          hold: inv.hold ?? "",
+          note: "",
+        };
+        // An approved one was approved for what the work justified when it came.
+        const figures = subcontractFigures(read.subcontract, [...kept, { id: "this", invoice: body, approved: false }], (i) =>
+          progressOf(read.subcontract, i, stade),
+        );
+        const may = figures.invoices.find((f) => f.id === "this")?.may;
+        const final = inv.approved ? { ...body, approved: may ? may.toFixed() : body.amount } : body;
+        const r = await put(
+          "subcontract-invoice",
+          { title: `${spec.name} ${inv.number}`, project: spec.project, body: final, note: null },
+          new Date(at.getTime() + (inv.date + 1) * day).toISOString(),
+          inv.approved ? "Godkendt efter stade" : undefined,
+          DEMO_PERSON,
+          { id: DEMO_PERSON.id, role: "project-manager" },
+        );
+        kept.push({ id: r.head.id, invoice: final, approved: Boolean(inv.approved) });
+      }
+    }
+  }
+
   const ready = (async () => {
     const day = 86_400_000;
     await put(
@@ -548,6 +746,7 @@ export function demoRecords(now: () => Date = () => new Date(), actor: () => Dem
         new Date(now().getTime() - 3 * day).toISOString(),
       );
     }
+    await seedSubcontracts(now(), day);
     // Five fitters on five projects (module 7): each project's crew, and each person's hours last month and this, up to
     // yesterday. Last month approved by a project manager, but for one person, who is still waiting.
     const today = copenhagenDay(now());
@@ -690,7 +889,9 @@ export function demoRecords(now: () => Date = () => new Date(), actor: () => Dem
       await ready;
       // No one approves a payment plan (module 5): the portal answers 403 before it looks for the record.
       // Nor a stade (module 6), a crew or the rates (module 7); and a fitter approves nothing, their own hours least.
-      if (kind === "payment-plan" || kind === "stade" || kind === "crew" || kind === "rates" || fitter()) return forbidden();
+      // Nor a subcontract (module 8): only its invoices are approved.
+      if (kind === "payment-plan" || kind === "stade" || kind === "crew" || kind === "rates" || kind === "subcontract" || fitter())
+        return forbidden();
       const record = kept.get(key(kind, id));
       if (!record) return missing();
       if (record.head.state === "approved")
