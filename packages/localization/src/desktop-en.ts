@@ -3295,6 +3295,9 @@ const EN = {
     money: {
       title: "Where the money is",
       note: "Month by month: work done and not yet invoiced below the line, invoiced ahead of the work above it. Only projects with progress that month count.",
+      under: "Under-invoiced",
+      over: "Over-invoiced",
+      projects: "Projects",
     },
     caption: "The projects' progress",
     columns: {

@@ -45,9 +45,9 @@ import { lateMonths, readTeam } from "../lib/team-hours.ts";
 import { cn } from "../lib/utils.ts";
 import { failureText, Key, money } from "./calculation-editor.tsx";
 import { MonthsPanel } from "./finances.tsx";
-import { InOutChart } from "./key-figures-chart.tsx";
+import { InOutPanel } from "./key-figures-chart.tsx";
 import type { PlansTarget } from "./payment-plans.tsx";
-import { MoneyChart } from "./stade-chart.tsx";
+import { MoneyPanel } from "./stade-chart.tsx";
 import { portfolioNotes } from "./timeline.tsx";
 
 // Nøgletal (module 9): the business on one page, for people who read a picture faster than a table. The figures now;
@@ -384,11 +384,7 @@ export function KeyFiguresView({
             ) : null}
           </Panel>
           {fromRecords && inOut && inOut.months.length > 0 ? (
-            <Panel aria-labelledby="kf-in-out" className="kf-in-out px-5 pb-4">
-              <PanelHead id="kf-in-out" className="px-0" title={k.inOut.title} description={k.inOut.note} />
-              <div className="mt-3">
-                <InOutChart t={t} lang={lang} months={inOut.months} now={today.slice(0, 7)} />
-              </div>
+            <InOutPanel t={t} lang={lang} months={inOut.months} now={today.slice(0, 7)}>
               {inOut.months.every((m) => m.invoiced.isZero() && m.planned.isZero()) ? (
                 // Only the subcontractors drawn: said, with the way to where the customers' half comes from.
                 <div className="mt-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-2 text-[12.5px] text-ink-2">
@@ -424,15 +420,10 @@ export function KeyFiguresView({
                   ) : null}
                 </div>
               ) : null}
-            </Panel>
+            </InOutPanel>
           ) : null}
           {fromRecords && ready && money$.length > 0 ? (
-            <Panel aria-labelledby="kf-money" className="kf-money px-5 pb-4">
-              <PanelHead id="kf-money" className="px-0" title={t.stade.money.title} description={t.stade.money.note} />
-              <div className="mt-3">
-                <MoneyChart t={t} lang={lang} months={money$} />
-              </div>
-            </Panel>
+            <MoneyPanel t={t} lang={lang} months={money$} id="kf-money" className="kf-money" />
           ) : null}
           {portfolio.projects > 0 ? (
             <div className="kf-months">

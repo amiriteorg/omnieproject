@@ -348,6 +348,50 @@ const rows = async (pg) => (await pg.locator(".kf-margins li button").allInnerTe
     ring.outline === ring.accent && ring.width === "2px" && ring.style === "solid",
     JSON.stringify(ring),
   );
+  // The audit of 2026-12-20 (C10): the chart could be read only a month at a time. As a table, every month at once.
+  await chart
+    .getByRole("button", { name: "Vis som tabel" })
+    .click({ timeout: 5_000 })
+    .catch(() => {});
+  const inOutRows = await chart
+    .getByRole("table", { name: "Ind og ud, måned for måned" })
+    .locator("tbody tr")
+    .evaluateAll((rs) => rs.map((r) => r.innerText.replace(/\s+/g, " ").trim()));
+  const december = inOutRows.find((r) => r.startsWith("december 2026")) ?? "";
+  check(
+    "Ind og ud as a table: a row a month in whole kroner, this month's overdue said with its amount, and no chart",
+    inOutRows.length === 9 &&
+      /heraf forfalden [\d.]+/.test(december) &&
+      !inOutRows.some((r) => /\d,\d\d/.test(r)) &&
+      (await chart.getByText("Beløbene i tabellen er afrundet til hele kroner.").count()) === 1 &&
+      (await chart.getByRole("slider").count()) === 0,
+    inOutRows.join(" | "),
+  );
+  await chart
+    .getByRole("button", { name: "Vis som diagram" })
+    .click({ timeout: 5_000 })
+    .catch(() => {});
+  check("and back to the chart", (await chart.getByRole("slider").count()) === 1);
+  const money = pg.locator(".kf-money");
+  await money
+    .getByRole("button", { name: "Vis som tabel" })
+    .click({ timeout: 5_000 })
+    .catch(() => {});
+  const moneyRows = await money.getByRole("table", { name: "Hvor er pengene" }).locator("tbody tr").count();
+  check(
+    "Hvor er pengene as a table too, and no chart",
+    moneyRows >= 1 && (await money.getByRole("slider").count()) === 0,
+    `${moneyRows} rows`,
+  );
+  await money
+    .getByRole("button", { name: "Vis som diagram" })
+    .click({ timeout: 5_000 })
+    .catch(() => {});
+  check(
+    "with as many months as its chart",
+    moneyRows === Number((await money.getByRole("slider").getAttribute("aria-valuemax")) ?? -1) + 1,
+    `${moneyRows}`,
+  );
   // A phone: the overdue figure's words for a screen reader stay inside the row of figures, so the page isn't wider than it.
   await pg.setViewportSize({ width: 390, height: 900 });
   await pg.waitForTimeout(300);

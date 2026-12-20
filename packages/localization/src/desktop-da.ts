@@ -3289,6 +3289,9 @@ export const desktopDa: DesktopUi = {
     money: {
       title: "Hvor er pengene",
       note: "Måned for måned: arbejde udført og ikke faktureret under linjen, faktureret forud for arbejdet over den. Kun projekter med stade den måned tæller.",
+      under: "Underfaktureret",
+      over: "Overfaktureret",
+      projects: "Projekter",
     },
     caption: "Projekternes stade",
     columns: {

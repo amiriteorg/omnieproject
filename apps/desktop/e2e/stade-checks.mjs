@@ -134,6 +134,36 @@ const after = monthName(new Date(now.getFullYear(), now.getMonth(), 1));
     ring.outline === ring.accent && ring.width === "2px" && ring.style === "solid",
     JSON.stringify(ring),
   );
+  // The audit of 2026-12-20 (C10): as a table, every month at once, the newest last, with what each column is.
+  const months = Number((await chart.getAttribute("aria-valuemax")) ?? -1) + 1;
+  const panel = pg.locator(".stade-money");
+  await panel
+    .getByRole("button", { name: "Vis som tabel" })
+    .click({ timeout: 5_000 })
+    .catch(() => {});
+  const table = panel.getByRole("table", { name: "Hvor er pengene" });
+  const heads = (await table.locator("thead th").allInnerTexts()).map((h) => h.trim());
+  const body = await table.locator("tbody tr").allInnerTexts();
+  check(
+    "where the money is, as a table: a row a month, the newest last, under- and over-invoiced each a column",
+    body.length === months &&
+      body.at(-1)?.startsWith(lastMonth) &&
+      heads.join("|") === "Måned|Udført|Faktureret|Underfaktureret|Overfaktureret|Projekter",
+    `${heads.join("|")} | ${body.length}/${months} | ${body.at(-1)?.slice(0, 40)}`,
+  );
+  // One format in a column: whole kroner, said under the table, as Måned for måned says it.
+  check(
+    "its amounts are whole kroner, and it says so",
+    body.length > 0 &&
+      !body.some((r) => /\d,\d\d/.test(r)) &&
+      (await panel.getByText("Beløbene i tabellen er afrundet til hele kroner.").count()) === 1,
+    body.find((r) => /\d,\d\d/.test(r)) ?? "",
+  );
+  await panel
+    .getByRole("button", { name: "Vis som diagram" })
+    .click({ timeout: 5_000 })
+    .catch(() => {});
+  check("and back to the chart", (await panel.getByRole("slider").count()) === 1);
   const waiting = await pg.locator(".stade-waiting li").allInnerTexts();
   check("projects without a stade, each with a way to start one", waiting.length === 3 && waiting[0].includes("039"), waiting.join(" | "));
   await pg.close();

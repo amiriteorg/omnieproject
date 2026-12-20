@@ -47,11 +47,11 @@ import { EditedAmount, EditedNote, EditForm, EditStatus, lineLabel, UnplacedEdit
 // The tables' cells: 9px rows (a compact table), 16px sides (10px where the work area is under 820px), parted by
 // hairlines; a block's first row and the total over a strong hairline. Heads are 12.5px/500 Ink 3, parted by vertical
 // hairlines. Amounts are right-aligned and tabular.
-const CELL =
+export const CELL =
   "px-4 py-[9px] text-left align-middle whitespace-nowrap @max-[820px]/work:px-[10px] [tr+tr>&]:border-border [tr+tr>&]:border-t [tbody+tbody>tr:first-child>&]:border-line-strong [tbody+tbody>tr:first-child>&]:border-t [tfoot_&]:border-line-strong [tfoot_&]:border-t";
-const HEAD = cn(CELL, "py-[10px] border-border border-b font-medium text-[12.5px] text-ink-3 [th+&]:border-l");
-const NUM = "num text-right";
-const TABLE = "w-full border-collapse tabular-nums [&_tbody_tr]:hover:bg-hover";
+export const HEAD = cn(CELL, "py-[10px] border-border border-b font-medium text-[12.5px] text-ink-3 [th+&]:border-l");
+export const NUM = "num text-right";
+export const TABLE = "w-full border-collapse tabular-nums [&_tbody_tr]:hover:bg-hover";
 /** A panel's title: a section title, as every panel's. */
 const TITLE = "m-0 font-semibold text-[15px] text-ink tracking-[-0.005em]";
 /** A panel's head: its title, and at its right what it says or offers. */

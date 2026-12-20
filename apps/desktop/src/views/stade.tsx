@@ -43,7 +43,7 @@ import { Look, projectLabel, type Said } from "./budget-editor.tsx";
 import { amount, FailureBanner, failureText, Key, money } from "./calculation-editor.tsx";
 import { NARROW, NumberField, TextField } from "./calculation-fields.tsx";
 import type { PlansTarget } from "./payment-plans.tsx";
-import { MoneyChart, ProgressChart } from "./stade-chart.tsx";
+import { MoneyPanel, ProgressChart } from "./stade-chart.tsx";
 
 // Stade (module 6): how far each project's work has got, month by month, its work done beside what it has invoiced, and
 // across the projects where the money is: work done and not yet invoiced, and invoicing ahead of the work. Kept in the
@@ -311,12 +311,13 @@ export function StadeView({
                 <Key label={s.under} value={under ? money(lang, under) : null} note={s.underNote} />
                 <Key label={s.over} value={over ? money(lang, over) : null} note={s.overNote} />
               </KpiStrip>
-              <Panel aria-labelledby="stade-money" className="stade-money px-5 pb-4">
-                <PanelHead id="stade-money" className="px-0" title={s.money.title} description={s.money.note} />
-                <div className="mt-3">
-                  <MoneyChart t={t} lang={lang} months={whereTheMoneyIs(rows.map((r) => ({ rows: r.months })))} />
-                </div>
-              </Panel>
+              <MoneyPanel
+                t={t}
+                lang={lang}
+                months={whereTheMoneyIs(rows.map((r) => ({ rows: r.months })))}
+                id="stade-money"
+                className="stade-money"
+              />
               <Panel as="div" className="overflow-clip">
                 <table className="stade-table w-full table-fixed border-collapse text-[13.5px]">
                   <caption className="sr-only">{s.caption}</caption>

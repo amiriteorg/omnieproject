@@ -1,11 +1,29 @@
 import { type DesktopUi, fill, formatMonth, type Lang } from "@omnie/localization";
-import { ChartKey } from "../components/panel.tsx";
+import { type ReactNode, useState } from "react";
+import { ChartKey, Panel, PanelHead } from "../components/panel.tsx";
 import { Icon } from "../icons.tsx";
 import { position, type Scale, scaleFor } from "../lib/chart.ts";
 import type { InOutMonth } from "../lib/key-figures.ts";
 import { cn } from "../lib/utils.ts";
 import { amount } from "./calculation-editor.tsx";
-import { BOTTOM, barPath, Grid, HEIGHT, LEFT, monthLabel, num, Readout, TOP, useMonth, useWidth, yearAt } from "./stade-chart.tsx";
+import { CELL, HEAD, NUM, TABLE } from "./finances.tsx";
+import {
+  BOTTOM,
+  barPath,
+  ChartOrTable,
+  Grid,
+  HEIGHT,
+  LEFT,
+  monthLabel,
+  num,
+  Readout,
+  Rounded,
+  TOP,
+  useMonth,
+  useWidth,
+  whole,
+  yearAt,
+} from "./stade-chart.tsx";
 
 // Nøgletal's money in and out (module 9b), drawn as Stade's Hvor er pengene is (the same marks, axis and keys): above the
 // line what the payment plans invoice the customers, below it what the subcontractors invoice, month by month on one axis
@@ -177,5 +195,94 @@ export function InOutChart({ t, lang, months, now }: { t: DesktopUi; lang: Lang;
         </svg>
       </div>
     </figure>
+  );
+}
+
+/** Ind og ud as a table (the audit of 2026-12-20, C10): every month at once, this month marked, what is overdue said with
+ * its icon. A month without instalments has a dash, said as the chart says it, not "0": the plans may not reach it. */
+function InOutTable({ t, lang, months, now }: { t: DesktopUi; lang: Lang; months: readonly InOutMonth[]; now: string }) {
+  const c = t.keyFigures.inOut;
+  const none = (
+    <span className="text-ink-3" title={c.noneAt}>
+      <span aria-hidden="true">–</span>
+      <span className="sr-only">{c.noneAt}</span>
+    </span>
+  );
+  return (
+    <div className="relative overflow-x-auto">
+      <table className={cn(TABLE, "in-out-table")}>
+        <caption className="sr-only">{c.title}</caption>
+        <thead>
+          <tr>
+            <th scope="col" className={HEAD}>
+              {t.finances.month}
+            </th>
+            {[c.invoiced, c.planned, c.approved, c.waiting].map((h) => (
+              <th key={h} scope="col" className={cn(HEAD, NUM)}>
+                {h}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {months.map((m) => {
+            const empty = m.invoiced.isZero() && m.planned.isZero();
+            return (
+              <tr key={m.month} aria-current={m.month === now ? "date" : undefined}>
+                <th scope="row" className={cn(CELL, m.month === now ? "font-semibold" : "font-normal")}>
+                  {formatMonth(lang, m.month)}
+                </th>
+                <td className={cn(CELL, NUM)}>{empty ? none : whole(lang, m.invoiced)}</td>
+                <td className={cn(CELL, NUM)}>
+                  {empty ? none : whole(lang, m.planned)}
+                  {m.overdue.isZero() ? null : (
+                    <span className="flex items-center justify-end gap-1 text-[12px] text-bad">
+                      <Icon name="attention" size={13} />
+                      {fill(c.overdueAt, { amount: whole(lang, m.overdue) })}
+                    </span>
+                  )}
+                </td>
+                <td className={cn(CELL, NUM)}>{whole(lang, m.approved)}</td>
+                <td className={cn(CELL, NUM)}>{whole(lang, m.waiting)}</td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+      <Rounded t={t} />
+    </div>
+  );
+}
+
+/** Ind og ud in its panel on Nøgletal: the chart, or the same months as a table; under it, what it leaves out. */
+export function InOutPanel({
+  t,
+  lang,
+  months,
+  now,
+  children,
+}: {
+  t: DesktopUi;
+  lang: Lang;
+  months: readonly InOutMonth[];
+  now: string;
+  children?: ReactNode;
+}) {
+  const c = t.keyFigures.inOut;
+  const [asTable, setAsTable] = useState(false);
+  return (
+    <Panel aria-labelledby="kf-in-out" className="kf-in-out px-5 pb-4">
+      <PanelHead
+        id="kf-in-out"
+        className="px-0"
+        title={c.title}
+        description={c.note}
+        actions={<ChartOrTable t={t} asTable={asTable} toggle={() => setAsTable((v) => !v)} />}
+      />
+      <div className="mt-3">
+        {asTable ? <InOutTable t={t} lang={lang} months={months} now={now} /> : <InOutChart t={t} lang={lang} months={months} now={now} />}
+      </div>
+      {children}
+    </Panel>
   );
 }
