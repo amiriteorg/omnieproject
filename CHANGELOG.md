@@ -15,6 +15,10 @@ repository on GitHub starts its own numbering.
   - **Chart colours:** costs are a steel blue in both modes. In dark mode they were the brightest mark on the page and
     are now the quietest series. Stade's shading between work done and invoiced is easier to see in dark mode. The
     three series pass the dataviz palette checks in light and dark.
+  - **One colour, one meaning:** steel blue is a cost and violet is invoiced in every chart and bar, the
+    subcontractor bars and the project's spent bar included. Each half of Ind og ud and Hvor er pengene is labelled,
+    such as "↑ Ind fra kunder" and "↓ Ud til underentreprenører".
+  - **High contrast:** with forced colours on, every bar, line and dot takes its legend's system colour.
   - **Alle projekter, måned for måned** on Nøgletal ends at this month, instead of running through months to come with
     nothing in them.
   - **Stade:** a project invoiced ahead of its work by 1 % of its value or more says so, and asks whether the stade is
