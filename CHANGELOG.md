@@ -12,6 +12,14 @@ repository on GitHub starts its own numbering.
   has; "Gemt kl. 21.12", one full stop in Timer's flags, "Progress" in English, "Annullér" everywhere. The words naming
   a chart's halves ("↓ Udført, ikke faktureret") have a band of their own past the axis's lines, so no bar lies under
   them on a phone.
+- **The same figure, the same way, everywhere.** Nøgletal's Solgt is Projekter's (14.395.800,00 kr., the project
+  without a Budgetark in it), its DG and DB said "1 projekt uden DG". A DB a little under its budget (Østerbrogade's
+  706,00 kr.) is said in ink: red only where the DG fell more than 2 points, the rule Nøgletal flags a project by. The
+  cost table's Brugt says "Budgetark" at its head, as it can lag e-conomic's, and "udført, ikke faktureret" under Hvor
+  ender vi? is no longer read as "Mangler at fakturere". At se på says "Over budget med 50.826,66 kr.".
+- **Fewer steps, fewer words.** Projekter's search says "4 af 8" and marks the row Enter opens. Nøgletal has a bar of
+  its sections, as a project's page has, so a chart is a Tab or two away, not 24. Hvorfor no longer says the "Fra budget
+  til forventet" bars again in sentences; their lines past budget lead to their rows in the cost table.
 - **A project opens on its money.** Its page starts with the figures, the budget, Økonomi, e-conomic, both payment
   plans together, Stade and UE; the Fase form moved down, and the phase stands under the title as a chip that jumps to
   it. The sections bar names every section, in the page's order and short words ("UE", "Kilder"), and scrolls on a
@@ -30,7 +38,7 @@ repository on GitHub starts its own numbering.
   one plot width, so November sits in the same place in all three, labelled alike, also on a phone. Every month axis in
   Omnie writes a month the same way ("dec", the year under it) and thins its labels by one rule.
 - **Not invoiced, by what.** Under "Hvor ender vi?" the estimate of work not yet invoiced names its basis first:
-  "Efter omkostning: ca. 111.401 kr. ikke faktureret (brugt 96 %, faktureret 90 %)". Stade, on the same page, goes by
+  "Efter omkostning: ca. 111.401 kr. udført, ikke faktureret (brugt 96 %, faktureret 90 %)". Stade, on the same page, goes by
   the percent done set in it and can give another amount; how the estimate is worked out now says so.
 - **Figures, not sentences.** Projekter's four figures say their notes as icons and counts ("8 af 8 projekter ⚠ 1",
   "✎ 2 31.300,00 kr. ikke medregnet", "▲ 2 over budget · 101.211,06 kr."), each sentence kept as the tooltip and for
