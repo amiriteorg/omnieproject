@@ -36,6 +36,7 @@ export function CalculationsView({
   projects,
   sender,
   waiting = false,
+  toBudgets,
 }: {
   t: DesktopUi;
   lang: Lang;
@@ -45,6 +46,9 @@ export function CalculationsView({
   projects: readonly { readonly number: string; readonly name: string }[];
   /** The organization's name: who its offers are from. */
   sender: string;
+  /** Budgetter, told to make an approved calculation into a budget (the QC of 2026-12-20: it was a way round by the
+   * sidebar). */
+  toBudgets?: (target: { readonly kind: "make"; readonly calculation: string }) => void;
   /** Who is signed in isn't known yet: the records are asked for once it is. */
   waiting?: boolean;
 }) {
@@ -144,6 +148,7 @@ export function CalculationsView({
           close={() => setOpened(null)}
           openNew={(working, copied) => open({ kind: "new", key: newId(), working, copied })}
           sender={sender}
+          toBudgets={toBudgets}
         />
       </div>
     );

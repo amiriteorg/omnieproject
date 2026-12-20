@@ -383,6 +383,18 @@ const pick = (pg, name, buffer) => pg.locator('input[type="file"]').setInputFile
   // A new one: the newest calculation's budget lines, one type to start from.
   await pg.getByRole("button", { name: "Ny kalkulation" }).click();
   await pg.getByRole("heading", { name: "Ny kalkulation", level: 1 }).waitFor();
+  await pg.waitForTimeout(200);
+  // In its title, selected, ready to be named (the audit of 2026-12-20, Sales 5; the QC the same day: three Tabs away).
+  const naming = await pg.evaluate(() => {
+    const el = document.activeElement;
+    return el instanceof HTMLInputElement
+      ? {
+          label: el.closest("label")?.textContent?.trim().split("\n")[0] ?? "",
+          all: el.selectionStart === 0 && el.selectionEnd === el.value.length,
+        }
+      : { tag: el?.tagName ?? "" };
+  });
+  check("a new calculation opens in its title, selected", naming.label?.startsWith("Titel") && naming.all === true, JSON.stringify(naming));
   const budget = await pg.locator("section[aria-labelledby=calc-budget] tbody tr").count();
   check("a new calculation starts with the newest one's budget lines", budget === 9, `${budget} rows`);
   await field(pg, "Enhedskost, linje 1 i Type A").fill("1000");
@@ -689,6 +701,24 @@ const pick = (pg, name, buffer) => pg.locator('input[type="file"]').setInputFile
   await pg.waitForTimeout(200);
   const wide = await pg.evaluate(() => document.documentElement.scrollWidth);
   check("a calculation on a phone: the page doesn't scroll sideways", wide <= 390, `${wide}px`);
+  await pg.close();
+}
+
+// A sold (approved) calculation offers its budget in one press, rather than the way round by the sidebar and Budgetter's
+// list (the QC of 2026-12-20).
+{
+  const pg = await page();
+  await toCalculations(pg);
+  await pg.getByRole("button", { name: "Lyngby Hovedgade 22, solgt" }).click();
+  await pg.getByRole("heading", { name: "Lyngby Hovedgade 22, solgt", level: 1 }).waitFor();
+  const offered = await pg.getByRole("button", { name: "Lav budget" }).count();
+  check("an approved calculation offers Lav budget", offered === 1, `${offered}`);
+  if (offered === 1) {
+    await pg.getByRole("button", { name: "Lav budget" }).click();
+    await pg.getByRole("heading", { name: "048 Lyngby Hovedgade 22: Oprindeligt budget", level: 1 }).waitFor({ timeout: 10_000 });
+    const basis = await pg.locator(".budget-basis").innerText();
+    check("…which makes it in Budgetter, from that calculation", basis.includes("kalkulationen “Lyngby Hovedgade 22, solgt”"), basis);
+  }
   await pg.close();
 }
 

@@ -149,6 +149,22 @@ export function Grid({ scale, width, plot, lang }: { scale: Scale; width: number
   );
 }
 
+/** The band Halves' words are written in, beyond the outer lines of the axis. */
+const HALF_ROOM = 18;
+
+/** A scale with room for Halves' words: at each end with a half, it reaches HALF_ROOM px past its outer line, a band no
+ * bar reaches, where the words are written (the QC of 2026-12-20: on a phone "↓ Udført, ikke faktureret" lay on May's
+ * bar). The lines and their amounts are the scale's own; only the height they share shrinks by the bands. */
+export function roomForHalves(scale: Scale, plot: number): Scale {
+  const ends = (scale.top > 0 ? 1 : 0) + (scale.bottom < 0 ? 1 : 0);
+  const perPx = (scale.top - scale.bottom) / (plot - ends * HALF_ROOM);
+  return {
+    ...scale,
+    top: scale.top > 0 ? scale.top + perPx * HALF_ROOM : scale.top,
+    bottom: scale.bottom < 0 ? scale.bottom - perPx * HALF_ROOM : scale.bottom,
+  };
+}
+
 /** What the plot's two halves mean, written in them at the left (the audit of 2026-12-20, C9): below the line is money
  * going out in Ind og ud but money owed in Hvor er pengene. A half too small to hold its words goes without. On a halo
  * of the surface, so a bar under it doesn't hide it. */
@@ -427,7 +443,7 @@ export function MoneyChart({
   const scale = scaleFor(months.flatMap((m) => [num(m.over), -num(m.under)])) ?? { top: 1, bottom: -1, ticks: [0] };
   // Below zero gets its own labelled line, as above it: the under-invoicing is the story.
   const ticks = [...new Set([...scale.ticks, ...(scale.bottom < 0 ? [scale.bottom] : [])])];
-  const full: Scale = { ...scale, ticks };
+  const full: Scale = roomForHalves({ ...scale, ticks }, plot);
   const inner = width - LEFT - 8;
   const band = inner / months.length;
   const barW = Math.min(24, Math.max(6, band * 0.5));

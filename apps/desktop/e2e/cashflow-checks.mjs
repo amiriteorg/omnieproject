@@ -87,10 +87,13 @@ const said = (pg, side) =>
   );
 
   const foot = pg.locator("footer.crew-cash-foot");
+  // How it is worked out waits behind the ⓘ beside the title (the QC of 2026-12-20: three lines always there).
+  const before = await text(foot);
+  await foot.getByRole("button", { expanded: false }).first().click();
   const body = await text(foot);
   check(
-    "it says how it is worked out, and that it stays here",
-    body.includes("fordelt ligeligt") && body.includes("sendes ikke videre"),
+    "it says how it is worked out, and that it stays here, behind the ⓘ beside its title",
+    !before.includes("fordelt ligeligt") && body.includes("fordelt ligeligt") && body.includes("sendes ikke videre"),
     body,
   );
   check("what falls after the weeks shown is said", body.includes("Efter de viste uger: 793.000,00 kr. ind, 0,00 kr. ud."), body);

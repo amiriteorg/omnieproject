@@ -871,6 +871,42 @@ for (const theme of ["light", "dark"]) {
   await pg.close();
 }
 
+// The halves' words ("↑ Ind fra kunder", "↓ Udført, ikke faktureret") lie on no bar, at a computer's width and a phone's
+// (the QC of 2026-12-20: on a phone "↓ Udført, ikke faktureret" lay on May's bar). They are written in a band past the
+// axis's outer lines that no bar reaches.
+{
+  const pg = await page();
+  await toPlace(pg);
+  const covered = (selector) =>
+    pg.locator(selector).evaluate((root) => {
+      const svg = root.querySelector("[role=slider] svg") ?? root.querySelector("svg");
+      const words = [...svg.querySelectorAll(".plot-halves text")].map((t) => ({ text: t.textContent, r: t.getBoundingClientRect() }));
+      const bars = [...svg.querySelectorAll("path, rect")]
+        .filter((e) => (e.getAttribute("class") ?? "").includes("fill-series"))
+        .map((e) => e.getBoundingClientRect())
+        .filter((r) => r.width > 0 && r.height > 0);
+      const meets = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+      return {
+        words: words.length,
+        on: words.filter((w) => bars.some((b) => meets(w.r, b))).map((w) => w.text),
+      };
+    });
+  for (const width of [1280, 390]) {
+    if (width !== 1280) {
+      await pg.setViewportSize({ width, height: 900 });
+      await pg.waitForTimeout(300);
+    }
+    for (const [name, selector] of [
+      ["Ind og ud", ".kf-in-out"],
+      ["Hvor er pengene", ".stade-money-chart"],
+    ]) {
+      const got = await covered(selector);
+      check(`${name}, ${width}px: the halves' words lie on no bar`, got.words > 0 && got.on.length === 0, JSON.stringify(got));
+    }
+  }
+  await pg.close();
+}
+
 check("no errors in the page", errors.length === 0, errors.join(" | "));
 await browser.close();
 console.log(results.join("\n"));

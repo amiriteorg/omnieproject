@@ -1,5 +1,5 @@
 import { type DesktopUi, fill, type Lang, LOCALES } from "@omnie/localization";
-import { type FormEvent, useCallback, useEffect, useId, useMemo, useState } from "react";
+import { type FormEvent, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { EMPTY, FIELD, FIELD_LABEL, LINK, PAGE_BODY, PageHead } from "../components/page.tsx";
 import { KpiStrip, Panel, PanelHead, PanelLoading, QuietButton, useLate } from "../components/panel.tsx";
 import {
@@ -464,6 +464,22 @@ function Grid({
   const narrow = (d: string) => weekday(d) > 4 && !worked.has(d);
   const dayTotal = (d: string) => people.reduce((a, p) => a + dayHours(p, d), 0);
   const total = people.reduce((a, p) => a + p.total, 0);
+  // Where the grid is wider than its panel (a phone), it opens where the work is: today's column in this month, the
+  // totals and states in a month that is over (the QC of 2026-12-20: it opened at the 1st, this week off-screen).
+  const scroller = useRef<HTMLDivElement>(null);
+  // Today in this month; a month that is over opens on its last day, at the end, where its totals are.
+  const opensOn = days.includes(today) ? today : (days.at(-1) ?? today);
+  useLayoutEffect(() => {
+    const box = scroller.current;
+    if (!box || box.scrollWidth <= box.clientWidth) return;
+    if (opensOn !== today) {
+      box.scrollLeft = box.scrollWidth;
+      return;
+    }
+    const cell = box.querySelector<HTMLElement>(`th[data-day="${opensOn}"]`);
+    const sticky = box.querySelector<HTMLElement>("thead th")?.offsetWidth ?? 0;
+    if (cell) box.scrollLeft = Math.max(0, cell.offsetLeft + cell.offsetWidth / 2 - sticky - (box.clientWidth - sticky) / 2);
+  }, [opensOn, today]);
   return (
     <Panel aria-labelledby={id} className="team-grid overflow-clip">
       <PanelHead
@@ -480,7 +496,7 @@ function Grid({
         }
       />
       {/* Positioned, so the days' names for screen readers (absolute) are within it and scroll with it. */}
-      <div className="relative overflow-x-auto px-2 pt-2 pb-1">
+      <div ref={scroller} className="relative overflow-x-auto px-2 pt-2 pb-1">
         <table className="team-table w-full min-w-[960px] table-fixed border-separate border-spacing-[2px] text-[11.5px]">
           <caption className="sr-only">{fill(w.grid.caption, { month: monthName(lang, month) })}</caption>
           <colgroup>
@@ -502,6 +518,7 @@ function Grid({
                 <th
                   key={d}
                   scope="col"
+                  data-day={d}
                   className={cn("pb-1 text-center align-bottom font-normal text-ink-3 tabular-nums", d === today && "text-ring")}
                 >
                   {narrow(d) ? (

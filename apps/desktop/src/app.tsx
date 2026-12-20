@@ -687,6 +687,7 @@ export function App() {
                   role={recordsRole}
                   projects={loaded.data?.projects ?? []}
                   sender={portalSession?.orgName ?? loaded.data?.organizationName ?? ""}
+                  toBudgets={toBudgets}
                 />
               ) : place === "budgets" ? (
                 <BudgetsView

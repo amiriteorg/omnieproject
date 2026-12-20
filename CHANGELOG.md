@@ -9,7 +9,9 @@ repository on GitHub starts its own numbering.
 - **What the QC before go-live found.** Tillæg on a phone shows the project under the change order (it was one letter to
   a line); a calculation's page no longer scrolls sideways on a phone; in Stade a figure Omnie puts the focus in is
   selected, so typing replaces it ("98" over 95 made "9598"); the demo's Budgetark problem names a cell its workbook
-  has; "Gemt kl. 21.12", one full stop in Timer's flags, "Progress" in English, "Annullér" everywhere.
+  has; "Gemt kl. 21.12", one full stop in Timer's flags, "Progress" in English, "Annullér" everywhere. The words naming
+  a chart's halves ("↓ Udført, ikke faktureret") have a band of their own past the axis's lines, so no bar lies under
+  them on a phone.
 - **A project opens on its money.** Its page starts with the figures, the budget, Økonomi, e-conomic, both payment
   plans together, Stade and UE; the Fase form moved down, and the phase stands under the title as a chip that jumps to
   it. The sections bar names every section, in the page's order and short words ("UE", "Kilder"), and scrolls on a

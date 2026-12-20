@@ -2,7 +2,17 @@ import { type DesktopUi, fill, formatDate, formatDateShort, formatMoney, type La
 import { type CSSProperties, type ReactNode, type RefObject, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { Loaded } from "../app.tsx";
 import { CHIP, DIALOG, EMPTY, FIELD, FIELD_LABEL, PAGE_BODY, PageHead, SELECT } from "../components/page.tsx";
-import { PANEL_FOOT, Panel, PanelHead, PanelLoading, QuietButton, useLate } from "../components/panel.tsx";
+import {
+  AboutButton,
+  AboutText,
+  PANEL_FOOT,
+  Panel,
+  PanelHead,
+  PanelLoading,
+  QuietButton,
+  useAbout,
+  useLate,
+} from "../components/panel.tsx";
 import { Button } from "../components/ui/button.tsx";
 import { ExportButton, errorText } from "../components.tsx";
 import { Icon } from "../icons.tsx";
@@ -175,6 +185,8 @@ export function CrewView({ t, lang, loaded, open }: { t: DesktopUi; lang: Lang; 
   const [start, setStart] = useState(thisWeek);
   const [editing, setEditing] = useState<Editing | null>(null);
   const changed = useCrewChanged();
+  // How Penge pr. uge is worked out, one press away rather than three lines always there (the QC of 2026-12-20).
+  const cashAbout = useAbout();
 
   useEffect(() => {
     let live = true;
@@ -434,8 +446,15 @@ export function CrewView({ t, lang, loaded, open }: { t: DesktopUi; lang: Lang; 
             ) : null}
             {hasCash && flow ? (
               <footer className={cn(PANEL_FOOT, "crew-cash-foot [&_p]:m-0")}>
-                <h2 className="m-0 font-semibold text-[15px] tracking-[-0.005em]">{t.crew.cashTitle}</h2>
-                <p className="text-ink-3">{t.crew.cashHow}</p>
+                <div className="flex items-center gap-1">
+                  <h2 id="crew-cash-title" className="m-0 font-semibold text-[15px] tracking-[-0.005em]">
+                    {t.crew.cashTitle}
+                  </h2>
+                  <AboutButton about={cashAbout} of="crew-cash-title" />
+                </div>
+                <AboutText about={cashAbout}>
+                  <p>{t.crew.cashHow}</p>
+                </AboutText>
                 {/* The forecast with the budget edits made in Omnie, as each project's page shows it. */}
                 {flow.placed.some(
                   (placed) => (loaded.data?.projects.find((r) => r.number === placed.number)?.adjusted?.applied ?? 0) > 0,
