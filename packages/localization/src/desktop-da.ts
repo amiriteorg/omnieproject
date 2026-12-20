@@ -2766,6 +2766,7 @@ export const desktopDa: DesktopUi = {
     legend: {
       title: "Timer på en dag:",
       steps: ["op til 4", "op til 8", "op til 12", "over 12"],
+      gap: "ingen timer på en hverdag",
     },
     byProject: {
       title: "Timer pr. projekt",

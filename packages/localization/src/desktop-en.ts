@@ -2771,6 +2771,7 @@ const EN = {
     legend: {
       title: "Hours on a day:",
       steps: ["up to 4", "up to 8", "up to 12", "over 12"],
+      gap: "no hours on a weekday",
     },
     byProject: {
       title: "Hours by project",

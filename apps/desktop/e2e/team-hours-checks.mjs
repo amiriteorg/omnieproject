@@ -83,6 +83,19 @@ check(
     gaps.join(" | "),
   );
 }
+// …and the same days are marked in the grid, outlined in Warning: on the dark card an empty day was 1.1:1, all but gone
+// (the QC of 2026-12-20).
+{
+  const said = (await pg.locator(".team-flaws li").allInnerTexts()).filter((s) => s.includes("ingen timer")).length;
+  const marked = await pg
+    .locator(".team-grid td[data-gap]")
+    .evaluateAll((cs) => cs.map((c) => ({ outline: getComputedStyle(c).outlineStyle, text: c.innerText.trim() })));
+  check(
+    "those days are marked in the grid, with a dashed outline, as many as are said",
+    said > 0 && marked.length === said && marked.every((m) => m.outline === "dashed" && m.text === ""),
+    `${said} said · ${JSON.stringify(marked)}`,
+  );
+}
 check(
   "a day's hours are in its cell; today and the days to come have none",
   /^\d+(,\d+)?$/.test(await cell(pg, "Mads Kjær", 14)) &&
