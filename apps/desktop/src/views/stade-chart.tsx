@@ -1,5 +1,5 @@
 import type { Dec } from "@omnie/finance";
-import { type DesktopUi, fill, formatMonth, formatPercent, type Lang } from "@omnie/localization";
+import { type DesktopUi, fill, formatMonth, formatPercent, type Lang, shortDates } from "@omnie/localization";
 import { type KeyboardEvent, type PointerEvent, useLayoutEffect, useRef, useState } from "react";
 import { LINK } from "../components/page.tsx";
 import { ChartKey, Panel, PanelHead, Readout } from "../components/panel.tsx";
@@ -44,7 +44,7 @@ export function useWidth(): [React.RefObject<HTMLDivElement | null>, number] {
 
 /** A month's short name under the axis: "nov.", and "nov. 2026" where `year` (see `yearAt`). */
 export function monthLabel(lang: Lang, month: string, year: boolean): string {
-  const name = new Intl.DateTimeFormat(lang === "da" ? "da-DK" : "en-GB", { month: "short", timeZone: "UTC" })
+  const name = shortDates(lang, { month: "short", timeZone: "UTC" })
     .format(new Date(`${month}-01T00:00:00Z`))
     .replace(/\.$/, "");
   return year ? `${name} ${month.slice(0, 4)}` : name;

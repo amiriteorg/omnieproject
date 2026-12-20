@@ -1,4 +1,4 @@
-import { type Lang, LOCALES } from "@omnie/localization";
+import { type Lang, shortDates } from "@omnie/localization";
 import { recorded as recordsSomething } from "./finances.ts";
 import type { ProjectRow } from "./ipc.ts";
 
@@ -141,7 +141,7 @@ export function monthLabels(from: number, to: number, now: string, lang: Lang): 
   const current = monthIndex(now);
   const count = Math.max(0, to - from + 1);
   const crowded = count > CROWDED_MONTHS;
-  const format = new Intl.DateTimeFormat(LOCALES[lang], { month: "short", timeZone: "UTC" });
+  const format = shortDates(lang, { month: "short", timeZone: "UTC" });
   return Array.from({ length: count }, (_, i) => {
     const index = from + i;
     const month = monthAt(index);

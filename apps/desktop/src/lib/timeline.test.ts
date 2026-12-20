@@ -192,9 +192,10 @@ describe("spaced", () => {
   it("keeps labels apart where columns are narrow and anchors a suppressed January's year on the next kept month", () => {
     const thin = spaced(labels, LABEL_ROOM / 2);
     const shown = thin.map((l) => l.short);
-    // September's short name is "Sept" in one runtime's ICU and "Sep" in another's: compared with what it was given.
+    // September is "Sep" in every runtime, with the other months' three letters (ICU writes "Sept" in British English).
     const name = (i: number) => labels[i]?.short ?? "?";
     expect(shown).toEqual([name(0), "", "", name(3), "", name(5), ""]);
+    expect(name(0)).toBe("Sep");
     expect(name(3)).toBe("Dec");
     // No two names closer than two columns, this month always named, and 2027 anchors under Feb (never orphaned).
     const at2 = shown.flatMap((s, i) => (s ? [i] : []));

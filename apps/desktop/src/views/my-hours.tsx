@@ -1,4 +1,4 @@
-import { type DesktopUi, fill, type Lang, LOCALES, TIME_ZONE } from "@omnie/localization";
+import { type DesktopUi, fill, type Lang, LOCALES, shortDates, TIME_ZONE } from "@omnie/localization";
 import { type ReactNode, type RefObject, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { FIELD, FIELD_LABEL, LINK, PAGE_BODY, PageHead } from "../components/page.tsx";
 import { Panel, PanelHead, PanelLoading, QuietButton, useLate } from "../components/panel.tsx";
@@ -134,7 +134,7 @@ const at = (date: string) => new Date(`${date}T00:00:00Z`);
 const longDay = (lang: Lang, date: string) =>
   new Intl.DateTimeFormat(LOCALES[lang], { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" }).format(at(date));
 const shortDay = (lang: Lang, date: string) =>
-  new Intl.DateTimeFormat(LOCALES[lang], { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" }).format(at(date));
+  shortDates(lang, { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" }).format(at(date));
 const weekdayShort = (lang: Lang, date: string) =>
   new Intl.DateTimeFormat(LOCALES[lang], { weekday: "short", timeZone: "UTC" }).format(at(date)).replace(/\.$/, "");
 const monthName = (lang: Lang, month: string) =>

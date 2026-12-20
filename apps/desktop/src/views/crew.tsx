@@ -1,4 +1,4 @@
-import { type DesktopUi, fill, formatDate, formatDateShort, formatMoney, type Lang, LOCALES } from "@omnie/localization";
+import { type DesktopUi, fill, formatDate, formatDateShort, formatMoney, type Lang, LOCALES, shortDates } from "@omnie/localization";
 import { type CSSProperties, type ReactNode, type RefObject, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { Loaded } from "../app.tsx";
 import { CHIP, DIALOG, EMPTY, FIELD, FIELD_LABEL, PAGE_BODY, PageHead, SELECT } from "../components/page.tsx";
@@ -264,7 +264,7 @@ export function CrewView({ t, lang, loaded, open }: { t: DesktopUi; lang: Lang; 
     () => [...(loaded.data?.projects ?? [])].sort((x, y) => x.number.localeCompare(y.number, "da", { numeric: true })),
     [loaded.data],
   );
-  const month = useMemo(() => new Intl.DateTimeFormat(LOCALES[lang], { month: "short", timeZone: "UTC" }), [lang]);
+  const month = useMemo(() => shortDates(lang, { month: "short", timeZone: "UTC" }), [lang]);
 
   const range = fill(t.crew.weeks, { from: weekNumber(weeks[0] ?? start), to: weekNumber(weeks.at(-1) ?? start) });
 
