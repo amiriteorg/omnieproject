@@ -212,6 +212,18 @@ const DECIMAL_MARK: Readonly<Record<Lang, string>> = { da: ",", en: "." };
  * being changed would trip over. */
 export const forInput = (value: string, lang: Lang): string => value.replace(".", DECIMAL_MARK[lang]);
 
+export const GROUP_MARK: Readonly<Record<Lang, string>> = { da: ".", en: "," };
+/** A decimal as a field shows it while it isn't being typed in: its whole part grouped by thousands, in the language's
+ * way ("2.547.200", "97.533,8"; "2,547,200" in English), its decimals as they are. Typed in, the field holds forInput's
+ * form ("2547200"), which is what is read back (the QC of 2026-12-20). */
+export function forReading(value: string, lang: Lang): string {
+  const m = /^(-?)(\d+)(?:\.(\d+))?$/.exec(value);
+  if (!m) return forInput(value, lang);
+  const [, sign = "", whole = "", fraction] = m;
+  const grouped = whole.replace(/\B(?=(\d{3})+(?!\d))/g, GROUP_MARK[lang]);
+  return `${sign}${grouped}${fraction === undefined ? "" : `${DECIMAL_MARK[lang]}${fraction}`}`;
+}
+
 /** Text a person typed, as @omnie/finance takes it: no control characters (a pasted tab or line break becomes a space),
  * and at most `max` characters. Not trimmed while typing; `tidy` trims what is saved. */
 export const plain = (text: string, max: number): string => text.replace(/\p{Cc}/gu, " ").slice(0, max);

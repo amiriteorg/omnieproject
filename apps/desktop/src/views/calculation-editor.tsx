@@ -32,7 +32,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { FIELD, FIELD_LABEL, LINK, PageHead, SELECT } from "../components/page.tsx";
+import { FIELD, FIELD_LABEL, LINK, LOCKED_FIELDS, PageHead, SELECT } from "../components/page.tsx";
 import { KpiStrip, Panel, PanelHead, QuietButton, Reading } from "../components/panel.tsx";
 import {
   AlertDialog,
@@ -478,7 +478,7 @@ export function CalculationEditor({
   }
 
   return (
-    <div className="calculation-editor grid gap-4 pb-24">
+    <div className={cn("calculation-editor grid gap-4 pb-24", LOCKED_FIELDS)}>
       {dropping ? <DropHint text={c.file.drop} /> : null}
       <p className="m-0 -mb-2">{leave}</p>
       <PageHead

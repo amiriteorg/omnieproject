@@ -233,7 +233,8 @@ const pick = (pg, name, buffer) => pg.locator('input[type="file"]').setInputFile
   const line = await field(pg, `Budgetlinje, linje ${n} i Type A`).inputValue();
   check(
     "a description typed before brings its unit, cost and budget line",
-    unit === "m²" && cost === "1450" && line === "14",
+    // Grouped, as a field not being typed in shows a number (the QC of 2026-12-20).
+    unit === "m²" && cost === "1.450" && line === "14",
     `${unit} ${cost} ${line}`,
   );
   await field(pg, `Mængde, linje ${n} i Type A`).fill("2,4*3,1");
@@ -409,7 +410,7 @@ const pick = (pg, name, buffer) => pg.locator('input[type="file"]').setInputFile
   await toCalculations(pg);
   check(
     "another place and back: the calculation open as it was left, not saved",
-    (await field(pg, "Enhedskost, linje 1 i Type A").inputValue()) === "1000" && (await pg.locator(".save-bar").count()) === 1,
+    (await field(pg, "Enhedskost, linje 1 i Type A").inputValue()) === "1.000" && (await pg.locator(".save-bar").count()) === 1,
   );
   await pg.close();
 }
@@ -719,6 +720,78 @@ const pick = (pg, name, buffer) => pg.locator('input[type="file"]').setInputFile
     const basis = await pg.locator(".budget-basis").innerText();
     check("…which makes it in Budgetter, from that calculation", basis.includes("kalkulationen “Lyngby Hovedgade 22, solgt”"), basis);
   }
+  await pg.close();
+}
+
+// The QC of 2026-12-20: amounts in the fields had no thousands separators ("2547200" under "2.547.200,00 kr."), and an
+// approved calculation's fields were grey boxes at half opacity (about 3.2:1). A number field shows its number grouped
+// when it isn't being typed in, and as typed while it is; an approved record's fields read as text, in ink.
+{
+  const pg = await page();
+  await toCalculations(pg);
+  await openDraft(pg);
+  const numbers = pg.locator(".calculation-editor input[inputmode=decimal]");
+  const values = await numbers.evaluateAll((is) => is.map((i) => i.value));
+  const at = values.findIndex((v) => /^\d{1,3}(\.\d{3})+(,\d+)?$/.test(v));
+  check("an amount not being typed in is grouped by thousands", at >= 0, values.slice(0, 10).join(" | "));
+  if (at >= 0) {
+    const one = numbers.nth(at);
+    const shown = await one.inputValue();
+    // Reached by Tab, as a person moving through the fields reaches it.
+    await one.focus();
+    await pg.keyboard.press("Shift+Tab");
+    await pg.keyboard.press("Tab");
+    const typing = await one.inputValue();
+    const selected = await one.evaluate((i) => i.selectionStart === 0 && i.selectionEnd === i.value.length);
+    check(
+      "…and as typed while it has the focus, all of it selected, so typing replaces it",
+      typing === shown.replaceAll(".", "") && selected,
+      `${shown} → ${typing}, selected ${selected}`,
+    );
+    await one.fill("1234,5");
+    await pg.keyboard.press("Tab");
+    check("a number typed is grouped once the field is left", (await one.inputValue()) === "1.234,5", await one.inputValue());
+    // Not focused, then all of it selected and typed over in one go (as Playwright's fill does): the marks go before the
+    // selection is made, so the number is replaced, not added to (a stade's value read "31389003000000").
+    await one.fill("2000000");
+    await pg.keyboard.press("Tab");
+    check("a grouped number selected and typed over is replaced", (await one.inputValue()) === "2.000.000", await one.inputValue());
+    const caret = await one.evaluate(async (i) => {
+      i.setSelectionRange(5, 5); // after "2.000"
+      i.focus();
+      await new Promise((done) => setTimeout(done, 0)); // the focus handled
+      return { value: i.value, at: i.selectionStart };
+    });
+    check(
+      "a caret in a grouped number stays by its digit when the marks go",
+      caret.value === "2000000" && caret.at === 4,
+      JSON.stringify(caret),
+    );
+  }
+  await pg.close();
+}
+{
+  const pg = await page();
+  await toCalculations(pg);
+  await pg.getByRole("button", { name: "Lyngby Hovedgade 22, solgt" }).click();
+  await pg.getByRole("heading", { name: "Lyngby Hovedgade 22, solgt", level: 1 }).waitFor();
+  const locked = await pg
+    .locator(".calculation-editor input[inputmode=decimal]")
+    .first()
+    .evaluate((i) => {
+      const probe = document.createElement("span");
+      probe.style.color = "var(--ink)";
+      document.body.append(probe);
+      const ink = getComputedStyle(probe).color;
+      probe.remove();
+      const s = getComputedStyle(i);
+      return { disabled: i.disabled, opacity: s.opacity, ink: s.color === ink, value: i.value };
+    });
+  check(
+    "an approved calculation's numbers read as text, in ink, at full strength",
+    locked.disabled && locked.opacity === "1" && locked.ink,
+    JSON.stringify(locked),
+  );
   await pg.close();
 }
 
