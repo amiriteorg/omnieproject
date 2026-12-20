@@ -24,6 +24,7 @@ export type PalettePlace =
   | "calculations"
   | "budgets"
   | "paymentPlans"
+  | "stade"
   | "sources"
   | "settings";
 
@@ -102,6 +103,7 @@ export function Palette({
     ...(calculations ? [{ kind: "place", place: "calculations", label: t.app.calculations, icon: "calculation", key: null } as const] : []),
     ...(calculations ? [{ kind: "place", place: "budgets", label: t.app.budgets, icon: "budget", key: null } as const] : []),
     ...(calculations ? [{ kind: "place", place: "paymentPlans", label: t.app.paymentPlans, icon: "paymentPlan", key: null } as const] : []),
+    ...(calculations ? [{ kind: "place", place: "stade", label: t.app.stade, icon: "stade", key: null } as const] : []),
     { kind: "place", place: "sources", label: t.app.sources, icon: "sources", key: hint(capabilities.editing ? 6 : 5) },
     { kind: "place", place: "settings", label: t.app.settings, icon: "settings", key: SETTINGS_HINT },
     ...(onCloseMonth ? [{ kind: "closeMonth", label: t.closes.close } as const] : []),

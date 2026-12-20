@@ -39,6 +39,7 @@ export type Place =
   | "calculations"
   | "budgets"
   | "paymentPlans"
+  | "stade"
   | "sources"
   | "settings";
 export type Theme = "dark" | "light";
@@ -416,6 +417,9 @@ export function Sidebar({
               onClick={() => go("paymentPlans")}
               warm={() => warm("paymentPlans")}
             />
+          ) : null}
+          {calculations ? (
+            <NavItem icon="stade" label={t.app.stade} current={place === "stade"} onClick={() => go("stade")} warm={() => warm("stade")} />
           ) : null}
         </Group>
         <Group label={t.app.setup}>

@@ -34,6 +34,7 @@ import {
   ProjectView,
   SettingsView,
   SourcesView,
+  StadeView,
   TimelineView,
   ToFixView,
   warm,
@@ -68,7 +69,11 @@ const PLACES = (
 // Kalkulationer, Budgetter and Betalingsplaner have no ⌘ number (they came after them; the numbers stay as people learned them), and are
 // remembered only where they are offered (RECORDS), so the app never opens on a place it doesn't show.
 const RECORDS = capabilities.demo || capabilities.browserStorage;
-const REMEMBERED: readonly Place[] = [...PLACES, ...(RECORDS ? (["calculations", "budgets", "paymentPlans"] as const) : []), "settings"];
+const REMEMBERED: readonly Place[] = [
+  ...PLACES,
+  ...(RECORDS ? (["calculations", "budgets", "paymentPlans", "stade"] as const) : []),
+  "settings",
+];
 /** The kinds of view a history entry may hold (lib/view-history.ts). */
 const KINDS: ReadonlySet<string> = new Set<string>([...REMEMBERED, "project"]);
 // The theme the person chose, and only that: written when they pick one, never just for opening the app. (Versions
@@ -310,7 +315,12 @@ export function App() {
   const place: Place = view.kind === "project" ? view.from : view.kind;
   // A list place, for a project opened from Gå til over a place that isn't one.
   const listPlace: ListPlace =
-    place === "sources" || place === "settings" || place === "calculations" || place === "budgets" || place === "paymentPlans"
+    place === "sources" ||
+    place === "settings" ||
+    place === "calculations" ||
+    place === "budgets" ||
+    place === "paymentPlans" ||
+    place === "stade"
       ? "projects"
       : place;
   useEffect(() => {
@@ -389,6 +399,12 @@ export function App() {
       .then((m) => m.showInPaymentPlans(target))
       .catch(() => {})
       .finally(() => go("paymentPlans"));
+  // And Stade's, from the project's page: the project's stade, made where it has none.
+  const toStade = (project: string) =>
+    void import("./views/stade.tsx")
+      .then((m) => m.showInStade(project))
+      .catch(() => {})
+      .finally(() => go("stade"));
   // Afslut måned from Gå til: to Projekter, where its dialog opens (views/projects.tsx), offered where the button there is.
   const [closeWanted, setCloseWanted] = useState(false);
   const closeOffered =
@@ -577,6 +593,7 @@ export function App() {
                     toBudgets,
                   }}
                   toPaymentPlans={toPaymentPlans}
+                  toStade={toStade}
                 />
               ) : place === "crew" ? (
                 <CrewView t={t} lang={lang} loaded={loaded} open={(key) => setView({ kind: "project", key, from: "crew" })} />
@@ -598,6 +615,17 @@ export function App() {
                   waiting={!capabilities.demo && !portalAsked}
                   role={recordsRole}
                   projects={loaded.data?.projects ?? []}
+                />
+              ) : place === "stade" ? (
+                <StadeView
+                  t={t}
+                  lang={lang}
+                  orgId={capabilities.demo ? null : (portalSession?.orgId ?? null)}
+                  waiting={!capabilities.demo && !portalAsked}
+                  role={recordsRole}
+                  projects={loaded.data?.projects ?? []}
+                  connections={loaded.data?.connections ?? []}
+                  toPaymentPlans={toPaymentPlans}
                 />
               ) : place === "paymentPlans" ? (
                 <PaymentPlansView

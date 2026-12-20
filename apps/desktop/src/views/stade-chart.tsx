@@ -1,0 +1,382 @@
+import type { Dec } from "@omnie/finance";
+import { type DesktopUi, fill, formatMonth, formatPercent, type Lang } from "@omnie/localization";
+import { type KeyboardEvent, type ReactNode, useLayoutEffect, useRef, useState } from "react";
+import { ChartKey } from "../components/panel.tsx";
+import { position, type Scale, scaleFor } from "../lib/chart.ts";
+import { axisAmount } from "../lib/finances.ts";
+import type { MoneyMonth, StadeRow } from "../lib/stade-record.ts";
+import { cn } from "../lib/utils.ts";
+import { amount } from "./calculation-editor.tsx";
+
+// The stade's two charts (module 6), drawn to the dataviz method: a project's work done beside what it has invoiced, month
+// by month, the gap between them washed in the colour of whichever is ahead; and across the projects, where the money is:
+// invoiced ahead of the work above the line, work done and not yet invoiced below it. Work done is burnt orange, invoicing
+// the violet it is everywhere (--series-earned, --series-invoiced: apart for every colour vision, never a status colour).
+// Marks are thin (2px lines, bars at most 24px with a 4px rounded end, square at the baseline), the grid hairline and
+// recessive, and text in the text inks. Each chart is one stop for the keyboard; the arrow keys, Home and End move
+// between months, and the readout above says the month's figures, as the pointer does. The exact figures are the tables'.
+
+const HEIGHT = 232;
+const TOP = 12;
+const BOTTOM = 26;
+const LEFT = 64;
+
+/** The width a chart has, measured, so its text is drawn at its own size and never scaled. */
+function useWidth(): [React.RefObject<HTMLDivElement | null>, number] {
+  const box = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState(640);
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const measure = () => setWidth(Math.max(280, el.clientWidth));
+    measure();
+    const watch = new ResizeObserver(measure);
+    watch.observe(el);
+    return () => watch.disconnect();
+  }, []);
+  return [box, width];
+}
+
+/** A month's short name under the axis: "nov." and, in January or first, its year. */
+function monthLabel(lang: Lang, month: string, first: boolean): string {
+  const name = new Intl.DateTimeFormat(lang === "da" ? "da-DK" : "en-GB", { month: "short", timeZone: "UTC" }).format(
+    new Date(`${month}-01T00:00:00Z`),
+  );
+  return first || month.endsWith("-01") ? `${name} ${month.slice(0, 4)}` : name;
+}
+
+/** Which months are labelled: every one where there is room, else every k-th, the newest always. */
+function labelled(count: number, band: number): (i: number) => boolean {
+  const every = Math.max(1, Math.ceil(64 / Math.max(band, 1)));
+  return (i) => i === count - 1 || (count - 1 - i) % every === 0;
+}
+
+/** The roving month: the one pointed at or focused, else the newest. */
+function useMonth(count: number) {
+  const [active, setActive] = useState<number | null>(null);
+  const shown = active ?? count - 1;
+  const keys = (e: KeyboardEvent) => {
+    const at = active ?? count - 1;
+    const to: Readonly<Record<string, number>> = { ArrowLeft: at - 1, ArrowRight: at + 1, Home: 0, End: count - 1 };
+    const next = to[e.key];
+    if (next === undefined) return;
+    e.preventDefault();
+    setActive(Math.min(Math.max(next, 0), count - 1));
+  };
+  return { active, setActive, shown, keys };
+}
+
+function Grid({ scale, width, plot, lang }: { scale: Scale; width: number; plot: number; lang: Lang }) {
+  return (
+    <g>
+      {scale.ticks.map((tick) => {
+        const y = TOP + (1 - position(scale, tick)) * plot;
+        return (
+          <g key={tick}>
+            <line x1={LEFT} x2={width} y1={y} y2={y} className={tick === 0 ? "stroke-line-strong" : "stroke-border"} strokeWidth={1} />
+            <text x={LEFT - 10} y={y + 4} textAnchor="end" className="fill-ink-3 text-[11.5px] tabular-nums">
+              {axisAmount(lang, tick)}
+            </text>
+          </g>
+        );
+      })}
+    </g>
+  );
+}
+
+function Readout({ children }: { children: ReactNode }) {
+  return (
+    <p className="readout mt-[10px] mb-[10px] flex min-h-[21px] flex-wrap gap-x-4 gap-y-1 text-[13px] tabular-nums" aria-hidden="true">
+      {children}
+    </p>
+  );
+}
+
+const num = (d: Dec) => Number(d.toFixed(2));
+
+// ── A project's work done beside what it has invoiced ─────────────────────────────────────────────────────────────────
+
+export function ProgressChart({ t, lang, rows }: { t: DesktopUi; lang: Lang; rows: readonly StadeRow[] }) {
+  const s = t.stade.chart;
+  const [box, width] = useWidth();
+  const { active, setActive, shown, keys } = useMonth(rows.length);
+  if (rows.length === 0) return null;
+  const right = 92;
+  const plot = HEIGHT - TOP - BOTTOM;
+  const scale = scaleFor(rows.flatMap((r) => [num(r.earned), ...(r.invoiced ? [num(r.invoiced.amount)] : [])])) ?? {
+    top: 1,
+    bottom: 0,
+    ticks: [0],
+  };
+  const inner = width - LEFT - right;
+  const band = inner / rows.length;
+  const x = (i: number) => LEFT + band * (i + 0.5);
+  const y = (v: number) => TOP + (1 - position(scale, v)) * plot;
+  const earned = rows.map((r) => num(r.earned));
+  const invoiced = rows.map((r) => (r.invoiced ? num(r.invoiced.amount) : null));
+
+  // The gap between the lines, month to month, washed in the colour of whichever is ahead; split where they cross.
+  const washes: { readonly d: string; readonly ahead: "earned" | "invoiced" }[] = [];
+  for (let i = 0; i + 1 < rows.length; i++) {
+    const [e0, e1, v0, v1] = [earned[i] as number, earned[i + 1] as number, invoiced[i], invoiced[i + 1]];
+    if (v0 === null || v1 === null || v0 === undefined || v1 === undefined) continue;
+    const d0 = e0 - v0;
+    const d1 = e1 - v1;
+    const quad = (xa: number, ea: number, va: number, xb: number, eb: number, vb: number) =>
+      `M${xa},${y(ea)}L${xb},${y(eb)}L${xb},${y(vb)}L${xa},${y(va)}Z`;
+    if (d0 * d1 < 0) {
+      const f = d0 / (d0 - d1);
+      const xm = x(i) + f * band;
+      const em = e0 + f * (e1 - e0);
+      washes.push({ d: quad(x(i), e0, v0, xm, em, em), ahead: d0 > 0 ? "earned" : "invoiced" });
+      washes.push({ d: quad(xm, em, em, x(i + 1), e1, v1), ahead: d1 > 0 ? "earned" : "invoiced" });
+    } else if (d0 !== 0 || d1 !== 0) {
+      washes.push({ d: quad(x(i), e0, v0, x(i + 1), e1, v1), ahead: d0 + d1 > 0 ? "earned" : "invoiced" });
+    }
+  }
+  // The invoiced line in runs, broken where a month's invoicing isn't known.
+  const runs: string[] = [];
+  let run = "";
+  invoiced.forEach((v, i) => {
+    if (v === null) {
+      if (run) runs.push(run);
+      run = "";
+      return;
+    }
+    run += `${run ? "L" : "M"}${x(i)},${y(v)}`;
+  });
+  if (run) runs.push(run);
+  const earnedPath = earned.map((v, i) => `${i === 0 ? "M" : "L"}${x(i)},${y(v)}`).join("");
+  const show = labelled(rows.length, band);
+  const r = rows[shown];
+  const lastEarned = earned.at(-1) as number;
+  const lastInvoiced = invoiced.at(-1);
+  // End labels: named at the line's end, nudged apart where the ends meet.
+  let ye = y(lastEarned);
+  let yi = lastInvoiced === null || lastInvoiced === undefined ? null : y(lastInvoiced);
+  if (yi !== null && Math.abs(ye - yi) < 16) {
+    const mid = (ye + yi) / 2;
+    [ye, yi] = ye <= yi ? [mid - 8, mid + 8] : [mid + 8, mid - 8];
+  }
+  const billingText = (row: StadeRow) =>
+    row.billing === null
+      ? s.unknownInvoiced
+      : row.billing.state === "even"
+        ? s.even
+        : fill(row.billing.state === "under" ? s.under : s.over, { amount: amount(lang, row.billing.difference.abs()) });
+
+  return (
+    <figure className="stade-progress-chart m-0">
+      <ChartKey
+        as="figcaption"
+        keys={[
+          ["h-[2px] w-[14px] bg-series-earned forced-colors:bg-[CanvasText]", s.earned],
+          ["h-[2px] w-[14px] bg-series-invoiced forced-colors:bg-[Highlight]", s.invoiced],
+        ]}
+      />
+      <Readout>
+        {r ? (
+          <>
+            <span className="font-semibold">{formatMonth(lang, r.month)}</span>
+            <span>
+              {fill(s.earnedAt, {
+                amount: amount(lang, r.earned),
+                percent: r.percent === null ? "–" : formatPercent(lang, r.percent.toFixed()),
+              })}
+            </span>
+            <span>{r.invoiced ? fill(s.invoicedAt, { amount: amount(lang, r.invoiced.amount) }) : s.unknownInvoiced}</span>
+            {r.invoiced ? <span className="text-ink-2">{billingText(r)}</span> : null}
+          </>
+        ) : null}
+      </Readout>
+      <div
+        ref={box}
+        // A slider over the months: one stop, the arrow keys move it, and the month's figures are its value's words.
+        role="slider"
+        tabIndex={0}
+        aria-label={t.stade.editor.chart}
+        aria-valuemin={0}
+        aria-valuemax={rows.length - 1}
+        aria-valuenow={shown}
+        aria-valuetext={fill(s.progressLabel, {
+          count: rows.length,
+          month: r ? formatMonth(lang, r.month) : "",
+          summary: r
+            ? `${fill(s.earnedAt, { amount: amount(lang, r.earned), percent: r.percent ? formatPercent(lang, r.percent.toFixed()) : "–" })}, ${billingText(r)}`
+            : "",
+        })}
+        className="relative rounded-md focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-2"
+        onKeyDown={keys}
+        onBlur={() => setActive(null)}
+        onPointerLeave={() => setActive(null)}
+        onPointerMove={(e) => {
+          const at = e.clientX - e.currentTarget.getBoundingClientRect().left;
+          setActive(Math.min(rows.length - 1, Math.max(0, Math.floor((at - LEFT) / band))));
+        }}
+      >
+        <svg width={width} height={HEIGHT} aria-hidden="true" className="block overflow-visible">
+          <Grid scale={scale} width={width - right + 8} plot={plot} lang={lang} />
+          {washes.map((w, i) => (
+            // biome-ignore lint/suspicious/noArrayIndexKey: drawn again whole each time.
+            <path key={i} d={w.d} className={w.ahead === "earned" ? "fill-series-earned" : "fill-series-invoiced"} opacity={0.12} />
+          ))}
+          {active !== null ? <line x1={x(shown)} x2={x(shown)} y1={TOP} y2={TOP + plot} className="stroke-ink-3" strokeWidth={1} /> : null}
+          <path d={earnedPath} fill="none" className="stroke-series-earned" strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
+          {runs.map((d) => (
+            <path
+              key={d}
+              d={d}
+              fill="none"
+              className="stroke-series-invoiced"
+              strokeWidth={2}
+              strokeLinejoin="round"
+              strokeLinecap="round"
+            />
+          ))}
+          {/* The month's dots, ringed in the surface so they stay clear where the lines cross. */}
+          {[shown].map((i) => (
+            <g key={i}>
+              <circle cx={x(i)} cy={y(earned[i] as number)} r={4.5} className="fill-series-earned stroke-card" strokeWidth={2} />
+              {invoiced[i] !== null && invoiced[i] !== undefined ? (
+                <circle cx={x(i)} cy={y(invoiced[i] as number)} r={4.5} className="fill-series-invoiced stroke-card" strokeWidth={2} />
+              ) : null}
+            </g>
+          ))}
+          <text x={width - right + 14} y={ye + 4} className="fill-ink-2 text-[12px]">
+            {s.earned}
+          </text>
+          {yi !== null ? (
+            <text x={width - right + 14} y={yi + 4} className="fill-ink-2 text-[12px]">
+              {s.invoiced}
+            </text>
+          ) : null}
+          {rows.map((row, i) =>
+            show(i) ? (
+              <text
+                key={row.month}
+                x={x(i)}
+                y={HEIGHT - 6}
+                textAnchor="middle"
+                className={cn("text-[11.5px]", i === shown ? "fill-ink font-medium" : "fill-ink-3")}
+              >
+                {monthLabel(lang, row.month, i === 0)}
+              </text>
+            ) : null,
+          )}
+        </svg>
+      </div>
+    </figure>
+  );
+}
+
+// ── Where the money is, across the projects ───────────────────────────────────────────────────────────────────────────
+
+/** A bar from the zero line, its far end rounded 4px and its end at the line square. */
+function barPath(x: number, w: number, from: number, to: number): string {
+  const h = Math.abs(to - from);
+  if (h < 0.5) return "";
+  const r = Math.min(4, h, w / 2);
+  if (to < from) {
+    // Upward: rounded at the top.
+    return `M${x},${from}V${to + r}Q${x},${to} ${x + r},${to}H${x + w - r}Q${x + w},${to} ${x + w},${to + r}V${from}Z`;
+  }
+  return `M${x},${from}V${to - r}Q${x},${to} ${x + r},${to}H${x + w - r}Q${x + w},${to} ${x + w},${to - r}V${from}Z`;
+}
+
+export function MoneyChart({ t, lang, months }: { t: DesktopUi; lang: Lang; months: readonly MoneyMonth[] }) {
+  const s = t.stade.chart;
+  const [box, width] = useWidth();
+  const { active, setActive, shown, keys } = useMonth(months.length);
+  if (months.length === 0) return null;
+  const plot = HEIGHT - TOP - BOTTOM;
+  const scale = scaleFor(months.flatMap((m) => [num(m.over), -num(m.under)])) ?? { top: 1, bottom: -1, ticks: [0] };
+  // Below zero gets its own labelled line, as above it: the under-invoicing is the story.
+  const ticks = [...new Set([...scale.ticks, ...(scale.bottom < 0 ? [scale.bottom] : [])])];
+  const full: Scale = { ...scale, ticks };
+  const inner = width - LEFT - 8;
+  const band = inner / months.length;
+  const barW = Math.min(24, Math.max(6, band * 0.5));
+  const x = (i: number) => LEFT + band * i + (band - barW) / 2;
+  const y = (v: number) => TOP + (1 - position(full, v)) * plot;
+  const zero = y(0);
+  const show = labelled(months.length, band);
+  const m = months[shown];
+  const net = (mm: MoneyMonth) => mm.over.minus(mm.under);
+  const said = (mm: MoneyMonth) =>
+    [
+      fill(s.underAt, { amount: amount(lang, mm.under) }),
+      fill(s.overAt, { amount: amount(lang, mm.over) }),
+      fill(net(mm).isNegative() ? s.netUnder : s.netOver, { amount: amount(lang, net(mm).abs()) }),
+      mm.counted === 1 ? s.countedOne : fill(s.counted, { count: mm.counted }),
+      ...(mm.unknown > 0 ? [fill(s.leftOut, { count: mm.unknown })] : []),
+    ].join(" · ");
+
+  return (
+    <figure className="stade-money-chart m-0">
+      <ChartKey
+        as="figcaption"
+        keys={[
+          ["size-[10px] bg-series-earned forced-colors:bg-[CanvasText]", s.underKey],
+          ["size-[10px] bg-series-invoiced forced-colors:bg-[Highlight]", s.overKey],
+        ]}
+      />
+      <Readout>
+        {m ? (
+          <>
+            <span className="font-semibold">{formatMonth(lang, m.month)}</span>
+            <span>{fill(s.underAt, { amount: amount(lang, m.under) })}</span>
+            <span>{fill(s.overAt, { amount: amount(lang, m.over) })}</span>
+            <span className="text-ink-2">
+              {m.counted === 0 ? s.noneCounted : m.counted === 1 ? s.countedOne : fill(s.counted, { count: m.counted })}
+              {m.unknown > 0 ? ` · ${fill(s.leftOut, { count: m.unknown })}` : ""}
+            </span>
+          </>
+        ) : null}
+      </Readout>
+      <div
+        ref={box}
+        role="slider"
+        tabIndex={0}
+        aria-label={t.stade.money.title}
+        aria-valuemin={0}
+        aria-valuemax={months.length - 1}
+        aria-valuenow={shown}
+        aria-valuetext={m ? fill(s.moneyLabel, { count: months.length, month: formatMonth(lang, m.month), summary: said(m) }) : ""}
+        className="relative rounded-md focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-2"
+        onKeyDown={keys}
+        onBlur={() => setActive(null)}
+        onPointerLeave={() => setActive(null)}
+        onPointerMove={(e) => {
+          const at = e.clientX - e.currentTarget.getBoundingClientRect().left;
+          setActive(Math.min(months.length - 1, Math.max(0, Math.floor((at - LEFT) / band))));
+        }}
+      >
+        <svg width={width} height={HEIGHT} aria-hidden="true" className="block overflow-visible">
+          <Grid scale={full} width={width - 8} plot={plot} lang={lang} />
+          {active !== null ? (
+            <rect x={LEFT + band * shown + 1} y={TOP} width={band - 2} height={plot} rx={6} className="fill-[var(--hover)]" />
+          ) : null}
+          {months.map((mm, i) => (
+            <g key={mm.month}>
+              <path d={barPath(x(i), barW, zero - 1, y(num(mm.over)))} className="fill-series-invoiced" />
+              <path d={barPath(x(i), barW, zero + 1, y(-num(mm.under)))} className="fill-series-earned" />
+            </g>
+          ))}
+          {months.map((mm, i) =>
+            show(i) ? (
+              <text
+                key={mm.month}
+                x={x(i) + barW / 2}
+                y={HEIGHT - 6}
+                textAnchor="middle"
+                className={cn("text-[11.5px]", i === shown ? "fill-ink font-medium" : "fill-ink-3")}
+              >
+                {monthLabel(lang, mm.month, i === 0)}
+              </text>
+            ) : null,
+          )}
+        </svg>
+      </div>
+    </figure>
+  );
+}

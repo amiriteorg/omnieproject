@@ -70,6 +70,81 @@ async function sha256(text: string): Promise<string> {
   return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
+// ---- The invented stades (module 6) -----------------------------------------------------------------------------------
+
+// The demo firm's projects under way (demo/portfolio.ts): their parts at the approved revenue there (the contract and its
+// signed changes), and how far the work got, month by month, from the sheet's first month to the month just ended. The
+// pace differs, so the list shows a project invoiced behind its work and one ahead of it.
+interface StadeSpec {
+  readonly project: string;
+  readonly name: string;
+  /** Months from this one to the first measured (-8: eight months ago). */
+  readonly start: number;
+  /** How far the work has got by the month just ended, 0–1, and how it got there: below 1 early, above 1 late. */
+  readonly done: number;
+  readonly pace: number;
+  readonly parts: readonly { readonly id: string; readonly name: string; readonly value: string; readonly from?: number }[];
+}
+
+const STADES: readonly StadeSpec[] = [
+  {
+    project: "036",
+    name: "Strandvejen 12",
+    start: -8,
+    done: 0.95,
+    pace: 0.75,
+    parts: [
+      { id: "a", name: "Opgang A", value: "1040000" },
+      { id: "b", name: "Opgang B", value: "800000" },
+      { id: "t1", name: "Tillægsaftale nr. 1 Ekstra gelænder", value: "44000", from: 4 },
+    ],
+  },
+  {
+    project: "038",
+    name: "Østerbrogade 88",
+    start: -5,
+    done: 0.52,
+    pace: 1.4,
+    parts: [{ id: "whole", name: "Hele projektet", value: "2360900" }],
+  },
+  {
+    project: "041",
+    name: "Frederiksberg Allé 3, bagbygning",
+    start: -11,
+    done: 1,
+    pace: 1,
+    parts: [{ id: "whole", name: "Hele projektet", value: "1486000" }],
+  },
+  {
+    project: "046",
+    name: "Valby Langgade 60",
+    start: -6,
+    done: 0.74,
+    pace: 0.9,
+    parts: [{ id: "whole", name: "Hele projektet", value: "1786000" }],
+  },
+];
+
+/** A spec's stade as of `today`: each month from its first to the one just ended, each part's completion on the curve. */
+function demoStade(spec: StadeSpec, today: Date): unknown {
+  const first = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth() + spec.start, 1));
+  const count = -spec.start;
+  const months = Array.from({ length: count }, (_, k) => {
+    const at = new Date(Date.UTC(first.getUTCFullYear(), first.getUTCMonth() + k, 1));
+    const month = `${at.getUTCFullYear()}-${String(at.getUTCMonth() + 1).padStart(2, "0")}`;
+    const share = spec.done * ((k + 1) / count) ** spec.pace;
+    const percents: Record<string, string> = {};
+    for (const part of spec.parts) {
+      const from = part.from ?? 0;
+      if (k < from) continue;
+      const own = from === 0 ? share : Math.min(1, ((k - from + 1) / (count - from)) * spec.done);
+      percents[part.id] = String(Math.min(100, Math.round(own * 1000) / 10));
+    }
+    return { month, percents, note: "" };
+  });
+  return { format: 1, currency: "DKK", parts: spec.parts.map(({ from: _, ...p }) => p), months, note: "" };
+}
+
 // ---- The invented calculations ---------------------------------------------------------------------------------------
 
 // The demo firm's numbered Budgetark lines (demo/portfolio.ts), and its labour line, which the template leaves unnumbered:
@@ -238,6 +313,14 @@ export function demoRecords(now: () => Date = () => new Date()): Records {
       { title: "Eksempelvej 7, tilbud", project: null, body: balconies("6", "6.2", "30"), note: null },
       new Date(now().getTime() - 2 * day).toISOString(),
     );
+    // Four projects under way with a stade each (module 6), measured to the month just ended; the rest have none yet.
+    for (const spec of STADES) {
+      await put(
+        "stade",
+        { title: `${spec.project} ${spec.name}, stade`, project: spec.project, body: demoStade(spec, now()), note: null },
+        new Date(now().getTime() - 3 * day).toISOString(),
+      );
+    }
   })();
 
   const ok = <T>(value: T): Result<T> => ({ ok: true, value });

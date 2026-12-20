@@ -49,6 +49,7 @@ const PATHS = {
   paymentPlan:
     "M5 5.5h14a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-13a1 1 0 0 1 1-1Zm-1 4.5h16M8.5 3.5v4m7-4v4M7.5 14h3m3 0h3m-9 3.5h3",
   plus: "M12 5v14M5 12h14",
+  stade: "M4 20h16M6.5 20v-4m4.5 4v-8m4.5 8V8M20 20V4",
   remove: "M4.5 7h15M9.5 7V4.5h5V7m-8 0 1 13h9l1-13",
   up: "m6 14.5 6-6 6 6",
   down: "m6 9.5 6 6 6-6",

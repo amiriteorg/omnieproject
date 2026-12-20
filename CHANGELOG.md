@@ -6,6 +6,25 @@ repository on GitHub starts its own numbering.
 
 ## Unreleased
 
+- **Stade: the page, its charts and where the money is (module 6, second part):** a new _Stade_ in the sidebar.
+  - **The list** gives each project's newest month: its completion, the work done, what is invoiced and the difference,
+    _Underfaktureret_ or _Overfaktureret_ in words beside its colour. Above it the sums, counted only where what is
+    invoiced is known, and _Hvor er pengene_: month by month, what the portfolio has invoiced ahead of its work and what
+    it has done and not invoiced. Projects with a payment plan and no stade wait below, each with _Opret stade_.
+  - **A project's stade** draws the work done against what is invoiced, month by month, the gap between them in the
+    colour of whichever is ahead. Both charts are read with the mouse or the arrow keys. A month is added with last
+    month's figures, its first field ready; Enter moves down a part's column; each change can be taken back with Undo,
+    and ⌘S saves.
+  - **Invoiced** is what e-conomic has invoiced on the project up to each month's end where the connection reads it
+    (_Hent fakturaer fra e-conomic_), otherwise the budget sheet's running revenue, and the page says which.
+  - **What it finds, each with its fix where Omnie has one:** the month due not yet given (_Tilføj …_), a month skipped,
+    a completion that fell (to the figure), parts worth other than the project's approved revenue (where they are worth
+    less, _Øvrigt_ added for the difference), cost run ahead of the work done, a part without a name, parts worth
+    nothing, and work done that is not invoiced (to the payment plan).
+  - **On the project's page,** its stade's newest month: the completion, work done, what is invoiced and the difference,
+    with the chart, and how many things Stade has found, each leading there. Without one, _Opret stade_ starts it.
+  - **Exported** as the list or a project's months and parts, as CSV or an Excel workbook, to open and change in a
+    spreadsheet.
 - **Stade: the record and its rules (module 6, first part):** how far a project's work has got, month by month.
   - **One per project**, of its own kind in the organization's store (ADR-0010). Its work is measured in parts, each with
     the value it is worth excl. VAT: the whole project as one, or by building, stairwell or phase, and each signed change
