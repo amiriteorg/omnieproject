@@ -396,7 +396,9 @@ export function ProjectView({
 
           {/* The workbook's payment plan and hours (views/payment-plan.tsx, views/hours.tsx): the sheet's invoicing is set
             beside e-conomic's, the last read of its invoices or else its project card. */}
-          {/* The payment plan kept in Omnie (module 5) first, where there is a store of records: the sheet's beside it. */}
+          {/* The payment plan kept in Omnie (module 5) first, where there is a store of records, the sheet's right after it:
+            the two are read together (the audit of 2026-12-20, Sales 10). Omnie's draws the sheet's, so that where it has
+            no plan the page has one payment plan card, with the way to make one in its head. */}
           {budgets && toPaymentPlans ? (
             <ProjectPaymentPlanPanel
               t={t}
@@ -412,10 +414,15 @@ export function ProjectView({
                   ? { project: row.number, currency: read.currency, invoices: read.invoices, retrievedAt: read.retrievedAt }
                   : null
               }
+              sheet={
+                row.plan?.paymentPlan
+                  ? (actions) => <PaymentPlanPanel t={t} lang={lang} row={row} economic={invoicedInEconomic} actions={actions} />
+                  : null
+              }
             />
-          ) : null}
-          {/* The workbook's own payment plan, right after Omnie's: the two are read together (the audit of 2026-12-20, Sales 10). */}
-          <PaymentPlanPanel t={t} lang={lang} row={row} economic={invoicedInEconomic} />
+          ) : (
+            <PaymentPlanPanel t={t} lang={lang} row={row} economic={invoicedInEconomic} />
+          )}
           {/* Its stade (module 6): how far the work has got beside what is invoiced, by the same read of e-conomic. */}
           {budgets && toStade ? (
             <ProjectStadePanel

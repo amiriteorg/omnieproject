@@ -2598,6 +2598,7 @@ const EN = {
       none: "The project has no payment plan in Omnie yet.",
       open: "Open payment plan",
       make: "Make payment plan",
+      makeInOmnie: "Make payment plan in Omnie",
       next: "Next: {next}",
       reading: "Reading the payment plan…",
       unavailable: "The payment plan can't be read right now.",

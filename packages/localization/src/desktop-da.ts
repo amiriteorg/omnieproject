@@ -2592,6 +2592,7 @@ export const desktopDa: DesktopUi = {
       none: "Projektet har ingen betalingsplan i Omnie endnu.",
       open: "Åbn betalingsplan",
       make: "Lav betalingsplan",
+      makeInOmnie: "Lav betalingsplan i Omnie",
       next: "Næste: {next}",
       reading: "Læser betalingsplanen…",
       unavailable: "Betalingsplanen kan ikke læses lige nu.",

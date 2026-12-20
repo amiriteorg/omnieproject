@@ -1,6 +1,6 @@
 import { parseDecimal } from "@omnie/finance";
 import { type DesktopUi, fill, formatAgo, type Lang } from "@omnie/localization";
-import { useEffect, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { KpiStrip, Panel, PanelHead, Reading } from "../components/panel.tsx";
 import { Button } from "../components/ui/button.tsx";
 import { Icon } from "../icons.tsx";
@@ -27,8 +27,11 @@ import type { PlansTarget } from "./payment-plans.tsx";
 
 // The project's payment plan kept in Omnie, on its page (module 5): its contract sum, what is planned, invoiced and left
 // to invoice, and the next instalment, with the way to it in Betalingsplaner; or, without one, the way to make it. Beside
-// the Budgetark's own Faktureringsskema further down, which it doesn't change. Only where there is a store of records
-// (the portal's web build, the demo); the desktop app has none and shows nothing.
+// the Budgetark's own Faktureringsskema right after it, which it doesn't change. Only where there is a store of records
+// (the portal's web build, the demo); the desktop app has none and shows nothing of its own.
+//
+// The Budgetark's is drawn here too (`sheet`), so that where Omnie has no plan the page has one payment plan, not a second
+// card saying there is none (the QC of 2026-12-20): the way to make one is then in the Budgetark's head.
 
 /** Where the project's page sends the person: its plan in Betalingsplaner, or a new one made for it there. */
 export type ToPaymentPlans = (target: PlansTarget) => void;
@@ -45,6 +48,7 @@ export function ProjectPaymentPlanPanel({
   toPaymentPlans,
   economic,
   invoices = null,
+  sheet,
 }: {
   t: DesktopUi;
   lang: Lang;
@@ -60,6 +64,8 @@ export function ProjectPaymentPlanPanel({
   economic: EconomicInvoiced;
   /** The project's invoices one by one, from the page's last read of e-conomic where it gave them (module 5d). */
   invoices?: PlanInvoices | null;
+  /** The Budgetark's payment plan, with what to do here in its head; null where the Budgetark has none. */
+  sheet: ((actions: ReactNode) => ReactNode) | null;
 }) {
   const p = t.paymentPlans;
   const [records, setRecords] = useState<Records | null | undefined>(undefined);
@@ -87,10 +93,12 @@ export function ProjectPaymentPlanPanel({
     };
   }, [records, project]);
 
-  // No store of records here (the desktop app): nothing to show.
-  if (records === null) return null;
+  // No store of records here (the desktop app): only the Budgetark's.
+  if (records === null) return sheet?.(null) ?? null;
   const head = <PanelHead id="project-payment-plan" title={p.project.title} />;
   if (records === undefined || read.state === "loading") {
+    // Beside the Budgetark's, nothing until it is known whether there is a plan: no card that may go again.
+    if (sheet) return sheet(null);
     return (
       <Panel aria-labelledby="project-payment-plan" className="project-payment-plan">
         {head}
@@ -102,26 +110,33 @@ export function ProjectPaymentPlanPanel({
   }
   if (read.state === "failed") {
     return (
-      <Panel aria-labelledby="project-payment-plan" className="project-payment-plan">
-        {head}
-        <p className="m-0 px-5 pb-4 text-ink-3">{p.project.unavailable}</p>
-      </Panel>
+      <>
+        <Panel aria-labelledby="project-payment-plan" className="project-payment-plan">
+          {head}
+          <p className="m-0 px-5 pb-4 text-ink-3">{p.project.unavailable}</p>
+        </Panel>
+        {sheet?.(null)}
+      </>
     );
   }
   const plan = read.kept.find((k) => k.head.project === project) ?? null;
   if (!plan) {
-    const sold = soldFor(read.sold, project).length > 0;
+    const make =
+      mayWrite(role, PAYMENT_PLAN_KIND) && soldFor(read.sold, project).length > 0
+        ? (label: string) => (
+            <Button type="button" size="sm" onClick={() => toPaymentPlans({ kind: "make", project })}>
+              <Icon name="plus" />
+              {label}
+            </Button>
+          )
+        : null;
+    if (sheet) return sheet(make ? <span className="project-payment-plan-make">{make(p.project.makeInOmnie)}</span> : null);
     return (
       <Panel aria-labelledby="project-payment-plan" className="project-payment-plan">
         {head}
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 pb-4">
           <p className="m-0 min-w-0 flex-1 text-ink-2">{p.project.none}</p>
-          {mayWrite(role, PAYMENT_PLAN_KIND) && sold ? (
-            <Button type="button" size="sm" onClick={() => toPaymentPlans({ kind: "make", project })}>
-              <Icon name="plus" />
-              {p.project.make}
-            </Button>
-          ) : null}
+          {make ? make(p.project.make) : null}
         </div>
       </Panel>
     );
@@ -143,47 +158,50 @@ export function ProjectPaymentPlanPanel({
           (d) => amount(lang, d),
         );
   return (
-    <Panel aria-labelledby="project-payment-plan" className="project-payment-plan">
-      <PanelHead
-        id="project-payment-plan"
-        title={p.project.title}
-        description={fill(p.project.next, { next: nextText(t, lang, next) })}
-        actions={
-          <Button type="button" size="sm" variant="outline" onClick={() => toPaymentPlans({ kind: "plan", id: plan.head.id })}>
-            {p.project.open}
-          </Button>
-        }
-      />
-      <KpiStrip label={p.project.title} className="mx-5 mb-5">
-        <Key label={p.editor.contractSum} value={sum ? money(lang, sum) : null} note={sum ? p.exclVat : p.unknown} />
-        <Key label={p.planned} value={money(lang, plan.figures.planned)} note={p.exclVat} />
-        <Key label={p.invoiced} value={money(lang, plan.figures.invoiced)} note={p.exclVat} />
-        <Key label={p.toInvoice} value={money(lang, plan.figures.toInvoice)} note={p.exclVat} />
-      </KpiStrip>
-      {known === null ? null : (
-        <p
-          className={`project-payment-plan-economic m-0 px-5 pb-4 text-[13px] ${difference === null ? "text-ink-2" : "text-warn"}`}
-          role="status"
-        >
-          {difference === null
-            ? fill(p.project.same, { amount: amount(lang, parseDecimal(known)) })
-            : fill(p.project.differs, { economic: amount(lang, parseDecimal(known)), plan: amount(lang, plan.figures.invoiced) })}
-        </p>
-      )}
-      {said === null || invoices === null ? null : (
-        <p
-          className={cn(
-            "project-payment-plan-paid m-0 px-5 pb-4 text-[13px]",
-            said.tone === "bad" ? "text-bad" : said.tone === "good" ? "text-good" : "text-ink-2",
-          )}
-          role="status"
-        >
-          {fill(p.project.paid, {
-            ago: formatAgo(lang, invoices.retrievedAt, new Date()),
-            summary: [said.counts, said.rest].filter((x) => x !== "").join(". "),
-          })}
-        </p>
-      )}
-    </Panel>
+    <>
+      <Panel aria-labelledby="project-payment-plan" className="project-payment-plan">
+        <PanelHead
+          id="project-payment-plan"
+          title={p.project.title}
+          description={fill(p.project.next, { next: nextText(t, lang, next) })}
+          actions={
+            <Button type="button" size="sm" variant="outline" onClick={() => toPaymentPlans({ kind: "plan", id: plan.head.id })}>
+              {p.project.open}
+            </Button>
+          }
+        />
+        <KpiStrip label={p.project.title} className="mx-5 mb-5">
+          <Key label={p.editor.contractSum} value={sum ? money(lang, sum) : null} note={sum ? p.exclVat : p.unknown} />
+          <Key label={p.planned} value={money(lang, plan.figures.planned)} note={p.exclVat} />
+          <Key label={p.invoiced} value={money(lang, plan.figures.invoiced)} note={p.exclVat} />
+          <Key label={p.toInvoice} value={money(lang, plan.figures.toInvoice)} note={p.exclVat} />
+        </KpiStrip>
+        {known === null ? null : (
+          <p
+            className={`project-payment-plan-economic m-0 px-5 pb-4 text-[13px] ${difference === null ? "text-ink-2" : "text-warn"}`}
+            role="status"
+          >
+            {difference === null
+              ? fill(p.project.same, { amount: amount(lang, parseDecimal(known)) })
+              : fill(p.project.differs, { economic: amount(lang, parseDecimal(known)), plan: amount(lang, plan.figures.invoiced) })}
+          </p>
+        )}
+        {said === null || invoices === null ? null : (
+          <p
+            className={cn(
+              "project-payment-plan-paid m-0 px-5 pb-4 text-[13px]",
+              said.tone === "bad" ? "text-bad" : said.tone === "good" ? "text-good" : "text-ink-2",
+            )}
+            role="status"
+          >
+            {fill(p.project.paid, {
+              ago: formatAgo(lang, invoices.retrievedAt, new Date()),
+              summary: [said.counts, said.rest].filter((x) => x !== "").join(". "),
+            })}
+          </p>
+        )}
+      </Panel>
+      {sheet?.(null)}
+    </>
   );
 }

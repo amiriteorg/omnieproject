@@ -455,9 +455,11 @@ for (const theme of ["light", "dark"]) {
       at("phase-title") > at("project-subcontracts"),
     order.map((h) => h.id).join(" "),
   );
+  // With no plan in Omnie, the workbook's is the payment plan, alone (the QC of 2026-12-20: a second card said there was
+  // none). Where Omnie has one, the two are read together: payment-plan-checks.mjs.
   check(
-    "the two payment plans are read together: the workbook's straight after Omnie's",
-    at("project-payment-plan") >= 0 && at("payments-title") === at("project-payment-plan") + 1,
+    "no plan in Omnie: the workbook's payment plan alone, straight after e-conomic's figures",
+    at("project-payment-plan") === -1 && at("payments-title") === at("economic-costs") + 1,
     order.map((h) => h.id).join(" "),
   );
   // The phase beside the title and status, leading to the panel.
@@ -490,7 +492,8 @@ for (const theme of ["light", "dark"]) {
   );
   const targets = [
     ["Budget", "project-budget-title"],
-    ["Betalingsplan", "project-payment-plan"],
+    // No plan in Omnie here: the workbook's.
+    ["Betalingsplan", "payments-title"],
     ["Stade", "project-stade"],
     ["UE", "project-subcontracts"],
     ["Fase", "phase-title"],
