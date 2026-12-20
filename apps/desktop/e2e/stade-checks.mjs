@@ -113,6 +113,21 @@ const after = monthName(new Date(now.getFullYear(), now.getMonth(), 1));
     newest.includes(lastMonth) && first !== newest && second !== first && readout.startsWith(second.split(": ")[0].split(". ").at(-1)),
     `${newest.slice(0, 90)} | ${second.slice(0, 60)} | ${readout.slice(0, 40)}`,
   );
+  // Focused from the keyboard, the chart wears the accent's ring, not the hover tint (a 6 % wash nobody sees).
+  const ring = await chart.evaluate((e) => {
+    const probe = document.createElement("span");
+    probe.style.color = "var(--accent)";
+    document.body.append(probe);
+    const accent = getComputedStyle(probe).color;
+    probe.remove();
+    const style = getComputedStyle(e);
+    return { outline: style.outlineColor, width: style.outlineWidth, style: style.outlineStyle, accent };
+  });
+  check(
+    "focused from the keyboard, its ring is the accent colour",
+    ring.outline === ring.accent && ring.width === "2px" && ring.style === "solid",
+    JSON.stringify(ring),
+  );
   const waiting = await pg.locator(".stade-waiting li").allInnerTexts();
   check("projects without a stade, each with a way to start one", waiting.length === 3 && waiting[0].includes("039"), waiting.join(" | "));
   await pg.close();

@@ -82,7 +82,8 @@ const label = (number: string, name: string) => (name ? `${number} ${name}` : nu
 export interface Ways {
   /** A project's page. */
   readonly open: (key: string) => void;
-  readonly toPaymentPlans?: ((target: PlansTarget) => void) | undefined;
+  /** Betalingsplaner: a plan, or with null the list. */
+  readonly toPaymentPlans?: ((target: PlansTarget | null) => void) | undefined;
   readonly toStade?: ((project: string) => void) | undefined;
   readonly toSubcontracts?: ((project: string) => void) | undefined;
   readonly toHours?: (() => void) | null | undefined;
@@ -388,6 +389,19 @@ export function KeyFiguresView({
               <div className="mt-3">
                 <InOutChart t={t} lang={lang} months={inOut.months} now={today.slice(0, 7)} />
               </div>
+              {inOut.months.every((m) => m.invoiced.isZero() && m.planned.isZero()) ? (
+                // Only the subcontractors drawn: said, with the way to where the customers' half comes from.
+                <div className="mt-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-2 text-[12.5px] text-ink-2">
+                  <p className="m-0" id="kf-in-out-none">
+                    {k.inOut.noPlans}
+                  </p>
+                  {ways.toPaymentPlans ? (
+                    <QuietButton size="sm" aria-describedby="kf-in-out-none" onClick={() => ways.toPaymentPlans?.(null)}>
+                      {k.inOut.toPlans}
+                    </QuietButton>
+                  ) : null}
+                </div>
+              ) : null}
               {inOut.undatedCount > 0 || inOut.earlier > 0 || inOut.later > 0 ? (
                 <div className="mt-3 grid gap-1 text-[12.5px] text-ink-3">
                   {inOut.undatedCount > 0 ? (

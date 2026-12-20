@@ -412,7 +412,7 @@ export function App() {
       .catch(() => {})
       .finally(() => go("budgets"));
   // And Betalingsplaner's, from the project's page.
-  const toPaymentPlans = (target: PlansTarget) =>
+  const toPaymentPlans = (target: PlansTarget | null) =>
     void import("./views/payment-plans.tsx")
       .then((m) => m.showInPaymentPlans(target))
       .catch(() => {})

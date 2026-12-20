@@ -3123,6 +3123,9 @@ export const desktopDa: DesktopUi = {
       label: "Ind og ud, {count} måneder. {month}: {summary}. Brug piletasterne for en anden måned.",
       undated: "{count} rater uden dato er ikke med: {amount}.",
       undatedOne: "1 rate uden dato er ikke med: {amount}.",
+      noneAt: "Ingen rater",
+      noPlans: "Ingen betalingsplan har rater med dato endnu, så kun underentreprenørerne er vist.",
+      toPlans: "Gå til Betalingsplaner",
       outside: "Måneder med tal før {from} eller efter {to} er ikke vist; de er i eksporten.",
     },
     lookAt: {

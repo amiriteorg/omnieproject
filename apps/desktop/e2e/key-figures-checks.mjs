@@ -218,6 +218,66 @@ const rows = async (pg) => (await pg.locator(".kf-margins li button").allInnerTe
   await pg.close();
 }
 
+// ── In and out before any plan has a dated instalment: the subcontractors alone, and said ───────────────────────────
+{
+  const pg = await page();
+  await toPlace(pg);
+  const chart = pg.locator(".kf-in-out");
+  await chart.waitFor({ timeout: 15_000 });
+  const keys = flat(await chart.locator("figcaption").innerText());
+  const drawn = await chart.locator("[role=slider] svg").evaluate((svg) => ({
+    invoicing: svg.querySelectorAll(".fill-series-invoiced, .fill-series-invoiced\\/30").length,
+    stubs: [...svg.querySelectorAll("path")].filter((p) => p.getAttribute("d") && p.getBBox().height < 1.5).length,
+    bars: svg.querySelectorAll("path.fill-series-cost, rect.fill-series-cost").length,
+  }));
+  check(
+    "no plan with dates: the subcontractors' bars and keys only, no customers' keys, and no stub for an empty month",
+    keys.includes("Godkendt fra underentreprenører") &&
+      !keys.includes("Faktureret til kunder") &&
+      drawn.invoicing === 0 &&
+      drawn.stubs === 0 &&
+      drawn.bars > 0,
+    `${keys} | ${JSON.stringify(drawn)}`,
+  );
+  const slider = chart.getByRole("slider");
+  check(
+    "a month without instalments says so, not invoiced 0",
+    ((await slider.getAttribute("aria-valuetext")) ?? "").includes(": Ingen rater"),
+    (await slider.getAttribute("aria-valuetext")) ?? "",
+  );
+  // A tap (a finger) picks a month, and lifting the finger keeps it.
+  const before = await slider.getAttribute("aria-valuetext");
+  const box = await slider.boundingBox();
+  const at = { clientX: (box?.x ?? 0) + 80, clientY: (box?.y ?? 0) + 100, pointerType: "touch", isPrimary: true, bubbles: true };
+  await slider.dispatchEvent("pointerdown", at);
+  await slider.dispatchEvent("pointerup", at);
+  await slider.dispatchEvent("pointerleave", { ...at, bubbles: false });
+  const tapped = await slider.getAttribute("aria-valuetext");
+  await slider.focus();
+  await pg.keyboard.press("Home");
+  const first = await slider.getAttribute("aria-valuetext");
+  check(
+    "a tap on the first month picks it, and lifting the finger keeps it",
+    tapped !== before && tapped === first,
+    `${tapped} | ${first}`,
+  );
+  check(
+    "the note says why the customers' half is empty",
+    (await chart.getByText(/^Ingen betalingsplan har rater med dato endnu/).count()) === 1,
+  );
+  const toPlans = chart.getByRole("button", { name: "Gå til Betalingsplaner" });
+  const offered = (await toPlans.count()) === 1;
+  if (offered) {
+    await toPlans.click();
+    await pg.locator(".payment-plan-records, .payment-plan-editor").first().waitFor({ timeout: 15_000 });
+  }
+  check(
+    "and its way opens Betalingsplaner",
+    offered && (await pg.locator(".places").getByRole("button", { name: "Betalingsplaner" }).getAttribute("aria-current")) === "page",
+  );
+  await pg.close();
+}
+
 // ── A payment plan with dates: what is due to invoice, what is overdue, and in and out by month ─────────────────────
 {
   const pg = await page();
@@ -271,6 +331,37 @@ const rows = async (pg) => (await pg.locator(".kf-margins li button").allInnerTe
     "the arrow keys move to the next month",
     ((await chart.getByRole("slider").getAttribute("aria-valuetext")) ?? "").includes("januar 2027: Faktureret 0 · Planlagt "),
   );
+  // Focused from the keyboard, the chart wears the accent's ring, not the hover tint (a 6 % wash nobody sees).
+  const ring = await chart.getByRole("slider").evaluate((e) => {
+    const probe = document.createElement("span");
+    probe.style.color = "var(--accent)";
+    document.body.append(probe);
+    const accent = getComputedStyle(probe).color;
+    probe.remove();
+    const style = getComputedStyle(e);
+    return { outline: style.outlineColor, width: style.outlineWidth, style: style.outlineStyle, accent };
+  });
+  check(
+    "focused from the keyboard, its ring is the accent colour",
+    ring.outline === ring.accent && ring.width === "2px" && ring.style === "solid",
+    JSON.stringify(ring),
+  );
+  // A phone: the overdue figure's words for a screen reader stay inside the row of figures, so the page isn't wider than it.
+  await pg.setViewportSize({ width: 390, height: 900 });
+  await pg.waitForTimeout(300);
+  const width = await pg.evaluate(() => document.documentElement.scrollWidth);
+  check("a phone, with an instalment overdue: nothing wider than the window", width <= 390, `${width}px`);
+  // Labelled every few months, the labels still say the year where it starts and where it changes.
+  const months = (await chart.locator("[role=slider] svg text").allTextContents()).map(flat).filter((l) => /^\p{L}/u.test(l));
+  check(
+    "a phone's month labels say the year first and where it changes",
+    months.length >= 3 &&
+      /2026$/.test(months[0]) &&
+      months.filter((l) => /\d{4}$/.test(l)).length === 2 &&
+      months.some((l) => /2027$/.test(l)),
+    months.join(" | "),
+  );
+  await pg.setViewportSize({ width: 1280, height: 900 });
   await plan.getByRole("button", { name: "Åbn betalingsplanen" }).click();
   await pg.getByRole("heading", { name: "048 Lyngby Hovedgade 22: betalingsplan", level: 1 }).waitFor({ timeout: 15_000 });
   check("its way opens the plan", true);

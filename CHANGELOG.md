@@ -6,6 +6,21 @@ repository on GitHub starts its own numbering.
 
 ## Unreleased
 
+- **The charts, after the audit of 2026-12-20.**
+  - **Focus you can see:** Ind og ud and Stade's two charts now wear the accent's ring when the keyboard is on them. It
+    was the hover tint, a 6 % wash.
+  - **A tap picks a month** on a phone, and lifting the finger keeps it. Only a mouse leaving clears it. A mouse resting
+    over a chart no longer takes the month back from the arrow keys when the chart's readout changes height.
+  - **Axes that use their height:** a money axis ends at 1, 1.2, 1.5, 2, 2.5, 3, 4, 5, 6 or 8 times a power of ten, so
+    it is never more than a quarter empty (1,02 mio. drew to 2 mio.). DG per project starts near the lowest DG, and goes
+    to 0 only where a DG is under 5 % or below it.
+  - **Years where they change:** labelled every few months, a chart's months say the year on the first label and where
+    a new year starts.
+  - **An empty month draws nothing,** not a 1px bar at the line.
+  - **Ind og ud** says "Ingen rater" for a month with no instalments, not "Faktureret 0". Before any plan has a dated
+    instalment it shows only the subcontractors' keys, says why, and offers the way to Betalingsplaner.
+  - **On a phone, Nøgletal no longer scrolls sideways** once an instalment is overdue: the words kept for a screen reader
+    stay inside the row of figures.
 - **Nøgletal: money in and out, and what to look at (module 9, second part)** ([plan](docs/plans/m9-dashboards.md)).
   - **Two more figures:** what the payment plans have to invoice in the next 30 days, and what is overdue to invoice
     (dated before today, with no invoice yet). The overdue figure is in the bad colour with its icon, and says the oldest date.

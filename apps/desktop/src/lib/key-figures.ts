@@ -157,21 +157,26 @@ export function portfolioNow(projects: readonly ProjectRow[], m: Margins = margi
 /** A DG that fell more than this many points since it was sold is said in the bad colour. */
 export const FELL_POINTS = 2;
 
-/** The DG axis: from below the lowest DG (0 at least) to above the highest (10 at least), in steps of 10 points, or of 20,
- * 50, 100… where the DGs are so far apart that tens would be more than 8 lines, a line and a label at each. Drawing only:
- * the figures said are the decimals'. */
+/** The DG axis: from below the lowest DG to above the highest, at least 5 points wide, in steps of 2, 5, 10, 20, 50…
+ * points, the shortest that gives at most 8 lines, a line and a label at each. It starts near the lowest DG, so a point
+ * or two between projects shows, and goes to 0 only where a DG is under 5 % or below 0: a loss is read against it.
+ * Drawing only: the figures said are the decimals'. */
 export interface DgAxis {
   readonly from: number;
   readonly to: number;
   readonly ticks: readonly number[];
 }
 
-const STEPS = [10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000];
+const STEPS = [2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000];
+/** Under this DG (in %), the axis goes to 0. */
+const NEAR_ZERO = 5;
 
 export function dgAxis(rows: readonly MarginRow[]): DgAxis {
   const all = rows.flatMap((r) => [Number(r.soldRatio.toFixed(1)), Number(r.expectedRatio.toFixed(1))]);
-  const low = Math.min(0, ...all);
-  const high = Math.max(10, ...all);
+  if (all.length === 0) return { from: 0, to: 10, ticks: [0, 10] };
+  const lowest = Math.min(...all);
+  const low = lowest < NEAR_ZERO ? Math.min(0, lowest) : lowest;
+  const high = Math.max(...all, low + 5);
   const step = STEPS.find((s) => Math.ceil(high / s) - Math.floor(low / s) <= 8) ?? (STEPS.at(-1) as number);
   const from = Math.floor(low / step) * step;
   const to = Math.ceil(high / step) * step;

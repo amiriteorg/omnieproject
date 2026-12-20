@@ -3129,6 +3129,9 @@ const EN = {
       label: "In and out, {count} months. {month}: {summary}. Use the arrow keys for another month.",
       undated: "{count} instalments without a date aren't included: {amount}.",
       undatedOne: "1 instalment without a date isn't included: {amount}.",
+      noneAt: "No instalments",
+      noPlans: "No payment plan has dated instalments yet, so only the subcontractors are shown.",
+      toPlans: "Go to Payment plans",
       outside: "Months with figures before {from} or after {to} aren't shown; they are in the export.",
     },
     lookAt: {

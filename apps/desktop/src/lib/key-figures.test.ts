@@ -93,19 +93,38 @@ describe("portfolioNow", () => {
 });
 
 describe("dgAxis", () => {
-  it("runs in tens from 0 past the highest DG, a line at each ten", () => {
-    const axis = dgAxis(margins(list.projects).rows);
-    expect(axis.from).toBe(0);
-    expect(axis.to % 10).toBe(0);
-    expect(axis.ticks).toEqual(Array.from({ length: (axis.to - axis.from) / 10 + 1 }, (_, i) => axis.from + i * 10));
+  it("starts near the lowest DG, not at 0, where every DG is well above it, a line at each step", () => {
+    const [row] = margins(list.projects).rows;
+    if (!row) throw new Error("no row");
+    const axis = dgAxis([
+      { ...row, soldRatio: d("19.3"), expectedRatio: d("13.3") },
+      { ...row, soldRatio: d("22.7"), expectedRatio: d("20.1") },
+    ]);
+    expect(axis).toEqual({ from: 12, to: 24, ticks: [12, 14, 16, 18, 20, 22, 24] });
+  });
+
+  it("goes to 0 where a DG is near it", () => {
+    const [row] = margins(list.projects).rows;
+    if (!row) throw new Error("no row");
+    const axis = dgAxis([{ ...row, soldRatio: d("18"), expectedRatio: d("3.5") }]);
+    expect(axis).toEqual({ from: 0, to: 20, ticks: [0, 5, 10, 15, 20] });
+  });
+
+  it("is at least 5 points wide where every DG is the same", () => {
+    const [row] = margins(list.projects).rows;
+    if (!row) throw new Error("no row");
+    const axis = dgAxis([{ ...row, soldRatio: d("18"), expectedRatio: d("18") }]);
+    expect(axis.to - axis.from).toBeGreaterThanOrEqual(5);
+    expect(axis.from).toBeLessThanOrEqual(18);
+    expect(axis.to).toBeGreaterThanOrEqual(18);
   });
 
   it("goes below 0 for a DG below it, and draws each DG where it is", () => {
     const [row] = margins(list.projects).rows;
     if (!row) throw new Error("no row");
     const axis = dgAxis([{ ...row, expectedRatio: d("-12.5") }]);
-    expect(axis.from).toBe(-20);
-    expect(along(axis, d("-20"))).toBe(0);
+    expect(axis.from).toBe(-15);
+    expect(along(axis, d("-15"))).toBe(0);
     expect(along(axis, d(String(axis.to)))).toBe(100);
   });
 
