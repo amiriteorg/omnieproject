@@ -118,7 +118,7 @@ check(
     download.suggestedFilename(),
   );
 }
-const late = pg.getByRole("note").filter({ hasText: "November 2026 er ikke godkendt for Ahmed Rahimi" });
+const late = pg.getByRole("note").filter({ hasText: "November 2026 ikke godkendt for Ahmed Rahimi" });
 check("last month, not approved for one person past the 5th, is said above the page", (await late.count()) === 1);
 check(
   "the page fits its window; the grid scrolls within its panel",
@@ -185,10 +185,8 @@ await pg.locator(".view-body header p").filter({ hasText: "oktober 2026" }).wait
 await pg.locator(".team-flaws").waitFor({ timeout: 10_000 });
 check(
   "a month over with people on a crew and no timesheet says who, with the way to their month",
-  (await pg
-    .locator(".team-flaws li")
-    .filter({ hasText: "Ahmed Rahimi var sat på et projekt i oktober 2026, men har ingen timeseddel." })
-    .count()) === 1 && (await pg.locator(".team-flaws").getByRole("button", { name: "Åbn måneden" }).count()) === 5,
+  (await pg.locator(".team-flaws li").filter({ hasText: "Ahmed Rahimi: sat på i oktober 2026, ingen timeseddel." }).count()) === 1 &&
+    (await pg.locator(".team-flaws").getByRole("button", { name: "Åbn måneden" }).count()) === 5,
 );
 
 // ── December again: a person's month corrected by the office ─────────────────────────────────────────────────────────
@@ -197,7 +195,7 @@ await pg.getByRole("button", { name: "Næste måned" }).click();
 await pg.locator(".view-body header p").filter({ hasText: "december 2026" }).waitFor({ timeout: 10_000 });
 check(
   "the late month is no longer said once it is approved",
-  (await pg.getByRole("note").filter({ hasText: "er ikke godkendt for" }).count()) === 0,
+  (await pg.getByRole("note").filter({ hasText: "ikke godkendt for" }).count()) === 0,
 );
 await pg.getByRole("button", { name: "Mads Kjær", exact: true }).click();
 await pg.getByRole("heading", { name: "Mads Kjær", level: 1 }).waitFor({ timeout: 10_000 });
