@@ -585,6 +585,44 @@ for (const theme of ["light", "dark"]) {
   await pg.close();
 }
 
+// ── A phone: the months scroll sideways under their names, and say there is more ───────────────────────────────────
+// The QC of 2026-12-20: the months table was 888 px in 367 px, Samlet and Forskel out of sight, with no hint.
+{
+  const pg = await page();
+  await toStade(pg);
+  await pg.getByRole("button", { name: "036 Strandvejen 12" }).click();
+  await pg.getByRole("heading", { name: "Stade: 036 Strandvejen 12" }).waitFor();
+  await pg.setViewportSize({ width: 390, height: 844 });
+  await pg.waitForTimeout(200);
+  const box = pg.locator(".stade-months .scroll-x");
+  const look = () =>
+    box.evaluate((el) => {
+      const month = el.querySelector("tbody th");
+      return {
+        fades: el.classList.contains("more"),
+        wider: el.scrollWidth > el.clientWidth,
+        pinned: month ? Math.round(month.getBoundingClientRect().left - el.getBoundingClientRect().left) : null,
+      };
+    });
+  const start = await look();
+  check(
+    "on a phone, the months table fades at its edge while there is more to the right",
+    start.wider && start.fades,
+    JSON.stringify(start),
+  );
+  await box.evaluate((el) => {
+    el.scrollLeft = el.scrollWidth;
+  });
+  await pg.waitForTimeout(150);
+  const end = await look();
+  check(
+    "…scrolled to its end, no fade, and the month still named at the left edge",
+    !end.fades && end.pinned === 0 && (await box.locator("tbody th").first().isVisible()),
+    JSON.stringify(end),
+  );
+  await pg.close();
+}
+
 check("no errors in the page", errors.length === 0, errors.join(" | "));
 await browser.close();
 console.log(results.join("\n"));
