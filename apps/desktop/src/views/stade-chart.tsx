@@ -117,6 +117,28 @@ export function Grid({ scale, width, plot, lang }: { scale: Scale; width: number
   );
 }
 
+/** What the plot's two halves mean, written in them at the left (the audit of 2026-12-20, C9): below the line is money
+ * going out in Ind og ud but money owed in Hvor er pengene. A half too small to hold its words goes without. On a halo
+ * of the surface, so a bar under it doesn't hide it. */
+export function Halves({ zero, plot, above, below }: { zero: number; plot: number; above: string; below: string }) {
+  const room = 22;
+  const text = "fill-ink-3 stroke-[var(--surface)] text-[11.5px] [paint-order:stroke] [stroke-linejoin:round] [stroke-width:3px]";
+  return (
+    <g className="plot-halves">
+      {zero - TOP >= room ? (
+        <text x={LEFT + 6} y={TOP + 12} className={text}>
+          ↑ {above}
+        </text>
+      ) : null}
+      {TOP + plot - zero >= room ? (
+        <text x={LEFT + 6} y={TOP + plot - 6} className={text}>
+          ↓ {below}
+        </text>
+      ) : null}
+    </g>
+  );
+}
+
 export function Readout({ children }: { children: ReactNode }) {
   return (
     <p className="readout mt-[10px] mb-[10px] flex min-h-[21px] flex-wrap gap-x-4 gap-y-1 text-[13px] tabular-nums" aria-hidden="true">
@@ -421,6 +443,7 @@ export function MoneyChart({
               {num(mm.under) > 0 ? <path d={barPath(x(i), barW, zero + 1, y(-num(mm.under)))} className="fill-series-earned" /> : null}
             </g>
           ))}
+          <Halves zero={zero} plot={plot} above={s.overHalf} below={s.underHalf} />
           {months.map((mm, i) =>
             show(i) ? (
               <text

@@ -157,16 +157,27 @@ function useDrawIn(key: string | null, shown: boolean): boolean {
 /** A bar's track: 6px (8px on a project's page), a glass tube (index.css, .track), the used share in solid glass and past
  * the whole the overrun in red. Drawing only. Both draw in from the left, 520ms, only where motion is welcome, and
  * only on the bar's first appearance in the session (`drawKey`, or the page's DrawScope and the bar's `drawRole`). */
+/** A bar's used share in a chart series' colour, where the bar measures that series (the audit of 2026-12-20, C9): on a
+ * project's page what is spent is drawn as costs are in every chart, what is invoiced as invoicing is. Elsewhere it is
+ * the glass's own fill. */
+const TONE = {
+  cost: "bg-series-cost [--bar:var(--series-cost)]",
+  invoiced: "bg-series-invoiced [--bar:var(--series-invoiced)]",
+} as const;
+export type Tone = keyof typeof TONE;
+
 export function Track({
   drawn,
   large = false,
   drawKey,
   drawRole,
+  tone,
 }: {
   drawn: { fill: number; overrun: number } | null;
   large?: boolean;
   drawKey?: string | undefined;
   drawRole?: string | undefined;
+  tone?: Tone | undefined;
 }) {
   const scope = useContext(DrawScope);
   const key = drawKey ?? (scope !== null && drawRole !== undefined ? `${scope}|${drawRole}` : null);
@@ -186,7 +197,7 @@ export function Track({
       {drawn ? (
         <>
           <div
-            className={cn(part, "fill rounded-[inherit] bg-bar-fill forced-colors:bg-[CanvasText]")}
+            className={cn(part, "fill rounded-[inherit]", tone ? TONE[tone] : "bg-bar-fill", "forced-colors:bg-[CanvasText]")}
             style={{ width: `${drawn.fill * 100}%` }}
           />
           {drawn.overrun > 0 ? (
@@ -213,6 +224,7 @@ export function BudgetBar({
   expected,
   drawKey,
   drawRole,
+  tone,
 }: {
   t: DesktopUi;
   lang: Lang;
@@ -231,13 +243,15 @@ export function BudgetBar({
   drawKey?: string;
   /** What the bar is on a project's page (its DrawScope): spent, invoiced, the contribution. */
   drawRole?: string;
+  /** The chart series the bar measures, drawn in its colour. */
+  tone?: Tone | undefined;
 }) {
   const drawn = shares(part, whole);
   const over = rest.state === "known" && rest.amount.startsWith("-");
   const overBy: Figure = over && rest.state === "known" ? { ...rest, amount: rest.amount.slice(1) } : rest;
   return (
     <div className="budget-bar grid gap-[7px]">
-      <Track drawn={drawn} large={large} drawKey={drawKey} drawRole={drawRole} />
+      <Track drawn={drawn} large={large} drawKey={drawKey} drawRole={drawRole} tone={tone} />
       {/* What is spent in ink, 500, then "af" the whole in Ink 3; what is left at the right, or how far over in red. */}
       <div className="bar-figures flex justify-between gap-[12px] text-[12.5px] text-ink-3 tabular-nums">
         <span>

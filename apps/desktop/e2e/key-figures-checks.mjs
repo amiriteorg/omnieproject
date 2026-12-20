@@ -574,6 +574,66 @@ const rows = async (pg) => (await pg.locator(".kf-margins li button").allInnerTe
   await pg.close();
 }
 
+// ── One colour, one meaning ───────────────────────────────────────────────────────────────────────────────────────────
+// The audit of 2026-12-20 (C9): violet was customers' invoicing on Nøgletal but subcontractors' invoices on a project
+// and Underentreprenører; a project's "Mangler at fakturere" bar was in the colour of costs; and below the line meant money
+// going out in Ind og ud but money owed in Hvor er pengene, the next panel, with nothing in the plot to say so.
+{
+  const pg = await page();
+  await toPlace(pg);
+  /** A colour token as the page draws it, rgb(), to compare with what a mark is drawn in. */
+  const token = (name) =>
+    pg.evaluate((n) => {
+      const probe = document.createElement("i");
+      probe.style.color = `var(--${n})`;
+      document.body.append(probe);
+      const rgb = getComputedStyle(probe).color;
+      probe.remove();
+      return rgb;
+    }, name);
+  // The words of each label, the arrow before them (↑ above the line, ↓ below) left aside.
+  const halves = async (sel) => (await pg.locator(`${sel} svg text`).allTextContents()).map((x) => flat(x).replace(/^[↑↓] /, ""));
+  const inOut = await halves(".kf-in-out");
+  check(
+    "Ind og ud says inside the plot what below the line is",
+    inOut.includes("Ud til underentreprenører"),
+    inOut.slice(0, 4).join(" | "),
+  );
+  const money = await halves(".kf-money");
+  check(
+    "Hvor er pengene says inside the plot what above and below the line are",
+    money.includes("Faktureret forud") && money.includes("Udført, ikke faktureret"),
+    money.slice(0, 4).join(" | "),
+  );
+  const [cost, invoiced] = [await token("series-cost"), await token("series-invoiced")];
+  await pg.locator(".kf-margins li button").first().click();
+  await pg.getByRole("heading", { name: "Strandvejen 12", level: 1 }).waitFor({ timeout: 15_000 });
+  const fillOf = (title) =>
+    pg
+      .locator(".stand")
+      .filter({ has: pg.getByRole("heading", { name: title }) })
+      .locator(".track > .fill")
+      .first()
+      .evaluate((e) => getComputedStyle(e).backgroundColor)
+      .catch(() => "none");
+  const spent = await fillOf(/^(Tilbage af budget|Over budget med)/);
+  const billed = await fillOf(/^(Mangler at fakturere|Faktureret ud over salget med)/);
+  check(
+    "on a project, the budget's bar is in the colour of costs and the invoicing's in the colour of invoicing",
+    spent === cost && billed === invoiced,
+    `budget ${spent}, invoiced ${billed}; costs ${cost}, invoicing ${invoiced}`,
+  );
+  const firms = await pg
+    .locator(".firm-bars li > span[aria-hidden=true] > span:nth-of-type(2) > span")
+    .evaluateAll((es) => es.map((e) => getComputedStyle(e).backgroundColor));
+  check(
+    "and the subcontractors' invoices are in the colour of costs, as on Nøgletal",
+    firms.length > 0 && firms.every((c) => c === cost),
+    `${firms.join(", ")}; costs ${cost}`,
+  );
+  await pg.close();
+}
+
 // ── axe-core's WCAG 2.2 A and AA rules, light and dark ───────────────────────────────────────────────────────────────
 for (const theme of ["light", "dark"]) {
   const pg = await page();

@@ -12,6 +12,7 @@ import {
   barPath,
   ChartOrTable,
   Grid,
+  Halves,
   HEIGHT,
   LEFT,
   monthLabel,
@@ -192,6 +193,7 @@ export function InOutChart({
               </g>
             );
           })}
+          <Halves zero={zero} plot={plot} above={c.inHalf} below={c.outHalf} />
           {months.map((mm, i) =>
             show(i) ? (
               <text

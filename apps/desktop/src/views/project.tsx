@@ -93,7 +93,19 @@ function Stand({
         <p className="stand-note m-0">{sourceNote(t, figure, formula)}</p>
         {extra ? <p className="stand-note m-0">{extra}</p> : null}
       </div>
-      <BudgetBar t={t} lang={lang} part={part} whole={whole} rest={figure} restLabel="" large showRest={false} exact drawRole={bar} />
+      <BudgetBar
+        t={t}
+        lang={lang}
+        part={part}
+        whole={whole}
+        rest={figure}
+        restLabel=""
+        large
+        showRest={false}
+        exact
+        drawRole={bar}
+        tone={bar === "spent" ? "cost" : bar === "invoiced" ? "invoiced" : undefined}
+      />
     </Panel>
   );
 }
