@@ -25,6 +25,24 @@ export function forecastUnsignedNote(t: DesktopUi, lang: Lang, plan: Plan | null
 /** The same for the portfolio's Solgt: the unsigned changes of every project whose Solgt the total counts (its own
  * Budgetark figure), added up exactly. One project's sum unknown leaves the whole unknown, never short. */
 export function portfolioUnsignedNote(t: DesktopUi, lang: Lang, rows: readonly ProjectRow[]): string | null {
+  const all = portfolioUnsigned(rows);
+  return all === null ? null : said(t, lang, all.count, all.sum);
+}
+
+/** The same drawn short beside the pen and the count, the sentence said to a screen reader: "31.300,00 kr. ikke
+ * medregnet". */
+export function portfolioUnsignedShort(
+  t: DesktopUi,
+  lang: Lang,
+  rows: readonly ProjectRow[],
+): { count: number; shown: string; said: string } | null {
+  const all = portfolioUnsigned(rows);
+  if (all === null) return null;
+  const shown = all.sum === null ? t.kpi.unsignedShortUnknown : fill(t.kpi.unsignedShort, { amount: formatMoney(lang, all.sum, "DKK") });
+  return { count: all.count, shown, said: said(t, lang, all.count, all.sum) };
+}
+
+function portfolioUnsigned(rows: readonly ProjectRow[]): { count: number; sum: string | null } | null {
   let count = 0;
   let sum: bigint | null = 0n;
   for (const row of rows) {
@@ -34,7 +52,7 @@ export function portfolioUnsignedNote(t: DesktopUi, lang: Lang, rows: readonly P
     const units = unsigned.revenue === null ? null : scaled(unsigned.revenue);
     sum = sum === null || units === null ? null : sum + units;
   }
-  return count === 0 ? null : said(t, lang, count, sum === null ? null : decimal(sum));
+  return count === 0 ? null : { count, sum: sum === null ? null : decimal(sum) };
 }
 
 /** A project whose Solgt, its own Budgetark figure, leaves unsigned changes out: one the note counts, and the list's
