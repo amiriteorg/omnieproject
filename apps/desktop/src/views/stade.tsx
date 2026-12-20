@@ -323,10 +323,12 @@ export function StadeView({
                   <caption className="sr-only">{s.caption}</caption>
                   <thead>
                     <tr>
-                      <th scope="col" className={cn(HEAD, "w-[28%] pl-4")}>
+                      {/* On a phone the project and the stade take more of the row, so no word is split (the audit of
+                          2026-12-20, M10: "Østerbroga / de 88", "95, / 0 / %"). */}
+                      <th scope="col" className={cn(HEAD, "w-[28%] pl-4 @max-[520px]/work:w-[33%]")}>
                         {s.columns.project}
                       </th>
-                      <th scope="col" className={cn(HEAD, "w-[22%]")}>
+                      <th scope="col" className={cn(HEAD, "w-[22%] @max-[520px]/work:w-[25%]")}>
                         {s.columns.stade}
                       </th>
                       <th scope="col" className={cn(HEAD, "w-[124px] text-right", WIDE_COLUMN)}>
@@ -417,9 +419,12 @@ function Meter({ lang, percent, month }: { lang: Lang; percent: Dec | null; mont
   const share = percent === null ? 0 : Math.min(100, Math.max(0, Number(percent.toFixed(2))));
   return (
     <span className="grid gap-1">
-      <span className="flex items-baseline justify-between gap-2">
-        <span className="font-semibold tabular-nums">{percent === null ? "–" : formatPercent(lang, percent.toFixed())}</span>
-        <span className="text-[12.5px] text-ink-3">{formatMonth(lang, month, "short")}</span>
+      {/* Each kept whole; where both don't fit on a line, the month goes under the percent. */}
+      <span className="flex flex-wrap items-baseline justify-between gap-x-2">
+        <span className="whitespace-nowrap font-semibold tabular-nums">
+          {percent === null ? "–" : formatPercent(lang, percent.toFixed())}
+        </span>
+        <span className="whitespace-nowrap text-[12.5px] text-ink-3">{formatMonth(lang, month, "short")}</span>
       </span>
       <span className="block h-[6px] overflow-hidden rounded-full bg-[var(--track)]" aria-hidden="true">
         <span className="block h-full rounded-full bg-series-earned" style={{ width: `${share}%` }} />

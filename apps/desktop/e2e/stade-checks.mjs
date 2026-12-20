@@ -17,6 +17,28 @@ import { launch, NOW } from "./browser.mjs";
 const axe = readFileSync(createRequire(import.meta.url).resolve("axe-core/axe.min.js"), "utf8");
 const url = process.argv[2] ?? "http://127.0.0.1:4810/";
 const browser = await launch();
+
+/** The words split across two lines in the cells `selector` finds: none where every column is wide enough for its
+ * longest word. Words a screen reader alone hears (sr-only, 1px wide) aren't on the screen and aren't counted. */
+async function brokenWords(pg, selector) {
+  return pg.locator(selector).evaluateAll((cells) =>
+    cells.flatMap((cell) => {
+      const out = [];
+      const walker = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT);
+      for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+        if (n.parentElement?.closest(".sr-only")) continue;
+        for (const m of n.data.matchAll(/\S+/g)) {
+          const r = document.createRange();
+          r.setStart(n, m.index);
+          r.setEnd(n, m.index + m[0].length);
+          if (new Set([...r.getClientRects()].map((x) => Math.round(x.top))).size > 1) out.push(m[0]);
+        }
+      }
+      return out;
+    }),
+  );
+}
+
 const results = [];
 const check = (name, ok, detail = "") => results.push(`${ok ? "PASS" : "FAIL"}  ${name}${detail ? `  (${detail})` : ""}`);
 const errors = [];
@@ -166,6 +188,12 @@ const after = monthName(new Date(now.getFullYear(), now.getMonth(), 1));
   check("and back to the chart", (await panel.getByRole("slider").count()) === 1);
   const waiting = await pg.locator(".stade-waiting li").allInnerTexts();
   check("projects without a stade, each with a way to start one", waiting.length === 3 && waiting[0].includes("039"), waiting.join(" | "));
+  // The audit of 2026-12-20 (M10): at 390 the list split "95, / 0 / %", "nov. 202 / 6" and "Østerbroga / de 88". On a
+  // phone every word is whole.
+  await pg.setViewportSize({ width: 390, height: 844 });
+  await pg.waitForTimeout(300);
+  const split = await brokenWords(pg, ".stade-table th, .stade-table td");
+  check("on a phone, no word in the list is split across lines", split.length === 0, split.join(" | "));
   await pg.close();
 }
 

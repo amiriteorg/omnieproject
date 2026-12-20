@@ -41,6 +41,9 @@ const HEAD =
 const CELL = "px-3 py-3 align-top [overflow-wrap:anywhere]";
 // What is planned and invoiced, from where the work area has room for them; narrower, what is left says enough.
 const WIDE_COLUMN = "hidden @min-[900px]/work:table-cell";
+/** The contract, on a phone left to the opened plan: what is to invoice and when says more there (the audit of
+ * 2026-12-20, M10: the money columns left Næste rate one letter wide). */
+const NOT_ON_A_PHONE = "@max-[520px]/work:hidden";
 
 /** The plan open when the person went to another place: open again when they come back, as they left it. */
 let lastOpened: OpenedPlan | null = null;
@@ -369,10 +372,10 @@ export function PaymentPlansView({
                   <caption className="sr-only">{p.caption}</caption>
                   <thead>
                     <tr>
-                      <th scope="col" className={cn(HEAD, "w-[24%] pl-4")}>
+                      <th scope="col" className={cn(HEAD, "w-[24%] pl-4 @max-[520px]/work:w-[36%]")}>
                         {p.columns.project}
                       </th>
-                      <th scope="col" className={cn(HEAD, "w-[124px] text-right")}>
+                      <th scope="col" className={cn(HEAD, "w-[124px] text-right", NOT_ON_A_PHONE)}>
                         {p.columns.contract}
                       </th>
                       <th scope="col" className={cn(HEAD, "w-[124px] text-right", WIDE_COLUMN)}>
@@ -406,7 +409,9 @@ export function PaymentPlansView({
                           </button>
                           {row.unsaved ? <span className="block text-[12.5px] text-ink-3">{p.notSaved}</span> : null}
                         </th>
-                        <td className={cn(CELL, "text-right tabular-nums", row.contract === null ? "text-ink-3" : undefined)}>
+                        <td
+                          className={cn(CELL, "text-right tabular-nums", NOT_ON_A_PHONE, row.contract === null ? "text-ink-3" : undefined)}
+                        >
                           {row.contract === null ? p.unknown : amount(lang, row.contract)}
                         </td>
                         <td className={cn(CELL, "text-right tabular-nums", WIDE_COLUMN)}>
