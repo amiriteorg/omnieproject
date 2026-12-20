@@ -44,6 +44,13 @@ const check = (name, ok, detail = "") => results.push(`${ok ? "PASS" : "FAIL"}  
 const errors = [];
 const MOD = process.platform === "darwin" ? "Meta" : "Control";
 
+// The focused field's figure, and whether all of it is selected, so typing replaces it (the QC of 2026-12-20: focus put in a
+// field after Tilføj or Enter kept the cursor at the end, and "98" typed over 95 became "9598").
+const selection = (pg) =>
+  pg.evaluate(() => {
+    const el = document.activeElement;
+    return el instanceof HTMLInputElement ? { value: el.value, all: el.selectionStart === 0 && el.selectionEnd === el.value.length } : null;
+  });
 async function page(width = 1280) {
   const pg = await browser.newPage({ viewport: { width, height: 900 } });
   pg.on("pageerror", (e) => errors.push(String(e)));
@@ -249,6 +256,12 @@ const after = monthName(new Date(now.getFullYear(), now.getMonth(), 1));
         focused === `Opgang A, ${after}, procent færdig`,
       `${said} | ${cells} | ${focused}`,
     );
+    const added = await selection(pg);
+    check(
+      "the added month's figure is selected, so typing replaces it",
+      added?.all === true && added.value === "95",
+      JSON.stringify(added),
+    );
     await pg.keyboard.press(`${MOD}+a`);
     await pg.keyboard.type("90");
     await pg.locator("[data-flaw=fell]").waitFor({ timeout: 5_000 });
@@ -262,6 +275,8 @@ const after = monthName(new Date(now.getFullYear(), now.getMonth(), 1));
     await pg.keyboard.press("Enter");
     const down = await pg.evaluate(() => document.activeElement?.getAttribute("aria-label"));
     check("Enter moves down a part's column", down === `Opgang B, ${after}, procent færdig`, down);
+    const moved = await selection(pg);
+    check("…with the figure there selected", moved?.all === true && moved.value === "95", JSON.stringify(moved));
     await pg.getByRole("button", { name: "Fortryd" }).first().click();
     check("Undo takes the change back", !(await flaws(pg)).includes("fell"), (await flaws(pg)).join());
     await pg.keyboard.press(`${MOD}+s`);

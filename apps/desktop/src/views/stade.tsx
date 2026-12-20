@@ -605,7 +605,11 @@ function StadeEditor({
     const at = root.current?.querySelector<HTMLElement>(`[data-fix="${fix}"]`);
     const field = at?.matches("input, select, textarea") ? at : at?.querySelector<HTMLElement>("input, select, textarea");
     (field ?? at)?.scrollIntoView({ block: "center" });
-    if (field && !(field as HTMLInputElement).disabled) field.focus();
+    if (field && !(field as HTMLInputElement).disabled) {
+      field.focus();
+      // Its figure selected, so what is typed replaces it rather than joining it ("98" over 95 made "9598").
+      if (field instanceof HTMLInputElement) field.select();
+    }
   };
   const today = localToday();
   const add = (month: string) => {
