@@ -661,3 +661,162 @@ describe("a project's stade (module 6)", () => {
     expect(again.status).toBe(200);
   });
 });
+
+describe("hours (module 7)", () => {
+  /** A team with a project manager, a fitter on project 017 from 1 December, and another fitter on no project. */
+  async function crewed() {
+    const t = await team();
+    const manager = await world.join(t.admin, t.orgId, "pm@alpha.test", "project-manager", "Pia Projekt");
+    const fitter = await world.join(t.admin, t.orgId, "ada@alpha.test", "fitter", "Ada Montør");
+    const other = await world.join(t.admin, t.orgId, "bo@alpha.test", "fitter", "Bo Montør");
+    const crew = await manager.client.post("/api/records/crew", {
+      title: "Testvej 1, montører",
+      project: "017",
+      body: {
+        format: 1,
+        projectName: "Testvej 1",
+        people: [{ user: fitter.userId, name: "Ada Montør", from: "2026-12-01", to: null }],
+        note: "",
+      },
+    });
+    expect(crew.status).toBe(201);
+    return { ...t, manager, fitter, other, crewId: crew.json.record.id as string };
+  }
+  const sheet = (person: Person, days: unknown[], month = "2026-12") => ({
+    title: `Timer ${month}`,
+    project: null,
+    body: { format: 1, person: person.userId, name: "Montør", month, days, note: "" },
+  });
+  const day = (date: string, project = "017", hours = "7.5") => ({ date, lines: [{ project, hours, note: "" }] });
+
+  it("a fitter is shown the projects whose crew names them, and nothing else of the organization's", async () => {
+    const t = await crewed();
+    expect((await t.fitter.client.get("/api/my-work")).json).toEqual({
+      work: [{ project: "017", projectName: "Testvej 1", from: "2026-12-01", to: null }],
+    });
+    expect((await t.other.client.get("/api/my-work")).json).toEqual({ work: [] });
+    for (const kind of ["calculation", "budget", "change-order", "payment-plan", "stade", "crew", "rates"]) {
+      expect((await t.fitter.client.get(`/api/records/${kind}`)).status, kind).toBe(403);
+    }
+    expect((await t.fitter.client.get(`/api/records/crew/${t.crewId}`)).status).toBe(403);
+    expect((await t.fitter.client.get("/api/records-audit")).status).toBe(403);
+    expect((await t.fitter.client.post("/api/records/crew", { title: "x", project: "018", body: {} })).status).toBe(403);
+  });
+
+  it("a fitter keeps their own month, on the projects they are on, up to today", async () => {
+    const t = await crewed();
+    const made = await t.fitter.client.post("/api/records/timesheet", sheet(t.fitter, [day("2026-12-01"), day("2026-12-14")]));
+    expect(made.status).toBe(201);
+    expect(made.json.record).toMatchObject({ subject: t.fitter.userId, project: null, version: 1 });
+    // The hours added up by the server.
+    const got = await t.fitter.client.get(`/api/records/timesheet/${made.json.record.id}`);
+    expect(got.json.body.figures).toEqual({ total: "15", projects: [{ project: "017", hours: "15" }] });
+    // Tomorrow, in Denmark; a project they aren't on; a month twice; someone else's.
+    expect((await t.fitter.client.post("/api/records/timesheet", sheet(t.fitter, [day("2026-12-15")], "2026-12"))).json).toEqual({
+      error: "bad_basis",
+      problem: "timesheet-exists",
+    });
+    expect((await t.fitter.client.post("/api/records/timesheet", sheet(t.fitter, [day("2026-11-30")], "2026-11"))).json.problem).toBe(
+      "not-on-crew",
+    );
+    expect((await t.other.client.post("/api/records/timesheet", sheet(t.other, [day("2026-12-10")]))).json.problem).toBe("not-on-crew");
+    expect((await t.fitter.client.post("/api/records/timesheet", sheet(t.other, [day("2026-12-10")]))).status).toBe(403);
+    const saved = await t.fitter.client.request(`/api/records/timesheet/${made.json.record.id}`, {
+      method: "PUT",
+      json: { ...sheet(t.fitter, [day("2026-12-01"), day("2026-12-14"), day("2026-12-15")]), version: 1 },
+    });
+    expect(saved.json).toEqual({ error: "bad_basis", problem: "future-day" });
+    // A timesheet belongs to no one project.
+    expect((await t.fitter.client.post("/api/records/timesheet", { ...sheet(t.fitter, [], "2026-10"), project: "017" })).json.error).toBe(
+      "bad_project",
+    );
+  });
+
+  it("a fitter reaches no one else's hours, whatever they ask", async () => {
+    const t = await crewed();
+    const theirs = await t.fitter.client.post("/api/records/timesheet", sheet(t.fitter, [day("2026-12-02")]));
+    // The project manager puts the other fitter on the project and keeps their month for them.
+    await t.manager.client.request(`/api/records/crew/${t.crewId}`, {
+      method: "PUT",
+      json: {
+        title: "Testvej 1, montører",
+        project: "017",
+        version: 1,
+        body: {
+          format: 1,
+          projectName: "Testvej 1",
+          people: [
+            { user: t.fitter.userId, name: "Ada Montør", from: "2026-12-01", to: null },
+            { user: t.other.userId, name: "Bo Montør", from: "2026-12-01", to: null },
+          ],
+          note: "",
+        },
+      },
+    });
+    const others = await t.manager.client.post("/api/records/timesheet", sheet(t.other, [day("2026-12-03")]));
+    expect(others.status).toBe(201);
+    const id = others.json.record.id as string;
+    const listed = async (path: string) => (await t.fitter.client.get(path)).json.records.map((r: { id: string }) => r.id);
+    expect(await listed("/api/records/timesheet")).toEqual([theirs.json.record.id]);
+    expect(await listed(`/api/records/timesheet?subject=${t.other.userId}`)).toEqual([theirs.json.record.id]);
+    expect((await t.fitter.client.get(`/api/records/timesheet/${id}`)).status).toBe(404);
+    expect((await t.fitter.client.get(`/api/records/timesheet/${id}?version=1`)).status).toBe(404);
+    expect((await t.fitter.client.get(`/api/records/timesheet/${id}/history`)).status).toBe(404);
+    const taken = await t.fitter.client.request(`/api/records/timesheet/${id}`, {
+      method: "PUT",
+      json: { ...sheet(t.fitter, [day("2026-12-03")]), version: 1 },
+    });
+    expect(taken.status).toBe(404);
+    expect((await t.fitter.client.post(`/api/records/timesheet/${id}/approve`, { version: 1, note: "Ok" })).status).toBe(403);
+    // The office reads everyone's, and lists a person's.
+    expect(await (async () => (await t.manager.client.get(`/api/records/timesheet?subject=${t.other.userId}`)).json.records.length)()).toBe(
+      1,
+    );
+    expect((await t.manager.client.get("/api/records/timesheet")).json.records).toHaveLength(2);
+    expect((await t.manager.client.get("/api/records/timesheet?subject=not%20an%20id")).json.error).toBe("bad_subject");
+  });
+
+  it("who runs the project corrects a fitter's month, saying who changed it, never whose it is; approved, it is frozen", async () => {
+    const t = await crewed();
+    const made = await t.fitter.client.post("/api/records/timesheet", sheet(t.fitter, [day("2026-12-02")]));
+    const path = `/api/records/timesheet/${made.json.record.id}`;
+    const corrected = await t.manager.client.request(path, {
+      method: "PUT",
+      json: { ...sheet(t.fitter, [day("2026-12-02", "017", "8")]), version: 1, note: "8 timer, ikke 7,5" },
+    });
+    expect(corrected.json.record).toMatchObject({ version: 2, updatedBy: t.manager.userId, subject: t.fitter.userId });
+    const history = await t.fitter.client.get(`${path}/history`);
+    expect(history.json.versions.map((v: { version: number; by: string; note: string | null }) => [v.version, v.by, v.note])).toEqual([
+      [2, t.manager.userId, "8 timer, ikke 7,5"],
+      [1, t.fitter.userId, null],
+    ]);
+    const moved = await t.manager.client.request(path, { method: "PUT", json: { ...sheet(t.other, [day("2026-12-02")]), version: 2 } });
+    expect(moved.json.error).toBe("bad_subject");
+    // Finance and the auditor read it; finance doesn't change it.
+    expect((await t.finance.client.get(path)).status).toBe(200);
+    expect((await t.finance.client.request(path, { method: "PUT", json: { ...sheet(t.fitter, []), version: 2 } })).status).toBe(403);
+    expect((await t.manager.client.post(`${path}/approve`, { version: 2, note: "December godkendt" })).status).toBe(200);
+    const late = await t.fitter.client.request(path, { method: "PUT", json: { ...sheet(t.fitter, [day("2026-12-03")]), version: 2 } });
+    expect(late.json.error).toBe("record_approved");
+  });
+
+  it("a project has one crew, kept by who runs it; the rates are one list, for management and finance only", async () => {
+    const t = await crewed();
+    const again = await t.manager.client.post("/api/records/crew", {
+      title: "Testvej 1, montører",
+      project: "017",
+      body: { format: 1, projectName: "Testvej 1", people: [], note: "" },
+    });
+    expect(again.json).toEqual({ error: "bad_basis", problem: "crew-exists" });
+    const rates = {
+      title: "Timesatser",
+      project: null,
+      body: { format: 1, currency: "DKK", people: [{ user: t.fitter.userId, name: "Ada Montør", rate: "425", from: "2026-01-01" }] },
+    };
+    expect((await t.manager.client.post("/api/records/rates", rates)).status).toBe(403);
+    expect((await t.manager.client.get("/api/records/rates")).status).toBe(403);
+    expect((await t.finance.client.post("/api/records/rates", { ...rates, project: "017" })).json.error).toBe("bad_project");
+    expect((await t.finance.client.post("/api/records/rates", rates)).status).toBe(201);
+    expect((await t.finance.client.post("/api/records/rates", rates)).json).toEqual({ error: "bad_basis", problem: "rates-exist" });
+  });
+});

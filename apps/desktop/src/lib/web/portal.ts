@@ -246,7 +246,16 @@ export async function decideRecovery(orgId: string, id: string, decision: "conse
 // ------------------------------------------------------------------------------------------------ people (W7)
 
 /** The roles of plan section 6.3, in the order the page offers them. */
-export const ROLES = ["organization-admin", "management", "finance", "project-manager", "sales", "auditor", "integration-admin"] as const;
+export const ROLES = [
+  "organization-admin",
+  "management",
+  "finance",
+  "project-manager",
+  "sales",
+  "auditor",
+  "integration-admin",
+  "fitter",
+] as const;
 export type PortalRole = (typeof ROLES)[number];
 const isRole = (value: unknown): value is PortalRole => typeof value === "string" && (ROLES as readonly string[]).includes(value);
 

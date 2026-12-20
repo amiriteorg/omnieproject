@@ -45,6 +45,7 @@ describe("the migration", () => {
       "0005_portal_flags.sql",
       "0006_operator_recovery.sql",
       "0007_recovery_consents.sql",
+      "0008_fitter_role.sql",
     ]);
   });
 

@@ -58,6 +58,8 @@ describe("portalSession", () => {
       ["integration-admin", true],
       ["finance", false],
       ["project-manager", false],
+      // Module 7: a fitter reaches their own hours, never Connect.
+      ["fitter", false],
     ] as const) {
       const p = portal(() => json({ user: { id: "u1" }, organization: { id: ORG, name: "Alfa" }, role }));
       expect(await portalSession(p.fetch)).toEqual({

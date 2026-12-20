@@ -7,6 +7,7 @@
 //   GET  /api/records/<kind>/<id>/history              its versions, newest first
 //   POST /api/records/<kind>/<id>/approve              { version, note }: freezes it at that version, saying why
 //   GET  /api/records-audit[?limit=<n>]                the organization's audit trail, newest first
+//   GET  /api/my-work                                  the projects whose crew names the signed-in person (module 7)
 //
 // The store is the session's organization's and no other: its name comes from the session, never from the request, so no path,
 // query or body can reach another organization's records. What each role may do is said per kind below; a kind not listed is
@@ -18,8 +19,14 @@
 // each signed change order it takes in is the project's, at the version signed, in the budget's currency. A change order
 // belongs to a project too, its number is the project's one, and one rejected or withdrawn isn't signed. A payment plan
 // is the project's one, invoices its sold calculation (or a sum stated) and only its signed change orders, all in the
-// plan's currency; it is never approved. A stade is the project's one too, and never approved. A create, save or approval
-// that breaks a rule is answered 409 `bad_basis` with the rule's name in `problem`.
+// plan's currency; it is never approved. A stade is the project's one too, and never approved. A project's crew is its
+// one; a person's timesheet is theirs for a month, its days up to today, each line on a project whose crew names them that
+// day; the organization's rates are one list. A create, save or approval that breaks a rule is answered 409 `bad_basis`
+// with the rule's name in `problem`.
+//
+// A record may be about one person, its subject (a timesheet is its person's), kept as it is made and never changed. A
+// role that reaches only its own records of a kind (a fitter, their timesheets) is given only those whose subject it is:
+// its list is theirs whatever it asks, another's record is not found, and it can't make one about anyone else.
 //
 // The session's organization is the one last switched to, perhaps in another tab. So the page names the organization it shows
 // (header omnie-organization), and if that is no longer the session's the request is answered 409 `organization_changed`
@@ -32,14 +39,20 @@ import {
   type ChangeOrderProblem,
   changeOrderProblem,
   changeOrdersProblem,
+  type HoursProblem,
   newestApproved,
+  oneOf,
   type PaymentPlanProblem,
+  type ProjectCrew,
   paymentPlanProblem,
   readBudget,
   readCalculation,
   readChangeOrder,
+  readCrew,
   readPaymentPlan,
+  readRates,
   readStade,
+  readTimesheet,
   type StadeProblem,
   stadeProblem,
   storedBudgetFigures,
@@ -47,6 +60,8 @@ import {
   storedFigures,
   storedPaymentPlanFigures,
   storedStadeFigures,
+  storedTimesheetFigures,
+  timesheetProblem,
 } from "@omnie/finance";
 import type { Role } from "./constants.ts";
 import { badRequest, type Ctx, forbidden, notFound, readJson } from "./ctx.ts";
@@ -70,8 +85,13 @@ interface Kind {
    * calculation's figures, so a frozen one carries the figures the server worked out, never the client's). Problems
    * are answered 400 `bad_record`. A kind without it keeps any JSON object. */
   readonly prepare?: (body: Record<string, unknown>) => Prepared;
-  /** Whether a record of the kind must belong to a project (a budget is a project's). */
-  readonly project?: "required";
+  /** Whether a record of the kind must belong to a project (a budget is a project's), or never does (a person's
+   * timesheet spans their projects). */
+  readonly project?: "required" | "none";
+  /** The person a record of the kind is about, from its prepared body: kept as the record's subject (OMN08). */
+  readonly subject?: (body: Record<string, unknown>) => string;
+  /** Roles that reach only the records whose subject they are: a fitter, their own timesheets (module 7). */
+  readonly own?: readonly Role[];
   /** Checks a prepared body against the organization's other records, on every create, save and approval: why it can't
    * be kept (answered 409 `bad_basis`), or null. A budget names the approved record it is made from (module 3); a change
    * order's number is its project's one (module 4). `at` is the record checked (null when it is created), and whether it
@@ -82,6 +102,8 @@ interface Kind {
 interface CheckedAt {
   readonly id: string | null;
   readonly approving: boolean;
+  /** The organization's date, "YYYY-MM-DD" in Denmark, where the work is. */
+  readonly today: string;
 }
 
 type Prepared =
@@ -217,6 +239,80 @@ async function checkStade(
   );
 }
 
+/** A project's crew (module 7): read in full. */
+function prepareCrew(body: Record<string, unknown>): Prepared {
+  const read = readCrew(body);
+  return read.ok ? { ok: true, body: { ...read.crew } } : read;
+}
+
+/** A crew is the project's one. */
+async function checkCrew(
+  store: OrgRecords,
+  _body: Record<string, unknown>,
+  project: string | null,
+  at: CheckedAt,
+): Promise<HoursProblem | null> {
+  if (project === null) return null;
+  return oneOf(
+    at.id,
+    (await store.list("crew", project)).map((r) => r.id),
+    "crew-exists",
+  );
+}
+
+/** A person's timesheet for a month (module 7): read in full, with its hours added up. */
+function prepareTimesheet(body: Record<string, unknown>): Prepared {
+  const read = readTimesheet(body);
+  if (!read.ok) return read;
+  return { ok: true, body: { ...read.timesheet, figures: storedTimesheetFigures(read.figures) } };
+}
+
+/** The project's crew as the store has it, or null where it has none (or one this version can't read). */
+async function crewOf(store: OrgRecords, project: string): Promise<ProjectCrew | null> {
+  const head = (await store.list("crew", project))[0];
+  const kept = head ? await store.get("crew", head.id) : null;
+  const read = kept ? readCrew(kept.body) : null;
+  return read?.ok ? read.crew : null;
+}
+
+/** A timesheet beside the person's others and the projects' crews (`timesheetProblem` in @omnie/finance, the demo's too). */
+async function checkTimesheet(
+  store: OrgRecords,
+  body: Record<string, unknown>,
+  _project: string | null,
+  at: CheckedAt,
+): Promise<HoursProblem | null> {
+  const read = readTimesheet(body);
+  if (!read.ok) return null;
+  const sheet = read.timesheet;
+  // The person's timesheets for the same month: a person has a few a year, each read for its month.
+  const mine = await store.list("timesheet", undefined, sheet.person);
+  const months = await Promise.all(mine.map(async (h) => ({ id: h.id, body: (await store.get("timesheet", h.id))?.body })));
+  const others = months.filter((m) => m.body?.month === sheet.month).map((m) => m.id);
+  const projects = [...new Set(sheet.days.flatMap((d) => d.lines.map((l) => l.project)))];
+  const crews = new Map(await Promise.all(projects.map(async (p) => [p, await crewOf(store, p)] as const)));
+  return timesheetProblem(at.id, sheet, others, (p) => crews.get(p) ?? null, at.today);
+}
+
+/** The organization's rates (module 7): read in full; one list. */
+function prepareRates(body: Record<string, unknown>): Prepared {
+  const read = readRates(body);
+  return read.ok ? { ok: true, body: { ...read.rates } } : read;
+}
+
+async function checkRates(
+  store: OrgRecords,
+  _body: Record<string, unknown>,
+  _project: string | null,
+  at: CheckedAt,
+): Promise<HoursProblem | null> {
+  return oneOf(
+    at.id,
+    (await store.list("rates")).map((r) => r.id),
+    "rates-exist",
+  );
+}
+
 const EVERYONE_BUT_INTEGRATION: readonly Role[] = ["organization-admin", "management", "finance", "project-manager", "sales", "auditor"];
 
 export const KINDS: Readonly<Record<string, Kind>> = {
@@ -268,6 +364,39 @@ export const KINDS: Readonly<Record<string, Kind>> = {
     project: "required",
     check: checkStade,
   },
+  // Who is on a project (module 7): kept by who runs it. A fitter never reads it: /api/my-work gives them their own place
+  // on the projects they are on, and nothing more.
+  crew: {
+    read: EVERYONE_BUT_INTEGRATION,
+    write: ["management", "project-manager"],
+    approve: [],
+    prepare: prepareCrew,
+    project: "required",
+    check: checkCrew,
+  },
+  // A person's hours for a month (module 7): a fitter keeps their own and reaches no one else's; who runs projects keeps
+  // anyone's, and approves a month, which freezes it; finance and auditors read them. Each save a version that says who
+  // changed what (compliance plan §3).
+  timesheet: {
+    read: ["management", "finance", "project-manager", "auditor", "fitter"],
+    write: ["management", "project-manager", "fitter"],
+    approve: ["management", "project-manager"],
+    prepare: prepareTimesheet,
+    project: "none",
+    subject: (body) => String(body.person),
+    own: ["fitter"],
+    check: checkTimesheet,
+  },
+  // What an hour of each person's costs (module 7): management and finance only. Project managers see the cost it comes
+  // to on their projects, never a person's rate.
+  rates: {
+    read: ["management", "finance"],
+    write: ["management", "finance"],
+    approve: [],
+    prepare: prepareRates,
+    project: "none",
+    check: checkRates,
+  },
 };
 
 const AUDIT_READERS: readonly Role[] = ["organization-admin", "management", "finance", "auditor"];
@@ -283,7 +412,17 @@ export function storeOf(env: Env, orgId: string): OrgRecords | null {
 const RECORD_PATH = /^\/api\/records\/([a-z-]{1,40})(?:\/([0-9a-f-]{36})(?:\/(history|approve))?)?$/;
 
 export function isRecordsPath(path: string): boolean {
-  return path === "/api/records-audit" || RECORD_PATH.test(path);
+  return path === "/api/records-audit" || path === "/api/my-work" || RECORD_PATH.test(path);
+}
+
+/** A person's portal user ID, as a subject asked for. */
+const PERSON = /^[A-Za-z0-9_-]{1,64}$/;
+
+/** The day in Denmark at `ms`, "YYYY-MM-DD": where the work is, whatever the Worker's clock zone. */
+export function danishDate(ms: number): string {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Copenhagen", year: "numeric", month: "2-digit", day: "2-digit" }).format(
+    new Date(ms),
+  );
 }
 
 export async function recordsRoute(ctx: Ctx): Promise<Response> {
@@ -310,6 +449,21 @@ async function answer(ctx: Ctx, session: Session): Promise<Response> {
     return json({ events });
   }
 
+  // The projects whose crew names the signed-in person, with their days on each: all of a project a fitter is shown.
+  if (path === "/api/my-work") {
+    if (method !== "GET") return notFound();
+    const work: { project: string; projectName: string; from: string; to: string | null }[] = [];
+    for (const head of await store.list("crew")) {
+      if (head.project === null) continue;
+      const kept = await store.get("crew", head.id);
+      const read = kept ? readCrew(kept.body) : null;
+      const me = read?.ok ? read.crew.people.find((p) => p.user === session.userId) : undefined;
+      if (read?.ok && me) work.push({ project: head.project, projectName: read.crew.projectName, from: me.from, to: me.to });
+    }
+    work.sort((a, b) => a.project.localeCompare(b.project, "da", { numeric: true }));
+    return json({ work });
+  }
+
   const match = RECORD_PATH.exec(path);
   const kindName = match?.[1];
   const kind = kindName ? KINDS[kindName] : undefined;
@@ -318,13 +472,23 @@ async function answer(ctx: Ctx, session: Session): Promise<Response> {
   const action = match[3];
   const may = (roles: readonly Role[]) => roles.includes(session.role);
   if (!may(kind.read)) return forbidden();
+  // A role that reaches only its own records of the kind.
+  const mine = kind.own?.includes(session.role) ?? false;
+  /** Whether the session may see a record with this head: always, unless it reaches only its own. */
+  const sees = (head: RecordHead) => !mine || head.subject === session.userId;
   const actor: Actor = { id: session.userId, name: session.displayName };
   const at = new Date(ctx.deps.now()).toISOString();
+  const today = danishDate(ctx.deps.now());
+  const bindsProject = (project: string | null) =>
+    (kind.project === "required" && project === null) || (kind.project === "none" && project !== null);
 
   if (!id) {
     if (method === "GET") {
       const project = ctx.url.searchParams.get("project");
-      const records = await store.list(kindName, project === null ? undefined : project);
+      const asked = ctx.url.searchParams.get("subject");
+      if (asked !== null && !PERSON.test(asked)) return badRequest("bad_subject");
+      const subject = mine ? session.userId : (asked ?? undefined);
+      const records = await store.list(kindName, project === null ? undefined : project, subject);
       return json({ records, names: await names(ctx, records) });
     }
     if (method === "POST") {
@@ -333,10 +497,13 @@ async function answer(ctx: Ctx, session: Session): Promise<Response> {
       if (typeof input === "string") return badRequest(input);
       const prepared = kind.prepare ? kind.prepare(input.body) : { ok: true as const, body: input.body };
       if (!prepared.ok) return json({ error: "bad_record", problems: prepared.problems.slice(0, 20) }, 400);
-      if (kind.project === "required" && input.project === null) return badRequest("bad_project");
-      const refused = kind.check ? await kind.check(store, prepared.body, input.project, { id: null, approving: false }) : null;
+      if (bindsProject(input.project)) return badRequest("bad_project");
+      const subject = kind.subject ? kind.subject(prepared.body) : null;
+      // Only about themselves, for a role that reaches only its own.
+      if (mine && subject !== session.userId) return forbidden();
+      const refused = kind.check ? await kind.check(store, prepared.body, input.project, { id: null, approving: false, today }) : null;
       if (refused) return json({ error: "bad_basis", problem: refused }, 409);
-      return written(ctx, await store.create({ kind: kindName, ...input, body: prepared.body, actor, at }), 201);
+      return written(ctx, await store.create({ kind: kindName, ...input, subject, body: prepared.body, actor, at }), 201);
     }
     return notFound();
   }
@@ -347,7 +514,7 @@ async function answer(ctx: Ctx, session: Session): Promise<Response> {
       const n = asked === null ? undefined : Number(asked);
       if (n !== undefined && !(Number.isInteger(n) && n >= 1)) return badRequest("bad_version");
       const found = await store.get(kindName, id, n);
-      if (!found) return notFound();
+      if (!found || !sees(found.head)) return notFound();
       return json({ ...found, names: await names(ctx, [found.head]) });
     }
     if (method === "PUT") {
@@ -356,8 +523,14 @@ async function answer(ctx: Ctx, session: Session): Promise<Response> {
       if (typeof input === "string") return badRequest(input);
       const prepared = kind.prepare ? kind.prepare(input.body) : { ok: true as const, body: input.body };
       if (!prepared.ok) return json({ error: "bad_record", problems: prepared.problems.slice(0, 20) }, 400);
-      if (kind.project === "required" && input.project === null) return badRequest("bad_project");
-      const refused = kind.check ? await kind.check(store, prepared.body, input.project, { id, approving: false }) : null;
+      if (bindsProject(input.project)) return badRequest("bad_project");
+      if (kind.subject || mine) {
+        const now = await store.get(kindName, id);
+        if (!now || !sees(now.head)) return notFound();
+        // Whose it is doesn't change: a person's hours stay theirs (OMN08).
+        if (kind.subject && kind.subject(prepared.body) !== now.head.subject) return badRequest("bad_subject");
+      }
+      const refused = kind.check ? await kind.check(store, prepared.body, input.project, { id, approving: false, today }) : null;
       if (refused) return json({ error: "bad_basis", problem: refused }, 409);
       const { expected, ...rest } = input;
       return written(ctx, await store.save({ kind: kindName, id, expected: expected ?? 0, ...rest, body: prepared.body, actor, at }));
@@ -366,6 +539,10 @@ async function answer(ctx: Ctx, session: Session): Promise<Response> {
   }
 
   if (action === "history" && method === "GET") {
+    if (mine) {
+      const now = await store.get(kindName, id);
+      if (!now || !sees(now.head)) return notFound();
+    }
     const versions = await store.history(kindName, id);
     return versions ? json({ versions }) : notFound();
   }
@@ -382,7 +559,7 @@ async function answer(ctx: Ctx, session: Session): Promise<Response> {
       const shown = await store.get(kindName, id, expected as number);
       // A missing, stale or already approved one is answered by the store as it always is.
       const open = shown !== null && shown.head.version === expected && shown.head.state !== "approved";
-      const refused = open ? await kind.check(store, shown.body, shown.head.project, { id, approving: true }) : null;
+      const refused = open ? await kind.check(store, shown.body, shown.head.project, { id, approving: true, today }) : null;
       if (refused) return json({ error: "bad_basis", problem: refused }, 409);
     }
     const approval = { kind: kindName, id, expected: expected as number, actor, role: session.role, note: note.trim(), at };

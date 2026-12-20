@@ -80,6 +80,9 @@ const ROUTES: readonly RouteSpec[] = [
 const SEGMENT = /^[A-Za-z0-9_-]{1,64}$/;
 const PREFIX = "/connect/v1/";
 const ADMIN_ROLES: readonly Role[] = ["integration-admin", "organization-admin"];
+/** Roles that reach no route of Connect: a fitter (module 7) registers their own hours, and no figure from the
+ * organization's accounting system is theirs to read. */
+const NO_CONNECT: readonly Role[] = ["fitter"];
 
 export interface Matched {
   readonly spec: RouteSpec;
@@ -250,6 +253,10 @@ export async function connectForward(ctx: Ctx): Promise<Response> {
   const matched = matchRoute(request.method, ctx.url);
   if (!matched) return notFound();
   const route = matched.spec.name;
+  if (NO_CONNECT.includes(session.role)) {
+    log(deps, "connect_forward", { ...at, route, result: "refused" });
+    return forbidden();
+  }
   if (matched.spec.admin) {
     // A GET has no Origin to check; where the browser says where it came from, it must be this page.
     const site = request.headers.get("sec-fetch-site");

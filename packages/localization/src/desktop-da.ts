@@ -1653,9 +1653,10 @@ export const desktopDa: DesktopUi = {
       sales: "Salg",
       auditor: "Revisor",
       "integration-admin": "Integrationsadministrator",
+      fitter: "Montør",
     },
     rolesHint:
-      "Administratorer kan invitere folk, skifte deres rolle, suspendere og fjerne dem. Ingen rolle godkender økonomi af sig selv.",
+      "Administratorer kan invitere folk, skifte deres rolle, suspendere og fjerne dem. Ingen rolle godkender økonomi af sig selv. En montør ser kun de projekter, de er sat på, og deres egne timer.",
     errors: {
       "reauthentication-required": "Det kræver, at du har logget ind inden for de sidste fem minutter. Log ind igen for at fortsætte.",
       "recovery-closed": "Gendannelsen venter ikke længere: den er besluttet, udløbet eller trukket tilbage.",
@@ -2549,6 +2550,19 @@ export const desktopDa: DesktopUi = {
       "change-order-missing": "En aftaleseddel, betalingsplanen fakturerer, findes ikke i projektet.",
       "change-order-unsigned": "En betalingsplan fakturerer kun underskrevne aftalesedler.",
       "change-order-currency": "En aftaleseddel, betalingsplanen fakturerer, er i en anden valuta end planen.",
+    },
+  },
+  timesheets: {
+    failure: {
+      "bad-record": "Portalen kunne ikke læse timerne: {fields}.",
+      "not-found": "Timesedlen findes ikke længere.",
+    },
+    rules: {
+      "crew-exists": "Projektet har allerede en liste over montører. Ret den i stedet.",
+      "timesheet-exists": "Der er allerede en timeseddel for den måned. Ret den i stedet.",
+      "rates-exist": "Organisationen har allerede sine timesatser. Ret dem i stedet.",
+      "not-on-crew": "En linje er på et projekt, personen ikke er sat på den dag. Sæt dem på projektet, eller ret dagen.",
+      "future-day": "Timer skrives, når de er arbejdet: en dag efter i dag kan ikke gemmes endnu.",
     },
   },
   stade: {

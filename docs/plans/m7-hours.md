@@ -1,0 +1,93 @@
+# Module 7: hours, registered by the fitters
+
+The plan for module 7, written before the code. The owner's decision of 2026-12-19: fitters are invited to their
+projects and sign in with a passkey; they see only their projects and their own hours. The compliance plan
+(`docs/compliance/eu-denmark-plan.md` §3) says what working-time registration asks of it.
+
+## What it does
+
+- **A fitter, on their phone,** opens Omnie on today, sees the projects they are on, and says how many hours they
+  worked on each, day by day. The day before's lines are offered in one press. Nothing else of the project is shown:
+  no figures, no budget, no e-conomic.
+- **Who runs a project** says who is on it, from when to when; sees the hours registered on it, by person and by week
+  and month; and their cost at each person's rate, beside what the budget has for labour.
+- **Management and project managers** correct a person's hours where they are wrong (each correction a version that
+  says who changed what, and why) and approve a person's month when it is right, which freezes it.
+- **Every person's hours export** as a spreadsheet, a person's month or year, or a project's.
+
+## Who reaches what
+
+- **A new role, `fitter`** (montør). An organization admin invites a fitter as anyone else is invited: by email, to
+  sign in with a passkey (or Microsoft, where the organization uses it). D1 migration 0008 rebuilds `memberships` and
+  `invitations` with the role in their CHECK, as SQLite can't change a CHECK in place. `recovery_consents` references
+  `invitations` with ON DELETE CASCADE, and dropping a table deletes its rows first, cascades included: its rows are
+  kept aside and it is made again after `invitations`, so none is lost (`test/migration-fitter.ptest.ts` proves it on
+  rows put in under 0001–0007).
+- **A fitter's session reaches only:**
+  - `GET /api/my-work?month=YYYY-MM`: the projects whose crew names them in that month, each with its number, name
+    and the days they are on it. Nothing else of a project.
+  - Their own timesheets, through the records API, where the record's subject is them (below).
+  - What every signed-in person has: their session, their passkeys, signing out.
+- **Refused to a fitter** (403): every other record kind, the audit trail, the people and invitations, and the
+  Connect pass-through (`/connect/v1/…`), so no e-conomic figure reaches a fitter. Today any signed-in role may read
+  Connect's non-admin routes; the role check is added there.
+- **The page** shows a fitter one place, _Mine timer_, laid out for a phone. The app's other places aren't offered,
+  and the portal refuses them anyway.
+
+## The records (ADR-0010)
+
+### A record's subject: store migration 2
+
+- `record.subject`: the person a record is about, a portal user ID, or null. Set when the record is made, never
+  changed (a trigger, as OMN01 keeps a record's kind and who made it). Indexed with its kind.
+- The records API gives each head its `subject`, and lists by it (`?subject=`). For a role that reaches only its own
+  records of a kind, the portal sets the subject filter itself: a fitter's list is theirs, whatever was asked, and
+  a record whose subject isn't them is a 404.
+
+### `crew`: who is on a project
+
+- One per project. `{ format, people: [{ user, name, from, to }] }`: a portal user ID, the name as it was when they
+  were added, and the first and last day (`to` may be open).
+- Read by the office (everyone but integration and fitters), written by management and project managers. Never
+  approved.
+- Rules: one per project; a person once; `from` ≤ `to`; the user is a fitter (or any member) of the organization.
+
+### `timesheet`: a person's month
+
+- One per person per month, its subject the person. `{ format, person, month, days: [{ date, lines: [{ project, hours,
+  note }] }] }`. Hours are a decimal to the quarter hour, above 0; a day's lines add to at most 24.
+- A fitter reads and writes their own; management and project managers read and write anyone's; finance and
+  auditors read. Approved by management or project managers, never by the fitter: approved, it is frozen.
+- Rules: one per person per month; each day in the month and not in the future; each line's project one whose crew
+  names the person on that day.
+
+### `rates`: what an hour costs
+
+- One per organization. `{ format, currency, people: [{ user, name, rate, from }] }`: the cost of an hour, from a
+  date. Read and written by management and finance only. A fitter never sees it, nor does a project manager see
+  the rates themselves, only the cost they come to on their projects.
+
+## The office's pages
+
+- **On the project's page,** _Montører_: who is on it and when, added from the organization's fitters; the hours
+  this month and to date, by person; their cost at rate beside the budget's labour, and the hours beside the
+  budget's hours where the Budgetark says them (its Timeregistrering).
+- **A place, _Timer_:** a month as a grid of people by day, the total per person and per project; what Omnie finds
+  (a day over 12 hours, a weekday with none after a week of hours, hours on a project after its crew end, a month
+  not yet approved after the 5th of the next); approve a month; export.
+- **What Omnie never does here** (compliance plan §3): ask for or keep a location, or score, rank or compare people.
+
+## The parts
+
+- **7a, the portal:** the role and D1 migration 0008; store migration 2 (subject); the kinds `crew`, `timesheet`
+  and `rates` with their rules in @omnie/finance; `/api/my-work`; the fitter refused everywhere else, Connect
+  included. The demo's store and the web build's rules the same. Tests for every refusal.
+- **7b, the fitter's page:** _Mine timer_ on a phone.
+- **7c, the office:** _Montører_ on the project's page, the _Timer_ place, rates, cost and export.
+
+## Deploying
+
+- D1 migration 0008 and the store's migration 2 apply at the next portal deploy, which needs the owner's go-ahead as
+  every deploy does.
+- **Verify** (compliance plan §3) whether the client can use this as its working-time registration system, or only
+  as a source for it, before it is offered as one.

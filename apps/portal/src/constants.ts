@@ -3,8 +3,18 @@ const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
 
-/** The roles of plan section 6.3. `organization-admin` holds no financial approval. */
-export const ROLES = ["organization-admin", "management", "finance", "project-manager", "sales", "auditor", "integration-admin"] as const;
+/** The roles of plan section 6.3, and the fitter of module 7 (docs/plans/m7-hours.md), who reaches only their own hours on
+ * the projects they are on. `organization-admin` holds no financial approval. */
+export const ROLES = [
+  "organization-admin",
+  "management",
+  "finance",
+  "project-manager",
+  "sales",
+  "auditor",
+  "integration-admin",
+  "fitter",
+] as const;
 export type Role = (typeof ROLES)[number];
 
 export const LIMITS = {

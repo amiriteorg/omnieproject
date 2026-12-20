@@ -35,8 +35,8 @@ export class OrgStore extends DurableObject<Env> implements OrgRecords {
     void ctx.blockConcurrencyWhile(() => this.#store.migrate(new Date().toISOString()));
   }
 
-  list(kind: string, project?: string | null): Promise<RecordHead[]> {
-    return this.#store.list(kind, project);
+  list(kind: string, project?: string | null, subject?: string): Promise<RecordHead[]> {
+    return this.#store.list(kind, project, subject);
   }
   get(kind: string, id: string, version?: number): Promise<StoredRecord | null> {
     return this.#store.get(kind, id, version);

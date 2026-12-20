@@ -18,6 +18,13 @@
     portal's Worker and this store, not a Rust Project server on PostgreSQL. Step 6 was never built.
   - [ADR-0009](0009-local-first-web-portal.md): its web build becomes the store's first client. A Budgetark and
     everything else the person keeps in the browser stay there; only records made in Omnie go to the store.
+- **Amendment 1, proposed 2026-12-20 with module 7** ([m7-hours.md](../plans/m7-hours.md)), for the owner's review:
+  - A record may be about one person, its _subject_ (a portal user ID): a person's timesheet is theirs. It is set when
+    the record is made and never changed (OMN08, store migration 2), and the records API lists by it.
+  - A kind may name roles that reach only their own records of it. A fitter is given only the timesheets whose subject
+    they are: their list is theirs whatever they ask, another's record is not found, and they can't make one about
+    anyone else. This is how the owner's decision of 2026-12-19, that fitters see only their projects and their own
+    hours, is kept by the server rather than by the page.
 - **Keeps:**
   - ADR-0005 decision 6's rules, enforced by the database: OMN01, OMN03, OMN04, OMN05, OMN06 and OMN07. OMN02 arrives
     with change orders (module 4).
@@ -96,6 +103,7 @@ refused:
 | OMN05 | A record is never deleted. |
 | OMN06 | Every write names its actor. An approval also names its role and its rationale. |
 | OMN07 | A new record starts as a draft at version 1, with no approval. |
+| OMN08 | A record keeps its subject, the person it is about (amendment 1, below). |
 
 - **The audit trail is written by triggers**, in the same transaction, from what the change itself records: who, when,
   which version, and for an approval the role and the rationale. No write path can leave it out.

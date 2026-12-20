@@ -126,6 +126,13 @@ describe("the portal's records, from the page", () => {
     expect(await refused.records.create("stade", DRAFT)).toEqual({ ok: false, failure: { code: "bad-basis", problem: "stade-exists" } });
   });
 
+  it("the hours' rules are said the same way: one crew and one list of rates, a person's month once, on their projects, up to today (module 7)", async () => {
+    for (const problem of ["crew-exists", "timesheet-exists", "rates-exist", "not-on-crew", "future-day"]) {
+      const refused = portal(() => json({ error: "bad_basis", problem }, 409));
+      expect(await refused.records.create("timesheet", DRAFT)).toEqual({ ok: false, failure: { code: "bad-basis", problem } });
+    }
+  });
+
   it("a change order's rules are said the same way: a number the project has, one decided against signed (module 4)", async () => {
     for (const problem of ["number-taken", "closed"]) {
       const refused = portal(() => json({ error: "bad_basis", problem }, 409));

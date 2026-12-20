@@ -30,7 +30,7 @@ describe("the schema", () => {
   it("migrates once, and again changes nothing", async () => {
     const { store, sql } = await memoryStore();
     await store.migrate(LATER);
-    expect(sql.all("SELECT n FROM schema_migration")).toEqual([{ n: 1 }]);
+    expect(sql.all("SELECT n FROM schema_migration")).toEqual([{ n: 1 }, { n: 2 }]);
   });
 
   it("refuses a store whose applied migration has another form, changing nothing", async () => {
@@ -205,6 +205,45 @@ describe("the rules the database keeps, against SQL that goes around the code", 
     refused(sql, insert(2, "draft"), "OMN07");
     refused(sql, insert(1, "draft", "y"), "OMN07");
     expect(() => sql.db.exec(insert(1, "approved"))).toThrow(/OMN07|CHECK/);
+  });
+
+  it("a record keeps its subject, the person it is about, as it was made (OMN08)", async () => {
+    const { store, sql } = await memoryStore();
+    const made = await store.create({
+      kind: "timesheet",
+      project: null,
+      subject: "ada-1",
+      title: "Timer",
+      body: {},
+      note: null,
+      actor: anna,
+      at: AT,
+    });
+    if (!made.ok) throw new Error("not made");
+    expect(made.head.subject).toBe("ada-1");
+    refused(sql, `UPDATE record SET subject = 'bo-2' WHERE id = '${made.head.id}'`, "OMN08");
+    refused(sql, `UPDATE record SET subject = NULL WHERE id = '${made.head.id}'`, "OMN08");
+    // A save keeps it, and a person's records are listed by it.
+    const saved = await store.save({
+      kind: "timesheet",
+      id: made.head.id,
+      expected: 1,
+      project: null,
+      title: "Timer",
+      body: {},
+      note: null,
+      actor: anna,
+      at: AT,
+    });
+    expect(saved.ok && saved.head.subject).toBe("ada-1");
+    await store.create({ kind: "timesheet", project: null, subject: "bo-2", title: "Timer", body: {}, note: null, actor: anna, at: AT });
+    expect((await store.list("timesheet", undefined, "ada-1")).map((h) => h.id)).toEqual([made.head.id]);
+    expect(await store.list("timesheet")).toHaveLength(2);
+    // Only a portal user ID's form.
+    expect(() =>
+      sql.db.exec(`INSERT INTO record (kind, id, subject, title, version, state, created_at, created_by, updated_at, updated_by)
+        VALUES ('timesheet', '${crypto.randomUUID()}', 'not an id', 't', 1, 'draft', '${AT}', 'x', '${AT}', 'x')`),
+    ).toThrow(/CHECK/);
   });
 
   it("every write names its actor, and an approval its role and its rationale (OMN06)", async () => {

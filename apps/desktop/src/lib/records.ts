@@ -1,4 +1,4 @@
-import type { BasisProblem, ChangeOrderProblem, PaymentPlanProblem, StadeProblem } from "@omnie/finance";
+import type { BasisProblem, ChangeOrderProblem, HoursProblem, PaymentPlanProblem, StadeProblem } from "@omnie/finance";
 import { capabilities } from "./ipc.ts";
 
 // The organization's records (ADR-0010), from the page: a calculation and its offer, a budget and its revisions, a change
@@ -12,6 +12,8 @@ export interface RecordHead {
   readonly kind: string;
   readonly id: string;
   readonly project: string | null;
+  /** The person the record is about (a person's timesheet, module 7), or null; absent from a portal before module 7. */
+  readonly subject?: string | null;
   readonly title: string;
   readonly version: number;
   readonly state: RecordState;
@@ -51,7 +53,7 @@ export interface Written {
 }
 
 /** A rule a record of one kind keeps against the organization's others, as the portal names it (409 `bad_basis`). */
-export type RecordRule = BasisProblem | ChangeOrderProblem | PaymentPlanProblem | StadeProblem;
+export type RecordRule = BasisProblem | ChangeOrderProblem | HoursProblem | PaymentPlanProblem | StadeProblem;
 
 /** Why a request didn't do what was asked, in a word the page says in full. */
 export type RecordsFailure =

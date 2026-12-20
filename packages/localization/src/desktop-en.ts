@@ -1663,8 +1663,10 @@ const EN = {
       sales: "Sales",
       auditor: "Auditor",
       "integration-admin": "Integration administrator",
+      fitter: "Fitter",
     },
-    rolesHint: "Administrators can invite people, change their role, suspend and remove them. No role approves finances on its own.",
+    rolesHint:
+      "Administrators can invite people, change their role, suspend and remove them. No role approves finances on its own. A fitter sees only the projects they are on and their own hours.",
     errors: {
       "reauthentication-required": "This needs a sign-in in the last five minutes. Sign in again to continue.",
       "recovery-closed": "The recovery is no longer waiting: it was decided, expired or withdrawn.",
@@ -2554,6 +2556,19 @@ const EN = {
       "change-order-missing": "A change order the payment plan invoices isn't in the project.",
       "change-order-unsigned": "A payment plan invoices only signed change orders.",
       "change-order-currency": "A change order the payment plan invoices is in another currency than the plan.",
+    },
+  },
+  timesheets: {
+    failure: {
+      "bad-record": "The portal couldn't read the hours: {fields}.",
+      "not-found": "The timesheet no longer exists.",
+    },
+    rules: {
+      "crew-exists": "The project already has a list of fitters. Change it instead.",
+      "timesheet-exists": "There is already a timesheet for that month. Change it instead.",
+      "rates-exist": "The organization already has its hourly rates. Change them instead.",
+      "not-on-crew": "A line is on a project the person isn't on that day. Put them on the project, or change the day.",
+      "future-day": "Hours are written as they are worked: a day after today can't be saved yet.",
     },
   },
   stade: {

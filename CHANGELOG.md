@@ -6,6 +6,20 @@ repository on GitHub starts its own numbering.
 
 ## Unreleased
 
+- **Hours: fitters, and what they may reach (module 7, first part):** the portal's side of fitters registering their
+  own hours ([plan](docs/plans/m7-hours.md)).
+  - **A new role, _Montør_ (fitter),** invited as anyone else is. A fitter reaches their own hours on the projects they
+    are on, and nothing else: no other record, no audit trail, and no route of Omnie Connect, so no figure from
+    e-conomic. D1 migration 0008 adds the role; it makes `memberships`, `invitations` and `recovery_consents` again,
+    every row kept.
+  - **Three kinds of record:** a project's crew (who is on it, from which day to which), a person's timesheet for a
+    month (their hours each day, to the quarter hour, on their projects), and the organization's hourly rates (for
+    management and finance only). The portal refuses a second crew or list of rates, a person's month twice, a day
+    after today, and hours on a project whose crew doesn't name the person that day.
+  - **A record's subject:** the person it is about, kept as it is made and never changed (OMN08, store migration 2). A
+    fitter's list is theirs whatever they ask, and another's timesheet is not found. Who runs the project corrects a
+    month, each correction a version saying who and why, and approves it, which freezes it.
+  - `GET /api/my-work` gives the signed-in person the projects whose crew names them, with their days on each.
 - **Stade: the page, its charts and where the money is (module 6, second part):** a new _Stade_ in the sidebar.
   - **The list** gives each project's newest month: its completion, the work done, what is invoiced and the difference,
     _Underfaktureret_ or _Overfaktureret_ in words beside its colour. Above it the sums, counted only where what is
