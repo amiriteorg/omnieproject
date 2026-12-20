@@ -1,7 +1,7 @@
 import { desktopUi } from "@omnie/localization";
 import { describe, expect, it } from "vitest";
 import type { Figure, Plan, ProjectRow } from "./ipc.ts";
-import { awaitsSignature, forecastUnsignedNote, portfolioUnsignedNote, unsignedNote } from "./unsigned.ts";
+import { awaitsSignature, forecastUnsignedNote, portfolioUnsignedNote, portfolioUnsignedShort, unsignedNote } from "./unsigned.ts";
 
 const da = desktopUi("da");
 const en = desktopUi("en");
@@ -82,6 +82,24 @@ describe("portfolioUnsignedNote", () => {
       ]),
     ).toBeNull();
     expect(portfolioUnsignedNote(da, "da", [])).toBeNull();
+  });
+});
+
+describe("portfolioUnsignedShort", () => {
+  it("draws the same count and sum short, and says the full sentence", () => {
+    const rows = [row({ count: 1, revenue: "0.1" }), row({ count: 2, revenue: "0.2" }), row(null)];
+    const da3 = portfolioUnsignedShort(da, "da", rows);
+    expect(da3?.count).toBe(3);
+    expect(plain(da3?.shown ?? null)).toBe("0,30 kr. ikke medregnet");
+    expect(plain(da3?.said ?? null)).toBe(plain(portfolioUnsignedNote(da, "da", rows)));
+    expect(plain(portfolioUnsignedShort(en, "en", [row({ count: 1, revenue: "34000" })])?.shown ?? null)).toBe("DKK 34,000.00 not counted");
+  });
+
+  it("is unknown where one sum is, and nothing where nothing is left out", () => {
+    const unknown = portfolioUnsignedShort(da, "da", [row({ count: 1, revenue: "34000" }), row({ count: 2, revenue: null })]);
+    expect(unknown?.shown).toBe("ikke medregnet");
+    expect(plain(unknown?.said ?? null)).toBe("Ikke medregnet: 3 ikke underskrevne ændringer, beløb ukendt");
+    expect(portfolioUnsignedShort(da, "da", [row({ count: 0, revenue: null }), row(null)])).toBeNull();
   });
 });
 

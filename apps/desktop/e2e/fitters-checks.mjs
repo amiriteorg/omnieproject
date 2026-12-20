@@ -237,7 +237,7 @@ await pg.close();
   const warning = flat(await rates().locator(".banner.warning").innerText());
   check(
     "one with no rate is said above the list, with the way to set it",
-    warning === "Jonas Friis har ingen timesats, så timerne er ikke med i kosten. Sæt timesats for Jonas Friis" &&
+    warning === "Jonas Friis: ingen timesats, timerne er ikke med i kosten. Sæt timesats for Jonas Friis" &&
       flat(await rateLine("Jonas Friis").innerText()) === "Jonas Friis Ingen timesats Sæt timesats",
     warning,
   );
@@ -349,7 +349,7 @@ for (const theme of ["light", "dark"]) {
   check(
     "Timesatser in English",
     text.startsWith("Hourly rates") &&
-      text.includes("Jonas Friis has no rate, so their hours are left out of the cost. Set a rate for Jonas Friis") &&
+      text.includes("Jonas Friis: no rate, the hours are left out of the cost. Set a rate for Jonas Friis") &&
       text.includes("Sara Lind From 1 December 2025 DKK 410.00 Change"),
     text.slice(0, 400),
   );

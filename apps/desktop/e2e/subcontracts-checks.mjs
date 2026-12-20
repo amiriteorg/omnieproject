@@ -109,6 +109,50 @@ const firmRow = (pg, name) => pg.locator(".ue-firms tbody tr").filter({ hasText:
     s.includes("Kontorets vurdering: 75 %") && s.includes("72.000,00 kr. i alt, 48.000,00 kr. godkendt før"),
     s,
   );
+  // Drawn as well as said: the judgement short, and the invoices against the work as two bars (as the firms' chart
+  // draws them), what the work justifies over what is invoiced, the part beyond the work in red. The sentences above are
+  // a screen reader's (sr-only); the drawing is hidden from it.
+  const drawn = async (number) =>
+    line(pg, number).evaluate((li) => {
+      const plain = (s) => s.replace(/[\s\u00a0\u202f]+/g, " ").trim();
+      const m = li.querySelector(".work-meter");
+      const short = [...li.querySelectorAll('[aria-hidden="true"]')].find(
+        (e) => e.checkVisibility() && /^(Stade|Kontoret)/.test(e.textContent ?? ""),
+      );
+      if (!m) return { short: short ? plain(short.textContent) : null, meter: null };
+      const kids = [...m.children];
+      const bars = kids
+        .filter((c) => c.children.length > 0)
+        .map((b) => [...b.children].map((s) => ({ w: Number.parseFloat(s.style.width), red: s.classList.contains("bg-bad") })));
+      const labels = kids.filter((c) => c.children.length === 0).map((c) => plain(c.textContent ?? ""));
+      return { short: short ? plain(short.textContent) : null, hidden: m.getAttribute("aria-hidden"), bars, labels };
+    });
+  const sDrawn = await drawn("S-5602");
+  const [sWork, sBills] = sDrawn.bars ?? [[], []];
+  check(
+    "drawn: the office's judgement short, and 72.000 justified against 48.000 before and 24.000 now, no red",
+    sDrawn.short === "Kontoret: 75 %" &&
+      sDrawn.hidden === "true" &&
+      sDrawn.labels?.join(" | ") === "berettiget 72.000,00 kr. | faktureret 72.000,00 kr." &&
+      sWork.length === 1 &&
+      sBills.length === 2 &&
+      sBills[1].w > 0 &&
+      Math.abs(sBills[0].w - 2 * sBills[1].w) < 0.1 &&
+      Math.abs(sWork[0].w - (sBills[0].w + sBills[1].w)) < 0.1 &&
+      !sDrawn.bars.flat().some((x) => x.red),
+    JSON.stringify(sDrawn),
+  );
+  const naDrawn = await drawn("NA-2077");
+  check(
+    "drawn: the stade's part and month short, and the invoice beyond the work in red past what is justified",
+    naDrawn.short === "Stade 95 % · Opgang A · nov. 2026" &&
+      naDrawn.labels?.join(" | ") === "berettiget 374.490,00 kr. | faktureret 400.000,00 kr." &&
+      naDrawn.bars?.[1].length === 3 &&
+      naDrawn.bars[1][2].red &&
+      naDrawn.bars[1][2].w > 0,
+    JSON.stringify(naDrawn),
+  );
+  check("one with nothing to judge it by draws no bars", (await drawn("GA-77")).meter === null);
   const ga = flat(await line(pg, "GA-77").innerText());
   check(
     "one with nothing to judge it by offers to judge it, not to approve it",

@@ -8,7 +8,18 @@ import { KpiStrip, PANEL_FOOT, Panel, QuietButton, Reading } from "../components
 import { Hook } from "../components/shell/mark.tsx";
 import { Input } from "../components/ui/input.tsx";
 import { Skeleton } from "../components/ui/skeleton.tsx";
-import { Amount, BudgetBar, ExportButton, fromSources, Kpi, StatusBadge, TAG, usedPercent } from "../components.tsx";
+import {
+  Amount,
+  BudgetBar,
+  Counted,
+  ExportButton,
+  fromSources,
+  Kpi,
+  type ShortNote,
+  StatusBadge,
+  TAG,
+  usedPercent,
+} from "../components.tsx";
 import { Icon, type IconName } from "../icons.tsx";
 import { adjustedCount } from "../lib/adjust.ts";
 import { canClose, closedByKey, lastClose, laterUnreadable, worsened } from "../lib/closes.ts";
@@ -19,7 +30,7 @@ import { decimal } from "../lib/portfolio-months.ts";
 import { problemText } from "../lib/problems.ts";
 import { recall, remember } from "../lib/remember.ts";
 import { nextSort, parseSort, type Sort, type SortKey, scaled, sortRows } from "../lib/sort.ts";
-import { awaitsSignature, portfolioUnsignedNote } from "../lib/unsigned.ts";
+import { awaitsSignature, portfolioUnsignedShort } from "../lib/unsigned.ts";
 import { cn } from "../lib/utils.ts";
 import type { PortalSession } from "../lib/web/portal.ts";
 import type { BudgetEditing } from "./budget-edit.tsx";
@@ -221,11 +232,25 @@ function editedNote(t: DesktopUi, rows: readonly ProjectRow[]): string[] {
 }
 
 function PortfolioFigures({ t, lang, totals, rows }: { t: DesktopUi; lang: Lang; totals: Totals; rows: readonly ProjectRow[] }) {
-  // What a total covers, and how many of those projects rest on a Budgetark that needs attention.
-  const covers = (count: number, counted: readonly ProjectRow[] = []) => {
+  // What a total covers, and how many of those projects rest on a Budgetark that needs attention: drawn as the attention
+  // icon and the count (the Kræver handling filter's), said in full to a screen reader and in the tooltip.
+  const covers = (count: number, counted: readonly ProjectRow[] = [], after?: string): ShortNote => {
     const flagged = counted.filter((r) => r.plan?.needsAttention).length;
     const line = fill(totals.projects === 1 ? t.kpi.countedOne : t.kpi.counted, { count, total: totals.projects });
-    return flagged > 0 ? `${line} · ${fill(flagged === 1 ? t.kpi.attentionOne : t.kpi.attention, { count: flagged })}` : line;
+    const tail = after ? ` · ${after}` : "";
+    if (flagged === 0) return { shown: `${line}${tail}`, said: `${line}${tail}` };
+    return {
+      shown: (
+        <>
+          {line}{" "}
+          <Counted icon="attention" tone="warn">
+            {flagged}
+          </Counted>
+          {tail}
+        </>
+      ),
+      said: `${line} · ${fill(flagged === 1 ? t.kpi.attentionOne : t.kpi.attention, { count: flagged })}${tail}`,
+    };
   };
   const known = (pick: (r: ProjectRow) => Figure) => rows.filter((r) => pick(r).state === "known");
   // The same projects the totals count: cost to date only where the budget is known too.
@@ -238,15 +263,41 @@ function PortfolioFigures({ t, lang, totals, rows }: { t: DesktopUi; lang: Lang;
     return left !== null && left < 0n ? [-left] : [];
   });
   const overBy = overruns.reduce((sum, u) => sum + u, 0n);
-  const overNote =
+  const overAmount = formatMoney(lang, decimal(overBy), "DKK");
+  const overNote: ShortNote[] =
     overruns.length === 0
       ? []
       : [
-          fill(overruns.length === 1 ? t.kpi.overrunOne : t.kpi.overruns, {
-            count: overruns.length,
-            amount: formatMoney(lang, decimal(overBy), "DKK"),
-          }),
+          {
+            // Only the icon and the count in the count's box; the words after it wrap as text does. Inside the box they
+            // wrapped in English, and the box then lay over the sentence said in its place (axe: partially obscured).
+            shown: (
+              <span className="font-medium text-bad">
+                <Counted icon="over" tone="bad">
+                  {overruns.length}
+                </Counted>{" "}
+                {fill(t.kpi.overrunsShort, { amount: overAmount })}
+              </span>
+            ),
+            said: fill(overruns.length === 1 ? t.kpi.overrunOne : t.kpi.overruns, { count: overruns.length, amount: overAmount }),
+          },
         ];
+  // The unsigned changes Solgt leaves out: the pen and their count (the Til underskrift filter's), then the amount.
+  const unsigned = portfolioUnsignedShort(t, lang, rows);
+  const unsignedNote: ShortNote | null =
+    unsigned === null
+      ? null
+      : {
+          shown: (
+            <>
+              <Counted icon="signature" tone="ink">
+                {unsigned.count}
+              </Counted>{" "}
+              {unsigned.shown}
+            </>
+          ),
+          said: unsigned.said,
+        };
   return (
     <KpiStrip label={t.kpi.figures}>
       <Kpi
@@ -259,7 +310,7 @@ function PortfolioFigures({ t, lang, totals, rows }: { t: DesktopUi; lang: Lang;
             totals.revenueCounted,
             known((r) => r.revenue),
           ),
-          portfolioUnsignedNote(t, lang, rows),
+          unsignedNote,
           fromSources(
             t,
             rows.map((r) => r.revenue),
@@ -272,9 +323,11 @@ function PortfolioFigures({ t, lang, totals, rows }: { t: DesktopUi; lang: Lang;
         label={t.columns.costToDate}
         figure={totals.costToDate}
         notes={[
-          used === null
-            ? covers(totals.budgetCounted, budgeted)
-            : `${covers(totals.budgetCounted, budgeted)} · ${fill(t.kpi.used, { percent: formatPercent(lang, String(used), 0) })}`,
+          covers(
+            totals.budgetCounted,
+            budgeted,
+            used === null ? undefined : fill(t.kpi.used, { percent: formatPercent(lang, String(used), 0) }),
+          ),
           fromSources(
             t,
             budgeted.map((r) => r.costToDate),
