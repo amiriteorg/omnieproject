@@ -164,32 +164,46 @@ export function InOutChart({
                 {planned > 0 ? (
                   <>
                     {invoiced > 0 ? (
-                      <rect x={x(i)} y={top} width={barW} height={Math.max(0, zero - 1 - top)} className="fill-series-invoiced" />
+                      <rect
+                        x={x(i)}
+                        y={top}
+                        width={barW}
+                        height={Math.max(0, zero - 1 - top)}
+                        className="fill-series-invoiced forced-colors:fill-[Highlight]"
+                      />
                     ) : null}
                     <path
                       d={barPath(x(i), barW, invoiced > 0 ? top - 2 : zero - 1, y(invoiced + planned))}
-                      className="fill-series-invoiced/30 stroke-series-invoiced"
+                      className="fill-series-invoiced/30 stroke-series-invoiced forced-colors:fill-[Canvas] forced-colors:stroke-[Highlight]"
                       strokeWidth={1}
                     />
                   </>
                 ) : invoiced > 0 ? (
-                  <path d={barPath(x(i), barW, zero - 1, top)} className="fill-series-invoiced" />
+                  <path d={barPath(x(i), barW, zero - 1, top)} className="fill-series-invoiced forced-colors:fill-[Highlight]" />
                 ) : null}
                 {waiting > 0 ? (
                   <>
                     {approved > 0 ? (
-                      <rect x={x(i)} y={zero + 1} width={barW} height={Math.max(0, bottom - zero - 1)} className="fill-series-cost" />
+                      <rect
+                        x={x(i)}
+                        y={zero + 1}
+                        width={barW}
+                        height={Math.max(0, bottom - zero - 1)}
+                        className="fill-series-cost forced-colors:fill-[CanvasText]"
+                      />
                     ) : null}
                     <path
                       d={barPath(x(i), barW, approved > 0 ? bottom + 2 : zero + 1, y(-(approved + waiting)))}
-                      className="fill-series-cost/30 stroke-series-cost"
+                      className="fill-series-cost/30 stroke-series-cost forced-colors:fill-[Canvas] forced-colors:stroke-[CanvasText]"
                       strokeWidth={1}
                     />
                   </>
                 ) : approved > 0 ? (
-                  <path d={barPath(x(i), barW, zero + 1, bottom)} className="fill-series-cost" />
+                  <path d={barPath(x(i), barW, zero + 1, bottom)} className="fill-series-cost forced-colors:fill-[CanvasText]" />
                 ) : null}
-                {mm.overdue.isZero() ? null : <circle cx={x(i) + barW / 2} cy={y(invoiced + planned) - 8} r={3.5} className="fill-bad" />}
+                {mm.overdue.isZero() ? null : (
+                  <circle cx={x(i) + barW / 2} cy={y(invoiced + planned) - 8} r={3.5} className="fill-bad forced-colors:fill-[Mark]" />
+                )}
               </g>
             );
           })}
@@ -201,7 +215,12 @@ export function InOutChart({
                 x={x(i) + barW / 2}
                 y={HEIGHT - 6}
                 textAnchor="middle"
-                className={cn("text-[11.5px]", i === shown ? "fill-ink font-medium" : "fill-ink-3", i === current && "font-semibold")}
+                className={cn(
+                  "text-[11.5px]",
+                  i === shown ? "fill-ink font-medium" : "fill-ink-3",
+                  i === current && "font-semibold",
+                  "forced-colors:fill-[CanvasText]",
+                )}
               >
                 {monthLabel(lang, mm.month, year(i))}
               </text>

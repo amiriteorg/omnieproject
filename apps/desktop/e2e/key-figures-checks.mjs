@@ -634,6 +634,41 @@ const rows = async (pg) => (await pg.locator(".kf-margins li button").allInnerTe
   await pg.close();
 }
 
+// ── High contrast: the marks wear the legend's system colours ────────────────────────────────────────────────────────
+// The audit of 2026-12-20 (C13): with forced colours the legend's swatches turned to system colours, but the drawn marks
+// kept violet, orange and red, so the legend no longer said which was which.
+{
+  const pg = await page();
+  await pg.emulateMedia({ forcedColors: "active" });
+  await toPlace(pg);
+  /** A legend swatch's colour, by its words, and the colours the marks of a series are drawn in. */
+  const swatch = (chart, words) =>
+    pg
+      .locator(`${chart} figcaption .key`)
+      .filter({ hasText: words })
+      .locator("span[aria-hidden=true]")
+      .first()
+      .evaluate((e) => getComputedStyle(e).backgroundColor)
+      .catch(() => "none");
+  const marks = (chart, series) =>
+    pg
+      .locator(`${chart} svg .fill-${series}`)
+      .evaluateAll((es) => [...new Set(es.filter((e) => !e.getAttribute("class")?.includes("/")).map((e) => getComputedStyle(e).fill))]);
+  const pairs = [
+    [".in-out-chart", "Godkendt fra underentreprenører", "series-cost"],
+    [".stade-money-chart", "Underfaktureret", "series-earned"],
+    [".stade-money-chart", "Overfaktureret", "series-invoiced"],
+  ];
+  const off = [];
+  for (const [chart, words, series] of pairs) {
+    const key = await swatch(chart, words);
+    const drawn = await marks(chart, series);
+    if (drawn.length === 0 || drawn.some((c) => c !== key)) off.push(`${words}: key ${key}, marks ${drawn.join(" ") || "none"}`);
+  }
+  check("in high contrast every mark is drawn in its legend's colour", off.length === 0, off.join(" | "));
+  await pg.close();
+}
+
 // ── axe-core's WCAG 2.2 A and AA rules, light and dark ───────────────────────────────────────────────────────────────
 for (const theme of ["light", "dark"]) {
   const pg = await page();
