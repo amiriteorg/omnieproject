@@ -32,6 +32,7 @@ export function TopBar({
     crew: t.app.crew,
     changeOrders: t.app.changeOrders,
     calculations: t.app.calculations,
+    budgets: t.app.budgets,
     sources: t.app.sources,
     settings: t.app.settings,
   };

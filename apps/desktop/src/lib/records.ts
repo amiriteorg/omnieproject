@@ -114,11 +114,17 @@ export const mayWrite = (role: string | null, kind: RecordKind = "calculation"):
 export const mayApprove = (role: string | null, kind: RecordKind = "calculation"): boolean =>
   role !== null && (ROLES[kind].approve as readonly string[]).includes(role);
 
+let demo: Promise<Records> | null = null;
+
 /** The records this build has: the demo's, the portal's for the organization the page shows (`orgId`, from the portal
  * session), or none (the desktop app, or a web page with no one signed in). Loaded when first asked for, so the first screen
- * carries neither. */
+ * carries neither. The demo's store is one for the page: what is saved in Kalkulationer is in Budgetter, and still there
+ * after another place. */
 export async function recordsHere(orgId: string | null): Promise<Records | null> {
-  if (capabilities.demo) return (await import("./demo/records.ts")).demoRecords();
+  if (capabilities.demo) {
+    demo ??= import("./demo/records.ts").then((m) => m.demoRecords());
+    return demo;
+  }
   if (capabilities.browserStorage && orgId !== null) return (await import("./web/records.ts")).webRecords(orgId);
   return null;
 }

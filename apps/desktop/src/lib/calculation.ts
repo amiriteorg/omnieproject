@@ -30,6 +30,8 @@ export const FIELD_LIMITS = {
   /** An offer's days valid (1 to 365) and its VAT in percent (0 to 100), module 2. */
   days: { whole: 3, decimals: 0, negative: false },
   vat: { whole: 3, decimals: 2, negative: false },
+  /** A project budget's line, module 3: below 0 for a deduction. */
+  budgetCost: { whole: 15, decimals: 2, negative: true },
 } as const satisfies Record<string, TypedLimits>;
 export type Field = keyof typeof FIELD_LIMITS;
 

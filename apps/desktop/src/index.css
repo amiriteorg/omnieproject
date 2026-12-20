@@ -41,6 +41,8 @@
 @source "./views/calculation-file-actions.tsx";
 @source "./views/calculation-fields.tsx";
 @source "./views/offer-panel.tsx";
+@source "./views/budgets.tsx";
+@source "./views/budget-editor.tsx";
 @source "./views/ending.tsx";
 @source "./views/economic.tsx";
 @source "./views/timeline.tsx";

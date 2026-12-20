@@ -8,6 +8,7 @@ import {
   newestApproved,
   type ProjectBudget,
   readBudget,
+  rebaseRevision,
   revisionOf,
   storedBudgetFigures,
 } from "./budget.ts";
@@ -195,6 +196,55 @@ describe("a revision, and what it changes", () => {
     expect(budgetFigures(after).margin.toFixed()).toBe("1200000");
     // A DG that isn't known has no change: never a change from or to 0.
     expect(compareBudgets({ ...original(), revenue: "0" }, after).ratio).toMatchObject({ before: null, change: null });
+  });
+
+  it("made from a budget revised since, has its changes moved onto the newest: each by the same amount, none lost", () => {
+    const NEWEST_ID = "0b9e41aa-0000-4000-8000-000000000003";
+    const base = revisionOf(original(), { id: BUDGET_ID, version: 1 });
+    // Approved meanwhile: Tillæg 1 put 200,000 on line 1 and took line 12 out.
+    const newest: ProjectBudget = {
+      ...base,
+      revenue: "5300000",
+      lines: [
+        { number: "1", name: "Montage", cost: "1450000" },
+        { number: "2", name: "Stål", cost: "1800000.50" },
+      ],
+      reason: "Tillæg 1",
+    };
+    // Mine, made from the original: 100,000 more on line 1, line 2 renamed, a line 4 added, line 12 changed, revenue up.
+    const mine: ProjectBudget = {
+      ...base,
+      revenue: "5250000",
+      lines: [
+        { number: "1", name: "Montage", cost: "1350000" },
+        { number: "2", name: "Stål, galvaniseret", cost: "1800000.50" },
+        { number: "4", name: "Stillads", cost: "80000" },
+        { number: "12", name: "Glas", cost: "750000" },
+      ],
+      reason: "Tillæg 2",
+    };
+    const moved = rebaseRevision(base, mine, newest, { id: NEWEST_ID, version: 2 });
+    expect(moved).toEqual({
+      ...newest,
+      basis: { kind: "budget", id: NEWEST_ID, version: 2 },
+      revenue: "5550000",
+      lines: [
+        { number: "1", name: "Montage", cost: "1550000" },
+        { number: "2", name: "Stål, galvaniseret", cost: "1800000.5" },
+        // Then mine's own, in its order: line 4 added, and line 12, removed meanwhile but changed in mine, back as mine has
+        // it, to be seen in the comparison.
+        { number: "4", name: "Stillads", cost: "80000" },
+        { number: "12", name: "Glas", cost: "750000" },
+      ],
+      reason: "Tillæg 2",
+    });
+    // A line mine removed goes, and one mine left alone stays as the newest has it.
+    const removed = rebaseRevision(base, { ...base, lines: base.lines.filter((l) => l.number !== "2") }, newest, {
+      id: NEWEST_ID,
+      version: 2,
+    });
+    expect(removed.lines.map((l) => [l.number, l.cost])).toEqual([["1", "1450000"]]);
+    expect(readBudget(body(moved)).ok).toBe(true);
   });
 });
 

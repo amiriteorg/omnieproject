@@ -212,6 +212,54 @@ export function revisionOf(approved: ProjectBudget, basis: { readonly id: string
   return { ...approved, stage: "revision", basis: { kind: "budget", id: basis.id, version: basis.version }, reason: "" };
 }
 
+/** A revision made from a budget that has been revised since (`basis-not-newest`), moved onto the project's newest
+ * approved budget, so no one's changes are lost: what it changed from its own basis (`base`) is changed in `newest` the
+ * same way. A cost and the revenue by the same amount; a name it renamed; a line it added (to one `newest` added too, its
+ * cost on top) or removed. A line `newest` removed comes back only if this revision changed it, as it has it. Its reason
+ * is kept. The lines are in `newest`'s order, then those it added. */
+export function rebaseRevision(
+  base: ProjectBudget,
+  mine: ProjectBudget,
+  newest: ProjectBudget,
+  basis: { readonly id: string; readonly version: number },
+): ProjectBudget {
+  const was = new Map(base.lines.map((l) => [l.number, l]));
+  const is = new Map(mine.lines.map((l) => [l.number, l]));
+  const delta = (number: string): Dec => {
+    const now = is.get(number);
+    const before = was.get(number);
+    return new Dec(now ? now.cost : "0").minus(before ? before.cost : "0");
+  };
+  const renamed = (number: string): string | null => {
+    const now = is.get(number);
+    const before = was.get(number);
+    return now && (!before || now.name !== before.name) ? now.name : null;
+  };
+  const lines: ProjectBudgetLine[] = [];
+  for (const l of newest.lines) {
+    // Removed in mine: gone. Otherwise the newest's line, moved by what mine changed.
+    if (was.has(l.number) && !is.has(l.number)) continue;
+    lines.push({ number: l.number, name: renamed(l.number) ?? l.name, cost: text(new Dec(l.cost).plus(delta(l.number))) });
+  }
+  const kept = new Set(newest.lines.map((l) => l.number));
+  for (const l of mine.lines) {
+    if (kept.has(l.number)) continue;
+    const before = was.get(l.number);
+    // In the base, gone from the newest, and left alone in mine: it stays gone.
+    if (before && before.cost === l.cost && before.name === l.name) continue;
+    lines.push({ number: l.number, name: l.name, cost: text(new Dec(l.cost)) });
+  }
+  const revenue = new Dec(newest.revenue).plus(new Dec(mine.revenue).minus(base.revenue));
+  return {
+    ...newest,
+    stage: "revision",
+    basis: { kind: "budget", id: basis.id, version: basis.version },
+    revenue: text(revenue),
+    lines,
+    reason: mine.reason,
+  };
+}
+
 // ── Comparing two ─────────────────────────────────────────────────────────────────────────────────────────────────────
 
 export interface Change {

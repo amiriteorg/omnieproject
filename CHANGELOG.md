@@ -6,6 +6,26 @@ repository on GitHub starts its own numbering.
 
 ## Unreleased
 
+- **Budgetter, the page (module 3, second part):**
+  - **One press from sold to budget:** a new place, Budgetter, lists the approved calculations still without a budget.
+    **Lav budget** makes the project's original budget from one: its price as the revenue, and its cost on each
+    budget line, to the øre. A calculation that can't make one (no price, or cost on no budget line) says why and
+    what to do.
+  - **Each project's budget in force:** the list shows every project's budget now, with its revenue, cost and DG,
+    and what is in progress: a draft, or changes not saved yet.
+  - **Revised, side by side:** **Revidér** on the budget in force starts a revision. It asks why it is made, and
+    sets each line beside the approved budget: before, now and the change, lines added and removed included. The
+    totals show the change in DG in points. The project's budgets are listed in order, the one in force marked.
+  - **Checks itself in place:** before a budget is approved, the page names what to look at, each with its way to
+    the fix: **Skriv hvorfor**, **Vælg projekt**, **Gå til linjen**. An original for a project that already has an
+    approved budget offers to open that one. A revision started from a budget revised since moves its changes onto
+    the newest in one step, each amount by as much, which Undo takes back. If two revisions of one budget were
+    approved at the same moment, the page says so and offers one revision with both changes.
+  - **As the calculation is worked:** each change is a step Undo takes back; ⌘S saves; changes not saved are kept
+    when going to another place; versions and approval with a reason, as for a calculation.
+  - **The demo keeps its records for the page:** a calculation saved or approved in Kalkulationer is in Budgetter,
+    and still there after another place. Before, each visit to Kalkulationer started the demo's records afresh.
+
 - **Budget versions, the record (module 3, first part):** nothing on the page yet; the next part puts it there.
   - **A project's budget** is a record of its own: the revenue, the cost of each budget line, and the figures the
     portal works out from them (cost, margin, DG). The first comes from the project's approved calculation, at the

@@ -30,6 +30,7 @@ export {
   type ProjectBudgetLine,
   type ReadBudget,
   readBudget,
+  rebaseRevision,
   revisionOf,
   type StoredBudgetFigures,
   storedBudgetFigures,
