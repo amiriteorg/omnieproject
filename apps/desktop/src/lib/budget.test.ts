@@ -1,0 +1,174 @@
+import { budgetFigures, type ProjectBudget, revisionOf } from "@omnie/finance";
+import { describe, expect, it } from "vitest";
+import {
+  addLine,
+  budgetChains,
+  budgetFlaws,
+  budgetOf,
+  type KeptBudget,
+  readyForBudget,
+  removeLine,
+  sameBudget,
+  setLine,
+  setReason,
+  setRevenue,
+  tidyBudget,
+} from "./budget.ts";
+import type { RecordHead } from "./records.ts";
+
+// Invented records only.
+
+const id = (n: number) => `0b9e41aa-0000-4000-8000-${String(n).padStart(12, "0")}`;
+const CALC = id(1);
+
+function original(): ProjectBudget {
+  return {
+    format: 1,
+    currency: "DKK",
+    stage: "original",
+    basis: { kind: "calculation", id: CALC, version: 2 },
+    revenue: "100000",
+    lines: [
+      { number: "1", name: "Montage", cost: "40000" },
+      { number: "2", name: "Stål", cost: "35000" },
+    ],
+    reason: "",
+  };
+}
+
+function head(
+  n: number,
+  project: string | null,
+  state: "draft" | "approved",
+  approvedAt: string | null = null,
+  kind = "budget",
+): RecordHead {
+  const at = "2026-12-01T10:00:00.000Z";
+  return {
+    kind,
+    id: id(n),
+    project,
+    title: `Budget ${n}`,
+    version: 1,
+    state,
+    createdAt: at,
+    createdBy: "u1",
+    updatedAt: at,
+    updatedBy: "u1",
+    approvedAt: state === "approved" ? (approvedAt ?? at) : null,
+    approvedBy: state === "approved" ? "u1" : null,
+    approvedRole: state === "approved" ? "finance" : null,
+    approvedNote: state === "approved" ? "Ja" : null,
+  };
+}
+
+const kept = (h: RecordHead, budget: ProjectBudget): KeptBudget => ({ head: h, budget, figures: budgetFigures(budget) });
+const revision = (of: number, changes: Partial<ProjectBudget> = {}): ProjectBudget => ({
+  ...revisionOf(original(), { id: id(of), version: 1 }),
+  reason: "Tillæg",
+  ...changes,
+});
+
+describe("a budget being worked on (module 3)", () => {
+  it("each change is the budget changed, or the same budget where nothing changes", () => {
+    const b = original();
+    expect(setRevenue(b, "100000")).toBe(b);
+    expect(setRevenue(b, "120000").revenue).toBe("120000");
+    expect(setLine(b, "2", { cost: "35000" })).toBe(b);
+    expect(setLine(b, "2", { cost: "-500" }).lines[1]).toEqual({ number: "2", name: "Stål", cost: "-500" });
+    expect(setLine(b, "9", { cost: "1" })).toBe(b);
+    // A pasted tab is a space; a name is at most 200 characters.
+    expect(setLine(b, "1", { name: `Mon\ttage${"x".repeat(300)}` }).lines[0]?.name).toHaveLength(200);
+    expect(addLine(b, "4", " Stillads ").lines.at(-1)).toEqual({ number: "4", name: "Stillads", cost: "0" });
+    expect(addLine(b, "2", "Igen")).toBe(b);
+    expect(removeLine(b, "1").lines.map((l) => l.number)).toEqual(["2"]);
+    expect(removeLine(b, "7")).toBe(b);
+    expect(setReason(b, "Tillæg 1\r\nEkstra altan").reason).toBe("Tillæg 1\nEkstra altan");
+  });
+
+  it("is saved trimmed, and is the same as saved whatever way an amount is written", () => {
+    const b = { ...original(), reason: "  Note ", lines: [{ number: "1", name: " Montage ", cost: "40000.50" }] };
+    expect(tidyBudget(b)).toEqual({ ...original(), reason: "Note", lines: [{ number: "1", name: "Montage", cost: "40000.50" }] });
+    expect(sameBudget(b, { ...b, revenue: "100000.00", lines: [{ number: "1", name: "Montage", cost: "40000.5" }] })).toBe(true);
+    expect(sameBudget(b, { ...b, revenue: "100000.01" })).toBe(false);
+    expect(budgetOf({ ...original(), figures: { cost: "1" } })?.figures.cost.toFixed()).toBe("75000");
+    expect(budgetOf({ format: 2 })).toBeNull();
+  });
+});
+
+describe("a project's chain of budgets", () => {
+  it("runs from the original through each revision, the newest approved being the project's budget now", () => {
+    const first = kept(head(10, "048", "approved", "2026-12-02T00:00:00.000Z"), original());
+    const second = kept(head(11, "048", "approved", "2026-12-03T00:00:00.000Z"), revision(10, { revenue: "110000" }));
+    const draft = kept(head(12, "048", "draft"), revision(11, { revenue: "115000", basis: { kind: "budget", id: id(11), version: 1 } }));
+    const other = kept(head(13, "051", "draft"), original());
+    // Given in any order: the chain is by what each revises.
+    const chains = budgetChains([draft, second, other, first]);
+    const chain = chains.get("048");
+    expect(chain?.approved.map((s) => [s.head.id, s.step])).toEqual([
+      [id(10), 0],
+      [id(11), 1],
+    ]);
+    expect(chain?.current?.head.id).toBe(id(11));
+    expect(chain?.drafts.map((d) => [d.head.id, d.step, d.stale])).toEqual([[id(12), 2, false]]);
+    expect(chain?.forked).toEqual([]);
+    expect(chains.get("051")).toMatchObject({ current: null, drafts: [{ step: 0, stale: false }] });
+  });
+
+  it("says where it forked, and which drafts are made from what isn't the budget now", () => {
+    const first = kept(head(10, "048", "approved", "2026-12-02T00:00:00.000Z"), original());
+    const a = kept(head(11, "048", "approved", "2026-12-03T00:00:00.000Z"), revision(10));
+    const b = kept(head(12, "048", "approved", "2026-12-03T00:00:00.000Z"), revision(10, { revenue: "90000" }));
+    const late = kept(head(13, "048", "draft"), revision(10));
+    const second = kept(head(14, "048", "draft"), original());
+    const chain = budgetChains([first, a, b, late, second]).get("048");
+    // Two revisions of one budget, approved at the same moment: one is the chain's end, the other is said.
+    expect(chain?.approved).toHaveLength(2);
+    expect(chain?.forked).toHaveLength(1);
+    expect(chain?.drafts.map((d) => [d.head.id, d.stale])).toEqual([
+      [id(13), true],
+      [id(14), true],
+    ]);
+  });
+});
+
+describe("the sold calculations waiting for a budget", () => {
+  it("are the approved ones made into none, for a project without an approved budget", () => {
+    const sold = head(1, "048", "approved", null, "calculation");
+    const offer = head(2, "051", "draft", null, "calculation");
+    const loose = head(3, null, "approved", null, "calculation");
+    const budgeted = head(4, "060", "approved", null, "calculation");
+    const used = head(5, "070", "approved", null, "calculation");
+    const budgets = [
+      kept(head(20, "060", "approved"), { ...original(), basis: { kind: "calculation", id: id(99), version: 1 } }),
+      kept(head(21, "070", "draft"), { ...original(), basis: { kind: "calculation", id: id(5), version: 1 } }),
+    ];
+    expect(readyForBudget([sold, offer, loose, budgeted, used], budgets).map((c) => c.id)).toEqual([id(1), id(3)]);
+  });
+});
+
+describe("what to look at before a budget is approved", () => {
+  it("names each thing, the chain's first, each with what it is about", () => {
+    const current = kept(head(10, "048", "approved"), original());
+    const chain = budgetChains([current]).get("048") ?? null;
+    const stale = revision(9, { reason: "", lines: [{ number: "1", name: " ", cost: "200000" }] });
+    expect(budgetFlaws({ budget: stale, project: null }, original(), chain).map((f) => f.kind)).toEqual([
+      "stale",
+      "no-project",
+      "no-reason",
+      "unnamed",
+      "loss",
+    ]);
+    expect(budgetFlaws({ budget: original(), project: "048" }, null, chain)).toEqual([{ kind: "exists", current: chain?.current }]);
+  });
+
+  it("says a revision that changes nothing, and a revenue moved below 0, and nothing for a sound one", () => {
+    const basis = original();
+    expect(budgetFlaws({ budget: revision(10), project: "048" }, basis, null).map((f) => f.kind)).toEqual(["unchanged"]);
+    expect(budgetFlaws({ budget: revision(10, { revenue: "-5" }), project: "048" }, basis, null).map((f) => f.kind)).toEqual([
+      "negative-revenue",
+    ]);
+    expect(budgetFlaws({ budget: revision(10, { revenue: "120000" }), project: "048" }, basis, null)).toEqual([]);
+    expect(budgetFlaws({ budget: original(), project: "048" }, null, null)).toEqual([]);
+  });
+});
