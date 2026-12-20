@@ -1,0 +1,278 @@
+import { changeOrderFigures, type Dec, type ProjectPaymentPlan, parseDecimal, paymentPlanFigures } from "@omnie/finance";
+import { desktopDa } from "@omnie/localization";
+import { describe, expect, it } from "vitest";
+import { type KeptChangeOrder, newChangeOrder } from "./change-order.ts";
+import { demoRecords } from "./demo/records.ts";
+import {
+  balance,
+  contractSum,
+  DEFAULT_SPLIT,
+  defaultMilestones,
+  type KeptPlan,
+  moveMilestone,
+  newMilestone,
+  newPlan,
+  nextMilestone,
+  nextText,
+  PAYMENT_PLAN_KIND,
+  type PlanFlaw,
+  planFlaws,
+  readPaymentPlans,
+  removeMilestones,
+  type SoldCalculation,
+  samePlan,
+  setMilestone,
+  takeChangeOrders,
+  termsDaysOf,
+  tidyPlan,
+  waitingForPlan,
+} from "./payment-plan-record.ts";
+import type { RecordHead } from "./records.ts";
+
+// Invented records only.
+
+const id = (n: number) => `0c1e41aa-0000-4000-8000-${String(n).padStart(12, "0")}`;
+const TODAY = "2026-12-20";
+const name = (phase: string) => `Fase ${phase}`;
+
+function head(
+  kind: string,
+  n: number,
+  project: string | null,
+  state: "draft" | "approved" = "draft",
+  approvedAt = "2026-12-01T10:00:00.000Z",
+): RecordHead {
+  return {
+    kind,
+    id: id(n),
+    project,
+    title: `${kind} ${n}`,
+    version: 1,
+    state,
+    createdAt: approvedAt,
+    createdBy: "u1",
+    updatedAt: approvedAt,
+    updatedBy: "u1",
+    approvedAt: state === "approved" ? approvedAt : null,
+    approvedBy: state === "approved" ? "u1" : null,
+    approvedRole: state === "approved" ? "finance" : null,
+    approvedNote: state === "approved" ? "Solgt" : null,
+  };
+}
+
+const sold = (n: number, project: string, price: string | null, at = "2026-12-01T10:00:00.000Z"): SoldCalculation => ({
+  head: head("calculation", n, project, "approved", at),
+  currency: "DKK",
+  price: price === null ? null : parseDecimal(price),
+  vatPercent: "25",
+  termsDays: 8,
+});
+
+function changeOrder(
+  n: number,
+  project: string,
+  revenue: string,
+  state: "draft" | "approved" = "approved",
+  currency: "DKK" | "EUR" = "DKK",
+): KeptChangeOrder {
+  const order = {
+    ...newChangeOrder(`AS-${n}`),
+    currency,
+    description: "Ekstra rækværk",
+    revenue,
+    lines: [{ number: "1", name: "Montage", cost: "1000" }],
+  };
+  return { head: head("change-order", 100 + n, project, state), order, figures: changeOrderFigures(order) };
+}
+
+const planFor = (s: SoldCalculation): ProjectPaymentPlan => newPlan(s, name);
+const kinds = (flaws: readonly PlanFlaw[]) => flaws.map((f) => f.kind);
+
+describe("a new payment plan", () => {
+  it("starts from the sold calculation: a share at each phase, adding up to its price exactly", () => {
+    const s = sold(1, "048", "1000000.01");
+    const plan = planFor(s);
+    expect(plan.contract).toEqual({ kind: "calculation", id: id(1), version: 1 });
+    expect(plan.vatPercent).toBe("25");
+    expect(plan.termsDays).toBe(8);
+    expect(plan.milestones.map((m) => [m.phase, m.name, m.amount])).toEqual([
+      ["solgt", "Fase solgt", "200000"],
+      ["opstart", "Fase opstart", "300000"],
+      ["udfoerelse", "Fase udfoerelse", "400000"],
+      ["aflevering", "Fase aflevering", "100000.01"],
+    ]);
+    expect(paymentPlanFigures(plan).planned.toFixed()).toBe("1000000.01");
+    expect(DEFAULT_SPLIT.reduce((a, x) => a + Number(x.percent), 0)).toBe(100);
+  });
+
+  it("starts on a sum stated of 0 without a sold calculation, its rows 0", () => {
+    const plan = newPlan(null, name);
+    expect(plan.contract).toEqual({ kind: "stated", amount: "0" });
+    expect(plan.milestones.every((m) => m.amount === "0")).toBe(true);
+    expect(defaultMilestones(null, name)).toHaveLength(4);
+  });
+
+  it("reads days net from the offer's payment terms", () => {
+    expect(termsDaysOf("Netto 8 dage.")).toBe(8);
+    expect(termsDaysOf("30 days net")).toBe(30);
+    expect(termsDaysOf("Løbende måned + 30 dage")).toBe(30);
+    expect(termsDaysOf("Ved aflevering")).toBeNull();
+    expect(termsDaysOf("999 dage")).toBeNull();
+  });
+});
+
+describe("changing a payment plan", () => {
+  it("keeps a row's id as it is renamed, moved and removed, and refuses what changes nothing", () => {
+    const plan = planFor(sold(1, "048", "1000"));
+    const [a, b] = plan.milestones;
+    if (!a || !b) throw new Error("rows");
+    expect(setMilestone(plan, a.id, { name: a.name })).toBe(plan);
+    const moved = moveMilestone(plan, b.id, -1);
+    expect(moved.milestones.map((m) => m.id).slice(0, 2)).toEqual([b.id, a.id]);
+    expect(moveMilestone(plan, a.id, -1)).toBe(plan);
+    expect(removeMilestones(plan, [a.id]).milestones).toHaveLength(3);
+    expect(removeMilestones(plan, ["none"])).toBe(plan);
+  });
+
+  it("is the same plan saved when only its amounts are written differently, and trims as it is saved", () => {
+    const plan = planFor(sold(1, "048", "1000"));
+    const first = plan.milestones[0];
+    if (!first) throw new Error("row");
+    const written = setMilestone(plan, first.id, { amount: "200.00", invoice: "  " });
+    expect(samePlan(plan, written)).toBe(true);
+    expect(tidyPlan(setMilestone(plan, first.id, { name: "  Ved ordre ", invoice: " 1042 " })).milestones[0]).toMatchObject({
+      name: "Ved ordre",
+      invoice: "1042",
+    });
+    expect(samePlan(plan, setMilestone(plan, first.id, { amount: "200.01" }))).toBe(false);
+  });
+
+  it("puts a difference on the last row not invoiced, or on a new one where every row is", () => {
+    const plan = planFor(sold(1, "048", "1000"));
+    const last = plan.milestones.at(-1);
+    if (!last) throw new Error("row");
+    const short = parseDecimal("25.5");
+    expect(balance(plan, null, short, "Resten").milestones.at(-1)?.amount).toBe("125.5");
+    const invoiced = { ...plan, milestones: plan.milestones.map((m) => ({ ...m, invoice: "1001" })) };
+    const rest = balance(invoiced, null, short, "Resten").milestones.at(-1);
+    expect(rest).toMatchObject({ name: "Resten", amount: "25.5", changeOrder: null, invoice: null });
+    expect(balance(plan, null, parseDecimal("0"), "Resten")).toBe(plan);
+  });
+
+  it("takes in a signed change order as a row invoicing what it brings in", () => {
+    const plan = planFor(sold(1, "048", "1000"));
+    const k = changeOrder(1, "048", "12000");
+    const taken = takeChangeOrders(plan, [k], (x) => `Aftaleseddel ${x.order.number}`);
+    expect(taken.milestones.at(-1)).toMatchObject({ name: "Aftaleseddel AS-1", amount: "12000", changeOrder: k.head.id });
+  });
+
+  it("says the next row to invoice: the first without an invoice", () => {
+    const plan = planFor(sold(1, "048", "1000"));
+    const [a, b] = plan.milestones;
+    if (!a || !b) throw new Error("rows");
+    expect(nextMilestone(setMilestone(plan, a.id, { invoice: "1001" }))?.id).toBe(b.id);
+    expect(nextText(desktopDa, "da", newMilestone({ name: "Ved opstart", phase: "opstart" }))).toBe("Ved opstart");
+    expect(nextText(desktopDa, "da", newMilestone({ name: "Rate 2", phase: "opstart" }))).toBe("Rate 2, ved opstart");
+    expect(nextText(desktopDa, "da", newMilestone({ name: "Rate 2", due: "2027-03-01" }))).toBe("Rate 2, 1. marts 2027");
+    expect(nextText(desktopDa, "da", null)).toBe("Alt er faktureret");
+  });
+});
+
+describe("what a payment plan has to look at", () => {
+  const s = sold(1, "048", "1000");
+  const kept = (plan: ProjectPaymentPlan, n: number, project: string): KeptPlan => ({
+    head: head(PAYMENT_PLAN_KIND, n, project),
+    plan,
+    figures: paymentPlanFigures(plan),
+  });
+  const flawsOf = (plan: ProjectPaymentPlan, others: { kept?: KeptPlan[]; orders?: KeptChangeOrder[]; project?: string | null } = {}) =>
+    planFlaws(
+      { plan, project: others.project === undefined ? "048" : others.project },
+      null,
+      others.kept ?? [],
+      [s],
+      others.orders ?? [],
+      TODAY,
+    );
+
+  it("finds nothing in a new plan from the sold calculation", () => {
+    expect(flawsOf(planFor(s))).toEqual([]);
+  });
+
+  it("says a second plan for the project, a plan with no project, and a contract that isn't the project's sale", () => {
+    const plan = planFor(s);
+    expect(kinds(flawsOf(plan, { kept: [kept(plan, 9, "048")] }))).toEqual(["plan-exists"]);
+    expect(kinds(flawsOf(plan, { project: null }))).toEqual(["no-project"]);
+    const other = flawsOf(plan, { project: "041" });
+    expect(kinds(other)).toEqual(["contract-not-sold"]);
+    expect(other[0]).toMatchObject({ kind: "contract-not-sold", sold: null });
+  });
+
+  it("says rows that don't add up to the contract, by how much and which way", () => {
+    const plan = planFor(s);
+    const first = plan.milestones[0];
+    if (!first) throw new Error("row");
+    const over = flawsOf(setMilestone(plan, first.id, { amount: "300" }));
+    expect(over).toHaveLength(1);
+    const f = over[0] as Extract<PlanFlaw, { kind: "off-contract" }>;
+    expect(f.kind).toBe("off-contract");
+    expect((f.difference as Dec).toFixed()).toBe("-100");
+  });
+
+  it("says signed change orders not invoiced yet, those in another currency, and a row's that no longer is signed", () => {
+    const plan = planFor(s);
+    const signed = changeOrder(1, "048", "12000");
+    const euro = changeOrder(2, "048", "500", "approved", "EUR");
+    const pending = changeOrder(3, "048", "800", "draft");
+    const flaws = flawsOf(plan, { orders: [signed, euro, pending, changeOrder(4, "041", "100")] });
+    expect(kinds(flaws)).toEqual(["change-orders-waiting", "change-orders-foreign"]);
+    expect(flaws[0]).toMatchObject({ orders: [signed] });
+
+    const taken = takeChangeOrders(plan, [signed, pending], (x) => x.order.number);
+    const row = taken.milestones.at(-2);
+    if (!row) throw new Error("row");
+    const short = flawsOf(setMilestone(taken, row.id, { amount: "11000" }), { orders: [signed, pending] });
+    expect(kinds(short)).toEqual(["change-order-gone", "change-order-amount"]);
+    expect(short[0]).toMatchObject({ ids: [pending.head.id] });
+  });
+
+  it("says a row unnamed, no rows, a sum stated of 0, and a row whose date has passed without an invoice", () => {
+    const plan = planFor(s);
+    const first = plan.milestones[0];
+    if (!first) throw new Error("row");
+    expect(kinds(flawsOf(setMilestone(plan, first.id, { name: " " })))).toEqual(["unnamed"]);
+    expect(kinds(flawsOf({ ...plan, milestones: [] }))).toEqual(["no-milestones"]);
+    expect(kinds(flawsOf(newPlan(null, name)))).toEqual(["no-sum"]);
+    const late = setMilestone(plan, first.id, { due: "2026-12-19" });
+    expect(kinds(flawsOf(late))).toEqual(["overdue"]);
+    expect(kinds(flawsOf(setMilestone(late, first.id, { invoice: "1001" })))).toEqual([]);
+    expect(kinds(flawsOf(setMilestone(plan, first.id, { due: TODAY })))).toEqual([]);
+  });
+
+  it("knows the contract sum: the sale's price, or the sum stated; not one it can't find", () => {
+    expect(contractSum(planFor(s), [s])?.toFixed()).toBe("1000");
+    expect(contractSum(planFor(s), [])).toBeNull();
+    expect(contractSum({ ...planFor(s), contract: { kind: "stated", amount: "5000" } }, [])?.toFixed()).toBe("5000");
+  });
+});
+
+describe("the plans read from the store", () => {
+  it("reads the demo's sold calculation as waiting for a plan, until one is saved for it", async () => {
+    const records = demoRecords();
+    const first = await readPaymentPlans(records);
+    if (first.state !== "ready") throw new Error(first.state);
+    expect(first.kept).toEqual([]);
+    const waiting = waitingForPlan(first.sold, first.kept);
+    expect(waiting.map((x) => x.head.project)).toEqual(["048"]);
+    const it = waiting[0];
+    if (!it?.price) throw new Error("price");
+    const plan = newPlan(it, name);
+    const made = await records.create(PAYMENT_PLAN_KIND, { title: "Betalingsplan, 048", project: "048", body: tidyPlan(plan), note: null });
+    expect(made.ok).toBe(true);
+    const again = await readPaymentPlans(records);
+    if (again.state !== "ready") throw new Error(again.state);
+    expect(again.kept).toHaveLength(1);
+    expect(waitingForPlan(again.sold, again.kept)).toEqual([]);
+    expect(contractSum(again.kept[0]?.plan ?? plan, again.sold)?.eq(it.price)).toBe(true);
+  });
+});

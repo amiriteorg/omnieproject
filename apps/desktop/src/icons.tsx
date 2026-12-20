@@ -45,6 +45,9 @@ const PATHS = {
     "M6.5 3.5h11a1 1 0 0 1 1 1v15a1 1 0 0 1-1 1h-11a1 1 0 0 1-1-1v-15a1 1 0 0 1 1-1Zm2 3.5h7v3h-7Zm0 6.5h.01m3.5 0h.01m3.5 0h.01M8.5 17h.01m3.5 0h.01m3.5 0h.01",
   // Stacked bars on a base line: a budget, a part for each line of the job.
   budget: "M3.5 20.5h17M5.5 20.5v-6h3v6m2 0V9h3v11.5m2 0V4.5h3v16",
+  // A calendar with instalments on it: a payment plan (module 5).
+  paymentPlan:
+    "M5 5.5h14a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-13a1 1 0 0 1 1-1Zm-1 4.5h16M8.5 3.5v4m7-4v4M7.5 14h3m3 0h3m-9 3.5h3",
   plus: "M12 5v14M5 12h14",
   remove: "M4.5 7h15M9.5 7V4.5h5V7m-8 0 1 13h9l1-13",
   up: "m6 14.5 6-6 6 6",

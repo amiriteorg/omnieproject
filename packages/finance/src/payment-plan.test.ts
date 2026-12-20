@@ -1,12 +1,17 @@
 import { describe, expect, it } from "vitest";
 import type { BasisHead } from "./budget.ts";
 import {
+  addAmounts,
   milestoneTotals,
   type PaymentMilestone,
   type PlanNamed,
   type ProjectPaymentPlan,
   paymentPlanProblem,
+  percentOf,
+  planSums,
   readPaymentPlan,
+  shareOf,
+  splitSum,
   storedPaymentPlanFigures,
 } from "./payment-plan.ts";
 
@@ -175,5 +180,32 @@ describe("a payment plan, checked against the organization's records", () => {
     const id = "0c1e41aa-0000-4000-8000-0000000000a1";
     expect(check(plan(), sold, signed, ["0c1e41aa-0000-4000-8000-0000000000a2"])).toBe("plan-exists");
     expect(paymentPlanProblem(plan(), "048", id, [id], sold, signed)).toBeNull();
+  });
+});
+
+describe("a plan as it is written (module 5b)", () => {
+  it("works out a share of the contract to the øre, half up, and what a row is of it", () => {
+    expect(shareOf("5000000", "20")).toBe("1000000");
+    expect(shareOf("1000.05", "50")).toBe("500.03");
+    expect(shareOf("0", "30")).toBe("0");
+    expect(percentOf("1000000", "5000000")).toBe("20");
+    expect(percentOf("1", "3")).toBe("33.33");
+    expect(percentOf("100", "0")).toBeNull();
+  });
+
+  it("splits a sum so the rows add up to it exactly, the last taking what rounding left", () => {
+    expect(splitSum("100", ["33.33", "33.33", "33.34"])).toEqual(["33.33", "33.33", "33.34"]);
+    expect(splitSum("1000.01", ["20", "30", "40", "10"])).toEqual(["200", "300", "400", "100.01"]);
+    // Percents that don't add up to 100 are each a share, nothing moved.
+    expect(splitSum("1000", ["20", "30"])).toEqual(["200", "300"]);
+    expect(splitSum("1000", [])).toEqual([]);
+  });
+
+  it("adds up the contract's rows apart from each change order's", () => {
+    const sums = planSums(plan());
+    expect(sums.contract.toFixed()).toBe("5000000");
+    expect(sums.changeOrders.get(CO_1)?.toFixed()).toBe("500000");
+    expect(addAmounts("100.10", "-0.104")).toBe("100");
+    expect(addAmounts("1", "-1")).toBe("0");
   });
 });

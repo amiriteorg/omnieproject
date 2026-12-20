@@ -6,6 +6,24 @@ repository on GitHub starts its own numbering.
 
 ## Unreleased
 
+- **Betalingsplaner, the page (module 5, second part):** a place of its own beside Budgetter, in the web version and the
+  demo.
+  - **Each project's plan** with its contract sum, what is planned, invoiced and left to invoice (excluding VAT), and the
+    next instalment. Totals across the plans; plans in another currency are said, not added.
+  - **Sold without a plan:** each project with a sold calculation but no plan is listed, and made into one in a press.
+    The plan starts with a share of the price at four phases (20, 30, 40 and 10 %) that add up to it exactly, and the
+    VAT and days net from the offer. **Ny betalingsplan** makes one on a sum stated, for a project sold outside Omnie.
+  - **The editor:** each instalment has a name, a phase, a date, a share of the contract or an amount, and the
+    invoice's number once it is sent from e-conomic. Rows move up and down. Undo, ⌘S, history, and unsaved changes
+    kept across places, as in the other editors.
+  - **What it finds, each with its fix:** instalments over or short of the contract (the difference goes on the last
+    one not invoiced), a signed change order not invoiced yet (taken in as an instalment of its own), a change
+    order's instalments that don't add up to it, a row invoicing a change order that isn't signed, a second plan for
+    the project (opens the first), a contract that isn't the project's sale (switches to it), an unnamed row, no rows,
+    and an instalment whose date has passed without an invoice.
+  - **The project's page** shows the plan's figures and next instalment, with the way to it or to make one, above the
+    Budgetark's own Faktureringsskema.
+
 - **Betalingsplan, the record (module 5, first part):** nothing on the page yet; the next part puts it there.
   - **A payment plan** is a record of its own, one per project: what the customer is invoiced and when. Each row is a
     milestone with a name, the lifecycle phase it falls due at or a date, and what it invoices excluding VAT; a row

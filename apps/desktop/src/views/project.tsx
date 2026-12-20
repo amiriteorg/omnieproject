@@ -27,6 +27,7 @@ import { PaymentPlanPanel } from "./payment-plan.tsx";
 import type { Phasing } from "./phase.tsx";
 import { PhasePanel } from "./phase-panel.tsx";
 import { ProjectBudgetPanel, type ToBudgets } from "./project-budget.tsx";
+import { ProjectPaymentPlanPanel, type ToPaymentPlans } from "./project-payment-plan.tsx";
 import { OpenSheets } from "./sheet-viewer.tsx";
 import { FIX_HEADING, FixPanel } from "./to-fix.tsx";
 import { ToSign } from "./to-sign.tsx";
@@ -109,6 +110,7 @@ export function ProjectView({
   committing,
   closing,
   budgets = null,
+  toPaymentPlans = null,
 }: {
   t: DesktopUi;
   lang: Lang;
@@ -136,6 +138,8 @@ export function ProjectView({
     readonly role: string | null;
     readonly toBudgets: ToBudgets;
   } | null;
+  /** The way to Betalingsplaner, for the project's payment plan kept in Omnie (module 5); where `budgets` is. */
+  toPaymentPlans?: ToPaymentPlans | null;
 }) {
   const fixes = fixesOf(t, lang, row);
   const db = contribution(row.plan);
@@ -366,6 +370,18 @@ export function ProjectView({
 
           {/* The workbook's payment plan and hours (views/payment-plan.tsx, views/hours.tsx): the sheet's invoicing is set
             beside e-conomic's, the last read of its invoices or else its project card. */}
+          {/* The payment plan kept in Omnie (module 5) first, where there is a store of records: the sheet's beside it. */}
+          {budgets && toPaymentPlans ? (
+            <ProjectPaymentPlanPanel
+              t={t}
+              lang={lang}
+              project={row.number}
+              orgId={budgets.orgId}
+              waiting={budgets.waiting}
+              role={budgets.role}
+              toPaymentPlans={toPaymentPlans}
+            />
+          ) : null}
           <PaymentPlanPanel t={t} lang={lang} row={row} economic={invoicedInEconomic} />
           <HoursPanel t={t} lang={lang} row={row} />
           {/* The offer the project was sold on, and its calculation (views/offer.tsx). */}

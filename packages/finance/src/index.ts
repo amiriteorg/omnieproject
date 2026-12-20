@@ -146,6 +146,7 @@ export {
   zero,
 } from "./money.ts";
 export {
+  addAmounts,
   milestoneTotals,
   PAYMENT_PLAN_ENGINE,
   PAYMENT_PLAN_FORMAT,
@@ -156,12 +157,17 @@ export {
   type PaymentPlanFigures,
   type PaymentPlanProblem,
   type PlanNamed,
+  type PlanSums,
   type ProjectPaymentPlan,
   paymentPlanFigures,
   paymentPlanProblem,
+  percentOf,
+  planSums,
   type ReadPaymentPlan,
   readPaymentPlan,
   type StoredPaymentPlanFigures,
+  shareOf,
+  splitSum,
   storedPaymentPlanFigures,
 } from "./payment-plan.ts";
 export { type PortfolioMargin, type ProjectMargin, portfolioMargin } from "./portfolio.ts";
