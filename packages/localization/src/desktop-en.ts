@@ -312,13 +312,11 @@ const EN = {
     bookedSays: "The bookings say {amount}: see Figures from e-conomic",
     invoicesSay: "The invoices say {amount}: see Figures from e-conomic",
     howForecast: "How the forecast is made",
-    paceUnder:
-      "Invoiced {invoiced} of the contract, spent {progress} of the expected cost: the work done is worth about {amount} more than invoiced.",
-    paceAhead:
-      "Invoiced {invoiced} of the contract, spent {progress} of the expected cost: about {amount} more is invoiced than the work done is worth.",
-    paceEven: "Invoiced {invoiced} of the contract, spent {progress} of the expected cost: invoicing keeps pace with the work.",
+    paceUnder: "By cost: about {amount} not invoiced (spent {progress}, invoiced {invoiced}).",
+    paceAhead: "By cost: about {amount} invoiced ahead (spent {progress}, invoiced {invoiced}).",
+    paceEven: "By cost: invoicing keeps pace with the work (spent {progress}, invoiced {invoiced}).",
     paceHow:
-      "An estimate: progress is the cost to date as a share of the expected cost, and the contract is the approved revenue. It doesn't say what may be invoiced: that is the agreement's (a payment plan, materials bought early).",
+      "An estimate: spent is the cost to date as a share of the expected cost, invoiced the share of the contract, the approved revenue. Progress goes by the percent done set in the progress record, and can give another figure. It doesn't say what may be invoiced: that is the agreement's (a payment plan, materials bought early).",
     verdictWorse: "Contribution ends {amount} below the original budget",
     verdictBetter: "Contribution ends {amount} above the original budget",
     verdictSame: "Contribution ends as in the original budget",

@@ -573,17 +573,22 @@ const verdictOf = async (data, lang = "da") => {
   };
   const under = await line("Strandvejen 12");
   check(
-    "invoiced behind the work: what the work is worth past what is invoiced, as an estimate, and not what may be invoiced",
-    under.said ===
-      "Faktureret 65 % af kontrakten, brugt 97 % af den forventede omkostning: arbejdet svarer til ca. 587.794 kr. mere end faktureret." &&
+    "invoiced behind the work: by cost, named so, what the work is worth past what is invoiced, as an estimate, and not what may be invoiced",
+    under.said === "Efter omkostning: ca. 587.794 kr. ikke faktureret (brugt 97 %, faktureret 65 %)." &&
       (under.how ?? "").startsWith("Et skøn:") &&
       (under.how ?? "").includes("Det siger ikke, hvad der må faktureres"),
     JSON.stringify(under),
   );
+  // Stade gives its own not-invoiced amount, by the percent done set in it (audit C12): the how says the two differ.
+  check(
+    "the how says Stade goes by the percent done set in it, and can give another figure",
+    (under.how ?? "").includes("Stade regner med den procent udført, der er sat i stadet, og kan give et andet tal."),
+    under.how,
+  );
   const ahead = await line("Frederiksberg Allé 3, bagbygning");
   check(
     "invoiced ahead of the work: said so",
-    (ahead.said ?? "").endsWith("der er faktureret ca. 323.695 kr. mere, end arbejdet svarer til."),
+    (ahead.said ?? "").startsWith("Efter omkostning: ca. 323.695 kr. faktureret forud ("),
     ahead.said,
   );
   check("nothing said where what is invoiced isn't known", (await line("Vesterbrogade 21")).said === null);
@@ -598,15 +603,14 @@ const verdictOf = async (data, lang = "da") => {
   };
   // Strandvejen 12's work so far is worth about 1.783.794 of its 1.840.000 contract.
   const even = await withInvoiced("1783794");
-  check("within 1 % of the contract: invoicing keeps pace", (even ?? "").endsWith(": faktureringen følger arbejdet."), even);
+  check(
+    "within 1 % of the contract: invoicing keeps pace",
+    (even ?? "").startsWith("Efter omkostning: faktureringen følger arbejdet ("),
+    even,
+  );
   check("invoiced past the contract (changes not yet signed may be billed): nothing said", (await withInvoiced("2000000")) === null);
   const english = await line("Strandvejen 12", "en");
-  check(
-    "in English",
-    english.said ===
-      "Invoiced 65% of the contract, spent 97% of the expected cost: the work done is worth about DKK 587,794 more than invoiced.",
-    english.said,
-  );
+  check("in English", english.said === "By cost: about DKK 587,794 not invoiced (spent 97%, invoiced 65%).", english.said);
 }
 
 check("no page errors", errors.length === 0, errors.join(" | "));

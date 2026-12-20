@@ -6,6 +6,9 @@ repository on GitHub starts its own numbering.
 
 ## Unreleased
 
+- **Not invoiced, by what.** Under "Hvor ender vi?" the estimate of work not yet invoiced names its basis first:
+  "Efter omkostning: ca. 111.401 kr. ikke faktureret (brugt 96 %, faktureret 90 %)". Stade, on the same page, goes by
+  the percent done set in it and can give another amount; how the estimate is worked out now says so.
 - **Figures, not sentences.** Projekter's four figures say their notes as icons and counts ("8 af 8 projekter ⚠ 1",
   "✎ 2 31.300,00 kr. ikke medregnet", "▲ 2 over budget · 101.211,06 kr."), each sentence kept as the tooltip and for
   a screen reader. On Underentreprenører each invoice to decide is drawn against the work ("Stade 74 % · Hele

@@ -309,13 +309,11 @@ export const desktopDa: DesktopUi = {
     bookedSays: "Bogføringen siger {amount}: se Tal fra e-conomic",
     invoicesSay: "Fakturaerne siger {amount}: se Tal fra e-conomic",
     howForecast: "Sådan laves prognosen",
-    paceUnder:
-      "Faktureret {invoiced} af kontrakten, brugt {progress} af den forventede omkostning: arbejdet svarer til ca. {amount} mere end faktureret.",
-    paceAhead:
-      "Faktureret {invoiced} af kontrakten, brugt {progress} af den forventede omkostning: der er faktureret ca. {amount} mere, end arbejdet svarer til.",
-    paceEven: "Faktureret {invoiced} af kontrakten, brugt {progress} af den forventede omkostning: faktureringen følger arbejdet.",
+    paceUnder: "Efter omkostning: ca. {amount} ikke faktureret (brugt {progress}, faktureret {invoiced}).",
+    paceAhead: "Efter omkostning: ca. {amount} faktureret forud (brugt {progress}, faktureret {invoiced}).",
+    paceEven: "Efter omkostning: faktureringen følger arbejdet (brugt {progress}, faktureret {invoiced}).",
     paceHow:
-      "Et skøn: fremdriften er omkostningen til dato som andel af den forventede omkostning, og kontrakten er den godkendte indtægt. Det siger ikke, hvad der må faktureres: det afgør aftalen (en betalingsplan, materialer købt tidligt).",
+      "Et skøn: brugt er omkostningen til dato som andel af den forventede omkostning, faktureret er andelen af kontrakten, den godkendte indtægt. Stade regner med den procent udført, der er sat i stadet, og kan give et andet tal. Det siger ikke, hvad der må faktureres: det afgør aftalen (en betalingsplan, materialer købt tidligt).",
     verdictWorse: "DB ender {amount} under det oprindelige budget",
     verdictBetter: "DB ender {amount} over det oprindelige budget",
     verdictSame: "DB ender som i det oprindelige budget",
