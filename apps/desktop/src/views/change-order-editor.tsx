@@ -1,0 +1,873 @@
+import { CHANGE_ORDER_LIMITS, type ChangeOrderState, changeOrderFigures, type Dec } from "@omnie/finance";
+import { type DesktopUi, fill, formatDateTime, formatPercent, type Lang } from "@omnie/localization";
+import { type FormEvent, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { FIELD, FIELD_LABEL, LINK, PageHead, SELECT } from "../components/page.tsx";
+import { KpiStrip, Panel, PanelHead, QuietButton, Reading } from "../components/panel.tsx";
+import { Button } from "../components/ui/button.tsx";
+import { Icon } from "../icons.tsx";
+import { budgetChains, readBudgets, stageName } from "../lib/budget.ts";
+import { budgetNumber, plain } from "../lib/calculation.ts";
+import {
+  addLine,
+  CHANGE_ORDER_KIND,
+  CHANGE_ORDER_STATES,
+  type ChangeOrderFlaw,
+  type ChangeOrderWorking,
+  changeOrderFlaws,
+  changeOrderOf,
+  type KeptChangeOrder,
+  nextNumber,
+  removeLine,
+  sameChangeOrder,
+  setDescription,
+  setLine,
+  setNumber,
+  setRevenue,
+  setState,
+  statusOf,
+  tidyChangeOrder,
+} from "../lib/change-order.ts";
+import { MAC } from "../lib/platform.ts";
+import { mayApprove, mayWrite, type Names, type RecordHead, type Records, type RecordsFailure, type VersionInfo } from "../lib/records.ts";
+import { cn } from "../lib/utils.ts";
+import { Look, projectLabel } from "./budget-editor.tsx";
+import { Approve, type ApproveWords, amount, FailureBanner, failureText, History, Key, money, RowButton } from "./calculation-editor.tsx";
+import { NARROW, NumberField, TextArea, TextField } from "./calculation-fields.tsx";
+
+// One change order (module 4): its number, where it stands, what the customer pays for it and what it costs on each of the
+// project's budget lines, with DB and DG worked out by @omnie/finance as the portal does on saving. Signing it is
+// approving it, with how the customer signed as the note; once signed it is sold and frozen. Each change is a step that
+// Undo takes back. What is to be looked at is said in place, each with its way to the fix: a number the project has is
+// given the next free one in a press. Saved and signed as a calculation is approved (ADR-0010), whose parts it shares.
+
+/** What the editor opens: a kept change order, or a new one not saved yet, `key` telling new ones apart. */
+export type OpenedChangeOrder =
+  | { readonly kind: "stored"; readonly id: string }
+  | { readonly kind: "new"; readonly key: string; readonly working: ChangeOrderWorking };
+
+/** Changes not saved yet, kept when the person goes back to the list or to another place: in this page's memory only,
+ * one per change order, put back when it is opened again. Closing the page asks first. */
+export interface UnsavedChangeOrder {
+  readonly opened: OpenedChangeOrder;
+  readonly from: { readonly id: string; readonly version: number } | null;
+  readonly working: ChangeOrderWorking;
+}
+const drafts = new Map<string, UnsavedChangeOrder>();
+export const changeOrderDraftKey = (opened: OpenedChangeOrder): string => (opened.kind === "stored" ? opened.id : `new:${opened.key}`);
+export const keptChangeOrderDrafts = (): ReadonlyMap<string, UnsavedChangeOrder> => drafts;
+let editing = false;
+const ask = (e: BeforeUnloadEvent) => e.preventDefault();
+function guard(): void {
+  if (editing || drafts.size > 0) window.addEventListener("beforeunload", ask);
+  else window.removeEventListener("beforeunload", ask);
+}
+function keepDraft(key: string, draft: UnsavedChangeOrder | null): void {
+  if (draft) drafts.set(key, draft);
+  else drafts.delete(key);
+  guard();
+}
+
+const percent = (lang: Lang, d: Dec): string => formatPercent(lang, d.toDecimalPlaces(4).toFixed(), 1);
+
+const CELL = "px-2 py-1.5 align-top";
+const HEAD = "px-2 pt-2 pb-1.5 text-left align-bottom font-medium text-[12.5px] text-ink-3";
+
+type Loaded = { readonly state: "loading" } | { readonly state: "failed"; readonly failure: RecordsFailure } | { readonly state: "ready" };
+/** The project's budget in force, its lines offered as a change order's: none where it has no approved budget. */
+type InForce = { readonly stage: string; readonly lines: readonly { readonly number: string; readonly name: string }[] } | null;
+
+export function ChangeOrderEditor({
+  t,
+  lang,
+  records,
+  role,
+  projects,
+  opened,
+  kept,
+  close,
+  changed,
+}: {
+  t: DesktopUi;
+  lang: Lang;
+  records: Records;
+  role: string | null;
+  projects: readonly { readonly number: string; readonly name: string }[];
+  opened: OpenedChangeOrder;
+  /** The organization's change orders as the list last read them: the project's numbers. */
+  kept: readonly KeptChangeOrder[];
+  close: () => void;
+  /** Something was saved or signed: the list is read again. */
+  changed: () => void;
+}) {
+  const r = t.changeOrderRecords;
+  const e = r.editor;
+  const c = t.calculation;
+  const [resumed] = useState(() => drafts.get(changeOrderDraftKey(opened)) ?? null);
+  const [loaded, setLoaded] = useState<Loaded>(opened.kind === "new" ? { state: "ready" } : { state: "loading" });
+  const [head, setHead] = useState<RecordHead | null>(null);
+  const [names, setNames] = useState<Names>({});
+  const [saved, setSaved] = useState<ChangeOrderWorking | null>(null);
+  const [working, setWorking] = useState<ChangeOrderWorking | null>(resumed?.working ?? (opened.kind === "new" ? opened.working : null));
+  const [undo, setUndo] = useState<{ readonly steps: readonly ChangeOrderWorking[]; readonly key: string | null }>({
+    steps: [],
+    key: null,
+  });
+  const [busy, setBusy] = useState(false);
+  const [failure, setFailure] = useState<RecordsFailure | null>(null);
+  const [message, setMessage] = useState<{ readonly text: string; readonly undo?: boolean; readonly alert?: boolean } | null>(
+    resumed ? { text: c.resumed } : null,
+  );
+  const [note, setNote] = useState("");
+  const [viewing, setViewing] = useState<number | null>(null);
+  const [versions, setVersions] = useState<readonly VersionInfo[] | null>(null);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [inForce, setInForce] = useState<InForce>(null);
+  const root = useRef<HTMLDivElement>(null);
+  const projectId = useId();
+  const numberId = useId();
+  const stateId = useId();
+  const numberNoteId = useId();
+
+  const id = head?.id ?? (opened.kind === "stored" ? opened.id : null);
+  const load = useCallback(
+    async (recordId: string, version?: number, keep?: ChangeOrderWorking) => {
+      setLoaded({ state: "loading" });
+      const got = await records.get(CHANGE_ORDER_KIND, recordId, version);
+      if (!got.ok) {
+        setLoaded({ state: "failed", failure: got.failure });
+        return;
+      }
+      const read = changeOrderOf(got.value.body);
+      if (!read) {
+        setLoaded({ state: "failed", failure: { code: "unexpected" } });
+        return;
+      }
+      const at: ChangeOrderWorking = { order: read.order, project: got.value.head.project };
+      setHead(got.value.head);
+      setNames((n) => ({ ...n, ...got.value.names }));
+      setViewing(version !== undefined && version !== got.value.head.version ? version : null);
+      if (version === undefined || version === got.value.head.version) setSaved(at);
+      setWorking(keep ?? at);
+      setUndo({ steps: [], key: null });
+      setLoaded({ state: "ready" });
+      return got.value;
+    },
+    [records],
+  );
+  // biome-ignore lint/correctness/useExhaustiveDependencies: read once, when opened.
+  useEffect(() => {
+    if (opened.kind !== "stored") return;
+    void load(opened.id, undefined, resumed?.working).then((got) => {
+      if (got && resumed?.from && got.head.version !== resumed.from.version) {
+        setFailure({ code: got.head.state === "approved" ? "approved" : "conflict", head: got.head, names: got.names });
+      }
+    });
+  }, []);
+
+  const dirty = working !== null && (saved === null || !sameChangeOrder(working.order, saved.order) || working.project !== saved.project);
+  const signed = head?.state === "approved";
+  const writes = mayWrite(role, CHANGE_ORDER_KIND);
+  const editable = writes && !signed && viewing === null && loaded.state === "ready";
+
+  const keep = useRef<{ readonly key: string; readonly draft: UnsavedChangeOrder | null }>({
+    key: changeOrderDraftKey(opened),
+    draft: null,
+  });
+  const stored: OpenedChangeOrder = head ? { kind: "stored", id: head.id } : opened;
+  keep.current = {
+    key: changeOrderDraftKey(stored),
+    draft:
+      dirty && working && viewing === null ? { opened: stored, from: head ? { id: head.id, version: head.version } : null, working } : null,
+  };
+  // biome-ignore lint/correctness/useExhaustiveDependencies: kept as it is when the editor goes.
+  useEffect(() => {
+    drafts.delete(changeOrderDraftKey(opened));
+    return () => keepDraft(keep.current.key, keep.current.draft);
+  }, []);
+  useEffect(() => {
+    editing = dirty;
+    guard();
+    return () => {
+      editing = false;
+      guard();
+    };
+  }, [dirty]);
+
+  const project = working?.project ?? null;
+  // The project's budget in force, read when the project is known: its lines are offered, and a line it doesn't have is
+  // said. Where it can't be read, nothing is offered or said.
+  useEffect(() => {
+    if (project === null) {
+      setInForce(null);
+      return;
+    }
+    let alive = true;
+    void readBudgets(records, project).then((got) => {
+      if (!alive) return;
+      const current = got.state === "ready" ? (budgetChains(got.kept).get(project)?.current ?? null) : null;
+      setInForce(current ? { stage: stageName(t, current.step), lines: current.budget.lines } : null);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [records, project, t]);
+
+  /** The project's other change orders, its own left out. */
+  const others = useMemo(() => kept.filter((k) => k.head.project === project && k.head.id !== id), [kept, project, id]);
+  const figures = useMemo(() => (working ? changeOrderFigures(working.order) : null), [working]);
+
+  const step = (next: (w: ChangeOrderWorking) => ChangeOrderWorking, key: string | null = null) => {
+    if (!working || !editable) return;
+    const after = next(working);
+    if (after === working) return;
+    setUndo((u) => (key !== null && u.key === key ? u : { steps: [...u.steps.slice(-99), working], key }));
+    setWorking(after);
+    setMessage(null);
+  };
+  const change = (fn: (x: ChangeOrderWorking["order"]) => ChangeOrderWorking["order"], key: string | null = null) =>
+    step((w) => {
+      const order = fn(w.order);
+      return order === w.order ? w : { ...w, order };
+    }, key);
+  const back = () => {
+    const last = undo.steps.at(-1);
+    if (!last) return;
+    setWorking(last);
+    setUndo((u) => ({ steps: u.steps.slice(0, -1), key: null }));
+    setMessage(null);
+  };
+  const discard = () => {
+    if (!saved) {
+      keep.current = { key: keep.current.key, draft: null };
+      close();
+      return;
+    }
+    step(() => saved);
+    setMessage({ text: c.discarded, undo: true });
+  };
+  /** A project chosen for a new change order: its number, where none is typed yet, the project's next. */
+  const chooseProject = (next: string | null) =>
+    step((w) => {
+      if (next === w.project) return w;
+      const numbers = kept.filter((k) => k.head.project === next && k.head.id !== id).map((k) => k.order.number);
+      const order = next !== null && w.order.number.trim() === "" ? setNumber(w.order, nextNumber(numbers)) : w.order;
+      return { project: next, order };
+    });
+
+  /** Puts the person in the field a fix is about, where it can be changed. */
+  const goTo = (fix: string) => {
+    const at = root.current?.querySelector<HTMLElement>(`[data-fix="${fix}"]`);
+    const field = at?.matches("input, select, textarea") ? at : at?.querySelector<HTMLElement>("input, select, textarea");
+    (field ?? at)?.scrollIntoView({ block: "center" });
+    if (field && !(field as HTMLInputElement).disabled) field.focus();
+  };
+
+  const number = working?.order.number.trim() ?? "";
+  const heading =
+    project === null || number === ""
+      ? e.headingNew
+      : fill(e.heading, { project: projectLabel(projects, project), number: working?.order.number.trim() ?? "" });
+
+  const save = async (on?: number) => {
+    if (!working || busy) return;
+    if (working.project === null) {
+      setMessage({ text: e.flaw["no-project"], alert: true });
+      goTo("project");
+      return;
+    }
+    const body = tidyChangeOrder(working.order);
+    const title = plain(fill(e.recordTitle, { number: body.number, project: projectLabel(projects, working.project) }), 200);
+    const draft = { title, project: working.project, body, note: note.trim() || null };
+    setBusy(true);
+    setFailure(null);
+    const done = head
+      ? await records.save(CHANGE_ORDER_KIND, head.id, on ?? head.version, draft)
+      : await records.create(CHANGE_ORDER_KIND, draft);
+    setBusy(false);
+    if (!done.ok) {
+      setFailure(done.failure);
+      return;
+    }
+    const now: ChangeOrderWorking = { order: body, project: working.project };
+    setHead(done.value.record);
+    setNames((n) => ({ ...n, ...done.value.names }));
+    setSaved(now);
+    setWorking(now);
+    setNote("");
+    setVersions(null);
+    setMessage({ text: done.value.record.version === 1 ? c.created : fill(c.saved, { version: done.value.record.version }) });
+    changed();
+  };
+  const saveRef = useRef(save);
+  saveRef.current = save;
+  useEffect(() => {
+    const key = (ev: KeyboardEvent) => {
+      const modifier = MAC ? ev.metaKey && !ev.ctrlKey : ev.ctrlKey && !ev.metaKey;
+      if (!modifier || ev.altKey || ev.shiftKey || ev.key.toLowerCase() !== "s") return;
+      ev.preventDefault();
+      if (editable && dirty) void saveRef.current();
+    };
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  }, [editable, dirty]);
+
+  const takeTheirs = () => {
+    if (!id) return;
+    setFailure(null);
+    setMessage(null);
+    void load(id);
+  };
+  const showVersion = (version: number | null) => {
+    if (!id) return;
+    setFailure(null);
+    setMessage(null);
+    void load(id, version ?? undefined);
+  };
+  const toggleHistory = async () => {
+    const show = !historyOpen;
+    setHistoryOpen(show);
+    if (!show || !id || versions) return;
+    const got = await records.history(CHANGE_ORDER_KIND, id);
+    if (got.ok) setVersions(got.value);
+    else setFailure(got.failure);
+  };
+
+  // ── Drawing ───────────────────────────────────────────────────────────────────────────────────────────────────────
+
+  const nameOf = (person: string | null) => (person ? (names[person] ?? c.someone) : c.someone);
+  const roleName = (x: string | null) => (x ? (t.portal.roles[x as keyof DesktopUi["portal"]["roles"]] ?? x) : "");
+  const leave = (
+    <button type="button" className={LINK} onClick={close}>
+      {e.back}
+    </button>
+  );
+  if (loaded.state === "loading" && !working) {
+    return (
+      <div>
+        <p className="m-0 mb-3">{leave}</p>
+        <Reading>{r.reading}</Reading>
+      </div>
+    );
+  }
+  if (loaded.state === "failed" || !working || !figures) {
+    return (
+      <div>
+        <p className="m-0 mb-3">{leave}</p>
+        <p className="banner critical" role="alert">
+          {failureText(t, loaded.state === "failed" ? loaded.failure : { code: "unexpected" }, CHANGE_ORDER_KIND)}
+        </p>
+      </div>
+    );
+  }
+
+  const order = working.order;
+  const status = head && signed ? statusOf({ head, order }) : order.state;
+  const mayStillSign = head !== null && !signed && viewing === null && mayApprove(role, CHANGE_ORDER_KIND);
+  const flaws = !signed && viewing === null ? changeOrderFlaws(working, id, others, inForce?.lines.map((l) => l.number) ?? null) : [];
+  // Rejected or withdrawn is a choice, not a fault: it is said only to whoever might sign it.
+  const shownFlaws = flaws.filter((f) => f.kind !== "closed" || mayStillSign);
+  // The project is chosen only for one not saved yet.
+  const projectFree = editable && head === null;
+  const projectOptions = [...projects];
+  if (project !== null && !projects.some((p) => p.number === project)) projectOptions.push({ number: project, name: "" });
+  const signWords: ApproveWords = {
+    approve: e.sign,
+    approveTitle: e.signTitle,
+    approveBody: e.signBody,
+    approveNote: e.signNote,
+    approveNeedsNote: e.signNeedsNote,
+    approving: e.signing,
+    cancel: c.cancel,
+    newTitle: e.headingNew,
+  };
+  const said = (f: ChangeOrderFlaw) => {
+    switch (f.kind) {
+      case "no-project":
+        return {
+          stop: true,
+          text: e.flaw["no-project"],
+          fix: projectFree ? { label: e.fix["no-project"], run: () => goTo("project") } : null,
+        };
+      case "no-number": {
+        const next = project === null ? "" : nextNumber(others.map((k) => k.order.number));
+        return {
+          stop: true,
+          text: e.flaw["no-number"],
+          fix: editable && next !== "" ? { label: fill(e.fix["no-number"], { next }), run: () => change((x) => setNumber(x, next)) } : null,
+        };
+      }
+      case "number-taken":
+        return {
+          stop: true,
+          text: fill(e.flaw["number-taken"], { number: order.number.trim() }),
+          fix:
+            editable && f.next !== ""
+              ? {
+                  label: fill(e.fix["number-taken"], { next: f.next }),
+                  run: () => {
+                    change((x) => setNumber(x, f.next));
+                    setMessage({ text: fill(e.numbered, { number: f.next }), undo: true });
+                  },
+                }
+              : null,
+        };
+      case "closed":
+        return {
+          stop: false,
+          text: e.flaw.closed,
+          fix: editable ? { label: e.fix.closed, run: () => change((x) => setState(x, "submitted")) } : null,
+        };
+      case "unnamed":
+        return {
+          stop: false,
+          text: fill(e.flaw.unnamed, { number: f.number }),
+          fix: editable ? { label: e.fix.unnamed, run: () => goTo(`line-${f.number}`) } : null,
+        };
+      case "no-cost":
+        return { stop: false, text: e.flaw["no-cost"], fix: editable ? { label: e.fix["no-cost"], run: () => goTo("add-line") } : null };
+      case "loss":
+        return { stop: false, text: fill(e.flaw.loss, { amount: amount(lang, figures.margin.negated()) }), fix: null };
+      case "not-in-budget":
+        return { stop: false, text: fill(e.flaw["not-in-budget"], { number: f.number, stage: inForce?.stage ?? "" }), fix: null };
+    }
+  };
+
+  return (
+    <div ref={root} className="change-order-editor grid gap-4 pb-24">
+      <p className="m-0 -mb-2">{leave}</p>
+      <PageHead
+        className="mb-0"
+        title={heading}
+        beside={
+          <span
+            className={cn(
+              "change-order-state inline-flex items-center gap-1.5 font-medium text-[13px]",
+              signed ? "text-good" : "text-ink-2",
+            )}
+          >
+            {signed ? <Icon name="check" size={15} /> : null}
+            {dirty && !signed ? c.unsaved : r.status[status]}
+          </span>
+        }
+        summary={
+          head
+            ? fill(c.version, {
+                version: viewing ?? head.version,
+                when: formatDateTime(lang, head.updatedAt),
+                name: nameOf(head.updatedBy),
+              })
+            : c.notSavedYet
+        }
+        actions={
+          <>
+            {editable ? (
+              <QuietButton onClick={back} disabled={undo.steps.length === 0}>
+                <Icon name="undo" />
+                {c.undo}
+              </QuietButton>
+            ) : null}
+            {id ? (
+              <QuietButton aria-pressed={historyOpen} onClick={() => void toggleHistory()}>
+                {c.history}
+              </QuietButton>
+            ) : null}
+            {head && mayStillSign ? (
+              <Approve
+                t={t}
+                records={records}
+                kind={CHANGE_ORDER_KIND}
+                head={head}
+                dirty={dirty}
+                title={heading}
+                words={signWords}
+                done={(h, n) => {
+                  setHead(h);
+                  setNames((all) => ({ ...all, ...n }));
+                  setVersions(null);
+                  setMessage(null);
+                  changed();
+                }}
+                unsavedFirst={() => setMessage({ text: e.signUnsaved })}
+              />
+            ) : null}
+          </>
+        }
+      />
+
+      {failure ? (
+        <FailureBanner
+          t={t}
+          lang={lang}
+          kind={CHANGE_ORDER_KIND}
+          failure={failure}
+          nameOf={nameOf}
+          takeTheirs={takeTheirs}
+          saveOnTop={(v) => void save(v)}
+          busy={busy}
+        />
+      ) : null}
+      {message ? (
+        <p className={cn("banner m-0 change-order-message", message.alert ? "critical" : "note")} role={message.alert ? "alert" : "status"}>
+          {message.text}
+          {message.undo && undo.steps.length > 0 ? (
+            <>
+              {" "}
+              <button type="button" className={LINK} onClick={back}>
+                {c.undo}
+              </button>
+            </>
+          ) : null}
+        </p>
+      ) : null}
+      {viewing !== null ? (
+        <p className="banner note m-0" role="status">
+          {fill(c.showing, { version: viewing })}{" "}
+          <button type="button" className={LINK} onClick={() => showVersion(null)}>
+            {c.showNewest}
+          </button>
+        </p>
+      ) : signed && head ? (
+        <p className="banner note m-0 change-order-signed" role="note">
+          {fill(e.signed, {
+            when: formatDateTime(lang, head.approvedAt ?? head.updatedAt),
+            name: nameOf(head.approvedBy),
+            role: roleName(head.approvedRole),
+            note: head.approvedNote ?? "",
+          })}{" "}
+          {e.signedReadOnly}
+        </p>
+      ) : !writes ? (
+        <p className="banner note m-0" role="note">
+          {e.readOnly}
+        </p>
+      ) : null}
+
+      {historyOpen && id ? (
+        <History t={t} lang={lang} versions={versions} current={viewing ?? head?.version ?? null} show={showVersion} />
+      ) : null}
+
+      <Panel className="grid gap-4 p-5 @min-[760px]/work:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)]">
+        <div className="grid content-start gap-1.5">
+          <label className={FIELD_LABEL} htmlFor={projectId}>
+            {e.project}
+          </label>
+          {projectFree ? (
+            <select
+              id={projectId}
+              data-fix="project"
+              className={SELECT}
+              value={project ?? ""}
+              onChange={(ev) => chooseProject(ev.target.value === "" ? null : ev.target.value)}
+            >
+              <option value="">{e.chooseProject}</option>
+              {projectOptions.map((p) => (
+                <option key={p.number} value={p.number}>
+                  {p.name ? `${p.number} ${p.name}` : p.number}
+                </option>
+              ))}
+            </select>
+          ) : (
+            <input
+              id={projectId}
+              data-fix="project"
+              type="text"
+              className={FIELD}
+              disabled
+              value={project === null ? "" : projectLabel(projects, project)}
+            />
+          )}
+        </div>
+        <div className="grid content-start gap-1.5">
+          <label className={FIELD_LABEL} htmlFor={numberId}>
+            {e.number}
+          </label>
+          <input
+            id={numberId}
+            data-fix="number"
+            type="text"
+            autoComplete="off"
+            className={FIELD}
+            maxLength={CHANGE_ORDER_LIMITS.number}
+            disabled={!editable}
+            aria-describedby={numberNoteId}
+            aria-invalid={flaws.some((f) => f.kind === "number-taken" || f.kind === "no-number") ? true : undefined}
+            value={order.number}
+            onChange={(ev) => change((x) => setNumber(x, ev.target.value), "number")}
+          />
+          <span id={numberNoteId} className="text-[12.5px] text-ink-3">
+            {e.numberNote}
+          </span>
+        </div>
+        <div className="grid content-start gap-1.5">
+          <label className={FIELD_LABEL} htmlFor={stateId}>
+            {e.state}
+          </label>
+          {signed ? (
+            <input id={stateId} type="text" className={FIELD} disabled value={r.status.signed} />
+          ) : (
+            <select
+              id={stateId}
+              data-fix="state"
+              className={SELECT}
+              disabled={!editable}
+              value={order.state}
+              onChange={(ev) => change((x) => setState(x, ev.target.value as ChangeOrderState))}
+            >
+              {CHANGE_ORDER_STATES.map((s) => (
+                <option key={s} value={s}>
+                  {r.status[s]}
+                </option>
+              ))}
+            </select>
+          )}
+        </div>
+        <div className="grid content-start gap-1.5 @min-[760px]/work:col-span-2" data-fix="description">
+          <span className={FIELD_LABEL} aria-hidden="true">
+            {e.description}
+          </span>
+          <TextArea
+            value={order.description}
+            label={e.description}
+            max={CHANGE_ORDER_LIMITS.description}
+            disabled={!editable}
+            rows={3}
+            placeholder={e.descriptionHint}
+            onValue={(v) => change((x) => setDescription(x, v), "description")}
+          />
+        </div>
+        <div className="grid content-start gap-1.5" data-fix="revenue">
+          <span className={FIELD_LABEL} aria-hidden="true">
+            {e.revenue}
+          </span>
+          <NumberField
+            t={t}
+            lang={lang}
+            field="budgetCost"
+            value={order.revenue}
+            label={e.revenue}
+            disabled={!editable}
+            onValue={(v) => change((x) => setRevenue(x, v), "revenue")}
+          />
+          <span className="text-[12.5px] text-ink-3">{e.revenueNote}</span>
+        </div>
+      </Panel>
+
+      <KpiStrip label={e.lines} className="mb-0">
+        <Key label={e.revenue} value={money(lang, figures.cost.plus(figures.margin))} note={null} />
+        <Key label={e.cost} value={money(lang, figures.cost)} note={null} />
+        <Key label={e.margin} value={money(lang, figures.margin)} note={null} />
+        <Key
+          label={e.ratio}
+          value={figures.ratio.known ? percent(lang, figures.ratio.value) : null}
+          note={figures.ratio.known ? null : e.noRatio}
+        />
+      </KpiStrip>
+
+      <Lines t={t} lang={lang} working={working} inForce={inForce} editable={editable} change={change} setMessage={setMessage} />
+
+      {!signed && viewing === null ? (
+        <Look
+          t={t}
+          flaws={shownFlaws}
+          ready={mayStillSign && !dirty && !shownFlaws.some((f) => said(f).stop)}
+          said={said}
+          words={{ look: e.look, ready: e.ready, readyToApprove: e.readyToSign }}
+          className="change-order-look"
+        />
+      ) : null}
+
+      {editable && dirty ? (
+        <form
+          className="save-bar liquid sticky bottom-3 z-10 flex flex-wrap items-center gap-3 rounded-xl border px-4 py-3"
+          onSubmit={(ev: FormEvent) => {
+            ev.preventDefault();
+            void save();
+          }}
+        >
+          <span className="font-medium text-[13px] text-ink-2">{c.unsaved}</span>
+          <button type="button" className={cn(LINK, "text-[13px]")} onClick={discard}>
+            {c.discard}
+          </button>
+          <input
+            type="text"
+            className={cn(FIELD, NARROW, "min-w-[200px] flex-1")}
+            aria-label={c.saveNote}
+            placeholder={c.saveNote}
+            maxLength={500}
+            value={note}
+            onChange={(ev) => setNote(plain(ev.target.value, 500))}
+          />
+          <Button type="submit" size="sm" disabled={busy} aria-keyshortcuts={MAC ? "Meta+S" : "Control+S"}>
+            {busy ? c.saving : c.save}
+          </Button>
+        </form>
+      ) : null}
+    </div>
+  );
+}
+
+// ── Its cost, by budget line ──────────────────────────────────────────────────────────────────────────────────────────
+
+function Lines({
+  t,
+  lang,
+  working,
+  inForce,
+  editable,
+  change,
+  setMessage,
+}: {
+  t: DesktopUi;
+  lang: Lang;
+  working: ChangeOrderWorking;
+  inForce: InForce;
+  editable: boolean;
+  change: (fn: (x: ChangeOrderWorking["order"]) => ChangeOrderWorking["order"], key?: string | null) => void;
+  setMessage: (m: { readonly text: string; readonly undo?: boolean; readonly alert?: boolean } | null) => void;
+}) {
+  const e = t.changeOrderRecords.editor;
+  const c = t.calculation;
+  const order = working.order;
+  const [number, setNumberText] = useState("");
+  const [name, setName] = useState("");
+  const [problem, setProblem] = useState<string | null>(null);
+  const listId = useId();
+  const total = changeOrderFigures(order).cost;
+  // The budget's lines not on the change order yet, offered as the number is typed.
+  const offered = (inForce?.lines ?? []).filter((l) => !order.lines.some((x) => x.number === l.number));
+  const add = (ev: FormEvent) => {
+    ev.preventDefault();
+    const n = budgetNumber(number);
+    if (n === null) {
+      setProblem(c.budgetNumberBad);
+      return;
+    }
+    if (order.lines.some((l) => l.number === n)) {
+      setProblem(fill(c.budgetNumberTaken, { number: n }));
+      return;
+    }
+    // A line the budget has is named as the budget names it, unless another name is typed.
+    const named = name.trim() !== "" ? name : (inForce?.lines.find((l) => l.number === n)?.name ?? "");
+    change((x) => addLine(x, n, named));
+    setNumberText("");
+    setName("");
+    setProblem(null);
+  };
+  return (
+    <Panel aria-labelledby="change-order-lines">
+      <PanelHead
+        id="change-order-lines"
+        title={e.lines}
+        description={inForce && editable ? `${e.linesNote} ${fill(e.linesFromBudget, { stage: inForce.stage })}` : e.linesNote}
+      />
+      <div className="overflow-x-auto px-3 pb-2">
+        <table className="change-order-lines w-full min-w-[520px] border-collapse text-[13.5px]">
+          <thead>
+            <tr>
+              <th className={cn(HEAD, "w-[12%]")}>{e.lineNumber}</th>
+              <th className={HEAD}>{e.lineName}</th>
+              <th className={cn(HEAD, "w-[26%] text-right")}>{e.lineCost}</th>
+              {editable ? <th className={HEAD} /> : null}
+            </tr>
+          </thead>
+          <tbody>
+            {order.lines.length === 0 ? (
+              <tr className="border-border border-t">
+                <td className={cn(CELL, "pt-3 text-ink-3")} colSpan={editable ? 4 : 3}>
+                  {e.noLines}
+                </td>
+              </tr>
+            ) : null}
+            {order.lines.map((l) => (
+              <tr key={l.number} className="border-border border-t" data-line={l.number}>
+                <td className={cn(CELL, "pt-3 tabular-nums")}>{l.number}</td>
+                <td className={CELL} data-fix={`line-${l.number}`}>
+                  <TextField
+                    value={l.name}
+                    label={`${e.lineName}, ${l.number}`}
+                    max={CHANGE_ORDER_LIMITS.name}
+                    disabled={!editable}
+                    onValue={(v) => change((x) => setLine(x, l.number, { name: v }), `line-name:${l.number}`)}
+                  />
+                </td>
+                <td className={CELL}>
+                  <NumberField
+                    t={t}
+                    lang={lang}
+                    field="budgetCost"
+                    value={l.cost}
+                    label={`${e.lineCost}, ${l.number}`}
+                    disabled={!editable}
+                    onValue={(v) => change((x) => setLine(x, l.number, { cost: v }), `line-cost:${l.number}`)}
+                  />
+                </td>
+                {editable ? (
+                  <td className={cn(CELL, "w-0")}>
+                    <RowButton
+                      aria-label={fill(e.removeLine, { number: l.number })}
+                      onClick={() => {
+                        change((x) => removeLine(x, l.number));
+                        setMessage({ text: fill(c.removed, { name: `${l.number} ${l.name}`.trim() }), undo: true });
+                      }}
+                    >
+                      <Icon name="remove" />
+                    </RowButton>
+                  </td>
+                ) : null}
+              </tr>
+            ))}
+            <tr className="change-order-total border-border border-t font-medium">
+              <td className={cn(CELL, "pt-3")} colSpan={2}>
+                {e.total}
+              </td>
+              <td className={cn(CELL, "pt-3 pr-3 text-right tabular-nums")}>{amount(lang, total)}</td>
+              {editable ? <td className={CELL} /> : null}
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      {editable ? (
+        <form className="flex flex-wrap items-start gap-2 border-border border-t px-5 py-3" onSubmit={add} data-fix="add-line">
+          <input
+            type="text"
+            className={cn(FIELD, NARROW, "w-[90px]")}
+            aria-label={e.lineNumber}
+            placeholder={e.lineNumber}
+            maxLength={12}
+            list={offered.length > 0 ? listId : undefined}
+            value={number}
+            aria-invalid={problem ? true : undefined}
+            onChange={(ev) => setNumberText(ev.target.value)}
+          />
+          {offered.length > 0 ? (
+            <datalist id={listId}>
+              {offered.map((l) => (
+                <option key={l.number} value={l.number}>
+                  {l.name}
+                </option>
+              ))}
+            </datalist>
+          ) : null}
+          <input
+            type="text"
+            className={cn(FIELD, NARROW, "min-w-[180px] flex-1")}
+            aria-label={e.lineName}
+            placeholder={inForce?.lines.find((l) => l.number === number.trim())?.name ?? e.lineName}
+            maxLength={CHANGE_ORDER_LIMITS.name}
+            value={name}
+            onChange={(ev) => setName(ev.target.value)}
+          />
+          <QuietButton type="submit">
+            <Icon name="plus" />
+            {e.addLine}
+          </QuietButton>
+          {problem ? (
+            <p className="m-0 basis-full text-[12.5px] text-bad" role="alert">
+              {problem}
+            </p>
+          ) : null}
+        </form>
+      ) : null}
+    </Panel>
+  );
+}

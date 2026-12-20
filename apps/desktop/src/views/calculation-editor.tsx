@@ -1315,6 +1315,13 @@ export function History({
   );
 }
 
+/** What approving is called, and what its dialog asks: a calculation's and a budget's words, or a change order's
+ * (approving one records that the customer signed it). */
+export type ApproveWords = Pick<
+  DesktopUi["calculation"],
+  "approve" | "approveTitle" | "approveBody" | "approveNote" | "approveNeedsNote" | "approving" | "cancel" | "newTitle"
+>;
+
 export function Approve({
   t,
   records,
@@ -1324,6 +1331,7 @@ export function Approve({
   title,
   done,
   unsavedFirst,
+  words,
 }: {
   t: DesktopUi;
   records: Records;
@@ -1333,8 +1341,9 @@ export function Approve({
   title: string;
   done: (head: RecordHead, names: Names) => void;
   unsavedFirst: () => void;
+  words?: ApproveWords;
 }) {
-  const c = t.calculation;
+  const c = words ?? t.calculation;
   const [open, setOpen] = useState(false);
   const [note, setNote] = useState("");
   const [problem, setProblem] = useState<string | null>(null);
@@ -1480,7 +1489,7 @@ export function FailureBanner({
 
 const isChangeOrderRule = (rule: string): rule is ChangeOrderProblem => (CHANGE_ORDER_PROBLEMS as readonly string[]).includes(rule);
 
-/** What a failure says to the person; about a budget where `kind` is one. */
+/** What a failure says to the person; about a budget or a change order where `kind` is one. */
 export function failureText(t: DesktopUi, failure: RecordsFailure, kind: RecordKind = KIND): string {
   const c = t.calculation;
   if (failure.code === "bad-record") {
@@ -1488,13 +1497,22 @@ export function failureText(t: DesktopUi, failure: RecordsFailure, kind: RecordK
       .slice(0, 5)
       .map((p) => `${p.path} (${c.fieldProblem[p.problem as keyof DesktopUi["calculation"]["fieldProblem"]] ?? p.problem})`)
       .join(", ");
-    return fill(kind === "budget" ? t.budgets.failure["bad-record"] : c.failure["bad-record"], { fields });
+    const said =
+      kind === "budget"
+        ? t.budgets.failure["bad-record"]
+        : kind === "change-order"
+          ? t.changeOrderRecords.failure["bad-record"]
+          : c.failure["bad-record"];
+    return fill(said, { fields });
   }
   if (failure.code === "bad-basis") {
     const rule = failure.problem;
     return isChangeOrderRule(rule) ? t.changeOrderRecords.rules[rule] : t.budgets.basis[rule];
   }
   if (failure.code === "not-found" && kind === "budget") return t.budgets.failure["not-found"];
+  if (failure.code === "not-found" && kind === "change-order") return t.changeOrderRecords.failure["not-found"];
+  // A change order approved is one signed.
+  if (failure.code === "approved" && kind === "change-order") return t.changeOrderRecords.failure.approved;
   return c.failure[failure.code];
 }
 

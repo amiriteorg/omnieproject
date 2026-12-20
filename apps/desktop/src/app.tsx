@@ -591,6 +591,17 @@ export function App() {
                   loaded={loaded}
                   open={(key) => setView({ kind: "project", key, from: "changeOrders" })}
                   toSources={() => go("sources")}
+                  // The organization's change orders (module 4) where its records can be had, as Kalkulationer's are.
+                  records={
+                    calculations
+                      ? {
+                          orgId: capabilities.demo ? null : (portalSession?.orgId ?? null),
+                          waiting: !capabilities.demo && !portalAsked,
+                          role: recordsRole,
+                          projects: loaded.data?.projects ?? [],
+                        }
+                      : null
+                  }
                 />
               ) : place === "toFix" ? (
                 <ToFixView
