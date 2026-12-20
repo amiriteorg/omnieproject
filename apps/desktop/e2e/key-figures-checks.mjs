@@ -544,6 +544,18 @@ const rows = async (pg) => (await pg.locator(".kf-margins li button").allInnerTe
     wide.numbers.length >= 2 && wide.off <= 1,
     `${wide.numbers.join(" ")}, ${wide.off}px off`,
   );
+  // The audit of 2026-12-20 (C6): Alle projekter, måned for måned ran on through 11 months to come with nothing in them.
+  const months = pg.locator(".kf-months");
+  await months.getByRole("button", { name: "Vis som tabel" }).click();
+  const firsts = (await months.locator("tbody tr").evaluateAll((trs) => trs.map((tr) => tr.cells[0]?.textContent ?? ""))).map((x) =>
+    x.replace(/\s+/g, " ").trim(),
+  );
+  check(
+    "Alle projekter, måned for måned ends at this month: no months to come with nothing in them",
+    firsts.length > 1 && /december 2026$/i.test(firsts.at(-1) ?? ""),
+    `${firsts.length} months, ${firsts[0]} – ${firsts.at(-1)}`,
+  );
+  await months.getByRole("button", { name: "Vis som diagram" }).click();
   await pg.setViewportSize({ width: 390, height: 900 });
   await pg.waitForTimeout(300);
   const phone = await measure();

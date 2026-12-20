@@ -37,7 +37,7 @@ import {
   toInvoice,
 } from "../lib/key-figures.ts";
 import { localToday } from "../lib/phases.ts";
-import { portfolioMonths } from "../lib/portfolio-months.ts";
+import { portfolioMonths, untilNow } from "../lib/portfolio-months.ts";
 import { type RecordsFailure, recordsHere } from "../lib/records.ts";
 import { type KeptStade, readStades, sheetInvoiced, stadeFlaws, stadeRows, whereTheMoneyIs } from "../lib/stade-record.ts";
 import { type FirmRow, readSubcontracts, totals } from "../lib/subcontracts.ts";
@@ -430,7 +430,8 @@ export function KeyFiguresView({
               <MonthsPanel
                 t={t}
                 lang={lang}
-                finances={portfolio.finances}
+                // Up to this month: the months to come with nothing in them yet would only push the chart's bars together.
+                finances={untilNow(portfolio.finances, today.slice(0, 7))}
                 summed={{
                   title: t.timeline.portfolioMonths,
                   notes: portfolioNotes(t, lang, portfolio, false, monthsLead),

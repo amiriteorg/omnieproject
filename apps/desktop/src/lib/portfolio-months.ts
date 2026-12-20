@@ -197,3 +197,16 @@ export function onSpan(finances: Finances, from: number, to: number): Finances {
   const after = Array.from({ length: Math.max(0, to - last) }, (_, k) => month(last + 1 + k, end.running));
   return { ...finances, months: [...before, ...finances.months, ...after] };
 }
+
+/** The months up to `now` (YYYY-MM), and past it only as far as the last month with a figure: months still to come with
+ * nothing in them yet are left off the end. An unknown figure counts as one. */
+export function untilNow(finances: Finances, now: string): Finances {
+  const months = [...finances.months];
+  while (months.length > 0) {
+    const last = months.at(-1) as PlanMonth;
+    const empty = last.figures.cost.state === "blank" && last.figures.revenue.state === "blank";
+    if (!empty || last.month === null || last.month <= now) break;
+    months.pop();
+  }
+  return months.length === finances.months.length ? finances : { ...finances, months };
+}
