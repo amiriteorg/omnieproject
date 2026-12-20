@@ -46,6 +46,9 @@
 @source "./views/budgets.tsx";
 @source "./views/budget-editor.tsx";
 @source "./views/project-budget.tsx";
+@source "./views/payment-plans.tsx";
+@source "./views/payment-plan-editor.tsx";
+@source "./views/project-payment-plan.tsx";
 @source "./views/ending.tsx";
 @source "./views/economic.tsx";
 @source "./views/timeline.tsx";

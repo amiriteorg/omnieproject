@@ -1,0 +1,958 @@
+import {
+  type Dec,
+  PAYMENT_PLAN_LIMITS,
+  type PaymentPlanContract,
+  type ProjectPaymentPlan,
+  paymentPlanFigures,
+  percentOf,
+  shareOf,
+} from "@omnie/finance";
+import { type DesktopUi, fill, formatDate, formatDateTime, type Lang } from "@omnie/localization";
+import { type FormEvent, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { FIELD, FIELD_LABEL, LINK, PageHead, SELECT } from "../components/page.tsx";
+import { KpiStrip, Panel, PanelHead, QuietButton, Reading } from "../components/panel.tsx";
+import { Button } from "../components/ui/button.tsx";
+import { Icon } from "../icons.tsx";
+import { plain } from "../lib/calculation.ts";
+import type { KeptChangeOrder } from "../lib/change-order.ts";
+import {
+  addMilestones,
+  balance,
+  contractSum,
+  defaultMilestones,
+  type KeptPlan,
+  moveMilestone,
+  newMilestone,
+  newPlan,
+  PAYMENT_PLAN_KIND,
+  type PlanFlaw,
+  type PlanWorking,
+  planFlaws,
+  planOf,
+  removeMilestones,
+  type SoldCalculation,
+  STOPS,
+  samePlan,
+  setContract,
+  setMilestone,
+  setNote,
+  setTerms,
+  setVat,
+  soldFor,
+  takeChangeOrders,
+  tidyPlan,
+} from "../lib/payment-plan-record.ts";
+import { localToday, PHASES, type Phase, phaseName } from "../lib/phases.ts";
+import { MAC } from "../lib/platform.ts";
+import { mayWrite, type Names, type RecordHead, type Records, type RecordsFailure, type VersionInfo } from "../lib/records.ts";
+import { cn } from "../lib/utils.ts";
+import { Look, projectLabel, type Said } from "./budget-editor.tsx";
+import { amount, FailureBanner, failureText, History, Key, money, RowButton } from "./calculation-editor.tsx";
+import { NARROW, NumberField, TextArea, TextField } from "./calculation-fields.tsx";
+
+// One project's payment plan (module 5): what it invoices (the sold calculation, or a sum agreed outside Omnie), and its
+// instalments, each due as a phase of the project is reached or on a date, as a share of the contract or an amount, and
+// the invoice that billed it by its number in e-conomic, where the invoicing itself is done (ADR-0002). Signed change
+// orders are taken in as instalments of their own. Each change is a step Undo takes back; what is to be looked at is said
+// in place, each with its way to the fix: instalments that don't add up to the contract have the difference put on the
+// last one not invoiced in a press. Saved as a version each time, never approved: the invoicing it plans goes on.
+
+/** What the editor opens: a kept plan, or a new one not saved yet, `key` telling new ones apart. */
+export type OpenedPlan =
+  | { readonly kind: "stored"; readonly id: string }
+  | { readonly kind: "new"; readonly key: string; readonly working: PlanWorking };
+
+/** Changes not saved yet, kept when the person goes back to the list or to another place: in this page's memory only,
+ * one per plan, put back when it is opened again. Closing the page asks first. */
+export interface UnsavedPlan {
+  readonly opened: OpenedPlan;
+  readonly from: { readonly id: string; readonly version: number } | null;
+  readonly working: PlanWorking;
+}
+const drafts = new Map<string, UnsavedPlan>();
+export const planDraftKey = (opened: OpenedPlan): string => (opened.kind === "stored" ? opened.id : `new:${opened.key}`);
+export const keptPlanDrafts = (): ReadonlyMap<string, UnsavedPlan> => drafts;
+let editing = false;
+const ask = (e: BeforeUnloadEvent) => e.preventDefault();
+function guard(): void {
+  if (editing || drafts.size > 0) window.addEventListener("beforeunload", ask);
+  else window.removeEventListener("beforeunload", ask);
+}
+function keepDraft(key: string, draft: UnsavedPlan | null): void {
+  if (draft) drafts.set(key, draft);
+  else drafts.delete(key);
+  guard();
+}
+
+const CELL = "px-2 py-1.5 align-top";
+const HEAD = "px-2 pt-2 pb-1.5 text-left align-bottom font-medium text-[12.5px] text-ink-3";
+/** A day a plan keeps, as a date field gives it: 2000 to 2099. */
+const PLAN_DAY = /^20\d{2}-\d{2}-\d{2}$/u;
+
+type Loaded = { readonly state: "loading" } | { readonly state: "failed"; readonly failure: RecordsFailure } | { readonly state: "ready" };
+type Message = { readonly text: string; readonly undo?: boolean; readonly alert?: boolean };
+
+export function PaymentPlanEditor({
+  t,
+  lang,
+  records,
+  role,
+  projects,
+  opened,
+  kept,
+  sold,
+  changeOrders,
+  openOther,
+  close,
+  changed,
+}: {
+  t: DesktopUi;
+  lang: Lang;
+  records: Records;
+  role: string | null;
+  projects: readonly { readonly number: string; readonly name: string }[];
+  opened: OpenedPlan;
+  /** The organization's plans, sold calculations and change orders as the list last read them. */
+  kept: readonly KeptPlan[];
+  sold: readonly SoldCalculation[];
+  changeOrders: readonly KeptChangeOrder[];
+  /** Opens another plan: the project's own, where this one would be a second. */
+  openOther: (id: string) => void;
+  close: () => void;
+  /** Something was saved: the list is read again. */
+  changed: () => void;
+}) {
+  const p = t.paymentPlans;
+  const e = p.editor;
+  const c = t.calculation;
+  const [resumed] = useState(() => drafts.get(planDraftKey(opened)) ?? null);
+  const [loaded, setLoaded] = useState<Loaded>(opened.kind === "new" ? { state: "ready" } : { state: "loading" });
+  const [head, setHead] = useState<RecordHead | null>(null);
+  const [names, setNames] = useState<Names>({});
+  const [saved, setSaved] = useState<PlanWorking | null>(null);
+  const [working, setWorking] = useState<PlanWorking | null>(resumed?.working ?? (opened.kind === "new" ? opened.working : null));
+  const [undo, setUndo] = useState<{ readonly steps: readonly PlanWorking[]; readonly key: string | null }>({ steps: [], key: null });
+  const [busy, setBusy] = useState(false);
+  const [failure, setFailure] = useState<RecordsFailure | null>(null);
+  const [message, setMessage] = useState<Message | null>(
+    resumed ? { text: c.resumed } : opened.kind === "new" && opened.working.plan.milestones.length > 0 ? { text: e.startedWith } : null,
+  );
+  const [note, setSaveNote] = useState("");
+  const [viewing, setViewing] = useState<number | null>(null);
+  const [versions, setVersions] = useState<readonly VersionInfo[] | null>(null);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const root = useRef<HTMLDivElement>(null);
+  const projectId = useId();
+  const contractId = useId();
+  const termsNoteId = useId();
+
+  const id = head?.id ?? (opened.kind === "stored" ? opened.id : null);
+  const load = useCallback(
+    async (recordId: string, version?: number, keep?: PlanWorking) => {
+      setLoaded({ state: "loading" });
+      const got = await records.get(PAYMENT_PLAN_KIND, recordId, version);
+      if (!got.ok) {
+        setLoaded({ state: "failed", failure: got.failure });
+        return;
+      }
+      const read = planOf(got.value.body);
+      if (!read) {
+        setLoaded({ state: "failed", failure: { code: "unexpected" } });
+        return;
+      }
+      const at: PlanWorking = { plan: read.plan, project: got.value.head.project };
+      setHead(got.value.head);
+      setNames((n) => ({ ...n, ...got.value.names }));
+      setViewing(version !== undefined && version !== got.value.head.version ? version : null);
+      if (version === undefined || version === got.value.head.version) setSaved(at);
+      setWorking(keep ?? at);
+      setUndo({ steps: [], key: null });
+      setLoaded({ state: "ready" });
+      return got.value;
+    },
+    [records],
+  );
+  // biome-ignore lint/correctness/useExhaustiveDependencies: read once, when opened.
+  useEffect(() => {
+    if (opened.kind !== "stored") return;
+    void load(opened.id, undefined, resumed?.working).then((got) => {
+      if (got && resumed?.from && got.head.version !== resumed.from.version) {
+        setFailure({ code: "conflict", head: got.head, names: got.names });
+      }
+    });
+  }, []);
+
+  const dirty = working !== null && (saved === null || !samePlan(working.plan, saved.plan) || working.project !== saved.project);
+  const writes = mayWrite(role, PAYMENT_PLAN_KIND);
+  const editable = writes && viewing === null && loaded.state === "ready";
+
+  const keep = useRef<{ readonly key: string; readonly draft: UnsavedPlan | null }>({ key: planDraftKey(opened), draft: null });
+  const stored: OpenedPlan = head ? { kind: "stored", id: head.id } : opened;
+  keep.current = {
+    key: planDraftKey(stored),
+    draft:
+      dirty && working && viewing === null ? { opened: stored, from: head ? { id: head.id, version: head.version } : null, working } : null,
+  };
+  // biome-ignore lint/correctness/useExhaustiveDependencies: kept as it is when the editor goes.
+  useEffect(() => {
+    drafts.delete(planDraftKey(opened));
+    return () => keepDraft(keep.current.key, keep.current.draft);
+  }, []);
+  useEffect(() => {
+    editing = dirty;
+    guard();
+    return () => {
+      editing = false;
+      guard();
+    };
+  }, [dirty]);
+
+  const project = working?.project ?? null;
+  const name = (phase: Phase) => phaseName(lang, phase);
+  const mine = useMemo(() => soldFor(sold, project), [sold, project]);
+  const sum = useMemo(() => (working ? contractSum(working.plan, sold) : null), [working, sold]);
+  const figures = useMemo(() => (working ? paymentPlanFigures(working.plan) : null), [working]);
+  const ordersById = useMemo(() => new Map(changeOrders.map((k) => [k.head.id, k])), [changeOrders]);
+
+  const step = (next: (w: PlanWorking) => PlanWorking, key: string | null = null) => {
+    if (!working || !editable) return;
+    const after = next(working);
+    if (after === working) return;
+    setUndo((u) => (key !== null && u.key === key ? u : { steps: [...u.steps.slice(-99), working], key }));
+    setWorking(after);
+    setMessage(null);
+  };
+  const change = (fn: (x: ProjectPaymentPlan) => ProjectPaymentPlan, key: string | null = null) =>
+    step((w) => {
+      const plan = fn(w.plan);
+      return plan === w.plan ? w : { ...w, plan };
+    }, key);
+  const back = () => {
+    const last = undo.steps.at(-1);
+    if (!last) return;
+    setWorking(last);
+    setUndo((u) => ({ steps: u.steps.slice(0, -1), key: null }));
+    setMessage(null);
+  };
+  const discard = () => {
+    if (!saved) {
+      keep.current = { key: keep.current.key, draft: null };
+      close();
+      return;
+    }
+    step(() => saved);
+    setMessage({ text: c.discarded, undo: true });
+  };
+  /** A project chosen for a new plan: where nothing is written yet (a sum of 0, every row 0), the plan starts again from
+   * the project's newest sold calculation, its rows that calculation's shares. */
+  const chooseProject = (next: string | null) =>
+    step((w) => {
+      if (next === w.project) return w;
+      const blank =
+        w.plan.contract.kind === "stated" &&
+        w.plan.contract.amount === "0" &&
+        w.plan.milestones.every((m) => m.amount === "0" && m.invoice === null);
+      const newest = soldFor(sold, next)[0];
+      if (blank && newest) return { project: next, plan: { ...newPlan(newest, name), note: w.plan.note } };
+      return { ...w, project: next };
+    });
+
+  /** Puts the person in the field a fix is about, where it can be changed. */
+  const goTo = (fix: string) => {
+    const at = root.current?.querySelector<HTMLElement>(`[data-fix="${fix}"]`);
+    const field = at?.matches("input, select, textarea") ? at : at?.querySelector<HTMLElement>("input, select, textarea");
+    (field ?? at)?.scrollIntoView({ block: "center" });
+    if (field && !(field as HTMLInputElement).disabled) field.focus();
+  };
+
+  const heading = project === null ? e.headingNew : fill(e.heading, { project: projectLabel(projects, project) });
+
+  const save = async (on?: number) => {
+    if (!working || busy) return;
+    if (working.project === null) {
+      setMessage({ text: e.flaw["no-project"], alert: true });
+      goTo("project");
+      return;
+    }
+    const body = tidyPlan(working.plan);
+    const title = plain(fill(e.recordTitle, { project: projectLabel(projects, working.project) }), 200);
+    const draft = { title, project: working.project, body, note: note.trim() || null };
+    setBusy(true);
+    setFailure(null);
+    const done = head
+      ? await records.save(PAYMENT_PLAN_KIND, head.id, on ?? head.version, draft)
+      : await records.create(PAYMENT_PLAN_KIND, draft);
+    setBusy(false);
+    if (!done.ok) {
+      setFailure(done.failure);
+      return;
+    }
+    const now: PlanWorking = { plan: body, project: working.project };
+    setHead(done.value.record);
+    setNames((n) => ({ ...n, ...done.value.names }));
+    setSaved(now);
+    setWorking(now);
+    setSaveNote("");
+    setVersions(null);
+    setMessage({ text: done.value.record.version === 1 ? c.created : fill(c.saved, { version: done.value.record.version }) });
+    changed();
+  };
+  const saveRef = useRef(save);
+  saveRef.current = save;
+  useEffect(() => {
+    const key = (ev: KeyboardEvent) => {
+      const modifier = MAC ? ev.metaKey && !ev.ctrlKey : ev.ctrlKey && !ev.metaKey;
+      if (!modifier || ev.altKey || ev.shiftKey || ev.key.toLowerCase() !== "s") return;
+      ev.preventDefault();
+      if (editable && dirty) void saveRef.current();
+    };
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  }, [editable, dirty]);
+
+  const takeTheirs = () => {
+    if (!id) return;
+    setFailure(null);
+    setMessage(null);
+    void load(id);
+  };
+  const showVersion = (version: number | null) => {
+    if (!id) return;
+    setFailure(null);
+    setMessage(null);
+    void load(id, version ?? undefined);
+  };
+  const toggleHistory = async () => {
+    const show = !historyOpen;
+    setHistoryOpen(show);
+    if (!show || !id || versions) return;
+    const got = await records.history(PAYMENT_PLAN_KIND, id);
+    if (got.ok) setVersions(got.value);
+    else setFailure(got.failure);
+  };
+
+  // ── Drawing ───────────────────────────────────────────────────────────────────────────────────────────────────────
+
+  const nameOf = (person: string | null) => (person ? (names[person] ?? c.someone) : c.someone);
+  const leave = (
+    <button type="button" className={LINK} onClick={close}>
+      {e.back}
+    </button>
+  );
+  if (loaded.state === "loading" && !working) {
+    return (
+      <div>
+        <p className="m-0 mb-3">{leave}</p>
+        <Reading>{p.reading}</Reading>
+      </div>
+    );
+  }
+  if (loaded.state === "failed" || !working || !figures) {
+    return (
+      <div>
+        <p className="m-0 mb-3">{leave}</p>
+        <p className="banner critical" role="alert">
+          {failureText(t, loaded.state === "failed" ? loaded.failure : { code: "unexpected" }, PAYMENT_PLAN_KIND)}
+        </p>
+      </div>
+    );
+  }
+
+  const plan = working.plan;
+  const today = localToday();
+  const flaws = viewing === null ? planFlaws(working, id, kept, sold, changeOrders, today) : [];
+  const projectFree = editable && head === null;
+  const projectOptions = [...projects];
+  if (project !== null && !projects.some((x) => x.number === project)) projectOptions.push({ number: project, name: "" });
+  const rowName = (rowId: string) => {
+    const i = plan.milestones.findIndex((m) => m.id === rowId);
+    return plan.milestones[i]?.name.trim() || fill(e.rowLabel, { n: i + 1 });
+  };
+  const numbers = (orders: readonly KeptChangeOrder[]) => orders.map((k) => k.order.number).join(", ");
+  const orderRowName = (k: KeptChangeOrder) => {
+    const description = k.order.description.split("\n")[0]?.trim() ?? "";
+    return plain(
+      description === ""
+        ? fill(e.changeOrderRow, { number: k.order.number })
+        : fill(e.changeOrderRowNamed, { number: k.order.number, description }),
+      PAYMENT_PLAN_LIMITS.name,
+    );
+  };
+  /** The last row not invoiced of `of` (the contract's, null), which a difference is put on. */
+  const lastOpen = (of: string | null) => plan.milestones.findLast((m) => m.changeOrder === of && m.invoice === null) ?? null;
+  const balanceFix = (of: string | null, difference: Dec) => {
+    const row = lastOpen(of);
+    return {
+      label: row ? fill(e.fix["off-contract"], { name: rowName(row.id) }) : e.fix["off-contract-new"],
+      run: () => {
+        change((x) => balance(x, of, difference, e.rest));
+        setMessage({ text: fill(e.balanced, { amount: amount(lang, difference), name: row ? rowName(row.id) : e.rest }), undo: true });
+      },
+    };
+  };
+  const said = (f: PlanFlaw): Said => {
+    const stop = STOPS.has(f.kind);
+    switch (f.kind) {
+      case "no-project":
+        return { stop, text: e.flaw["no-project"], fix: projectFree ? { label: e.fix["no-project"], run: () => goTo("project") } : null };
+      case "plan-exists":
+        return { stop, text: e.flaw["plan-exists"], fix: { label: e.fix["plan-exists"], run: () => openOther(f.other.head.id) } };
+      case "contract-not-sold": {
+        const it = f.sold;
+        return {
+          stop,
+          text: e.flaw["contract-not-sold"],
+          fix:
+            editable && it
+              ? {
+                  label: fill(e.fix["contract-not-sold"], { title: it.head.title }),
+                  run: () =>
+                    change((x) =>
+                      setContract(x, { kind: "calculation", id: it.head.id, version: it.head.version }, it.currency ?? undefined),
+                    ),
+                }
+              : null,
+        };
+      }
+      case "contract-currency":
+        return { stop, text: e.flaw["contract-currency"], fix: null };
+      case "no-sum":
+        return { stop, text: e.flaw["no-sum"], fix: editable ? { label: e.fix["no-sum"], run: () => goTo("stated") } : null };
+      case "change-order-gone":
+        return {
+          stop,
+          text: e.flaw["change-order-gone"],
+          fix: editable
+            ? {
+                label: e.fix["change-order-gone"],
+                run: () => {
+                  const gone = plan.milestones.filter((m) => m.changeOrder !== null && f.ids.includes(m.changeOrder)).map((m) => m.id);
+                  change((x) => removeMilestones(x, gone));
+                  setMessage({ text: fill(c.removed, { name: gone.map(rowName).join(", ") }), undo: true });
+                },
+              }
+            : null,
+        };
+      case "no-milestones":
+        return {
+          stop,
+          text: e.flaw["no-milestones"],
+          fix: editable
+            ? { label: e.fix["no-milestones"], run: () => change((x) => addMilestones(x, defaultMilestones(sum, name))) }
+            : null,
+        };
+      case "unnamed":
+        return {
+          stop,
+          text: fill(e.flaw.unnamed, { n: f.n }),
+          fix: editable ? { label: e.fix.unnamed, run: () => goTo(`name-${f.id}`) } : null,
+        };
+      case "off-contract":
+        return {
+          stop,
+          text: fill(f.difference.isNegative() ? e.flaw["off-contract-over"] : e.flaw["off-contract-short"], {
+            amount: amount(lang, f.difference.abs()),
+          }),
+          fix: editable ? balanceFix(null, f.difference) : null,
+        };
+      case "change-order-amount": {
+        const revenue = f.order.figures.cost.plus(f.order.figures.margin);
+        return {
+          stop,
+          text: fill(e.flaw["change-order-amount"], {
+            number: f.order.order.number,
+            revenue: amount(lang, revenue),
+            amount: amount(lang, revenue.minus(f.difference)),
+          }),
+          fix: editable ? balanceFix(f.order.head.id, f.difference) : null,
+        };
+      }
+      case "change-orders-waiting":
+        return {
+          stop,
+          text: fill(e.flaw["change-orders-waiting"], { numbers: numbers(f.orders) }),
+          fix: editable
+            ? {
+                label: f.orders.length === 1 ? e.fix["change-orders-waiting-one"] : e.fix["change-orders-waiting"],
+                run: () => {
+                  change((x) => takeChangeOrders(x, f.orders, orderRowName));
+                  setMessage({ text: fill(e.taken, { numbers: numbers(f.orders) }), undo: true });
+                },
+              }
+            : null,
+        };
+      case "change-orders-foreign":
+        return { stop, text: fill(e.flaw["change-orders-foreign"], { numbers: numbers(f.orders) }), fix: null };
+      case "overdue":
+        return {
+          stop,
+          text: fill(e.flaw.overdue, { name: f.name || rowName(f.id), date: formatDate(lang, f.due) }),
+          fix: editable ? { label: e.fix.overdue, run: () => goTo(`invoice-${f.id}`) } : null,
+        };
+    }
+  };
+
+  // What it invoices: one of the project's sold calculations, or a sum stated; one not among them (sold for another
+  // project, say) is kept as an option of its own, said to be unknown, until it is changed.
+  const contractKey = (x: PaymentPlanContract) => (x.kind === "stated" ? "stated" : `${x.id}:${x.version}`);
+  const contractOptions = mine.map((s) => ({
+    key: `${s.head.id}:${s.head.version}`,
+    label: fill(p.contract.calculation, { title: s.head.title }),
+    sold: s,
+  }));
+  const known = plan.contract.kind === "stated" || contractOptions.some((o) => o.key === contractKey(plan.contract));
+  const chooseContract = (key: string) => {
+    if (key === "stated") {
+      change((x) => setContract(x, { kind: "stated", amount: sum && !sum.isNegative() ? sum.toDecimalPlaces(2).toFixed() : "0" }));
+      return;
+    }
+    const it = contractOptions.find((o) => o.key === key)?.sold;
+    if (it) change((x) => setContract(x, { kind: "calculation", id: it.head.id, version: it.head.version }, it.currency ?? undefined));
+  };
+
+  return (
+    <div ref={root} className="payment-plan-editor grid gap-4 pb-24">
+      <p className="m-0 -mb-2">{leave}</p>
+      <PageHead
+        className="mb-0"
+        title={heading}
+        beside={dirty ? <span className="payment-plan-state font-medium text-[13px] text-ink-2">{c.unsaved}</span> : null}
+        summary={
+          head
+            ? fill(c.version, {
+                version: viewing ?? head.version,
+                when: formatDateTime(lang, head.updatedAt),
+                name: nameOf(head.updatedBy),
+              })
+            : c.notSavedYet
+        }
+        actions={
+          <>
+            {editable ? (
+              <QuietButton onClick={back} disabled={undo.steps.length === 0}>
+                <Icon name="undo" />
+                {c.undo}
+              </QuietButton>
+            ) : null}
+            {id ? (
+              <QuietButton aria-pressed={historyOpen} onClick={() => void toggleHistory()}>
+                {c.history}
+              </QuietButton>
+            ) : null}
+          </>
+        }
+      />
+
+      {failure ? (
+        <FailureBanner
+          t={t}
+          lang={lang}
+          kind={PAYMENT_PLAN_KIND}
+          failure={failure}
+          nameOf={nameOf}
+          takeTheirs={takeTheirs}
+          saveOnTop={(v) => void save(v)}
+          busy={busy}
+        />
+      ) : null}
+      {message ? (
+        <p className={cn("banner m-0 payment-plan-message", message.alert ? "critical" : "note")} role={message.alert ? "alert" : "status"}>
+          {message.text}
+          {message.undo && undo.steps.length > 0 ? (
+            <>
+              {" "}
+              <button type="button" className={LINK} onClick={back}>
+                {c.undo}
+              </button>
+            </>
+          ) : null}
+        </p>
+      ) : null}
+      {viewing !== null ? (
+        <p className="banner note m-0" role="status">
+          {fill(c.showing, { version: viewing })}{" "}
+          <button type="button" className={LINK} onClick={() => showVersion(null)}>
+            {c.showNewest}
+          </button>
+        </p>
+      ) : !writes ? (
+        <p className="banner note m-0" role="note">
+          {e.readOnly}
+        </p>
+      ) : null}
+
+      {historyOpen && id ? (
+        <History t={t} lang={lang} versions={versions} current={viewing ?? head?.version ?? null} show={showVersion} />
+      ) : null}
+
+      <Panel className="grid gap-4 p-5 @min-[760px]/work:grid-cols-[minmax(0,1.4fr)_minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)]">
+        <div className="grid content-start gap-1.5">
+          <label className={FIELD_LABEL} htmlFor={projectId}>
+            {e.project}
+          </label>
+          {projectFree ? (
+            <select
+              id={projectId}
+              data-fix="project"
+              className={SELECT}
+              value={project ?? ""}
+              onChange={(ev) => chooseProject(ev.target.value === "" ? null : ev.target.value)}
+            >
+              <option value="">{e.chooseProject}</option>
+              {projectOptions.map((x) => (
+                <option key={x.number} value={x.number}>
+                  {x.name ? `${x.number} ${x.name}` : x.number}
+                </option>
+              ))}
+            </select>
+          ) : (
+            <input
+              id={projectId}
+              data-fix="project"
+              type="text"
+              className={FIELD}
+              disabled
+              value={project === null ? "" : projectLabel(projects, project)}
+            />
+          )}
+        </div>
+        <div className="grid content-start gap-1.5">
+          <label className={FIELD_LABEL} htmlFor={contractId}>
+            {e.contract}
+          </label>
+          <select
+            id={contractId}
+            data-fix="contract"
+            className={SELECT}
+            disabled={!editable}
+            value={contractKey(plan.contract)}
+            onChange={(ev) => chooseContract(ev.target.value)}
+          >
+            {known ? null : <option value={contractKey(plan.contract)}>{fill(p.contract.calculation, { title: p.unknown })}</option>}
+            {contractOptions.map((o) => (
+              <option key={o.key} value={o.key}>
+                {o.label}
+              </option>
+            ))}
+            <option value="stated">{p.contract.stated}</option>
+          </select>
+          {plan.contract.kind === "stated" ? (
+            <div className="grid gap-1" data-fix="stated">
+              <NumberField
+                t={t}
+                lang={lang}
+                field="amount"
+                value={plan.contract.amount}
+                label={e.stated}
+                disabled={!editable}
+                onValue={(v) => change((x) => setContract(x, { kind: "stated", amount: v }), "stated")}
+              />
+              <span className="text-[12.5px] text-ink-3">{e.statedNote}</span>
+            </div>
+          ) : null}
+        </div>
+        <div className="grid content-start gap-1.5" data-fix="vat">
+          <span className={FIELD_LABEL} aria-hidden="true">
+            {e.vat}
+          </span>
+          <NumberField
+            t={t}
+            lang={lang}
+            field="vat"
+            value={plan.vatPercent}
+            label={e.vat}
+            disabled={!editable}
+            range={{ min: "0", max: "100" }}
+            onValue={(v) => change((x) => setVat(x, v), "vat")}
+          />
+        </div>
+        <div className="grid content-start gap-1.5" data-fix="terms">
+          <span className={FIELD_LABEL} aria-hidden="true">
+            {e.terms}
+          </span>
+          <NumberField
+            t={t}
+            lang={lang}
+            field="days"
+            value={String(plan.termsDays)}
+            label={e.terms}
+            disabled={!editable}
+            range={{ min: "0", max: String(PAYMENT_PLAN_LIMITS.termsDays) }}
+            onValue={(v) => change((x) => setTerms(x, Number(v)), "terms")}
+          />
+          <span id={termsNoteId} className="text-[12.5px] text-ink-3">
+            {e.termsNote}
+          </span>
+        </div>
+        <div className="grid content-start gap-1.5 @min-[760px]/work:col-span-4" data-fix="note">
+          <span className={FIELD_LABEL} aria-hidden="true">
+            {e.note}
+          </span>
+          <TextArea
+            value={plan.note}
+            label={e.note}
+            max={PAYMENT_PLAN_LIMITS.note}
+            disabled={!editable}
+            rows={2}
+            placeholder={e.noteHint}
+            onValue={(v) => change((x) => setNote(x, v), "note")}
+          />
+        </div>
+      </Panel>
+
+      <KpiStrip label={e.rows} className="mb-0">
+        <Key label={e.contractSum} value={sum ? money(lang, sum) : null} note={sum ? p.exclVat : p.unknown} />
+        <Key label={e.planned} value={money(lang, figures.planned)} note={fill(e.plannedNote, { total: amount(lang, figures.total) })} />
+        <Key label={e.invoiced} value={money(lang, figures.invoiced)} note={p.exclVat} />
+        <Key label={e.toInvoice} value={money(lang, figures.toInvoice)} note={p.exclVat} />
+      </KpiStrip>
+
+      <Rows
+        t={t}
+        lang={lang}
+        plan={plan}
+        sum={sum}
+        orders={ordersById}
+        editable={editable}
+        change={change}
+        rowName={rowName}
+        setMessage={setMessage}
+      />
+
+      {viewing === null ? (
+        <Look
+          t={t}
+          flaws={flaws}
+          ready={false}
+          said={said}
+          words={{ look: e.look, ready: e.ready, readyToApprove: e.ready }}
+          className="payment-plan-look"
+        />
+      ) : null}
+
+      {editable && dirty ? (
+        <form
+          className="save-bar liquid sticky bottom-3 z-10 flex flex-wrap items-center gap-3 rounded-xl border px-4 py-3"
+          onSubmit={(ev: FormEvent) => {
+            ev.preventDefault();
+            void save();
+          }}
+        >
+          <span className="font-medium text-[13px] text-ink-2">{c.unsaved}</span>
+          <button type="button" className={cn(LINK, "text-[13px]")} onClick={discard}>
+            {c.discard}
+          </button>
+          <input
+            type="text"
+            className={cn(FIELD, NARROW, "min-w-[200px] flex-1")}
+            aria-label={c.saveNote}
+            placeholder={c.saveNote}
+            maxLength={500}
+            value={note}
+            onChange={(ev) => setSaveNote(plain(ev.target.value, 500))}
+          />
+          <Button type="submit" size="sm" disabled={busy} aria-keyshortcuts={MAC ? "Meta+S" : "Control+S"}>
+            {busy ? c.saving : c.save}
+          </Button>
+        </form>
+      ) : null}
+    </div>
+  );
+}
+
+// ── The instalments ───────────────────────────────────────────────────────────────────────────────────────────────────
+
+function Rows({
+  t,
+  lang,
+  plan,
+  sum,
+  orders,
+  editable,
+  change,
+  rowName,
+  setMessage,
+}: {
+  t: DesktopUi;
+  lang: Lang;
+  plan: ProjectPaymentPlan;
+  /** The contract sum, a share is of; null where it isn't known (no share is offered then). */
+  sum: Dec | null;
+  orders: ReadonlyMap<string, KeptChangeOrder>;
+  editable: boolean;
+  change: (fn: (x: ProjectPaymentPlan) => ProjectPaymentPlan, key?: string | null) => void;
+  rowName: (id: string) => string;
+  setMessage: (m: Message | null) => void;
+}) {
+  const e = t.paymentPlans.editor;
+  const c = t.calculation;
+  const whole = sum !== null && !sum.isZero() ? sum.toFixed() : null;
+  const columns = editable ? 7 : 6;
+  return (
+    <Panel aria-labelledby="payment-plan-rows">
+      <PanelHead id="payment-plan-rows" title={e.rows} description={`${e.rowsNote} ${e.invoiceNote}`} />
+      <div className="overflow-x-auto px-3 pb-2">
+        <table className="payment-plan-rows w-full min-w-[860px] border-collapse text-[13.5px]">
+          <thead>
+            <tr>
+              <th className={HEAD}>{e.columns.name}</th>
+              <th className={cn(HEAD, "w-[150px]")}>{e.columns.phase}</th>
+              <th className={cn(HEAD, "w-[150px]")}>{e.columns.due}</th>
+              <th className={cn(HEAD, "w-[96px] text-right")}>{e.columns.share}</th>
+              <th className={cn(HEAD, "w-[150px] text-right")}>{e.columns.amount}</th>
+              <th className={cn(HEAD, "w-[120px]")}>{e.columns.invoice}</th>
+              {editable ? <th className={cn(HEAD, "w-0")} /> : null}
+            </tr>
+          </thead>
+          <tbody>
+            {plan.milestones.length === 0 ? (
+              <tr className="border-border border-t">
+                <td className={cn(CELL, "pt-3 text-ink-3")} colSpan={columns}>
+                  {e.noRows}
+                </td>
+              </tr>
+            ) : null}
+            {plan.milestones.map((m, i) => {
+              const label = rowName(m.id);
+              const order = m.changeOrder === null ? null : (orders.get(m.changeOrder) ?? null);
+              const share = m.changeOrder === null && whole !== null ? percentOf(m.amount, whole) : null;
+              return (
+                <tr key={m.id} className="border-border border-t" data-row={m.id} data-invoiced={m.invoice === null ? undefined : ""}>
+                  <td className={CELL} data-fix={`name-${m.id}`}>
+                    <TextField
+                      value={m.name}
+                      label={`${e.columns.name}, ${fill(e.rowLabel, { n: i + 1 })}`}
+                      max={PAYMENT_PLAN_LIMITS.name}
+                      disabled={!editable}
+                      onValue={(v) => change((x) => setMilestone(x, m.id, { name: v }), `name:${m.id}`)}
+                    />
+                    {m.changeOrder !== null ? (
+                      <span className="mt-1 block text-[12.5px] text-ink-3">
+                        {fill(e.changeOrder, { number: order?.order.number ?? t.paymentPlans.unknown })}
+                      </span>
+                    ) : null}
+                  </td>
+                  <td className={CELL}>
+                    <select
+                      className={cn(SELECT, NARROW)}
+                      aria-label={`${e.columns.phase}, ${label}`}
+                      disabled={!editable}
+                      value={m.phase ?? ""}
+                      onChange={(ev) => change((x) => setMilestone(x, m.id, { phase: ev.target.value === "" ? null : ev.target.value }))}
+                    >
+                      <option value="">{e.noPhase}</option>
+                      {/* A phase the lifecycle doesn't have (an organization's own, or one since taken out) stays, by its key. */}
+                      {m.phase !== null && !(PHASES as readonly string[]).includes(m.phase) ? (
+                        <option value={m.phase}>{m.phase}</option>
+                      ) : null}
+                      {PHASES.map((phase) => (
+                        <option key={phase} value={phase}>
+                          {phaseName(lang, phase)}
+                        </option>
+                      ))}
+                    </select>
+                  </td>
+                  <td className={CELL}>
+                    <input
+                      type="date"
+                      className={cn(FIELD, NARROW)}
+                      aria-label={`${e.columns.due}, ${label}`}
+                      min="2000-01-01"
+                      max="2099-12-31"
+                      disabled={!editable}
+                      value={m.due ?? ""}
+                      onChange={(ev) => {
+                        const v = ev.target.value;
+                        if (v === "" || PLAN_DAY.test(v)) change((x) => setMilestone(x, m.id, { due: v === "" ? null : v }), `due:${m.id}`);
+                      }}
+                    />
+                  </td>
+                  <td className={cn(CELL, "text-right")}>
+                    {share !== null && whole !== null ? (
+                      <NumberField
+                        t={t}
+                        lang={lang}
+                        field="percent"
+                        value={share}
+                        label={fill(e.shareLabel, { name: label })}
+                        disabled={!editable || m.invoice !== null}
+                        onValue={(v) => change((x) => setMilestone(x, m.id, { amount: shareOf(whole, v) }), `share:${m.id}`)}
+                      />
+                    ) : (
+                      <span className="inline-block pt-1.5 text-ink-3">–</span>
+                    )}
+                  </td>
+                  <td className={CELL}>
+                    <NumberField
+                      t={t}
+                      lang={lang}
+                      field="budgetCost"
+                      value={m.amount}
+                      label={`${e.columns.amount}, ${label}`}
+                      disabled={!editable}
+                      onValue={(v) => change((x) => setMilestone(x, m.id, { amount: v }), `amount:${m.id}`)}
+                    />
+                  </td>
+                  <td className={CELL} data-fix={`invoice-${m.id}`}>
+                    <TextField
+                      value={m.invoice ?? ""}
+                      label={`${e.columns.invoice}, ${label}`}
+                      max={PAYMENT_PLAN_LIMITS.invoice}
+                      disabled={!editable}
+                      onValue={(v) => change((x) => setMilestone(x, m.id, { invoice: v === "" ? null : v }), `invoice:${m.id}`)}
+                    />
+                  </td>
+                  {editable ? (
+                    <td className={cn(CELL, "whitespace-nowrap")}>
+                      <RowButton
+                        aria-label={fill(e.up, { name: label })}
+                        disabled={i === 0}
+                        onClick={() => change((x) => moveMilestone(x, m.id, -1))}
+                      >
+                        <Icon name="up" />
+                      </RowButton>
+                      <RowButton
+                        aria-label={fill(e.down, { name: label })}
+                        disabled={i === plan.milestones.length - 1}
+                        onClick={() => change((x) => moveMilestone(x, m.id, 1))}
+                      >
+                        <Icon name="down" />
+                      </RowButton>
+                      <RowButton
+                        aria-label={fill(e.remove, { name: label })}
+                        onClick={() => {
+                          change((x) => removeMilestones(x, [m.id]));
+                          setMessage({ text: fill(c.removed, { name: label }), undo: true });
+                        }}
+                      >
+                        <Icon name="remove" />
+                      </RowButton>
+                    </td>
+                  ) : null}
+                </tr>
+              );
+            })}
+            <tr className="payment-plan-total border-border border-t font-medium">
+              <td className={cn(CELL, "pt-3")} colSpan={4}>
+                {e.total}
+              </td>
+              <td className={cn(CELL, "pt-3 pr-3 text-right tabular-nums")}>{amount(lang, paymentPlanFigures(plan).planned)}</td>
+              <td className={CELL} colSpan={editable ? 2 : 1} />
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      {editable ? (
+        <div className="border-border border-t px-5 py-3">
+          <QuietButton
+            onClick={() => change((x) => addMilestones(x, [newMilestone({ name: fill(e.newRow, { n: x.milestones.length + 1 }) })]))}
+            disabled={plan.milestones.length >= PAYMENT_PLAN_LIMITS.milestones}
+          >
+            <Icon name="plus" />
+            {e.add}
+          </QuietButton>
+        </div>
+      ) : null}
+    </Panel>
+  );
+}

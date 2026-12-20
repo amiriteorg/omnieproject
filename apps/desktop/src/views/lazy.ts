@@ -13,6 +13,7 @@ const loaders = {
   changeOrders: () => import("./change-orders.tsx"),
   calculations: () => import("./calculations.tsx"),
   budgets: () => import("./budgets.tsx"),
+  paymentPlans: () => import("./payment-plans.tsx"),
   sources: () => import("./sources.tsx"),
   settings: () => import("./settings.tsx"),
 };
@@ -24,6 +25,7 @@ export const CrewView = retryable(() => loaders.crew().then((m) => ({ default: m
 export const ChangeOrdersView = retryable(() => loaders.changeOrders().then((m) => ({ default: m.ChangeOrdersView })));
 export const CalculationsView = retryable(() => loaders.calculations().then((m) => ({ default: m.CalculationsView })));
 export const BudgetsView = retryable(() => loaders.budgets().then((m) => ({ default: m.BudgetsView })));
+export const PaymentPlansView = retryable(() => loaders.paymentPlans().then((m) => ({ default: m.PaymentPlansView })));
 export const SourcesView = retryable(() => loaders.sources().then((m) => ({ default: m.SourcesView })));
 export const SettingsView = retryable(() => loaders.settings().then((m) => ({ default: m.SettingsView })));
 

@@ -286,3 +286,53 @@ export function paymentPlanProblem(
   }
   return null;
 }
+
+// ── Worked out as a plan is written (module 5b) ───────────────────────────────────────────────────────────────────────
+
+/** An amount to the øre, rounded half up, as a plan keeps it: "0" for none. */
+const toOre = (d: Dec): string => {
+  const r = d.toDecimalPlaces(2, Dec.ROUND_HALF_UP);
+  return r.isZero() ? "0" : r.toFixed();
+};
+
+/** `percent` % of `sum`, rounded half up to the øre: what a row of that share of the contract invoices. */
+export function shareOf(sum: string, percent: string): string {
+  return toOre(new Dec(sum).times(percent).dividedBy(100));
+}
+
+/** What `amount` is of `sum` in percent, to two decimals, or null where the sum is 0 (it is no share of nothing). */
+export function percentOf(amount: string, sum: string): string | null {
+  const whole = new Dec(sum);
+  if (whole.isZero()) return null;
+  const r = new Dec(amount).times(100).dividedBy(whole).toDecimalPlaces(2, Dec.ROUND_HALF_UP);
+  return r.isZero() ? "0" : r.toFixed();
+}
+
+/** `sum` split by `percents`, each share rounded to the øre and the last taking what rounding left, so the rows add up to
+ * the sum exactly where the percents add up to 100. */
+export function splitSum(sum: string, percents: readonly string[]): string[] {
+  const shares = percents.map((p) => shareOf(sum, p));
+  const whole = percents.reduce((a, p) => a.plus(p), new Dec(0));
+  if (shares.length === 0 || !whole.eq(100)) return shares;
+  const before = shares.slice(0, -1).reduce((a, s) => a.plus(s), new Dec(0));
+  return [...shares.slice(0, -1), toOre(new Dec(sum).minus(before))];
+}
+
+/** What a plan's rows add up to: the contract's (those invoicing no change order), and each change order's by its ID. */
+export interface PlanSums {
+  readonly contract: Dec;
+  readonly changeOrders: ReadonlyMap<string, Dec>;
+}
+
+export function planSums(p: { readonly milestones: readonly PaymentMilestone[] }): PlanSums {
+  let contract = new Dec(0);
+  const changeOrders = new Map<string, Dec>();
+  for (const m of p.milestones) {
+    if (m.changeOrder === null) contract = contract.plus(m.amount);
+    else changeOrders.set(m.changeOrder, (changeOrders.get(m.changeOrder) ?? new Dec(0)).plus(m.amount));
+  }
+  return { contract, changeOrders };
+}
+
+/** `amount` + `by`, as a plan keeps an amount: to the øre. */
+export const addAmounts = (amount: string, by: string): string => toOre(new Dec(amount).plus(by));

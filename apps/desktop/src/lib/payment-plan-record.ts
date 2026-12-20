@@ -1,0 +1,424 @@
+import {
+  addAmounts,
+  type Currency,
+  type Dec,
+  decimalString,
+  PAYMENT_PLAN_FORMAT,
+  PAYMENT_PLAN_LIMITS,
+  type PaymentMilestone,
+  type PaymentPlanContract,
+  type PaymentPlanFigures,
+  type ProjectPaymentPlan,
+  parseDecimal,
+  planSums,
+  readPaymentPlan,
+  splitSum,
+} from "@omnie/finance";
+import { type DesktopUi, fill, formatDate, type Lang } from "@omnie/localization";
+import { calculationOf, newId, paragraphs, plain } from "./calculation.ts";
+import { type KeptChangeOrder, readChangeOrders } from "./change-order.ts";
+import { isPhase, type Phase, phaseName } from "./phases.ts";
+import type { RecordHead, RecordKind, Records, RecordsFailure } from "./records.ts";
+
+// A project's payment plan on the page (module 5): what the person works on, each change a step Undo takes back; the
+// organization's plans as the store has them, with the sold calculations they invoice and the signed change orders; a new
+// plan's rows to start from; and what to look at, each with its way to the fix. What was invoiced and paid is e-conomic's
+// (ADR-0002): a row says only which invoice bills it. The rules a plan is kept by are @omnie/finance's, the portal's too.
+
+export const PAYMENT_PLAN_KIND = "payment-plan" satisfies RecordKind;
+
+/** What the person is working on: the plan, and the record's project. */
+export interface PlanWorking {
+  readonly plan: ProjectPaymentPlan;
+  readonly project: string | null;
+}
+
+/** A plan as the store keeps it, read. */
+export interface KeptPlan {
+  readonly head: RecordHead;
+  readonly plan: ProjectPaymentPlan;
+  readonly figures: PaymentPlanFigures;
+}
+
+/** A record's body read as a payment plan, or null where it isn't one. */
+export function planOf(body: unknown): { readonly plan: ProjectPaymentPlan; readonly figures: PaymentPlanFigures } | null {
+  const read = readPaymentPlan(body);
+  return read.ok ? { plan: read.plan, figures: read.figures } : null;
+}
+
+/** A sold (approved) calculation as a plan invoices it: its record, currency and price excl. VAT (null where the price
+ * can't be worked out, or the body read), and what its offer says of VAT and payment, to start a plan from. */
+export interface SoldCalculation {
+  readonly head: RecordHead;
+  readonly currency: Currency | null;
+  readonly price: Dec | null;
+  readonly vatPercent: string | null;
+  readonly termsDays: number | null;
+}
+
+/** The sum a plan invoices excl. VAT: the sold calculation's price, or the sum stated. Null where the calculation isn't
+ * one of the sold ones read, at the version named, or its price isn't known. */
+export function contractSum(plan: ProjectPaymentPlan, sold: readonly SoldCalculation[]): Dec | null {
+  const c = plan.contract;
+  if (c.kind === "stated") return parseDecimal(c.amount);
+  return sold.find((s) => s.head.id === c.id && s.head.version === c.version)?.price ?? null;
+}
+
+/** The project's sold calculations, newest sold first. */
+export const soldFor = (sold: readonly SoldCalculation[], project: string | null): SoldCalculation[] =>
+  project === null
+    ? []
+    : sold.filter((s) => s.head.project === project).sort((a, b) => (b.head.approvedAt ?? "").localeCompare(a.head.approvedAt ?? ""));
+
+/** Days net, as an offer's payment terms say them ("Netto 8 dage.", "30 days net"), or null where they don't. */
+export function termsDaysOf(text: string): number | null {
+  const m = /(\d{1,3})\s*(?:dage|days)/iu.exec(text);
+  const n = m?.[1] ? Number(m[1]) : Number.NaN;
+  return Number.isInteger(n) && n <= PAYMENT_PLAN_LIMITS.termsDays ? n : null;
+}
+
+// ── A new plan ────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+/** The rows a new plan starts with: a share of the contract as each of these phases is reached, named as the phase is.
+ * A start the person changes, not a rule; the lifecycle's phases are keys (lib/phases.ts), its names the language's. */
+export const DEFAULT_SPLIT: readonly { readonly phase: Phase; readonly percent: string }[] = [
+  { phase: "solgt", percent: "20" },
+  { phase: "opstart", percent: "30" },
+  { phase: "udfoerelse", percent: "40" },
+  { phase: "aflevering", percent: "10" },
+];
+
+/** VAT and days net where the sold calculation's offer doesn't say: Denmark's VAT, and net 8 days. */
+export const DEFAULT_VAT = "25";
+export const DEFAULT_TERMS = 8;
+
+export function newMilestone(changes: Partial<PaymentMilestone> = {}): PaymentMilestone {
+  return { id: newId(), name: "", phase: null, due: null, amount: "0", changeOrder: null, invoice: null, ...changes };
+}
+
+/** The default rows for a contract of `sum` (none where it isn't known: each row 0), adding up to it exactly. */
+export function defaultMilestones(sum: Dec | null, name: (phase: Phase) => string): PaymentMilestone[] {
+  const amounts =
+    sum === null
+      ? DEFAULT_SPLIT.map(() => "0")
+      : splitSum(
+          sum.toFixed(),
+          DEFAULT_SPLIT.map((s) => s.percent),
+        );
+  return DEFAULT_SPLIT.map((s, i) => newMilestone({ name: name(s.phase), phase: s.phase, amount: amounts[i] ?? "0" }));
+}
+
+/** A new plan invoicing a sold calculation (its currency, VAT and days net where its offer says them), or a sum stated,
+ * with the default rows. */
+export function newPlan(from: SoldCalculation | null, name: (phase: Phase) => string): ProjectPaymentPlan {
+  const contract: PaymentPlanContract = from
+    ? { kind: "calculation", id: from.head.id, version: from.head.version }
+    : { kind: "stated", amount: "0" };
+  return {
+    format: PAYMENT_PLAN_FORMAT,
+    currency: from?.currency ?? "DKK",
+    contract,
+    vatPercent: from?.vatPercent ?? DEFAULT_VAT,
+    termsDays: from?.termsDays ?? DEFAULT_TERMS,
+    milestones: defaultMilestones(from?.price ?? null, name),
+    note: "",
+  };
+}
+
+// ── Kept as the store keeps it ────────────────────────────────────────────────────────────────────────────────────────
+
+/** Every text trimmed, an invoice number written as nothing none, in the order the store keeps its fields. */
+export function tidyPlan(p: ProjectPaymentPlan): ProjectPaymentPlan {
+  return {
+    format: p.format,
+    currency: p.currency,
+    contract: p.contract.kind === "stated" ? { kind: "stated", amount: p.contract.amount } : { ...p.contract },
+    vatPercent: p.vatPercent,
+    termsDays: p.termsDays,
+    milestones: p.milestones.map((m) => ({
+      id: m.id,
+      name: m.name.trim(),
+      phase: m.phase,
+      due: m.due,
+      amount: m.amount,
+      changeOrder: m.changeOrder,
+      invoice: m.invoice === null || m.invoice.trim() === "" ? null : m.invoice.trim(),
+    })),
+    note: p.note.trim(),
+  };
+}
+
+/** Whether two plans are the same, as they would be saved: amounts by value ("1.50" is "1.5"), exactly. */
+export function samePlan(a: ProjectPaymentPlan, b: ProjectPaymentPlan): boolean {
+  const n = (x: string) => decimalString(parseDecimal(x));
+  const key = (x: ProjectPaymentPlan) => {
+    const t = tidyPlan(x);
+    return JSON.stringify({
+      ...t,
+      contract: t.contract.kind === "stated" ? { ...t.contract, amount: n(t.contract.amount) } : t.contract,
+      vatPercent: n(t.vatPercent),
+      milestones: t.milestones.map((m) => ({ ...m, amount: n(m.amount) })),
+    });
+  };
+  return key(a) === key(b);
+}
+
+// ── Changing it ───────────────────────────────────────────────────────────────────────────────────────────────────────
+
+export const setContract = (p: ProjectPaymentPlan, contract: PaymentPlanContract, currency?: Currency): ProjectPaymentPlan =>
+  JSON.stringify(contract) === JSON.stringify(p.contract) && (currency === undefined || currency === p.currency)
+    ? p
+    : { ...p, contract, currency: currency ?? p.currency };
+export const setVat = (p: ProjectPaymentPlan, vatPercent: string): ProjectPaymentPlan =>
+  p.vatPercent === vatPercent ? p : { ...p, vatPercent };
+export const setTerms = (p: ProjectPaymentPlan, termsDays: number): ProjectPaymentPlan =>
+  p.termsDays === termsDays ? p : { ...p, termsDays };
+export const setNote = (p: ProjectPaymentPlan, text: string): ProjectPaymentPlan => {
+  const note = paragraphs(text, PAYMENT_PLAN_LIMITS.note);
+  return note === p.note ? p : { ...p, note };
+};
+
+export function setMilestone(p: ProjectPaymentPlan, id: string, patch: Partial<Omit<PaymentMilestone, "id">>): ProjectPaymentPlan {
+  const at = p.milestones.findIndex((m) => m.id === id);
+  const row = p.milestones[at];
+  if (!row) return p;
+  const next: PaymentMilestone = {
+    ...row,
+    ...patch,
+    ...(patch.name !== undefined ? { name: plain(patch.name, PAYMENT_PLAN_LIMITS.name) } : {}),
+    ...(patch.invoice !== undefined && patch.invoice !== null ? { invoice: plain(patch.invoice, PAYMENT_PLAN_LIMITS.invoice) } : {}),
+  };
+  if (JSON.stringify(next) === JSON.stringify(row)) return p;
+  return { ...p, milestones: p.milestones.map((m, i) => (i === at ? next : m)) };
+}
+
+/** Rows added at the end; refused (the plan as it is) where there is no room for them all. */
+export function addMilestones(p: ProjectPaymentPlan, rows: readonly PaymentMilestone[]): ProjectPaymentPlan {
+  if (rows.length === 0 || p.milestones.length + rows.length > PAYMENT_PLAN_LIMITS.milestones) return p;
+  return { ...p, milestones: [...p.milestones, ...rows] };
+}
+
+export const removeMilestones = (p: ProjectPaymentPlan, ids: readonly string[]): ProjectPaymentPlan =>
+  p.milestones.some((m) => ids.includes(m.id)) ? { ...p, milestones: p.milestones.filter((m) => !ids.includes(m.id)) } : p;
+
+export function moveMilestone(p: ProjectPaymentPlan, id: string, by: -1 | 1): ProjectPaymentPlan {
+  const at = p.milestones.findIndex((m) => m.id === id);
+  const to = at + by;
+  if (at < 0 || to < 0 || to >= p.milestones.length) return p;
+  const rows = [...p.milestones];
+  const [row] = rows.splice(at, 1);
+  if (row) rows.splice(to, 0, row);
+  return { ...p, milestones: rows };
+}
+
+/** What a change order brings in excl. VAT, as a plan invoices it. */
+export const revenueOf = (k: KeptChangeOrder): string => decimalString(k.figures.cost.plus(k.figures.margin));
+
+/** Signed change orders taken in, a row each invoicing what it brings in, named by `name`. */
+export const takeChangeOrders = (p: ProjectPaymentPlan, orders: readonly KeptChangeOrder[], name: (k: KeptChangeOrder) => string) =>
+  addMilestones(
+    p,
+    orders.map((k) => newMilestone({ name: name(k), amount: revenueOf(k), changeOrder: k.head.id })),
+  );
+
+/** `difference` put on the last row of `of` (the contract's rows, `null`, or a change order's) not invoiced yet; where
+ * every one is, a new row named `rest` takes it. */
+export function balance(p: ProjectPaymentPlan, of: string | null, difference: Dec, rest: string): ProjectPaymentPlan {
+  if (difference.isZero()) return p;
+  const row = p.milestones.findLast((m) => m.changeOrder === of && m.invoice === null);
+  if (row) return setMilestone(p, row.id, { amount: addAmounts(row.amount, difference.toFixed()) });
+  return addMilestones(p, [newMilestone({ name: rest, amount: addAmounts("0", difference.toFixed()), changeOrder: of })]);
+}
+
+/** The next row to invoice: the first, in the plan's order, without an invoice; null where every one has. */
+export const nextMilestone = (p: ProjectPaymentPlan): PaymentMilestone | null => p.milestones.find((m) => m.invoice === null) ?? null;
+
+/** The next instalment as the page says it: its name and date, or the phase it falls due at; all invoiced, said so. */
+export function nextText(t: DesktopUi, lang: Lang, next: PaymentMilestone | null): string {
+  const p = t.paymentPlans;
+  if (next === null) return p.nextNone;
+  const name = next.name.trim() || p.editor.columns.name;
+  if (next.due !== null) return fill(p.nextDue, { name, date: formatDate(lang, next.due) });
+  if (next.phase === null) return name;
+  const phase = isPhase(next.phase) ? phaseName(lang, next.phase).toLocaleLowerCase(lang) : next.phase;
+  // A row named for its phase ("Opstart", "Ved opstart") says it already.
+  return name.toLocaleLowerCase(lang).includes(phase) ? name : fill(p.nextAt, { name, phase });
+}
+
+// ── Read from the store ───────────────────────────────────────────────────────────────────────────────────────────────
+
+/** The plans read whole, with the sold calculations they invoice and the change orders: the organization's, or one
+ * project's. */
+export type PlansRead =
+  | { readonly state: "failed"; readonly failure: RecordsFailure }
+  | {
+      readonly state: "ready";
+      readonly kept: readonly KeptPlan[];
+      readonly sold: readonly SoldCalculation[];
+      readonly changeOrders: readonly KeptChangeOrder[];
+      /** Plans whose body can't be read: left out, and said. */
+      readonly unreadable: number;
+    };
+
+export async function readPaymentPlans(records: Records, project?: string): Promise<PlansRead> {
+  const [heads, calculations, changeOrders] = await Promise.all([
+    records.list(PAYMENT_PLAN_KIND, project),
+    records.list("calculation" satisfies RecordKind, project),
+    readChangeOrders(records, project),
+  ]);
+  if (!heads.ok) return { state: "failed", failure: heads.failure };
+  if (!calculations.ok) return { state: "failed", failure: calculations.failure };
+  if (changeOrders.state === "failed") return changeOrders;
+  const [bodies, sold] = await Promise.all([
+    Promise.all(heads.value.records.map((h) => records.get(PAYMENT_PLAN_KIND, h.id))),
+    Promise.all(
+      calculations.value.records
+        .filter((h) => h.state === "approved" && h.project !== null)
+        .map(async (h): Promise<SoldCalculation | RecordsFailure | null> => {
+          const got = await records.get("calculation", h.id);
+          if (!got.ok) return got.failure.code === "not-found" ? null : got.failure;
+          const read = calculationOf(got.value.body);
+          const offer = read?.calculation.offer;
+          return {
+            head: got.value.head,
+            currency: read?.calculation.currency ?? null,
+            price: read?.figures.price.known ? read.figures.price.value : null,
+            vatPercent: offer?.vatPercent ?? null,
+            termsDays: offer ? termsDaysOf(offer.payment) : null,
+          };
+        }),
+    ),
+  ]);
+  const kept: KeptPlan[] = [];
+  let unreadable = 0;
+  for (const got of bodies) {
+    if (!got.ok) {
+      // One deleted since the list was read is no longer there.
+      if (got.failure.code !== "not-found") return { state: "failed", failure: got.failure };
+      continue;
+    }
+    const read = planOf(got.value.body);
+    if (read) kept.push({ head: got.value.head, ...read });
+    else unreadable += 1;
+  }
+  const failed = sold.find((s): s is RecordsFailure => s !== null && "code" in s);
+  if (failed) return { state: "failed", failure: failed };
+  return {
+    state: "ready",
+    kept,
+    sold: sold.filter((s): s is SoldCalculation => s !== null && "head" in s),
+    changeOrders: changeOrders.kept,
+    unreadable,
+  };
+}
+
+/** The projects sold without a plan: each one's newest sold calculation, the newest sold first. */
+export function waitingForPlan(sold: readonly SoldCalculation[], kept: readonly KeptPlan[]): SoldCalculation[] {
+  const planned = new Set(kept.map((k) => k.head.project));
+  const seen = new Set<string>();
+  return [...sold]
+    .sort((a, b) => (b.head.approvedAt ?? "").localeCompare(a.head.approvedAt ?? ""))
+    .filter((s) => {
+      const project = s.head.project;
+      if (project === null || planned.has(project) || seen.has(project)) return false;
+      seen.add(project);
+      return true;
+    });
+}
+
+// ── What to look at ───────────────────────────────────────────────────────────────────────────────────────────────────
+
+export type PlanFlaw =
+  /** No project: the store keeps a plan only for one. */
+  | { readonly kind: "no-project" }
+  /** The project has a plan already (the portal refuses a second). Fix: open that one. */
+  | { readonly kind: "plan-exists"; readonly other: KeptPlan }
+  /** What it invoices isn't one of the project's sold calculations as sold. Fix: invoice the project's newest. */
+  | { readonly kind: "contract-not-sold"; readonly sold: SoldCalculation | null }
+  /** The sold calculation is in another currency than the plan. */
+  | { readonly kind: "contract-currency" }
+  /** A sum stated of 0: nothing to invoice. Fix: go to it. */
+  | { readonly kind: "no-sum" }
+  /** Rows invoicing a change order that isn't the project's signed one (the portal refuses it). Fix: take them out. */
+  | { readonly kind: "change-order-gone"; readonly ids: readonly string[] }
+  /** No rows. Fix: the default ones. */
+  | { readonly kind: "no-milestones" }
+  /** A row without a name. Fix: go to it. */
+  | { readonly kind: "unnamed"; readonly id: string; readonly n: number }
+  /** The contract's rows don't add up to the contract (`difference` is what they are short; below 0 over). Fix: put it on
+   * the last row not invoiced. */
+  | { readonly kind: "off-contract"; readonly difference: Dec }
+  /** A change order's rows don't add up to what it brings in. Fix: put the difference on its last row not invoiced. */
+  | { readonly kind: "change-order-amount"; readonly order: KeptChangeOrder; readonly difference: Dec }
+  /** Signed change orders of the project no row invoices yet. Fix: take them in. */
+  | { readonly kind: "change-orders-waiting"; readonly orders: readonly KeptChangeOrder[] }
+  /** Signed change orders in another currency than the plan: said, not offered. */
+  | { readonly kind: "change-orders-foreign"; readonly orders: readonly KeptChangeOrder[] }
+  /** A row whose date has passed without an invoice. Fix: go to its invoice. */
+  | { readonly kind: "overdue"; readonly id: string; readonly name: string; readonly due: string };
+
+/** The flaws the portal refuses a save for: the plan can't be kept as it is. */
+export const STOPS: ReadonlySet<PlanFlaw["kind"]> = new Set([
+  "no-project",
+  "plan-exists",
+  "contract-not-sold",
+  "contract-currency",
+  "change-order-gone",
+]);
+
+const byNumber = (a: KeptChangeOrder, b: KeptChangeOrder) =>
+  a.order.number.localeCompare(b.order.number, "da", { numeric: true, sensitivity: "base" });
+
+/** What to look at in a plan being worked on, what the portal would refuse first. `kept` are the organization's plans
+ * (its own left out by `id`); `sold` the sold calculations; `changeOrders` the change orders; `today` "YYYY-MM-DD". */
+export function planFlaws(
+  working: PlanWorking,
+  id: string | null,
+  kept: readonly KeptPlan[],
+  sold: readonly SoldCalculation[],
+  changeOrders: readonly KeptChangeOrder[],
+  today: string,
+): PlanFlaw[] {
+  const { plan, project } = working;
+  const flaws: PlanFlaw[] = [];
+  if (project === null) flaws.push({ kind: "no-project" });
+  const other = project === null ? undefined : kept.find((k) => k.head.project === project && k.head.id !== id);
+  if (other) flaws.push({ kind: "plan-exists", other });
+  const c = plan.contract;
+  if (c.kind === "calculation" && project !== null) {
+    const mine = soldFor(sold, project);
+    const it = mine.find((s) => s.head.id === c.id && s.head.version === c.version);
+    if (!it) flaws.push({ kind: "contract-not-sold", sold: mine[0] ?? null });
+    else if (it.currency !== null && it.currency !== plan.currency) flaws.push({ kind: "contract-currency" });
+  }
+  if (c.kind === "stated" && parseDecimal(c.amount).isZero()) flaws.push({ kind: "no-sum" });
+
+  const signed = changeOrders.filter((k) => k.head.project === project && k.head.state === "approved");
+  const named = [...new Set(plan.milestones.flatMap((m) => (m.changeOrder === null ? [] : [m.changeOrder])))];
+  const gone = named.filter((x) => !signed.some((k) => k.head.id === x && k.order.currency === plan.currency));
+  if (project !== null && gone.length > 0) flaws.push({ kind: "change-order-gone", ids: gone });
+
+  if (plan.milestones.length === 0) flaws.push({ kind: "no-milestones" });
+  plan.milestones.forEach((m, i) => {
+    if (m.name.trim() === "") flaws.push({ kind: "unnamed", id: m.id, n: i + 1 });
+  });
+  const sums = planSums(plan);
+  const sum = contractSum(plan, sold);
+  if (sum !== null && plan.milestones.length > 0 && !sum.isZero() && !sums.contract.eq(sum)) {
+    flaws.push({ kind: "off-contract", difference: sum.minus(sums.contract) });
+  }
+  for (const k of signed.filter((x) => named.includes(x.head.id)).sort(byNumber)) {
+    const rows = sums.changeOrders.get(k.head.id);
+    const difference = parseDecimal(revenueOf(k)).minus(rows ?? "0");
+    if (!difference.isZero()) flaws.push({ kind: "change-order-amount", order: k, difference });
+  }
+  const notIn = signed.filter((k) => !named.includes(k.head.id)).sort(byNumber);
+  const waiting = notIn.filter((k) => k.order.currency === plan.currency);
+  if (waiting.length > 0) flaws.push({ kind: "change-orders-waiting", orders: waiting });
+  const foreign = notIn.filter((k) => k.order.currency !== plan.currency);
+  if (foreign.length > 0) flaws.push({ kind: "change-orders-foreign", orders: foreign });
+  for (const m of plan.milestones) {
+    if (m.invoice === null && m.due !== null && m.due < today) flaws.push({ kind: "overdue", id: m.id, name: m.name.trim(), due: m.due });
+  }
+  return flaws;
+}

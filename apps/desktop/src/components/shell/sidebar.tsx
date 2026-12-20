@@ -30,7 +30,17 @@ import { Hook, Mark } from "./mark.tsx";
 const CHANGE_ORDERS_AT = capabilities.editing ? 5 : 4;
 const SOURCES_AT = CHANGE_ORDERS_AT + 1;
 
-export type Place = "projects" | "timeline" | "toFix" | "crew" | "changeOrders" | "calculations" | "budgets" | "sources" | "settings";
+export type Place =
+  | "projects"
+  | "timeline"
+  | "toFix"
+  | "crew"
+  | "changeOrders"
+  | "calculations"
+  | "budgets"
+  | "paymentPlans"
+  | "sources"
+  | "settings";
 export type Theme = "dark" | "light";
 
 function NavItem({
@@ -396,6 +406,15 @@ export function Sidebar({
               current={place === "budgets"}
               onClick={() => go("budgets")}
               warm={() => warm("budgets")}
+            />
+          ) : null}
+          {calculations ? (
+            <NavItem
+              icon="paymentPlan"
+              label={t.app.paymentPlans}
+              current={place === "paymentPlans"}
+              onClick={() => go("paymentPlans")}
+              warm={() => warm("paymentPlans")}
             />
           ) : null}
         </Group>

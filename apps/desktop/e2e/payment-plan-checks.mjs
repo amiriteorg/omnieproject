@@ -1,0 +1,320 @@
+// Betalingsplaner (module 5) in the demo build (`vite --mode demo`): the demo's invented records, kept in the page's memory
+// with the portal's rules (lib/demo/records.ts). The demo's sold calculation waiting for a plan, made into one in a press
+// (a share at each phase, adding up to its price), saved with ⌘S; a share changed so the instalments are over the
+// contract, said, and put right in a press, then taken back with Undo and put right again; an invoice number written,
+// the list's figures and next instalment; a signed change order taken in as an instalment of its own; unsaved changes
+// kept across places; the project's page and its way to the plan; a second plan for the project said, with the way to the
+// first; English in a narrow window; and axe-core's WCAG 2.2 A and AA rules on the project's page, and on the list and the
+// editor, light and dark. Invented data only. Not part of run.mjs (the desktop's dev server has no records):
+//
+//   bunx vite --mode demo --port 4797 --strictPort     (in apps/desktop)
+//   node apps/desktop/e2e/payment-plan-checks.mjs http://127.0.0.1:4797/
+import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { launch } from "./browser.mjs";
+
+const axe = readFileSync(createRequire(import.meta.url).resolve("axe-core/axe.min.js"), "utf8");
+const url = process.argv[2] ?? "http://127.0.0.1:4797/";
+const browser = await launch();
+const results = [];
+const check = (name, ok, detail = "") => results.push(`${ok ? "PASS" : "FAIL"}  ${name}${detail ? `  (${detail})` : ""}`);
+const errors = [];
+const MOD = process.platform === "darwin" ? "Meta" : "Control";
+const SOLD = "Lyngby Hovedgade 22, solgt";
+const HEADING = "048 Lyngby Hovedgade 22: betalingsplan";
+
+async function page(width = 1280) {
+  const pg = await browser.newPage({ viewport: { width, height: 900 } });
+  pg.on("pageerror", (e) => errors.push(String(e)));
+  pg.on("dialog", (d) => void d.accept());
+  await pg.goto(url);
+  await pg.getByRole("heading", { name: "Projekter" }).waitFor({ timeout: 30_000 });
+  return pg;
+}
+const toPlace = async (pg, name) => {
+  await pg.getByRole("navigation").getByRole("button", { name }).click();
+};
+const toPlans = async (pg) => {
+  await toPlace(pg, /^Betalingsplaner/);
+  await pg.locator(".payment-plan-records, .payment-plan-editor").first().waitFor({ timeout: 15_000 });
+};
+const kpis = (pg) =>
+  pg
+    .locator("dl.kpis")
+    .first()
+    .innerText()
+    .then((s) => s.replace(/\s+/g, " "));
+const message = (pg) =>
+  pg
+    .locator(".payment-plan-message")
+    .innerText()
+    .catch(() => "");
+const flaws = (pg) => pg.locator("[data-flaw]").evaluateAll((els) => els.map((e) => e.getAttribute("data-flaw")));
+const toList = async (pg) => {
+  await pg.getByRole("button", { name: "Alle betalingsplaner" }).click();
+  await pg.locator(".payment-plan-records").waitFor();
+};
+/** A number as the page writes it in Danish ("1.234.567,5") read back. */
+const kroner = (text) =>
+  Number(
+    text
+      .replace(/[^\d,−-]/g, "")
+      .replace(",", ".")
+      .replace("−", "-"),
+  );
+const kpi = async (pg, label) => {
+  const all = await kpis(pg);
+  const m = new RegExp(`${label} ([−\\d.,]+)`).exec(all);
+  return m ? kroner(m[1]) : Number.NaN;
+};
+/** axe-core's WCAG 2.2 A and AA rules on the page, or the part of it the selector names: what they find. */
+const audit = async (pg, within = null) => {
+  await pg.addScriptTag({ content: axe });
+  return pg.evaluate(async (selector) => {
+    const r = await window.axe.run(selector ? document.querySelector(selector) : document, {
+      runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"] },
+    });
+    return r.violations.map(
+      (v) =>
+        `${v.id}: ${v.nodes
+          .map((n) => n.target.join(" "))
+          .slice(0, 3)
+          .join("; ")}`,
+    );
+  }, within);
+};
+/** The demo's sold calculation made into its project's plan, as it starts. */
+async function makePlan(pg) {
+  await toPlans(pg);
+  await pg.getByRole("button", { name: `Lav betalingsplan: ${SOLD}` }).click();
+  await pg.getByRole("heading", { name: HEADING, level: 1 }).waitFor();
+}
+/** A change order for 048, written and signed on Tillæg. */
+async function signedChangeOrder(pg) {
+  await toPlace(pg, /^Tillæg/);
+  await pg.getByRole("button", { name: "Ny aftaleseddel" }).click();
+  await pg.getByLabel("Projekt", { exact: true }).selectOption({ label: "048 Lyngby Hovedgade 22" });
+  await pg.getByRole("textbox", { name: "Pris for kunden" }).fill("12000");
+  await pg.getByLabel("Nr.", { exact: true }).fill("1");
+  await pg.getByLabel("Budgetlinje", { exact: true }).fill("Montage");
+  await pg.getByRole("button", { name: "Tilføj budgetlinje" }).click();
+  await pg.getByLabel("Omkostning, 1", { exact: true }).fill("8000");
+  await pg.getByLabel("Status", { exact: true }).selectOption({ label: "Sendt til kunden" });
+  await pg.getByRole("button", { name: "Gem", exact: true }).click();
+  await pg.locator(".save-bar").waitFor({ state: "detached" });
+  await pg.getByRole("button", { name: "Marker som underskrevet" }).click();
+  const dialog = pg.getByRole("alertdialog");
+  await dialog.getByRole("textbox", { name: "Hvordan kunden har skrevet under" }).fill("Underskrevet på mail");
+  await dialog.getByRole("button", { name: "Marker som underskrevet" }).click();
+  await pg.locator(".change-order-signed").waitFor();
+}
+
+{
+  const pg = await page();
+  await toPlans(pg);
+  const empty = await pg.locator(".payment-plan-records").innerText();
+  const waiting = await pg.locator(".payment-plans-waiting").innerText();
+  check(
+    "none yet: the page says so, and the demo's sold calculation waits for a plan with its price",
+    empty.includes("Ingen betalingsplaner endnu") &&
+      waiting.includes("Solgt, uden betalingsplan") &&
+      waiting.includes("048 Lyngby Hovedgade 22") &&
+      /Solgt for [\d.]+/.test(waiting),
+    waiting.slice(0, 200),
+  );
+
+  // Made in a press: a share at each phase, adding up to the price; nothing to look at.
+  await pg.getByRole("button", { name: `Lav betalingsplan: ${SOLD}` }).click();
+  await pg.getByRole("heading", { name: HEADING, level: 1 }).waitFor();
+  const rows = await pg.locator("table.payment-plan-rows tbody tr[data-row]").count();
+  const phases = await pg.locator("table.payment-plan-rows tbody tr[data-row] select").evaluateAll((els) => els.map((e) => e.value));
+  const shares = await Promise.all(
+    ["Solgt", "Opstart", "Udførelse", "Aflevering"].map((n) =>
+      pg.getByLabel(`Andel af kontraktsummen, ${n}`, { exact: true }).inputValue(),
+    ),
+  );
+  const contract = await kpi(pg, "Kontraktsum");
+  const planned = await kpi(pg, "Planlagt");
+  check(
+    "made from the sale: four instalments at the phases, 20/30/40/10 %, adding up to the contract sum",
+    rows === 4 &&
+      phases.join() === "solgt,opstart,udfoerelse,aflevering" &&
+      shares.join() === "20,30,40,10" &&
+      contract > 0 &&
+      planned === contract &&
+      (await message(pg)).includes("Planen begynder med en andel ved hver fase"),
+    `${rows} ${phases.join()} ${shares.join()} ${contract} ${planned}`,
+  );
+  check(
+    "made from the sale: nothing to look at, VAT and days net from the offer",
+    (await flaws(pg)).length === 0 &&
+      (await pg.locator(".payment-plan-look").innerText()).includes("Intet at se på") &&
+      (await pg.getByRole("textbox", { name: "Moms (%)" }).inputValue()) === "25",
+  );
+
+  // Saved with ⌘S.
+  await pg.keyboard.press(`${MOD}+s`);
+  await pg.locator(".save-bar").waitFor({ state: "detached" });
+  check("saved with ⌘S: version 1", (await message(pg)).includes("version 1"), await message(pg));
+
+  // A share changed: over the contract, said; the fix puts the difference on the last one not invoiced.
+  await pg.getByLabel("Andel af kontraktsummen, Solgt", { exact: true }).fill("25");
+  await pg.getByLabel("Andel af kontraktsummen, Solgt", { exact: true }).blur();
+  const over = await flaws(pg);
+  const overText = await pg.locator('[data-flaw="off-contract"]').innerText();
+  check(
+    "a share changed: the instalments are over the contract, said by how much",
+    over.join() === "off-contract" && overText.includes("mere end kontraktsummen") && overText.includes("Læg det på Aflevering"),
+    overText,
+  );
+  await pg.locator('[data-flaw="off-contract"]').getByRole("button").click();
+  const fixed = await flaws(pg);
+  const afterFix = await pg.getByLabel("Andel af kontraktsummen, Aflevering", { exact: true }).inputValue();
+  check(
+    "the fix: the difference on Aflevering, nothing to look at",
+    fixed.length === 0 && afterFix === "5" && (await message(pg)).includes("er lagt på Aflevering"),
+    `${fixed.join()} ${afterFix} ${await message(pg)}`,
+  );
+  await pg.locator(".payment-plan-message").getByRole("button", { name: "Fortryd" }).click();
+  check("Undo takes the fix back", (await flaws(pg)).join() === "off-contract");
+  await pg.locator('[data-flaw="off-contract"]').getByRole("button").click();
+
+  // An invoice number on the first: invoiced, and the next instalment is the second.
+  await pg.getByLabel("Faktura, Solgt", { exact: true }).fill("1042");
+  const invoiced = await kpi(pg, "Faktureret");
+  check(
+    "an invoice number: what it bills is invoiced",
+    invoiced > 0 && invoiced === Math.round(contract * 0.25 * 100) / 100,
+    `${invoiced}`,
+  );
+  await pg.getByRole("button", { name: "Gem", exact: true }).click();
+  await pg.locator(".save-bar").waitFor({ state: "detached" });
+  await toList(pg);
+  const row = await pg.locator("table.payment-plans-table tbody tr").first().innerText();
+  check(
+    "the list: the plan with its contract, what is left and the next instalment; nothing waits",
+    (await pg.locator("table.payment-plans-table tbody tr").count()) === 1 &&
+      row.includes("048") &&
+      row.includes("Opstart") &&
+      (await pg.locator(".payment-plans-waiting").count()) === 0 &&
+      (await pg.getByRole("heading", { level: 1 }).locator("..").innerText()).includes("1 betalingsplan"),
+    row.replace(/\s+/g, " "),
+  );
+
+  // A signed change order: said in the plan, taken in as an instalment of its own in a press.
+  await signedChangeOrder(pg);
+  await toPlans(pg);
+  await pg.getByRole("button", { name: "048 Lyngby Hovedgade 22" }).click();
+  await pg.getByRole("heading", { name: HEADING, level: 1 }).waitFor();
+  const waitingFlaw = await pg.locator('[data-flaw="change-orders-waiting"]').innerText();
+  check(
+    "a signed change order not invoiced: said, with the way to take it in",
+    waitingFlaw.includes("1") && waitingFlaw.includes("Tag den med"),
+    waitingFlaw,
+  );
+  await pg.locator('[data-flaw="change-orders-waiting"]').getByRole("button").click();
+  const taken = await pg.locator("table.payment-plan-rows tbody tr[data-row]").last().innerText();
+  const takenAmount = await pg
+    .locator("table.payment-plan-rows tbody tr[data-row]")
+    .last()
+    .getByRole("textbox", { name: /^Beløb/ })
+    .inputValue();
+  check(
+    "taken in: an instalment of its own for what it brings in, nothing more to look at",
+    (await flaws(pg)).length === 0 &&
+      taken.includes("Aftaleseddel 1") &&
+      takenAmount === "12000" &&
+      (await message(pg)).includes("Aftalesedler taget med: 1"),
+    `${taken.replace(/\s+/g, " ")} ${takenAmount}`,
+  );
+
+  // Unsaved changes are kept across places.
+  await toPlace(pg, /^Projekter/);
+  await toPlans(pg);
+  check(
+    "unsaved changes are kept across places",
+    (await message(pg)).includes("ikke er gemt, er her stadig") &&
+      (await pg.locator("table.payment-plan-rows tbody tr[data-row]").count()) === 5,
+  );
+  await pg.keyboard.press(`${MOD}+s`);
+  await pg.locator(".save-bar").waitFor({ state: "detached" });
+
+  // The project's page: the plan's figures and the way to it.
+  await toPlace(pg, /^Projekter/);
+  await pg.getByRole("heading", { name: "Projekter", level: 1 }).waitFor();
+  await pg.getByText("Lyngby Hovedgade 22").first().click();
+  await pg.locator(".project-payment-plan").getByRole("button", { name: "Åbn betalingsplan" }).waitFor({ timeout: 15_000 });
+  const panel = await pg.locator(".project-payment-plan").innerText();
+  check(
+    "the project's page: the plan's figures and next instalment",
+    panel.includes("Betalingsplan i Omnie") && panel.includes("Næste: Opstart"),
+    panel.replace(/\s+/g, " ").slice(0, 200),
+  );
+  const projectAxe = await audit(pg, ".project-payment-plan");
+  check("axe, the project's payment plan", projectAxe.length === 0, projectAxe.join(", "));
+  await pg.locator(".project-payment-plan").getByRole("button", { name: "Åbn betalingsplan" }).click();
+  await pg.getByRole("heading", { name: HEADING, level: 1 }).waitFor();
+  check("its button opens the plan", true);
+
+  // A second plan for the project: said, with the way to the first.
+  await toList(pg);
+  await pg.getByRole("button", { name: "Ny betalingsplan" }).click();
+  await pg.getByRole("heading", { name: "Ny betalingsplan", level: 1 }).waitFor();
+  await pg.locator('select[data-fix="project"]').selectOption("048");
+  const second = await flaws(pg);
+  check("a second plan for the project: said", second.includes("plan-exists"), second.join());
+  await pg.locator('[data-flaw="plan-exists"]').getByRole("button", { name: "Åbn den" }).click();
+  await pg.getByRole("heading", { name: HEADING, level: 1 }).waitFor();
+  check("its fix opens the project's plan", (await pg.locator("table.payment-plan-rows tbody tr[data-row]").count()) === 5);
+  await pg.close();
+}
+
+// English, a narrow window: the list and the editor don't run off, the instalments' table scrolling within its panel.
+{
+  const pg = await page(700);
+  await pg
+    .getByRole("button", { name: "Open menu" })
+    .or(pg.getByRole("button", { name: "Åbn menu" }))
+    .first()
+    .click();
+  await pg.getByRole("button", { name: "EN", exact: true }).click();
+  await toPlace(pg, /^Payment plans/);
+  await pg.getByRole("heading", { name: "Payment plans", level: 1 }).waitFor();
+  const list = await pg.locator(".payment-plan-records").innerText();
+  const listFits = await pg.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1);
+  await pg.getByRole("button", { name: `Make payment plan: ${SOLD}` }).click();
+  await pg.getByRole("heading", { name: "048 Lyngby Hovedgade 22: payment plan", level: 1 }).waitFor();
+  const editorFits = await pg.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1);
+  const rows = await pg.locator("table.payment-plan-rows tbody tr[data-row] select").first().locator("option:checked").innerText();
+  check(
+    "English, a narrow window: the list and the editor fit, the phases named in English",
+    list.includes("Sold, without a payment plan") && listFits && editorFits && rows === "Sold",
+    `${listFits} ${editorFits} ${rows}`,
+  );
+  await pg.close();
+}
+
+// axe-core's WCAG 2.2 A and AA rules on the list and the editor, light and dark.
+for (const theme of ["light", "dark"]) {
+  const pg = await page();
+  if (theme === "dark") await pg.getByRole("button", { name: "Mørk" }).click();
+  await toPlans(pg);
+  const waitingList = await audit(pg);
+  check(`axe, the list with a sale waiting (${theme})`, waitingList.length === 0, waitingList.join(", "));
+  await makePlan(pg);
+  await pg.getByLabel("Andel af kontraktsummen, Solgt", { exact: true }).fill("25");
+  await pg.getByLabel("Andel af kontraktsummen, Solgt", { exact: true }).blur();
+  const editor = await audit(pg);
+  check(`axe, the editor with something to look at (${theme})`, editor.length === 0, editor.join(", "));
+  await pg.getByRole("button", { name: "Gem", exact: true }).click();
+  await pg.locator(".save-bar").waitFor({ state: "detached" });
+  await toList(pg);
+  const list = await audit(pg);
+  check(`axe, the list (${theme})`, list.length === 0, list.join(", "));
+  await pg.close();
+}
+
+check("no errors in the page", errors.length === 0, errors.join(" | "));
+await browser.close();
+console.log(results.join("\n"));
+process.exit(results.some((r) => r.startsWith("FAIL")) ? 1 : 0);

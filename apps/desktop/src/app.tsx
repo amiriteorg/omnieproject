@@ -30,6 +30,7 @@ import {
   CalculationsView,
   ChangeOrdersView,
   CrewView,
+  PaymentPlansView,
   ProjectView,
   SettingsView,
   SourcesView,
@@ -39,12 +40,14 @@ import {
   warmWhenIdle,
 } from "./views/lazy.ts";
 import { Palette } from "./views/palette.tsx";
+import type { PlansTarget } from "./views/payment-plans.tsx";
 import { usePhases } from "./views/phase.tsx";
 import { ProjectsView } from "./views/projects.tsx";
 import type { Section } from "./views/settings.tsx";
 
 // The places (ADR-0008 decision 9, amended): the list, the timeline, what to fix, the crew plan, the change orders, the
-// calculations and the budgets (where the organization's records can be had), one project, the sources, and the settings.
+// calculations, the budgets and the payment plans (where the organization's records can be had), one project, the
+// sources, and the settings.
 
 /** The places a project's page is opened from, and goes back to. */
 type ListPlace = "projects" | "timeline" | "toFix" | "crew" | "changeOrders";
@@ -62,10 +65,10 @@ const PLACES = (
     ? ["projects", "timeline", "toFix", "crew", "changeOrders", "sources"]
     : ["projects", "timeline", "toFix", "changeOrders", "sources"]
 ) as readonly Place[];
-// Kalkulationer and Budgetter have no ⌘ number (they came after them; the numbers stay as people learned them), and are
+// Kalkulationer, Budgetter and Betalingsplaner have no ⌘ number (they came after them; the numbers stay as people learned them), and are
 // remembered only where they are offered (RECORDS), so the app never opens on a place it doesn't show.
 const RECORDS = capabilities.demo || capabilities.browserStorage;
-const REMEMBERED: readonly Place[] = [...PLACES, ...(RECORDS ? (["calculations", "budgets"] as const) : []), "settings"];
+const REMEMBERED: readonly Place[] = [...PLACES, ...(RECORDS ? (["calculations", "budgets", "paymentPlans"] as const) : []), "settings"];
 /** The kinds of view a history entry may hold (lib/view-history.ts). */
 const KINDS: ReadonlySet<string> = new Set<string>([...REMEMBERED, "project"]);
 // The theme the person chose, and only that: written when they pick one, never just for opening the app. (Versions
@@ -307,7 +310,9 @@ export function App() {
   const place: Place = view.kind === "project" ? view.from : view.kind;
   // A list place, for a project opened from Gå til over a place that isn't one.
   const listPlace: ListPlace =
-    place === "sources" || place === "settings" || place === "calculations" || place === "budgets" ? "projects" : place;
+    place === "sources" || place === "settings" || place === "calculations" || place === "budgets" || place === "paymentPlans"
+      ? "projects"
+      : place;
   useEffect(() => {
     remember(PLACE_KEY, place);
   }, [place]);
@@ -378,6 +383,12 @@ export function App() {
       .then((m) => m.showInBudgets(target))
       .catch(() => {})
       .finally(() => go("budgets"));
+  // And Betalingsplaner's, from the project's page.
+  const toPaymentPlans = (target: PlansTarget) =>
+    void import("./views/payment-plans.tsx")
+      .then((m) => m.showInPaymentPlans(target))
+      .catch(() => {})
+      .finally(() => go("paymentPlans"));
   // Afslut måned from Gå til: to Projekter, where its dialog opens (views/projects.tsx), offered where the button there is.
   const [closeWanted, setCloseWanted] = useState(false);
   const closeOffered =
@@ -565,6 +576,7 @@ export function App() {
                     role: recordsRole,
                     toBudgets,
                   }}
+                  toPaymentPlans={toPaymentPlans}
                 />
               ) : place === "crew" ? (
                 <CrewView t={t} lang={lang} loaded={loaded} open={(key) => setView({ kind: "project", key, from: "crew" })} />
@@ -580,6 +592,15 @@ export function App() {
                 />
               ) : place === "budgets" ? (
                 <BudgetsView
+                  t={t}
+                  lang={lang}
+                  orgId={capabilities.demo ? null : (portalSession?.orgId ?? null)}
+                  waiting={!capabilities.demo && !portalAsked}
+                  role={recordsRole}
+                  projects={loaded.data?.projects ?? []}
+                />
+              ) : place === "paymentPlans" ? (
+                <PaymentPlansView
                   t={t}
                   lang={lang}
                   orgId={capabilities.demo ? null : (portalSession?.orgId ?? null)}
