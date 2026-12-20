@@ -106,13 +106,50 @@ export function Grid({ scale, width, plot, lang }: { scale: Scale; width: number
         const y = TOP + (1 - position(scale, tick)) * plot;
         return (
           <g key={tick}>
-            <line x1={LEFT} x2={width} y1={y} y2={y} className={tick === 0 ? "stroke-line-strong" : "stroke-border"} strokeWidth={1} />
-            <text x={LEFT - 10} y={y + 4} textAnchor="end" className="fill-ink-3 text-[11.5px] tabular-nums">
+            <line
+              x1={LEFT}
+              x2={width}
+              y1={y}
+              y2={y}
+              className={
+                tick === 0 ? "stroke-line-strong forced-colors:stroke-[CanvasText]" : "stroke-border forced-colors:stroke-[GrayText]"
+              }
+              strokeWidth={1}
+            />
+            <text
+              x={LEFT - 10}
+              y={y + 4}
+              textAnchor="end"
+              className="fill-ink-3 text-[11.5px] tabular-nums forced-colors:fill-[CanvasText]"
+            >
               {axisAmount(lang, tick)}
             </text>
           </g>
         );
       })}
+    </g>
+  );
+}
+
+/** What the plot's two halves mean, written in them at the left (the audit of 2026-12-20, C9): below the line is money
+ * going out in Ind og ud but money owed in Hvor er pengene. A half too small to hold its words goes without. On a halo
+ * of the surface, so a bar under it doesn't hide it. */
+export function Halves({ zero, plot, above, below }: { zero: number; plot: number; above: string; below: string }) {
+  const room = 22;
+  const text =
+    "fill-ink-3 stroke-[var(--surface)] text-[11.5px] [paint-order:stroke] [stroke-linejoin:round] [stroke-width:3px] forced-colors:fill-[CanvasText] forced-colors:stroke-[Canvas]";
+  return (
+    <g className="plot-halves">
+      {zero - TOP >= room ? (
+        <text x={LEFT + 6} y={TOP + 12} className={text}>
+          ↑ {above}
+        </text>
+      ) : null}
+      {TOP + plot - zero >= room ? (
+        <text x={LEFT + 6} y={TOP + plot - 6} className={text}>
+          ↓ {below}
+        </text>
+      ) : null}
     </g>
   );
 }
@@ -131,6 +168,8 @@ export const num = (d: Dec) => Number(d.toFixed(2));
 
 /** The wash between the lines: stronger in dark mode, where 12 % could hardly be seen (the audit of 2026-12-20). */
 const WASH = "opacity-[0.12] dark:opacity-20";
+const WASH_EARNED = `fill-series-earned forced-colors:fill-[CanvasText] ${WASH}`;
+const WASH_INVOICED = `fill-series-invoiced forced-colors:fill-[Highlight] ${WASH}`;
 
 export function ProgressChart({
   t,
@@ -265,16 +304,23 @@ export function ProgressChart({
           <Grid scale={scale} width={width - right + 8} plot={plot} lang={lang} />
           {washes.map((w, i) => (
             // biome-ignore lint/suspicious/noArrayIndexKey: drawn again whole each time.
-            <path key={i} d={w.d} className={cn(w.ahead === "earned" ? "fill-series-earned" : "fill-series-invoiced", WASH)} />
+            <path key={i} d={w.d} className={w.ahead === "earned" ? WASH_EARNED : WASH_INVOICED} />
           ))}
           {active !== null ? <line x1={x(shown)} x2={x(shown)} y1={TOP} y2={TOP + plot} className="stroke-ink-3" strokeWidth={1} /> : null}
-          <path d={earnedPath} fill="none" className="stroke-series-earned" strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
+          <path
+            d={earnedPath}
+            fill="none"
+            className="stroke-series-earned forced-colors:stroke-[CanvasText]"
+            strokeWidth={2}
+            strokeLinejoin="round"
+            strokeLinecap="round"
+          />
           {runs.map((d) => (
             <path
               key={d}
               d={d}
               fill="none"
-              className="stroke-series-invoiced"
+              className="stroke-series-invoiced forced-colors:stroke-[Highlight]"
               strokeWidth={2}
               strokeLinejoin="round"
               strokeLinecap="round"
@@ -283,17 +329,29 @@ export function ProgressChart({
           {/* The month's dots, ringed in the surface so they stay clear where the lines cross. */}
           {[shown].map((i) => (
             <g key={i}>
-              <circle cx={x(i)} cy={y(earned[i] as number)} r={4.5} className="fill-series-earned stroke-card" strokeWidth={2} />
+              <circle
+                cx={x(i)}
+                cy={y(earned[i] as number)}
+                r={4.5}
+                className="fill-series-earned stroke-card forced-colors:fill-[CanvasText] forced-colors:stroke-[Canvas]"
+                strokeWidth={2}
+              />
               {invoiced[i] !== null && invoiced[i] !== undefined ? (
-                <circle cx={x(i)} cy={y(invoiced[i] as number)} r={4.5} className="fill-series-invoiced stroke-card" strokeWidth={2} />
+                <circle
+                  cx={x(i)}
+                  cy={y(invoiced[i] as number)}
+                  r={4.5}
+                  className="fill-series-invoiced stroke-card forced-colors:fill-[Highlight] forced-colors:stroke-[Canvas]"
+                  strokeWidth={2}
+                />
               ) : null}
             </g>
           ))}
-          <text x={width - right + 14} y={ye + 4} className="fill-ink-2 text-[12px]">
+          <text x={width - right + 14} y={ye + 4} className="fill-ink-2 text-[12px] forced-colors:fill-[CanvasText]">
             {s.earned}
           </text>
           {yi !== null ? (
-            <text x={width - right + 14} y={yi + 4} className="fill-ink-2 text-[12px]">
+            <text x={width - right + 14} y={yi + 4} className="fill-ink-2 text-[12px] forced-colors:fill-[CanvasText]">
               {s.invoiced}
             </text>
           ) : null}
@@ -304,7 +362,7 @@ export function ProgressChart({
                 x={x(i)}
                 y={HEIGHT - 6}
                 textAnchor="middle"
-                className={cn("text-[11.5px]", i === shown ? "fill-ink font-medium" : "fill-ink-3")}
+                className={cn("text-[11.5px]", i === shown ? "fill-ink font-medium" : "fill-ink-3", "forced-colors:fill-[CanvasText]")}
               >
                 {monthLabel(lang, row.month, year(i))}
               </text>
@@ -417,10 +475,15 @@ export function MoneyChart({
           {months.map((mm, i) => (
             <g key={mm.month}>
               {/* An empty month draws nothing, not a 1px stub at the line. */}
-              {num(mm.over) > 0 ? <path d={barPath(x(i), barW, zero - 1, y(num(mm.over)))} className="fill-series-invoiced" /> : null}
-              {num(mm.under) > 0 ? <path d={barPath(x(i), barW, zero + 1, y(-num(mm.under)))} className="fill-series-earned" /> : null}
+              {num(mm.over) > 0 ? (
+                <path d={barPath(x(i), barW, zero - 1, y(num(mm.over)))} className="fill-series-invoiced forced-colors:fill-[Highlight]" />
+              ) : null}
+              {num(mm.under) > 0 ? (
+                <path d={barPath(x(i), barW, zero + 1, y(-num(mm.under)))} className="fill-series-earned forced-colors:fill-[CanvasText]" />
+              ) : null}
             </g>
           ))}
+          <Halves zero={zero} plot={plot} above={s.overHalf} below={s.underHalf} />
           {months.map((mm, i) =>
             show(i) ? (
               <text
@@ -428,7 +491,7 @@ export function MoneyChart({
                 x={x(i) + barW / 2}
                 y={HEIGHT - 6}
                 textAnchor="middle"
-                className={cn("text-[11.5px]", i === shown ? "fill-ink font-medium" : "fill-ink-3")}
+                className={cn("text-[11.5px]", i === shown ? "fill-ink font-medium" : "fill-ink-3", "forced-colors:fill-[CanvasText]")}
               >
                 {monthLabel(lang, mm.month, year(i))}
               </text>

@@ -44,7 +44,7 @@ export function FirmBars({ t, lang, rows, className }: { t: DesktopUi; lang: Lan
                 ] as const,
               ]
             : []),
-          ["h-[8px] w-[14px] bg-series-invoiced forced-colors:bg-[Highlight]", u.chart.invoiced],
+          ["h-[8px] w-[14px] bg-series-cost forced-colors:bg-[Highlight]", u.chart.invoiced],
         ]}
       />
       <ul className="m-0 mt-3 grid list-none gap-3.5 p-0">
@@ -85,7 +85,7 @@ export function FirmBars({ t, lang, rows, className }: { t: DesktopUi; lang: Lan
                 </span>
                 <span className="block h-[8px] rounded-[2px] bg-[var(--track)]">
                   <span
-                    className="block h-full rounded-r-[4px] bg-series-invoiced forced-colors:bg-[Highlight]"
+                    className="block h-full rounded-r-[4px] bg-series-cost forced-colors:bg-[Highlight]"
                     style={{ width: `${share(r.figures.invoiced, r.figures.contract)}%` }}
                   />
                 </span>
@@ -96,7 +96,7 @@ export function FirmBars({ t, lang, rows, className }: { t: DesktopUi; lang: Lan
                   {earned ? kr(lang, earned) : u.chart.notMeasured}
                 </span>
                 <span aria-hidden="true" className="inline-flex items-center justify-end gap-1.5">
-                  <span className={cn(SWATCH, "bg-series-invoiced forced-colors:bg-[Highlight]")} />
+                  <span className={cn(SWATCH, "bg-series-cost forced-colors:bg-[Highlight]")} />
                   {kr(lang, r.figures.invoiced)}
                 </span>
               </span>
