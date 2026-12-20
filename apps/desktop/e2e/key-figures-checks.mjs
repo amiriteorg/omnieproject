@@ -774,6 +774,103 @@ for (const theme of ["light", "dark"]) {
   await pg.close();
 }
 
+{
+  // The audit of 2026-12-20 (C7): on a phone each month's readout wrapped to its own height, so the chart under it moved
+  // as the month changed, and a mouse resting where the chart had been took the month back from the keys.
+  const pg = await page();
+  await pg.locator(".places").getByRole("button", { name: "Betalingsplaner" }).click();
+  await pg.getByRole("button", { name: "Lav betalingsplan: Lyngby Hovedgade 22, solgt" }).click();
+  await pg.getByRole("heading", { name: "048 Lyngby Hovedgade 22: betalingsplan", level: 1 }).waitFor();
+  await pg.getByLabel("Dato, Solgt", { exact: true }).fill("2026-12-01");
+  await pg.getByLabel("Dato, Opstart", { exact: true }).fill("2027-01-05");
+  await pg.getByLabel("Dato, Udførelse", { exact: true }).fill("2027-03-01");
+  await pg.getByRole("button", { name: "Gem", exact: true }).click();
+  await pg
+    .getByText(/gemt/i)
+    .first()
+    .waitFor({ timeout: 15_000 })
+    .catch(() => {});
+  await toPlace(pg);
+  await pg.setViewportSize({ width: 390, height: 900 });
+  await pg.waitForTimeout(400);
+  // Where the readout is and how tall, and where the chart under it starts, in the page.
+  const where = (sel) =>
+    pg.locator(sel).evaluate((f) => {
+      const box = f.querySelector(".readout-box") ?? f.querySelector(".readout");
+      const plot = f.querySelector("[role=slider]") ?? f.querySelector("ul");
+      return { h: Math.round(box.getBoundingClientRect().height), top: Math.round(plot.getBoundingClientRect().top + window.scrollY) };
+    });
+  for (const [name, sel] of [
+    ["Ind og ud", ".in-out-chart"],
+    ["Hvor er pengene", ".kf-money figure"],
+  ]) {
+    const slider = pg.locator(sel).getByRole("slider");
+    await slider.focus();
+    await slider.scrollIntoViewIfNeeded();
+    // The mouse at rest just inside the chart's foot: a chart moved up by a shorter readout slides out from under it.
+    const b = await slider.boundingBox();
+    await pg.mouse.move(b.x + b.width / 2, b.y + b.height - 4);
+    await pg.keyboard.press("Home");
+    await pg.waitForTimeout(150);
+    const last = Number(await slider.getAttribute("aria-valuemax"));
+    const steps = [];
+    const seen = [];
+    for (let i = 0; i <= last; i++) {
+      if (i > 0) await pg.keyboard.press("ArrowRight");
+      await pg.waitForTimeout(150);
+      steps.push(Number(await slider.getAttribute("aria-valuenow")));
+      seen.push(await where(sel));
+    }
+    const heights = [...new Set(seen.map((w) => w.h))];
+    const tops = [...new Set(seen.map((w) => w.top))];
+    check(
+      `${name} on a phone: the readout keeps one height from month to month, so the chart under it stays put`,
+      heights.length === 1 && tops.length === 1,
+      `heights ${heights.join("/")}, chart tops ${tops.join("/")}`,
+    );
+    check(
+      `${name} on a phone: with the mouse at rest over the chart, → walks every month in order`,
+      steps.length > 1 && steps.every((v, i) => v === i),
+      steps.join(" "),
+    );
+  }
+  await pg.close();
+}
+{
+  // A project's months chart: one column at a time takes the focus, and the readout above keeps one height too.
+  const pg = await page();
+  await pg.getByText("Strandvejen 12", { exact: true }).first().click();
+  const months = pg
+    .locator("figure", { has: pg.locator("ul[aria-label]") })
+    .filter({ has: pg.locator(".readout") })
+    .first();
+  await months.waitFor({ timeout: 15_000 });
+  await pg.setViewportSize({ width: 390, height: 900 });
+  await pg.waitForTimeout(400);
+  const columns = months.locator("ul > li");
+  const count = await columns.count();
+  const tabStop = months.locator("ul > li[tabindex='0']");
+  await tabStop.focus();
+  await pg.keyboard.press("Home");
+  const seen = [];
+  for (let i = 0; i < count; i++) {
+    if (i > 0) await pg.keyboard.press("ArrowRight");
+    await pg.waitForTimeout(100);
+    seen.push(
+      await months.evaluate((f) => {
+        const box = f.querySelector(".readout-box") ?? f.querySelector(".readout");
+        return Math.round(box.getBoundingClientRect().height);
+      }),
+    );
+  }
+  check(
+    "a project's months chart on a phone: the readout keeps one height from month to month",
+    count > 1 && new Set(seen).size === 1,
+    `${count} months, heights ${[...new Set(seen)].join("/")}`,
+  );
+  await pg.close();
+}
+
 check("no errors in the page", errors.length === 0, errors.join(" | "));
 await browser.close();
 console.log(results.join("\n"));

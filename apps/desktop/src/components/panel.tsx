@@ -187,6 +187,36 @@ export function ChartKey({
   );
 }
 
+const READOUT_LINE = "[grid-area:1/1] m-0 flex min-h-[21px] flex-wrap content-start gap-x-4 gap-y-1 text-[13px] tabular-nums";
+
+/** The readout above a month chart: the figures of the month shown (`months[shown]`). Every other month's readout is
+ * laid unseen in the same place, so the readout is as tall as its tallest month, and the chart under it doesn't move as
+ * the month changes, also where the lines wrap on a phone. Moved, the chart would slide under a resting mouse, and the
+ * browser would take the month back from the keys (the audit of 2026-12-20, Charts 7). */
+export function Readout({
+  months,
+  shown,
+  className = "mb-[10px]",
+}: {
+  months: readonly ReactNode[];
+  shown: number | null;
+  className?: string;
+}) {
+  return (
+    <div className={cn("readout-box mt-[10px] grid", className)} aria-hidden="true">
+      <p className={cn("readout", READOUT_LINE)}>{shown === null ? null : months[shown]}</p>
+      {months.map((m, i) =>
+        i === shown ? null : (
+          // biome-ignore lint/suspicious/noArrayIndexKey: one readout per month, in the months' order
+          <p key={i} className={cn("readout-size invisible", READOUT_LINE)}>
+            {m}
+          </p>
+        ),
+      )}
+    </div>
+  );
+}
+
 /** The quiet button: outline on Surface 2, ink, as Kilder's and Indstillinger's are, with the outline variant's glass
  * finish (index.css's .pill). */
 export const QUIET =
