@@ -5,6 +5,7 @@ import { Panel, PanelHead } from "../components/panel.tsx";
 import { Button } from "../components/ui/button.tsx";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../components/ui/select.tsx";
 import { errorText } from "../components.tsx";
+import { Icon } from "../icons.tsx";
 import type { ProjectRow } from "../lib/ipc.ts";
 import { checkDate, currentPhase, EARLIEST, historyOf, isPhase, localToday, PHASES, type Phase, phaseName } from "../lib/phases.ts";
 import { cn } from "../lib/utils.ts";
@@ -15,6 +16,32 @@ import type { LastPhase, Phasing } from "./phase.tsx";
 
 /** Why a change can't be made, before anything is sent. */
 type Refusal = "no-phase" | "same" | "empty" | "not-a-date" | "future" | "too-early";
+
+/** The Fase panel's heading: the page's section bar and the phase beside the title lead to it. */
+export const PHASE_TITLE = "phase-title";
+
+/** The project's phase beside its title and status, since the panel to change it is further down, below the money (the
+ * audit of 2026-12-20, Sales 10). Pressed, the page goes to the panel with the choice of the next phase focused. */
+export function PhaseChip({ t, lang, row, phasing }: { t: DesktopUi; lang: Lang; row: ProjectRow; phasing: Phasing }) {
+  if (!phasing.ready || phasing.problem !== null) return null;
+  const current = currentPhase(phasing.changes, row.number);
+  const words = current ? phaseName(lang, current.phase) : t.phases.none;
+  return (
+    <button
+      type="button"
+      className="phase-chip inline-flex h-6 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full border border-border bg-surface px-2.5 font-medium text-[12.5px] text-ink-2 hover:bg-hover hover:text-ink"
+      title={current ? `${words} ${fill(t.phases.since, { date: formatDate(lang, current.from) })}` : undefined}
+      aria-label={fill(t.phases.chip, { phase: words })}
+      onClick={() => {
+        document.getElementById(PHASE_TITLE)?.scrollIntoView({ block: "start" });
+        document.querySelector<HTMLElement>(".phase-panel .phase-choice")?.focus({ preventScroll: true });
+      }}
+    >
+      <Icon name="timeline" size={13} />
+      {words}
+    </button>
+  );
+}
 
 /** On a project's page: its phase and since when, a form to set the next one from a date, the last change with
  * Fortryd, and the history behind a disclosure. */
@@ -90,8 +117,8 @@ export function PhasePanel({ t, lang, row, phasing }: { t: DesktopUi; lang: Lang
   const unreadable = phasing.problem !== null;
 
   return (
-    <Panel className="phase-panel mb-4 pb-4" aria-labelledby={`${id}-title`}>
-      <PanelHead id={`${id}-title`} title={t.phases.title} info={t.phases.intro} kept={t.app.keptHere} />
+    <Panel className="phase-panel mb-4 pb-4" aria-labelledby={PHASE_TITLE}>
+      <PanelHead id={PHASE_TITLE} title={t.phases.title} info={t.phases.intro} kept={t.app.keptHere} />
       <div className="grid gap-3 px-5 pt-3">
         {unreadable ? (
           <p className="banner warning m-0" role="status">

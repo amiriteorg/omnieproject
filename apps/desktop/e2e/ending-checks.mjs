@@ -107,8 +107,8 @@ async function page({ lang = "da", project = "Strandvejen 12", height = 820, dat
   const bar = pg.getByRole("navigation", { name: "Afsnit" });
   const links = await bar.getByRole("button").allInnerTexts();
   check(
-    "the sections bar names the page's sections",
-    links.join(",") === "Økonomi,Tal fra e-conomic,Disponeret,Bemanding,Datakilder",
+    "the sections bar names the page's sections, Fase after the money",
+    links.join(",") === "Økonomi,e-conomic,Disponeret,Fase,Bemanding,Kilder",
     links.join(","),
   );
   // In the order the page has them: the bar reads as the page does.
@@ -141,11 +141,11 @@ async function page({ lang = "da", project = "Strandvejen 12", height = 820, dat
   );
   // Near the page's end, a section can't come all the way up: it comes into view, below the bar, with the focus.
   for (const [name, id] of [
-    ["Fra e-conomic", "economic-costs"],
+    ["e-conomic", "economic-costs"],
     ["Bemanding", "crew-on"],
   ]) {
     await pg.evaluate(() => window.scrollTo(0, 0));
-    await bar.getByRole("button", { name }).focus();
+    await bar.getByRole("button", { name, exact: true }).focus();
     await pg.keyboard.press("Enter");
     await pg.waitForTimeout(200);
     const end = await pg.evaluate(

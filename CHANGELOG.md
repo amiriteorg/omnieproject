@@ -6,6 +6,10 @@ repository on GitHub starts its own numbering.
 
 ## Unreleased
 
+- **A project opens on its money.** Its page starts with the figures, the budget, Økonomi, e-conomic, both payment
+  plans together, Stade and UE; the Fase form moved down, and the phase stands under the title as a chip that jumps to
+  it. The sections bar names every section, in the page's order and short words ("UE", "Kilder"), and scrolls on a
+  phone.
 - **A project's running totals, drawn.** "Måned | I alt" on a project's months chart turns its bars into two lines,
   costs and invoicing to date, against the budget and what was sold, each a dashed line with its name and amount. The
   figures above say how far each has come: "102 % af budget", "90 % af solgt".

@@ -435,6 +435,100 @@ for (const theme of ["light", "dark"]) {
   await pg.close();
 }
 
+// ── A project's page opens on its money (the audit of 2026-12-20, Sales 10) ─────────────────────────────────────────
+{
+  const pg = await page();
+  await pg.getByText("Lyngby Hovedgade 22", { exact: true }).first().click();
+  await pg.getByRole("heading", { name: "Lyngby Hovedgade 22", level: 1 }).waitFor();
+  await pg.locator("#sources-title").waitFor({ timeout: 15_000 });
+  await pg.waitForTimeout(800);
+  const order = await pg.evaluate(() =>
+    [...document.querySelectorAll(".view h2[id]")].map((h) => ({ id: h.id, top: Math.round(h.getBoundingClientRect().top + scrollY) })),
+  );
+  const at = (id) => order.findIndex((h) => h.id === id);
+  check(
+    "the page opens on its money: Hvor ender vi?, Budget and Økonomi come before Fase",
+    at("ending-title") >= 0 &&
+      at("project-budget-title") > at("ending-title") &&
+      at("finances-title") > at("project-budget-title") &&
+      at("phase-title") > at("finances-title") &&
+      at("phase-title") > at("project-subcontracts"),
+    order.map((h) => h.id).join(" "),
+  );
+  check(
+    "the two payment plans are read together: the workbook's straight after Omnie's",
+    at("project-payment-plan") >= 0 && at("payments-title") === at("project-payment-plan") + 1,
+    order.map((h) => h.id).join(" "),
+  );
+  // The phase beside the title and status, leading to the panel.
+  const chip = pg.locator(".view-head .phase-chip");
+  const words = (await chip.count()) === 1 ? (await chip.innerText()).trim() : "";
+  check(
+    "the phase sits beside the title, named for what pressing it does",
+    words === "Byggetilladelse" && (await chip.getAttribute("aria-label")) === "Byggetilladelse: skift fase",
+    `${words} // ${await chip.getAttribute("aria-label").catch(() => null)}`,
+  );
+  if (words) {
+    await chip.click();
+    await pg.waitForTimeout(400);
+    const there = await pg.evaluate(() => ({
+      focused: document.activeElement?.classList.contains("phase-choice") ?? false,
+      top: Math.round(document.getElementById("phase-title")?.getBoundingClientRect().top ?? -1),
+    }));
+    check(
+      "pressed, it goes to the Fase panel with the next phase to choose focused",
+      there.focused && there.top >= 0 && there.top < 300,
+      JSON.stringify(there),
+    );
+  }
+  // The section bar names every money section, in the page's order, and each leads to its own.
+  const bar = await pg.locator("nav.section-bar button").allInnerTexts();
+  check(
+    "the section bar names Budget, Stade, UE and Fase, in the page's order",
+    bar.join("|") === "Budget|Økonomi|e-conomic|Betalingsplan|Stade|UE|Disponeret|Fase|Bemanding|Kilder",
+    bar.join("|"),
+  );
+  const targets = [
+    ["Budget", "project-budget-title"],
+    ["Betalingsplan", "project-payment-plan"],
+    ["Stade", "project-stade"],
+    ["UE", "project-subcontracts"],
+    ["Fase", "phase-title"],
+    ["Bemanding", "fitters-title"],
+  ];
+  const lands = [];
+  for (const [name] of targets) {
+    // Without the button, a failed check rather than a stopped suite.
+    const link = pg.locator("nav.section-bar").getByRole("button", { name, exact: true });
+    if ((await link.count()) === 0) {
+      lands.push(`${name}→none`);
+      continue;
+    }
+    await link.click();
+    await pg.waitForTimeout(150);
+    lands.push(`${name}→${await pg.evaluate(() => document.activeElement?.id ?? "")}`);
+  }
+  check("each leads to its section's heading", lands.join(" ") === targets.map(([name, id]) => `${name}→${id}`).join(" "), lands.join(" "));
+  // A phone: the bar is one row that scrolls sideways, not rows held over the page.
+  await pg.setViewportSize({ width: 390, height: 844 });
+  await pg.evaluate(() => scrollTo(0, 0));
+  await pg.waitForTimeout(300);
+  const phone = await pg.evaluate(() => {
+    const nav = document.querySelector("nav.section-bar");
+    return {
+      h: Math.round(nav?.getBoundingClientRect().height ?? -1),
+      scrolls: (nav?.scrollWidth ?? 0) > (nav?.clientWidth ?? 0),
+      page: document.documentElement.scrollWidth,
+    };
+  });
+  check(
+    "on a phone the bar is one row that scrolls, and the page is no wider than the window",
+    phone.h <= 46 && phone.scrolls && phone.page <= 390,
+    JSON.stringify(phone),
+  );
+  await pg.close();
+}
+
 check("no errors in the page", errors.length === 0, errors.join(" | "));
 await browser.close();
 console.log(results.join("\n"));
