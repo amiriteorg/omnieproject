@@ -692,6 +692,24 @@ const pick = (pg, name, buffer) => pg.locator('input[type="file"]').setInputFile
   await pg.close();
 }
 
+// A sold (approved) calculation offers its budget in one press, rather than the way round by the sidebar and Budgetter's
+// list (the QC of 2026-12-20).
+{
+  const pg = await page();
+  await toCalculations(pg);
+  await pg.getByRole("button", { name: "Lyngby Hovedgade 22, solgt" }).click();
+  await pg.getByRole("heading", { name: "Lyngby Hovedgade 22, solgt", level: 1 }).waitFor();
+  const offered = await pg.getByRole("button", { name: "Lav budget" }).count();
+  check("an approved calculation offers Lav budget", offered === 1, `${offered}`);
+  if (offered === 1) {
+    await pg.getByRole("button", { name: "Lav budget" }).click();
+    await pg.getByRole("heading", { name: "048 Lyngby Hovedgade 22: Oprindeligt budget", level: 1 }).waitFor({ timeout: 10_000 });
+    const basis = await pg.locator(".budget-basis").innerText();
+    check("…which makes it in Budgetter, from that calculation", basis.includes("kalkulationen “Lyngby Hovedgade 22, solgt”"), basis);
+  }
+  await pg.close();
+}
+
 // axe-core's WCAG 2.2 A and AA rules on the list and the editor, light and dark.
 for (const theme of ["light", "dark"]) {
   const pg = await page();

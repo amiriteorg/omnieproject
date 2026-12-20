@@ -183,6 +183,7 @@ export function CalculationEditor({
   close,
   openNew,
   sender,
+  toBudgets,
 }: {
   t: DesktopUi;
   lang: Lang;
@@ -194,6 +195,8 @@ export function CalculationEditor({
   openNew: (working: Working, copied: boolean) => void;
   /** The organization's name: who its offers are from. */
   sender: string;
+  /** Budgetter, told to make this calculation, once approved, into a budget. */
+  toBudgets?: ((target: { readonly kind: "make"; readonly calculation: string }) => void) | undefined;
 }) {
   const c = t.calculation;
   // Changes kept from before (the list, another place) are put back over what is read.
@@ -501,6 +504,13 @@ export function CalculationEditor({
               <QuietButton onClick={copyAsNew}>
                 <Icon name="copy" />
                 {c.copyAsNew}
+              </QuietButton>
+            ) : null}
+            {/* Sold, it is ready to be a budget: one press, rather than the way round by Budgetter's list. */}
+            {approved && head && toBudgets && mayWrite(role, "budget") ? (
+              <QuietButton onClick={() => toBudgets({ kind: "make", calculation: head.id })}>
+                <Icon name="budget" />
+                {t.budgets.ready.make}
               </QuietButton>
             ) : null}
             {head && !approved && viewing === null && mayApprove(role) ? (
