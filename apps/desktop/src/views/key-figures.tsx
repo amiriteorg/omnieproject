@@ -710,16 +710,26 @@ function MarginChart({ t, lang, m, open }: { t: DesktopUi; lang: Lang; m: Margin
           ["size-[10px] rounded-full bg-bad forced-colors:bg-[Highlight]", fill(c.fell, { points: FELL_POINTS })],
         ]}
       />
-      <ul className="m-0 mt-2 grid list-none gap-0 p-0">
-        {rows.map((r) => (
-          <li key={r.key}>
-            <MarginLine t={t} lang={lang} r={r} axis={axis} open={open} />
-          </li>
-        ))}
-      </ul>
-      <div className={cn(ROW, "mt-1 px-2 @max-[700px]/work:hidden")} aria-hidden="true">
-        <span className="pr-2 text-right text-[11.5px] text-ink-3">{c.axis}</span>
-        <span className="relative h-[16px]">
+      <div className="relative mt-2">
+        {/* The gridlines, drawn once behind every row so they run unbroken. On a narrow page, where a row's name is above
+            its line, each row draws its own. */}
+        <div className={cn(ROW, "pointer-events-none absolute inset-0 px-2 @max-[700px]/work:hidden")} aria-hidden="true">
+          <span />
+          <span className="relative self-stretch">
+            <Gridlines axis={axis} />
+          </span>
+        </div>
+        <ul className="m-0 grid list-none gap-0 p-0">
+          {rows.map((r) => (
+            <li key={r.key}>
+              <MarginLine t={t} lang={lang} r={r} axis={axis} open={open} />
+            </li>
+          ))}
+        </ul>
+      </div>
+      <div className={cn(ROW, "mt-1 px-2")} aria-hidden="true">
+        <span className="pr-2 text-right text-[11.5px] text-ink-3 @max-[700px]/work:hidden">{c.axis}</span>
+        <span className="relative h-[16px] @max-[700px]/work:col-span-2">
           {axis.ticks.map((v) => (
             <span
               key={v}
@@ -738,6 +748,17 @@ function MarginChart({ t, lang, m, open }: { t: DesktopUi; lang: Lang; m: Margin
       ) : null}
     </div>
   );
+}
+
+/** The DG axis's lines, from top to bottom of what holds them; 0 stronger than the rest. */
+function Gridlines({ axis, className }: { axis: DgAxis; className?: string }) {
+  return axis.ticks.map((v) => (
+    <span
+      key={v}
+      className={cn("absolute inset-y-0 w-px", v === 0 ? "bg-line-strong" : "bg-border", className)}
+      style={{ left: `${((v - axis.from) / (axis.to - axis.from)) * 100}%` }}
+    />
+  ));
 }
 
 function MarginLine({ t, lang, r, axis, open }: { t: DesktopUi; lang: Lang; r: MarginRow; axis: DgAxis; open: (key: string) => void }) {
@@ -768,13 +789,7 @@ function MarginLine({ t, lang, r, axis, open }: { t: DesktopUi; lang: Lang; r: M
         <span className="mr-1 text-ink-3 tabular-nums">{r.number}</span> <span className="font-medium text-ink">{r.name}</span>
       </span>
       <span className="relative h-[18px] @max-[700px]/work:col-span-2 @max-[700px]/work:row-start-2" aria-hidden="true">
-        {axis.ticks.map((v) => (
-          <span
-            key={v}
-            className={cn("absolute inset-y-0 w-px", v === 0 ? "bg-line-strong" : "bg-border")}
-            style={{ left: `${((v - axis.from) / (axis.to - axis.from)) * 100}%` }}
-          />
-        ))}
+        <Gridlines axis={axis} className="hidden @max-[700px]/work:block" />
         <span
           className={cn(
             "absolute top-1/2 h-[2px] -translate-y-1/2 rounded-full",

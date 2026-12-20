@@ -495,6 +495,67 @@ const rows = async (pg) => (await pg.locator(".kf-margins li button").allInnerTe
   await pg.close();
 }
 
+// ── DG pr. projekt: its scale at every width ─────────────────────────────────────────────────────────────────────────
+// The audit of 2026-12-20 (C16): below 700 px the scale was hidden, leaving tick lines without numbers, and the tick
+// lines were drawn row by row, so they read as dashed.
+{
+  const pg = await page();
+  await toPlace(pg);
+  const chart = pg.locator(".kf-margins .margin-chart");
+  // Every gridline as drawn (visible segments, grouped by where they stand): the widest break down any of them between the
+  // first row and the last, and how far the scale's numbers are from the lines.
+  const measure = () =>
+    chart.evaluate((el) => {
+      const rows = [...el.querySelectorAll("li")].map((li) => li.getBoundingClientRect());
+      const from = (rows[0]?.top ?? 0) + (rows[0]?.height ?? 0) / 2;
+      const to = (rows.at(-1)?.top ?? 0) + (rows.at(-1)?.height ?? 0) / 2;
+      const lines = new Map();
+      for (const l of el.querySelectorAll("span.w-px")) {
+        const r = l.getBoundingClientRect();
+        if (r.height === 0 || r.width === 0) continue;
+        const x = Math.round(r.left);
+        lines.set(x, [...(lines.get(x) ?? []), r]);
+      }
+      let gap = lines.size > 1 ? 0 : 99;
+      for (const parts of lines.values()) {
+        parts.sort((a, b) => a.top - b.top);
+        let reached = from;
+        for (const r of parts) {
+          if (r.bottom < from || r.top > to) continue;
+          gap = Math.max(gap, r.top - reached);
+          reached = Math.max(reached, r.bottom);
+        }
+        gap = Math.max(gap, to - reached);
+      }
+      const at = [...lines.keys()].sort((a, b) => a - b);
+      const numbers = [...el.querySelectorAll(":scope > div[aria-hidden=true] span.tabular-nums")]
+        .filter((n) => n.getBoundingClientRect().width > 0)
+        .map((n) => {
+          const r = n.getBoundingClientRect();
+          return { text: n.textContent, mid: r.left + r.width / 2 };
+        });
+      const off = numbers.length === at.length ? Math.max(...numbers.map((n, i) => Math.abs(n.mid - (at[i] ?? 0) - 0.5))) : 99;
+      return { gap: Math.round(gap * 10) / 10, numbers: numbers.map((n) => n.text), off: Math.round(off * 10) / 10 };
+    });
+  const wide = await measure();
+  check("DG pr. projekt at 1280: its gridlines run unbroken from row to row", wide.gap <= 0.5, `${wide.gap}px between rows`);
+  check(
+    "at 1280 its scale's numbers sit on its gridlines",
+    wide.numbers.length >= 2 && wide.off <= 1,
+    `${wide.numbers.join(" ")}, ${wide.off}px off`,
+  );
+  await pg.setViewportSize({ width: 390, height: 900 });
+  await pg.waitForTimeout(300);
+  const phone = await measure();
+  check(
+    "on a phone it keeps its scale, the numbers on its gridlines",
+    phone.numbers.length >= 2 && phone.numbers.every((n) => /%$/.test(n ?? "")) && phone.off <= 1,
+    `${phone.numbers.join(" ") || "no numbers"}, ${phone.off}px off`,
+  );
+  check("on a phone nothing is wider than the window", (await pg.evaluate(() => document.documentElement.scrollWidth)) <= 390);
+  await pg.close();
+}
+
 // ── axe-core's WCAG 2.2 A and AA rules, light and dark ───────────────────────────────────────────────────────────────
 for (const theme of ["light", "dark"]) {
   const pg = await page();
