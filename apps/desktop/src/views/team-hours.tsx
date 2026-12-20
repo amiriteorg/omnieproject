@@ -2,6 +2,7 @@ import { type DesktopUi, fill, type Lang, LOCALES, shortDates } from "@omnie/loc
 import { type FormEvent, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { EMPTY, FIELD, FIELD_LABEL, LINK, PAGE_BODY, PageHead } from "../components/page.tsx";
 import { KpiStrip, Panel, PanelHead, PanelLoading, QuietButton, useLate } from "../components/panel.tsx";
+import { ScrollX } from "../components/scroll-x.tsx";
 import {
   AlertDialog,
   AlertDialogContent,
@@ -496,7 +497,7 @@ function Grid({
         }
       />
       {/* Positioned, so the days' names for screen readers (absolute) are within it and scroll with it. */}
-      <div ref={scroller} className="relative overflow-x-auto px-2 pt-2 pb-1">
+      <ScrollX outer={scroller} className="relative px-2 pt-2 pb-1">
         <table className="team-table w-full min-w-[960px] table-fixed border-separate border-spacing-[2px] text-[11.5px]">
           <caption className="sr-only">{fill(w.grid.caption, { month: monthName(lang, month) })}</caption>
           <colgroup>
@@ -610,7 +611,7 @@ function Grid({
             </tr>
           </tfoot>
         </table>
-      </div>
+      </ScrollX>
       <Legend t={t} />
     </Panel>
   );

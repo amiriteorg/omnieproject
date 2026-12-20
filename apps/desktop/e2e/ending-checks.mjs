@@ -430,6 +430,23 @@ function changed(change) {
     narrow.length > 2 && narrow.every((w) => w >= 2) && wide <= 390,
     `${narrow.join()} | ${wide}`,
   );
+  // …and what is wider than the window says so: the sections bar and the cost table fade at their right edge (the QC
+  // of 2026-12-20: "Stade" was cut at the bar's edge, and the cost table's Tilbage out of sight, with no hint).
+  const hints = await pg.evaluate(() => {
+    const bar = document.querySelector(".section-bar");
+    const table = document.querySelector(".scroll-x");
+    return {
+      bar: bar ? bar.scrollWidth > bar.clientWidth : null,
+      barFades: document.querySelector(".section-bar .section-more") !== null,
+      table: table ? table.scrollWidth > table.clientWidth : null,
+      tableFades: table?.classList.contains("more") ?? false,
+    };
+  });
+  check(
+    "at 390 px, the sections bar and the cost table fade at their edge while there is more",
+    hints.bar === true && hints.barFades && hints.table === true && hints.tableFades,
+    JSON.stringify(hints),
+  );
   await pg.close();
 }
 

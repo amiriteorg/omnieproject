@@ -34,6 +34,7 @@ import {
 } from "react";
 import { FIELD, FIELD_LABEL, LINK, LOCKED_FIELDS, PageHead, SELECT } from "../components/page.tsx";
 import { KpiStrip, Panel, PanelHead, QuietButton, Reading } from "../components/panel.tsx";
+import { ScrollX } from "../components/scroll-x.tsx";
 import {
   AlertDialog,
   AlertDialogContent,
@@ -1031,7 +1032,7 @@ function Group({
           />
         </div>
       ) : null}
-      <div className="overflow-x-auto px-3 pb-3">
+      <ScrollX className="px-3 pb-3">
         <table className="w-full min-w-[760px] table-fixed border-collapse text-[13.5px]">
           <thead>
             <tr>
@@ -1147,7 +1148,7 @@ function Group({
             })}
           </tbody>
         </table>
-      </div>
+      </ScrollX>
       {editable ? (
         <div className="flex flex-wrap items-center gap-2 border-border border-t px-5 py-3">
           <QuietButton onClick={() => addItem(false)}>
@@ -1209,7 +1210,7 @@ function Budget({
   return (
     <Panel aria-labelledby="calc-budget">
       <PanelHead id="calc-budget" title={c.budget} info={c.budgetNote} />
-      <div className="overflow-x-auto px-3 pb-2">
+      <ScrollX className="px-3 pb-2">
         <table className="w-full min-w-[560px] border-collapse text-[13.5px]">
           <thead>
             <tr>
@@ -1275,7 +1276,7 @@ function Budget({
             </tr>
           </tbody>
         </table>
-      </div>
+      </ScrollX>
       <p className={cn("m-0 px-5 pb-3 text-[13px]", off ? "text-bad" : "text-ink-3")} role="status">
         {off ? fill(c.undistributedNote, { amount: amount(lang, figures.undistributed) }) : c.distributed}
       </p>

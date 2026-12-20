@@ -12,6 +12,7 @@ import { type DesktopUi, fill, formatAgo, formatDate, formatDateTime, type Lang 
 import { type ComponentProps, type FormEvent, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { FIELD, FIELD_LABEL, LINK, LOCKED_FIELDS, PageHead, SELECT } from "../components/page.tsx";
 import { KpiStrip, Panel, PanelHead, QuietButton, Reading } from "../components/panel.tsx";
+import { ScrollX } from "../components/scroll-x.tsx";
 import { Hook } from "../components/shell/mark.tsx";
 import { Button } from "../components/ui/button.tsx";
 import { ExportButton, errorText } from "../components.tsx";
@@ -1107,7 +1108,7 @@ function Rows({
   return (
     <Panel aria-labelledby="payment-plan-rows">
       <PanelHead id="payment-plan-rows" title={e.rows} info={`${e.rowsNote} ${e.invoiceNote}`} />
-      <div className="overflow-x-auto px-3 pb-2">
+      <ScrollX className="px-3 pb-2">
         <table className="payment-plan-rows w-full min-w-[860px] border-collapse text-[13.5px]">
           <thead>
             <tr>
@@ -1253,7 +1254,7 @@ function Rows({
             </tr>
           </tbody>
         </table>
-      </div>
+      </ScrollX>
       {editable ? (
         <div className="border-border border-t px-5 py-3">
           <QuietButton
