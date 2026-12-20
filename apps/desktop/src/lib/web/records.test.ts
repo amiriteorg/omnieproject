@@ -114,6 +114,13 @@ describe("the portal's records, from the page", () => {
     }
   });
 
+  it("a payment plan's own rules are said the same way: one per project, its contract's currency (module 5)", async () => {
+    for (const problem of ["plan-exists", "contract-currency"]) {
+      const refused = portal(() => json({ error: "bad_basis", problem }, 409));
+      expect(await refused.records.create("payment-plan", DRAFT)).toEqual({ ok: false, failure: { code: "bad-basis", problem } });
+    }
+  });
+
   it("a change order's rules are said the same way: a number the project has, one decided against signed (module 4)", async () => {
     for (const problem of ["number-taken", "closed"]) {
       const refused = portal(() => json({ error: "bad_basis", problem }, 409));

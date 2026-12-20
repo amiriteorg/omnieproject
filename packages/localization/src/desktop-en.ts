@@ -2333,6 +2333,23 @@ const EN = {
       closed: "A rejected or withdrawn change order can't be signed. If the customer has signed after all, set it back to submitted first.",
     },
   },
+  // A project's payment plan as a record of the organization's (module 5).
+  paymentPlans: {
+    failure: {
+      "bad-record": "The portal couldn't read the payment plan: {fields}.",
+      "not-found": "The payment plan no longer exists.",
+    },
+    rules: {
+      "basis-missing": "The calculation the payment plan invoices doesn't exist.",
+      "basis-other-project": "The calculation the payment plan invoices belongs to another project.",
+      "basis-not-approved": "A payment plan invoices the project's sold calculation, as it was sold.",
+      "contract-currency": "The sold calculation is in another currency than the payment plan.",
+      "plan-exists": "The project already has a payment plan. Change that one instead.",
+      "change-order-missing": "A change order the payment plan invoices isn't in the project.",
+      "change-order-unsigned": "A payment plan invoices only signed change orders.",
+      "change-order-currency": "A change order the payment plan invoices is in another currency than the plan.",
+    },
+  },
   liveProblem: {
     "not-configured":
       "Omnie Connect isn't set up on this computer yet. Set it up with the code you were given, under Settings → e-conomic.",

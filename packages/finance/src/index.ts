@@ -145,6 +145,25 @@ export {
   type VatBasis,
   zero,
 } from "./money.ts";
+export {
+  milestoneTotals,
+  PAYMENT_PLAN_ENGINE,
+  PAYMENT_PLAN_FORMAT,
+  PAYMENT_PLAN_LIMITS,
+  PAYMENT_PLAN_PROBLEMS,
+  type PaymentMilestone,
+  type PaymentPlanContract,
+  type PaymentPlanFigures,
+  type PaymentPlanProblem,
+  type PlanNamed,
+  type ProjectPaymentPlan,
+  paymentPlanFigures,
+  paymentPlanProblem,
+  type ReadPaymentPlan,
+  readPaymentPlan,
+  type StoredPaymentPlanFigures,
+  storedPaymentPlanFigures,
+} from "./payment-plan.ts";
 export { type PortfolioMargin, type ProjectMargin, portfolioMargin } from "./portfolio.ts";
 export { costProgress, type Uninvoiced, uninvoicedContract } from "./progress.ts";
 export { CALCULATION_VERSION, type ProjectInputs, type ProjectSummary, projectSummary } from "./summary.ts";

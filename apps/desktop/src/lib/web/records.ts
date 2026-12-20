@@ -1,4 +1,4 @@
-import { BASIS_PROBLEMS, CHANGE_ORDER_PROBLEMS } from "@omnie/finance";
+import { BASIS_PROBLEMS, CHANGE_ORDER_PROBLEMS, PAYMENT_PLAN_PROBLEMS } from "@omnie/finance";
 import type {
   Draft,
   Names,
@@ -23,7 +23,7 @@ const base: RequestInit = { credentials: "same-origin", cache: "no-store", redir
 const KIND = /^[a-z-]{1,40}$/;
 const ID = /^[0-9a-f-]{36}$/;
 /** Every rule the page can say in words; one it doesn't know is unexpected. */
-const RULES: readonly RecordRule[] = [...BASIS_PROBLEMS, ...CHANGE_ORDER_PROBLEMS];
+const RULES: readonly RecordRule[] = [...BASIS_PROBLEMS, ...CHANGE_ORDER_PROBLEMS, ...PAYMENT_PLAN_PROBLEMS];
 
 /** What the portal's answer means for the page. */
 function failure(status: number, body: Record<string, unknown>): RecordsFailure {

@@ -207,3 +207,80 @@ describe("the demo's change orders (module 4)", () => {
     expect(kept.figures.margin).toBe("4000");
   });
 });
+
+describe("the demo's payment plans (module 5)", () => {
+  const failure = async (r: Promise<Result<unknown>>) => {
+    const got = await r;
+    return got.ok ? null : got.failure;
+  };
+  const plan = (contract: unknown, milestones: unknown[] = []) => ({
+    format: 1,
+    currency: "DKK",
+    contract,
+    vatPercent: "25",
+    termsDays: 8,
+    milestones,
+    note: "",
+  });
+  const row = (id: string, amount: string, changeOrder: string | null = null) => ({
+    id,
+    name: `Rate ${id}`,
+    phase: null,
+    due: null,
+    amount,
+    changeOrder,
+    invoice: null,
+  });
+  const draft = (body: unknown, project: string | null = "048") => ({ title: "Betalingsplan", project, body, note: null });
+
+  it("follow the portal's rules: the project's one, invoicing its sold calculation and signed change orders; never approved", async () => {
+    const records = demoRecords(() => NOW);
+    const calculations = value(await records.list("calculation")).records;
+    const sold = calculations.find((h) => h.state === "approved");
+    const unsold = calculations.find((h) => h.state === "draft");
+    if (!sold || !unsold) throw new Error("no calculations");
+    const contract = { kind: "calculation", id: sold.id, version: sold.version };
+
+    expect(await failure(records.create("payment-plan", draft(plan(contract), null)))).toEqual({ code: "bad-input" });
+    expect(await failure(records.create("payment-plan", draft(plan(contract), "049")))).toEqual({
+      code: "bad-basis",
+      problem: "basis-other-project",
+    });
+    expect(await failure(records.create("payment-plan", draft(plan({ ...contract, version: sold.version + 1 }))))).toEqual({
+      code: "bad-basis",
+      problem: "basis-not-approved",
+    });
+    // The offer not sold, put on the project: not what a plan invoices.
+    const offer = value(await records.get("calculation", unsold.id)).body;
+    value(await records.save("calculation", unsold.id, unsold.version, { title: "Tilbud", project: "048", body: offer, note: null }));
+    expect(await failure(records.create("payment-plan", draft(plan({ kind: "calculation", id: unsold.id, version: 2 }))))).toEqual({
+      code: "bad-basis",
+      problem: "basis-not-approved",
+    });
+
+    const first = value(await records.create("payment-plan", draft(plan(contract, [row("m1", "100000")])))).record;
+    const kept = value(await records.get("payment-plan", first.id)).body as { figures: { total: string } };
+    expect(kept.figures.total).toBe("125000");
+    expect(await failure(records.create("payment-plan", draft(plan(contract))))).toEqual({ code: "bad-basis", problem: "plan-exists" });
+    // Another project's, sold before Omnie: the contract sum stated.
+    expect((await records.create("payment-plan", draft(plan({ kind: "stated", amount: "900000" }), "049"))).ok).toBe(true);
+
+    // A change order on its own row: only a signed one of the project's.
+    const order = value(
+      await records.create("change-order", {
+        title: "Aftaleseddel",
+        project: "048",
+        body: { format: 1, currency: "DKK", number: "AS-1", state: "submitted", description: "", revenue: "12000", lines: [] },
+        note: null,
+      }),
+    ).record;
+    const withOrder = draft(plan(contract, [row("m1", "100000"), row("m2", "12000", order.id)]));
+    expect(await failure(records.save("payment-plan", first.id, 1, withOrder))).toEqual({
+      code: "bad-basis",
+      problem: "change-order-unsigned",
+    });
+    value(await records.approve("change-order", order.id, 1, "Underskrevet"));
+    expect(value(await records.save("payment-plan", first.id, 1, withOrder)).record.version).toBe(2);
+    expect(await failure(records.approve("payment-plan", first.id, 2, "Aftalt"))).toEqual({ code: "forbidden" });
+  });
+});

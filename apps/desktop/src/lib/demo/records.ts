@@ -4,12 +4,15 @@ import {
   changeOrderProblem,
   changeOrdersProblem,
   newestApproved,
+  paymentPlanProblem,
   readBudget,
   readCalculation,
   readChangeOrder,
+  readPaymentPlan,
   storedBudgetFigures,
   storedChangeOrderFigures,
   storedFigures,
+  storedPaymentPlanFigures,
 } from "@omnie/finance";
 import type { Draft, Names, RecordHead, Records, RecordsFailure, Result, StoredRecord, VersionInfo, Written } from "../records.ts";
 
@@ -42,6 +45,11 @@ function prepare(
     const read = readChangeOrder(body);
     if (!read.ok) return { ok: false, problems: [...read.problems] };
     return { ok: true, body: { ...read.order, figures: storedChangeOrderFigures(read.figures) } };
+  }
+  if (kind === "payment-plan") {
+    const read = readPaymentPlan(body);
+    if (!read.ok) return { ok: false, problems: [...read.problems] };
+    return { ok: true, body: { ...read.plan, figures: storedPaymentPlanFigures(read.figures) } };
   }
   if (kind !== "calculation") return { ok: false, problems: [{ path: "", problem: "unknown" }] };
   const read = readCalculation(body);
@@ -117,9 +125,28 @@ export function demoRecords(now: () => Date = () => new Date()): Records {
   const key = (kind: string, id: string) => `${kind}/${id}`;
   const stamp = () => now().toISOString();
 
-  /** Why a budget or change order can't be kept for its project, or signed (`approving`), as the portal checks it
-   * (apps/portal/src/records.ts), or null; any other kind, null. `id` is the record's own, null for a new one. */
+  /** A record as a rule reads it: its head, and its body at the head's version; null where the store hasn't it. */
+  const named = (kind: string, id: string) => {
+    const it = kept.get(key(kind, id));
+    return it ? { head: it.head, body: it.versions[it.head.version - 1]?.body } : null;
+  };
+
+  /** Why a budget, change order or payment plan can't be kept for its project, or signed (`approving`), as the portal
+   * checks it (apps/portal/src/records.ts), or null; any other kind, null. `id` is the record's own, null for a new one. */
   function refused(kind: string, body: unknown, project: string | null, id: string | null, approving = false): RecordsFailure | null {
+    if (kind === "payment-plan") {
+      if (project === null) return { code: "bad-input" };
+      const read = readPaymentPlan(body);
+      if (!read.ok) return null;
+      const { contract, milestones } = read.plan;
+      const others = [...kept.values()].filter((r) => r.head.kind === "payment-plan" && r.head.project === project).map((r) => r.head.id);
+      const orders = new Map(
+        milestones.flatMap((m) => (m.changeOrder ? [[m.changeOrder, named("change-order", m.changeOrder)] as const] : [])),
+      );
+      const sold = contract.kind === "calculation" ? named("calculation", contract.id) : null;
+      const problem = paymentPlanProblem(read.plan, project, id, others, sold, orders);
+      return problem ? { code: "bad-basis", problem } : null;
+    }
     if (kind === "change-order") {
       if (project === null) return { code: "bad-input" };
       const read = readChangeOrder(body);
@@ -144,15 +171,10 @@ export function demoRecords(now: () => Date = () => new Date()): Records {
         const b = readBudget(r.versions.at(-1)?.body);
         return { id: r.head.id, approvedAt: r.head.approvedAt, revises: b.ok && b.budget.stage === "revision" ? b.budget.basis.id : null };
       });
-    const named = new Map(
-      (read.budget.changeOrders ?? []).map((ref) => {
-        const it = kept.get(key("change-order", ref.id));
-        return [ref.id, it ? { head: it.head, body: it.versions[it.head.version - 1]?.body } : null] as const;
-      }),
-    );
+    const takes = new Map((read.budget.changeOrders ?? []).map((ref) => [ref.id, named("change-order", ref.id)] as const));
     const problem: BasisProblem | null =
       basisProblem(read.budget, project, found ? found.head : null, newestApproved(approved)) ??
-      changeOrdersProblem(read.budget, project, named);
+      changeOrdersProblem(read.budget, project, takes);
     return problem ? { code: "bad-basis", problem } : null;
   }
 
@@ -265,6 +287,8 @@ export function demoRecords(now: () => Date = () => new Date()): Records {
     },
     async approve(kind, id, version, note) {
       await ready;
+      // No one approves a payment plan (module 5): the portal answers 403 before it looks for the record.
+      if (kind === "payment-plan") return { ok: false, failure: { code: "forbidden" } };
       const record = kept.get(key(kind, id));
       if (!record) return missing();
       if (record.head.state === "approved") return { ok: false, failure: { code: "approved", head: record.head, names: NAMES } };

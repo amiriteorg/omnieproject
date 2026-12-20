@@ -16,8 +16,10 @@
 // `bad_project` without one), and its basis must be the project's approved calculation (an original, while the project has no
 // approved budget) or the project's newest approved budget (a revision), so two budgets never both revise the same one;
 // each signed change order it takes in is the project's, at the version signed, in the budget's currency. A change order
-// belongs to a project too, its number is the project's one, and one rejected or withdrawn isn't signed. A create, save
-// or approval that breaks a rule is answered 409 `bad_basis` with the rule's name in `problem`.
+// belongs to a project too, its number is the project's one, and one rejected or withdrawn isn't signed. A payment plan
+// is the project's one, invoices its sold calculation (or a sum stated) and only its signed change orders, all in the
+// plan's currency; it is never approved. A create, save or approval that breaks a rule is answered 409 `bad_basis` with
+// the rule's name in `problem`.
 //
 // The session's organization is the one last switched to, perhaps in another tab. So the page names the organization it shows
 // (header omnie-organization), and if that is no longer the session's the request is answered 409 `organization_changed`
@@ -31,12 +33,16 @@ import {
   changeOrderProblem,
   changeOrdersProblem,
   newestApproved,
+  type PaymentPlanProblem,
+  paymentPlanProblem,
   readBudget,
   readCalculation,
   readChangeOrder,
+  readPaymentPlan,
   storedBudgetFigures,
   storedChangeOrderFigures,
   storedFigures,
+  storedPaymentPlanFigures,
 } from "@omnie/finance";
 import type { Role } from "./constants.ts";
 import { badRequest, type Ctx, forbidden, notFound, readJson } from "./ctx.ts";
@@ -152,6 +158,40 @@ async function checkChangeOrder(
   return changeOrderProblem(read.order, at.id, others, at.approving);
 }
 
+/** A payment plan (module 5): read in full, and its totals worked out by the engine in @omnie/finance. */
+function preparePaymentPlan(body: Record<string, unknown>): Prepared {
+  const read = readPaymentPlan(body);
+  if (!read.ok) return read;
+  return { ok: true, body: { ...read.plan, figures: storedPaymentPlanFigures(read.figures) } };
+}
+
+/** A payment plan beside what it names, as the store has them: the project's one, invoicing its sold calculation and
+ * its signed change orders. The rules are @omnie/finance's (`paymentPlanProblem`), the demo's too. */
+async function checkPaymentPlan(
+  store: OrgRecords,
+  body: Record<string, unknown>,
+  project: string | null,
+  at: CheckedAt,
+): Promise<PaymentPlanProblem | null> {
+  const read = readPaymentPlan(body);
+  if (!read.ok || project === null) return null;
+  const named = async (kind: string, id: string) => {
+    const kept = await store.get(kind, id);
+    return kept ? { head: kept.head, body: kept.body } : null;
+  };
+  const { contract, milestones } = read.plan;
+  const others = (await store.list("payment-plan", project)).map((r) => r.id);
+  const changeOrders = new Map(
+    await Promise.all(
+      [...new Set(milestones.flatMap((m) => (m.changeOrder ? [m.changeOrder] : [])))].map(
+        async (id) => [id, await named("change-order", id)] as const,
+      ),
+    ),
+  );
+  const sold = contract.kind === "calculation" ? await named("calculation", contract.id) : null;
+  return paymentPlanProblem(read.plan, project, at.id, others, sold, changeOrders);
+}
+
 const EVERYONE_BUT_INTEGRATION: readonly Role[] = ["organization-admin", "management", "finance", "project-manager", "sales", "auditor"];
 
 export const KINDS: Readonly<Record<string, Kind>> = {
@@ -181,6 +221,16 @@ export const KINDS: Readonly<Record<string, Kind>> = {
     prepare: prepareChangeOrder,
     project: "required",
     check: checkChangeOrder,
+  },
+  // A project's payment plan (module 5): kept by who runs the project and who invoices. No one approves it: it is kept
+  // as it changes, each save a version with who saved it and why, as the invoicing it plans goes on.
+  "payment-plan": {
+    read: EVERYONE_BUT_INTEGRATION,
+    write: ["management", "finance", "project-manager"],
+    approve: [],
+    prepare: preparePaymentPlan,
+    project: "required",
+    check: checkPaymentPlan,
   },
 };
 
