@@ -18,6 +18,7 @@ const QUIET_ON_CHOSEN = "text-ink-3 [[aria-selected=true]_&]:text-ink-2";
 export type PalettePlace =
   | "projects"
   | "timeline"
+  | "keyFigures"
   | "toFix"
   | "crew"
   | "changeOrders"
@@ -96,6 +97,7 @@ export function Palette({
   const places: readonly Choice[] = [
     { kind: "place", place: "projects", label: t.app.projects, icon: "projects", key: hint(1) },
     { kind: "place", place: "timeline", label: t.app.timeline, icon: "timeline", key: hint(2) },
+    { kind: "place", place: "keyFigures", label: t.app.keyFigures, icon: "keyFigures", key: null },
     { kind: "place", place: "toFix", label: t.app.toFix, icon: "attention", key: hint(3) },
     ...(capabilities.editing ? [{ kind: "place", place: "crew", label: t.app.crew, icon: "crew", key: hint(4) } as const] : []),
     {

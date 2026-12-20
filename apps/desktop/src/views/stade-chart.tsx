@@ -1,6 +1,6 @@
 import type { Dec } from "@omnie/finance";
 import { type DesktopUi, fill, formatMonth, formatPercent, type Lang } from "@omnie/localization";
-import { type KeyboardEvent, type ReactNode, useLayoutEffect, useRef, useState } from "react";
+import { type KeyboardEvent, type PointerEvent, type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import { ChartKey } from "../components/panel.tsx";
 import { position, type Scale, scaleFor } from "../lib/chart.ts";
 import { axisAmount } from "../lib/finances.ts";
@@ -16,13 +16,14 @@ import { amount } from "./calculation-editor.tsx";
 // recessive, and text in the text inks. Each chart is one stop for the keyboard; the arrow keys, Home and End move
 // between months, and the readout above says the month's figures, as the pointer does. The exact figures are the tables'.
 
-const HEIGHT = 232;
-const TOP = 12;
-const BOTTOM = 26;
-const LEFT = 64;
+// Shared with Nøgletal's month chart (views/key-figures-chart.tsx), so the two read alike.
+export const HEIGHT = 232;
+export const TOP = 12;
+export const BOTTOM = 26;
+export const LEFT = 64;
 
 /** The width a chart has, measured, so its text is drawn at its own size and never scaled. */
-function useWidth(): [React.RefObject<HTMLDivElement | null>, number] {
+export function useWidth(): [React.RefObject<HTMLDivElement | null>, number] {
   const box = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(640);
   useLayoutEffect(() => {
@@ -37,36 +38,66 @@ function useWidth(): [React.RefObject<HTMLDivElement | null>, number] {
   return [box, width];
 }
 
-/** A month's short name under the axis: "nov." and, in January or first, its year. */
-function monthLabel(lang: Lang, month: string, first: boolean): string {
+/** A month's short name under the axis: "nov.", and "nov. 2026" where `year` (see `yearAt`). */
+export function monthLabel(lang: Lang, month: string, year: boolean): string {
   const name = new Intl.DateTimeFormat(lang === "da" ? "da-DK" : "en-GB", { month: "short", timeZone: "UTC" }).format(
     new Date(`${month}-01T00:00:00Z`),
   );
-  return first || month.endsWith("-01") ? `${name} ${month.slice(0, 4)}` : name;
+  return year ? `${name} ${month.slice(0, 4)}` : name;
+}
+
+/** Which labelled months say their year: the first labelled, and each in another year than the label before it. So a
+ * narrow chart that labels only every third month still says where a new year starts ("sep. 2026 · dec. · mar. 2027"). */
+export function yearAt(months: readonly string[], show: (i: number) => boolean): (i: number) => boolean {
+  const said = new Set<number>();
+  let year = "";
+  months.forEach((month, i) => {
+    if (!show(i)) return;
+    if (month.slice(0, 4) !== year) said.add(i);
+    year = month.slice(0, 4);
+  });
+  return (i) => said.has(i);
 }
 
 /** Which months are labelled: every one where there is room, else every k-th, the newest always. */
-function labelled(count: number, band: number): (i: number) => boolean {
+export function labelled(count: number, band: number): (i: number) => boolean {
   const every = Math.max(1, Math.ceil(64 / Math.max(band, 1)));
   return (i) => i === count - 1 || (count - 1 - i) % every === 0;
 }
 
-/** The roving month: the one pointed at or focused, else the newest. */
-function useMonth(count: number) {
+/** The roving month: the one pointed at or focused, else `rest` (the newest). */
+export function useMonth(count: number, rest = count - 1) {
   const [active, setActive] = useState<number | null>(null);
-  const shown = active ?? count - 1;
+  const shown = active ?? rest;
+  /** The pointer's handlers, for a chart whose months are `band` wide from LEFT. A mouse points; a finger taps or drags,
+   * and lifting it keeps the month (a finger leaves on every lift). A move that didn't move is the browser re-aiming a
+   * resting mouse after the chart grew or shrank: it would take the month back from the keys, so it is ignored. */
+  const pointer = (band: number) => {
+    const at = (e: PointerEvent<HTMLElement>) =>
+      Math.min(count - 1, Math.max(0, Math.floor((e.clientX - e.currentTarget.getBoundingClientRect().left - LEFT) / band)));
+    return {
+      onPointerDown: (e: PointerEvent<HTMLElement>) => setActive(at(e)),
+      onPointerMove: (e: PointerEvent<HTMLElement>) => {
+        if (e.movementX === 0 && e.movementY === 0) return;
+        setActive(at(e));
+      },
+      onPointerLeave: (e: PointerEvent<HTMLElement>) => {
+        if (e.pointerType === "mouse") setActive(null);
+      },
+    };
+  };
   const keys = (e: KeyboardEvent) => {
-    const at = active ?? count - 1;
+    const at = active ?? rest;
     const to: Readonly<Record<string, number>> = { ArrowLeft: at - 1, ArrowRight: at + 1, Home: 0, End: count - 1 };
     const next = to[e.key];
     if (next === undefined) return;
     e.preventDefault();
     setActive(Math.min(Math.max(next, 0), count - 1));
   };
-  return { active, setActive, shown, keys };
+  return { active, setActive, shown, keys, pointer };
 }
 
-function Grid({ scale, width, plot, lang }: { scale: Scale; width: number; plot: number; lang: Lang }) {
+export function Grid({ scale, width, plot, lang }: { scale: Scale; width: number; plot: number; lang: Lang }) {
   return (
     <g>
       {scale.ticks.map((tick) => {
@@ -84,7 +115,7 @@ function Grid({ scale, width, plot, lang }: { scale: Scale; width: number; plot:
   );
 }
 
-function Readout({ children }: { children: ReactNode }) {
+export function Readout({ children }: { children: ReactNode }) {
   return (
     <p className="readout mt-[10px] mb-[10px] flex min-h-[21px] flex-wrap gap-x-4 gap-y-1 text-[13px] tabular-nums" aria-hidden="true">
       {children}
@@ -92,14 +123,14 @@ function Readout({ children }: { children: ReactNode }) {
   );
 }
 
-const num = (d: Dec) => Number(d.toFixed(2));
+export const num = (d: Dec) => Number(d.toFixed(2));
 
 // ── A project's work done beside what it has invoiced ─────────────────────────────────────────────────────────────────
 
 export function ProgressChart({ t, lang, rows }: { t: DesktopUi; lang: Lang; rows: readonly StadeRow[] }) {
   const s = t.stade.chart;
   const [box, width] = useWidth();
-  const { active, setActive, shown, keys } = useMonth(rows.length);
+  const { active, setActive, shown, keys, pointer } = useMonth(rows.length);
   if (rows.length === 0) return null;
   const right = 92;
   const plot = HEIGHT - TOP - BOTTOM;
@@ -148,6 +179,10 @@ export function ProgressChart({ t, lang, rows }: { t: DesktopUi; lang: Lang; row
   if (run) runs.push(run);
   const earnedPath = earned.map((v, i) => `${i === 0 ? "M" : "L"}${x(i)},${y(v)}`).join("");
   const show = labelled(rows.length, band);
+  const year = yearAt(
+    rows.map((row) => row.month),
+    show,
+  );
   const r = rows[shown];
   const lastEarned = earned.at(-1) as number;
   const lastInvoiced = invoiced.at(-1);
@@ -205,14 +240,10 @@ export function ProgressChart({ t, lang, rows }: { t: DesktopUi; lang: Lang; row
             ? `${fill(s.earnedAt, { amount: amount(lang, r.earned), percent: r.percent ? formatPercent(lang, r.percent.toFixed()) : "–" })}, ${billingText(r)}`
             : "",
         })}
-        className="relative rounded-md focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-2"
+        className="relative rounded-md focus-visible:outline-2 focus-visible:outline-[var(--accent)] focus-visible:outline-solid focus-visible:outline-offset-2"
         onKeyDown={keys}
         onBlur={() => setActive(null)}
-        onPointerLeave={() => setActive(null)}
-        onPointerMove={(e) => {
-          const at = e.clientX - e.currentTarget.getBoundingClientRect().left;
-          setActive(Math.min(rows.length - 1, Math.max(0, Math.floor((at - LEFT) / band))));
-        }}
+        {...pointer(band)}
       >
         <svg width={width} height={HEIGHT} aria-hidden="true" className="block overflow-visible">
           <Grid scale={scale} width={width - right + 8} plot={plot} lang={lang} />
@@ -259,7 +290,7 @@ export function ProgressChart({ t, lang, rows }: { t: DesktopUi; lang: Lang; row
                 textAnchor="middle"
                 className={cn("text-[11.5px]", i === shown ? "fill-ink font-medium" : "fill-ink-3")}
               >
-                {monthLabel(lang, row.month, i === 0)}
+                {monthLabel(lang, row.month, year(i))}
               </text>
             ) : null,
           )}
@@ -272,7 +303,7 @@ export function ProgressChart({ t, lang, rows }: { t: DesktopUi; lang: Lang; row
 // ── Where the money is, across the projects ───────────────────────────────────────────────────────────────────────────
 
 /** A bar from the zero line, its far end rounded 4px and its end at the line square. */
-function barPath(x: number, w: number, from: number, to: number): string {
+export function barPath(x: number, w: number, from: number, to: number): string {
   const h = Math.abs(to - from);
   if (h < 0.5) return "";
   const r = Math.min(4, h, w / 2);
@@ -286,7 +317,7 @@ function barPath(x: number, w: number, from: number, to: number): string {
 export function MoneyChart({ t, lang, months }: { t: DesktopUi; lang: Lang; months: readonly MoneyMonth[] }) {
   const s = t.stade.chart;
   const [box, width] = useWidth();
-  const { active, setActive, shown, keys } = useMonth(months.length);
+  const { active, setActive, shown, keys, pointer } = useMonth(months.length);
   if (months.length === 0) return null;
   const plot = HEIGHT - TOP - BOTTOM;
   const scale = scaleFor(months.flatMap((m) => [num(m.over), -num(m.under)])) ?? { top: 1, bottom: -1, ticks: [0] };
@@ -300,6 +331,10 @@ export function MoneyChart({ t, lang, months }: { t: DesktopUi; lang: Lang; mont
   const y = (v: number) => TOP + (1 - position(full, v)) * plot;
   const zero = y(0);
   const show = labelled(months.length, band);
+  const year = yearAt(
+    months.map((mm) => mm.month),
+    show,
+  );
   const m = months[shown];
   const net = (mm: MoneyMonth) => mm.over.minus(mm.under);
   const said = (mm: MoneyMonth) =>
@@ -342,14 +377,10 @@ export function MoneyChart({ t, lang, months }: { t: DesktopUi; lang: Lang; mont
         aria-valuemax={months.length - 1}
         aria-valuenow={shown}
         aria-valuetext={m ? fill(s.moneyLabel, { count: months.length, month: formatMonth(lang, m.month), summary: said(m) }) : ""}
-        className="relative rounded-md focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-2"
+        className="relative rounded-md focus-visible:outline-2 focus-visible:outline-[var(--accent)] focus-visible:outline-solid focus-visible:outline-offset-2"
         onKeyDown={keys}
         onBlur={() => setActive(null)}
-        onPointerLeave={() => setActive(null)}
-        onPointerMove={(e) => {
-          const at = e.clientX - e.currentTarget.getBoundingClientRect().left;
-          setActive(Math.min(months.length - 1, Math.max(0, Math.floor((at - LEFT) / band))));
-        }}
+        {...pointer(band)}
       >
         <svg width={width} height={HEIGHT} aria-hidden="true" className="block overflow-visible">
           <Grid scale={full} width={width - 8} plot={plot} lang={lang} />
@@ -358,8 +389,9 @@ export function MoneyChart({ t, lang, months }: { t: DesktopUi; lang: Lang; mont
           ) : null}
           {months.map((mm, i) => (
             <g key={mm.month}>
-              <path d={barPath(x(i), barW, zero - 1, y(num(mm.over)))} className="fill-series-invoiced" />
-              <path d={barPath(x(i), barW, zero + 1, y(-num(mm.under)))} className="fill-series-earned" />
+              {/* An empty month draws nothing, not a 1px stub at the line. */}
+              {num(mm.over) > 0 ? <path d={barPath(x(i), barW, zero - 1, y(num(mm.over)))} className="fill-series-invoiced" /> : null}
+              {num(mm.under) > 0 ? <path d={barPath(x(i), barW, zero + 1, y(-num(mm.under)))} className="fill-series-earned" /> : null}
             </g>
           ))}
           {months.map((mm, i) =>
@@ -371,7 +403,7 @@ export function MoneyChart({ t, lang, months }: { t: DesktopUi; lang: Lang; mont
                 textAnchor="middle"
                 className={cn("text-[11.5px]", i === shown ? "fill-ink font-medium" : "fill-ink-3")}
               >
-                {monthLabel(lang, mm.month, i === 0)}
+                {monthLabel(lang, mm.month, year(i))}
               </text>
             ) : null,
           )}

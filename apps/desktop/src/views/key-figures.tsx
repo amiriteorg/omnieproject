@@ -1,0 +1,823 @@
+import type { Dec } from "@omnie/finance";
+import {
+  type DesktopUi,
+  fill,
+  formatDate,
+  formatMoney,
+  formatMonth,
+  formatPercent,
+  formatPoints,
+  type Lang,
+  LOCALES,
+} from "@omnie/localization";
+import { type ReactNode, useCallback, useEffect, useId, useMemo, useState } from "react";
+import type { Loaded } from "../app.tsx";
+import { LINK, PAGE_BODY, PageHead } from "../components/page.tsx";
+import { ChartKey, KpiStrip, PANEL_FOOT, Panel, PanelHead, QuietButton } from "../components/panel.tsx";
+import { ExportButton } from "../components.tsx";
+import { Icon } from "../icons.tsx";
+import { currentMonth } from "../lib/finances.ts";
+import {
+  along,
+  type DgAxis,
+  dgAxis,
+  FELL_POINTS,
+  inAndOut,
+  keyFiguresReport,
+  type LookAt,
+  type LookAtProject,
+  lookAt,
+  type MarginRow,
+  type Margins,
+  margins,
+  type PlanRows,
+  portfolioNow,
+  readPlanRows,
+  stadeNow,
+  toInvoice,
+} from "../lib/key-figures.ts";
+import { localToday } from "../lib/phases.ts";
+import { portfolioMonths } from "../lib/portfolio-months.ts";
+import { type RecordsFailure, recordsHere } from "../lib/records.ts";
+import { type KeptStade, readStades, sheetInvoiced, stadeFlaws, stadeRows, whereTheMoneyIs } from "../lib/stade-record.ts";
+import { type FirmRow, readSubcontracts, totals } from "../lib/subcontracts.ts";
+import { lateMonths, readTeam } from "../lib/team-hours.ts";
+import { cn } from "../lib/utils.ts";
+import { failureText, Key, money } from "./calculation-editor.tsx";
+import { MonthsPanel } from "./finances.tsx";
+import { InOutChart } from "./key-figures-chart.tsx";
+import type { PlansTarget } from "./payment-plans.tsx";
+import { MoneyChart } from "./stade-chart.tsx";
+import { portfolioNotes } from "./timeline.tsx";
+
+// Nøgletal (module 9): the business on one page, for people who read a picture faster than a table. The figures now;
+// what there is to look at across the modules, project by project, with the way to each fix; each project's DG as sold
+// and as expected, as a dot and a line between them (the most fallen first, one press opens the project); money in and
+// out month by month (the payment plans' invoicing and the subcontractors' invoices); where the money is (Stade's chart,
+// over every project with a stade); and the Budgetarks' months added up (Tidslinje's). Read-only: each figure's fix is in
+// its own place. A project whose figure can't be known is left out of that figure and said, never taken for 0. Where the
+// organization has no records (the desktop app), the figures that come from them aren't shown.
+
+/** DG per project shows the most fallen this many, then all on asking; At se på as many projects. */
+const SHOWN = 12;
+const LOOK_SHOWN = 8;
+
+type RecordsRead =
+  | { readonly state: "loading" }
+  | { readonly state: "failed"; readonly failure: RecordsFailure }
+  | {
+      readonly state: "ready";
+      readonly stades: readonly KeptStade[];
+      readonly firms: readonly FirmRow[];
+      readonly plans: readonly PlanRows[];
+      /** Months of hours past their day to be approved, and how many timesheets; null where hours aren't read here. */
+      readonly late: readonly { readonly month: string; readonly count: number }[] | null;
+    };
+
+const kr = (lang: Lang, d: Dec) => formatMoney(lang, d.toDecimalPlaces(2).toFixed(), "DKK");
+const pct = (lang: Lang, d: Dec) => formatPercent(lang, d.toFixed(1));
+const label = (number: string, name: string) => (name ? `${number} ${name}` : number);
+
+/** The ways from Nøgletal to where a thing is fixed; each absent where that place isn't offered. */
+export interface Ways {
+  /** A project's page. */
+  readonly open: (key: string) => void;
+  /** Betalingsplaner: a plan, or with null the list. */
+  readonly toPaymentPlans?: ((target: PlansTarget | null) => void) | undefined;
+  readonly toStade?: ((project: string) => void) | undefined;
+  readonly toSubcontracts?: ((project: string) => void) | undefined;
+  readonly toHours?: (() => void) | null | undefined;
+}
+
+export function KeyFiguresView({
+  t,
+  lang,
+  loaded,
+  records: offered,
+  orgId,
+  waiting = false,
+  ways,
+}: {
+  t: DesktopUi;
+  lang: Lang;
+  loaded: Loaded;
+  /** Whether the organization's records are offered here (the places from module 1 on): its stades, subcontractors and
+   * payment plans are read for the figures that come from them. */
+  records: boolean;
+  /** The organization whose records are read; null in the demo and the desktop app. */
+  orgId: string | null;
+  /** Whether who is signed in is still being asked: the records wait for it. */
+  waiting?: boolean;
+  ways: Ways;
+}) {
+  const k = t.keyFigures;
+  const projects = loaded.data?.projects;
+  const m = useMemo(() => margins(projects ?? []), [projects]);
+  const now = useMemo(() => portfolioNow(projects ?? [], m), [projects, m]);
+  const portfolio = useMemo(() => portfolioMonths(projects ?? []), [projects]);
+  const today = localToday();
+  const withHours = Boolean(ways.toHours);
+
+  // The organization's records, where it has them: undefined while that is asked, false where none.
+  const [hasRecords, setHasRecords] = useState<boolean | undefined>(undefined);
+  const [read, setRead] = useState<RecordsRead>({ state: "loading" });
+  const reread = useCallback(async () => {
+    if (waiting) return;
+    const records = offered ? await recordsHere(orgId) : null;
+    setHasRecords(records !== null);
+    if (!records) return;
+    setRead({ state: "loading" });
+    const day = localToday();
+    const month = currentMonth(new Date());
+    const [stades, firms, plans, team] = await Promise.all([
+      readStades(records),
+      readSubcontracts(records, day),
+      readPlanRows(records),
+      withHours ? readTeam(records, month) : null,
+    ]);
+    const failed =
+      stades.state === "failed"
+        ? stades.failure
+        : firms.state === "failed"
+          ? firms.failure
+          : plans.state === "failed"
+            ? plans.failure
+            : team?.state === "failed"
+              ? team.failure
+              : null;
+    if (failed || stades.state === "failed" || firms.state === "failed" || plans.state === "failed" || team?.state === "failed") {
+      if (failed) setRead({ state: "failed", failure: failed });
+      return;
+    }
+    setRead({
+      state: "ready",
+      stades: stades.kept,
+      firms: firms.firms,
+      plans: plans.plans,
+      late: team ? lateMonths(team.drafts, month, day).map((l) => ({ month: l.month, count: l.names.length })) : null,
+    });
+  }, [offered, orgId, waiting, withHours]);
+  useEffect(() => {
+    void reread();
+  }, [reread]);
+
+  const ready = read.state === "ready" ? read : null;
+  // Each stade's months, what was invoiced by each month's end from the project's Budgetark, as Stade says it.
+  const stadeMonths = useMemo(
+    () =>
+      (ready?.stades ?? []).map((kept) => {
+        const project = projects?.find((p) => p.number === kept.head.project);
+        const rows = stadeRows(kept.stade, (month) => sheetInvoiced(project?.plan, month));
+        return { kept, project, rows };
+      }),
+    [ready, projects],
+  );
+  const stade = useMemo(() => stadeNow(stadeMonths.map((s) => s.rows)), [stadeMonths]);
+  const money$ = useMemo(() => whereTheMoneyIs(stadeMonths.map((s) => ({ rows: s.rows }))), [stadeMonths]);
+  const decide = useMemo(() => (ready ? totals(ready.firms, today) : null), [ready, today]);
+  const inOut = useMemo(() => (ready ? inAndOut(ready.plans, ready.firms, today) : null), [ready, today]);
+  const invoicing = useMemo(() => (ready ? toInvoice(ready.plans, today) : null), [ready, today]);
+  const look = useMemo(
+    () =>
+      ready
+        ? lookAt({
+            projects: projects ?? [],
+            margins: m,
+            plans: ready.plans,
+            stades: stadeMonths.map((s) => ({
+              project: s.kept.head.project,
+              flaws: stadeFlaws(s.kept.stade, s.rows, s.project, today),
+            })),
+            firms: ready.firms,
+            today,
+          })
+        : null,
+    [ready, projects, m, stadeMonths, today],
+  );
+
+  if (!loaded.data || !projects) {
+    // Before the first read: the error banner, or the read itself, says what is going on.
+    return (
+      <section className="view">
+        <div className={PAGE_BODY}>
+          <PageHead title={t.app.keyFigures} />
+        </div>
+      </section>
+    );
+  }
+
+  const fell = now.moved?.lt(-FELL_POINTS) ?? false;
+  const fromRecords = hasRecords === true;
+  const recordsNote = read.state === "loading" ? k.reading : null;
+  const lateInvoicing = invoicing !== null && invoicing.overdueCount > 0;
+  // The figures, as shown and as exported: the same words.
+  const figures: {
+    readonly label: string;
+    readonly value: Dec | null;
+    readonly unit: "kr" | "percent";
+    readonly note: string;
+    readonly shown: ReactNode;
+  }[] = [
+    {
+      label: k.sold,
+      value: now.counted > 0 ? now.revenue : null,
+      unit: "kr",
+      note:
+        now.counted > 0 && now.soldRatio
+          ? also(fill(k.soldNote, { ratio: pct(lang, now.soldRatio), amount: kr(lang, now.sold) }), leftOut(k, now.leftOut))
+          : k.soldNone,
+      shown: now.counted > 0 ? money(lang, now.revenue) : null,
+    },
+    {
+      label: k.expected,
+      value: now.expectedRatio,
+      unit: "percent",
+      note:
+        now.moved === null
+          ? k.soldNone
+          : now.moved.isZero()
+            ? k.expectedSame
+            : fill(k.expectedNote, { points: formatPoints(lang, now.moved.toFixed(1)) }),
+      shown: now.expectedRatio ? (
+        <Flagged on={fell} said={k.fell}>
+          {pct(lang, now.expectedRatio)}
+        </Flagged>
+      ) : null,
+    },
+    {
+      label: k.invoiced,
+      value: now.invoicedCounted > 0 ? now.invoiced : null,
+      unit: "kr",
+      note: now.invoicedShare
+        ? also(fill(k.invoicedNote, { share: pct(lang, now.invoicedShare) }), leftOut(k, now.invoicedLeftOut))
+        : k.invoicedNone,
+      shown:
+        now.invoicedCounted > 0 ? (
+          <>
+            {money(lang, now.invoiced)}
+            {now.invoicedShare ? <Share share={now.invoicedShare} /> : null}
+          </>
+        ) : null,
+    },
+    ...(fromRecords
+      ? [
+          {
+            label: k.soon,
+            value: invoicing ? invoicing.soon : null,
+            unit: "kr" as const,
+            note:
+              recordsNote ??
+              (!invoicing || invoicing.soonCount === 0
+                ? k.soonNone
+                : invoicing.soonCount === 1
+                  ? k.soonNoteOne
+                  : fill(k.soonNote, { count: invoicing.soonCount })),
+            shown: invoicing ? money(lang, invoicing.soon) : null,
+          },
+          {
+            label: k.under,
+            value: ready && stade.counted > 0 ? stade.under : null,
+            unit: "kr" as const,
+            note: recordsNote ?? stadeNote(k, stade.counted, stade.unknown),
+            shown: ready && stade.counted > 0 ? money(lang, stade.under) : null,
+          },
+          {
+            label: k.over,
+            value: ready && stade.counted > 0 ? stade.over : null,
+            unit: "kr" as const,
+            note: recordsNote ?? stadeNote(k, stade.counted, stade.unknown),
+            shown: ready && stade.counted > 0 ? money(lang, stade.over) : null,
+          },
+          {
+            label: k.late,
+            value: invoicing ? invoicing.overdue : null,
+            unit: "kr" as const,
+            note:
+              recordsNote ??
+              (!invoicing || invoicing.overdueCount === 0 || invoicing.oldest === null
+                ? k.lateNone
+                : invoicing.overdueCount === 1
+                  ? fill(k.lateNoteOne, { date: formatDate(lang, invoicing.oldest) })
+                  : fill(k.lateNote, { count: invoicing.overdueCount, date: formatDate(lang, invoicing.oldest) })),
+            shown: invoicing ? (
+              <Flagged on={lateInvoicing} said={k.overdue}>
+                {money(lang, invoicing.overdue)}
+              </Flagged>
+            ) : null,
+          },
+          {
+            label: k.waiting,
+            value: decide ? decide.waiting : null,
+            unit: "kr" as const,
+            note:
+              recordsNote ??
+              (!decide || decide.waitingCount === 0
+                ? k.waitingNone
+                : decide.waitingCount === 1
+                  ? k.waitingNoteOne
+                  : fill(k.waitingNote, { count: decide.waitingCount })),
+            shown: decide ? money(lang, decide.waiting) : null,
+          },
+        ]
+      : []),
+  ];
+
+  const monthsLead = portfolio.projects === 1 ? k.months.noteOne : fill(k.months.note, { count: portfolio.projects });
+  const things = look ? lookLines(t, lang, look, ready?.late ?? null) : null;
+
+  return (
+    <section className="view">
+      <div className={PAGE_BODY}>
+        <PageHead
+          title={t.app.keyFigures}
+          summary={projects.length === 1 ? k.summaryOne : fill(k.summary, { count: projects.length })}
+          actions={
+            <ExportButton
+              below
+              t={t}
+              lang={lang}
+              words={() => [t.export.keyFigures]}
+              report={() =>
+                keyFiguresReport(k, {
+                  figures: figures.map(({ label: l, value, unit, note }) => ({ label: l, value, unit, note })),
+                  margins: m,
+                  // Every month in the file, not only those the chart shows.
+                  inOut: fromRecords && ready ? inAndOut(ready.plans, ready.firms, today, 1200, 1200).months : null,
+                  money: fromRecords && ready ? money$ : null,
+                  lookAt:
+                    fromRecords && things
+                      ? things.flatMap((g) => g.lines.map((l) => ({ number: g.number, name: g.name, what: l.text })))
+                      : null,
+                })
+              }
+            />
+          }
+        />
+        <KpiStrip label={k.figures} className={cn("key-figures", !fromRecords && "grid-cols-3")}>
+          {figures.map((f) => (
+            <Key key={f.label} label={f.label} value={f.shown} note={f.note} />
+          ))}
+        </KpiStrip>
+        {read.state === "failed" ? (
+          <p className="banner critical mb-4" role="alert">
+            {failureText(t, read.failure, "stade")}{" "}
+            <button type="button" className={LINK} onClick={() => void reread()}>
+              {t.app.tryAgain}
+            </button>
+          </p>
+        ) : null}
+        <div className="grid gap-4">
+          {fromRecords && things ? <LookAtPanel t={t} groups={things} ways={ways} /> : null}
+          <Panel aria-labelledby="kf-margins" className="kf-margins">
+            <PanelHead id="kf-margins" title={k.margins.title} description={k.margins.note} />
+            <div className="px-5 pt-3 pb-4">
+              {m.rows.length === 0 ? (
+                <p className="m-0 text-[13px] text-ink-3">{k.margins.none}</p>
+              ) : (
+                <MarginChart t={t} lang={lang} m={m} open={ways.open} />
+              )}
+            </div>
+            {m.leftOut.length > 0 ? (
+              <footer className={PANEL_FOOT}>
+                <p className="m-0 text-ink-3">{leftOutText(k, lang, m)}</p>
+              </footer>
+            ) : null}
+          </Panel>
+          {fromRecords && inOut && inOut.months.length > 0 ? (
+            <Panel aria-labelledby="kf-in-out" className="kf-in-out px-5 pb-4">
+              <PanelHead id="kf-in-out" className="px-0" title={k.inOut.title} description={k.inOut.note} />
+              <div className="mt-3">
+                <InOutChart t={t} lang={lang} months={inOut.months} now={today.slice(0, 7)} />
+              </div>
+              {inOut.months.every((m) => m.invoiced.isZero() && m.planned.isZero()) ? (
+                // Only the subcontractors drawn: said, with the way to where the customers' half comes from.
+                <div className="mt-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-2 text-[12.5px] text-ink-2">
+                  <p className="m-0" id="kf-in-out-none">
+                    {k.inOut.noPlans}
+                  </p>
+                  {ways.toPaymentPlans ? (
+                    <QuietButton size="sm" aria-describedby="kf-in-out-none" onClick={() => ways.toPaymentPlans?.(null)}>
+                      {k.inOut.toPlans}
+                    </QuietButton>
+                  ) : null}
+                </div>
+              ) : null}
+              {inOut.undatedCount > 0 || inOut.earlier > 0 || inOut.later > 0 ? (
+                <div className="mt-3 grid gap-1 text-[12.5px] text-ink-3">
+                  {inOut.undatedCount > 0 ? (
+                    <p className="m-0">
+                      {sentence(
+                        fill(inOut.undatedCount === 1 ? k.inOut.undatedOne : k.inOut.undated, {
+                          count: inOut.undatedCount,
+                          amount: kr(lang, inOut.undated),
+                        }),
+                      )}
+                    </p>
+                  ) : null}
+                  {inOut.earlier > 0 || inOut.later > 0 ? (
+                    <p className="m-0">
+                      {fill(k.inOut.outside, {
+                        from: formatMonth(lang, inOut.months[0]?.month ?? ""),
+                        to: formatMonth(lang, inOut.months.at(-1)?.month ?? ""),
+                      })}
+                    </p>
+                  ) : null}
+                </div>
+              ) : null}
+            </Panel>
+          ) : null}
+          {fromRecords && ready && money$.length > 0 ? (
+            <Panel aria-labelledby="kf-money" className="kf-money px-5 pb-4">
+              <PanelHead id="kf-money" className="px-0" title={t.stade.money.title} description={t.stade.money.note} />
+              <div className="mt-3">
+                <MoneyChart t={t} lang={lang} months={money$} />
+              </div>
+            </Panel>
+          ) : null}
+          {portfolio.projects > 0 ? (
+            <div className="kf-months">
+              <MonthsPanel
+                t={t}
+                lang={lang}
+                finances={portfolio.finances}
+                summed={{
+                  title: t.timeline.portfolioMonths,
+                  notes: portfolioNotes(t, lang, portfolio, false, monthsLead),
+                  blank: t.timeline.portfolioBlank,
+                  empty: t.timeline.portfolioEmpty,
+                }}
+              />
+            </div>
+          ) : null}
+        </div>
+      </div>
+    </section>
+  );
+}
+
+/** A figure in the bad colour with its icon, and the word for a screen reader, where it is to be looked at. */
+function Flagged({ on, said, children }: { on: boolean; said: string; children: ReactNode }) {
+  if (!on) return <>{children}</>;
+  return (
+    <span className="inline-flex items-center gap-1.5 text-bad">
+      <Icon name="attention" size={17} />
+      {children}
+      <span className="sr-only">{said}</span>
+    </span>
+  );
+}
+
+// ── At se på ─────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+type Way = "project" | "plan" | "stade" | "subcontracts" | "hours";
+
+interface LookLine {
+  readonly text: string;
+  readonly tone: "bad" | "warn";
+  /** Where it is fixed; null where the project's own button, above the lines, is the way. */
+  readonly way: { readonly to: Way; readonly plan?: string } | null;
+}
+
+interface LookGroup {
+  readonly number: string;
+  readonly name: string;
+  readonly key: string | null;
+  readonly lines: readonly LookLine[];
+}
+
+/** What there is to look at, in words: a group per project, then the hours, which are everyone's. */
+function lookLines(
+  t: DesktopUi,
+  lang: Lang,
+  look: readonly LookAtProject[],
+  late: readonly { readonly month: string; readonly count: number }[] | null,
+): LookGroup[] {
+  const c = t.keyFigures.lookAt;
+  const said = (l: LookAt): LookLine => {
+    switch (l.kind) {
+      case "fell":
+        return { text: fill(c.fell, { points: formatPoints(lang, l.moved.abs().toFixed(1)).replace(/^\+/, "") }), tone: "bad", way: null };
+      case "over-budget":
+        return { text: c.overBudget, tone: "bad", way: null };
+      case "instalments-overdue":
+        return {
+          text: fill(l.count === 1 ? c.instalmentsOne : c.instalments, {
+            count: l.count,
+            amount: kr(lang, l.amount),
+            date: formatDate(lang, l.oldest),
+          }),
+          tone: "bad",
+          way: { to: "plan", plan: l.plan },
+        };
+      case "stade":
+        return {
+          text:
+            l.flaw.kind === "month-missing"
+              ? fill(c.stadeMissing, { month: formatMonth(lang, l.flaw.month) })
+              : l.flaw.kind === "under-invoiced"
+                ? fill(c.underInvoiced, { amount: kr(lang, l.flaw.amount.abs()), month: formatMonth(lang, l.flaw.month) })
+                : fill(c.costAhead, { month: formatMonth(lang, l.flaw.month) }),
+          tone: "warn",
+          way: { to: "stade" },
+        };
+      case "subcontract":
+        return {
+          text:
+            l.flaw.kind === "beyond-work"
+              ? fill(c.beyondWork, { firm: l.firm, invoice: l.invoice, amount: kr(lang, l.flaw.beyond) })
+              : l.flaw.kind === "beyond-contract"
+                ? fill(c.beyondContract, { firm: l.firm, invoice: l.invoice, amount: kr(lang, l.flaw.over) })
+                : fill(l.flaw.days === -1 ? c.dueOverOne : c.dueOver, { firm: l.firm, invoice: l.invoice, days: -l.flaw.days }),
+          tone: "bad",
+          way: { to: "subcontracts" },
+        };
+    }
+  };
+  const groups: LookGroup[] = look.map((p) => ({ number: p.number, name: p.name, key: p.key, lines: p.items.map(said) }));
+  if (late && late.length > 0)
+    groups.push({
+      number: "",
+      name: c.everyone,
+      key: null,
+      lines: late.map((l) => ({
+        text: fill(l.count === 1 ? c.hoursOne : c.hours, { month: formatMonth(lang, l.month), count: l.count }),
+        tone: "warn",
+        way: { to: "hours" },
+      })),
+    });
+  return groups;
+}
+
+function LookAtPanel({ t, groups, ways }: { t: DesktopUi; groups: readonly LookGroup[]; ways: Ways }) {
+  const c = t.keyFigures.lookAt;
+  const [all, setAll] = useState(false);
+  const id = useId();
+  const count = groups.reduce((n, g) => n + g.lines.length, 0);
+  const projects = groups.filter((g) => g.number !== "").length;
+  const summary =
+    count === 0
+      ? c.none
+      : count === 1 && projects <= 1
+        ? c.summaryOne
+        : projects <= 1
+          ? fill(c.summaryOneProject, { count })
+          : fill(c.summary, { count, projects });
+  const shown = all ? groups : groups.slice(0, LOOK_SHOWN);
+  const go = (way: NonNullable<LookLine["way"]>, g: LookGroup): (() => void) | null => {
+    if (way.to === "plan" && way.plan && ways.toPaymentPlans) {
+      const plan = way.plan;
+      const to = ways.toPaymentPlans;
+      return () => to({ kind: "plan", id: plan });
+    }
+    if (way.to === "stade" && ways.toStade && g.number) {
+      const to = ways.toStade;
+      return () => to(g.number);
+    }
+    if (way.to === "subcontracts" && ways.toSubcontracts && g.number) {
+      const to = ways.toSubcontracts;
+      return () => to(g.number);
+    }
+    if (way.to === "hours" && ways.toHours) return ways.toHours;
+    return null;
+  };
+  const words: Readonly<Record<Way, string>> = {
+    project: c.open.project,
+    plan: c.open.plan,
+    stade: c.open.stade,
+    subcontracts: c.open.subcontracts,
+    hours: c.open.hours,
+  };
+  return (
+    <Panel aria-labelledby="kf-look" className="kf-look">
+      <PanelHead id="kf-look" title={c.title} description={count === 0 ? c.none : `${summary}. ${c.note}`} />
+      {count > 0 ? (
+        <ul className="m-0 grid list-none gap-0 p-0 px-5 pt-2 pb-4">
+          {shown.map((g, gi) => {
+            const given = new Set<string>();
+            return (
+              <li key={g.number || "everyone"} className={cn("grid gap-1.5 py-3", gi > 0 && "border-border border-t")}>
+                <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+                  <h3 className="m-0 font-semibold text-[13.5px] text-ink">
+                    {g.number ? (
+                      <>
+                        <span className="font-normal text-ink-3 tabular-nums">{g.number}</span>{" "}
+                      </>
+                    ) : null}
+                    {g.name}
+                  </h3>
+                  {g.key ? (
+                    <QuietButton
+                      size="sm"
+                      aria-describedby={`${id}-${gi}-0`}
+                      onClick={() => {
+                        if (g.key) ways.open(g.key);
+                      }}
+                    >
+                      {c.open.project}
+                    </QuietButton>
+                  ) : null}
+                </div>
+                <ul className="m-0 grid list-none gap-1 p-0">
+                  {g.lines.map((l, li) => {
+                    const way = l.way;
+                    const run = way ? go(way, g) : null;
+                    const key = way ? `${way.to}:${way.plan ?? ""}` : "";
+                    const button = way && run && !given.has(key);
+                    if (button) given.add(key);
+                    const lineId = `${id}-${gi}-${li}`;
+                    return (
+                      <li
+                        key={`${l.way?.to ?? ""}:${l.text}`}
+                        className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[13px]"
+                      >
+                        <span id={lineId} className="inline-flex min-w-0 items-start gap-2 text-ink-2">
+                          <Icon name="attention" size={14} className={cn("mt-[2px]", l.tone === "bad" ? "text-bad" : "text-warn")} />
+                          <span>{l.text}</span>
+                        </span>
+                        {button && way ? (
+                          <QuietButton size="sm" aria-describedby={lineId} onClick={run}>
+                            {words[way.to]}
+                          </QuietButton>
+                        ) : null}
+                      </li>
+                    );
+                  })}
+                </ul>
+              </li>
+            );
+          })}
+        </ul>
+      ) : null}
+      {groups.length > LOOK_SHOWN ? (
+        <div className="px-5 pb-4">
+          <QuietButton size="sm" onClick={() => setAll((v) => !v)} aria-expanded={all}>
+            {all ? t.keyFigures.margins.fewer : fill(t.keyFigures.margins.more, { count: groups.length })}
+          </QuietButton>
+        </div>
+      ) : null}
+    </Panel>
+  );
+}
+
+/** A share as a thin meter under its figure, in the invoiced violet: drawing only, the note beside it says it. */
+function Share({ share }: { share: Dec }) {
+  const width = Math.max(0, Math.min(100, Number(share.toFixed(1))));
+  return (
+    <span
+      className="mt-2.5 block h-[6px] overflow-hidden rounded-full bg-track forced-colors:border forced-colors:border-[CanvasText]"
+      aria-hidden="true"
+    >
+      <span className="block h-full rounded-full bg-series-invoiced forced-colors:bg-[Highlight]" style={{ width: `${width}%` }} />
+    </span>
+  );
+}
+
+function stadeNote(k: DesktopUi["keyFigures"], counted: number, unknown: number): string {
+  const said = counted === 0 ? k.stadeNone : counted === 1 ? k.stadeNoteOne : fill(k.stadeNote, { count: counted });
+  return also(said, unknown > 0 ? fill(k.stadeUnknown, { count: unknown }) : null);
+}
+
+/** How many projects a figure leaves out, said beside it (FIN-011); nothing where none is. */
+function leftOut(k: DesktopUi["keyFigures"], count: number): string | null {
+  return count === 0 ? null : count === 1 ? k.leftOutOne : fill(k.leftOut, { count });
+}
+
+const also = (said: string, more: string | null) => (more ? `${said} · ${more}` : said);
+/** A sentence ending on an amount ("… 254.720,00 kr.") ends with one full stop, not two. */
+const sentence = (text: string) => text.replace(/\.\.$/, ".");
+
+/** Which projects DG per project leaves out, and why: "Ikke med: 2 uden Budgetark og 1 uden omsætning endnu." */
+function leftOutText(k: DesktopUi["keyFigures"], lang: Lang, m: Margins): string {
+  const c = k.margins;
+  const n = (why: Margins["leftOut"][number]["why"]) => m.leftOut.filter((l) => l.why === why).length;
+  const parts = [
+    [n("no-budgetark"), c.noBudgetarkOne, c.noBudgetark],
+    [n("unknown"), c.unknownOne, c.unknown],
+    [n("nothing-sold"), c.nothingSoldOne, c.nothingSold],
+  ] as const;
+  const list = parts.flatMap(([count, one, many]) => (count === 0 ? [] : [count === 1 ? one : fill(many, { count })]));
+  return fill(c.leftOut, { list: new Intl.ListFormat(LOCALES[lang], { type: "conjunction" }).format(list) });
+}
+
+// ── DG per project ───────────────────────────────────────────────────────────────────────────────────────────────────
+
+const ROW =
+  "grid w-full grid-cols-[minmax(0,15rem)_minmax(0,1fr)_8.5rem_8.5rem] items-center gap-x-4 @max-[700px]/work:grid-cols-[minmax(0,1fr)_auto]";
+
+function MarginChart({ t, lang, m, open }: { t: DesktopUi; lang: Lang; m: Margins; open: (key: string) => void }) {
+  const c = t.keyFigures.margins;
+  const [all, setAll] = useState(false);
+  // The axis is all the projects', so it stays put when more are shown.
+  const axis = dgAxis(m.rows);
+  const rows = all ? m.rows : m.rows.slice(0, SHOWN);
+  return (
+    <div className="margin-chart">
+      <ChartKey
+        keys={[
+          ["size-[10px] rounded-full border-2 border-ink-3 bg-card forced-colors:border-[CanvasText]", c.sold],
+          ["size-[10px] rounded-full bg-ink forced-colors:bg-[CanvasText]", c.expected],
+          ["size-[10px] rounded-full bg-bad forced-colors:bg-[Highlight]", fill(c.fell, { points: FELL_POINTS })],
+        ]}
+      />
+      <ul className="m-0 mt-2 grid list-none gap-0 p-0">
+        {rows.map((r) => (
+          <li key={r.key}>
+            <MarginLine t={t} lang={lang} r={r} axis={axis} open={open} />
+          </li>
+        ))}
+      </ul>
+      <div className={cn(ROW, "mt-1 px-2 @max-[700px]/work:hidden")} aria-hidden="true">
+        <span className="pr-2 text-right text-[11.5px] text-ink-3">{c.axis}</span>
+        <span className="relative h-[16px]">
+          {axis.ticks.map((v) => (
+            <span
+              key={v}
+              className="absolute top-0 -translate-x-1/2 text-[11.5px] text-ink-3 tabular-nums"
+              style={{ left: `${((v - axis.from) / (axis.to - axis.from)) * 100}%` }}
+            >
+              {formatPercent(lang, String(v), 0)}
+            </span>
+          ))}
+        </span>
+      </div>
+      {m.rows.length > SHOWN ? (
+        <QuietButton size="sm" className="mt-3" onClick={() => setAll((v) => !v)} aria-expanded={all}>
+          {all ? c.fewer : fill(c.more, { count: m.rows.length })}
+        </QuietButton>
+      ) : null}
+    </div>
+  );
+}
+
+function MarginLine({ t, lang, r, axis, open }: { t: DesktopUi; lang: Lang; r: MarginRow; axis: DgAxis; open: (key: string) => void }) {
+  const c = t.keyFigures.margins;
+  const fell = r.moved.lt(-FELL_POINTS);
+  const sold = along(axis, r.soldRatio);
+  const expected = along(axis, r.expectedRatio);
+  const points = r.moved.isZero() ? c.same : formatPoints(lang, r.moved.toFixed(1));
+  const said = fill(c.row, {
+    project: label(r.number, r.name),
+    sold: pct(lang, r.soldRatio),
+    expected: pct(lang, r.expectedRatio),
+    points,
+  });
+  return (
+    <button
+      type="button"
+      className={cn(
+        ROW,
+        "rounded-lg px-2 py-[6px] text-left text-[13px] hover:bg-hover focus-visible:shadow-[inset_0_0_0_2px_var(--accent)] focus-visible:outline-hidden @max-[700px]/work:gap-y-1",
+        "forced-colors:focus-visible:outline-2 forced-colors:focus-visible:outline-[CanvasText] forced-colors:focus-visible:outline-solid",
+      )}
+      title={said}
+      onClick={() => open(r.key)}
+    >
+      <span className="sr-only">{said}</span>
+      <span className="min-w-0 truncate" aria-hidden="true">
+        <span className="mr-1 text-ink-3 tabular-nums">{r.number}</span> <span className="font-medium text-ink">{r.name}</span>
+      </span>
+      <span className="relative h-[18px] @max-[700px]/work:col-span-2 @max-[700px]/work:row-start-2" aria-hidden="true">
+        {axis.ticks.map((v) => (
+          <span
+            key={v}
+            className={cn("absolute inset-y-0 w-px", v === 0 ? "bg-line-strong" : "bg-border")}
+            style={{ left: `${((v - axis.from) / (axis.to - axis.from)) * 100}%` }}
+          />
+        ))}
+        <span
+          className={cn(
+            "absolute top-1/2 h-[2px] -translate-y-1/2 rounded-full",
+            fell ? "bg-bad forced-colors:bg-[Highlight]" : "bg-ink-3 forced-colors:bg-[CanvasText]",
+          )}
+          style={{ left: `${Math.min(sold, expected)}%`, width: `${Math.abs(expected - sold)}%` }}
+        />
+        <span
+          className="absolute top-1/2 size-[10px] -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-ink-3 bg-card forced-colors:border-[CanvasText]"
+          style={{ left: `${sold}%` }}
+        />
+        <span
+          className={cn(
+            "absolute top-1/2 size-[10px] -translate-x-1/2 -translate-y-1/2 rounded-full shadow-[0_0_0_2px_var(--surface)]",
+            fell ? "bg-bad forced-colors:bg-[Highlight]" : "bg-ink forced-colors:bg-[CanvasText]",
+          )}
+          style={{ left: `${expected}%` }}
+        />
+      </span>
+      <span className="whitespace-nowrap text-right text-[12.5px] text-ink-2 tabular-nums" aria-hidden="true">
+        {/* Where the points beside it aren't shown, the fall is said by the icon here. */}
+        {fell ? <Icon name="attention" size={13} className="mr-1 hidden align-[-2px] text-bad @max-[700px]/work:inline" /> : null}
+        {pct(lang, r.soldRatio)} → <span className={cn("font-medium", fell ? "text-bad" : "text-ink")}>{pct(lang, r.expectedRatio)}</span>
+      </span>
+      <span
+        className={cn(
+          "inline-flex items-center justify-end gap-1 whitespace-nowrap text-right text-[12.5px] tabular-nums @max-[700px]/work:hidden",
+          fell ? "text-bad" : "text-ink-3",
+        )}
+        aria-hidden="true"
+      >
+        {fell ? <Icon name="attention" size={13} /> : null}
+        {points}
+      </span>
+    </button>
+  );
+}

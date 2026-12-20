@@ -6,6 +6,48 @@ repository on GitHub starts its own numbering.
 
 ## Unreleased
 
+- **The charts, after the audit of 2026-12-20.**
+  - **Focus you can see:** Ind og ud and Stade's two charts now wear the accent's ring when the keyboard is on them. It
+    was the hover tint, a 6 % wash.
+  - **A tap picks a month** on a phone, and lifting the finger keeps it. Only a mouse leaving clears it. A mouse resting
+    over a chart no longer takes the month back from the arrow keys when the chart's readout changes height.
+  - **Axes that use their height:** a money axis ends at 1, 1.2, 1.5, 2, 2.5, 3, 4, 5, 6 or 8 times a power of ten, so
+    it is never more than a quarter empty (1,02 mio. drew to 2 mio.). DG per project starts near the lowest DG, and goes
+    to 0 only where a DG is under 5 % or below it.
+  - **Years where they change:** labelled every few months, a chart's months say the year on the first label and where
+    a new year starts.
+  - **An empty month draws nothing,** not a 1px bar at the line.
+  - **Ind og ud** says "Ingen rater" for a month with no instalments, not "Faktureret 0". Before any plan has a dated
+    instalment it shows only the subcontractors' keys, says why, and offers the way to Betalingsplaner.
+  - **On a phone, Nøgletal no longer scrolls sideways** once an instalment is overdue: the words kept for a screen reader
+    stay inside the row of figures.
+- **Nøgletal: money in and out, and what to look at (module 9, second part)** ([plan](docs/plans/m9-dashboards.md)).
+  - **Two more figures:** what the payment plans have to invoice in the next 30 days, and what is overdue to invoice
+    (dated before today, with no invoice yet). The overdue figure is in the bad colour with its icon, and says the oldest date.
+  - **At se på:** what the modules find, project by project, the most important first. That covers a fall in DG, a
+    project over budget, instalments overdue to invoice, a subcontractor's invoice beyond the work or the contract or
+    past its due date, a stade month missing, invoicing behind the work and cost ahead of it. Hours not approved by
+    their day are listed for all projects. Each comes with the way to its fix: the project's page, its payment plan,
+    its stade, Underentreprenører for the project, or Timer.
+  - **Ind og ud, måned for måned:** above the line what the payment plans invoice the customers (invoiced, and planned
+    as a tint), below it what the subcontractors invoice (approved, and still to decide as a tint). A mark shows a
+    month with invoicing overdue. It opens on this month, and the keys move between months, as Stade's chart does.
+    Instalments without a date are said, not drawn.
+  - **Export:** the workbook adds a sheet for what to look at and one for in and out, every month included.
+- **Nøgletal: the business on one page (module 9, first part)** ([plan](docs/plans/m9-dashboards.md)).
+  - **Six figures now:** what is sold and its DG and DB; the DG expected where the jobs end (_Hvor ender vi?_ summed)
+    and how many points it moved, in the bad colour with its icon when it fell more than 2; what is invoiced, as a
+    share of the approved revenue with a meter; work done and not invoiced, and invoiced ahead of the work, each
+    project at its newest stade (the same figures as Stade's); and what waits for a decision from the subcontractors
+    (the same as Underentreprenører's). Each figure says how many projects it leaves out.
+  - **DG per project:** each project's DG as sold (a ring) and as expected now (a dot), with a line between them, the
+    most fallen first. A fall of more than 2 points is in the bad colour with an icon. Every line is said in words, and
+    one press or Enter opens the project, whose page goes back to Nøgletal. The twelve most fallen are shown, then all
+    on asking. Projects left out are said, and why.
+  - **Month by month:** Hvor er pengene over every project with a stade, and the Budgetarks' months added up.
+  - **Export** as CSV or a workbook: the figures, DG per project with those left out, and where the money is.
+  - **Where:** in the sidebar after Tidslinje and in Gå til, remembered. The desktop app, which has no records yet, shows
+    the figures from the Budgetarks and e-conomic.
 - **Subcontractors on a project's page (module 8, third part)** ([plan](docs/plans/m8-subcontractors.md)).
   - **The panel:** what the project's subcontracts come to with their additions, their work done by the stade (and how
     many firms are measured), what they have invoiced and what is approved, and what waits for a decision and how much

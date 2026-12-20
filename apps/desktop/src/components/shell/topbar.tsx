@@ -28,6 +28,7 @@ export function TopBar({
   const names: Record<Place, string> = {
     projects: t.app.projects,
     timeline: t.app.timeline,
+    keyFigures: t.app.keyFigures,
     toFix: t.app.toFix,
     crew: t.app.crew,
     changeOrders: t.app.changeOrders,

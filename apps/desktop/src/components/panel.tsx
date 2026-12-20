@@ -27,13 +27,15 @@ export function Panel({
   );
 }
 
-/** Key figures: a row of four (two by two where the work area is narrow), each its own panel. */
+/** Key figures: a row of four (two by two where the work area is narrow), each its own panel. It is positioned so that
+ * words kept for a screen reader (`sr-only`, absolute) stay inside it: on a phone it is a row to swipe, and a figure
+ * far along it would otherwise widen the page. */
 export function KpiStrip({ label, className, children }: { label: string; className?: string; children: ReactNode }) {
   return (
     <dl
       aria-label={label}
       className={cn(
-        "kpis m-0 mb-4 grid grid-cols-4 gap-3 p-0 @max-[900px]/work:grid-cols-2",
+        "kpis relative m-0 mb-4 grid grid-cols-4 gap-3 p-0 @max-[900px]/work:grid-cols-2",
         "[&>.kpi]:min-w-0 [&>.kpi]:rounded-xl [&>.kpi]:border [&>.kpi]:border-border [&>.kpi]:bg-card [&>.kpi]:bg-[image:var(--sheen)] [&>.kpi]:px-[18px] [&>.kpi]:pt-4 [&>.kpi]:pb-[17px] [&>.kpi]:shadow-[var(--shadow)]",
         className,
       )}

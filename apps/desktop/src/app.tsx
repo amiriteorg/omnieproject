@@ -32,6 +32,7 @@ import {
   ChangeOrdersView,
   CrewView,
   FitterApp,
+  KeyFiguresView,
   PaymentPlansView,
   ProjectView,
   SettingsView,
@@ -55,7 +56,7 @@ import type { Section } from "./views/settings.tsx";
 // sources, and the settings.
 
 /** The places a project's page is opened from, and goes back to. */
-type ListPlace = "projects" | "timeline" | "toFix" | "crew" | "changeOrders";
+type ListPlace = "projects" | "timeline" | "keyFigures" | "toFix" | "crew" | "changeOrders";
 type View =
   | { readonly kind: Exclude<Place, "settings"> }
   | { readonly kind: "settings"; readonly section?: Section | undefined }
@@ -75,6 +76,7 @@ const PLACES = (
 const RECORDS = capabilities.demo || capabilities.browserStorage;
 const REMEMBERED: readonly Place[] = [
   ...PLACES,
+  "keyFigures",
   ...(RECORDS ? (["calculations", "budgets", "paymentPlans", "stade", "hours", "subcontracts"] as const) : []),
   "settings",
 ];
@@ -410,7 +412,7 @@ export function App() {
       .catch(() => {})
       .finally(() => go("budgets"));
   // And Betalingsplaner's, from the project's page.
-  const toPaymentPlans = (target: PlansTarget) =>
+  const toPaymentPlans = (target: PlansTarget | null) =>
     void import("./views/payment-plans.tsx")
       .then((m) => m.showInPaymentPlans(target))
       .catch(() => {})
@@ -621,13 +623,15 @@ export function App() {
                   parent={
                     view.from === "timeline"
                       ? t.app.timeline
-                      : view.from === "toFix"
-                        ? t.app.toFix
-                        : view.from === "crew"
-                          ? t.app.crew
-                          : view.from === "changeOrders"
-                            ? t.app.changeOrders
-                            : t.app.projects
+                      : view.from === "keyFigures"
+                        ? t.app.keyFigures
+                        : view.from === "toFix"
+                          ? t.app.toFix
+                          : view.from === "crew"
+                            ? t.app.crew
+                            : view.from === "changeOrders"
+                              ? t.app.changeOrders
+                              : t.app.projects
                   }
                   back={() => setView({ kind: view.from })}
                   toCrew={() => setView({ kind: "crew" })}
@@ -734,6 +738,22 @@ export function App() {
                   loaded={loaded}
                   open={(key) => setView({ kind: "project", key, from: "toFix" })}
                   toSources={() => go("sources")}
+                />
+              ) : place === "keyFigures" ? (
+                <KeyFiguresView
+                  t={t}
+                  lang={lang}
+                  loaded={loaded}
+                  records={calculations}
+                  orgId={capabilities.demo ? null : (portalSession?.orgId ?? null)}
+                  waiting={!capabilities.demo && !portalAsked}
+                  ways={{
+                    open: (key) => setView({ kind: "project", key, from: "keyFigures" }),
+                    toPaymentPlans,
+                    toStade,
+                    toSubcontracts,
+                    toHours: hours ? () => go("hours") : null,
+                  }}
                 />
               ) : place === "timeline" ? (
                 <TimelineView
