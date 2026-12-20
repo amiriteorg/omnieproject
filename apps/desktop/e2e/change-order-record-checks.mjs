@@ -4,9 +4,11 @@
 // (offered as they are typed, a line the budget doesn't have said), a line taken away and Undo; saved; a second one whose
 // number the project has, given the next in a press; a deduction; one signed with how the customer signed, then frozen;
 // the totals of what is signed and what waits for the customer, and the filters; a rejected one, said not to be signable,
-// with its fix; unsaved changes kept across places; English; a narrow window; and axe-core's WCAG 2.2 A and AA rules on
-// the list and the editor, light and dark. Invented data only. Not part of run.mjs (the desktop's dev server has no
-// records):
+// with its fix; unsaved changes kept across places; a signed one and the project's budget (module 4c): said not to be in
+// it on Tillæg and the project's page, with what it would do to DB and DG, made into a revision in a press that takes it
+// in (its price on the revenue, its cost on the line, the reason written), taken out and back with Undo, approved, then
+// said to be in it; English; a narrow window; and axe-core's WCAG 2.2 A and AA rules on the list, the editor and the
+// project's page, light and dark. Invented data only. Not part of run.mjs (the desktop's dev server has no records):
 //
 //   bunx vite --mode demo --port 4797 --strictPort     (in apps/desktop)
 //   node apps/desktop/e2e/change-order-record-checks.mjs http://127.0.0.1:4797/
@@ -65,6 +67,22 @@ const addLine = async (pg, number, name = "") => {
   await pg.locator(`tr[data-line="${number}"]`).waitFor();
 };
 const lineCost = (pg, number) => pg.getByLabel(`Omkostning, ${number}`, { exact: true });
+/** axe-core's WCAG 2.2 A and AA rules on the page, or the part of it the selector names: what they find. */
+const audit = async (pg, within = null) => {
+  await pg.addScriptTag({ content: axe });
+  return pg.evaluate(async (selector) => {
+    const r = await window.axe.run(selector ? document.querySelector(selector) : document, {
+      runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"] },
+    });
+    return r.violations.map(
+      (v) =>
+        `${v.id}: ${v.nodes
+          .map((n) => n.target.join(" "))
+          .slice(0, 3)
+          .join("; ")}`,
+    );
+  }, within);
+};
 /** A project's original budget, made from its sold calculation in Budgetter and approved: its lines are the change
  * orders'. */
 async function approvedBudget(pg) {
@@ -259,6 +277,121 @@ async function approvedBudget(pg) {
 }
 
 {
+  // A signed change order and the project's budget (module 4c).
+  const pg = await page();
+  await approvedBudget(pg);
+  const sold = Number(await pg.getByLabel("Omsætning", { exact: true }).inputValue());
+  const line1 = Number(await lineCost(pg, "1").inputValue());
+  await toChangeOrders(pg);
+  await pg.getByRole("button", { name: "Ny aftaleseddel" }).click();
+  await pg.getByLabel("Projekt", { exact: true }).selectOption({ label: "048 Lyngby Hovedgade 22" });
+  await pg.getByRole("textbox", { name: "Hvad der er aftalt" }).fill("Ekstra rækværk på altan 3\nInkl. montage");
+  await pg.getByRole("textbox", { name: "Pris for kunden" }).fill("12000");
+  await addLine(pg, "1");
+  await lineCost(pg, "1").fill("8000");
+  await pg.getByLabel("Status", { exact: true }).selectOption({ label: "Sendt til kunden" });
+  await save(pg);
+  await pg.getByRole("button", { name: "Marker som underskrevet" }).click();
+  const signing = pg.getByRole("alertdialog");
+  await signing.getByRole("textbox", { name: "Hvordan kunden har skrevet under" }).fill("Underskrevet på mail");
+  await signing.getByRole("button", { name: "Marker som underskrevet" }).click();
+  await pg.locator(".change-order-budget").waitFor();
+  check(
+    "signed: said not to be in the project's budget yet, with the way to a revision that takes it in",
+    (await pg.locator(".change-order-budget").innerText()).includes("Den er ikke i projektets budget endnu.") &&
+      (await pg.locator(".change-order-budget").getByRole("button", { name: "Lav revision med den" }).count()) === 1,
+    await pg.locator(".change-order-budget").innerText(),
+  );
+  await toList(pg);
+  const row = await pg.locator('table.change-order-records-table tbody tr[data-status="signed"]').innerText();
+  const listHead = await pg.locator(".view-head").first().innerText();
+  check(
+    "the list says it isn't in the budget, and how many signed aren't",
+    row.includes("Ikke i budgettet endnu") && listHead.includes("1 underskreven ikke i budgettet"),
+    `${row} | ${listHead}`,
+  );
+
+  // The project's page: what isn't in the budget, what it would do, and the press that makes the revision.
+  await toPlace(pg, /^Projekter/);
+  await pg.getByRole("heading", { name: "Projekter", level: 1 }).waitFor();
+  await pg.getByText("Lyngby Hovedgade 22").first().click();
+  await pg.locator(".project-budget-change-orders").waitFor({ timeout: 15_000 });
+  const notice = (await pg.locator(".project-budget-change-orders").innerText()).replace(/\s+/g, " ");
+  check(
+    "the project's page: 1 signed not in the budget, 12.000 more in revenue, with DB and DG as they would be",
+    notice.includes("1 underskreven aftaleseddel er ikke i budgettet: 12.000,00 kr. mere i omsætning.") &&
+      /Med dem: DB [\d.,]+ kr\., DG [\d,]+ %\./.test(notice),
+    notice,
+  );
+  for (const theme of ["light", "dark"]) {
+    if (theme === "dark") await pg.getByRole("button", { name: "Mørk" }).click();
+    const found = await audit(pg, ".project-budget");
+    check(`axe, the project's budget with a signed change order not in it (${theme})`, found.length === 0, found.join(", "));
+  }
+  await pg.locator(".project-budget-change-orders").getByRole("button", { name: "Lav revision med den" }).click();
+  await pg.getByRole("heading", { name: "048 Lyngby Hovedgade 22: Revision 1", level: 1 }).waitFor({ timeout: 15_000 });
+  const revenue = async () => Number(await pg.getByLabel("Omsætning", { exact: true }).inputValue());
+  const taken = pg.locator('.budget-change-orders [data-change-order="1"]');
+  check(
+    "made in a press: a revision taking it in, its price on the revenue, its cost on the line, the reason written",
+    (await revenue()) === sold + 12000 &&
+      Number(await lineCost(pg, "1").inputValue()) === line1 + 8000 &&
+      (await pg.getByRole("textbox", { name: "Hvorfor den revideres" }).inputValue()) === "Aftaleseddel 1: Ekstra rækværk på altan 3" &&
+      (await taken.count()) === 1 &&
+      !(await flaws(pg)).includes("change-orders-waiting"),
+    `${await revenue()} vs ${sold + 12000}; ${(await flaws(pg)).join(",")}`,
+  );
+  const panel = await audit(pg, ".budget-change-orders");
+  check("axe, the revision's change orders (dark)", panel.length === 0, panel.join(", "));
+  await taken.getByRole("button", { name: "Tag ud: aftaleseddel 1" }).click();
+  check(
+    "taken out: the revenue as it was, said with Undo, and the revision says a signed one waits",
+    (await revenue()) === sold &&
+      (await pg.locator(".budget-message").innerText()).includes("taget ud igen") &&
+      (await flaws(pg)).includes("change-orders-waiting"),
+    `${await revenue()}; ${(await flaws(pg)).join(",")}`,
+  );
+  const waitingPanel = await audit(pg, ".budget-change-orders");
+  check("axe, the revision's change orders, one waiting (dark)", waitingPanel.length === 0, waitingPanel.join(", "));
+  check(
+    "the one taken out waits, with Tag med",
+    (await pg.locator('.budget-change-orders [data-change-order="1"]').getByRole("button", { name: "Tag med: aftaleseddel 1" }).count()) ===
+      1,
+  );
+  await pg.locator(".budget-message").getByRole("button", { name: "Fortryd" }).click();
+  check("Undo takes it in again", (await revenue()) === sold + 12000 && (await taken.count()) === 1, String(await revenue()));
+  await pg.getByRole("button", { name: "Gem", exact: true }).click();
+  await pg.locator(".save-bar").waitFor({ state: "detached" });
+  await pg.getByRole("button", { name: "Godkend", exact: true }).click();
+  const approving = pg.getByRole("alertdialog");
+  await approving.getByRole("textbox", { name: "Hvorfor den godkendes" }).fill("Aftaleseddel 1 underskrevet");
+  await approving.getByRole("button", { name: "Godkend" }).click();
+  await pg.locator(".budget-approved").waitFor();
+
+  // Approved: in the budget, on Tillæg and the project's page alike.
+  await toChangeOrders(pg);
+  const inBudget = await pg.locator('table.change-order-records-table tbody tr[data-status="signed"]').innerText();
+  const headNow = await pg.locator(".view-head").first().innerText();
+  await pg.locator("table.change-order-records-table").getByRole("button", { name: "1", exact: true }).click();
+  await pg.locator(".change-order-budget").waitFor();
+  const said = await pg.locator(".change-order-budget").innerText();
+  check(
+    "approved, it is in the budget: the list, the page's summary and the change order say so",
+    inBudget.includes("I budgettet") &&
+      !headNow.includes("ikke i budgettet") &&
+      said.includes("Den er med i projektets budget, Revision 1.") &&
+      (await pg.getByRole("button", { name: "Lav revision med den" }).count()) === 0,
+    `${inBudget} | ${said}`,
+  );
+  await toPlace(pg, /^Projekter/);
+  await pg.getByRole("heading", { name: "Projekter", level: 1 }).waitFor();
+  await pg.getByText("Lyngby Hovedgade 22").first().click();
+  await pg.locator(".project-budget-current").waitFor({ timeout: 15_000 });
+  check("the project's page says nothing waits", (await pg.locator(".project-budget-change-orders").count()) === 0);
+  await pg.close();
+}
+
+{
   // English, a narrow window: the page doesn't run off.
   const pg = await page(700);
   await pg
@@ -292,21 +425,6 @@ for (const theme of ["light", "dark"]) {
   const pg = await page();
   if (theme === "dark") await pg.getByRole("button", { name: "Mørk" }).click();
   await toChangeOrders(pg);
-  const audit = async (within = null) => {
-    await pg.addScriptTag({ content: axe });
-    return pg.evaluate(async (selector) => {
-      const r = await window.axe.run(selector ? document.querySelector(selector) : document, {
-        runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"] },
-      });
-      return r.violations.map(
-        (v) =>
-          `${v.id}: ${v.nodes
-            .map((n) => n.target.join(" "))
-            .slice(0, 3)
-            .join("; ")}`,
-      );
-    }, within);
-  };
   // A saved one in the list, so the list is drawn with its totals and filters.
   await pg.getByRole("button", { name: "Ny aftaleseddel" }).click();
   await pg.getByLabel("Projekt", { exact: true }).selectOption({ label: "048 Lyngby Hovedgade 22" });
@@ -314,11 +432,11 @@ for (const theme of ["light", "dark"]) {
   await addLine(pg, "1", "Montage");
   await lineCost(pg, "1").fill("8000");
   await pg.getByLabel("Status", { exact: true }).selectOption({ label: "Uenighed" });
-  const editor = await audit();
+  const editor = await audit(pg);
   check(`axe, the editor (${theme})`, editor.length === 0, editor.join(", "));
   await save(pg);
   await toList(pg);
-  const list = await audit();
+  const list = await audit(pg);
   check(`axe, the list (${theme})`, list.length === 0, list.join(", "));
   await pg.close();
 }

@@ -18,6 +18,8 @@ import {
 } from "../lib/change-orders.ts";
 import type { SheetValue } from "../lib/ipc.ts";
 import { cn } from "../lib/utils.ts";
+// A type only: the project's page's way to Budgetter.
+import type { ToBudgets } from "./project-budget.tsx";
 import { retryable } from "./retryable.ts";
 import { Note } from "./to-fix.tsx";
 
@@ -126,6 +128,8 @@ export function ChangeOrdersView({
     readonly waiting: boolean;
     readonly role: string | null;
     readonly projects: readonly { readonly number: string; readonly name: string }[];
+    /** The way to Budgetter, for a revision that takes a signed change order in. */
+    readonly toBudgets: ToBudgets;
   } | null;
 }) {
   const projects = loaded.data?.projects;
@@ -314,6 +318,7 @@ export function ChangeOrdersView({
             waiting={records.waiting}
             role={records.role}
             projects={records.projects}
+            toBudgets={records.toBudgets}
             sheets={{ summary, actions: exportButton, body: listing }}
           />
         </Suspense>

@@ -14,9 +14,10 @@
 //
 // Some kinds have rules beyond their body, against the organization's other records. A budget belongs to a project (400
 // `bad_project` without one), and its basis must be the project's approved calculation (an original, while the project has no
-// approved budget) or the project's newest approved budget (a revision), so two budgets never both revise the same one. A
-// change order belongs to a project too, its number is the project's one, and one rejected or withdrawn isn't signed. A
-// create, save or approval that breaks a rule is answered 409 `bad_basis` with the rule's name in `problem`.
+// approved budget) or the project's newest approved budget (a revision), so two budgets never both revise the same one;
+// each signed change order it takes in is the project's, at the version signed, in the budget's currency. A change order
+// belongs to a project too, its number is the project's one, and one rejected or withdrawn isn't signed. A create, save
+// or approval that breaks a rule is answered 409 `bad_basis` with the rule's name in `problem`.
 //
 // The session's organization is the one last switched to, perhaps in another tab. So the page names the organization it shows
 // (header omnie-organization), and if that is no longer the session's the request is answered 409 `organization_changed`
@@ -28,6 +29,7 @@ import {
   basisProblem,
   type ChangeOrderProblem,
   changeOrderProblem,
+  changeOrdersProblem,
   newestApproved,
   readBudget,
   readCalculation,
@@ -107,7 +109,19 @@ async function checkBudget(store: OrgRecords, body: Record<string, unknown>, pro
         return { id: r.id, approvedAt: r.approvedAt, revises: revises?.ok ? revises.budget.basis.id : null };
       }),
   );
-  return basisProblem(read.budget, project, found ? found.head : null, newestApproved(approved));
+  const problem = basisProblem(read.budget, project, found ? found.head : null, newestApproved(approved));
+  if (problem) return problem;
+  // The signed change orders it takes in (module 4): each the project's, signed, at the version signed, in its currency.
+  const refs = read.budget.changeOrders ?? [];
+  const named = new Map(
+    await Promise.all(
+      refs.map(async (ref) => {
+        const kept = await store.get("change-order", ref.id);
+        return [ref.id, kept ? { head: kept.head, body: kept.body } : null] as const;
+      }),
+    ),
+  );
+  return changeOrdersProblem(read.budget, project, named);
 }
 
 /** A change order (module 4): read in full, and its cost, DB and DG worked out by the engine in @omnie/finance. */

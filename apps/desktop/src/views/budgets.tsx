@@ -1,11 +1,11 @@
-import { budgetFromCalculation } from "@omnie/finance";
+import { budgetFromCalculation, type ProjectBudget } from "@omnie/finance";
 import { type DesktopUi, fill, formatPercent, type Lang } from "@omnie/localization";
 import { useCallback, useEffect, useState } from "react";
 import { EMPTY, LINK, PAGE_BODY, PageHead } from "../components/page.tsx";
 import { Panel, PanelHead, Reading } from "../components/panel.tsx";
 import { Button } from "../components/ui/button.tsx";
 import { Icon } from "../icons.tsx";
-import { type BudgetsRead, budgetChains, readBudgets, readyForBudget, stageName } from "../lib/budget.ts";
+import { type BudgetsRead, budgetChains, changeOrdersBeside, readBudgets, readyForBudget, revisionWith, stageName } from "../lib/budget.ts";
 import { calculate, calculationOf, newId } from "../lib/calculation.ts";
 import { mayWrite, type RecordHead, type Records, recordsHere } from "../lib/records.ts";
 import { cn } from "../lib/utils.ts";
@@ -25,15 +25,21 @@ const CELL = "px-3 py-3 align-top [overflow-wrap:anywhere]";
 /** The budget open when the person went to another place: open again when they come back, as they left it. */
 let lastOpened: OpenedBudget | null = null;
 
-/** What another place (the project's page) asked Budgetter to show when it opens: a budget, or a sold calculation made
- * into one (or the budget already begun from it, in this page's memory). */
-export type BudgetsTarget = { readonly kind: "budget"; readonly id: string } | { readonly kind: "make"; readonly calculation: string };
-/** The sold calculation asked to be made into a budget, by its id. */
+/** What another place (the project's page, Tillæg) asked Budgetter to show when it opens: a budget, a sold calculation
+ * made into one (or the budget already begun from it, in this page's memory), or a project's revision that takes in its
+ * signed change orders, or the one named (module 4; the revision in progress, where there is one). */
+export type BudgetsTarget =
+  | { readonly kind: "budget"; readonly id: string }
+  | { readonly kind: "make"; readonly calculation: string }
+  | { readonly kind: "revise"; readonly project: string; readonly changeOrder?: string };
+/** The sold calculation asked to be made into a budget, by its id; the project asked to be revised. */
 let askedToMake: string | null = null;
+let askedToRevise: { readonly project: string; readonly changeOrder: string | null } | null = null;
 
 /** Sets what Budgetter shows when it is next opened: the target, or with none the list. */
 export function showInBudgets(target: BudgetsTarget | null): void {
   askedToMake = target?.kind === "make" ? target.calculation : null;
+  askedToRevise = target?.kind === "revise" ? { project: target.project, changeOrder: target.changeOrder ?? null } : null;
   lastOpened = target?.kind === "budget" ? { kind: "stored", id: target.id } : null;
 }
 
@@ -117,6 +123,29 @@ export function BudgetsView({
     }
     open({ kind: "new", key: newId(), working: { budget: made.budget, project: got.value.head.project } });
   };
+  // A project the page asked to revise with its signed change orders, once the list is read: the revision in progress,
+  // in this page's memory or saved, where there is one (it says what it doesn't take in yet); else a new one of the budget
+  // in force, taking them in (or the one named).
+  // biome-ignore lint/correctness/useExhaustiveDependencies: asked once, when the list is first read.
+  useEffect(() => {
+    if (list.state !== "ready" || askedToRevise === null) return;
+    const { project, changeOrder } = askedToRevise;
+    askedToRevise = null;
+    const chain = budgetChains(list.kept).get(project);
+    const current = chain?.current ?? null;
+    if (!current) return;
+    const begun = [...keptBudgetDrafts().values()].find(
+      (d) => d.opened.kind === "new" && d.working.project === project && d.working.budget.stage === "revision",
+    );
+    const draft = chain?.drafts.find((d) => !d.stale);
+    if (begun) open(begun.opened);
+    else if (draft) open({ kind: "stored", id: draft.head.id });
+    else if (mayWrite(role, "budget")) {
+      const waiting = changeOrdersBeside(project, list.changeOrders, current.budget).waiting;
+      const taking = changeOrder === null ? waiting : waiting.filter((k) => k.head.id === changeOrder);
+      open({ kind: "new", key: newId(), working: { budget: revisionWith(t, current, taking), project } });
+    } else open({ kind: "stored", id: current.head.id });
+  }, [list]);
   // A sold calculation the project's page asked to make a budget of, once the list is read: the budget begun from it in
   // this page's memory, else one made from it, where it still waits for one and the person may make it.
   // biome-ignore lint/correctness/useExhaustiveDependencies: asked once, when the list is first read.
@@ -162,6 +191,7 @@ export function BudgetsView({
           opened={opened.at}
           kept={list.state === "ready" ? list.kept : []}
           calculations={list.state === "ready" ? list.calculations : []}
+          changeOrders={list.state === "ready" ? list.changeOrders : []}
           close={() => {
             setOpened(null);
             void read(true);
@@ -181,6 +211,8 @@ export function BudgetsView({
   const waitingFor = ready ? readyForBudget(ready.calculations, ready.kept) : [];
   const chains = ready ? [...budgetChains(ready.kept).values()].sort((x, y) => x.project.localeCompare(y.project, "da")) : [];
   const drafts = chains.reduce((n, c) => n + c.drafts.length, 0);
+  const waitingOf = (project: string, budget: ProjectBudget | null) =>
+    ready ? changeOrdersBeside(project, ready.changeOrders, budget).waiting.length : 0;
   return (
     <div className={PAGE_BODY}>
       <PageHead
@@ -267,6 +299,7 @@ export function BudgetsView({
                 <tbody>
                   {chains.map((chain) => {
                     const current = chain.current;
+                    const waiting = waitingOf(chain.project, current?.budget ?? null);
                     const newRevision = fresh.find((d) => d.working.project === chain.project && d.working.budget.stage === "revision");
                     const draft = chain.drafts.find((d) => !d.stale) ?? chain.drafts[0];
                     // The row opens what is in progress, else the budget in force.
@@ -327,7 +360,16 @@ export function BudgetsView({
                             ? formatPercent(lang, current.figures.ratio.value.toDecimalPlaces(4).toFixed(), 1)
                             : "–"}
                         </td>
-                        <td className={cn(CELL, "text-ink-2")}>{next}</td>
+                        <td className={cn(CELL, "text-ink-2")}>
+                          {next}
+                          {/* Signed change orders the budget in force doesn't take in yet (module 4). */}
+                          {waiting > 0 ? (
+                            <span className="budgets-waiting mt-1 flex items-center gap-1.5 text-[13px] text-ink">
+                              <Icon name="attention" size={14} className="text-warn" />
+                              {waiting === 1 ? b.waitingRowOne : fill(b.waitingRow, { count: waiting })}
+                            </span>
+                          ) : null}
+                        </td>
                       </tr>
                     );
                   })}

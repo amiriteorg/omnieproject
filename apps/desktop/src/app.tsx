@@ -21,6 +21,8 @@ import { sheetsToFix } from "./lib/to-fix.ts";
 import { sameView, stateOf, viewIn } from "./lib/view-history.ts";
 import type { PortalSession } from "./lib/web/portal.ts";
 import { useBudgetEdits } from "./views/budget-edit.tsx";
+// Types only, gone from the built page: Budgetter's chunk loads when it is opened.
+import type { BudgetsTarget } from "./views/budgets.tsx";
 import { useCloses } from "./views/closes.tsx";
 import { useCommitments } from "./views/commitments.tsx";
 import {
@@ -369,6 +371,13 @@ export function App() {
   const toFix = useMemo(() => sheetsToFix(t, lang, loaded.data?.projects ?? []).length, [t, lang, loaded.data]);
 
   const go = (to: Place, section?: Section) => setView(to === "settings" ? { kind: "settings", section } : { kind: to });
+  // Budgetter's chunk told what to open, then opened: the list where it can't be loaded, which its own load boundary then
+  // says. From the project's page and Tillæg.
+  const toBudgets = (target: BudgetsTarget) =>
+    void import("./views/budgets.tsx")
+      .then((m) => m.showInBudgets(target))
+      .catch(() => {})
+      .finally(() => go("budgets"));
   // Afslut måned from Gå til: to Projekter, where its dialog opens (views/projects.tsx), offered where the button there is.
   const [closeWanted, setCloseWanted] = useState(false);
   const closeOffered =
@@ -554,13 +563,7 @@ export function App() {
                     orgId: capabilities.demo ? null : (portalSession?.orgId ?? null),
                     waiting: !capabilities.demo && !portalAsked,
                     role: recordsRole,
-                    // Budgetter's chunk told what to open, then opened: the list where it can't be loaded, which its
-                    // own load boundary then says.
-                    toBudgets: (target) =>
-                      void import("./views/budgets.tsx")
-                        .then((m) => m.showInBudgets(target))
-                        .catch(() => {})
-                        .finally(() => go("budgets")),
+                    toBudgets,
                   }}
                 />
               ) : place === "crew" ? (
@@ -599,6 +602,7 @@ export function App() {
                           waiting: !capabilities.demo && !portalAsked,
                           role: recordsRole,
                           projects: loaded.data?.projects ?? [],
+                          toBudgets,
                         }
                       : null
                   }

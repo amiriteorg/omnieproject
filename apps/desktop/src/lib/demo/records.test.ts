@@ -132,6 +132,47 @@ describe("the demo's budgets (module 3)", () => {
     const kept = value(await records.get("budget", a.id)).body as { figures: { ratio: string | null } };
     expect(kept.figures.ratio).not.toBeNull();
   });
+
+  it("take in only the project's signed change orders, as they were signed, in the budget's currency (module 4)", async () => {
+    const records = demoRecords(() => NOW);
+    const { budget } = await sold(records);
+    const failure = async (r: Promise<Result<unknown>>) => {
+      const got = await r;
+      return got.ok ? null : got.failure;
+    };
+    const first = value(await records.create("budget", draft(budget))).record;
+    value(await records.approve("budget", first.id, 1, "Overdraget"));
+    const changeOrder = async (number: string, project: string, currency = "DKK") =>
+      value(
+        await records.create("change-order", {
+          title: "Aftaleseddel",
+          project,
+          body: { format: 1, currency, number, state: "submitted", description: "", revenue: "12000", lines: [] },
+          note: null,
+        }),
+      ).record;
+    const sign = async (id: string) => value(await records.approve("change-order", id, 1, "Underskrevet")).record;
+    const signed = await sign((await changeOrder("AS-1", "048")).id);
+    const unsigned = await changeOrder("AS-2", "048");
+    const elsewhere = await sign((await changeOrder("AS-1", "049")).id);
+    const inEuro = await sign((await changeOrder("AS-3", "048", "EUR")).id);
+    const naming = (...refs: { readonly id: string; readonly version: number }[]) =>
+      draft({ ...revisionOf(budget, { id: first.id, version: 1 }), reason: "Aftalesedler", changeOrders: refs });
+    const ref = (h: { readonly id: string; readonly version: number }) => ({ id: h.id, version: h.version });
+    expect(await failure(records.create("budget", naming(ref(unsigned))))).toEqual({ code: "bad-basis", problem: "change-order-unsigned" });
+    expect(await failure(records.create("budget", naming({ id: signed.id, version: 2 })))).toEqual({
+      code: "bad-basis",
+      problem: "change-order-unsigned",
+    });
+    expect(await failure(records.create("budget", naming(ref(elsewhere))))).toEqual({ code: "bad-basis", problem: "change-order-missing" });
+    expect(await failure(records.create("budget", naming({ id: first.id, version: 1 })))).toEqual({
+      code: "bad-basis",
+      problem: "change-order-missing",
+    });
+    expect(await failure(records.create("budget", naming(ref(inEuro))))).toEqual({ code: "bad-basis", problem: "change-order-currency" });
+    const taking = value(await records.create("budget", naming(ref(signed)))).record;
+    expect(value(await records.approve("budget", taking.id, 1, "Godkendt")).record.state).toBe("approved");
+  });
 });
 
 describe("the demo's change orders (module 4)", () => {

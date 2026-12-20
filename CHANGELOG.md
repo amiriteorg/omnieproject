@@ -6,6 +6,28 @@ repository on GitHub starts its own numbering.
 
 ## Unreleased
 
+- **Signed change orders in the budget (module 4, third part):** what a signed change order does to the project's
+  budget, DB and DG, and the revision that takes it in.
+  - **Said where it isn't in yet:** on the project's page, how many signed change orders the budget in force doesn't
+    take in, what they add to the revenue, and the DB and DG with them, beside those still with the customer. On
+    Tillæg, each signed one says whether it is in the budget, and the page counts those that aren't. Budgetter's list
+    marks a project with signed change orders waiting.
+  - **Taken in with a press:** **Lav revision med dem** on the project's page, or **Lav revision med den** on a signed
+    change order, opens a revision of the budget in force that takes them in: each price on the revenue, each cost on
+    its budget line (a line the budget doesn't have is added with the change order's name for it), and the reason
+    written from their numbers and what was agreed. Where a revision is already in progress, that one opens.
+  - **In the revision:** the signed change orders it takes in, those that wait with **Tag med** and **Tag alle med**,
+    those taken in before, and the price of those with the customer. **Tag ud** takes one out again; Undo takes back
+    either. A revision that leaves a signed one out says so, with the fix that takes it in. A revision moved onto a
+    newer budget that took in the same change order counts it once.
+  - **The rules hold in the portal:** a budget may take in only the project's change orders, signed, at the version
+    signed, and in the budget's currency, each once; amounts in two currencies are never added. A refusal says the
+    rule, in Danish and English. A budget names the change orders it takes in, and each revision after it names them
+    too.
+  - **Format:** a budget's body has a new optional field, `changeOrders`, a list of `{id, version}`. It is left out
+    when a budget takes in none, so every budget kept before reads and is written as it was. A portal from before this
+    change refuses a body that has the field, which matters only if the portal is rolled back.
+
 - **Aftalesedler on Tillæg (module 4, second part):** the organization's change orders lead the page, above what the
   Budgetarks say, which follows under its own heading as before. The desktop app, which has no records yet, shows the
   Budgetarks' alone.

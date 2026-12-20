@@ -5,7 +5,7 @@ import { FIELD, FIELD_LABEL, LINK, PageHead, SELECT } from "../components/page.t
 import { KpiStrip, Panel, PanelHead, QuietButton, Reading } from "../components/panel.tsx";
 import { Button } from "../components/ui/button.tsx";
 import { Icon } from "../icons.tsx";
-import { budgetChains, readBudgets, stageName } from "../lib/budget.ts";
+import { type Step, stageName } from "../lib/budget.ts";
 import { budgetNumber, plain } from "../lib/calculation.ts";
 import {
   addLine,
@@ -33,6 +33,8 @@ import { cn } from "../lib/utils.ts";
 import { Look, projectLabel } from "./budget-editor.tsx";
 import { Approve, type ApproveWords, amount, FailureBanner, failureText, History, Key, money, RowButton } from "./calculation-editor.tsx";
 import { NARROW, NumberField, TextArea, TextField } from "./calculation-fields.tsx";
+// A type only, gone from the built page: Budgetter's chunk loads when it is opened.
+import type { ToBudgets } from "./project-budget.tsx";
 
 // One change order (module 4): its number, where it stands, what the customer pays for it and what it costs on each of the
 // project's budget lines, with DB and DG worked out by @omnie/finance as the portal does on saving. Signing it is
@@ -84,6 +86,8 @@ export function ChangeOrderEditor({
   projects,
   opened,
   kept,
+  inForce: budgets,
+  toBudgets,
   close,
   changed,
 }: {
@@ -95,6 +99,11 @@ export function ChangeOrderEditor({
   opened: OpenedChangeOrder;
   /** The organization's change orders as the list last read them: the project's numbers. */
   kept: readonly KeptChangeOrder[];
+  /** Each project's budget in force, as the list last read them: its lines are offered, and a signed change order is said
+   * to be in it or not. Null where they can't be read: nothing is offered or said. */
+  inForce: ReadonlyMap<string, Step> | null;
+  /** The way to Budgetter, for a revision that takes a signed change order in; null where there is none. */
+  toBudgets: ToBudgets | null;
   close: () => void;
   /** Something was saved or signed: the list is read again. */
   changed: () => void;
@@ -121,7 +130,6 @@ export function ChangeOrderEditor({
   const [viewing, setViewing] = useState<number | null>(null);
   const [versions, setVersions] = useState<readonly VersionInfo[] | null>(null);
   const [historyOpen, setHistoryOpen] = useState(false);
-  const [inForce, setInForce] = useState<InForce>(null);
   const root = useRef<HTMLDivElement>(null);
   const projectId = useId();
   const numberId = useId();
@@ -194,23 +202,12 @@ export function ChangeOrderEditor({
   }, [dirty]);
 
   const project = working?.project ?? null;
-  // The project's budget in force, read when the project is known: its lines are offered, and a line it doesn't have is
-  // said. Where it can't be read, nothing is offered or said.
-  useEffect(() => {
-    if (project === null) {
-      setInForce(null);
-      return;
-    }
-    let alive = true;
-    void readBudgets(records, project).then((got) => {
-      if (!alive) return;
-      const current = got.state === "ready" ? (budgetChains(got.kept).get(project)?.current ?? null) : null;
-      setInForce(current ? { stage: stageName(t, current.step), lines: current.budget.lines } : null);
-    });
-    return () => {
-      alive = false;
-    };
-  }, [records, project, t]);
+  // The project's budget in force: its lines are offered, and a line it doesn't have is said.
+  const current = project === null ? null : (budgets?.get(project) ?? null);
+  const inForce = useMemo<InForce>(
+    () => (current ? { stage: stageName(t, current.step), lines: current.budget.lines } : null),
+    [current, t],
+  );
 
   /** The project's other change orders, its own left out. */
   const others = useMemo(() => kept.filter((k) => k.head.project === project && k.head.id !== id), [kept, project, id]);
@@ -540,6 +537,34 @@ export function ChangeOrderEditor({
         <p className="banner note m-0" role="note">
           {e.readOnly}
         </p>
+      ) : null}
+      {/* Signed: whether the project's budget in force takes it in yet, and the way to a revision that does. */}
+      {signed && head && working && project !== null && viewing === null && budgets !== null ? (
+        current?.budget.changeOrders?.some((x) => x.id === head.id) ? (
+          <p className="banner note m-0 change-order-budget" role="status">
+            {fill(e.inBudget, { stage: stageName(t, current.step) })}
+          </p>
+        ) : current === null ? (
+          <p className="banner note m-0 change-order-budget" role="status">
+            {e.notInBudgetNone}
+          </p>
+        ) : working.order.currency !== current.budget.currency ? (
+          <p className="banner warning m-0 change-order-budget" role="status">
+            {fill(t.budgets.changeOrders.foreign, { numbers: working.order.number, currency: current.budget.currency })}
+          </p>
+        ) : (
+          <div className="banner warning m-0 change-order-budget" role="status">
+            <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-4 gap-y-2">
+              <span className="min-w-0 flex-1">{e.notInBudget}</span>
+              {toBudgets && mayWrite(role, "budget") ? (
+                <Button type="button" size="sm" onClick={() => toBudgets({ kind: "revise", project, changeOrder: head.id })}>
+                  <Icon name="budget" />
+                  {e.revise}
+                </Button>
+              ) : null}
+            </div>
+          </div>
+        )
       ) : null}
 
       {historyOpen && id ? (

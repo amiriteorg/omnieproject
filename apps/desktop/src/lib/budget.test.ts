@@ -1,19 +1,34 @@
-import { budgetFigures, type ProjectBudget, revisionOf } from "@omnie/finance";
+import {
+  budgetFigures,
+  budgetFromCalculation,
+  calculate,
+  changeOrderFigures,
+  type ProjectBudget,
+  type ProjectChangeOrder,
+  readCalculation,
+  revisionOf,
+} from "@omnie/finance";
+import { desktopUi } from "@omnie/localization";
 import { describe, expect, it } from "vitest";
 import {
   addLine,
   budgetChains,
   budgetFlaws,
   budgetOf,
+  budgetsInForce,
+  changeOrdersBeside,
   type KeptBudget,
   readyForBudget,
   removeLine,
+  revisionWith,
   sameBudget,
   setLine,
   setReason,
   setRevenue,
   tidyBudget,
 } from "./budget.ts";
+import type { KeptChangeOrder } from "./change-order.ts";
+import { demoRecords } from "./demo/records.ts";
 import type { RecordHead } from "./records.ts";
 
 // Invented records only.
@@ -170,5 +185,115 @@ describe("what to look at before a budget is approved", () => {
     ]);
     expect(budgetFlaws({ budget: revision(10, { revenue: "120000" }), project: "048" }, basis, null)).toEqual([]);
     expect(budgetFlaws({ budget: original(), project: "048" }, null, null)).toEqual([]);
+  });
+});
+
+describe("a budget's signed change orders (module 4)", () => {
+  const t = desktopUi("da");
+  function changeOrder(
+    n: number,
+    project: string,
+    record: "draft" | "approved",
+    changes: Partial<ProjectChangeOrder> = {},
+    version = 1,
+  ): KeptChangeOrder {
+    const order: ProjectChangeOrder = {
+      format: 1,
+      currency: "DKK",
+      number: `AS-${n}`,
+      state: "submitted",
+      description: `Ekstra ${n}\nMed mere`,
+      revenue: "10000",
+      lines: [{ number: "2", name: "Stål", cost: "6000" }],
+      ...changes,
+    };
+    return { head: { ...head(n, project, record, null, "change-order"), version }, order, figures: changeOrderFigures(order) };
+  }
+  const numbers = (some: readonly KeptChangeOrder[]) => some.map((k) => k.order.number);
+
+  it("are set beside a budget: in it, signed and waiting, with the customer, and signed in another currency", () => {
+    const orders = [
+      changeOrder(38, "051", "approved"),
+      changeOrder(37, "048", "approved", { currency: "EUR" }),
+      changeOrder(36, "048", "draft", { state: "rejected" }),
+      changeOrder(35, "048", "draft", { state: "draft" }),
+      changeOrder(34, "048", "draft", { state: "disputed" }),
+      changeOrder(33, "048", "draft"),
+      changeOrder(32, "048", "approved", { number: "AS-2" }),
+      changeOrder(31, "048", "approved", { number: "AS-10" }),
+      changeOrder(30, "048", "approved"),
+    ];
+    const beside = changeOrdersBeside("048", orders, { ...revision(10), changeOrders: [{ id: id(30), version: 1 }] });
+    expect(numbers(beside.taken)).toEqual(["AS-30"]);
+    // By number, as people count: AS-2 before AS-10.
+    expect(numbers(beside.waiting)).toEqual(["AS-2", "AS-10"]);
+    expect(numbers(beside.pending)).toEqual(["AS-33", "AS-34"]);
+    expect(numbers(beside.foreign)).toEqual(["AS-37"]);
+    // Without a budget, every signed one waits: nothing says which currency is the project's yet.
+    const none = changeOrdersBeside("048", orders, null);
+    expect([numbers(none.taken), numbers(none.waiting), numbers(none.foreign)]).toEqual([[], ["AS-2", "AS-10", "AS-30", "AS-37"], []]);
+  });
+
+  it("a revision with them takes them in, its reason saying which, one line each; saved, it names them", () => {
+    const current = kept(head(10, "048", "approved"), original());
+    const railing = changeOrder(
+      31,
+      "048",
+      "approved",
+      {
+        number: "AS-1",
+        description: " Ekstra rækværk \nMed galvanisering",
+        revenue: "20000",
+        lines: [
+          { number: "2", name: "Stål", cost: "5000" },
+          { number: "9", name: "Kran", cost: "3000" },
+        ],
+      },
+      2,
+    );
+    const credit = changeOrder(32, "048", "approved", { number: "AS-2", description: "", revenue: "-1000", lines: [] });
+    const made = revisionWith(t, current, [railing, credit]);
+    expect(made).toMatchObject({ stage: "revision", basis: { kind: "budget", id: id(10), version: 1 }, revenue: "119000" });
+    expect(made.lines.map((l) => [l.number, l.name, l.cost])).toEqual([
+      ["1", "Montage", "40000"],
+      ["2", "Stål", "40000"],
+      ["9", "Kran", "3000"],
+    ]);
+    expect(made.changeOrders).toEqual([
+      { id: id(31), version: 2 },
+      { id: id(32), version: 1 },
+    ]);
+    expect(made.reason).toBe("Aftaleseddel AS-1: Ekstra rækværk\nAftaleseddel AS-2");
+    // None: the revision as it is made, its reason to be written.
+    expect(revisionWith(t, current, [])).toEqual(revisionOf(original(), { id: id(10), version: 1 }));
+    // Saved as it names them; one naming none is saved as before.
+    expect(tidyBudget(made).changeOrders).toEqual(made.changeOrders);
+    expect("changeOrders" in tidyBudget(revision(10))).toBe(false);
+  });
+
+  it("a revision leaving signed ones out says so; an original, which can't take them in, doesn't", () => {
+    expect(budgetFlaws({ budget: revision(10, { revenue: "120000" }), project: "048" }, original(), null, 2)).toEqual([
+      { kind: "change-orders-waiting", count: 2 },
+    ]);
+    expect(budgetFlaws({ budget: original(), project: "048" }, null, null, 2)).toEqual([]);
+  });
+
+  it("each project's budget in force is read from its approved budgets alone", async () => {
+    const records = demoRecords();
+    const listed = await records.list("calculation");
+    const sold = listed.ok ? listed.value.records.find((h) => h.state === "approved") : undefined;
+    const got = sold ? await records.get("calculation", sold.id) : null;
+    const read = got?.ok ? readCalculation(got.value.body) : null;
+    if (!sold || !read?.ok) throw new Error("no sold calculation");
+    const made = budgetFromCalculation(read.calculation, calculate(read.calculation), { id: sold.id, version: sold.version });
+    if (!made.ok) throw new Error(made.reason);
+    expect(await budgetsInForce(records)).toEqual(new Map());
+    const first = await records.create("budget", { title: "Budget", project: "048", body: made.budget, note: null });
+    if (!first.ok) throw new Error(first.failure.code);
+    // A draft isn't in force.
+    expect(await budgetsInForce(records)).toEqual(new Map());
+    expect((await records.approve("budget", first.value.record.id, 1, "Overdraget")).ok).toBe(true);
+    const inForce = await budgetsInForce(records);
+    expect([...(inForce ?? [])].map(([project, step]) => [project, step.head.id, step.step])).toEqual([["048", first.value.record.id, 0]]);
   });
 });
