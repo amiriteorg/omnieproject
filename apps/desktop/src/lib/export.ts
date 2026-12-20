@@ -1,8 +1,10 @@
-import { type DesktopUi, fill, formatMoney, formatMonth, type Lang, TIME_ZONE } from "@omnie/localization";
+import { decimalString, milestoneTotals, type ProjectPaymentPlan, paymentPlanFigures, percentOf } from "@omnie/finance";
+import { type DesktopUi, fill, formatDate, formatMoney, formatMonth, formatPercent, type Lang, TIME_ZONE } from "@omnie/localization";
 import { type Entry, invoicedText, signedText } from "./change-orders.ts";
 import { columnsOf } from "./finances.ts";
 import type { CostFigures, CostLine, Figure, Finances, MonthFigures, ProjectRow, SheetValue, UnplacedEdit } from "./ipc.ts";
 import { type EconomicInvoiced, paymentStatus, type Reconciliation, reconcileInvoiced, sheetInvoiced, toOreText } from "./payment-plan.ts";
+import { isPhase, phaseName } from "./phases.ts";
 import { monthAt, type TimelineRow, underWay } from "./timeline.ts";
 import { moreText, type SheetFixes } from "./to-fix.ts";
 import { awaitsSignature } from "./unsigned.ts";
@@ -828,6 +830,126 @@ export function changeOrdersReport(t: DesktopUi, lang: Lang, entries: readonly E
         ],
         rows,
         notes,
+        freezeColumns: 2,
+      },
+    ],
+  };
+}
+
+// ── Betalingsplaner (module 5c) ───────────────────────────────────────────────────────────────────────────────────────
+
+/** A project's payment plan as it is on the page: what it invoices, its VAT and days net, and each instalment with its
+ * phase, date, share of the contract, amount excl. and incl. VAT as invoiced, change order and invoice; then the totals.
+ * `contract` is the contract sum excl. VAT ("" where it isn't known); `orders`, the change orders' numbers by ID. */
+export function paymentPlanReport(
+  t: DesktopUi,
+  lang: Lang,
+  plan: ProjectPaymentPlan,
+  project: string,
+  contract: string | null,
+  orders: ReadonlyMap<string, string>,
+): Report {
+  const p = t.paymentPlans;
+  const x = p.export;
+  const c = p.editor.columns;
+  const figures = paymentPlanFigures(plan);
+  const rows = plan.milestones.map((m) => {
+    const { vat, total } = milestoneTotals(m.amount, plan.vatPercent);
+    const share = m.changeOrder === null && contract !== null ? percentOf(m.amount, contract) : null;
+    return plain([
+      text(m.name.trim()),
+      m.phase === null ? null : text(isPhase(m.phase) ? phaseName(lang, m.phase) : m.phase),
+      m.due === null ? null : text(formatDate(lang, m.due)),
+      share === null ? null : text(formatPercent(lang, share, 2)),
+      amount(m.amount),
+      amount(decimalString(vat)),
+      amount(decimalString(total)),
+      m.changeOrder === null ? null : text(orders.get(m.changeOrder) ?? p.unknown),
+      m.invoice === null ? null : text(m.invoice),
+    ]);
+  });
+  const totals: ExportRow = {
+    cells: [
+      text(p.editor.total),
+      null,
+      null,
+      null,
+      amount(decimalString(figures.planned)),
+      amount(decimalString(figures.vat)),
+      amount(decimalString(figures.total)),
+      null,
+      null,
+    ],
+    look: "strong",
+  };
+  return {
+    heading: [
+      project,
+      contract === null
+        ? `${p.editor.contractSum}: ${p.unknown}`
+        : fill(x.contract, { amount: formatMoney(lang, contract, plan.currency) }),
+      fill(x.vat, { percent: formatPercent(lang, plan.vatPercent, 2) }),
+      fill(x.terms, { days: plan.termsDays }),
+      ...(plan.note.trim() === "" ? [] : [fill(x.note, { note: plan.note.trim().replace(/\s*\n\s*/gu, " / ") })]),
+    ],
+    tables: [
+      {
+        sheet: x.sheet,
+        title: null,
+        header: [c.name, c.phase, c.due, c.share, x.exclVat, x.vatAmount, x.inclVat, x.changeOrder, c.invoice],
+        rows: [...rows, totals],
+        notes: [p.editor.invoiceNote],
+        freezeColumns: 1,
+      },
+    ],
+  };
+}
+
+/** The list of payment plans as the page shows it: each project's contract, planned, invoiced, left to invoice and next
+ * instalment, excl. VAT. Amounts "" where they aren't known. */
+export function paymentPlansReport(
+  t: DesktopUi,
+  rows: readonly {
+    readonly number: string | null;
+    readonly name: string;
+    readonly currency: string;
+    readonly contract: string | null;
+    readonly planned: string;
+    readonly invoiced: string;
+    readonly toInvoice: string;
+    readonly next: string;
+  }[],
+): Report {
+  const p = t.paymentPlans;
+  return {
+    heading: [p.exclVat],
+    tables: [
+      {
+        sheet: t.app.paymentPlans,
+        title: null,
+        header: [
+          t.columns.number,
+          t.columns.name,
+          p.export.currency,
+          p.columns.contract,
+          p.columns.planned,
+          p.columns.invoiced,
+          p.toInvoice,
+          p.columns.next,
+        ],
+        rows: rows.map((r) =>
+          plain([
+            r.number === null ? null : text(r.number),
+            text(r.name),
+            text(r.currency),
+            r.contract === null ? text(p.unknown) : amount(r.contract),
+            amount(r.planned),
+            amount(r.invoiced),
+            amount(r.toInvoice),
+            text(r.next),
+          ]),
+        ),
+        notes: [],
         freezeColumns: 2,
       },
     ],

@@ -3,7 +3,8 @@
 // (a share at each phase, adding up to its price), saved with ⌘S; a share changed so the instalments are over the
 // contract, said, and put right in a press, then taken back with Undo and put right again; an invoice number written,
 // the list's figures and next instalment; a signed change order taken in as an instalment of its own; unsaved changes
-// kept across places; the project's page and its way to the plan; a second plan for the project said, with the way to the
+// kept across places; the project's page and its way to the plan; e-conomic's invoicing set beside the plan (module 5c),
+// with the way to the invoice, the list's mark and the project's page agreeing; the plan exported as CSV; a second plan for the project said, with the way to the
 // first; English in a narrow window; and axe-core's WCAG 2.2 A and AA rules on the project's page, and on the list and the
 // editor, light and dark. Invented data only. Not part of run.mjs (the desktop's dev server has no records):
 //
@@ -146,10 +147,55 @@ async function signedChangeOrder(pg) {
     `${rows} ${phases.join()} ${shares.join()} ${contract} ${planned}`,
   );
   check(
-    "made from the sale: nothing to look at, VAT and days net from the offer",
-    (await flaws(pg)).length === 0 &&
-      (await pg.locator(".payment-plan-look").innerText()).includes("Intet at se på") &&
-      (await pg.getByRole("textbox", { name: "Moms (%)" }).inputValue()) === "25",
+    "made from the sale: VAT and days net from the offer",
+    (await pg.getByRole("textbox", { name: "Moms (%)" }).inputValue()) === "25" &&
+      (await pg.getByRole("textbox", { name: "Dage netto" }).inputValue()) === "8",
+  );
+  // The demo's e-conomic has invoiced the project already (module 5c): said, with the way to the invoice it is likely
+  // to be; nothing else to look at.
+  const economicText = await pg.locator('[data-flaw="economic-invoiced"]').innerText();
+  const economic = kroner(/faktureret ([\d.,]+) ekskl/.exec(economicText)?.[1] ?? "");
+  check(
+    "made from the sale: only e-conomic's invoicing to look at, with the way to the first instalment's invoice",
+    (await flaws(pg)).join() === "economic-invoiced" && economic > 0 && economicText.includes("Skriv fakturaen på Solgt"),
+    economicText,
+  );
+  await pg.locator('[data-flaw="economic-invoiced"]').getByRole("button").click();
+  check(
+    "its fix: the first instalment's invoice has the focus",
+    (await pg.evaluate(() => document.activeElement?.getAttribute("aria-label"))) === "Faktura, Solgt",
+  );
+
+  // Exported as the page shows it, as CSV and as an Excel workbook, saved with the browser's save dialog, which is stood
+  // in for (a test can't click a system dialog); it keeps what is written.
+  await pg.evaluate(() => {
+    window.__saved = [];
+    window.showSaveFilePicker = async (options) => ({
+      name: options.suggestedName,
+      createWritable: async () => ({
+        write: async (blob) => {
+          window.__saved.push({ name: options.suggestedName, bytes: [...new Uint8Array(await blob.arrayBuffer())] });
+        },
+        close: async () => {},
+      }),
+    });
+  });
+  for (const as of [/^CSV/, /^Excel/]) {
+    await pg.getByRole("button", { name: "Eksportér" }).click();
+    await pg.getByRole("menuitem", { name: as }).click();
+    await pg.waitForFunction((n) => window.__saved.length === n, as.source.includes("CSV") ? 1 : 2, { timeout: 15_000 });
+  }
+  const saved = await pg.evaluate(() => window.__saved);
+  const exported = new TextDecoder().decode(new Uint8Array(saved[0]?.bytes ?? []));
+  check(
+    "exported: the plan's instalments with VAT as invoiced and the totals, as CSV and as a workbook",
+    /"Rate";"Fase";"Dato";"Andel";"Beløb ekskl\. moms";"Moms";"Beløb inkl\. moms"/.test(exported) &&
+      exported.includes('"Solgt";"Solgt";;"20,00') &&
+      exported.includes('"I alt"') &&
+      /^betalingsplan.*048.*\.csv$/.test(saved[0]?.name ?? "") &&
+      saved[1]?.bytes.slice(0, 4).join(",") === "80,75,3,4" &&
+      /\.xlsx$/.test(saved[1]?.name ?? ""),
+    saved.map((x) => `${x.name} ${x.bytes.length} bytes`).join(", "),
   );
 
   // Saved with ⌘S.
@@ -164,19 +210,21 @@ async function signedChangeOrder(pg) {
   const overText = await pg.locator('[data-flaw="off-contract"]').innerText();
   check(
     "a share changed: the instalments are over the contract, said by how much",
-    over.join() === "off-contract" && overText.includes("mere end kontraktsummen") && overText.includes("Læg det på Aflevering"),
+    over.join() === "off-contract,economic-invoiced" &&
+      overText.includes("mere end kontraktsummen") &&
+      overText.includes("Læg det på Aflevering"),
     overText,
   );
   await pg.locator('[data-flaw="off-contract"]').getByRole("button").click();
   const fixed = await flaws(pg);
   const afterFix = await pg.getByLabel("Andel af kontraktsummen, Aflevering", { exact: true }).inputValue();
   check(
-    "the fix: the difference on Aflevering, nothing to look at",
-    fixed.length === 0 && afterFix === "5" && (await message(pg)).includes("er lagt på Aflevering"),
+    "the fix: the difference on Aflevering, nothing else to look at",
+    fixed.join() === "economic-invoiced" && afterFix === "5" && (await message(pg)).includes("er lagt på Aflevering"),
     `${fixed.join()} ${afterFix} ${await message(pg)}`,
   );
   await pg.locator(".payment-plan-message").getByRole("button", { name: "Fortryd" }).click();
-  check("Undo takes the fix back", (await flaws(pg)).join() === "off-contract");
+  check("Undo takes the fix back", (await flaws(pg)).join() === "off-contract,economic-invoiced");
   await pg.locator('[data-flaw="off-contract"]').getByRole("button").click();
 
   // An invoice number on the first: invoiced, and the next instalment is the second.
@@ -186,6 +234,16 @@ async function signedChangeOrder(pg) {
     "an invoice number: what it bills is invoiced",
     invoiced > 0 && invoiced === Math.round(contract * 0.25 * 100) / 100,
     `${invoiced}`,
+  );
+  // The first instalment's amount as e-conomic invoiced it: they agree, and the rest goes on the last.
+  await pg.getByLabel("Beløb, Solgt", { exact: true }).fill(String(economic).replace(".", ","));
+  await pg.getByLabel("Beløb, Solgt", { exact: true }).blur();
+  const agreeing = await flaws(pg);
+  await pg.locator('[data-flaw="off-contract"]').getByRole("button").click();
+  check(
+    "the instalment as e-conomic invoiced it: they agree, and the contract is put right in a press",
+    agreeing.join() === "off-contract" && (await flaws(pg)).length === 0 && (await kpi(pg, "Planlagt")) === contract,
+    agreeing.join(),
   );
   await pg.getByRole("button", { name: "Gem", exact: true }).click();
   await pg.locator(".save-bar").waitFor({ state: "detached" });
@@ -246,9 +304,9 @@ async function signedChangeOrder(pg) {
   await pg.locator(".project-payment-plan").getByRole("button", { name: "Åbn betalingsplan" }).waitFor({ timeout: 15_000 });
   const panel = await pg.locator(".project-payment-plan").innerText();
   check(
-    "the project's page: the plan's figures and next instalment",
-    panel.includes("Betalingsplan i Omnie") && panel.includes("Næste: Opstart"),
-    panel.replace(/\s+/g, " ").slice(0, 200),
+    "the project's page: the plan's figures, next instalment, and that it agrees with e-conomic",
+    panel.includes("Betalingsplan i Omnie") && panel.includes("Næste: Opstart") && panel.includes("Stemmer med e-conomic"),
+    panel.replace(/\s+/g, " ").slice(0, 300),
   );
   const projectAxe = await audit(pg, ".project-payment-plan");
   check("axe, the project's payment plan", projectAxe.length === 0, projectAxe.join(", "));
@@ -309,6 +367,17 @@ for (const theme of ["light", "dark"]) {
   await pg.getByRole("button", { name: "Gem", exact: true }).click();
   await pg.locator(".save-bar").waitFor({ state: "detached" });
   await toList(pg);
+  // Saved without an invoice while e-conomic has invoiced: the list says so, by the plan and in its summary.
+  const marked = await pg
+    .locator(".payment-plan-economic")
+    .innerText()
+    .catch(() => "");
+  const summary = await pg.getByRole("heading", { level: 1 }).locator("..").innerText();
+  check(
+    `the list: e-conomic's invoicing marked where the plan differs (${theme})`,
+    /^e-conomic: [\d.,]+$/.test(marked) && summary.includes("1 stemmer ikke med e-conomic"),
+    marked,
+  );
   const list = await audit(pg);
   check(`axe, the list (${theme})`, list.length === 0, list.join(", "));
   await pg.close();

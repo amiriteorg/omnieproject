@@ -1,17 +1,21 @@
-import { type Dec, type PaymentMilestone, paymentPlanFigures } from "@omnie/finance";
+import { type Dec, type PaymentMilestone, parseDecimal, paymentPlanFigures } from "@omnie/finance";
 import { type DesktopUi, fill, type Lang } from "@omnie/localization";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { EMPTY, LINK, PAGE_BODY, PageHead } from "../components/page.tsx";
 import { KpiStrip, Panel, PanelHead, Reading } from "../components/panel.tsx";
 import { Button } from "../components/ui/button.tsx";
+import { ExportButton } from "../components.tsx";
 import { Icon } from "../icons.tsx";
 import { newId } from "../lib/calculation.ts";
 import {
+  cardInvoiced,
   contractSum,
+  economicDifference,
   newPlan,
   nextMilestone,
   nextText,
   PAYMENT_PLAN_KIND,
+  type PlanProject,
   type PlansRead,
   readPaymentPlans,
   type SoldCalculation,
@@ -64,6 +68,8 @@ interface Row {
   readonly toInvoice: Dec;
   readonly next: PaymentMilestone | null;
   readonly unsaved: boolean;
+  /** What e-conomic says the project has invoiced, where it isn't what the rows with an invoice say; else null. */
+  readonly economic: string | null;
 }
 
 export function PaymentPlansView({
@@ -79,7 +85,8 @@ export function PaymentPlansView({
   /** The organization the page shows (the portal session's), whose records these are; null in the demo. */
   orgId: string | null;
   role: string | null;
-  projects: readonly { readonly number: string; readonly name: string }[];
+  /** The projects, with what e-conomic says each has invoiced where the list read it. */
+  projects: readonly PlanProject[];
   /** Who is signed in isn't known yet: the records are asked for once it is. */
   waiting?: boolean;
 }) {
@@ -143,6 +150,11 @@ export function PaymentPlansView({
 
   const rows = useMemo<Row[]>(() => {
     const unsaved = keptPlanDrafts();
+    /** e-conomic's invoiced for the project, where it isn't the plan's. */
+    const economicOf = (project: string | null, plan: Parameters<typeof economicDifference>[0], invoiced: Dec) => {
+      const card = cardInvoiced(projects.find((x) => x.number === project));
+      return economicDifference(plan, invoiced, card) === null ? null : card;
+    };
     const kept: Row[] = (ready?.kept ?? []).map((k) => {
       const draft = unsaved.get(k.head.id);
       return {
@@ -156,6 +168,7 @@ export function PaymentPlansView({
         toInvoice: k.figures.toInvoice,
         next: nextMilestone(k.plan),
         unsaved: draft !== undefined,
+        economic: economicOf(k.head.project, k.plan, k.figures.invoiced),
       };
     });
     const fresh: Row[] = [...unsaved.values()]
@@ -173,12 +186,13 @@ export function PaymentPlansView({
           toInvoice: f.toInvoice,
           next: nextMilestone(d.working.plan),
           unsaved: true,
+          economic: economicOf(d.working.project, d.working.plan, f.invoiced),
         };
       });
     const byProject = (a: Row, b: Row) => (a.project ?? "").localeCompare(b.project ?? "", "da", { numeric: true });
     return [...fresh, ...kept.sort(byProject)];
     // The drafts are read again each time the list is: after the editor closes, it is read quietly.
-  }, [ready]);
+  }, [ready, projects]);
 
   if (records === undefined) {
     return (
@@ -221,10 +235,12 @@ export function PaymentPlansView({
   const counted = rows.filter((r) => r.currency === main);
   const others = rows.length - counted.length;
   const total = (pick: (r: Row) => Dec) => counted.reduce<Dec | null>((a, r) => (a === null ? pick(r) : a.plus(pick(r))), null);
+  const differ = rows.filter((r) => r.economic !== null).length;
   const summary =
     records !== null && (rows.length > 0 || waitingRows.length > 0)
       ? [
           ...(rows.length > 0 ? [rows.length === 1 ? p.countOne : fill(p.count, { count: rows.length })] : []),
+          ...(differ > 0 ? [differ === 1 ? p.economic.countOne : fill(p.economic.count, { count: differ })] : []),
           ...(waitingRows.length > 0
             ? [waitingRows.length === 1 ? p.waitingCountOne : fill(p.waitingCount, { count: waitingRows.length })]
             : []),
@@ -245,12 +261,41 @@ export function PaymentPlansView({
         title={t.app.paymentPlans}
         summary={summary ?? (records === null ? null : p.note)}
         actions={
-          records !== null && writes ? (
-            <Button type="button" size="sm" onClick={() => make(null, null)}>
-              <Icon name="plus" />
-              {p.add}
-            </Button>
-          ) : null
+          records === null ? null : (
+            <>
+              {rows.length > 0 ? (
+                <ExportButton
+                  below
+                  t={t}
+                  lang={lang}
+                  words={() => [t.export.paymentPlans]}
+                  report={async () => {
+                    // The export's code loads when it is asked for, not with the page.
+                    const { paymentPlansReport } = await import("../lib/export.ts");
+                    return paymentPlansReport(
+                      t,
+                      rows.map((r) => ({
+                        number: r.project,
+                        name: projects.find((x) => x.number === r.project)?.name ?? "",
+                        currency: r.currency,
+                        contract: r.contract === null ? null : r.contract.toDecimalPlaces(2).toFixed(),
+                        planned: r.planned.toFixed(),
+                        invoiced: r.invoiced.toFixed(),
+                        toInvoice: r.toInvoice.toFixed(),
+                        next: nextText(t, lang, r.next),
+                      })),
+                    );
+                  }}
+                />
+              ) : null}
+              {writes ? (
+                <Button type="button" size="sm" onClick={() => make(null, null)}>
+                  <Icon name="plus" />
+                  {p.add}
+                </Button>
+              ) : null}
+            </>
+          )
         }
       />
       {records === null ? null : list.state === "loading" ? (
@@ -341,7 +386,14 @@ export function PaymentPlansView({
                           {row.contract === null ? p.unknown : amount(lang, row.contract)}
                         </td>
                         <td className={cn(CELL, "text-right tabular-nums", WIDE_COLUMN)}>{amount(lang, row.planned)}</td>
-                        <td className={cn(CELL, "text-right tabular-nums", WIDE_COLUMN)}>{amount(lang, row.invoiced)}</td>
+                        <td className={cn(CELL, "text-right tabular-nums", WIDE_COLUMN)}>
+                          {amount(lang, row.invoiced)}
+                          {row.economic === null ? null : (
+                            <span className="payment-plan-economic block text-[12.5px] text-warn">
+                              {fill(p.economic.differs, { amount: amount(lang, parseDecimal(row.economic)) })}
+                            </span>
+                          )}
+                        </td>
                         <td className={cn(CELL, "text-right tabular-nums")}>{amount(lang, row.toInvoice)}</td>
                         <td className={cn(CELL, row.next === null ? "text-good" : "text-ink-2")}>
                           <span className="inline-flex items-center gap-1.5">

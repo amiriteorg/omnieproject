@@ -1,10 +1,13 @@
+import { parseDecimal } from "@omnie/finance";
 import { type DesktopUi, fill, type Lang } from "@omnie/localization";
 import { useEffect, useState } from "react";
 import { KpiStrip, Panel, PanelHead, Reading } from "../components/panel.tsx";
 import { Button } from "../components/ui/button.tsx";
 import { Icon } from "../icons.tsx";
+import type { EconomicInvoiced } from "../lib/payment-plan.ts";
 import {
   contractSum,
+  economicDifference,
   nextMilestone,
   nextText,
   PAYMENT_PLAN_KIND,
@@ -13,7 +16,7 @@ import {
   soldFor,
 } from "../lib/payment-plan-record.ts";
 import { mayWrite, type Records, recordsHere } from "../lib/records.ts";
-import { Key, money } from "./calculation-editor.tsx";
+import { amount, Key, money } from "./calculation-editor.tsx";
 // A type only, gone from the built page: Betalingsplaner's chunk loads when it is opened, not with the project's.
 import type { PlansTarget } from "./payment-plans.tsx";
 
@@ -35,6 +38,7 @@ export function ProjectPaymentPlanPanel({
   waiting,
   role,
   toPaymentPlans,
+  economic,
 }: {
   t: DesktopUi;
   lang: Lang;
@@ -46,6 +50,8 @@ export function ProjectPaymentPlanPanel({
   waiting: boolean;
   role: string | null;
   toPaymentPlans: ToPaymentPlans;
+  /** What e-conomic says the project has invoiced (the read of its invoices, else its card), set beside the plan's. */
+  economic: EconomicInvoiced;
 }) {
   const p = t.paymentPlans;
   const [records, setRecords] = useState<Records | null | undefined>(undefined);
@@ -114,6 +120,9 @@ export function ProjectPaymentPlanPanel({
   }
   const sum = contractSum(plan.plan, read.sold);
   const next = nextMilestone(plan.plan);
+  // The plan's rows with an invoice beside what e-conomic has invoiced, where that is known and in the plan's kroner.
+  const known = economic.state === "known" && plan.plan.currency === "DKK" ? economic.amount : null;
+  const difference = economicDifference(plan.plan, plan.figures.invoiced, known);
   return (
     <Panel aria-labelledby="project-payment-plan" className="project-payment-plan">
       <PanelHead
@@ -132,6 +141,16 @@ export function ProjectPaymentPlanPanel({
         <Key label={p.invoiced} value={money(lang, plan.figures.invoiced)} note={p.exclVat} />
         <Key label={p.toInvoice} value={money(lang, plan.figures.toInvoice)} note={p.exclVat} />
       </KpiStrip>
+      {known === null ? null : (
+        <p
+          className={`project-payment-plan-economic m-0 px-5 pb-4 text-[13px] ${difference === null ? "text-ink-2" : "text-warn"}`}
+          role="status"
+        >
+          {difference === null
+            ? fill(p.project.same, { amount: amount(lang, parseDecimal(known)) })
+            : fill(p.project.differs, { economic: amount(lang, parseDecimal(known)), plan: amount(lang, plan.figures.invoiced) })}
+        </p>
+      )}
     </Panel>
   );
 }
