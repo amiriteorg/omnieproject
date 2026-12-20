@@ -361,6 +361,98 @@ function changed(change) {
   await pg.close();
 }
 
+// ── From the original DB to the expected one, drawn ──────────────────────────────────────────────────────────────────
+// The audit of 2026-12-20: Hvor ender vi? was all words. The bridge draws each step from the original budget's DB to the
+// expected one, by the forecast's own rule; its amounts add up to the expected DB to the øre.
+{
+  const pg = await page();
+  const bridge = pg.locator("section.ending .ending-bridge");
+  await bridge.waitFor({ timeout: 5_000 }).catch(() => {});
+  const rows = await bridge.locator("li").evaluateAll((ls) =>
+    ls.map((l) => {
+      const bar = l.querySelector(".bridge-bar")?.getBoundingClientRect();
+      return {
+        label: l.querySelector(".bridge-label")?.textContent?.replace(/\s+/g, " ").trim(),
+        amount: l.querySelector(".bridge-amount")?.textContent?.replace(/\s+/g, " ").trim(),
+        kind: l.getAttribute("data-kind"),
+        bar: bar ? { left: bar.left, right: bar.right, width: bar.width } : null,
+      };
+    }),
+  );
+  const said = rows.map((r) => `${r.label} ${r.amount}`);
+  check(
+    "Hvor ender vi? draws the way from the original budget's DB to the expected one",
+    (await bridge.getByRole("heading", { name: "Fra budget til forventet" }).count()) === 1 &&
+      said[0] === "DB i det oprindelige budget 320.000,00 kr." &&
+      said.at(-1) === "Forventet DB 182.522,25 kr.",
+    said.join(" | "),
+  );
+  check(
+    "its steps: the lines furthest past their budget as Hvorfor names them, the rest as one",
+    said[1] === "Montage altaner (Timeløn) over budget −70.440,00 kr." &&
+      said[2] === "14 Glas over budget −33.418,95 kr." &&
+      said[3] === "2 Stål over budget −30.720,15 kr." &&
+      said[4]?.startsWith("4 linjer mere over budget −"),
+    said.join(" | "),
+  );
+  const ore = (t) =>
+    Math.round(
+      Number(
+        (t ?? "")
+          .replace(/[^0-9,−-]/g, "")
+          .replace(",", ".")
+          .replace("−", "-"),
+      ) * 100,
+    );
+  const reached = rows.slice(1, -1).reduce((n, r) => n + ore(r.amount), ore(rows[0]?.amount));
+  check("the steps add up to the expected DB, to the øre", rows.length > 2 && reached === ore(rows.at(-1)?.amount), `${reached}`);
+  // A step's bar starts where the one before it ended; the totals stand on the same line.
+  const joined =
+    rows.length > 2 &&
+    rows.slice(1).every((r, i) => {
+      const before = rows[i].bar;
+      const lowered =
+        r.kind === "total"
+          ? Math.abs(r.bar.left - rows[0].bar.left) <= 1
+          : Math.abs(r.bar.right - (i === 0 ? before.right : before.left)) <= 1;
+      return r.bar !== null && before !== null && lowered;
+    });
+  check("each step's bar starts where the one before it ended, the totals on one line", joined, JSON.stringify(rows.map((r) => r.bar)));
+  check(
+    "its bars are drawn, not said: a screen reader hears the words",
+    rows.length > 2 && (await bridge.locator(".bridge-track[aria-hidden=true]").count()) === rows.length,
+  );
+  // On a phone: each bar below its words, the page not wider than the window.
+  await pg.setViewportSize({ width: 390, height: 820 });
+  await pg.waitForTimeout(200);
+  const narrow = await bridge.locator(".bridge-bar").evaluateAll((bs) => bs.map((b) => b.getBoundingClientRect().width));
+  const wide = await pg.evaluate(() => document.documentElement.scrollWidth);
+  check(
+    "at 390 px every bar is drawn, and the page doesn't scroll sideways",
+    narrow.length > 2 && narrow.every((w) => w >= 2) && wide <= 390,
+    `${narrow.join()} | ${wide}`,
+  );
+  await pg.close();
+}
+
+{
+  const pg = await page({ lang: "en" });
+  const bridge = pg.locator("section.ending .ending-bridge");
+  await bridge.waitFor({ timeout: 5_000 }).catch(() => {});
+  const first = await bridge
+    .locator("li")
+    .first()
+    .innerText()
+    .catch(() => "");
+  check(
+    "the bridge in English",
+    (await bridge.getByRole("heading", { name: "From budget to expected" }).count()) === 1 &&
+      first.replace(/\s+/g, " ").trim() === "Contribution in the original budget DKK 320,000.00",
+    first,
+  );
+  await pg.close();
+}
+
 {
   // Budget PROJEKT's cost not known: no verdict, rather than one against a guess.
   const data = structuredClone(p);
