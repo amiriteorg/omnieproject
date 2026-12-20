@@ -744,9 +744,16 @@ export function App() {
                   t={t}
                   lang={lang}
                   loaded={loaded}
+                  records={calculations}
                   orgId={capabilities.demo ? null : (portalSession?.orgId ?? null)}
                   waiting={!capabilities.demo && !portalAsked}
-                  open={(key) => setView({ kind: "project", key, from: "keyFigures" })}
+                  ways={{
+                    open: (key) => setView({ kind: "project", key, from: "keyFigures" }),
+                    toPaymentPlans,
+                    toStade,
+                    toSubcontracts,
+                    toHours: hours ? () => go("hours") : null,
+                  }}
                 />
               ) : place === "timeline" ? (
                 <TimelineView

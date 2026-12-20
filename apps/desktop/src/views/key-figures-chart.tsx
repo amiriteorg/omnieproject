@@ -1,0 +1,167 @@
+import { type DesktopUi, fill, formatMonth, type Lang } from "@omnie/localization";
+import { ChartKey } from "../components/panel.tsx";
+import { Icon } from "../icons.tsx";
+import { position, type Scale, scaleFor } from "../lib/chart.ts";
+import type { InOutMonth } from "../lib/key-figures.ts";
+import { cn } from "../lib/utils.ts";
+import { amount } from "./calculation-editor.tsx";
+import { BOTTOM, barPath, Grid, HEIGHT, LEFT, monthLabel, num, Readout, TOP, useMonth, useWidth } from "./stade-chart.tsx";
+
+// Nøgletal's money in and out (module 9b), drawn as Stade's Hvor er pengene is (the same marks, axis and keys): above the
+// line what the payment plans invoice the customers, below it what the subcontractors invoice, month by month on one axis
+// in kroner. Invoicing is the violet it is everywhere, solid where it is invoiced and a tint where it is only planned;
+// the subcontractors are the cost slate, solid where approved and a tint where still to decide. A month with instalments
+// overdue to invoice has the attention mark above it, said in the key and the readout. One stop for the keyboard; the
+// arrow keys, Home and End move between months, and the readout says the month's figures, as the pointer does. It opens
+// on this month.
+
+export function InOutChart({ t, lang, months, now }: { t: DesktopUi; lang: Lang; months: readonly InOutMonth[]; now: string }) {
+  const c = t.keyFigures.inOut;
+  const [box, width] = useWidth();
+  // This month, or the nearest after it; the newest where every month is before it.
+  const ahead = months.findIndex((m) => m.month >= now);
+  const current = ahead < 0 ? months.length - 1 : ahead;
+  const { active, setActive, shown, keys } = useMonth(months.length, current);
+  if (months.length === 0) return null;
+  const plot = HEIGHT - TOP - BOTTOM;
+  // Drawn at 0 or more each way: a deduction in a month only lowers what is drawn above the line; the words say it exact.
+  const up = (m: InOutMonth) => [Math.max(0, num(m.invoiced)), Math.max(0, num(m.planned))] as const;
+  const down = (m: InOutMonth) => [Math.max(0, num(m.approved)), Math.max(0, num(m.waiting))] as const;
+  const scale = scaleFor(
+    months.flatMap((m) => {
+      const [a, b] = up(m);
+      const [d, e] = down(m);
+      return [a + b, -(d + e)];
+    }),
+  ) ?? { top: 1, bottom: -1, ticks: [0] };
+  const ticks = [...new Set([...scale.ticks, ...(scale.bottom < 0 ? [scale.bottom] : [])])];
+  const full: Scale = { ...scale, ticks };
+  const inner = width - LEFT - 8;
+  const band = inner / months.length;
+  const barW = Math.min(24, Math.max(6, band * 0.5));
+  const x = (i: number) => LEFT + band * i + (band - barW) / 2;
+  const y = (v: number) => TOP + (1 - position(full, v)) * plot;
+  const zero = y(0);
+  // Labelled from this month out, every k-th where there isn't room for each.
+  const every = Math.max(1, Math.ceil(64 / Math.max(band, 1)));
+  const show = (i: number) => Math.abs(i - current) % every === 0;
+  const m = months[shown];
+  const said = (mm: InOutMonth) =>
+    [
+      fill(c.invoicedAt, { amount: amount(lang, mm.invoiced) }),
+      fill(c.plannedAt, { amount: amount(lang, mm.planned) }),
+      ...(mm.overdue.isZero() ? [] : [fill(c.overdueAt, { amount: amount(lang, mm.overdue) })]),
+      fill(c.approvedAt, { amount: amount(lang, mm.approved) }),
+      fill(c.waitingAt, { amount: amount(lang, mm.waiting) }),
+    ].join(" · ");
+
+  return (
+    <figure className="in-out-chart m-0">
+      <ChartKey
+        as="figcaption"
+        keys={[
+          ["size-[10px] bg-series-invoiced forced-colors:bg-[Highlight]", c.invoiced],
+          ["size-[10px] border border-series-invoiced bg-series-invoiced/30 forced-colors:border-[Highlight]", c.planned],
+          ["size-[10px] bg-series-cost forced-colors:bg-[CanvasText]", c.approved],
+          ["size-[10px] border border-series-cost bg-series-cost/30 forced-colors:border-[CanvasText]", c.waiting],
+          ["size-[10px] rounded-full bg-bad forced-colors:bg-[Mark]", c.overdue],
+        ]}
+      />
+      <Readout>
+        {m ? (
+          <>
+            <span className="font-semibold">{formatMonth(lang, m.month)}</span>
+            <span>{fill(c.invoicedAt, { amount: amount(lang, m.invoiced) })}</span>
+            <span>{fill(c.plannedAt, { amount: amount(lang, m.planned) })}</span>
+            {m.overdue.isZero() ? null : (
+              <span className="inline-flex items-center gap-1 text-bad">
+                <Icon name="attention" size={13} />
+                {fill(c.overdueAt, { amount: amount(lang, m.overdue) })}
+              </span>
+            )}
+            <span className="text-ink-2">{fill(c.approvedAt, { amount: amount(lang, m.approved) })}</span>
+            <span className="text-ink-2">{fill(c.waitingAt, { amount: amount(lang, m.waiting) })}</span>
+          </>
+        ) : null}
+      </Readout>
+      <div
+        ref={box}
+        role="slider"
+        tabIndex={0}
+        aria-label={c.title}
+        aria-valuemin={0}
+        aria-valuemax={months.length - 1}
+        aria-valuenow={shown}
+        aria-valuetext={m ? fill(c.label, { count: months.length, month: formatMonth(lang, m.month), summary: said(m) }) : ""}
+        className="relative rounded-md focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-2"
+        onKeyDown={keys}
+        onBlur={() => setActive(null)}
+        onPointerLeave={() => setActive(null)}
+        onPointerMove={(e) => {
+          const at = e.clientX - e.currentTarget.getBoundingClientRect().left;
+          setActive(Math.min(months.length - 1, Math.max(0, Math.floor((at - LEFT) / band))));
+        }}
+      >
+        <svg width={width} height={HEIGHT} aria-hidden="true" className="block overflow-visible">
+          <Grid scale={full} width={width - 8} plot={plot} lang={lang} />
+          {active !== null ? (
+            <rect x={LEFT + band * shown + 1} y={TOP} width={band - 2} height={plot} rx={6} className="fill-[var(--hover)]" />
+          ) : null}
+          {months.map((mm, i) => {
+            const [invoiced, planned] = up(mm);
+            const [approved, waiting] = down(mm);
+            // The solid part next to the line, square where the tint goes on from it (a 2px gap between), the outer end rounded.
+            const top = y(invoiced);
+            const bottom = y(-approved);
+            return (
+              <g key={mm.month}>
+                {planned > 0 ? (
+                  <>
+                    {invoiced > 0 ? (
+                      <rect x={x(i)} y={top} width={barW} height={Math.max(0, zero - 1 - top)} className="fill-series-invoiced" />
+                    ) : null}
+                    <path
+                      d={barPath(x(i), barW, invoiced > 0 ? top - 2 : zero - 1, y(invoiced + planned))}
+                      className="fill-series-invoiced/30 stroke-series-invoiced"
+                      strokeWidth={1}
+                    />
+                  </>
+                ) : (
+                  <path d={barPath(x(i), barW, zero - 1, top)} className="fill-series-invoiced" />
+                )}
+                {waiting > 0 ? (
+                  <>
+                    {approved > 0 ? (
+                      <rect x={x(i)} y={zero + 1} width={barW} height={Math.max(0, bottom - zero - 1)} className="fill-series-cost" />
+                    ) : null}
+                    <path
+                      d={barPath(x(i), barW, approved > 0 ? bottom + 2 : zero + 1, y(-(approved + waiting)))}
+                      className="fill-series-cost/30 stroke-series-cost"
+                      strokeWidth={1}
+                    />
+                  </>
+                ) : (
+                  <path d={barPath(x(i), barW, zero + 1, bottom)} className="fill-series-cost" />
+                )}
+                {mm.overdue.isZero() ? null : <circle cx={x(i) + barW / 2} cy={y(invoiced + planned) - 8} r={3.5} className="fill-bad" />}
+              </g>
+            );
+          })}
+          {months.map((mm, i) =>
+            show(i) ? (
+              <text
+                key={mm.month}
+                x={x(i) + barW / 2}
+                y={HEIGHT - 6}
+                textAnchor="middle"
+                className={cn("text-[11.5px]", i === shown ? "fill-ink font-medium" : "fill-ink-3", i === current && "font-semibold")}
+              >
+                {monthLabel(lang, mm.month, i === 0)}
+              </text>
+            ) : null,
+          )}
+        </svg>
+      </div>
+    </figure>
+  );
+}

@@ -58,6 +58,7 @@
 @source "./views/subcontracts-chart.tsx";
 @source "./views/project-subcontracts.tsx";
 @source "./views/key-figures.tsx";
+@source "./views/key-figures-chart.tsx";
 @source "./views/payment-plan-editor.tsx";
 @source "./views/project-payment-plan.tsx";
 @source "./views/ending.tsx";

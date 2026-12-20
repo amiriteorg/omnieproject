@@ -16,13 +16,14 @@ import { amount } from "./calculation-editor.tsx";
 // recessive, and text in the text inks. Each chart is one stop for the keyboard; the arrow keys, Home and End move
 // between months, and the readout above says the month's figures, as the pointer does. The exact figures are the tables'.
 
-const HEIGHT = 232;
-const TOP = 12;
-const BOTTOM = 26;
-const LEFT = 64;
+// Shared with Nøgletal's month chart (views/key-figures-chart.tsx), so the two read alike.
+export const HEIGHT = 232;
+export const TOP = 12;
+export const BOTTOM = 26;
+export const LEFT = 64;
 
 /** The width a chart has, measured, so its text is drawn at its own size and never scaled. */
-function useWidth(): [React.RefObject<HTMLDivElement | null>, number] {
+export function useWidth(): [React.RefObject<HTMLDivElement | null>, number] {
   const box = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(640);
   useLayoutEffect(() => {
@@ -38,7 +39,7 @@ function useWidth(): [React.RefObject<HTMLDivElement | null>, number] {
 }
 
 /** A month's short name under the axis: "nov." and, in January or first, its year. */
-function monthLabel(lang: Lang, month: string, first: boolean): string {
+export function monthLabel(lang: Lang, month: string, first: boolean): string {
   const name = new Intl.DateTimeFormat(lang === "da" ? "da-DK" : "en-GB", { month: "short", timeZone: "UTC" }).format(
     new Date(`${month}-01T00:00:00Z`),
   );
@@ -46,17 +47,17 @@ function monthLabel(lang: Lang, month: string, first: boolean): string {
 }
 
 /** Which months are labelled: every one where there is room, else every k-th, the newest always. */
-function labelled(count: number, band: number): (i: number) => boolean {
+export function labelled(count: number, band: number): (i: number) => boolean {
   const every = Math.max(1, Math.ceil(64 / Math.max(band, 1)));
   return (i) => i === count - 1 || (count - 1 - i) % every === 0;
 }
 
-/** The roving month: the one pointed at or focused, else the newest. */
-function useMonth(count: number) {
+/** The roving month: the one pointed at or focused, else `rest` (the newest). */
+export function useMonth(count: number, rest = count - 1) {
   const [active, setActive] = useState<number | null>(null);
-  const shown = active ?? count - 1;
+  const shown = active ?? rest;
   const keys = (e: KeyboardEvent) => {
-    const at = active ?? count - 1;
+    const at = active ?? rest;
     const to: Readonly<Record<string, number>> = { ArrowLeft: at - 1, ArrowRight: at + 1, Home: 0, End: count - 1 };
     const next = to[e.key];
     if (next === undefined) return;
@@ -66,7 +67,7 @@ function useMonth(count: number) {
   return { active, setActive, shown, keys };
 }
 
-function Grid({ scale, width, plot, lang }: { scale: Scale; width: number; plot: number; lang: Lang }) {
+export function Grid({ scale, width, plot, lang }: { scale: Scale; width: number; plot: number; lang: Lang }) {
   return (
     <g>
       {scale.ticks.map((tick) => {
@@ -84,7 +85,7 @@ function Grid({ scale, width, plot, lang }: { scale: Scale; width: number; plot:
   );
 }
 
-function Readout({ children }: { children: ReactNode }) {
+export function Readout({ children }: { children: ReactNode }) {
   return (
     <p className="readout mt-[10px] mb-[10px] flex min-h-[21px] flex-wrap gap-x-4 gap-y-1 text-[13px] tabular-nums" aria-hidden="true">
       {children}
@@ -92,7 +93,7 @@ function Readout({ children }: { children: ReactNode }) {
   );
 }
 
-const num = (d: Dec) => Number(d.toFixed(2));
+export const num = (d: Dec) => Number(d.toFixed(2));
 
 // ── A project's work done beside what it has invoiced ─────────────────────────────────────────────────────────────────
 
@@ -272,7 +273,7 @@ export function ProgressChart({ t, lang, rows }: { t: DesktopUi; lang: Lang; row
 // ── Where the money is, across the projects ───────────────────────────────────────────────────────────────────────────
 
 /** A bar from the zero line, its far end rounded 4px and its end at the line square. */
-function barPath(x: number, w: number, from: number, to: number): string {
+export function barPath(x: number, w: number, from: number, to: number): string {
   const h = Math.abs(to - from);
   if (h < 0.5) return "";
   const r = Math.min(4, h, w / 2);

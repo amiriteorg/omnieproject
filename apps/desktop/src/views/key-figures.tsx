@@ -1,91 +1,161 @@
 import type { Dec } from "@omnie/finance";
-import { type DesktopUi, fill, formatMoney, formatPercent, formatPoints, type Lang, LOCALES } from "@omnie/localization";
-import { type ReactNode, useCallback, useEffect, useMemo, useState } from "react";
+import {
+  type DesktopUi,
+  fill,
+  formatDate,
+  formatMoney,
+  formatMonth,
+  formatPercent,
+  formatPoints,
+  type Lang,
+  LOCALES,
+} from "@omnie/localization";
+import { type ReactNode, useCallback, useEffect, useId, useMemo, useState } from "react";
 import type { Loaded } from "../app.tsx";
 import { LINK, PAGE_BODY, PageHead } from "../components/page.tsx";
 import { ChartKey, KpiStrip, PANEL_FOOT, Panel, PanelHead, QuietButton } from "../components/panel.tsx";
 import { ExportButton } from "../components.tsx";
 import { Icon } from "../icons.tsx";
+import { currentMonth } from "../lib/finances.ts";
 import {
   along,
   type DgAxis,
   dgAxis,
   FELL_POINTS,
+  inAndOut,
   keyFiguresReport,
+  type LookAt,
+  type LookAtProject,
+  lookAt,
   type MarginRow,
   type Margins,
   margins,
+  type PlanRows,
   portfolioNow,
+  readPlanRows,
   stadeNow,
+  toInvoice,
 } from "../lib/key-figures.ts";
 import { localToday } from "../lib/phases.ts";
 import { portfolioMonths } from "../lib/portfolio-months.ts";
 import { type RecordsFailure, recordsHere } from "../lib/records.ts";
-import { type KeptStade, readStades, sheetInvoiced, stadeRows, whereTheMoneyIs } from "../lib/stade-record.ts";
+import { type KeptStade, readStades, sheetInvoiced, stadeFlaws, stadeRows, whereTheMoneyIs } from "../lib/stade-record.ts";
 import { type FirmRow, readSubcontracts, totals } from "../lib/subcontracts.ts";
+import { lateMonths, readTeam } from "../lib/team-hours.ts";
 import { cn } from "../lib/utils.ts";
 import { failureText, Key, money } from "./calculation-editor.tsx";
 import { MonthsPanel } from "./finances.tsx";
+import { InOutChart } from "./key-figures-chart.tsx";
+import type { PlansTarget } from "./payment-plans.tsx";
 import { MoneyChart } from "./stade-chart.tsx";
 import { portfolioNotes } from "./timeline.tsx";
 
-// Nøgletal (module 9): the business on one page, for people who read a picture faster than a table. Six figures now; each
-// project's DG as sold and as expected, as a dot and a line between them (the most fallen first, one press opens the
-// project); where the money is month by month (Stade's chart, over every project with a stade); and the Budgetarks' months
-// added up (Tidslinje's). Read-only: each figure's fix is in its own place. A project whose figure can't be known is left
-// out of that figure and said, never taken for 0. Where the organization has no records (the desktop app), the figures
-// that come from them aren't shown.
+// Nøgletal (module 9): the business on one page, for people who read a picture faster than a table. The figures now;
+// what there is to look at across the modules, project by project, with the way to each fix; each project's DG as sold
+// and as expected, as a dot and a line between them (the most fallen first, one press opens the project); money in and
+// out month by month (the payment plans' invoicing and the subcontractors' invoices); where the money is (Stade's chart,
+// over every project with a stade); and the Budgetarks' months added up (Tidslinje's). Read-only: each figure's fix is in
+// its own place. A project whose figure can't be known is left out of that figure and said, never taken for 0. Where the
+// organization has no records (the desktop app), the figures that come from them aren't shown.
 
-/** DG per project shows the most fallen this many, then all on asking. */
+/** DG per project shows the most fallen this many, then all on asking; At se på as many projects. */
 const SHOWN = 12;
+const LOOK_SHOWN = 8;
 
 type RecordsRead =
   | { readonly state: "loading" }
   | { readonly state: "failed"; readonly failure: RecordsFailure }
-  | { readonly state: "ready"; readonly stades: readonly KeptStade[]; readonly firms: readonly FirmRow[] };
+  | {
+      readonly state: "ready";
+      readonly stades: readonly KeptStade[];
+      readonly firms: readonly FirmRow[];
+      readonly plans: readonly PlanRows[];
+      /** Months of hours past their day to be approved, and how many timesheets; null where hours aren't read here. */
+      readonly late: readonly { readonly month: string; readonly count: number }[] | null;
+    };
 
 const kr = (lang: Lang, d: Dec) => formatMoney(lang, d.toDecimalPlaces(2).toFixed(), "DKK");
 const pct = (lang: Lang, d: Dec) => formatPercent(lang, d.toFixed(1));
 const label = (number: string, name: string) => (name ? `${number} ${name}` : number);
 
+/** The ways from Nøgletal to where a thing is fixed; each absent where that place isn't offered. */
+export interface Ways {
+  /** A project's page. */
+  readonly open: (key: string) => void;
+  readonly toPaymentPlans?: ((target: PlansTarget) => void) | undefined;
+  readonly toStade?: ((project: string) => void) | undefined;
+  readonly toSubcontracts?: ((project: string) => void) | undefined;
+  readonly toHours?: (() => void) | null | undefined;
+}
+
 export function KeyFiguresView({
   t,
   lang,
   loaded,
+  records: offered,
   orgId,
   waiting = false,
-  open,
+  ways,
 }: {
   t: DesktopUi;
   lang: Lang;
   loaded: Loaded;
-  /** The organization whose records are read (stade, subcontractors); null in the demo and the desktop app. */
+  /** Whether the organization's records are offered here (the places from module 1 on): its stades, subcontractors and
+   * payment plans are read for the figures that come from them. */
+  records: boolean;
+  /** The organization whose records are read; null in the demo and the desktop app. */
   orgId: string | null;
   /** Whether who is signed in is still being asked: the records wait for it. */
   waiting?: boolean;
-  /** Opens a project's page. */
-  open: (key: string) => void;
+  ways: Ways;
 }) {
   const k = t.keyFigures;
   const projects = loaded.data?.projects;
   const m = useMemo(() => margins(projects ?? []), [projects]);
   const now = useMemo(() => portfolioNow(projects ?? [], m), [projects, m]);
   const portfolio = useMemo(() => portfolioMonths(projects ?? []), [projects]);
+  const today = localToday();
+  const withHours = Boolean(ways.toHours);
 
-  // The organization's stades and subcontracts, where it has records; undefined while that is asked, null where none.
+  // The organization's records, where it has them: undefined while that is asked, false where none.
   const [hasRecords, setHasRecords] = useState<boolean | undefined>(undefined);
   const [read, setRead] = useState<RecordsRead>({ state: "loading" });
   const reread = useCallback(async () => {
     if (waiting) return;
-    const records = await recordsHere(orgId);
+    const records = offered ? await recordsHere(orgId) : null;
     setHasRecords(records !== null);
     if (!records) return;
     setRead({ state: "loading" });
-    const [stades, firms] = await Promise.all([readStades(records), readSubcontracts(records, localToday())]);
-    if (stades.state === "failed") setRead({ state: "failed", failure: stades.failure });
-    else if (firms.state === "failed") setRead({ state: "failed", failure: firms.failure });
-    else setRead({ state: "ready", stades: stades.kept, firms: firms.firms });
-  }, [orgId, waiting]);
+    const day = localToday();
+    const month = currentMonth(new Date());
+    const [stades, firms, plans, team] = await Promise.all([
+      readStades(records),
+      readSubcontracts(records, day),
+      readPlanRows(records),
+      withHours ? readTeam(records, month) : null,
+    ]);
+    const failed =
+      stades.state === "failed"
+        ? stades.failure
+        : firms.state === "failed"
+          ? firms.failure
+          : plans.state === "failed"
+            ? plans.failure
+            : team?.state === "failed"
+              ? team.failure
+              : null;
+    if (failed || stades.state === "failed" || firms.state === "failed" || plans.state === "failed" || team?.state === "failed") {
+      if (failed) setRead({ state: "failed", failure: failed });
+      return;
+    }
+    setRead({
+      state: "ready",
+      stades: stades.kept,
+      firms: firms.firms,
+      plans: plans.plans,
+      late: team ? lateMonths(team.drafts, month, day).map((l) => ({ month: l.month, count: l.names.length })) : null,
+    });
+  }, [offered, orgId, waiting, withHours]);
   useEffect(() => {
     void reread();
   }, [reread]);
@@ -96,13 +166,33 @@ export function KeyFiguresView({
     () =>
       (ready?.stades ?? []).map((kept) => {
         const project = projects?.find((p) => p.number === kept.head.project);
-        return stadeRows(kept.stade, (month) => sheetInvoiced(project?.plan, month));
+        const rows = stadeRows(kept.stade, (month) => sheetInvoiced(project?.plan, month));
+        return { kept, project, rows };
       }),
     [ready, projects],
   );
-  const stade = useMemo(() => stadeNow(stadeMonths), [stadeMonths]);
-  const money$ = useMemo(() => whereTheMoneyIs(stadeMonths.map((rows) => ({ rows }))), [stadeMonths]);
-  const decide = useMemo(() => (ready ? totals(ready.firms, localToday()) : null), [ready]);
+  const stade = useMemo(() => stadeNow(stadeMonths.map((s) => s.rows)), [stadeMonths]);
+  const money$ = useMemo(() => whereTheMoneyIs(stadeMonths.map((s) => ({ rows: s.rows }))), [stadeMonths]);
+  const decide = useMemo(() => (ready ? totals(ready.firms, today) : null), [ready, today]);
+  const inOut = useMemo(() => (ready ? inAndOut(ready.plans, ready.firms, today) : null), [ready, today]);
+  const invoicing = useMemo(() => (ready ? toInvoice(ready.plans, today) : null), [ready, today]);
+  const look = useMemo(
+    () =>
+      ready
+        ? lookAt({
+            projects: projects ?? [],
+            margins: m,
+            plans: ready.plans,
+            stades: stadeMonths.map((s) => ({
+              project: s.kept.head.project,
+              flaws: stadeFlaws(s.kept.stade, s.rows, s.project, today),
+            })),
+            firms: ready.firms,
+            today,
+          })
+        : null,
+    [ready, projects, m, stadeMonths, today],
+  );
 
   if (!loaded.data || !projects) {
     // Before the first read: the error banner, or the read itself, says what is going on.
@@ -118,6 +208,7 @@ export function KeyFiguresView({
   const fell = now.moved?.lt(-FELL_POINTS) ?? false;
   const fromRecords = hasRecords === true;
   const recordsNote = read.state === "loading" ? k.reading : null;
+  const lateInvoicing = invoicing !== null && invoicing.overdueCount > 0;
   // The figures, as shown and as exported: the same words.
   const figures: {
     readonly label: string;
@@ -147,11 +238,9 @@ export function KeyFiguresView({
             ? k.expectedSame
             : fill(k.expectedNote, { points: formatPoints(lang, now.moved.toFixed(1)) }),
       shown: now.expectedRatio ? (
-        <span className={cn("inline-flex items-center gap-1.5", fell && "text-bad")}>
-          {fell ? <Icon name="attention" size={17} /> : null}
+        <Flagged on={fell} said={k.fell}>
           {pct(lang, now.expectedRatio)}
-          {fell ? <span className="sr-only">{k.fell}</span> : null}
-        </span>
+        </Flagged>
       ) : null,
     },
     {
@@ -172,6 +261,19 @@ export function KeyFiguresView({
     ...(fromRecords
       ? [
           {
+            label: k.soon,
+            value: invoicing ? invoicing.soon : null,
+            unit: "kr" as const,
+            note:
+              recordsNote ??
+              (!invoicing || invoicing.soonCount === 0
+                ? k.soonNone
+                : invoicing.soonCount === 1
+                  ? k.soonNoteOne
+                  : fill(k.soonNote, { count: invoicing.soonCount })),
+            shown: invoicing ? money(lang, invoicing.soon) : null,
+          },
+          {
             label: k.under,
             value: ready && stade.counted > 0 ? stade.under : null,
             unit: "kr" as const,
@@ -184,6 +286,23 @@ export function KeyFiguresView({
             unit: "kr" as const,
             note: recordsNote ?? stadeNote(k, stade.counted, stade.unknown),
             shown: ready && stade.counted > 0 ? money(lang, stade.over) : null,
+          },
+          {
+            label: k.late,
+            value: invoicing ? invoicing.overdue : null,
+            unit: "kr" as const,
+            note:
+              recordsNote ??
+              (!invoicing || invoicing.overdueCount === 0 || invoicing.oldest === null
+                ? k.lateNone
+                : invoicing.overdueCount === 1
+                  ? fill(k.lateNoteOne, { date: formatDate(lang, invoicing.oldest) })
+                  : fill(k.lateNote, { count: invoicing.overdueCount, date: formatDate(lang, invoicing.oldest) })),
+            shown: invoicing ? (
+              <Flagged on={lateInvoicing} said={k.overdue}>
+                {money(lang, invoicing.overdue)}
+              </Flagged>
+            ) : null,
           },
           {
             label: k.waiting,
@@ -203,6 +322,7 @@ export function KeyFiguresView({
   ];
 
   const monthsLead = portfolio.projects === 1 ? k.months.noteOne : fill(k.months.note, { count: portfolio.projects });
+  const things = look ? lookLines(t, lang, look, ready?.late ?? null) : null;
 
   return (
     <section className="view">
@@ -217,17 +337,22 @@ export function KeyFiguresView({
               lang={lang}
               words={() => [t.export.keyFigures]}
               report={() =>
-                keyFiguresReport(
-                  k,
-                  figures.map(({ label: l, value, unit, note }) => ({ label: l, value, unit, note })),
-                  m,
-                  fromRecords && ready ? money$ : null,
-                )
+                keyFiguresReport(k, {
+                  figures: figures.map(({ label: l, value, unit, note }) => ({ label: l, value, unit, note })),
+                  margins: m,
+                  // Every month in the file, not only those the chart shows.
+                  inOut: fromRecords && ready ? inAndOut(ready.plans, ready.firms, today, 1200, 1200).months : null,
+                  money: fromRecords && ready ? money$ : null,
+                  lookAt:
+                    fromRecords && things
+                      ? things.flatMap((g) => g.lines.map((l) => ({ number: g.number, name: g.name, what: l.text })))
+                      : null,
+                })
               }
             />
           }
         />
-        <KpiStrip label={k.figures} className="key-figures grid-cols-3 @max-[900px]/work:grid-cols-2 @max-[520px]/work:grid-cols-1">
+        <KpiStrip label={k.figures} className={cn("key-figures", !fromRecords && "grid-cols-3")}>
           {figures.map((f) => (
             <Key key={f.label} label={f.label} value={f.shown} note={f.note} />
           ))}
@@ -241,13 +366,14 @@ export function KeyFiguresView({
           </p>
         ) : null}
         <div className="grid gap-4">
+          {fromRecords && things ? <LookAtPanel t={t} groups={things} ways={ways} /> : null}
           <Panel aria-labelledby="kf-margins" className="kf-margins">
             <PanelHead id="kf-margins" title={k.margins.title} description={k.margins.note} />
             <div className="px-5 pt-3 pb-4">
               {m.rows.length === 0 ? (
                 <p className="m-0 text-[13px] text-ink-3">{k.margins.none}</p>
               ) : (
-                <MarginChart t={t} lang={lang} m={m} open={open} />
+                <MarginChart t={t} lang={lang} m={m} open={ways.open} />
               )}
             </div>
             {m.leftOut.length > 0 ? (
@@ -256,6 +382,36 @@ export function KeyFiguresView({
               </footer>
             ) : null}
           </Panel>
+          {fromRecords && inOut && inOut.months.length > 0 ? (
+            <Panel aria-labelledby="kf-in-out" className="kf-in-out px-5 pb-4">
+              <PanelHead id="kf-in-out" className="px-0" title={k.inOut.title} description={k.inOut.note} />
+              <div className="mt-3">
+                <InOutChart t={t} lang={lang} months={inOut.months} now={today.slice(0, 7)} />
+              </div>
+              {inOut.undatedCount > 0 || inOut.earlier > 0 || inOut.later > 0 ? (
+                <div className="mt-3 grid gap-1 text-[12.5px] text-ink-3">
+                  {inOut.undatedCount > 0 ? (
+                    <p className="m-0">
+                      {sentence(
+                        fill(inOut.undatedCount === 1 ? k.inOut.undatedOne : k.inOut.undated, {
+                          count: inOut.undatedCount,
+                          amount: kr(lang, inOut.undated),
+                        }),
+                      )}
+                    </p>
+                  ) : null}
+                  {inOut.earlier > 0 || inOut.later > 0 ? (
+                    <p className="m-0">
+                      {fill(k.inOut.outside, {
+                        from: formatMonth(lang, inOut.months[0]?.month ?? ""),
+                        to: formatMonth(lang, inOut.months.at(-1)?.month ?? ""),
+                      })}
+                    </p>
+                  ) : null}
+                </div>
+              ) : null}
+            </Panel>
+          ) : null}
           {fromRecords && ready && money$.length > 0 ? (
             <Panel aria-labelledby="kf-money" className="kf-money px-5 pb-4">
               <PanelHead id="kf-money" className="px-0" title={t.stade.money.title} description={t.stade.money.note} />
@@ -285,6 +441,210 @@ export function KeyFiguresView({
   );
 }
 
+/** A figure in the bad colour with its icon, and the word for a screen reader, where it is to be looked at. */
+function Flagged({ on, said, children }: { on: boolean; said: string; children: ReactNode }) {
+  if (!on) return <>{children}</>;
+  return (
+    <span className="inline-flex items-center gap-1.5 text-bad">
+      <Icon name="attention" size={17} />
+      {children}
+      <span className="sr-only">{said}</span>
+    </span>
+  );
+}
+
+// ── At se på ─────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+type Way = "project" | "plan" | "stade" | "subcontracts" | "hours";
+
+interface LookLine {
+  readonly text: string;
+  readonly tone: "bad" | "warn";
+  /** Where it is fixed; null where the project's own button, above the lines, is the way. */
+  readonly way: { readonly to: Way; readonly plan?: string } | null;
+}
+
+interface LookGroup {
+  readonly number: string;
+  readonly name: string;
+  readonly key: string | null;
+  readonly lines: readonly LookLine[];
+}
+
+/** What there is to look at, in words: a group per project, then the hours, which are everyone's. */
+function lookLines(
+  t: DesktopUi,
+  lang: Lang,
+  look: readonly LookAtProject[],
+  late: readonly { readonly month: string; readonly count: number }[] | null,
+): LookGroup[] {
+  const c = t.keyFigures.lookAt;
+  const said = (l: LookAt): LookLine => {
+    switch (l.kind) {
+      case "fell":
+        return { text: fill(c.fell, { points: formatPoints(lang, l.moved.abs().toFixed(1)).replace(/^\+/, "") }), tone: "bad", way: null };
+      case "over-budget":
+        return { text: c.overBudget, tone: "bad", way: null };
+      case "instalments-overdue":
+        return {
+          text: fill(l.count === 1 ? c.instalmentsOne : c.instalments, {
+            count: l.count,
+            amount: kr(lang, l.amount),
+            date: formatDate(lang, l.oldest),
+          }),
+          tone: "bad",
+          way: { to: "plan", plan: l.plan },
+        };
+      case "stade":
+        return {
+          text:
+            l.flaw.kind === "month-missing"
+              ? fill(c.stadeMissing, { month: formatMonth(lang, l.flaw.month) })
+              : l.flaw.kind === "under-invoiced"
+                ? fill(c.underInvoiced, { amount: kr(lang, l.flaw.amount.abs()), month: formatMonth(lang, l.flaw.month) })
+                : fill(c.costAhead, { month: formatMonth(lang, l.flaw.month) }),
+          tone: "warn",
+          way: { to: "stade" },
+        };
+      case "subcontract":
+        return {
+          text:
+            l.flaw.kind === "beyond-work"
+              ? fill(c.beyondWork, { firm: l.firm, invoice: l.invoice, amount: kr(lang, l.flaw.beyond) })
+              : l.flaw.kind === "beyond-contract"
+                ? fill(c.beyondContract, { firm: l.firm, invoice: l.invoice, amount: kr(lang, l.flaw.over) })
+                : fill(l.flaw.days === -1 ? c.dueOverOne : c.dueOver, { firm: l.firm, invoice: l.invoice, days: -l.flaw.days }),
+          tone: "bad",
+          way: { to: "subcontracts" },
+        };
+    }
+  };
+  const groups: LookGroup[] = look.map((p) => ({ number: p.number, name: p.name, key: p.key, lines: p.items.map(said) }));
+  if (late && late.length > 0)
+    groups.push({
+      number: "",
+      name: c.everyone,
+      key: null,
+      lines: late.map((l) => ({
+        text: fill(l.count === 1 ? c.hoursOne : c.hours, { month: formatMonth(lang, l.month), count: l.count }),
+        tone: "warn",
+        way: { to: "hours" },
+      })),
+    });
+  return groups;
+}
+
+function LookAtPanel({ t, groups, ways }: { t: DesktopUi; groups: readonly LookGroup[]; ways: Ways }) {
+  const c = t.keyFigures.lookAt;
+  const [all, setAll] = useState(false);
+  const id = useId();
+  const count = groups.reduce((n, g) => n + g.lines.length, 0);
+  const projects = groups.filter((g) => g.number !== "").length;
+  const summary =
+    count === 0
+      ? c.none
+      : count === 1 && projects <= 1
+        ? c.summaryOne
+        : projects <= 1
+          ? fill(c.summaryOneProject, { count })
+          : fill(c.summary, { count, projects });
+  const shown = all ? groups : groups.slice(0, LOOK_SHOWN);
+  const go = (way: NonNullable<LookLine["way"]>, g: LookGroup): (() => void) | null => {
+    if (way.to === "plan" && way.plan && ways.toPaymentPlans) {
+      const plan = way.plan;
+      const to = ways.toPaymentPlans;
+      return () => to({ kind: "plan", id: plan });
+    }
+    if (way.to === "stade" && ways.toStade && g.number) {
+      const to = ways.toStade;
+      return () => to(g.number);
+    }
+    if (way.to === "subcontracts" && ways.toSubcontracts && g.number) {
+      const to = ways.toSubcontracts;
+      return () => to(g.number);
+    }
+    if (way.to === "hours" && ways.toHours) return ways.toHours;
+    return null;
+  };
+  const words: Readonly<Record<Way, string>> = {
+    project: c.open.project,
+    plan: c.open.plan,
+    stade: c.open.stade,
+    subcontracts: c.open.subcontracts,
+    hours: c.open.hours,
+  };
+  return (
+    <Panel aria-labelledby="kf-look" className="kf-look">
+      <PanelHead id="kf-look" title={c.title} description={count === 0 ? c.none : `${summary}. ${c.note}`} />
+      {count > 0 ? (
+        <ul className="m-0 grid list-none gap-0 p-0 px-5 pt-2 pb-4">
+          {shown.map((g, gi) => {
+            const given = new Set<string>();
+            return (
+              <li key={g.number || "everyone"} className={cn("grid gap-1.5 py-3", gi > 0 && "border-border border-t")}>
+                <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+                  <h3 className="m-0 font-semibold text-[13.5px] text-ink">
+                    {g.number ? (
+                      <>
+                        <span className="font-normal text-ink-3 tabular-nums">{g.number}</span>{" "}
+                      </>
+                    ) : null}
+                    {g.name}
+                  </h3>
+                  {g.key ? (
+                    <QuietButton
+                      size="sm"
+                      aria-describedby={`${id}-${gi}-0`}
+                      onClick={() => {
+                        if (g.key) ways.open(g.key);
+                      }}
+                    >
+                      {c.open.project}
+                    </QuietButton>
+                  ) : null}
+                </div>
+                <ul className="m-0 grid list-none gap-1 p-0">
+                  {g.lines.map((l, li) => {
+                    const way = l.way;
+                    const run = way ? go(way, g) : null;
+                    const key = way ? `${way.to}:${way.plan ?? ""}` : "";
+                    const button = way && run && !given.has(key);
+                    if (button) given.add(key);
+                    const lineId = `${id}-${gi}-${li}`;
+                    return (
+                      <li
+                        key={`${l.way?.to ?? ""}:${l.text}`}
+                        className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[13px]"
+                      >
+                        <span id={lineId} className="inline-flex min-w-0 items-start gap-2 text-ink-2">
+                          <Icon name="attention" size={14} className={cn("mt-[2px]", l.tone === "bad" ? "text-bad" : "text-warn")} />
+                          <span>{l.text}</span>
+                        </span>
+                        {button && way ? (
+                          <QuietButton size="sm" aria-describedby={lineId} onClick={run}>
+                            {words[way.to]}
+                          </QuietButton>
+                        ) : null}
+                      </li>
+                    );
+                  })}
+                </ul>
+              </li>
+            );
+          })}
+        </ul>
+      ) : null}
+      {groups.length > LOOK_SHOWN ? (
+        <div className="px-5 pb-4">
+          <QuietButton size="sm" onClick={() => setAll((v) => !v)} aria-expanded={all}>
+            {all ? t.keyFigures.margins.fewer : fill(t.keyFigures.margins.more, { count: groups.length })}
+          </QuietButton>
+        </div>
+      ) : null}
+    </Panel>
+  );
+}
+
 /** A share as a thin meter under its figure, in the invoiced violet: drawing only, the note beside it says it. */
 function Share({ share }: { share: Dec }) {
   const width = Math.max(0, Math.min(100, Number(share.toFixed(1))));
@@ -309,6 +669,8 @@ function leftOut(k: DesktopUi["keyFigures"], count: number): string | null {
 }
 
 const also = (said: string, more: string | null) => (more ? `${said} · ${more}` : said);
+/** A sentence ending on an amount ("… 254.720,00 kr.") ends with one full stop, not two. */
+const sentence = (text: string) => text.replace(/\.\.$/, ".");
 
 /** Which projects DG per project leaves out, and why: "Ikke med: 2 uden Budgetark og 1 uden omsætning endnu." */
 function leftOutText(k: DesktopUi["keyFigures"], lang: Lang, m: Margins): string {

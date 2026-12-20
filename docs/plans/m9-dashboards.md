@@ -58,3 +58,19 @@ where it comes from.
   DG, invoiced, under-invoiced, over-invoiced, and waiting for a decision.
 - **The desktop app** shows Nøgletal without the figures from records (stade, subcontractors), as it shows no Stade or
   Underentreprenører.
+
+## Decided while building 9b
+
+- **Due within 30 days is invoicing, not payment.** What the customers will pay and when needs e-conomic's invoices,
+  which are read only when a person asks (ADR-0002). So the figure is the payment plans' instalments to invoice in the
+  next 30 days, and beside it what is overdue to invoice.
+- **In and out is one chart, not two.** Both are kroner, so one axis: the customers' invoicing above the line, the
+  subcontractors' invoices below. Own hours and materials aren't in the records yet, so the chart says it shows only
+  these two, and the Budgetarks' months below show the whole cost.
+- **At se på shows a project's own page once, at its head.** Each other way is shown on the first line that needs it.
+  Every way says where it goes, and is described by the line it fixes.
+- **The demo's data is unchanged.** It has no payment plans (Betalingsplaner's checks start from none), so the checks
+  make one, with dates, the same way a person would, and look at Nøgletal after.
+- **The plans are read lightly:** only the plans, not the sold calculations and change orders Betalingsplaner reads
+  with them.
+

@@ -78,8 +78,9 @@ const rows = async (pg) => (await pg.locator(".kf-margins li button").allInnerTe
   );
   const labels = (await pg.locator(".key-figures dt").allInnerTexts()).map(flat);
   check(
-    "six figures, in order",
-    labels.join(" | ") === "Solgt | Forventet DG | Faktureret | Udført, ikke faktureret | Faktureret forud for arbejdet | Til beslutning",
+    "eight figures, in order",
+    labels.join(" | ") ===
+      "Solgt | Forventet DG | Faktureret | Til fakturering, 30 dage | Udført, ikke faktureret | Faktureret forud for arbejdet | Forfalden fakturering | Til beslutning",
     labels.join(" | "),
   );
   const sold = await figure(pg, "Solgt");
@@ -166,6 +167,116 @@ const rows = async (pg) => (await pg.locator(".kf-margins li button").allInnerTe
   await pg.close();
 }
 
+// ── At se på, and its ways to each fix ────────────────────────────────────────────────────────────────────────────
+{
+  const pg = await page();
+  await toPlace(pg);
+  const look = pg.locator(".kf-look");
+  const head = flat(await look.locator("header").innerText());
+  const groups = (await look.locator("h3").allInnerTexts()).map(flat);
+  check(
+    "At se på: what the modules find, the projects with the most to look at first, the hours last",
+    head.startsWith("At se på 9 ting på 4 projekter.") &&
+      groups.join(" | ") ===
+        "036 Strandvejen 12 | 041 Frederiksberg Allé 3, bagbygning | 038 Østerbrogade 88 | 046 Valby Langgade 60 | Alle projekter",
+    `${head} / ${groups.join(" | ")}`,
+  );
+  const first = flat(await look.locator(":scope > ul > li").first().innerText());
+  check(
+    "each said in words with its icon: the fall in DG, over budget, a subcontractor beyond the work, invoiced behind the work",
+    first.includes("DG er faldet 6,0 procentpoint siden salget") &&
+      first.includes("Omkostningerne er over budget") &&
+      first.includes("Nordlys Altanmontage ApS: faktura NA-2077 er 25.510,00 kr. ud over arbejdet") &&
+      first.includes("Faktureret 89.800,00 kr. bag det udførte i november 2026") &&
+      (await look.locator(":scope > ul > li").first().locator("svg.text-bad").count()) >= 3,
+    first,
+  );
+  check(
+    "the hours, everyone's: a month not approved by its day",
+    (await look.getByText("Timer for november 2026 er ikke godkendt: 1 timeseddel").count()) === 1,
+  );
+  // Each way goes to its fix: Underentreprenører for the project, Stade for the project, Timer, the project's page.
+  await look.locator(":scope > ul > li").first().getByRole("button", { name: "Åbn i Underentreprenører" }).click();
+  await pg.locator(".ue-decisions").waitFor({ timeout: 15_000 });
+  check("its way to Underentreprenører shows the place for the project", (await pg.locator("#ue-project").inputValue()) === "036");
+  await toPlace(pg);
+  await look.locator(":scope > ul > li").first().getByRole("button", { name: "Åbn stade" }).click();
+  await pg
+    .locator(".stade-editor, [class*='stade-editor']")
+    .first()
+    .waitFor({ timeout: 15_000 })
+    .catch(() => {});
+  check("its way to Stade opens the project's stade", (await pg.getByRole("heading", { level: 1 }).first().innerText()).includes("036"));
+  await toPlace(pg);
+  await look.getByRole("button", { name: "Åbn Timer" }).click();
+  await pg.getByRole("heading", { name: "Timer", level: 1 }).waitFor({ timeout: 15_000 });
+  check("its way to Timer", true);
+  await toPlace(pg);
+  await look.locator(":scope > ul > li").nth(1).getByRole("button", { name: "Åbn projektet" }).click();
+  await pg.getByRole("heading", { name: "Frederiksberg Allé 3, bagbygning", level: 1 }).waitFor({ timeout: 15_000 });
+  check("and to a project's page", true);
+  await pg.close();
+}
+
+// ── A payment plan with dates: what is due to invoice, what is overdue, and in and out by month ─────────────────────
+{
+  const pg = await page();
+  await pg.locator(".places").getByRole("button", { name: "Betalingsplaner" }).click();
+  await pg.locator(".payment-plan-records, .payment-plan-editor").first().waitFor({ timeout: 15_000 });
+  await pg.getByRole("button", { name: "Lav betalingsplan: Lyngby Hovedgade 22, solgt" }).click();
+  await pg.getByRole("heading", { name: "048 Lyngby Hovedgade 22: betalingsplan", level: 1 }).waitFor();
+  // Before the fixed day (overdue), within 30 days of it, later, and one left without a date.
+  await pg.getByLabel("Dato, Solgt", { exact: true }).fill("2026-12-01");
+  await pg.getByLabel("Dato, Opstart", { exact: true }).fill("2027-01-05");
+  await pg.getByLabel("Dato, Udførelse", { exact: true }).fill("2027-03-01");
+  await pg.getByRole("button", { name: "Gem", exact: true }).click();
+  await pg
+    .getByText(/gemt/i)
+    .first()
+    .waitFor({ timeout: 15_000 })
+    .catch(() => {});
+  await toPlace(pg);
+  await pg.locator(".kf-in-out").waitFor({ timeout: 15_000 });
+  const soon = await figure(pg, "Til fakturering, 30 dage");
+  const late = await figure(pg, "Forfalden fakturering");
+  const kroner = (s) => Number((/([\d.]+),(\d\d) kr\./.exec(s)?.slice(1, 3) ?? ["0", "0"]).join(".").replace(/\.(?=\d{3}(\.|$))/g, ""));
+  check(
+    "to invoice within 30 days, and overdue in the bad colour with its icon, from the plan's dates and shares (30 and 20 %)",
+    soon.endsWith("1 rate efter betalingsplanerne") &&
+      late.endsWith("1 rate fra 1. december 2026") &&
+      kroner(late) > 0 &&
+      Math.abs(kroner(soon) / kroner(late) - 1.5) < 1e-9 &&
+      (await pg.locator(".key-figures .text-bad svg").count()) === 1,
+    `${soon} | ${late}`,
+  );
+  const look = pg.locator(".kf-look");
+  const plan = look.locator(":scope > ul > li").filter({ hasText: "048 Lyngby Hovedgade 22" });
+  check(
+    "At se på says the instalment overdue, with the way to the plan",
+    (await plan.getByText(/^1 rate forfalden til fakturering, [\d.]+,00\skr\., fra 1\. december 2026$/).count()) === 1,
+    flat(await plan.innerText().catch(() => "")),
+  );
+  const chart = pg.locator(".kf-in-out");
+  const valued = await chart.getByRole("slider").getAttribute("aria-valuetext");
+  check(
+    "in and out opens on this month, said in words, the overdue invoicing included, and the undated row said",
+    (valued ?? "").startsWith("Ind og ud, 9 måneder. december 2026: Faktureret 0 · Planlagt ") &&
+      (valued ?? "").includes("heraf forfalden") &&
+      (await chart.getByText(/^1 rate uden dato er ikke med: [\d.]+,00\skr\.$/).count()) === 1,
+    valued ?? "",
+  );
+  await chart.getByRole("slider").focus();
+  await pg.keyboard.press("ArrowRight");
+  check(
+    "the arrow keys move to the next month",
+    ((await chart.getByRole("slider").getAttribute("aria-valuetext")) ?? "").includes("januar 2027: Faktureret 0 · Planlagt "),
+  );
+  await plan.getByRole("button", { name: "Åbn betalingsplanen" }).click();
+  await pg.getByRole("heading", { name: "048 Lyngby Hovedgade 22: betalingsplan", level: 1 }).waitFor({ timeout: 15_000 });
+  check("its way opens the plan", true);
+  await pg.close();
+}
+
 // ── Gå til, remembered, and the export ─────────────────────────────────────────────────────────────────────────────
 {
   const pg = await page();
@@ -198,8 +309,10 @@ const rows = async (pg) => (await pg.locator(".kf-margins li button").allInnerTe
   const saved = await pg.evaluate(() => window.__saved);
   const csv = new TextDecoder().decode(new Uint8Array(saved[0]?.bytes ?? []));
   check(
-    "exported as CSV: the figures, DG per project with the one left out, and where the money is",
+    "exported as CSV: the figures, what to look at, DG per project with the one left out, in and out, and where the money is",
     csv.includes('"Nøgletal";"Beløb";"Procent";"Note"') &&
+      csv.includes('"Projekt";"Projektnavn";"Hvad"') &&
+      csv.includes('"Måned";"Faktureret til kunder";"Planlagt til kunder";"Heraf forfalden"') &&
       csv.includes('"Solgt";14155800;;') &&
       csv.includes('"036";"Strandvejen 12"') &&
       csv.includes("intet Budgetark") &&
@@ -211,8 +324,8 @@ const rows = async (pg) => (await pg.locator(".kf-margins li button").allInnerTe
   check(
     "exported as a workbook, a sheet each",
     book.subarray(0, 4).join(",") === "80,75,3,4" &&
-      book.includes("xl/worksheets/sheet3.xml") &&
-      !book.includes("xl/worksheets/sheet4.xml") &&
+      book.includes("xl/worksheets/sheet5.xml") &&
+      !book.includes("xl/worksheets/sheet6.xml") &&
       /^nøgletal.*\.xlsx$/.test(saved[1]?.name ?? ""),
     `${saved[1]?.name} ${book.length} bytes`,
   );

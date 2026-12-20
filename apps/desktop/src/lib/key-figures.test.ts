@@ -147,13 +147,25 @@ describe("stadeNow", () => {
 });
 
 describe("keyFiguresReport", () => {
-  it("has the figures, DG per project with the ones left out said, and the months where stades were read", () => {
-    const m = margins(list.projects);
-    const k = desktopDa.keyFigures;
-    const report = keyFiguresReport(k, [{ label: k.sold, value: d("100"), unit: "kr", note: "" }], m, []);
-    expect(report.tables.map((t) => t.sheet)).toEqual([k.export.sheetFigures, k.export.sheetMargins, k.export.sheetMoney]);
-    expect(report.tables[1]?.rows).toHaveLength(m.rows.length);
-    expect(report.tables[1]?.notes.some((n) => n.startsWith("52 ") && n.includes(k.export.noBudgetark))).toBe(true);
-    expect(keyFiguresReport(k, [], m, null).tables).toHaveLength(2);
+  const m = margins(list.projects);
+  const k = desktopDa.keyFigures;
+  const figures = [{ label: k.sold, value: d("100"), unit: "kr" as const, note: "" }];
+
+  it("has the figures, what to look at, DG per project with the ones left out said, and the months where records were read", () => {
+    const report = keyFiguresReport(k, { figures, margins: m, inOut: [], money: [], lookAt: [{ number: "036", name: "A", what: "B" }] });
+    expect(report.tables.map((t) => t.sheet)).toEqual([
+      k.export.sheetFigures,
+      k.export.sheetLookAt,
+      k.export.sheetMargins,
+      k.export.sheetInOut,
+      k.export.sheetMoney,
+    ]);
+    expect(report.tables[2]?.rows).toHaveLength(m.rows.length);
+    expect(report.tables[2]?.notes.some((n) => n.startsWith("52 ") && n.includes(k.export.noBudgetark))).toBe(true);
+  });
+
+  it("has only the figures and DG per project without records", () => {
+    const report = keyFiguresReport(k, { figures, margins: m, inOut: null, money: null, lookAt: null });
+    expect(report.tables.map((t) => t.sheet)).toEqual([k.export.sheetFigures, k.export.sheetMargins]);
   });
 });
