@@ -262,10 +262,12 @@ async function child(url, fixtures) {
       // Once the first screen is drawn the app loads the places' chunks one by one (views/lazy.ts); WebKit has no
       // requestIdleCallback, so a second apart. The old document's timer goes on until the next document commits, and can ask
       // for a chunk after the reload (or Log ud) was asked for: the engine cuts it short with the document (WebKit says
-      // "cancelled", Chromium net::ERR_ABORTED, Firefox NS_BINDING_ABORTED). That, only: a script of this origin's /assets, cut
-      // short, asked for by a document these checks were already leaving.
+      // "cancelled", Chromium net::ERR_ABORTED, Firefox NS_BINDING_ABORTED). The shell's mark, /omnie.webp (also the icon),
+      // asked for as the old document draws, is cut short the same way: seen once in three full runs on 2026-12-20, "document
+      // 37 (being left), image". That, only: a script of this origin's /assets or the mark, cut short, asked for by a
+      // document these checks were already leaving.
       if (
-        /^assets\/[^/]+\.js$/.test(r.url().startsWith(url) ? r.url().slice(url.length) : "") &&
+        /^(assets\/[^/]+\.js|omnie\.webp)$/.test(r.url().startsWith(url) ? r.url().slice(url.length) : "") &&
         ["cancelled", "net::ERR_ABORTED", "NS_BINDING_ABORTED"].includes(r.failure()?.errorText ?? "") &&
         left.has(askedBy.get(r))
       )
