@@ -550,6 +550,18 @@ export function App() {
                   phasing={phasing}
                   committing={committing}
                   closing={closing}
+                  budgets={{
+                    orgId: capabilities.demo ? null : (portalSession?.orgId ?? null),
+                    waiting: !capabilities.demo && !portalAsked,
+                    role: recordsRole,
+                    // Budgetter's chunk told what to open, then opened: the list where it can't be loaded, which its
+                    // own load boundary then says.
+                    toBudgets: (target) =>
+                      void import("./views/budgets.tsx")
+                        .then((m) => m.showInBudgets(target))
+                        .catch(() => {})
+                        .finally(() => go("budgets")),
+                  }}
                 />
               ) : place === "crew" ? (
                 <CrewView t={t} lang={lang} loaded={loaded} open={(key) => setView({ kind: "project", key, from: "crew" })} />

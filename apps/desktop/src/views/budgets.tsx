@@ -5,11 +5,11 @@ import { EMPTY, LINK, PAGE_BODY, PageHead } from "../components/page.tsx";
 import { Panel, PanelHead, Reading } from "../components/panel.tsx";
 import { Button } from "../components/ui/button.tsx";
 import { Icon } from "../icons.tsx";
-import { BUDGET_KIND, budgetChains, budgetOf, type KeptBudget, readyForBudget } from "../lib/budget.ts";
+import { type BudgetsRead, budgetChains, readBudgets, readyForBudget, stageName } from "../lib/budget.ts";
 import { calculate, calculationOf, newId } from "../lib/calculation.ts";
-import { mayWrite, type RecordHead, type Records, type RecordsFailure, recordsHere } from "../lib/records.ts";
+import { mayWrite, type RecordHead, type Records, recordsHere } from "../lib/records.ts";
 import { cn } from "../lib/utils.ts";
-import { BudgetEditor, budgetDraftKey, keptBudgetDrafts, type OpenedBudget, projectLabel, stageName } from "./budget-editor.tsx";
+import { BudgetEditor, budgetDraftKey, keptBudgetDrafts, type OpenedBudget, projectLabel } from "./budget-editor.tsx";
 import { amount, KIND as CALCULATION, failureText } from "./calculation-editor.tsx";
 
 // Budgetter (module 3): each project's budget, the original made from its sold calculation and each revision of it, with
@@ -25,37 +25,19 @@ const CELL = "px-3 py-3 align-top [overflow-wrap:anywhere]";
 /** The budget open when the person went to another place: open again when they come back, as they left it. */
 let lastOpened: OpenedBudget | null = null;
 
-type List =
-  | { readonly state: "loading" }
-  | { readonly state: "failed"; readonly failure: RecordsFailure }
-  | {
-      readonly state: "ready";
-      readonly kept: readonly KeptBudget[];
-      readonly calculations: readonly RecordHead[];
-      /** Budgets whose body can't be read: left out, and said. */
-      readonly unreadable: number;
-    };
+/** What another place (the project's page) asked Budgetter to show when it opens: a budget, or a sold calculation made
+ * into one (or the budget already begun from it, in this page's memory). */
+export type BudgetsTarget = { readonly kind: "budget"; readonly id: string } | { readonly kind: "make"; readonly calculation: string };
+/** The sold calculation asked to be made into a budget, by its id. */
+let askedToMake: string | null = null;
 
-/** The organization's budgets read whole (a chain is by what each is made from), and its calculations by head. */
-async function readAll(records: Records): Promise<List> {
-  const heads = await records.list(BUDGET_KIND);
-  if (!heads.ok) return { state: "failed", failure: heads.failure };
-  const bodies = await Promise.all(heads.value.records.map((h) => records.get(BUDGET_KIND, h.id)));
-  const kept: KeptBudget[] = [];
-  let unreadable = 0;
-  for (const got of bodies) {
-    if (!got.ok) {
-      if (got.failure.code !== "not-found") return { state: "failed", failure: got.failure };
-      continue;
-    }
-    const read = budgetOf(got.value.body);
-    if (read) kept.push({ head: got.value.head, ...read });
-    else unreadable += 1;
-  }
-  const calculations = await records.list(CALCULATION);
-  if (!calculations.ok) return { state: "failed", failure: calculations.failure };
-  return { state: "ready", kept, calculations: calculations.value.records, unreadable };
+/** Sets what Budgetter shows when it is next opened: the target, or with none the list. */
+export function showInBudgets(target: BudgetsTarget | null): void {
+  askedToMake = target?.kind === "make" ? target.calculation : null;
+  lastOpened = target?.kind === "budget" ? { kind: "stored", id: target.id } : null;
 }
+
+type List = { readonly state: "loading" } | BudgetsRead;
 
 export function BudgetsView({
   t,
@@ -104,7 +86,7 @@ export function BudgetsView({
     async (quiet = false) => {
       if (!records) return;
       if (!quiet) setList({ state: "loading" });
-      const got = await readAll(records);
+      const got = await readBudgets(records);
       if (got.state !== "failed" || !quiet) setList(got);
     },
     [records],
@@ -135,6 +117,21 @@ export function BudgetsView({
     }
     open({ kind: "new", key: newId(), working: { budget: made.budget, project: got.value.head.project } });
   };
+  // A sold calculation the project's page asked to make a budget of, once the list is read: the budget begun from it in
+  // this page's memory, else one made from it, where it still waits for one and the person may make it.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: asked once, when the list is first read.
+  useEffect(() => {
+    if (list.state !== "ready" || askedToMake === null) return;
+    const want = askedToMake;
+    askedToMake = null;
+    const begun = [...keptBudgetDrafts().values()].find((d) => d.opened.kind === "new" && d.working.budget.basis.id === want);
+    if (begun) {
+      open(begun.opened);
+      return;
+    }
+    const calculation = readyForBudget(list.calculations, list.kept).find((c) => c.id === want);
+    if (calculation && mayWrite(role, "budget")) void make(calculation);
+  }, [list]);
 
   if (records === undefined) {
     return (

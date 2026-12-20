@@ -1,0 +1,417 @@
+{
+  "sheets": [
+    {
+      "name": "Budget",
+      "rows": [
+        {
+          "cells": [
+            {
+              "kind": "text",
+              "text": "omnie-budget:1"
+            },
+            {
+              "kind": "text",
+              "text": "048 Prøvevej 1: Revision 1"
+            }
+          ],
+          "look": "title"
+        },
+        {
+          "cells": [
+            {
+              "kind": "text",
+              "text": "currency:DKK"
+            },
+            {
+              "kind": "text",
+              "text": "Fra Omnie, 20.12.2026 10.00. De gule felter kan ændres: Excel regner omkostning, DB og DG ud. Intet her ændrer budgettet i Omnie."
+            }
+          ],
+          "look": "note"
+        },
+        {
+          "cells": [
+            {
+              "kind": "text",
+              "text": "basis:budget:0b9e41aa-0000-4000-8000-000000000002:1"
+            },
+            {
+              "kind": "text",
+              "text": "En revision af Oprindeligt budget."
+            }
+          ],
+          "look": "note"
+        },
+        {
+          "cells": [],
+          "look": "plain"
+        },
+        {
+          "cells": [
+            {
+              "kind": "text",
+              "text": "stage:revision"
+            },
+            null,
+            null,
+            {
+              "kind": "text",
+              "text": "Oprindeligt budget"
+            },
+            {
+              "kind": "text",
+              "text": "Revision 1"
+            },
+            {
+              "kind": "text",
+              "text": "Ændring"
+            }
+          ],
+          "look": "header"
+        },
+        {
+          "cells": [
+            {
+              "kind": "text",
+              "text": "revenue"
+            },
+            null,
+            {
+              "kind": "text",
+              "text": "Omsætning"
+            },
+            {
+              "kind": "amount",
+              "amount": "5000000"
+            },
+            {
+              "kind": "amount",
+              "amount": "5500000",
+              "input": true
+            },
+            {
+              "kind": "formula",
+              "formula": "E6-D6",
+              "amount": "500000"
+            }
+          ],
+          "look": "plain"
+        },
+        {
+          "cells": [
+            {
+              "kind": "text",
+              "text": "cost"
+            },
+            null,
+            {
+              "kind": "text",
+              "text": "Omkostning"
+            },
+            {
+              "kind": "formula",
+              "formula": "D17",
+              "amount": "3750000"
+            },
+            {
+              "kind": "formula",
+              "formula": "E17",
+              "amount": "4300000"
+            },
+            {
+              "kind": "formula",
+              "formula": "E7-D7",
+              "amount": "550000"
+            }
+          ],
+          "look": "plain"
+        },
+        {
+          "cells": [
+            {
+              "kind": "text",
+              "text": "margin"
+            },
+            null,
+            {
+              "kind": "text",
+              "text": "Dækningsbidrag (DB)"
+            },
+            {
+              "kind": "formula",
+              "formula": "D6-D7",
+              "amount": "1250000"
+            },
+            {
+              "kind": "formula",
+              "formula": "E6-E7",
+              "amount": "1200000"
+            },
+            {
+              "kind": "formula",
+              "formula": "E8-D8",
+              "amount": "-50000"
+            }
+          ],
+          "look": "plain"
+        },
+        {
+          "cells": [
+            {
+              "kind": "text",
+              "text": "ratio"
+            },
+            null,
+            {
+              "kind": "text",
+              "text": "Dækningsgrad (DG) %"
+            },
+            {
+              "kind": "formula",
+              "formula": "IF(D6>0,D8/D6*100,\"\")",
+              "amount": "25"
+            },
+            {
+              "kind": "formula",
+              "formula": "IF(E6>0,E8/E6*100,\"\")",
+              "amount": "21.818181818182"
+            },
+            {
+              "kind": "formula",
+              "formula": "IF(D9=\"\",\"\",IF(E9=\"\",\"\",E9-D9))",
+              "amount": "-3.181818181818"
+            }
+          ],
+          "look": "strong"
+        },
+        {
+          "cells": [],
+          "look": "plain"
+        },
+        {
+          "cells": [
+            {
+              "kind": "text",
+              "text": "head"
+            },
+            {
+              "kind": "text",
+              "text": "Nr."
+            },
+            {
+              "kind": "text",
+              "text": "Budgetlinje"
+            },
+            {
+              "kind": "text",
+              "text": "Oprindeligt budget"
+            },
+            {
+              "kind": "text",
+              "text": "Revision 1"
+            },
+            {
+              "kind": "text",
+              "text": "Ændring"
+            }
+          ],
+          "look": "header"
+        },
+        {
+          "cells": [
+            {
+              "kind": "text",
+              "text": "line"
+            },
+            {
+              "kind": "text",
+              "text": "1",
+              "input": true
+            },
+            {
+              "kind": "text",
+              "text": "Montage",
+              "input": true
+            },
+            {
+              "kind": "amount",
+              "amount": "1250000"
+            },
+            {
+              "kind": "amount",
+              "amount": "1450000",
+              "input": true
+            },
+            {
+              "kind": "formula",
+              "formula": "E12-D12",
+              "amount": "200000"
+            }
+          ],
+          "look": "plain"
+        },
+        {
+          "cells": [
+            {
+              "kind": "text",
+              "text": "line"
+            },
+            {
+              "kind": "text",
+              "text": "2",
+              "input": true
+            },
+            {
+              "kind": "text",
+              "text": "Stål, galvaniseret",
+              "input": true
+            },
+            {
+              "kind": "amount",
+              "amount": "1800000.5"
+            },
+            {
+              "kind": "amount",
+              "amount": "2000000.50",
+              "input": true
+            },
+            {
+              "kind": "formula",
+              "formula": "E13-D13",
+              "amount": "200000"
+            }
+          ],
+          "look": "plain"
+        },
+        {
+          "cells": [
+            {
+              "kind": "text",
+              "text": "line"
+            },
+            {
+              "kind": "text",
+              "text": "4",
+              "input": true
+            },
+            {
+              "kind": "text",
+              "text": "Stillads",
+              "input": true
+            },
+            null,
+            {
+              "kind": "amount",
+              "amount": "849999.50",
+              "input": true
+            },
+            {
+              "kind": "formula",
+              "formula": "E14-D14",
+              "amount": "849999.5"
+            }
+          ],
+          "look": "plain"
+        },
+        {
+          "cells": [
+            {
+              "kind": "text",
+              "text": "removed"
+            },
+            {
+              "kind": "text",
+              "text": "12"
+            },
+            {
+              "kind": "text",
+              "text": "Glas (fjernet)"
+            },
+            {
+              "kind": "amount",
+              "amount": "699999.5"
+            },
+            null,
+            {
+              "kind": "formula",
+              "formula": "0-D15",
+              "amount": "-699999.5"
+            }
+          ],
+          "look": "plain"
+        },
+        {
+          "cells": [
+            {
+              "kind": "text",
+              "text": "end"
+            }
+          ],
+          "look": "plain"
+        },
+        {
+          "cells": [
+            {
+              "kind": "text",
+              "text": "total"
+            },
+            null,
+            {
+              "kind": "text",
+              "text": "I alt"
+            },
+            {
+              "kind": "formula",
+              "formula": "SUM(D12:D16)",
+              "amount": "3750000"
+            },
+            {
+              "kind": "formula",
+              "formula": "SUM(E12:E16)",
+              "amount": "4300000"
+            },
+            {
+              "kind": "formula",
+              "formula": "E17-D17",
+              "amount": "550000"
+            }
+          ],
+          "look": "strong"
+        },
+        {
+          "cells": [],
+          "look": "plain"
+        },
+        {
+          "cells": [
+            {
+              "kind": "text",
+              "text": "reason"
+            },
+            {
+              "kind": "text",
+              "text": "Hvorfor den revideres"
+            }
+          ],
+          "look": "section"
+        },
+        {
+          "cells": [
+            {
+              "kind": "text",
+              "text": "reason-text"
+            },
+            {
+              "kind": "text",
+              "text": "Tillæg 1: ekstra altan"
+            }
+          ],
+          "look": "plain"
+        }
+      ],
+      "freezeRows": 11,
+      "freezeColumns": 0,
+      "hiddenColumns": [0]
+    }
+  ]
+}

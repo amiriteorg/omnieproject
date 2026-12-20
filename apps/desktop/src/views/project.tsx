@@ -26,6 +26,7 @@ import { Pairing } from "./pairing.tsx";
 import { PaymentPlanPanel } from "./payment-plan.tsx";
 import type { Phasing } from "./phase.tsx";
 import { PhasePanel } from "./phase-panel.tsx";
+import { ProjectBudgetPanel, type ToBudgets } from "./project-budget.tsx";
 import { OpenSheets } from "./sheet-viewer.tsx";
 import { FIX_HEADING, FixPanel } from "./to-fix.tsx";
 import { ToSign } from "./to-sign.tsx";
@@ -107,6 +108,7 @@ export function ProjectView({
   phasing,
   committing,
   closing,
+  budgets = null,
 }: {
   t: DesktopUi;
   lang: Lang;
@@ -127,6 +129,13 @@ export function ProjectView({
   committing: Committing;
   /** The monthly closes: this project against the last one (views/close-compare.tsx). */
   closing: Closing;
+  /** The organization's records, for the project's budget (views/project-budget.tsx), and the way to Budgetter. */
+  budgets?: {
+    readonly orgId: string | null;
+    readonly waiting: boolean;
+    readonly role: string | null;
+    readonly toBudgets: ToBudgets;
+  } | null;
 }) {
   const fixes = fixesOf(t, lang, row);
   const db = contribution(row.plan);
@@ -332,6 +341,11 @@ export function ProjectView({
               }
             />
           </div>
+
+          {/* The budget kept in Omnie (module 3), beside the figures above: where there is a store of records. */}
+          {budgets ? (
+            <ProjectBudgetPanel t={t} lang={lang} project={row.number} revenue={row.revenue} costBudget={row.costBudget} {...budgets} />
+          ) : null}
 
           <ToSign t={t} lang={lang} plan={row.plan} />
 

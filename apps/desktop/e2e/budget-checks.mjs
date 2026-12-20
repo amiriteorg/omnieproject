@@ -2,13 +2,16 @@
 // the portal's rules (lib/demo/records.ts). The sold calculation made into its project's budget in a press, changed,
 // undone, saved and approved; revised with a reason, set beside the budget it revises, approved; what is to be looked at
 // said in place with its fix; unsaved changes kept across places; a calculation approved in Kalkulationer found in
-// Budgetter; English; a narrow window; and axe-core's WCAG 2.2 A and AA rules on the list and the editor, light and dark.
-// Invented data only. Not part of run.mjs (the desktop's dev server has no records):
+// Budgetter; the project's page with its budget, made from there in a press and opened in Budgetter; the budget as an
+// Excel workbook with live formulas, an original and a revision; English; a narrow window; and axe-core's WCAG 2.2 A and
+// AA rules on the list and the editor, light and dark. Invented data only. Not part of run.mjs (the desktop's dev server
+// has no records):
 //
 //   bunx vite --mode demo --port 4797 --strictPort     (in apps/desktop)
 //   node apps/desktop/e2e/budget-checks.mjs http://127.0.0.1:4797/
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
+import { inflateRawSync } from "node:zlib";
 import { launch } from "./browser.mjs";
 
 const axe = readFileSync(createRequire(import.meta.url).resolve("axe-core/axe.min.js"), "utf8");
@@ -229,6 +232,143 @@ const toList = async (pg) => {
   await pg.close();
 }
 
+// A workbook's parts, with no library: only the zip the writer makes is read (as calculation-checks.mjs reads it).
+function unzip(file) {
+  const parts = new Map();
+  const end = file.lastIndexOf(Buffer.from([0x50, 0x4b, 0x05, 0x06]));
+  let at = file.readUInt32LE(end + 16);
+  for (let n = file.readUInt16LE(end + 10); n > 0; n--) {
+    const method = file.readUInt16LE(at + 10);
+    const size = file.readUInt32LE(at + 20);
+    const nameLength = file.readUInt16LE(at + 28);
+    const name = file.subarray(at + 46, at + 46 + nameLength).toString("utf8");
+    const local = file.readUInt32LE(at + 42);
+    const start = local + 30 + file.readUInt16LE(local + 26) + file.readUInt16LE(local + 28);
+    const data = file.subarray(start, start + size);
+    parts.set(name, method === 8 ? inflateRawSync(data) : Buffer.from(data));
+    at += 46 + nameLength + file.readUInt16LE(at + 30) + file.readUInt16LE(at + 32);
+  }
+  return parts;
+}
+
+{
+  // The project's page (module 3c): the sold calculation waiting, made into the budget in a press; the budget in force
+  // with its figures, and where the project's own figures don't agree with it; Åbn i Budgetter; a revision in progress.
+  // And Eksportér til Excel, of an original and of a revision: named by the project's number and its step, never its name.
+  const pg = await page();
+  await pg.evaluate(() => {
+    window.__saved = [];
+    window.showSaveFilePicker = async (options) => ({
+      name: options.suggestedName,
+      createWritable: async () => ({
+        write: async (blob) => {
+          window.__saved.push({ name: options.suggestedName, bytes: [...new Uint8Array(await blob.arrayBuffer())] });
+        },
+        close: async () => {},
+      }),
+    });
+  });
+  const toProject = async () => {
+    await toPlace(pg, /^Projekter/);
+    await pg.getByRole("heading", { name: "Projekter", level: 1 }).waitFor();
+    await pg.getByText("Lyngby Hovedgade 22").first().click();
+    await pg.locator(".project-budget-none, .project-budget-current").first().waitFor({ timeout: 15_000 });
+  };
+  const panel = () =>
+    pg
+      .locator(".project-budget")
+      .innerText()
+      .then((s) => s.replace(/\s+/g, " "));
+  /** The workbook saved by the nth press: its name, its sheet's XML and the workbook's. */
+  const exported = async (count) => {
+    await pg.getByRole("button", { name: "Eksportér til Excel" }).click();
+    await pg.waitForFunction((n) => window.__saved.length === n, count, { timeout: 15_000 });
+    const saved = (await pg.evaluate(() => window.__saved)).at(-1);
+    const parts = unzip(Buffer.from(saved.bytes));
+    return {
+      name: saved.name,
+      sheet: parts.get("xl/worksheets/sheet1.xml")?.toString("utf8") ?? "",
+      book: parts.get("xl/workbook.xml")?.toString("utf8") ?? "",
+    };
+  };
+
+  await toProject();
+  const none = await panel();
+  check(
+    "the project's page: no budget yet, and the sold calculation waiting to become it",
+    none.includes("Projektet har intet budget i Omnie endnu.") &&
+      none.includes("Kalkulationen “Lyngby Hovedgade 22, solgt” er solgt og venter på at blive projektets budget."),
+    none,
+  );
+  await pg.locator(".project-budget").getByRole("button", { name: "Lav budget" }).click();
+  await pg.getByRole("heading", { name: "048 Lyngby Hovedgade 22: Oprindeligt budget", level: 1 }).waitFor();
+  check("Lav budget there makes it in Budgetter, not saved yet", (await pg.locator(".budget-state").innerText()) === "Ikke gemt");
+
+  // Exported before it is saved: the budget as the page shows it.
+  const original = await exported(1);
+  check(
+    "Eksportér til Excel: named by the project's number and step; cost, DB and DG live formulas with Omnie's figures",
+    /^Budget-048-Oprindeligt-budget-\d{4}-\d{2}-\d{2}\.xlsx$/.test(original.name) &&
+      /<c r="D7"[^>]*><f>D\d+<\/f><v>2090209\.8<\/v><\/c>/.test(original.sheet) &&
+      /<c r="D8"[^>]*><f>D6-D7<\/f><v>456990\.2<\/v><\/c>/.test(original.sheet) &&
+      /<c r="D9"[^>]*><f>IF\(D6(&gt;|>)0,D8\/D6\*100,(&quot;|")(&quot;|")\)<\/f><v>17\.94/.test(original.sheet) &&
+      /<f>SUM\(D12:D\d+\)<\/f><v>2090209\.8<\/v>/.test(original.sheet) &&
+      original.sheet.includes('hidden="1"') &&
+      original.book.includes('name="Budget"'),
+    original.name,
+  );
+  check("…and nothing of the project's name or address in the file's name", !/Lyngby|Hovedgade/.test(original.name), original.name);
+
+  await save(pg);
+  await approve(pg, "Overdraget til produktion");
+  await toProject();
+  const current = await panel();
+  check(
+    "approved, on the project's page: in force, its figures, and where the Budgetark doesn't agree, said",
+    current.includes("Oprindeligt budget gælder, godkendt") &&
+      current.includes("2.547.200,00 kr.") &&
+      current.includes("17,9 %") &&
+      current.includes("Projektets tal siger ikke det samme som Oprindeligt budget:") &&
+      current.includes("Solgt 2.540.000,00 kr. (Budgetark), budgettet 2.547.200,00 kr.") &&
+      current.includes("Omnie ændrer ikke Budgetarket."),
+    current,
+  );
+  await pg.locator(".project-budget").getByRole("button", { name: "Åbn i Budgetter" }).click();
+  await pg.getByRole("heading", { name: "048 Lyngby Hovedgade 22: Oprindeligt budget", level: 1 }).waitFor();
+  check("Åbn i Budgetter opens the budget in force", (await pg.locator(".budget-state").innerText()) === "Gældende");
+
+  // A revision exported beside the budget it revises: before, now, and the change.
+  await pg.getByRole("button", { name: "Revidér" }).click();
+  await pg.getByRole("heading", { name: "048 Lyngby Hovedgade 22: Revision 1", level: 1 }).waitFor();
+  await pg.getByRole("button", { name: "Skriv hvorfor" }).click();
+  await pg.keyboard.type("Tillæg 1: ekstra altan");
+  await pg.getByLabel("Omsætning", { exact: true }).fill("2647200");
+  await cost(pg, "1").fill("369400");
+  const revision = await exported(2);
+  check(
+    "a revision's workbook: the budget it revises, the revision and the change, each line's too",
+    /^Budget-048-Revision-1-\d{4}-\d{2}-\d{2}\.xlsx$/.test(revision.name) &&
+      /<c r="F6"[^>]*><f>E6-D6<\/f><v>100000<\/v><\/c>/.test(revision.sheet) &&
+      /<f>E(\d+)-D\1<\/f><v>60000<\/v>/.test(revision.sheet) &&
+      /<c r="F9"[^>]*><f>IF\(D9=/.test(revision.sheet),
+    revision.name,
+  );
+
+  // Saved, not approved: in progress on the project's page, opened from there.
+  await save(pg);
+  await toProject();
+  const progress = await panel();
+  check(
+    "a revision saved is in progress on the project's page; the original still in force",
+    progress.includes("Oprindeligt budget gælder") && progress.includes("I gang Revision 1, kladde"),
+    progress,
+  );
+  await pg.locator(".project-budget-drafts").getByRole("button", { name: "Åbn Revision 1" }).click();
+  await pg.getByRole("heading", { name: "048 Lyngby Hovedgade 22: Revision 1", level: 1 }).waitFor();
+  check("…and Åbn opens it in Budgetter", (await pg.locator(".budget-state").innerText()) === "Kladde");
+  await pg.close();
+}
+
 {
   // English, a narrow window: the tables scroll inside their panels, the page doesn't.
   const pg = await page(700);
@@ -255,9 +395,9 @@ for (const theme of ["light", "dark"]) {
   if (theme === "dark") await pg.getByRole("button", { name: "Mørk" }).click();
   await toBudgets(pg);
   await pg.addScriptTag({ content: axe });
-  const audit = () =>
-    pg.evaluate(async () => {
-      const r = await window.axe.run(document, {
+  const audit = (within = null) =>
+    pg.evaluate(async (selector) => {
+      const r = await window.axe.run(selector ? document.querySelector(selector) : document, {
         runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"] },
       });
       return r.violations.map(
@@ -267,13 +407,23 @@ for (const theme of ["light", "dark"]) {
             .slice(0, 3)
             .join("; ")}`,
       );
-    });
+    }, within);
   const list = await audit();
   check(`axe, the list (${theme})`, list.length === 0, list.join(", "));
   await pg.getByRole("button", { name: "Lav budget" }).click();
   await pg.locator(".budget-editor").waitFor();
   const editor = await audit();
   check(`axe, the editor (${theme})`, editor.length === 0, editor.join(", "));
+  // The project's page with its budget in force and what doesn't agree with it: the panel, as the page has it.
+  await save(pg);
+  await approve(pg, "Overdraget til produktion");
+  await toPlace(pg, /^Projekter/);
+  await pg.getByRole("heading", { name: "Projekter", level: 1 }).waitFor();
+  await pg.getByText("Lyngby Hovedgade 22").first().click();
+  await pg.locator(".project-budget-differs").waitFor({ timeout: 15_000 });
+  await pg.addScriptTag({ content: axe });
+  const project = await audit(".project-budget");
+  check(`axe, the project's budget (${theme})`, project.length === 0, project.join(", "));
   await pg.close();
 }
 

@@ -1,9 +1,10 @@
 import { BUDGET_LIMITS, type BudgetComparison, budgetFigures, compareBudgets, type Dec, rebaseRevision, revisionOf } from "@omnie/finance";
-import { type DesktopUi, fill, formatAmount, formatDateTime, formatPercent, type Lang } from "@omnie/localization";
+import { type DesktopUi, fill, formatDateTime, formatPercent, type Lang } from "@omnie/localization";
 import { type FormEvent, type ReactNode, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { FIELD, FIELD_LABEL, LINK, PageHead, SELECT } from "../components/page.tsx";
 import { KpiStrip, Panel, PanelHead, QuietButton, Reading } from "../components/panel.tsx";
 import { Button } from "../components/ui/button.tsx";
+import { errorText } from "../components.tsx";
 import { Icon } from "../icons.tsx";
 import {
   addLine,
@@ -15,15 +16,19 @@ import {
   budgetOf,
   type Chain,
   type KeptBudget,
+  ratioPoints,
   removeLine,
   type Step,
   sameBudget,
   setLine,
   setReason,
   setRevenue,
+  stageName,
   tidyBudget,
 } from "../lib/budget.ts";
+import { budgetBook } from "../lib/budget-file.ts";
 import { budgetNumber, newId, plain } from "../lib/calculation.ts";
+import { api, errorCode } from "../lib/ipc.ts";
 import { MAC } from "../lib/platform.ts";
 import { mayApprove, mayWrite, type Names, type RecordHead, type Records, type RecordsFailure, type VersionInfo } from "../lib/records.ts";
 import { cn } from "../lib/utils.ts";
@@ -64,10 +69,6 @@ function keepDraft(key: string, draft: UnsavedBudget | null): void {
   guard();
 }
 
-/** A step of a project's chain in words: the original, or its nth revision. */
-export const stageName = (t: DesktopUi, step: number): string =>
-  step === 0 ? t.budgets.stage.original : fill(t.budgets.stage.revision, { n: step });
-
 /** A project as the page names it: its number and name, or its number where the list doesn't have it. */
 export const projectLabel = (projects: readonly { readonly number: string; readonly name: string }[], number: string): string => {
   const p = projects.find((x) => x.number === number);
@@ -84,12 +85,6 @@ export function stepOf(working: BudgetWorking, id: string | null, approved: bool
   return basis ? basis.step + 1 : Math.max(1, chain?.approved.length ?? 1);
 }
 
-/** A change in DG, in points with its sign: "+1,2", "−3,2". */
-const points = (lang: Lang, d: Dec): string => {
-  const r = d.toDecimalPlaces(1);
-  const text = formatAmount(lang, r.abs().toFixed(1), 1);
-  return r.isZero() ? text : `${r.isNegative() ? "−" : "+"}${text}`;
-};
 const percent = (lang: Lang, d: Dec): string => formatPercent(lang, d.toDecimalPlaces(4).toFixed(), 1);
 /** A change in an amount, with its sign. */
 const signed = (lang: Lang, d: Dec): string => (d.isPositive() && !d.isZero() ? `+${amount(lang, d)}` : amount(lang, d));
@@ -146,6 +141,7 @@ export function BudgetEditor({
   const [viewing, setViewing] = useState<number | null>(null);
   const [versions, setVersions] = useState<readonly VersionInfo[] | null>(null);
   const [historyOpen, setHistoryOpen] = useState(false);
+  const [exporting, setExporting] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const projectId = useId();
 
@@ -372,17 +368,45 @@ export function BudgetEditor({
   const flaws = !approved && viewing === null ? budgetFlaws(working, basisKept?.budget ?? null, chain) : [];
   const basisCalculation = budget.basis.kind === "calculation" ? calculations.find((x) => x.id === budget.basis.id) : undefined;
   const basisStep = basisKept ? chain?.approved.find((s) => s.head.id === basisKept.head.id) : undefined;
+  const basisStage = stageName(t, basisStep?.step ?? Math.max(0, stepNow - 1));
   const madeFrom =
     budget.basis.kind === "calculation"
       ? fill(e.fromCalculation, { title: basisCalculation?.title ?? "…", version: budget.basis.version })
       : fill(e.fromBudget, {
-          stage: stageName(t, basisStep?.step ?? Math.max(0, stepNow - 1)),
+          stage: basisStage,
           when: basisKept ? formatDateTime(lang, basisKept.head.approvedAt ?? basisKept.head.updatedAt) : "–",
         });
   // The project is chosen only for a new original whose calculation was sold before the project had a number.
   const projectFree = editable && head === null && opened.kind === "new" && opened.working.project === null;
   const projectOptions = [...projects];
   if (project !== null && !projects.some((p) => p.number === project)) projectOptions.push({ number: project, name: "" });
+  /** The budget as the page shows it, saved or not, as a workbook with live formulas: named by the project's number and
+   * the step, never by the project's name. */
+  const exportFile = async () => {
+    if (exporting) return;
+    setExporting(true);
+    try {
+      const { exportName } = await import("../lib/export.ts");
+      const now = new Date();
+      const name = exportName([b.file.name, ...(project === null ? [] : [project]), stage], now, "xlsx");
+      const book = budgetBook(t, {
+        title: heading,
+        madeFrom,
+        stage,
+        beforeStage: basisKept ? basisStage : null,
+        budget,
+        before: basisKept?.budget ?? null,
+        when: formatDateTime(lang, now.toISOString()),
+      });
+      const done = await api.saveWorkbook(name, book);
+      if (typeof done === "string") setMessage({ text: fill(t.export.saved, { name: done }) });
+      else if (done) setMessage({ text: fill(t.export.downloaded, { name: done.downloaded }) });
+    } catch (error) {
+      setMessage({ text: errorText(t, errorCode(error)), alert: true });
+    } finally {
+      setExporting(false);
+    }
+  };
 
   return (
     <div ref={root} className="budget-editor grid gap-4 pb-24">
@@ -420,6 +444,10 @@ export function BudgetEditor({
                 {c.history}
               </QuietButton>
             ) : null}
+            <QuietButton onClick={() => void exportFile()} aria-disabled={exporting}>
+              <Icon name="export" />
+              {c.file.export}
+            </QuietButton>
             {isCurrent && head && mayWrite(role, "budget") && viewing === null ? (
               begun ? (
                 <Button type="button" size="sm" onClick={() => open(typeof begun === "string" ? { kind: "stored", id: begun } : begun)}>
@@ -579,7 +607,7 @@ export function BudgetEditor({
           value={figures.ratio.known ? percent(lang, figures.ratio.value) : null}
           note={
             comparison?.ratio.change && basisKept
-              ? fill(e.ratioChange, { change: points(lang, comparison.ratio.change), stage: stageName(t, basisStep?.step ?? 0) })
+              ? fill(e.ratioChange, { change: ratioPoints(lang, comparison.ratio.change), stage: stageName(t, basisStep?.step ?? 0) })
               : figures.ratio.known
                 ? null
                 : e.noRatio
@@ -1072,7 +1100,7 @@ function ChainPanel({
                   <td className={cn(CELL, "pt-2.5 text-right tabular-nums")}>{amount(lang, f.cost.plus(f.margin))}</td>
                   <td className={cn(CELL, "pt-2.5 text-right tabular-nums")}>{amount(lang, f.cost)}</td>
                   <td className={cn(CELL, "pt-2.5 text-right tabular-nums")}>{f.ratio.known ? percent(lang, f.ratio.value) : "–"}</td>
-                  <td className={cn(CELL, "pt-2.5 text-right tabular-nums")}>{moved ? points(lang, moved) : "–"}</td>
+                  <td className={cn(CELL, "pt-2.5 text-right tabular-nums")}>{moved ? ratioPoints(lang, moved) : "–"}</td>
                   <td className={cn(CELL, "pt-2.5 text-right")}>
                     {here ? null : (
                       <button type="button" className={LINK} onClick={() => open(r.opened)}>

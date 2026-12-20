@@ -43,6 +43,7 @@
 @source "./views/offer-panel.tsx";
 @source "./views/budgets.tsx";
 @source "./views/budget-editor.tsx";
+@source "./views/project-budget.tsx";
 @source "./views/ending.tsx";
 @source "./views/economic.tsx";
 @source "./views/timeline.tsx";
