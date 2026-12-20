@@ -293,6 +293,29 @@ describe("the offer's words (module 2)", () => {
     expect(readCalculation({ ...body(), offer: "tilbud" }).ok).toBe(false);
   });
 
+  it("say what a unit of a type is where it isn't a piece: any trade's unit, one line, trimmed", () => {
+    const b = body();
+    b.groups[0].unit = " m² ";
+    b.groups[1].unit = "";
+    const read = readCalculation(b);
+    expect(read.ok).toBe(true);
+    if (!read.ok) return;
+    expect(read.calculation.groups[0]?.unit).toBe("m²");
+    // No unit is a piece: absent, so a body without one reads back as it was.
+    expect(read.calculation.groups[1]).not.toHaveProperty("unit");
+    expect(read.calculation.groups[0]?.count).toBe(b.groups[0].count);
+    for (const [unit, problem] of [
+      ["x".repeat(21), "too-long"],
+      ["m\nm", "not-text"],
+      [2, "not-text"],
+    ] as const) {
+      const c = body();
+      c.groups[0].unit = unit;
+      const refused = readCalculation(c);
+      expect(refused.ok ? [] : refused.problems, String(unit)).toEqual([{ path: "groups.0.unit", problem }]);
+    }
+  });
+
   it("put VAT on the price to the øre, half up", () => {
     const t = offerTotals(new Exact("730900"), "25");
     expect([t.price, t.vat, t.total].map((d) => d.toFixed())).toEqual(["730900", "182725", "913625"]);

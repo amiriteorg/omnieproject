@@ -66,6 +66,8 @@ export interface CalculationGroup {
   readonly name: string;
   /** How many units of it: a whole number. Shared costs are a group counted once. */
   readonly count: string;
+  /** What one unit is ("m²", "lbm", "sæt"), as the offer says it after the count. Absent: a piece ("stk."). */
+  readonly unit?: string;
   readonly lines: readonly CalculationLine[];
   /** What the offer says under its name (module 2): what the customer gets. Absent where there is nothing to say. */
   readonly description?: string;
@@ -270,7 +272,7 @@ export function readCalculation(body: unknown): ReadCalculation {
       r.fail(path.slice(0, -1), "unknown");
       continue;
     }
-    r.only(raw, ["id", "name", "count", "lines", "description"], path);
+    r.only(raw, ["id", "name", "count", "unit", "lines", "description"], path);
     const lines: CalculationLine[] = [];
     for (const [l, rawLine] of r.list(raw, "lines", path, CALCULATION_LIMITS.linesPerGroup).entries()) {
       const at = `${path}lines.${l}.`;
@@ -301,10 +303,12 @@ export function readCalculation(body: unknown): ReadCalculation {
       }
     }
     const description = r.text(raw, "description", path, CALCULATION_LIMITS.description, true, true);
+    const unit = r.text(raw, "unit", path, CALCULATION_LIMITS.unit, true);
     groups.push({
       id: r.id(raw, "id", path, ids),
       name: r.text(raw, "name", path, CALCULATION_LIMITS.text),
       count: r.decimal(raw, "count", path, COUNT),
+      ...(unit === "" ? {} : { unit }),
       lines,
       ...(description === "" ? {} : { description }),
     });

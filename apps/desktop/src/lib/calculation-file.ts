@@ -30,6 +30,10 @@ import type { ViewCell } from "./ipc.ts";
 /** What A1 holds: an Omnie calculation, in this layout. Bumped, with a reader for the old one, if the layout changes. */
 export const FILE_MARK = "omnie-calculation:1";
 
+/** The word a type's unit cell holds where the type has no unit of its own, in each language (`file.countUnit`): read
+ * back as no unit, so a file goes to Excel and back unchanged in either. */
+export const PIECE_WORDS: readonly string[] = ["stk.", "units"];
+
 // The columns, from 0 (A, hidden: the keys).
 const KEY = 0;
 const TEXT = 1;
@@ -173,7 +177,7 @@ export function calculationBook(c: Strings, title: string, calculation: Calculat
       cells(`group:${g.id}`, {
         [TEXT]: input(g.name),
         [QUANTITY]: { kind: "count", count, input: true },
-        [UNIT]: text(f.countUnit),
+        [UNIT]: input(g.unit ?? f.countUnit),
         [COST_ONE]: formula(`SUM(${at(COST_ONE, head + 1)}:${at(COST_ONE, end)})`, gs?.unitCost),
         [COST_TOTAL]: formula(`${at(COST_ONE, head)}*${at(QUANTITY, head)}`, gs?.cost),
         [PRICE_ONE]: formula(unitPrice(p, head), gs?.unitPrice),
@@ -326,7 +330,7 @@ export function calculationFromSheet(rows: readonly (readonly ViewCell[])[], tot
   let rule: string | null = null;
   let value: { row: readonly ViewCell[]; r: number } | null = null;
   let round: { row: readonly ViewCell[]; r: number } | null = null;
-  type Group = { id: string; name: string; count: string; lines: CalculationLine[] };
+  type Group = { id: string; name: string; count: string; unit?: string; lines: CalculationLine[] };
   const groups: Group[] = [];
   const budgetLines: BudgetLine[] = [];
   let place: "top" | "group" | "between" | "budget" = "top";
@@ -394,7 +398,16 @@ export function calculationFromSheet(rows: readonly (readonly ViewCell[])[], tot
         const g = groups.length;
         where.set(`groups.${g}.name`, at(TEXT, r));
         where.set(`groups.${g}.count`, at(QUANTITY, r));
-        groups.push({ id: idOf(key), name: textOf(row[TEXT]), count: numberAt(row, r, QUANTITY, "count", "0"), lines: [] });
+        where.set(`groups.${g}.unit`, at(UNIT, r));
+        // Its unit, unless it is the word for a piece (in either language) or nothing.
+        const unit = textOf(row[UNIT]).trim();
+        groups.push({
+          id: idOf(key),
+          name: textOf(row[TEXT]),
+          count: numberAt(row, r, QUANTITY, "count", "0"),
+          ...(unit === "" || PIECE_WORDS.includes(unit.toLowerCase()) ? {} : { unit }),
+          lines: [],
+        });
         place = "group";
         return;
       }

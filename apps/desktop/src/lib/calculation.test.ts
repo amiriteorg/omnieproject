@@ -211,4 +211,16 @@ describe("the offer's words, as they are saved (module 2)", () => {
     expect(tidy({ ...c, groups: c.groups.map((x) => ({ ...x, description: "  " })) }).groups[0]).not.toHaveProperty("description");
     expect(sameCalculation(a, { ...a, offer: { ...offer, validDays: 14 } })).toBe(false);
   });
+
+  it("keep a type's unit trimmed, and a unit of nothing is a piece, as none", () => {
+    const { c, g } = oneType();
+    const roof = updateGroup(c, g.id, { unit: " m² " });
+    expect(tidy(roof).groups[0]?.unit).toBe("m²");
+    expect(Object.keys(tidy(roof).groups[0] ?? {})).toEqual(["id", "name", "count", "unit", "lines"]);
+    expect(tidy(updateGroup(c, g.id, { unit: "  " })).groups[0]).not.toHaveProperty("unit");
+    expect(sameCalculation(c, updateGroup(c, g.id, { unit: "" }))).toBe(true);
+    expect(sameCalculation(c, roof)).toBe(false);
+    // The same unit again is no step for Undo.
+    expect(updateGroup(roof, g.id, { unit: " m² " })).toBe(roof);
+  });
 });

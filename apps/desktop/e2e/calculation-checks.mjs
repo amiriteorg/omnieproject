@@ -3,8 +3,8 @@
 // its versions shown, approved with a reason and then read only; a new one and a copy; typing it fast (Enter down the
 // lines and on into a new one, a line typed before brought back whole, a sum worked out in a field); a type removed and
 // brought back by Undo; changes discarded; unsaved changes kept across the list and other places; English; a narrow
-// window; to Excel and back (module 1c); and axe-core's WCAG 2.2 A and AA rules on the list and the editor, light and
-// dark. Invented data only. Not part
+// window; to Excel and back (module 1c); the offer as a PDF (module 2); and axe-core's WCAG 2.2 A and AA rules on the list
+// and the editor, light and dark. Invented data only. Not part
 // of run.mjs (the desktop's dev server has no records):
 //
 //   bunx vite --mode demo --port 4797 --strictPort     (in apps/desktop)
@@ -458,6 +458,154 @@ const pick = (pg, name, buffer) => pg.locator('input[type="file"]').setInputFile
       (await kpis(pg)) === after &&
       (await pg.locator(".calc-state").innerText()) === "Ikke gemt",
     await message(pg),
+  );
+  await pg.close();
+}
+
+// Tilbud (module 2): the offer's panel on a saved calculation. What to look at first (nobody to send it to) with the way to
+// it; the PDF, numbered by the record's version, with its prices and never its cost; a type's unit and its text for the
+// offer; a draft without saving, then saved and made in one press; a typed number outside its range said; two types of
+// one name told apart in one step, which Undo takes back; the recipient kept in the page's memory across the list; and
+// a new calculation starting from the newest one's words. Written by the WebAssembly, as in the web build.
+{
+  const pg = await page();
+  await pg.evaluate(() => {
+    window.__saved = [];
+    window.showSaveFilePicker = async (options) => ({
+      name: options.suggestedName,
+      createWritable: async () => ({
+        write: async (blob) => {
+          window.__saved.push({ name: options.suggestedName, bytes: [...new Uint8Array(await blob.arrayBuffer())] });
+        },
+        close: async () => {},
+      }),
+    });
+  });
+  const lastPdf = async () => {
+    const saved = await pg.evaluate(() => window.__saved.at(-1));
+    return { name: saved?.name ?? "", text: Buffer.from(saved?.bytes ?? []).toString("latin1") };
+  };
+  const offer = pg.locator(".calc-offer");
+  const flaws = () => offer.locator("[data-flaw]").evaluateAll((els) => els.map((e) => e.getAttribute("data-flaw")));
+  const status = () => offer.getByRole("status").innerText();
+  await toCalculations(pg);
+  await openDraft(pg);
+
+  check(
+    "the panel: the offer's words start as the defaults, and the one thing to look at is who it is to",
+    (await field(pg, "Gyldigt i dage").inputValue()) === "30" &&
+      (await field(pg, "Moms %").inputValue()) === "25" &&
+      JSON.stringify(await flaws()) === '["no-recipient"]',
+    JSON.stringify(await flaws()),
+  );
+  await offer.getByRole("button", { name: "Skriv modtager" }).click();
+  const focused = await pg.evaluate(() => document.activeElement?.classList.contains("calc-offer-to") === true);
+  await pg.keyboard.type("Andelsboligforeningen Eksempelgården\nEksempelvej 7\n8000 Aarhus C");
+  check(
+    "Skriv modtager goes to the field; with a recipient there is nothing to look at",
+    focused && (await flaws()).length === 0 && (await offer.getByText("Intet at se på").count()) === 1,
+  );
+
+  const cost = (await kpis(pg)).match(/Kostpris ([\d.,]+)/)?.[1] ?? "?";
+  await offer.getByRole("button", { name: "Tilbud som PDF" }).click();
+  await offer.getByText(/^Gemt som tilbud-.+\.pdf\.$/).waitFor({ timeout: 15_000 });
+  const numbered = await lastPdf();
+  check(
+    "Tilbud som PDF: numbered by the record's version, its prices and recipient, never its cost, no draft mark",
+    /^tilbud-[0-9A-F]{8}-1-\d{4}-\d{2}-\d{2}\.pdf$/.test(numbered.name) &&
+      numbered.text.startsWith("%PDF-1.") &&
+      numbered.text.includes("(Tilbud nr.) Tj") &&
+      numbered.text.includes("(Eksempelvej 7) Tj") &&
+      numbered.text.includes("(I alt inkl. moms) Tj") &&
+      numbered.text.includes("(F\\346lles) Tj") &&
+      !numbered.text.includes(cost) &&
+      !numbered.text.includes("UDKAST"),
+    `${numbered.name}, cost ${cost}`,
+  );
+
+  // Any trade: Type A by the square metre, with a text for the offer; the payment written once.
+  await field(pg, "Enhed, Type A").fill("m²");
+  await field(pg, "Tekst til tilbuddet, Type A").fill("Galvaniseret stål, glasværn og bund i hårdtræ.");
+  await field(pg, "Betaling").fill("Netto 8 dage.");
+  await field(pg, "Moms %").fill("120");
+  const range = await offer.getByText("Skriv et tal fra 0 til 100.").count();
+  await field(pg, "Moms %").fill("25");
+  check(
+    "changed and not saved: the press saves first, a draft is offered beside it, never called ready, and 120 % VAT is said, not kept",
+    range === 1 &&
+      (await offer.getByRole("button", { name: "Gem og lav tilbud som PDF" }).count()) === 1 &&
+      (await flaws()).includes("draft") &&
+      (await offer.getByText("Intet at se på").count()) === 0,
+  );
+  await offer.getByRole("button", { name: "Lav et udkast uden at gemme" }).click();
+  await offer.getByText(/^Gemt som tilbud-\d{4}-\d{2}-\d{2}\.pdf\.$/).waitFor({ timeout: 15_000 });
+  const draft = await lastPdf();
+  check(
+    "a draft: no number, UDKAST across the page, the type counted in its own unit, and nothing saved",
+    draft.text.includes("(UDKAST) Tj") &&
+      draft.text.includes("(6 m\\262) Tj") &&
+      !draft.text.includes("(Tilbud nr.) Tj") &&
+      (await pg.locator(".save-bar").count()) === 1,
+    draft.name,
+  );
+  await offer.getByRole("button", { name: "Gem og lav tilbud som PDF" }).click();
+  await offer.getByText(/^Gemt som tilbud-[0-9A-F]{8}-2-.+\.pdf\.$/).waitFor({ timeout: 15_000 });
+  const second = await lastPdf();
+  check(
+    "Gem og lav tilbud som PDF: saved as version 2 and made from it, its text under the type's name",
+    (await message(pg)) === "Gemt som version 2." &&
+      (await pg.locator(".save-bar").count()) === 0 &&
+      second.text.includes("(Galvaniseret st\\345l") &&
+      second.text.includes("(Netto 8 dage.) Tj") &&
+      !second.text.includes("UDKAST"),
+    `${second.name}: ${await status()}`,
+  );
+
+  // Two types of one name: told apart in one step, which Undo takes back.
+  await pg.getByLabel("Typens navn", { exact: true }).nth(1).fill("Type A");
+  const same = await flaws();
+  await offer.getByRole("button", { name: "Kald den Type A (2)" }).click();
+  const renamed = await pg.getByLabel("Typens navn", { exact: true }).nth(1).inputValue();
+  await pg.getByRole("button", { name: "Fortryd" }).first().click();
+  check(
+    "two types called Type A: found, told apart as Type A (2) in one step, and Undo takes it back",
+    same.includes("same-name") &&
+      renamed === "Type A (2)" &&
+      (await pg.getByLabel("Typens navn", { exact: true }).nth(1).inputValue()) === "Type A",
+    `${JSON.stringify(same)} ${renamed}`,
+  );
+
+  // A type without a name: Gå til typen puts the person in its name.
+  await pg.getByLabel("Typens navn", { exact: true }).first().fill("");
+  const unnamed = await flaws();
+  await offer.getByRole("button", { name: "Gå til typen" }).click();
+  const inName = await pg.evaluate(() => document.activeElement === document.querySelector(".calc-group input"));
+  await pg.getByRole("button", { name: "Fortryd" }).first().click();
+  check(
+    "a type without a name: found, and Gå til typen puts the person in its name",
+    unnamed.includes("unnamed") && inName && (await pg.getByLabel("Typens navn", { exact: true }).first().inputValue()) === "Type A",
+    JSON.stringify(unnamed),
+  );
+
+  // The recipient is kept in the page's memory, by calculation: there again after the list.
+  await pg.getByRole("button", { name: "Alle kalkulationer" }).click();
+  await openDraft(pg);
+  check(
+    "the recipient is there again after the list, in the page's memory only",
+    (await pg.locator(".calc-offer-to").inputValue()) === "Andelsboligforeningen Eksempelgården\nEksempelvej 7\n8000 Aarhus C",
+  );
+  await pg
+    .getByRole("button", { name: "Kassér ændringer" })
+    .click()
+    .catch(() => {});
+  await pg.getByRole("button", { name: "Alle kalkulationer" }).click();
+  await pg.getByRole("button", { name: "Ny kalkulation" }).click();
+  await pg.getByRole("heading", { name: "Ny kalkulation", level: 1 }).waitFor();
+  check(
+    "a new calculation starts from the newest one's words: its payment, never its title, and no recipient",
+    (await field(pg, "Betaling").inputValue()) === "Netto 8 dage." &&
+      (await field(pg, "Overskrift").inputValue()) === "" &&
+      (await pg.locator(".calc-offer-to").inputValue()) === "",
   );
   await pg.close();
 }

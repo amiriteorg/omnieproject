@@ -1,3 +1,4 @@
+import type { OfferText } from "@omnie/finance";
 import { type DesktopUi, fill, formatDateTime, type Lang } from "@omnie/localization";
 import { useCallback, useEffect, useState } from "react";
 import { EMPTY, LINK, PAGE_BODY, PageHead } from "../components/page.tsx";
@@ -5,6 +6,7 @@ import { Panel, Reading } from "../components/panel.tsx";
 import { Button } from "../components/ui/button.tsx";
 import { Icon } from "../icons.tsx";
 import { calculationOf, newCalculation, newId } from "../lib/calculation.ts";
+import { carriedOffer } from "../lib/offer-document.ts";
 import { mayWrite, type Names, type RecordHead, type Records, type RecordsFailure, recordsHere } from "../lib/records.ts";
 import { cn } from "../lib/utils.ts";
 import { CalculationEditor, failureText, KIND, keptDrafts, type Opened, type Working } from "./calculation-editor.tsx";
@@ -32,6 +34,7 @@ export function CalculationsView({
   orgId,
   role,
   projects,
+  sender,
   waiting = false,
 }: {
   t: DesktopUi;
@@ -40,6 +43,8 @@ export function CalculationsView({
   orgId: string | null;
   role: string | null;
   projects: readonly { readonly number: string; readonly name: string }[];
+  /** The organization's name: who its offers are from. */
+  sender: string;
   /** Who is signed in isn't known yet: the records are asked for once it is. */
   waiting?: boolean;
 }) {
@@ -91,20 +96,20 @@ export function CalculationsView({
   };
   const dropping = useFileDrop(Boolean(records) && mayWrite(role) && !opened, (file) => void fromFile(file));
   const startNew = () => {
-    // A new one starts from the budget lines of the newest calculation, so a firm's lines are typed once.
+    // A new one starts from the budget lines and the offer's words of the newest calculation, so a firm's lines, terms
+    // and payment are written once; never its offer's title, which is that job's.
     const newest = list.state === "ready" ? list.records[0] : undefined;
-    const fresh = (budgetLines: Parameters<typeof newCalculation>[0]): Working => ({
-      calculation: newCalculation(budgetLines),
-      title: c.newTitle,
-      project: null,
-    });
+    const fresh = (budgetLines: Parameters<typeof newCalculation>[0], from?: OfferText): Working => {
+      const offer = carriedOffer(from);
+      return { calculation: { ...newCalculation(budgetLines), ...(offer ? { offer } : {}) }, title: c.newTitle, project: null };
+    };
     if (!records || !newest) {
       open({ kind: "new", key: newId(), working: fresh([]), copied: false });
       return;
     }
     void records.get(KIND, newest.id).then((got) => {
       const from = got.ok ? calculationOf(got.value.body) : null;
-      open({ kind: "new", key: newId(), working: fresh(from ? from.calculation.budgetLines : []), copied: false });
+      open({ kind: "new", key: newId(), working: fresh(from ? from.calculation.budgetLines : [], from?.calculation.offer), copied: false });
     });
   };
 
@@ -138,6 +143,7 @@ export function CalculationsView({
           opened={opened.at}
           close={() => setOpened(null)}
           openNew={(working, copied) => open({ kind: "new", key: newId(), working, copied })}
+          sender={sender}
         />
       </div>
     );

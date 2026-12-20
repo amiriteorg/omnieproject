@@ -2,7 +2,15 @@ import { type Calculation, calculate, type PriceRule, storedFigures } from "@omn
 import { desktopUi } from "@omnie/localization";
 import { describe, expect, it } from "vitest";
 import calculationCase from "./calculation-case.json";
-import { calculationBook, calculationFromSheet, FILE_MARK, fileProblemsText, type ReadFile, withOfferWords } from "./calculation-file.ts";
+import {
+  calculationBook,
+  calculationFromSheet,
+  FILE_MARK,
+  fileProblemsText,
+  PIECE_WORDS,
+  type ReadFile,
+  withOfferWords,
+} from "./calculation-file.ts";
 import type { Book, BookCell } from "./export.ts";
 import type { ViewCell } from "./ipc.ts";
 
@@ -212,6 +220,33 @@ describe("calculationFromSheet", () => {
     expect(lines.map((l) => l.text)).toEqual(["Stålkonsol", "Stålkonsol", "Tillæg", "Sidst"]);
     expect(lines[0]?.id).toBe("a1");
     expect(new Set(lines.map((l) => l.id)).size).toBe(4);
+  });
+
+  it("keeps a type's unit for any trade, and reads the word for a piece in either language as none", () => {
+    const roof: Calculation = { ...calc(), groups: calc().groups.map((g, i) => (i === 0 ? { ...g, unit: "m²" } : g)) };
+    const rows = read(bookOf(roof));
+    const a = rowOf(rows, "group:a");
+    const b = rowOf(rows, "group:b");
+    expect(bookOf(roof).sheets[0]?.rows[a]?.cells[3]).toEqual({ kind: "text", text: "m²", input: true });
+    expect(back(rows)).toEqual({ ok: true, title: "Prøvevej 1, tilbud", calculation: roof });
+    // Changed in Excel: taken, trimmed; emptied, or the word for a piece in the other language, it is none.
+    (rows[a] as ViewCell[])[3] = " lbm ";
+    (rows[b] as ViewCell[])[3] = "Units";
+    const file = back(rows);
+    if (!file.ok) throw new Error(JSON.stringify(file));
+    expect(file.calculation.groups[0]?.unit).toBe("lbm");
+    expect(file.calculation.groups[1]).not.toHaveProperty("unit");
+    (rows[a] as ViewCell[])[3] = null;
+    expect(back(rows, "en")).toMatchObject({ ok: true, calculation: { groups: [{ id: "a" }, { id: "b" }] } });
+    const none = back(rows, "en");
+    expect(none.ok && none.calculation.groups[0]).not.toHaveProperty("unit");
+    // Too long for a unit: said by its cell.
+    (rows[a] as ViewCell[])[3] = "x".repeat(21);
+    expect(problems(back(rows))).toEqual([{ cell: `D${a + 1}`, problem: "too-long" }]);
+  });
+
+  it("knows the word for a piece in each language the page speaks", () => {
+    expect(PIECE_WORDS).toEqual([desktopUi("da").calculation.file.countUnit, desktopUi("en").calculation.file.countUnit]);
   });
 
   it("says what it can't read by its cell, never guessing", () => {
