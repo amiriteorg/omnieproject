@@ -61,6 +61,26 @@ export {
   storedFigures,
 } from "./calculation.ts";
 export {
+  CHANGE_ORDER_ENGINE,
+  CHANGE_ORDER_FORMAT,
+  CHANGE_ORDER_LIMITS,
+  CHANGE_ORDER_PROBLEMS,
+  type ChangeOrderFigures,
+  type ChangeOrderLine,
+  type ChangeOrderProblem,
+  type ChangeOrderState,
+  type ChangeOrderTotal,
+  changeOrderFigures,
+  changeOrderProblem,
+  changeOrderTotals,
+  type ProjectChangeOrder,
+  type ReadChangeOrder,
+  readChangeOrder,
+  type StoredChangeOrderFigures,
+  sameNumber,
+  storedChangeOrderFigures,
+} from "./change-order.ts";
+export {
   type AssumptionStatus,
   approvedBudgetCost,
   approvedContractRevenue,

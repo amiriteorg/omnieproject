@@ -2163,6 +2163,13 @@ export const desktopDa: DesktopUi = {
       "basis-not-newest": "Projektets budget er revideret imens. Lav revisionen ud fra det nyeste godkendte budget.",
     },
   },
+  changeOrderRecords: {
+    rules: {
+      "number-taken": "Projektet har allerede en aftaleseddel med det nummer. Giv denne et andet nummer.",
+      closed:
+        "En afvist eller trukket aftaleseddel kan ikke underskrives. Har kunden alligevel skrevet under, så sæt den tilbage til sendt først.",
+    },
+  },
   liveProblem: {
     "not-configured":
       "Omnie Connect er ikke sat op på denne computer endnu. Sæt det op med den kode, du har fået, under Indstillinger → e-conomic.",

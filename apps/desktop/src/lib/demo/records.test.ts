@@ -133,3 +133,36 @@ describe("the demo's budgets (module 3)", () => {
     expect(kept.figures.ratio).not.toBeNull();
   });
 });
+
+describe("the demo's change orders (module 4)", () => {
+  const order = (number: string, state = "submitted") => ({
+    format: 1,
+    currency: "DKK",
+    number,
+    state,
+    description: "Ekstra værn.",
+    revenue: "12000",
+    lines: [{ number: "2", name: "Stål", cost: "8000" }],
+  });
+  const draft = (body: unknown, project: string | null = "048") => ({ title: "Aftaleseddel", project, body, note: null });
+  const failure = async (r: Promise<Result<unknown>>) => {
+    const got = await r;
+    return got.ok ? null : got.failure;
+  };
+
+  it("follow the portal's rules: a project's, one number each, signed only if not decided against", async () => {
+    const records = demoRecords(() => NOW);
+    expect(await failure(records.create("change-order", draft(order("1"), null)))).toEqual({ code: "bad-input" });
+    const first = value(await records.create("change-order", draft(order("AS-1")))).record;
+    expect(await failure(records.create("change-order", draft(order("as-1"))))).toEqual({ code: "bad-basis", problem: "number-taken" });
+    expect((await records.create("change-order", draft(order("AS-1"), "049"))).ok).toBe(true);
+    expect((await records.save("change-order", first.id, 1, draft(order("AS-1", "disputed")))).ok).toBe(true);
+
+    const no = value(await records.create("change-order", draft(order("2", "rejected")))).record;
+    expect(await failure(records.approve("change-order", no.id, 1, "Underskrevet"))).toEqual({ code: "bad-basis", problem: "closed" });
+    value(await records.save("change-order", no.id, 1, draft(order("2"))));
+    expect(value(await records.approve("change-order", no.id, 2, "Underskrevet")).record.state).toBe("approved");
+    const kept = value(await records.get("change-order", no.id)).body as { figures: { margin: string } };
+    expect(kept.figures.margin).toBe("4000");
+  });
+});

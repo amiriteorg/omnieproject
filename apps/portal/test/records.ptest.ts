@@ -383,3 +383,77 @@ describe("a project's budget (module 3)", () => {
     expect(missing.status).toBe(404);
   });
 });
+
+/** A change order in module 4's format (@omnie/finance): its number, where it stands, and one budget line's cost. */
+function changeOrderBody(number: string, state = "submitted", revenue = "12000", cost = "8000") {
+  return {
+    format: 1,
+    currency: "DKK",
+    number,
+    state,
+    description: "Ekstra værn på altan 3.",
+    revenue,
+    lines: [{ number: "1", name: "Stål", cost }],
+  };
+}
+
+describe("a project's change orders (module 4)", () => {
+  async function crew() {
+    const t = await team();
+    const manager = await world.join(t.admin, t.orgId, "pm@alpha.test", "project-manager", "Pia Projekt");
+    const auditor = await world.join(t.admin, t.orgId, "audit@alpha.test", "auditor", "Aud Itor");
+    return { ...t, manager, auditor };
+  }
+  const make = (person: Person, body: unknown, project: string | null = "017") =>
+    person.client.post("/api/records/change-order", { title: "Aftaleseddel, ekstra værn", project, body });
+  const save = (person: Person, id: string, version: number, body: unknown, project = "017") =>
+    person.client.request(`/api/records/change-order/${id}`, {
+      method: "PUT",
+      json: { title: "Aftaleseddel, ekstra værn", project, version, body },
+    });
+  const sign = (person: Person, id: string, version: number) =>
+    person.client.post(`/api/records/change-order/${id}/approve`, { version, note: "Underskrevet af bygherren" });
+
+  it("is made by who runs the project, read by the auditor, kept with the figures the server worked out", async () => {
+    const { manager, sales, auditor } = await crew();
+    expect((await make(sales, changeOrderBody("1"))).status).toBe(403);
+    expect((await make(auditor, changeOrderBody("1"))).status).toBe(403);
+    const r = await make(manager, { ...changeOrderBody("1"), figures: { cost: "1", ratio: "99" } });
+    expect(r.status).toBe(201);
+    const got = await auditor.client.get(`/api/records/change-order/${r.json.record.id}`);
+    expect(got.json.body.figures).toEqual({ engine: "omnie-change-order-1", cost: "8000", margin: "4000", ratio: "33.333333333333" });
+    expect((await auditor.client.get("/api/records/change-order?project=017")).json.records).toHaveLength(1);
+  });
+
+  it("belongs to a project, and its number is the project's one: another project may have it", async () => {
+    const { manager } = await crew();
+    expect(await make(manager, changeOrderBody("1"), null)).toMatchObject({ status: 400, json: { error: "bad_project" } });
+    expect((await make(manager, { ...changeOrderBody("1"), state: "approved" })).json.error).toBe("bad_record");
+    const first = (await make(manager, changeOrderBody("AS-1"))).json.record;
+    expect(await make(manager, changeOrderBody("as-1 "))).toMatchObject({
+      status: 409,
+      json: { error: "bad_basis", problem: "number-taken" },
+    });
+    expect((await make(manager, changeOrderBody("AS-1"), "018")).status).toBe(201);
+    // Saved again under its own number, it is no rival to itself; under another's, it is refused.
+    expect((await save(manager, first.id, 1, changeOrderBody("AS-1", "disputed"))).status).toBe(200);
+    const second = (await make(manager, changeOrderBody("AS-2"))).json.record;
+    expect((await save(manager, second.id, 1, changeOrderBody("AS-1"))).json.problem).toBe("number-taken");
+    expect((await manager.client.get("/api/records/change-order?project=017")).json.records).toHaveLength(2);
+  });
+
+  it("signed, it is frozen with who recorded it; one rejected is signed only once it is reopened", async () => {
+    const { manager, finance, sales } = await crew();
+    const one = (await make(manager, changeOrderBody("1"))).json.record;
+    expect((await sign(sales, one.id, 1)).status).toBe(403);
+    const signed = await sign(manager, one.id, 1);
+    expect(signed.status).toBe(200);
+    expect(signed.json.record).toMatchObject({ state: "approved", approvedRole: "project-manager" });
+    expect((await save(manager, one.id, 1, changeOrderBody("1", "submitted", "13000"))).json.error).toBe("record_approved");
+
+    const no = (await make(manager, changeOrderBody("2", "rejected"))).json.record;
+    expect(await sign(finance, no.id, 1)).toMatchObject({ status: 409, json: { error: "bad_basis", problem: "closed" } });
+    expect((await save(manager, no.id, 1, changeOrderBody("2", "submitted"))).status).toBe(200);
+    expect((await sign(finance, no.id, 2)).status).toBe(200);
+  });
+});

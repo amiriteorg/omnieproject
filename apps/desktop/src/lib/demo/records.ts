@@ -1,10 +1,13 @@
 import {
   type BasisProblem,
   basisProblem,
+  changeOrderProblem,
   newestApproved,
   readBudget,
   readCalculation,
+  readChangeOrder,
   storedBudgetFigures,
+  storedChangeOrderFigures,
   storedFigures,
 } from "@omnie/finance";
 import type { Draft, Names, RecordHead, Records, RecordsFailure, Result, StoredRecord, VersionInfo, Written } from "../records.ts";
@@ -13,7 +16,8 @@ import type { Draft, Names, RecordHead, Records, RecordsFailure, Result, StoredR
 // memory only, with the portal's rules: a save names the version it was made from and is refused as a conflict if that is
 // no longer the newest, an approval freezes a record, nothing is deleted, and a calculation is read and its figures worked
 // out by @omnie/finance as the portal does; a budget belongs to a project and is made only from what it may be (module 3,
-// `basisProblem`). Two invented calculations to start from. Gone when the page is closed.
+// `basisProblem`); a change order belongs to a project, has the project's one number, and isn't signed once decided
+// against (module 4, `changeOrderProblem`). Two invented calculations to start from. Gone when the page is closed.
 
 const DEMO_PERSON = { id: "demo", name: "Demo" };
 const NAMES: Names = { [DEMO_PERSON.id]: DEMO_PERSON.name };
@@ -32,6 +36,11 @@ function prepare(
     const read = readBudget(body);
     if (!read.ok) return { ok: false, problems: [...read.problems] };
     return { ok: true, body: { ...read.budget, figures: storedBudgetFigures(read.figures) } };
+  }
+  if (kind === "change-order") {
+    const read = readChangeOrder(body);
+    if (!read.ok) return { ok: false, problems: [...read.problems] };
+    return { ok: true, body: { ...read.order, figures: storedChangeOrderFigures(read.figures) } };
   }
   if (kind !== "calculation") return { ok: false, problems: [{ path: "", problem: "unknown" }] };
   const read = readCalculation(body);
@@ -107,9 +116,22 @@ export function demoRecords(now: () => Date = () => new Date()): Records {
   const key = (kind: string, id: string) => `${kind}/${id}`;
   const stamp = () => now().toISOString();
 
-  /** Why a budget can't be kept for its project with the basis it names, as the portal checks it
-   * (apps/portal/src/records.ts), or null; any other kind, null. */
-  function refused(kind: string, body: unknown, project: string | null): RecordsFailure | null {
+  /** Why a budget or change order can't be kept for its project, or signed (`approving`), as the portal checks it
+   * (apps/portal/src/records.ts), or null; any other kind, null. `id` is the record's own, null for a new one. */
+  function refused(kind: string, body: unknown, project: string | null, id: string | null, approving = false): RecordsFailure | null {
+    if (kind === "change-order") {
+      if (project === null) return { code: "bad-input" };
+      const read = readChangeOrder(body);
+      if (!read.ok) return null;
+      const others = [...kept.values()]
+        .filter((r) => r.head.kind === "change-order" && r.head.project === project && r.head.id !== id)
+        .map((r) => {
+          const o = readChangeOrder(r.versions.at(-1)?.body);
+          return { id: r.head.id, number: o.ok ? o.order.number : "" };
+        });
+      const problem = changeOrderProblem(read.order, id, others, approving);
+      return problem ? { code: "bad-basis", problem } : null;
+    }
     if (kind !== "budget") return null;
     if (project === null) return { code: "bad-input" };
     const read = readBudget(body);
@@ -201,7 +223,7 @@ export function demoRecords(now: () => Date = () => new Date()): Records {
       await ready;
       const prepared = prepare(kind, draft.body);
       if (!prepared.ok) return { ok: false, failure: { code: "bad-record", problems: prepared.problems } };
-      const no = refused(kind, prepared.body, draft.project);
+      const no = refused(kind, prepared.body, draft.project, null);
       if (no) return { ok: false, failure: no };
       const record = await put(kind, draft, stamp());
       return ok<Written>({ record: record.head, names: NAMES });
@@ -214,7 +236,7 @@ export function demoRecords(now: () => Date = () => new Date()): Records {
       if (record.head.version !== version) return { ok: false, failure: { code: "conflict", head: record.head, names: NAMES } };
       const prepared = prepare(kind, draft.body);
       if (!prepared.ok) return { ok: false, failure: { code: "bad-record", problems: prepared.problems } };
-      const no = refused(kind, prepared.body, draft.project);
+      const no = refused(kind, prepared.body, draft.project, id);
       if (no) return { ok: false, failure: no };
       const at = stamp();
       const next = version + 1;
@@ -239,8 +261,9 @@ export function demoRecords(now: () => Date = () => new Date()): Records {
       if (record.head.state === "approved") return { ok: false, failure: { code: "approved", head: record.head, names: NAMES } };
       if (record.head.version !== version) return { ok: false, failure: { code: "conflict", head: record.head, names: NAMES } };
       if (note.trim() === "") return { ok: false, failure: { code: "bad-input" } };
-      // Checked again as it is approved: another budget may have been approved since it was saved.
-      const no = refused(kind, record.versions.at(-1)?.body, record.head.project);
+      // Checked again as it is approved: another budget may have been approved since it was saved, and a change order
+      // decided against isn't signed.
+      const no = refused(kind, record.versions.at(-1)?.body, record.head.project, id, true);
       if (no) return { ok: false, failure: no };
       record.head = {
         ...record.head,
