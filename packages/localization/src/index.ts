@@ -15,6 +15,7 @@ export {
   formatPercent,
   formatPoints,
   formatSignedAmount,
+  shortDates,
 } from "./format.ts";
 export { GLOSSARY, type GlossaryEntry, type GlossaryKey } from "./glossary.ts";
 export { DEFAULT_LANG, fromAcceptLanguage, isLang, LANGS, type Lang, LOCALES, pickLang, TIME_ZONE } from "./lang.ts";

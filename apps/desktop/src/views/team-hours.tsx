@@ -1,4 +1,4 @@
-import { type DesktopUi, fill, type Lang, LOCALES } from "@omnie/localization";
+import { type DesktopUi, fill, type Lang, LOCALES, shortDates } from "@omnie/localization";
 import { type FormEvent, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { EMPTY, FIELD, FIELD_LABEL, LINK, PAGE_BODY, PageHead } from "../components/page.tsx";
 import { KpiStrip, Panel, PanelHead, PanelLoading, QuietButton, useLate } from "../components/panel.tsx";
@@ -56,7 +56,7 @@ const at = (date: string) => new Date(`${date}T00:00:00Z`);
 const monthName = (lang: Lang, month: string) =>
   new Intl.DateTimeFormat(LOCALES[lang], { month: "long", year: "numeric", timeZone: "UTC" }).format(at(`${month}-01`));
 const shortDay = (lang: Lang, date: string) =>
-  new Intl.DateTimeFormat(LOCALES[lang], { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" }).format(at(date));
+  shortDates(lang, { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" }).format(at(date));
 const dayMonth = (lang: Lang, date: string) =>
   new Intl.DateTimeFormat(LOCALES[lang], { day: "numeric", month: "long", timeZone: "UTC" }).format(at(date));
 const weekdayLetter = (lang: Lang, date: string) =>

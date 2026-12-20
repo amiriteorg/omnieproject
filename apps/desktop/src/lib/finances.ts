@@ -1,4 +1,4 @@
-import { formatMonth, type Lang, LOCALES, TIME_ZONE } from "@omnie/localization";
+import { formatMonth, type Lang, LOCALES, shortDates, TIME_ZONE } from "@omnie/localization";
 import type { CostFigures, Finances, MonthFigures, SheetValue } from "./ipc.ts";
 
 // What the finances section decides, apart from how it draws it: which lines are empty or over, what "Tilbage"
@@ -108,7 +108,7 @@ export function columnsOf(
     });
     shorts.push(
       known && m.month
-        ? new Intl.DateTimeFormat(LOCALES[lang], { month: "short", timeZone: "UTC" })
+        ? shortDates(lang, { month: "short", timeZone: "UTC" })
             .format(new Date(`${m.month}-01T00:00:00Z`))
             .replace(/\.$/, "")
         : m.label,
