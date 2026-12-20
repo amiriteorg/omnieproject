@@ -788,6 +788,16 @@ function StadeEditor({
               ? { label: e.fix["under-invoiced"], run: () => toPaymentPlans({ kind: "make", project }) }
               : null,
         };
+      case "over-invoiced": {
+        const month = formatMonth(lang, f.month);
+        const first = stade.parts[0];
+        return {
+          stop: false,
+          text: fill(e.flaw["over-invoiced"], { amount: amount(lang, f.amount), month }),
+          fix:
+            editable && first ? { label: fill(e.fix["over-invoiced"], { month }), run: () => goTo(`cell-${f.month}-${first.id}`) } : null,
+        };
+      }
     }
   };
 

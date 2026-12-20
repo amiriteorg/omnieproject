@@ -342,6 +342,33 @@ const after = monthName(new Date(now.getFullYear(), now.getMonth(), 1));
   await pg.close();
 }
 
+// ── Invoiced ahead of the work ───────────────────────────────────────────────────────────────────────────────────────
+// The audit of 2026-12-20 (M16): 038, invoiced 81.332 ahead of its work, said "Intet at se på".
+{
+  const pg = await page();
+  await toStade(pg);
+  await pg.getByRole("button", { name: "038 Østerbrogade 88" }).click();
+  await pg.getByRole("heading", { name: "Stade: 038 Østerbrogade 88" }).waitFor();
+  const look = await flaws(pg);
+  const over = pg.locator('[data-flaw="over-invoiced"]');
+  const said = spaced(await over.innerText({ timeout: 2_000 }).catch(() => "")).replace(/\s+/g, " ");
+  check(
+    "an over-invoiced project says so, and asks whether its stade is set too low",
+    /^Overfaktureret [\d.]+ ved udgangen af november 2026: faktureret forud for arbejdet\. Er stadet sat for lavt/.test(said),
+    `${look.join()} | ${said}`,
+  );
+  await over
+    .getByRole("button", { name: "Gå til november 2026" })
+    .click({ timeout: 5_000 })
+    .catch(() => {});
+  check(
+    "its way goes to the month's first figure, to correct it",
+    await pg.evaluate(() => document.activeElement?.closest("[data-fix]")?.getAttribute("data-fix")?.startsWith("cell-2026-11-") ?? false),
+    await pg.evaluate(() => `${document.activeElement?.tagName} ${document.activeElement?.getAttribute("aria-label") ?? ""}`),
+  );
+  await pg.close();
+}
+
 // ── A stade started for a project without one ─────────────────────────────────────────────────────────────────────────
 {
   const pg = await page();

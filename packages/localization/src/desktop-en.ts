@@ -3424,6 +3424,8 @@ const EN = {
         "cost-ahead":
           "Cost is {cost} of the budget, but the work is {completion} done in {month}. Check whether the progress is too low or the budget is slipping.",
         "under-invoiced": "Under-invoiced by {amount} at the end of {month}: work done and not yet invoiced.",
+        "over-invoiced":
+          "Over-invoiced by {amount} at the end of {month}: invoiced ahead of the work. Is the progress set too low, or was too much invoiced?",
       },
       fix: {
         "part-name": "Write the name",
@@ -3433,6 +3435,7 @@ const EN = {
         gap: "Add {month}",
         fell: "Go to the figure",
         "under-invoiced": "Plan an instalment in the payment plan",
+        "over-invoiced": "Go to {month}",
       },
       added: "{month} added with last month's figures. Change what has moved.",
       addedFirst: "{month} added. Write each part's completion.",

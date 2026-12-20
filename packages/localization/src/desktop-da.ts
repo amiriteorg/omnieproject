@@ -3418,6 +3418,8 @@ export const desktopDa: DesktopUi = {
         "cost-ahead":
           "Omkostningerne er {cost} af budgettet, men arbejdet er {completion} udført i {month}. Se om stadet er for lavt, eller om budgettet skrider.",
         "under-invoiced": "Underfaktureret {amount} ved udgangen af {month}: arbejde udført og ikke faktureret.",
+        "over-invoiced":
+          "Overfaktureret {amount} ved udgangen af {month}: faktureret forud for arbejdet. Er stadet sat for lavt, eller er der faktureret for meget?",
       },
       fix: {
         "part-name": "Skriv navnet",
@@ -3427,6 +3429,7 @@ export const desktopDa: DesktopUi = {
         gap: "Tilføj {month}",
         fell: "Gå til tallet",
         "under-invoiced": "Planlæg en rate i betalingsplanen",
+        "over-invoiced": "Gå til {month}",
       },
       added: "{month} tilføjet med sidste måneds tal. Ret det, der har flyttet sig.",
       addedFirst: "{month} tilføjet. Skriv hver dels færdiggørelse.",
