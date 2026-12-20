@@ -7,6 +7,8 @@ import {
   financesCsv,
   financesReport,
   onlySome,
+  paymentPlanReport,
+  paymentPlansReport,
   portfolioCsv,
   portfolioReport,
   reportBook,
@@ -1087,5 +1089,71 @@ describe("the payment plan in a project's export", () => {
       const names = reportBook(financesReport(u, lang, withPlan(paymentPlan), finances, "2026-12")).sheets.map((s) => s.name);
       expect(names.at(-1)).toMatch(/^[\p{L}\p{N} ,.()&-]{1,31}$/u);
     }
+  });
+});
+
+describe("the payment plans' exports (module 5c)", () => {
+  const t = desktopUi("da");
+  const co = "0c1e41aa-0000-4000-8000-000000000101";
+  const plan = {
+    format: 1 as const,
+    currency: "DKK" as const,
+    contract: { kind: "stated" as const, amount: "1000" },
+    vatPercent: "25",
+    termsDays: 8,
+    milestones: [
+      { id: "a", name: "Ved ordre", phase: "solgt", due: "2027-01-15", amount: "200", changeOrder: null, invoice: "1042" },
+      { id: "b", name: "Resten", phase: null, due: null, amount: "800.01", changeOrder: null, invoice: null },
+      { id: "c", name: "Aftaleseddel AS-1", phase: null, due: null, amount: "120", changeOrder: co, invoice: null },
+    ],
+    note: "Garanti før opstart.\nIngen indeksregulering.",
+  };
+
+  it("says what the plan invoices, each instalment excl. and incl. VAT as invoiced, and the totals", () => {
+    const report = paymentPlanReport(t, "da", plan, "048 Eksempelvej 7", "1000", new Map([[co, "AS-1"]]));
+    // Spaces as the formats write them, non-breaking or not, read as spaces.
+    expect(report.heading.map((x) => x.replace(/\s/gu, " "))).toEqual([
+      "048 Eksempelvej 7",
+      "Kontraktsum ekskl. moms: 1.000,00 kr.",
+      "Moms: 25,00 %",
+      "Dage netto: 8",
+      "Noter: Garanti før opstart. / Ingen indeksregulering.",
+    ]);
+    const csv = reportCsv(report, "da");
+    const lines = csv.split("\r\n").map((l) => l.replace(/\u00a0/gu, " "));
+    expect(lines).toContain('"Ved ordre";"Solgt";"15. januar 2027";"20,00 %";200;50;250;;"1042"');
+    // VAT rounded half up per instalment: 800,01 × 25 % = 200,0025.
+    expect(lines).toContain('"Resten";;;"80,00 %";800,01;200;1000,01;;');
+    // A change order's instalment is no share of the contract.
+    expect(lines).toContain('"Aftaleseddel AS-1";;;;120;30;150;"AS-1";');
+    expect(lines).toContain('"I alt";;;;1120,01;280;1400,01;;');
+    expect(reportBook(report).sheets).toHaveLength(1);
+  });
+
+  it("says a contract sum it doesn't know as such, not 0", () => {
+    const report = paymentPlanReport(t, "da", plan, "048", null, new Map());
+    expect(report.heading[1]).toBe("Kontraktsum: Ukendt");
+    expect(reportCsv(report, "da")).toContain('"Resten";;;;800,01;');
+  });
+
+  it("lists the plans with their figures and next instalment", () => {
+    const csv = reportCsv(
+      paymentPlansReport(t, [
+        {
+          number: "048",
+          name: "Eksempelvej 7",
+          currency: "DKK",
+          contract: "1000",
+          planned: "1120.01",
+          invoiced: "200",
+          toInvoice: "920.01",
+          next: "Resten",
+        },
+        { number: null, name: "", currency: "DKK", contract: null, planned: "0", invoiced: "0", toInvoice: "0", next: "Alt er faktureret" },
+      ]),
+      "da",
+    );
+    expect(csv).toContain('"048";"Eksempelvej 7";"DKK";1000;1120,01;200;920,01;"Resten"');
+    expect(csv).toContain(';"";"DKK";"Ukendt";0;0;0;"Alt er faktureret"');
   });
 });

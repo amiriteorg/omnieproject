@@ -6,6 +6,21 @@ repository on GitHub starts its own numbering.
 
 ## Unreleased
 
+- **Betalingsplaner beside e-conomic, and exported (module 5, third part):**
+  - **What e-conomic has invoiced** is set beside the plan's instalments with an invoice number, to the øre, in
+    kroner. Read live, never stored (ADR-0002): on the project's page from the read of its invoices, else its card; on
+    Betalingsplaner from the card as the list read it.
+  - **Where they differ,** the editor says by how much. Where e-conomic has invoiced more, its fix puts the person in
+    the next instalment's invoice field, where the number of the invoice sent is likely to go. Where it has invoiced
+    less, it says an invoice may not be booked yet.
+  - **The list marks** each plan that differs and counts them in its summary. The project's page says whether the plan
+    agrees with e-conomic.
+  - **Export:** a plan as CSV or an Excel workbook: what it invoices, VAT and days net, each instalment with its
+    phase, date, share, amount excluding and including VAT as invoiced, change order and invoice, and the totals.
+    The list exports too.
+  - **Not yet:** whether each invoice is paid or overdue. e-conomic's read gives a project's invoiced total and count,
+    not single invoices; reading those is a change to the connector of its own.
+
 - **Betalingsplaner, the page (module 5, second part):** a place of its own beside Budgetter, in the web version and the
   demo.
   - **Each project's plan** with its contract sum, what is planned, invoiced and left to invoice (excluding VAT), and the

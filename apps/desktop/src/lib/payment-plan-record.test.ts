@@ -5,9 +5,11 @@ import { type KeptChangeOrder, newChangeOrder } from "./change-order.ts";
 import { demoRecords } from "./demo/records.ts";
 import {
   balance,
+  cardInvoiced,
   contractSum,
   DEFAULT_SPLIT,
   defaultMilestones,
+  economicDifference,
   type KeptPlan,
   moveMilestone,
   newMilestone,
@@ -274,5 +276,37 @@ describe("the plans read from the store", () => {
     expect(again.kept).toHaveLength(1);
     expect(waitingForPlan(again.sold, again.kept)).toEqual([]);
     expect(contractSum(again.kept[0]?.plan ?? plan, again.sold)?.eq(it.price)).toBe(true);
+  });
+});
+
+describe("a payment plan beside e-conomic (module 5c)", () => {
+  const s = sold(1, "048", "1000");
+  const plan = planFor(s);
+  const first = plan.milestones[0];
+  if (!first) throw new Error("row");
+  const invoiced = setMilestone(plan, first.id, { invoice: "1042" });
+
+  it("reads e-conomic's invoiced from a project's card, and nothing else", () => {
+    expect(cardInvoiced({ invoiced: { state: "known", amount: "200", source: "economic" } })).toBe("200");
+    expect(cardInvoiced({ invoiced: { state: "known", amount: "200", source: "budgetark" } })).toBeNull();
+    expect(cardInvoiced({ invoiced: { state: "missing", reason: "not-read" } })).toBeNull();
+    expect(cardInvoiced(undefined)).toBeNull();
+  });
+
+  it("is the difference to the øre, none where they agree, e-conomic isn't known or the plan isn't in kroner", () => {
+    expect(economicDifference(invoiced, parseDecimal("200"), "250.004")?.toFixed()).toBe("50");
+    expect(economicDifference(invoiced, parseDecimal("200"), "200.004")).toBeNull();
+    expect(economicDifference(invoiced, parseDecimal("200"), null)).toBeNull();
+    expect(economicDifference({ ...invoiced, currency: "EUR" }, parseDecimal("200"), "250")).toBeNull();
+  });
+
+  it("says e-conomic invoicing more, with the next instalment, or less", () => {
+    const more = planFlaws({ plan: invoiced, project: "048" }, null, [], [s], [], TODAY, "450");
+    expect(kinds(more)).toEqual(["economic-invoiced"]);
+    expect(more[0]).toMatchObject({ next: { id: plan.milestones[1]?.id } });
+    expect((more[0] as Extract<PlanFlaw, { kind: "economic-invoiced" }>).difference.toFixed()).toBe("250");
+    const less = planFlaws({ plan: invoiced, project: "048" }, null, [], [s], [], TODAY, "0");
+    expect((less[0] as Extract<PlanFlaw, { kind: "economic-invoiced" }>).difference.toFixed()).toBe("-200");
+    expect(planFlaws({ plan: invoiced, project: "048" }, null, [], [s], [], TODAY, "200")).toEqual([]);
   });
 });

@@ -10,6 +10,7 @@ import {
   type PaymentPlanFigures,
   type ProjectPaymentPlan,
   parseDecimal,
+  paymentPlanFigures,
   planSums,
   readPaymentPlan,
   splitSum,
@@ -17,6 +18,7 @@ import {
 import { type DesktopUi, fill, formatDate, type Lang } from "@omnie/localization";
 import { calculationOf, newId, paragraphs, plain } from "./calculation.ts";
 import { type KeptChangeOrder, readChangeOrders } from "./change-order.ts";
+import type { Figure } from "./ipc.ts";
 import { isPhase, type Phase, phaseName } from "./phases.ts";
 import type { RecordHead, RecordKind, Records, RecordsFailure } from "./records.ts";
 
@@ -230,6 +232,28 @@ export function balance(p: ProjectPaymentPlan, of: string | null, difference: De
   return addMilestones(p, [newMilestone({ name: rest, amount: addAmounts("0", difference.toFixed()), changeOrder: of })]);
 }
 
+// ── Beside e-conomic (module 5c) ──────────────────────────────────────────────────────────────────────────────────────
+
+/** A project as the plans' pages name it, with what e-conomic's card says it has invoiced where the list read it. */
+export interface PlanProject {
+  readonly number: string;
+  readonly name: string;
+  readonly invoiced?: Figure;
+}
+
+/** What e-conomic says the project has invoiced excl. VAT, from its project card as the list read it (a project row's
+ * `invoiced`); null where it isn't e-conomic's or isn't known. In kroner, as the card is. */
+export const cardInvoiced = (row: { readonly invoiced?: Figure } | undefined): string | null =>
+  row?.invoiced?.state === "known" && row.invoiced.source === "economic" ? row.invoiced.amount : null;
+
+/** What e-conomic has invoiced beyond the plan's rows with an invoice, to the øre (below 0 where it is less); null where
+ * they agree, or e-conomic's figure isn't known or the plan isn't in kroner, as e-conomic's figures are. */
+export function economicDifference(plan: ProjectPaymentPlan, invoiced: Dec, economic: string | null): Dec | null {
+  if (economic === null || plan.currency !== "DKK") return null;
+  const difference = parseDecimal(economic).minus(invoiced).toDecimalPlaces(2);
+  return difference.isZero() ? null : difference;
+}
+
 /** The next row to invoice: the first, in the plan's order, without an invoice; null where every one has. */
 export const nextMilestone = (p: ProjectPaymentPlan): PaymentMilestone | null => p.milestones.find((m) => m.invoice === null) ?? null;
 
@@ -355,7 +379,10 @@ export type PlanFlaw =
   /** Signed change orders in another currency than the plan: said, not offered. */
   | { readonly kind: "change-orders-foreign"; readonly orders: readonly KeptChangeOrder[] }
   /** A row whose date has passed without an invoice. Fix: go to its invoice. */
-  | { readonly kind: "overdue"; readonly id: string; readonly name: string; readonly due: string };
+  | { readonly kind: "overdue"; readonly id: string; readonly name: string; readonly due: string }
+  /** e-conomic has invoiced more than the rows with an invoice say (`difference` above 0), or less. Fix, for more: go to
+   * the next row's invoice, where the number of the one sent is likely to go. */
+  | { readonly kind: "economic-invoiced"; readonly economic: Dec; readonly difference: Dec; readonly next: PaymentMilestone | null };
 
 /** The flaws the portal refuses a save for: the plan can't be kept as it is. */
 export const STOPS: ReadonlySet<PlanFlaw["kind"]> = new Set([
@@ -370,7 +397,8 @@ const byNumber = (a: KeptChangeOrder, b: KeptChangeOrder) =>
   a.order.number.localeCompare(b.order.number, "da", { numeric: true, sensitivity: "base" });
 
 /** What to look at in a plan being worked on, what the portal would refuse first. `kept` are the organization's plans
- * (its own left out by `id`); `sold` the sold calculations; `changeOrders` the change orders; `today` "YYYY-MM-DD". */
+ * (its own left out by `id`); `sold` the sold calculations; `changeOrders` the change orders; `today` "YYYY-MM-DD";
+ * `economic`, what e-conomic says the project has invoiced excl. VAT, or null where that isn't known. */
 export function planFlaws(
   working: PlanWorking,
   id: string | null,
@@ -378,6 +406,7 @@ export function planFlaws(
   sold: readonly SoldCalculation[],
   changeOrders: readonly KeptChangeOrder[],
   today: string,
+  economic: string | null = null,
 ): PlanFlaw[] {
   const { plan, project } = working;
   const flaws: PlanFlaw[] = [];
@@ -419,6 +448,10 @@ export function planFlaws(
   if (foreign.length > 0) flaws.push({ kind: "change-orders-foreign", orders: foreign });
   for (const m of plan.milestones) {
     if (m.invoice === null && m.due !== null && m.due < today) flaws.push({ kind: "overdue", id: m.id, name: m.name.trim(), due: m.due });
+  }
+  const difference = economicDifference(plan, paymentPlanFigures(plan).invoiced, economic);
+  if (difference !== null && economic !== null) {
+    flaws.push({ kind: "economic-invoiced", economic: parseDecimal(economic), difference, next: nextMilestone(plan) });
   }
   return flaws;
 }

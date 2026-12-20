@@ -12,12 +12,14 @@ import { type FormEvent, useCallback, useEffect, useId, useMemo, useRef, useStat
 import { FIELD, FIELD_LABEL, LINK, PageHead, SELECT } from "../components/page.tsx";
 import { KpiStrip, Panel, PanelHead, QuietButton, Reading } from "../components/panel.tsx";
 import { Button } from "../components/ui/button.tsx";
+import { ExportButton } from "../components.tsx";
 import { Icon } from "../icons.tsx";
 import { plain } from "../lib/calculation.ts";
 import type { KeptChangeOrder } from "../lib/change-order.ts";
 import {
   addMilestones,
   balance,
+  cardInvoiced,
   contractSum,
   defaultMilestones,
   type KeptPlan,
@@ -26,6 +28,7 @@ import {
   newPlan,
   PAYMENT_PLAN_KIND,
   type PlanFlaw,
+  type PlanProject,
   type PlanWorking,
   planFlaws,
   planOf,
@@ -110,7 +113,8 @@ export function PaymentPlanEditor({
   lang: Lang;
   records: Records;
   role: string | null;
-  projects: readonly { readonly number: string; readonly name: string }[];
+  /** The projects, with what e-conomic says each has invoiced where the list read it. */
+  projects: readonly PlanProject[];
   opened: OpenedPlan;
   /** The organization's plans, sold calculations and change orders as the list last read them. */
   kept: readonly KeptPlan[];
@@ -360,9 +364,11 @@ export function PaymentPlanEditor({
 
   const plan = working.plan;
   const today = localToday();
-  const flaws = viewing === null ? planFlaws(working, id, kept, sold, changeOrders, today) : [];
+  // What e-conomic says the project has invoiced, from its card as the list read it.
+  const economic = cardInvoiced(projects.find((x) => x.number === project));
+  const flaws = viewing === null ? planFlaws(working, id, kept, sold, changeOrders, today, economic) : [];
   const projectFree = editable && head === null;
-  const projectOptions = [...projects];
+  const projectOptions: { readonly number: string; readonly name: string }[] = [...projects];
   if (project !== null && !projects.some((x) => x.number === project)) projectOptions.push({ number: project, name: "" });
   const rowName = (rowId: string) => {
     const i = plan.milestones.findIndex((m) => m.id === rowId);
@@ -489,6 +495,21 @@ export function PaymentPlanEditor({
           text: fill(e.flaw.overdue, { name: f.name || rowName(f.id), date: formatDate(lang, f.due) }),
           fix: editable ? { label: e.fix.overdue, run: () => goTo(`invoice-${f.id}`) } : null,
         };
+      case "economic-invoiced": {
+        const more = !f.difference.isNegative();
+        const next = f.next;
+        return {
+          stop,
+          text: fill(more ? e.flaw["economic-more"] : e.flaw["economic-less"], {
+            economic: amount(lang, f.economic),
+            difference: amount(lang, f.difference.abs()),
+          }),
+          fix:
+            editable && more && next
+              ? { label: fill(e.fix["economic-invoiced"], { name: rowName(next.id) }), run: () => goTo(`invoice-${next.id}`) }
+              : null,
+        };
+      }
     }
   };
 
@@ -539,6 +560,18 @@ export function PaymentPlanEditor({
                 {c.history}
               </QuietButton>
             ) : null}
+            <ExportButton
+              below
+              t={t}
+              lang={lang}
+              words={() => [t.export.paymentPlan, ...(project === null ? [] : [project])]}
+              report={async () => {
+                // The export's code loads when it is asked for, not with the page.
+                const { paymentPlanReport } = await import("../lib/export.ts");
+                const numbers = new Map(changeOrders.map((k) => [k.head.id, k.order.number]));
+                return paymentPlanReport(t, lang, tidyPlan(plan), heading, sum ? sum.toDecimalPlaces(2).toFixed() : null, numbers);
+              }}
+            />
           </>
         }
       />

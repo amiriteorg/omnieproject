@@ -380,6 +380,7 @@ export function ProjectView({
               waiting={budgets.waiting}
               role={budgets.role}
               toPaymentPlans={toPaymentPlans}
+              economic={invoicedInEconomic}
             />
           ) : null}
           <PaymentPlanPanel t={t} lang={lang} row={row} economic={invoicedInEconomic} />
