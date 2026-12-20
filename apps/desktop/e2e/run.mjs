@@ -9,9 +9,9 @@ const dir = fileURLToPath(new URL(".", import.meta.url));
 const url = process.argv[2] ?? "http://127.0.0.1:4795/";
 // The web build's checks (web-checks.mjs) need a built web version and its own server, not the dev server: `bun run
 // check:web:e2e` runs them, so this run, which is the desktop's, leaves them out.
-// Kalkulationer's checks (calculation-checks.mjs) need the demo build (`vite --mode demo`), whose records are the demo's:
-// the desktop's dev server has none.
-const WEB_BUILD_ONLY = ["web-checks.mjs", "calculation-checks.mjs"];
+// Kalkulationer's and Budgetter's checks (calculation-checks.mjs, budget-checks.mjs) need the demo build (`vite --mode
+// demo`), whose records are the demo's: the desktop's dev server has none.
+const WEB_BUILD_ONLY = ["web-checks.mjs", "calculation-checks.mjs", "budget-checks.mjs"];
 const OTHERS = ["list-sweep2.mjs", "axe-audit.mjs", "axe-unsigned.mjs", "axe-to-sign.mjs", "axe-payments.mjs"];
 const suites = readdirSync(dir)
   .filter((f) => (f.endsWith("-checks.mjs") || OTHERS.includes(f)) && !WEB_BUILD_ONLY.includes(f))
