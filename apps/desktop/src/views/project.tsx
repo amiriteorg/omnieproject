@@ -25,7 +25,7 @@ import { OfferPanel } from "./offer.tsx";
 import { Pairing } from "./pairing.tsx";
 import { PaymentPlanPanel } from "./payment-plan.tsx";
 import type { Phasing } from "./phase.tsx";
-import { PhasePanel } from "./phase-panel.tsx";
+import { PhaseChip, PhasePanel } from "./phase-panel.tsx";
 import { ProjectBudgetPanel, type ToBudgets } from "./project-budget.tsx";
 import { ProjectFittersPanel } from "./project-fitters.tsx";
 import { ProjectPaymentPlanPanel, type ToPaymentPlans } from "./project-payment-plan.tsx";
@@ -226,7 +226,12 @@ export function ProjectView({
           <PageHead
             title={row.name || row.number}
             headingRef={heading}
-            beside={<StatusBadge t={t} status={row.status} />}
+            beside={
+              <>
+                <StatusBadge t={t} status={row.status} />
+                {capabilities.editing ? <PhaseChip t={t} lang={lang} row={row} phasing={phasing} /> : null}
+              </>
+            }
             summary={
               <>
                 {t.columns.number} {row.number}
@@ -262,9 +267,6 @@ export function ProjectView({
               reread={{ label: t.app.refresh, reading: t.app.reading, busy: loading, run: () => void reload() }}
             />
           ) : null}
-
-          {/* Where the project is in its lifecycle, and since when; set here, kept on this computer only. */}
-          {capabilities.editing ? <PhasePanel t={t} lang={lang} row={row} phasing={phasing} /> : null}
 
           {/* A key figure from e-conomic's project card says so where the last read of its bookings or invoices, below,
             came to something else: never two "e-conomic" figures that silently disagree. */}
@@ -412,6 +414,8 @@ export function ProjectView({
               }
             />
           ) : null}
+          {/* The workbook's own payment plan, right after Omnie's: the two are read together (the audit of 2026-12-20, Sales 10). */}
+          <PaymentPlanPanel t={t} lang={lang} row={row} economic={invoicedInEconomic} />
           {/* Its stade (module 6): how far the work has got beside what is invoiced, by the same read of e-conomic. */}
           {budgets && toStade ? (
             <ProjectStadePanel
@@ -437,7 +441,6 @@ export function ProjectView({
               toSubcontracts={toSubcontracts}
             />
           ) : null}
-          <PaymentPlanPanel t={t} lang={lang} row={row} economic={invoicedInEconomic} />
           <HoursPanel t={t} lang={lang} row={row} />
           {/* The offer the project was sold on, and its calculation (views/offer.tsx). */}
           <OfferPanel t={t} lang={lang} row={row} />
@@ -448,6 +451,10 @@ export function ProjectView({
           {capabilities.editing && row.plan && row.key.startsWith("plan:") ? (
             <CommitmentsPanel t={t} lang={lang} row={row} committing={committing} />
           ) : null}
+
+          {/* Where the project is in its lifecycle, and since when; set here, kept on this computer only. Below the money, which a
+            page opens on (the audit of 2026-12-20, Sales 10); the phase itself is beside the title, and leads here. */}
+          {capabilities.editing ? <PhasePanel t={t} lang={lang} row={row} phasing={phasing} /> : null}
 
           {/* Who registers hours on the project, and what they cost (module 7), where the organization's records are. */}
           {budgets ? (
