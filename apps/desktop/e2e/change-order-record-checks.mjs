@@ -67,6 +67,8 @@ const addLine = async (pg, number, name = "") => {
   await pg.locator(`tr[data-line="${number}"]`).waitFor();
 };
 const lineCost = (pg, number) => pg.getByLabel(`Omkostning, ${number}`, { exact: true });
+/** A number field's Danish text ("2.547.200,5", grouped once it is left) as a number. */
+const amount = (text) => Number(text.replaceAll(".", "").replace(",", "."));
 /** axe-core's WCAG 2.2 A and AA rules on the page, or the part of it the selector names: what they find. */
 const audit = async (pg, within = null) => {
   await pg.addScriptTag({ content: axe });
@@ -279,7 +281,7 @@ async function approvedBudget(pg) {
   check(
     "unsaved changes kept across places",
     (await pg.locator(".change-order-editor").count()) === 1 &&
-      (await pg.getByRole("textbox", { name: "Pris for kunden" }).inputValue()) === "-6000" &&
+      (await pg.getByRole("textbox", { name: "Pris for kunden" }).inputValue()) === "-6.000" &&
       (await pg.locator(".save-bar").count()) === 1,
   );
   await toList(pg);
@@ -292,8 +294,8 @@ async function approvedBudget(pg) {
   // A signed change order and the project's budget (module 4c).
   const pg = await page();
   await approvedBudget(pg);
-  const sold = Number(await pg.getByLabel("Omsætning", { exact: true }).inputValue());
-  const line1 = Number(await lineCost(pg, "1").inputValue());
+  const sold = amount(await pg.getByLabel("Omsætning", { exact: true }).inputValue());
+  const line1 = amount(await lineCost(pg, "1").inputValue());
   await toChangeOrders(pg);
   await pg.getByRole("button", { name: "Ny aftaleseddel" }).click();
   await pg.getByLabel("Projekt", { exact: true }).selectOption({ label: "048 Lyngby Hovedgade 22" });
@@ -342,12 +344,12 @@ async function approvedBudget(pg) {
   }
   await pg.locator(".project-budget-change-orders").getByRole("button", { name: "Lav revision med den" }).click();
   await pg.getByRole("heading", { name: "048 Lyngby Hovedgade 22: Revision 1", level: 1 }).waitFor({ timeout: 15_000 });
-  const revenue = async () => Number(await pg.getByLabel("Omsætning", { exact: true }).inputValue());
+  const revenue = async () => amount(await pg.getByLabel("Omsætning", { exact: true }).inputValue());
   const taken = pg.locator('.budget-change-orders [data-change-order="1"]');
   check(
     "made in a press: a revision taking it in, its price on the revenue, its cost on the line, the reason written",
     (await revenue()) === sold + 12000 &&
-      Number(await lineCost(pg, "1").inputValue()) === line1 + 8000 &&
+      amount(await lineCost(pg, "1").inputValue()) === line1 + 8000 &&
       (await pg.getByRole("textbox", { name: "Hvorfor den revideres" }).inputValue()) === "Aftaleseddel 1: Ekstra rækværk på altan 3" &&
       (await taken.count()) === 1 &&
       !(await flaws(pg)).includes("change-orders-waiting"),

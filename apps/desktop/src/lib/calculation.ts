@@ -212,7 +212,7 @@ const DECIMAL_MARK: Readonly<Record<Lang, string>> = { da: ",", en: "." };
  * being changed would trip over. */
 export const forInput = (value: string, lang: Lang): string => value.replace(".", DECIMAL_MARK[lang]);
 
-const GROUP_MARK: Readonly<Record<Lang, string>> = { da: ".", en: "," };
+export const GROUP_MARK: Readonly<Record<Lang, string>> = { da: ".", en: "," };
 /** A decimal as a field shows it while it isn't being typed in: its whole part grouped by thousands, in the language's
  * way ("2.547.200", "97.533,8"; "2,547,200" in English), its decimals as they are. Typed in, the field holds forInput's
  * form ("2547200"), which is what is read back (the QC of 2026-12-20). */

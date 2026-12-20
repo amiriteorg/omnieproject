@@ -100,7 +100,7 @@ const toList = async (pg) => {
   await cost(pg, "4").fill("30000");
   check("a line's cost changes the figures at once", (await kpis(pg)).includes("2.096.209,80 kr."), await kpis(pg));
   await pg.getByRole("button", { name: "Fortryd" }).click();
-  check("Undo takes it back", (await kpis(pg)).includes("2.090.209,80 kr.") && (await cost(pg, "4").inputValue()) === "24000");
+  check("Undo takes it back", (await kpis(pg)).includes("2.090.209,80 kr.") && (await cost(pg, "4").inputValue()) === "24.000");
   await pg.getByRole("button", { name: "Fjern budgetlinje 8" }).click();
   const removed = await message(pg);
   await pg.locator(".budget-message").getByRole("button", { name: "Fortryd" }).click();
@@ -194,7 +194,7 @@ const toList = async (pg) => {
   await toBudgets(pg);
   check(
     "another place and back: the revision open as it was left, not saved",
-    (await pg.getByLabel("Omsætning", { exact: true }).inputValue()) === "2700000" &&
+    (await pg.getByLabel("Omsætning", { exact: true }).inputValue()) === "2.700.000" &&
       (await pg.getByText("Dine ændringer, der ikke er gemt, er her stadig.").count()) === 1,
   );
   await toList(pg);

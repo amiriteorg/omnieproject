@@ -751,6 +751,22 @@ const pick = (pg, name, buffer) => pg.locator('input[type="file"]').setInputFile
     await one.fill("1234,5");
     await pg.keyboard.press("Tab");
     check("a number typed is grouped once the field is left", (await one.inputValue()) === "1.234,5", await one.inputValue());
+    // Not focused, then all of it selected and typed over in one go (as Playwright's fill does): the marks go before the
+    // selection is made, so the number is replaced, not added to (a stade's value read "31389003000000").
+    await one.fill("2000000");
+    await pg.keyboard.press("Tab");
+    check("a grouped number selected and typed over is replaced", (await one.inputValue()) === "2.000.000", await one.inputValue());
+    const caret = await one.evaluate(async (i) => {
+      i.setSelectionRange(5, 5); // after "2.000"
+      i.focus();
+      await new Promise((done) => setTimeout(done, 0)); // the focus handled
+      return { value: i.value, at: i.selectionStart };
+    });
+    check(
+      "a caret in a grouped number stays by its digit when the marks go",
+      caret.value === "2000000" && caret.at === 4,
+      JSON.stringify(caret),
+    );
   }
   await pg.close();
 }

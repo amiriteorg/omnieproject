@@ -1,8 +1,8 @@
 import { type DesktopUi, fill, type Lang } from "@omnie/localization";
-import { useId, useLayoutEffect, useRef, useState } from "react";
+import { useId, useState } from "react";
 import { FIELD } from "../components/page.tsx";
 import type { AmountProblem } from "../lib/adjust.ts";
-import { type Field, forInput, forReading, paragraphs, parseFieldExpression, plain } from "../lib/calculation.ts";
+import { type Field, forInput, forReading, GROUP_MARK, paragraphs, parseFieldExpression, plain } from "../lib/calculation.ts";
 import { cn } from "../lib/utils.ts";
 
 // The fields of a sales calculation (module 1) and its offer (module 2): a number typed in the language's way, a line of
@@ -35,30 +35,23 @@ export function NumberField({
   /** The smallest and largest it may be, as decimals ("1", "365"). */
   range?: { readonly min: string; readonly max: string };
 }) {
-  const [text, setText] = useState(() => forInput(value, lang));
+  // Grouped by thousands while it isn't being typed in ("2.547.200"), as typed while it is ("2547200") (the QC of
+  // 2026-12-20).
+  const [typing, setTyping] = useState(false);
+  const [text, setText] = useState(() => forReading(value, lang));
   const [problem, setProblem] = useState<AmountProblem | "range" | null>(null);
   const [computed, setComputed] = useState(false);
   const [shown, setShown] = useState(`${lang}:${value}`);
   if (shown !== `${lang}:${value}`) {
     setShown(`${lang}:${value}`);
-    setText(forInput(value, lang));
+    setText(typing ? forInput(value, lang) : forReading(value, lang));
     setProblem(null);
     setComputed(false);
   }
   const id = useId();
-  // Grouped by thousands while it isn't being typed in ("2.547.200"), as typed while it is ("2547200"); a field reached
-  // by Tab has all of it selected, so typing replaces it, as before (the QC of 2026-12-20).
-  const [typing, setTyping] = useState(false);
-  const input = useRef<HTMLInputElement>(null);
-  const selectAll = useRef(false);
-  useLayoutEffect(() => {
-    if (typing && selectAll.current) input.current?.select();
-    selectAll.current = false;
-  }, [typing]);
   return (
     <span className="relative grid min-w-0 gap-1">
       <input
-        ref={input}
         type="text"
         inputMode="decimal"
         autoComplete="off"
@@ -67,11 +60,24 @@ export function NumberField({
         aria-describedby={problem || computed ? id : undefined}
         disabled={disabled}
         className={cn(FIELD, NARROW, "text-right tabular-nums", className)}
-        value={typing || problem !== null ? text : forReading(value, lang)}
+        value={text}
         onFocus={(e) => {
-          const el = e.currentTarget;
-          selectAll.current = el.value.length > 0 && el.selectionStart === 0 && el.selectionEnd === el.value.length;
           setTyping(true);
+          if (problem !== null) return;
+          // The marks taken out once the browser has placed the caret or selection for the focus (a focus given by a
+          // script has its selection put back only after the focus event), kept on the same digits: all of it selected
+          // stays all of it, so what is typed next replaces it.
+          const el = e.currentTarget;
+          const typed = forInput(value, lang);
+          queueMicrotask(() => {
+            if (document.activeElement !== el || el.value === typed) return;
+            const on = (at: number | null) =>
+              at === null ? typed.length : at - (el.value.slice(0, at).split(GROUP_MARK[lang]).length - 1);
+            const [from, to] = [on(el.selectionStart), on(el.selectionEnd)];
+            el.value = typed;
+            el.setSelectionRange(from, to);
+            setText(typed);
+          });
         }}
         onChange={(e) => {
           const typed = e.target.value;
@@ -95,7 +101,7 @@ export function NumberField({
         onBlur={() => {
           setTyping(false);
           if (problem !== null) return;
-          setText(forInput(value, lang));
+          setText(forReading(value, lang));
           setComputed(false);
         }}
       />

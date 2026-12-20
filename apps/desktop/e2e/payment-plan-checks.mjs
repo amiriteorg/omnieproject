@@ -307,7 +307,7 @@ async function signedChangeOrder(pg) {
     "taken in: an instalment of its own for what it brings in, nothing more to look at",
     (await flaws(pg)).length === 0 &&
       taken.includes("Aftaleseddel 1") &&
-      takenAmount === "12000" &&
+      takenAmount === "12.000" &&
       (await message(pg)).includes("Aftalesedler taget med: 1"),
     `${taken.replace(/\s+/g, " ")} ${takenAmount}`,
   );

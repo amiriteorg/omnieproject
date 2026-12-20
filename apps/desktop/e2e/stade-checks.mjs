@@ -424,7 +424,7 @@ const after = monthName(new Date(now.getFullYear(), now.getMonth(), 1));
   check(
     "parts worth less than the project are said, and the rest added as a part in a press",
     differs.startsWith("Delene er 138.900 mindre værd") &&
-      parts.join() === "Hele projektet,3000000,Øvrigt,138900" &&
+      parts.join() === "Hele projektet,3.000.000,Øvrigt,138.900" &&
       !(await flaws(pg)).includes("value-differs"),
     `${differs} | ${parts}`,
   );
