@@ -33,11 +33,13 @@ import {
   type PlanRows,
   portfolioNow,
   readPlanRows,
+  sharedSpan,
+  spanOf,
   stadeNow,
   toInvoice,
 } from "../lib/key-figures.ts";
 import { localToday } from "../lib/phases.ts";
-import { portfolioMonths, untilNow } from "../lib/portfolio-months.ts";
+import { portfolioMonths, untilNow, within } from "../lib/portfolio-months.ts";
 import { type RecordsFailure, recordsHere } from "../lib/records.ts";
 import { type KeptStade, readStades, sheetInvoiced, stadeFlaws, stadeRows, whereTheMoneyIs } from "../lib/stade-record.ts";
 import { type FirmRow, readSubcontracts, totals } from "../lib/subcontracts.ts";
@@ -208,6 +210,24 @@ export function KeyFiguresView({
 
   const fell = now.moved?.lt(-FELL_POINTS) ?? false;
   const fromRecords = hasRecords === true;
+  // One span for the three month charts (the audit of 2026-12-20, Charts 8): each is laid on it, so a month sits in the
+  // same place in each. Only the charts shown count. Up to this month for the sheets: their months to come with nothing in
+  // them yet would only push the bars together.
+  const sums = untilNow(portfolio.finances, today.slice(0, 7));
+  const span = sharedSpan([
+    fromRecords && inOut ? spanOf(inOut.months) : null,
+    fromRecords && ready ? spanOf(money$) : null,
+    portfolio.projects > 0 ? spanOf(sums.months.flatMap((m) => (m.month === null ? [] : [{ month: m.month }]))) : null,
+  ]);
+  const inOutShown = span && ready && inOut && inOut.months.length > 0 ? inAndOut(ready.plans, ready.firms, today, 11, 12, span) : inOut;
+  const moneyShown =
+    span && money$.length > 0
+      ? whereTheMoneyIs(
+          stadeMonths.map((s) => ({ rows: s.rows })),
+          24,
+          span,
+        )
+      : money$;
   const recordsNote = read.state === "loading" ? k.reading : null;
   const lateInvoicing = invoicing !== null && invoicing.overdueCount > 0;
   // The figures, as shown and as exported: the same words.
@@ -383,9 +403,9 @@ export function KeyFiguresView({
               </footer>
             ) : null}
           </Panel>
-          {fromRecords && inOut && inOut.months.length > 0 ? (
-            <InOutPanel t={t} lang={lang} months={inOut.months} now={today.slice(0, 7)}>
-              {inOut.months.every((m) => m.invoiced.isZero() && m.planned.isZero()) ? (
+          {fromRecords && inOutShown && inOutShown.months.length > 0 ? (
+            <InOutPanel t={t} lang={lang} months={inOutShown.months} now={today.slice(0, 7)}>
+              {inOutShown.months.every((m) => m.invoiced.isZero() && m.planned.isZero()) ? (
                 // Only the subcontractors drawn: said, with the way to where the customers' half comes from.
                 <div className="mt-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-2 text-[12.5px] text-ink-2">
                   <p className="m-0" id="kf-in-out-none">
@@ -398,23 +418,23 @@ export function KeyFiguresView({
                   ) : null}
                 </div>
               ) : null}
-              {inOut.undatedCount > 0 || inOut.earlier > 0 || inOut.later > 0 ? (
+              {inOutShown.undatedCount > 0 || inOutShown.earlier > 0 || inOutShown.later > 0 ? (
                 <div className="mt-3 grid gap-1 text-[12.5px] text-ink-3">
-                  {inOut.undatedCount > 0 ? (
+                  {inOutShown.undatedCount > 0 ? (
                     <p className="m-0">
                       {sentence(
-                        fill(inOut.undatedCount === 1 ? k.inOut.undatedOne : k.inOut.undated, {
-                          count: inOut.undatedCount,
-                          amount: kr(lang, inOut.undated),
+                        fill(inOutShown.undatedCount === 1 ? k.inOut.undatedOne : k.inOut.undated, {
+                          count: inOutShown.undatedCount,
+                          amount: kr(lang, inOutShown.undated),
                         }),
                       )}
                     </p>
                   ) : null}
-                  {inOut.earlier > 0 || inOut.later > 0 ? (
+                  {inOutShown.earlier > 0 || inOutShown.later > 0 ? (
                     <p className="m-0">
                       {fill(k.inOut.outside, {
-                        from: formatMonth(lang, inOut.months[0]?.month ?? ""),
-                        to: formatMonth(lang, inOut.months.at(-1)?.month ?? ""),
+                        from: formatMonth(lang, inOutShown.months[0]?.month ?? ""),
+                        to: formatMonth(lang, inOutShown.months.at(-1)?.month ?? ""),
                       })}
                     </p>
                   ) : null}
@@ -422,22 +442,25 @@ export function KeyFiguresView({
               ) : null}
             </InOutPanel>
           ) : null}
-          {fromRecords && ready && money$.length > 0 ? (
-            <MoneyPanel t={t} lang={lang} months={money$} id="kf-money" className="kf-money" />
+          {fromRecords && ready && moneyShown.length > 0 ? (
+            <MoneyPanel t={t} lang={lang} months={moneyShown} id="kf-money" className="kf-money" />
           ) : null}
           {portfolio.projects > 0 ? (
             <div className="kf-months">
               <MonthsPanel
                 t={t}
                 lang={lang}
-                // Up to this month: the months to come with nothing in them yet would only push the chart's bars together.
-                finances={untilNow(portfolio.finances, today.slice(0, 7))}
+                finances={sums}
                 summed={{
                   title: t.timeline.portfolioMonths,
                   notes: portfolioAbout(t, portfolio, false, monthsLead),
                   warnings: portfolioWarnings(t, lang, portfolio),
                   blank: t.timeline.portfolioBlank,
                   empty: t.timeline.portfolioEmpty,
+                  chart: span ? within(sums, span.from, span.to) : undefined,
+                  // The plot's edges where Ind og ud's and Hvor er pengene's are (stade-chart.tsx: LEFT, and 8px at the
+                  // right), so each month sits under its own in the charts above.
+                  inset: span ? "ml-[64px] mr-[8px]" : undefined,
                 }}
               />
             </div>

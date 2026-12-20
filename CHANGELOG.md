@@ -6,6 +6,10 @@ repository on GitHub starts its own numbering.
 
 ## Unreleased
 
+- **One month axis on Nøgletal.** Ind og ud, Hvor er pengene and Alle projekter, måned for måned had three spans of
+  months, bars of two widths, dashed gridlines in one and "592.923,74 kr." beside "385.940". Now they share one span and
+  one plot width, so November sits in the same place in all three, labelled alike, also on a phone. Every month axis in
+  Omnie writes a month the same way ("dec", the year under it) and thins its labels by one rule.
 - **Not invoiced, by what.** Under "Hvor ender vi?" the estimate of work not yet invoiced names its basis first:
   "Efter omkostning: ca. 111.401 kr. ikke faktureret (brugt 96 %, faktureret 90 %)". Stade, on the same page, goes by
   the percent done set in it and can give another amount; how the estimate is worked out now says so.

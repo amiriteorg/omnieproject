@@ -1,4 +1,4 @@
-import { type DesktopUi, fill, formatMoney, type Lang } from "@omnie/localization";
+import { type DesktopUi, fill, formatAmount, formatMoney, type Lang } from "@omnie/localization";
 import { Fragment, type KeyboardEvent, type ReactNode, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { LINK } from "../components/page.tsx";
 import { AboutButton, AboutText, ChartKey, PANEL_FOOT, Panel, useAbout } from "../components/panel.tsx";
@@ -449,10 +449,17 @@ function CostsPanel({
 }
 
 // A figure in the readout: in kroner to the øre, or why there is none.
-function readoutAmount(t: DesktopUi, lang: Lang, value: SheetValue, derived = false, errorIs?: string): string {
+/** An amount as a chart's readout draws it, as Nøgletal's other charts draw theirs (the audit of 2026-12-20, Charts 8):
+ * no currency, the øre only where there are any. */
+const plain = (lang: Lang, amount: string): string => {
+  const cents = formatAmount(lang, amount, 2);
+  return (/[.,]00$/.test(cents) ? formatAmount(lang, amount, 0) : cents).replace(/^-/, "\u2212");
+};
+
+function readoutAmount(t: DesktopUi, lang: Lang, value: SheetValue, derived = false, errorIs?: string, drawn = false): string {
   switch (value.state) {
     case "amount":
-      return formatMoney(lang, value.amount, "DKK");
+      return drawn ? plain(lang, value.amount) : formatMoney(lang, value.amount, "DKK");
     case "blank":
       return "–";
     case "error":
@@ -518,10 +525,11 @@ function MonthChart({
   };
   const shownIndex = active ?? (latest >= 0 ? latest : null);
   const shown = shownIndex === null ? undefined : columns[shownIndex];
-  const money = (value: SheetValue) => readoutAmount(t, lang, value, summed);
-  const running = (value: SheetValue) => readoutAmount(t, lang, value, true);
-  const revenueMoney = (value: SheetValue) => readoutAmount(t, lang, value, summed, revenueWhy);
-  const revenueRunning = (value: SheetValue) => readoutAmount(t, lang, value, true, revenueWhy);
+  // Said in kroner and øre to a screen reader; drawn in the readout as the other charts draw theirs.
+  const money = (value: SheetValue, drawn = false) => readoutAmount(t, lang, value, summed, undefined, drawn);
+  const running = (value: SheetValue, drawn = false) => readoutAmount(t, lang, value, true, undefined, drawn);
+  const revenueMoney = (value: SheetValue, drawn = false) => readoutAmount(t, lang, value, summed, revenueWhy, drawn);
+  const revenueRunning = (value: SheetValue, drawn = false) => readoutAmount(t, lang, value, true, revenueWhy, drawn);
   // Read again with fewer months, the tab stop stays on a column that is there.
   const tabStop = Math.min(stop, columns.length - 1);
   const move = (e: KeyboardEvent, i: number) => {
@@ -553,32 +561,32 @@ function MonthChart({
           <>
             <span className="readout-month font-semibold">{shown.current ? `${shown.name} · ${t.finances.thisMonth}` : shown.name}</span>
             <span>
-              {t.finances.cost} {money(shown.figures.cost)}
+              {t.finances.cost} {money(shown.figures.cost, true)}
             </span>
             <span>
-              {t.finances.invoiced} {revenueMoney(shown.figures.revenue)}
+              {t.finances.invoiced} {revenueMoney(shown.figures.revenue, true)}
             </span>
             {shown.reached ? (
               <>
                 <span className="text-ink-3">
-                  {t.finances.costSoFar} {running(shown.running.cost)}
+                  {t.finances.costSoFar} {running(shown.running.cost, true)}
                 </span>
                 <span className="text-ink-3">
-                  {t.finances.invoicedSoFar} {revenueRunning(shown.running.revenue)}
+                  {t.finances.invoicedSoFar} {revenueRunning(shown.running.revenue, true)}
                 </span>
               </>
             ) : null}
           </>
         ) : null}
       </p>
-      {/* The plot: dashed hairlines at round amounts, labelled compactly in Ink 3 to their left, over a solid zero line;
-          34px under it for the months' names. */}
+      {/* The plot: hairlines at round amounts, labelled compactly in Ink 3 to their left, over a stronger zero line, as
+          the other charts draw theirs; 34px under it for the months' names. */}
       <div className={cn("relative h-[220px]", inset)}>
         <div className="gridlines absolute inset-x-0 top-0 bottom-[34px]" aria-hidden="true">
           {scale.ticks.map((tick) => (
             <div
               key={tick}
-              className={cn("absolute inset-x-0 border-t", tick === 0 ? "border-line-strong" : "border-border border-dashed")}
+              className={cn("absolute inset-x-0 border-t", tick === 0 ? "border-line-strong" : "border-border")}
               style={{ bottom: `${position(scale, tick) * 100}%` }}
             >
               <span className="absolute top-[-8px] right-[calc(100%+10px)] whitespace-nowrap text-[11.5px] text-ink-3 tabular-nums">
@@ -638,7 +646,7 @@ function MonthChart({
                       <span
                         key={series}
                         className={cn(
-                          "bar-unknown absolute h-[18px] w-[min(34%,14px)] min-w-[10px] rounded-[3px] border border-warn border-dashed text-center text-[10.5px] text-warn leading-[16px]",
+                          "bar-unknown absolute h-[18px] w-[min(34%,12px)] min-w-[10px] rounded-[3px] border border-warn border-dashed text-center text-[10.5px] text-warn leading-[16px]",
                           series,
                           SIDE[series],
                         )}
@@ -650,7 +658,7 @@ function MonthChart({
                       <span
                         key={series}
                         className={cn(
-                          "bar absolute w-[min(34%,14px)]",
+                          "bar absolute w-[min(34%,12px)]",
                           series,
                           SIDE[series],
                           series === "cost"

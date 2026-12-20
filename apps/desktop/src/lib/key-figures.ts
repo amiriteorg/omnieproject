@@ -294,12 +294,41 @@ const addMonths = (month: string, by: number) => {
   return `${String(Math.floor(i / 12)).padStart(4, "0")}-${String((i % 12) + 1).padStart(2, "0")}`;
 };
 
+/** Months "YYYY-MM" from `from` to `to`, both in it. */
+export interface Span {
+  readonly from: string;
+  readonly to: string;
+}
+
+/** One span for Nøgletal's month charts, so a month sits in the same place in each (the audit of 2026-12-20, Charts 8):
+ * from the earliest month any of them has to the latest, at most `max` months, the newest kept. Null where none has any. */
+export function sharedSpan(spans: readonly (Span | null)[], max = 24): Span | null {
+  const given = spans.filter((s): s is Span => s !== null);
+  if (given.length === 0) return null;
+  const to = given
+    .map((s) => s.to)
+    .sort()
+    .at(-1) as string;
+  const first = given.map((s) => s.from).sort()[0] as string;
+  return { from: [first, addMonths(to, 1 - max)].sort()[1] as string, to };
+}
+
+/** The months a list starts and ends with, as a span; null where it has none. */
+export const spanOf = (months: readonly { readonly month: string }[]): Span | null => {
+  const first = months[0];
+  const last = months.at(-1);
+  return first && last ? { from: first.month, to: last.month } : null;
+};
+
+/** Money in and out month by month: by default from 11 months back to 12 ahead, cut to the months with anything; on
+ * exactly `span`'s months where it is given (Nøgletal's shared span). */
 export function inAndOut(
   plans: readonly { readonly milestones: readonly PaymentMilestone[] }[],
   firms: readonly FirmRow[],
   today: string,
   back = 11,
   ahead = 12,
+  span?: Span,
 ): InOut {
   const at = new Map<string, { invoiced: Dec; planned: Dec; overdue: Dec; approved: Dec; waiting: Dec }>();
   const month = (m: string) => {
@@ -341,8 +370,8 @@ export function inAndOut(
   if (first === undefined || last === undefined) return { months: [], undated, undatedCount, earlier: 0, later: 0 };
   const now = monthOf(today);
   // The later of the first month and the window's start; the earlier of the last and its end ("YYYY-MM" sorts as dates).
-  const from = [first, addMonths(now, -back)].sort()[1] as string;
-  const to = [last, addMonths(now, ahead)].sort()[0] as string;
+  const from = span?.from ?? ([first, addMonths(now, -back)].sort()[1] as string);
+  const to = span?.to ?? ([last, addMonths(now, ahead)].sort()[0] as string);
   const months: InOutMonth[] = [];
   for (let m = from; m <= to; m = addMonths(m, 1)) {
     const got = at.get(m);

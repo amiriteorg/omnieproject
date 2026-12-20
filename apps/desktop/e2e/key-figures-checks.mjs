@@ -322,7 +322,9 @@ const rows = async (pg) => (await pg.locator(".kf-margins li button").allInnerTe
   const valued = await chart.getByRole("slider").getAttribute("aria-valuetext");
   check(
     "in and out opens on this month, said in words, the overdue invoicing included, and the undated row said",
-    (valued ?? "").startsWith("Ind og ud, 9 måneder. december 2026: Faktureret 0 · Planlagt ") &&
+    // Nøgletal's shared span (the audit of 2026-12-20, C8): December 2025, the sheets' first month, to March 2027, the
+    // plan's last.
+    (valued ?? "").startsWith("Ind og ud, 16 måneder. december 2026: Faktureret 0 · Planlagt ") &&
       (valued ?? "").includes("heraf forfalden") &&
       (await chart.getByText(/^1 rate uden dato er ikke med: [\d.]+,00\skr\.$/).count()) === 1,
     valued ?? "",
@@ -360,7 +362,7 @@ const rows = async (pg) => (await pg.locator(".kf-margins li button").allInnerTe
   const december = inOutRows.find((r) => r.startsWith("december 2026")) ?? "";
   check(
     "Ind og ud as a table: a row a month in whole kroner, this month's overdue said with its amount, and no chart",
-    inOutRows.length === 9 &&
+    inOutRows.length === 16 &&
       /heraf forfalden [\d.]+/.test(december) &&
       !inOutRows.some((r) => /\d,\d\d/.test(r)) &&
       (await chart.getByText("Afrundet til hele kr.").count()) === 1 &&
@@ -397,15 +399,19 @@ const rows = async (pg) => (await pg.locator(".kf-margins li button").allInnerTe
   await pg.waitForTimeout(300);
   const width = await pg.evaluate(() => document.documentElement.scrollWidth);
   check("a phone, with an instalment overdue: nothing wider than the window", width <= 390, `${width}px`);
-  // Labelled every few months, the labels still say the year where it starts and where it changes.
-  const months = (await chart.locator("[role=slider] svg text").allTextContents()).map(flat).filter((l) => /^\p{L}/u.test(l));
+  // Labelled every few months, the labels still say the year where it starts and where it changes: the first label, and
+  // each whose year isn't the label's before it, has its year under it; no other.
+  const months = await chart
+    .locator("[role=slider] svg text[data-month]")
+    .evaluateAll((ts) => ts.map((t) => ({ month: t.dataset.month ?? "", year: t.querySelectorAll("tspan")[1]?.textContent ?? null })));
   check(
     "a phone's month labels say the year first and where it changes",
     months.length >= 3 &&
-      /2026$/.test(months[0]) &&
-      months.filter((l) => /\d{4}$/.test(l)).length === 2 &&
-      months.some((l) => /2027$/.test(l)),
-    months.join(" | "),
+      new Set(months.map((m) => m.month.slice(0, 4))).size >= 2 &&
+      months.every((m, i) =>
+        i === 0 || m.month.slice(0, 4) !== months[i - 1].month.slice(0, 4) ? m.year === m.month.slice(0, 4) : m.year === null,
+      ),
+    months.map((m) => `${m.month}${m.year ? ` ${m.year}` : ""}`).join(" | "),
   );
   await pg.setViewportSize({ width: 1280, height: 900 });
   await plan.getByRole("button", { name: "Åbn betalingsplanen" }).click();
@@ -710,6 +716,61 @@ for (const theme of ["light", "dark"]) {
         .join(", "),
     );
   }
+  await pg.close();
+}
+
+{
+  // The audit of 2026-12-20 (C8): Nøgletal's three month charts had three spans, bars of two widths, dashed gridlines in
+  // one, and "592.923,74 kr." beside "385.940". Now one span, so a month is found in one place in each, drawn alike.
+  const pg = await page();
+  await toPlace(pg);
+  await pg.locator(".kf-months figure").waitFor();
+  await pg.waitForTimeout(500);
+  const charts = await pg.evaluate(() =>
+    [".in-out-chart", ".kf-money figure", ".kf-months figure"].map((sel) => {
+      const f = document.querySelector(sel);
+      if (!f) return { sel, labels: [], dashed: -1, readout: "" };
+      const labels = [...f.querySelectorAll("svg text tspan:first-child, .column-label .month-short")]
+        .filter((e) => e.textContent.trim() !== "")
+        .map((e) => {
+          const b = e.getBoundingClientRect();
+          return { t: e.textContent.trim(), x: Math.round(b.left + b.width / 2) };
+        });
+      const dashed = [...f.querySelectorAll("line, .gridlines > div")].filter((e) => {
+        const s = getComputedStyle(e);
+        return (s.strokeDasharray !== "" && s.strokeDasharray !== "none") || s.borderTopStyle === "dashed";
+      }).length;
+      const readout = (f.querySelector(".readout")?.textContent ?? "").replace(/\s+/g, " ").trim();
+      return { sel, labels, dashed, readout };
+    }),
+  );
+  const [inOut, money, months] = charts;
+  const said = (o) => `${o.sel}: ${o.labels.map((l) => `${l.t}@${l.x}`).join(" ")}`;
+  check(
+    "Nøgletal's three month charts have one span, each month in the same place in each",
+    inOut.labels.length > 1 &&
+      [money, months].every(
+        (o) =>
+          o.labels.length === inOut.labels.length &&
+          o.labels.every((l, i) => l.t === inOut.labels[i].t && Math.abs(l.x - inOut.labels[i].x) <= 1),
+      ),
+    charts.map(said).join(" // "),
+  );
+  check(
+    "drawn alike: no dashed gridline in any of them",
+    charts.every((o) => o.dashed === 0),
+    charts.map((o) => `${o.sel} ${o.dashed}`).join(", "),
+  );
+  check(
+    "each readout draws its amounts as the others do, without kr.",
+    charts.every((o) => o.readout !== "" && !o.readout.includes("kr.")),
+    charts.map((o) => o.readout).join(" // "),
+  );
+  check(
+    "Hvor er pengene opens on its newest month with a stade, its span running on to December",
+    money.readout.startsWith("november 2026") && money.labels.at(-1)?.t === "dec",
+    `${money.readout} // ${said(money)}`,
+  );
   await pg.close();
 }
 
