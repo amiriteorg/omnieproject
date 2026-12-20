@@ -7,6 +7,7 @@ import { Icon } from "../icons.tsx";
 import { contribution, contributionRatio, originalBudget } from "../lib/contribution.ts";
 import { type Bridge, bridge, costRowId, forecast, overruns } from "../lib/forecast.ts";
 import type { ProjectRow } from "../lib/ipc.ts";
+import { FELL_POINTS } from "../lib/key-figures.ts";
 import { pace } from "../lib/pace.ts";
 import { decimal as decimalOf } from "../lib/portfolio-months.ts";
 import { scaled } from "../lib/sort.ts";
@@ -48,7 +49,9 @@ function toOre(units: bigint): bigint {
 
 /** Against the original budget: how much better or worse the expected contribution is, said as a status (icon, word,
  * colour), then the original DB and DG it is measured from (Budget PROJEKT, lib/contribution.ts). Where the original
- * isn't known, nothing is said; where the expected isn't, only the original. */
+ * isn't known, nothing is said; where the expected isn't, only the original. Worse is red only where the DG fell more
+ * than FELL_POINTS since it was sold, the rule Nøgletal flags a project by; a smaller fall is said in ink (the QC of
+ * 2026-12-20: "706,00 kr. under" in red beside a green "På sporet"). Where no DG can be worked out, worse is red. */
 function Verdict({ t, lang, row, expected }: { t: DesktopUi; lang: Lang; row: ProjectRow; expected: ProjectRow["revenue"] }) {
   const db = contribution(row.plan);
   if (db.state !== "known") return null;
@@ -69,11 +72,16 @@ function Verdict({ t, lang, row, expected }: { t: DesktopUi; lang: Lang; row: Pr
   const was = scaled(db.amount);
   const diff = now === null || was === null ? null : toOre(now - was);
   const amount = diff === null ? "" : moneyText(lang, decimalOf(diff < 0n ? -diff : diff));
+  const ratioNow = contributionRatio(expected, originalBudget(row.plan).revenue);
+  const dgNow = ratioNow === null ? null : scaled(ratioNow);
+  const dgWas = dg === null ? null : scaled(dg);
+  const fell = scaled(String(FELL_POINTS));
+  const fellFar = dgNow === null || dgWas === null || fell === null || dgNow - dgWas < -fell;
   return (
     // A status line, 14px/500: the words carry it, the colour (with its icon) only repeats them; under it, in Ink 3,
     // what it is measured from.
     <div className="ending-verdict px-5 pt-[2px] pb-[14px]">
-      {diff === null ? null : diff < 0n ? (
+      {diff === null ? null : diff < 0n && fellFar ? (
         <p className={cn(VERDICT, "worse text-bad")}>
           <Icon name="over" size={15} />
           {fill(t.project.verdictWorse, { amount })}
@@ -83,6 +91,8 @@ function Verdict({ t, lang, row, expected }: { t: DesktopUi; lang: Lang; row: Pr
           <Icon name="onTrack" size={15} />
           {fill(t.project.verdictBetter, { amount })}
         </p>
+      ) : diff < 0n ? (
+        <p className={VERDICT}>{fill(t.project.verdictWorse, { amount })}</p>
       ) : (
         <p className={VERDICT}>{t.project.verdictSame}</p>
       )}

@@ -517,6 +517,22 @@ const verdictOf = async (data, lang = "da") => {
   );
   const oneOre = await verdictOf(varied((plan) => (plan.costBudgetProject = "1657477.744")));
   check("…and from half an øre it is a whole øre", oneOre.line === "DB ender 0,01 kr. under det oprindelige budget", oneOre.line);
+  // The QC of 2026-12-20: "DB ender 706,00 kr. under" in red, with ⚠, beside a green "På sporet". Red only where the DG
+  // fell more than Nøgletal's 2 points since it was sold (FELL_POINTS), the rule Nøgletal flags a project by.
+  check("a fall of an øre is said in ink, not red", oneOre.colour === "ink", JSON.stringify(oneOre));
+  // Revenue 1.840.000: 36.800 kr. is DG 11,9 % to 9,9 %, 2,0 points; 38.800 kr. is 12,0 % to 9,9 %, 2,1 points.
+  const twoPoints = await verdictOf(varied((plan) => (plan.costBudgetProject = "1620677.75")));
+  check(
+    "a DG 2,0 points down is said in words and ink, not red",
+    twoPoints.line === "DB ender 36.800,00 kr. under det oprindelige budget" && twoPoints.colour === "ink",
+    JSON.stringify(twoPoints),
+  );
+  const pastTwo = await verdictOf(varied((plan) => (plan.costBudgetProject = "1618677.75")));
+  check(
+    "2,1 points down is red, marked worse",
+    pastTwo.line === "DB ender 38.800,00 kr. under det oprindelige budget" && /\bworse\b/.test(pastTwo.colour ?? ""),
+    JSON.stringify(pastTwo),
+  );
 }
 
 {
