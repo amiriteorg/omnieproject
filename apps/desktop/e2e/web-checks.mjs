@@ -2800,6 +2800,9 @@ async function child(url, fixtures) {
     await settle();
     await page.reload();
     await toList(page);
+    // Quiet before 8g reloads it: the new document asks for the wasm and a font just after it loads, and a reload then cuts
+    // them short (seen on CI and here, 2026-12-20).
+    await settle();
     const refusals = (p) => /Failed to load resource: the server responded with a status of (401|403|409)\b/.test(p);
     const during = problems.splice(problemsFrom);
     problems.push(...during.filter((p) => !refusals(p)));
