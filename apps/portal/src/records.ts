@@ -228,9 +228,8 @@ async function answer(ctx: Ctx, session: Session): Promise<Response> {
     // What it was made from is checked again as it is approved: another budget may have been approved since it was saved.
     if (kind.check) {
       const shown = await store.get(kindName, id, expected as number);
-      if (!shown) return notFound();
-      // A stale or already approved one is answered by the store as it always is.
-      const open = shown.head.version === expected && shown.head.state !== "approved";
+      // A missing, stale or already approved one is answered by the store as it always is.
+      const open = shown !== null && shown.head.version === expected && shown.head.state !== "approved";
       const refused = open ? await kind.check(store, shown.body, shown.head.project) : null;
       if (refused) return json({ error: "bad_basis", problem: refused }, 409);
     }

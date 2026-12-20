@@ -373,4 +373,13 @@ describe("a project's budget (module 3)", () => {
       "record_approved",
     );
   });
+
+  it("approved at a version it doesn't have yet, it is answered as any record is: with the head", async () => {
+    const { manager, finance, calc } = await sold();
+    const first = (await make(manager, budgetBody(calc))).json.record;
+    const ahead = await finance.client.post(`/api/records/budget/${first.id}/approve`, { version: 2, note: "Overdraget" });
+    expect(ahead).toMatchObject({ status: 409, json: { error: "version_conflict", record: { id: first.id, version: 1 } } });
+    const missing = await finance.client.post(`/api/records/budget/${crypto.randomUUID()}/approve`, { version: 1, note: "Ja" });
+    expect(missing.status).toBe(404);
+  });
 });
