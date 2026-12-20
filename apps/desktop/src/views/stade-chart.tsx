@@ -4,8 +4,9 @@ import { type KeyboardEvent, type PointerEvent, type ReactNode, useLayoutEffect,
 import { LINK } from "../components/page.tsx";
 import { ChartKey, Panel, PanelHead } from "../components/panel.tsx";
 import { position, type Scale, scaleFor } from "../lib/chart.ts";
-import { axisAmount } from "../lib/finances.ts";
+import { axisAmount, CROWDED, currentMonth } from "../lib/finances.ts";
 import type { MoneyMonth, StadeRow } from "../lib/stade-record.ts";
+import { spaced } from "../lib/timeline.ts";
 import { cn } from "../lib/utils.ts";
 import { amount } from "./calculation-editor.tsx";
 import { CELL, HEAD, NUM, TABLE } from "./finances.tsx";
@@ -19,9 +20,10 @@ import { CELL, HEAD, NUM, TABLE } from "./finances.tsx";
 // between months, and the readout above says the month's figures, as the pointer does. The exact figures are the tables'.
 
 // Shared with Nøgletal's month chart (views/key-figures-chart.tsx), so the two read alike.
-export const HEIGHT = 232;
+export const HEIGHT = 246;
 export const TOP = 12;
-export const BOTTOM = 26;
+// Two lines under the plot: a month's short name, and its year under it where the year is said.
+export const BOTTOM = 40;
 export const LEFT = 64;
 
 /** The width a chart has, measured, so its text is drawn at its own size and never scaled. */
@@ -42,29 +44,45 @@ export function useWidth(): [React.RefObject<HTMLDivElement | null>, number] {
 
 /** A month's short name under the axis: "nov.", and "nov. 2026" where `year` (see `yearAt`). */
 export function monthLabel(lang: Lang, month: string, year: boolean): string {
-  const name = new Intl.DateTimeFormat(lang === "da" ? "da-DK" : "en-GB", { month: "short", timeZone: "UTC" }).format(
-    new Date(`${month}-01T00:00:00Z`),
-  );
+  const name = new Intl.DateTimeFormat(lang === "da" ? "da-DK" : "en-GB", { month: "short", timeZone: "UTC" })
+    .format(new Date(`${month}-01T00:00:00Z`))
+    .replace(/\.$/, "");
   return year ? `${name} ${month.slice(0, 4)}` : name;
 }
 
-/** Which labelled months say their year: the first labelled, and each in another year than the label before it. So a
- * narrow chart that labels only every third month still says where a new year starts ("sep. 2026 · dec. · mar. 2027"). */
-export function yearAt(months: readonly string[], show: (i: number) => boolean): (i: number) => boolean {
-  const said = new Set<number>();
-  let year = "";
-  months.forEach((month, i) => {
-    if (!show(i)) return;
-    if (month.slice(0, 4) !== year) said.add(i);
-    year = month.slice(0, 4);
-  });
-  return (i) => said.has(i);
+/** A month's name under the plot, as Tidslinje and Måned for måned write theirs (the audit of 2026-12-20, Charts 8): its
+ * short name, and its year on a line under it where the year is said. */
+export function MonthTick({ lang, month, x, year, className }: { lang: Lang; month: string; x: number; year: boolean; className: string }) {
+  return (
+    <text x={x} y={HEIGHT - BOTTOM + 17} textAnchor="middle" className={className} data-month={month}>
+      <tspan x={x}>{monthLabel(lang, month, false)}</tspan>
+      {year ? (
+        <tspan x={x} dy={14}>
+          {month.slice(0, 4)}
+        </tspan>
+      ) : null}
+    </text>
+  );
 }
 
-/** Which months are labelled: every one where there is room, else every k-th, the newest always. */
-export function labelled(count: number, band: number): (i: number) => boolean {
-  const every = Math.max(1, Math.ceil(64 / Math.max(band, 1)));
-  return (i) => i === count - 1 || (count - 1 - i) % every === 0;
+/** Which months are labelled, and which say their year under them, as Tidslinje and Måned for måned label theirs
+ * (lib/finances.ts `columnsOf`, lib/timeline.ts `spaced`), so charts laid on one span label the same months (the audit of
+ * 2026-12-20, Charts 8): every one where there is room (`band` px each), else this month first, then where a year starts,
+ * then from the left; past 18 months every third, as Måned for måned. */
+export function monthTicks(lang: Lang, months: readonly string[], band: number, now = currentMonth(new Date())) {
+  const crowded = months.length > CROWDED;
+  const labels = spaced(
+    months.map((month, i) => {
+      const year = i === 0 || month.endsWith("-01") ? month.slice(0, 4) : null;
+      const current = month === now;
+      return { short: !crowded || year !== null || current || i % 3 === 0 ? monthLabel(lang, month, false) : "", year, current };
+    }),
+    band,
+  );
+  return {
+    show: (i: number) => (labels[i]?.short ?? "") !== "",
+    year: (i: number) => (labels[i]?.year ?? null) !== null,
+  };
 }
 
 /** The roving month: the one pointed at or focused, else `rest` (the newest). */
@@ -233,10 +251,10 @@ export function ProgressChart({
   });
   if (run) runs.push(run);
   const earnedPath = earned.map((v, i) => `${i === 0 ? "M" : "L"}${x(i)},${y(v)}`).join("");
-  const show = labelled(rows.length, band);
-  const year = yearAt(
+  const { show, year } = monthTicks(
+    lang,
     rows.map((row) => row.month),
-    show,
+    band,
   );
   const r = rows[shown];
   const lastEarned = earned.at(-1) as number;
@@ -357,15 +375,14 @@ export function ProgressChart({
           ) : null}
           {rows.map((row, i) =>
             show(i) ? (
-              <text
+              <MonthTick
                 key={row.month}
+                lang={lang}
+                month={row.month}
                 x={x(i)}
-                y={HEIGHT - 6}
-                textAnchor="middle"
+                year={year(i)}
                 className={cn("text-[11.5px]", i === shown ? "fill-ink font-medium" : "fill-ink-3", "forced-colors:fill-[CanvasText]")}
-              >
-                {monthLabel(lang, row.month, year(i))}
-              </text>
+              />
             ) : null,
           )}
         </svg>
@@ -402,7 +419,9 @@ export function MoneyChart({
 }) {
   const s = t.stade.chart;
   const [box, width] = useWidth();
-  const { active, setActive, shown, keys, pointer } = useMonth(months.length);
+  // It opens on the newest month with a stade: laid on Nøgletal's shared span, the months after it are empty.
+  const newest = months.reduce((last, mm, i) => (mm.counted + mm.unknown > 0 ? i : last), -1);
+  const { active, setActive, shown, keys, pointer } = useMonth(months.length, newest >= 0 ? newest : months.length - 1);
   if (months.length === 0) return null;
   const plot = HEIGHT - TOP - BOTTOM;
   const scale = scaleFor(months.flatMap((m) => [num(m.over), -num(m.under)])) ?? { top: 1, bottom: -1, ticks: [0] };
@@ -415,10 +434,10 @@ export function MoneyChart({
   const x = (i: number) => LEFT + band * i + (band - barW) / 2;
   const y = (v: number) => TOP + (1 - position(full, v)) * plot;
   const zero = y(0);
-  const show = labelled(months.length, band);
-  const year = yearAt(
+  const { show, year } = monthTicks(
+    lang,
     months.map((mm) => mm.month),
-    show,
+    band,
   );
   const m = months[shown];
   const net = (mm: MoneyMonth) => mm.over.minus(mm.under);
@@ -486,15 +505,14 @@ export function MoneyChart({
           <Halves zero={zero} plot={plot} above={s.overHalf} below={s.underHalf} />
           {months.map((mm, i) =>
             show(i) ? (
-              <text
+              <MonthTick
                 key={mm.month}
+                lang={lang}
+                month={mm.month}
                 x={x(i) + barW / 2}
-                y={HEIGHT - 6}
-                textAnchor="middle"
+                year={year(i)}
                 className={cn("text-[11.5px]", i === shown ? "fill-ink font-medium" : "fill-ink-3", "forced-colors:fill-[CanvasText]")}
-              >
-                {monthLabel(lang, mm.month, year(i))}
-              </text>
+              />
             ) : null,
           )}
         </svg>

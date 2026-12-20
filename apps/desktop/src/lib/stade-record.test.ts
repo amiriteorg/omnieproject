@@ -210,5 +210,16 @@ describe("where the money is", () => {
     ]);
     expect(whereTheMoneyIs([{ rows: one }], 2).map((m) => m.month)).toEqual(["2026-10", "2026-11"]);
     expect(whereTheMoneyIs([])).toEqual([]);
+    // On Nøgletal's shared span (the audit of 2026-12-20, Charts 8): its months exactly, those without a stade empty.
+    const laid = whereTheMoneyIs([{ rows: one }], 24, { from: "2026-07", to: "2026-12" });
+    expect(laid.map((m) => [m.month, m.counted])).toEqual([
+      ["2026-07", 0],
+      ["2026-08", 0],
+      ["2026-09", 1],
+      ["2026-10", 1],
+      ["2026-11", 1],
+      ["2026-12", 0],
+    ]);
+    expect(whereTheMoneyIs([], 24, { from: "2026-07", to: "2026-12" })).toEqual([]);
   });
 });

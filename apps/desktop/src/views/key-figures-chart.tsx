@@ -15,7 +15,8 @@ import {
   Halves,
   HEIGHT,
   LEFT,
-  monthLabel,
+  MonthTick,
+  monthTicks,
   num,
   Readout,
   Rounded,
@@ -23,7 +24,6 @@ import {
   useMonth,
   useWidth,
   whole,
-  yearAt,
 } from "./stade-chart.tsx";
 
 // Nøgletal's money in and out (module 9b), drawn as Stade's Hvor er pengene is (the same marks, axis and keys): above the
@@ -74,12 +74,12 @@ export function InOutChart({
   const x = (i: number) => LEFT + band * i + (band - barW) / 2;
   const y = (v: number) => TOP + (1 - position(full, v)) * plot;
   const zero = y(0);
-  // Labelled from this month out, every k-th where there isn't room for each.
-  const every = Math.max(1, Math.ceil(64 / Math.max(band, 1)));
-  const show = (i: number) => Math.abs(i - current) % every === 0;
-  const year = yearAt(
+  // Labelled as the other month axes are: this month first where there isn't room for each.
+  const { show, year } = monthTicks(
+    lang,
     months.map((mm) => mm.month),
-    show,
+    band,
+    now,
   );
   const m = months[shown];
   const none = (mm: InOutMonth) => mm.invoiced.isZero() && mm.planned.isZero();
@@ -210,20 +210,19 @@ export function InOutChart({
           <Halves zero={zero} plot={plot} above={c.inHalf} below={c.outHalf} />
           {months.map((mm, i) =>
             show(i) ? (
-              <text
+              <MonthTick
                 key={mm.month}
+                lang={lang}
+                month={mm.month}
                 x={x(i) + barW / 2}
-                y={HEIGHT - 6}
-                textAnchor="middle"
+                year={year(i)}
                 className={cn(
                   "text-[11.5px]",
                   i === shown ? "fill-ink font-medium" : "fill-ink-3",
                   i === current && "font-semibold",
                   "forced-colors:fill-[CanvasText]",
                 )}
-              >
-                {monthLabel(lang, mm.month, year(i))}
-              </text>
+              />
             ) : null,
           )}
         </svg>

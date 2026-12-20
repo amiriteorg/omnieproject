@@ -4,7 +4,18 @@ import { describe, expect, it } from "vitest";
 import { contribution, contributionRatio, originalBudget } from "./contribution.ts";
 import { company, portfolio } from "./demo/portfolio.ts";
 import type { ProjectRow } from "./ipc.ts";
-import { along, dgAxis, keyFiguresReport, margins, percentOf, portfolioNow, stadeNow } from "./key-figures.ts";
+import {
+  along,
+  dgAxis,
+  inAndOut,
+  keyFiguresReport,
+  margins,
+  percentOf,
+  portfolioNow,
+  sharedSpan,
+  spanOf,
+  stadeNow,
+} from "./key-figures.ts";
 import type { StadeRow } from "./stade-record.ts";
 
 // Nøgletal's figures (module 9), on the demo's invented company: each project's DG as its own page says it, the sums over
@@ -17,6 +28,58 @@ const withPlan = (row: ProjectRow, change: Partial<NonNullable<ProjectRow["plan"
   ...row,
   key: `${row.key}-changed`,
   plan: row.plan ? { ...row.plan, ...change } : null,
+});
+
+// The audit of 2026-12-20, Charts 8: Nøgletal's three month charts on one span, so a month sits in one place in each.
+describe("one span for the month charts", () => {
+  it("runs from the earliest month any chart has to the latest", () => {
+    expect(
+      sharedSpan([
+        { from: "2026-07", to: "2026-12" },
+        { from: "2026-01", to: "2026-11" },
+        { from: "2025-12", to: "2026-12" },
+      ]),
+    ).toEqual({ from: "2025-12", to: "2026-12" });
+  });
+
+  it("keeps the newest 24 months at most, and leaves out a chart that isn't shown", () => {
+    expect(sharedSpan([{ from: "2023-01", to: "2026-12" }, null])).toEqual({ from: "2025-01", to: "2026-12" });
+    expect(sharedSpan([null, null])).toBeNull();
+  });
+
+  it("takes a list's span from its first and last month", () => {
+    expect(spanOf([{ month: "2026-01" }, { month: "2026-02" }, { month: "2026-03" }])).toEqual({ from: "2026-01", to: "2026-03" });
+    expect(spanOf([])).toBeNull();
+  });
+
+  it("lays money in and out on the span given: blank months before and after its own, nothing left outside", () => {
+    const milestone = (due: string, amount: string, invoice: string | null = null) => ({
+      id: due,
+      name: due,
+      phase: null,
+      due,
+      amount,
+      changeOrder: null,
+      invoice,
+    });
+    const plans = [{ milestones: [milestone("2026-03-10", "1000", "F1"), milestone("2026-05-01", "500")] }];
+    const own = inAndOut(plans, [], "2026-04-15");
+    expect(own.months.map((m) => m.month)).toEqual(["2026-03", "2026-04", "2026-05"]);
+    const laid = inAndOut(plans, [], "2026-04-15", 11, 12, { from: "2026-01", to: "2026-06" });
+    expect(laid.months.map((m) => m.month)).toEqual(["2026-01", "2026-02", "2026-03", "2026-04", "2026-05", "2026-06"]);
+    expect(laid.months.map((m) => [m.invoiced.toFixed(), m.planned.toFixed()])).toEqual([
+      ["0", "0"],
+      ["0", "0"],
+      ["1000", "0"],
+      ["0", "0"],
+      ["0", "500"],
+      ["0", "0"],
+    ]);
+    expect([laid.earlier, laid.later]).toEqual([0, 0]);
+    // A span shorter than its months: what is outside is counted, as it is outside its own window.
+    const cut = inAndOut(plans, [], "2026-04-15", 11, 12, { from: "2026-04", to: "2026-06" });
+    expect([cut.earlier, cut.later]).toEqual([1, 0]);
+  });
 });
 
 describe("percentOf", () => {

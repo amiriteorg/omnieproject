@@ -306,20 +306,24 @@ export interface MoneyMonth {
   readonly unknown: number;
 }
 
-/** Month by month, from the first month any stade has to the newest (at most `max` months, the newest kept), the under-
- * and over-invoicing summed over the projects with a stade that month. A project without one that month isn't counted, nor
- * guessed. */
-export function whereTheMoneyIs(stades: readonly { readonly rows: readonly StadeRow[] }[], max = 24): MoneyMonth[] {
+/** Month by month, from the first month any stade has to the newest (at most `max` months, the newest kept), or on
+ * exactly `span`'s months where it is given (Nøgletal's shared span), the under- and over-invoicing summed over the
+ * projects with a stade that month. A project without one that month isn't counted, nor guessed. */
+export function whereTheMoneyIs(
+  stades: readonly { readonly rows: readonly StadeRow[] }[],
+  max = 24,
+  span?: { readonly from: string; readonly to: string },
+): MoneyMonth[] {
   const months = new Set<string>();
   for (const s of stades) for (const r of s.rows) months.add(r.month);
   const sorted = [...months].sort();
   if (sorted.length === 0) return [];
   // Every month between the first and the newest, so a month without any stade shows as one.
   const all: string[] = [];
-  const first = sorted[0] as string;
-  const lastMonth = sorted.at(-1) as string;
+  const first = span?.from ?? (sorted[0] as string);
+  const lastMonth = span?.to ?? (sorted.at(-1) as string);
   for (let m = first; m <= lastMonth; m = nextMonth(m)) all.push(m);
-  return all.slice(-max).map((month) => {
+  return (span ? all : all.slice(-max)).map((month) => {
     let under = zero();
     let over = zero();
     let earned = zero();
