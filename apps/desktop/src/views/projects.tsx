@@ -403,6 +403,8 @@ export function ProjectsView({
   closeShown?: () => void;
 }) {
   const [query, setShownQuery] = useState(() => kept.query);
+  // While the search has the keyboard and a query, the row Enter opens is marked (the QC of 2026-12-20).
+  const [searching, setSearching] = useState(false);
   const setQuery = (q: string) => {
     kept.query = q;
     setShownQuery(q);
@@ -627,6 +629,8 @@ export function ProjectsView({
                     placeholder={t.list.search}
                     aria-label={t.list.search}
                     onChange={(e) => setQuery(e.target.value)}
+                    onFocus={() => setSearching(true)}
+                    onBlur={() => setSearching(false)}
                     // From the search, the keyboard goes straight to what it found (the audit of 2026-12-20, S11): Enter
                     // opens the first project found, ArrowDown goes to it in the list.
                     onKeyDown={(e) => {
@@ -640,8 +644,16 @@ export function ProjectsView({
                         e.currentTarget.closest("main")?.querySelector<HTMLElement>("tbody .row-link")?.focus();
                       }
                     }}
-                    className="h-9 w-[250px] bg-[var(--field-bg)] pl-8 text-sm shadow-none placeholder:text-ink-3 dark:bg-[var(--field-bg)] @max-[720px]/work:w-[200px]"
+                    className={cn(
+                      "h-9 w-[250px] bg-[var(--field-bg)] pl-8 text-sm shadow-none placeholder:text-ink-3 dark:bg-[var(--field-bg)] @max-[720px]/work:w-[200px]",
+                      query.trim() !== "" && "pr-[76px]",
+                    )}
                   />
+                  {/* How many the search found, of how many (the QC of 2026-12-20: the page said every project while
+                      the list showed four). A status, so a screen reader hears it change. */}
+                  <span role="status" className="pointer-events-none absolute right-8 text-[12px] text-ink-3 tabular-nums">
+                    {query.trim() !== "" ? fill(t.list.found, { count: shown.length, total: projects.length }) : ""}
+                  </span>
                 </div>
               ) : null}
               {projects.length > 0 && loaded.data ? (
@@ -836,8 +848,13 @@ export function ProjectsView({
                     </tr>
                   </thead>
                   <tbody className="[&>tr+tr>*]:border-border [&>tr+tr>*]:border-t">
-                    {shown.map((p) => (
-                      <tr key={p.key} onClick={() => open(p.key)} className="cursor-pointer hover:bg-hover">
+                    {shown.map((p, i) => (
+                      <tr
+                        key={p.key}
+                        onClick={() => open(p.key)}
+                        data-enter={searching && i === 0 && query.trim() !== "" ? "" : undefined}
+                        className="cursor-pointer hover:bg-hover data-[enter]:bg-hover data-[enter]:shadow-[inset_3px_0_0_var(--accent)]"
+                      >
                         <td className="number w-auto whitespace-nowrap py-3 pr-3 pl-4 align-middle text-ink-3 tabular-nums">{p.number}</td>
                         <th scope="row" className="name min-w-0 px-3 py-3 text-left align-middle font-normal">
                           <button

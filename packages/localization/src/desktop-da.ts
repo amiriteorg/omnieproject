@@ -210,6 +210,8 @@ export const desktopDa: DesktopUi = {
     sortedBySmallest: "Sorteret efter {column}, mindste først.",
     sortByNumber: "Sortér efter nummer",
     search: "Søg projekt",
+    /** In the search, while it has a query: the projects shown of all of them. */
+    found: "{count} af {total}",
     loading: "Læser projekterne…",
     empty: "Ingen projekter endnu",
     emptyIntro: "Omnie finder jeres projekter to steder. Sæt et af dem op, eller begge.",

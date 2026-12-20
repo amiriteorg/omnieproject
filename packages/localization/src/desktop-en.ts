@@ -213,6 +213,8 @@ const EN = {
     sortedBySmallest: "Sorted by {column}, smallest first.",
     sortByNumber: "Sort by number",
     search: "Search projects",
+    /** In the search, while it has a query: the projects shown of all of them. */
+    found: "{count} of {total}",
     loading: "Reading the projects…",
     empty: "No projects yet",
     emptyIntro: "Omnie finds your projects in two places. Set up one of them, or both.",
