@@ -1810,10 +1810,12 @@ export const desktopDa: DesktopUi = {
   },
   files: {
     title: "Filerne",
-    intro: "Hvert Budgetark, det projekt det læses som, og det e-conomic-projekt det er parret med. Par eller skift det her.",
+    intro: "Hvert Budgetark og dets e-conomic-projekt. Par eller skift det her.",
     project: "Projekt {number} {name}",
     paired: "e-conomic-projekt {number} {name}",
     notPaired: "Ikke parret med et e-conomic-projekt",
+    economic: "e-conomic {number}",
+    unpaired: "Ikke parret",
     noEconomic: "e-conomic er ikke tilgængeligt, så filerne kan ikke parres nu.",
     choose: "Par",
     change: "Skift",

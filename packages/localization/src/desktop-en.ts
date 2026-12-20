@@ -1819,10 +1819,12 @@ const EN = {
   },
   files: {
     title: "The files",
-    intro: "Each Budgetark, the project it is read as, and the e-conomic project it is paired with. Pair or change it here.",
+    intro: "Each Budgetark and its e-conomic project. Pair or change it here.",
     project: "Project {number} {name}",
     paired: "e-conomic project {number} {name}",
     notPaired: "Not paired with an e-conomic project",
+    economic: "e-conomic {number}",
+    unpaired: "Not paired",
     noEconomic: "e-conomic isn't available, so the files can't be paired now.",
     choose: "Pair",
     change: "Change",

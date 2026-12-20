@@ -31,3 +31,25 @@ export function fileLines(data: Pick<Portfolio, "projects" | "files">): FileLine
     .map((p) => ({ kind: "not-used" as const, file: p.file, code: p.code }));
   return [...read, ...notUsed].sort((a, b) => byName.compare(a.file, b.file) || (a.kind === b.kind ? 0 : a.kind === "read" ? -1 : 1));
 }
+
+/** Words only, lower case, with a space at each end: anything but a letter or digit is a space. "036 - Strandvejen 12" is
+ * " 036 strandvejen 12 ". */
+function words(text: string): string {
+  return ` ${text
+    .toLocaleLowerCase("da")
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .trim()} `;
+}
+
+/** Whether a file's name already says the project it is read as, its number and its name, whole words each
+ * ("036 - Strandvejen 12.xlsx" says 036 Strandvejen 12): then the list doesn't say it again (the QC of 2026-12-20: each
+ * file said its project three times). */
+export function namesProject(file: string, number: string, name: string): boolean {
+  const said = words(file.replace(/\.[^.]+$/, ""));
+  return words(number).trim() !== "" && words(name).trim() !== "" && said.includes(words(number)) && said.includes(words(name));
+}
+
+/** Whether two names are the same but for case and punctuation: the e-conomic project's name is said only if it isn't. */
+export function sameName(a: string, b: string): boolean {
+  return words(a) === words(b);
+}
