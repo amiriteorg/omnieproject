@@ -94,9 +94,14 @@ export function margins(projects: readonly ProjectRow[]): Margins {
   return { rows, leftOut };
 }
 
-/** The portfolio now: sold and expected, summed over the projects whose DG is known both ways; invoiced against the
- * approved revenue, summed over the projects where both are known. */
+/** The portfolio now: what is sold, as Projekter sums it; sold and expected DB, summed over the projects whose DG is known
+ * both ways; invoiced against the approved revenue, summed over the projects where both are known. */
 export interface PortfolioNow {
+  /** Solgt: the approved revenue of every project where it is known, the same sum as Projekter's. */
+  readonly approved: Dec;
+  readonly approvedCounted: number;
+  readonly approvedLeftOut: number;
+  /** The approved revenue of the projects in the DG figures only: what their DG is worked out on. */
   readonly revenue: Dec;
   readonly sold: Dec;
   readonly soldRatio: Dec | null;
@@ -126,6 +131,14 @@ export function portfolioNow(projects: readonly ProjectRow[], m: Margins = margi
   }
   const soldRatio = percentOf(sold, revenue);
   const expectedRatio = percentOf(expected, revenue);
+  let approved = zero();
+  let approvedCounted = 0;
+  for (const p of projects) {
+    const r = amountOf(p.revenue);
+    if (r === null) continue;
+    approved = approved.plus(r);
+    approvedCounted += 1;
+  }
   let invoiced = zero();
   let invoicedOf = zero();
   let invoicedCounted = 0;
@@ -138,6 +151,9 @@ export function portfolioNow(projects: readonly ProjectRow[], m: Margins = margi
     invoicedCounted += 1;
   }
   return {
+    approved,
+    approvedCounted,
+    approvedLeftOut: projects.length - approvedCounted,
     revenue,
     sold,
     soldRatio,
@@ -426,8 +442,8 @@ export function toInvoice(plans: readonly { readonly milestones: readonly Paymen
 export type LookAt =
   /** DG expected fell more than FELL_POINTS since it was sold. Way: the project. */
   | { readonly kind: "fell"; readonly moved: Dec }
-  /** The project is over its budget (overview's rule). Way: the project. */
-  | { readonly kind: "over-budget" }
+  /** The project is over its budget (overview's rule), by how much where its budget left is known. Way: the project. */
+  | { readonly kind: "over-budget"; readonly by: Dec | null }
   /** Payment plan rows dated before today with no invoice. Way: the plan. */
   | { readonly kind: "instalments-overdue"; readonly plan: string; readonly count: number; readonly amount: Dec; readonly oldest: string }
   /** The stade: a month missing, invoiced behind the work, or cost ahead of it. Way: Stade for the project. */
@@ -466,7 +482,11 @@ export function lookAt(input: {
     by.set(project, [...(by.get(project) ?? []), item]);
   };
   for (const r of input.margins.rows) if (r.moved.lt(-FELL_POINTS)) add(r.number, { kind: "fell", moved: r.moved });
-  for (const p of input.projects) if (p.status === "over-budget") add(p.number, { kind: "over-budget" });
+  for (const p of input.projects)
+    if (p.status === "over-budget") {
+      const left = amountOf(p.budgetLeft);
+      add(p.number, { kind: "over-budget", by: left?.lt(0) ? left.abs() : null });
+    }
   for (const plan of input.plans) {
     const late = plan.milestones.filter((m) => m.invoice === null && m.due !== null && m.due < input.today);
     if (late.length === 0) continue;

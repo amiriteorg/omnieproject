@@ -10,10 +10,11 @@ import {
   type Lang,
   LOCALES,
 } from "@omnie/localization";
-import { type ReactNode, useCallback, useEffect, useId, useMemo, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import type { Loaded } from "../app.tsx";
 import { LINK, PAGE_BODY, PageHead } from "../components/page.tsx";
 import { ChartKey, KpiStrip, PANEL_FOOT, Panel, PanelHead, QuietButton } from "../components/panel.tsx";
+import { SectionsBar } from "../components/section-bar.tsx";
 import { ExportButton } from "../components.tsx";
 import { Icon } from "../icons.tsx";
 import { currentMonth } from "../lib/finances.ts";
@@ -114,6 +115,7 @@ export function KeyFiguresView({
 }) {
   const k = t.keyFigures;
   const projects = loaded.data?.projects;
+  const body = useRef<HTMLDivElement>(null);
   const m = useMemo(() => margins(projects ?? []), [projects]);
   const now = useMemo(() => portfolioNow(projects ?? [], m), [projects, m]);
   const portfolio = useMemo(() => portfolioMonths(projects ?? []), [projects]);
@@ -240,13 +242,16 @@ export function KeyFiguresView({
   }[] = [
     {
       label: k.sold,
-      value: now.counted > 0 ? now.revenue : null,
+      // Projekter's Solgt, every project in it; its DG and DB only on the projects whose DG is known (the QC of 2026-12-20).
+      value: now.approvedCounted > 0 ? now.approved : null,
       unit: "kr",
-      note:
+      note: also(
         now.counted > 0 && now.soldRatio
-          ? also(fill(k.soldNote, { ratio: pct(lang, now.soldRatio), amount: kr(lang, now.sold) }), leftOut(k, now.leftOut))
+          ? also(fill(k.soldNote, { ratio: pct(lang, now.soldRatio), amount: kr(lang, now.sold) }), noMargin(k, now.leftOut))
           : k.soldNone,
-      shown: now.counted > 0 ? money(lang, now.revenue) : null,
+        leftOut(k, now.approvedLeftOut),
+      ),
+      shown: now.approvedCounted > 0 ? money(lang, now.approved) : null,
     },
     {
       label: k.expected,
@@ -347,7 +352,7 @@ export function KeyFiguresView({
 
   return (
     <section className="view">
-      <div className={PAGE_BODY}>
+      <div ref={body} className={PAGE_BODY}>
         <PageHead
           title={t.app.keyFigures}
           summary={projects.length === 1 ? k.summaryOne : fill(k.summary, { count: projects.length })}
@@ -372,6 +377,18 @@ export function KeyFiguresView({
               }
             />
           }
+        />
+        {/* The page's sections, each a Tab or two away (the QC of 2026-12-20: the first chart was 24 Tabs in). */}
+        <SectionsBar
+          label={k.sections.label}
+          page={body}
+          sections={[
+            { ids: ["kf-look"], name: k.lookAt.title },
+            { ids: ["kf-margins"], name: k.margins.title },
+            { ids: ["kf-in-out"], name: k.sections.inOut },
+            { ids: ["kf-money"], name: t.stade.money.title },
+            { ids: ["kf-months"], name: k.sections.months },
+          ]}
         />
         <KpiStrip label={k.figures} className={cn("key-figures", !fromRecords && "grid-cols-3")}>
           {figures.map((f) => (
@@ -452,6 +469,7 @@ export function KeyFiguresView({
                 lang={lang}
                 finances={sums}
                 summed={{
+                  id: "kf-months",
                   title: t.timeline.portfolioMonths,
                   notes: portfolioAbout(t, portfolio, false, monthsLead),
                   warnings: portfolioWarnings(t, lang, portfolio),
@@ -514,7 +532,7 @@ function lookLines(
       case "fell":
         return { text: fill(c.fell, { points: formatPoints(lang, l.moved.abs().toFixed(1)).replace(/^\+/, "") }), tone: "bad", way: null };
       case "over-budget":
-        return { text: c.overBudget, tone: "bad", way: null };
+        return { text: l.by ? fill(c.overBudgetBy, { amount: kr(lang, l.by) }) : c.overBudget, tone: "bad", way: null };
       case "instalments-overdue":
         return {
           text: fill(l.count === 1 ? c.instalmentsOne : c.instalments, {
@@ -696,6 +714,10 @@ function stadeNote(k: DesktopUi["keyFigures"], counted: number, unknown: number)
 /** How many projects a figure leaves out, said beside it (FIN-011); nothing where none is. */
 function leftOut(k: DesktopUi["keyFigures"], count: number): string | null {
   return count === 0 ? null : count === 1 ? k.leftOutOne : fill(k.leftOut, { count });
+}
+
+function noMargin(k: DesktopUi["keyFigures"], count: number): string | null {
+  return count === 0 ? null : count === 1 ? k.noMarginOne : fill(k.noMargin, { count });
 }
 
 const also = (said: string, more: string | null) => (more ? `${said} · ${more}` : said);

@@ -85,8 +85,9 @@ const rows = async (pg) => (await pg.locator(".kf-margins li button").allInnerTe
   );
   const sold = await figure(pg, "Solgt");
   check(
-    "sold: the approved revenue, its DG and DB, and the project left out said",
-    sold === "Solgt 14.155.800,00 kr. DG 18,3 % · DB 2.595.800,00 kr. · 1 projekt ikke med",
+    // The QC of 2026-12-20: Projekter's Solgt (14.395.800), the project without a Budgetark in it; DG and DB without it.
+    "sold: Projekter's Solgt, its DG and DB, and the project without a DG said",
+    sold === "Solgt 14.395.800,00 kr. DG 18,3 % · DB 2.595.800,00 kr. · 1 projekt uden DG",
     sold,
   );
   const expected = await figure(pg, "Forventet DG");
@@ -187,7 +188,8 @@ const rows = async (pg) => (await pg.locator(".kf-margins li button").allInnerTe
   check(
     "each said in words with its icon: the fall in DG, over budget, a subcontractor beyond the work, invoiced behind the work",
     first.includes("DG er faldet 6,0 procentpoint siden salget") &&
-      first.includes("Omkostningerne er over budget") &&
+      // The QC of 2026-12-20: with its amount, the words of the project's page.
+      first.includes("Over budget med 50.826,66 kr.") &&
       first.includes("Nordlys Altanmontage ApS: faktura NA-2077 er 25.510,00 kr. ud over arbejdet") &&
       first.includes("Faktureret 89.800,00 kr. bag det udførte i november 2026") &&
       (await look.locator(":scope > ul > li").first().locator("svg.text-bad").count()) >= 3,
@@ -456,7 +458,7 @@ const rows = async (pg) => (await pg.locator(".kf-margins li button").allInnerTe
     csv.includes('"Nøgletal";"Beløb";"Procent";"Note"') &&
       csv.includes('"Projekt";"Projektnavn";"Hvad"') &&
       csv.includes('"Måned";"Faktureret til kunder";"Planlagt til kunder";"Heraf forfalden"') &&
-      csv.includes('"Solgt";14155800;;') &&
+      csv.includes('"Solgt";14395800;;') &&
       csv.includes('"036";"Strandvejen 12"') &&
       csv.includes("intet Budgetark") &&
       csv.includes('"Måned";"Udført";"Faktureret";"Ikke faktureret";"Faktureret forud"') &&
@@ -904,6 +906,43 @@ for (const theme of ["light", "dark"]) {
       check(`${name}, ${width}px: the halves' words lie on no bar`, got.words > 0 && got.on.length === 0, JSON.stringify(got));
     }
   }
+  await pg.close();
+}
+
+{
+  // The QC of 2026-12-20: the first chart was 24 Tabs into the page, past every way in At se på and every project in DG
+  // pr. projekt. A bar of the page's sections, as a project's page has, leads to each, from the keyboard too.
+  const pg = await page();
+  await toPlace(pg);
+  await pg.locator(".kf-money").waitFor({ timeout: 15_000 });
+  const bar = pg.getByRole("navigation", { name: "Afsnit" });
+  const names = await bar
+    .getByRole("button")
+    .allInnerTexts()
+    .catch(() => []);
+  check(
+    "Nøgletal's sections bar names its sections, in the page's order",
+    names.join(",") === "At se på,DG pr. projekt,Ind og ud,Hvor er pengene,Alle projekter",
+    names.join(","),
+  );
+  // From the page's heading: Eksportér, then the bar.
+  await pg.getByRole("heading", { name: PLACE, level: 1 }).focus();
+  let tabs = 0;
+  for (; tabs < 10; tabs++) {
+    await pg.keyboard.press("Tab");
+    if (await pg.evaluate(() => document.activeElement?.textContent?.trim() === "Hvor er pengene")) break;
+  }
+  await pg.keyboard.press("Enter");
+  await pg.waitForTimeout(300);
+  const at = await pg.evaluate(() => {
+    const el = document.activeElement;
+    return { tag: el?.tagName, text: el?.textContent?.trim(), top: Math.round(el?.getBoundingClientRect().top ?? -1) };
+  });
+  check(
+    "a chart is a few Tabs away: the bar, then Enter brings its heading to the top, with the focus",
+    tabs < 5 && /^H[23]$/.test(at.tag ?? "") && at.text?.startsWith("Hvor er pengene") && at.top > 0 && at.top < 200,
+    `${tabs + 1} Tabs, ${JSON.stringify(at)}`,
+  );
   await pg.close();
 }
 

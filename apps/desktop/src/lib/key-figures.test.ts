@@ -9,6 +9,7 @@ import {
   dgAxis,
   inAndOut,
   keyFiguresReport,
+  lookAt,
   margins,
   percentOf,
   portfolioNow,
@@ -144,6 +145,15 @@ describe("portfolioNow", () => {
     expect([now.counted, now.leftOut]).toEqual([m.rows.length, 1]);
   });
 
+  // The QC of 2026-12-20: Solgt was 14.155.800 on Nøgletal and 14.395.800 on Projekter, the project without a Budgetark
+  // left out of one. Solgt is now the same sum in both places; DG and DB stay on the projects whose DG is known.
+  it("says as sold what Projekter says: every project whose approved revenue is known", () => {
+    const all = list.projects.reduce((a, p) => (p.revenue.state === "known" ? a.plus(d(p.revenue.amount)) : a), d("0"));
+    expect(now.approved.toFixed(2)).toBe(all.toFixed(2));
+    expect([now.approvedCounted, now.approvedLeftOut]).toEqual([list.projects.length, 0]);
+    expect(now.approved.gt(now.revenue)).toBe(true);
+  });
+
   it("counts invoicing only where both it and the approved revenue are known", () => {
     expect(now.invoicedCounted + now.invoicedLeftOut).toBe(list.projects.length);
     expect(now.invoicedShare?.toFixed(1)).toBe(percentOf(now.invoiced, now.invoicedOf)?.toFixed(1));
@@ -152,6 +162,20 @@ describe("portfolioNow", () => {
   it("has no DG where nothing is known", () => {
     const none = portfolioNow([]);
     expect([none.soldRatio, none.expectedRatio, none.moved, none.invoicedShare]).toEqual([null, null, null, null]);
+  });
+});
+
+describe("lookAt", () => {
+  // The QC of 2026-12-20: "Omkostningerne er over budget" said no amount; Projekter's row and the project's page do.
+  it("says by how much a project is over its budget, as its page does", () => {
+    const got = lookAt({ projects: list.projects, margins: margins(list.projects), plans: [], stades: [], firms: [], today: "2026-12-15" });
+    const over = list.projects.filter((p) => p.status === "over-budget");
+    expect(over.length).toBeGreaterThan(0);
+    for (const p of over) {
+      const item = got.find((g) => g.number === p.number)?.items.find((i) => i.kind === "over-budget");
+      const by = item?.kind === "over-budget" ? (item.by?.toFixed(2) ?? null) : "missing";
+      expect(by).toBe(p.budgetLeft.state === "known" ? d(p.budgetLeft.amount).abs().toFixed(2) : null);
+    }
   });
 });
 

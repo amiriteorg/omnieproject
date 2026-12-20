@@ -210,6 +210,8 @@ export const desktopDa: DesktopUi = {
     sortedBySmallest: "Sorteret efter {column}, mindste først.",
     sortByNumber: "Sortér efter nummer",
     search: "Søg projekt",
+    /** In the search, while it has a query: the projects shown of all of them. */
+    found: "{count} af {total}",
     loading: "Læser projekterne…",
     empty: "Ingen projekter endnu",
     emptyIntro: "Omnie finder jeres projekter to steder. Sæt et af dem op, eller begge.",
@@ -309,7 +311,7 @@ export const desktopDa: DesktopUi = {
     bookedSays: "Bogføringen siger {amount}: se Tal fra e-conomic",
     invoicesSay: "Fakturaerne siger {amount}: se Tal fra e-conomic",
     howForecast: "Sådan laves prognosen",
-    paceUnder: "Efter omkostning: ca. {amount} ikke faktureret (brugt {progress}, faktureret {invoiced}).",
+    paceUnder: "Efter omkostning: ca. {amount} udført, ikke faktureret (brugt {progress}, faktureret {invoiced}).",
     paceAhead: "Efter omkostning: ca. {amount} faktureret forud (brugt {progress}, faktureret {invoiced}).",
     paceEven: "Efter omkostning: faktureringen følger arbejdet (brugt {progress}, faktureret {invoiced}).",
     paceHow:
@@ -3143,6 +3145,8 @@ export const desktopDa: DesktopUi = {
   },
   keyFigures: {
     title: "Nøgletal",
+    /** The bar of the page's sections, under its head; the sections whose titles are long are named short in it. */
+    sections: { label: "Afsnit", inOut: "Ind og ud", months: "Alle projekter" },
     summary: "{count} projekter, fra deres Budgetark og e-conomic",
     summaryOne: "1 projekt, fra dets Budgetark og e-conomic",
     figures: "Nøgletal nu",
@@ -3164,6 +3168,9 @@ export const desktopDa: DesktopUi = {
     stadeUnknown: "{count} uden kendt fakturering",
     leftOut: "{count} projekter ikke med",
     leftOutOne: "1 projekt ikke med",
+    /** After Solgt's DG and DB: the projects in Solgt whose DG can't be worked out, so DG and DB leave them out. */
+    noMargin: "{count} projekter uden DG",
+    noMarginOne: "1 projekt uden DG",
     waiting: "Til beslutning",
     waitingNote: "{count} fakturaer fra underentreprenører",
     waitingNoteOne: "1 faktura fra en underentreprenør",
@@ -3210,6 +3217,7 @@ export const desktopDa: DesktopUi = {
       none: "Intet at se på lige nu.",
       fell: "DG er faldet {points} siden salget",
       overBudget: "Omkostningerne er over budget",
+      overBudgetBy: "Over budget med {amount}",
       instalments: "{count} rater forfaldne til fakturering, {amount}, den ældste fra {date}",
       instalmentsOne: "1 rate forfalden til fakturering, {amount}, fra {date}",
       stadeMissing: "Stade for {month} mangler",

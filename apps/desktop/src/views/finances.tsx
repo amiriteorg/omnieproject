@@ -341,6 +341,9 @@ function CostsPanel({
               </th>
               <th scope="col" className={cn(HEAD, NUM)}>
                 {t.finances.spent}
+                {/* Where it is from, as the list's columns say theirs: the sheet's own, which can lag e-conomic's (the QC
+                    of 2026-12-20: "I alt … over" here was read against Over budget med, from e-conomic). */}
+                <span className="th-source mt-px block font-normal text-[11px] text-ink-3">{t.source.budgetark}</span>
               </th>
               <th scope="col" className={cn(HEAD, NUM)}>
                 {t.finances.left}
@@ -932,6 +935,8 @@ function ToDateLines({
 export interface Summed {
   /** Its heading, a section of the page (h2) rather than of a project's Økonomi (h3). */
   readonly title: string;
+  /** The heading's id, where a page's sections bar leads to it. */
+  readonly id?: string;
   /** What the months are, in place of "Fra Budgetarket …": behind the ⓘ. */
   readonly notes: readonly string[];
   /** What is left out of the sum, or can't be added up: in sight under the chart. */
@@ -963,7 +968,8 @@ export function MonthsPanel({
 }) {
   const [asTable, setAsTable] = useState(false);
   const [view, setView] = useState<MonthsView>("month");
-  const titleId = useId();
+  const generatedId = useId();
+  const titleId = summed?.id ?? generatedId;
   const about = useAbout();
   const title = summed?.title ?? t.finances.monthsTitle;
   const Heading = summed ? "h2" : "h3";

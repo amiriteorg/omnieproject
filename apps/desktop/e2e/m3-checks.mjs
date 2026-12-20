@@ -273,7 +273,8 @@ for (const width of [1280, 900]) {
   const edges = {
     heading: await left("#ending-title"),
     verdict: await left(".ending-verdict .verdict-line"),
-    why: await left(".ending-why h3"),
+    // Hvorfor, or where it has nothing the bridge doesn't draw, the bridge (the QC of 2026-12-20).
+    why: await left(".ending-why h3, .ending-bridge h3"),
   };
   check(
     "Hvor ender vi?'s verdict and Hvorfor start at its heading's edge",

@@ -213,6 +213,8 @@ const EN = {
     sortedBySmallest: "Sorted by {column}, smallest first.",
     sortByNumber: "Sort by number",
     search: "Search projects",
+    /** In the search, while it has a query: the projects shown of all of them. */
+    found: "{count} of {total}",
     loading: "Reading the projects…",
     empty: "No projects yet",
     emptyIntro: "Omnie finds your projects in two places. Set up one of them, or both.",
@@ -312,7 +314,7 @@ const EN = {
     bookedSays: "The bookings say {amount}: see Figures from e-conomic",
     invoicesSay: "The invoices say {amount}: see Figures from e-conomic",
     howForecast: "How the forecast is made",
-    paceUnder: "By cost: about {amount} not invoiced (spent {progress}, invoiced {invoiced}).",
+    paceUnder: "By cost: about {amount} done, not invoiced (spent {progress}, invoiced {invoiced}).",
     paceAhead: "By cost: about {amount} invoiced ahead (spent {progress}, invoiced {invoiced}).",
     paceEven: "By cost: invoicing keeps pace with the work (spent {progress}, invoiced {invoiced}).",
     paceHow:
@@ -3149,6 +3151,8 @@ const EN = {
   },
   keyFigures: {
     title: "Key figures",
+    /** The bar of the page's sections, under its head; the sections whose titles are long are named short in it. */
+    sections: { label: "Sections", inOut: "In and out", months: "All projects" },
     summary: "{count} projects, from their Budgetarks and e-conomic",
     summaryOne: "1 project, from its Budgetark and e-conomic",
     figures: "Key figures now",
@@ -3170,6 +3174,9 @@ const EN = {
     stadeUnknown: "{count} with invoicing not known",
     leftOut: "{count} projects not included",
     leftOutOne: "1 project not included",
+    /** After Solgt's DG and DB: the projects in Solgt whose DG can't be worked out, so DG and DB leave them out. */
+    noMargin: "{count} projects without a DG",
+    noMarginOne: "1 project without a DG",
     waiting: "Awaiting a decision",
     waitingNote: "{count} subcontractor invoices",
     waitingNoteOne: "1 subcontractor invoice",
@@ -3216,6 +3223,7 @@ const EN = {
       none: "Nothing to look at right now.",
       fell: "DG has fallen {points} since it was sold",
       overBudget: "Costs are over budget",
+      overBudgetBy: "Over budget by {amount}",
       instalments: "{count} instalments overdue to invoice, {amount}, the oldest from {date}",
       instalmentsOne: "1 instalment overdue to invoice, {amount}, from {date}",
       stadeMissing: "Progress for {month} is missing",
