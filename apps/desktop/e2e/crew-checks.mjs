@@ -230,16 +230,30 @@ const focused = (pg) => pg.evaluate(() => `${document.activeElement?.tagName}:${
   await pg.getByRole("button", { name: "Denne uge" }).click();
   check("Denne uge comes back", (await text(pg.locator(".crew-range"))) === "Uge 51 til 9");
 
-  // Remove Ida: asked first, as she is on two plans; both go with her.
+  // Remove Ida: at once, though she is on two plans, both going with her; said, with Fortryd, and ⌘Z brings her and
+  // them back (the QC of 2026-12-20: a second question, and no way back).
+  const beforeIda = await saved(pg);
   await pg.getByRole("button", { name: /^Ida Holm Tømrer, / }).click();
   await dialog(pg).getByRole("button", { name: "Fjern" }).click();
-  check("removing someone on a plan asks first", (await text(dialog(pg).locator(".crew-ask"))).includes("Fjern Ida Holm fra holdet?"));
-  check("the focus moves to the answer, as the button that asked is gone", (await focused(pg)) === "BUTTON:Fjern", await focused(pg));
-  await dialog(pg).locator(".crew-ask").getByRole("button", { name: "Fjern" }).click();
   await dialog(pg).waitFor({ state: "detached" });
   plan = await saved(pg);
-  check("she goes, with what she was on", plan.people.length === 1 && plan.people[0].name === "Bo Lind" && plan.assignments.length === 0);
+  check(
+    "removing someone on a plan: gone at once, with what she was on",
+    plan.people.length === 1 && plan.people[0].name === "Bo Lind" && plan.assignments.length === 0,
+  );
   check("her row gone, the focus is on the page's heading", (await focused(pg)) === "H1:Bemanding", await focused(pg));
+  const goneSaid = await text(pg.locator(".crew-said"));
+  check("…said, with Fortryd", goneSaid === "Ida Holm er fjernet Fortryd", goneSaid);
+  await pg.keyboard.press(`${process.platform === "darwin" ? "Meta" : "Control"}+z`);
+  await pg.locator(".crew-said", { hasText: "Fortrudt" }).waitFor();
+  plan = await saved(pg);
+  check(
+    "⌘Z brings her back, with both her plans",
+    JSON.stringify(plan.people) === JSON.stringify(beforeIda.people) &&
+      JSON.stringify(plan.assignments) === JSON.stringify(beforeIda.assignments),
+    `${plan.people.length} people, ${plan.assignments.length} plans`,
+  );
+  check("…and her row is there again", (await pg.getByRole("button", { name: /^Ida Holm Tømrer, / }).count()) === 1);
   await pg.close();
 }
 
