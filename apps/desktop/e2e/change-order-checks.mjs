@@ -118,10 +118,21 @@ const rows = (pg) => pg.locator("table.change-order-table tbody tr").allInnerTex
     "the sheets with none are said in words, never as 0, with the files that couldn't be read",
     foot.includes("2 projekter har ingen tillæg i Budgetarket: 044 Nørre Allé 7, 045 Vesterbrogade 21.") &&
       foot.includes("1 fil kunne ikke bruges. Se Datakilder.") &&
-      foot.includes("Arket har ingen dato for et tillæg") &&
       !foot.includes("Valby Langgade"),
     foot,
   );
+  // How the list is read, and that the sheet has no date for a change order, wait behind the page's ⓘ.
+  const about = pg.getByRole("button", { name: "Forklaring Tillæg", exact: true });
+  const aboutText = pg.locator(`[id="${await about.getAttribute("aria-controls")}"]`);
+  const shut = !(await aboutText.isVisible());
+  await about.click();
+  const behind = flat(await aboutText.innerText());
+  check(
+    "that the sheet has no date for a change order is said behind the page's ⓘ, not in the footer",
+    shut && behind.includes("Arket har ingen dato for et tillæg") && !foot.includes("Arket har ingen dato for et tillæg"),
+    behind,
+  );
+  await about.click();
   // The filters.
   const tabs = flat(await pg.locator(".change-order-list .tabs").innerText());
   check("the filter tabs, each with its count", tabs === "Alle | 6 | Ikke underskrevet | 1 | Ikke markeret, ikke faktureret | 2", tabs);

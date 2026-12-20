@@ -584,7 +584,7 @@ export function MoneyPanel({
         id={id}
         className="px-0"
         title={t.stade.money.title}
-        description={t.stade.money.note}
+        info={t.stade.money.note}
         actions={months.length > 0 ? <ChartOrTable t={t} asTable={asTable} toggle={() => setAsTable((v) => !v)} /> : null}
       />
       <div className="mt-3">

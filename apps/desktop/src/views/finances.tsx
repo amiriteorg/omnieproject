@@ -1,7 +1,7 @@
 import { type DesktopUi, fill, formatMoney, type Lang } from "@omnie/localization";
 import { Fragment, type KeyboardEvent, type ReactNode, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { LINK } from "../components/page.tsx";
-import { ChartKey, PANEL_FOOT, Panel } from "../components/panel.tsx";
+import { AboutButton, AboutText, ChartKey, PANEL_FOOT, Panel, useAbout } from "../components/panel.tsx";
 import { Button } from "../components/ui/button.tsx";
 import { Amount, ExportButton, Meter } from "../components.tsx";
 import { Icon } from "../icons.tsx";
@@ -246,6 +246,7 @@ function CostsPanel({
   editing?: BudgetEditing | undefined;
 }) {
   const [showEmpty, setShowEmpty] = useState(false);
+  const about = useAbout();
   // The line being edited, by its row's id, and the line whose Justér button takes the focus once the editor is gone.
   const [open, setOpen] = useState<string | null>(null);
   const [refocus, setRefocus] = useState<string | null>(null);
@@ -291,9 +292,12 @@ function CostsPanel({
   return (
     <Panel className="finance pt-1" aria-labelledby="costs-title">
       <header className={HEADER}>
-        <h3 id="costs-title" className={TITLE}>
-          {t.finances.costsTitle}
-        </h3>
+        <div className="flex items-center gap-1.5">
+          <h3 id="costs-title" className={TITLE}>
+            {t.finances.costsTitle}
+          </h3>
+          <AboutButton about={about} of="costs-title" />
+        </div>
         {/* How many lines are over budget (red, with the over icon), how many can't be read (amber, with the attention
             icon), or that none is over, in Ink 3. */}
         <p className="finance-summary m-0 flex flex-wrap justify-end gap-x-4 gap-y-1 text-[13px] text-ink-3 [&>span]:inline-flex [&>span]:items-center [&>span]:gap-[6px]">
@@ -312,6 +316,9 @@ function CostsPanel({
           {over === 0 && unknown === 0 ? t.finances.noneOver : null}
         </p>
       </header>
+      <AboutText about={about} className="px-5 pb-[10px]">
+        <p>{t.finances.costsNote}</p>
+      </AboutText>
       {/* Edits the sheet no longer has a place for, and what the last edit did, with Fortryd. */}
       <UnplacedEdits t={t} lang={lang} who={who} unplaced={row.adjusted?.unplaced ?? []} editing={editing} />
       {editing ? <EditStatus t={t} project={project} editing={editing} undone={undone} /> : null}
@@ -433,7 +440,6 @@ function CostsPanel({
             {fill(t.finances.sheetVsEconomic, { sheet: formatMoney(lang, sheet, "DKK"), economic: formatMoney(lang, economic, "DKK") })}
           </p>
         ) : null}
-        <p>{t.finances.costsNote}</p>
         {/* The table's amounts are whole kroner; the key figures above them are to the øre (the owner's decision of
             2026-12-13): said, so the two are never taken to disagree. */}
         <p className="rounded-note">{t.finances.rounded}</p>
@@ -697,8 +703,10 @@ function MonthChart({
 export interface Summed {
   /** Its heading, a section of the page (h2) rather than of a project's Økonomi (h3). */
   readonly title: string;
-  /** What the months are, in place of "Fra Budgetarket …". */
+  /** What the months are, in place of "Fra Budgetarket …": behind the ⓘ. */
   readonly notes: readonly string[];
+  /** What is left out of the sum, or can't be added up: in sight under the chart. */
+  readonly warnings?: readonly string[] | undefined;
   /** What a month with nothing in it means. */
   readonly blank: string;
   /** What is said when no month records anything. */
@@ -713,26 +721,38 @@ export interface Summed {
 export function MonthsPanel({ t, lang, finances, summed }: { t: DesktopUi; lang: Lang; finances: Finances; summed?: Summed }) {
   const [asTable, setAsTable] = useState(false);
   const titleId = useId();
+  const about = useAbout();
   const title = summed?.title ?? t.finances.monthsTitle;
   const Heading = summed ? "h2" : "h3";
   const columns = columnsOf(finances, lang, currentMonth(new Date()), t.finances);
   const anything = columns.some((c) => recorded(c.figures));
   const disagree = monthsAgainstLines(finances, columns);
+  const warnings = summed?.warnings ?? [];
+  // A foot only where it has something to say: what is in it otherwise waits behind the ⓘ.
+  const foot = disagree !== null || finances.moreMonths > 0 || warnings.length > 0 || asTable;
   // Two Indtægter i alt rows that don't agree leave the revenue unknown for that, said as such (the fourth review of #57).
   const revenueWhy = finances.revenueTotalsDisagree ? (summed ? t.finances.totalsDisagreeDerived : t.finances.totalsDisagree) : undefined;
 
   return (
     <Panel className="finance pt-1" aria-labelledby={titleId}>
       <header className={HEADER}>
-        <Heading id={titleId} className={TITLE}>
-          {title}
-        </Heading>
+        <div className="flex items-center gap-1.5">
+          <Heading id={titleId} className={TITLE}>
+            {title}
+          </Heading>
+          <AboutButton about={about} of={titleId} />
+        </div>
         {anything ? (
           <button type="button" className={LINK} onClick={() => setAsTable((v) => !v)}>
             {asTable ? t.finances.showChart : t.finances.showTable}
           </button>
         ) : null}
       </header>
+      <AboutText about={about} className="px-5 pb-[10px] [&>*+*]:mt-1">
+        {(summed?.notes ?? [t.finances.monthsNote]).map((note) => (
+          <p key={note}>{note}</p>
+        ))}
+      </AboutText>
       {!anything ? (
         <p className="m-0 px-5 pt-[2px] pb-4 text-ink-3">{summed?.empty ?? t.finances.noMonths}</p>
       ) : asTable ? (
@@ -800,24 +820,26 @@ export function MonthsPanel({ t, lang, finances, summed }: { t: DesktopUi; lang:
           labelledBy={titleId}
         />
       )}
-      <footer className={cn(PANEL_FOOT, "[&_p]:m-0 [&_p]:text-ink-3")}>
-        {disagree ? (
-          <p>
-            {fill(t.finances.monthsVsLines, {
-              months: formatMoney(lang, disagree.months, "DKK"),
-              lines: formatMoney(lang, disagree.lines, "DKK"),
-            })}
-          </p>
-        ) : null}
-        {finances.moreMonths > 0 ? (
-          <p>{finances.moreMonths === 1 ? t.finances.moreMonthsOne : fill(t.finances.moreMonths, { count: finances.moreMonths })}</p>
-        ) : null}
-        {(summed?.notes ?? [t.finances.monthsNote]).map((note) => (
-          <p key={note}>{note}</p>
-        ))}
-        {/* Only where the table is shown: the chart's own figures (its readout) are to the øre. */}
-        {asTable ? <p className="rounded-note">{t.finances.rounded}</p> : null}
-      </footer>
+      {foot ? (
+        <footer className={cn(PANEL_FOOT, "[&_p]:m-0 [&_p]:text-ink-3")}>
+          {disagree ? (
+            <p>
+              {fill(t.finances.monthsVsLines, {
+                months: formatMoney(lang, disagree.months, "DKK"),
+                lines: formatMoney(lang, disagree.lines, "DKK"),
+              })}
+            </p>
+          ) : null}
+          {finances.moreMonths > 0 ? (
+            <p>{finances.moreMonths === 1 ? t.finances.moreMonthsOne : fill(t.finances.moreMonths, { count: finances.moreMonths })}</p>
+          ) : null}
+          {warnings.map((warning) => (
+            <p key={warning}>{warning}</p>
+          ))}
+          {/* Only where the table is shown: the chart's own figures (its readout) are to the øre. */}
+          {asTable ? <p className="rounded-note">{t.finances.rounded}</p> : null}
+        </footer>
+      ) : null}
     </Panel>
   );
 }

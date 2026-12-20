@@ -795,7 +795,7 @@ function Lines({
       <PanelHead
         id="change-order-lines"
         title={e.lines}
-        description={inForce && editable ? `${e.linesNote} ${fill(e.linesFromBudget, { stage: inForce.stage })}` : e.linesNote}
+        info={inForce && editable ? `${e.linesNote} ${fill(e.linesFromBudget, { stage: inForce.stage })}` : e.linesNote}
       />
       <div className="overflow-x-auto px-3 pb-2">
         <table className="change-order-lines w-full min-w-[520px] border-collapse text-[13.5px]">

@@ -140,7 +140,8 @@ export function CommitmentsPanel({ t, lang, row, committing }: { t: DesktopUi; l
       <PanelHead
         id="commitments-title"
         title={t.commitments.title}
-        description={t.commitments.intro}
+        info={t.commitments.intro}
+        kept={t.app.keptHere}
         actions={
           unreadable || !committing.ready || draft ? undefined : (
             <QuietButton

@@ -469,7 +469,7 @@ function Grid({
       <PanelHead
         id={id}
         title={w.grid.title}
-        description={over ? w.grid.note : w.grid.noteOpen}
+        info={over ? w.grid.note : w.grid.noteOpen}
         actions={
           toApprove.length > 0 ? (
             <Button type="button" size="sm" onClick={() => approve(toApprove)}>
@@ -634,7 +634,7 @@ function ByProject({
   if (rows.length === 0) return null;
   return (
     <Panel aria-labelledby={id} className="team-projects">
-      <PanelHead id={id} title={w.byProject.title} description={w.byProject.note} />
+      <PanelHead id={id} title={w.byProject.title} info={w.byProject.note} />
       <ul className="m-0 grid list-none gap-2.5 px-5 pt-2 pb-5">
         {rows.map((r) => (
           <li

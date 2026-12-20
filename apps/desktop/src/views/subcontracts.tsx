@@ -409,7 +409,7 @@ export function SubcontractsView({
                 <Key label={u.kpi.retained} value={money(lang, sums.retained)} note={`${u.kpi.retainedNote} · ${u.exclVat}`} />
               </KpiStrip>
               <Panel aria-labelledby="ue-decisions" className="ue-decisions">
-                <PanelHead id="ue-decisions" title={u.decisions.title} description={u.decisions.note} />
+                <PanelHead id="ue-decisions" title={u.decisions.title} info={u.decisions.note} />
                 {toDecide.length === 0 ? (
                   <p className="m-0 px-5 pt-3 pb-4 text-[13.5px] text-ink-3">{u.decisions.none}</p>
                 ) : (
@@ -923,7 +923,7 @@ function FirmsChart({ t, lang, rows }: { t: DesktopUi; lang: Lang; rows: readonl
   const u = t.subcontracts;
   return (
     <Panel aria-labelledby="ue-chart" className="ue-chart px-5 pb-5">
-      <PanelHead id="ue-chart" className="px-0" title={u.chart.title} description={u.chart.note} />
+      <PanelHead id="ue-chart" className="px-0" title={u.chart.title} info={u.chart.note} />
       <FirmBars t={t} lang={lang} rows={rows} className="mt-3" />
     </Panel>
   );

@@ -1,6 +1,6 @@
 import { type DesktopUi, fill, formatAgo, formatDate, formatMoney, formatPercent, type Lang } from "@omnie/localization";
 import { useEffect, useRef, useState } from "react";
-import { Panel, QuietButton } from "../components/panel.tsx";
+import { AboutButton, AboutText, Kept, Panel, QuietButton, useAbout } from "../components/panel.tsx";
 import { Hook } from "../components/shell/mark.tsx";
 import { Skeleton } from "../components/ui/skeleton.tsx";
 import { Amount, errorText, Money, unbroken } from "../components.tsx";
@@ -303,6 +303,7 @@ export function EconomicCosts({
     };
   }, []);
   const [error, setError] = useState<string | null>(null);
+  const about = useAbout();
   // Only where the project is paired, and its connection lets a read through: a button that can only fail isn't
   // offered.
   const connection = data.connections.find((c) => c.id === row.economic?.connectionId);
@@ -341,16 +342,22 @@ export function EconomicCosts({
   return (
     <Panel className="economic-costs mt-4 px-5 pt-4 pb-[18px]" aria-labelledby="economic-costs" aria-busy={reading}>
       <div className="economic-head mb-1 flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
-        <h2 id="economic-costs" className="economic-title m-0 scroll-mt-[64px] font-semibold text-[15px] text-ink tracking-[-0.005em]">
-          {t.economic.title}
-        </h2>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <h2 id="economic-costs" className="economic-title m-0 scroll-mt-[64px] font-semibold text-[15px] text-ink tracking-[-0.005em]">
+            {t.economic.title}
+          </h2>
+          <AboutButton about={about} of="economic-costs" />
+          <Kept>{t.app.notKept}</Kept>
+        </div>
         <QuietButton disabled={reading} onClick={() => void fetchNow()}>
           {/* While e-conomic is read, the hook turns in the refresh icon's place, as in the sidebar. */}
           {reading ? <Hook className="size-4 motion-safe:animate-spin" /> : <Icon name="refresh" size={15} />}
           {reading ? t.economic.reading : read ? t.economic.readAgain : t.economic.read}
         </QuietButton>
       </div>
-      <p className="economic-note m-0 mb-[10px] text-ink-3">{intro}</p>
+      <AboutText about={about} className="economic-note mb-[10px]">
+        <p>{intro}</p>
+      </AboutText>
       {error ? (
         <p className="banner critical" role="alert">
           {errorText(t, error)}

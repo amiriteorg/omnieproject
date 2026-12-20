@@ -450,7 +450,7 @@ export function PaymentPlansView({
           )}
           {waitingRows.length > 0 ? (
             <Panel aria-labelledby="payment-plans-waiting" className="payment-plans-waiting">
-              <PanelHead id="payment-plans-waiting" title={p.waiting.title} description={p.waiting.note} />
+              <PanelHead id="payment-plans-waiting" title={p.waiting.title} info={p.waiting.note} />
               <ul className="m-0 grid list-none gap-0 p-0">
                 {waitingRows.map((s) => (
                   <li key={s.head.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 border-border border-t px-5 py-3">

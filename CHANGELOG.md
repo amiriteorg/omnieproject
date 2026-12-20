@@ -6,6 +6,10 @@ repository on GitHub starts its own numbering.
 
 ## Unreleased
 
+- **Less text.** A page shows its figures; what a panel is waits behind an ⓘ beside its title, one press away. A line in
+  sight under a title is a fact (the next instalment, a date, a count), never more than 15 words. Where records are kept
+  is a padlock beside the title ("Kun på denne computer"), the sheet a figure was read from a sheet icon and "file ›
+  sheet", and the demo says "Demo · opdigtet firma · intet gemmes". About a fifth fewer words in sight across the demo.
 - **More of what the audit of 2026-12-20 found** ([each finding, and what became of it](docs/audit/2026-12-20.md)).
   - **Hvor ender vi?** draws "Fra budget til forventet": a bar from the budget's DB to the expected DB, step by step.
     The steps are regulations, adjustments, the three lines furthest over budget, the rest, and what is committed.

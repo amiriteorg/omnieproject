@@ -244,7 +244,7 @@ export function BudgetsView({
           ) : null}
           {waitingFor.length > 0 ? (
             <Panel aria-labelledby="budgets-ready" className="budgets-ready">
-              <PanelHead id="budgets-ready" title={b.ready.title} description={b.ready.note} />
+              <PanelHead id="budgets-ready" title={b.ready.title} info={b.ready.note} />
               <ul className="m-0 grid list-none p-0">
                 {waitingFor.map((calc) => {
                   const begun = fresh.find((d) => d.working.budget.basis.id === calc.id);

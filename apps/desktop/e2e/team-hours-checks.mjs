@@ -79,9 +79,9 @@ check(
   `${await cell(pg, "Mads Kjær", 14)} | ${await cell(pg, "Mads Kjær", 15)}`,
 );
 check(
-  "a month not over can't be approved yet, and says so",
+  "a month not over can't be approved yet, and says so in sight",
   (await pg.getByRole("button", { name: /^Godkend/ }).count()) === 0 &&
-    (await pg.locator(".team-grid").innerText()).includes("Måneden kan godkendes, når den er omme."),
+    (await pg.getByText("Kan godkendes fra 1. januar, senest 5. januar").isVisible()),
 );
 check("the next month can't be chosen", await pg.getByRole("button", { name: "Næste måned" }).isDisabled());
 // The audit of 2026-12-20 (P22): a month not over said "Ikke godkendt" and "Godkendt 0 af 5" before it could be

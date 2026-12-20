@@ -176,9 +176,7 @@ const after = monthName(new Date(now.getFullYear(), now.getMonth(), 1));
   // One format in a column: whole kroner, said under the table, as Måned for måned says it.
   check(
     "its amounts are whole kroner, and it says so",
-    body.length > 0 &&
-      !body.some((r) => /\d,\d\d/.test(r)) &&
-      (await panel.getByText("Beløbene i tabellen er afrundet til hele kroner.").count()) === 1,
+    body.length > 0 && !body.some((r) => /\d,\d\d/.test(r)) && (await panel.getByText("Afrundet til hele kr.").count()) === 1,
     body.find((r) => /\d,\d\d/.test(r)) ?? "",
   );
   await panel
@@ -430,6 +428,8 @@ const after = monthName(new Date(now.getFullYear(), now.getMonth(), 1));
   await pg.getByText("Strandvejen 12").first().click();
   const panel = pg.locator(".project-stade");
   await panel.getByRole("button", { name: "Åbn i Stade" }).waitFor({ timeout: 15_000 });
+  // Where the invoiced figures come from is behind the panel's ⓘ, one press away.
+  await panel.getByRole("button", { name: "Forklaring Stade" }).click();
   const said = spaced(await panel.innerText());
   check(
     "the project's page: the newest month's completion, work done, invoiced and the difference, with the chart",

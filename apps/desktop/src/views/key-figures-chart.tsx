@@ -310,7 +310,7 @@ export function InOutPanel({
         id="kf-in-out"
         className="px-0"
         title={c.title}
-        description={c.note}
+        info={c.note}
         actions={<ChartOrTable t={t} asTable={asTable} toggle={() => setAsTable((v) => !v)} />}
       />
       <div className="mt-3">

@@ -41,6 +41,14 @@ async function project(d, { lang = "da", width = 1280, shot, theme = "dark" } = 
   const panel = pg.locator(".to-sign");
   const shown = (await panel.count()) > 0;
   const text = shown ? flat(await panel.innerText()) : "";
+  // What the panel is waits behind its ⓘ: pressed, it says it; pressed again, it is gone.
+  let about = "";
+  if (shown) {
+    const button = panel.locator("button.about");
+    await button.click();
+    about = flat(await panel.locator(`[id="${await button.getAttribute("aria-controls")}"]`).innerText());
+    await button.click();
+  }
   const overflow = shown
     ? await pg.$$eval(".to-sign, .to-sign *", (els) =>
         els.filter((e) => !e.classList.contains("sr-only") && e.scrollWidth > e.clientWidth + 1).map((e) => e.className || e.tagName),
@@ -57,7 +65,7 @@ async function project(d, { lang = "da", width = 1280, shot, theme = "dark" } = 
     : false;
   if (shot && shown) await panel.screenshot({ path: shot });
   await pg.close();
-  return { shown, text, overflow, name, order };
+  return { shown, text, about, overflow, name, order };
 }
 let r = await project(data({ count: 2, revenue: null, changes }));
 check(
@@ -72,9 +80,11 @@ check(
   r.text,
 );
 check(
-  "headed Til underskrift, a named region, with what it is",
-  r.name === 1 && r.text.startsWith("Til underskrift | Ændringer, arket markerer som ikke underskrevet."),
-  r.text,
+  "headed Til underskrift, a named region, with what it is behind its ⓘ",
+  r.name === 1 &&
+    r.text.startsWith("Til underskrift | Tillægsaftale nr. 2 Radiator") &&
+    r.about.startsWith("Ændringer, arket markerer som ikke underskrevet."),
+  `${r.text} // ${r.about}`,
 );
 check("under the panels, above Økonomi", r.order);
 r = await project(
@@ -92,8 +102,10 @@ check("a Plan from before they were named: no panel, no error", !r.shown);
 r = await project(data({ count: 2, revenue: null, changes }), { lang: "en" });
 check(
   "in English",
-  r.text.includes("To be signed | Changes the sheet marks unsigned.") && r.text.includes("DKK 34,000.00 | cell B5"),
-  r.text,
+  r.text.startsWith("To be signed | Tillægsaftale nr. 2 Radiator") &&
+    r.about.startsWith("Changes the sheet marks unsigned.") &&
+    r.text.includes("DKK 34,000.00 | cell B5"),
+  `${r.text} // ${r.about}`,
 );
 const dir = process.argv[3];
 const long = [

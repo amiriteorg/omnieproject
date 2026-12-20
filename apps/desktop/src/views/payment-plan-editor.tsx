@@ -1015,7 +1015,7 @@ function Payments({
       <PanelHead
         id="payment-plan-payments"
         title={w.title}
-        description={w.note}
+        info={w.note}
         actions={
           readable ? (
             <QuietButton disabled={reading} onClick={read}>
@@ -1106,7 +1106,7 @@ function Rows({
   const columns = editable ? 7 : 6;
   return (
     <Panel aria-labelledby="payment-plan-rows">
-      <PanelHead id="payment-plan-rows" title={e.rows} description={`${e.rowsNote} ${e.invoiceNote}`} />
+      <PanelHead id="payment-plan-rows" title={e.rows} info={`${e.rowsNote} ${e.invoiceNote}`} />
       <div className="overflow-x-auto px-3 pb-2">
         <table className="payment-plan-rows w-full min-w-[860px] border-collapse text-[13.5px]">
           <thead>

@@ -852,6 +852,41 @@ async function child(url, fixtures) {
   await offered("editing a budget line", page.getByRole("button", { name: /^Justér budgettet for / }));
   await offered("Eksportér on a project", page.getByRole("button", { name: "Eksportér" }));
 
+  // 8a½. Less text (the owner's direction of 2026-12-20): a project's page shows its figures, and what each panel is waits
+  // behind the ⓘ beside its title, named by the word and the title, closed at first, opened and closed by a press. A line
+  // left in sight under a title is a fact, not an explanation: no more than 15 words.
+  {
+    const abouts = page.locator("main button.about");
+    const count = await abouts.count();
+    const named = await page.getByRole("button", { name: /^Forklaring \S/ }).count();
+    let toggles = count > 0;
+    for (let i = 0; i < count && toggles; i++) {
+      const button = abouts.nth(i);
+      const text = page.locator(`[id="${await button.getAttribute("aria-controls")}"]`);
+      toggles = (await button.getAttribute("aria-expanded")) === "false" && (await text.isHidden());
+      await button.click();
+      toggles &&=
+        (await button.getAttribute("aria-expanded")) === "true" && (await text.isVisible()) && (await text.innerText()).trim() !== "";
+      await button.click();
+      toggles &&= (await button.getAttribute("aria-expanded")) === "false" && (await text.isHidden());
+    }
+    check("each panel's explanation is behind its ⓘ: closed at first, opened and closed by a press", toggles, `${count} ⓘ`);
+    check("each ⓘ is named by its word and its title", named === count, `${named} of ${count}`);
+    const long = await page
+      .locator("main header p")
+      .evaluateAll((ps) =>
+        ps.filter((p) => p.checkVisibility() && p.innerText.trim().split(/\s+/).length > 15).map((p) => p.innerText.trim()),
+      );
+    check("no line in sight under a title runs past 15 words", long.length === 0, long.join(" | "));
+    // What moved behind an ⓘ leaves no empty strip: a foot is drawn only with something in it.
+    const emptyFeet = await page
+      .locator("main footer, main [class*='-foot']")
+      .evaluateAll((fs) =>
+        fs.filter((f) => f.checkVisibility() && f.getBoundingClientRect().height > 0 && f.innerText.trim() === "").map((f) => f.className),
+      );
+    check("no foot is drawn with nothing in it", emptyFeet.length === 0, emptyFeet.join(" | "));
+  }
+
   // 8b1. Exporting (W2d). Excel: the workbook the WebAssembly writes (the desktop's writer), saved with the browser's save
   // dialog, which is stood in for, since a test can't click a system dialog; it keeps what is written. CSV, where the
   // browser has no such dialog (WebKit, Firefox; here taken away): a download, starting with the byte-order mark.

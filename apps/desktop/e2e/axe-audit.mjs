@@ -265,7 +265,7 @@ for (const theme of ["dark", "light"]) {
     await audit(pg, `project ${tag}`);
     await pg.locator(".finance").getByRole("button", { name: t.table }).first().click();
     await audit(pg, `project table ${tag}`);
-    await pg.locator("section.economic-costs button").click();
+    await pg.locator("section.economic-costs button:not(.about)").click();
     await pg.locator("section.economic-costs table").first().waitFor();
     await audit(pg, `project e-conomic ${tag}`);
     // A project ending better than its original budget: the verdict in green, in both themes.

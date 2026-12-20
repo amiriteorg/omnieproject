@@ -849,7 +849,7 @@ function Lines({
   const total = budgetFigures(budget).cost;
   return (
     <Panel aria-labelledby="budget-lines">
-      <PanelHead id="budget-lines" title={e.lines} description={e.linesNote} />
+      <PanelHead id="budget-lines" title={e.lines} info={e.linesNote} />
       <div className="overflow-x-auto px-3 pb-2">
         <table className="budget-lines w-full min-w-[620px] border-collapse text-[13.5px]">
           <thead>
@@ -1023,7 +1023,7 @@ function ChangeOrdersPanel({
         id="budget-change-orders"
         className="px-0"
         title={ce.title}
-        description={revision ? ce.note : ce.noteOriginal}
+        info={revision ? ce.note : ce.noteOriginal}
         actions={
           editable && revision && beside.waiting.length > 1 ? (
             <QuietButton onClick={() => takeIn(beside.waiting)}>
@@ -1271,7 +1271,7 @@ function ChainPanel({
   let before: BudgetWorking["budget"] | null = null;
   return (
     <Panel aria-labelledby="budget-chain">
-      <PanelHead id="budget-chain" title={e.chain} description={e.chainNote} />
+      <PanelHead id="budget-chain" title={e.chain} info={e.chainNote} />
       <div className="overflow-x-auto px-3 pb-2">
         <table className="budget-chain w-full min-w-[620px] border-collapse text-[13.5px]">
           <thead>

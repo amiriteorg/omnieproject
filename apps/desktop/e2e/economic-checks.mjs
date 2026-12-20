@@ -60,7 +60,10 @@ const asks = (pg) => pg.evaluate(() => window.__asks);
   await pg.locator(".crumbs").waitFor();
   const panel = pg.locator("section.economic-costs");
   check("a paired project's page has Fra e-conomic, read only when asked", (await panel.count()) === 1 && (await asks(pg)).length === 0);
-  check("it says it isn't kept or sent to an AI", (await text(panel)).includes("Gemmes ikke, og sendes aldrig til en AI."));
+  check(
+    "it says it isn't kept or sent to an AI, in sight beside its title",
+    (await panel.locator(".kept").isVisible()) && (await panel.locator(".kept").innerText()) === "Gemmes ikke · aldrig til AI",
+  );
   await panel.getByRole("button", { name: "Hent fra e-conomic" }).click();
   await panel.locator("table").first().waitFor();
   const asked = await asks(pg);

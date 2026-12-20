@@ -1,6 +1,6 @@
 import { type DesktopUi, fill, formatAmount, formatDate, formatMoney, formatPercent, type Lang } from "@omnie/localization";
 import type { ReactNode } from "react";
-import { PANEL_FOOT, Panel, PanelHead } from "../components/panel.tsx";
+import { PANEL_FOOT, Panel, PanelHead, SourceFile } from "../components/panel.tsx";
 import { Money, TAG } from "../components.tsx";
 import { Icon } from "../icons.tsx";
 import { toTenths } from "../lib/hours.ts";
@@ -91,7 +91,7 @@ export function OfferPanel({ t, lang, row }: { t: DesktopUi; lang: Lang; row: Pr
           <span className={TAG}>{t.offer.source}</span>
         </>
       }
-      description={t.offer.intro}
+      info={t.offer.intro}
     />
   );
   if (offer.problem) {
@@ -265,7 +265,11 @@ export function OfferPanel({ t, lang, row }: { t: DesktopUi; lang: Lang; row: Pr
             {offer.withheld === 1 ? t.offer.withheldOne : fill(t.offer.withheld, { count: offer.withheld })}
           </p>
         ) : null}
-        <p className="m-0 text-ink-3">{fill(t.offer.from, { sheet: offer.sheet || t.offer.heldBack, file: row.plan.file })}</p>
+        <SourceFile
+          file={row.plan.file}
+          sheet={offer.sheet || t.offer.heldBack}
+          said={fill(t.offer.from, { sheet: offer.sheet || t.offer.heldBack, file: row.plan.file })}
+        />
         {calc ? (
           <p className="offer-calculation m-0 text-ink-3">
             {fill(t.offer.calculationFrom, { sheet: calc.sheet || t.offer.heldBack })}

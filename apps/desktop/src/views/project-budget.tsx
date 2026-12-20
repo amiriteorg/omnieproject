@@ -126,7 +126,7 @@ export function ProjectBudgetPanel({
       <PanelHead
         id="project-budget-title"
         title={p.title}
-        description={p.note}
+        info={p.note}
         actions={
           current ? (
             <QuietButton onClick={() => toBudgets({ kind: "budget", id: current.head.id })}>

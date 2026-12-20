@@ -389,7 +389,7 @@ export function StadeView({
           )}
           {writes && without.length > 0 ? (
             <Panel aria-labelledby="stade-waiting" className="stade-waiting">
-              <PanelHead id="stade-waiting" title={s.waiting.title} description={s.waiting.note} />
+              <PanelHead id="stade-waiting" title={s.waiting.title} info={s.waiting.note} />
               <ul className="m-0 grid list-none gap-0 p-0">
                 {without.map((x) => (
                   <li key={x.number} className="flex flex-wrap items-center gap-x-4 gap-y-2 border-border border-t px-5 py-3">
@@ -967,7 +967,7 @@ function StadeEditor({
       ) : null}
 
       <Panel aria-labelledby="stade-months" className="stade-months overflow-clip">
-        <PanelHead id="stade-months" title={e.months.title} description={e.months.note} />
+        <PanelHead id="stade-months" title={e.months.title} info={e.months.note} />
         {stade.months.length === 0 ? <p className={EMPTY}>{e.months.empty}</p> : null}
         {stade.months.length > 0 ? (
           <div className="mt-2 overflow-x-auto">
@@ -1084,7 +1084,7 @@ function StadeEditor({
       </Panel>
 
       <Panel aria-labelledby="stade-parts" className="stade-parts overflow-clip" data-fix="values">
-        <PanelHead id="stade-parts" title={e.parts.title} description={e.parts.note} />
+        <PanelHead id="stade-parts" title={e.parts.title} info={e.parts.note} />
         <table className="stade-parts-table mt-2 w-full border-collapse text-[13.5px]">
           <thead>
             <tr>
