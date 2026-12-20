@@ -1,4 +1,4 @@
-import { readCalculation } from "@omnie/finance";
+import { budgetFromCalculation, calculate, readCalculation, revisionOf } from "@omnie/finance";
 import { describe, expect, it } from "vitest";
 import { newCalculation } from "../calculation.ts";
 import type { Records, Result } from "../records.ts";
@@ -91,5 +91,45 @@ describe("the demo's records", () => {
     (got.body as { groups: unknown[] }).groups.length = 0;
     expect((value(await records.get("calculation", head.id)).body as { groups: unknown[] }).groups.length).toBeGreaterThan(0);
     expect(await records.get("calculation", crypto.randomUUID())).toEqual({ ok: false, failure: { code: "not-found" } });
+  });
+});
+
+describe("the demo's budgets (module 3)", () => {
+  /** The sold demo calculation, and the original budget it makes. */
+  async function sold(records: Records) {
+    const { records: listed } = value(await records.list("calculation"));
+    const head = listed.find((h) => h.state === "approved");
+    if (!head) throw new Error("no sold calculation");
+    const read = readCalculation(value(await records.get("calculation", head.id)).body);
+    if (!read.ok) throw new Error("unreadable");
+    const made = budgetFromCalculation(read.calculation, calculate(read.calculation), { id: head.id, version: head.version });
+    if (!made.ok) throw new Error(made.reason);
+    return { head, budget: made.budget };
+  }
+  const draft = (body: unknown, project: string | null = "048") => ({ title: "Lyngby Hovedgade 22, budget", project, body, note: null });
+
+  it("follow the portal's rules: a project's, made from what was sold, revised by the newest, never forked", async () => {
+    const records = demoRecords(() => NOW);
+    const { budget } = await sold(records);
+    const failure = async (r: Promise<Result<unknown>>) => {
+      const got = await r;
+      return got.ok ? null : got.failure;
+    };
+    expect(await failure(records.create("budget", draft(budget, null)))).toEqual({ code: "bad-input" });
+    expect(await failure(records.create("budget", draft(budget, "049")))).toEqual({ code: "bad-basis", problem: "basis-other-project" });
+    const draftCalc = await draftOf(records);
+    const fromDraft = { ...budget, basis: { kind: "calculation" as const, id: draftCalc.id, version: 1 } };
+    expect(await failure(records.create("budget", draft(fromDraft)))).toEqual({ code: "bad-basis", problem: "basis-not-approved" });
+
+    const first = value(await records.create("budget", draft(budget))).record;
+    value(await records.approve("budget", first.id, 1, "Overdraget"));
+    expect(await failure(records.create("budget", draft(budget)))).toEqual({ code: "bad-basis", problem: "budget-exists" });
+    const revision = (reason: string) => ({ ...revisionOf(budget, { id: first.id, version: 1 }), reason });
+    const a = value(await records.create("budget", draft(revision("Tillæg 1")))).record;
+    const b = value(await records.create("budget", draft(revision("Tillæg 2")))).record;
+    value(await records.approve("budget", a.id, 1, "Godkendt"));
+    expect(await failure(records.approve("budget", b.id, 1, "Godkendt"))).toEqual({ code: "bad-basis", problem: "basis-not-newest" });
+    const kept = value(await records.get("budget", a.id)).body as { figures: { ratio: string | null } };
+    expect(kept.figures.ratio).not.toBeNull();
   });
 });

@@ -2019,6 +2019,16 @@ export const desktopDa: DesktopUi = {
       approved: "Den er blevet godkendt imens, så den kan ikke ændres.",
     },
   },
+  // A project's budget and its revisions (module 3).
+  budgets: {
+    basis: {
+      "basis-missing": "Det, budgettet bygger på, findes ikke.",
+      "basis-not-approved": "Et budget laves kun ud fra en godkendt kalkulation eller et godkendt budget, i den godkendte version.",
+      "basis-other-project": "Det, budgettet bygger på, hører til et andet projekt.",
+      "budget-exists": "Projektet har allerede et godkendt budget. Revidér det i stedet.",
+      "basis-not-newest": "Projektets budget er revideret imens. Lav revisionen ud fra det nyeste godkendte budget.",
+    },
+  },
   liveProblem: {
     "not-configured":
       "Omnie Connect er ikke sat op på denne computer endnu. Sæt det op med den kode, du har fået, under Indstillinger → e-conomic.",

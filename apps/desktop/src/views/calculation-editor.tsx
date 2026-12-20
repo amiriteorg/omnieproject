@@ -1466,6 +1466,7 @@ export function failureText(t: DesktopUi, failure: RecordsFailure): string {
       .join(", ");
     return fill(c.failure["bad-record"], { fields });
   }
+  if (failure.code === "bad-basis") return t.budgets.basis[failure.problem];
   return c.failure[failure.code];
 }
 

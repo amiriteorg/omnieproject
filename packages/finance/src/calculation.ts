@@ -135,7 +135,8 @@ export type ReadCalculation =
   | { readonly ok: false; readonly problems: readonly CalculationProblem[] };
 
 // A bounded decimal: up to `whole` integer digits and `fraction` fraction digits, a minus sign only where allowed.
-function boundedDecimal(whole: number, fraction: number, negative: boolean): RegExp {
+// Shared with the other bodies the engine reads (budget.ts); not part of the package's exports.
+export function boundedDecimal(whole: number, fraction: number, negative: boolean): RegExp {
   const sign = negative ? "-?" : "";
   const frac = fraction > 0 ? `(\\.\\d{1,${fraction}})?` : "";
   return new RegExp(`^${sign}(0|[1-9]\\d{0,${whole - 1}})${frac}$`);
@@ -151,17 +152,17 @@ const FACTOR = boundedDecimal(3, 6, false);
 const AMOUNT = boundedDecimal(15, 2, false);
 const VAT = boundedDecimal(3, 2, false);
 const ID = /^[A-Za-z0-9_-]{1,40}$/;
-const BUDGET_NUMBER = /^[A-Za-z0-9.-]{1,12}$/;
+export const BUDGET_NUMBER = /^[A-Za-z0-9.-]{1,12}$/;
 // biome-ignore lint/suspicious/noControlCharactersInRegex: control characters are what is refused
 const CONTROL = /[\u0000-\u001f\u007f]/;
 // The same, but for the line feed that starts a paragraph.
 // biome-ignore lint/suspicious/noControlCharactersInRegex: control characters are what is refused
 const CONTROL_BUT_LINE_FEED = /[\u0000-\u0009\u000b-\u001f\u007f]/;
 
-type Json = Record<string, unknown>;
-const isObject = (v: unknown): v is Json => typeof v === "object" && v !== null && !Array.isArray(v);
+export type Json = Record<string, unknown>;
+export const isObject = (v: unknown): v is Json => typeof v === "object" && v !== null && !Array.isArray(v);
 
-class Reader {
+export class Reader {
   readonly problems: CalculationProblem[] = [];
   fail(path: string, problem: CalculationProblem["problem"]): void {
     if (this.problems.length < 50) this.problems.push({ path, problem });

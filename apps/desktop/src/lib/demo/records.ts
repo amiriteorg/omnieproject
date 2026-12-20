@@ -1,10 +1,19 @@
-import { readCalculation, storedFigures } from "@omnie/finance";
-import type { Draft, Names, RecordHead, Records, Result, StoredRecord, VersionInfo, Written } from "../records.ts";
+import {
+  type BasisProblem,
+  basisProblem,
+  newestApproved,
+  readBudget,
+  readCalculation,
+  storedBudgetFigures,
+  storedFigures,
+} from "@omnie/finance";
+import type { Draft, Names, RecordHead, Records, RecordsFailure, Result, StoredRecord, VersionInfo, Written } from "../records.ts";
 
 // The demo's records (vite --mode demo): the organization's store as the portal keeps it (ADR-0010), in the page's
 // memory only, with the portal's rules: a save names the version it was made from and is refused as a conflict if that is
 // no longer the newest, an approval freezes a record, nothing is deleted, and a calculation is read and its figures worked
-// out by @omnie/finance as the portal does. Two invented calculations to start from. Gone when the page is closed.
+// out by @omnie/finance as the portal does; a budget belongs to a project and is made only from what it may be (module 3,
+// `basisProblem`). Two invented calculations to start from. Gone when the page is closed.
 
 const DEMO_PERSON = { id: "demo", name: "Demo" };
 const NAMES: Names = { [DEMO_PERSON.id]: DEMO_PERSON.name };
@@ -19,6 +28,11 @@ function prepare(
   kind: string,
   body: unknown,
 ): { readonly ok: true; readonly body: unknown } | { readonly ok: false; readonly problems: { path: string; problem: string }[] } {
+  if (kind === "budget") {
+    const read = readBudget(body);
+    if (!read.ok) return { ok: false, problems: [...read.problems] };
+    return { ok: true, body: { ...read.budget, figures: storedBudgetFigures(read.figures) } };
+  }
   if (kind !== "calculation") return { ok: false, problems: [{ path: "", problem: "unknown" }] };
   const read = readCalculation(body);
   if (!read.ok) return { ok: false, problems: [...read.problems] };
@@ -92,6 +106,24 @@ export function demoRecords(now: () => Date = () => new Date()): Records {
   const kept = new Map<string, Kept>();
   const key = (kind: string, id: string) => `${kind}/${id}`;
   const stamp = () => now().toISOString();
+
+  /** Why a budget can't be kept for its project with the basis it names, as the portal checks it
+   * (apps/portal/src/records.ts), or null; any other kind, null. */
+  function refused(kind: string, body: unknown, project: string | null): RecordsFailure | null {
+    if (kind !== "budget") return null;
+    if (project === null) return { code: "bad-input" };
+    const read = readBudget(body);
+    if (!read.ok) return null;
+    const found = kept.get(key(read.budget.basis.kind, read.budget.basis.id));
+    const approved = [...kept.values()]
+      .filter((r) => r.head.kind === "budget" && r.head.project === project && r.head.state === "approved")
+      .map((r) => {
+        const b = readBudget(r.versions.at(-1)?.body);
+        return { id: r.head.id, approvedAt: r.head.approvedAt, revises: b.ok && b.budget.stage === "revision" ? b.budget.basis.id : null };
+      });
+    const problem: BasisProblem | null = basisProblem(read.budget, project, found ? found.head : null, newestApproved(approved));
+    return problem ? { code: "bad-basis", problem } : null;
+  }
 
   async function put(kind: string, draft: Draft, at: string, approve?: string): Promise<Kept> {
     const prepared = prepare(kind, draft.body);
@@ -169,6 +201,8 @@ export function demoRecords(now: () => Date = () => new Date()): Records {
       await ready;
       const prepared = prepare(kind, draft.body);
       if (!prepared.ok) return { ok: false, failure: { code: "bad-record", problems: prepared.problems } };
+      const no = refused(kind, prepared.body, draft.project);
+      if (no) return { ok: false, failure: no };
       const record = await put(kind, draft, stamp());
       return ok<Written>({ record: record.head, names: NAMES });
     },
@@ -180,6 +214,8 @@ export function demoRecords(now: () => Date = () => new Date()): Records {
       if (record.head.version !== version) return { ok: false, failure: { code: "conflict", head: record.head, names: NAMES } };
       const prepared = prepare(kind, draft.body);
       if (!prepared.ok) return { ok: false, failure: { code: "bad-record", problems: prepared.problems } };
+      const no = refused(kind, prepared.body, draft.project);
+      if (no) return { ok: false, failure: no };
       const at = stamp();
       const next = version + 1;
       record.versions.push({
@@ -203,6 +239,9 @@ export function demoRecords(now: () => Date = () => new Date()): Records {
       if (record.head.state === "approved") return { ok: false, failure: { code: "approved", head: record.head, names: NAMES } };
       if (record.head.version !== version) return { ok: false, failure: { code: "conflict", head: record.head, names: NAMES } };
       if (note.trim() === "") return { ok: false, failure: { code: "bad-input" } };
+      // Checked again as it is approved: another budget may have been approved since it was saved.
+      const no = refused(kind, record.versions.at(-1)?.body, record.head.project);
+      if (no) return { ok: false, failure: no };
       record.head = {
         ...record.head,
         state: "approved",

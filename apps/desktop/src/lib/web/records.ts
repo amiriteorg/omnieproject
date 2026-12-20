@@ -1,3 +1,4 @@
+import { BASIS_PROBLEMS, type BasisProblem } from "@omnie/finance";
 import type { Draft, Names, RecordHead, Records, RecordsFailure, Result, StoredRecord, VersionInfo, Written } from "../records.ts";
 
 // The organization's records on the portal (ADR-0010), from the web build's page: /api/records, same origin, with the
@@ -18,6 +19,14 @@ function failure(status: number, body: Record<string, unknown>): RecordsFailure 
   if (status === 409 && (error === "version_conflict" || error === "record_approved") && typeof body.record === "object" && body.record) {
     const names = (typeof body.names === "object" && body.names ? body.names : {}) as Names;
     return { code: error === "version_conflict" ? "conflict" : "approved", head: body.record as RecordHead, names };
+  }
+  if (
+    status === 409 &&
+    error === "bad_basis" &&
+    typeof body.problem === "string" &&
+    BASIS_PROBLEMS.includes(body.problem as BasisProblem)
+  ) {
+    return { code: "bad-basis", problem: body.problem as BasisProblem };
   }
   if (status === 400 && error === "bad_record" && Array.isArray(body.problems)) {
     return { code: "bad-record", problems: body.problems as { path: string; problem: string }[] };

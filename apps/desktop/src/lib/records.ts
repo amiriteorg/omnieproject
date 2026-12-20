@@ -1,3 +1,4 @@
+import type { BasisProblem } from "@omnie/finance";
 import { capabilities } from "./ipc.ts";
 
 // The organization's records (ADR-0010), from the page: a calculation, and later an offer, a budget revision, a change
@@ -57,6 +58,8 @@ export type RecordsFailure =
   | { readonly code: "approved"; readonly head: RecordHead; readonly names: Names }
   /** The body isn't one the portal reads: where, field by field. */
   | { readonly code: "bad-record"; readonly problems: readonly { readonly path: string; readonly problem: string }[] }
+  /** A budget whose basis isn't what it may be made from, as the organization's records are now (module 3). */
+  | { readonly code: "bad-basis"; readonly problem: BasisProblem }
   | {
       readonly code:
         | "signed-out"
@@ -97,9 +100,19 @@ export const CALCULATION_ROLES = {
   approve: ["management", "finance"],
 } as const satisfies Record<string, readonly string[]>;
 
-export const mayWrite = (role: string | null): boolean => role !== null && (CALCULATION_ROLES.write as readonly string[]).includes(role);
-export const mayApprove = (role: string | null): boolean =>
-  role !== null && (CALCULATION_ROLES.approve as readonly string[]).includes(role);
+/** And a project's budgets (module 3): kept by who runs the project, approved by management or finance. */
+export const BUDGET_ROLES = {
+  write: ["management", "finance", "project-manager"],
+  approve: ["management", "finance"],
+} as const satisfies Record<string, readonly string[]>;
+
+const ROLES = { calculation: CALCULATION_ROLES, budget: BUDGET_ROLES } as const;
+export type RecordKind = keyof typeof ROLES;
+
+export const mayWrite = (role: string | null, kind: RecordKind = "calculation"): boolean =>
+  role !== null && (ROLES[kind].write as readonly string[]).includes(role);
+export const mayApprove = (role: string | null, kind: RecordKind = "calculation"): boolean =>
+  role !== null && (ROLES[kind].approve as readonly string[]).includes(role);
 
 /** The records this build has: the demo's, the portal's for the organization the page shows (`orgId`, from the portal
  * session), or none (the desktop app, or a web page with no one signed in). Loaded when first asked for, so the first screen
