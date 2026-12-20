@@ -27,7 +27,7 @@ describe("the demo's records", () => {
     expect(listed.map((h) => h.state)).toEqual(["draft", "approved"]);
     expect(names).toEqual({ demo: "Demo" });
     const approved = listed[1];
-    expect(approved).toMatchObject({ project: "048", approvedRole: "finance", approvedBy: "demo" });
+    expect(approved).toMatchObject({ project: "048", approvedRole: "management", approvedBy: "demo" });
     expect(approved?.approvedNote).not.toBe("");
     for (const head of listed) {
       const got = value(await records.get("calculation", head.id));
@@ -74,7 +74,7 @@ describe("the demo's records", () => {
     const head = await draftOf(records);
     expect(await records.approve("calculation", head.id, head.version, "  ")).toEqual({ ok: false, failure: { code: "bad-input" } });
     const done = value(await records.approve("calculation", head.id, head.version, " Solgt "));
-    expect(done.record).toMatchObject({ state: "approved", approvedNote: "Solgt", approvedRole: "finance", version: head.version });
+    expect(done.record).toMatchObject({ state: "approved", approvedNote: "Solgt", approvedRole: "management", version: head.version });
     const after = await records.save("calculation", head.id, head.version, {
       title: "x",
       project: null,

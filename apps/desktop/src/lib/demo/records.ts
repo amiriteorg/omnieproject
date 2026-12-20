@@ -365,7 +365,7 @@ export function demoRecords(now: () => Date = () => new Date(), actor: () => Dem
   const key = (kind: string, id: string) => `${kind}/${id}`;
   const stamp = () => now().toISOString();
   /** Who is asking, and in what role: the office as finance, or the fitter. */
-  const who = () => (actor() === "fitter" ? { ...DEMO_FITTER, role: "fitter" } : { ...DEMO_PERSON, role: "finance" });
+  const who = () => (actor() === "fitter" ? { ...DEMO_FITTER, role: "fitter" } : { ...DEMO_PERSON, role: DEMO_ROLE });
   const fitter = () => actor() === "fitter";
   /** What the fitter reaches, as the portal's KINDS have it: their own timesheets, nothing else. */
   const reaches = (kind: string) => !fitter() || kind === "timesheet";
@@ -476,7 +476,7 @@ export function demoRecords(now: () => Date = () => new Date(), actor: () => Dem
     at: string,
     approve?: string,
     by: { readonly id: string; readonly name: string } = who(),
-    approver: { readonly id: string; readonly role: string } = { id: DEMO_PERSON.id, role: "finance" },
+    approver: { readonly id: string; readonly role: string } = { id: DEMO_PERSON.id, role: DEMO_ROLE },
   ): Promise<Kept> {
     const prepared = prepare(kind, draft.body);
     if (!prepared.ok) throw new Error("demo record");
@@ -685,7 +685,7 @@ export function demoRecords(now: () => Date = () => new Date(), actor: () => Dem
         state: "approved",
         approvedAt: stamp(),
         approvedBy: DEMO_PERSON.id,
-        approvedRole: "finance",
+        approvedRole: DEMO_ROLE,
         approvedNote: note.trim(),
       };
       return ok<Written>({ record: record.head, names: namesOf(record.head) });
@@ -706,5 +706,5 @@ export function demoRecords(now: () => Date = () => new Date(), actor: () => Dem
   };
 }
 
-/** The demo person's role: finance, who may change and approve calculations. */
-export const DEMO_ROLE = "finance";
+/** The demo person's role: management, who may do all the office does (app.tsx says the same). */
+export const DEMO_ROLE = "management";

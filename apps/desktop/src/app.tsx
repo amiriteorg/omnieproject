@@ -16,7 +16,7 @@ import { api, capabilities, errorCode, isRecordFile, onExternalChange, type Port
 import { keyAction } from "./lib/keys.ts";
 import { createLangChooser, hasStoredLang, rememberLang, startedWithoutStoredLang, storedLang } from "./lib/lang.ts";
 import { MAC } from "./lib/platform.ts";
-import { actInDemo, DEMO_FITTER } from "./lib/records.ts";
+import { actInDemo, DEMO_FITTER, TIMESHEET_READERS } from "./lib/records.ts";
 import { recall, remember } from "./lib/remember.ts";
 import { sheetsToFix } from "./lib/to-fix.ts";
 import { sameView, stateOf, viewIn } from "./lib/view-history.ts";
@@ -37,6 +37,7 @@ import {
   SettingsView,
   SourcesView,
   StadeView,
+  TeamHoursView,
   TimelineView,
   ToFixView,
   warm,
@@ -73,7 +74,7 @@ const PLACES = (
 const RECORDS = capabilities.demo || capabilities.browserStorage;
 const REMEMBERED: readonly Place[] = [
   ...PLACES,
-  ...(RECORDS ? (["calculations", "budgets", "paymentPlans", "stade"] as const) : []),
+  ...(RECORDS ? (["calculations", "budgets", "paymentPlans", "stade", "hours"] as const) : []),
   "settings",
 ];
 /** The kinds of view a history entry may hold (lib/view-history.ts). */
@@ -322,7 +323,8 @@ export function App() {
     place === "calculations" ||
     place === "budgets" ||
     place === "paymentPlans" ||
-    place === "stade"
+    place === "stade" ||
+    place === "hours"
       ? "projects"
       : place;
   useEffect(() => {
@@ -348,10 +350,14 @@ export function App() {
     actInDemo(as);
     setDemoAs(as);
   };
+  // The demo's office is management, who may do all the office does (module 7 made finance too narrow for it: hours are
+  // approved, and crews kept, by who runs the projects).
+  const recordsRole = capabilities.demo ? (demoAs === "fitter" ? "fitter" : "management") : (portalSession?.role ?? null);
   // Kalkulationer: the demo's invented records, or the organization's on the portal for anyone signed in whose role reads
   // them (not an integration administrator). The portal decides again on every request.
-  const recordsRole = capabilities.demo ? (demoAs === "fitter" ? "fitter" : "finance") : (portalSession?.role ?? null);
   const calculations = capabilities.demo || (portalSession !== null && portalSession.role !== "integration-admin");
+  // Timer (module 7), for who in the office reads everyone's hours.
+  const hours = calculations && recordsRole !== null && TIMESHEET_READERS.includes(recordsRole);
   // The person's other organizations, to switch to from the menu.
   const otherOrganizations = portalSession ? portalSession.organizations.filter((o) => o.id !== portalSession.orgId) : [];
   useEffect(() => {
@@ -463,6 +469,7 @@ export function App() {
           people={portalAdmin}
           clients={portalOperator}
           calculations={calculations}
+          hours={hours}
           organizations={otherOrganizations}
           seeAsFitter={capabilities.demo ? () => seeDemoAs("fitter") : undefined}
           at={view.kind === "settings" ? view.section : undefined}
@@ -660,6 +667,15 @@ export function App() {
                   connections={loaded.data?.connections ?? []}
                   toPaymentPlans={toPaymentPlans}
                 />
+              ) : place === "hours" ? (
+                <TeamHoursView
+                  t={t}
+                  lang={lang}
+                  orgId={capabilities.demo ? null : (portalSession?.orgId ?? null)}
+                  waiting={!capabilities.demo && !portalAsked}
+                  role={recordsRole}
+                  projects={loaded.data?.projects ?? []}
+                />
               ) : place === "paymentPlans" ? (
                 <PaymentPlansView
                   t={t}
@@ -735,6 +751,7 @@ export function App() {
           onClose={() => setGoing(false)}
           onPlace={(to) => go(to)}
           calculations={calculations}
+          hours={hours}
           // A project opened from here belongs to the place it was opened over, as one opened from there does.
           onProject={(key) => setView({ kind: "project", key, from: listPlace })}
           onCloseMonth={

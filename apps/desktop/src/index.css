@@ -49,6 +49,7 @@
 @source "./views/payment-plans.tsx";
 @source "./views/project-stade.tsx";
 @source "./views/my-hours.tsx";
+@source "./views/team-hours.tsx";
 @source "./views/stade.tsx";
 @source "./views/stade-chart.tsx";
 @source "./views/payment-plan-editor.tsx";

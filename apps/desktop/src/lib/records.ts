@@ -164,6 +164,9 @@ export const TIMESHEET_ROLES = {
   approve: ["management", "project-manager"],
 } as const satisfies Record<string, readonly string[]>;
 
+/** Who in the office reads everyone's timesheets (Timer): the portal gives a fitter only their own. */
+export const TIMESHEET_READERS: readonly string[] = ["management", "finance", "project-manager", "auditor"];
+
 /** What an hour costs (module 7): kept by management and finance alone. */
 export const RATES_ROLES = {
   write: ["management", "finance"],

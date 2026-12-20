@@ -91,7 +91,20 @@ projects and sign in with a passkey; they see only their projects and their own 
   - The worker asks e-conomic nothing for a fitter's session (`/api/session` says the role), so the page doesn't knock
     on Connect's door only to be refused.
   - The demo is seen as its fitter from the Omnie menu; the demo's banner stays one line.
-- **7c, the office:** _Montører_ on the project's page, the _Timer_ place, rates, cost and export.
+- **7c, the office's month:** the _Timer_ place. Decided as it was built:
+  - It opens on last month until the 5th, when months are due to be approved, then on this one; a month before it still
+    not approved past its day is said above the page with the way to it.
+  - What Omnie finds is a question about the hours, never a judgement of the person: hours off a crew, a day over 12
+    hours, a weekday without hours between two with (forgotten, or a day off: the office knows), a month not approved by
+    the 5th of the next, a month without a timesheet. An approved month was looked over and is frozen: nothing in it is
+    asked about again.
+  - A month is approved once it is over, one person's from their row or every one with nothing found in one step, with
+    a note said for the office and changed where something else is meant.
+  - The office opens a person's month as Mine timer, the person's projects from the crews; each correction is saved with
+    the reason it asks for, kept on the version with who saved it.
+  - The demo's office is management (it was finance, which neither approves hours nor keeps crews).
+- **7d, the project's crew and cost:** _Montører_ on the project's page, the rates, and what the hours cost
+  (`GET /api/hours-cost`, worked out on the portal so a project manager sees the cost and never the rates).
 
 ## Deploying
 

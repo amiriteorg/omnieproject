@@ -35,6 +35,7 @@ export function TopBar({
     budgets: t.app.budgets,
     paymentPlans: t.app.paymentPlans,
     stade: t.app.stade,
+    hours: t.app.hours,
     sources: t.app.sources,
     settings: t.app.settings,
   };

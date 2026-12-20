@@ -1,6 +1,6 @@
 import { type DesktopUi, fill, type Lang, LOCALES, TIME_ZONE } from "@omnie/localization";
-import { type ReactNode, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
-import { LINK, PAGE_BODY, PageHead } from "../components/page.tsx";
+import { type ReactNode, type RefObject, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { FIELD, FIELD_LABEL, LINK, PAGE_BODY, PageHead } from "../components/page.tsx";
 import { Panel, PanelHead, PanelLoading, QuietButton, useLate } from "../components/panel.tsx";
 import { Mark } from "../components/shell/mark.tsx";
 import type { Theme } from "../components/shell/sidebar.tsx";
@@ -58,6 +58,8 @@ import { cn } from "../lib/utils.ts";
 // project. What Omnie finds (hours on a project they aren't on that day, a day over 12 hours) is said with what fixes it.
 // Nothing is saved until Gem, and every change can be undone until then; a month someone approved is frozen. The portal
 // decides again on every request (module 7a): a fitter reaches their own timesheets and the projects they are on.
+// The office opens a person's month here too, from Timer (module 7c): the same page, with the person's projects from the
+// crews, a way back, and a reason asked for each save, which the version keeps with who saved it.
 
 /** A person's projects take the first three colours by their place in the person's list, the rest one grey. */
 const SWATCH = ["bg-project-1", "bg-project-2", "bg-project-3"] as const;
@@ -120,12 +122,13 @@ function said(t: DesktopUi, failure: RecordsFailure): string {
   return t.calculation.failure[failure.code];
 }
 
-/** Reads the person's projects and their timesheets, each month's whole. A timesheet that can't be had fails it all, so
- * a month is never shown empty that isn't. */
-async function readMine(records: Records, person: string): Promise<Loaded> {
-  const [work, list] = await Promise.all([records.myWork(), records.list("timesheet", undefined, person)]);
-  if (!work.ok) return { state: "failed", failure: work.failure };
+/** Reads the person's projects (or takes them, where the office opened the month: `given`, from the crews) and their
+ * timesheets, each month's whole. A timesheet that can't be had fails it all, so a month is never shown empty that isn't. */
+async function readMine(records: Records, person: string, given?: readonly Work[]): Promise<Loaded> {
+  const [mine, list] = await Promise.all([given ? null : records.myWork(), records.list("timesheet", undefined, person)]);
+  if (mine && !mine.ok) return { state: "failed", failure: mine.failure };
   if (!list.ok) return { state: "failed", failure: list.failure };
+  const work = given ?? (mine?.ok ? mine.value : []);
   const heads = list.value.records.filter((h) => h.subject === person);
   const got = await Promise.all(heads.map((h) => records.get("timesheet", h.id)));
   const kept = new Map<string, Kept>();
@@ -134,7 +137,7 @@ async function readMine(records: Records, person: string): Promise<Loaded> {
     const sheet = sheetFrom(g.value.body);
     if (sheet && !kept.has(sheet.month)) kept.set(sheet.month, { head: g.value.head, sheet });
   }
-  return { state: "ready", work: work.value, kept, names: list.value.names };
+  return { state: "ready", work, kept, names: list.value.names };
 }
 
 export function MyHoursView({
@@ -143,16 +146,21 @@ export function MyHoursView({
   orgId,
   waiting,
   person,
+  office,
 }: {
   t: DesktopUi;
   lang: Lang;
   orgId: string | null;
   /** The portal hasn't said who is signed in yet. */
   waiting: boolean;
-  /** The signed-in fitter: their portal ID and name. */
+  /** The signed-in fitter: their portal ID and name; or, from Timer, the person whose month the office opened. */
   person: { readonly id: string; readonly name: string };
+  /** From Timer (module 7c): the person's projects from the crews, the day to open on, whether the office may only look
+   * (`locked`), and the way back. */
+  office?: { readonly work: readonly Work[]; readonly date: string; readonly locked: boolean; readonly back: () => void } | undefined;
 }) {
   const m = t.myHours;
+  const w = t.teamHours;
   const [records, setRecords] = useState<Records | null | undefined>(undefined);
   useEffect(() => {
     if (waiting) return;
@@ -165,9 +173,11 @@ export function MyHoursView({
     };
   }, [orgId, waiting]);
   const [loaded, setLoaded] = useState<Loaded>({ state: "loading" });
+  // The office's crews are taken as the month is opened: a new array on each of Timer's renders isn't a new read.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: office.work, as said.
   const read = useCallback(async (): Promise<Loaded | null> => {
     if (!records) return null;
-    const got = await readMine(records, person.id);
+    const got = await readMine(records, person.id, office?.work);
     setLoaded(got);
     return got;
   }, [records, person.id]);
@@ -185,8 +195,11 @@ export function MyHoursView({
     document.addEventListener("visibilitychange", seen);
     return () => document.removeEventListener("visibilitychange", seen);
   }, []);
-  const [month, setMonth] = useState(() => today.slice(0, 7));
-  const [date, setDate] = useState(today);
+  const [month, setMonth] = useState(() => (office?.date ?? today).slice(0, 7));
+  const [date, setDate] = useState(() => office?.date ?? today);
+  // Why the office corrects the hours: asked for before each save, kept on the version.
+  const [reason, setReason] = useState("");
+  const reasonField = useRef<HTMLInputElement>(null);
   const [edits, setEdits] = useState<Readonly<Record<string, Edit>>>({});
   const [undos, setUndos] = useState<readonly { readonly month: string; readonly date: string; readonly edit: Edit | undefined }[]>([]);
   const [status, setStatus] = useState<Status | null>(null);
@@ -203,6 +216,8 @@ export function MyHoursView({
   const sheet = sheetOf(month);
   const before = sheetOf(addMonths(month, -1));
   const approved = stored?.head.state === "approved";
+  // Frozen: approved, or the office may only look.
+  const frozen = approved || (office?.locked ?? false);
   const unsaved = Object.values(edits).reduce((n, e) => n + e.touched.length, 0);
   const saving = status?.kind === "saving";
 
@@ -236,7 +251,7 @@ export function MyHoursView({
 
   /** The month changed to `next` (on the day shown): one step back for Fortryd, and the days that now differ. */
   const change = (next: Sheet) => {
-    if (approved) return;
+    if (frozen) return;
     setUndos((u) => [...u.slice(-49), { month, date, edit: edits[month] }]);
     const touched = changedDays(stored?.sheet ?? null, next);
     setEdits(({ [month]: _, ...rest }) => (touched.length > 0 ? { ...rest, [month]: { sheet: next, touched } } : rest));
@@ -256,9 +271,14 @@ export function MyHoursView({
   const save = async () => {
     const edit = edits[month];
     if (!records || !edit || saving) return;
+    if (office && reason.trim() === "") {
+      setStatus({ kind: "error", text: w.reasonNeeded });
+      reasonField.current?.focus();
+      return;
+    }
     setStatus({ kind: "saving" });
     const name = edit.sheet.name || person.name || person.id;
-    const draft = { title: fill(m.recordTitle, { name, month }), project: null, body: edit.sheet, note: null };
+    const draft = { title: fill(m.recordTitle, { name, month }), project: null, body: edit.sheet, note: office ? reason.trim() : null };
     const result = stored
       ? await records.save("timesheet", stored.head.id, stored.head.version, draft)
       : await records.create("timesheet", draft);
@@ -270,6 +290,7 @@ export function MyHoursView({
       const head = result.value.record;
       setLoaded((now) => (now.state === "ready" ? { ...now, kept: new Map(now.kept).set(month, { head, sheet: edit.sheet }) } : now));
       drop();
+      setReason("");
       setStatus({ kind: "saved", at: new Date() });
       return;
     }
@@ -331,7 +352,22 @@ export function MyHoursView({
 
   return (
     <div className={cn(PAGE_BODY, "my-hours mx-auto grid w-full max-w-[640px] gap-4")}>
-      <PageHead className="mb-1" title={m.title} summary={[person.name, capital(monthName(lang, month))].filter(Boolean).join(" · ")} />
+      {office ? (
+        <QuietButton className="justify-self-start" onClick={office.back}>
+          <Icon name="back" />
+          {w.back}
+        </QuietButton>
+      ) : null}
+      <PageHead
+        className="mb-1"
+        title={office ? person.name : m.title}
+        summary={office ? capital(monthName(lang, month)) : [person.name, capital(monthName(lang, month))].filter(Boolean).join(" · ")}
+      />
+      {office && !frozen ? (
+        <p className="banner note m-0" role="note">
+          {fill(w.correcting, { name: person.name })}
+        </p>
+      ) : null}
       {loaded.state === "loading" || records === undefined ? (
         late ? (
           <PanelLoading reading={m.reading} lines={3} />
@@ -360,7 +396,7 @@ export function MyHoursView({
             work={work}
             sheet={sheet}
             before={before}
-            approved={approved}
+            approved={frozen}
             approval={stored?.head ?? null}
             names={ready.names}
             colour={colour}
@@ -369,8 +405,9 @@ export function MyHoursView({
             first={firstMonth}
             change={(next) => change(next)}
             base={base}
+            office={office !== undefined}
           />
-          {found.length > 0 ? <Flaws t={t} lang={lang} found={found} locked={approved} sheet={base()} change={change} show={pick} /> : null}
+          {found.length > 0 ? <Flaws t={t} lang={lang} found={found} locked={frozen} sheet={base()} change={change} show={pick} /> : null}
           <MonthCard
             t={t}
             lang={lang}
@@ -385,7 +422,16 @@ export function MyHoursView({
             toMonth={toMonth}
           />
           <p className="m-0 hidden text-center text-[12px] text-ink-3 md:block">{fill(m.keys, { save: MAC ? "⌘S" : "Ctrl+S" })}</p>
-          <SaveBar t={t} lang={lang} unsaved={unsaved} status={status} canUndo={undos.length > 0} undo={undo} save={() => void save()} />
+          <SaveBar
+            t={t}
+            lang={lang}
+            unsaved={unsaved}
+            status={status}
+            canUndo={undos.length > 0}
+            undo={undo}
+            save={() => void save()}
+            reason={office ? { value: reason, set: setReason, field: reasonField } : undefined}
+          />
         </>
       ) : null}
     </div>
@@ -524,12 +570,15 @@ function DayCard({
   pick,
   change,
   base,
+  office = false,
 }: {
   t: DesktopUi;
   lang: Lang;
   date: string;
   today: string;
   first: string;
+  /** Opened by the office (Timer): what an approval says is said to the office. */
+  office?: boolean;
   work: readonly Work[];
   sheet: Sheet | null;
   before: Sheet | null;
@@ -591,10 +640,17 @@ function DayCard({
       {approved && approval?.approvedAt ? (
         <p className="m-0 mx-5 mt-3 flex items-start gap-2 rounded-lg bg-good-soft px-3 py-2 text-[13px] text-ink-2" role="note">
           <Icon name="check" className="mt-[2px] text-good" />
-          {fill(approver ? m.approved : m.approvedSomeone, {
-            who: approver ?? "",
-            date: shortDay(lang, copenhagenDay(new Date(approval.approvedAt))),
-          })}
+          {fill(
+            office
+              ? approver
+                ? t.teamHours.approvedOffice
+                : t.teamHours.approvedOfficeSomeone
+              : approver
+                ? m.approved
+                : m.approvedSomeone,
+            // The day and the month, without a weekday's abbreviation, whose full stop would meet the sentence's.
+            { who: approver ?? "", date: dayMonth(lang, copenhagenDay(new Date(approval.approvedAt))) },
+          )}
         </p>
       ) : null}
       {ahead ? <p className="m-0 px-5 pt-3 pb-4 text-[13.5px] text-ink-3">{m.future}</p> : null}
@@ -1073,6 +1129,7 @@ function SaveBar({
   canUndo,
   undo,
   save,
+  reason,
 }: {
   t: DesktopUi;
   lang: Lang;
@@ -1081,8 +1138,13 @@ function SaveBar({
   canUndo: boolean;
   undo: () => void;
   save: () => void;
+  /** The office's reason for a correction (from Timer): asked for beside Gem. */
+  reason?:
+    | { readonly value: string; readonly set: (value: string) => void; readonly field: RefObject<HTMLInputElement | null> }
+    | undefined;
 }) {
   const m = t.myHours;
+  const reasonId = useId();
   if (unsaved === 0 && status === null) return null;
   const text: ReactNode =
     status?.kind === "saving"
@@ -1108,6 +1170,22 @@ function SaveBar({
         {status?.kind === "saved" ? <Icon name="check" className="mr-1.5 inline align-[-3px] text-good" /> : null}
         {text}
       </p>
+      {reason && unsaved > 0 ? (
+        <label className="grid w-full gap-1 order-first" htmlFor={reasonId}>
+          <span className={FIELD_LABEL}>{t.teamHours.reason}</span>
+          <input
+            ref={reason.field}
+            id={reasonId}
+            className={FIELD}
+            maxLength={500}
+            value={reason.value}
+            onChange={(e) => reason.set(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") save();
+            }}
+          />
+        </label>
+      ) : null}
       {canUndo && unsaved > 0 ? (
         <QuietButton size="default" onClick={undo} disabled={status?.kind === "saving"}>
           <Icon name="undo" />

@@ -6,6 +6,21 @@ repository on GitHub starts its own numbering.
 
 ## Unreleased
 
+- **Timer: everyone's hours in a month (module 7, third part):** a new place for who runs the projects and who keeps
+  the books ([plan](docs/plans/m7-hours.md)).
+  - **The month as a grid:** a row per person, a column per day, each day's hours in numbers on a shade of how many.
+    Each person's total and whether their month is approved, the day totals under it, and the hours by project as bars
+    with how many people worked on each. People are listed by name, never ranked by their hours.
+  - **What Omnie finds, with the way to it:** hours on a project the person isn't on that day, a day over 12 hours, a
+    weekday without hours between two with (forgotten, or a day off), a month not approved by the 5th of the next, and
+    someone on a crew with no timesheet for a month that is over. An earlier month past its day is said above the page.
+  - **Approving:** once a month is over, one person's from their row, or everyone's with nothing found in one step,
+    with a note. Approved hours are frozen, and nothing in them is asked about again.
+  - **Correcting:** a person's month opens as _Mine timer_ does. Each correction is saved with its reason, kept on the
+    version with who saved it.
+  - **Export:** the month as a workbook or CSV, with the grid, every line as registered and the hours by project.
+  - **The demo's office is now management** rather than finance, so it can approve hours. An approval in the demo now
+    says _som Ledelse_.
 - **Mine timer: a fitter's page (module 7, second part):** what a fitter sees when they sign in, laid out for a phone
   ([plan](docs/plans/m7-hours.md)).
   - **Only their own hours:** _Mine timer_ and a menu for the language, the look and signing out. None of the office's
