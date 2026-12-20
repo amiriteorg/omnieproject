@@ -467,11 +467,14 @@ function MonthChart({
   summed,
   inset = "ml-[52px]",
   revenueWhy,
+  labelledBy,
 }: {
   t: DesktopUi;
   lang: Lang;
   columns: readonly Column[];
   summed: boolean;
+  /** The id of the title the chart is named by: its legend is its caption, not its name (the audit of 2026-12-20). */
+  labelledBy: string;
   /** Why the revenue is unknown where it isn't a cell that can't be read (`Finances.revenueTotalsDisagree`). */
   revenueWhy?: string | undefined;
   /** The plot's left margin, which holds the amounts' labels: wider where it lines up with a timeline above it. */
@@ -526,7 +529,7 @@ function MonthChart({
   };
 
   return (
-    <figure className="m-0 px-5 pb-[6px]">
+    <figure className="m-0 px-5 pb-[6px]" aria-labelledby={labelledBy}>
       {/* The two series in their own colours, the one exception to colour meaning status. */}
       <ChartKey
         as="figcaption"
@@ -794,6 +797,7 @@ export function MonthsPanel({ t, lang, finances, summed }: { t: DesktopUi; lang:
           columns={summed?.chart ? columnsOf(summed.chart, lang, currentMonth(new Date()), t.finances) : columns}
           summed={summed !== undefined}
           inset={summed?.inset}
+          labelledBy={titleId}
         />
       )}
       <footer className={cn(PANEL_FOOT, "[&_p]:m-0 [&_p]:text-ink-3")}>

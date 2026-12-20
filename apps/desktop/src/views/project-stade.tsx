@@ -170,7 +170,7 @@ export function ProjectStadePanel({
             />
           </KpiStrip>
           <div className="px-5 pb-4">
-            <ProgressChart t={t} lang={lang} rows={rows} />
+            <ProgressChart t={t} lang={lang} rows={rows} labelledBy="project-stade" />
           </div>
         </>
       )}

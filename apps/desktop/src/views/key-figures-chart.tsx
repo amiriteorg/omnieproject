@@ -33,7 +33,20 @@ import {
 // arrow keys, Home and End move between months, and the readout says the month's figures, as the pointer or a tap does.
 // It opens on this month. A month without instalments says so, rather than "invoiced 0": the plans may not reach it.
 
-export function InOutChart({ t, lang, months, now }: { t: DesktopUi; lang: Lang; months: readonly InOutMonth[]; now: string }) {
+export function InOutChart({
+  t,
+  lang,
+  months,
+  now,
+  labelledBy,
+}: {
+  t: DesktopUi;
+  lang: Lang;
+  months: readonly InOutMonth[];
+  now: string;
+  /** The id of the title the chart is named by: its legend is its caption, not its name (the audit of 2026-12-20). */
+  labelledBy: string;
+}) {
   const c = t.keyFigures.inOut;
   const [box, width] = useWidth();
   // This month, or the nearest after it; the newest where every month is before it.
@@ -82,7 +95,7 @@ export function InOutChart({ t, lang, months, now }: { t: DesktopUi; lang: Lang;
     ].join(" · ");
 
   return (
-    <figure className="in-out-chart m-0">
+    <figure className="in-out-chart m-0" aria-labelledby={labelledBy}>
       <ChartKey
         as="figcaption"
         // Only what is drawn: before any plan has a dated instalment, the customers' keys would name nothing.
@@ -280,7 +293,11 @@ export function InOutPanel({
         actions={<ChartOrTable t={t} asTable={asTable} toggle={() => setAsTable((v) => !v)} />}
       />
       <div className="mt-3">
-        {asTable ? <InOutTable t={t} lang={lang} months={months} now={now} /> : <InOutChart t={t} lang={lang} months={months} now={now} />}
+        {asTable ? (
+          <InOutTable t={t} lang={lang} months={months} now={now} />
+        ) : (
+          <InOutChart t={t} lang={lang} months={months} now={now} labelledBy="kf-in-out" />
+        )}
       </div>
       {children}
     </Panel>

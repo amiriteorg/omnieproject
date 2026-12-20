@@ -222,6 +222,11 @@ const after = monthName(new Date(now.getFullYear(), now.getMonth(), 1));
   );
   const look = await flaws(pg);
   check("an under-invoiced project says so, with the way to its payment plan", look.includes("under-invoiced"), look.join());
+  // The audit of 2026-12-20 (C10): the chart was announced by its legend, not its title.
+  check(
+    "its chart is a figure named by its title",
+    (await pg.getByRole("figure", { name: "Udført og faktureret", exact: true }).count()) === 1,
+  );
   const progress = pg.locator(".stade-progress-chart [role=slider]");
   const text = await progress.getAttribute("aria-valuetext");
   check(

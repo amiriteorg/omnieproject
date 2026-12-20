@@ -9,7 +9,8 @@ repository on GitHub starts its own numbering.
 - **More of what the audit of 2026-12-20 found** ([each finding, and what became of it](docs/audit/2026-12-20.md)).
   - **Hvor ender vi?** draws "Fra budget til forventet": a bar from the budget's DB to the expected DB, step by step.
     The steps are regulations, adjustments, the three lines furthest over budget, the rest, and what is committed.
-  - **Ind og ud and Hvor er pengene** can be shown as a table with every month at once, in whole kroner.
+  - **Ind og ud and Hvor er pengene** can be shown as a table with every month at once, in whole kroner. A screen
+    reader names every chart by its title, not by its legend.
   - **DG pr. projekt** keeps its scale on a phone, and its gridlines run unbroken from row to row.
   - **Alle projekter, måned for måned** on Nøgletal ends at this month, instead of running through months to come with
     nothing in them.

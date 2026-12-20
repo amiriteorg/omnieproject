@@ -961,7 +961,7 @@ function StadeEditor({
             </p>
           ) : null}
           <div className="mt-3">
-            <ProgressChart t={t} lang={lang} rows={rows} />
+            <ProgressChart t={t} lang={lang} rows={rows} labelledBy="stade-chart" />
           </div>
         </Panel>
       ) : null}

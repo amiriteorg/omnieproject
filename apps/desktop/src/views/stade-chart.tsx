@@ -129,7 +129,18 @@ export const num = (d: Dec) => Number(d.toFixed(2));
 
 // ── A project's work done beside what it has invoiced ─────────────────────────────────────────────────────────────────
 
-export function ProgressChart({ t, lang, rows }: { t: DesktopUi; lang: Lang; rows: readonly StadeRow[] }) {
+export function ProgressChart({
+  t,
+  lang,
+  rows,
+  labelledBy,
+}: {
+  t: DesktopUi;
+  lang: Lang;
+  rows: readonly StadeRow[];
+  /** The id of the title the chart is named by: its legend is its caption, not its name (the audit of 2026-12-20). */
+  labelledBy: string;
+}) {
   const s = t.stade.chart;
   const [box, width] = useWidth();
   const { active, setActive, shown, keys, pointer } = useMonth(rows.length);
@@ -203,7 +214,7 @@ export function ProgressChart({ t, lang, rows }: { t: DesktopUi; lang: Lang; row
         : fill(row.billing.state === "under" ? s.under : s.over, { amount: amount(lang, row.billing.difference.abs()) });
 
   return (
-    <figure className="stade-progress-chart m-0">
+    <figure className="stade-progress-chart m-0" aria-labelledby={labelledBy}>
       <ChartKey
         as="figcaption"
         keys={[
@@ -316,7 +327,18 @@ export function barPath(x: number, w: number, from: number, to: number): string 
   return `M${x},${from}V${to - r}Q${x},${to} ${x + r},${to}H${x + w - r}Q${x + w},${to} ${x + w},${to - r}V${from}Z`;
 }
 
-export function MoneyChart({ t, lang, months }: { t: DesktopUi; lang: Lang; months: readonly MoneyMonth[] }) {
+export function MoneyChart({
+  t,
+  lang,
+  months,
+  labelledBy,
+}: {
+  t: DesktopUi;
+  lang: Lang;
+  months: readonly MoneyMonth[];
+  /** The id of the title the chart is named by: its legend is its caption, not its name (the audit of 2026-12-20). */
+  labelledBy: string;
+}) {
   const s = t.stade.chart;
   const [box, width] = useWidth();
   const { active, setActive, shown, keys, pointer } = useMonth(months.length);
@@ -349,7 +371,7 @@ export function MoneyChart({ t, lang, months }: { t: DesktopUi; lang: Lang; mont
     ].join(" · ");
 
   return (
-    <figure className="stade-money-chart m-0">
+    <figure className="stade-money-chart m-0" aria-labelledby={labelledBy}>
       <ChartKey
         as="figcaption"
         keys={[
@@ -500,7 +522,7 @@ export function MoneyPanel({
         actions={months.length > 0 ? <ChartOrTable t={t} asTable={asTable} toggle={() => setAsTable((v) => !v)} /> : null}
       />
       <div className="mt-3">
-        {asTable ? <MoneyTable t={t} lang={lang} months={months} /> : <MoneyChart t={t} lang={lang} months={months} />}
+        {asTable ? <MoneyTable t={t} lang={lang} months={months} /> : <MoneyChart t={t} lang={lang} months={months} labelledBy={id} />}
       </div>
     </Panel>
   );

@@ -544,6 +544,12 @@ const rows = async (pg) => (await pg.locator(".kf-margins li button").allInnerTe
     wide.numbers.length >= 2 && wide.off <= 1,
     `${wide.numbers.join(" ")}, ${wide.off}px off`,
   );
+  // The audit of 2026-12-20 (C10): a screen reader announced each chart by its legend ("Faktureret til kunder / Planlagt
+  // …"), not by its title.
+  const titles = ["Ind og ud, måned for måned", "Hvor er pengene", "Alle projekter, måned for måned"];
+  const unnamed = [];
+  for (const name of titles) if ((await pg.getByRole("figure", { name, exact: true }).count()) !== 1) unnamed.push(name);
+  check("each chart is a figure named by its title", unnamed.length === 0, unnamed.length ? `not found: ${unnamed.join(" | ")}` : "");
   // The audit of 2026-12-20 (C6): Alle projekter, måned for måned ran on through 11 months to come with nothing in them.
   const months = pg.locator(".kf-months");
   await months.getByRole("button", { name: "Vis som tabel" }).click();
