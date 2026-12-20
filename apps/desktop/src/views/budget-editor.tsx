@@ -1,5 +1,5 @@
 import { BUDGET_LIMITS, type BudgetComparison, budgetFigures, compareBudgets, type Dec, rebaseRevision, revisionOf } from "@omnie/finance";
-import { type DesktopUi, fill, formatAmount, formatDateTime, formatPercent, type Lang } from "@omnie/localization";
+import { type DesktopUi, fill, formatDateTime, formatPercent, type Lang } from "@omnie/localization";
 import { type FormEvent, type ReactNode, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { FIELD, FIELD_LABEL, LINK, PageHead, SELECT } from "../components/page.tsx";
 import { KpiStrip, Panel, PanelHead, QuietButton, Reading } from "../components/panel.tsx";
@@ -16,12 +16,14 @@ import {
   budgetOf,
   type Chain,
   type KeptBudget,
+  ratioPoints,
   removeLine,
   type Step,
   sameBudget,
   setLine,
   setReason,
   setRevenue,
+  stageName,
   tidyBudget,
 } from "../lib/budget.ts";
 import { budgetBook } from "../lib/budget-file.ts";
@@ -67,10 +69,6 @@ function keepDraft(key: string, draft: UnsavedBudget | null): void {
   guard();
 }
 
-/** A step of a project's chain in words: the original, or its nth revision. */
-export const stageName = (t: DesktopUi, step: number): string =>
-  step === 0 ? t.budgets.stage.original : fill(t.budgets.stage.revision, { n: step });
-
 /** A project as the page names it: its number and name, or its number where the list doesn't have it. */
 export const projectLabel = (projects: readonly { readonly number: string; readonly name: string }[], number: string): string => {
   const p = projects.find((x) => x.number === number);
@@ -87,12 +85,6 @@ export function stepOf(working: BudgetWorking, id: string | null, approved: bool
   return basis ? basis.step + 1 : Math.max(1, chain?.approved.length ?? 1);
 }
 
-/** A change in DG, in points with its sign: "+1,2", "−3,2". */
-const points = (lang: Lang, d: Dec): string => {
-  const r = d.toDecimalPlaces(1);
-  const text = formatAmount(lang, r.abs().toFixed(1), 1);
-  return r.isZero() ? text : `${r.isNegative() ? "−" : "+"}${text}`;
-};
 const percent = (lang: Lang, d: Dec): string => formatPercent(lang, d.toDecimalPlaces(4).toFixed(), 1);
 /** A change in an amount, with its sign. */
 const signed = (lang: Lang, d: Dec): string => (d.isPositive() && !d.isZero() ? `+${amount(lang, d)}` : amount(lang, d));
@@ -615,7 +607,7 @@ export function BudgetEditor({
           value={figures.ratio.known ? percent(lang, figures.ratio.value) : null}
           note={
             comparison?.ratio.change && basisKept
-              ? fill(e.ratioChange, { change: points(lang, comparison.ratio.change), stage: stageName(t, basisStep?.step ?? 0) })
+              ? fill(e.ratioChange, { change: ratioPoints(lang, comparison.ratio.change), stage: stageName(t, basisStep?.step ?? 0) })
               : figures.ratio.known
                 ? null
                 : e.noRatio
@@ -1108,7 +1100,7 @@ function ChainPanel({
                   <td className={cn(CELL, "pt-2.5 text-right tabular-nums")}>{amount(lang, f.cost.plus(f.margin))}</td>
                   <td className={cn(CELL, "pt-2.5 text-right tabular-nums")}>{amount(lang, f.cost)}</td>
                   <td className={cn(CELL, "pt-2.5 text-right tabular-nums")}>{f.ratio.known ? percent(lang, f.ratio.value) : "–"}</td>
-                  <td className={cn(CELL, "pt-2.5 text-right tabular-nums")}>{moved ? points(lang, moved) : "–"}</td>
+                  <td className={cn(CELL, "pt-2.5 text-right tabular-nums")}>{moved ? ratioPoints(lang, moved) : "–"}</td>
                   <td className={cn(CELL, "pt-2.5 text-right")}>
                     {here ? null : (
                       <button type="button" className={LINK} onClick={() => open(r.opened)}>

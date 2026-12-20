@@ -2,13 +2,15 @@ import {
   BUDGET_LIMITS,
   type BudgetFigures,
   budgetFigures,
+  type Dec,
   newestApproved,
   type ProjectBudget,
   type ProjectBudgetLine,
   readBudget,
 } from "@omnie/finance";
+import { type DesktopUi, fill, formatAmount, type Lang } from "@omnie/localization";
 import { paragraphs, plain } from "./calculation.ts";
-import type { RecordHead } from "./records.ts";
+import type { RecordHead, RecordKind, Records, RecordsFailure } from "./records.ts";
 
 // A project's budget on the page (module 3): what the person works on, each change a step Undo takes back; the project's
 // chain of budgets as the store has it (the original, each revision of the one before, drafts); the sold calculations
@@ -22,6 +24,17 @@ export interface BudgetWorking {
   readonly budget: ProjectBudget;
   readonly project: string | null;
 }
+
+/** A step of a project's budget as people name it: "Oprindeligt budget", "Revision 2". */
+export const stageName = (t: DesktopUi, step: number): string =>
+  step === 0 ? t.budgets.stage.original : fill(t.budgets.stage.revision, { n: step });
+
+/** A change in DG, in points to one decimal, with its sign: "+1,5", "−3,2", "0,0". */
+export const ratioPoints = (lang: Lang, d: Dec): string => {
+  const r = d.toDecimalPlaces(1);
+  const text = formatAmount(lang, r.abs().toFixed(1), 1);
+  return r.isZero() ? text : `${r.isNegative() ? "−" : "+"}${text}`;
+};
 
 /** A budget as the store keeps it, read. */
 export interface KeptBudget {
@@ -87,6 +100,39 @@ export function addLine(b: ProjectBudget, number: string, name: string): Project
 
 export const removeLine = (b: ProjectBudget, number: string): ProjectBudget =>
   b.lines.some((l) => l.number === number) ? { ...b, lines: b.lines.filter((l) => l.number !== number) } : b;
+
+/** The budgets read whole (a chain is by what each is made from), and the calculations by head: the organization's, or
+ * one project's. */
+export type BudgetsRead =
+  | { readonly state: "failed"; readonly failure: RecordsFailure }
+  | {
+      readonly state: "ready";
+      readonly kept: readonly KeptBudget[];
+      readonly calculations: readonly RecordHead[];
+      /** Budgets whose body can't be read: left out, and said. */
+      readonly unreadable: number;
+    };
+
+export async function readBudgets(records: Records, project?: string): Promise<BudgetsRead> {
+  const heads = await records.list(BUDGET_KIND, project);
+  if (!heads.ok) return { state: "failed", failure: heads.failure };
+  const bodies = await Promise.all(heads.value.records.map((h) => records.get(BUDGET_KIND, h.id)));
+  const kept: KeptBudget[] = [];
+  let unreadable = 0;
+  for (const got of bodies) {
+    if (!got.ok) {
+      // One deleted since the list was read is no longer there.
+      if (got.failure.code !== "not-found") return { state: "failed", failure: got.failure };
+      continue;
+    }
+    const read = budgetOf(got.value.body);
+    if (read) kept.push({ head: got.value.head, ...read });
+    else unreadable += 1;
+  }
+  const calculations = await records.list("calculation" satisfies RecordKind, project);
+  if (!calculations.ok) return { state: "failed", failure: calculations.failure };
+  return { state: "ready", kept, calculations: calculations.value.records, unreadable };
+}
 
 // ── The project's chain ───────────────────────────────────────────────────────────────────────────────────────────────
 

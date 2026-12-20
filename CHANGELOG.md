@@ -6,6 +6,19 @@ repository on GitHub starts its own numbering.
 
 ## Unreleased
 
+- **The budget in Excel and on the project's page (module 3, third part):**
+  - **Eksportér til Excel** on a budget saves it as a workbook that works as the page does. The revenue and each
+    line's cost are yellow, to be changed; the cost, DB and DG are formulas Excel works out, with Omnie's figures
+    cached beside them. A revision is set beside the budget it revises: before, now and the change, lines added and
+    removed included. The file is named by the project's number and the budget's step, never the project's name, and
+    nothing in it changes the budget kept in Omnie.
+  - **The project's page shows its budget:** the budget in force with its revenue, cost, DB and DG, and how far the
+    DG has moved since the original; what is in progress, opened in a press; a second revision approved beside the
+    chain. A sold calculation still waiting is made into the budget from there with **Lav budget**.
+  - **Says where the figures disagree:** where the project's own revenue or cost budget (the Budgetark's, or
+    e-conomic's) is not the budget in force to the øre, the page says so, with both figures and where each comes
+    from. Omnie changes no Budgetark: it is corrected there, or the budget is revised.
+
 - **Budgetter, the page (module 3, second part):**
   - **One press from sold to budget:** a new place, Budgetter, lists the approved calculations still without a budget.
     **Lav budget** makes the project's original budget from one: its price as the revenue, and its cost on each
