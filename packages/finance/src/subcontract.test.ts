@@ -193,6 +193,28 @@ describe("the figures", () => {
     });
   });
 
+  it("counts every approval against one still to decide, whatever its date: approving the newer first frees nothing", () => {
+    // F-2 (November, 50 %) approved for 198,000 before F-1 (October, 25 %) is decided: the work justified 99,000 by
+    // October, and 198,000 is approved already, so F-1 may be approved for nothing.
+    const later = subcontractFigures(
+      s,
+      [
+        { id: "i1", invoice: invoice(), approved: false },
+        { id: "i2", invoice: invoice({ number: "F-2", date: "2026-11-25", amount: "198000", approved: "198000" }), approved: true },
+      ],
+      (inv) => progressOf(s, inv, STADE),
+    );
+    const first = later.invoices.find((i) => i.id === "i1") as InvoiceFigures;
+    expect([first.justified?.toFixed(), first.approvedBefore.toFixed(), first.may?.toFixed(), first.beyond?.toFixed()]).toEqual([
+      "99000",
+      "198000",
+      "0",
+      "100000",
+    ]);
+    // An approved invoice keeps what was approved before it by date: it was decided then.
+    expect(later.invoices.find((i) => i.id === "i2")?.approvedBefore.toFixed()).toBe("0");
+  });
+
   it("approves a credit note for all of itself, and judges nothing with no progress", () => {
     const credit = subcontractFigures(s, [{ id: "c", invoice: invoice({ amount: "-20000" }), approved: false }], () => null);
     expect([credit.invoices[0]?.may?.toFixed(), credit.invoices[0]?.beyond]).toEqual(["-20000", null]);

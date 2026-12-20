@@ -251,7 +251,8 @@ export interface InvoiceFigures {
   readonly progress: Progress | null;
   /** What the work justifies by then, held-back share taken off: contract × progress × (1 − retention). */
   readonly justified: Dec | null;
-  /** What was approved on the subcontract before this invoice. */
+  /** What was approved on the subcontract before this invoice: for one approved, the invoices approved before it by
+   * date; for one still to decide, every invoice approved, whatever its date, since its approval comes after them all. */
   readonly approvedBefore: Dec;
   /** What it may be approved for: justified less approved before, at least 0, at most its amount. A credit note: all of
    * it. Null with nothing to judge by. */
@@ -294,6 +295,7 @@ export function subcontractFigures(
 ): SubcontractFigures {
   const contract = contractOf(s);
   const keep = new Dec(100).minus(s.retention).dividedBy(100);
+  const approvedAll = kept.reduce((sum, k) => (k.approved ? sum.plus(k.invoice.approved ?? k.invoice.amount) : sum), new Dec(0));
   let approvedSum = new Dec(0);
   let invoicedSum = new Dec(0);
   let held = new Dec(0);
@@ -307,7 +309,7 @@ export function subcontractFigures(
     const p = progress(inv);
     if (p) newest = p;
     const justified = p ? toOre(contract.times(p.percent).dividedBy(100).times(keep)) : null;
-    const approvedBefore = approvedSum;
+    const approvedBefore = state === "approved" ? approvedSum : approvedAll;
     let may: Dec | null = null;
     if (amount.isNegative()) may = amount;
     else if (justified) may = Dec.max(0, Dec.min(amount, justified.minus(approvedBefore)));
