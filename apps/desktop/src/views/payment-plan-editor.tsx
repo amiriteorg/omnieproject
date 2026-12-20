@@ -10,7 +10,7 @@ import {
 } from "@omnie/finance";
 import { type DesktopUi, fill, formatAgo, formatDate, formatDateTime, type Lang } from "@omnie/localization";
 import { type ComponentProps, type FormEvent, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
-import { FIELD, FIELD_LABEL, LINK, PageHead, SELECT } from "../components/page.tsx";
+import { FIELD, FIELD_LABEL, LINK, LOCKED_FIELDS, PageHead, SELECT } from "../components/page.tsx";
 import { KpiStrip, Panel, PanelHead, QuietButton, Reading } from "../components/panel.tsx";
 import { Hook } from "../components/shell/mark.tsx";
 import { Button } from "../components/ui/button.tsx";
@@ -705,7 +705,7 @@ export function PaymentPlanEditor({
   };
 
   return (
-    <div ref={root} className="payment-plan-editor grid gap-4 pb-24">
+    <div ref={root} className={cn("payment-plan-editor grid gap-4 pb-24", LOCKED_FIELDS)}>
       <p className="m-0 -mb-2">{leave}</p>
       <PageHead
         className="mb-0"

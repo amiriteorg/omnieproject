@@ -103,3 +103,9 @@ export const PAYLOAD =
 
 /** A field's label above it: 12.5px Ink 2. */
 export const FIELD_LABEL = "text-[12.5px] text-ink-2";
+
+/** On a record's editor (a calculation, a budget, a payment plan, a change order): a field that can't be changed, as on
+ * an approved or signed record, reads as text, in ink at full strength, a select without its chevron; not a grey box at
+ * half opacity (the QC of 2026-12-20: about 3.2:1). Checkboxes and buttons keep their own disabled look. */
+export const LOCKED_FIELDS =
+  "[&_:is(input:not([type=checkbox]):not([type=radio]),select,textarea):disabled]:cursor-default [&_:is(input:not([type=checkbox]):not([type=radio]),select,textarea):disabled]:border-transparent [&_:is(input:not([type=checkbox]):not([type=radio]),select,textarea):disabled]:bg-transparent [&_:is(input:not([type=checkbox]):not([type=radio]),select,textarea):disabled]:bg-none [&_:is(input:not([type=checkbox]):not([type=radio]),select,textarea):disabled]:text-ink [&_:is(input:not([type=checkbox]):not([type=radio]),select,textarea):disabled]:opacity-100";

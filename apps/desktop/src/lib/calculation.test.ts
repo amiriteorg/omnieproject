@@ -7,6 +7,7 @@ import {
   calculationOf,
   copyGroup,
   describeLine,
+  forReading,
   knownItems,
   moveLine,
   newCalculation,
@@ -222,5 +223,22 @@ describe("the offer's words, as they are saved (module 2)", () => {
     expect(sameCalculation(c, roof)).toBe(false);
     // The same unit again is no step for Undo.
     expect(updateGroup(roof, g.id, { unit: " m² " })).toBe(roof);
+  });
+});
+
+// The QC of 2026-12-20: "2547200" in a field under "2.547.200,00 kr.". A field not being typed in groups its number.
+describe("forReading", () => {
+  it("groups the whole part by thousands in the language's way, the decimals as they are", () => {
+    expect(forReading("2547200", "da")).toBe("2.547.200");
+    expect(forReading("97533.8", "da")).toBe("97.533,8");
+    expect(forReading("2547200", "en")).toBe("2,547,200");
+    expect(forReading("97533.8", "en")).toBe("97,533.8");
+    expect(forReading("-1234.50", "da")).toBe("-1.234,50");
+    expect(forReading("999", "da")).toBe("999");
+    expect(forReading("0.5", "da")).toBe("0,5");
+  });
+  it("leaves what isn't a plain decimal as the field would show it", () => {
+    expect(forReading("", "da")).toBe("");
+    expect(forReading("12.5.3", "da")).toBe("12,5.3");
   });
 });

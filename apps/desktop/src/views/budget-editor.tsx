@@ -12,7 +12,7 @@ import {
 } from "@omnie/finance";
 import { type DesktopUi, fill, formatDateTime, formatPercent, type Lang } from "@omnie/localization";
 import { type FormEvent, type ReactNode, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
-import { FIELD, FIELD_LABEL, LINK, PageHead, SELECT } from "../components/page.tsx";
+import { FIELD, FIELD_LABEL, LINK, LOCKED_FIELDS, PageHead, SELECT } from "../components/page.tsx";
 import { KpiStrip, Panel, PanelHead, QuietButton, Reading } from "../components/panel.tsx";
 import { Button } from "../components/ui/button.tsx";
 import { errorText } from "../components.tsx";
@@ -450,7 +450,7 @@ export function BudgetEditor({
   };
 
   return (
-    <div ref={root} className="budget-editor grid gap-4 pb-24">
+    <div ref={root} className={cn("budget-editor grid gap-4 pb-24", LOCKED_FIELDS)}>
       <p className="m-0 -mb-2">{leave}</p>
       <PageHead
         className="mb-0"
