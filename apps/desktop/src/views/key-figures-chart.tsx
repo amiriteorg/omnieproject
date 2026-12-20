@@ -19,6 +19,7 @@ import {
   monthTicks,
   num,
   Rounded,
+  roomForHalves,
   TOP,
   useMonth,
   useWidth,
@@ -66,7 +67,7 @@ export function InOutChart({
     }),
   ) ?? { top: 1, bottom: -1, ticks: [0] };
   const ticks = [...new Set([...scale.ticks, ...(scale.bottom < 0 ? [scale.bottom] : [])])];
-  const full: Scale = { ...scale, ticks };
+  const full: Scale = roomForHalves({ ...scale, ticks }, plot);
   const inner = width - LEFT - 8;
   const band = inner / months.length;
   const barW = Math.min(24, Math.max(6, band * 0.5));
