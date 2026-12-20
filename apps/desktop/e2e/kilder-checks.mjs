@@ -63,6 +63,12 @@ async function page({ lang = "da", data = p, viewport = { width: 1280, height: 8
       pairings.includes("1 e-conomic-projekt har intet Budgetark."),
     pairings.replaceAll("\n", " | "),
   );
+  // The QC of 2026-12-20: the Budgetarks with no e-conomic project weren't counted (044 and 045 here).
+  check(
+    "the Budgetarks with no e-conomic project, counted and named by number",
+    pairings.replace(/\s+/g, " ").includes("2 Budgetark har intet e-conomic-projekt: 044, 045"),
+    pairings.replaceAll("\n", " | "),
+  );
   const files = await pg.getByRole("region", { name: "Budgetark-mappe", exact: true }).innerText();
   check(
     "the files that couldn't be used, each with why",
@@ -77,6 +83,44 @@ async function page({ lang = "da", data = p, viewport = { width: 1280, height: 8
   check(
     "and the sidebar says where you are",
     (await pg.locator('.places button[aria-current="page"]').innerText()).includes("Indstillinger"),
+  );
+  await pg.close();
+}
+
+{
+  // Where they are paired: Indstillinger → Budgetark, one click from the count.
+  const pg = await page();
+  const pair = pg.getByRole("region", { name: "Parringer", exact: true }).getByRole("button", { name: "Par i Indstillinger" });
+  let at = "no such button";
+  if ((await pair.count()) === 1) {
+    await pair.click();
+    await pg.getByRole("heading", { name: "Indstillinger", level: 1 }).waitFor();
+    await pg.waitForTimeout(150);
+    at = await pg.evaluate(() => `${document.activeElement?.tagName}:${document.activeElement?.textContent}`);
+  }
+  check("the Budgetarks with no e-conomic project are paired one click away, in Budgetark", at === "H2:Budgetark", at);
+  await pg.close();
+}
+
+{
+  // While e-conomic isn't read, no Budgetark is known to have no e-conomic project: it isn't said.
+  const pg = await page({ data: { ...p, liveProblem: "unreadable" } });
+  const pairings = await pg.getByRole("region", { name: "Parringer", exact: true }).innerText();
+  check(
+    "e-conomic not read: no Budgetark is said to have no e-conomic project",
+    !pairings.includes("har intet e-conomic-projekt") && (await pg.getByRole("button", { name: "Par i Indstillinger" }).count()) === 0,
+    pairings.replaceAll("\n", " | "),
+  );
+  await pg.close();
+}
+
+{
+  const pg = await page({ lang: "en" });
+  const pairings = await pg.getByRole("region", { name: "Pairings", exact: true }).innerText();
+  check(
+    "in English",
+    pairings.replace(/\s+/g, " ").includes("2 Budgetarks have no e-conomic project: 044, 045"),
+    pairings.replaceAll("\n", " | "),
   );
   await pg.close();
 }

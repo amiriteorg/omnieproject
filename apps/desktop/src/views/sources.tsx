@@ -116,6 +116,14 @@ export function SourcesView({
     : null;
   const paired = data?.projects.filter((p) => p.plan !== null && p.economic !== null).length ?? 0;
   const unpaired = data?.unpaired.length ?? 0;
+  // The Budgetarks with no e-conomic project, by number (the QC of 2026-12-20: the summary said the e-conomic projects
+  // with no Budgetark but not these, so 044 wasn't counted). Not while e-conomic isn't read: then none is known.
+  const alone =
+    data && !data.liveProblem
+      ? data.projects
+          .flatMap((p) => (p.plan && !p.economic ? [p.plan.number] : []))
+          .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }))
+      : [];
 
   return (
     <section className="view sources-view">
@@ -218,7 +226,11 @@ export function SourcesView({
         </SourceCard>
 
         {data ? (
-          <SourceCard title={t.sources.pairings} intro={t.sources.pairingsIntro}>
+          <SourceCard
+            title={t.sources.pairings}
+            intro={t.sources.pairingsIntro}
+            action={alone.length > 0 ? <ToSettings label={t.sources.pairIn} onClick={() => toSettings("budgetark")} /> : undefined}
+          >
             <p className="m-0 flex items-center gap-2 text-ink">
               <Icon name="onTrack" size={15} className="text-ink-3" />
               {paired === 0 ? t.sources.pairedNone : paired === 1 ? t.sources.pairedOne : fill(t.sources.pairedMany, { count: paired })}
@@ -227,6 +239,13 @@ export function SourcesView({
               <p className="m-0 flex items-center gap-2 text-ink">
                 <Icon name="noBudgetark" size={15} className="text-ink-3" />
                 {unpaired === 1 ? t.sources.unpairedOne : fill(t.sources.unpairedMany, { count: unpaired })}
+              </p>
+            ) : null}
+            {alone.length > 0 ? (
+              <p className="budgetark-alone m-0 flex flex-wrap items-center gap-x-2 gap-y-1 text-ink">
+                <Icon name="unpaired" size={15} className="text-warn" />
+                {alone.length === 1 ? t.sources.aloneOne : fill(t.sources.aloneMany, { count: alone.length })}
+                <span className="font-mono text-[12.5px] text-ink-2">{alone.join(", ")}</span>
               </p>
             ) : null}
           </SourceCard>
