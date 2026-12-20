@@ -110,22 +110,36 @@ export function defaultMilestones(sum: Dec | null, name: (phase: Phase) => strin
   return DEFAULT_SPLIT.map((s, i) => newMilestone({ name: name(s.phase), phase: s.phase, amount: amounts[i] ?? "0" }));
 }
 
-/** A new plan invoicing a sold calculation (its currency, VAT and days net where its offer says them), or a sum stated,
- * with the default rows. */
-export function newPlan(from: SoldCalculation | null, name: (phase: Phase) => string): ProjectPaymentPlan {
+/** What the contract's rows are short of its sum (above 0) or beyond it (below 0), where they don't add up to it; else
+ * null. Not where the sum is unknown or 0, or there are no rows: those are flaws of their own. */
+export function offContract(plan: ProjectPaymentPlan, sold: readonly SoldCalculation[]): Dec | null {
+  const sum = contractSum(plan, sold);
+  if (sum === null || sum.isZero() || plan.milestones.length === 0) return null;
+  const rows = planSums(plan).contract;
+  return rows.eq(sum) ? null : sum.minus(rows);
+}
+
+/** A new plan invoicing a sold calculation (its currency, VAT and days net where its offer says them), or a sum stated
+ * (`stated`, where one is known, else 0), with the default rows. */
+export function newPlan(from: SoldCalculation | null, name: (phase: Phase) => string, stated: Dec | null = null): ProjectPaymentPlan {
+  const sum = from ? null : stated?.gt(0) ? stated.toDecimalPlaces(2) : null;
   const contract: PaymentPlanContract = from
     ? { kind: "calculation", id: from.head.id, version: from.head.version }
-    : { kind: "stated", amount: "0" };
+    : { kind: "stated", amount: sum?.toFixed() ?? "0" };
   return {
     format: PAYMENT_PLAN_FORMAT,
     currency: from?.currency ?? "DKK",
     contract,
     vatPercent: from?.vatPercent ?? DEFAULT_VAT,
     termsDays: from?.termsDays ?? DEFAULT_TERMS,
-    milestones: defaultMilestones(from?.price ?? null, name),
+    milestones: defaultMilestones(from?.price ?? sum, name),
     note: "",
   };
 }
+
+/** Nothing written in it yet: a sum stated of 0, every row 0 and without an invoice. */
+export const blankPlan = (p: ProjectPaymentPlan): boolean =>
+  p.contract.kind === "stated" && p.contract.amount === "0" && p.milestones.every((m) => m.amount === "0" && m.invoice === null);
 
 // ── Kept as the store keeps it ────────────────────────────────────────────────────────────────────────────────────────
 
@@ -240,9 +254,19 @@ export interface PlanProject {
   readonly number: string;
   readonly name: string;
   readonly invoiced?: Figure;
+  /** The approved revenue its Budgetark says (contract and signed changes), where the list read it. */
+  readonly revenue?: Figure;
   readonly key?: string;
   readonly economic?: { readonly connectionId: string } | null;
 }
+
+/** The approved revenue the project's Budgetark says, where it is known and above 0: what a plan for a project without a
+ * sold calculation starts from. */
+export const sheetRevenue = (row: { readonly revenue?: Figure } | undefined): Dec | null => {
+  if (row?.revenue?.state !== "known") return null;
+  const sum = parseDecimal(row.revenue.amount);
+  return sum.gt(0) ? sum : null;
+};
 
 /** What e-conomic says the project has invoiced excl. VAT, from its project card as the list read it (a project row's
  * `invoiced`); null where it isn't e-conomic's or isn't known. In kroner, as the card is. */
@@ -257,14 +281,26 @@ export function economicDifference(plan: ProjectPaymentPlan, invoiced: Dec, econ
   return difference.isZero() ? null : difference;
 }
 
-/** The next row to invoice: the first, in the plan's order, without an invoice; null where every one has. */
-export const nextMilestone = (p: ProjectPaymentPlan): PaymentMilestone | null => p.milestones.find((m) => m.invoice === null) ?? null;
+/** Whether a row is overdue to invoice on `today`: dated before it, with no invoice. */
+export const overdueOn = (m: PaymentMilestone | null, today: string): boolean =>
+  m !== null && m.invoice === null && m.due !== null && m.due < today;
+
+/** The next row to invoice: given `today`, the oldest overdue; else the first, in the plan's order, without an invoice;
+ * null where every one has. (A row dated later in the plan but due first is the one to invoice now.) */
+export const nextMilestone = (p: ProjectPaymentPlan, today?: string): PaymentMilestone | null => {
+  const open = p.milestones.filter((m) => m.invoice === null);
+  const late = today === undefined ? [] : open.filter((m) => overdueOn(m, today));
+  const oldest = late.reduce<PaymentMilestone | null>((a, m) => (a === null || (m.due ?? "") < (a.due ?? "") ? m : a), null);
+  return oldest ?? open[0] ?? null;
+};
 
 /** The next instalment as the page says it: its name and date, or the phase it falls due at; all invoiced, said so. */
-export function nextText(t: DesktopUi, lang: Lang, next: PaymentMilestone | null): string {
+export function nextText(t: DesktopUi, lang: Lang, next: PaymentMilestone | null, today?: string): string {
   const p = t.paymentPlans;
   if (next === null) return p.nextNone;
   const name = next.name.trim() || p.editor.columns.name;
+  if (next.due !== null && today !== undefined && overdueOn(next, today))
+    return fill(p.nextOverdue, { name, date: formatDate(lang, next.due) });
   if (next.due !== null) return fill(p.nextDue, { name, date: formatDate(lang, next.due) });
   if (next.phase === null) return name;
   const phase = isPhase(next.phase) ? phaseName(lang, next.phase).toLocaleLowerCase(lang) : next.phase;
@@ -512,6 +548,8 @@ export type PlanFlaw =
   | { readonly kind: "no-milestones" }
   /** A row without a name. Fix: go to it. */
   | { readonly kind: "unnamed"; readonly id: string; readonly n: number }
+  /** A row of the contract below 0 (a change order's may be: a deduction). Fix: go to its amount. */
+  | { readonly kind: "negative-row"; readonly id: string; readonly name: string; readonly amount: Dec }
   /** The contract's rows don't add up to the contract (`difference` is what they are short; below 0 over). Fix: put it on
    * the last row not invoiced. */
   | { readonly kind: "off-contract"; readonly difference: Dec }
@@ -594,11 +632,13 @@ export function planFlaws(
   plan.milestones.forEach((m, i) => {
     if (m.name.trim() === "") flaws.push({ kind: "unnamed", id: m.id, n: i + 1 });
   });
-  const sums = planSums(plan);
-  const sum = contractSum(plan, sold);
-  if (sum !== null && plan.milestones.length > 0 && !sum.isZero() && !sums.contract.eq(sum)) {
-    flaws.push({ kind: "off-contract", difference: sum.minus(sums.contract) });
+  for (const m of plan.milestones) {
+    const amount = parseDecimal(m.amount);
+    if (m.changeOrder === null && amount.isNegative()) flaws.push({ kind: "negative-row", id: m.id, name: m.name.trim(), amount });
   }
+  const sums = planSums(plan);
+  const off = offContract(plan, sold);
+  if (off !== null) flaws.push({ kind: "off-contract", difference: off });
   for (const k of signed.filter((x) => named.includes(x.head.id)).sort(byNumber)) {
     const rows = sums.changeOrders.get(k.head.id);
     const difference = parseDecimal(revenueOf(k)).minus(rows ?? "0");

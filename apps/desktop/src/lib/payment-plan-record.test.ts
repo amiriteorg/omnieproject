@@ -5,6 +5,7 @@ import { type KeptChangeOrder, newChangeOrder } from "./change-order.ts";
 import { demoRecords } from "./demo/records.ts";
 import {
   balance,
+  blankPlan,
   cardInvoiced,
   contractSum,
   DEFAULT_SPLIT,
@@ -17,6 +18,7 @@ import {
   newPlan,
   nextMilestone,
   nextText,
+  offContract,
   PAYMENT_PLAN_KIND,
   type PlanFlaw,
   planFlaws,
@@ -27,6 +29,7 @@ import {
   type SoldCalculation,
   samePlan,
   setMilestone,
+  sheetRevenue,
   takeChangeOrders,
   termsDaysOf,
   tidyPlan,
@@ -117,6 +120,25 @@ describe("a new payment plan", () => {
     expect(defaultMilestones(null, name)).toHaveLength(4);
   });
 
+  it("without a sold calculation, starts on the sum it is given, spread on the default shares", () => {
+    const plan = newPlan(null, name, parseDecimal("1884000"));
+    expect(plan.contract).toEqual({ kind: "stated", amount: "1884000" });
+    expect(paymentPlanFigures(plan).planned.toFixed()).toBe("1884000");
+    expect(plan.milestones.every((m) => m.amount !== "0")).toBe(true);
+    expect(blankPlan(plan)).toBe(false);
+    // A sum of 0 or below, or one given with a sold calculation, is not taken.
+    expect(newPlan(null, name, parseDecimal("-5")).contract).toEqual({ kind: "stated", amount: "0" });
+    expect(blankPlan(newPlan(null, name, parseDecimal("0")))).toBe(true);
+  });
+
+  it("takes the Budgetark's approved revenue only where it is known and above 0", () => {
+    const known = (amount: string) => ({ revenue: { state: "known" as const, amount, source: "budgetark" as const } });
+    expect(sheetRevenue(known("1884000"))?.toFixed()).toBe("1884000");
+    expect(sheetRevenue(known("0"))).toBeNull();
+    expect(sheetRevenue({ revenue: { state: "missing", reason: "no-budgetark" } })).toBeNull();
+    expect(sheetRevenue(undefined)).toBeNull();
+  });
+
   it("reads days net from the offer's payment terms", () => {
     expect(termsDaysOf("Netto 8 dage.")).toBe(8);
     expect(termsDaysOf("30 days net")).toBe(30);
@@ -171,11 +193,18 @@ describe("changing a payment plan", () => {
     expect(taken.milestones.at(-1)).toMatchObject({ name: "Aftaleseddel AS-1", amount: "12000", changeOrder: k.head.id });
   });
 
-  it("says the next row to invoice: the first without an invoice", () => {
+  it("says the next row to invoice: the oldest overdue, else the first without an invoice", () => {
     const plan = planFor(sold(1, "048", "1000"));
-    const [a, b] = plan.milestones;
-    if (!a || !b) throw new Error("rows");
-    expect(nextMilestone(setMilestone(plan, a.id, { invoice: "1001" }))?.id).toBe(b.id);
+    const [a, b, c, d] = plan.milestones;
+    if (!a || !b || !c || !d) throw new Error("rows");
+    // Udførelse dated later, Aflevering dated before today: Aflevering is the one to invoice now.
+    const dated = setMilestone(setMilestone(setMilestone(plan, a.id, { invoice: "1001" }), c.id, { due: "2027-01-15" }), d.id, {
+      due: "2026-12-01",
+    });
+    expect(nextMilestone(dated, "2026-12-15")?.id).toBe(d.id);
+    // Nothing overdue on the day before it: the plan's order again.
+    expect(nextMilestone(dated, "2026-11-30")?.id).toBe(b.id);
+    expect(nextMilestone(dated)?.id).toBe(b.id);
     expect(nextText(desktopDa, "da", newMilestone({ name: "Ved opstart", phase: "opstart" }))).toBe("Ved opstart");
     expect(nextText(desktopDa, "da", newMilestone({ name: "Rate 2", phase: "opstart" }))).toBe("Rate 2, ved opstart");
     expect(nextText(desktopDa, "da", newMilestone({ name: "Rate 2", due: "2027-03-01" }))).toBe("Rate 2, 1. marts 2027");
@@ -222,6 +251,14 @@ describe("what a payment plan has to look at", () => {
     const f = over[0] as Extract<PlanFlaw, { kind: "off-contract" }>;
     expect(f.kind).toBe("off-contract");
     expect((f.difference as Dec).toFixed()).toBe("-100");
+
+    // The list asks the same: what the rows are short of the sum, or beyond it; nothing where they add up, or there is
+    // no sum or no row to add.
+    expect(offContract(setMilestone(plan, first.id, { amount: "300" }), [s])?.toFixed()).toBe("-100");
+    expect(offContract(setMilestone(plan, first.id, { amount: "100" }), [s])?.toFixed()).toBe("100");
+    expect(offContract(plan, [s])).toBeNull();
+    expect(offContract(plan, [])).toBeNull();
+    expect(offContract({ ...plan, milestones: [] }, [s])).toBeNull();
   });
 
   it("says signed change orders not invoiced yet, those in another currency, and a row's that no longer is signed", () => {
@@ -252,6 +289,20 @@ describe("what a payment plan has to look at", () => {
     expect(kinds(flawsOf(late))).toEqual(["overdue"]);
     expect(kinds(flawsOf(setMilestone(late, first.id, { invoice: "1001" })))).toEqual([]);
     expect(kinds(flawsOf(setMilestone(plan, first.id, { due: TODAY })))).toEqual([]);
+  });
+
+  it("says a row of the contract below 0, by its name and amount; not a change order's, which may be a deduction", () => {
+    const plan = planFor(s);
+    const [first, second] = plan.milestones;
+    if (!first || !second) throw new Error("rows");
+    // The rows still add up to the price: only the row below 0 is said.
+    const below = setMilestone(setMilestone(plan, first.id, { amount: "-5" }), second.id, {
+      amount: parseDecimal(second.amount).plus(parseDecimal(first.amount)).plus(5).toFixed(),
+    });
+    const flaws = flawsOf(below);
+    expect(kinds(flaws)).toEqual(["negative-row"]);
+    expect(flaws[0]).toMatchObject({ id: first.id, name: first.name });
+    expect(flaws[0]?.kind === "negative-row" && flaws[0].amount.toFixed()).toBe("-5");
   });
 
   it("knows the contract sum: the sale's price, or the sum stated; not one it can't find", () => {

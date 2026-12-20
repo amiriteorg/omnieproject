@@ -726,6 +726,9 @@ export function RowButton({ className, ...props }: ComponentProps<typeof Button>
 
 // ── Pieces ──────────────────────────────────────────────────────────────────────────────────────────────────────────
 
+/** The DG a margin price may have: what @omnie/finance's reader keeps (below 100 %, from -900 %), at two decimals. */
+const MARGIN_RANGE = { min: "-900", max: "99.99" } as const;
+
 function Pricing({
   t,
   lang,
@@ -776,6 +779,9 @@ function Pricing({
             label={c.ruleValue[p.rule]}
             disabled={!editable}
             className="h-9 text-[14px]"
+            // A DG has a price only below 100 % (the price is the cost over 1 - DG), and the record keeps one from -900 %
+            // (@omnie/finance's readPricing): outside that it is said in the field, never worked out.
+            {...(p.rule === "margin" ? { range: MARGIN_RANGE } : {})}
             onValue={(v) =>
               change(
                 (x) =>

@@ -571,7 +571,14 @@ function DecisionLine({
           {due ? (
             <>
               {" · "}
-              <span className={cn(due.tone === "bad" && "font-medium text-bad", due.tone === "warn" && "font-medium text-warn")}>
+              <span
+                className={cn(
+                  due.tone === "bad" && "font-medium text-bad",
+                  due.tone === "warn" && "font-medium text-warn",
+                  due.tone !== null && "inline-flex items-center gap-1 align-bottom",
+                )}
+              >
+                {due.tone !== null ? <Icon name="attention" size={13} /> : null}
                 {due.text}
               </span>
             </>
@@ -765,31 +772,44 @@ function ApproveDialog({
   const a = u.approveDialog;
   const [value, setValue] = useState("");
   const [note, setNote] = useState("");
+  // The note is Omnie's own until the person writes in it: it follows the amount, so it never says less than is approved.
+  const [written, setWritten] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const amountId = useId();
   const noteId = useId();
+  /** What the approval says for `given` approved: of the invoice, by the progress, and beyond what the work justifies. */
+  const noteFor = (given: Dec | null): string => {
+    if (!d) return "";
+    const p = d.figures.progress;
+    if (!p) return a.notePlain;
+    const percent = pct(lang, p.percent);
+    const whole = parseDecimal(d.bill.body.amount);
+    const may = d.figures.may ?? whole;
+    const approved = given ?? may;
+    if (approved.gt(may))
+      return fill(a.noteBeyond, { approved: kr(lang, approved), amount: kr(lang, whole), percent, over: kr(lang, approved.minus(may)) });
+    if (approved.lt(may)) return fill(a.noteLess, { approved: kr(lang, approved), amount: kr(lang, whole), percent });
+    if (may.lt(whole))
+      return fill(a.notePart, { may: kr(lang, may), amount: kr(lang, whole), percent, beyond: kr(lang, whole.minus(may)) });
+    return fill(p.from === "stade" ? a.noteStade : a.noteOffice, { percent });
+  };
+  /** The amount typed, where it reads as one. */
+  const typed = (text: string): Dec | null => {
+    const read = parseAmount(text, lang);
+    return read.ok ? parseDecimal(read.amount) : null;
+  };
   // biome-ignore lint/correctness/useExhaustiveDependencies: a new invoice starts from what its work justifies.
   useEffect(() => {
     if (!d) return;
     const may = d.figures.may ?? parseDecimal(d.bill.body.amount);
     setValue(amountForInput(may.toDecimalPlaces(2).toFixed(), lang));
     setProblem(null);
-    const p = d.figures.progress;
-    const percent = p ? pct(lang, p.percent) : "";
-    setNote(
-      d.figures.beyond && p
-        ? fill(a.notePart, {
-            may: kr(lang, may),
-            amount: kr(lang, d.bill.body.amount),
-            percent,
-            beyond: kr(lang, d.figures.beyond),
-          })
-        : p
-          ? fill(p.from === "stade" ? a.noteStade : a.noteOffice, { percent })
-          : a.notePlain,
-    );
+    setWritten(false);
+    setNote(noteFor(may));
   }, [d]);
+  const given = typed(value);
+  const over = d?.figures.may && given?.gt(d.figures.may) ? given.minus(d.figures.may) : null;
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     if (!d || busy) return;
@@ -836,11 +856,19 @@ function ApproveDialog({
               onChange={(e) => {
                 setValue(e.target.value);
                 setProblem(null);
+                if (!written) setNote(noteFor(typed(e.target.value)));
               }}
             />
             {d?.figures.may ? (
               <span id={`${amountId}-hint`} className="text-[12px] text-ink-3">
                 {fill(a.amountHint, { may: kr(lang, d.figures.may) })}
+                {over ? (
+                  // Approving more than the work justifies is allowed, and said where it is typed, with the amount.
+                  <span className="mt-1 flex items-center gap-1 text-warn">
+                    <Icon name="attention" size={13} />
+                    {fill(a.overWork, { over: kr(lang, over) })}
+                  </span>
+                ) : null}
               </span>
             ) : (
               <span id={`${amountId}-hint`} className="sr-only" />
@@ -850,7 +878,16 @@ function ApproveDialog({
             <label htmlFor={noteId} className={FIELD_LABEL}>
               {a.note}
             </label>
-            <input id={noteId} className={FIELD} maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} />
+            <input
+              id={noteId}
+              className={FIELD}
+              maxLength={500}
+              value={note}
+              onChange={(e) => {
+                setNote(e.target.value);
+                setWritten(true);
+              }}
+            />
           </div>
           {problem ? (
             <p className="m-0 text-[13px] text-bad" role="alert">
@@ -1066,7 +1103,11 @@ function FirmInvoices({ t, lang, row, today }: { t: DesktopUi; lang: Lang; row: 
                 ) : (
                   <span>
                     {u.table.state.waiting}
-                    {due ? <span className={cn("ml-1", due.tone === "bad" ? "text-bad" : "text-ink-3")}>· {due.text}</span> : null}
+                    {due ? (
+                      <span className={cn("ml-1", due.tone === "bad" ? "text-bad" : "text-ink-3")}>
+                        · {due.tone === "bad" ? <Icon name="attention" size={13} className="inline align-[-2px]" /> : null} {due.text}
+                      </span>
+                    ) : null}
                   </span>
                 )}
               </td>

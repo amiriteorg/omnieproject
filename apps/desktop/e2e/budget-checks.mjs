@@ -167,6 +167,14 @@ const toList = async (pg) => {
     line1.includes("309.400") && line1.includes("+60.000") && /point fra Oprindeligt budget/.test(beside) && (await flaws(pg)).length === 0,
     `${line1.replace(/\s+/g, " ")} | ${beside}`,
   );
+  // The audit of 2026-12-20: the change was in colour alone. It has an arrow, and says which way in words.
+  const changed = pg.locator('tr[data-line="1"] .budget-change');
+  const changeWords = await changed.textContent().catch(() => "");
+  check(
+    "the change says which way with an arrow and in words, not by colour alone",
+    (await changed.locator("svg").count()) === 1 && /^\+60\.000\s*mere$/.test((changeWords ?? "").replace(/\u00a0/g, " ").trim()),
+    changeWords ?? "",
+  );
   await save(pg);
   await approve(pg, "Tillæg 1 godkendt");
   await toList(pg);

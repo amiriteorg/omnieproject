@@ -6,6 +6,35 @@ repository on GitHub starts its own numbering.
 
 ## Unreleased
 
+- **The flows, after the audit of 2026-12-20** ([what was found, and what became of each](docs/audit/2026-12-20.md)).
+  - **Dialogs you can use from the keyboard:** an approve, sign or hold dialog opens with the focus in its first field.
+    ⌘Enter submits it, and closing it puts the focus back on the button that opened it, or on the page's heading if that
+    button is gone. A page that opens or changes puts the focus on its heading, not on the page behind it.
+  - **Kalkulationer:** a DG of 100 % or more has no price. The field says so as it is typed, and the figures stay at the
+    last DG that had one. Typing it used to stop the page and lose the unsaved changes.
+  - **Betalingsplaner:**
+    - A date can be typed key by key. Before, each key cleared the field.
+    - An instalment below 0 is something to look at, with a way to its amount.
+    - A plan made from Stade for a project with no sold calculation starts at the Budgetark's approved revenue, spread
+      over the phases, and says so.
+    - The list says an overdue instalment with its icon, and picks the next instalment by date. Its summary counts the
+      plans that are late and those whose instalments don't add up to the contract, and marks each one's row.
+  - **Stade:** a month past the end of the Budgetark takes what had been invoiced by the Budgetark's last month,
+    marked "Budgetarket pr. {month}". The project is no longer left out of "Hvor er pengene".
+  - **Underentreprenører:**
+    - Approving more than the work justifies: the note follows the amount until it is edited by hand, and the dialog
+      says how much is beyond the work.
+    - The chart shows what may be paid, with the share held back until handover after it in a lighter shade. A firm
+      that has invoiced beyond the work says so in its row, with an icon, and its amounts are in kroner.
+    - Each due date in colour has its icon.
+  - **Timer:**
+    - The office's corrections not saved yet are kept for each person. Timer says "N dage ikke gemt for {name}" and
+      offers "Åbn og gem".
+    - At 1280 px each day's total fits its column. On a phone each project's bar gets a row of its own.
+  - **Colour never alone:**
+    - A budget's change has an arrow and says "mere" or "mindre".
+    - A change order at a loss shows DB and DG in the bad colour, with the icon and "Tab".
+    - The menu's dot for the chosen theme and language can be seen.
 - **The charts, after the audit of 2026-12-20.**
   - **Focus you can see:** Ind og ud and Stade's two charts now wear the accent's ring when the keyboard is on them. It
     was the hover tint, a 6 % wash.

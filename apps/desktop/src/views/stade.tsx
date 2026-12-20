@@ -82,6 +82,19 @@ export function showInStade(project: string | null): void {
   lastOpened = null;
 }
 
+/** What was invoiced by a month's end, and where the Budgetark ends before that month, the month its figure is from. */
+function InvoicedAmount({ t, lang, invoiced }: { t: DesktopUi; lang: Lang; invoiced: Invoiced | null }) {
+  if (!invoiced) return <span className="text-ink-3">–</span>;
+  return (
+    <>
+      {amount(lang, invoiced.amount)}
+      {invoiced.asOf ? (
+        <span className="block text-[12px] text-ink-3">{fill(t.stade.asOf, { month: formatMonth(lang, invoiced.asOf) })}</span>
+      ) : null}
+    </>
+  );
+}
+
 /** What was invoiced by a month's end for a project: e-conomic's invoices where they were read, else the Budgetark's. */
 const invoicedFor =
   (project: StadeProject | undefined, invoices: readonly EconomicInvoice[] | null) =>
@@ -360,7 +373,7 @@ export function StadeView({
                           </td>
                           <td className={cn(CELL, "text-right tabular-nums", WIDE_COLUMN)}>{r.last ? amount(lang, r.last.earned) : "–"}</td>
                           <td className={cn(CELL, "text-right tabular-nums", WIDE_COLUMN)}>
-                            {r.last?.invoiced ? amount(lang, r.last.invoiced.amount) : <span className="text-ink-3">–</span>}
+                            <InvoicedAmount t={t} lang={lang} invoiced={r.last?.invoiced ?? null} />
                           </td>
                           <td className={cn(CELL, "tabular-nums")}>{r.last ? <Difference t={t} lang={lang} row={r.last} /> : "–"}</td>
                         </tr>
@@ -1004,7 +1017,7 @@ function StadeEditor({
                       </td>
                       <td className="px-3 py-1.5 text-right align-middle tabular-nums">{row ? amount(lang, row.earned) : "–"}</td>
                       <td className="px-3 py-1.5 text-right align-middle tabular-nums">
-                        {row?.invoiced ? amount(lang, row.invoiced.amount) : <span className="text-ink-3">–</span>}
+                        <InvoicedAmount t={t} lang={lang} invoiced={row?.invoiced ?? null} />
                       </td>
                       <td className="whitespace-nowrap px-3 py-1.5 align-middle text-[13px]">
                         {row ? <Difference t={t} lang={lang} row={row} /> : null}

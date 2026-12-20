@@ -82,6 +82,17 @@ const firmRow = (pg, name) => pg.locator(".ue-firms tbody tr").filter({ hasText:
     order.join(" "),
   );
   check("one overdue says so", (all[0] ?? "").includes("forfalden for 3 dage siden"), all[0]);
+  // A due date's colour comes with an icon, never alone: overdue in the bad colour, soon in the warning one.
+  const icons = await pg
+    .locator(".ue-decisions li.decision")
+    .evaluateAll((lis) =>
+      lis.map((li) =>
+        [...li.querySelectorAll(".text-bad, .text-warn")]
+          .filter((e) => /forfal/.test(e.textContent ?? ""))
+          .map((e) => e.querySelectorAll("svg").length),
+      ),
+    );
+  check("each due date in colour has its icon", icons.flat().length > 0 && icons.flat().every((n) => n === 1), JSON.stringify(icons));
   const na = flat(await line(pg, "NA-2077").innerText());
   check(
     "one beyond the work says by how much, what the firm claims against the stade, and what may be approved",
@@ -112,6 +123,40 @@ const firmRow = (pg, name) => pg.locator(".ue-firms tbody tr").filter({ hasText:
     words === "Højt & Sikkert Stillads ApS: udført 72.000,00 kr., faktureret 72.000,00 kr.",
     words,
   );
+  // The audit of 2026-12-20: Nordlys invoices 25.510 beyond the work, yet its violet bar was shorter than its orange (the
+  // work before the share held back until handover). The orange now shows what may be paid, the held-back share lighter
+  // after it, and the row says how far the invoicing goes beyond the work, with its icon; the amounts say which is which.
+  const nordlys = pg.locator(".ue-chart li").filter({ hasText: "Nordlys" });
+  const widthOf = (part) =>
+    nordlys
+      .locator(`[data-part="${part}"]`)
+      .evaluate((e) => e.getBoundingClientRect().width)
+      .catch(() => 0);
+  const payable = await widthOf("payable");
+  const held = await widthOf("held");
+  check(
+    "the work done shows what may be paid, and the share held back until handover after it",
+    payable > 0 && Math.abs(payable / (payable + held) - 0.9) < 0.01,
+    `${payable} + ${held}`,
+  );
+  const flag = nordlys.locator(".firm-beyond");
+  check(
+    "a firm invoicing beyond the work says so in its row, with the icon",
+    flat((await flag.textContent().catch(() => "")) ?? "") === "25.510,00 kr. ud over arbejdet" &&
+      (await flag.locator("svg").count()) === 1,
+    flat((await flag.textContent().catch(() => "")) ?? ""),
+  );
+  const amounts = flat(
+    await nordlys
+      .locator(".firm-amounts")
+      .innerText()
+      .catch(() => ""),
+  );
+  check("its amounts are said in kroner", amounts === "416.100,00 kr. 400.000,00 kr.", amounts);
+  check(
+    "a firm within the work has no such line",
+    (await pg.locator(".ue-chart li").filter({ hasText: "Højt & Sikkert" }).locator(".firm-beyond").count()) === 0,
+  );
   await pg.close();
 }
 
@@ -132,11 +177,25 @@ const firmRow = (pg, name) => pg.locator(".ue-firms tbody tr").filter({ hasText:
       flat(await note.inputValue()) === "Godkendt 169.490,00 kr. af 195.000,00 kr. efter stade 95 %; 25.510,00 kr. ud over arbejdet",
     `${await amount.inputValue()} | ${await note.inputValue()}`,
   );
+  check("the dialog opens with the focus in the amount", await amount.evaluate((e) => e === document.activeElement));
+  await amount.fill("195.000");
+  check(
+    "approving more than the work justifies: the note says so with the amount, and so does the field",
+    flat(await note.inputValue()) === "Godkendt 195.000,00 kr. af 195.000,00 kr., 25.510,00 kr. mere end stade 95 % berettiger" &&
+      (await dialog.getByText(/^25\.510,00\skr\. mere end arbejdet berettiger$/).count()) === 1,
+    `${await note.inputValue()}`,
+  );
   await amount.fill("200.000");
   await dialog.getByRole("button", { name: "Godkend", exact: true }).click();
   const over = flat(await dialog.getByRole("alert").innerText());
   check("more than the invoice is refused", over === "Højst fakturaens beløb, 195.000,00 kr.", over);
   await amount.fill("169.490");
+  check(
+    "back to what the work justifies, the note says that again",
+    flat(await note.inputValue()) === "Godkendt 169.490,00 kr. af 195.000,00 kr. efter stade 95 %; 25.510,00 kr. ud over arbejdet" &&
+      (await dialog.getByText(/mere end arbejdet berettiger$/).count()) === 0,
+    `${await note.inputValue()}`,
+  );
   await dialog.getByRole("button", { name: "Godkend", exact: true }).click();
   await dialog.waitFor({ state: "detached" });
   check(

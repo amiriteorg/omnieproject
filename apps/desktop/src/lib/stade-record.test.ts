@@ -106,6 +106,23 @@ describe("what was invoiced by a month's end", () => {
     expect(sheetInvoiced(plan, "2026-12")).toBeNull();
     expect(sheetInvoiced(null, "2026-10")).toBeNull();
   });
+
+  it("past the sheet's last month, its last month's, said to be from then; not where it left months out", () => {
+    const month = (m: string, amount: string) => ({
+      month: m,
+      label: m,
+      figures: {},
+      running: { cost: { state: "blank" }, revenue: { state: "amount", amount } },
+    });
+    const plan = (moreMonths: number) =>
+      ({ finances: { months: [month("2026-09", "100000"), month("2026-10", "250000")], moreMonths } }) as unknown as Plan;
+    const past = sheetInvoiced(plan(0), "2026-12");
+    expect([past?.amount.toFixed(), past?.source, past?.asOf]).toEqual(["250000", "sheet", "2026-10"]);
+    expect(sheetInvoiced(plan(0), "2026-10")?.asOf).toBeUndefined();
+    expect(sheetInvoiced(plan(2), "2026-12")).toBeNull();
+    // Before the sheet's first month is not past its last: not known.
+    expect(sheetInvoiced(plan(0), "2026-08")).toBeNull();
+  });
 });
 
 describe("a stade's months beside what was invoiced", () => {

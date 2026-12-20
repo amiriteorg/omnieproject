@@ -86,9 +86,15 @@ const after = monthName(new Date(now.getFullYear(), now.getMonth(), 1));
       rows[0].startsWith("036 Strandvejen 12") &&
       /95,0 %/.test(rows[0]) &&
       /Underfaktureret [\d.]+/.test(rows[0]) &&
-      /Overfaktureret [\d.]+/.test(rows[1]) &&
-      rows[2].includes("Det fakturerede kendes ikke"),
+      /Overfaktureret [\d.]+/.test(rows[1]),
     rows.join(" | "),
+  );
+  // The audit of 2026-12-20: 041's Budgetark ends in October, its stade in November, and the list said its invoicing
+  // wasn't known and left it out of the figures. What was invoiced by October's end is taken, and said to be from then.
+  check(
+    "a stade past the Budgetark's last month takes what was invoiced by then, and says when that was",
+    rows[2].startsWith("041") && rows[2].includes("1.486.000") && rows[2].includes("pr. oktober") && !rows[2].includes("kendes ikke"),
+    rows[2],
   );
   // The under-invoiced figure is the sum of the projects' under-invoicing, over those whose invoicing is known.
   const unders = rows.flatMap((r) => [...r.matchAll(/Underfaktureret ([\d.]+)/g)].map((m) => kroner(m[1])));
@@ -96,7 +102,7 @@ const after = monthName(new Date(now.getFullYear(), now.getMonth(), 1));
   const under = kroner(/Underfaktureret ([\d.]+)/.exec(kpis)?.[1] ?? "");
   check(
     "the key figures: under-invoiced is the projects' under-invoicing summed, work done and invoiced over the same projects",
-    Math.abs(under - unders.reduce((a, b) => a + b, 0)) < 1 && kpis.includes("3 projekter, hvor det fakturerede kendes"),
+    Math.abs(under - unders.reduce((a, b) => a + b, 0)) < 1 && kpis.includes("4 projekter, hvor det fakturerede kendes"),
     kpis,
   );
   // Where the money is: one stop, moved with the keyboard; its words are its value's.
@@ -139,6 +145,23 @@ const after = monthName(new Date(now.getFullYear(), now.getMonth(), 1));
   await toStade(pg);
   await pg.getByRole("button", { name: "036 Strandvejen 12" }).click();
   await pg.getByRole("heading", { name: "Stade: 036 Strandvejen 12" }).waitFor();
+  // The audit of 2026-12-20: opening a stade left the focus on the page.
+  check(
+    "a stade opens with the focus on its heading",
+    await pg
+      .waitForFunction(
+        () => document.activeElement?.matches("main h1") && document.activeElement.textContent?.startsWith("Stade: 036"),
+        null,
+        {
+          timeout: 2_000,
+        },
+      )
+      .then(
+        () => true,
+        () => false,
+      ),
+    await pg.evaluate(() => `${document.activeElement?.tagName}:${document.activeElement?.textContent?.trim().slice(0, 40)}`),
+  );
   const look = await flaws(pg);
   check("an under-invoiced project says so, with the way to its payment plan", look.includes("under-invoiced"), look.join());
   const progress = pg.locator(".stade-progress-chart [role=slider]");
@@ -228,10 +251,36 @@ const after = monthName(new Date(now.getFullYear(), now.getMonth(), 1));
   );
 
   // Under-invoicing: its fix opens the project's payment plan.
+  const said = await pg.getByText(/^Projektets godkendte omsætning: /).innerText();
+  const revenue = kroner(said.split(":")[1] ?? "");
   await pg.getByRole("button", { name: "Planlæg en rate i betalingsplanen" }).click();
   await pg.locator(".payment-plan-editor").waitFor({ timeout: 15_000 });
   const plan = await pg.locator(".payment-plan-editor h1").innerText();
   check("under-invoicing's fix opens the project's payment plan", plan.includes("036"), plan);
+  // 036 has no sold calculation: the plan starts at the Budgetark's approved revenue, spread over the phases, and says so;
+  // not at 0 with four empty rows under a note that they have a share each.
+  // The field the sum stated is written in (the page's Kontraktsum figure has the same name).
+  const sum = await pg
+    .locator('[data-fix="stated"] input')
+    .inputValue()
+    .catch(() => "");
+  const started = spaced(
+    await pg
+      .locator(".payment-plan-message")
+      .innerText()
+      .catch(() => ""),
+  );
+  const rows = await pg.locator(".payment-plan-editor [data-flaw]").evaluateAll((els) => els.map((e) => e.getAttribute("data-flaw")));
+  check(
+    "with no sold calculation, it starts at the Budgetark's approved revenue, the rows adding up to it",
+    revenue > 0 && kroner(sum) === revenue && !rows.includes("off-contract"),
+    `${revenue} | ${sum} | ${rows}`,
+  );
+  check(
+    "and its note says where the sum came from",
+    started.includes("Budgetarkets godkendte omsætning") && !started.includes("Planen begynder med en andel"),
+    started,
+  );
   await pg.close();
 }
 

@@ -100,7 +100,8 @@ function DropdownMenuRadioItem({ className, children, ...props }: React.Componen
     >
       <span className="pointer-events-none absolute left-2 flex size-3.5 items-center justify-center">
         <DropdownMenuPrimitive.ItemIndicator>
-          <span className="size-2 rounded-full bg-current" />
+          {/* A block: inline, its size would be nothing, and the choice unmarked. */}
+          <span className="block size-2 rounded-full bg-current" />
         </DropdownMenuPrimitive.ItemIndicator>
       </span>
       {children}

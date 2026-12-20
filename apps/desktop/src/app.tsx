@@ -146,6 +146,31 @@ function Landed({ shown }: { shown: string | null }) {
   return null;
 }
 
+/** Focus that falls to the page itself, because what had it went away (a list's row that opened its editor, Gå til
+ * closing before the place it chose was drawn, an editor closing), goes to the main heading as soon as there is a new
+ * one: a keyboard or screen-reader user goes on from the top of what is now shown, not from the start of the document.
+ * Only for a new heading, or one that says something new, so a figure that changes doesn't take the focus. */
+function KeepFocus() {
+  useEffect(() => {
+    let seen: { readonly at: Element | null; readonly text: string } = { at: null, text: "" };
+    const look = () => {
+      const heading = document.querySelector<HTMLElement>("main h1");
+      const now = { at: heading, text: heading?.textContent ?? "" };
+      const changed = now.at !== seen.at || now.text !== seen.text;
+      seen = now;
+      if (!changed || !heading) return;
+      const at = document.activeElement;
+      if (at && at !== document.body) return;
+      heading.focus({ preventScroll: true });
+    };
+    seen = { at: document.querySelector("main h1"), text: document.querySelector("main h1")?.textContent ?? "" };
+    const watch = new MutationObserver(look);
+    watch.observe(document.body, { childList: true, subtree: true, characterData: true });
+    return () => watch.disconnect();
+  }, []);
+  return null;
+}
+
 /** The view area while a view's chunk loads (a place is changed in a transition, so this shows only where there is no view
  * to keep, the first time the app opens on a lazy place): a box as tall as the page, so nothing around it moves (CLS),
  * and the shell stays as it is. It says so to a screen reader. */
@@ -782,6 +807,7 @@ export function App() {
                 />
               )}
               <Landed shown={shown} />
+              <KeepFocus />
             </Suspense>
           </LoadBoundary>
         </main>
