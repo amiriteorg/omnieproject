@@ -412,6 +412,35 @@ for (const theme of ["light", "dark"]) {
   await pg.close();
 }
 
+// The QC of 2026-12-20: on a phone the days' totals ran together ("37,537,5"), 2 px apart; at 1280 px too. Each is apart
+// from the next by 4 px or more, at both.
+{
+  const pg = await page();
+  await toHours(pg);
+  const closest = () =>
+    pg.locator(".team-grid tfoot td").evaluateAll((tds) => {
+      const boxes = tds
+        .map((td) => {
+          const r = document.createRange();
+          r.selectNodeContents(td);
+          const b = r.getBoundingClientRect();
+          return { text: td.innerText, left: b.left, right: b.right };
+        })
+        .filter((b) => b.text);
+      return Math.min(...boxes.slice(1).map((b, i) => b.left - boxes[i].right));
+    });
+  const wide = await closest();
+  await pg.setViewportSize({ width: 390, height: 844 });
+  await pg.waitForTimeout(200);
+  const phone = await closest();
+  check(
+    "the days' totals stand apart, 4 px or more, at 1280 px and on a phone",
+    wide >= 4 && phone >= 4,
+    `${wide.toFixed(1)} / ${phone.toFixed(1)}`,
+  );
+  await pg.close();
+}
+
 check("no errors in the page", errors.length === 0, errors.join(" | "));
 await browser.close();
 console.log(results.join("\n"));

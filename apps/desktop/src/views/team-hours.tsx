@@ -507,7 +507,9 @@ function Grid({
       />
       {/* Positioned, so the days' names for screen readers (absolute) are within it and scroll with it. */}
       <ScrollX outer={scroller} className="relative px-2 pt-2 pb-1">
-        <table className="team-table w-full min-w-[960px] table-fixed border-separate border-spacing-[2px] text-[11.5px]">
+        {/* Where the grid scrolls anyway (a phone), a day's column is wide enough for its total: at 960 px they ran together,
+            "37,537,5", 2 px apart (the QC of 2026-12-20). */}
+        <table className="team-table w-full min-w-[960px] table-fixed border-separate border-spacing-[2px] text-[11.5px] @max-[700px]/work:min-w-[1100px]">
           <caption className="sr-only">{fill(w.grid.caption, { month: monthName(lang, month) })}</caption>
           <colgroup>
             {/* Narrow enough that each weekday has room for a total such as 37,5 at 1280 (the audit of 2026-12-20); names
@@ -617,7 +619,7 @@ function Grid({
                 {w.grid.dayTotal}
               </th>
               {days.map((d) => (
-                <td key={d} className="pt-1.5 text-center text-[11px] text-ink-3 tabular-nums">
+                <td key={d} className="pt-1.5 text-center text-[10.5px] text-ink-3 tracking-[-0.03em] tabular-nums">
                   {dayTotal(d) > 0 ? number(lang, dayTotal(d)) : ""}
                 </td>
               ))}
