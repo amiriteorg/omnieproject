@@ -158,7 +158,7 @@ describe("Timer", () => {
   it("exports the grid, every line and the projects, in Danish and English", () => {
     const people = monthPeople("2026-12", [IDA, BO], CREWS);
     const names = new Map(CREWS.map((c) => [c.project, c.projectName]));
-    const report = teamReport(desktopUi("da").teamHours, "2026-12", "december 2026", people, names);
+    const report = teamReport(desktopUi("da").teamHours, "2026-12", "december 2026", people, names, false);
     const [grid, lines, projects] = report.tables;
     expect(grid?.header.length).toBe(1 + 31 + 2);
     expect(grid?.rows.map((r) => r.cells[0])).toEqual([
@@ -195,7 +195,16 @@ describe("Timer", () => {
     // Both forms read: a CSV in Danish style, a workbook with a sheet per table.
     expect(reportCsv(report, "da")).toContain('"Ida Testesen";7,5;');
     expect(reportBook(report).sheets.map((s) => s.name)).toEqual(["Måneden", "Linjer", "Projekter"]);
-    const en = teamReport(desktopUi("en").teamHours, "2026-12", "December 2026", people, names);
+    const en = teamReport(desktopUi("en").teamHours, "2026-12", "December 2026", people, names, false);
     expect(en.tables.map((t) => t.sheet)).toEqual(["Month", "Lines", "Projects"]);
+    // A month not over yet is open, not "not approved"; an approved sheet in it stays approved.
+    const open = teamReport(desktopUi("da").teamHours, "2026-12", "december 2026", people, names, true).tables[0];
+    expect(open?.rows.slice(0, 3).map((r) => r.cells[33])).toEqual([
+      { kind: "text", text: "Ingen timeseddel" },
+      { kind: "text", text: "Godkendt" },
+      { kind: "text", text: "Åben" },
+    ]);
+    const openEn = teamReport(desktopUi("en").teamHours, "2026-12", "December 2026", people, names, true).tables[0];
+    expect(openEn?.rows[2]?.cells[33]).toEqual({ kind: "text", text: "Open" });
   });
 });

@@ -2678,7 +2678,9 @@ export const desktopDa: DesktopUi = {
     peopleOne: "1 person",
     approved: "Godkendt",
     approvedOf: "{done} af {count}",
-    due: "Godkendes senest {date}",
+    status: "Status",
+    open: "Åben",
+    openFrom: "Kan godkendes fra {from}, senest {date}",
     dueWas: "Fristen var {date}",
     projects: "Projekter",
     most: "Flest timer på {project}",
@@ -2726,6 +2728,7 @@ export const desktopDa: DesktopUi = {
     state: {
       approved: "Godkendt",
       draft: "Ikke godkendt",
+      open: "Åben",
       none: "Ingen timeseddel",
     },
     legend: {
@@ -2751,6 +2754,7 @@ export const desktopDa: DesktopUi = {
       people: "Personer",
       approved: "Godkendt",
       notApproved: "Ikke godkendt",
+      open: "Åben",
       noSheet: "Ingen timeseddel",
     },
     back: "Tilbage til Timer",

@@ -2684,7 +2684,9 @@ const EN = {
     peopleOne: "1 person",
     approved: "Approved",
     approvedOf: "{done} of {count}",
-    due: "To be approved by {date}",
+    status: "Status",
+    open: "Open",
+    openFrom: "Can be approved from {from}, by {date}",
     dueWas: "Due by {date}",
     projects: "Projects",
     most: "Most hours on {project}",
@@ -2732,6 +2734,7 @@ const EN = {
     state: {
       approved: "Approved",
       draft: "Not approved",
+      open: "Open",
       none: "No timesheet",
     },
     legend: {
@@ -2757,6 +2760,7 @@ const EN = {
       people: "People",
       approved: "Approved",
       notApproved: "Not approved",
+      open: "Open",
       noSheet: "No timesheet",
     },
     back: "Back to Hours",
