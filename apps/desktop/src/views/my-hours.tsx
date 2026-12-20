@@ -1121,8 +1121,12 @@ function MonthCard({
               className={cn(
                 "relative flex h-full min-w-0 flex-1 cursor-pointer flex-col-reverse gap-[2px] rounded-t-[3px] pb-0 disabled:cursor-default",
                 weekday(d) === 0 && d !== days[0] && "ml-[5px]",
-                d === date && "outline-2 outline-[var(--accent)] outline-offset-1 outline-solid",
+                // The day shown: the axis under it drawn thick in the accent, as a chosen tab is underlined. An outline the
+                // bars' full height read as a day bigger than any, and a tinted column as a bar (the QC of 2026-12-20).
+                d === date &&
+                  "chosen after:absolute after:-inset-x-[1px] after:-bottom-[3px] after:h-[4px] after:rounded-full after:bg-[var(--accent)] forced-colors:after:bg-[CanvasText]",
               )}
+              data-chosen={d === date || undefined}
             >
               {(day?.lines ?? []).map((l) => (
                 <span
@@ -1131,7 +1135,7 @@ function MonthCard({
                   style={{ height: `${(quarters(l.hours) / top) * 100}%` }}
                 />
               ))}
-              {d === today ? <span className="absolute -bottom-[7px] left-1/2 size-[4px] -translate-x-1/2 rounded-full bg-ring" /> : null}
+              {d === today ? <span className="absolute -bottom-[9px] left-1/2 size-[4px] -translate-x-1/2 rounded-full bg-ring" /> : null}
             </button>
           );
         })}
