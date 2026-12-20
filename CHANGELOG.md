@@ -6,6 +6,18 @@ repository on GitHub starts its own numbering.
 
 ## Unreleased
 
+- **Aftalesedler, the record (module 4, first part):** nothing on the page yet; the next part puts it there.
+  - **A change order** is a record of its own, on a project: its number, what is agreed, what the customer pays for
+    it (below 0 for a deduction), and what it costs on each budget line. The portal works out its cost, DB and DG.
+  - **Where it stands** until it is signed: being worked out, submitted to the customer, disputed, rejected or
+    withdrawn. Signing it is approving it, with how it was agreed as the reason; from then on it is frozen.
+  - **Only a signed one is sold (FIN-007).** One submitted or disputed is counted beside what is sold, never in it;
+    one rejected or withdrawn is in neither.
+  - **The rules hold in the portal:** a change order belongs to a project, and its number is the project's one,
+    however it is written ("AS-1" and "as-1" are one). One rejected or withdrawn is refused when it is signed, until
+    it is set back. Each refusal says the rule, in Danish and English. Project managers, management and finance keep
+    and sign change orders.
+
 - **The budget in Excel and on the project's page (module 3, third part):**
   - **Eksportér til Excel** on a budget saves it as a workbook that works as the page does. The revenue and each
     line's cost are yellow, to be changed; the cost, DB and DG are formulas Excel works out, with Omnie's figures

@@ -1,4 +1,4 @@
-import type { BasisProblem } from "@omnie/finance";
+import type { BasisProblem, ChangeOrderProblem } from "@omnie/finance";
 import { capabilities } from "./ipc.ts";
 
 // The organization's records (ADR-0010), from the page: a calculation, and later an offer, a budget revision, a change
@@ -50,6 +50,9 @@ export interface Written {
   readonly names: Names;
 }
 
+/** A rule a record of one kind keeps against the organization's others, as the portal names it (409 `bad_basis`). */
+export type RecordRule = BasisProblem | ChangeOrderProblem;
+
 /** Why a request didn't do what was asked, in a word the page says in full. */
 export type RecordsFailure =
   /** Saved or approved from a version that is no longer the newest: someone saved in between (the head says who). */
@@ -58,8 +61,9 @@ export type RecordsFailure =
   | { readonly code: "approved"; readonly head: RecordHead; readonly names: Names }
   /** The body isn't one the portal reads: where, field by field. */
   | { readonly code: "bad-record"; readonly problems: readonly { readonly path: string; readonly problem: string }[] }
-  /** A budget whose basis isn't what it may be made from, as the organization's records are now (module 3). */
-  | { readonly code: "bad-basis"; readonly problem: BasisProblem }
+  /** A rule against the organization's other records broken, by name: a budget whose basis isn't what it may be made
+   * from (module 3), a change order's number the project has, or one decided against being signed (module 4). */
+  | { readonly code: "bad-basis"; readonly problem: RecordRule }
   | {
       readonly code:
         | "signed-out"
@@ -106,7 +110,14 @@ export const BUDGET_ROLES = {
   approve: ["management", "finance"],
 } as const satisfies Record<string, readonly string[]>;
 
-const ROLES = { calculation: CALCULATION_ROLES, budget: BUDGET_ROLES } as const;
+/** And a project's change orders (module 4): kept by who runs the project, and signed (approved) by them too, or by
+ * management or finance. */
+export const CHANGE_ORDER_ROLES = {
+  write: ["management", "finance", "project-manager"],
+  approve: ["management", "finance", "project-manager"],
+} as const satisfies Record<string, readonly string[]>;
+
+const ROLES = { calculation: CALCULATION_ROLES, budget: BUDGET_ROLES, "change-order": CHANGE_ORDER_ROLES } as const;
 export type RecordKind = keyof typeof ROLES;
 
 export const mayWrite = (role: string | null, kind: RecordKind = "calculation"): boolean =>

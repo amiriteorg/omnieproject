@@ -2170,6 +2170,12 @@ const EN = {
       "basis-not-newest": "The project's budget was revised in the meantime. Make the revision from the newest approved budget.",
     },
   },
+  changeOrderRecords: {
+    rules: {
+      "number-taken": "The project already has a change order with that number. Give this one another number.",
+      closed: "A rejected or withdrawn change order can't be signed. If the customer has signed after all, set it back to submitted first.",
+    },
+  },
   liveProblem: {
     "not-configured":
       "Omnie Connect isn't set up on this computer yet. Set it up with the code you were given, under Settings → e-conomic.",

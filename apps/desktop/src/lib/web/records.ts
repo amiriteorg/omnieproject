@@ -1,5 +1,16 @@
-import { BASIS_PROBLEMS, type BasisProblem } from "@omnie/finance";
-import type { Draft, Names, RecordHead, Records, RecordsFailure, Result, StoredRecord, VersionInfo, Written } from "../records.ts";
+import { BASIS_PROBLEMS, CHANGE_ORDER_PROBLEMS } from "@omnie/finance";
+import type {
+  Draft,
+  Names,
+  RecordHead,
+  RecordRule,
+  Records,
+  RecordsFailure,
+  Result,
+  StoredRecord,
+  VersionInfo,
+  Written,
+} from "../records.ts";
 
 // The organization's records on the portal (ADR-0010), from the web build's page: /api/records, same origin, with the
 // session's cookie. The browser adds the portal's Origin to every write, which the portal requires. Every request names the
@@ -11,6 +22,8 @@ type Fetch = (url: string, init: RequestInit) => Promise<Response>;
 const base: RequestInit = { credentials: "same-origin", cache: "no-store", redirect: "error" };
 const KIND = /^[a-z-]{1,40}$/;
 const ID = /^[0-9a-f-]{36}$/;
+/** Every rule the page can say in words; one it doesn't know is unexpected. */
+const RULES: readonly RecordRule[] = [...BASIS_PROBLEMS, ...CHANGE_ORDER_PROBLEMS];
 
 /** What the portal's answer means for the page. */
 function failure(status: number, body: Record<string, unknown>): RecordsFailure {
@@ -20,13 +33,8 @@ function failure(status: number, body: Record<string, unknown>): RecordsFailure 
     const names = (typeof body.names === "object" && body.names ? body.names : {}) as Names;
     return { code: error === "version_conflict" ? "conflict" : "approved", head: body.record as RecordHead, names };
   }
-  if (
-    status === 409 &&
-    error === "bad_basis" &&
-    typeof body.problem === "string" &&
-    BASIS_PROBLEMS.includes(body.problem as BasisProblem)
-  ) {
-    return { code: "bad-basis", problem: body.problem as BasisProblem };
+  if (status === 409 && error === "bad_basis" && typeof body.problem === "string" && RULES.includes(body.problem as RecordRule)) {
+    return { code: "bad-basis", problem: body.problem as RecordRule };
   }
   if (status === 400 && error === "bad_record" && Array.isArray(body.problems)) {
     return { code: "bad-record", problems: body.problems as { path: string; problem: string }[] };

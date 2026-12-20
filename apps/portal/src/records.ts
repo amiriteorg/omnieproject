@@ -12,10 +12,11 @@
 // query or body can reach another organization's records. What each role may do is said per kind below; a kind not listed is
 // not found.
 //
-// Some kinds have rules beyond their body. A budget belongs to a project (400 `bad_project` without one), and its basis must be
-// the project's approved calculation (an original, while the project has no approved budget) or the project's newest approved
-// budget (a revision). A create, save or approval that breaks a rule is answered 409 `bad_basis` with the rule's name in
-// `problem`, so two budgets never both revise the same one.
+// Some kinds have rules beyond their body, against the organization's other records. A budget belongs to a project (400
+// `bad_project` without one), and its basis must be the project's approved calculation (an original, while the project has no
+// approved budget) or the project's newest approved budget (a revision), so two budgets never both revise the same one. A
+// change order belongs to a project too, its number is the project's one, and one rejected or withdrawn isn't signed. A
+// create, save or approval that breaks a rule is answered 409 `bad_basis` with the rule's name in `problem`.
 //
 // The session's organization is the one last switched to, perhaps in another tab. So the page names the organization it shows
 // (header omnie-organization), and if that is no longer the session's the request is answered 409 `organization_changed`
@@ -25,10 +26,14 @@
 import {
   type BasisProblem,
   basisProblem,
+  type ChangeOrderProblem,
+  changeOrderProblem,
   newestApproved,
   readBudget,
   readCalculation,
+  readChangeOrder,
   storedBudgetFigures,
+  storedChangeOrderFigures,
   storedFigures,
 } from "@omnie/finance";
 import type { Role } from "./constants.ts";
@@ -56,8 +61,15 @@ interface Kind {
   /** Whether a record of the kind must belong to a project (a budget is a project's). */
   readonly project?: "required";
   /** Checks a prepared body against the organization's other records, on every create, save and approval: why it can't
-   * be kept (answered 409 `bad_basis`), or null. A budget names the approved record it is made from (module 3). */
-  readonly check?: (store: OrgRecords, body: Record<string, unknown>, project: string | null) => Promise<string | null>;
+   * be kept (answered 409 `bad_basis`), or null. A budget names the approved record it is made from (module 3); a change
+   * order's number is its project's one (module 4). `at` is the record checked (null when it is created), and whether it
+   * is being approved. */
+  readonly check?: (store: OrgRecords, body: Record<string, unknown>, project: string | null, at: CheckedAt) => Promise<string | null>;
+}
+
+interface CheckedAt {
+  readonly id: string | null;
+  readonly approving: boolean;
 }
 
 type Prepared =
@@ -98,6 +110,34 @@ async function checkBudget(store: OrgRecords, body: Record<string, unknown>, pro
   return basisProblem(read.budget, project, found ? found.head : null, newestApproved(approved));
 }
 
+/** A change order (module 4): read in full, and its cost, DB and DG worked out by the engine in @omnie/finance. */
+function prepareChangeOrder(body: Record<string, unknown>): Prepared {
+  const read = readChangeOrder(body);
+  if (!read.ok) return read;
+  return { ok: true, body: { ...read.order, figures: storedChangeOrderFigures(read.figures) } };
+}
+
+/** A change order beside the project's others, as the store has them: its number is the project's one, and one decided
+ * against isn't signed. The rules are @omnie/finance's (`changeOrderProblem`), the demo's too. */
+async function checkChangeOrder(
+  store: OrgRecords,
+  body: Record<string, unknown>,
+  project: string | null,
+  at: CheckedAt,
+): Promise<ChangeOrderProblem | null> {
+  const read = readChangeOrder(body);
+  if (!read.ok || project === null) return null;
+  const others = await Promise.all(
+    (await store.list("change-order", project))
+      .filter((r) => r.id !== at.id)
+      .map(async (r) => {
+        const kept = await store.get("change-order", r.id);
+        return { id: r.id, number: typeof kept?.body.number === "string" ? kept.body.number : "" };
+      }),
+  );
+  return changeOrderProblem(read.order, at.id, others, at.approving);
+}
+
 const EVERYONE_BUT_INTEGRATION: readonly Role[] = ["organization-admin", "management", "finance", "project-manager", "sales", "auditor"];
 
 export const KINDS: Readonly<Record<string, Kind>> = {
@@ -116,6 +156,17 @@ export const KINDS: Readonly<Record<string, Kind>> = {
     prepare: prepareBudget,
     project: "required",
     check: checkBudget,
+  },
+  // A project's change orders (module 4): kept by who runs the project. Approving one records that the customer signed it,
+  // which the project manager who has the signature may do too; it is sold from then on (FIN-007), and a budget counts it
+  // only once a revision that includes it is approved by management or finance.
+  "change-order": {
+    read: EVERYONE_BUT_INTEGRATION,
+    write: ["management", "finance", "project-manager"],
+    approve: ["management", "finance", "project-manager"],
+    prepare: prepareChangeOrder,
+    project: "required",
+    check: checkChangeOrder,
   },
 };
 
@@ -183,7 +234,7 @@ async function answer(ctx: Ctx, session: Session): Promise<Response> {
       const prepared = kind.prepare ? kind.prepare(input.body) : { ok: true as const, body: input.body };
       if (!prepared.ok) return json({ error: "bad_record", problems: prepared.problems.slice(0, 20) }, 400);
       if (kind.project === "required" && input.project === null) return badRequest("bad_project");
-      const refused = kind.check ? await kind.check(store, prepared.body, input.project) : null;
+      const refused = kind.check ? await kind.check(store, prepared.body, input.project, { id: null, approving: false }) : null;
       if (refused) return json({ error: "bad_basis", problem: refused }, 409);
       return written(ctx, await store.create({ kind: kindName, ...input, body: prepared.body, actor, at }), 201);
     }
@@ -206,7 +257,7 @@ async function answer(ctx: Ctx, session: Session): Promise<Response> {
       const prepared = kind.prepare ? kind.prepare(input.body) : { ok: true as const, body: input.body };
       if (!prepared.ok) return json({ error: "bad_record", problems: prepared.problems.slice(0, 20) }, 400);
       if (kind.project === "required" && input.project === null) return badRequest("bad_project");
-      const refused = kind.check ? await kind.check(store, prepared.body, input.project) : null;
+      const refused = kind.check ? await kind.check(store, prepared.body, input.project, { id, approving: false }) : null;
       if (refused) return json({ error: "bad_basis", problem: refused }, 409);
       const { expected, ...rest } = input;
       return written(ctx, await store.save({ kind: kindName, id, expected: expected ?? 0, ...rest, body: prepared.body, actor, at }));
@@ -225,12 +276,13 @@ async function answer(ctx: Ctx, session: Session): Promise<Response> {
     if (!Number.isInteger(expected) || (expected as number) < 1) return badRequest("bad_version");
     const note = body?.note;
     if (typeof note !== "string" || !plainText(note, 500) || note.trim() === "") return badRequest("bad_note");
-    // What it was made from is checked again as it is approved: another budget may have been approved since it was saved.
+    // Its rules are checked again as it is approved: another budget may have been approved since it was saved, and a change
+    // order decided against isn't signed.
     if (kind.check) {
       const shown = await store.get(kindName, id, expected as number);
       // A missing, stale or already approved one is answered by the store as it always is.
       const open = shown !== null && shown.head.version === expected && shown.head.state !== "approved";
-      const refused = open ? await kind.check(store, shown.body, shown.head.project) : null;
+      const refused = open ? await kind.check(store, shown.body, shown.head.project, { id, approving: true }) : null;
       if (refused) return json({ error: "bad_basis", problem: refused }, 409);
     }
     const approval = { kind: kindName, id, expected: expected as number, actor, role: session.role, note: note.trim(), at };

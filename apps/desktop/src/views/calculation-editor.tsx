@@ -1,5 +1,14 @@
-import type { BudgetLine, Calculation, CalculationFigures, CalculationLine, Dec, Figure, RoundingStep } from "@omnie/finance";
-import { CALCULATION_LIMITS, ROUNDING_STEPS } from "@omnie/finance";
+import type {
+  BudgetLine,
+  Calculation,
+  CalculationFigures,
+  CalculationLine,
+  ChangeOrderProblem,
+  Dec,
+  Figure,
+  RoundingStep,
+} from "@omnie/finance";
+import { CALCULATION_LIMITS, CHANGE_ORDER_PROBLEMS, ROUNDING_STEPS } from "@omnie/finance";
 import { type DesktopUi, fill, formatAmount, formatDateTime, formatPercent, type Lang } from "@omnie/localization";
 import {
   type ComponentProps,
@@ -1469,6 +1478,8 @@ export function FailureBanner({
   );
 }
 
+const isChangeOrderRule = (rule: string): rule is ChangeOrderProblem => (CHANGE_ORDER_PROBLEMS as readonly string[]).includes(rule);
+
 /** What a failure says to the person; about a budget where `kind` is one. */
 export function failureText(t: DesktopUi, failure: RecordsFailure, kind: RecordKind = KIND): string {
   const c = t.calculation;
@@ -1479,7 +1490,10 @@ export function failureText(t: DesktopUi, failure: RecordsFailure, kind: RecordK
       .join(", ");
     return fill(kind === "budget" ? t.budgets.failure["bad-record"] : c.failure["bad-record"], { fields });
   }
-  if (failure.code === "bad-basis") return t.budgets.basis[failure.problem];
+  if (failure.code === "bad-basis") {
+    const rule = failure.problem;
+    return isChangeOrderRule(rule) ? t.changeOrderRecords.rules[rule] : t.budgets.basis[rule];
+  }
   if (failure.code === "not-found" && kind === "budget") return t.budgets.failure["not-found"];
   return c.failure[failure.code];
 }
