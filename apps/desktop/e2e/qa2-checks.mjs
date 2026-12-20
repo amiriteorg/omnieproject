@@ -668,6 +668,31 @@ for (const width of [1280, 900]) {
   await close(pg);
 }
 
+{
+  // The audit of 2026-12-20 (S11): a search and Enter did nothing, and the one project found was 14 Tabs away. ArrowDown
+  // goes to the first project found, and Enter opens it.
+  const pg = await page();
+  const search = pg.getByRole("searchbox", { name: "Søg projekt" });
+  await search.fill("Amagerbrogade");
+  await search.press("ArrowDown");
+  const down = await pg.evaluate(() =>
+    document.activeElement?.classList.contains("row-link") ? document.activeElement.textContent : document.activeElement?.tagName,
+  );
+  check("ArrowDown in the search goes to the first project found", down === "Amagerbrogade 140", String(down));
+  await search.focus();
+  await search.press("Enter");
+  await pg
+    .locator(".crumbs")
+    .waitFor({ timeout: 5_000 })
+    .catch(() => {});
+  const opened = await pg
+    .getByRole("heading", { level: 1 })
+    .innerText()
+    .catch(() => "");
+  check("Enter in the search opens the first project found", opened === "Amagerbrogade 140", opened);
+  await close(pg);
+}
+
 check("no page errors", errors.length === 0, errors.join(" | "));
 console.log(results.join("\n"));
 await browser.close();
