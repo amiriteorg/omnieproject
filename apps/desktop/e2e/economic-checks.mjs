@@ -64,8 +64,21 @@ const asks = (pg) => pg.evaluate(() => window.__asks);
     "it says it isn't kept or sent to an AI, in sight beside its title",
     (await panel.locator(".kept").isVisible()) && (await panel.locator(".kept").innerText()) === "Gemmes ikke · aldrig til AI",
   );
+  // The QC of 2026-12-20: unread, it was a card with nothing in it. Now a quiet outline saying what reading it brings.
+  const unread = await panel.evaluate((el) => getComputedStyle(el).borderTopStyle);
+  const ask = await panel
+    .locator(".economic-ask")
+    .innerText({ timeout: 2000 })
+    .catch(() => "");
+  check(
+    "unread, a quiet dashed outline saying what reading it brings",
+    unread === "dashed" && ask === "Bogført pr. omkostningstype og faktureret, til i dag",
+    `${unread} | ${ask}`,
+  );
   await panel.getByRole("button", { name: "Hent fra e-conomic" }).click();
   await panel.locator("table").first().waitFor();
+  const done = await panel.evaluate((el) => getComputedStyle(el).borderTopStyle);
+  check("read, a card again, and the line is gone", done === "solid" && (await panel.locator(".economic-ask").count()) === 0, done);
   const asked = await asks(pg);
   check(
     "it asks for this project, up to today",

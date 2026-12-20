@@ -1049,6 +1049,11 @@ export const desktopDa: DesktopUi = {
     read: "Hent fra e-conomic",
     readAgain: "Hent igen",
     reading: "Henter…",
+    ask: {
+      both: "Bogført pr. omkostningstype og faktureret, til i dag",
+      costs: "Bogført pr. omkostningstype, til i dag",
+      invoiced: "Faktureret, til i dag",
+    },
     costs: "Bogført på projektet efter omkostningstype",
     number: "Nr.",
     costType: "Omkostningstype",

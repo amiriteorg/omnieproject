@@ -1052,6 +1052,11 @@ const EN = {
     read: "Read from e-conomic",
     readAgain: "Read again",
     reading: "Reading…",
+    ask: {
+      both: "Booked by cost type, and invoiced, up to today",
+      costs: "Booked by cost type, up to today",
+      invoiced: "Invoiced, up to today",
+    },
     costs: "Booked on the project, by cost type",
     number: "No.",
     costType: "Cost type",
