@@ -1,0 +1,372 @@
+// Stade (module 6) in the demo build (`vite --mode demo`): the demo's invented stades, kept in the page's memory with the
+// portal's rules (lib/demo/records.ts). The list's figures, each project's newest month and where the money is, month by
+// month, its chart moved with the keyboard; a project's stade opened, its chart and months, a month added with last
+// month's figures, Enter moving down a part's column, a completion that fell said with its way to the figure, taken back
+// with Undo, and saved with ⌘S; a stade started for a project without one, its month due added from what is said, its
+// parts worth less than the project said and put right in a press; under-invoicing said with the way to the payment plan;
+// the stade exported as CSV and as a workbook; the project's page with its stade and the way to it; English in a narrow
+// window; and axe-core's WCAG 2.2 A and AA rules on the list and the editor, light and dark. Invented data only. Not part
+// of run.mjs (the desktop's dev server has no records):
+//
+//   bunx vite --mode demo --port 4810 --strictPort     (in apps/desktop)
+//   node apps/desktop/e2e/stade-checks.mjs http://127.0.0.1:4810/
+import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { launch, NOW } from "./browser.mjs";
+
+const axe = readFileSync(createRequire(import.meta.url).resolve("axe-core/axe.min.js"), "utf8");
+const url = process.argv[2] ?? "http://127.0.0.1:4810/";
+const browser = await launch();
+const results = [];
+const check = (name, ok, detail = "") => results.push(`${ok ? "PASS" : "FAIL"}  ${name}${detail ? `  (${detail})` : ""}`);
+const errors = [];
+const MOD = process.platform === "darwin" ? "Meta" : "Control";
+
+async function page(width = 1280) {
+  const pg = await browser.newPage({ viewport: { width, height: 900 } });
+  pg.on("pageerror", (e) => errors.push(String(e)));
+  pg.on("dialog", (d) => void d.accept());
+  await pg.goto(url);
+  await pg.getByRole("heading", { name: /^(Projekter|Projects)$/ }).waitFor({ timeout: 30_000 });
+  return pg;
+}
+const toStade = async (pg, name = "Stade") => {
+  await pg.getByRole("navigation").getByRole("button", { name }).click();
+  await pg.locator(".stade-records, .stade-editor").first().waitFor({ timeout: 15_000 });
+};
+const flaws = (pg) => pg.locator("[data-flaw]").evaluateAll((els) => els.map((e) => e.getAttribute("data-flaw")));
+const message = (pg) =>
+  pg
+    .locator(".stade-message")
+    .innerText()
+    .catch(() => "");
+/** Text with the no-break spaces Intl puts before "%" made plain. */
+const spaced = (text) => text.replace(/[\u00a0\u202f]/g, " ");
+/** A number as the page writes it in Danish ("1.234.567,5") read back. */
+const kroner = (text) =>
+  Number(
+    text
+      .replace(/[^\d,−-]/g, "")
+      .replace(",", ".")
+      .replace("−", "-"),
+  );
+const audit = async (pg) => {
+  await pg.addScriptTag({ content: axe });
+  return pg.evaluate(async () => {
+    const r = await window.axe.run(document, {
+      runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"] },
+    });
+    return r.violations.map(
+      (v) =>
+        `${v.id}: ${v.nodes
+          .map((n) => n.target.join(" "))
+          .slice(0, 3)
+          .join("; ")}`,
+    );
+  });
+};
+const monthName = (d) => new Intl.DateTimeFormat("da-DK", { month: "long", year: "numeric" }).format(d);
+// The page's clock is the checks' fixed one (browser.mjs).
+const now = NOW;
+const lastMonth = monthName(new Date(now.getFullYear(), now.getMonth() - 1, 1));
+// The month a stade is due for: this one from the 20th, else the one just ended (lib/stade-record.ts).
+const due = now.getDate() >= 20 ? monthName(new Date(now.getFullYear(), now.getMonth(), 1)) : lastMonth;
+const after = monthName(new Date(now.getFullYear(), now.getMonth(), 1));
+
+// ── The list ──────────────────────────────────────────────────────────────────────────────────────────────────────────
+{
+  const pg = await page();
+  await toStade(pg);
+  const summary = await pg.locator("header p").first().innerText();
+  check("the list says how many stades", summary.startsWith("4 stader"), summary);
+  const rows = await pg.locator(".stade-table tbody tr").evaluateAll((trs) => trs.map((tr) => tr.innerText.replace(/\s+/g, " ")));
+  check(
+    "each project's newest month, its completion in Danish, work done, invoiced and the difference in words",
+    rows.length === 4 &&
+      rows[0].startsWith("036 Strandvejen 12") &&
+      /95,0 %/.test(rows[0]) &&
+      /Underfaktureret [\d.]+/.test(rows[0]) &&
+      /Overfaktureret [\d.]+/.test(rows[1]) &&
+      rows[2].includes("Det fakturerede kendes ikke"),
+    rows.join(" | "),
+  );
+  // The under-invoiced figure is the sum of the projects' under-invoicing, over those whose invoicing is known.
+  const unders = rows.flatMap((r) => [...r.matchAll(/Underfaktureret ([\d.]+)/g)].map((m) => kroner(m[1])));
+  const kpis = (await pg.locator("dl.kpis").innerText()).replace(/\s+/g, " ");
+  const under = kroner(/Underfaktureret ([\d.]+)/.exec(kpis)?.[1] ?? "");
+  check(
+    "the key figures: under-invoiced is the projects' under-invoicing summed, work done and invoiced over the same projects",
+    Math.abs(under - unders.reduce((a, b) => a + b, 0)) < 1 && kpis.includes("3 projekter, hvor det fakturerede kendes"),
+    kpis,
+  );
+  // Where the money is: one stop, moved with the keyboard; its words are its value's.
+  const chart = pg.locator(".stade-money-chart [role=slider]");
+  await chart.focus();
+  const newest = await chart.getAttribute("aria-valuetext");
+  await pg.keyboard.press("Home");
+  const first = await chart.getAttribute("aria-valuetext");
+  await pg.keyboard.press("ArrowRight");
+  const second = await chart.getAttribute("aria-valuetext");
+  const readout = await pg.locator(".stade-money-chart .readout").innerText();
+  check(
+    "where the money is: the newest month first, Home and the arrows move it, and the readout follows",
+    newest.includes(lastMonth) && first !== newest && second !== first && readout.startsWith(second.split(": ")[0].split(". ").at(-1)),
+    `${newest.slice(0, 90)} | ${second.slice(0, 60)} | ${readout.slice(0, 40)}`,
+  );
+  const waiting = await pg.locator(".stade-waiting li").allInnerTexts();
+  check("projects without a stade, each with a way to start one", waiting.length === 3 && waiting[0].includes("039"), waiting.join(" | "));
+  await pg.close();
+}
+
+// ── A project's stade ─────────────────────────────────────────────────────────────────────────────────────────────────
+{
+  const pg = await page();
+  await toStade(pg);
+  await pg.getByRole("button", { name: "036 Strandvejen 12" }).click();
+  await pg.getByRole("heading", { name: "Stade: 036 Strandvejen 12" }).waitFor();
+  const look = await flaws(pg);
+  check("an under-invoiced project says so, with the way to its payment plan", look.includes("under-invoiced"), look.join());
+  const progress = pg.locator(".stade-progress-chart [role=slider]");
+  const text = await progress.getAttribute("aria-valuetext");
+  check(
+    "its chart says the newest month's work done and the difference",
+    text.includes(lastMonth) && text.includes("Underfaktureret"),
+    text,
+  );
+
+  // A month added: last month's figures, the first part ready to type over.
+  const add = pg.getByRole("button", { name: `Tilføj ${after}` });
+  const canAdd = (await add.count()) > 0;
+  if (canAdd) {
+    await add.click();
+    await pg.waitForFunction(() => document.activeElement?.getAttribute("aria-label")?.endsWith("procent færdig"));
+    const said = await message(pg);
+    const cells = await pg.locator(`tr[data-month] >> nth=-1 >> input[inputmode=decimal]`).evaluateAll((els) => els.map((e) => e.value));
+    const focused = await pg.evaluate(() => document.activeElement?.getAttribute("aria-label"));
+    check(
+      "a month added with last month's figures, the first part's field focused",
+      said.startsWith(`${after} tilføjet med sidste måneds tal`) &&
+        cells.join() === "95,95,95" &&
+        focused === `Opgang A, ${after}, procent færdig`,
+      `${said} | ${cells} | ${focused}`,
+    );
+    await pg.keyboard.press(`${MOD}+a`);
+    await pg.keyboard.type("90");
+    await pg.locator("[data-flaw=fell]").waitFor({ timeout: 5_000 });
+    const fell = spaced(await pg.locator("[data-flaw=fell]").innerText());
+    check("a completion that fell is said, in Danish figures", fell.startsWith(`Opgang A faldt fra 95,0 % til 90,0 % i ${after}`), fell);
+    await pg.getByRole("button", { name: "Gå til tallet" }).click();
+    const back = await pg.evaluate(() => document.activeElement?.getAttribute("aria-label"));
+    check("its fix goes to the figure", back === `Opgang A, ${after}, procent færdig`, back);
+    // Enter moves down a part's column, as in a sheet: from the month before to this one.
+    await pg.getByLabel(`Opgang B, ${lastMonth}, procent færdig`).focus();
+    await pg.keyboard.press("Enter");
+    const down = await pg.evaluate(() => document.activeElement?.getAttribute("aria-label"));
+    check("Enter moves down a part's column", down === `Opgang B, ${after}, procent færdig`, down);
+    await pg.getByRole("button", { name: "Fortryd" }).first().click();
+    check("Undo takes the change back", !(await flaws(pg)).includes("fell"), (await flaws(pg)).join());
+    await pg.keyboard.press(`${MOD}+s`);
+    await pg.locator(".save-bar").waitFor({ state: "detached", timeout: 10_000 });
+    check("saved with ⌘S as the next version", (await message(pg)).startsWith("Gemt som version 2"), await message(pg));
+  } else {
+    check(`the next month (${after}) can be added`, false, "no button");
+  }
+
+  // Exported as the page shows it, saved through the browser's save dialog, stood in for.
+  await pg.evaluate(() => {
+    window.__saved = [];
+    window.showSaveFilePicker = async (options) => ({
+      name: options.suggestedName,
+      createWritable: async () => ({
+        write: async (blob) => {
+          window.__saved.push({ name: options.suggestedName, bytes: [...new Uint8Array(await blob.arrayBuffer())] });
+        },
+        close: async () => {},
+      }),
+    });
+  });
+  for (const as of [/^CSV/, /^Excel/]) {
+    await pg.getByRole("button", { name: "Eksportér" }).click();
+    await pg.getByRole("menuitem", { name: as }).click();
+    await pg.waitForFunction((n) => window.__saved.length === n, as.source.includes("CSV") ? 1 : 2, { timeout: 15_000 });
+  }
+  const saved = await pg.evaluate(() => window.__saved);
+  const csv = new TextDecoder().decode(new Uint8Array(saved[0]?.bytes ?? []));
+  check(
+    "exported: each month's parts, the whole, work done, invoiced and the difference; and the parts' values",
+    /"Måned";"Opgang A %";"Opgang B %";"Tillægsaftale nr\. 1 Ekstra gelænder %";"Samlet %";"Udført";"Faktureret";"Forskel";"Note"/.test(
+      csv,
+    ) &&
+      csv.includes('"Opgang A";1040000') &&
+      /^stade.*036.*\.csv$/.test(saved[0]?.name ?? ""),
+    `${saved[0]?.name} ${csv.slice(0, 160)}`,
+  );
+  // The workbook: a zip (its first bytes), with a sheet for the months and one for the parts (their names in its directory).
+  const book = Buffer.from(saved[1]?.bytes ?? []);
+  check(
+    "exported as a workbook, the months and the parts each a sheet",
+    book.subarray(0, 4).join(",") === "80,75,3,4" &&
+      book.includes("xl/worksheets/sheet2.xml") &&
+      !book.includes("xl/worksheets/sheet3.xml") &&
+      /^stade.*036.*\.xlsx$/.test(saved[1]?.name ?? ""),
+    `${saved[1]?.name} ${book.length} bytes`,
+  );
+
+  // Under-invoicing: its fix opens the project's payment plan.
+  await pg.getByRole("button", { name: "Planlæg en rate i betalingsplanen" }).click();
+  await pg.locator(".payment-plan-editor").waitFor({ timeout: 15_000 });
+  const plan = await pg.locator(".payment-plan-editor h1").innerText();
+  check("under-invoicing's fix opens the project's payment plan", plan.includes("036"), plan);
+  await pg.close();
+}
+
+// ── A stade started for a project without one ─────────────────────────────────────────────────────────────────────────
+{
+  const pg = await page();
+  await toStade(pg);
+  await pg.getByRole("button", { name: "Opret stade for 039 Amagerbrogade 140" }).click();
+  await pg.locator(".stade-editor").waitFor();
+  const value = await pg.getByLabel("Værdi af Hele projektet").inputValue();
+  const look = await flaws(pg);
+  check(
+    "it starts as the whole project at its approved revenue (contract and signed changes), its month due said",
+    kroner(value) === 3138900 && look.includes("month-missing") && !look.includes("value-differs"),
+    `${value} | ${look}`,
+  );
+  await pg
+    .getByRole("button", { name: `Tilføj ${due}` })
+    .first()
+    .click();
+  // The month's first field is given the focus, ready to be typed in.
+  await pg.waitForFunction((m) => document.activeElement?.getAttribute("aria-label") === `Hele projektet, ${m}, procent færdig`, due);
+  await pg.keyboard.press(`${MOD}+a`);
+  await pg.keyboard.type("10");
+  await pg.locator("tr[data-month] td.font-semibold").first().waitFor();
+  const whole = spaced(await pg.locator("tr[data-month]").first().innerText());
+  check(
+    "the month due added from what was said; 10 % is 313.890 done",
+    whole.includes("10,0 %") && whole.includes("313.890"),
+    whole.replace(/\s+/g, " "),
+  );
+  // Worth less than the project: the rest added as a part of its own, in a press.
+  await pg.getByLabel("Værdi af Hele projektet").fill("3000000");
+  await pg.locator("[data-flaw=value-differs]").waitFor();
+  const differs = await pg.locator("[data-flaw=value-differs]").innerText();
+  await pg.getByRole("button", { name: "Tilføj en del på 138.900" }).click();
+  const parts = await pg.locator(".stade-parts-table tbody input").evaluateAll((els) => els.map((e) => e.value));
+  check(
+    "parts worth less than the project are said, and the rest added as a part in a press",
+    differs.startsWith("Delene er 138.900 mindre værd") &&
+      parts.join() === "Hele projektet,3000000,Øvrigt,138900" &&
+      !(await flaws(pg)).includes("value-differs"),
+    `${differs} | ${parts}`,
+  );
+  await pg.keyboard.press(`${MOD}+s`);
+  await pg.locator(".save-bar").waitFor({ state: "detached", timeout: 10_000 });
+  check("saved as version 1", (await message(pg)).startsWith("Gemt. Det er version 1"), await message(pg));
+  await pg.getByRole("button", { name: "← Stade" }).click();
+  await pg.locator(".stade-table").waitFor();
+  check("the list has it", (await pg.locator(".stade-table tbody tr").count()) === 5);
+  await pg.close();
+}
+
+// ── The project's page: its stade's newest month and chart, the way to it; and, without one, the way to make it ──────────
+{
+  const pg = await page();
+  await pg.getByText("Strandvejen 12").first().click();
+  const panel = pg.locator(".project-stade");
+  await panel.getByRole("button", { name: "Åbn i Stade" }).waitFor({ timeout: 15_000 });
+  const said = spaced(await panel.innerText());
+  check(
+    "the project's page: the newest month's completion, work done, invoiced and the difference, with the chart",
+    said.includes("Det fakturerede er Budgetarkets, måned for måned.") &&
+      new RegExp(`Stade\\s+[\\d,]+ %\\s+${lastMonth}`).test(said) &&
+      /Udført\s+[\d.]+/.test(said) &&
+      /(Underfaktureret|Overfaktureret)\s+[\d.]+/.test(said) &&
+      (await panel.getByRole("slider").count()) === 1,
+    said.replace(/\s+/g, " ").slice(0, 300),
+  );
+  const projectAxe = await audit(pg);
+  check("axe, the project's page with its stade", projectAxe.length === 0, projectAxe.join(", "));
+  // What Stade finds on it, counted, leads there; so does its button.
+  const look = panel.getByRole("button", { name: /at se på i Stade$/ });
+  const lookSaid = (await look.count()) === 1 ? await look.innerText() : "";
+  await look.click();
+  await pg.getByRole("heading", { name: "Stade: 036 Strandvejen 12", level: 1 }).waitFor({ timeout: 15_000 });
+  const there = await flaws(pg);
+  check(
+    "what Stade finds is counted on the page and leads there",
+    /^\d+ at se på i Stade$/.test(lookSaid) && there.length > 0,
+    `${lookSaid} | ${there}`,
+  );
+  await pg
+    .getByRole("navigation")
+    .getByRole("button", { name: /^Projekter/ })
+    .click();
+  await pg.getByRole("heading", { name: "Projekter", level: 1 }).waitFor();
+  await pg.getByText("Strandvejen 12").first().click();
+  await panel.getByRole("button", { name: "Åbn i Stade" }).click();
+  await pg.getByRole("heading", { name: "Stade: 036 Strandvejen 12", level: 1 }).waitFor({ timeout: 15_000 });
+  check("its button opens the project's stade", true);
+
+  await pg
+    .getByRole("navigation")
+    .getByRole("button", { name: /^Projekter/ })
+    .click();
+  await pg.getByRole("heading", { name: "Projekter", level: 1 }).waitFor();
+  await pg.getByText("Lyngby Hovedgade 22").first().click();
+  await panel.getByRole("button", { name: "Opret stade" }).waitFor({ timeout: 15_000 });
+  const none = await panel.innerText();
+  await panel.getByRole("button", { name: "Opret stade" }).click();
+  await pg.getByRole("heading", { name: "Stade: 048 Lyngby Hovedgade 22", level: 1 }).waitFor({ timeout: 15_000 });
+  check(
+    "a project without one: said, and Opret stade starts it in Stade for the project",
+    none.includes("Projektet har intet stade endnu.") && (await pg.getByLabel("Værdi af Hele projektet").count()) === 1,
+    none.replace(/\s+/g, " "),
+  );
+  await pg.close();
+}
+
+// ── English, in a narrow window: nothing runs off, the months' table scrolling within its panel ──────────────────────
+{
+  const pg = await page(700);
+  await pg
+    .getByRole("button", { name: "Open menu" })
+    .or(pg.getByRole("button", { name: "Åbn menu" }))
+    .first()
+    .click();
+  await pg.getByRole("button", { name: "EN", exact: true }).click();
+  await toStade(pg, /^Progress/);
+  await pg.getByRole("heading", { name: "Progress", level: 1 }).waitFor();
+  const head = await pg.locator(".stade-money h2").innerText();
+  const diff = await pg.locator(".stade-table tbody tr").first().innerText();
+  const listFits = await pg.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1);
+  await pg.getByRole("button", { name: "036 Strandvejen 12" }).click();
+  await pg.getByRole("heading", { name: "Progress: 036 Strandvejen 12", level: 1 }).waitFor();
+  const editorFits = await pg.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1);
+  check(
+    "English, a narrow window: where the money is, the difference in words, and the list and the editor fit",
+    head === "Where the money is" && /Under-invoiced [\d,]+/.test(diff) && listFits && editorFits,
+    `${head} | ${diff.replace(/\s+/g, " ")} | ${listFits} ${editorFits}`,
+  );
+  await pg.close();
+}
+
+// ── axe-core's WCAG 2.2 A and AA rules, light and dark ───────────────────────────────────────────────────────────────
+for (const theme of ["light", "dark"]) {
+  const pg = await page();
+  if (theme === "dark") await pg.getByRole("button", { name: "Mørk" }).click();
+  await toStade(pg);
+  const list = await audit(pg);
+  check(`axe, the list (${theme})`, list.length === 0, list.join(", "));
+  await pg.getByRole("button", { name: "036 Strandvejen 12" }).click();
+  await pg.locator(".stade-editor").waitFor();
+  const editor = await audit(pg);
+  check(`axe, the editor (${theme})`, editor.length === 0, editor.join(", "));
+  await pg.close();
+}
+
+check("no errors in the page", errors.length === 0, errors.join(" | "));
+await browser.close();
+console.log(results.join("\n"));
+process.exit(results.some((r) => r.startsWith("FAIL")) ? 1 : 0);

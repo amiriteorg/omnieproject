@@ -1493,7 +1493,7 @@ const isChangeOrderRule = (rule: string): rule is ChangeOrderProblem => (CHANGE_
 const isPlanRule = (rule: string): rule is (typeof PAYMENT_PLAN_PROBLEMS)[number] =>
   (PAYMENT_PLAN_PROBLEMS as readonly string[]).includes(rule);
 
-/** What a failure says to the person; about a budget, a change order or a payment plan where `kind` is one. */
+/** What a failure says to the person; about a budget, a change order, a payment plan or a stade where `kind` is one. */
 export function failureText(t: DesktopUi, failure: RecordsFailure, kind: RecordKind = KIND): string {
   const c = t.calculation;
   if (failure.code === "bad-record") {
@@ -1508,12 +1508,15 @@ export function failureText(t: DesktopUi, failure: RecordsFailure, kind: RecordK
           ? t.changeOrderRecords.failure["bad-record"]
           : kind === "payment-plan"
             ? t.paymentPlans.failure["bad-record"]
-            : c.failure["bad-record"];
+            : kind === "stade"
+              ? t.stade.failure["bad-record"]
+              : c.failure["bad-record"];
     return fill(said, { fields });
   }
   if (failure.code === "bad-basis") {
     const rule = failure.problem;
     if (isChangeOrderRule(rule)) return t.changeOrderRecords.rules[rule];
+    if (rule === "stade-exists") return t.stade.rules[rule];
     // A payment plan's rules in its own words: a budget's say "budget".
     if (kind === "payment-plan" || isPlanRule(rule)) return t.paymentPlans.rules[rule as PaymentPlanProblem] ?? c.failure.unexpected;
     return t.budgets.basis[rule];
@@ -1521,6 +1524,7 @@ export function failureText(t: DesktopUi, failure: RecordsFailure, kind: RecordK
   if (failure.code === "not-found" && kind === "budget") return t.budgets.failure["not-found"];
   if (failure.code === "not-found" && kind === "change-order") return t.changeOrderRecords.failure["not-found"];
   if (failure.code === "not-found" && kind === "payment-plan") return t.paymentPlans.failure["not-found"];
+  if (failure.code === "not-found" && kind === "stade") return t.stade.failure["not-found"];
   // A change order approved is one signed.
   if (failure.code === "approved" && kind === "change-order") return t.changeOrderRecords.failure.approved;
   return c.failure[failure.code];

@@ -1,4 +1,4 @@
-import type { BasisProblem, ChangeOrderProblem, PaymentPlanProblem } from "@omnie/finance";
+import type { BasisProblem, ChangeOrderProblem, PaymentPlanProblem, StadeProblem } from "@omnie/finance";
 import { capabilities } from "./ipc.ts";
 
 // The organization's records (ADR-0010), from the page: a calculation and its offer, a budget and its revisions, a change
@@ -51,7 +51,7 @@ export interface Written {
 }
 
 /** A rule a record of one kind keeps against the organization's others, as the portal names it (409 `bad_basis`). */
-export type RecordRule = BasisProblem | ChangeOrderProblem | PaymentPlanProblem;
+export type RecordRule = BasisProblem | ChangeOrderProblem | PaymentPlanProblem | StadeProblem;
 
 /** Why a request didn't do what was asked, in a word the page says in full. */
 export type RecordsFailure =
@@ -124,11 +124,19 @@ export const PAYMENT_PLAN_ROLES = {
   approve: [],
 } as const satisfies Record<string, readonly string[]>;
 
+/** And a project's stade (module 6): kept by who runs the project, and finance. Never approved: each month adds to it,
+ * each save a version; the monthly close keeps what a month's figures were. */
+export const STADE_ROLES = {
+  write: ["management", "finance", "project-manager"],
+  approve: [],
+} as const satisfies Record<string, readonly string[]>;
+
 const ROLES = {
   calculation: CALCULATION_ROLES,
   budget: BUDGET_ROLES,
   "change-order": CHANGE_ORDER_ROLES,
   "payment-plan": PAYMENT_PLAN_ROLES,
+  stade: STADE_ROLES,
 } as const;
 export type RecordKind = keyof typeof ROLES;
 

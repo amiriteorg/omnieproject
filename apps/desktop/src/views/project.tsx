@@ -28,6 +28,7 @@ import type { Phasing } from "./phase.tsx";
 import { PhasePanel } from "./phase-panel.tsx";
 import { ProjectBudgetPanel, type ToBudgets } from "./project-budget.tsx";
 import { ProjectPaymentPlanPanel, type ToPaymentPlans } from "./project-payment-plan.tsx";
+import { ProjectStadePanel, type ToStade } from "./project-stade.tsx";
 import { OpenSheets } from "./sheet-viewer.tsx";
 import { FIX_HEADING, FixPanel } from "./to-fix.tsx";
 import { ToSign } from "./to-sign.tsx";
@@ -111,6 +112,7 @@ export function ProjectView({
   closing,
   budgets = null,
   toPaymentPlans = null,
+  toStade = null,
 }: {
   t: DesktopUi;
   lang: Lang;
@@ -140,6 +142,8 @@ export function ProjectView({
   } | null;
   /** The way to Betalingsplaner, for the project's payment plan kept in Omnie (module 5); where `budgets` is. */
   toPaymentPlans?: ToPaymentPlans | null;
+  /** The way to Stade, for the project's stade kept in Omnie (module 6); where `budgets` is. */
+  toStade?: ToStade | null;
 }) {
   const fixes = fixesOf(t, lang, row);
   const db = contribution(row.plan);
@@ -386,6 +390,19 @@ export function ProjectView({
                   ? { project: row.number, currency: read.currency, invoices: read.invoices, retrievedAt: read.retrievedAt }
                   : null
               }
+            />
+          ) : null}
+          {/* Its stade (module 6): how far the work has got beside what is invoiced, by the same read of e-conomic. */}
+          {budgets && toStade ? (
+            <ProjectStadePanel
+              t={t}
+              lang={lang}
+              project={row}
+              orgId={budgets.orgId}
+              waiting={budgets.waiting}
+              role={budgets.role}
+              toStade={toStade}
+              invoices={read?.invoices ? { invoices: read.invoices, retrievedAt: read.retrievedAt } : null}
             />
           ) : null}
           <PaymentPlanPanel t={t} lang={lang} row={row} economic={invoicedInEconomic} />

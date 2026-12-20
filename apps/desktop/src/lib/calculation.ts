@@ -32,6 +32,8 @@ export const FIELD_LIMITS = {
   vat: { whole: 3, decimals: 2, negative: false },
   /** A project budget's line, module 3: below 0 for a deduction. */
   budgetCost: { whole: 15, decimals: 2, negative: true },
+  /** A part's completion in a stade, module 6: 0 to 100 %. */
+  completion: { whole: 3, decimals: 2, negative: false },
 } as const satisfies Record<string, TypedLimits>;
 export type Field = keyof typeof FIELD_LIMITS;
 

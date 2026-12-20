@@ -593,3 +593,71 @@ describe("a project's payment plan (module 5)", () => {
     expect((await make(manager, paymentPlanBody({ kind: "stated", amount: "900000" }), "018")).status).toBe(201);
   });
 });
+
+/** A stade in module 6's format (@omnie/finance): its parts, and each month's completion. */
+function stadeBody(months: readonly Record<string, unknown>[] = []) {
+  return {
+    format: 1,
+    currency: "DKK",
+    parts: [
+      { id: "a", name: "Opgang A", value: "200000" },
+      { id: "b", name: "Opgang B", value: "300000.01" },
+    ],
+    months,
+    note: "",
+  };
+}
+
+describe("a project's stade (module 6)", () => {
+  const make = (person: Person, body: unknown, project: string | null = "017") =>
+    person.client.post("/api/records/stade", { title: "Testvej 1, stade", project, body });
+
+  it("is kept by who runs the project and finance, read by the auditor, with each month's work done worked out", async () => {
+    const t = await team();
+    const manager = await world.join(t.admin, t.orgId, "pm@alpha.test", "project-manager", "Pia Projekt");
+    const auditor = await world.join(t.admin, t.orgId, "audit@alpha.test", "auditor", "Aud Itor");
+    expect((await make(t.sales, stadeBody())).status).toBe(403);
+    expect((await make(auditor, stadeBody())).status).toBe(403);
+    const r = await make(manager, {
+      ...stadeBody([{ month: "2026-11", percents: { a: "50", b: "33.33" }, note: "" }]),
+      figures: { value: "1" },
+    });
+    expect(r.status).toBe(201);
+    const got = await auditor.client.get(`/api/records/stade/${r.json.record.id}`);
+    // 100,000 + 33.33 % of 300,000.01 (99,990.00333, to the øre 99,990.00).
+    expect(got.json.body.figures).toEqual({
+      engine: "omnie-stade-1",
+      value: "500000.01",
+      months: [{ month: "2026-11", earned: "199990", percent: "40" }],
+    });
+    const december = stadeBody([
+      { month: "2026-11", percents: { a: "50", b: "33.33" }, note: "" },
+      { month: "2026-12", percents: { a: "100", b: "60" }, note: "A er færdig." },
+    ]);
+    const saved = await t.finance.client.request(`/api/records/stade/${r.json.record.id}`, {
+      method: "PUT",
+      json: { title: "Testvej 1, stade", project: "017", version: 1, body: december },
+    });
+    expect(saved.status).toBe(200);
+    // Never approved: each month adds to it.
+    for (const person of [manager, t.finance]) {
+      expect((await person.client.post(`/api/records/stade/${r.json.record.id}/approve`, { version: 2, note: "Ok" })).status).toBe(403);
+    }
+  });
+
+  it("is the project's one, and a project's", async () => {
+    const t = await team();
+    const manager = await world.join(t.admin, t.orgId, "pm@alpha.test", "project-manager", "Pia Projekt");
+    expect(await make(manager, stadeBody(), null)).toMatchObject({ status: 400, json: { error: "bad_project" } });
+    expect((await make(manager, { ...stadeBody(), parts: [] })).json.error).toBe("bad_record");
+    const first = await make(manager, stadeBody());
+    expect(first.status).toBe(201);
+    expect((await make(manager, stadeBody())).json).toEqual({ error: "bad_basis", problem: "stade-exists" });
+    expect((await make(manager, stadeBody(), "018")).status).toBe(201);
+    const again = await manager.client.request(`/api/records/stade/${first.json.record.id}`, {
+      method: "PUT",
+      json: { title: "Testvej 1, stade", project: "017", version: 1, body: stadeBody() },
+    });
+    expect(again.status).toBe(200);
+  });
+});

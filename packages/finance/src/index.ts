@@ -172,4 +172,28 @@ export {
 } from "./payment-plan.ts";
 export { type PortfolioMargin, type ProjectMargin, portfolioMargin } from "./portfolio.ts";
 export { costProgress, type Uninvoiced, uninvoicedContract } from "./progress.ts";
+export {
+  type Billing,
+  billing,
+  earnedOf,
+  isMonth,
+  monthFigures,
+  nextMonth,
+  type ProjectStade,
+  type ReadStade,
+  readStade,
+  STADE_ENGINE,
+  STADE_FORMAT,
+  STADE_LIMITS,
+  STADE_PROBLEMS,
+  type StadeFigures,
+  type StadeMonth,
+  type StadeMonthFigures,
+  type StadePart,
+  type StadeProblem,
+  type StoredStadeFigures,
+  stadeFigures,
+  stadeProblem,
+  storedStadeFigures,
+} from "./stade.ts";
 export { CALCULATION_VERSION, type ProjectInputs, type ProjectSummary, projectSummary } from "./summary.ts";

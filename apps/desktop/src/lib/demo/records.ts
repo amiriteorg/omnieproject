@@ -9,10 +9,13 @@ import {
   readCalculation,
   readChangeOrder,
   readPaymentPlan,
+  readStade,
+  stadeProblem,
   storedBudgetFigures,
   storedChangeOrderFigures,
   storedFigures,
   storedPaymentPlanFigures,
+  storedStadeFigures,
 } from "@omnie/finance";
 import type { Draft, Names, RecordHead, Records, RecordsFailure, Result, StoredRecord, VersionInfo, Written } from "../records.ts";
 
@@ -51,6 +54,11 @@ function prepare(
     if (!read.ok) return { ok: false, problems: [...read.problems] };
     return { ok: true, body: { ...read.plan, figures: storedPaymentPlanFigures(read.figures) } };
   }
+  if (kind === "stade") {
+    const read = readStade(body);
+    if (!read.ok) return { ok: false, problems: [...read.problems] };
+    return { ok: true, body: { ...read.stade, figures: storedStadeFigures(read.figures) } };
+  }
   if (kind !== "calculation") return { ok: false, problems: [{ path: "", problem: "unknown" }] };
   const read = readCalculation(body);
   if (!read.ok) return { ok: false, problems: [...read.problems] };
@@ -60,6 +68,81 @@ function prepare(
 async function sha256(text: string): Promise<string> {
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
   return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+// ---- The invented stades (module 6) -----------------------------------------------------------------------------------
+
+// The demo firm's projects under way (demo/portfolio.ts): their parts at the approved revenue there (the contract and its
+// signed changes), and how far the work got, month by month, from the sheet's first month to the month just ended. The
+// pace differs, so the list shows a project invoiced behind its work and one ahead of it.
+interface StadeSpec {
+  readonly project: string;
+  readonly name: string;
+  /** Months from this one to the first measured (-8: eight months ago). */
+  readonly start: number;
+  /** How far the work has got by the month just ended, 0–1, and how it got there: below 1 early, above 1 late. */
+  readonly done: number;
+  readonly pace: number;
+  readonly parts: readonly { readonly id: string; readonly name: string; readonly value: string; readonly from?: number }[];
+}
+
+const STADES: readonly StadeSpec[] = [
+  {
+    project: "036",
+    name: "Strandvejen 12",
+    start: -8,
+    done: 0.95,
+    pace: 0.75,
+    parts: [
+      { id: "a", name: "Opgang A", value: "1040000" },
+      { id: "b", name: "Opgang B", value: "800000" },
+      { id: "t1", name: "Tillægsaftale nr. 1 Ekstra gelænder", value: "44000", from: 4 },
+    ],
+  },
+  {
+    project: "038",
+    name: "Østerbrogade 88",
+    start: -5,
+    done: 0.52,
+    pace: 1.4,
+    parts: [{ id: "whole", name: "Hele projektet", value: "2360900" }],
+  },
+  {
+    project: "041",
+    name: "Frederiksberg Allé 3, bagbygning",
+    start: -11,
+    done: 1,
+    pace: 1,
+    parts: [{ id: "whole", name: "Hele projektet", value: "1486000" }],
+  },
+  {
+    project: "046",
+    name: "Valby Langgade 60",
+    start: -6,
+    done: 0.74,
+    pace: 0.9,
+    parts: [{ id: "whole", name: "Hele projektet", value: "1786000" }],
+  },
+];
+
+/** A spec's stade as of `today`: each month from its first to the one just ended, each part's completion on the curve. */
+function demoStade(spec: StadeSpec, today: Date): unknown {
+  const first = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth() + spec.start, 1));
+  const count = -spec.start;
+  const months = Array.from({ length: count }, (_, k) => {
+    const at = new Date(Date.UTC(first.getUTCFullYear(), first.getUTCMonth() + k, 1));
+    const month = `${at.getUTCFullYear()}-${String(at.getUTCMonth() + 1).padStart(2, "0")}`;
+    const share = spec.done * ((k + 1) / count) ** spec.pace;
+    const percents: Record<string, string> = {};
+    for (const part of spec.parts) {
+      const from = part.from ?? 0;
+      if (k < from) continue;
+      const own = from === 0 ? share : Math.min(1, ((k - from + 1) / (count - from)) * spec.done);
+      percents[part.id] = String(Math.min(100, Math.round(own * 1000) / 10));
+    }
+    return { month, percents, note: "" };
+  });
+  return { format: 1, currency: "DKK", parts: spec.parts.map(({ from: _, ...p }) => p), months, note: "" };
 }
 
 // ---- The invented calculations ---------------------------------------------------------------------------------------
@@ -134,6 +217,12 @@ export function demoRecords(now: () => Date = () => new Date()): Records {
   /** Why a budget, change order or payment plan can't be kept for its project, or signed (`approving`), as the portal
    * checks it (apps/portal/src/records.ts), or null; any other kind, null. `id` is the record's own, null for a new one. */
   function refused(kind: string, body: unknown, project: string | null, id: string | null, approving = false): RecordsFailure | null {
+    if (kind === "stade") {
+      if (project === null) return { code: "bad-input" };
+      const others = [...kept.values()].filter((r) => r.head.kind === "stade" && r.head.project === project).map((r) => r.head.id);
+      const problem = stadeProblem(id, others);
+      return problem ? { code: "bad-basis", problem } : null;
+    }
     if (kind === "payment-plan") {
       if (project === null) return { code: "bad-input" };
       const read = readPaymentPlan(body);
@@ -224,6 +313,14 @@ export function demoRecords(now: () => Date = () => new Date()): Records {
       { title: "Eksempelvej 7, tilbud", project: null, body: balconies("6", "6.2", "30"), note: null },
       new Date(now().getTime() - 2 * day).toISOString(),
     );
+    // Four projects under way with a stade each (module 6), measured to the month just ended; the rest have none yet.
+    for (const spec of STADES) {
+      await put(
+        "stade",
+        { title: `${spec.project} ${spec.name}, stade`, project: spec.project, body: demoStade(spec, now()), note: null },
+        new Date(now().getTime() - 3 * day).toISOString(),
+      );
+    }
   })();
 
   const ok = <T>(value: T): Result<T> => ({ ok: true, value });
@@ -288,7 +385,8 @@ export function demoRecords(now: () => Date = () => new Date()): Records {
     async approve(kind, id, version, note) {
       await ready;
       // No one approves a payment plan (module 5): the portal answers 403 before it looks for the record.
-      if (kind === "payment-plan") return { ok: false, failure: { code: "forbidden" } };
+      // Nor a stade (module 6).
+      if (kind === "payment-plan" || kind === "stade") return { ok: false, failure: { code: "forbidden" } };
       const record = kept.get(key(kind, id));
       if (!record) return missing();
       if (record.head.state === "approved") return { ok: false, failure: { code: "approved", head: record.head, names: NAMES } };

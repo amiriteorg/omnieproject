@@ -1,4 +1,12 @@
-import { decimalString, milestoneTotals, type ProjectPaymentPlan, paymentPlanFigures, percentOf } from "@omnie/finance";
+import {
+  type Dec,
+  decimalString,
+  milestoneTotals,
+  type ProjectPaymentPlan,
+  type ProjectStade,
+  paymentPlanFigures,
+  percentOf,
+} from "@omnie/finance";
 import { type DesktopUi, fill, formatDate, formatMoney, formatMonth, formatPercent, type Lang, TIME_ZONE } from "@omnie/localization";
 import { type Entry, invoicedText, signedText } from "./change-orders.ts";
 import { columnsOf } from "./finances.ts";
@@ -951,6 +959,116 @@ export function paymentPlansReport(
         ),
         notes: [],
         freezeColumns: 2,
+      },
+    ],
+  };
+}
+
+/** The stade list as the page shows it (module 6): each project's newest month, its completion, work done, invoiced and
+ * the difference (invoiced less work done: below 0 under-invoiced), excl. VAT. "" where a figure isn't known. */
+export function stadesReport(
+  t: DesktopUi,
+  lang: Lang,
+  rows: readonly {
+    readonly number: string | null;
+    readonly name: string;
+    readonly month: string | null;
+    readonly percent: string | null;
+    readonly earned: string | null;
+    readonly invoiced: string | null;
+    readonly difference: string | null;
+  }[],
+): Report {
+  const s = t.stade;
+  const or = (v: string | null, cell: (x: string) => ExportCell) => (v === null ? text("") : cell(v));
+  return {
+    heading: [s.note, s.kpiNote],
+    tables: [
+      {
+        sheet: t.app.stade,
+        title: null,
+        header: [
+          t.columns.number,
+          t.columns.name,
+          s.editor.months.month,
+          `${s.columns.stade} %`,
+          s.earned,
+          s.invoiced,
+          s.columns.difference,
+        ],
+        rows: rows.map((r) =>
+          plain([
+            r.number === null ? null : text(r.number),
+            text(r.name),
+            r.month === null ? text(s.noMonths) : text(formatMonth(lang, r.month)),
+            or(r.percent, amount),
+            or(r.earned, amount),
+            or(r.invoiced, amount),
+            or(r.difference, amount),
+          ]),
+        ),
+        notes: [],
+        freezeColumns: 2,
+      },
+    ],
+  };
+}
+
+/** A project's stade (module 6): its months, each part's completion, the whole's, work done, invoiced and the difference,
+ * then its parts and what each is worth, excl. VAT; ready to be read and edited as a sheet. */
+export function stadeReport(
+  t: DesktopUi,
+  lang: Lang,
+  stade: ProjectStade,
+  rows: readonly {
+    readonly month: string;
+    readonly percent: Dec | null;
+    readonly earned: Dec;
+    readonly invoiced: { readonly amount: Dec } | null;
+    readonly billing: { readonly difference: Dec } | null;
+  }[],
+  heading: string,
+): Report {
+  const s = t.stade;
+  const e = s.editor;
+  const fixed = (d: Dec) => d.toDecimalPlaces(2).toFixed();
+  return {
+    heading: [heading, s.kpiNote],
+    tables: [
+      {
+        sheet: e.months.title,
+        title: null,
+        header: [
+          e.months.month,
+          ...stade.parts.map((p) => `${p.name} %`),
+          `${e.months.whole} %`,
+          e.months.earned,
+          e.months.invoiced,
+          e.months.difference,
+          e.months.noteColumn,
+        ],
+        rows: stade.months.map((m, i) => {
+          const r = rows[i];
+          return plain([
+            text(formatMonth(lang, m.month)),
+            ...stade.parts.map((p) => amount(m.percents[p.id] ?? "0")),
+            r?.percent ? amount(fixed(r.percent)) : text(""),
+            r ? amount(fixed(r.earned)) : text(""),
+            r?.invoiced ? amount(fixed(r.invoiced.amount)) : text(""),
+            r?.billing ? amount(fixed(r.billing.difference)) : text(""),
+            text(m.note),
+          ]);
+        }),
+        notes: [e.months.note],
+        freezeColumns: 1,
+      },
+      {
+        sheet: e.parts.title,
+        title: null,
+        header: [e.parts.name, e.parts.value],
+        rows: stade.parts.map((p) => plain([text(p.name), amount(p.value)])),
+        notes: [e.parts.note],
+        freezeColumns: 1,
       },
     ],
   };
