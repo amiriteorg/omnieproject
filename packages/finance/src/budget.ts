@@ -7,6 +7,7 @@ import {
   isObject,
   Reader,
 } from "./calculation.ts";
+import { type ProjectChangeOrder, readChangeOrder } from "./change-order.ts";
 import { Dec } from "./decimal.ts";
 import { type Figure, known, unknown } from "./figure.ts";
 import { CURRENCIES, type Currency } from "./money.ts";
@@ -18,6 +19,10 @@ import { CURRENCIES, type Currency } from "./money.ts";
 // approved budget it revises and says why. Approved, it is the project's budget ("Godkendt budget"). So the chain from
 // what was sold to what is budgeted now is kept whole, each link frozen, each with who approved it and why (FIN-001,
 // FIN-002).
+//
+// A budget names the signed change orders it takes in (module 4), each at the version that was signed: a revision that
+// takes one in adds its price to the revenue and its cost to the lines, and the revisions after it name it too. So the
+// budget in force says which change orders it holds, and a signed one it doesn't hold is found.
 //
 // Amounts are DKK excluding VAT, to the øre, as decimal strings. The figures (cost, DB, DG) are worked out here, as the
 // portal does on saving, never taken from the client.
@@ -31,6 +36,8 @@ export const BUDGET_LIMITS = {
   name: 200,
   /** Why a revision is made: a sentence or a few, with line breaks. */
   reason: 2000,
+  /** The signed change orders a budget takes in, over the project's life. */
+  changeOrders: 1000,
 } as const;
 
 /** The first budget, from the sold calculation, or a revision of the budget approved before it. */
@@ -51,6 +58,12 @@ export interface ProjectBudgetLine {
   readonly cost: string;
 }
 
+/** A signed change order a budget takes in: its record, at the version that was signed. */
+export interface ChangeOrderRef {
+  readonly id: string;
+  readonly version: number;
+}
+
 export interface ProjectBudget {
   readonly format: typeof BUDGET_FORMAT;
   readonly currency: Currency;
@@ -61,6 +74,9 @@ export interface ProjectBudget {
   readonly lines: readonly ProjectBudgetLine[];
   /** Why: required for a revision ("Tillæg 1, ekstra altan"); empty or a note for an original. */
   readonly reason: string;
+  /** The signed change orders it takes in, each once, those its basis took in too (module 4). Absent where there are
+   * none, as in every budget kept before change orders were, so those read and are written as they were. */
+  readonly changeOrders?: readonly ChangeOrderRef[];
 }
 
 export interface BudgetFigures {
@@ -86,7 +102,7 @@ const HUNDRED = new Dec(100);
 export function readBudget(body: unknown): ReadBudget {
   const r = new Reader();
   if (!isObject(body)) return { ok: false, problems: [{ path: "", problem: "unknown" }] };
-  r.only(body, ["format", "currency", "stage", "basis", "revenue", "lines", "reason", "figures"], "");
+  r.only(body, ["format", "currency", "stage", "basis", "revenue", "lines", "reason", "changeOrders", "figures"], "");
   if (body.format !== BUDGET_FORMAT) r.fail("format", body.format === undefined ? "missing" : "unknown");
   const currency = body.currency;
   if (typeof currency !== "string" || !Object.hasOwn(CURRENCIES, currency)) r.fail("currency", "unknown");
@@ -117,10 +133,47 @@ export function readBudget(body: unknown): ReadBudget {
   }
   const reason = r.text(body, "reason", "", BUDGET_LIMITS.reason, true, true);
   if (stage === "revision" && reason === "" && !r.problems.some((p) => p.path === "reason")) r.fail("reason", "missing");
+  const changeOrders = body.changeOrders === undefined ? [] : readRefs(r, body);
 
   if (r.problems.length > 0 || !basis || (stage !== "original" && stage !== "revision")) return { ok: false, problems: r.problems };
-  const budget: ProjectBudget = { format: BUDGET_FORMAT, currency: currency as Currency, stage, basis, revenue, lines, reason };
+  const budget: ProjectBudget = withRefs(
+    { format: BUDGET_FORMAT, currency: currency as Currency, stage, basis, revenue, lines, reason },
+    changeOrders,
+  );
   return { ok: true, budget, figures: budgetFigures(budget) };
+}
+
+/** The change orders a budget names: each a record's ID and a version, once. */
+function readRefs(r: Reader, body: Record<string, unknown>): ChangeOrderRef[] {
+  const refs: ChangeOrderRef[] = [];
+  const ids = new Set<string>();
+  for (const [i, raw] of r.list(body, "changeOrders", "", BUDGET_LIMITS.changeOrders).entries()) {
+    const path = `changeOrders.${i}.`;
+    if (!isObject(raw)) {
+      r.fail(path.slice(0, -1), "unknown");
+      continue;
+    }
+    r.only(raw, ["id", "version"], path);
+    const { id, version } = raw;
+    if (typeof id !== "string" || !RECORD_ID.test(id)) {
+      r.fail(`${path}id`, id === undefined ? "missing" : "not-text");
+      continue;
+    }
+    if (!Number.isInteger(version) || (version as number) < 1 || (version as number) > 1_000_000) {
+      r.fail(`${path}version`, version === undefined ? "missing" : "out-of-range");
+      continue;
+    }
+    if (ids.has(id)) r.fail(`${path}id`, "duplicate");
+    ids.add(id);
+    refs.push({ id, version: version as number });
+  }
+  return refs;
+}
+
+/** A budget naming these change orders: none, and the field is left out, as a budget without any always had it. */
+function withRefs(b: ProjectBudget, refs: readonly ChangeOrderRef[]): ProjectBudget {
+  const { changeOrders: _, ...rest } = b;
+  return refs.length === 0 ? rest : { ...rest, changeOrders: refs.map((x) => ({ id: x.id, version: x.version })) };
 }
 
 function readBasis(r: Reader, raw: unknown): BudgetBasis | null {
@@ -219,10 +272,22 @@ export function revisionOf(approved: ProjectBudget, basis: { readonly id: string
  * is kept. The lines are in `newest`'s order, then those it added. */
 export function rebaseRevision(
   base: ProjectBudget,
-  mine: ProjectBudget,
+  asMade: ProjectBudget,
   newest: ProjectBudget,
   basis: { readonly id: string; readonly version: number },
+  orders: ReadonlyMap<string, ProjectChangeOrder> = new Map(),
 ): ProjectBudget {
+  // A change order mine took in that the newest took in too is in the newest already: taken out of mine first, so it is
+  // counted once. Where its content isn't given (`orders`), it can't be, and is counted as mine has it.
+  const inNewest = new Set((newest.changeOrders ?? []).map((x) => x.id));
+  const twice = (asMade.changeOrders ?? []).filter(
+    (x) => inNewest.has(x.id) && !(base.changeOrders ?? []).some((y) => y.id === x.id) && orders.has(x.id),
+  );
+  const mine = withoutChangeOrders(
+    asMade,
+    twice.map((ref) => ({ ref, order: orders.get(ref.id) as ProjectChangeOrder })),
+    base,
+  );
   const was = new Map(base.lines.map((l) => [l.number, l]));
   const is = new Map(mine.lines.map((l) => [l.number, l]));
   const delta = (number: string): Dec => {
@@ -250,14 +315,89 @@ export function rebaseRevision(
     lines.push({ number: l.number, name: l.name, cost: text(new Dec(l.cost)) });
   }
   const revenue = new Dec(newest.revenue).plus(new Dec(mine.revenue).minus(base.revenue));
-  return {
-    ...newest,
-    stage: "revision",
-    basis: { kind: "budget", id: basis.id, version: basis.version },
-    revenue: text(revenue),
-    lines,
-    reason: mine.reason,
-  };
+  // The newest's change orders, and those mine took in that it hadn't.
+  const had = new Set((base.changeOrders ?? []).map((x) => x.id));
+  const added = (mine.changeOrders ?? []).filter((x) => !had.has(x.id) && !inNewest.has(x.id));
+  return withRefs(
+    {
+      ...newest,
+      stage: "revision",
+      basis: { kind: "budget", id: basis.id, version: basis.version },
+      revenue: text(revenue),
+      lines,
+      reason: mine.reason,
+    },
+    [...(newest.changeOrders ?? []), ...added],
+  );
+}
+
+// ── Signed change orders taken in ─────────────────────────────────────────────────────────────────────────────────────
+
+/** A signed change order and its content, as a budget takes it in. */
+export interface SignedChangeOrder {
+  readonly ref: ChangeOrderRef;
+  readonly order: ProjectChangeOrder;
+}
+
+/** The budget with these signed change orders taken in: each one's price added to the revenue and its cost to its budget
+ * lines, a line the budget doesn't have added at the end with the change order's name for it; and each named. One it
+ * names already is left alone, so none is counted twice; one in another currency than the budget's too, as amounts in
+ * two currencies are never added. */
+export function withChangeOrders(budget: ProjectBudget, taking: readonly SignedChangeOrder[]): ProjectBudget {
+  const named = new Set((budget.changeOrders ?? []).map((x) => x.id));
+  const fresh = taking.filter((o) => {
+    if (named.has(o.ref.id) || o.order.currency !== budget.currency) return false;
+    named.add(o.ref.id);
+    return true;
+  });
+  if (fresh.length === 0) return budget;
+  let revenue = new Dec(budget.revenue);
+  const costs = new Map(budget.lines.map((l) => [l.number, new Dec(l.cost)]));
+  const added: ProjectBudgetLine[] = [];
+  for (const { order } of fresh) {
+    revenue = revenue.plus(order.revenue);
+    for (const l of order.lines) {
+      const at = costs.get(l.number);
+      if (at === undefined && !added.some((a) => a.number === l.number)) added.push({ number: l.number, name: l.name, cost: "0" });
+      costs.set(l.number, (at ?? new Dec(0)).plus(l.cost));
+    }
+  }
+  const lines = [...budget.lines, ...added].map((l) => ({ ...l, cost: text(costs.get(l.number) ?? new Dec(l.cost)) }));
+  return withRefs({ ...budget, revenue: text(revenue), lines }, [...(budget.changeOrders ?? []), ...fresh.map((o) => o.ref)]);
+}
+
+/** The budget with these change orders taken out again: each one's price taken from the revenue and its cost from its
+ * lines, and no longer named. A line its basis (`basis`) doesn't have, left at 0 by it, goes too. One it doesn't name is
+ * left alone. */
+export function withoutChangeOrders(
+  budget: ProjectBudget,
+  removing: readonly SignedChangeOrder[],
+  basis: ProjectBudget | null,
+): ProjectBudget {
+  const named = new Set((budget.changeOrders ?? []).map((x) => x.id));
+  const going = removing.filter((o) => named.has(o.ref.id));
+  if (going.length === 0) return budget;
+  let revenue = new Dec(budget.revenue);
+  const costs = new Map(budget.lines.map((l) => [l.number, new Dec(l.cost)]));
+  const touched = new Set<string>();
+  for (const { order } of going) {
+    revenue = revenue.minus(order.revenue);
+    for (const l of order.lines) {
+      const at = costs.get(l.number);
+      if (at === undefined) continue;
+      costs.set(l.number, at.minus(l.cost));
+      touched.add(l.number);
+    }
+  }
+  const before = new Set((basis?.lines ?? []).map((l) => l.number));
+  const lines = budget.lines
+    .filter((l) => !(touched.has(l.number) && !before.has(l.number) && (costs.get(l.number) ?? new Dec(0)).isZero()))
+    .map((l) => ({ ...l, cost: text(costs.get(l.number) ?? new Dec(l.cost)) }));
+  const gone = new Set(going.map((o) => o.ref.id));
+  return withRefs(
+    { ...budget, revenue: text(revenue), lines },
+    (budget.changeOrders ?? []).filter((x) => !gone.has(x.id)),
+  );
 }
 
 // ── Comparing two ─────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -341,7 +481,13 @@ export type BasisProblem =
   /** An original for a project that already has an approved budget: that one is to be revised. */
   | "budget-exists"
   /** A revision of a budget that isn't the project's newest approved one: it would fork the chain. */
-  | "basis-not-newest";
+  | "basis-not-newest"
+  /** A change order it names that isn't the project's (module 4). */
+  | "change-order-missing"
+  /** A change order it names that isn't signed, or not at the version named: only what the customer signed is sold. */
+  | "change-order-unsigned"
+  /** A change order it names in another currency than the budget's: amounts in two currencies are never added. */
+  | "change-order-currency";
 
 const BASIS: Readonly<Record<BasisProblem, true>> = {
   "basis-missing": true,
@@ -349,6 +495,9 @@ const BASIS: Readonly<Record<BasisProblem, true>> = {
   "basis-other-project": true,
   "budget-exists": true,
   "basis-not-newest": true,
+  "change-order-missing": true,
+  "change-order-unsigned": true,
+  "change-order-currency": true,
 };
 /** Every BasisProblem, to tell one from what isn't (an answer read over the network). */
 export const BASIS_PROBLEMS = Object.keys(BASIS) as readonly BasisProblem[];
@@ -382,4 +531,30 @@ export function basisProblem(
   }
   if (budget.stage === "original") return newest ? "budget-exists" : null;
   return newest?.id === budget.basis.id ? null : "basis-not-newest";
+}
+
+/** A record a budget names as a change order, as the store has it: its head, and its body at the head's version. */
+export interface NamedRecord {
+  readonly head: BasisHead;
+  readonly body: unknown;
+}
+
+/** Why a budget can't name the change orders it names for `project`, or null where it can: each must be the project's,
+ * signed, at the version that was signed, in the budget's currency. `found` are the records it names, by ID, as the store
+ * has them (null or absent for one it hasn't). The portal checks this with `basisProblem`, on every save and approval. */
+export function changeOrdersProblem(
+  budget: ProjectBudget,
+  project: string,
+  found: ReadonlyMap<string, NamedRecord | null>,
+): BasisProblem | null {
+  for (const ref of budget.changeOrders ?? []) {
+    const it = found.get(ref.id) ?? null;
+    if (it?.head.kind !== "change-order" || it.head.project !== project) return "change-order-missing";
+    if (it.head.state !== "approved" || it.head.version !== ref.version) return "change-order-unsigned";
+    // Kept as it was read on writing, so it reads; one that doesn't isn't a change order the budget can name.
+    const read = readChangeOrder(it.body);
+    if (!read.ok) return "change-order-missing";
+    if (read.order.currency !== budget.currency) return "change-order-currency";
+  }
+  return null;
 }

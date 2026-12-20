@@ -23,8 +23,11 @@ export {
   budgetFigures,
   budgetFromCalculation,
   type Change,
+  type ChangeOrderRef,
+  changeOrdersProblem,
   compareBudgets,
   type LineChange,
+  type NamedRecord,
   newestApproved,
   type ProjectBudget,
   type ProjectBudgetLine,
@@ -32,8 +35,11 @@ export {
   readBudget,
   rebaseRevision,
   revisionOf,
+  type SignedChangeOrder,
   type StoredBudgetFigures,
   storedBudgetFigures,
+  withChangeOrders,
+  withoutChangeOrders,
 } from "./budget.ts";
 export {
   type BudgetLine,

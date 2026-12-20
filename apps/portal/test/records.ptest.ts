@@ -457,3 +457,49 @@ describe("a project's change orders (module 4)", () => {
     expect((await sign(finance, no.id, 2)).status).toBe(200);
   });
 });
+
+describe("a budget's signed change orders (module 4)", () => {
+  it("a revision takes in only the project's, signed, as they were signed, in its currency, and is kept naming them", async () => {
+    const t = await team();
+    const manager = await world.join(t.admin, t.orgId, "pm@alpha.test", "project-manager", "Pia Projekt");
+    const calc = await created(t.sales);
+    expect((await t.finance.client.post(`/api/records/calculation/${calc.id}/approve`, { version: 1, note: "Solgt" })).status).toBe(200);
+    const budget = (body: unknown) => manager.client.post("/api/records/budget", { title: "Testvej 1, budget", project: "017", body });
+    const first = (await budget(budgetBody({ kind: "calculation", id: calc.id, version: 1 }))).json.record;
+    expect((await t.finance.client.post(`/api/records/budget/${first.id}/approve`, { version: 1, note: "Overdraget" })).status).toBe(200);
+    const changeOrder = async (body: unknown, project = "017", signed = true) => {
+      const made = (await manager.client.post("/api/records/change-order", { title: "Aftaleseddel", project, body })).json.record;
+      if (!signed) return made as { id: string; version: number };
+      const r = await manager.client.post(`/api/records/change-order/${made.id}/approve`, { version: 1, note: "Underskrevet" });
+      expect(r.status).toBe(200);
+      return r.json.record as { id: string; version: number };
+    };
+    const signed = await changeOrder(changeOrderBody("AS-1"));
+    const unsigned = await changeOrder(changeOrderBody("AS-2"), "017", false);
+    const elsewhere = await changeOrder(changeOrderBody("AS-1"), "018");
+    const inEuro = await changeOrder({ ...changeOrderBody("AS-3"), currency: "EUR" });
+    // The sold 35,216 at a cost of 22,010, with AS-1's 12,000 at a cost of 8,000.
+    const revision = (...refs: { id: string; version: number }[]) => ({
+      ...budgetBody({ kind: "budget", id: first.id, version: 1 }, "47216", "30010", "Aftaleseddel AS-1"),
+      changeOrders: refs.map((r) => ({ id: r.id, version: r.version })),
+    });
+    const refused = async (body: unknown) => (await budget(body)).json;
+    expect(await refused(revision(unsigned))).toEqual({ error: "bad_basis", problem: "change-order-unsigned" });
+    expect((await refused(revision({ id: signed.id, version: 2 }))).problem).toBe("change-order-unsigned");
+    expect((await refused(revision(elsewhere))).problem).toBe("change-order-missing");
+    expect((await refused(revision({ id: crypto.randomUUID(), version: 1 }))).problem).toBe("change-order-missing");
+    expect((await refused(revision(first))).problem).toBe("change-order-missing");
+    expect((await refused(revision(inEuro))).problem).toBe("change-order-currency");
+    expect((await refused(revision(signed, signed))).error).toBe("bad_record");
+
+    const taking = await budget(revision(signed));
+    expect(taking.status).toBe(201);
+    const kept = await manager.client.get(`/api/records/budget/${taking.json.record.id}`);
+    expect(kept.json.body.changeOrders).toEqual([{ id: signed.id, version: signed.version }]);
+    expect((await t.finance.client.post(`/api/records/budget/${taking.json.record.id}/approve`, { version: 1, note: "AS-1" })).status).toBe(
+      200,
+    );
+    // A budget kept before change orders were, naming none, is answered as it was: without the field.
+    expect((await manager.client.get(`/api/records/budget/${first.id}`)).json.body).not.toHaveProperty("changeOrders");
+  });
+});

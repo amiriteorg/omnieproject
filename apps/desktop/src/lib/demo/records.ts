@@ -2,6 +2,7 @@ import {
   type BasisProblem,
   basisProblem,
   changeOrderProblem,
+  changeOrdersProblem,
   newestApproved,
   readBudget,
   readCalculation,
@@ -143,7 +144,15 @@ export function demoRecords(now: () => Date = () => new Date()): Records {
         const b = readBudget(r.versions.at(-1)?.body);
         return { id: r.head.id, approvedAt: r.head.approvedAt, revises: b.ok && b.budget.stage === "revision" ? b.budget.basis.id : null };
       });
-    const problem: BasisProblem | null = basisProblem(read.budget, project, found ? found.head : null, newestApproved(approved));
+    const named = new Map(
+      (read.budget.changeOrders ?? []).map((ref) => {
+        const it = kept.get(key("change-order", ref.id));
+        return [ref.id, it ? { head: it.head, body: it.versions[it.head.version - 1]?.body } : null] as const;
+      }),
+    );
+    const problem: BasisProblem | null =
+      basisProblem(read.budget, project, found ? found.head : null, newestApproved(approved)) ??
+      changeOrdersProblem(read.budget, project, named);
     return problem ? { code: "bad-basis", problem } : null;
   }
 

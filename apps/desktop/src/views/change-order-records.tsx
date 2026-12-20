@@ -6,6 +6,7 @@ import { EMPTY, LINK, PAGE_BODY, PageHead } from "../components/page.tsx";
 import { KpiStrip, Panel, Reading } from "../components/panel.tsx";
 import { Button } from "../components/ui/button.tsx";
 import { Icon } from "../icons.tsx";
+import { budgetsInForce, type Step } from "../lib/budget.ts";
 import { newId } from "../lib/calculation.ts";
 import {
   type ChangeOrderFilter,
@@ -21,11 +22,14 @@ import { mayWrite, type Records, recordsHere } from "../lib/records.ts";
 import { cn } from "../lib/utils.ts";
 import { amount, failureText, Key, money } from "./calculation-editor.tsx";
 import { ChangeOrderEditor, changeOrderDraftKey, keptChangeOrderDrafts, type OpenedChangeOrder } from "./change-order-editor.tsx";
+// A type only, gone from the built page: Budgetter's chunk loads when it is opened.
+import type { ToBudgets } from "./project-budget.tsx";
 
 // Aftalesedler (module 4), on Tillæg above what the Budgetarks say: each project's change orders as the organization keeps
 // them, what each brings in and costs and where it stands, what is signed (sold, FIN-007) and what waits for the customer
-// in total, those waiting first; a change order written, signed or opened in a press. Kept in the organization's store on
-// the portal (ADR-0010), or the demo's in the page's memory; the desktop app has none yet and shows the Budgetarks' alone.
+// in total, those waiting first; a change order written, signed or opened in a press; and whether a signed one is in the
+// project's budget in force yet, with the way to a revision that takes it in. Kept in the organization's store on the
+// portal (ADR-0010), or the demo's in the page's memory; the desktop app has none yet and shows the Budgetarks' alone.
 // What a role may do is the portal's to decide; the page offers only what it can.
 
 const HEAD =
@@ -50,6 +54,8 @@ interface Row {
   readonly cost: Dec;
   readonly margin: Dec;
   readonly status: ChangeOrderStatus;
+  /** A signed one: whether the project's budget in force takes it in; null where it isn't signed, or that isn't known. */
+  readonly inBudget: boolean | null;
   readonly unsaved: boolean;
 }
 
@@ -68,6 +74,7 @@ export function ChangeOrderRecordsPage({
   projects,
   waiting = false,
   sheets,
+  toBudgets = null,
 }: {
   t: DesktopUi;
   lang: Lang;
@@ -78,6 +85,8 @@ export function ChangeOrderRecordsPage({
   /** Who is signed in isn't known yet: the records are asked for once it is. */
   waiting?: boolean;
   sheets: SheetPart;
+  /** The way to Budgetter, for a revision that takes a signed change order in; null where there is none. */
+  toBudgets?: ToBudgets | null;
 }) {
   const r = t.changeOrderRecords;
   const [records, setRecords] = useState<Records | null | undefined>(undefined);
@@ -89,6 +98,9 @@ export function ChangeOrderRecordsPage({
     lastOpened = next?.at ?? null;
     setOpenedNow(next);
   };
+  // Each project's budget in force, to tell which signed change order it takes in; null where the budgets can't be read
+  // (the page says nothing about them then).
+  const [inForce, setInForce] = useState<ReadonlyMap<string, Step> | null>(null);
   const [chosen, setChosen] = useState<ChangeOrderFilter>("all");
   const sheetsId = useId();
 
@@ -108,8 +120,9 @@ export function ChangeOrderRecordsPage({
     async (quiet = false) => {
       if (!records) return;
       if (!quiet) setList({ state: "loading" });
-      const got = await readChangeOrders(records);
+      const [got, budgets] = await Promise.all([readChangeOrders(records), budgetsInForce(records)]);
       if (got.state !== "failed" || !quiet) setList(got);
+      if (budgets || !quiet) setInForce(budgets);
     },
     [records],
   );
@@ -135,6 +148,10 @@ export function ChangeOrderRecordsPage({
         cost: k.figures.cost,
         margin: k.figures.margin,
         status: statusOf(k),
+        inBudget:
+          k.head.state !== "approved" || inForce === null || k.head.project === null
+            ? null
+            : (inForce.get(k.head.project)?.budget.changeOrders ?? []).some((x) => x.id === k.head.id),
         unsaved: draft !== undefined,
       };
     });
@@ -152,12 +169,13 @@ export function ChangeOrderRecordsPage({
           cost: f.cost,
           margin: f.margin,
           status: d.working.order.state,
+          inBudget: null,
           unsaved: true,
         };
       });
     return [...fresh, ...kept].sort(compareChangeOrders);
     // The drafts are read again each time the list is: after the editor closes, it is read quietly.
-  }, [ready]);
+  }, [ready, inForce]);
 
   if (records === undefined) {
     return (
@@ -179,6 +197,8 @@ export function ChangeOrderRecordsPage({
           projects={projects}
           opened={opened.at}
           kept={ready?.kept ?? []}
+          inForce={inForce}
+          toBudgets={toBudgets}
           close={() => {
             setOpened(null);
             void read(true);
@@ -206,6 +226,7 @@ export function ChangeOrderRecordsPage({
     { key: "draft", label: r.filter.draft },
     { key: "closed", label: r.filter.closed },
   ] as const;
+  const notInBudget = rows.filter((x) => x.inBudget === false).length;
   const totals = changeOrderTotals((ready?.kept ?? []).map((k) => ({ record: k.head.state, order: k.order })));
   const summary =
     records !== null && rows.length > 0
@@ -213,6 +234,7 @@ export function ChangeOrderRecordsPage({
           rows.length === 1 ? r.countOne : fill(r.count, { count: rows.length }),
           ...(counts.pending > 0 ? [fill(r.pendingCount, { count: counts.pending })] : []),
           ...(counts.draft > 0 ? [counts.draft === 1 ? r.draftCountOne : fill(r.draftCount, { count: counts.draft })] : []),
+          ...(notInBudget > 0 ? [notInBudget === 1 ? r.notInBudgetCountOne : fill(r.notInBudgetCount, { count: notInBudget })] : []),
         ].join(" · ")
       : null;
   const startNew = () => open({ kind: "new", key: newId(), working: { order: newChangeOrder(""), project: null } });
@@ -329,6 +351,11 @@ export function ChangeOrderRecordsPage({
                             {row.status === "disputed" ? <Icon name="attention" size={15} className="text-bad" /> : null}
                             {r.status[row.status]}
                           </span>
+                          {row.inBudget === null ? null : (
+                            <span className={cn("block text-[12.5px]", row.inBudget ? "text-ink-3" : "text-warn")}>
+                              {row.inBudget ? r.inBudget : r.notInBudget}
+                            </span>
+                          )}
                           {row.unsaved ? <span className="block text-[12.5px] text-ink-3">{r.notSaved}</span> : null}
                         </td>
                       </tr>

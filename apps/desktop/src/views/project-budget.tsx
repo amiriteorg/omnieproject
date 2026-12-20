@@ -1,11 +1,21 @@
-import { compareBudgets, type Dec } from "@omnie/finance";
+import { budgetFigures, changeOrderTotals, compareBudgets, type Dec, type ProjectBudget, withChangeOrders } from "@omnie/finance";
 import { type DesktopUi, fill, formatDateTime, formatMoney, formatPercent, type Lang } from "@omnie/localization";
 import { type ReactNode, useCallback, useEffect, useState } from "react";
 import { KpiStrip, Panel, PanelHead, QuietButton, Reading } from "../components/panel.tsx";
 import { Button } from "../components/ui/button.tsx";
 import { KPI_NOTE, Money } from "../components.tsx";
 import { Icon } from "../icons.tsx";
-import { type BudgetsRead, budgetChains, ratioPoints, readBudgets, readyForBudget, stageName } from "../lib/budget.ts";
+import {
+  type BudgetsRead,
+  budgetChains,
+  changeOrdersBeside,
+  ratioPoints,
+  readBudgets,
+  readyForBudget,
+  signedOf,
+  stageName,
+} from "../lib/budget.ts";
+import type { KeptChangeOrder } from "../lib/change-order.ts";
 import type { Figure } from "../lib/ipc.ts";
 import { mayWrite, type Records, recordsHere } from "../lib/records.ts";
 // A type only, gone from the built page: Budgetter's chunk loads when it is opened, not with the project's.
@@ -14,9 +24,10 @@ import { differsToOre } from "./economic.tsx";
 
 // The project's budget on its page (module 3): the approved budget in force, with its figures and how far its DG has
 // moved from the original; what is in progress; a second revision approved beside the chain; and where the project's
-// own figures (the Budgetark's, or e-conomic's) don't agree with it. Said, never changed: Omnie writes no Budgetark. A
-// press opens it in Budgetter, or makes the sold calculation waiting for it into one. Only where there is a store of
-// records (the portal's web build, the demo); the desktop app has none and shows nothing.
+// own figures (the Budgetark's, or e-conomic's) don't agree with it; and the signed change orders it doesn't take in yet,
+// with what they would do to its DB and DG (module 4). Said, never changed: Omnie writes no Budgetark. A press opens it in
+// Budgetter, makes the sold calculation waiting for it into one, or makes a revision that takes the change orders in.
+// Only where there is a store of records (the portal's web build, the demo); the desktop app has none and shows nothing.
 
 /** Where the project's page sends the person: a budget in Budgetter, or a sold calculation made into one there. */
 export type ToBudgets = (target: BudgetsTarget) => void;
@@ -24,6 +35,9 @@ export type ToBudgets = (target: BudgetsTarget) => void;
 type Read = { readonly state: "loading" } | BudgetsRead;
 
 const money = (lang: Lang, d: Dec): ReactNode => <Money lang={lang} amount={d.toDecimalPlaces(2).toFixed()} />;
+/** An amount in a sentence, with its currency and a true minus. */
+const said = (lang: Lang, d: Dec, currency: string): string =>
+  formatMoney(lang, d.toDecimalPlaces(2).toFixed(), currency).replace(/^-/, "\u2212");
 
 export function ProjectBudgetPanel({
   t,
@@ -104,6 +118,8 @@ export function ProjectBudgetPanel({
           : [],
       )
     : [];
+  // The project's change orders beside the budget in force: the signed ones it doesn't take in, and those with the customer.
+  const beside = ready ? changeOrdersBeside(project, ready.changeOrders, current?.budget ?? null) : null;
 
   return (
     <Panel aria-labelledby="project-budget-title" className="project-budget mb-4 grid gap-3 pb-4">
@@ -206,6 +222,17 @@ export function ProjectBudgetPanel({
                 {p.forked}
               </p>
             ) : null}
+            {beside && (beside.waiting.length > 0 || beside.pending.length > 0 || beside.foreign.length > 0) ? (
+              <ChangeOrdersNotice
+                t={t}
+                lang={lang}
+                beside={beside}
+                current={current}
+                revise={
+                  current && mayWrite(role, "budget") && beside.waiting.length > 0 ? () => toBudgets({ kind: "revise", project }) : null
+                }
+              />
+            ) : null}
             {current && differs.length > 0 ? (
               <div className="project-budget-differs banner warning m-0" role="status">
                 {/* The banner's icon beside the words, which stack. */}
@@ -224,6 +251,87 @@ export function ProjectBudgetPanel({
         )}
       </div>
     </Panel>
+  );
+}
+
+/** The signed change orders the budget in force doesn't take in yet, what taking them in would do to its DB and DG, and
+ * the way to a revision that does; and those still with the customer, which no budget takes in until they are signed. */
+function ChangeOrdersNotice({
+  t,
+  lang,
+  beside,
+  current,
+  revise,
+}: {
+  t: DesktopUi;
+  lang: Lang;
+  beside: ReturnType<typeof changeOrdersBeside>;
+  /** The budget in force, or null where the project has none approved yet. */
+  current: { readonly budget: ProjectBudget } | null;
+  /** Makes (or opens) the revision that takes them in; null where the person may not, or there is no budget to revise. */
+  revise: (() => void) | null;
+}) {
+  const p = t.budgets.project;
+  const ce = t.budgets.changeOrders;
+  const { waiting, pending, foreign } = beside;
+  // Their prices added, each currency by itself: amounts in two are never added. (Before a budget is approved, nothing
+  // says which currency is the project's.)
+  const revenue = (orders: readonly KeptChangeOrder[]): string => {
+    const by = new Map<string, KeptChangeOrder[]>();
+    for (const k of orders) by.set(k.order.currency, [...(by.get(k.order.currency) ?? []), k]);
+    return [...by]
+      .map(([currency, some]) =>
+        said(lang, changeOrderTotals(some.map((k) => ({ record: "approved" as const, order: k.order }))).signed.revenue, currency),
+      )
+      .join(" + ");
+  };
+  // What the budget in force would be with them: its DB and DG as a revision taking them in has them.
+  const withThem = current && waiting.length > 0 ? budgetFigures(withChangeOrders(current.budget, waiting.map(signedOf))) : null;
+  const currency = current?.budget.currency ?? "DKK";
+  return (
+    <div className="project-budget-change-orders grid gap-2 text-[13.5px]">
+      {waiting.length > 0 ? (
+        <div className="banner warning m-0 flex flex-wrap items-center gap-x-4 gap-y-2" role="status">
+          <div className="grid min-w-0 flex-1 gap-0.5">
+            <span>
+              {fill(waiting.length === 1 ? p.changeOrdersWaitingOne : p.changeOrdersWaiting, {
+                count: waiting.length,
+                revenue: revenue(waiting),
+              })}
+            </span>
+            <span className="text-ink-2">
+              {withThem
+                ? withThem.ratio.known
+                  ? fill(ce.effect, {
+                      margin: said(lang, withThem.margin, currency),
+                      ratio: formatPercent(lang, withThem.ratio.value.toDecimalPlaces(4).toFixed(), 1).replace(/^-/, "\u2212"),
+                    })
+                  : fill(ce.effectNoRatio, { margin: said(lang, withThem.margin, currency) })
+                : ce.noteOriginal}
+            </span>
+          </div>
+          {revise ? (
+            <Button type="button" size="sm" onClick={revise}>
+              <Icon name="budget" />
+              {waiting.length === 1 ? p.changeOrdersReviseOne : p.changeOrdersRevise}
+            </Button>
+          ) : null}
+        </div>
+      ) : null}
+      {foreign.length > 0 && current ? (
+        <p className="banner warning m-0" role="status">
+          {fill(ce.foreign, { numbers: foreign.map((k) => k.order.number).join(", "), currency: current.budget.currency })}
+        </p>
+      ) : null}
+      {pending.length > 0 ? (
+        <p className="m-0 text-ink-2">
+          {fill(pending.length === 1 ? p.changeOrdersPendingOne : p.changeOrdersPending, {
+            count: pending.length,
+            revenue: revenue(pending),
+          })}
+        </p>
+      ) : null}
+    </div>
   );
 }
 

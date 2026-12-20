@@ -1,4 +1,15 @@
-import { BUDGET_LIMITS, type BudgetComparison, budgetFigures, compareBudgets, type Dec, rebaseRevision, revisionOf } from "@omnie/finance";
+import {
+  BUDGET_LIMITS,
+  type BudgetComparison,
+  budgetFigures,
+  changeOrderTotals,
+  compareBudgets,
+  type Dec,
+  rebaseRevision,
+  revisionOf,
+  withChangeOrders,
+  withoutChangeOrders,
+} from "@omnie/finance";
 import { type DesktopUi, fill, formatDateTime, formatPercent, type Lang } from "@omnie/localization";
 import { type FormEvent, type ReactNode, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { FIELD, FIELD_LABEL, LINK, PageHead, SELECT } from "../components/page.tsx";
@@ -14,19 +25,23 @@ import {
   budgetFlaws,
   budgetOf,
   type Chain,
+  changeOrdersBeside,
   type KeptBudget,
   ratioPoints,
+  reasonFor,
   removeLine,
   type Step,
   sameBudget,
   setLine,
   setReason,
   setRevenue,
+  signedOf,
   stageName,
   tidyBudget,
 } from "../lib/budget.ts";
 import { budgetBook } from "../lib/budget-file.ts";
 import { budgetNumber, newId, plain } from "../lib/calculation.ts";
+import type { KeptChangeOrder } from "../lib/change-order.ts";
 import { api, errorCode } from "../lib/ipc.ts";
 import { MAC } from "../lib/platform.ts";
 import { mayApprove, mayWrite, type Names, type RecordHead, type Records, type RecordsFailure, type VersionInfo } from "../lib/records.ts";
@@ -38,8 +53,9 @@ import { NARROW, NumberField, TextArea, TextField } from "./calculation-fields.t
 // @omnie/finance as the portal does on saving. An original is made from the sold calculation; once approved it is frozen,
 // and a change is a revision of it, which says why and is set beside the budget it revises, line by line. Each change is a
 // step that Undo takes back. What is to be looked at before it is approved is said in place, each with its way to the fix:
-// a revision made from a budget revised since is moved onto the newest in one step. Saved and approved as the calculation
-// is (ADR-0010), whose parts it shares.
+// a revision made from a budget revised since is moved onto the newest in one step. The project's signed change orders
+// are taken in, or out again, in a press (module 4); one a revision doesn't take in yet is said. Saved and approved as the
+// calculation is (ADR-0010), whose parts it shares.
 
 /** What the editor opens: a kept budget, or a new one not saved yet, `key` telling new ones apart. */
 export type OpenedBudget =
@@ -102,6 +118,7 @@ export function BudgetEditor({
   opened,
   kept,
   calculations,
+  changeOrders = [],
   close,
   open,
   changed,
@@ -116,6 +133,8 @@ export function BudgetEditor({
   kept: readonly KeptBudget[];
   /** The organization's calculations: the one an original is made from, by name. */
   calculations: readonly RecordHead[];
+  /** The organization's change orders as the list last read them: the project's signed ones, taken in (module 4). */
+  changeOrders?: readonly KeptChangeOrder[];
   close: () => void;
   open: (opened: OpenedBudget) => void;
   /** Something was saved or approved: the list is read again. */
@@ -322,7 +341,14 @@ export function BudgetEditor({
     if (!basisKept) return;
     step((w) => ({
       ...w,
-      budget: rebaseRevision(basisKept.budget, w.budget, current.budget, { id: current.head.id, version: current.head.version }),
+      // A change order both took in is counted once: the content of each is given.
+      budget: rebaseRevision(
+        basisKept.budget,
+        w.budget,
+        current.budget,
+        { id: current.head.id, version: current.head.version },
+        new Map(changeOrders.map((k) => [k.head.id, k.order])),
+      ),
     }));
     setMessage({ text: fill(e.moved, { stage: stageName(t, current.step) }), undo: true });
   };
@@ -364,7 +390,23 @@ export function BudgetEditor({
       chain?.drafts.find((d) => d.budget.basis.id === head.id && !d.stale)?.head.id ??
       null)
     : null;
-  const flaws = !approved && viewing === null ? budgetFlaws(working, basisKept?.budget ?? null, chain) : [];
+  const beside = project === null ? null : changeOrdersBeside(project, changeOrders, budget);
+  const flaws = !approved && viewing === null ? budgetFlaws(working, basisKept?.budget ?? null, chain, beside?.waiting.length ?? 0) : [];
+  const ce = b.changeOrders;
+  /** Signed change orders taken in, in one step: the reason, where none is written yet, says which. */
+  const takeIn = (orders: readonly KeptChangeOrder[]) => {
+    if (orders.length === 0) return;
+    change((x) => {
+      const y = withChangeOrders(x, orders.map(signedOf));
+      return y.reason.trim() === "" ? setReason(y, reasonFor(t, orders)) : y;
+    });
+    const numbers = orders.map((k) => k.order.number).join(", ");
+    setMessage({ text: fill(orders.length === 1 ? ce.taken1 : ce.takenMany, { numbers }), undo: true });
+  };
+  const takeOut = (order: KeptChangeOrder) => {
+    change((x) => withoutChangeOrders(x, [signedOf(order)], basisKept?.budget ?? null));
+    setMessage({ text: fill(ce.takenOut, { number: order.order.number }), undo: true });
+  };
   const basisCalculation = budget.basis.kind === "calculation" ? calculations.find((x) => x.id === budget.basis.id) : undefined;
   const basisStep = basisKept ? chain?.approved.find((s) => s.head.id === basisKept.head.id) : undefined;
   const basisStage = stageName(t, basisStep?.step ?? Math.max(0, stepNow - 1));
@@ -616,6 +658,20 @@ export function BudgetEditor({
 
       <Lines t={t} lang={lang} budget={budget} comparison={comparison} editable={editable} change={change} setMessage={setMessage} />
 
+      {beside && (beside.taken.length > 0 || beside.waiting.length > 0 || beside.pending.length > 0 || beside.foreign.length > 0) ? (
+        <ChangeOrdersPanel
+          t={t}
+          lang={lang}
+          beside={beside}
+          currency={budget.currency}
+          basis={basisKept?.budget ?? null}
+          revision={budget.stage === "revision"}
+          editable={editable}
+          takeIn={takeIn}
+          takeOut={takeOut}
+        />
+      ) : null}
+
       <Panel aria-labelledby="budget-reason" className="grid gap-2 px-5 pt-1 pb-4">
         <PanelHead
           id="budget-reason"
@@ -688,6 +744,18 @@ export function BudgetEditor({
                 return { stop: false, text: fill(e.flaw.loss, { amount: amount(lang, figures.margin.negated()) }), fix: null };
               case "unchanged":
                 return { stop: false, text: fill(e.flaw.unchanged, { stage: stageName(t, basisStep?.step ?? 0) }), fix: null };
+              case "change-orders-waiting":
+                return {
+                  stop: false,
+                  text: f.count === 1 ? e.flaw["change-order-waiting"] : fill(e.flaw["change-orders-waiting"], { count: f.count }),
+                  fix:
+                    editable && beside
+                      ? {
+                          label: f.count === 1 ? e.fix["change-order-waiting"] : e.fix["change-orders-waiting"],
+                          run: () => takeIn(beside.waiting),
+                        }
+                      : null,
+                };
             }
           }}
         />
@@ -896,6 +964,122 @@ function Lines({
             </p>
           ) : null}
         </form>
+      ) : null}
+    </Panel>
+  );
+}
+
+// ── The project's signed change orders, taken in (module 4) ───────────────────────────────────────────────────────────────
+
+function ChangeOrdersPanel({
+  t,
+  lang,
+  beside,
+  currency,
+  basis,
+  revision,
+  editable,
+  takeIn,
+  takeOut,
+}: {
+  t: DesktopUi;
+  lang: Lang;
+  beside: ReturnType<typeof changeOrdersBeside>;
+  /** The budget's: one signed in another is said, never taken in. */
+  currency: string;
+  /** The budget a revision revises: what it took in already isn't this revision's to take out. */
+  basis: BudgetWorking["budget"] | null;
+  revision: boolean;
+  editable: boolean;
+  takeIn: (orders: readonly KeptChangeOrder[]) => void;
+  takeOut: (order: KeptChangeOrder) => void;
+}) {
+  const ce = t.budgets.changeOrders;
+  const before = new Set((basis?.changeOrders ?? []).map((x) => x.id));
+  const mine = beside.taken.filter((k) => !before.has(k.head.id));
+  const earlier = beside.taken.filter((k) => before.has(k.head.id));
+  const pendingRevenue = changeOrderTotals(beside.pending.map((k) => ({ record: k.head.state, order: k.order }))).pending.revenue;
+  const row = (k: KeptChangeOrder, action: ReactNode) => (
+    <li
+      key={k.head.id}
+      className="flex flex-wrap items-baseline gap-x-3 gap-y-1 border-border border-t py-2 text-[13.5px]"
+      data-change-order={k.order.number}
+    >
+      <span className="font-medium text-ink">{fill(ce.number, { number: k.order.number })}</span>
+      <span className="min-w-0 flex-1 truncate text-ink-2">{k.order.description.split("\n")[0]}</span>
+      <span className="tabular-nums">{amount(lang, k.figures.cost.plus(k.figures.margin))}</span>
+      <span className="text-ink-3 tabular-nums">{`${t.changeOrderRecords.columns.margin} ${amount(lang, k.figures.margin)}`}</span>
+      {action}
+    </li>
+  );
+  return (
+    <Panel aria-labelledby="budget-change-orders" className="budget-change-orders px-5 pt-1 pb-3">
+      <PanelHead
+        id="budget-change-orders"
+        className="px-0"
+        title={ce.title}
+        description={revision ? ce.note : ce.noteOriginal}
+        actions={
+          editable && revision && beside.waiting.length > 1 ? (
+            <QuietButton onClick={() => takeIn(beside.waiting)}>
+              <Icon name="plus" />
+              {ce.takeAll}
+            </QuietButton>
+          ) : null
+        }
+      />
+      {mine.length > 0 ? (
+        <section className="mt-2">
+          <h3 className="m-0 font-medium text-[13px] text-ink-3">{revision ? ce.taken : ce.inBudget}</h3>
+          <ul className="m-0 list-none p-0">
+            {mine.map((k) =>
+              row(
+                k,
+                editable ? (
+                  <QuietButton aria-label={fill(ce.takeOutLabel, { number: k.order.number })} onClick={() => takeOut(k)}>
+                    {ce.takeOut}
+                  </QuietButton>
+                ) : null,
+              ),
+            )}
+          </ul>
+        </section>
+      ) : null}
+      {beside.waiting.length > 0 ? (
+        <section className="mt-2">
+          <h3 className="m-0 font-medium text-[13px] text-ink-3">{ce.waiting}</h3>
+          <ul className="m-0 list-none p-0">
+            {beside.waiting.map((k) =>
+              row(
+                k,
+                editable && revision ? (
+                  <QuietButton aria-label={fill(ce.takeLabel, { number: k.order.number })} onClick={() => takeIn([k])}>
+                    <Icon name="plus" />
+                    {ce.take}
+                  </QuietButton>
+                ) : null,
+              ),
+            )}
+          </ul>
+        </section>
+      ) : null}
+      {beside.foreign.length > 0 ? (
+        <p className="m-0 mt-2 text-[13px] text-warn" role="status">
+          {fill(ce.foreign, { numbers: beside.foreign.map((k) => k.order.number).join(", "), currency })}
+        </p>
+      ) : null}
+      {earlier.length > 0 ? (
+        <p className="m-0 mt-2 text-[13px] text-ink-3">
+          {ce.inBudget}: {earlier.map((k) => k.order.number).join(", ")}
+        </p>
+      ) : null}
+      {beside.pending.length > 0 ? (
+        <p className="m-0 mt-2 text-[13px] text-ink-3">
+          {fill(beside.pending.length === 1 ? ce.pendingOne : ce.pending, {
+            count: beside.pending.length,
+            revenue: amount(lang, pendingRevenue),
+          })}
+        </p>
       ) : null}
     </Panel>
   );

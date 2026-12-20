@@ -4,15 +4,20 @@ import {
   basisProblem,
   budgetFigures,
   budgetFromCalculation,
+  changeOrdersProblem,
   compareBudgets,
   newestApproved,
   type ProjectBudget,
   readBudget,
   rebaseRevision,
   revisionOf,
+  type SignedChangeOrder,
   storedBudgetFigures,
+  withChangeOrders,
+  withoutChangeOrders,
 } from "./budget.ts";
 import { type Calculation, calculate } from "./calculation.ts";
+import type { ProjectChangeOrder } from "./change-order.ts";
 
 // Invented figures only. The totals are the plan's reference fixture (MASTER_PLAN §2.3): sold for 5,000,000 at a cost of
 // 3,750,000, a DG of 25 %; with approved changes the revenue is 5,500,000 and the cost 4,300,000, a DG of 21.8181… %.
@@ -287,5 +292,155 @@ describe("the project's budget now", () => {
     expect(newestApproved([])).toBeNull();
     // Two ends (a store read as it is): the one approved last.
     expect(newestApproved([...chain, { id: "fork", approvedAt: "2026-12-21T09:00:00Z", revises: "rev-1" }])?.id).toBe("fork");
+  });
+});
+
+// ── Signed change orders taken in (module 4) ───────────────────────────────────────────────────────────────────────────
+
+const CO_1 = "0c1e41aa-0000-4000-8000-000000000001";
+const CO_2 = "0c1e41aa-0000-4000-8000-000000000002";
+const CO_3 = "0c1e41aa-0000-4000-8000-000000000003";
+
+function changeOrder(number: string, revenue: string, lines: ProjectChangeOrder["lines"]): ProjectChangeOrder {
+  return { format: 1, currency: "DKK", number, state: "submitted", description: "", revenue, lines };
+}
+const signed = (id: string, version: number, order: ProjectChangeOrder): SignedChangeOrder => ({ ref: { id, version }, order });
+// The plan's approved changes: 500,000 more revenue at 550,000 more cost, on a line the budget has and on one it hasn't.
+const extraBalcony = signed(
+  CO_1,
+  2,
+  changeOrder("AS-1", "450000", [
+    { number: "1", name: "Montage", cost: "150000" },
+    { number: "14", name: "Kran", cost: "250000" },
+  ]),
+);
+const glassInstead = signed(CO_2, 1, changeOrder("AS-2", "50000", [{ number: "12", name: "Glas", cost: "150000" }]));
+const revision = () => revisionOf(original(), { id: BUDGET_ID, version: 1 });
+
+describe("a budget's signed change orders (module 4)", () => {
+  it("a budget kept before change orders reads as it was, and is written as it was: no change orders named", () => {
+    const read = readBudget(body());
+    expect(read.ok && "changeOrders" in read.budget).toBe(false);
+    // Named as none: the same, left out.
+    const none = readBudget({ ...body(), changeOrders: [] });
+    expect(none.ok && "changeOrders" in none.budget).toBe(false);
+  });
+
+  it("takes them in: the price on the revenue, each cost on its line, a line it hasn't added with the change order's name", () => {
+    const b = withChangeOrders(revision(), [extraBalcony, glassInstead]);
+    expect(b.revenue).toBe("5500000");
+    expect(b.lines.map((l) => [l.number, l.name, l.cost])).toEqual([
+      ["1", "Montage", "1400000"],
+      ["2", "Stål", "1800000.5"],
+      ["12", "Glas", "849999.5"],
+      ["14", "Kran", "250000"],
+    ]);
+    expect(b.changeOrders).toEqual([
+      { id: CO_1, version: 2 },
+      { id: CO_2, version: 1 },
+    ]);
+    // The plan's reference: 5,500,000 at a cost of 4,300,000.
+    const f = budgetFigures(b);
+    expect([f.cost.toFixed(), f.margin.toFixed()]).toEqual(["4300000", "1200000"]);
+    // Read back as written.
+    const read = readBudget(JSON.parse(JSON.stringify({ ...b, reason: "AS-1 og AS-2" })));
+    expect(read.ok && read.budget.changeOrders).toEqual(b.changeOrders);
+  });
+
+  it("never counts one twice", () => {
+    const once = withChangeOrders(revision(), [extraBalcony]);
+    expect(withChangeOrders(once, [extraBalcony])).toBe(once);
+    expect(withChangeOrders(revision(), [extraBalcony, extraBalcony]).revenue).toBe("5450000");
+  });
+
+  it("leaves out one in another currency than the budget's: amounts in two currencies are never added", () => {
+    const inEuro = signed(CO_3, 1, { ...glassInstead.order, currency: "EUR" });
+    expect(withChangeOrders(revision(), [inEuro])).toEqual(revision());
+    expect(withChangeOrders(revision(), [inEuro, extraBalcony]).changeOrders).toEqual([{ id: CO_1, version: 2 }]);
+  });
+
+  it("are carried on by the next revision", () => {
+    const approved = withChangeOrders(revision(), [extraBalcony]);
+    expect(revisionOf(approved, { id: CO_3, version: 1 }).changeOrders).toEqual([{ id: CO_1, version: 2 }]);
+  });
+
+  it("takes one out again as it was taken in; a line only it added goes, one it added that was changed after stays", () => {
+    const both = withChangeOrders(revision(), [extraBalcony, glassInstead]);
+    const back = withoutChangeOrders(both, [extraBalcony], original());
+    expect(back.revenue).toBe("5050000");
+    expect(back.lines.map((l) => [l.number, l.cost])).toEqual([
+      ["1", "1250000"],
+      ["2", "1800000.5"],
+      ["12", "849999.5"],
+    ]);
+    expect(back.changeOrders).toEqual([{ id: CO_2, version: 1 }]);
+    // All taken out: none named, as before.
+    expect("changeOrders" in withoutChangeOrders(back, [glassInstead], original())).toBe(false);
+    // The crane's line changed by hand after: it stays, with what is left on it.
+    const changed = { ...both, lines: both.lines.map((l) => (l.number === "14" ? { ...l, cost: "260000" } : l)) };
+    expect(withoutChangeOrders(changed, [extraBalcony], original()).lines.find((l) => l.number === "14")?.cost).toBe("10000");
+    // One it doesn't name: left alone.
+    expect(withoutChangeOrders(revision(), [extraBalcony], original())).toEqual(revision());
+  });
+
+  it("is read strictly: each a record's ID and a version, once", () => {
+    const read = readBudget({
+      ...body(),
+      changeOrders: [
+        { id: CO_1, version: 2 },
+        { id: CO_1, version: 3 },
+        { id: "x", version: 1 },
+        { id: CO_2, version: 0 },
+        { id: CO_3, version: 1, more: 1 },
+      ],
+    });
+    expect(read.ok ? [] : read.problems.map((p) => `${p.path} ${p.problem}`)).toEqual([
+      "changeOrders.1.id duplicate",
+      "changeOrders.2.id not-text",
+      "changeOrders.3.version out-of-range",
+      "changeOrders.4.more unknown",
+    ]);
+  });
+
+  it("names only the project's signed change orders, at the version signed", () => {
+    const b = withChangeOrders(revision(), [extraBalcony]);
+    const head = (changes: Partial<BasisHead> = {}): BasisHead => ({
+      kind: "change-order",
+      state: "approved",
+      version: 2,
+      project: "048",
+      ...changes,
+    });
+    const body = (changes: Partial<ProjectChangeOrder> = {}): unknown => ({ ...extraBalcony.order, ...changes });
+    const problem = (h: BasisHead | null, kept: unknown = body()) =>
+      changeOrdersProblem(b, "048", new Map([[CO_1, h ? { head: h, body: kept } : null]]));
+    expect(problem(head())).toBeNull();
+    expect(problem(null)).toBe("change-order-missing");
+    expect(problem(head({ project: "051" }))).toBe("change-order-missing");
+    expect(problem(head({ kind: "budget" }))).toBe("change-order-missing");
+    expect(problem(head(), { format: 1 })).toBe("change-order-missing");
+    expect(problem(head({ state: "draft" }))).toBe("change-order-unsigned");
+    expect(problem(head({ version: 3 }))).toBe("change-order-unsigned");
+    // Amounts in two currencies are never added: one in EUR isn't a DKK budget's.
+    expect(problem(head(), body({ currency: "EUR" }))).toBe("change-order-currency");
+    expect(changeOrdersProblem(revision(), "048", new Map())).toBeNull();
+  });
+
+  it("moved onto a newer budget, a change order both took in is counted once, and each's are named", () => {
+    const base = original();
+    const newest = withChangeOrders(revision(), [extraBalcony]);
+    // Mine took in the same and another, from the older budget.
+    const mine = withChangeOrders(revision(), [extraBalcony, glassInstead]);
+    const orders = new Map([
+      [CO_1, extraBalcony.order],
+      [CO_2, glassInstead.order],
+    ]);
+    const moved = rebaseRevision(base, mine, newest, { id: CO_3, version: 1 }, orders);
+    expect(moved.revenue).toBe("5500000");
+    expect(moved.changeOrders).toEqual([
+      { id: CO_1, version: 2 },
+      { id: CO_2, version: 1 },
+    ]);
+    expect(budgetFigures(moved).cost.toFixed()).toBe("4300000");
   });
 });

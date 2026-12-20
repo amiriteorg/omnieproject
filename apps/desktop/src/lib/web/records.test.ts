@@ -107,6 +107,13 @@ describe("the portal's records, from the page", () => {
     expect(await unknown.records.create("budget", DRAFT)).toEqual({ ok: false, failure: { code: "unexpected" } });
   });
 
+  it("a budget naming a change order it may not take in says which rule it broke (module 4)", async () => {
+    for (const problem of ["change-order-missing", "change-order-unsigned", "change-order-currency"]) {
+      const refused = portal(() => json({ error: "bad_basis", problem }, 409));
+      expect(await refused.records.create("budget", DRAFT)).toEqual({ ok: false, failure: { code: "bad-basis", problem } });
+    }
+  });
+
   it("a change order's rules are said the same way: a number the project has, one decided against signed (module 4)", async () => {
     for (const problem of ["number-taken", "closed"]) {
       const refused = portal(() => json({ error: "bad_basis", problem }, 409));
