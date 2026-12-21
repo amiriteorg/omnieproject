@@ -83,22 +83,25 @@ const rows = (pg) => pg.locator("table.change-order-table tbody tr").allInnerTex
   check(
     "what needs attention first: unsigned, then not invoiced, then not known, then the rest; each with its project, words, cell, exact amount and status",
     list.length === 6 &&
-      list[0] ===
-        "036 Strandvejen 12 | Aftaleseddel Nr. 02 Flytning af nedløb (ikke underskrevet) | celle B6 | 9.800,00 kr. | Nej | Nej | Ingen dato i arket" &&
+      list[0] === "036 Strandvejen 12 | Aftaleseddel Nr. 02 Flytning af nedløb (ikke underskrevet) | celle B6 | 9.800,00 kr. | Nej | Nej" &&
       list[1].startsWith("038 Østerbrogade 88 | Tilvalg 1 Ekstra lysninger | celle B5 | 12.400,50 kr. | Ikke markeret | Nej") &&
       list[2].includes("Tillægsaftale nr. 2 Miljøsanering") &&
       list[2].includes("Delvis: 10.000,00 kr. af 38.500,00 kr.") &&
       list[3].includes("Ukendt: arket har intet i Indt. til dato for det") &&
       list[4].startsWith("036 Strandvejen 12 | Tillægsaftale nr. 1 Ekstra gelænder") &&
       list[5].includes("−64.000,00 kr.") &&
-      list[5].includes("| Ikke markeret | Ja |") &&
+      list[5].endsWith("| Ikke markeret | Ja") &&
       // Never "Ja" for signed: the sheet marks only what isn't signed (the review of #56).
       list.every((r) => !r.includes("kr. | Ja |")),
     list.join(" // "),
   );
+  // The audit of 2026-12-21 (sales 10): "Ingen dato i arket" on every row. The sheet has no date for a change order: no
+  // row says one, and the page's ⓘ says so once (checked below).
   check(
-    "no age is shown: the sheet has no date for a change order, and says so",
-    list.every((r) => r.endsWith("Ingen dato i arket")),
+    "no age is shown: no row and no column has a date",
+    // "Indt. til dato" is what is invoiced to date, not an age.
+    list.every((r) => !r.includes("Ingen dato")) && (await pg.locator("table.change-order-table th", { hasText: "Dato" }).count()) === 0,
+    list.join(" // "),
   );
   const table = await pg.evaluate(() => {
     const t = document.querySelector("table.change-order-table");
@@ -110,7 +113,7 @@ const rows = (pg) => pg.locator("table.change-order-table tbody tr").allInnerTex
   });
   check(
     "a real table: a caption, column heads and a row head for each change order",
-    table.caption?.length > 0 && table.cols.join("|") === "Projekt|Tillæg|Beløb|Underskrevet|Faktureret|Dato" && table.rowHeads === 6,
+    table.caption?.length > 0 && table.cols.join("|") === "Projekt|Tillæg|Beløb|Underskrevet|Faktureret" && table.rowHeads === 6,
     JSON.stringify(table),
   );
   const foot = flat(await pg.locator(".view-body > .finance-foot").innerText());
@@ -233,8 +236,8 @@ const rows = (pg) => pg.locator("table.change-order-table tbody tr").allInnerTex
   check(
     "in English too",
     subtitle === "6 change orders in 4 projects · 1 not signed · 2 not marked, not invoiced" &&
-      flat((await rows(pg))[1] ?? "").includes("| Not marked | No |") &&
-      first.includes("DKK 9,800.00 | No | No | No date in the sheet") &&
+      flat((await rows(pg))[1] ?? "").endsWith("| Not marked | No") &&
+      first.endsWith("DKK 9,800.00 | No | No") &&
       foot.includes("2 projects have no change orders in their Budgetark: 044 Nørre Allé 7, 045 Vesterbrogade 21."),
     `${subtitle} // ${first} // ${foot}`,
   );
@@ -315,7 +318,7 @@ const rows = (pg) => pg.locator("table.change-order-table tbody tr").allInnerTex
     foot,
   );
   const zero = flat((await rows(pg)).find((r) => r.includes("Tilvalg 1 Ekstra lysninger")) ?? "");
-  check("an amount of 0 is nothing to invoice, and not among what isn't invoiced", zero.includes("| Intet at fakturere |"), zero);
+  check("an amount of 0 is nothing to invoice, and not among what isn't invoiced", zero.endsWith("| Intet at fakturere"), zero);
   const tabs = flat(await pg.locator(".change-order-list .tabs").innerText());
   check("so Ikke faktureret counts one", tabs.includes("Ikke markeret, ikke faktureret | 1"), tabs);
   await pg.close();
@@ -362,11 +365,6 @@ const rows = (pg) => pg.locator("table.change-order-table tbody tr").allInnerTex
         // The change order's own words keep room to be read: never squeezed to a few letters a line.
         const words = document.querySelector("table.change-order-table th.change-head").getBoundingClientRect().width;
         if (words < 160) found.push(`the change order's column is ${Math.round(words)}px`);
-        // The date is either in its column or under the words, never gone.
-        const dated = [...document.querySelectorAll("table.change-order-table tbody tr")].every((tr) =>
-          [...tr.querySelectorAll(".change-date, .change-date-under")].some((el) => el.getBoundingClientRect().width > 0),
-        );
-        if (!dated) found.push("a row shows no date");
         for (const cell of document.querySelectorAll("table.change-order-table td, table.change-order-table th")) {
           const box = cell.getBoundingClientRect();
           const style = getComputedStyle(cell);
