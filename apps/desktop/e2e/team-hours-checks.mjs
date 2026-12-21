@@ -214,6 +214,14 @@ check(
   (await pg.locator(".team-flaws li").filter({ hasText: "Ahmed Rahimi: sat på i oktober 2026, ingen timeseddel." }).count()) === 1 &&
     (await pg.locator(".team-flaws").getByRole("button", { name: "Åbn måneden" }).count()) === 5,
 );
+// The audit of 2026-12-21 (people 5): November's "1 måned er godkendt." stayed, and no timesheet read "Godkendt 0 af 0".
+check(
+  "another month doesn't say November's approval, and with no timesheets says so, not 0 of 0",
+  (await pg.getByRole("status").filter({ hasText: "er godkendt." }).count()) === 0 &&
+    (await kpi(pg, "Godkendt")) === "–" &&
+    (await pg.locator(".kpi").filter({ hasText: "Godkendt" }).innerText()).includes("Ingen timesedler"),
+  `${await kpi(pg, "Godkendt")} | ${await pg.getByRole("status").allInnerTexts()}`,
+);
 
 // ── December again: a person's month corrected by the office ─────────────────────────────────────────────────────────
 await pg.getByRole("button", { name: "Næste måned" }).click();

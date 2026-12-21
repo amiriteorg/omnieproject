@@ -145,6 +145,11 @@ const rows = async (pg) => (await pg.locator(".kf-margins li button").allInnerTe
     (await pg.locator(".kf-money svg").count()) >= 1 &&
       (await pg.getByText("Budgetarkene for 7 projekter med daterede måneder, lagt sammen: hvad hver måned viser.").count()) === 1,
   );
+  // Its axis went "−400 t kr. · 0 · 500 t kr. · 1 mio.": uneven steps, two units (the audit of 2026-12-21, charts 10).
+  const axis = (await pg.locator('.kf-money svg:has(text[text-anchor="end"])').first().locator('text[text-anchor="end"]').allTextContents())
+    .map((label) => label.replace(/\s+/g, " ").trim())
+    .join(" · ");
+  check("Hvor er pengene's axis goes in even steps, in one unit", axis === "−0,5 mio. · 0 · 0,5 mio. · 1 mio.", axis);
 
   // Pressing a project opens its page, which goes back to Nøgletal.
   await fallen.click();

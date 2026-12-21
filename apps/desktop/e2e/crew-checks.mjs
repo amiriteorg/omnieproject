@@ -331,6 +331,40 @@ const focused = (pg) => pg.evaluate(() => `${document.activeElement?.tagName}:${
   await pg.close();
 }
 
+for (const [width, named] of [
+  [320, "Uge 51 til 53"],
+  [390, "Uge 51 til 1"],
+]) {
+  // On a phone only the weeks that fit are shown, and the weeks' line names just those (the audit of 2026-12-21,
+  // people 3): at least four once ran past the plan, two of them in sight under "Uge 51 til 1".
+  const pg = await page(
+    {
+      people: [{ id: "p1", name: "Ida Holm", role: "Tømrer" }],
+      assignments: [{ id: "a1", person: "p1", project: "036", projectName: "Strandvejen 12", from: "2026-12-14", weeks: 6 }],
+    },
+    { width, height: 700 },
+  );
+  const fit = () =>
+    pg
+      .locator(".tl-scroll")
+      .evaluate((s) => ({ hidden: s.scrollWidth - s.clientWidth, weeks: s.querySelectorAll(".crew-weeks > *").length }));
+  const at = await fit();
+  check(`at ${width}px every week shown is in sight, none behind a sideways scroll`, at.weeks > 0 && at.hidden <= 1, JSON.stringify(at));
+  const range = await text(pg.locator(".crew-range"));
+  check(`…and the weeks' line names the ${at.weeks} shown`, range === named, range);
+  if (width === 320) {
+    // Three weeks shown: Senere moves three on, so none is stepped over, and Tidligere back.
+    await pg.getByRole("button", { name: "Senere" }).click();
+    const on = await text(pg.locator(".crew-range"));
+    check("at 320px Senere moves on by the weeks shown, none skipped", on === "Uge 1 til 3", on);
+    await pg.getByRole("button", { name: "Tidligere" }).click();
+    const back = await text(pg.locator(".crew-range"));
+    check("…and Tidligere back", back === "Uge 51 til 53", back);
+    await pg.screenshot({ path: `${OUT}/crew-320.png` });
+  }
+  await pg.close();
+}
+
 {
   // The export: every plan by person and week, with its years, and the twelve weeks shown, a row per person.
   const pg = await page({

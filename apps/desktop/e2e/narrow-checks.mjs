@@ -55,6 +55,34 @@ const toPlace = async (pg, name) => {
   await pg.close();
 }
 
+// Projekter's search stood alone on the right, Eksportér under it (the audit of 2026-12-21, shell 11): one line, the search
+// growing into it.
+{
+  const pg = await page();
+  const search = pg.locator('input[type="search"]');
+  const exporting = pg.getByRole("button", { name: /^Eksportér/ }).first();
+  await exporting.waitFor({ timeout: 20_000 });
+  const boxes = await pg.evaluate(() => {
+    const s = document.querySelector('input[type="search"]')?.getBoundingClientRect();
+    const e = document.querySelector(".view-actions button")?.getBoundingClientRect();
+    const actions = document.querySelector(".view-actions")?.getBoundingClientRect();
+    return s && e && actions
+      ? {
+          search: Math.round(s.width),
+          sameLine: Math.abs(s.top - e.top) < 4,
+          filled: Math.round(actions.right - Math.max(s.right, e.right)),
+        }
+      : null;
+  });
+  const marks = [await shown(search), await shown(exporting)];
+  check(
+    "Projekter at 320px: the search and Eksportér share a line, the search at least 160px, both whole",
+    boxes?.sameLine === true && boxes.search >= 160 && boxes.filled <= 1 && marks.every((m) => m.shown === 100),
+    JSON.stringify({ boxes, marks }),
+  );
+  await pg.close();
+}
+
 // Timer: its period and Eksportér, on one line set right, took 330px; Forrige måned ran out past the window's left edge.
 {
   const pg = await page();

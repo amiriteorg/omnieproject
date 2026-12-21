@@ -30,8 +30,40 @@ describe("scaleFor", () => {
     expect(scaleFor([130, 80, 0])).toEqual({ top: 150, bottom: 0, ticks: [0, 75, 150] });
   });
 
-  it("goes below zero for a month with a credit note", () => {
-    expect(scaleFor([-100, 400])).toEqual({ top: 400, bottom: -100, ticks: [-100, 0, 200, 400] });
+  it("goes below zero for a month with a credit note, a whole step", () => {
+    expect(scaleFor([-100, 400])).toEqual({ top: 400, bottom: -200, ticks: [-200, 0, 200, 400] });
+  });
+
+  // The audit of 2026-12-21 (charts 10): "−400 t kr. · 0 · 500 t kr. · 1 mio." had uneven steps.
+  it("draws every line one step apart both ways", () => {
+    expect(scaleFor([-350_000, 950_000])).toEqual({
+      top: 1_000_000,
+      bottom: -500_000,
+      ticks: [-500_000, 0, 500_000, 1_000_000],
+    });
+    expect(scaleFor([-1_400_000, 200_000])).toEqual({
+      top: 750_000,
+      bottom: -1_500_000,
+      ticks: [-1_500_000, -750_000, 0, 750_000],
+    });
+    for (let low = 1; low < 50_000; low = Math.ceil(low * 1.3) + 1) {
+      for (const high of [3, 170, 999, 12_345, 60_000]) {
+        const scale = scaleFor([-low, high]);
+        if (!scale) throw new Error("no scale");
+        const gaps = scale.ticks.slice(1).map((tick, i) => tick - (scale.ticks[i] ?? 0));
+        expect(Math.max(...gaps) - Math.min(...gaps)).toBeLessThan(1e-9 * scale.top);
+        expect(scale.bottom).toBeLessThanOrEqual(-low);
+        expect(scale.top).toBeGreaterThanOrEqual(high);
+      }
+    }
+  });
+
+  it("gives what is below zero its own line where it is the story", () => {
+    expect(scaleFor([-25_000, 368_000], { below: true })).toEqual({
+      top: 400_000,
+      bottom: -200_000,
+      ticks: [-200_000, 0, 200_000, 400_000],
+    });
   });
 
   it("makes room for a small credit note without a line whose label would sit on zero's", () => {

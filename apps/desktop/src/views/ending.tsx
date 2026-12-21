@@ -584,12 +584,15 @@ export function WhereWeEnd({ t, lang, row }: { t: DesktopUi; lang: Lang; row: Pr
 
 /** The page's sections, each by the id of its heading; only those on the page are offered. */
 // In the page's own order (project.tsx), so the bar reads as the page does.
-// In the page's order. Where a name covers two sections (Omnie's payment plan and the workbook's; who is on the job and
-// the crew plan), it leads to the first of them that is there. Every money section is named, Fase after them, as it is
-// on the page (the audit of 2026-12-20, Sales 10).
+// In the page's order. Where a name covers two sections (Omnie's payment plan and the workbook's), it leads to the first
+// of them that is there. Every money section is named, Fase after them, as it is on the page (the audit of 2026-12-20,
+// Sales 10); and every section the page has, by the name its heading has (the audit of 2026-12-21, shell 9).
 const SECTIONS = [
+  [["ending-title"], "sectionEnding"],
   [["project-budget-title"], "sectionBudget"],
+  [["to-sign"], "sectionToSign"],
   [["finances-title"], "sectionEconomy"],
+  [["months-title"], "sectionMonths"],
   [["economic-costs"], "sectionEconomic"],
   [["project-payment-plan", "payments-title"], "sectionPayments"],
   [["project-stade"], "sectionStade"],
@@ -598,7 +601,8 @@ const SECTIONS = [
   [["offer-title"], "sectionOffer"],
   [["commitments-title"], "sectionCommitments"],
   [["phase-title"], "sectionPhase"],
-  [["fitters-title", "crew-on"], "sectionCrew"],
+  [["fitters-title"], "sectionFitters"],
+  [["crew-on"], "sectionCrew"],
   [["sources-title"], "sectionSources"],
 ] as const;
 

@@ -1,15 +1,5 @@
 import { type DesktopUi, fill, formatAmount, formatMoney, formatPercent, type Lang } from "@omnie/localization";
-import {
-  Fragment,
-  type KeyboardEvent,
-  type PointerEvent,
-  type ReactNode,
-  useEffect,
-  useId,
-  useLayoutEffect,
-  useRef,
-  useState,
-} from "react";
+import { Fragment, type KeyboardEvent, type PointerEvent, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { LINK } from "../components/page.tsx";
 import { AboutButton, AboutText, ChartKey, PANEL_FOOT, Panel, QuietButton, Readout, useAbout } from "../components/panel.tsx";
 import { ScrollX } from "../components/scroll-x.tsx";
@@ -591,6 +581,8 @@ function MonthChart({
     bottom: 0,
     ticks: [0],
   };
+  // The axis's lines in one unit, its largest line's.
+  const largest = Math.max(...scale.ticks.map(Math.abs));
   const shownIndex = active ?? (latest >= 0 ? latest : null);
   // Said in kroner and øre to a screen reader; drawn in the readout as the other charts draw theirs.
   const money = (value: SheetValue, drawn = false) => readoutAmount(t, lang, value, summed, undefined, drawn);
@@ -771,7 +763,7 @@ function MonthChart({
               style={{ bottom: `${position(scale, tick) * 100}%` }}
             >
               <span className="absolute top-[-8px] right-[calc(100%+10px)] whitespace-nowrap text-[11.5px] text-ink-3 tabular-nums">
-                {axisAmount(lang, tick)}
+                {axisAmount(lang, tick, largest)}
               </span>
             </div>
           ))}
@@ -1109,8 +1101,8 @@ export function MonthsPanel({
   const [view, setView] = useState<MonthsView>("month");
   // The months taken on the chart; none while every month is said (and as a table, or to date).
   const [span, setSpan] = useState<Span | null>(null);
-  const generatedId = useId();
-  const titleId = summed?.id ?? generatedId;
+  // A project's has one id, for its page's sections bar (ending.tsx); Nøgletal's months are given theirs.
+  const titleId = summed?.id ?? "months-title";
   const about = useAbout();
   const title = summed?.title ?? t.finances.monthsTitle;
   const Heading = summed ? "h2" : "h3";

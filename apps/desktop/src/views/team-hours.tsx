@@ -165,7 +165,9 @@ export function TeamHoursView({
 
   const [opened, setOpened] = useState<Opened | null>(null);
   const [approving, setApproving] = useState<readonly PersonMonth[] | null>(null);
-  const [said, setSaid] = useState<string | null>(null);
+  // What was said, for the period it was said in: another period doesn't say "1 måned er godkendt." (the audit of
+  // 2026-12-21, people 5).
+  const [saidIn, setSaidIn] = useState<{ readonly text: string; readonly key: string } | null>(null);
   // Days taken across the grid (place 7), for the period they were taken in; another period shows none.
   const [span, setSpanState] = useState<(DaySpan & { readonly anchor: string; readonly key: string }) | null>(null);
 
@@ -185,6 +187,8 @@ export function TeamHoursView({
   const periodKey = `${period.from}/${period.to}`;
   const taken = span && span.key === periodKey ? span : null;
   const setSpan = (next: (DaySpan & { readonly anchor: string }) | null) => setSpanState(next ? { ...next, key: periodKey } : null);
+  const said = saidIn && saidIn.key === periodKey ? saidIn.text : null;
+  const setSaid = (text: string) => setSaidIn(text ? { text, key: periodKey } : null);
   const putBack = () => {
     setSpanState(null);
     document.querySelector<HTMLElement>(".team-grid thead button[tabindex='0']")?.focus();
@@ -374,8 +378,9 @@ export function TeamHoursView({
                 {over ? (
                   <Key
                     label={w.approved}
-                    value={fill(w.approvedOf, { done: approved.length, count: sheets.length })}
-                    note={fill(due < today ? w.dueWas : w.dueIs, { date: dayMonth(lang, due) })}
+                    // No timesheets: nothing to approve, said, not "0 af 0" (the audit of 2026-12-21, people 5).
+                    value={sheets.length > 0 ? fill(w.approvedOf, { done: approved.length, count: sheets.length }) : null}
+                    note={sheets.length > 0 ? fill(due < today ? w.dueWas : w.dueIs, { date: dayMonth(lang, due) }) : w.noSheets}
                   />
                 ) : (
                   // A period not over can't be approved yet: it is open, not "0 of 5 approved".
