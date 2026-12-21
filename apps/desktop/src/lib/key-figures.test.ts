@@ -8,6 +8,7 @@ import {
   along,
   dgAxis,
   inAndOut,
+  inKroner,
   keyFiguresReport,
   lookAt,
   margins,
@@ -176,6 +177,45 @@ describe("lookAt", () => {
       const by = item?.kind === "over-budget" ? (item.by?.toFixed(2) ?? null) : "missing";
       expect(by).toBe(p.budgetLeft.state === "known" ? d(p.budgetLeft.amount).abs().toFixed(2) : null);
     }
+  });
+});
+
+describe("inKroner", () => {
+  // Found fixing 10b's currencies (2026-12-21): Ind og ud added a plan in EUR to the kroner and showed the sum as kr.
+  it("counts kroner only, and sets each record in another currency apart, which At se på then names", () => {
+    const row = (id: string, project: string, currency: "DKK" | "EUR", amount: string) => ({
+      id,
+      project,
+      currency,
+      milestones: [{ id: "m1", name: "R", phase: null, due: "2026-12-20", amount, changeOrder: null, invoice: null }],
+    });
+    const plans = [row("p-dkk", "017", "DKK", "4000"), row("p-eur", "018", "EUR", "800")];
+    const stades = [{ head: { id: "s-sek", project: "019" }, stade: { currency: "SEK" as const } }];
+    const firms = [{ firm: { head: { id: "f-nok", project: "020" }, body: { currency: "NOK" as const, name: "Testfirma" } } }];
+    const counted = inKroner({ plans, stades, firms });
+    expect(counted.plans.map((p) => p.id)).toEqual(["p-dkk"]);
+    expect([counted.stades, counted.firms]).toEqual([[], []]);
+    expect(counted.apart).toEqual([
+      { what: "payment-plan", id: "p-eur", project: "018", currency: "EUR" },
+      { what: "stade", id: "s-sek", project: "019", currency: "SEK" },
+      { what: "subcontract", id: "f-nok", project: "020", currency: "NOK", firm: "Testfirma" },
+    ]);
+    // Ind og ud from the kroner alone: the EUR plan's 800 isn't in it.
+    expect(inAndOut(counted.plans, [], "2026-12-15").months.map((m) => m.planned.toFixed())).toEqual(["4000"]);
+    const said = lookAt({
+      projects: [],
+      margins: margins([]),
+      plans: [],
+      stades: [],
+      firms: [],
+      apart: counted.apart,
+      today: "2026-12-15",
+    });
+    expect(said.map((p) => [p.number, p.items.map((i) => i.kind)])).toEqual([
+      ["018", ["other-currency"]],
+      ["019", ["other-currency"]],
+      ["020", ["other-currency"]],
+    ]);
   });
 });
 

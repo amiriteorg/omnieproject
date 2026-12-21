@@ -24,6 +24,7 @@ import {
   dgAxis,
   FELL_POINTS,
   inAndOut,
+  inKroner,
   keyFiguresReport,
   type LookAt,
   type LookAtProject,
@@ -183,7 +184,8 @@ export function KeyFiguresView({
     void reread();
   }, [reread]);
 
-  const ready = read.state === "ready" ? read : null;
+  // Kroner only: a record in another currency is set apart, never added, and At se på says so.
+  const ready = useMemo(() => (read.state === "ready" ? { ...read, ...inKroner(read) } : null), [read]);
   // Each stade's months, what was invoiced by each month's end from the project's Budgetark, as Stade says it.
   const stadeMonths = useMemo(
     () =>
@@ -211,6 +213,7 @@ export function KeyFiguresView({
               flaws: stadeFlaws(s.kept.stade, s.rows, s.project, today),
             })),
             firms: ready.firms,
+            apart: ready.apart,
             today,
           })
         : null,
@@ -584,6 +587,15 @@ function lookLines(t: DesktopUi, lang: Lang, look: readonly LookAtProject[], lat
           tone: "warn",
           way: { to: "stade" },
         };
+      case "other-currency": {
+        const { apart } = l;
+        const currency = apart.currency;
+        return apart.what === "payment-plan"
+          ? { text: fill(c.otherPlan, { currency }), tone: "warn", way: { to: "plan", plan: apart.id } }
+          : apart.what === "stade"
+            ? { text: fill(c.otherStade, { currency }), tone: "warn", way: { to: "stade" } }
+            : { text: fill(c.otherFirm, { firm: apart.firm, currency }), tone: "warn", way: { to: "subcontracts" } };
+      }
       case "subcontract":
         return {
           text:
