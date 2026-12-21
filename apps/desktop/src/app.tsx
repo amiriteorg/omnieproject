@@ -497,6 +497,16 @@ export function App() {
 
   return (
     <Above about={t.app.about}>
+      {/* The first stop: past the sidebar's places to the page's heading (the audit of 2026-12-21, shell 4). */}
+      <button
+        type="button"
+        className="skip-link sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-md focus:bg-surface focus:px-4 focus:py-2 focus:font-medium focus:text-[14px] focus:text-ink focus:shadow-lg"
+        onClick={() => {
+          document.querySelector<HTMLElement>("main h1")?.focus();
+        }}
+      >
+        {t.app.skipToContent}
+      </button>
       <div className="app grid min-h-screen grid-cols-[232px_minmax(0,1fr)] max-[1080px]:grid-cols-[200px_minmax(0,1fr)] max-[900px]:grid-cols-[minmax(0,1fr)] max-[900px]:grid-rows-[auto_1fr]">
         <Sidebar
           t={t}

@@ -147,6 +147,7 @@ export const desktopDa: DesktopUi = {
     tryAgain: "Prøv igen",
     // The demo build: an invented company, said on every place in a line, so no figure is taken for a real one.
     demoBanner: "Demo · opdigtet firma · intet gemmes",
+    skipToContent: "Gå til indhold",
     // The top bar's menu button on a narrow screen, which opens and closes the places (components/shell/topbar.tsx).
     openMenu: "Åbn menuen",
     closeMenu: "Luk menuen",

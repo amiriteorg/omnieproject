@@ -150,6 +150,7 @@ const EN = {
     tryAgain: "Try again",
     // The demo build: an invented company, said on every place in a line, so no figure is taken for a real one.
     demoBanner: "Demo · invented company · nothing is saved",
+    skipToContent: "Skip to content",
     // The top bar's menu button on a narrow screen, which opens and closes the places (components/shell/topbar.tsx).
     openMenu: "Open the menu",
     closeMenu: "Close the menu",
