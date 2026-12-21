@@ -1,15 +1,5 @@
 import { type DesktopUi, fill, formatAmount, formatMoney, formatPercent, type Lang } from "@omnie/localization";
-import {
-  Fragment,
-  type KeyboardEvent,
-  type PointerEvent,
-  type ReactNode,
-  useEffect,
-  useId,
-  useLayoutEffect,
-  useRef,
-  useState,
-} from "react";
+import { Fragment, type KeyboardEvent, type PointerEvent, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { LINK } from "../components/page.tsx";
 import { AboutButton, AboutText, ChartKey, PANEL_FOOT, Panel, QuietButton, Readout, useAbout } from "../components/panel.tsx";
 import { ScrollX } from "../components/scroll-x.tsx";
@@ -1109,8 +1099,8 @@ export function MonthsPanel({
   const [view, setView] = useState<MonthsView>("month");
   // The months taken on the chart; none while every month is said (and as a table, or to date).
   const [span, setSpan] = useState<Span | null>(null);
-  const generatedId = useId();
-  const titleId = summed?.id ?? generatedId;
+  // A project's has one id, for its page's sections bar (ending.tsx); Nøgletal's months are given theirs.
+  const titleId = summed?.id ?? "months-title";
   const about = useAbout();
   const title = summed?.title ?? t.finances.monthsTitle;
   const Heading = summed ? "h2" : "h3";

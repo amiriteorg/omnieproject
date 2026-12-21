@@ -23,6 +23,7 @@ export function PageHead({
   summary,
   info,
   actions,
+  actionsClassName,
   className,
 }: {
   title: ReactNode;
@@ -33,6 +34,8 @@ export function PageHead({
   /** What the page is and where its figures come from: shown by its ⓘ. */
   info?: ReactNode;
   actions?: ReactNode;
+  /** The actions' row, where a page lays it out its own way (Projekter's search grows into it on a phone). */
+  actionsClassName?: string;
   className?: string;
 }) {
   const about = useAbout();
@@ -68,7 +71,9 @@ export function PageHead({
           </AboutText>
         ) : null}
       </div>
-      {actions ? <div className="view-actions flex max-w-full flex-wrap items-center justify-end gap-2">{actions}</div> : null}
+      {actions ? (
+        <div className={cn("view-actions flex max-w-full flex-wrap items-center justify-end gap-2", actionsClassName)}>{actions}</div>
+      ) : null}
     </header>
   );
 }
