@@ -254,31 +254,22 @@ const panel = async (pg) => flat(await pg.locator(".commitments-panel").innerTex
   await toList(pg);
   check("so does the list", (await lossOnList(pg)).endsWith("Forventet tab 95.272,75 kr."), await lossOnList(pg));
 
-  // Remove it: asked first; Annullér keeps it.
+  // Remove it: at once, said, with Fortryd beside it (the audit of 2026-12-21, money 12: it asked first, with no way back).
   await toProject(pg);
   const remove = cp(pg).getByRole("button", { name: "Fjern Kran, Eksempel Kran A/S" });
   await remove.click();
-  const dialog = pg.getByRole("alertdialog");
-  await dialog.waitFor();
-  const asked = flat(await dialog.innerText());
-  check(
-    "removing it is asked first, saying what goes and for how much",
-    asked.includes("Fjern disponeringen?") && asked.includes("»Kran, Eksempel Kran A/S« på 750.000,00 kr. fjernes fra Disponeret"),
-    asked,
-  );
-  await dialog.getByRole("button", { name: "Annullér" }).click();
-  await dialog.waitFor({ state: "detached" });
-  check(
-    "Annullér keeps it, and sends nothing",
-    (await pg.locator(".commitment-row").count()) === 1 && (await pg.evaluate(() => window.__saves.length)) === 2,
-  );
-  await remove.click();
-  await pg.getByRole("alertdialog").getByRole("button", { name: "Fjern" }).click();
+  await pg
+    .locator(".commitment-row")
+    .waitFor({ state: "detached", timeout: 5_000 })
+    .catch(() => {});
+  // Before the fix a question came first: answered, so the rest runs and says what differs, rather than the run stopping.
+  const asked = (await pg.getByRole("alertdialog").count()) > 0;
+  if (asked) await pg.getByRole("alertdialog").getByRole("button", { name: "Fjern" }).click();
   await pg.locator(".commitment-row").waitFor({ state: "detached" });
   const gone = await panel(pg);
   check(
-    "Fjern removes it, and says so",
-    gone.includes("Der er ingen disponeringer på projektet.") && gone.includes("»Kran, Eksempel Kran A/S« er fjernet."),
+    "Fjern removes it at once, no question first, and says so with Fortryd",
+    !asked && gone.includes("Der er ingen disponeringer på projektet.") && gone.includes("»Kran, Eksempel Kran A/S« er fjernet. Fortryd"),
     gone,
   );
   // The audit of 2026-12-21 (money 4): the line and its Fjern gone, the keyboard was on the page itself.
@@ -294,6 +285,34 @@ const panel = async (pg) => flat(await pg.locator(".commitments-panel").innerTex
       () => window.__saves.length === 3 && window.__saves[2].commitments.length === 0 && !("plan:038" in window.__kept.projects),
     ),
   );
+  await cp(pg)
+    .getByRole("button", { name: "Fortryd", exact: true })
+    .click({ timeout: 5_000 })
+    .catch(() => {});
+  await pg
+    .locator(".commitment-row")
+    .waitFor({ timeout: 5_000 })
+    .catch(() => {});
+  const undone = await panel(pg);
+  check(
+    "Fortryd puts it back as it was, saved, and says so",
+    undone.includes("Kran, Eksempel Kran A/S") &&
+      undone.includes("Fortrudt: »Kran, Eksempel Kran A/S« er tilbage.") &&
+      !undone.includes("Fortrudt: »Kran, Eksempel Kran A/S« er tilbage. Fortryd") &&
+      (await pg.evaluate(
+        () =>
+          window.__saves.length === 4 &&
+          window.__saves[3].commitments.length === 1 &&
+          window.__saves[3].commitments[0].description === "Kran, Eksempel Kran A/S" &&
+          window.__saves[3].commitments[0].amount === window.__saves[1].commitments[0].amount,
+      )),
+    undone,
+  );
+  // Removed again, for what follows.
+  if ((await pg.locator(".commitment-row").count()) > 0) {
+    await remove.click();
+    await pg.locator(".commitment-row").waitFor({ state: "detached" });
+  }
   const back = await ending(pg);
   check(
     "Hvor ender vi? is as it was before",
@@ -374,14 +393,22 @@ const panel = async (pg) => flat(await pg.locator(".commitments-panel").innerTex
   check("a wrong amount in English is said in English", wrong === "That isn't an amount. Write it as 1,234.50.", wrong);
   await cp(pg).getByRole("button", { name: "Cancel", exact: true }).click();
   await cp(pg).getByRole("button", { name: "Remove Crane, Example Cranes Ltd" }).click();
-  const asked = flat(await pg.getByRole("alertdialog").innerText());
-  check(
-    "and its removal is asked in English",
-    asked.includes("Remove the commitment?") &&
-      asked.includes("“Crane, Example Cranes Ltd” for DKK 1,000,000.00 is removed from Committed"),
-    asked,
-  );
-  await pg.keyboard.press("Escape");
+  await pg
+    .locator(".commitment-row")
+    .waitFor({ state: "detached", timeout: 5_000 })
+    .catch(() => {});
+  const removedEn = await panel(pg);
+  check("and its removal is said in English, with Undo", removedEn.includes("“Crane, Example Cranes Ltd” is removed. Undo"), removedEn);
+  await cp(pg)
+    .getByRole("button", { name: "Undo", exact: true })
+    .click({ timeout: 5_000 })
+    .catch(() => {});
+  await pg
+    .locator(".commitment-row")
+    .waitFor({ timeout: 5_000 })
+    .catch(() => {});
+  const undoneEn = await panel(pg);
+  check("…and Undo puts it back", undoneEn.includes("Undone: “Crane, Example Cranes Ltd” is back."), undoneEn);
   await pg.close();
 }
 
