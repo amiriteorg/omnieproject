@@ -2713,6 +2713,7 @@ export const desktopDa: DesktopUi = {
     keys: "← → skifter dag · {save} gemmer",
     merged: "Kontoret havde ændret måneden imens. Dine ændringer er lagt oven på: se efter, og gem igen.",
     approvedMeanwhile: "Måneden blev godkendt imens, så dine ændringer er ikke gemt. Tal med kontoret.",
+    approvedDays: "Nogle af dagene blev godkendt imens. De står som godkendt; resten er lagt oven på: se efter, og gem igen.",
     offline: "Ikke gemt: ingen forbindelse. Dine timer er her stadig, så prøv igen om lidt.",
     demo: "Demo: du ser Omnie som montøren {name}, der kun ser sine egne projekter og timer.",
     toOffice: "Tilbage til kontoret",

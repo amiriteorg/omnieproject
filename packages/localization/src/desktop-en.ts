@@ -2718,6 +2718,7 @@ const EN = {
     keys: "← → changes day · {save} saves",
     merged: "The office changed the month meanwhile. Your changes are on top of theirs: look them over, and save again.",
     approvedMeanwhile: "The month was approved meanwhile, so your changes aren't saved. Talk to the office.",
+    approvedDays: "Some of the days were approved meanwhile. They stay as approved; the rest is on top: look it over, and save again.",
     offline: "Not saved: no connection. Your hours are still here, so try again in a moment.",
     demo: "Demo: you see Omnie as the fitter {name}, who sees only their own projects and hours.",
     toOffice: "Back to the office",
