@@ -436,6 +436,28 @@ await pg.close();
     JSON.stringify(shades),
   );
   check("…and the drag selects no text", (await pg.evaluate(() => getSelection()?.toString() ?? "")) === "");
+  // The audit of 2026-12-21 (charts 6): the shades and the bars were the selection's blue, as the days taken are.
+  const colours = await pg.evaluate(() => {
+    const cells = [...document.querySelectorAll(".team-table tbody td[data-day]")].map((td) => td.className);
+    const root = getComputedStyle(document.documentElement);
+    const probe = document.createElement("i");
+    probe.style.color = root.getPropertyValue("--fill").trim();
+    document.body.append(probe);
+    const fill = getComputedStyle(probe).color;
+    probe.remove();
+    const bars = [...document.querySelectorAll(".team-projects li [data-bar]")].map((b) => getComputedStyle(b).backgroundColor);
+    return {
+      shadedBySlate: cells.filter((c) => c.includes("var(--fill)")).length,
+      shadedByAccent: cells.filter((c) => c.includes("var(--accent)")).length,
+      bars: [...new Set(bars)],
+      fill,
+    };
+  });
+  check(
+    "the days' shades and the projects' bars are the data's slate, the blue left to the days taken",
+    colours.shadedBySlate > 0 && colours.shadedByAccent === 0 && colours.bars.length === 1 && colours.bars[0] === colours.fill,
+    JSON.stringify(colours),
+  );
 
   // ── Shift and the arrows, a plain arrow, Escape, Enter ──
   await day(pg, 14).focus();
