@@ -106,7 +106,8 @@ check(
 check(
   "a month not over can't be approved yet, and says so in sight",
   (await pg.getByRole("button", { name: /^Godkend/ }).count()) === 0 &&
-    (await pg.getByText("Kan godkendes fra 1. januar, senest 5. januar").isVisible()),
+    // The key figure's note (the sentence above says it too, in its own words).
+    (await pg.getByText("Kan godkendes fra 1. januar, senest 5. januar", { exact: true }).isVisible()),
 );
 check("the next month can't be chosen", await pg.getByRole("button", { name: "Næste måned" }).isDisabled());
 // The audit of 2026-12-20 (P22): a month not over said "Ikke godkendt" and "Godkendt 0 af 5" before it could be
@@ -348,6 +349,221 @@ await pg.close();
     bars.join(", "),
   );
   await pg.close();
+}
+
+// ── The answer first, and days taken (place 7 of docs/plans/thinking-out-loud.md) ──────────────────────────────────────
+{
+  /** Hours as the grid writes them ("7,5") read back, in quarters so every sum is exact. */
+  const q = (text) => (text.trim() === "" || text.trim() === "–" ? 0 : Math.round(Number(text.trim().replace(",", ".")) * 4));
+  const says = async (pg) => (await pg.locator(".hours-says-text").innerText()).replace(/[   ]/g, " ");
+  const day = (pg, d) => pg.locator(`.team-grid thead button[data-day="2026-12-${String(d).padStart(2, "0")}"]`);
+  const totals = (pg) => pg.locator(".team-table tbody tr td:nth-last-child(2)").allInnerTexts();
+  const focusedDay = (pg) => pg.evaluate(() => document.activeElement?.getAttribute("data-day") ?? "");
+  /** A person's day in the grid, to point at. */
+  const box = (pg, person, d) =>
+    pg
+      .locator(".team-table tbody tr")
+      .filter({ has: pg.getByRole("rowheader", { name: person }) })
+      .locator(`td[data-day="2026-12-${String(d).padStart(2, "0")}"]`);
+  const pg = await page();
+  await toHours(pg);
+  const opening = "December 2026: 353 t indtil nu, kan godkendes fra 1. januar, senest 5. januar";
+  check(
+    "Timer leads with its answer: the period's hours so far, and when it can be approved",
+    (await says(pg)) === opening,
+    await says(pg),
+  );
+  check(
+    "…the same hours as the key figure and the grid's total",
+    (await kpi(pg, "Timer i alt")) === "353 t" && (await pg.locator(".team-table tfoot td:nth-last-child(2)").innerText()) === "353",
+    `${await kpi(pg, "Timer i alt")} · ${await pg.locator(".team-table tfoot td:nth-last-child(2)").innerText()}`,
+  );
+  const look = await pg.locator(".hours-says-text").evaluate((el) => {
+    const s = getComputedStyle(el);
+    const h1 = getComputedStyle(document.querySelector("h1"));
+    return { size: s.fontSize, weight: s.fontWeight, color: s.color, ink: h1.color, live: el.getAttribute("aria-live") };
+  });
+  check(
+    "…at 20px, semibold, in the titles' solid ink, said to a screen reader as it changes",
+    look.size === "20px" && look.weight === "600" && look.color === look.ink && look.live === "polite",
+    JSON.stringify(look),
+  );
+
+  // ── Take hold: a drag across the days ──
+  const from = await box(pg, "Mads Kjær", 7).boundingBox();
+  const to = await box(pg, "Nora Bech", 11).boundingBox();
+  await pg.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+  await pg.mouse.down();
+  await pg.mouse.move(from.x + 60, from.y + 8, { steps: 3 });
+  await pg.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 5 });
+  await pg.mouse.up();
+  check(
+    "a drag across 7–11 December: the sentence adds the days up",
+    (await says(pg)) === "7.–11. december: 173,5 t fra 5 personer",
+    await says(pg),
+  );
+  const sums = await totals(pg);
+  const own = [];
+  for (const person of PEOPLE) {
+    let sum = 0;
+    for (const d of [7, 8, 9, 10, 11]) sum += q(await cell(pg, person, d));
+    own.push(sum);
+  }
+  check(
+    "…each person's total is the days' own hours added up, to the quarter, and so is the grid's",
+    sums.map(q).join("|") === own.join("|") &&
+      q(await pg.locator(".team-table tfoot td:nth-last-child(2)").innerText()) === own.reduce((a, b) => a + b, 0) &&
+      own.reduce((a, b) => a + b, 0) === 694,
+    `${sums.join(" ")} · ${own.join(" ")}`,
+  );
+  check(
+    "…the column says which days it adds up",
+    (await pg.locator(".team-table thead th:nth-last-child(2)").innerText()).replace(/\s+/g, " ") === "7.–11. dec.",
+    await pg.locator(".team-table thead th:nth-last-child(2)").innerText(),
+  );
+  const shades = await pg.evaluate(() => {
+    const at = (d) => document.querySelector(`.team-table tbody tr td[data-day="2026-12-${d}"]`);
+    const look = (el) => ({ bg: getComputedStyle(el).backgroundColor, color: getComputedStyle(el).color });
+    return {
+      inside: look(at("08")),
+      outside: look(at("02")),
+      ink3: getComputedStyle(document.querySelector(".team-table thead th")).color,
+    };
+  });
+  check(
+    "…the days taken keep their shade, the others go quiet with their hours still there",
+    shades.inside.bg !== "rgba(0, 0, 0, 0)" && shades.outside.bg === "rgba(0, 0, 0, 0)" && shades.outside.color === shades.ink3,
+    JSON.stringify(shades),
+  );
+  check("…and the drag selects no text", (await pg.evaluate(() => getSelection()?.toString() ?? "")) === "");
+
+  // ── Shift and the arrows, a plain arrow, Escape, Enter ──
+  await day(pg, 14).focus();
+  await pg.keyboard.press("Shift+ArrowLeft");
+  await pg.keyboard.press("Shift+ArrowLeft");
+  check(
+    "Shift and the arrows take days from the one with the keyboard, past a weekend nobody worked",
+    (await says(pg)) === "10.–14. december: 112 t fra 5 personer" && (await focusedDay(pg)) === "2026-12-10",
+    `${await says(pg)} · ${await focusedDay(pg)}`,
+  );
+  await pg.keyboard.press("ArrowRight");
+  check(
+    "a plain arrow puts every day back and moves on",
+    (await says(pg)) === opening && (await focusedDay(pg)) === "2026-12-11",
+    `${await says(pg)} · ${await focusedDay(pg)}`,
+  );
+  // From the 11th: Shift takes the 10th and 11th, and the keyboard is on the 10th.
+  await pg.keyboard.press("Shift+ArrowLeft");
+  await pg.keyboard.press("Escape");
+  check("Escape puts every day back", (await says(pg)) === opening, await says(pg));
+  await pg.keyboard.press("Enter");
+  const one = await says(pg);
+  await pg.keyboard.press("Enter");
+  check(
+    "Enter takes the day, and again puts it back",
+    one === "10. december: 37,5 t fra 5 personer" && (await says(pg)) === opening,
+    `${one} · ${await says(pg)}`,
+  );
+  await day(pg, 9).click();
+  const clicked = await says(pg);
+  await day(pg, 9).click();
+  check(
+    "a click takes a day, and on the one day taken puts it back",
+    clicked.startsWith("9. december: ") && (await says(pg)) === opening,
+    clicked,
+  );
+
+  // ── Læg tilbage ──
+  await day(pg, 2).focus();
+  await pg.keyboard.press("Shift+ArrowRight");
+  const putBack = pg.getByRole("button", { name: "Læg tilbage" });
+  await putBack.click();
+  check(
+    "Læg tilbage puts the days back, goes, and hands the keyboard to the days",
+    (await says(pg)) === opening && (await putBack.count()) === 0 && (await focusedDay(pg)) === "2026-12-03",
+    `${await says(pg)} · ${await focusedDay(pg)}`,
+  );
+
+  // ── Speed: a Shift press answered within 100 ms ──
+  await day(pg, 1).focus();
+  const times = [];
+  for (const key of ["ArrowRight", "ArrowRight", "ArrowRight", "ArrowLeft", "ArrowRight", "ArrowRight"]) {
+    times.push(
+      await pg.evaluate((k) => {
+        const el = document.querySelector(".hours-says-text");
+        const was = el.textContent;
+        const t0 = performance.now();
+        return new Promise((done) => {
+          const seen = new MutationObserver(() => {
+            if (el.textContent === was) return;
+            seen.disconnect();
+            done(Math.round(performance.now() - t0));
+          });
+          seen.observe(el, { childList: true, characterData: true, subtree: true });
+          setTimeout(() => {
+            seen.disconnect();
+            done(Number.POSITIVE_INFINITY);
+          }, 2000);
+          document.activeElement.dispatchEvent(new KeyboardEvent("keydown", { key: k, shiftKey: true, bubbles: true }));
+        });
+      }, key),
+    );
+  }
+  check("every Shift press is answered within 100 ms", Math.max(...times) < 100, `${times.join(", ")} ms`);
+
+  // ── axe, days taken, both themes ──
+  const light = await audit(pg);
+  check("axe: days taken, light", light.length === 0, light.join(" | "));
+  await pg.getByRole("button", { name: "Mørk" }).click();
+  const dark = await audit(pg);
+  check("axe: days taken, dark", dark.length === 0, dark.join(" | "));
+
+  // ── Another period: no days taken, and its own answer ──
+  await pg.getByRole("button", { name: "Forrige måned" }).click();
+  await pg.locator(".view-body header p").filter({ hasText: "november 2026" }).waitFor({ timeout: 10_000 });
+  const rows = await pg.locator(".team-table tbody tr").evaluateAll((trs) =>
+    trs.map((tr) => ({
+      total: tr.querySelector("td:nth-last-child(2)")?.textContent ?? "",
+      approved: tr.innerText.includes("Godkendt"),
+    })),
+  );
+  const approved = rows.filter((r) => r.approved).reduce((a, r) => a + q(r.total), 0);
+  const waiting = rows.filter((r) => !r.approved).reduce((a, r) => a + q(r.total), 0);
+  const words = (quarters) => `${String(quarters / 4).replace(".", ",")} t`;
+  check(
+    "a period over, its deadline gone: its hours approved and waiting, to the quarter, as its rows have them",
+    (await says(pg)) === `November 2026: ${words(approved)} godkendt og ${words(waiting)} venter, fristen var 5. december` &&
+      waiting > 0 &&
+      approved > 0,
+    await says(pg),
+  );
+  check("…and the days taken in December aren't carried over", (await pg.getByRole("button", { name: "Læg tilbage" }).count()) === 0);
+  await pg.close();
+}
+{
+  // A finger: across the days' names it takes them; across the days themselves the grid scrolls, so a tap there takes none.
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  const pg = await ctx.newPage();
+  pg.on("pageerror", (e) => errors.push(String(e)));
+  await pg.goto(url);
+  await pg.getByRole("heading", { name: /^(Projekter|Projects)$/ }).waitFor({ timeout: 30_000 });
+  await pg.locator(".topbar button").first().tap();
+  await toHours(pg);
+  const says = async () => (await pg.locator(".hours-says-text").innerText()).replace(/[   ]/g, " ");
+  const before = await says();
+  // A tap doesn't scroll: the grid brought into sight first.
+  await pg.locator(".team-grid thead").scrollIntoViewIfNeeded();
+  const body = await pg.locator('.team-table tbody tr td[data-day="2026-12-14"]').first().boundingBox();
+  await pg.touchscreen.tap(body.x + body.width / 2, body.y + body.height / 2);
+  const afterBody = await says();
+  const head = await pg.locator('.team-grid thead button[data-day="2026-12-14"]').boundingBox();
+  await pg.touchscreen.tap(head.x + head.width / 2, head.y + head.height / 2);
+  check(
+    "a finger: a tap on a day's hours takes nothing, on its name it takes the day",
+    afterBody === before && (await says()).startsWith("14. december: "),
+    `${afterBody} · ${await says()}`,
+  );
+  await ctx.close();
 }
 
 // ── English, in a narrow window ──────────────────────────────────────────────────────────────────────────────────────
