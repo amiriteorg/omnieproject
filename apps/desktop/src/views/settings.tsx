@@ -3,13 +3,13 @@ import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import type { Loaded } from "../app.tsx";
 import { PageHead } from "../components/page.tsx";
 import { Reading } from "../components/panel.tsx";
+import { Segment, Segmented } from "../components/segmented.tsx";
 import { Row } from "../components/setting-row.tsx";
 import { Hook } from "../components/shell/mark.tsx";
 import type { Theme } from "../components/shell/sidebar.tsx";
 import { Badge } from "../components/ui/badge.tsx";
 import { Button } from "../components/ui/button.tsx";
 import { Card, CardContent, CardDescription, CardHeader } from "../components/ui/card.tsx";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../components/ui/select.tsx";
 import { Switch } from "../components/ui/switch.tsx";
 import { UpdatePanel, type Updater } from "../components/update.tsx";
 import { errorText } from "../components.tsx";
@@ -218,7 +218,7 @@ export function SettingsView({
     };
   }, [offered, orgId]);
   const headings = useRef(new Map<Section, HTMLHeadingElement>());
-  const ids = { lang: useId(), theme: useId(), updates: useId() };
+  const ids = { updates: useId() };
   const data = loaded.data;
 
   useEffect(() => {
@@ -328,37 +328,31 @@ export function SettingsView({
         <div className="grid min-w-0 max-w-[860px] gap-5">
           <SettingsSection section="general" title={title.general} intro={t.settings.generalIntro} headingRef={keep("general")}>
             <div className="divide-y divide-border">
-              <Row label={t.app.language} htmlFor={ids.lang}>
-                <Select value={lang} onValueChange={(v) => setLang(v === "en" ? "en" : "da")}>
-                  <SelectTrigger id={ids.lang} className="w-44">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="da" lang="da">
-                      {t.settings.languages.da}
-                    </SelectItem>
-                    <SelectItem value="en" lang="en">
-                      {t.settings.languages.en}
-                    </SelectItem>
-                  </SelectContent>
-                </Select>
+              {/* The sidebar's controls, so the same choice looks and works the same in both places (the audit of
+                  2026-12-21, shell 10): one press, both choices in sight, here with their whole names. */}
+              <Row label={t.app.language}>
+                <Segmented label={t.app.language}>
+                  {(["da", "en"] as const).map((l) => (
+                    <Segment key={l} lang={l} pressed={lang === l} onClick={() => setLang(l)}>
+                      {t.settings.languages[l]}
+                    </Segment>
+                  ))}
+                </Segmented>
               </Row>
-              <Row label={t.app.appearance} htmlFor={ids.theme}>
-                <Select value={theme} onValueChange={(v) => setTheme(v === "light" ? "light" : "dark")}>
-                  <SelectTrigger id={ids.theme} className="w-44">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="dark">
-                      <Icon name="moon" />
-                      {t.app.dark}
-                    </SelectItem>
-                    <SelectItem value="light">
-                      <Icon name="sun" />
-                      {t.app.light}
-                    </SelectItem>
-                  </SelectContent>
-                </Select>
+              <Row label={t.app.appearance}>
+                <Segmented label={t.app.appearance}>
+                  {(
+                    [
+                      ["dark", "moon", t.app.dark],
+                      ["light", "sun", t.app.light],
+                    ] as const
+                  ).map(([th, icon, word]) => (
+                    <Segment key={th} pressed={theme === th} onClick={() => setTheme(th)}>
+                      <Icon name={icon} size={14} />
+                      {word}
+                    </Segment>
+                  ))}
+                </Segmented>
               </Row>
               {capabilities.update ? (
                 <Row label={t.update.auto} hint={t.update.autoHint} htmlFor={ids.updates}>

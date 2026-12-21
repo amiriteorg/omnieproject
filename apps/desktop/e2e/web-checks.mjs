@@ -1046,9 +1046,13 @@ async function child(url, fixtures) {
       window.__violations.length = 0;
     });
   };
-  await page.getByRole("button", { name: "Generelt" }).first().click();
+  // The select: the list's phase filter (Indstillinger's language and theme are segments since the audit of 2026-12-21,
+  // shell 10).
+  await toList(page);
+  const phaseFilter = page.getByRole("combobox", { name: "Fase" });
+  await phaseFilter.waitFor({ timeout: 15_000 });
   await modal("a select", async () => {
-    await page.getByRole("combobox").first().click();
+    await phaseFilter.click();
     await page.getByRole("listbox").waitFor({ timeout: 5000 });
   }, [LOCK, VIEWPORT]);
   await modal("a dropdown menu", async () => {

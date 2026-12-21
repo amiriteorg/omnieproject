@@ -154,7 +154,9 @@ for (const theme of ["light", "dark"]) {
     .locator(".places")
     .getByRole("button", { name: /^Indstillinger/ })
     .click();
-  await pg.getByRole("combobox", { name: "Sprog" }).click();
+  // A list: a new provider's "Start fra" (the language and the theme are segments since the audit of 2026-12-21).
+  await pg.getByRole("button", { name: "Tilføj en udbyder…" }).click();
+  await pg.locator("form.add-provider").getByRole("combobox", { name: "Start fra" }).click();
   surfaces["a list"] = await glassOf(pg.locator('[data-slot="select-content"]'));
   await pg.keyboard.press("Escape");
   await pg.getByRole("button", { name: "Fjern Anthropic · claude-opus-5-5" }).click();
