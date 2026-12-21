@@ -902,6 +902,8 @@ export function ProjectsView({
                             restLabel={t.bar.left}
                             expected="economic"
                             drawKey={`list ${p.key}`}
+                            // What is spent, in costs' colour as in every chart (the audit of 2026-12-21, charts 8).
+                            tone="cost"
                           />
                           {/* Edits made for another project of the number aren't used until kept: said, in amber with its
                               icon, so the figures beside them aren't taken to hold them. */}

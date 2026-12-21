@@ -223,6 +223,8 @@ function CostRow({
             part={fromSheet(amountOf(figures.toDate) ?? "0")}
             whole={fromSheet(budget)}
             drawRole={`cost ${kind} ${drawId ?? id ?? `${number ?? ""} ${name}`}`}
+            // What is spent, in costs' colour as in every chart (the audit of 2026-12-21, charts 8).
+            tone="cost"
           />
         )}
       </td>

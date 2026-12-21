@@ -400,19 +400,22 @@ export function Meter({
   part,
   whole,
   drawRole,
+  tone,
 }: {
   lang: Lang;
   part: Figure;
   whole: Figure;
   /** Which bar it is on a project's page (a cost line), for drawing it in only once a session. */
   drawRole?: string;
+  /** The series the used share measures, drawn in its colour (Track). */
+  tone?: Tone;
 }) {
   const drawn = shares(part, whole);
   const used = usedPercent(part, whole);
   return (
     // Where the work area is narrow the bar gives way and its percent stays.
     <div className="meter grid grid-cols-[1fr_3.6em] items-center gap-[10px] @max-[820px]/work:grid-cols-[3.6em] @max-[820px]/work:[&>.track]:hidden">
-      <Track drawn={drawn} drawRole={drawRole} />
+      <Track drawn={drawn} drawRole={drawRole} tone={tone} />
       <span className={cn("meter-value text-right text-[12.5px]", drawn && drawn.overrun > 0 ? "neg text-bad" : "text-ink-3")}>
         {used === null ? "" : formatPercent(lang, String(used), 0)}
       </span>

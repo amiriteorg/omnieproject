@@ -826,6 +826,24 @@ const rows = async (pg) => (await pg.locator(".kf-margins li button").allInnerTe
     firms.length > 0 && firms.every((c) => c === cost),
     `${firms.join(", ")}; costs ${cost}`,
   );
+  // The audit of 2026-12-21 (charts 8): what is spent was the glass's slate in the cost table and on Projekter.
+  const used = await pg
+    .locator(".meter .track > .fill")
+    .evaluateAll((es) => [...new Set(es.map((e) => getComputedStyle(e).backgroundColor))]);
+  check(
+    "the cost table's Forbrug bars are in the colour of costs",
+    used.length === 1 && used[0] === cost,
+    `${used.join(", ")}; costs ${cost}`,
+  );
+  await pg
+    .getByRole("navigation")
+    .getByRole("button", { name: /^Projekter/ })
+    .click();
+  await pg.getByRole("heading", { name: "Projekter", level: 1 }).waitFor();
+  const listed = await pg
+    .locator("main table tbody .track > .fill")
+    .evaluateAll((es) => [...new Set(es.map((e) => getComputedStyle(e).backgroundColor))]);
+  check("and so are Projekter's Budget brugt bars", listed.length === 1 && listed[0] === cost, `${listed.join(", ")}; costs ${cost}`);
   await pg.close();
 }
 
