@@ -11,6 +11,7 @@ import {
   useState,
 } from "react";
 import { QuietButton } from "./components/panel.tsx";
+import { Roll } from "./components/roll.tsx";
 import { Icon, type IconName } from "./icons.tsx";
 import type { ExportKind, Report } from "./lib/export.ts";
 import { api, capabilities, errorCode, type Figure, type Source, type Status } from "./lib/ipc.ts";
@@ -145,7 +146,18 @@ export function Amount({
 
 // An exact amount, its whole kroner large and its øre and currency quiet. A negative one carries a true minus
 // sign, not a hyphen.
-export function Money({ lang, amount, currency = "DKK" }: { lang: Lang; amount: string; currency?: string }) {
+/** `rolls`: a key figure, which rolls to its new value where it changes (components/roll.tsx). */
+export function Money({
+  lang,
+  amount,
+  currency = "DKK",
+  rolls = false,
+}: {
+  lang: Lang;
+  amount: string;
+  currency?: string;
+  rolls?: boolean;
+}) {
   return (
     <span className="money">
       {formatMoneyParts(lang, amount, currency).map(({ part, minor }, i) => (
@@ -154,7 +166,7 @@ export function Money({ lang, amount, currency = "DKK" }: { lang: Lang; amount: 
         // 4.5:1 in the light theme.
         // biome-ignore lint/suspicious/noArrayIndexKey: see above
         <span key={i} className={minor ? "minor font-medium text-[0.62em] text-ink-3 tracking-normal [.neg_&]:text-inherit" : undefined}>
-          {part === "-" ? "\u2212" : part}
+          {rolls ? <Roll text={part === "-" ? "\u2212" : part} /> : part === "-" ? "\u2212" : part}
         </span>
       ))}
     </span>

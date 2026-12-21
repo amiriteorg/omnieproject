@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { newMilestone } from "./payment-plan-record.ts";
-import { REACH, rateState, ratesOf } from "./plan-rates.ts";
+import { dueIn, REACH, ROOM, rateState, ratesOf, withDue } from "./plan-rates.ts";
 import { monthIndex } from "./timeline.ts";
 
 // Invented plans only.
@@ -96,5 +96,49 @@ describe("Betalingsplaner's Rater", () => {
   it("has nothing to draw where no instalment is dated", () => {
     expect(ratesOf([{ key: "a", currency: "DKK", milestones: [newMilestone({ amount: "1" })] }], TODAY, "DKK")).toBeNull();
     expect(ratesOf([], TODAY, "DKK")).toBeNull();
+  });
+});
+
+describe("carrying an instalment to another month", () => {
+  it.each([
+    ["2027-02-10", "2027-04", "2027-04-10"],
+    // The last day of a shorter month.
+    ["2027-01-31", "2027-02", "2027-02-28"],
+    ["2027-01-31", "2028-02", "2028-02-29"],
+    // In this month, never a day that has passed.
+    ["2027-01-05", "2026-12", TODAY],
+    ["2027-01-24", "2026-12", "2026-12-24"],
+  ])("%s carried to %s is %s", (due, month, expected) => {
+    expect(dueIn(due, at(month), TODAY)).toBe(expected);
+  });
+
+  const plans = [
+    {
+      key: "a",
+      currency: "DKK",
+      milestones: [
+        newMilestone({ id: "a1", due: "2026-12-28", amount: "100" }),
+        newMilestone({ id: "a2", due: "2027-02-10", amount: "200" }),
+      ],
+    },
+  ];
+
+  it("moves its amount from one month to the other, and leaves the plans as they were", () => {
+    const base = ratesOf(plans, TODAY, "DKK", { room: ROOM });
+    expect(base).not.toBeNull();
+    if (!base) return;
+    const tried = ratesOf(withDue(plans, "a", "a2", "2026-12-30"), TODAY, "DKK", { span: base });
+    const sum = (r: typeof base, m: string) => r.months.find((x) => x.month === at(m))?.coming.toFixed();
+    expect([sum(base, "2026-12"), sum(base, "2027-02")]).toEqual(["100", "200"]);
+    expect(tried && [sum(tried, "2026-12"), sum(tried, "2027-02")]).toEqual(["300", "0"]);
+    expect(plans[0]?.milestones[1]?.due).toBe("2027-02-10");
+    // The months stay still while it is tried, though the last instalment has moved.
+    expect([tried?.from, tried?.to]).toEqual([base.from, base.to]);
+  });
+
+  it("keeps room after the last instalment, never past the reach", () => {
+    expect(ratesOf(plans, TODAY, "DKK", { room: ROOM })?.to).toBe(at("2027-02") + ROOM);
+    const far = [{ key: "a", currency: "DKK", milestones: [newMilestone({ due: "2028-12-01", amount: "1" })] }];
+    expect(ratesOf(far, TODAY, "DKK", { room: ROOM })?.to).toBe(at("2026-12") + REACH);
   });
 });

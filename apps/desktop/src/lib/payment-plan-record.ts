@@ -692,7 +692,9 @@ export type PlanFlaw =
 
 /** Rows dated before a row of an earlier phase of the lifecycle, each said once, beside the earlier row dated last. Rows
  * without a date, or with a phase the lifecycle doesn't have, are left out: there is nothing to put them in order by. */
-export function datesAgainstPhases(plan: ProjectPaymentPlan): PlanFlaw[] {
+export function datesAgainstPhases(
+  plan: Pick<ProjectPaymentPlan, "milestones">,
+): Extract<PlanFlaw, { readonly kind: "date-before-phase" }>[] {
   const dated = plan.milestones.flatMap((m) => {
     const at = m.phase === null ? -1 : (PHASES as readonly string[]).indexOf(m.phase);
     return at >= 0 && m.due !== null ? [{ m, at, due: m.due }] : [];
