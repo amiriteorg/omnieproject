@@ -701,6 +701,29 @@ const after = monthName(new Date(now.getFullYear(), now.getMonth(), 1));
       (await panel.getByRole("slider").count()) === 1,
     said.replace(/\s+/g, " ").slice(0, 300),
   );
+  // The audit of 2026-12-21 (money 8): Hvor ender vi? gave its own answer by cost (about 111.401 done, not invoiced) above
+  // the stade's 89.800. It leads with what the stade says now, the estimate by cost under it.
+  await pg
+    .locator(".pace-stade")
+    .waitFor({ timeout: 5_000 })
+    .catch(() => {});
+  const stadeSays = /(Underfaktureret|Overfaktureret)\s+([\d.]+)/.exec(said);
+  const pace = (
+    await pg
+      .locator(".ending-pace")
+      .innerText()
+      .catch(() => "")
+  )
+    .split("\n")
+    .map((line) => line.replace(/\s+/g, " ").trim())
+    .filter(Boolean);
+  check(
+    "Hvor ender vi? leads with what the stade says, the estimate by cost under it",
+    stadeSays !== null &&
+      pace[0] === `Stade, ${lastMonth}: ${stadeSays[1].toLowerCase()} ${stadeSays[2]} kr.` &&
+      (pace[1] ?? "").startsWith("Efter omkostning:"),
+    pace.join(" | "),
+  );
   const projectAxe = await audit(pg);
   check("axe, the project's page with its stade", projectAxe.length === 0, projectAxe.join(", "));
   // What Stade finds on it, counted, leads there; so does its button.
