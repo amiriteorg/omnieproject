@@ -244,7 +244,8 @@ const focused = (pg) => pg.evaluate(() => `${document.activeElement?.tagName}:${
   check("her row gone, the focus is on the page's heading", (await focused(pg)) === "H1:Bemanding", await focused(pg));
   const goneSaid = await text(pg.locator(".crew-said"));
   check("…said, with Fortryd", goneSaid === "Ida Holm er fjernet Fortryd", goneSaid);
-  await pg.keyboard.press(`${process.platform === "darwin" ? "Meta" : "Control"}+z`);
+  // ⌘Z on every system: the page is told it is on a Mac (browser.mjs), Linux in CI included.
+  await pg.keyboard.press("Meta+z");
   await pg.locator(".crew-said", { hasText: "Fortrudt" }).waitFor();
   plan = await saved(pg);
   check(
