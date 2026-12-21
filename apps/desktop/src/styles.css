@@ -34,10 +34,10 @@
 
 /* Bemanding's geometry, worked out from what each render sets: --weeks (how many are shown) and, per person, --lanes
    (how many lines their overlapping plans take, each 28px). The names are 200px and a week at least 56px (168px and
-   52px where the work area is under 820px); the view reads both (--name-w, --week-min) and shows only the weeks that
-   fit, so none is hidden past the edge: eight at a 900px window with or without a vertical scrollbar, each week's money
-   still fitting. Who is free and the money per week sit on the same columns. Everything else about the plan is in its
-   markup. */
+   52px where the work area is under 820px, 120px and 48px on a phone, where a trade goes under its name); the view
+   reads both (--name-w, --week-min) and shows only the weeks that fit, so none is hidden past the edge: eight at a
+   900px window with or without a vertical scrollbar, three at 320px, each week's money still fitting. Who is free and
+   the money per week sit on the same columns. Everything else about the plan is in its markup. */
 .crew-body {
   --name-w: 200px;
   --week-min: 56px;
@@ -48,6 +48,12 @@
   .crew-body {
     --name-w: 168px;
     --week-min: 52px;
+  }
+}
+@container work (width < 480px) {
+  .crew-body {
+    --name-w: 120px;
+    --week-min: 48px;
   }
 }
 .crew-head,

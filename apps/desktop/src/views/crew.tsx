@@ -77,11 +77,12 @@ import { cn } from "../lib/utils.ts";
 // fit), what they are on as bars, and the weeks where someone is on two projects named under it. Kept on this computer
 // only (crew.rs): the plan never goes to e-conomic, Omnie Connect or an AI.
 
-/** Weeks shown at once where they fit, the fewest a narrow window shows, and how far Earlier and Later move. Only the
+/** Weeks shown at once where they fit, and how far Earlier and Later move (never past the weeks shown). Only the
  * weeks that fit are shown, and the weeks' line says which: a week scrolled out of sight with no sign of it would make
- * someone booked in it look free (the QA run of 2026-12-09, at 900px). */
+ * someone booked in it look free (the QA run of 2026-12-09, at 900px). A phone shows three or four; at least four
+ * once ran past the plan there, two in sight under "Uge 51 til 1" (the audit of 2026-12-21, people 3). */
 const MOST = 12;
-const FEWEST = 4;
+const FEWEST = 1;
 const STEP = 4;
 
 /** How many whole weeks fit beside the names: from the plan's width and the grid's own measures (styles.css). */
@@ -289,6 +290,7 @@ export function CrewView({ t, lang, loaded, open }: { t: DesktopUi; lang: Lang; 
     return () => watch.disconnect();
   }, [scroller]);
   const weeks = useMemo(() => weeksFrom(start, count), [start, count]);
+  const step = Math.min(STEP, count);
   const people = useMemo(() => byName(plan?.people ?? []), [plan]);
   const colours = useMemo(() => projectColours(plan ?? { people: [], assignments: [] }), [plan]);
   // One trade at a time, once the crew has two or more: the rows, who is free and the double bookings follow it. It
@@ -456,14 +458,14 @@ export function CrewView({ t, lang, loaded, open }: { t: DesktopUi; lang: Lang; 
                 first. On a phone the weeks and the trade go under the buttons rather than past the panel. The panel's
                 own buttons, a size under the page's. */}
             <div className="crew-nav flex flex-nowrap items-center gap-2 px-5 pt-[14px] pb-[10px] @max-[600px]/work:flex-wrap @max-[600px]/work:px-4 @max-[600px]/work:[&>.crew-trade]:ml-0">
-              <QuietButton className="flex-none" onClick={() => setStart(addWeeks(start, -STEP))}>
+              <QuietButton className="flex-none" onClick={() => setStart(addWeeks(start, -step))}>
                 <Icon name="back" size={15} />
                 {t.crew.earlier}
               </QuietButton>
               <QuietButton className="flex-none" disabled={start === thisWeek} onClick={() => setStart(thisWeek)}>
                 {t.crew.thisWeek}
               </QuietButton>
-              <QuietButton className="flex-none" onClick={() => setStart(addWeeks(start, STEP))}>
+              <QuietButton className="flex-none" onClick={() => setStart(addWeeks(start, step))}>
                 {t.crew.later}
                 <Icon name="forward" size={15} />
               </QuietButton>
