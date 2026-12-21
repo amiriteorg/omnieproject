@@ -3462,6 +3462,7 @@ const EN = {
       planned: "Planned to customers",
       approved: "Approved from subcontractors",
       waiting: "To decide from subcontractors",
+      held: "Held from subcontractors",
       inHalf: "In from customers",
       outHalf: "Out to subcontractors",
       overdue: "Overdue to invoice",
@@ -3470,12 +3471,14 @@ const EN = {
       overdueAt: "of which overdue {amount}",
       approvedAt: "Subcontractors approved {amount}",
       waitingAt: "to decide {amount}",
+      heldAt: "held {amount}",
       label:
         "In and out, {count} months. {month}: {summary}. Use the arrow keys for another month, and Shift with the arrow keys for more.",
       /** The sentence over the chart: the months taken, or every month shown, summed exactly (place 4). */
       says: "{period}: {in} in and {out} out",
       saysOverdue: "{period}: {in} in, {overdue} of it overdue, and {out} out",
       saysNone: "{period}: no instalments, and {out} out",
+      saysHeld: "; {held} held",
       months: "{count} months",
       putBack: "Put back",
       undated: "{count} instalments without a date aren't included: {amount}.",

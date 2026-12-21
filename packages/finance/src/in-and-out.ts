@@ -13,7 +13,7 @@ const zero = () => parseDecimal("0");
 export interface InvoicedFirm {
   readonly bills: readonly {
     readonly head: { readonly state: "draft" | "approved" };
-    readonly body: Pick<SubcontractInvoice, "date" | "amount" | "approved">;
+    readonly body: Pick<SubcontractInvoice, "date" | "amount" | "approved" | "hold">;
   }[];
 }
 
@@ -26,10 +26,12 @@ export interface InOutMonth {
   readonly planned: Dec;
   /** Of `planned`, what is dated before today: overdue to invoice. */
   readonly overdue: Dec;
-  /** Subcontractors' invoices dated that month: what was approved of those decided, and the amount of those still to
-   * decide or held. */
+  /** Subcontractors' invoices dated that month: what was approved of those decided, the amount of those still to
+   * decide, and of those held, apart: a held invoice isn't approved until its hold is lifted, so it is neither (the
+   * audit of 2026-12-21, charts 2: KF-118's 90.000 held was said as to decide). */
   readonly approved: Dec;
   readonly waiting: Dec;
+  readonly held: Dec;
 }
 
 export interface InOut {
@@ -86,11 +88,11 @@ export function inAndOut(
   ahead = 12,
   span?: Span,
 ): InOut {
-  const at = new Map<string, { invoiced: Dec; planned: Dec; overdue: Dec; approved: Dec; waiting: Dec }>();
+  const at = new Map<string, { invoiced: Dec; planned: Dec; overdue: Dec; approved: Dec; waiting: Dec; held: Dec }>();
   const month = (m: string) => {
     let got = at.get(m);
     if (!got) {
-      got = { invoiced: zero(), planned: zero(), overdue: zero(), approved: zero(), waiting: zero() };
+      got = { invoiced: zero(), planned: zero(), overdue: zero(), approved: zero(), waiting: zero(), held: zero() };
       at.set(m, got);
     }
     return got;
@@ -117,6 +119,7 @@ export function inAndOut(
     for (const bill of firm.bills) {
       const m = month(monthOf(bill.body.date));
       if (bill.head.state === "approved") m.approved = m.approved.plus(parseDecimal(bill.body.approved ?? bill.body.amount));
+      else if (bill.body.hold !== "") m.held = m.held.plus(parseDecimal(bill.body.amount));
       else m.waiting = m.waiting.plus(parseDecimal(bill.body.amount));
     }
   }
@@ -131,7 +134,10 @@ export function inAndOut(
   const months: InOutMonth[] = [];
   for (let m = from; m <= to; m = addMonths(m, 1)) {
     const got = at.get(m);
-    months.push({ month: m, ...(got ?? { invoiced: zero(), planned: zero(), overdue: zero(), approved: zero(), waiting: zero() }) });
+    months.push({
+      month: m,
+      ...(got ?? { invoiced: zero(), planned: zero(), overdue: zero(), approved: zero(), waiting: zero(), held: zero() }),
+    });
   }
   return {
     months,

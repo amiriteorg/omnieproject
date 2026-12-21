@@ -481,7 +481,8 @@ export async function inAndOutOf(view: ReadView, role: Role, today: string) {
           toInvoice: fromPlans(m.planned),
           overdueToInvoice: fromPlans(m.overdue),
           subcontractorsApproved: fromFirms(m.approved),
-          subcontractorsWaiting: fromFirms(m.waiting),
+          // The tool's figure as it was before held invoices were apart in Nøgletal: those still to decide and held.
+          subcontractorsWaiting: fromFirms(m.waiting.plus(m.held)),
         })),
         undated: fromPlans(io.undated),
         undatedCount: plansNot ? null : io.undatedCount,

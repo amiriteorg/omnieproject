@@ -4,13 +4,17 @@ import { describe, expect, it } from "vitest";
 import { inOutSays, spanBounds, sumInOut } from "./in-out-span.ts";
 
 const d = parseDecimal;
-const month = (m: string, f: Partial<Record<"invoiced" | "planned" | "overdue" | "approved" | "waiting", string>> = {}): InOutMonth => ({
+const month = (
+  m: string,
+  f: Partial<Record<"invoiced" | "planned" | "overdue" | "approved" | "waiting" | "held", string>> = {},
+): InOutMonth => ({
   month: m,
   invoiced: d(f.invoiced ?? "0"),
   planned: d(f.planned ?? "0"),
   overdue: d(f.overdue ?? "0"),
   approved: d(f.approved ?? "0"),
   waiting: d(f.waiting ?? "0"),
+  held: d(f.held ?? "0"),
 });
 const months = [
   month("2026-09", { invoiced: "120000.1", approved: "40000" }),
@@ -52,6 +56,20 @@ describe("a span of Ind og ud's months", () => {
     if (!quiet) throw new Error("no sum");
     expect(inOutSays(desktopEn, "en", quiet)).toBe(
       `${formatMonthSpan("en", "2026-11", "2026-12")}: ${krEn("450000")} in and ${krEn("9000")} out`,
+    );
+  });
+
+  // The audit of 2026-12-21 (charts 2): a held invoice was said as going out, to decide.
+  it("says what is held apart from what goes out", () => {
+    const sum = sumInOut([...months, month("2027-01", { waiting: "336000", held: "90000" })], 3, 4);
+    if (!sum) throw new Error("no sum");
+    expect([sum.out.toFixed(), sum.held.toFixed()]).toEqual(["336000", "90000"]);
+    const period = formatMonthSpan("da", "2026-12", "2027-01");
+    expect(inOutSays(desktopDa, "da", sum)).toBe(
+      `${period.charAt(0).toUpperCase()}${period.slice(1)}: ${krDa("450000")} ind og ${krDa("336000")} ud; ${krDa("90000")} holdt`,
+    );
+    expect(inOutSays(desktopEn, "en", sum)).toBe(
+      `${formatMonthSpan("en", "2026-12", "2027-01")}: ${krEn("450000")} in and ${krEn("336000")} out; ${krEn("90000")} held`,
     );
   });
 

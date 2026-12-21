@@ -376,10 +376,19 @@ const rows = async (pg) => (await pg.locator(".kf-margins li button").allInnerTe
       const st = getComputedStyle(el);
       return `${st.fontSize} ${st.fontWeight} ${el.getAttribute("aria-live")}`;
     });
+    // What is held is said apart from what goes out (the audit of 2026-12-21, charts 2: KF-118's 90.000 held was in
+    // "938.000,00 kr. ud", as to decide).
     check(
-      "Ind og ud leads with its answer: every month shown, what comes in, what of it is overdue, and what goes out",
-      whole.startsWith("December 2025–marts 2027: ") && / ind, heraf .+ forfalden, og .+ ud$/.test(whole) && look === "20px 600 polite",
+      "Ind og ud leads with its answer: every month shown, what comes in, what of it is overdue, what goes out, and what is held",
+      whole.startsWith("December 2025–marts 2027: ") &&
+        / ind, heraf .+ forfalden, og 848\.000,00\skr\. ud; 90\.000,00\skr\. holdt$/.test(whole) &&
+        look === "20px 600 polite",
       `${whole} · ${look}`,
+    );
+    check(
+      "…and its key names the held invoices' own mark",
+      (await chart.locator("figcaption").innerText()).includes("Holdt fra underentreprenører"),
+      flat(await chart.locator("figcaption").innerText()),
     );
     check(
       "…its overdue the very amount Forfalden fakturering says, to the øre",
@@ -481,6 +490,12 @@ const rows = async (pg) => (await pg.locator(".kf-margins li button").allInnerTe
       (await chart.getByText("Afrundet til hele kr.").count()) === 1 &&
       (await chart.getByRole("slider").count()) === 0,
     inOutRows.join(" | "),
+  );
+  check(
+    "…a held invoice in its own column, apart from those to decide",
+    (await chart.getByRole("columnheader", { name: "Holdt fra underentreprenører" }).count()) === 1 &&
+      inOutRows.filter((r) => r.endsWith(" 90.000")).length === 1,
+    inOutRows.filter((r) => r.endsWith(" 90.000")).join(" | "),
   );
   await chart
     .getByRole("button", { name: "Vis som diagram" })

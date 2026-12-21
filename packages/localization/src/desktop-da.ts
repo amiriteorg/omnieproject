@@ -3458,6 +3458,7 @@ export const desktopDa: DesktopUi = {
       planned: "Planlagt til kunder",
       approved: "Godkendt fra underentreprenører",
       waiting: "Til beslutning fra underentreprenører",
+      held: "Holdt fra underentreprenører",
       inHalf: "Ind fra kunder",
       outHalf: "Ud til underentreprenører",
       overdue: "Forfalden til fakturering",
@@ -3466,11 +3467,14 @@ export const desktopDa: DesktopUi = {
       overdueAt: "heraf forfalden {amount}",
       approvedAt: "Underentreprenører godkendt {amount}",
       waitingAt: "til beslutning {amount}",
+      heldAt: "holdt {amount}",
       label: "Ind og ud, {count} måneder. {month}: {summary}. Brug piletasterne for en anden måned, og Skift med piletasterne for flere.",
       /** The sentence over the chart: the months taken, or every month shown, summed exactly (place 4). */
       says: "{period}: {in} ind og {out} ud",
       saysOverdue: "{period}: {in} ind, heraf {overdue} forfalden, og {out} ud",
       saysNone: "{period}: ingen rater, og {out} ud",
+      /** After the sentence, where an invoice is held: not out, and not to decide until its hold is lifted. */
+      saysHeld: "; {held} holdt",
       months: "{count} måneder",
       putBack: "Læg tilbage",
       undated: "{count} rater uden dato er ikke med: {amount}.",
