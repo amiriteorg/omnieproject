@@ -184,8 +184,8 @@ export function PaymentPlanEditor({
   /** Opens another plan: the project's own, where this one would be a second. */
   openOther: (id: string) => void;
   close: () => void;
-  /** Something was saved: the list is read again. */
-  changed: () => void;
+  /** Something was saved: the list is read again. The record's id: a new one is, from then on, itself where the place next opens it. */
+  changed: (id: string) => void;
 }) {
   const p = t.paymentPlans;
   const e = p.editor;
@@ -399,7 +399,7 @@ export function PaymentPlanEditor({
     setSaveNote("");
     setVersions(null);
     setMessage({ text: done.value.record.version === 1 ? c.created : fill(c.saved, { version: done.value.record.version }) });
-    changed();
+    changed(done.value.record.id);
   };
   const saveRef = useRef(save);
   saveRef.current = save;

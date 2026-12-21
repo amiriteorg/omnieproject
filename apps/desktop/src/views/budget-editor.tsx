@@ -138,8 +138,8 @@ export function BudgetEditor({
   changeOrders?: readonly KeptChangeOrder[];
   close: () => void;
   open: (opened: OpenedBudget) => void;
-  /** Something was saved or approved: the list is read again. */
-  changed: () => void;
+  /** Something was saved or approved: the list is read again. The record's id: a new one is, from then on, itself where the place next opens it. */
+  changed: (id: string) => void;
 }) {
   const b = t.budgets;
   const e = b.editor;
@@ -302,7 +302,7 @@ export function BudgetEditor({
     setNote("");
     setVersions(null);
     setMessage({ text: done.value.record.version === 1 ? c.created : fill(c.saved, { version: done.value.record.version }) });
-    changed();
+    changed(done.value.record.id);
   };
   const saveRef = useRef(save);
   saveRef.current = save;
@@ -525,7 +525,7 @@ export function BudgetEditor({
                   setNames((all) => ({ ...all, ...n }));
                   setVersions(null);
                   setMessage(null);
-                  changed();
+                  changed(h.id);
                 }}
                 unsavedFirst={() => setMessage({ text: c.approveUnsaved })}
               />
