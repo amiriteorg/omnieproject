@@ -1,8 +1,8 @@
 // Projekter thinks out loud (DESIGN.md, place 3 of docs/plans/thinking-out-loud.md): the sentence above the status tabs
 // answers what the chosen tab's projects come to, summed exactly; a tab, a sort or Escape moves the same rows to their
-// places (a same-document View Transition), and nothing moves under reduced motion; a press is answered within 100 ms,
-// and on a production build none of its frames is long; axe-core's WCAG 2.2 A and AA rules in both themes. Invented data
-// only; nothing is sent anywhere.
+// places (FLIP on the Web Animations API), the press landing in the same frame, and nothing moves under reduced motion; a
+// press is answered within 100 ms, and on a production build none of its frames is long; axe-core's WCAG 2.2 A and AA
+// rules in both themes. Invented data only; nothing is sent anywhere.
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { launch } from "./browser.mjs";
@@ -38,36 +38,29 @@ async function page({ lang = "da", reduced = false, data = p, width = 1280 } = {
 const says = async (pg) => flat(await pg.locator(".projects-says").innerText());
 const tab = (pg, name) => pg.locator(".tabs .tab").filter({ hasText: new RegExp(`^${name}\\s*\\d+$`) });
 const rowNumbers = (pg) => pg.locator("tbody tr td.number").evaluateAll((cells) => cells.map((c) => c.textContent.trim()));
-// What the View Transition animates: the groups of the rows (each named project-row-<its place in the read>). A glide's
-// animations start a frame or two after the press (once the old places are kept and the new ones drawn): waited for.
-const rowGroups = (pg) =>
-  pg.evaluate(() =>
-    document
-      .getAnimations()
-      .map((a) => a.effect?.pseudoElement ?? "")
-      .filter((e) => e.startsWith("::view-transition-group(project-row-")),
+// What a glide animates (lib/glide.ts), started in the press itself: each row's own animations, "glide" by id. A row that
+// moved slides (a transform); a row that came in fades in (its opacity).
+const glides = (pg) =>
+  pg.locator("tbody tr").evaluateAll((trs) =>
+    trs.flatMap((tr) =>
+      tr
+        .getAnimations()
+        .filter((a) => a.id === "glide")
+        .map((a) => ({
+          row: tr.querySelector("td.number")?.textContent.trim(),
+          moves: a.effect.getKeyframes().some((k) => k.transform !== undefined && k.transform !== "none"),
+        })),
+    ),
   );
-// Whether a glide started within 3 s: false (and the check says so) rather than the suite stopping.
-const glideStarted = (pg) =>
-  pg
-    .waitForFunction(
-      () => document.getAnimations().some((a) => (a.effect?.pseudoElement ?? "").startsWith("::view-transition-group(project-row-")),
-      null,
-      { timeout: 3000 },
-    )
-    .then(
-      () => true,
-      () => false,
-    );
-const named = (pg) => pg.locator("tbody tr").evaluateAll((trs) => trs.filter((tr) => tr.style.viewTransitionName !== "").length);
-// A press names the rows at once and the glide lets go of the names when it is done (lib/glide.ts): the list has settled
-// when no row is named and nothing of a View Transition still runs.
+const rowsOf = (list, moves) =>
+  list
+    .filter((g) => g.moves === moves)
+    .map((g) => g.row)
+    .toSorted()
+    .join(",");
+// The list has settled when no glide runs.
 const settle = (pg) =>
-  pg.waitForFunction(
-    () =>
-      [...document.querySelectorAll("tbody tr")].every((tr) => tr.style.viewTransitionName === "") &&
-      document.getAnimations().every((a) => !(a.effect?.pseudoElement ?? "").startsWith("::view-transition")),
-  );
+  pg.waitForFunction(() => [...document.querySelectorAll("tbody tr")].every((tr) => tr.getAnimations().every((a) => a.id !== "glide")));
 const audit = async (pg) => {
   await pg.addScriptTag({ content: axe });
   return pg.evaluate(async () => {
@@ -135,48 +128,36 @@ const audit = async (pg) => {
   await pg.getByRole("searchbox", { name: "Søg projekt" }).fill("");
 
   // ── Same marks: the rows glide ──
-  await tab(pg, "Over budget").click();
-  // During the glide every row shown is named (the old ones, then the new); at rest none.
-  const whileGliding = await pg.locator("tbody tr").evaluateAll((trs) => ({
-    rows: trs.length,
-    named: trs.filter((tr) => tr.style.viewTransitionName.startsWith("project-row-")).length,
-  }));
-  const glided = await glideStarted(pg);
-  const groups = await rowGroups(pg);
-  // Over budget keeps Alle's first two rows (036 and 041, the 1st and 4th of the read): they glide; the others fade out.
+  // Alle reads 036, 041, 039, 045, 47, 044, 038 (by status); Mangler data keeps 045, 47 and 044, three rows further up.
+  await tab(pg, "Mangler data").click();
+  const landed = await rowNumbers(pg);
+  const up = await glides(pg);
   check(
-    "a tab moves the same rows: the rows that stay glide, each in its own group",
-    glided && groups.toSorted().join(" ") === "::view-transition-group(project-row-0) ::view-transition-group(project-row-3)",
-    glided ? groups.join(" ") : "no glide started",
+    "a tab moves the same rows: the three that stay slide up to their places, nothing drawn anew",
+    rowsOf(up, true) === "044,045,47" && rowsOf(up, false) === "",
+    JSON.stringify(up),
   );
+  check("…and the press lands at once: the tab's rows are the list before the glide ends", landed.join() === "045,47,044", landed.join());
   await settle(pg);
-  check(
-    "…named only while they glide (a list at rest names nothing)",
-    whileGliding.rows > 0 && whileGliding.named === whileGliding.rows && (await named(pg)) === 0,
-    `${whileGliding.named} of ${whileGliding.rows} named while gliding`,
-  );
   await tab(pg, "Alle projekter").click();
+  const down = await glides(pg);
+  check(
+    "…back to Alle, they slide back while the four that come in fade in",
+    rowsOf(down, true) === "044,045,47" && rowsOf(down, false) === "036,038,039,041",
+    JSON.stringify(down),
+  );
   await settle(pg);
+  const rest = await pg.locator("tbody tr").evaluateAll((trs) => trs.filter((tr) => tr.getAttribute("style")).length);
+  check("…and at rest nothing of a glide is left on a row", rest === 0, `${rest} rows styled`);
   const order = await rowNumbers(pg);
   await pg.locator("thead button.sort").filter({ hasText: "Nr." }).click();
-  const sortGlided = await glideStarted(pg);
-  const moving = await pg.evaluate(
-    () =>
-      document
-        .getAnimations()
-        .filter((a) => (a.effect?.pseudoElement ?? "").startsWith("::view-transition-group(project-row-"))
-        .map((a) => {
-          const k = a.effect.getKeyframes();
-          return k[0]?.transform !== k.at(-1)?.transform;
-        })
-        .filter(Boolean).length,
-  );
+  const moving = (await glides(pg)).filter((g) => g.moves).length;
   await settle(pg);
   const sorted = await rowNumbers(pg);
   check(
     "a sort moves the rows from their old places to their new ones",
-    sortGlided && moving > 0 && sorted.join() !== order.join() && sorted.length === order.length,
-    `${sortGlided ? moving : "no glide started, 0"} moved · ${order.join(" ")} → ${sorted.join(" ")}`,
+    moving > 0 && sorted.join() !== order.join() && sorted.length === order.length,
+    `${moving} moved · ${order.join(" ")} → ${sorted.join(" ")}`,
   );
 
   // ── Escape puts them back ──
@@ -270,14 +251,11 @@ const audit = async (pg) => {
 {
   const pg = await page({ reduced: true });
   await tab(pg, "Over budget").click();
-  const namedNow = await named(pg);
-  // Long enough for a glide to have started had one been asked for.
-  await pg.waitForTimeout(400);
-  const groups = await rowGroups(pg);
+  const moved = (await glides(pg)).length;
   check(
     "under reduced motion nothing glides, and the tab's answer is there at once",
-    groups.length === 0 && namedNow === 0 && (await says(pg)) === "2 projekter er i alt 170.450,50 kr. over budget",
-    `${groups.length} groups · ${namedNow} named`,
+    moved === 0 && (await says(pg)) === "2 projekter er i alt 170.450,50 kr. over budget" && (await rowNumbers(pg)).join() === "036,041",
+    `${moved} glides`,
   );
   await pg.context().close();
 }

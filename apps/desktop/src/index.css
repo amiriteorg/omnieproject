@@ -857,21 +857,6 @@ body[data-scroll-locked] {
     }
   }
 
-  /* Projekter's rows gliding to their places when a tab, a sort or the phase is pressed (lib/glide.ts, the Same Marks
-     Rule): 320ms, as the tabs' lens slides, on the draw-in's curve; a row that leaves or comes fades in 200ms. glide()
-     starts none under reduced motion, so nothing here moves then. */
-  .list-table > tbody > tr {
-    view-transition-class: project-row;
-  }
-  ::view-transition-group(*.project-row) {
-    animation-duration: 320ms;
-    animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
-  }
-  ::view-transition-old(*.project-row),
-  ::view-transition-new(*.project-row) {
-    animation-duration: 200ms;
-  }
-
   /* A menu, a list or a dialog that opens: in place at once, and with motion it springs open, from .96 to its size out
      of where it was opened from (Radix's transform origin; a dialog from its top), fading in, 240ms on the spring. A
      tip only fades. Nothing moves under reduced motion. */

@@ -56,8 +56,8 @@ const CloseMonthDialog = retryable(() => import("./close-month.tsx").then((m) =>
 // against budget, red past it.
 
 const FILTER_KEY = "omnie.filter";
-// The most projects whose rows glide to their places when a tab, a sort or the phase is pressed (lib/glide.ts): each is
-// captured as a picture of its own, so a longer list changes at once instead.
+// The most projects whose rows glide to their places when a tab, a sort or the phase is pressed (lib/glide.ts): each row's
+// place is read before and after, so a longer list changes at once instead.
 const GLIDE_MAX = 60;
 
 const SORT_KEY = "omnie.listSort";
@@ -565,7 +565,7 @@ export function ProjectsView({
     return sortRows(matching, sort);
   }, [phased, query, filter, sort]);
   // A press on a tab, a column's sort or the phase moves the rows to their places (lib/glide.ts, the Same Marks Rule), in
-  // a list short enough to glide smoothly; each row is named by its place in the read, which no press changes.
+  // a list short enough to glide smoothly; each row is known by its place in the read, which no press changes.
   const glides = projects.length <= GLIDE_MAX;
   const glideNames = useMemo(() => new Map(projects.map((p, i) => [p.key, `project-row-${i}`])), [projects]);
   // A column head that sorts the list by it: a button, and the column says which way it runs.
