@@ -38,8 +38,8 @@ earns its place only where it makes the figures quicker to read.
 | 2 | A project › Hvor ender vi? (built, #149) | where it ends, how far from sold, and the cost type that moved it most | press a cost type | its lines, from the same bar |
 | 3 | Projekter (built, #150) | how many need action, and the money over budget | the status filter | rows move to their places (FLIP on the Web Animations API) |
 | 4 | Økonomi and Nøgletal's months (built, #151) | the period's in and out: Ind og ud's in and out, Måned for måned's costs and invoicing | drag across months, or Shift and the arrows | the readout sums the span; the months outside dim |
-| 5 | Stade (built) | what is left to invoice and what is invoiced ahead; the key figures under it give done and invoiced | choose a project (a native select) | its bars glide out of the portfolio's, which stay faint behind on the same scale; its row marked |
-| 6 | Underentreprenører | invoices waiting, and their sum | press a firm | its invoices |
+| 5 | Stade (built, #152) | what is left to invoice and what is invoiced ahead; the key figures under it give done and invoiced | choose a project (a native select) | its bars glide out of the portfolio's, which stay faint behind on the same scale; its row marked |
+| 6 | Underentreprenører (built) | the invoices waiting for a decision, their sum and how many are overdue | choose a firm, or press it in the chart | its invoices to decide glide into place, the other firms' bars dim; pressed in the chart, the firm stays under the pointer |
 | 7 | Timer | the period: approved, waiting, the deadline | drag across days | the days' hours |
 | 8 | Bemanding | who is free in the weeks asked | drag across weeks | the crew re-sorted |
 
@@ -56,7 +56,7 @@ Each row is one pull request, in this order (the money first). A place's answer 
   measured in Projekter (`e2e/projects-says-checks.mjs`). The rows' glide is FLIP, not a View Transition, so the press
   lands in the same frame and the page stays live while the rows move.
 - Måned for måned measures a Shift press the same way (`e2e/months-says-checks.mjs`); Stade a project chosen
-  (`e2e/stade-checks.mjs`).
+  (`e2e/stade-checks.mjs`); Underentreprenører a firm chosen (`e2e/subcontracts-checks.mjs`).
 - Next: the same press check in every place. Until a place measures it, it is a goal there, not a claim.
 
 ## Not now
