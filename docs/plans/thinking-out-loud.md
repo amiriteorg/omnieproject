@@ -35,8 +35,8 @@ earns its place only where it makes the figures quicker to read.
 | # | Place | Answer first | Take hold | Same marks |
 |---|---|---|---|---|
 | 1 | Nøgletal › Ordrebogen (built, #143) | "Halvdelen af ordrebogen tjener 17,4 % eller mere" | drag across the DG pile | the slice lines up by project |
-| 2 | A project › Hvor ender vi? (built) | where it ends, how far from sold, and the cost type that moved it most | press a cost type | its lines, from the same bar |
-| 3 | Projekter | how many need action, and the money over budget | the status filter | rows move to their places (View Transitions, same-document) |
+| 2 | A project › Hvor ender vi? (built, #149) | where it ends, how far from sold, and the cost type that moved it most | press a cost type | its lines, from the same bar |
+| 3 | Projekter (built) | how many need action, and the money over budget | the status filter | rows move to their places (FLIP on the Web Animations API) |
 | 4 | Økonomi and Nøgletal's months | the period's in and out | drag across months | the readout sums the span |
 | 5 | Stade | done, invoiced, and what is left to invoice | press a project | its money, from the portfolio's |
 | 6 | Underentreprenører | invoices waiting, and their sum | press a firm | its invoices |
@@ -52,8 +52,10 @@ Each row is one pull request, in this order (the money first). A place's answer 
   screen's list loads on demand (`src/views/lazy.ts`), Nøgletal and its Ordrebogen with it. The Ordrebogen adds no
   dependency.
 - A frame of moving marks under 8 ms (`e2e/order-book-checks.mjs`); the next places add the same check.
-- Next: a press answered within 100 ms in every place (the web's INP threshold), measured in web-checks. Until it is
-  measured it is a goal, not a claim.
+- A press answered within 100 ms (the web's INP threshold), with no frame of it over 50 ms on a production build:
+  measured in Projekter (`e2e/projects-says-checks.mjs`). The rows' glide is FLIP, not a View Transition, so the press
+  lands in the same frame and the page stays live while the rows move.
+- Next: the same press check in every place. Until a place measures it, it is a goal there, not a claim.
 
 ## Not now
 

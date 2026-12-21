@@ -258,7 +258,9 @@ not a house style, and an instrument earns its place by answering faster than th
   are summed exactly, and every exact figure is one look away (the figures under it, the table a screen reader reads).
 - **The Speed Rule.** A frame of moving marks draws in under 8 ms (`e2e/order-book-checks.mjs` measures it); nothing
   draws while nothing moves; under reduced motion the marks are simply there. No dependency for what the platform
-  does: Canvas 2D on typed arrays, Pointer Events, ResizeObserver, native sliders.
+  does: Canvas 2D on typed arrays, Pointer Events, ResizeObserver, the Web Animations API (rows that glide to their
+  places, FLIP, the press landing in the same frame), native sliders. A press is answered within 100 ms
+  (`e2e/projects-says-checks.mjs` measures it).
 
 **Key Characteristics:**
 - Light glass by default, night glass as the alternative; every token defined once per theme in `index.css`.
