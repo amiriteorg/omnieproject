@@ -857,6 +857,15 @@ body[data-scroll-locked] {
     }
   }
 
+  /* Hvor er pengene's bars gliding from the portfolio's heights to one project's and back (place 5, the Same Marks Rule):
+     their shape, d, in 320ms on the draw-in's curve, as the tabs' lens slides. Where a browser can't animate d, and
+     under reduced motion, the new bars are simply there. */
+  @media (prefers-reduced-motion: no-preference) {
+    .money-bar {
+      transition: d 320ms cubic-bezier(0.16, 1, 0.3, 1);
+    }
+  }
+
   /* A menu, a list or a dialog that opens: in place at once, and with motion it springs open, from .96 to its size out
      of where it was opened from (Radix's transform origin; a dialog from its top), fading in, 240ms on the spring. A
      tip only fades. Nothing moves under reduced motion. */

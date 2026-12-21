@@ -3572,6 +3572,22 @@ export const desktopDa: DesktopUi = {
       makeLabel: "Opret stade for {project}",
     },
     wholeProject: "Hele projektet",
+    /** The sentence over the key figures (place 5): who is counted, what is left to invoice and what is invoiced ahead
+     * (the key figures under it say what was done and invoiced). */
+    says: {
+      who: "{count} projekter",
+      whoOne: "1 projekt",
+      whoOf: "{count} af {total} projekter",
+      under: "{who}: {under} er udført og mangler at blive faktureret",
+      over: "{who}: {over} er faktureret forud for arbejdet",
+      underOver: "{who}: {under} mangler at blive faktureret, og {over} er faktureret forud",
+      even: "{who}: faktureringen følger arbejdet",
+      unknown: "{who}: det fakturerede kendes ikke",
+    },
+    /** One project's stade taken from the portfolio's. */
+    show: "Vis",
+    allProjects: "Alle projekter",
+    putBack: "Læg tilbage",
     restPart: "Øvrigt",
     project: {
       title: "Stade",
@@ -3603,6 +3619,8 @@ export const desktopDa: DesktopUi = {
       countedOne: "1 projekt",
       countedOf: "{count} af {total} projekter",
       partialKey: "Ikke alle projekter nået endnu",
+      /** Behind one project's bars, the portfolio's, faint (place 5). */
+      ghostKey: "Alle projekter",
       noneCounted: "Intet projekt med stade og kendt fakturering",
       leftOut: "{count} uden kendt fakturering",
       moneyLabel: "Hvor er pengene, {count} måneder. {month}: {summary}. Brug piletasterne for en anden måned.",

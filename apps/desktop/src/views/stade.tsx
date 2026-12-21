@@ -39,6 +39,7 @@ import {
   tidyStade,
   whereTheMoneyIs,
 } from "../lib/stade-record.ts";
+import { stadeSays, stadeTotals } from "../lib/stade-says.ts";
 import { cn } from "../lib/utils.ts";
 import { Look, projectLabel, type Said } from "./budget-editor.tsx";
 import { amount, FailureBanner, failureText, Key, money } from "./calculation-editor.tsx";
@@ -127,6 +128,9 @@ export function StadeView({
   const s = t.stade;
   const [records, setRecords] = useState<Records | null | undefined>(undefined);
   const [list, setList] = useState<List>({ state: "loading" });
+  // One project's stade taken from the portfolio's (place 5), by its stade's id; every project's while none is.
+  const [chosen, setChosen] = useState<string | null>(null);
+  const showId = useId();
   const [opened, setOpenedNow] = useState<{ readonly at: Opened; readonly n: number } | null>(() =>
     lastOpened ? { at: lastOpened, n: 0 } : null,
   );
@@ -227,14 +231,27 @@ export function StadeView({
 
   const without = projects.filter((x) => x.plan && !(ready?.kept ?? []).some((k) => k.head.project === x.number));
   const latest = rows.map((r) => ({ ...r, last: r.months.at(-1) ?? null }));
-  const known = latest.filter((r) => r.last?.invoiced);
-  const sumKnown = (pick: (r: StadeRow) => Dec) =>
-    known.reduce<Dec | null>((a, r) => (r.last ? (a ? a.plus(pick(r.last)) : pick(r.last)) : a), null);
-  // Work done beside what was invoiced, over the same projects: those whose invoicing is known.
-  const earnedSum = sumKnown((r) => r.earned);
-  const invoicedSum = sumKnown((r) => r.invoiced?.amount ?? parseDecimal("0"));
-  const under = sumKnown((r) => (r.billing?.state === "under" ? r.billing.difference.abs() : parseDecimal("0")));
-  const over = sumKnown((r) => (r.billing?.state === "over" ? r.billing.difference : parseDecimal("0")));
+  const picked = chosen === null ? null : (latest.find((r) => r.kept.head.id === chosen) ?? null);
+  const counted = picked ? [picked] : latest;
+  // Work done beside what was invoiced, over the same projects: those whose invoicing is known (lib/stade-says.ts). The
+  // key figures and the sentence over them are these sums.
+  const totals = stadeTotals(counted.map((r) => r.last));
+  const pickedName = picked
+    ? picked.kept.head.project === null
+      ? s.wholeProject
+      : projectLabel(projects, picked.kept.head.project)
+    : undefined;
+  // Hvor er pengene: the portfolio's months, and a chosen project's on the same months, its bars grown out of the
+  // portfolio's (the Same Marks Rule).
+  const portfolioMoney = whereTheMoneyIs(rows.map((r) => ({ rows: r.months })));
+  const firstMonth = portfolioMoney[0]?.month;
+  const lastMonth = portfolioMoney.at(-1)?.month;
+  const pickedMoney =
+    picked && firstMonth && lastMonth ? whereTheMoneyIs([{ rows: picked.months }], 24, { from: firstMonth, to: lastMonth }) : null;
+  const putBack = () => {
+    setChosen(null);
+    document.getElementById(showId)?.focus();
+  };
   const due = rows.filter((r) => r.flaws.some((f) => f.kind === "month-missing"));
   const dueMonth = due.map((r) => r.flaws.find((f) => f.kind === "month-missing")).find(Boolean);
   const summary =
@@ -246,7 +263,8 @@ export function StadeView({
             : []),
         ].join(" · ")
       : null;
-  const knownNote = known.length === 1 ? s.projectsNoteOne : fill(s.projectsNote, { count: known.length });
+  const knownCount = totals?.counted ?? 0;
+  const knownNote = knownCount === 1 ? s.projectsNoteOne : fill(s.projectsNote, { count: knownCount });
   const label = (project: string | null) =>
     project === null ? (
       "–"
@@ -310,16 +328,55 @@ export function StadeView({
             </Panel>
           ) : (
             <>
+              {/* The answer first (DESIGN.md, place 5): what was done and invoiced, and so what is left to invoice; a project
+                  chosen, its own, from the portfolio's. */}
+              <div className="stade-says grid gap-2">
+                <p
+                  aria-live="polite"
+                  className="stade-says-text m-0 font-semibold text-[20px] text-ink leading-[1.3] tracking-[-0.018em] tabular-nums"
+                >
+                  {stadeSays(t, lang, totals, counted.length, pickedName)}
+                </p>
+                {latest.length > 1 ? (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <label htmlFor={showId} className="text-[12.5px] text-ink-3">
+                      {s.show}
+                    </label>
+                    <select
+                      id={showId}
+                      className={cn(SELECT, "stade-show h-8 w-auto min-w-[180px] max-w-full py-0 text-[13px]")}
+                      value={picked?.kept.head.id ?? ""}
+                      onChange={(e) => setChosen(e.target.value === "" ? null : e.target.value)}
+                      onKeyDown={(e) => {
+                        // Escape puts every project back (the Same Marks Rule).
+                        if (e.key === "Escape" && picked) {
+                          e.preventDefault();
+                          setChosen(null);
+                        }
+                      }}
+                    >
+                      <option value="">{s.allProjects}</option>
+                      {latest.map((r) => (
+                        <option key={r.kept.head.id} value={r.kept.head.id}>
+                          {r.kept.head.project === null ? s.wholeProject : projectLabel(projects, r.kept.head.project)}
+                        </option>
+                      ))}
+                    </select>
+                    {picked ? <QuietButton onClick={putBack}>{s.putBack}</QuietButton> : null}
+                  </div>
+                ) : null}
+              </div>
               <KpiStrip label={s.figures} className="mb-0">
-                <Key label={s.earned} value={earnedSum ? money(lang, earnedSum) : null} note={`${knownNote} · ${s.exclVat}`} />
-                <Key label={s.invoiced} value={invoicedSum ? money(lang, invoicedSum) : null} note={knownNote} />
-                <Key label={s.under} value={under ? money(lang, under) : null} note={s.underNote} />
-                <Key label={s.over} value={over ? money(lang, over) : null} note={s.overNote} />
+                <Key label={s.earned} value={totals ? money(lang, totals.earned) : null} note={`${knownNote} · ${s.exclVat}`} />
+                <Key label={s.invoiced} value={totals ? money(lang, totals.invoiced) : null} note={knownNote} />
+                <Key label={s.under} value={totals ? money(lang, totals.under) : null} note={s.underNote} />
+                <Key label={s.over} value={totals ? money(lang, totals.over) : null} note={s.overNote} />
               </KpiStrip>
               <MoneyPanel
                 t={t}
                 lang={lang}
-                months={whereTheMoneyIs(rows.map((r) => ({ rows: r.months })))}
+                months={pickedMoney ?? portfolioMoney}
+                ghost={pickedMoney ? portfolioMoney : undefined}
                 id="stade-money"
                 className="stade-money"
               />
@@ -351,9 +408,19 @@ export function StadeView({
                     {latest.map((r) => {
                       const at: Opened = { kind: "stored", id: r.kept.head.id };
                       const shownFlaws = r.flaws.length;
+                      // The project chosen above: its row marked, as its money is.
+                      const isPicked = picked === r;
                       return (
-                        <tr key={r.kept.head.id} onClick={() => open(at)} className="cursor-pointer hover:bg-hover">
-                          <th scope="row" className={cn(CELL, "pl-4 text-left font-normal")}>
+                        <tr
+                          key={r.kept.head.id}
+                          onClick={() => open(at)}
+                          aria-current={isPicked ? "true" : undefined}
+                          className={cn("cursor-pointer hover:bg-hover", isPicked && "picked bg-hover")}
+                        >
+                          <th
+                            scope="row"
+                            className={cn(CELL, "pl-4 text-left font-normal", isPicked && "shadow-[inset_3px_0_0_var(--accent)]")}
+                          >
                             <button
                               type="button"
                               className="row-link cursor-pointer border-0 bg-transparent p-0 text-left font-medium text-ink decoration-[var(--line-strong)] underline-offset-[3px] hover:underline"

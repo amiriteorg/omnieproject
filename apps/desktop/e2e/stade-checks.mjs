@@ -202,6 +202,217 @@ const after = monthName(new Date(now.getFullYear(), now.getMonth(), 1));
   await pg.close();
 }
 
+// ── The answer first, and one project taken from the portfolio's (place 5 of docs/plans/thinking-out-loud.md) ──────────
+{
+  const says = async (pg) => spaced(await pg.locator(".stade-says-text").innerText());
+  const kpis = async (pg) => spaced((await pg.locator("dl.kpis").innerText()).replace(/\s+/g, " "));
+  const show = (pg) => pg.locator("select.stade-show");
+  // The bars that glide (index.css .money-bar): the running transitions of their shape.
+  const gliding = (pg) =>
+    pg.evaluate(
+      () =>
+        document
+          .getAnimations()
+          .filter((a) => a instanceof CSSTransition && a.transitionProperty === "d" && a.effect?.target?.classList.contains("money-bar"))
+          .length,
+    );
+  const settled = (pg) => pg.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished.catch(() => {}))));
+  const ticks = (pg) => pg.locator(".stade-money-chart svg text").allTextContents();
+  const pg = await page();
+  await toStade(pg);
+  const all = "4 projekter: 385.940,00 kr. mangler at blive faktureret, og 81.332,00 kr. er faktureret forud";
+  check(
+    "Stade leads with its answer: what is still to invoice and what is invoiced ahead, summed exactly",
+    (await says(pg)) === all,
+    await says(pg),
+  );
+  const figures = await kpis(pg);
+  check(
+    "…the same sums the key figures give, to the øre",
+    figures.includes("Underfaktureret 385.940,00 kr.") && figures.includes("Overfaktureret 81.332,00 kr."),
+    figures,
+  );
+  const rows = await pg.locator(".stade-table tbody tr").evaluateAll((trs) => trs.map((tr) => tr.innerText.replace(/\s+/g, " ")));
+  const sum = (re) => rows.flatMap((r) => [...r.matchAll(re)].map((m) => kroner(m[1]))).reduce((a, b) => a + b, 0);
+  check(
+    "…and the rows' own differences, in whole kroner, add up to them",
+    Math.abs(sum(/Underfaktureret ([\d.]+)/g) - 385940) < 1 && Math.abs(sum(/Overfaktureret ([\d.]+)/g) - 81332) < 1,
+    `${sum(/Underfaktureret ([\d.]+)/g)} · ${sum(/Overfaktureret ([\d.]+)/g)}`,
+  );
+  const look = await pg.locator(".stade-says-text").evaluate((el) => {
+    const s = getComputedStyle(el);
+    const h1 = getComputedStyle(document.querySelector("h1"));
+    return { size: s.fontSize, weight: s.fontWeight, color: s.color, ink: h1.color, live: el.getAttribute("aria-live") };
+  });
+  check(
+    "…at 20px, semibold, in the titles' solid ink, said to a screen reader as it changes",
+    look.size === "20px" && look.weight === "600" && look.color === look.ink && look.live === "polite",
+    JSON.stringify(look),
+  );
+
+  // ── Take hold: a project ──
+  const before = await ticks(pg);
+  await show(pg).selectOption({ label: "036 Strandvejen 12" });
+  const glidingNow = await gliding(pg);
+  const one = "036 Strandvejen 12: 89.800,00 kr. er udført og mangler at blive faktureret";
+  check("choosing a project, the sentence says its own", (await says(pg)) === one, await says(pg));
+  const its = await kpis(pg);
+  check(
+    "…and the key figures are its: its work done and invoiced, one project counted",
+    its.includes("Udført 1.789.800,00 kr.") &&
+      its.includes("Faktureret 1.700.000,00 kr.") &&
+      its.includes("1 projekt, hvor det fakturerede kendes"),
+    its,
+  );
+  const marked = await pg.locator(".stade-table tbody tr[aria-current=true]").allInnerTexts();
+  check("…its row is marked, and only its", marked.length === 1 && marked[0].startsWith("036"), marked.join(" | "));
+  check("…its bars glide from the portfolio's (the same bars, their shape moving)", glidingNow > 0, `${glidingNow} gliding`);
+  await settled(pg);
+  const chart = await pg.evaluate(() => ({
+    ghost: document.querySelectorAll(".stade-money-chart .money-ghost path").length,
+    key: document.querySelector(".stade-money-chart figcaption")?.textContent ?? "",
+    // Each month's two bars, their drawn heights.
+    bars: Object.fromEntries(
+      [...document.querySelectorAll(".stade-money-chart g[data-month]")].map((g) => [
+        g.getAttribute("data-month"),
+        {
+          over: g.querySelector(".money-bar.over")?.getBBox().height ?? 0,
+          under: g.querySelector(".money-bar.under")?.getBBox().height ?? 0,
+        },
+      ]),
+    ),
+  }));
+  // Each month's figures as the chart says them, month by month with the keyboard.
+  const money = pg.locator(".stade-money-chart [role=slider]");
+  await money.focus();
+  await pg.keyboard.press("Home");
+  const months = Object.keys(chart.bars);
+  const wrong = [];
+  for (const month of months) {
+    const said = spaced((await money.getAttribute("aria-valuetext")) ?? "");
+    const under = /Underfaktureret ([\d.]+)/.exec(said)?.[1] ?? "?";
+    const over = /Overfaktureret ([\d.]+)/.exec(said)?.[1] ?? "?";
+    const drawn = chart.bars[month];
+    if ((under === "0") !== (drawn.under === 0) || (over === "0") !== (drawn.over === 0))
+      wrong.push(`${month}: ${under}/${over} drawn ${drawn.under}/${drawn.over}`);
+    await pg.keyboard.press("ArrowRight");
+  }
+  check(
+    "…in front of the portfolio's, faint and named in the key; a month the project has nothing in draws nothing, one it has something in draws it",
+    chart.ghost > 0 && chart.key.includes("Alle projekter") && months.length > 0 && wrong.length === 0,
+    wrong.join(" | ") || `${months.length} months`,
+  );
+  check("…on the portfolio's scale: the gridlines stay where they were", (await ticks(pg)).join("|") === before.join("|"));
+  const slider = pg.locator(".stade-money-chart [role=slider]");
+  check(
+    "…and the chart's readout is its money in its newest month",
+    spaced((await slider.getAttribute("aria-valuetext")) ?? "").includes("1 projekt"),
+    (await slider.getAttribute("aria-valuetext")) ?? "",
+  );
+
+  // ── Same marks: Escape, Læg tilbage ──
+  await show(pg).focus();
+  await pg.keyboard.press("Escape");
+  check(
+    "Escape on the choice puts every project back: the portfolio's answer, no row marked, no faint bars",
+    (await says(pg)) === all &&
+      (await pg.locator(".stade-table tbody tr[aria-current]").count()) === 0 &&
+      (await pg.locator(".stade-money-chart .money-ghost").count()) === 0 &&
+      (await show(pg).evaluate((el) => el === document.activeElement)),
+    await says(pg),
+  );
+  await show(pg).selectOption({ label: "038 Østerbrogade 88" });
+  check(
+    "a project invoiced ahead says so",
+    (await says(pg)) === "038 Østerbrogade 88: 81.332,00 kr. er faktureret forud for arbejdet",
+    await says(pg),
+  );
+  const putBack = pg.getByRole("button", { name: "Læg tilbage" });
+  await putBack.click();
+  check(
+    "Læg tilbage puts them back, goes, and hands the keyboard to the choice",
+    (await says(pg)) === all && (await putBack.count()) === 0 && (await show(pg).evaluate((el) => el === document.activeElement)),
+    await says(pg),
+  );
+
+  // ── Speed: a choice answered within 100 ms ──
+  const times = [];
+  for (const label of [
+    "036 Strandvejen 12",
+    "Alle projekter",
+    "038 Østerbrogade 88",
+    "041 Frederiksberg Allé 3, bagbygning",
+    "Alle projekter",
+  ]) {
+    times.push(
+      await pg.evaluate((name) => {
+        const el = document.querySelector(".stade-says-text");
+        const select = document.querySelector("select.stade-show");
+        const was = el.textContent;
+        const option = [...select.options].find((o) => o.textContent.trim() === name);
+        const t0 = performance.now();
+        return new Promise((done) => {
+          const seen = new MutationObserver(() => {
+            if (el.textContent === was) return;
+            seen.disconnect();
+            done(Math.round(performance.now() - t0));
+          });
+          seen.observe(el, { childList: true, characterData: true, subtree: true });
+          setTimeout(() => {
+            seen.disconnect();
+            done(Number.POSITIVE_INFINITY);
+          }, 2000);
+          select.value = option.value;
+          select.dispatchEvent(new Event("change", { bubbles: true }));
+        });
+      }, label),
+    );
+  }
+  check("every choice is answered within 100 ms", Math.max(...times) < 100, `${times.join(", ")} ms`);
+
+  // ── axe, a project chosen, both themes ──
+  await show(pg).selectOption({ label: "036 Strandvejen 12" });
+  await settled(pg);
+  const scoped = async () => {
+    await pg.addScriptTag({ content: axe });
+    return pg.evaluate(async () => {
+      const r = await window.axe.run(document.querySelector(".stade-records"), {
+        runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"] },
+      });
+      return r.violations.map(
+        (v) =>
+          `${v.id}: ${v.nodes
+            .map((n) => n.target.join(" "))
+            .slice(0, 3)
+            .join("; ")}`,
+      );
+    });
+  };
+  const light = await scoped();
+  check("axe: a project taken from the portfolio's, light", light.length === 0, light.join(" | "));
+  await pg.evaluate(() => {
+    document.documentElement.dataset.theme = "dark";
+  });
+  await pg.waitForFunction(() => document.getAnimations().every((a) => !(a instanceof CSSTransition)));
+  const dark = await scoped();
+  check("axe: a project taken from the portfolio's, dark", dark.length === 0, dark.join(" | "));
+  await pg.close();
+}
+{
+  // Under reduced motion the project's bars are simply there.
+  const pg = await browser.newPage({ viewport: { width: 1280, height: 900 }, reducedMotion: "reduce" });
+  pg.on("pageerror", (e) => errors.push(String(e)));
+  await pg.goto(url);
+  await pg.getByRole("heading", { name: /^(Projekter|Projects)$/ }).waitFor({ timeout: 30_000 });
+  await toStade(pg);
+  await pg.locator("select.stade-show").selectOption({ label: "036 Strandvejen 12" });
+  const moving = await pg.evaluate(
+    () => document.getAnimations().filter((a) => a instanceof CSSTransition && a.transitionProperty === "d").length,
+  );
+  check("under reduced motion a project's bars are there at once, nothing gliding", moving === 0, `${moving} gliding`);
+  await pg.close();
+}
+
 // ── A project's stade ─────────────────────────────────────────────────────────────────────────────────────────────────
 {
   const pg = await page();

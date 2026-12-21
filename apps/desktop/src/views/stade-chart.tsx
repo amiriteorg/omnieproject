@@ -1,6 +1,6 @@
 import type { Dec } from "@omnie/finance";
 import { type DesktopUi, fill, formatMonth, formatPercent, type Lang, shortDates } from "@omnie/localization";
-import { type KeyboardEvent, type PointerEvent, useLayoutEffect, useRef, useState } from "react";
+import { type CSSProperties, type KeyboardEvent, type PointerEvent, useLayoutEffect, useRef, useState } from "react";
 import { LINK } from "../components/page.tsx";
 import { ChartKey, Panel, PanelHead, Readout } from "../components/panel.tsx";
 import { position, type Scale, scaleFor } from "../lib/chart.ts";
@@ -194,6 +194,8 @@ export const num = (d: Dec) => Number(d.toFixed(2));
 
 /** A month only some projects have reached: its bars, and its key's swatch, faded (the audit of 2026-12-20, Money 8). */
 const FADED = "opacity-40 dark:opacity-45";
+/** The portfolio behind one project's bars: fainter than a faded month, so the two never read alike. */
+const GHOST = "opacity-[0.16] dark:opacity-[0.22]";
 
 /** The wash between the lines: stronger in dark mode, where 12 % could hardly be seen (the audit of 2026-12-20). */
 const WASH = "opacity-[0.12] dark:opacity-20";
@@ -405,10 +407,11 @@ export function ProgressChart({
 
 // ── Where the money is, across the projects ───────────────────────────────────────────────────────────────────────────
 
-/** A bar from the zero line, its far end rounded 4px and its end at the line square. */
-export function barPath(x: number, w: number, from: number, to: number): string {
+/** A bar from the zero line, its far end rounded 4px and its end at the line square. `flat`: a bar of no height is kept as
+ * one, drawn as nothing, so a bar can glide to it and back. */
+export function barPath(x: number, w: number, from: number, to: number, flat = false): string {
   const h = Math.abs(to - from);
-  if (h < 0.5) return "";
+  if (h < 0.5 && !flat) return "";
   const r = Math.min(4, h, w / 2);
   if (to < from) {
     // Upward: rounded at the top.
@@ -417,15 +420,23 @@ export function barPath(x: number, w: number, from: number, to: number): string 
   return `M${x},${from}V${to - r}Q${x},${to} ${x + r},${to}H${x + w - r}Q${x + w},${to} ${x + w},${to - r}V${from}Z`;
 }
 
+/** A bar's shape as a style too, so where the browser animates `d` the same bar glides to a new height (the Same Marks
+ * Rule, index.css .money-bar); the attribute draws it where it doesn't. */
+const glidingD = (path: string): CSSProperties => ({ d: `path("${path}")` }) as CSSProperties;
+
 export function MoneyChart({
   t,
   lang,
   months,
+  ghost,
   labelledBy,
 }: {
   t: DesktopUi;
   lang: Lang;
   months: readonly MoneyMonth[];
+  /** The portfolio's months, where `months` are one project's on the same months: drawn faint behind them, on their
+   * scale, so the project's money is seen as part of the portfolio's (place 5). */
+  ghost?: readonly MoneyMonth[] | undefined;
   /** The id of the title the chart is named by: its legend is its caption, not its name (the audit of 2026-12-20). */
   labelledBy: string;
 }) {
@@ -440,7 +451,12 @@ export function MoneyChart({
   const { active, setActive, shown, keys, pointer } = useMonth(months.length, newest >= 0 ? newest : months.length - 1);
   if (months.length === 0) return null;
   const plot = HEIGHT - TOP - BOTTOM;
-  const scale = scaleFor(months.flatMap((m) => [num(m.over), -num(m.under)])) ?? { top: 1, bottom: -1, ticks: [0] };
+  // On the portfolio's scale where one project's months are shown against it: the gridlines stay where they were.
+  const scale = scaleFor([...months, ...(ghost ?? [])].flatMap((m) => [num(m.over), -num(m.under)])) ?? {
+    top: 1,
+    bottom: -1,
+    ticks: [0],
+  };
   // Below zero gets its own labelled line, as above it: the under-invoicing is the story.
   const ticks = [...new Set([...scale.ticks, ...(scale.bottom < 0 ? [scale.bottom] : [])])];
   const full: Scale = roomForHalves({ ...scale, ticks }, plot);
@@ -484,6 +500,7 @@ export function MoneyChart({
           ["size-[10px] bg-series-invoiced forced-colors:bg-[Highlight]", s.overKey],
           // A month only some projects have reached is drawn faded, and the key says so where there is one.
           ...(anyPartial ? ([[`size-[10px] bg-series-earned ${FADED} forced-colors:bg-[GrayText]`, s.partialKey]] as const) : []),
+          ...(ghost ? ([[`size-[10px] bg-series-earned ${GHOST}`, s.ghostKey]] as const) : []),
         ]}
       />
       <Readout
@@ -519,29 +536,51 @@ export function MoneyChart({
           {active !== null ? (
             <rect x={LEFT + band * shown + 1} y={TOP} width={band - 2} height={plot} rx={6} className="fill-[var(--hover)]" />
           ) : null}
-          {months.map((mm, i) => (
-            <g key={mm.month}>
-              {/* An empty month draws nothing, not a 1px stub at the line. */}
-              {num(mm.over) > 0 ? (
-                <path
-                  d={barPath(x(i), barW, zero - 1, y(num(mm.over)))}
-                  className={cn(
-                    "fill-series-invoiced forced-colors:fill-[Highlight]",
-                    partial(mm) && `partial ${FADED} forced-colors:fill-[GrayText]`,
-                  )}
-                />
-              ) : null}
-              {num(mm.under) > 0 ? (
-                <path
-                  d={barPath(x(i), barW, zero + 1, y(-num(mm.under)))}
-                  className={cn(
-                    "fill-series-earned forced-colors:fill-[CanvasText]",
-                    partial(mm) && `partial ${FADED} forced-colors:fill-[GrayText]`,
-                  )}
-                />
-              ) : null}
+          {/* The portfolio's bars, faint, behind one project's (place 5); not drawn with forced colours, where faint is lost. */}
+          {ghost ? (
+            <g className={cn("money-ghost forced-colors:hidden", GHOST)}>
+              {ghost.map((mm, i) => (
+                <g key={mm.month}>
+                  {num(mm.over) > 0 ? <path d={barPath(x(i), barW, zero - 1, y(num(mm.over)))} className="fill-series-invoiced" /> : null}
+                  {num(mm.under) > 0 ? <path d={barPath(x(i), barW, zero + 1, y(-num(mm.under)))} className="fill-series-earned" /> : null}
+                </g>
+              ))}
             </g>
-          ))}
+          ) : null}
+          {months.map((mm, i) => {
+            // A bar is kept where the portfolio has one, at no height where this project has none, so it glides between
+            // the two; an empty month draws nothing, not a 1px stub at the line.
+            const room = ghost?.[i] ?? mm;
+            // Nothing this month: a bar of no height at its own start, so no 1px stub is left at the line.
+            const over = barPath(x(i), barW, zero - 1, num(mm.over) > 0 ? y(num(mm.over)) : zero - 1, true);
+            const under = barPath(x(i), barW, zero + 1, num(mm.under) > 0 ? y(-num(mm.under)) : zero + 1, true);
+            return (
+              <g key={mm.month} data-month={mm.month}>
+                {num(room.over) > 0 ? (
+                  <path
+                    key="over"
+                    d={over}
+                    style={glidingD(over)}
+                    className={cn(
+                      "money-bar over fill-series-invoiced forced-colors:fill-[Highlight]",
+                      partial(mm) && `partial ${FADED} forced-colors:fill-[GrayText]`,
+                    )}
+                  />
+                ) : null}
+                {num(room.under) > 0 ? (
+                  <path
+                    key="under"
+                    d={under}
+                    style={glidingD(under)}
+                    className={cn(
+                      "money-bar under fill-series-earned forced-colors:fill-[CanvasText]",
+                      partial(mm) && `partial ${FADED} forced-colors:fill-[GrayText]`,
+                    )}
+                  />
+                ) : null}
+              </g>
+            );
+          })}
           <Halves zero={zero} plot={plot} above={s.overHalf} below={s.underHalf} />
           {months.map((mm, i) =>
             show(i) ? (
@@ -626,12 +665,15 @@ export function MoneyPanel({
   t,
   lang,
   months,
+  ghost,
   id,
   className,
 }: {
   t: DesktopUi;
   lang: Lang;
   months: readonly MoneyMonth[];
+  /** The portfolio's months behind one project's (MoneyChart). */
+  ghost?: readonly MoneyMonth[] | undefined;
   id: string;
   className: string;
 }) {
@@ -646,7 +688,11 @@ export function MoneyPanel({
         actions={months.length > 0 ? <ChartOrTable t={t} asTable={asTable} toggle={() => setAsTable((v) => !v)} /> : null}
       />
       <div className="mt-3">
-        {asTable ? <MoneyTable t={t} lang={lang} months={months} /> : <MoneyChart t={t} lang={lang} months={months} labelledBy={id} />}
+        {asTable ? (
+          <MoneyTable t={t} lang={lang} months={months} />
+        ) : (
+          <MoneyChart t={t} lang={lang} months={months} ghost={ghost} labelledBy={id} />
+        )}
       </div>
     </Panel>
   );
