@@ -16,6 +16,25 @@ await pg.addInitScript(
 );
 await pg.goto(process.argv[2]);
 await pg.getByRole("heading", { name: "Projekter" }).waitFor();
+// The audit of 2026-12-21 (shell 4): no skip link, 21 sidebar stops before the page. It is the stop before the sidebar's
+// first, shown when it has the focus, and takes the keyboard to the page's heading.
+{
+  await pg.locator("#places-drawer").getByRole("button").first().focus();
+  await pg.keyboard.press(SHIFT_TAB);
+  const skip = await pg.evaluate(() => {
+    const el = document.activeElement;
+    const r = el?.getBoundingClientRect();
+    return { text: el?.textContent?.trim(), width: Math.round(r?.width ?? 0), outline: el ? getComputedStyle(el).outlineStyle : "" };
+  });
+  check(
+    "a skip link, Gå til indhold, is the stop before the sidebar, in sight with its ring",
+    skip.text === "Gå til indhold" && skip.width > 60 && skip.outline === "solid",
+    JSON.stringify(skip),
+  );
+  await pg.keyboard.press("Enter");
+  const at = await pg.evaluate(() => `${document.activeElement?.tagName}:${document.activeElement?.textContent?.trim()}`);
+  check("Enter on it puts the keyboard on the page's heading", at === "H1:Projekter", at);
+}
 // The first tab, focused from the keyboard: its ring is drawn inside it, so the strip's scrolling doesn't cut it.
 await pg.getByRole("button", { name: /^Alle projekter/ }).focus();
 await pg.keyboard.press(SHIFT_TAB);

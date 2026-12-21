@@ -233,6 +233,7 @@ export function OrderBook({
 
   // ── The canvas ────────────────────────────────────────────────────────────────────────────────────────────────────
   const plot = useRef<HTMLFieldSetElement>(null);
+  const fromSlider = useRef<HTMLInputElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const probe = useRef<HTMLElement>(null);
   const field = useRef<DotField | null>(null);
@@ -348,8 +349,16 @@ export function OrderBook({
     const r = e.currentTarget.getBoundingClientRect();
     return { x: e.clientX - r.left, y: e.clientY - r.top };
   };
+  // The keyboard goes on from DG fra once the pointer has chosen, so Escape puts the slice back, where a press on the
+  // drawing had left it on the page (the audit of 2026-12-21, charts 3). After the press's own focus change, and only where
+  // the focus isn't already in the plot.
+  const keepKeys = () =>
+    requestAnimationFrame(() => {
+      if (!plot.current?.contains(document.activeElement)) fromSlider.current?.focus({ preventScroll: true });
+    });
   const down = (e: PointerEvent<HTMLFieldSetElement>) => {
     if (e.button !== 0 || !size) return;
+    keepKeys();
     const { x, y } = local(e);
     if (view === "projects") {
       // Below the rows is the pile: pressing it puts the slice back.
@@ -519,6 +528,7 @@ export function OrderBook({
         onPointerLeave={() => setTip(null)}
       >
         <input
+          ref={fromSlider}
           type="range"
           className="sr-only"
           aria-label={o.from}

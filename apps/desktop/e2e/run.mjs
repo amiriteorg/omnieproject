@@ -33,6 +33,8 @@ const WEB_BUILD_ONLY = [
   "hours-period-checks.mjs",
   // What the audit of 2026-12-21 found cut at 320px: the demo's projects and hours.
   "narrow-checks.mjs",
+  // Afslut måned and Sammenlign med e-conomic, with the demo's e-conomic that takes its time.
+  "close-focus-checks.mjs",
 ];
 const OTHERS = ["list-sweep2.mjs", "axe-audit.mjs", "axe-unsigned.mjs", "axe-to-sign.mjs", "axe-payments.mjs"];
 const suites = readdirSync(dir)

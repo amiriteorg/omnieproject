@@ -152,6 +152,9 @@ export function SubcontractsView({
   const [approving, setApproving] = useState<Decision | null>(null);
   const [said, setSaid] = useState<Said | null>(null);
   const [busy, setBusy] = useState(false);
+  // Where the keyboard goes once a decision is read back: the invoice named, or the list's heading where it isn't there,
+  // never the page itself (the audit of 2026-12-21, money 4, as of the audit before).
+  const [land, setLand] = useState<{ readonly bill: string | null } | null>(null);
   const today = copenhagenDay(new Date());
 
   useEffect(() => {
@@ -178,6 +181,18 @@ export function SubcontractsView({
   }, [reread]);
 
   const ready = read.state === "ready" ? read : null;
+  useEffect(() => {
+    if (land === null || read.state !== "ready") return;
+    setLand(null);
+    const line = land.bill === null ? null : document.querySelector(`.ue-decisions li[data-glide="${CSS.escape(land.bill)}"]`);
+    const button = line?.querySelector<HTMLElement>(".decision-actions button:not(:disabled)");
+    if (button) return button.focus();
+    const heading = document.getElementById("ue-decisions");
+    if (heading) {
+      heading.tabIndex = -1;
+      heading.focus();
+    }
+  }, [land, read]);
   // Asked for from a project's page: its project, and the form for a new subcontract on it where asked.
   // biome-ignore lint/correctness/useExhaustiveDependencies: taken once, when the firms are read.
   useEffect(() => {
@@ -214,8 +229,14 @@ export function SubcontractsView({
   };
   const projectText = (project: string | null) => (project ? `${project} ${names.get(project) ?? ""}`.trim() : "–");
 
-  /** Saves an invoice's new body, saying `text`; Fortryd puts the one before back. */
-  const change = async (bill: KeptBill, body: SubcontractInvoice, text: string, note: string | null = null) => {
+  /** The invoice to decide after this one, or the one before where it is the last: where the keyboard goes on to. */
+  const after = (bill: KeptBill) => {
+    const at = toDecide.findIndex((x) => x.bill.head.id === bill.head.id);
+    return (toDecide[at + 1] ?? toDecide[at - 1])?.bill.head.id ?? null;
+  };
+  /** Saves an invoice's new body, saying `text`, the keyboard then on `next`'s actions; Fortryd puts the one before back,
+   * the keyboard on it. */
+  const change = async (bill: KeptBill, body: SubcontractInvoice, text: string, next: string | null, note: string | null = null) => {
     if (!records || busy) return;
     setBusy(true);
     const got = await records.save("subcontract-invoice", bill.head.id, bill.head.version, {
@@ -227,7 +248,8 @@ export function SubcontractsView({
     setBusy(false);
     if (!got.ok) {
       setSaid({ text: got.failure.code === "conflict" ? u.said.conflict : failureText(t, got.failure, "subcontract-invoice"), bad: true });
-      void reread(true);
+      await reread(true);
+      setLand({ bill: bill.head.id });
       return;
     }
     const before = bill.body;
@@ -243,9 +265,11 @@ export function SubcontractsView({
         });
         setSaid(back.ok ? { text: u.said.undone } : { text: failureText(t, back.failure, "subcontract-invoice"), bad: true });
         await reread(true);
+        if (back.ok) setLand({ bill: bill.head.id });
       },
     });
     await reread(true);
+    setLand({ bill: next });
   };
 
   if (records === undefined) {
@@ -503,6 +527,7 @@ export function SubcontractsView({
                             d.bill,
                             { ...d.bill.body, hold: reason },
                             fill(u.said.held, { number: d.bill.body.number, firm: d.row.firm.body.name }),
+                            after(d.bill),
                             reason,
                           )
                         }
@@ -511,6 +536,7 @@ export function SubcontractsView({
                             d.bill,
                             { ...d.bill.body, hold: "" },
                             fill(u.said.unheld, { number: d.bill.body.number, firm: d.row.firm.body.name }),
+                            d.bill.head.id,
                           )
                         }
                         assess={(percent) =>
@@ -518,6 +544,7 @@ export function SubcontractsView({
                             d.bill,
                             { ...d.bill.body, assessed: percent },
                             fill(u.said.assessed, { number: d.bill.body.number, firm: d.row.firm.body.name, percent: pct(lang, percent) }),
+                            d.bill.head.id,
                           )
                         }
                         toStade={toStade && d.row.firm.head.project ? () => toStade(d.row.firm.head.project ?? "") : null}
@@ -550,9 +577,10 @@ export function SubcontractsView({
           d={approving}
           close={() => setApproving(null)}
           done={(text, bad) => {
+            const next = approving && !bad ? after(approving.bill) : undefined;
             setApproving(null);
             setSaid(bad ? { text, bad } : { text });
-            void reread(true);
+            void reread(true).then(() => (next === undefined ? undefined : setLand({ bill: next })));
           }}
         />
       ) : null}

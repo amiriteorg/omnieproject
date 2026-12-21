@@ -128,6 +128,17 @@ const active = (pg) =>
   await dialog(pg).waitFor();
   await pg.keyboard.press("Escape");
   check("the focus goes back where it was", (await pg.evaluate(() => document.activeElement?.className)) === "goto");
+  // Opened from its button, a choice lands on the place's heading, not back on the button (the audit of 2026-12-21, shell
+  // 4), the place shown chosen again included.
+  for (const round of ["a place", "the same place again"]) {
+    await pressButton(pg.getByRole("button", { name: /Søg eller gå til/ }));
+    await dialog(pg).waitFor();
+    await pg.keyboard.type("tidslinje");
+    await pg.keyboard.press("Enter");
+    await pg.getByRole("heading", { name: "Tidslinje", level: 1 }).waitFor();
+    await pg.waitForTimeout(150);
+    check(`opened from its button, ${round} chosen: the keyboard is on its heading`, (await focusAt()) === "H1:Tidslinje", await focusAt());
+  }
   await pg.keyboard.press("Meta+k");
   await dialog(pg).waitFor();
   await pg.mouse.click(8, 8);

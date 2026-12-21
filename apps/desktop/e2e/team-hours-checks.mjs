@@ -402,6 +402,18 @@ await pg.close();
     (await says(pg)) === "7.–11. december: 173,5 t fra 5 personer",
     await says(pg),
   );
+  // The audit of 2026-12-21 (charts 3): after a drag the keyboard was on the page, where Escape put nothing back.
+  check(
+    "after the drag the keyboard is on the day let go on, so Escape puts the days back",
+    await pg.evaluate(() => document.activeElement?.getAttribute("data-day") === "2026-12-11"),
+    await pg.evaluate(() => `${document.activeElement?.tagName} ${document.activeElement?.getAttribute("data-day")}`),
+  );
+  await pg.keyboard.press("Escape");
+  check("… Escape puts them back", (await says(pg)) !== "7.–11. december: 173,5 t fra 5 personer", await says(pg));
+  await pg.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+  await pg.mouse.down();
+  await pg.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 5 });
+  await pg.mouse.up();
   const sums = await totals(pg);
   const own = [];
   for (const person of PEOPLE) {
