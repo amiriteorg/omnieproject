@@ -66,6 +66,29 @@ const settled = (pg, text) => panel(pg).locator("[role=status]").filter({ hasTex
 const pg = await page();
 await open(pg, "Strandvejen 12");
 
+// ── The page's sections bar: every section it has, Montører apart from Bemanding ─────────────────────────────────────
+// The audit of 2026-12-21 (shell 9): it left out Hvor ender vi?, Til underskrift, Måned for måned and Montører, and said
+// Kilder for Datakilder.
+{
+  const bar = pg.getByRole("navigation", { name: "Afsnit" });
+  const names = await bar.getByRole("button").allInnerTexts();
+  check(
+    "a project's sections bar names every section its page has, in its order",
+    names.join(",") ===
+      "Hvor ender vi?,Budget,Til underskrift,Økonomi,Måned for måned,e-conomic,Betalingsplan,Stade,UE,Timer,Tilbud,Disponeret,Fase,Montører,Bemanding,Datakilder",
+    names.join(","),
+  );
+  // Without its button (as before the fix), the check below says so rather than the run stopping here.
+  await bar
+    .getByRole("button", { name: "Montører", exact: true })
+    .click({ timeout: 5_000 })
+    .catch(() => {});
+  await pg.waitForTimeout(400);
+  const top = await pg.evaluate(() => Math.round(document.getElementById("fitters-title")?.getBoundingClientRect().top ?? -1));
+  check("Montører brings its own heading to the top", top > 0 && top < 200, `${top}px`);
+  await pg.evaluate(() => window.scrollTo(0, 0));
+}
+
 // ── What the project's hours are, and what they cost ─────────────────────────────────────────────────────────────────
 check(
   "the hours in Omnie, this month's under them",

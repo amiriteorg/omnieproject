@@ -168,20 +168,26 @@ async function page({ lang = "da", project = "Strandvejen 12", height = 820, dat
 
   const bar = pg.getByRole("navigation", { name: "Afsnit" });
   const links = await bar.getByRole("button").allInnerTexts();
+  // Every section the page has, by its heading's name: it left out Hvor ender vi? and Måned for måned, and said Kilder
+  // for Datakilder (the audit of 2026-12-21, shell 9).
   check(
-    "the sections bar names the page's sections, Fase after the money",
-    links.join(",") === "Økonomi,e-conomic,Disponeret,Fase,Bemanding,Kilder",
+    "the sections bar names every section the page has, Fase after the money",
+    links.join(",") === "Hvor ender vi?,Økonomi,Måned for måned,e-conomic,Disponeret,Fase,Bemanding,Datakilder",
     links.join(","),
   );
   // In the order the page has them: the bar reads as the page does.
   const onPage = await pg.evaluate(() =>
-    ["finances-title", "economic-costs", "commitments-title", "crew-on", "sources-title"]
+    ["ending-title", "finances-title", "months-title", "economic-costs", "commitments-title", "crew-on", "sources-title"]
       .map((id) => [id, document.getElementById(id)?.getBoundingClientRect().top ?? Number.NaN])
       .sort((x, y) => x[1] - y[1])
       .map(([id]) => id)
       .join(","),
   );
-  check("in the order the page has them", onPage === "finances-title,economic-costs,commitments-title,crew-on,sources-title", onPage);
+  check(
+    "in the order the page has them",
+    onPage === "ending-title,finances-title,months-title,economic-costs,commitments-title,crew-on,sources-title",
+    onPage,
+  );
   check(
     "where the sheet and e-conomic agree on the cost to date, no note of a difference",
     !(await text(panel.locator(".ending-rule"))).includes("Brugt i alt"),

@@ -386,7 +386,11 @@ const EN = {
     sectionHours: "Hours",
     sectionOffer: "Offer",
     sectionCommitments: "Committed",
-    sectionSources: "Sources",
+    sectionSources: "Data sources",
+    sectionEnding: "Where will we end up?",
+    sectionToSign: "To sign",
+    sectionMonths: "Month by month",
+    sectionFitters: "Fitters",
     sectionBudget: "Budget",
     sectionStade: "Progress",
     /** Subcontractors, shortened. */

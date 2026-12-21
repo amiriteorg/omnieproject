@@ -383,7 +383,11 @@ export const desktopDa: DesktopUi = {
     sectionHours: "Timer",
     sectionOffer: "Tilbud",
     sectionCommitments: "Disponeret",
-    sectionSources: "Kilder",
+    sectionSources: "Datakilder",
+    sectionEnding: "Hvor ender vi?",
+    sectionToSign: "Til underskrift",
+    sectionMonths: "Måned for måned",
+    sectionFitters: "Montører",
     sectionBudget: "Budget",
     sectionStade: "Stade",
     /** Underentreprenører, as the trade shortens it. */
