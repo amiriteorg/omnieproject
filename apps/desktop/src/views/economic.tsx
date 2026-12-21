@@ -341,7 +341,13 @@ export function EconomicCosts({
   // The invoiced sentence around its amount, each half filled, so a language may put the count on either side.
   const [before = "", after = ""] = (count === 1 ? t.economic.invoicedOne : t.economic.invoiced).split("{amount}");
   return (
-    <Panel className="economic-costs mt-4 px-5 pt-4 pb-[18px]" aria-labelledby="economic-costs" aria-busy={reading}>
+    // Until it is read, a quiet outline with what reading it brings, in a line: not a card with nothing in it (the QC of
+    // 2026-12-20).
+    <Panel
+      className={cn("economic-costs mt-4 px-5 pt-4 pb-[18px]", !read && !reading && "economic-unread border-dashed pb-4 shadow-none")}
+      aria-labelledby="economic-costs"
+      aria-busy={reading}
+    >
       <div className="economic-head mb-1 flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
         <div className="flex flex-wrap items-center gap-1.5">
           <h2 id="economic-costs" className="economic-title m-0 scroll-mt-[64px] font-semibold text-[15px] text-ink tracking-[-0.005em]">
@@ -359,6 +365,11 @@ export function EconomicCosts({
       <AboutText about={about} className="economic-note mb-[10px]">
         <p>{intro}</p>
       </AboutText>
+      {!read && !reading ? (
+        <p className="economic-ask m-0 text-[13px] text-ink-3">
+          {gives.costs && gives.invoiced ? t.economic.ask.both : gives.costs ? t.economic.ask.costs : t.economic.ask.invoiced}
+        </p>
+      ) : null}
       {error ? (
         <p className="banner critical" role="alert">
           {errorText(t, error)}

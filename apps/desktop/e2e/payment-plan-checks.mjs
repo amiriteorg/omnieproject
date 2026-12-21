@@ -333,6 +333,12 @@ async function signedChangeOrder(pg) {
     panel.includes("Betalingsplan i Omnie") && panel.includes("Næste: Opstart") && panel.includes("Stemmer med e-conomic"),
     panel.replace(/\s+/g, " ").slice(0, 300),
   );
+  const ids = await pg.evaluate(() => [...document.querySelectorAll("main h2[id]")].map((h) => h.id));
+  check(
+    "with a plan in Omnie, the two are read together: the workbook's straight after Omnie's",
+    ids.indexOf("project-payment-plan") >= 0 && ids.indexOf("payments-title") === ids.indexOf("project-payment-plan") + 1,
+    ids.join(" "),
+  );
   const projectAxe = await audit(pg, ".project-payment-plan");
   check("axe, the project's payment plan", projectAxe.length === 0, projectAxe.join(", "));
   await pg.locator(".project-payment-plan").getByRole("button", { name: "Åbn betalingsplan" }).click();
@@ -553,6 +559,44 @@ for (const theme of ["light", "dark"]) {
   await pg.waitForTimeout(300);
   const split = await brokenWords(pg, ".payment-plans-table th, .payment-plans-table td");
   check("on a phone, no word in the list is split across lines", split.length === 0, split.join(" | "));
+  await pg.close();
+}
+
+{
+  // The QC of 2026-12-20: with no plan in Omnie, the project's page had a card saying so above the Budgetark's payment
+  // plan: two Betalingsplan cards. Now one, the Budgetark's, with the way to make one in Omnie in its head where there is
+  // a sold calculation to make it from.
+  const pg = await page();
+  const paymentCards = async () => {
+    await pg.locator(".payment-plan").first().waitFor({ timeout: 15_000 });
+    await pg.waitForTimeout(500);
+    return (await pg.locator("main h2").allInnerTexts()).filter((h) => h.startsWith("Betalingsplan"));
+  };
+  const make = pg.locator(".payment-plan header").getByRole("button", { name: "Lav betalingsplan i Omnie" });
+  await pg.getByText("Strandvejen 12").first().click();
+  const without = await paymentCards();
+  check(
+    "no plan in Omnie, none sold: one payment plan card, the Budgetark's, and nothing to make",
+    without.length === 1 && (await pg.locator(".project-payment-plan").count()) === 0 && (await make.count()) === 0,
+    without.join(" | "),
+  );
+  // Back by the crumbs: on a project's page "Projekter" is in them too.
+  await pg.locator(".crumbs .crumb").click();
+  await pg.getByRole("heading", { name: "Projekter", level: 1 }).waitFor();
+  await pg.getByText("Lyngby Hovedgade 22").first().click();
+  const sold = await paymentCards();
+  check(
+    "no plan in Omnie, one sold: one payment plan card, with the way to make one in its head",
+    sold.length === 1 && (await pg.locator(".project-payment-plan").count()) === 0 && (await make.count()) === 1,
+    sold.join(" | "),
+  );
+  if ((await make.count()) === 1) await make.click();
+  const opened = await pg
+    .getByRole("heading", { name: HEADING, level: 1 })
+    .waitFor({ timeout: 15_000 })
+    .then(() => true)
+    .catch(() => false);
+  check("it makes the project's plan, in Betalingsplaner", opened);
   await pg.close();
 }
 

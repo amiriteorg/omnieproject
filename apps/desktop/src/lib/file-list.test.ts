@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fileLines } from "./file-list.ts";
+import { fileLines, namesProject, sameName } from "./file-list.ts";
 import type { EconomicRef, Portfolio, ProjectRow } from "./ipc.ts";
 
 // Invented projects and files only.
@@ -70,5 +70,29 @@ describe("the file list", () => {
       ),
     );
     expect(lines).toEqual([]);
+  });
+});
+
+describe("what a file's line says again", () => {
+  it("a file named by its project's number and name says it", () => {
+    expect(namesProject("036 - Strandvejen 12.xlsx", "036", "Strandvejen 12")).toBe(true);
+    expect(namesProject("041 - Frederiksberg Allé 3, bagbygning.xlsx", "041", "Frederiksberg Allé 3, bagbygning")).toBe(true);
+    expect(namesProject("036_STRANDVEJEN_12.xlsx", "036", "Strandvejen 12")).toBe(true);
+  });
+
+  it("whole words only: 36 isn't in 136, nor the name in a longer one", () => {
+    expect(namesProject("136 - Strandvejen 12.xlsx", "36", "Strandvejen 12")).toBe(false);
+    expect(namesProject("036 - Strandvejen 120.xlsx", "036", "Strandvejen 12")).toBe(false);
+  });
+
+  it("a file named otherwise, or a project with no name, doesn't", () => {
+    expect(namesProject("Tilbud, ny.xlsx", "036", "Strandvejen 12")).toBe(false);
+    expect(namesProject("036 - Strandvejen 12.xlsx", "036", "")).toBe(false);
+    expect(namesProject("Strandvejen 12.xlsx", "036", "Strandvejen 12")).toBe(false);
+  });
+
+  it("names the same but for case and punctuation", () => {
+    expect(sameName("Frederiksberg Allé 3, bagbygning", "frederiksberg allé 3 bagbygning")).toBe(true);
+    expect(sameName("Strandvejen 12", "Strandvejen 14")).toBe(false);
   });
 });

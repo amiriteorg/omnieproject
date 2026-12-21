@@ -139,14 +139,15 @@ export function connectState(
   return { tone: "good", icon: "onTrack", word: t.sources.economicConnected };
 }
 
-const NAV: ReadonlyArray<readonly [Section, IconName | "hook"]> = [
+// Om Omnie has the ⓘ every page's "about" has: the bare hook read as a broken corner (the QC of 2026-12-20).
+const NAV: ReadonlyArray<readonly [Section, IconName]> = [
   ["general", "settings"],
   ["people", "people"],
   ["clients", "internet"],
   ["connect", "sources"],
   ["budgetark", "folder"],
   ...(capabilities.ai ? ([["ai", "ask"]] as const) : []),
-  ["about", "hook"],
+  ["about", "info"],
 ];
 
 export function SettingsView({
@@ -299,7 +300,7 @@ export function SettingsView({
                     "forced-colors:aria-[current=location]:not-focus-visible:-outline-offset-1 forced-colors:aria-[current=location]:not-focus-visible:outline-1 forced-colors:aria-[current=location]:not-focus-visible:outline-[CanvasText] forced-colors:aria-[current=location]:not-focus-visible:outline-solid",
                   )}
                 >
-                  {icon === "hook" ? <Hook /> : <Icon name={icon} />}
+                  <Icon name={icon} />
                   {title[s]}
                 </Button>
               </li>

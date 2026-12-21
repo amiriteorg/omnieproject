@@ -405,6 +405,16 @@ for (const w of [900, 1440]) {
   await ctx.close();
 }
 
+{
+  // The QC of 2026-12-20: Om Omnie's mark, the bare hook, read as a broken corner. It is the ⓘ, a closed circle.
+  const { pg, ctx } = await page();
+  const about = pg.getByRole("navigation", { name: "Afsnit" }).getByRole("button", { name: "Om Omnie" });
+  await about.waitFor();
+  const d = await about.locator("svg path").first().getAttribute("d");
+  check("Om Omnie has the ⓘ in the sections", (d ?? "").startsWith("M12 21a9 9 0 1 0 0-18"), d ?? "no mark");
+  await ctx.close();
+}
+
 check("no page errors", errors.length === 0, errors.join(" | "));
 console.log(results.join("\n"));
 await browser.close();

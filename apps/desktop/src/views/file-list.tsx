@@ -4,7 +4,7 @@ import { Confirm } from "../components/confirm.tsx";
 import { QuietButton } from "../components/panel.tsx";
 import { errorText } from "../components.tsx";
 import { Icon } from "../icons.tsx";
-import { fileLines } from "../lib/file-list.ts";
+import { fileLines, namesProject, sameName } from "../lib/file-list.ts";
 import { api, capabilities, errorCode, type Portfolio, type WebSource } from "../lib/ipc.ts";
 import { Pairing } from "./pairing.tsx";
 
@@ -69,18 +69,16 @@ export function FileList({
             const pairing = open === line.file && row !== undefined;
             return (
               <li key={`${line.kind}:${line.file}`} className="grid gap-1 px-3.5 py-2.5 text-[13px]" data-file={line.file}>
-                <div className="flex flex-wrap items-start gap-x-3 gap-y-1.5">
+                {/* One line a file: its name, then its e-conomic project in short. The project it is read as, and the
+                    e-conomic project's name, only where the file's name doesn't already say them (the QC of 2026-12-20:
+                    each file said its project three times). */}
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
                   <div className="grid min-w-0 flex-1 basis-[240px] gap-0.5">
                     <span className="break-all font-medium text-ink">{line.file}</span>
                     {line.kind === "read" ? (
-                      <>
+                      namesProject(line.file, line.number, line.name) ? null : (
                         <span className="text-ink-2">{fill(t.files.project, { number: line.number, name: line.name })}</span>
-                        <span className={line.economic ? "text-ink-2" : "text-ink-3"}>
-                          {line.economic
-                            ? fill(t.files.paired, { number: line.economic.number, name: line.economic.name })
-                            : t.files.notPaired}
-                        </span>
-                      </>
+                      )
                     ) : (
                       <span className="flex items-center gap-1.5 text-warn">
                         <Icon name="noBudgetark" size={13} />
@@ -88,6 +86,26 @@ export function FileList({
                       </span>
                     )}
                   </div>
+                  {line.kind === "read" ? (
+                    line.economic ? (
+                      <span
+                        className="paired inline-flex min-w-0 items-center gap-1.5 text-[12.5px] text-ink-2"
+                        title={fill(t.files.paired, { number: line.economic.number, name: line.economic.name })}
+                      >
+                        <Icon name="sources" size={14} className="shrink-0 text-ink-3" />
+                        <span className="whitespace-nowrap">{fill(t.files.economic, { number: line.economic.number })}</span>
+                        {sameName(line.economic.name, line.name) ? null : <span className="text-ink-3">· {line.economic.name}</span>}
+                      </span>
+                    ) : (
+                      <span
+                        className="not-paired inline-flex items-center gap-1.5 whitespace-nowrap text-[12.5px] text-warn"
+                        title={t.files.notPaired}
+                      >
+                        <Icon name="unpaired" size={14} />
+                        {t.files.unpaired}
+                      </span>
+                    )
+                  ) : null}
                   <div className="flex flex-wrap items-center gap-2">
                     {line.kind === "read" && row && !data.liveProblem ? (
                       <QuietButton type="button" aria-expanded={pairing} onClick={() => setOpen(pairing ? null : line.file)}>

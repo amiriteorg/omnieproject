@@ -226,12 +226,15 @@ export function PaymentPlanPanel({
   lang,
   row,
   economic,
+  actions = null,
 }: {
   t: DesktopUi;
   lang: Lang;
   row: ProjectRow;
   /** What e-conomic says the project has invoiced: the last read of its invoices, or its project card; or why not. */
   economic: EconomicInvoiced;
+  /** What to do from its head: making the project's payment plan in Omnie, where it has none (project-payment-plan.tsx). */
+  actions?: ReactNode;
 }) {
   const plan = row.plan?.paymentPlan;
   if (!row.plan || !plan) return null;
@@ -248,6 +251,7 @@ export function PaymentPlanPanel({
         </>
       }
       info={t.payments.intro}
+      actions={actions}
     />
   );
   if (plan.problem) {

@@ -53,14 +53,49 @@ const line = (pg, file) => pg.getByTestId("file-list").locator(`li[data-file="${
       "036 - Strandvejen 12.xlsx | 038 - Østerbrogade 88.xlsx | 039 - Amagerbrogade 140.xlsx | 041 - Frederiksberg Allé 3, bagbygning.xlsx | 044 - Nørre Allé 7.xlsx | 045 - Vesterbrogade 21.xlsx | Gammel kalkule.xlsx",
     files.join(" | "),
   );
-  const paired = await line(pg, "036 - Strandvejen 12.xlsx").innerText();
+  // The QC of 2026-12-20: each file said its project three times, as its name, "Projekt 036 Strandvejen 12" and
+  // "e-conomic-projekt 36 Strandvejen 12". Now its name, and its e-conomic project in short, on one line.
+  // What the line shows, its buttons left out: they carry the file's name for a screen reader.
+  const shown = (file) =>
+    line(pg, file).evaluate((li) => {
+      const copy = li.cloneNode(true);
+      for (const b of copy.querySelectorAll("button")) b.remove();
+      return copy.textContent;
+    });
+  const paired = await shown("036 - Strandvejen 12.xlsx");
   check(
-    "a paired file says its project and its e-conomic project",
-    paired.includes("Projekt 036 Strandvejen 12") && paired.includes("e-conomic-projekt 36 Strandvejen 12"),
-    paired,
+    "a paired file says its e-conomic project in short, and its project's name once, in the file's",
+    paired.includes("e-conomic 36") && paired.split("Strandvejen 12").length === 2 && !paired.includes("Projekt 036"),
+    JSON.stringify(paired),
   );
-  const unpaired = await line(pg, "044 - Nørre Allé 7.xlsx").innerText();
-  check("an unpaired file says so", unpaired.includes("Ikke parret med et e-conomic-projekt"), unpaired);
+  check(
+    "the e-conomic project in full where the pointer rests",
+    (await line(pg, "036 - Strandvejen 12.xlsx")
+      .locator(".paired")
+      .getAttribute("title", { timeout: 2000 })
+      .catch(() => null)) === "e-conomic-projekt 36 Strandvejen 12",
+  );
+  const named = await line(pg, "041 - Frederiksberg Allé 3, bagbygning.xlsx")
+    .locator(".paired")
+    .innerText({ timeout: 2000 })
+    .catch(() => "");
+  check(
+    "an e-conomic project named otherwise says its name",
+    named.includes("e-conomic 41") && named.includes("· Frederiksberg Allé 3"),
+    named,
+  );
+  const rows = await lines(pg).evaluateAll((els) => els.slice(0, 4).map((el) => Math.round(el.getBoundingClientRect().height)));
+  check(
+    "a paired file's line is one line at 1280 px",
+    rows.every((h) => h <= 48),
+    rows.join(", "),
+  );
+  const unpaired = line(pg, "044 - Nørre Allé 7.xlsx").locator(".not-paired");
+  check(
+    "an unpaired file says so, in short, with the sentence where the pointer rests",
+    (await unpaired.innerText({ timeout: 2000 }).catch(() => "")).trim() === "Ikke parret" &&
+      (await unpaired.getAttribute("title", { timeout: 2000 }).catch(() => null)) === "Ikke parret med et e-conomic-projekt",
+  );
   const unused = await line(pg, "Gammel kalkule.xlsx").innerText();
   check(
     "a file that isn't used says why, and has nothing to pair",
@@ -118,13 +153,19 @@ const line = (pg, file) => pg.getByTestId("file-list").locator(`li[data-file="${
 }
 
 {
+  // A file whose name doesn't say its project: the project it is read as is said.
+  const renamed = structuredClone(p);
+  renamed.projects.find((r) => r.plan?.number === "036").plan.file = "Tilbud, ny.xlsx";
+  const pg = await page({ data: renamed });
+  const said = await line(pg, "Tilbud, ny.xlsx").innerText();
+  check("a file named otherwise says the project it is read as", said.includes("Projekt 036 Strandvejen 12"), JSON.stringify(said));
+  await pg.close();
+}
+
+{
   const pg = await page({ lang: "en" });
   const list = await pg.getByRole("region", { name: "The files", exact: true }).innerText();
-  check(
-    "in English",
-    list.includes("Project 044 Nørre Allé 7") && list.includes("Not paired with an e-conomic project") && list.includes("Not used: "),
-    list.slice(0, 200),
-  );
+  check("in English", list.includes("e-conomic 36") && list.includes("Not paired") && list.includes("Not used: "), list.slice(0, 200));
   check("its buttons in English", (await pg.getByRole("button", { name: "Change 036 - Strandvejen 12.xlsx", exact: true }).count()) === 1);
   await pg.close();
 }
