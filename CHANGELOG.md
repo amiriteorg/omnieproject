@@ -6,6 +6,20 @@ repository on GitHub starts its own numbering.
 
 ## Unreleased
 
+- **What the audit of 2026-12-21 found** ([each finding, and what became of it](docs/audit/2026-12-21.md)).
+  - **Phones and keys:** nothing is cut or scrolls sideways at 320 px, every control shows its focus at 3:1 or more,
+    "Gå til indhold" skips the sidebar, and after a decision, a drag or Gå til the focus lands where the work goes on.
+    Gå til finds places by the words people use, in DA and EN.
+  - **Money:** a field showing a problem is never saved; two waiting invoices from one firm count together; held
+    invoices are listed apart, under Holdt; removing a commitment has Fortryd; Hvor ender vi? leads with the stade.
+  - **Charts:** Ordrebogen never cuts a figure, and a dot still to invoice is paler than an invoiced one; an unknown
+    says "–", not 0,00; money axes go in even steps; spent cost is one colour on every bar.
+  - **Sales:** an offer says when it misses the agreed price; a loss or a DG of 95 % is flagged; a press in a number
+    field chooses the whole number.
+  - **Fewer words:** Afslut en måned is four icon lines, approving an invoice two; Bemanding, Indstillinger, Projekter's
+    tiles and the sheet viewer say less, with the rest behind ⓘ or a tip.
+  - **One control for one job:** Indstillinger's Sprog and Udseende are the sidebar's segments, one press with both
+    choices in sight.
 - **The demo opens with payment plans.** Each of the four projects under way has one, as its Faktureringsskema and
   e-conomic have it, so Nøgletal's Til fakturering (184.000 kr.) and Forfalden fakturering (591.500 kr.) show figures,
   and Ind og ud draws what comes in from customers over the line, not only what goes out.
