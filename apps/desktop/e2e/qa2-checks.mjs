@@ -694,9 +694,8 @@ for (const width of [1280, 900]) {
   check("no count while nothing is searched for", ((await counter.textContent().catch(() => "")) ?? "").trim() === "");
   await search.fill("gade");
   const rows = await pg.locator("tbody tr").count();
-  const total = await pg.evaluate(() =>
-    Number(/(\d+) projekter/.exec(document.querySelector(".view-head .subtitle")?.textContent ?? "")?.[1] ?? NaN),
-  );
+  // Every project, as the Alle projekter tab counts them (the page's head said it too until the list's answer took its place).
+  const total = await pg.evaluate(() => Number(/(\d+)$/.exec(document.querySelector(".tabs .tab")?.textContent?.trim() ?? "")?.[1] ?? NaN));
   const said = ((await counter.textContent().catch(() => "")) ?? "").trim();
   check(
     "the search says how many it found, of how many",

@@ -42,7 +42,9 @@ export function portfolioUnsignedShort(
   return { count: all.count, shown, said: said(t, lang, all.count, all.sum) };
 }
 
-function portfolioUnsigned(rows: readonly ProjectRow[]): { count: number; sum: string | null } | null {
+/** The unsigned changes of the projects whose Solgt leaves them out: how many, and their sum exactly (null where one isn't
+ * known); null where there are none. */
+export function portfolioUnsigned(rows: readonly ProjectRow[]): { count: number; sum: string | null } | null {
   let count = 0;
   let sum: bigint | null = 0n;
   for (const row of rows) {
