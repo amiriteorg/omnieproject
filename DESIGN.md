@@ -29,6 +29,9 @@ colors:
   fill: "#6b8096"
   series-cost: "#26578b"
   series-invoiced: "#7a62d6"
+  swarm-rest: "#6b8096"
+  swarm-aside: "#b4c0cc"
+  swarm-quiet: "rgba(64, 86, 114, 0.2)"
   glass: "rgba(255, 255, 255, 0.62)"
   glass-solid: "#fbfcfd"
   ground-dark: "#0c1016"
@@ -58,6 +61,9 @@ colors:
   fill-dark: "#8fa4bc"
   series-cost-dark: "#346ba6"
   series-invoiced-dark: "#9a86e8"
+  swarm-rest-dark: "#6e8095"
+  swarm-aside-dark: "#3b4757"
+  swarm-quiet-dark: "rgba(186, 204, 226, 0.2)"
   glass-dark: "rgba(15, 20, 27, 0.7)"
   glass-solid-dark: "#141b24"
 typography:
@@ -233,12 +239,34 @@ squared hook, the end of one of the octopus's arms, is the shell's one motif.
 The components are shadcn/ui's (new-york) as source in `apps/desktop/src/components/ui`, drawn with the app's own
 icons, on Tailwind CSS v4, themed entirely by the tokens in `apps/desktop/src/index.css`.
 
+**How Omnie thinks out loud** (the owner, 2026-12-21: "that level of smarts and intelligence, efficiently added to the
+whole of Omnie … never feel slow"). The octopus thinks with its arms and shows what it means in its skin; Omnie works
+its figures out before anyone asks and shows them where they can be taken hold of. Five rules, first met in Nøgletal's
+Ordrebogen, for every place that holds a picture of the money. Each place gets the instrument its own question needs
+(the owner, 2026-12-21: "doesn't have to be dots, just has to make sense for the app"): the dots are the Ordrebogen's,
+not a house style, and an instrument earns its place by answering faster than the table beside it.
+
+- **The Answer First Rule.** A picture leads with one sentence that answers its question, worked out from the figures
+  ("Halvdelen af ordrebogen tjener 17,4 % eller mere"), in solid ink at 20px. The sentence changes as the picture does
+  and is said to a screen reader (`aria-live="polite"`).
+- **The Take Hold Rule.** What can be seen can be taken: drag across a chart to take a slice, and the sentence and the
+  figures under it say the slice. The keyboard does the same with native controls (sliders, buttons), never a
+  gesture alone.
+- **The Same Marks Rule.** A new question moves the same marks to new places (the slice's dots leave the pile and line
+  up by project); it never swaps one chart for another. Læg tilbage, or Escape, puts them back.
+- **The Exact Words Rule.** The picture may round (to whole dots, to a compact "1,9 mio. kr."); the words beside it
+  are summed exactly, and every exact figure is one look away (the figures under it, the table a screen reader reads).
+- **The Speed Rule.** A frame of moving marks draws in under 8 ms (`e2e/order-book-checks.mjs` measures it); nothing
+  draws while nothing moves; under reduced motion the marks are simply there. No dependency for what the platform
+  does: Canvas 2D on typed arrays, Pointer Events, ResizeObserver, native sliders.
+
 **Key Characteristics:**
 - Light glass by default, night glass as the alternative; every token defined once per theme in `index.css`.
 - Clear glass panels on a cool ground: white surface, hairline edge, white top highlight, soft fall.
 - Slate ink; deep glass blue for the primary action, the selection and the focus ring.
 - Budget bars are glass tubes: a clear track inside the rim, the used share in solid glass, an overrun in red.
-- The icon's halftone appears in two places only: the 8px bars on a project's page and the sidebar foot's frost.
+- The icon's halftone appears in three places only: the 8px bars on a project's page, the sidebar foot's frost, and
+  the Ordrebogen, where each dot is money.
 - Liquid glass on the chrome that opens over the page only: frosted, blurred, a lit rim; the money stays crisp.
 - Glass pills for buttons, and a sliding glass lens under the chosen option of a row; it springs, but not under
   reduced motion.
@@ -479,6 +507,26 @@ left at the right, or how far over in red with its icon. On a project's page the
 icon's halftone (`.track.dotted`). The fill and overrun draw in from the left once, when the figures arrive
 (`animate-draw-in`, 520ms, `cubic-bezier(0.16, 1, 0.3, 1)`), only under `prefers-reduced-motion: no-preference`. Under
 forced colours: a CanvasText outline, the share in CanvasText, the overrun in Highlight.
+
+### The Ordrebogen (signature)
+`views/order-book.tsx` on `components/dot-field.ts` and `lib/swarm.ts`: what is sold, as the icon's halftone opened up
+into money. Each square dot is a fixed amount (the smallest of 1, 2½ or 5 times a power of ten that keeps the dots at
+2.400 or fewer; "▪ 10.000 kr. solgt" beside the title), piled in half-point columns by the DG each project is expected
+to end at, a project one band in its column, at most 5px apart on whole device pixels, as few across as still fit so
+a short pile stands as spires. At rest the dots are `swarm-rest` (the bars' solid glass, 4.1:1 on white, 4.4:1 at
+night). Dragging across the pile takes a slice: its dots turn deep glass blue (the One Blue Rule: selection), the turn
+spreading from the pointer in at most 260ms, the rest step back to `swarm-aside`; a dashed glass-blue frame stands
+round it. Let go, and after 240ms the slice's dots leave the pile on a light arc (all the same way round, like a school
+turning) and line up by project, 760ms on the draw-in's curve, each a little after the one before: invoiced solid,
+still to invoice hollow (a one-device-pixel line inside the dot's edge), the lowest DG first, at most nine
+rows and the rest as one. What stays in the pile goes quiet (`swarm-quiet`) with holes where the slice was. Each row is
+a button (name, DG) to its project; its labels fade in as its dots land (`animate-rows-in`). Læg tilbage puts the dots
+back in 640ms. The sentence above answers the question in view; under it, four figures for the slice: Solgt (exact),
+Andel ("1 kr. af 5", or a percentage past a third), DG (and as sold), Laveste DG (and whose). The keyboard and a
+screen reader take the slice with two native sliders, DG fra and DG til (visually hidden, the pile ringed while one
+has the keyboard's focus); Enter lines up the projects, Escape puts them back and then lets go. The canvas is drawing
+only; a table of every project is read instead. Forced colours: CanvasText, GrayText and Highlight through a probe.
+Under reduced motion nothing travels. Checked by `e2e/order-book-checks.mjs` (demo build).
 
 ### Status badge and banners
 - **Status badge:** a 16px drawn icon and the word, 13px/500, in red, amber or green; Ink 2 for the statuses that say
@@ -736,7 +784,7 @@ are Primary, Secondary and Tertiary Ink below; Surface 2 is Raised Surface.
 - **Do** ask with Confirm before anything is removed.
 - **Do** keep axe's WCAG 2.2 A/AA audit clean on every place and open state in both themes.
 - **Do** give every fill, ring and bar a forced-colours fallback (CanvasText, Highlight, an outline).
-- **Do** keep the halftone to the 8px project-page bars and the sidebar foot's frost.
+- **Do** keep the halftone to the 8px project-page bars, the sidebar foot's frost and the Ordrebogen's dots.
 - **Do** show the mark as the standalone glass octopus, with its contour and soft lift in light glass only; the Dock icon keeps
   its white tile.
 - **Do** keep blur to the chrome that opens over the page, and hold its text at 4.5:1 on the composited render.
@@ -749,5 +797,6 @@ are Primary, Secondary and Tertiary Ink below; Surface 2 is Raised Surface.
   or new, and Om Omnie.
 - **Don't** recolour or redraw the mark, or put it back on a tile or background in the app.
 - **Don't** animate anything beyond the bars' draw-in, the chrome's spring open, the tips' fade, the buttons' press,
-  the lens's slide and the turning hook, and none of them under reduced motion.
+  the lens's slide, the turning hook, and the Ordrebogen's dots (their settling, a slice's turn, the move between the
+  pile and the projects, and the row labels' fade), and none of them under reduced motion.
 - **Don't** use uppercase tracked labels outside the sidebar's two group labels.
