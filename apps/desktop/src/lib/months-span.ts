@@ -1,6 +1,6 @@
 import { type Dec, parseDecimal } from "@omnie/finance";
-import { type DesktopUi, fill, formatMoney, formatMonthSpan, type Lang } from "@omnie/localization";
-import { type Column, recorded } from "./finances.ts";
+import { type DesktopUi, fill, formatMonthSpan, type Lang } from "@omnie/localization";
+import { type Column, headlineAmount, recorded } from "./finances.ts";
 import type { SheetValue } from "./ipc.ts";
 
 // Økonomi's months think out loud (DESIGN.md; place 4 of docs/plans/thinking-out-loud.md): the months taken across the
@@ -64,14 +64,16 @@ export function monthsPeriod(lang: Lang, sum: MonthsSum): string {
   return from.month && to.month ? formatMonthSpan(lang, from.month, to.month) : `${from.name} – ${to.name}`;
 }
 
-/** The sentence: the months taken, or everything up to the last month that has come, and what they cost and invoiced in
- * kroner and øre; a series that can't be added up says which month stops it, and months that record nothing say so. `invoicingUnknown`: the sheet's two
+/** The sentence: the months taken, or everything up to the last month that has come, and what they cost and invoiced,
+ * short, in the unit of the larger (headlineAmount), the exact amounts in the readout; a series that can't be added up says which month stops it, and months that record nothing say so. `invoicingUnknown`: the sheet's two
  * Indtægter i alt rows disagree, so no month's invoicing is known. */
 export function monthsSays(t: DesktopUi, lang: Lang, sum: MonthsSum, taken: boolean, invoicingUnknown = false): string {
   const f = t.finances;
+  const amounts = [sum.cost, sum.invoiced].flatMap((s) => (s.state === "amount" ? [s.amount] : []));
+  const largest = amounts.reduce((a, b) => (b.abs().gt(a.abs()) ? b : a), parseDecimal("0"));
   const part = (s: SeriesSum, known: string, unknown: string, tooLarge: string) =>
     s.state === "amount"
-      ? fill(known, { amount: formatMoney(lang, s.amount.toFixed(), "DKK") })
+      ? fill(known, { amount: headlineAmount(lang, s.amount, largest) })
       : s.why === "too-large"
         ? tooLarge
         : fill(unknown, { month: s.month });

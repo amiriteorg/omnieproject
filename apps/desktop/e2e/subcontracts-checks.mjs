@@ -11,6 +11,7 @@
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { launch } from "./browser.mjs";
+import { headlineDa } from "./headline.mjs";
 
 const axe = readFileSync(createRequire(import.meta.url).resolve("axe-core/axe.min.js"), "utf8");
 const url = process.argv[2] ?? "http://127.0.0.1:4810/";
@@ -709,15 +710,16 @@ const nextAfter = async (pg, number) => {
   const frames = (pg) => pg.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
   const pg = await page();
   await toPlace(pg);
-  const all = "6 firmaer: 5 fakturaer for 336.000,00 kr. venter på en beslutning, 1 af dem forfalden";
+  // The sum short (the owner's decision 17 of 2026-12-21); the key figure under it is exact.
+  const all = "6 firmaer: 5 fakturaer for 336 t kr. venter på en beslutning, 1 af dem forfalden";
   check(
-    "Underentreprenører leads with its answer: the invoices waiting, their sum to the øre, how many overdue",
+    "Underentreprenører leads with its answer: the invoices waiting, their sum short, how many overdue",
     (await says(pg)) === all,
     await says(pg),
   );
   const figures = spaced(await kpi(pg));
   check(
-    "…the same sum and count the key figures give",
+    "…the same sum, to the øre, and count the key figures give",
     figures.includes("336.000,00 kr.") && figures.includes("5 fakturaer · 1 forfalden"),
     figures,
   );
@@ -735,6 +737,11 @@ const nextAfter = async (pg, number) => {
     waiting.length === 5 && sum === 33600000 && waiting.filter((w) => w.late).length === 1,
     `${waiting.length} · ${sum} øre · ${waiting.filter((w) => w.late).length} overdue`,
   );
+  check(
+    "…which the sentence says short, rounded half away from zero",
+    (await says(pg)).includes(` for ${headlineDa(BigInt(sum))} venter `),
+    headlineDa(BigInt(sum)),
+  );
   const look = await pg.locator(".ue-says-text").evaluate((el) => {
     const s = getComputedStyle(el);
     const h1 = getComputedStyle(document.querySelector("h1"));
@@ -751,7 +758,7 @@ const nextAfter = async (pg, number) => {
   const moving = await glides(pg);
   check(
     "choosing a firm, the sentence says its own",
-    (await says(pg)) === "Nordlys Altanmontage ApS: 1 faktura for 195.000,00 kr. venter på en beslutning",
+    (await says(pg)) === "Nordlys Altanmontage ApS: 1 faktura for 195 t kr. venter på en beslutning",
     await says(pg),
   );
   const its = spaced(await kpi(pg));
@@ -845,7 +852,7 @@ const nextAfter = async (pg, number) => {
   const after = (await fuge.boundingBox())?.y ?? 0;
   check(
     "pressing a firm in the chart shows its own: the sentence, its invoices, the choice above",
-    (await says(pg)) === "Fugemester Nord ApS: 1 forfalden faktura for 60.000,00 kr. venter på en beslutning" &&
+    (await says(pg)) === "Fugemester Nord ApS: 1 forfalden faktura for 60 t kr. venter på en beslutning" &&
       (await lines(pg)).length === 2 &&
       (await show(pg).evaluate((el) => el.selectedOptions[0]?.textContent)) === "Fugemester Nord ApS" &&
       (await fuge.getAttribute("aria-pressed")) === "true",
@@ -879,7 +886,7 @@ const nextAfter = async (pg, number) => {
   await pg.locator("#ue-project").selectOption({ label: "038 Østerbrogade 88" });
   check(
     "a project chosen that the firm isn't on: the firm is put back, the project's firm said",
-    (await says(pg)) === "1 firma: 1 forfalden faktura for 60.000,00 kr. venter på en beslutning",
+    (await says(pg)) === "1 firma: 1 forfalden faktura for 60 t kr. venter på en beslutning",
     await says(pg),
   );
   await pg.locator("#ue-project").selectOption({ label: "Alle projekter" });

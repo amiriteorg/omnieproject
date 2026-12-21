@@ -259,6 +259,11 @@ not a house style, and an instrument earns its place by answering faster than th
   up by project); it never swaps one chart for another. Læg tilbage, or Escape, puts them back.
 - **The Exact Words Rule.** The picture may round (to whole dots, to a compact "1,9 mio. kr."); the words beside it
   are summed exactly, and every exact figure is one look away (the figures under it, the table a screen reader reads).
+  A chart's headline sentence is short (the owner, 2026-12-21: to the øre it ran to five lines on a phone): its amounts
+  in the unit of its largest, as an axis is ("7,5 mio. ind, heraf 0,6 mio. forfalden, og 0,8 mio. ud", "870 t kr.",
+  "9.000 kr." under 10.000), never zero for an amount that isn't ("<0,1 mio."), summed exactly before it is rounded
+  (`headlineAmount`). The exact amounts are the readout's and the key figures'; a chart's table is in whole kroner, and
+  says so.
   Nøgletal's At se på is a list of what to fix, not words beside a picture: its amounts are whole kroner ("Over budget
   med 50.827 kr.", the owner, 2026-12-21), the exact one where its way leads and in the export.
 - **The Speed Rule.** A frame of moving marks draws in under 8 ms (`e2e/order-book-checks.mjs` measures it); nothing

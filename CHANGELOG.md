@@ -29,6 +29,8 @@ repository on GitHub starts its own numbering.
     decision); a plan from a sold calculation keeps Kontraktsum. Betalingsplaner's column is "Aftalt".
   - **A project's page** puts its short sections side by side in a wide window (the owner's decision), so 036's is
     about 440 px shorter at 1440 px. Tilbud now comes before Timer, and Bemanding before Montører.
+  - **Chart headlines** say their amounts short ("7,5 mio. ind, heraf 0,6 mio. forfalden, og 0,8 mio. ud"; the owner's
+    decision), so they fit a phone. The exact amounts are in the readout and the key figures.
 - **What the audit of 2026-12-21 found** ([each finding, and what became of it](docs/audit/2026-12-21.md)).
   - **Phones and keys:** nothing is cut or scrolls sideways at 320 px, every control shows its focus at 3:1 or more,
     "Gå til indhold" skips the sidebar, and after a decision, a drag or Gå til the focus lands where the work goes on.

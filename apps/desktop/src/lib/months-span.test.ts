@@ -84,7 +84,7 @@ describe("monthsSays", () => {
   it("says everything up to the last month that has come, while no months are taken", () => {
     const sum = sumMonths(columns, 0, 10);
     expect(sum && plain(monthsSays(desktopDa, "da", sum, false))).toBe(
-      "Til og med december 2026: 1.580.450,50 kr. i omkostninger og 1.200.000,00 kr. faktureret",
+      "Til og med december 2026: 1,6 mio. i omkostninger og 1,2 mio. faktureret",
     );
     // In English the columns are named in English, as columnsOf names them.
     const en = sumMonths(
@@ -92,16 +92,12 @@ describe("monthsSays", () => {
       0,
       10,
     );
-    expect(en && plain(monthsSays(desktopEn, "en", en, false))).toBe(
-      "Through December 2026: DKK 1,580,450.50 in costs and DKK 1,200,000.00 invoiced",
-    );
+    expect(en && plain(monthsSays(desktopEn, "en", en, false))).toBe("Through December 2026: 1.6m in costs and 1.2m invoiced");
   });
 
   it("says a span taken by its months, the year once", () => {
     const sum = sumMonths(columns, 2, 4);
-    expect(sum && plain(monthsSays(desktopDa, "da", sum, true))).toBe(
-      "April–juni 2026: 836.380,50 kr. i omkostninger og 467.833,34 kr. faktureret",
-    );
+    expect(sum && plain(monthsSays(desktopDa, "da", sum, true))).toBe("April–juni 2026: 836 t kr. i omkostninger og 468 t kr. faktureret");
   });
 
   it("says why a series isn't added up: which month stops it, or that it is too large", () => {
@@ -118,7 +114,7 @@ describe("monthsSays", () => {
     const disagree = columns.map((c) => ({ ...c, figures: { ...c.figures, revenue: { state: "error" } as const } }));
     const sum = sumMonths(disagree, 1, 3);
     expect(sum && plain(monthsSays(desktopDa, "da", sum, true, true))).toBe(
-      "Marts–maj 2026: 730.480,50 kr. i omkostninger og faktureringen kendes ikke",
+      "Marts–maj 2026: 730 t kr. i omkostninger og faktureringen kendes ikke",
     );
   });
 });

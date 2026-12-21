@@ -2732,14 +2732,22 @@ async function child(url, fixtures) {
         () => true,
         () => false,
       );
+    // The row is read again after the message: waited for, not looked at once (Firefox drew it a moment later).
+    const offeredAgain = await page
+      .getByRole("button", { name: "Suspendér Bo Invented i Testorg", exact: true })
+      .waitFor({ timeout: 10_000 })
+      .then(
+        () => true,
+        () => false,
+      );
     check(
       "suspending asks first, the row then says suspended and offers to lift it, and lifting it is sent and said",
       suspendedShown &&
         rowSays.includes("Salg, suspenderet") &&
         liftedSaid &&
         JSON.stringify(memberChanges.slice(1)) === JSON.stringify(["suspend", "unsuspend"]) &&
-        (await page.getByRole("button", { name: "Suspendér Bo Invented i Testorg", exact: true }).count()) === 1,
-      `shown ${suspendedShown}, row ${rowSays}, said ${liftedSaid}, sent ${JSON.stringify(memberChanges)}`,
+        offeredAgain,
+      `shown ${suspendedShown}, row ${rowSays}, said ${liftedSaid}, offered again ${offeredAgain}, sent ${JSON.stringify(memberChanges)}`,
     );
     check(
       "the only thing the CSP refused while the role menu was open is the select's run-time style elements, as in 8c",

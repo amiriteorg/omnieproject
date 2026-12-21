@@ -1,5 +1,6 @@
 import { type Dec, parseDecimal } from "@omnie/finance";
-import { type DesktopUi, fill, formatMoney, type Lang } from "@omnie/localization";
+import { type DesktopUi, fill, type Lang } from "@omnie/localization";
+import { headlineAmount } from "./finances.ts";
 import type { StadeRow } from "./stade-record.ts";
 
 // Stade thinks out loud (DESIGN.md; place 5 of docs/plans/thinking-out-loud.md): each project's newest month, its work
@@ -35,7 +36,8 @@ export function stadeTotals(newest: readonly (StadeRow | null)[]): StadeTotals |
 }
 
 /** The sentence: who is counted (a project's name, or how many projects), what is still to invoice and what is invoiced
- * ahead, in kroner and øre. What was done and invoiced are the key figures under it. */
+ * ahead, short, in the unit of the larger (headlineAmount). What was done and invoiced are the key figures under it,
+ * exact, and each project's are in the table. */
 export function stadeSays(t: DesktopUi, lang: Lang, totals: StadeTotals | null, stades: number, project?: string): string {
   const s = t.stade.says;
   const who =
@@ -46,7 +48,8 @@ export function stadeSays(t: DesktopUi, lang: Lang, totals: StadeTotals | null, 
         ? s.whoOne
         : fill(s.who, { count: stades }));
   if (!totals) return fill(s.unknown, { who });
-  const kr = (d: Dec) => formatMoney(lang, d.toFixed(), "DKK");
+  const largest = totals.under.abs().gt(totals.over.abs()) ? totals.under : totals.over;
+  const kr = (d: Dec) => headlineAmount(lang, d, largest);
   const figures = { who, under: kr(totals.under), over: kr(totals.over) };
   const under = !totals.under.isZero();
   const over = !totals.over.isZero();

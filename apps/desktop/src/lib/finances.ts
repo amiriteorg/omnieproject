@@ -1,4 +1,5 @@
-import { formatMonth, type Lang, LOCALES, shortDates, TIME_ZONE } from "@omnie/localization";
+import type { Dec } from "@omnie/finance";
+import { formatMoney, formatMonth, type Lang, LOCALES, shortDates, TIME_ZONE } from "@omnie/localization";
 import type { CostFigures, Finances, MonthFigures, SheetValue } from "./ipc.ts";
 
 // What the finances section decides, apart from how it draws it: which lines are empty or over, what "Tilbage"
@@ -55,6 +56,30 @@ export function axisAmount(lang: Lang, value: number, largest = value): string {
       : compact(value)
   ).replace(/^-/, "−");
   return lang === "da" ? short.replace(/(\s)t$/u, "$1t kr.") : short;
+}
+
+/** A chart headline's amount, short (the owner's decision 17 of 2026-12-21: a headline to the øre ran to five lines on a
+ * phone). In the unit of the sentence's `largest` amount, as an axis is, so its amounts compare at a glance: "7,5 mio."
+ * beside "0,6 mio.", "612 t kr." beside "45 t kr." / "7.5m", "612k". Millions (and milliards) to one decimal, thousands
+ * whole, half away from zero; under 10.000 kroner, whole kroner ("4.500 kr." / "DKK 4,500"). An amount that isn't zero
+ * never reads as zero ("<0,1 mio."). The exact amounts are the readout's and the key figures'. */
+export function headlineAmount(lang: Lang, value: Dec, largest: Dec): string {
+  const big = largest.abs();
+  const minus = value.isNegative() && !value.isZero() ? "−" : "";
+  if (big.lt(10_000)) {
+    return minus + formatMoney(lang, value.abs().toDecimalPlaces(0).toFixed(), "DKK").replace(/[,.]00(?=\D*$)/, "");
+  }
+  const unit = [1e9, 1e6, 1e3].find((u) => big.gte(u)) ?? 1e3;
+  const digits = unit === 1e3 ? 0 : 1;
+  const scaled = value.abs().div(unit).toDecimalPlaces(digits);
+  const tiny = scaled.isZero() && !value.isZero();
+  const shown = new Intl.NumberFormat(LOCALES[lang], { minimumFractionDigits: digits, maximumFractionDigits: digits }).format(
+    tiny ? 10 ** -digits : scaled.toNumber(),
+  );
+  const name = new Intl.NumberFormat(LOCALES[lang], { notation: "compact" }).format(unit).replace(/^1/, "");
+  const text = `${minus}${tiny ? "<" : ""}${shown}${name}`;
+  // Kept on one line with its number: "t" alone at a line's end reads as hours.
+  return lang === "da" ? text.replace(/(\s)t$/u, "$1t\u00a0kr.") : text;
 }
 
 export interface Column {

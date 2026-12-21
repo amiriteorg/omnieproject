@@ -1,5 +1,6 @@
 import { type Dec, type InOutMonth, parseDecimal } from "@omnie/finance";
-import { type DesktopUi, fill, formatMoney, formatMonthSpan, type Lang } from "@omnie/localization";
+import { type DesktopUi, fill, formatMonthSpan, type Lang } from "@omnie/localization";
+import { headlineAmount } from "./finances.ts";
 
 // Nøgletal's Ind og ud thinks out loud (DESIGN.md; place 4 of docs/plans/thinking-out-loud.md): the months taken across
 // the chart, or every month it shows, summed exactly, and the sentence that says them.
@@ -61,11 +62,12 @@ export function sumInOut(months: readonly InOutMonth[], lo: number, hi: number):
   };
 }
 
-/** The sentence: the months said as the language says a span, what comes in and goes out in kroner and øre, and what
- * is held, apart from what goes out. */
+/** The sentence: the months said as the language says a span, what comes in and goes out, and what is held, apart from
+ * what goes out; its amounts short, in the unit of its largest (headlineAmount), the exact ones in the readout. */
 export function inOutSays(t: DesktopUi, lang: Lang, sum: InOutSum): string {
   const c = t.keyFigures.inOut;
-  const kr = (d: Dec) => formatMoney(lang, d.toFixed(), "DKK");
+  const largest = [sum.in, sum.overdue, sum.out, sum.held].reduce((a, b) => (b.abs().gt(a.abs()) ? b : a));
+  const kr = (d: Dec) => headlineAmount(lang, d, largest);
   // It leads the sentence: a capital, as Danish months are written small.
   const months = formatMonthSpan(lang, sum.from, sum.to);
   const period = months.charAt(0).toUpperCase() + months.slice(1);
