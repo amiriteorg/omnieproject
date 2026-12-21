@@ -1600,10 +1600,14 @@ export const desktopDa: DesktopUi = {
       "For det ene projekt på listen gemmer afslutningen prognosens (Hvor ender vi?) forventede omkostning, dækningsbidrag og dækningsgrad, Budgetarkets budget og godkendte omsætning, budgetjusteringer i Omnie og åbne disponeringer.",
     economic:
       "Fra e-conomic gemmes kun et fingeraftryk af tallene til og med {month}: en kode, lavet med en nøgle, der kun findes på denne computer, og hvor mange tal, den er lavet af, aldrig beløbene. e-conomic læses nu for de parrede projekter. Hvor e-conomics bogførte omkostning sætter den forventede omkostning, gemmes prognosen ikke, for så ville e-conomics beløb blive gemt.",
-    local: "Gemmes kun på denne computer og sendes aldrig nogen steder hen.",
-    asOfToday: "En afslutning gemmer tallene, som de står nu, i dag den {today}, under {month}.",
-    final: "En afslutning kan ikke ændres eller slettes i Omnie bagefter.",
-    finalWeb: "Rydder du dine filer i denne browser, når du logger ud, fjernes afslutningerne dog også.",
+    keepsShort: "Prognose, budget, omsætning og disponeringer for {count} projekter",
+    keepsShortOne: "Prognose, budget, omsætning og disponeringer for 1 projekt",
+    economicShort: "Fra e-conomic kun et fingeraftryk, aldrig beløbene",
+    local: "Kun på denne computer, sendes ingen steder",
+    asOfToday: "Gemmer tallene, som de står i dag den {today}, under {month}.",
+    final: "Kan ikke ændres eller slettes i Omnie bagefter",
+    finalWeb: "Rydder du browserens filer, når du logger ud, fjernes de dog også.",
+    whatKept: "Hvad gemmes?",
     confirm: "Afslut {month}",
     restateTitle: "Afslut {month} igen?",
     restateBody:
@@ -3243,7 +3247,8 @@ export const desktopDa: DesktopUi = {
     percentProblem: "Skriv et tal fra 0 til 100.",
     approveDialog: {
       title: "Godkend faktura {number}",
-      body: "{firm} · {amount} ekskl. moms. Godkendt fryses den og gemmes som bogføringsgrundlag. Den betales i e-conomic.",
+      body: "{firm} · {amount} ekskl. moms",
+      frozen: "Fryses som bogføringsgrundlag · betales i e-conomic",
       amount: "Godkendt beløb",
       amountHint: "Arbejdet berettiger {may} af fakturaen.",
       amountOver: "Højst fakturaens beløb, {amount}.",

@@ -138,6 +138,9 @@
     --swarm-rest: #6b8096;
     --swarm-aside: #b4c0cc;
     --swarm-quiet: rgba(64, 86, 114, 0.2);
+    /* A slice's dot still to invoice: the deep glass blue at 45% on white, 3.2:1 from an invoiced dot even where a dot
+       is a pixel or two and no line inside it can show (2.1:1 on white; the amounts are said in words). */
+    --swarm-coming: #a3b7ce;
     /* A person's projects (Mine timer, module 7), three at most, then the rest as one in --fill: told apart by every
        colour vision, every pair (validated, dataviz). Under 3:1 on white for two of them, so the hours are always said
        in words beside them. */
@@ -242,6 +245,8 @@
     --swarm-rest: #6e8095;
     --swarm-aside: #3b4757;
     --swarm-quiet: rgba(186, 204, 226, 0.2);
+    /* Still to invoice: the ice at 45% on the surface, 3.3:1 from an invoiced dot (3.0:1 on the surface). */
+    --swarm-coming: #566578;
     --project-1: #338ced;
     --project-2: #e76624;
     --project-3: #00a888;

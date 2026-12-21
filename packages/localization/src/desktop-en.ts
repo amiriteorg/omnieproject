@@ -1608,10 +1608,14 @@ const EN = {
       "For the 1 project on the list, the close keeps the expected cost, contribution and ratio of Where will we end up?, the Budgetark's budget and approved revenue, the budget edits made in Omnie, and its open commitments.",
     economic:
       "From e-conomic it keeps only a fingerprint of the figures up to the end of {month}: a code, made with a key that is only on this computer, and how many figures it was made of, never the amounts. e-conomic is read now for the paired projects. Where e-conomic's booked cost sets the expected cost, the forecast isn't kept, as that would keep e-conomic's amount.",
-    local: "Kept on this computer only, and never sent anywhere.",
-    asOfToday: "A close keeps the figures as they stand now, today {today}, under {month}.",
-    final: "A close can't be changed or deleted in Omnie afterwards.",
-    finalWeb: "Clearing your files in this browser when you sign out removes the closes too, though.",
+    keepsShort: "Forecast, budget, revenue and commitments for {count} projects",
+    keepsShortOne: "Forecast, budget, revenue and commitments for 1 project",
+    economicShort: "From e-conomic only a fingerprint, never the amounts",
+    local: "On this computer only, never sent anywhere",
+    asOfToday: "Keeps the figures as they stand today, {today}, under {month}.",
+    final: "Can't be changed or deleted in Omnie afterwards",
+    finalWeb: "Clearing this browser's files when you sign out removes them too, though.",
+    whatKept: "What is kept?",
     confirm: "Close {month}",
     restateTitle: "Close {month} again?",
     restateBody:
@@ -3246,7 +3250,8 @@ const EN = {
     percentProblem: "Enter a number from 0 to 100.",
     approveDialog: {
       title: "Approve invoice {number}",
-      body: "{firm} · {amount} excl. VAT. Approved, it is frozen and kept as bookkeeping material. It is paid in e-conomic.",
+      body: "{firm} · {amount} excl. VAT",
+      frozen: "Frozen as bookkeeping material · paid in e-conomic",
       amount: "Amount approved",
       amountHint: "The work justifies {may} of the invoice.",
       amountOver: "At most the invoice's amount, {amount}.",
