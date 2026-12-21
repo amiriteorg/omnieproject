@@ -1,6 +1,17 @@
 import { addDays, dueBy, type HoursPeriod, isCalendarMonths, nextPeriod, type Period, periodOf, previousPeriod } from "@omnie/finance";
 import { type DesktopUi, fill, type Lang, LOCALES, shortDates } from "@omnie/localization";
-import { type FormEvent, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+  type FormEvent,
+  type KeyboardEvent,
+  type PointerEvent,
+  useCallback,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { EMPTY, FIELD, FIELD_LABEL, LINK, PAGE_BODY, PageHead } from "../components/page.tsx";
 import { KpiStrip, Panel, PanelHead, PanelLoading, QuietButton, useLate } from "../components/panel.tsx";
 import { ScrollX } from "../components/scroll-x.tsx";
@@ -15,6 +26,7 @@ import {
 import { Button } from "../components/ui/button.tsx";
 import { ExportButton } from "../components.tsx";
 import { Icon } from "../icons.tsx";
+import { type DaySpan, hoursSays, spanHours } from "../lib/hours-says.ts";
 import { copenhagenDay, hoursOf, weekday } from "../lib/my-hours.ts";
 import { periodSpan, hoursOf as settingsHours, useOrgSettings } from "../lib/org-settings.ts";
 import { mayApprove, mayWrite, type Records, type RecordsFailure, recordsHere } from "../lib/records.ts";
@@ -153,6 +165,8 @@ export function TeamHoursView({
   const [opened, setOpened] = useState<Opened | null>(null);
   const [approving, setApproving] = useState<readonly PersonMonth[] | null>(null);
   const [said, setSaid] = useState<string | null>(null);
+  // Days taken across the grid (place 7), for the period they were taken in; another period shows none.
+  const [span, setSpanState] = useState<(DaySpan & { readonly anchor: string; readonly key: string }) | null>(null);
 
   const ready = read.state === "ready" && read.period.from === period.from && read.period.to === period.to ? read : null;
   const people = useMemo(() => (ready ? periodPeople(ready.period, ready.kept, ready.crews, ready.approvals) : []), [ready]);
@@ -167,6 +181,13 @@ export function TeamHoursView({
   const name = month ? monthName(lang, period.from.slice(0, 7)) : periodSpan(lang, period, true);
   const over = today > period.to;
   const due = dueBy(period, hours.dueDays);
+  const periodKey = `${period.from}/${period.to}`;
+  const taken = span && span.key === periodKey ? span : null;
+  const setSpan = (next: (DaySpan & { readonly anchor: string }) | null) => setSpanState(next ? { ...next, key: periodKey } : null);
+  const putBack = () => {
+    setSpanState(null);
+    document.querySelector<HTMLElement>(".team-grid thead button[tabindex='0']")?.focus();
+  };
   // A calendar month is approved as each person's timesheet; any other period by an approval of their days.
   const approves = month ? mayApprove(role, "timesheet") : mayWrite(role, "hours-approval");
   const writes = mayWrite(role, "timesheet");
@@ -330,6 +351,17 @@ export function TeamHoursView({
             </Panel>
           ) : (
             <>
+              {/* The answer first (DESIGN.md, place 7): the period's hours, approved and waiting, and the deadline; days
+                  taken across the grid, their hours. */}
+              <div className="hours-says flex flex-wrap items-center gap-x-3 gap-y-2">
+                <p
+                  aria-live="polite"
+                  className="hours-says-text m-0 font-semibold text-[20px] text-ink leading-[1.3] tracking-[-0.018em] tabular-nums"
+                >
+                  {hoursSays(t, lang, { name, period, due, today }, people, taken)}
+                </p>
+                {taken ? <QuietButton onClick={putBack}>{w.putBack}</QuietButton> : null}
+              </div>
               <KpiStrip label={month ? w.figures : w.figuresPeriod} className="mb-0">
                 <Key
                   label={w.total}
@@ -385,6 +417,8 @@ export function TeamHoursView({
                 toApprove={toApprove}
                 open={open}
                 approve={setApproving}
+                span={taken}
+                setSpan={setSpan}
               />
               <ByProject t={t} lang={lang} people={people} period={period} names={projectNames} />
             </>
@@ -519,6 +553,8 @@ function Grid({
   toApprove,
   open,
   approve,
+  span,
+  setSpan,
 }: {
   t: DesktopUi;
   lang: Lang;
@@ -534,14 +570,98 @@ function Grid({
   toApprove: readonly PersonMonth[];
   open: (p: PersonMonth) => void;
   approve: (months: readonly PersonMonth[]) => void;
+  /** The days taken (place 7): their hours are the totals, the other days quiet. */
+  span: (DaySpan & { readonly anchor: string }) | null;
+  setSpan: (next: (DaySpan & { readonly anchor: string }) | null) => void;
 }) {
   const w = t.teamHours;
   const id = useId();
+  const hintId = useId();
   const days = daysOfPeriod(period);
   const worked = new Set(days.filter((d) => people.some((p) => dayHours(p, d) > 0)));
   const narrow = (d: string) => weekday(d) > 4 && !worked.has(d);
   const dayTotal = (d: string) => people.reduce((a, p) => a + dayHours(p, d), 0);
   const total = people.reduce((a, p) => a + p.total, 0);
+
+  // ── Days taken (place 7): a drag across them, a click, or Shift and the arrows on their names ──
+  // The days a keyboard can reach: a weekend nobody worked is a sliver, passed over (a span across it still counts it).
+  const pickable = days.filter((d) => !narrow(d));
+  const [focusDay, setFocusDay] = useState<string | null>(null);
+  const focused = focusDay && pickable.includes(focusDay) ? focusDay : pickable.includes(today) ? today : (pickable[0] ?? null);
+  const inSpan = (d: string) => span !== null && span.from <= d && d <= span.to;
+  const sums = span ? spanHours(people, span) : null;
+  const take = (anchor: string, to: string) => setSpan({ from: anchor < to ? anchor : to, to: anchor < to ? to : anchor, anchor });
+  const focusOn = (d: string) => {
+    setFocusDay(d);
+    scroller.current?.querySelector<HTMLElement>(`thead button[data-day="${d}"]`)?.focus();
+  };
+  const onDayKey = (e: KeyboardEvent<HTMLButtonElement>, d: string) => {
+    if (e.key === "Escape") {
+      if (span) {
+        e.preventDefault();
+        setSpan(null);
+      }
+      return;
+    }
+    const i = pickable.indexOf(d);
+    const to =
+      e.key === "ArrowRight"
+        ? pickable[i + 1]
+        : e.key === "ArrowLeft"
+          ? pickable[i - 1]
+          : e.key === "Home"
+            ? pickable[0]
+            : e.key === "End"
+              ? pickable.at(-1)
+              : undefined;
+    if (to === undefined) return;
+    e.preventDefault();
+    // Shift from the span's end grows or shrinks it; from any other day a new span starts there. A plain arrow puts every
+    // day back, as Måned for måned's does.
+    if (e.shiftKey) take(span && (span.from === d || span.to === d) ? span.anchor : d, to);
+    else if (span) setSpan(null);
+    focusOn(to);
+  };
+  // A drag: the day under the pointer, held to the grid's first and last days.
+  const drag = useRef<{ readonly anchor: string; readonly last: string; readonly clear: boolean } | null>(null);
+  const dayAt = (x: number): string | null => {
+    const heads = [...(scroller.current?.querySelectorAll<HTMLElement>("thead th[data-day]") ?? [])];
+    let best: { day: string; far: number } | null = null;
+    for (const th of heads) {
+      const r = th.getBoundingClientRect();
+      const far = x < r.left ? r.left - x : x > r.right ? x - r.right : 0;
+      if (th.dataset.day && (!best || far < best.far)) best = { day: th.dataset.day, far };
+    }
+    return best?.day ?? null;
+  };
+  const onPointerDown = (e: PointerEvent<HTMLTableElement>) => {
+    if (e.button !== 0 || !(e.target instanceof Element)) return;
+    const cell = e.target.closest<HTMLElement>("thead th[data-day], tbody td[data-day]");
+    const d = cell?.dataset.day;
+    if (!cell || !d) return;
+    // A finger across the days scrolls the grid; across their names it takes them.
+    if (e.pointerType === "touch" && cell.tagName !== "TH") return;
+    const alone = span !== null && span.from === d && span.to === d;
+    const anchor = e.shiftKey && span ? span.anchor : d;
+    drag.current = { anchor, last: d, clear: alone && !e.shiftKey };
+    if (!drag.current.clear) take(anchor, d);
+    if (pickable.includes(d)) setFocusDay(d);
+    e.currentTarget.setPointerCapture(e.pointerId);
+  };
+  const onPointerMove = (e: PointerEvent<HTMLTableElement>) => {
+    const at = drag.current;
+    if (!at) return;
+    const d = dayAt(e.clientX);
+    if (!d || d === at.last) return;
+    drag.current = { ...at, last: d, clear: false };
+    take(at.anchor, d);
+  };
+  const onPointerUp = () => {
+    const at = drag.current;
+    drag.current = null;
+    // A press on the one day taken puts it back.
+    if (at?.clear) setSpan(null);
+  };
   // Where the grid is wider than its panel (a phone), it opens where the work is: today's column in this month, the
   // totals and states in a month that is over (the QC of 2026-12-20: it opened at the 1st, this week off-screen).
   const scroller = useRef<HTMLDivElement>(null);
@@ -563,7 +683,7 @@ function Grid({
       <PanelHead
         id={id}
         title={isMonthPeriod(period) ? w.grid.title : w.grid.titlePeriod}
-        info={over ? w.grid.note : isMonthPeriod(period) ? w.grid.noteOpen : w.grid.noteOpenPeriod}
+        info={`${over ? w.grid.note : isMonthPeriod(period) ? w.grid.noteOpen : w.grid.noteOpenPeriod} ${w.spanHint}.`}
         actions={
           toApprove.length > 0 ? (
             <Button type="button" size="sm" onClick={() => approve(toApprove)}>
@@ -577,8 +697,17 @@ function Grid({
       <ScrollX outer={scroller} className="relative px-2 pt-2 pb-1">
         {/* Where the grid scrolls anyway (a phone), a day's column is wide enough for its total: at 960 px they ran together,
             "37,537,5", 2 px apart (the QC of 2026-12-20). */}
+        <p id={hintId} className="sr-only">
+          {w.spanHint}
+        </p>
         <table
-          className="team-table w-full min-w-[960px] table-fixed border-separate border-spacing-[2px] text-[11.5px] @max-[700px]/work:min-w-[1100px]"
+          className="team-table w-full min-w-[960px] table-fixed select-none border-separate border-spacing-[2px] text-[11.5px] @max-[700px]/work:min-w-[1100px]"
+          onPointerDown={onPointerDown}
+          onPointerMove={onPointerMove}
+          onPointerUp={onPointerUp}
+          onPointerCancel={() => {
+            drag.current = null;
+          }}
           // A period longer than a month keeps each day's column as wide as a month's.
           style={days.length > 31 ? { minWidth: `${264 + days.length * 30}px` } : undefined}
         >
@@ -603,23 +732,42 @@ function Grid({
                   key={d}
                   scope="col"
                   data-day={d}
-                  className={cn("pb-1 text-center align-bottom font-normal text-ink-3 tabular-nums", d === today && "text-ring")}
+                  className={cn(
+                    "touch-pan-y pb-1 text-center align-bottom font-normal text-ink-3 tabular-nums",
+                    d === today && "text-ring",
+                    inSpan(d) && !narrow(d) && "font-semibold text-ink shadow-[inset_0_-2px_0_var(--accent)]",
+                  )}
                 >
                   {narrow(d) ? (
                     <span className="sr-only">{dayMonth(lang, d)}</span>
                   ) : (
-                    <>
+                    <button
+                      type="button"
+                      data-day={d}
+                      tabIndex={d === focused ? 0 : -1}
+                      aria-describedby={hintId}
+                      className="w-full cursor-pointer rounded-[4px] border-0 bg-transparent p-0 font-[inherit] text-inherit"
+                      onFocus={() => setFocusDay(d)}
+                      onKeyDown={(e) => onDayKey(e, d)}
+                      onClick={(e) => {
+                        // A press is taken on the pointer above; Enter and Space take the day, or put the one day back.
+                        if (e.detail !== 0) return;
+                        if (span && span.from === d && span.to === d) setSpan(null);
+                        else take(d, d);
+                      }}
+                    >
                       <span className="block text-[10px]" aria-hidden="true">
                         {weekdayLetter(lang, d)}
                       </span>
                       <span aria-hidden="true">{Number(d.slice(8))}</span>
                       <span className="sr-only">{dayMonth(lang, d)}</span>
-                    </>
+                    </button>
                   )}
                 </th>
               ))}
               <th scope="col" className="pb-1 text-right align-bottom font-medium text-[12.5px] text-ink-3">
-                {w.grid.total}
+                {/* The days taken, their hours below: the readout of the span. */}
+                {span ? <span className="text-[11px] text-ink">{periodSpan(lang, span)}</span> : w.grid.total}
               </th>
               <th scope="col" className="pb-1 pl-3 text-left align-bottom font-medium text-[12.5px] text-ink-3">
                 {w.grid.state}
@@ -643,12 +791,21 @@ function Grid({
                   {days.map((d) => {
                     const q = dayHours(p, d);
                     const gap = q === 0 && gaps.has(`${p.person}:${d}`);
+                    // Days taken keep their shade; the others go quiet, their hours still there to read.
+                    const quiet = span !== null && !inSpan(d);
                     return (
                       <td
                         key={d}
+                        data-day={d}
                         className={cn(
                           "h-8 rounded-[4px] text-center tabular-nums",
-                          q > 0 ? HEAT[shade(q)] : narrow(d) || d > today ? "" : "bg-[color-mix(in_srgb,var(--fill)_7%,transparent)]",
+                          quiet
+                            ? "text-ink-3"
+                            : q > 0
+                              ? HEAT[shade(q)]
+                              : narrow(d) || d > today
+                                ? ""
+                                : "bg-[color-mix(in_srgb,var(--fill)_7%,transparent)]",
                           // A weekday Omnie asks about, outlined in Warning: at 1.1:1 on the dark card it was all but
                           // gone (the QC of 2026-12-20). Said in words in "at se på" above.
                           gap && GAP,
@@ -661,7 +818,11 @@ function Grid({
                       </td>
                     );
                   })}
-                  <td className="pr-1 text-right font-semibold text-[13px] tabular-nums">{p.total > 0 ? number(lang, p.total) : "–"}</td>
+                  <td className="pr-1 text-right font-semibold text-[13px] tabular-nums">
+                    {(sums ? (sums.byPerson.get(p.person) ?? 0) : p.total) > 0
+                      ? number(lang, sums ? (sums.byPerson.get(p.person) ?? 0) : p.total)
+                      : "–"}
+                  </td>
                   <td className="pl-3">
                     {state === "approved" ? (
                       <span className="inline-flex items-center gap-1 text-[12.5px] text-good">
@@ -688,11 +849,17 @@ function Grid({
                 {w.grid.dayTotal}
               </th>
               {days.map((d) => (
-                <td key={d} className="pt-1.5 text-center text-[10.5px] text-ink-3 tracking-[-0.03em] tabular-nums">
+                <td
+                  key={d}
+                  className={cn(
+                    "pt-1.5 text-center text-[10.5px] text-ink-3 tracking-[-0.03em] tabular-nums",
+                    inSpan(d) && "font-medium text-ink",
+                  )}
+                >
                   {dayTotal(d) > 0 ? number(lang, dayTotal(d)) : ""}
                 </td>
               ))}
-              <td className="pt-1.5 pr-1 text-right font-semibold text-[13px] tabular-nums">{number(lang, total)}</td>
+              <td className="pt-1.5 pr-1 text-right font-semibold text-[13px] tabular-nums">{number(lang, sums ? sums.total : total)}</td>
               <td />
             </tr>
           </tfoot>
