@@ -222,14 +222,14 @@ describe("September, short", () => {
 describe("a span of months", () => {
   it("says the year once where both months share it, and one month as itself", () => {
     expect(formatMonthSpan("da", "2026-09", "2026-12")).toBe("september–december 2026");
-    // English sets the dash between thin spaces.
-    expect(formatMonthSpan("en", "2026-09", "2026-12")).toBe("September\u2009–\u2009December 2026");
+    // English sets the dash between spaces, thin ones or plain as the engine's ICU has it (Node's thin, Bun's plain).
+    expect(formatMonthSpan("en", "2026-09", "2026-12")).toMatch(/^September[\u2009 ]–[\u2009 ]December 2026$/u);
     expect(formatMonthSpan("da", "2026-09", "2026-09")).toBe("september 2026");
     // Across a new year each month keeps its year (the dash's spacing is the platform's).
     const across = formatMonthSpan("da", "2026-11", "2027-02");
     expect(across.indexOf("november 2026")).toBe(0);
     expect(across.endsWith("februar 2027")).toBe(true);
-    expect(formatMonthSpan("en", "2026-08", "2026-09")).toBe("August\u2009–\u2009September 2026");
+    expect(formatMonthSpan("en", "2026-08", "2026-09")).toMatch(/^August[\u2009 ]–[\u2009 ]September 2026$/u);
     expect(formatMonthSpan("da", "x", "2026-09")).toBe("x – september 2026");
   });
 });
