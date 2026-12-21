@@ -1,7 +1,7 @@
 import { type DesktopUi, fill, formatMoney, formatMonth, type Lang } from "@omnie/localization";
 import { type FormEvent, type KeyboardEvent, useEffect, useId, useRef, useState } from "react";
 import { Confirm } from "../components/confirm.tsx";
-import { FIELD, FIELD_LABEL, SELECT } from "../components/page.tsx";
+import { FIELD, FIELD_LABEL, LINK, SELECT } from "../components/page.tsx";
 import { Panel, PanelHead, QuietButton } from "../components/panel.tsx";
 import { Button } from "../components/ui/button.tsx";
 import { errorText } from "../components.tsx";
@@ -112,6 +112,13 @@ export function CommitmentsPanel({ t, lang, row, committing }: { t: DesktopUi; l
   const lines = lineChoices(row.plan);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [said, setSaid] = useState<string | null>(null);
+  // The one just removed and where it was, while what was said of it is shown: Fortryd puts it back there (the audit of
+  // 2026-12-21, money 12: removing asked first, and had no way back).
+  const [removed, setRemoved] = useState<{ readonly item: Commitment; readonly at: number } | null>(null);
+  const say = (text: string | null, gone: { readonly item: Commitment; readonly at: number } | null = null) => {
+    setSaid(text);
+    setRemoved(gone);
+  };
   const addButton = useRef<HTMLButtonElement>(null);
   // Once the form closes, the focus goes to the panel's Tilføj, there again then: the button that opened the form may be gone.
   const refocus = useRef(false);
@@ -132,7 +139,7 @@ export function CommitmentsPanel({ t, lang, row, committing }: { t: DesktopUi; l
   /** Saves the project's list as it is to be; answers the error code, or null. */
   const save = async (next: readonly Commitment[], done: string): Promise<string | null> => {
     const code = await committing.save(row.key, next);
-    if (!code) setSaid(done);
+    if (!code) say(done);
     return code;
   };
 
@@ -149,7 +156,7 @@ export function CommitmentsPanel({ t, lang, row, committing }: { t: DesktopUi; l
               ref={addButton}
               className="commitment-add"
               onClick={() => {
-                setSaid(null);
+                say(null);
                 setDraft({ id: null, description: "", amount: "", line: "", month: "" });
               }}
             >
@@ -197,7 +204,7 @@ export function CommitmentsPanel({ t, lang, row, committing }: { t: DesktopUi; l
                     from={before}
                     to={row.key}
                     done={(text, ok) => {
-                      setSaid(text);
+                      say(text);
                       if (ok) setMoved((n) => n + 1);
                     }}
                   />
@@ -249,7 +256,7 @@ export function CommitmentsPanel({ t, lang, row, committing }: { t: DesktopUi; l
                       aria-label={fill(t.commitments.editNamed, { description: c.description })}
                       disabled={committing.busy || draft !== null}
                       onClick={() => {
-                        setSaid(null);
+                        say(null);
                         setDraft({
                           id: c.id,
                           description: c.description,
@@ -261,29 +268,26 @@ export function CommitmentsPanel({ t, lang, row, committing }: { t: DesktopUi; l
                     >
                       {t.commitments.edit}
                     </QuietButton>
-                    <Confirm
-                      trigger={
-                        <QuietButton
-                          aria-label={fill(t.commitments.removeNamed, { description: c.description })}
-                          disabled={committing.busy || draft !== null}
-                        >
-                          {t.commitments.remove}
-                        </QuietButton>
-                      }
-                      title={t.commitments.removeTitle}
-                      body={fill(t.commitments.removeBody, { description: c.description, amount: moneyText(lang, c.amount) })}
-                      action={t.commitments.remove}
-                      cancel={t.confirm.cancel}
-                      onConfirm={() =>
+                    {/* Removed at once, said, with Fortryd beside it: no question first. */}
+                    <QuietButton
+                      aria-label={fill(t.commitments.removeNamed, { description: c.description })}
+                      disabled={committing.busy || draft !== null}
+                      onClick={() => {
+                        const at = list.findIndex((other) => other.id === c.id);
                         void save(
                           list.filter((other) => other.id !== c.id),
                           fill(t.commitments.removed, { description: c.description }),
                         ).then((code) => {
-                          if (code) setSaid(errorText(t, code));
-                          else setMoved((n) => n + 1);
-                        })
-                      }
-                    />
+                          if (code) say(errorText(t, code));
+                          else {
+                            setRemoved({ item: c, at });
+                            setMoved((n) => n + 1);
+                          }
+                        });
+                      }}
+                    >
+                      {t.commitments.remove}
+                    </QuietButton>
                   </span>
                 </li>
               ))}
@@ -320,7 +324,36 @@ export function CommitmentsPanel({ t, lang, row, committing }: { t: DesktopUi; l
             />
           ) : null}
           <div role="status" className="commitments-status px-5 pb-4 empty:hidden">
-            {said ? <p className="m-0 mt-2 rounded-md border border-border bg-surface-2 px-3 py-2 text-[13px] text-ink-2">{said}</p> : null}
+            {said ? (
+              <p className="m-0 mt-2 rounded-md border border-border bg-surface-2 px-3 py-2 text-[13px] text-ink-2">
+                {said}
+                {removed ? (
+                  <>
+                    {" "}
+                    <button
+                      type="button"
+                      className={cn(LINK, "commitment-undo")}
+                      disabled={committing.busy}
+                      onClick={() => {
+                        // Back where it was, in the list as it is now; already back (another window), nothing is saved.
+                        const now = committing.projects[row.key] ?? [];
+                        const { item, at } = removed;
+                        if (now.some((other) => other.id === item.id)) return say(null);
+                        void save(
+                          [...now.slice(0, at), item, ...now.slice(at)],
+                          fill(t.commitments.undone, { description: item.description }),
+                        ).then((code) => {
+                          if (code) say(errorText(t, code));
+                          else setMoved((n) => n + 1);
+                        });
+                      }}
+                    >
+                      {t.commitments.undo}
+                    </button>
+                  </>
+                ) : null}
+              </p>
+            ) : null}
           </div>
         </>
       )}
