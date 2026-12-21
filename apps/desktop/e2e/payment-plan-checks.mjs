@@ -665,12 +665,15 @@ for (const theme of ["light", "dark"]) {
   const next = flat(await row.locator("td").last().innerText());
   const summary = await pg.getByRole("heading", { level: 1 }).locator("..").innerText();
   check(
-    "the list: an instalment overdue is said, in the bad colour with its icon, and the plan is counted",
-    next === "Solgt, forfalden siden 1. december 2026" &&
+    "the list: an instalment overdue is said, its state and date first in the bad colour with its icon, then its name",
+    next === "Forfalden siden 1. december 2026 Solgt" &&
       (await row
         .locator("td")
         .last()
-        .evaluate((td) => td.classList.contains("text-bad") && td.querySelectorAll("svg").length === 1)) &&
+        .evaluate(
+          (td) =>
+            td.querySelector(".text-bad")?.textContent === "Forfalden siden 1. december 2026" && td.querySelectorAll("svg").length === 1,
+        )) &&
       summary.includes("1 med forfalden fakturering"),
     `${next} | ${flat(summary)}`,
   );
@@ -680,6 +683,39 @@ for (const theme of ["light", "dark"]) {
   await pg.waitForTimeout(300);
   const split = await brokenWords(pg, ".payment-plans-table th, .payment-plans-table td");
   check("on a phone, no word in the list is split across lines", split.length === 0, split.join(" | "));
+  // The second design review of 2026-12-21: at 390 Næste rate was a column 87px wide, and one sentence ran to nine lines.
+  // On a phone it is under each project's name: its date or state first, then the instalment's name, three lines at most.
+  const phone = await pg.locator(".payment-plans-table").evaluate((table) => {
+    const lines = (el) => {
+      const tops = new Set();
+      const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+      while (walk.nextNode()) {
+        const r = document.createRange();
+        r.selectNodeContents(walk.currentNode);
+        for (const b of r.getClientRects()) if (b.width > 0) tops.add(Math.round(b.top));
+      }
+      return tops.size;
+    };
+    const column = [...table.querySelectorAll("thead th")].find((th) => th.textContent.trim() === "Næste rate");
+    const under = [...table.querySelectorAll(".plan-next-phone")];
+    return {
+      column: column ? getComputedStyle(column).display : "gone",
+      shown: under.filter((u) => u.getBoundingClientRect().height > 0).length,
+      rows: table.querySelectorAll("tbody tr").length,
+      most: Math.max(...under.map(lines)),
+    };
+  });
+  const under = flat(
+    await row
+      .locator(".plan-next-phone")
+      .innerText({ timeout: 5000 })
+      .catch(() => ""),
+  );
+  check(
+    "on a phone, Næste rate is under each project's name, not a column: its date or state first, three lines at most",
+    phone.column === "none" && phone.shown === phone.rows && phone.most <= 3 && under === "Forfalden siden 1. december 2026 Solgt",
+    `${JSON.stringify(phone)} | ${under}`,
+  );
   await pg.close();
 }
 

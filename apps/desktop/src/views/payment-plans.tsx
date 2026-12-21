@@ -13,6 +13,7 @@ import {
   economicDifference,
   newPlan,
   nextMilestone,
+  nextParts,
   nextText,
   offContract,
   overdueOn,
@@ -47,6 +48,26 @@ const known = (d: Dec) => ({ state: "known", amount: d.toFixed(2), source: "calc
 /** The contract, on a phone left to the opened plan: what is to invoice and when says more there (the audit of
  * 2026-12-20, M10: the money columns left Næste rate one letter wide). */
 const NOT_ON_A_PHONE = "@max-[520px]/work:hidden";
+/** On a phone only: Næste rate under the project's name, where its own column was 87px wide. */
+const ON_A_PHONE = "hidden @max-[520px]/work:block";
+
+/** Næste rate: when, or the plan's state, first, in its colour and with its icon; then the instalment's name, quieter. */
+function NextRate({ t, lang, next, today }: { t: DesktopUi; lang: Lang; next: PaymentMilestone | null; today: string }) {
+  const { when, name } = nextParts(t, lang, next, today);
+  const late = overdueOn(next, today);
+  return (
+    <>
+      {when === null ? null : (
+        <span className={cn("flex items-center gap-1.5", next === null ? "text-good" : late ? "text-bad" : "text-ink-2")}>
+          {next === null ? <Icon name="check" size={15} /> : null}
+          {late ? <Icon name="attention" size={15} /> : null}
+          {when}
+        </span>
+      )}
+      {name === null ? null : <span className={cn("block", when === null ? "text-ink-2" : "mt-0.5 text-[12.5px] text-ink-3")}>{name}</span>}
+    </>
+  );
+}
 
 /** The plan open when the person went to another place: open again when they come back, as they left it. */
 let lastOpened: OpenedPlan | null = null;
@@ -379,7 +400,7 @@ export function PaymentPlansView({
                   <caption className="sr-only">{p.caption}</caption>
                   <thead>
                     <tr>
-                      <th scope="col" className={cn(HEAD, "w-[24%] pl-4 @max-[520px]/work:w-[36%]")}>
+                      <th scope="col" className={cn(HEAD, "w-[24%] pl-4 @max-[520px]/work:w-auto")}>
                         {p.columns.project}
                       </th>
                       <th scope="col" className={cn(HEAD, "w-[124px] text-right", NOT_ON_A_PHONE)}>
@@ -391,10 +412,11 @@ export function PaymentPlansView({
                       <th scope="col" className={cn(HEAD, "w-[124px] text-right", WIDE_COLUMN)}>
                         {p.columns.invoiced}
                       </th>
-                      <th scope="col" className={cn(HEAD, "w-[124px] text-right")}>
+                      {/* On a phone 100px: "1.051.900" needs 76, and the room is Næste rate's, under the project's name. */}
+                      <th scope="col" className={cn(HEAD, "w-[124px] text-right @max-[520px]/work:w-[100px]")}>
                         {p.columns.toInvoice}
                       </th>
-                      <th scope="col" className={HEAD}>
+                      <th scope="col" className={cn(HEAD, NOT_ON_A_PHONE)}>
                         {p.columns.next}
                       </th>
                     </tr>
@@ -415,6 +437,9 @@ export function PaymentPlansView({
                             {row.project === null ? p.editor.headingNew : label(row.project)}
                           </button>
                           {row.unsaved ? <span className="block text-[12.5px] text-ink-3">{p.notSaved}</span> : null}
+                          <span className={cn("plan-next-phone mt-1.5 text-[12.5px]", ON_A_PHONE)}>
+                            <NextRate t={t} lang={lang} next={row.next} today={today} />
+                          </span>
                         </th>
                         <td
                           className={cn(CELL, "text-right tabular-nums", NOT_ON_A_PHONE, row.contract === null ? "text-ink-3" : undefined)}
@@ -448,12 +473,8 @@ export function PaymentPlansView({
                           )}
                         </td>
                         <td className={cn(CELL, "text-right tabular-nums")}>{amount(lang, row.toInvoice)}</td>
-                        <td className={cn(CELL, row.next === null ? "text-good" : overdueOn(row.next, today) ? "text-bad" : "text-ink-2")}>
-                          <span className="inline-flex items-center gap-1.5">
-                            {row.next === null ? <Icon name="check" size={15} /> : null}
-                            {overdueOn(row.next, today) ? <Icon name="attention" size={15} /> : null}
-                            {nextText(t, lang, row.next, today)}
-                          </span>
+                        <td className={cn(CELL, "plan-next", NOT_ON_A_PHONE)}>
+                          <NextRate t={t} lang={lang} next={row.next} today={today} />
                         </td>
                       </tr>
                     ))}

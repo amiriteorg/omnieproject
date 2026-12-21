@@ -1,5 +1,5 @@
 import { changeOrderFigures, type Dec, type ProjectPaymentPlan, parseDecimal, paymentPlanFigures } from "@omnie/finance";
-import { desktopDa } from "@omnie/localization";
+import { desktopDa, desktopEn } from "@omnie/localization";
 import { describe, expect, it } from "vitest";
 import { type KeptChangeOrder, newChangeOrder } from "./change-order.ts";
 import { demoRecords } from "./demo/records.ts";
@@ -18,6 +18,7 @@ import {
   newMilestone,
   newPlan,
   nextMilestone,
+  nextParts,
   nextText,
   offContract,
   PAYMENT_PLAN_KIND,
@@ -211,6 +212,24 @@ describe("changing a payment plan", () => {
     expect(nextText(desktopDa, "da", newMilestone({ name: "Rate 2", phase: "opstart" }))).toBe("Rate 2, ved opstart");
     expect(nextText(desktopDa, "da", newMilestone({ name: "Rate 2", due: "2027-03-01" }))).toBe("Rate 2, 1. marts 2027");
     expect(nextText(desktopDa, "da", null)).toBe("Alt er faktureret");
+  });
+
+  it("says Næste rate in two parts for the list: when, or the state, first, then the instalment's name", () => {
+    const parts = (next: Parameters<typeof nextParts>[2], today?: string, lang: "da" | "en" = "da") =>
+      nextParts(lang === "da" ? desktopDa : desktopEn, lang, next, today);
+    expect(parts(null)).toEqual({ when: "Alt er faktureret", name: null });
+    expect(parts(newMilestone({ name: "Rate 2", due: "2027-03-01" }), "2026-12-15")).toEqual({ when: "1. marts 2027", name: "Rate 2" });
+    expect(parts(newMilestone({ name: "Rate 2", due: "2026-12-01" }), "2026-12-15")).toEqual({
+      when: "Forfalden siden 1. december 2026",
+      name: "Rate 2",
+    });
+    expect(parts(newMilestone({ name: "Rate 2", due: "2026-12-01" }), "2026-12-15", "en").when).toBe("Overdue since 1 December 2026");
+    // Due today is not overdue, as nextText has it.
+    expect(parts(newMilestone({ name: "Rate 2", due: "2026-12-15" }), "2026-12-15").when).toBe("15. december 2026");
+    expect(parts(newMilestone({ name: "Rate 2", phase: "opstart" }))).toEqual({ when: "Ved opstart", name: "Rate 2" });
+    // A name that says its phase already, or neither date nor phase: the name alone.
+    expect(parts(newMilestone({ name: "Ved opstart", phase: "opstart" }))).toEqual({ when: null, name: "Ved opstart" });
+    expect(parts(newMilestone({ name: "Rate 2" }))).toEqual({ when: null, name: "Rate 2" });
   });
 });
 
