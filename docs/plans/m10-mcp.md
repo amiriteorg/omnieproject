@@ -8,7 +8,7 @@ in a browser, and it sends what people keep in Omnie to another company's AI mod
 "Module 10 approved": the plan as recommended below.
 
 1. **Where:** option A, on the portal: MCP over Streamable HTTP at `app.omnie.dk/mcp`, agents authorized with OAuth 2.1
-   and the person's passkey. An ADR records it before the code.
+   and the person's passkey. [ADR-0011](../decisions/0011-mcp-on-the-portal.md) records it before the code.
 2. **Consent:** the administrator consents to `mcp` once for the organization, and each person allows each agent;
    either can be withdrawn, and the next call is refused.
 3. **People:** as recommended. Hours as totals per project and week, never per person; who approved a record by role,
