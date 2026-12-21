@@ -2786,10 +2786,21 @@ async function child(url, fixtures) {
         () => true,
         () => false,
       );
+    // The outcome is said when the withdrawal is answered, and the list is read again after it: the row goes a moment
+    // later (in WebKit, after the message is on screen).
+    const sinceSaid = Date.now();
+    const offList = await page
+      .locator(".portal-people .pending")
+      .first()
+      .waitFor({ state: "detached", timeout: 10_000 })
+      .then(
+        () => true,
+        () => false,
+      );
     check(
       "an administrator sees the open invitations, and withdrawing one asks first, then takes it off the list",
-      listed && withdrawnSaid && withdrawn.length === 1 && (await page.locator(".portal-people .pending").count()) === 0,
-      `listed ${listed}, said ${withdrawnSaid}, withdrawn ${withdrawn.length}`,
+      listed && withdrawnSaid && withdrawn.length === 1 && offList,
+      `listed ${listed}, said ${withdrawnSaid}, withdrawn ${withdrawn.length}, off the list ${offList} (${Date.now() - sinceSaid} ms after it was said)`,
     );
     const readsBeforeLeaving = consentReads;
     await toList(page);

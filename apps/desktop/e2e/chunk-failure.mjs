@@ -12,9 +12,10 @@ async function refusing(context, chunk, { stamped }) {
   const pg = await context.newPage();
   const state = { loads: 0, refused: 0, errors: [] };
   // A document loaded, not a navigation within it: Back and Forward (lib/view-history.ts) push and replace history entries,
-  // which Playwright reports as the main frame navigating too.
+  // which Playwright reports as the main frame navigating too. Firefox also reports the blank page a new tab starts on,
+  // which isn't the app's: it is not counted.
   pg.on("domcontentloaded", () => {
-    state.loads += 1;
+    if (pg.url() !== "about:blank") state.loads += 1;
   });
   pg.on("pageerror", (e) => state.errors.push(String(e)));
   // Always opens on Projekter, whatever place the context's earlier pages left remembered (a remembered place whose file is
