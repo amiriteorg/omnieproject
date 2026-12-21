@@ -2655,6 +2655,11 @@ const EN = {
       "rates-exist": "The organization already has its hourly rates. Change them instead.",
       "not-on-crew": "A line is on a project the person isn't on that day. Put them on the project, or change the day.",
       "future-day": "Hours are written as they are worked: a day after today can't be saved yet.",
+      "approval-kept": "An approval isn't changed: it stays as it was given.",
+      "approval-overlaps": "Part of the period is approved already. Approve the days after it.",
+      "approval-differs": "The hours have changed since they were read. Read them again, and approve what they say now.",
+      "period-open": "The period isn't over yet: hours are approved once its last day has passed.",
+      "period-approved": "The day is in an approved period and can't be changed.",
     },
   },
   myHours: {

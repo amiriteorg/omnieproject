@@ -75,6 +75,7 @@ type Refused = { readonly ok: false; readonly problems: readonly CalculationProb
 export type ReadCrew = { readonly ok: true; readonly crew: ProjectCrew } | Refused;
 export type ReadTimesheet = { readonly ok: true; readonly timesheet: Timesheet; readonly figures: TimesheetFigures } | Refused;
 export type ReadRates = { readonly ok: true; readonly rates: HourRates } | Refused;
+export type ReadHoursApproval = { readonly ok: true; readonly approval: HoursApproval } | Refused;
 
 // ── A project's crew ──────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -182,9 +183,20 @@ export function readTimesheet(body: unknown): ReadTimesheet {
   if (typeof month !== "string" || !isMonth(month)) r.fail("month", month === undefined ? "missing" : "out-of-range");
   const note = r.text(body, "note", "", HOURS_LIMITS.note, true, true);
 
+  // In the month: a day of another is out of range.
+  const days = readDays(r, body, 31, (day) => typeof month !== "string" || day.startsWith(`${month}-`));
+
+  if (r.problems.length > 0) return { ok: false, problems: r.problems };
+  const timesheet: Timesheet = { format: HOURS_FORMAT, person: who, name, month: month as string, days, note };
+  return { ok: true, timesheet, figures: timesheetFigures(timesheet) };
+}
+
+/** The days of a timesheet or an approval, each with its lines: inside what `inside` allows, a day once, oldest first, and
+ * no day over 24 hours. */
+function readDays(r: Reader, body: Json, max: number, inside: (day: string) => boolean): TimesheetDay[] {
   const days: TimesheetDay[] = [];
   let before = "";
-  for (const [i, raw] of r.list(body, "days", "", 31).entries()) {
+  for (const [i, raw] of r.list(body, "days", "", max).entries()) {
     const path = `days.${i}.`;
     if (!isObject(raw)) {
       r.fail(path.slice(0, -1), "unknown");
@@ -193,8 +205,8 @@ export function readTimesheet(body: unknown): ReadTimesheet {
     r.only(raw, ["date", "lines"], path);
     const day = date(r, raw, "date", path);
     if (day !== "") {
-      // In the month, a day once, oldest first.
-      if (typeof month === "string" && !day.startsWith(`${month}-`)) r.fail(`${path}date`, "out-of-range");
+      // Inside what is read, a day once, oldest first.
+      if (!inside(day)) r.fail(`${path}date`, "out-of-range");
       else if (day === before) r.fail(`${path}date`, "duplicate");
       else if (day < before) r.fail(`${path}date`, "out-of-range");
       before = day;
@@ -217,10 +229,7 @@ export function readTimesheet(body: unknown): ReadTimesheet {
     if (total.gt(24)) r.fail(`${path}lines`, "out-of-range");
     days.push({ date: day, lines });
   }
-
-  if (r.problems.length > 0) return { ok: false, problems: r.problems };
-  const timesheet: Timesheet = { format: HOURS_FORMAT, person: who, name, month: month as string, days, note };
-  return { ok: true, timesheet, figures: timesheetFigures(timesheet) };
+  return days;
 }
 
 export function timesheetFigures(t: Timesheet): TimesheetFigures {
@@ -340,10 +349,31 @@ export type HoursProblem =
   /** A line is on a project whose crew doesn't name the person on that day. */
   | "not-on-crew"
   /** A day after today: hours are registered as they are worked. */
-  | "future-day";
+  | "future-day"
+  /** An approval is kept as it was made: it is never changed. */
+  | "approval-kept"
+  /** The period meets one already approved for the person. */
+  | "approval-overlaps"
+  /** An approval's copy isn't what the person's timesheets hold for its days. */
+  | "approval-differs"
+  /** The period isn't over: hours are approved once its last day has passed. */
+  | "period-open"
+  /** A timesheet would change a day inside a period approved. */
+  | "period-approved";
 
 /** The HoursProblems no other kind's rules have, to tell one from what isn't (an answer read over the network). */
-export const HOURS_PROBLEMS: readonly HoursProblem[] = ["crew-exists", "timesheet-exists", "rates-exist", "not-on-crew", "future-day"];
+export const HOURS_PROBLEMS: readonly HoursProblem[] = [
+  "crew-exists",
+  "timesheet-exists",
+  "rates-exist",
+  "not-on-crew",
+  "future-day",
+  "approval-kept",
+  "approval-overlaps",
+  "approval-differs",
+  "period-open",
+  "period-approved",
+];
 
 /** One of a kind where one is the answer (a project's crew, the organization's rates): `others` are the kind's IDs for
  * it, this one among them where it is saved (`id`). */
@@ -367,6 +397,99 @@ export function timesheetProblem(
       const crew = crewOf(line.project);
       if (!crew || !onCrew(crew, sheet.person, day.date)) return "not-on-crew";
     }
+  }
+  return null;
+}
+
+// ── Hours approved by a period ────────────────────────────────────────────────────────────────────────────────────────
+//
+// Where the organization approves hours by a period other than the month (a week, two, a month from the 16th: its
+// settings, docs/plans/org-settings.md), approving a person's period makes an approval: the period and a copy of every
+// day of theirs in it with hours. It is kept as it is made and never changed, so what was approved, and by whom, stays.
+// The timesheets stay by month; a day inside a period approved can't change in them after.
+
+/** The longest period an approval covers: a year and a day, the most twelve months can be. */
+export const APPROVAL_DAYS = 366;
+
+export interface HoursApproval {
+  readonly format: typeof HOURS_FORMAT;
+  /** Whose hours: their portal user ID, the record's subject. */
+  readonly person: string;
+  readonly name: string;
+  /** The period's first day and its last. */
+  readonly from: string;
+  readonly to: string;
+  /** The days in it with hours, as the timesheets held them: oldest first, a day once. */
+  readonly days: readonly TimesheetDay[];
+  readonly note: string;
+}
+
+const dayNumber = (d: string) => Date.UTC(Number(d.slice(0, 4)), Number(d.slice(5, 7)) - 1, Number(d.slice(8, 10))) / 86_400_000;
+
+export function readHoursApproval(body: unknown): ReadHoursApproval {
+  const r = new Reader();
+  if (!isObject(body)) return { ok: false, problems: [{ path: "", problem: "unknown" }] };
+  r.only(body, ["format", "person", "name", "from", "to", "days", "note"], "");
+  if (body.format !== HOURS_FORMAT) r.fail("format", body.format === undefined ? "missing" : "unknown");
+  const who = person(r, body, "person", "");
+  const name = said(r, body, "name", "", HOURS_LIMITS.name);
+  const from = date(r, body, "from", "");
+  const to = date(r, body, "to", "");
+  if (from !== "" && to !== "" && (to < from || dayNumber(to) - dayNumber(from) >= APPROVAL_DAYS)) r.fail("to", "out-of-range");
+  const note = r.text(body, "note", "", HOURS_LIMITS.note, true, true);
+  // In the period, and only days with hours: a day without any is no part of what was looked over.
+  const days = readDays(r, body, APPROVAL_DAYS, (day) => from === "" || to === "" || (from <= day && day <= to));
+  for (const [i, day] of days.entries()) if (day.lines.length === 0) r.fail(`days.${i}.lines`, "missing");
+  if (r.problems.length > 0) return { ok: false, problems: r.problems };
+  return { ok: true, approval: { format: HOURS_FORMAT, person: who, name, from, to, days, note } };
+}
+
+/** Two days' lines are the same: each line's project, hours (7.5 is 7.50) and note, in the order kept. */
+function sameLines(a: readonly TimesheetLine[], b: readonly TimesheetLine[]): boolean {
+  return (
+    a.length === b.length &&
+    a.every((line, i) => {
+      const other = b[i];
+      return other !== undefined && line.project === other.project && new Dec(line.hours).eq(other.hours) && line.note === other.note;
+    })
+  );
+}
+
+/** Whether `days` hold what `held` holds on every day from `from` to `to` (a day without lines is as no day). */
+function holds(days: readonly TimesheetDay[], held: readonly TimesheetDay[], from: string, to: string): boolean {
+  const lines = (list: readonly TimesheetDay[], date: string) => list.find((d) => d.date === date)?.lines ?? [];
+  const dates = new Set([...days, ...held].map((d) => d.date).filter((d) => from <= d && d <= to));
+  return [...dates].every((date) => sameLines(lines(days, date), lines(held, date)));
+}
+
+/** Why an approval can't be kept, or null where it can. `id`: the approval where it is saved again, which is never
+ * allowed; `others`: the periods of the person's other approvals; `sheets`: the person's timesheets for the months the
+ * period meets; `today`: the organization's date. */
+export function approvalProblem(
+  id: string | null,
+  approval: HoursApproval,
+  others: readonly { readonly from: string; readonly to: string }[],
+  sheets: readonly Timesheet[],
+  today: string,
+): HoursProblem | null {
+  if (id !== null) return "approval-kept";
+  if (approval.to >= today) return "period-open";
+  if (others.some((o) => o.from <= approval.to && approval.from <= o.to)) return "approval-overlaps";
+  const held = sheets.filter((s) => s.person === approval.person).flatMap((s) => s.days);
+  return holds(approval.days, held, approval.from, approval.to) ? null : "approval-differs";
+}
+
+/** Why a timesheet can't be kept as it would change a day inside a period approved for its person, or null. `approvals`:
+ * the person's. */
+export function approvedDayProblem(sheet: Timesheet, approvals: readonly HoursApproval[]): HoursProblem | null {
+  const first = `${sheet.month}-01`;
+  const last = `${sheet.month}-31`;
+  for (const a of approvals) {
+    if (a.person !== sheet.person || a.to < first || a.from > last) continue;
+    // Only the month's part of the period: the rest is in the person's other timesheets.
+    const from = a.from > first ? a.from : first;
+    const to = a.to < last ? a.to : last;
+    if (!holds(sheet.days, a.days, from, to)) return "period-approved";
   }
   return null;
 }

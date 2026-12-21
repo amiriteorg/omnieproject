@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
+  approvalProblem,
+  approvedDayProblem,
   type HourRates,
+  type HoursApproval,
   hoursByProject,
   isDate,
   onCrew,
@@ -8,6 +11,7 @@ import {
   type ProjectCrew,
   rateOn,
   readCrew,
+  readHoursApproval,
   readRates,
   readTimesheet,
   type Timesheet,
@@ -229,5 +233,88 @@ describe("checked against the organization's other records", () => {
     // A day with no lines says nothing about a project, today or not.
     const empty: Timesheet = { ...sheet, days: [{ date: "2026-12-31", lines: [] }] };
     expect(timesheetProblem(null, empty, [], both, "2026-12-15")).toBeNull();
+  });
+});
+
+describe("hours approved by a period", () => {
+  // Ada's 1st and 2nd of December (sheetBody), approved as the week of Monday 30 November to Sunday 6 December.
+  const week = {
+    format: 1,
+    person: ADA,
+    name: "Ada Invented",
+    from: "2026-11-30",
+    to: "2026-12-06",
+    days: sheetBody.days,
+    note: "",
+  };
+  const read = readHoursApproval(week);
+  const sheetRead = readTimesheet(sheetBody);
+  if (!read.ok || !sheetRead.ok) throw new Error("not read");
+  const approval: HoursApproval = read.approval;
+  const sheet: Timesheet = sheetRead.timesheet;
+  const november: Timesheet = { ...sheet, month: "2026-11", days: [] };
+
+  it("reads the period and the days in it with hours", () => {
+    expect(approval.from).toBe("2026-11-30");
+    expect(approval.days.map((d) => d.date)).toEqual(["2026-12-01", "2026-12-02"]);
+  });
+
+  it("refuses an end before the start, a period over a year, a day outside it, a day without hours and an unknown key", () => {
+    expect(problemsOf(readHoursApproval({ ...week, to: "2026-11-29" }))).toContain("to:out-of-range");
+    expect(problemsOf(readHoursApproval({ ...week, from: "2026-01-01", to: "2027-01-02", days: [] }))).toEqual(["to:out-of-range"]);
+    expect(problemsOf(readHoursApproval({ ...week, from: "2026-01-01", to: "2027-01-01", days: [] }))).toEqual([]);
+    expect(problemsOf(readHoursApproval({ ...week, days: [{ date: "2026-12-07", lines: sheetBody.days[0]?.lines }] }))).toEqual([
+      "days.0.date:out-of-range",
+    ]);
+    expect(problemsOf(readHoursApproval({ ...week, days: [{ date: "2026-12-01", lines: [] }] }))).toEqual(["days.0.lines:missing"]);
+    expect(problemsOf(readHoursApproval({ ...week, approvedBy: "x" }))).toEqual(["approvedBy:unknown"]);
+  });
+
+  it("is made once the period is over, never over another, with what the timesheets hold, and never changed", () => {
+    expect(approvalProblem(null, approval, [], [november, sheet], "2026-12-07")).toBeNull();
+    // Over is after its last day.
+    expect(approvalProblem(null, approval, [], [november, sheet], "2026-12-06")).toBe("period-open");
+    expect(approvalProblem("a1", approval, [], [november, sheet], "2026-12-07")).toBe("approval-kept");
+    expect(approvalProblem(null, approval, [{ from: "2026-12-06", to: "2026-12-12" }], [sheet], "2026-12-15")).toBe("approval-overlaps");
+    expect(approvalProblem(null, approval, [{ from: "2026-11-23", to: "2026-11-29" }], [sheet], "2026-12-15")).toBeNull();
+    // Hours as kept, 7.5 the same as 7.50.
+    const same = {
+      ...approval,
+      days: [{ ...sheet.days[0], date: "2026-12-01", lines: [{ project: "036", hours: "7.50", note: "" }] }, sheet.days[1]],
+    };
+    expect(approvalProblem(null, same as HoursApproval, [], [sheet], "2026-12-07")).toBeNull();
+  });
+
+  it("says a copy differs where a day is left out, added, or its hours, project or note aren't the timesheet's", () => {
+    const at = (days: HoursApproval["days"]) => approvalProblem(null, { ...approval, days }, [], [sheet], "2026-12-07");
+    const [first, second] = sheet.days;
+    if (!first || !second) throw new Error("no days");
+    expect(at([first])).toBe("approval-differs");
+    expect(at([first, second, { date: "2026-12-03", lines: [{ project: "036", hours: "1", note: "" }] }])).toBe("approval-differs");
+    expect(at([{ ...first, lines: [{ project: "036", hours: "7.25", note: "" }] }, second])).toBe("approval-differs");
+    expect(at([{ ...first, lines: [{ project: "038", hours: "7.5", note: "" }] }, second])).toBe("approval-differs");
+    expect(at([{ ...first, lines: [{ project: "036", hours: "7.5", note: "Ændret" }] }, second])).toBe("approval-differs");
+    // Another person's timesheet says nothing of Ada's days.
+    expect(approvalProblem(null, approval, [], [{ ...sheet, person: BO }], "2026-12-07")).toBe("approval-differs");
+  });
+
+  it("freezes the days approved in the timesheets: changed inside the period refused, outside it kept", () => {
+    expect(approvedDayProblem(sheet, [approval])).toBeNull();
+    const changed: Timesheet = {
+      ...sheet,
+      days: [{ date: "2026-12-01", lines: [{ project: "036", hours: "8", note: "" }] }, ...sheet.days.slice(1)],
+    };
+    expect(approvedDayProblem(changed, [approval])).toBe("period-approved");
+    const added: Timesheet = { ...sheet, days: [...sheet.days, { date: "2026-12-04", lines: [{ project: "036", hours: "2", note: "" }] }] };
+    expect(approvedDayProblem(added, [approval])).toBe("period-approved");
+    const after: Timesheet = { ...sheet, days: [...sheet.days, { date: "2026-12-07", lines: [{ project: "036", hours: "2", note: "" }] }] };
+    expect(approvedDayProblem(after, [approval])).toBeNull();
+    // November's part of the week has no hours: November's timesheet may not add any, nor may Bo's approval bind Ada.
+    const monday: Timesheet = { ...november, days: [{ date: "2026-11-30", lines: [{ project: "036", hours: "1", note: "" }] }] };
+    expect(approvedDayProblem(monday, [approval])).toBe("period-approved");
+    expect(
+      approvedDayProblem({ ...november, days: [{ date: "2026-11-27", lines: [{ project: "036", hours: "1", note: "" }] }] }, [approval]),
+    ).toBeNull();
+    expect(approvedDayProblem(changed, [{ ...approval, person: BO }])).toBeNull();
   });
 });

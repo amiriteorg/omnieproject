@@ -2650,6 +2650,11 @@ export const desktopDa: DesktopUi = {
       "rates-exist": "Organisationen har allerede sine timesatser. Ret dem i stedet.",
       "not-on-crew": "En linje er på et projekt, personen ikke er sat på den dag. Sæt dem på projektet, eller ret dagen.",
       "future-day": "Timer skrives, når de er arbejdet: en dag efter i dag kan ikke gemmes endnu.",
+      "approval-kept": "En godkendelse ændres ikke: den står, som den blev givet.",
+      "approval-overlaps": "En del af perioden er allerede godkendt. Godkend dagene efter.",
+      "approval-differs": "Timerne er ændret, siden de blev hentet. Hent dem igen, og godkend det, der står nu.",
+      "period-open": "Perioden er ikke slut endnu: timer godkendes, når dens sidste dag er gået.",
+      "period-approved": "Dagen er i en godkendt periode og kan ikke ændres.",
     },
   },
   myHours: {
