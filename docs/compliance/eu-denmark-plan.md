@@ -20,6 +20,11 @@
     EU-US Data Privacy Framework and falls back on the EU standard contractual clauses.
   - **AI model providers:** only if a client turns one on (ADR-0008 decision 8: off by default, consent per
     provider). A local model is not a sub-processor.
+- **Agents on the portal** (module 10, ADR-0011): an agent a person allows reads the organization's records as that
+  person, and less, and sends what it reads to its own AI provider, often outside the EU. The client's administrator
+  turns agents on, recorded with who and when; Indstillinger › Agenter and the page that asks the person both say where
+  the answers go. The provider is chosen by the client's people, not by Omnie. **Verify** that it is then the client's
+  processor and not Omnie's sub-processor, and what the DPA says about a transfer made on the client's instruction.
 - **Not ours:**
   - **e-conomic** is the client's bookkeeping system. Omnie Connect reads it with the client's grant and stores
     nothing it reads (ADR-0002).
@@ -32,6 +37,7 @@
 |---|---|---|---|
 | Name, email, role, passkey public key, sessions | Portal users | D1, EU jurisdiction | While the account exists; sessions expire |
 | A truncated address, IDs and events in log lines | Portal users | Cloudflare logs (W7) | 90 days |
+| Agents allowed (ADR-0011): person, organization, the name the agent gave itself, when allowed and last used, when ended and why; tokens as hashes only | Portal users | D1, EU jurisdiction | Grants while the account exists, ended ones included; tokens until they expire or the grant ends |
 | Calculations, offers, budget versions, change orders (ADR-0010) | The client's customers, named on an offer; staff, as authors and approvers | One SQLite store per organization, EU jurisdiction | Never deleted while the contract runs |
 | Hours (module 7) | Fitters | The organization's store | See *Time registration* below |
 | Subcontractors' contacts and invoices (module 8) | Subcontractors | The organization's store | As bookkeeping material |
@@ -143,6 +149,10 @@ Only the portal's Worker reaches the stores (ADR-0010).
 - **Figures sent to a model:**
   - the client's own figures only with consent per provider;
   - figures read from e-conomic to no model, until e-conomic's answer to D-5 allows it (ADR-0008).
+- **Agents on the portal** (module 10) read and never write. They get less than their person sees: hours as totals
+  per project and week, approvers by role, no customer's personal details, never a fitter's name, a score or a ranking
+  (ADR-0011 §4). Their answers go to the agent's own AI provider, which the organization accepts when it turns agents
+  on.
 
 ### 7. Accepting offers and change orders
 
