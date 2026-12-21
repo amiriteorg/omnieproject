@@ -297,6 +297,15 @@ const EN = {
     contributionIs: "Revenue − costs in Budget PROJEKT",
     contributionRatio: "Contribution ratio (DG) {ratio}",
     endTitle: "Where will we end up?",
+    endSays: {
+      under: "Ends at a {ratio} ratio: {points} below budget",
+      over: "Ends at a {ratio} ratio: {points} above budget",
+      same: "Ends at a {ratio} ratio, as budgeted",
+      db: "Ends at {db} contribution",
+      most: "Moved most by {type}: {amount}",
+      type: "{type}: {count} lines over budget, {amount}",
+      typeOne: "{type}: 1 line over budget, {amount}",
+    },
     bridge: {
       title: "From budget to expected",
       note: "What moves the contribution from the original budget to the expected one, by the forecast's own rule. Excl. VAT.",

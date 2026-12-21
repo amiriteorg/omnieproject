@@ -294,6 +294,15 @@ export const desktopDa: DesktopUi = {
     contributionIs: "Indtægter − omkostninger i Budget PROJEKT",
     contributionRatio: "Dækningsgrad (DG) {ratio}",
     endTitle: "Hvor ender vi?",
+    endSays: {
+      under: "Ender på {ratio} DG: {points} under budget",
+      over: "Ender på {ratio} DG: {points} over budget",
+      same: "Ender på {ratio} DG, som budgettet",
+      db: "Ender på {db} i DB",
+      most: "Mest flyttet af {type}: {amount}",
+      type: "{type}: {count} linjer over budget, {amount}",
+      typeOne: "{type}: 1 linje over budget, {amount}",
+    },
     bridge: {
       title: "Fra budget til forventet",
       note: "Hvad der flytter dækningsbidraget fra det oprindelige budget til det forventede, efter samme regel som prognosen. Ekskl. moms.",

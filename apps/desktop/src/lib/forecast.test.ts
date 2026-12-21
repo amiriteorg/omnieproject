@@ -432,25 +432,41 @@ describe("bridge", () => {
     expect(bridge(null)).toBeNull();
   });
 
-  it("names the lines furthest past their budget, the rest as one step, the furthest first", () => {
+  it("steps by cost type, the one that moves it most first, each with its lines furthest past their budget, the rest as one", () => {
     const job = plan(
       "1000",
       [
+        group(line("Alu", a("100"), a("101")), line("Træ", a("50"), a("52.5")), line("Søm", a("10"), a("5"))),
         group(line("Glas", a("300"), a("350"), "14"), line("Stål", a("200"), a("260"), "2")),
-        group(line("Alu", a("100"), a("101")), line("Træ", a("50"), a("52.5"))),
       ],
       {},
-      "650",
+      "660",
     );
-    const b = bridge(job, undefined, [], 2);
-    expect(b?.start).toBe("350");
-    expect(b?.end).toBe("236.5");
+    const b = bridge(job, undefined, [], 1);
+    expect(b?.start).toBe("340");
+    expect(b?.end).toBe("226.5");
     expect(b?.steps).toEqual([
-      { kind: "line", amount: "-60", group: 0, line: 1, number: "2", name: "Stål" },
-      { kind: "line", amount: "-50", group: 0, line: 0, number: "14", name: "Glas" },
-      { kind: "lines", amount: "-3.5", count: 2 },
+      {
+        kind: "type",
+        amount: "-110",
+        group: 1,
+        lines: [{ amount: "-60", group: 1, line: 1, number: "2", name: "Stål" }],
+        more: { count: 1, amount: "-50" },
+      },
+      {
+        kind: "type",
+        amount: "-3.5",
+        group: 0,
+        lines: [{ amount: "-2.5", group: 0, line: 1, number: null, name: "Træ" }],
+        more: { count: 1, amount: "-1" },
+      },
     ]);
-    expect(b && sum(b)).toBe(236.5);
+    expect(b && sum(b)).toBe(226.5);
+    // Each type's lines and the rest add up to the type's amount.
+    for (const s of b?.steps ?? []) {
+      if (s.kind !== "type") continue;
+      expect(s.lines.reduce((n, l) => n + Number(l.amount), Number(s.more?.amount ?? 0))).toBe(Number(s.amount));
+    }
   });
 
   it("says the sheet's regulation, Omnie's edits, e-conomic's booked cost and the commitments, each once, adding up", () => {
@@ -469,7 +485,7 @@ describe("bridge", () => {
     expect(b?.steps.map((s) => [s.kind, s.amount])).toEqual([
       ["regulated", "-50"],
       ["adjusted", "-20"],
-      ["line", "-30"],
+      ["type", "-30"],
       ["economic", "-50"],
       ["committed", "-40"],
     ]);

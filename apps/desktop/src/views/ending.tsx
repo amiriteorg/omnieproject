@@ -1,12 +1,13 @@
-import { type DesktopUi, fill, formatMoney, formatPercent, type Lang } from "@omnie/localization";
-import { type RefObject, useEffect, useState } from "react";
+import { parseDecimal } from "@omnie/finance";
+import { type DesktopUi, fill, formatMoney, formatPercent, formatPoints, type Lang } from "@omnie/localization";
+import { type CSSProperties, Fragment, type RefObject, useEffect, useState } from "react";
 import { AboutButton, AboutText, Panel, useAbout } from "../components/panel.tsx";
 import { bringTo, SectionsBar } from "../components/section-bar.tsx";
 import { Button } from "../components/ui/button.tsx";
 import { Kpi, TAG } from "../components.tsx";
 import { Icon } from "../icons.tsx";
 import { contribution, contributionRatio, originalBudget } from "../lib/contribution.ts";
-import { type Bridge, bridge, costRowId, forecast, overruns } from "../lib/forecast.ts";
+import { type Bridge, type BridgeStep, bridge, costRowId, type Forecast, forecast, overruns } from "../lib/forecast.ts";
 import type { ProjectRow } from "../lib/ipc.ts";
 import { FELL_POINTS } from "../lib/key-figures.ts";
 import { pace } from "../lib/pace.ts";
@@ -14,6 +15,7 @@ import { decimal as decimalOf } from "../lib/portfolio-months.ts";
 import { scaled } from "../lib/sort.ts";
 import { forecastUnsignedNote } from "../lib/unsigned.ts";
 import { cn } from "../lib/utils.ts";
+import { groupName } from "./finances.tsx";
 
 // Hvor ender vi? under a project's key figures: the expected cost and contribution by one plain rule (lib/forecast.ts),
 // said to be a forecast and how it is made, then Hvorfor: what the cost budget has been regulated by, the unsigned
@@ -25,6 +27,43 @@ const ratioText = (lang: Lang, ratio: string) => formatPercent(lang, ratio, 1).r
 
 /** A money amount with the minus sign amounts have (U+2212), not a hyphen. */
 const moneyText = (lang: Lang, amount: string) => formatMoney(lang, amount, "DKK").replace(/^-/, "−");
+
+/** An amount in whole kroner where it has no øre ("−70.440 kr."), for the sentence: the bridge below says it to the øre. */
+const kroner = (lang: Lang, amount: string) => moneyText(lang, amount).replace(/[,.]00(?=\D*$)/, "");
+
+type TypeStep = Extract<BridgeStep, { kind: "type" }>;
+const typeSteps = (b: Bridge | null): TypeStep[] => (b?.steps ?? []).filter((s): s is TypeStep => s.kind === "type");
+
+/** Hvor ender vi?'s answer, first (DESIGN.md, the Answer First Rule): where the DG ends against the original budget's,
+ * and the cost type that moved it most; with a cost type taken hold of, what that type's lines come to. Null where the
+ * expected contribution isn't known: the figures below say why. */
+function endSays(t: DesktopUi, lang: Lang, row: ProjectRow, f: Forecast, b: Bridge | null, open: number | null): string | null {
+  const s = t.project.endSays;
+  const plan = row.plan;
+  if (!plan) return null;
+  const name = (group: number) => {
+    const g = plan.finances.groups[group];
+    return g ? groupName(t, g) : "";
+  };
+  const held = typeSteps(b).find((x) => x.group === open);
+  if (held) {
+    const count = held.lines.length + (held.more?.count ?? 0);
+    return fill(count === 1 ? s.typeOne : s.type, { type: name(held.group), count, amount: kroner(lang, held.amount) });
+  }
+  if (f.result.state !== "known") return null;
+  const db = contribution(plan);
+  const was = db.state === "known" ? contributionRatio(db, originalBudget(plan).revenue) : null;
+  let head: string;
+  if (f.ratio !== null && was !== null) {
+    const moved = parseDecimal(f.ratio).minus(parseDecimal(was)).toDecimalPlaces(1);
+    const ratio = ratioText(lang, f.ratio);
+    head = moved.isZero()
+      ? fill(s.same, { ratio })
+      : fill(moved.isNegative() ? s.under : s.over, { ratio, points: formatPoints(lang, moved.abs().toFixed(1)).replace(/^\+/, "") });
+  } else head = fill(s.db, { db: kroner(lang, f.result.amount) });
+  const most = typeSteps(b)[0];
+  return most ? `${head}. ${fill(s.most, { type: name(most.group), amount: kroner(lang, most.amount) })}` : head;
+}
 
 /** Units (10⁻¹² kr., lib/sort.ts) rounded to whole øre, half away from zero: what is shown is what is judged, so a
  * difference under half an øre is "as the original", never "0,00 kr. under". */
@@ -125,6 +164,8 @@ function BridgeRow({
   to,
   at,
   go,
+  press,
+  out,
 }: {
   label: string;
   amount: string;
@@ -134,26 +175,56 @@ function BridgeRow({
   at: (v: number) => number;
   /** A line's way to its row among the costs, and what it says to a screen reader. */
   go?: { readonly to: () => void; readonly said: string } | undefined;
+  /** A cost type, taken hold of by pressing it: its lines open under it, drawn out of its bar. */
+  press?: { readonly id: string; readonly open: boolean; readonly controls: string; readonly toggle: () => void } | undefined;
+  /** A line of a cost type taken hold of: the type's bar (left and width, in percent) its own bar is drawn out of. */
+  out?: { readonly left: number; readonly width: number } | undefined;
 }) {
   const left = at(Math.min(from, to));
   const width = at(Math.max(from, to)) - left;
   const total = kind === "total";
   const up = !total && to > from;
   return (
-    <li data-kind={kind} className="bridge-row col-span-3 grid grid-cols-subgrid items-center py-[3px] @max-[520px]/work:col-span-2">
+    <li
+      data-kind={kind}
+      className={cn(
+        "bridge-row col-span-3 grid grid-cols-subgrid items-center py-[3px] @max-[520px]/work:col-span-2",
+        // A type's line comes in from its bar, fading in where it is; under reduced motion it is simply there.
+        out && "transition-opacity duration-200 starting:opacity-0 motion-reduce:transition-none",
+      )}
+    >
       {/* The amount's sign says which way it moves the DB, in words as on the screen. A line past its budget leads to its
           row among the costs, as Hvorfor's lines did (the QC of 2026-12-20: Hvorfor said this chart again in sentences). */}
-      {go ? (
+      {press ? (
         <button
           type="button"
-          className="bridge-link group/line min-w-0 cursor-pointer border-0 bg-transparent p-0 text-left font-normal text-[13px] text-ink-2 hover:text-ink"
+          id={press.id}
+          aria-expanded={press.open}
+          aria-controls={press.controls}
+          className="bridge-type group/type inline-flex min-w-0 cursor-pointer items-center gap-1.5 border-0 bg-transparent p-0 text-left font-normal text-[13px] text-ink-2 hover:text-ink aria-expanded:font-medium aria-expanded:text-ink"
+          onClick={press.toggle}
+        >
+          <span className="inline-flex flex-none text-ink-3 transition-transform duration-200 group-aria-expanded/type:rotate-180 motion-reduce:transition-none">
+            <Icon name="down" size={13} />
+          </span>
+          <span className="bridge-label min-w-0 decoration-line-strong underline-offset-[3px] group-hover/type:underline">{label}</span>
+        </button>
+      ) : go ? (
+        <button
+          type="button"
+          className={cn(
+            "bridge-link group/line min-w-0 cursor-pointer border-0 bg-transparent p-0 text-left font-normal text-[13px] text-ink-2 hover:text-ink",
+            out && "pl-[19px]",
+          )}
           onClick={go.to}
         >
           <span className="bridge-label decoration-line-strong underline-offset-[3px] group-hover/line:underline">{label}</span>
           <span className="sr-only">. {go.said}</span>
         </button>
       ) : (
-        <span className={cn("bridge-label min-w-0", total ? "font-medium text-ink" : "text-ink-2")}>{label}</span>
+        <span className={cn("bridge-label min-w-0", total ? "font-medium text-ink" : "text-ink-2", out && "pl-[19px] text-ink-3")}>
+          {label}
+        </span>
       )}
       {/* The track, the bar on it; under 520px on a row of its own, under the words. */}
       <span aria-hidden="true" className="bridge-track relative h-[14px] @max-[520px]/work:order-last @max-[520px]/work:col-span-2">
@@ -165,8 +236,18 @@ function BridgeRow({
               : up
                 ? "border border-series-cost bg-transparent forced-colors:border-[CanvasText]"
                 : "bg-series-cost forced-colors:bg-[GrayText]",
+            // A type's line: lighter than its type, and drawn out of the type's bar into its own share of it (the Same
+            // Marks Rule): from the type's left and width to its own, on the draw-in's curve.
+            out &&
+              "inset-y-[3px] opacity-70 transition-[left,width] duration-300 ease-[cubic-bezier(0.2,0.8,0.2,1)] starting:[left:var(--from-left)] starting:[width:var(--from-width)] motion-reduce:transition-none",
           )}
-          style={{ left: `${left}%`, width: `${width}%` }}
+          style={
+            {
+              left: `${left}%`,
+              width: `${width}%`,
+              ...(out ? { "--from-left": `${out.left}%`, "--from-width": `${out.width}%` } : {}),
+            } as CSSProperties
+          }
         />
       </span>
       <span className={cn("bridge-amount text-right", total ? "font-medium text-ink" : "text-ink-2")}>{amount}</span>
@@ -177,7 +258,22 @@ function BridgeRow({
 /** From the original budget's DB to the expected one, by the forecast's rule (lib/forecast.ts `bridge`): a bridge for
  * the eye, under the verdict (the audit of 2026-12-20, C11). Each step lowers it (solid, in the costs' slate) or raises
  * it (hollow), and says how much in words; nothing where nothing moves it, or where it wouldn't add up. */
-function DbBridge({ t, lang, b }: { t: DesktopUi; lang: Lang; b: Bridge }) {
+function DbBridge({
+  t,
+  lang,
+  b,
+  row,
+  open,
+  setOpen,
+}: {
+  t: DesktopUi;
+  lang: Lang;
+  b: Bridge;
+  row: ProjectRow;
+  /** The cost type taken hold of, by its group's index, or none. */
+  open: number | null;
+  setOpen: (group: number | null) => void;
+}) {
   const x = t.project.bridge;
   const about = useAbout();
   const start = Number(b.start);
@@ -192,18 +288,25 @@ function DbBridge({ t, lang, b }: { t: DesktopUi; lang: Lang; b: Bridge }) {
   const lo = Math.min(...all);
   const span = Math.max(...all) - lo || 1;
   const at = (v: number) => ((v - lo) / span) * 100;
-  const label = (s: Bridge["steps"][number]): string => {
-    switch (s.kind) {
-      case "line":
-        return fill(x.line, { name: s.number ? `${s.number} ${s.name}` : s.name });
-      case "lines":
-        return s.count === 1 ? x.linesOne : fill(x.lines, { count: s.count });
-      default:
-        return x[s.kind];
-    }
+  const typeName = (group: number) => {
+    const g = row.plan?.finances.groups[group];
+    return g ? groupName(t, g) : "";
   };
+  const label = (s: BridgeStep): string => (s.kind === "type" ? fill(x.line, { name: typeName(s.group) }) : x[s.kind]);
+  const lineName = (l: { readonly number: string | null; readonly name: string }) => (l.number ? `${l.number} ${l.name}` : l.name);
   return (
-    <figure className="ending-bridge m-0 border-border border-t px-5 pt-[14px] pb-[10px]" aria-labelledby="ending-bridge-title">
+    // Escape puts a type's lines back, and the focus on the type (the Same Marks Rule).
+    <figure
+      className="ending-bridge m-0 border-border border-t px-5 pt-[14px] pb-[10px]"
+      aria-labelledby="ending-bridge-title"
+      onKeyDown={(e) => {
+        if (e.key !== "Escape" || open === null) return;
+        e.preventDefault();
+        const was = open;
+        setOpen(null);
+        document.getElementById(`ending-type-${was}`)?.focus();
+      }}
+    >
       <div className="flex items-center gap-1">
         <h3 id="ending-bridge-title" className="m-0 font-medium text-[13px] text-ink-2">
           {x.title}
@@ -216,22 +319,79 @@ function DbBridge({ t, lang, b }: { t: DesktopUi; lang: Lang; b: Bridge }) {
       {/* One grid for every row (each a subgrid of it), so every track is as wide and the bars line up. */}
       <ol className="m-0 grid list-none grid-cols-[minmax(0,15rem)_minmax(0,1fr)_auto] gap-x-3 p-0 text-[13px] tabular-nums @max-[520px]/work:grid-cols-[minmax(0,1fr)_auto] @max-[520px]/work:gap-y-1">
         <BridgeRow label={x.start} amount={moneyText(lang, b.start)} kind="total" from={0} to={start} at={at} />
-        {steps.map(({ s, from, to }) => (
-          <BridgeRow
-            key={s.kind === "line" ? costRowId(s.group, s.line) : s.kind}
-            label={label(s)}
-            amount={moneyText(lang, s.amount)}
-            kind={s.kind}
-            from={from}
-            to={to}
-            at={at}
-            go={
-              s.kind === "line"
-                ? { to: () => bringTo(document.getElementById(costRowId(s.group, s.line)), "center"), said: t.project.whyGo }
-                : undefined
-            }
-          />
-        ))}
+        {steps.map(({ s, from, to }) => {
+          if (s.kind !== "type") {
+            return <BridgeRow key={s.kind} label={label(s)} amount={moneyText(lang, s.amount)} kind={s.kind} from={from} to={to} at={at} />;
+          }
+          const held = open === s.group;
+          const controls = `ending-type-lines-${s.group}`;
+          const typeRow = (
+            <BridgeRow
+              label={label(s)}
+              amount={moneyText(lang, s.amount)}
+              kind="type"
+              from={from}
+              to={to}
+              at={at}
+              press={{ id: `ending-type-${s.group}`, open: held, controls, toggle: () => setOpen(held ? null : s.group) }}
+            />
+          );
+          // One Fragment per type, open or not, so its button stays the same element and keeps the focus as it opens.
+          if (!held) return <Fragment key={`type-${s.group}`}>{typeRow}</Fragment>;
+          // Its lines, each its share of the type's bar, drawn out of it; then the rest as one.
+          const bar = { left: at(Math.min(from, to)), width: at(Math.max(from, to)) - at(Math.min(from, to)) };
+          let at0 = from;
+          const parts = [
+            ...s.lines.map((l) => ({ key: costRowId(l.group, l.line), l, amount: l.amount })),
+            ...(s.more ? [{ key: "more", l: null, amount: s.more.amount }] : []),
+          ].map((p) => {
+            const start = at0;
+            at0 += Number(p.amount);
+            return { ...p, from: start, to: at0 };
+          });
+          return (
+            <Fragment key={`type-${s.group}`}>
+              {typeRow}
+              <li className="bridge-lines col-span-3 grid grid-cols-subgrid @max-[520px]/work:col-span-2">
+                <ol
+                  id={controls}
+                  aria-label={typeName(s.group)}
+                  className="m-0 col-span-3 grid list-none grid-cols-subgrid p-0 @max-[520px]/work:col-span-2"
+                >
+                  {parts.map((p) => (
+                    <BridgeRow
+                      key={p.key}
+                      label={
+                        p.l
+                          ? fill(x.line, { name: lineName(p.l) })
+                          : s.more?.count === 1
+                            ? x.linesOne
+                            : fill(x.lines, { count: s.more?.count ?? 0 })
+                      }
+                      amount={moneyText(lang, p.amount)}
+                      kind={p.l ? "line" : "lines"}
+                      from={p.from}
+                      to={p.to}
+                      at={at}
+                      out={bar}
+                      go={
+                        p.l
+                          ? (() => {
+                              const { group, line } = p.l;
+                              return {
+                                to: () => bringTo(document.getElementById(costRowId(group, line)), "center"),
+                                said: t.project.whyGo,
+                              };
+                            })()
+                          : undefined
+                      }
+                    />
+                  ))}
+                </ol>
+              </li>
+            </Fragment>
+          );
+        })}
         <BridgeRow label={x.end} amount={moneyText(lang, b.end)} kind="total" from={0} to={Number(b.end)} at={at} />
       </ol>
     </figure>
@@ -242,9 +402,17 @@ function DbBridge({ t, lang, b }: { t: DesktopUi; lang: Lang; b: Bridge }) {
 const NOTE = "ending-note py-[4px] text-[13.5px] tabular-nums";
 
 export function WhereWeEnd({ t, lang, row }: { t: DesktopUi; lang: Lang; row: ProjectRow }) {
+  // The cost type taken hold of in the bridge, by its group's index; another project starts with none.
+  const [open, setOpen] = useState<number | null>(null);
+  const [of, setOf] = useState(row.key);
+  if (of !== row.key) {
+    setOf(row.key);
+    setOpen(null);
+  }
   if (!row.plan) return null;
   const f = forecast(row.plan, row.costToDate, row.commitments);
   const b = bridge(row.plan, row.costToDate, row.commitments);
+  const says = endSays(t, lang, row, f, b, open);
   const { top, count, unknown, complete } = overruns(row.plan);
   const more = count - top.length;
   const regulated = f.regulated === null ? null : f.regulated.startsWith("-") ? f.regulated.slice(1) : f.regulated;
@@ -274,6 +442,15 @@ export function WhereWeEnd({ t, lang, row }: { t: DesktopUi; lang: Lang; row: Pr
         </h2>
         <span className={TAG}>{t.project.endForecast}</span>
       </header>
+      {/* The answer, first: said again to a screen reader as it changes, when a cost type is taken hold of. */}
+      {says === null ? null : (
+        <p
+          aria-live="polite"
+          className="ending-says m-0 px-5 pt-2 pb-1 font-semibold text-[20px] text-ink leading-[1.3] tracking-[-0.018em] tabular-nums"
+        >
+          {says}
+        </p>
+      )}
       {/* The page's loudest figures: "Hvor ender vi?" answers first. Down a little in a narrow window, so nine whole
           digits still fit their half; on a phone one above the other, as no half holds them (the QC of 2026-12-20). */}
       <dl className="ending-figures m-0 grid grid-cols-2 @max-[520px]/work:grid-cols-1 [&>.kpi+.kpi]:border-border [&>.kpi+.kpi]:border-l @max-[520px]/work:[&>.kpi+.kpi]:border-t @max-[520px]/work:[&>.kpi+.kpi]:border-l-0 [&_.kpi-value]:text-[clamp(30px,3.4vw,38px)] [&_.kpi-value]:leading-[1.1] [&_.kpi-value]:tracking-[-0.03em]">
@@ -309,7 +486,7 @@ export function WhereWeEnd({ t, lang, row }: { t: DesktopUi; lang: Lang; row: Pr
       </dl>
       <Verdict t={t} lang={lang} row={row} expected={f.result} />
       <Pace t={t} lang={lang} row={row} expectedCost={f.cost} />
-      {b === null ? null : <DbBridge t={t} lang={lang} b={b} />}
+      {b === null ? null : <DbBridge t={t} lang={lang} b={b} row={row} open={open} setOpen={setOpen} />}
       {/* Hvorfor: under a hairline, a quiet heading, then the regulation and the lines furthest past their budget, where
           the bridge doesn't draw them; nothing where it has nothing more to say. */}
       {why ? (

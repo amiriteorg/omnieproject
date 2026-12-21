@@ -34,8 +34,8 @@ earns its place only where it makes the figures quicker to read.
 
 | # | Place | Answer first | Take hold | Same marks |
 |---|---|---|---|---|
-| 1 | Nøgletal › Ordrebogen (this PR) | "Halvdelen af ordrebogen tjener 17,4 % eller mere" | drag across the DG pile | the slice lines up by project |
-| 2 | A project › Hvor ender vi? | where it ends, how far from sold, and the cost type that moved it most | press a cost type | its lines, from the same bar |
+| 1 | Nøgletal › Ordrebogen (built, #143) | "Halvdelen af ordrebogen tjener 17,4 % eller mere" | drag across the DG pile | the slice lines up by project |
+| 2 | A project › Hvor ender vi? (built) | where it ends, how far from sold, and the cost type that moved it most | press a cost type | its lines, from the same bar |
 | 3 | Projekter | how many need action, and the money over budget | the status filter | rows move to their places (View Transitions, same-document) |
 | 4 | Økonomi and Nøgletal's months | the period's in and out | drag across months | the readout sums the span |
 | 5 | Stade | done, invoiced, and what is left to invoice | press a project | its money, from the portfolio's |
