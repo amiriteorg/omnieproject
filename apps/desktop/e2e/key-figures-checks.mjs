@@ -672,6 +672,16 @@ const rows = async (pg) => (await pg.locator(".kf-margins li button").allInnerTe
     `${firsts.length} months, ${firsts[0]} – ${firsts.at(-1)}`,
   );
   await months.getByRole("button", { name: "Vis som diagram" }).click();
+  // The audit of 2026-12-21 (charts 1): the sum was 182.300 short of Faktureret without saying why. The project with no
+  // Budgetark is named under the chart, in sight.
+  {
+    const foot = (await months.locator("footer p").allInnerTexts()).map(flat);
+    check(
+      "Alle projekter, måned for måned names, in sight, the project it leaves out for want of a Budgetark",
+      foot.includes("Ikke med: 52 Servicearbejder 2026, uden Budgetark.") && (await months.getByText("Ikke med:").isVisible()),
+      foot.join(" | "),
+    );
+  }
   // Place 4 (docs/plans/thinking-out-loud.md): the portfolio's months lead with their answer, as a project's do
   // (e2e/months-says-checks.mjs), summed to the øre from the months' own figures as their columns say them.
   {

@@ -13,6 +13,16 @@ export const NARROW = "h-8 text-[13.5px]";
 /** A number typed in the language's way, or a sum of them ("2,4*3,1"), worked out exactly as it is typed, the result
  * beside it: kept once it reads, said why where it doesn't. A value changed from elsewhere (Undo, another rule) shows as
  * it is now; leaving the field shows what is kept. With a `range`, a number outside it is said and not kept. */
+/** A number field showing a problem (typed, not taken), the first on the page, given the focus; its label, or null when
+ * there is none. Such a field still holds the last value that parsed, so a save now would keep what isn't shown (the
+ * audit of 2026-12-21: Stade's "120" in a 0–100 field saved 12 %). Every editor's save asks this first. */
+export function fieldInError(): string | null {
+  const field = document.querySelector<HTMLInputElement>("input[data-field-problem]");
+  if (!field) return null;
+  field.focus();
+  return field.getAttribute("aria-label") ?? "";
+}
+
 export function NumberField({
   t,
   lang,
@@ -58,6 +68,7 @@ export function NumberField({
         aria-label={label}
         aria-invalid={problem ? true : undefined}
         aria-describedby={problem || computed ? id : undefined}
+        data-field-problem={problem ? "" : undefined}
         disabled={disabled}
         className={cn(FIELD, NARROW, "text-right tabular-nums", className)}
         value={text}

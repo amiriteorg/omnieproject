@@ -215,6 +215,47 @@ describe("the figures", () => {
     expect(later.invoices.find((i) => i.id === "i2")?.approvedBefore.toFixed()).toBe("0");
   });
 
+  it("counts what the invoices still to decide before one may be approved for, so two don't each take the same room", () => {
+    // The audit of 2026-12-21: two waiting from one firm, each judged alone, were each "may be approved for" all the
+    // room the work left. 198,000 justified at 50 %, 99,000 approved: 99,000 of room. F-2 (60,000) is first by date
+    // and takes 60,000 of it; F-3 (100,000) may be approved for the 39,000 left, and goes 61,000 beyond.
+    const two = subcontractFigures(
+      s,
+      [
+        { id: "i1", invoice: invoice({ amount: "99000" }), approved: true },
+        { id: "i2", invoice: invoice({ number: "F-2", date: "2026-11-20", amount: "60000", assessed: "50" }), approved: false },
+        { id: "i3", invoice: invoice({ number: "F-3", date: "2026-11-25", amount: "100000", assessed: "50" }), approved: false },
+      ],
+      (inv) => progressOf(s, inv, STADE),
+    );
+    const at = (id: string) => two.invoices.find((i) => i.id === id) as InvoiceFigures;
+    expect([at("i2").waitingBefore.toFixed(), at("i2").may?.toFixed(), at("i2").beyond]).toEqual(["0", "60000", null]);
+    expect([at("i3").waitingBefore.toFixed(), at("i3").may?.toFixed(), at("i3").beyond?.toFixed()]).toEqual(["60000", "39000", "61000"]);
+    // Together they may be approved for the room the work leaves, no more.
+    expect(
+      at("i2")
+        .may?.plus(at("i3").may ?? 0)
+        .toFixed(),
+    ).toBe("99000");
+    // One held counts as one waiting: it comes first, and may yet be approved.
+    const held = subcontractFigures(
+      s,
+      [
+        { id: "i1", invoice: invoice({ amount: "99000" }), approved: true },
+        {
+          id: "i2",
+          invoice: invoice({ number: "F-2", date: "2026-11-20", amount: "60000", assessed: "50", hold: "Mangler" }),
+          approved: false,
+        },
+        { id: "i3", invoice: invoice({ number: "F-3", date: "2026-11-25", amount: "100000", assessed: "50" }), approved: false },
+      ],
+      (inv) => progressOf(s, inv, STADE),
+    );
+    expect(held.invoices.find((i) => i.id === "i3")?.may?.toFixed()).toBe("39000");
+    // An approved invoice was decided on its own: nothing waiting counts against it.
+    expect(at("i1").waitingBefore.toFixed()).toBe("0");
+  });
+
   it("approves a credit note for all of itself, and judges nothing with no progress", () => {
     const credit = subcontractFigures(s, [{ id: "c", invoice: invoice({ amount: "-20000" }), approved: false }], () => null);
     expect([credit.invoices[0]?.may?.toFixed(), credit.invoices[0]?.beyond]).toEqual(["-20000", null]);
@@ -247,7 +288,9 @@ describe("what Omnie finds", () => {
   });
 
   it("finds one held past the contract and beyond the work, and a stade behind", () => {
-    expect(flaws("i3")).toEqual(["beyond-contract 30000", "beyond-work 151000 99000"]);
+    // F-2, waiting and first by date, may take the 99,000 of room the work leaves; F-3 after it may take none of it
+    // (judged alone, both were "may be approved for 99,000": the audit of 2026-12-21).
+    expect(flaws("i3")).toEqual(["beyond-contract 30000", "beyond-work 250000 0"]);
     // In January, November's stade is behind: December's is the newest it could say.
     const late = invoice({ number: "F-4", date: "2027-01-08", amount: "1000" });
     const g = subcontractFigures(s, [{ id: "late", invoice: late, approved: false }], (inv) => progressOf(s, inv, STADE));

@@ -206,6 +206,9 @@ export function portfolioWarnings(t: DesktopUi, lang: Lang, portfolio: Portfolio
   };
   const projects = listed(portfolio.unreadable);
   return [
+    // Left out, named, so a sum short of what was invoiced says why (the audit of 2026-12-21, charts 1).
+    ...(portfolio.withoutSheet.length === 0 ? [] : [fill(t.timeline.portfolioWithoutSheet, { projects: listed(portfolio.withoutSheet) })]),
+    ...(portfolio.undated.length === 0 ? [] : [fill(t.timeline.portfolioUndated, { projects: listed(portfolio.undated) })]),
     ...(portfolio.tooLong === 0
       ? []
       : [portfolio.tooLong === 1 ? t.timeline.portfolioTooLongOne : fill(t.timeline.portfolioTooLong, { count: portfolio.tooLong })]),

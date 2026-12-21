@@ -5,6 +5,7 @@ import {
   changeOrderFigures,
   type ProjectBudget,
   type ProjectChangeOrder,
+  parseDecimal,
   readCalculation,
   revisionOf,
 } from "@omnie/finance";
@@ -185,6 +186,25 @@ describe("what to look at before a budget is approved", () => {
     ]);
     expect(budgetFlaws({ budget: revision(10, { revenue: "120000" }), project: "048" }, basis, null)).toEqual([]);
     expect(budgetFlaws({ budget: original(), project: "048" }, null, null)).toEqual([]);
+  });
+});
+
+describe("an original's revenue against the sold calculation's price", () => {
+  // The audit of 2026-12-21: made from a calculation sold for 2.547.200, approved at 3.000.000, with nothing said.
+  const price = parseDecimal("100000");
+  it("says a revenue above or below the price it was made from, by how much", () => {
+    expect(budgetFlaws({ budget: setRevenue(original(), "120000"), project: "048" }, null, null, 0, price)).toEqual([
+      { kind: "off-calculation", price: "100000", by: "20000" },
+    ]);
+    expect(budgetFlaws({ budget: setRevenue(original(), "99999.5"), project: "048" }, null, null, 0, price)).toEqual([
+      { kind: "off-calculation", price: "100000", by: "-0.5" },
+    ]);
+  });
+
+  it("says nothing where they agree, to the øre, where the price isn't read, or for a revision", () => {
+    expect(budgetFlaws({ budget: original(), project: "048" }, null, null, 0, parseDecimal("100000.004"))).toEqual([]);
+    expect(budgetFlaws({ budget: setRevenue(original(), "120000"), project: "048" }, null, null, 0, null)).toEqual([]);
+    expect(budgetFlaws({ budget: revision(10, { revenue: "120000" }), project: "048" }, original(), null, 0, price)).toEqual([]);
   });
 });
 

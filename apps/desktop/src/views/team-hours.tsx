@@ -835,6 +835,12 @@ function Grid({
                       <QuietButton aria-label={fill(w.approveOne, { name: p.name, month: name })} onClick={() => approve([p])}>
                         {w.approve}
                       </QuietButton>
+                    ) : p.approvedDays > 0 ? (
+                      // Some days approved (a week, in a month): said, as those days are locked.
+                      <span className="inline-flex items-center gap-1 text-[12.5px] text-ink-2">
+                        <Icon name="check" size={14} className="text-good" />
+                        {p.approvedDays === 1 ? w.state.partlyOne : fill(w.state.partly, { count: p.approvedDays })}
+                      </span>
                     ) : (
                       <span className="text-[12.5px] text-ink-3">
                         {state === "none" ? w.state.none : over ? w.state.draft : w.state.open}

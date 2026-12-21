@@ -594,7 +594,8 @@ function WorkMeter({
   const justified = figures.justified;
   const amount = parseDecimal(d.bill.body.amount);
   if (justified === null || amount.isNegative()) return null;
-  const before = figures.approvedBefore;
+  // Approved before, and what those still to decide before it may take: the room this one is judged in.
+  const before = figures.approvedBefore.plus(figures.waitingBefore);
   const inside = figures.may ?? amount;
   const beyond = figures.beyond ?? parseDecimal("0");
   const invoiced = before.plus(amount);
@@ -748,9 +749,15 @@ function DecisionLine({
               {figures.justified ? (
                 <>
                   {" · "}
-                  {figures.approvedBefore.isZero()
-                    ? fill(u.justifiesFirst, { amount: kr(lang, figures.justified) })
-                    : fill(u.justifies, { amount: kr(lang, figures.justified), before: kr(lang, figures.approvedBefore) })}
+                  {figures.waitingBefore.gt(0)
+                    ? fill(u.justifiesWaiting, {
+                        amount: kr(lang, figures.justified),
+                        before: kr(lang, figures.approvedBefore),
+                        waiting: kr(lang, figures.waitingBefore),
+                      })
+                    : figures.approvedBefore.isZero()
+                      ? fill(u.justifiesFirst, { amount: kr(lang, figures.justified) })
+                      : fill(u.justifies, { amount: kr(lang, figures.justified), before: kr(lang, figures.approvedBefore) })}
                 </>
               ) : null}
             </span>

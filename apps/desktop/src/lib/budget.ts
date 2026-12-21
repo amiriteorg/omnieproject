@@ -6,6 +6,7 @@ import {
   newestApproved,
   type ProjectBudget,
   type ProjectBudgetLine,
+  parseDecimal,
   readBudget,
   revisionOf,
   type SignedChangeOrder,
@@ -300,6 +301,9 @@ export type BudgetFlaw =
   | { readonly kind: "negative-revenue" }
   /** It costs more than it is sold for. Said, not fixed: it may be so. */
   | { readonly kind: "loss" }
+  /** An original whose revenue isn't the price of the sold calculation it is made from (the audit of 2026-12-21: made
+   * from 2.547.200, approved at 3.000.000, nothing said). Fix: the calculation's price. `by`: revenue less price. */
+  | { readonly kind: "off-calculation"; readonly price: string; readonly by: string }
   /** A revision whose revenue and lines are its basis's. Said: there is nothing to approve. */
   | { readonly kind: "unchanged" }
   /** An original for a project that has an approved budget now. Fix: open that one, and revise it. */
@@ -310,8 +314,15 @@ export type BudgetFlaw =
   | { readonly kind: "change-orders-waiting"; readonly count: number };
 
 /** What a budget being worked on should have looked at, in the order it is on the page: chain first, then fields, then
- * the signed change orders a revision doesn't take in yet (`waiting`, how many). */
-export function budgetFlaws(working: BudgetWorking, basis: ProjectBudget | null, chain: Chain | null, waiting = 0): BudgetFlaw[] {
+ * the signed change orders a revision doesn't take in yet (`waiting`, how many). `sold`: for an original, the price of
+ * the calculation it is made from, where read. */
+export function budgetFlaws(
+  working: BudgetWorking,
+  basis: ProjectBudget | null,
+  chain: Chain | null,
+  waiting = 0,
+  sold: Dec | null = null,
+): BudgetFlaw[] {
   const { budget } = working;
   const flaws: BudgetFlaw[] = [];
   const current = chain?.current ?? null;
@@ -320,6 +331,12 @@ export function budgetFlaws(working: BudgetWorking, basis: ProjectBudget | null,
   if (working.project === null) flaws.push({ kind: "no-project" });
   if (budget.stage === "revision" && budget.reason.trim() === "") flaws.push({ kind: "no-reason" });
   if (Number(budget.revenue) < 0) flaws.push({ kind: "negative-revenue" });
+  // An original takes in no change orders' prices as a rule; one that has, adds to it, so it is left to them.
+  if (budget.stage === "original" && budget.basis.kind === "calculation" && sold !== null && (budget.changeOrders ?? []).length === 0) {
+    const price = sold.toDecimalPlaces(2);
+    const by = parseDecimal(budget.revenue).minus(price);
+    if (!by.isZero()) flaws.push({ kind: "off-calculation", price: price.toFixed(), by: by.toFixed() });
+  }
   for (const l of budget.lines) if (l.name.trim() === "") flaws.push({ kind: "unnamed", number: l.number });
   if (budget.stage === "revision" && basis && sameFigures(budget, basis)) flaws.push({ kind: "unchanged" });
   if (Number(budget.revenue) >= 0 && budgetFigures(budget).margin.isNegative()) flaws.push({ kind: "loss" });

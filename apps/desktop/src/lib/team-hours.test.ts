@@ -260,6 +260,19 @@ describe("Timer by a period other than the month (2026-12-21)", () => {
     expect(inDecember.find((p) => p.person === "u2")?.approved).toBe(true);
   });
 
+  it("counts the days approved, so a week approved shows in its month (the audit of 2026-12-21)", () => {
+    // Ida's 30 November to 2 December approved: 3 of the week's 7 days; in December's month, 2 of its 31.
+    const approvals = [given("u1", "2026-11-30", "2026-12-02")];
+    const week = periodPeople(WEEK, [IDA, IDA_NOV], CREWS, approvals).find((p) => p.person === "u1");
+    expect(week && [week.approved, week.approvedDays]).toEqual([false, 3]);
+    const month = periodPeople(monthPeriod("2026-12"), [IDA], CREWS, approvals).find((p) => p.person === "u1");
+    expect(month && [month.approved, month.approvedDays]).toEqual([false, 2]);
+    // None approved: 0; all of them: the period's days.
+    expect(periodPeople(WEEK, [IDA, IDA_NOV], CREWS, []).find((p) => p.person === "u1")?.approvedDays).toBe(0);
+    const whole = periodPeople(WEEK, [IDA, IDA_NOV], CREWS, [given("u1", "2026-11-30", "2026-12-06")]).find((p) => p.person === "u1");
+    expect(whole && [whole.approved, whole.approvedDays]).toEqual([true, 7]);
+  });
+
   it("finds what is in the period only, and a week late its deadline after its last day", () => {
     const people = periodPeople(WEEK, [IDA, IDA_NOV], CREWS, []);
     const found = periodFlaws(WEEK, people, CREWS, "2026-12-12", 5);

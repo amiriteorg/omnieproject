@@ -58,6 +58,9 @@ export interface PersonMonth {
   readonly total: number;
   /** Whether every day of the period is approved: in a timesheet approved, or in an approval of theirs. */
   readonly approved: boolean;
+  /** How many of the period's days are: a week approved shows in a month (the audit of 2026-12-21 found it gone, its days
+   * still locked). */
+  readonly approvedDays: number;
 }
 
 /** A calendar month as a period. */
@@ -217,8 +220,8 @@ export function periodPeople(
     .map(([person, { name, sheets }]): PersonMonth => {
       const ordered = [...sheets].sort((a, b) => a.sheet.month.localeCompare(b.sheet.month));
       const total = ordered.reduce((a, k) => a + k.sheet.days.reduce((b, d) => b + (inPeriod(period, d.date) ? dayQuarters(d) : 0), 0), 0);
-      const approved = days.every((d) => dayApproved(ordered, approvals, person, d));
-      return { person, name, kept: ordered[0] ?? null, sheets: ordered, total, approved };
+      const approvedDays = days.filter((d) => dayApproved(ordered, approvals, person, d)).length;
+      return { person, name, kept: ordered[0] ?? null, sheets: ordered, total, approved: approvedDays === days.length, approvedDays };
     })
     .sort((a, b) => a.name.localeCompare(b.name, "da") || a.person.localeCompare(b.person));
 }
