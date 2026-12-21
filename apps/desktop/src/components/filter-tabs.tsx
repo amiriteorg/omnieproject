@@ -27,12 +27,15 @@ export function FilterTabs<K extends string>({
   counts,
   chosen,
   choose,
+  back = false,
 }: {
   label: string;
   tabs: readonly FilterTab<K>[];
   counts: Readonly<Record<K, number>>;
   chosen: K;
   choose: (key: K) => void;
+  /** Whether Escape on a tab chooses the first (all of them) and moves the focus to it. */
+  back?: boolean;
 }) {
   // The tab row fades at its right edge only when there is more of it to scroll to: a fade over a row that fits
   // would half-hide its last tab's count for nothing (the review of #48).
@@ -97,6 +100,13 @@ export function FilterTabs<K extends string>({
             aria-pressed={chosen === key}
             title={title}
             onClick={() => choose(key)}
+            onKeyDown={(e) => {
+              if (!back || e.key !== "Escape" || e.nativeEvent.isComposing || all === undefined || chosen === all) return;
+              // Handled: a panel listening for Escape (Spørg AI) leaves it be.
+              e.preventDefault();
+              choose(all);
+              e.currentTarget.parentElement?.querySelector<HTMLElement>(".tab")?.focus();
+            }}
             // Reached by the keyboard, a tab cut off by the strip's edge scrolls into view (a scrolling
             // fieldset doesn't do it by itself); ignored on pointer focus so clicking never shifts the target.
             onFocus={(e) => {

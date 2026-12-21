@@ -627,7 +627,10 @@ async function child(url, fixtures) {
       );
     }
     check(`${label}: the total is the sum, exactly`, body.includes(money(rows.totals.revenue.amount)), money(rows.totals.revenue.amount));
-    check(`${label}: exactly the three projects are listed`, /^3 projekter/m.test(body));
+    // The rows, and the Alle tab's count (the head says its title alone since Projekter's answer came first, place 3).
+    const listed = await pg.locator("table.list-table tbody tr").count();
+    const all = (await pg.locator(".tabs .tab").first().innerText()).replace(/\s+/g, " ").trim();
+    check(`${label}: exactly the three projects are listed`, listed === 3 && /^Alle projekter 3$/.test(all), `${listed} rows · ${all}`);
   };
   await shows(page, "after adding");
 

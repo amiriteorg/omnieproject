@@ -24,13 +24,15 @@ import { Icon, type IconName } from "../icons.tsx";
 import { adjustedCount } from "../lib/adjust.ts";
 import { canClose, closedByKey, lastClose, laterUnreadable, worsened } from "../lib/closes.ts";
 import { expectedLoss } from "../lib/forecast.ts";
-import { capabilities, type Figure, type FileCode, type Portfolio, type ProjectRow, type Status, type Totals } from "../lib/ipc.ts";
+import { glide } from "../lib/glide.ts";
+import { capabilities, type Figure, type FileCode, type Portfolio, type ProjectRow, type Totals } from "../lib/ipc.ts";
 import { currentPhase, inPhaseFilter, PHASE_FILTERS, type PhaseFilter, phaseCounts } from "../lib/phases.ts";
 import { decimal } from "../lib/portfolio-months.ts";
 import { problemText } from "../lib/problems.ts";
+import { FILTERS, type Filter, inFilter, projectsSays, projectsSaysText } from "../lib/projects-says.ts";
 import { recall, remember } from "../lib/remember.ts";
 import { nextSort, parseSort, type Sort, type SortKey, scaled, sortRows } from "../lib/sort.ts";
-import { awaitsSignature, portfolioUnsignedShort } from "../lib/unsigned.ts";
+import { portfolioUnsignedShort } from "../lib/unsigned.ts";
 import { cn } from "../lib/utils.ts";
 import type { PortalSession } from "../lib/web/portal.ts";
 import type { BudgetEditing } from "./budget-edit.tsx";
@@ -53,9 +55,10 @@ const CloseMonthDialog = retryable(() => import("./close-month.tsx").then((m) =>
 // order is chosen, that can be narrowed to the projects with a problem. Each row reads its budget in one bar: spent
 // against budget, red past it.
 
-const FILTERS = ["all", "over-budget", "needs-attention", "on-track", "missing-data", "unsigned"] as const;
-type Filter = (typeof FILTERS)[number];
 const FILTER_KEY = "omnie.filter";
+// The most projects whose rows glide to their places when a tab, a sort or the phase is pressed (lib/glide.ts): each row's
+// place is read before and after, so a longer list changes at once instead.
+const GLIDE_MAX = 60;
 
 const SORT_KEY = "omnie.listSort";
 /** The phase filter chosen last (DESK-076), remembered as the filter tab is. */
@@ -66,21 +69,9 @@ const PHASE_FILTER_KEY = "omnie.phaseFilter";
 // them would never be let go, and would come back by itself.
 const SHORT_READ: ReadonlySet<FileCode> = new Set<FileCode>(["folder-unreadable", "reader-not-started"]);
 
-// Projects whose figures are incomplete: e-conomic not read, no Budgetark, or not paired.
-const MISSING_DATA: ReadonlySet<Status> = new Set<Status>(["economic-not-read", "no-budgetark", "not-in-economic"]);
-
 // What the list keeps while the app is open, so coming back from a project finds it as it was left: the search, and
 // where the page was scrolled to (the filter and the order are kept on this computer already). Never stored.
 const kept = { query: "", scroll: 0 };
-
-// Every filter but one is a status; "Mangler underskrift" is the projects whose Solgt leaves unsigned changes out,
-// whatever their status, so they can be chased for a signature.
-function inFilter(filter: Filter, row: ProjectRow): boolean {
-  if (filter === "all") return true;
-  if (filter === "missing-data") return MISSING_DATA.has(row.status);
-  if (filter === "unsigned") return awaitsSignature(row);
-  return row.status === filter;
-}
 
 // Each status tab's icon in its status colour; the two that aren't a status in ink.
 const TAB_TONE: Readonly<Record<Exclude<Filter, "all">, string>> = {
@@ -552,16 +543,31 @@ export function ProjectsView({
     }
     return out;
   }, [projects, last]);
+  // The projects the phase filter leaves, whatever their status.
+  const phased = useMemo(
+    () =>
+      phaseFilter === "all"
+        ? projects
+        : projects.filter((p) => inPhaseFilter(phaseFilter, currentPhase(phasing.changes, p.number)?.phase ?? null)),
+    [projects, phaseFilter, phasing.changes],
+  );
+  // The answer above the tabs (lib/projects-says.ts, DESIGN.md's Answer First Rule): what the chosen tab's projects come
+  // to, exactly. It follows the tab and the phase; the search is a lookup with its own count, so a keystroke leaves it be.
+  const says = useMemo(() => {
+    const answer = projectsSays(filter, phased);
+    return answer === null ? "" : projectsSaysText(t, lang, answer);
+  }, [filter, phased, t, lang]);
   const shown = useMemo(() => {
     const q = query.trim().toLowerCase();
-    const matching = projects.filter(
-      (p) =>
-        inFilter(filter, p) &&
-        inPhaseFilter(phaseFilter, currentPhase(phasing.changes, p.number)?.phase ?? null) &&
-        (!q || p.number.toLowerCase().includes(q) || p.name.toLowerCase().includes(q)),
+    const matching = phased.filter(
+      (p) => inFilter(filter, p) && (!q || p.number.toLowerCase().includes(q) || p.name.toLowerCase().includes(q)),
     );
     return sortRows(matching, sort);
-  }, [projects, query, filter, phaseFilter, phasing.changes, sort]);
+  }, [phased, query, filter, sort]);
+  // A press on a tab, a column's sort or the phase moves the rows to their places (lib/glide.ts, the Same Marks Rule), in
+  // a list short enough to glide smoothly; each row is known by its place in the read, which no press changes.
+  const glides = projects.length <= GLIDE_MAX;
+  const glideNames = useMemo(() => new Map(projects.map((p, i) => [p.key, `project-row-${i}`])), [projects]);
   // A column head that sorts the list by it: a button, and the column says which way it runs.
   const head = (key: SortKey, label: string, source?: string, className?: string, sourceClass?: string) => {
     const sorted = sort.key === key;
@@ -580,7 +586,7 @@ export function ProjectsView({
         <button
           type="button"
           className="sort inline-flex cursor-pointer items-center gap-1 rounded-[4px] border-0 bg-transparent p-0 font-medium text-inherit hover:bg-transparent hover:text-ink [.num_&]:flex-row-reverse"
-          onClick={() => sortBy(key)}
+          onClick={() => glide(() => sortBy(key), glides)}
           title={fill(t.list.sortBy, { column: label })}
         >
           {label}
@@ -600,24 +606,9 @@ export function ProjectsView({
   return (
     <section className={asking ? "view asking" : "view"}>
       <div className={PAGE_BODY}>
+        {/* The title alone: what the projects come to is said above the tabs, and how many each tab holds on the tab. */}
         <PageHead
           title={t.app.projects}
-          summary={
-            projects.length > 0
-              ? [
-                  projects.length === 1 ? t.summary.projectsOne : fill(t.summary.projects, { count: projects.length }),
-                  counts["over-budget"] > 0 ? fill(t.summary.overBudget, { count: counts["over-budget"] }) : null,
-                  counts["needs-attention"] > 0
-                    ? fill(counts["needs-attention"] === 1 ? t.summary.attentionOne : t.summary.attention, {
-                        count: counts["needs-attention"],
-                      })
-                    : null,
-                  counts["missing-data"] > 0 ? fill(t.summary.missingData, { count: counts["missing-data"] }) : null,
-                ]
-                  .filter((part) => part !== null)
-                  .join(" · ")
-              : null
-          }
           actions={
             <>
               {projects.length > 0 ? (
@@ -727,13 +718,23 @@ export function ProjectsView({
           </div>
         ) : projects.length === 0 ? null : (
           <Panel as="div" className="list panel overflow-clip">
+            {/* The answer first, in solid ink, said to a screen reader as it changes; empty (and of no height) where the
+                tab and the phase leave no project, whose own line then speaks. */}
+            <p
+              aria-live="polite"
+              className="projects-says m-0 px-4 pt-3.5 pb-1 font-semibold text-[20px] text-ink leading-[1.3] tracking-[-0.018em] tabular-nums empty:p-0 @max-[760px]/work:px-3"
+            >
+              {says}
+            </p>
             <div className="toolbar flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-border border-b px-2 py-2 @max-[760px]/work:px-1">
               <FilterTabs
                 label={t.filter.label}
                 tabs={tabs.map((tab) => (tab.key === "all" ? tab : { ...tab, icon: FILTER_ICON[tab.key], tone: TAB_TONE[tab.key] }))}
                 counts={counts}
                 chosen={filter}
-                choose={choose}
+                choose={(f) => glide(() => choose(f), glides)}
+                // Escape on a tab puts the list back: every project (the Same Marks Rule's way back).
+                back
               />
               {/* The line under the tabs, so the tabs keep the whole row (five fit a 900px window): the phase filter, once the
                   phases are read, and Afslut måned at its right, once the closes are read. A month is closed here, beside the
@@ -743,7 +744,13 @@ export function ProjectsView({
                   {phasesShown ? (
                     <LoadBoundary t={t} resetKey="phase-filter" compact>
                       <Suspense fallback={<div className="phase-filter h-[38px] basis-full" />}>
-                        <PhaseFilterSelect t={t} lang={lang} value={phaseFilter} counts={byPhase} onChange={choosePhase} />
+                        <PhaseFilterSelect
+                          t={t}
+                          lang={lang}
+                          value={phaseFilter}
+                          counts={byPhase}
+                          onChange={(f) => glide(() => choosePhase(f), glides)}
+                        />
                       </Suspense>
                     </LoadBoundary>
                   ) : null}
@@ -851,6 +858,7 @@ export function ProjectsView({
                     {shown.map((p, i) => (
                       <tr
                         key={p.key}
+                        data-glide={glideNames.get(p.key)}
                         onClick={() => open(p.key)}
                         data-enter={searching && i === 0 && query.trim() !== "" ? "" : undefined}
                         className="cursor-pointer hover:bg-hover data-[enter]:bg-hover data-[enter]:shadow-[inset_3px_0_0_var(--accent)]"
