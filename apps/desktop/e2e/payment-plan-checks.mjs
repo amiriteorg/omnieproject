@@ -848,7 +848,7 @@ for (const theme of ["light", "dark"]) {
       violet,
       red,
       shade: shade ? { left: shade.left, right: shade.right } : null,
-      answer: panel.querySelector(".plan-rates-readout")?.textContent.replace(/\s+/g, " ").trim(),
+      answer: panel.querySelector(".plan-rates-readout p")?.textContent.replace(/\s+/g, " ").trim(),
       months: [...panel.querySelectorAll(".rate-month")].map((li) => ({
         said: li.querySelector(".sr-only")?.textContent ?? "",
         tall: Math.round([...li.querySelectorAll("span[aria-hidden]")].reduce((a, b) => a + b.getBoundingClientRect().height, 0)),
@@ -915,9 +915,9 @@ for (const theme of ["light", "dark"]) {
   );
   // The pointer over a mark: what it is, in the line above the chart; off the chart, the answer again.
   await rates.locator(".rate-mark.rate-overdue").first().hover();
-  const over = flat(await rates.locator(".plan-rates-readout").innerText());
+  const over = flat(await rates.locator(".plan-rates-readout p").first().innerText());
   await pg.mouse.move(2, 2);
-  const back = flat(await rates.locator(".plan-rates-readout").innerText());
+  const back = flat(await rates.locator(".plan-rates-readout p").first().innerText());
   check(
     "pointed at, an instalment says its plan, name, date, amount and state above the chart; left, the answer is back",
     /^046 .+ · .+, 3\. december 2026, [\d.]+,00 kr\., Forfalden$/.test(over) && back === drawn.answer,
@@ -1001,6 +1001,172 @@ for (const theme of ["light", "dark"]) {
     "the list's column is Aftalt, for the sum stated and the sold price alike",
     head.includes("Aftalt") && !head.includes("Kontraktsum"),
     head,
+  );
+  await pg.close();
+}
+
+// ── An instalment held and carried to another month ─────────────────────────────────────────────────────────────────
+// The owner's references of 2026-12-21: a cause taken hold of, what it would mean said and drawn while it is held. Nothing
+// is kept until it is let go; then it is, with Fortryd.
+{
+  const pg = await page(1440, { plans: true });
+  await toPlans(pg);
+  const chart = pg.locator(".plan-rates");
+  await chart.waitFor();
+  const readout = async () => flat(await chart.locator(".plan-rates-readout").innerText());
+  const mark = (name) => chart.getByRole("slider", { name: new RegExp(`^Flyt ${name}, 038`) });
+  const montage = mark("Betaling efter montage af altaner og døre");
+  const value = (m) => m.getAttribute("aria-valuetext").then((v) => flat(v ?? ""));
+  const settled = () => pg.waitForTimeout(600);
+  const width = () =>
+    chart
+      .locator(".rates-months")
+      .evaluate((h) => h.getBoundingClientRect().width / getComputedStyle(h).gridTemplateColumns.split(" ").length);
+  const top = () => chart.locator(".rates-body").evaluate((e) => Math.round(e.getBoundingClientRect().top));
+  check(
+    "each instalment to come is a slider named for it and its project, saying its date, amount and state",
+    (await value(montage)) === "24. januar 2027, 808.500,00 kr., Kommer",
+    await value(montage),
+  );
+  check("one already invoiced can't be moved", (await chart.locator('.rate-invoiced[role="slider"]').count()) === 0);
+  const [tall, px] = [await top(), await width()];
+  const box = await montage.boundingBox();
+  const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+  /** Holds it `steps` months on, the pointer still down. */
+  const drag = async (steps) => {
+    await pg.mouse.move(x, y);
+    await pg.mouse.down();
+    await pg.mouse.move(x + px * steps, y, { steps: 6 });
+    await settled();
+  };
+  await drag(2);
+  const held = await readout();
+  check(
+    "held two months on, it says the new date, how far, and what both months come to, before and with it moved",
+    held.includes("24. marts 2027") &&
+      held.includes("+2 md.") &&
+      held.includes("jan. 2027 992.500 184.000") &&
+      held.includes("mar. 2027 0 808.500"),
+    held,
+  );
+  check(
+    "…drawn: where it was, the month held over, and how tall both months were",
+    (await chart.locator(".rate-was").count()) === 1 &&
+      flat(await chart.locator(".rates-held").innerText()) === "mar" &&
+      (await chart.locator(".rate-month-was").count()) === 1,
+    `${await chart.locator(".rate-was").count()} · ${await chart.locator(".rates-held").innerText()} · ${await chart.locator(".rate-month-was").count()}`,
+  );
+  check("…and the chart under the words doesn't move", (await top()) === tall, `${await top()} ${tall}`);
+  await pg.keyboard.press("Escape");
+  await pg.mouse.up();
+  await settled();
+  check(
+    "Escape puts it back, nothing kept, and the plan isn't opened",
+    (await value(montage)).startsWith("24. januar 2027") &&
+      (await chart.locator(".rate-was, .rate-moved").count()) === 0 &&
+      (await pg.locator(".payment-plan-editor").count()) === 0,
+  );
+  await drag(2);
+  await pg.mouse.up();
+  await chart.locator(".rate-moved").waitFor();
+  await settled();
+  check(
+    "let go, it is kept in its new month and said, with Fortryd, the keyboard on it",
+    flat(await chart.locator(".rate-moved").innerText()).startsWith("Flyttet til 24. marts 2027 · Betaling efter montage") &&
+      (await value(montage)).startsWith("24. marts 2027") &&
+      (await montage.evaluate((e) => e === document.activeElement)),
+    await chart.locator(".rate-moved").innerText(),
+  );
+  await chart.getByRole("button", { name: "Vis som tabel" }).click();
+  check("…the table has it too", flat(await chart.locator("table").innerText()).includes("24. marts 2027"));
+  await chart.getByRole("button", { name: "Vis som diagram" }).click();
+  await chart.locator(".rate-moved").getByRole("button", { name: "Fortryd" }).click();
+  await chart.locator(".rate-moved").filter({ hasText: "Fortrudt" }).waitFor();
+  check("Fortryd puts its date back", (await value(montage)).startsWith("24. januar 2027"), await value(montage));
+
+  // The keyboard's way: the arrows try, Enter keeps, Escape and leaving it put it back.
+  await montage.focus();
+  await pg.keyboard.press("ArrowRight");
+  const tried = await value(montage);
+  await pg.keyboard.press("Escape");
+  const escaped = await value(montage);
+  await pg.keyboard.press("ArrowRight");
+  await pg.keyboard.press("Tab");
+  await settled();
+  check(
+    "an arrow tries a month; Escape, or leaving it, puts it back",
+    tried.startsWith("24. februar 2027") && escaped.startsWith("24. januar 2027") && (await value(montage)).startsWith("24. januar 2027"),
+    `${tried} | ${escaped} | ${await value(montage)}`,
+  );
+  await montage.focus();
+  await pg.keyboard.press("ArrowLeft");
+  check(
+    "carried to this month, never a day that has passed",
+    /^(1[5-9]|2\d|3[01])\. december 2026/.test(await value(montage)),
+    await value(montage),
+  );
+  await pg.keyboard.press("ArrowLeft");
+  check("…and never before this month", (await value(montage)).includes("december 2026"), await value(montage));
+  await pg.keyboard.press("Escape");
+  await pg.keyboard.press("ArrowRight");
+  await pg.keyboard.press("Enter");
+  await chart.locator(".rate-moved").waitFor();
+  await settled();
+  check("Enter keeps it", (await value(montage)).startsWith("24. februar 2027"), await value(montage));
+  // An overdue instalment given a date to come is overdue no more.
+  const late = chart.locator('.rate-overdue[role="slider"]').first();
+  const id = await late.getAttribute("data-rate");
+  await late.focus();
+  await pg.keyboard.press("ArrowRight");
+  const now = chart.locator(`[data-rate="${id}"]`);
+  check("an overdue one carried on is to come", (await value(now)).endsWith("Kommer"), await value(now));
+  const heldAxe = await audit(pg, ".plan-rates");
+  check("axe, with an instalment held", heldAxe.length === 0, heldAxe.join(", "));
+  await pg.keyboard.press("Escape");
+  // A press that isn't a drag opens the plan, as the row does.
+  await montage.click();
+  await pg.locator(".payment-plan-editor").waitFor({ timeout: 10_000 });
+  check("a press without a drag opens its plan", true);
+  await pg.close();
+}
+{
+  // Where the new place breaks the order of the phases, it is said while it is held.
+  const pg = await page(1440);
+  await makePlan(pg);
+  const dates = pg.locator('.payment-plan-editor input[type="date"]');
+  await dates.nth(0).fill("2027-03-01");
+  await dates.nth(1).fill("2027-04-01");
+  await dates.nth(1).blur();
+  await pg.getByRole("button", { name: "Gem", exact: true }).click();
+  await pg.locator(".save-bar").waitFor({ state: "detached" });
+  await toList(pg);
+  const second = pg.locator(".plan-rates [role=slider]").nth(1);
+  await second.focus();
+  await pg.keyboard.press("ArrowLeft");
+  await pg.keyboard.press("ArrowLeft");
+  const said = flat(await pg.locator(".rate-means").innerText());
+  check("held before an earlier phase's date, it says so", /^\S.* \(.+\) ligger før Solgt \(.+\)/.test(said), said);
+  await pg.close();
+}
+{
+  // Under reduced motion figures don't roll; with it, the text is the new figure from the first frame.
+  const pg = await page(1440, { plans: true });
+  await pg.emulateMedia({ reducedMotion: "reduce" });
+  await toPlans(pg);
+  const first = pg.locator(".plan-rates [role=slider]").first();
+  await first.focus();
+  await pg.keyboard.press("ArrowRight");
+  const still = await pg.locator(".plan-rates .roll").count();
+  await pg.emulateMedia({ reducedMotion: "no-preference" });
+  await pg.keyboard.press("ArrowRight");
+  const rolls = await pg.evaluate(() => ({
+    rolling: document.querySelectorAll(".plan-rates .roll").length,
+    text: document.querySelector(".plan-rates-readout").innerText.replace(/\s+/g, " "),
+  }));
+  check(
+    "figures roll, whole to read as they do; under reduced motion they are simply there",
+    still === 0 && rolls.rolling > 0 && rolls.text.includes("2. marts 2027") && rolls.text.includes("+2 md."),
+    `${still} ${JSON.stringify(rolls)}`,
   );
   await pg.close();
 }

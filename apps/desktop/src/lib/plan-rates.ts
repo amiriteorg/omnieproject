@@ -1,6 +1,6 @@
 import { type Dec, type PaymentMilestone, parseDecimal } from "@omnie/finance";
 import { overdueOn } from "./payment-plan-record.ts";
-import { monthIndex } from "./timeline.ts";
+import { monthAt, monthIndex } from "./timeline.ts";
 
 // Betalingsplaner's Rater: every plan's instalments in the months they are dated, each invoiced, coming or overdue, and
 // each month's instalments added up in the organization's currency. Read from the plans only (the second design review of
@@ -39,7 +39,7 @@ export interface RateMonth {
 
 export interface Rates {
   readonly plans: readonly RatePlan[];
-  /** The months shown, first and last: every dated instalment's, and this month. */
+  /** The months shown, first and last: every dated instalment's, this month, and any room asked for after them. */
   readonly from: number;
   readonly to: number;
   /** This month. */
@@ -61,12 +61,36 @@ export const REACH = 24;
 const ISO_DAY = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
 const ZERO = parseDecimal("0");
 
+/** Months left empty after the last instalment where one can be moved, so there is somewhere later to carry it. */
+export const ROOM = 3;
+
+export interface RatesInput {
+  readonly key: string;
+  readonly currency: string;
+  readonly milestones: readonly PaymentMilestone[];
+}
+
+/** An instalment's date carried to `month` (as `monthIndex` counts them): the same day of it, or its last where it is
+ * shorter. In this month never a day that has passed: carrying an instalment must not make it overdue. */
+export function dueIn(due: string, month: number, today: string): string {
+  const name = monthAt(month);
+  const last = new Date(Date.UTC(Number(name.slice(0, 4)), Number(name.slice(5, 7)), 0)).getUTCDate();
+  const day = `${name}-${String(Math.min(Number(due.slice(8, 10)), last)).padStart(2, "0")}`;
+  return name === today.slice(0, 7) && day < today ? today : day;
+}
+
+/** The plans with one instalment dated `due`: what the picture would be, nothing saved. */
+export const withDue = <P extends RatesInput>(plans: readonly P[], key: string, id: string, due: string): P[] =>
+  plans.map((p) => (p.key === key ? { ...p, milestones: p.milestones.map((m) => (m.id === id ? { ...m, due } : m)) } : p));
+
 /** `plans`' instalments as the picture shows them, as of `today` ("YYYY-MM-DD"); the months' sums in `currency`. Null
- * where no instalment is dated within reach: then there is nothing to draw. */
+ * where no instalment is dated within reach: then there is nothing to draw. `room`: months kept free after the last one;
+ * `span`: months shown whatever the instalments are, so a picture being tried keeps its months still. */
 export function ratesOf(
-  plans: readonly { readonly key: string; readonly currency: string; readonly milestones: readonly PaymentMilestone[] }[],
+  plans: readonly RatesInput[],
   today: string,
   currency: string,
+  { room = 0, span }: { readonly room?: number; readonly span?: { readonly from: number; readonly to: number } } = {},
 ): Rates | null {
   const now = monthIndex(today.slice(0, 7));
   if (now === null) return null;
@@ -95,8 +119,9 @@ export function ratesOf(
   });
   const all = shown.flatMap((p) => p.marks);
   if (all.length === 0) return null;
-  const from = Math.min(now, ...all.map((m) => m.month));
-  const to = Math.max(now, ...all.map((m) => m.month));
+  const last = Math.max(now, ...all.map((m) => m.month));
+  const from = Math.min(now, span?.from ?? now, ...all.map((m) => m.month));
+  const to = Math.max(last, span?.to ?? last, Math.min(last + room, now + REACH));
   const sums = Array.from({ length: to - from + 1 }, (_, i) => ({ month: from + i, invoiced: ZERO, overdue: ZERO, coming: ZERO }));
   for (const plan of shown) {
     if (plan.currency !== currency) continue;
