@@ -1,8 +1,9 @@
 /* The charts' geometry, loaded into the cascade layer "charts" by index.css, under the components and the utilities.
    What is left of the old views' stylesheet (milestone 3 of the redesign, DESK-060, retired the rest): only what the
-   two week- and month-grids work out from custom properties each render sets, which a utility can't name once for
-   every row. Everything else about every view, these two included (colours, type, spacing, focus, the month chart
-   whole), is written in its markup with Tailwind on the tokens. Each rule says why it is here. */
+   week and month grids (Tidslinje, Bemanding, Betalingsplaner's Rater) work out from custom properties each render
+   sets, which a utility can't name once for every row. Everything else about every view, these included (colours,
+   type, spacing, focus, the month chart whole), is written in its markup with Tailwind on the tokens. Each rule says
+   why it is here. */
 
 /* Tidslinje's geometry, worked out from what each render sets: --months (how many months are shown) and --now (this
    month's column). The names are 260px (190px where the work area is under 820px) and pinned while the months scroll
@@ -73,4 +74,34 @@
 .crew-cash {
   display: grid;
   grid-template-columns: var(--name-w) repeat(var(--weeks), minmax(0, 1fr));
+}
+
+/* Betalingsplaner's Rater, worked out from what each render sets: --months (how many are shown). The plans' names are
+   200px (150px where the work area is under 820px, 104px on a phone, the number and the name's start) and pinned while
+   the months scroll under them, each month at least 28px, room for two marks side by side. Everything else about the
+   chart is in its markup (views/plan-rates.tsx). */
+.rates-body {
+  --name-w: 200px;
+  position: relative;
+  min-width: calc(var(--name-w) + var(--months) * 28px);
+}
+@container work (width < 820px) {
+  .rates-body {
+    --name-w: 150px;
+  }
+}
+@container work (width < 520px) {
+  .rates-body {
+    --name-w: 104px;
+  }
+}
+.rates-head,
+.rates-row {
+  display: grid;
+  grid-template-columns: var(--name-w) minmax(0, 1fr);
+}
+.rates-months,
+.rates-track {
+  display: grid;
+  grid-template-columns: repeat(var(--months), minmax(0, 1fr));
 }

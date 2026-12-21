@@ -2,8 +2,8 @@
 // with the portal's rules (lib/demo/records.ts). The demo's sold calculation waiting for a plan, made into one in a press
 // (a share at each phase, adding up to its price), saved with ⌘S; a share changed so the instalments are over the
 // contract, said, and put right in a press, then taken back with Undo and put right again; an invoice number written,
-// the list's figures and next instalment; a signed change order taken in as an instalment of its own; unsaved changes
-// kept across places; the project's page and its way to the plan; e-conomic's invoicing set beside the plan (module 5c),
+// the list's figures and next instalment; Rater, each plan's instalments over the months, against its table; a signed
+// change order taken in as an instalment of its own; unsaved changes kept across places; the project's page and its way to the plan; e-conomic's invoicing set beside the plan (module 5c),
 // with the way to the invoice, the list's mark and the project's page agreeing; the plan exported as CSV; the invoices
 // read one by one (module 5d): a number e-conomic doesn't have and an invoice no instalment names, each said with its
 // fix, the instalment then overdue, and the project's page saying so; a second plan for the project said, with the way to the
@@ -795,6 +795,171 @@ for (const theme of ["light", "dark"]) {
     "each plan's Faktureret has a bar of what is invoiced of what is planned, in invoicing's colour, and its percent",
     rows.length === 4 && wrong.length === 0,
     JSON.stringify(wrong.length ? wrong : rows.map((r) => `${r.project} ${r.percent}`)),
+  );
+  await pg.close();
+}
+
+{
+  // Rater (the second design review of 2026-12-21: the page had no picture of its instalments): each plan a row over the
+  // months, each instalment a mark in its month, invoiced, to come or overdue by colour and shape; each month's added up
+  // under them. Checked against its own table view, which lists every instalment.
+  const pg = await page(1280, { plans: true });
+  await toPlans(pg);
+  const rates = pg.locator(".plan-rates");
+  await rates.waitFor({ timeout: 15_000 });
+  await rates.getByRole("button", { name: "Vis som tabel" }).click();
+  const listed = await rates.locator(".plan-rates-table tbody tr").evaluateAll((trs) =>
+    trs.map((tr) => {
+      const [, date, amount, state] = [...tr.querySelectorAll("td")].map((td) => td.textContent.replace(/\s+/g, " ").trim());
+      return { month: date.replace(/^\d+\.\s*/, ""), amount, state };
+    }),
+  );
+  await rates.getByRole("button", { name: "Vis som diagram" }).click();
+  await rates.locator(".rates-body").waitFor();
+  const by = (state) => listed.filter((r) => r.state === state).length;
+  const drawn = await rates.evaluate((panel) => {
+    const probe = (cls) => {
+      const i = document.createElement("i");
+      i.className = cls;
+      document.body.append(i);
+      const c = getComputedStyle(i).backgroundColor;
+      i.remove();
+      return c;
+    };
+    const violet = probe("bg-series-invoiced");
+    const red = probe("bg-bad");
+    const shade = panel.querySelector(".rates-track > .row-start-1.self-stretch")?.getBoundingClientRect();
+    const marks = [...panel.querySelectorAll(".rate-mark")].map((m) => {
+      const inner = m.firstElementChild;
+      const c = getComputedStyle(inner);
+      const r = inner.getBoundingClientRect();
+      return {
+        state: [...m.classList].find((k) => k.startsWith("rate-") && k !== "rate-mark")?.slice(5),
+        x: r.left + r.width / 2,
+        filled: c.backgroundColor,
+        ring: c.boxShadow !== "none",
+        // Tailwind's rotate-45 is the rotate property, not a transform.
+        turned: c.rotate !== "none" || c.transform !== "none",
+      };
+    });
+    return {
+      rows: panel.querySelectorAll(".rates-plan").length,
+      marks,
+      violet,
+      red,
+      shade: shade ? { left: shade.left, right: shade.right } : null,
+      answer: panel.querySelector(".plan-rates-readout")?.textContent.replace(/\s+/g, " ").trim(),
+      months: [...panel.querySelectorAll(".rate-month")].map((li) => ({
+        said: li.querySelector(".sr-only")?.textContent ?? "",
+        tall: Math.round([...li.querySelectorAll("span[aria-hidden]")].reduce((a, b) => a + b.getBoundingClientRect().height, 0)),
+      })),
+    };
+  });
+  const count = (state) => drawn.marks.filter((m) => m.state === state).length;
+  check(
+    "Rater: a row for each plan, a mark for each dated instalment, as many invoiced, to come and overdue as its table lists",
+    drawn.rows === 4 &&
+      drawn.marks.length === listed.length &&
+      count("invoiced") === by("Faktureret") &&
+      count("coming") === by("Kommer") &&
+      count("overdue") === by("Forfalden") &&
+      drawn.answer === `${by("Faktureret")} af ${listed.length} faktureret · ${by("Forfalden")} forfalden`,
+    `${drawn.rows} rows | ${count("invoiced")}/${count("coming")}/${count("overdue")} | table ${by("Faktureret")}/${by("Kommer")}/${by("Forfalden")} | ${drawn.answer}`,
+  );
+  const wrongLook = drawn.marks.filter((m) =>
+    m.state === "invoiced"
+      ? m.filled !== drawn.violet || m.turned
+      : m.state === "coming"
+        ? !m.ring || m.filled === drawn.violet || m.turned
+        : m.filled !== drawn.red || !m.turned,
+  );
+  check(
+    "invoiced is filled in invoicing's violet, to come open in its ring, overdue a red diamond: told apart by shape too",
+    count("overdue") > 0 && count("coming") > 0 && wrongLook.length === 0,
+    JSON.stringify(wrongLook.slice(0, 2)),
+  );
+  // The demo's invoiced instalments are all before this month, the ones to come after it, the overdue one in it.
+  const s = drawn.shade;
+  const misplaced = s
+    ? drawn.marks.filter((m) =>
+        m.state === "invoiced" ? m.x >= s.right : m.state === "coming" ? m.x < s.left : m.x < s.left || m.x > s.right,
+      )
+    : drawn.marks;
+  check(
+    "this month is shaded: what is invoiced lies before it, what is to come after it, the overdue one in it",
+    misplaced.length === 0,
+    JSON.stringify(misplaced.slice(0, 2)),
+  );
+  // Each month's bar says the month's instalments added up by state, as the table's add up; the fullest is 40px.
+  const expected = new Map();
+  for (const r of listed) {
+    const m = expected.get(r.month) ?? {};
+    m[r.state] = (m[r.state] ?? 0) + kroner(r.amount);
+    expected.set(r.month, m);
+  }
+  const said = new Map(
+    drawn.months.map((m) => {
+      const [month, rest] = m.said.split(": ");
+      const parts = {};
+      for (const [, state, amount] of rest.matchAll(/(Faktureret|Kommer|Forfalden) ([\d.,]+)/g)) parts[state] = kroner(amount);
+      return [month, parts];
+    }),
+  );
+  const off = [...expected].filter(
+    ([month, parts]) => JSON.stringify(Object.entries(parts).sort()) !== JSON.stringify(Object.entries(said.get(month) ?? {}).sort()),
+  );
+  check(
+    "each month's bar says that month's instalments added up, invoiced, overdue and to come, as the table's add up",
+    off.length === 0 && said.size === expected.size && Math.max(...drawn.months.map((m) => m.tall)) >= 38,
+    `${off.map(([m]) => m).join(", ")} | ${said.size}/${expected.size} months | tallest ${Math.max(...drawn.months.map((m) => m.tall))}px`,
+  );
+  // The pointer over a mark: what it is, in the line above the chart; off the chart, the answer again.
+  await rates.locator(".rate-mark.rate-overdue").first().hover();
+  const over = flat(await rates.locator(".plan-rates-readout").innerText());
+  await pg.mouse.move(2, 2);
+  const back = flat(await rates.locator(".plan-rates-readout").innerText());
+  check(
+    "pointed at, an instalment says its plan, name, date, amount and state above the chart; left, the answer is back",
+    /^046 .+ · .+, 3\. december 2026, [\d.]+,00 kr\., Forfalden$/.test(over) && back === drawn.answer,
+    `${over} | ${back}`,
+  );
+  const shot = await audit(pg, ".plan-rates");
+  check("axe, Rater (light)", shot.length === 0, shot.join(" | "));
+  await pg.getByRole("button", { name: "Mørk" }).click();
+  const darkChart = await audit(pg, ".plan-rates");
+  await rates.getByRole("button", { name: "Vis som tabel" }).click();
+  const darkTable = await audit(pg, ".plan-rates");
+  await rates.getByRole("button", { name: "Vis som diagram" }).click();
+  await pg.getByRole("button", { name: "Lys" }).click();
+  check("axe, Rater and its table (dark)", darkChart.length + darkTable.length === 0, [...darkChart, ...darkTable].join(" | "));
+  // A row opens its plan, as the list's does.
+  await rates.locator(".rates-row").filter({ hasText: "046" }).click();
+  await pg.locator(".payment-plan-editor").waitFor({ timeout: 10_000 });
+  check(
+    "a plan's row in Rater opens its plan",
+    (await pg.getByRole("heading", { level: 1 }).innerText()).startsWith("046"),
+    await pg.getByRole("heading", { level: 1 }).innerText(),
+  );
+  await toList(pg);
+  // On a phone the months scroll under the pinned names, and open with this month in sight; the page itself doesn't.
+  await pg.setViewportSize({ width: 390, height: 844 });
+  await rates.locator(".rates-body").waitFor();
+  await pg.waitForTimeout(400);
+  const phone = await rates.evaluate((panel) => {
+    const scroller = panel.querySelector(".scroll-x");
+    const box = scroller.getBoundingClientRect();
+    const names = panel.querySelector(".rates-name-head").getBoundingClientRect();
+    const now = panel.querySelector(".rates-head .current").getBoundingClientRect();
+    return {
+      scrolls: scroller.scrollWidth > scroller.clientWidth,
+      inSight: now.left >= names.right - 1 && now.right <= box.right + 1,
+      page: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    };
+  });
+  check(
+    "on a phone, Rater's months scroll under the names and open with this month in sight",
+    phone.scrolls && phone.inSight && phone.page === 0,
+    JSON.stringify(phone),
   );
   await pg.close();
 }

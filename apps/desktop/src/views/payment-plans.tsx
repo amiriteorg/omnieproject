@@ -30,6 +30,7 @@ import { mayWrite, type Records, recordsHere } from "../lib/records.ts";
 import { cn } from "../lib/utils.ts";
 import { amount, failureText, Key, money } from "./calculation-editor.tsx";
 import { keptPlanDrafts, type OpenedPlan, PaymentPlanEditor, planDraftKey } from "./payment-plan-editor.tsx";
+import { PlanRates } from "./plan-rates.tsx";
 
 // Betalingsplaner (module 5): each project's payment plan, what its contract is, what is planned, invoiced and left to
 // invoice, and the next instalment; the projects sold without a plan, each made into one in a press; and a plan for a
@@ -97,6 +98,8 @@ interface Row {
   readonly invoiced: Dec;
   readonly toInvoice: Dec;
   readonly next: PaymentMilestone | null;
+  /** Its instalments, for Rater. */
+  readonly milestones: readonly PaymentMilestone[];
   readonly unsaved: boolean;
   /** What e-conomic says the project has invoiced, where it isn't what the rows with an invoice say; else null. */
   readonly economic: string | null;
@@ -211,6 +214,7 @@ export function PaymentPlansView({
         invoiced: k.figures.invoiced,
         toInvoice: k.figures.toInvoice,
         next: nextMilestone(k.plan, today),
+        milestones: k.plan.milestones,
         unsaved: draft !== undefined,
         economic: economicOf(k.head.project, k.plan, k.figures.invoiced),
         offContract: offContract(k.plan, ready?.sold ?? []),
@@ -230,6 +234,7 @@ export function PaymentPlansView({
           invoiced: f.invoiced,
           toInvoice: f.toInvoice,
           next: nextMilestone(d.working.plan, today),
+          milestones: d.working.plan.milestones,
           unsaved: true,
           economic: economicOf(d.working.project, d.working.plan, f.invoiced),
           offContract: offContract(d.working.plan, ready?.sold ?? []),
@@ -395,6 +400,25 @@ export function PaymentPlansView({
                   />
                 ))}
               </KpiStrip>
+              {/* When each instalment falls, invoiced, to come or overdue, and each month's added up (the second design
+                  review of 2026-12-21: the page had no picture of them). */}
+              <PlanRates
+                t={t}
+                lang={lang}
+                plans={rows.map((r) => ({
+                  key: r.key,
+                  number: r.project,
+                  name: r.project === null ? p.editor.headingNew : (projects.find((x) => x.number === r.project)?.name ?? ""),
+                  currency: r.currency,
+                  milestones: r.milestones,
+                }))}
+                today={today}
+                currency={main}
+                open={(key) => {
+                  const row = rows.find((r) => r.key === key);
+                  if (row) open(row.opened);
+                }}
+              />
               <Panel as="div" className="overflow-clip">
                 <table className="payment-plans-table w-full table-fixed border-collapse text-[13.5px]">
                   <caption className="sr-only">{p.caption}</caption>
