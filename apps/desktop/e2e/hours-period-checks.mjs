@@ -229,6 +229,25 @@ check(
     (await pg.getByText("Kan godkendes fra 1. januar, senest 5. januar", { exact: true }).isVisible()),
   await summary(pg),
 );
+// The audit of 2026-12-21: back in the month, Mads's approved week was gone from his row ("Åben", no mark), yet its days
+// stayed locked, said as "En godkendt måned kan ikke rettes". The row says how many days are approved, and the day says
+// which week.
+const mads = pg.locator(".team-table tbody tr").filter({ hasText: "Mads Kjær" });
+check(
+  "monthly again: Mads's row says the week's 7 days are approved, with the mark",
+  flat(await mads.innerText()).endsWith("7 dage godkendt") && (await mads.locator("td").last().locator("svg").count()) === 1,
+  flat(await mads.innerText()),
+);
+await mads.getByRole("button", { name: "Mads Kjær" }).click();
+const officeDay = pg.locator(".day-card");
+await officeDay.waitFor({ timeout: 15_000 });
+for (let i = 0; i < 5; i += 1) await officeDay.getByRole("button", { name: "Forrige dag" }).click();
+await officeDay.getByRole("heading", { name: "Torsdag 10. december" }).waitFor();
+check(
+  "…and his Thursday 10 December, opened by the office, says which week is approved",
+  flat(await officeDay.innerText()).includes("7.–13. dec. er godkendt af Demo 15. december og kan ikke rettes."),
+  flat(await officeDay.innerText()).slice(0, 200),
+);
 await pg.close();
 
 // English, on a phone: every word whole, and the choice within the screen.

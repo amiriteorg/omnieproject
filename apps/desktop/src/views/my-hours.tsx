@@ -1,4 +1,4 @@
-import { readHoursApproval } from "@omnie/finance";
+import { type Period, readHoursApproval } from "@omnie/finance";
 import { type DesktopUi, fill, type Lang, LOCALES, shortDates, TIME_ZONE } from "@omnie/localization";
 import { type ReactNode, type RefObject, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { FIELD, FIELD_LABEL, LINK, PAGE_BODY, PageHead } from "../components/page.tsx";
@@ -49,6 +49,7 @@ import {
   withHours,
   withNote,
 } from "../lib/my-hours.ts";
+import { periodSpan } from "../lib/org-settings.ts";
 import { MAC } from "../lib/platform.ts";
 import { type Names, type RecordHead, type Records, type RecordsFailure, recordsHere, type Work } from "../lib/records.ts";
 import type { KeptApproval } from "../lib/team-hours.ts";
@@ -89,6 +90,8 @@ type Loaded =
 interface Approval {
   readonly by: string | null;
   readonly at: string | null;
+  /** The period approved, where it isn't the month's timesheet: said, as the month may be open around it. */
+  readonly period?: Period;
 }
 
 /** A month's changes not yet saved: the sheet as the person left it, and the days that differ from the saved one. */
@@ -310,7 +313,7 @@ export function MyHoursView({
     approved && stored
       ? { by: stored.head.approvedBy, at: stored.head.approvedAt }
       : covered
-        ? { by: covered.head.createdBy, at: covered.head.createdAt }
+        ? { by: covered.head.createdBy, at: covered.head.createdAt, period: { from: covered.approval.from, to: covered.approval.to } }
         : null;
   const unsaved = Object.values(edits).reduce((n, e) => n + e.touched.length, 0);
   const saving = status?.kind === "saving";
@@ -742,14 +745,22 @@ function DayCard({
           <Icon name="check" className="mt-[2px] text-good" />
           {fill(
             office
-              ? approver
-                ? t.teamHours.approvedOffice
-                : t.teamHours.approvedOfficeSomeone
+              ? approval.period
+                ? approver
+                  ? t.teamHours.approvedOfficePeriod
+                  : t.teamHours.approvedOfficePeriodSomeone
+                : approver
+                  ? t.teamHours.approvedOffice
+                  : t.teamHours.approvedOfficeSomeone
               : approver
                 ? m.approved
                 : m.approvedSomeone,
             // The day and the month, without a weekday's abbreviation, whose full stop would meet the sentence's.
-            { who: approver ?? "", date: dayMonth(lang, copenhagenDay(new Date(approval.at))) },
+            {
+              who: approver ?? "",
+              date: dayMonth(lang, copenhagenDay(new Date(approval.at))),
+              period: approval.period ? capital(periodSpan(lang, approval.period)) : "",
+            },
           )}
         </p>
       ) : null}

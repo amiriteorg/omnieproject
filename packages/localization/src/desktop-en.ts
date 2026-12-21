@@ -2923,6 +2923,8 @@ const EN = {
       draft: "Not approved",
       open: "Open",
       none: "No timesheet",
+      partly: "{count} days approved",
+      partlyOne: "1 day approved",
     },
     legend: {
       title: "Hours on a day:",
@@ -2955,6 +2957,8 @@ const EN = {
     back: "Back to Hours",
     approvedOffice: "Approved by {who} on {date}. An approved month can't be corrected.",
     approvedOfficeSomeone: "Approved on {date}. An approved month can't be corrected.",
+    approvedOfficePeriod: "{period} was approved by {who} on {date} and can't be corrected.",
+    approvedOfficePeriodSomeone: "{period} was approved on {date} and can't be corrected.",
     reason: "Why the hours are corrected",
     reasonNeeded: "Say why the hours are corrected before saving.",
     kept: "{days} days not saved for {name}.",

@@ -2918,6 +2918,8 @@ export const desktopDa: DesktopUi = {
       draft: "Ikke godkendt",
       open: "Åben",
       none: "Ingen timeseddel",
+      partly: "{count} dage godkendt",
+      partlyOne: "1 dag godkendt",
     },
     legend: {
       title: "Timer på en dag:",
@@ -2950,6 +2952,8 @@ export const desktopDa: DesktopUi = {
     back: "Tilbage til Timer",
     approvedOffice: "Godkendt af {who} {date}. En godkendt måned kan ikke rettes.",
     approvedOfficeSomeone: "Godkendt {date}. En godkendt måned kan ikke rettes.",
+    approvedOfficePeriod: "{period} er godkendt af {who} {date} og kan ikke rettes.",
+    approvedOfficePeriodSomeone: "{period} er godkendt {date} og kan ikke rettes.",
     reason: "Hvorfor timerne rettes",
     reasonNeeded: "Skriv hvorfor timerne rettes, før de gemmes.",
     kept: "{days} dage ikke gemt for {name}.",
