@@ -663,6 +663,10 @@ function Grid({
     drag.current = null;
     // A press on the one day taken puts it back.
     if (at?.clear) setSpan(null);
+    // The keyboard goes on from the day let go on, so Escape puts the days back and Shift and the arrows go on from there,
+    // where a drag across the hours had left it on the page (the audit of 2026-12-21, charts 3).
+    const onto = at ? [at.last, at.anchor].find((d) => pickable.includes(d)) : undefined;
+    if (onto) focusOn(onto);
   };
   // Where the grid is wider than its panel (a phone), it opens where the work is: today's column in this month, the
   // totals and states in a month that is over (the QC of 2026-12-20: it opened at the 1st, this week off-screen).

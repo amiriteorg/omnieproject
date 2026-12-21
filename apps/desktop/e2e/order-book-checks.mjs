@@ -162,6 +162,18 @@ const audit = async (pg) => {
   await pg.mouse.up();
   await rows(pg).first().waitFor({ timeout: 5000 });
   check("letting go lays the slice out by project", (await rows(pg).count()) > 0);
+  // The audit of 2026-12-21 (charts 3): after a drag the keyboard was on the page, where Escape put nothing back.
+  check(
+    "after the drag the keyboard is on DG fra",
+    await panel(pg)
+      .getByRole("slider", { name: "DG fra" })
+      .evaluate((e) => e === document.activeElement),
+  );
+  await pg.keyboard.press("Escape");
+  await pg.waitForTimeout(100);
+  check("… so Escape puts the slice back in the pile", (await rows(pg).count()) === 0);
+  await pg.keyboard.press("Enter");
+  await rows(pg).first().waitFor({ timeout: 5000 });
   const first = flat(await rows(pg).first().locator("span").first().innerText());
   await rows(pg).first().click();
   const opened = await pg
