@@ -87,7 +87,7 @@ export const CHIP =
 /** A native field (a select, a textarea, a number) drawn as shadcn/ui's Input: 36px on Field, a strong hairline, 9px,
  * the focus ink ring. Native, so the system's own list and keys stay. */
 export const FIELD =
-  "h-9 w-full min-w-0 rounded-md border border-input bg-field px-3 py-0 text-ink shadow-none focus-visible:outline-hidden transition-[color,box-shadow] placeholder:text-ink-3 focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:opacity-50";
+  "h-9 w-full min-w-0 rounded-md border border-input bg-field px-3 py-0 text-ink shadow-none focus-visible:outline-hidden transition-[color,box-shadow] placeholder:text-ink-3 focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50";
 
 /** A native select, as FIELD, with the drawn chevron the other selects have; a long option is cut in the field. */
 export const SELECT = `${FIELD} cursor-pointer appearance-none text-ellipsis bg-[image:var(--chevron)] bg-[position:right_11px_center] bg-no-repeat pr-[34px]`;

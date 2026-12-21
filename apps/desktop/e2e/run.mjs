@@ -31,6 +31,8 @@ const WEB_BUILD_ONLY = [
   "workflow-checks.mjs",
   "reopen-checks.mjs",
   "hours-period-checks.mjs",
+  // What the audit of 2026-12-21 found cut at 320px: the demo's projects and hours.
+  "narrow-checks.mjs",
 ];
 const OTHERS = ["list-sweep2.mjs", "axe-audit.mjs", "axe-unsigned.mjs", "axe-to-sign.mjs", "axe-payments.mjs"];
 const suites = readdirSync(dir)

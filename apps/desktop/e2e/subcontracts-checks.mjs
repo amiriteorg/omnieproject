@@ -30,7 +30,15 @@ const toPlace = async (pg, name = "Underentreprenører") => {
   await pg.getByRole("button", { name }).first().click();
   await pg.locator(".ue-decisions").waitFor({ timeout: 15_000 });
 };
+// A dialog fading in measures as faded text (1.66:1 at 15ms, the run of 2026-12-21): axe waits for every animation
+// that ends, as axe-audit's settle does. One still running after 2s is a finding of its own.
 const audit = async (pg) => {
+  const late = await pg.evaluate(async () => {
+    const ending = document.getAnimations().filter((a) => Number.isFinite(a.effect?.getComputedTiming().endTime));
+    const done = Promise.all(ending.map((a) => a.finished.catch(() => null))).then(() => "done");
+    return (await Promise.race([done, new Promise((r) => setTimeout(r, 2000, "late"))])) === "late";
+  });
+  if (late) return ["an animation still running 2s on"];
   await pg.addScriptTag({ content: axe });
   return pg.evaluate(async () => {
     const r = await window.axe.run(document, {

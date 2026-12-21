@@ -1,6 +1,7 @@
 import { type DesktopUi, fill, formatAmount, formatDate, formatMoney, formatPercent, type Lang } from "@omnie/localization";
 import type { ReactNode } from "react";
 import { PANEL_FOOT, Panel, PanelHead, SourceFile } from "../components/panel.tsx";
+import { ScrollX } from "../components/scroll-x.tsx";
 import { Money, TAG } from "../components.tsx";
 import { Icon } from "../icons.tsx";
 import { toTenths } from "../lib/hours.ts";
@@ -152,57 +153,60 @@ export function OfferPanel({ t, lang, row }: { t: DesktopUi; lang: Lang; row: Pr
           </p>
         ) : null}
         {included.length > 0 ? (
-          <table className="w-full max-w-[860px] border-collapse text-[13px] text-ink tabular-nums">
-            <caption className="pb-[6px] text-left font-semibold text-[13.5px] text-ink">
-              {t.offer.linesTitle} <span className="font-normal text-ink-3">{t.offer.pricesIncl}</span>
-            </caption>
-            <thead>
-              <tr className="text-ink-2">
-                <th scope="col" className="py-[4px] pr-4 text-left font-medium">
-                  {t.offer.line}
-                </th>
-                <th scope="col" className="py-[4px] pr-4 text-right font-medium">
-                  {t.offer.quantity}
-                </th>
-                <th scope="col" className="py-[4px] pr-4 text-right font-medium @max-[520px]/work:hidden">
-                  {t.offer.unit}
-                </th>
-                <th scope="col" className="py-[4px] text-right font-medium">
-                  {t.offer.total}
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {items.map((line) => (
-                <LineRow key={line.cell} t={t} lang={lang} line={line} />
-              ))}
-              {shared.length > 0 ? (
-                <tr className="border-line border-t">
-                  <th scope="rowgroup" colSpan={4} className="pt-[10px] pb-[2px] text-left font-medium text-ink-2">
-                    {t.offer.shared}
+          // A phone's width scrolls it sideways in its place, and says so; the page itself never does (at 320px it did).
+          <ScrollX>
+            <table className="w-full max-w-[860px] border-collapse text-[13px] text-ink tabular-nums">
+              <caption className="pb-[6px] text-left font-semibold text-[13.5px] text-ink">
+                {t.offer.linesTitle} <span className="font-normal text-ink-3">{t.offer.pricesIncl}</span>
+              </caption>
+              <thead>
+                <tr className="text-ink-2">
+                  <th scope="col" className="py-[4px] pr-4 text-left font-medium">
+                    {t.offer.line}
+                  </th>
+                  <th scope="col" className="py-[4px] pr-4 text-right font-medium">
+                    {t.offer.quantity}
+                  </th>
+                  <th scope="col" className="py-[4px] pr-4 text-right font-medium @max-[520px]/work:hidden">
+                    {t.offer.unit}
+                  </th>
+                  <th scope="col" className="py-[4px] text-right font-medium">
+                    {t.offer.total}
                   </th>
                 </tr>
-              ) : null}
-              {shared.map((line) => (
-                <LineRow key={line.cell} t={t} lang={lang} line={line} />
-              ))}
-              <tr className="border-line-strong border-t font-semibold">
-                <th scope="row" colSpan={2} className="py-[6px] pr-4 text-left">
-                  {t.offer.totalInclVat}
-                  {offer.vat.state === "amount" ? (
-                    <span className="ml-1 font-normal text-ink-3">
-                      {" "}
-                      {fill(t.offer.vatIs, { amount: moneyText(lang, offer.vat.amount) })}
-                    </span>
-                  ) : null}
-                </th>
-                <td className="@max-[520px]/work:hidden" />
-                <td className="py-[6px] text-right">
-                  <SheetAmount t={t} lang={lang} value={offer.inclVat} />
-                </td>
-              </tr>
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {items.map((line) => (
+                  <LineRow key={line.cell} t={t} lang={lang} line={line} />
+                ))}
+                {shared.length > 0 ? (
+                  <tr className="border-line border-t">
+                    <th scope="rowgroup" colSpan={4} className="pt-[10px] pb-[2px] text-left font-medium text-ink-2">
+                      {t.offer.shared}
+                    </th>
+                  </tr>
+                ) : null}
+                {shared.map((line) => (
+                  <LineRow key={line.cell} t={t} lang={lang} line={line} />
+                ))}
+                <tr className="border-line-strong border-t font-semibold">
+                  <th scope="row" colSpan={2} className="py-[6px] pr-4 text-left">
+                    {t.offer.totalInclVat}
+                    {offer.vat.state === "amount" ? (
+                      <span className="ml-1 font-normal text-ink-3">
+                        {" "}
+                        {fill(t.offer.vatIs, { amount: moneyText(lang, offer.vat.amount) })}
+                      </span>
+                    ) : null}
+                  </th>
+                  <td className="@max-[520px]/work:hidden" />
+                  <td className="py-[6px] text-right">
+                    <SheetAmount t={t} lang={lang} value={offer.inclVat} />
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </ScrollX>
         ) : null}
         {offer.moreLines > 0 ? <p className="m-0 mt-[4px] text-ink-3">{fill(t.offer.moreLines, { count: offer.moreLines })}</p> : null}
       </div>

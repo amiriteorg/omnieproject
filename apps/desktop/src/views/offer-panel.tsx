@@ -291,7 +291,7 @@ export function OfferPanel({
               aria-describedby={toNote}
               rows={4}
               maxLength={RECIPIENT_LIMITS.lines * (RECIPIENT_LIMITS.chars + 1)}
-              className="calc-offer-to h-auto w-full min-w-0 resize-y rounded-md border border-input bg-field px-3 py-1.5 text-[13.5px] text-ink leading-snug placeholder:text-ink-3 focus-visible:border-ring focus-visible:outline-hidden focus-visible:ring-[3px] focus-visible:ring-ring/50 [field-sizing:content]"
+              className="calc-offer-to h-auto w-full min-w-0 resize-y rounded-md border border-input bg-field px-3 py-1.5 text-[13.5px] text-ink leading-snug placeholder:text-ink-3 focus-visible:border-ring focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring [field-sizing:content]"
               value={to}
               onChange={(e) => setTo(e.target.value)}
             />

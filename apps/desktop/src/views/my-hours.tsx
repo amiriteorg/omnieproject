@@ -608,7 +608,7 @@ function WeekStrip({
                   "day grid w-full min-w-0 cursor-pointer justify-items-center gap-1 rounded-[10px] border border-transparent px-0.5 pt-1.5 pb-1.5 text-ink-2",
                   "hover:bg-hover disabled:cursor-default disabled:opacity-45 disabled:hover:bg-transparent",
                   "aria-pressed:border-[color-mix(in_srgb,var(--accent)_55%,transparent)] aria-pressed:bg-[color-mix(in_srgb,var(--surface)_86%,var(--accent))] aria-pressed:text-ink",
-                  "focus-visible:outline-hidden focus-visible:ring-[3px] focus-visible:ring-ring/50",
+                  "focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring",
                   "forced-colors:aria-pressed:outline-2 forced-colors:aria-pressed:outline-[CanvasText] forced-colors:aria-pressed:outline-solid",
                   weekend && "text-ink-3",
                 )}
@@ -759,7 +759,7 @@ function DayCard({
         <div className="px-5 pt-3">
           <button
             type="button"
-            className="same flex w-full cursor-pointer items-center gap-3 rounded-[12px] border border-[color-mix(in_srgb,var(--accent)_45%,transparent)] border-dashed bg-[color-mix(in_srgb,var(--surface)_92%,var(--accent))] px-3.5 py-2.5 text-left hover:bg-[color-mix(in_srgb,var(--surface)_86%,var(--accent))] focus-visible:outline-hidden focus-visible:ring-[3px] focus-visible:ring-ring/50"
+            className="same flex w-full cursor-pointer items-center gap-3 rounded-[12px] border border-[color-mix(in_srgb,var(--accent)_45%,transparent)] border-dashed bg-[color-mix(in_srgb,var(--surface)_92%,var(--accent))] px-3.5 py-2.5 text-left hover:bg-[color-mix(in_srgb,var(--surface)_86%,var(--accent))] focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
             onClick={() => change(withDay(base(), date, offered))}
           >
             <Icon name="copy" className="text-ring" />
@@ -984,7 +984,7 @@ function HoursField({
         }}
         className={cn(
           "hours h-10 w-[68px] rounded-[10px] border border-input bg-field px-1 text-center font-semibold text-[17px] text-ink tabular-nums",
-          "placeholder:text-ink-3 focus-visible:border-ring focus-visible:outline-hidden focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:opacity-60",
+          "placeholder:text-ink-3 focus-visible:border-ring focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60",
           "aria-invalid:border-bad aria-invalid:ring-[3px] aria-invalid:ring-bad/25",
         )}
       />
@@ -1034,7 +1034,7 @@ function NoteField({
         if (e.key === "Enter") e.currentTarget.blur();
         if (e.key === "Escape") setText(note);
       }}
-      className="h-9 w-full rounded-md border border-input bg-field px-3 text-[13.5px] text-ink placeholder:text-ink-3 focus-visible:border-ring focus-visible:outline-hidden focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:opacity-60"
+      className="h-9 w-full rounded-md border border-input bg-field px-3 text-[13.5px] text-ink placeholder:text-ink-3 focus-visible:border-ring focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60"
     />
   );
 }

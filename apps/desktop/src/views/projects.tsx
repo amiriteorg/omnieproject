@@ -740,7 +740,8 @@ export function ProjectsView({
                   phases are read, and Afslut måned at its right, once the closes are read. A month is closed here, beside the
                   projects it closes; in the page's head its actions would no longer fit beside the title at 1280px. */}
               {phasesShown || closeOffered ? (
-                <div className="toolbar-under flex basis-full items-center gap-2">
+                // It wraps where the filter and Afslut måned don't both fit (at 320px the button was cut at the panel's edge).
+                <div className="toolbar-under flex basis-full flex-wrap items-center gap-2">
                   {phasesShown ? (
                     <LoadBoundary t={t} resetKey="phase-filter" compact>
                       <Suspense fallback={<div className="phase-filter h-[38px] basis-full" />}>

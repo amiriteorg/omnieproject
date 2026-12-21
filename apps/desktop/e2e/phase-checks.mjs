@@ -557,9 +557,10 @@ async function reachByTab(pg, target) {
   await pg.keyboard.press(TAB);
 }
 
-/** Whether a box-shadow holds a ring 3px wide in a colour that isn't transparent (the focus ring). */
+/** Whether a box-shadow holds a ring (2px since the audit of 2026-12-21, at full strength) in a colour that isn't
+ * transparent (the focus ring). */
 const ringShown = (shadow) => {
-  const colour = /([a-z]+\([^)]*\)) 0px 0px 0px 3px/.exec(shadow)?.[1];
+  const colour = /([a-z]+\([^)]*\)) 0px 0px 0px [1-9]\d*px/.exec(shadow)?.[1];
   return colour !== undefined && !/(\/ 0\)|, 0\))$/.test(colour);
 };
 

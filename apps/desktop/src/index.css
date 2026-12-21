@@ -144,13 +144,12 @@
     --project-1: #257de0;
     --project-2: #f47230;
     --project-3: #00b894;
-    /* Bemanding's projects take all eight, in this order (validated, dataviz: every adjacent pair apart for every colour
-       vision); a bar names its project in ink on a tint of its colour, the colour itself on its leading edge. */
-    --project-4: #f2a600;
+    /* Bemanding's projects take five: these three, then violet and magenta (1, 2, 3, 7, 5: validated, dataviz, every
+       adjacent pair apart for every colour vision, light and dark). Never the yellow, green and red of the set the
+       eight came from: amber, green and red are status (the audit of 2026-12-21 found a project's amber bar on a double
+       booking's amber week). A bar names its project in ink on a tint of its colour, the colour on its leading edge. */
     --project-5: #ee7fac;
-    --project-6: #008a17;
     --project-7: #6a4ce2;
-    --project-8: #ec4647;
     --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%235a6674' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9.5 6 6 6-6'/%3E%3C/svg%3E");
     --chevron-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9.5 6 6 6-6'/%3E%3C/svg%3E");
     /* Clear glass: a white top highlight, a hairline fall and a soft shadow below. */
@@ -246,11 +245,8 @@
     --project-1: #338ced;
     --project-2: #e76624;
     --project-3: #00a888;
-    --project-4: #d28e05;
     --project-5: #e24d8b;
-    --project-6: #0aac23;
     --project-7: #9887ef;
-    --project-8: #eb6263;
     --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%238d99a8' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9.5 6 6 6-6'/%3E%3C/svg%3E");
     --chevron-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9.5 6 6 6-6'/%3E%3C/svg%3E");
     --shadow: 0 12px 28px -18px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(220, 232, 245, 0.06);
@@ -406,6 +402,18 @@
 body[data-scroll-locked] {
   overflow: hidden;
   overscroll-behavior: contain;
+}
+
+/* An unsaved page's bar (.save-bar) is sticky over the window's foot, 12px up. What the keyboard reaches scrolls clear
+   of it, never under it (WCAG 2.4.11): the bar is one row of 51–55px, or up to 93px where it wraps on a phone, and
+   16px are left over. */
+html:has(.save-bar) {
+  scroll-padding-bottom: 84px;
+}
+@media (max-width: 520px) {
+  html:has(.save-bar) {
+    scroll-padding-bottom: 124px;
+  }
 }
 
 [data-radix-select-viewport] {
@@ -706,7 +714,7 @@ body[data-scroll-locked] {
     background: var(--hover);
   }
   .topbar-button:focus-visible {
-    outline: 2px solid var(--focus-ink);
+    outline: 2px solid var(--accent);
     outline-offset: -3px;
   }
   .drawer {
@@ -1064,6 +1072,96 @@ body[data-scroll-locked] {
     content: attr(data-label) ": " / "";
     color: var(--ink-3);
     font-weight: 400;
+  }
+}
+
+/* A work area under 960px: each instalment of a payment plan is a card, the 900px table squeezed its name to 68px
+   ("Opst") and, on a phone, put Andel, Beløb and Faktura out of sight (the audit of 2026-12-21). Four across, two lines
+   to an instalment: its name, phase and date; share, amount, invoice and its buttons. On a phone, two across. Every
+   field keeps its own label (the column and the rate), so a screen reader loses nothing with the header row; the words
+   over each field are for the eye. */
+@container work (max-width: 959.98px) {
+  .payment-plan-rows,
+  .payment-plan-rows > tbody {
+    display: block;
+    min-width: 0;
+  }
+  .payment-plan-rows > thead {
+    display: none;
+  }
+  .payment-plan-rows > tbody > tr {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-areas:
+      "name name phase due"
+      "share amount invoice actions";
+    gap: 8px 12px;
+    padding: 12px 4px 14px;
+  }
+  .payment-plan-rows > tbody > tr > * {
+    display: block;
+    padding: 0;
+  }
+  .payment-plan-rows > tbody > tr > :nth-child(1) {
+    grid-area: name;
+  }
+  .payment-plan-rows > tbody > tr > :nth-child(2) {
+    grid-area: phase;
+  }
+  .payment-plan-rows > tbody > tr > :nth-child(3) {
+    grid-area: due;
+  }
+  .payment-plan-rows > tbody > tr > :nth-child(4) {
+    grid-area: share;
+    text-align: left;
+  }
+  .payment-plan-rows > tbody > tr > :nth-child(5) {
+    grid-area: amount;
+  }
+  .payment-plan-rows > tbody > tr > :nth-child(6) {
+    grid-area: invoice;
+  }
+  .payment-plan-rows > tbody > tr > .payment-plan-row-actions {
+    grid-area: actions;
+    display: flex;
+    align-self: end;
+    justify-content: flex-end;
+    gap: 4px;
+  }
+  .payment-plan-rows td[data-label]::before {
+    content: attr(data-label) / "";
+    display: block;
+    margin-bottom: 3px;
+    color: var(--ink-3);
+    font-size: 12.5px;
+  }
+  /* No instalments yet: the one line says so. The total: I alt, and the sum. */
+  .payment-plan-rows > tbody > tr:has(> td[colspan]:only-child) {
+    display: block;
+  }
+  .payment-plan-rows > tbody > tr.payment-plan-total {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: "label sum";
+    align-items: baseline;
+  }
+  .payment-plan-rows > tbody > tr.payment-plan-total > :nth-child(1) {
+    grid-area: label;
+  }
+  .payment-plan-rows > tbody > tr.payment-plan-total > :nth-child(2) {
+    grid-area: sum;
+  }
+  .payment-plan-rows > tbody > tr.payment-plan-total > :nth-child(3) {
+    display: none;
+  }
+}
+@container work (max-width: 599.98px) {
+  .payment-plan-rows > tbody > tr:not(.payment-plan-total) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-areas:
+      "name name"
+      "phase due"
+      "share amount"
+      "invoice actions";
   }
 }
 

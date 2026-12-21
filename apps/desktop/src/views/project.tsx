@@ -480,7 +480,7 @@ export function ProjectView({
           <h2 id="sources-title" className="section-title mt-8 mb-3 scroll-mt-[64px] font-semibold text-[15px] text-ink">
             {t.project.sources}
           </h2>
-          <div className="cards grid grid-cols-[repeat(auto-fill,minmax(320px,1fr))] gap-4">
+          <div className="cards grid grid-cols-[repeat(auto-fill,minmax(min(320px,100%),1fr))] gap-4">
             <Panel as="article" className="grid content-start gap-1.5 px-5 py-4">
               <h3 className="m-0 font-semibold text-[14px] text-ink">{t.project.budgetark}</h3>
               {row.plan ? (

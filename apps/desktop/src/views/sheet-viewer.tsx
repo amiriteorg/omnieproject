@@ -1,6 +1,7 @@
 import { type DesktopUi, fill, type Lang } from "@omnie/localization";
 import { Dialog as DialogPrimitive } from "radix-ui";
 import { type KeyboardEvent, type MouseEvent, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { FADE_RIGHT, useScrollEdges } from "../components/scroll-x.tsx";
 import { Hook } from "../components/shell/mark.tsx";
 import { Button } from "../components/ui/button.tsx";
 import { Switch } from "../components/ui/switch.tsx";
@@ -82,6 +83,9 @@ export function SheetViewer({ t, lang, file, onClose }: { t: DesktopUi; lang: La
   const [shownRows, setShownRows] = useState(PAGE);
   const [notice, setNotice] = useState<string | null>(null);
   const grid = useRef<HTMLElement>(null);
+  // On a phone the sheet's money columns lay out of sight with no hint (the audit of 2026-12-21): while there is more to
+  // the right, its right edge fades, as every table that scrolls sideways does.
+  const { watch, more } = useScrollEdges(grid);
   const asked = useRef(0);
   const formulasId = useId();
 
@@ -285,13 +289,16 @@ export function SheetViewer({ t, lang, file, onClose }: { t: DesktopUi; lang: La
               <p className="m-0 px-5 py-4 text-ink-3">{t.sheet.empty}</p>
             ) : sheet ? (
               <section
-                ref={grid}
+                ref={watch}
                 aria-label={fill(t.sheet.table, { sheet: sheetName })}
                 aria-describedby={`${formulasId}-keys`}
                 // biome-ignore lint/a11y/noNoninteractiveTabindex: the sheet scrolls (a scrolling region is reached by Tab), and its cells are chosen with the arrow keys.
                 tabIndex={0}
                 onKeyDown={onKey}
-                className="sheet-grid absolute inset-0 overflow-auto overscroll-contain focus-visible:outline-2 focus-visible:outline-ring focus-visible:-outline-offset-2"
+                className={cn(
+                  "sheet-grid absolute inset-0 overflow-auto overscroll-contain focus-visible:outline-2 focus-visible:outline-ring focus-visible:-outline-offset-2",
+                  more && cn("more", FADE_RIGHT),
+                )}
               >
                 <table className="border-separate border-spacing-0 text-[12.5px] tabular-nums">
                   <caption className="sr-only">{fill(t.sheet.table, { sheet: sheetName })}</caption>
