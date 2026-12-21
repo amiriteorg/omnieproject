@@ -142,9 +142,11 @@ async function page(portfolio = p) {
   );
   await pg.close();
 }
-{
-  // Narrow: nothing shows to the left of the pinned names when the months are scrolled.
-  const pg = await browser.newPage({ viewport: { width: 760, height: 820 } });
+for (const width of [760, 390]) {
+  // Narrow: nothing shows to the left of the pinned names when the months are scrolled, and this month opens two thirds
+  // across the months in sight (the review of 2026-12-21 found it a fifth across at 390: two thirds of the scroll area,
+  // the names over its left part).
+  const pg = await browser.newPage({ viewport: { width, height: 820 } });
   await pg.addInitScript(
     ([pf, s, a]) => {
       const answers = { portfolio: () => pf, settings: () => s, ai_settings: () => a };
@@ -167,9 +169,24 @@ async function page(portfolio = p) {
     return { scrolled: scroll.scrollLeft, nameLeft: Math.round(name.left), scrollLeft: Math.round(box.left), hit: hit?.className ?? "" };
   });
   check(
-    "scrolled, the names sit at the scroll area's edge with nothing left of them",
+    `${width}px: scrolled, the names sit at the scroll area's edge with nothing left of them`,
     r.scrolled > 0 && r.nameLeft === r.scrollLeft && !String(r.hit).includes("tl-on") && !String(r.hit).includes("tl-span"),
     JSON.stringify(r),
+  );
+  const at = await pg.evaluate(() => {
+    const scroll = document.querySelector(".tl-scroll");
+    const left = scroll.getBoundingClientRect().left;
+    const names = document.querySelector(".tl-name").getBoundingClientRect().right;
+    const now = document.querySelector(".tl-now").getBoundingClientRect().left;
+    const end = scroll.scrollLeft >= scroll.scrollWidth - scroll.clientWidth - 1;
+    const start = scroll.scrollLeft <= 0;
+    return { share: Math.round(((now - names) / (left + scroll.clientWidth - names)) * 1000) / 1000, end, start };
+  });
+  check(
+    `${width}px: this month opens two thirds across the months in sight, right of the pinned names`,
+    // Where the months run out first, the scroll stops at its end (this month further right) or start (further left).
+    Math.abs(at.share - 2 / 3) < 0.04 || (at.end && at.share > 2 / 3) || (at.start && at.share < 2 / 3),
+    JSON.stringify(at),
   );
   await pg.close();
 }
