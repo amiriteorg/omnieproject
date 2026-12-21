@@ -1,0 +1,229 @@
+// I dag in the demo build (`vite --mode demo`), on the fixed clock (Tuesday 15 December): what waits, said in a sentence;
+// an instalment marked invoiced by its number alone, taken back, and kept in its plan; subcontractors' invoices approved in
+// one press, a pile by the keyboard; what is written elsewhere, with the way there; nothing moving under the next press,
+// on a phone too; English; the page with nothing to do; and axe-core's WCAG 2.2 A and AA rules, light and dark. Invented
+// data only. Not part of run.mjs (the desktop's dev server has no records):
+//
+//   bunx vite --mode demo --port 4810 --strictPort     (in apps/desktop)
+//   node apps/desktop/e2e/today-checks.mjs http://127.0.0.1:4810/
+import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { launch } from "./browser.mjs";
+
+const axe = readFileSync(createRequire(import.meta.url).resolve("axe-core/axe.min.js"), "utf8");
+const url = process.argv[2] ?? "http://127.0.0.1:4810/";
+const browser = await launch();
+const results = [];
+const check = (name, ok, detail = "") => results.push(`${ok ? "PASS" : "FAIL"}  ${name}${detail ? `  (${detail})` : ""}`);
+const errors = [];
+const flat = (s) => s.replace(/\s+/g, " ").trim();
+
+async function page(width = 1280) {
+  const pg = await browser.newPage({ viewport: { width, height: 900 } });
+  pg.on("pageerror", (e) => errors.push(String(e)));
+  await pg.goto(url);
+  await pg.getByRole("heading", { name: "Projekter" }).waitFor({ timeout: 30_000 });
+  return pg;
+}
+const place = async (pg, name) => {
+  const menu = pg.getByRole("button", { name: /^(Åbn menuen|Open menu)$/ }).first();
+  if (await menu.isVisible()) await menu.click();
+  await pg.locator(".places").getByRole("button", { name }).first().click();
+};
+const toToday = async (pg, name = "I dag") => {
+  await place(pg, name);
+  await pg.locator(".today-says").waitFor({ timeout: 15_000 });
+};
+const says = async (pg) => flat(await pg.locator(".today-says").innerText());
+const task = (pg, text) => pg.locator(".today [data-task]").filter({ hasText: text });
+const heard = async (pg) => flat(await pg.locator(".today-heard").innerText());
+const focused = async (pg) => flat(await pg.evaluate(() => document.activeElement?.getAttribute("aria-label") ?? ""));
+const tops = (pg) => pg.locator(".today [data-task]").evaluateAll((l) => l.map((e) => Math.round(e.getBoundingClientRect().top)));
+const audit = async (pg) => {
+  await pg.addScriptTag({ content: axe });
+  return pg.evaluate(async () => {
+    const r = await window.axe.run(document, {
+      runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"] },
+    });
+    return r.violations.map(
+      (v) =>
+        `${v.id}: ${v.nodes
+          .map((n) => n.target.join(" "))
+          .slice(0, 3)
+          .join("; ")}`,
+    );
+  });
+};
+const VALBY = "046 Valby Langgade 60";
+const FOCUSED_NEXT = "Godkend 60.000,00 kr. af faktura KF-131 fra Fugemester Nord ApS";
+
+// ── What waits, and an instalment invoiced ──
+{
+  const pg = await page();
+  check("I dag is the first place in the menu", flat(await pg.locator(".places button").first().innerText()) === "I dag");
+  await toToday(pg);
+  check(
+    "it leads with what it is worth to act, and what waits",
+    (await says(pg)) === "592 t kr. kan faktureres, og 5 fakturaer venter på dig",
+    await says(pg),
+  );
+  const due = flat(await task(pg, VALBY).first().innerText());
+  check(
+    "the instalment past its day says its project, name, how late and how much",
+    due.includes("Betaling efter montage af altaner og døre") && due.includes("12 dage over tid") && due.includes("591.500"),
+    due,
+  );
+  const number = pg.getByLabel(`Fakturanummer, Betaling efter montage af altaner og døre, ${VALBY}`, { exact: true });
+  await pg.getByRole("button", { name: /^Markér som faktureret/ }).click();
+  check(
+    "without a number it asks for it, and the keyboard is in the field",
+    (await pg.getByText("Skriv fakturaens nummer.").count()) === 1 && (await number.evaluate((e) => e === document.activeElement)),
+  );
+  await number.fill("1052");
+  const were = await tops(pg);
+  await number.press("Enter");
+  await pg.getByText("Faktureret · 1052").waitFor();
+  check(
+    "the number and Enter mark it invoiced, with Fortryd; the sentence follows at once",
+    (await says(pg)) === "5 fakturaer venter på dig" &&
+      (await task(pg, VALBY)
+        .first()
+        .getByRole("button", { name: /^Fortryd/ })
+        .count()) === 1,
+    await says(pg),
+  );
+  await pg
+    .waitForFunction(() => document.activeElement?.getAttribute("aria-label")?.startsWith("Godkend 60.000"), null, { timeout: 5_000 })
+    .catch(() => {});
+  check("…the keyboard goes on to the next thing", (await focused(pg)) === FOCUSED_NEXT, await focused(pg));
+  check("…it is said to a screen reader", (await heard(pg)).endsWith("er faktureret med nummer 1052."), await heard(pg));
+  await task(pg, VALBY)
+    .first()
+    .getByRole("button", { name: /^Fortryd/ })
+    .click();
+  await number.waitFor();
+  check(
+    "Fortryd: not invoiced, its number still in the field to correct",
+    (await says(pg)).startsWith("592 t kr. kan faktureres") && (await number.inputValue()) === "1052",
+    `${await says(pg)} | ${await number.inputValue()}`,
+  );
+  await number.fill("1053");
+  await number.press("Enter");
+  await pg.getByText("Faktureret · 1053").waitFor();
+  check("no line has moved", JSON.stringify(await tops(pg)) === JSON.stringify(were), `${were} | ${await tops(pg)}`);
+  await pg.getByText("Faktureret · 1053").waitFor({ state: "detached", timeout: 12_000 });
+  check("after its seconds it leaves the page", (await pg.locator(".today-invoice").count()) === 0);
+  await place(pg, /^Betalingsplaner/);
+  await pg.locator(".payment-plan-records").waitFor();
+  await pg.locator(".payment-plans-table").getByRole("button", { name: VALBY }).click();
+  await pg.locator(".payment-plan-editor").waitFor();
+  const kept = await pg.locator(".payment-plan-editor input").evaluateAll((all) => all.some((i) => i.value === "1053"));
+  check("the plan has the invoice's number", kept);
+  await pg.close();
+}
+
+// ── A pile approved by the keyboard ──
+{
+  const pg = await page();
+  await toToday(pg);
+  const were = await tops(pg);
+  await pg.getByRole("button", { name: FOCUSED_NEXT, exact: true }).focus();
+  await pg.keyboard.press("Enter");
+  await pg.waitForFunction(() => document.activeElement?.getAttribute("aria-label")?.startsWith("Godkend 24.000"));
+  await pg.keyboard.press("Enter");
+  await pg.waitForFunction(() => document.activeElement?.getAttribute("aria-label")?.startsWith("Godkend 169.490"));
+  check(
+    "Enter, Enter: two approved, each with its Fortryd, the sentence counting down",
+    (await pg.locator(".today-decide [data-done]").count()) === 2 && (await says(pg)).endsWith("3 fakturaer venter på dig"),
+    await says(pg),
+  );
+  check("…and nothing has moved", JSON.stringify(await tops(pg)) === JSON.stringify(were));
+  const axeGoing = await audit(pg);
+  check("axe, with things done and to be taken back", axeGoing.length === 0, axeGoing.join(", "));
+  const partial = flat(await task(pg, "Nordlys Altanmontage").innerText());
+  check(
+    "one beyond the work says what can be approved of it, and why",
+    partial.includes("169.490 af 195.000") && partial.includes("ud over arbejdet"),
+    partial,
+  );
+  const unjudged = task(pg, "Glasværket Amager");
+  check(
+    "one nothing measures isn't approved blind: it has the way to look at it",
+    (await unjudged.getByRole("button", { name: /^Godkend/ }).count()) === 0,
+  );
+  await task(pg, "Højt & Sikkert")
+    .getByRole("button", { name: /^Fortryd/ })
+    .click();
+  await task(pg, "Fugemester Nord").waitFor({ state: "detached", timeout: 15_000 });
+  await unjudged.getByRole("button", { name: /Underentreprenører$/ }).click();
+  await pg.locator(".ue-decisions").waitFor();
+  await pg.getByRole("combobox").first().waitFor();
+  check("its way leads to Underentreprenører", (await pg.locator(".ue-decisions").innerText()).includes("Glasværket Amager"));
+  await toToday(pg);
+  check(
+    "the one frozen is gone, the one taken back still waits",
+    (await task(pg, "Fugemester Nord").count()) === 0 && (await task(pg, "Højt & Sikkert").count()) === 1,
+  );
+  // What is written elsewhere, with the way there.
+  await task(pg, "Timer for november 2026").getByRole("button", { name: "Åbn Timer" }).click();
+  await pg.getByRole("heading", { name: "Timer", level: 1 }).waitFor();
+  await toToday(pg);
+  await task(pg, "Solgt uden betalingsplan").getByRole("button", { name: "Lav betalingsplan" }).click();
+  await pg.locator(".payment-plan-editor").waitFor();
+  check(
+    "a job sold without a payment plan starts one",
+    (await pg.getByRole("heading", { level: 1 }).innerText()).includes("048 Lyngby Hovedgade 22"),
+  );
+  await pg.close();
+}
+
+// ── On a phone, in the dark, and in English ──
+{
+  const pg = await page(390);
+  await toToday(pg);
+  const number = pg.locator(".today-invoice input").first();
+  await number.fill("1052");
+  const were = await tops(pg);
+  await pg.getByRole("button", { name: /^Markér som faktureret/ }).click();
+  await pg.getByText("Faktureret · 1052").waitFor();
+  check(
+    "on a phone nothing moves under the thumb either",
+    JSON.stringify(await tops(pg)) === JSON.stringify(were),
+    `${were} | ${await tops(pg)}`,
+  );
+  check("…and nothing runs off the side", (await pg.evaluate(() => document.documentElement.scrollWidth - innerWidth)) <= 0);
+  const menu = pg.getByRole("button", { name: "Åbn menuen" }).first();
+  await menu.click();
+  await pg.getByRole("button", { name: "Mørk" }).first().click();
+  await pg.keyboard.press("Escape");
+  await pg.waitForTimeout(500);
+  const dark = await audit(pg);
+  check("axe, on a phone in the dark", dark.length === 0, dark.join(", "));
+  await menu.click();
+  await pg.getByRole("button", { name: "EN", exact: true }).click();
+  await toToday(pg, "Today");
+  check(
+    "in English",
+    / wait for you$/.test(await says(pg)) && !/[æøå]/i.test(await pg.locator("#today-decide").innerText()),
+    await says(pg),
+  );
+  await pg.close();
+}
+
+// ── Gå til finds it by what it is for ──
+{
+  const pg = await page();
+  await pg.keyboard.press("ControlOrMeta+k");
+  await pg.locator("dialog.palette input").fill("opgaver");
+  await pg.keyboard.press("Enter");
+  await pg.locator(".today-says").waitFor();
+  check("Gå til finds it by a word for it", true);
+  const light = await audit(pg);
+  check("axe, as it opens", light.length === 0, light.join(", "));
+  await pg.close();
+}
+
+check("no errors in the page", errors.length === 0, errors.join(" | "));
+await browser.close();
+console.log(results.join("\n"));
+process.exit(results.some((r) => r.startsWith("FAIL")) ? 1 : 0);

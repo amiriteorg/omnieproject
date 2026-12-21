@@ -1,0 +1,678 @@
+import { type Dec, isCalendarMonths, parseDecimal, periodOf } from "@omnie/finance";
+import { type DesktopUi, fill, formatDate, formatMonth, type Lang } from "@omnie/localization";
+import { type FormEvent, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { Loaded } from "../app.tsx";
+import { FIELD, LINK, PAGE_BODY, PageHead } from "../components/page.tsx";
+import { Panel, PanelHead, QuietButton, Reading } from "../components/panel.tsx";
+import { Button } from "../components/ui/button.tsx";
+import { Icon } from "../icons.tsx";
+import { currentMonth } from "../lib/finances.ts";
+import { glide } from "../lib/glide.ts";
+import { hoursOf, periodSpan, readOrgSettings } from "../lib/org-settings.ts";
+import {
+  type KeptPlan,
+  PAYMENT_PLAN_KIND,
+  readPaymentPlans,
+  type SoldCalculation,
+  setMilestone,
+  tidyPlan,
+  waitingForPlan,
+} from "../lib/payment-plan-record.ts";
+import { localToday } from "../lib/phases.ts";
+import { mayApprove, mayWrite, type Records, type RecordsFailure, recordsHere } from "../lib/records.ts";
+import { type KeptStade, readStades, sheetInvoiced, stadeFlaws, stadeRows } from "../lib/stade-record.ts";
+import { type Decision, type FirmRow, readSubcontracts } from "../lib/subcontracts.ts";
+import { lateMonths, latePeriods, monthPeriod, readTeam } from "../lib/team-hours.ts";
+import { type ToInvoice, toDecideNow, todaySays, toInvoiceNow } from "../lib/today.ts";
+import { cn } from "../lib/utils.ts";
+import { kr, TAKE_BACK, TakeBack, useApprovals } from "./approving.tsx";
+import { amount, failureText } from "./calculation-editor.tsx";
+import type { PlansTarget } from "./payment-plans.tsx";
+import { dueText, flawText } from "./subcontracts.tsx";
+
+// I dag: the first place in the morning (the owner, 2026-12-21: a premier, fast and functional tool for the small and
+// medium-sized contractor). What needs the person now, from every module, and each thing done where it stands: an
+// instalment whose date has come asks only for its invoice's number; a subcontractor's invoice is approved in one press;
+// what has to be written or looked at has the way there. Only what the person's role may do. Everything has its few
+// seconds of Fortryd, and nothing moves under the next press.
+
+/** The ways from I dag to where a thing is written. */
+export interface TodayWays {
+  readonly toPaymentPlans: (target: PlansTarget | null) => void;
+  readonly toStade: (project: string) => void;
+  readonly toSubcontracts: (project: string) => void;
+  readonly toHours: (() => void) | null;
+}
+
+type LateHours = { readonly key: string; readonly period: string; readonly month: boolean; readonly count: number };
+type Read =
+  | { readonly state: "loading" }
+  | { readonly state: "failed"; readonly failure: RecordsFailure }
+  | {
+      readonly state: "ready";
+      readonly plans: readonly KeptPlan[];
+      readonly sold: readonly SoldCalculation[];
+      readonly firms: readonly FirmRow[];
+      readonly stades: readonly KeptStade[];
+      readonly late: readonly LateHours[];
+    };
+/** An instalment marked invoiced here a moment ago. */
+type Sent = { readonly number: string; readonly timer: number };
+
+/** A thing to do: what it is, its amount, and its action, on one line where there is room. */
+const ROW =
+  "grid grid-cols-[minmax(0,1fr)_auto_18.5rem] items-start gap-x-5 gap-y-2 border-border border-t px-5 py-3 motion-safe:transition-colors motion-safe:duration-200 @max-[760px]/work:grid-cols-[minmax(0,1fr)_auto]";
+const ACTIONS = "relative flex min-h-8 items-center justify-end gap-2 @max-[760px]/work:col-span-2";
+
+export function TodayView({
+  t,
+  lang,
+  loaded,
+  orgId,
+  waiting = false,
+  role,
+  ways,
+}: {
+  t: DesktopUi;
+  lang: Lang;
+  loaded: Loaded;
+  /** The organization whose records are read; null in the demo. */
+  orgId: string | null;
+  /** Who is signed in isn't known yet: the records are asked for once it is. */
+  waiting?: boolean;
+  role: string | null;
+  ways: TodayWays;
+}) {
+  const y = t.today;
+  const today = localToday();
+  const projects = loaded.data?.projects;
+  const [records, setRecords] = useState<Records | null>(null);
+  const [read, setRead] = useState<Read>({ state: "loading" });
+  const [failed, setFailed] = useState<string | null>(null);
+  const [heard, setHeard] = useState("");
+  const [sent, setSent] = useState<ReadonlyMap<string, Sent>>(new Map());
+  // Taken back, and its plan not read again yet: it stays in its place meanwhile, with what was typed.
+  const [back, setBack] = useState<ReadonlySet<string>>(new Set());
+  const mayInvoice = mayWrite(role, PAYMENT_PLAN_KIND);
+  const mayDecide = mayApprove(role, "subcontract-invoice");
+  const withHours = ways.toHours !== null && mayApprove(role, "timesheet");
+
+  useEffect(() => {
+    if (waiting) return;
+    let live = true;
+    void recordsHere(orgId).then((got) => {
+      if (live) setRecords(got);
+    });
+    return () => {
+      live = false;
+    };
+  }, [orgId, waiting]);
+
+  const load = useCallback(async () => {
+    if (!records) return;
+    const day = localToday();
+    const month = currentMonth(new Date());
+    const hours = withHours ? hoursOf(await readOrgSettings(records)) : null;
+    const months = hours === null || isCalendarMonths(hours.period);
+    const [plans, firms, stades, team] = await Promise.all([
+      readPaymentPlans(records),
+      readSubcontracts(records, day),
+      readStades(records),
+      hours ? readTeam(records, months ? monthPeriod(month) : periodOf(hours.period, day)) : null,
+    ]);
+    for (const part of [plans, firms, stades, team])
+      if (part?.state === "failed") return setRead({ state: "failed", failure: part.failure });
+    if (plans.state === "failed" || firms.state === "failed" || stades.state === "failed" || team?.state === "failed") return;
+    setRead({
+      state: "ready",
+      plans: plans.kept,
+      sold: plans.sold,
+      firms: firms.firms,
+      stades: stades.kept,
+      late:
+        team && hours
+          ? months
+            ? lateMonths(team.drafts, month, day).map((l) => ({
+                key: l.month,
+                period: formatMonth(lang, l.month),
+                month: true,
+                count: l.names.length,
+              }))
+            : latePeriods(team, hours.period, hours.dueDays, team.period, day).map((l) => ({
+                key: l.period.from,
+                period: periodSpan(lang, l.period),
+                month: false,
+                count: l.names.length,
+              }))
+          : [],
+    });
+  }, [records, withHours, lang]);
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const ready = read.state === "ready" ? read : null;
+  /** The plans as last read, for a save made before the page has drawn the read after the one before it. */
+  const newest = useRef<readonly KeptPlan[]>([]);
+  if (ready) newest.current = ready.plans;
+  const rereadPlans = useCallback(async () => {
+    if (!records) return;
+    const got = await readPaymentPlans(records);
+    if (got.state !== "ready") return;
+    newest.current = got.kept;
+    setRead((r) => (r.state === "ready" ? { ...r, plans: got.kept, sold: got.sold } : r));
+  }, [records]);
+
+  const approvals = useApprovals({
+    t,
+    lang,
+    records,
+    reread: async () => {
+      if (!records) return;
+      const got = await readSubcontracts(records, localToday());
+      if (got.state === "ready") glide(() => setRead((r) => (r.state === "ready" ? { ...r, firms: got.firms } : r)));
+    },
+    failed: setFailed,
+  });
+
+  // What was done last is what is heard, here or in an approval.
+  useEffect(() => {
+    if (approvals.heard) setHeard(approvals.heard);
+  }, [approvals.heard]);
+
+  const nameOf = useCallback(
+    (number: string | null) => (number === null ? "–" : `${number} ${projects?.find((p) => p.number === number)?.name ?? ""}`.trim()),
+    [projects],
+  );
+  const rateName = (x: ToInvoice) => x.milestone.name.trim() || t.paymentPlans.editor.columns.name;
+  const toInvoice = useMemo(
+    () => (ready && mayInvoice ? toInvoiceNow(ready.plans, today, new Set([...sent.keys(), ...back])) : []),
+    [ready, mayInvoice, today, sent, back],
+  );
+  const toDecide = useMemo(() => (ready && mayDecide ? toDecideNow(ready.firms) : []), [ready, mayDecide]);
+  const follow = useMemo(() => {
+    if (!ready) return [];
+    const f = y.follow;
+    const items: { key: string; what: string; about: string; way: string; go: () => void }[] = [];
+    if (mayWrite(role, "stade"))
+      for (const kept of ready.stades) {
+        const number = kept.head.project;
+        if (number === null) continue;
+        const project = projects?.find((p) => p.number === number);
+        const rows = stadeRows(kept.stade, (month) => sheetInvoiced(project?.plan, month));
+        for (const flaw of stadeFlaws(kept.stade, rows, project, today))
+          if (flaw.kind === "month-missing")
+            items.push({
+              key: `stade/${number}`,
+              what: fill(f.stade, { month: formatMonth(lang, flaw.month) }),
+              about: nameOf(number),
+              way: f.stadeWay,
+              go: () => ways.toStade(number),
+            });
+      }
+    for (const l of ready.late)
+      items.push({
+        key: `hours/${l.key}`,
+        what: fill(l.month ? (l.count === 1 ? f.hoursOne : f.hours) : l.count === 1 ? f.hoursPersonOne : f.hoursPeople, {
+          period: l.period,
+          count: l.count,
+        }),
+        about: "",
+        way: f.hoursWay,
+        go: () => ways.toHours?.(),
+      });
+    if (mayInvoice)
+      for (const s of waitingForPlan(ready.sold, ready.plans)) {
+        const number = s.head.project;
+        if (number === null) continue;
+        items.push({
+          key: `plan/${s.head.id}`,
+          what: f.plan,
+          about: nameOf(number),
+          way: f.planWay,
+          go: () => ways.toPaymentPlans({ kind: "make", project: number }),
+        });
+      }
+    return items;
+  }, [ready, y, role, projects, today, lang, nameOf, ways, mayInvoice]);
+
+  // ── Marking an instalment invoiced ──
+  // One at a time, each from the plan as the one before left it: two instalments of one plan pressed in a row both keep.
+  const line = useRef<Promise<unknown>>(Promise.resolve());
+  const keepInvoice = (x: ToInvoice, number: string | null): Promise<string | null> => {
+    const next = line.current.then(async () => {
+      const plan = newest.current.find((k) => k.head.id === x.plan.head.id);
+      if (!records || !plan) return null;
+      const got = await records.save(PAYMENT_PLAN_KIND, plan.head.id, plan.head.version, {
+        title: plan.head.title,
+        project: plan.head.project,
+        body: tidyPlan(setMilestone(plan.plan, x.milestone.id, { invoice: number })),
+        note: null,
+      });
+      await rereadPlans();
+      return got.ok ? null : failureText(t, got.failure, PAYMENT_PLAN_KIND);
+    });
+    line.current = next.catch(() => undefined);
+    return next;
+  };
+  const drop = (key: string) => (all: ReadonlyMap<string, Sent>) => new Map([...all].filter(([k]) => k !== key));
+  const timers = useRef(new Set<number>());
+  useEffect(() => {
+    const running = timers.current;
+    return () => {
+      for (const timer of running) clearTimeout(timer);
+    };
+  }, []);
+  const markSent = (x: ToInvoice, number: string, byKeys: boolean) => {
+    setFailed(null);
+    const timer = window.setTimeout(() => {
+      timers.current.delete(timer);
+      glide(() => setSent(drop(x.key)));
+    }, TAKE_BACK);
+    timers.current.add(timer);
+    setSent((all) => new Map(all).set(x.key, { number, timer }));
+    const words = { name: rateName(x), project: nameOf(x.plan.head.project), number };
+    setHeard(fill(y.invoice.heard, words));
+    void keepInvoice(x, number).then((wrong) => {
+      if (wrong === null) return;
+      clearTimeout(timer);
+      setSent(drop(x.key));
+      setFailed(wrong);
+    });
+    land(x.key, byKeys);
+  };
+  const unsend = (x: ToInvoice) => {
+    const was = sent.get(x.key);
+    if (!was) return;
+    clearTimeout(was.timer);
+    setBack((all) => new Set(all).add(x.key));
+    setSent(drop(x.key));
+    setHeard(fill(y.invoice.undone, { name: rateName(x), project: nameOf(x.plan.head.project) }));
+    void keepInvoice(x, null).then((wrong) => {
+      setBack((all) => new Set([...all].filter((k) => k !== x.key)));
+      if (wrong !== null) setFailed(wrong);
+    });
+    setLanding({ key: x.key, still: true });
+  };
+
+  // ── Where the keyboard goes on to: the next thing still to do, in the page's order; after a tap the page stays still ──
+  const [landing, setLanding] = useState<{ readonly key: string; readonly still: boolean } | null>(null);
+  const land = (from: string, byKeys: boolean) => {
+    const keys = [...document.querySelectorAll<HTMLElement>(".today [data-task]")]
+      .filter((e) => e.dataset.done === undefined || e.dataset.task === from)
+      .map((e) => e.dataset.task ?? "");
+    const at = keys.indexOf(from);
+    setLanding({ key: keys[at + 1] ?? keys[at - 1] ?? from, still: !byKeys });
+  };
+  useEffect(() => {
+    if (landing === null) return;
+    setLanding(null);
+    document
+      .querySelector<HTMLElement>(`.today [data-task="${CSS.escape(landing.key)}"] :is(input, button):not(:disabled)`)
+      ?.focus({ preventScroll: landing.still });
+  }, [landing]);
+
+  const now = toInvoice.filter((x) => x.days <= 0 && !sent.has(x.key));
+  const inKroner = now.filter((x) => x.plan.plan.currency === "DKK");
+  const due = inKroner.reduce<Dec>((a, x) => a.plus(x.amount), parseDecimal("0"));
+  const decideNow = toDecide.filter((d) => !approvals.going.has(d.bill.head.id));
+  const says = todaySays(t, lang, {
+    due,
+    dueCount: now.length,
+    next: toInvoice.find((x) => x.days > 0 && !sent.has(x.key))?.milestone.due ?? null,
+    decide: decideNow.length,
+    follow: follow.length,
+  });
+  const empty = ready !== null && toInvoice.length + toDecide.length + follow.length === 0;
+
+  const dayName = new Intl.DateTimeFormat(lang === "da" ? "da-DK" : "en-GB", { weekday: "long", timeZone: "UTC" }).format(
+    new Date(`${today}T00:00:00Z`),
+  );
+  return (
+    <div className={cn(PAGE_BODY, "today")}>
+      <PageHead title={t.app.today} summary={`${dayName.charAt(0).toUpperCase()}${dayName.slice(1)} ${formatDate(lang, today)}`} />
+      <p className="today-heard sr-only" role="status">
+        {heard}
+      </p>
+      {read.state === "failed" ? (
+        <p className="banner critical" role="alert">
+          {failureText(t, read.failure)}{" "}
+          <button type="button" className={LINK} onClick={() => void load()}>
+            {t.app.tryAgain}
+          </button>
+        </p>
+      ) : !ready ? (
+        <Reading>{y.reading}</Reading>
+      ) : (
+        <div className="grid gap-4">
+          {/* On a phone it keeps room for two lines: shorter by a line as things are done, it would pull the list up. */}
+          <p
+            aria-live="polite"
+            className="today-says m-0 @max-[520px]/work:min-h-[2.6em] font-semibold text-[20px] text-ink leading-[1.3] tracking-[-0.018em] tabular-nums"
+          >
+            {says}
+          </p>
+          {failed ? (
+            <p className="banner critical m-0" role="alert">
+              {failed}
+            </p>
+          ) : null}
+          {empty ? (
+            <Panel className="grid justify-items-center gap-2 px-5 py-12 text-center">
+              <Icon name="onTrack" size={28} className="text-good" />
+              <p className="m-0 text-[14px] text-ink-2">{y.calm}</p>
+            </Panel>
+          ) : null}
+          {toInvoice.length > 0 ? (
+            <Panel aria-labelledby="today-invoice" className="today-invoice overflow-clip">
+              <PanelHead id="today-invoice" title={y.invoice.title} info={<p className="m-0">{y.invoice.info}</p>} />
+              <ul className="m-0 mt-3 list-none p-0">
+                {toInvoice.map((x) => (
+                  <InvoiceRow
+                    key={x.key}
+                    t={t}
+                    lang={lang}
+                    x={x}
+                    name={rateName(x)}
+                    project={nameOf(x.plan.head.project)}
+                    sent={sent.get(x.key) ?? null}
+                    mark={(number, byKeys) => markSent(x, number, byKeys)}
+                    undo={() => unsend(x)}
+                    open={() => ways.toPaymentPlans({ kind: "plan", id: x.plan.head.id })}
+                  />
+                ))}
+              </ul>
+            </Panel>
+          ) : null}
+          {toDecide.length > 0 ? (
+            <Panel aria-labelledby="today-decide" className="today-decide overflow-clip">
+              <PanelHead id="today-decide" title={y.decide.title} info={<p className="m-0">{y.decide.info}</p>} />
+              <ul className="m-0 mt-3 list-none p-0">
+                {toDecide.map((d) => (
+                  <DecideRow
+                    key={d.bill.head.id}
+                    t={t}
+                    lang={lang}
+                    d={d}
+                    today={today}
+                    project={nameOf(d.row.firm.head.project)}
+                    going={approvals.going.get(d.bill.head.id) ?? null}
+                    approve={(byKeys) => {
+                      if (!approvals.approve(d)) return;
+                      setFailed(null);
+                      land(d.bill.head.id, byKeys);
+                    }}
+                    takeBack={() => {
+                      if (approvals.takeBack(d)) setLanding({ key: d.bill.head.id, still: true });
+                    }}
+                    open={() => {
+                      if (d.row.firm.head.project) ways.toSubcontracts(d.row.firm.head.project);
+                    }}
+                  />
+                ))}
+              </ul>
+            </Panel>
+          ) : null}
+          {follow.length > 0 ? (
+            <Panel aria-labelledby="today-follow" className="today-follow overflow-clip">
+              <PanelHead id="today-follow" title={y.follow.title} />
+              <ul className="m-0 mt-3 list-none p-0">
+                {follow.map((f) => (
+                  <li key={f.key} data-task={f.key} className={ROW}>
+                    <Said title={f.about || f.what} sub={f.about ? f.what : null} />
+                    <span />
+                    <div className={ACTIONS}>
+                      <QuietButton onClick={f.go}>
+                        {f.way}
+                        <Icon name="forward" size={14} />
+                      </QuietButton>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </Panel>
+          ) : null}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Said({ title, sub }: { title: ReactNode; sub: ReactNode }) {
+  return (
+    <div className="grid min-w-0 gap-0.5">
+      <span className="font-medium text-[14px] text-ink">{title}</span>
+      {sub ? <span className="text-[13px] text-ink-3 tabular-nums">{sub}</span> : null}
+    </div>
+  );
+}
+
+/** An instalment to invoice: it asks for the invoice's number, and nothing else. */
+function InvoiceRow({
+  t,
+  lang,
+  x,
+  name,
+  project,
+  sent,
+  mark,
+  undo,
+  open,
+}: {
+  t: DesktopUi;
+  lang: Lang;
+  x: ToInvoice;
+  name: string;
+  project: string;
+  sent: Sent | null;
+  mark: (number: string, byKeys: boolean) => void;
+  undo: () => void;
+  open: () => void;
+}) {
+  const i = t.today.invoice;
+  const [number, setNumber] = useState("");
+  const [needed, setNeeded] = useState(false);
+  const field = useRef<HTMLInputElement>(null);
+  const when =
+    x.days < -1
+      ? fill(i.late, { days: -x.days })
+      : x.days === -1
+        ? i.lateOne
+        : x.days === 0
+          ? i.today
+          : x.days === 1
+            ? i.tomorrow
+            : fill(i.soon, { days: x.days });
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    if (number.trim() === "") {
+      setNeeded(true);
+      field.current?.focus();
+      return;
+    }
+    mark(number.trim(), document.activeElement === field.current);
+  };
+  const problem = `needed-${x.key}`;
+  return (
+    <li data-glide={x.key} data-task={x.key} data-done={sent ? "" : undefined} className={cn(ROW, sent && "bg-good-soft")}>
+      <Said
+        title={
+          <button
+            type="button"
+            className="cursor-pointer border-0 bg-transparent p-0 text-left font-medium text-ink decoration-[var(--line-strong)] underline-offset-[3px] hover:underline"
+            onClick={open}
+          >
+            {project}
+          </button>
+        }
+        sub={
+          <>
+            {name} ·{" "}
+            <span
+              className={cn(
+                x.days < 0 ? "font-medium text-bad" : x.days <= 1 && "font-medium text-warn",
+                x.days <= 1 && "inline-flex items-center gap-1 align-bottom",
+              )}
+            >
+              {x.days <= 1 ? <Icon name="attention" size={13} /> : null}
+              {when}
+            </span>
+          </>
+        }
+      />
+      <span className="whitespace-nowrap pt-0.5 text-right font-semibold text-[16px] tabular-nums">
+        {amount(lang, x.amount)}
+        {x.plan.plan.currency === "DKK" ? null : ` ${x.plan.plan.currency}`}
+      </span>
+      <div className={ACTIONS}>
+        <form onSubmit={submit} className={cn("flex flex-wrap items-center justify-end gap-2", sent && "invisible")}>
+          <input
+            ref={field}
+            className={cn(FIELD, "h-8 w-[8.5rem] tabular-nums")}
+            placeholder={i.number}
+            aria-label={fill(i.numberLabel, { name, project })}
+            aria-invalid={needed || undefined}
+            aria-describedby={needed ? problem : undefined}
+            autoComplete="off"
+            maxLength={40}
+            value={number}
+            onChange={(e) => {
+              setNumber(e.target.value);
+              setNeeded(false);
+            }}
+          />
+          <Button type="submit" size="sm" aria-label={fill(i.doneLabel, { name, project })}>
+            <Icon name="check" />
+            {i.done}
+          </Button>
+          {needed ? (
+            <span id={problem} role="alert" className="basis-full text-right text-[12.5px] text-bad">
+              {i.needed}
+            </span>
+          ) : null}
+        </form>
+        {sent ? (
+          <TakeBack
+            className="absolute top-0 right-0"
+            did={fill(i.did, { number: sent.number })}
+            undo={t.subcontracts.said.undo}
+            label={fill(i.undoLabel, { name, project })}
+            onUndo={undo}
+          />
+        ) : null}
+      </div>
+    </li>
+  );
+}
+
+/** A subcontractor's invoice to decide: approved for what the work justifies in one press, or looked at in its place. */
+function DecideRow({
+  t,
+  lang,
+  d,
+  today,
+  project,
+  going,
+  approve,
+  takeBack,
+  open,
+}: {
+  t: DesktopUi;
+  lang: Lang;
+  d: Decision;
+  today: string;
+  project: string;
+  going: { readonly given: Dec; readonly freezing: boolean } | null;
+  approve: (byKeys: boolean) => void;
+  takeBack: () => void;
+  open: () => void;
+}) {
+  const u = t.subcontracts;
+  const c = t.today.decide;
+  const { bill, figures, row } = d;
+  const labels = { number: bill.body.number, firm: row.firm.body.name };
+  const due = bill.body.due ? dueText(u, lang, bill.body.due, today) : null;
+  const found = d.flaws.map((f) => flawText(u, lang, f)).filter((x): x is string => x !== null);
+  const may = figures.may;
+  const part = may !== null && !may.eq(parseDecimal(bill.body.amount));
+  return (
+    <li data-glide={bill.head.id} data-task={bill.head.id} data-done={going ? "" : undefined} className={cn(ROW, going && "bg-good-soft")}>
+      <Said
+        title={
+          <>
+            {row.firm.body.name} <span className="font-normal text-ink-3">· {project}</span>
+          </>
+        }
+        sub={
+          <>
+            {bill.body.number}
+            {due ? (
+              <>
+                {" · "}
+                <span
+                  className={cn(
+                    due.tone === "bad" && "font-medium text-bad",
+                    due.tone === "warn" && "font-medium text-warn",
+                    due.tone !== null && "inline-flex items-center gap-1 align-bottom",
+                  )}
+                >
+                  {due.tone !== null ? <Icon name="attention" size={13} /> : null}
+                  {due.text}
+                </span>
+              </>
+            ) : null}
+            {found.map((text) => (
+              <span key={text} className="mt-0.5 flex items-start gap-1.5 text-warn">
+                <Icon name="attention" size={13} className="mt-[3px] shrink-0" />
+                {text}
+              </span>
+            ))}
+          </>
+        }
+      />
+      <span className="grid justify-items-end whitespace-nowrap pt-0.5 tabular-nums">
+        <span className="font-semibold text-[16px]">
+          {amount(lang, may !== null && !may.isZero() ? may : parseDecimal(bill.body.amount))}
+        </span>
+        {part ? (
+          <span className="text-[12.5px] text-ink-3">{fill(c.of, { amount: amount(lang, parseDecimal(bill.body.amount)) })}</span>
+        ) : null}
+      </span>
+      <div className={ACTIONS}>
+        <div className={cn("flex items-center justify-end gap-2", going && "invisible")}>
+          {may !== null && !may.isZero() ? (
+            <>
+              <Button
+                size="sm"
+                aria-label={fill(u.approveLabel, { ...labels, amount: kr(lang, may) })}
+                onClick={(e) => approve(e.detail === 0)}
+              >
+                <Icon name="check" />
+                {/* For how much is the amount beside it. */}
+                {u.approveDialog.confirm}
+              </Button>
+              <QuietButton className="px-1.5" aria-label={fill(c.more, labels)} title={fill(c.more, labels)} onClick={open}>
+                <Icon name="forward" size={14} />
+              </QuietButton>
+            </>
+          ) : (
+            <QuietButton aria-label={fill(c.lookLabel, labels)} onClick={open}>
+              {c.look}
+              <Icon name="forward" size={14} />
+            </QuietButton>
+          )}
+        </div>
+        {going ? (
+          <TakeBack
+            className="absolute top-0 right-0"
+            did={fill(u.approvedNow, { amount: amount(lang, going.given) })}
+            undo={u.said.undo}
+            label={fill(u.approvedUndo, labels)}
+            busy={going.freezing ? u.freezing : null}
+            onUndo={takeBack}
+          />
+        ) : null}
+      </div>
+    </li>
+  );
+}

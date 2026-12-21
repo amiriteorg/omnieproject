@@ -32,6 +32,7 @@ const CHANGE_ORDERS_AT = capabilities.editing ? 5 : 4;
 const SOURCES_AT = CHANGE_ORDERS_AT + 1;
 
 export type Place =
+  | "today"
   | "projects"
   | "timeline"
   | "keyFigures"
@@ -328,6 +329,9 @@ export function Sidebar({
       </button>
       <nav ref={followPlace} className="places lens lens-place grid gap-0.5 [--lens-r:9px]" aria-label={t.app.name}>
         <Group label={t.app.overview}>
+          {calculations ? (
+            <NavItem icon="today" label={t.app.today} current={place === "today"} onClick={() => go("today")} warm={() => warm("today")} />
+          ) : null}
           <NavItem
             icon="projects"
             label={t.app.projects}

@@ -257,6 +257,11 @@ not a house style, and an instrument earns its place by answering faster than th
   gesture alone.
 - **The Same Marks Rule.** A new question moves the same marks to new places (the slice's dots leave the pile and line
   up by project); it never swaps one chart for another. Læg tilbage, or Escape, puts them back.
+- **The Done Here Rule.** A thing to do is done where it is seen. It asks only for what is missing (an invoice's
+  number, not a form), its button says what will happen, and once pressed the line says what was done, on a green tint,
+  with Fortryd beside it for seven seconds and a line under it that runs out as they do (`TakeBack`,
+  views/approving.tsx). Nothing moves under the next press, at any width: what is done keeps its buttons' place, and
+  after a tap the page doesn't scroll. The keyboard goes on to the next thing, so a pile is Enter, Enter, Enter.
 - **The Exact Words Rule.** The picture may round (to whole dots, to a compact "1,9 mio. kr."); the words beside it
   are summed exactly, and every exact figure is one look away (the figures under it, the table a screen reader reads).
   A chart's headline sentence is short (the owner, 2026-12-21: to the øre it ran to five lines on a phone): its amounts
@@ -679,6 +684,18 @@ old rules gone from `styles.css`. The pieces they share are in `src/components/p
 #### Breadcrumb
 - **Style:** a quiet path above the title, 13px: the parent ("Projekter") as an Ink 3 button, 500, that turns ink on hover, the 14px forward chevron in Ink 3, and the current page ("039 Amagerbrogade 140") in Ink 2, cut with an ellipsis.
 
+
+### I dag
+
+The first place in the menu, where the organization's records can be had: what needs the person now, from every module,
+only what their role may do. One sentence says what acting is worth ("592 t kr. kan faktureres, og 5 fakturaer venter på
+dig") and counts down as things are done. Then up to three panels, each left out when empty: **Fakturér** (instalments
+whose day has come, the largest first, then the coming week's; the line asks for the invoice's number), **Godkend**
+(subcontractors' invoices, one press each, the arrow to Underentreprenører for the rest), **Følg op** (a stade not
+written, hours not approved, a job sold without a payment plan; each with the way there). A line: what and whose, 14px/500,
+its details in 13px Ink 3 with lateness in its status colour and icon; the amount, 16px/600; its action, in a column of its
+own, under them where the work area is under 760px. With nothing to do: the good mark and "Alt er sendt, besluttet og
+skrevet."
 
 ### Every other view
 

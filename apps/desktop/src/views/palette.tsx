@@ -17,6 +17,7 @@ const QUIET_ON_CHOSEN = "text-ink-3 [[aria-selected=true]_&]:text-ink-2";
 // it, and the focus goes back where it was.
 
 export type PalettePlace =
+  | "today"
   | "projects"
   | "timeline"
   | "keyFigures"
@@ -96,6 +97,7 @@ export function Palette({
   }, [open]);
 
   const places: readonly Choice[] = [
+    ...(calculations ? [{ kind: "place", place: "today", label: t.app.today, icon: "today", key: null } as const] : []),
     { kind: "place", place: "projects", label: t.app.projects, icon: "projects", key: hint(1) },
     { kind: "place", place: "timeline", label: t.app.timeline, icon: "timeline", key: hint(2) },
     { kind: "place", place: "keyFigures", label: t.app.keyFigures, icon: "keyFigures", key: null },

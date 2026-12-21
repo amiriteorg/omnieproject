@@ -1,0 +1,59 @@
+import { parseDecimal } from "@omnie/finance";
+import { desktopDa, desktopEn } from "@omnie/localization";
+import { describe, expect, it } from "vitest";
+import { type KeptPlan, newMilestone } from "./payment-plan-record.ts";
+import { todaySays, toInvoiceNow } from "./today.ts";
+
+// Invented plans only.
+
+const TODAY = "2026-12-21";
+const plan = (id: string, milestones: ReturnType<typeof newMilestone>[]) => ({ head: { id }, plan: { milestones } }) as unknown as KeptPlan;
+
+describe("what to invoice today", () => {
+  const plans = [
+    plan("a", [
+      newMilestone({ id: "sent", due: "2026-12-01", amount: "900", invoice: "1041" }),
+      newMilestone({ id: "small", due: "2026-12-02", amount: "100" }),
+      newMilestone({ id: "none", due: null, amount: "500" }),
+      newMilestone({ id: "far", due: "2027-01-05", amount: "500" }),
+    ]),
+    plan("b", [
+      newMilestone({ id: "soon", due: "2026-12-28", amount: "700" }),
+      newMilestone({ id: "large", due: "2026-12-21", amount: "400" }),
+      newMilestone({ id: "zero", due: "2026-12-20", amount: "0" }),
+    ]),
+  ];
+
+  it("takes those whose day has come, the largest first, then the week's by date", () => {
+    expect(toInvoiceNow(plans, TODAY).map((x) => [x.key, x.days])).toEqual([
+      ["b/large", 0],
+      ["a/small", -19],
+      ["b/soon", 7],
+    ]);
+  });
+
+  it("keeps one just marked invoiced in its place while it can be taken back", () => {
+    expect(toInvoiceNow(plans, TODAY, new Set(["a/sent"])).map((x) => x.key)).toEqual(["a/sent", "b/large", "a/small", "b/soon"]);
+  });
+});
+
+describe("what I dag says", () => {
+  const plain = (s: string) => s.replaceAll("\u00a0", " ");
+  const sums = { due: parseDecimal("0"), dueCount: 0, next: null, decide: 0, follow: 0 };
+  it.each([
+    [{ due: parseDecimal("591500"), dueCount: 1, decide: 5 }, "592 t kr. kan faktureres, og 5 fakturaer venter på dig"],
+    [{ due: parseDecimal("1250000"), dueCount: 2 }, "1,3 mio. kan faktureres"],
+    [{ dueCount: 2, decide: 1 }, "2 rater kan faktureres, og 1 faktura venter på dig"],
+    [{ decide: 1 }, "1 faktura venter på dig"],
+    [{ follow: 1 }, "1 ting at følge op på"],
+    [{ next: "2026-12-28" }, "Intet haster. Næste rate er den 28. december 2026"],
+    [{}, "Intet venter på dig"],
+  ])("%o reads %s", (some, expected) => {
+    expect(plain(todaySays(desktopDa, "da", { ...sums, ...some }))).toBe(expected);
+  });
+  it("says it in English", () => {
+    expect(plain(todaySays(desktopEn, "en", { ...sums, due: parseDecimal("591500"), dueCount: 1, decide: 5 }))).toBe(
+      "592k can be invoiced, and 5 invoices wait for you",
+    );
+  });
+});

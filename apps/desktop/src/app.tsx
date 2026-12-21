@@ -42,6 +42,7 @@ import {
   SubcontractsView,
   TeamHoursView,
   TimelineView,
+  TodayView,
   ToFixView,
   warm,
   warmWhenIdle,
@@ -78,7 +79,7 @@ const RECORDS = capabilities.demo || capabilities.browserStorage;
 const REMEMBERED: readonly Place[] = [
   ...PLACES,
   "keyFigures",
-  ...(RECORDS ? (["calculations", "budgets", "paymentPlans", "stade", "hours", "subcontracts"] as const) : []),
+  ...(RECORDS ? (["today", "calculations", "budgets", "paymentPlans", "stade", "hours", "subcontracts"] as const) : []),
   "settings",
 ];
 /** The kinds of view a history entry may hold (lib/view-history.ts). */
@@ -353,6 +354,7 @@ export function App() {
   const place: Place = view.kind === "project" ? view.from : view.kind;
   // A list place, for a project opened from Gå til over a place that isn't one.
   const listPlace: ListPlace =
+    place === "today" ||
     place === "sources" ||
     place === "settings" ||
     place === "calculations" ||
@@ -462,6 +464,7 @@ export function App() {
       .then((m) => m.showInSubcontracts(project, add))
       .catch(() => {})
       .finally(() => go("subcontracts"));
+  const todayWays = { toPaymentPlans, toStade, toSubcontracts, toHours: hours ? () => go("hours") : null };
   // Afslut måned from Gå til: to Projekter, where its dialog opens (views/projects.tsx), offered where the button there is.
   const [closeWanted, setCloseWanted] = useState(false);
   const closeOffered =
@@ -809,6 +812,16 @@ export function App() {
                     toSubcontracts,
                     toHours: hours ? () => go("hours") : null,
                   }}
+                />
+              ) : place === "today" ? (
+                <TodayView
+                  t={t}
+                  lang={lang}
+                  loaded={loaded}
+                  orgId={capabilities.demo ? null : (portalSession?.orgId ?? null)}
+                  waiting={!capabilities.demo && !portalAsked}
+                  role={recordsRole}
+                  ways={todayWays}
                 />
               ) : place === "timeline" ? (
                 <TimelineView
