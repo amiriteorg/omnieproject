@@ -325,8 +325,8 @@ async function choose(pg, trigger, name) {
   const pg = await page({ project: "Strandvejen 12" });
   check("the panel says the phase and since when", (await current(pg)) === "Udførelse siden 14. september 2026", await current(pg));
   check(
-    "and that it is kept on this computer only and sent nowhere",
-    (await text(panel(pg))).includes("Gemmes kun på denne computer og sendes ingen steder."),
+    "and that it is kept on this computer only, in sight beside its title",
+    (await panel(pg).locator(".kept").isVisible()) && (await panel(pg).locator(".kept").innerText()) === "Kun på denne computer",
   );
   const trigger = panel(pg).getByRole("combobox", { name: "Ny fase" });
   const date = panel(pg).getByLabel("Fra");

@@ -1,7 +1,8 @@
-import { type ComponentProps, type ReactNode, useEffect, useState } from "react";
+import { type ComponentProps, createContext, type ReactNode, useContext, useEffect, useId, useState } from "react";
 import { Hook } from "@/components/shell/mark.tsx";
 import { Button } from "@/components/ui/button.tsx";
 import { Skeleton } from "@/components/ui/skeleton.tsx";
+import { Icon } from "@/icons.tsx";
 import { cn } from "@/lib/utils.ts";
 
 // The pieces the list and a project's page are drawn with (milestone 2 of the redesign): a panel on shadcn/ui's Card
@@ -27,13 +28,15 @@ export function Panel({
   );
 }
 
-/** Key figures: a row of four (two by two where the work area is narrow), each its own panel. */
+/** Key figures: a row of four (two by two where the work area is narrow), each its own panel. It is positioned so that
+ * words kept for a screen reader (`sr-only`, absolute) stay inside it: on a phone it is a row to swipe, and a figure
+ * far along it would otherwise widen the page. */
 export function KpiStrip({ label, className, children }: { label: string; className?: string; children: ReactNode }) {
   return (
     <dl
       aria-label={label}
       className={cn(
-        "kpis m-0 mb-4 grid grid-cols-4 gap-3 p-0 @max-[900px]/work:grid-cols-2",
+        "kpis relative m-0 mb-4 grid grid-cols-4 gap-3 p-0 @max-[900px]/work:grid-cols-2",
         "[&>.kpi]:min-w-0 [&>.kpi]:rounded-xl [&>.kpi]:border [&>.kpi]:border-border [&>.kpi]:bg-card [&>.kpi]:bg-[image:var(--sheen)] [&>.kpi]:px-[18px] [&>.kpi]:pt-4 [&>.kpi]:pb-[17px] [&>.kpi]:shadow-[var(--shadow)]",
         className,
       )}
@@ -43,32 +46,114 @@ export function KpiStrip({ label, className, children }: { label: string; classN
   );
 }
 
-/** A panel's head: its title (an h2 with the id the panel is named by, stopping below the section bar when led to), what it is, and its actions at the right. */
+/** The word the ⓘ buttons say to a screen reader, in the app's language (app.tsx provides it). */
+export const AboutWord = createContext("");
+
+/** What something is, one press away: the ⓘ that shows it, and whether it is shown. */
+export function useAbout() {
+  const [open, setOpen] = useState(false);
+  const id = useId();
+  return { open, toggle: () => setOpen((was) => !was), button: `${id}-about`, text: `${id}-text` };
+}
+
+/** The ⓘ beside a title: a disclosure for its explanation, named by its word and the title (`of`, the heading's id). The
+ * word is its aria-label, not text in it, so the heading's own text, and a header's, stays as it was. */
+export function AboutButton({ about, of }: { about: ReturnType<typeof useAbout>; of?: string | undefined }) {
+  const word = useContext(AboutWord);
+  return (
+    <button
+      type="button"
+      id={about.button}
+      aria-expanded={about.open}
+      aria-controls={about.text}
+      aria-label={word}
+      aria-labelledby={of ? `${about.button} ${of}` : undefined}
+      onClick={about.toggle}
+      className="about inline-grid size-[24px] shrink-0 cursor-pointer place-items-center rounded-full border-0 bg-transparent p-0 text-ink-3 hover:bg-hover hover:text-ink aria-expanded:text-ink"
+    >
+      <Icon name="info" size={15} />
+    </button>
+  );
+}
+
+/** The explanation the ⓘ shows: Ink 3, 13px, as a panel's line under its title was, while open. */
+export function AboutText({ about, children, className }: { about: ReturnType<typeof useAbout>; children: ReactNode; className?: string }) {
+  return (
+    <div id={about.text} hidden={!about.open} className={cn("max-w-[68ch] text-[13px] text-ink-3 [&_p]:m-0", className)}>
+      {children}
+    </div>
+  );
+}
+
+/** Where a panel's figures were read: a sheet's icon and "file › sheet", said in full to a screen reader (`said`). */
+export function SourceFile({ file, sheet, said }: { file: string; sheet: string; said: string }) {
+  return (
+    <p className="source-file m-0 flex min-w-0 max-w-full items-center gap-1.5 text-ink-3" title={said}>
+      <Icon name="sheet" size={14} />
+      <span aria-hidden="true" className="min-w-0 truncate">
+        {file} › {sheet}
+      </span>
+      <span className="sr-only">{said}</span>
+    </p>
+  );
+}
+
+/** Where a panel's records are kept, or that they aren't: a padlock and a few words beside its title. A promise, so it
+ * stays in sight while the explanation around it is behind the ⓘ. */
+export function Kept({ children }: { children: ReactNode }) {
+  return (
+    <span className="kept inline-flex shrink-0 items-center gap-1 rounded-full border border-border px-2 py-px font-normal text-[11.5px] text-ink-3 leading-[18px]">
+      <Icon name="closed" size={12} />
+      {children}
+    </span>
+  );
+}
+
+/** A panel's head: its title (an h2 with the id the panel is named by, stopping below the section bar when led to), a
+ * line of live fact under it (`description`), what the panel is behind the ⓘ (`info`), where its records are kept
+ * (`kept`), and its actions at the right. */
 export function PanelHead({
   id,
   title,
   description,
+  info,
+  kept,
   actions,
   className,
   children,
 }: {
   id?: string;
   title: ReactNode;
+  /** A fact that changes with the figures (a date, a count, the next instalment): always shown. */
   description?: ReactNode;
+  /** What the panel is and where its figures come from: shown by its ⓘ. */
+  info?: ReactNode;
+  /** Where its records are kept (a padlock chip beside the title). */
+  kept?: ReactNode;
   actions?: ReactNode;
   className?: string;
   children?: ReactNode;
 }) {
+  const about = useAbout();
   return (
     <header className={cn("flex flex-wrap items-start justify-between gap-x-4 gap-y-2 px-5 pt-4", className)}>
       <div className="grid min-w-0 gap-1">
-        <h2
-          id={id}
-          className="m-0 flex scroll-mt-[64px] flex-wrap items-center gap-2 font-semibold text-[15px] text-ink tracking-[-0.005em]"
-        >
-          {title}
-        </h2>
+        <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+          <h2
+            id={id}
+            className="m-0 flex scroll-mt-[64px] flex-wrap items-center gap-2 font-semibold text-[15px] text-ink tracking-[-0.005em]"
+          >
+            {title}
+          </h2>
+          {info ? <AboutButton about={about} of={id} /> : null}
+          {kept ? <Kept>{kept}</Kept> : null}
+        </div>
         {description ? <p className="m-0 max-w-[68ch] text-[13px] text-ink-3">{description}</p> : null}
+        {info ? (
+          <AboutText about={about} className="[&>*+*]:mt-1">
+            {info}
+          </AboutText>
+        ) : null}
       </div>
       {children}
       {actions ? <div className="flex flex-wrap items-center gap-2">{actions}</div> : null}
@@ -99,6 +184,36 @@ export function ChartKey({
         </span>
       ))}
     </Tag>
+  );
+}
+
+const READOUT_LINE = "[grid-area:1/1] m-0 flex min-h-[21px] flex-wrap content-start gap-x-4 gap-y-1 text-[13px] tabular-nums";
+
+/** The readout above a month chart: the figures of the month shown (`months[shown]`). Every other month's readout is
+ * laid unseen in the same place, so the readout is as tall as its tallest month, and the chart under it doesn't move as
+ * the month changes, also where the lines wrap on a phone. Moved, the chart would slide under a resting mouse, and the
+ * browser would take the month back from the keys (the audit of 2026-12-20, Charts 7). */
+export function Readout({
+  months,
+  shown,
+  className = "mb-[10px]",
+}: {
+  months: readonly ReactNode[];
+  shown: number | null;
+  className?: string;
+}) {
+  return (
+    <div className={cn("readout-box mt-[10px] grid", className)} aria-hidden="true">
+      <p className={cn("readout", READOUT_LINE)}>{shown === null ? null : months[shown]}</p>
+      {months.map((m, i) =>
+        i === shown ? null : (
+          // biome-ignore lint/suspicious/noArrayIndexKey: one readout per month, in the months' order
+          <p key={i} className={cn("readout-size invisible", READOUT_LINE)}>
+            {m}
+          </p>
+        ),
+      )}
+    </div>
   );
 }
 

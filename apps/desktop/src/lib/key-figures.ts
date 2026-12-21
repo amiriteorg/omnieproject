@@ -94,9 +94,14 @@ export function margins(projects: readonly ProjectRow[]): Margins {
   return { rows, leftOut };
 }
 
-/** The portfolio now: sold and expected, summed over the projects whose DG is known both ways; invoiced against the
- * approved revenue, summed over the projects where both are known. */
+/** The portfolio now: what is sold, as Projekter sums it; sold and expected DB, summed over the projects whose DG is known
+ * both ways; invoiced against the approved revenue, summed over the projects where both are known. */
 export interface PortfolioNow {
+  /** Solgt: the approved revenue of every project where it is known, the same sum as Projekter's. */
+  readonly approved: Dec;
+  readonly approvedCounted: number;
+  readonly approvedLeftOut: number;
+  /** The approved revenue of the projects in the DG figures only: what their DG is worked out on. */
   readonly revenue: Dec;
   readonly sold: Dec;
   readonly soldRatio: Dec | null;
@@ -126,6 +131,14 @@ export function portfolioNow(projects: readonly ProjectRow[], m: Margins = margi
   }
   const soldRatio = percentOf(sold, revenue);
   const expectedRatio = percentOf(expected, revenue);
+  let approved = zero();
+  let approvedCounted = 0;
+  for (const p of projects) {
+    const r = amountOf(p.revenue);
+    if (r === null) continue;
+    approved = approved.plus(r);
+    approvedCounted += 1;
+  }
   let invoiced = zero();
   let invoicedOf = zero();
   let invoicedCounted = 0;
@@ -138,6 +151,9 @@ export function portfolioNow(projects: readonly ProjectRow[], m: Margins = margi
     invoicedCounted += 1;
   }
   return {
+    approved,
+    approvedCounted,
+    approvedLeftOut: projects.length - approvedCounted,
     revenue,
     sold,
     soldRatio,
@@ -157,21 +173,26 @@ export function portfolioNow(projects: readonly ProjectRow[], m: Margins = margi
 /** A DG that fell more than this many points since it was sold is said in the bad colour. */
 export const FELL_POINTS = 2;
 
-/** The DG axis: from below the lowest DG (0 at least) to above the highest (10 at least), in steps of 10 points, or of 20,
- * 50, 100… where the DGs are so far apart that tens would be more than 8 lines, a line and a label at each. Drawing only:
- * the figures said are the decimals'. */
+/** The DG axis: from below the lowest DG to above the highest, at least 5 points wide, in steps of 2, 5, 10, 20, 50…
+ * points, the shortest that gives at most 8 lines, a line and a label at each. It starts near the lowest DG, so a point
+ * or two between projects shows, and goes to 0 only where a DG is under 5 % or below 0: a loss is read against it.
+ * Drawing only: the figures said are the decimals'. */
 export interface DgAxis {
   readonly from: number;
   readonly to: number;
   readonly ticks: readonly number[];
 }
 
-const STEPS = [10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000];
+const STEPS = [2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000];
+/** Under this DG (in %), the axis goes to 0. */
+const NEAR_ZERO = 5;
 
 export function dgAxis(rows: readonly MarginRow[]): DgAxis {
   const all = rows.flatMap((r) => [Number(r.soldRatio.toFixed(1)), Number(r.expectedRatio.toFixed(1))]);
-  const low = Math.min(0, ...all);
-  const high = Math.max(10, ...all);
+  if (all.length === 0) return { from: 0, to: 10, ticks: [0, 10] };
+  const lowest = Math.min(...all);
+  const low = lowest < NEAR_ZERO ? Math.min(0, lowest) : lowest;
+  const high = Math.max(...all, low + 5);
   const step = STEPS.find((s) => Math.ceil(high / s) - Math.floor(low / s) <= 8) ?? (STEPS.at(-1) as number);
   const from = Math.floor(low / step) * step;
   const to = Math.ceil(high / step) * step;
@@ -289,12 +310,41 @@ const addMonths = (month: string, by: number) => {
   return `${String(Math.floor(i / 12)).padStart(4, "0")}-${String((i % 12) + 1).padStart(2, "0")}`;
 };
 
+/** Months "YYYY-MM" from `from` to `to`, both in it. */
+export interface Span {
+  readonly from: string;
+  readonly to: string;
+}
+
+/** One span for Nøgletal's month charts, so a month sits in the same place in each (the audit of 2026-12-20, Charts 8):
+ * from the earliest month any of them has to the latest, at most `max` months, the newest kept. Null where none has any. */
+export function sharedSpan(spans: readonly (Span | null)[], max = 24): Span | null {
+  const given = spans.filter((s): s is Span => s !== null);
+  if (given.length === 0) return null;
+  const to = given
+    .map((s) => s.to)
+    .sort()
+    .at(-1) as string;
+  const first = given.map((s) => s.from).sort()[0] as string;
+  return { from: [first, addMonths(to, 1 - max)].sort()[1] as string, to };
+}
+
+/** The months a list starts and ends with, as a span; null where it has none. */
+export const spanOf = (months: readonly { readonly month: string }[]): Span | null => {
+  const first = months[0];
+  const last = months.at(-1);
+  return first && last ? { from: first.month, to: last.month } : null;
+};
+
+/** Money in and out month by month: by default from 11 months back to 12 ahead, cut to the months with anything; on
+ * exactly `span`'s months where it is given (Nøgletal's shared span). */
 export function inAndOut(
   plans: readonly { readonly milestones: readonly PaymentMilestone[] }[],
   firms: readonly FirmRow[],
   today: string,
   back = 11,
   ahead = 12,
+  span?: Span,
 ): InOut {
   const at = new Map<string, { invoiced: Dec; planned: Dec; overdue: Dec; approved: Dec; waiting: Dec }>();
   const month = (m: string) => {
@@ -336,8 +386,8 @@ export function inAndOut(
   if (first === undefined || last === undefined) return { months: [], undated, undatedCount, earlier: 0, later: 0 };
   const now = monthOf(today);
   // The later of the first month and the window's start; the earlier of the last and its end ("YYYY-MM" sorts as dates).
-  const from = [first, addMonths(now, -back)].sort()[1] as string;
-  const to = [last, addMonths(now, ahead)].sort()[0] as string;
+  const from = span?.from ?? ([first, addMonths(now, -back)].sort()[1] as string);
+  const to = span?.to ?? ([last, addMonths(now, ahead)].sort()[0] as string);
   const months: InOutMonth[] = [];
   for (let m = from; m <= to; m = addMonths(m, 1)) {
     const got = at.get(m);
@@ -392,8 +442,8 @@ export function toInvoice(plans: readonly { readonly milestones: readonly Paymen
 export type LookAt =
   /** DG expected fell more than FELL_POINTS since it was sold. Way: the project. */
   | { readonly kind: "fell"; readonly moved: Dec }
-  /** The project is over its budget (overview's rule). Way: the project. */
-  | { readonly kind: "over-budget" }
+  /** The project is over its budget (overview's rule), by how much where its budget left is known. Way: the project. */
+  | { readonly kind: "over-budget"; readonly by: Dec | null }
   /** Payment plan rows dated before today with no invoice. Way: the plan. */
   | { readonly kind: "instalments-overdue"; readonly plan: string; readonly count: number; readonly amount: Dec; readonly oldest: string }
   /** The stade: a month missing, invoiced behind the work, or cost ahead of it. Way: Stade for the project. */
@@ -432,7 +482,11 @@ export function lookAt(input: {
     by.set(project, [...(by.get(project) ?? []), item]);
   };
   for (const r of input.margins.rows) if (r.moved.lt(-FELL_POINTS)) add(r.number, { kind: "fell", moved: r.moved });
-  for (const p of input.projects) if (p.status === "over-budget") add(p.number, { kind: "over-budget" });
+  for (const p of input.projects)
+    if (p.status === "over-budget") {
+      const left = amountOf(p.budgetLeft);
+      add(p.number, { kind: "over-budget", by: left?.lt(0) ? left.abs() : null });
+    }
   for (const plan of input.plans) {
     const late = plan.milestones.filter((m) => m.invoice === null && m.due !== null && m.due < input.today);
     if (late.length === 0) continue;

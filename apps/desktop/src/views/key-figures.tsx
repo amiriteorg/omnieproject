@@ -10,10 +10,11 @@ import {
   type Lang,
   LOCALES,
 } from "@omnie/localization";
-import { type ReactNode, useCallback, useEffect, useId, useMemo, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import type { Loaded } from "../app.tsx";
 import { LINK, PAGE_BODY, PageHead } from "../components/page.tsx";
 import { ChartKey, KpiStrip, PANEL_FOOT, Panel, PanelHead, QuietButton } from "../components/panel.tsx";
+import { SectionsBar } from "../components/section-bar.tsx";
 import { ExportButton } from "../components.tsx";
 import { Icon } from "../icons.tsx";
 import { currentMonth } from "../lib/finances.ts";
@@ -33,11 +34,13 @@ import {
   type PlanRows,
   portfolioNow,
   readPlanRows,
+  sharedSpan,
+  spanOf,
   stadeNow,
   toInvoice,
 } from "../lib/key-figures.ts";
 import { localToday } from "../lib/phases.ts";
-import { portfolioMonths } from "../lib/portfolio-months.ts";
+import { portfolioMonths, untilNow, within } from "../lib/portfolio-months.ts";
 import { type RecordsFailure, recordsHere } from "../lib/records.ts";
 import { type KeptStade, readStades, sheetInvoiced, stadeFlaws, stadeRows, whereTheMoneyIs } from "../lib/stade-record.ts";
 import { type FirmRow, readSubcontracts, totals } from "../lib/subcontracts.ts";
@@ -45,10 +48,10 @@ import { lateMonths, readTeam } from "../lib/team-hours.ts";
 import { cn } from "../lib/utils.ts";
 import { failureText, Key, money } from "./calculation-editor.tsx";
 import { MonthsPanel } from "./finances.tsx";
-import { InOutChart } from "./key-figures-chart.tsx";
+import { InOutPanel } from "./key-figures-chart.tsx";
 import type { PlansTarget } from "./payment-plans.tsx";
-import { MoneyChart } from "./stade-chart.tsx";
-import { portfolioNotes } from "./timeline.tsx";
+import { MoneyPanel } from "./stade-chart.tsx";
+import { portfolioAbout, portfolioWarnings } from "./timeline.tsx";
 
 // Nøgletal (module 9): the business on one page, for people who read a picture faster than a table. The figures now;
 // what there is to look at across the modules, project by project, with the way to each fix; each project's DG as sold
@@ -82,7 +85,8 @@ const label = (number: string, name: string) => (name ? `${number} ${name}` : nu
 export interface Ways {
   /** A project's page. */
   readonly open: (key: string) => void;
-  readonly toPaymentPlans?: ((target: PlansTarget) => void) | undefined;
+  /** Betalingsplaner: a plan, or with null the list. */
+  readonly toPaymentPlans?: ((target: PlansTarget | null) => void) | undefined;
   readonly toStade?: ((project: string) => void) | undefined;
   readonly toSubcontracts?: ((project: string) => void) | undefined;
   readonly toHours?: (() => void) | null | undefined;
@@ -111,6 +115,7 @@ export function KeyFiguresView({
 }) {
   const k = t.keyFigures;
   const projects = loaded.data?.projects;
+  const body = useRef<HTMLDivElement>(null);
   const m = useMemo(() => margins(projects ?? []), [projects]);
   const now = useMemo(() => portfolioNow(projects ?? [], m), [projects, m]);
   const portfolio = useMemo(() => portfolioMonths(projects ?? []), [projects]);
@@ -207,6 +212,24 @@ export function KeyFiguresView({
 
   const fell = now.moved?.lt(-FELL_POINTS) ?? false;
   const fromRecords = hasRecords === true;
+  // One span for the three month charts (the audit of 2026-12-20, Charts 8): each is laid on it, so a month sits in the
+  // same place in each. Only the charts shown count. Up to this month for the sheets: their months to come with nothing in
+  // them yet would only push the bars together.
+  const sums = untilNow(portfolio.finances, today.slice(0, 7));
+  const span = sharedSpan([
+    fromRecords && inOut ? spanOf(inOut.months) : null,
+    fromRecords && ready ? spanOf(money$) : null,
+    portfolio.projects > 0 ? spanOf(sums.months.flatMap((m) => (m.month === null ? [] : [{ month: m.month }]))) : null,
+  ]);
+  const inOutShown = span && ready && inOut && inOut.months.length > 0 ? inAndOut(ready.plans, ready.firms, today, 11, 12, span) : inOut;
+  const moneyShown =
+    span && money$.length > 0
+      ? whereTheMoneyIs(
+          stadeMonths.map((s) => ({ rows: s.rows })),
+          24,
+          span,
+        )
+      : money$;
   const recordsNote = read.state === "loading" ? k.reading : null;
   const lateInvoicing = invoicing !== null && invoicing.overdueCount > 0;
   // The figures, as shown and as exported: the same words.
@@ -219,13 +242,16 @@ export function KeyFiguresView({
   }[] = [
     {
       label: k.sold,
-      value: now.counted > 0 ? now.revenue : null,
+      // Projekter's Solgt, every project in it; its DG and DB only on the projects whose DG is known (the QC of 2026-12-20).
+      value: now.approvedCounted > 0 ? now.approved : null,
       unit: "kr",
-      note:
+      note: also(
         now.counted > 0 && now.soldRatio
-          ? also(fill(k.soldNote, { ratio: pct(lang, now.soldRatio), amount: kr(lang, now.sold) }), leftOut(k, now.leftOut))
+          ? also(fill(k.soldNote, { ratio: pct(lang, now.soldRatio), amount: kr(lang, now.sold) }), noMargin(k, now.leftOut))
           : k.soldNone,
-      shown: now.counted > 0 ? money(lang, now.revenue) : null,
+        leftOut(k, now.approvedLeftOut),
+      ),
+      shown: now.approvedCounted > 0 ? money(lang, now.approved) : null,
     },
     {
       label: k.expected,
@@ -326,7 +352,7 @@ export function KeyFiguresView({
 
   return (
     <section className="view">
-      <div className={PAGE_BODY}>
+      <div ref={body} className={PAGE_BODY}>
         <PageHead
           title={t.app.keyFigures}
           summary={projects.length === 1 ? k.summaryOne : fill(k.summary, { count: projects.length })}
@@ -352,6 +378,18 @@ export function KeyFiguresView({
             />
           }
         />
+        {/* The page's sections, each a Tab or two away (the QC of 2026-12-20: the first chart was 24 Tabs in). */}
+        <SectionsBar
+          label={k.sections.label}
+          page={body}
+          sections={[
+            { ids: ["kf-look"], name: k.lookAt.title },
+            { ids: ["kf-margins"], name: k.margins.title },
+            { ids: ["kf-in-out"], name: k.sections.inOut },
+            { ids: ["kf-money"], name: t.stade.money.title },
+            { ids: ["kf-months"], name: k.sections.months },
+          ]}
+        />
         <KpiStrip label={k.figures} className={cn("key-figures", !fromRecords && "grid-cols-3")}>
           {figures.map((f) => (
             <Key key={f.label} label={f.label} value={f.shown} note={f.note} />
@@ -368,7 +406,7 @@ export function KeyFiguresView({
         <div className="grid gap-4">
           {fromRecords && things ? <LookAtPanel t={t} groups={things} ways={ways} /> : null}
           <Panel aria-labelledby="kf-margins" className="kf-margins">
-            <PanelHead id="kf-margins" title={k.margins.title} description={k.margins.note} />
+            <PanelHead id="kf-margins" title={k.margins.title} info={k.margins.note} />
             <div className="px-5 pt-3 pb-4">
               {m.rows.length === 0 ? (
                 <p className="m-0 text-[13px] text-ink-3">{k.margins.none}</p>
@@ -382,55 +420,65 @@ export function KeyFiguresView({
               </footer>
             ) : null}
           </Panel>
-          {fromRecords && inOut && inOut.months.length > 0 ? (
-            <Panel aria-labelledby="kf-in-out" className="kf-in-out px-5 pb-4">
-              <PanelHead id="kf-in-out" className="px-0" title={k.inOut.title} description={k.inOut.note} />
-              <div className="mt-3">
-                <InOutChart t={t} lang={lang} months={inOut.months} now={today.slice(0, 7)} />
-              </div>
-              {inOut.undatedCount > 0 || inOut.earlier > 0 || inOut.later > 0 ? (
+          {fromRecords && inOutShown && inOutShown.months.length > 0 ? (
+            <InOutPanel t={t} lang={lang} months={inOutShown.months} now={today.slice(0, 7)}>
+              {inOutShown.months.every((m) => m.invoiced.isZero() && m.planned.isZero()) ? (
+                // Only the subcontractors drawn: said, with the way to where the customers' half comes from.
+                <div className="mt-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-2 text-[12.5px] text-ink-2">
+                  <p className="m-0" id="kf-in-out-none">
+                    {k.inOut.noPlans}
+                  </p>
+                  {ways.toPaymentPlans ? (
+                    <QuietButton size="sm" aria-describedby="kf-in-out-none" onClick={() => ways.toPaymentPlans?.(null)}>
+                      {k.inOut.toPlans}
+                    </QuietButton>
+                  ) : null}
+                </div>
+              ) : null}
+              {inOutShown.undatedCount > 0 || inOutShown.earlier > 0 || inOutShown.later > 0 ? (
                 <div className="mt-3 grid gap-1 text-[12.5px] text-ink-3">
-                  {inOut.undatedCount > 0 ? (
+                  {inOutShown.undatedCount > 0 ? (
                     <p className="m-0">
                       {sentence(
-                        fill(inOut.undatedCount === 1 ? k.inOut.undatedOne : k.inOut.undated, {
-                          count: inOut.undatedCount,
-                          amount: kr(lang, inOut.undated),
+                        fill(inOutShown.undatedCount === 1 ? k.inOut.undatedOne : k.inOut.undated, {
+                          count: inOutShown.undatedCount,
+                          amount: kr(lang, inOutShown.undated),
                         }),
                       )}
                     </p>
                   ) : null}
-                  {inOut.earlier > 0 || inOut.later > 0 ? (
+                  {inOutShown.earlier > 0 || inOutShown.later > 0 ? (
                     <p className="m-0">
                       {fill(k.inOut.outside, {
-                        from: formatMonth(lang, inOut.months[0]?.month ?? ""),
-                        to: formatMonth(lang, inOut.months.at(-1)?.month ?? ""),
+                        from: formatMonth(lang, inOutShown.months[0]?.month ?? ""),
+                        to: formatMonth(lang, inOutShown.months.at(-1)?.month ?? ""),
                       })}
                     </p>
                   ) : null}
                 </div>
               ) : null}
-            </Panel>
+            </InOutPanel>
           ) : null}
-          {fromRecords && ready && money$.length > 0 ? (
-            <Panel aria-labelledby="kf-money" className="kf-money px-5 pb-4">
-              <PanelHead id="kf-money" className="px-0" title={t.stade.money.title} description={t.stade.money.note} />
-              <div className="mt-3">
-                <MoneyChart t={t} lang={lang} months={money$} />
-              </div>
-            </Panel>
+          {fromRecords && ready && moneyShown.length > 0 ? (
+            <MoneyPanel t={t} lang={lang} months={moneyShown} id="kf-money" className="kf-money" />
           ) : null}
           {portfolio.projects > 0 ? (
             <div className="kf-months">
               <MonthsPanel
                 t={t}
                 lang={lang}
-                finances={portfolio.finances}
+                finances={sums}
                 summed={{
+                  id: "kf-months",
                   title: t.timeline.portfolioMonths,
-                  notes: portfolioNotes(t, lang, portfolio, false, monthsLead),
+                  notes: portfolioAbout(t, portfolio, false, monthsLead),
+                  warnings: portfolioWarnings(t, lang, portfolio),
                   blank: t.timeline.portfolioBlank,
                   empty: t.timeline.portfolioEmpty,
+                  chart: span ? within(sums, span.from, span.to) : undefined,
+                  // The plot's edges where Ind og ud's and Hvor er pengene's are (stade-chart.tsx: LEFT, and 8px at the
+                  // right), so each month sits under its own in the charts above.
+                  inset: span ? "ml-[64px] mr-[8px]" : undefined,
                 }}
               />
             </div>
@@ -484,7 +532,7 @@ function lookLines(
       case "fell":
         return { text: fill(c.fell, { points: formatPoints(lang, l.moved.abs().toFixed(1)).replace(/^\+/, "") }), tone: "bad", way: null };
       case "over-budget":
-        return { text: c.overBudget, tone: "bad", way: null };
+        return { text: l.by ? fill(c.overBudgetBy, { amount: kr(lang, l.by) }) : c.overBudget, tone: "bad", way: null };
       case "instalments-overdue":
         return {
           text: fill(l.count === 1 ? c.instalmentsOne : c.instalments, {
@@ -575,7 +623,7 @@ function LookAtPanel({ t, groups, ways }: { t: DesktopUi; groups: readonly LookG
   };
   return (
     <Panel aria-labelledby="kf-look" className="kf-look">
-      <PanelHead id="kf-look" title={c.title} description={count === 0 ? c.none : `${summary}. ${c.note}`} />
+      <PanelHead id="kf-look" title={c.title} description={count === 0 ? c.none : summary} info={count === 0 ? undefined : c.note} />
       {count > 0 ? (
         <ul className="m-0 grid list-none gap-0 p-0 px-5 pt-2 pb-4">
           {shown.map((g, gi) => {
@@ -668,6 +716,10 @@ function leftOut(k: DesktopUi["keyFigures"], count: number): string | null {
   return count === 0 ? null : count === 1 ? k.leftOutOne : fill(k.leftOut, { count });
 }
 
+function noMargin(k: DesktopUi["keyFigures"], count: number): string | null {
+  return count === 0 ? null : count === 1 ? k.noMarginOne : fill(k.noMargin, { count });
+}
+
 const also = (said: string, more: string | null) => (more ? `${said} · ${more}` : said);
 /** A sentence ending on an amount ("… 254.720,00 kr.") ends with one full stop, not two. */
 const sentence = (text: string) => text.replace(/\.\.$/, ".");
@@ -705,16 +757,26 @@ function MarginChart({ t, lang, m, open }: { t: DesktopUi; lang: Lang; m: Margin
           ["size-[10px] rounded-full bg-bad forced-colors:bg-[Highlight]", fill(c.fell, { points: FELL_POINTS })],
         ]}
       />
-      <ul className="m-0 mt-2 grid list-none gap-0 p-0">
-        {rows.map((r) => (
-          <li key={r.key}>
-            <MarginLine t={t} lang={lang} r={r} axis={axis} open={open} />
-          </li>
-        ))}
-      </ul>
-      <div className={cn(ROW, "mt-1 px-2 @max-[700px]/work:hidden")} aria-hidden="true">
-        <span className="pr-2 text-right text-[11.5px] text-ink-3">{c.axis}</span>
-        <span className="relative h-[16px]">
+      <div className="relative mt-2">
+        {/* The gridlines, drawn once behind every row so they run unbroken. On a narrow page, where a row's name is above
+            its line, each row draws its own. */}
+        <div className={cn(ROW, "pointer-events-none absolute inset-0 px-2 @max-[700px]/work:hidden")} aria-hidden="true">
+          <span />
+          <span className="relative self-stretch">
+            <Gridlines axis={axis} />
+          </span>
+        </div>
+        <ul className="m-0 grid list-none gap-0 p-0">
+          {rows.map((r) => (
+            <li key={r.key}>
+              <MarginLine t={t} lang={lang} r={r} axis={axis} open={open} />
+            </li>
+          ))}
+        </ul>
+      </div>
+      <div className={cn(ROW, "mt-1 px-2")} aria-hidden="true">
+        <span className="pr-2 text-right text-[11.5px] text-ink-3 @max-[700px]/work:hidden">{c.axis}</span>
+        <span className="relative h-[16px] @max-[700px]/work:col-span-2">
           {axis.ticks.map((v) => (
             <span
               key={v}
@@ -733,6 +795,17 @@ function MarginChart({ t, lang, m, open }: { t: DesktopUi; lang: Lang; m: Margin
       ) : null}
     </div>
   );
+}
+
+/** The DG axis's lines, from top to bottom of what holds them; 0 stronger than the rest. */
+function Gridlines({ axis, className }: { axis: DgAxis; className?: string }) {
+  return axis.ticks.map((v) => (
+    <span
+      key={v}
+      className={cn("absolute inset-y-0 w-px", v === 0 ? "bg-line-strong" : "bg-border", className)}
+      style={{ left: `${((v - axis.from) / (axis.to - axis.from)) * 100}%` }}
+    />
+  ));
 }
 
 function MarginLine({ t, lang, r, axis, open }: { t: DesktopUi; lang: Lang; r: MarginRow; axis: DgAxis; open: (key: string) => void }) {
@@ -763,13 +836,7 @@ function MarginLine({ t, lang, r, axis, open }: { t: DesktopUi; lang: Lang; r: M
         <span className="mr-1 text-ink-3 tabular-nums">{r.number}</span> <span className="font-medium text-ink">{r.name}</span>
       </span>
       <span className="relative h-[18px] @max-[700px]/work:col-span-2 @max-[700px]/work:row-start-2" aria-hidden="true">
-        {axis.ticks.map((v) => (
-          <span
-            key={v}
-            className={cn("absolute inset-y-0 w-px", v === 0 ? "bg-line-strong" : "bg-border")}
-            style={{ left: `${((v - axis.from) / (axis.to - axis.from)) * 100}%` }}
-          />
-        ))}
+        <Gridlines axis={axis} className="hidden @max-[700px]/work:block" />
         <span
           className={cn(
             "absolute top-1/2 h-[2px] -translate-y-1/2 rounded-full",

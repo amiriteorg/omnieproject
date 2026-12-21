@@ -51,8 +51,10 @@ where it comes from.
 - **Under- and over-invoiced now:** each project at its newest stade month, summed, the same rule as Stade's own figures,
   so the two places never disagree. The newest month of Hvor er pengene counts only the projects with a stade that
   month, so it is not used for the figure.
-- **DG per project's axis:** from below the lowest DG (0 at least) to above the highest, in steps of 10 points, or
-  longer where tens would be more than 8 lines. It is the same for every project shown, so showing all doesn't move it.
+- **DG per project's axis:** from below the lowest DG to above the highest, in steps of 2, 5, 10, 20… points, the
+  shortest giving at most 8 lines. It goes to 0 only where a DG is under 5 % or below 0, so a point or two between
+  projects shows (changed after the audit of 2026-12-20; it first always started at 0). It is the same for every project
+  shown, so showing all doesn't move it.
 - **A rise is not coloured good:** only a fall is a state to look at. A rise is said in words, in the quiet ink.
 - **Due within 30 days** waits for 9b with the payment plans' months. The six figures in 9a are therefore: sold, expected
   DG, invoiced, under-invoiced, over-invoiced, and waiting for a decision.

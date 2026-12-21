@@ -43,7 +43,7 @@ import { Look, projectLabel, type Said } from "./budget-editor.tsx";
 import { amount, FailureBanner, failureText, Key, money } from "./calculation-editor.tsx";
 import { NARROW, NumberField, TextField } from "./calculation-fields.tsx";
 import type { PlansTarget } from "./payment-plans.tsx";
-import { MoneyChart, ProgressChart } from "./stade-chart.tsx";
+import { MoneyPanel, ProgressChart } from "./stade-chart.tsx";
 
 // Stade (module 6): how far each project's work has got, month by month, its work done beside what it has invoiced, and
 // across the projects where the money is: work done and not yet invoiced, and invoicing ahead of the work. Kept in the
@@ -80,6 +80,19 @@ let askedFor: string | null = null;
 export function showInStade(project: string | null): void {
   askedFor = project;
   lastOpened = null;
+}
+
+/** What was invoiced by a month's end, and where the Budgetark ends before that month, the month its figure is from. */
+function InvoicedAmount({ t, lang, invoiced }: { t: DesktopUi; lang: Lang; invoiced: Invoiced | null }) {
+  if (!invoiced) return <span className="text-ink-3">–</span>;
+  return (
+    <>
+      {amount(lang, invoiced.amount)}
+      {invoiced.asOf ? (
+        <span className="block text-[12px] text-ink-3">{fill(t.stade.asOf, { month: formatMonth(lang, invoiced.asOf) })}</span>
+      ) : null}
+    </>
+  );
 }
 
 /** What was invoiced by a month's end for a project: e-conomic's invoices where they were read, else the Budgetark's. */
@@ -298,21 +311,24 @@ export function StadeView({
                 <Key label={s.under} value={under ? money(lang, under) : null} note={s.underNote} />
                 <Key label={s.over} value={over ? money(lang, over) : null} note={s.overNote} />
               </KpiStrip>
-              <Panel aria-labelledby="stade-money" className="stade-money px-5 pb-4">
-                <PanelHead id="stade-money" className="px-0" title={s.money.title} description={s.money.note} />
-                <div className="mt-3">
-                  <MoneyChart t={t} lang={lang} months={whereTheMoneyIs(rows.map((r) => ({ rows: r.months })))} />
-                </div>
-              </Panel>
+              <MoneyPanel
+                t={t}
+                lang={lang}
+                months={whereTheMoneyIs(rows.map((r) => ({ rows: r.months })))}
+                id="stade-money"
+                className="stade-money"
+              />
               <Panel as="div" className="overflow-clip">
                 <table className="stade-table w-full table-fixed border-collapse text-[13.5px]">
                   <caption className="sr-only">{s.caption}</caption>
                   <thead>
                     <tr>
-                      <th scope="col" className={cn(HEAD, "w-[28%] pl-4")}>
+                      {/* On a phone the project and the stade take more of the row, so no word is split (the audit of
+                          2026-12-20, M10: "Østerbroga / de 88", "95, / 0 / %"). */}
+                      <th scope="col" className={cn(HEAD, "w-[28%] pl-4 @max-[520px]/work:w-[33%]")}>
                         {s.columns.project}
                       </th>
-                      <th scope="col" className={cn(HEAD, "w-[22%]")}>
+                      <th scope="col" className={cn(HEAD, "w-[22%] @max-[520px]/work:w-[25%]")}>
                         {s.columns.stade}
                       </th>
                       <th scope="col" className={cn(HEAD, "w-[124px] text-right", WIDE_COLUMN)}>
@@ -360,7 +376,7 @@ export function StadeView({
                           </td>
                           <td className={cn(CELL, "text-right tabular-nums", WIDE_COLUMN)}>{r.last ? amount(lang, r.last.earned) : "–"}</td>
                           <td className={cn(CELL, "text-right tabular-nums", WIDE_COLUMN)}>
-                            {r.last?.invoiced ? amount(lang, r.last.invoiced.amount) : <span className="text-ink-3">–</span>}
+                            <InvoicedAmount t={t} lang={lang} invoiced={r.last?.invoiced ?? null} />
                           </td>
                           <td className={cn(CELL, "tabular-nums")}>{r.last ? <Difference t={t} lang={lang} row={r.last} /> : "–"}</td>
                         </tr>
@@ -373,7 +389,7 @@ export function StadeView({
           )}
           {writes && without.length > 0 ? (
             <Panel aria-labelledby="stade-waiting" className="stade-waiting">
-              <PanelHead id="stade-waiting" title={s.waiting.title} description={s.waiting.note} />
+              <PanelHead id="stade-waiting" title={s.waiting.title} info={s.waiting.note} />
               <ul className="m-0 grid list-none gap-0 p-0">
                 {without.map((x) => (
                   <li key={x.number} className="flex flex-wrap items-center gap-x-4 gap-y-2 border-border border-t px-5 py-3">
@@ -403,9 +419,12 @@ function Meter({ lang, percent, month }: { lang: Lang; percent: Dec | null; mont
   const share = percent === null ? 0 : Math.min(100, Math.max(0, Number(percent.toFixed(2))));
   return (
     <span className="grid gap-1">
-      <span className="flex items-baseline justify-between gap-2">
-        <span className="font-semibold tabular-nums">{percent === null ? "–" : formatPercent(lang, percent.toFixed())}</span>
-        <span className="text-[12.5px] text-ink-3">{formatMonth(lang, month, "short")}</span>
+      {/* Each kept whole; where both don't fit on a line, the month goes under the percent. */}
+      <span className="flex flex-wrap items-baseline justify-between gap-x-2">
+        <span className="whitespace-nowrap font-semibold tabular-nums">
+          {percent === null ? "–" : formatPercent(lang, percent.toFixed())}
+        </span>
+        <span className="whitespace-nowrap text-[12.5px] text-ink-3">{formatMonth(lang, month, "short")}</span>
       </span>
       <span className="block h-[6px] overflow-hidden rounded-full bg-[var(--track)]" aria-hidden="true">
         <span className="block h-full rounded-full bg-series-earned" style={{ width: `${share}%` }} />
@@ -586,7 +605,11 @@ function StadeEditor({
     const at = root.current?.querySelector<HTMLElement>(`[data-fix="${fix}"]`);
     const field = at?.matches("input, select, textarea") ? at : at?.querySelector<HTMLElement>("input, select, textarea");
     (field ?? at)?.scrollIntoView({ block: "center" });
-    if (field && !(field as HTMLInputElement).disabled) field.focus();
+    if (field && !(field as HTMLInputElement).disabled) {
+      field.focus();
+      // Its figure selected, so what is typed replaces it rather than joining it ("98" over 95 made "9598").
+      if (field instanceof HTMLInputElement) field.select();
+    }
   };
   const today = localToday();
   const add = (month: string) => {
@@ -769,6 +792,16 @@ function StadeEditor({
               ? { label: e.fix["under-invoiced"], run: () => toPaymentPlans({ kind: "make", project }) }
               : null,
         };
+      case "over-invoiced": {
+        const month = formatMonth(lang, f.month);
+        const first = stade.parts[0];
+        return {
+          stop: false,
+          text: fill(e.flaw["over-invoiced"], { amount: amount(lang, f.amount), month }),
+          fix:
+            editable && first ? { label: fill(e.fix["over-invoiced"], { month }), run: () => goTo(`cell-${f.month}-${first.id}`) } : null,
+        };
+      }
     }
   };
 
@@ -932,13 +965,13 @@ function StadeEditor({
             </p>
           ) : null}
           <div className="mt-3">
-            <ProgressChart t={t} lang={lang} rows={rows} />
+            <ProgressChart t={t} lang={lang} rows={rows} labelledBy="stade-chart" />
           </div>
         </Panel>
       ) : null}
 
       <Panel aria-labelledby="stade-months" className="stade-months overflow-clip">
-        <PanelHead id="stade-months" title={e.months.title} description={e.months.note} />
+        <PanelHead id="stade-months" title={e.months.title} info={e.months.note} />
         {stade.months.length === 0 ? <p className={EMPTY}>{e.months.empty}</p> : null}
         {stade.months.length > 0 ? (
           <div className="mt-2 overflow-x-auto">
@@ -1004,7 +1037,7 @@ function StadeEditor({
                       </td>
                       <td className="px-3 py-1.5 text-right align-middle tabular-nums">{row ? amount(lang, row.earned) : "–"}</td>
                       <td className="px-3 py-1.5 text-right align-middle tabular-nums">
-                        {row?.invoiced ? amount(lang, row.invoiced.amount) : <span className="text-ink-3">–</span>}
+                        <InvoicedAmount t={t} lang={lang} invoiced={row?.invoiced ?? null} />
                       </td>
                       <td className="whitespace-nowrap px-3 py-1.5 align-middle text-[13px]">
                         {row ? <Difference t={t} lang={lang} row={row} /> : null}
@@ -1055,7 +1088,7 @@ function StadeEditor({
       </Panel>
 
       <Panel aria-labelledby="stade-parts" className="stade-parts overflow-clip" data-fix="values">
-        <PanelHead id="stade-parts" title={e.parts.title} description={e.parts.note} />
+        <PanelHead id="stade-parts" title={e.parts.title} info={e.parts.note} />
         <table className="stade-parts-table mt-2 w-full border-collapse text-[13.5px]">
           <thead>
             <tr>

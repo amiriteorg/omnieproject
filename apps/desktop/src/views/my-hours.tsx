@@ -1,4 +1,4 @@
-import { type DesktopUi, fill, type Lang, LOCALES, TIME_ZONE } from "@omnie/localization";
+import { type DesktopUi, fill, type Lang, LOCALES, shortDates, TIME_ZONE } from "@omnie/localization";
 import { type ReactNode, type RefObject, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { FIELD, FIELD_LABEL, LINK, PAGE_BODY, PageHead } from "../components/page.tsx";
 import { Panel, PanelHead, PanelLoading, QuietButton, useLate } from "../components/panel.tsx";
@@ -80,6 +80,45 @@ interface Edit {
   readonly sheet: Sheet;
   readonly touched: readonly string[];
 }
+type Undo = { readonly month: string; readonly date: string; readonly edit: Edit | undefined };
+
+/** Hours not saved yet, per person and who has them open (the person, or the office from Timer), kept while the app is
+ * open: back to Timer or in another place, and the month opened again has them, with the reason written (the audit of
+ * 2026-12-20 found the office's corrections lost without a word). Only months with a change are kept. */
+const keptHours = new Map<
+  string,
+  { readonly name: string; readonly edits: Readonly<Record<string, Edit>>; readonly undos: readonly Undo[]; readonly reason: string }
+>();
+const keptAt = (orgId: string | null, person: string, office: boolean) => `${orgId ?? ""}|${office ? "office" : "self"}|${person}`;
+// Leaving the app while any are kept asks first, as the browser does.
+const stay = (e: BeforeUnloadEvent) => {
+  e.preventDefault();
+  e.returnValue = "";
+};
+let asking = false;
+const askWhileKept = () => {
+  const any = keptHours.size > 0;
+  if (any && !asking) window.addEventListener("beforeunload", stay);
+  if (!any && asking) window.removeEventListener("beforeunload", stay);
+  asking = any;
+};
+
+/** The people whose month the office opened from Timer and left with hours not saved: who, how many days, and the first
+ * such day, to open on. */
+export function officeUnsaved(
+  orgId: string | null,
+): readonly { readonly person: string; readonly name: string; readonly days: number; readonly first: string }[] {
+  const prefix = keptAt(orgId, "", true);
+  return [...keptHours.entries()]
+    .filter(([key]) => key.startsWith(prefix))
+    .map(([key, kept]) => {
+      const days = Object.values(kept.edits)
+        .flatMap((e) => e.touched)
+        .sort();
+      return { person: key.slice(prefix.length), name: kept.name, days: days.length, first: days[0] ?? "" };
+    })
+    .filter((x) => x.days > 0);
+}
 
 type Status =
   | { readonly kind: "saving" }
@@ -95,7 +134,7 @@ const at = (date: string) => new Date(`${date}T00:00:00Z`);
 const longDay = (lang: Lang, date: string) =>
   new Intl.DateTimeFormat(LOCALES[lang], { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" }).format(at(date));
 const shortDay = (lang: Lang, date: string) =>
-  new Intl.DateTimeFormat(LOCALES[lang], { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" }).format(at(date));
+  shortDates(lang, { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" }).format(at(date));
 const weekdayShort = (lang: Lang, date: string) =>
   new Intl.DateTimeFormat(LOCALES[lang], { weekday: "short", timeZone: "UTC" }).format(at(date)).replace(/\.$/, "");
 const monthName = (lang: Lang, month: string) =>
@@ -197,11 +236,19 @@ export function MyHoursView({
   }, []);
   const [month, setMonth] = useState(() => (office?.date ?? today).slice(0, 7));
   const [date, setDate] = useState(() => office?.date ?? today);
+  // What was left here not saved, the last time this month was open (`keptHours`).
+  const keepAt = keptAt(orgId, person.id, office !== undefined);
+  const [kept] = useState(() => keptHours.get(keepAt));
   // Why the office corrects the hours: asked for before each save, kept on the version.
-  const [reason, setReason] = useState("");
+  const [reason, setReason] = useState(kept?.reason ?? "");
   const reasonField = useRef<HTMLInputElement>(null);
-  const [edits, setEdits] = useState<Readonly<Record<string, Edit>>>({});
-  const [undos, setUndos] = useState<readonly { readonly month: string; readonly date: string; readonly edit: Edit | undefined }[]>([]);
+  const [edits, setEdits] = useState<Readonly<Record<string, Edit>>>(kept?.edits ?? {});
+  const [undos, setUndos] = useState<readonly Undo[]>(kept?.undos ?? []);
+  useEffect(() => {
+    if (Object.keys(edits).length === 0) keptHours.delete(keepAt);
+    else keptHours.set(keepAt, { name: person.name || person.id, edits, undos, reason });
+    askWhileKept();
+  }, [keepAt, person.name, person.id, edits, undos, reason]);
   const [status, setStatus] = useState<Status | null>(null);
   useEffect(() => {
     if (status?.kind !== "saved") return;
@@ -226,17 +273,6 @@ export function MyHoursView({
     const months = [today.slice(0, 7), ...work.map((w) => w.from.slice(0, 7)), ...(ready ? [...ready.kept.keys()] : [])];
     return months.sort()[0] ?? today.slice(0, 7);
   }, [today, work, ready]);
-
-  // Leaving with hours not saved asks first, as the browser does.
-  useEffect(() => {
-    if (unsaved === 0) return;
-    const stay = (e: BeforeUnloadEvent) => {
-      e.preventDefault();
-      e.returnValue = "";
-    };
-    window.addEventListener("beforeunload", stay);
-    return () => window.removeEventListener("beforeunload", stay);
-  }, [unsaved]);
 
   const pick = (next: string) => {
     if (next > today || next.slice(0, 7) < firstMonth) return;

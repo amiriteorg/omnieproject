@@ -1,6 +1,7 @@
 import { type DesktopUi, fill, formatAgo, type Lang } from "@omnie/localization";
-import { type ComponentProps, type ReactNode, useEffect, useRef } from "react";
+import { type ReactNode, useEffect, useRef } from "react";
 import type { Loaded } from "@/app.tsx";
+import { Segment, Segmented } from "@/components/segmented.tsx";
 import { Button } from "@/components/ui/button.tsx";
 import {
   DropdownMenu,
@@ -17,7 +18,7 @@ import { UpdateNotice, type Updater } from "@/components/update.tsx";
 import { unbroken } from "@/components.tsx";
 import { Icon, type IconName } from "@/icons.tsx";
 import { capabilities } from "@/lib/ipc.ts";
-import { followLens, followPlace } from "@/lib/lens.ts";
+import { followPlace } from "@/lib/lens.ts";
 import { hint, MAC, SETTINGS_HINT, SETTINGS_SHORTCUT, shortcut } from "@/lib/platform.ts";
 import { cn } from "@/lib/utils.ts";
 import type { Section } from "@/views/settings.tsx";
@@ -110,39 +111,6 @@ function Group({ label, children }: { label: string; children: ReactNode }) {
       <p className="mx-2.5 mt-5 mb-1.5 font-medium text-[11px] text-ink-3 uppercase tracking-[0.07em]">{label}</p>
       {children}
     </>
-  );
-}
-
-/** Two or three choices side by side, the chosen one pressed under the glass lens that slides between them: the
- * language, the theme. */
-function Segmented({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <fieldset
-      ref={followLens}
-      aria-label={label}
-      className="lens inline-flex rounded-[9px] border border-border bg-surface p-0.5 [--lens-r:7px]"
-    >
-      {children}
-    </fieldset>
-  );
-}
-
-function Segment({ pressed, children, ...rest }: { pressed: boolean; children: ReactNode } & ComponentProps<typeof Button>) {
-  return (
-    <Button
-      {...rest}
-      type="button"
-      variant="ghost"
-      size="sm"
-      aria-pressed={pressed}
-      className={cn(
-        // Pressed, it is in ink under the row's lens (index.css's .lens), which draws its glass.
-        "h-6 min-w-7 rounded-[7px] px-2 has-[>svg]:px-2 font-medium text-ink-3 text-xs hover:bg-transparent hover:text-ink aria-pressed:text-ink dark:hover:bg-transparent",
-        "forced-colors:aria-pressed:not-focus-visible:-outline-offset-1 forced-colors:aria-pressed:not-focus-visible:outline-1 forced-colors:aria-pressed:not-focus-visible:outline-[CanvasText] forced-colors:aria-pressed:not-focus-visible:outline-solid",
-      )}
-    >
-      {children}
-    </Button>
   );
 }
 

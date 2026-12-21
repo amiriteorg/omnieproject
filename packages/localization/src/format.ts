@@ -122,11 +122,19 @@ export function formatMoneyCompact(lang: Lang, amount: string, currency: string)
   }).format(numeric(amount));
 }
 
+// Dates in the language's way, as Omnie writes them. British English shortens September to "Sept" (CLDR) and every
+// other month to three letters, so a month axis read "Aug Sept Oct"; Omnie writes "Sep" with the others (the QC of
+// 2026-12-20). Every short month in the app is written by this.
+export function shortDates(lang: Lang, options: Intl.DateTimeFormatOptions): { readonly format: (date: Date) => string } {
+  const f = new Intl.DateTimeFormat(LOCALES[lang], options);
+  return { format: (date) => f.format(date).replace(/\bSept\b/, "Sep") };
+}
+
 // A reporting month, "2025-11" → "november 2025" / "November 2025".
 export function formatMonth(lang: Lang, period: string, style: "long" | "short" = "long"): string {
   if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(period)) return period;
   const date = new Date(`${period}-01T00:00:00Z`);
-  return new Intl.DateTimeFormat(LOCALES[lang], { month: style, year: "numeric", timeZone: "UTC" }).format(date);
+  return shortDates(lang, { month: style, year: "numeric", timeZone: "UTC" }).format(date);
 }
 
 // A business date, compact: "26.11.2026" / "26/11/2026".

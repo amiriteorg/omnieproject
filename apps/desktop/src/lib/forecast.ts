@@ -201,6 +201,104 @@ export function forecast(plan: Plan | null, spent?: Figure, given: readonly Comm
   return { cost: costFigure, result, ratio: contributionRatio(result, known(revenue)), ...said };
 }
 
+/** A step from the original budget's DB to the expected one: what moves it, by how much (signed: below 0 lowers it). */
+export type BridgeStep =
+  /** The sheet's own budget regulated from the original; Omnie's budget edits; e-conomic's booked cost above the lines;
+   * the open commitments (Disponeret), the floor they set included. */
+  | { readonly kind: "regulated" | "adjusted" | "economic" | "committed"; readonly amount: string }
+  /** A line past its budget, where its row is in the cost table (`costRowId`). */
+  | {
+      readonly kind: "line";
+      readonly amount: string;
+      readonly group: number;
+      readonly line: number;
+      readonly number: string | null;
+      readonly name: string;
+    }
+  /** The other lines past their budget, as one. */
+  | { readonly kind: "lines"; readonly amount: string; readonly count: number };
+
+export interface Bridge {
+  /** The DB of the original budget (Budget PROJEKT), as `contribution`. */
+  readonly start: string;
+  readonly steps: readonly BridgeStep[];
+  /** The expected DB, as `forecast`'s result. */
+  readonly end: string;
+}
+
+/** From the original budget's DB to the expected one (C11 of the audit of 2026-12-20: Hvor ender vi? was all words), by
+ * the forecast's own rule: the regulation, Omnie's edits, each line past its budget (the `max` furthest by name, the
+ * rest as one), e-conomic's booked cost and the commitments. Null where either end isn't known, where nothing moves it,
+ * or where the steps don't add up to the expected DB exactly: a bridge that doesn't add up is never drawn. */
+export function bridge(
+  plan: Plan | null,
+  spent?: Figure,
+  commitments: readonly Commitment[] | CommitmentsUnknown = [],
+  max = 3,
+): Bridge | null {
+  if (!plan || plan.revenue == null || plan.costBudgetProject == null) return null;
+  const f = forecast(plan, spent, commitments);
+  if (f.cost.state !== "known" || f.result.state !== "known") return null;
+  const revenue = scaled(plan.revenue);
+  const original = scaled(plan.costBudgetProject);
+  const cost = scaled(f.cost.amount);
+  const end = scaled(f.result.amount);
+  const regulated = f.regulated === null ? 0n : scaled(f.regulated);
+  const adjusted = f.adjusted === null ? 0n : scaled(f.adjusted);
+  const committed = f.committed === null ? 0n : scaled(f.committed);
+  if (
+    revenue === null ||
+    original === null ||
+    cost === null ||
+    end === null ||
+    regulated === null ||
+    adjusted === null ||
+    committed === null
+  ) {
+    return null;
+  }
+  // Each line where the forecast ends it: past its budget, at what it has spent.
+  const over: {
+    readonly group: number;
+    readonly line: number;
+    readonly number: string | null;
+    readonly name: string;
+    readonly by: bigint;
+  }[] = [];
+  let lines = 0n;
+  for (const [gi, g] of plan.finances.groups.entries()) {
+    for (const [li, l] of g.lines.entries()) {
+      const b = units(l.figures.budget);
+      const s = units(l.figures.toDate);
+      if (b === null || s === null) return null;
+      // Math.max takes no BigInt.
+      if (s > b) {
+        lines += s;
+        over.push({ group: gi, line: li, number: l.number, name: l.name, by: s - b });
+      } else lines += b;
+    }
+  }
+  // A stable sort: two as far keep the sheet's order.
+  over.sort((a, b) => (a.by === b.by ? 0 : a.by > b.by ? -1 : 1));
+  const steps: BridgeStep[] = [];
+  if (regulated !== 0n) steps.push({ kind: "regulated", amount: decimal(-regulated) });
+  if (adjusted !== 0n) steps.push({ kind: "adjusted", amount: decimal(-adjusted) });
+  for (const o of over.slice(0, max)) {
+    steps.push({ kind: "line", amount: decimal(-o.by), group: o.group, line: o.line, number: o.number, name: o.name });
+  }
+  const rest = over.slice(max);
+  if (rest.length > 0) steps.push({ kind: "lines", amount: decimal(-rest.reduce((n, o) => n + o.by, 0n)), count: rest.length });
+  // What e-conomic has booked above the lines: the cost before the commitments, less the lines.
+  const booked = cost - committed - lines;
+  if (booked < 0n) return null;
+  if (booked !== 0n) steps.push({ kind: "economic", amount: decimal(-booked) });
+  if (committed !== 0n) steps.push({ kind: "committed", amount: decimal(-committed) });
+  const start = revenue - original;
+  const reached = steps.reduce((n, s) => n + (scaled(s.amount) ?? 0n), start);
+  if (steps.length === 0 || reached !== end) return null;
+  return { start: decimal(start), steps, end: decimal(end) };
+}
+
 /** Half an øre in 10⁻¹² units: an amount shown to the øre reads 0,00 below it. */
 const HALF_ORE = 5_000_000_000n;
 

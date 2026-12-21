@@ -3,7 +3,7 @@ import { type DesktopUi, fill, formatPercent, type Lang } from "@omnie/localizat
 import { type ReactNode, useCallback, useEffect, useId, useMemo, useState } from "react";
 import { FilterTabs } from "../components/filter-tabs.tsx";
 import { EMPTY, LINK, PAGE_BODY, PageHead } from "../components/page.tsx";
-import { KpiStrip, Panel, Reading } from "../components/panel.tsx";
+import { AboutButton, AboutText, KpiStrip, Panel, Reading, useAbout } from "../components/panel.tsx";
 import { Button } from "../components/ui/button.tsx";
 import { Icon } from "../icons.tsx";
 import { budgetsInForce, type Step } from "../lib/budget.ts";
@@ -37,6 +37,12 @@ const HEAD =
 const CELL = "px-3 py-3 align-top [overflow-wrap:anywhere]";
 // The cost's column, from where the work area has room for it; narrower, the price and DB say enough.
 const COST_COLUMN = "hidden @min-[760px]/work:table-cell";
+// The project's column, from the same width; narrower, the project is a line under the change order (the QC of 2026-12-20
+// found the fixed money columns leaving it 0px on a phone, "048 Lyngby Hovedgade 22" one letter to a line).
+const PROJECT_COLUMN = "hidden @min-[760px]/work:table-cell";
+const PROJECT_LINE = "block text-[12.5px] text-ink-2 [overflow-wrap:normal] @min-[760px]/work:hidden";
+// DB, on a phone left to the opened change order, as the payment plans' contract is.
+const NOT_ON_A_PHONE = "@max-[520px]/work:hidden";
 
 /** The change order open when the person went to another place: open again when they come back, as they left it. */
 let lastOpened: OpenedChangeOrder | null = null;
@@ -59,9 +65,11 @@ interface Row {
   readonly unsaved: boolean;
 }
 
-/** What Budgetarkene say on the same page, below the change orders: the page's summary of them, its export, and the list. */
+/** What Budgetarkene say on the same page, below the change orders: the page's summary of them, how they are read
+ * (behind the ⓘ), its export, and the list. */
 export interface SheetPart {
   readonly summary: string | null;
+  readonly about: ReactNode;
   readonly actions: ReactNode;
   readonly body: ReactNode;
 }
@@ -103,6 +111,7 @@ export function ChangeOrderRecordsPage({
   const [inForce, setInForce] = useState<ReadonlyMap<string, Step> | null>(null);
   const [chosen, setChosen] = useState<ChangeOrderFilter>("all");
   const sheetsId = useId();
+  const sheetsAbout = useAbout();
 
   useEffect(() => {
     if (waiting) return;
@@ -289,22 +298,22 @@ export function ChangeOrderRecordsPage({
                   <caption className="sr-only">{r.caption}</caption>
                   <thead>
                     <tr>
-                      <th scope="col" className={cn(HEAD, "w-[22%] pl-4")}>
+                      <th scope="col" className={cn(HEAD, "w-[22%] pl-4", PROJECT_COLUMN)}>
                         {r.columns.project}
                       </th>
-                      <th scope="col" className={HEAD}>
+                      <th scope="col" className={cn(HEAD, "@max-[759px]/work:pl-4")}>
                         {r.columns.order}
                       </th>
-                      <th scope="col" className={cn(HEAD, "w-[124px] text-right")}>
+                      <th scope="col" className={cn(HEAD, "w-[124px] text-right @max-[520px]/work:w-[104px]")}>
                         {r.columns.revenue}
                       </th>
                       <th scope="col" className={cn(HEAD, "w-[124px] text-right", COST_COLUMN)}>
                         {r.columns.cost}
                       </th>
-                      <th scope="col" className={cn(HEAD, "w-[124px] text-right")}>
+                      <th scope="col" className={cn(HEAD, "w-[124px] text-right", NOT_ON_A_PHONE)}>
                         {r.columns.margin}
                       </th>
-                      <th scope="col" className={cn(HEAD, "w-[150px]")}>
+                      <th scope="col" className={cn(HEAD, "w-[150px] @max-[520px]/work:w-[112px]")}>
                         {r.columns.status}
                       </th>
                     </tr>
@@ -314,7 +323,7 @@ export function ChangeOrderRecordsPage({
                       // The whole row opens the change order; its number stays the button the keyboard and a screen
                       // reader use.
                       <tr key={row.key} data-status={row.status} onClick={() => open(row.opened)} className="cursor-pointer hover:bg-hover">
-                        <td className={cn(CELL, "pl-4")}>
+                        <td className={cn(CELL, "pl-4", PROJECT_COLUMN)}>
                           {/* The project's number quieter than its name, as the Budgetarks' list below has it. */}
                           {row.project === null ? (
                             "–"
@@ -325,7 +334,7 @@ export function ChangeOrderRecordsPage({
                             </>
                           )}
                         </td>
-                        <th scope="row" className={cn(CELL, "text-left font-normal")}>
+                        <th scope="row" className={cn(CELL, "text-left font-normal @max-[759px]/work:pl-4")}>
                           <button
                             type="button"
                             className="row-link cursor-pointer border-0 bg-transparent p-0 text-left font-medium text-ink decoration-[var(--line-strong)] underline-offset-[3px] hover:underline"
@@ -336,13 +345,22 @@ export function ChangeOrderRecordsPage({
                           >
                             {row.number.trim() === "" ? r.editor.headingNew : row.number}
                           </button>
+                          {row.project === null ? null : (
+                            <span className={PROJECT_LINE}>
+                              <span className="sr-only">{r.columns.project}: </span>
+                              <span className="tabular-nums">{row.project}</span>{" "}
+                              {projects.find((p) => p.number === row.project)?.name ?? ""}
+                            </span>
+                          )}
                           <span className="block truncate text-[12.5px] text-ink-3">
                             {row.description.split("\n")[0]?.trim() || r.noDescription}
                           </span>
                         </th>
                         <td className={cn(CELL, "text-right tabular-nums")}>{amount(lang, row.revenue)}</td>
                         <td className={cn(CELL, "text-right tabular-nums", COST_COLUMN)}>{amount(lang, row.cost)}</td>
-                        <td className={cn(CELL, "text-right tabular-nums", row.margin.isNegative() ? "text-bad" : undefined)}>
+                        <td
+                          className={cn(CELL, "text-right tabular-nums", NOT_ON_A_PHONE, row.margin.isNegative() ? "text-bad" : undefined)}
+                        >
                           {amount(lang, row.margin)}
                         </td>
                         <td className={cn(CELL, row.status === "signed" ? "text-good" : "text-ink-2")}>
@@ -371,10 +389,14 @@ export function ChangeOrderRecordsPage({
         {records === null ? null : (
           <header className="mb-3 flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
             <div className="grid min-w-0 gap-1">
-              <h2 id={sheetsId} className="m-0 font-semibold text-[17px] text-ink tracking-[-0.01em]">
-                {r.sheets}
-              </h2>
+              <div className="flex items-center gap-1.5">
+                <h2 id={sheetsId} className="m-0 font-semibold text-[17px] text-ink tracking-[-0.01em]">
+                  {r.sheets}
+                </h2>
+                <AboutButton about={sheetsAbout} of={sheetsId} />
+              </div>
               {sheets.summary ? <p className="m-0 text-[13px] text-ink-3">{sheets.summary}</p> : null}
+              <AboutText about={sheetsAbout}>{sheets.about}</AboutText>
             </div>
             {sheets.actions}
           </header>

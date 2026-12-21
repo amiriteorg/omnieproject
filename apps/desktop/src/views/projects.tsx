@@ -8,7 +8,18 @@ import { KpiStrip, PANEL_FOOT, Panel, QuietButton, Reading } from "../components
 import { Hook } from "../components/shell/mark.tsx";
 import { Input } from "../components/ui/input.tsx";
 import { Skeleton } from "../components/ui/skeleton.tsx";
-import { Amount, BudgetBar, ExportButton, fromSources, Kpi, StatusBadge, TAG, usedPercent } from "../components.tsx";
+import {
+  Amount,
+  BudgetBar,
+  Counted,
+  ExportButton,
+  fromSources,
+  Kpi,
+  type ShortNote,
+  StatusBadge,
+  TAG,
+  usedPercent,
+} from "../components.tsx";
 import { Icon, type IconName } from "../icons.tsx";
 import { adjustedCount } from "../lib/adjust.ts";
 import { canClose, closedByKey, lastClose, laterUnreadable, worsened } from "../lib/closes.ts";
@@ -19,7 +30,7 @@ import { decimal } from "../lib/portfolio-months.ts";
 import { problemText } from "../lib/problems.ts";
 import { recall, remember } from "../lib/remember.ts";
 import { nextSort, parseSort, type Sort, type SortKey, scaled, sortRows } from "../lib/sort.ts";
-import { awaitsSignature, portfolioUnsignedNote } from "../lib/unsigned.ts";
+import { awaitsSignature, portfolioUnsignedShort } from "../lib/unsigned.ts";
 import { cn } from "../lib/utils.ts";
 import type { PortalSession } from "../lib/web/portal.ts";
 import type { BudgetEditing } from "./budget-edit.tsx";
@@ -221,11 +232,25 @@ function editedNote(t: DesktopUi, rows: readonly ProjectRow[]): string[] {
 }
 
 function PortfolioFigures({ t, lang, totals, rows }: { t: DesktopUi; lang: Lang; totals: Totals; rows: readonly ProjectRow[] }) {
-  // What a total covers, and how many of those projects rest on a Budgetark that needs attention.
-  const covers = (count: number, counted: readonly ProjectRow[] = []) => {
+  // What a total covers, and how many of those projects rest on a Budgetark that needs attention: drawn as the attention
+  // icon and the count (the Kræver handling filter's), said in full to a screen reader and in the tooltip.
+  const covers = (count: number, counted: readonly ProjectRow[] = [], after?: string): ShortNote => {
     const flagged = counted.filter((r) => r.plan?.needsAttention).length;
     const line = fill(totals.projects === 1 ? t.kpi.countedOne : t.kpi.counted, { count, total: totals.projects });
-    return flagged > 0 ? `${line} · ${fill(flagged === 1 ? t.kpi.attentionOne : t.kpi.attention, { count: flagged })}` : line;
+    const tail = after ? ` · ${after}` : "";
+    if (flagged === 0) return { shown: `${line}${tail}`, said: `${line}${tail}` };
+    return {
+      shown: (
+        <>
+          {line}{" "}
+          <Counted icon="attention" tone="warn">
+            {flagged}
+          </Counted>
+          {tail}
+        </>
+      ),
+      said: `${line} · ${fill(flagged === 1 ? t.kpi.attentionOne : t.kpi.attention, { count: flagged })}${tail}`,
+    };
   };
   const known = (pick: (r: ProjectRow) => Figure) => rows.filter((r) => pick(r).state === "known");
   // The same projects the totals count: cost to date only where the budget is known too.
@@ -238,15 +263,41 @@ function PortfolioFigures({ t, lang, totals, rows }: { t: DesktopUi; lang: Lang;
     return left !== null && left < 0n ? [-left] : [];
   });
   const overBy = overruns.reduce((sum, u) => sum + u, 0n);
-  const overNote =
+  const overAmount = formatMoney(lang, decimal(overBy), "DKK");
+  const overNote: ShortNote[] =
     overruns.length === 0
       ? []
       : [
-          fill(overruns.length === 1 ? t.kpi.overrunOne : t.kpi.overruns, {
-            count: overruns.length,
-            amount: formatMoney(lang, decimal(overBy), "DKK"),
-          }),
+          {
+            // Only the icon and the count in the count's box; the words after it wrap as text does. Inside the box they
+            // wrapped in English, and the box then lay over the sentence said in its place (axe: partially obscured).
+            shown: (
+              <span className="font-medium text-bad">
+                <Counted icon="over" tone="bad">
+                  {overruns.length}
+                </Counted>{" "}
+                {fill(t.kpi.overrunsShort, { amount: overAmount })}
+              </span>
+            ),
+            said: fill(overruns.length === 1 ? t.kpi.overrunOne : t.kpi.overruns, { count: overruns.length, amount: overAmount }),
+          },
         ];
+  // The unsigned changes Solgt leaves out: the pen and their count (the Til underskrift filter's), then the amount.
+  const unsigned = portfolioUnsignedShort(t, lang, rows);
+  const unsignedNote: ShortNote | null =
+    unsigned === null
+      ? null
+      : {
+          shown: (
+            <>
+              <Counted icon="signature" tone="ink">
+                {unsigned.count}
+              </Counted>{" "}
+              {unsigned.shown}
+            </>
+          ),
+          said: unsigned.said,
+        };
   return (
     <KpiStrip label={t.kpi.figures}>
       <Kpi
@@ -259,7 +310,7 @@ function PortfolioFigures({ t, lang, totals, rows }: { t: DesktopUi; lang: Lang;
             totals.revenueCounted,
             known((r) => r.revenue),
           ),
-          portfolioUnsignedNote(t, lang, rows),
+          unsignedNote,
           fromSources(
             t,
             rows.map((r) => r.revenue),
@@ -272,9 +323,11 @@ function PortfolioFigures({ t, lang, totals, rows }: { t: DesktopUi; lang: Lang;
         label={t.columns.costToDate}
         figure={totals.costToDate}
         notes={[
-          used === null
-            ? covers(totals.budgetCounted, budgeted)
-            : `${covers(totals.budgetCounted, budgeted)} · ${fill(t.kpi.used, { percent: formatPercent(lang, String(used), 0) })}`,
+          covers(
+            totals.budgetCounted,
+            budgeted,
+            used === null ? undefined : fill(t.kpi.used, { percent: formatPercent(lang, String(used), 0) }),
+          ),
           fromSources(
             t,
             budgeted.map((r) => r.costToDate),
@@ -350,6 +403,8 @@ export function ProjectsView({
   closeShown?: () => void;
 }) {
   const [query, setShownQuery] = useState(() => kept.query);
+  // While the search has the keyboard and a query, the row Enter opens is marked (the QC of 2026-12-20).
+  const [searching, setSearching] = useState(false);
   const setQuery = (q: string) => {
     kept.query = q;
     setShownQuery(q);
@@ -574,8 +629,31 @@ export function ProjectsView({
                     placeholder={t.list.search}
                     aria-label={t.list.search}
                     onChange={(e) => setQuery(e.target.value)}
-                    className="h-9 w-[250px] bg-[var(--field-bg)] pl-8 text-sm shadow-none placeholder:text-ink-3 dark:bg-[var(--field-bg)] @max-[720px]/work:w-[200px]"
+                    onFocus={() => setSearching(true)}
+                    onBlur={() => setSearching(false)}
+                    // From the search, the keyboard goes straight to what it found (the audit of 2026-12-20, S11): Enter
+                    // opens the first project found, ArrowDown goes to it in the list.
+                    onKeyDown={(e) => {
+                      const first = shown[0];
+                      if (!first || e.nativeEvent.isComposing) return;
+                      if (e.key === "Enter" && query.trim() !== "") {
+                        e.preventDefault();
+                        open(first.key);
+                      } else if (e.key === "ArrowDown") {
+                        e.preventDefault();
+                        e.currentTarget.closest("main")?.querySelector<HTMLElement>("tbody .row-link")?.focus();
+                      }
+                    }}
+                    className={cn(
+                      "h-9 w-[250px] bg-[var(--field-bg)] pl-8 text-sm shadow-none placeholder:text-ink-3 dark:bg-[var(--field-bg)] @max-[720px]/work:w-[200px]",
+                      query.trim() !== "" && "pr-[76px]",
+                    )}
                   />
+                  {/* How many the search found, of how many (the QC of 2026-12-20: the page said every project while
+                      the list showed four). A status, so a screen reader hears it change. */}
+                  <span role="status" className="pointer-events-none absolute right-8 text-[12px] text-ink-3 tabular-nums">
+                    {query.trim() !== "" ? fill(t.list.found, { count: shown.length, total: projects.length }) : ""}
+                  </span>
                 </div>
               ) : null}
               {projects.length > 0 && loaded.data ? (
@@ -770,8 +848,13 @@ export function ProjectsView({
                     </tr>
                   </thead>
                   <tbody className="[&>tr+tr>*]:border-border [&>tr+tr>*]:border-t">
-                    {shown.map((p) => (
-                      <tr key={p.key} onClick={() => open(p.key)} className="cursor-pointer hover:bg-hover">
+                    {shown.map((p, i) => (
+                      <tr
+                        key={p.key}
+                        onClick={() => open(p.key)}
+                        data-enter={searching && i === 0 && query.trim() !== "" ? "" : undefined}
+                        className="cursor-pointer hover:bg-hover data-[enter]:bg-hover data-[enter]:shadow-[inset_3px_0_0_var(--accent)]"
+                      >
                         <td className="number w-auto whitespace-nowrap py-3 pr-3 pl-4 align-middle text-ink-3 tabular-nums">{p.number}</td>
                         <th scope="row" className="name min-w-0 px-3 py-3 text-left align-middle font-normal">
                           <button

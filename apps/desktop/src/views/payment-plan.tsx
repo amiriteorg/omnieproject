@@ -1,6 +1,6 @@
 import { type DesktopUi, fill, formatAgo, formatDateShort, formatMoney, type Lang } from "@omnie/localization";
 import type { ReactNode } from "react";
-import { PANEL_FOOT, Panel, PanelHead } from "../components/panel.tsx";
+import { PANEL_FOOT, Panel, PanelHead, SourceFile } from "../components/panel.tsx";
 import { Money, TAG, unbroken } from "../components.tsx";
 import { Icon } from "../icons.tsx";
 import type { PaymentItem, ProjectRow, SheetValue } from "../lib/ipc.ts";
@@ -247,7 +247,7 @@ export function PaymentPlanPanel({
           <span className={TAG}>{t.payments.source}</span>
         </>
       }
-      description={t.payments.intro}
+      info={t.payments.intro}
     />
   );
   if (plan.problem) {
@@ -347,7 +347,7 @@ export function PaymentPlanPanel({
         {plan.unreadable && plan.unreadable.length > 0 ? (
           <p className="pp-unreadable m-0 text-ink-2">{fill(t.payments.unreadable, { cells: plan.unreadable.join(", ") })}</p>
         ) : null}
-        <p className="m-0 text-ink-3">{from}</p>
+        <SourceFile file={row.plan.file} sheet={sheetName} said={from} />
         {plan.also && plan.also.length > 0 ? (
           <p className="pp-also m-0 text-ink-3">{fill(t.payments.also, { sheets: plan.also.join(", ") })}</p>
         ) : null}

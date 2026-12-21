@@ -409,7 +409,7 @@ export function SubcontractsView({
                 <Key label={u.kpi.retained} value={money(lang, sums.retained)} note={`${u.kpi.retainedNote} · ${u.exclVat}`} />
               </KpiStrip>
               <Panel aria-labelledby="ue-decisions" className="ue-decisions">
-                <PanelHead id="ue-decisions" title={u.decisions.title} description={u.decisions.note} />
+                <PanelHead id="ue-decisions" title={u.decisions.title} info={u.decisions.note} />
                 {toDecide.length === 0 ? (
                   <p className="m-0 px-5 pt-3 pb-4 text-[13.5px] text-ink-3">{u.decisions.none}</p>
                 ) : (
@@ -487,6 +487,72 @@ export function SubcontractsView({
   );
 }
 
+/** How an invoice is judged, drawn short: "Stade 52 % · Hele projektet · nov. 2026", or "Kontoret: 75 %". */
+function judgedShort(u: DesktopUi["subcontracts"], lang: Lang, d: Decision): string | null {
+  const p = d.figures.progress;
+  if (!p) return null;
+  if (p.from === "assessed") return fill(u.judgedOfficeShort, { percent: pct(lang, p.percent) });
+  // Without a part's name (or a month), that piece is left out rather than said empty.
+  return fill(u.judgedStadeShort, {
+    percent: pct(lang, p.percent),
+    part: d.row.partName ?? "",
+    month: p.month ? formatMonth(lang, p.month, "short") : "",
+  })
+    .split(" · ")
+    .filter((piece) => piece.trim() !== "")
+    .join(" · ");
+}
+
+/** An invoice against the work, drawn as the firm's bars below are (subcontracts-chart.tsx): what the work justifies in
+ * the stade's orange; what is invoiced in the costs' steel blue, what was approved before lighter, this invoice solid,
+ * and the part of it beyond the work in red. Both as shares of the contract (or more, where the invoices pass it). Words
+ * for a screen reader are the line's own; this is drawing only. */
+function WorkMeter({ lang, d, words }: { lang: Lang; d: Decision; words: { justified: string; invoiced: string } }) {
+  const { figures } = d;
+  const justified = figures.justified;
+  const amount = parseDecimal(d.bill.body.amount);
+  if (justified === null || amount.isNegative()) return null;
+  const before = figures.approvedBefore;
+  const inside = figures.may ?? amount;
+  const beyond = figures.beyond ?? parseDecimal("0");
+  const invoiced = before.plus(amount);
+  const whole = [d.row.figures.contract, justified, invoiced].reduce((a, b) => (b.gt(a) ? b : a));
+  const at = (x: Dec) => (whole.isZero() ? 0 : Math.max(0, Math.min(100, Number(x.dividedBy(whole).times(100).toFixed(2)))));
+  const BAR = "relative h-[6px] overflow-hidden rounded-[3px] bg-track forced-colors:border forced-colors:border-[CanvasText]";
+  const PART = "absolute inset-y-0";
+  return (
+    <div
+      className="work-meter grid grid-cols-[minmax(0,13rem)_auto] items-center gap-x-3 gap-y-[5px] text-[12px] tabular-nums"
+      aria-hidden="true"
+    >
+      <span className={BAR}>
+        <span className={cn(PART, "left-0 bg-series-earned forced-colors:bg-[CanvasText]")} style={{ width: `${at(justified)}%` }} />
+      </span>
+      <span className="text-ink-3">{fill(words.justified, { amount: kr(lang, justified) })}</span>
+      <span className={BAR}>
+        <span
+          className={cn(
+            PART,
+            "left-0 bg-series-cost opacity-40 dark:opacity-60 forced-colors:border-[Canvas] forced-colors:border-r-2 forced-colors:bg-[Highlight] forced-colors:opacity-100",
+          )}
+          style={{ width: `${at(before)}%` }}
+        />
+        <span
+          className={cn(PART, "bg-series-cost forced-colors:bg-[Highlight]")}
+          style={{ left: `${at(before)}%`, width: `${at(before.plus(inside)) - at(before)}%` }}
+        />
+        {beyond.gt(0) ? (
+          <span
+            className={cn(PART, "bg-bad forced-colors:bg-[Mark]")}
+            style={{ left: `${at(before.plus(inside))}%`, width: `${at(invoiced) - at(before.plus(inside))}%` }}
+          />
+        ) : null}
+      </span>
+      <span className="text-ink-3">{fill(words.invoiced, { amount: kr(lang, invoiced) })}</span>
+    </div>
+  );
+}
+
 /** How an invoice is judged, said: the stade part and month, or the office's judgement. */
 function judgedText(u: DesktopUi["subcontracts"], lang: Lang, d: Decision): string | null {
   const p = d.figures.progress;
@@ -511,6 +577,8 @@ function flawText(u: DesktopUi["subcontracts"], lang: Lang, f: InvoiceFlaw): str
       return u.flaws["no-progress"];
     case "stade-old":
       return fill(u.flaws["stade-old"], { month: formatMonth(lang, f.month) });
+    case "dated-ahead":
+      return fill(u.flaws["dated-ahead"], { date: formatDate(lang, f.date) });
     case "due":
       return null;
   }
@@ -557,6 +625,7 @@ function DecisionLine({
   };
   const due = bill.body.due ? dueText(u, lang, bill.body.due, today) : null;
   const judged = judgedText(u, lang, d);
+  const judgedDrawn = judgedShort(u, lang, d);
   const found = d.flaws.map((f) => flawText(u, lang, f)).filter((x): x is string => x !== null);
   const held = figures.state === "held";
   const labels = { number: bill.body.number, firm: row.firm.body.name };
@@ -571,24 +640,38 @@ function DecisionLine({
           {due ? (
             <>
               {" · "}
-              <span className={cn(due.tone === "bad" && "font-medium text-bad", due.tone === "warn" && "font-medium text-warn")}>
+              <span
+                className={cn(
+                  due.tone === "bad" && "font-medium text-bad",
+                  due.tone === "warn" && "font-medium text-warn",
+                  due.tone !== null && "inline-flex items-center gap-1 align-bottom",
+                )}
+              >
+                {due.tone !== null ? <Icon name="attention" size={13} /> : null}
                 {due.text}
               </span>
             </>
           ) : null}
         </span>
         {judged ? (
-          <span className="text-[13px] text-ink-2">
-            {judged}
-            {figures.justified ? (
-              <>
-                {" · "}
-                {figures.approvedBefore.isZero()
-                  ? fill(u.justifiesFirst, { amount: kr(lang, figures.justified) })
-                  : fill(u.justifies, { amount: kr(lang, figures.justified), before: kr(lang, figures.approvedBefore) })}
-              </>
-            ) : null}
-          </span>
+          // Said in full to a screen reader; drawn short, with the work against the invoices as two bars.
+          <div className="grid gap-[5px]">
+            <span className="sr-only">
+              {judged}
+              {figures.justified ? (
+                <>
+                  {" · "}
+                  {figures.approvedBefore.isZero()
+                    ? fill(u.justifiesFirst, { amount: kr(lang, figures.justified) })
+                    : fill(u.justifies, { amount: kr(lang, figures.justified), before: kr(lang, figures.approvedBefore) })}
+                </>
+              ) : null}
+            </span>
+            <span aria-hidden="true" className="text-[12.5px] text-ink-2">
+              {judgedDrawn}
+            </span>
+            <WorkMeter lang={lang} d={d} words={{ justified: u.meterJustified, invoiced: u.meterInvoiced }} />
+          </div>
         ) : null}
         {held ? (
           <span className="flex items-center gap-1.5 text-[13px] text-ink-2">
@@ -616,15 +699,23 @@ function DecisionLine({
       {writes ? (
         <div className="decision-actions ml-auto flex flex-wrap items-center justify-end gap-2 @min-[760px]/work:ml-0 @min-[760px]/work:w-[15.5rem]">
           {!held && figures.may !== null && approves ? (
-            <Button
-              size="sm"
-              disabled={busy}
-              aria-label={fill(u.approveLabel, { ...labels, amount: kr(lang, figures.may) })}
-              onClick={approve}
-            >
-              <Icon name="check" />
-              {fill(u.approve, { amount: amount(lang, figures.may) })}
-            </Button>
+            figures.may.isZero() ? (
+              // Nothing left that the work justifies: no "Godkend 0" in one press (the audit of 2026-12-20, M17). Approving
+              // asks for the amount, and its note says what goes beyond the work.
+              <QuietButton disabled={busy} aria-label={fill(u.approveChooseLabel, labels)} onClick={approve}>
+                {u.approveChoose}
+              </QuietButton>
+            ) : (
+              <Button
+                size="sm"
+                disabled={busy}
+                aria-label={fill(u.approveLabel, { ...labels, amount: kr(lang, figures.may) })}
+                onClick={approve}
+              >
+                <Icon name="check" />
+                {fill(u.approve, { amount: amount(lang, figures.may) })}
+              </Button>
+            )
           ) : null}
           {!held && figures.may === null ? (
             <QuietButton aria-label={fill(u.assessLabel, labels)} disabled={busy} onClick={(e) => openLine("assess", e.currentTarget)}>
@@ -765,31 +856,44 @@ function ApproveDialog({
   const a = u.approveDialog;
   const [value, setValue] = useState("");
   const [note, setNote] = useState("");
+  // The note is Omnie's own until the person writes in it: it follows the amount, so it never says less than is approved.
+  const [written, setWritten] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const amountId = useId();
   const noteId = useId();
+  /** What the approval says for `given` approved: of the invoice, by the progress, and beyond what the work justifies. */
+  const noteFor = (given: Dec | null): string => {
+    if (!d) return "";
+    const p = d.figures.progress;
+    if (!p) return a.notePlain;
+    const percent = pct(lang, p.percent);
+    const whole = parseDecimal(d.bill.body.amount);
+    const may = d.figures.may ?? whole;
+    const approved = given ?? may;
+    if (approved.gt(may))
+      return fill(a.noteBeyond, { approved: kr(lang, approved), amount: kr(lang, whole), percent, over: kr(lang, approved.minus(may)) });
+    if (approved.lt(may)) return fill(a.noteLess, { approved: kr(lang, approved), amount: kr(lang, whole), percent });
+    if (may.lt(whole))
+      return fill(a.notePart, { may: kr(lang, may), amount: kr(lang, whole), percent, beyond: kr(lang, whole.minus(may)) });
+    return fill(p.from === "stade" ? a.noteStade : a.noteOffice, { percent });
+  };
+  /** The amount typed, where it reads as one. */
+  const typed = (text: string): Dec | null => {
+    const read = parseAmount(text, lang);
+    return read.ok ? parseDecimal(read.amount) : null;
+  };
   // biome-ignore lint/correctness/useExhaustiveDependencies: a new invoice starts from what its work justifies.
   useEffect(() => {
     if (!d) return;
     const may = d.figures.may ?? parseDecimal(d.bill.body.amount);
     setValue(amountForInput(may.toDecimalPlaces(2).toFixed(), lang));
     setProblem(null);
-    const p = d.figures.progress;
-    const percent = p ? pct(lang, p.percent) : "";
-    setNote(
-      d.figures.beyond && p
-        ? fill(a.notePart, {
-            may: kr(lang, may),
-            amount: kr(lang, d.bill.body.amount),
-            percent,
-            beyond: kr(lang, d.figures.beyond),
-          })
-        : p
-          ? fill(p.from === "stade" ? a.noteStade : a.noteOffice, { percent })
-          : a.notePlain,
-    );
+    setWritten(false);
+    setNote(noteFor(may));
   }, [d]);
+  const given = typed(value);
+  const over = d?.figures.may && given?.gt(d.figures.may) ? given.minus(d.figures.may) : null;
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     if (!d || busy) return;
@@ -836,11 +940,19 @@ function ApproveDialog({
               onChange={(e) => {
                 setValue(e.target.value);
                 setProblem(null);
+                if (!written) setNote(noteFor(typed(e.target.value)));
               }}
             />
             {d?.figures.may ? (
               <span id={`${amountId}-hint`} className="text-[12px] text-ink-3">
                 {fill(a.amountHint, { may: kr(lang, d.figures.may) })}
+                {over ? (
+                  // Approving more than the work justifies is allowed, and said where it is typed, with the amount.
+                  <span className="mt-1 flex items-center gap-1 text-warn">
+                    <Icon name="attention" size={13} />
+                    {fill(a.overWork, { over: kr(lang, over) })}
+                  </span>
+                ) : null}
               </span>
             ) : (
               <span id={`${amountId}-hint`} className="sr-only" />
@@ -850,7 +962,16 @@ function ApproveDialog({
             <label htmlFor={noteId} className={FIELD_LABEL}>
               {a.note}
             </label>
-            <input id={noteId} className={FIELD} maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} />
+            <input
+              id={noteId}
+              className={FIELD}
+              maxLength={500}
+              value={note}
+              onChange={(e) => {
+                setNote(e.target.value);
+                setWritten(true);
+              }}
+            />
           </div>
           {problem ? (
             <p className="m-0 text-[13px] text-bad" role="alert">
@@ -876,7 +997,7 @@ function FirmsChart({ t, lang, rows }: { t: DesktopUi; lang: Lang; rows: readonl
   const u = t.subcontracts;
   return (
     <Panel aria-labelledby="ue-chart" className="ue-chart px-5 pb-5">
-      <PanelHead id="ue-chart" className="px-0" title={u.chart.title} description={u.chart.note} />
+      <PanelHead id="ue-chart" className="px-0" title={u.chart.title} info={u.chart.note} />
       <FirmBars t={t} lang={lang} rows={rows} className="mt-3" />
     </Panel>
   );
@@ -1066,7 +1187,11 @@ function FirmInvoices({ t, lang, row, today }: { t: DesktopUi; lang: Lang; row: 
                 ) : (
                   <span>
                     {u.table.state.waiting}
-                    {due ? <span className={cn("ml-1", due.tone === "bad" ? "text-bad" : "text-ink-3")}>· {due.text}</span> : null}
+                    {due ? (
+                      <span className={cn("ml-1", due.tone === "bad" ? "text-bad" : "text-ink-3")}>
+                        · {due.tone === "bad" ? <Icon name="attention" size={13} className="inline align-[-2px]" /> : null} {due.text}
+                      </span>
+                    ) : null}
                   </span>
                 )}
               </td>

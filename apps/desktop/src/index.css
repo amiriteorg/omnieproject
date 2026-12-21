@@ -123,8 +123,10 @@
     --track: rgba(64, 86, 114, 0.05);
     --dots: rgba(64, 86, 114, 0.4);
     --fill: #6b8096;
-    /* Chart series: costs in the glass's slate, invoicing in violet, never a status colour. */
-    --series-cost: #4a5f78;
+    /* Chart series: costs in steel blue, the glass's slate with colour enough to read as a series and not as grey;
+       invoicing in violet; never a status colour. Validated (dataviz) on white beside the violet and the orange, every
+       pair: lightness 0.45, chroma 0.10, normal-vision ΔE 16.8 and colour-blind ΔE 13.2 from the violet. */
+    --series-cost: #26578b;
     --series-invoiced: #7a62d6;
     /* Work done (stade, module 6) in burnt orange: apart from the violet for every colour vision (validated, dataviz). */
     --series-earned: #c8661c;
@@ -216,7 +218,10 @@
     --track: rgba(186, 204, 226, 0.04);
     --dots: rgba(186, 204, 226, 0.34);
     --fill: #8fa4bc;
-    --series-cost: #b9c6d6;
+    /* Costs a quiet steel blue, the slate's hue: at #b9c6d6 they were the loudest mark on the page (the audit of
+       2026-12-20). Validated (dataviz) on --surface beside the violet and the orange, every pair: lightness 0.52,
+       chroma 0.11, normal-vision ΔE 18.4 and colour-blind ΔE 14.0 from the violet, 3:1 or more on the surface. */
+    --series-cost: #346ba6;
     --series-invoiced: #9a86e8;
     --series-earned: #dc7f3a;
     --project-1: #338ced;
@@ -502,7 +507,7 @@ body[data-scroll-locked] {
       rgba(255, 255, 255, 0.12) 2px,
       rgba(255, 255, 255, 0) 85%
     );
-    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--fill) 75%, var(--ink));
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--bar, var(--fill)) 75%, var(--ink));
   }
   @media (forced-colors: active) {
     .track,

@@ -169,14 +169,22 @@ export type InvoicedSource = "economic" | "sheet";
 export interface Invoiced {
   readonly amount: Dec;
   readonly source: InvoicedSource;
+  /** Where the Budgetark's months end before the month asked about: its last month, whose figure this is. */
+  readonly asOf?: string;
 }
 
-/** What the Budgetark says was invoiced by the end of `month`: its running revenue there, Før opstart included. Null where
- * the sheet has no such month or its figure isn't one. */
+/** What the Budgetark says was invoiced by the end of `month`: its running revenue there, Før opstart included. A month
+ * past the sheet's last (written before that month came) takes its last month's, said to be from then (the audit of
+ * 2026-12-20 found a project left out of Stade's figures for it). Null where the sheet has no such month otherwise, has
+ * months it left out, or its figure isn't one. */
 export function sheetInvoiced(plan: Plan | null | undefined, month: string): Invoiced | null {
-  const at = plan?.finances.months.find((m) => m.month === month);
-  if (at?.running.revenue.state !== "amount") return null;
-  return { amount: parseDecimal(at.running.revenue.amount), source: "sheet" };
+  const months = plan?.finances.months ?? [];
+  const at = months.find((m) => m.month === month);
+  if (at) return at.running.revenue.state === "amount" ? { amount: parseDecimal(at.running.revenue.amount), source: "sheet" } : null;
+  const last = months.at(-1);
+  if (!last?.month || last.month >= month || (plan?.finances.moreMonths ?? 0) > 0) return null;
+  if (last.running.revenue.state !== "amount") return null;
+  return { amount: parseDecimal(last.running.revenue.amount), source: "sheet", asOf: last.month };
 }
 
 /** What e-conomic's invoices add up to by the end of `month`, excl. VAT: every one dated in it or before, credit notes
@@ -217,7 +225,8 @@ export function stadeRows(stade: ProjectStade, invoicedBy: (month: string) => In
 
 /** Cost progress this far ahead of the work done, in percentage points, is said. */
 export const COST_AHEAD_POINTS = 15;
-/** Under-invoicing of at least this share of the work's value, in percent, is said, with the payment plan to act on it. */
+/** Under-invoicing of at least this share of the work's value, in percent, is said, with the payment plan to act on it;
+ * over-invoicing too, with the month's figures, as the stade may be set too low. */
 export const UNDER_SHARE = 1;
 
 export type StadeFlaw =
@@ -236,7 +245,9 @@ export type StadeFlaw =
   /** The cost so far is a larger share of the budget than the work done is of the whole, by COST_AHEAD_POINTS or more. */
   | { readonly kind: "cost-ahead"; readonly month: string; readonly completion: Dec; readonly cost: Dec }
   /** At the newest month, invoiced behind the work done by UNDER_SHARE % of the value or more. */
-  | { readonly kind: "under-invoiced"; readonly month: string; readonly amount: Dec };
+  | { readonly kind: "under-invoiced"; readonly month: string; readonly amount: Dec }
+  /** At the newest month, invoiced ahead of the work done by UNDER_SHARE % of the value or more. */
+  | { readonly kind: "over-invoiced"; readonly month: string; readonly amount: Dec };
 
 /** What to look at in a stade, most pressing first. `revenue`: the project's approved revenue, where known. */
 export function stadeFlaws(stade: ProjectStade, rows: readonly StadeRow[], project: StadeProject | undefined, today: string): StadeFlaw[] {
@@ -270,9 +281,11 @@ export function stadeFlaws(stade: ProjectStade, rows: readonly StadeRow[], proje
     if (cost.minus(last.percent).gte(COST_AHEAD_POINTS))
       flaws.push({ kind: "cost-ahead", month: last.month, completion: last.percent, cost });
   }
-  if (last?.billing && last.billing.state === "under" && !value.isZero()) {
-    const share = last.billing.difference.abs().times(100).dividedBy(value);
-    if (share.gte(UNDER_SHARE)) flaws.push({ kind: "under-invoiced", month: last.month, amount: last.billing.difference.abs() });
+  if (last?.billing && last.billing.state !== "even" && !value.isZero()) {
+    const amount = last.billing.difference.abs();
+    if (amount.times(100).dividedBy(value).gte(UNDER_SHARE)) {
+      flaws.push({ kind: last.billing.state === "under" ? "under-invoiced" : "over-invoiced", month: last.month, amount });
+    }
   }
   return flaws;
 }
@@ -291,22 +304,36 @@ export interface MoneyMonth {
   readonly counted: number;
   /** The projects with a stade that month left out, as what was invoiced by its end isn't known. */
   readonly unknown: number;
+  /** The projects still to reach the month: their stade began before it and isn't at 100 %, but its newest month is
+   * earlier (the audit of 2026-12-20, Money 8). A month with any is only part of the picture. */
+  readonly behind: number;
 }
 
-/** Month by month, from the first month any stade has to the newest (at most `max` months, the newest kept), the under-
- * and over-invoicing summed over the projects with a stade that month. A project without one that month isn't counted, nor
- * guessed. */
-export function whereTheMoneyIs(stades: readonly { readonly rows: readonly StadeRow[] }[], max = 24): MoneyMonth[] {
+/** Month by month, from the first month any stade has to the newest (at most `max` months, the newest kept), or on
+ * exactly `span`'s months where it is given (Nøgletal's shared span), the under- and over-invoicing summed over the
+ * projects with a stade that month. A project without one that month isn't counted, nor guessed. */
+export function whereTheMoneyIs(
+  stades: readonly { readonly rows: readonly StadeRow[] }[],
+  max = 24,
+  span?: { readonly from: string; readonly to: string },
+): MoneyMonth[] {
   const months = new Set<string>();
   for (const s of stades) for (const r of s.rows) months.add(r.month);
   const sorted = [...months].sort();
   if (sorted.length === 0) return [];
   // Every month between the first and the newest, so a month without any stade shows as one.
   const all: string[] = [];
-  const first = sorted[0] as string;
-  const lastMonth = sorted.at(-1) as string;
+  const first = span?.from ?? (sorted[0] as string);
+  const lastMonth = span?.to ?? (sorted.at(-1) as string);
   for (let m = first; m <= lastMonth; m = nextMonth(m)) all.push(m);
-  return all.slice(-max).map((month) => {
+  // Each stade's first and newest month, and whether its newest says the work is done.
+  const reach = stades.flatMap((s) => {
+    const first = s.rows[0];
+    const newest = s.rows.at(-1);
+    return first && newest ? [{ first: first.month, newest: newest.month, done: newest.percent?.gte(100) ?? false }] : [];
+  });
+  return (span ? all : all.slice(-max)).map((month) => {
+    const behind = reach.filter((r) => r.first < month && r.newest < month && !r.done).length;
     let under = zero();
     let over = zero();
     let earned = zero();
@@ -326,6 +353,6 @@ export function whereTheMoneyIs(stades: readonly { readonly rows: readonly Stade
       if (r.billing.state === "under") under = under.plus(r.billing.difference.abs());
       if (r.billing.state === "over") over = over.plus(r.billing.difference);
     }
-    return { month, under, over, earned, invoiced, counted, unknown };
+    return { month, under, over, earned, invoiced, counted, unknown, behind };
   });
 }

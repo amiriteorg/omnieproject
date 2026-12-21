@@ -6,6 +6,117 @@ repository on GitHub starts its own numbering.
 
 ## Unreleased
 
+- **What the QC before go-live found.** Tillæg on a phone shows the project under the change order (it was one letter to
+  a line); a calculation's page no longer scrolls sideways on a phone; in Stade a figure Omnie puts the focus in is
+  selected, so typing replaces it ("98" over 95 made "9598"); the demo's Budgetark problem names a cell its workbook
+  has; "Gemt kl. 21.12", one full stop in Timer's flags, "Progress" in English, "Annullér" everywhere. The words naming
+  a chart's halves ("↓ Udført, ikke faktureret") have a band of their own past the axis's lines, so no bar lies under
+  them on a phone.
+- **The same figure, the same way, everywhere.** Nøgletal's Solgt is Projekter's (14.395.800,00 kr., the project
+  without a Budgetark in it), its DG and DB said "1 projekt uden DG". A DB a little under its budget (Østerbrogade's
+  706,00 kr.) is said in ink: red only where the DG fell more than 2 points, the rule Nøgletal flags a project by. The
+  cost table's Brugt says "Budgetark" at its head, as it can lag e-conomic's, and "udført, ikke faktureret" under Hvor
+  ender vi? is no longer read as "Mangler at fakturere". At se på says "Over budget med 50.826,66 kr.".
+- **Fewer steps, fewer words.** Projekter's search says "4 af 8" and marks the row Enter opens. Nøgletal has a bar of
+  its sections, as a project's page has, so a chart is a Tab or two away, not 24. Hvorfor no longer says the "Fra budget
+  til forventet" bars again in sentences; their lines past budget lead to their rows in the cost table.
+- **A project opens on its money.** Its page starts with the figures, the budget, Økonomi, e-conomic, both payment
+  plans together, Stade and UE; the Fase form moved down, and the phase stands under the title as a chip that jumps to
+  it. The sections bar names every section, in the page's order and short words ("UE", "Kilder"), and scrolls on a
+  phone.
+- **A project's running totals, drawn.** "Måned | I alt" on a project's months chart turns its bars into two lines,
+  costs and invoicing to date, against the budget and what was sold, each a dashed line with its name and amount. The
+  figures above say how far each has come: "102 % af budget", "90 % af solgt".
+- **Charts stay put on a phone.** Moving between months, the figures above a chart wrapped to a new height and the
+  chart under them jumped; with the mouse resting on it, the arrow keys got stuck. The figures now keep the height of
+  the tallest month.
+- **A month not every project has reached.** When one project's stade reaches a month the others haven't, Hvor er
+  pengene drew that month as if it were the whole firm's. Now it is faded, the key says "Ikke alle projekter nået
+  endnu", the readout says "1 af 3 projekter", and the chart opens on the newest month every project has reached.
+- **One month axis on Nøgletal.** Ind og ud, Hvor er pengene and Alle projekter, måned for måned had three spans of
+  months, bars of two widths, dashed gridlines in one and "592.923,74 kr." beside "385.940". Now they share one span and
+  one plot width, so November sits in the same place in all three, labelled alike, also on a phone. Every month axis in
+  Omnie writes a month the same way ("dec", the year under it) and thins its labels by one rule.
+- **Not invoiced, by what.** Under "Hvor ender vi?" the estimate of work not yet invoiced names its basis first:
+  "Efter omkostning: ca. 111.401 kr. udført, ikke faktureret (brugt 96 %, faktureret 90 %)". Stade, on the same page, goes by
+  the percent done set in it and can give another amount; how the estimate is worked out now says so.
+- **Figures, not sentences.** Projekter's four figures say their notes as icons and counts ("8 af 8 projekter ⚠ 1",
+  "✎ 2 31.300,00 kr. ikke medregnet", "▲ 2 over budget · 101.211,06 kr."), each sentence kept as the tooltip and for
+  a screen reader. On Underentreprenører each invoice to decide is drawn against the work ("Stade 74 % · Hele
+  projektet · nov. 2026", what the work justifies and what is invoiced as two bars), not said in twenty words. Timer's
+  flags start with the person: "Ahmed Rahimi: ingen timer tors. 3. dec. · glemt eller fridag?"
+- **Less text.** A page shows its figures; what a panel is waits behind an ⓘ beside its title, one press away. A line in
+  sight under a title is a fact (the next instalment, a date, a count), never more than 15 words. Where records are kept
+  is a padlock beside the title ("Kun på denne computer"), the sheet a figure was read from a sheet icon and "file ›
+  sheet", and the demo says "Demo · opdigtet firma · intet gemmes". About a fifth fewer words in sight across the demo.
+- **More of what the audit of 2026-12-20 found** ([each finding, and what became of it](docs/audit/2026-12-20.md)).
+  - **Hvor ender vi?** draws "Fra budget til forventet": a bar from the budget's DB to the expected DB, step by step.
+    The steps are regulations, adjustments, the three lines furthest over budget, the rest, and what is committed.
+  - **Ind og ud and Hvor er pengene** can be shown as a table with every month at once, in whole kroner. A screen
+    reader names every chart by its title, not by its legend.
+  - **DG pr. projekt** keeps its scale on a phone, and its gridlines run unbroken from row to row.
+  - **Chart colours:** costs are a steel blue in both modes. In dark mode they were the brightest mark on the page and
+    are now the quietest series. Stade's shading between work done and invoiced is easier to see in dark mode. The
+    three series pass the dataviz palette checks in light and dark.
+  - **One colour, one meaning:** steel blue is a cost and violet is invoiced in every chart and bar, the
+    subcontractor bars and the project's spent bar included. Each half of Ind og ud and Hvor er pengene is labelled,
+    such as "↑ Ind fra kunder" and "↓ Ud til underentreprenører".
+  - **High contrast:** with forced colours on, every bar, line and dot takes its legend's system colour.
+  - **Alle projekter, måned for måned** on Nøgletal ends at this month, instead of running through months to come with
+    nothing in them.
+  - **Stade:** a project invoiced ahead of its work by 1 % of its value or more says so, and asks whether the stade is
+    set too low. A way goes to that month's figures.
+  - **On a phone,** the Stade and Betalingsplaner lists no longer split a word across lines.
+  - **Underentreprenører:** an invoice dated after today says so, and a firm with nothing to approve offers "Godkend et
+    beløb" instead of "Godkend 0".
+  - **Projekter:** Enter in the search opens the first project found, and ↓ goes to the list.
+  - **Timer:** a month not over says "Åben" and when it can be approved, not "Ikke godkendt". Its export is named by
+    the month, such as "timer-december-2026-2026-12-15.xlsx".
+  - **The demo** approves last month's hours on the 3rd of this month, after the month has ended.
+- **The flows, after the audit of 2026-12-20** ([what was found, and what became of each](docs/audit/2026-12-20.md)).
+  - **Dialogs you can use from the keyboard:** an approve, sign or hold dialog opens with the focus in its first field.
+    ⌘Enter submits it, and closing it puts the focus back on the button that opened it, or on the page's heading if that
+    button is gone. A page that opens or changes puts the focus on its heading, not on the page behind it.
+  - **Kalkulationer:** a DG of 100 % or more has no price. The field says so as it is typed, and the figures stay at the
+    last DG that had one. Typing it used to stop the page and lose the unsaved changes.
+  - **Betalingsplaner:**
+    - A date can be typed key by key. Before, each key cleared the field.
+    - An instalment below 0 is something to look at, with a way to its amount.
+    - A plan made from Stade for a project with no sold calculation starts at the Budgetark's approved revenue, spread
+      over the phases, and says so.
+    - The list says an overdue instalment with its icon, and picks the next instalment by date. Its summary counts the
+      plans that are late and those whose instalments don't add up to the contract, and marks each one's row.
+  - **Stade:** a month past the end of the Budgetark takes what had been invoiced by the Budgetark's last month,
+    marked "Budgetarket pr. {month}". The project is no longer left out of "Hvor er pengene".
+  - **Underentreprenører:**
+    - Approving more than the work justifies: the note follows the amount until it is edited by hand, and the dialog
+      says how much is beyond the work.
+    - The chart shows what may be paid, with the share held back until handover after it in a lighter shade. A firm
+      that has invoiced beyond the work says so in its row, with an icon, and its amounts are in kroner.
+    - Each due date in colour has its icon.
+  - **Timer:**
+    - The office's corrections not saved yet are kept for each person. Timer says "N dage ikke gemt for {name}" and
+      offers "Åbn og gem".
+    - At 1280 px each day's total fits its column. On a phone each project's bar gets a row of its own.
+  - **Colour never alone:**
+    - A budget's change has an arrow and says "mere" or "mindre".
+    - A change order at a loss shows DB and DG in the bad colour, with the icon and "Tab".
+    - The menu's dot for the chosen theme and language can be seen.
+- **The charts, after the audit of 2026-12-20.**
+  - **Focus you can see:** Ind og ud and Stade's two charts now wear the accent's ring when the keyboard is on them. It
+    was the hover tint, a 6 % wash.
+  - **A tap picks a month** on a phone, and lifting the finger keeps it. Only a mouse leaving clears it. A mouse resting
+    over a chart no longer takes the month back from the arrow keys when the chart's readout changes height.
+  - **Axes that use their height:** a money axis ends at 1, 1.2, 1.5, 2, 2.5, 3, 4, 5, 6 or 8 times a power of ten, so
+    it is never more than a quarter empty (1,02 mio. drew to 2 mio.). DG per project starts near the lowest DG, and goes
+    to 0 only where a DG is under 5 % or below it.
+  - **Years where they change:** labelled every few months, a chart's months say the year on the first label and where
+    a new year starts.
+  - **An empty month draws nothing,** not a 1px bar at the line.
+  - **Ind og ud** says "Ingen rater" for a month with no instalments, not "Faktureret 0". Before any plan has a dated
+    instalment it shows only the subcontractors' keys, says why, and offers the way to Betalingsplaner.
+  - **On a phone, Nøgletal no longer scrolls sideways** once an instalment is overdue: the words kept for a screen reader
+    stay inside the row of figures.
 - **Nøgletal: money in and out, and what to look at (module 9, second part)** ([plan](docs/plans/m9-dashboards.md)).
   - **Two more figures:** what the payment plans have to invoice in the next 30 days, and what is overdue to invoice
     (dated before today, with no invoice yet). The overdue figure is in the bad colour with its icon, and says the oldest date.

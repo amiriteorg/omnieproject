@@ -166,8 +166,12 @@ await note.press("Enter");
 // Saved with ⌘S; still there after the office and back.
 await pg.locator("h1").click();
 await pg.keyboard.press(`${MOD}+s`);
-await pg.getByText(/^Gemt \d/).waitFor({ timeout: 10_000 });
-check("⌘S saves the day", (await bar()).startsWith("Gemt"), await bar());
+// "Gemt kl. 21.12": a time, never read as the 21st of December (the QC of 2026-12-20).
+await pg
+  .getByText(/^Gemt kl\. \d/)
+  .waitFor({ timeout: 10_000 })
+  .catch(() => {});
+check("⌘S saves the day, said as a time", /^Gemt kl\. \d{2}\.\d{2}/.test(await bar()), await bar());
 const monthAfter = await pg.locator(".month p").first().innerText();
 check("the month's hours count the day", nbsp(monthBefore) === "76 t" && nbsp(monthAfter) === "83,5 t", `${monthBefore} → ${monthAfter}`);
 await pg.setViewportSize({ width: 1280, height: 900 });
@@ -204,6 +208,16 @@ check(
     (await pg.locator(".day-card input").evaluateAll((els) => els.every((e) => e.disabled))) &&
     (await pg.getByRole("button", { name: /^Samme som/ }).count()) === 0,
 );
+// The audit of 2026-12-20 (P16): the demo said November was approved on 25 November, before it was over; a month is
+// approved once it has ended.
+const approvedOn = (
+  await pg
+    .getByRole("note")
+    .filter({ hasText: "Godkendt af Demo" })
+    .innerText()
+    .catch(() => "")
+).replace(/\s+/g, " ");
+check("approved once the month was over: in December, not November", /Godkendt af Demo \d+\. december/.test(approvedOn), approvedOn);
 check("the month's chart says its hours by project in words", (await pg.locator(".month li").count()) >= 2);
 check("axe: Mine timer on a phone, light", (await audit(pg)).length === 0, (await audit(pg)).join(" | "));
 await pg.getByRole("button", { name: "Næste måned" }).click();
@@ -216,6 +230,9 @@ await pg.getByRole("menuitemradio", { name: "Mørk" }).click();
 await pg.waitForTimeout(200);
 check("axe: Mine timer on a phone, dark", (await audit(pg)).length === 0, (await audit(pg)).join(" | "));
 await pg.getByRole("button", { name: "Menu" }).click();
+// The menu marks the theme chosen with a dot that can be seen.
+const dot = await pg.getByRole("menuitemradio", { name: "Mørk" }).locator(".rounded-full").boundingBox();
+check("the menu's dot marks the theme chosen", (dot?.width ?? 0) >= 6 && (dot?.height ?? 0) >= 6, JSON.stringify(dot));
 await pg.getByRole("menuitemradio", { name: "English" }).click();
 await pg.getByRole("heading", { name: "My hours", exact: true }).waitFor({ timeout: 10_000 });
 await pg.locator(".day-card").waitFor({ timeout: 10_000 });

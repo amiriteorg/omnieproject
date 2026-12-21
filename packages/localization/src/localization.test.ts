@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { CATALOGUES } from "./catalogue.ts";
 import { DESKTOP_UI } from "./desktop.ts";
 import { createDesktopLoader, loadDesktopUi, loadedDesktopUi, readyDesktopUi } from "./desktop-lang.ts";
-import { formatDate, formatDateTime, formatMoney, formatPercent, formatPoints } from "./format.ts";
+import { formatDate, formatDateTime, formatMoney, formatMonth, formatPercent, formatPoints, shortDates } from "./format.ts";
 import { GLOSSARY } from "./glossary.ts";
 import { fromAcceptLanguage, LANGS, pickLang } from "./lang.ts";
 import { shared } from "./shared.ts";
@@ -192,5 +192,19 @@ describe("an unreadable fingerprint key on the desktop", () => {
       expect(said).toMatch(lang === "da" ? /indstillingsmappe/ : /settings folder/);
       expect(said).toMatch(lang === "da" ? /[Ff]lyt/ : /[Mm]ove/);
     }
+  });
+});
+
+// The QC of 2026-12-20: British English shortens September to "Sept" (CLDR) and every other month to three letters, so
+// a month axis read "Aug Sept Oct". Omnie writes "Sep" with the others.
+describe("September, short", () => {
+  it("is three letters, as every other month", () => {
+    const sep = new Date("2026-09-03T00:00:00Z");
+    expect(formatMonth("en", "2026-09", "short")).toBe("Sep 2026");
+    expect(shortDates("en", { month: "short", timeZone: "UTC" }).format(sep)).toBe("Sep");
+    expect(shortDates("en", { day: "numeric", month: "short", timeZone: "UTC" }).format(sep)).toBe("3 Sep");
+    expect(shortDates("en", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" }).format(sep)).toBe("Thu 3 Sep");
+    expect(shortDates("en", { month: "short", timeZone: "UTC" }).format(new Date("2026-10-01T00:00:00Z"))).toBe("Oct");
+    expect(shortDates("da", { month: "short", timeZone: "UTC" }).format(sep)).toBe("sep.");
   });
 });

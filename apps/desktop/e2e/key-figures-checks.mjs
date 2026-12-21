@@ -85,8 +85,9 @@ const rows = async (pg) => (await pg.locator(".kf-margins li button").allInnerTe
   );
   const sold = await figure(pg, "Solgt");
   check(
-    "sold: the approved revenue, its DG and DB, and the project left out said",
-    sold === "Solgt 14.155.800,00 kr. DG 18,3 % · DB 2.595.800,00 kr. · 1 projekt ikke med",
+    // The QC of 2026-12-20: Projekter's Solgt (14.395.800), the project without a Budgetark in it; DG and DB without it.
+    "sold: Projekter's Solgt, its DG and DB, and the project without a DG said",
+    sold === "Solgt 14.395.800,00 kr. DG 18,3 % · DB 2.595.800,00 kr. · 1 projekt uden DG",
     sold,
   );
   const expected = await figure(pg, "Forventet DG");
@@ -103,8 +104,10 @@ const rows = async (pg) => (await pg.locator(".kf-margins li button").allInnerTe
   const waiting = await figure(pg, "Til beslutning");
   check(
     "from the records: under- and over-invoiced at each stade's newest month, and the invoices to decide",
-    under === "Udført, ikke faktureret 385.940,00 kr. 3 projekter, hver ved sin nyeste stade · 1 uden kendt fakturering" &&
-      over === "Faktureret forud for arbejdet 81.332,00 kr. 3 projekter, hver ved sin nyeste stade · 1 uden kendt fakturering" &&
+    // 041's stade is past its Budgetark's last month: what was invoiced by then counts (the audit of 2026-12-20), so no
+    // project is left out; 041 is invoiced in full, so the amounts are as before.
+    under === "Udført, ikke faktureret 385.940,00 kr. 4 projekter, hver ved sin nyeste stade" &&
+      over === "Faktureret forud for arbejdet 81.332,00 kr. 4 projekter, hver ved sin nyeste stade" &&
       waiting === "Til beslutning 336.000,00 kr. 5 fakturaer fra underentreprenører",
     `${under} | ${over} | ${waiting}`,
   );
@@ -176,7 +179,7 @@ const rows = async (pg) => (await pg.locator(".kf-margins li button").allInnerTe
   const groups = (await look.locator("h3").allInnerTexts()).map(flat);
   check(
     "At se på: what the modules find, the projects with the most to look at first, the hours last",
-    head.startsWith("At se på 9 ting på 4 projekter.") &&
+    head === "At se på 9 ting på 4 projekter" &&
       groups.join(" | ") ===
         "036 Strandvejen 12 | 041 Frederiksberg Allé 3, bagbygning | 038 Østerbrogade 88 | 046 Valby Langgade 60 | Alle projekter",
     `${head} / ${groups.join(" | ")}`,
@@ -185,7 +188,8 @@ const rows = async (pg) => (await pg.locator(".kf-margins li button").allInnerTe
   check(
     "each said in words with its icon: the fall in DG, over budget, a subcontractor beyond the work, invoiced behind the work",
     first.includes("DG er faldet 6,0 procentpoint siden salget") &&
-      first.includes("Omkostningerne er over budget") &&
+      // The QC of 2026-12-20: with its amount, the words of the project's page.
+      first.includes("Over budget med 50.826,66 kr.") &&
       first.includes("Nordlys Altanmontage ApS: faktura NA-2077 er 25.510,00 kr. ud over arbejdet") &&
       first.includes("Faktureret 89.800,00 kr. bag det udførte i november 2026") &&
       (await look.locator(":scope > ul > li").first().locator("svg.text-bad").count()) >= 3,
@@ -215,6 +219,66 @@ const rows = async (pg) => (await pg.locator(".kf-margins li button").allInnerTe
   await look.locator(":scope > ul > li").nth(1).getByRole("button", { name: "Åbn projektet" }).click();
   await pg.getByRole("heading", { name: "Frederiksberg Allé 3, bagbygning", level: 1 }).waitFor({ timeout: 15_000 });
   check("and to a project's page", true);
+  await pg.close();
+}
+
+// ── In and out before any plan has a dated instalment: the subcontractors alone, and said ───────────────────────────
+{
+  const pg = await page();
+  await toPlace(pg);
+  const chart = pg.locator(".kf-in-out");
+  await chart.waitFor({ timeout: 15_000 });
+  const keys = flat(await chart.locator("figcaption").innerText());
+  const drawn = await chart.locator("[role=slider] svg").evaluate((svg) => ({
+    invoicing: svg.querySelectorAll(".fill-series-invoiced, .fill-series-invoiced\\/30").length,
+    stubs: [...svg.querySelectorAll("path")].filter((p) => p.getAttribute("d") && p.getBBox().height < 1.5).length,
+    bars: svg.querySelectorAll("path.fill-series-cost, rect.fill-series-cost").length,
+  }));
+  check(
+    "no plan with dates: the subcontractors' bars and keys only, no customers' keys, and no stub for an empty month",
+    keys.includes("Godkendt fra underentreprenører") &&
+      !keys.includes("Faktureret til kunder") &&
+      drawn.invoicing === 0 &&
+      drawn.stubs === 0 &&
+      drawn.bars > 0,
+    `${keys} | ${JSON.stringify(drawn)}`,
+  );
+  const slider = chart.getByRole("slider");
+  check(
+    "a month without instalments says so, not invoiced 0",
+    ((await slider.getAttribute("aria-valuetext")) ?? "").includes(": Ingen rater"),
+    (await slider.getAttribute("aria-valuetext")) ?? "",
+  );
+  // A tap (a finger) picks a month, and lifting the finger keeps it.
+  const before = await slider.getAttribute("aria-valuetext");
+  const box = await slider.boundingBox();
+  const at = { clientX: (box?.x ?? 0) + 80, clientY: (box?.y ?? 0) + 100, pointerType: "touch", isPrimary: true, bubbles: true };
+  await slider.dispatchEvent("pointerdown", at);
+  await slider.dispatchEvent("pointerup", at);
+  await slider.dispatchEvent("pointerleave", { ...at, bubbles: false });
+  const tapped = await slider.getAttribute("aria-valuetext");
+  await slider.focus();
+  await pg.keyboard.press("Home");
+  const first = await slider.getAttribute("aria-valuetext");
+  check(
+    "a tap on the first month picks it, and lifting the finger keeps it",
+    tapped !== before && tapped === first,
+    `${tapped} | ${first}`,
+  );
+  check(
+    "the note says why the customers' half is empty",
+    (await chart.getByText(/^Ingen betalingsplan har rater med dato endnu/).count()) === 1,
+  );
+  const toPlans = chart.getByRole("button", { name: "Gå til Betalingsplaner" });
+  const offered = (await toPlans.count()) === 1;
+  if (offered) {
+    await toPlans.click();
+    await pg.locator(".payment-plan-records, .payment-plan-editor").first().waitFor({ timeout: 15_000 });
+  }
+  check(
+    "and its way opens Betalingsplaner",
+    offered && (await pg.locator(".places").getByRole("button", { name: "Betalingsplaner" }).getAttribute("aria-current")) === "page",
+  );
   await pg.close();
 }
 
@@ -260,7 +324,9 @@ const rows = async (pg) => (await pg.locator(".kf-margins li button").allInnerTe
   const valued = await chart.getByRole("slider").getAttribute("aria-valuetext");
   check(
     "in and out opens on this month, said in words, the overdue invoicing included, and the undated row said",
-    (valued ?? "").startsWith("Ind og ud, 9 måneder. december 2026: Faktureret 0 · Planlagt ") &&
+    // Nøgletal's shared span (the audit of 2026-12-20, C8): December 2025, the sheets' first month, to March 2027, the
+    // plan's last.
+    (valued ?? "").startsWith("Ind og ud, 16 måneder. december 2026: Faktureret 0 · Planlagt ") &&
       (valued ?? "").includes("heraf forfalden") &&
       (await chart.getByText(/^1 rate uden dato er ikke med: [\d.]+,00\skr\.$/).count()) === 1,
     valued ?? "",
@@ -271,6 +337,85 @@ const rows = async (pg) => (await pg.locator(".kf-margins li button").allInnerTe
     "the arrow keys move to the next month",
     ((await chart.getByRole("slider").getAttribute("aria-valuetext")) ?? "").includes("januar 2027: Faktureret 0 · Planlagt "),
   );
+  // Focused from the keyboard, the chart wears the accent's ring, not the hover tint (a 6 % wash nobody sees).
+  const ring = await chart.getByRole("slider").evaluate((e) => {
+    const probe = document.createElement("span");
+    probe.style.color = "var(--accent)";
+    document.body.append(probe);
+    const accent = getComputedStyle(probe).color;
+    probe.remove();
+    const style = getComputedStyle(e);
+    return { outline: style.outlineColor, width: style.outlineWidth, style: style.outlineStyle, accent };
+  });
+  check(
+    "focused from the keyboard, its ring is the accent colour",
+    ring.outline === ring.accent && ring.width === "2px" && ring.style === "solid",
+    JSON.stringify(ring),
+  );
+  // The audit of 2026-12-20 (C10): the chart could be read only a month at a time. As a table, every month at once.
+  await chart
+    .getByRole("button", { name: "Vis som tabel" })
+    .click({ timeout: 5_000 })
+    .catch(() => {});
+  const inOutRows = await chart
+    .getByRole("table", { name: "Ind og ud, måned for måned" })
+    .locator("tbody tr")
+    .evaluateAll((rs) => rs.map((r) => r.innerText.replace(/\s+/g, " ").trim()));
+  const december = inOutRows.find((r) => r.startsWith("december 2026")) ?? "";
+  check(
+    "Ind og ud as a table: a row a month in whole kroner, this month's overdue said with its amount, and no chart",
+    inOutRows.length === 16 &&
+      /heraf forfalden [\d.]+/.test(december) &&
+      !inOutRows.some((r) => /\d,\d\d/.test(r)) &&
+      (await chart.getByText("Afrundet til hele kr.").count()) === 1 &&
+      (await chart.getByRole("slider").count()) === 0,
+    inOutRows.join(" | "),
+  );
+  await chart
+    .getByRole("button", { name: "Vis som diagram" })
+    .click({ timeout: 5_000 })
+    .catch(() => {});
+  check("and back to the chart", (await chart.getByRole("slider").count()) === 1);
+  const money = pg.locator(".kf-money");
+  await money
+    .getByRole("button", { name: "Vis som tabel" })
+    .click({ timeout: 5_000 })
+    .catch(() => {});
+  const moneyRows = await money.getByRole("table", { name: "Hvor er pengene" }).locator("tbody tr").count();
+  check(
+    "Hvor er pengene as a table too, and no chart",
+    moneyRows >= 1 && (await money.getByRole("slider").count()) === 0,
+    `${moneyRows} rows`,
+  );
+  await money
+    .getByRole("button", { name: "Vis som diagram" })
+    .click({ timeout: 5_000 })
+    .catch(() => {});
+  check(
+    "with as many months as its chart",
+    moneyRows === Number((await money.getByRole("slider").getAttribute("aria-valuemax")) ?? -1) + 1,
+    `${moneyRows}`,
+  );
+  // A phone: the overdue figure's words for a screen reader stay inside the row of figures, so the page isn't wider than it.
+  await pg.setViewportSize({ width: 390, height: 900 });
+  await pg.waitForTimeout(300);
+  const width = await pg.evaluate(() => document.documentElement.scrollWidth);
+  check("a phone, with an instalment overdue: nothing wider than the window", width <= 390, `${width}px`);
+  // Labelled every few months, the labels still say the year where it starts and where it changes: the first label, and
+  // each whose year isn't the label's before it, has its year under it; no other.
+  const months = await chart
+    .locator("[role=slider] svg text[data-month]")
+    .evaluateAll((ts) => ts.map((t) => ({ month: t.dataset.month ?? "", year: t.querySelectorAll("tspan")[1]?.textContent ?? null })));
+  check(
+    "a phone's month labels say the year first and where it changes",
+    months.length >= 3 &&
+      new Set(months.map((m) => m.month.slice(0, 4))).size >= 2 &&
+      months.every((m, i) =>
+        i === 0 || m.month.slice(0, 4) !== months[i - 1].month.slice(0, 4) ? m.year === m.month.slice(0, 4) : m.year === null,
+      ),
+    months.map((m) => `${m.month}${m.year ? ` ${m.year}` : ""}`).join(" | "),
+  );
+  await pg.setViewportSize({ width: 1280, height: 900 });
   await plan.getByRole("button", { name: "Åbn betalingsplanen" }).click();
   await pg.getByRole("heading", { name: "048 Lyngby Hovedgade 22: betalingsplan", level: 1 }).waitFor({ timeout: 15_000 });
   check("its way opens the plan", true);
@@ -313,7 +458,7 @@ const rows = async (pg) => (await pg.locator(".kf-margins li button").allInnerTe
     csv.includes('"Nøgletal";"Beløb";"Procent";"Note"') &&
       csv.includes('"Projekt";"Projektnavn";"Hvad"') &&
       csv.includes('"Måned";"Faktureret til kunder";"Planlagt til kunder";"Heraf forfalden"') &&
-      csv.includes('"Solgt";14155800;;') &&
+      csv.includes('"Solgt";14395800;;') &&
       csv.includes('"036";"Strandvejen 12"') &&
       csv.includes("intet Budgetark") &&
       csv.includes('"Måned";"Udført";"Faktureret";"Ikke faktureret";"Faktureret forud"') &&
@@ -358,6 +503,180 @@ const rows = async (pg) => (await pg.locator(".kf-margins li button").allInnerTe
   await pg.close();
 }
 
+// ── DG pr. projekt: its scale at every width ─────────────────────────────────────────────────────────────────────────
+// The audit of 2026-12-20 (C16): below 700 px the scale was hidden, leaving tick lines without numbers, and the tick
+// lines were drawn row by row, so they read as dashed.
+{
+  const pg = await page();
+  await toPlace(pg);
+  const chart = pg.locator(".kf-margins .margin-chart");
+  // Every gridline as drawn (visible segments, grouped by where they stand): the widest break down any of them between the
+  // first row and the last, and how far the scale's numbers are from the lines.
+  const measure = () =>
+    chart.evaluate((el) => {
+      const rows = [...el.querySelectorAll("li")].map((li) => li.getBoundingClientRect());
+      const from = (rows[0]?.top ?? 0) + (rows[0]?.height ?? 0) / 2;
+      const to = (rows.at(-1)?.top ?? 0) + (rows.at(-1)?.height ?? 0) / 2;
+      const lines = new Map();
+      for (const l of el.querySelectorAll("span.w-px")) {
+        const r = l.getBoundingClientRect();
+        if (r.height === 0 || r.width === 0) continue;
+        const x = Math.round(r.left);
+        lines.set(x, [...(lines.get(x) ?? []), r]);
+      }
+      let gap = lines.size > 1 ? 0 : 99;
+      for (const parts of lines.values()) {
+        parts.sort((a, b) => a.top - b.top);
+        let reached = from;
+        for (const r of parts) {
+          if (r.bottom < from || r.top > to) continue;
+          gap = Math.max(gap, r.top - reached);
+          reached = Math.max(reached, r.bottom);
+        }
+        gap = Math.max(gap, to - reached);
+      }
+      const at = [...lines.keys()].sort((a, b) => a - b);
+      const numbers = [...el.querySelectorAll(":scope > div[aria-hidden=true] span.tabular-nums")]
+        .filter((n) => n.getBoundingClientRect().width > 0)
+        .map((n) => {
+          const r = n.getBoundingClientRect();
+          return { text: n.textContent, mid: r.left + r.width / 2 };
+        });
+      const off = numbers.length === at.length ? Math.max(...numbers.map((n, i) => Math.abs(n.mid - (at[i] ?? 0) - 0.5))) : 99;
+      return { gap: Math.round(gap * 10) / 10, numbers: numbers.map((n) => n.text), off: Math.round(off * 10) / 10 };
+    });
+  const wide = await measure();
+  check("DG pr. projekt at 1280: its gridlines run unbroken from row to row", wide.gap <= 0.5, `${wide.gap}px between rows`);
+  check(
+    "at 1280 its scale's numbers sit on its gridlines",
+    wide.numbers.length >= 2 && wide.off <= 1,
+    `${wide.numbers.join(" ")}, ${wide.off}px off`,
+  );
+  // The audit of 2026-12-20 (C10): a screen reader announced each chart by its legend ("Faktureret til kunder / Planlagt
+  // …"), not by its title.
+  const titles = ["Ind og ud, måned for måned", "Hvor er pengene", "Alle projekter, måned for måned"];
+  const unnamed = [];
+  for (const name of titles) if ((await pg.getByRole("figure", { name, exact: true }).count()) !== 1) unnamed.push(name);
+  check("each chart is a figure named by its title", unnamed.length === 0, unnamed.length ? `not found: ${unnamed.join(" | ")}` : "");
+  // The audit of 2026-12-20 (C6): Alle projekter, måned for måned ran on through 11 months to come with nothing in them.
+  const months = pg.locator(".kf-months");
+  await months.getByRole("button", { name: "Vis som tabel" }).click();
+  const firsts = (await months.locator("tbody tr").evaluateAll((trs) => trs.map((tr) => tr.cells[0]?.textContent ?? ""))).map((x) =>
+    x.replace(/\s+/g, " ").trim(),
+  );
+  check(
+    "Alle projekter, måned for måned ends at this month: no months to come with nothing in them",
+    firsts.length > 1 && /december 2026$/i.test(firsts.at(-1) ?? ""),
+    `${firsts.length} months, ${firsts[0]} – ${firsts.at(-1)}`,
+  );
+  await months.getByRole("button", { name: "Vis som diagram" }).click();
+  await pg.setViewportSize({ width: 390, height: 900 });
+  await pg.waitForTimeout(300);
+  const phone = await measure();
+  check(
+    "on a phone it keeps its scale, the numbers on its gridlines",
+    phone.numbers.length >= 2 && phone.numbers.every((n) => /%$/.test(n ?? "")) && phone.off <= 1,
+    `${phone.numbers.join(" ") || "no numbers"}, ${phone.off}px off`,
+  );
+  check("on a phone nothing is wider than the window", (await pg.evaluate(() => document.documentElement.scrollWidth)) <= 390);
+  await pg.close();
+}
+
+// ── One colour, one meaning ───────────────────────────────────────────────────────────────────────────────────────────
+// The audit of 2026-12-20 (C9): violet was customers' invoicing on Nøgletal but subcontractors' invoices on a project
+// and Underentreprenører; a project's "Mangler at fakturere" bar was in the colour of costs; and below the line meant money
+// going out in Ind og ud but money owed in Hvor er pengene, the next panel, with nothing in the plot to say so.
+{
+  const pg = await page();
+  await toPlace(pg);
+  /** A colour token as the page draws it, rgb(), to compare with what a mark is drawn in. */
+  const token = (name) =>
+    pg.evaluate((n) => {
+      const probe = document.createElement("i");
+      probe.style.color = `var(--${n})`;
+      document.body.append(probe);
+      const rgb = getComputedStyle(probe).color;
+      probe.remove();
+      return rgb;
+    }, name);
+  // The words of each label, the arrow before them (↑ above the line, ↓ below) left aside.
+  const halves = async (sel) => (await pg.locator(`${sel} svg text`).allTextContents()).map((x) => flat(x).replace(/^[↑↓] /, ""));
+  const inOut = await halves(".kf-in-out");
+  check(
+    "Ind og ud says inside the plot what below the line is",
+    inOut.includes("Ud til underentreprenører"),
+    inOut.slice(0, 4).join(" | "),
+  );
+  const money = await halves(".kf-money");
+  check(
+    "Hvor er pengene says inside the plot what above and below the line are",
+    money.includes("Faktureret forud") && money.includes("Udført, ikke faktureret"),
+    money.slice(0, 4).join(" | "),
+  );
+  const [cost, invoiced] = [await token("series-cost"), await token("series-invoiced")];
+  await pg.locator(".kf-margins li button").first().click();
+  await pg.getByRole("heading", { name: "Strandvejen 12", level: 1 }).waitFor({ timeout: 15_000 });
+  const fillOf = (title) =>
+    pg
+      .locator(".stand")
+      .filter({ has: pg.getByRole("heading", { name: title }) })
+      .locator(".track > .fill")
+      .first()
+      .evaluate((e) => getComputedStyle(e).backgroundColor)
+      .catch(() => "none");
+  const spent = await fillOf(/^(Tilbage af budget|Over budget med)/);
+  const billed = await fillOf(/^(Mangler at fakturere|Faktureret ud over salget med)/);
+  check(
+    "on a project, the budget's bar is in the colour of costs and the invoicing's in the colour of invoicing",
+    spent === cost && billed === invoiced,
+    `budget ${spent}, invoiced ${billed}; costs ${cost}, invoicing ${invoiced}`,
+  );
+  const firms = await pg
+    .locator(".firm-bars li > span[aria-hidden=true] > span:nth-of-type(2) > span")
+    .evaluateAll((es) => es.map((e) => getComputedStyle(e).backgroundColor));
+  check(
+    "and the subcontractors' invoices are in the colour of costs, as on Nøgletal",
+    firms.length > 0 && firms.every((c) => c === cost),
+    `${firms.join(", ")}; costs ${cost}`,
+  );
+  await pg.close();
+}
+
+// ── High contrast: the marks wear the legend's system colours ────────────────────────────────────────────────────────
+// The audit of 2026-12-20 (C13): with forced colours the legend's swatches turned to system colours, but the drawn marks
+// kept violet, orange and red, so the legend no longer said which was which.
+{
+  const pg = await page();
+  await pg.emulateMedia({ forcedColors: "active" });
+  await toPlace(pg);
+  /** A legend swatch's colour, by its words, and the colours the marks of a series are drawn in. */
+  const swatch = (chart, words) =>
+    pg
+      .locator(`${chart} figcaption .key`)
+      .filter({ hasText: words })
+      .locator("span[aria-hidden=true]")
+      .first()
+      .evaluate((e) => getComputedStyle(e).backgroundColor)
+      .catch(() => "none");
+  const marks = (chart, series) =>
+    pg
+      .locator(`${chart} svg .fill-${series}`)
+      .evaluateAll((es) => [...new Set(es.filter((e) => !e.getAttribute("class")?.includes("/")).map((e) => getComputedStyle(e).fill))]);
+  const pairs = [
+    [".in-out-chart", "Godkendt fra underentreprenører", "series-cost"],
+    [".stade-money-chart", "Underfaktureret", "series-earned"],
+    [".stade-money-chart", "Overfaktureret", "series-invoiced"],
+  ];
+  const off = [];
+  for (const [chart, words, series] of pairs) {
+    const key = await swatch(chart, words);
+    const drawn = await marks(chart, series);
+    if (drawn.length === 0 || drawn.some((c) => c !== key)) off.push(`${words}: key ${key}, marks ${drawn.join(" ") || "none"}`);
+  }
+  check("in high contrast every mark is drawn in its legend's colour", off.length === 0, off.join(" | "));
+  await pg.close();
+}
+
 // ── axe-core's WCAG 2.2 A and AA rules, light and dark ───────────────────────────────────────────────────────────────
 for (const theme of ["light", "dark"]) {
   const pg = await page();
@@ -365,6 +684,265 @@ for (const theme of ["light", "dark"]) {
   await toPlace(pg);
   const list = await audit(pg);
   check(`axe, the place (${theme})`, list.length === 0, list.join(", "));
+  // The audit of 2026-12-20 (C18): in dark mode costs (#b9c6d6, OKLCH lightness 0.82) were the loudest series, and in
+  // both modes they read as grey. The chart colours as the page has them, by OKLCH lightness and chroma: each in the
+  // dataviz band, and in dark mode costs the quietest.
+  {
+    const series = await pg.evaluate(() => {
+      const lin = (c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+      const oklch = (hex) => {
+        const [r, g, b] = [1, 3, 5].map((i) => lin(Number.parseInt(hex.slice(i, i + 2), 16) / 255));
+        const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
+        const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
+        const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
+        const L = 0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s;
+        const A = 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s;
+        const B = 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s;
+        return { hex, L: Math.round(L * 1000) / 1000, C: Math.round(Math.hypot(A, B) * 1000) / 1000 };
+      };
+      const css = getComputedStyle(document.documentElement);
+      return Object.fromEntries(
+        ["cost", "invoiced", "earned"].map((n) => [n, oklch(css.getPropertyValue(`--series-${n}`).trim().toLowerCase())]),
+      );
+    });
+    const { cost, invoiced, earned } = series;
+    const [low, high] = theme === "dark" ? [0.48, 0.7] : [0.43, 0.78];
+    check(
+      theme === "dark"
+        ? "in dark mode costs are the quietest series, and every series is in the band (lightness 0.48–0.70, chroma 0.10 or more)"
+        : "in light mode every series is in the band (lightness 0.43–0.78, chroma 0.10 or more)",
+      (theme === "light" || (cost.L < invoiced.L && cost.L < earned.L)) &&
+        Object.values(series).every((x) => x.L >= low && x.L <= high && x.C >= 0.1),
+      Object.entries(series)
+        .map(([n, x]) => `${n} ${x.hex} L ${x.L} C ${x.C}`)
+        .join(", "),
+    );
+  }
+  await pg.close();
+}
+
+{
+  // The audit of 2026-12-20 (C8): Nøgletal's three month charts had three spans, bars of two widths, dashed gridlines in
+  // one, and "592.923,74 kr." beside "385.940". Now one span, so a month is found in one place in each, drawn alike.
+  const pg = await page();
+  await toPlace(pg);
+  await pg.locator(".kf-months figure").waitFor();
+  await pg.waitForTimeout(500);
+  const charts = await pg.evaluate(() =>
+    [".in-out-chart", ".kf-money figure", ".kf-months figure"].map((sel) => {
+      const f = document.querySelector(sel);
+      if (!f) return { sel, labels: [], dashed: -1, readout: "" };
+      const labels = [...f.querySelectorAll("svg text tspan:first-child, .column-label .month-short")]
+        .filter((e) => e.textContent.trim() !== "")
+        .map((e) => {
+          const b = e.getBoundingClientRect();
+          return { t: e.textContent.trim(), x: Math.round(b.left + b.width / 2) };
+        });
+      const dashed = [...f.querySelectorAll("line, .gridlines > div")].filter((e) => {
+        const s = getComputedStyle(e);
+        return (s.strokeDasharray !== "" && s.strokeDasharray !== "none") || s.borderTopStyle === "dashed";
+      }).length;
+      const readout = (f.querySelector(".readout")?.textContent ?? "").replace(/\s+/g, " ").trim();
+      return { sel, labels, dashed, readout };
+    }),
+  );
+  const [inOut, money, months] = charts;
+  const said = (o) => `${o.sel}: ${o.labels.map((l) => `${l.t}@${l.x}`).join(" ")}`;
+  check(
+    "Nøgletal's three month charts have one span, each month in the same place in each",
+    inOut.labels.length > 1 &&
+      [money, months].every(
+        (o) =>
+          o.labels.length === inOut.labels.length &&
+          o.labels.every((l, i) => l.t === inOut.labels[i].t && Math.abs(l.x - inOut.labels[i].x) <= 1),
+      ),
+    charts.map(said).join(" // "),
+  );
+  check(
+    "drawn alike: no dashed gridline in any of them",
+    charts.every((o) => o.dashed === 0),
+    charts.map((o) => `${o.sel} ${o.dashed}`).join(", "),
+  );
+  check(
+    "each readout draws its amounts as the others do, without kr.",
+    charts.every((o) => o.readout !== "" && !o.readout.includes("kr.")),
+    charts.map((o) => o.readout).join(" // "),
+  );
+  check(
+    "Hvor er pengene opens on its newest month with a stade, its span running on to December",
+    money.readout.startsWith("november 2026") && money.labels.at(-1)?.t === "dec",
+    `${money.readout} // ${said(money)}`,
+  );
+  await pg.close();
+}
+
+{
+  // The audit of 2026-12-20 (C7): on a phone each month's readout wrapped to its own height, so the chart under it moved
+  // as the month changed, and a mouse resting where the chart had been took the month back from the keys.
+  const pg = await page();
+  await pg.locator(".places").getByRole("button", { name: "Betalingsplaner" }).click();
+  await pg.getByRole("button", { name: "Lav betalingsplan: Lyngby Hovedgade 22, solgt" }).click();
+  await pg.getByRole("heading", { name: "048 Lyngby Hovedgade 22: betalingsplan", level: 1 }).waitFor();
+  await pg.getByLabel("Dato, Solgt", { exact: true }).fill("2026-12-01");
+  await pg.getByLabel("Dato, Opstart", { exact: true }).fill("2027-01-05");
+  await pg.getByLabel("Dato, Udførelse", { exact: true }).fill("2027-03-01");
+  await pg.getByRole("button", { name: "Gem", exact: true }).click();
+  await pg
+    .getByText(/gemt/i)
+    .first()
+    .waitFor({ timeout: 15_000 })
+    .catch(() => {});
+  await toPlace(pg);
+  await pg.setViewportSize({ width: 390, height: 900 });
+  await pg.waitForTimeout(400);
+  // Where the readout is and how tall, and where the chart under it starts, in the page.
+  const where = (sel) =>
+    pg.locator(sel).evaluate((f) => {
+      const box = f.querySelector(".readout-box") ?? f.querySelector(".readout");
+      const plot = f.querySelector("[role=slider]") ?? f.querySelector("ul");
+      return { h: Math.round(box.getBoundingClientRect().height), top: Math.round(plot.getBoundingClientRect().top + window.scrollY) };
+    });
+  for (const [name, sel] of [
+    ["Ind og ud", ".in-out-chart"],
+    ["Hvor er pengene", ".kf-money figure"],
+  ]) {
+    const slider = pg.locator(sel).getByRole("slider");
+    await slider.focus();
+    await slider.scrollIntoViewIfNeeded();
+    // The mouse at rest just inside the chart's foot: a chart moved up by a shorter readout slides out from under it.
+    const b = await slider.boundingBox();
+    await pg.mouse.move(b.x + b.width / 2, b.y + b.height - 4);
+    await pg.keyboard.press("Home");
+    await pg.waitForTimeout(150);
+    const last = Number(await slider.getAttribute("aria-valuemax"));
+    const steps = [];
+    const seen = [];
+    for (let i = 0; i <= last; i++) {
+      if (i > 0) await pg.keyboard.press("ArrowRight");
+      await pg.waitForTimeout(150);
+      steps.push(Number(await slider.getAttribute("aria-valuenow")));
+      seen.push(await where(sel));
+    }
+    const heights = [...new Set(seen.map((w) => w.h))];
+    const tops = [...new Set(seen.map((w) => w.top))];
+    check(
+      `${name} on a phone: the readout keeps one height from month to month, so the chart under it stays put`,
+      heights.length === 1 && tops.length === 1,
+      `heights ${heights.join("/")}, chart tops ${tops.join("/")}`,
+    );
+    check(
+      `${name} on a phone: with the mouse at rest over the chart, → walks every month in order`,
+      steps.length > 1 && steps.every((v, i) => v === i),
+      steps.join(" "),
+    );
+  }
+  await pg.close();
+}
+{
+  // A project's months chart: one column at a time takes the focus, and the readout above keeps one height too.
+  const pg = await page();
+  await pg.getByText("Strandvejen 12", { exact: true }).first().click();
+  const months = pg
+    .locator("figure", { has: pg.locator("ul[aria-label]") })
+    .filter({ has: pg.locator(".readout") })
+    .first();
+  await months.waitFor({ timeout: 15_000 });
+  await pg.setViewportSize({ width: 390, height: 900 });
+  await pg.waitForTimeout(400);
+  const columns = months.locator("ul > li");
+  const count = await columns.count();
+  const tabStop = months.locator("ul > li[tabindex='0']");
+  await tabStop.focus();
+  await pg.keyboard.press("Home");
+  const seen = [];
+  for (let i = 0; i < count; i++) {
+    if (i > 0) await pg.keyboard.press("ArrowRight");
+    await pg.waitForTimeout(100);
+    seen.push(
+      await months.evaluate((f) => {
+        const box = f.querySelector(".readout-box") ?? f.querySelector(".readout");
+        return Math.round(box.getBoundingClientRect().height);
+      }),
+    );
+  }
+  check(
+    "a project's months chart on a phone: the readout keeps one height from month to month",
+    count > 1 && new Set(seen).size === 1,
+    `${count} months, heights ${[...new Set(seen)].join("/")}`,
+  );
+  await pg.close();
+}
+
+// The halves' words ("↑ Ind fra kunder", "↓ Udført, ikke faktureret") lie on no bar, at a computer's width and a phone's
+// (the QC of 2026-12-20: on a phone "↓ Udført, ikke faktureret" lay on May's bar). They are written in a band past the
+// axis's outer lines that no bar reaches.
+{
+  const pg = await page();
+  await toPlace(pg);
+  const covered = (selector) =>
+    pg.locator(selector).evaluate((root) => {
+      const svg = root.querySelector("[role=slider] svg") ?? root.querySelector("svg");
+      const words = [...svg.querySelectorAll(".plot-halves text")].map((t) => ({ text: t.textContent, r: t.getBoundingClientRect() }));
+      const bars = [...svg.querySelectorAll("path, rect")]
+        .filter((e) => (e.getAttribute("class") ?? "").includes("fill-series"))
+        .map((e) => e.getBoundingClientRect())
+        .filter((r) => r.width > 0 && r.height > 0);
+      const meets = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+      return {
+        words: words.length,
+        on: words.filter((w) => bars.some((b) => meets(w.r, b))).map((w) => w.text),
+      };
+    });
+  for (const width of [1280, 390]) {
+    if (width !== 1280) {
+      await pg.setViewportSize({ width, height: 900 });
+      await pg.waitForTimeout(300);
+    }
+    for (const [name, selector] of [
+      ["Ind og ud", ".kf-in-out"],
+      ["Hvor er pengene", ".stade-money-chart"],
+    ]) {
+      const got = await covered(selector);
+      check(`${name}, ${width}px: the halves' words lie on no bar`, got.words > 0 && got.on.length === 0, JSON.stringify(got));
+    }
+  }
+  await pg.close();
+}
+
+{
+  // The QC of 2026-12-20: the first chart was 24 Tabs into the page, past every way in At se på and every project in DG
+  // pr. projekt. A bar of the page's sections, as a project's page has, leads to each, from the keyboard too.
+  const pg = await page();
+  await toPlace(pg);
+  await pg.locator(".kf-money").waitFor({ timeout: 15_000 });
+  const bar = pg.getByRole("navigation", { name: "Afsnit" });
+  const names = await bar
+    .getByRole("button")
+    .allInnerTexts()
+    .catch(() => []);
+  check(
+    "Nøgletal's sections bar names its sections, in the page's order",
+    names.join(",") === "At se på,DG pr. projekt,Ind og ud,Hvor er pengene,Alle projekter",
+    names.join(","),
+  );
+  // From the page's heading: Eksportér, then the bar.
+  await pg.getByRole("heading", { name: PLACE, level: 1 }).focus();
+  let tabs = 0;
+  for (; tabs < 10; tabs++) {
+    await pg.keyboard.press("Tab");
+    if (await pg.evaluate(() => document.activeElement?.textContent?.trim() === "Hvor er pengene")) break;
+  }
+  await pg.keyboard.press("Enter");
+  await pg.waitForTimeout(300);
+  const at = await pg.evaluate(() => {
+    const el = document.activeElement;
+    return { tag: el?.tagName, text: el?.textContent?.trim(), top: Math.round(el?.getBoundingClientRect().top ?? -1) };
+  });
+  check(
+    "a chart is a few Tabs away: the bar, then Enter brings its heading to the top, with the focus",
+    tabs < 5 && /^H[23]$/.test(at.tag ?? "") && at.text?.startsWith("Hvor er pengene") && at.top > 0 && at.top < 200,
+    `${tabs + 1} Tabs, ${JSON.stringify(at)}`,
+  );
   await pg.close();
 }
 

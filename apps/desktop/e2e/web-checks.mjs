@@ -214,6 +214,16 @@ async function child(url, fixtures) {
   // Every request the context sees, the worker's included (the wasm is the proof: it is fetched by the worker).
   const requests = [];
   context.on("request", (r) => requests.push({ url: r.url(), method: r.method(), type: r.resourceType(), post: r.postData() }));
+  // This origin's static files being downloaded: a chunk, a font, or the 3 MB wasm the worker fetches. settle() waits for
+  // them, so a reload or a goto that follows never cuts one short (a wasm or a font still downloading when settle() saw
+  // 500 ms with no new request was the "no page errors" failure CI had now and then, ERR_ABORTED from the document being
+  // left). /api/ and /connect/ are left out: some checks answer them late or never, on purpose.
+  const downloading = new Set();
+  const isAsset = (r) => r.url().startsWith(url) && !/^(api|connect)\//.test(r.url().slice(url.length));
+  context.on("request", (r) => {
+    if (isAsset(r)) downloading.add(r);
+  });
+  for (const ended of ["requestfinished", "requestfailed"]) context.on(ended, (r) => downloading.delete(r));
   // While the CSP is being tried on a page, the browser logs what it refuses; that is the test, not a page error. Only those
   // refusals, and only on the page being tried, are let pass then: any other console error, or a refusal on another page, is a
   // problem, as at any other time (the audit of #62). A refusal names the policy in every engine: Chromium's and WebKit's
@@ -262,10 +272,12 @@ async function child(url, fixtures) {
       // Once the first screen is drawn the app loads the places' chunks one by one (views/lazy.ts); WebKit has no
       // requestIdleCallback, so a second apart. The old document's timer goes on until the next document commits, and can ask
       // for a chunk after the reload (or Log ud) was asked for: the engine cuts it short with the document (WebKit says
-      // "cancelled", Chromium net::ERR_ABORTED, Firefox NS_BINDING_ABORTED). That, only: a script of this origin's /assets, cut
-      // short, asked for by a document these checks were already leaving.
+      // "cancelled", Chromium net::ERR_ABORTED, Firefox NS_BINDING_ABORTED). The shell's mark, /omnie.webp (also the icon),
+      // asked for as the old document draws, is cut short the same way: seen once in three full runs on 2026-12-20, "document
+      // 37 (being left), image". That, only: a script of this origin's /assets or the mark, cut short, asked for by a
+      // document these checks were already leaving.
       if (
-        /^assets\/[^/]+\.js$/.test(r.url().startsWith(url) ? r.url().slice(url.length) : "") &&
+        /^(assets\/[^/]+\.js|omnie\.webp)$/.test(r.url().startsWith(url) ? r.url().slice(url.length) : "") &&
         ["cancelled", "net::ERR_ABORTED", "NS_BINDING_ABORTED"].includes(r.failure()?.errorText ?? "") &&
         left.has(askedBy.get(r))
       )
@@ -421,7 +433,7 @@ async function child(url, fixtures) {
     };
     context.on("request", onRequest);
     const until = Date.now() + 15_000;
-    while (Date.now() - busy < 500 && Date.now() < until) {
+    while ((Date.now() - busy < 500 || downloading.size > 0) && Date.now() < until) {
       for (const pg of context.pages()) {
         if (pg.isClosed()) continue;
         const open = await pg.evaluate(() => window.__omnieAsked?.() ?? 0).catch(() => 1);
@@ -849,6 +861,41 @@ async function child(url, fixtures) {
   await offered("setting a phase", page.getByRole("button", { name: "Sæt fase" }));
   await offered("editing a budget line", page.getByRole("button", { name: /^Justér budgettet for / }));
   await offered("Eksportér on a project", page.getByRole("button", { name: "Eksportér" }));
+
+  // 8a½. Less text (the owner's direction of 2026-12-20): a project's page shows its figures, and what each panel is waits
+  // behind the ⓘ beside its title, named by the word and the title, closed at first, opened and closed by a press. A line
+  // left in sight under a title is a fact, not an explanation: no more than 15 words.
+  {
+    const abouts = page.locator("main button.about");
+    const count = await abouts.count();
+    const named = await page.getByRole("button", { name: /^Forklaring \S/ }).count();
+    let toggles = count > 0;
+    for (let i = 0; i < count && toggles; i++) {
+      const button = abouts.nth(i);
+      const text = page.locator(`[id="${await button.getAttribute("aria-controls")}"]`);
+      toggles = (await button.getAttribute("aria-expanded")) === "false" && (await text.isHidden());
+      await button.click();
+      toggles &&=
+        (await button.getAttribute("aria-expanded")) === "true" && (await text.isVisible()) && (await text.innerText()).trim() !== "";
+      await button.click();
+      toggles &&= (await button.getAttribute("aria-expanded")) === "false" && (await text.isHidden());
+    }
+    check("each panel's explanation is behind its ⓘ: closed at first, opened and closed by a press", toggles, `${count} ⓘ`);
+    check("each ⓘ is named by its word and its title", named === count, `${named} of ${count}`);
+    const long = await page
+      .locator("main header p")
+      .evaluateAll((ps) =>
+        ps.filter((p) => p.checkVisibility() && p.innerText.trim().split(/\s+/).length > 15).map((p) => p.innerText.trim()),
+      );
+    check("no line in sight under a title runs past 15 words", long.length === 0, long.join(" | "));
+    // What moved behind an ⓘ leaves no empty strip: a foot is drawn only with something in it.
+    const emptyFeet = await page
+      .locator("main footer, main [class*='-foot']")
+      .evaluateAll((fs) =>
+        fs.filter((f) => f.checkVisibility() && f.getBoundingClientRect().height > 0 && f.innerText.trim() === "").map((f) => f.className),
+      );
+    check("no foot is drawn with nothing in it", emptyFeet.length === 0, emptyFeet.join(" | "));
+  }
 
   // 8b1. Exporting (W2d). Excel: the workbook the WebAssembly writes (the desktop's writer), saved with the browser's save
   // dialog, which is stood in for, since a test can't click a system dialog; it keeps what is written. CSV, where the
@@ -2800,6 +2847,9 @@ async function child(url, fixtures) {
     await settle();
     await page.reload();
     await toList(page);
+    // Quiet before 8g reloads it: the new document asks for the wasm and a font just after it loads, and a reload then cuts
+    // them short (seen on CI and here, 2026-12-20).
+    await settle();
     const refusals = (p) => /Failed to load resource: the server responded with a status of (401|403|409)\b/.test(p);
     const during = problems.splice(problemsFrom);
     problems.push(...during.filter((p) => !refusals(p)));
@@ -3032,7 +3082,8 @@ async function child(url, fixtures) {
       (await page.getByRole("textbox", { name: "Timer på 017 Testvej 1" }).inputValue()) === "7,5",
     );
     await page.getByRole("button", { name: "Gem", exact: true }).click();
-    await page.getByText(/^Gemt \d/).waitFor({ timeout: 10_000 });
+    // "Gemt kl. 12.00": the time it was saved (the QC of 2026-12-20).
+    await page.getByText(/^Gemt kl\. \d/).waitFor({ timeout: 10_000 });
     const made = asked.created[0];
     check(
       "the day is saved as the fitter's own timesheet for the month, with no project",

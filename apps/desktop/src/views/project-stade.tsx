@@ -136,7 +136,8 @@ export function ProjectStadePanel({
       <PanelHead
         id="project-stade"
         title={s.project.title}
-        description={newest === null ? s.noMonths : source}
+        description={newest === null ? s.noMonths : undefined}
+        info={newest === null ? undefined : source}
         actions={
           <Button type="button" size="sm" variant="outline" onClick={() => toStade(number)}>
             {s.project.open}
@@ -170,7 +171,7 @@ export function ProjectStadePanel({
             />
           </KpiStrip>
           <div className="px-5 pb-4">
-            <ProgressChart t={t} lang={lang} rows={rows} />
+            <ProgressChart t={t} lang={lang} rows={rows} labelledBy="project-stade" />
           </div>
         </>
       )}

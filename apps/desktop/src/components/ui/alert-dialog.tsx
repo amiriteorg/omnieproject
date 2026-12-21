@@ -1,5 +1,5 @@
 import { AlertDialog as AlertDialogPrimitive } from "radix-ui";
-import type * as React from "react";
+import * as React from "react";
 import { Button } from "@/components/ui/button.tsx";
 import { cn } from "@/lib/utils.ts";
 
@@ -25,19 +25,70 @@ function AlertDialogOverlay({ className, ...props }: React.ComponentProps<typeof
   );
 }
 
+/** What a dialog that asks for words is typed into first. */
+const FIELD = "textarea:not([disabled]), input:not([type=hidden]):not([disabled]), select:not([disabled])";
+
+/** A dialog's focus, the same in every one (WCAG 2.4.3):
+ * - opened, it goes to the first field (why it is approved), else to Cancel where there is one (Radix's own choice,
+ *   the safe one for a removal), else to the first button, so it is never left behind the dialog;
+ * - ⌘Enter (Ctrl+Enter) in a field sends the dialog's form, as Enter does in a one-line field;
+ * - closed, it stays where the page put it, if it did; else it goes back to what had it when the dialog opened (the
+ *   button that asked), else, where that is gone (an approved record has no Approve button), to the page's heading,
+ *   never to the page itself. */
 function AlertDialogContent({
   className,
   size = "default",
+  onOpenAutoFocus,
+  onCloseAutoFocus,
+  onKeyDown,
   ...props
 }: React.ComponentProps<typeof AlertDialogPrimitive.Content> & {
   size?: "default" | "sm";
 }) {
+  const opener = React.useRef<HTMLElement | null>(null);
   return (
     <AlertDialogPortal>
       <AlertDialogOverlay />
       <AlertDialogPrimitive.Content
         data-slot="alert-dialog-content"
         data-size={size}
+        onOpenAutoFocus={(e) => {
+          const was = document.activeElement;
+          opener.current = was instanceof HTMLElement && was !== document.body ? was : null;
+          onOpenAutoFocus?.(e);
+          if (e.defaultPrevented || !(e.target instanceof HTMLElement)) return;
+          const content = e.target;
+          const first =
+            content.querySelector<HTMLElement>(FIELD) ??
+            (content.querySelector('[data-slot="alert-dialog-cancel"]') ? null : content.querySelector<HTMLElement>("button"));
+          if (!first) return;
+          e.preventDefault();
+          first.focus({ preventScroll: true });
+        }}
+        onCloseAutoFocus={(e) => {
+          onCloseAutoFocus?.(e);
+          if (e.defaultPrevented) return;
+          const back = opener.current?.isConnected ? opener.current : document.querySelector<HTMLElement>("main h1");
+          opener.current = null;
+          // The page has already put the focus where the dialog's choice leads (a removed line's own button, the list
+          // a removed provider was in): it stays there.
+          const now = document.activeElement;
+          if (now instanceof HTMLElement && now !== document.body && now.isConnected) {
+            e.preventDefault();
+            return;
+          }
+          if (!back) return;
+          e.preventDefault();
+          back.focus({ preventScroll: true });
+        }}
+        onKeyDown={(e) => {
+          onKeyDown?.(e);
+          if (e.defaultPrevented || e.key !== "Enter" || !(e.metaKey || e.ctrlKey)) return;
+          const form = e.target instanceof HTMLElement ? e.target.closest("form") : null;
+          if (!form) return;
+          e.preventDefault();
+          form.requestSubmit();
+        }}
         className={cn(
           "group/alert-dialog-content fixed top-[50%] left-[50%] z-50 grid w-full max-w-[calc(100%-2rem)] translate-x-[-50%] translate-y-[-50%] gap-4 rounded-lg border liquid p-6 data-[size=sm]:max-w-xs data-[size=default]:sm:max-w-lg",
           className,

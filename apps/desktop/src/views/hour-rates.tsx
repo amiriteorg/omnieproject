@@ -78,7 +78,7 @@ export function HourRatesPanel({ t, lang, records, today }: { t: DesktopUi; lang
 
   return (
     <Panel aria-labelledby={id} className="hour-rates">
-      <PanelHead id={id} title={r.title} description={r.intro} />
+      <PanelHead id={id} title={r.title} info={r.intro} />
       {read.state === "loading" ? (
         <Reading className="px-5 pt-3 pb-4">{r.reading}</Reading>
       ) : read.state === "failed" ? (

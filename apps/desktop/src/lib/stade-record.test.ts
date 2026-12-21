@@ -106,6 +106,23 @@ describe("what was invoiced by a month's end", () => {
     expect(sheetInvoiced(plan, "2026-12")).toBeNull();
     expect(sheetInvoiced(null, "2026-10")).toBeNull();
   });
+
+  it("past the sheet's last month, its last month's, said to be from then; not where it left months out", () => {
+    const month = (m: string, amount: string) => ({
+      month: m,
+      label: m,
+      figures: {},
+      running: { cost: { state: "blank" }, revenue: { state: "amount", amount } },
+    });
+    const plan = (moreMonths: number) =>
+      ({ finances: { months: [month("2026-09", "100000"), month("2026-10", "250000")], moreMonths } }) as unknown as Plan;
+    const past = sheetInvoiced(plan(0), "2026-12");
+    expect([past?.amount.toFixed(), past?.source, past?.asOf]).toEqual(["250000", "sheet", "2026-10"]);
+    expect(sheetInvoiced(plan(0), "2026-10")?.asOf).toBeUndefined();
+    expect(sheetInvoiced(plan(2), "2026-12")).toBeNull();
+    // Before the sheet's first month is not past its last: not known.
+    expect(sheetInvoiced(plan(0), "2026-08")).toBeNull();
+  });
 });
 
 describe("a stade's months beside what was invoiced", () => {
@@ -159,6 +176,16 @@ describe("a stade's months beside what was invoiced", () => {
     });
   });
 
+  it("says invoiced ahead of the work, from 1 % of its value, as the stade may be set too low", () => {
+    // The audit of 2026-12-20: a project 81.332 ahead said "Intet at se på".
+    const by = (total: string) => stadeRows(stade(), () => ({ amount: parseDecimal(total), source: "economic" as const }));
+    const over = stadeFlaws(stade(), by("760000"), undefined, "2026-12-03").find((f) => f.kind === "over-invoiced");
+    expect(over?.kind === "over-invoiced" && [over.month, over.amount.toFixed()]).toEqual(["2026-11", "60000"]);
+    // 5.000 ahead is half a per cent of the 1.000.000: not said.
+    expect(stadeFlaws(stade(), by("705000"), undefined, "2026-12-03").map((f) => f.kind)).not.toContain("over-invoiced");
+    expect(stadeFlaws(stade(), by("710000"), undefined, "2026-12-03").map((f) => f.kind)).toContain("over-invoiced");
+  });
+
   it("says a part without a name, and parts worth nothing", () => {
     const s = addPart({ ...stade(), parts: [{ id: "a", name: "A", value: "0" }] }, { id: "x", name: " ", value: "0" });
     expect(stadeFlaws(s, [], undefined, "2026-12-25").map((f) => f.kind)).toEqual(["part-name", "no-value", "month-missing"]);
@@ -183,5 +210,46 @@ describe("where the money is", () => {
     ]);
     expect(whereTheMoneyIs([{ rows: one }], 2).map((m) => m.month)).toEqual(["2026-10", "2026-11"]);
     expect(whereTheMoneyIs([])).toEqual([]);
+    // On Nøgletal's shared span (the audit of 2026-12-20, Charts 8): its months exactly, those without a stade empty.
+    const laid = whereTheMoneyIs([{ rows: one }], 24, { from: "2026-07", to: "2026-12" });
+    expect(laid.map((m) => [m.month, m.counted])).toEqual([
+      ["2026-07", 0],
+      ["2026-08", 0],
+      ["2026-09", 1],
+      ["2026-10", 1],
+      ["2026-11", 1],
+      ["2026-12", 0],
+    ]);
+    expect(whereTheMoneyIs([], 24, { from: "2026-07", to: "2026-12" })).toEqual([]);
+  });
+
+  // The audit of 2026-12-20, Money 8: a month only some projects have reached is said as part of the picture.
+  it("counts the projects still to reach a month: begun before it, not done, their newest month earlier", () => {
+    const invoiced = () => ({ amount: parseDecimal("100000"), source: "sheet" as const });
+    // To November, half done; to December; and one done (100 %) in October, two months in.
+    const behind = stadeRows(stade(), invoiced);
+    const ahead = stadeRows(
+      { ...stade(), months: [...stade().months, { month: "2026-12", percents: { a: "100", b: "70" }, note: "" }] },
+      invoiced,
+    );
+    const done = stadeRows(
+      {
+        ...stade(),
+        months: [
+          { month: "2026-09", percents: { a: "25", b: "0" }, note: "" },
+          { month: "2026-10", percents: { a: "100", b: "100" }, note: "" },
+        ],
+      },
+      invoiced,
+    );
+    const months = whereTheMoneyIs([{ rows: behind }, { rows: ahead }, { rows: done }]);
+    expect(months.map((m) => [m.month, m.counted, m.behind])).toEqual([
+      ["2026-09", 3, 0],
+      ["2026-10", 3, 0],
+      // The one done in October isn't expected in November.
+      ["2026-11", 2, 0],
+      // December: one has it, one is still to reach it, the done one isn't counted either way.
+      ["2026-12", 1, 1],
+    ]);
   });
 });

@@ -4,7 +4,19 @@ import { describe, expect, it } from "vitest";
 import { contribution, contributionRatio, originalBudget } from "./contribution.ts";
 import { company, portfolio } from "./demo/portfolio.ts";
 import type { ProjectRow } from "./ipc.ts";
-import { along, dgAxis, keyFiguresReport, margins, percentOf, portfolioNow, stadeNow } from "./key-figures.ts";
+import {
+  along,
+  dgAxis,
+  inAndOut,
+  keyFiguresReport,
+  lookAt,
+  margins,
+  percentOf,
+  portfolioNow,
+  sharedSpan,
+  spanOf,
+  stadeNow,
+} from "./key-figures.ts";
 import type { StadeRow } from "./stade-record.ts";
 
 // Nøgletal's figures (module 9), on the demo's invented company: each project's DG as its own page says it, the sums over
@@ -17,6 +29,58 @@ const withPlan = (row: ProjectRow, change: Partial<NonNullable<ProjectRow["plan"
   ...row,
   key: `${row.key}-changed`,
   plan: row.plan ? { ...row.plan, ...change } : null,
+});
+
+// The audit of 2026-12-20, Charts 8: Nøgletal's three month charts on one span, so a month sits in one place in each.
+describe("one span for the month charts", () => {
+  it("runs from the earliest month any chart has to the latest", () => {
+    expect(
+      sharedSpan([
+        { from: "2026-07", to: "2026-12" },
+        { from: "2026-01", to: "2026-11" },
+        { from: "2025-12", to: "2026-12" },
+      ]),
+    ).toEqual({ from: "2025-12", to: "2026-12" });
+  });
+
+  it("keeps the newest 24 months at most, and leaves out a chart that isn't shown", () => {
+    expect(sharedSpan([{ from: "2023-01", to: "2026-12" }, null])).toEqual({ from: "2025-01", to: "2026-12" });
+    expect(sharedSpan([null, null])).toBeNull();
+  });
+
+  it("takes a list's span from its first and last month", () => {
+    expect(spanOf([{ month: "2026-01" }, { month: "2026-02" }, { month: "2026-03" }])).toEqual({ from: "2026-01", to: "2026-03" });
+    expect(spanOf([])).toBeNull();
+  });
+
+  it("lays money in and out on the span given: blank months before and after its own, nothing left outside", () => {
+    const milestone = (due: string, amount: string, invoice: string | null = null) => ({
+      id: due,
+      name: due,
+      phase: null,
+      due,
+      amount,
+      changeOrder: null,
+      invoice,
+    });
+    const plans = [{ milestones: [milestone("2026-03-10", "1000", "F1"), milestone("2026-05-01", "500")] }];
+    const own = inAndOut(plans, [], "2026-04-15");
+    expect(own.months.map((m) => m.month)).toEqual(["2026-03", "2026-04", "2026-05"]);
+    const laid = inAndOut(plans, [], "2026-04-15", 11, 12, { from: "2026-01", to: "2026-06" });
+    expect(laid.months.map((m) => m.month)).toEqual(["2026-01", "2026-02", "2026-03", "2026-04", "2026-05", "2026-06"]);
+    expect(laid.months.map((m) => [m.invoiced.toFixed(), m.planned.toFixed()])).toEqual([
+      ["0", "0"],
+      ["0", "0"],
+      ["1000", "0"],
+      ["0", "0"],
+      ["0", "500"],
+      ["0", "0"],
+    ]);
+    expect([laid.earlier, laid.later]).toEqual([0, 0]);
+    // A span shorter than its months: what is outside is counted, as it is outside its own window.
+    const cut = inAndOut(plans, [], "2026-04-15", 11, 12, { from: "2026-04", to: "2026-06" });
+    expect([cut.earlier, cut.later]).toEqual([1, 0]);
+  });
 });
 
 describe("percentOf", () => {
@@ -81,6 +145,15 @@ describe("portfolioNow", () => {
     expect([now.counted, now.leftOut]).toEqual([m.rows.length, 1]);
   });
 
+  // The QC of 2026-12-20: Solgt was 14.155.800 on Nøgletal and 14.395.800 on Projekter, the project without a Budgetark
+  // left out of one. Solgt is now the same sum in both places; DG and DB stay on the projects whose DG is known.
+  it("says as sold what Projekter says: every project whose approved revenue is known", () => {
+    const all = list.projects.reduce((a, p) => (p.revenue.state === "known" ? a.plus(d(p.revenue.amount)) : a), d("0"));
+    expect(now.approved.toFixed(2)).toBe(all.toFixed(2));
+    expect([now.approvedCounted, now.approvedLeftOut]).toEqual([list.projects.length, 0]);
+    expect(now.approved.gt(now.revenue)).toBe(true);
+  });
+
   it("counts invoicing only where both it and the approved revenue are known", () => {
     expect(now.invoicedCounted + now.invoicedLeftOut).toBe(list.projects.length);
     expect(now.invoicedShare?.toFixed(1)).toBe(percentOf(now.invoiced, now.invoicedOf)?.toFixed(1));
@@ -92,20 +165,53 @@ describe("portfolioNow", () => {
   });
 });
 
+describe("lookAt", () => {
+  // The QC of 2026-12-20: "Omkostningerne er over budget" said no amount; Projekter's row and the project's page do.
+  it("says by how much a project is over its budget, as its page does", () => {
+    const got = lookAt({ projects: list.projects, margins: margins(list.projects), plans: [], stades: [], firms: [], today: "2026-12-15" });
+    const over = list.projects.filter((p) => p.status === "over-budget");
+    expect(over.length).toBeGreaterThan(0);
+    for (const p of over) {
+      const item = got.find((g) => g.number === p.number)?.items.find((i) => i.kind === "over-budget");
+      const by = item?.kind === "over-budget" ? (item.by?.toFixed(2) ?? null) : "missing";
+      expect(by).toBe(p.budgetLeft.state === "known" ? d(p.budgetLeft.amount).abs().toFixed(2) : null);
+    }
+  });
+});
+
 describe("dgAxis", () => {
-  it("runs in tens from 0 past the highest DG, a line at each ten", () => {
-    const axis = dgAxis(margins(list.projects).rows);
-    expect(axis.from).toBe(0);
-    expect(axis.to % 10).toBe(0);
-    expect(axis.ticks).toEqual(Array.from({ length: (axis.to - axis.from) / 10 + 1 }, (_, i) => axis.from + i * 10));
+  it("starts near the lowest DG, not at 0, where every DG is well above it, a line at each step", () => {
+    const [row] = margins(list.projects).rows;
+    if (!row) throw new Error("no row");
+    const axis = dgAxis([
+      { ...row, soldRatio: d("19.3"), expectedRatio: d("13.3") },
+      { ...row, soldRatio: d("22.7"), expectedRatio: d("20.1") },
+    ]);
+    expect(axis).toEqual({ from: 12, to: 24, ticks: [12, 14, 16, 18, 20, 22, 24] });
+  });
+
+  it("goes to 0 where a DG is near it", () => {
+    const [row] = margins(list.projects).rows;
+    if (!row) throw new Error("no row");
+    const axis = dgAxis([{ ...row, soldRatio: d("18"), expectedRatio: d("3.5") }]);
+    expect(axis).toEqual({ from: 0, to: 20, ticks: [0, 5, 10, 15, 20] });
+  });
+
+  it("is at least 5 points wide where every DG is the same", () => {
+    const [row] = margins(list.projects).rows;
+    if (!row) throw new Error("no row");
+    const axis = dgAxis([{ ...row, soldRatio: d("18"), expectedRatio: d("18") }]);
+    expect(axis.to - axis.from).toBeGreaterThanOrEqual(5);
+    expect(axis.from).toBeLessThanOrEqual(18);
+    expect(axis.to).toBeGreaterThanOrEqual(18);
   });
 
   it("goes below 0 for a DG below it, and draws each DG where it is", () => {
     const [row] = margins(list.projects).rows;
     if (!row) throw new Error("no row");
     const axis = dgAxis([{ ...row, expectedRatio: d("-12.5") }]);
-    expect(axis.from).toBe(-20);
-    expect(along(axis, d("-20"))).toBe(0);
+    expect(axis.from).toBe(-15);
+    expect(along(axis, d("-15"))).toBe(0);
     expect(along(axis, d(String(axis.to)))).toBe(100);
   });
 

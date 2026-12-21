@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Finances, PlanMonth, ProjectRow, SheetValue } from "./ipc.ts";
-import { decimal, onSpan, plus, portfolioMonths } from "./portfolio-months.ts";
+import { decimal, onSpan, plus, portfolioMonths, untilNow, within } from "./portfolio-months.ts";
 
 const a = (x: string): SheetValue => ({ state: "amount", amount: x });
 const blank: SheetValue = { state: "blank" };
@@ -144,6 +144,24 @@ describe("portfolioMonths", () => {
     expect(portfolioMonths([]).finances.months).toEqual([]);
   });
 
+  it("ends at this month where the months after it have no figures yet", () => {
+    // The audit of 2026-12-20: Nøgletal's months ran 11 empty months into the future.
+    const p = portfolioMonths([
+      project("1", [month("2026-10", a("5")), month("2026-11", a("5")), month("2026-12"), month("2027-01"), month("2027-02")]),
+    ]).finances;
+    expect(untilNow(p, "2026-12").months.map((m) => m.month)).toEqual(["2026-10", "2026-11", "2026-12"]);
+    // A month to come with a figure is kept, and every month before it.
+    const ahead = portfolioMonths([
+      project("1", [month("2026-11", a("5")), month("2027-01"), month("2027-02", blank, a("9")), month("2027-03")]),
+    ]).finances;
+    expect(untilNow(ahead, "2026-12").months.map((m) => m.month)).toEqual(["2026-11", "2026-12", "2027-01", "2027-02"]);
+    // An empty month up to this one is kept: nothing booked is something to see. An unknown figure is never dropped.
+    const quiet = portfolioMonths([
+      project("1", [month("2026-09", a("5")), month("2026-10"), month("2026-11"), month("2027-01", { state: "error" })]),
+    ]).finances;
+    expect(untilNow(quiet, "2026-11").months.map((m) => m.month)).toEqual(["2026-09", "2026-10", "2026-11", "2026-12", "2027-01"]);
+  });
+
   it("crosses a year", () => {
     const p = portfolioMonths([project("1", [month("2026-11", a("1")), month("2027-02", a("1"))])]);
     expect(p.finances.months.map((m) => m.month)).toEqual(["2026-11", "2026-12", "2027-01", "2027-02"]);
@@ -188,6 +206,44 @@ describe("onSpan", () => {
   it("leaves months already on the span, or wider, as they are", () => {
     expect(onSpan(finances, index("2026-11"), index("2026-12")).months).toEqual(months);
     expect(onSpan(finances, index("2026-12"), index("2026-11")).months).toEqual(months);
+  });
+});
+
+// Nøgletal's shared span (the audit of 2026-12-20, Charts 8): exactly its months, wider or narrower.
+describe("within", () => {
+  const months: PlanMonth[] = ["2026-10", "2026-11", "2026-12"].map((m, i) => ({
+    month: m,
+    label: m,
+    figures: { cost: { state: "amount", amount: "10" }, revenue: { state: "blank" } },
+    running: { cost: { state: "amount", amount: String(10 * (i + 1)) }, revenue: { state: "blank" } },
+  }));
+  const finances = { months } as unknown as Finances;
+
+  it("lays the months on a wider span, as onSpan does", () => {
+    expect(within(finances, "2026-09", "2027-01").months.map((m) => m.month)).toEqual([
+      "2026-09",
+      "2026-10",
+      "2026-11",
+      "2026-12",
+      "2027-01",
+    ]);
+  });
+
+  it("leaves off the months outside a narrower one, the running totals of those kept as they were", () => {
+    const cut = within(finances, "2026-11", "2027-01");
+    expect(cut.months.map((m) => [m.month, m.running.cost])).toEqual([
+      ["2026-11", { state: "amount", amount: "20" }],
+      ["2026-12", { state: "amount", amount: "30" }],
+      ["2027-01", { state: "amount", amount: "30" }],
+    ]);
+  });
+
+  it("a span after every month: blank months, each with the running totals reached before it", () => {
+    const after = within(finances, "2027-02", "2027-03");
+    expect(after.months.map((m) => [m.month, m.figures.cost, m.running.cost])).toEqual([
+      ["2027-02", { state: "blank" }, { state: "amount", amount: "30" }],
+      ["2027-03", { state: "blank" }, { state: "amount", amount: "30" }],
+    ]);
   });
 });
 

@@ -197,3 +197,37 @@ export function onSpan(finances: Finances, from: number, to: number): Finances {
   const after = Array.from({ length: Math.max(0, to - last) }, (_, k) => month(last + 1 + k, end.running));
   return { ...finances, months: [...before, ...finances.months, ...after] };
 }
+
+/** Summed months on exactly the months `from` to `to` (YYYY-MM): those outside are left off (each month carries its own
+ * running totals, so those kept are as they were) and those missing are laid on as `onSpan` lays them. As it is where a
+ * month can't be placed. Nøgletal's shared span (the audit of 2026-12-20, Charts 8). */
+export function within(finances: Finances, from: string, to: string): Finances {
+  const start = index(from);
+  const end = index(to);
+  const placed = finances.months.map((m) => (m.month === null ? null : index(m.month)));
+  if (start === null || end === null || placed.includes(null)) return finances;
+  const kept = finances.months.filter((_, k) => (placed[k] as number) >= start && (placed[k] as number) <= end);
+  if (kept.length === 0) {
+    // Nothing in the span: blank months, each with the running totals the last month before it reached.
+    const before = finances.months.filter((_, k) => (placed[k] as number) < start).at(-1)?.running ?? BLANK;
+    const months = Array.from({ length: end - start + 1 }, (_, k): PlanMonth => {
+      const month = monthAt(start + k);
+      return { month, label: month, figures: BLANK, running: before };
+    });
+    return { ...finances, months };
+  }
+  return onSpan({ ...finances, months: kept }, start, end);
+}
+
+/** The months up to `now` (YYYY-MM), and past it only as far as the last month with a figure: months still to come with
+ * nothing in them yet are left off the end. An unknown figure counts as one. */
+export function untilNow(finances: Finances, now: string): Finances {
+  const months = [...finances.months];
+  while (months.length > 0) {
+    const last = months.at(-1) as PlanMonth;
+    const empty = last.figures.cost.state === "blank" && last.figures.revenue.state === "blank";
+    if (!empty || last.month === null || last.month <= now) break;
+    months.pop();
+  }
+  return months.length === finances.months.length ? finances : { ...finances, months };
+}

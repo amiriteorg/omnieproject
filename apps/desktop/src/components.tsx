@@ -1,5 +1,15 @@
 import { type DesktopUi, fill, formatAmount, formatMoneyParts, formatPercent, type Lang } from "@omnie/localization";
-import { type ComponentProps, createContext, type KeyboardEvent, useContext, useEffect, useId, useRef, useState } from "react";
+import {
+  type ComponentProps,
+  createContext,
+  type KeyboardEvent,
+  type ReactNode,
+  useContext,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+} from "react";
 import { QuietButton } from "./components/panel.tsx";
 import { Icon, type IconName } from "./icons.tsx";
 import type { ExportKind, Report } from "./lib/export.ts";
@@ -157,16 +167,27 @@ function useDrawIn(key: string | null, shown: boolean): boolean {
 /** A bar's track: 6px (8px on a project's page), a glass tube (index.css, .track), the used share in solid glass and past
  * the whole the overrun in red. Drawing only. Both draw in from the left, 520ms, only where motion is welcome, and
  * only on the bar's first appearance in the session (`drawKey`, or the page's DrawScope and the bar's `drawRole`). */
+/** A bar's used share in a chart series' colour, where the bar measures that series (the audit of 2026-12-20, C9): on a
+ * project's page what is spent is drawn as costs are in every chart, what is invoiced as invoicing is. Elsewhere it is
+ * the glass's own fill. */
+const TONE = {
+  cost: "bg-series-cost [--bar:var(--series-cost)]",
+  invoiced: "bg-series-invoiced [--bar:var(--series-invoiced)]",
+} as const;
+export type Tone = keyof typeof TONE;
+
 export function Track({
   drawn,
   large = false,
   drawKey,
   drawRole,
+  tone,
 }: {
   drawn: { fill: number; overrun: number } | null;
   large?: boolean;
   drawKey?: string | undefined;
   drawRole?: string | undefined;
+  tone?: Tone | undefined;
 }) {
   const scope = useContext(DrawScope);
   const key = drawKey ?? (scope !== null && drawRole !== undefined ? `${scope}|${drawRole}` : null);
@@ -186,7 +207,7 @@ export function Track({
       {drawn ? (
         <>
           <div
-            className={cn(part, "fill rounded-[inherit] bg-bar-fill forced-colors:bg-[CanvasText]")}
+            className={cn(part, "fill rounded-[inherit]", tone ? TONE[tone] : "bg-bar-fill", "forced-colors:bg-[CanvasText]")}
             style={{ width: `${drawn.fill * 100}%` }}
           />
           {drawn.overrun > 0 ? (
@@ -213,6 +234,7 @@ export function BudgetBar({
   expected,
   drawKey,
   drawRole,
+  tone,
 }: {
   t: DesktopUi;
   lang: Lang;
@@ -231,13 +253,15 @@ export function BudgetBar({
   drawKey?: string;
   /** What the bar is on a project's page (its DrawScope): spent, invoiced, the contribution. */
   drawRole?: string;
+  /** The chart series the bar measures, drawn in its colour. */
+  tone?: Tone | undefined;
 }) {
   const drawn = shares(part, whole);
   const over = rest.state === "known" && rest.amount.startsWith("-");
   const overBy: Figure = over && rest.state === "known" ? { ...rest, amount: rest.amount.slice(1) } : rest;
   return (
     <div className="budget-bar grid gap-[7px]">
-      <Track drawn={drawn} large={large} drawKey={drawKey} drawRole={drawRole} />
+      <Track drawn={drawn} large={large} drawKey={drawKey} drawRole={drawRole} tone={tone} />
       {/* What is spent in ink, 500, then "af" the whole in Ink 3; what is left at the right, or how far over in red. */}
       <div className="bar-figures flex justify-between gap-[12px] text-[12.5px] text-ink-3 tabular-nums">
         <span>
@@ -265,6 +289,28 @@ export function BudgetBar({
 /** A key figure's note: what it covers or where it is from, 12.5px Ink 3. */
 export const KPI_NOTE = "kpi-note m-0 mt-[5px] text-[12.5px] text-ink-3";
 
+/** A key figure's note drawn short (icons and counts in place of a clause), and the sentence it stands for: what a screen
+ * reader hears and the pointer's tooltip shows. */
+export interface ShortNote {
+  readonly shown: ReactNode;
+  readonly said: string;
+}
+
+/** A count beside its status icon, in its status colour: "⚠ 1" for "heraf 1 kræver handling". The words are the note's. */
+export function Counted({ icon, tone, children }: { icon: IconName; tone: "warn" | "bad" | "ink"; children: ReactNode }) {
+  return (
+    <span
+      className={cn(
+        "inline-flex items-center gap-[3px] font-medium",
+        tone === "warn" ? "text-warn" : tone === "bad" ? "text-bad" : "text-ink-2",
+      )}
+    >
+      <Icon name={icon} size={12} />
+      {children}
+    </span>
+  );
+}
+
 /// One of a strip of key figures: a label, the amount large with its øre
 /// and currency quiet, and a line under it saying where it is from or what it covers. A missing figure is a
 /// dash with the reason, never zero.
@@ -284,7 +330,7 @@ export function Kpi({
   overLabel?: string;
   figure: Figure;
   /** What it covers, then where it is from: one or two short lines, and between them what it leaves out, if anything. */
-  notes: readonly string[];
+  notes: readonly (string | ShortNote)[];
   /** Why a missing figure is missing, where the page says it in its own words rather than by the figure's reason. */
   missingWhy?: string;
 }) {
@@ -309,11 +355,18 @@ export function Kpi({
         )}
       </dd>
       {figure.state === "known" ? (
-        notes.map((line) => (
-          <dd key={line} className={KPI_NOTE}>
-            {line}
-          </dd>
-        ))
+        notes.map((line) =>
+          typeof line === "string" ? (
+            <dd key={line} className={KPI_NOTE}>
+              {line}
+            </dd>
+          ) : (
+            <dd key={line.said} className={KPI_NOTE} title={line.said}>
+              <span aria-hidden="true">{line.shown}</span>
+              <span className="sr-only">{line.said}</span>
+            </dd>
+          ),
+        )
       ) : (
         <dd className={KPI_NOTE}>{unbroken(missingWhy ?? t.missing[figure.reason])}</dd>
       )}

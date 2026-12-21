@@ -67,6 +67,8 @@ const addLine = async (pg, number, name = "") => {
   await pg.locator(`tr[data-line="${number}"]`).waitFor();
 };
 const lineCost = (pg, number) => pg.getByLabel(`Omkostning, ${number}`, { exact: true });
+/** A number field's Danish text ("2.547.200,5", grouped once it is left) as a number. */
+const amount = (text) => Number(text.replaceAll(".", "").replace(",", "."));
 /** axe-core's WCAG 2.2 A and AA rules on the page, or the part of it the selector names: what they find. */
 const audit = async (pg, within = null) => {
   await pg.addScriptTag({ content: axe });
@@ -137,6 +139,18 @@ async function approvedBudget(pg) {
     "a line the budget has is named as the budget names it",
     (await pg.getByLabel("Budgetlinje, 1", { exact: true }).inputValue()) === budgetLine1,
     budgetLine1,
+  );
+  // The audit of 2026-12-20: a change order at a loss showed DB and DG in plain ink and its line in the neutral colour. The
+  // figures are now in the bad colour with the icon and say "Tab", and the line is a warning.
+  await lineCost(pg, "1").fill("14000");
+  const lossDb = pg.locator("dl.kpis .kpi").filter({ hasText: "DB" }).first();
+  const lossLine = pg.locator('[data-flaw="loss"]');
+  check(
+    "at a loss, DB says so with the icon and the word, and the line is a warning",
+    (await lossDb.locator("svg").count()) === 1 &&
+      (await lossDb.innerText()).includes("Tab") &&
+      ((await lossLine.getAttribute("class").catch(() => "")) ?? "").includes("text-warn"),
+    `${(await lossDb.innerText()).replace(/\s+/g, " ")} | ${await lossLine.getAttribute("class").catch(() => "")}`,
   );
   await lineCost(pg, "1").fill("8000");
   const figures = await kpis(pg);
@@ -267,7 +281,7 @@ async function approvedBudget(pg) {
   check(
     "unsaved changes kept across places",
     (await pg.locator(".change-order-editor").count()) === 1 &&
-      (await pg.getByRole("textbox", { name: "Pris for kunden" }).inputValue()) === "-6000" &&
+      (await pg.getByRole("textbox", { name: "Pris for kunden" }).inputValue()) === "-6.000" &&
       (await pg.locator(".save-bar").count()) === 1,
   );
   await toList(pg);
@@ -280,8 +294,8 @@ async function approvedBudget(pg) {
   // A signed change order and the project's budget (module 4c).
   const pg = await page();
   await approvedBudget(pg);
-  const sold = Number(await pg.getByLabel("Omsætning", { exact: true }).inputValue());
-  const line1 = Number(await lineCost(pg, "1").inputValue());
+  const sold = amount(await pg.getByLabel("Omsætning", { exact: true }).inputValue());
+  const line1 = amount(await lineCost(pg, "1").inputValue());
   await toChangeOrders(pg);
   await pg.getByRole("button", { name: "Ny aftaleseddel" }).click();
   await pg.getByLabel("Projekt", { exact: true }).selectOption({ label: "048 Lyngby Hovedgade 22" });
@@ -330,12 +344,12 @@ async function approvedBudget(pg) {
   }
   await pg.locator(".project-budget-change-orders").getByRole("button", { name: "Lav revision med den" }).click();
   await pg.getByRole("heading", { name: "048 Lyngby Hovedgade 22: Revision 1", level: 1 }).waitFor({ timeout: 15_000 });
-  const revenue = async () => Number(await pg.getByLabel("Omsætning", { exact: true }).inputValue());
+  const revenue = async () => amount(await pg.getByLabel("Omsætning", { exact: true }).inputValue());
   const taken = pg.locator('.budget-change-orders [data-change-order="1"]');
   check(
     "made in a press: a revision taking it in, its price on the revenue, its cost on the line, the reason written",
     (await revenue()) === sold + 12000 &&
-      Number(await lineCost(pg, "1").inputValue()) === line1 + 8000 &&
+      amount(await lineCost(pg, "1").inputValue()) === line1 + 8000 &&
       (await pg.getByRole("textbox", { name: "Hvorfor den revideres" }).inputValue()) === "Aftaleseddel 1: Ekstra rækværk på altan 3" &&
       (await taken.count()) === 1 &&
       !(await flaws(pg)).includes("change-orders-waiting"),
@@ -417,6 +431,53 @@ async function approvedBudget(pg) {
   );
   const wide = await pg.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   check("700px wide: nothing runs off the page", wide <= 0, `${wide}px`);
+  await pg.close();
+}
+
+// The list on a phone and in a narrow window (the QC of 2026-12-20): the fixed money columns left the project and the change
+// order 0px, "048 Lyngby Hovedgade 22" one letter to a line. Narrower than 760px the project is a line under the change order;
+// on a phone DB is left to the opened one.
+{
+  const pg = await page();
+  await toChangeOrders(pg);
+  await pg.getByRole("button", { name: "Ny aftaleseddel" }).click();
+  await pg.getByLabel("Projekt", { exact: true }).selectOption({ label: "048 Lyngby Hovedgade 22" });
+  await pg.getByRole("textbox", { name: "Pris for kunden" }).fill("12000");
+  await addLine(pg, "1", "Montage");
+  await lineCost(pg, "1").fill("8000");
+  await save(pg);
+  await toList(pg);
+  const row = pg.locator(".change-order-records-table tbody tr").first();
+  const measure = () =>
+    row.evaluate((tr) => {
+      const order = tr.querySelector("th[scope=row]");
+      const line = [...order.querySelectorAll("span")].find((s) => s.textContent.includes("Lyngby"));
+      const shown = (el) => el !== undefined && el !== null && getComputedStyle(el).display !== "none";
+      return {
+        order: Math.round(order.getBoundingClientRect().width),
+        row: Math.round(tr.getBoundingClientRect().height),
+        line: shown(line) ? line.innerText : null,
+        projectColumn: shown(tr.querySelector("td")),
+        wide: document.documentElement.scrollWidth,
+      };
+    });
+  const wide = await measure();
+  check(
+    "a change order's list, 1280px: the project in its own column, not again under the change order",
+    wide.projectColumn && wide.line === null,
+    JSON.stringify(wide),
+  );
+  for (const width of [390, 600]) {
+    await pg.setViewportSize({ width, height: 900 });
+    await pg.waitForTimeout(200);
+    const m = await measure();
+    check(
+      `a change order's list, ${width}px: the change order has room, the project is a line under it`,
+      m.order >= 120 && m.row <= 120 && !m.projectColumn && (m.line ?? "").replace(/\s+/g, " ").includes("048 Lyngby Hovedgade 22"),
+      JSON.stringify(m),
+    );
+    check(`a change order's list, ${width}px: the page doesn't scroll sideways`, m.wide <= width, `${m.wide}px`);
+  }
   await pg.close();
 }
 

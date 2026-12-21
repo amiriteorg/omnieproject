@@ -14,14 +14,17 @@ import {
   newPlan,
   nextMilestone,
   nextText,
+  offContract,
+  overdueOn,
   PAYMENT_PLAN_KIND,
   type PlanProject,
   type PlansRead,
   readPaymentPlans,
   type SoldCalculation,
+  sheetRevenue,
   waitingForPlan,
 } from "../lib/payment-plan-record.ts";
-import { phaseName } from "../lib/phases.ts";
+import { localToday, phaseName } from "../lib/phases.ts";
 import { mayWrite, type Records, recordsHere } from "../lib/records.ts";
 import { cn } from "../lib/utils.ts";
 import { amount, failureText, Key, money } from "./calculation-editor.tsx";
@@ -38,6 +41,9 @@ const HEAD =
 const CELL = "px-3 py-3 align-top [overflow-wrap:anywhere]";
 // What is planned and invoiced, from where the work area has room for them; narrower, what is left says enough.
 const WIDE_COLUMN = "hidden @min-[900px]/work:table-cell";
+/** The contract, on a phone left to the opened plan: what is to invoice and when says more there (the audit of
+ * 2026-12-20, M10: the money columns left Næste rate one letter wide). */
+const NOT_ON_A_PHONE = "@max-[520px]/work:hidden";
 
 /** The plan open when the person went to another place: open again when they come back, as they left it. */
 let lastOpened: OpenedPlan | null = null;
@@ -70,6 +76,8 @@ interface Row {
   readonly unsaved: boolean;
   /** What e-conomic says the project has invoiced, where it isn't what the rows with an invoice say; else null. */
   readonly economic: string | null;
+  /** The contract's rows don't add up to its sum (the editor's flaw): what they are short of it, or beyond; else null. */
+  readonly offContract: Dec | null;
 }
 
 export function PaymentPlansView({
@@ -133,11 +141,18 @@ export function PaymentPlansView({
   const writes = mayWrite(role, PAYMENT_PLAN_KIND);
   const ready = list.state === "ready" ? list : null;
   const phaseNamed = (phase: Parameters<typeof phaseName>[1]) => phaseName(lang, phase);
-  /** A plan made from a sold calculation: the one already begun for its project, in this page's memory, where there is
-   * one. */
+  /** A plan made from a sold calculation, or without one from the project's Budgetark's approved revenue where it is
+   * known: the one already begun for its project, in this page's memory, where there is one. */
   const make = (from: SoldCalculation | null, project: string | null) => {
     const begun = [...keptPlanDrafts().values()].find((d) => d.opened.kind === "new" && d.working.project === project && project !== null);
-    open(begun ? begun.opened : { kind: "new", key: newId(), working: { plan: newPlan(from, phaseNamed), project } });
+    if (begun) return open(begun.opened);
+    const sheet = from ? null : sheetRevenue(projects.find((x) => x.number === project));
+    open({
+      kind: "new",
+      key: newId(),
+      working: { plan: newPlan(from, phaseNamed, sheet), project },
+      ...(sheet ? { started: "budgetark" as const } : {}),
+    });
   };
   // A project the page asked to make a plan for, once the list is read: its plan, where it has one; else a new one from
   // its newest sold calculation, or on a sum stated.
@@ -151,6 +166,8 @@ export function PaymentPlansView({
     else make(waitingForPlan(list.sold, list.kept).find((s) => s.head.project === project) ?? null, project);
   }, [list]);
 
+  // The day an instalment is overdue against: read on each render, so a page left open over midnight moves on.
+  const today = localToday();
   const rows = useMemo<Row[]>(() => {
     const unsaved = keptPlanDrafts();
     /** e-conomic's invoiced for the project, where it isn't the plan's. */
@@ -169,9 +186,10 @@ export function PaymentPlansView({
         planned: k.figures.planned,
         invoiced: k.figures.invoiced,
         toInvoice: k.figures.toInvoice,
-        next: nextMilestone(k.plan),
+        next: nextMilestone(k.plan, today),
         unsaved: draft !== undefined,
         economic: economicOf(k.head.project, k.plan, k.figures.invoiced),
+        offContract: offContract(k.plan, ready?.sold ?? []),
       };
     });
     const fresh: Row[] = [...unsaved.values()]
@@ -187,15 +205,16 @@ export function PaymentPlansView({
           planned: f.planned,
           invoiced: f.invoiced,
           toInvoice: f.toInvoice,
-          next: nextMilestone(d.working.plan),
+          next: nextMilestone(d.working.plan, today),
           unsaved: true,
           economic: economicOf(d.working.project, d.working.plan, f.invoiced),
+          offContract: offContract(d.working.plan, ready?.sold ?? []),
         };
       });
     const byProject = (a: Row, b: Row) => (a.project ?? "").localeCompare(b.project ?? "", "da", { numeric: true });
     return [...fresh, ...kept.sort(byProject)];
     // The drafts are read again each time the list is: after the editor closes, it is read quietly.
-  }, [ready, projects]);
+  }, [ready, projects, today]);
 
   if (records === undefined) {
     return (
@@ -240,10 +259,14 @@ export function PaymentPlansView({
   const others = rows.length - counted.length;
   const total = (pick: (r: Row) => Dec) => counted.reduce<Dec | null>((a, r) => (a === null ? pick(r) : a.plus(pick(r))), null);
   const differ = rows.filter((r) => r.economic !== null).length;
+  const late = rows.filter((r) => overdueOn(r.next, today)).length;
+  const off = rows.filter((r) => r.offContract !== null).length;
   const summary =
     records !== null && (rows.length > 0 || waitingRows.length > 0)
       ? [
           ...(rows.length > 0 ? [rows.length === 1 ? p.countOne : fill(p.count, { count: rows.length })] : []),
+          ...(late > 0 ? [late === 1 ? p.lateCountOne : fill(p.lateCount, { count: late })] : []),
+          ...(off > 0 ? [off === 1 ? p.offContractCountOne : fill(p.offContractCount, { count: off })] : []),
           ...(differ > 0 ? [differ === 1 ? p.economic.countOne : fill(p.economic.count, { count: differ })] : []),
           ...(waitingRows.length > 0
             ? [waitingRows.length === 1 ? p.waitingCountOne : fill(p.waitingCount, { count: waitingRows.length })]
@@ -286,7 +309,7 @@ export function PaymentPlansView({
                         planned: r.planned.toFixed(),
                         invoiced: r.invoiced.toFixed(),
                         toInvoice: r.toInvoice.toFixed(),
-                        next: nextText(t, lang, r.next),
+                        next: nextText(t, lang, r.next, today),
                       })),
                     );
                   }}
@@ -349,10 +372,10 @@ export function PaymentPlansView({
                   <caption className="sr-only">{p.caption}</caption>
                   <thead>
                     <tr>
-                      <th scope="col" className={cn(HEAD, "w-[24%] pl-4")}>
+                      <th scope="col" className={cn(HEAD, "w-[24%] pl-4 @max-[520px]/work:w-[36%]")}>
                         {p.columns.project}
                       </th>
-                      <th scope="col" className={cn(HEAD, "w-[124px] text-right")}>
+                      <th scope="col" className={cn(HEAD, "w-[124px] text-right", NOT_ON_A_PHONE)}>
                         {p.columns.contract}
                       </th>
                       <th scope="col" className={cn(HEAD, "w-[124px] text-right", WIDE_COLUMN)}>
@@ -386,10 +409,22 @@ export function PaymentPlansView({
                           </button>
                           {row.unsaved ? <span className="block text-[12.5px] text-ink-3">{p.notSaved}</span> : null}
                         </th>
-                        <td className={cn(CELL, "text-right tabular-nums", row.contract === null ? "text-ink-3" : undefined)}>
+                        <td
+                          className={cn(CELL, "text-right tabular-nums", NOT_ON_A_PHONE, row.contract === null ? "text-ink-3" : undefined)}
+                        >
                           {row.contract === null ? p.unknown : amount(lang, row.contract)}
                         </td>
-                        <td className={cn(CELL, "text-right tabular-nums", WIDE_COLUMN)}>{amount(lang, row.planned)}</td>
+                        <td className={cn(CELL, "text-right tabular-nums", WIDE_COLUMN)}>
+                          {amount(lang, row.planned)}
+                          {row.offContract === null ? null : (
+                            <span className="plan-off-contract flex items-center justify-end gap-1 text-[12.5px] text-warn">
+                              <Icon name="attention" size={13} />
+                              {fill(row.offContract.gt(0) ? p.offContractShort : p.offContractBeyond, {
+                                amount: amount(lang, row.offContract.abs()),
+                              })}
+                            </span>
+                          )}
+                        </td>
                         <td className={cn(CELL, "text-right tabular-nums", WIDE_COLUMN)}>
                           {amount(lang, row.invoiced)}
                           {row.economic === null ? null : (
@@ -399,10 +434,11 @@ export function PaymentPlansView({
                           )}
                         </td>
                         <td className={cn(CELL, "text-right tabular-nums")}>{amount(lang, row.toInvoice)}</td>
-                        <td className={cn(CELL, row.next === null ? "text-good" : "text-ink-2")}>
+                        <td className={cn(CELL, row.next === null ? "text-good" : overdueOn(row.next, today) ? "text-bad" : "text-ink-2")}>
                           <span className="inline-flex items-center gap-1.5">
                             {row.next === null ? <Icon name="check" size={15} /> : null}
-                            {nextText(t, lang, row.next)}
+                            {overdueOn(row.next, today) ? <Icon name="attention" size={15} /> : null}
+                            {nextText(t, lang, row.next, today)}
                           </span>
                         </td>
                       </tr>
@@ -414,7 +450,7 @@ export function PaymentPlansView({
           )}
           {waitingRows.length > 0 ? (
             <Panel aria-labelledby="payment-plans-waiting" className="payment-plans-waiting">
-              <PanelHead id="payment-plans-waiting" title={p.waiting.title} description={p.waiting.note} />
+              <PanelHead id="payment-plans-waiting" title={p.waiting.title} info={p.waiting.note} />
               <ul className="m-0 grid list-none gap-0 p-0">
                 {waitingRows.map((s) => (
                   <li key={s.head.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 border-border border-t px-5 py-3">

@@ -119,12 +119,20 @@ const panel = async (pg) => flat(await pg.locator(".commitments-panel").innerTex
   );
   check("and says nothing of commitments", !before.includes("disponering"), before);
   const empty = await panel(pg);
+  const kept = flat(await cp(pg).locator(".kept").innerText());
   check(
-    "the panel says what it is, that it is kept on this computer, and that there are none",
-    empty.startsWith("Disponeret") &&
-      empty.includes("Gemmes kun på denne computer") &&
-      empty.includes("Der er ingen disponeringer på projektet."),
-    empty,
+    "the panel says that it is kept on this computer, and that there are none",
+    empty.startsWith("Disponeret") && kept === "Kun på denne computer" && empty.includes("Der er ingen disponeringer på projektet."),
+    `${kept} // ${empty}`,
+  );
+  const about = cp(pg).getByRole("button", { name: "Forklaring Disponeret", exact: true });
+  await about.click();
+  const told = await panel(pg);
+  await about.click();
+  check(
+    "and what it is, behind its ⓘ",
+    !empty.includes("Det, der er bestilt og endnu ikke faktureret.") && told.includes("Det, der er bestilt og endnu ikke faktureret."),
+    told,
   );
   check(
     "it is offered in the section bar",
@@ -207,15 +215,12 @@ const panel = async (pg) => flat(await pg.locator(".commitments-panel").innerTex
   const after = await ending(pg);
   check("Hvor ender vi? now ends at a loss of 345.272,75 kr.", after.includes("Forventet tab | 345.272,75 kr."), after);
   check(
-    "and says why, with the amount the commitments add",
-    after.includes("Åbne disponeringer hæver den forventede omkostning med 997.795,00 kr."),
+    // A step of the bridge "Fra budget til forventet", which Hvorfor no longer says again (the QC of 2026-12-20).
+    "and says why, with the amount the commitments take off the DB",
+    after.includes("Åbne disponeringer | −997.795,00 kr."),
     after,
   );
-  check(
-    "the expected cost says it counts what is on order",
-    after.includes("Hver linjes reviderede budget, eller det brugte og bestilte"),
-    after,
-  );
+  check("the expected cost says it counts what is on order", after.includes("Pr. linje: revideret budget, eller brugt + bestilt"), after);
   await toList(pg);
   const listed = await lossOnList(pg);
   check("the list's loss line for 038 says the same loss", listed.endsWith("Forventet tab 345.272,75 kr."), listed);
@@ -243,7 +248,7 @@ const panel = async (pg) => flat(await pg.locator(".commitments-panel").innerTex
   const afterEdit = await ending(pg);
   check(
     "Hvor ender vi? follows the edit: a loss of 95.272,75 kr., 747.795,00 kr. from the commitments",
-    afterEdit.includes("Forventet tab | 95.272,75 kr.") && afterEdit.includes("med 747.795,00 kr."),
+    afterEdit.includes("Forventet tab | 95.272,75 kr.") && afterEdit.includes("Åbne disponeringer | −747.795,00 kr."),
     afterEdit,
   );
   await toList(pg);
@@ -343,7 +348,7 @@ const panel = async (pg) => flat(await pg.locator(".commitments-panel").innerTex
   check(
     "the panel in English, with its line, month and total",
     text.startsWith("Committed") &&
-      text.includes("Kept on this computer only and never sent anywhere") &&
+      flat(await cp(pg).locator(".kept").innerText()) === "On this computer only" &&
       text.includes(`Cost line: ${LINE_8.number} ${LINE_8.name} · To be invoiced: January 2027`) &&
       text.includes("Open commitments in all | DKK 1,000,000.00"),
     text,
@@ -351,7 +356,7 @@ const panel = async (pg) => flat(await pg.locator(".commitments-panel").innerTex
   const end = await ending(pg);
   check(
     "Hvor ender vi? in English",
-    end.includes("Expected loss | DKK 345,272.75") && end.includes("Open commitments raise the expected cost by DKK 997,795.00"),
+    end.includes("Expected loss | DKK 345,272.75") && end.includes("Open commitments | −DKK 997,795.00"),
     end,
   );
   await cp(pg).getByRole("button", { name: "Add commitment", exact: true }).click();
@@ -410,9 +415,8 @@ const one = (id, description, amount, line = null, month = null) => ({ id, descr
   const e = await ending(pg);
   check(
     "where the floor sets the expected cost, the note under it says the floor's rule, not the lines'",
-    e.includes(
-      "Forventet omkostning | 1.710.450,50 kr. | Det brugte til dato (det bogførte i e-conomic, eller arkets eget, hvis det er mere) plus alle åbne disponeringer",
-    ) && !e.includes("Hver linjes reviderede budget"),
+    e.includes("Forventet omkostning | 1.710.450,50 kr. | Brugt til dato (e-conomic, eller arket, hvis mere) + åbne disponeringer") &&
+      !e.includes("Pr. linje: revideret budget"),
     e,
   );
   await pg.close();
@@ -458,7 +462,7 @@ const one = (id, description, amount, line = null, month = null) => ({ id, descr
     e.includes("Forventet omkostning | –") && e.includes("Disponeringerne kan ikke læses, så prognosen kan ikke regnes"),
     e,
   );
-  check("with no rule said under the missing cost", !e.includes("Hver linjes reviderede budget") && !e.includes("Det brugte til dato"), e);
+  check("with no rule said under the missing cost", !e.includes("Pr. linje: revideret budget") && !e.includes("Brugt til dato"), e);
   await pg.close();
 }
 
@@ -668,7 +672,7 @@ const one = (id, description, amount, line = null, month = null) => ({ id, descr
   // Line 8: 49.900 spent + 50.000 ordered = 99.900 against 52.105: 47.795 more.
   check(
     "and counted: Hvor ender vi? says what they add",
-    (await ending(pg)).includes("Åbne disponeringer hæver den forventede omkostning med 47.795,00 kr.") &&
+    (await ending(pg)).includes("Åbne disponeringer | −47.795,00 kr.") &&
       (await panel(pg)).includes("Disponeringen er flyttet fra 038 til 38."),
     await ending(pg),
   );

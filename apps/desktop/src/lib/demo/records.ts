@@ -761,6 +761,8 @@ export function demoRecords(now: () => Date = () => new Date(), actor: () => Dem
       );
     }
     const projects = CREWS.map((c) => c.project);
+    // Last month is handed in and approved once it has ended: the morning of the 3rd, or now if that hasn't come yet.
+    const closed = new Date(Math.min(now().getTime(), Date.parse(monthDay(today, 0)) + 2 * day + 8 * 3_600_000)).toISOString();
     for (const person of FITTERS) {
       for (const months of [-1, 0]) {
         const sheet = demoTimesheet(person, crews, projects, today, months);
@@ -769,7 +771,7 @@ export function demoRecords(now: () => Date = () => new Date(), actor: () => Dem
         await put(
           "timesheet",
           { title: timesheetTitle(person.name, sheet.month), project: null, body: sheet, note: null },
-          new Date(now().getTime() - (months === -1 ? 20 : 1) * day).toISOString(),
+          months === -1 ? closed : new Date(now().getTime() - day).toISOString(),
           approved ? "Gennemgået og godkendt" : undefined,
           person,
           { id: DEMO_PERSON.id, role: "project-manager" },

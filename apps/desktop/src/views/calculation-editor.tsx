@@ -32,7 +32,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { FIELD, FIELD_LABEL, LINK, PageHead, SELECT } from "../components/page.tsx";
+import { FIELD, FIELD_LABEL, LINK, LOCKED_FIELDS, PageHead, SELECT } from "../components/page.tsx";
 import { KpiStrip, Panel, PanelHead, QuietButton, Reading } from "../components/panel.tsx";
 import {
   AlertDialog,
@@ -183,6 +183,7 @@ export function CalculationEditor({
   close,
   openNew,
   sender,
+  toBudgets,
 }: {
   t: DesktopUi;
   lang: Lang;
@@ -194,6 +195,8 @@ export function CalculationEditor({
   openNew: (working: Working, copied: boolean) => void;
   /** The organization's name: who its offers are from. */
   sender: string;
+  /** Budgetter, told to make this calculation, once approved, into a budget. */
+  toBudgets?: ((target: { readonly kind: "make"; readonly calculation: string }) => void) | undefined;
 }) {
   const c = t.calculation;
   // Changes kept from before (the list, another place) are put back over what is read.
@@ -269,6 +272,17 @@ export function CalculationEditor({
   const dirty = working !== null && (saved === null || !sameWorking(working, saved));
   const approved = head?.state === "approved";
   const editable = mayWrite(role) && !approved && viewing === null && loaded.state === "ready";
+  // A new calculation, or a copy, opens in its title, selected, ready to be named: not three Tabs from the heading (the
+  // audit of 2026-12-20, Sales 5; the QC the same day). Once, so a later change doesn't take the focus back.
+  const titleField = useRef<HTMLInputElement>(null);
+  const named = useRef(false);
+  useEffect(() => {
+    const field = titleField.current;
+    if (named.current || opened.kind !== "new" || !editable || !field) return;
+    named.current = true;
+    field.focus();
+    field.select();
+  }, [opened.kind, editable]);
 
   // Unsaved changes: kept in this page's memory when the person goes to the list or another place, and the page asks
   // before it is closed. Kept under the record once it has one (a new one saved).
@@ -464,7 +478,7 @@ export function CalculationEditor({
   }
 
   return (
-    <div className="calculation-editor grid gap-4 pb-24">
+    <div className={cn("calculation-editor grid gap-4 pb-24", LOCKED_FIELDS)}>
       {dropping ? <DropHint text={c.file.drop} /> : null}
       <p className="m-0 -mb-2">{leave}</p>
       <PageHead
@@ -501,6 +515,13 @@ export function CalculationEditor({
               <QuietButton onClick={copyAsNew}>
                 <Icon name="copy" />
                 {c.copyAsNew}
+              </QuietButton>
+            ) : null}
+            {/* Sold, it is ready to be a budget: one press, rather than the way round by Budgetter's list. */}
+            {approved && head && toBudgets && mayWrite(role, "budget") ? (
+              <QuietButton onClick={() => toBudgets({ kind: "make", calculation: head.id })}>
+                <Icon name="budget" />
+                {t.budgets.ready.make}
               </QuietButton>
             ) : null}
             {head && !approved && viewing === null && mayApprove(role) ? (
@@ -578,6 +599,7 @@ export function CalculationEditor({
         <label className="grid gap-1.5">
           <span className={FIELD_LABEL}>{c.titleLabel}</span>
           <input
+            ref={titleField}
             type="text"
             className={FIELD}
             maxLength={200}
@@ -726,6 +748,9 @@ export function RowButton({ className, ...props }: ComponentProps<typeof Button>
 
 // ── Pieces ──────────────────────────────────────────────────────────────────────────────────────────────────────────
 
+/** The DG a margin price may have: what @omnie/finance's reader keeps (below 100 %, from -900 %), at two decimals. */
+const MARGIN_RANGE = { min: "-900", max: "99.99" } as const;
+
 function Pricing({
   t,
   lang,
@@ -747,7 +772,7 @@ function Pricing({
   const value = p.rule === "markup" ? p.factor : p.rule === "margin" ? p.percent : p.amount;
   return (
     <Panel aria-labelledby="calc-pricing">
-      <PanelHead id="calc-pricing" title={c.pricing} description={c.pricingNote} />
+      <PanelHead id="calc-pricing" title={c.pricing} info={c.pricingNote} />
       <div className="grid gap-4 px-5 pt-1 pb-5 @min-[760px]/work:grid-cols-3">
         <label className="grid gap-1.5">
           <span className={FIELD_LABEL}>{c.rule}</span>
@@ -776,6 +801,9 @@ function Pricing({
             label={c.ruleValue[p.rule]}
             disabled={!editable}
             className="h-9 text-[14px]"
+            // A DG has a price only below 100 % (the price is the cost over 1 - DG), and the record keeps one from -900 %
+            // (@omnie/finance's readPricing): outside that it is said in the field, never worked out.
+            {...(p.rule === "margin" ? { range: MARGIN_RANGE } : {})}
             onValue={(v) =>
               change(
                 (x) =>
@@ -1014,7 +1042,9 @@ function Group({
               <th className={cn(HEAD, "w-[19%]")}>{c.budgetLine}</th>
               <th className={cn(HEAD, "w-[10%] text-right")}>{c.lineCost}</th>
               {editable ? (
-                <th className={cn(HEAD, "w-[100px]")}>
+                // Relative, so the hidden name is placed inside the scrolling table, not beyond it: placed against the page,
+                // it widened a phone's page by 299px (the QC of 2026-12-20).
+                <th className={cn(HEAD, "relative w-[100px]")}>
                   <span className="sr-only">{c.actions}</span>
                 </th>
               ) : null}
@@ -1178,7 +1208,7 @@ function Budget({
   const off = !figures.undistributed.isZero();
   return (
     <Panel aria-labelledby="calc-budget">
-      <PanelHead id="calc-budget" title={c.budget} description={c.budgetNote} />
+      <PanelHead id="calc-budget" title={c.budget} info={c.budgetNote} />
       <div className="overflow-x-auto px-3 pb-2">
         <table className="w-full min-w-[560px] border-collapse text-[13.5px]">
           <thead>

@@ -9,8 +9,8 @@ import {
   shareOf,
 } from "@omnie/finance";
 import { type DesktopUi, fill, formatAgo, formatDate, formatDateTime, type Lang } from "@omnie/localization";
-import { type FormEvent, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
-import { FIELD, FIELD_LABEL, LINK, PageHead, SELECT } from "../components/page.tsx";
+import { type ComponentProps, type FormEvent, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { FIELD, FIELD_LABEL, LINK, LOCKED_FIELDS, PageHead, SELECT } from "../components/page.tsx";
 import { KpiStrip, Panel, PanelHead, QuietButton, Reading } from "../components/panel.tsx";
 import { Hook } from "../components/shell/mark.tsx";
 import { Button } from "../components/ui/button.tsx";
@@ -22,6 +22,7 @@ import { api, errorCode } from "../lib/ipc.ts";
 import {
   addMilestones,
   balance,
+  blankPlan,
   cardInvoiced,
   contractSum,
   defaultMilestones,
@@ -50,6 +51,7 @@ import {
   setNote,
   setTerms,
   setVat,
+  sheetRevenue,
   soldFor,
   takeChangeOrders,
   tidyPlan,
@@ -72,7 +74,13 @@ import { NARROW, NumberField, TextArea, TextField } from "./calculation-fields.t
 /** What the editor opens: a kept plan, or a new one not saved yet, `key` telling new ones apart. */
 export type OpenedPlan =
   | { readonly kind: "stored"; readonly id: string }
-  | { readonly kind: "new"; readonly key: string; readonly working: PlanWorking };
+  | {
+      readonly kind: "new";
+      readonly key: string;
+      readonly working: PlanWorking;
+      /** Where its sum stated came from: the project's Budgetark, for a project without a sold calculation. */
+      readonly started?: "budgetark";
+    };
 
 /** Changes not saved yet, kept when the person goes back to the list or to another place: in this page's memory only,
  * one per plan, put back when it is opened again. Closing the page asks first. */
@@ -100,6 +108,41 @@ const CELL = "px-2 py-1.5 align-top";
 const HEAD = "px-2 pt-2 pb-1.5 text-left align-bottom font-medium text-[12.5px] text-ink-3";
 /** A day a plan keeps, as a date field gives it: 2000 to 2099. */
 const PLAN_DAY = /^20\d{2}-\d{2}-\d{2}$/u;
+
+/** A date field that can be typed into. As a year is typed the browser reports each step of it ("0002-12-15", then
+ * "0020-…", "0202-…", "2026-…"), so what is typed is kept here, and the plan is given a day only once it is one it keeps
+ * (2000–2099), or none when the field is cleared. Leaving it half typed shows the plan's day again. No `min`: the
+ * arrow keys start an empty field at this year, not at 2000. */
+function DayField({
+  day,
+  onDay,
+  ...rest
+}: { day: string | null; onDay: (day: string | null) => void } & Omit<ComponentProps<"input">, "type" | "value" | "onChange">) {
+  const [typed, setTyped] = useState(day ?? "");
+  const [kept, setKept] = useState(day);
+  // The plan's day changed elsewhere (Undo, another row's fix): the field shows it.
+  if (day !== kept) {
+    setKept(day);
+    setTyped(day ?? "");
+  }
+  return (
+    <input
+      type="date"
+      max="2099-12-31"
+      {...rest}
+      value={typed}
+      onChange={(ev) => {
+        const v = ev.target.value;
+        setTyped(v);
+        if (v === "" || PLAN_DAY.test(v)) onDay(v === "" ? null : v);
+      }}
+      onBlur={(ev) => {
+        setTyped(day ?? "");
+        rest.onBlur?.(ev);
+      }}
+    />
+  );
+}
 
 type Loaded = { readonly state: "loading" } | { readonly state: "failed"; readonly failure: RecordsFailure } | { readonly state: "ready" };
 type Message = { readonly text: string; readonly undo?: boolean; readonly alert?: boolean };
@@ -150,9 +193,15 @@ export function PaymentPlanEditor({
   const [undo, setUndo] = useState<{ readonly steps: readonly PlanWorking[]; readonly key: string | null }>({ steps: [], key: null });
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<RecordsFailure | null>(null);
-  const [message, setMessage] = useState<Message | null>(
-    resumed ? { text: c.resumed } : opened.kind === "new" && opened.working.plan.milestones.length > 0 ? { text: e.startedWith } : null,
-  );
+  const [message, setMessage] = useState<Message | null>(() => {
+    if (resumed) return { text: c.resumed };
+    if (opened.kind !== "new" || opened.working.plan.milestones.length === 0) return null;
+    const contract = opened.working.plan.contract;
+    if (contract.kind === "calculation") return { text: e.startedWith };
+    return opened.started === "budgetark"
+      ? { text: fill(e.startedFromSheet, { amount: amount(lang, parseDecimal(contract.amount)) }) }
+      : { text: e.startedBlank };
+  });
   const [note, setSaveNote] = useState("");
   const [viewing, setViewing] = useState<number | null>(null);
   const [versions, setVersions] = useState<readonly VersionInfo[] | null>(null);
@@ -260,18 +309,16 @@ export function PaymentPlanEditor({
     setMessage({ text: c.discarded, undo: true });
   };
   /** A project chosen for a new plan: where nothing is written yet (a sum of 0, every row 0), the plan starts again from
-   * the project's newest sold calculation, its rows that calculation's shares. */
-  const chooseProject = (next: string | null) =>
-    step((w) => {
-      if (next === w.project) return w;
-      const blank =
-        w.plan.contract.kind === "stated" &&
-        w.plan.contract.amount === "0" &&
-        w.plan.milestones.every((m) => m.amount === "0" && m.invoice === null);
-      const newest = soldFor(sold, next)[0];
-      if (blank && newest) return { project: next, plan: { ...newPlan(newest, name), note: w.plan.note } };
-      return { ...w, project: next };
-    });
+   * the project's newest sold calculation, its rows that calculation's shares; without one, from its Budgetark's approved
+   * revenue, and says so. */
+  const chooseProject = (next: string | null) => {
+    if (!working || next === working.project) return;
+    const newest = soldFor(sold, next)[0] ?? null;
+    const sheet = newest ? null : sheetRevenue(projects.find((x) => x.number === next));
+    const fresh = blankPlan(working.plan) && (newest || sheet) ? newPlan(newest, name, sheet) : null;
+    step((w) => (fresh ? { project: next, plan: { ...fresh, note: w.plan.note } } : { ...w, project: next }));
+    if (fresh && sheet) setMessage({ text: fill(e.startedFromSheet, { amount: amount(lang, sheet) }) });
+  };
 
   /** Puts the person in the field a fix is about, where it can be changed. */
   const goTo = (fix: string) => {
@@ -499,6 +546,12 @@ export function PaymentPlanEditor({
           text: fill(e.flaw.unnamed, { n: f.n }),
           fix: editable ? { label: e.fix.unnamed, run: () => goTo(`name-${f.id}`) } : null,
         };
+      case "negative-row":
+        return {
+          stop,
+          text: fill(e.flaw["negative-row"], { name: f.name || rowName(f.id), amount: amount(lang, f.amount) }),
+          fix: editable ? { label: e.fix["negative-row"], run: () => goTo(`amount-${f.id}`) } : null,
+        };
       case "off-contract":
         return {
           stop,
@@ -652,7 +705,7 @@ export function PaymentPlanEditor({
   };
 
   return (
-    <div ref={root} className="payment-plan-editor grid gap-4 pb-24">
+    <div ref={root} className={cn("payment-plan-editor grid gap-4 pb-24", LOCKED_FIELDS)}>
       <p className="m-0 -mb-2">{leave}</p>
       <PageHead
         className="mb-0"
@@ -962,7 +1015,7 @@ function Payments({
       <PanelHead
         id="payment-plan-payments"
         title={w.title}
-        description={w.note}
+        info={w.note}
         actions={
           readable ? (
             <QuietButton disabled={reading} onClick={read}>
@@ -1053,7 +1106,7 @@ function Rows({
   const columns = editable ? 7 : 6;
   return (
     <Panel aria-labelledby="payment-plan-rows">
-      <PanelHead id="payment-plan-rows" title={e.rows} description={`${e.rowsNote} ${e.invoiceNote}`} />
+      <PanelHead id="payment-plan-rows" title={e.rows} info={`${e.rowsNote} ${e.invoiceNote}`} />
       <div className="overflow-x-auto px-3 pb-2">
         <table className="payment-plan-rows w-full min-w-[860px] border-collapse text-[13.5px]">
           <thead>
@@ -1116,18 +1169,12 @@ function Rows({
                     </select>
                   </td>
                   <td className={CELL}>
-                    <input
-                      type="date"
+                    <DayField
                       className={cn(FIELD, NARROW)}
                       aria-label={`${e.columns.due}, ${label}`}
-                      min="2000-01-01"
-                      max="2099-12-31"
                       disabled={!editable}
-                      value={m.due ?? ""}
-                      onChange={(ev) => {
-                        const v = ev.target.value;
-                        if (v === "" || PLAN_DAY.test(v)) change((x) => setMilestone(x, m.id, { due: v === "" ? null : v }), `due:${m.id}`);
-                      }}
+                      day={m.due}
+                      onDay={(due) => change((x) => setMilestone(x, m.id, { due }), `due:${m.id}`)}
                     />
                   </td>
                   <td className={cn(CELL, "text-right")}>
@@ -1145,7 +1192,7 @@ function Rows({
                       <span className="inline-block pt-1.5 text-ink-3">–</span>
                     )}
                   </td>
-                  <td className={CELL}>
+                  <td className={CELL} data-fix={`amount-${m.id}`}>
                     <NumberField
                       t={t}
                       lang={lang}

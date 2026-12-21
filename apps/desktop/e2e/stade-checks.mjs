@@ -17,11 +17,40 @@ import { launch, NOW } from "./browser.mjs";
 const axe = readFileSync(createRequire(import.meta.url).resolve("axe-core/axe.min.js"), "utf8");
 const url = process.argv[2] ?? "http://127.0.0.1:4810/";
 const browser = await launch();
+
+/** The words split across two lines in the cells `selector` finds: none where every column is wide enough for its
+ * longest word. Words a screen reader alone hears (sr-only, 1px wide) aren't on the screen and aren't counted. */
+async function brokenWords(pg, selector) {
+  return pg.locator(selector).evaluateAll((cells) =>
+    cells.flatMap((cell) => {
+      const out = [];
+      const walker = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT);
+      for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+        if (n.parentElement?.closest(".sr-only")) continue;
+        for (const m of n.data.matchAll(/\S+/g)) {
+          const r = document.createRange();
+          r.setStart(n, m.index);
+          r.setEnd(n, m.index + m[0].length);
+          if (new Set([...r.getClientRects()].map((x) => Math.round(x.top))).size > 1) out.push(m[0]);
+        }
+      }
+      return out;
+    }),
+  );
+}
+
 const results = [];
 const check = (name, ok, detail = "") => results.push(`${ok ? "PASS" : "FAIL"}  ${name}${detail ? `  (${detail})` : ""}`);
 const errors = [];
 const MOD = process.platform === "darwin" ? "Meta" : "Control";
 
+// The focused field's figure, and whether all of it is selected, so typing replaces it (the QC of 2026-12-20: focus put in a
+// field after Tilføj or Enter kept the cursor at the end, and "98" typed over 95 became "9598").
+const selection = (pg) =>
+  pg.evaluate(() => {
+    const el = document.activeElement;
+    return el instanceof HTMLInputElement ? { value: el.value, all: el.selectionStart === 0 && el.selectionEnd === el.value.length } : null;
+  });
 async function page(width = 1280) {
   const pg = await browser.newPage({ viewport: { width, height: 900 } });
   pg.on("pageerror", (e) => errors.push(String(e)));
@@ -86,9 +115,15 @@ const after = monthName(new Date(now.getFullYear(), now.getMonth(), 1));
       rows[0].startsWith("036 Strandvejen 12") &&
       /95,0 %/.test(rows[0]) &&
       /Underfaktureret [\d.]+/.test(rows[0]) &&
-      /Overfaktureret [\d.]+/.test(rows[1]) &&
-      rows[2].includes("Det fakturerede kendes ikke"),
+      /Overfaktureret [\d.]+/.test(rows[1]),
     rows.join(" | "),
+  );
+  // The audit of 2026-12-20: 041's Budgetark ends in October, its stade in November, and the list said its invoicing
+  // wasn't known and left it out of the figures. What was invoiced by October's end is taken, and said to be from then.
+  check(
+    "a stade past the Budgetark's last month takes what was invoiced by then, and says when that was",
+    rows[2].startsWith("041") && rows[2].includes("1.486.000") && rows[2].includes("pr. oktober") && !rows[2].includes("kendes ikke"),
+    rows[2],
   );
   // The under-invoiced figure is the sum of the projects' under-invoicing, over those whose invoicing is known.
   const unders = rows.flatMap((r) => [...r.matchAll(/Underfaktureret ([\d.]+)/g)].map((m) => kroner(m[1])));
@@ -96,7 +131,7 @@ const after = monthName(new Date(now.getFullYear(), now.getMonth(), 1));
   const under = kroner(/Underfaktureret ([\d.]+)/.exec(kpis)?.[1] ?? "");
   check(
     "the key figures: under-invoiced is the projects' under-invoicing summed, work done and invoiced over the same projects",
-    Math.abs(under - unders.reduce((a, b) => a + b, 0)) < 1 && kpis.includes("3 projekter, hvor det fakturerede kendes"),
+    Math.abs(under - unders.reduce((a, b) => a + b, 0)) < 1 && kpis.includes("4 projekter, hvor det fakturerede kendes"),
     kpis,
   );
   // Where the money is: one stop, moved with the keyboard; its words are its value's.
@@ -113,8 +148,57 @@ const after = monthName(new Date(now.getFullYear(), now.getMonth(), 1));
     newest.includes(lastMonth) && first !== newest && second !== first && readout.startsWith(second.split(": ")[0].split(". ").at(-1)),
     `${newest.slice(0, 90)} | ${second.slice(0, 60)} | ${readout.slice(0, 40)}`,
   );
+  // Focused from the keyboard, the chart wears the accent's ring, not the hover tint (a 6 % wash nobody sees).
+  const ring = await chart.evaluate((e) => {
+    const probe = document.createElement("span");
+    probe.style.color = "var(--accent)";
+    document.body.append(probe);
+    const accent = getComputedStyle(probe).color;
+    probe.remove();
+    const style = getComputedStyle(e);
+    return { outline: style.outlineColor, width: style.outlineWidth, style: style.outlineStyle, accent };
+  });
+  check(
+    "focused from the keyboard, its ring is the accent colour",
+    ring.outline === ring.accent && ring.width === "2px" && ring.style === "solid",
+    JSON.stringify(ring),
+  );
+  // The audit of 2026-12-20 (C10): as a table, every month at once, the newest last, with what each column is.
+  const months = Number((await chart.getAttribute("aria-valuemax")) ?? -1) + 1;
+  const panel = pg.locator(".stade-money");
+  await panel
+    .getByRole("button", { name: "Vis som tabel" })
+    .click({ timeout: 5_000 })
+    .catch(() => {});
+  const table = panel.getByRole("table", { name: "Hvor er pengene" });
+  const heads = (await table.locator("thead th").allInnerTexts()).map((h) => h.trim());
+  const body = await table.locator("tbody tr").allInnerTexts();
+  check(
+    "where the money is, as a table: a row a month, the newest last, under- and over-invoiced each a column",
+    body.length === months &&
+      body.at(-1)?.startsWith(lastMonth) &&
+      heads.join("|") === "Måned|Udført|Faktureret|Underfaktureret|Overfaktureret|Projekter",
+    `${heads.join("|")} | ${body.length}/${months} | ${body.at(-1)?.slice(0, 40)}`,
+  );
+  // One format in a column: whole kroner, said under the table, as Måned for måned says it.
+  check(
+    "its amounts are whole kroner, and it says so",
+    body.length > 0 && !body.some((r) => /\d,\d\d/.test(r)) && (await panel.getByText("Afrundet til hele kr.").count()) === 1,
+    body.find((r) => /\d,\d\d/.test(r)) ?? "",
+  );
+  await panel
+    .getByRole("button", { name: "Vis som diagram" })
+    .click({ timeout: 5_000 })
+    .catch(() => {});
+  check("and back to the chart", (await panel.getByRole("slider").count()) === 1);
   const waiting = await pg.locator(".stade-waiting li").allInnerTexts();
   check("projects without a stade, each with a way to start one", waiting.length === 3 && waiting[0].includes("039"), waiting.join(" | "));
+  // The audit of 2026-12-20 (M10): at 390 the list split "95, / 0 / %", "nov. 202 / 6" and "Østerbroga / de 88". On a
+  // phone every word is whole.
+  await pg.setViewportSize({ width: 390, height: 844 });
+  await pg.waitForTimeout(300);
+  const split = await brokenWords(pg, ".stade-table th, .stade-table td");
+  check("on a phone, no word in the list is split across lines", split.length === 0, split.join(" | "));
   await pg.close();
 }
 
@@ -124,8 +208,30 @@ const after = monthName(new Date(now.getFullYear(), now.getMonth(), 1));
   await toStade(pg);
   await pg.getByRole("button", { name: "036 Strandvejen 12" }).click();
   await pg.getByRole("heading", { name: "Stade: 036 Strandvejen 12" }).waitFor();
+  // The audit of 2026-12-20: opening a stade left the focus on the page.
+  check(
+    "a stade opens with the focus on its heading",
+    await pg
+      .waitForFunction(
+        () => document.activeElement?.matches("main h1") && document.activeElement.textContent?.startsWith("Stade: 036"),
+        null,
+        {
+          timeout: 2_000,
+        },
+      )
+      .then(
+        () => true,
+        () => false,
+      ),
+    await pg.evaluate(() => `${document.activeElement?.tagName}:${document.activeElement?.textContent?.trim().slice(0, 40)}`),
+  );
   const look = await flaws(pg);
   check("an under-invoiced project says so, with the way to its payment plan", look.includes("under-invoiced"), look.join());
+  // The audit of 2026-12-20 (C10): the chart was announced by its legend, not its title.
+  check(
+    "its chart is a figure named by its title",
+    (await pg.getByRole("figure", { name: "Udført og faktureret", exact: true }).count()) === 1,
+  );
   const progress = pg.locator(".stade-progress-chart [role=slider]");
   const text = await progress.getAttribute("aria-valuetext");
   check(
@@ -150,6 +256,12 @@ const after = monthName(new Date(now.getFullYear(), now.getMonth(), 1));
         focused === `Opgang A, ${after}, procent færdig`,
       `${said} | ${cells} | ${focused}`,
     );
+    const added = await selection(pg);
+    check(
+      "the added month's figure is selected, so typing replaces it",
+      added?.all === true && added.value === "95",
+      JSON.stringify(added),
+    );
     await pg.keyboard.press(`${MOD}+a`);
     await pg.keyboard.type("90");
     await pg.locator("[data-flaw=fell]").waitFor({ timeout: 5_000 });
@@ -163,6 +275,8 @@ const after = monthName(new Date(now.getFullYear(), now.getMonth(), 1));
     await pg.keyboard.press("Enter");
     const down = await pg.evaluate(() => document.activeElement?.getAttribute("aria-label"));
     check("Enter moves down a part's column", down === `Opgang B, ${after}, procent færdig`, down);
+    const moved = await selection(pg);
+    check("…with the figure there selected", moved?.all === true && moved.value === "95", JSON.stringify(moved));
     await pg.getByRole("button", { name: "Fortryd" }).first().click();
     check("Undo takes the change back", !(await flaws(pg)).includes("fell"), (await flaws(pg)).join());
     await pg.keyboard.press(`${MOD}+s`);
@@ -213,10 +327,63 @@ const after = monthName(new Date(now.getFullYear(), now.getMonth(), 1));
   );
 
   // Under-invoicing: its fix opens the project's payment plan.
+  const said = await pg.getByText(/^Projektets godkendte omsætning: /).innerText();
+  const revenue = kroner(said.split(":")[1] ?? "");
   await pg.getByRole("button", { name: "Planlæg en rate i betalingsplanen" }).click();
   await pg.locator(".payment-plan-editor").waitFor({ timeout: 15_000 });
   const plan = await pg.locator(".payment-plan-editor h1").innerText();
   check("under-invoicing's fix opens the project's payment plan", plan.includes("036"), plan);
+  // 036 has no sold calculation: the plan starts at the Budgetark's approved revenue, spread over the phases, and says so;
+  // not at 0 with four empty rows under a note that they have a share each.
+  // The field the sum stated is written in (the page's Kontraktsum figure has the same name).
+  const sum = await pg
+    .locator('[data-fix="stated"] input')
+    .inputValue()
+    .catch(() => "");
+  const started = spaced(
+    await pg
+      .locator(".payment-plan-message")
+      .innerText()
+      .catch(() => ""),
+  );
+  const rows = await pg.locator(".payment-plan-editor [data-flaw]").evaluateAll((els) => els.map((e) => e.getAttribute("data-flaw")));
+  check(
+    "with no sold calculation, it starts at the Budgetark's approved revenue, the rows adding up to it",
+    revenue > 0 && kroner(sum) === revenue && !rows.includes("off-contract"),
+    `${revenue} | ${sum} | ${rows}`,
+  );
+  check(
+    "and its note says where the sum came from",
+    started.includes("Budgetarkets godkendte omsætning") && !started.includes("Planen begynder med en andel"),
+    started,
+  );
+  await pg.close();
+}
+
+// ── Invoiced ahead of the work ───────────────────────────────────────────────────────────────────────────────────────
+// The audit of 2026-12-20 (M16): 038, invoiced 81.332 ahead of its work, said "Intet at se på".
+{
+  const pg = await page();
+  await toStade(pg);
+  await pg.getByRole("button", { name: "038 Østerbrogade 88" }).click();
+  await pg.getByRole("heading", { name: "Stade: 038 Østerbrogade 88" }).waitFor();
+  const look = await flaws(pg);
+  const over = pg.locator('[data-flaw="over-invoiced"]');
+  const said = spaced(await over.innerText({ timeout: 2_000 }).catch(() => "")).replace(/\s+/g, " ");
+  check(
+    "an over-invoiced project says so, and asks whether its stade is set too low",
+    /^Overfaktureret [\d.]+ ved udgangen af november 2026: faktureret forud for arbejdet\. Er stadet sat for lavt/.test(said),
+    `${look.join()} | ${said}`,
+  );
+  await over
+    .getByRole("button", { name: "Gå til november 2026" })
+    .click({ timeout: 5_000 })
+    .catch(() => {});
+  check(
+    "its way goes to the month's first figure, to correct it",
+    await pg.evaluate(() => document.activeElement?.closest("[data-fix]")?.getAttribute("data-fix")?.startsWith("cell-2026-11-") ?? false),
+    await pg.evaluate(() => `${document.activeElement?.tagName} ${document.activeElement?.getAttribute("aria-label") ?? ""}`),
+  );
   await pg.close();
 }
 
@@ -257,7 +424,7 @@ const after = monthName(new Date(now.getFullYear(), now.getMonth(), 1));
   check(
     "parts worth less than the project are said, and the rest added as a part in a press",
     differs.startsWith("Delene er 138.900 mindre værd") &&
-      parts.join() === "Hele projektet,3000000,Øvrigt,138900" &&
+      parts.join() === "Hele projektet,3.000.000,Øvrigt,138.900" &&
       !(await flaws(pg)).includes("value-differs"),
     `${differs} | ${parts}`,
   );
@@ -276,6 +443,8 @@ const after = monthName(new Date(now.getFullYear(), now.getMonth(), 1));
   await pg.getByText("Strandvejen 12").first().click();
   const panel = pg.locator(".project-stade");
   await panel.getByRole("button", { name: "Åbn i Stade" }).waitFor({ timeout: 15_000 });
+  // Where the invoiced figures come from is behind the panel's ⓘ, one press away.
+  await panel.getByRole("button", { name: "Forklaring Stade" }).click();
   const said = spaced(await panel.innerText());
   check(
     "the project's page: the newest month's completion, work done, invoiced and the difference, with the chart",
@@ -363,6 +532,56 @@ for (const theme of ["light", "dark"]) {
   await pg.locator(".stade-editor").waitFor();
   const editor = await audit(pg);
   check(`axe, the editor (${theme})`, editor.length === 0, editor.join(", "));
+  // The audit of 2026-12-20 (C18): the shading between the lines, at 12 %, could hardly be seen in dark mode.
+  if (theme === "dark") {
+    const shading = await pg
+      .locator(".stade-progress-chart svg path[class*=fill-series]")
+      .evaluateAll((ps) => ps.map((p) => Number(getComputedStyle(p).opacity)));
+    check(
+      "in dark mode the shading between work done and invoiced is at least 20 %",
+      shading.length > 0 && shading.every((o) => o >= 0.2),
+      shading.join(" "),
+    );
+  }
+  await pg.close();
+}
+
+{
+  // The audit of 2026-12-20 (Money 8): with December added for 036 only, Hvor er pengene opened on December, "168.000 …
+  // 1 projekt", as if the under-invoicing had shrunk. Now it opens on the newest month every project has reached, and a
+  // month only some have reached says how many of them, drawn faded, the key saying why.
+  const pg = await page();
+  await toStade(pg);
+  await pg.getByRole("button", { name: "036 Strandvejen 12" }).click();
+  await pg.getByRole("heading", { name: "Stade: 036 Strandvejen 12", level: 1 }).waitFor({ timeout: 15_000 });
+  await pg.getByRole("button", { name: "Tilføj december 2026" }).click();
+  await pg.waitForFunction(() => document.activeElement?.getAttribute("aria-label")?.endsWith("procent færdig"));
+  await pg.keyboard.press(`${MOD}+s`);
+  await pg.locator(".save-bar").waitFor({ state: "detached", timeout: 10_000 });
+  await pg.getByRole("button", { name: "← Stade" }).click();
+  const money = pg.locator(".stade-money-chart");
+  await money.waitFor({ timeout: 15_000 });
+  const opened = (await money.locator(".readout").innerText()).replace(/\s+/g, " ");
+  const slider = money.getByRole("slider");
+  await slider.focus();
+  await pg.keyboard.press("End");
+  const december = (await money.locator(".readout").innerText()).replace(/\s+/g, " ");
+  const faded = await money.locator("path.partial").count();
+  const key = (await money.locator("figcaption").innerText()).replace(/\s+/g, " ");
+  check(
+    "a December only 036 has reached: Hvor er pengene opens on November, the newest month every project has",
+    opened.startsWith("november 2026") && opened.includes("4 projekter"),
+    opened,
+  );
+  // Of the four with a stade, 041 is done (100 % in November): it isn't expected in December, so 036 is 1 of 3.
+  check(
+    "December says 1 af 3 projekter (041 is done), drawn faded, the key saying why",
+    december.startsWith("december 2026") &&
+      december.includes("1 af 3 projekter") &&
+      faded >= 1 &&
+      key.includes("Ikke alle projekter nået endnu"),
+    `${december} | ${faded} faded | ${key}`,
+  );
   await pg.close();
 }
 

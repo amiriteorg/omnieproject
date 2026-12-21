@@ -59,7 +59,7 @@ async function page({ lang = "da", project = "Strandvejen 12", height = 820, dat
   check(
     "the expected cost: the budget plus each line's overrun so far",
     figures[0]?.startsWith("Forventet omkostning 1.657.477,75 kr.") &&
-      figures[0].includes("Hver linjes reviderede budget, eller det brugte, hvis det er mere"),
+      figures[0].includes("Pr. linje: revideret budget, eller brugt, hvis mere"),
     figures[0],
   );
   check(
@@ -76,24 +76,19 @@ async function page({ lang = "da", project = "Strandvejen 12", height = 820, dat
     (await text(panel.locator(".ending-rule"))).includes("Ikke medregnet: omkostninger, der ikke er bogført"),
   );
 
-  // What the eye reads on each line (each also tells a screen reader where it leads), then the line saying how many more.
-  const why = await panel
-    .locator(".ending-why li .ending-text, .ending-why li.ending-more")
-    .evaluateAll((ls) => ls.map((l) => l.innerText.replace(/\s+/g, " ").trim()));
+  // The QC of 2026-12-20: Hvorfor said the bridge again in sentences. The bridge names the three lines furthest past
+  // their budget, each a way to its row (and telling a screen reader so); Hvorfor says only what the bridge doesn't.
+  const lines = await panel.locator(".ending-bridge .bridge-link .bridge-label").allInnerTexts();
   check(
-    "Hvorfor: the three lines furthest past their budget, the furthest first",
-    why[0] === "Montage altaner (Timeløn): 70.440,00 kr. over, 112,3 % af budgettet" &&
-      why[1] === "14 Glas: 33.418,95 kr. over, 116,6 % af budgettet" &&
-      why[2] === "2 Stål: 30.720,15 kr. over, 111,2 % af budgettet",
-    why.join(" | "),
+    "the bridge's lines furthest past their budget, the furthest first, each a way to its row",
+    lines.join(" | ") === "Montage altaner (Timeløn) over budget | 14 Glas over budget | 2 Stål over budget",
+    lines.join(" | "),
   );
-  check("and how many more there are", why[3] === "og 4 linjer mere over budget", why[3]);
+  check("Hvorfor doesn't say the bridge again: here it has nothing more to say", (await panel.locator(".ending-why").count()) === 0);
   const overInTable = await pg.locator(".finance-summary").innerText();
-  check("as many as the cost table counts over", overInTable.includes("7 af"), overInTable);
+  check("the 3 lines and 4 more are as many as the cost table counts over", overInTable.includes("7 af"), overInTable);
 
-  await panel
-    .getByRole("button", { name: /^14 Glas: 33\.418,95 kr\. over, 116,6 % af budgettet\s*\.\s*Vis linjen i omkostningstabellen$/ })
-    .click();
+  await panel.getByRole("button", { name: /^14 Glas over budget\s*\.\s*Vis linjen i omkostningstabellen$/ }).click();
   const focused = await pg.evaluate(() => {
     const el = document.activeElement;
     return { tag: el?.tagName, name: el?.querySelector(".line-name")?.textContent, top: el?.getBoundingClientRect().top };
@@ -107,8 +102,8 @@ async function page({ lang = "da", project = "Strandvejen 12", height = 820, dat
   const bar = pg.getByRole("navigation", { name: "Afsnit" });
   const links = await bar.getByRole("button").allInnerTexts();
   check(
-    "the sections bar names the page's sections",
-    links.join(",") === "Økonomi,Tal fra e-conomic,Disponeret,Bemanding,Datakilder",
+    "the sections bar names the page's sections, Fase after the money",
+    links.join(",") === "Økonomi,e-conomic,Disponeret,Fase,Bemanding,Kilder",
     links.join(","),
   );
   // In the order the page has them: the bar reads as the page does.
@@ -141,11 +136,11 @@ async function page({ lang = "da", project = "Strandvejen 12", height = 820, dat
   );
   // Near the page's end, a section can't come all the way up: it comes into view, below the bar, with the focus.
   for (const [name, id] of [
-    ["Fra e-conomic", "economic-costs"],
+    ["e-conomic", "economic-costs"],
     ["Bemanding", "crew-on"],
   ]) {
     await pg.evaluate(() => window.scrollTo(0, 0));
-    await bar.getByRole("button", { name }).focus();
+    await bar.getByRole("button", { name, exact: true }).focus();
     await pg.keyboard.press("Enter");
     await pg.waitForTimeout(200);
     const end = await pg.evaluate(
@@ -243,9 +238,10 @@ async function page({ lang = "da", project = "Strandvejen 12", height = 820, dat
   check(
     "in English",
     (await panel.getByRole("heading", { name: "Where will we end up?" }).count()) === 1 &&
-      (await text(panel.locator(".ending-why .ending-text").first())) ===
-        "Montage altaner (Timeløn): DKK 70,440.00 over, 112.3% of its budget",
-    await text(panel.locator(".ending-why .ending-text").first()),
+      (await panel
+        .getByRole("button", { name: /^Montage altaner \(Timeløn\) over budget\s*\.\s*Show the line in the cost table$/ })
+        .count()) === 1,
+    await text(panel.locator(".ending-bridge .bridge-link").first()),
   );
   await pg.close();
 }
@@ -286,13 +282,15 @@ function changed(change) {
     r.plan.costBudgetProject = "1420000";
   });
   const pg = await page({ data });
-  const why = pg.locator("section.ending .ending-why");
-  await why.waitFor();
+  const bridge = pg.locator("section.ending .ending-bridge");
+  await bridge.waitFor();
+  // Drawn as the bridge's first step, so Hvorfor doesn't say it again (the QC of 2026-12-20).
   check(
-    "a regulated cost budget is named among the reasons, first",
-    (await text(why.locator("li").first())) === "Omkostningsbudgettet er reguleret op med 100.000,00 kr. i forhold til det oprindelige",
-    await text(why.locator("li").first()),
+    "a regulated cost budget is the bridge's first step",
+    (await text(bridge.locator("li").nth(1))) === "Budgettet reguleret i Budgetarket −100.000,00 kr.",
+    await text(bridge.locator("li").nth(1)),
   );
+  check("and Hvorfor doesn't say it again", (await pg.locator("section.ending .ending-why").count()) === 0);
   await pg.close();
 }
 
@@ -361,6 +359,98 @@ function changed(change) {
   await pg.close();
 }
 
+// ── From the original DB to the expected one, drawn ──────────────────────────────────────────────────────────────────
+// The audit of 2026-12-20: Hvor ender vi? was all words. The bridge draws each step from the original budget's DB to the
+// expected one, by the forecast's own rule; its amounts add up to the expected DB to the øre.
+{
+  const pg = await page();
+  const bridge = pg.locator("section.ending .ending-bridge");
+  await bridge.waitFor({ timeout: 5_000 }).catch(() => {});
+  const rows = await bridge.locator("li").evaluateAll((ls) =>
+    ls.map((l) => {
+      const bar = l.querySelector(".bridge-bar")?.getBoundingClientRect();
+      return {
+        label: l.querySelector(".bridge-label")?.textContent?.replace(/\s+/g, " ").trim(),
+        amount: l.querySelector(".bridge-amount")?.textContent?.replace(/\s+/g, " ").trim(),
+        kind: l.getAttribute("data-kind"),
+        bar: bar ? { left: bar.left, right: bar.right, width: bar.width } : null,
+      };
+    }),
+  );
+  const said = rows.map((r) => `${r.label} ${r.amount}`);
+  check(
+    "Hvor ender vi? draws the way from the original budget's DB to the expected one",
+    (await bridge.getByRole("heading", { name: "Fra budget til forventet" }).count()) === 1 &&
+      said[0] === "DB i det oprindelige budget 320.000,00 kr." &&
+      said.at(-1) === "Forventet DB 182.522,25 kr.",
+    said.join(" | "),
+  );
+  check(
+    "its steps: the lines furthest past their budget as Hvorfor names them, the rest as one",
+    said[1] === "Montage altaner (Timeløn) over budget −70.440,00 kr." &&
+      said[2] === "14 Glas over budget −33.418,95 kr." &&
+      said[3] === "2 Stål over budget −30.720,15 kr." &&
+      said[4]?.startsWith("4 linjer mere over budget −"),
+    said.join(" | "),
+  );
+  const ore = (t) =>
+    Math.round(
+      Number(
+        (t ?? "")
+          .replace(/[^0-9,−-]/g, "")
+          .replace(",", ".")
+          .replace("−", "-"),
+      ) * 100,
+    );
+  const reached = rows.slice(1, -1).reduce((n, r) => n + ore(r.amount), ore(rows[0]?.amount));
+  check("the steps add up to the expected DB, to the øre", rows.length > 2 && reached === ore(rows.at(-1)?.amount), `${reached}`);
+  // A step's bar starts where the one before it ended; the totals stand on the same line.
+  const joined =
+    rows.length > 2 &&
+    rows.slice(1).every((r, i) => {
+      const before = rows[i].bar;
+      const lowered =
+        r.kind === "total"
+          ? Math.abs(r.bar.left - rows[0].bar.left) <= 1
+          : Math.abs(r.bar.right - (i === 0 ? before.right : before.left)) <= 1;
+      return r.bar !== null && before !== null && lowered;
+    });
+  check("each step's bar starts where the one before it ended, the totals on one line", joined, JSON.stringify(rows.map((r) => r.bar)));
+  check(
+    "its bars are drawn, not said: a screen reader hears the words",
+    rows.length > 2 && (await bridge.locator(".bridge-track[aria-hidden=true]").count()) === rows.length,
+  );
+  // On a phone: each bar below its words, the page not wider than the window.
+  await pg.setViewportSize({ width: 390, height: 820 });
+  await pg.waitForTimeout(200);
+  const narrow = await bridge.locator(".bridge-bar").evaluateAll((bs) => bs.map((b) => b.getBoundingClientRect().width));
+  const wide = await pg.evaluate(() => document.documentElement.scrollWidth);
+  check(
+    "at 390 px every bar is drawn, and the page doesn't scroll sideways",
+    narrow.length > 2 && narrow.every((w) => w >= 2) && wide <= 390,
+    `${narrow.join()} | ${wide}`,
+  );
+  await pg.close();
+}
+
+{
+  const pg = await page({ lang: "en" });
+  const bridge = pg.locator("section.ending .ending-bridge");
+  await bridge.waitFor({ timeout: 5_000 }).catch(() => {});
+  const first = await bridge
+    .locator("li")
+    .first()
+    .innerText()
+    .catch(() => "");
+  check(
+    "the bridge in English",
+    (await bridge.getByRole("heading", { name: "From budget to expected" }).count()) === 1 &&
+      first.replace(/\s+/g, " ").trim() === "Contribution in the original budget DKK 320,000.00",
+    first,
+  );
+  await pg.close();
+}
+
 {
   // Budget PROJEKT's cost not known: no verdict, rather than one against a guess.
   const data = structuredClone(p);
@@ -425,6 +515,22 @@ const verdictOf = async (data, lang = "da") => {
   );
   const oneOre = await verdictOf(varied((plan) => (plan.costBudgetProject = "1657477.744")));
   check("…and from half an øre it is a whole øre", oneOre.line === "DB ender 0,01 kr. under det oprindelige budget", oneOre.line);
+  // The QC of 2026-12-20: "DB ender 706,00 kr. under" in red, with ⚠, beside a green "På sporet". Red only where the DG
+  // fell more than Nøgletal's 2 points since it was sold (FELL_POINTS), the rule Nøgletal flags a project by.
+  check("a fall of an øre is said in ink, not red", oneOre.colour === "ink", JSON.stringify(oneOre));
+  // Revenue 1.840.000: 36.800 kr. is DG 11,9 % to 9,9 %, 2,0 points; 38.800 kr. is 12,0 % to 9,9 %, 2,1 points.
+  const twoPoints = await verdictOf(varied((plan) => (plan.costBudgetProject = "1620677.75")));
+  check(
+    "a DG 2,0 points down is said in words and ink, not red",
+    twoPoints.line === "DB ender 36.800,00 kr. under det oprindelige budget" && twoPoints.colour === "ink",
+    JSON.stringify(twoPoints),
+  );
+  const pastTwo = await verdictOf(varied((plan) => (plan.costBudgetProject = "1618677.75")));
+  check(
+    "2,1 points down is red, marked worse",
+    pastTwo.line === "DB ender 38.800,00 kr. under det oprindelige budget" && /\bworse\b/.test(pastTwo.colour ?? ""),
+    JSON.stringify(pastTwo),
+  );
 }
 
 {
@@ -481,17 +587,22 @@ const verdictOf = async (data, lang = "da") => {
   };
   const under = await line("Strandvejen 12");
   check(
-    "invoiced behind the work: what the work is worth past what is invoiced, as an estimate, and not what may be invoiced",
-    under.said ===
-      "Faktureret 65 % af kontrakten, brugt 97 % af den forventede omkostning: arbejdet svarer til ca. 587.794 kr. mere end faktureret." &&
+    "invoiced behind the work: by cost, named so, what the work is worth past what is invoiced, as an estimate, and not what may be invoiced",
+    under.said === "Efter omkostning: ca. 587.794 kr. udført, ikke faktureret (brugt 97 %, faktureret 65 %)." &&
       (under.how ?? "").startsWith("Et skøn:") &&
       (under.how ?? "").includes("Det siger ikke, hvad der må faktureres"),
     JSON.stringify(under),
   );
+  // Stade gives its own not-invoiced amount, by the percent done set in it (audit C12): the how says the two differ.
+  check(
+    "the how says Stade goes by the percent done set in it, and can give another figure",
+    (under.how ?? "").includes("Stade regner med den procent udført, der er sat i stadet, og kan give et andet tal."),
+    under.how,
+  );
   const ahead = await line("Frederiksberg Allé 3, bagbygning");
   check(
     "invoiced ahead of the work: said so",
-    (ahead.said ?? "").endsWith("der er faktureret ca. 323.695 kr. mere, end arbejdet svarer til."),
+    (ahead.said ?? "").startsWith("Efter omkostning: ca. 323.695 kr. faktureret forud ("),
     ahead.said,
   );
   check("nothing said where what is invoiced isn't known", (await line("Vesterbrogade 21")).said === null);
@@ -506,15 +617,14 @@ const verdictOf = async (data, lang = "da") => {
   };
   // Strandvejen 12's work so far is worth about 1.783.794 of its 1.840.000 contract.
   const even = await withInvoiced("1783794");
-  check("within 1 % of the contract: invoicing keeps pace", (even ?? "").endsWith(": faktureringen følger arbejdet."), even);
+  check(
+    "within 1 % of the contract: invoicing keeps pace",
+    (even ?? "").startsWith("Efter omkostning: faktureringen følger arbejdet ("),
+    even,
+  );
   check("invoiced past the contract (changes not yet signed may be billed): nothing said", (await withInvoiced("2000000")) === null);
   const english = await line("Strandvejen 12", "en");
-  check(
-    "in English",
-    english.said ===
-      "Invoiced 65% of the contract, spent 97% of the expected cost: the work done is worth about DKK 587,794 more than invoiced.",
-    english.said,
-  );
+  check("in English", english.said === "By cost: about DKK 587,794 done, not invoiced (spent 97%, invoiced 65%).", english.said);
 }
 
 check("no page errors", errors.length === 0, errors.join(" | "));

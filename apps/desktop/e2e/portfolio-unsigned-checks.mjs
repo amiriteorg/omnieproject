@@ -32,12 +32,27 @@ async function portfolio(d, { lang = "da", width = 1280, shot } = {}) {
   await pg.goto(process.argv[2]);
   await pg.locator(".kpis").waitFor();
   const kpi = flat(await pg.locator(".kpi").first().innerText());
+  // Each note as said (a short one's sentence is its tooltip, and what a screen reader hears) and as drawn.
+  const notes = await pg
+    .locator(".kpi")
+    .first()
+    .locator(".kpi-note")
+    .evaluateAll((ds) =>
+      ds.map((d) => ({
+        said: (d.title || d.innerText).replace(/[\u00a0\u202f]/g, " ").trim(),
+        shown: (d.querySelector('[aria-hidden="true"]')?.innerText ?? d.innerText)
+          .replace(/[\u00a0\u202f]/g, " ")
+          .replace(/\s+/g, " ")
+          .trim(),
+      })),
+    );
   const overflow = await pg.$$eval(".kpi, .kpi *", (els) =>
-    els.filter((e) => e.scrollWidth > e.clientWidth + 1).map((e) => e.className || e.tagName),
+    // What a person sees: text kept for a screen reader is clipped to a pixel on purpose.
+    els.filter((e) => !e.closest(".sr-only") && e.scrollWidth > e.clientWidth + 1).map((e) => e.className || e.tagName),
   );
   if (shot) await pg.screenshot({ path: shot, clip: await pg.locator(".kpis").boundingBox() });
   await pg.close();
-  return { kpi, overflow };
+  return { kpi, notes, overflow };
 }
 const budgetark = (rows) => rows.filter((r) => r.plan && r.revenue.state === "known" && r.revenue.source === "budgetark");
 const two = data((rows) => {
@@ -46,13 +61,19 @@ const two = data((rows) => {
   b.plan.unsigned = { count: 2, revenue: "16000.5" };
 });
 let r = await portfolio(two);
+const said = (r) => r.notes.map((n) => n.said);
 check(
   "the portfolio's Solgt adds up every project's unsigned changes, between what it covers and its sources",
-  /\| Ikke medregnet: 3 ikke underskrevne ændringer på i alt 50\.000,50 kr\. \| /.test(r.kpi),
-  r.kpi,
+  r.notes.length === 3 && r.notes[1].said === "Ikke medregnet: 3 ikke underskrevne ændringer på i alt 50.000,50 kr.",
+  said(r).join(" | "),
+);
+check(
+  "drawn short: the pen, their count and the amount left out",
+  r.notes[1]?.shown === "3 50.000,50 kr. ikke medregnet",
+  r.notes.map((n) => n.shown).join(" | "),
 );
 r = await portfolio(two, { lang: "en" });
-check("in English", r.kpi.includes("Not counted: 3 unsigned changes totalling DKK 50,000.50"), r.kpi);
+check("in English", r.notes[1]?.said === "Not counted: 3 unsigned changes totalling DKK 50,000.50", said(r).join(" | "));
 r = await portfolio(
   data((rows) => {
     const [a, b] = budgetark(rows);
@@ -62,11 +83,11 @@ r = await portfolio(
 );
 check(
   "one project's sum unknown: the whole unknown, never short",
-  r.kpi.includes("Ikke medregnet: 2 ikke underskrevne ændringer, beløb ukendt"),
-  r.kpi,
+  r.notes[1]?.said === "Ikke medregnet: 2 ikke underskrevne ændringer, beløb ukendt" && r.notes[1]?.shown === "2 ikke medregnet",
+  r.notes.map((n) => `${n.said} / ${n.shown}`).join(" | "),
 );
 r = await portfolio(p);
-check("nothing unsigned: no note", !r.kpi.includes("Ikke medregnet"), r.kpi);
+check("nothing unsigned: no note", !r.kpi.includes("Ikke medregnet") && !r.kpi.includes("ikke medregnet"), r.kpi);
 const dir = process.argv[3];
 for (const [lang, width] of [
   ["da", 900],

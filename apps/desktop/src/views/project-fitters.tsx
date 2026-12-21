@@ -1,5 +1,5 @@
 import { type CrewMember, type ProjectCrew, parseDecimal, readCrew } from "@omnie/finance";
-import { type DesktopUi, fill, formatPercent, type Lang, LOCALES } from "@omnie/localization";
+import { type DesktopUi, fill, formatPercent, type Lang, LOCALES, shortDates } from "@omnie/localization";
 import { type FormEvent, type ReactNode, useCallback, useEffect, useId, useState } from "react";
 import { FIELD, FIELD_LABEL, LINK, SELECT } from "../components/page.tsx";
 import { Panel, PanelHead, QuietButton, Reading } from "../components/panel.tsx";
@@ -42,8 +42,7 @@ type Read =
     };
 
 const at = (date: string) => new Date(`${date}T00:00:00Z`);
-const dayMonth = (lang: Lang, date: string) =>
-  new Intl.DateTimeFormat(LOCALES[lang], { day: "numeric", month: "short", timeZone: "UTC" }).format(at(date));
+const dayMonth = (lang: Lang, date: string) => shortDates(lang, { day: "numeric", month: "short", timeZone: "UTC" }).format(at(date));
 const monthName = (lang: Lang, month: string) =>
   new Intl.DateTimeFormat(LOCALES[lang], { month: "long", timeZone: "UTC" }).format(at(`${month}-01`));
 /** A sentence ending on an abbreviated date ("15. dec."): its full stop is the abbreviation's, not a second one. */
@@ -157,7 +156,7 @@ export function ProjectFittersPanel({
       <PanelHead
         id="fitters-title"
         title={f.title}
-        description={f.intro}
+        info={f.intro}
         actions={
           toHours ? (
             <QuietButton onClick={toHours}>

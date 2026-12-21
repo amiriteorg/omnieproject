@@ -19,6 +19,28 @@ import { launch } from "./browser.mjs";
 const axe = readFileSync(createRequire(import.meta.url).resolve("axe-core/axe.min.js"), "utf8");
 const url = process.argv[2] ?? "http://127.0.0.1:4797/";
 const browser = await launch();
+
+/** The words split across two lines in the cells `selector` finds: none where every column is wide enough for its
+ * longest word. Words a screen reader alone hears (sr-only, 1px wide) aren't on the screen and aren't counted. */
+async function brokenWords(pg, selector) {
+  return pg.locator(selector).evaluateAll((cells) =>
+    cells.flatMap((cell) => {
+      const out = [];
+      const walker = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT);
+      for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+        if (n.parentElement?.closest(".sr-only")) continue;
+        for (const m of n.data.matchAll(/\S+/g)) {
+          const r = document.createRange();
+          r.setStart(n, m.index);
+          r.setEnd(n, m.index + m[0].length);
+          if (new Set([...r.getClientRects()].map((x) => Math.round(x.top))).size > 1) out.push(m[0]);
+        }
+      }
+      return out;
+    }),
+  );
+}
+
 const results = [];
 const check = (name, ok, detail = "") => results.push(`${ok ? "PASS" : "FAIL"}  ${name}${detail ? `  (${detail})` : ""}`);
 const errors = [];
@@ -57,6 +79,8 @@ const toList = async (pg) => {
   await pg.getByRole("button", { name: "Alle betalingsplaner" }).click();
   await pg.locator(".payment-plan-records").waitFor();
 };
+/** Text with its runs of white space (and the page's non-breaking ones) as single spaces. */
+const flat = (text) => text.replace(/\s+/g, " ").trim();
 /** A number as the page writes it in Danish ("1.234.567,5") read back. */
 const kroner = (text) =>
   Number(
@@ -283,7 +307,7 @@ async function signedChangeOrder(pg) {
     "taken in: an instalment of its own for what it brings in, nothing more to look at",
     (await flaws(pg)).length === 0 &&
       taken.includes("Aftaleseddel 1") &&
-      takenAmount === "12000" &&
+      takenAmount === "12.000" &&
       (await message(pg)).includes("Aftalesedler taget med: 1"),
     `${taken.replace(/\s+/g, " ")} ${takenAmount}`,
   );
@@ -446,6 +470,89 @@ for (const theme of ["light", "dark"]) {
   );
   const list = await audit(pg);
   check(`axe, the list (${theme})`, list.length === 0, list.join(", "));
+  await pg.close();
+}
+
+// ── An instalment of the contract below 0 ─────────────────────────────────────────────────────────────────────────────
+// The audit of 2026-12-20: Opstart at −5.000 showed a share of −0,2 and nothing to look at. A deduction is a change order's.
+{
+  const pg = await page();
+  await makePlan(pg);
+  const opstart = pg.getByLabel("Beløb, Opstart", { exact: true });
+  await opstart.fill("-5000");
+  await opstart.blur();
+  const said = flat(
+    (await pg
+      .locator('[data-flaw="negative-row"]')
+      .textContent()
+      .catch(() => "")) ?? "",
+  );
+  check(
+    "a contract instalment below 0 is something to look at, said with its name and amount",
+    said.startsWith("Opstart er på −5.000."),
+    said || (await flaws(pg)).join(","),
+  );
+  const fix = pg.locator('[data-flaw="negative-row"]').getByRole("button", { name: "Ret beløbet" });
+  if ((await fix.count()) === 1) await fix.click();
+  check("its fix puts the person in the amount", await opstart.evaluate((e) => e === document.activeElement).catch(() => false));
+  // Saved so, its rows don't add up to the contract: the list counts it and marks its Planlagt (the audit of 2026-12-20
+  // found only e-conomic's differences counted there).
+  await pg.getByRole("button", { name: "Gem", exact: true }).click();
+  await pg.locator(".save-bar").waitFor({ state: "detached", timeout: 10_000 });
+  await toList(pg);
+  const listed = flat(await pg.locator(".view-body header p").first().innerText());
+  const marked = await pg.locator(".payment-plan-records tbody tr").first().locator(".plan-off-contract svg").count();
+  check(
+    "the list counts a plan whose rows don't add up to its contract, and marks its Planlagt with the icon",
+    listed.includes("1 hvor raterne ikke giver kontraktsummen") && marked === 1,
+    `${listed} | ${marked}`,
+  );
+  await pg.close();
+}
+
+// ── A date typed, key by key, as a person types it ───────────────────────────────────────────────────────────────────
+{
+  const pg = await page();
+  await makePlan(pg);
+  const due = pg.getByLabel("Dato, Solgt", { exact: true });
+  await due.focus();
+  // Day, month, year: the browser reports each step of the year (0002, 0020, 0202, 2026) as it is typed.
+  for (const key of "15122026") await pg.keyboard.press(key);
+  const typed = await due.inputValue();
+  await pg.keyboard.press("Tab");
+  check(
+    "a date typed key by key is kept, and is the instalment's when the field is left",
+    typed === "2026-12-15" && (await due.inputValue()) === "2026-12-15" && (await pg.locator(".save-bar").count()) === 1,
+    `${typed} | ${await due.inputValue()}`,
+  );
+  await due.focus();
+  await pg.keyboard.press("Backspace");
+  await pg.keyboard.press("Tab");
+  check("cleared, the instalment has no date", (await due.inputValue()) === "", await due.inputValue());
+  // Dated before today and saved: the list says the instalment is overdue, with its icon, and counts the plan.
+  await due.fill("2026-12-01");
+  await pg.getByRole("button", { name: "Gem", exact: true }).click();
+  await pg.locator(".save-bar").waitFor({ state: "detached" });
+  await toList(pg);
+  const row = pg.locator("table tbody tr").filter({ hasText: "048" }).first();
+  const next = flat(await row.locator("td").last().innerText());
+  const summary = await pg.getByRole("heading", { level: 1 }).locator("..").innerText();
+  check(
+    "the list: an instalment overdue is said, in the bad colour with its icon, and the plan is counted",
+    next === "Solgt, forfalden siden 1. december 2026" &&
+      (await row
+        .locator("td")
+        .last()
+        .evaluate((td) => td.classList.contains("text-bad") && td.querySelectorAll("svg").length === 1)) &&
+      summary.includes("1 med forfalden fakturering"),
+    `${next} | ${flat(summary)}`,
+  );
+  // The audit of 2026-12-20 (M10): at 390 the money columns left "Næste rate" one letter wide, and its words broke letter
+  // by letter. On a phone every word is whole.
+  await pg.setViewportSize({ width: 390, height: 844 });
+  await pg.waitForTimeout(300);
+  const split = await brokenWords(pg, ".payment-plans-table th, .payment-plans-table td");
+  check("on a phone, no word in the list is split across lines", split.length === 0, split.join(" | "));
   await pg.close();
 }
 

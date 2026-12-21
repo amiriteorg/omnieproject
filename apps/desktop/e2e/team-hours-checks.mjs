@@ -71,6 +71,18 @@ check(
   /^5 personer · [\d,]+ t i december 2026$/.test(await summary(pg)),
   await summary(pg),
 );
+// A day with no hours is said with its date and the question, never two full stops ("tors. 3. dec.. Glemt …", the QC of
+// 2026-12-20: the short date ends with one of its own).
+{
+  const gaps = (await pg.locator(".team-flaws li").allInnerTexts())
+    .map((s) => s.replace(/\s+/g, " "))
+    .filter((s) => s.includes("ingen timer"));
+  check(
+    "a day without hours: the date, then · glemt eller fridag?, no double full stop",
+    gaps.length > 0 && gaps.every((s) => s.includes(" · glemt eller fridag?") && !s.includes("..")),
+    gaps.join(" | "),
+  );
+}
 check(
   "a day's hours are in its cell; today and the days to come have none",
   /^\d+(,\d+)?$/.test(await cell(pg, "Mads Kjær", 14)) &&
@@ -79,12 +91,46 @@ check(
   `${await cell(pg, "Mads Kjær", 14)} | ${await cell(pg, "Mads Kjær", 15)}`,
 );
 check(
-  "a month not over can't be approved yet, and says so",
+  "a month not over can't be approved yet, and says so in sight",
   (await pg.getByRole("button", { name: /^Godkend/ }).count()) === 0 &&
-    (await pg.locator(".team-grid").innerText()).includes("Måneden kan godkendes, når den er omme."),
+    (await pg.getByText("Kan godkendes fra 1. januar, senest 5. januar").isVisible()),
 );
 check("the next month can't be chosen", await pg.getByRole("button", { name: "Næste måned" }).isDisabled());
-const late = pg.getByRole("note").filter({ hasText: "November 2026 er ikke godkendt for Ahmed Rahimi" });
+// The audit of 2026-12-20 (P22): a month not over said "Ikke godkendt" and "Godkendt 0 af 5" before it could be
+// approved, and its export was named "timer-2026-12-2026-12-15", the month and the day of the export run together.
+const status = (
+  await pg
+    .locator(".kpi")
+    .filter({ hasText: "Status" })
+    .innerText({ timeout: 2_000 })
+    .catch(() => "")
+).split("\n");
+check(
+  "a month not over is open: its figures and its rows say Åben, not Ikke godkendt",
+  status[1] === "Åben" &&
+    /^Kan godkendes fra 1\. januar/.test(status.at(-1) ?? "") &&
+    !(await pg.locator(".team-grid").innerText()).includes("Ikke godkendt") &&
+    (await pg.locator(".team-table tbody td").getByText("Åben", { exact: true }).count()) >= 4,
+  status.join(" | ") || "no Status",
+);
+{
+  await pg.evaluate(() => {
+    window.showSaveFilePicker = undefined;
+  });
+  const [download] = await Promise.all([
+    pg.waitForEvent("download", { timeout: 15_000 }),
+    (async () => {
+      await pg.getByRole("button", { name: "Eksportér" }).click();
+      await pg.getByRole("menuitem", { name: /CSV-fil/ }).click();
+    })(),
+  ]);
+  check(
+    "the export is named by the month, then the day it was made",
+    download.suggestedFilename() === "timer-december-2026-2026-12-15.csv",
+    download.suggestedFilename(),
+  );
+}
+const late = pg.getByRole("note").filter({ hasText: "November 2026 ikke godkendt for Ahmed Rahimi" });
 check("last month, not approved for one person past the 5th, is said above the page", (await late.count()) === 1);
 check(
   "the page fits its window; the grid scrolls within its panel",
@@ -113,6 +159,8 @@ check(
     (await note.inputValue()) === "Gennemgået og godkendt",
   await dialog.getByRole("heading").innerText(),
 );
+// The audit of 2026-12-20: the focus stayed on Godkend behind the dialog, and Tab went on through the page behind it.
+check("the dialog opens with the focus in its note", await note.evaluate((e) => e === document.activeElement));
 await note.fill("");
 await dialog.getByRole("button", { name: "Godkend" }).click();
 check(
@@ -123,6 +171,18 @@ await note.fill("Set igennem med Ahmed");
 await dialog.getByRole("button", { name: "Godkend" }).click();
 await pg.getByRole("status").filter({ hasText: "1 måned er godkendt." }).waitFor({ timeout: 10_000 });
 await pg.waitForTimeout(300);
+// The dialog gives the focus back just after it is gone (Radix, in a timeout): waited for, at most 2 s.
+const keptOn = await pg
+  .waitForFunction(() => document.activeElement !== null && document.activeElement !== document.body, null, { timeout: 2_000 })
+  .then(
+    () => true,
+    () => false,
+  );
+check(
+  "approved, the focus isn't left on the page",
+  keptOn,
+  await pg.evaluate(() => `${document.activeElement?.tagName}:${document.activeElement?.textContent?.trim().slice(0, 40)}`),
+);
 check(
   "approved: the row says so, five of five, and nothing more is asked about the month",
   (await pg.locator(".team-table tbody tr").first().innerText()).includes("Godkendt") &&
@@ -137,10 +197,8 @@ await pg.locator(".view-body header p").filter({ hasText: "oktober 2026" }).wait
 await pg.locator(".team-flaws").waitFor({ timeout: 10_000 });
 check(
   "a month over with people on a crew and no timesheet says who, with the way to their month",
-  (await pg
-    .locator(".team-flaws li")
-    .filter({ hasText: "Ahmed Rahimi var sat på et projekt i oktober 2026, men har ingen timeseddel." })
-    .count()) === 1 && (await pg.locator(".team-flaws").getByRole("button", { name: "Åbn måneden" }).count()) === 5,
+  (await pg.locator(".team-flaws li").filter({ hasText: "Ahmed Rahimi: sat på i oktober 2026, ingen timeseddel." }).count()) === 1 &&
+    (await pg.locator(".team-flaws").getByRole("button", { name: "Åbn måneden" }).count()) === 5,
 );
 
 // ── December again: a person's month corrected by the office ─────────────────────────────────────────────────────────
@@ -149,11 +207,24 @@ await pg.getByRole("button", { name: "Næste måned" }).click();
 await pg.locator(".view-body header p").filter({ hasText: "december 2026" }).waitFor({ timeout: 10_000 });
 check(
   "the late month is no longer said once it is approved",
-  (await pg.getByRole("note").filter({ hasText: "er ikke godkendt for" }).count()) === 0,
+  (await pg.getByRole("note").filter({ hasText: "ikke godkendt for" }).count()) === 0,
 );
 await pg.getByRole("button", { name: "Mads Kjær", exact: true }).click();
 await pg.getByRole("heading", { name: "Mads Kjær", level: 1 }).waitFor({ timeout: 10_000 });
 await pg.locator(".day-card").waitFor();
+// The audit of 2026-12-20: opened from Timer, the person's month left the focus on the page.
+check(
+  "a person's month opens with the focus on its heading",
+  await pg
+    .waitForFunction(() => document.activeElement?.matches("main h1") && document.activeElement.textContent === "Mads Kjær", null, {
+      timeout: 2_000,
+    })
+    .then(
+      () => true,
+      () => false,
+    ),
+  await pg.evaluate(() => `${document.activeElement?.tagName}:${document.activeElement?.textContent?.trim().slice(0, 40)}`),
+);
 check(
   "a person's month opens on today, as Mine timer, with what correcting means",
   (await pg.locator(".day-card h2").innerText()) === "Tirsdag 15. december" &&
@@ -182,6 +253,48 @@ check(
   await cell(pg, "Mads Kjær", 15),
 );
 
+// ── A correction not saved yet is kept on the way back ──────────────────────────────────────────────────────────────
+// The audit of 2026-12-20: back to Timer, or to another place, and the office's changes were gone without a word.
+await pg.getByRole("button", { name: "Nora Bech", exact: true }).click();
+await pg.getByRole("heading", { name: "Nora Bech", level: 1 }).waitFor({ timeout: 10_000 });
+await pg.locator(".day-card .same").click();
+await pg.locator(".save-bar").filter({ hasText: "1 dag ikke gemt" }).waitFor({ timeout: 5_000 });
+await pg.getByRole("textbox", { name: "Hvorfor timerne rettes" }).fill("Syg om formiddagen");
+await pg.getByRole("button", { name: "Tilbage til Timer" }).click();
+await pg.locator(".team-grid").waitFor({ timeout: 10_000 });
+const keptNote = pg.getByRole("note").filter({ hasText: "1 dag ikke gemt for Nora Bech" });
+check("back on Timer, the hours not saved are said, with whose they are", (await keptNote.count()) === 1);
+await pg.getByRole("button", { name: "Projekter" }).first().click();
+await pg.getByRole("heading", { name: "Projekter", level: 1 }).waitFor({ timeout: 10_000 });
+await toHours(pg);
+check("and still after going to another place and back", (await keptNote.count()) === 1);
+const reopen = keptNote.getByRole("button", { name: "Åbn og gem" });
+if ((await reopen.count()) === 1) await reopen.click();
+await pg
+  .getByRole("heading", { name: "Nora Bech", level: 1 })
+  .waitFor({ timeout: 5_000 })
+  .catch(() => undefined);
+const bar = await pg
+  .locator(".save-bar")
+  .innerText()
+  .catch(() => "");
+const why = await pg
+  .getByRole("textbox", { name: "Hvorfor timerne rettes" })
+  .inputValue()
+  .catch(() => "");
+check(
+  "opened again, the change and its reason are there to save",
+  bar.includes("1 dag ikke gemt") && why === "Syg om formiddagen",
+  `${bar} | ${why}`,
+);
+if (why) {
+  await pg.keyboard.press(`${MOD}+s`);
+  await pg.locator(".save-bar").filter({ hasText: /Gemt/ }).waitFor({ timeout: 10_000 });
+  await pg.getByRole("button", { name: "Tilbage til Timer" }).click();
+  await pg.locator(".team-grid").waitFor({ timeout: 10_000 });
+}
+check("saved, Timer no longer says it", (await pg.getByRole("note").filter({ hasText: "ikke gemt for" }).count()) === 0);
+
 // ── Export and Gå til ────────────────────────────────────────────────────────────────────────────────────────────────
 await pg.getByRole("button", { name: "Eksportér" }).click();
 check(
@@ -195,6 +308,34 @@ await pg.getByRole("combobox").fill("timer");
 check("Gå til finds Timer", (await pg.getByRole("option", { name: "Timer" }).count()) === 1);
 await pg.keyboard.press("Escape");
 await pg.close();
+
+// ── The day totals, and the projects' bars on a phone ────────────────────────────────────────────────────────────────
+// The audit of 2026-12-20: at 1280 two days' totals ran together ("37,537,5"), and at 390 the biggest project had no bar.
+{
+  const pg = await page();
+  await toHours(pg);
+  const cramped = await pg
+    .locator(".team-table tfoot td")
+    .evaluateAll((tds) => tds.filter((td) => td.scrollWidth > td.clientWidth).map((td) => td.textContent));
+  check("at 1280, every day's total fits its column", cramped.length === 0, cramped.join(" | "));
+  await pg.close();
+}
+{
+  const pg = await page(390);
+  await pg.getByRole("button", { name: "Åbn menu" }).first().click();
+  await toHours(pg);
+  await pg.locator(".team-projects li").first().waitFor({ timeout: 10_000 });
+  const bars = await pg
+    .locator(".team-projects li [data-bar]")
+    .evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().width)));
+  const widest = Math.max(0, ...bars);
+  check(
+    "at 390, every project has its bar, the biggest across the row",
+    bars.length > 0 && bars.every((b) => b > 0) && widest >= 250,
+    bars.join(", "),
+  );
+  await pg.close();
+}
 
 // ── English, in a narrow window ──────────────────────────────────────────────────────────────────────────────────────
 {
@@ -229,6 +370,32 @@ for (const theme of ["light", "dark"]) {
   await pg.locator(".day-card").waitFor();
   const person = await audit(pg);
   check(`axe, a person's month from Timer (${theme})`, person.length === 0, person.join(", "));
+  await pg.close();
+}
+
+// A phone: the month's grid is wider than the window, and opens where the work is, today in this month, the totals and
+// states in a month that is over (the QC of 2026-12-20: it opened at the 1st, this week, I alt and Status off-screen).
+{
+  const pg = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  pg.on("pageerror", (e) => errors.push(String(e)));
+  await pg.addInitScript(() => localStorage.setItem("omnie.place", "hours"));
+  await pg.goto(url);
+  await pg.locator(".team-grid").waitFor({ timeout: 30_000 });
+  await pg.waitForTimeout(300);
+  const inView = (selector) =>
+    pg.locator(".team-table").evaluate((table, sel) => {
+      const box = table.parentElement.getBoundingClientRect();
+      const sticky = table.querySelector("thead th").getBoundingClientRect().width;
+      const cell = table.querySelector(sel)?.getBoundingClientRect();
+      return cell ? { left: Math.round(cell.left - box.left - sticky), right: Math.round(box.right - cell.right) } : null;
+    }, selector);
+  const today = await inView("thead th.text-ring");
+  check("Timer on a phone opens on today's column", today !== null && today.left >= -1 && today.right >= -1, JSON.stringify(today));
+  await pg.getByRole("button", { name: "Forrige måned" }).click();
+  await pg.locator(".view-body header p").filter({ hasText: "november 2026" }).waitFor({ timeout: 10_000 });
+  await pg.waitForTimeout(300);
+  const total = await inView("thead th:nth-last-child(2)");
+  check("…and a month that is over on its totals", total !== null && total.left >= -1 && total.right >= -1, JSON.stringify(total));
   await pg.close();
 }
 

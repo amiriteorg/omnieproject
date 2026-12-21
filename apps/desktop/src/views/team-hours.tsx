@@ -1,5 +1,5 @@
-import { type DesktopUi, fill, type Lang, LOCALES } from "@omnie/localization";
-import { type FormEvent, useCallback, useEffect, useId, useMemo, useState } from "react";
+import { type DesktopUi, fill, type Lang, LOCALES, shortDates } from "@omnie/localization";
+import { type FormEvent, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { EMPTY, FIELD, FIELD_LABEL, LINK, PAGE_BODY, PageHead } from "../components/page.tsx";
 import { KpiStrip, Panel, PanelHead, PanelLoading, QuietButton, useLate } from "../components/panel.tsx";
 import {
@@ -33,7 +33,7 @@ import {
 import { cn } from "../lib/utils.ts";
 import { failureText, Key } from "./calculation-editor.tsx";
 import { HourRatesPanel } from "./hour-rates.tsx";
-import { MyHoursView } from "./my-hours.tsx";
+import { MyHoursView, officeUnsaved } from "./my-hours.tsx";
 
 // Timer (module 7): everyone's hours in a month, for who runs the projects. A grid of people by day, each day shaded by
 // its hours and said in numbers; the month's totals; what Omnie finds (hours off a crew, a long day, a weekday forgotten,
@@ -56,7 +56,7 @@ const at = (date: string) => new Date(`${date}T00:00:00Z`);
 const monthName = (lang: Lang, month: string) =>
   new Intl.DateTimeFormat(LOCALES[lang], { month: "long", year: "numeric", timeZone: "UTC" }).format(at(`${month}-01`));
 const shortDay = (lang: Lang, date: string) =>
-  new Intl.DateTimeFormat(LOCALES[lang], { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" }).format(at(date));
+  shortDates(lang, { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" }).format(at(date));
 const dayMonth = (lang: Lang, date: string) =>
   new Intl.DateTimeFormat(LOCALES[lang], { day: "numeric", month: "long", timeZone: "UTC" }).format(at(date));
 const weekdayLetter = (lang: Lang, date: string) =>
@@ -208,10 +208,10 @@ export function TeamHoursView({
                 below
                 t={t}
                 lang={lang}
-                words={() => [w.fileWord, month]}
+                words={() => [w.fileWord, name]}
                 report={async () => {
                   const { teamReport } = await import("../lib/team-hours.ts");
-                  return teamReport(w, month, name, people, projectNames);
+                  return teamReport(w, month, name, people, projectNames, !over);
                 }}
               />
             ) : null}
@@ -241,6 +241,14 @@ export function TeamHoursView({
           {said}
         </p>
       ) : null}
+      {officeUnsaved(orgId).map((u) => (
+        <p key={u.person} className="banner warning mt-0 mb-4" role="note">
+          {fill(u.days === 1 ? w.keptOne : w.kept, { days: u.days, name: u.name })}{" "}
+          <button type="button" className={LINK} onClick={() => open({ person: u.person, name: u.name }, u.first || undefined)}>
+            {w.keptOpen}
+          </button>
+        </p>
+      ))}
       {ready
         ? lateMonths(ready.drafts, month, today).map((late) => (
             <p key={late.month} className="banner warning mt-0 mb-4" role="note">
@@ -274,11 +282,23 @@ export function TeamHoursView({
                   value={hoursText(t, lang, total)}
                   note={people.length === 1 ? w.peopleOne : fill(w.people, { count: people.length })}
                 />
-                <Key
-                  label={w.approved}
-                  value={fill(w.approvedOf, { done: approved.length, count: sheets.length })}
-                  note={fill(over ? w.dueWas : w.due, { date: dayMonth(lang, dueDay(month)) })}
-                />
+                {over ? (
+                  <Key
+                    label={w.approved}
+                    value={fill(w.approvedOf, { done: approved.length, count: sheets.length })}
+                    note={fill(w.dueWas, { date: dayMonth(lang, dueDay(month)) })}
+                  />
+                ) : (
+                  // A month not over can't be approved yet: it is open, not "0 of 5 approved".
+                  <Key
+                    label={w.status}
+                    value={w.open}
+                    note={fill(w.openFrom, {
+                      from: dayMonth(lang, `${addMonths(month, 1)}-01`),
+                      date: dayMonth(lang, dueDay(month)),
+                    })}
+                  />
+                )}
                 <Key
                   label={w.projects}
                   value={String(monthByProject(people).length)}
@@ -444,12 +464,28 @@ function Grid({
   const narrow = (d: string) => weekday(d) > 4 && !worked.has(d);
   const dayTotal = (d: string) => people.reduce((a, p) => a + dayHours(p, d), 0);
   const total = people.reduce((a, p) => a + p.total, 0);
+  // Where the grid is wider than its panel (a phone), it opens where the work is: today's column in this month, the
+  // totals and states in a month that is over (the QC of 2026-12-20: it opened at the 1st, this week off-screen).
+  const scroller = useRef<HTMLDivElement>(null);
+  // Today in this month; a month that is over opens on its last day, at the end, where its totals are.
+  const opensOn = days.includes(today) ? today : (days.at(-1) ?? today);
+  useLayoutEffect(() => {
+    const box = scroller.current;
+    if (!box || box.scrollWidth <= box.clientWidth) return;
+    if (opensOn !== today) {
+      box.scrollLeft = box.scrollWidth;
+      return;
+    }
+    const cell = box.querySelector<HTMLElement>(`th[data-day="${opensOn}"]`);
+    const sticky = box.querySelector<HTMLElement>("thead th")?.offsetWidth ?? 0;
+    if (cell) box.scrollLeft = Math.max(0, cell.offsetLeft + cell.offsetWidth / 2 - sticky - (box.clientWidth - sticky) / 2);
+  }, [opensOn, today]);
   return (
     <Panel aria-labelledby={id} className="team-grid overflow-clip">
       <PanelHead
         id={id}
         title={w.grid.title}
-        description={over ? w.grid.note : w.grid.noteOpen}
+        info={over ? w.grid.note : w.grid.noteOpen}
         actions={
           toApprove.length > 0 ? (
             <Button type="button" size="sm" onClick={() => approve(toApprove)}>
@@ -460,11 +496,13 @@ function Grid({
         }
       />
       {/* Positioned, so the days' names for screen readers (absolute) are within it and scroll with it. */}
-      <div className="relative overflow-x-auto px-2 pt-2 pb-1">
+      <div ref={scroller} className="relative overflow-x-auto px-2 pt-2 pb-1">
         <table className="team-table w-full min-w-[960px] table-fixed border-separate border-spacing-[2px] text-[11.5px]">
           <caption className="sr-only">{fill(w.grid.caption, { month: monthName(lang, month) })}</caption>
           <colgroup>
-            <col className="w-[148px]" />
+            {/* Narrow enough that each weekday has room for a total such as 37,5 at 1280 (the audit of 2026-12-20); names
+                that don't fit are cut short with an ellipsis, as before. */}
+            <col className="w-[116px]" />
             {days.map((d) => (
               <col key={d} className={narrow(d) ? "w-[8px]" : undefined} />
             ))}
@@ -480,6 +518,7 @@ function Grid({
                 <th
                   key={d}
                   scope="col"
+                  data-day={d}
                   className={cn("pb-1 text-center align-bottom font-normal text-ink-3 tabular-nums", d === today && "text-ring")}
                 >
                   {narrow(d) ? (
@@ -547,7 +586,9 @@ function Grid({
                         {w.approve}
                       </QuietButton>
                     ) : (
-                      <span className="text-[12.5px] text-ink-3">{state === "none" ? w.state.none : w.state.draft}</span>
+                      <span className="text-[12.5px] text-ink-3">
+                        {state === "none" ? w.state.none : over ? w.state.draft : w.state.open}
+                      </span>
                     )}
                   </td>
                 </tr>
@@ -610,16 +651,26 @@ function ByProject({
   if (rows.length === 0) return null;
   return (
     <Panel aria-labelledby={id} className="team-projects">
-      <PanelHead id={id} title={w.byProject.title} description={w.byProject.note} />
+      <PanelHead id={id} title={w.byProject.title} info={w.byProject.note} />
       <ul className="m-0 grid list-none gap-2.5 px-5 pt-2 pb-5">
         {rows.map((r) => (
-          <li key={r.project} className="grid grid-cols-[minmax(0,14rem)_minmax(0,1fr)_auto] items-center gap-3 text-[13.5px]">
-            <span className="min-w-0 truncate">
+          <li
+            key={r.project}
+            // On a phone the bar has a row of its own under the name and the hours (the audit of 2026-12-20 found no room
+            // left for it at 390 px).
+            className="grid grid-cols-[minmax(0,14rem)_minmax(0,1fr)_auto] items-center gap-3 text-[13.5px] @max-[520px]/work:grid-cols-[minmax(0,1fr)_auto] @max-[520px]/work:gap-y-1.5"
+          >
+            <span className="min-w-0 truncate @max-[520px]/work:col-start-1 @max-[520px]/work:row-start-1">
               <span className="mr-1.5 text-ink-3 tabular-nums">{r.project}</span>
               {names.get(r.project) ?? ""}
             </span>
-            <span className="h-2.5 min-w-0 rounded-r-[4px] bg-ring" style={{ width: `${(r.quarters / top) * 100}%` }} aria-hidden="true" />
-            <span className="whitespace-nowrap text-ink-2 tabular-nums">
+            <span
+              data-bar
+              className="h-2.5 min-w-0 rounded-r-[4px] bg-ring @max-[520px]/work:col-span-2 @max-[520px]/work:row-start-2"
+              style={{ width: `${(r.quarters / top) * 100}%` }}
+              aria-hidden="true"
+            />
+            <span className="whitespace-nowrap text-ink-2 tabular-nums @max-[520px]/work:col-start-2 @max-[520px]/work:row-start-1">
               <span className="font-medium text-ink">{hoursText(t, lang, r.quarters)}</span> ·{" "}
               {r.people === 1 ? w.peopleOne : fill(w.people, { count: r.people })}
             </span>

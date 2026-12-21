@@ -1,8 +1,9 @@
 import { DEFAULT_LANG, fill, formatMoney, type Lang, loadDesktopUi, loadedDesktopUi, readyDesktopUi } from "@omnie/localization";
-import { Suspense, startTransition, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, Suspense, startTransition, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ConsentNotice } from "./components/consent-notice.tsx";
 import { LoadBoundary, LoadFailed } from "./components/load-boundary.tsx";
 import { LINK } from "./components/page.tsx";
+import { AboutWord } from "./components/panel.tsx";
 import { type Place, Sidebar, type Theme } from "./components/shell/sidebar.tsx";
 import { TopBar } from "./components/shell/topbar.tsx";
 import { TooltipProvider } from "./components/ui/tooltip.tsx";
@@ -143,6 +144,31 @@ function Landed({ shown }: { shown: string | null }) {
     if (at && at !== document.body && !main?.contains(at)) return;
     document.querySelector<HTMLElement>("main h1")?.focus({ preventScroll: true });
   }, [shown]);
+  return null;
+}
+
+/** Focus that falls to the page itself, because what had it went away (a list's row that opened its editor, Gå til
+ * closing before the place it chose was drawn, an editor closing), goes to the main heading as soon as there is a new
+ * one: a keyboard or screen-reader user goes on from the top of what is now shown, not from the start of the document.
+ * Only for a new heading, or one that says something new, so a figure that changes doesn't take the focus. */
+function KeepFocus() {
+  useEffect(() => {
+    let seen: { readonly at: Element | null; readonly text: string } = { at: null, text: "" };
+    const look = () => {
+      const heading = document.querySelector<HTMLElement>("main h1");
+      const now = { at: heading, text: heading?.textContent ?? "" };
+      const changed = now.at !== seen.at || now.text !== seen.text;
+      seen = now;
+      if (!changed || !heading) return;
+      const at = document.activeElement;
+      if (at && at !== document.body) return;
+      heading.focus({ preventScroll: true });
+    };
+    seen = { at: document.querySelector("main h1"), text: document.querySelector("main h1")?.textContent ?? "" };
+    const watch = new MutationObserver(look);
+    watch.observe(document.body, { childList: true, subtree: true, characterData: true });
+    return () => watch.disconnect();
+  }, []);
   return null;
 }
 
@@ -412,7 +438,7 @@ export function App() {
       .catch(() => {})
       .finally(() => go("budgets"));
   // And Betalingsplaner's, from the project's page.
-  const toPaymentPlans = (target: PlansTarget) =>
+  const toPaymentPlans = (target: PlansTarget | null) =>
     void import("./views/payment-plans.tsx")
       .then((m) => m.showInPaymentPlans(target))
       .catch(() => {})
@@ -438,7 +464,7 @@ export function App() {
   // A fitter (module 7): their own page, laid out for a phone, in place of the office's places.
   if (recordsRole === "fitter") {
     return (
-      <TooltipProvider delayDuration={400}>
+      <Above about={t.app.about}>
         <LoadBoundary t={t} resetKey="fitter" reloads>
           <Suspense fallback={<Loading text={t.app.loading} />}>
             <FitterApp
@@ -455,12 +481,12 @@ export function App() {
             />
           </Suspense>
         </LoadBoundary>
-      </TooltipProvider>
+      </Above>
     );
   }
 
   return (
-    <TooltipProvider delayDuration={400}>
+    <Above about={t.app.about}>
       <div className="app grid min-h-screen grid-cols-[232px_minmax(0,1fr)] max-[1080px]:grid-cols-[200px_minmax(0,1fr)] max-[900px]:grid-cols-[minmax(0,1fr)] max-[900px]:grid-rows-[auto_1fr]">
         <Sidebar
           t={t}
@@ -661,6 +687,7 @@ export function App() {
                   role={recordsRole}
                   projects={loaded.data?.projects ?? []}
                   sender={portalSession?.orgName ?? loaded.data?.organizationName ?? ""}
+                  toBudgets={toBudgets}
                 />
               ) : place === "budgets" ? (
                 <BudgetsView
@@ -782,6 +809,7 @@ export function App() {
                 />
               )}
               <Landed shown={shown} />
+              <KeepFocus />
             </Suspense>
           </LoadBoundary>
         </main>
@@ -805,6 +833,15 @@ export function App() {
           }
         />
       </div>
+    </Above>
+  );
+}
+
+/** What every page's pieces read from above: the tooltips' delay, and the word the ⓘ beside a panel's title says. */
+function Above({ about, children }: { about: string; children: ReactNode }) {
+  return (
+    <TooltipProvider delayDuration={400}>
+      <AboutWord.Provider value={about}>{children}</AboutWord.Provider>
     </TooltipProvider>
   );
 }

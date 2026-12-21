@@ -18,15 +18,27 @@ await pg.addInitScript(
 await pg.goto(process.argv[2]);
 await pg.locator(".places").getByRole("button", { name: "Tidslinje" }).click();
 await pg.getByRole("heading", { name: "Alle projekter, måned for måned" }).waitFor();
-const note = await pg.locator(".portfolio-months .finance-foot").innerText();
+/** What the panel adds up, behind its ⓘ: pressed, read, and pressed again. */
+const aboutOf = async (p) => {
+  const button = p.locator(".portfolio-months button.about");
+  await button.click();
+  const said = await p.locator(`[id="${await button.getAttribute("aria-controls")}"]`).innerText();
+  await button.click();
+  return said;
+};
+const adds = await aboutOf(pg);
+// Read once the ⓘ has its counts (the sheets are read): the foot is drawn only when it has something to say, so none is "".
+const foot = pg.locator(".portfolio-months .finance-foot");
+const note = (await foot.count()) > 0 ? await foot.innerText() : "";
 // The undated sheet isn't on the timeline either, which says so just above; the panel doesn't repeat it.
 const above = await pg.locator(".timeline .finance-foot").innerText();
 check(
-  "it says how many projects it adds up; the sheet left out is said once, above",
-  note.includes("Budgetarkene for 5 projekter ovenfor") &&
+  "it says how many projects it adds up (behind its ⓘ); the sheet left out is said once, above",
+  adds.includes("Budgetarkene for 5 projekter ovenfor") &&
     !note.includes("ikke med") &&
+    !adds.includes("ikke med") &&
     above.includes("1 Budgetark har måneder uden årstal"),
-  note.replaceAll("\n", " | "),
+  `${note.replaceAll("\n", " | ")} // ${adds}`,
 );
 // The table: the sum of each month across the projects (tl-data puts 10000 + j*1000 in each recorded month).
 await pg.locator(".portfolio-months").getByRole("button", { name: "Vis som tabel" }).click();
@@ -52,7 +64,7 @@ check("this month is in it", (await pg.locator('.portfolio-months tr[aria-curren
 // Kun i gang: the panel follows the projects shown.
 await pg.locator(".portfolio-months").getByRole("button", { name: "Vis som diagram" }).click();
 await pg.getByRole("button", { name: /Kun i gang/ }).click();
-const filtered = await pg.locator(".portfolio-months .finance-foot").innerText();
+const filtered = await aboutOf(pg);
 check("under way only, it adds the projects shown", filtered.includes("for 4 projekter ovenfor"), filtered.replaceAll("\n", " | "));
 check("one chart with its months", (await pg.locator(".portfolio-months .column").count()) > 10);
 check(
@@ -90,9 +102,11 @@ check("no page errors", errors.length === 0, errors.join(" | "));
     above2.replaceAll("\n", " | "),
   );
   const note2 = await page2.locator(".portfolio-months .finance-foot").innerText();
+  const adds2 = await aboutOf(page2);
   check(
-    "the sheets with too many months, or figures in no month, are said, with the reason",
-    note2.includes("Budgetarkene for 2 projekter ovenfor") &&
+    "the sheets with too many months, or figures in no month, are said in sight, with the reason",
+    adds2.includes("Budgetarkene for 2 projekter ovenfor") &&
+      !adds2.includes("ikke med") &&
       note2.includes("1 Budgetark er ikke med: det har flere måneder, end Omnie læser (120).") &&
       note2.includes("1 Budgetark er ikke med: det har tal i en månedskolonne uden en måned."),
     note2.replaceAll("\n", " | "),

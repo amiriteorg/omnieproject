@@ -1,32 +1,58 @@
-import type { Dec } from "@omnie/finance";
+import { type Dec, parseDecimal } from "@omnie/finance";
 import { type DesktopUi, fill, formatMoney, type Lang } from "@omnie/localization";
 import { ChartKey } from "../components/panel.tsx";
+import { Icon } from "../icons.tsx";
 import type { FirmRow } from "../lib/subcontracts.ts";
 import { cn } from "../lib/utils.ts";
-import { amount } from "./calculation-editor.tsx";
 
 // Each firm's invoicing against its work done (module 8), on Underentreprenører and on a project's page: both as shares of
 // the firm's contract, so firms of any size sit side by side. Work done is in the stade's earned orange, invoicing in its
 // invoiced violet (validated apart for every colour vision, dataviz); the amounts are said beside each bar, and in words
 // for a screen reader. The firms' table is its table view.
+//
+// The orange is what may be paid for the work (contract × stade × (1 − retention), as each invoice is judged), the share
+// held back until handover lighter after it; where invoices still to decide go beyond that, the row says by how much, as
+// the page's "Ud over arbejdet" does (the audit of 2026-12-20 found the chart saying fine where the page said beyond).
 
 const kr = (lang: Lang, d: Dec) => formatMoney(lang, d.toDecimalPlaces(2).toFixed(), "DKK");
 const share = (part: Dec | null, whole: Dec) =>
   part === null || whole.isZero() ? 0 : Math.max(0, Math.min(100, Number(part.dividedBy(whole).times(100).toFixed(2))));
+/** What may be paid for work worth `earned`: the share held back until handover taken off. */
+const payableOf = (earned: Dec, retention: string) =>
+  earned
+    .times(parseDecimal("100").minus(parseDecimal(retention || "0")))
+    .dividedBy(100)
+    .toDecimalPlaces(2);
+/** How far the firm's invoices still to decide go beyond the work, as the page's key figure counts it. */
+const beyondOf = (r: FirmRow) =>
+  r.figures.invoices.reduce((sum, f) => (f.state === "waiting" && f.beyond ? sum.plus(f.beyond) : sum), parseDecimal("0"));
+const SWATCH = "inline-block size-[8px] shrink-0 rounded-[2px]";
 
 export function FirmBars({ t, lang, rows, className }: { t: DesktopUi; lang: Lang; rows: readonly FirmRow[]; className?: string }) {
   const u = t.subcontracts;
+  const holds = rows.some((r) => r.figures.earned !== null && !parseDecimal(r.firm.body.retention || "0").isZero());
   return (
     <div className={cn("firm-bars", className)}>
       <ChartKey
         keys={[
           ["h-[8px] w-[14px] bg-series-earned forced-colors:bg-[CanvasText]", u.chart.earned],
-          ["h-[8px] w-[14px] bg-series-invoiced forced-colors:bg-[Highlight]", u.chart.invoiced],
+          ...(holds
+            ? [
+                [
+                  "h-[8px] w-[14px] bg-series-earned opacity-40 forced-colors:border forced-colors:border-[CanvasText] forced-colors:bg-transparent forced-colors:opacity-100",
+                  u.chart.held,
+                ] as const,
+              ]
+            : []),
+          ["h-[8px] w-[14px] bg-series-cost forced-colors:bg-[Highlight]", u.chart.invoiced],
         ]}
       />
       <ul className="m-0 mt-3 grid list-none gap-3.5 p-0">
         {rows.map((r) => {
           const earned = r.figures.earned;
+          const payable = earned ? payableOf(earned, r.firm.body.retention) : null;
+          const held = share(earned, r.figures.contract) - share(payable, r.figures.contract);
+          const beyond = beyondOf(r);
           const label = fill(u.chart.label, {
             firm: r.firm.body.name,
             earned: earned ? kr(lang, earned) : u.chart.notMeasured,
@@ -38,28 +64,48 @@ export function FirmBars({ t, lang, rows, className }: { t: DesktopUi; lang: Lan
               className="grid grid-cols-[minmax(0,13rem)_minmax(0,1fr)_minmax(0,11rem)] items-center gap-x-4 text-[13px] @max-[700px]/work:grid-cols-[minmax(0,1fr)_minmax(0,9rem)]"
               title={label}
             >
+              <span className="sr-only">{label}</span>
               <span className="min-w-0 truncate font-medium text-ink @max-[700px]/work:col-start-1 @max-[700px]/work:row-start-1">
                 {r.firm.body.name}
               </span>
               <span className="grid gap-[2px] @max-[700px]/work:col-span-2 @max-[700px]/work:row-start-2" aria-hidden="true">
-                <span className="block h-[8px] rounded-[2px] bg-[var(--track)]">
+                <span className="flex h-[8px] gap-[2px] rounded-[2px] bg-[var(--track)]">
                   <span
-                    className="block h-full rounded-r-[4px] bg-series-earned forced-colors:bg-[CanvasText]"
-                    style={{ width: `${share(earned, r.figures.contract)}%` }}
+                    data-part="payable"
+                    className={cn("block h-full bg-series-earned forced-colors:bg-[CanvasText]", held > 0 ? "" : "rounded-r-[4px]")}
+                    style={{ width: `${share(payable, r.figures.contract)}%` }}
                   />
+                  {held > 0 ? (
+                    <span
+                      data-part="held"
+                      className="block h-full rounded-r-[4px] bg-series-earned opacity-40 forced-colors:border forced-colors:border-[CanvasText] forced-colors:bg-transparent forced-colors:opacity-100"
+                      style={{ width: `${held}%` }}
+                    />
+                  ) : null}
                 </span>
                 <span className="block h-[8px] rounded-[2px] bg-[var(--track)]">
                   <span
-                    className="block h-full rounded-r-[4px] bg-series-invoiced forced-colors:bg-[Highlight]"
+                    className="block h-full rounded-r-[4px] bg-series-cost forced-colors:bg-[Highlight]"
                     style={{ width: `${share(r.figures.invoiced, r.figures.contract)}%` }}
                   />
                 </span>
               </span>
-              <span className="grid text-right text-[12.5px] text-ink-2 tabular-nums @max-[700px]/work:col-start-2 @max-[700px]/work:row-start-1">
-                <span className="sr-only">{label}</span>
-                <span aria-hidden="true">{earned ? amount(lang, earned) : u.chart.notMeasured}</span>
-                <span aria-hidden="true">{amount(lang, r.figures.invoiced)}</span>
+              <span className="firm-amounts grid text-right text-[12.5px] text-ink-2 tabular-nums @max-[700px]/work:col-start-2 @max-[700px]/work:row-start-1">
+                <span aria-hidden="true" className="inline-flex items-center justify-end gap-1.5">
+                  <span className={cn(SWATCH, "bg-series-earned forced-colors:bg-[CanvasText]")} />
+                  {earned ? kr(lang, earned) : u.chart.notMeasured}
+                </span>
+                <span aria-hidden="true" className="inline-flex items-center justify-end gap-1.5">
+                  <span className={cn(SWATCH, "bg-series-cost forced-colors:bg-[Highlight]")} />
+                  {kr(lang, r.figures.invoiced)}
+                </span>
               </span>
+              {beyond.gt(0) ? (
+                <span className="firm-beyond col-span-2 col-start-2 inline-flex items-center gap-1 font-medium text-[12.5px] text-warn @max-[700px]/work:col-span-2 @max-[700px]/work:col-start-1 @max-[700px]/work:row-start-3">
+                  <Icon name="attention" size={13} />
+                  {fill(u.chart.beyond, { amount: kr(lang, beyond) })}
+                </span>
+              ) : null}
             </li>
           );
         })}

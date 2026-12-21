@@ -130,7 +130,16 @@ const pick = (pg, name, buffer) => pg.locator('input[type="file"]').setInputFile
   check("the sidebar offers Kalkulationer, without a ⌘ number", (await nav.count()) === 1 && !/⌘/.test(await nav.innerText()));
   await pg.keyboard.press("Meta+k");
   check("Gå til offers it", (await pg.getByRole("option", { name: /Kalkulationer/ }).count()) === 1);
-  await pg.keyboard.press("Escape");
+  // Chosen there, the place opens with the focus on its heading, not left on the page behind Gå til.
+  await pg.keyboard.type("Kalkul");
+  await pg.keyboard.press("Enter");
+  await pg.getByRole("heading", { name: "Kalkulationer", level: 1 }).waitFor();
+  await pg.waitForTimeout(200);
+  check(
+    "chosen in Gå til, Kalkulationer opens with the focus on its heading",
+    await pg.locator("main h1").evaluate((e) => e === document.activeElement),
+    await pg.evaluate(() => document.activeElement?.tagName ?? ""),
+  );
 
   await toCalculations(pg);
   const rows = await listRows(pg);
@@ -143,7 +152,16 @@ const pick = (pg, name, buffer) => pg.locator('input[type="file"]').setInputFile
   );
   check("its summary counts them", /2 kalkulationer · 1 som kladde/.test(await pg.locator(".view-head").innerText()));
 
-  await openDraft(pg);
+  // Opened from the keyboard, the calculation takes the focus on its heading: the row that had it is gone.
+  await pg.getByRole("button", { name: "Eksempelvej 7, tilbud" }).focus();
+  await pg.keyboard.press("Enter");
+  await pg.getByRole("heading", { name: "Eksempelvej 7, tilbud", level: 1 }).waitFor();
+  await pg.waitForTimeout(200);
+  check(
+    "opened from the list, the focus is on the calculation's heading",
+    await pg.locator("main h1").evaluate((e) => e === document.activeElement),
+    await pg.evaluate(() => document.activeElement?.tagName ?? ""),
+  );
   const start = await kpis(pg);
   check(
     "opened: the figures worked out by @omnie/finance",
@@ -215,13 +233,36 @@ const pick = (pg, name, buffer) => pg.locator('input[type="file"]').setInputFile
   const line = await field(pg, `Budgetlinje, linje ${n} i Type A`).inputValue();
   check(
     "a description typed before brings its unit, cost and budget line",
-    unit === "m²" && cost === "1450" && line === "14",
+    // Grouped, as a field not being typed in shows a number (the QC of 2026-12-20).
+    unit === "m²" && cost === "1.450" && line === "14",
     `${unit} ${cost} ${line}`,
   );
   await field(pg, `Mængde, linje ${n} i Type A`).fill("2,4*3,1");
   check(
     "its quantity typed as a sum: the cost follows",
     (await pg.locator(`tr:has([aria-label="Mængde, linje ${n} i Type A"])`).innerText()).includes("10.788"),
+  );
+
+  // A DG of 100 % or more has no price: said in the field as it is typed, key by key, and the figures stay as they were
+  // at the last DG that had one. (It once divided by zero and took the page, and the unsaved changes, with it.) The
+  // discarding below takes it back.
+  const dg = field(pg, "DG %");
+  await dg.focus();
+  await dg.press("Meta+a");
+  for (const key of "10") await pg.keyboard.press(key);
+  const atTen = await kpis(pg);
+  await pg.keyboard.press("0");
+  check(
+    "a DG of 100 % is said to be out of range, and the page and its figures stay",
+    (await dg.count()) === 1 &&
+      (await dg.getAttribute("aria-invalid")) === "true" &&
+      (await pg.getByText(/^Skriv et tal fra [-−]900 til 99,99\.$/).count()) === 1 &&
+      (await pg.locator(".calculation-editor").count()) === 1 &&
+      (await kpis(pg)) === atTen,
+    await pg
+      .locator("main")
+      .innerText()
+      .then((s) => s.replace(/\s+/g, " ").slice(0, 160)),
   );
 
   // Discarded: back to what is saved, with Undo beside it.
@@ -262,14 +303,43 @@ const pick = (pg, name, buffer) => pg.locator('input[type="file"]').setInputFile
   await pg.getByRole("button", { name: "Godkend" }).click();
   const dialog = pg.getByRole("alertdialog");
   await dialog.waitFor();
+  const reason = dialog.getByRole("textbox", { name: "Hvorfor den godkendes" });
+  check("the dialog opens with the focus in its reason, ready to type", await reason.evaluate((e) => e === document.activeElement));
+  await pg.keyboard.press("Escape");
+  await dialog.waitFor({ state: "detached" });
+  // The dialog gives the focus back just after it is gone (Radix, in a timeout): waited for, at most 2 s.
+  await pg
+    .waitForFunction(() => document.activeElement?.textContent?.trim() === "Godkend", null, { timeout: 2_000 })
+    .catch(() => undefined);
+  const back = await pg.getByRole("button", { name: "Godkend" }).evaluate((e) => e === document.activeElement);
+  check("Escape closes it, and the focus goes back to Godkend", back);
+  if (back) await pg.keyboard.press("Enter");
+  else await pg.getByRole("button", { name: "Godkend" }).click();
+  await dialog.waitFor();
   await dialog.getByRole("button", { name: "Godkend" }).click();
   check(
     "approving without a reason is refused, said in the dialog",
     (await dialog.getByText("Skriv hvorfor den godkendes.").count()) === 1,
   );
-  await dialog.getByRole("textbox", { name: "Hvorfor den godkendes" }).fill("Accepteret af kunden");
-  await dialog.getByRole("button", { name: "Godkend" }).click();
+  await reason.focus();
+  await pg.keyboard.type("Accepteret af kunden");
+  await pg.keyboard.press("Meta+Enter");
+  const sent = await dialog.waitFor({ state: "detached", timeout: 5_000 }).then(
+    () => true,
+    () => false,
+  );
+  check("⌘Enter in the reason approves", sent);
+  if (!sent) await dialog.getByRole("button", { name: "Godkend" }).click();
   await pg.locator(".calc-approved").waitFor();
+  // Godkend goes once the approval is drawn, and the focus with it: waited for, at most 2 s.
+  await pg
+    .waitForFunction(() => document.activeElement === document.querySelector("main h1"), null, { timeout: 2_000 })
+    .catch(() => undefined);
+  check(
+    "approved, the focus goes to the page's heading, as Godkend is gone",
+    await pg.locator("main h1").evaluate((e) => e === document.activeElement),
+    await pg.evaluate(() => `${document.activeElement?.tagName} ${document.activeElement?.textContent?.slice(0, 40)}`),
+  );
   const approved = await pg.locator(".calc-approved").innerText();
   check(
     "approved: who, in which role, and why; nothing can be changed any more",
@@ -314,6 +384,18 @@ const pick = (pg, name, buffer) => pg.locator('input[type="file"]').setInputFile
   // A new one: the newest calculation's budget lines, one type to start from.
   await pg.getByRole("button", { name: "Ny kalkulation" }).click();
   await pg.getByRole("heading", { name: "Ny kalkulation", level: 1 }).waitFor();
+  await pg.waitForTimeout(200);
+  // In its title, selected, ready to be named (the audit of 2026-12-20, Sales 5; the QC the same day: three Tabs away).
+  const naming = await pg.evaluate(() => {
+    const el = document.activeElement;
+    return el instanceof HTMLInputElement
+      ? {
+          label: el.closest("label")?.textContent?.trim().split("\n")[0] ?? "",
+          all: el.selectionStart === 0 && el.selectionEnd === el.value.length,
+        }
+      : { tag: el?.tagName ?? "" };
+  });
+  check("a new calculation opens in its title, selected", naming.label?.startsWith("Titel") && naming.all === true, JSON.stringify(naming));
   const budget = await pg.locator("section[aria-labelledby=calc-budget] tbody tr").count();
   check("a new calculation starts with the newest one's budget lines", budget === 9, `${budget} rows`);
   await field(pg, "Enhedskost, linje 1 i Type A").fill("1000");
@@ -328,7 +410,7 @@ const pick = (pg, name, buffer) => pg.locator('input[type="file"]').setInputFile
   await toCalculations(pg);
   check(
     "another place and back: the calculation open as it was left, not saved",
-    (await field(pg, "Enhedskost, linje 1 i Type A").inputValue()) === "1000" && (await pg.locator(".save-bar").count()) === 1,
+    (await field(pg, "Enhedskost, linje 1 i Type A").inputValue()) === "1.000" && (await pg.locator(".save-bar").count()) === 1,
   );
   await pg.close();
 }
@@ -606,6 +688,109 @@ const pick = (pg, name, buffer) => pg.locator('input[type="file"]').setInputFile
     (await field(pg, "Betaling").inputValue()) === "Netto 8 dage." &&
       (await field(pg, "Overskrift").inputValue()) === "" &&
       (await pg.locator(".calc-offer-to").inputValue()) === "",
+  );
+  await pg.close();
+}
+
+// On a phone the lines' table scrolls inside its panel, the page doesn't (the QC of 2026-12-20: the hidden name of the actions'
+// column was placed against the page, beyond the table, and widened it by 299px).
+{
+  const pg = await page();
+  await toCalculations(pg);
+  await openDraft(pg);
+  await pg.setViewportSize({ width: 390, height: 844 });
+  await pg.waitForTimeout(200);
+  const wide = await pg.evaluate(() => document.documentElement.scrollWidth);
+  check("a calculation on a phone: the page doesn't scroll sideways", wide <= 390, `${wide}px`);
+  await pg.close();
+}
+
+// A sold (approved) calculation offers its budget in one press, rather than the way round by the sidebar and Budgetter's
+// list (the QC of 2026-12-20).
+{
+  const pg = await page();
+  await toCalculations(pg);
+  await pg.getByRole("button", { name: "Lyngby Hovedgade 22, solgt" }).click();
+  await pg.getByRole("heading", { name: "Lyngby Hovedgade 22, solgt", level: 1 }).waitFor();
+  const offered = await pg.getByRole("button", { name: "Lav budget" }).count();
+  check("an approved calculation offers Lav budget", offered === 1, `${offered}`);
+  if (offered === 1) {
+    await pg.getByRole("button", { name: "Lav budget" }).click();
+    await pg.getByRole("heading", { name: "048 Lyngby Hovedgade 22: Oprindeligt budget", level: 1 }).waitFor({ timeout: 10_000 });
+    const basis = await pg.locator(".budget-basis").innerText();
+    check("…which makes it in Budgetter, from that calculation", basis.includes("kalkulationen “Lyngby Hovedgade 22, solgt”"), basis);
+  }
+  await pg.close();
+}
+
+// The QC of 2026-12-20: amounts in the fields had no thousands separators ("2547200" under "2.547.200,00 kr."), and an
+// approved calculation's fields were grey boxes at half opacity (about 3.2:1). A number field shows its number grouped
+// when it isn't being typed in, and as typed while it is; an approved record's fields read as text, in ink.
+{
+  const pg = await page();
+  await toCalculations(pg);
+  await openDraft(pg);
+  const numbers = pg.locator(".calculation-editor input[inputmode=decimal]");
+  const values = await numbers.evaluateAll((is) => is.map((i) => i.value));
+  const at = values.findIndex((v) => /^\d{1,3}(\.\d{3})+(,\d+)?$/.test(v));
+  check("an amount not being typed in is grouped by thousands", at >= 0, values.slice(0, 10).join(" | "));
+  if (at >= 0) {
+    const one = numbers.nth(at);
+    const shown = await one.inputValue();
+    // Reached by Tab, as a person moving through the fields reaches it.
+    await one.focus();
+    await pg.keyboard.press("Shift+Tab");
+    await pg.keyboard.press("Tab");
+    const typing = await one.inputValue();
+    const selected = await one.evaluate((i) => i.selectionStart === 0 && i.selectionEnd === i.value.length);
+    check(
+      "…and as typed while it has the focus, all of it selected, so typing replaces it",
+      typing === shown.replaceAll(".", "") && selected,
+      `${shown} → ${typing}, selected ${selected}`,
+    );
+    await one.fill("1234,5");
+    await pg.keyboard.press("Tab");
+    check("a number typed is grouped once the field is left", (await one.inputValue()) === "1.234,5", await one.inputValue());
+    // Not focused, then all of it selected and typed over in one go (as Playwright's fill does): the marks go before the
+    // selection is made, so the number is replaced, not added to (a stade's value read "31389003000000").
+    await one.fill("2000000");
+    await pg.keyboard.press("Tab");
+    check("a grouped number selected and typed over is replaced", (await one.inputValue()) === "2.000.000", await one.inputValue());
+    const caret = await one.evaluate(async (i) => {
+      i.setSelectionRange(5, 5); // after "2.000"
+      i.focus();
+      await new Promise((done) => setTimeout(done, 0)); // the focus handled
+      return { value: i.value, at: i.selectionStart };
+    });
+    check(
+      "a caret in a grouped number stays by its digit when the marks go",
+      caret.value === "2000000" && caret.at === 4,
+      JSON.stringify(caret),
+    );
+  }
+  await pg.close();
+}
+{
+  const pg = await page();
+  await toCalculations(pg);
+  await pg.getByRole("button", { name: "Lyngby Hovedgade 22, solgt" }).click();
+  await pg.getByRole("heading", { name: "Lyngby Hovedgade 22, solgt", level: 1 }).waitFor();
+  const locked = await pg
+    .locator(".calculation-editor input[inputmode=decimal]")
+    .first()
+    .evaluate((i) => {
+      const probe = document.createElement("span");
+      probe.style.color = "var(--ink)";
+      document.body.append(probe);
+      const ink = getComputedStyle(probe).color;
+      probe.remove();
+      const s = getComputedStyle(i);
+      return { disabled: i.disabled, opacity: s.opacity, ink: s.color === ink, value: i.value };
+    });
+  check(
+    "an approved calculation's numbers read as text, in ink, at full strength",
+    locked.disabled && locked.opacity === "1" && locked.ink,
+    JSON.stringify(locked),
   );
   await pg.close();
 }

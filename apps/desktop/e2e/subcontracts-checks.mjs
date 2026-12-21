@@ -82,6 +82,17 @@ const firmRow = (pg, name) => pg.locator(".ue-firms tbody tr").filter({ hasText:
     order.join(" "),
   );
   check("one overdue says so", (all[0] ?? "").includes("forfalden for 3 dage siden"), all[0]);
+  // A due date's colour comes with an icon, never alone: overdue in the bad colour, soon in the warning one.
+  const icons = await pg
+    .locator(".ue-decisions li.decision")
+    .evaluateAll((lis) =>
+      lis.map((li) =>
+        [...li.querySelectorAll(".text-bad, .text-warn")]
+          .filter((e) => /forfal/.test(e.textContent ?? ""))
+          .map((e) => e.querySelectorAll("svg").length),
+      ),
+    );
+  check("each due date in colour has its icon", icons.flat().length > 0 && icons.flat().every((n) => n === 1), JSON.stringify(icons));
   const na = flat(await line(pg, "NA-2077").innerText());
   check(
     "one beyond the work says by how much, what the firm claims against the stade, and what may be approved",
@@ -98,6 +109,50 @@ const firmRow = (pg, name) => pg.locator(".ue-firms tbody tr").filter({ hasText:
     s.includes("Kontorets vurdering: 75 %") && s.includes("72.000,00 kr. i alt, 48.000,00 kr. godkendt før"),
     s,
   );
+  // Drawn as well as said: the judgement short, and the invoices against the work as two bars (as the firms' chart
+  // draws them), what the work justifies over what is invoiced, the part beyond the work in red. The sentences above are
+  // a screen reader's (sr-only); the drawing is hidden from it.
+  const drawn = async (number) =>
+    line(pg, number).evaluate((li) => {
+      const plain = (s) => s.replace(/[\s\u00a0\u202f]+/g, " ").trim();
+      const m = li.querySelector(".work-meter");
+      const short = [...li.querySelectorAll('[aria-hidden="true"]')].find(
+        (e) => e.checkVisibility() && /^(Stade|Kontoret)/.test(e.textContent ?? ""),
+      );
+      if (!m) return { short: short ? plain(short.textContent) : null, meter: null };
+      const kids = [...m.children];
+      const bars = kids
+        .filter((c) => c.children.length > 0)
+        .map((b) => [...b.children].map((s) => ({ w: Number.parseFloat(s.style.width), red: s.classList.contains("bg-bad") })));
+      const labels = kids.filter((c) => c.children.length === 0).map((c) => plain(c.textContent ?? ""));
+      return { short: short ? plain(short.textContent) : null, hidden: m.getAttribute("aria-hidden"), bars, labels };
+    });
+  const sDrawn = await drawn("S-5602");
+  const [sWork, sBills] = sDrawn.bars ?? [[], []];
+  check(
+    "drawn: the office's judgement short, and 72.000 justified against 48.000 before and 24.000 now, no red",
+    sDrawn.short === "Kontoret: 75 %" &&
+      sDrawn.hidden === "true" &&
+      sDrawn.labels?.join(" | ") === "berettiget 72.000,00 kr. | faktureret 72.000,00 kr." &&
+      sWork.length === 1 &&
+      sBills.length === 2 &&
+      sBills[1].w > 0 &&
+      Math.abs(sBills[0].w - 2 * sBills[1].w) < 0.1 &&
+      Math.abs(sWork[0].w - (sBills[0].w + sBills[1].w)) < 0.1 &&
+      !sDrawn.bars.flat().some((x) => x.red),
+    JSON.stringify(sDrawn),
+  );
+  const naDrawn = await drawn("NA-2077");
+  check(
+    "drawn: the stade's part and month short, and the invoice beyond the work in red past what is justified",
+    naDrawn.short === "Stade 95 % · Opgang A · nov. 2026" &&
+      naDrawn.labels?.join(" | ") === "berettiget 374.490,00 kr. | faktureret 400.000,00 kr." &&
+      naDrawn.bars?.[1].length === 3 &&
+      naDrawn.bars[1][2].red &&
+      naDrawn.bars[1][2].w > 0,
+    JSON.stringify(naDrawn),
+  );
+  check("one with nothing to judge it by draws no bars", (await drawn("GA-77")).meter === null);
   const ga = flat(await line(pg, "GA-77").innerText());
   check(
     "one with nothing to judge it by offers to judge it, not to approve it",
@@ -111,6 +166,40 @@ const firmRow = (pg, name) => pg.locator(".ue-firms tbody tr").filter({ hasText:
     "the chart says each firm's work done and invoicing in words",
     words === "Højt & Sikkert Stillads ApS: udført 72.000,00 kr., faktureret 72.000,00 kr.",
     words,
+  );
+  // The audit of 2026-12-20: Nordlys invoices 25.510 beyond the work, yet its violet bar was shorter than its orange (the
+  // work before the share held back until handover). The orange now shows what may be paid, the held-back share lighter
+  // after it, and the row says how far the invoicing goes beyond the work, with its icon; the amounts say which is which.
+  const nordlys = pg.locator(".ue-chart li").filter({ hasText: "Nordlys" });
+  const widthOf = (part) =>
+    nordlys
+      .locator(`[data-part="${part}"]`)
+      .evaluate((e) => e.getBoundingClientRect().width)
+      .catch(() => 0);
+  const payable = await widthOf("payable");
+  const held = await widthOf("held");
+  check(
+    "the work done shows what may be paid, and the share held back until handover after it",
+    payable > 0 && Math.abs(payable / (payable + held) - 0.9) < 0.01,
+    `${payable} + ${held}`,
+  );
+  const flag = nordlys.locator(".firm-beyond");
+  check(
+    "a firm invoicing beyond the work says so in its row, with the icon",
+    flat((await flag.textContent().catch(() => "")) ?? "") === "25.510,00 kr. ud over arbejdet" &&
+      (await flag.locator("svg").count()) === 1,
+    flat((await flag.textContent().catch(() => "")) ?? ""),
+  );
+  const amounts = flat(
+    await nordlys
+      .locator(".firm-amounts")
+      .innerText()
+      .catch(() => ""),
+  );
+  check("its amounts are said in kroner", amounts === "416.100,00 kr. 400.000,00 kr.", amounts);
+  check(
+    "a firm within the work has no such line",
+    (await pg.locator(".ue-chart li").filter({ hasText: "Højt & Sikkert" }).locator(".firm-beyond").count()) === 0,
   );
   await pg.close();
 }
@@ -132,11 +221,25 @@ const firmRow = (pg, name) => pg.locator(".ue-firms tbody tr").filter({ hasText:
       flat(await note.inputValue()) === "Godkendt 169.490,00 kr. af 195.000,00 kr. efter stade 95 %; 25.510,00 kr. ud over arbejdet",
     `${await amount.inputValue()} | ${await note.inputValue()}`,
   );
+  check("the dialog opens with the focus in the amount", await amount.evaluate((e) => e === document.activeElement));
+  await amount.fill("195.000");
+  check(
+    "approving more than the work justifies: the note says so with the amount, and so does the field",
+    flat(await note.inputValue()) === "Godkendt 195.000,00 kr. af 195.000,00 kr., 25.510,00 kr. mere end stade 95 % berettiger" &&
+      (await dialog.getByText(/^25\.510,00\skr\. mere end arbejdet berettiger$/).count()) === 1,
+    `${await note.inputValue()}`,
+  );
   await amount.fill("200.000");
   await dialog.getByRole("button", { name: "Godkend", exact: true }).click();
   const over = flat(await dialog.getByRole("alert").innerText());
   check("more than the invoice is refused", over === "Højst fakturaens beløb, 195.000,00 kr.", over);
   await amount.fill("169.490");
+  check(
+    "back to what the work justifies, the note says that again",
+    flat(await note.inputValue()) === "Godkendt 169.490,00 kr. af 195.000,00 kr. efter stade 95 %; 25.510,00 kr. ud over arbejdet" &&
+      (await dialog.getByText(/mere end arbejdet berettiger$/).count()) === 0,
+    `${await note.inputValue()}`,
+  );
   await dialog.getByRole("button", { name: "Godkend", exact: true }).click();
   await dialog.waitFor({ state: "detached" });
   check(
@@ -257,6 +360,35 @@ const firmRow = (pg, name) => pg.locator(".ue-firms tbody tr").filter({ hasText:
     "registered with Enter: it is to decide, due 14 January, and may be approved for what the work has left",
     ep.includes("forfalder 14. januar 2027") && ep.includes("Godkend 12.500") && (await pg.locator(".ue-invoice-form").count()) === 0,
     ep,
+  );
+
+  // The audit of 2026-12-20 (M17): an invoice dated 1 June 2027 was taken without a word, and one the work has nothing
+  // left for offered "Godkend 0". Dated after today, it says so; with nothing left, approving asks for the amount.
+  await pg.getByRole("button", { name: "Ny faktura" }).first().click();
+  await form.waitFor();
+  // Tagværket Øst's work has nothing left to approve: all it justifies is approved.
+  const tag = (await form.getByLabel("Firma", { exact: true }).locator("option").allTextContents()).find((o) => o.startsWith("Tagværket"));
+  await form.getByLabel("Firma", { exact: true }).selectOption({ label: tag ?? "" });
+  await form.getByLabel("Dato", { exact: true }).fill("2027-06-01");
+  await form.getByLabel("Fakturanummer").fill("T-1");
+  await form.getByLabel("Beløb ekskl. moms").fill("1.000");
+  await form.getByLabel("Fakturanummer").press("Enter");
+  await pg
+    .getByText(/Faktura T-1 fra .* er registreret\./)
+    .waitFor({ timeout: 10_000 })
+    .catch(() => {});
+  const ahead = line(pg, "T-1");
+  const aheadText = flat(await ahead.innerText().catch(() => ""));
+  check(
+    "an invoice dated after today says so, with the date, as something to look at",
+    aheadText.includes("Fakturaen er dateret 1. juni 2027, efter i dag. Er datoen rigtig?") &&
+      (await ahead.locator("li.text-warn", { hasText: "efter i dag" }).locator("svg").count()) === 1,
+    aheadText,
+  );
+  check(
+    "where the work has nothing left for it, no Godkend 0: approving asks for the amount",
+    !/Godkend 0(\D|$)/.test(aheadText) && (await ahead.getByRole("button", { name: /^Godkend et beløb af faktura T-1/ }).count()) === 1,
+    aheadText,
   );
 
   await pg.getByRole("button", { name: "Ny underentreprise" }).click();
@@ -441,6 +573,7 @@ const firmRow = (pg, name) => pg.locator(".ue-firms tbody tr").filter({ hasText:
       na.includes("Approve 169,490"),
     na,
   );
+  check("in English: the work drawn as Progress, not Stade", /Progress 95\s?%/.test(na) && !na.includes("Stade"), na);
   const fits = await pg.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
   const table = await pg.locator(".ue-firms").evaluate((e) => e.scrollWidth <= e.clientWidth + 1);
   check("a narrow window: nothing wider than it, the firms' table within its panel", fits && table, `${fits} ${table}`);
