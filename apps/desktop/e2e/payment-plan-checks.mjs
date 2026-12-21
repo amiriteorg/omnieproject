@@ -518,6 +518,41 @@ for (const theme of ["light", "dark"]) {
   await pg.close();
 }
 
+// ── A field in error isn't saved as its last good value ─────────────────────────────────────────────────────────────────
+// The audit of 2026-12-21: "12x" in Beløb showed its error, yet Gem saved 12 kr., the last value that parsed. Gem and ⌘S
+// say which field to fix, put the person in it, and save nothing.
+{
+  const pg = await page();
+  await makePlan(pg);
+  const amountField = pg.getByLabel("Beløb, Opstart", { exact: true });
+  await amountField.fill("12x");
+  await pg.getByLabel("Dato, Solgt", { exact: true }).focus();
+  await pg.getByRole("button", { name: "Gem", exact: true }).click();
+  await pg.waitForTimeout(300);
+  const said = flat(await message(pg));
+  const focused = await amountField.evaluate((e) => e === document.activeElement);
+  check(
+    "Gem with a field in error saves nothing, says which field, and puts the person in it",
+    said === "Ret »Beløb, Opstart« først." &&
+      focused &&
+      (await pg.locator(".save-bar").count()) === 1 &&
+      (await amountField.inputValue()) === "12x",
+    `${said} | focused ${focused} | ${await amountField.inputValue()}`,
+  );
+  await pg.getByLabel("Dato, Solgt", { exact: true }).focus();
+  await pg.keyboard.press(process.platform === "darwin" ? "Meta+s" : "Control+s");
+  await pg.waitForTimeout(300);
+  check(
+    "…and so does ⌘S",
+    (await amountField.evaluate((e) => e === document.activeElement)) && (await pg.locator(".save-bar").count()) === 1,
+  );
+  await amountField.fill("12000");
+  await pg.getByRole("button", { name: "Gem", exact: true }).click();
+  await pg.locator(".save-bar").waitFor({ state: "detached", timeout: 10_000 });
+  check("put right, it saves", (await pg.locator(".save-bar").count()) === 0);
+  await pg.close();
+}
+
 // ── A date typed, key by key, as a person types it ───────────────────────────────────────────────────────────────────
 {
   const pg = await page();

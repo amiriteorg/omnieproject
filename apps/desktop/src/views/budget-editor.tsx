@@ -48,7 +48,7 @@ import { MAC } from "../lib/platform.ts";
 import { mayApprove, mayWrite, type Names, type RecordHead, type Records, type RecordsFailure, type VersionInfo } from "../lib/records.ts";
 import { cn } from "../lib/utils.ts";
 import { Approve, amount, FailureBanner, failureText, History, Key, money, RowButton } from "./calculation-editor.tsx";
-import { NARROW, NumberField, TextArea, TextField } from "./calculation-fields.tsx";
+import { fieldInError, NARROW, NumberField, TextArea, TextField } from "./calculation-fields.tsx";
 
 // One project budget (module 3): its revenue and the cost of each budget line, with DB and DG worked out by
 // @omnie/finance as the portal does on saving. An original is made from the sold calculation; once approved it is frozen,
@@ -278,6 +278,11 @@ export function BudgetEditor({
 
   const save = async (on?: number) => {
     if (!working || busy) return;
+    const wrong = fieldInError();
+    if (wrong !== null) {
+      setMessage({ text: fill(c.fixFirst, { field: wrong }), alert: true });
+      return;
+    }
     if (working.project === null) {
       setMessage({ text: e.flaw["no-project"], alert: true });
       goTo("project");

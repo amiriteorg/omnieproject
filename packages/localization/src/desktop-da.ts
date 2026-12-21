@@ -2052,6 +2052,7 @@ export const desktopDa: DesktopUi = {
     approveNote: "Hvorfor den godkendes",
     approveNeedsNote: "Skriv hvorfor den godkendes.",
     approveUnsaved: "Gem ændringerne først: det er en gemt version, der godkendes.",
+    fixFirst: "Ret »{field}« først.",
     approving: "Godkender…",
     approved: "Godkendt {when} af {name} som {role}: “{note}”",
     approvedReadOnly: "En godkendt kalkulation kan ikke ændres. Kopiér den som ny for at arbejde videre fra den.",

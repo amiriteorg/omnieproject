@@ -33,7 +33,7 @@ import { mayApprove, mayWrite, type Names, type RecordHead, type Records, type R
 import { cn } from "../lib/utils.ts";
 import { Look, projectLabel } from "./budget-editor.tsx";
 import { Approve, type ApproveWords, amount, FailureBanner, failureText, History, Key, money, RowButton } from "./calculation-editor.tsx";
-import { NARROW, NumberField, TextArea, TextField } from "./calculation-fields.tsx";
+import { fieldInError, NARROW, NumberField, TextArea, TextField } from "./calculation-fields.tsx";
 // A type only, gone from the built page: Budgetter's chunk loads when it is opened.
 import type { ToBudgets } from "./project-budget.tsx";
 
@@ -268,6 +268,11 @@ export function ChangeOrderEditor({
 
   const save = async (on?: number) => {
     if (!working || busy) return;
+    const wrong = fieldInError();
+    if (wrong !== null) {
+      setMessage({ text: fill(c.fixFirst, { field: wrong }), alert: true });
+      return;
+    }
     if (working.project === null) {
       setMessage({ text: e.flaw["no-project"], alert: true });
       goTo("project");

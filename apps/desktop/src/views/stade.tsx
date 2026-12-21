@@ -43,7 +43,7 @@ import { stadeSays, stadeTotals } from "../lib/stade-says.ts";
 import { cn } from "../lib/utils.ts";
 import { Look, projectLabel, type Said } from "./budget-editor.tsx";
 import { amount, FailureBanner, failureText, Key, money } from "./calculation-editor.tsx";
-import { NARROW, NumberField, TextField } from "./calculation-fields.tsx";
+import { fieldInError, NARROW, NumberField, TextField } from "./calculation-fields.tsx";
 import type { PlansTarget } from "./payment-plans.tsx";
 import { MoneyPanel, ProgressChart } from "./stade-chart.tsx";
 
@@ -723,6 +723,11 @@ function StadeEditor({
 
   const save = async (on?: number) => {
     if (!working || busy) return;
+    const wrong = fieldInError();
+    if (wrong !== null) {
+      setMessage({ text: fill(c.fixFirst, { field: wrong }), alert: true });
+      return;
+    }
     if (working.project === null) {
       setMessage({ text: e.noProject, alert: true });
       goTo("project");

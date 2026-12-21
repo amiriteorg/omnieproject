@@ -2060,6 +2060,7 @@ const EN = {
     approveNote: "Why it is approved",
     approveNeedsNote: "Say why it is approved.",
     approveUnsaved: "Save the changes first: what is approved is a saved version.",
+    fixFirst: "Fix “{field}” first.",
     approving: "Approving…",
     approved: "Approved {when} by {name} as {role}: “{note}”",
     approvedReadOnly: "An approved estimate can't be changed. Copy it as new to work from it.",

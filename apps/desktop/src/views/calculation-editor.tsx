@@ -88,7 +88,7 @@ import {
   type VersionInfo,
 } from "../lib/records.ts";
 import { cn } from "../lib/utils.ts";
-import { NARROW, NumberField, TextArea, TextField } from "./calculation-fields.tsx";
+import { fieldInError, NARROW, NumberField, TextArea, TextField } from "./calculation-fields.tsx";
 import { DropHint, ImportButton, readCalculationFile, saveCalculationFile, useFileDrop } from "./calculation-file-actions.tsx";
 import { OfferPanel, type SavedOffer } from "./offer-panel.tsx";
 
@@ -352,6 +352,12 @@ export function CalculationEditor({
   /** Saves what the page shows: answers with what was saved, or why it wasn't (said at the top too). */
   const save = async (on?: number): Promise<SavedOffer | { readonly failed: string }> => {
     if (!working || busy) return { failed: failureText(t, { code: "unexpected" }) };
+    const wrong = fieldInError();
+    if (wrong !== null) {
+      const text = fill(c.fixFirst, { field: wrong });
+      setMessage({ text, alert: true });
+      return { failed: text };
+    }
     const body = tidy(working.calculation);
     const draft = { title: working.title.trim() || c.newTitle, project: working.project, body, note: note.trim() || null };
     setBusy("save");

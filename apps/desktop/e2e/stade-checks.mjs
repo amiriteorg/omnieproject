@@ -598,6 +598,39 @@ const after = monthName(new Date(now.getFullYear(), now.getMonth(), 1));
   await pg.close();
 }
 
+// ── A figure in error isn't saved as its last good value ────────────────────────────────────────────────────────────────
+// The audit of 2026-12-21: "120" in a 0–100 field showed its error, yet ⌘S saved 12 %, and Overfaktureret 81.332 became
+// 854.732. ⌘S says which field to fix, puts the person in it, and saves nothing.
+{
+  const pg = await page();
+  await toStade(pg);
+  await pg.getByRole("button", { name: "036 Strandvejen 12" }).click();
+  await pg.getByRole("heading", { name: "Stade: 036 Strandvejen 12" }).waitFor();
+  const field = pg.getByLabel("Opgang A, november 2026, procent færdig", { exact: true });
+  const was = await field.inputValue();
+  // Typed as a person types it: "12" on the way is a good figure, so there is something to save.
+  await field.fill("");
+  await field.pressSequentially("120");
+  await pg.keyboard.press("Tab");
+  await pg.keyboard.press(process.platform === "darwin" ? "Meta+s" : "Control+s");
+  await pg.waitForTimeout(400);
+  const said = spaced(
+    await pg
+      .locator(".stade-message")
+      .innerText()
+      .catch(() => ""),
+  ).replace(/\s+/g, " ");
+  check(
+    "⌘S with a figure out of range saves nothing, says which, and puts the person in it",
+    said === "Ret »Opgang A, november 2026, procent færdig« først." &&
+      (await field.evaluate((e) => e === document.activeElement)) &&
+      (await pg.locator(".save-bar").count()) === 1 &&
+      (await field.inputValue()) === "120",
+    `${said} | was ${was}`,
+  );
+  await pg.close();
+}
+
 // ── A stade started for a project without one ─────────────────────────────────────────────────────────────────────────
 {
   const pg = await page();
