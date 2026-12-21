@@ -477,6 +477,19 @@ export function PaymentPlanEditor({
   // From both: e-conomic's invoices where read, and the marks made by hand, as the organization reads them.
   const pay = payments(plan, paid, from);
   const flaws = viewing === null ? planFlaws(working, id, kept, sold, changeOrders, today, economic, paid, from) : [];
+  const off = flaws.find((f): f is Extract<PlanFlaw, { kind: "off-contract" }> => f.kind === "off-contract") ?? null;
+  /** From the save bar to what there is to look at, which sits under the rows: its first fix, or the list itself. */
+  const toLook = () => {
+    const look = root.current?.querySelector<HTMLElement>(".payment-plan-look");
+    if (!look) return;
+    look.scrollIntoView({ block: "center" });
+    const first = look.querySelector<HTMLElement>("li button");
+    if (first) first.focus({ preventScroll: true });
+    else {
+      look.setAttribute("tabindex", "-1");
+      look.focus({ preventScroll: true });
+    }
+  };
   const projectFree = editable && head === null;
   const projectOptions: { readonly number: string; readonly name: string }[] = [...projects];
   if (project !== null && !projects.some((x) => x.number === project)) projectOptions.push({ number: project, name: "" });
@@ -568,6 +581,17 @@ export function PaymentPlanEditor({
           stop,
           text: fill(e.flaw["negative-row"], { name: f.name || rowName(f.id), amount: amount(lang, f.amount) }),
           fix: editable ? { label: e.fix["negative-row"], run: () => goTo(`amount-${f.id}`) } : null,
+        };
+      case "date-before-phase":
+        return {
+          stop,
+          text: fill(e.flaw["date-before-phase"], {
+            name: f.name || rowName(f.id),
+            date: formatDateShort(lang, f.due),
+            earlier: f.earlier.name || rowName(f.earlier.id),
+            earlierDate: formatDateShort(lang, f.earlier.due),
+          }),
+          fix: editable ? { label: e.fix["date-before-phase"], run: () => goTo(`due-${f.id}`) } : null,
         };
       case "off-contract":
         return {
@@ -741,7 +765,6 @@ export function PaymentPlanEditor({
       <PageHead
         className="mb-0"
         title={heading}
-        beside={dirty ? <span className="payment-plan-state font-medium text-[13px] text-ink-2">{c.unsaved}</span> : null}
         summary={
           head
             ? fill(c.version, {
@@ -939,7 +962,21 @@ export function PaymentPlanEditor({
 
       <KpiStrip label={e.figures} className="mb-0">
         <Key label={e.contractSum} value={sum ? money(lang, sum) : null} note={sum ? p.exclVat : p.unknown} />
-        <Key label={e.planned} value={money(lang, figures.planned)} note={fill(e.plannedNote, { total: amount(lang, figures.total) })} />
+        <Key
+          label={e.planned}
+          value={money(lang, figures.planned)}
+          note={
+            <>
+              {fill(e.plannedNote, { total: amount(lang, figures.total) })}
+              {off ? (
+                <span className="payment-plan-off mt-1 flex items-center gap-1 font-medium text-warn">
+                  <Icon name="attention" size={13} className="shrink-0" />
+                  {fill(off.difference.isNegative() ? e.plannedOver : e.plannedShort, { amount: amount(lang, off.difference.abs()) })}
+                </span>
+              ) : null}
+            </>
+          }
+        />
         <Key label={e.invoiced} value={money(lang, figures.invoiced)} note={p.exclVat} />
         <Key label={e.toInvoice} value={money(lang, figures.toInvoice)} note={p.exclVat} />
       </KpiStrip>
@@ -992,6 +1029,20 @@ export function PaymentPlanEditor({
           }}
         >
           <span className="font-medium text-[13px] text-ink-2">{c.unsaved}</span>
+          {flaws.length > 0 ? (
+            <button
+              type="button"
+              className={cn(LINK, "payment-plan-look-count inline-flex items-center gap-1 text-[13px]")}
+              onClick={toLook}
+            >
+              <Icon
+                name="attention"
+                size={14}
+                className={cn("shrink-0", flaws.some((f) => STOPS.has(f.kind)) ? "text-bad" : "text-warn")}
+              />
+              {fill(e.lookCount, { count: flaws.length })}
+            </button>
+          ) : null}
           <button type="button" className={cn(LINK, "text-[13px]")} onClick={discard}>
             {c.discard}
           </button>
@@ -1283,7 +1334,7 @@ function Rows({
                       ))}
                     </select>
                   </td>
-                  <td className={CELL} data-label={e.columns.due}>
+                  <td className={CELL} data-fix={`due-${m.id}`} data-label={e.columns.due}>
                     <DayField
                       className={cn(FIELD, NARROW)}
                       aria-label={`${e.columns.due}, ${label}`}

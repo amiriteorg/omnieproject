@@ -244,6 +244,31 @@ describe("what a payment plan has to look at", () => {
     expect(other[0]).toMatchObject({ kind: "contract-not-sold", sold: null });
   });
 
+  it("says a row dated before a row of an earlier phase, beside the earlier one dated last (audit 2026-12-21, money 6)", () => {
+    const plan = planFor(s);
+    const [solgt, opstart, udfoerelse, aflevering] = plan.milestones;
+    if (!solgt || !opstart || !udfoerelse || !aflevering) throw new Error("rows");
+    let dated = setMilestone(plan, solgt.id, { due: "2027-02-01" });
+    dated = setMilestone(dated, opstart.id, { due: "2027-04-10" });
+    dated = setMilestone(dated, udfoerelse.id, { due: "2027-06-01" });
+    dated = setMilestone(dated, aflevering.id, { due: "2027-03-10" });
+    expect(flawsOf(dated)).toEqual([
+      {
+        kind: "date-before-phase",
+        id: aflevering.id,
+        name: "Fase aflevering",
+        due: "2027-03-10",
+        earlier: { id: udfoerelse.id, name: "Fase udfoerelse", due: "2027-06-01" },
+      },
+    ]);
+    // In order, on the same day, undated, without a phase or with one the lifecycle doesn't have: nothing is said.
+    expect(flawsOf(setMilestone(dated, aflevering.id, { due: "2027-07-01" }))).toEqual([]);
+    expect(flawsOf(setMilestone(dated, aflevering.id, { due: "2027-06-01" }))).toEqual([]);
+    expect(flawsOf(setMilestone(dated, aflevering.id, { due: null }))).toEqual([]);
+    expect(flawsOf(setMilestone(dated, aflevering.id, { phase: null }))).toEqual([]);
+    expect(flawsOf(setMilestone(dated, aflevering.id, { phase: "egen-fase" }))).toEqual([]);
+  });
+
   it("says rows that don't add up to the contract, by how much and which way", () => {
     const plan = planFor(s);
     const first = plan.milestones[0];

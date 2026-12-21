@@ -241,6 +241,41 @@ async function signedChangeOrder(pg) {
       overText.includes("Læg det på Aflevering"),
     overText,
   );
+  // The audit of 2026-12-21 (money 5, 14 and 16): the Planlagt card says it too, excl. VAT first as the other cards do;
+  // "Ikke gemt" is said once, in the save bar, and the bar takes the person to what there is to look at under the rows.
+  const overBy = /giver ([\d.,]+) mere/.exec(overText)?.[1] ?? "?";
+  const card = flat(await pg.locator("dl.kpis .kpi").filter({ hasText: "Planlagt" }).innerText());
+  check(
+    "the Planlagt card: excl. VAT with the total incl., and how far over the contract, with the icon",
+    /Ekskl\. moms · [\d.,]+ inkl\. /.test(card) &&
+      card.endsWith(`${overBy} over kontrakten`) &&
+      (await pg.locator(".payment-plan-off svg").count()) === 1,
+    card,
+  );
+  const unsavedSaid = await pg.locator(".payment-plan-editor").getByText("Ikke gemt", { exact: true }).count();
+  check(
+    '…"Ikke gemt" is said once, in the save bar',
+    unsavedSaid === 1 && (await pg.locator(".save-bar").getByText("Ikke gemt", { exact: true }).count()) === 1,
+    `${unsavedSaid} times`,
+  );
+  const lookCount = pg.locator(".save-bar .payment-plan-look-count");
+  const counted = flat((await lookCount.textContent().catch(() => "")) ?? "");
+  if ((await lookCount.count()) === 1) await lookCount.click();
+  const landed = await pg.evaluate(() => {
+    const at = document.activeElement;
+    const bar = document.querySelector(".save-bar")?.getBoundingClientRect();
+    const r = at?.getBoundingClientRect();
+    return {
+      text: at?.textContent ?? "",
+      inLook: at?.closest(".payment-plan-look") !== null,
+      seen: Boolean(r && bar && r.top >= 0 && r.bottom <= bar.top),
+    };
+  });
+  check(
+    "the save bar says what there is to look at, and takes the person to its first fix, in sight above the bar",
+    counted === "2 at se på" && landed.inLook && landed.text === "Læg det på Aflevering" && landed.seen,
+    `${counted} | ${JSON.stringify(landed)}`,
+  );
   await pg.locator('[data-flaw="off-contract"]').getByRole("button").click();
   const fixed = await flaws(pg);
   const afterFix = await pg.getByLabel("Andel af kontraktsummen, Aflevering", { exact: true }).inputValue();
@@ -555,6 +590,42 @@ for (const theme of ["light", "dark"]) {
   await pg.getByRole("button", { name: "Gem", exact: true }).click();
   await pg.locator(".save-bar").waitFor({ state: "detached", timeout: 10_000 });
   check("put right, it saves", (await pg.locator(".save-bar").count()) === 0);
+  await pg.close();
+}
+
+// ── Instalments dated against the phases ─────────────────────────────────────────────────────────────────────────────
+// The audit of 2026-12-21 (money 6): Aflevering dated before Udførelse was not caught. It is said, with both dates and the
+// way to the date that is likely wrong.
+{
+  const pg = await page();
+  await makePlan(pg);
+  for (const [name, day] of [
+    ["Solgt", "2027-02-01"],
+    ["Opstart", "2027-04-10"],
+    ["Udførelse", "2027-06-01"],
+    ["Aflevering", "2027-03-10"],
+  ]) {
+    await pg.getByLabel(`Dato, ${name}`, { exact: true }).fill(day);
+  }
+  await pg.getByLabel("Beløb, Solgt", { exact: true }).focus();
+  const said = flat(
+    (await pg
+      .locator('[data-flaw="date-before-phase"]')
+      .textContent()
+      .catch(() => "")) ?? "",
+  );
+  check(
+    "an instalment dated before an earlier phase's is something to look at, with both dates",
+    said === "Aflevering (10.03.2027) ligger før Udførelse (01.06.2027). Ret datoen",
+    said || (await flaws(pg)).join(","),
+  );
+  const fix = pg.locator('[data-flaw="date-before-phase"]').getByRole("button", { name: "Ret datoen" });
+  if ((await fix.count()) === 1) await fix.click();
+  const due = pg.getByLabel("Dato, Aflevering", { exact: true });
+  check("its fix puts the person in Aflevering's date", await due.evaluate((e) => e === document.activeElement).catch(() => false));
+  await due.fill("2027-08-01");
+  await pg.getByLabel("Beløb, Solgt", { exact: true }).focus();
+  check("dated after Udførelse, nothing is said of it", (await pg.locator('[data-flaw="date-before-phase"]').count()) === 0);
   await pg.close();
 }
 
