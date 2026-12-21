@@ -718,6 +718,10 @@ const pick = (pg, name, buffer) => pg.locator('input[type="file"]').setInputFile
       (await pg.getByLabel("Typens navn", { exact: true }).nth(1).inputValue()) === "Type A",
     `${JSON.stringify(same)} ${renamed}`,
   );
+  // The audit of 2026-12-21 (sales 9): the Enter hint stood under every type. Said once now, under the first.
+  const types = await pg.getByLabel("Typens navn", { exact: true }).count();
+  const hints = await pg.getByText("Enter går til linjen nedenunder; på den sidste starter den en ny.", { exact: true }).count();
+  check("with two types, the Enter hint is said once", types >= 2 && hints === 1, `${types} types, ${hints} hints`);
 
   // A type without a name: Gå til typen puts the person in its name.
   await pg.getByLabel("Typens navn", { exact: true }).first().fill("");
