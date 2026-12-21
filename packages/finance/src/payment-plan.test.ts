@@ -121,6 +121,23 @@ describe("a payment plan, read (module 5)", () => {
     ]);
     expect(problems([])).toEqual([" unknown"]);
   });
+
+  it("keeps a row marked paid by hand with the day it was paid; a plan without one reads as before (2026-12-21)", () => {
+    const marked = { ...plan(), milestones: plan().milestones.map((m) => (m.id === "m1" ? { ...m, paid: "2026-12-18" } : m)) };
+    const read = readPaymentPlan(body(marked));
+    expect(read.ok && read.plan.milestones[0]).toEqual({
+      ...row("m1", "Ved underskrift", "1000000", { phase: "solgt", invoice: "10231" }),
+      paid: "2026-12-18",
+    });
+    // Not marked: no `paid` at all, so a plan saved before is kept byte for byte as it was.
+    const before = readPaymentPlan(body());
+    expect(before.ok && before.plan.milestones.every((m) => !("paid" in m))).toBe(true);
+    const nulled = readPaymentPlan({ ...body(), milestones: body().milestones.map((m: object) => ({ ...m, paid: null })) });
+    expect(nulled.ok && nulled.plan.milestones.every((m) => !("paid" in m))).toBe(true);
+    expect(problems({ ...body(), milestones: [{ ...body().milestones[0], paid: "2026-02-30" }] })).toEqual([
+      "milestones.0.paid out-of-range",
+    ]);
+  });
 });
 
 describe("a payment plan, checked against the organization's records", () => {
