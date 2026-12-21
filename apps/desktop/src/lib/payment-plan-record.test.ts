@@ -13,6 +13,7 @@ import {
   economicDifference,
   invoiceKey,
   type KeptPlan,
+  markPaid,
   moveMilestone,
   newMilestone,
   newPlan,
@@ -21,6 +22,7 @@ import {
   offContract,
   PAYMENT_PLAN_KIND,
   type PlanFlaw,
+  payments,
   planFlaws,
   planPaid,
   readPaymentPlans,
@@ -468,5 +470,72 @@ describe("a payment plan's invoices paid, open or overdue (module 5d)", () => {
   it("makes a row for an invoice or credit note the plan doesn't have, with its number, date and amount", () => {
     const row = rowForInvoice(invoice("1045", "-100.50", "0"), "Kreditnota 1045");
     expect(row).toMatchObject({ name: "Kreditnota 1045", due: "2026-11-20", amount: "-100.5", invoice: "1045", changeOrder: null });
+  });
+
+  // "Betalt" from both (the owner, 2026-12-21: "both but default e-conomic"), row by row as docs/plans/org-settings.md has it.
+  const marked = (p: ProjectPaymentPlan, rowId: string, day = "2026-12-18") => setMilestone(p, rowId, { paid: day });
+
+  it("a row marked paid by hand is paid where e-conomic says nothing of it, whichever word is first", () => {
+    const p = marked(invoiced(plan, [null, "1043"]), a.id);
+    for (const from of ["economic", "manual"] as const) {
+      const unread = payments(p, null, from);
+      expect(unread.rows.get(a.id)).toEqual({ from: "hand", day: "2026-12-18", economic: null });
+      expect([unread.paid, unread.open, unread.overdue]).toEqual([1, 0, 0]);
+      const read_ = payments(p, planPaid(p, "048", read([invoice("1043", "300", "375", "2026-12-28")]), TODAY), from);
+      expect(read_.rows.get(a.id)).toEqual({ from: "hand", day: "2026-12-18", economic: null });
+      expect([read_.paid, read_.open, read_.overdue, read_.outstanding.toFixed()]).toEqual([1, 1, 0, "375"]);
+    }
+  });
+
+  it("e-conomic's word first (the default): a mark it says isn't so is said, with the way to take it out, and the invoice stays overdue", () => {
+    const p = marked(invoiced(plan, ["1042"]), a.id);
+    const paid = planPaid(p, "048", read([invoice("1042", "200", "250", "2026-12-01")]), TODAY);
+    const got = payments(p, paid, "economic");
+    expect(got.rows.get(a.id)).toMatchObject({ from: "economic", row: { state: "overdue" }, disputed: "2026-12-18" });
+    expect([got.paid, got.overdue, got.overdueAmount.toFixed(), got.disputed]).toEqual([0, 1, "250", [a.id]]);
+    const flaws = planFlaws({ plan: p, project: "048" }, null, [], [s], [], TODAY, null, paid, "economic");
+    expect(kinds(flaws)).toEqual(["invoice-overdue", "paid-disputed"]);
+    expect(flaws[1]).toEqual({ kind: "paid-disputed", id: a.id, name: a.name, day: "2026-12-18" });
+  });
+
+  it("the mark first: paid by hand, e-conomic's word said beside it, and the invoice neither open nor overdue", () => {
+    const p = marked(invoiced(plan, ["1042"]), a.id);
+    const paid = planPaid(p, "048", read([invoice("1042", "200", "250", "2026-12-01")]), TODAY);
+    const got = payments(p, paid, "manual");
+    expect(got.rows.get(a.id)).toMatchObject({ from: "hand", day: "2026-12-18", economic: { state: "overdue" } });
+    expect([got.paid, got.open, got.overdue, got.outstanding.toFixed(), got.overdueAmount.toFixed(), got.disputed]).toEqual([
+      1,
+      0,
+      0,
+      "0",
+      "0",
+      [],
+    ]);
+    expect(kinds(planFlaws({ plan: p, project: "048" }, null, [], [s], [], TODAY, null, paid, "manual"))).toEqual([]);
+  });
+
+  it("paid in e-conomic is paid either way, a mark adding nothing; an invoice two rows share is paid only with both marked", () => {
+    const p = marked(invoiced(plan, ["1042", "1046", "1046"]), a.id);
+    const paid = planPaid(p, "048", read([invoice("1042", "200", "0"), invoice("1046", "500", "625", "2026-12-28")]), TODAY);
+    expect(payments(p, paid, "manual").rows.get(a.id)).toMatchObject({ from: "economic", row: { state: "paid" }, disputed: null });
+    const one = payments(marked(p, b.id), paid, "manual");
+    expect([one.paid, one.open, one.outstanding.toFixed()]).toEqual([1, 1, "625"]);
+    const both = payments(marked(marked(p, b.id), c.id), paid, "manual");
+    expect([both.paid, both.open, both.outstanding.toFixed()]).toEqual([2, 0, "0"]);
+  });
+
+  it("a mark is kept as the plan is saved, and taken out leaves the plan as it was", () => {
+    const m = markPaid(plan, a.id, "2026-12-18");
+    expect(tidyPlan(m).milestones[0]?.paid).toBe("2026-12-18");
+    expect(samePlan(m, plan)).toBe(false);
+    const back = markPaid(m, a.id, null);
+    expect("paid" in (back.milestones[0] ?? {})).toBe(false);
+    expect(JSON.stringify(tidyPlan(back))).toBe(JSON.stringify(tidyPlan(plan)));
+  });
+
+  it("a row marked paid isn't late to be invoiced", () => {
+    const due = setMilestone(plan, b.id, { due: "2026-12-01", invoice: null });
+    expect(kinds(planFlaws({ plan: due, project: "048" }, null, [], [s], [], TODAY))).toContain("overdue");
+    expect(kinds(planFlaws({ plan: marked(due, b.id), project: "048" }, null, [], [s], [], TODAY))).not.toContain("overdue");
   });
 });
