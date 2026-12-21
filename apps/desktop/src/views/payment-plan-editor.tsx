@@ -8,7 +8,7 @@ import {
   percentOf,
   shareOf,
 } from "@omnie/finance";
-import { type DesktopUi, fill, formatAgo, formatDate, formatDateTime, type Lang } from "@omnie/localization";
+import { type DesktopUi, fill, formatAgo, formatDate, formatDateShort, formatDateTime, type Lang } from "@omnie/localization";
 import { type ComponentProps, type FormEvent, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { FIELD, FIELD_LABEL, LINK, LOCKED_FIELDS, PageHead, SELECT } from "../components/page.tsx";
 import { KpiStrip, Panel, PanelHead, QuietButton, Reading } from "../components/panel.tsx";
@@ -20,6 +20,7 @@ import { Icon } from "../icons.tsx";
 import { plain } from "../lib/calculation.ts";
 import type { KeptChangeOrder } from "../lib/change-order.ts";
 import { api, errorCode } from "../lib/ipc.ts";
+import { paidFromOf, useOrgSettings } from "../lib/org-settings.ts";
 import {
   addMilestones,
   balance,
@@ -28,6 +29,7 @@ import {
   contractSum,
   defaultMilestones,
   type KeptPlan,
+  markPaid,
   moveMilestone,
   newMilestone,
   newPlan,
@@ -35,13 +37,16 @@ import {
   type PlanFlaw,
   type PlanInvoices,
   type PlanPaid,
+  type Payments as PlanPayments,
   type PlanProject,
   type PlanWorking,
   paidSummary,
+  payments,
   planFlaws,
   planOf,
   planPaid,
   type RowPaid,
+  type RowPayment,
   removeMilestones,
   rowForInvoice,
   type SoldCalculation,
@@ -194,6 +199,8 @@ export function PaymentPlanEditor({
   const [undo, setUndo] = useState<{ readonly steps: readonly PlanWorking[]; readonly key: string | null }>({ steps: [], key: null });
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<RecordsFailure | null>(null);
+  // Whose word counts for "Betalt" where e-conomic and a mark made by hand disagree: the organization's (Arbejdsgang).
+  const from = paidFromOf(useOrgSettings(records));
   const [message, setMessage] = useState<Message | null>(() => {
     if (resumed) return { text: c.resumed };
     if (opened.kind !== "new" || opened.working.plan.milestones.length === 0) return null;
@@ -460,7 +467,9 @@ export function PaymentPlanEditor({
   // What e-conomic says the project has invoiced, from its card as the list read it.
   const economic = cardInvoiced(projects.find((x) => x.number === project));
   const paid = invoices.state === "read" ? planPaid(plan, project, invoices.read, today) : null;
-  const flaws = viewing === null ? planFlaws(working, id, kept, sold, changeOrders, today, economic, paid) : [];
+  // From both: e-conomic's invoices where read, and the marks made by hand, as the organization reads them.
+  const pay = payments(plan, paid, from);
+  const flaws = viewing === null ? planFlaws(working, id, kept, sold, changeOrders, today, economic, paid, from) : [];
   const projectFree = editable && head === null;
   const projectOptions: { readonly number: string; readonly name: string }[] = [...projects];
   if (project !== null && !projects.some((x) => x.number === project)) projectOptions.push({ number: project, name: "" });
@@ -620,6 +629,20 @@ export function PaymentPlanEditor({
             name: f.ids.map(rowName).join(", "),
           }),
           fix: null,
+        };
+      case "paid-disputed":
+        return {
+          stop,
+          text: fill(e.flaw["paid-disputed"], { name: rowName(f.id), date: formatDate(lang, f.day) }),
+          fix: editable
+            ? {
+                label: e.fix["paid-disputed"],
+                run: () => {
+                  change((x) => markPaid(x, f.id, null));
+                  setMessage({ text: fill(p.paid.unmarked, { name: rowName(f.id) }), undo: true });
+                },
+              }
+            : null,
         };
       case "invoice-not-found":
       case "invoice-credit-note":
@@ -914,12 +937,14 @@ export function PaymentPlanEditor({
         <Key label={e.toInvoice} value={money(lang, figures.toInvoice)} note={p.exclVat} />
       </KpiStrip>
 
-      {readable || invoices.state !== "idle" ? (
+      {readable || invoices.state !== "idle" || plan.milestones.some((m) => m.paid !== undefined) ? (
         <Payments
           t={t}
           lang={lang}
           state={invoices}
           paid={paid}
+          pay={pay}
+          marked={plan.milestones.filter((m) => m.paid !== undefined).length}
           invoiced={plan.milestones.some((m) => m.invoice !== null)}
           readable={readable}
           read={() => void readInvoices()}
@@ -936,7 +961,8 @@ export function PaymentPlanEditor({
         change={change}
         rowName={rowName}
         setMessage={setMessage}
-        paid={paid?.rows ?? null}
+        paid={pay.rows}
+        today={today}
       />
 
       {viewing === null ? (
@@ -994,6 +1020,8 @@ function Payments({
   lang,
   state,
   paid,
+  pay,
+  marked,
   invoiced,
   readable,
   read,
@@ -1003,6 +1031,10 @@ function Payments({
   state: InvoicesRead;
   /** The plan beside the invoices; null where they aren't read, or can't be set beside it (another currency). */
   paid: PlanPaid | null;
+  /** The payments from both, e-conomic's and the marks made by hand, as the organization reads them. */
+  pay: PlanPayments;
+  /** How many rows are marked paid by hand. */
+  marked: number;
   /** Whether any row has an invoice. */
   invoiced: boolean;
   readable: boolean;
@@ -1010,7 +1042,7 @@ function Payments({
 }) {
   const w = t.paymentPlans.paid;
   const reading = state.state === "reading";
-  const said = paid === null ? null : paidSummary(t, paid, invoiced, (d) => amount(lang, d));
+  const said = paid === null ? null : paidSummary(t, pay, invoiced, (d) => amount(lang, d));
   return (
     <Panel className="payment-plan-payments pb-4" aria-labelledby="payment-plan-payments" aria-busy={reading}>
       <PanelHead
@@ -1043,33 +1075,101 @@ function Payments({
             </p>
             <p className="m-0 text-[12.5px] text-ink-3">{fill(w.readAt, { ago: formatAgo(lang, state.read.retrievedAt, new Date()) })}</p>
           </>
+        ) : marked > 0 ? (
+          // Not read from e-conomic: what is marked by hand is what is known.
+          <p className="payment-plan-paid-summary m-0 flex items-center gap-1.5 font-medium text-ink">
+            <Icon name="check" size={14} className="text-good" />
+            {marked === 1 ? w.markedCountOne : fill(w.markedCount, { count: marked })}
+          </p>
         ) : null}
       </div>
     </Panel>
   );
 }
 
-/** A row's invoice as e-conomic has it, in a few words under the number. */
-function PaidLine({ t, lang, id, paid }: { t: DesktopUi; lang: Lang; id: string; paid: RowPaid }) {
+/** A row's invoice as e-conomic has it, in a few words: what it says, its colour and its icon (none for open). */
+function paidWords(t: DesktopUi, lang: Lang, paid: RowPaid): readonly [string, string, "check" | "attention" | null] {
   const s = t.paymentPlans.paid.state;
   const missing = (r: { readonly remainder: Dec; readonly partly: boolean }) =>
     r.partly ? ` · ${fill(s.missing, { amount: amount(lang, r.remainder) })}` : "";
-  const [text, tone, icon] =
-    paid.state === "paid"
-      ? [s.paid, "text-good", "check" as const]
-      : paid.state === "open"
-        ? [
-            (paid.found.dueDate === null ? s.openUndated : fill(s.open, { date: formatDate(lang, paid.found.dueDate) })) + missing(paid),
-            "text-ink-2",
-            null,
-          ]
-        : paid.state === "overdue"
-          ? [fill(s.overdue, { date: formatDate(lang, paid.found.dueDate ?? "") }) + missing(paid), "text-bad", "attention" as const]
-          : [s[paid.state], "text-warn", "attention" as const];
+  return paid.state === "paid"
+    ? [s.paid, "text-good", "check"]
+    : paid.state === "open"
+      ? [
+          (paid.found.dueDate === null ? s.openUndated : fill(s.open, { date: formatDateShort(lang, paid.found.dueDate) })) + missing(paid),
+          "text-ink-2",
+          null,
+        ]
+      : paid.state === "overdue"
+        ? [fill(s.overdue, { date: formatDateShort(lang, paid.found.dueDate ?? "") }) + missing(paid), "text-bad", "attention"]
+        : [s[paid.state], "text-warn", "attention"];
+}
+
+/** A row's invoice as e-conomic has it, in a few words under the number. */
+function PaidLine({ t, lang, id, paid }: { t: DesktopUi; lang: Lang; id: string; paid: RowPaid }) {
+  const [text, tone, icon] = paidWords(t, lang, paid);
   return (
     <span id={id} className={cn("payment-plan-paid mt-1 flex items-center gap-1 text-[12.5px]", tone)} data-paid={paid.state}>
       {icon ? <Icon name={icon} size={13} /> : null}
       {text}
+    </span>
+  );
+}
+
+/** A row's payment from both, under its invoice: e-conomic's word, with a mark made by hand it says isn't so; or paid as
+ * marked by hand, on a day that can be changed where the plan can be, with what e-conomic says beside it. */
+function PaymentLine({
+  t,
+  lang,
+  id,
+  payment,
+  label,
+  editable,
+  setDay,
+}: {
+  t: DesktopUi;
+  lang: Lang;
+  id: string;
+  payment: RowPayment;
+  /** The row's name, for the day's field. */
+  label: string;
+  editable: boolean;
+  setDay: (day: string) => void;
+}) {
+  const w = t.paymentPlans.paid;
+  if (payment.from === "economic") {
+    return (
+      <>
+        <PaidLine t={t} lang={lang} id={id} paid={payment.row} />
+        {payment.disputed !== null ? (
+          <span className="payment-plan-disputed mt-0.5 flex items-center gap-1 text-[12.5px] text-warn" data-paid="disputed">
+            <Icon name="attention" size={13} />
+            {fill(w.disputed, { date: formatDateShort(lang, payment.disputed) })}
+          </span>
+        ) : null}
+      </>
+    );
+  }
+  const beside = payment.economic ? paidWords(t, lang, payment.economic)[0] : null;
+  return (
+    <span id={id} className="payment-plan-paid mt-1 grid gap-0.5 text-[12.5px]" data-paid="hand">
+      <span className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-good">
+        <Icon name="check" size={13} />
+        {w.hand}
+        {editable ? (
+          <DayField
+            className="h-6 rounded-[5px] border border-input bg-transparent px-1 text-[12.5px] text-ink tabular-nums"
+            aria-label={fill(w.handDay, { name: label })}
+            day={payment.day}
+            onDay={(day) => {
+              if (day !== null) setDay(day);
+            }}
+          />
+        ) : (
+          <span className="text-ink-2 tabular-nums">{formatDateShort(lang, payment.day)}</span>
+        )}
+      </span>
+      {beside ? <span className="text-ink-3">{fill(w.beside, { state: beside })}</span> : null}
     </span>
   );
 }
@@ -1087,6 +1187,7 @@ function Rows({
   rowName,
   setMessage,
   paid,
+  today,
 }: {
   t: DesktopUi;
   lang: Lang;
@@ -1098,9 +1199,12 @@ function Rows({
   change: (fn: (x: ProjectPaymentPlan) => ProjectPaymentPlan, key?: string | null) => void;
   rowName: (id: string) => string;
   setMessage: (m: Message | null) => void;
-  /** Each row's invoice as e-conomic has it, where the invoices were read. */
-  paid: ReadonlyMap<string, RowPaid> | null;
+  /** Each row's payment, from e-conomic's invoices where read and the marks made by hand. */
+  paid: ReadonlyMap<string, RowPayment>;
+  /** "YYYY-MM-DD": the day a row marked paid in a press is paid. */
+  today: string;
 }) {
+  const w = t.paymentPlans.paid;
   const e = t.paymentPlans.editor;
   const c = t.calculation;
   const whole = sum !== null && !sum.isZero() ? sum.toFixed() : null;
@@ -1109,7 +1213,7 @@ function Rows({
     <Panel aria-labelledby="payment-plan-rows">
       <PanelHead id="payment-plan-rows" title={e.rows} info={`${e.rowsNote} ${e.invoiceNote}`} />
       <ScrollX className="px-3 pb-2">
-        <table className="payment-plan-rows w-full min-w-[860px] border-collapse text-[13.5px]">
+        <table className="payment-plan-rows w-full min-w-[900px] border-collapse text-[13.5px]">
           <thead>
             <tr>
               <th className={HEAD}>{e.columns.name}</th>
@@ -1117,7 +1221,7 @@ function Rows({
               <th className={cn(HEAD, "w-[150px]")}>{e.columns.due}</th>
               <th className={cn(HEAD, "w-[96px] text-right")}>{e.columns.share}</th>
               <th className={cn(HEAD, "w-[150px] text-right")}>{e.columns.amount}</th>
-              <th className={cn(HEAD, "w-[120px]")}>{e.columns.invoice}</th>
+              <th className={cn(HEAD, "w-[160px]")}>{e.columns.invoice}</th>
               {editable ? <th className={cn(HEAD, "w-0")} /> : null}
             </tr>
           </thead>
@@ -1133,6 +1237,9 @@ function Rows({
               const label = rowName(m.id);
               const order = m.changeOrder === null ? null : (orders.get(m.changeOrder) ?? null);
               const share = m.changeOrder === null && whole !== null ? percentOf(m.amount, whole) : null;
+              const payment = paid.get(m.id) ?? null;
+              // Paid in e-conomic: a mark would add nothing, so none is offered.
+              const paidThere = payment?.from === "economic" && payment.row.state === "paid";
               return (
                 <tr key={m.id} className="border-border border-t" data-row={m.id} data-invoiced={m.invoice === null ? undefined : ""}>
                   <td className={CELL} data-fix={`name-${m.id}`}>
@@ -1210,13 +1317,41 @@ function Rows({
                       label={`${e.columns.invoice}, ${label}`}
                       max={PAYMENT_PLAN_LIMITS.invoice}
                       disabled={!editable}
-                      describedBy={paid?.has(m.id) ? `paid-${m.id}` : undefined}
+                      describedBy={paid.has(m.id) ? `paid-${m.id}` : undefined}
                       onValue={(v) => change((x) => setMilestone(x, m.id, { invoice: v === "" ? null : v }), `invoice:${m.id}`)}
                     />
-                    {paid?.get(m.id) ? <PaidLine t={t} lang={lang} id={`paid-${m.id}`} paid={paid.get(m.id) as RowPaid} /> : null}
+                    {payment ? (
+                      <PaymentLine
+                        t={t}
+                        lang={lang}
+                        id={`paid-${m.id}`}
+                        payment={payment}
+                        label={label}
+                        editable={editable}
+                        setDay={(day) => change((x) => markPaid(x, m.id, day), `paid:${m.id}`)}
+                      />
+                    ) : null}
                   </td>
                   {editable ? (
                     <td className={cn(CELL, "whitespace-nowrap")}>
+                      {paidThere ? null : (
+                        <RowButton
+                          aria-label={fill(w.mark, { name: label })}
+                          aria-pressed={m.paid !== undefined}
+                          className="aria-pressed:text-good aria-pressed:hover:text-good"
+                          onClick={() => {
+                            if (m.paid !== undefined) {
+                              change((x) => markPaid(x, m.id, null));
+                              setMessage({ text: fill(w.unmarked, { name: label }), undo: true });
+                            } else {
+                              change((x) => markPaid(x, m.id, today));
+                              setMessage({ text: fill(w.marked, { name: label, date: formatDate(lang, today) }), undo: true });
+                            }
+                          }}
+                        >
+                          <Icon name="check" />
+                        </RowButton>
+                      )}
                       <RowButton
                         aria-label={fill(e.up, { name: label })}
                         disabled={i === 0}

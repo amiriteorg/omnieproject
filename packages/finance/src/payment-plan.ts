@@ -52,6 +52,10 @@ export interface PaymentMilestone {
   readonly changeOrder: string | null;
   /** The invoice that bills it, by its number in the accounting system; null while it isn't invoiced. */
   readonly invoice: string | null;
+  /** The day it was paid, where it was marked paid by hand ("YYYY-MM-DD"); absent where it wasn't, so a plan saved before
+   * reads as it did. Whose word counts where e-conomic's invoices say otherwise is the organization's setting
+   * (`paid.from`, settings.ts): e-conomic's by default. */
+  readonly paid?: string;
 }
 
 export interface ProjectPaymentPlan {
@@ -125,7 +129,7 @@ export function readPaymentPlan(body: unknown): ReadPaymentPlan {
       r.fail(path.slice(0, -1), "unknown");
       continue;
     }
-    r.only(raw, ["id", "name", "phase", "due", "amount", "changeOrder", "invoice"], path);
+    r.only(raw, ["id", "name", "phase", "due", "amount", "changeOrder", "invoice", "paid"], path);
     const id = r.id(raw, "id", path, ids);
     const name = r.text(raw, "name", path, PAYMENT_PLAN_LIMITS.name);
     const phase = raw.phase ?? null;
@@ -136,6 +140,8 @@ export function readPaymentPlan(body: unknown): ReadPaymentPlan {
     const changeOrder = raw.changeOrder ?? null;
     if (changeOrder !== null && (typeof changeOrder !== "string" || !RECORD_ID.test(changeOrder))) r.fail(`${path}changeOrder`, "not-text");
     const invoice = raw.invoice === null || raw.invoice === undefined ? null : r.text(raw, "invoice", path, PAYMENT_PLAN_LIMITS.invoice);
+    const paid = raw.paid ?? null;
+    if (paid !== null && (typeof paid !== "string" || !isDay(paid))) r.fail(`${path}paid`, "out-of-range");
     milestones.push({
       id,
       name,
@@ -145,6 +151,8 @@ export function readPaymentPlan(body: unknown): ReadPaymentPlan {
       changeOrder: typeof changeOrder === "string" ? changeOrder : null,
       // An invoice number written as nothing is none.
       invoice: invoice === "" ? null : invoice,
+      // Kept only where marked, so a row not marked is the row it was.
+      ...(typeof paid === "string" ? { paid } : {}),
     });
   }
 

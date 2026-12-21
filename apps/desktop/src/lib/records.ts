@@ -1,4 +1,12 @@
-import type { BasisProblem, ChangeOrderProblem, HoursProblem, PaymentPlanProblem, StadeProblem, SubcontractProblem } from "@omnie/finance";
+import type {
+  BasisProblem,
+  ChangeOrderProblem,
+  HoursProblem,
+  PaymentPlanProblem,
+  SettingsProblem,
+  StadeProblem,
+  SubcontractProblem,
+} from "@omnie/finance";
 import { capabilities } from "./ipc.ts";
 
 // The organization's records (ADR-0010), from the page: a calculation and its offer, a budget and its revisions, a change
@@ -54,7 +62,14 @@ export interface Written {
 }
 
 /** A rule a record of one kind keeps against the organization's others, as the portal names it (409 `bad_basis`). */
-export type RecordRule = BasisProblem | ChangeOrderProblem | HoursProblem | PaymentPlanProblem | StadeProblem | SubcontractProblem;
+export type RecordRule =
+  | BasisProblem
+  | ChangeOrderProblem
+  | HoursProblem
+  | PaymentPlanProblem
+  | SettingsProblem
+  | StadeProblem
+  | SubcontractProblem;
 
 /** Why a request didn't do what was asked, in a word the page says in full. */
 export type RecordsFailure =
@@ -188,6 +203,13 @@ export const TIMESHEET_ROLES = {
   approve: ["management", "project-manager"],
 } as const satisfies Record<string, readonly string[]>;
 
+/** A person's hours approved by a period other than the month (the organization's settings): made by who approves a
+ * month, kept as made, never approved again. */
+export const HOURS_APPROVAL_ROLES = {
+  write: ["management", "project-manager"],
+  approve: [],
+} as const satisfies Record<string, readonly string[]>;
+
 /** Who in the office reads everyone's timesheets (Timer): the portal gives a fitter only their own. */
 export const TIMESHEET_READERS: readonly string[] = ["management", "finance", "project-manager", "auditor"];
 
@@ -209,6 +231,13 @@ export const SUBCONTRACT_INVOICE_ROLES = {
   approve: ["management", "finance", "project-manager"],
 } as const satisfies Record<string, readonly string[]>;
 
+/** How the organization works (2026-12-21): kept by its administrator and management, read by the office. Never
+ * approved. */
+export const SETTINGS_ROLES = {
+  write: ["organization-admin", "management"],
+  approve: [],
+} as const satisfies Record<string, readonly string[]>;
+
 const ROLES = {
   calculation: CALCULATION_ROLES,
   budget: BUDGET_ROLES,
@@ -217,9 +246,11 @@ const ROLES = {
   stade: STADE_ROLES,
   crew: CREW_ROLES,
   timesheet: TIMESHEET_ROLES,
+  "hours-approval": HOURS_APPROVAL_ROLES,
   rates: RATES_ROLES,
   subcontract: SUBCONTRACT_ROLES,
   "subcontract-invoice": SUBCONTRACT_INVOICE_ROLES,
+  settings: SETTINGS_ROLES,
 } as const;
 export type RecordKind = keyof typeof ROLES;
 

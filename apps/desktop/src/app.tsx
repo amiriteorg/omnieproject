@@ -628,6 +628,13 @@ export function App() {
                   section={view.section}
                   people={portalAdmin}
                   clients={portalOperator}
+                  // Arbejdsgang, where the organization's records can be had: the demo, or the portal for the office once
+                  // the session is known.
+                  workflow={
+                    calculations && (capabilities.demo || portalAsked)
+                      ? { orgId: capabilities.demo ? null : (portalSession?.orgId ?? null), role: recordsRole }
+                      : null
+                  }
                   toSources={() => go("sources")}
                   editing={editing}
                   committing={committing}

@@ -11,8 +11,9 @@ const url = process.argv[2] ?? "http://127.0.0.1:4795/";
 // check:web:e2e` runs them, so this run, which is the desktop's, leaves them out.
 // Kalkulationer's, Budgetter's, Aftalesedler's, Betalingsplaner's, Stade's, Mine timer's and Timer's checks
 // (calculation-checks.mjs, budget-checks.mjs, change-order-record-checks.mjs, payment-plan-checks.mjs, stade-checks.mjs,
-// my-hours-checks.mjs, team-hours-checks.mjs), and that a new record once saved reopens as itself (reopen-checks.mjs),
-// need the demo build (`vite --mode demo`), whose records are the demo's: the desktop's dev server has none.
+// my-hours-checks.mjs, team-hours-checks.mjs), Indstillinger › Arbejdsgang's (workflow-checks.mjs), and that a new
+// record once saved reopens as itself (reopen-checks.mjs), need the demo build (`vite --mode demo`), whose records are the
+// demo's: the desktop's dev server has none.
 const WEB_BUILD_ONLY = [
   "web-checks.mjs",
   "calculation-checks.mjs",
@@ -25,6 +26,7 @@ const WEB_BUILD_ONLY = [
   "fitters-checks.mjs",
   "subcontracts-checks.mjs",
   "key-figures-checks.mjs",
+  "workflow-checks.mjs",
   "reopen-checks.mjs",
 ];
 const OTHERS = ["list-sweep2.mjs", "axe-audit.mjs", "axe-unsigned.mjs", "axe-to-sign.mjs", "axe-payments.mjs"];
