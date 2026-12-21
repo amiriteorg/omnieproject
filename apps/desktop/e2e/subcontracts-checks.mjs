@@ -415,6 +415,12 @@ const nextAfter = async (pg, number) => {
   await form.getByLabel("Beløb ekskl. moms").fill("0");
   await form.getByRole("button", { name: "Registrér" }).click();
   check("0 is refused", flat(await form.getByRole("alert").innerText()) === "Beløbet kan ikke være 0.");
+  // The audit of 2026-12-21 (money 18): a problem said, the focus stayed on Registrér.
+  check(
+    "…with the focus on the amount, where the problem is",
+    await form.getByLabel("Beløb ekskl. moms").evaluate((e) => e === document.activeElement),
+    await focused(pg),
+  );
   await form.getByLabel("Beløb ekskl. moms").fill("12.500");
   await form.getByRole("button", { name: "Registrér" }).click();
   await form.getByRole("alert").filter({ hasText: "allerede" }).waitFor();
@@ -483,6 +489,11 @@ const nextAfter = async (pg, number) => {
   check("10 % is held back unless changed", (await firm.getByLabel("Tilbageholdes til aflevering (%)").inputValue()) === "10");
   await firm.getByRole("button", { name: "Opret" }).click();
   check("a firm needs its name", flat(await firm.getByRole("alert").innerText()) === "Skriv firmaets navn.");
+  check(
+    "…with the focus on the name, where the problem is",
+    await firm.getByLabel("Firma", { exact: true }).evaluate((e) => e === document.activeElement),
+    await focused(pg),
+  );
   await firm.getByLabel("Firma", { exact: true }).fill("Testfirma Rækværk ApS");
   await firm.getByLabel("Fag").fill("Rækværk");
   await firm.getByLabel("Kontraktsum ekskl. moms").fill("80.000");

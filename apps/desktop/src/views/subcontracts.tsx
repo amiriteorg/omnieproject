@@ -91,6 +91,13 @@ function parseAmount(
   return read;
 }
 
+/** Says a form's problem and puts the focus on the field it is about, where the typing goes next (the audit of 2026-12-21,
+ * money 18). */
+function refuse(setProblem: (text: string) => void, text: string, field: string): void {
+  setProblem(text);
+  document.getElementById(field)?.focus();
+}
+
 /** A percent as typed: 0 to 100, to two decimals; null where it is left empty. */
 function parsePercent(text: string, lang: Lang): { ok: true; percent: string | null } | { ok: false } {
   if (text.trim() === "") return { ok: true, percent: null };
@@ -1399,17 +1406,19 @@ function FirmForm({
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     if (busy) return;
-    if (!project) return setProblem(f.projectNeeded);
-    if (name.trim() === "") return setProblem(f.nameNeeded);
+    if (!project) return refuse(setProblem, f.projectNeeded, `${id}-project`);
+    if (name.trim() === "") return refuse(setProblem, f.nameNeeded, `${id}-name`);
     const sum = parseAmount(value, lang);
-    if (!sum.ok || sum.amount.startsWith("-")) return setProblem(u.amountProblems[sum.ok ? "negative" : sum.problem]);
+    if (!sum.ok || sum.amount.startsWith("-"))
+      return refuse(setProblem, u.amountProblems[sum.ok ? "negative" : sum.problem], `${id}-value`);
     const kept = parsePercent(retention, lang);
-    if (!kept.ok || (kept.percent !== null && parseDecimal(kept.percent).gt(50))) return setProblem(u.percentProblem);
+    if (!kept.ok || (kept.percent !== null && parseDecimal(kept.percent).gt(50)))
+      return refuse(setProblem, u.percentProblem, `${id}-retention`);
     const read: Subcontract["extras"][number][] = [];
-    for (const x of extras) {
-      if (x.name.trim() === "") return setProblem(f.extraNeeded);
+    for (const [i, x] of extras.entries()) {
+      if (x.name.trim() === "") return refuse(setProblem, f.extraNeeded, `${id}-extra-${i}-name`);
       const v = parseAmount(x.text, lang);
-      if (!v.ok) return setProblem(u.amountProblems[v.problem]);
+      if (!v.ok) return refuse(setProblem, u.amountProblems[v.problem], `${id}-extra-${i}-value`);
       read.push({ id: x.id, name: x.name.trim(), value: v.amount });
     }
     const body: Subcontract = {
@@ -1547,6 +1556,7 @@ function FirmForm({
           {extras.map((x, i) => (
             <div key={x.id} className="flex flex-wrap items-center gap-2">
               <input
+                id={`${id}-extra-${i}-name`}
                 aria-label={f.extraName}
                 className={cn(FIELD, "min-w-[12rem] flex-1")}
                 maxLength={200}
@@ -1554,6 +1564,7 @@ function FirmForm({
                 onChange={(e) => setExtras(extras.map((y, j) => (j === i ? { ...y, name: e.target.value } : y)))}
               />
               <input
+                id={`${id}-extra-${i}-value`}
                 aria-label={f.extraValue}
                 className={cn(FIELD, "w-[10rem] text-right tabular-nums")}
                 inputMode="decimal"
@@ -1636,13 +1647,14 @@ function InvoiceForm({
     e.preventDefault();
     if (busy) return;
     const row = rows.find((r) => r.firm.head.id === who);
-    if (!row) return setProblem(f.firmNeeded);
-    if (number.trim() === "") return setProblem(f.numberNeeded);
+    if (!row) return refuse(setProblem, f.firmNeeded, `${id}-firm`);
+    if (number.trim() === "") return refuse(setProblem, f.numberNeeded, `${id}-number`);
     const sum = parseAmount(value, lang);
-    if (!sum.ok) return setProblem(u.amountProblems[sum.problem]);
+    if (!sum.ok) return refuse(setProblem, u.amountProblems[sum.problem], `${id}-amount`);
     const c = parsePercent(claimed, lang);
+    if (!c.ok) return refuse(setProblem, u.percentProblem, `${id}-claimed`);
     const a = parsePercent(assessed, lang);
-    if (!c.ok || !a.ok) return setProblem(u.percentProblem);
+    if (!a.ok) return refuse(setProblem, u.percentProblem, `${id}-assessed`);
     const body: SubcontractInvoice = {
       ...newInvoice(row.firm.head.id, date),
       number: number.trim(),
