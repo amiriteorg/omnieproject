@@ -67,13 +67,14 @@ import { MyHoursView, officeUnsaved } from "./my-hours.tsx";
 const GAP = "outline-1 outline-[var(--warn)] outline-dashed -outline-offset-[3px]";
 
 /** A day's shade: the data's slate fill mixed into the card, so every step keeps the ink's contrast in both themes. Not
- * the accent: that is the days taken's, the selection's (the audit of 2026-12-21, charts 6). */
+ * the accent: that is the days taken's, the selection's (the audit of 2026-12-21, charts 6). How much of the fill each
+ * step takes is the theme's (--heat-1 to --heat-4 in index.css): far enough apart to tell, in light as in dark. */
 const HEAT = [
   "",
-  "bg-[color-mix(in_srgb,var(--fill)_12%,var(--surface))]",
-  "bg-[color-mix(in_srgb,var(--fill)_24%,var(--surface))]",
-  "bg-[color-mix(in_srgb,var(--fill)_36%,var(--surface))]",
-  "bg-[color-mix(in_srgb,var(--fill)_50%,var(--surface))]",
+  "bg-[color-mix(in_srgb,var(--fill)_var(--heat-1),var(--surface))]",
+  "bg-[color-mix(in_srgb,var(--fill)_var(--heat-2),var(--surface))]",
+  "bg-[color-mix(in_srgb,var(--fill)_var(--heat-3),var(--surface))]",
+  "bg-[color-mix(in_srgb,var(--fill)_var(--heat-4),var(--surface))]",
 ] as const;
 
 const at = (date: string) => new Date(`${date}T00:00:00Z`);
@@ -896,7 +897,11 @@ function Legend({ t }: { t: DesktopUi }) {
       <span>{w.legend.title}</span>
       {w.legend.steps.map((step, i) => (
         <span key={step} className="inline-flex items-center gap-1.5">
-          <span className={cn("inline-block size-3 rounded-[3px] border border-border", HEAT[i + 1])} aria-hidden="true" />
+          <span
+            className={cn("inline-block size-3 rounded-[3px] border border-border", HEAT[i + 1])}
+            data-heat={i + 1}
+            aria-hidden="true"
+          />
           {step}
         </span>
       ))}

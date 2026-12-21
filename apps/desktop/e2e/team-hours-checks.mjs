@@ -635,6 +635,43 @@ for (const theme of ["light", "dark"]) {
   const pg = await page();
   if (theme === "dark") await pg.getByRole("button", { name: "Mørk" }).click();
   await toHours(pg);
+  // The review of 2026-12-21: the legend's four shades were hard to tell apart (OKLab lightness 0.047 apart on white).
+  // Each step is now 0.06 or more from the next, darker as the hours grow, and the hours' ink keeps 4.5:1 on the darkest.
+  const heat = await pg.evaluate(() => {
+    const ctx = Object.assign(document.createElement("canvas"), { width: 1, height: 1 }).getContext("2d");
+    const rgb = (css) => {
+      ctx.clearRect(0, 0, 1, 1);
+      ctx.fillStyle = css;
+      ctx.fillRect(0, 0, 1, 1);
+      return [...ctx.getImageData(0, 0, 1, 1).data.slice(0, 3)].map((v) => v / 255);
+    };
+    const lin = (c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+    const okL = ([r, g, b]) => {
+      const [R, G, B] = [r, g, b].map(lin);
+      const l = Math.cbrt(0.4122214708 * R + 0.5363325363 * G + 0.0514459929 * B);
+      const m = Math.cbrt(0.2119034982 * R + 0.6806995451 * G + 0.1073969566 * B);
+      const s = Math.cbrt(0.0883024619 * R + 0.2817188376 * G + 0.6299787005 * B);
+      return 0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s;
+    };
+    const lum = (c) => {
+      const [R, G, B] = c.map(lin);
+      return 0.2126 * R + 0.7152 * G + 0.0722 * B;
+    };
+    const steps = [1, 2, 3, 4].map((i) => rgb(getComputedStyle(document.querySelector(`[data-heat="${i}"]`)).backgroundColor));
+    const ink = rgb(getComputedStyle(document.querySelector(".team-table tbody td[data-day]")).color);
+    const [hi, lo] = [lum(ink), lum(steps[3])].sort((a, b) => b - a);
+    const L = steps.map(okL);
+    return {
+      apart: L.slice(1).map((l, i) => Math.abs(l - L[i])),
+      monotone: L.slice(1).every((l, i) => (l - L[i]) * (L[1] - L[0]) > 0),
+      contrast: (hi + 0.05) / (lo + 0.05),
+    };
+  });
+  check(
+    `Timer's four shades are told apart, each a step on from the last, the hours readable on the darkest (${theme})`,
+    heat.apart.every((d) => d >= 0.06) && heat.monotone && heat.contrast >= 4.5,
+    `ΔL ${heat.apart.map((d) => d.toFixed(3)).join(" ")} · ink ${heat.contrast.toFixed(2)}:1`,
+  );
   const grid = await audit(pg);
   check(`axe, Timer (${theme})`, grid.length === 0, grid.join(", "));
   await pg.getByRole("button", { name: "Mads Kjær", exact: true }).click();
