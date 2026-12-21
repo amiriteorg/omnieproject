@@ -132,18 +132,22 @@ function usePortfolio(): Loaded {
 
 /**
  * Gone to another place by a key, Gå til, or a button on the page, the keyboard starts on its heading, which is said; not
- * if the person is on a control outside the page (a place in the sidebar they pressed), which keeps it. It sits beside the
- * view inside its Suspense boundary, so its effect runs once the view (a lazy chunk, views/lazy.ts) is there to have a
- * heading.
+ * if the person is on a control outside the page (a place in the sidebar they pressed), which keeps it. A choice in Gå til
+ * (`landing` counts them) always lands on the heading, though closing it gives the focus back to the button that opened it
+ * (the audit of 2026-12-21, shell 4), the place chosen again included. It sits beside the view inside its Suspense
+ * boundary, so its effect runs once the view (a lazy chunk, views/lazy.ts) is there to have a heading.
  */
-function Landed({ shown }: { shown: string | null }) {
+function Landed({ shown, landing = 0 }: { shown: string | null; landing?: number }) {
+  const seen = useRef(landing);
   useEffect(() => {
+    const chosen = landing !== seen.current;
+    seen.current = landing;
     if (shown === null || shown.startsWith("settings:")) return;
     const at = document.activeElement;
     const main = document.querySelector("main");
-    if (at && at !== document.body && !main?.contains(at)) return;
+    if (!chosen && at && at !== document.body && !main?.contains(at)) return;
     document.querySelector<HTMLElement>("main h1")?.focus({ preventScroll: true });
-  }, [shown]);
+  }, [shown, landing]);
   return null;
 }
 
@@ -232,6 +236,8 @@ export function App() {
   }, []);
   // "Gå til", open or not: ⌘K (Ctrl K off a Mac) opens it, and closes it again.
   const [going, setGoing] = useState(false);
+  // How many choices Gå til has made: each lands on the page's heading (Landed).
+  const [landing, setLanding] = useState(0);
   // The app's keys (lib/keys.ts): ⌘K Gå til, ⌘1–⌘6 the places, ⌘, Indstillinger, ⌘F the list's search, or Gå til
   // where there is none.
   useEffect(() => {
@@ -816,7 +822,7 @@ export function App() {
                   session={portalSession}
                 />
               )}
-              <Landed shown={shown} />
+              <Landed shown={shown} landing={landing} />
               <KeepFocus />
             </Suspense>
           </LoadBoundary>
@@ -826,14 +832,21 @@ export function App() {
           open={going}
           projects={loaded.data?.projects ?? []}
           onClose={() => setGoing(false)}
-          onPlace={(to) => go(to)}
+          onPlace={(to) => {
+            setLanding((n) => n + 1);
+            go(to);
+          }}
           calculations={calculations}
           hours={hours}
           // A project opened from here belongs to the place it was opened over, as one opened from there does.
-          onProject={(key) => setView({ kind: "project", key, from: listPlace })}
+          onProject={(key) => {
+            setLanding((n) => n + 1);
+            setView({ kind: "project", key, from: listPlace });
+          }}
           onCloseMonth={
             closeOffered
               ? () => {
+                  setLanding((n) => n + 1);
                   setCloseWanted(true);
                   go("projects");
                 }
