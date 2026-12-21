@@ -597,15 +597,28 @@ for (const place of ["projects", "timeline"]) {
   await close(pg);
 }
 
-for (const [lang, said] of [
-  ["da", "Intet projekt matcher »xyz«."],
-  ["en", "No project matches “xyz”."],
+for (const [lang, said, clear] of [
+  ["da", "Intet projekt matcher »xyz«.", "Ryd søgning"],
+  ["en", "No project matches “xyz”.", "Clear search"],
 ]) {
-  // (13) The empty search quotes as its language does.
+  // (13) The empty search quotes as its language does, and offers the way back (the audit of 2026-12-21, shell 11).
   const pg = await page({ lang });
-  await pg.locator('input[type="search"]').fill("xyz");
+  const search = pg.locator('input[type="search"]');
+  await search.fill("xyz");
   const shown = await text(pg.locator(".list p.empty"));
-  check(`the empty search quotes as ${lang} does`, shown === said, shown);
+  check(`the empty search quotes as ${lang} does, with ${clear}`, shown === `${said} ${clear}`, shown);
+  // Without the button (as before the fix), the check below says so rather than the run stopping here.
+  await pg
+    .locator(".list p.empty")
+    .getByRole("button", { name: clear })
+    .click({ timeout: 5_000 })
+    .catch(() => {});
+  check(
+    `${clear} empties the search, the list back, the keyboard in the search`,
+    (await search.inputValue()) === "" &&
+      (await pg.locator(".list p.empty").count()) === 0 &&
+      (await search.evaluate((e) => e === document.activeElement)),
+  );
   await close(pg);
 }
 

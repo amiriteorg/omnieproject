@@ -250,6 +250,7 @@ const EN = {
     emptyConnectOpen: "Open Omnie Connect",
     notRead: "The projects show here once they have been read.",
     noMatch: "No project matches “{query}”.",
+    clearSearch: "Clear search",
     caption: "Projects: sold, budget and to date, in DKK excluding VAT",
     expectedLoss: "Expected loss {amount}",
     rounded: "Rounded to whole kroner.",

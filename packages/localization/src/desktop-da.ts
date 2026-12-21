@@ -247,6 +247,7 @@ export const desktopDa: DesktopUi = {
     emptyConnectOpen: "Åbn Omnie Connect",
     notRead: "Projekterne vises her, når de er læst.",
     noMatch: "Intet projekt matcher »{query}«.",
+    clearSearch: "Ryd søgning",
     caption: "Projekter: salg, budget og til dato, i kr. ekskl. moms",
     expectedLoss: "Forventet tab {amount}",
     rounded: "Afrundet til hele kr.",

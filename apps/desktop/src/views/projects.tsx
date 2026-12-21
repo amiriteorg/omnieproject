@@ -430,6 +430,7 @@ export function ProjectsView({
   // Whether Kom i gang is shown: the empty list's own guide then stays away, so the page doesn't say it twice.
   const [stepsShown, setStepsShown] = useState(false);
   const askButton = useRef<HTMLButtonElement>(null);
+  const searchField = useRef<HTMLInputElement>(null);
   // Afslut måned: its dialog, once asked for, stays loaded, so what it says of a close under way stays on the page.
   const [closeOpen, setCloseOpen] = useState(false);
   const [closeAsked, setCloseAsked] = useState(false);
@@ -609,12 +610,16 @@ export function ProjectsView({
         {/* The title alone: what the projects come to is said above the tabs, and how many each tab holds on the tab. */}
         <PageHead
           title={t.app.projects}
+          // On a phone the search grows beside Eksportér, where it stood alone on the right with Eksportér under it (the
+          // audit of 2026-12-21, shell 11).
+          actionsClassName="@max-[520px]/work:w-full"
           actions={
             <>
               {projects.length > 0 ? (
-                <div className="search relative flex items-center">
+                <div className="search relative flex items-center @max-[520px]/work:min-w-0 @max-[520px]/work:flex-[1_1_10rem]">
                   <Icon name="search" size={15} className="pointer-events-none absolute left-2.5 text-ink-3" />
                   <Input
+                    ref={searchField}
                     type="search"
                     value={query}
                     placeholder={t.list.search}
@@ -636,7 +641,7 @@ export function ProjectsView({
                       }
                     }}
                     className={cn(
-                      "h-9 w-[250px] bg-[var(--field-bg)] pl-8 text-sm shadow-none placeholder:text-ink-3 dark:bg-[var(--field-bg)] @max-[720px]/work:w-[200px]",
+                      "h-9 w-[250px] bg-[var(--field-bg)] pl-8 text-sm shadow-none placeholder:text-ink-3 dark:bg-[var(--field-bg)] @max-[720px]/work:w-[200px] @max-[520px]/work:w-full",
                       query.trim() !== "" && "pr-[76px]",
                     )}
                   />
@@ -805,8 +810,20 @@ export function ProjectsView({
                 </button>
               </p>
             ) : shown.length === 0 && query.trim() !== "" ? (
-              // The search emptied it: the search's own line.
-              <p className={EMPTY}>{fill(t.list.noMatch, { query })}</p>
+              // The search emptied it: the search's own line, with the way back (the audit of 2026-12-21, shell 11).
+              <p className={cn(EMPTY, "search-no-match")}>
+                {fill(t.list.noMatch, { query })}{" "}
+                <button
+                  type="button"
+                  className={LINK}
+                  onClick={() => {
+                    setQuery("");
+                    searchField.current?.focus();
+                  }}
+                >
+                  {t.list.clearSearch}
+                </button>
+              </p>
             ) : shown.length === 0 && phaseFilter !== "all" ? (
               // The tab and the phase together leave none: said, with the way back to every phase.
               <p className={cn(EMPTY, "phase-no-match")}>
