@@ -398,6 +398,37 @@ describe("/mcp", () => {
   });
 });
 
+describe("Indstillinger › Agenter", () => {
+  it("lists the consent and the agents as the web page reads them: names, whose, and ISO times", async () => {
+    const { pm, admin } = await consented();
+    const allowedAt = new Date(world.time).toISOString();
+    const { access } = await tokensFor(pm, await clientId());
+    const asAdmin = (await admin.client.get("/api/agents")).json;
+    expect(asAdmin).toEqual({
+      consent: { at: allowedAt, by: "Alpha admin" },
+      administrator: true,
+      agents: [
+        {
+          id: expect.stringMatching(/^[0-9a-f-]{36}$/),
+          name: "Test Agent",
+          person: { id: pm.userId, name: "Pia Projekt" },
+          mine: false,
+          createdAt: allowedAt,
+          lastUsedAt: allowedAt,
+        },
+      ],
+    });
+    // A call a while later is the agent's last use; the person sees their own agent, and isn't told they administer it.
+    world.advance(10 * 60_000);
+    expect((await initialize(access)).status).toBe(200);
+    const asPm = (await pm.client.get("/api/agents")).json;
+    expect(asPm.administrator).toBe(false);
+    expect(asPm.agents).toEqual([
+      expect.objectContaining({ mine: true, createdAt: allowedAt, lastUsedAt: new Date(world.time).toISOString() }),
+    ]);
+  });
+});
+
 describe("a grant ends at the next call", () => {
   it("when the person removes the agent", async () => {
     const { pm } = await consented();

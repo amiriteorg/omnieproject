@@ -683,3 +683,81 @@ export async function inviteClientAdministrator(orgId: string, email: string, fe
   }
   throw "unexpected";
 }
+
+/** An agent allowed in the organization (module 10a, ADR-0011): what it calls itself (never verified), whose it is, and when it was
+ * allowed and last used. */
+export interface PortalAgent {
+  readonly id: string;
+  readonly name: string;
+  readonly person: { readonly id: string; readonly name: string };
+  readonly mine: boolean;
+  readonly createdAt: string;
+  readonly lastUsedAt: string | null;
+}
+
+/** Indstillinger › Agenter: the organization's consent (who gave it and when, or null), whether the person administers it, and the
+ * agents they may see (their own; an administrator, every one in the organization). */
+export interface PortalAgents {
+  readonly consent: { readonly at: string; readonly by: string | null } | null;
+  readonly administrator: boolean;
+  readonly agents: readonly PortalAgent[];
+}
+
+/** The portal's answer read as PortalAgents: anything that isn't one is left out, never guessed at. */
+function agentsOf(body: unknown): PortalAgents {
+  const o = (typeof body === "object" && body !== null ? body : {}) as Record<string, unknown>;
+  const when = (value: unknown): value is string => typeof value === "string" && !Number.isNaN(Date.parse(value));
+  const c = (typeof o.consent === "object" && o.consent !== null ? o.consent : null) as Record<string, unknown> | null;
+  const list = Array.isArray(o.agents) ? (o.agents as unknown[]) : [];
+  return {
+    consent: c && when(c.at) ? { at: c.at, by: typeof c.by === "string" ? c.by : null } : null,
+    administrator: o.administrator === true,
+    agents: list.flatMap((a) => {
+      const i = (typeof a === "object" && a !== null ? a : {}) as Record<string, unknown>;
+      const p = (typeof i.person === "object" && i.person !== null ? i.person : {}) as Record<string, unknown>;
+      return typeof i.id === "string" &&
+        UUID.test(i.id) &&
+        typeof i.name === "string" &&
+        typeof p.id === "string" &&
+        typeof p.name === "string" &&
+        when(i.createdAt) &&
+        (i.lastUsedAt === null || when(i.lastUsedAt))
+        ? [
+            {
+              id: i.id,
+              name: i.name,
+              person: { id: p.id, name: p.name },
+              mine: i.mine === true,
+              createdAt: i.createdAt,
+              lastUsedAt: i.lastUsedAt as string | null,
+            },
+          ]
+        : [];
+    }),
+  };
+}
+
+export async function portalAgents(fetcher: Fetch = fetch): Promise<PortalAgents> {
+  return agentsOf(await call(fetcher, "/api/agents"));
+}
+
+/** An administrator turns agents on or off for the organization (on needs a sign-in in the last five minutes; off ends every agent
+ * in it). The list as it is after. */
+export async function setAgentConsent(on: boolean, fetcher: Fetch = fetch): Promise<PortalAgents> {
+  return agentsOf(await call(fetcher, "/api/agents/consent", { method: on ? "PUT" : "DELETE" }));
+}
+
+/** Ends an agent's access: the person's own, or any in the organization for an administrator. One gone already is "agent-gone". */
+export async function removeAgent(id: string, fetcher: Fetch = fetch): Promise<PortalAgents> {
+  if (!UUID.test(id)) throw "invalid-request";
+  let response: Response;
+  try {
+    response = await fetcher(`/api/agents/${id}`, { ...base, method: "DELETE" });
+  } catch {
+    throw "network";
+  }
+  const body: unknown = await response.json().catch(() => null);
+  if (response.ok) return agentsOf(body);
+  if (response.status === 404) throw "agent-gone";
+  throw codeOf(response.status, body);
+}

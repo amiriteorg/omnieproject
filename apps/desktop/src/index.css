@@ -28,6 +28,7 @@
 @source "./views/portal-economic.tsx";
 @source "./views/pairings-reset.tsx";
 @source "./views/portal-account.tsx";
+@source "./views/portal-agents.tsx";
 @source "./views/portal-consents.tsx";
 @source "./views/portal-clients.tsx";
 @source "./views/portal-people.tsx";

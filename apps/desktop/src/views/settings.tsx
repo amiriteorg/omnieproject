@@ -26,6 +26,7 @@ import { ConnectEconomic, SetupCode } from "./connect.tsx";
 import { FileList } from "./file-list.tsx";
 import { LiveProblemBanner } from "./pairings-reset.tsx";
 import { PortalAccount } from "./portal-account.tsx";
+import { PortalAgentsSettings } from "./portal-agents.tsx";
 import { PortalClients } from "./portal-clients.tsx";
 import { PortalConsents } from "./portal-consents.tsx";
 import { PortalEconomic } from "./portal-economic.tsx";
@@ -33,14 +34,14 @@ import { PortalPeople } from "./portal-people.tsx";
 import { AddFilesButton, WebSourceNotes } from "./web-source.tsx";
 import { Workflow } from "./workflow.tsx";
 
-// Indstillinger: everything that sets Omnie up on this computer, on one page in up to eight sections. Generelt (language,
+// Indstillinger: everything that sets Omnie up on this computer, on one page in up to nine sections. Generelt (language,
 // theme and the automatic check for updates), Brugere (on the portal, for its administrators: the organization's people),
 // Arbejdsgang (where the organization's records are had: how it works, for everyone in it), Kunder (the platform's
 // operators), e-conomic (Omnie Connect's setup code and connecting e-conomic), Budgetark (the folder), AI (providers, keys,
-// consent and the agents' MCP setup) and Om Omnie (the version and its updates, and where what is kept is kept). Kilder shows what
+// consent and the agents' MCP setup), Agenter (on the portal: the agents allowed to read along there) and Om Omnie (the version and its updates, and where what is kept is kept). Kilder shows what
 // these give; this is where they are set.
 
-export const SECTIONS = ["general", "people", "workflow", "clients", "connect", "budgetark", "ai", "about"] as const;
+export const SECTIONS = ["general", "people", "workflow", "clients", "connect", "budgetark", "ai", "agents", "about"] as const;
 export type Section = (typeof SECTIONS)[number];
 
 const sectionId = (s: Section) => `settings-${s}`;
@@ -133,6 +134,8 @@ const NAV: ReadonlyArray<readonly [Section, IconName]> = [
   ["connect", "sources"],
   ["budgetark", "folder"],
   ...(capabilities.ai ? ([["ai", "ask"]] as const) : []),
+  // The web build's agents (module 10a) are the desktop's AI section's, reached through the portal: the same mark.
+  ["agents", "ask"],
   ["about", "info"],
 ];
 
@@ -150,6 +153,7 @@ export function SettingsView({
   updater,
   people = false,
   clients = false,
+  agents = false,
   workflow = null,
 }: {
   t: DesktopUi;
@@ -170,6 +174,8 @@ export function SettingsView({
   people?: boolean;
   /** The platform operator on the portal: the page has Kunder, where clients are set up. */
   clients?: boolean;
+  /** Signed in on the portal: the page has Agenter, where the organization's consent and the agents allowed in it are. */
+  agents?: boolean;
   /** Where the organization's records can be had (the demo, or the portal for the office): the page has Arbejdsgang, how
    * the organization works, read from its store as the signed-in role (`role`). */
   workflow?: { readonly orgId: string | null; readonly role: string | null } | null;
@@ -270,6 +276,7 @@ export function SettingsView({
     connect: t.settings.economic,
     budgetark: t.settings.budgetark,
     ai: t.settings.ai,
+    agents: t.portalAgents.title,
     about: t.settings.about,
   };
 
@@ -292,26 +299,27 @@ export function SettingsView({
       <div className="grid items-start gap-6 @3xl:grid-cols-[176px_minmax(0,1fr)]">
         <nav aria-label={t.settings.sections} className="@3xl:sticky @3xl:top-6">
           <ul className="m-0 flex list-none flex-wrap gap-1 p-0 @3xl:grid">
-            {NAV.filter(([s]) => (s !== "people" || people) && (s !== "clients" || clients) && (s !== "workflow" || offered)).map(
-              ([s, icon]) => (
-                <li key={s}>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    aria-current={at === s ? "location" : undefined}
-                    onClick={() => go(s)}
-                    className={cn(
-                      "group/sec relative h-8 w-full justify-start gap-2.5 px-2.5 font-normal text-ink-2 hover:bg-hover hover:text-ink dark:hover:bg-hover",
-                      "aria-[current=location]:bg-surface-2 aria-[current=location]:font-medium aria-[current=location]:text-ink aria-[current=location]:shadow-[inset_0_0_0_1px_var(--line-strong)] [[data-theme=light]_&]:aria-[current=location]:bg-surface",
-                      "forced-colors:aria-[current=location]:not-focus-visible:-outline-offset-1 forced-colors:aria-[current=location]:not-focus-visible:outline-1 forced-colors:aria-[current=location]:not-focus-visible:outline-[CanvasText] forced-colors:aria-[current=location]:not-focus-visible:outline-solid",
-                    )}
-                  >
-                    <Icon name={icon} />
-                    {title[s]}
-                  </Button>
-                </li>
-              ),
-            )}
+            {NAV.filter(
+              ([s]) =>
+                (s !== "people" || people) && (s !== "clients" || clients) && (s !== "workflow" || offered) && (s !== "agents" || agents),
+            ).map(([s, icon]) => (
+              <li key={s}>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  aria-current={at === s ? "location" : undefined}
+                  onClick={() => go(s)}
+                  className={cn(
+                    "group/sec relative h-8 w-full justify-start gap-2.5 px-2.5 font-normal text-ink-2 hover:bg-hover hover:text-ink dark:hover:bg-hover",
+                    "aria-[current=location]:bg-surface-2 aria-[current=location]:font-medium aria-[current=location]:text-ink aria-[current=location]:shadow-[inset_0_0_0_1px_var(--line-strong)] [[data-theme=light]_&]:aria-[current=location]:bg-surface",
+                    "forced-colors:aria-[current=location]:not-focus-visible:-outline-offset-1 forced-colors:aria-[current=location]:not-focus-visible:outline-1 forced-colors:aria-[current=location]:not-focus-visible:outline-[CanvasText] forced-colors:aria-[current=location]:not-focus-visible:outline-solid",
+                  )}
+                >
+                  <Icon name={icon} />
+                  {title[s]}
+                </Button>
+              </li>
+            ))}
           </ul>
         </nav>
 
@@ -552,6 +560,13 @@ export function SettingsView({
           {capabilities.ai ? (
             <SettingsSection section="ai" title={title.ai} intro={t.ai.intro} headingRef={keep("ai")}>
               <AiSettingsBody t={t} ai={ai} />
+            </SettingsSection>
+          ) : null}
+
+          {/* Agenter (module 10a, ADR-0011): AI agents that read along through the portal, for everyone signed in to it. */}
+          {agents ? (
+            <SettingsSection section="agents" title={title.agents} intro={t.portalAgents.intro} headingRef={keep("agents")}>
+              <PortalAgentsSettings t={t} lang={lang} />
             </SettingsSection>
           ) : null}
 

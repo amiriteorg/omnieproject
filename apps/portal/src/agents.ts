@@ -43,16 +43,17 @@ export async function listAgents(ctx: Ctx): Promise<Response> {
       .first<{ display_name: string }>();
     consentedByName = by?.display_name ?? null;
   }
+  const iso = (ms: number) => new Date(ms).toISOString();
   return json({
-    consent: consent ? { at: consent.consentedAt, by: consentedByName } : null,
+    consent: consent ? { at: iso(consent.consentedAt), by: consentedByName } : null,
     administrator: admin,
     agents: rows.results.map((r) => ({
       id: r.id,
       name: r.client_name,
       person: { id: r.user_id, name: r.display_name },
       mine: r.user_id === session.userId,
-      createdAt: r.created_at,
-      lastUsedAt: r.last_used_at,
+      createdAt: iso(r.created_at),
+      lastUsedAt: r.last_used_at === null ? null : iso(r.last_used_at),
     })),
   });
 }
