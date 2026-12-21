@@ -158,7 +158,9 @@ export function SubcontractsView({
     setForm(null);
     opener.current?.focus();
   };
-  const [only, setOnlyState] = useState<string | null>(lastOnly);
+  // Asked for from another place, the place opens on that project: set only once the firms were read, it showed every
+  // project's for a frame or two first.
+  const [only, setOnlyState] = useState<string | null>(askedFor ? askedFor.project : lastOnly);
   const setOnly = (project: string | null) => {
     lastOnly = project;
     setOnlyState(project);
