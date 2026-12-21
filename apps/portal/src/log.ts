@@ -16,7 +16,7 @@ export interface LogFields {
   count?: number | undefined;
   /** An agent's registered client ID (module 10a, ADR-0011): a random ID the portal gave it, never its name. */
   client?: string | undefined;
-  /** The MCP method or tool called (module 10a), a fixed word: never its arguments or its answer. */
+  /** The MCP method or tool called (modules 10a and 10b), a fixed word: never its arguments or its answer. */
   tool?: McpLogged | undefined;
   ip?: string | undefined;
 }

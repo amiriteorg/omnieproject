@@ -2,12 +2,15 @@ import { boundedText } from "./ctx.ts";
 import type { Deps, Env } from "./env.ts";
 import { hit } from "./limits.ts";
 import { log } from "./log.ts";
+import { getProject, listProjects, type ReadView, readView } from "./mcp-tools.ts";
 import { type Agent, agentOf, resourceMetadataOf } from "./oauth.ts";
+import { danishDate, storeOf } from "./records.ts";
 import { json } from "./util.ts";
 
 // Module 10a (ADR-0011): MCP over Streamable HTTP at /mcp. Each POST carries one JSON-RPC message and gets one JSON answer: no
 // event stream, no message from the server unasked, no session. Every call needs an access token (oauth.ts), read again each
-// time, and the agent reads as its person, and less. Nothing here writes: the tools (module 10b) get a read-only view.
+// time, and the agent reads as its person, and less. Nothing here writes: the tools (module 10b, mcp-tools.ts) get a read-only
+// view of the store, and each answer is capped in size.
 
 /** The protocol versions this server speaks, newest first. Its four methods are the same in each. Not 2025-03-26: a server of that
  * version must take JSON-RPC batches, which this one refuses, and its clients send no `resource` (RFC 8707), which authorization
@@ -15,15 +18,18 @@ import { json } from "./util.ts";
 export const PROTOCOL_VERSIONS = ["2025-11-25", "2025-06-18"] as const;
 
 /** What a log line may name of a call: the method, or the tool, as a fixed word. */
-export type McpLogged = "initialize" | "ping" | "tools/list" | "tools/call" | "notification" | "other";
+export type McpLogged = "initialize" | "ping" | "tools/list" | "tools/call" | "notification" | "other" | ToolName;
 
-/** A tool (module 10b): its definition as tools/list gives it, and its answer, which reads and never writes. */
+export type ToolName = "list_projects" | "get_project";
+
+/** A tool (module 10b): its definition as tools/list gives it, and its answer, which reads and never writes: it is given
+ * the store's read view, and the day it is in Denmark. */
 export interface Tool {
-  readonly name: string;
+  readonly name: ToolName;
   readonly title: string;
   readonly description: string;
   readonly inputSchema: Record<string, unknown>;
-  call(agent: Agent, args: Record<string, unknown>, env: Env, deps: Deps): Promise<ToolResult>;
+  call(agent: Agent, args: Record<string, unknown>, read: ReadView, today: string): Promise<ToolResult>;
 }
 export interface ToolResult {
   readonly content: readonly { readonly type: "text"; readonly text: string }[];
@@ -31,11 +37,64 @@ export interface ToolResult {
   readonly isError?: boolean;
 }
 
-/** The tools offered. None until module 10b. */
-export const TOOLS: readonly Tool[] = [];
+const answered = (structured: Record<string, unknown>): ToolResult => ({
+  content: [{ type: "text", text: JSON.stringify(structured) }],
+  structuredContent: structured,
+});
+const refused = (why: string): ToolResult => ({ content: [{ type: "text", text: why }], isError: true });
+
+const FIGURES =
+  'Each figure is {"state":"known","amount":"<exact decimal>","source":"<record kind>"}, ' +
+  '{"state":"missing","reason":"..."} or {"state":"withheld","reason":"role"} (the person\'s role doesn\'t read that kind). ' +
+  "Never treat a missing or withheld figure as zero. Amounts are DKK excl. VAT; dg and percent are percent. " +
+  "The cost so far and what is invoiced in the books are only in the Budgetark and e-conomic, so they are missing " +
+  '("not-in-records"). Projects are given by number only; approvals by role, never by name.';
+const PAGE_NOTE = "A page is at most 100 projects; where there are more, pass its `next` as `cursor` for the next.";
+
+/** The tools offered (module 10b). */
+export const TOOLS: readonly Tool[] = [
+  {
+    name: "list_projects",
+    title: "List projects",
+    description:
+      "Every project with a record the person may read, by number: what is sold (the newest approved budget's revenue, DB and " +
+      "DG), signed and pending change orders, the payment plan's planned, invoiced and still to invoice, and the newest stade " +
+      `month's earned value and completion. ${PAGE_NOTE} ${FIGURES}`,
+    inputSchema: {
+      type: "object",
+      properties: { cursor: { type: "string", description: "The `next` of the previous page, to read the one after." } },
+      additionalProperties: false,
+    },
+    async call(agent, args, read) {
+      return answered(await listProjects(read, agent.role, args.cursor));
+    },
+  },
+  {
+    name: "get_project",
+    title: "Get a project",
+    description:
+      "One project by its number: its calculations, budgets (original and revisions, which are approved), change orders and " +
+      "their sums, the payment plan with each instalment's state, the stade by month, and the subcontracts with their " +
+      `invoices' state. ${FIGURES}`,
+    inputSchema: {
+      type: "object",
+      properties: { number: { type: "string", description: 'The project\'s number, as list_projects gives it ("017").' } },
+      required: ["number"],
+      additionalProperties: false,
+    },
+    async call(agent, args, read, today) {
+      const number = args.number;
+      if (typeof number !== "string" || number.trim() === "" || number.length > 40) return refused("Give the project's number.");
+      const project = await getProject(read, agent.role, number.trim(), today);
+      return project ? answered(project) : refused(`No project ${number.trim()} the person may read.`);
+    },
+  },
+];
 
 const MCP = {
   bodyBytes: 64 * 1024,
+  /** The most an answer may be (ADR-0011 §5): a project with every record kept fits well inside; list_projects pages. */
+  answerBytes: 256 * 1024,
   callsPerGrant: { limit: 120, windowMs: 60_000 },
 } as const;
 
@@ -109,10 +168,10 @@ export async function mcp(request: Request, env: Env, deps: Deps, ip: string): P
       return rpcResult(id, {
         protocolVersion,
         capabilities: { tools: { listChanged: false } },
-        serverInfo: { name: "omnie-project", title: "Omnie Project", version: "10a" },
+        serverInfo: { name: "omnie-project", title: "Omnie Project", version: "10b" },
         instructions:
-          "Read-only: an organization's projects and key figures in Omnie Project, as the signed-in person may read them. " +
-          "People are not named; hours are totals per project and week. Nothing can be changed, approved or sent.",
+          "Read-only: an organization's projects in Omnie Project, as the signed-in person may read them, and less. " +
+          "People are not named. A figure missing or withheld is never zero. Nothing can be changed, approved or sent.",
       });
     }
     case "ping":
@@ -133,8 +192,16 @@ export async function mcp(request: Request, env: Env, deps: Deps, ip: string): P
         params.arguments !== null && typeof params.arguments === "object" && !Array.isArray(params.arguments)
           ? (params.arguments as Record<string, unknown>)
           : {};
-      const result = await tool.call(agent, args, env, deps);
-      log(deps, "mcp", { ...fields, tool: "tools/call", result: result.isError ? "refused" : "ok" });
+      const store = storeOf(env, agent.orgId);
+      if (!store) {
+        log(deps, "mcp", { ...fields, tool: tool.name, result: "failed" });
+        return rpcResult(id, refused("The organization's records can't be reached just now. Try again shortly."));
+      }
+      let result = await tool.call(agent, args, readView(store), danishDate(deps.now()));
+      if (new TextEncoder().encode(JSON.stringify(result)).length > MCP.answerBytes) {
+        result = refused("The answer is too large to send. Ask for one project with get_project, or page list_projects.");
+      }
+      log(deps, "mcp", { ...fields, tool: tool.name, result: result.isError ? "refused" : "ok" });
       return rpcResult(id, result);
     }
     default:

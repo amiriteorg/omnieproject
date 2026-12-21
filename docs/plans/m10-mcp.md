@@ -41,6 +41,16 @@ All read-only. Nothing an agent does changes, approves or sends anything (FIN-01
 Every figure keeps the rules the desktop's MCP has: an exact decimal string with its source, or missing with a reason,
 never a zero for an unknown.
 
+**What the records hold, found building 10b (2026-12-21).** The portal has only the records. The Budgetarks stay in the
+person's browser (ADR-0009), and e-conomic goes to no agent (decision 4). So:
+
+- **From the records:** the sold figures (the newest approved budget), change orders, the payment plan, the stade,
+  and the subcontracts. `invoiced` is the payment plan's: the instalments that name an invoice.
+- **Not from the records:** the cost so far, the expected DG, and what the books say is invoiced. Each is sent as
+  missing, `not-in-records`. Under- and over-invoicing need one of these, so `list_projects` gives the stade's earned
+  value and the plan's invoiced side by side, and leaves the comparison to whoever reads them.
+- **No names:** projects are given by number. A record's title is free text and may name the customer.
+
 ## The decisions, as they were put to the owner
 
 ### 1. Where the MCP runs
@@ -78,8 +88,9 @@ nothing from e-conomic (ADR-0002), so the tools above need none of it.
   specification asks, tokens of 1 hour, refresh bound to the person and the organization, revoked when they leave or
   are suspended). An administrator's consent page, and a list of allowed agents in Indstillinger with _Fjern_.
   Every call logged with the agent, the person and the tool, never the answer.
-- **10b, the tools:** `list_projects` and `get_project` over the records, then `key_figures`, `in_and_out` and
-  `hours`. They reuse the code Nøgletal, Stade and Betalingsplaner use, moved where the Worker can run it.
+- **10b, the tools:** `list_projects` and `get_project` over the records (built: `src/mcp-tools.ts`), then
+  `key_figures`, `in_and_out` and `hours`. They reuse `@omnie/finance`'s readers and figures, as the portal's records
+  API does. What Nøgletal works out in the desktop's `lib/` moves there before the next three use it.
 - **10c, the desktop:** the desktop's MCP points agents to the portal's for the records, and keeps its own for the
   Budgetarks on the machine.
 
