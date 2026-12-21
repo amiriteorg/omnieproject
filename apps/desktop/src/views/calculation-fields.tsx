@@ -72,6 +72,16 @@ export function NumberField({
         disabled={disabled}
         className={cn(FIELD, NARROW, "text-right tabular-nums", className)}
         value={text}
+        // A press that brings the field the focus selects the whole number, as a spreadsheet's cell does: what is typed
+        // next replaces it, where a caret put between "18.500"'s digits made "198500" of a 9 (the audit of 2026-12-21,
+        // sales 4). A press in the field once it has the focus puts the caret, to change one digit.
+        onMouseDown={(e) => {
+          const el = e.currentTarget;
+          if (e.button !== 0 || document.activeElement === el) return;
+          e.preventDefault();
+          el.focus();
+          el.select();
+        }}
         onFocus={(e) => {
           setTyping(true);
           if (problem !== null) return;

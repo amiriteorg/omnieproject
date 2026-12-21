@@ -412,6 +412,24 @@ const pick = (pg, name, buffer) => pg.locator('input[type="file"]').setInputFile
     "another place and back: the calculation open as it was left, not saved",
     (await field(pg, "Enhedskost, linje 1 i Type A").inputValue()) === "1.000" && (await pg.locator(".save-bar").count()) === 1,
   );
+  // The audit of 2026-12-21 (sales 4): a press between "18.500"'s digits and a 9 made "198500". A press that brings a
+  // number field the focus chooses the whole number, so what is typed replaces it; a press once it has the focus puts
+  // the caret, to change one digit.
+  const unitCost = field(pg, "Enhedskost, linje 1 i Type A");
+  const box = await unitCost.boundingBox();
+  await pg.mouse.click(box.x + box.width - 18, box.y + box.height / 2);
+  await pg.keyboard.type("9");
+  const replaced = await unitCost.inputValue();
+  // Read again: the figures the 9 changed may have moved the field.
+  const again = await unitCost.boundingBox();
+  await pg.mouse.click(again.x + again.width - 4, again.y + again.height / 2);
+  await pg.keyboard.type("5");
+  const inserted = await unitCost.inputValue();
+  check(
+    "pressed into, a number is chosen whole and replaced; pressed again, a digit goes in at the caret",
+    replaced === "9" && inserted === "95",
+    `${replaced} / ${inserted}`,
+  );
   await pg.close();
 }
 
