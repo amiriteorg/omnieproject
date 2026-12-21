@@ -687,25 +687,31 @@ function LookAtPanel({ t, groups, ways }: { t: DesktopUi; groups: readonly LookG
             return (
               <li key={g.number || "everyone"} className={cn("grid gap-1.5 py-3", gi > 0 && "border-border border-t")}>
                 <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+                  {/* The project's name is the way to its page, as a row's is in the lists, rather than an "Åbn
+                      projektet" beside every project (4 of the panel's 11 buttons in the review of 2026-12-21). */}
                   <h3 className="m-0 font-semibold text-[13.5px] text-ink">
-                    {g.number ? (
+                    {g.key ? (
+                      <button
+                        type="button"
+                        className="row-link cursor-pointer border-0 bg-transparent p-0 text-left font-semibold text-ink decoration-[var(--line-strong)] underline-offset-[3px] hover:underline"
+                        aria-describedby={`${id}-${gi}-0`}
+                        onClick={() => {
+                          if (g.key) ways.open(g.key);
+                        }}
+                      >
+                        <span className="font-normal text-ink-3 tabular-nums">{g.number}</span> {g.name}
+                      </button>
+                    ) : (
                       <>
-                        <span className="font-normal text-ink-3 tabular-nums">{g.number}</span>{" "}
+                        {g.number ? (
+                          <>
+                            <span className="font-normal text-ink-3 tabular-nums">{g.number}</span>{" "}
+                          </>
+                        ) : null}
+                        {g.name}
                       </>
-                    ) : null}
-                    {g.name}
+                    )}
                   </h3>
-                  {g.key ? (
-                    <QuietButton
-                      size="sm"
-                      aria-describedby={`${id}-${gi}-0`}
-                      onClick={() => {
-                        if (g.key) ways.open(g.key);
-                      }}
-                    >
-                      {c.open.project}
-                    </QuietButton>
-                  ) : null}
                 </div>
                 <ul className="m-0 grid list-none gap-1 p-0">
                   {g.lines.map((l, li) => {

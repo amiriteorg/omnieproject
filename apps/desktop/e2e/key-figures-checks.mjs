@@ -233,7 +233,15 @@ const rows = async (pg) => (await pg.locator(".kf-margins li button").allInnerTe
   await pg.getByRole("heading", { name: "Timer", level: 1 }).waitFor({ timeout: 15_000 });
   check("its way to Timer", true);
   await toPlace(pg);
-  await look.locator(":scope > ul > li").nth(1).getByRole("button", { name: "Åbn projektet" }).click();
+  // The project's name is the way to its page: no "Åbn projektet" beside each (4 of the panel's 11 buttons in the
+  // review of 2026-12-21).
+  check(
+    "each project's name is its way to its page, with no Åbn projektet beside it",
+    (await look.getByRole("button", { name: "Åbn projektet" }).count()) === 0 &&
+      (await look.locator(":scope > ul > li h3 button").count()) === (await look.locator(":scope > ul > li h3").count()) - 1,
+    `${await look.locator(":scope > ul > li h3 button").count()} of ${await look.locator(":scope > ul > li h3").count()}`,
+  );
+  await look.getByRole("button", { name: "041 Frederiksberg Allé 3, bagbygning" }).click();
   await pg.getByRole("heading", { name: "Frederiksberg Allé 3, bagbygning", level: 1 }).waitFor({ timeout: 15_000 });
   check("and to a project's page", true);
   await pg.close();
