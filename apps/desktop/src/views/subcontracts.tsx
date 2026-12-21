@@ -32,7 +32,7 @@ import {
   type SubcontractsRead,
   totals,
 } from "../lib/subcontracts.ts";
-import { subcontractsSays } from "../lib/subcontracts-says.ts";
+import { kroner, subcontractsSays } from "../lib/subcontracts-says.ts";
 import { cn } from "../lib/utils.ts";
 import { amount, failureText, Key, money } from "./calculation-editor.tsx";
 import { FirmBars, OPEN_PART } from "./subcontracts-chart.tsx";
@@ -687,7 +687,7 @@ function WorkMeter({
       <span className={BAR}>
         <span className={cn(PART, "left-0 bg-series-earned forced-colors:bg-[CanvasText]")} style={{ width: `${at(justified)}%` }} />
       </span>
-      <span className="text-ink-3">{fill(words.justified, { amount: kr(lang, justified) })}</span>
+      <span className="text-ink-3">{fill(words.justified, { amount: kroner(lang, justified) })}</span>
       <span className={BAR}>
         {before.gt(0) ? (
           <span className={cn(PART, "left-0 rounded-[3px] [--part:var(--series-cost)]", OPEN_PART)} style={{ width: `${at(before)}%` }} />
@@ -711,8 +711,8 @@ function WorkMeter({
       </span>
       <span className="text-ink-3">
         {before.gt(0)
-          ? fill(words.invoicedBefore, { amount: kr(lang, invoiced), before: kr(lang, before) })
-          : fill(words.invoiced, { amount: kr(lang, invoiced) })}
+          ? fill(words.invoicedBefore, { amount: kroner(lang, invoiced), before: kroner(lang, before) })
+          : fill(words.invoiced, { amount: kroner(lang, invoiced) })}
       </span>
     </div>
   );

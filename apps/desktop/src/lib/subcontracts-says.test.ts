@@ -3,7 +3,7 @@ import { desktopUi } from "@omnie/localization";
 import { describe, expect, it } from "vitest";
 import { demoRecords } from "./demo/records.ts";
 import { readSubcontracts, type Totals, totals } from "./subcontracts.ts";
-import { subcontractsSays } from "./subcontracts-says.ts";
+import { kroner, subcontractsSays } from "./subcontracts-says.ts";
 
 // Underentreprenører's sentence (place 6), on the demo's invented firms on the checks' fixed day (Tuesday 15 December
 // 2026), and on figures made to reach each of its forms.
@@ -72,5 +72,17 @@ describe("what Underentreprenører says", () => {
       "2 firms: 1 overdue invoice for DKK 10.01 waiting for a decision",
     );
     expect(spaced(subcontractsSays(en, "en", sums("0", 0, 0), 1))).toBe("1 firm: no invoices waiting for a decision");
+  });
+});
+
+describe("an amount beside Underentreprenører's pictures", () => {
+  it("is exact: to the krone where it is whole, to the øre where it isn't", () => {
+    expect(kroner("da", parseDecimal("72000"))).toBe("72.000 kr.");
+    expect(kroner("da", parseDecimal("22777.78"))).toBe("22.777,78 kr.");
+    expect(kroner("da", parseDecimal("100.5"))).toBe("100,50 kr.");
+    // Rounded to the øre first, as every amount the page says: 0.004 is no øre.
+    expect(kroner("da", parseDecimal("41610.004"))).toBe("41.610 kr.");
+    expect(kroner("en", parseDecimal("72000"))).toBe("DKK 72,000");
+    expect(kroner("en", parseDecimal("72000.1"))).toBe("DKK 72,000.10");
   });
 });
