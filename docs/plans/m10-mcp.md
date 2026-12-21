@@ -51,6 +51,32 @@ person's browser (ADR-0009), and e-conomic goes to no agent (decision 4). So:
   value and the plan's invoiced side by side, and leaves the comparison to whoever reads them.
 - **No names:** projects are given by number. A record's title is free text and may name the customer.
 
+**What the security review of 10b changed (2026-12-21).** A review of the first two tools found four defects. Each is
+fixed with a test:
+
+- **Free text left with the figures.** Instalment names, a subcontract's firm and trade, and a project, change order
+  or invoice number typed as words went to the agent. Now instalments and subcontracts are given by place (`n`). A
+  number goes out only where it reads as one (`NUMBERISH`: a few capitals at most, then digits and separators). A
+  project numbered by words is counted (`notShown`), not named, and `get_project` doesn't find it.
+- **A part read as the whole.** The store's read stopped at 500 records without saying so. A project could then show
+  a known zero for change orders it had, or be missing from the list. Now a read says when it was cut, at 500
+  records or 3 MiB of bodies, and a cut kind is `too-many-records`, never used. `list_projects` reads a page's
+  projects (50) only; `get_project` reads one project's; `hours` reads month by month.
+- **Currencies.** Amounts went out with no currency, and change orders in two currencies were added. Now each amount
+  carries its currency, two are never added (`mixed-currencies`, with `byCurrency`), and `in_and_out` gives each
+  currency on its own. A payment plan's sum with VAT is `totalInclVat`.
+- **A store that fails.** A throw ended in the Worker's plain 500, logged without the agent or the tool. Now it is
+  the tool's error, logged with both.
+
+What is left, knowingly:
+
+- A number that reads as one is sent as typed. It might be a customer's initials ("JH-12") or eight digits that are
+  someone's phone number.
+- `in_and_out` reads the whole organization's payment plans and subcontract invoices. Past 500 of a kind, or 3 MiB,
+  it says `too-many-records` instead of the figures.
+- Nøgletal's Ind og ud in the desktop adds plans and bills in every currency and shows the sum as kroner. That is
+  older than 10b and is to be fixed on its own.
+
 ## The decisions, as they were put to the owner
 
 ### 1. Where the MCP runs
@@ -88,9 +114,10 @@ nothing from e-conomic (ADR-0002), so the tools above need none of it.
   specification asks, tokens of 1 hour, refresh bound to the person and the organization, revoked when they leave or
   are suspended). An administrator's consent page, and a list of allowed agents in Indstillinger with _Fjern_.
   Every call logged with the agent, the person and the tool, never the answer.
-- **10b, the tools:** `list_projects` and `get_project` over the records (built: `src/mcp-tools.ts`), then
-  `key_figures`, `in_and_out` and `hours`. They reuse `@omnie/finance`'s readers and figures, as the portal's records
-  API does. What Nøgletal works out in the desktop's `lib/` moves there before the next three use it.
+- **10b, the tools:** `list_projects`, `get_project`, `in_and_out` and `hours` over the records (built:
+  `src/mcp-tools.ts`). They reuse `@omnie/finance`'s readers and figures, as the portal's records API does; Ind og ud
+  and Til fakturering moved there from the desktop's `lib/` for `in_and_out`. `key_figures` waits: what Nøgletal shows
+  beyond these comes from the Budgetarks and e-conomic, which no agent reads.
 - **10c, the desktop:** the desktop's MCP points agents to the portal's for the records, and keeps its own for the
   Budgetarks on the machine.
 

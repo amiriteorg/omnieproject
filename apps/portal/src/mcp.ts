@@ -2,7 +2,7 @@ import { boundedText } from "./ctx.ts";
 import type { Deps, Env } from "./env.ts";
 import { hit } from "./limits.ts";
 import { log } from "./log.ts";
-import { getProject, hoursOf, inAndOutOf, listProjects, type ReadView, readView } from "./mcp-tools.ts";
+import { getProject, hoursOf, INVOICES_LISTED, inAndOutOf, listProjects, PAGE, type ReadView, readView } from "./mcp-tools.ts";
 import { type Agent, agentOf, resourceMetadataOf } from "./oauth.ts";
 import { danishDate, storeOf } from "./records.ts";
 import { json } from "./util.ts";
@@ -29,6 +29,8 @@ export interface Tool {
   readonly title: string;
   readonly description: string;
   readonly inputSchema: Record<string, unknown>;
+  /** What to say where its answer is larger than may be sent. */
+  readonly tooLarge: string;
   call(agent: Agent, args: Record<string, unknown>, read: ReadView, today: string): Promise<ToolResult>;
 }
 export interface ToolResult {
@@ -44,12 +46,16 @@ const answered = (structured: Record<string, unknown>): ToolResult => ({
 const refused = (why: string): ToolResult => ({ content: [{ type: "text", text: why }], isError: true });
 
 const FIGURES =
-  'Each figure is {"state":"known","amount":"<exact decimal>","source":"<record kind>"}, ' +
+  'Each figure is {"state":"known","amount":"<exact decimal>","currency":"DKK","source":"<record kind>"}, ' +
   '{"state":"missing","reason":"..."} or {"state":"withheld","reason":"role"} (the person\'s role doesn\'t read that kind). ' +
-  "Never treat a missing or withheld figure as zero. Amounts are DKK excl. VAT; dg and percent are percent. " +
+  "Never treat a missing or withheld figure as zero. An amount is in its currency, which may differ between projects: " +
+  'never add amounts in different currencies (where change orders are in more than one, the sum is "mixed-currencies" ' +
+  "and byCurrency gives each). Amounts are excl. VAT, except a payment plan's vat and totalInclVat. dg, percent and " +
+  'retentionPercent are percentages, with no currency. "too-many-records": there were more records than one read takes. ' +
   "The cost so far and what is invoiced in the books are only in the Budgetark and e-conomic, so they are missing " +
-  '("not-in-records"). Projects are given by number only; approvals by role, never by name.';
-const PAGE_NOTE = "A page is at most 100 projects; where there are more, pass its `next` as `cursor` for the next.";
+  '("not-in-records"). Projects are given by number only, instalments and subcontracts by their place (n), and a number ' +
+  "that reads as words is left out (null): no names, addresses or other words typed in Omnie. Approvals by role, never by name.";
+const PAGE_NOTE = `A page is at most ${PAGE} projects; where there are more, pass its \`next\` as \`cursor\` for the next.`;
 
 /** The tools offered (module 10b). */
 export const TOOLS: readonly Tool[] = [
@@ -59,7 +65,9 @@ export const TOOLS: readonly Tool[] = [
     description:
       "Every project with a record the person may read, by number: what is sold (the newest approved budget's revenue, DB and " +
       "DG), signed and pending change orders, the payment plan's planned, invoiced and still to invoice, and the newest stade " +
-      `month's earned value and completion. ${PAGE_NOTE} ${FIGURES}`,
+      "month's earned value and completion. The budget's revenue already includes the change orders it has taken in " +
+      "(changeOrdersTakenIn), while changeOrders counts every signed one: don't add the two. notShown counts projects whose " +
+      `number reads as words. ${PAGE_NOTE} ${FIGURES}`,
     inputSchema: {
       type: "object",
       properties: { cursor: { type: "string", description: "The `next` of the previous page, to read the one after." } },
@@ -68,6 +76,7 @@ export const TOOLS: readonly Tool[] = [
     async call(agent, args, read) {
       return answered(await listProjects(read, agent.role, args.cursor));
     },
+    tooLarge: "This page is too large to send. Ask for its projects one at a time with get_project.",
   },
   {
     name: "get_project",
@@ -75,7 +84,7 @@ export const TOOLS: readonly Tool[] = [
     description:
       "One project by its number: its calculations, budgets (original and revisions, which are approved), change orders and " +
       "their sums, the payment plan with each instalment's state, the stade by month, and the subcontracts with their " +
-      `invoices' state. ${FIGURES}`,
+      `newest ${INVOICES_LISTED} invoices each and their state. ${FIGURES}`,
     inputSchema: {
       type: "object",
       properties: { number: { type: "string", description: 'The project\'s number, as list_projects gives it ("017").' } },
@@ -88,19 +97,22 @@ export const TOOLS: readonly Tool[] = [
       const project = await getProject(read, agent.role, number.trim(), today);
       return project ? answered(project) : refused(`No project ${number.trim()} the person may read.`);
     },
+    tooLarge: "This project's records are too many to send at once. list_projects gives its sums.",
   },
   {
     name: "in_and_out",
     title: "Money in and out by month",
     description:
-      "Every project together, by month from 11 back to 12 ahead: what the payment plans invoiced, still have to invoice, and " +
-      "have overdue to invoice (dated before today, no invoice), and what subcontractors' invoices were approved and are " +
-      "waiting or held, by the invoice's date. Also what is to invoice in the next 30 days and what is overdue, and the " +
-      `instalments with no date. ${FIGURES}`,
+      "Every project together, each currency on its own (byCurrency), by month from 11 back to 12 ahead: what the payment " +
+      "plans invoiced, still have to invoice, and have overdue to invoice (dated before today, no invoice), and what " +
+      "subcontractors' invoices were approved and are waiting or held, by the invoice's date. Also what is to invoice in the " +
+      "next 30 days and what is overdue, and the instalments with no date. withheld and tooManyRecords name the kinds not " +
+      `in the figures. ${FIGURES}`,
     inputSchema: { type: "object", properties: {}, additionalProperties: false },
     async call(agent, _args, read, today) {
       return answered(await inAndOutOf(read, agent.role, today));
     },
+    tooLarge: "The months are too many to send at once.",
   },
   {
     name: "hours",
@@ -108,7 +120,8 @@ export const TOOLS: readonly Tool[] = [
     description:
       "Hours registered, as totals per project and week (each week from its Monday), never by person. By default the 12 " +
       "weeks up to this one; at most two years at once. A fitter's agent gets the fitter's own hours. Hours are as kept, " +
-      "approved or not.",
+      "approved or not. project is null for a project whose number reads as words. weeks is a missing figure where a " +
+      'month has more timesheets than one read takes ("too-many-records").',
     inputSchema: {
       type: "object",
       properties: {
@@ -121,6 +134,7 @@ export const TOOLS: readonly Tool[] = [
     async call(agent, args, read, today) {
       return answered(await hoursOf(read, agent, args, today));
     },
+    tooLarge: "The weeks are too many to send at once. Ask for fewer, or for one project.",
   },
 ];
 
@@ -230,10 +244,15 @@ export async function mcp(request: Request, env: Env, deps: Deps, ip: string): P
         log(deps, "mcp", { ...fields, tool: tool.name, result: "failed" });
         return rpcResult(id, refused("The organization's records can't be reached just now. Try again shortly."));
       }
-      let result = await tool.call(agent, args, readView(store), danishDate(deps.now()));
-      if (new TextEncoder().encode(JSON.stringify(result)).length > MCP.answerBytes) {
-        result = refused("The answer is too large to send. Ask for one project with get_project, or page list_projects.");
+      let result: ToolResult;
+      try {
+        result = await tool.call(agent, args, readView(store), danishDate(deps.now()));
+      } catch {
+        // The store failed to answer: said to the agent as the tool's error, and logged with whose call it was (§5).
+        log(deps, "mcp", { ...fields, tool: tool.name, result: "failed" });
+        return rpcResult(id, refused("The organization's records can't be read just now. Try again shortly."));
       }
+      if (new TextEncoder().encode(JSON.stringify(result)).length > MCP.answerBytes) result = refused(tool.tooLarge);
       log(deps, "mcp", { ...fields, tool: tool.name, result: result.isError ? "refused" : "ok" });
       return rpcResult(id, result);
     }

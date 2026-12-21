@@ -1,7 +1,7 @@
 // The organization store (ADR-0010) on its own: versions, conflicts, approval, the audit trail, and the rules the schema enforces
 // even against SQL that goes around the code. Invented data only.
 import { describe, expect, it } from "vitest";
-import { RecordStore } from "../src/store/records.ts";
+import { READ_LIMIT, RecordStore } from "../src/store/records.ts";
 import { MIGRATIONS } from "../src/store/schema.ts";
 import { memoryStore, nodeSql } from "./store-sqlite.ts";
 
@@ -154,11 +154,56 @@ describe("a record", () => {
       actor: bo,
       at: LATER,
     });
-    const read = await store.newest("calculation");
+    const { records: read, cut } = await store.newest("calculation");
+    expect(cut).toBe(false);
     expect(read.map((r) => [r.head.id, r.head.version, r.shown.version, r.shown.by, r.shown.note])).toEqual([[id, 2, 2, bo.id, "to"]]);
     expect(read[0]?.body).toEqual({ n: 2 });
     expect(read[0]).toEqual(await store.get("calculation", id));
-    expect(await store.newest("change-order")).toEqual([]);
+    expect(await store.newest("change-order")).toEqual({ records: [], cut: false });
+  });
+
+  it("is read by projects, by person or by month where asked, and gives the project numbers kept", async () => {
+    const { store } = await memoryStore();
+    const make = (kind: string, project: string | null, body: Record<string, unknown>, subject?: string) =>
+      store.create({ kind, project, subject: subject ?? null, title: "T", body, note: null, actor: anna, at: AT });
+    await make("stade", "017", { n: 1 });
+    await make("stade", "018", { n: 2 });
+    await make("stade", "019", { n: 3 });
+    await make("budget", "020", { n: 4 });
+    await make("timesheet", null, { month: "2026-11" }, anna.id);
+    await make("timesheet", null, { month: "2026-12" }, anna.id);
+    await make("timesheet", null, { month: "2026-12" }, bo.id);
+    const bodies = async (kind: string, of?: Parameters<typeof store.newest>[1]) =>
+      (await store.newest(kind, of)).records.map((r) => r.body).sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b)));
+    expect(await bodies("stade", { projects: ["017", "019", "999"] })).toEqual([{ n: 1 }, { n: 3 }]);
+    expect(await bodies("stade", { projects: [] })).toEqual([]);
+    expect(await bodies("timesheet", { month: "2026-12" })).toHaveLength(2);
+    expect(await bodies("timesheet", { month: "2026-12", subject: anna.id })).toHaveLength(1);
+    expect(await bodies("timesheet", { subject: anna.id })).toEqual([{ month: "2026-11" }, { month: "2026-12" }]);
+    const named = await store.projects(["stade", "budget", "timesheet"]);
+    expect([named.numbers.sort(), named.cut]).toEqual([["017", "018", "019", "020"], false]);
+    expect((await store.projects(["stade"])).numbers.sort()).toEqual(["017", "018", "019"]);
+  });
+
+  it("gives 500 records at most, and 3 MiB of bodies, and says it was cut: never a part taken for the whole", async () => {
+    const { store } = await memoryStore();
+    for (let i = 0; i < READ_LIMIT.records + 1; i++) {
+      await store.create({ kind: "stade", project: "017", title: "T", body: { i }, note: null, actor: anna, at: AT });
+    }
+    const many = await store.newest("stade");
+    expect([many.records.length, many.cut]).toEqual([READ_LIMIT.records, true]);
+    // The newest first: the one made last (the same time, so by ID) is among them; one of them is left out.
+    expect(new Set(many.records.map((r) => (r.body as { i: number }).i)).size).toBe(READ_LIMIT.records);
+
+    const { store: big } = await memoryStore();
+    // Bodies of 1.25 MB: two fit in 3 MiB, a third doesn't.
+    const large = "x".repeat(1_250_000);
+    for (let i = 0; i < 4; i++) {
+      await big.create({ kind: "calculation", project: "017", title: "T", body: { i, large }, note: null, actor: anna, at: AT });
+    }
+    for (const read of [await big.newest("calculation"), await big.newest("calculation", { projects: ["017"] })]) {
+      expect([read.records.length, read.cut]).toEqual([2, true]);
+    }
   });
 
   it("is unknown under another kind or ID", async () => {

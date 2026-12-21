@@ -9,6 +9,8 @@ import {
   type ApproveInput,
   type AuditEvent,
   type CreateInput,
+  type Newest,
+  type NewestOf,
   type OrgRecords,
   type RecordHead,
   RecordStore,
@@ -41,8 +43,11 @@ export class OrgStore extends DurableObject<Env> implements OrgRecords {
   get(kind: string, id: string, version?: number): Promise<StoredRecord | null> {
     return this.#store.get(kind, id, version);
   }
-  newest(kind: string): Promise<StoredRecord[]> {
-    return this.#store.newest(kind);
+  newest(kind: string, of?: NewestOf): Promise<Newest> {
+    return this.#store.newest(kind, of);
+  }
+  projects(kinds: readonly string[]): Promise<{ readonly numbers: string[]; readonly cut: boolean }> {
+    return this.#store.projects(kinds);
   }
   history(kind: string, id: string): Promise<VersionInfo[] | null> {
     return this.#store.history(kind, id);

@@ -2,7 +2,7 @@
 // why; that a role reads only its kinds; and that the tools only read. Invented data only.
 import { describe, expect, it } from "vitest";
 import type { Role } from "../src/constants.ts";
-import { getProject, hoursOf, inAndOutOf, listProjects, readView } from "../src/mcp-tools.ts";
+import { getProject, hoursOf, inAndOutOf, listProjects, PAGE, readView, type WeekHours } from "../src/mcp-tools.ts";
 import type { OrgRecords, RecordStore } from "../src/store/records.ts";
 import { memoryStore } from "./store-sqlite.ts";
 
@@ -132,7 +132,8 @@ async function organization() {
   return store;
 }
 
-const money = (amount: string, source: string) => ({ state: "known", amount, source });
+const money = (amount: string, source: string, currency = "DKK") => ({ state: "known", amount, currency, source });
+const pct = (amount: string, source: string) => ({ state: "known", amount, source });
 
 describe("list_projects", () => {
   it("gives each project by number: what is sold, change orders, the payment plan and the newest stade, exactly", async () => {
@@ -143,14 +144,14 @@ describe("list_projects", () => {
     expect(listed.projects.map((p) => p.number)).toEqual(["017", "018"]);
     expect(listed.projects[0]).toEqual({
       number: "017",
-      sold: { revenue: money("35216", "budget"), db: money("13206", "budget"), dg: money("37.5", "budget") },
+      sold: { revenue: money("35216", "budget"), db: money("13206", "budget"), dg: pct("37.5", "budget"), changeOrdersTakenIn: 0 },
       changeOrders: { signed: money("12000", "change-order"), signedCount: 1, pending: money("5000", "change-order"), pendingCount: 1 },
       paymentPlan: {
         planned: money("35216", "payment-plan"),
         invoiced: money("10000", "payment-plan"),
         toInvoice: money("25216", "payment-plan"),
       },
-      stade: { month: "2026-12", earned: money("350000", "stade"), percent: money("70", "stade") },
+      stade: { month: "2026-12", earned: money("350000", "stade"), percent: pct("70", "stade") },
       costToDate: { state: "missing", reason: "not-in-records" },
       expectedDg: { state: "missing", reason: "not-in-records" },
     });
@@ -163,6 +164,7 @@ describe("list_projects", () => {
       revenue: { state: "missing", reason: "no-approved-budget" },
       db: { state: "missing", reason: "no-approved-budget" },
       dg: { state: "missing", reason: "no-approved-budget" },
+      changeOrdersTakenIn: null,
     });
     expect(second?.paymentPlan.invoiced).toEqual({ state: "missing", reason: "no-payment-plan" });
     expect(second?.stade).toEqual({
@@ -203,19 +205,25 @@ describe("list_projects", () => {
     }
   });
 
-  it("pages by 100, in the order people number projects", async () => {
+  it("pages by 50, in the order people number projects, every project however many", async () => {
     const { store } = await memoryStore();
-    for (let i = 1; i <= 101; i++) {
+    for (let i = 1; i <= 501; i++) {
       await made(store, "stade", String(i), { format: 1, currency: "DKK", parts: [], months: [], note: "" });
     }
     const view = readView(store);
     const first = await listProjects(view, "finance", undefined);
-    expect(first.projects).toHaveLength(100);
+    expect(first.projects).toHaveLength(PAGE);
     expect(first.projects.slice(0, 3).map((p) => p.number)).toEqual(["1", "2", "3"]);
-    expect(first.next).toBe("100");
-    const second = await listProjects(view, "finance", first.next);
-    expect(second.projects.map((p) => p.number)).toEqual(["101"]);
-    expect(second).not.toHaveProperty("next");
+    expect(first.next).toBe("50");
+    const all = [...first.projects];
+    for (let next = first.next; next !== undefined; ) {
+      const page = await listProjects(view, "finance", next);
+      all.push(...page.projects);
+      next = page.next;
+    }
+    expect(all.map((p) => p.number)).toEqual(Array.from({ length: 501 }, (_, i) => String(i + 1)));
+    expect(all.every((p) => p.stade.earned.state === "missing" && p.stade.earned.reason === "no-stade")).toBe(true);
+    expect(await getProject(view, "finance", "1", TODAY)).not.toBeNull();
     // A cursor that isn't one starts from the top.
     expect((await listProjects(view, "finance", "../1")).projects[0]?.number).toBe("1");
   });
@@ -232,7 +240,7 @@ describe("get_project", () => {
         cost: money("22010", "calculation"),
         price: money("35216", "calculation"),
         db: money("13206", "calculation"),
-        dg: money("37.5", "calculation"),
+        dg: pct("37.5", "calculation"),
       }),
     ]);
     expect(p?.budgets).toEqual([
@@ -244,21 +252,22 @@ describe("get_project", () => {
       ["T2", "submitted"],
       ["T3", "draft"],
     ]);
-    const plan = p?.paymentPlan as { instalments: { name: string; state: string }[] };
-    expect(plan.instalments.map((i) => [i.name, i.state])).toEqual([
-      ["Rate m1", "invoiced"],
-      ["Rate m2", "overdue-to-invoice"],
-      ["Rate m3", "planned"],
+    const plan = p?.paymentPlan as { instalments: { n: number; state: string }[]; vat: unknown; totalInclVat: unknown };
+    expect(plan.instalments.map((i) => [i.n, i.state])).toEqual([
+      [1, "invoiced"],
+      [2, "overdue-to-invoice"],
+      [3, "planned"],
     ]);
+    expect([plan.vat, plan.totalInclVat]).toEqual([money("8804", "payment-plan"), money("44020", "payment-plan")]);
     expect(p?.stade).toEqual({
       value: money("500000", "stade"),
       months: [
-        { month: "2026-11", earned: money("100000", "stade"), percent: money("20", "stade") },
-        { month: "2026-12", earned: money("350000", "stade"), percent: money("70", "stade") },
+        { month: "2026-11", earned: money("100000", "stade"), percent: pct("20", "stade") },
+        { month: "2026-12", earned: money("350000", "stade"), percent: pct("70", "stade") },
       ],
     });
-    const firms = p?.subcontracts as { firm: string; invoices: { number: string; state: string; approved: unknown }[] }[];
-    expect(firms.map((f) => f.firm)).toEqual(["Testmontage ApS"]);
+    const firms = p?.subcontracts as unknown as { n: number; invoices: { number: string; state: string; approved: unknown }[] }[];
+    expect(firms.map((f) => f.n)).toEqual([1]);
     expect(firms[0]?.invoices.map((i) => [i.number, i.state])).toEqual([
       ["F-1", "approved"],
       ["F-2", "held"],
@@ -275,7 +284,7 @@ describe("get_project", () => {
 });
 
 describe("the tools only read", () => {
-  it("reach the store by its one reading method, and leave every record and the audit trail as they were", async () => {
+  it("reach the store by its two reading methods, and leave every record and the audit trail as they were", async () => {
     const store = await organization();
     const reached = new Set<string>();
     const watched = new Proxy(store, {
@@ -287,7 +296,7 @@ describe("the tools only read", () => {
       },
     }) as OrgRecords;
     const view = readView(watched);
-    expect(Object.keys(view)).toEqual(["newest"]);
+    expect(Object.keys(view)).toEqual(["newest", "projects"]);
     const kinds = ["calculation", "budget", "change-order", "payment-plan", "stade", "subcontract", "subcontract-invoice", "timesheet"];
     const before = JSON.stringify([await store.audit(1000), await Promise.all(kinds.map((k) => store.newest(k)))]);
     for (const role of ["organization-admin", "management", "finance", "project-manager", "sales", "auditor", "fitter"] as Role[]) {
@@ -296,7 +305,7 @@ describe("the tools only read", () => {
       await inAndOutOf(view, role, TODAY);
       await hoursOf(view, { role, userId: SALES.id }, {}, TODAY);
     }
-    expect([...reached]).toEqual(["newest"]);
+    expect([...reached].sort()).toEqual(["newest", "projects"]);
     expect(JSON.stringify([await store.audit(1000), await Promise.all(kinds.map((k) => store.newest(k)))])).toBe(before);
   });
 });
@@ -306,7 +315,9 @@ describe("in_and_out", () => {
     const store = await organization();
     const io = await inAndOutOf(readView(store), "finance", TODAY);
     const zero = (source: string) => money("0", source);
-    expect(io.months).toEqual([
+    expect([io.withheld, io.tooManyRecords, io.byCurrency.map((c) => c.currency)]).toEqual([[], [], ["DKK"]]);
+    const dkk = io.byCurrency[0];
+    expect(dkk?.months).toEqual([
       {
         month: "2026-11",
         invoiced: money("10000", "payment-plan"),
@@ -324,7 +335,7 @@ describe("in_and_out", () => {
         subcontractorsWaiting: money("200000", "subcontract"),
       },
     ]);
-    expect(io).toMatchObject({
+    expect(dkk).toMatchObject({
       undated: money("10216", "payment-plan"),
       undatedCount: 1,
       monthsBefore: 0,
@@ -334,16 +345,16 @@ describe("in_and_out", () => {
       overdueToInvoice: money("15000", "payment-plan"),
       overdueToInvoiceCount: 1,
       oldestOverdue: "2026-12-01",
-      withheld: [],
     });
   });
 
   it("a role that reads neither gets every figure withheld, not zero", async () => {
     const store = await organization();
-    const io = await inAndOutOf(readView(store), "fitter", TODAY);
-    expect(io.withheld).toEqual(["payment-plan", "subcontract-invoice"]);
-    expect(io.months).toEqual([]);
-    expect(io.overdueToInvoice).toEqual({ state: "withheld", reason: "role" });
+    expect(await inAndOutOf(readView(store), "fitter", TODAY)).toEqual({
+      byCurrency: [],
+      withheld: ["payment-plan", "subcontract-invoice"],
+      tooManyRecords: [],
+    });
   });
 });
 
@@ -399,7 +410,7 @@ describe("hours", () => {
       { project: "018", week: "2026-12-07", hours: "3.5" },
     ]);
     const lastWeekOnly = await hoursOf(view, { role: "finance", userId: "x" }, { from: "2026-12-09", to: "2026-12-09" }, TODAY);
-    expect(lastWeekOnly.weeks.map((w) => w.week)).toEqual(["2026-12-07", "2026-12-07"]);
+    expect((lastWeekOnly.weeks as WeekHours[]).map((w) => w.week)).toEqual(["2026-12-07", "2026-12-07"]);
     // Asked from long ago, it reads two years at most.
     expect((await hoursOf(view, { role: "finance", userId: "x" }, { from: "2000-01-01" }, TODAY)).from).toBe("2024-12-16");
   });
@@ -411,6 +422,229 @@ describe("hours", () => {
       to: "2026-12-14",
       weeks: [],
       withheld: ["timesheet"],
+    });
+  });
+});
+
+// The cases the security review of 10b found (2026-12-21).
+describe("what is typed as words stays home", () => {
+  it("no instalment's name, firm, trade, or number that reads as words; a project numbered by words is counted, not named", async () => {
+    const store = await organization();
+    const stade = { format: 1, currency: "DKK", parts: [], months: [], note: "" };
+    await made(store, "stade", "Jens Invented, Opfundenvej 12", stade);
+    await made(store, "payment-plan", "019", {
+      format: 1,
+      currency: "DKK",
+      contract: { kind: "stated", amount: "1000" },
+      vatPercent: "25",
+      termsDays: 8,
+      milestones: [
+        {
+          id: "m1",
+          name: "Rate 1 til Jens Invented, tlf 99887766",
+          phase: null,
+          due: null,
+          amount: "1000",
+          changeOrder: null,
+          invoice: null,
+        },
+      ],
+      note: "",
+    });
+    await made(store, "change-order", "019", {
+      format: 1,
+      currency: "DKK",
+      number: "Jens' altan",
+      state: "submitted",
+      description: "",
+      revenue: "100",
+      lines: [{ number: "1", name: "Stål", cost: "50" }],
+    });
+    const firm = await made(store, "subcontract", "019", {
+      format: 1,
+      currency: "DKK",
+      name: "Peter Invented (enkeltmand)",
+      trade: "Peters murer",
+      value: "1000",
+      extras: [],
+      retention: "0",
+      part: null,
+      note: "",
+    });
+    await made(store, "subcontract-invoice", "019", {
+      format: 1,
+      subcontract: firm,
+      number: "Til Peter Invented",
+      date: "2026-12-01",
+      due: null,
+      amount: "100",
+      claimed: null,
+      assessed: null,
+      approved: null,
+      hold: "",
+      note: "",
+    });
+    await store.create({
+      kind: "timesheet",
+      project: null,
+      subject: "u-anna",
+      title: "T",
+      body: {
+        format: 1,
+        person: "u-anna",
+        name: "Anna",
+        month: "2026-12",
+        days: [{ date: "2026-12-08", lines: [{ project: "Jens Invented", hours: "2", note: "" }] }],
+        note: "",
+      },
+      note: null,
+      actor: SALES,
+      at: AT,
+    });
+    const view = readView(store);
+    const listed = await listProjects(view, "finance", undefined);
+    expect(listed.projects.map((p) => p.number)).toEqual(["017", "018", "019"]);
+    expect(listed.notShown).toEqual({ count: 1, reason: "number-reads-as-words" });
+    expect(await getProject(view, "finance", "Jens Invented, Opfundenvej 12", TODAY)).toBeNull();
+    const p = await getProject(view, "finance", "019", TODAY);
+    if (!p) throw new Error("019 isn't read");
+    expect((p.changeOrders as { orders: { number: unknown }[] }).orders.map((o) => o.number)).toEqual([null]);
+    expect((p.subcontracts as unknown as { invoices: { number: unknown }[] }[])[0]?.invoices.map((i) => i.number)).toEqual([null]);
+    const h = await hoursOf(view, { role: "finance", userId: "x" }, {}, TODAY);
+    expect(h.weeks).toEqual([{ project: null, week: "2026-12-07", hours: "2" }]);
+    expect((await hoursOf(view, { role: "finance", userId: "x" }, { project: "Jens Invented" }, TODAY)).weeks).toEqual([]);
+    const said = JSON.stringify([listed, p, await inAndOutOf(view, "finance", TODAY), h]);
+    for (const word of ["Jens", "Opfundenvej", "99887766", "Peter", "enkeltmand", "murer", "Rate 1"]) expect(said).not.toContain(word);
+  });
+});
+
+describe("a read cut short", () => {
+  it("is too-many-records, never a known zero; one project's read alone is whole", async () => {
+    const store = await organization();
+    const order = { format: 1, currency: "DKK", number: "1", state: "draft", description: "", revenue: "1", lines: [] };
+    for (let i = 0; i < 500; i++) await made(store, "change-order", "018", order);
+    const listed = await listProjects(readView(store), "finance", undefined);
+    expect(listed.projects[0]?.changeOrders).toEqual({
+      signed: { state: "missing", reason: "too-many-records" },
+      signedCount: null,
+      pending: { state: "missing", reason: "too-many-records" },
+      pendingCount: null,
+    });
+    // The budget, read whole beside it, is as it was.
+    expect(listed.projects[0]?.sold.revenue).toEqual(money("35216", "budget"));
+    const p = await getProject(readView(store), "finance", "017", TODAY);
+    expect(p?.changeOrders).toMatchObject({ signed: money("12000", "change-order"), signedCount: 1 });
+  });
+
+  it("in hours, is a month with more timesheets than a read gives: the weeks missing, not counted short", async () => {
+    const { store } = await memoryStore();
+    for (let i = 0; i < 501; i++) {
+      await store.create({
+        kind: "timesheet",
+        project: null,
+        subject: `u-${i}`,
+        title: "T",
+        body: { format: 1, person: `u-${i}`, name: "N", month: "2026-12", days: [{ date: "2026-12-08", lines: [] }], note: "" },
+        note: null,
+        actor: SALES,
+        at: AT,
+      });
+    }
+    expect((await hoursOf(readView(store), { role: "finance", userId: "x" }, {}, TODAY)).weeks).toEqual({
+      state: "missing",
+      reason: "too-many-records",
+    });
+  });
+});
+
+describe("currencies", () => {
+  it("gives each amount its currency, never adds two, and names what includes VAT", async () => {
+    const { store } = await memoryStore();
+    const basis = { kind: "calculation", id: crypto.randomUUID(), version: 1 };
+    await made(
+      store,
+      "budget",
+      "021",
+      {
+        format: 1,
+        currency: "EUR",
+        stage: "original",
+        basis,
+        revenue: "100000",
+        lines: [{ number: "1", name: "Stål", cost: "60000" }],
+        reason: "",
+      },
+      "management",
+    );
+    const order = (currency: string) => ({
+      format: 1,
+      currency,
+      number: "1",
+      state: "submitted",
+      description: "",
+      revenue: "1000",
+      lines: [{ number: "1", name: "Stål", cost: "500" }],
+    });
+    await made(store, "change-order", "021", order("EUR"), "project-manager");
+    await made(store, "change-order", "021", order("DKK"), "project-manager");
+    const plan = (project: string, currency: string, amount: string) =>
+      made(store, "payment-plan", project, {
+        format: 1,
+        currency,
+        contract: { kind: "stated", amount },
+        vatPercent: "25",
+        termsDays: 8,
+        milestones: [{ id: "m1", name: "R", phase: null, due: "2026-12-20", amount, changeOrder: null, invoice: null }],
+        note: "",
+      });
+    await plan("021", "EUR", "800");
+    await plan("022", "DKK", "4000");
+    const [p] = (await listProjects(readView(store), "finance", undefined)).projects;
+    expect(p?.sold.revenue).toEqual(money("100000", "budget", "EUR"));
+    expect(p?.changeOrders).toEqual({
+      signed: { state: "missing", reason: "mixed-currencies" },
+      signedCount: 2,
+      pending: { state: "missing", reason: "mixed-currencies" },
+      pendingCount: 0,
+      byCurrency: [
+        { currency: "DKK", signed: money("1000", "change-order"), signedCount: 1, pending: money("0", "change-order"), pendingCount: 0 },
+        {
+          currency: "EUR",
+          signed: money("1000", "change-order", "EUR"),
+          signedCount: 1,
+          pending: money("0", "change-order", "EUR"),
+          pendingCount: 0,
+        },
+      ],
+    });
+    const io = await inAndOutOf(readView(store), "finance", TODAY);
+    expect(io.byCurrency.map((c) => [c.currency, c.toInvoiceNext30Days])).toEqual([
+      ["DKK", money("4000", "payment-plan")],
+      ["EUR", money("800", "payment-plan", "EUR")],
+    ]);
+    const got = await getProject(readView(store), "finance", "021", TODAY);
+    expect(got?.paymentPlan).toMatchObject({
+      planned: money("800", "payment-plan", "EUR"),
+      totalInclVat: money("1000", "payment-plan", "EUR"),
+    });
+  });
+});
+
+describe("a stade", () => {
+  it("whose parts are worth nothing has no completion, and says why", async () => {
+    const { store } = await memoryStore();
+    await made(store, "stade", "023", {
+      format: 1,
+      currency: "DKK",
+      parts: [{ id: "a", name: "A", value: "0" }],
+      months: [{ month: "2026-12", percents: { a: "50" }, note: "" }],
+      note: "",
+    });
+    const [p] = (await listProjects(readView(store), "finance", undefined)).projects;
+    expect(p?.stade).toEqual({
+      month: "2026-12",
+      earned: money("0", "stade"),
+      percent: { state: "missing", reason: "parts-worth-nothing" },
     });
   });
 });
