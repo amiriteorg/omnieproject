@@ -781,16 +781,39 @@ const nextAfter = async (pg, number) => {
     (await says(pg)) === "Tagværket Øst ApS: ingen fakturaer venter på en beslutning" && (await lines(pg)).length === 0,
     await says(pg),
   );
-  // The audit of 2026-12-21 (money 15): the list said "Alt er besluttet." while others waited. The count is the list's own,
-  // its 6 lines with every firm shown, the held one with them (the summary's 5 leaves it out: money 10).
+  // The audit of 2026-12-21 (money 15): the list said "Alt er besluttet." while others waited. It counts what waits as the
+  // key figure does: 5, KF-118 held apart (money 10).
   const decide = flat(await pg.locator(".ue-decisions").innerText());
   check(
     "…and its list says what waits from the others, never that all is decided",
-    decide.includes("Intet venter fra Tagværket Øst ApS · 6 fra andre firmaer") && !decide.includes("Alt er besluttet"),
+    decide.includes("Intet venter fra Tagværket Øst ApS · 5 fra andre firmaer") && !decide.includes("Alt er besluttet"),
     decide,
   );
   const putBack = pg.getByRole("button", { name: "Læg tilbage" });
   await putBack.click();
+  // The audit of 2026-12-21 (money 10): the list's 6 lines were the key figure's 5 to decide and KF-118 held, as one.
+  {
+    const panel = pg.locator(".ue-decisions");
+    const heldTitle = panel.locator(".ue-held-title");
+    const waitingLines = panel.locator("ul.ue-waiting > li.decision");
+    const heldLines = panel.locator("ul.ue-held > li.decision");
+    const tile = flat(
+      await pg
+        .locator(".kpis")
+        .first()
+        .innerText()
+        .catch(() => ""),
+    );
+    check(
+      "Til beslutning lists what waits as its key figure counts it, those held under Holdt",
+      (await waitingLines.count()) === 5 &&
+        /Til beslutning [\d.]+,\d\d kr\. 5 fakturaer/.test(tile) &&
+        flat(await heldTitle.innerText().catch(() => "")) === "Holdt · 1" &&
+        (await heldLines.count()) === 1 &&
+        flat(await heldLines.first().innerText()).includes("Faktura KF-118 "),
+      `${await waitingLines.count()} waiting · ${flat(await heldTitle.innerText().catch(() => ""))} · ${tile}`,
+    );
+  }
   check(
     "Læg tilbage puts them back, goes, and hands the keyboard to the choice",
     (await says(pg)) === all && (await putBack.count()) === 0 && (await show(pg).evaluate((el) => el === document.activeElement)),

@@ -3178,6 +3178,7 @@ const EN = {
       noneFrom: "Nothing waits from {firm}.",
       noneFromOther: "Nothing waits from {firm} · 1 from another firm",
       noneFromOthers: "Nothing waits from {firm} · {count} from other firms",
+      held: "Held · {count}",
     },
     invoiceLine: "Invoice {number} · {date}",
     dueIn: "due in {days} days",

@@ -234,7 +234,14 @@ export function SubcontractsView({
   const toDecide = useMemo(() => decisions(shown), [shown]);
   // With a firm chosen, how many wait from the others: said where the chosen one has none, so the list never says all is
   // decided while others wait (the audit of 2026-12-21, money 15).
-  const fromOthers = useMemo(() => (picked ? decisions(rows).length - toDecide.length : 0), [picked, rows, toDecide]);
+  // Those waiting, and those held under their own heading: the list counts what waits as the key figure does, 5 to
+  // decide, not 6 with KF-118 held (the audit of 2026-12-21, money 10).
+  const waitingNow = useMemo(() => toDecide.filter((d) => d.figures.state !== "held"), [toDecide]);
+  const heldNow = useMemo(() => toDecide.filter((d) => d.figures.state === "held"), [toDecide]);
+  const fromOthers = useMemo(
+    () => (picked ? decisions(rows).filter((d) => d.figures.state !== "held").length - waitingNow.length : 0),
+    [picked, rows, waitingNow],
+  );
   const sums = useMemo(() => totals(shown, today), [shown, today]);
   const pageSums = useMemo(() => (picked ? totals(rows, today) : sums), [picked, rows, sums, today]);
   /** Shows a firm, or every firm: the invoices that stay glide to their places (the Same Marks Rule); pressed in the chart,
@@ -307,6 +314,47 @@ export function SubcontractsView({
         ].join(" · ")
       : null;
 
+  // An invoice to decide, waiting or held: one line, its actions on it.
+  const line = (d: Decision) => (
+    <DecisionLine
+      key={d.bill.head.id}
+      t={t}
+      lang={lang}
+      d={d}
+      today={today}
+      project={projectText(d.row.firm.head.project)}
+      writes={writes}
+      approves={approves}
+      busy={busy}
+      approve={() => setApproving(d)}
+      hold={(reason) =>
+        void change(
+          d.bill,
+          { ...d.bill.body, hold: reason },
+          fill(u.said.held, { number: d.bill.body.number, firm: d.row.firm.body.name }),
+          after(d.bill),
+          reason,
+        )
+      }
+      unhold={() =>
+        void change(
+          d.bill,
+          { ...d.bill.body, hold: "" },
+          fill(u.said.unheld, { number: d.bill.body.number, firm: d.row.firm.body.name }),
+          d.bill.head.id,
+        )
+      }
+      assess={(percent) =>
+        void change(
+          d.bill,
+          { ...d.bill.body, assessed: percent },
+          fill(u.said.assessed, { number: d.bill.body.number, firm: d.row.firm.body.name, percent: pct(lang, percent) }),
+          d.bill.head.id,
+        )
+      }
+      toStade={toStade && d.row.firm.head.project ? () => toStade(d.row.firm.head.project ?? "") : null}
+    />
+  );
   return (
     <div className={cn(PAGE_BODY, "subcontracts")}>
       <PageHead
@@ -524,7 +572,7 @@ export function SubcontractsView({
               </KpiStrip>
               <Panel aria-labelledby="ue-decisions" className="ue-decisions">
                 <PanelHead id="ue-decisions" title={u.decisions.title} info={u.decisions.note} />
-                {toDecide.length === 0 ? (
+                {waitingNow.length === 0 ? (
                   <p className="m-0 px-5 pt-3 pb-4 text-[13.5px] text-ink-3">
                     {!picked
                       ? u.decisions.none
@@ -538,49 +586,16 @@ export function SubcontractsView({
                         )}
                   </p>
                 ) : (
-                  <ul className="m-0 mt-3 grid list-none gap-0 p-0">
-                    {toDecide.map((d) => (
-                      <DecisionLine
-                        key={d.bill.head.id}
-                        t={t}
-                        lang={lang}
-                        d={d}
-                        today={today}
-                        project={projectText(d.row.firm.head.project)}
-                        writes={writes}
-                        approves={approves}
-                        busy={busy}
-                        approve={() => setApproving(d)}
-                        hold={(reason) =>
-                          void change(
-                            d.bill,
-                            { ...d.bill.body, hold: reason },
-                            fill(u.said.held, { number: d.bill.body.number, firm: d.row.firm.body.name }),
-                            after(d.bill),
-                            reason,
-                          )
-                        }
-                        unhold={() =>
-                          void change(
-                            d.bill,
-                            { ...d.bill.body, hold: "" },
-                            fill(u.said.unheld, { number: d.bill.body.number, firm: d.row.firm.body.name }),
-                            d.bill.head.id,
-                          )
-                        }
-                        assess={(percent) =>
-                          void change(
-                            d.bill,
-                            { ...d.bill.body, assessed: percent },
-                            fill(u.said.assessed, { number: d.bill.body.number, firm: d.row.firm.body.name, percent: pct(lang, percent) }),
-                            d.bill.head.id,
-                          )
-                        }
-                        toStade={toStade && d.row.firm.head.project ? () => toStade(d.row.firm.head.project ?? "") : null}
-                      />
-                    ))}
-                  </ul>
+                  <ul className="ue-waiting m-0 mt-3 grid list-none gap-0 p-0">{waitingNow.map(line)}</ul>
                 )}
+                {heldNow.length > 0 ? (
+                  <>
+                    <h3 className="ue-held-title m-0 mt-4 px-5 font-medium text-[13px] text-ink-2">
+                      {fill(u.decisions.held, { count: heldNow.length })}
+                    </h3>
+                    <ul className="ue-held m-0 mt-1 grid list-none gap-0 p-0">{heldNow.map(line)}</ul>
+                  </>
+                ) : null}
               </Panel>
               <FirmsChart t={t} lang={lang} rows={rows} chosen={picked?.firm.head.id ?? null} choose={choose} />
               <FirmsTable

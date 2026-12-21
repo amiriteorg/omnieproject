@@ -3174,6 +3174,8 @@ export const desktopDa: DesktopUi = {
       noneFrom: "Intet venter fra {firm}.",
       noneFromOther: "Intet venter fra {firm} · 1 fra et andet firma",
       noneFromOthers: "Intet venter fra {firm} · {count} fra andre firmaer",
+      /** Under those waiting: those held, apart, as the key figures count them (the audit of 2026-12-21, money 10). */
+      held: "Holdt · {count}",
     },
     invoiceLine: "Faktura {number} · {date}",
     dueIn: "forfalder om {days} dage",
