@@ -233,6 +233,7 @@ async function child(url, fixtures) {
   // For each watched page, marks the document it shows as one these checks are leaving: by a reload or a goto, or by pressing
   // something that navigates (Log ud).
   const leaving = new WeakMap();
+  const DRIVER_CUT_SHORT = '[JavaScript Error: "NS_BINDING_ABORTED: " {file: "chrome://juggler/content/content/WorkerMain.js" line: 6}]';
   const watch = async (pg, label) => {
     // Which of the page's documents a request was asked for by (one per main-frame navigation), and the documents these
     // checks have reloaded or navigated away from themselves.
@@ -292,6 +293,9 @@ async function child(url, fixtures) {
       const text = m.text();
       const refusal = REFUSAL.test(text);
       if (trying.has(pg) && refusal) return;
+      // Playwright's Firefox driver logs its own worker script's request, cut short as a page is left (seen on main too on
+      // 2026-12-21, 1 run in 3): a file of the driver's, never one of Omnie's. That line exactly; any other is a problem.
+      if (text === DRIVER_CUT_SHORT) return;
       if (m.type() === "error") problems.push(`${label} console: ${text}`);
       if (refusal) violations.push(`${label}: ${text}`);
     });

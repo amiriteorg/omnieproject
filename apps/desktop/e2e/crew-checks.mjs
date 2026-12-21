@@ -1116,6 +1116,142 @@ for (const [width, named] of [
   await pg.close();
 }
 
+// ── A bar held and carried (the Try It Rule in DESIGN.md) ──────────────────────────────────────────────────────────
+// The owner's references of 2026-12-21: while it is held the page is the plan as it would be; let go, it is kept, with
+// Fortryd; Escape puts it back.
+for (const width of [1280, 390]) {
+  const axe = readFileSync(createRequire(import.meta.url).resolve("axe-core/axe.min.js"), "utf8");
+  const who = width === 390 ? "on a phone, " : "";
+  const pg = await page({
+    people: [
+      { id: "h1", name: "Asta Prøvesen", role: "Montør" },
+      { id: "h2", name: "Bent Prøvesen", role: "Montør" },
+      { id: "h3", name: "Carl Prøvesen", role: "Smed" },
+    ],
+    assignments: [
+      { id: "ha", person: "h1", project: "036", projectName: "Testvej 1", from: "2026-12-14", weeks: 1 },
+      { id: "hb", person: "h2", project: "038", projectName: "Testvej 3", from: "2026-12-21", weeks: 1 },
+    ],
+  });
+  await pg.setViewportSize({ width, height: 900 });
+  await pg.waitForTimeout(400);
+  const bar = pg.locator('.crew-bar[data-bar="ha"]');
+  const row = (name) => pg.locator(".crew-rows > li").filter({ hasText: name });
+  const says = () => text(pg.locator(".crew-says-text"));
+  const free = async () => (await pg.locator(".crew-free-week [aria-hidden]").allInnerTexts()).slice(0, 3).join(" ");
+  const top = () => pg.locator(".crew-rows").evaluate((e) => Math.round(e.getBoundingClientRect().top));
+  const planOf = async (id) => {
+    const a = (await saved(pg)).assignments.find((x) => x.id === id);
+    return `${a.person} ${a.from} ${a.weeks}`;
+  };
+  const week = await pg
+    .locator(".crew-weeks")
+    .evaluate((e) => e.getBoundingClientRect().width / e.querySelectorAll("button[data-week]").length);
+  const at = async (l) => {
+    const b = await l.boundingBox();
+    return [b.x + Math.min(20, b.width / 2), b.y + b.height / 2];
+  };
+  const [x, y] = await at(bar);
+  const tall = await top();
+  const rest = await free();
+  await pg.mouse.move(x, y);
+  await pg.mouse.down();
+  await pg.mouse.move(x + week, y, { steps: 5 });
+  await pg.waitForTimeout(500);
+  check(
+    `${who}a bar held a week on: its new week and how far are said, and who is free follows`,
+    (await says()).includes("036 Testvej 1 · uge 52") &&
+      (await says()).includes("+1 uge") &&
+      rest === "2 2 3" &&
+      (await free()) === "3 1 3",
+    `${await says()} | ${rest} → ${await free()}`,
+  );
+  const [, below] = await at(row("Bent Prøvesen"));
+  await pg.mouse.move(x + week, below, { steps: 5 });
+  await pg.waitForTimeout(500);
+  check(
+    `${who}carried onto someone already on a project that week, it says so before it is let go`,
+    (await says()).includes("Også på 038 Testvej 3, uge 52") && (await row("Bent Prøvesen").locator(".crew-bar").count()) === 2,
+    await says(),
+  );
+  check(
+    `${who}…where it was stays marked, and the plan hasn't moved under it`,
+    (await row("Asta Prøvesen").locator(".crew-was").count()) === 1 && (await top()) === tall && (await saves(pg)) === 0,
+    `${await top()} ${tall}, ${await saves(pg)} saves`,
+  );
+  await pg.keyboard.press("Escape");
+  await pg.mouse.up();
+  await pg.waitForTimeout(200);
+  check(
+    `${who}Escape puts it back: nothing kept, and no dialog`,
+    (await saves(pg)) === 0 && (await row("Asta Prøvesen").locator(".crew-bar").count()) === 1 && (await dialog(pg).count()) === 0,
+  );
+  await pg.mouse.move(x, y);
+  await pg.mouse.down();
+  await pg.mouse.move(x + week * 2, below, { steps: 6 });
+  await pg.mouse.up();
+  await pg.locator(".crew-said", { hasText: "Fortryd" }).waitFor();
+  check(
+    `${who}let go, it is kept with its person and week, the plan still in its place`,
+    (await planOf("ha")) === "h2 2026-12-28 1" && (await dialog(pg).count()) === 0 && (await top()) === tall,
+    `${await planOf("ha")}, ${await top()} ${tall}`,
+  );
+  await pg.locator(".crew-said").getByRole("button", { name: "Fortryd" }).click();
+  await pg.locator(".crew-said", { hasText: "Fortrudt" }).waitFor();
+  check(`${who}Fortryd puts it back`, (await planOf("ha")) === "h1 2026-12-14 1", await planOf("ha"));
+  // By its right edge: longer, never under a week.
+  const edge = await bar.locator(".crew-edge").boundingBox();
+  await pg.mouse.move(edge.x + 5, y);
+  await pg.mouse.down();
+  await pg.mouse.move(edge.x + 5 + week * 2, y + 60, { steps: 6 });
+  await pg.waitForTimeout(400);
+  check(
+    `${who}pulled by its edge it grows, and stays with its person`,
+    (await says()).includes("uge 51 til 53") && (await says()).includes("3 uger"),
+    await says(),
+  );
+  await pg.mouse.move(edge.x - week * 4, y, { steps: 6 });
+  await pg.mouse.up();
+  await pg.waitForTimeout(200);
+  check(`${who}never under a week`, (await planOf("ha")) === "h1 2026-12-14 1", await planOf("ha"));
+  if (width === 1280) {
+    await bar.focus();
+    await pg.keyboard.press("ArrowRight");
+    await pg.keyboard.press("ArrowDown");
+    await pg.keyboard.press("ArrowDown");
+    await pg.keyboard.press("Shift+ArrowRight");
+    check(
+      "the arrows carry it, across people too, and Shift makes it longer, the keyboard still on it",
+      (await says()).includes("Carl Prøvesen · 036 Testvej 1 · uge 52 til 53") &&
+        (await bar.evaluate((e) => e === document.activeElement)) &&
+        (await saves(pg)) === 2,
+      await says(),
+    );
+    await pg.addScriptTag({ content: axe });
+    const found = await pg.evaluate(async () =>
+      (
+        await window.axe.run(document, { runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"] } })
+      ).violations.map((v) => `${v.id}: ${v.nodes[0]?.target}`),
+    );
+    check("axe, with a bar held", found.length === 0, found.join(", "));
+    await pg.keyboard.press("Tab");
+    await pg.waitForTimeout(200);
+    check(
+      "left with Tab, it is back where it was",
+      (await saves(pg)) === 2 && (await row("Asta Prøvesen").locator(".crew-bar").count()) === 1,
+    );
+    await bar.focus();
+    await pg.keyboard.press("ArrowRight");
+    await pg.keyboard.press("Enter");
+    await pg.locator(".crew-said", { hasText: "Fortryd" }).waitFor();
+    check("Enter keeps it", (await planOf("ha")) === "h1 2026-12-21 1" && (await dialog(pg).count()) === 0, await planOf("ha"));
+    await bar.click();
+    await dialog(pg).waitFor();
+    check("a press without a drag still opens it to edit", true);
+  }
+  await pg.close();
+}
+
 check("no page errors", errors.length === 0, errors.join(" | "));
 console.log(results.join("\n"));
 await browser.close();

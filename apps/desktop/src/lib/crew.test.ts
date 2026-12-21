@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   addWeeks,
   byName,
+  carried,
   crewReport,
   crewSays,
   doubleBookings,
@@ -13,6 +14,7 @@ import {
   isoWeek,
   lastDay,
   lastWeek,
+  MAX_WEEKS as MOST_WEEKS,
   mondayOf,
   namesake,
   onProject,
@@ -456,5 +458,18 @@ describe("who is free in the weeks asked (place 8)", () => {
     expect(crewSays(da, "da", many, byName(many.people).slice(0, 3), { from: "2027-01-04", to: "2027-01-04" }, shown)).toBe(
       "Uge 1: A Test, B Test og C Test er ledige",
     );
+  });
+});
+
+describe("an assignment carried", () => {
+  const a = { id: "a", person: "p1", project: "036", projectName: "", from: "2026-12-14", weeks: 2 };
+  it("goes to other weeks, across a new year, and to another person", () => {
+    expect(carried(a, { by: 3 })).toEqual({ ...a, from: "2027-01-04" });
+    expect(carried(a, { by: -1, person: "p2" })).toEqual({ ...a, from: "2026-12-07", person: "p2" });
+  });
+  it("made longer or shorter keeps its start and person, never under a week nor over the most", () => {
+    expect(carried(a, { by: 2, stretch: true, person: "p2" })).toEqual({ ...a, weeks: 4 });
+    expect(carried(a, { by: -9, stretch: true }).weeks).toBe(1);
+    expect(carried(a, { by: 999, stretch: true }).weeks).toBe(MOST_WEEKS);
   });
 });

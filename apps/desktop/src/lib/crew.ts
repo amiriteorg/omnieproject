@@ -361,6 +361,18 @@ export function withAssignment(plan: CrewPlan, assignment: CrewAssignment): Crew
   return { ...plan, assignments: [...others, assignment] };
 }
 
+/** An assignment carried `by` weeks and to `person`, or, `stretch`, made that much longer: never under a week, nor over
+ * `MAX_WEEKS`. */
+export function carried(
+  a: CrewAssignment,
+  { by, person = a.person, stretch = false }: { readonly by: number; readonly person?: string; readonly stretch?: boolean },
+): CrewAssignment {
+  return stretch ? { ...a, weeks: Math.min(MAX_WEEKS, Math.max(1, a.weeks + by)) } : { ...a, from: addWeeks(a.from, by), person };
+}
+
+export const sameAssignment = (a: CrewAssignment, b: CrewAssignment): boolean =>
+  a.from === b.from && a.weeks === b.weeks && a.person === b.person;
+
 export function withoutAssignment(plan: CrewPlan, id: string): CrewPlan {
   return { ...plan, assignments: plan.assignments.filter((a) => a.id !== id) };
 }

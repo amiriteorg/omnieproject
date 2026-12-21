@@ -265,8 +265,10 @@ not a house style, and an instrument earns its place by answering faster than th
 - **The Try It Rule.** What drives a figure can be held, and while it is held Omnie shows what it would mean: its old
   place stays marked (dashed), what it moves between says before and after, figures roll to their new value, and what
   Omnie would object to is said at once. Nothing is kept until it is let go; then it is, with Fortryd. Escape, or leaving
-  it, puts it back. What is held wears the accent; nothing else changes colour. The keyboard does the same: a slider's
-  arrows try, Enter keeps (the owner's references of 2026-12-21; first in Betalingsplaner's Rater).
+  it, puts it back. What is held wears the accent; nothing else changes colour, and nothing moves under the pointer. The
+  keyboard does the same: the arrows try, Enter keeps. In Betalingsplaner's Rater an instalment is carried to another
+  month; in Bemanding a bar to other weeks or another person, or made longer by its right edge, and the whole page is the
+  plan as it would be (the owner's references of 2026-12-21; `hold`, lib/hold.ts).
 - **The Exact Words Rule.** The picture may round (to whole dots, to a compact "1,9 mio. kr."); the words beside it
   are summed exactly, and every exact figure is one look away (the figures under it, the table a screen reader reads).
   A chart's headline sentence is short (the owner, 2026-12-21: to the øre it ran to five lines on a phone): its amounts
