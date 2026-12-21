@@ -86,6 +86,47 @@ const said = (pg, side) =>
     await pg.locator("ul.crew-cash.in li.crew-free-week").nth(0).locator("[aria-hidden=true]").innerText(),
   );
 
+  // The design review of 2026-12-21: the rows were bare numbers. Under each figure a bar of it, on one scale for both
+  // rows and every week, in Ind og ud's colours; a week with nothing has none.
+  const bars = await pg.evaluate(() => {
+    const tone = (cls) => {
+      const probe = Object.assign(document.createElement("i"), { className: cls });
+      document.body.append(probe);
+      const c = getComputedStyle(probe).backgroundColor;
+      probe.remove();
+      return c;
+    };
+    const amount = (li) => {
+      const m = li.querySelector(".sr-only").textContent.match(/^([\d.]+),(\d\d)/);
+      return m ? Number(m[1].replaceAll(".", "")) + Number(m[2]) / 100 : 0;
+    };
+    const rows = ["in", "out"].map((side) =>
+      [...document.querySelectorAll(`ul.crew-cash.${side} li.crew-free-week`)].map((li) => {
+        const bar = li.querySelector(".cash-bar");
+        const fill = bar?.querySelector(".cash-fill");
+        return {
+          amount: amount(li),
+          share: fill ? fill.getBoundingClientRect().width / bar.getBoundingClientRect().width : null,
+          colour: fill ? getComputedStyle(fill).backgroundColor : null,
+        };
+      }),
+    );
+    return { rows, invoiced: tone("bg-series-invoiced"), cost: tone("bg-series-cost") };
+  });
+  const most = Math.max(...bars.rows.flat().map((c) => c.amount));
+  const wrong = bars.rows.flatMap((row, i) =>
+    row.filter((c) =>
+      c.amount === 0
+        ? c.share !== null
+        : c.share === null || Math.abs(c.share - c.amount / most) > 0.02 || c.colour !== (i === 0 ? bars.invoiced : bars.cost),
+    ),
+  );
+  check(
+    "under each week's figure a bar of it, one scale for in and out, in Ind og ud's colours; none for nothing",
+    bars.rows[0].length === 12 && bars.rows[1].length === 12 && wrong.length === 0 && bars.rows.flat().some((c) => (c.share ?? 0) > 0.99),
+    JSON.stringify(wrong.slice(0, 3)),
+  );
+
   const foot = pg.locator("footer.crew-cash-foot");
   // How it is worked out waits behind the ⓘ beside the title (the QC of 2026-12-20: three lines always there).
   const before = await text(foot);

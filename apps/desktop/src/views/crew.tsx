@@ -140,6 +140,17 @@ function CashRows({ t, lang, flow }: { t: DesktopUi; lang: Lang; flow: CashFlow 
     { side: "in", label: t.crew.cashIn, said: t.crew.cashInWeek, pick: (w: CashFlow["weeks"][number]) => w.incoming },
     { side: "out", label: t.crew.cashOut, said: t.crew.cashOutWeek, pick: (w: CashFlow["weeks"][number]) => w.outgoing },
   ] as const;
+  // Under each figure a bar of it, in Ind og ud's colours (in: invoicing's violet, out: costs' steel blue), on one scale
+  // for both rows and every week shown, so a week that spends more than it brings in is seen, not worked out (the
+  // design review of 2026-12-21: "bare numbers in thousands").
+  const most = useMemo(
+    () => Math.max(0, ...flow.weeks.flatMap((w) => [Number(w.incoming), Number(w.outgoing)]).filter((n) => Number.isFinite(n))),
+    [flow],
+  );
+  const share = (amount: string) => {
+    const n = Number(amount);
+    return most > 0 && Number.isFinite(n) && n > 0 ? n / most : 0;
+  };
   return rows.map((r) => (
     <ul
       key={r.side}
@@ -149,16 +160,24 @@ function CashRows({ t, lang, flow }: { t: DesktopUi; lang: Lang; flow: CashFlow 
       aria-label={`${t.crew.cashTitle}, ${r.label}`}
     >
       <li className={LEDGER_NAME} aria-hidden="true">
+        <span className={cn("mr-1.5 inline-block size-[8px] rounded-[2px] align-[1px]", CASH_TONE[r.side])} />
         {r.label}
       </li>
       {flow.weeks.map((w) => {
         const amount = r.pick(w);
         const said = fill(r.said, { amount: formatMoney(lang, amount, "DKK"), week: weekNumber(w.monday) });
+        const drawn = share(amount);
         return (
           <li key={w.monday} className={cn("crew-free-week text-center", shortly(amount) === "–" && "none text-ink-3")}>
             <span aria-hidden="true" title={said}>
               {shortly(amount)}
             </span>
+            {/* The bar has no text, so a screen reader passes it by; the week's figure is said in full beside it. */}
+            {drawn > 0 ? (
+              <span className="cash-bar mx-auto mt-[3px] block h-[4px] w-[78%]">
+                <span className={cn("cash-fill block h-full rounded-[2px]", CASH_TONE[r.side])} style={{ width: `${drawn * 100}%` }} />
+              </span>
+            ) : null}
             <span className="sr-only">{said}</span>
           </li>
         );
@@ -166,6 +185,13 @@ function CashRows({ t, lang, flow }: { t: DesktopUi; lang: Lang; flow: CashFlow 
     </ul>
   ));
 }
+
+/** Penge pr. uge's colours, Ind og ud's: in is invoicing's, out is costs'; under forced colours Highlight and CanvasText,
+ * as there. */
+const CASH_TONE = {
+  in: "bg-series-invoiced forced-colors:forced-color-adjust-none forced-colors:bg-[Highlight]",
+  out: "bg-series-cost forced-colors:forced-color-adjust-none forced-colors:bg-[CanvasText]",
+} as const;
 
 /** A row under the crew on the weeks' grid (who is free, money in and out): 12.5px Ink 2, tabular, its name pinned. */
 const LEDGER = "m-0 list-none items-center px-0 text-[12.5px] text-ink-2 tabular-nums";
