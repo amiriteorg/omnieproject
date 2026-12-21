@@ -2571,6 +2571,8 @@ const EN = {
     nextNone: "All invoiced",
     nextDue: "{name}, {date}",
     nextOverdue: "{name}, overdue since {date}",
+    nextOverdueSince: "Overdue since {date}",
+    nextAtPhase: "At {phase}",
     lateCount: "{count} with invoicing overdue",
     lateCountOne: "1 with invoicing overdue",
     offContractCount: "{count} whose instalments don't add up to the contract",

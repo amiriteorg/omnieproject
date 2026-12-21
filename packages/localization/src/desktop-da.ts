@@ -2566,6 +2566,8 @@ export const desktopDa: DesktopUi = {
     nextNone: "Alt er faktureret",
     nextDue: "{name}, {date}",
     nextOverdue: "{name}, forfalden siden {date}",
+    nextOverdueSince: "Forfalden siden {date}",
+    nextAtPhase: "Ved {phase}",
     lateCount: "{count} med forfalden fakturering",
     lateCountOne: "1 med forfalden fakturering",
     offContractCount: "{count} hvor raterne ikke giver kontraktsummen",

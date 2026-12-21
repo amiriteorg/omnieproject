@@ -310,6 +310,27 @@ export const nextMilestone = (p: ProjectPaymentPlan, today?: string): PaymentMil
 };
 
 /** The next instalment as the page says it: its name and date, or the phase it falls due at; all invoiced, said so. */
+/** Næste rate in the list, in two parts: when, or the plan's state, first (the list colours it and gives it its icon), then
+ * the instalment's name. Said as one sentence ("Betaling efter montage af altaner og døre, forfalden siden 3. december
+ * 2026") it ran to nine lines at 390 px (the second design review of 2026-12-21). `when` is null where the instalment has
+ * neither a date nor a phase its name doesn't already say; `name` is null where every instalment is invoiced. */
+export function nextParts(
+  t: DesktopUi,
+  lang: Lang,
+  next: PaymentMilestone | null,
+  today?: string,
+): { readonly when: string | null; readonly name: string | null } {
+  const p = t.paymentPlans;
+  if (next === null) return { when: p.nextNone, name: null };
+  const name = next.name.trim() || p.editor.columns.name;
+  if (next.due !== null && today !== undefined && overdueOn(next, today))
+    return { when: fill(p.nextOverdueSince, { date: formatDate(lang, next.due) }), name };
+  if (next.due !== null) return { when: formatDate(lang, next.due), name };
+  if (next.phase === null) return { when: null, name };
+  const phase = isPhase(next.phase) ? phaseName(lang, next.phase).toLocaleLowerCase(lang) : next.phase;
+  return name.toLocaleLowerCase(lang).includes(phase) ? { when: null, name } : { when: fill(p.nextAtPhase, { phase }), name };
+}
+
 export function nextText(t: DesktopUi, lang: Lang, next: PaymentMilestone | null, today?: string): string {
   const p = t.paymentPlans;
   if (next === null) return p.nextNone;
