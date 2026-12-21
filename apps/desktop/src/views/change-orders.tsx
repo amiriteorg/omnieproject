@@ -216,7 +216,7 @@ export function ChangeOrdersView({
                   <th scope="col" className={cn(HEAD, "w-[136px] text-right")}>
                     {t.changeOrders.amount}
                   </th>
-                  <th scope="col" className={cn(HEAD, "w-[124px]")}>
+                  <th scope="col" className={cn(HEAD, "w-[100px]")}>
                     {t.changeOrders.signed}
                   </th>
                   <th scope="col" className={cn(HEAD, "w-[19%]")}>
@@ -262,7 +262,7 @@ export function ChangeOrdersView({
                         )}
                       </td>
                       <td
-                        className={cn(CELL, "change-signed whitespace-nowrap", e.order.signed ? "text-ink-3" : "font-medium text-warn")}
+                        className={cn(CELL, "change-signed", e.order.signed ? "text-ink-3" : "font-medium text-warn")}
                         data-label={t.changeOrders.signed}
                       >
                         {/* The one thing to act on in the list, marked as such: the pen, in amber. */}

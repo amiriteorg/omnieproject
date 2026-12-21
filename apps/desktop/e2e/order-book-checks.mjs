@@ -409,10 +409,11 @@ for (const { dpr, dark } of [
       const v = c / 255;
       return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
     };
-    const sums = { 3: [0, 0, 0, 0], 4: [0, 0, 0, 0] };
+    // As LOOK numbers them in dot-field.ts: 4 is still to invoice, 5 is invoiced.
+    const sums = { 4: [0, 0, 0, 0], 5: [0, 0, 0, 0] };
     for (let i = 0; i < f.count; i++) {
       const look = f.looks[i];
-      if (look !== 3 && look !== 4) continue;
+      if (look !== 4 && look !== 5) continue;
       const p = f.at(i);
       const [x0, y0, n] = [Math.round(p.x * scale), Math.round(p.y * scale), Math.round(p.s * scale)];
       for (let y = y0; y < y0 + n; y++)
@@ -424,11 +425,11 @@ for (const { dpr, dark } of [
         }
     }
     const lum = (s) => 0.2126 * lin(s[0] / s[3]) + 0.7152 * lin(s[1] / s[3]) + 0.0722 * lin(s[2] / s[3]);
-    const [l1, l2] = [lum(sums[3]), lum(sums[4])];
+    const [l1, l2] = [lum(sums[5]), lum(sums[4])];
     return {
       side: Math.round((f.at(0).s ?? 0) * scale),
       ratio: (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05),
-      both: sums[3][3] > 0 && sums[4][3] > 0,
+      both: sums[5][3] > 0 && sums[4][3] > 0,
     };
   });
   check(
