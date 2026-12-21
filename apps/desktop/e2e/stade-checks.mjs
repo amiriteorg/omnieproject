@@ -53,6 +53,8 @@ const selection = (pg) =>
   });
 async function page(width = 1280) {
   const pg = await browser.newPage({ viewport: { width, height: 900 } });
+  // From no payment plan, as a firm starts (the demo otherwise has one per project under way).
+  await pg.addInitScript(() => localStorage.setItem("omnie.demo.plans", "none"));
   pg.on("pageerror", (e) => errors.push(String(e)));
   pg.on("dialog", (d) => void d.accept());
   await pg.goto(url);
@@ -403,6 +405,8 @@ const after = monthName(new Date(now.getFullYear(), now.getMonth(), 1));
 {
   // Under reduced motion the project's bars are simply there.
   const pg = await browser.newPage({ viewport: { width: 1280, height: 900 }, reducedMotion: "reduce" });
+  // From no payment plan, as a firm starts (the demo otherwise has one per project under way).
+  await pg.addInitScript(() => localStorage.setItem("omnie.demo.plans", "none"));
   pg.on("pageerror", (e) => errors.push(String(e)));
   await pg.goto(url);
   await pg.getByRole("heading", { name: /^(Projekter|Projects)$/ }).waitFor({ timeout: 30_000 });

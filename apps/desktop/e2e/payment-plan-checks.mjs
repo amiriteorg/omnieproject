@@ -50,6 +50,8 @@ const HEADING = "048 Lyngby Hovedgade 22: betalingsplan";
 
 async function page(width = 1280) {
   const pg = await browser.newPage({ viewport: { width, height: 900 } });
+  // From no payment plan, as a firm starts (the demo otherwise has one per project under way).
+  await pg.addInitScript(() => localStorage.setItem("omnie.demo.plans", "none"));
   pg.on("pageerror", (e) => errors.push(String(e)));
   pg.on("dialog", (d) => void d.accept());
   await pg.goto(url);

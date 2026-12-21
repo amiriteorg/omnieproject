@@ -129,6 +129,19 @@ const cell = (pg, r, c) => pg.locator(`.sheet-grid td[data-r="${r}"][data-c="${c
   const align = await cell(pg, 1, 2).evaluate((e) => getComputedStyle(e).textAlign);
   check("numbers line up on the right", align === "right", align);
   check("before a cell is chosen, the bar says what to do", flat(await bar(pg).innerText()).includes("Vælg en celle"));
+  // The audit of 2026-12-21 (sales 9): the lead was 36 words. A few now, the whole of it behind the ⓘ.
+  const lead = flat(await dialog.locator("header p").first().innerText());
+  check("the lead says it in a few words: as last saved, read only", lead.split(" ").length <= 10 && lead.includes("kun læst"), lead);
+  await dialog
+    .locator("header button.about")
+    .click({ timeout: 2000 })
+    .catch(() => {});
+  const whole = flat(await dialog.locator("header").innerText());
+  check(
+    "the ⓘ says the whole of it: never run, no formatting, dates as day numbers, nothing sent",
+    whole.includes("læst men aldrig kørt") && whole.includes("dagnumre") && whole.includes("intet ændres eller sendes videre"),
+    whole,
+  );
 
   await cell(pg, 3, 3).click();
   check(

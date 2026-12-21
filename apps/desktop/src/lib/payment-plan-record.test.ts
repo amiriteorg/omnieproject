@@ -344,7 +344,8 @@ describe("the plans read from the store", () => {
     const records = demoRecords();
     const first = await readPaymentPlans(records);
     if (first.state !== "ready") throw new Error(first.state);
-    expect(first.kept).toEqual([]);
+    // The demo starts with a plan for each project under way (2026-12-21); none for 048, the sold calculation's.
+    expect(first.kept.map((k) => k.head.project).sort()).toEqual(["036", "038", "041", "046"]);
     const waiting = waitingForPlan(first.sold, first.kept);
     expect(waiting.map((x) => x.head.project)).toEqual(["048"]);
     const it = waiting[0];
@@ -354,9 +355,10 @@ describe("the plans read from the store", () => {
     expect(made.ok).toBe(true);
     const again = await readPaymentPlans(records);
     if (again.state !== "ready") throw new Error(again.state);
-    expect(again.kept).toHaveLength(1);
+    expect(again.kept).toHaveLength(5);
     expect(waitingForPlan(again.sold, again.kept)).toEqual([]);
-    expect(contractSum(again.kept[0]?.plan ?? plan, again.sold)?.eq(it.price)).toBe(true);
+    const kept = again.kept.find((k) => k.head.project === "048");
+    expect(contractSum(kept?.plan ?? plan, again.sold)?.eq(it.price)).toBe(true);
   });
 });
 

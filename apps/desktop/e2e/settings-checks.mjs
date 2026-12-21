@@ -99,49 +99,92 @@ const section = (pg, name) => pg.getByRole("region", { name, exact: true });
       about.includes("Bliver på denne computer"),
     about.replaceAll("\n", " | "),
   );
-  // Generelt: the language, as the sidebar's.
+  // The audit of 2026-12-21 (shell 7): every row had a sentence under it, most restating its name. What restated is gone;
+  // what promises (where it is kept) stays.
+  const general = await section(pg, "Generelt").innerText();
+  check(
+    "no subtitle under Indstillinger, and Generelt says only where it is kept",
+    (await pg.locator(".view-head .subtitle").count()) === 0 &&
+      general.includes("Huskes på denne computer.") &&
+      !general.includes("Dansk eller engelsk") &&
+      !general.includes("Lys som udgangspunkt"),
+    general.replaceAll("\n", " | "),
+  );
+  // Generelt: the language and the theme, as the sidebar's. The audit of 2026-12-21 (shell 10): they were lists to open
+  // here and segments there; now both are segments, both choices in sight and one press.
+  const segments = (pg, area, name) =>
+    section(pg, area)
+      .getByRole("group", { name })
+      .getByRole("button")
+      .evaluateAll((bs) => bs.map((b) => `${b.textContent.trim()}:${b.getAttribute("aria-pressed")}`));
+  // Tolerant, so a build without the segments says FAIL below rather than stopping here.
+  const choose = (pg, area, group, name) =>
+    section(pg, area)
+      .getByRole("group", { name: group })
+      .getByRole("button", { name, exact: true })
+      .click({ timeout: 2000 })
+      .then(
+        () => true,
+        () => false,
+      );
+  const heading = (pg, name) =>
+    pg
+      .getByRole("heading", { name, level: 1 })
+      .waitFor({ timeout: 5000 })
+      .catch(() => {});
+  const language = await segments(pg, "Generelt", "Sprog");
+  const look = await segments(pg, "Generelt", "Udseende");
+  check(
+    "Sprog and Udseende are the sidebar's segments: both choices in sight, the chosen one pressed, no list to open",
+    (await section(pg, "Generelt").getByRole("combobox").count()) === 0 &&
+      language.join() === "Dansk:true,English:false" &&
+      look.length === 2 &&
+      look[0].startsWith("Mørk:") &&
+      look[1].startsWith("Lys:") &&
+      look.filter((l) => l.endsWith(":true")).length === 1,
+    `${language.join()} | ${look.join()}`,
+  );
   // English is a chunk loaded when it is chosen (desktop-lang.ts): the page changes language in place, with no reload.
   await pg.evaluate(() => {
     window.__sameDocument = true;
   });
-  await section(pg, "Generelt").getByRole("combobox", { name: "Sprog" }).click();
-  await pg.getByRole("option", { name: "English" }).click();
-  await pg.getByRole("heading", { name: "Settings", level: 1 }).waitFor();
+  await choose(pg, "Generelt", "Sprog", "English");
+  await heading(pg, "Settings");
   check(
     "choosing English at run time shows English strings without a reload, and remembers it",
     (await pg.evaluate(() => window.__sameDocument === true && localStorage.getItem("omnie.lang") === "en")) &&
       (await pg.getByRole("navigation", { name: "Sections" }).count()) === 1,
   );
   check(
-    "the language is set here, and the sidebar agrees",
+    "the language is set here with one press, and the sidebar agrees",
     (await pg.locator("html").getAttribute("lang")) === "en" &&
-      (await pg.getByRole("button", { name: "EN", exact: true }).getAttribute("aria-pressed")) === "true",
+      (await segments(pg, "General", "Language")).join() === "Dansk:false,English:true" &&
+      (await pg.locator("aside").getByRole("button", { name: "EN", exact: true }).getAttribute("aria-pressed")) === "true",
   );
-  await section(pg, "General").getByRole("combobox", { name: "Language" }).click();
-  await pg.getByRole("option", { name: "Dansk" }).click();
-  await pg.getByRole("heading", { name: "Indstillinger", level: 1 }).waitFor();
+  await choose(pg, "General", "Language", "Dansk");
+  await heading(pg, "Indstillinger");
   check(
     "and back to Danish the same way",
     (await pg.evaluate(() => window.__sameDocument === true)) && (await pg.locator("html").getAttribute("lang")) === "da",
   );
-  await section(pg, "Generelt").getByRole("combobox", { name: "Sprog" }).click();
-  await pg.getByRole("option", { name: "English" }).click();
-  await pg.getByRole("heading", { name: "Settings", level: 1 }).waitFor();
-  await section(pg, "General").getByRole("combobox", { name: "Appearance" }).click();
-  await pg.getByRole("option", { name: "Dark" }).click();
+  await choose(pg, "Generelt", "Sprog", "English");
+  await heading(pg, "Settings");
+  await choose(pg, "General", "Appearance", "Dark");
   await pg.waitForTimeout(100);
   check(
-    "the theme too, remembered as the sidebar remembers it",
+    "the theme too, with one press, remembered as the sidebar remembers it",
     (await pg.locator("html").getAttribute("data-theme")) === "dark" &&
-      (await pg.getByRole("button", { name: "Dark", exact: true }).getAttribute("aria-pressed")) === "true" &&
+      (await segments(pg, "General", "Appearance")).join() === "Dark:true,Light:false" &&
+      (await pg.locator("aside").getByRole("button", { name: "Dark", exact: true }).getAttribute("aria-pressed")) === "true" &&
       (await pg.evaluate(() => localStorage.getItem("omnie.theme.chosen"))) === "dark",
   );
   await pg.close();
   const again = await page({ context: ctx, place: null });
-  await again.pg.getByRole("heading", { name: "Settings", level: 1 }).waitFor();
+  await heading(again.pg, "Settings");
   check(
     "reopened, it opens where it was left, in the language and theme chosen",
-    (await again.pg.locator("html").getAttribute("data-theme")) === "dark",
+    (await again.pg.getByRole("heading", { name: "Settings", level: 1 }).count()) === 1 &&
+      (await again.pg.locator("html").getAttribute("data-theme")) === "dark",
   );
   await ctx.close();
 }
@@ -298,7 +341,9 @@ const section = (pg, name) => pg.getByRole("region", { name, exact: true });
   // The option the keyboard is on is easy to find: a stronger tint than a hovered row, and an ink ring (review of #100).
   const { pg, ctx } = await page();
   await pg.getByRole("heading", { name: "Indstillinger", level: 1 }).waitFor();
-  await section(pg, "Generelt").getByRole("combobox", { name: "Sprog" }).focus();
+  // A new provider's "Start fra" (the language and the theme are segments since the audit of 2026-12-21, shell 10).
+  await section(pg, "AI").getByRole("button", { name: "Tilføj en udbyder…" }).click();
+  await pg.locator("form.add-provider").getByRole("combobox", { name: "Start fra" }).focus();
   await pg.keyboard.press("Enter");
   await pg.getByRole("listbox").waitFor();
   await pg.keyboard.press("ArrowDown");

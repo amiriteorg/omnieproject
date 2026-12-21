@@ -20,6 +20,8 @@ const errors = [];
 
 async function page(width = 1280) {
   const pg = await browser.newPage({ viewport: { width, height: 900 } });
+  // From no payment plan, as a firm starts (the demo otherwise has one per project under way).
+  await pg.addInitScript(() => localStorage.setItem("omnie.demo.plans", "none"));
   pg.on("pageerror", (e) => errors.push(String(e)));
   await pg.goto(url);
   await pg.getByRole("heading", { name: /^(Projekter|Projects)$/ }).waitFor({ timeout: 30_000 });
@@ -1202,6 +1204,47 @@ for (const theme of ["light", "dark"]) {
     /^Til fakturering, 30 dage – \d+ rater uden dato$/.test(soon) && /^Forfalden fakturering – \d+ rater uden dato$/.test(late),
     `${soon} | ${late}`,
   );
+  await pg.close();
+}
+
+// ── The demo as it opens: a payment plan for each project under way (2026-12-21) ─────────────────────────────────────
+// The other checks start from no plan, as a firm does; a visitor to the demo starts from one per project under way, so
+// the figures and Ind og ud have a customers' half to show.
+{
+  const pg = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+  pg.on("pageerror", (e) => errors.push(String(e)));
+  await pg.goto(url);
+  await pg.getByRole("heading", { name: "Projekter" }).waitFor({ timeout: 30_000 });
+  await toPlace(pg);
+  const soon = await figure(pg, "Til fakturering, 30 dage");
+  const late = await figure(pg, "Forfalden fakturering");
+  check(
+    "as the demo opens, to invoice and overdue come from its plans: 036's last instalment soon, 046's montage overdue",
+    soon === "Til fakturering, 30 dage 184.000,00 kr. 1 rate efter betalingsplanerne" &&
+      /^Forfalden fakturering 591\.500,00 kr\. Forfalden 1 rate fra \d+\. december 2026$/.test(late),
+    `${soon} | ${late}`,
+  );
+  const chart = pg.locator(".kf-in-out");
+  await chart.waitFor({ timeout: 15_000 });
+  const keys = flat(await chart.locator("figcaption").innerText());
+  const drawn = await chart.locator("[role=slider] svg").evaluate((svg) => ({
+    invoicing: svg.querySelectorAll(".fill-series-invoiced, .fill-series-invoiced\\/30").length,
+    bars: svg.querySelectorAll("path.fill-series-cost, rect.fill-series-cost").length,
+  }));
+  check(
+    "and Ind og ud draws both halves: the customers' invoiced and planned over the line, the subcontractors under it",
+    keys.includes("Faktureret til kunder") && keys.includes("Planlagt til kunder") && drawn.invoicing > 0 && drawn.bars > 0,
+    `${keys} | ${JSON.stringify(drawn)}`,
+  );
+  check(
+    "its sentence says what comes in, what is overdue, and what goes out",
+    /^December 2025–maj 2027: 7\.516\.900,00 kr\. ind, heraf 591\.500,00 kr\. forfalden, og 848\.000,00 kr\. ud/.test(
+      flat(await chart.locator(".in-out-says").innerText()),
+    ),
+    flat(await chart.locator(".in-out-says").innerText()),
+  );
+  const list = await audit(pg);
+  check("axe, the place with the plans", list.length === 0, list.join(", "));
   await pg.close();
 }
 

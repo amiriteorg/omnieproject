@@ -23,6 +23,8 @@ const errors = [];
 
 async function page(width = 1280) {
   const pg = await browser.newPage({ viewport: { width, height: 900 } });
+  // From no payment plan, as a firm starts (the demo otherwise has one per project under way).
+  await pg.addInitScript(() => localStorage.setItem("omnie.demo.plans", "none"));
   pg.on("pageerror", (e) => errors.push(String(e)));
   pg.on("dialog", (d) => void d.accept());
   await pg.goto(url);
@@ -503,11 +505,13 @@ for (const theme of ["light", "dark"]) {
       JSON.stringify(there),
     );
   }
-  // The section bar names every money section, in the page's order, and each leads to its own.
+  // The section bar names every section, in the page's order (the audit of 2026-12-21, shell 9: it left four out and said
+  // "Kilder"), and each leads to its own.
   const bar = await pg.locator("nav.section-bar button").allInnerTexts();
   check(
-    "the section bar names Budget, Stade, UE and Fase, in the page's order",
-    bar.join("|") === "Budget|Økonomi|e-conomic|Betalingsplan|Stade|UE|Disponeret|Fase|Bemanding|Kilder",
+    "the section bar names every section, Budget, Stade, UE and Fase among them, in the page's order",
+    bar.join("|") ===
+      "Hvor ender vi?|Budget|Økonomi|Måned for måned|e-conomic|Betalingsplan|Stade|UE|Disponeret|Fase|Montører|Bemanding|Datakilder",
     bar.join("|"),
   );
   const targets = [
@@ -517,7 +521,8 @@ for (const theme of ["light", "dark"]) {
     ["Stade", "project-stade"],
     ["UE", "project-subcontracts"],
     ["Fase", "phase-title"],
-    ["Bemanding", "fitters-title"],
+    ["Montører", "fitters-title"],
+    ["Bemanding", "crew-on"],
   ];
   const lands = [];
   for (const [name] of targets) {

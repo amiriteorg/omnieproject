@@ -179,18 +179,35 @@ let fingerprintKey = null;
     options.length === 2 && options[0] === "december 2026 (denne måned)" && options[1] === "november 2026",
     options.slice(0, 3).join(", "),
   );
+  // The audit of 2026-12-21 (money 11): the dialog was about 150 words. It says it in a line each now, the whole of it
+  // one press away under Hvad gemmes?.
   check(
-    "it says what is kept for each project, from e-conomic only a fingerprint, on this computer only",
-    said.includes("En afslutning gemmer tallene, som de står nu, i dag den 15. december 2026, under november 2026.") &&
-      said.includes("For hvert af de 7 projekter på listen gemmer afslutningen prognosens (Hvor ender vi?) forventede omkostning") &&
-      said.includes("Budgetarkets budget og godkendte omsætning") &&
-      said.includes("åbne disponeringer") &&
-      said.includes("kun et fingeraftryk af tallene til og med november 2026") &&
-      said.includes("aldrig beløbene") &&
-      said.includes("Gemmes kun på denne computer"),
+    "it says in a line each what is kept, from e-conomic only a fingerprint, on this computer only",
+    said.includes("Gemmer tallene, som de står i dag den 15. december 2026, under november 2026.") &&
+      said.includes("Prognose, budget, omsætning og disponeringer for 7 projekter") &&
+      said.includes("Fra e-conomic kun et fingeraftryk, aldrig beløbene") &&
+      said.includes("Kun på denne computer, sendes ingen steder"),
     said,
   );
-  check("and that a close can't be changed afterwards", said.includes("En afslutning kan ikke ændres eller slettes i Omnie bagefter."));
+  check("and that a close can't be changed afterwards", said.includes("Kan ikke ændres eller slettes i Omnie bagefter"));
+  const before = flat(await dialog(pg).locator(".close-what").innerText());
+  // Words only: flat() marks each line's end with a "|".
+  const words = before.split(" ").filter((w) => /[\p{L}\d]/u.test(w)).length;
+  check("what it says before Hvad gemmes? is 50 words or fewer", words <= 50, `${words} words: ${before}`);
+  await dialog(pg)
+    .getByText("Hvad gemmes?", { exact: true })
+    .click({ timeout: 2000 })
+    .catch(() => {});
+  const whole = flat(await dialog(pg).innerText());
+  check(
+    "Hvad gemmes? says the whole of it: each figure kept, and what the fingerprint is",
+    whole.includes("For hvert af de 7 projekter på listen gemmer afslutningen prognosens (Hvor ender vi?) forventede omkostning") &&
+      whole.includes("Budgetarkets budget og godkendte omsætning") &&
+      whole.includes("åbne disponeringer") &&
+      whole.includes("kun et fingeraftryk af tallene til og med november 2026") &&
+      whole.includes("aldrig beløbene"),
+    whole,
+  );
   const axeDialog = await axeOn(pg, ".close-dialog");
   check("axe finds nothing in the dialog", axeDialog.length === 0, axeDialog.join(", "));
   check(
@@ -220,10 +237,18 @@ let fingerprintKey = null;
   check("Tab from the month reaches Afslut november 2026", onAction === "Afslut november 2026", onAction);
   await pg.keyboard.press("Enter");
   check("it says the close is kept", await waitForStatus(pg, "Afslutningen af november 2026 er gemt."), await status(pg));
-  // The audit of 2026-12-21 (money 4): Afslut måned was disabled while the close was made, so the focus fell to the page.
+  // The audit of 2026-12-21 (money 4): Afslut måned was disabled while the close was made, so the focus fell to the page,
+  // and stayed there. Radix gives the focus back a task after the dialog is gone (FocusScope's unmount runs in a timeout),
+  // and by then the status can already say the close is kept: read at once, the focus was still on the page for a few
+  // milliseconds (a timeline: the dialog gone and "gemt" said at 102ms with the focus on BODY, on Afslut måned at 106ms),
+  // which failed CI's webview job twice (#167, #175). So it waits for the focus, as Escape's check above does; a button
+  // disabled again would still never get it back.
   check(
     "closed, the focus is back on Afslut måned",
-    await pg.evaluate(() => document.activeElement?.textContent?.trim() === "Afslut måned"),
+    await pg
+      .waitForFunction(() => document.activeElement?.textContent?.trim() === "Afslut måned", null, { timeout: 5000 })
+      .then(() => true)
+      .catch(() => false),
     await pg.evaluate(() => `${document.activeElement?.tagName} ${document.activeElement?.textContent?.trim().slice(0, 40)}`),
   );
   const asks = await pg.evaluate(() => window.__asks);
@@ -530,7 +555,7 @@ const start = { revision: 1, closes: [{ ...earlier, madeAt: "2026-12-01T08:00:00
     "the dialog, asked as a restatement of November",
     said.startsWith("Close November 2026 again?") &&
       said.includes("never the amounts") &&
-      said.includes("A close can't be changed or deleted in Omnie afterwards.") &&
+      said.includes("Can't be changed or deleted in Omnie afterwards") &&
       (await dialog(pg).getByRole("button", { name: "Close November 2026 again" }).count()) === 1,
     said.slice(0, 200),
   );

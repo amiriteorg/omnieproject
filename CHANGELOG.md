@@ -20,6 +20,9 @@ repository on GitHub starts its own numbering.
     tiles and the sheet viewer say less, with the rest behind ⓘ or a tip.
   - **One control for one job:** Indstillinger's Sprog and Udseende are the sidebar's segments, one press with both
     choices in sight.
+- **The demo opens with payment plans.** Each of the four projects under way has one, as its Faktureringsskema and
+  e-conomic have it, so Nøgletal's Til fakturering (184.000 kr.) and Forfalden fakturering (591.500 kr.) show figures,
+  and Ind og ud draws what comes in from customers over the line, not only what goes out.
 - **What the QC before go-live found.** Tillæg on a phone shows the project under the change order (it was one letter to
   a line); a calculation's page no longer scrolls sideways on a phone; in Stade a figure Omnie puts the focus in is
   selected, so typing replaces it ("98" over 95 made "9598"); the demo's Budgetark problem names a cell its workbook
