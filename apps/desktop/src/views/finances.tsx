@@ -48,6 +48,7 @@ import {
 } from "../lib/ipc.ts";
 import { type MonthsSum, monthsPeriod, monthsSays, reachedBounds, type SeriesSum, sumMonths } from "../lib/months-span.ts";
 import type { EconomicInvoiced } from "../lib/payment-plan.ts";
+import { targetLabels } from "../lib/target-labels.ts";
 import { LABEL_ROOM, spaced, YEAR_ROOM } from "../lib/timeline.ts";
 import { cn } from "../lib/utils.ts";
 import type { BudgetEditing } from "./budget-edit.tsx";
@@ -985,21 +986,20 @@ function ToDateLines({
     end();
     return out;
   };
-  // Each target's name above its line; under it where the other's is within a line's height above, or the top is near.
-  const lines = (
+  // Each target's name on its line, all on the same side of their lines (targetLabels).
+  const drawn = (
     [
       ["budget", targets?.budget ?? null, t.finances.budgetLine],
       ["sold", targets?.sold ?? null, t.finances.soldLine],
     ] as const
-  )
-    .flatMap(([key, value, words]) =>
-      value === null ? [] : [{ key, at: y(Number(value)), text: fill(words, { amount: plain(lang, value) }) }],
-    )
-    .sort((a, b) => a.at - b.at)
-    .map((line, i, all) => {
-      const crowded = (i > 0 && line.at - (all[i - 1]?.at ?? 0) < 14) || line.at < 14;
-      return { ...line, label: crowded ? line.at + 13 : line.at - 5 };
-    });
+  ).flatMap(([key, value, words]) =>
+    value === null ? [] : [{ key, at: y(Number(value)), text: fill(words, { amount: plain(lang, value) }) }],
+  );
+  const labels = targetLabels(
+    drawn.map((line) => line.at),
+    PLOT,
+  );
+  const lines = drawn.map((line, i) => ({ ...line, label: labels[i] ?? line.at - 5 }));
   const point = shown === null ? undefined : columns[shown];
   return (
     <svg className="to-date pointer-events-none absolute top-0 left-0 overflow-visible" width={width} height={PLOT} aria-hidden="true">
