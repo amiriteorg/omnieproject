@@ -25,6 +25,8 @@ const WEB_BUILD_ONLY = [
   "fitters-checks.mjs",
   "subcontracts-checks.mjs",
   "key-figures-checks.mjs",
+  // Nøgletal's Ordrebogen: the demo's projects, too.
+  "order-book-checks.mjs",
   "workflow-checks.mjs",
 ];
 const OTHERS = ["list-sweep2.mjs", "axe-audit.mjs", "axe-unsigned.mjs", "axe-to-sign.mjs", "axe-payments.mjs"];

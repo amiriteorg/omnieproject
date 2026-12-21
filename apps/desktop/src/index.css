@@ -60,6 +60,7 @@
 @source "./views/project-subcontracts.tsx";
 @source "./views/key-figures.tsx";
 @source "./views/key-figures-chart.tsx";
+@source "./views/order-book.tsx";
 @source "./views/payment-plan-editor.tsx";
 @source "./views/project-payment-plan.tsx";
 @source "./views/ending.tsx";
@@ -131,6 +132,11 @@
     --series-invoiced: #7a62d6;
     /* Work done (stade, module 6) in burnt orange: apart from the violet for every colour vision (validated, dataviz). */
     --series-earned: #c8661c;
+    /* The Ordrebogen's dots (views/order-book.tsx): the pile at rest in the bars' solid glass (4.1:1 on white), stepped
+       back beside a slice, and quieter still under the slice's rows. The slice itself is deep glass blue: selection. */
+    --swarm-rest: #6b8096;
+    --swarm-aside: #b4c0cc;
+    --swarm-quiet: rgba(64, 86, 114, 0.2);
     /* A person's projects (Mine timer, module 7), three at most, then the rest as one in --fill: told apart by every
        colour vision, every pair (validated, dataviz). Under 3:1 on white for two of them, so the hours are always said
        in words beside them. */
@@ -232,6 +238,10 @@
     --series-cost: #346ba6;
     --series-invoiced: #9a86e8;
     --series-earned: #dc7f3a;
+    /* The Ordrebogen's dots at night: at rest 4.4:1 on the surface, stepped back, quieter still; the slice in ice. */
+    --swarm-rest: #6e8095;
+    --swarm-aside: #3b4757;
+    --swarm-quiet: rgba(186, 204, 226, 0.2);
     --project-1: #338ced;
     --project-2: #e76624;
     --project-3: #00a888;
@@ -406,15 +416,34 @@ body[data-scroll-locked] {
 }
 
 /* The theme is chosen on <html data-theme>, as the app has always remembered it. */
+/* Forced colours: the Ordrebogen's dots in the system's colours (the canvas reads them through a probe). */
+@media (forced-colors: active) {
+  :root {
+    --swarm-rest: CanvasText;
+    --swarm-aside: GrayText;
+    --swarm-quiet: GrayText;
+  }
+  .swarm-probe {
+    forced-color-adjust: none;
+  }
+}
+
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
 /* shadcn/ui's colour names, mapped onto the app's own tokens (above), so a component and a view drawn with
    either always agree. The app's "accent" is its focus colour, so shadcn/ui's accent (a hovered row's tint) is
    named here from --hover instead. */
-/* The one authored motion of the views: a bar's fill and overrun draw in from the left, once, when the figures
-   arrive, only under prefers-reduced-motion: no-preference (motion-safe:). */
+/* The views' authored motion: a bar's fill and overrun draw in from the left, once, when the figures arrive; and the
+   Ordrebogen's row labels fade in as their dots land. Only under prefers-reduced-motion: no-preference (motion-safe:). */
 @theme {
   --animate-draw-in: draw-in 520ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  /* The Ordrebogen's row labels, as their dots arrive (views/order-book.tsx): a fade after the first of them lands. */
+  --animate-rows-in: rows-in 240ms cubic-bezier(0.16, 1, 0.3, 1) 280ms both;
+  @keyframes rows-in {
+    from {
+      opacity: 0;
+    }
+  }
   @keyframes draw-in {
     from {
       transform: scaleX(0);

@@ -49,6 +49,7 @@ import { cn } from "../lib/utils.ts";
 import { failureText, Key, money } from "./calculation-editor.tsx";
 import { MonthsPanel } from "./finances.tsx";
 import { InOutPanel } from "./key-figures-chart.tsx";
+import { OrderBook } from "./order-book.tsx";
 import type { PlansTarget } from "./payment-plans.tsx";
 import { MoneyPanel } from "./stade-chart.tsx";
 import { portfolioAbout, portfolioWarnings } from "./timeline.tsx";
@@ -383,6 +384,7 @@ export function KeyFiguresView({
           label={k.sections.label}
           page={body}
           sections={[
+            { ids: ["kf-order-book"], name: k.orderBook.title },
             { ids: ["kf-look"], name: k.lookAt.title },
             { ids: ["kf-margins"], name: k.margins.title },
             { ids: ["kf-in-out"], name: k.sections.inOut },
@@ -404,6 +406,22 @@ export function KeyFiguresView({
           </p>
         ) : null}
         <div className="grid gap-4">
+          {m.rows.length > 0 ? (
+            <OrderBook
+              t={t}
+              lang={lang}
+              rows={m.rows}
+              projects={projects ?? []}
+              open={ways.open}
+              leftOut={
+                m.leftOut.length > 0 ? (
+                  <footer className={PANEL_FOOT}>
+                    <p className="m-0 text-ink-3">{leftOutText(k, lang, m)}</p>
+                  </footer>
+                ) : null
+              }
+            />
+          ) : null}
           {fromRecords && things ? <LookAtPanel t={t} groups={things} ways={ways} /> : null}
           <Panel aria-labelledby="kf-margins" className="kf-margins">
             <PanelHead id="kf-margins" title={k.margins.title} info={k.margins.note} />
