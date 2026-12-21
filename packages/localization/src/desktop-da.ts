@@ -2373,6 +2373,7 @@ export const desktopDa: DesktopUi = {
       reading: "Læser projektets budget…",
       failed: "Projektets budget kan ikke læses lige nu.",
       none: "Projektet har intet budget i Omnie endnu.",
+      fromSheet: "Omkostningsbudgettet ovenfor er Budgetarkets.",
       noneHow: "Et budget laves i Budgetter, ud fra den solgte kalkulation.",
       waiting: "Kalkulationen “{title}” er solgt og venter på at blive projektets budget.",
       noneApproved: "Intet budget er godkendt endnu.",

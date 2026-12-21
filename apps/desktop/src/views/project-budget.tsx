@@ -181,6 +181,11 @@ export function ProjectBudgetPanel({
             ) : (
               <div className="project-budget-none grid gap-1 text-[13.5px]">
                 <p className="m-0 text-ink">{chain && chain.drafts.length > 0 ? p.noneApproved : p.none}</p>
+                {/* Over budget above is the Budgetark's: said, so "no budget" here doesn't read as its contradiction (the
+                    second design review of 2026-12-21, 036's page). */}
+                {costBudget.state === "known" && costBudget.source === "budgetark" ? (
+                  <p className="project-budget-sheet m-0 text-ink-2">{p.fromSheet}</p>
+                ) : null}
                 {waitingFor.length === 0 && !(chain && chain.drafts.length > 0) ? <p className="m-0 text-ink-2">{p.noneHow}</p> : null}
               </div>
             )}

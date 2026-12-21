@@ -325,8 +325,8 @@ function unzip(file) {
   await toProject();
   const none = await panel();
   check(
-    "the project's page: no budget yet, and the sold calculation waiting to become it",
-    none.includes("Projektet har intet budget i Omnie endnu.") &&
+    "the project's page: no budget yet, the cost budget above the Budgetark's, and the sold calculation waiting to become it",
+    none.includes("Projektet har intet budget i Omnie endnu. Omkostningsbudgettet ovenfor er Budgetarkets.") &&
       none.includes("Kalkulationen “Lyngby Hovedgade 22, solgt” er solgt og venter på at blive projektets budget."),
     none,
   );

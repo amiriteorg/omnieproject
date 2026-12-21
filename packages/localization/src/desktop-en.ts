@@ -2380,6 +2380,7 @@ const EN = {
       reading: "Reading the project's budget…",
       failed: "The project's budget can't be read just now.",
       none: "The project has no budget in Omnie yet.",
+      fromSheet: "The cost budget above is the Budgetark's.",
       noneHow: "A budget is made in Budgets, from the sold estimate.",
       waiting: "The estimate “{title}” is sold and waiting to become the project's budget.",
       noneApproved: "No budget is approved yet.",
