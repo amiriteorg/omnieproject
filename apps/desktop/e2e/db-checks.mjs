@@ -6,7 +6,7 @@ const browser = await launch();
 const results = [];
 const check = (name, ok, detail = "") => results.push(`${ok ? "PASS" : "FAIL"}  ${name}${detail ? `  (${detail})` : ""}`);
 const errors = [];
-async function project(data, name, lang = "da") {
+async function project(data, name, lang = "da", read = null) {
   const pg = await browser.newPage({ viewport: { width: 1280, height: 900 } });
   pg.on("pageerror", (e) => errors.push(String(e)));
   await pg.addInitScript(
@@ -20,6 +20,11 @@ async function project(data, name, lang = "da") {
   await pg.goto(process.argv[2]);
   await pg.getByRole("button", { name }).click();
   await pg.locator(".stands").waitFor();
+  if (read) {
+    const got = await read(pg);
+    await pg.close();
+    return got;
+  }
   const panel = (await pg.locator(".stand").nth(2).innerText())
     .split("\n")
     .map((l) => l.trim())
@@ -37,14 +42,33 @@ check(
     strand.includes("Dækningsgrad (DG) 17,4 %"),
   strand,
 );
-const valby = await project(p, "Valby Langgade 60");
+// Without a Budgetark there is no DB, budget left or cost budget: the audit of 2026-12-21 (shell 5) found two panels of
+// dashes and "Intet Budgetark" said four times. One line says what isn't there, never 0 and no DG, with the way to
+// Datakilder; the status beside the heading leads there too.
+const valby = await project(p, "Valby Langgade 60", "da", async (pg) => {
+  const stands = await pg.locator(".stand").allInnerTexts();
+  const line = await pg
+    .locator(".no-sheet")
+    .innerText()
+    .catch(() => "");
+  const chip = pg.getByRole("button", { name: "Intet Budgetark: Gå til Datakilder" });
+  const pressed = (await chip.count()) === 1;
+  if (pressed) await chip.click();
+  const focus = await pg.evaluate(() => document.activeElement?.id ?? "");
+  return { stands: stands.map((x) => x.split("\n")[0]), line: line.replace(/\s+/g, " ").trim(), pressed, focus };
+});
 check(
-  "without a Budgetark DB is missing, never 0, and says why; no DG",
-  valby.includes("–") &&
-    !valby.includes("0,00 kr.") &&
-    !valby.includes("Dækningsgrad") &&
-    valby.includes("Intet Budgetark for projektet endnu"),
-  valby,
+  "without a Budgetark, no panels of dashes: one line says what isn't there, never 0, no DG, with the way to Datakilder",
+  valby.stands.join() === "Mangler at fakturere" &&
+    valby.line === "Uden Budgetark: intet omkostningsbudget, tilbage af budget eller DB. Gå til Datakilder" &&
+    !valby.line.includes("0,00") &&
+    !valby.line.includes("Dækningsgrad"),
+  JSON.stringify(valby),
+);
+check(
+  '…and "Intet Budgetark" beside the heading leads to Datakilder',
+  valby.pressed && valby.focus === "sources-title",
+  JSON.stringify(valby),
 );
 const loss = structuredClone(p);
 const row = loss.projects.find((r) => r.number === "036");
