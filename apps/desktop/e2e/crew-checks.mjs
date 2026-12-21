@@ -1,6 +1,8 @@
 // Bemanding against invented data: a crew, people put on projects week by week, double bookings named, and a plan
 // that can't be read left alone. The fake backend keeps the plan in the page, as crew.rs keeps it on disk. The page
 // lives in the week of Monday 14 December 2026, week 51 (NOW in browser.mjs). Invented names and projects only.
+import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { launch, OUT, pressButton } from "./browser.mjs";
 import { ai, p, settings } from "./tl-data.mjs";
 
@@ -100,7 +102,12 @@ const focused = (pg) => pg.evaluate(() => `${document.activeElement?.tagName}:${
     (await text(pg.locator(".crew-range"))) === "Uge 51 til 9",
     await text(pg.locator(".crew-range")),
   );
-  check("this week is marked", (await pg.locator(".crew-week.current").innerText()).startsWith("51"));
+  // Its button says "Uge" before the number to a screen reader (place 8); the number is what the eye sees first.
+  check(
+    "this week is marked",
+    (await pg.locator(".crew-week.current").innerText()).replace(/^Uge\s+/, "").startsWith("51") &&
+      (await pg.locator(".crew-week.current button").getAttribute("data-week")) === "2026-12-14",
+  );
 
   // Escape leaves without saving.
   const before = await saves(pg);
@@ -835,6 +842,229 @@ const focused = (pg) => pg.evaluate(() => `${document.activeElement?.tagName}:${
     "a bar too short for its name says the number, the name still in its label",
     of("041")[0]?.text === "041" && of("041")[0]?.label.includes("Frederiksberg Allé 3, bagbygning"),
     JSON.stringify(of("041")[0]),
+  );
+  await pg.close();
+}
+
+// ── Who is free in the weeks asked (place 8 of docs/plans/thinking-out-loud.md) ────────────────────────────────────────
+{
+  const axe = readFileSync(createRequire(import.meta.url).resolve("axe-core/axe.min.js"), "utf8");
+  // Week 51 is 14 December 2026; 2026 has a week 53. Ida: weeks 51–52; Bo: 51–3; Alma: 1–2; Carl: none.
+  const plan = {
+    people: [
+      { id: "q1", name: "Ida Testesen", role: "Tømrer" },
+      { id: "q2", name: "Bo Prøve", role: "Montør" },
+      { id: "q3", name: "Alma Eksempel", role: "Smed" },
+      { id: "q4", name: "Carl Demo", role: "Montør" },
+    ],
+    assignments: [
+      { id: "b1", person: "q1", project: "036", projectName: "Testvej 1", from: "2026-12-14", weeks: 2 },
+      { id: "b2", person: "q2", project: "038", projectName: "Prøvegade 3", from: "2026-12-14", weeks: 6 },
+      { id: "b3", person: "q3", project: "041", projectName: "Eksempelvej 9", from: "2027-01-04", weeks: 2 },
+    ],
+  };
+  /** Who the plan itself has on no project in every week from `from` for `n` weeks: worked out here, apart from the page. */
+  const freeHere = (from, n) => {
+    const day = (d) => Date.parse(`${d}T00:00:00Z`);
+    const weeks = Array.from({ length: n }, (_, i) => day(from) + i * 7 * 86_400_000);
+    const busy = (id, w) => plan.assignments.some((a) => a.person === id && day(a.from) <= w && w < day(a.from) + a.weeks * 7 * 86_400_000);
+    return plan.people
+      .filter((p) => weeks.every((w) => !busy(p.id, w)))
+      .map((p) => p.name)
+      .sort((a, b) => a.localeCompare(b, "da"));
+  };
+  const pg = await page(plan);
+  const says = () => text(pg.locator(".crew-says-text"));
+  const order = async () => (await pg.locator(".crew-rows .crew-person").allInnerTexts()).join(", ");
+  const week = (monday) => pg.locator(`.crew-head button[data-week="${monday}"]`);
+  const glides = () => pg.evaluate(() => document.getAnimations().filter((a) => a.id === "glide").length);
+  const settled = () => pg.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished.catch(() => {}))));
+  const byName = "Alma Eksempel, Bo Prøve, Carl Demo, Ida Testesen";
+  const rest = "Uge 51: Alma Eksempel og Carl Demo er ledige";
+  check("Bemanding leads with its answer: who is free this week, by name", (await says()) === rest, await says());
+  check(
+    "…the same people the plan has on no project, and as many as Ledige counts",
+    freeHere("2026-12-14", 1).join(" og ") === "Alma Eksempel og Carl Demo" &&
+      (await text(pg.locator(".crew-free-week").first())).startsWith("2"),
+    await text(pg.locator(".crew-free-week").first()),
+  );
+  const look = await pg.locator(".crew-says-text").evaluate((el) => {
+    const s = getComputedStyle(el);
+    const h1 = getComputedStyle(document.querySelector("h1"));
+    return { size: s.fontSize, weight: s.fontWeight, color: s.color, ink: h1.color, live: el.getAttribute("aria-live") };
+  });
+  check(
+    "…at 20px, semibold, in the titles' solid ink, said to a screen reader as it changes",
+    look.size === "20px" && look.weight === "600" && look.color === look.ink && look.live === "polite",
+    JSON.stringify(look),
+  );
+
+  // ── Take hold: a drag across the weeks' numbers ──
+  const a = await week("2027-01-04").boundingBox();
+  const b = await week("2027-01-11").boundingBox();
+  await pg.mouse.move(a.x + a.width / 2, a.y + a.height / 2);
+  await pg.mouse.down();
+  await pg.mouse.move(b.x + b.width / 2, b.y + b.height / 2, { steps: 5 });
+  await pg.mouse.up();
+  const moving = await glides();
+  check(
+    "a drag across weeks 1–2: who is free all the way, as the plan has it",
+    (await says()) === "Uge 1–2: Carl Demo og Ida Testesen er ledige hele vejen" &&
+      freeHere("2027-01-04", 2).join(" og ") === "Carl Demo og Ida Testesen",
+    await says(),
+  );
+  check(
+    "…and the crew re-sorted, those free first, the rows gliding to their places",
+    (await order()) === "Carl Demo, Ida Testesen, Alma Eksempel, Bo Prøve" && moving > 0,
+    `${await order()} · ${moving} gliding`,
+  );
+  const marks = await pg.evaluate(() => {
+    const head = [...document.querySelectorAll(".crew-head .crew-week")].filter((w) => getComputedStyle(w).boxShadow.includes("inset"));
+    return { underlined: head.length, current: document.activeElement?.getAttribute("data-week") ?? "" };
+  });
+  check("…the weeks taken underlined, and only they", marks.underlined === 2, JSON.stringify(marks));
+  await settled();
+
+  // ── Shift and the arrows, a plain arrow, Escape, Enter ──
+  await week("2026-12-21").focus();
+  await pg.keyboard.press("Shift+ArrowRight");
+  check(
+    "Shift and an arrow take weeks 52–53",
+    (await says()) === "Uge 52–53: Alma Eksempel og Carl Demo er ledige hele vejen" &&
+      (await order()) === "Alma Eksempel, Carl Demo, Ida Testesen, Bo Prøve",
+    `${await says()} · ${await order()}`,
+  );
+  await pg.keyboard.press("ArrowRight");
+  check(
+    "a plain arrow puts the crew back, by name",
+    (await says()) === rest &&
+      (await order()) === byName &&
+      (await pg.evaluate(() => document.activeElement?.getAttribute("data-week"))) === "2027-01-04",
+    `${await says()} · ${await order()}`,
+  );
+  await pg.keyboard.press("Shift+ArrowLeft");
+  await pg.keyboard.press("Escape");
+  check("Escape puts the crew back", (await says()) === rest && (await order()) === byName, await says());
+  await pg.keyboard.press("Enter");
+  const one = await says();
+  await pg.keyboard.press("Enter");
+  check(
+    "Enter takes the week, and again puts the crew back",
+    one === "Uge 53: Alma Eksempel, Carl Demo og Ida Testesen er ledige" &&
+      freeHere("2026-12-28", 1).length === 3 &&
+      (await says()) === rest,
+    `${one} · ${await says()}`,
+  );
+  await settled();
+
+  // ── Læg tilbage ──
+  await week("2027-01-04").focus();
+  await pg.keyboard.press("Shift+ArrowRight");
+  const putBack = pg.getByRole("button", { name: "Læg tilbage" });
+  await putBack.click();
+  check(
+    "Læg tilbage puts the crew back, goes, and hands the keyboard to the weeks",
+    (await says()) === rest &&
+      (await putBack.count()) === 0 &&
+      (await pg.evaluate(() => document.activeElement?.getAttribute("data-week"))) === "2027-01-11",
+    await says(),
+  );
+  await settled();
+
+  // ── One trade: its people only ──
+  await pg.getByRole("combobox", { name: "Fag" }).selectOption("Tømrer");
+  await week("2026-12-14").focus();
+  await pg.keyboard.press("Shift+ArrowRight");
+  check(
+    "one trade: its one person on a project, and when they are free",
+    (await says()) === "Uge 51–52: Ida Testesen er sat på, ledig fra uge 53",
+    await says(),
+  );
+  await pg.getByRole("combobox", { name: "Fag" }).selectOption("Smed");
+  await week("2026-12-28").focus();
+  await pg.keyboard.press("Shift+ArrowRight");
+  check(
+    "nobody free all the way: how many are part of it",
+    (await says()) === "Uge 53–1: ingen er ledige hele vejen, 1 en del af den",
+    await says(),
+  );
+  await pg.keyboard.press("Escape");
+  await pg.getByRole("combobox", { name: "Fag" }).selectOption({ index: 0 });
+
+  // ── Speed: a Shift press answered within 100 ms ──
+  await week("2026-12-14").focus();
+  const times = [];
+  for (const key of ["ArrowRight", "ArrowRight", "ArrowRight", "ArrowLeft", "ArrowRight", "ArrowRight"]) {
+    times.push(
+      await pg.evaluate((k) => {
+        const el = document.querySelector(".crew-says-text");
+        const was = el.textContent;
+        const t0 = performance.now();
+        return new Promise((done) => {
+          const seen = new MutationObserver(() => {
+            if (el.textContent === was) return;
+            seen.disconnect();
+            done(Math.round(performance.now() - t0));
+          });
+          seen.observe(el, { childList: true, characterData: true, subtree: true });
+          setTimeout(() => {
+            seen.disconnect();
+            done(Number.POSITIVE_INFINITY);
+          }, 2000);
+          document.activeElement.dispatchEvent(new KeyboardEvent("keydown", { key: k, shiftKey: true, bubbles: true }));
+        });
+      }, key),
+    );
+  }
+  check("every Shift press is answered within 100 ms", Math.max(...times) < 100, `${times.join(", ")} ms`);
+
+  // ── axe, weeks taken, both themes ──
+  await settled();
+  const audit = async () => {
+    await pg.addScriptTag({ content: axe });
+    return pg.evaluate(async () => {
+      const r = await window.axe.run(document, {
+        runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"] },
+      });
+      return r.violations.map(
+        (v) =>
+          `${v.id}: ${v.nodes
+            .map((n) => n.target.join(" "))
+            .slice(0, 3)
+            .join("; ")}`,
+      );
+    });
+  };
+  const light = await audit();
+  check("axe: weeks taken, light", light.length === 0, light.join(" | "));
+  await pg.evaluate(() => {
+    document.documentElement.dataset.theme = "dark";
+  });
+  const dark = await audit();
+  check("axe: weeks taken, dark", dark.length === 0, dark.join(" | "));
+
+  // ── Later weeks: weeks taken that are no longer shown are let go ──
+  await pg.getByRole("button", { name: "Senere" }).click();
+  check("weeks taken out of sight are let go", (await pg.getByRole("button", { name: "Læg tilbage" }).count()) === 0, await says());
+  await pg.close();
+}
+{
+  // Under reduced motion the crew is simply re-sorted.
+  const pg = await page({
+    people: [
+      { id: "q1", name: "Ida Testesen", role: "" },
+      { id: "q4", name: "Carl Demo", role: "" },
+    ],
+    assignments: [{ id: "b1", person: "q4", project: "036", projectName: "Testvej 1", from: "2026-12-14", weeks: 1 }],
+  });
+  await pg.emulateMedia({ reducedMotion: "reduce" });
+  await pg.locator('.crew-head button[data-week="2026-12-14"]').focus();
+  await pg.keyboard.press("Enter");
+  const moving = await pg.evaluate(() => document.getAnimations().filter((a) => a.id === "glide").length);
+  check(
+    "under reduced motion the crew is re-sorted at once, nothing gliding",
+    moving === 0 && (await pg.locator(".crew-rows .crew-person").allInnerTexts()).join(", ") === "Ida Testesen, Carl Demo",
+    `${moving} gliding`,
   );
   await pg.close();
 }

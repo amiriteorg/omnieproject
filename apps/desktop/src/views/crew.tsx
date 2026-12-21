@@ -1,5 +1,16 @@
 import { type DesktopUi, fill, formatDate, formatDateShort, formatMoney, type Lang, LOCALES, shortDates } from "@omnie/localization";
-import { type CSSProperties, type ReactNode, type RefObject, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+  type CSSProperties,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type ReactNode,
+  type RefObject,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import type { Loaded } from "../app.tsx";
 import { CHIP, DIALOG, EMPTY, FIELD, FIELD_LABEL, LINK, PAGE_BODY, PageHead, SELECT } from "../components/page.tsx";
 import {
@@ -21,7 +32,9 @@ import {
   addWeeks,
   byName,
   crewReport,
+  crewSays,
   doubleBookings,
+  freeAcross,
   freePerWeek,
   holds,
   isoWeek,
@@ -46,6 +59,7 @@ import {
   withoutPerson,
   withPerson,
 } from "../lib/crew.ts";
+import { glide } from "../lib/glide.ts";
 import {
   api,
   type CrewAssignment,
@@ -303,6 +317,68 @@ export function CrewView({ t, lang, loaded, open }: { t: DesktopUi; lang: Lang; 
   );
   const month = useMemo(() => shortDates(lang, { month: "short", timeZone: "UTC" }), [lang]);
 
+  // ── Who is free in the weeks asked (place 8): weeks taken across the plan's head, by a drag or Shift and the arrows ──
+  const [span, setSpanState] = useState<{ readonly from: string; readonly to: string; readonly anchor: string } | null>(null);
+  // Weeks taken that the weeks shown no longer hold are let go.
+  const taken = span && span.from >= (weeks[0] ?? start) && span.to <= (weeks.at(-1) ?? start) ? span : null;
+  // The crew re-sorted (the Same Marks Rule): free in every week taken first, then part of the way, then on a project;
+  // each by name. The same rows glide to their places (lib/glide.ts).
+  const ordered = useMemo(() => {
+    if (!plan || !taken) return shown;
+    const got = freeAcross(plan, shown, taken.from, taken.to);
+    return [...got.all, ...got.some, ...got.none];
+  }, [plan, shown, taken]);
+  const setSpan = (next: { readonly from: string; readonly to: string; readonly anchor: string } | null) =>
+    glide(() => setSpanState(next), shown.length <= 60, document.querySelector(".crew-rows") ?? document);
+  const takeWeeks = (anchor: string, to: string) => setSpan({ from: anchor < to ? anchor : to, to: anchor < to ? to : anchor, anchor });
+  const [focusWeek, setFocusWeek] = useState<string | null>(null);
+  const focusedWeek = focusWeek && weeks.includes(focusWeek) ? focusWeek : weeks.includes(thisWeek) ? thisWeek : (weeks[0] ?? null);
+  const inSpan = (w: string) => taken !== null && taken.from <= w && w <= taken.to;
+  const weekHint = useId();
+  const putBack = () => {
+    setSpan(null);
+    document.querySelector<HTMLElement>(".crew-head button[tabindex='0']")?.focus();
+  };
+  const onWeekKey = (e: ReactKeyboardEvent<HTMLButtonElement>, w: string) => {
+    if (e.key === "Escape") {
+      if (taken) {
+        e.preventDefault();
+        setSpan(null);
+      }
+      return;
+    }
+    const i = weeks.indexOf(w);
+    const to =
+      e.key === "ArrowRight"
+        ? weeks[i + 1]
+        : e.key === "ArrowLeft"
+          ? weeks[i - 1]
+          : e.key === "Home"
+            ? weeks[0]
+            : e.key === "End"
+              ? weeks.at(-1)
+              : undefined;
+    if (to === undefined) return;
+    e.preventDefault();
+    // Shift from the span's end grows or shrinks it; from any other week a new span starts there. A plain arrow puts the
+    // crew back, as Timer's days do.
+    if (e.shiftKey) takeWeeks(taken && (taken.from === w || taken.to === w) ? taken.anchor : w, to);
+    else if (taken) setSpan(null);
+    setFocusWeek(to);
+    document.querySelector<HTMLElement>(`.crew-head button[data-week="${to}"]`)?.focus();
+  };
+  // A drag across the weeks' numbers: the week under the pointer, held to the first and last shown.
+  const weekDrag = useRef<{ readonly anchor: string; readonly last: string; readonly clear: boolean } | null>(null);
+  const weekAt = (x: number): string | null => {
+    let best: { week: string; far: number } | null = null;
+    for (const b of document.querySelectorAll<HTMLElement>(".crew-head button[data-week]")) {
+      const r = b.getBoundingClientRect();
+      const far = x < r.left ? r.left - x : x > r.right ? x - r.right : 0;
+      if (b.dataset.week && (!best || far < best.far)) best = { week: b.dataset.week, far };
+    }
+    return best?.week ?? null;
+  };
+
   const range = fill(t.crew.weeks, { from: weekNumber(weeks[0] ?? start), to: weekNumber(weeks.at(-1) ?? start) });
 
   return (
@@ -358,6 +434,18 @@ export function CrewView({ t, lang, loaded, open }: { t: DesktopUi; lang: Lang; 
           ) : null}
         </p>
 
+        {/* The answer first (DESIGN.md, place 8): who is free in the weeks asked; at rest, the first week shown. */}
+        {plan && shown.length > 0 ? (
+          <div className="crew-says flex flex-wrap items-center gap-x-3 gap-y-2">
+            <p
+              aria-live="polite"
+              className="crew-says-text m-0 font-semibold text-[20px] text-ink leading-[1.3] tracking-[-0.018em] tabular-nums"
+            >
+              {crewSays(t, lang, plan, shown, taken ?? { from: start, to: start }, { start, count })}
+            </p>
+            {taken ? <QuietButton onClick={putBack}>{t.crew.putBack}</QuietButton> : null}
+          </div>
+        ) : null}
         {!plan ? null : people.length === 0 ? (
           <div className={EMPTY}>
             <p className="m-0">{t.crew.empty}</p>
@@ -405,9 +493,46 @@ export function CrewView({ t, lang, loaded, open }: { t: DesktopUi; lang: Lang; 
             </div>
             <div className="tl-scroll mx-5 overflow-x-auto pb-2 @max-[600px]/work:mx-4" ref={setScroller}>
               <div className="crew-body" style={{ "--weeks": count } as CSSProperties}>
-                <div className="crew-head h-[42px] items-center border-border border-b text-[11.5px] text-ink-3" aria-hidden="true">
-                  <span className="crew-name-head sticky left-0 z-[1] bg-card font-medium text-[12.5px]">{t.crew.person}</span>
-                  <span className="crew-weeks">
+                <div className="crew-head h-[42px] items-center border-border border-b text-[11.5px] text-ink-3">
+                  <span className="crew-name-head sticky left-0 z-[1] bg-card font-medium text-[12.5px]" aria-hidden="true">
+                    {t.crew.person}
+                  </span>
+                  <span id={weekHint} className="sr-only">
+                    {t.crew.spanHint}
+                  </span>
+                  {/* The weeks' numbers take weeks (place 8): a drag across them, a click, or Shift and the arrows. A
+                      finger across them takes weeks too; across the plan below, it scrolls. */}
+                  <span
+                    className="crew-weeks touch-pan-y select-none"
+                    onPointerDown={(e) => {
+                      if (e.button !== 0 || !(e.target instanceof Element)) return;
+                      const w = e.target.closest<HTMLElement>("button[data-week]")?.dataset.week;
+                      if (!w) return;
+                      const alone = taken !== null && taken.from === w && taken.to === w;
+                      const anchor = e.shiftKey && taken ? taken.anchor : w;
+                      weekDrag.current = { anchor, last: w, clear: alone && !e.shiftKey };
+                      if (!weekDrag.current.clear) takeWeeks(anchor, w);
+                      setFocusWeek(w);
+                      e.currentTarget.setPointerCapture(e.pointerId);
+                    }}
+                    onPointerMove={(e) => {
+                      const at = weekDrag.current;
+                      if (!at) return;
+                      const w = weekAt(e.clientX);
+                      if (!w || w === at.last) return;
+                      weekDrag.current = { ...at, last: w, clear: false };
+                      takeWeeks(at.anchor, w);
+                    }}
+                    onPointerUp={() => {
+                      const at = weekDrag.current;
+                      weekDrag.current = null;
+                      // A press on the one week taken puts the crew back.
+                      if (at?.clear) setSpan(null);
+                    }}
+                    onPointerCancel={() => {
+                      weekDrag.current = null;
+                    }}
+                  >
                     {weeks.map((w, i) => {
                       const firstOfMonth = i === 0 || w.slice(5, 7) !== (weeks[i - 1] ?? "").slice(5, 7);
                       return (
@@ -416,10 +541,31 @@ export function CrewView({ t, lang, loaded, open }: { t: DesktopUi; lang: Lang; 
                           className={cn(
                             "crew-week grid justify-items-center leading-[1.25] tabular-nums",
                             w === thisWeek && "current font-semibold text-ink",
+                            inSpan(w) && "font-semibold text-ink shadow-[inset_0_-2px_0_var(--accent)]",
                           )}
                         >
-                          <span>{weekNumber(w)}</span>
-                          <span>{firstOfMonth ? month.format(new Date(`${w}T00:00:00Z`)) : " "}</span>
+                          <button
+                            type="button"
+                            data-week={w}
+                            tabIndex={w === focusedWeek ? 0 : -1}
+                            aria-describedby={weekHint}
+                            className="grid w-full cursor-pointer justify-items-center rounded-[4px] border-0 bg-transparent p-0 font-[inherit] text-inherit leading-[inherit]"
+                            onFocus={() => setFocusWeek(w)}
+                            onKeyDown={(e) => onWeekKey(e, w)}
+                            onClick={(e) => {
+                              // A press is taken on the pointer above; Enter and Space take the week, or put the crew back.
+                              if (e.detail !== 0) return;
+                              if (taken && taken.from === w && taken.to === w) setSpan(null);
+                              else takeWeeks(w, w);
+                            }}
+                          >
+                            {/* Named by what it shows (WCAG 2.5.3, label in name): "Uge 51 dec." */}
+                            <span>
+                              <span className="sr-only">{t.crew.weekWord} </span>
+                              {weekNumber(w)}
+                            </span>
+                            <span>{firstOfMonth ? month.format(new Date(`${w}T00:00:00Z`)) : " "}</span>
+                          </button>
                         </span>
                       );
                     })}
@@ -431,7 +577,7 @@ export function CrewView({ t, lang, loaded, open }: { t: DesktopUi; lang: Lang; 
                   role="list"
                   aria-label={`${t.app.crew}${chosen ? `, ${chosen}` : ""}, ${range}`}
                 >
-                  {shown.map((person) => (
+                  {ordered.map((person) => (
                     <Row
                       key={person.id}
                       t={t}
@@ -440,6 +586,7 @@ export function CrewView({ t, lang, loaded, open }: { t: DesktopUi; lang: Lang; 
                       colours={colours}
                       weeks={weeks}
                       thisWeek={thisWeek}
+                      span={taken}
                       double={new Set(doubles.filter((d) => d.person.id === person.id).map((d) => d.week))}
                       onPerson={() => setEditing({ kind: "person", person })}
                       onBar={(assignment) => setEditing({ kind: "assign", assignment, person: assignment.person, from: assignment.from })}
@@ -617,6 +764,7 @@ function Row({
   colours,
   weeks,
   thisWeek,
+  span,
   double,
   onPerson,
   onBar,
@@ -628,6 +776,8 @@ function Row({
   colours: ReadonlyMap<string, number>;
   weeks: readonly string[];
   thisWeek: string;
+  /** The weeks taken above: their column tinted, as their numbers are underlined. */
+  span: { readonly from: string; readonly to: string } | null;
   double: ReadonlySet<string>;
   onPerson: () => void;
   onBar: (a: CrewAssignment) => void;
@@ -644,7 +794,7 @@ function Row({
   const seen = person.role ? `${person.name} ${person.role}` : person.name;
   const name = fill(t.crew.editPerson, { name: double.size > 0 ? `${seen}, ${t.crew.doubleMark}` : seen });
   return (
-    <li className="crew-row border-border border-b">
+    <li data-glide={person.id} className="crew-row border-border border-b">
       {/* The name (and trade) opens the person, pinned while the weeks scroll; its focus ring is drawn inside it. */}
       <button
         type="button"
@@ -681,7 +831,13 @@ function Row({
               "crew-cell cursor-pointer border-border border-l",
               w === thisWeek && "current",
               double.has(w) && "double",
-              double.has(w) ? "bg-warn-soft" : w === thisWeek ? "bg-[color-mix(in_srgb,var(--ink)_4%,transparent)]" : "hover:bg-hover",
+              double.has(w)
+                ? "bg-warn-soft"
+                : span && span.from <= w && w <= span.to
+                  ? "bg-[color-mix(in_srgb,var(--accent)_9%,transparent)]"
+                  : w === thisWeek
+                    ? "bg-[color-mix(in_srgb,var(--ink)_4%,transparent)]"
+                    : "hover:bg-hover",
             )}
             style={{ gridColumn: i + 1, gridRow: `1 / span ${lanes}` }}
             title={fill(t.crew.cellAdd, { name: person.name, week: weekNumber(w) })}
