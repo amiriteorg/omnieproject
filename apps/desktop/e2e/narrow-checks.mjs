@@ -1,7 +1,8 @@
 // A phone's narrowest width (320px, WCAG 1.4.10's reflow) in the demo build (`vite --mode demo`), on the fixed clock
 // (Tuesday 15 December): what the audit of 2026-12-21 found cut or out of reach there stays in reach. Projekter's
 // Afslut måned beside the phase filter, Timer's arrows back and forth through the periods, a project's page, which
-// doesn't scroll sideways, and Ordrebogen's figures and rows (at 390px too). Invented data only. Not part of run.mjs (the desktop's dev server has no records):
+// doesn't scroll sideways, Ordrebogen's figures and rows, and a Budgetark wider than the screen, which says so (both at
+// 390px too). Invented data only. Not part of run.mjs (the desktop's dev server has no records):
 //
 //   bunx vite --mode demo --port 4810 --strictPort     (in apps/desktop)
 //   node apps/desktop/e2e/narrow-checks.mjs http://127.0.0.1:4810/
@@ -114,6 +115,37 @@ for (const width of [390, 320]) {
     cut.rows > 1 && cut.names.length === 0,
     `${cut.rows} rows; cut: ${cut.names.join(", ")}`,
   );
+  await pg.close();
+}
+
+// A project's Budgetark on a phone: the sheet's money columns lay past the screen's edge with no hint. While there is
+// more to the right, its edge fades; scrolled to its end, it doesn't.
+{
+  const pg = await page(390, 844);
+  await pg
+    .getByRole("button", { name: /Strandvejen 12/ })
+    .first()
+    .click();
+  await pg.getByRole("heading", { name: /Strandvejen 12/, level: 1 }).waitFor();
+  await pg
+    .getByRole("button", { name: /^Åbn regneark / })
+    .first()
+    .click();
+  const grid = pg.locator(".sheet-grid");
+  await grid.locator("td").first().waitFor({ timeout: 15_000 });
+  const edge = () =>
+    grid.evaluate((g) => {
+      const mask = getComputedStyle(g).maskImage || getComputedStyle(g).webkitMaskImage;
+      return { more: g.scrollWidth - g.scrollLeft - g.clientWidth > 1, faded: Boolean(mask) && mask !== "none" };
+    });
+  const wide = await edge();
+  check("a Budgetark at 390px is wider than the screen, and its right edge fades", wide.more && wide.faded, JSON.stringify(wide));
+  await grid.evaluate((g) => {
+    g.scrollLeft = g.scrollWidth;
+  });
+  await pg.waitForFunction(() => !document.querySelector(".sheet-grid.more"), null, { timeout: 2000 }).catch(() => {});
+  const end = await edge();
+  check("…and scrolled to its end, it doesn't", !end.more && !end.faded, JSON.stringify(end));
   await pg.close();
 }
 

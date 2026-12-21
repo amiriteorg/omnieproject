@@ -225,6 +225,13 @@ const cell = (pg, r, c) => pg.locator(`.sheet-grid td[data-r="${r}"][data-c="${c
   check("on a phone it fills the screen", box !== null && box.x === 0 && Math.round(box.width) === 390, JSON.stringify(box));
   const overflow = await pg.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
   check("on a phone the page doesn't scroll sideways: the sheet scrolls in its own place", !overflow);
+  // A sheet wider than the screen fades at its right edge (narrow-checks, on the demo's workbook); this one fits, and
+  // shows no fade.
+  const edge = await pg.locator(".sheet-grid").evaluate((g) => {
+    const mask = getComputedStyle(g).maskImage || getComputedStyle(g).webkitMaskImage;
+    return { more: g.scrollWidth - g.clientWidth > 1, faded: Boolean(mask) && mask !== "none" };
+  });
+  check("on a phone a sheet that fits shows no fade at its edge", !edge.more && !edge.faded, JSON.stringify(edge));
   await cell(pg, 3, 3).click();
   check("on a phone a cell can still be chosen", (await ref(pg)) === "D4");
   if (dir) await pg.screenshot({ path: `${dir}/sheet-390.png` });
