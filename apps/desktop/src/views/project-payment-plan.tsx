@@ -177,7 +177,13 @@ export function ProjectPaymentPlanPanel({
           }
         />
         <KpiStrip label={p.project.title} className="mx-5 mb-5">
-          <Key label={p.editor.contractSum} value={sum ? money(lang, sum) : null} note={sum ? p.exclVat : p.unknown} />
+          {/* A sum stated is Aftalt i alt, the contract with its tillæg, as the Faktureringsskema's panel calls it: two
+              panels on the page never call different figures Kontraktsum (the owner's decision 16 of 2026-12-21). */}
+          <Key
+            label={plan.plan.contract.kind === "stated" ? p.editor.agreed.sum : p.editor.contractSum}
+            value={sum ? money(lang, sum) : null}
+            note={sum ? (plan.plan.contract.kind === "stated" ? p.editor.agreed.note : p.exclVat) : p.unknown}
+          />
           <Key label={p.planned} value={money(lang, plan.figures.planned)} note={p.exclVat} />
           <Key label={p.invoiced} value={money(lang, plan.figures.invoiced)} note={p.exclVat} />
           <Key label={p.toInvoice} value={money(lang, plan.figures.toInvoice)} note={p.exclVat} />

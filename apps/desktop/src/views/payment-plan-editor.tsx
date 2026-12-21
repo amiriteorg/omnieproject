@@ -470,6 +470,8 @@ export function PaymentPlanEditor({
   }
 
   const plan = working.plan;
+  // A sum stated is Aftalt i alt, the contract with its tillæg (the owner's decision 16 of 2026-12-21).
+  const stated = plan.contract.kind === "stated";
   const today = localToday();
   // What e-conomic says the project has invoiced, from its card as the list read it.
   const economic = cardInvoiced(projects.find((x) => x.number === project));
@@ -546,7 +548,8 @@ export function PaymentPlanEditor({
       case "contract-currency":
         return { stop, text: e.flaw["contract-currency"], fix: null };
       case "no-sum":
-        return { stop, text: e.flaw["no-sum"], fix: editable ? { label: e.fix["no-sum"], run: () => goTo("stated") } : null };
+        // Only a sum stated can be 0: Aftalt i alt.
+        return { stop, text: e.agreed.noSum, fix: editable ? { label: e.fix["no-sum"], run: () => goTo("stated") } : null };
       case "change-order-gone":
         return {
           stop,
@@ -596,9 +599,16 @@ export function PaymentPlanEditor({
       case "off-contract":
         return {
           stop,
-          text: fill(f.difference.isNegative() ? e.flaw["off-contract-over"] : e.flaw["off-contract-short"], {
-            amount: amount(lang, f.difference.abs()),
-          }),
+          text: fill(
+            f.difference.isNegative()
+              ? stated
+                ? e.agreed.offOver
+                : e.flaw["off-contract-over"]
+              : stated
+                ? e.agreed.offShort
+                : e.flaw["off-contract-short"],
+            { amount: amount(lang, f.difference.abs()) },
+          ),
           fix: editable ? balanceFix(null, f.difference) : null,
         };
       case "change-order-amount": {
@@ -961,7 +971,11 @@ export function PaymentPlanEditor({
       </Panel>
 
       <KpiStrip label={e.figures} className="mb-0">
-        <Key label={e.contractSum} value={sum ? money(lang, sum) : null} note={sum ? p.exclVat : p.unknown} />
+        <Key
+          label={stated ? e.agreed.sum : e.contractSum}
+          value={sum ? money(lang, sum) : null}
+          note={sum ? (stated ? e.agreed.note : p.exclVat) : p.unknown}
+        />
         <Key
           label={e.planned}
           value={money(lang, figures.planned)}
@@ -971,7 +985,16 @@ export function PaymentPlanEditor({
               {off ? (
                 <span className="payment-plan-off mt-1 flex items-center gap-1 font-medium text-warn">
                   <Icon name="attention" size={13} className="shrink-0" />
-                  {fill(off.difference.isNegative() ? e.plannedOver : e.plannedShort, { amount: amount(lang, off.difference.abs()) })}
+                  {fill(
+                    off.difference.isNegative()
+                      ? stated
+                        ? e.agreed.plannedOver
+                        : e.plannedOver
+                      : stated
+                        ? e.agreed.plannedShort
+                        : e.plannedShort,
+                    { amount: amount(lang, off.difference.abs()) },
+                  )}
                 </span>
               ) : null}
             </>
@@ -1266,10 +1289,16 @@ function Rows({
   const e = t.paymentPlans.editor;
   const c = t.calculation;
   const whole = sum !== null && !sum.isZero() ? sum.toFixed() : null;
+  // A sum stated is Aftalt i alt, the contract with its tillæg (the owner's decision 16 of 2026-12-21).
+  const stated = plan.contract.kind === "stated";
   const columns = editable ? 7 : 6;
   return (
     <Panel aria-labelledby="payment-plan-rows">
-      <PanelHead id="payment-plan-rows" title={e.rows} info={`${e.rowsNote} ${e.invoiceNote}`} />
+      <PanelHead
+        id="payment-plan-rows"
+        title={e.rows}
+        info={`${e.rowsNote} ${stated ? e.agreed.share : e.contractShare} ${e.invoiceNote}`}
+      />
       <ScrollX className="px-3 pb-2">
         <table className="payment-plan-rows w-full min-w-[900px] border-collapse text-[13.5px]">
           <thead>
@@ -1350,7 +1379,7 @@ function Rows({
                         lang={lang}
                         field="percent"
                         value={share}
-                        label={fill(e.shareLabel, { name: label })}
+                        label={fill(stated ? e.agreed.shareLabel : e.shareLabel, { name: label })}
                         disabled={!editable || m.invoice !== null}
                         onValue={(v) => change((x) => setMilestone(x, m.id, { amount: shareOf(whole, v) }), `share:${m.id}`)}
                       />

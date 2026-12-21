@@ -105,6 +105,8 @@ interface Row {
   readonly economic: string | null;
   /** The contract's rows don't add up to its sum (the editor's flaw): what they are short of it, or beyond; else null. */
   readonly offContract: Dec | null;
+  /** Its sum is stated: Aftalt i alt, the contract with its tillæg (the owner's decision 16 of 2026-12-21). */
+  readonly stated: boolean;
 }
 
 export function PaymentPlansView({
@@ -218,6 +220,7 @@ export function PaymentPlansView({
         unsaved: draft !== undefined,
         economic: economicOf(k.head.project, k.plan, k.figures.invoiced),
         offContract: offContract(k.plan, ready?.sold ?? []),
+        stated: k.plan.contract.kind === "stated",
       };
     });
     const fresh: Row[] = [...unsaved.values()]
@@ -238,6 +241,7 @@ export function PaymentPlansView({
           unsaved: true,
           economic: economicOf(d.working.project, d.working.plan, f.invoiced),
           offContract: offContract(d.working.plan, ready?.sold ?? []),
+          stated: d.working.plan.contract.kind === "stated",
         };
       });
     const byProject = (a: Row, b: Row) => (a.project ?? "").localeCompare(b.project ?? "", "da", { numeric: true });
@@ -475,9 +479,18 @@ export function PaymentPlansView({
                           {row.offContract === null ? null : (
                             <span className="plan-off-contract flex items-center justify-end gap-1 text-[12.5px] text-warn">
                               <Icon name="attention" size={13} />
-                              {fill(row.offContract.gt(0) ? p.offContractShort : p.offContractBeyond, {
-                                amount: amount(lang, row.offContract.abs()),
-                              })}
+                              {fill(
+                                row.offContract.gt(0)
+                                  ? row.stated
+                                    ? p.offAgreedShort
+                                    : p.offContractShort
+                                  : row.stated
+                                    ? p.offAgreedBeyond
+                                    : p.offContractBeyond,
+                                {
+                                  amount: amount(lang, row.offContract.abs()),
+                                },
+                              )}
                             </span>
                           )}
                         </td>
