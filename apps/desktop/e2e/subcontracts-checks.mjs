@@ -266,6 +266,12 @@ const nextAfter = async (pg, number) => {
     `${await amount.inputValue()} | ${await note.inputValue()}`,
   );
   check("the dialog opens with the focus in the amount", await amount.evaluate((e) => e === document.activeElement));
+  // The audit of 2026-12-21 (money 17): the note was one line that cut its text off.
+  const shown = await note.evaluate((e) => ({
+    tag: e.tagName,
+    cut: e.scrollHeight > e.clientHeight + 1 || e.scrollWidth > e.clientWidth + 1,
+  }));
+  check("the note shows all of itself, over two lines", shown.tag === "TEXTAREA" && !shown.cut, JSON.stringify(shown));
   await amount.fill("195.000");
   check(
     "approving more than the work justifies: the note says so with the amount, and so does the field",
@@ -285,10 +291,11 @@ const nextAfter = async (pg, number) => {
       (await dialog.getByText(/mere end arbejdet berettiger$/).count()) === 0,
     `${await note.inputValue()}`,
   );
-  await dialog.getByRole("button", { name: "Godkend", exact: true }).click();
+  // Enter in the note approves, as it did when the note was one line.
+  await note.press("Enter");
   await dialog.waitFor({ state: "detached" });
   check(
-    "approved, said with the amount",
+    "approved with Enter in the note, said with the amount",
     (await said(pg)) === "Faktura NA-2077 fra Nordlys Altanmontage ApS er godkendt for 169.490,00 kr.",
     await said(pg),
   );

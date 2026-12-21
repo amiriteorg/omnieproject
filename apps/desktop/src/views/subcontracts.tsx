@@ -1118,13 +1118,21 @@ function ApproveDialog({
             <label htmlFor={noteId} className={FIELD_LABEL}>
               {a.note}
             </label>
-            <input
+            {/* Two lines that grow with it, so the whole note is read before it is kept: one line cut it off (the audit of
+                2026-12-21, money 17). Still one line of text: Enter approves, as it did. */}
+            <textarea
               id={noteId}
-              className={FIELD}
+              rows={2}
+              className={cn(FIELD, "h-auto resize-none py-1.5 leading-snug [field-sizing:content]")}
               maxLength={500}
               value={note}
+              onKeyDown={(e) => {
+                if (e.key !== "Enter" || e.shiftKey || e.nativeEvent.isComposing) return;
+                e.preventDefault();
+                e.currentTarget.form?.requestSubmit();
+              }}
               onChange={(e) => {
-                setNote(e.target.value);
+                setNote(e.target.value.replace(/[\r\n]+/g, " "));
                 setWritten(true);
               }}
             />
