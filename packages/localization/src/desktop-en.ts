@@ -3258,13 +3258,15 @@ const EN = {
     },
     chart: {
       title: "Invoiced against work done",
-      note: "For each firm: what the work is worth at its progress, and what the firm has invoiced. The filled orange is what may be paid for the work; the open orange is held back until handover. Where the blue is longer than the filled orange, it has invoiced beyond the work.",
+      note: "For each firm, as a share of its contract: what the work is worth at its progress, and what the firm has invoiced. The filled orange is what may be paid for the work; the open orange is held back of the work done until handover. Where the blue is longer than the filled orange, it has invoiced beyond the work.",
       earned: "Earned at progress",
-      held: "Held back until handover",
+      held: "Held back of work done",
+      scale: "Share of the firm's contract",
       beyond: "{amount} beyond the work",
       invoiced: "Invoiced",
       notMeasured: "Not measured",
       label: "{firm}: earned {earned}, invoiced {invoiced}",
+      labelHeld: "{firm}: earned {earned}, {held} of it held back, invoiced {invoiced}",
     },
     table: {
       caption: "The subcontractors",

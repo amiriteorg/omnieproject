@@ -212,6 +212,18 @@ const nextAfter = async (pg, number) => {
     payable > 0 && Math.abs(payable / (payable + held) - 0.9) < 0.01,
     `${payable} + ${held}`,
   );
+  // The audit of 2026-12-21 (charts 5): "Holdes tilbage til aflevering" here and the tile's Tilbageholdt were two amounts
+  // called the same, and nothing said the bars are shares of each firm's own contract.
+  const chartKey = flat(await pg.locator(".ue-chart .firm-bars").first().innerText());
+  const nordlysSaid = flat((await nordlys.locator(".sr-only").textContent()) ?? "");
+  check(
+    "the chart's open part is what is held back of the work done, with its amount, and the bars are shares of a contract",
+    chartKey.includes("Tilbageholdes af udført") &&
+      chartKey.includes("Andel af firmaets kontrakt") &&
+      /^Nordlys .+: udført [\d.]+,\d\d kr\., heraf [\d.]+,\d\d kr\. tilbageholdt, faktureret [\d.]+,\d\d kr\.$/.test(nordlysSaid) &&
+      flat(await nordlys.locator(".firm-held").innerText()) === (nordlysSaid.match(/heraf ([\d.]+,\d\d kr\.)/)?.[1] ?? "–"),
+    `${nordlysSaid} | ${chartKey.slice(0, 120)}`,
+  );
   // The QC of 2026-12-20: the held-back share, and an invoice's part approved before, were the same colour at 40 %, 1.74:1
   // on the card. Both are drawn open now, their edge in the colour itself at full strength.
   const open = async (where) =>
@@ -239,7 +251,8 @@ const nextAfter = async (pg, number) => {
       .innerText()
       .catch(() => ""),
   );
-  check("its amounts are said in kroner", amounts === "416.100,00 kr. 400.000,00 kr.", amounts);
+  // Work done, held back of it (charts 5), and invoiced.
+  check("its amounts are said in kroner", amounts === "416.100,00 kr. 41.610,00 kr. 400.000,00 kr.", amounts);
   check(
     "a firm within the work has no such line",
     (await pg.locator(".ue-chart li").filter({ hasText: "Højt & Sikkert" }).locator(".firm-beyond").count()) === 0,

@@ -56,24 +56,32 @@ export function FirmBars({
   const holds = rows.some((r) => r.figures.earned !== null && !parseDecimal(r.firm.body.retention || "0").isZero());
   return (
     <div className={cn("firm-bars", className)}>
-      <ChartKey
-        keys={[
-          ["h-[8px] w-[14px] bg-series-earned forced-colors:bg-[CanvasText]", u.chart.earned],
-          ...(holds ? [[cn("h-[8px] w-[14px] rounded-[2px] [--part:var(--series-earned)]", OPEN_PART), u.chart.held] as const] : []),
-          ["h-[8px] w-[14px] bg-series-cost forced-colors:bg-[Highlight]", u.chart.invoiced],
-        ]}
-      />
+      {/* The key, and what the bars' lengths are: each firm's own contract, so two firms' bars aren't kroner side by side. */}
+      <div className="flex flex-wrap items-baseline justify-between gap-x-[18px] gap-y-1">
+        <ChartKey
+          keys={[
+            ["h-[8px] w-[14px] bg-series-earned forced-colors:bg-[CanvasText]", u.chart.earned],
+            ...(holds ? [[cn("h-[8px] w-[14px] rounded-[2px] [--part:var(--series-earned)]", OPEN_PART), u.chart.held] as const] : []),
+            ["h-[8px] w-[14px] bg-series-cost forced-colors:bg-[Highlight]", u.chart.invoiced],
+          ]}
+        />
+        <span className="firm-bars-scale text-[12.5px] text-ink-3">{u.chart.scale}</span>
+      </div>
       {/* Pressable, each firm's button carries its own breath (py-1.5), so the firms keep their spacing. */}
       <ul className={cn("m-0 mt-3 grid list-none p-0", choose ? "gap-0.5" : "gap-3.5")}>
         {rows.map((r) => {
           const earned = r.figures.earned;
           const payable = earned ? payableOf(earned, r.firm.body.retention) : null;
           const held = share(earned, r.figures.contract) - share(payable, r.figures.contract);
+          // Held back of the work done, in kroner: not the Tilbageholdt of what is approved (the audit of 2026-12-21,
+          // charts 5, where both were called held back).
+          const heldBack = earned && payable && held > 0 ? earned.minus(payable) : null;
           const beyond = beyondOf(r);
-          const label = fill(u.chart.label, {
+          const label = fill(heldBack ? u.chart.labelHeld : u.chart.label, {
             firm: r.firm.body.name,
             earned: earned ? kr(lang, earned) : u.chart.notMeasured,
             invoiced: kr(lang, r.figures.invoiced),
+            ...(heldBack ? { held: kr(lang, heldBack) } : {}),
           });
           const id = r.firm.head.id;
           const on = chosen === id;
@@ -122,6 +130,12 @@ export function FirmBars({
                   <span className={cn(SWATCH, "bg-series-earned forced-colors:bg-[CanvasText]")} />
                   {earned ? kr(lang, earned) : u.chart.notMeasured}
                 </span>
+                {heldBack ? (
+                  <span aria-hidden="true" className="firm-held inline-flex items-center justify-end gap-1.5">
+                    <span className={cn(SWATCH, "rounded-[2px] [--part:var(--series-earned)]", OPEN_PART)} />
+                    {kr(lang, heldBack)}
+                  </span>
+                ) : null}
                 <span aria-hidden="true" className="inline-flex items-center justify-end gap-1.5">
                   <span className={cn(SWATCH, "bg-series-cost forced-colors:bg-[Highlight]")} />
                   {kr(lang, r.figures.invoiced)}
