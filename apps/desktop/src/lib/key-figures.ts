@@ -1,4 +1,12 @@
-import { type Dec, type InOutMonth, type InvoiceFlaw, type PaymentMilestone, parseDecimal, readPaymentPlan } from "@omnie/finance";
+import {
+  type Currency,
+  type Dec,
+  type InOutMonth,
+  type InvoiceFlaw,
+  type PaymentMilestone,
+  parseDecimal,
+  readPaymentPlan,
+} from "@omnie/finance";
 import { type DesktopUi, fill } from "@omnie/localization";
 import { contribution, originalBudget } from "./contribution.ts";
 import type { ExportCell, ExportRow, Report } from "./export.ts";
@@ -248,6 +256,7 @@ export function stadeNow(projects: readonly (readonly StadeRow[])[]): StadeNow {
 export interface PlanRows {
   readonly id: string;
   readonly project: string | null;
+  readonly currency: Currency;
   readonly milestones: readonly PaymentMilestone[];
 }
 
@@ -269,7 +278,13 @@ export async function readPlanRows(records: Records): Promise<PlansRows> {
       continue;
     }
     const read = readPaymentPlan(got.value.body);
-    if (read.ok) plans.push({ id: got.value.head.id, project: got.value.head.project, milestones: read.plan.milestones });
+    if (read.ok)
+      plans.push({
+        id: got.value.head.id,
+        project: got.value.head.project,
+        currency: read.plan.currency,
+        milestones: read.plan.milestones,
+      });
     else unreadable += 1;
   }
   return { state: "ready", plans, unreadable };
@@ -289,6 +304,52 @@ export {
   toInvoice,
 } from "@omnie/finance";
 
+// ── In kroner ────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+/** A record Nøgletal leaves out of its figures, as it isn't in kroner. */
+export type Apart =
+  | { readonly what: "payment-plan"; readonly id: string; readonly project: string | null; readonly currency: Currency }
+  | { readonly what: "stade"; readonly id: string; readonly project: string | null; readonly currency: Currency }
+  | {
+      readonly what: "subcontract";
+      readonly id: string;
+      readonly project: string | null;
+      readonly currency: Currency;
+      readonly firm: string;
+    };
+
+/** What Nøgletal counts: kroner, as its figures and the Budgetarks are. A plan, stade or subcontract in another currency
+ * (a record may be in EUR, SEK or NOK) is never added to them: it is set apart, and At se på says so. */
+export function inKroner<
+  P extends { readonly id: string; readonly project: string | null; readonly currency: Currency },
+  S extends { readonly head: { readonly id: string; readonly project: string | null }; readonly stade: { readonly currency: Currency } },
+  F extends {
+    readonly firm: {
+      readonly head: { readonly id: string; readonly project: string | null };
+      readonly body: { readonly currency: Currency; readonly name: string };
+    };
+  },
+>(read: { readonly plans: readonly P[]; readonly stades: readonly S[]; readonly firms: readonly F[] }) {
+  const apart: Apart[] = [];
+  const plans = read.plans.filter((p) => {
+    if (p.currency === "DKK") return true;
+    apart.push({ what: "payment-plan", id: p.id, project: p.project, currency: p.currency });
+    return false;
+  });
+  const stades = read.stades.filter((s) => {
+    if (s.stade.currency === "DKK") return true;
+    apart.push({ what: "stade", id: s.head.id, project: s.head.project, currency: s.stade.currency });
+    return false;
+  });
+  const firms = read.firms.filter((f) => {
+    if (f.firm.body.currency === "DKK") return true;
+    const { head, body } = f.firm;
+    apart.push({ what: "subcontract", id: head.id, project: head.project, currency: body.currency, firm: body.name });
+    return false;
+  });
+  return { plans, stades, firms, apart };
+}
+
 // ── At se på (9b) ────────────────────────────────────────────────────────────────────────────────────────────────────
 
 /** Something a module finds on a project, with what it is about; the view says it and gives the way to its fix. */
@@ -307,7 +368,9 @@ export type LookAt =
       readonly firm: string;
       readonly invoice: string;
       readonly flaw: Extract<InvoiceFlaw, { kind: "beyond-work" | "beyond-contract" | "due" }>;
-    };
+    }
+  /** A record in another currency than kroner, so not in Nøgletal's figures (inKroner). Way: its page. */
+  | { readonly kind: "other-currency"; readonly apart: Apart };
 
 export interface LookAtProject {
   readonly number: string;
@@ -319,7 +382,11 @@ export interface LookAtProject {
 
 /** How much a thing matters: a fall in DG, over budget, money not invoiced or paid beyond the work first. */
 const weight = (l: LookAt): number =>
-  l.kind === "fell" || l.kind === "over-budget" ? 0 : l.kind === "instalments-overdue" || l.kind === "subcontract" ? 1 : 2;
+  l.kind === "fell" || l.kind === "over-budget"
+    ? 0
+    : l.kind === "instalments-overdue" || l.kind === "subcontract" || l.kind === "other-currency"
+      ? 1
+      : 2;
 
 export function lookAt(input: {
   readonly projects: readonly ProjectRow[];
@@ -327,6 +394,8 @@ export function lookAt(input: {
   readonly plans: readonly { readonly id: string; readonly project: string | null; readonly milestones: readonly PaymentMilestone[] }[];
   readonly stades: readonly { readonly project: string | null; readonly flaws: readonly StadeFlaw[] }[];
   readonly firms: readonly FirmRow[];
+  /** The records inKroner set apart: each is said, so none is left out unsaid. */
+  readonly apart?: readonly Apart[];
   readonly today: string;
 }): LookAtProject[] {
   const by = new Map<string, LookAt[]>();
@@ -363,6 +432,7 @@ export function lookAt(input: {
         if (flaw.kind === "beyond-work" || flaw.kind === "beyond-contract" || (flaw.kind === "due" && flaw.days < 0))
           add(row.firm.head.project, { kind: "subcontract", firm: row.firm.body.name, invoice: bill.body.number, flaw });
     }
+  for (const apart of input.apart ?? []) add(apart.project, { kind: "other-currency", apart });
   const out: LookAtProject[] = [...by.entries()].map(([number, items]) => {
     const p = input.projects.find((x) => x.number === number);
     return { number, name: p?.name ?? "", key: p?.key ?? null, items: [...items].sort((a, b) => weight(a) - weight(b)) };
