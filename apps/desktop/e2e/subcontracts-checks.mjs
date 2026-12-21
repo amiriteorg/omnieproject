@@ -279,6 +279,16 @@ const nextAfter = async (pg, number) => {
     `${await amount.inputValue()} | ${await note.inputValue()}`,
   );
   check("the dialog opens with the focus in the amount", await amount.evaluate((e) => e === document.activeElement));
+  // The audit of 2026-12-21 (money 11): the firm and amount in a line, and what approving does in a line with a padlock.
+  const describes = flat(
+    await dialog.evaluate((d) => document.getElementById(d.getAttribute("aria-describedby") ?? "")?.innerText ?? ""),
+  ).replaceAll("\u2011", "-");
+  check(
+    "it says the firm and amount in a line, and that approving freezes it in another",
+    describes === "Nordlys Altanmontage ApS · 195.000,00 kr. ekskl. moms Fryses som bogføringsgrundlag · betales i e-conomic" &&
+      (await dialog.locator(".approve-frozen svg").count()) === 1,
+    describes,
+  );
   // The audit of 2026-12-21 (money 17): the note was one line that cut its text off.
   const shown = await note.evaluate((e) => ({
     tag: e.tagName,
