@@ -13,6 +13,10 @@ repository on GitHub starts its own numbering.
 - **Approve in one press** (Underentreprenører, the owner's decision): "Godkend 60.000" approves for what the work
   justifies, with Fortryd for seven seconds before it is frozen. The keyboard goes on to the next, so a pile is Enter,
   Enter, Enter. The arrow beside it is for another amount or a note.
+- **Take hold of an instalment** (Betalingsplaner, Rater): drag one not invoiced to another month, or move it with the
+  arrow keys. While it is held, Omnie shows both months before and after, and says if it breaks the order of the phases.
+  Let go, it is saved, with Fortryd; Escape puts it back.
+- **Key figures roll** to their new value when they change, so you see which way they went (not under reduced motion).
 - **WebKit and Firefox** ([what ran](docs/audit/2026-12-21.md#webkit-and-firefox)): the web build's checks, and Timer's, Ordrebogen's, Betalingsplaner's, Nøgletal's and Underentreprenører's, pass in both.
   - **Underentreprenører** opened from another place shows the project asked for at once, not every project's first.
   - **In Safari and the Mac app,** Escape after a click on a firm's bar puts every firm back.

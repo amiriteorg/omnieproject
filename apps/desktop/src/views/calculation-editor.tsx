@@ -145,7 +145,7 @@ const seen = new Map<string, Calculation>();
 const sameWorking = (a: Working, b: Working): boolean =>
   a.title.trim() === b.title.trim() && a.project === b.project && sameCalculation(a.calculation, b.calculation);
 
-export const money = (lang: Lang, d: Dec): ReactNode => <Money lang={lang} amount={d.toDecimalPlaces(2).toFixed()} />;
+export const money = (lang: Lang, d: Dec): ReactNode => <Money rolls lang={lang} amount={d.toDecimalPlaces(2).toFixed()} />;
 /** An amount in a table or a sentence, to the krone where it is whole and to the øre where it isn't, with a true minus. */
 export const amount = (lang: Lang, d: Dec): string =>
   formatAmount(lang, d.toDecimalPlaces(2).toFixed(), d.toDecimalPlaces(2).isInteger() ? 0 : 2).replace(/^-/, "\u2212");
