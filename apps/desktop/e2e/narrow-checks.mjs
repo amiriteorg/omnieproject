@@ -1,8 +1,9 @@
 // A phone's narrowest width (320px, WCAG 1.4.10's reflow) in the demo build (`vite --mode demo`), on the fixed clock
 // (Tuesday 15 December): what the audit of 2026-12-21 found cut or out of reach there stays in reach. Projekter's
 // Afslut måned beside the phase filter, Timer's arrows back and forth through the periods, a project's page, which
-// doesn't scroll sideways, Ordrebogen's figures and rows, and a Budgetark wider than the screen, which says so (both at
-// 390px too). Invented data only. Not part of run.mjs (the desktop's dev server has no records):
+// doesn't scroll sideways, Ordrebogen's figures and rows, a Budgetark wider than the screen, which says so, and a
+// payment plan's instalments (at 390px and 640px too). Invented data only. Not part of run.mjs (the desktop's dev
+// server has no records):
 //
 //   bunx vite --mode demo --port 4810 --strictPort     (in apps/desktop)
 //   node apps/desktop/e2e/narrow-checks.mjs http://127.0.0.1:4810/
@@ -146,6 +147,34 @@ for (const width of [390, 320]) {
   await pg.waitForFunction(() => !document.querySelector(".sheet-grid.more"), null, { timeout: 2000 }).catch(() => {});
   const end = await edge();
   check("…and scrolled to its end, it doesn't", !end.more && !end.faded, JSON.stringify(end));
+  await pg.close();
+}
+
+// A payment plan's instalments, a 900px table: on a phone Andel, Beløb and Faktura lay out of sight with no hint, and
+// under a 960px work area the rate's name had 68px ("Opst"). Each instalment is a card there now.
+for (const width of [390, 640]) {
+  const pg = await page(width, 900);
+  if (width < 700) await pg.getByRole("button", { name: "Åbn menuen" }).first().click();
+  await pg
+    .getByRole("navigation")
+    .getByRole("button", { name: /^Betalingsplaner$/ })
+    .first()
+    .click();
+  await pg
+    .getByRole("button", { name: /^Lav betalingsplan/ })
+    .first()
+    .click();
+  await pg.locator("table.payment-plan-rows").waitFor({ timeout: 15_000 });
+  const fields = ["Rate, rate 1", "Andel af kontraktsummen, Solgt", "Beløb, Solgt", "Faktura, Solgt"];
+  const marks = [];
+  for (const name of fields) marks.push({ name, ...(await shown(pg.getByRole("textbox", { name }).first())) });
+  check(
+    `a payment plan at ${width}px: the first instalment's name, share, amount and invoice are in sight`,
+    marks.every((m) => m.shown === 100),
+    JSON.stringify(marks.filter((m) => m.shown !== 100)),
+  );
+  const room = await pg.getByRole("textbox", { name: "Rate, rate 1" }).evaluate((el) => Math.round(el.getBoundingClientRect().width));
+  check("…and its name has room to be read", room >= 160, `${room}px`);
   await pg.close();
 }
 

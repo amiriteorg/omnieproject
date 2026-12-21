@@ -1079,6 +1079,96 @@ html:has(.save-bar) {
   }
 }
 
+/* A work area under 960px: each instalment of a payment plan is a card, the 900px table squeezed its name to 68px
+   ("Opst") and, on a phone, put Andel, Beløb and Faktura out of sight (the audit of 2026-12-21). Four across, two lines
+   to an instalment: its name, phase and date; share, amount, invoice and its buttons. On a phone, two across. Every
+   field keeps its own label (the column and the rate), so a screen reader loses nothing with the header row; the words
+   over each field are for the eye. */
+@container work (max-width: 959.98px) {
+  .payment-plan-rows,
+  .payment-plan-rows > tbody {
+    display: block;
+    min-width: 0;
+  }
+  .payment-plan-rows > thead {
+    display: none;
+  }
+  .payment-plan-rows > tbody > tr {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-areas:
+      "name name phase due"
+      "share amount invoice actions";
+    gap: 8px 12px;
+    padding: 12px 4px 14px;
+  }
+  .payment-plan-rows > tbody > tr > * {
+    display: block;
+    padding: 0;
+  }
+  .payment-plan-rows > tbody > tr > :nth-child(1) {
+    grid-area: name;
+  }
+  .payment-plan-rows > tbody > tr > :nth-child(2) {
+    grid-area: phase;
+  }
+  .payment-plan-rows > tbody > tr > :nth-child(3) {
+    grid-area: due;
+  }
+  .payment-plan-rows > tbody > tr > :nth-child(4) {
+    grid-area: share;
+    text-align: left;
+  }
+  .payment-plan-rows > tbody > tr > :nth-child(5) {
+    grid-area: amount;
+  }
+  .payment-plan-rows > tbody > tr > :nth-child(6) {
+    grid-area: invoice;
+  }
+  .payment-plan-rows > tbody > tr > .payment-plan-row-actions {
+    grid-area: actions;
+    display: flex;
+    align-self: end;
+    justify-content: flex-end;
+    gap: 4px;
+  }
+  .payment-plan-rows td[data-label]::before {
+    content: attr(data-label) / "";
+    display: block;
+    margin-bottom: 3px;
+    color: var(--ink-3);
+    font-size: 12.5px;
+  }
+  /* No instalments yet: the one line says so. The total: I alt, and the sum. */
+  .payment-plan-rows > tbody > tr:has(> td[colspan]:only-child) {
+    display: block;
+  }
+  .payment-plan-rows > tbody > tr.payment-plan-total {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: "label sum";
+    align-items: baseline;
+  }
+  .payment-plan-rows > tbody > tr.payment-plan-total > :nth-child(1) {
+    grid-area: label;
+  }
+  .payment-plan-rows > tbody > tr.payment-plan-total > :nth-child(2) {
+    grid-area: sum;
+  }
+  .payment-plan-rows > tbody > tr.payment-plan-total > :nth-child(3) {
+    display: none;
+  }
+}
+@container work (max-width: 599.98px) {
+  .payment-plan-rows > tbody > tr:not(.payment-plan-total) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-areas:
+      "name name"
+      "phase due"
+      "share amount"
+      "invoice actions";
+  }
+}
+
 /* A touch screen: no keyboard hints (⌘K, ⌘1) where there is usually no keyboard, and buttons, fields and tabs at least
    44px high, a fingertip's size (Apple's guide; WCAG 2.5.5). A mouse or trackpad keeps the desktop's sizes. */
 @media (hover: none) and (pointer: coarse) {

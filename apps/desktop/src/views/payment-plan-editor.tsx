@@ -1242,7 +1242,7 @@ function Rows({
               const paidThere = payment?.from === "economic" && payment.row.state === "paid";
               return (
                 <tr key={m.id} className="border-border border-t" data-row={m.id} data-invoiced={m.invoice === null ? undefined : ""}>
-                  <td className={CELL} data-fix={`name-${m.id}`}>
+                  <td className={CELL} data-fix={`name-${m.id}`} data-label={e.columns.name}>
                     <TextField
                       value={m.name}
                       label={`${e.columns.name}, ${fill(e.rowLabel, { n: i + 1 })}`}
@@ -1256,7 +1256,7 @@ function Rows({
                       </span>
                     ) : null}
                   </td>
-                  <td className={CELL}>
+                  <td className={CELL} data-label={e.columns.phase}>
                     <select
                       className={cn(SELECT, NARROW)}
                       aria-label={`${e.columns.phase}, ${label}`}
@@ -1276,7 +1276,7 @@ function Rows({
                       ))}
                     </select>
                   </td>
-                  <td className={CELL}>
+                  <td className={CELL} data-label={e.columns.due}>
                     <DayField
                       className={cn(FIELD, NARROW)}
                       aria-label={`${e.columns.due}, ${label}`}
@@ -1285,7 +1285,7 @@ function Rows({
                       onDay={(due) => change((x) => setMilestone(x, m.id, { due }), `due:${m.id}`)}
                     />
                   </td>
-                  <td className={cn(CELL, "text-right")}>
+                  <td className={cn(CELL, "text-right")} data-label={e.columns.share}>
                     {share !== null && whole !== null ? (
                       <NumberField
                         t={t}
@@ -1300,7 +1300,7 @@ function Rows({
                       <span className="inline-block pt-1.5 text-ink-3">–</span>
                     )}
                   </td>
-                  <td className={CELL} data-fix={`amount-${m.id}`}>
+                  <td className={CELL} data-fix={`amount-${m.id}`} data-label={e.columns.amount}>
                     <NumberField
                       t={t}
                       lang={lang}
@@ -1311,7 +1311,7 @@ function Rows({
                       onValue={(v) => change((x) => setMilestone(x, m.id, { amount: v }), `amount:${m.id}`)}
                     />
                   </td>
-                  <td className={CELL} data-fix={`invoice-${m.id}`}>
+                  <td className={CELL} data-fix={`invoice-${m.id}`} data-label={e.columns.invoice}>
                     <TextField
                       value={m.invoice ?? ""}
                       label={`${e.columns.invoice}, ${label}`}
@@ -1333,7 +1333,7 @@ function Rows({
                     ) : null}
                   </td>
                   {editable ? (
-                    <td className={cn(CELL, "whitespace-nowrap")}>
+                    <td className={cn(CELL, "payment-plan-row-actions whitespace-nowrap")}>
                       {paidThere ? null : (
                         <RowButton
                           aria-label={fill(w.mark, { name: label })}
