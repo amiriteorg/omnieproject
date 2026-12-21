@@ -1,6 +1,6 @@
 import { CHANGE_ORDER_LIMITS, type ChangeOrderState, changeOrderFigures, type Dec } from "@omnie/finance";
 import { type DesktopUi, fill, formatDateTime, formatPercent, type Lang } from "@omnie/localization";
-import { type FormEvent, type ReactNode, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { type FormEvent, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { FIELD, FIELD_LABEL, LINK, LOCKED_FIELDS, PageHead, SELECT } from "../components/page.tsx";
 import { KpiStrip, Panel, PanelHead, QuietButton, Reading } from "../components/panel.tsx";
 import { ScrollX } from "../components/scroll-x.tsx";
@@ -32,7 +32,18 @@ import { MAC } from "../lib/platform.ts";
 import { mayApprove, mayWrite, type Names, type RecordHead, type Records, type RecordsFailure, type VersionInfo } from "../lib/records.ts";
 import { cn } from "../lib/utils.ts";
 import { Look, projectLabel } from "./budget-editor.tsx";
-import { Approve, type ApproveWords, amount, FailureBanner, failureText, History, Key, money, RowButton } from "./calculation-editor.tsx";
+import {
+  Approve,
+  type ApproveWords,
+  amount,
+  FailureBanner,
+  failureText,
+  History,
+  Key,
+  Lossy,
+  money,
+  RowButton,
+} from "./calculation-editor.tsx";
 import { fieldInError, NARROW, NumberField, TextArea, TextField } from "./calculation-fields.tsx";
 // A type only, gone from the built page: Budgetter's chunk loads when it is opened.
 import type { ToBudgets } from "./project-budget.tsx";
@@ -372,15 +383,6 @@ export function ChangeOrderEditor({
   // At a loss (as its flaw says: a price that doesn't pay its cost; a deduction lowers DB by its nature), DB and DG are in
   // the bad colour with the icon and say so, signed or not (the audit of 2026-12-20 found them in plain ink).
   const loss = figures?.margin.isNegative() === true && !figures.cost.plus(figures.margin).isNegative();
-  const lossy = (value: ReactNode) =>
-    loss ? (
-      <span className="inline-flex items-center gap-1.5 text-bad">
-        <Icon name="attention" size={18} className="shrink-0" />
-        {value}
-      </span>
-    ) : (
-      value
-    );
   // The project is chosen only for one not saved yet.
   const projectFree = editable && head === null;
   const projectOptions = [...projects];
@@ -698,10 +700,10 @@ export function ChangeOrderEditor({
       <KpiStrip label={e.lines} className="mb-0">
         <Key label={e.revenue} value={money(lang, figures.cost.plus(figures.margin))} note={null} />
         <Key label={e.cost} value={money(lang, figures.cost)} note={null} />
-        <Key label={e.margin} value={lossy(money(lang, figures.margin))} note={loss ? e.loss : null} />
+        <Key label={e.margin} value={<Lossy loss={loss}>{money(lang, figures.margin)}</Lossy>} note={loss ? e.loss : null} />
         <Key
           label={e.ratio}
-          value={figures.ratio.known ? lossy(percent(lang, figures.ratio.value)) : null}
+          value={figures.ratio.known ? <Lossy loss={loss}>{percent(lang, figures.ratio.value)}</Lossy> : null}
           note={figures.ratio.known ? (loss ? e.loss : null) : e.noRatio}
         />
       </KpiStrip>

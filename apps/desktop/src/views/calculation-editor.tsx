@@ -165,6 +165,18 @@ export function Key({ label, value, note }: { label: string; value: ReactNode | 
   );
 }
 
+/** A figure at a loss: in the bad colour beside the attention icon, so the loss isn't said by colour alone. */
+export function Lossy({ loss, children }: { loss: boolean; children: ReactNode }) {
+  return loss ? (
+    <span className="inline-flex items-center gap-1.5 text-bad">
+      <Icon name="attention" size={18} className="shrink-0" />
+      {children}
+    </span>
+  ) : (
+    children
+  );
+}
+
 const why = (t: DesktopUi, figure: Figure<Dec>): string | null =>
   figure.known
     ? null
