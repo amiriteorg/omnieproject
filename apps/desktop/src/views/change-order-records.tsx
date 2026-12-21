@@ -212,7 +212,11 @@ export function ChangeOrderRecordsPage({
             setOpened(null);
             void read(true);
           }}
-          changed={() => void read(true)}
+          changed={(id) => {
+            // Saved, a new one is itself from now on: coming back opens it, not a copy not saved yet (the QC of 2026-12-21).
+            lastOpened = { kind: "stored", id };
+            void read(true);
+          }}
         />
       </div>
     );

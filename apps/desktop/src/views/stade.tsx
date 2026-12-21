@@ -215,7 +215,11 @@ export function StadeView({
             setOpened(null);
             void read(true);
           }}
-          changed={() => void read(true)}
+          changed={(id) => {
+            // Saved, a new one is itself from now on: coming back opens it, not a copy not saved yet (the QC of 2026-12-21).
+            lastOpened = { kind: "stored", id };
+            void read(true);
+          }}
         />
       </div>
     );
@@ -483,7 +487,7 @@ function StadeEditor({
   openOther: (id: string) => void;
   toPaymentPlans?: ((target: PlansTarget) => void) | undefined;
   close: () => void;
-  changed: () => void;
+  changed: (id: string) => void;
 }) {
   const s = t.stade;
   const e = s.editor;
@@ -675,7 +679,7 @@ function StadeEditor({
     setWorking(now);
     setNote("");
     setMessage({ text: done.value.record.version === 1 ? c.created : fill(c.saved, { version: done.value.record.version }) });
-    changed();
+    changed(done.value.record.id);
   };
   const saveRef = useRef(save);
   saveRef.current = save;

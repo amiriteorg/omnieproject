@@ -146,6 +146,10 @@ export function CalculationsView({
           projects={projects}
           opened={opened.at}
           close={() => setOpened(null)}
+          // Saved, a new one is itself from now on: coming back opens it, not a copy not saved yet (the QC of 2026-12-21).
+          changed={(id) => {
+            lastOpened = { kind: "stored", id };
+          }}
           openNew={(working, copied) => open({ kind: "new", key: newId(), working, copied })}
           sender={sender}
           toBudgets={toBudgets}

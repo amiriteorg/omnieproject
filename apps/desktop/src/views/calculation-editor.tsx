@@ -182,6 +182,7 @@ export function CalculationEditor({
   projects,
   opened,
   close,
+  changed,
   openNew,
   sender,
   toBudgets,
@@ -193,6 +194,8 @@ export function CalculationEditor({
   projects: readonly { readonly number: string; readonly name: string }[];
   opened: Opened;
   close: () => void;
+  /** Saved: the record's id. A new one is, from then on, itself where the place next opens it. */
+  changed: (id: string) => void;
   openNew: (working: Working, copied: boolean) => void;
   /** The organization's name: who its offers are from. */
   sender: string;
@@ -367,6 +370,7 @@ export function CalculationEditor({
     setNote("");
     setVersions(null);
     seen.set(done.value.record.id, body);
+    changed(done.value.record.id);
     setMessage({ text: done.value.record.version === 1 ? c.created : fill(c.saved, { version: done.value.record.version }) });
     return { saved: { id: done.value.record.id, version: done.value.record.version }, calculation: body, title: draft.title };
   };
