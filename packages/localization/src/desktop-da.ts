@@ -1880,6 +1880,7 @@ export const desktopDa: DesktopUi = {
   sheet: {
     open: "Vis ark",
     openWorkbook: "Åbn regneark",
+    leadShort: "Som sidst gemt · kun læst, intet ændres",
     lead: "Regnearket, som det sidst blev gemt: værdierne og formlerne, læst men aldrig kørt. Formatering vises ikke, datoer står som de dagnumre Excel gemmer, og intet ændres eller sendes videre.",
     cell: "Celle",
     formulaBar: "Den valgte celle",

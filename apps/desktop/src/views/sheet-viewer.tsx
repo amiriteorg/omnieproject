@@ -1,6 +1,7 @@
 import { type DesktopUi, fill, type Lang } from "@omnie/localization";
 import { Dialog as DialogPrimitive } from "radix-ui";
 import { type KeyboardEvent, type MouseEvent, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { AboutButton, AboutText, useAbout } from "../components/panel.tsx";
 import { FADE_RIGHT, useScrollEdges } from "../components/scroll-x.tsx";
 import { Hook } from "../components/shell/mark.tsx";
 import { Button } from "../components/ui/button.tsx";
@@ -86,6 +87,8 @@ export function SheetViewer({ t, lang, file, onClose }: { t: DesktopUi; lang: La
   // On a phone the sheet's money columns lay out of sight with no hint (the audit of 2026-12-21): while there is more to
   // the right, its right edge fades, as every table that scrolls sideways does.
   const { watch, more } = useScrollEdges(grid);
+  // What the viewer shows, and what it doesn't, in a few words; the whole of it behind the ⓘ (the audit of 2026-12-21).
+  const about = useAbout();
   const asked = useRef(0);
   const formulasId = useId();
 
@@ -191,7 +194,13 @@ export function SheetViewer({ t, lang, file, onClose }: { t: DesktopUi; lang: La
           <header className="flex items-start gap-3 border-border border-b px-4 pt-3 pb-2.5 sm:px-5">
             <div className="grid min-w-0 flex-1 gap-0.5">
               <DialogPrimitive.Title className="m-0 truncate font-semibold text-[15px] text-ink">{file}</DialogPrimitive.Title>
-              <p className="m-0 text-[12.5px] text-ink-3">{format ? `${format} · ${t.sheet.lead}` : t.sheet.lead}</p>
+              <p className="sheet-lead m-0 flex items-center gap-1 text-[12.5px] text-ink-3">
+                <span className="min-w-0">{format ? `${format} · ${t.sheet.leadShort}` : t.sheet.leadShort}</span>
+                <AboutButton about={about} />
+              </p>
+              <AboutText about={about} className="text-[12.5px]">
+                {t.sheet.lead}
+              </AboutText>
             </div>
             <DialogPrimitive.Close asChild>
               <Button type="button" variant="ghost" size="icon" aria-label={t.sheet.close} className="shrink-0 text-ink-2">

@@ -1888,6 +1888,7 @@ const EN = {
   sheet: {
     open: "Open sheets",
     openWorkbook: "Open workbook",
+    leadShort: "As last saved · read only, nothing changed",
     lead: "The workbook as it was last saved: its values and its formulas, read but never run. Formatting isn't shown, dates show as the day numbers Excel keeps, and nothing is changed or sent anywhere.",
     cell: "Cell",
     formulaBar: "The chosen cell",

@@ -1200,7 +1200,8 @@ function Group({
             <Icon name="plus" />
             {c.addPercent}
           </QuietButton>
-          <span className="ml-auto text-[12.5px] text-ink-3">{c.enterHint}</span>
+          {/* Said once, under the first type: it is the same in every one (the audit of 2026-12-21). */}
+          {index === 0 ? <span className="calc-enter-hint ml-auto text-[12.5px] text-ink-3">{c.enterHint}</span> : null}
         </div>
       ) : null}
     </Panel>
