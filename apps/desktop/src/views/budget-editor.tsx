@@ -5,6 +5,7 @@ import {
   changeOrderTotals,
   compareBudgets,
   type Dec,
+  parseDecimal,
   rebaseRevision,
   revisionOf,
   withChangeOrders,
@@ -41,13 +42,13 @@ import {
   tidyBudget,
 } from "../lib/budget.ts";
 import { budgetBook } from "../lib/budget-file.ts";
-import { budgetNumber, newId, plain } from "../lib/calculation.ts";
+import { budgetNumber, calculate, calculationOf, newId, plain } from "../lib/calculation.ts";
 import type { KeptChangeOrder } from "../lib/change-order.ts";
 import { api, errorCode } from "../lib/ipc.ts";
 import { MAC } from "../lib/platform.ts";
 import { mayApprove, mayWrite, type Names, type RecordHead, type Records, type RecordsFailure, type VersionInfo } from "../lib/records.ts";
 import { cn } from "../lib/utils.ts";
-import { Approve, amount, FailureBanner, failureText, History, Key, money, RowButton } from "./calculation-editor.tsx";
+import { Approve, amount, KIND as CALCULATION, FailureBanner, failureText, History, Key, money, RowButton } from "./calculation-editor.tsx";
 import { fieldInError, NARROW, NumberField, TextArea, TextField } from "./calculation-fields.tsx";
 
 // One project budget (module 3): its revenue and the cost of each budget line, with DB and DG worked out by
@@ -150,6 +151,25 @@ export function BudgetEditor({
   const [names, setNames] = useState<Names>({});
   const [saved, setSaved] = useState<BudgetWorking | null>(null);
   const [working, setWorking] = useState<BudgetWorking | null>(resumed?.working ?? (opened.kind === "new" ? opened.working : null));
+  // For an original, the price of the sold calculation it is made from, read at that version: a revenue that differs
+  // from it is something to look at (the audit of 2026-12-21).
+  const soldBasis = working?.budget.stage === "original" && working.budget.basis.kind === "calculation" ? working.budget.basis : null;
+  const soldId = soldBasis?.id ?? null;
+  const soldVersion = soldBasis?.version ?? 0;
+  const soldKey = soldId === null ? null : `${soldId}:${soldVersion}`;
+  const [sold, setSold] = useState<{ readonly key: string; readonly price: Dec | null } | null>(null);
+  useEffect(() => {
+    if (soldId === null || soldKey === null) return;
+    let live = true;
+    void records.get(CALCULATION, soldId, soldVersion).then((got) => {
+      const read = got.ok ? calculationOf(got.value.body) : null;
+      const price = read ? calculate(read.calculation).price : null;
+      if (live) setSold({ key: soldKey, price: price?.known ? price.value : null });
+    });
+    return () => {
+      live = false;
+    };
+  }, [soldId, soldVersion, soldKey, records]);
   const [undo, setUndo] = useState<{ readonly steps: readonly BudgetWorking[]; readonly key: string | null }>({ steps: [], key: null });
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<RecordsFailure | null>(null);
@@ -397,7 +417,10 @@ export function BudgetEditor({
       null)
     : null;
   const beside = project === null ? null : changeOrdersBeside(project, changeOrders, budget);
-  const flaws = !approved && viewing === null ? budgetFlaws(working, basisKept?.budget ?? null, chain, beside?.waiting.length ?? 0) : [];
+  const flaws =
+    !approved && viewing === null
+      ? budgetFlaws(working, basisKept?.budget ?? null, chain, beside?.waiting.length ?? 0, sold?.key === soldKey ? sold.price : null)
+      : [];
   const ce = b.changeOrders;
   /** Signed change orders taken in, in one step: the reason, where none is written yet, says which. */
   const takeIn = (orders: readonly KeptChangeOrder[]) => {
@@ -748,6 +771,18 @@ export function BudgetEditor({
                 };
               case "loss":
                 return { stop: false, warn: true, text: fill(e.flaw.loss, { amount: amount(lang, figures.margin.negated()) }), fix: null };
+              case "off-calculation": {
+                const by = parseDecimal(f.by);
+                return {
+                  stop: false,
+                  warn: true,
+                  text: fill(by.isNegative() ? e.flaw["off-calculation-under"] : e.flaw["off-calculation-over"], {
+                    amount: amount(lang, by.abs()),
+                    price: amount(lang, parseDecimal(f.price)),
+                  }),
+                  fix: editable ? { label: e.fix["off-calculation"], run: () => change((x) => setRevenue(x, f.price), "revenue") } : null,
+                };
+              }
               case "unchanged":
                 return { stop: false, text: fill(e.flaw.unchanged, { stage: stageName(t, basisStep?.step ?? 0) }), fix: null };
               case "change-orders-waiting":

@@ -2303,6 +2303,8 @@ const EN = {
         unnamed: "Budget line {number} has no name.",
         "negative-revenue": "The revenue is below 0.",
         loss: "It costs {amount} more than it is sold for.",
+        "off-calculation-over": "The revenue is {amount} above the calculation's price of {price}.",
+        "off-calculation-under": "The revenue is {amount} below the calculation's price of {price}.",
         unchanged: "Revenue and lines are as in {stage}: there is nothing to approve but the reason.",
         exists: "The project has an approved budget now, {stage}. Revise that one; this one can't be approved.",
         stale:
@@ -2315,6 +2317,7 @@ const EN = {
         "no-reason": "Write why",
         unnamed: "Go to the line",
         "negative-revenue": "Go to the revenue",
+        "off-calculation": "Use the calculation's price",
         exists: "Open {stage}",
         forked: "Make a revision of {stage} with both changes",
         stale: "Move my changes onto {stage}",

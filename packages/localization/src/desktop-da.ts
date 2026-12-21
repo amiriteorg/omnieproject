@@ -2296,6 +2296,8 @@ export const desktopDa: DesktopUi = {
         unnamed: "Budgetlinje {number} har intet navn.",
         "negative-revenue": "Omsætningen er under 0.",
         loss: "Det koster {amount} mere, end det er solgt for.",
+        "off-calculation-over": "Omsætningen er {amount} over kalkulationens pris, {price}.",
+        "off-calculation-under": "Omsætningen er {amount} under kalkulationens pris, {price}.",
         unchanged: "Omsætning og linjer er som i {stage}: der er intet at godkende ud over begrundelsen.",
         exists: "Projektet har nu et godkendt budget, {stage}. Revidér det; dette kan ikke godkendes.",
         stale:
@@ -2308,6 +2310,7 @@ export const desktopDa: DesktopUi = {
         "no-reason": "Skriv hvorfor",
         unnamed: "Gå til linjen",
         "negative-revenue": "Gå til omsætningen",
+        "off-calculation": "Brug kalkulationens pris",
         exists: "Åbn {stage}",
         forked: "Lav en revision af {stage} med begge ændringer",
         stale: "Flyt mine ændringer over på {stage}",
