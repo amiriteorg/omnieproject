@@ -7,6 +7,7 @@ import { retryable } from "./retryable.ts";
 // is opened, on idle and when the pointer or the focus comes to its place in the sidebar.
 const loaders = {
   project: () => import("./project.tsx"),
+  today: () => import("./today.tsx"),
   timeline: () => import("./timeline.tsx"),
   keyFigures: () => import("./key-figures.tsx"),
   toFix: () => import("./to-fix.tsx"),
@@ -24,6 +25,7 @@ const loaders = {
 };
 
 export const ProjectView = retryable(() => loaders.project().then((m) => ({ default: m.ProjectView })));
+export const TodayView = retryable(() => loaders.today().then((m) => ({ default: m.TodayView })));
 export const TimelineView = retryable(() => loaders.timeline().then((m) => ({ default: m.TimelineView })));
 export const KeyFiguresView = retryable(() => loaders.keyFigures().then((m) => ({ default: m.KeyFiguresView })));
 export const ToFixView = retryable(() => loaders.toFix().then((m) => ({ default: m.ToFixView })));

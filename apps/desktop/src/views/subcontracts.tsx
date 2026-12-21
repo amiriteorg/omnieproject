@@ -1,5 +1,5 @@
 import { type Dec, type InvoiceFlaw, type ProjectStade, parseDecimal, type Subcontract, type SubcontractInvoice } from "@omnie/finance";
-import { type DesktopUi, fill, formatDate, formatDateShort, formatMoney, formatMonth, formatPercent, type Lang } from "@omnie/localization";
+import { type DesktopUi, fill, formatDate, formatDateShort, formatMonth, type Lang } from "@omnie/localization";
 import { type FormEvent, type KeyboardEvent, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { EMPTY, FIELD, FIELD_LABEL, LINK, PAGE_BODY, PageHead, SELECT } from "../components/page.tsx";
 import { KpiStrip, Panel, PanelHead, QuietButton, Reading } from "../components/panel.tsx";
@@ -34,6 +34,7 @@ import {
 } from "../lib/subcontracts.ts";
 import { kroner, subcontractsSays } from "../lib/subcontracts-says.ts";
 import { cn } from "../lib/utils.ts";
+import { approvalNote, approveInvoice, type Going, kr, pct, TakeBack, useApprovals } from "./approving.tsx";
 import { amount, failureText, Key, money } from "./calculation-editor.tsx";
 import { FirmBars, OPEN_PART } from "./subcontracts-chart.tsx";
 
@@ -60,25 +61,20 @@ type Read = { readonly state: "loading" } | SubcontractsRead;
 type Form =
   | { readonly kind: "firm"; readonly edit: FirmRow | null; readonly project?: string | null }
   | { readonly kind: "invoice"; readonly firm: string | null };
-/** An invoice approved in one press and not frozen yet: what it is approved for, and whether it is being frozen now. */
-type Going = { readonly d: Decision; readonly given: Dec; readonly freezing: boolean };
-/** How long Fortryd stands before an approval is frozen, in ms (the owner's decision 12 of 2026-12-21: a few seconds). */
-const FREEZE_AFTER = 7000;
 type Said = { readonly text: string; readonly bad?: boolean; readonly undo?: () => Promise<void> };
 
 const dayDiff = (from: string, to: string) => Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000);
-/** A percent as said: whole where it is, else to one decimal. */
-const pct = (lang: Lang, d: Dec | string) => {
-  const v = typeof d === "string" ? parseDecimal(d) : d;
-  return formatPercent(lang, v.toFixed(), v.isInteger() ? 0 : 1);
-};
-const kr = (lang: Lang, d: Dec | string) => formatMoney(lang, typeof d === "string" ? d : d.toDecimalPlaces(2).toFixed(), "DKK");
 
 /** A sentence ending on an abbreviation (kr., dec.): its full stop is the abbreviation's, not a second one. */
 const sentence = (text: string) => text.replace(/\.\.$/, ".");
 
 /** When an invoice is due, said from today. */
-function dueText(u: DesktopUi["subcontracts"], lang: Lang, due: string, today: string): { text: string; tone: "bad" | "warn" | null } {
+export function dueText(
+  u: DesktopUi["subcontracts"],
+  lang: Lang,
+  due: string,
+  today: string,
+): { text: string; tone: "bad" | "warn" | null } {
   const days = dayDiff(today, due);
   if (days < 0) return { text: days === -1 ? u.overdueOne : fill(u.overdue, { days: -days }), tone: "bad" };
   if (days === 0) return { text: u.dueToday, tone: "warn" };
@@ -173,10 +169,6 @@ export function SubcontractsView({
   const [chosen, setChosen] = useState<string | null>(null);
   const firmId = useId();
   const [approving, setApproving] = useState<Decision | null>(null);
-  // Approved in one press, by the invoice's record, each with its own few seconds before it is frozen.
-  const [going, setGoing] = useState<ReadonlyMap<string, Going>>(new Map());
-  const clocks = useRef(new Map<string, { readonly timer: number; readonly freeze: () => void }>());
-  const [heard, setHeard] = useState("");
   const [said, setSaid] = useState<Said | null>(null);
   const [busy, setBusy] = useState(false);
   // Where the keyboard goes once a decision is read back: the invoice named, or the list's heading where it isn't there,
@@ -209,24 +201,6 @@ export function SubcontractsView({
   useEffect(() => {
     void reread();
   }, [reread]);
-
-  // Another place chosen while an approval still has its Fortryd: it was approved, so it is frozen now rather than lost.
-  // Leaving the page altogether, the browser asks first, as it does for anything not saved.
-  useEffect(() => {
-    const running = clocks.current;
-    return () => {
-      for (const { timer, freeze } of [...running.values()]) {
-        clearTimeout(timer);
-        freeze();
-      }
-    };
-  }, []);
-  useEffect(() => {
-    if (going.size === 0) return;
-    const ask = (e: BeforeUnloadEvent) => e.preventDefault();
-    window.addEventListener("beforeunload", ask);
-    return () => window.removeEventListener("beforeunload", ask);
-  }, [going.size]);
 
   const ready = read.state === "ready" ? read : null;
   useEffect(() => {
@@ -330,43 +304,23 @@ export function SubcontractsView({
     setLand({ bill: next });
   };
 
-  /** Approves an invoice for what the work justifies, in one press: said at once, frozen after a few seconds unless it is
-   * taken back. The keyboard goes on to the next still to decide, so a pile is worked through a press at a time. */
+  const { going, heard, approve, takeBack } = useApprovals({
+    t,
+    lang,
+    records: records ?? null,
+    reread: () => reread(true, true),
+    failed: (text) => setSaid({ text, bad: true }),
+  });
+  /** Approves an invoice in one press; the keyboard goes on to the next still to decide, so a pile is worked through a
+   * press at a time. */
   const approveNow = (d: Decision, byKeys: boolean) => {
-    const id = d.bill.head.id;
-    if (!records || busy || d.figures.may === null || clocks.current.has(id)) return;
-    const given = d.figures.may.toDecimalPlaces(2);
-    const labels = { number: d.bill.body.number, firm: d.row.firm.body.name, amount: kr(lang, given) };
-    const leave = () => {
-      clocks.current.delete(id);
-      setGoing((all) => new Map([...all].filter(([key]) => key !== id)));
-    };
-    const freeze = async () => {
-      setGoing((all) => new Map(all).set(id, { d, given, freezing: true }));
-      const got = await approveInvoice(records, d, given, approvalNote(u, lang, d, given));
-      if (!got.ok) setSaid({ text: failureText(t, got.failure, "subcontract-invoice"), bad: true });
-      await reread(true, true);
-      leave();
-    };
-    clocks.current.set(id, { timer: window.setTimeout(() => void freeze(), FREEZE_AFTER), freeze: () => void freeze() });
-    setGoing((all) => new Map(all).set(id, { d, given, freezing: false }));
+    if (busy || !approve(d)) return;
     setSaid(null);
-    // The amount ends in "kr.", so its sentence has its stop already.
-    setHeard(fill(u.said.approvedSoon, { ...labels, seconds: FREEZE_AFTER / 1000 }).replace("..", "."));
+    const id = d.bill.head.id;
     const at = toDecide.findIndex((x) => x.bill.head.id === id);
-    const open = (x: Decision) => !clocks.current.has(x.bill.head.id);
+    const open = (x: Decision) => x.bill.head.id !== id && !going.has(x.bill.head.id);
     const next = toDecide.slice(at + 1).find(open) ?? toDecide.slice(0, Math.max(at, 0)).findLast(open);
     setLand({ bill: next?.bill.head.id ?? id, still: !byKeys });
-  };
-  const takeBack = (d: Decision) => {
-    const id = d.bill.head.id;
-    const clock = clocks.current.get(id);
-    if (!clock || going.get(id)?.freezing) return;
-    clearTimeout(clock.timer);
-    clocks.current.delete(id);
-    setGoing((all) => new Map([...all].filter(([key]) => key !== id)));
-    setHeard(fill(u.said.takenBack, { number: d.bill.body.number, firm: d.row.firm.body.name }));
-    setLand({ bill: id, still: true });
   };
 
   if (records === undefined) {
@@ -400,7 +354,9 @@ export function SubcontractsView({
       busy={busy}
       going={going.get(d.bill.head.id) ?? null}
       approve={(byKeys) => approveNow(d, byKeys)}
-      takeBack={() => takeBack(d)}
+      takeBack={() => {
+        if (takeBack(d)) setLand({ bill: d.bill.head.id, still: true });
+      }}
       choose={() => setApproving(d)}
       hold={(reason) =>
         void change(
@@ -805,7 +761,7 @@ function judgedText(u: DesktopUi["subcontracts"], lang: Lang, d: Decision): stri
   });
 }
 
-function flawText(u: DesktopUi["subcontracts"], lang: Lang, f: InvoiceFlaw): string | null {
+export function flawText(u: DesktopUi["subcontracts"], lang: Lang, f: InvoiceFlaw): string | null {
   switch (f.kind) {
     case "beyond-work":
       return fill(u.flaws["beyond-work"], { beyond: kr(lang, f.beyond), may: kr(lang, f.may) });
@@ -1021,25 +977,14 @@ function DecisionLine({
           </div>
           {going ? (
             // Where the button was, what it did; Fortryd where Hold was, so a second click on the same spot does nothing.
-            // The line under it runs out as the time does.
-            <div className="decision-actions absolute top-0 right-0 flex items-center justify-end gap-2">
-              <span className="flex h-8 items-center gap-1.5 whitespace-nowrap font-medium text-[13.5px] text-good tabular-nums">
-                <Icon name="check" size={16} />
-                {fill(u.approvedNow, { amount: amount(lang, going.given) })}
-              </span>
-              {going.freezing ? (
-                <span className="text-[12.5px] text-ink-3">{u.freezing}</span>
-              ) : (
-                <QuietButton className="relative overflow-clip" aria-label={fill(u.approvedUndo, labels)} onClick={takeBack}>
-                  {u.said.undo}
-                  <span
-                    aria-hidden="true"
-                    className="absolute inset-x-0 bottom-0 h-[3px] origin-left bg-good motion-safe:animate-run-out motion-reduce:hidden"
-                    style={{ animationDuration: `${FREEZE_AFTER}ms` }}
-                  />
-                </QuietButton>
-              )}
-            </div>
+            <TakeBack
+              className="decision-actions absolute top-0 right-0"
+              did={fill(u.approvedNow, { amount: amount(lang, going.given) })}
+              undo={u.said.undo}
+              label={fill(u.approvedUndo, labels)}
+              busy={going.freezing ? u.freezing : null}
+              onUndo={takeBack}
+            />
           ) : null}
         </div>
       ) : null}
@@ -1138,34 +1083,6 @@ function LineForm({
       ) : null}
     </form>
   );
-}
-
-/** What an approval says for `given` approved (what the work justifies, where none is given): of the invoice, by the
- * progress, and beyond what the work justifies. */
-function approvalNote(u: DesktopUi["subcontracts"], lang: Lang, d: Decision, given: Dec | null): string {
-  const a = u.approveDialog;
-  const p = d.figures.progress;
-  if (!p) return a.notePlain;
-  const percent = pct(lang, p.percent);
-  const whole = parseDecimal(d.bill.body.amount);
-  const may = d.figures.may ?? whole;
-  const approved = given ?? may;
-  if (approved.gt(may))
-    return fill(a.noteBeyond, { approved: kr(lang, approved), amount: kr(lang, whole), percent, over: kr(lang, approved.minus(may)) });
-  if (approved.lt(may)) return fill(a.noteLess, { approved: kr(lang, approved), amount: kr(lang, whole), percent });
-  if (may.lt(whole)) return fill(a.notePart, { may: kr(lang, may), amount: kr(lang, whole), percent, beyond: kr(lang, whole.minus(may)) });
-  return fill(p.from === "stade" ? a.noteStade : a.noteOffice, { percent });
-}
-
-/** Keeps the amount approved on the invoice, then approves it: from then on it is frozen. */
-async function approveInvoice(records: Records, d: Decision, given: Dec, note: string) {
-  const saved = await records.save("subcontract-invoice", d.bill.head.id, d.bill.head.version, {
-    title: d.bill.head.title,
-    project: d.bill.head.project,
-    body: { ...d.bill.body, approved: given.toDecimalPlaces(2).toFixed(), hold: "" },
-    note: null,
-  });
-  return saved.ok ? records.approve("subcontract-invoice", d.bill.head.id, saved.value.record.version, note) : saved;
 }
 
 /** Approving an invoice for another amount, or with a note: what the work justifies said beside the amount, and the note

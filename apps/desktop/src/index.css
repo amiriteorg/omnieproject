@@ -58,6 +58,8 @@
 @source "./views/stade.tsx";
 @source "./views/stade-chart.tsx";
 @source "./views/subcontracts.tsx";
+@source "./views/approving.tsx";
+@source "./views/today.tsx";
 @source "./views/subcontracts-chart.tsx";
 @source "./views/project-subcontracts.tsx";
 @source "./views/key-figures.tsx";

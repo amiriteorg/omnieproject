@@ -244,7 +244,7 @@ icons, on Tailwind CSS v4, themed entirely by the tokens in `apps/desktop/src/in
 
 **How Omnie thinks out loud** (the owner, 2026-12-21: "that level of smarts and intelligence, efficiently added to the
 whole of Omnie … never feel slow"). The octopus thinks with its arms and shows what it means in its skin; Omnie works
-its figures out before anyone asks and shows them where they can be taken hold of. Five rules, first met in Nøgletal's
+its figures out before anyone asks and shows them where they can be taken hold of. Seven rules, first met in Nøgletal's
 Ordrebogen, for every place that holds a picture of the money. Each place gets the instrument its own question needs
 (the owner, 2026-12-21: "doesn't have to be dots, just has to make sense for the app"): the dots are the Ordrebogen's,
 not a house style, and an instrument earns its place by answering faster than the table beside it.
@@ -257,6 +257,11 @@ not a house style, and an instrument earns its place by answering faster than th
   gesture alone.
 - **The Same Marks Rule.** A new question moves the same marks to new places (the slice's dots leave the pile and line
   up by project); it never swaps one chart for another. Læg tilbage, or Escape, puts them back.
+- **The Done Here Rule.** A thing to do is done where it is seen. It asks only for what is missing (an invoice's
+  number, not a form), its button says what will happen, and once pressed the line says what was done, on a green tint,
+  with Fortryd beside it for seven seconds and a line under it that runs out as they do (`TakeBack`,
+  views/approving.tsx). Nothing moves under the next press, at any width: what is done keeps its buttons' place, and
+  after a tap the page doesn't scroll. The keyboard goes on to the next thing, so a pile is Enter, Enter, Enter.
 - **The Try It Rule.** What drives a figure can be held, and while it is held Omnie shows what it would mean: its old
   place stays marked (dashed), what it moves between says before and after, figures roll to their new value, and what
   Omnie would object to is said at once. Nothing is kept until it is let go; then it is, with Fortryd. Escape, or leaving
@@ -684,6 +689,19 @@ old rules gone from `styles.css`. The pieces they share are in `src/components/p
 #### Breadcrumb
 - **Style:** a quiet path above the title, 13px: the parent ("Projekter") as an Ink 3 button, 500, that turns ink on hover, the 14px forward chevron in Ink 3, and the current page ("039 Amagerbrogade 140") in Ink 2, cut with an ellipsis.
 
+
+### I dag
+
+The first place in the menu, where the organization's records can be had: what needs the person now, from every module,
+only what their role may do. One sentence says what acting is worth ("592 t kr. kan faktureres, og 5 fakturaer venter på
+dig") and counts down as things are done. Then up to three panels, each left out when empty: **Fakturér** (instalments
+whose day has come, the largest first, then the coming week's; the line asks for the invoice's number), **Godkend**
+(subcontractors' invoices, one press each, the arrow to Underentreprenører for the rest), **Følg op** (a stade not
+written, hours not approved, a job sold without a payment plan; each with the way there). A line: what and whose, 14px/500,
+its details in 13px Ink 3 with lateness in its status colour and icon; the amount, 16px/600; its action, in a column of its
+own, under them where the work area is under 760px. Omnie opens here the first time each day, and where it was left later the same day; a new organization on Projekter, where
+Kom i gang is (lib/start-place.ts). With nothing to do: the good mark and "Alt er sendt, besluttet og
+skrevet."
 
 ### Every other view
 

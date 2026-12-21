@@ -51,8 +51,9 @@ export async function pressButton(button) {
 export const SAFARI_MAC_AGENT =
   "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.2 Safari/605.1.15";
 
-/** The browser, its pages and contexts on [`NOW`], each telling the page it is on a Mac. */
-export async function launch() {
+/** The browser, its pages and contexts on [`NOW`], each telling the page it is on a Mac. `morning`: Omnie not opened yet
+ * that day. */
+export async function launch({ morning = false } = {}) {
   const agent = ENGINE === "webkit" ? SAFARI_MAC_AGENT : MAC_AGENT;
   const browser =
     ENGINE === "webkit"
@@ -62,6 +63,17 @@ export async function launch() {
         : await launchChrome();
   const pin = async (target) => {
     await target.clock.setFixedTime(NOW);
+    // Opened earlier the same day, so Omnie opens where it was left (Projekter, where nowhere yet), not on I dag as it does
+    // the first time each day: today-checks.mjs checks that, with `morning`.
+    if (!morning)
+      await target.addInitScript(
+        (day) => {
+          try {
+            localStorage.setItem("omnie.day", day);
+          } catch {}
+        },
+        NOW.toISOString().slice(0, 10),
+      );
     return target;
   };
   const newPage = browser.newPage.bind(browser);
