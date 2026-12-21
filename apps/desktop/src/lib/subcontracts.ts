@@ -165,14 +165,25 @@ export function decisions(rows: readonly FirmRow[]): Decision[] {
       return bill && f.state !== "approved" ? [{ row, bill, figures: f, flaws: row.flaws.get(f.id) ?? [] }] : [];
     }),
   );
+  return all.sort(inOrder);
+}
+
+/** The order decisions are listed in: those held last, then by due date, date and number. */
+const inOrder = (a: Decision, b: Decision): number => {
   const rank = (d: Decision) => (d.figures.state === "held" ? 1 : 0);
-  return all.sort(
-    (a, b) =>
-      rank(a) - rank(b) ||
-      (a.bill.body.due ?? "9999").localeCompare(b.bill.body.due ?? "9999") ||
-      a.bill.body.date.localeCompare(b.bill.body.date) ||
-      a.bill.body.number.localeCompare(b.bill.body.number),
+  return (
+    rank(a) - rank(b) ||
+    (a.bill.body.due ?? "9999").localeCompare(b.bill.body.due ?? "9999") ||
+    a.bill.body.date.localeCompare(b.bill.body.date) ||
+    a.bill.body.number.localeCompare(b.bill.body.number)
   );
+};
+
+/** `now` with the decisions made here a moment ago still in their places: a list that closed up under the pointer had the
+ * next press approve another invoice (the review of 2026-12-22). */
+export function withMade(now: readonly Decision[], made: readonly Decision[]): Decision[] {
+  const there = new Set(now.map((d) => d.bill.head.id));
+  return [...now, ...made.filter((d) => !there.has(d.bill.head.id))].sort(inOrder);
 }
 
 /** Whether an invoice can be approved for what Omnie says in one press: there is a progress to judge it by, and nothing

@@ -79,10 +79,10 @@ const FOCUSED_NEXT = "Godkend 60.000,00 kr. af faktura KF-131 fra Fugemester Nor
     "without a number it asks for it, and the keyboard is in the field",
     (await pg.getByText("Skriv fakturaens nummer.").count()) === 1 && (await number.evaluate((e) => e === document.activeElement)),
   );
-  await number.fill("1052");
+  await number.fill("2052");
   const were = await tops(pg);
   await number.press("Enter");
-  await pg.getByText("Faktureret · 1052").waitFor();
+  await pg.getByText("Faktureret · 2052").waitFor();
   check(
     "the number and Enter mark it invoiced, with Fortryd; the sentence follows at once",
     (await says(pg)) === "5 fakturaer venter på dig" &&
@@ -92,11 +92,16 @@ const FOCUSED_NEXT = "Godkend 60.000,00 kr. af faktura KF-131 fra Fugemester Nor
         .count()) === 1,
     await says(pg),
   );
-  await pg
-    .waitForFunction(() => document.activeElement?.getAttribute("aria-label")?.startsWith("Godkend 60.000"), null, { timeout: 5_000 })
-    .catch(() => {});
-  check("…the keyboard goes on to the next thing", (await focused(pg)) === FOCUSED_NEXT, await focused(pg));
-  check("…it is said to a screen reader", (await heard(pg)).endsWith("er faktureret med nummer 1052."), await heard(pg));
+  // The review of 2026-12-22: the focus went on to "Godkend 60.000", so Enter twice after a number approved an invoice.
+  await pg.keyboard.press("Enter");
+  await pg.waitForTimeout(300);
+  check(
+    "Enter again approves nothing: the keyboard is on the heading after it, not on a Godkend",
+    (await pg.locator(".today-decide [data-done]").count()) === 0 &&
+      (await pg.evaluate(() => document.activeElement?.id)) === "today-decide",
+    await pg.evaluate(() => document.activeElement?.id ?? ""),
+  );
+  check("…it is said to a screen reader", (await heard(pg)).endsWith("er faktureret med nummer 2052."), await heard(pg));
   await task(pg, VALBY)
     .first()
     .getByRole("button", { name: /^Fortryd/ })
@@ -104,20 +109,33 @@ const FOCUSED_NEXT = "Godkend 60.000,00 kr. af faktura KF-131 fra Fugemester Nor
   await number.waitFor();
   check(
     "Fortryd: not invoiced, its number still in the field to correct",
-    (await says(pg)).startsWith("592 t kr. kan faktureres") && (await number.inputValue()) === "1052",
+    (await says(pg)).startsWith("592 t kr. kan faktureres") && (await number.inputValue()) === "2052",
     `${await says(pg)} | ${await number.inputValue()}`,
   );
-  await number.fill("1053");
+  // Another project's plan has 1052 already.
+  await number.fill("1052");
   await number.press("Enter");
-  await pg.getByText("Faktureret · 1053").waitFor();
+  check(
+    "a number another project's plan has is refused, with whose it is",
+    (await pg.getByText(/^1052 står allerede på 0\d\d /).count()) === 1 && (await pg.locator(".today-invoice [data-done]").count()) === 0,
+  );
+  await number.fill("2053");
+  await number.press("Enter");
+  await pg.getByText("Faktureret · 2053").waitFor();
   check("no line has moved", JSON.stringify(await tops(pg)) === JSON.stringify(were), `${were} | ${await tops(pg)}`);
-  await pg.getByText("Faktureret · 1053").waitFor({ state: "detached", timeout: 12_000 });
-  check("after its seconds it leaves the page", (await pg.locator(".today-invoice").count()) === 0);
+  await task(pg, VALBY)
+    .first()
+    .getByRole("button", { name: /^Fortryd/ })
+    .waitFor({ state: "detached", timeout: 12_000 });
+  check(
+    "after its seconds it is kept for good, and stays in its place until the page is left",
+    (await pg.getByText("Faktureret · 2053").count()) === 1 && JSON.stringify(await tops(pg)) === JSON.stringify(were),
+  );
   await place(pg, /^Betalingsplaner/);
   await pg.locator(".payment-plan-records").waitFor();
   await pg.locator(".payment-plans-table").getByRole("button", { name: VALBY }).click();
   await pg.locator(".payment-plan-editor").waitFor();
-  const kept = await pg.locator(".payment-plan-editor input").evaluateAll((all) => all.some((i) => i.value === "1053"));
+  const kept = await pg.locator(".payment-plan-editor input").evaluateAll((all) => all.some((i) => i.value === "2053"));
   check("the plan has the invoice's number", kept);
   await pg.close();
 }
@@ -154,7 +172,17 @@ const FOCUSED_NEXT = "Godkend 60.000,00 kr. af faktura KF-131 fra Fugemester Nor
   await task(pg, "Højt & Sikkert")
     .getByRole("button", { name: /^Fortryd/ })
     .click();
-  await task(pg, "Fugemester Nord").waitFor({ state: "detached", timeout: 15_000 });
+  await task(pg, "Fugemester Nord")
+    .getByRole("button", { name: /^Fortryd/ })
+    .waitFor({ state: "detached", timeout: 15_000 });
+  // The review of 2026-12-22: the line went as it was frozen, the list closed up, and the press on its way approved
+  // another firm's 169.490.
+  check(
+    "one frozen keeps its place, so the next press lands where it was aimed",
+    flat(await task(pg, "Fugemester Nord").innerText()).includes("Godkendt 60.000") &&
+      JSON.stringify(await tops(pg)) === JSON.stringify(were),
+    `${were} | ${await tops(pg)} | ${flat(await task(pg, "Fugemester Nord").innerText()).slice(-60)}`,
+  );
   await unjudged.getByRole("button", { name: /Underentreprenører$/ }).click();
   await pg.locator(".ue-decisions").waitFor();
   await pg.getByRole("combobox").first().waitFor();
@@ -177,15 +205,35 @@ const FOCUSED_NEXT = "Godkend 60.000,00 kr. af faktura KF-131 fra Fugemester Nor
   await pg.close();
 }
 
+// ── A key held down ──
+// The review of 2026-12-22: holding Enter for a second approved four invoices, 278.490 kr.
+{
+  const pg = await page();
+  await toToday(pg);
+  await pg
+    .locator(".today-decide")
+    .getByRole("button", { name: /^Godkend 60\.000/ })
+    .focus();
+  for (let i = 0; i < 25; i++) {
+    await pg.keyboard.down("Enter");
+    await pg.waitForTimeout(35);
+  }
+  await pg.keyboard.up("Enter");
+  await pg.waitForTimeout(300);
+  const made = await pg.locator(".today-decide [data-done]").count();
+  check("Enter held down approves one, not one after another", made === 1, String(made));
+  await pg.close();
+}
+
 // ── On a phone, in the dark, and in English ──
 {
   const pg = await page(390);
   await toToday(pg);
   const number = pg.locator(".today-invoice input").first();
-  await number.fill("1052");
+  await number.fill("2052");
   const were = await tops(pg);
   await pg.getByRole("button", { name: /^Markér som faktureret/ }).click();
-  await pg.getByText("Faktureret · 1052").waitFor();
+  await pg.getByText("Faktureret · 2052").waitFor();
   check(
     "on a phone nothing moves under the thumb either",
     JSON.stringify(await tops(pg)) === JSON.stringify(were),

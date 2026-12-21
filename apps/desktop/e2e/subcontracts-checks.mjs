@@ -320,10 +320,17 @@ const nextAfter = async (pg, number) => {
     (await focusedLine(pg)) === "S-5602" && (await going.count()) === 1,
     `${await focusedLine(pg)}, ${await going.count()}`,
   );
-  await line(pg, "KF-131").waitFor({ state: "detached", timeout: 15_000 });
+  await line(pg, "KF-131")
+    .getByRole("button", { name: /^Fortryd/ })
+    .waitFor({ state: "detached", timeout: 15_000 });
+  await pg.getByText("6 firmaer · 4 til beslutning").waitFor();
   check(
-    "after its seconds the other is frozen and leaves the list; the one taken back still waits",
-    (await line(pg, "S-5602").count()) === 1 && (await pg.getByText("6 firmaer · 4 til beslutning").count()) === 1,
+    "after its seconds the other is frozen, and keeps its place so nothing moves; the one taken back still waits",
+    flat(await line(pg, "KF-131").innerText()).includes("Godkendt 60.000") &&
+      JSON.stringify(await tops()) === JSON.stringify(were) &&
+      (await line(pg, "S-5602")
+        .getByRole("button", { name: /^Godkend 24/ })
+        .count()) === 1,
     await said(pg).catch(() => ""),
   );
   // On a phone the buttons take two lines and what was done one: still nothing moves.
@@ -420,16 +427,20 @@ const nextAfter = async (pg, number) => {
   // Enter in the note approves, as it did when the note was one line.
   await note.press("Enter");
   await dialog.waitFor({ state: "detached" });
+  // The review of 2026-12-22: another amount, or a note, was frozen at once, with no way back.
+  const saidThere = flat(await line(pg, "NA-2077").innerText());
   check(
-    "approved with Enter in the note, said with the amount",
-    (await said(pg)) === "Faktura NA-2077 fra Nordlys Altanmontage ApS er godkendt for 169.490,00 kr.",
-    await said(pg),
+    "approved with Enter in the note: said in its line, with Fortryd as one press has",
+    saidThere.includes("Godkendt 169.490 Fortryd"),
+    saidThere.slice(-60),
   );
+  await line(pg, "NA-2077")
+    .getByRole("button", { name: /^Fortryd/ })
+    .waitFor({ state: "detached", timeout: 15_000 });
+  await pg.getByText("6 firmaer · 4 til beslutning").waitFor();
   check(
-    "it leaves the decisions, and the firm's approved figure takes it",
-    (await line(pg, "NA-2077").count()) === 0 &&
-      (await pg.getByText("6 firmaer · 4 til beslutning").count()) === 1 &&
-      flat(await firmRow(pg, "Nordlys").innerText()).includes("374.490"),
+    "frozen, it no longer counts as waiting, and the firm's approved figure takes it",
+    flat(await firmRow(pg, "Nordlys").innerText()).includes("374.490"),
     flat(await firmRow(pg, "Nordlys").innerText()),
   );
   // The audit of 2026-12-21 (money 4, as of the audit before): the keyboard went to the page's heading, the next Godkend

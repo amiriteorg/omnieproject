@@ -31,10 +31,11 @@ import {
   readSubcontracts,
   type SubcontractsRead,
   totals,
+  withMade,
 } from "../lib/subcontracts.ts";
 import { kroner, subcontractsSays } from "../lib/subcontracts-says.ts";
 import { cn } from "../lib/utils.ts";
-import { approvalNote, approveInvoice, type Going, kr, pct, TakeBack, useApprovals } from "./approving.tsx";
+import { approvalNote, type Going, kr, onceAPress, pct, TakeBack, useApprovals } from "./approving.tsx";
 import { amount, failureText, Key, money } from "./calculation-editor.tsx";
 import { FirmBars, OPEN_PART } from "./subcontracts-chart.tsx";
 
@@ -311,10 +312,14 @@ export function SubcontractsView({
     reread: () => reread(true, true),
     failed: (text) => setSaid({ text, bad: true }),
   });
+  /** Approved here, and frozen: they keep their place in the list until the page is left. */
+  const made = [...going.values()]
+    .filter((g) => g.state === "frozen" && shown.some((r) => r.firm.head.id === g.d.row.firm.head.id))
+    .map((g) => g.d);
   /** Approves an invoice in one press; the keyboard goes on to the next still to decide, so a pile is worked through a
    * press at a time. */
-  const approveNow = (d: Decision, byKeys: boolean) => {
-    if (busy || !approve(d)) return;
+  const approveNow = (d: Decision, byKeys: boolean, other?: { readonly given: Dec; readonly note: string }) => {
+    if (busy || !approve(d, other)) return;
     setSaid(null);
     const id = d.bill.head.id;
     const at = toDecide.findIndex((x) => x.bill.head.id === id);
@@ -607,7 +612,7 @@ export function SubcontractsView({
                 <p className="ue-heard sr-only" role="status">
                   {heard}
                 </p>
-                {waitingNow.length === 0 ? (
+                {waitingNow.length + made.length === 0 ? (
                   <p className="m-0 px-5 pt-3 pb-4 text-[13.5px] text-ink-3">
                     {!picked
                       ? u.decisions.none
@@ -621,7 +626,7 @@ export function SubcontractsView({
                         )}
                   </p>
                 ) : (
-                  <ul className="ue-waiting m-0 mt-3 grid list-none gap-0 p-0">{waitingNow.map(line)}</ul>
+                  <ul className="ue-waiting m-0 mt-3 grid list-none gap-0 p-0">{withMade(waitingNow, made).map(line)}</ul>
                 )}
                 {heldNow.length > 0 ? (
                   <>
@@ -652,14 +657,13 @@ export function SubcontractsView({
         <ApproveDialog
           t={t}
           lang={lang}
-          records={records}
           d={approving}
           close={() => setApproving(null)}
-          done={(text, bad) => {
-            const next = approving && !bad ? after(approving.bill) : undefined;
+          // Another amount, or a note, has its Fortryd too: said in the invoice's line, as one press is.
+          done={(given, note) => {
+            const d = approving;
             setApproving(null);
-            setSaid(bad ? { text, bad } : { text });
-            void reread(true).then(() => (next === undefined ? undefined : setLand({ bill: next })));
+            if (d) approveNow(d, true, { given, note });
           }}
         />
       ) : null}
@@ -838,7 +842,7 @@ function DecisionLine({
       data-glide={bill.head.id}
       className={cn(
         "decision flex flex-wrap items-start gap-x-5 gap-y-2 border-border border-t px-5 py-3.5 motion-safe:transition-colors motion-safe:duration-200",
-        going && "going bg-good-soft",
+        going && (going.state === "frozen" ? "made bg-good-soft" : "going bg-good-soft"),
       )}
     >
       <div className="grid min-w-[16rem] flex-1 gap-1">
@@ -935,6 +939,7 @@ function DecisionLine({
                     disabled={busy}
                     aria-label={fill(u.approveLabel, { ...labels, amount: kr(lang, figures.may) })}
                     // A press of Enter or the space bar is a click with no pointer behind it.
+                    onKeyDown={onceAPress}
                     onClick={(e) => approve(e.detail === 0)}
                   >
                     <Icon name="check" />
@@ -982,7 +987,8 @@ function DecisionLine({
               did={fill(u.approvedNow, { amount: amount(lang, going.given) })}
               undo={u.said.undo}
               label={fill(u.approvedUndo, labels)}
-              busy={going.freezing ? u.freezing : null}
+              busy={going.state === "freezing" ? u.freezing : null}
+              done={going.state === "frozen"}
               onUndo={takeBack}
             />
           ) : null}
@@ -1090,17 +1096,15 @@ function LineForm({
 function ApproveDialog({
   t,
   lang,
-  records,
   d,
   close,
   done,
 }: {
   t: DesktopUi;
   lang: Lang;
-  records: Records;
   d: Decision | null;
   close: () => void;
-  done: (text: string, bad?: boolean) => void;
+  done: (given: Dec, note: string) => void;
 }) {
   const u = t.subcontracts;
   const a = u.approveDialog;
@@ -1109,7 +1113,6 @@ function ApproveDialog({
   // The note is Omnie's own until the person writes in it: it follows the amount, so it never says less than is approved.
   const [written, setWritten] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
   const amountId = useId();
   const noteId = useId();
   const noteFor = (given: Dec | null): string => (d ? approvalNote(u, lang, d, given) : "");
@@ -1129,9 +1132,9 @@ function ApproveDialog({
   }, [d]);
   const given = typed(value);
   const over = d?.figures.may && given?.gt(d.figures.may) ? given.minus(d.figures.may) : null;
-  const submit = async (e: FormEvent) => {
+  const submit = (e: FormEvent) => {
     e.preventDefault();
-    if (!d || busy) return;
+    if (!d) return;
     const read = parseAmount(value, lang);
     if (!read.ok) return setProblem(u.amountProblems[read.problem]);
     const whole = parseDecimal(d.bill.body.amount);
@@ -1139,16 +1142,12 @@ function ApproveDialog({
     const fits = whole.isNegative() ? given.eq(whole) : !given.isNegative() && given.lte(whole);
     if (!fits) return setProblem(sentence(fill(a.amountOver, { amount: kr(lang, whole) })));
     if (note.trim() === "") return setProblem(a.needsNote);
-    setBusy(true);
-    const got = await approveInvoice(records, d, given, note.trim());
-    setBusy(false);
-    if (!got.ok) return done(failureText(t, got.failure, "subcontract-invoice"), true);
-    done(fill(u.said.approved, { number: d.bill.body.number, firm: d.row.firm.body.name, amount: kr(lang, given) }));
+    done(given, note.trim());
   };
   return (
     <AlertDialog open={d !== null} onOpenChange={(open) => (open ? null : close())}>
       <AlertDialogContent className="approve-invoice sm:max-w-md">
-        <form onSubmit={(e) => void submit(e)} className="grid gap-4">
+        <form onSubmit={submit} className="grid gap-4">
           {/* Left on a phone too, as the fields under it are: the padlock's line reads from its icon. */}
           <AlertDialogHeader className="place-items-start text-left">
             <AlertDialogTitle className="text-[17px] text-ink">{fill(a.title, { number: d?.bill.body.number ?? "" })}</AlertDialogTitle>
@@ -1227,9 +1226,7 @@ function ApproveDialog({
             <Button type="button" variant="outline" className="border-input bg-surface-2 text-ink hover:bg-hover" onClick={close}>
               {u.cancel}
             </Button>
-            <Button type="submit" disabled={busy}>
-              {busy ? a.approving : a.confirm}
-            </Button>
+            <Button type="submit">{a.confirm}</Button>
           </AlertDialogFooter>
         </form>
       </AlertDialogContent>

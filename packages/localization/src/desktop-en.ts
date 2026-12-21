@@ -1055,6 +1055,7 @@ const EN = {
     bar: "{project}: week {from} to week {to}, {weeks} weeks. Change",
     hold: {
       hint: "Drag a bar to move it, or its right edge to make it longer",
+      hintShort: "Drag a bar, or its edge",
       keys: "Arrow keys move, Shift and an arrow make it longer, Enter saves.",
       week: "week {from}",
       weeks: "week {from} to {to}",
@@ -2585,6 +2586,7 @@ const EN = {
       done: "Invoiced",
       doneLabel: "Mark as invoiced: {name}, {project}",
       needed: "Write the invoice's number.",
+      used: "{number} is already on {project}.",
       did: "Invoiced · {number}",
       undoLabel: "Undo that {name}, {project}, is invoiced",
       heard: "{name}, {project}, is invoiced as number {number}.",

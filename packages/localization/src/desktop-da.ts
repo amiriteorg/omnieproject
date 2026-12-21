@@ -1051,6 +1051,7 @@ export const desktopDa: DesktopUi = {
     bar: "{project}: uge {from} til uge {to}, {weeks} uger. Ret",
     hold: {
       hint: "Træk en bjælke for at flytte den, eller i dens højre kant for at forlænge",
+      hintShort: "Træk en bjælke, eller dens kant",
       keys: "Piletaster flytter, Skift og pil forlænger, Enter gemmer.",
       week: "uge {from}",
       weeks: "uge {from} til {to}",
@@ -2580,6 +2581,7 @@ export const desktopDa: DesktopUi = {
       done: "Faktureret",
       doneLabel: "Markér som faktureret: {name}, {project}",
       needed: "Skriv fakturaens nummer.",
+      used: "{number} står allerede på {project}.",
       did: "Faktureret · {number}",
       undoLabel: "Fortryd, at {name}, {project}, er faktureret",
       heard: "{name}, {project}, er faktureret med nummer {number}.",

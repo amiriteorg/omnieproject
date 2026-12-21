@@ -56,6 +56,7 @@ function NavItem({
   keys,
   title,
   count,
+  plain = false,
   onClick,
   warm,
 }: {
@@ -66,6 +67,8 @@ function NavItem({
   keys?: string | undefined;
   title?: string | undefined;
   count?: number | undefined;
+  /** The count only says how many there are, and asks for nothing: quiet, with no chip round it. */
+  plain?: boolean;
   onClick: () => void;
   /** Loads the place ahead of its being opened (views/lazy.ts). */
   warm: () => void;
@@ -98,7 +101,12 @@ function NavItem({
       <Icon name={icon} />
       <span className="min-w-0 flex-1 truncate text-left">{label}</span>
       {count !== undefined ? (
-        <span className="min-w-6 rounded-sm border border-border bg-surface px-1.5 text-center text-[11.5px] text-ink-2 tabular-nums leading-5">
+        <span
+          className={cn(
+            "min-w-6 px-1.5 text-center text-[11.5px] tabular-nums leading-5",
+            plain ? "text-ink-3" : "rounded-sm border border-border bg-surface font-medium text-ink-2",
+          )}
+        >
           {count}
         </span>
       ) : null}
@@ -161,6 +169,7 @@ export function Sidebar({
   go,
   loaded,
   toFix,
+  waits = null,
   openPalette,
   warm,
   updater,
@@ -183,6 +192,8 @@ export function Sidebar({
   go: (place: Place, section?: Section) => void;
   loaded: Loaded;
   toFix: number;
+  /** How many things wait on I dag; null until it has been read. */
+  waits?: number | null;
   openPalette: () => void;
   warm: (place: Place) => void;
   updater: Updater;
@@ -330,7 +341,14 @@ export function Sidebar({
       <nav ref={followPlace} className="places lens lens-place grid gap-0.5 [--lens-r:9px]" aria-label={t.app.name}>
         <Group label={t.app.overview}>
           {calculations ? (
-            <NavItem icon="today" label={t.app.today} current={place === "today"} onClick={() => go("today")} warm={() => warm("today")} />
+            <NavItem
+              icon="today"
+              label={t.app.today}
+              current={place === "today"}
+              count={waits ? waits : undefined}
+              onClick={() => go("today")}
+              warm={() => warm("today")}
+            />
           ) : null}
           <NavItem
             icon="projects"
@@ -339,6 +357,7 @@ export function Sidebar({
             keys={shortcut(1)}
             title={hint(1)}
             count={loaded.data?.projects.length}
+            plain
             onClick={() => go("projects")}
             warm={() => warm("projects")}
           />
