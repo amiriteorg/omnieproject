@@ -43,9 +43,17 @@ export function currentMonth(now: Date): string {
 }
 
 /** An axis line's amount, short, its round number kept: "250 t kr.", "1,25 t kr.", "1,25 mio." / "250k", "1.25k". Danish
- * thousands say kroner, as Bemanding's "t kr." do: a bare "t" is hours in Timer and Bemanding. */
-export function axisAmount(lang: Lang, value: number): string {
-  const short = new Intl.NumberFormat(LOCALES[lang], { notation: "compact", maximumSignificantDigits: 3 }).format(value).replace(/^-/, "−");
+ * thousands say kroner, as Bemanding's "t kr." do: a bare "t" is hours in Timer and Bemanding. In the unit of the
+ * axis's `largest` line, so an axis reads in one: "0,5 mio." beside "1 mio.", not "500 t kr." (the audit of 2026-12-21,
+ * charts 10). */
+export function axisAmount(lang: Lang, value: number, largest = value): string {
+  const compact = (v: number) => new Intl.NumberFormat(LOCALES[lang], { notation: "compact", maximumSignificantDigits: 3 }).format(v);
+  const unit = [1e9, 1e6, 1e3].find((u) => Math.abs(largest) >= u);
+  const short = (
+    unit !== undefined && value !== 0 && Math.abs(value) < unit
+      ? new Intl.NumberFormat(LOCALES[lang], { maximumSignificantDigits: 3 }).format(value / unit) + compact(unit).replace(/^1/, "")
+      : compact(value)
+  ).replace(/^-/, "−");
   return lang === "da" ? short.replace(/(\s)t$/u, "$1t kr.") : short;
 }
 

@@ -175,6 +175,18 @@ describe("axis labels", () => {
   ] as const)("%s %d reads %s", (lang, value, expected) => {
     expect(axisAmount(lang, value).replaceAll(" ", " ")).toBe(expected);
   });
+
+  // The audit of 2026-12-21 (charts 10): "500 t kr." beside "1 mio." mixed units on one axis.
+  it.each([
+    ["da", 500_000, 1_000_000, "0,5 mio."],
+    ["da", -500_000, 1_000_000, "−0,5 mio."],
+    ["da", 0, 1_000_000, "0"],
+    ["da", 750, 1_500, "0,75 t kr."],
+    ["da", 400_000, 800_000, "400 t kr."],
+    ["en", 750_000, 1_500_000, "0.75m"],
+  ] as const)("%s %d on an axis up to %d reads %s", (lang, value, largest, expected) => {
+    expect(axisAmount(lang, value, largest).replaceAll(" ", " ")).toBe(expected);
+  });
 });
 
 describe("currentMonth", () => {

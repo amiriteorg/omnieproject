@@ -581,6 +581,8 @@ function MonthChart({
     bottom: 0,
     ticks: [0],
   };
+  // The axis's lines in one unit, its largest line's.
+  const largest = Math.max(...scale.ticks.map(Math.abs));
   const shownIndex = active ?? (latest >= 0 ? latest : null);
   // Said in kroner and øre to a screen reader; drawn in the readout as the other charts draw theirs.
   const money = (value: SheetValue, drawn = false) => readoutAmount(t, lang, value, summed, undefined, drawn);
@@ -761,7 +763,7 @@ function MonthChart({
               style={{ bottom: `${position(scale, tick) * 100}%` }}
             >
               <span className="absolute top-[-8px] right-[calc(100%+10px)] whitespace-nowrap text-[11.5px] text-ink-3 tabular-nums">
-                {axisAmount(lang, tick)}
+                {axisAmount(lang, tick, largest)}
               </span>
             </div>
           ))}

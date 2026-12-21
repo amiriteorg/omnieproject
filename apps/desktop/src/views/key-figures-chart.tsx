@@ -80,9 +80,9 @@ export function InOutChart({
       const [d, e] = down(m);
       return [a + b, -(d + e)];
     }),
+    { below: true },
   ) ?? { top: 1, bottom: -1, ticks: [0] };
-  const ticks = [...new Set([...scale.ticks, ...(scale.bottom < 0 ? [scale.bottom] : [])])];
-  const full: Scale = roomForHalves({ ...scale, ticks }, plot);
+  const full: Scale = roomForHalves(scale, plot);
   const inner = width - LEFT - 8;
   const band = inner / months.length;
   const barW = Math.min(24, Math.max(6, band * 0.5));

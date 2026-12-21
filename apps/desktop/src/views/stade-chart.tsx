@@ -118,6 +118,7 @@ export function useMonth(count: number, rest = count - 1) {
 }
 
 export function Grid({ scale, width, plot, lang }: { scale: Scale; width: number; plot: number; lang: Lang }) {
+  const largest = Math.max(...scale.ticks.map(Math.abs));
   return (
     <g>
       {scale.ticks.map((tick) => {
@@ -140,7 +141,7 @@ export function Grid({ scale, width, plot, lang }: { scale: Scale; width: number
               textAnchor="end"
               className="fill-ink-3 text-[11.5px] tabular-nums forced-colors:fill-[CanvasText]"
             >
-              {axisAmount(lang, tick)}
+              {axisAmount(lang, tick, largest)}
             </text>
           </g>
         );
@@ -452,14 +453,16 @@ export function MoneyChart({
   if (months.length === 0) return null;
   const plot = HEIGHT - TOP - BOTTOM;
   // On the portfolio's scale where one project's months are shown against it: the gridlines stay where they were.
-  const scale = scaleFor([...months, ...(ghost ?? [])].flatMap((m) => [num(m.over), -num(m.under)])) ?? {
+  // Below zero gets its own labelled line, as above it: the under-invoicing is the story.
+  const scale = scaleFor(
+    [...months, ...(ghost ?? [])].flatMap((m) => [num(m.over), -num(m.under)]),
+    { below: true },
+  ) ?? {
     top: 1,
     bottom: -1,
     ticks: [0],
   };
-  // Below zero gets its own labelled line, as above it: the under-invoicing is the story.
-  const ticks = [...new Set([...scale.ticks, ...(scale.bottom < 0 ? [scale.bottom] : [])])];
-  const full: Scale = roomForHalves({ ...scale, ticks }, plot);
+  const full: Scale = roomForHalves(scale, plot);
   const inner = width - LEFT - 8;
   const band = inner / months.length;
   const barW = Math.min(24, Math.max(6, band * 0.5));
