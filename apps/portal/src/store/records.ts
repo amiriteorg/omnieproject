@@ -81,12 +81,36 @@ export interface OrgRecords {
   /** A kind's records, newest first: a project's where `project` is given, a person's where `subject` is. */
   list(kind: string, project?: string | null, subject?: string): Promise<RecordHead[]>;
   get(kind: string, id: string, version?: number): Promise<StoredRecord | null>;
+  /** A kind's records at their head, with their bodies, in one call: what reading many at once needs (module 10b). Newest
+   * first, some projects', one person's or one month's where asked, and never more than READ_LIMIT: `cut` says there were
+   * more, so what is read is never taken for the whole. */
+  newest(kind: string, of?: NewestOf): Promise<Newest>;
+  /** The project numbers these kinds' records have, in no order, READ_LIMIT.projects at most: no body is read. */
+  projects(kinds: readonly string[]): Promise<{ readonly numbers: string[]; readonly cut: boolean }>;
   history(kind: string, id: string): Promise<VersionInfo[] | null>;
   create(input: CreateInput): Promise<Written>;
   save(input: SaveInput): Promise<Written>;
   approve(input: ApproveInput): Promise<Written>;
   audit(limit: number): Promise<AuditEvent[]>;
 }
+
+/** What `newest` may be asked for: the records of some projects, of one person (the subject), or of one month (a kind
+ * whose body names its month, as a timesheet does). */
+export interface NewestOf {
+  readonly projects?: readonly string[];
+  readonly subject?: string;
+  readonly month?: string;
+}
+
+export interface Newest {
+  readonly records: StoredRecord[];
+  /** There were more than READ_LIMIT allows: what is read is the newest, not all. */
+  readonly cut: boolean;
+}
+
+/** The most one read gives (ADR-0011 §5): 500 records with bodies of 3 MiB together, so a reader never has an
+ * organization's every record in memory at once; and 5000 project numbers. */
+export const READ_LIMIT = { records: 500, bytes: 3 * 1024 * 1024, projects: 5000 } as const;
 
 export interface CreateInput {
   readonly kind: string;
@@ -209,6 +233,65 @@ export class RecordStore implements OrgRecords {
     )[0];
     if (!row) return null;
     return { head: found, shown: version(row), body: JSON.parse(String(row.body)) as Record<string, unknown> };
+  }
+
+  async newest(kind: string, of: NewestOf = {}): Promise<Newest> {
+    const where = ["r.kind = ?"];
+    const bindings: SqlValue[] = [kind];
+    if (of.projects !== undefined) {
+      // One value bound, however many projects: a statement's bound values are few in a Durable Object.
+      where.push("r.project IN (SELECT value FROM json_each(?))");
+      bindings.push(JSON.stringify(of.projects));
+    }
+    if (of.subject !== undefined) {
+      where.push("r.subject = ?");
+      bindings.push(of.subject);
+    }
+    if (of.month !== undefined) {
+      where.push("json_extract(v.body, '$.month') = ?");
+      bindings.push(of.month);
+    }
+    const from = `FROM record r JOIN record_version v ON v.kind = r.kind AND v.id = r.id AND v.version = r.version
+                 WHERE ${where.join(" AND ")} ORDER BY r.updated_at DESC, r.id`;
+    // The sizes first, then as many bodies as the limit takes, in the same order: nothing runs between the two (no await),
+    // so both see the same records.
+    const sizes = this.#sql.all<{ size: number }>(
+      `SELECT length(CAST(v.body AS BLOB)) AS size ${from} LIMIT ?`,
+      ...bindings,
+      READ_LIMIT.records + 1,
+    );
+    let take = 0;
+    let bytes = 0;
+    for (const { size } of sizes) {
+      if (take === READ_LIMIT.records || bytes + Number(size) > READ_LIMIT.bytes) break;
+      bytes += Number(size);
+      take++;
+    }
+    const records =
+      take === 0
+        ? []
+        : this.#sql
+            .all(
+              `SELECT r.kind, r.id, r.project, r.subject, r.title, r.version, r.state, r.created_at, r.created_by, r.updated_at,
+                      r.updated_by, r.approved_at, r.approved_by, r.approved_role, r.approved_note,
+                      v.at, v.by, v.by_name, v.note, v.sha256, v.body
+                 ${from} LIMIT ?`,
+              ...bindings,
+              take,
+            )
+            .map((row) => ({ head: head(row), shown: version(row), body: JSON.parse(String(row.body)) as Record<string, unknown> }));
+    return { records, cut: take < sizes.length };
+  }
+
+  async projects(kinds: readonly string[]): Promise<{ readonly numbers: string[]; readonly cut: boolean }> {
+    const numbers = this.#sql
+      .all<{ project: string }>(
+        "SELECT DISTINCT project FROM record WHERE kind IN (SELECT value FROM json_each(?)) AND project IS NOT NULL LIMIT ?",
+        JSON.stringify(kinds),
+        READ_LIMIT.projects + 1,
+      )
+      .map((row) => String(row.project));
+    return { numbers: numbers.slice(0, READ_LIMIT.projects), cut: numbers.length > READ_LIMIT.projects };
   }
 
   async history(kind: string, id: string): Promise<VersionInfo[] | null> {

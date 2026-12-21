@@ -361,7 +361,9 @@ describe("/mcp", () => {
     expect(older.json.result.protocolVersion).toBe("2025-11-25");
     expect((await rpc(access, { jsonrpc: "2.0", method: "notifications/initialized" })).status).toBe(202);
     expect((await rpc(access, { jsonrpc: "2.0", id: "p", method: "ping" })).json).toEqual({ jsonrpc: "2.0", id: "p", result: {} });
-    expect((await rpc(access, { jsonrpc: "2.0", id: 3, method: "tools/list" })).json.result).toEqual({ tools: [] });
+    const tools = (await rpc(access, { jsonrpc: "2.0", id: 3, method: "tools/list" })).json.result.tools;
+    expect(tools.map((t: { name: string }) => t.name)).toEqual(["list_projects", "get_project", "in_and_out", "hours"]);
+    for (const tool of tools) expect(tool).toMatchObject({ title: expect.any(String), inputSchema: { type: "object" } });
     expect((await rpc(access, { jsonrpc: "2.0", id: 4, method: "tools/call", params: { name: "x" } })).json.error.code).toBe(-32602);
     expect((await rpc(access, { jsonrpc: "2.0", id: 5, method: "resources/list" })).json.error.code).toBe(-32601);
     expect((await rpc(access, [{ jsonrpc: "2.0", id: 6, method: "ping" }])).status).toBe(400);
@@ -382,6 +384,80 @@ describe("/mcp", () => {
     const expired = await initialize(access);
     expect(expired.status).toBe(401);
     expect(expired.headers.get("www-authenticate")).toContain('error="invalid_token"');
+  });
+
+  it("answers the tools as the person reads, with the store's figures, leaves the store as it was, and logs which tool, never its arguments", async () => {
+    const { pm, orgId } = await consented();
+    const { access } = await tokensFor(pm, await clientId());
+    // A stade on project 017, kept in the organization's store.
+    const store = world.stores.jurisdiction("eu").get({ name: orgId });
+    const stade = {
+      format: 1,
+      currency: "DKK",
+      parts: [{ id: "a", name: "Opgang A", value: "200000" }],
+      months: [{ month: "2026-12", percents: { a: "25" }, note: "" }],
+      note: "",
+    };
+    const at = new Date(world.time).toISOString();
+    const made = await store.create({
+      kind: "stade",
+      project: "017",
+      title: "Testvej 1",
+      body: stade,
+      note: null,
+      actor: { id: pm.userId, name: "Pia Projekt" },
+      at,
+    });
+    expect(made.ok).toBe(true);
+    const kept = async () => JSON.stringify([await store.audit(1000), await store.newest("stade"), await store.newest("timesheet")]);
+    const before = await kept();
+    const call = (id: number, name: string, args: Record<string, unknown>) =>
+      rpc(access, { jsonrpc: "2.0", id, method: "tools/call", params: { name, arguments: args } });
+    const listed = (await call(1, "list_projects", {})).json.result;
+    expect(listed.isError).toBeUndefined();
+    expect(listed.structuredContent.projects.map((p: { number: string }) => p.number)).toEqual(["017"]);
+    expect(listed.structuredContent.projects[0].stade).toEqual({
+      month: "2026-12",
+      earned: { state: "known", amount: "50000", currency: "DKK", source: "stade" },
+      percent: { state: "known", amount: "25", source: "stade" },
+    });
+    expect(JSON.parse(listed.content[0].text)).toEqual(listed.structuredContent);
+    expect((await call(2, "get_project", { number: "017" })).json.result.structuredContent.number).toBe("017");
+    const none = (await call(3, "get_project", { number: "SECRET-999" })).json.result;
+    expect(none.isError).toBe(true);
+    expect((await call(4, "get_project", {})).json.result.isError).toBe(true);
+    const io = (await call(5, "in_and_out", {})).json.result;
+    expect([io.isError, io.structuredContent.byCurrency, io.structuredContent.withheld]).toEqual([undefined, [], []]);
+    const hours = (await call(6, "hours", {})).json.result;
+    expect([hours.isError, hours.structuredContent.weeks]).toEqual([undefined, []]);
+    // Every tool through the Worker, and the store is as it was: the same records, versions and audit trail (§4).
+    expect(await kept()).toBe(before);
+    const lines = world.logs.join("\n");
+    expect(lines).toContain('"tool":"list_projects"');
+    expect(lines).toContain('"tool":"get_project"');
+    expect(lines).not.toContain("SECRET-999");
+    expect(lines).not.toContain("50000");
+  });
+
+  it("says a store that fails to answer as the tool's error, and logs it with whose call it was", async () => {
+    const { pm, orgId } = await consented();
+    const client = await clientId();
+    const { access } = await tokensFor(pm, client);
+    world.stores.jurisdiction("eu").get({ name: orgId });
+    const kept = world.stores.stores.get(orgId) as unknown as Record<"newest" | "projects", () => Promise<never>>;
+    kept.newest = kept.projects = async () => {
+      throw new Error("store unreachable SECRET-STACK");
+    };
+    const answer = await rpc(access, { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "list_projects", arguments: {} } });
+    expect(answer.status).toBe(200);
+    expect(answer.json.result).toEqual({
+      content: [{ type: "text", text: "The organization's records can't be read just now. Try again shortly." }],
+      isError: true,
+    });
+    const line = world.logs.find((l) => l.includes('"result":"failed"')) ?? "";
+    expect(line).toContain('"tool":"list_projects"');
+    expect(line).toContain(`"client":"${client}"`);
+    expect(world.logs.join("\n")).not.toContain("SECRET-STACK");
   });
 
   it("logs who called what, never a token, a code or the answer", async () => {

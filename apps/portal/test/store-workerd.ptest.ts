@@ -55,6 +55,22 @@ describe("the store in workerd", () => {
     expect(await save(1, { n: 2 })).toMatchObject({ ok: true, head: { version: 2 } });
     expect(await save(1, { n: 3 })).toMatchObject({ ok: false, error: "conflict", head: { version: 2 } });
     expect(await call("org-versions", "get", "calculation", id, 1)).toMatchObject({ body: { n: 1 } });
+    // The kind read whole, in one call: each record at its head, with that version's body.
+    expect(await call("org-versions", "newest", "calculation")).toEqual({
+      records: [
+        expect.objectContaining({
+          head: expect.objectContaining({ id, version: 2 }),
+          shown: expect.objectContaining({ version: 2 }),
+          body: { n: 2 },
+        }),
+      ],
+      cut: false,
+    });
+    // By project (json_each) and by the month its body names (json_extract), as Cloudflare's SQLite runs them.
+    expect(await call("org-versions", "newest", "calculation", { projects: ["017"] })).toMatchObject({ records: [{ body: { n: 2 } }] });
+    expect(await call("org-versions", "newest", "calculation", { projects: ["018"] })).toEqual({ records: [], cut: false });
+    expect(await call("org-versions", "newest", "calculation", { month: "2026-12" })).toEqual({ records: [], cut: false });
+    expect(await call("org-versions", "projects", ["calculation"])).toEqual({ numbers: ["017"], cut: false });
     expect(
       await call("org-versions", "approve", { kind: "calculation", id, expected: 2, actor: bo, role: "finance", note: "Solgt", at: AT }),
     ).toMatchObject({
