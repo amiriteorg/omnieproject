@@ -224,7 +224,9 @@ await said(pg, "Timer godkendes nu hver måned.");
 await toHours(pg);
 check(
   "monthly again: Timer is December, not over, as before",
-  /i december 2026$/.test(await summary(pg)) && (await pg.getByText("Kan godkendes fra 1. januar, senest 5. januar").isVisible()),
+  /i december 2026$/.test(await summary(pg)) &&
+    // The key figure's note (the sentence above says it too, in its own words).
+    (await pg.getByText("Kan godkendes fra 1. januar, senest 5. januar", { exact: true }).isVisible()),
   await summary(pg),
 );
 await pg.close();
