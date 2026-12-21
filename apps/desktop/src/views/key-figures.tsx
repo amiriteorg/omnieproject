@@ -85,6 +85,17 @@ type RecordsRead =
     };
 
 const kr = (lang: Lang, d: Dec) => formatMoney(lang, d.toDecimalPlaces(2).toFixed(), "DKK");
+/** An amount in whole kroner, rounded half away from zero: At se på's lines on screen (the owner, 2026-12-21: fewer
+ * figures to read), where the exact amount is a press away and in the export. */
+const wholeKr = (lang: Lang, d: Dec) =>
+  new Intl.NumberFormat(LOCALES[lang], {
+    style: "currency",
+    currency: "DKK",
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 0,
+    roundingMode: "halfExpand",
+    signDisplay: "negative",
+  }).format(Number(d.toDecimalPlaces(2).toFixed(2)));
 const pct = (lang: Lang, d: Dec) => formatPercent(lang, d.toFixed(1));
 const label = (number: string, name: string) => (name ? `${number} ${name}` : number);
 
@@ -381,7 +392,7 @@ export function KeyFiguresView({
   ];
 
   const monthsLead = portfolio.projects === 1 ? k.months.noteOne : fill(k.months.note, { count: portfolio.projects });
-  const things = look ? lookLines(t, lang, look, ready?.late ?? null) : null;
+  const things = look ? lookLines(t, lang, look, ready?.late ?? null, wholeKr) : null;
 
   return (
     <section className="view">
@@ -403,8 +414,11 @@ export function KeyFiguresView({
                   inOut: fromRecords && ready ? inAndOut(ready.plans, ready.firms, today, 1200, 1200).months : null,
                   money: fromRecords && ready ? money$ : null,
                   lookAt:
-                    fromRecords && things
-                      ? things.flatMap((g) => g.lines.map((l) => ({ number: g.number, name: g.name, what: l.text })))
+                    // The file keeps the amounts exact: its lines are said again, with kroner and øre.
+                    fromRecords && look
+                      ? lookLines(t, lang, look, ready?.late ?? null, kr).flatMap((g) =>
+                          g.lines.map((l) => ({ number: g.number, name: g.name, what: l.text })),
+                        )
                       : null,
                 })
               }
@@ -570,19 +584,26 @@ interface LookGroup {
 }
 
 /** What there is to look at, in words: a group per project, then the hours, which are everyone's. */
-function lookLines(t: DesktopUi, lang: Lang, look: readonly LookAtProject[], late: readonly LateHours[] | null): LookGroup[] {
+function lookLines(
+  t: DesktopUi,
+  lang: Lang,
+  look: readonly LookAtProject[],
+  late: readonly LateHours[] | null,
+  /** How an amount is written: whole kroner on screen, exact in the export. */
+  money: (lang: Lang, d: Dec) => string,
+): LookGroup[] {
   const c = t.keyFigures.lookAt;
   const said = (l: LookAt): LookLine => {
     switch (l.kind) {
       case "fell":
         return { text: fill(c.fell, { points: formatPoints(lang, l.moved.abs().toFixed(1)).replace(/^\+/, "") }), tone: "bad", way: null };
       case "over-budget":
-        return { text: l.by ? fill(c.overBudgetBy, { amount: kr(lang, l.by) }) : c.overBudget, tone: "bad", way: null };
+        return { text: l.by ? fill(c.overBudgetBy, { amount: money(lang, l.by) }) : c.overBudget, tone: "bad", way: null };
       case "instalments-overdue":
         return {
           text: fill(l.count === 1 ? c.instalmentsOne : c.instalments, {
             count: l.count,
-            amount: kr(lang, l.amount),
+            amount: money(lang, l.amount),
             date: formatDate(lang, l.oldest),
           }),
           tone: "bad",
@@ -594,7 +615,7 @@ function lookLines(t: DesktopUi, lang: Lang, look: readonly LookAtProject[], lat
             l.flaw.kind === "month-missing"
               ? fill(c.stadeMissing, { month: formatMonth(lang, l.flaw.month) })
               : l.flaw.kind === "under-invoiced"
-                ? fill(c.underInvoiced, { amount: kr(lang, l.flaw.amount.abs()), month: formatMonth(lang, l.flaw.month) })
+                ? fill(c.underInvoiced, { amount: money(lang, l.flaw.amount.abs()), month: formatMonth(lang, l.flaw.month) })
                 : fill(c.costAhead, { month: formatMonth(lang, l.flaw.month) }),
           tone: "warn",
           way: { to: "stade" },
@@ -612,9 +633,9 @@ function lookLines(t: DesktopUi, lang: Lang, look: readonly LookAtProject[], lat
         return {
           text:
             l.flaw.kind === "beyond-work"
-              ? fill(c.beyondWork, { firm: l.firm, invoice: l.invoice, amount: kr(lang, l.flaw.beyond) })
+              ? fill(c.beyondWork, { firm: l.firm, invoice: l.invoice, amount: money(lang, l.flaw.beyond) })
               : l.flaw.kind === "beyond-contract"
-                ? fill(c.beyondContract, { firm: l.firm, invoice: l.invoice, amount: kr(lang, l.flaw.over) })
+                ? fill(c.beyondContract, { firm: l.firm, invoice: l.invoice, amount: money(lang, l.flaw.over) })
                 : fill(l.flaw.days === -1 ? c.dueOverOne : c.dueOver, { firm: l.firm, invoice: l.invoice, days: -l.flaw.days }),
           tone: "bad",
           way: { to: "subcontracts" },
