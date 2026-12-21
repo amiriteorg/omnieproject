@@ -282,6 +282,18 @@ describe("what to look at before an offer is sent", () => {
     ]);
   });
 
+  it("says where an agreed price, its unit prices rounded, comes to another", () => {
+    // The audit of 2026-12-21: 400.000 agreed, 399.800 offered, said nowhere. 50.000 shared by cost and rounded to the
+    // hundred is 12 × 3.600 and 7.300: 50.500.
+    const off = calc({ rule: "fixed", amount: "50000", roundTo: "100" });
+    expect(offerFlaws(c, source(off)).filter((f) => f.code === "off-agreed")).toEqual([
+      { code: "off-agreed", level: "check", agreed: "50000", price: "50500" },
+    ]);
+    // 52.000 rounds to itself (12 × 3.700 and 7.600): nothing to say. Nor for a price by DG, which agrees to nothing.
+    expect(codes(source(calc({ rule: "fixed", amount: "52000", roundTo: "100" })))).not.toContain("off-agreed");
+    expect(codes(source())).not.toContain("off-agreed");
+  });
+
   it("finds an offer to nobody, a draft, and letters the PDF can't show", () => {
     const x: Calculation = { ...calc(), offer: { ...defaultOffer(c), intro: "Til Łukasz og Dvořák 👍" } };
     expect(offerFlaws(c, { ...source(x, null), to: ["", " "] })).toEqual([

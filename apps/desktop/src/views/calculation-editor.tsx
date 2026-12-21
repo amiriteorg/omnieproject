@@ -831,7 +831,7 @@ function Pricing({
         <label className="grid gap-1.5">
           <span className={FIELD_LABEL}>{c.roundTo}</span>
           <select
-            className={SELECT}
+            className={cn(SELECT, "calc-round-to")}
             disabled={!editable}
             value={p.roundTo}
             onChange={(e) => change((x) => ({ ...x, pricing: { ...x.pricing, roundTo: e.target.value as RoundingStep } }))}

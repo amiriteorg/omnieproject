@@ -212,6 +212,9 @@ export type OfferFlaw =
   | { readonly code: "unnamed"; readonly level: "check"; readonly group: string }
   /** Two types have the same name: the customer can't tell them apart. */
   | { readonly code: "same-name"; readonly level: "check"; readonly group: string; readonly name: string }
+  /** A price agreed (the fixed rule), and the unit prices, rounded, come to another: the offer says what they come to
+   * (the audit of 2026-12-21: 400.000 agreed, 399.800 offered, said nowhere). */
+  | { readonly code: "off-agreed"; readonly level: "check"; readonly agreed: string; readonly price: string }
   /** Nobody to send it to. */
   | { readonly code: "no-recipient"; readonly level: "check" }
   /** Letters the PDF writes without their accent, or as "?". */
@@ -237,6 +240,13 @@ export function offerFlaws(c: OfferUi, source: OfferSource): OfferFlaw[] {
     else if (seen.has(name.toLowerCase())) flaws.push({ code: "same-name", level: "check", group: group.id, name });
     else seen.set(name.toLowerCase(), group.id);
   }
+  if (calculation.pricing.rule === "fixed" && figures.price.known && figures.rounding.known && !figures.rounding.value.isZero())
+    flaws.push({
+      code: "off-agreed",
+      level: "check",
+      agreed: calculation.pricing.amount,
+      price: figures.price.value.toDecimalPlaces(2).toFixed(),
+    });
   if (!source.to.some((line) => line.trim() !== "")) flaws.push({ code: "no-recipient", level: "check" });
   const texts = [
     offer.title || source.title,

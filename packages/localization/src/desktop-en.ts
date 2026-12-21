@@ -2145,6 +2145,7 @@ const EN = {
           "zero-price": "{name} is offered for 0.",
           unnamed: "A type has no name, so the customer sees an empty line.",
           "same-name": "Two types are called {name}, so the customer can't tell them apart.",
+          "off-agreed": "The offer comes to {price}, not the agreed price of {agreed}: the unit prices are rounded.",
           "no-recipient": "The offer has no recipient.",
           unprintable: "The PDF can't show {letters}. They are written without their accent, or as ?.",
           "left-out": "Left out, counted 0: {names}.",
@@ -2153,6 +2154,7 @@ const EN = {
         goTo: "Go to the type",
         rename: "Call it {name}",
         writeTo: "Write the recipient",
+        toRounding: "Go to the rounding",
       },
     },
     problems: {

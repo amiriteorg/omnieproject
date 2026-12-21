@@ -2137,6 +2137,7 @@ export const desktopDa: DesktopUi = {
           "zero-price": "{name} tilbydes for 0 kr.",
           unnamed: "En type har intet navn, så kunden ser en tom linje.",
           "same-name": "To typer hedder {name}, så kunden kan ikke skelne dem.",
+          "off-agreed": "Tilbuddet lyder på {price}, ikke den aftalte pris {agreed}: enhedspriserne er rundet af.",
           "no-recipient": "Tilbuddet har ingen modtager.",
           unprintable: "PDF'en kan ikke vise {letters}. De skrives uden accent eller som ?.",
           "left-out": "Udeladt, antal 0: {names}.",
@@ -2145,6 +2146,7 @@ export const desktopDa: DesktopUi = {
         goTo: "Gå til typen",
         rename: "Kald den {name}",
         writeTo: "Skriv modtager",
+        toRounding: "Gå til afrundingen",
       },
     },
     problems: {

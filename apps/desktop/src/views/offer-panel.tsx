@@ -1,5 +1,5 @@
 import { type Calculation, type CalculationFigures, OFFER_LIMITS, type OfferText } from "@omnie/finance";
-import { type DesktopUi, fill, type Lang } from "@omnie/localization";
+import { type DesktopUi, fill, formatAmount, type Lang } from "@omnie/localization";
 import { useEffect, useId, useRef, useState } from "react";
 import { FIELD_LABEL, LINK } from "../components/page.tsx";
 import { Panel, PanelHead } from "../components/panel.tsx";
@@ -40,6 +40,9 @@ export interface SavedOffer {
 }
 
 type Status = { readonly text: string; readonly alert: boolean } | null;
+
+/** An amount in a sentence, to the krone where it is whole and to the øre where it isn't. */
+const kroner = (lang: Lang, a: string): string => formatAmount(lang, a, /\.\d*[1-9]/.test(a) ? 2 : 0).replace(/^-/, "\u2212");
 
 export function OfferPanel({
   t,
@@ -162,6 +165,22 @@ export function OfferPanel({
       case "no-lines":
       case "no-price":
         return { text: p.flaws[f.code] };
+      case "off-agreed":
+        return {
+          text: fill(p.flaws["off-agreed"], { price: kroner(lang, f.price), agreed: kroner(lang, f.agreed) }),
+          ...(editable
+            ? {
+                fix: {
+                  label: p.toRounding,
+                  run: () => {
+                    const at = document.querySelector<HTMLSelectElement>("select.calc-round-to");
+                    at?.scrollIntoView({ block: "center" });
+                    at?.focus({ preventScroll: true });
+                  },
+                },
+              }
+            : {}),
+        };
       case "no-recipient":
         return { text: p.flaws["no-recipient"], fix: { label: p.writeTo, run: () => toField.current?.focus() } };
       case "zero-price":
