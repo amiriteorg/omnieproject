@@ -691,6 +691,24 @@ const rows = async (pg) => (await pg.locator(".kf-margins li button").allInnerTe
       foot.join(" | "),
     );
   }
+  // The audit of 2026-12-21 (charts 9): Hvor er pengene said 0 0 0 0 for a month no project had reached.
+  {
+    const money = pg.locator(".kf-money");
+    await money.locator("[role=slider]").focus();
+    await pg.keyboard.press("Home");
+    const first = flat(await money.locator(".readout").innerText());
+    check(
+      "Hvor er pengene's first month, which no project has reached, says so, without figures",
+      first.startsWith("december 2025") &&
+        !first.includes("faktureret 0") &&
+        first.includes("Intet projekt med stade og kendt fakturering"),
+      first,
+    );
+    await money.getByRole("button", { name: "Vis som tabel" }).click();
+    const cells = (await money.locator("tbody tr").first().locator("td").allInnerTexts()).map(flat);
+    check("…and as a table its figures are –, not 0", cells.slice(0, 4).join(" ") === "– – – –", cells.join(" | "));
+    await money.getByRole("button", { name: "Vis som diagram" }).click();
+  }
   // Place 4 (docs/plans/thinking-out-loud.md): the portfolio's months lead with their answer, as a project's do
   // (e2e/months-says-checks.mjs), summed to the øre from the months' own figures as their columns say them.
   {

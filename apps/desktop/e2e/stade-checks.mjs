@@ -290,8 +290,10 @@ const after = monthName(new Date(now.getFullYear(), now.getMonth(), 1));
   const wrong = [];
   for (const month of months) {
     const said = spaced((await money.getAttribute("aria-valuetext")) ?? "");
-    const under = /Underfaktureret ([\d.]+)/.exec(said)?.[1] ?? "?";
-    const over = /Overfaktureret ([\d.]+)/.exec(said)?.[1] ?? "?";
+    // A month no project has reached says so, with no figures, where it said 0 (the audit of 2026-12-21, charts 9).
+    const none = said.includes("Intet projekt med stade");
+    const under = none ? "0" : (/Underfaktureret ([\d.]+)/.exec(said)?.[1] ?? "?");
+    const over = none ? "0" : (/Overfaktureret ([\d.]+)/.exec(said)?.[1] ?? "?");
     const drawn = chart.bars[month];
     if ((under === "0") !== (drawn.under === 0) || (over === "0") !== (drawn.over === 0))
       wrong.push(`${month}: ${under}/${over} drawn ${drawn.under}/${drawn.over}`);
