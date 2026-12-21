@@ -6,6 +6,14 @@ repository on GitHub starts its own numbering.
 
 ## Unreleased
 
+- **What the design review of 2026-12-21 found** ([each finding](docs/audit/2026-12-21.md#the-design-review-of-2026-12-21)).
+  - **Betalingsplaner** draws how far each plan is invoiced: a bar in invoicing's colour and its percent under
+    Faktureret.
+  - **At se på** writes its amounts in whole kroner ("Over budget med 50.827 kr.", the owner's decision); the export
+    keeps them to the øre. A project's name is the way to its page, in place of an "Åbn projektet" beside each.
+  - **Ordrebogen** marks the median DG its sentence names with a dashed line, and its end labels sit inside the plot.
+  - **Tidslinje** in a narrow window or on a phone opens with this month two thirds across the months in sight.
+  - **Gå til** shows a project's status by its icon, then the word, as the lists do.
 - **What the audit of 2026-12-21 found** ([each finding, and what became of it](docs/audit/2026-12-21.md)).
   - **Phones and keys:** nothing is cut or scrolls sideways at 320 px, every control shows its focus at 3:1 or more,
     "Gå til indhold" skips the sidebar, and after a decision, a drag or Gå til the focus lands where the work goes on.
