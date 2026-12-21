@@ -228,7 +228,7 @@ for (const theme of ["dark", "light"]) {
             settings: "Indstillinger",
             menu: /^Omnie/,
             removeP1: "Fjern Anthropic · claude-opus-5-5",
-            language: "Sprog",
+            preset: "Start fra",
             ask: "Spørg AI",
             export: "Eksportér",
             table: "Vis som tabel",
@@ -248,7 +248,7 @@ for (const theme of ["dark", "light"]) {
             settings: "Settings",
             menu: /^Omnie/,
             removeP1: "Remove Anthropic · claude-opus-5-5",
-            language: "Language",
+            preset: "Start from",
             ask: "Ask AI",
             export: "Export",
             table: "Show as table",
@@ -306,10 +306,11 @@ for (const theme of ["dark", "light"]) {
         await pg.getByText(t.setupAgain).click();
         await pg.locator("form.setup-code").waitFor();
         await audit(pg, `settings setup code ${tag}`);
-        // A list open: the language's.
-        await pg.getByRole("combobox", { name: t.language }).click();
+        // A list open: a new provider's "Start fra" (the language and the theme are segments since the audit of
+        // 2026-12-21, shell 10).
+        await pg.locator("form.add-provider").getByRole("combobox", { name: t.preset }).click();
         await pg.getByRole("listbox").waitFor();
-        await audit(pg, `settings language list ${tag}`);
+        await audit(pg, `settings provider list ${tag}`);
         await pg.keyboard.press("Escape");
         // A removal's question.
         await pg.getByRole("button", { name: t.removeP1 }).click();

@@ -498,6 +498,10 @@ this computer.
 - **Segments:** DA/EN and the theme (moon and sun, with a tooltip word), 24px inside a 9px group; pressed is ink under
   the glass-blue lens. Each theme tooltip sits above its own segment, centred on it, compact (12px on a 16px line, no
   vertical padding), 3px out, so it fits between the segments and the e-conomic card's Læs igen without covering it.
+  Indstillinger's Sprog and Udseende are the same segments, with the whole names ("Dansk | English"; the moon and
+  "Mørk", the sun and "Lys"), so a choice made in either place looks and works the same: one press, both choices in sight (the
+  audit of 2026-12-21, shell 10). A select is for more than three choices, or where an option carries more than its
+  name (the phase filter's counts).
 
 ### The lens (signature)
 `.lens` (`lib/lens.ts` measures the chosen button): one pane of glass under the chosen option of a row that slides to
