@@ -14,6 +14,9 @@ repository on GitHub starts its own numbering.
   - **Ordrebogen** marks the median DG its sentence names with a dashed line, and its end labels sit inside the plot.
   - **Tidslinje** in a narrow window or on a phone opens with this month two thirds across the months in sight.
   - **Gå til** shows a project's status by its icon, then the word, as the lists do.
+  - **Timer**'s four shades in the hours grid are far enough apart to tell each from the next, in light and dark mode.
+  - **Bemanding** draws each week's money in and out as a bar under its figure.
+  - **Ordrebogen** can show its projects as a table in the chart's place ("Vis som tabel").
 - **What the audit of 2026-12-21 found** ([each finding, and what became of it](docs/audit/2026-12-21.md)).
   - **Phones and keys:** nothing is cut or scrolls sideways at 320 px, every control shows its focus at 3:1 or more,
     "Gå til indhold" skips the sidebar, and after a decision, a drag or Gå til the focus lands where the work goes on.
