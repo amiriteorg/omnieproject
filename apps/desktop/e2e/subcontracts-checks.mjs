@@ -761,6 +761,14 @@ const nextAfter = async (pg, number) => {
     (await says(pg)) === "Tagværket Øst ApS: ingen fakturaer venter på en beslutning" && (await lines(pg)).length === 0,
     await says(pg),
   );
+  // The audit of 2026-12-21 (money 15): the list said "Alt er besluttet." while others waited. The count is the list's own,
+  // its 6 lines with every firm shown, the held one with them (the summary's 5 leaves it out: money 10).
+  const decide = flat(await pg.locator(".ue-decisions").innerText());
+  check(
+    "…and its list says what waits from the others, never that all is decided",
+    decide.includes("Intet venter fra Tagværket Øst ApS · 6 fra andre firmaer") && !decide.includes("Alt er besluttet"),
+    decide,
+  );
   const putBack = pg.getByRole("button", { name: "Læg tilbage" });
   await putBack.click();
   check(

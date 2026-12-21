@@ -232,6 +232,9 @@ export function SubcontractsView({
   // summary stays every firm's.
   const shown = useMemo(() => (picked ? [picked] : rows), [picked, rows]);
   const toDecide = useMemo(() => decisions(shown), [shown]);
+  // With a firm chosen, how many wait from the others: said where the chosen one has none, so the list never says all is
+  // decided while others wait (the audit of 2026-12-21, money 15).
+  const fromOthers = useMemo(() => (picked ? decisions(rows).length - toDecide.length : 0), [picked, rows, toDecide]);
   const sums = useMemo(() => totals(shown, today), [shown, today]);
   const pageSums = useMemo(() => (picked ? totals(rows, today) : sums), [picked, rows, sums, today]);
   /** Shows a firm, or every firm: the invoices that stay glide to their places (the Same Marks Rule); pressed in the chart,
@@ -522,7 +525,18 @@ export function SubcontractsView({
               <Panel aria-labelledby="ue-decisions" className="ue-decisions">
                 <PanelHead id="ue-decisions" title={u.decisions.title} info={u.decisions.note} />
                 {toDecide.length === 0 ? (
-                  <p className="m-0 px-5 pt-3 pb-4 text-[13.5px] text-ink-3">{u.decisions.none}</p>
+                  <p className="m-0 px-5 pt-3 pb-4 text-[13.5px] text-ink-3">
+                    {!picked
+                      ? u.decisions.none
+                      : fill(
+                          fromOthers === 0
+                            ? u.decisions.noneFrom
+                            : fromOthers === 1
+                              ? u.decisions.noneFromOther
+                              : u.decisions.noneFromOthers,
+                          { firm: picked.firm.body.name, count: fromOthers },
+                        )}
+                  </p>
                 ) : (
                   <ul className="m-0 mt-3 grid list-none gap-0 p-0">
                     {toDecide.map((d) => (
