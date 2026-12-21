@@ -206,6 +206,62 @@ for (const width of [390, 640]) {
   await pg.close();
 }
 
+// Underentreprenører's firms: the open row spans all seven columns, so the ones a narrow window hides kept a share of
+// the width. Godkendt had 17px at 320px and split "205.000" in two; at 640px the shown columns filled 2/3 of the row.
+// Narrow, the figures the row leaves out are in its open view, and the firm's invoices fit beside them.
+for (const width of [320, 640]) {
+  const pg = await page(width, 900);
+  if (width < 700) await pg.getByRole("button", { name: "Åbn menuen" }).first().click();
+  await pg
+    .getByRole("navigation")
+    .getByRole("button", { name: /^Underentreprenører/ })
+    .first()
+    .click();
+  const firms = pg.locator(".ue-firms");
+  await firms.waitFor({ timeout: 20_000 });
+  const nordlys = firms.locator("tbody > tr").filter({ hasText: "Nordlys" }).first();
+  await nordlys.getByRole("button").first().click();
+  await pg.locator(".ue-firm-open").waitFor({ timeout: 10_000 });
+  const layout = await firms.evaluate((panel) => {
+    const seen = (el) => getComputedStyle(el).display !== "none";
+    const lines = (el) => {
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      return new Set([...range.getClientRects()].filter((r) => r.width > 0).map((r) => Math.round(r.top))).size;
+    };
+    const heads = [...panel.querySelectorAll(":scope > table > thead > tr > th")].filter(seen);
+    const table = panel.querySelector(":scope > table").getBoundingClientRect();
+    const cells = [...panel.querySelectorAll(":scope > table > tbody > tr:not(.ue-firm-open) > td")].filter(seen);
+    const amounts = cells.filter((td) => /^[\d.,−-]+$/.test(td.textContent.trim()));
+    return {
+      filled: Math.round(table.right - heads[heads.length - 1].getBoundingClientRect().right),
+      spilled: cells.filter((td) => td.scrollWidth > td.clientWidth + 1).map((td) => td.textContent),
+      split: amounts.filter((td) => lines(td) > 1).map((td) => td.textContent),
+    };
+  });
+  check(
+    `the firms at ${width}px: the shown columns fill the row, no amount split or spilling out of its cell`,
+    layout.filled <= 1 && layout.spilled.length === 0 && layout.split.length === 0,
+    JSON.stringify(layout),
+  );
+  const figures = pg.locator(".ue-firm-figures");
+  const listed = (await figures.count()) > 0 ? (await figures.innerText()).replace(/\s+/g, " ").trim() : "";
+  const want =
+    width < 560
+      ? "Kontrakt 438.000 Faktureret 400.000 Tilbageholdt 22.777,78 Tilbage 38.000"
+      : "Faktureret 400.000 Tilbageholdt 22.777,78 Tilbage 38.000";
+  check("…Nordlys open lists what the row leaves out", listed === want, listed);
+  const invoices = pg.locator(".ue-firm-open table");
+  const status = [];
+  for (const cell of await invoices.locator("tbody td:last-child").all()) status.push(await shown(cell));
+  check(
+    "…and its invoices are whole, Status in sight",
+    status.length === 3 && status.every((m) => m.shown === 100),
+    JSON.stringify(status),
+  );
+  await pg.close();
+}
+
 check("no errors in the page", errors.length === 0, errors.join(" | "));
 await browser.close();
 console.log(results.join("\n"));

@@ -3286,6 +3286,7 @@ const EN = {
       extras: "incl. {count} additions",
       extrasOne: "incl. 1 addition",
       invoices: "Invoices from {firm}",
+      invoice: "Invoice",
       noInvoices: "No invoices yet.",
       state: {
         approved: "Approved {amount}",
