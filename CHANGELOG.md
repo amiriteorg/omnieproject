@@ -6,6 +6,9 @@ repository on GitHub starts its own numbering.
 
 ## Unreleased
 
+- **WebKit and Firefox** ([what ran](docs/audit/2026-12-21.md#webkit-and-firefox)): the web build's checks, and Timer's, Ordrebogen's, Betalingsplaner's, Nøgletal's and Underentreprenører's, pass in both.
+  - **Underentreprenører** opened from another place shows the project asked for at once, not every project's first.
+  - **In Safari and the Mac app,** Escape after a click on a firm's bar puts every firm back.
 - **What the design review of 2026-12-21 found** ([each finding](docs/audit/2026-12-21.md#the-design-review-of-2026-12-21)).
   - **Betalingsplaner** draws how far each plan is invoiced: a bar in invoicing's colour and its percent under
     Faktureret.
