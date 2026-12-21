@@ -1,4 +1,5 @@
 import { type RefObject, useEffect, useRef, useState } from "react";
+import { useScrollEdges } from "./scroll-x.tsx";
 import { Button } from "./ui/button.tsx";
 
 // A page's sections, in a bar that stays at the top while the page scrolls: a quiet button for each section on the
@@ -51,12 +52,16 @@ export function SectionsBar({
     watch.observe(root, { childList: true, subtree: true });
     return () => watch.disconnect();
   }, [page]);
+  // On a phone, while there are sections past its right edge, the edge fades into the ground (the QC of 2026-12-20:
+  // "Stade" was cut there, with nothing to say more followed).
+  const { watch, more } = useScrollEdges();
   if (present.length < 2) return null;
   return (
     // Stays at the top of the window while the page scrolls: quiet buttons on the ground, a hairline under them. The
     // headings they lead to stop below it.
     // On a phone it is one row that scrolls sideways, not three rows held over the page.
     <nav
+      ref={watch}
       className="section-bar sticky top-0 z-[3] mb-4 flex flex-wrap gap-1 border-border border-b bg-background py-2 @max-[600px]/work:flex-nowrap @max-[600px]/work:overflow-x-auto @max-[600px]/work:[scrollbar-width:none]"
       aria-label={label}
     >
@@ -77,6 +82,12 @@ export function SectionsBar({
             {name}
           </Button>
         ))}
+      {more ? (
+        <span
+          aria-hidden="true"
+          className="section-more pointer-events-none sticky right-0 -ml-10 w-10 shrink-0 bg-[linear-gradient(to_left,var(--color-background)_25%,transparent)]"
+        />
+      ) : null}
     </nav>
   );
 }

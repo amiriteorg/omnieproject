@@ -1,6 +1,7 @@
 import { type DesktopUi, fill, formatAgo, formatDate, formatMoney, formatPercent, type Lang } from "@omnie/localization";
 import { useEffect, useRef, useState } from "react";
 import { AboutButton, AboutText, Kept, Panel, QuietButton, useAbout } from "../components/panel.tsx";
+import { ScrollX } from "../components/scroll-x.tsx";
 import { Hook } from "../components/shell/mark.tsx";
 import { Skeleton } from "../components/ui/skeleton.tsx";
 import { Amount, errorText, Money, unbroken } from "../components.tsx";
@@ -135,7 +136,7 @@ function CompareCosts({
         {c.matched === 0 && lines.length > 0 ? t.economic.noneMatch : t.economic.compareNote}
       </p>
       {/* Relative: the cells' screen-reader text is placed absolutely, and so stays inside the scroll, not past the page. */}
-      <div className="relative max-w-[860px] overflow-x-auto">
+      <ScrollX className="relative max-w-[860px]">
         <table className="economic-compare mb-[10px] w-full border-collapse tabular-nums @max-md/work:text-[13px]">
           <caption className="caption-top pb-[6px] text-left font-medium text-[13px] text-ink-2">{t.economic.compare}</caption>
           <thead>
@@ -205,7 +206,7 @@ function CompareCosts({
             </tr>
           </tfoot>
         </table>
-      </div>
+      </ScrollX>
       {c.economicOnly.length > 0 ? (
         <table className="economic-only mb-[10px] w-full max-w-[860px] border-collapse tabular-nums">
           <caption className="caption-top pb-[6px] text-left text-[13px] text-ink-2">

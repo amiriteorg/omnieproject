@@ -133,7 +133,7 @@ const firmRow = (pg, name) => pg.locator(".ue-firms tbody tr").filter({ hasText:
     "drawn: the office's judgement short, and 72.000 justified against 48.000 before and 24.000 now, no red",
     sDrawn.short === "Kontoret: 75 %" &&
       sDrawn.hidden === "true" &&
-      sDrawn.labels?.join(" | ") === "berettiget 72.000,00 kr. | faktureret 72.000,00 kr." &&
+      sDrawn.labels?.join(" | ") === "berettiget 72.000,00 kr. | faktureret 72.000,00 kr., heraf 48.000,00 kr. før" &&
       sWork.length === 1 &&
       sBills.length === 2 &&
       sBills[1].w > 0 &&
@@ -146,7 +146,7 @@ const firmRow = (pg, name) => pg.locator(".ue-firms tbody tr").filter({ hasText:
   check(
     "drawn: the stade's part and month short, and the invoice beyond the work in red past what is justified",
     naDrawn.short === "Stade 95 % · Opgang A · nov. 2026" &&
-      naDrawn.labels?.join(" | ") === "berettiget 374.490,00 kr. | faktureret 400.000,00 kr." &&
+      naDrawn.labels?.join(" | ") === "berettiget 374.490,00 kr. | faktureret 400.000,00 kr., heraf 205.000,00 kr. før" &&
       naDrawn.bars?.[1].length === 3 &&
       naDrawn.bars[1][2].red &&
       naDrawn.bars[1][2].w > 0,
@@ -182,6 +182,20 @@ const firmRow = (pg, name) => pg.locator(".ue-firms tbody tr").filter({ hasText:
     "the work done shows what may be paid, and the share held back until handover after it",
     payable > 0 && Math.abs(payable / (payable + held) - 0.9) < 0.01,
     `${payable} + ${held}`,
+  );
+  // The QC of 2026-12-20: the held-back share, and an invoice's part approved before, were the same colour at 40 %, 1.74:1
+  // on the card. Both are drawn open now, their edge in the colour itself at full strength.
+  const open = async (where) =>
+    where.evaluate((e) => {
+      const s = getComputedStyle(e);
+      return { opacity: s.opacity, edge: s.boxShadow.includes("inset") };
+    });
+  const heldLook = await open(nordlys.locator('[data-part="held"]'));
+  const beforeLook = await open(line(pg, "S-5602").locator(".work-meter > span").nth(2).locator("span").first());
+  check(
+    "what is held back, and what was approved before, are drawn open, their edge at full strength",
+    heldLook.opacity === "1" && heldLook.edge && beforeLook.opacity === "1" && beforeLook.edge,
+    JSON.stringify({ heldLook, beforeLook }),
   );
   const flag = nordlys.locator(".firm-beyond");
   check(

@@ -271,37 +271,29 @@ const empty = {
 }
 
 {
-  // (5) Removing a plan asks first, in its dialog; Annuller keeps it and returns focus to Fjern fra planen; while
-  // asking, form fields are disabled so Enter cannot save; confirming removes it.
+  // (5) Fjern fra planen removes it at once, says who and which project, with Fortryd under the page's head; Fortryd
+  // brings it back as it was (the QC of 2026-12-20: it asked a second time, and there was no way back).
   const pg = await page({ place: "crew" });
   const dialog = pg.locator("dialog.crew-dialog");
   const plans = () => pg.evaluate(() => window.__plan.assignments.length);
+  const before = await pg.evaluate(() => JSON.stringify(window.__plan.assignments));
   await pg.getByRole("button", { name: /^039 Amagerbrogade 140:/ }).click();
   await dialog.waitFor();
   await dialog.getByRole("button", { name: "Fjern fra planen" }).click();
-  await pg.waitForTimeout(150);
-  const asked = (await dialog.locator(".crew-ask").count()) ? await text(dialog.locator(".crew-ask")) : "";
+  await dialog.waitFor({ state: "detached" });
+  const said = await text(pg.locator(".crew-said"));
   check(
-    "Fjern fra planen asks first, naming who, which project and which weeks",
-    (await plans()) === 3 && asked.includes("Fjern Ida Holm fra 039 Amagerbrogade 140 i uge 51 til uge 5?"),
-    `${await plans()} plans · ${asked}`,
+    "Fjern fra planen removes it at once, saying who and which project, with Fortryd",
+    (await plans()) === 2 && said === "Ida Holm er taget af 039 Amagerbrogade 140 Fortryd",
+    `${await plans()} plans · ${said}`,
   );
-  if (asked) {
-    const disabledWhileAsking = await dialog.locator("input[type=number]").isDisabled();
-    check("…fields are disabled while the remove confirmation is open", disabledWhileAsking);
-    await dialog.locator(".crew-ask").getByRole("button", { name: "Annullér" }).click();
-    await pg.waitForTimeout(50);
-    const focusAfterCancel = await pg.evaluate(() => document.activeElement?.className ?? "");
-    check(
-      "…Annuller keeps the plan, keeps the dialog, and returns focus to Fjern fra planen",
-      (await plans()) === 3 && (await dialog.count()) === 1 && focusAfterCancel.includes("crew-remove"),
-      focusAfterCancel,
-    );
-    await dialog.getByRole("button", { name: "Fjern fra planen" }).click();
-    await dialog.locator(".crew-ask").getByRole("button", { name: "Fjern fra planen" }).click();
-    await dialog.waitFor({ state: "detached" });
-    check("…and the answer removes it", (await plans()) === 2);
-  }
+  await pg.locator(".crew-said").getByRole("button", { name: "Fortryd" }).click();
+  await pg.locator(".crew-said", { hasText: "Fortrudt" }).waitFor();
+  check(
+    "…Fortryd brings it back as it was",
+    (await pg.evaluate(() => JSON.stringify(window.__plan.assignments))) === before,
+    await text(pg.locator(".crew-said")),
+  );
   await close(pg);
 }
 

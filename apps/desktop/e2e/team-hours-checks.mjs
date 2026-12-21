@@ -83,6 +83,19 @@ check(
     gaps.join(" | "),
   );
 }
+// …and the same days are marked in the grid, outlined in Warning: on the dark card an empty day was 1.1:1, all but gone
+// (the QC of 2026-12-20).
+{
+  const said = (await pg.locator(".team-flaws li").allInnerTexts()).filter((s) => s.includes("ingen timer")).length;
+  const marked = await pg
+    .locator(".team-grid td[data-gap]")
+    .evaluateAll((cs) => cs.map((c) => ({ outline: getComputedStyle(c).outlineStyle, text: c.innerText.trim() })));
+  check(
+    "those days are marked in the grid, with a dashed outline, as many as are said",
+    said > 0 && marked.length === said && marked.every((m) => m.outline === "dashed" && m.text === ""),
+    `${said} said · ${JSON.stringify(marked)}`,
+  );
+}
 check(
   "a day's hours are in its cell; today and the days to come have none",
   /^\d+(,\d+)?$/.test(await cell(pg, "Mads Kjær", 14)) &&
@@ -396,6 +409,35 @@ for (const theme of ["light", "dark"]) {
   await pg.waitForTimeout(300);
   const total = await inView("thead th:nth-last-child(2)");
   check("…and a month that is over on its totals", total !== null && total.left >= -1 && total.right >= -1, JSON.stringify(total));
+  await pg.close();
+}
+
+// The QC of 2026-12-20: on a phone the days' totals ran together ("37,537,5"), 2 px apart; at 1280 px too. Each is apart
+// from the next by 4 px or more, at both.
+{
+  const pg = await page();
+  await toHours(pg);
+  const closest = () =>
+    pg.locator(".team-grid tfoot td").evaluateAll((tds) => {
+      const boxes = tds
+        .map((td) => {
+          const r = document.createRange();
+          r.selectNodeContents(td);
+          const b = r.getBoundingClientRect();
+          return { text: td.innerText, left: b.left, right: b.right };
+        })
+        .filter((b) => b.text);
+      return Math.min(...boxes.slice(1).map((b, i) => b.left - boxes[i].right));
+    });
+  const wide = await closest();
+  await pg.setViewportSize({ width: 390, height: 844 });
+  await pg.waitForTimeout(200);
+  const phone = await closest();
+  check(
+    "the days' totals stand apart, 4 px or more, at 1280 px and on a phone",
+    wide >= 4 && phone >= 4,
+    `${wide.toFixed(1)} / ${phone.toFixed(1)}`,
+  );
   await pg.close();
 }
 

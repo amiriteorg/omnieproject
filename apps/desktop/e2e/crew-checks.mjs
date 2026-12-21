@@ -230,16 +230,31 @@ const focused = (pg) => pg.evaluate(() => `${document.activeElement?.tagName}:${
   await pg.getByRole("button", { name: "Denne uge" }).click();
   check("Denne uge comes back", (await text(pg.locator(".crew-range"))) === "Uge 51 til 9");
 
-  // Remove Ida: asked first, as she is on two plans; both go with her.
+  // Remove Ida: at once, though she is on two plans, both going with her; said, with Fortryd, and ⌘Z brings her and
+  // them back (the QC of 2026-12-20: a second question, and no way back).
+  const beforeIda = await saved(pg);
   await pg.getByRole("button", { name: /^Ida Holm Tømrer, / }).click();
   await dialog(pg).getByRole("button", { name: "Fjern" }).click();
-  check("removing someone on a plan asks first", (await text(dialog(pg).locator(".crew-ask"))).includes("Fjern Ida Holm fra holdet?"));
-  check("the focus moves to the answer, as the button that asked is gone", (await focused(pg)) === "BUTTON:Fjern", await focused(pg));
-  await dialog(pg).locator(".crew-ask").getByRole("button", { name: "Fjern" }).click();
   await dialog(pg).waitFor({ state: "detached" });
   plan = await saved(pg);
-  check("she goes, with what she was on", plan.people.length === 1 && plan.people[0].name === "Bo Lind" && plan.assignments.length === 0);
+  check(
+    "removing someone on a plan: gone at once, with what she was on",
+    plan.people.length === 1 && plan.people[0].name === "Bo Lind" && plan.assignments.length === 0,
+  );
   check("her row gone, the focus is on the page's heading", (await focused(pg)) === "H1:Bemanding", await focused(pg));
+  const goneSaid = await text(pg.locator(".crew-said"));
+  check("…said, with Fortryd", goneSaid === "Ida Holm er fjernet Fortryd", goneSaid);
+  // ⌘Z on every system: the page is told it is on a Mac (browser.mjs), Linux in CI included.
+  await pg.keyboard.press("Meta+z");
+  await pg.locator(".crew-said", { hasText: "Fortrudt" }).waitFor();
+  plan = await saved(pg);
+  check(
+    "⌘Z brings her back, with both her plans",
+    JSON.stringify(plan.people) === JSON.stringify(beforeIda.people) &&
+      JSON.stringify(plan.assignments) === JSON.stringify(beforeIda.assignments),
+    `${plan.people.length} people, ${plan.assignments.length} plans`,
+  );
+  check("…and her row is there again", (await pg.getByRole("button", { name: /^Ida Holm Tømrer, / }).count()) === 1);
   await pg.close();
 }
 
@@ -784,6 +799,42 @@ const focused = (pg) => pg.evaluate(() => `${document.activeElement?.tagName}:${
     "a failed save is said in the dialog, which stays open with the project chosen",
     (await text(d.locator(".banner.critical"))).includes("Bemandingsplanen kunne ikke gemmes") &&
       (await d.getByRole("combobox", { name: "Projekt", exact: true }).inputValue()) === "036",
+  );
+  await pg.close();
+}
+
+{
+  // The QC of 2026-12-20: every bar was the same slate, and a short one cut its name to "041 Fr…". A project has its
+  // own colour, the same on every row; a bar too short for its name says the number, the name in its label.
+  const pg = await page({
+    people: [
+      { id: "p1", name: "Ida Holm", role: "" },
+      { id: "p2", name: "Bo Lind", role: "" },
+    ],
+    assignments: [
+      { id: "a1", person: "p1", project: "036", projectName: "Strandvejen 12", from: "2026-12-14", weeks: 4 },
+      { id: "a2", person: "p2", project: "036", projectName: "Strandvejen 12", from: "2026-12-14", weeks: 4 },
+      { id: "a3", person: "p2", project: "041", projectName: "Frederiksberg Allé 3, bagbygning", from: "2027-01-11", weeks: 1 },
+    ],
+  });
+  const bars = await pg.locator(".crew-bar").evaluateAll((bs) =>
+    bs.map((b) => ({
+      project: b.querySelector("span")?.textContent,
+      edge: getComputedStyle(b).boxShadow,
+      text: b.innerText.trim(),
+      label: b.getAttribute("aria-label") ?? "",
+    })),
+  );
+  const of = (n) => bars.filter((b) => b.project === n);
+  check(
+    "a project has its own colour, the same on every row",
+    of("036").length === 2 && of("036")[0].edge === of("036")[1].edge && of("041")[0]?.edge !== of("036")[0].edge,
+    bars.map((b) => `${b.project} ${b.edge}`).join(" | "),
+  );
+  check(
+    "a bar too short for its name says the number, the name still in its label",
+    of("041")[0]?.text === "041" && of("041")[0]?.label.includes("Frederiksberg Allé 3, bagbygning"),
+    JSON.stringify(of("041")[0]),
   );
   await pg.close();
 }

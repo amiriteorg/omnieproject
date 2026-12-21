@@ -222,6 +222,21 @@ check("the month's chart says its hours by project in words", (await pg.locator(
 check("axe: Mine timer on a phone, light", (await audit(pg)).length === 0, (await audit(pg)).join(" | "));
 await pg.getByRole("button", { name: "Næste måned" }).click();
 check("Næste måned comes back to this month, on today", (await dayHeading()) === "Tirsdag 15. december");
+// The day shown is marked under the axis, not outlined the chart's full height: that read as a day bigger than any (the QC
+// of 2026-12-20).
+{
+  const chosen = await pg.locator(".month-bars button[data-chosen]").evaluateAll((bs) =>
+    bs.map((b) => {
+      const mark = getComputedStyle(b, "::after");
+      return { outline: getComputedStyle(b).outlineStyle, mark: mark.content !== "none" ? mark.height : null };
+    }),
+  );
+  check(
+    "the day shown is marked under its column, with no outline around the chart's height",
+    chosen.length === 1 && chosen[0].outline === "none" && chosen[0].mark === "4px",
+    JSON.stringify(chosen),
+  );
+}
 check("axe: Mine timer on a phone, light, this month", (await audit(pg)).length === 0, (await audit(pg)).join(" | "));
 
 // Dark, and English, from the menu.

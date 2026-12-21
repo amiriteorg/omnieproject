@@ -225,6 +225,15 @@ export function doubleBookings(plan: CrewPlan, start: string, count: number): Do
   return found;
 }
 
+/** The colours a plan's projects take on Bemanding: one each of the eight (1–8), in project-number order, so a project
+ * is the same colour on every row, whatever trade is shown; past eight, none (the bar's slate). The order of the eight
+ * is the validated one (dataviz); a ninth is never a made-up colour (the QC of 2026-12-20: every bar was slate). */
+export const PROJECT_COLOURS = 8;
+export function projectColours(plan: CrewPlan): ReadonlyMap<string, number> {
+  const numbers = [...new Set(plan.assignments.map((a) => a.project))].sort((x, y) => x.localeCompare(y, "da", { numeric: true }));
+  return new Map(numbers.slice(0, PROJECT_COLOURS).map((n, i) => [n, i + 1]));
+}
+
 /** The crew in the order shown: by name, as Danish sorts it. */
 export function byName(people: readonly CrewPerson[]): CrewPerson[] {
   return [...people].sort((x, y) => x.name.localeCompare(y.name, "da") || x.id.localeCompare(y.id));

@@ -3,6 +3,7 @@ import { type DesktopUi, fill, formatAgo, formatDateTime, formatMonth, formatPer
 import { type FormEvent, type KeyboardEvent, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { EMPTY, FIELD, FIELD_LABEL, LINK, PAGE_BODY, PageHead, SELECT } from "../components/page.tsx";
 import { KpiStrip, Panel, PanelHead, QuietButton, Reading } from "../components/panel.tsx";
+import { PINNED, ScrollX } from "../components/scroll-x.tsx";
 import { Button } from "../components/ui/button.tsx";
 import { ExportButton, errorText } from "../components.tsx";
 import { Icon } from "../icons.tsx";
@@ -974,11 +975,13 @@ function StadeEditor({
         <PanelHead id="stade-months" title={e.months.title} info={e.months.note} />
         {stade.months.length === 0 ? <p className={EMPTY}>{e.months.empty}</p> : null}
         {stade.months.length > 0 ? (
-          <div className="mt-2 overflow-x-auto">
+          // On a phone the months scroll sideways under their names, and the edge says there is more (the QC of
+          // 2026-12-20).
+          <ScrollX className="mt-2">
             <table className="stade-months-table w-full min-w-[640px] border-collapse text-[13.5px]">
               <thead>
                 <tr>
-                  <th scope="col" className={cn(HEAD, "pl-5")}>
+                  <th scope="col" className={cn(HEAD, PINNED, "pl-5")}>
                     {e.months.month}
                   </th>
                   {stade.parts.map((p) => (
@@ -1010,7 +1013,7 @@ function StadeEditor({
                   const monthName = formatMonth(lang, m.month);
                   return (
                     <tr key={m.month} data-month={m.month}>
-                      <th scope="row" className="whitespace-nowrap px-3 py-1.5 pl-5 text-left align-middle font-medium">
+                      <th scope="row" className={cn(PINNED, "whitespace-nowrap px-3 py-1.5 pl-5 text-left align-middle font-medium")}>
                         {monthName}
                       </th>
                       {stade.parts.map((p) => (
@@ -1071,7 +1074,7 @@ function StadeEditor({
                 })}
               </tbody>
             </table>
-          </div>
+          </ScrollX>
         ) : null}
         {editable ? (
           <div className="flex flex-wrap items-center gap-3 border-border border-t px-5 py-3">

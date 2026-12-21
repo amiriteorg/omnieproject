@@ -14,6 +14,7 @@ import { type DesktopUi, fill, formatDateTime, formatPercent, type Lang } from "
 import { type FormEvent, type ReactNode, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { FIELD, FIELD_LABEL, LINK, LOCKED_FIELDS, PageHead, SELECT } from "../components/page.tsx";
 import { KpiStrip, Panel, PanelHead, QuietButton, Reading } from "../components/panel.tsx";
+import { ScrollX } from "../components/scroll-x.tsx";
 import { Button } from "../components/ui/button.tsx";
 import { errorText } from "../components.tsx";
 import { Icon } from "../icons.tsx";
@@ -850,7 +851,7 @@ function Lines({
   return (
     <Panel aria-labelledby="budget-lines">
       <PanelHead id="budget-lines" title={e.lines} info={e.linesNote} />
-      <div className="overflow-x-auto px-3 pb-2">
+      <ScrollX className="px-3 pb-2">
         <table className="budget-lines w-full min-w-[620px] border-collapse text-[13.5px]">
           <thead>
             <tr>
@@ -937,7 +938,7 @@ function Lines({
             </tr>
           </tbody>
         </table>
-      </div>
+      </ScrollX>
       {editable ? (
         <form className="flex flex-wrap items-start gap-2 border-border border-t px-5 py-3" onSubmit={add}>
           <input
@@ -1272,7 +1273,7 @@ function ChainPanel({
   return (
     <Panel aria-labelledby="budget-chain">
       <PanelHead id="budget-chain" title={e.chain} info={e.chainNote} />
-      <div className="overflow-x-auto px-3 pb-2">
+      <ScrollX className="px-3 pb-2">
         <table className="budget-chain w-full min-w-[620px] border-collapse text-[13.5px]">
           <thead>
             <tr>
@@ -1320,7 +1321,7 @@ function ChainPanel({
             })}
           </tbody>
         </table>
-      </div>
+      </ScrollX>
     </Panel>
   );
 }

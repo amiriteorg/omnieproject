@@ -973,7 +973,6 @@ export const desktopDa: DesktopUi = {
     save: "Gem",
     cancel: "Annullér",
     remove: "Fjern",
-    removePersonAsk: "Fjern {name} fra holdet? Det, personen er sat på, fjernes også.",
     assignNew: "Sæt på projekt",
     assignEdit: "Ret planen",
     project: "Projekt",
@@ -983,10 +982,18 @@ export const desktopDa: DesktopUi = {
     weekCount: "Antal uger",
     weekCountProblem: "Skriv et helt antal uger fra 1 til {max}.",
     removeAssignment: "Fjern fra planen",
-    removeAssignmentAsk: "Fjern {name} fra {project} i {weeks}? Alle ugerne fjernes.",
-    removeAssignmentAskOne: "Fjern {name} fra {project} i {weeks}?",
     noProjects: "Der er ingen projekter at planlægge på, før Budgetarkene eller e-conomic er læst.",
     saving: "Gemmer…",
+    // What a change did, under the page's head, with the way back.
+    said: {
+      saved: "Gemt",
+      assigned: "{name} er sat på {project}",
+      unassigned: "{name} er taget af {project}",
+      personAdded: "{name} er på holdet",
+      personRemoved: "{name} er fjernet",
+      undone: "Fortrudt",
+      undo: "Fortryd",
+    },
     trade: "Fag",
     projectName: "Projektnavn",
     firstWeek: "Første uge",
@@ -2759,6 +2766,7 @@ export const desktopDa: DesktopUi = {
     legend: {
       title: "Timer på en dag:",
       steps: ["op til 4", "op til 8", "op til 12", "over 12"],
+      gap: "ingen timer på en hverdag",
     },
     byProject: {
       title: "Timer pr. projekt",
@@ -2930,6 +2938,7 @@ export const desktopDa: DesktopUi = {
     judgedOfficeShort: "Kontoret: {percent}",
     meterJustified: "berettiget {amount}",
     meterInvoiced: "faktureret {amount}",
+    meterInvoicedBefore: "faktureret {amount}, heraf {before} før",
     justifies: "Arbejdet berettiger {amount} i alt, {before} godkendt før",
     justifiesFirst: "Arbejdet berettiger {amount}",
     may: "Kan godkendes: {amount}",
@@ -2993,7 +3002,7 @@ export const desktopDa: DesktopUi = {
     },
     chart: {
       title: "Faktureret mod udført arbejde",
-      note: "For hvert firma: hvad arbejdet er værd efter stade, og hvad firmaet har faktureret. Den mørke orange er det, der må betales for arbejdet; den lyse holdes tilbage til aflevering. Er den violette længere end den mørke orange, er der faktureret ud over arbejdet.",
+      note: "For hvert firma: hvad arbejdet er værd efter stade, og hvad firmaet har faktureret. Den fyldte orange er det, der må betales for arbejdet; den åbne holdes tilbage til aflevering. Er den blå længere end den fyldte orange, er der faktureret ud over arbejdet.",
       earned: "Udført efter stade",
       held: "Holdes tilbage til aflevering",
       beyond: "{amount} ud over arbejdet",

@@ -2,6 +2,7 @@ import { type DesktopUi, fill, formatAmount, formatMoney, formatPercent, type La
 import { Fragment, type KeyboardEvent, type ReactNode, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { LINK } from "../components/page.tsx";
 import { AboutButton, AboutText, ChartKey, PANEL_FOOT, Panel, Readout, useAbout } from "../components/panel.tsx";
+import { ScrollX } from "../components/scroll-x.tsx";
 import { Segment, Segmented } from "../components/segmented.tsx";
 import { Button } from "../components/ui/button.tsx";
 import { Amount, ExportButton, Meter } from "../components.tsx";
@@ -325,7 +326,7 @@ function CostsPanel({
       {editing ? <EditStatus t={t} project={project} editing={editing} undone={undone} /> : null}
       {/* The table scrolls inside its panel rather than widen the page; positioned, so the screen-reader text in its
           cells (absolute) is clipped with them. */}
-      <div className="relative overflow-x-auto">
+      <ScrollX className="relative">
         <table className={cn(TABLE, "costs")}>
           <caption className="sr-only">{t.finances.costsTitle}</caption>
           <thead>
@@ -429,7 +430,7 @@ function CostsPanel({
             />
           </tfoot>
         </table>
-      </div>
+      </ScrollX>
       <footer className={cn(PANEL_FOOT, "[&_p]:m-0 [&_p]:text-ink-3")}>
         {empty > 0 ? (
           <button type="button" className={LINK} aria-expanded={showEmpty} onClick={() => setShowEmpty((v) => !v)}>
@@ -1022,7 +1023,7 @@ export function MonthsPanel({
       {!anything ? (
         <p className="m-0 px-5 pt-[2px] pb-4 text-ink-3">{summed?.empty ?? t.finances.noMonths}</p>
       ) : asTable ? (
-        <div className="relative overflow-x-auto">
+        <ScrollX className="relative">
           <table className={cn(TABLE, "months")}>
             <caption className="sr-only">{title}</caption>
             <thead>
@@ -1074,7 +1075,7 @@ export function MonthsPanel({
               ))}
             </tbody>
           </table>
-        </div>
+        </ScrollX>
       ) : (
         <MonthChart
           t={t}

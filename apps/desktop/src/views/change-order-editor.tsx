@@ -3,6 +3,7 @@ import { type DesktopUi, fill, formatDateTime, formatPercent, type Lang } from "
 import { type FormEvent, type ReactNode, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { FIELD, FIELD_LABEL, LINK, LOCKED_FIELDS, PageHead, SELECT } from "../components/page.tsx";
 import { KpiStrip, Panel, PanelHead, QuietButton, Reading } from "../components/panel.tsx";
+import { ScrollX } from "../components/scroll-x.tsx";
 import { Button } from "../components/ui/button.tsx";
 import { Icon } from "../icons.tsx";
 import { type Step, stageName } from "../lib/budget.ts";
@@ -797,7 +798,7 @@ function Lines({
         title={e.lines}
         info={inForce && editable ? `${e.linesNote} ${fill(e.linesFromBudget, { stage: inForce.stage })}` : e.linesNote}
       />
-      <div className="overflow-x-auto px-3 pb-2">
+      <ScrollX className="px-3 pb-2">
         <table className="change-order-lines w-full min-w-[520px] border-collapse text-[13.5px]">
           <thead>
             <tr>
@@ -862,7 +863,7 @@ function Lines({
             </tr>
           </tbody>
         </table>
-      </div>
+      </ScrollX>
       {editable ? (
         <form className="flex flex-wrap items-start gap-2 border-border border-t px-5 py-3" onSubmit={add} data-fix="add-line">
           <input

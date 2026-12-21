@@ -1,7 +1,7 @@
 import { type DesktopUi, fill, formatDate, formatDateShort, formatMoney, type Lang, LOCALES, shortDates } from "@omnie/localization";
 import { type CSSProperties, type ReactNode, type RefObject, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { Loaded } from "../app.tsx";
-import { CHIP, DIALOG, EMPTY, FIELD, FIELD_LABEL, PAGE_BODY, PageHead, SELECT } from "../components/page.tsx";
+import { CHIP, DIALOG, EMPTY, FIELD, FIELD_LABEL, LINK, PAGE_BODY, PageHead, SELECT } from "../components/page.tsx";
 import {
   AboutButton,
   AboutText,
@@ -37,6 +37,7 @@ import {
   type Placed,
   placeRow,
   planText,
+  projectColours,
   sameTrade,
   tradesOf,
   weeksFrom,
@@ -55,7 +56,7 @@ import {
   type ProjectRow,
   RECORD_FILES,
 } from "../lib/ipc.ts";
-import { hint } from "../lib/platform.ts";
+import { hint, MAC } from "../lib/platform.ts";
 import { cn } from "../lib/utils.ts";
 
 // Bemanding: who works on which project, week by week. A row per person over twelve weeks (fewer where they don't
@@ -208,6 +209,10 @@ export function CrewView({ t, lang, loaded, open }: { t: DesktopUi; lang: Lang; 
     };
   }, [changed]);
 
+  // What the last change did, said under the page's head with Fortryd (or ⌘Z outside a field), which saves the plan as
+  // it was before it. Nothing is asked first: a plan removed comes back in a press (the QC of 2026-12-20).
+  const [said, setSaid] = useState<{ readonly text: string; readonly before: CrewPlan | null } | null>(null);
+
   const save = async (next: CrewPlan): Promise<boolean> => {
     setSaving(true);
     try {
@@ -223,6 +228,37 @@ export function CrewView({ t, lang, loaded, open }: { t: DesktopUi; lang: Lang; 
       setSaving(false);
     }
   };
+
+  /** Saves `next` and says `text`, with the way back to the plan as it was. */
+  const change = async (next: CrewPlan, text: string): Promise<boolean> => {
+    const before = plan;
+    if (!before || !(await save(next))) return false;
+    setSaid({ text, before });
+    return true;
+  };
+  const undo = async () => {
+    const before = said?.before;
+    if (!before || !plan || saving) return;
+    // The plan as it was, saved over the one there now (the web build sends the revision it was read from).
+    const { revision: _, ...was } = before;
+    if (await save(plan.revision === undefined ? was : { ...was, revision: plan.revision })) {
+      setSaid({ text: t.crew.said.undone, before: null });
+    }
+  };
+  const keys = useRef({ undo, open: editing !== null });
+  keys.current = { undo, open: editing !== null };
+  useEffect(() => {
+    const press = (e: KeyboardEvent) => {
+      const command = MAC ? e.metaKey : e.ctrlKey;
+      const field = e.target instanceof HTMLElement && e.target.closest("input, textarea, select, [contenteditable], [role=menu]");
+      if (command && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "z" && !field && !keys.current.open) {
+        e.preventDefault();
+        void keys.current.undo();
+      }
+    };
+    window.addEventListener("keydown", press);
+    return () => window.removeEventListener("keydown", press);
+  }, []);
 
   // The weeks that fit the plan's width, measured as it changes; twelve where there is room.
   const [count, setCount] = useState(MOST);
@@ -240,6 +276,7 @@ export function CrewView({ t, lang, loaded, open }: { t: DesktopUi; lang: Lang; 
   }, [scroller]);
   const weeks = useMemo(() => weeksFrom(start, count), [start, count]);
   const people = useMemo(() => byName(plan?.people ?? []), [plan]);
+  const colours = useMemo(() => projectColours(plan ?? { people: [], assignments: [] }), [plan]);
   // One trade at a time, once the crew has two or more: the rows, who is free and the double bookings follow it. It
   // holds only while its control is there: with fewer than two trades, or its own gone, it lets go, and isn't taken
   // up again when that trade comes back (the review of #67).
@@ -308,6 +345,18 @@ export function CrewView({ t, lang, loaded, open }: { t: DesktopUi; lang: Lang; 
             {errorText(t, error)}
           </p>
         ) : null}
+        <p className="crew-said m-0 flex min-h-0 flex-wrap items-center gap-x-3 text-[13px] text-ink-2 empty:hidden" role="status">
+          {said && !error ? (
+            <>
+              <span>{said.text}</span>
+              {said.before ? (
+                <button type="button" className={LINK} disabled={saving} title={MAC ? "⌘Z" : "Ctrl Z"} onClick={() => void undo()}>
+                  {t.crew.said.undo}
+                </button>
+              ) : null}
+            </>
+          ) : null}
+        </p>
 
         {!plan ? null : people.length === 0 ? (
           <div className={EMPTY}>
@@ -388,6 +437,7 @@ export function CrewView({ t, lang, loaded, open }: { t: DesktopUi; lang: Lang; 
                       t={t}
                       person={person}
                       plan={plan}
+                      colours={colours}
                       weeks={weeks}
                       thisWeek={thisWeek}
                       double={new Set(doubles.filter((d) => d.person.id === person.id).map((d) => d.week))}
@@ -507,18 +557,19 @@ export function CrewView({ t, lang, loaded, open }: { t: DesktopUi; lang: Lang; 
           t={t}
           person={editing.person}
           people={plan.people}
-          planned={editing.person ? plan.assignments.filter((a) => a.person === editing.person?.id).length : 0}
           saving={saving}
           onClose={() => setEditing(null)}
           onSave={async (person) => {
-            if (await save(withPerson(plan, person))) {
+            const known = plan.people.some((p) => p.id === person.id);
+            if (await change(withPerson(plan, person), known ? t.crew.said.saved : fill(t.crew.said.personAdded, { name: person.name }))) {
               setEditing(null);
               // Saved with another trade than the one shown, they would be out of sight: all trades again.
               if (chosen !== null && !sameTrade(person.role, chosen)) setTrade(null);
             }
           }}
           onRemove={async (id) => {
-            if (await save(withoutPerson(plan, id))) setEditing(null);
+            const name = plan.people.find((p) => p.id === id)?.name ?? "";
+            if (await change(withoutPerson(plan, id), fill(t.crew.said.personRemoved, { name }))) setEditing(null);
           }}
         />
       ) : null}
@@ -535,10 +586,22 @@ export function CrewView({ t, lang, loaded, open }: { t: DesktopUi; lang: Lang; 
           saving={saving}
           onClose={() => setEditing(null)}
           onSave={async (assignment) => {
-            if (await save(withAssignment(plan, assignment))) setEditing(null);
+            const known = plan.assignments.some((a) => a.id === assignment.id);
+            const text = known
+              ? t.crew.said.saved
+              : fill(t.crew.said.assigned, {
+                  name: plan.people.find((p) => p.id === assignment.person)?.name ?? "",
+                  project: projectLabel(assignment.project, assignment.projectName),
+                });
+            if (await change(withAssignment(plan, assignment), text)) setEditing(null);
           }}
           onRemove={async (id) => {
-            if (await save(withoutAssignment(plan, id))) setEditing(null);
+            const gone = plan.assignments.find((a) => a.id === id);
+            const text = fill(t.crew.said.unassigned, {
+              name: plan.people.find((p) => p.id === gone?.person)?.name ?? "",
+              project: gone ? projectLabel(gone.project, gone.projectName) : "",
+            });
+            if (await change(withoutAssignment(plan, id), text)) setEditing(null);
           }}
           onOpenProject={open}
         />
@@ -551,6 +614,7 @@ function Row({
   t,
   person,
   plan,
+  colours,
   weeks,
   thisWeek,
   double,
@@ -561,6 +625,7 @@ function Row({
   t: DesktopUi;
   person: CrewPerson;
   plan: CrewPlan;
+  colours: ReadonlyMap<string, number>;
   weeks: readonly string[];
   thisWeek: string;
   double: ReadonlySet<string>;
@@ -625,18 +690,28 @@ function Row({
         ))}
         {placed.map((p) => {
           const label = barLabel(t, p);
+          const colour = colours.get(p.assignment.project);
           return (
             <button
               key={p.assignment.id}
               type="button"
-              // A 28px bar in Ink 2 with Ground text; ink on hover. One going on past the weeks shown ends square there.
+              // A 28px bar in its project's colour: ink on a tint of it, the colour itself on its leading edge (a ninth
+              // project and on, slate); more of it on hover. One going on past the weeks shown ends square there. Too
+              // short for the name, the number alone: the name is in its label and title.
               className={cn(
-                "crew-bar z-0 mx-[2px] flex min-w-0 cursor-pointer items-center gap-[6px] overflow-hidden whitespace-nowrap rounded-[6px] border-0 bg-ink-2 px-2 font-medium text-[12px] text-background",
-                "hover:bg-ink focus-visible:outline-2 focus-visible:outline-[var(--accent)] focus-visible:outline-offset-1 focus-visible:outline-solid forced-colors:border forced-colors:border-[ButtonText]",
+                "crew-bar @container/bar z-0 mx-[2px] flex min-w-0 cursor-pointer items-center gap-[6px] overflow-hidden whitespace-nowrap rounded-[6px] border-0 bg-[color-mix(in_srgb,var(--bar)_16%,var(--surface))] px-2 font-medium text-[12px] text-ink shadow-[inset_3px_0_0_var(--bar)]",
+                "hover:bg-[color-mix(in_srgb,var(--bar)_28%,var(--surface))] focus-visible:outline-2 focus-visible:outline-[var(--accent)] focus-visible:outline-offset-1 focus-visible:outline-solid forced-colors:border forced-colors:border-[ButtonText]",
                 p.before && "before ml-0 rounded-l-none",
                 p.after && "after mr-0 rounded-r-none",
               )}
-              style={{ gridColumn: `${p.first + 1} / ${p.last + 2}`, gridRow: p.lane + 1 }}
+              style={
+                {
+                  gridColumn: `${p.first + 1} / ${p.last + 2}`,
+                  gridRow: p.lane + 1,
+                  "--bar": colour === undefined ? "var(--fill)" : `var(--project-${colour})`,
+                } as CSSProperties
+              }
+              data-colour={colour ?? "none"}
               aria-label={label}
               title={label}
               onClick={() => onBar(p.assignment)}
@@ -646,7 +721,7 @@ function Row({
               {p.assignment.projectName ? (
                 <>
                   {" "}
-                  <span className="truncate">{p.assignment.projectName}</span>
+                  <span className="truncate @max-[96px]/bar:hidden">{p.assignment.projectName}</span>
                 </>
               ) : null}
             </button>
@@ -723,7 +798,6 @@ function PersonDialog({
   t,
   person,
   people,
-  planned,
   saving,
   onClose,
   onSave,
@@ -732,7 +806,6 @@ function PersonDialog({
   t: DesktopUi;
   person: CrewPerson | null;
   people: readonly CrewPerson[];
-  planned: number;
   saving: boolean;
   onClose: () => void;
   onSave: (person: CrewPerson) => void;
@@ -740,13 +813,6 @@ function PersonDialog({
 }) {
   const [name, setName] = useState(person?.name ?? "");
   const [role, setRole] = useState(person?.role ?? "");
-  const [asking, setAsking] = useState(false);
-  const removeButton = useRef<HTMLButtonElement>(null);
-  const wasAsking = useRef(false);
-  useEffect(() => {
-    if (wasAsking.current && !asking) removeButton.current?.focus();
-    wasAsking.current = asking;
-  }, [asking]);
   const title = person ? t.crew.personEdit : t.crew.personNew;
   const kept = planText(name, 80);
   const twin = kept ? namesake(people, { id: person?.id ?? "", name: kept, role: planText(role, 60) }) : undefined;
@@ -756,7 +822,7 @@ function PersonDialog({
         className={FORM}
         onSubmit={(e) => {
           e.preventDefault();
-          if (!kept || asking) return;
+          if (!kept) return;
           onSave({ id: person?.id ?? newId(), name: kept, role: planText(role, 60) });
         }}
       >
@@ -769,7 +835,7 @@ function PersonDialog({
             maxLength={80}
             autoFocus
             autoComplete="off"
-            disabled={saving || asking}
+            disabled={saving}
             onChange={(e) => setName(e.target.value)}
           />
         </label>
@@ -781,7 +847,7 @@ function PersonDialog({
             maxLength={60}
             placeholder={t.crew.rolePlaceholder}
             autoComplete="off"
-            disabled={saving || asking}
+            disabled={saving}
             onChange={(e) => setRole(e.target.value)}
           />
         </label>
@@ -792,47 +858,20 @@ function PersonDialog({
             </p>
           ) : null}
         </div>
-        {asking && person ? (
-          <div className="crew-ask" role="alert">
-            <p className="m-0 mb-2">{fill(t.crew.removePersonAsk, { name: person.name })}</p>
-            <div className={BUTTONS}>
-              {/* The button that asked is gone, so the focus moves to the answer. */}
-              <Button
-                type="button"
-                disabled={saving}
-                // The focus would otherwise fall out of the dialog.
-                autoFocus
-                onClick={() => onRemove(person.id)}
-              >
-                {t.crew.remove}
-              </Button>
-              <QuietButton size="default" disabled={saving} onClick={() => setAsking(false)}>
-                {t.crew.cancel}
-              </QuietButton>
-            </div>
-          </div>
-        ) : (
-          <div className={BUTTONS}>
-            <Button type="submit" disabled={!kept || saving}>
-              {saving ? t.crew.saving : t.crew.save}
-            </Button>
-            <QuietButton size="default" disabled={saving} onClick={onClose}>
-              {t.crew.cancel}
+        {/* Removed at once, with what they were on: Fortryd under the page's head brings them back. */}
+        <div className={BUTTONS}>
+          <Button type="submit" disabled={!kept || saving}>
+            {saving ? t.crew.saving : t.crew.save}
+          </Button>
+          <QuietButton size="default" disabled={saving} onClick={onClose}>
+            {t.crew.cancel}
+          </QuietButton>
+          {person ? (
+            <QuietButton size="default" className="crew-remove ml-auto" onClick={() => onRemove(person.id)} disabled={saving}>
+              {t.crew.remove}
             </QuietButton>
-            {person ? (
-              <QuietButton
-                ref={removeButton}
-                size="default"
-                className="crew-remove ml-auto"
-                // With nothing planned there is nothing to lose: removed at once.
-                onClick={() => (planned > 0 ? setAsking(true) : onRemove(person.id))}
-                disabled={saving}
-              >
-                {t.crew.remove}
-              </QuietButton>
-            ) : null}
-          </div>
-        )}
+          ) : null}
+        </div>
       </form>
     </Dialog>
   );
@@ -876,14 +915,6 @@ function AssignDialog({
   const [from, setFrom] = useState(editing.from);
   const [weeks, setWeeks] = useState(String(before?.weeks ?? 1));
   const title = before ? t.crew.assignEdit : t.crew.assignNew;
-  // Removing a plan asks first, as removing someone does: it may hold many weeks, and there is no undo.
-  const [asking, setAsking] = useState(false);
-  const removeButton = useRef<HTMLButtonElement>(null);
-  const wasAsking = useRef(false);
-  useEffect(() => {
-    if (wasAsking.current && !asking) removeButton.current?.focus();
-    wasAsking.current = asking;
-  }, [asking]);
   // The weeks it can start in: around the one it is planned from.
   const choices = useMemo(() => weeksFrom(addWeeks(editing.from, -CHOOSE_BEFORE), CHOOSE_WEEKS), [editing.from]);
   // If an unpaired e-conomic row and a Budgetark share a number, prefer the saved name, then the row with a Budgetark.
@@ -920,7 +951,7 @@ function AssignDialog({
         className={FORM}
         onSubmit={(e) => {
           e.preventDefault();
-          if (!fine || asking) return;
+          if (!fine) return;
           onSave({
             id: before?.id ?? newId(),
             person,
@@ -934,7 +965,7 @@ function AssignDialog({
         <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
           <h2 className={DIALOG_TITLE}>{title}</h2>
           {before && row ? (
-            <QuietButton disabled={saving || asking} title={projectLabel(row.number, row.name)} onClick={() => onOpenProject(row.key)}>
+            <QuietButton disabled={saving} title={projectLabel(row.number, row.name)} onClick={() => onOpenProject(row.key)}>
               {changed ? t.crew.openProjectUnsaved : t.crew.openProject}
               <Icon name="forward" size={15} />
             </QuietButton>
@@ -942,13 +973,7 @@ function AssignDialog({
         </div>
         <label className={LABEL}>
           <span className={cn("crew-label", FIELD_LABEL)}>{t.crew.person}</span>
-          <select
-            className={SELECT}
-            ref={personField}
-            value={person}
-            disabled={saving || asking}
-            onChange={(e) => setPerson(e.target.value)}
-          >
+          <select className={SELECT} ref={personField} value={person} disabled={saving} onChange={(e) => setPerson(e.target.value)}>
             {people.map((p) => (
               <option key={p.id} value={p.id}>
                 {p.role ? `${p.name} · ${p.role}` : p.name}
@@ -958,7 +983,7 @@ function AssignDialog({
         </label>
         <label className={LABEL}>
           <span className={cn("crew-label", FIELD_LABEL)}>{t.crew.project}</span>
-          <select className={SELECT} value={project} disabled={saving || asking} onChange={(e) => setProject(e.target.value)}>
+          <select className={SELECT} value={project} disabled={saving} onChange={(e) => setProject(e.target.value)}>
             <option value="" disabled>
               {t.crew.chooseProject}
             </option>
@@ -980,7 +1005,7 @@ function AssignDialog({
         <div className="grid grid-cols-[minmax(0,1fr)_7.5em] gap-[12px]">
           <label className={LABEL}>
             <span className={cn("crew-label", FIELD_LABEL)}>{t.crew.fromWeek}</span>
-            <select className={SELECT} value={from} disabled={saving || asking} onChange={(e) => setFrom(e.target.value)}>
+            <select className={SELECT} value={from} disabled={saving} onChange={(e) => setFrom(e.target.value)}>
               {choices.map((w) => (
                 <option key={w} value={w}>
                   {fill(t.crew.weekOption, { week: weekNumber(w), date: formatDate(lang, w) })}
@@ -997,7 +1022,7 @@ function AssignDialog({
               max={MAX_WEEKS}
               step={1}
               value={weeks}
-              disabled={saving || asking}
+              disabled={saving}
               onChange={(e) => setWeeks(e.target.value)}
               aria-invalid={!weeksFine}
               aria-describedby={weeksFine ? undefined : "crew-weeks-problem"}
@@ -1048,52 +1073,20 @@ function AssignDialog({
               </div>
             ) : null}
           </div>
-          {asking && before ? (
-            <div className="crew-ask" role="alert">
-              {/* What goes is the plan as saved, whatever is being changed in the fields above. */}
-              <p className="m-0 mb-2">
-                {fill(before.weeks === 1 ? t.crew.removeAssignmentAskOne : t.crew.removeAssignmentAsk, {
-                  name: people.find((p) => p.id === before.person)?.name ?? "",
-                  project: projectLabel(before.project, before.projectName),
-                  weeks: overlapWeeksText(t, {
-                    project: before.project,
-                    projectName: before.projectName,
-                    from: before.from,
-                    to: lastWeek(before),
-                  }),
-                })}
-              </p>
-              <div className={BUTTONS}>
-                {/* The button that asked is gone, so the focus moves to the answer. */}
-                <Button type="button" disabled={saving} autoFocus onClick={() => onRemove(before.id)}>
-                  {t.crew.removeAssignment}
-                </Button>
-                <QuietButton size="default" disabled={saving} onClick={() => setAsking(false)}>
-                  {t.crew.cancel}
-                </QuietButton>
-              </div>
-            </div>
-          ) : (
-            <div className={BUTTONS}>
-              <Button type="submit" disabled={!fine || saving}>
-                {saving ? t.crew.saving : t.crew.save}
-              </Button>
-              <QuietButton size="default" disabled={saving} onClick={onClose}>
-                {t.crew.cancel}
+          {/* Removed at once: Fortryd under the page's head brings it back. */}
+          <div className={BUTTONS}>
+            <Button type="submit" disabled={!fine || saving}>
+              {saving ? t.crew.saving : t.crew.save}
+            </Button>
+            <QuietButton size="default" disabled={saving} onClick={onClose}>
+              {t.crew.cancel}
+            </QuietButton>
+            {before ? (
+              <QuietButton size="default" className="crew-remove ml-auto" disabled={saving} onClick={() => onRemove(before.id)}>
+                {t.crew.removeAssignment}
               </QuietButton>
-              {before ? (
-                <QuietButton
-                  ref={removeButton}
-                  size="default"
-                  className="crew-remove ml-auto"
-                  disabled={saving}
-                  onClick={() => setAsking(true)}
-                >
-                  {t.crew.removeAssignment}
-                </QuietButton>
-              ) : null}
-            </div>
-          )}
+            ) : null}
+          </div>
         </div>
       </form>
     </Dialog>

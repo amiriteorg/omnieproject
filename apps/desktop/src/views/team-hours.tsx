@@ -2,6 +2,7 @@ import { type DesktopUi, fill, type Lang, LOCALES, shortDates } from "@omnie/loc
 import { type FormEvent, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { EMPTY, FIELD, FIELD_LABEL, LINK, PAGE_BODY, PageHead } from "../components/page.tsx";
 import { KpiStrip, Panel, PanelHead, PanelLoading, QuietButton, useLate } from "../components/panel.tsx";
+import { ScrollX } from "../components/scroll-x.tsx";
 import {
   AlertDialog,
   AlertDialogContent,
@@ -42,6 +43,9 @@ import { MyHoursView, officeUnsaved } from "./my-hours.tsx";
 // person's month opens as Mine timer does, for the office to correct, each correction a version that says who and why.
 // Under it, for management and finance, Timesatser: what an hour of each person's costs (hour-rates.tsx).
 // Nothing here scores, ranks or compares people (compliance plan §3): they are listed by name, never by hours.
+
+/** A weekday with no hours that Omnie asks about: a dashed outline in Warning, inside the cell. */
+const GAP = "outline-1 outline-[var(--warn)] outline-dashed -outline-offset-[3px]";
 
 /** A day's shade: the accent mixed into the card, so every step keeps the ink's contrast in both themes. */
 const HEAT = [
@@ -129,6 +133,8 @@ export function TeamHoursView({
   const ready = read.state === "ready" && read.month === month ? read : null;
   const people = useMemo(() => (ready ? monthPeople(month, ready.kept, ready.crews) : []), [ready, month]);
   const found = useMemo(() => (ready ? teamFlaws(month, people, ready.crews, today) : []), [ready, month, people, today]);
+  // The weekdays Omnie says have no hours ("Glemt, eller fridag?"), marked in the grid too: "person:date".
+  const gaps = useMemo(() => new Set(found.flatMap((f) => (f.kind === "gap" ? [`${f.person}:${f.date}`] : []))), [found]);
   const late = useLate(400);
 
   const name = monthName(lang, month);
@@ -324,6 +330,7 @@ export function TeamHoursView({
                 month={month}
                 today={today}
                 people={people}
+                gaps={gaps}
                 over={over}
                 approves={approves}
                 toApprove={toApprove}
@@ -440,6 +447,7 @@ function Grid({
   month,
   today,
   people,
+  gaps,
   over,
   approves,
   toApprove,
@@ -451,6 +459,8 @@ function Grid({
   month: string;
   today: string;
   people: readonly PersonMonth[];
+  /** The weekdays with no hours that Omnie lists to look at, as "person:date". */
+  gaps: ReadonlySet<string>;
   over: boolean;
   approves: boolean;
   toApprove: readonly PersonMonth[];
@@ -496,8 +506,10 @@ function Grid({
         }
       />
       {/* Positioned, so the days' names for screen readers (absolute) are within it and scroll with it. */}
-      <div ref={scroller} className="relative overflow-x-auto px-2 pt-2 pb-1">
-        <table className="team-table w-full min-w-[960px] table-fixed border-separate border-spacing-[2px] text-[11.5px]">
+      <ScrollX outer={scroller} className="relative px-2 pt-2 pb-1">
+        {/* Where the grid scrolls anyway (a phone), a day's column is wide enough for its total: at 960 px they ran together,
+            "37,537,5", 2 px apart (the QC of 2026-12-20). */}
+        <table className="team-table w-full min-w-[960px] table-fixed border-separate border-spacing-[2px] text-[11.5px] @max-[700px]/work:min-w-[1100px]">
           <caption className="sr-only">{fill(w.grid.caption, { month: monthName(lang, month) })}</caption>
           <colgroup>
             {/* Narrow enough that each weekday has room for a total such as 37,5 at 1280 (the audit of 2026-12-20); names
@@ -558,14 +570,20 @@ function Grid({
                   </th>
                   {days.map((d) => {
                     const q = dayHours(p, d);
+                    const gap = q === 0 && gaps.has(`${p.person}:${d}`);
                     return (
                       <td
                         key={d}
                         className={cn(
                           "h-8 rounded-[4px] text-center tabular-nums",
                           q > 0 ? HEAT[shade(q)] : narrow(d) || d > today ? "" : "bg-[color-mix(in_srgb,var(--fill)_7%,transparent)]",
+                          // A weekday Omnie asks about, outlined in Warning: at 1.1:1 on the dark card it was all but
+                          // gone (the QC of 2026-12-20). Said in words in "at se på" above.
+                          gap && GAP,
                           q > 48 && "font-semibold",
                         )}
+                        data-gap={gap || undefined}
+                        title={gap ? w.legend.gap : undefined}
                       >
                         {q > 0 ? number(lang, q) : ""}
                       </td>
@@ -601,7 +619,7 @@ function Grid({
                 {w.grid.dayTotal}
               </th>
               {days.map((d) => (
-                <td key={d} className="pt-1.5 text-center text-[11px] text-ink-3 tabular-nums">
+                <td key={d} className="pt-1.5 text-center text-[10.5px] text-ink-3 tracking-[-0.03em] tabular-nums">
                   {dayTotal(d) > 0 ? number(lang, dayTotal(d)) : ""}
                 </td>
               ))}
@@ -610,7 +628,7 @@ function Grid({
             </tr>
           </tfoot>
         </table>
-      </div>
+      </ScrollX>
       <Legend t={t} />
     </Panel>
   );
@@ -628,6 +646,10 @@ function Legend({ t }: { t: DesktopUi }) {
           {step}
         </span>
       ))}
+      <span className="inline-flex items-center gap-1.5">
+        <span className={cn("inline-block size-3 rounded-[3px]", GAP, "-outline-offset-1")} aria-hidden="true" />
+        {w.legend.gap}
+      </span>
     </p>
   );
 }
