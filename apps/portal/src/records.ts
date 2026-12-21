@@ -23,7 +23,7 @@
 // is the project's one, invoices its sold calculation (or a sum stated) and only its signed change orders, all in the
 // plan's currency; it is never approved. A stade is the project's one too, and never approved. A project's crew is its
 // one; a person's timesheet is theirs for a month, its days up to today, each line on a project whose crew names them that
-// day; the organization's rates are one list. A create, save or approval that breaks a rule is answered 409 `bad_basis`
+// day; the organization's rates are one list, and so are its settings. A create, save or approval that breaks a rule is answered 409 `bad_basis`
 // with the rule's name in `problem`.
 //
 // A record may be about one person, its subject (a timesheet is its person's), kept as it is made and never changed. A
@@ -54,12 +54,15 @@ import {
   readCrew,
   readPaymentPlan,
   readRates,
+  readSettings,
   readStade,
   readSubcontract,
   readSubcontractInvoice,
   readTimesheet,
+  type SettingsProblem,
   type StadeProblem,
   type SubcontractProblem,
+  settingsProblem,
   stadeProblem,
   storedBudgetFigures,
   storedChangeOrderFigures,
@@ -361,6 +364,25 @@ async function checkSubcontractInvoice(
   );
 }
 
+/** The organization's settings (docs/plans/org-settings.md): read in full. */
+function prepareSettings(body: Record<string, unknown>): Prepared {
+  const read = readSettings(body);
+  return read.ok ? { ok: true, body: { ...read.settings } } : read;
+}
+
+/** The settings are the organization's one record of the kind. */
+async function checkSettings(
+  store: OrgRecords,
+  _body: Record<string, unknown>,
+  _project: string | null,
+  at: CheckedAt,
+): Promise<SettingsProblem | null> {
+  return settingsProblem(
+    at.id,
+    (await store.list("settings")).map((r) => r.id),
+  );
+}
+
 const EVERYONE_BUT_INTEGRATION: readonly Role[] = ["organization-admin", "management", "finance", "project-manager", "sales", "auditor"];
 
 export const KINDS: Readonly<Record<string, Kind>> = {
@@ -453,6 +475,17 @@ export const KINDS: Readonly<Record<string, Kind>> = {
     approve: [],
     prepare: prepareSubcontract,
     project: "required",
+  },
+  // How the organization works (2026-12-21): the period hours are approved by, and whose word counts for "Betalt". Kept
+  // by its administrator and management, read by the office. Never approved: each save a version with who saved it, so
+  // a changed period says who changed it and when. Without the record the defaults hold (@omnie/finance).
+  settings: {
+    read: EVERYONE_BUT_INTEGRATION,
+    write: ["organization-admin", "management"],
+    approve: [],
+    prepare: prepareSettings,
+    project: "none",
+    check: checkSettings,
   },
   // A subcontractor's invoice (module 8), judged by how far the firm's work has got. Approving it says what is approved
   // of it, for paying in e-conomic; it is frozen from then on and kept as bookkeeping material (compliance plan §2).

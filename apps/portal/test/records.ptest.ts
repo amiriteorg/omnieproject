@@ -917,6 +917,34 @@ describe("hours (module 7)", () => {
   });
 });
 
+describe("the organization's settings (2026-12-21)", () => {
+  const settings = {
+    title: "Indstillinger",
+    project: null,
+    body: { format: 1, hours: { period: { unit: "week", every: 2, from: "2026-12-07" }, dueDays: 3 }, paid: { from: "manual" } },
+  };
+
+  it("are the organization's one record, kept by its administrator and management and read by the office, never by a fitter", async () => {
+    const { orgId, admin, finance } = await team();
+    const manager = await world.join(admin, orgId, "mia@alpha.test", "management", "Mia Ledelse");
+    const fitter = await world.join(admin, orgId, "ada@alpha.test", "fitter", "Ada Montør");
+    expect((await finance.client.post("/api/records/settings", settings)).status).toBe(403);
+    expect((await admin.client.post("/api/records/settings", { ...settings, project: "017" })).json.error).toBe("bad_project");
+    const bank = { ...settings, body: { ...settings.body, paid: { from: "bank" } } };
+    expect((await admin.client.post("/api/records/settings", bank)).json.error).toBe("bad_record");
+    const made = await admin.client.post("/api/records/settings", settings);
+    expect(made.status).toBe(201);
+    expect((await manager.client.post("/api/records/settings", settings)).json).toEqual({ error: "bad_basis", problem: "settings-exist" });
+    const path = `/api/records/settings/${made.json.record.id}`;
+    const economic = { ...settings, body: { ...settings.body, paid: { from: "economic" } }, version: 1 };
+    expect((await manager.client.request(path, { method: "PUT", json: economic })).status).toBe(200);
+    expect((await finance.client.get(path)).json.body.paid).toEqual({ from: "economic" });
+    expect((await fitter.client.get("/api/records/settings")).status).toBe(403);
+    // Never approved: each save is a version with who saved it.
+    expect((await manager.client.post(`${path}/approve`, { version: 2, note: "Godkendt" })).status).toBe(403);
+  });
+});
+
 describe("subcontractors (module 8)", () => {
   const subcontract = (name = "Testmontage ApS") => ({
     format: 1,
