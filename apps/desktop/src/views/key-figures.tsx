@@ -1,4 +1,4 @@
-import type { Dec } from "@omnie/finance";
+import { type Dec, isCalendarMonths, type Period, periodOf } from "@omnie/finance";
 import {
   type DesktopUi,
   fill,
@@ -39,12 +39,13 @@ import {
   stadeNow,
   toInvoice,
 } from "../lib/key-figures.ts";
+import { hoursOf, periodSpan, readOrgSettings } from "../lib/org-settings.ts";
 import { localToday } from "../lib/phases.ts";
 import { portfolioMonths, untilNow, within } from "../lib/portfolio-months.ts";
 import { type RecordsFailure, recordsHere } from "../lib/records.ts";
 import { type KeptStade, readStades, sheetInvoiced, stadeFlaws, stadeRows, whereTheMoneyIs } from "../lib/stade-record.ts";
 import { type FirmRow, readSubcontracts, totals } from "../lib/subcontracts.ts";
-import { lateMonths, readTeam } from "../lib/team-hours.ts";
+import { lateMonths, latePeriods, monthPeriod, readTeam } from "../lib/team-hours.ts";
 import { cn } from "../lib/utils.ts";
 import { failureText, Key, money } from "./calculation-editor.tsx";
 import { MonthsPanel } from "./finances.tsx";
@@ -66,6 +67,9 @@ import { portfolioAbout, portfolioWarnings } from "./timeline.tsx";
 const SHOWN = 12;
 const LOOK_SHOWN = 8;
 
+/** Hours not approved by their deadline: a calendar month's, counted in timesheets, or another period's, in people. */
+type LateHours = { readonly period: Period; readonly month: boolean; readonly count: number };
+
 type RecordsRead =
   | { readonly state: "loading" }
   | { readonly state: "failed"; readonly failure: RecordsFailure }
@@ -75,7 +79,8 @@ type RecordsRead =
       readonly firms: readonly FirmRow[];
       readonly plans: readonly PlanRows[];
       /** Months of hours past their day to be approved, and how many timesheets; null where hours aren't read here. */
-      readonly late: readonly { readonly month: string; readonly count: number }[] | null;
+      /** Hours past their deadline and not approved, by period: a calendar month's sheets, or another period's people. */
+      readonly late: readonly LateHours[] | null;
     };
 
 const kr = (lang: Lang, d: Dec) => formatMoney(lang, d.toDecimalPlaces(2).toFixed(), "DKK");
@@ -134,11 +139,14 @@ export function KeyFiguresView({
     setRead({ state: "loading" });
     const day = localToday();
     const month = currentMonth(new Date());
+    // Hours by the period the organization approves them by: its settings first, a calendar month where it has none.
+    const hours = withHours ? hoursOf(await readOrgSettings(records)) : null;
+    const months = hours === null || isCalendarMonths(hours.period);
     const [stades, firms, plans, team] = await Promise.all([
       readStades(records),
       readSubcontracts(records, day),
       readPlanRows(records),
-      withHours ? readTeam(records, month) : null,
+      hours ? readTeam(records, months ? monthPeriod(month) : periodOf(hours.period, day)) : null,
     ]);
     const failed =
       stades.state === "failed"
@@ -159,7 +167,16 @@ export function KeyFiguresView({
       stades: stades.kept,
       firms: firms.firms,
       plans: plans.plans,
-      late: team ? lateMonths(team.drafts, month, day).map((l) => ({ month: l.month, count: l.names.length })) : null,
+      late:
+        team && hours
+          ? months
+            ? lateMonths(team.drafts, month, day).map((l) => ({ period: monthPeriod(l.month), month: true, count: l.names.length }))
+            : latePeriods(team, hours.period, hours.dueDays, team.period, day).map((l) => ({
+                period: l.period,
+                month: false,
+                count: l.names.length,
+              }))
+          : null,
     });
   }, [offered, orgId, waiting, withHours]);
   useEffect(() => {
@@ -538,12 +555,7 @@ interface LookGroup {
 }
 
 /** What there is to look at, in words: a group per project, then the hours, which are everyone's. */
-function lookLines(
-  t: DesktopUi,
-  lang: Lang,
-  look: readonly LookAtProject[],
-  late: readonly { readonly month: string; readonly count: number }[] | null,
-): LookGroup[] {
+function lookLines(t: DesktopUi, lang: Lang, look: readonly LookAtProject[], late: readonly LateHours[] | null): LookGroup[] {
   const c = t.keyFigures.lookAt;
   const said = (l: LookAt): LookLine => {
     switch (l.kind) {
@@ -592,7 +604,9 @@ function lookLines(
       name: c.everyone,
       key: null,
       lines: late.map((l) => ({
-        text: fill(l.count === 1 ? c.hoursOne : c.hours, { month: formatMonth(lang, l.month), count: l.count }),
+        text: l.month
+          ? fill(l.count === 1 ? c.hoursOne : c.hours, { month: formatMonth(lang, l.period.from.slice(0, 7)), count: l.count })
+          : fill(l.count === 1 ? c.hoursPeriodOne : c.hoursPeriod, { period: periodSpan(lang, l.period, true), count: l.count }),
         tone: "warn",
         way: { to: "hours" },
       })),
