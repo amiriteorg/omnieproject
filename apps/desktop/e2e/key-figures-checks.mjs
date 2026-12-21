@@ -426,7 +426,14 @@ const rows = async (pg) => (await pg.locator(".kf-margins li button").allInnerTe
       `${dragged} · selected "${selected}"`,
     );
     await put.click();
-    check("…and Læg tilbage puts every month back", (await says()) === whole && (await put.count()) === 0);
+    check(
+      "…and Læg tilbage puts every month back, handing the keyboard to the chart",
+      (await says()) === whole &&
+        (await put.count()) === 0 &&
+        (await pg.evaluate(
+          () => document.activeElement?.closest(".kf-in-out")?.querySelector("[role='slider']") === document.activeElement,
+        )),
+    );
     // Under reduced motion the months dim at once.
     await pg.emulateMedia({ reducedMotion: "reduce" });
     await chart.getByRole("slider").focus();

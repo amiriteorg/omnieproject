@@ -407,7 +407,17 @@ export function InOutPanel({
         info={c.note}
         actions={
           <>
-            {span ? <QuietButton onClick={() => setSpan(null)}>{c.putBack}</QuietButton> : null}
+            {span ? (
+              <QuietButton
+                onClick={() => {
+                  // The button goes as the months come back: the keyboard is handed to the chart.
+                  setSpan(null);
+                  document.querySelector<HTMLElement>(".kf-in-out [role='slider']")?.focus();
+                }}
+              >
+                {c.putBack}
+              </QuietButton>
+            ) : null}
             <ChartOrTable
               t={t}
               asTable={asTable}
