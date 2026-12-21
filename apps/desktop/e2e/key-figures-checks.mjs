@@ -129,7 +129,8 @@ const rows = async (pg) => (await pg.locator(".kf-margins li button").allInnerTe
       (await pg.locator(".kf-margins li button").nth(2).locator(".bg-bad").count()) === 0,
   );
   check("its name for a screen reader says the whole line", (await fallen.getAttribute("title"))?.endsWith("-6,0 procentpoint.") ?? false);
-  check("the project left out is said, and why", (await pg.getByText("Ikke med: 1 uden Budgetark.").count()) === 1);
+  // Under DG pr. projekt, once; the Ordrebogen above says it under its own figures (order-book-checks.mjs).
+  check("the project left out is said, and why", (await pg.locator(".kf-margins").getByText("Ikke med: 1 uden Budgetark.").count()) === 1);
   check(
     "Hvor er pengene, and the months added up, below",
     (await pg.locator(".kf-money svg").count()) >= 1 &&
@@ -489,7 +490,7 @@ const rows = async (pg) => (await pg.locator(".kf-margins li button").allInnerTe
     "in English: its figures and DG per project",
     labels[0] === "Sold" &&
       labels[1] === "Expected DG" &&
-      (await pg.getByText("Not included: 1 without a Budgetark.").count()) === 1 &&
+      (await pg.locator(".kf-margins").getByText("Not included: 1 without a Budgetark.").count()) === 1 &&
       first === "036 Strandvejen 12: DG 19.3% as sold, 13.3% expected now, -6.0 pp.",
     `${labels.join(" | ")} / ${first}`,
   );
@@ -922,7 +923,7 @@ for (const theme of ["light", "dark"]) {
     .catch(() => []);
   check(
     "Nøgletal's sections bar names its sections, in the page's order",
-    names.join(",") === "At se på,DG pr. projekt,Ind og ud,Hvor er pengene,Alle projekter",
+    names.join(",") === "Ordrebogen, krone for krone,At se på,DG pr. projekt,Ind og ud,Hvor er pengene,Alle projekter",
     names.join(","),
   );
   // From the page's heading: Eksportér, then the bar.
@@ -940,7 +941,14 @@ for (const theme of ["light", "dark"]) {
   });
   check(
     "a chart is a few Tabs away: the bar, then Enter brings its heading to the top, with the focus",
-    tabs < 5 && /^H[23]$/.test(at.tag ?? "") && at.text?.startsWith("Hvor er pengene") && at.top > 0 && at.top < 200,
+    // Eksportér, then the bar's sections up to it, one Tab each: nothing else on the way (the first chart, the
+    // Ordrebogen, is the bar's first).
+    tabs === 1 + names.indexOf("Hvor er pengene") &&
+      names.length <= 6 &&
+      /^H[23]$/.test(at.tag ?? "") &&
+      at.text?.startsWith("Hvor er pengene") &&
+      at.top > 0 &&
+      at.top < 200,
     `${tabs + 1} Tabs, ${JSON.stringify(at)}`,
   );
   await pg.close();

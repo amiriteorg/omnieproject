@@ -1,0 +1,61 @@
+# Omnie thinks out loud: the same intelligence in every place
+
+The owner, 2026-12-21, after a reference of a particle chart one drags across: "More stunning and intuitive modern
+UI/UX … Inspired by the octopus and its many fitting analogies … Without making it a complete slow mess", then "that
+level of smarts and intelligence, efficiently added to the whole of Omnie and making it a highly adaptable codebase …
+Always top tier performance, intelligence, intuitive and a brand/tool identity that follows through and makes sense."
+And: "Build a custom tool, doesn't have to be dots, just has to make sense for the app and the Omnie name / octopus
+icon/identity."
+
+The design rules are in DESIGN.md ("How Omnie thinks out loud"): Answer First, Take Hold, Same Marks, Exact Words,
+Speed. Each place gets the instrument its own question needs; the dots are the Ordrebogen's, not the rule. This plan
+says what each place gets, in what order, and what proves it. One place per pull request, each with its own checks;
+nothing ships as a half-built layer across the app.
+
+## The analogy, kept honest
+
+An octopus thinks with its arms and shows what it means in its skin. Omnie's places are the arms, each reaching the
+same money from its side (sold, budgeted, spent, invoiced, worked); its skin is the halftone, the dots that turn where a
+person touches. Nothing more literal: no tentacles drawn, no mascot, the hook stays the shell's one motif. The analogy
+earns its place only where it makes the figures quicker to read.
+
+## The pieces every place uses
+
+- **`lib/swarm.ts`:** geometry only. Money to dots (`unitFor`, `dotsOf`), columns and rows on whole device pixels
+  (`fit`, `stackColumns`, `stackRows`), the weighted median and "1 kr. af 5" (`weightedMedian`, `shareOf`). Unit-tested.
+- **`components/dot-field.ts`:** the canvas, for a place whose answer is a share of many small amounts. Dots glide from where they are to where they are sent, on the draw-in's
+  curve, with looks read from the theme's tokens; no frame while nothing moves; nothing travels under reduced motion.
+- **The sentence:** a place's answer in solid ink at 20px, `aria-live="polite"`, worked out from the exact figures.
+- **Native controls for the keyboard:** sliders and buttons, so a gesture is never the only way.
+- **Checks:** a place's e2e suite asserts the sentence, the slice's figures summed exactly, the keyboard's way, axe in
+  both themes and every state, reduced motion, and the frame's cost (under 8 ms at the 95th percentile).
+
+## Place by place
+
+| # | Place | Answer first | Take hold | Same marks |
+|---|---|---|---|---|
+| 1 | Nøgletal › Ordrebogen (this PR) | "Halvdelen af ordrebogen tjener 17,4 % eller mere" | drag across the DG pile | the slice lines up by project |
+| 2 | A project › Hvor ender vi? | where it ends, how far from sold, and the cost type that moved it most | press a cost type | its lines, from the same bar |
+| 3 | Projekter | how many need action, and the money over budget | the status filter | rows move to their places (View Transitions, same-document) |
+| 4 | Økonomi and Nøgletal's months | the period's in and out | drag across months | the readout sums the span |
+| 5 | Stade | done, invoiced, and what is left to invoice | press a project | its money, from the portfolio's |
+| 6 | Underentreprenører | invoices waiting, and their sum | press a firm | its invoices |
+| 7 | Timer | the period: approved, waiting, the deadline | drag across days | the days' hours |
+| 8 | Bemanding | who is free in the weeks asked | drag across weeks | the crew re-sorted |
+
+Each row is one pull request, in this order (the money first). A place's answer is worked out where its figures are
+(`lib/`), tested on its own, before the screen shows it.
+
+## Speed, held by gates
+
+- First screen at most 200 kB of JavaScript gzipped (`e2e/first-screen.mjs`, ADR-0009); every place but the first
+  screen's list loads on demand (`src/views/lazy.ts`), Nøgletal and its Ordrebogen with it. The Ordrebogen adds no
+  dependency.
+- A frame of moving marks under 8 ms (`e2e/order-book-checks.mjs`); the next places add the same check.
+- Next: a press answered within 100 ms in every place (the web's INP threshold), measured in web-checks. Until it is
+  measured it is a goal, not a claim.
+
+## Not now
+
+- Native and phone apps (the owner, 2026-12-21: the web build first).
+- A face other than the platform's: kept, as DESIGN.md says, until the owner decides otherwise.
