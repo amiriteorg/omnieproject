@@ -203,6 +203,31 @@ export {
 export { type PortfolioMargin, type ProjectMargin, portfolioMargin } from "./portfolio.ts";
 export { costProgress, type Uninvoiced, uninvoicedContract } from "./progress.ts";
 export {
+  addDays,
+  DEFAULT_SETTINGS,
+  DUE_DAYS_MAX,
+  daysBetween,
+  daysOf,
+  dueBy,
+  type HoursPeriod,
+  isCalendarMonths,
+  nextPeriod,
+  type OrganizationSettings,
+  type PaidFrom,
+  PERIOD_EVERY,
+  type Period,
+  type PeriodUnit,
+  periodOf,
+  periodsFrom,
+  previousPeriod,
+  type ReadSettings,
+  readSettings,
+  SETTINGS_FORMAT,
+  SETTINGS_PROBLEMS,
+  type SettingsProblem,
+  settingsProblem,
+} from "./settings.ts";
+export {
   type Billing,
   billing,
   earnedOf,

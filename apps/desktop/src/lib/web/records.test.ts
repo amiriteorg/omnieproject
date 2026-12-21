@@ -140,6 +140,14 @@ describe("the portal's records, from the page", () => {
     }
   });
 
+  it("the settings' rule is said the same way: the organization's one (2026-12-21)", async () => {
+    const refused = portal(() => json({ error: "bad_basis", problem: "settings-exist" }, 409));
+    expect(await refused.records.create("settings", DRAFT)).toEqual({
+      ok: false,
+      failure: { code: "bad-basis", problem: "settings-exist" },
+    });
+  });
+
   it("a change order's rules are said the same way: a number the project has, one decided against signed (module 4)", async () => {
     for (const problem of ["number-taken", "closed"]) {
       const refused = portal(() => json({ error: "bad_basis", problem }, 409));

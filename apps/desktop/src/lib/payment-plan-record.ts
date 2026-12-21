@@ -5,6 +5,7 @@ import {
   decimalString,
   PAYMENT_PLAN_FORMAT,
   PAYMENT_PLAN_LIMITS,
+  type PaidFrom,
   type PaymentMilestone,
   type PaymentPlanContract,
   type PaymentPlanFigures,
@@ -25,7 +26,9 @@ import type { RecordHead, RecordKind, Records, RecordsFailure } from "./records.
 // A project's payment plan on the page (module 5): what the person works on, each change a step Undo takes back; the
 // organization's plans as the store has them, with the sold calculations they invoice and the signed change orders; a new
 // plan's rows to start from; and what to look at, each with its way to the fix. What was invoiced and paid is e-conomic's
-// (ADR-0002): a row says only which invoice bills it. The rules a plan is kept by are @omnie/finance's, the portal's too.
+// (ADR-0002): a row says which invoice bills it, and, where it was marked paid by hand, the day it was paid; whose word
+// counts where the two disagree is the organization's setting (docs/plans/org-settings.md). The rules a plan is kept by are
+// @omnie/finance's, the portal's too.
 
 export const PAYMENT_PLAN_KIND = "payment-plan" satisfies RecordKind;
 
@@ -159,6 +162,8 @@ export function tidyPlan(p: ProjectPaymentPlan): ProjectPaymentPlan {
       amount: m.amount,
       changeOrder: m.changeOrder,
       invoice: m.invoice === null || m.invoice.trim() === "" ? null : m.invoice.trim(),
+      // A mark made by hand only where made, so a plan without one is kept as it was.
+      ...(m.paid ? { paid: m.paid } : {}),
     })),
     note: p.note.trim(),
   };
@@ -205,6 +210,16 @@ export function setMilestone(p: ProjectPaymentPlan, id: string, patch: Partial<O
     ...(patch.invoice !== undefined && patch.invoice !== null ? { invoice: plain(patch.invoice, PAYMENT_PLAN_LIMITS.invoice) } : {}),
   };
   if (JSON.stringify(next) === JSON.stringify(row)) return p;
+  return { ...p, milestones: p.milestones.map((m, i) => (i === at ? next : m)) };
+}
+
+/** A row marked paid by hand on `day`, or its mark taken out (null): then the row is as it was before it was marked. */
+export function markPaid(p: ProjectPaymentPlan, id: string, day: string | null): ProjectPaymentPlan {
+  const at = p.milestones.findIndex((m) => m.id === id);
+  const row = p.milestones[at];
+  if (!row || (row.paid ?? null) === day) return p;
+  const { paid: _, ...rest } = row;
+  const next: PaymentMilestone = day === null ? rest : { ...rest, paid: day };
   return { ...p, milestones: p.milestones.map((m, i) => (i === at ? next : m)) };
 }
 
@@ -423,11 +438,71 @@ export function planPaid(plan: ProjectPaymentPlan, project: string | null, read:
   return { rows, unplanned, amounts, paid, open, overdue, outstanding, overdueAmount };
 }
 
+// ── "Betalt" from both: e-conomic's invoices and a mark made by hand (2026-12-21) ──────────────────────────────────────
+
+/** A row's payment as the organization reads it (docs/plans/org-settings.md). */
+export type RowPayment =
+  /** e-conomic's word counts: its state; `disputed`, the day of a mark made by hand that e-conomic says isn't so (its
+   * word first, the invoice not paid), or null. */
+  | { readonly from: "economic"; readonly row: RowPaid; readonly disputed: string | null }
+  /** Paid, as marked by hand on `day`: e-conomic has nothing of it, or the organization puts the mark first;
+   * `economic`, what e-conomic says of it otherwise, said beside it. */
+  | { readonly from: "hand"; readonly day: string; readonly economic: RowPaid | null };
+
+/** The plan's payments, from both: each row's, and the invoices paid, open and overdue as planPaid counts them (one an
+ * invoice), with a row marked paid where e-conomic has nothing of it counted paid too. */
+export interface Payments {
+  readonly rows: ReadonlyMap<string, RowPayment>;
+  readonly paid: number;
+  readonly open: number;
+  readonly overdue: number;
+  readonly outstanding: Dec;
+  readonly overdueAmount: Dec;
+  /** Rows marked paid by hand that e-conomic, whose word is first, says aren't. */
+  readonly disputed: readonly string[];
+}
+
+/** The plan's payments from e-conomic's invoices where they were read (`paid`, planPaid's; null where not) and the marks
+ * made by hand, `from` saying whose word counts where they disagree. Paid in e-conomic is paid, whatever is marked. */
+export function payments(plan: ProjectPaymentPlan, paid: PlanPaid | null, from: PaidFrom): Payments {
+  const rows = new Map<string, RowPayment>();
+  let count = { paid: paid?.paid ?? 0, open: paid?.open ?? 0, overdue: paid?.overdue ?? 0 };
+  let outstanding = paid?.outstanding ?? parseDecimal("0");
+  let overdueAmount = paid?.overdueAmount ?? parseDecimal("0");
+  // Each open or overdue invoice's rows, and those the mark puts first: an invoice is paid by hand once all of them are.
+  const invoices = new Map<string, { state: Extract<RowPaid, { remainder: Dec }>; rows: number; marked: number }>();
+  for (const m of plan.milestones) {
+    const e = paid?.rows.get(m.id) ?? null;
+    const hand = m.paid ?? null;
+    if (e !== null && (e.state === "open" || e.state === "overdue")) {
+      const first = hand !== null && from === "manual";
+      const key = invoiceKey(m.invoice ?? "") ?? e.found.number;
+      const it = invoices.get(key) ?? { state: e, rows: 0, marked: 0 };
+      invoices.set(key, { ...it, rows: it.rows + 1, marked: it.marked + (first ? 1 : 0) });
+      rows.set(m.id, first ? { from: "hand", day: hand, economic: e } : { from: "economic", row: e, disputed: hand });
+    } else if (e?.state === "paid") rows.set(m.id, { from: "economic", row: e, disputed: null });
+    else if (hand !== null) {
+      rows.set(m.id, { from: "hand", day: hand, economic: e });
+      count = { ...count, paid: count.paid + 1 };
+    } else if (e !== null) rows.set(m.id, { from: "economic", row: e, disputed: null });
+  }
+  for (const { state, rows: n, marked } of invoices.values()) {
+    if (marked === 0 || marked < n) continue;
+    outstanding = outstanding.minus(state.remainder);
+    if (state.state === "overdue") {
+      overdueAmount = overdueAmount.minus(state.remainder);
+      count = { ...count, paid: count.paid + 1, overdue: count.overdue - 1 };
+    } else count = { ...count, paid: count.paid + 1, open: count.open - 1 };
+  }
+  const disputed = [...rows].flatMap(([id, r]) => (r.from === "economic" && r.disputed !== null ? [id] : []));
+  return { rows, ...count, outstanding, overdueAmount, disputed };
+}
+
 /** What the payments come to, in words: how many are paid, not due yet and overdue, and what is still to be paid (in
  * `money`'s words) or that all is paid; `tone` is "bad" with any overdue, "good" with all paid. */
 export function paidSummary(
   t: DesktopUi,
-  paid: PlanPaid,
+  paid: Pick<Payments, "paid" | "open" | "overdue" | "outstanding">,
   invoiced: boolean,
   money: (d: Dec) => string,
 ): { readonly counts: string; readonly rest: string; readonly tone: "bad" | "plain" | "good" } {
@@ -581,7 +656,9 @@ export type PlanFlaw =
   | { readonly kind: "invoice-amount"; readonly amount: InvoiceAmount }
   /** An invoice or credit note on the project in e-conomic that no row names. Fix: write it on the next row not
    * invoiced, or, for a credit note or where every row is, add a row for it. */
-  | { readonly kind: "invoice-unplanned"; readonly invoice: EconomicInvoice; readonly next: PaymentMilestone | null };
+  | { readonly kind: "invoice-unplanned"; readonly invoice: EconomicInvoice; readonly next: PaymentMilestone | null }
+  /** A row marked paid by hand on `day` that e-conomic, whose word is first, says isn't paid. Fix: take the mark out. */
+  | { readonly kind: "paid-disputed"; readonly id: string; readonly name: string; readonly day: string };
 
 /** The flaws the portal refuses a save for: the plan can't be kept as it is. */
 export const STOPS: ReadonlySet<PlanFlaw["kind"]> = new Set([
@@ -598,7 +675,7 @@ const byNumber = (a: KeptChangeOrder, b: KeptChangeOrder) =>
 /** What to look at in a plan being worked on, what the portal would refuse first. `kept` are the organization's plans
  * (its own left out by `id`); `sold` the sold calculations; `changeOrders` the change orders; `today` "YYYY-MM-DD";
  * `economic`, what e-conomic says the project has invoiced excl. VAT, or null where that isn't known; `paid`, the plan
- * beside the project's invoices where they were read (planPaid). */
+ * beside the project's invoices where they were read (planPaid); `from`, whose word counts for "Betalt". */
 export function planFlaws(
   working: PlanWorking,
   id: string | null,
@@ -608,6 +685,7 @@ export function planFlaws(
   today: string,
   economic: string | null = null,
   paid: PlanPaid | null = null,
+  from: PaidFrom = "economic",
 ): PlanFlaw[] {
   const { plan, project } = working;
   const flaws: PlanFlaw[] = [];
@@ -650,7 +728,10 @@ export function planFlaws(
   const foreign = notIn.filter((k) => k.order.currency !== plan.currency);
   if (foreign.length > 0) flaws.push({ kind: "change-orders-foreign", orders: foreign });
   for (const m of plan.milestones) {
-    if (m.invoice === null && m.due !== null && m.due < today) flaws.push({ kind: "overdue", id: m.id, name: m.name.trim(), due: m.due });
+    // Marked paid by hand, it isn't late to be invoiced.
+    if (m.invoice === null && m.paid === undefined && m.due !== null && m.due < today) {
+      flaws.push({ kind: "overdue", id: m.id, name: m.name.trim(), due: m.due });
+    }
   }
   if (paid === null) {
     const difference = economicDifference(plan, paymentPlanFigures(plan).invoiced, economic);
@@ -659,18 +740,24 @@ export function planFlaws(
     }
     return flaws;
   }
+  // Overdue as the organization reads it: an invoice the mark puts first, paid by hand, isn't.
+  const pay = payments(plan, paid, from);
   const late = plan.milestones.flatMap((m) => {
-    const r = paid.rows.get(m.id);
-    return r?.state === "overdue" ? [{ id: m.id, due: r.found.dueDate ?? today }] : [];
+    const r = pay.rows.get(m.id);
+    return r?.from === "economic" && r.row.state === "overdue" ? [{ id: m.id, due: r.row.found.dueDate ?? today }] : [];
   });
   if (late.length > 0) {
     flaws.push({
       kind: "invoice-overdue",
       ids: late.map((x) => x.id),
-      count: paid.overdue,
-      amount: paid.overdueAmount,
+      count: pay.overdue,
+      amount: pay.overdueAmount,
       since: late.map((x) => x.due).sort()[0] as string,
     });
+  }
+  for (const id of pay.disputed) {
+    const m = plan.milestones.find((x) => x.id === id);
+    if (m?.paid) flaws.push({ kind: "paid-disputed", id, name: m.name.trim(), day: m.paid });
   }
   for (const m of plan.milestones) {
     const r = paid.rows.get(m.id);

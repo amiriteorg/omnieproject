@@ -2376,6 +2376,8 @@ async function child(url, fixtures) {
         consents = [];
         return route.fulfill({ json: { ok: true } });
       }
+      // Arbejdsgang reads the organization's settings: none saved yet, so the defaults.
+      if (path === "/api/records/settings" && request.method() === "GET") return route.fulfill({ json: { records: [], names: {} } });
       return route.fulfill({ status: 404, json: { error: "not_found" } });
     });
     await context.route(`${url}connect/v1/**`, (route) => {
@@ -2928,6 +2930,8 @@ async function child(url, fixtures) {
       if (path === `/api/organizations/${org}/invitations`) return route.fulfill({ json: { invitations: [] } });
       if (path === `/api/organizations/${org}/recovery-consents`) return route.fulfill({ json: { recoveries: [] } });
       if (path === "/api/passkeys") return route.fulfill({ json: { passkeys: [] } });
+      // Arbejdsgang reads the organization's settings: none saved yet, so the defaults.
+      if (path === "/api/records/settings" && request.method() === "GET") return route.fulfill({ json: { records: [], names: {} } });
       unanswered.push(`${request.method()} ${path}`);
       return route.fulfill({ status: 404, json: { error: "not_found" } });
     });

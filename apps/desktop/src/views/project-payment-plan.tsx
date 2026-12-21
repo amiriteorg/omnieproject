@@ -4,6 +4,7 @@ import { type ReactNode, useEffect, useState } from "react";
 import { KpiStrip, Panel, PanelHead, Reading } from "../components/panel.tsx";
 import { Button } from "../components/ui/button.tsx";
 import { Icon } from "../icons.tsx";
+import { paidFromOf, useOrgSettings } from "../lib/org-settings.ts";
 import type { EconomicInvoiced } from "../lib/payment-plan.ts";
 import {
   contractSum,
@@ -14,6 +15,7 @@ import {
   type PlanInvoices,
   type PlansRead,
   paidSummary,
+  payments,
   planPaid,
   readPaymentPlans,
   soldFor,
@@ -70,6 +72,8 @@ export function ProjectPaymentPlanPanel({
   const p = t.paymentPlans;
   const [records, setRecords] = useState<Records | null | undefined>(undefined);
   const [read, setRead] = useState<Read>({ state: "loading" });
+  // Whose word counts for "Betalt" (Indstillinger › Arbejdsgang).
+  const from = paidFromOf(useOrgSettings(records ?? null));
 
   useEffect(() => {
     if (waiting) return;
@@ -146,14 +150,16 @@ export function ProjectPaymentPlanPanel({
   // The plan's rows with an invoice beside what e-conomic has invoiced, where that is known and in the plan's kroner.
   const known = economic.state === "known" && plan.plan.currency === "DKK" ? economic.amount : null;
   const difference = economicDifference(plan.plan, plan.figures.invoiced, known);
-  // Whether its instalments' invoices are paid, from the same read.
+  // Whether its instalments are paid: their invoices, from the same read, and the marks made by hand.
   const paid = invoices === null ? null : planPaid(plan.plan, project, invoices, localToday());
+  const pay = payments(plan.plan, paid, from);
+  const marked = plan.plan.milestones.filter((m) => m.paid !== undefined).length;
   const said =
     paid === null
       ? null
       : paidSummary(
           t,
-          paid,
+          pay,
           plan.plan.milestones.some((m) => m.invoice !== null),
           (d) => amount(lang, d),
         );
@@ -186,6 +192,13 @@ export function ProjectPaymentPlanPanel({
               : fill(p.project.differs, { economic: amount(lang, parseDecimal(known)), plan: amount(lang, plan.figures.invoiced) })}
           </p>
         )}
+        {said === null && marked > 0 ? (
+          // e-conomic not read: what is marked by hand is what is known.
+          <p className="project-payment-plan-paid m-0 flex items-center gap-1.5 px-5 pb-4 text-[13px] text-ink-2" role="status">
+            <Icon name="check" size={14} className="text-good" />
+            {marked === 1 ? p.paid.markedCountOne : fill(p.paid.markedCount, { count: marked })}
+          </p>
+        ) : null}
         {said === null || invoices === null ? null : (
           <p
             className={cn(
