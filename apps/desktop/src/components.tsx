@@ -60,9 +60,34 @@ export const STATUS_TONE: Readonly<Record<Status, string>> = {
 };
 
 /** A project's status: its 16px icon and its word, 13px/500, in its colour, never wrapping. */
-export function StatusBadge({ t, status }: { t: DesktopUi; status: Status }) {
-  return (
-    <span className={cn("status inline-flex items-center gap-[7px] whitespace-nowrap font-medium text-[13px]", STATUS_TONE[status])}>
+export function StatusBadge({
+  t,
+  status,
+  press,
+}: {
+  t: DesktopUi;
+  status: Status;
+  /** Where the status has its fix on the page (a project's Datakilder): the badge leads there (the audit of 2026-12-21,
+   * shell 5), named by `press.label` as well as the status. */
+  press?: { readonly label: string; readonly run: () => void } | undefined;
+}) {
+  const look = cn("status inline-flex items-center gap-[7px] whitespace-nowrap font-medium text-[13px]", STATUS_TONE[status]);
+  return press ? (
+    <button
+      type="button"
+      title={press.label}
+      aria-label={`${t.status[status]}: ${press.label}`}
+      className={cn(
+        look,
+        "cursor-pointer rounded-[6px] border-0 bg-transparent p-0 underline decoration-current/40 underline-offset-[3px] hover:decoration-current",
+      )}
+      onClick={press.run}
+    >
+      <Icon name={STATUS_ICON[status]} size={16} />
+      {unbroken(t.status[status])}
+    </button>
+  ) : (
+    <span className={look}>
       <Icon name={STATUS_ICON[status]} size={16} />
       {unbroken(t.status[status])}
     </span>

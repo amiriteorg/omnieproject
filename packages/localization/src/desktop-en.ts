@@ -410,6 +410,8 @@ const EN = {
     budgetark: "Budgetark",
     file: "File",
     noBudgetark: "No Budgetark yet. Put it in the Budgetark folder: it pairs with this project by number.",
+    noSheetFigures: "Without a Budgetark: no cost budget, budget left or contribution.",
+    toSources: "Go to Data sources",
     economic: "e-conomic",
     economicProject: "e-conomic project {number} in {company}",
     economicCard: "Project {number} in {company}",

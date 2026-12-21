@@ -1,7 +1,8 @@
 import { type DesktopUi, fill, formatMoney, formatPercent, type Lang } from "@omnie/localization";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { PAGE_BODY, PageHead } from "../components/page.tsx";
+import { LINK, PAGE_BODY, PageHead } from "../components/page.tsx";
 import { KpiStrip, Panel, QuietButton } from "../components/panel.tsx";
+import { bringTo } from "../components/section-bar.tsx";
 import { BudgetBar, DrawScope, Kpi, Money, StatusBadge, sourceNote } from "../components.tsx";
 import { Icon } from "../icons.tsx";
 import { contribution, contributionRatio, originalBudget } from "../lib/contribution.ts";
@@ -195,6 +196,11 @@ export function ProjectView({
   // element that opened it is gone).
   const heading = useRef<HTMLHeadingElement>(null);
   const body = useRef<HTMLDivElement>(null);
+  /** To the page's Datakilder, where a project without a Budgetark, or not paired with e-conomic, is put right. */
+  const toSources = () => bringTo(body.current?.querySelector<HTMLElement>("#sources-title") ?? null, "start");
+  // Without a Budgetark there is no cost budget, budget left or contribution to draw: said once, with the way to it, in
+  // place of two panels of dashes (the audit of 2026-12-21, shell 5).
+  const noSheet = row.costBudget.state === "missing" && row.costBudget.reason === "no-budgetark";
   // Opened from a scrolled list or another project, a project's page always starts at its top.
   useLayoutEffect(() => {
     window.scrollTo(0, 0);
@@ -228,7 +234,15 @@ export function ProjectView({
             headingRef={heading}
             beside={
               <>
-                <StatusBadge t={t} status={row.status} />
+                <StatusBadge
+                  t={t}
+                  status={row.status}
+                  press={
+                    row.status === "no-budgetark" || row.status === "not-in-economic"
+                      ? { label: t.project.toSources, run: toSources }
+                      : undefined
+                  }
+                />
                 {capabilities.editing ? <PhaseChip t={t} lang={lang} row={row} phasing={phasing} /> : null}
               </>
             }
@@ -319,23 +333,25 @@ export function ProjectView({
           <SinceClose t={t} lang={lang} row={row} data={data} closing={closing} />
 
           <div className="stands mb-4 grid grid-cols-2 gap-4 @max-[820px]/work:grid-cols-1">
-            <Stand
-              t={t}
-              lang={lang}
-              title={t.columns.budgetLeft}
-              overTitle={t.project.overBudgetBy}
-              figure={row.budgetLeft}
-              // Where the cost to date is e-conomic's, it says so: the cost table below is the sheet's own, so its total
-              // over budget can differ (the QA run of 2026-12-18 found the two looking like a contradiction).
-              formula={
-                row.costToDate.state === "known" && row.costToDate.source === "economic"
-                  ? t.project.budgetLeftIsEconomic
-                  : t.project.budgetLeftIs
-              }
-              part={row.costToDate}
-              whole={row.costBudget}
-              bar="spent"
-            />
+            {noSheet ? null : (
+              <Stand
+                t={t}
+                lang={lang}
+                title={t.columns.budgetLeft}
+                overTitle={t.project.overBudgetBy}
+                figure={row.budgetLeft}
+                // Where the cost to date is e-conomic's, it says so: the cost table below is the sheet's own, so its total
+                // over budget can differ (the QA run of 2026-12-18 found the two looking like a contradiction).
+                formula={
+                  row.costToDate.state === "known" && row.costToDate.source === "economic"
+                    ? t.project.budgetLeftIsEconomic
+                    : t.project.budgetLeftIs
+                }
+                part={row.costToDate}
+                whole={row.costBudget}
+                bar="spent"
+              />
+            )}
             <Stand
               t={t}
               lang={lang}
@@ -346,30 +362,41 @@ export function ProjectView({
               part={row.invoiced}
               whole={row.revenue}
               bar="invoiced"
+              wide={noSheet}
             />
             {/* Dækningsbidrag on the original budget, and dækningsgrad, across the row beneath the two: worked out here,
               exactly, of Budget PROJEKT's revenue and cost (lib/contribution.ts). */}
-            <Stand
-              t={t}
-              lang={lang}
-              wide
-              title={t.project.contribution}
-              overTitle={t.project.contributionLoss}
-              figure={db}
-              formula={t.project.contributionIs}
-              part={original.cost}
-              whole={original.revenue}
-              bar="contribution"
-              // A negative ratio with the minus sign amounts have (U+2212), not a hyphen; where nothing is sold, why
-              // there is none.
-              extra={
-                db.state !== "known"
-                  ? null
-                  : dg === null
-                    ? t.project.contributionNoRatio
-                    : fill(t.project.contributionRatio, { ratio: formatPercent(lang, dg, 1).replace(/^-/, "−") })
-              }
-            />
+            {noSheet ? (
+              <p className="no-sheet col-span-full m-0 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-ink-2">
+                <Icon name="noBudgetark" size={15} className="shrink-0 text-warn" />
+                {t.project.noSheetFigures}
+                <button type="button" className={LINK} onClick={toSources}>
+                  {t.project.toSources}
+                </button>
+              </p>
+            ) : (
+              <Stand
+                t={t}
+                lang={lang}
+                wide
+                title={t.project.contribution}
+                overTitle={t.project.contributionLoss}
+                figure={db}
+                formula={t.project.contributionIs}
+                part={original.cost}
+                whole={original.revenue}
+                bar="contribution"
+                // A negative ratio with the minus sign amounts have (U+2212), not a hyphen; where nothing is sold, why
+                // there is none.
+                extra={
+                  db.state !== "known"
+                    ? null
+                    : dg === null
+                      ? t.project.contributionNoRatio
+                      : fill(t.project.contributionRatio, { ratio: formatPercent(lang, dg, 1).replace(/^-/, "−") })
+                }
+              />
+            )}
           </div>
 
           {/* The budget kept in Omnie (module 3), beside the figures above: where there is a store of records. */}

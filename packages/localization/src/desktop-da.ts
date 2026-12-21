@@ -407,6 +407,8 @@ export const desktopDa: DesktopUi = {
     budgetark: "Budgetark",
     file: "Fil",
     noBudgetark: "Intet Budgetark endnu. Læg det i Budgetark-mappen: det parres med projektet efter nummer.",
+    noSheetFigures: "Uden Budgetark: intet omkostningsbudget, tilbage af budget eller DB.",
+    toSources: "Gå til Datakilder",
     economic: "e-conomic",
     economicProject: "e-conomic-projekt {number} i {company}",
     economicCard: "Projekt {number} i {company}",
