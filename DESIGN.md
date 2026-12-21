@@ -547,7 +547,9 @@ back in 640ms. The sentence above answers the question in view; under it, four f
 Andel ("1 kr. af 5", or a percentage past a third), DG (and as sold), Laveste DG (and whose). The keyboard and a
 screen reader take the slice with two native sliders, DG fra and DG til (visually hidden, the pile ringed while one
 has the keyboard's focus); Enter lines up the projects, Escape puts them back and then lets go. The canvas is drawing
-only; a table of every project is read instead. Forced colours: CanvasText, GrayText and Highlight through a probe.
+only; a table of every project is read instead, and "Vis som tabel" in the head shows it in the plot's place (Projekt,
+DG, Solgt, Faktureret, exact), putting a slice back first, as Ind og ud's does (the design review of 2026-12-21).
+Forced colours: CanvasText, GrayText and Highlight through a probe.
 Under reduced motion nothing travels. Checked by `e2e/order-book-checks.mjs` (demo build).
 
 ### Status badge and banners

@@ -311,6 +311,50 @@ for (const width of [1440, 390]) {
   await pg.context().close();
 }
 
+// ── Vis som tabel: the plot's table, in its place, and back ────────────────────────────────────────────────────────
+// The design review of 2026-12-21: every other chart has a table to look at; Ordrebogen had one for a screen reader only.
+{
+  const pg = await page();
+  const rest = await sentence(pg);
+  // A slice taken first is put back with the table: the table is every project.
+  await panel(pg).getByRole("slider", { name: "DG til" }).focus();
+  for (let i = 0; i < 6; i++) await pg.keyboard.press("ArrowLeft");
+  const sliced = await sentence(pg);
+  await panel(pg).getByRole("button", { name: "Vis som tabel" }).click();
+  const shown = panel(pg).locator(".order-table table");
+  const head = (await shown.locator("thead th").allInnerTexts()).map(flat);
+  const body = await shown.locator("tbody tr").evaluateAll((trs) => trs.map((tr) => [...tr.children].map((c) => c.textContent.trim())));
+  check(
+    "Vis som tabel shows the plot's table in its place: Projekt, DG, Solgt, Faktureret, a row for each project in the pile",
+    (await panel(pg).locator(".order-plot").isHidden()) &&
+      (await shown.isVisible()) &&
+      head.join("|") === "Projekt|DG|Solgt|Faktureret" &&
+      body.length === 7 &&
+      body.every((r) => r.length === 4 && r[0] !== "" && /%$/.test(r[1]) && /kr\.$/.test(r[2])),
+    `${head.join("|")} · ${body.length} rows`,
+  );
+  check("one table in the panel, not the shown one and the hidden one", (await panel(pg).locator("table").count()) === 1);
+  check(
+    "the slice taken is put back, and the sentence says the whole book again",
+    sliced !== rest && (await sentence(pg)) === rest,
+    `${sliced} → ${await sentence(pg)}`,
+  );
+  const v = await audit(pg);
+  check("axe: the table shown", v.length === 0, v.join(" | "));
+  await panel(pg).getByRole("button", { name: "Vis som diagram" }).click();
+  await pg.waitForTimeout(400);
+  check(
+    "Vis som diagram brings the pile back, drawn, and the table goes back to a screen reader's",
+    (await panel(pg).locator(".order-plot").isVisible()) &&
+      (await panel(pg).locator(".order-table").count()) === 0 &&
+      (await panel(pg).locator("table").count()) === 1 &&
+      (await panel(pg)
+        .locator("canvas")
+        .evaluate((c) => c.width > 0 && c.height > 0 && c.getBoundingClientRect().width > 100)),
+  );
+  await pg.context().close();
+}
+
 // ── Reduced motion: nothing travels ───────────────────────────────────────────────────────────────────────────────
 {
   const pg = await page({ reduced: true });
