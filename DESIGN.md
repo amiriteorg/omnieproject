@@ -318,6 +318,9 @@ frontmatter carries the light value under the plain key and the night-glass valu
 ### Bars and charts
 - **Track** (`track`): a bar's clear tube. **Dots** (`dots`): the icon's halftone inside the 8px bar and the sidebar's
   frost. **Fill** (`fill`): the used share, solid glass; it is 4.1:1 (light) and 7.0:1 (dark) against clear glass.
+- **Heat** (`heat-1` to `heat-4`): Timer's day shades, the share of Fill each of four steps mixes into the surface:
+  15, 31, 47 and 62 % in light, 12, 24, 36 and 50 % in dark. Neighbours are 0.06 or more apart in OKLab lightness
+  (the review of 2026-12-21 found 0.047 on white), and the hours' ink stays 4.5:1 or more on the darkest.
 - **Series** (`series-cost`, `series-invoiced`, `series-earned`): the charts' three series. Costs in steel blue, the
   glass's slate with enough colour to read as a series; invoicing in violet; work done in burnt orange. Validated with
   the dataviz palette validator, every pair, in both modes (the audit of 2026-12-20, Charts 18): light #26578b,
