@@ -60,6 +60,10 @@ type Read = { readonly state: "loading" } | SubcontractsRead;
 type Form =
   | { readonly kind: "firm"; readonly edit: FirmRow | null; readonly project?: string | null }
   | { readonly kind: "invoice"; readonly firm: string | null };
+/** An invoice approved in one press and not frozen yet: what it is approved for, and whether it is being frozen now. */
+type Going = { readonly d: Decision; readonly given: Dec; readonly freezing: boolean };
+/** How long Fortryd stands before an approval is frozen, in ms (the owner's decision 12 of 2026-12-21: a few seconds). */
+const FREEZE_AFTER = 7000;
 type Said = { readonly text: string; readonly bad?: boolean; readonly undo?: () => Promise<void> };
 
 const dayDiff = (from: string, to: string) => Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000);
@@ -169,11 +173,16 @@ export function SubcontractsView({
   const [chosen, setChosen] = useState<string | null>(null);
   const firmId = useId();
   const [approving, setApproving] = useState<Decision | null>(null);
+  // Approved in one press, by the invoice's record, each with its own few seconds before it is frozen.
+  const [going, setGoing] = useState<ReadonlyMap<string, Going>>(new Map());
+  const clocks = useRef(new Map<string, { readonly timer: number; readonly freeze: () => void }>());
+  const [heard, setHeard] = useState("");
   const [said, setSaid] = useState<Said | null>(null);
   const [busy, setBusy] = useState(false);
   // Where the keyboard goes once a decision is read back: the invoice named, or the list's heading where it isn't there,
-  // never the page itself (the audit of 2026-12-21, money 4, as of the audit before).
-  const [land, setLand] = useState<{ readonly bill: string | null } | null>(null);
+  // never the page itself (the audit of 2026-12-21, money 4, as of the audit before). `still`: after a tap or a click the
+  // page stays where it is, so nothing slides under the finger; a key brings the next one into sight.
+  const [land, setLand] = useState<{ readonly bill: string | null; readonly still?: boolean } | null>(null);
   const today = copenhagenDay(new Date());
 
   useEffect(() => {
@@ -187,11 +196,13 @@ export function SubcontractsView({
     };
   }, [orgId, waiting]);
   const reread = useCallback(
-    async (quiet = false) => {
+    async (quiet = false, gliding = false) => {
       if (!records) return;
       if (!quiet) setRead({ state: "loading" });
       const got = await readSubcontracts(records, today);
-      if (got.state !== "failed" || !quiet) setRead(got);
+      if (got.state === "failed" && quiet) return;
+      if (gliding) glide(() => setRead(got));
+      else setRead(got);
     },
     [records, today],
   );
@@ -199,13 +210,31 @@ export function SubcontractsView({
     void reread();
   }, [reread]);
 
+  // Another place chosen while an approval still has its Fortryd: it was approved, so it is frozen now rather than lost.
+  // Leaving the page altogether, the browser asks first, as it does for anything not saved.
+  useEffect(() => {
+    const running = clocks.current;
+    return () => {
+      for (const { timer, freeze } of [...running.values()]) {
+        clearTimeout(timer);
+        freeze();
+      }
+    };
+  }, []);
+  useEffect(() => {
+    if (going.size === 0) return;
+    const ask = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener("beforeunload", ask);
+    return () => window.removeEventListener("beforeunload", ask);
+  }, [going.size]);
+
   const ready = read.state === "ready" ? read : null;
   useEffect(() => {
     if (land === null || read.state !== "ready") return;
     setLand(null);
     const line = land.bill === null ? null : document.querySelector(`.ue-decisions li[data-glide="${CSS.escape(land.bill)}"]`);
     const button = line?.querySelector<HTMLElement>(".decision-actions button:not(:disabled)");
-    if (button) return button.focus();
+    if (button) return button.focus({ preventScroll: land.still === true });
     const heading = document.getElementById("ue-decisions");
     if (heading) {
       heading.tabIndex = -1;
@@ -301,6 +330,45 @@ export function SubcontractsView({
     setLand({ bill: next });
   };
 
+  /** Approves an invoice for what the work justifies, in one press: said at once, frozen after a few seconds unless it is
+   * taken back. The keyboard goes on to the next still to decide, so a pile is worked through a press at a time. */
+  const approveNow = (d: Decision, byKeys: boolean) => {
+    const id = d.bill.head.id;
+    if (!records || busy || d.figures.may === null || clocks.current.has(id)) return;
+    const given = d.figures.may.toDecimalPlaces(2);
+    const labels = { number: d.bill.body.number, firm: d.row.firm.body.name, amount: kr(lang, given) };
+    const leave = () => {
+      clocks.current.delete(id);
+      setGoing((all) => new Map([...all].filter(([key]) => key !== id)));
+    };
+    const freeze = async () => {
+      setGoing((all) => new Map(all).set(id, { d, given, freezing: true }));
+      const got = await approveInvoice(records, d, given, approvalNote(u, lang, d, given));
+      if (!got.ok) setSaid({ text: failureText(t, got.failure, "subcontract-invoice"), bad: true });
+      await reread(true, true);
+      leave();
+    };
+    clocks.current.set(id, { timer: window.setTimeout(() => void freeze(), FREEZE_AFTER), freeze: () => void freeze() });
+    setGoing((all) => new Map(all).set(id, { d, given, freezing: false }));
+    setSaid(null);
+    // The amount ends in "kr.", so its sentence has its stop already.
+    setHeard(fill(u.said.approvedSoon, { ...labels, seconds: FREEZE_AFTER / 1000 }).replace("..", "."));
+    const at = toDecide.findIndex((x) => x.bill.head.id === id);
+    const open = (x: Decision) => !clocks.current.has(x.bill.head.id);
+    const next = toDecide.slice(at + 1).find(open) ?? toDecide.slice(0, Math.max(at, 0)).findLast(open);
+    setLand({ bill: next?.bill.head.id ?? id, still: !byKeys });
+  };
+  const takeBack = (d: Decision) => {
+    const id = d.bill.head.id;
+    const clock = clocks.current.get(id);
+    if (!clock || going.get(id)?.freezing) return;
+    clearTimeout(clock.timer);
+    clocks.current.delete(id);
+    setGoing((all) => new Map([...all].filter(([key]) => key !== id)));
+    setHeard(fill(u.said.takenBack, { number: d.bill.body.number, firm: d.row.firm.body.name }));
+    setLand({ bill: id, still: true });
+  };
+
   if (records === undefined) {
     return (
       <div className={PAGE_BODY}>
@@ -330,7 +398,10 @@ export function SubcontractsView({
       writes={writes}
       approves={approves}
       busy={busy}
-      approve={() => setApproving(d)}
+      going={going.get(d.bill.head.id) ?? null}
+      approve={(byKeys) => approveNow(d, byKeys)}
+      takeBack={() => takeBack(d)}
+      choose={() => setApproving(d)}
       hold={(reason) =>
         void change(
           d.bill,
@@ -576,6 +647,10 @@ export function SubcontractsView({
               </KpiStrip>
               <Panel aria-labelledby="ue-decisions" className="ue-decisions">
                 <PanelHead id="ue-decisions" title={u.decisions.title} info={u.decisions.note} />
+                {/* A press in the list is said here, not in a line over it: nothing may move under the next press. */}
+                <p className="ue-heard sr-only" role="status">
+                  {heard}
+                </p>
                 {waitingNow.length === 0 ? (
                   <p className="m-0 px-5 pt-3 pb-4 text-[13.5px] text-ink-3">
                     {!picked
@@ -759,7 +834,10 @@ function DecisionLine({
   writes,
   approves,
   busy,
+  going,
   approve,
+  takeBack,
+  choose,
   hold,
   unhold,
   assess,
@@ -773,7 +851,12 @@ function DecisionLine({
   writes: boolean;
   approves: boolean;
   busy: boolean;
-  approve: () => void;
+  /** Approved in one press and not frozen yet. */
+  going: Going | null;
+  approve: (byKeys: boolean) => void;
+  takeBack: () => void;
+  /** Opens the dialog: another amount, or a note of the person's own. */
+  choose: () => void;
   hold: (reason: string) => void;
   unhold: () => void;
   assess: (percent: string) => void;
@@ -795,7 +878,13 @@ function DecisionLine({
   const held = figures.state === "held";
   const labels = { number: bill.body.number, firm: row.firm.body.name };
   return (
-    <li data-glide={bill.head.id} className="decision flex flex-wrap items-start gap-x-5 gap-y-2 border-border border-t px-5 py-3.5">
+    <li
+      data-glide={bill.head.id}
+      className={cn(
+        "decision flex flex-wrap items-start gap-x-5 gap-y-2 border-border border-t px-5 py-3.5 motion-safe:transition-colors motion-safe:duration-200",
+        going && "going bg-good-soft",
+      )}
+    >
       <div className="grid min-w-[16rem] flex-1 gap-1">
         <span className="font-medium text-[14px] text-ink">
           {row.firm.body.name} <span className="font-normal text-ink-3">· {project}</span>
@@ -872,46 +961,86 @@ function DecisionLine({
         ) : null}
       </div>
       {writes ? (
-        <div className="decision-actions ml-auto flex flex-wrap items-center justify-end gap-2 @min-[760px]/work:ml-0 @min-[760px]/work:w-[15.5rem]">
-          {!held && figures.may !== null && approves ? (
-            figures.may.isZero() ? (
-              // Nothing left that the work justifies: no "Godkend 0" in one press (the audit of 2026-12-20, M17). Approving
-              // asks for the amount, and its note says what goes beyond the work.
-              <QuietButton disabled={busy} aria-label={fill(u.approveChooseLabel, labels)} onClick={approve}>
-                {u.approveChoose}
+        <div className="relative ml-auto @min-[760px]/work:ml-0 @min-[760px]/work:w-[18rem]">
+          {/* Approved, its buttons keep their place unseen, so no line moves under the next press at any width. */}
+          <div className={cn("flex flex-wrap items-center justify-end gap-2", going ? "invisible" : "decision-actions")}>
+            {!held && figures.may !== null && approves ? (
+              figures.may.isZero() ? (
+                // Nothing left that the work justifies: no "Godkend 0" in one press (the audit of 2026-12-20, M17). Approving
+                // asks for the amount, and its note says what goes beyond the work.
+                <QuietButton disabled={busy} aria-label={fill(u.approveChooseLabel, labels)} onClick={choose}>
+                  {u.approveChoose}
+                </QuietButton>
+              ) : (
+                <span className="inline-flex">
+                  <Button
+                    size="sm"
+                    className="rounded-r-none focus-visible:z-[1]"
+                    disabled={busy}
+                    aria-label={fill(u.approveLabel, { ...labels, amount: kr(lang, figures.may) })}
+                    // A press of Enter or the space bar is a click with no pointer behind it.
+                    onClick={(e) => approve(e.detail === 0)}
+                  >
+                    <Icon name="check" />
+                    {fill(u.approve, { amount: amount(lang, figures.may) })}
+                  </Button>
+                  <Button
+                    size="sm"
+                    className="approve-other rounded-l-none border-l border-l-[color-mix(in_srgb,var(--action-ink)_30%,transparent)] px-1.5 focus-visible:z-[1]"
+                    disabled={busy}
+                    aria-label={fill(u.approveOther, labels)}
+                    title={fill(u.approveOther, labels)}
+                    aria-haspopup="dialog"
+                    onClick={choose}
+                  >
+                    <Icon name="down" size={14} />
+                  </Button>
+                </span>
+              )
+            ) : null}
+            {!held && figures.may === null ? (
+              <QuietButton aria-label={fill(u.assessLabel, labels)} disabled={busy} onClick={(e) => openLine("assess", e.currentTarget)}>
+                {u.assess}
+              </QuietButton>
+            ) : null}
+            {d.flaws.some((f) => f.kind === "stade-old") && toStade ? (
+              <QuietButton onClick={toStade}>
+                <Icon name="stade" />
+                {u.toStade}
+              </QuietButton>
+            ) : null}
+            {held ? (
+              <QuietButton aria-label={fill(u.unholdLabel, labels)} disabled={busy} onClick={unhold}>
+                {u.unhold}
               </QuietButton>
             ) : (
-              <Button
-                size="sm"
-                disabled={busy}
-                aria-label={fill(u.approveLabel, { ...labels, amount: kr(lang, figures.may) })}
-                onClick={approve}
-              >
-                <Icon name="check" />
-                {fill(u.approve, { amount: amount(lang, figures.may) })}
-              </Button>
-            )
+              <QuietButton aria-label={fill(u.holdLabel, labels)} disabled={busy} onClick={(e) => openLine("hold", e.currentTarget)}>
+                {u.hold}
+              </QuietButton>
+            )}
+          </div>
+          {going ? (
+            // Where the button was, what it did; Fortryd where Hold was, so a second click on the same spot does nothing.
+            // The line under it runs out as the time does.
+            <div className="decision-actions absolute top-0 right-0 flex items-center justify-end gap-2">
+              <span className="flex h-8 items-center gap-1.5 whitespace-nowrap font-medium text-[13.5px] text-good tabular-nums">
+                <Icon name="check" size={16} />
+                {fill(u.approvedNow, { amount: amount(lang, going.given) })}
+              </span>
+              {going.freezing ? (
+                <span className="text-[12.5px] text-ink-3">{u.freezing}</span>
+              ) : (
+                <QuietButton className="relative overflow-clip" aria-label={fill(u.approvedUndo, labels)} onClick={takeBack}>
+                  {u.said.undo}
+                  <span
+                    aria-hidden="true"
+                    className="absolute inset-x-0 bottom-0 h-[3px] origin-left bg-good motion-safe:animate-run-out motion-reduce:hidden"
+                    style={{ animationDuration: `${FREEZE_AFTER}ms` }}
+                  />
+                </QuietButton>
+              )}
+            </div>
           ) : null}
-          {!held && figures.may === null ? (
-            <QuietButton aria-label={fill(u.assessLabel, labels)} disabled={busy} onClick={(e) => openLine("assess", e.currentTarget)}>
-              {u.assess}
-            </QuietButton>
-          ) : null}
-          {d.flaws.some((f) => f.kind === "stade-old") && toStade ? (
-            <QuietButton onClick={toStade}>
-              <Icon name="stade" />
-              {u.toStade}
-            </QuietButton>
-          ) : null}
-          {held ? (
-            <QuietButton aria-label={fill(u.unholdLabel, labels)} disabled={busy} onClick={unhold}>
-              {u.unhold}
-            </QuietButton>
-          ) : (
-            <QuietButton aria-label={fill(u.holdLabel, labels)} disabled={busy} onClick={(e) => openLine("hold", e.currentTarget)}>
-              {u.hold}
-            </QuietButton>
-          )}
         </div>
       ) : null}
       {open ? (
@@ -1011,7 +1140,36 @@ function LineForm({
   );
 }
 
-/** Approving an invoice: the amount, what the work justifies said beside it, and the note the approval keeps. */
+/** What an approval says for `given` approved (what the work justifies, where none is given): of the invoice, by the
+ * progress, and beyond what the work justifies. */
+function approvalNote(u: DesktopUi["subcontracts"], lang: Lang, d: Decision, given: Dec | null): string {
+  const a = u.approveDialog;
+  const p = d.figures.progress;
+  if (!p) return a.notePlain;
+  const percent = pct(lang, p.percent);
+  const whole = parseDecimal(d.bill.body.amount);
+  const may = d.figures.may ?? whole;
+  const approved = given ?? may;
+  if (approved.gt(may))
+    return fill(a.noteBeyond, { approved: kr(lang, approved), amount: kr(lang, whole), percent, over: kr(lang, approved.minus(may)) });
+  if (approved.lt(may)) return fill(a.noteLess, { approved: kr(lang, approved), amount: kr(lang, whole), percent });
+  if (may.lt(whole)) return fill(a.notePart, { may: kr(lang, may), amount: kr(lang, whole), percent, beyond: kr(lang, whole.minus(may)) });
+  return fill(p.from === "stade" ? a.noteStade : a.noteOffice, { percent });
+}
+
+/** Keeps the amount approved on the invoice, then approves it: from then on it is frozen. */
+async function approveInvoice(records: Records, d: Decision, given: Dec, note: string) {
+  const saved = await records.save("subcontract-invoice", d.bill.head.id, d.bill.head.version, {
+    title: d.bill.head.title,
+    project: d.bill.head.project,
+    body: { ...d.bill.body, approved: given.toDecimalPlaces(2).toFixed(), hold: "" },
+    note: null,
+  });
+  return saved.ok ? records.approve("subcontract-invoice", d.bill.head.id, saved.value.record.version, note) : saved;
+}
+
+/** Approving an invoice for another amount, or with a note: what the work justifies said beside the amount, and the note
+ * the approval keeps. */
 function ApproveDialog({
   t,
   lang,
@@ -1037,22 +1195,7 @@ function ApproveDialog({
   const [busy, setBusy] = useState(false);
   const amountId = useId();
   const noteId = useId();
-  /** What the approval says for `given` approved: of the invoice, by the progress, and beyond what the work justifies. */
-  const noteFor = (given: Dec | null): string => {
-    if (!d) return "";
-    const p = d.figures.progress;
-    if (!p) return a.notePlain;
-    const percent = pct(lang, p.percent);
-    const whole = parseDecimal(d.bill.body.amount);
-    const may = d.figures.may ?? whole;
-    const approved = given ?? may;
-    if (approved.gt(may))
-      return fill(a.noteBeyond, { approved: kr(lang, approved), amount: kr(lang, whole), percent, over: kr(lang, approved.minus(may)) });
-    if (approved.lt(may)) return fill(a.noteLess, { approved: kr(lang, approved), amount: kr(lang, whole), percent });
-    if (may.lt(whole))
-      return fill(a.notePart, { may: kr(lang, may), amount: kr(lang, whole), percent, beyond: kr(lang, whole.minus(may)) });
-    return fill(p.from === "stade" ? a.noteStade : a.noteOffice, { percent });
-  };
+  const noteFor = (given: Dec | null): string => (d ? approvalNote(u, lang, d, given) : "");
   /** The amount typed, where it reads as one. */
   const typed = (text: string): Dec | null => {
     const read = parseAmount(text, lang);
@@ -1080,13 +1223,7 @@ function ApproveDialog({
     if (!fits) return setProblem(sentence(fill(a.amountOver, { amount: kr(lang, whole) })));
     if (note.trim() === "") return setProblem(a.needsNote);
     setBusy(true);
-    const saved = await records.save("subcontract-invoice", d.bill.head.id, d.bill.head.version, {
-      title: d.bill.head.title,
-      project: d.bill.head.project,
-      body: { ...d.bill.body, approved: given.toDecimalPlaces(2).toFixed(), hold: "" },
-      note: null,
-    });
-    const got = saved.ok ? await records.approve("subcontract-invoice", d.bill.head.id, saved.value.record.version, note.trim()) : saved;
+    const got = await approveInvoice(records, d, given, note.trim());
     setBusy(false);
     if (!got.ok) return done(failureText(t, got.failure, "subcontract-invoice"), true);
     done(fill(u.said.approved, { number: d.bill.body.number, firm: d.row.firm.body.name, amount: kr(lang, given) }));

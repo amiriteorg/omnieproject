@@ -467,6 +467,13 @@ html:has(.save-bar) {
   --animate-draw-in: draw-in 520ms cubic-bezier(0.16, 1, 0.3, 1) both;
   /* The Ordrebogen's row labels, as their dots arrive (views/order-book.tsx): a fade after the first of them lands. */
   --animate-rows-in: rows-in 240ms cubic-bezier(0.16, 1, 0.3, 1) 280ms both;
+  /* The time left to take something back (views/subcontracts.tsx): a line that runs out; its duration is the clock's. */
+  --animate-run-out: run-out linear both;
+  @keyframes run-out {
+    to {
+      transform: scaleX(0);
+    }
+  }
   @keyframes rows-in {
     from {
       opacity: 0;
