@@ -3,6 +3,7 @@ import {
   type CSSProperties,
   type KeyboardEvent as ReactKeyboardEvent,
   type ReactNode,
+  type PointerEvent as ReactPointerEvent,
   type RefObject,
   useEffect,
   useId,
@@ -25,13 +26,16 @@ import {
   useAbout,
   useLate,
 } from "../components/panel.tsx";
+import { Roll } from "../components/roll.tsx";
 import { Button } from "../components/ui/button.tsx";
+import { Kbd } from "../components/ui/kbd.tsx";
 import { ExportButton, errorText } from "../components.tsx";
 import { Icon } from "../icons.tsx";
 import { type CashFlow, cashFlow } from "../lib/cashflow.ts";
 import {
   addWeeks,
   byName,
+  carried,
   crewReport,
   crewSays,
   doubleBookings,
@@ -52,8 +56,10 @@ import {
   placeRow,
   planText,
   projectColours,
+  sameAssignment,
   sameTrade,
   tradesOf,
+  weeksBetween,
   weeksFrom,
   withAssignment,
   withoutAssignment,
@@ -61,6 +67,7 @@ import {
   withPerson,
 } from "../lib/crew.ts";
 import { glide } from "../lib/glide.ts";
+import { hold } from "../lib/hold.ts";
 import {
   api,
   type CrewAssignment,
@@ -220,8 +227,15 @@ function useCrewChanged(): number {
   return reads;
 }
 
+/** An assignment held: as it was, and as it is held now. */
+type Held = { readonly was: CrewAssignment; readonly now: CrewAssignment; readonly by: "pointer" | "keys"; readonly saving?: boolean };
+
 export function CrewView({ t, lang, loaded, open }: { t: DesktopUi; lang: Lang; loaded: Loaded; open: (key: string) => void }) {
-  const [plan, setPlan] = useState<CrewPlan | null>(null);
+  const [kept, setPlan] = useState<CrewPlan | null>(null);
+  // While a bar is held, the page is worked out from the plan as it would be: who is free, the money of each week, who is
+  // on two projects at once and the bars themselves all follow it (the Try It Rule). Nothing is kept until it is let go.
+  const [held, setHeld] = useState<Held | null>(null);
+  const plan = useMemo(() => (kept && held ? withAssignment(kept, held.now) : kept), [kept, held]);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const thisWeek = mondayOf(new Date());
@@ -273,17 +287,17 @@ export function CrewView({ t, lang, loaded, open }: { t: DesktopUi; lang: Lang; 
 
   /** Saves `next` and says `text`, with the way back to the plan as it was. */
   const change = async (next: CrewPlan, text: string): Promise<boolean> => {
-    const before = plan;
+    const before = kept;
     if (!before || !(await save(next))) return false;
     setSaid({ text, before });
     return true;
   };
   const undo = async () => {
     const before = said?.before;
-    if (!before || !plan || saving) return;
+    if (!before || !kept || saving) return;
     // The plan as it was, saved over the one there now (the web build sends the revision it was read from).
     const { revision: _, ...was } = before;
-    if (await save(plan.revision === undefined ? was : { ...was, revision: plan.revision })) {
+    if (await save(kept.revision === undefined ? was : { ...was, revision: kept.revision })) {
       setSaid({ text: t.crew.said.undone, before: null });
     }
   };
@@ -353,10 +367,11 @@ export function CrewView({ t, lang, loaded, open }: { t: DesktopUi; lang: Lang; 
   // The crew re-sorted (the Same Marks Rule): free in every week taken first, then part of the way, then on a project;
   // each by name. The same rows glide to their places (lib/glide.ts).
   const ordered = useMemo(() => {
-    if (!plan || !taken) return shown;
-    const got = freeAcross(plan, shown, taken.from, taken.to);
+    // By the plan as kept: the rows stay where they are while a bar is carried between them.
+    if (!kept || !taken) return shown;
+    const got = freeAcross(kept, shown, taken.from, taken.to);
     return [...got.all, ...got.some, ...got.none];
-  }, [plan, shown, taken]);
+  }, [kept, shown, taken]);
   const setSpan = (next: { readonly from: string; readonly to: string; readonly anchor: string } | null) =>
     glide(() => setSpanState(next), shown.length <= 60, document.querySelector(".crew-rows") ?? document);
   const takeWeeks = (anchor: string, to: string) => setSpan({ from: anchor < to ? anchor : to, to: anchor < to ? to : anchor, anchor });
@@ -408,6 +423,114 @@ export function CrewView({ t, lang, loaded, open }: { t: DesktopUi; lang: Lang; 
     return best?.week ?? null;
   };
 
+  // ── Holding a bar ──
+  const saysAt = useRef<HTMLDivElement | null>(null);
+  const saysTall = useRef(0);
+  useLayoutEffect(() => {
+    if (!held && saysAt.current) saysTall.current = saysAt.current.offsetHeight;
+  });
+  const heldNow = useRef<Held | null>(null);
+  heldNow.current = held;
+  const dragged = useRef(false);
+  const letGo = useRef<(() => void) | null>(null);
+  useEffect(() => () => letGo.current?.(), []);
+  const weeksOf = (a: CrewAssignment) =>
+    a.weeks === 1
+      ? fill(t.crew.hold.week, { from: weekNumber(a.from) })
+      : fill(t.crew.hold.weeks, { from: weekNumber(a.from), to: weekNumber(lastWeek(a)) });
+  const personName = (id: string) => plan?.people.find((p) => p.id === id)?.name ?? "";
+  /** The bar the keyboard goes back to, where it was drawn anew: in another person's row, or once it is kept. */
+  const back = useRef<string | null>(null);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: run when a bar has moved or been let go.
+  useLayoutEffect(() => {
+    if (back.current === null) return;
+    const bar = document.querySelector<HTMLElement>(`.crew-bar[data-bar="${CSS.escape(back.current)}"]`);
+    back.current = null;
+    bar?.focus({ preventScroll: true });
+  }, [held]);
+  const keep = async (h: Held) => {
+    if (!kept || h.saving) return;
+    if (sameAssignment(h.was, h.now)) return setHeld(null);
+    setHeld({ ...h, saving: true });
+    await change(
+      withAssignment(kept, h.now),
+      fill(t.crew.hold.moved, {
+        name: personName(h.now.person),
+        project: projectLabel(h.now.project, h.now.projectName),
+        weeks: weeksOf(h.now),
+      }),
+    );
+    back.current = h.now.id;
+    setHeld(null);
+  };
+  /** A bar pressed: carried to other weeks and, with a mouse or a pen, to another person; by its edge, made longer. */
+  const take = (e: ReactPointerEvent<HTMLElement>, was: CrewAssignment, stretch: boolean) => {
+    if (e.button !== 0 || saving || heldNow.current) return;
+    const track = scroller?.querySelector<HTMLElement>(".crew-weeks");
+    if (!track) return;
+    const week = track.getBoundingClientRect().width / weeks.length;
+    // Where the rows are as it begins: one growing a line under the bar doesn't move the others from under the pointer.
+    const rows = [...document.querySelectorAll<HTMLElement>(".crew-rows > li")].map((li) => {
+      const r = li.getBoundingClientRect();
+      return { id: li.dataset.glide ?? "", top: r.top + window.scrollY, bottom: r.bottom + window.scrollY };
+    });
+    const touch = e.pointerType === "touch";
+    letGo.current?.();
+    letGo.current = hold(e, dragged, {
+      move: (dx, _dy, at) => {
+        const over = touch || stretch ? undefined : rows.find((r) => at.y >= r.top && at.y < r.bottom)?.id;
+        const now = carried(was, { by: Math.round(dx / week), stretch, person: over ?? heldNow.current?.now.person ?? was.person });
+        if (!heldNow.current || !sameAssignment(heldNow.current.now, now)) setHeld({ was, now, by: "pointer" });
+      },
+      end: () => {
+        if (heldNow.current) void keep(heldNow.current);
+      },
+      cancel: () => setHeld(null),
+    });
+  };
+  const onBarKey = (e: ReactKeyboardEvent<HTMLElement>, a: CrewAssignment) => {
+    const mine = held?.was.id === a.id ? held : null;
+    if (mine?.saving || saving) return;
+    const was = mine?.was ?? a;
+    const now = mine?.now ?? a;
+    const side = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
+    const line = e.key === "ArrowDown" ? 1 : e.key === "ArrowUp" ? -1 : 0;
+    if (side !== 0 || line !== 0) {
+      e.preventDefault();
+      const at = ordered.findIndex((p) => p.id === now.person);
+      const person = ordered[at + line]?.id ?? now.person;
+      const next = carried(now, { by: side, stretch: e.shiftKey && side !== 0, person });
+      back.current = a.id;
+      setHeld({ was, now: next, by: "keys" });
+    } else if (mine && (e.key === "Enter" || e.key === " ")) {
+      e.preventDefault();
+      void keep(mine);
+    } else if (mine && e.key === "Escape") {
+      e.preventDefault();
+      e.stopPropagation();
+      back.current = a.id;
+      setHeld(null);
+    }
+  };
+  const heldBy = held ? weeksBetween(held.was.from, held.now.from) : 0;
+  const heldLonger = held !== null && held.was.weeks !== held.now.weeks;
+  const clash = held && kept ? overlapsFor(kept.assignments, held.now) : [];
+  const moves = !held
+    ? ""
+    : heldLonger
+      ? held.now.weeks === 1
+        ? t.crew.hold.longOne
+        : fill(t.crew.hold.long, { count: held.now.weeks })
+      : heldBy === 0
+        ? ""
+        : heldBy > 0
+          ? heldBy === 1
+            ? t.crew.hold.laterOne
+            : fill(t.crew.hold.later, { count: heldBy })
+          : heldBy === -1
+            ? t.crew.hold.earlierOne
+            : fill(t.crew.hold.earlier, { count: -heldBy });
+
   const range = fill(t.crew.weeks, { from: weekNumber(weeks[0] ?? start), to: weekNumber(weeks.at(-1) ?? start) });
 
   return (
@@ -453,7 +576,10 @@ export function CrewView({ t, lang, loaded, open }: { t: DesktopUi; lang: Lang; 
             {errorText(t, error)}
           </p>
         ) : null}
-        <p className="crew-said m-0 flex min-h-0 flex-wrap items-center gap-x-3 text-[13px] text-ink-2 empty:hidden" role="status">
+        <p
+          className="crew-said m-0 mb-1.5 flex h-[20px] min-w-0 items-center gap-x-3 [&>span]:min-w-0 [&>span]:truncate [&>button]:shrink-0 text-[13px] text-ink-2"
+          role="status"
+        >
           {said && !error ? (
             <>
               <span>{said.text}</span>
@@ -463,17 +589,54 @@ export function CrewView({ t, lang, loaded, open }: { t: DesktopUi; lang: Lang; 
                 </button>
               ) : null}
             </>
+          ) : plan && plan.assignments.length > 0 ? (
+            // Where what was done is said, how: in its place, so nothing under it moves as it changes.
+            <span className="text-[12.5px] text-ink-3">↔ {t.crew.hold.hint}</span>
           ) : null}
         </p>
 
         {/* The answer first (DESIGN.md, place 8): who is free in the weeks asked; at rest, the first week shown. */}
         {plan && shown.length > 0 ? (
-          <div className="crew-says flex flex-wrap items-center gap-x-3 gap-y-2">
+          <div
+            ref={saysAt}
+            className="crew-says flex flex-wrap items-center gap-x-3 gap-y-2"
+            // As tall while a bar is held as it was before: the plan under it stays under the pointer.
+            style={held ? { height: saysTall.current, overflow: "clip" } : undefined}
+          >
             <p
               aria-live="polite"
               className="crew-says-text m-0 font-semibold text-[20px] text-ink leading-[1.3] tracking-[-0.018em] tabular-nums"
             >
-              {crewSays(t, lang, plan, shown, taken ?? { from: start, to: start }, { start, count })}
+              {held ? (
+                <span className="crew-held flex min-w-0 flex-wrap items-center gap-x-3 @max-[600px]/work:text-[14px]">
+                  <span>
+                    {/* On a phone the row says who. */}
+                    <span className="@max-[600px]/work:hidden">{personName(held.now.person)} · </span>
+                    {projectLabel(held.now.project, held.now.projectName)} · <Roll text={weeksOf(held.now)} />
+                  </span>
+                  {moves ? (
+                    <span className="rounded-full bg-highlight px-2 font-medium text-[12.5px] text-selected leading-[20px] tracking-normal">
+                      <Roll text={moves} />
+                    </span>
+                  ) : null}
+                  {clash.map((o) => (
+                    <span
+                      key={`${o.project}/${o.from}`}
+                      className="crew-clash inline-flex items-center gap-1.5 font-medium text-[13px] text-warn tracking-normal"
+                    >
+                      <Icon name="over" size={14} />
+                      {fill(t.crew.hold.also, { project: projectLabel(o.project, o.projectName), weeks: overlapWeeksText(t, o) })}
+                    </span>
+                  ))}
+                  {held.by === "keys" && !held.saving ? (
+                    <span className="flex items-center gap-1.5 font-normal text-[12.5px] text-ink-3 tracking-normal" aria-hidden="true">
+                      <Kbd>↵</Kbd> {t.crew.hold.save} <Kbd>esc</Kbd> {t.crew.hold.putBack}
+                    </span>
+                  ) : null}
+                </span>
+              ) : (
+                crewSays(t, lang, plan, shown, taken ?? { from: start, to: start }, { start, count })
+              )}
             </p>
             {taken ? <QuietButton onClick={putBack}>{t.crew.putBack}</QuietButton> : null}
           </div>
@@ -621,7 +784,17 @@ export function CrewView({ t, lang, loaded, open }: { t: DesktopUi; lang: Lang; 
                       span={taken}
                       double={new Set(doubles.filter((d) => d.person.id === person.id).map((d) => d.week))}
                       onPerson={() => setEditing({ kind: "person", person })}
-                      onBar={(assignment) => setEditing({ kind: "assign", assignment, person: assignment.person, from: assignment.from })}
+                      held={held}
+                      take={take}
+                      onBarKey={onBarKey}
+                      onBarLeft={(a) => {
+                        // Left with the keyboard, not let go: back where it was. Not where it was only drawn in another row.
+                        if (held?.by === "keys" && !held.saving && held.was.id === a.id && back.current === null) setHeld(null);
+                      }}
+                      onBar={(assignment) => {
+                        if (dragged.current) return;
+                        setEditing({ kind: "assign", assignment, person: assignment.person, from: assignment.from });
+                      }}
                       onWeek={(from) => setEditing({ kind: "assign", assignment: null, person: person.id, from })}
                     />
                   ))}
@@ -798,6 +971,10 @@ function Row({
   thisWeek,
   span,
   double,
+  held,
+  take,
+  onBarKey,
+  onBarLeft,
   onPerson,
   onBar,
   onWeek,
@@ -811,6 +988,10 @@ function Row({
   /** The weeks taken above: their column tinted, as their numbers are underlined. */
   span: { readonly from: string; readonly to: string } | null;
   double: ReadonlySet<string>;
+  held: Held | null;
+  take: (e: ReactPointerEvent<HTMLElement>, a: CrewAssignment, stretch: boolean) => void;
+  onBarKey: (e: ReactKeyboardEvent<HTMLElement>, a: CrewAssignment) => void;
+  onBarLeft: (a: CrewAssignment) => void;
   onPerson: () => void;
   onBar: (a: CrewAssignment) => void;
   onWeek: (monday: string) => void;
@@ -822,6 +1003,9 @@ function Row({
     weeks.length,
   );
   const lanes = Math.max(1, ...placed.map((p) => p.lane + 1));
+  // Where the bar held was, dashed, in the row it was taken from.
+  const was =
+    held && held.was.person === person.id && !sameAssignment(held.was, held.now) ? placeRow([held.was], start, weeks.length)[0] : undefined;
   // Named by what it shows first, its name and trade (WCAG 2.5.3, label in name), then what it does.
   const seen = person.role ? `${person.name} ${person.role}` : person.name;
   const name = fill(t.crew.editPerson, { name: double.size > 0 ? `${seen}, ${t.crew.doubleMark}` : seen });
@@ -876,7 +1060,15 @@ function Row({
             onClick={() => onWeek(w)}
           />
         ))}
+        {was ? (
+          <span
+            aria-hidden="true"
+            className="crew-was pointer-events-none z-0 mx-[2px] self-stretch rounded-[6px] border-[1.5px] border-ink-3 border-dashed"
+            style={{ gridColumn: `${was.first + 1} / ${was.last + 2}`, gridRow: "1 / -1" }}
+          />
+        ) : null}
         {placed.map((p) => {
+          const mine = held?.now.id === p.assignment.id;
           const label = barLabel(t, p);
           const colour = colours.get(p.assignment.project);
           return (
@@ -887,10 +1079,12 @@ function Row({
               // project and on, slate); more of it on hover. One going on past the weeks shown ends square there. Too
               // short for the name, the number alone: the name is in its label and title.
               className={cn(
-                "crew-bar @container/bar z-0 mx-[2px] flex min-w-0 cursor-pointer items-center gap-[6px] overflow-hidden whitespace-nowrap rounded-[6px] border-0 bg-[color-mix(in_srgb,var(--bar)_16%,var(--surface))] px-2 font-medium text-[12px] text-ink shadow-[inset_3px_0_0_var(--bar)]",
+                "crew-bar @container/bar relative z-0 mx-[2px] flex touch-pan-y select-none min-w-0 cursor-pointer items-center gap-[6px] overflow-hidden whitespace-nowrap rounded-[6px] border-0 bg-[color-mix(in_srgb,var(--bar)_16%,var(--surface))] px-2 font-medium text-[12px] text-ink shadow-[inset_3px_0_0_var(--bar)]",
                 "hover:bg-[color-mix(in_srgb,var(--bar)_28%,var(--surface))] focus-visible:outline-2 focus-visible:outline-[var(--accent)] focus-visible:outline-offset-1 focus-visible:outline-solid forced-colors:border forced-colors:border-[ButtonText]",
                 p.before && "before ml-0 rounded-l-none",
                 p.after && "after mr-0 rounded-r-none",
+                mine &&
+                  "held z-[1] cursor-grabbing bg-[color-mix(in_srgb,var(--bar)_30%,var(--surface))] outline-2 outline-[var(--accent)] outline-offset-1 outline-solid",
               )}
               style={
                 {
@@ -900,9 +1094,14 @@ function Row({
                 } as CSSProperties
               }
               data-colour={colour ?? "none"}
+              data-bar={p.assignment.id}
               aria-label={label}
-              title={label}
+              aria-description={t.crew.hold.keys}
+              title={held ? undefined : label}
               onClick={() => onBar(p.assignment)}
+              onPointerDown={(e) => take(e, p.assignment, false)}
+              onKeyDown={(e) => onBarKey(e, p.assignment)}
+              onBlur={() => onBarLeft(p.assignment)}
             >
               <span className="font-semibold tabular-nums">{p.assignment.project}</span>
               {/* A space between, so the visible words are the start of its name (WCAG 2.5.3); the gap shows it. */}
@@ -912,6 +1111,16 @@ function Row({
                   <span className="truncate @max-[96px]/bar:hidden">{p.assignment.projectName}</span>
                 </>
               ) : null}
+              {p.after ? null : (
+                <span
+                  aria-hidden="true"
+                  className="crew-edge absolute inset-y-0 right-0 w-[10px] cursor-ew-resize touch-none after:absolute after:inset-y-[7px] after:right-[3px] after:w-[3px] after:rounded-full after:bg-[var(--bar)] after:opacity-45 hover:after:opacity-100"
+                  onPointerDown={(e) => {
+                    e.stopPropagation();
+                    take(e, p.assignment, true);
+                  }}
+                />
+              )}
             </button>
           );
         })}

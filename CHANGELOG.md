@@ -10,6 +10,9 @@ repository on GitHub starts its own numbering.
   asks only for its invoice's number; a subcontractor's invoice is approved in one press; a missing stade, hours not
   approved and a job sold without a payment plan have the way to them. Only what your role may do. Omnie opens there the
   first time each day, and where you left it later the same day.
+- **Take hold of a bar in Bemanding:** drag it to other weeks or onto another person, or pull its right edge to make it
+  longer. While it is held, who is free, each week's money and anyone on two projects at once follow it. Let go, it is
+  saved, with Fortryd; Escape puts it back. The arrow keys do the same.
 - **Approve in one press** (Underentreprenører, the owner's decision): "Godkend 60.000" approves for what the work
   justifies, with Fortryd for seven seconds before it is frozen. The keyboard goes on to the next, so a pile is Enter,
   Enter, Enter. The arrow beside it is for another amount or a note.
