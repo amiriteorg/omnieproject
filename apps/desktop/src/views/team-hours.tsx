@@ -248,7 +248,9 @@ export function TeamHoursView({
             : capital(name)
         }
         actions={
-          <div className="flex items-center gap-2">
+          // It wraps (Eksportér under the period) where both don't fit: at 320px they took 330px, and the row, set right,
+          // ran out past the window's left edge with Forrige måned (the audit of 2026-12-21).
+          <div className="flex flex-wrap items-center justify-end gap-2">
             <fieldset className="m-0 flex min-w-0 items-center gap-1 border-0 p-0">
               <legend className="sr-only">{month ? w.monthPicker : w.periodPicker}</legend>
               <QuietButton
