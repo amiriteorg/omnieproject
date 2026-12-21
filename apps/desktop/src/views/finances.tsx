@@ -224,7 +224,8 @@ function CostRow({
 /** Forbrug: a thin bar and the whole percent, the bar giving way where the work area is under 820px. */
 const METER_COL = "meter-col w-[22%] min-w-[150px] @max-[820px]/work:w-[1%] @max-[820px]/work:min-w-0";
 
-function groupName(t: DesktopUi, group: CostGroup): string {
+/** A cost type's name, as the cost table heads its group: the sheet's own label, or what Omnie calls the kind. */
+export function groupName(t: DesktopUi, group: CostGroup): string {
   return group.kind === "sheet" ? (group.label ?? t.finances.groups.other) : t.finances.groups[group.kind];
 }
 
