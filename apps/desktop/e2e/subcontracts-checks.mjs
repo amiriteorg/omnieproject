@@ -35,7 +35,10 @@ const toPlace = async (pg, name = "Underentreprenører") => {
 // that ends, as axe-audit's settle does. One still running after 2s is a finding of its own.
 const audit = async (pg) => {
   const late = await pg.evaluate(async () => {
-    const ending = document.getAnimations().filter((a) => Number.isFinite(a.effect?.getComputedTiming().endTime));
+    const ending = document.getAnimations().filter(
+      // The line that runs out under Fortryd is a clock, not a way in: nothing waits for it.
+      (a) => Number.isFinite(a.effect?.getComputedTiming().endTime) && a.animationName !== "run-out",
+    );
     const done = Promise.all(ending.map((a) => a.finished.catch(() => null))).then(() => "done");
     return (await Promise.race([done, new Promise((r) => setTimeout(r, 2000, "late"))])) === "late";
   });
@@ -263,12 +266,109 @@ const nextAfter = async (pg, number) => {
   await pg.close();
 }
 
-// ── Approving one for what the work justifies ──────────────────────────────────────────────────────────────────────
+// ── Approving in one press ───────────────────────────────────────────────────────────────────────────────────────────
+// The owner's decision 12 of 2026-12-21: "Godkend 60.000" approves what the stade allows, with Fortryd for a few seconds
+// before it is frozen. Several can be on their way, each with its own seconds, and nothing moves under the next press.
+{
+  const pg = await page();
+  await toPlace(pg);
+  const waiting = pg.locator(".ue-waiting > li");
+  const tops = () => waiting.evaluateAll((all) => all.map((e) => Math.round(e.getBoundingClientRect().top)));
+  const going = pg.locator(".ue-decisions li.going");
+  const were = await tops();
+  await line(pg, "KF-131")
+    .getByRole("button", { name: /^Godkend 60\.000/ })
+    .click();
+  await going.waitFor();
+  const first = flat(await line(pg, "KF-131").innerText());
+  check(
+    "one press approves for what the work justifies: said in its line, with Fortryd, and no dialog",
+    first.includes("Godkendt 60.000 Fortryd") && (await pg.getByRole("alertdialog").count()) === 0,
+    first,
+  );
+  check(
+    "the keyboard is on the next invoice's Godkend",
+    (await focusedLine(pg)) === "S-5602" && (await focused(pg)).startsWith("Godkend 24.000"),
+    `${await focusedLine(pg)} | ${await focused(pg)}`,
+  );
+  await pg.keyboard.press("Enter");
+  await line(pg, "S-5602").getByText("Godkendt 24.000").waitFor();
+  check("Enter approves that one too, the first still with its Fortryd", (await going.count()) === 2, String(await going.count()));
+  check("…and no line has moved under the next press", JSON.stringify(await tops()) === JSON.stringify(were), `${were} | ${await tops()}`);
+  const heard = flat(await pg.locator(".ue-heard").innerText());
+  check(
+    "a screen reader hears what was approved, and how long until it is frozen",
+    heard === "Faktura S-5602 fra Højt & Sikkert Stillads ApS er godkendt for 24.000,00 kr. Den fryses om 7 sekunder.",
+    heard,
+  );
+  const goingAxe = await audit(pg);
+  check("axe, with approvals on their way", goingAxe.length === 0, goingAxe.join(", "));
+  const asks = await pg.evaluate(() => {
+    const e = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(e);
+    return e.defaultPrevented;
+  });
+  check("leaving the page before they are frozen asks first", asks);
+  await line(pg, "S-5602")
+    .getByRole("button", { name: /^Fortryd/ })
+    .click();
+  await line(pg, "S-5602")
+    .getByRole("button", { name: /^Godkend 24\.000/ })
+    .waitFor();
+  check(
+    "Fortryd takes one back, the keyboard on its Godkend, the other still approved",
+    (await focusedLine(pg)) === "S-5602" && (await going.count()) === 1,
+    `${await focusedLine(pg)}, ${await going.count()}`,
+  );
+  await line(pg, "KF-131").waitFor({ state: "detached", timeout: 15_000 });
+  check(
+    "after its seconds the other is frozen and leaves the list; the one taken back still waits",
+    (await line(pg, "S-5602").count()) === 1 && (await pg.getByText("6 firmaer · 4 til beslutning").count()) === 1,
+    await said(pg).catch(() => ""),
+  );
+  // On a phone the buttons take two lines and what was done one: still nothing moves.
+  await pg.setViewportSize({ width: 390, height: 900 });
+  await pg.waitForTimeout(300);
+  await line(pg, "S-5602")
+    .getByRole("button", { name: /^Godkend 24\.000/ })
+    .scrollIntoViewIfNeeded();
+  const narrow = await tops();
+  await line(pg, "S-5602")
+    .getByRole("button", { name: /^Godkend 24\.000/ })
+    .click();
+  await going.waitFor();
+  check(
+    "on a phone no line moves either, nor does the page jump to the next one",
+    JSON.stringify(await tops()) === JSON.stringify(narrow),
+    `${narrow} | ${await tops()}`,
+  );
+  await line(pg, "S-5602")
+    .getByRole("button", { name: /^Fortryd/ })
+    .click();
+  await pg.setViewportSize({ width: 1280, height: 900 });
+  // Another place chosen while its Fortryd stands: it was approved, so it is.
+  await line(pg, "S-5602")
+    .getByRole("button", { name: /^Godkend 24\.000/ })
+    .click();
+  await going.waitFor();
+  await pg
+    .getByRole("navigation")
+    .getByRole("button", { name: /^Projekter/ })
+    .first()
+    .click();
+  await pg.getByRole("heading", { name: "Projekter", level: 1 }).waitFor();
+  await toPlace(pg);
+  await waiting.first().waitFor();
+  check("another place chosen at once, the approval is kept", (await line(pg, "S-5602").count()) === 0);
+  await pg.close();
+}
+
+// ── Approving one for another amount, or with a note ──────────────────────────────────────────────────────────────────────
 {
   const pg = await page();
   await toPlace(pg);
   await line(pg, "NA-2077")
-    .getByRole("button", { name: /^Godkend 169\.490/ })
+    .getByRole("button", { name: "Et andet beløb eller en note, faktura NA-2077 fra Nordlys Altanmontage ApS" })
     .click();
   const dialog = pg.getByRole("alertdialog");
   await dialog.waitFor();
@@ -986,7 +1086,7 @@ for (const theme of ["light", "dark"]) {
   const forms = await audit(pg);
   check(`axe, a form and a hold's reason open (${theme})`, forms.length === 0, forms.join(", "));
   await line(pg, "EP-9080")
-    .getByRole("button", { name: /^Godkend/ })
+    .getByRole("button", { name: /^Et andet beløb/ })
     .click();
   await pg.getByRole("alertdialog").waitFor();
   const dialog = await audit(pg);
