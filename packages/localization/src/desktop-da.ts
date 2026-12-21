@@ -3188,6 +3188,8 @@ export const desktopDa: DesktopUi = {
       noneFrom: "Intet venter fra {firm}.",
       noneFromOther: "Intet venter fra {firm} · 1 fra et andet firma",
       noneFromOthers: "Intet venter fra {firm} · {count} fra andre firmaer",
+      /** Under those waiting: those held, apart, as the key figures count them (the audit of 2026-12-21, money 10). */
+      held: "Holdt · {count}",
     },
     invoiceLine: "Faktura {number} · {date}",
     dueIn: "forfalder om {days} dage",
@@ -3268,13 +3270,16 @@ export const desktopDa: DesktopUi = {
     },
     chart: {
       title: "Faktureret mod udført arbejde",
-      note: "For hvert firma: hvad arbejdet er værd efter stade, og hvad firmaet har faktureret. Den fyldte orange er det, der må betales for arbejdet; den åbne holdes tilbage til aflevering. Er den blå længere end den fyldte orange, er der faktureret ud over arbejdet.",
+      note: "For hvert firma, som andel af dets kontrakt: hvad arbejdet er værd efter stade, og hvad firmaet har faktureret. Den fyldte orange er det, der må betales for arbejdet; den åbne tilbageholdes af det udførte til aflevering. Er den blå længere end den fyldte orange, er der faktureret ud over arbejdet.",
       earned: "Udført efter stade",
-      held: "Holdes tilbage til aflevering",
+      held: "Tilbageholdes af udført",
+      /** Beside the key: what the bars' lengths are, firm by firm (the audit of 2026-12-21, charts 5). */
+      scale: "Andel af firmaets kontrakt",
       beyond: "{amount} ud over arbejdet",
       invoiced: "Faktureret",
       notMeasured: "Ikke målt",
       label: "{firm}: udført {earned}, faktureret {invoiced}",
+      labelHeld: "{firm}: udført {earned}, heraf {held} tilbageholdt, faktureret {invoiced}",
     },
     table: {
       caption: "Underentreprenørerne",
@@ -3473,6 +3478,7 @@ export const desktopDa: DesktopUi = {
       planned: "Planlagt til kunder",
       approved: "Godkendt fra underentreprenører",
       waiting: "Til beslutning fra underentreprenører",
+      held: "Holdt fra underentreprenører",
       inHalf: "Ind fra kunder",
       outHalf: "Ud til underentreprenører",
       overdue: "Forfalden til fakturering",
@@ -3481,11 +3487,14 @@ export const desktopDa: DesktopUi = {
       overdueAt: "heraf forfalden {amount}",
       approvedAt: "Underentreprenører godkendt {amount}",
       waitingAt: "til beslutning {amount}",
+      heldAt: "holdt {amount}",
       label: "Ind og ud, {count} måneder. {month}: {summary}. Brug piletasterne for en anden måned, og Skift med piletasterne for flere.",
       /** The sentence over the chart: the months taken, or every month shown, summed exactly (place 4). */
       says: "{period}: {in} ind og {out} ud",
       saysOverdue: "{period}: {in} ind, heraf {overdue} forfalden, og {out} ud",
       saysNone: "{period}: ingen rater, og {out} ud",
+      /** After the sentence, where an invoice is held: not out, and not to decide until its hold is lifted. */
+      saysHeld: "; {held} holdt",
       months: "{count} måneder",
       putBack: "Læg tilbage",
       undated: "{count} rater uden dato er ikke med: {amount}.",

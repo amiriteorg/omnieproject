@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { toInvoice } from "./in-and-out.ts";
+import { inAndOut, toInvoice } from "./in-and-out.ts";
 import type { PaymentMilestone } from "./payment-plan.ts";
 
 const row = (id: string, due: string | null, amount: string, invoice: string | null = null): PaymentMilestone => ({
@@ -42,5 +42,22 @@ describe("toInvoice", () => {
   it("counts the rows not invoiced that have no date, so the sums can say they aren't known", () => {
     const got = toInvoice([{ milestones: [row("a", null, "1000"), row("b", null, "500", "F-2"), row("c", null, "300")] }], "2026-12-15");
     expect([got.soonCount, got.overdueCount, got.undatedCount]).toEqual([0, 0, 2]);
+  });
+});
+
+describe("inAndOut", () => {
+  // The audit of 2026-12-21 (charts 2): KF-118's 90.000 held was counted as to decide.
+  it("keeps a held invoice apart from those approved and those still to decide", () => {
+    const bill = (state: "draft" | "approved", amount: string, hold = "", approved: string | null = null) => ({
+      head: { state },
+      body: { date: "2026-12-03", amount, approved, hold },
+    });
+    const got = inAndOut(
+      [],
+      [{ bills: [bill("approved", "512000", "", "500000"), bill("draft", "336000"), bill("draft", "90000", "Mangler dokumentation")] }],
+      "2026-12-15",
+    );
+    const december = got.months.find((m) => m.month === "2026-12");
+    expect([december?.approved.toFixed(), december?.waiting.toFixed(), december?.held.toFixed()]).toEqual(["500000", "336000", "90000"]);
   });
 });

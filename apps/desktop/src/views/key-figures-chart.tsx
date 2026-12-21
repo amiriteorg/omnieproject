@@ -73,12 +73,12 @@ export function InOutChart({
   const plot = HEIGHT - TOP - BOTTOM;
   // Drawn at 0 or more each way: a deduction in a month only lowers what is drawn above the line; the words say it exact.
   const up = (m: InOutMonth) => [Math.max(0, num(m.invoiced)), Math.max(0, num(m.planned))] as const;
-  const down = (m: InOutMonth) => [Math.max(0, num(m.approved)), Math.max(0, num(m.waiting))] as const;
+  const down = (m: InOutMonth) => [Math.max(0, num(m.approved)), Math.max(0, num(m.waiting)), Math.max(0, num(m.held))] as const;
   const scale = scaleFor(
     months.flatMap((m) => {
       const [a, b] = up(m);
-      const [d, e] = down(m);
-      return [a + b, -(d + e)];
+      const [d, e, h] = down(m);
+      return [a + b, -(d + e + h)];
     }),
     { below: true },
   ) ?? { top: 1, bottom: -1, ticks: [0] };
@@ -149,6 +149,7 @@ export function InOutChart({
   const none = (mm: InOutMonth) => mm.invoiced.isZero() && mm.planned.isZero();
   const planned = months.some((mm) => !none(mm));
   const overdue = months.some((mm) => !mm.overdue.isZero());
+  const held = months.some((mm) => !mm.held.isZero());
   const said = (mm: InOutMonth) =>
     [
       ...(none(mm)
@@ -157,6 +158,7 @@ export function InOutChart({
       ...(mm.overdue.isZero() ? [] : [fill(c.overdueAt, { amount: amount(lang, mm.overdue) })]),
       fill(c.approvedAt, { amount: amount(lang, mm.approved) }),
       fill(c.waitingAt, { amount: amount(lang, mm.waiting) }),
+      ...(mm.held.isZero() ? [] : [fill(c.heldAt, { amount: amount(lang, mm.held) })]),
     ].join(" · ");
 
   return (
@@ -173,6 +175,8 @@ export function InOutChart({
             : []),
           ["size-[10px] bg-series-cost forced-colors:bg-[CanvasText]", c.approved],
           ["size-[10px] border border-series-cost bg-series-cost/30 forced-colors:border-[CanvasText]", c.waiting],
+          // Held: the cost's outline alone, dashed, where any month has one.
+          ...(held ? ([["size-[10px] border border-series-cost border-dashed forced-colors:border-[CanvasText]", c.held]] as const) : []),
           ...(overdue ? ([["size-[10px] rounded-full bg-bad forced-colors:bg-[Mark]", c.overdue]] as const) : []),
         ]}
       />
@@ -197,9 +201,13 @@ export function InOutChart({
               </span>
               <span className="text-ink-2">{fill(c.approvedAt, { amount: amount(lang, m.approved) })}</span>
               <span className="text-ink-2">{fill(c.waitingAt, { amount: amount(lang, m.waiting) })}</span>
+              {/* Held in place as the overdue line is, where any month has a held invoice. */}
+              {held ? (
+                <span className={cn("text-ink-2", m.held.isZero() && "invisible")}>{fill(c.heldAt, { amount: amount(lang, m.held) })}</span>
+              ) : null}
             </>
           )),
-          sum ? <SpanReadout key="span" t={t} lang={lang} sum={sum} /> : null,
+          sum ? <SpanReadout key="span" t={t} lang={lang} sum={sum} held={held} /> : null,
         ]}
       />
       <div
@@ -239,10 +247,30 @@ export function InOutChart({
           ) : null}
           {months.map((mm, i) => {
             const [invoiced, planned] = up(mm);
-            const [approved, waiting] = down(mm);
+            const [approved, waiting, heldBack] = down(mm);
             // The solid part next to the line, square where the tint goes on from it (a 2px gap between), the outer end rounded.
             const top = y(invoiced);
-            const bottom = y(-approved);
+            // Below the line, from it outward: approved solid, to decide tinted, held a dashed outline (the audit of
+            // 2026-12-21, charts 2), each square where the next goes on from it, 2px apart, the outermost rounded.
+            const outward = (...values: readonly number[]) => {
+              const kinds = ["approved", "waiting", "held"] as const;
+              const looks = {
+                approved: "fill-series-cost forced-colors:fill-[CanvasText]",
+                waiting: "fill-series-cost/30 stroke-series-cost forced-colors:fill-[Canvas] forced-colors:stroke-[CanvasText]",
+                held: "fill-none stroke-series-cost [stroke-dasharray:3_2] forced-colors:stroke-[CanvasText]",
+              };
+              const drawn = values.flatMap((value, k) => (value > 0 ? [{ kind: kinds[k] ?? "held", value }] : []));
+              let reached = 0;
+              let from = zero + 1;
+              return drawn.map((part, n) => {
+                reached += part.value;
+                const to = y(-reached);
+                const last = n === drawn.length - 1;
+                const d = last ? barPath(x(i), barW, from, to) : `M${x(i)},${from}H${x(i) + barW}V${to}H${x(i)}Z`;
+                from = to + 2;
+                return { kind: part.kind, d, className: looks[part.kind] };
+              });
+            };
             return (
               <g
                 key={mm.month}
@@ -272,26 +300,9 @@ export function InOutChart({
                 ) : invoiced > 0 ? (
                   <path d={barPath(x(i), barW, zero - 1, top)} className="fill-series-invoiced forced-colors:fill-[Highlight]" />
                 ) : null}
-                {waiting > 0 ? (
-                  <>
-                    {approved > 0 ? (
-                      <rect
-                        x={x(i)}
-                        y={zero + 1}
-                        width={barW}
-                        height={Math.max(0, bottom - zero - 1)}
-                        className="fill-series-cost forced-colors:fill-[CanvasText]"
-                      />
-                    ) : null}
-                    <path
-                      d={barPath(x(i), barW, approved > 0 ? bottom + 2 : zero + 1, y(-(approved + waiting)))}
-                      className="fill-series-cost/30 stroke-series-cost forced-colors:fill-[Canvas] forced-colors:stroke-[CanvasText]"
-                      strokeWidth={1}
-                    />
-                  </>
-                ) : approved > 0 ? (
-                  <path d={barPath(x(i), barW, zero + 1, bottom)} className="fill-series-cost forced-colors:fill-[CanvasText]" />
-                ) : null}
+                {outward(approved, waiting, heldBack).map((part) => (
+                  <path key={part.kind} d={part.d} className={part.className} strokeWidth={part.kind === "approved" ? undefined : 1} />
+                ))}
                 {mm.overdue.isZero() ? null : (
                   <circle cx={x(i) + barW / 2} cy={y(invoiced + planned) - 8} r={3.5} className="fill-bad forced-colors:fill-[Mark]" />
                 )}
@@ -326,6 +337,7 @@ export function InOutChart({
  * its icon. A month without instalments has a dash, said as the chart says it, not "0": the plans may not reach it. */
 function InOutTable({ t, lang, months, now }: { t: DesktopUi; lang: Lang; months: readonly InOutMonth[]; now: string }) {
   const c = t.keyFigures.inOut;
+  const held = months.some((m) => !m.held.isZero());
   const none = (
     <span className="text-ink-3" title={c.noneAt}>
       <span aria-hidden="true">–</span>
@@ -341,7 +353,7 @@ function InOutTable({ t, lang, months, now }: { t: DesktopUi; lang: Lang; months
             <th scope="col" className={HEAD}>
               {t.finances.month}
             </th>
-            {[c.invoiced, c.planned, c.approved, c.waiting].map((h) => (
+            {[c.invoiced, c.planned, c.approved, c.waiting, ...(held ? [c.held] : [])].map((h) => (
               <th key={h} scope="col" className={cn(HEAD, NUM)}>
                 {h}
               </th>
@@ -368,6 +380,7 @@ function InOutTable({ t, lang, months, now }: { t: DesktopUi; lang: Lang; months
                 </td>
                 <td className={cn(CELL, NUM)}>{whole(lang, m.approved)}</td>
                 <td className={cn(CELL, NUM)}>{whole(lang, m.waiting)}</td>
+                {held ? <td className={cn(CELL, NUM)}>{whole(lang, m.held)}</td> : null}
               </tr>
             );
           })}
@@ -460,7 +473,7 @@ export function InOutPanel({
 }
 
 /** The readout while months are taken: the span and how many months, and each series summed, as a month's readout says them. */
-function SpanReadout({ t, lang, sum }: { t: DesktopUi; lang: Lang; sum: InOutSum }) {
+function SpanReadout({ t, lang, sum, held }: { t: DesktopUi; lang: Lang; sum: InOutSum; held: boolean }) {
   const c = t.keyFigures.inOut;
   return (
     <>
@@ -481,6 +494,9 @@ function SpanReadout({ t, lang, sum }: { t: DesktopUi; lang: Lang; sum: InOutSum
       </span>
       <span className="text-ink-2">{fill(c.approvedAt, { amount: amount(lang, sum.approved) })}</span>
       <span className="text-ink-2">{fill(c.waitingAt, { amount: amount(lang, sum.waiting) })}</span>
+      {held ? (
+        <span className={cn("text-ink-2", sum.held.isZero() && "invisible")}>{fill(c.heldAt, { amount: amount(lang, sum.held) })}</span>
+      ) : null}
     </>
   );
 }
@@ -495,5 +511,6 @@ function saidSum(t: DesktopUi, lang: Lang, sum: InOutSum): string {
     ...(sum.overdue.isZero() ? [] : [fill(c.overdueAt, { amount: amount(lang, sum.overdue) })]),
     fill(c.approvedAt, { amount: amount(lang, sum.approved) }),
     fill(c.waitingAt, { amount: amount(lang, sum.waiting) }),
+    ...(sum.held.isZero() ? [] : [fill(c.heldAt, { amount: amount(lang, sum.held) })]),
   ].join(" · ");
 }

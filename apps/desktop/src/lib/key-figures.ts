@@ -540,7 +540,8 @@ export function keyFiguresReport(
                   amountCell(mm.planned),
                   amountCell(mm.overdue),
                   amountCell(mm.approved),
-                  amountCell(mm.waiting),
+                  // The export's columns are kept as they were: held invoices with those still to decide.
+                  amountCell(mm.waiting.plus(mm.held)),
                 ]),
               ),
               notes: [x.exclVat, x.inOutNote],
