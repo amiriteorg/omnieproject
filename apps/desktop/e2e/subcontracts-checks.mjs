@@ -378,9 +378,10 @@ const firmRow = (pg, name) => pg.locator(".ue-firms tbody tr").filter({ hasText:
   await pg.getByText("Faktura EP-9101 fra Lysbuen El ApS er registreret.").waitFor();
   const ep = flat(await line(pg, "EP-9101").innerText());
   check(
-    // 152,500 × 74 % × 90 % = 101,565, less 70,000 approved: all of the 12,500 asked.
+    // 152,500 × 74 % × 90 % = 101,565, less 70,000 approved and the 25,000 of EP-9080 still to decide before it: 6,565 of
+    // the 12,500 asked. It was all of it, the work counted twice (the audit of 2026-12-21, money 2).
     "registered with Enter: it is to decide, due 14 January, and may be approved for what the work has left",
-    ep.includes("forfalder 14. januar 2027") && ep.includes("Godkend 12.500") && (await pg.locator(".ue-invoice-form").count()) === 0,
+    ep.includes("forfalder 14. januar 2027") && ep.includes("Godkend 6.565") && (await pg.locator(".ue-invoice-form").count()) === 0,
     ep,
   );
 

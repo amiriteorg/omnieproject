@@ -3149,6 +3149,7 @@ export const desktopDa: DesktopUi = {
     meterInvoiced: "faktureret {amount}",
     meterInvoicedBefore: "faktureret {amount}, heraf {before} før",
     justifies: "Arbejdet berettiger {amount} i alt, {before} godkendt før",
+    justifiesWaiting: "Arbejdet berettiger {amount} i alt, {before} godkendt og {waiting} til beslutning før",
     justifiesFirst: "Arbejdet berettiger {amount}",
     may: "Kan godkendes: {amount}",
     heldBecause: "Holdt: {reason}",

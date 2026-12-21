@@ -254,8 +254,12 @@ export interface InvoiceFigures {
   /** What was approved on the subcontract before this invoice: for one approved, the invoices approved before it by
    * date; for one still to decide, every invoice approved, whatever its date, since its approval comes after them all. */
   readonly approvedBefore: Dec;
-  /** What it may be approved for: justified less approved before, at least 0, at most its amount. A credit note: all of
-   * it. Null with nothing to judge by. */
+  /** For one still to decide: what the invoices still to decide before it by date (waiting or held) may be approved for,
+   * as they come first; so two from one firm don't each take the same room (the audit of 2026-12-21: 60,000 and 100,000
+   * waiting, each "may be approved for 153,140"). 0 for one approved. */
+  readonly waitingBefore: Dec;
+  /** What it may be approved for: justified less approved and waiting before, at least 0, at most its amount. A credit
+   * note: all of it. Null with nothing to judge by. */
   readonly may: Dec | null;
   /** How far it goes beyond the work: its amount less what it may be approved for, where above 0. */
   readonly beyond: Dec | null;
@@ -300,6 +304,8 @@ export function subcontractFigures(
   let invoicedSum = new Dec(0);
   let held = new Dec(0);
   let waiting = new Dec(0);
+  // What the invoices still to decide so far may be approved for.
+  let undecided = new Dec(0);
   let newest: Progress | null = null;
   const invoices: InvoiceFigures[] = [];
   for (const k of [...kept].sort(order)) {
@@ -310,9 +316,12 @@ export function subcontractFigures(
     if (p) newest = p;
     const justified = p ? toOre(contract.times(p.percent).dividedBy(100).times(keep)) : null;
     const approvedBefore = state === "approved" ? approvedSum : approvedAll;
+    const waitingBefore = state === "approved" ? new Dec(0) : undecided;
     let may: Dec | null = null;
     if (amount.isNegative()) may = amount;
-    else if (justified) may = Dec.max(0, Dec.min(amount, justified.minus(approvedBefore)));
+    else if (justified) may = Dec.max(0, Dec.min(amount, justified.minus(approvedBefore).minus(waitingBefore)));
+    // A credit note still to decide frees nothing until it is approved.
+    if (state !== "approved" && may?.gt(0)) undecided = undecided.plus(may);
     const beyond = may && amount.minus(may).gt(0) ? amount.minus(may) : null;
     invoicedSum = invoicedSum.plus(amount);
     invoices.push({
@@ -321,6 +330,7 @@ export function subcontractFigures(
       progress: p,
       justified,
       approvedBefore,
+      waitingBefore,
       may,
       beyond,
       invoicedTo: invoicedSum,

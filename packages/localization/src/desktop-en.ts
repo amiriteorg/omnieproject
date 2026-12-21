@@ -3154,6 +3154,7 @@ const EN = {
     meterInvoiced: "invoiced {amount}",
     meterInvoicedBefore: "invoiced {amount}, {before} of it before",
     justifies: "The work justifies {amount} in all, {before} approved before",
+    justifiesWaiting: "The work justifies {amount} in all, {before} approved and {waiting} to decide before it",
     justifiesFirst: "The work justifies {amount}",
     may: "May be approved: {amount}",
     heldBecause: "Held: {reason}",
