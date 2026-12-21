@@ -20,7 +20,7 @@ import { type DesktopUi, fill, formatDate, type Lang } from "@omnie/localization
 import { calculationOf, newId, paragraphs, plain } from "./calculation.ts";
 import { type KeptChangeOrder, readChangeOrders } from "./change-order.ts";
 import type { EconomicInvoice, Figure } from "./ipc.ts";
-import { isPhase, type Phase, phaseName } from "./phases.ts";
+import { isPhase, PHASES, type Phase, phaseName } from "./phases.ts";
 import type { RecordHead, RecordKind, Records, RecordsFailure } from "./records.ts";
 
 // A project's payment plan on the page (module 5): what the person works on, each change a step Undo takes back; the
@@ -625,6 +625,15 @@ export type PlanFlaw =
   | { readonly kind: "unnamed"; readonly id: string; readonly n: number }
   /** A row of the contract below 0 (a change order's may be: a deduction). Fix: go to its amount. */
   | { readonly kind: "negative-row"; readonly id: string; readonly name: string; readonly amount: Dec }
+  /** A row dated before a row of an earlier phase (Aflevering before Udførelse): one of the two dates is likely wrong
+   * (audit 2026-12-21, money 6). `earlier` is the row of the earlier phase with the latest date. Fix: go to its date. */
+  | {
+      readonly kind: "date-before-phase";
+      readonly id: string;
+      readonly name: string;
+      readonly due: string;
+      readonly earlier: { readonly id: string; readonly name: string; readonly due: string };
+    }
   /** The contract's rows don't add up to the contract (`difference` is what they are short; below 0 over). Fix: put it on
    * the last row not invoiced. */
   | { readonly kind: "off-contract"; readonly difference: Dec }
@@ -659,6 +668,29 @@ export type PlanFlaw =
   | { readonly kind: "invoice-unplanned"; readonly invoice: EconomicInvoice; readonly next: PaymentMilestone | null }
   /** A row marked paid by hand on `day` that e-conomic, whose word is first, says isn't paid. Fix: take the mark out. */
   | { readonly kind: "paid-disputed"; readonly id: string; readonly name: string; readonly day: string };
+
+/** Rows dated before a row of an earlier phase of the lifecycle, each said once, beside the earlier row dated last. Rows
+ * without a date, or with a phase the lifecycle doesn't have, are left out: there is nothing to put them in order by. */
+export function datesAgainstPhases(plan: ProjectPaymentPlan): PlanFlaw[] {
+  const dated = plan.milestones.flatMap((m) => {
+    const at = m.phase === null ? -1 : (PHASES as readonly string[]).indexOf(m.phase);
+    return at >= 0 && m.due !== null ? [{ m, at, due: m.due }] : [];
+  });
+  return dated.flatMap(({ m, at, due }) => {
+    const earlier = dated.filter((x) => x.at < at && x.due > due).sort((a, b) => (a.due < b.due ? 1 : a.due > b.due ? -1 : 0))[0];
+    return earlier
+      ? [
+          {
+            kind: "date-before-phase" as const,
+            id: m.id,
+            name: m.name.trim(),
+            due,
+            earlier: { id: earlier.m.id, name: earlier.m.name.trim(), due: earlier.due },
+          },
+        ]
+      : [];
+  });
+}
 
 /** The flaws the portal refuses a save for: the plan can't be kept as it is. */
 export const STOPS: ReadonlySet<PlanFlaw["kind"]> = new Set([
@@ -714,6 +746,7 @@ export function planFlaws(
     const amount = parseDecimal(m.amount);
     if (m.changeOrder === null && amount.isNegative()) flaws.push({ kind: "negative-row", id: m.id, name: m.name.trim(), amount });
   }
+  flaws.push(...datesAgainstPhases(plan));
   const sums = planSums(plan);
   const off = offContract(plan, sold);
   if (off !== null) flaws.push({ kind: "off-contract", difference: off });

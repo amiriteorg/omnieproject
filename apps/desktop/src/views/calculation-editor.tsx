@@ -155,7 +155,7 @@ const HEAD = "px-2 pt-2 pb-1.5 text-left align-bottom font-medium text-[12.5px] 
 const ITEMS_LIST = "calc-known-items";
 
 /** A key figure: its label, the amount large, or a dash with why it isn't known; a line under it. */
-export function Key({ label, value, note }: { label: string; value: ReactNode | null; note: string | null }) {
+export function Key({ label, value, note }: { label: string; value: ReactNode | null; note: ReactNode }) {
   return (
     <div className="kpi min-w-0 px-[18px] pt-[16px] pb-[17px]">
       <dt className="text-[13px] text-ink-2">{label}</dt>
