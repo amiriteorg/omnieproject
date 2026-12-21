@@ -23,7 +23,9 @@
 // is the project's one, invoices its sold calculation (or a sum stated) and only its signed change orders, all in the
 // plan's currency; it is never approved. A stade is the project's one too, and never approved. A project's crew is its
 // one; a person's timesheet is theirs for a month, its days up to today, each line on a project whose crew names them that
-// day; the organization's rates are one list, and so are its settings. A create, save or approval that breaks a rule is answered 409 `bad_basis`
+// day, and none inside a period approved; a person's hours approved by a period (the organization's settings) are made
+// once the period is over, never over another, with what the timesheets hold, and never changed; the organization's
+// rates are one list, and so are its settings. A create, save or approval that breaks a rule is answered 409 `bad_basis`
 // with the rule's name in `problem`.
 //
 // A record may be about one person, its subject (a timesheet is its person's), kept as it is made and never changed. A
@@ -36,11 +38,14 @@
 // says whose records it is (the same header). A request that names none (not the page's) is answered for the session's.
 
 import {
+  approvalProblem,
+  approvedDayProblem,
   type BasisProblem,
   basisProblem,
   type ChangeOrderProblem,
   changeOrderProblem,
   changeOrdersProblem,
+  type HoursApproval,
   type HoursProblem,
   hoursByProject,
   newestApproved,
@@ -52,6 +57,7 @@ import {
   readCalculation,
   readChangeOrder,
   readCrew,
+  readHoursApproval,
   readPaymentPlan,
   readRates,
   readSettings,
@@ -286,7 +292,8 @@ async function crewOf(store: OrgRecords, project: string): Promise<ProjectCrew |
   return read?.ok ? read.crew : null;
 }
 
-/** A timesheet beside the person's others and the projects' crews (`timesheetProblem` in @omnie/finance, the demo's too). */
+/** A timesheet beside the person's others, the projects' crews and the periods approved for them (`timesheetProblem` and
+ * `approvedDayProblem` in @omnie/finance, the demo's too). */
 async function checkTimesheet(
   store: OrgRecords,
   body: Record<string, unknown>,
@@ -297,12 +304,59 @@ async function checkTimesheet(
   if (!read.ok) return null;
   const sheet = read.timesheet;
   // The person's timesheets for the same month: a person has a few a year, each read for its month.
-  const mine = await store.list("timesheet", undefined, sheet.person);
-  const months = await Promise.all(mine.map(async (h) => ({ id: h.id, body: (await store.get("timesheet", h.id))?.body })));
-  const others = months.filter((m) => m.body?.month === sheet.month).map((m) => m.id);
+  const mine = await personsTimesheets(store, sheet.person);
+  const others = mine.filter((m) => m.sheet.month === sheet.month).map((m) => m.id);
   const projects = [...new Set(sheet.days.flatMap((d) => d.lines.map((l) => l.project)))];
   const crews = new Map(await Promise.all(projects.map(async (p) => [p, await crewOf(store, p)] as const)));
-  return timesheetProblem(at.id, sheet, others, (p) => crews.get(p) ?? null, at.today);
+  return (
+    timesheetProblem(at.id, sheet, others, (p) => crews.get(p) ?? null, at.today) ??
+    approvedDayProblem(
+      sheet,
+      (await personsApprovals(store, sheet.person)).map((a) => a.approval),
+    )
+  );
+}
+
+/** A person's timesheets as the store has them, each read (one this version can't read is left out). */
+async function personsTimesheets(store: OrgRecords, person: string): Promise<{ readonly id: string; readonly sheet: Timesheet }[]> {
+  const heads = await store.list("timesheet", undefined, person);
+  const read = await Promise.all(heads.map(async (h) => ({ id: h.id, read: readTimesheet((await store.get("timesheet", h.id))?.body) })));
+  return read.flatMap((r) => (r.read.ok ? [{ id: r.id, sheet: r.read.timesheet }] : []));
+}
+
+/** A person's hours approved by a period, each read. */
+async function personsApprovals(store: OrgRecords, person: string): Promise<{ readonly id: string; readonly approval: HoursApproval }[]> {
+  const heads = await store.list(HOURS_APPROVAL, undefined, person);
+  const read = await Promise.all(
+    heads.map(async (h) => ({ id: h.id, read: readHoursApproval((await store.get(HOURS_APPROVAL, h.id))?.body) })),
+  );
+  return read.flatMap((r) => (r.read.ok ? [{ id: r.id, approval: r.read.approval }] : []));
+}
+
+const HOURS_APPROVAL = "hours-approval";
+
+/** A person's hours approved by a period: read in full. */
+function prepareHoursApproval(body: Record<string, unknown>): Prepared {
+  const read = readHoursApproval(body);
+  return read.ok ? { ok: true, body: { ...read.approval } } : read;
+}
+
+/** An approval beside the person's others and their timesheets (`approvalProblem` in @omnie/finance, the demo's too). */
+async function checkHoursApproval(
+  store: OrgRecords,
+  body: Record<string, unknown>,
+  _project: string | null,
+  at: CheckedAt,
+): Promise<HoursProblem | null> {
+  const read = readHoursApproval(body);
+  if (!read.ok) return null;
+  const approval = read.approval;
+  const others = (await personsApprovals(store, approval.person)).filter((a) => a.id !== at.id).map((a) => a.approval);
+  // The months the period meets: their timesheets hold what the copy must.
+  const first = approval.from.slice(0, 7);
+  const last = approval.to.slice(0, 7);
+  const sheets = (await personsTimesheets(store, approval.person)).map((m) => m.sheet).filter((m) => first <= m.month && m.month <= last);
+  return approvalProblem(at.id, approval, others, sheets, at.today);
 }
 
 /** The organization's rates (module 7): read in full; one list. */
@@ -456,6 +510,19 @@ export const KINDS: Readonly<Record<string, Kind>> = {
     subject: (body) => String(body.person),
     own: ["fitter"],
     check: checkTimesheet,
+  },
+  // A person's hours approved by a period other than the month (the organization's settings): who approves a month
+  // approves one, and it is kept as it is made, never changed or approved again. The fitter reads their own, so Mine
+  // timer shows those days frozen; finance and auditors read them all.
+  [HOURS_APPROVAL]: {
+    read: ["management", "finance", "project-manager", "auditor", "fitter"],
+    write: ["management", "project-manager"],
+    approve: [],
+    prepare: prepareHoursApproval,
+    project: "none",
+    subject: (body) => String(body.person),
+    own: ["fitter"],
+    check: checkHoursApproval,
   },
   // What an hour of each person's costs (module 7): management and finance only. Project managers see the cost it comes
   // to on their projects, never a person's rate.

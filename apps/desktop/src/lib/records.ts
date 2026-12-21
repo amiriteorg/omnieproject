@@ -203,6 +203,13 @@ export const TIMESHEET_ROLES = {
   approve: ["management", "project-manager"],
 } as const satisfies Record<string, readonly string[]>;
 
+/** A person's hours approved by a period other than the month (the organization's settings): made by who approves a
+ * month, kept as made, never approved again. */
+export const HOURS_APPROVAL_ROLES = {
+  write: ["management", "project-manager"],
+  approve: [],
+} as const satisfies Record<string, readonly string[]>;
+
 /** Who in the office reads everyone's timesheets (Timer): the portal gives a fitter only their own. */
 export const TIMESHEET_READERS: readonly string[] = ["management", "finance", "project-manager", "auditor"];
 
@@ -239,6 +246,7 @@ const ROLES = {
   stade: STADE_ROLES,
   crew: CREW_ROLES,
   timesheet: TIMESHEET_ROLES,
+  "hours-approval": HOURS_APPROVAL_ROLES,
   rates: RATES_ROLES,
   subcontract: SUBCONTRACT_ROLES,
   "subcontract-invoice": SUBCONTRACT_INVOICE_ROLES,

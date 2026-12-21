@@ -824,6 +824,65 @@ describe("hours (module 7)", () => {
     expect(late.json.error).toBe("record_approved");
   });
 
+  it("hours approved by a period: made once it is over, by who approves a month, never over another, changed or unlike the timesheets; the days frozen (2026-12-21)", async () => {
+    const t = await crewed();
+    const made = await t.fitter.client.post("/api/records/timesheet", sheet(t.fitter, [day("2026-12-01"), day("2026-12-02")]));
+    expect(made.status).toBe(201);
+    const approval = (person: Person, from: string, to: string, days: unknown[]) => ({
+      title: `Timer ${from} til ${to}`,
+      project: null,
+      body: { format: 1, person: person.userId, name: "Montør", from, to, days, note: "" },
+    });
+    // The week of Monday 30 November, with Ada's two days as her timesheet holds them.
+    const week = approval(t.fitter, "2026-11-30", "2026-12-06", [day("2026-12-01"), day("2026-12-02", "017", "7.50")]);
+    expect((await t.fitter.client.post("/api/records/hours-approval", week)).status).toBe(403);
+    expect((await t.finance.client.post("/api/records/hours-approval", week)).status).toBe(403);
+    const given = await t.manager.client.post("/api/records/hours-approval", week);
+    expect(given.status).toBe(201);
+    expect(given.json.record).toMatchObject({ subject: t.fitter.userId, project: null, version: 1, state: "draft" });
+    const id = given.json.record.id as string;
+    const refused = async (body: unknown) => (await t.manager.client.post("/api/records/hours-approval", body)).json;
+    // Today is the 14th: a period ending today isn't over; one over the week approved, or unlike the timesheet, is refused.
+    expect(await refused(approval(t.fitter, "2026-12-08", "2026-12-14", []))).toEqual({ error: "bad_basis", problem: "period-open" });
+    expect(await refused(approval(t.fitter, "2026-12-06", "2026-12-12", []))).toEqual({ error: "bad_basis", problem: "approval-overlaps" });
+    expect(await refused(approval(t.fitter, "2026-12-07", "2026-12-13", [day("2026-12-08")]))).toEqual({
+      error: "bad_basis",
+      problem: "approval-differs",
+    });
+    expect((await refused({ ...week, body: { ...week.body, days: [{ date: "2026-12-01", lines: [] }] } })).error).toBe("bad_record");
+    // Kept as made: never saved again, and never approved again.
+    const again = await t.manager.client.request(`/api/records/hours-approval/${id}`, { method: "PUT", json: { ...week, version: 1 } });
+    expect(again.json).toEqual({ error: "bad_basis", problem: "approval-kept" });
+    expect((await t.manager.client.post(`/api/records/hours-approval/${id}/approve`, { version: 1, note: "Ok" })).status).toBe(403);
+    // The days approved are frozen in the timesheet, whoever saves it; a day after the week is not.
+    const path = `/api/records/timesheet/${made.json.record.id}`;
+    for (const person of [t.fitter, t.manager]) {
+      const changed = await person.client.request(path, {
+        method: "PUT",
+        json: { ...sheet(t.fitter, [day("2026-12-01"), day("2026-12-02", "017", "8")]), version: 1 },
+      });
+      expect(changed.json).toEqual({ error: "bad_basis", problem: "period-approved" });
+    }
+    const after = await t.fitter.client.request(path, {
+      method: "PUT",
+      json: { ...sheet(t.fitter, [day("2026-12-01"), day("2026-12-02"), day("2026-12-07")]), version: 1 },
+    });
+    expect(after.status).toBe(200);
+    // Bo's week, without hours; Ada reads her own approvals only, the office and the auditor everyone's.
+    expect((await t.manager.client.post("/api/records/hours-approval", approval(t.other, "2026-11-30", "2026-12-06", []))).status).toBe(
+      201,
+    );
+    const auditor = await world.join(t.admin, t.orgId, "audit@alpha.test", "auditor", "Aud Itor");
+    const ids = async (person: Person) =>
+      (await person.client.get("/api/records/hours-approval")).json.records.map((r: { id: string }) => r.id);
+    expect(await ids(t.fitter)).toEqual([id]);
+    expect(await ids(t.other)).toHaveLength(1);
+    expect(await ids(t.manager)).toHaveLength(2);
+    expect(await ids(auditor)).toHaveLength(2);
+    expect((await t.other.client.get(`/api/records/hours-approval/${id}`)).status).toBe(404);
+    expect((await t.fitter.client.get(`/api/records/hours-approval/${id}`)).json.body.days).toHaveLength(2);
+  });
+
   it("a project has one crew, kept by who runs it; the rates are one list, for management and finance only", async () => {
     const t = await crewed();
     const again = await t.manager.client.post("/api/records/crew", {
