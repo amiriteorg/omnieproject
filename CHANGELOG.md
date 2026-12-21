@@ -8,7 +8,8 @@ repository on GitHub starts its own numbering.
 
 - **I dag**, a new first place in the menu: what needs you now, and done right there. An instalment whose day has come
   asks only for its invoice's number; a subcontractor's invoice is approved in one press; a missing stade, hours not
-  approved and a job sold without a payment plan have the way to them. Only what your role may do.
+  approved and a job sold without a payment plan have the way to them. Only what your role may do. Omnie opens there the
+  first time each day, and where you left it later the same day.
 - **Approve in one press** (Underentreprenører, the owner's decision): "Godkend 60.000" approves for what the work
   justifies, with Fortryd for seven seconds before it is frozen. The keyboard goes on to the next, so a pile is Enter,
   Enter, Enter. The arrow beside it is for another amount or a note.

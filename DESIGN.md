@@ -694,7 +694,8 @@ whose day has come, the largest first, then the coming week's; the line asks for
 (subcontractors' invoices, one press each, the arrow to Underentreprenører for the rest), **Følg op** (a stade not
 written, hours not approved, a job sold without a payment plan; each with the way there). A line: what and whose, 14px/500,
 its details in 13px Ink 3 with lateness in its status colour and icon; the amount, 16px/600; its action, in a column of its
-own, under them where the work area is under 760px. With nothing to do: the good mark and "Alt er sendt, besluttet og
+own, under them where the work area is under 760px. Omnie opens here the first time each day, and where it was left later the same day; a new organization on Projekter, where
+Kom i gang is (lib/start-place.ts). With nothing to do: the good mark and "Alt er sendt, besluttet og
 skrevet."
 
 ### Every other view

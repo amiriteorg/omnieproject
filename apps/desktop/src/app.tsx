@@ -16,9 +16,11 @@ import { useCompact } from "./lib/compact.ts";
 import { api, capabilities, errorCode, isRecordFile, onExternalChange, type Portfolio } from "./lib/ipc.ts";
 import { keyAction } from "./lib/keys.ts";
 import { createLangChooser, hasStoredLang, rememberLang, startedWithoutStoredLang, storedLang } from "./lib/lang.ts";
+import { localToday } from "./lib/phases.ts";
 import { MAC } from "./lib/platform.ts";
 import { actInDemo, DEMO_FITTER, TIMESHEET_READERS } from "./lib/records.ts";
 import { recall, remember } from "./lib/remember.ts";
+import { startPlace } from "./lib/start-place.ts";
 import { sheetsToFix } from "./lib/to-fix.ts";
 import { sameView, stateOf, viewIn } from "./lib/view-history.ts";
 import type { PortalSession } from "./lib/web/portal.ts";
@@ -65,6 +67,8 @@ type View =
   | { readonly kind: "project"; readonly key: string; readonly from: ListPlace };
 
 const PLACE_KEY = "omnie.place";
+/** The day Omnie was last opened, for the first opening of each to be on I dag (lib/start-place.ts). */
+const DAY_KEY = "omnie.day";
 /** ⌘1–⌘6, in the sidebar's order. Indstillinger is ⌘, instead, as a Mac app's settings are. */
 // Bemanding edits the crew plan, which the web version can't keep yet: without `editing` it is not a place, and the
 // places after it count one less.
@@ -84,6 +88,24 @@ const REMEMBERED: readonly Place[] = [
 ];
 /** The kinds of view a history entry may hold (lib/view-history.ts). */
 const KINDS: ReadonlySet<string> = new Set<string>([...REMEMBERED, "project"]);
+/** The place this opening starts at, and the day it is now remembered as opened on. */
+function openAt(): Place {
+  const today = localToday();
+  let left: string | null = null;
+  let day: string | null = null;
+  try {
+    left = localStorage.getItem(PLACE_KEY);
+    day = localStorage.getItem(DAY_KEY);
+  } catch {}
+  remember(DAY_KEY, today);
+  return startPlace({
+    offered: RECORDS,
+    demo: capabilities.demo,
+    left: left === null ? null : recall(PLACE_KEY, REMEMBERED, "projects"),
+    day,
+    today,
+  });
+}
 // The theme the person chose, and only that: written when they pick one, never just for opening the app. (Versions
 // before the glass world wrote "omnie.theme" on every start, so a stored "dark" there was no choice; it is not read.)
 // public/theme.js reads the same key to set the theme before the first paint.
@@ -188,6 +210,9 @@ function Loading({ text }: { text: string }) {
   );
 }
 
+/** Read once, as the app starts: a second render must not find the day already opened. */
+const opening = openAt();
+
 export function App() {
   // The stored language, which main.tsx has loaded before the first render; Danish, which the app carries, if it couldn't be.
   const [lang, setLang] = useState<Lang>(() => {
@@ -212,13 +237,16 @@ export function App() {
     [],
   );
   const [theme, setTheme] = useState<Theme>(storedTheme);
-  // It opens where it was left: the place, never a project (whose number isn't kept).
-  const [view, setViewNow] = useState<View>(() => ({ kind: recall(PLACE_KEY, REMEMBERED, "projects") }));
+  // The first time each day it opens on I dag, later where it was left: the place, never a project (whose number isn't kept).
+  const [view, setViewNow] = useState<View>(() => ({ kind: opening }));
+  // Whether the person has gone anywhere themselves yet.
+  const moved = useRef(false);
   // A place is changed in a transition: the view before stays until the next one (a lazy chunk, views/lazy.ts) is ready,
   // so opening one for the first time shows no empty box.
   // Each place gone to is an entry in the window's history (lib/view-history.ts), so Back returns to the place before; one
   // left by itself (a project gone from a read) replaces its entry instead.
   const setView = useCallback((next: View, replace = false) => {
+    moved.current = true;
     if (replace) history.replaceState(stateOf(next), "");
     else if (!sameView(viewIn(history.state), next)) history.pushState(stateOf(next), "");
     startTransition(() => setViewNow(next));
@@ -394,6 +422,13 @@ export function App() {
   // Kalkulationer: the demo's invented records, or the organization's on the portal for anyone signed in whose role reads
   // them (not an integration administrator). The portal decides again on every request.
   const calculations = capabilities.demo || (portalSession !== null && portalSession.role !== "integration-admin");
+  // Opened on I dag by itself, where it turns out there is none (no records for this person, or no projects yet, where Kom i
+  // gang is what is needed): Projekter instead, as it always was.
+  useEffect(() => {
+    if (moved.current || view.kind !== "today") return;
+    const none = portalAsked && !calculations;
+    if (none || loaded.data?.projects.length === 0) setView({ kind: "projects" }, true);
+  }, [view, portalAsked, calculations, loaded.data, setView]);
   // Timer (module 7), for who in the office reads everyone's hours.
   const hours = calculations && recordsRole !== null && TIMESHEET_READERS.includes(recordsRole);
   // The person's other organizations, to switch to from the menu.

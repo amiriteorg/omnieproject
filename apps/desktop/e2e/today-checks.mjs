@@ -223,6 +223,31 @@ const FOCUSED_NEXT = "Godkend 60.000,00 kr. af faktura KF-131 fra Fugemester Nor
   await pg.close();
 }
 
+// ── The first thing in the morning, and where it was left later the same day ──
+// The owner, 2026-12-21: the office opens on I dag.
+{
+  const early = await launch({ morning: true });
+  const context = await early.newContext();
+  const open = async () => {
+    const pg = await context.newPage();
+    pg.on("pageerror", (e) => errors.push(String(e)));
+    await pg.goto(url);
+    await pg.locator("main h1").waitFor({ timeout: 30_000 });
+    return pg;
+  };
+  const heading = async (pg) => flat(await pg.locator("main h1").innerText());
+  const first = await open();
+  check("the first time it is opened that day, it opens on I dag", (await heading(first)) === "I dag", await heading(first));
+  await place(first, /^Stade/);
+  await first.getByRole("heading", { name: "Stade", level: 1 }).waitFor();
+  const later = await open();
+  check("later the same day it opens where it was left", (await heading(later)) === "Stade", await heading(later));
+  await later.evaluate(() => localStorage.setItem("omnie.day", "2026-12-14"));
+  const next = await open();
+  check("the next day, on I dag again", (await heading(next)) === "I dag", await heading(next));
+  await early.close();
+}
+
 check("no errors in the page", errors.length === 0, errors.join(" | "));
 await browser.close();
 console.log(results.join("\n"));

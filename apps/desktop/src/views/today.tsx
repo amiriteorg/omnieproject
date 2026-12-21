@@ -651,7 +651,13 @@ function DecideRow({
                 {/* For how much is the amount beside it. */}
                 {u.approveDialog.confirm}
               </Button>
-              <QuietButton className="px-1.5" aria-label={fill(c.more, labels)} title={fill(c.more, labels)} onClick={open}>
+              <QuietButton
+                className="px-1.5"
+                aria-label={fill(c.more, labels)}
+                title={fill(c.more, labels)}
+                // The second click of a double-click on Fortryd, which was here a moment ago, goes nowhere.
+                onClick={(e) => (e.detail > 1 ? undefined : open())}
+              >
                 <Icon name="forward" size={14} />
               </QuietButton>
             </>
