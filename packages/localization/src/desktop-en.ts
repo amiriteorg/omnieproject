@@ -3578,6 +3578,22 @@ const EN = {
       makeLabel: "Start progress for {project}",
     },
     wholeProject: "Whole project",
+    /** The sentence over the key figures (place 5): who is counted, what is left to invoice and what is invoiced ahead
+     * (the key figures under it say what was done and invoiced). */
+    says: {
+      who: "{count} projects",
+      whoOne: "1 project",
+      whoOf: "{count} of {total} projects",
+      under: "{who}: {under} done and still to invoice",
+      over: "{who}: {over} invoiced ahead of the work",
+      underOver: "{who}: {under} still to invoice, and {over} invoiced ahead",
+      even: "{who}: the invoicing keeps up with the work",
+      unknown: "{who}: what was invoiced isn't known",
+    },
+    /** One project's stade taken from the portfolio's. */
+    show: "Show",
+    allProjects: "All projects",
+    putBack: "Put back",
     restPart: "Other",
     project: {
       title: "Progress",
@@ -3609,6 +3625,8 @@ const EN = {
       countedOne: "1 project",
       countedOf: "{count} of {total} projects",
       partialKey: "Not every project there yet",
+      /** Behind one project's bars, the portfolio's, faint (place 5). */
+      ghostKey: "All projects",
       noneCounted: "No project with progress and known invoicing",
       leftOut: "{count} without known invoicing",
       moneyLabel: "Where the money is, {count} months. {month}: {summary}. Use the arrow keys for another month.",
