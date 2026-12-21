@@ -4,7 +4,10 @@ import {
   addWeeks,
   byName,
   crewReport,
+  crewSays,
   doubleBookings,
+  firstFree,
+  freeAcross,
   freePerWeek,
   holds,
   isoWeek,
@@ -401,5 +404,58 @@ describe("projectColours", () => {
   });
   it("numbers ordered as numbers, so 9 comes before 10", () => {
     expect([...projectColours({ people: [], assignments: [a("x", "10"), a("y", "9")] }).keys()]).toEqual(["9", "10"]);
+  });
+});
+
+describe("who is free in the weeks asked (place 8)", () => {
+  const da = desktopUi("da");
+  const en = desktopUi("en");
+  const alma = { id: "p3", name: "Alma Eksempel", role: "Smed" };
+  // Monday 4 January 2027 is week 1. Ida: weeks 1–2; Bo: week 2; Alma: weeks 1–4.
+  const plan: CrewPlan = {
+    people: [alma, bo, ida],
+    assignments: [on("a1", "p1", "036", "2027-01-04", 2), on("a2", "p2", "038", "2027-01-11", 1), on("a3", "p3", "041", "2027-01-04", 4)],
+  };
+  const people = byName(plan.people);
+  const shown = { start: "2027-01-04", count: 8 };
+
+  it("finds who is free in every week asked, in some, or in none", () => {
+    const got = freeAcross(plan, people, "2027-01-11", "2027-01-18");
+    expect([got.all, got.some, got.none].map((g) => g.map((p) => p.name))).toEqual([[], ["Bo Lind", "Ida Holm"], ["Alma Eksempel"]]);
+    expect(freeAcross(plan, people, "2027-01-18", "2027-01-25").all.map((p) => p.name)).toEqual(["Bo Lind", "Ida Holm"]);
+    expect(firstFree(plan, people, "2027-01-11", 4)).toEqual({ week: "2027-01-18", person: bo });
+    expect(firstFree(plan, [alma], "2027-01-04", 4)).toBeNull();
+  });
+
+  it("says who, by name, for a week and for weeks", () => {
+    expect(crewSays(da, "da", plan, people, { from: "2027-01-04", to: "2027-01-04" }, shown)).toBe("Uge 1: Bo Lind er ledig");
+    expect(crewSays(da, "da", plan, people, { from: "2027-01-18", to: "2027-01-25" }, shown)).toBe(
+      "Uge 3–4: Bo Lind og Ida Holm er ledige hele vejen",
+    );
+    expect(crewSays(da, "da", plan, people, { from: "2027-01-11", to: "2027-01-18" }, shown)).toBe(
+      "Uge 2–3: ingen er ledige hele vejen, 2 en del af den",
+    );
+    expect(crewSays(da, "da", plan, people, { from: "2027-01-11", to: "2027-01-11" }, shown)).toBe(
+      "Uge 2: alle 3 er sat på; først ledig er Bo Lind, uge 3",
+    );
+    expect(crewSays(da, "da", plan, [alma], { from: "2027-01-04", to: "2027-01-25" }, { start: "2027-01-04", count: 4 })).toBe(
+      "Uge 1–4: Alma Eksempel er sat på",
+    );
+    expect(crewSays(en, "en", plan, people, { from: "2027-01-18", to: "2027-01-25" }, shown)).toBe(
+      "Weeks 3–4: Bo Lind and Ida Holm are free throughout",
+    );
+  });
+
+  it("names three, and says how many more past them", () => {
+    const many: CrewPlan = {
+      people: ["A", "B", "C", "D", "E"].map((n, i) => ({ id: `q${i}`, name: `${n} Test`, role: "" })),
+      assignments: [],
+    };
+    expect(crewSays(da, "da", many, byName(many.people), { from: "2027-01-04", to: "2027-01-04" }, shown)).toBe(
+      "Uge 1: A Test, B Test og 3 til er ledige",
+    );
+    expect(crewSays(da, "da", many, byName(many.people).slice(0, 3), { from: "2027-01-04", to: "2027-01-04" }, shown)).toBe(
+      "Uge 1: A Test, B Test og C Test er ledige",
+    );
   });
 });

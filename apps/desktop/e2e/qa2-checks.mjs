@@ -108,7 +108,8 @@ const close = (pg) => pg.context().close();
     const last = weeks.at(-1);
     return {
       range: document.querySelector(".crew-range")?.textContent ?? "",
-      lastWeek: last?.firstElementChild?.textContent ?? "",
+      // The week's number is its button's first line; a screen reader hears "Uge" before it (place 8).
+      lastWeek: (last?.querySelector("button")?.firstElementChild?.textContent ?? "").replace(/^Uge\s+/, ""),
       lastRight: last?.getBoundingClientRect().right ?? 0,
       edge: scroller?.getBoundingClientRect().right ?? 0,
       hidden: (scroller?.scrollWidth ?? 0) - (scroller?.clientWidth ?? 0),

@@ -1,4 +1,4 @@
-import { type DesktopUi, fill } from "@omnie/localization";
+import { type DesktopUi, fill, type Lang, LOCALES } from "@omnie/localization";
 import type { ExportCell, ExportRow, Report } from "./export.ts";
 import type { CrewAssignment, CrewPerson, CrewPlan } from "./ipc.ts";
 
@@ -207,6 +207,69 @@ export function freePerWeek(plan: CrewPlan, start: string, count: number): numbe
     const busy = new Set(plan.assignments.filter((a) => crew.has(a.person) && holds(a, week)).map((a) => a.person));
     return crew.size - busy.size;
   });
+}
+
+// ── Who is free in the weeks asked (place 8 of docs/plans/thinking-out-loud.md) ─────────────────────────────────────
+
+/** The people as the weeks from `from` to `to` (Mondays, inclusive) find them: on no project in any of them, in some, or
+ * in every one. Each in the order given. */
+export function freeAcross(
+  plan: CrewPlan,
+  people: readonly CrewPerson[],
+  from: string,
+  to: string,
+): { readonly all: CrewPerson[]; readonly some: CrewPerson[]; readonly none: CrewPerson[] } {
+  const weeks = weeksFrom(from, weeksBetween(from, to) + 1);
+  const out = { all: [] as CrewPerson[], some: [] as CrewPerson[], none: [] as CrewPerson[] };
+  for (const person of people) {
+    const busy = weeks.filter((w) => plan.assignments.some((a) => a.person === person.id && holds(a, w))).length;
+    (busy === 0 ? out.all : busy === weeks.length ? out.none : out.some).push(person);
+  }
+  return out;
+}
+
+/** The first of the `count` weeks from `start` that someone is on no project, and who (the first of them as given). */
+export function firstFree(
+  plan: CrewPlan,
+  people: readonly CrewPerson[],
+  start: string,
+  count: number,
+): { readonly week: string; readonly person: CrewPerson } | null {
+  for (const week of weeksFrom(start, count)) {
+    const person = people.find((p) => !plan.assignments.some((a) => a.person === p.id && holds(a, week)));
+    if (person) return { week, person };
+  }
+  return null;
+}
+
+/** The sentence: who is free in the weeks from `from` to `to`, by name; none, whether some are part of the way, or who is
+ * free first in the `count` weeks shown from `start`. */
+export function crewSays(
+  t: DesktopUi,
+  lang: Lang,
+  plan: CrewPlan,
+  people: readonly CrewPerson[],
+  span: { readonly from: string; readonly to: string },
+  shown: { readonly start: string; readonly count: number },
+): string {
+  const s = t.crew.says;
+  const one = span.from === span.to;
+  const weeks = one
+    ? fill(s.week, { week: isoWeek(span.from).week })
+    : fill(s.weeks, { from: isoWeek(span.from).week, to: isoWeek(span.to).week });
+  const got = freeAcross(plan, people, span.from, span.to);
+  if (got.all.length > 0) {
+    const names = got.all.map((p) => p.name);
+    const listed = names.length > 3 ? [...names.slice(0, 2), fill(s.more, { count: names.length - 2 })] : names;
+    const text = new Intl.ListFormat(LOCALES[lang], { type: "conjunction" }).format(listed);
+    const template = one ? (names.length === 1 ? s.freeOne : s.free) : names.length === 1 ? s.freeAllOne : s.freeAll;
+    return fill(template, { weeks, names: text });
+  }
+  if (!one && got.some.length > 0) return fill(got.some.length === 1 ? s.partOne : s.part, { weeks, count: got.some.length });
+  const next = firstFree(plan, people, addWeeks(span.to, 1), weeksBetween(addWeeks(span.to, 1), addWeeks(shown.start, shown.count)));
+  const alone = people.length === 1 ? people[0] : undefined;
+  const figures = { weeks, count: people.length, name: next?.person.name ?? alone?.name ?? "", week: next ? isoWeek(next.week).week : "" };
+  return fill(alone ? (next ? s.busyNextOne : s.busyOne) : next ? s.busyNext : s.busy, figures);
 }
 
 /** Every week from `start`, for `count` weeks, where someone is on two projects or more: by person, then week. The
