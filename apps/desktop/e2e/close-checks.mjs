@@ -220,6 +220,12 @@ let fingerprintKey = null;
   check("Tab from the month reaches Afslut november 2026", onAction === "Afslut november 2026", onAction);
   await pg.keyboard.press("Enter");
   check("it says the close is kept", await waitForStatus(pg, "Afslutningen af november 2026 er gemt."), await status(pg));
+  // The audit of 2026-12-21 (money 4): Afslut måned was disabled while the close was made, so the focus fell to the page.
+  check(
+    "closed, the focus is back on Afslut måned",
+    await pg.evaluate(() => document.activeElement?.textContent?.trim() === "Afslut måned"),
+    await pg.evaluate(() => `${document.activeElement?.tagName} ${document.activeElement?.textContent?.trim().slice(0, 40)}`),
+  );
   const asks = await pg.evaluate(() => window.__asks);
   check(
     "e-conomic is read for each paired project, up to the month's last day",
@@ -370,6 +376,12 @@ const start = { revision: 1, closes: [{ ...earlier, madeAt: "2026-12-01T08:00:00
   await compareButton.focus();
   await pg.keyboard.press("Enter");
   await section.locator(".fingerprint-same").waitFor({ timeout: 15_000 });
+  // The audit of 2026-12-21 (money 4): the button was disabled while reading, so the focus fell to the page.
+  check(
+    "compared, the focus is still on Sammenlign med e-conomic",
+    await compareButton.evaluate((e) => e === document.activeElement),
+    await pg.evaluate(() => `${document.activeElement?.tagName} ${document.activeElement?.textContent?.trim().slice(0, 40)}`),
+  );
   check(
     "the same figures for the period: unchanged",
     flat(await section.locator(".since-close-said").innerText()) === "e-conomics tal for perioden er uændrede siden afslutningen.",

@@ -759,8 +759,11 @@ export function ProjectsView({
                     <QuietButton
                       ref={closeButton}
                       className="close-month mr-1 ml-auto shrink-0"
-                      disabled={closing.busy}
+                      // Not disabled while a close is made: the focus comes back here when the dialog closes, and a
+                      // disabled button would drop it to the page (the audit of 2026-12-21, money 4).
+                      aria-disabled={closing.busy || undefined}
                       onClick={() => {
+                        if (closing.busy) return;
                         setCloseAsked(true);
                         setCloseOpen(true);
                       }}

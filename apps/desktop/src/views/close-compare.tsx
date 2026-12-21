@@ -139,7 +139,13 @@ export function SinceClose({
             {"notRead" in closed.economic ? (
               <p className="m-0 text-ink-3">{t.closes.notReadThen}</p>
             ) : canFingerprint(row, data.connections) ? (
-              <QuietButton className="since-close-check" disabled={check?.state === "reading"} onClick={() => void recheck(closed)}>
+              // Not disabled while reading: the focus stays on it, rather than dropping to the page (the audit of
+              // 2026-12-21, money 4).
+              <QuietButton
+                className="since-close-check"
+                aria-disabled={check?.state === "reading" || undefined}
+                onClick={() => (check?.state === "reading" ? undefined : void recheck(closed))}
+              >
                 {check?.state === "reading" ? t.closes.checking : t.closes.check}
               </QuietButton>
             ) : null}
