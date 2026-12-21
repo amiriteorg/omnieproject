@@ -260,7 +260,8 @@ const nextAfter = async (pg, number) => {
   const note = dialog.getByLabel("Note til godkendelsen");
   check(
     "the approval starts from what the work justifies, its note saying why",
-    (await amount.inputValue()) === "169490" &&
+    // Grouped, as the page writes it: it read "169490" (the audit of 2026-12-21, money 14).
+    (await amount.inputValue()) === "169.490" &&
       flat(await note.inputValue()) === "Godkendt 169.490,00 kr. af 195.000,00 kr. efter stade 95 %; 25.510,00 kr. ud over arbejdet",
     `${await amount.inputValue()} | ${await note.inputValue()}`,
   );
@@ -556,6 +557,8 @@ const nextAfter = async (pg, number) => {
     "changing a firm starts on its name, as kept",
     (await form.getByLabel("Firma", { exact: true }).inputValue()) === "Nordlys Altanmontage ApS",
   );
+  const sum = await form.getByLabel("Kontraktsum ekskl. moms").inputValue();
+  check("…its contract sum grouped, as the page writes it", /^\d{1,3}(\.\d{3})+(,\d\d)?$/.test(sum), sum);
   await form.getByLabel("Tilbageholdes til aflevering (%)").fill("5");
   await form.getByRole("button", { name: "Gem", exact: true }).click();
   await pg.getByText("Nordlys Altanmontage ApS er gemt.").waitFor();

@@ -15,6 +15,7 @@ import { Button } from "../components/ui/button.tsx";
 import { ExportButton } from "../components.tsx";
 import { Icon } from "../icons.tsx";
 import { amountForInput, parseTypedNumber } from "../lib/adjust.ts";
+import { forReading } from "../lib/calculation.ts";
 import { glide } from "../lib/glide.ts";
 import { copenhagenDay } from "../lib/my-hours.ts";
 import { mayApprove, mayWrite, type Records, recordsHere } from "../lib/records.ts";
@@ -89,6 +90,13 @@ function parseAmount(
   if (!read.ok) return read;
   if (/^-?0(\.0*)?$/.test(read.amount)) return { ok: false, problem: "zero" };
   return read;
+}
+
+/** An amount in a field, to be read before it is changed: grouped as the page writes it, its øre only where there are
+ * some ("169490" → "169.490"). Typed back grouped or not (the audit of 2026-12-21, money 14). */
+function forField(amount: string, lang: Lang): string {
+  const [whole = "0", fraction = ""] = amount.split(".");
+  return forReading(/^0*$/.test(fraction) ? whole : `${whole}.${fraction.padEnd(2, "0")}`, lang);
 }
 
 /** Says a form's problem and puts the focus on the field it is about, where the typing goes next (the audit of 2026-12-21,
@@ -1021,7 +1029,7 @@ function ApproveDialog({
   useEffect(() => {
     if (!d) return;
     const may = d.figures.may ?? parseDecimal(d.bill.body.amount);
-    setValue(amountForInput(may.toDecimalPlaces(2).toFixed(), lang));
+    setValue(forField(may.toDecimalPlaces(2).toFixed(), lang));
     setProblem(null);
     setWritten(false);
     setNote(noteFor(may));
@@ -1391,10 +1399,10 @@ function FirmForm({
   const start: Subcontract = edit?.firm.body ?? newSubcontract(startProject ? (stades.get(startProject) ?? null) : null);
   const [name, setName] = useState(start.name);
   const [trade, setTrade] = useState(start.trade);
-  const [value, setValue] = useState(edit ? amountForInput(start.value, lang) : "");
+  const [value, setValue] = useState(edit ? forField(start.value, lang) : "");
   const [retention, setRetention] = useState(amountForInput(start.retention, lang));
   const [part, setPart] = useState<string | null>(start.part);
-  const [extras, setExtras] = useState(start.extras.map((e) => ({ ...e, text: amountForInput(e.value, lang) })));
+  const [extras, setExtras] = useState(start.extras.map((e) => ({ ...e, text: forField(e.value, lang) })));
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const stade = project ? (stades.get(project) ?? null) : null;
