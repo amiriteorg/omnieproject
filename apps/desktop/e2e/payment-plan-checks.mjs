@@ -48,10 +48,10 @@ const MOD = process.platform === "darwin" ? "Meta" : "Control";
 const SOLD = "Lyngby Hovedgade 22, solgt";
 const HEADING = "048 Lyngby Hovedgade 22: betalingsplan";
 
-async function page(width = 1280) {
+async function page(width = 1280, { plans = false } = {}) {
   const pg = await browser.newPage({ viewport: { width, height: 900 } });
   // From no payment plan, as a firm starts (the demo otherwise has one per project under way).
-  await pg.addInitScript(() => localStorage.setItem("omnie.demo.plans", "none"));
+  if (!plans) await pg.addInitScript(() => localStorage.setItem("omnie.demo.plans", "none"));
   pg.on("pageerror", (e) => errors.push(String(e)));
   pg.on("dialog", (d) => void d.accept());
   await pg.goto(url);
@@ -712,6 +712,48 @@ for (const theme of ["light", "dark"]) {
     .then(() => true)
     .catch(() => false);
   check("it makes the project's plan, in Betalingsplaner", opened);
+  await pg.close();
+}
+
+// ── The demo as it opens: how far each plan is invoiced, drawn ───────────────────────────────────────────────────────
+// The review of 2026-12-21: Betalingsplaner was the one money place with no picture, four rows of figures.
+{
+  const pg = await page(1280, { plans: true });
+  await toPlans(pg);
+  // The bars draw in: measured as they end, not part way.
+  await pg.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished.catch(() => {}))));
+  const rows = await pg.locator("table.payment-plans-table tbody tr").evaluateAll((trs) => {
+    const probe = document.createElement("i");
+    probe.className = "bg-series-invoiced";
+    document.body.append(probe);
+    const invoicing = getComputedStyle(probe).backgroundColor;
+    probe.remove();
+    const first = (cell) => cell?.textContent.replace(/\s+/g, " ").trim().split(" ")[0] ?? "";
+    return trs.map((tr) => {
+      const cell = tr.querySelector(".plan-invoiced");
+      const fill = cell?.querySelector(".meter .track .fill");
+      // The amount alone: the meter's percent follows it in the cell with no space between.
+      const amountOnly = cell?.cloneNode(true);
+      amountOnly?.querySelector(".meter")?.remove();
+      return {
+        project: tr.querySelector("th")?.textContent.trim().slice(0, 3),
+        planned: first(tr.children[2]),
+        invoiced: first(amountOnly),
+        percent: cell?.querySelector(".meter-value")?.textContent.replace(/\s+/g, " ").trim() ?? null,
+        share: fill ? fill.getBoundingClientRect().width / fill.parentElement.getBoundingClientRect().width : null,
+        tone: fill ? getComputedStyle(fill).backgroundColor === invoicing : false,
+      };
+    });
+  });
+  const wrong = rows.filter((r) => {
+    const share = kroner(r.invoiced) / kroner(r.planned);
+    return r.share === null || Math.abs(r.share - Math.min(share, 1)) > 0.02 || r.percent !== `${Math.round(share * 100)} %` || !r.tone;
+  });
+  check(
+    "each plan's Faktureret has a bar of what is invoiced of what is planned, in invoicing's colour, and its percent",
+    rows.length === 4 && wrong.length === 0,
+    JSON.stringify(wrong.length ? wrong : rows.map((r) => `${r.project} ${r.percent}`)),
+  );
   await pg.close();
 }
 
