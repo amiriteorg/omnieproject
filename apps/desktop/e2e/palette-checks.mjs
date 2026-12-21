@@ -204,6 +204,34 @@ const active = (pg) =>
   // What was found is said to a screen reader.
   const status = await dialog(pg).getByRole("status").innerText();
   check("what was found is said", status.includes("1 valg"), status);
+  // A project's status is its drawn icon in the status's colour beside the word, as in the list and on Tidslinje (the
+  // review of 2026-12-21 found the word alone, in grey).
+  const side = await pg.evaluate(() => {
+    const row = document.querySelector('.palette [aria-selected="true"]');
+    const icon = row?.querySelector(".option-status svg");
+    // The colours the status classes give (STATUS_TONE) on Gå til's glass, which deepens them, read off probes of them
+    // put in the palette.
+    const tones = ["text-bad", "text-warn", "text-good", "text-ink-2"].map((c) => {
+      const probe = document.createElement("i");
+      probe.className = c;
+      document.querySelector(".palette").append(probe);
+      const tone = getComputedStyle(probe).color;
+      probe.remove();
+      return tone;
+    });
+    return {
+      icon: Boolean(icon),
+      hidden: icon?.closest("[aria-hidden='true']") !== null,
+      tone: icon ? getComputedStyle(icon).color : "",
+      tones,
+      word: row?.querySelector(".option-side")?.textContent?.trim() ?? "",
+    };
+  });
+  check(
+    "a project's status is its icon, in the status's colour, beside its word",
+    side.icon && side.hidden && side.tones.includes(side.tone) && side.word.length > 0,
+    JSON.stringify(side),
+  );
   const color = await pg.evaluate(() => {
     const n = document.querySelector('.palette [aria-selected="true"] .option-number');
     return [getComputedStyle(n).color, getComputedStyle(document.documentElement).getPropertyValue("--ink-2").trim()];

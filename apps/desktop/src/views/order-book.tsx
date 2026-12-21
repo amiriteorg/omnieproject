@@ -19,6 +19,11 @@ import { cn } from "../lib/utils.ts";
 const STEP = 0.5;
 /** Room under the pile for its axis. */
 const AXIS = 22;
+/** Within this of the plot's edge an axis label starts or ends at its line, rather than centre on it: half a label. */
+const EDGE_LABEL = 16;
+/** The median's mark: where it starts under the hint's line, and the room its figure needs right of it. */
+const MEDIAN_TOP = 22;
+const MEDIAN_ROOM = 56;
 /** Room over it for the hint. */
 const HINT = 22;
 /** At most this many projects laid out in rows; the rest share one row. */
@@ -572,19 +577,49 @@ export function OrderBook({
         </span>
         <div aria-hidden="true" className="pointer-events-none absolute inset-0">
           {size
-            ? ticks.map((b) => (
-                <span
-                  key={b}
-                  className="absolute -translate-x-1/2 text-[11.5px] text-ink-3 tabular-nums"
-                  style={{ left: ((b - book.lo) / bins) * size.w, top: size.h - AXIS + 5 }}
-                >
-                  {pct(b)}
-                </span>
-              ))
+            ? ticks.map((b) => {
+                const x = ((b - book.lo) / bins) * size.w;
+                // Centred on its line, but held inside the plot at either end: "12 %" centred on the edge was half
+                // outside it, under the ring drawn round it while a handle has the keyboard (the review of 2026-12-21).
+                const end = x < EDGE_LABEL ? "translate-x-0" : x > size.w - EDGE_LABEL ? "-translate-x-full" : "-translate-x-1/2";
+                return (
+                  <span
+                    key={b}
+                    className={cn("absolute text-[11.5px] text-ink-3 tabular-nums", end)}
+                    style={{ left: x, top: size.h - AXIS + 5 }}
+                  >
+                    {pct(b)}
+                  </span>
+                );
+              })
             : null}
           {view === "projects" && size ? (
             <span className="absolute border-border border-t border-dashed" style={{ left: 0, right: 0, top: pileTop - 2 }} />
           ) : null}
+          {/* At rest, the DG the sentence names, where it stands in the pile: a dashed Ink 2 line, as the running totals'
+              budget, from under the hint to the axis, its figure at the top, on the panel's colour so the dots under it
+              don't cut it; turned to its left near the right edge. A slice has its own figures, so it steps away (the
+              review of 2026-12-21: the sentence named a point the picture didn't show). */}
+          {view === "pile" && range === null && !dragging && book.median !== null && size
+            ? (() => {
+                const x = ((book.median / STEP - book.lo) / bins) * size.w;
+                if (x < 0 || x > size.w) return null;
+                const left = x > size.w - MEDIAN_ROOM;
+                return (
+                  <span className="order-median absolute" style={{ left: x, top: MEDIAN_TOP, height: size.h - AXIS - MEDIAN_TOP }}>
+                    <span className="absolute inset-y-0 left-0 border-ink-2 border-l border-dashed" />
+                    <span
+                      className={cn(
+                        "absolute top-0 whitespace-nowrap rounded-[4px] bg-card px-1 text-[11.5px] text-ink-2 tabular-nums",
+                        left ? "right-1" : "left-1",
+                      )}
+                    >
+                      {formatPercent(lang, String(book.median))}
+                    </span>
+                  </span>
+                );
+              })()
+            : null}
         </div>
         {box ? (
           <div

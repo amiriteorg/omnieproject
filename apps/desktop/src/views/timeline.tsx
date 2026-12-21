@@ -282,9 +282,11 @@ export function TimelineView({
   const nowAt = labels.findIndex((l) => l.current);
   const grid = { "--months": count } as CSSProperties;
 
-  // Wider than the window, the months scroll. They open with this month in view, two thirds across, and follow it
-  // when the window narrows past it, until the person scrolls it out of view themselves. The scroll area comes and
-  // goes with the rows, so it is held by a callback ref, and the effect follows the element itself.
+  // Wider than the window, the months scroll. They open with this month in view, two thirds across the months in sight
+  // (right of the pinned names, which cover the scroll area's left part: two thirds of the whole area put it a fifth
+  // across on a phone, the review of 2026-12-21), and follow it when the window narrows past it, until the person
+  // scrolls it out of view themselves. The scroll area comes and goes with the rows, so it is held by a callback ref,
+  // and the effect follows the element itself.
   const [scroller, setScroller] = useState<HTMLDivElement | null>(null);
   const follow = useRef(true);
   useLayoutEffect(() => {
@@ -302,7 +304,8 @@ export function TimelineView({
     const bringIntoView = () => {
       const now = line();
       if (!now || el.scrollWidth <= el.clientWidth) return;
-      el.scrollLeft = Math.max(0, now.offsetLeft - el.clientWidth * (2 / 3));
+      const names = el.querySelector<HTMLElement>(".tl-name-head")?.offsetWidth ?? 0;
+      el.scrollLeft = Math.max(0, now.offsetLeft - names - (el.clientWidth - names) * (2 / 3));
     };
     follow.current = true;
     bringIntoView();

@@ -238,6 +238,79 @@ const audit = async (pg) => {
   await pg.context().close();
 }
 
+// ── The axis's labels inside the plot, clear of its focus ring ───────────────────────────────────────────────────────
+// The review of 2026-12-21: a ring drawn 4px round the plot, while a handle has the keyboard, ran through "12 %" and
+// "24 %", each centred on the plot's edge and so half outside it.
+for (const width of [1440, 390]) {
+  const pg = await page({ width });
+  await panel(pg).getByRole("slider", { name: "DG fra" }).focus();
+  await pg.keyboard.press("ArrowRight");
+  const { labels, out } = await panel(pg)
+    .locator(".order-plot")
+    .evaluate((plot) => {
+      const p = plot.getBoundingClientRect();
+      // "12 %": the space before the sign is a no-break one.
+      const labels = [...plot.querySelectorAll("span")]
+        .filter((s) => /^\d+(,\d+)?\s?%$/.test(s.textContent.trim()) && !s.closest(".liquid-tip"))
+        .map((s) => ({ text: s.textContent.trim(), r: s.getBoundingClientRect() }));
+      const out = labels
+        .filter(({ r }) => r.left < p.left - 0.5 || r.right > p.right + 0.5 || r.bottom > p.bottom + 0.5)
+        .map(({ text, r }) => `${text} ${Math.round(r.left - p.left)}..${Math.round(r.right - p.left)} of ${Math.round(p.width)}`);
+      return { labels: labels.length, out };
+    });
+  check(
+    `${width}px: the axis's labels sit inside the plot, clear of the ring round it`,
+    labels >= 2 && out.length === 0,
+    `${labels} labels; ${out.join("; ")}`,
+  );
+  await pg.context().close();
+}
+
+// ── At rest, the DG the sentence names is marked on the pile ─────────────────────────────────────────────────────────
+// The review of 2026-12-21: "Halvdelen af ordrebogen tjener 17,4 % eller mere" named a point the picture didn't show.
+{
+  const pg = await page();
+  const said = await sentence(pg);
+  const dg = /(\d+,\d)\s?%/.exec(said)?.[1] ?? "?";
+  const mark = await panel(pg)
+    .locator(".order-plot")
+    .evaluate((plot) => {
+      const m = plot.querySelector(".order-median");
+      if (!m) return null;
+      const p = plot.getBoundingClientRect();
+      const r = m.getBoundingClientRect();
+      // The axis's labels as "17 %" → x, to read where the mark stands between them.
+      const ticks = [...plot.querySelectorAll("span")]
+        .filter((s) => /^\d+\s?%$/.test(s.textContent.trim()))
+        .map((s) => ({ v: Number.parseInt(s.textContent, 10), x: s.getBoundingClientRect() }));
+      return {
+        text: m.textContent.replace(/\s+/g, " ").trim(),
+        x: r.left - p.left,
+        inside: r.left >= p.left && r.right <= p.right && r.top >= p.top,
+        hidden: m.closest("[aria-hidden='true']") !== null,
+        ticks: ticks.map((t) => ({ v: t.v, x: t.x.left + t.x.width / 2 - p.left, left: t.x.left - p.left, right: t.x.right - p.left })),
+      };
+    });
+  const v = Number(dg.replace(",", "."));
+  const below = mark?.ticks.filter((t) => t.v <= v).at(-1);
+  const above = mark?.ticks.find((t) => t.v > v);
+  check(
+    "at rest the pile marks the DG its sentence names, labelled with it, drawing only",
+    Boolean(mark?.text.includes(dg) && mark.inside && mark.hidden),
+    JSON.stringify(mark && { text: mark.text, x: Math.round(mark.x), inside: mark.inside, hidden: mark.hidden }),
+  );
+  check(
+    "the mark stands between the axis's labels on either side of that DG",
+    Boolean(mark && below && above && mark.x >= below.left && mark.x <= above.right),
+    JSON.stringify({ dg, x: mark && Math.round(mark.x), below, above }),
+  );
+  // Taken, the slice has its own figures: the mark steps away.
+  await panel(pg).getByRole("slider", { name: "DG til" }).focus();
+  for (let i = 0; i < 6; i++) await pg.keyboard.press("ArrowLeft");
+  check("with a slice taken the mark is gone", (await panel(pg).locator(".order-median").count()) === 0);
+  await pg.context().close();
+}
+
 // ── Reduced motion: nothing travels ───────────────────────────────────────────────────────────────────────────────
 {
   const pg = await page({ reduced: true });
