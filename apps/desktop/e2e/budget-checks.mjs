@@ -549,6 +549,38 @@ for (const theme of ["light", "dark"]) {
   await pg.close();
 }
 
+// The audit of 2026-12-21 (sales 5): two sold calculations for one project waited for a budget side by side, unsaid.
+{
+  const pg = await page();
+  await toPlace(pg, /^Kalkulationer/);
+  await pg.getByRole("button", { name: "Eksempelvej 7, tilbud" }).click();
+  await pg.getByRole("heading", { name: "Eksempelvej 7, tilbud", level: 1 }).waitFor();
+  // The select sits in its label, so its name holds the option chosen too: found by the label's own words.
+  await pg
+    .locator("label")
+    .filter({ has: pg.getByText("Projekt", { exact: true }) })
+    .locator("select")
+    .selectOption("048");
+  await pg.getByRole("button", { name: "Gem", exact: true }).click();
+  await pg.locator(".save-bar").waitFor({ state: "detached" });
+  await pg.getByRole("button", { name: "Godkend", exact: true }).click();
+  const dialog = pg.getByRole("alertdialog");
+  await dialog.getByRole("textbox", { name: "Hvorfor den godkendes" }).fill("Solgt");
+  await dialog.getByRole("button", { name: "Godkend" }).click();
+  await pg.locator(".calc-approved").waitFor();
+  await toBudgets(pg);
+  const lines = await pg.locator(".budgets-ready li").evaluateAll((els) =>
+    els.map((li) => ({ text: li.innerText.replace(/\s+/g, " "), said: li.querySelector('[data-flaw="sold-twice"] svg') !== null })),
+  );
+  check(
+    "two sold calculations for one project: each says so, with the icon",
+    lines.length === 2 &&
+      lines.every((l) => l.said && l.text.includes("048") && l.text.includes("Projektet har 2 solgte kalkulationer. Et budget laves af én.")),
+    JSON.stringify(lines),
+  );
+  await pg.close();
+}
+
 check("no errors in the page", errors.length === 0, errors.join(" | "));
 await browser.close();
 console.log(results.join("\n"));

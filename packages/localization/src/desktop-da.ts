@@ -2228,6 +2228,7 @@ export const desktopDa: DesktopUi = {
       making: "Laver…",
       resume: "Fortsæt",
       noProject: "Intet projekt endnu: vælges i budgettet",
+      soldTwice: "Projektet har {count} solgte kalkulationer. Et budget laves af én.",
     },
     fromCalculation: {
       "no-price":

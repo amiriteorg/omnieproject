@@ -26,6 +26,7 @@ import {
   setLine,
   setReason,
   setRevenue,
+  soldTwice,
   tidyBudget,
 } from "./budget.ts";
 import type { KeptChangeOrder } from "./change-order.ts";
@@ -160,6 +161,15 @@ describe("the sold calculations waiting for a budget", () => {
       kept(head(21, "070", "draft"), { ...original(), basis: { kind: "calculation", id: id(5), version: 1 } }),
     ];
     expect(readyForBudget([sold, offer, loose, budgeted, used], budgets).map((c) => c.id)).toEqual([id(1), id(3)]);
+  });
+
+  it("name a project with more than one of them, and only such a project", () => {
+    const one = head(1, "048", "approved", null, "calculation");
+    const two = head(2, "048", "approved", null, "calculation");
+    const other = head(3, "051", "approved", null, "calculation");
+    const loose = [head(4, null, "approved", null, "calculation"), head(5, null, "approved", null, "calculation")];
+    expect([...soldTwice([one, two, other, ...loose])]).toEqual([["048", 2]]);
+    expect(soldTwice([one, other]).size).toBe(0);
   });
 });
 

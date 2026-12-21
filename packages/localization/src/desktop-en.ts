@@ -2236,6 +2236,7 @@ const EN = {
       making: "Making…",
       resume: "Continue",
       noProject: "No project yet: chosen in the budget",
+      soldTwice: "The project has {count} sold calculations. A budget is made from one.",
     },
     fromCalculation: {
       "no-price": "The calculation has no price, so it makes no budget. Copy it in Estimates, give it a price, and approve the copy.",
