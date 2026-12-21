@@ -1649,6 +1649,10 @@ function InvoiceForm({
     const row = rows.find((r) => r.firm.head.id === who);
     if (!row) return refuse(setProblem, f.firmNeeded, `${id}-firm`);
     if (number.trim() === "") return refuse(setProblem, f.numberNeeded, `${id}-number`);
+    // Checked here, in the page's language: the browser's own check said it in its language (the audit of 2026-12-21,
+    // money 13).
+    if (date === "") return refuse(setProblem, f.dateNeeded, `${id}-date`);
+    if (due !== "" && due < date) return refuse(setProblem, fill(f.dueBefore, { date: formatDate(lang, date) }), `${id}-due`);
     const sum = parseAmount(value, lang);
     if (!sum.ok) return refuse(setProblem, u.amountProblems[sum.problem], `${id}-amount`);
     const c = parsePercent(claimed, lang);
@@ -1679,6 +1683,7 @@ function InvoiceForm({
     <Panel aria-labelledby={`${id}-title`} className="ue-invoice-form">
       <PanelHead id={`${id}-title`} title={f.title} />
       <form
+        noValidate
         onSubmit={(e) => void submit(e)}
         onKeyDown={(e: KeyboardEvent) => {
           if (e.key !== "Escape") return;

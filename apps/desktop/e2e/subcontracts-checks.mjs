@@ -412,6 +412,22 @@ const nextAfter = async (pg, number) => {
   await form.getByLabel("Dato", { exact: true }).fill("2026-12-15");
   await form.getByLabel("Firma", { exact: true }).selectOption({ label: "Lysbuen El ApS · 046 Valby Langgade 60" });
   await form.getByLabel("Fakturanummer").fill("ep-9080");
+  // The audit of 2026-12-21 (money 13): a due date before the invoice's date was refused by the browser, in English.
+  await form.getByLabel("Forfalder").fill("2026-12-01");
+  await form.getByRole("button", { name: "Registrér" }).click();
+  const before = flat(
+    await form
+      .getByRole("alert")
+      .innerText({ timeout: 5_000 })
+      .catch(() => ""),
+  );
+  check(
+    "a due date before the invoice's date is refused in Danish, the focus on it",
+    before === "Forfaldsdatoen ligger før fakturadatoen, 15. december 2026." &&
+      (await form.getByLabel("Forfalder").evaluate((e) => e === document.activeElement)),
+    `${before} | ${await focused(pg)}`,
+  );
+  await form.getByLabel("Forfalder").fill("2027-01-14");
   await form.getByLabel("Beløb ekskl. moms").fill("0");
   await form.getByRole("button", { name: "Registrér" }).click();
   check("0 is refused", flat(await form.getByRole("alert").innerText()) === "Beløbet kan ikke være 0.");

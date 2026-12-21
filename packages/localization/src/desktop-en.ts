@@ -3318,6 +3318,8 @@ const EN = {
       save: "Register",
       numberNeeded: "Enter the invoice number.",
       firmNeeded: "Choose a firm.",
+      dateNeeded: "Enter the invoice date.",
+      dueBefore: "The due date is before the invoice date, {date}.",
     },
     amountProblems: {
       empty: "Enter the amount.",

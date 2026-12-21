@@ -3313,6 +3313,8 @@ export const desktopDa: DesktopUi = {
       save: "Registrér",
       numberNeeded: "Skriv fakturanummeret.",
       firmNeeded: "Vælg et firma.",
+      dateNeeded: "Skriv fakturadatoen.",
+      dueBefore: "Forfaldsdatoen ligger før fakturadatoen, {date}.",
     },
     amountProblems: {
       empty: "Skriv beløbet.",
