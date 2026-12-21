@@ -628,7 +628,8 @@ for (const reducedMotion of ["no-preference", "reduce"]) {
   await pg.mouse.up();
   const release = await button.evaluate((b) => getComputedStyle(b).transitionDuration.split(", ").at(-1));
   await pg.keyboard.press("Escape");
-  // Opening: a menu, the export menu, Gå til and a list spring open (or, under reduced motion, are simply there).
+  // Opening: a menu, the export menu and a list spring open (or, under reduced motion, are simply there). Gå til, opened
+  // many times a day, is there at once either way (the audit of 2026-12-21).
   const opens = {};
   await pg.locator(".view-actions").getByRole("button", { name: "Eksportér" }).click();
   opens.export = await pg
@@ -645,10 +646,10 @@ for (const reducedMotion of ["no-preference", "reduce"]) {
   await pg.keyboard.press("Escape");
   await pg.keyboard.press("Meta+k");
   await pg.locator("dialog.palette[open]").waitFor();
-  opens.palette = await pg
+  const palette = await pg
     .locator("dialog.palette")
     .evaluate((m) => `${getComputedStyle(m).animationName} ${getComputedStyle(m).animationDuration}`);
-  // The dimmed page under Gå til fades in with it (not dimmed in one frame under a dialog still fading in).
+  // The dimmed page under Gå til is there with it, in the same frame.
   const scrim = await pg
     .locator("dialog.palette")
     .evaluate((m) => `${getComputedStyle(m, "::backdrop").animationName} ${getComputedStyle(m, "::backdrop").animationDuration}`);
@@ -663,6 +664,8 @@ for (const reducedMotion of ["no-preference", "reduce"]) {
     .locator('.liquid-scrim[data-state="open"]')
     .evaluate((o) => `${getComputedStyle(o).animationName} ${getComputedStyle(o).animationDuration}`);
   await pg.keyboard.press("Escape");
+  check("Gå til is there at once, with or without motion", palette.startsWith("none"), palette);
+  check("Gå til's dimmed page is there with it", scrim.startsWith("none"), scrim);
   if (reducedMotion === "reduce") {
     check(
       "reduced motion: the lens doesn't slide",
@@ -672,11 +675,10 @@ for (const reducedMotion of ["no-preference", "reduce"]) {
     check("reduced motion: a button's press has no transition", !/transform|all/.test(moves), moves);
     check("reduced motion: a pressed button stays its size", pressed === "none", pressed);
     check(
-      "reduced motion: menus and Gå til open without animating",
+      "reduced motion: menus open without animating",
       Object.values(opens).every((o) => o.startsWith("none")),
       JSON.stringify(opens),
     );
-    check("reduced motion: Gå til's dimmed page is simply there", scrim.startsWith("none"), scrim);
     check("reduced motion: Confirm's dimmed page is simply there", confirmScrim.startsWith("none"), confirmScrim);
   } else {
     check(
@@ -686,11 +688,10 @@ for (const reducedMotion of ["no-preference", "reduce"]) {
     );
     check("with motion, a glass button gives a little when pressed", /^matrix\(0\.97, 0, 0, 0\.97/.test(pressed), pressed);
     check(
-      "with motion, menus and Gå til spring open (240ms)",
+      "with motion, menus spring open (240ms)",
       Object.values(opens).every((o) => o === "liquid-in 0.24s"),
       JSON.stringify(opens),
     );
-    check("with motion, Gå til's dimmed page fades in with it (180ms)", scrim === "scrim-in 0.18s", scrim);
     check("with motion, Confirm's dimmed page fades in with it (180ms)", confirmScrim === "scrim-in 0.18s", confirmScrim);
     check(
       "with motion, a button presses in quickly (100ms ease-out) and springs back on release (240ms)",

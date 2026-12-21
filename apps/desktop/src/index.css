@@ -898,6 +898,11 @@ html:has(.save-bar) {
     dialog.liquid {
       transform-origin: 50% 0;
     }
+    /* Gå til is there at once, its dimmed page too: opened many times a day, it doesn't wait on a spring. */
+    dialog.palette.liquid[open],
+    dialog.palette.liquid[open]::backdrop {
+      animation: none;
+    }
   }
   @keyframes scrim-in {
     from {
