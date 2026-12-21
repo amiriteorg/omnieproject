@@ -19,6 +19,8 @@ import { cn } from "../lib/utils.ts";
 const STEP = 0.5;
 /** Room under the pile for its axis. */
 const AXIS = 22;
+/** Within this of the plot's edge an axis label starts or ends at its line, rather than centre on it: half a label. */
+const EDGE_LABEL = 16;
 /** Room over it for the hint. */
 const HINT = 22;
 /** At most this many projects laid out in rows; the rest share one row. */
@@ -572,15 +574,21 @@ export function OrderBook({
         </span>
         <div aria-hidden="true" className="pointer-events-none absolute inset-0">
           {size
-            ? ticks.map((b) => (
-                <span
-                  key={b}
-                  className="absolute -translate-x-1/2 text-[11.5px] text-ink-3 tabular-nums"
-                  style={{ left: ((b - book.lo) / bins) * size.w, top: size.h - AXIS + 5 }}
-                >
-                  {pct(b)}
-                </span>
-              ))
+            ? ticks.map((b) => {
+                const x = ((b - book.lo) / bins) * size.w;
+                // Centred on its line, but held inside the plot at either end: "12 %" centred on the edge was half
+                // outside it, under the ring drawn round it while a handle has the keyboard (the review of 2026-12-21).
+                const end = x < EDGE_LABEL ? "translate-x-0" : x > size.w - EDGE_LABEL ? "-translate-x-full" : "-translate-x-1/2";
+                return (
+                  <span
+                    key={b}
+                    className={cn("absolute text-[11.5px] text-ink-3 tabular-nums", end)}
+                    style={{ left: x, top: size.h - AXIS + 5 }}
+                  >
+                    {pct(b)}
+                  </span>
+                );
+              })
             : null}
           {view === "projects" && size ? (
             <span className="absolute border-border border-t border-dashed" style={{ left: 0, right: 0, top: pileTop - 2 }} />

@@ -238,6 +238,34 @@ const audit = async (pg) => {
   await pg.context().close();
 }
 
+// ── The axis's labels inside the plot, clear of its focus ring ───────────────────────────────────────────────────────
+// The review of 2026-12-21: a ring drawn 4px round the plot, while a handle has the keyboard, ran through "12 %" and
+// "24 %", each centred on the plot's edge and so half outside it.
+for (const width of [1440, 390]) {
+  const pg = await page({ width });
+  await panel(pg).getByRole("slider", { name: "DG fra" }).focus();
+  await pg.keyboard.press("ArrowRight");
+  const { labels, out } = await panel(pg)
+    .locator(".order-plot")
+    .evaluate((plot) => {
+      const p = plot.getBoundingClientRect();
+      // "12 %": the space before the sign is a no-break one.
+      const labels = [...plot.querySelectorAll("span")]
+        .filter((s) => /^\d+(,\d+)?\s?%$/.test(s.textContent.trim()) && !s.closest(".liquid-tip"))
+        .map((s) => ({ text: s.textContent.trim(), r: s.getBoundingClientRect() }));
+      const out = labels
+        .filter(({ r }) => r.left < p.left - 0.5 || r.right > p.right + 0.5 || r.bottom > p.bottom + 0.5)
+        .map(({ text, r }) => `${text} ${Math.round(r.left - p.left)}..${Math.round(r.right - p.left)} of ${Math.round(p.width)}`);
+      return { labels: labels.length, out };
+    });
+  check(
+    `${width}px: the axis's labels sit inside the plot, clear of the ring round it`,
+    labels >= 2 && out.length === 0,
+    `${labels} labels; ${out.join("; ")}`,
+  );
+  await pg.context().close();
+}
+
 // ── Reduced motion: nothing travels ───────────────────────────────────────────────────────────────────────────────
 {
   const pg = await page({ reduced: true });
