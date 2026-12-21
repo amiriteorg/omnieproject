@@ -1,5 +1,5 @@
 import { type DesktopUi, fill, formatDate, formatDateTime, formatMonth, type Lang, TIME_ZONE } from "@omnie/localization";
-import { type RefObject, useId, useState } from "react";
+import { type ReactNode, type RefObject, useId, useState } from "react";
 import { FIELD_LABEL, SELECT } from "../components/page.tsx";
 import {
   AlertDialog,
@@ -12,6 +12,7 @@ import {
   AlertDialogTitle,
 } from "../components/ui/alert-dialog.tsx";
 import { errorText } from "../components.tsx";
+import { Icon, type IconName } from "../icons.tsx";
 import { canFingerprint, closablePeriods, defaultPeriod, makeClose, newestOf, readCode } from "../lib/closes.ts";
 import { api, capabilities, errorCode, type Portfolio } from "../lib/ipc.ts";
 import { cn } from "../lib/utils.ts";
@@ -21,6 +22,16 @@ import type { Closing } from "./closes.tsx";
 // at the latest), the dialog says what is kept and that a close can't be changed afterwards, and closing it again is asked in
 // its own words, as a restatement. Then e-conomic is read for the paired projects, one after another, up to the month's last
 // day, and the close is kept on this computer. It loads when it is first asked for, not with the list.
+
+/** One of what a close keeps, and how, in a line with its icon. */
+function Line({ icon, className, children }: { icon: IconName; className?: string; children: ReactNode }) {
+  return (
+    <li className={cn("flex items-start gap-2", className)}>
+      <Icon name={icon} size={15} className="mt-[2px] text-ink-3" />
+      <span>{children}</span>
+    </li>
+  );
+}
 
 type Run =
   | { readonly state: "reading"; readonly period: string; readonly done: number; readonly count: number }
@@ -116,12 +127,13 @@ export function CloseMonthDialog({
             returnTo.current?.focus();
           }}
         >
-          <AlertDialogHeader>
+          {/* Left on a phone too: lines with icons read down their left edge, not centred. */}
+          <AlertDialogHeader className="place-items-start text-left">
             <AlertDialogTitle className="text-[17px] text-ink">
               {kept ? fill(t.closes.restateTitle, { month }) : t.closes.title}
             </AlertDialogTitle>
             <AlertDialogDescription asChild>
-              <div className="close-what grid gap-2 text-[13.5px] text-ink-2">
+              <div className="close-what grid gap-2.5 text-[13.5px] text-ink-2">
                 {kept ? (
                   <p className="close-restate m-0 font-medium text-ink">
                     {fill(t.closes.restateBody, { month, date: formatDateTime(lang, kept.madeAt) })}
@@ -134,14 +146,22 @@ export function CloseMonthDialog({
                     month,
                   })}
                 </p>
-                <p className="m-0">{count === 1 ? t.closes.keepsOne : fill(t.closes.keeps, { count })}</p>
-                <p className="m-0">{fill(t.closes.economic, { month })}</p>
-                <p className="m-0">{t.closes.local}</p>
-                <p className="close-final m-0 font-medium text-ink">
-                  {t.closes.final}
-                  {/* In the web build the person may clear their files on signing out, which removes the closes too. */}
-                  {capabilities.browserStorage ? ` ${t.closes.finalWeb}` : null}
-                </p>
+                {/* What it keeps, in a line each; the whole of it is one press away, under Hvad gemmes?. */}
+                <ul className="close-lines m-0 grid list-none gap-1.5 p-0">
+                  <Line icon="projects">{count === 1 ? t.closes.keepsShortOne : fill(t.closes.keepsShort, { count })}</Line>
+                  <Line icon="sources">{t.closes.economicShort}</Line>
+                  <Line icon="closed">{t.closes.local}</Line>
+                  <Line icon="attention" className="close-final font-medium text-ink">
+                    {t.closes.final}
+                    {/* In the web build the person may clear their files on signing out, which removes the closes too. */}
+                    {capabilities.browserStorage ? <span className="block font-normal text-ink-2">{t.closes.finalWeb}</span> : null}
+                  </Line>
+                </ul>
+                <details className="close-detail text-[12.5px] text-ink-3">
+                  <summary>{t.closes.whatKept}</summary>
+                  <p className="m-0 mt-1.5">{count === 1 ? t.closes.keepsOne : fill(t.closes.keeps, { count })}</p>
+                  <p className="m-0 mt-1.5">{fill(t.closes.economic, { month })}</p>
+                </details>
               </div>
             </AlertDialogDescription>
           </AlertDialogHeader>
