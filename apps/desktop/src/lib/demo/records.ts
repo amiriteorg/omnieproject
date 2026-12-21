@@ -1,8 +1,11 @@
 import {
+  approvalProblem,
+  approvedDayProblem,
   type BasisProblem,
   basisProblem,
   changeOrderProblem,
   changeOrdersProblem,
+  type HoursApproval,
   hoursByProject,
   newestApproved,
   oneOf,
@@ -13,6 +16,7 @@ import {
   readCalculation,
   readChangeOrder,
   readCrew,
+  readHoursApproval,
   readPaymentPlan,
   readRates,
   readSettings,
@@ -115,6 +119,10 @@ function prepare(
     const read = readTimesheet(body);
     if (!read.ok) return { ok: false, problems: [...read.problems] };
     return { ok: true, body: { ...read.timesheet, figures: storedTimesheetFigures(read.figures) } };
+  }
+  if (kind === "hours-approval") {
+    const read = readHoursApproval(body);
+    return read.ok ? { ok: true, body: { ...read.approval } } : { ok: false, problems: [...read.problems] };
   }
   if (kind === "rates") {
     const read = readRates(body);
@@ -508,8 +516,11 @@ export function demoRecords(now: () => Date = () => new Date(), actor: () => Dem
   /** Who is asking, and in what role: the office as finance, or the fitter. */
   const who = () => (actor() === "fitter" ? { ...DEMO_FITTER, role: "fitter" } : { ...DEMO_PERSON, role: DEMO_ROLE });
   const fitter = () => actor() === "fitter";
-  /** What the fitter reaches, as the portal's KINDS have it: their own timesheets, nothing else. */
-  const reaches = (kind: string) => !fitter() || kind === "timesheet";
+  /** What the fitter reaches, as the portal's KINDS have it: their own timesheets and the periods approved of them,
+   * nothing else. */
+  const reaches = (kind: string) => !fitter() || kind === "timesheet" || kind === "hours-approval";
+  /** What the fitter may make or change: their timesheets, never an approval. */
+  const writes = (kind: string) => !fitter() || kind === "timesheet";
   const sees = (head: RecordHead) => !fitter() || head.subject === DEMO_FITTER.id;
   const heads = (kind: string) => [...kept.values()].filter((r) => r.head.kind === kind);
   /** A project's crew as kept, or null. */
@@ -518,6 +529,15 @@ export function demoRecords(now: () => Date = () => new Date(), actor: () => Dem
     const read = found ? readCrew(found.versions.at(-1)?.body) : null;
     return read?.ok ? read.crew : null;
   };
+
+  /** A person's hours approved by a period, as kept. */
+  const approvalsOf = (person: string): HoursApproval[] =>
+    heads("hours-approval")
+      .filter((r) => r.head.subject === person)
+      .flatMap((r) => {
+        const read = readHoursApproval(r.versions.at(-1)?.body);
+        return read.ok ? [read.approval] : [];
+      });
 
   /** A record as a rule reads it: its head, and its body at the head's version; null where the store hasn't it. */
   const named = (kind: string, id: string) => {
@@ -556,7 +576,30 @@ export function demoRecords(now: () => Date = () => new Date(), actor: () => Dem
       const others = heads("timesheet")
         .filter((r) => r.head.subject === sheet.person && (r.versions.at(-1)?.body as { month?: unknown })?.month === sheet.month)
         .map((r) => r.head.id);
-      const problem = timesheetProblem(id, sheet, others, crewOf, copenhagenDay(now()));
+      const problem =
+        timesheetProblem(id, sheet, others, crewOf, copenhagenDay(now())) ?? approvedDayProblem(sheet, approvalsOf(sheet.person));
+      return problem ? { code: "bad-basis", problem } : null;
+    }
+    if (kind === "hours-approval") {
+      if (project !== null) return { code: "bad-input" };
+      const read = readHoursApproval(body);
+      if (!read.ok) return null;
+      const approval = read.approval;
+      const others = heads("hours-approval")
+        .filter((r) => r.head.subject === approval.person && r.head.id !== id)
+        .flatMap((r) => {
+          const o = readHoursApproval(r.versions.at(-1)?.body);
+          return o.ok ? [o.approval] : [];
+        });
+      // The months the period meets: their timesheets hold what the copy must.
+      const [first, last] = [approval.from.slice(0, 7), approval.to.slice(0, 7)];
+      const sheets = heads("timesheet")
+        .filter((r) => r.head.subject === approval.person)
+        .flatMap((r) => {
+          const o = readTimesheet(r.versions.at(-1)?.body);
+          return o.ok && first <= o.timesheet.month && o.timesheet.month <= last ? [o.timesheet] : [];
+        });
+      const problem = approvalProblem(id, approval, others, sheets, copenhagenDay(now()));
       return problem ? { code: "bad-basis", problem } : null;
     }
     if (kind === "settings") {
@@ -651,7 +694,7 @@ export function demoRecords(now: () => Date = () => new Date(), actor: () => Dem
       kind,
       id,
       project: draft.project,
-      subject: kind === "timesheet" ? (prepared.body as { person: string }).person : null,
+      subject: kind === "timesheet" || kind === "hours-approval" ? (prepared.body as { person: string }).person : null,
       title: draft.title,
       version: 1,
       state: approve ? "approved" : "draft",
@@ -857,7 +900,7 @@ export function demoRecords(now: () => Date = () => new Date(), actor: () => Dem
     },
     async create(kind, draft) {
       await ready;
-      if (!reaches(kind)) return forbidden();
+      if (!reaches(kind) || !writes(kind)) return forbidden();
       const prepared = prepare(kind, draft.body);
       if (!prepared.ok) return { ok: false, failure: { code: "bad-record", problems: prepared.problems } };
       // A fitter's timesheet is about them: one about anyone else is refused, as the portal refuses it.
@@ -869,7 +912,7 @@ export function demoRecords(now: () => Date = () => new Date(), actor: () => Dem
     },
     async save(kind, id, version, draft) {
       await ready;
-      if (!reaches(kind)) return forbidden();
+      if (!reaches(kind) || !writes(kind)) return forbidden();
       const record = kept.get(key(kind, id));
       if (!record || !sees(record.head)) return missing();
       if (record.head.state === "approved")
@@ -879,7 +922,7 @@ export function demoRecords(now: () => Date = () => new Date(), actor: () => Dem
       const prepared = prepare(kind, draft.body);
       if (!prepared.ok) return { ok: false, failure: { code: "bad-record", problems: prepared.problems } };
       // A record keeps its subject (OMN08).
-      if (kind === "timesheet" && (prepared.body as { person?: unknown }).person !== record.head.subject) {
+      if ((kind === "timesheet" || kind === "hours-approval") && (prepared.body as { person?: unknown }).person !== record.head.subject) {
         return { ok: false, failure: { code: "bad-input" } };
       }
       const no = refused(kind, prepared.body, draft.project, id);
@@ -905,7 +948,8 @@ export function demoRecords(now: () => Date = () => new Date(), actor: () => Dem
       await ready;
       // No one approves a payment plan (module 5): the portal answers 403 before it looks for the record.
       // Nor a stade (module 6), a crew or the rates (module 7); and a fitter approves nothing, their own hours least.
-      // Nor a subcontract (module 8): only its invoices are approved; nor the organization's settings.
+      // Nor a subcontract (module 8): only its invoices are approved; nor the organization's settings; nor hours approved
+      // by a period: kept as made.
       if (
         kind === "payment-plan" ||
         kind === "stade" ||
@@ -913,6 +957,7 @@ export function demoRecords(now: () => Date = () => new Date(), actor: () => Dem
         kind === "rates" ||
         kind === "subcontract" ||
         kind === "settings" ||
+        kind === "hours-approval" ||
         fitter()
       )
         return forbidden();

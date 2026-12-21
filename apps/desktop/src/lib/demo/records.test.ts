@@ -432,6 +432,60 @@ describe("the demo's hours (module 7)", () => {
     const old = value(await records.get("timesheet", november.id)).body;
     expect((await records.save("timesheet", november.id, november.version, draft(old))).ok).toBe(false);
   });
+
+  it("hours approved by a period are kept by the portal's rules, and freeze those days in the timesheets (2026-12-21)", async () => {
+    const { records, act } = seen();
+    const mine = value(await records.list("timesheet", undefined, DEMO_FITTER.id)).records;
+    const sheets = await Promise.all(mine.map(async (h) => ({ head: h, body: value(await records.get("timesheet", h.id)).body as Sheet })));
+    const december = sheets.find((x) => x.body.month === "2026-12");
+    if (!december) throw new Error("no December");
+    /** An approval of Mads's days from `from` to `to`, copied from his timesheets. */
+    const approval = (from: string, to: string) => ({
+      title: `Mads Kjær, timer ${from}–${to}`,
+      project: null,
+      note: null,
+      body: {
+        format: 1,
+        person: DEMO_FITTER.id,
+        name: "Mads Kjær",
+        from,
+        to,
+        days: sheets
+          .flatMap((x) => x.body.days)
+          .filter((d) => from <= d.date && d.date <= to && d.lines.length > 0)
+          .sort((a, b) => a.date.localeCompare(b.date)),
+        note: "",
+      },
+    });
+    const rule = (problem: string) => ({ ok: false, failure: { code: "bad-basis", problem } });
+    // The week of Monday 30 November, across the months.
+    const week = value(await records.create("hours-approval", approval("2026-11-30", "2026-12-06")));
+    expect(week.record).toMatchObject({ subject: DEMO_FITTER.id, project: null, state: "draft" });
+    expect(await records.create("hours-approval", approval("2026-12-06", "2026-12-12"))).toEqual(rule("approval-overlaps"));
+    expect(await records.create("hours-approval", approval("2026-12-08", "2026-12-15"))).toEqual(rule("period-open"));
+    expect(
+      await records.create("hours-approval", {
+        ...approval("2026-12-07", "2026-12-13"),
+        body: { ...approval("2026-12-07", "2026-12-13").body, days: [] },
+      }),
+    ).toEqual(rule("approval-differs"));
+    expect(await records.save("hours-approval", week.record.id, 1, approval("2026-11-30", "2026-12-06"))).toEqual(rule("approval-kept"));
+    expect(await records.approve("hours-approval", week.record.id, 1, "Ja")).toEqual({ ok: false, failure: { code: "forbidden" } });
+    // The fitter reads it, makes none, and can't change a day in it; a day after it is theirs to write.
+    act("fitter");
+    expect(value(await records.list("hours-approval")).records.map((h) => h.id)).toEqual([week.record.id]);
+    expect(await records.create("hours-approval", approval("2026-12-07", "2026-12-13"))).toEqual({
+      ok: false,
+      failure: { code: "forbidden" },
+    });
+    const draft = (days: Sheet["days"]) => ({ title: december.head.title, project: null, body: { ...december.body, days }, note: null });
+    const changed = december.body.days.map((d) =>
+      d.date === "2026-12-01" ? { ...d, lines: [{ project: "036", hours: "1", note: "" }] } : d,
+    );
+    expect(await records.save("timesheet", december.head.id, december.head.version, draft(changed))).toEqual(rule("period-approved"));
+    const later = [...december.body.days, { date: "2026-12-15", lines: [{ project: "036", hours: "7.5", note: "" }] }];
+    expect((await records.save("timesheet", december.head.id, december.head.version, draft(later))).ok).toBe(true);
+  });
 });
 
 describe("the demo's subcontractors (module 8)", () => {
