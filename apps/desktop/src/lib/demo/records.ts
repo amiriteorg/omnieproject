@@ -54,6 +54,7 @@ import type {
 } from "../records.ts";
 import { DEMO_FITTER } from "../records.ts";
 import { holdsUnsaved } from "../unsaved.ts";
+import { company } from "./portfolio.ts";
 
 // The demo's records (vite --mode demo): the organization's store as the portal keeps it (ADR-0010), in the page's
 // memory only, with the portal's rules: a save names the version it was made from and is refused as a conflict if that is
@@ -64,8 +65,9 @@ import { holdsUnsaved } from "../unsaved.ts";
 // with a fitter's reach: the demo is seen as the office or as one of its fitters (`DemoActor`, DEMO_FITTER), who reaches
 // their own timesheets and the projects they are on, nothing else, as the portal has it; subcontracts and their invoices
 // (module 8), an invoice on one of its project's subcontracts, its number once there, approved only with what is approved
-// of it and no hold (`subcontractInvoiceProblem`). Two invented calculations to start from, four stades, five fitters on
-// five projects with their hours, six firms with their invoices. Gone when the page is closed.
+// of it and no hold (`subcontractInvoiceProblem`). Two invented calculations to start from, four stades and a payment
+// plan for each of those projects, five fitters on five projects with their hours, six firms with their invoices. Gone
+// when the page is closed.
 
 /** Who the demo is seen as: the office (finance, as the demo has always been) or one of its fitters. */
 export type DemoActor = "office" | "fitter";
@@ -206,6 +208,77 @@ const STADES: readonly StadeSpec[] = [
     parts: [{ id: "whole", name: "Hele projektet", value: "1786000" }],
   },
 ];
+
+/** The projects under way with a payment plan in Omnie (module 5), and when each instalment not yet invoiced falls due,
+ * in days from today, in the plan's order. 036 has its last one this month; 046 is behind on its invoicing (Stade has it
+ * underinvoiced), so its next one is overdue; 041 is invoiced in full. */
+const PLANS: readonly { readonly project: string; readonly ahead: readonly number[] }[] = [
+  { project: "036", ahead: [18] },
+  { project: "038", ahead: [40, 120] },
+  { project: "041", ahead: [] },
+  { project: "046", ahead: [-12, 75] },
+];
+
+/** Whether the demo starts with its payment plans: unless the page set `omnie.demo.plans` to "none" (a check of a first
+ * plan). Outside a page (the unit tests), it does. */
+function startsWithPlans(): boolean {
+  try {
+    return globalThis.localStorage?.getItem("omnie.demo.plans") !== "none";
+  } catch {
+    return true;
+  }
+}
+
+const dayAfter = (day: string, days: number): string => {
+  const at = new Date(`${day}T12:00:00Z`);
+  at.setUTCDate(at.getUTCDate() + days);
+  return at.toISOString().slice(0, 10);
+};
+
+/** Each project's payment plan as its Faktureringsskema has it as of `now`: the instalments and signed change orders,
+ * those invoiced with their invoice's number and date (as e-conomic has them), the rest dated ahead (`PLANS`). The
+ * contract is the sum agreed: the contract and its signed change orders. */
+export function demoPaymentPlans(now: Date): { readonly project: string; readonly name: string; readonly body: unknown }[] {
+  const today = copenhagenDay(now);
+  const made = company(now).made;
+  return PLANS.flatMap((spec) => {
+    const plan = made.find((m) => m.plan.number === spec.project)?.plan;
+    const items = plan?.paymentPlan?.items ?? [];
+    if (!plan || items.length === 0) return [];
+    let next = 0;
+    const milestones = items.flatMap((item, i) => {
+      if (item.exclVat.state !== "amount") return [];
+      const due = item.invoice ? item.invoice.date : dayAfter(today, spec.ahead[next++] ?? 150);
+      return [
+        {
+          id: `m${i + 1}`,
+          name: item.label,
+          phase: null,
+          due,
+          amount: item.exclVat.amount,
+          changeOrder: null,
+          invoice: item.invoice?.number ?? null,
+        },
+      ];
+    });
+    const sum = milestones.reduce((a, m) => a + Math.round(Number(m.amount) * 100), 0);
+    return [
+      {
+        project: spec.project,
+        name: plan.name,
+        body: {
+          format: 1,
+          currency: "DKK",
+          contract: { kind: "stated", amount: (sum / 100).toFixed(2) },
+          vatPercent: "25",
+          termsDays: 30,
+          milestones,
+          note: "",
+        },
+      },
+    ];
+  });
+}
 
 /** A spec's stade as of `today`: each month from its first to the one just ended, each part's completion on the curve. */
 function demoStade(spec: StadeSpec, today: Date): unknown {
@@ -805,6 +878,16 @@ export function demoRecords(now: () => Date = () => new Date(), actor: () => Dem
         "stade",
         { title: `${spec.project} ${spec.name}, stade`, project: spec.project, body: demoStade(spec, now()), note: null },
         new Date(now().getTime() - 3 * day).toISOString(),
+      );
+    }
+    // A payment plan for each project under way (module 5), as its Faktureringsskema has it, so Nøgletal's Til
+    // fakturering and Forfalden, and Ind og ud's customers' half, have something to show. Not where the page asks to
+    // start without them (`omnie.demo.plans` "none"): the checks of a first plan, and of a firm with none, do.
+    for (const plan of startsWithPlans() ? demoPaymentPlans(now()) : []) {
+      await put(
+        "payment-plan",
+        { title: `${plan.project} ${plan.name}, betalingsplan`, project: plan.project, body: plan.body, note: null },
+        new Date(now().getTime() - 30 * day).toISOString(),
       );
     }
     await seedSubcontracts(now(), day);
