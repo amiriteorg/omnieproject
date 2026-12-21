@@ -432,7 +432,9 @@ export function PaymentPlansView({
                         <td className={cn(CELL, "text-right tabular-nums", WIDE_COLUMN)}>
                           {amount(lang, row.invoiced)}
                           {row.economic === null ? null : (
-                            <span className="payment-plan-economic block text-[12.5px] text-warn">
+                            // Marked by its icon too, as Planlagt's is: amber alone said nothing to some (the audit of 2026-12-21).
+                            <span className="payment-plan-economic flex items-center justify-end gap-1 text-[12.5px] text-warn">
+                              <Icon name="attention" size={13} />
                               {fill(p.economic.differs, { amount: amount(lang, parseDecimal(row.economic)) })}
                             </span>
                           )}

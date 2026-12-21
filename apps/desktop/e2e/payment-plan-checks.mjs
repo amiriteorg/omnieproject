@@ -469,10 +469,12 @@ for (const theme of ["light", "dark"]) {
     .innerText()
     .catch(() => "");
   const summary = await pg.getByRole("heading", { level: 1 }).locator("..").innerText();
+  // Marked by its icon too, not by its amber alone (the audit of 2026-12-21).
+  const icon = await pg.locator(".payment-plan-economic svg").count();
   check(
-    `the list: e-conomic's invoicing marked where the plan differs (${theme})`,
-    /^e-conomic: [\d.,]+$/.test(marked) && summary.includes("1 stemmer ikke med e-conomic"),
-    marked,
+    `the list: e-conomic's invoicing marked where the plan differs, with the icon (${theme})`,
+    /^e-conomic: [\d.,]+$/.test(marked) && summary.includes("1 stemmer ikke med e-conomic") && icon === 1,
+    `${marked} | ${icon} icon`,
   );
   const list = await audit(pg);
   check(`axe, the list (${theme})`, list.length === 0, list.join(", "));
