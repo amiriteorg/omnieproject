@@ -62,6 +62,19 @@ const kpi = async (pg) =>
   flat(await pg.locator(".subcontracts [aria-label='Nøgletal for underentreprenører'], .subcontracts dl").first().innerText());
 const focused = (pg) => pg.evaluate(() => document.activeElement?.getAttribute("aria-label") ?? document.activeElement?.textContent ?? "");
 const firmRow = (pg, name) => pg.locator(".ue-firms tbody tr").filter({ hasText: name }).first();
+/** The invoice whose line holds the focus, on one of its buttons, or what has the focus where that isn't so. */
+const focusedLine = (pg) =>
+  pg.evaluate(() => {
+    const at = document.activeElement;
+    const li = at?.tagName === "BUTTON" ? at.closest(".ue-decisions li.decision") : null;
+    return li ? (li.textContent?.match(/Faktura (\S+) /)?.[1] ?? "?") : `${at?.tagName ?? "none"} ${at?.textContent?.slice(0, 40) ?? ""}`;
+  });
+/** The invoice after `number` in the list to decide, or the one before where it is the last. */
+const nextAfter = async (pg, number) => {
+  const all = (await lines(pg)).map((l) => l.match(/Faktura (\S+) /)?.[1] ?? "");
+  const at = all.indexOf(number);
+  return all[at + 1] ?? all[at - 1] ?? null;
+};
 
 // ── The place: its figures and what is to decide, in order ─────────────────────────────────────────────────────────
 {
@@ -256,6 +269,7 @@ const firmRow = (pg, name) => pg.locator(".ue-firms tbody tr").filter({ hasText:
   const over = flat(await dialog.getByRole("alert").innerText());
   check("more than the invoice is refused", over === "Højst fakturaens beløb, 195.000,00 kr.", over);
   await amount.fill("169.490");
+  const afterApproved = await nextAfter(pg, "NA-2077");
   check(
     "back to what the work justifies, the note says that again",
     flat(await note.inputValue()) === "Godkendt 169.490,00 kr. af 195.000,00 kr. efter stade 95 %; 25.510,00 kr. ud over arbejdet" &&
@@ -275,6 +289,17 @@ const firmRow = (pg, name) => pg.locator(".ue-firms tbody tr").filter({ hasText:
       (await pg.getByText("6 firmaer · 4 til beslutning").count()) === 1 &&
       flat(await firmRow(pg, "Nordlys").innerText()).includes("374.490"),
     flat(await firmRow(pg, "Nordlys").innerText()),
+  );
+  // The audit of 2026-12-21 (money 4, as of the audit before): the keyboard went to the page's heading, the next Godkend
+  // 7 Tabs away.
+  await pg.waitForFunction(
+    (n) => document.activeElement?.closest(".ue-decisions li.decision")?.textContent?.includes(`Faktura ${n} `),
+    afterApproved,
+  );
+  check(
+    "approved, the keyboard is on the next invoice's actions",
+    (await focusedLine(pg)) === afterApproved,
+    `${await focusedLine(pg)}, ${afterApproved}`,
   );
   await pg.close();
 }
@@ -297,8 +322,16 @@ const firmRow = (pg, name) => pg.locator(".ue-firms tbody tr").filter({ hasText:
   await reason.press("Enter");
   check("no reason is refused", flat(await line(pg, "S-5602").getByRole("alert").innerText()) === "Skriv, hvorfor den holdes.");
   await reason.fill("Mangler stilladsrapport");
+  const afterHeld = await nextAfter(pg, "S-5602");
   await reason.press("Enter");
   await pg.getByText("Faktura S-5602 fra Højt & Sikkert Stillads ApS er holdt.").waitFor();
+  // The audit of 2026-12-21 (money 4): held, the keyboard was on the page itself.
+  await pg.waitForTimeout(150);
+  check(
+    "held, the keyboard is on the next invoice's actions",
+    (await focusedLine(pg)) === afterHeld,
+    `${await focusedLine(pg)}, ${afterHeld}`,
+  );
   const held = flat(await line(pg, "S-5602").innerText());
   check(
     "held with Enter: said, its reason shown, approval no longer offered, and last in the list",
@@ -311,6 +344,8 @@ const firmRow = (pg, name) => pg.locator(".ue-firms tbody tr").filter({ hasText:
   await pg.getByRole("button", { name: "Fortryd" }).click();
   await pg.getByText("Fortrudt.").waitFor();
   check("Fortryd takes the hold back", flat(await line(pg, "S-5602").innerText()).includes("Godkend 24.000"));
+  await pg.waitForTimeout(150);
+  check("after Fortryd the keyboard is on the invoice put back", (await focusedLine(pg)) === "S-5602", await focusedLine(pg));
 
   await line(pg, "KF-118")
     .getByRole("button", { name: /^Ophæv hold på faktura KF-118/ })
@@ -319,6 +354,12 @@ const firmRow = (pg, name) => pg.locator(".ue-firms tbody tr").filter({ hasText:
   check(
     "a hold lifted, it may be approved for what the work justifies",
     flat(await line(pg, "KF-118").innerText()).includes("Godkend 90.000"),
+  );
+  await pg.waitForTimeout(150);
+  check(
+    "a hold lifted, the keyboard is on its Godkend",
+    (await focusedLine(pg)) === "KF-118" && (await focused(pg)).startsWith("Godkend 90.000"),
+    await focused(pg),
   );
 
   await line(pg, "GA-77")
