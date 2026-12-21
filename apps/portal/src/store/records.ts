@@ -81,6 +81,9 @@ export interface OrgRecords {
   /** A kind's records, newest first: a project's where `project` is given, a person's where `subject` is. */
   list(kind: string, project?: string | null, subject?: string): Promise<RecordHead[]>;
   get(kind: string, id: string, version?: number): Promise<StoredRecord | null>;
+  /** Every record of a kind at its head, with its body, in one call: what reading many at once needs (module 10b). The
+   * same 500 at most as `list`, newest first. */
+  newest(kind: string): Promise<StoredRecord[]>;
   history(kind: string, id: string): Promise<VersionInfo[] | null>;
   create(input: CreateInput): Promise<Written>;
   save(input: SaveInput): Promise<Written>;
@@ -209,6 +212,19 @@ export class RecordStore implements OrgRecords {
     )[0];
     if (!row) return null;
     return { head: found, shown: version(row), body: JSON.parse(String(row.body)) as Record<string, unknown> };
+  }
+
+  async newest(kind: string): Promise<StoredRecord[]> {
+    return this.#sql
+      .all(
+        `SELECT r.kind, r.id, r.project, r.subject, r.title, r.version, r.state, r.created_at, r.created_by, r.updated_at,
+                r.updated_by, r.approved_at, r.approved_by, r.approved_role, r.approved_note,
+                v.at, v.by, v.by_name, v.note, v.sha256, v.body
+           FROM record r JOIN record_version v ON v.kind = r.kind AND v.id = r.id AND v.version = r.version
+          WHERE r.kind = ? ORDER BY r.updated_at DESC, r.id LIMIT 500`,
+        kind,
+      )
+      .map((row) => ({ head: head(row), shown: version(row), body: JSON.parse(String(row.body)) as Record<string, unknown> }));
   }
 
   async history(kind: string, id: string): Promise<VersionInfo[] | null> {

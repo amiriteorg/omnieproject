@@ -141,6 +141,26 @@ describe("a record", () => {
     expect(await store.list("change-order")).toHaveLength(0);
   });
 
+  it("is read whole by kind, each at its head with that version's body, in one call", async () => {
+    const { store, id } = await withCalculation();
+    await store.save({
+      kind: "calculation",
+      id,
+      expected: 1,
+      project: "017",
+      title: "T",
+      body: { n: 2 },
+      note: "to",
+      actor: bo,
+      at: LATER,
+    });
+    const read = await store.newest("calculation");
+    expect(read.map((r) => [r.head.id, r.head.version, r.shown.version, r.shown.by, r.shown.note])).toEqual([[id, 2, 2, bo.id, "to"]]);
+    expect(read[0]?.body).toEqual({ n: 2 });
+    expect(read[0]).toEqual(await store.get("calculation", id));
+    expect(await store.newest("change-order")).toEqual([]);
+  });
+
   it("is unknown under another kind or ID", async () => {
     const { store, id } = await withCalculation();
     expect(await store.get("change-order", id)).toBeNull();

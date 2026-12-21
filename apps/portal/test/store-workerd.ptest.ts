@@ -55,6 +55,14 @@ describe("the store in workerd", () => {
     expect(await save(1, { n: 2 })).toMatchObject({ ok: true, head: { version: 2 } });
     expect(await save(1, { n: 3 })).toMatchObject({ ok: false, error: "conflict", head: { version: 2 } });
     expect(await call("org-versions", "get", "calculation", id, 1)).toMatchObject({ body: { n: 1 } });
+    // The kind read whole, in one call: each record at its head, with that version's body.
+    expect(await call("org-versions", "newest", "calculation")).toEqual([
+      expect.objectContaining({
+        head: expect.objectContaining({ id, version: 2 }),
+        shown: expect.objectContaining({ version: 2 }),
+        body: { n: 2 },
+      }),
+    ]);
     expect(
       await call("org-versions", "approve", { kind: "calculation", id, expected: 2, actor: bo, role: "finance", note: "Solgt", at: AT }),
     ).toMatchObject({
