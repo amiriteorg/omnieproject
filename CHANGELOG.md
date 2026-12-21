@@ -22,6 +22,8 @@ repository on GitHub starts its own numbering.
   - **Ordrebogen** can show its projects as a table in the chart's place ("Vis som tabel").
   - **Betalingsplaner** says Næste rate's date or state first, then its name; on a phone under the project's name.
   - **A project's Budget** says when its cost budget is the Budgetark's, not only that Omnie has no budget yet.
+  - **Betalingsplaner** has Rater: each plan's instalments over the months, invoiced, to come or overdue, and each
+    month's sum as a bar.
 - **What the audit of 2026-12-21 found** ([each finding, and what became of it](docs/audit/2026-12-21.md)).
   - **Phones and keys:** nothing is cut or scrolls sideways at 320 px, every control shows its focus at 3:1 or more,
     "Gå til indhold" skips the sidebar, and after a decision, a drag or Gå til the focus lands where the work goes on.

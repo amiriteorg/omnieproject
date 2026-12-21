@@ -49,6 +49,7 @@
 @source "./views/budget-editor.tsx";
 @source "./views/project-budget.tsx";
 @source "./views/payment-plans.tsx";
+@source "./views/plan-rates.tsx";
 @source "./views/project-stade.tsx";
 @source "./views/project-fitters.tsx";
 @source "./views/hour-rates.tsx";
