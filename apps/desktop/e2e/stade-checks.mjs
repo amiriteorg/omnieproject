@@ -13,6 +13,7 @@
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { launch, NOW } from "./browser.mjs";
+import { headlineDa, largestOf, oreOf } from "./headline.mjs";
 
 const axe = readFileSync(createRequire(import.meta.url).resolve("axe-core/axe.min.js"), "utf8");
 const url = process.argv[2] ?? "http://127.0.0.1:4810/";
@@ -222,17 +223,28 @@ const after = monthName(new Date(now.getFullYear(), now.getMonth(), 1));
   const ticks = (pg) => pg.locator(".stade-money-chart svg text").allTextContents();
   const pg = await page();
   await toStade(pg);
-  const all = "4 projekter: 385.940,00 kr. mangler at blive faktureret, og 81.332,00 kr. er faktureret forud";
+  // Short, in the unit of the larger (the owner's decision 17 of 2026-12-21); the key figures under it are exact.
+  const all = "4 projekter: 386 t kr. mangler at blive faktureret, og 81 t kr. er faktureret forud";
   check(
-    "Stade leads with its answer: what is still to invoice and what is invoiced ahead, summed exactly",
+    "Stade leads with its answer: what is still to invoice and what is invoiced ahead, said short",
     (await says(pg)) === all,
     await says(pg),
   );
   const figures = await kpis(pg);
   check(
-    "…the same sums the key figures give, to the øre",
+    "…the key figures give the same sums to the øre",
     figures.includes("Underfaktureret 385.940,00 kr.") && figures.includes("Overfaktureret 81.332,00 kr."),
     figures,
+  );
+  const under = oreOf(/Underfaktureret ([\d.,]+ kr\.)/.exec(figures)?.[1] ?? "");
+  const over = oreOf(/Overfaktureret ([\d.,]+ kr\.)/.exec(figures)?.[1] ?? "");
+  check(
+    "…which the sentence says in the unit of the larger, rounded half away from zero",
+    under !== null &&
+      over !== null &&
+      (await says(pg)) ===
+        `4 projekter: ${headlineDa(under, largestOf(under, over))} mangler at blive faktureret, og ${headlineDa(over, largestOf(under, over))} er faktureret forud`,
+    `${under} · ${over}`,
   );
   const rows = await pg.locator(".stade-table tbody tr").evaluateAll((trs) => trs.map((tr) => tr.innerText.replace(/\s+/g, " ")));
   const sum = (re) => rows.flatMap((r) => [...r.matchAll(re)].map((m) => kroner(m[1]))).reduce((a, b) => a + b, 0);
@@ -256,7 +268,7 @@ const after = monthName(new Date(now.getFullYear(), now.getMonth(), 1));
   const before = await ticks(pg);
   await show(pg).selectOption({ label: "036 Strandvejen 12" });
   const glidingNow = await gliding(pg);
-  const one = "036 Strandvejen 12: 89.800,00 kr. er udført og mangler at blive faktureret";
+  const one = "036 Strandvejen 12: 90 t kr. er udført og mangler at blive faktureret";
   check("choosing a project, the sentence says its own", (await says(pg)) === one, await says(pg));
   const its = await kpis(pg);
   check(
@@ -328,7 +340,7 @@ const after = monthName(new Date(now.getFullYear(), now.getMonth(), 1));
   await show(pg).selectOption({ label: "038 Østerbrogade 88" });
   check(
     "a project invoiced ahead says so",
-    (await says(pg)) === "038 Østerbrogade 88: 81.332,00 kr. er faktureret forud for arbejdet",
+    (await says(pg)) === "038 Østerbrogade 88: 81 t kr. er faktureret forud for arbejdet",
     await says(pg),
   );
   const putBack = pg.getByRole("button", { name: "Læg tilbage" });

@@ -1,5 +1,17 @@
+import { parseDecimal } from "@omnie/finance";
 import { describe, expect, it } from "vitest";
-import { axisAmount, CROWDED, columnsOf, currentMonth, emptyLine, isOver, isUnknown, leftCell, monthsAgainstLines } from "./finances.ts";
+import {
+  axisAmount,
+  CROWDED,
+  columnsOf,
+  currentMonth,
+  emptyLine,
+  headlineAmount,
+  isOver,
+  isUnknown,
+  leftCell,
+  monthsAgainstLines,
+} from "./finances.ts";
 import type { CostFigures, Finances, MonthFigures, SheetValue } from "./ipc.ts";
 
 const amount = (a: string): SheetValue => ({ state: "amount", amount: a });
@@ -186,6 +198,37 @@ describe("axis labels", () => {
     ["en", 750_000, 1_500_000, "0.75m"],
   ] as const)("%s %d on an axis up to %d reads %s", (lang, value, largest, expected) => {
     expect(axisAmount(lang, value, largest).replaceAll(" ", " ")).toBe(expected);
+  });
+});
+
+// The owner's decision 17 of 2026-12-21: a chart's headline in compact units, the exact amounts in its readout and table.
+describe("headline amounts", () => {
+  const d = parseDecimal;
+  it.each([
+    // In the unit of the sentence's largest: Ind og ud's "7,5 mio. ind · 0,6 mio. forfalden · 0,8 mio. ud".
+    ["da", "7512345.67", "7512345.67", "7,5 mio."],
+    ["da", "612000", "7512345.67", "0,6 mio."],
+    ["da", "1884000", "1884000", "1,9 mio."],
+    ["da", "2000000", "2000000", "2,0 mio."],
+    // Half away from zero, worked out exactly: 1.250.000 is 1,3 mio., not a float's 1,2.
+    ["da", "1250000", "1250000", "1,3 mio."],
+    // Thousands whole, and kroner said, as the axes and Bemanding say them: a bare "t" is hours.
+    ["da", "416100", "416100", "416 t kr."],
+    ["da", "41610", "416100", "42 t kr."],
+    // Under 10.000 kroner, whole kroner.
+    ["da", "4500.40", "4500.40", "4.500 kr."],
+    ["da", "0", "4500", "0 kr."],
+    // Never zero for an amount that isn't.
+    ["da", "12000", "7500000", "<0,1 mio."],
+    ["da", "400", "416100", "<1 t kr."],
+    ["da", "0", "7500000", "0,0 mio."],
+    ["da", "-2500000", "2500000", "−2,5 mio."],
+    ["da", "1500000000", "1500000000", "1,5 mia."],
+    ["en", "7512345.67", "7512345.67", "7.5m"],
+    ["en", "612000", "612000", "612k"],
+    ["en", "4500", "4500", "DKK 4,500"],
+  ] as const)("%s %s beside %s reads %s", (lang, value, largest, expected) => {
+    expect(headlineAmount(lang, d(value), d(largest)).replaceAll("\u00a0", " ")).toBe(expected);
   });
 });
 

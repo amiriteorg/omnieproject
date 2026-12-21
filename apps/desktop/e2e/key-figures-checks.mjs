@@ -10,6 +10,7 @@
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { launch, SHIFT_TAB, TAB } from "./browser.mjs";
+import { headlineDa, largestOf } from "./headline.mjs";
 
 const axe = readFileSync(createRequire(import.meta.url).resolve("axe-core/axe.min.js"), "utf8");
 const url = process.argv[2] ?? "http://127.0.0.1:4810/";
@@ -416,11 +417,12 @@ const rows = async (pg) => (await pg.locator(".kf-margins li button").allInnerTe
       return `${st.fontSize} ${st.fontWeight} ${el.getAttribute("aria-live")}`;
     });
     // What is held is said apart from what goes out (the audit of 2026-12-21, charts 2: KF-118's 90.000 held was in
-    // "938.000,00 kr. ud", as to decide).
+    // "938.000,00 kr. ud", as to decide). Its amounts are short, in the unit of its largest, what comes in (the owner's
+    // decision 17 of 2026-12-21): 848.000 out and 90.000 held.
     check(
       "Ind og ud leads with its answer: every month shown, what comes in, what of it is overdue, what goes out, and what is held",
       whole.startsWith(`${capital(shared)}: `) &&
-        / ind, heraf .+ forfalden, og 848\.000,00\skr\. ud; 90\.000,00\skr\. holdt$/.test(whole) &&
+        / ind, heraf .+ forfalden, og 0,8 mio\. ud; 0,1 mio\. holdt$/.test(whole) &&
         look === "20px 600 polite",
       `${whole} · ${look}`,
     );
@@ -430,8 +432,11 @@ const rows = async (pg) => (await pg.locator(".kf-margins li button").allInnerTe
       flat(await chart.locator("figcaption").innerText()),
     );
     check(
-      "…its overdue the very amount Forfalden fakturering says, to the øre",
-      ore(whole, 1) !== null && ore(whole, 1) === ore(late),
+      "…its overdue the very amount Forfalden fakturering says, said short",
+      // The months shown hold both instalments, so what comes in is at least their sum, over a million: its unit.
+      ore(late) !== null &&
+        ore(soon) !== null &&
+        whole.includes(` ind, heraf ${headlineDa(ore(late), ore(late) + ore(soon))} forfalden, og `),
       `${whole} | ${late}`,
     );
     // Back to December, then Shift and the right arrow: December and January taken.
@@ -441,13 +446,18 @@ const rows = async (pg) => (await pg.locator(".kf-margins li button").allInnerTe
     const two = await says();
     const dimmed = await chart.locator("svg g.opacity-30").count();
     check(
-      "Shift and an arrow take a span: the sentence says it, summed exactly (December's overdue and January's instalment)",
-      two.startsWith(`${capital(twoMonths)}: `) && ore(two, 0) === ore(late) + ore(soon) && ore(two, 1) === ore(late),
+      "Shift and an arrow take a span: the sentence says it, summed exactly and said short (December's overdue and January's instalment)",
+      two.startsWith(
+        `${capital(twoMonths)}: ${headlineDa(ore(late) + ore(soon))} ind, heraf ${headlineDa(ore(late), ore(late) + ore(soon))} forfalden, og `,
+      ),
       `${two} | ${soon} | ${late}`,
     );
     check(
-      "…the readout sums the same months, and the months outside dim",
-      flat(await chart.locator(".readout").innerText()).startsWith(`${twoMonths} · 2 måneder`) && dimmed === 14,
+      "…the readout sums the same months exactly, and the months outside dim",
+      flat(await chart.locator(".readout").innerText()).startsWith(`${twoMonths} · 2 måneder`) &&
+        flat(await chart.locator(".readout").innerText()).includes("Planlagt 1.273.600 heraf forfalden 509.440 ") &&
+        ore(late) + ore(soon) === 127360000n &&
+        dimmed === 14,
       `${flat(await chart.locator(".readout").innerText())} · ${dimmed} dimmed`,
     );
     check(
@@ -777,11 +787,6 @@ const rows = async (pg) => (await pg.locator(".kf-margins li button").allInnerTe
       const m = x.replace("\u2212", "-").match(/^(-?)([\d.]+),(\d\d) kr\.$/);
       return m ? BigInt(`${m[1]}${m[2].replaceAll(".", "")}${m[3]}`) : x === "–" ? 0n : null;
     };
-    const kroner = (n) => {
-      const neg = n < 0n;
-      const d = (neg ? -n : n).toString().padStart(3, "0");
-      return `${neg ? "−" : ""}${d.slice(0, -2).replace(/\B(?=(\d{3})+(?!\d))/g, ".")},${d.slice(-2)} kr.`;
-    };
     const columns = months.locator(".column");
     const figures = async (from, to) => {
       let cost = 0n;
@@ -795,13 +800,15 @@ const rows = async (pg) => (await pg.locator(".kf-margins li button").allInnerTe
         cost += c;
         invoiced += v;
       }
-      return `${kroner(cost)} i omkostninger og ${kroner(invoiced)} faktureret`;
+      // Added up to the øre here, then said short as the sentence says it (the owner's decision 17 of 2026-12-21).
+      const largest = largestOf(cost, invoiced);
+      return `${headlineDa(cost, largest)} i omkostninger og ${headlineDa(invoiced, largest)} faktureret`;
     };
     const count = await columns.count();
     const opening = await said();
     const all = await figures(0, count - 1);
     check(
-      "Alle projekter, måned for måned leads with its answer: up to this month, summed from its months to the øre",
+      "Alle projekter, måned for måned leads with its answer: up to this month, summed from its months to the øre, said short",
       all !== null && opening === `Til og med december 2026: ${all}`,
       `${opening} · ${all}`,
     );
@@ -1277,7 +1284,7 @@ for (const theme of ["light", "dark"]) {
   check(
     "its sentence says what comes in, what is overdue, and what goes out",
     flat(await chart.locator(".in-out-says").innerText()).startsWith(
-      `${capital(await monthSpan(pg, "2025-12", "2027-05"))}: 7.516.900,00 kr. ind, heraf 591.500,00 kr. forfalden, og 848.000,00 kr. ud`,
+      `${capital(await monthSpan(pg, "2025-12", "2027-05"))}: 7,5 mio. ind, heraf 0,6 mio. forfalden, og 0,8 mio. ud`,
     ),
     flat(await chart.locator(".in-out-says").innerText()),
   );

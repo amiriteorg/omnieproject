@@ -37,14 +37,14 @@ const sums = (waiting: string, waitingCount: number, overdue: number): Totals =>
 });
 
 describe("what Underentreprenører says", () => {
-  it("says, for every firm, how many invoices wait, their sum to the øre and how many are overdue, as the key figures do", async () => {
+  it("says, for every firm, how many invoices wait, their sum short and how many are overdue, as the key figures do", async () => {
     const rows = await firms();
     const all = totals(rows, TODAY);
     expect(spaced(subcontractsSays(da, "da", all, rows.length))).toBe(
-      "6 firmaer: 5 fakturaer for 336.000,00 kr. venter på en beslutning, 1 af dem forfalden",
+      "6 firmaer: 5 fakturaer for 336 t kr. venter på en beslutning, 1 af dem forfalden",
     );
     expect(spaced(subcontractsSays(en, "en", all, rows.length))).toBe(
-      "6 firms: 5 invoices for DKK 336,000.00 waiting for a decision, 1 of them overdue",
+      "6 firms: 5 invoices for 336k waiting for a decision, 1 of them overdue",
     );
   });
 
@@ -54,23 +54,19 @@ describe("what Underentreprenører says", () => {
       const row = rows.filter((r) => r.firm.body.name === name);
       return spaced(subcontractsSays(da, "da", totals(row, TODAY), 1, name));
     };
-    expect(says("Nordlys Altanmontage ApS")).toBe("Nordlys Altanmontage ApS: 1 faktura for 195.000,00 kr. venter på en beslutning");
+    expect(says("Nordlys Altanmontage ApS")).toBe("Nordlys Altanmontage ApS: 1 faktura for 195 t kr. venter på en beslutning");
     // KF-131 overdue; KF-118 held, so not waiting.
-    expect(says("Fugemester Nord ApS")).toBe("Fugemester Nord ApS: 1 forfalden faktura for 60.000,00 kr. venter på en beslutning");
+    expect(says("Fugemester Nord ApS")).toBe("Fugemester Nord ApS: 1 forfalden faktura for 60 t kr. venter på en beslutning");
     expect(says("Tagværket Øst ApS")).toBe("Tagværket Øst ApS: ingen fakturaer venter på en beslutning");
   });
 
-  it("counts firms and overdue invoices in the singular and the plural, and keeps the øre", () => {
-    expect(spaced(subcontractsSays(da, "da", sums("1234.5", 3, 0), 1))).toBe(
-      "1 firma: 3 fakturaer for 1.234,50 kr. venter på en beslutning",
-    );
+  it("counts firms and overdue invoices in the singular and the plural, and says a small sum in whole kroner", () => {
+    expect(spaced(subcontractsSays(da, "da", sums("1234.5", 3, 0), 1))).toBe("1 firma: 3 fakturaer for 1.235 kr. venter på en beslutning");
     expect(spaced(subcontractsSays(da, "da", sums("10.01", 2, 2), 2))).toBe(
-      "2 firmaer: 2 fakturaer for 10,01 kr. venter på en beslutning, 2 af dem forfaldne",
+      "2 firmaer: 2 fakturaer for 10 kr. venter på en beslutning, 2 af dem forfaldne",
     );
-    expect(spaced(subcontractsSays(en, "en", sums("10.01", 1, 0), 2))).toBe("2 firms: 1 invoice for DKK 10.01 waiting for a decision");
-    expect(spaced(subcontractsSays(en, "en", sums("10.01", 1, 1), 2))).toBe(
-      "2 firms: 1 overdue invoice for DKK 10.01 waiting for a decision",
-    );
+    expect(spaced(subcontractsSays(en, "en", sums("10.01", 1, 0), 2))).toBe("2 firms: 1 invoice for DKK 10 waiting for a decision");
+    expect(spaced(subcontractsSays(en, "en", sums("10.01", 1, 1), 2))).toBe("2 firms: 1 overdue invoice for DKK 10 waiting for a decision");
     expect(spaced(subcontractsSays(en, "en", sums("0", 0, 0), 1))).toBe("1 firm: no invoices waiting for a decision");
   });
 });

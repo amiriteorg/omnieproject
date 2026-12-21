@@ -1,5 +1,5 @@
 import { type InOutMonth, parseDecimal } from "@omnie/finance";
-import { desktopDa, desktopEn, formatMoney, formatMonthSpan } from "@omnie/localization";
+import { desktopDa, desktopEn, formatMonthSpan } from "@omnie/localization";
 import { describe, expect, it } from "vitest";
 import { inOutSays, spanBounds, sumInOut } from "./in-out-span.ts";
 
@@ -22,8 +22,8 @@ const months = [
   month("2026-11", { approved: "9000" }),
   month("2026-12", { planned: "450000" }),
 ];
-const krDa = (a: string) => formatMoney("da", a, "DKK");
-const krEn = (a: string) => formatMoney("en", a, "DKK");
+/** With plain spaces, as the expectations are written. */
+const flat = (s: string) => s.replaceAll("\u00a0", " ");
 
 describe("a span of Ind og ud's months", () => {
   it("runs either way from where it began", () => {
@@ -49,14 +49,13 @@ describe("a span of Ind og ud's months", () => {
     const all = sumInOut(months, 0, 3);
     if (!all) throw new Error("no sum");
     const period = formatMonthSpan("da", "2026-09", "2026-12");
-    expect(inOutSays(desktopDa, "da", all)).toBe(
-      `${period.charAt(0).toUpperCase()}${period.slice(1)}: ${krDa("870000.3")} ind, heraf ${krDa("50000.5")} forfalden, og ${krDa("61500.25")} ud`,
+    // Short, in the unit of the largest (the owner's decision 17 of 2026-12-21); the exact sums are the ones above.
+    expect(flat(inOutSays(desktopDa, "da", all))).toBe(
+      flat(`${period.charAt(0).toUpperCase()}${period.slice(1)}: 870 t kr. ind, heraf 50 t kr. forfalden, og 62 t kr. ud`),
     );
     const quiet = sumInOut(months, 2, 3);
     if (!quiet) throw new Error("no sum");
-    expect(inOutSays(desktopEn, "en", quiet)).toBe(
-      `${formatMonthSpan("en", "2026-11", "2026-12")}: ${krEn("450000")} in and ${krEn("9000")} out`,
-    );
+    expect(flat(inOutSays(desktopEn, "en", quiet))).toBe(flat(`${formatMonthSpan("en", "2026-11", "2026-12")}: 450k in and 9k out`));
   });
 
   // The audit of 2026-12-21 (charts 2): a held invoice was said as going out, to decide.
@@ -65,18 +64,19 @@ describe("a span of Ind og ud's months", () => {
     if (!sum) throw new Error("no sum");
     expect([sum.out.toFixed(), sum.held.toFixed()]).toEqual(["336000", "90000"]);
     const period = formatMonthSpan("da", "2026-12", "2027-01");
-    expect(inOutSays(desktopDa, "da", sum)).toBe(
-      `${period.charAt(0).toUpperCase()}${period.slice(1)}: ${krDa("450000")} ind og ${krDa("336000")} ud; ${krDa("90000")} holdt`,
+    expect(flat(inOutSays(desktopDa, "da", sum))).toBe(
+      flat(`${period.charAt(0).toUpperCase()}${period.slice(1)}: 450 t kr. ind og 336 t kr. ud; 90 t kr. holdt`),
     );
-    expect(inOutSays(desktopEn, "en", sum)).toBe(
-      `${formatMonthSpan("en", "2026-12", "2027-01")}: ${krEn("450000")} in and ${krEn("336000")} out; ${krEn("90000")} held`,
+    expect(flat(inOutSays(desktopEn, "en", sum))).toBe(
+      flat(`${formatMonthSpan("en", "2026-12", "2027-01")}: 450k in and 336k out; 90k held`),
     );
   });
 
   it("says no instalments rather than nothing in, where the plans don't reach the months", () => {
     const none = sumInOut(months, 2, 2);
     if (!none) throw new Error("no sum");
-    expect(inOutSays(desktopDa, "da", none)).toBe(`November 2026: ingen rater, og ${krDa("9000")} ud`);
-    expect(inOutSays(desktopEn, "en", none)).toBe(`November 2026: no instalments, and ${krEn("9000")} out`);
+    // Under 10.000 kroner, whole kroner.
+    expect(flat(inOutSays(desktopDa, "da", none))).toBe("November 2026: ingen rater, og 9.000 kr. ud");
+    expect(flat(inOutSays(desktopEn, "en", none))).toBe("November 2026: no instalments, and DKK 9,000 out");
   });
 });
