@@ -57,3 +57,12 @@ describe("findProjects", () => {
     expect(found("strand 99")).toEqual([]);
   });
 });
+
+// The audit of 2026-12-21 (shell 2): a word's start ranks above a match inside a word ("dg" in "Hovedgade").
+describe("findProjects, by a word's start", () => {
+  it("puts a project with a word that starts with it before one that only holds it", () => {
+    const two = [project("1", "Hovedgade 4"), project("2", "Nørrebrogade 9, DG Byg")];
+    expect(findProjects(two, "dg").map((r) => r.number)).toEqual(["2", "1"]);
+    expect(findProjects(two, "byg nørre").map((r) => r.number)).toEqual(["2"]);
+  });
+});

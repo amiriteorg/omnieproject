@@ -16,8 +16,18 @@ export function fold(text: string): string {
     .toLowerCase();
 }
 
+/** Text as words are told apart: a hyphen dropped ("e-conomic" is "economic"), any other mark a space. */
+const plainWords = (text: string) =>
+  text
+    .replace(/[-\u2010\u2011]/g, "")
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .trim();
+/** Whether a word of `text` starts with `typed` (both folded and plain), however many words `typed` has. */
+const startsAWord = (text: string, typed: string) => ` ${text}`.includes(` ${typed}`);
+
 /** How well a project fits the words: 0 when its number starts with the query, 1 when its name does, 2 when every
- * word is somewhere in its number and name, null when one isn't. */
+ * word starts a word of its number and name, 3 when every word is somewhere in them (inside a word: "dg" in
+ * "Hovedgade"), null when one isn't. */
 // "036" for a project numbered "36" (e-conomic's) or the reverse: leading zeros don't count.
 const bare = (s: string) => s.replace(/^0+(?=\d)/, "");
 
@@ -28,7 +38,8 @@ function rank(row: ProjectRow, words: readonly string[], whole: string): number 
   if (!words.every((w) => both.includes(w) || both.includes(bare(w)))) return null;
   if (number.startsWith(whole) || bare(number).startsWith(bare(whole))) return 0;
   if (name.startsWith(whole)) return 1;
-  return 2;
+  const plain = plainWords(both);
+  return words.every((w) => startsAWord(plain, plainWords(w)) || startsAWord(plain, bare(plainWords(w)))) ? 2 : 3;
 }
 
 /** The projects that fit what was typed, the best first, otherwise in the order given; every project for nothing
