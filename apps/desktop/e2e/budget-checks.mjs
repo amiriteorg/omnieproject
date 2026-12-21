@@ -224,6 +224,8 @@ const toList = async (pg) => {
   await pg.locator(".budgets-ready li", { hasText: "Eksempelvej 7" }).getByRole("button", { name: "Lav budget" }).click();
   await pg.locator(".budget-editor").waitFor();
   check("without a project: said, with its fix", (await flaws(pg)).includes("no-project"), JSON.stringify(await flaws(pg)));
+  // The audit of 2026-12-21 (sales 8): the strip of figures was named "Budgetlinjer", as the lines under it.
+  check("the editor's figures are named for what they are", (await pg.locator('dl.kpis[aria-label="Budgettets tal"]').count()) === 1);
   await pg.getByRole("button", { name: "Vælg projekt" }).click();
   const inProject = await pg.evaluate(() => document.activeElement?.tagName);
   check("Vælg projekt puts the person in the project", inProject === "SELECT", String(inProject));
@@ -569,13 +571,17 @@ for (const theme of ["light", "dark"]) {
   await dialog.getByRole("button", { name: "Godkend" }).click();
   await pg.locator(".calc-approved").waitFor();
   await toBudgets(pg);
-  const lines = await pg.locator(".budgets-ready li").evaluateAll((els) =>
-    els.map((li) => ({ text: li.innerText.replace(/\s+/g, " "), said: li.querySelector('[data-flaw="sold-twice"] svg') !== null })),
-  );
+  const lines = await pg
+    .locator(".budgets-ready li")
+    .evaluateAll((els) =>
+      els.map((li) => ({ text: li.innerText.replace(/\s+/g, " "), said: li.querySelector('[data-flaw="sold-twice"] svg') !== null })),
+    );
   check(
     "two sold calculations for one project: each says so, with the icon",
     lines.length === 2 &&
-      lines.every((l) => l.said && l.text.includes("048") && l.text.includes("Projektet har 2 solgte kalkulationer. Et budget laves af én.")),
+      lines.every(
+        (l) => l.said && l.text.includes("048") && l.text.includes("Projektet har 2 solgte kalkulationer. Et budget laves af én."),
+      ),
     JSON.stringify(lines),
   );
   await pg.close();

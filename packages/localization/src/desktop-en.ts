@@ -2292,6 +2292,7 @@ const EN = {
       ratioChange: "{change} points from {stage}",
       more: "more",
       less: "less",
+      figures: "The budget's figures",
       lines: "Budget lines",
       linesNote: "What each part of the job may cost, excl. VAT. Below 0 for a deduction.",
       number: "No.",
@@ -2469,6 +2470,7 @@ const EN = {
       ratio: "Margin ratio",
       noRatio: "No margin ratio: the price is 0.",
       loss: "A loss",
+      figures: "The change order's figures",
       lines: "Cost by budget line",
       linesNote: "What the change costs on each of the project's budget lines, excl. VAT. Below 0 where it saves.",
       linesFromBudget: "The project's budget lines from {stage} are suggested as you type.",
@@ -2659,6 +2661,7 @@ const EN = {
       plannedNote: "Incl. VAT {total}",
       invoiced: "Invoiced",
       toInvoice: "Left to invoice",
+      figures: "The plan's figures",
       rows: "Instalments",
       rowsNote:
         "What is invoiced when, excl. VAT: as a phase of the project is reached, on a date, or both. A share is of the contract sum.",

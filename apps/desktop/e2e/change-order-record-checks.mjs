@@ -143,6 +143,8 @@ async function approvedBudget(pg) {
   // The audit of 2026-12-20: a change order at a loss showed DB and DG in plain ink and its line in the neutral colour. The
   // figures are now in the bad colour with the icon and say "Tab", and the line is a warning.
   await lineCost(pg, "1").fill("14000");
+  // The audit of 2026-12-21 (sales 8): the strip of figures was named "Omkostning pr. budgetlinje", as the lines under it.
+  check("the editor's figures are named for what they are", (await pg.locator('dl.kpis[aria-label="Aftalesedlens tal"]').count()) === 1);
   const lossDb = pg.locator("dl.kpis .kpi").filter({ hasText: "DB" }).first();
   const lossLine = pg.locator('[data-flaw="loss"]');
   check(

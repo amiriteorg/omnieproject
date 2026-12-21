@@ -2285,6 +2285,7 @@ export const desktopDa: DesktopUi = {
       ratioChange: "{change} point fra {stage}",
       more: "mere",
       less: "mindre",
+      figures: "Budgettets tal",
       lines: "Budgetlinjer",
       linesNote: "Hvad hver del af opgaven må koste, ekskl. moms. Under 0 for et fradrag.",
       number: "Nr.",
@@ -2462,6 +2463,7 @@ export const desktopDa: DesktopUi = {
       ratio: "Dækningsgrad (DG)",
       noRatio: "Ingen DG: prisen er 0.",
       loss: "Tab",
+      figures: "Aftalesedlens tal",
       lines: "Omkostning pr. budgetlinje",
       linesNote: "Hvad ændringen koster på hver af projektets budgetlinjer, ekskl. moms. Under 0, hvor den sparer.",
       linesFromBudget: "Projektets budgetlinjer fra {stage} foreslås, mens du skriver.",
@@ -2654,6 +2656,7 @@ export const desktopDa: DesktopUi = {
       plannedNote: "Inkl. moms {total}",
       invoiced: "Faktureret",
       toInvoice: "Mangler at blive faktureret",
+      figures: "Planens tal",
       rows: "Rater",
       rowsNote:
         "Hvad der faktureres hvornår, ekskl. moms: når en fase i projektet nås, på en dato eller begge. En andel er af kontraktsummen.",

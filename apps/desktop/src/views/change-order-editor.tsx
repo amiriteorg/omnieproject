@@ -697,7 +697,7 @@ export function ChangeOrderEditor({
         </div>
       </Panel>
 
-      <KpiStrip label={e.lines} className="mb-0">
+      <KpiStrip label={e.figures} className="mb-0">
         <Key label={e.revenue} value={money(lang, figures.cost.plus(figures.margin))} note={null} />
         <Key label={e.cost} value={money(lang, figures.cost)} note={null} />
         <Key label={e.margin} value={<Lossy loss={loss}>{money(lang, figures.margin)}</Lossy>} note={loss ? e.loss : null} />
