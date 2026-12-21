@@ -237,10 +237,18 @@ let fingerprintKey = null;
   check("Tab from the month reaches Afslut november 2026", onAction === "Afslut november 2026", onAction);
   await pg.keyboard.press("Enter");
   check("it says the close is kept", await waitForStatus(pg, "Afslutningen af november 2026 er gemt."), await status(pg));
-  // The audit of 2026-12-21 (money 4): Afslut måned was disabled while the close was made, so the focus fell to the page.
+  // The audit of 2026-12-21 (money 4): Afslut måned was disabled while the close was made, so the focus fell to the page,
+  // and stayed there. Radix gives the focus back a task after the dialog is gone (FocusScope's unmount runs in a timeout),
+  // and by then the status can already say the close is kept: read at once, the focus was still on the page for a few
+  // milliseconds (a timeline: the dialog gone and "gemt" said at 102ms with the focus on BODY, on Afslut måned at 106ms),
+  // which failed CI's webview job twice (#167, #175). So it waits for the focus, as Escape's check above does; a button
+  // disabled again would still never get it back.
   check(
     "closed, the focus is back on Afslut måned",
-    await pg.evaluate(() => document.activeElement?.textContent?.trim() === "Afslut måned"),
+    await pg
+      .waitForFunction(() => document.activeElement?.textContent?.trim() === "Afslut måned", null, { timeout: 5000 })
+      .then(() => true)
+      .catch(() => false),
     await pg.evaluate(() => `${document.activeElement?.tagName} ${document.activeElement?.textContent?.trim().slice(0, 40)}`),
   );
   const asks = await pg.evaluate(() => window.__asks);
