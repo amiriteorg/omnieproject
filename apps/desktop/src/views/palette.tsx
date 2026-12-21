@@ -4,7 +4,7 @@ import { DIALOG } from "../components/page.tsx";
 import { Kbd } from "../components/ui/kbd.tsx";
 import { Icon, type IconName } from "../icons.tsx";
 import { capabilities, type ProjectRow } from "../lib/ipc.ts";
-import { findProjects, fold } from "../lib/palette.ts";
+import { findPlaces, findProjects } from "../lib/palette.ts";
 import { hint, SETTINGS_HINT } from "../lib/platform.ts";
 import { cn } from "../lib/utils.ts";
 
@@ -117,10 +117,16 @@ export function Palette({
     { kind: "place", place: "settings", label: t.app.settings, icon: "settings", key: SETTINGS_HINT },
     ...(onCloseMonth ? [{ kind: "closeMonth", label: t.closes.close } as const] : []),
   ];
-  const typed = fold(query).trim().replace(/\s+/g, " ");
   const found = useMemo(() => findProjects(projects, query), [projects, query]);
+  // The places that fit, the best first, then in the sidebar's order: by a word they are also known by too.
+  const placesFound = findPlaces(
+    places.flatMap((c) =>
+      c.kind === "project" ? [] : [{ c, label: c.label, also: c.kind === "place" ? t.palette.also[c.place] : t.palette.also.closeMonth }],
+    ),
+    query,
+  );
   const choices: readonly Choice[] = [
-    ...places.filter((c) => c.kind !== "project" && fold(c.label).includes(typed)),
+    ...placesFound.map((x) => x.c),
     ...found.slice(0, SHOWN).map((row): Choice => ({ kind: "project", row })),
   ];
   const rest = found.length - Math.min(found.length, SHOWN);

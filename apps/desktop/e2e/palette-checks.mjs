@@ -107,6 +107,18 @@ const active = (pg) =>
   await pg.keyboard.press("Enter");
   await pg.getByRole("heading", { name: "Fejl i Budgetark", level: 1 }).waitFor();
   check("a place by its name", place.length === 1 && place[0].startsWith("Fejl i Budgetark"), place.join(" / ").replaceAll("\n", " "));
+  // A place by a word it is also known by, and the field says it finds both (the audit of 2026-12-21).
+  await pg.keyboard.press("Meta+k");
+  const placeholder = await pg.locator(".palette input").getAttribute("placeholder");
+  await pg.keyboard.type("sprog");
+  const known = await options(pg);
+  await pg.keyboard.press("Enter");
+  await pg.getByRole("heading", { name: "Indstillinger", level: 1 }).waitFor();
+  check(
+    "a place by a word it is also known by, the field asking for a project or a place",
+    known[0]?.startsWith("Indstillinger") && placeholder === "Projekt eller sted",
+    `${placeholder}: ${known.join(" / ").replaceAll("\n", " ")}`,
+  );
   // Nothing fits.
   await pg.keyboard.press("Meta+k");
   await pg.keyboard.type("zzz");
@@ -114,7 +126,7 @@ const active = (pg) =>
   await pg.keyboard.press("Enter");
   check(
     "nothing fits: it says so, and Enter does nothing",
-    none.includes("Intet projekt passer.") && (await dialog(pg).isVisible()),
+    none.includes("Intet passer.") && (await dialog(pg).isVisible()),
     none.replaceAll("\n", " | "),
   );
   // Tab stays in it: the page behind can't be reached.

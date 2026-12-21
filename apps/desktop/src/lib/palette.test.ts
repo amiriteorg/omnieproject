@@ -1,6 +1,7 @@
+import { type DesktopUi, desktopDa, desktopEn } from "@omnie/localization";
 import { describe, expect, it } from "vitest";
 import type { ProjectRow } from "./ipc.ts";
-import { findProjects, fold } from "./palette.ts";
+import { findPlaces, findProjects, fold } from "./palette.ts";
 
 const project = (number: string, name: string) => ({ key: `plan:${number}`, number, name }) as ProjectRow;
 const rows = [
@@ -64,5 +65,69 @@ describe("findProjects, by a word's start", () => {
     const two = [project("1", "Hovedgade 4"), project("2", "Nørrebrogade 9, DG Byg")];
     expect(findProjects(two, "dg").map((r) => r.number)).toEqual(["2", "1"]);
     expect(findProjects(two, "byg nørre").map((r) => r.number)).toEqual(["2"]);
+  });
+});
+
+// Gå til's places, in the sidebar's order, as the palette lists them, with the words they are also known by.
+const PLACES = [
+  "projects",
+  "timeline",
+  "keyFigures",
+  "toFix",
+  "crew",
+  "changeOrders",
+  "calculations",
+  "budgets",
+  "paymentPlans",
+  "stade",
+  "hours",
+  "subcontracts",
+  "sources",
+  "settings",
+] as const;
+const places = (ui: DesktopUi) => [
+  ...PLACES.map((place) => ({ label: ui.app[place], also: ui.palette.also[place] })),
+  { label: ui.closes.close, also: ui.palette.also.closeMonth },
+];
+const goes = (ui: DesktopUi, q: string) => findPlaces(places(ui), q).map((p) => p.label);
+
+describe("findPlaces", () => {
+  it("is every place, in the sidebar's order, for nothing typed", () => {
+    expect(goes(desktopDa, " ")).toEqual(places(desktopDa).map((p) => p.label));
+  });
+
+  it("puts a place whose name starts with it before one with a word that does", () => {
+    expect(goes(desktopDa, "budget")).toEqual(["Budgetter", "Fejl i Budgetark"]);
+    expect(goes(desktopDa, "fejl i budget")).toEqual(["Fejl i Budgetark"]);
+  });
+
+  it("finds a place by a word it is also known by, in Danish and English", () => {
+    expect(goes(desktopDa, "tilbud")[0]).toBe("Kalkulationer");
+    expect(goes(desktopDa, "ny kalk")[0]).toBe("Kalkulationer");
+    expect(goes(desktopDa, "dg")[0]).toBe("Nøgletal");
+    expect(goes(desktopDa, "sprog")[0]).toBe("Indstillinger");
+    expect(goes(desktopDa, "tema")[0]).toBe("Indstillinger");
+    expect(goes(desktopDa, "mcp")[0]).toBe("Indstillinger");
+    expect(goes(desktopDa, "ue")[0]).toBe("Underentreprenører");
+    expect(goes(desktopDa, "montør")[0]).toBe("Bemanding");
+    expect(goes(desktopDa, "aftaleseddel")[0]).toBe("Tillæg");
+    expect(goes(desktopDa, "aftalesedler")[0]).toBe("Tillæg");
+    expect(goes(desktopDa, "timeseddel")[0]).toBe("Timer");
+    expect(goes(desktopDa, "til at rette")[0]).toBe("Fejl i Budgetark");
+    expect(goes(desktopDa, "economic")[0]).toBe("Datakilder");
+    expect(goes(desktopEn, "quote")[0]).toBe("Estimates");
+    expect(goes(desktopEn, "offer")[0]).toBe("Estimates");
+    expect(goes(desktopEn, "fix")[0]).toBe("Budgetark issues");
+  });
+
+  it("finds a word inside a name last, and nothing for a word no place has", () => {
+    expect(goes(desktopDa, "ark")).toEqual(["Fejl i Budgetark"]);
+    expect(goes(desktopDa, "zzz")).toEqual([]);
+  });
+
+  it("gives every place words it is also known by, in both languages", () => {
+    for (const ui of [desktopDa, desktopEn]) {
+      for (const p of places(ui)) expect(p.also.split(",").every((w) => w.trim() !== "")).toBe(true);
+    }
   });
 });

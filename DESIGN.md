@@ -482,7 +482,9 @@ this computer.
 - **Style:** field background, a strong-hairline border, 9px. Native selects are drawn as the same field with the
   drawn chevron.
 - **Focus:** the 2px deep-glass-blue ring, 2px out; shadcn/ui's components draw their own ring in the same token.
-- **Gå til:** a field-like button (field, strong hairline, 9px, Ink 3) with ⌘K in a Kbd; ⌘K opens the palette.
+- **Gå til:** a field-like button (field, strong hairline, 9px, Ink 3) with ⌘K in a Kbd; ⌘K opens the palette. It
+  finds a project by number or name and a place by its name or a word it is also known by
+  ("tilbud", "dg", "sprog"), a word's start above a match inside a word.
 
 ### Navigation
 - **Nav item:** 32px ghost, Ink 2; current: ink, 500, under the places' clear-glass lens (surface in light, raised
