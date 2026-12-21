@@ -22,7 +22,9 @@ import {
   type PlansRead,
   readPaymentPlans,
   type SoldCalculation,
+  setMilestone,
   sheetRevenue,
+  tidyPlan,
   waitingForPlan,
 } from "../lib/payment-plan-record.ts";
 import { localToday, phaseName } from "../lib/phases.ts";
@@ -194,6 +196,20 @@ export function PaymentPlansView({
     if (have) open({ kind: "stored", id: have.head.id });
     else make(waitingForPlan(list.sold, list.kept).find((s) => s.head.project === project) ?? null, project);
   }, [list]);
+
+  /** Keeps an instalment's new date, carried in Rater: the plan's next version. What went wrong, or null. */
+  const moveDue = async (key: string, id: string, due: string): Promise<string | null> => {
+    const k = ready?.kept.find((x) => x.head.id === key);
+    if (!records || !k) return null;
+    const got = await records.save(PAYMENT_PLAN_KIND, k.head.id, k.head.version, {
+      title: k.head.title,
+      project: k.head.project,
+      body: tidyPlan(setMilestone(k.plan, id, { due })),
+      note: null,
+    });
+    await read(true);
+    return got.ok ? null : failureText(t, got.failure, PAYMENT_PLAN_KIND);
+  };
 
   // The day an instalment is overdue against: read on each render, so a page left open over midnight moves on.
   const today = localToday();
@@ -415,7 +431,10 @@ export function PaymentPlansView({
                   name: r.project === null ? p.editor.headingNew : (projects.find((x) => x.number === r.project)?.name ?? ""),
                   currency: r.currency,
                   milestones: r.milestones,
+                  // One being edited is moved where it is edited; one not saved yet has nothing to move.
+                  movable: writes && !r.unsaved,
                 }))}
+                move={moveDue}
                 today={today}
                 currency={main}
                 open={(key) => {
