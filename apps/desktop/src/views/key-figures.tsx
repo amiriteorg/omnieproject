@@ -201,6 +201,13 @@ export function KeyFiguresView({
   const decide = useMemo(() => (ready ? totals(ready.firms, today) : null), [ready, today]);
   const inOut = useMemo(() => (ready ? inAndOut(ready.plans, ready.firms, today) : null), [ready, today]);
   const invoicing = useMemo(() => (ready ? toInvoice(ready.plans, today) : null), [ready, today]);
+  // With no payment plan, or instalments without a date that may fall in the 30 days or be overdue where none that is
+  // dated does, the figure isn't known: said as "–" with why, never as 0,00 (the audit of 2026-12-21, charts 4).
+  const noPlan = ready !== null && ready.plans.length === 0;
+  const undated = invoicing?.undatedCount ?? 0;
+  const soonUnknown = noPlan || (undated > 0 && invoicing?.soonCount === 0);
+  const lateUnknown = noPlan || (undated > 0 && invoicing?.overdueCount === 0);
+  const undatedNote = noPlan ? k.noPlan : undated === 1 ? k.undatedOne : fill(k.undated, { count: undated });
   const look = useMemo(
     () =>
       ready
@@ -309,16 +316,18 @@ export function KeyFiguresView({
       ? [
           {
             label: k.soon,
-            value: invoicing ? invoicing.soon : null,
+            value: invoicing && !soonUnknown ? invoicing.soon : null,
             unit: "kr" as const,
             note:
               recordsNote ??
-              (!invoicing || invoicing.soonCount === 0
-                ? k.soonNone
-                : invoicing.soonCount === 1
-                  ? k.soonNoteOne
-                  : fill(k.soonNote, { count: invoicing.soonCount })),
-            shown: invoicing ? money(lang, invoicing.soon) : null,
+              (soonUnknown
+                ? undatedNote
+                : !invoicing || invoicing.soonCount === 0
+                  ? k.soonNone
+                  : invoicing.soonCount === 1
+                    ? k.soonNoteOne
+                    : fill(k.soonNote, { count: invoicing.soonCount })),
+            shown: invoicing && !soonUnknown ? money(lang, invoicing.soon) : null,
           },
           {
             label: k.under,
@@ -336,20 +345,23 @@ export function KeyFiguresView({
           },
           {
             label: k.late,
-            value: invoicing ? invoicing.overdue : null,
+            value: invoicing && !lateUnknown ? invoicing.overdue : null,
             unit: "kr" as const,
             note:
               recordsNote ??
-              (!invoicing || invoicing.overdueCount === 0 || invoicing.oldest === null
-                ? k.lateNone
-                : invoicing.overdueCount === 1
-                  ? fill(k.lateNoteOne, { date: formatDate(lang, invoicing.oldest) })
-                  : fill(k.lateNote, { count: invoicing.overdueCount, date: formatDate(lang, invoicing.oldest) })),
-            shown: invoicing ? (
-              <Flagged on={lateInvoicing} said={k.overdue}>
-                {money(lang, invoicing.overdue)}
-              </Flagged>
-            ) : null,
+              (lateUnknown
+                ? undatedNote
+                : !invoicing || invoicing.overdueCount === 0 || invoicing.oldest === null
+                  ? k.lateNone
+                  : invoicing.overdueCount === 1
+                    ? fill(k.lateNoteOne, { date: formatDate(lang, invoicing.oldest) })
+                    : fill(k.lateNote, { count: invoicing.overdueCount, date: formatDate(lang, invoicing.oldest) })),
+            shown:
+              invoicing && !lateUnknown ? (
+                <Flagged on={lateInvoicing} said={k.overdue}>
+                  {money(lang, invoicing.overdue)}
+                </Flagged>
+              ) : null,
           },
           {
             label: k.waiting,

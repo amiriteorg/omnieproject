@@ -3414,6 +3414,9 @@ export const desktopDa: DesktopUi = {
     lateNote: "{count} rater, den ældste fra {date}",
     lateNoteOne: "1 rate fra {date}",
     lateNone: "Ingen rate forfalden",
+    undated: "{count} rater uden dato",
+    undatedOne: "1 rate uden dato",
+    noPlan: "Ingen betalingsplan endnu",
     overdue: "Forfalden",
     inOut: {
       title: "Ind og ud, måned for måned",

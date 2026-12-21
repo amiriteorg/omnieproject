@@ -3419,6 +3419,9 @@ const EN = {
     lateNote: "{count} instalments, the oldest from {date}",
     lateNoteOne: "1 instalment from {date}",
     lateNone: "No instalment overdue",
+    undated: "{count} instalments without a date",
+    undatedOne: "1 instalment without a date",
+    noPlan: "No payment plan yet",
     overdue: "Overdue",
     inOut: {
       title: "In and out, month by month",
