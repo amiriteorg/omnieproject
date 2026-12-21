@@ -3,10 +3,13 @@ import { type DesktopUi, fill, formatMoney, formatMoneyCompact, formatPercent, t
 import { type KeyboardEvent, type PointerEvent, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { DotField, LOOK } from "../components/dot-field.ts";
 import { Panel, PanelHead, QuietButton } from "../components/panel.tsx";
+import { ScrollX } from "../components/scroll-x.tsx";
 import type { ProjectRow } from "../lib/ipc.ts";
 import { type MarginRow, percentOf } from "../lib/key-figures.ts";
 import { binOf, binStart, dotsOf, places, shareOf, stackColumns, stackRows, unitFor, weightedMedian } from "../lib/swarm.ts";
 import { cn } from "../lib/utils.ts";
+import { CELL, HEAD, NUM, TABLE } from "./finances.tsx";
+import { ChartOrTable } from "./stade-chart.tsx";
 
 // Ordrebogen (Nøgletal): what is sold, as dots, each a fixed amount of money, piled up by the DG each project is expected
 // to end at. Drag across the pile (or move the handles under it) to take a slice: the dots in it turn glass blue, and the
@@ -166,6 +169,9 @@ export function OrderBook({
   const [range, setRange] = useState<{ readonly lo: number; readonly hi: number } | null>(null);
   const [view, setView] = useState<View>("pile");
   const [dragging, setDragging] = useState(false);
+  // "Vis som tabel", as every other chart has it (the design review of 2026-12-21: Ordrebogen had a table for a screen
+  // reader only): the same table, shown in the plot's place.
+  const [asTable, setAsTable] = useState(false);
   const [tip, setTip] = useState<{ readonly x: number; readonly y: number; readonly text: ReactNode } | null>(null);
   const [size, setSize] = useState<{ readonly w: number; readonly h: number; readonly dpr: number } | null>(null);
   const chosen = useMemo(() => items.map((i) => range !== null && i.bin >= range.lo && i.bin <= range.hi), [items, range]);
@@ -499,6 +505,38 @@ export function OrderBook({
         })()
       : null;
 
+  const table = (
+    <table className={asTable ? TABLE : undefined}>
+      <caption className={asTable ? "sr-only" : undefined}>{o.table}</caption>
+      <thead>
+        <tr>
+          <th scope="col" className={asTable ? HEAD : undefined}>
+            {o.project}
+          </th>
+          {[o.dg, o.sold, o.invoicedHead].map((h) => (
+            <th key={h} scope="col" className={asTable ? cn(HEAD, NUM) : undefined}>
+              {h}
+            </th>
+          ))}
+        </tr>
+      </thead>
+      <tbody>
+        {items.map((i) => (
+          <tr key={i.row.key}>
+            <th scope="row" className={asTable ? cn(CELL, "text-left font-normal") : undefined}>
+              <span className={asTable ? "block min-w-[7em] max-w-[14em]" : undefined}>{i.row.name}</span>
+            </th>
+            <td className={asTable ? cn(CELL, NUM, "whitespace-nowrap") : undefined}>
+              {formatPercent(lang, i.row.expectedRatio.toFixed(1))}
+            </td>
+            <td className={asTable ? cn(CELL, NUM, "whitespace-nowrap") : undefined}>{exact(i.row.revenue)}</td>
+            <td className={asTable ? cn(CELL, NUM, "whitespace-nowrap") : undefined}>{i.invoiced ? exact(i.invoiced) : "–"}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+
   return (
     <Panel aria-labelledby="kf-order-book" className="kf-order-book">
       <PanelHead
@@ -511,11 +549,22 @@ export function OrderBook({
               <span aria-hidden="true" className="inline-block size-[7px] rounded-[1.5px] bg-[var(--swarm-rest)]" />
               {unitWords}
             </span>
-            {view === "projects" ? (
+            {view === "projects" && !asTable ? (
               <QuietButton size="sm" onClick={putBack}>
                 {o.putBack}
               </QuietButton>
             ) : null}
+            <ChartOrTable
+              t={t}
+              asTable={asTable}
+              toggle={() => {
+                // As Ind og ud's: the table is every project, so a slice taken is put back, and the sentence with it.
+                setRange(null);
+                setView("pile");
+                setTip(null);
+                setAsTable((v) => !v);
+              }}
+            />
           </>
         }
       />
@@ -527,6 +576,7 @@ export function OrderBook({
       </p>
       <fieldset
         ref={plot}
+        hidden={asTable}
         aria-label={o.plot}
         className={cn(
           "order-plot relative m-0 mx-5 mt-1 h-[340px] min-w-0 touch-none select-none rounded-md border-0 p-0 has-[input:focus-visible]:ring-2 has-[input:focus-visible]:ring-ring has-[input:focus-visible]:ring-offset-4 has-[input:focus-visible]:ring-offset-card @max-[640px]/work:h-[300px] @max-[560px]/work:h-[380px]",
@@ -693,6 +743,11 @@ export function OrderBook({
           </div>
         ) : null}
       </fieldset>
+      {/* The plot's table, in its place: for a screen reader always, and shown with "Vis som tabel". Hidden, a table is
+          as wide as its cells whatever width it is given, so the box that hides it clips it: it mustn't widen a phone's
+          page. Shown, it scrolls sideways in its own box, faded where there is more, as Timer's grid does, a long
+          name wrapping. */}
+      {asTable ? <ScrollX className="order-table relative mx-5 mt-1">{table}</ScrollX> : <div className="sr-only">{table}</div>}
       {/* Four across, two by two where the work area is narrow, and one under another on a phone, where two across cut
           the sum ("14.155.80…", the audit of 2026-12-21): a figure is never cut, it wraps. */}
       <dl className="m-0 mt-3 grid grid-cols-4 border-border border-t @max-[640px]/work:grid-cols-2 @max-[420px]/work:grid-cols-1">
@@ -724,31 +779,6 @@ export function OrderBook({
           note={lowest ? lowest.row.name : null}
         />
       </dl>
-      {/* A table is as wide as its cells whatever width it is given, so the box that hides it clips it: hidden, it
-          mustn't widen a phone's page. */}
-      <div className="sr-only">
-        <table>
-          <caption>{o.table}</caption>
-          <thead>
-            <tr>
-              <th scope="col">{o.project}</th>
-              <th scope="col">{o.dg}</th>
-              <th scope="col">{o.sold}</th>
-              <th scope="col">{o.invoicedHead}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {items.map((i) => (
-              <tr key={i.row.key}>
-                <th scope="row">{i.row.name}</th>
-                <td>{formatPercent(lang, i.row.expectedRatio.toFixed(1))}</td>
-                <td>{exact(i.row.revenue)}</td>
-                <td>{i.invoiced ? exact(i.invoiced) : "–"}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
       {leftOut}
     </Panel>
   );
