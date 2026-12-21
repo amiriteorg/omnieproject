@@ -68,7 +68,7 @@ function Key({ hollow }: { hollow?: boolean }) {
       aria-hidden="true"
       className={cn(
         "mr-[7px] ml-px inline-block size-[9px] rounded-[1.5px] align-[0.06em]",
-        hollow ? "bg-[var(--swarm-coming)] shadow-[inset_0_0_0_1.5px_var(--accent)]" : "bg-[var(--accent)]",
+        hollow ? "bg-[var(--swarm-coming)] shadow-[inset_0_0_0_1.5px_var(--series-invoiced)]" : "bg-series-invoiced",
       )}
     />
   );
@@ -100,7 +100,8 @@ function inksOf(probe: HTMLElement | null) {
     aside: read("--swarm-aside", "#b4c0cc"),
     quiet: read("--swarm-quiet", "rgba(64, 86, 114, 0.2)"),
     chosen: read("--accent", "#335f91"),
-    coming: read("--swarm-coming", "#a3b7ce"),
+    coming: read("--swarm-coming", "#ded8f8"),
+    invoiced: read("--series-invoiced", "#7a62d6"),
   };
 }
 
@@ -227,7 +228,7 @@ export function OrderBook({
     const grid = stackRows(order, (i) => rowOf[dots.project[i] ?? 0] ?? 0, count, left, w - left - 76, 4, band, dpr, to);
     for (let i = 0; i < dots.count; i++) {
       const k = dots.project[i] ?? 0;
-      if (chosen[k]) looks[i] = dots.invoiced[i] ? LOOK.chosen : LOOK.coming;
+      if (chosen[k]) looks[i] = dots.invoiced[i] ? LOOK.invoiced : LOOK.coming;
       else {
         looks[i] = LOOK.quiet;
         to.x[i] = pileTo.x[i] ?? 0;

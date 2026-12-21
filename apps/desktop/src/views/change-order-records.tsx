@@ -2,7 +2,7 @@ import { type ChangeOrderTotal, changeOrderFigures, changeOrderTotals, type Dec 
 import { type DesktopUi, fill, formatPercent, type Lang } from "@omnie/localization";
 import { type ReactNode, useCallback, useEffect, useId, useMemo, useState } from "react";
 import { FilterTabs } from "../components/filter-tabs.tsx";
-import { EMPTY, LINK, PAGE_BODY, PageHead } from "../components/page.tsx";
+import { LINK, PAGE_BODY, PageHead } from "../components/page.tsx";
 import { AboutButton, AboutText, KpiStrip, Panel, Reading, useAbout } from "../components/panel.tsx";
 import { Button } from "../components/ui/button.tsx";
 import { Icon } from "../icons.tsx";
@@ -288,9 +288,8 @@ export function ChangeOrderRecordsPage({
             </p>
           ) : null}
           {rows.length === 0 ? (
-            <Panel>
-              <p className={EMPTY}>{writes ? r.noneWrite : r.none}</p>
-            </Panel>
+            // One line, not a panel of its own: the Budgetarks' change orders, which there are, come straight after it.
+            <p className="change-order-none m-0 text-[13px] text-ink-3">{writes ? r.noneWrite : r.none}</p>
           ) : (
             <>
               <Totals t={t} lang={lang} signed={totals.signed} pending={totals.pending} />
@@ -389,7 +388,10 @@ export function ChangeOrderRecordsPage({
           )}
         </div>
       )}
-      <section aria-labelledby={records === null ? undefined : sheetsId} className={records === null ? undefined : "mt-8"}>
+      <section
+        aria-labelledby={records === null ? undefined : sheetsId}
+        className={records === null ? undefined : rows.length === 0 ? "mt-5" : "mt-8"}
+      >
         {records === null ? null : (
           <header className="mb-3 flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
             <div className="grid min-w-0 gap-1">

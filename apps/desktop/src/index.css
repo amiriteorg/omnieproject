@@ -150,7 +150,7 @@
     --swarm-quiet: rgba(64, 86, 114, 0.2);
     /* A slice's dot still to invoice: the deep glass blue at 45% on white, 3.2:1 from an invoiced dot even where a dot
        is a pixel or two and no line inside it can show (2.1:1 on white; the amounts are said in words). */
-    --swarm-coming: #a3b7ce;
+    --swarm-coming: #ded8f8;
     /* A person's projects (Mine timer, module 7), three at most, then the rest as one in --fill: told apart by every
        colour vision, every pair (validated, dataviz). Under 3:1 on white for two of them, so the hours are always said
        in words beside them. */
@@ -262,7 +262,7 @@
     --swarm-aside: #3b4757;
     --swarm-quiet: rgba(186, 204, 226, 0.2);
     /* Still to invoice: the ice at 45% on the surface, 3.3:1 from an invoiced dot (3.0:1 on the surface). */
-    --swarm-coming: #566578;
+    --swarm-coming: #463c72;
     --project-1: #338ced;
     --project-2: #e76624;
     --project-3: #00a888;
@@ -1026,24 +1026,29 @@ html:has(.save-bar) {
   }
 }
 
-/* A phone (a work area under 480px): the key figures are a row to swipe through, each card most of the width with the next
-   one showing at the edge, rather than four cards stacked a screen high above the list. Outside the layers, so it wins over
-   the strip's own columns. */
+/* A phone (a work area under 480px): the key figures two by two, smaller, so all of them are in sight at once. They were a
+   row to swipe (#78), which hid an overdue sum seven cards along and gave the keyboard no way to it (the review of
+   2026-12-22). A last one alone takes the row. Outside the layers, so it wins over the strip's own columns. */
 @container work (max-width: 479.98px) {
   .kpis {
-    grid-template-columns: none;
-    grid-auto-flow: column;
-    grid-auto-columns: 86%;
-    gap: 10px;
-    overflow-x: auto;
-    overscroll-behavior-x: contain;
-    scroll-snap-type: x mandatory;
-    scrollbar-width: none;
-    margin-inline: -4px;
-    padding: 4px 4px 8px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
   }
   .kpis > .kpi {
-    scroll-snap-align: center;
+    padding: 11px 12px 12px;
+  }
+  .kpis > .kpi:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+  }
+  .kpis > .kpi > dt {
+    font-size: 12.5px;
+  }
+  .kpis > .kpi > dd {
+    overflow-wrap: anywhere;
+  }
+  .kpis > .kpi > dt + dd {
+    margin-top: 5px;
+    font-size: 17px;
   }
 }
 

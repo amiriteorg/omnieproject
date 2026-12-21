@@ -14,8 +14,11 @@ export const LOOK = {
   quiet: 2,
   /** Chosen: deep glass blue, solid. */
   chosen: 3,
-  /** Chosen, but still to invoice: the same blue, paler, and hollow where the dot is big enough to show it. */
+  /** Chosen, laid out by project, and still to invoice: invoicing's violet, paler, and hollow where the dot is big enough
+   * to show it. */
   coming: 4,
+  /** Chosen, laid out by project, and invoiced: invoicing's violet, solid, as Faktureret is in every chart. */
+  invoiced: 5,
 } as const;
 
 interface Inks {
@@ -24,6 +27,7 @@ interface Inks {
   readonly quiet: string;
   readonly chosen: string;
   readonly coming: string;
+  readonly invoiced: string;
 }
 
 /** The draw-in's curve (cubic-bezier(0.16, 1, 0.3, 1)): a quick start, then a long glide, as the bars draw in. */
@@ -75,7 +79,14 @@ export class DotField {
   private ms = 0;
   private moving = false;
   private held = false;
-  private inks: Inks = { rest: "#6b8096", aside: "#b4c0cc", quiet: "rgba(64, 86, 114, 0.2)", chosen: "#335f91", coming: "#a3b7ce" };
+  private inks: Inks = {
+    rest: "#6b8096",
+    aside: "#b4c0cc",
+    quiet: "rgba(64, 86, 114, 0.2)",
+    chosen: "#335f91",
+    coming: "#ded8f8",
+    invoiced: "#7a62d6",
+  };
 
   private readonly canvas: HTMLCanvasElement;
 
@@ -224,6 +235,7 @@ export class DotField {
       [LOOK.rest, this.inks.rest],
       [LOOK.chosen, this.inks.chosen],
       [LOOK.coming, this.inks.coming],
+      [LOOK.invoiced, this.inks.invoiced],
     ];
     for (const [look, ink] of fills) {
       ctx.fillStyle = ink;
@@ -232,7 +244,7 @@ export class DotField {
     // Still to invoice, where the dot is big enough: also hollow, a line one device pixel wide (two on a dense screen)
     // inside the dot's edge, with the paler blue inside it. On a dot four lines wide or less the line would cover all
     // but a pixel or two and read as solid, so there the paler blue alone tells it from an invoiced dot.
-    ctx.strokeStyle = this.inks.chosen;
+    ctx.strokeStyle = this.inks.invoiced;
     const line = Math.max(1, Math.round(this.dpr * 0.75)) / this.dpr;
     ctx.lineWidth = line;
     for (let i = 0; i < n; i++) {

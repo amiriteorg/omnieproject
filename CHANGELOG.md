@@ -6,6 +6,14 @@ repository on GitHub starts its own numbering.
 
 ## Unreleased
 
+- **What two independent reviewers found on 2026-12-22:**
+  - **Approving can't happen by accident:** a key held down approves once, a number typed never leads onto a Godkend, and
+    what is done keeps its line, so the next press lands where it was aimed. Another amount or a note has Fortryd too.
+  - **An invoice number** another project already has is refused on I dag.
+  - **Dækningsbidrag's bar** shows the contribution's share, not the cost's.
+  - **Every place opens at its top,** and on a phone all key figures are in sight, two by two.
+  - **Ordrebogen** lays a slice out in invoicing's violet, as Faktureret is everywhere.
+  - **Tillæg** opens on its list, the unsigned ones in amber with the pen; the menu says how many things wait on I dag.
 - **I dag**, a new first place in the menu: what needs you now, and done right there. An instalment whose day has come
   asks only for its invoice's number; a subcontractor's invoice is approved in one press; a missing stade, hours not
   approved and a job sold without a payment plan have the way to them. Only what your role may do. Omnie opens there the
