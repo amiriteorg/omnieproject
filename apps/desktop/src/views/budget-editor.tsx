@@ -47,6 +47,7 @@ import type { KeptChangeOrder } from "../lib/change-order.ts";
 import { api, errorCode } from "../lib/ipc.ts";
 import { MAC } from "../lib/platform.ts";
 import { mayApprove, mayWrite, type Names, type RecordHead, type Records, type RecordsFailure, type VersionInfo } from "../lib/records.ts";
+import { holdsUnsaved } from "../lib/unsaved.ts";
 import { cn } from "../lib/utils.ts";
 import { Approve, amount, KIND as CALCULATION, FailureBanner, failureText, History, Key, money, RowButton } from "./calculation-editor.tsx";
 import { fieldInError, NARROW, NumberField, TextArea, TextField } from "./calculation-fields.tsx";
@@ -80,6 +81,7 @@ function guard(): void {
   if (editing || drafts.size > 0) window.addEventListener("beforeunload", ask);
   else window.removeEventListener("beforeunload", ask);
 }
+holdsUnsaved(() => editing || drafts.size > 0);
 function keepDraft(key: string, draft: UnsavedBudget | null): void {
   if (draft) drafts.set(key, draft);
   else drafts.delete(key);

@@ -40,6 +40,7 @@ import {
   whereTheMoneyIs,
 } from "../lib/stade-record.ts";
 import { stadeSays, stadeTotals } from "../lib/stade-says.ts";
+import { holdsUnsaved } from "../lib/unsaved.ts";
 import { cn } from "../lib/utils.ts";
 import { Look, projectLabel, type Said } from "./budget-editor.tsx";
 import { amount, FailureBanner, failureText, Key, money } from "./calculation-editor.tsx";
@@ -76,6 +77,7 @@ function guard(): void {
   window.removeEventListener("beforeunload", ask);
   if (editing || drafts.size > 0) window.addEventListener("beforeunload", ask);
 }
+holdsUnsaved(() => editing || drafts.size > 0);
 
 /** What the project's page asked Stade to show when it opens: a project's stade, made where it has none. */
 let askedFor: string | null = null;

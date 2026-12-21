@@ -1,5 +1,6 @@
 import type { DesktopUi } from "@omnie/localization";
 import { Component, type ReactNode } from "react";
+import { anythingUnsaved } from "../lib/unsaved.ts";
 import { forgetFailedLoads } from "../views/retryable.ts";
 import { LINK } from "./page.tsx";
 
@@ -54,8 +55,9 @@ export class LoadBoundary extends Component<
   override componentDidCatch(error: unknown) {
     this.failedAt = this.props.resetKey;
     // A place that was asked for and whose file is gone: the page reloads once, for the files a deploy replaced. Not for a
-    // view fetched ahead (no one asked, nothing is shown), nor for the small panels, whose open form a reload would lose.
-    if (this.props.reloads && isLoadFailure(error)) reloadOnce();
+    // view fetched ahead (no one asked, nothing is shown), nor for the small panels, whose open form a reload would lose,
+    // nor while anything unsaved is held (lib/unsaved.ts): the message is shown, and the page reloads when asked.
+    if (this.props.reloads && isLoadFailure(error) && !anythingUnsaved()) reloadOnce();
   }
   override componentDidUpdate() {
     // componentDidUpdate runs before componentDidCatch in the commit that shows the failure, so a failure not yet recorded

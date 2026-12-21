@@ -53,6 +53,7 @@ import { periodSpan } from "../lib/org-settings.ts";
 import { MAC } from "../lib/platform.ts";
 import { type Names, type RecordHead, type Records, type RecordsFailure, recordsHere, type Work } from "../lib/records.ts";
 import type { KeptApproval } from "../lib/team-hours.ts";
+import { holdsUnsaved } from "../lib/unsaved.ts";
 import { cn } from "../lib/utils.ts";
 
 // Mine timer (module 7): a fitter's page, and all of Omnie they are shown, laid out for a phone first. Today is open on
@@ -121,6 +122,7 @@ const askWhileKept = () => {
   if (!any && asking) window.removeEventListener("beforeunload", stay);
   asking = any;
 };
+holdsUnsaved(() => keptHours.size > 0);
 
 /** The people whose month the office opened from Timer and left with hours not saved: who, how many days, and the first
  * such day, to open on. */

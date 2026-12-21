@@ -87,6 +87,7 @@ import {
   type RecordsFailure,
   type VersionInfo,
 } from "../lib/records.ts";
+import { holdsUnsaved } from "../lib/unsaved.ts";
 import { cn } from "../lib/utils.ts";
 import { fieldInError, NARROW, NumberField, TextArea, TextField } from "./calculation-fields.tsx";
 import { DropHint, ImportButton, readCalculationFile, saveCalculationFile, useFileDrop } from "./calculation-file-actions.tsx";
@@ -131,6 +132,7 @@ function guard(): void {
   if (editing || drafts.size > 0) window.addEventListener("beforeunload", ask);
   else window.removeEventListener("beforeunload", ask);
 }
+holdsUnsaved(() => editing || drafts.size > 0);
 function keepDraft(key: string, draft: Unsaved | null): void {
   if (draft) drafts.set(key, draft);
   else drafts.delete(key);

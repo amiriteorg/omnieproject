@@ -65,6 +65,7 @@ import {
 import { localToday, PHASES, type Phase, phaseName } from "../lib/phases.ts";
 import { MAC } from "../lib/platform.ts";
 import { mayWrite, type Names, type RecordHead, type Records, type RecordsFailure, type VersionInfo } from "../lib/records.ts";
+import { holdsUnsaved } from "../lib/unsaved.ts";
 import { cn } from "../lib/utils.ts";
 import { Look, projectLabel, type Said } from "./budget-editor.tsx";
 import { amount, FailureBanner, failureText, History, Key, money, RowButton } from "./calculation-editor.tsx";
@@ -104,6 +105,7 @@ function guard(): void {
   if (editing || drafts.size > 0) window.addEventListener("beforeunload", ask);
   else window.removeEventListener("beforeunload", ask);
 }
+holdsUnsaved(() => editing || drafts.size > 0);
 function keepDraft(key: string, draft: UnsavedPlan | null): void {
   if (draft) drafts.set(key, draft);
   else drafts.delete(key);
