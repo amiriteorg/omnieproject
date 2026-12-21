@@ -2,18 +2,20 @@ import { type DesktopUi, fill, type Lang } from "@omnie/localization";
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import type { Loaded } from "../app.tsx";
 import { PageHead } from "../components/page.tsx";
+import { Reading } from "../components/panel.tsx";
+import { Row } from "../components/setting-row.tsx";
 import { Hook } from "../components/shell/mark.tsx";
 import type { Theme } from "../components/shell/sidebar.tsx";
 import { Badge } from "../components/ui/badge.tsx";
 import { Button } from "../components/ui/button.tsx";
 import { Card, CardContent, CardDescription, CardHeader } from "../components/ui/card.tsx";
-import { Label } from "../components/ui/label.tsx";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../components/ui/select.tsx";
 import { Switch } from "../components/ui/switch.tsx";
 import { UpdatePanel, type Updater } from "../components/update.tsx";
 import { errorText } from "../components.tsx";
 import { Icon, type IconName } from "../icons.tsx";
 import { type AddedFiles, api, capabilities, errorCode, type Settings } from "../lib/ipc.ts";
+import { type Records, recordsHere } from "../lib/records.ts";
 import { cn } from "../lib/utils.ts";
 import { AiSettingsBody, useAi } from "./ai-settings.tsx";
 import type { BudgetEditing } from "./budget-edit.tsx";
@@ -29,36 +31,19 @@ import { PortalConsents } from "./portal-consents.tsx";
 import { PortalEconomic } from "./portal-economic.tsx";
 import { PortalPeople } from "./portal-people.tsx";
 import { AddFilesButton, WebSourceNotes } from "./web-source.tsx";
+import { Workflow } from "./workflow.tsx";
 
-// Indstillinger: everything that sets Omnie up on this computer, on one page in up to six sections. Generelt (language,
+// Indstillinger: everything that sets Omnie up on this computer, on one page in up to eight sections. Generelt (language,
 // theme and the automatic check for updates), Brugere (on the portal, for its administrators: the organization's people),
-// e-conomic (Omnie Connect's setup code and connecting e-conomic), Budgetark (the folder), AI (providers, keys,
+// Arbejdsgang (where the organization's records are had: how it works, for everyone in it), Kunder (the platform's
+// operators), e-conomic (Omnie Connect's setup code and connecting e-conomic), Budgetark (the folder), AI (providers, keys,
 // consent and the agents' MCP setup) and Om Omnie (the version and its updates, and where what is kept is kept). Kilder shows what
 // these give; this is where they are set.
 
-export const SECTIONS = ["general", "people", "clients", "connect", "budgetark", "ai", "about"] as const;
+export const SECTIONS = ["general", "people", "workflow", "clients", "connect", "budgetark", "ai", "about"] as const;
 export type Section = (typeof SECTIONS)[number];
 
 const sectionId = (s: Section) => `settings-${s}`;
-
-/** One setting: its name and what it does on the left, its control on the right (under it where it's narrow). */
-function Row({ label, hint, htmlFor, children }: { label: string; hint?: string | undefined; htmlFor?: string; children: ReactNode }) {
-  return (
-    <div className="grid gap-3 py-4 first:pt-0 last:pb-0 @2xl:grid-cols-[minmax(0,1fr)_minmax(0,auto)] @2xl:items-center @2xl:gap-8">
-      <div className="grid gap-1">
-        {htmlFor ? (
-          <Label htmlFor={htmlFor} className="text-ink">
-            {label}
-          </Label>
-        ) : (
-          <span className="font-medium text-ink text-sm leading-none">{label}</span>
-        )}
-        {hint ? <p className="m-0 text-[12.5px] text-ink-3">{hint}</p> : null}
-      </div>
-      <div className="min-w-0 @2xl:justify-self-end">{children}</div>
-    </div>
-  );
-}
 
 /** A fact the page states, not one to set: Om Omnie's. */
 function Fact({ label, children }: { label: string; children: ReactNode }) {
@@ -143,6 +128,7 @@ export function connectState(
 const NAV: ReadonlyArray<readonly [Section, IconName]> = [
   ["general", "settings"],
   ["people", "people"],
+  ["workflow", "workflow"],
   ["clients", "internet"],
   ["connect", "sources"],
   ["budgetark", "folder"],
@@ -164,6 +150,7 @@ export function SettingsView({
   updater,
   people = false,
   clients = false,
+  workflow = null,
 }: {
   t: DesktopUi;
   loaded: Loaded;
@@ -183,6 +170,9 @@ export function SettingsView({
   people?: boolean;
   /** The platform operator on the portal: the page has Kunder, where clients are set up. */
   clients?: boolean;
+  /** Where the organization's records can be had (the demo, or the portal for the office): the page has Arbejdsgang, how
+   * the organization works, read from its store as the signed-in role (`role`). */
+  workflow?: { readonly orgId: string | null; readonly role: string | null } | null;
 }) {
   // A change in AI or connecting e-conomic saves the settings too: what the page says of them is read again after it.
   const ai = useAi(() => reread());
@@ -206,6 +196,20 @@ export function SettingsView({
     await refresh();
   };
   const [at, setAt] = useState<Section>(section ?? "general");
+  // Arbejdsgang's records: the organization's store, once had.
+  const [records, setRecords] = useState<Records | null>(null);
+  const orgId = workflow?.orgId ?? null;
+  const offered = workflow !== null;
+  useEffect(() => {
+    if (!offered) return;
+    let alive = true;
+    void recordsHere(orgId).then((got) => {
+      if (alive) setRecords(got);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [offered, orgId]);
   const headings = useRef(new Map<Section, HTMLHeadingElement>());
   const ids = { lang: useId(), theme: useId(), updates: useId() };
   const data = loaded.data;
@@ -261,6 +265,7 @@ export function SettingsView({
   const title: Readonly<Record<Section, string>> = {
     general: t.settings.general,
     people: t.app.people,
+    workflow: t.workflow.title,
     clients: t.app.clients,
     connect: t.settings.economic,
     budgetark: t.settings.budgetark,
@@ -287,24 +292,26 @@ export function SettingsView({
       <div className="grid items-start gap-6 @3xl:grid-cols-[176px_minmax(0,1fr)]">
         <nav aria-label={t.settings.sections} className="@3xl:sticky @3xl:top-6">
           <ul className="m-0 flex list-none flex-wrap gap-1 p-0 @3xl:grid">
-            {NAV.filter(([s]) => (s !== "people" || people) && (s !== "clients" || clients)).map(([s, icon]) => (
-              <li key={s}>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  aria-current={at === s ? "location" : undefined}
-                  onClick={() => go(s)}
-                  className={cn(
-                    "group/sec relative h-8 w-full justify-start gap-2.5 px-2.5 font-normal text-ink-2 hover:bg-hover hover:text-ink dark:hover:bg-hover",
-                    "aria-[current=location]:bg-surface-2 aria-[current=location]:font-medium aria-[current=location]:text-ink aria-[current=location]:shadow-[inset_0_0_0_1px_var(--line-strong)] [[data-theme=light]_&]:aria-[current=location]:bg-surface",
-                    "forced-colors:aria-[current=location]:not-focus-visible:-outline-offset-1 forced-colors:aria-[current=location]:not-focus-visible:outline-1 forced-colors:aria-[current=location]:not-focus-visible:outline-[CanvasText] forced-colors:aria-[current=location]:not-focus-visible:outline-solid",
-                  )}
-                >
-                  <Icon name={icon} />
-                  {title[s]}
-                </Button>
-              </li>
-            ))}
+            {NAV.filter(([s]) => (s !== "people" || people) && (s !== "clients" || clients) && (s !== "workflow" || offered)).map(
+              ([s, icon]) => (
+                <li key={s}>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    aria-current={at === s ? "location" : undefined}
+                    onClick={() => go(s)}
+                    className={cn(
+                      "group/sec relative h-8 w-full justify-start gap-2.5 px-2.5 font-normal text-ink-2 hover:bg-hover hover:text-ink dark:hover:bg-hover",
+                      "aria-[current=location]:bg-surface-2 aria-[current=location]:font-medium aria-[current=location]:text-ink aria-[current=location]:shadow-[inset_0_0_0_1px_var(--line-strong)] [[data-theme=light]_&]:aria-[current=location]:bg-surface",
+                      "forced-colors:aria-[current=location]:not-focus-visible:-outline-offset-1 forced-colors:aria-[current=location]:not-focus-visible:outline-1 forced-colors:aria-[current=location]:not-focus-visible:outline-[CanvasText] forced-colors:aria-[current=location]:not-focus-visible:outline-solid",
+                    )}
+                  >
+                    <Icon name={icon} />
+                    {title[s]}
+                  </Button>
+                </li>
+              ),
+            )}
           </ul>
         </nav>
 
@@ -360,6 +367,13 @@ export function SettingsView({
                 <PortalPeople t={t} lang={lang} />
                 <PortalConsents t={t} lang={lang} />
               </div>
+            </SettingsSection>
+          ) : null}
+
+          {/* Arbejdsgang: how the organization works, for everyone in it (2026-12-21). */}
+          {offered ? (
+            <SettingsSection section="workflow" title={title.workflow} intro={t.workflow.intro} headingRef={keep("workflow")}>
+              {records ? <Workflow t={t} records={records} role={workflow?.role ?? null} /> : <Reading>{t.workflow.reading}</Reading>}
             </SettingsSection>
           ) : null}
 

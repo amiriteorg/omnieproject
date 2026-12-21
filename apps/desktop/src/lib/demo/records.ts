@@ -15,11 +15,13 @@ import {
   readCrew,
   readPaymentPlan,
   readRates,
+  readSettings,
   readStade,
   readSubcontract,
   readSubcontractInvoice,
   readTimesheet,
   type SubcontractInvoice,
+  settingsProblem,
   stadeProblem,
   storedBudgetFigures,
   storedChangeOrderFigures,
@@ -125,6 +127,10 @@ function prepare(
   if (kind === "subcontract-invoice") {
     const read = readSubcontractInvoice(body);
     return read.ok ? { ok: true, body: { ...read.invoice } } : { ok: false, problems: [...read.problems] };
+  }
+  if (kind === "settings") {
+    const read = readSettings(body);
+    return read.ok ? { ok: true, body: { ...read.settings } } : { ok: false, problems: [...read.problems] };
   }
   if (kind !== "calculation") return { ok: false, problems: [{ path: "", problem: "unknown" }] };
   const read = readCalculation(body);
@@ -553,6 +559,14 @@ export function demoRecords(now: () => Date = () => new Date(), actor: () => Dem
       const problem = timesheetProblem(id, sheet, others, crewOf, copenhagenDay(now()));
       return problem ? { code: "bad-basis", problem } : null;
     }
+    if (kind === "settings") {
+      if (project !== null) return { code: "bad-input" };
+      const problem = settingsProblem(
+        id,
+        heads("settings").map((r) => r.head.id),
+      );
+      return problem ? { code: "bad-basis", problem } : null;
+    }
     if (kind === "subcontract") return project === null ? { code: "bad-input" } : null;
     if (kind === "subcontract-invoice") {
       if (project === null) return { code: "bad-input" };
@@ -891,8 +905,16 @@ export function demoRecords(now: () => Date = () => new Date(), actor: () => Dem
       await ready;
       // No one approves a payment plan (module 5): the portal answers 403 before it looks for the record.
       // Nor a stade (module 6), a crew or the rates (module 7); and a fitter approves nothing, their own hours least.
-      // Nor a subcontract (module 8): only its invoices are approved.
-      if (kind === "payment-plan" || kind === "stade" || kind === "crew" || kind === "rates" || kind === "subcontract" || fitter())
+      // Nor a subcontract (module 8): only its invoices are approved; nor the organization's settings.
+      if (
+        kind === "payment-plan" ||
+        kind === "stade" ||
+        kind === "crew" ||
+        kind === "rates" ||
+        kind === "subcontract" ||
+        kind === "settings" ||
+        fitter()
+      )
         return forbidden();
       const record = kept.get(key(kind, id));
       if (!record) return missing();

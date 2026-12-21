@@ -517,3 +517,35 @@ describe("the demo's subcontractors (module 8)", () => {
     expect(await records.approve("subcontract", firm.id, firm.version, "Ok")).toEqual({ ok: false, failure: { code: "forbidden" } });
   });
 });
+
+describe("the demo's settings (2026-12-21)", () => {
+  const settings = (from: "economic" | "manual") => ({
+    title: "Arbejdsgang",
+    project: null,
+    body: { format: 1, hours: { period: { unit: "month", every: 1, from: "2026-01-01" }, dueDays: 5 }, paid: { from } },
+    note: null,
+  });
+
+  it("are none to start with, the organization's one once kept, never approved, and not the fitter's", async () => {
+    let as: DemoActor = "office";
+    const records = demoRecords(
+      () => NOW,
+      () => as,
+    );
+    expect(value(await records.list("settings")).records).toEqual([]);
+    expect(await records.create("settings", { ...settings("manual"), project: "036" })).toEqual({
+      ok: false,
+      failure: { code: "bad-input" },
+    });
+    const made = value(await records.create("settings", settings("manual")));
+    expect(await records.create("settings", settings("economic"))).toEqual({
+      ok: false,
+      failure: { code: "bad-basis", problem: "settings-exist" },
+    });
+    const saved = value(await records.save("settings", made.record.id, 1, settings("economic")));
+    expect(saved.record.version).toBe(2);
+    expect(await records.approve("settings", made.record.id, 2, "Ok")).toEqual({ ok: false, failure: { code: "forbidden" } });
+    as = "fitter";
+    expect(await records.list("settings")).toEqual({ ok: false, failure: { code: "forbidden" } });
+  });
+});

@@ -1564,13 +1564,16 @@ export function failureText(t: DesktopUi, failure: RecordsFailure, kind: RecordK
                       ? t.subcontracts.failure["bad-record"]
                       : kind === "subcontract-invoice"
                         ? t.subcontracts.failure["bad-invoice"]
-                        : c.failure["bad-record"];
+                        : kind === "settings"
+                          ? t.workflow.failure["bad-record"]
+                          : c.failure["bad-record"];
     return fill(said, { fields });
   }
   if (failure.code === "bad-basis") {
     const rule = failure.problem;
     if (isChangeOrderRule(rule)) return t.changeOrderRecords.rules[rule];
     if (rule === "stade-exists") return t.stade.rules[rule];
+    if (rule === "settings-exist") return t.workflow.rules[rule];
     if (isHoursRule(rule)) return t.timesheets.rules[rule];
     if (isSubcontractRule(rule)) return t.subcontracts.rules[rule];
     // A payment plan's rules in its own words: a budget's say "budget".

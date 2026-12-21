@@ -65,6 +65,8 @@ const PATHS = {
   down: "m6 9.5 6 6 6-6",
   copy: "M8.5 8.5h11v11h-11Zm-4 7v-11h11",
   undo: "M9 14.5 4.5 10 9 5.5M4.5 10H15a5 5 0 0 1 0 10h-3",
+  // A path that turns twice and runs on: the organization's way of working (Indstillinger › Arbejdsgang).
+  workflow: "M4 5h9.5a3.5 3.5 0 0 1 0 7h-5a3.5 3.5 0 0 0 0 7H20m-3-3 3 3-3 3",
   settings:
     "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6Zm7.4-3a7.5 7.5 0 0 0-.1-1.2l2-1.6-2-3.4-2.4.9a7.4 7.4 0 0 0-2-1.2L14.5 3h-5l-.4 2.5a7.4 7.4 0 0 0-2 1.2l-2.4-.9-2 3.4 2 1.6a7.6 7.6 0 0 0 0 2.4l-2 1.6 2 3.4 2.4-.9a7.4 7.4 0 0 0 2 1.2l.4 2.5h5l.4-2.5a7.4 7.4 0 0 0 2-1.2l2.4.9 2-3.4-2-1.6c.1-.4.1-.8.1-1.2Z",
 } as const;
