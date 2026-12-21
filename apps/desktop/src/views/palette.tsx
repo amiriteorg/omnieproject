@@ -2,6 +2,7 @@ import { type DesktopUi, fill } from "@omnie/localization";
 import { type KeyboardEvent, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { DIALOG } from "../components/page.tsx";
 import { Kbd } from "../components/ui/kbd.tsx";
+import { STATUS_ICON, STATUS_TONE } from "../components.tsx";
 import { Icon, type IconName } from "../icons.tsx";
 import { capabilities, type ProjectRow } from "../lib/ipc.ts";
 import { findPlaces, findProjects } from "../lib/palette.ts";
@@ -271,7 +272,14 @@ export function Palette({
                   {choice.row.number}
                 </span>
                 <span className="option-name min-w-0 truncate">{choice.row.name}</span>
-                <span className={cn("option-side ml-auto flex-none text-[12.5px]", QUIET_ON_CHOSEN)}>{t.status[choice.row.status]}</span>
+                {/* Its status as the list and Tidslinje draw it: the icon in the status's colour, then the word (the
+                    review of 2026-12-21 found the word alone, in grey). */}
+                <span className={cn("option-side ml-auto flex flex-none items-center gap-1.5 text-[12.5px]", QUIET_ON_CHOSEN)}>
+                  <span className={cn("option-status inline-flex", STATUS_TONE[choice.row.status])} aria-hidden="true">
+                    <Icon name={STATUS_ICON[choice.row.status]} size={14} />
+                  </span>
+                  {t.status[choice.row.status]}
+                </span>
               </>
             )}
           </div>
