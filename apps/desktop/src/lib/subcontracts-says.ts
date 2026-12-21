@@ -1,3 +1,4 @@
+import type { Dec } from "@omnie/finance";
 import { type DesktopUi, fill, formatMoney, type Lang } from "@omnie/localization";
 import type { Totals } from "./subcontracts.ts";
 
@@ -16,3 +17,10 @@ export function subcontractsSays(t: DesktopUi, lang: Lang, sums: Totals, firms: 
   const figures = { who, count: sums.waitingCount, sum, overdue: sums.overdue };
   return fill(sums.overdue === 0 ? s.many : sums.overdue === 1 ? s.manyOverdueOne : s.manyOverdue, figures);
 }
+
+/** An amount beside Underentreprenører's pictures, exact: to the krone where it is whole ("72.000 kr."), to the øre where
+ * it isn't, as the firms' table and At se på write them (the second design review of 2026-12-21: the page read as much
+ * text as picture, ",00" after nearly every amount). The invoice's amount, the key figures, this sentence and an
+ * approval's note keep the øre. */
+export const kroner = (lang: Lang, d: Dec): string =>
+  formatMoney(lang, d.toDecimalPlaces(2).toFixed(), "DKK").replace(/[,.]00(?=\D*$)/, "");

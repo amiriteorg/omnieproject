@@ -1,8 +1,9 @@
 import { type Dec, parseDecimal } from "@omnie/finance";
-import { type DesktopUi, fill, formatMoney, type Lang } from "@omnie/localization";
+import { type DesktopUi, fill, type Lang } from "@omnie/localization";
 import { ChartKey } from "../components/panel.tsx";
 import { Icon } from "../icons.tsx";
 import type { FirmRow } from "../lib/subcontracts.ts";
+import { kroner } from "../lib/subcontracts-says.ts";
 import { cn } from "../lib/utils.ts";
 
 // Each firm's invoicing against its work done (module 8), on Underentreprenører and on a project's page: both as shares of
@@ -16,7 +17,6 @@ import { cn } from "../lib/utils.ts";
 // 1.74:1, the QC of 2026-12-20); where invoices still to decide go beyond that, the row says by how much, as
 // the page's "Ud over arbejdet" does (the audit of 2026-12-20 found the chart saying fine where the page said beyond).
 
-const kr = (lang: Lang, d: Dec) => formatMoney(lang, d.toDecimalPlaces(2).toFixed(), "DKK");
 const share = (part: Dec | null, whole: Dec) =>
   part === null || whole.isZero() ? 0 : Math.max(0, Math.min(100, Number(part.dividedBy(whole).times(100).toFixed(2))));
 /** What may be paid for work worth `earned`: the share held back until handover taken off. */
@@ -79,9 +79,9 @@ export function FirmBars({
           const beyond = beyondOf(r);
           const label = fill(heldBack ? u.chart.labelHeld : u.chart.label, {
             firm: r.firm.body.name,
-            earned: earned ? kr(lang, earned) : u.chart.notMeasured,
-            invoiced: kr(lang, r.figures.invoiced),
-            ...(heldBack ? { held: kr(lang, heldBack) } : {}),
+            earned: earned ? kroner(lang, earned) : u.chart.notMeasured,
+            invoiced: kroner(lang, r.figures.invoiced),
+            ...(heldBack ? { held: kroner(lang, heldBack) } : {}),
           });
           const id = r.firm.head.id;
           const on = chosen === id;
@@ -128,23 +128,23 @@ export function FirmBars({
               <span className="firm-amounts grid text-right text-[12.5px] text-ink-2 tabular-nums @max-[700px]/work:col-start-2 @max-[700px]/work:row-start-1">
                 <span aria-hidden="true" className="inline-flex items-center justify-end gap-1.5">
                   <span className={cn(SWATCH, "bg-series-earned forced-colors:bg-[CanvasText]")} />
-                  {earned ? kr(lang, earned) : u.chart.notMeasured}
+                  {earned ? kroner(lang, earned) : u.chart.notMeasured}
                 </span>
                 {heldBack ? (
                   <span aria-hidden="true" className="firm-held inline-flex items-center justify-end gap-1.5">
                     <span className={cn(SWATCH, "rounded-[2px] [--part:var(--series-earned)]", OPEN_PART)} />
-                    {kr(lang, heldBack)}
+                    {kroner(lang, heldBack)}
                   </span>
                 ) : null}
                 <span aria-hidden="true" className="inline-flex items-center justify-end gap-1.5">
                   <span className={cn(SWATCH, "bg-series-cost forced-colors:bg-[Highlight]")} />
-                  {kr(lang, r.figures.invoiced)}
+                  {kroner(lang, r.figures.invoiced)}
                 </span>
               </span>
               {beyond.gt(0) ? (
                 <span className="firm-beyond col-span-2 col-start-2 inline-flex items-center gap-1 font-medium text-[12.5px] text-warn @max-[700px]/work:col-span-2 @max-[700px]/work:col-start-1 @max-[700px]/work:row-start-3">
                   <Icon name="attention" size={13} />
-                  {fill(u.chart.beyond, { amount: kr(lang, beyond) })}
+                  {fill(u.chart.beyond, { amount: kroner(lang, beyond) })}
                 </span>
               ) : null}
             </>

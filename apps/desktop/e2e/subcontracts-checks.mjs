@@ -161,7 +161,7 @@ const nextAfter = async (pg, number) => {
     "drawn: the office's judgement short, and 72.000 justified against 48.000 before and 24.000 now, nothing beyond it",
     sDrawn.short === "Kontoret: 75 %" &&
       sDrawn.hidden === "true" &&
-      sDrawn.labels?.join(" | ") === "berettiget 72.000,00 kr. | faktureret 72.000,00 kr., heraf 48.000,00 kr. før" &&
+      sDrawn.labels?.join(" | ") === "berettiget 72.000 kr. | faktureret 72.000 kr., heraf 48.000 kr. før" &&
       sWork.length === 1 &&
       sBills.length === 2 &&
       sBills[1].w > 0 &&
@@ -174,7 +174,7 @@ const nextAfter = async (pg, number) => {
   check(
     "drawn: the stade's part and month short, and the invoice beyond the work in the warning colour, never red",
     naDrawn.short === "Stade 95 % · Opgang A · nov. 2026" &&
-      naDrawn.labels?.join(" | ") === "berettiget 374.490,00 kr. | faktureret 400.000,00 kr., heraf 205.000,00 kr. før" &&
+      naDrawn.labels?.join(" | ") === "berettiget 374.490 kr. | faktureret 400.000 kr., heraf 205.000 kr. før" &&
       naDrawn.bars?.[1].length === 3 &&
       naDrawn.bars[1][2].warn &&
       !naDrawn.bars.flat().some((x) => x.red) &&
@@ -193,7 +193,7 @@ const nextAfter = async (pg, number) => {
   const words = flat((await pg.locator(".ue-chart li .sr-only").first().textContent()) ?? "");
   check(
     "the chart says each firm's work done and invoicing in words",
-    words === "Højt & Sikkert Stillads ApS: udført 72.000,00 kr., faktureret 72.000,00 kr.",
+    words === "Højt & Sikkert Stillads ApS: udført 72.000 kr., faktureret 72.000 kr.",
     words,
   );
   // The audit of 2026-12-20: Nordlys invoices 25.510 beyond the work, yet its violet bar was shorter than its orange (the
@@ -220,8 +220,11 @@ const nextAfter = async (pg, number) => {
     "the chart's open part is what is held back of the work done, with its amount, and the bars are shares of a contract",
     chartKey.includes("Tilbageholdes af udført") &&
       chartKey.includes("Andel af firmaets kontrakt") &&
-      /^Nordlys .+: udført [\d.]+,\d\d kr\., heraf [\d.]+,\d\d kr\. tilbageholdt, faktureret [\d.]+,\d\d kr\.$/.test(nordlysSaid) &&
-      flat(await nordlys.locator(".firm-held").innerText()) === (nordlysSaid.match(/heraf ([\d.]+,\d\d kr\.)/)?.[1] ?? "–"),
+      // Exact: øre where an amount has them, never ",00".
+      /^Nordlys .+: udført [\d.]+(?:,(?!00)\d\d)? kr\., heraf [\d.]+(?:,(?!00)\d\d)? kr\. tilbageholdt, faktureret [\d.]+(?:,(?!00)\d\d)? kr\.$/.test(
+        nordlysSaid,
+      ) &&
+      flat(await nordlys.locator(".firm-held").innerText()) === (nordlysSaid.match(/heraf ([\d.]+(?:,\d\d)? kr\.)/)?.[1] ?? "–"),
     `${nordlysSaid} | ${chartKey.slice(0, 120)}`,
   );
   // The QC of 2026-12-20: the held-back share, and an invoice's part approved before, were the same colour at 40 %, 1.74:1
@@ -241,8 +244,7 @@ const nextAfter = async (pg, number) => {
   const flag = nordlys.locator(".firm-beyond");
   check(
     "a firm invoicing beyond the work says so in its row, with the icon",
-    flat((await flag.textContent().catch(() => "")) ?? "") === "25.510,00 kr. ud over arbejdet" &&
-      (await flag.locator("svg").count()) === 1,
+    flat((await flag.textContent().catch(() => "")) ?? "") === "25.510 kr. ud over arbejdet" && (await flag.locator("svg").count()) === 1,
     flat((await flag.textContent().catch(() => "")) ?? ""),
   );
   const amounts = flat(
@@ -252,7 +254,7 @@ const nextAfter = async (pg, number) => {
       .catch(() => ""),
   );
   // Work done, held back of it (charts 5), and invoiced.
-  check("its amounts are said in kroner", amounts === "416.100,00 kr. 41.610,00 kr. 400.000,00 kr.", amounts);
+  check("its amounts are said in kroner", amounts === "416.100 kr. 41.610 kr. 400.000 kr.", amounts);
   check(
     "a firm within the work has no such line",
     (await pg.locator(".ue-chart li").filter({ hasText: "Højt & Sikkert" }).locator(".firm-beyond").count()) === 0,
