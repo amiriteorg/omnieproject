@@ -138,6 +138,9 @@ describe("portfolioMonths", () => {
     ]);
     expect([p.projects, p.tooLong, p.unlabelled]).toEqual([1, 1, 1]);
     expect(p.finances.months[0]?.figures.cost).toEqual(a("1"));
+    // What is left out is named, so a sum short of what was invoiced says why (the audit of 2026-12-21, charts 1).
+    expect(p.withoutSheet.map((r) => r.number)).toEqual(["7"]);
+    expect(p.undated.map((r) => r.number)).toEqual(["2", "4", "5", "6"]);
   });
 
   it("is empty without projects to add", () => {

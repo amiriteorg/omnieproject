@@ -606,6 +606,8 @@ const EN = {
     portfolioUnreadable: "Months shown as ? can't be added up: {projects} hold a figure in their months that can't be read.",
     portfolioUnreadableOne: "Months shown as ? can't be added up: {project} holds a figure in its months that can't be read.",
     portfolioMore: "{count} more",
+    portfolioWithoutSheet: "Not included: {projects}, without a Budgetark.",
+    portfolioUndated: "Not included: {projects}, without dated months in the Budgetark.",
     portfolioDisagree:
       "The months' revenue can't be added up: {projects} have two rows labelled Indtægter i alt, and which is the total can't be told.",
     portfolioDisagreeOne:

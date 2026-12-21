@@ -83,6 +83,11 @@ export interface PortfolioMonths {
   readonly disagreeing: readonly ProjectRow[];
   /** Projects whose Før opstart is in it, dated the month before their first month. */
   readonly beforeStart: number;
+  /** Projects left out because they have no Budgetark yet: named, so a sum short of an invoiced total says why. */
+  readonly withoutSheet: readonly ProjectRow[];
+  /** Projects left out because their Budgetark has no months that can be dated (none, out of order, without a year, or
+   * left out for its size). */
+  readonly undated: readonly ProjectRow[];
 }
 
 /** The months of the given projects added up, earliest first, every month between the first and the last. The rows
@@ -92,6 +97,8 @@ export function portfolioMonths(rows: readonly ProjectRow[]): PortfolioMonths {
   const revenue = new Map<number, Sum>();
   const unreadable: ProjectRow[] = [];
   const disagreeing: ProjectRow[] = [];
+  const withoutSheet: ProjectRow[] = [];
+  const undated: ProjectRow[] = [];
   // Whether a month's revenue is unknown for another reason than two disagreeing total rows: then the summed months
   // can't say that reason alone.
   let otherRevenueUnknown = false;
@@ -104,9 +111,15 @@ export function portfolioMonths(rows: readonly ProjectRow[]): PortfolioMonths {
   const put = (map: Map<number, Sum>, at: number, value: SheetValue) => map.set(at, add(map.get(at) ?? NOTHING, value));
   for (const row of rows) {
     const finances = row.plan?.finances;
-    if (!finances || finances.leftOut || finances.monthProblem || finances.months.length === 0) continue;
+    if (!finances) {
+      withoutSheet.push(row);
+      continue;
+    }
     const placed = finances.months.map((m) => (m.month === null ? null : index(m.month)));
-    if (placed.some((i) => i === null)) continue;
+    if (finances.leftOut || finances.monthProblem || placed.length === 0 || placed.some((i) => i === null)) {
+      undated.push(row);
+      continue;
+    }
     if (finances.moreMonths > 0) {
       tooLong += 1;
       continue;
@@ -165,6 +178,8 @@ export function portfolioMonths(rows: readonly ProjectRow[]): PortfolioMonths {
     unreadable,
     disagreeing,
     beforeStart,
+    withoutSheet,
+    undated,
     finances: {
       groups: [],
       total: { budget: { state: "blank" }, toDate: { state: "blank" }, left: { state: "blank" } },

@@ -603,6 +603,8 @@ export const desktopDa: DesktopUi = {
     portfolioUnreadable: "Måneder vist som ? kan ikke lægges sammen: {projects} har et tal i deres måneder, der ikke kan læses.",
     portfolioUnreadableOne: "Måneder vist som ? kan ikke lægges sammen: {project} har et tal i sine måneder, der ikke kan læses.",
     portfolioMore: "{count} flere",
+    portfolioWithoutSheet: "Ikke med: {projects}, uden Budgetark.",
+    portfolioUndated: "Ikke med: {projects}, uden daterede måneder i Budgetarket.",
     portfolioDisagree:
       "Indtægterne i månederne kan ikke lægges sammen: {projects} har to linjer, der hedder Indtægter i alt, og det kan ikke ses, hvilken der er totalen.",
     portfolioDisagreeOne:
