@@ -11,7 +11,7 @@ import { cn } from "../lib/utils.ts";
 // Ordrebogen (Nøgletal): what is sold, as dots, each a fixed amount of money, piled up by the DG each project is expected
 // to end at. Drag across the pile (or move the handles under it) to take a slice: the dots in it turn glass blue, and the
 // figures under it say how much, how big a share, and at what DG. Let go, and the slice's dots leave the pile and line up
-// by project, invoiced solid and still to invoice hollow, each row one press from its project; Læg tilbage puts them
+// by project, invoiced solid and still to invoice paler, each row one press from its project; Læg tilbage puts them
 // back. The icon's halftone, opened up into money. Every amount said is summed exactly (Dec); only the picture is
 // rounded, to whole dots.
 
@@ -52,14 +52,15 @@ const known = (p: ProjectRow | undefined): Dec | null => {
     return null;
   }
 };
-/** The slice's swatch in a sentence: solid for invoiced, hollow for still to invoice. Drawing only: the words say it. */
+/** The slice's swatch in a sentence: solid for invoiced, paler and hollow for still to invoice, as the dots are drawn.
+ *  Drawing only: the words say it. */
 function Key({ hollow }: { hollow?: boolean }) {
   return (
     <span
       aria-hidden="true"
       className={cn(
         "mr-[7px] ml-px inline-block size-[9px] rounded-[1.5px] align-[0.06em]",
-        hollow ? "shadow-[inset_0_0_0_1.5px_var(--accent)]" : "bg-[var(--accent)]",
+        hollow ? "bg-[var(--swarm-coming)] shadow-[inset_0_0_0_1.5px_var(--accent)]" : "bg-[var(--accent)]",
       )}
     />
   );
@@ -91,6 +92,7 @@ function inksOf(probe: HTMLElement | null) {
     aside: read("--swarm-aside", "#b4c0cc"),
     quiet: read("--swarm-quiet", "rgba(64, 86, 114, 0.2)"),
     chosen: read("--accent", "#335f91"),
+    coming: read("--swarm-coming", "#a3b7ce"),
   };
 }
 
