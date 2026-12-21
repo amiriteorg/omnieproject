@@ -353,6 +353,100 @@ const rows = async (pg) => (await pg.locator(".kf-margins li button").allInnerTe
     ring.outline === ring.accent && ring.width === "2px" && ring.style === "solid",
     JSON.stringify(ring),
   );
+  // ── Ind og ud thinks out loud (place 4 of docs/plans/thinking-out-loud.md): the answer first, months taken ──
+  {
+    const says = async () => flat(await chart.locator(".in-out-says").innerText());
+    /** Øre from "1.234.567,89 kr." (the n-th amount in a text). */
+    const ore = (text, n = 0) => {
+      const all = [...text.matchAll(/(-?[\d.]+),(\d\d)\skr\./g)];
+      const m = all[n];
+      return m ? BigInt(m[1].replace(/\./g, "")) * 100n + BigInt(m[2]) : null;
+    };
+    const whole = await says();
+    const look = await chart.locator(".in-out-says").evaluate((el) => {
+      const st = getComputedStyle(el);
+      return `${st.fontSize} ${st.fontWeight} ${el.getAttribute("aria-live")}`;
+    });
+    check(
+      "Ind og ud leads with its answer: every month shown, what comes in, what of it is overdue, and what goes out",
+      whole.startsWith("December 2025–marts 2027: ") && / ind, heraf .+ forfalden, og .+ ud$/.test(whole) && look === "20px 600 polite",
+      `${whole} · ${look}`,
+    );
+    check(
+      "…its overdue the very amount Forfalden fakturering says, to the øre",
+      ore(whole, 1) !== null && ore(whole, 1) === ore(late),
+      `${whole} | ${late}`,
+    );
+    // Back to December, then Shift and the right arrow: December and January taken.
+    await chart.getByRole("slider").focus();
+    await pg.keyboard.press("ArrowLeft");
+    await pg.keyboard.press("Shift+ArrowRight");
+    const two = await says();
+    const dimmed = await chart.locator("svg g.opacity-30").count();
+    check(
+      "Shift and an arrow take a span: the sentence says it, summed exactly (December's overdue and January's instalment)",
+      two.startsWith("December 2026–januar 2027: ") && ore(two, 0) === ore(late) + ore(soon) && ore(two, 1) === ore(late),
+      `${two} | ${soon} | ${late}`,
+    );
+    check(
+      "…the readout sums the same months, and the months outside dim",
+      flat(await chart.locator(".readout").innerText()).startsWith("december 2026–januar 2027 · 2 måneder") && dimmed === 14,
+      `${flat(await chart.locator(".readout").innerText())} · ${dimmed} dimmed`,
+    );
+    check(
+      "…said in the chart's value too",
+      ((await chart.getByRole("slider").getAttribute("aria-valuetext")) ?? "").startsWith(
+        "Ind og ud, 16 måneder. december 2026–januar 2027: Faktureret 0 · Planlagt ",
+      ),
+    );
+    const put = chart.getByRole("button", { name: "Læg tilbage" });
+    const offered = (await put.count()) === 1;
+    await pg.keyboard.press("Escape");
+    check(
+      "Læg tilbage is offered while months are taken; Escape puts every month back, the focus kept",
+      offered &&
+        (await says()) === whole &&
+        (await chart.locator("svg g.opacity-30").count()) === 0 &&
+        (await put.count()) === 0 &&
+        (await pg.evaluate(() => document.activeElement?.getAttribute("role"))) === "slider",
+    );
+    // A drag across the months takes them too, selects no text, and Læg tilbage lets go.
+    const box = await chart.getByRole("slider").boundingBox();
+    const y = box.y + box.height / 2;
+    await pg.mouse.move(box.x + box.width * 0.4, y);
+    await pg.mouse.down();
+    await pg.mouse.move(box.x + box.width * 0.55, y, { steps: 5 });
+    await pg.mouse.move(box.x + box.width * 0.7, y, { steps: 5 });
+    await pg.mouse.up();
+    const dragged = await says();
+    const selected = await pg.evaluate(() => window.getSelection()?.toString() ?? "");
+    check(
+      "a drag across the months takes them, and selects no text",
+      dragged !== whole && /^[A-ZÆØÅ][a-zæøå]+–[a-zæøå]+ 2026: /.test(dragged) && selected === "",
+      `${dragged} · selected "${selected}"`,
+    );
+    await put.click();
+    check("…and Læg tilbage puts every month back", (await says()) === whole && (await put.count()) === 0);
+    // Under reduced motion the months dim at once.
+    await pg.emulateMedia({ reducedMotion: "reduce" });
+    await chart.getByRole("slider").focus();
+    await pg.keyboard.press("Shift+ArrowLeft");
+    // "no span taken" where the keys took none (then the check says so rather than the suite stopping).
+    const still = await pg.evaluate(() => {
+      const g = document.querySelector(".kf-in-out svg g.opacity-30");
+      return g ? getComputedStyle(g).transitionProperty : "no span taken";
+    });
+    check("under reduced motion nothing fades: the months outside are simply dim", still === "none", still);
+    await pg.keyboard.press("Escape");
+    await pg.emulateMedia({ reducedMotion: "no-preference" });
+    const spanAxe = await (async () => {
+      await chart.getByRole("slider").focus();
+      await pg.keyboard.press("Shift+ArrowRight");
+      return audit(pg);
+    })();
+    check("axe, a span taken", spanAxe.length === 0, spanAxe.join(", "));
+    await pg.keyboard.press("Escape");
+  }
   // The audit of 2026-12-20 (C10): the chart could be read only a month at a time. As a table, every month at once.
   await chart
     .getByRole("button", { name: "Vis som tabel" })

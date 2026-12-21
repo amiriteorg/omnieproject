@@ -3355,7 +3355,14 @@ const EN = {
       overdueAt: "of which overdue {amount}",
       approvedAt: "Subcontractors approved {amount}",
       waitingAt: "to decide {amount}",
-      label: "In and out, {count} months. {month}: {summary}. Use the arrow keys for another month.",
+      label:
+        "In and out, {count} months. {month}: {summary}. Use the arrow keys for another month, and Shift with the arrow keys for more.",
+      /** The sentence over the chart: the months taken, or every month shown, summed exactly (place 4). */
+      says: "{period}: {in} in and {out} out",
+      saysOverdue: "{period}: {in} in, {overdue} of it overdue, and {out} out",
+      saysNone: "{period}: no instalments, and {out} out",
+      months: "{count} months",
+      putBack: "Put back",
       undated: "{count} instalments without a date aren't included: {amount}.",
       undatedOne: "1 instalment without a date isn't included: {amount}.",
       noneAt: "No instalments",
