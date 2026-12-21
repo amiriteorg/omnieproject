@@ -2889,6 +2889,7 @@ export const desktopDa: DesktopUi = {
     peopleOne: "1 person",
     approved: "Godkendt",
     approvedOf: "{done} af {count}",
+    noSheets: "Ingen timesedler",
     status: "Status",
     open: "Åben",
     openFrom: "Kan godkendes fra {from}, senest {date}",

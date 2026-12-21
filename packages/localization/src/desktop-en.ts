@@ -2894,6 +2894,7 @@ const EN = {
     peopleOne: "1 person",
     approved: "Approved",
     approvedOf: "{done} of {count}",
+    noSheets: "No timesheets",
     status: "Status",
     open: "Open",
     openFrom: "Can be approved from {from}, by {date}",
