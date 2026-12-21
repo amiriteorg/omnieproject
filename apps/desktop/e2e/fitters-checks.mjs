@@ -75,7 +75,7 @@ await open(pg, "Strandvejen 12");
   check(
     "a project's sections bar names every section its page has, in its order",
     names.join(",") ===
-      "Hvor ender vi?,Budget,Til underskrift,Økonomi,Måned for måned,e-conomic,Betalingsplan,Stade,UE,Timer,Tilbud,Disponeret,Fase,Montører,Bemanding,Datakilder",
+      "Hvor ender vi?,Budget,Til underskrift,Økonomi,Måned for måned,e-conomic,Betalingsplan,Stade,UE,Tilbud,Timer,Disponeret,Fase,Bemanding,Montører,Datakilder",
     names.join(","),
   );
   // Without its button (as before the fix), the check below says so rather than the run stopping here.
@@ -84,9 +84,101 @@ await open(pg, "Strandvejen 12");
     .click({ timeout: 5_000 })
     .catch(() => {});
   await pg.waitForTimeout(400);
-  const top = await pg.evaluate(() => Math.round(document.getElementById("fitters-title")?.getBoundingClientRect().top ?? -1));
-  check("Montører brings its own heading to the top", top > 0 && top < 200, `${top}px`);
+  // To the top, under the bar, or as near as the page goes: since decision 15 Montører is near its end, under Bemanding.
+  const went = await pg.evaluate(() => {
+    const s = document.scrollingElement;
+    return {
+      top: Math.round(document.getElementById("fitters-title")?.getBoundingClientRect().top ?? -1),
+      bar: Math.round(document.querySelector(".section-bar")?.getBoundingClientRect().bottom ?? -1),
+      end: s ? s.scrollHeight - s.clientHeight - s.scrollTop <= 1 : false,
+      focused: document.activeElement?.id ?? "",
+    };
+  });
+  check(
+    "Montører brings its own heading to the top, or as near as the page goes, the keyboard on it",
+    went.top > went.bar && (went.top < 200 || went.end) && went.focused === "fitters-title",
+    JSON.stringify(went),
+  );
   await pg.evaluate(() => window.scrollTo(0, 0));
+}
+
+// ── Short sections two by two where the page is wide ─────────────────────────────────────────────────────────────────
+// The owner's decision 15 of 2026-12-21: 036's page was about 7,060 px tall at 1440 px, one section under the other at
+// any width, most of them using little of it. Where the page is 1,100 px wide or more, Budget sits beside Til
+// underskrift, Timer beside Disponeret, Fase beside Bemanding and Montører beside Datakilder; narrower, they stay one
+// under the other. A pair with one of its two gives it the width, and one with neither leaves no gap.
+{
+  const PAIRS = [
+    ["project-budget-title", "to-sign"],
+    ["hours-title", "commitments-title"],
+    ["phase-title", "crew-on"],
+    ["fitters-title", "sources-title"],
+  ];
+  /** Each pair's two halves, by their headings: side by side, one under the other, and their widths. */
+  const placed = (p) =>
+    p.evaluate(
+      (pairs) =>
+        pairs.map(([a, b]) => {
+          const box = (id) => document.getElementById(id)?.closest(".pair > *")?.getBoundingClientRect() ?? null;
+          const [l, r] = [box(a), box(b)];
+          if (!l || !r) return null;
+          return {
+            side: Math.round(l.top) === Math.round(r.top) && l.right <= r.left,
+            under: l.bottom <= r.top,
+            widths: [Math.round(l.width), Math.round(r.width)],
+          };
+        }),
+      PAIRS,
+    );
+  const narrow = await placed(pg);
+  check(
+    "at 1280 px the short sections stay one under the other",
+    narrow.every((p) => p?.under === true),
+    JSON.stringify(narrow),
+  );
+  const wide = await page(1440);
+  await open(wide, "Strandvejen 12");
+  const pairs = await placed(wide);
+  check(
+    "at 1440 px Budget, Timer, Fase and Montører each have their pair beside them, the two as wide",
+    pairs.every((p) => p?.side === true && Math.abs(p.widths[0] - p.widths[1]) <= 1),
+    JSON.stringify(pairs),
+  );
+  const tall = await wide.evaluate(() => document.querySelector("section.view")?.scrollHeight ?? 0);
+  check("036's page is shorter for it, under 6,700 px at 1440 px (7,059 one under the other)", tall > 0 && tall < 6700, `${tall}px`);
+  check(
+    "nothing on it scrolls sideways",
+    (await wide.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)) === 0,
+  );
+  // Lyngby Hovedgade 22 has nothing to sign, and Servicearbejder 2026 no Budgetark, so neither hours nor commitments.
+  /** Back to Projekter, and another project from its list (its name there follows its number). */
+  const other = async (name) => {
+    await wide.locator(".crumbs button").first().click();
+    await wide.getByRole("heading", { name: "Projekter" }).waitFor();
+    await wide.getByText(name).first().click();
+    await wide.locator(".project-fitters li, .project-fitters p").first().waitFor({ timeout: 15_000 });
+  };
+  await other("Lyngby Hovedgade 22");
+  const alone = await wide.evaluate(() => {
+    const budget = document.getElementById("project-budget-title")?.closest(".pair > *")?.getBoundingClientRect();
+    const pair = document.getElementById("project-budget-title")?.closest(".pair")?.getBoundingClientRect();
+    return {
+      budget: Math.round(budget?.width ?? 0),
+      pair: Math.round(pair?.width ?? -1),
+      signs: document.getElementById("to-sign") !== null,
+    };
+  });
+  check(
+    "a section whose pair isn't there takes the width",
+    !alone.signs && alone.budget > 1000 && alone.budget === alone.pair,
+    JSON.stringify(alone),
+  );
+  await other("Servicearbejder 2026");
+  const empty = await wide.evaluate(() =>
+    [...document.querySelectorAll(".pair")].filter((p) => p.children.length === 0).map((p) => getComputedStyle(p).display),
+  );
+  check("a pair with neither is not drawn, so it leaves no gap", empty.length === 1 && empty[0] === "none", JSON.stringify(empty));
+  await wide.close();
 }
 
 // ── What the project's hours are, and what they cost ─────────────────────────────────────────────────────────────────

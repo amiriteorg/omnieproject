@@ -511,7 +511,7 @@ for (const theme of ["light", "dark"]) {
   check(
     "the section bar names every section, Budget, Stade, UE and Fase among them, in the page's order",
     bar.join("|") ===
-      "Hvor ender vi?|Budget|Økonomi|Måned for måned|e-conomic|Betalingsplan|Stade|UE|Disponeret|Fase|Montører|Bemanding|Datakilder",
+      "Hvor ender vi?|Budget|Økonomi|Måned for måned|e-conomic|Betalingsplan|Stade|UE|Disponeret|Fase|Bemanding|Montører|Datakilder",
     bar.join("|"),
   );
   const targets = [
