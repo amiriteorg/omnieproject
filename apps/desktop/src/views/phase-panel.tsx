@@ -117,7 +117,7 @@ export function PhasePanel({ t, lang, row, phasing }: { t: DesktopUi; lang: Lang
   const unreadable = phasing.problem !== null;
 
   return (
-    <Panel className="phase-panel mb-4 pb-4" aria-labelledby={PHASE_TITLE}>
+    <Panel className="phase-panel my-4 pb-4" aria-labelledby={PHASE_TITLE}>
       <PanelHead id={PHASE_TITLE} title={t.phases.title} info={t.phases.intro} kept={t.app.keptHere} />
       <div className="grid gap-3 px-5 pt-3">
         {unreadable ? (

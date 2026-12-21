@@ -626,7 +626,9 @@ export function WhereWeEnd({
 // In the page's own order (project.tsx), so the bar reads as the page does.
 // In the page's order. Where a name covers two sections (Omnie's payment plan and the workbook's), it leads to the first
 // of them that is there. Every money section is named, Fase after them, as it is on the page (the audit of 2026-12-20,
-// Sales 10); and every section the page has, by the name its heading has (the audit of 2026-12-21, shell 9).
+// Sales 10); and every section the page has, by the name its heading has (the audit of 2026-12-21, shell 9). Two
+// sections side by side are named left first (the owner's decision 15 of 2026-12-21): Tilbud before Timer and
+// Disponeret, Bemanding beside Fase before Montører and Datakilder.
 const SECTIONS = [
   [["ending-title"], "sectionEnding"],
   [["project-budget-title"], "sectionBudget"],
@@ -637,12 +639,12 @@ const SECTIONS = [
   [["project-payment-plan", "payments-title"], "sectionPayments"],
   [["project-stade"], "sectionStade"],
   [["project-subcontracts"], "sectionSubcontracts"],
-  [["hours-title"], "sectionHours"],
   [["offer-title"], "sectionOffer"],
+  [["hours-title"], "sectionHours"],
   [["commitments-title"], "sectionCommitments"],
   [["phase-title"], "sectionPhase"],
-  [["fitters-title"], "sectionFitters"],
   [["crew-on"], "sectionCrew"],
+  [["fitters-title"], "sectionFitters"],
   [["sources-title"], "sectionSources"],
 ] as const;
 

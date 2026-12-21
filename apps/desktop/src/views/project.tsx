@@ -40,6 +40,12 @@ import { ToSign } from "./to-sign.tsx";
 // what is left to invoice, each large over its bar; then its finances from the Budgetark, by cost type and by
 // month; then where the figures come from.
 
+/** Two short sections side by side where the page is wide (the owner's decision 15 of 2026-12-21), one under the other as
+ * before where it isn't; one alone takes the width, and none leaves no gap. Each half is the `work` container its section
+ * lays itself out by, so a section in a half lays out as it does on a narrower page. */
+const PAIR =
+  "pair empty:hidden @min-[1100px]/work:my-4 @min-[1100px]/work:grid @min-[1100px]/work:grid-cols-2 @min-[1100px]/work:gap-4 @min-[1100px]/work:*:my-0! @min-[1100px]/work:*:@container/work @min-[1100px]/work:[&>:only-child]:col-span-2";
+
 // A worked-out figure, large, with how it is worked out under it; its bar below, to the øre. Past zero it says
 // so in words ("Over budget med") and shows how far past, rather than a negative amount under "left".
 function Stand({
@@ -401,12 +407,14 @@ export function ProjectView({
             )}
           </div>
 
-          {/* The budget kept in Omnie (module 3), beside the figures above: where there is a store of records. */}
-          {budgets ? (
-            <ProjectBudgetPanel t={t} lang={lang} project={row.number} revenue={row.revenue} costBudget={row.costBudget} {...budgets} />
-          ) : null}
-
-          <ToSign t={t} lang={lang} plan={row.plan} />
+          {/* The short sections go two by two where the page is wide (PAIR):
+            the budget kept in Omnie (module 3), where there is a store of records, beside what waits for a signature. */}
+          <div className={PAIR}>
+            {budgets ? (
+              <ProjectBudgetPanel t={t} lang={lang} project={row.number} revenue={row.revenue} costBudget={row.costBudget} {...budgets} />
+            ) : null}
+            <ToSign t={t} lang={lang} plan={row.plan} />
+          </div>
 
           {/* The money together (Økonomi, then what e-conomic says), then who is on the job, then where it all comes
             from: the order the section bar names them in. */}
@@ -478,73 +486,83 @@ export function ProjectView({
               toSubcontracts={toSubcontracts}
             />
           ) : null}
-          <HoursPanel t={t} lang={lang} row={row} />
-          {/* The offer the project was sold on, and its calculation (views/offer.tsx). */}
+          {/* The offer the project was sold on, and its calculation (views/offer.tsx): too long to pair, so above the hours,
+            which pair with what is ordered. */}
           <OfferPanel t={t} lang={lang} row={row} />
 
-          {/* What is ordered and not yet invoiced, recorded here and kept on this computer only: Hvor ender vi? counts it. */}
-          {/* Only for a project with a Budgetark: one known from e-conomic alone has no forecast, and its key changes once a
-            Budgetark is found, which would leave what was recorded under it behind (the review of #47). */}
-          {capabilities.editing && row.plan && row.key.startsWith("plan:") ? (
-            <CommitmentsPanel t={t} lang={lang} row={row} committing={committing} />
-          ) : null}
+          <div className={PAIR}>
+            <HoursPanel t={t} lang={lang} row={row} />
+            {/* What is ordered and not yet invoiced, recorded here and kept on this computer only: Hvor ender vi? counts it. */}
+            {/* Only for a project with a Budgetark: one known from e-conomic alone has no forecast, and its key changes once a
+              Budgetark is found, which would leave what was recorded under it behind (the review of #47). */}
+            {capabilities.editing && row.plan && row.key.startsWith("plan:") ? (
+              <CommitmentsPanel t={t} lang={lang} row={row} committing={committing} />
+            ) : null}
+          </div>
 
           {/* Where the project is in its lifecycle, and since when; set here, kept on this computer only. Below the money, which a
-            page opens on (the audit of 2026-12-20, Sales 10); the phase itself is beside the title, and leads here. */}
-          {capabilities.editing ? <PhasePanel t={t} lang={lang} row={row} phasing={phasing} /> : null}
+            page opens on (the audit of 2026-12-20, Sales 10); the phase itself is beside the title, and leads here. Beside it,
+            who is planned on the project, and when. */}
+          <div className={PAIR}>
+            {capabilities.editing ? <PhasePanel t={t} lang={lang} row={row} phasing={phasing} /> : null}
+            <ProjectCrew t={t} lang={lang} project={row.number} projectKey={row.key} projects={data.projects} open={toCrew} />
+          </div>
 
-          {/* Who registers hours on the project, and what they cost (module 7), where the organization's records are. */}
-          {budgets ? (
-            <ProjectFittersPanel
-              t={t}
-              lang={lang}
-              row={row}
-              orgId={budgets.orgId}
-              waiting={budgets.waiting}
-              role={budgets.role}
-              toHours={toHours ?? undefined}
-            />
-          ) : null}
-          <ProjectCrew t={t} lang={lang} project={row.number} projectKey={row.key} projects={data.projects} open={toCrew} />
-
-          <h2 id="sources-title" className="section-title mt-8 mb-3 scroll-mt-[64px] font-semibold text-[15px] text-ink">
-            {t.project.sources}
-          </h2>
-          <div className="cards grid grid-cols-[repeat(auto-fill,minmax(min(320px,100%),1fr))] gap-4">
-            <Panel as="article" className="grid content-start gap-1.5 px-5 py-4">
-              <h3 className="m-0 font-semibold text-[14px] text-ink">{t.project.budgetark}</h3>
-              {row.plan ? (
-                <>
-                  <p className="m-0 text-ink-2">
-                    {t.project.file}: <span className="font-mono text-[12.5px] text-ink">{row.plan.file}</span>
-                  </p>
-                  <div className="mt-1.5">
-                    <OpenSheets t={t} lang={lang} file={row.plan.file} label={t.sheet.openWorkbook} />
-                  </div>
-                </>
-              ) : (
-                <p className="m-0 text-ink-3">{t.project.noBudgetark}</p>
-              )}
-            </Panel>
-            <Panel as="article" className="grid content-start gap-1.5 px-5 py-4">
-              <h3 className="m-0 font-semibold text-[14px] text-ink">{t.project.economic}</h3>
-              {row.economic ? (
-                <>
-                  {/* Under the card's own heading "e-conomic", so not said again. */}
-                  <p className="m-0">
-                    {fill(t.project.economicCard, { number: row.economic.number, company: row.economic.connectionName })}
-                  </p>
-                  {/* A project only in e-conomic isn't paired with anything (the QA run of 2026-12-18 found it said "by hand"). */}
-                  <p className="m-0 text-ink-3">
-                    {!row.plan ? t.project.economicOnly : row.economic.byNumber ? t.project.pairedByNumber : t.project.pairedByHand}
-                  </p>
-                  {row.economic.closed ? <p className="m-0 text-ink-3">{t.project.closedInEconomic}</p> : null}
-                </>
-              ) : (
-                <p className="m-0 text-ink-3">{t.project.notPaired}</p>
-              )}
-              <Pairing t={t} row={row} data={data} reload={reload} />
-            </Panel>
+          {/* Who registers hours on the project, and what they cost (module 7), where the organization's records are; beside
+            it, where the page's figures come from. */}
+          <div className={PAIR}>
+            {budgets ? (
+              <ProjectFittersPanel
+                t={t}
+                lang={lang}
+                row={row}
+                orgId={budgets.orgId}
+                waiting={budgets.waiting}
+                role={budgets.role}
+                toHours={toHours ?? undefined}
+              />
+            ) : null}
+            <div className="sources mt-8">
+              <h2 id="sources-title" className="section-title mb-3 scroll-mt-[64px] font-semibold text-[15px] text-ink">
+                {t.project.sources}
+              </h2>
+              <div className="cards grid grid-cols-[repeat(auto-fill,minmax(min(320px,100%),1fr))] gap-4">
+                <Panel as="article" className="grid content-start gap-1.5 px-5 py-4">
+                  <h3 className="m-0 font-semibold text-[14px] text-ink">{t.project.budgetark}</h3>
+                  {row.plan ? (
+                    <>
+                      <p className="m-0 text-ink-2">
+                        {t.project.file}: <span className="font-mono text-[12.5px] text-ink">{row.plan.file}</span>
+                      </p>
+                      <div className="mt-1.5">
+                        <OpenSheets t={t} lang={lang} file={row.plan.file} label={t.sheet.openWorkbook} />
+                      </div>
+                    </>
+                  ) : (
+                    <p className="m-0 text-ink-3">{t.project.noBudgetark}</p>
+                  )}
+                </Panel>
+                <Panel as="article" className="grid content-start gap-1.5 px-5 py-4">
+                  <h3 className="m-0 font-semibold text-[14px] text-ink">{t.project.economic}</h3>
+                  {row.economic ? (
+                    <>
+                      {/* Under the card's own heading "e-conomic", so not said again. */}
+                      <p className="m-0">
+                        {fill(t.project.economicCard, { number: row.economic.number, company: row.economic.connectionName })}
+                      </p>
+                      {/* A project only in e-conomic isn't paired with anything (the QA run of 2026-12-18 found it said "by hand"). */}
+                      <p className="m-0 text-ink-3">
+                        {!row.plan ? t.project.economicOnly : row.economic.byNumber ? t.project.pairedByNumber : t.project.pairedByHand}
+                      </p>
+                      {row.economic.closed ? <p className="m-0 text-ink-3">{t.project.closedInEconomic}</p> : null}
+                    </>
+                  ) : (
+                    <p className="m-0 text-ink-3">{t.project.notPaired}</p>
+                  )}
+                  <Pairing t={t} row={row} data={data} reload={reload} />
+                </Panel>
+              </div>
+            </div>
           </div>
         </div>
         {asking ? (
