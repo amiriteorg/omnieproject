@@ -4,16 +4,19 @@ import {
   invoiceFlaws,
   progressOf,
   readCalculation,
+  readPaymentPlan,
   readStade,
   readSubcontract,
   readSubcontractInvoice,
   revisionOf,
   subcontractFigures,
+  toInvoice,
 } from "@omnie/finance";
 import { describe, expect, it } from "vitest";
 import { newCalculation } from "../calculation.ts";
 import { DEMO_FITTER, type Records, type Result } from "../records.ts";
-import { type DemoActor, demoRecords } from "./records.ts";
+import { company, toOre } from "./portfolio.ts";
+import { type DemoActor, demoPaymentPlans, demoRecords } from "./records.ts";
 
 // The demo's records: the portal's rules (versions, conflicts, approval freezes, figures worked out on saving) in the page's
 // memory, starting from two invented calculations.
@@ -293,6 +296,36 @@ describe("the demo's payment plans (module 5)", () => {
     value(await records.approve("change-order", order.id, 1, "Underskrevet"));
     expect(value(await records.save("payment-plan", first.id, 1, withOrder)).record.version).toBe(2);
     expect(await failure(records.approve("payment-plan", first.id, 2, "Aftalt"))).toEqual({ code: "forbidden" });
+  });
+});
+
+describe("the demo's payment plans to start with (2026-12-21)", () => {
+  it("are one for each project under way, as its Faktureringsskema and e-conomic have it, one due soon and one overdue", async () => {
+    const records = demoRecords(() => NOW);
+    const listed = value(await records.list("payment-plan")).records;
+    expect(listed.map((h) => h.project).sort()).toEqual(["036", "038", "041", "046"]);
+    expect(listed.every((h) => h.state === "draft")).toBe(true);
+    const made = company(NOW).made;
+    const plans = demoPaymentPlans(NOW);
+    for (const plan of plans) {
+      const read = readPaymentPlan(plan.body);
+      if (!read.ok) throw new Error(`${plan.project}: ${JSON.stringify(read.problems)}`);
+      const project = made.find((m) => m.plan.number === plan.project);
+      const sheet = project?.plan.paymentPlan;
+      if (!project || !sheet) throw new Error(plan.project);
+      // Every row the sheet has, each invoiced one with its invoice, and what is invoiced is what e-conomic has.
+      expect(read.plan.milestones.map((m) => [m.name, m.invoice])).toEqual(sheet.items.map((it) => [it.label, it.invoice?.number ?? null]));
+      expect(toOre(read.figures.invoiced.toFixed())).toBe(project.economic?.invoiced);
+      // The sum agreed is every row, so no row is past the contract.
+      expect(read.plan.contract).toEqual({ kind: "stated", amount: read.figures.planned.toFixed(2) });
+    }
+    const soon = toInvoice(
+      plans.map((p) => readPaymentPlan(p.body)).flatMap((r) => (r.ok ? [r.plan] : [])),
+      "2026-12-19",
+    );
+    expect(soon.soonCount).toBe(1);
+    expect(soon.overdueCount).toBe(1);
+    expect(soon.undatedCount).toBe(0);
   });
 });
 
