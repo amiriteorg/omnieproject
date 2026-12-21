@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { EMPTY, LINK, PAGE_BODY, PageHead } from "../components/page.tsx";
 import { KpiStrip, Panel, PanelHead, Reading } from "../components/panel.tsx";
 import { Button } from "../components/ui/button.tsx";
-import { ExportButton } from "../components.tsx";
+import { ExportButton, Meter } from "../components.tsx";
 import { Icon } from "../icons.tsx";
 import { newId } from "../lib/calculation.ts";
 import {
@@ -41,6 +41,9 @@ const HEAD =
 const CELL = "px-3 py-3 align-top [overflow-wrap:anywhere]";
 // What is planned and invoiced, from where the work area has room for them; narrower, what is left says enough.
 const WIDE_COLUMN = "hidden @min-[900px]/work:table-cell";
+
+/** An amount the list worked out, as a figure for a bar. */
+const known = (d: Dec) => ({ state: "known", amount: d.toFixed(2), source: "calculated" }) as const;
 /** The contract, on a phone left to the opened plan: what is to invoice and when says more there (the audit of
  * 2026-12-20, M10: the money columns left Næste rate one letter wide). */
 const NOT_ON_A_PHONE = "@max-[520px]/work:hidden";
@@ -429,8 +432,13 @@ export function PaymentPlansView({
                             </span>
                           )}
                         </td>
-                        <td className={cn(CELL, "text-right tabular-nums", WIDE_COLUMN)}>
+                        <td className={cn(CELL, "plan-invoiced text-right tabular-nums", WIDE_COLUMN)}>
                           {amount(lang, row.invoiced)}
+                          {/* How far the plan is invoiced, drawn: invoiced of planned, in invoicing's colour as in Ind og
+                              ud, and its percent (the review of 2026-12-21: the one money place with no picture). */}
+                          <span className="mt-1.5 block">
+                            <Meter lang={lang} part={known(row.invoiced)} whole={known(row.planned)} tone="invoiced" />
+                          </span>
                           {row.economic === null ? null : (
                             // Marked by its icon too, as Planlagt's is: amber alone said nothing to some (the audit of 2026-12-21).
                             <span className="payment-plan-economic flex items-center justify-end gap-1 text-[12.5px] text-warn">

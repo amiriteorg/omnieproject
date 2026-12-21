@@ -259,6 +259,8 @@ not a house style, and an instrument earns its place by answering faster than th
   up by project); it never swaps one chart for another. Læg tilbage, or Escape, puts them back.
 - **The Exact Words Rule.** The picture may round (to whole dots, to a compact "1,9 mio. kr."); the words beside it
   are summed exactly, and every exact figure is one look away (the figures under it, the table a screen reader reads).
+  Nøgletal's At se på is a list of what to fix, not words beside a picture: its amounts are whole kroner ("Over budget
+  med 50.827 kr.", the owner, 2026-12-21), the exact one where its way leads and in the export.
 - **The Speed Rule.** A frame of moving marks draws in under 8 ms (`e2e/order-book-checks.mjs` measures it); nothing
   draws while nothing moves; under reduced motion the marks are simply there. No dependency for what the platform
   does: Canvas 2D on typed arrays, Pointer Events, ResizeObserver, the Web Animations API (rows that glide to their

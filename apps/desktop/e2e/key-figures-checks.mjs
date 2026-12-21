@@ -205,13 +205,16 @@ const rows = async (pg) => (await pg.locator(".kf-margins li button").allInnerTe
   check(
     "each said in words with its icon: the fall in DG, over budget, a subcontractor beyond the work, invoiced behind the work",
     first.includes("DG er faldet 6,0 procentpoint siden salget") &&
-      // The QC of 2026-12-20: with its amount, the words of the project's page.
-      first.includes("Over budget med 50.826,66 kr.") &&
-      first.includes("Nordlys Altanmontage ApS: faktura NA-2077 er 25.510,00 kr. ud over arbejdet") &&
-      first.includes("Faktureret 89.800,00 kr. bag det udførte i november 2026") &&
+      // The QC of 2026-12-20: with its amount, the words of the project's page; in whole kroner (the owner,
+      // 2026-12-21), the exact amount a press away and in the export.
+      first.includes("Over budget med 50.827 kr.") &&
+      first.includes("Nordlys Altanmontage ApS: faktura NA-2077 er 25.510 kr. ud over arbejdet") &&
+      first.includes("Faktureret 89.800 kr. bag det udførte i november 2026") &&
       (await look.locator(":scope > ul > li").first().locator("svg.text-bad").count()) >= 3,
     first,
   );
+  const ore = (await look.locator(":scope > ul > li li").allInnerTexts()).map(flat).filter((l) => /\d,\d\d\s?kr\./.test(l));
+  check("At se på's amounts are whole kroner: no line carries øre (the owner, 2026-12-21)", ore.length === 0, ore.join(" | "));
   check(
     "the hours, everyone's: a month not approved by its day",
     (await look.getByText("Timer for november 2026 er ikke godkendt: 1 timeseddel").count()) === 1,
@@ -233,7 +236,15 @@ const rows = async (pg) => (await pg.locator(".kf-margins li button").allInnerTe
   await pg.getByRole("heading", { name: "Timer", level: 1 }).waitFor({ timeout: 15_000 });
   check("its way to Timer", true);
   await toPlace(pg);
-  await look.locator(":scope > ul > li").nth(1).getByRole("button", { name: "Åbn projektet" }).click();
+  // The project's name is the way to its page: no "Åbn projektet" beside each (4 of the panel's 11 buttons in the
+  // review of 2026-12-21).
+  check(
+    "each project's name is its way to its page, with no Åbn projektet beside it",
+    (await look.getByRole("button", { name: "Åbn projektet" }).count()) === 0 &&
+      (await look.locator(":scope > ul > li h3 button").count()) === (await look.locator(":scope > ul > li h3").count()) - 1,
+    `${await look.locator(":scope > ul > li h3 button").count()} of ${await look.locator(":scope > ul > li h3").count()}`,
+  );
+  await look.getByRole("button", { name: "041 Frederiksberg Allé 3, bagbygning" }).click();
   await pg.getByRole("heading", { name: "Frederiksberg Allé 3, bagbygning", level: 1 }).waitFor({ timeout: 15_000 });
   check("and to a project's page", true);
   await pg.close();
@@ -334,7 +345,7 @@ const rows = async (pg) => (await pg.locator(".kf-margins li button").allInnerTe
   const plan = look.locator(":scope > ul > li").filter({ hasText: "048 Lyngby Hovedgade 22" });
   check(
     "At se på says the instalment overdue, with the way to the plan",
-    (await plan.getByText(/^1 rate forfalden til fakturering, [\d.]+,00\skr\., fra 1\. december 2026$/).count()) === 1,
+    (await plan.getByText(/^1 rate forfalden til fakturering, [\d.]+\skr\., fra 1\. december 2026$/).count()) === 1,
     flat(await plan.innerText().catch(() => "")),
   );
   const chart = pg.locator(".kf-in-out");
@@ -593,6 +604,8 @@ const rows = async (pg) => (await pg.locator(".kf-margins li button").allInnerTe
       csv.includes('"Måned";"Faktureret til kunder";"Planlagt til kunder";"Heraf forfalden"') &&
       csv.includes('"Solgt";14395800;;') &&
       csv.includes('"036";"Strandvejen 12"') &&
+      // The file keeps At se på's amounts exact, as the screen did before it rounded them (the owner, 2026-12-21).
+      csv.includes("Over budget med 50.826,66 kr.") &&
       csv.includes("intet Budgetark") &&
       csv.includes('"Måned";"Udført";"Faktureret";"Ikke faktureret";"Faktureret forud"') &&
       /^nøgletal.*\.csv$/.test(saved[0]?.name ?? ""),
