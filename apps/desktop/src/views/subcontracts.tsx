@@ -655,7 +655,8 @@ function WorkMeter({
         />
         {beyond.gt(0) ? (
           <span
-            className={cn(PART, "bg-bad forced-colors:bg-[Mark]")}
+            // The warning's colour, as the sentence that says it and its icon (the audit of 2026-12-21, charts 7).
+            className={cn(PART, "bg-warn forced-colors:bg-[Mark]")}
             style={{ left: `${at(before.plus(inside))}%`, width: `${at(invoiced) - at(before.plus(inside))}%` }}
           />
         ) : null}

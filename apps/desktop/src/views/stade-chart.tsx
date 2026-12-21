@@ -480,14 +480,17 @@ export function MoneyChart({
       : mm.counted === 1
         ? s.countedOne
         : fill(s.counted, { count: mm.counted });
+  // A month no project with a known invoicing has reached says that, not 0 (the audit of 2026-12-21, charts 9).
   const said = (mm: MoneyMonth) =>
-    [
-      fill(s.underAt, { amount: amount(lang, mm.under) }),
-      fill(s.overAt, { amount: amount(lang, mm.over) }),
-      fill(net(mm).isNegative() ? s.netUnder : s.netOver, { amount: amount(lang, net(mm).abs()) }),
-      counted(mm),
-      ...(mm.unknown > 0 ? [fill(s.leftOut, { count: mm.unknown })] : []),
-    ].join(" · ");
+    mm.counted === 0
+      ? [s.noneCounted, ...(mm.unknown > 0 ? [fill(s.leftOut, { count: mm.unknown })] : [])].join(" · ")
+      : [
+          fill(s.underAt, { amount: amount(lang, mm.under) }),
+          fill(s.overAt, { amount: amount(lang, mm.over) }),
+          fill(net(mm).isNegative() ? s.netUnder : s.netOver, { amount: amount(lang, net(mm).abs()) }),
+          counted(mm),
+          ...(mm.unknown > 0 ? [fill(s.leftOut, { count: mm.unknown })] : []),
+        ].join(" · ");
   const partial = (mm: MoneyMonth) => had(mm) && mm.behind > 0;
   const anyPartial = months.some(partial);
 
@@ -508,8 +511,12 @@ export function MoneyChart({
         months={months.map((m) => (
           <>
             <span className="font-semibold">{formatMonth(lang, m.month)}</span>
-            <span>{fill(s.underAt, { amount: amount(lang, m.under) })}</span>
-            <span>{fill(s.overAt, { amount: amount(lang, m.over) })}</span>
+            {m.counted === 0 ? null : (
+              <>
+                <span>{fill(s.underAt, { amount: amount(lang, m.under) })}</span>
+                <span>{fill(s.overAt, { amount: amount(lang, m.over) })}</span>
+              </>
+            )}
             <span className="text-ink-2">
               {m.counted === 0 ? s.noneCounted : counted(m)}
               {m.unknown > 0 ? ` · ${fill(s.leftOut, { count: m.unknown })}` : ""}
@@ -643,10 +650,13 @@ function MoneyTable({ t, lang, months }: { t: DesktopUi; lang: Lang; months: rea
               <th scope="row" className={cn(CELL, "font-normal")}>
                 {formatMonth(lang, m.month)}
               </th>
-              <td className={cn(CELL, NUM)}>{whole(lang, m.earned)}</td>
-              <td className={cn(CELL, NUM)}>{whole(lang, m.invoiced)}</td>
-              <td className={cn(CELL, NUM)}>{whole(lang, m.under)}</td>
-              <td className={cn(CELL, NUM)}>{whole(lang, m.over)}</td>
+              {/* A month no project counted has reached: no figures, not 0 (the audit of 2026-12-21, charts 9). */}
+              {[m.earned, m.invoiced, m.under, m.over].map((v, i) => (
+                // biome-ignore lint/suspicious/noArrayIndexKey: the four columns, always in this order.
+                <td key={i} className={cn(CELL, NUM, m.counted === 0 && "text-ink-3")}>
+                  {m.counted === 0 ? "–" : whole(lang, v)}
+                </td>
+              ))}
               <td className={cn(CELL, NUM)}>
                 {m.behind > 0 ? fill(s.chart.countedOf, { count: m.counted, total: m.counted + m.unknown + m.behind }) : m.counted}
                 {m.unknown > 0 ? <span className="block text-[12px] text-ink-3">{fill(s.chart.leftOut, { count: m.unknown })}</span> : null}

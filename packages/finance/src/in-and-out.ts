@@ -150,6 +150,8 @@ export interface ToInvoice {
   readonly overdueCount: number;
   /** The oldest overdue row's date. */
   readonly oldest: string | null;
+  /** Rows not invoiced and without a date: whether they fall in the 30 days, or are overdue, isn't known. */
+  readonly undatedCount: number;
 }
 
 export function toInvoice(plans: readonly { readonly milestones: readonly PaymentMilestone[] }[], today: string, days = 30): ToInvoice {
@@ -159,9 +161,14 @@ export function toInvoice(plans: readonly { readonly milestones: readonly Paymen
   let overdue = zero();
   let overdueCount = 0;
   let oldest: string | null = null;
+  let undatedCount = 0;
   for (const plan of plans) {
     for (const row of plan.milestones) {
-      if (row.invoice !== null || row.due === null) continue;
+      if (row.invoice !== null) continue;
+      if (row.due === null) {
+        undatedCount += 1;
+        continue;
+      }
       const amount = parseDecimal(row.amount);
       if (row.due < today) {
         overdue = overdue.plus(amount);
@@ -173,5 +180,5 @@ export function toInvoice(plans: readonly { readonly milestones: readonly Paymen
       }
     }
   }
-  return { soon, soonCount, overdue, overdueCount, oldest };
+  return { soon, soonCount, overdue, overdueCount, oldest, undatedCount };
 }

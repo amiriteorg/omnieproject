@@ -111,6 +111,15 @@ const rows = async (pg) => (await pg.locator(".kf-margins li button").allInnerTe
       waiting === "Til beslutning 336.000,00 kr. 5 fakturaer fra underentreprenører",
     `${under} | ${over} | ${waiting}`,
   );
+  // The audit of 2026-12-21 (charts 4): with no payment plan, these said 0,00 while Ind og ud said no plan had a dated
+  // instalment. The demo has none until one is made (below, with its instalments undated).
+  const soonNow = await figure(pg, "Til fakturering, 30 dage");
+  const lateNow = await figure(pg, "Forfalden fakturering");
+  check(
+    "no payment plan: to invoice and overdue aren't known, said as – with why, never 0,00",
+    soonNow === "Til fakturering, 30 dage – Ingen betalingsplan endnu" && lateNow === "Forfalden fakturering – Ingen betalingsplan endnu",
+    `${soonNow} | ${lateNow}`,
+  );
 
   const lines = await rows(pg);
   check(
@@ -682,6 +691,24 @@ const rows = async (pg) => (await pg.locator(".kf-margins li button").allInnerTe
       foot.join(" | "),
     );
   }
+  // The audit of 2026-12-21 (charts 9): Hvor er pengene said 0 0 0 0 for a month no project had reached.
+  {
+    const money = pg.locator(".kf-money");
+    await money.locator("[role=slider]").focus();
+    await pg.keyboard.press("Home");
+    const first = flat(await money.locator(".readout").innerText());
+    check(
+      "Hvor er pengene's first month, which no project has reached, says so, without figures",
+      first.startsWith("december 2025") &&
+        !first.includes("faktureret 0") &&
+        first.includes("Intet projekt med stade og kendt fakturering"),
+      first,
+    );
+    await money.getByRole("button", { name: "Vis som tabel" }).click();
+    const cells = (await money.locator("tbody tr").first().locator("td").allInnerTexts()).map(flat);
+    check("…and as a table its figures are –, not 0", cells.slice(0, 4).join(" ") === "– – – –", cells.join(" | "));
+    await money.getByRole("button", { name: "Vis som diagram" }).click();
+  }
   // Place 4 (docs/plans/thinking-out-loud.md): the portfolio's months lead with their answer, as a project's do
   // (e2e/months-says-checks.mjs), summed to the øre from the months' own figures as their columns say them.
   {
@@ -799,6 +826,24 @@ const rows = async (pg) => (await pg.locator(".kf-margins li button").allInnerTe
     firms.length > 0 && firms.every((c) => c === cost),
     `${firms.join(", ")}; costs ${cost}`,
   );
+  // The audit of 2026-12-21 (charts 8): what is spent was the glass's slate in the cost table and on Projekter.
+  const used = await pg
+    .locator(".meter .track > .fill")
+    .evaluateAll((es) => [...new Set(es.map((e) => getComputedStyle(e).backgroundColor))]);
+  check(
+    "the cost table's Forbrug bars are in the colour of costs",
+    used.length === 1 && used[0] === cost,
+    `${used.join(", ")}; costs ${cost}`,
+  );
+  await pg
+    .getByRole("navigation")
+    .getByRole("button", { name: /^Projekter/ })
+    .click();
+  await pg.getByRole("heading", { name: "Projekter", level: 1 }).waitFor();
+  const listed = await pg
+    .locator("main table tbody .track > .fill")
+    .evaluateAll((es) => [...new Set(es.map((e) => getComputedStyle(e).backgroundColor))]);
+  check("and so are Projekter's Budget brugt bars", listed.length === 1 && listed[0] === cost, `${listed.join(", ")}; costs ${cost}`);
   await pg.close();
 }
 
@@ -1109,6 +1154,33 @@ for (const theme of ["light", "dark"]) {
       at.top > 0 &&
       at.top < 200,
     `${tabs + 1} Tabs, ${JSON.stringify(at)}`,
+  );
+  await pg.close();
+}
+
+{
+  // The audit of 2026-12-21 (charts 4): a plan made from the sold calculation has no dates yet, so its instalments may
+  // fall in the 30 days or be overdue: still –, now with how many have no date.
+  const pg = await page();
+  await pg
+    .getByRole("navigation")
+    .getByRole("button", { name: /^Betalingsplaner/ })
+    .click();
+  await pg.getByRole("button", { name: "Lav betalingsplan: Lyngby Hovedgade 22, solgt" }).click();
+  await pg.getByRole("heading", { name: "048 Lyngby Hovedgade 22: betalingsplan", level: 1 }).waitFor();
+  await pg.getByRole("button", { name: "Gem", exact: true }).click();
+  await pg.locator(".save-bar").waitFor({ state: "detached" });
+  await pg
+    .getByRole("navigation")
+    .getByRole("button", { name: /^Nøgletal/ })
+    .click();
+  await ready(pg);
+  const soon = await figure(pg, "Til fakturering, 30 dage");
+  const late = await figure(pg, "Forfalden fakturering");
+  check(
+    "a plan with no dates: to invoice and overdue still –, with how many instalments have no date",
+    /^Til fakturering, 30 dage – \d+ rater uden dato$/.test(soon) && /^Forfalden fakturering – \d+ rater uden dato$/.test(late),
+    `${soon} | ${late}`,
   );
   await pg.close();
 }

@@ -66,13 +66,14 @@ import { MyHoursView, officeUnsaved } from "./my-hours.tsx";
 /** A weekday with no hours that Omnie asks about: a dashed outline in Warning, inside the cell. */
 const GAP = "outline-1 outline-[var(--warn)] outline-dashed -outline-offset-[3px]";
 
-/** A day's shade: the accent mixed into the card, so every step keeps the ink's contrast in both themes. */
+/** A day's shade: the data's slate fill mixed into the card, so every step keeps the ink's contrast in both themes. Not
+ * the accent: that is the days taken's, the selection's (the audit of 2026-12-21, charts 6). */
 const HEAT = [
   "",
-  "bg-[color-mix(in_srgb,var(--accent)_10%,var(--surface))]",
-  "bg-[color-mix(in_srgb,var(--accent)_20%,var(--surface))]",
-  "bg-[color-mix(in_srgb,var(--accent)_32%,var(--surface))]",
-  "bg-[color-mix(in_srgb,var(--accent)_45%,var(--surface))]",
+  "bg-[color-mix(in_srgb,var(--fill)_12%,var(--surface))]",
+  "bg-[color-mix(in_srgb,var(--fill)_24%,var(--surface))]",
+  "bg-[color-mix(in_srgb,var(--fill)_36%,var(--surface))]",
+  "bg-[color-mix(in_srgb,var(--fill)_50%,var(--surface))]",
 ] as const;
 
 const at = (date: string) => new Date(`${date}T00:00:00Z`);
@@ -938,7 +939,7 @@ function ByProject({
             </span>
             <span
               data-bar
-              className="h-2.5 min-w-0 rounded-r-[4px] bg-ring @max-[520px]/work:col-span-2 @max-[520px]/work:row-start-2"
+              className="h-2.5 min-w-0 rounded-r-[4px] bg-bar-fill @max-[520px]/work:col-span-2 @max-[520px]/work:row-start-2"
               style={{ width: `${(r.quarters / top) * 100}%` }}
               aria-hidden="true"
             />

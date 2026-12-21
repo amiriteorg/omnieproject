@@ -321,12 +321,14 @@ frontmatter carries the light value under the plain key and the night-glass valu
   the dataviz palette validator, every pair, in both modes (the audit of 2026-12-20, Charts 18): light #26578b,
   #7a62d6, #c8661c on white, dark #346ba6, #9a86e8, #dc7f3a on the dark surface pass the lightness band, the chroma
   floor, colour-blind and normal-vision separation, and 3:1 contrast. In dark mode costs are the quietest of the three;
-  at #b9c6d6 they had been the loudest mark on the page.
+  at #b9c6d6 they had been the loudest mark on the page. A bar of what is spent is in `series-cost` wherever it is:
+  Projekter's Budget brugt, a cost table's Forbrug and a project's page alike (the audit of 2026-12-21, Charts 8);
+  `fill` is for a share that measures no series.
 - **Work meter** (Underentreprenører' Til beslutning): two bars, at most 13rem, as shares of the contract, each
   labelled with its amount: what the work justifies in `series-earned`, and what is invoiced in `series-cost` (approved
-  before at 40 % (60 % dark), this invoice solid, the part past the work in the bad colour). Drawn only, aria-hidden:
-  the sentence it stands for is said to a screen reader. Forced colours: CanvasText, Highlight and Mark, the two blue
-  parts apart by a Canvas gap. None for a credit note or where the work justified isn't known.
+  before at 40 % (60 % dark), this invoice solid, the part past the work in the warning colour, as the sentence that
+  says it with its attention icon). Drawn only, aria-hidden: the sentence it stands for is said to a screen reader.
+  Forced colours: CanvasText, Highlight and Mark, the two blue parts apart by a Canvas gap. None for a credit note or where the work justified isn't known.
 
 ### Glass
 - **Liquid Glass** (`glass`, CSS `--glass`): the chrome that opens over the page, frosted white at 72% in light glass,

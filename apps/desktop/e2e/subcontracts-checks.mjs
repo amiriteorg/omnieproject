@@ -131,7 +131,8 @@ const nextAfter = async (pg, number) => {
     s,
   );
   // Drawn as well as said: the judgement short, and the invoices against the work as two bars (as the firms' chart
-  // draws them), what the work justifies over what is invoiced, the part beyond the work in red. The sentences above are
+  // draws them), what the work justifies over what is invoiced, the part beyond the work in the warning colour, as the
+  // sentence that says it (the audit of 2026-12-21, charts 7: it was red, the words amber). The sentences above are
   // a screen reader's (sr-only); the drawing is hidden from it.
   const drawn = async (number) =>
     line(pg, number).evaluate((li) => {
@@ -144,14 +145,20 @@ const nextAfter = async (pg, number) => {
       const kids = [...m.children];
       const bars = kids
         .filter((c) => c.children.length > 0)
-        .map((b) => [...b.children].map((s) => ({ w: Number.parseFloat(s.style.width), red: s.classList.contains("bg-bad") })));
+        .map((b) =>
+          [...b.children].map((s) => ({
+            w: Number.parseFloat(s.style.width),
+            warn: s.classList.contains("bg-warn"),
+            red: s.classList.contains("bg-bad"),
+          })),
+        );
       const labels = kids.filter((c) => c.children.length === 0).map((c) => plain(c.textContent ?? ""));
       return { short: short ? plain(short.textContent) : null, hidden: m.getAttribute("aria-hidden"), bars, labels };
     });
   const sDrawn = await drawn("S-5602");
   const [sWork, sBills] = sDrawn.bars ?? [[], []];
   check(
-    "drawn: the office's judgement short, and 72.000 justified against 48.000 before and 24.000 now, no red",
+    "drawn: the office's judgement short, and 72.000 justified against 48.000 before and 24.000 now, nothing beyond it",
     sDrawn.short === "Kontoret: 75 %" &&
       sDrawn.hidden === "true" &&
       sDrawn.labels?.join(" | ") === "berettiget 72.000,00 kr. | faktureret 72.000,00 kr., heraf 48.000,00 kr. før" &&
@@ -160,16 +167,17 @@ const nextAfter = async (pg, number) => {
       sBills[1].w > 0 &&
       Math.abs(sBills[0].w - 2 * sBills[1].w) < 0.1 &&
       Math.abs(sWork[0].w - (sBills[0].w + sBills[1].w)) < 0.1 &&
-      !sDrawn.bars.flat().some((x) => x.red),
+      !sDrawn.bars.flat().some((x) => x.red || x.warn),
     JSON.stringify(sDrawn),
   );
   const naDrawn = await drawn("NA-2077");
   check(
-    "drawn: the stade's part and month short, and the invoice beyond the work in red past what is justified",
+    "drawn: the stade's part and month short, and the invoice beyond the work in the warning colour, never red",
     naDrawn.short === "Stade 95 % · Opgang A · nov. 2026" &&
       naDrawn.labels?.join(" | ") === "berettiget 374.490,00 kr. | faktureret 400.000,00 kr., heraf 205.000,00 kr. før" &&
       naDrawn.bars?.[1].length === 3 &&
-      naDrawn.bars[1][2].red &&
+      naDrawn.bars[1][2].warn &&
+      !naDrawn.bars.flat().some((x) => x.red) &&
       naDrawn.bars[1][2].w > 0,
     JSON.stringify(naDrawn),
   );
