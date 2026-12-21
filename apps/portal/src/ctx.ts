@@ -20,7 +20,7 @@ export interface Ctx {
 /** The request's body as text, read in bytes with a bound (`limit`, MAX_BODY_BYTES unless a route allows more): a declared
  * Content-Length over the limit is refused without reading, and a body without one (or lying) is cut off as soon as it passes the
  * limit. null if it is too large. */
-async function boundedText(request: Request, limit = MAX_BODY_BYTES): Promise<string | null> {
+export async function boundedText(request: Request, limit = MAX_BODY_BYTES): Promise<string | null> {
   const declared = request.headers.get("content-length");
   if (declared !== null && (!/^\d{1,9}$/.test(declared) || Number(declared) > limit)) return null;
   if (!request.body) return "";

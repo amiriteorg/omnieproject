@@ -121,6 +121,12 @@ describe("signing in with Microsoft", () => {
   it("goes back to a relative return path, and to / for anything else", async () => {
     await linked();
     expect((await signIn(world.anonymous(), undefined, {}, "/projekter/42")).back?.headers.get("location")).toBe("/projekter/42");
+    // An agent's authorization request, asked for on the way (module 10a): back to it, its query whole.
+    const request = "/oauth/authorize?response_type=code&client_id=c-1&redirect_uri=http://127.0.0.1:5000/cb&state=a%2Fb*c";
+    expect((await signIn(world.anonymous(), undefined, {}, request)).back?.headers.get("location")).toBe(request);
+    for (const bad of ["/oauth/authorize?x=<script>", "/oauth/authorize?x=1#y", "/oauth/authorize?x=a b", "//oauth/authorize?x"]) {
+      expect((await signIn(world.anonymous(), undefined, {}, bad)).back?.headers.get("location")).toBe("/");
+    }
     for (const bad of ["//evil.test", "https://evil.test/", "/a?b=1", "/a#x", "/\\evil.test", "/%2F%2Fevil.test", "/a\nb", "/./x"]) {
       expect((await signIn(world.anonymous(), undefined, {}, bad)).back?.headers.get("location")).toBe("/");
     }

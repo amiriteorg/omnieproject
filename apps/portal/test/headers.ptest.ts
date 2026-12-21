@@ -182,11 +182,11 @@ describe("the app is served only to a signed-in session", () => {
   });
 });
 
-describe("the sign-in and invitation pages (web/)", () => {
+describe("the sign-in, invitation and consent pages (web/)", () => {
   const read = (file: string) => readFileSync(join(import.meta.dirname, "..", "web", file), "utf8");
 
   it("have no inline script, no inline style, no event-handler attribute and no third party", () => {
-    for (const file of ["signin.html", "invite.html"]) {
+    for (const file of ["signin.html", "invite.html", "authorize.html"]) {
       const html = read(file);
       const scripts = [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/g)];
       expect(scripts.length, file).toBe(1);

@@ -1,5 +1,6 @@
 import type { ConnectRoute } from "./connect.ts";
 import type { Deps } from "./env.ts";
+import type { McpLogged } from "./mcp.ts";
 
 /** What a log line may carry (ADR-0009 decision 4): IDs, the event, its result and the time, and the caller's address truncated. Nothing
  * else has a place in the type, so an email, a name, a token, a code or a challenge can't be logged by passing it in. */
@@ -13,6 +14,10 @@ export interface LogFields {
   result: "ok" | "refused" | "failed" | "limited" | "noop";
   /** A count (the 24-hour check's grants checked and left due, W4c): never an ID. */
   count?: number | undefined;
+  /** An agent's registered client ID (module 10a, ADR-0011): a random ID the portal gave it, never its name. */
+  client?: string | undefined;
+  /** The MCP method or tool called (module 10a), a fixed word: never its arguments or its answer. */
+  tool?: McpLogged | undefined;
   ip?: string | undefined;
 }
 

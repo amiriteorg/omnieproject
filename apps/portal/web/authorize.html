@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="da">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="referrer" content="no-referrer" />
+    <title>Giv en agent adgang · Omnie Project</title>
+    <link rel="stylesheet" href="/_portal/signin.css" />
+    <link rel="icon" href="/_portal/omnie.webp" type="image/webp" />
+  </head>
+  <body data-mode="authorize">
+    <main aria-busy="true">
+      <img src="/_portal/omnie.webp" alt="" width="64" height="64" />
+      <h1 data-i18n="authorize.title">Giv en agent adgang</h1>
+      <section id="request" hidden>
+        <p id="authorize-lead"></p>
+        <dl class="facts">
+          <div>
+            <dt data-i18n="authorize.back">Sendes tilbage til</dt>
+            <dd id="authorize-host"></dd>
+          </div>
+          <div>
+            <dt data-i18n="authorize.organization">Organisation</dt>
+            <dd id="authorize-org"></dd>
+          </div>
+        </dl>
+        <h2 data-i18n="authorize.reads">Den kan læse</h2>
+        <p data-i18n="authorize.readsText">Det, du selv kan læse i Omnie Project, med din rolle. Den kan intet ændre: den skriver, godkender og sender intet.</p>
+        <h2 data-i18n="authorize.never">Den får aldrig</h2>
+        <ul class="never">
+          <li data-i18n="authorize.neverEconomic">Noget fra e-conomic</li>
+          <li data-i18n="authorize.neverHours">Timer pr. person, kun totaler pr. projekt og uge</li>
+          <li data-i18n="authorize.neverNames">Hvem der godkendte ved navn, kun rollen</li>
+          <li data-i18n="authorize.neverCustomers">Kunders personoplysninger</li>
+          <li data-i18n="authorize.neverFitters">Montørers navne, en score eller en rangliste</li>
+        </ul>
+        <p class="note" data-i18n="authorize.provider">Det, agenten læser, sender den til sin egen AI-udbyder, ofte uden for EU.</p>
+        <p id="authorize-blocked" class="blocked" hidden></p>
+        <div id="authorize-again" hidden>
+          <button id="again-button" type="button" data-i18n="authorize.again">Log ind igen med adgangsnøgle</button>
+          <button id="again-microsoft" class="secondary" type="button" data-i18n="signin.microsoft" hidden>Log ind med Microsoft</button>
+        </div>
+        <button id="allow-button" type="button" data-i18n="authorize.allow" hidden>Tillad</button>
+        <button id="deny-button" class="secondary" type="button" data-i18n="authorize.deny">Afvis</button>
+        <p class="note" data-i18n="authorize.remove">Du kan fjerne agenten igen under Indstillinger › Agenter.</p>
+      </section>
+      <button id="authorize-return" class="secondary" type="button" hidden></button>
+      <p id="message" role="alert" hidden></p>
+    </main>
+    <script type="module" src="/_portal/signin.js"></script>
+  </body>
+</html>

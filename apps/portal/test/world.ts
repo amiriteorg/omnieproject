@@ -28,6 +28,10 @@ const FILES: Record<string, { type: string; body: string }> = {
     type: "text/html",
     body: "<!doctype html><title>Invitation</title><script type=module src=/_portal/signin.js></script>",
   },
+  "/_portal/authorize.html": {
+    type: "text/html",
+    body: "<!doctype html><title>Giv en agent adgang</title><script type=module src=/_portal/signin.js></script>",
+  },
   "/_portal/signin.js": { type: "text/javascript", body: "export {}" },
   "/_portal/signin.css": { type: "text/css", body: "body{}" },
 };
@@ -266,6 +270,11 @@ export class World {
     delete this.deps.connectTimeoutMs;
     this.connect = () => new Response(JSON.stringify({ connections: [] }), { headers: { "content-type": "application/json" } });
     for (const table of [
+      "oauth_tokens",
+      "oauth_grants",
+      "oauth_codes",
+      "oauth_clients",
+      "mcp_consents",
       "recovery_consents",
       "portal_flags",
       "microsoft_grants",
