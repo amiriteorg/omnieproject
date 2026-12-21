@@ -302,11 +302,11 @@ function PortfolioFigures({ t, lang, totals, rows }: { t: DesktopUi; lang: Lang;
             known((r) => r.revenue),
           ),
           unsignedNote,
-          fromSources(
-            t,
-            rows.map((r) => r.revenue),
-          ),
         ].filter((n) => n !== null)}
+        from={fromSources(
+          t,
+          rows.map((r) => r.revenue),
+        )}
       />
       <Kpi
         t={t}
@@ -319,11 +319,11 @@ function PortfolioFigures({ t, lang, totals, rows }: { t: DesktopUi; lang: Lang;
             budgeted,
             used === null ? undefined : fill(t.kpi.used, { percent: formatPercent(lang, String(used), 0) }),
           ),
-          fromSources(
-            t,
-            budgeted.map((r) => r.costToDate),
-          ),
         ]}
+        from={fromSources(
+          t,
+          budgeted.map((r) => r.costToDate),
+        )}
       />
       <Kpi
         t={t}
@@ -331,7 +331,8 @@ function PortfolioFigures({ t, lang, totals, rows }: { t: DesktopUi; lang: Lang;
         label={t.columns.budgetLeft}
         overLabel={t.project.overBudgetBy}
         figure={totals.budgetLeft}
-        notes={[covers(totals.budgetCounted, budgeted), ...overNote, t.project.budgetLeftIs, ...editedNote(t, budgeted)]}
+        notes={[covers(totals.budgetCounted, budgeted), ...overNote, ...editedNote(t, budgeted)]}
+        from={t.project.budgetLeftIs}
       />
       <Kpi
         t={t}
@@ -343,11 +344,11 @@ function PortfolioFigures({ t, lang, totals, rows }: { t: DesktopUi; lang: Lang;
             totals.invoicedCounted,
             known((r) => r.invoiced),
           ),
-          fromSources(
-            t,
-            rows.map((r) => r.invoiced),
-          ),
         ]}
+        from={fromSources(
+          t,
+          rows.map((r) => r.invoiced),
+        )}
       />
     </KpiStrip>
   );

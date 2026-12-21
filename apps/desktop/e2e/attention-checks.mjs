@@ -47,6 +47,22 @@ const left = (all, label) => all.find((k) => k.startsWith(label)) ?? "";
     card.includes("heraf 2 over budget med i alt 170.450,50 kr."),
     card,
   );
+  // The audit of 2026-12-21 (shell 7): 138 words of small print over the four figures. Where each is from is a tip on
+  // the figure and said to a screen reader; the table's columns under them name each source too.
+  const tiles = await pg.locator(".kpis .kpi").evaluateAll((ks) =>
+    ks.map((k) => ({
+      shown: [...k.querySelectorAll("dd:not(.sr-only):not(.kpi-value)")].map((d) => d.innerText).join(" | "),
+      tip: k.querySelector(".kpi-value")?.getAttribute("title") ?? "",
+      said: k.querySelector(".kpi-from")?.textContent ?? "",
+    })),
+  );
+  check(
+    "where each figure is from is a tip on it and said to a screen reader, not a line under it",
+    tiles.length === 4 &&
+      tiles.every((s) => !/fra (Budgetark|e-conomic)|omkostning til dato/.test(s.shown) && s.tip !== "" && s.tip === s.said) &&
+      tiles[2].tip === "Omkostningsbudget − omkostning til dato",
+    JSON.stringify(tiles),
+  );
   const row = pg.locator("table.list-table tbody tr", { hasText: "039" });
   const reason = flat(await row.locator(".status-cell").innerText());
   check("a project whose Budgetark needs fixing says what, in words under its status", /Kræver handling \| .*F42/.test(reason), reason);
