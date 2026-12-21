@@ -1,5 +1,5 @@
 import { type DesktopUi, fill, formatAgo, formatMonth, formatPercent, type Lang } from "@omnie/localization";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { LINK } from "../components/page.tsx";
 import { KpiStrip, Panel, PanelHead, Reading } from "../components/panel.tsx";
 import { Button } from "../components/ui/button.tsx";
@@ -28,6 +28,14 @@ import { ProgressChart } from "./stade-chart.tsx";
 /** Where the project's page sends the person: the project's stade in Stade, made there where it has none. */
 export type ToStade = (project: string) => void;
 
+/** What Stade says of the project's newest month where what is invoiced is known: under or over by how much, excl. VAT.
+ * The page leads with it where it says how invoicing keeps up (the audit of 2026-12-21, money 8). */
+export interface StadeSays {
+  readonly state: "under" | "over" | "even";
+  readonly amount: string;
+  readonly month: string;
+}
+
 type Read = { readonly state: "loading" } | StadesRead;
 
 export function ProjectStadePanel({
@@ -39,6 +47,7 @@ export function ProjectStadePanel({
   role,
   toStade,
   invoices = null,
+  onSays,
 }: {
   t: DesktopUi;
   lang: Lang;
@@ -52,6 +61,8 @@ export function ProjectStadePanel({
   toStade: ToStade;
   /** The project's invoices one by one, from the page's last read of e-conomic where it gave them: invoiced by them. */
   invoices?: { readonly invoices: readonly EconomicInvoice[]; readonly retrievedAt: string } | null;
+  /** Told what Stade says of the newest month, and null where it says nothing (none kept, not read, nothing invoiced). */
+  onSays?: (says: StadeSays | null) => void;
 }) {
   const s = t.stade;
   const number = project.number;
@@ -80,6 +91,27 @@ export function ProjectStadePanel({
     };
   }, [records, number]);
 
+  // What was invoiced by each month's end: e-conomic's invoices where the page has read them, else the Budgetark's.
+  const kept = read.state === "ready" ? (read.kept.find((k) => k.head.project === number) ?? null) : null;
+  const rows = useMemo(
+    () =>
+      kept
+        ? stadeRows(kept.stade, (month) => (invoices ? economicInvoiced(invoices.invoices, month) : sheetInvoiced(project.plan, month)))
+        : [],
+    [kept, invoices, project.plan],
+  );
+  const newest = rows.at(-1) ?? null;
+  const billing = newest?.billing ?? null;
+  const saysState = billing?.state ?? null;
+  const saysAmount = billing?.difference.abs().toFixed() ?? null;
+  const saysMonth = newest?.month ?? null;
+  useEffect(() => {
+    onSays?.(
+      saysState === null || saysAmount === null || saysMonth === null ? null : { state: saysState, amount: saysAmount, month: saysMonth },
+    );
+  }, [saysState, saysAmount, saysMonth, onSays]);
+  useEffect(() => () => onSays?.(null), [onSays]);
+
   // No store of records here (the desktop app): nothing to show.
   if (records === null) return null;
   const head = <PanelHead id="project-stade" title={s.project.title} />;
@@ -101,7 +133,6 @@ export function ProjectStadePanel({
       </Panel>
     );
   }
-  const kept = read.kept.find((k) => k.head.project === number) ?? null;
   if (!kept) {
     return (
       <Panel aria-labelledby="project-stade" className="project-stade">
@@ -119,13 +150,7 @@ export function ProjectStadePanel({
     );
   }
 
-  // What was invoiced by each month's end: e-conomic's invoices where the page has read them, else the Budgetark's.
-  const rows = stadeRows(kept.stade, (month) =>
-    invoices ? economicInvoiced(invoices.invoices, month) : sheetInvoiced(project.plan, month),
-  );
-  const newest = rows.at(-1) ?? null;
   const flaws = stadeFlaws(kept.stade, rows, project, localToday()).length;
-  const billing = newest?.billing ?? null;
   const source = invoices
     ? fill(s.editor.source.economic, { ago: formatAgo(lang, invoices.retrievedAt, new Date()) })
     : rows.some((r) => r.invoiced)

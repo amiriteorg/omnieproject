@@ -1,5 +1,5 @@
 import { parseDecimal } from "@omnie/finance";
-import { type DesktopUi, fill, formatMoney, formatPercent, formatPoints, type Lang } from "@omnie/localization";
+import { type DesktopUi, fill, formatMoney, formatMonth, formatPercent, formatPoints, type Lang } from "@omnie/localization";
 import { type CSSProperties, Fragment, type RefObject, useEffect, useState } from "react";
 import { AboutButton, AboutText, Panel, useAbout } from "../components/panel.tsx";
 import { bringTo, SectionsBar } from "../components/section-bar.tsx";
@@ -16,6 +16,7 @@ import { scaled } from "../lib/sort.ts";
 import { forecastUnsignedNote } from "../lib/unsigned.ts";
 import { cn } from "../lib/utils.ts";
 import { groupName } from "./finances.tsx";
+import type { StadeSays } from "./project-stade.tsx";
 
 // Hvor ender vi? under a project's key figures: the expected cost and contribution by one plain rule (lib/forecast.ts),
 // said to be a forecast and how it is made, then Hvorfor: what the cost budget has been regulated by, the unsigned
@@ -134,22 +135,50 @@ const VERDICT = "verdict-line m-0 mb-[4px] flex items-center gap-2 font-medium t
 const METHOD = "ending-method mt-[4px] text-[12.5px] text-ink-3";
 const METHOD_TEXT = "ending-method-text m-0 mt-[6px] max-w-[68ch]";
 
-/** Invoicing against progress (lib/pace.ts): the work done so far as a share of the job, against what is invoiced of
- * the contract, and how far apart, as an estimate; then how it is worked out. Nothing where a figure is missing. */
-function Pace({ t, lang, row, expectedCost }: { t: DesktopUi; lang: Lang; row: ProjectRow; expectedCost: ProjectRow["revenue"] }) {
+/** Invoicing against progress: what the project's stade says, where it has one, first; then the work done so far by cost
+ * (lib/pace.ts) as a share of the job, against what is invoiced of the contract, and how far apart, as an estimate; then
+ * how it is worked out, and why the two can differ. Nothing where neither is known. */
+function Pace({
+  t,
+  lang,
+  row,
+  expectedCost,
+  stade,
+}: {
+  t: DesktopUi;
+  lang: Lang;
+  row: ProjectRow;
+  expectedCost: ProjectRow["revenue"];
+  stade: StadeSays | null;
+}) {
   const p = pace(row.revenue, row.invoiced, row.costToDate, expectedCost);
-  if (!p) return null;
-  const kroner = formatMoney(lang, p.amount, "DKK").replace(/[,.]00(?=\D*$)/, "");
-  const said = { invoiced: formatPercent(lang, p.invoicedPercent, 0), progress: formatPercent(lang, p.progressPercent, 0), amount: kroner };
+  if (!p && !stade) return null;
+  const kroner = (amount: string) => formatMoney(lang, amount, "DKK").replace(/[,.]00(?=\D*$)/, "");
   return (
     <div className="ending-pace px-5 pb-[14px]">
-      <p className="pace-line m-0 mb-[4px] text-[13.5px] tabular-nums">
-        {fill(p.state === "under" ? t.project.paceUnder : p.state === "ahead" ? t.project.paceAhead : t.project.paceEven, said)}
-      </p>
-      <details className={METHOD}>
-        <summary>{t.project.howWorked}</summary>
-        <p className={METHOD_TEXT}>{t.project.paceHow}</p>
-      </details>
+      {stade ? (
+        <p className="pace-stade m-0 mb-[2px] font-medium text-[13.5px] tabular-nums">
+          {fill(stade.state === "under" ? t.project.stadeUnder : stade.state === "over" ? t.project.stadeOver : t.project.stadeEven, {
+            month: formatMonth(lang, stade.month),
+            amount: kroner(stade.amount),
+          })}
+        </p>
+      ) : null}
+      {p ? (
+        <>
+          <p className={cn("pace-line m-0 mb-[4px] text-[13.5px] tabular-nums", stade && "text-ink-2")}>
+            {fill(p.state === "under" ? t.project.paceUnder : p.state === "ahead" ? t.project.paceAhead : t.project.paceEven, {
+              invoiced: formatPercent(lang, p.invoicedPercent, 0),
+              progress: formatPercent(lang, p.progressPercent, 0),
+              amount: kroner(p.amount),
+            })}
+          </p>
+          <details className={METHOD}>
+            <summary>{t.project.howWorked}</summary>
+            <p className={METHOD_TEXT}>{t.project.paceHow}</p>
+          </details>
+        </>
+      ) : null}
     </div>
   );
 }
@@ -401,7 +430,18 @@ function DbBridge({
 /** A line of Hvorfor that is a fact, not a way to a row. */
 const NOTE = "ending-note py-[4px] text-[13.5px] tabular-nums";
 
-export function WhereWeEnd({ t, lang, row }: { t: DesktopUi; lang: Lang; row: ProjectRow }) {
+export function WhereWeEnd({
+  t,
+  lang,
+  row,
+  stade = null,
+}: {
+  t: DesktopUi;
+  lang: Lang;
+  row: ProjectRow;
+  /** What the project's stade says of its invoicing, where it has one: said first (the audit of 2026-12-21, money 8). */
+  stade?: StadeSays | null;
+}) {
   // The cost type taken hold of in the bridge, by its group's index; another project starts with none.
   const [open, setOpen] = useState<number | null>(null);
   const [of, setOf] = useState(row.key);
@@ -485,7 +525,7 @@ export function WhereWeEnd({ t, lang, row }: { t: DesktopUi; lang: Lang; row: Pr
         />
       </dl>
       <Verdict t={t} lang={lang} row={row} expected={f.result} />
-      <Pace t={t} lang={lang} row={row} expectedCost={f.cost} />
+      <Pace t={t} lang={lang} row={row} expectedCost={f.cost} stade={stade} />
       {b === null ? null : <DbBridge t={t} lang={lang} b={b} row={row} open={open} setOpen={setOpen} />}
       {/* Hvorfor: under a hairline, a quiet heading, then the regulation and the lines furthest past their budget, where
           the bridge doesn't draw them; nothing where it has nothing more to say. */}

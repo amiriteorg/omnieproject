@@ -29,7 +29,7 @@ import { PhaseChip, PhasePanel } from "./phase-panel.tsx";
 import { ProjectBudgetPanel, type ToBudgets } from "./project-budget.tsx";
 import { ProjectFittersPanel } from "./project-fitters.tsx";
 import { ProjectPaymentPlanPanel, type ToPaymentPlans } from "./project-payment-plan.tsx";
-import { ProjectStadePanel, type ToStade } from "./project-stade.tsx";
+import { ProjectStadePanel, type StadeSays, type ToStade } from "./project-stade.tsx";
 import { ProjectSubcontractsPanel, type ToSubcontracts } from "./project-subcontracts.tsx";
 import { OpenSheets } from "./sheet-viewer.tsx";
 import { FIX_HEADING, FixPanel } from "./to-fix.tsx";
@@ -174,6 +174,8 @@ export function ProjectView({
   // set beside this one's.
   const pairing = `${row.economic?.connectionId ?? ""}/${row.economic?.sourceProjectId ?? ""}`;
   const [economicRead, setEconomicRead] = useState<{ pairing: string; read: EconomicProject } | null>(null);
+  // What the project's stade says of its invoicing, told by its panel further down: Hvor ender vi? leads with it.
+  const [stadeSays, setStadeSays] = useState<StadeSays | null>(null);
   const read = economicRead?.pairing === pairing ? economicRead.read : null;
   // What e-conomic says is invoiced, for Betalingsplan and its export: that read's, else (or where the list was read
   // since) the project card's (DESK-075).
@@ -313,7 +315,7 @@ export function ProjectView({
             />
           </KpiStrip>
 
-          <WhereWeEnd t={t} lang={lang} row={row} />
+          <WhereWeEnd t={t} lang={lang} row={row} stade={stadeSays} />
 
           {/* Since the last monthly close: its forecast then and now, and what the change came from. */}
           <SinceClose t={t} lang={lang} row={row} data={data} closing={closing} />
@@ -434,6 +436,7 @@ export function ProjectView({
               role={budgets.role}
               toStade={toStade}
               invoices={read?.invoices ? { invoices: read.invoices, retrievedAt: read.retrievedAt } : null}
+              onSays={setStadeSays}
             />
           ) : null}
           {/* Its subcontractors (module 8): their work done against what they have invoiced, and what waits. */}
