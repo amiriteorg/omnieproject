@@ -8,6 +8,7 @@ import {
   carriedOffer,
   defaultOffer,
   freeName,
+  HIGH_MARGIN,
   type OfferSource,
   offerDocument,
   offerFlaws,
@@ -292,6 +293,25 @@ describe("what to look at before an offer is sent", () => {
     // 52.000 rounds to itself (12 × 3.700 and 7.600): nothing to say. Nor for a price by DG, which agrees to nothing.
     expect(codes(source(calc({ rule: "fixed", amount: "52000", roundTo: "100" })))).not.toContain("off-agreed");
     expect(codes(source())).not.toContain("off-agreed");
+  });
+
+  it("says a price under the cost, and a DG high enough to be a slip", () => {
+    // The audit of 2026-12-21: a DG of -50 and one of 95 were said nowhere. DG -50 is a price of cost / 1.5.
+    const at = (percent: string) => offerFlaws(c, source(calc({ rule: "margin", percent, roundTo: "1" })));
+    const loss = at("-50").filter((f) => f.code === "loss" || f.code === "high-margin");
+    expect(loss).toHaveLength(1);
+    expect(loss[0]?.code).toBe("loss");
+    const figures = calculate(calc({ rule: "margin", percent: "-50", roundTo: "1" }));
+    if (!figures.margin.known) throw new Error("fixture has no DB");
+    expect(loss[0]).toEqual({ code: "loss", level: "check", amount: figures.margin.value.negated().toDecimalPlaces(2).toFixed() });
+    expect(at("95").filter((f) => f.code === "high-margin")).toEqual([{ code: "high-margin", level: "check", ratio: "95" }]);
+    expect(at(String(HIGH_MARGIN)).map((f) => f.code)).toContain("high-margin");
+    // Under it, nothing; at 0 the unit prices, rounded down to the krone, come to 0,65 under the cost of 40.191,65: so
+    // it says, as it is so.
+    for (const percent of ["59.9", "22"]) expect(at(percent).map((f) => f.code)).not.toContain("loss");
+    expect(at("0").filter((f) => f.code === "loss")).toEqual([{ code: "loss", level: "check", amount: "0.65" }]);
+    expect(at("59.9").map((f) => f.code)).not.toContain("high-margin");
+    expect(codes(source())).not.toContain("loss");
   });
 
   it("finds an offer to nobody, a draft, and letters the PDF can't show", () => {

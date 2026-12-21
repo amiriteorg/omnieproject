@@ -937,7 +937,7 @@ export function PaymentPlanEditor({
         </div>
       </Panel>
 
-      <KpiStrip label={e.rows} className="mb-0">
+      <KpiStrip label={e.figures} className="mb-0">
         <Key label={e.contractSum} value={sum ? money(lang, sum) : null} note={sum ? p.exclVat : p.unknown} />
         <Key label={e.planned} value={money(lang, figures.planned)} note={fill(e.plannedNote, { total: amount(lang, figures.total) })} />
         <Key label={e.invoiced} value={money(lang, figures.invoiced)} note={p.exclVat} />

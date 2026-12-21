@@ -36,10 +36,9 @@ const ChangeOrderRecordsPage = retryable(() => import("./change-order-records.ts
 const HEAD =
   "whitespace-normal bg-card px-3 py-2.5 text-left align-bottom font-medium text-[12.5px] text-ink-3 shadow-[inset_0_-1px_0_var(--line)] [&+th]:shadow-[inset_1px_0_0_var(--line),inset_0_-1px_0_var(--line)]";
 const CELL = "px-3 py-3 align-top [overflow-wrap:anywhere]";
-// The date's column, from where the work area has room for it beside the change order's text; narrower, the date stands
-// under the text instead, so it is never gone. Written out whole, as Tailwind reads them from the source.
-const DATE_COLUMN = "hidden @min-[900px]/work:table-cell";
-const DATE_UNDER = "block @min-[900px]/work:hidden";
+// No column for a date: the sheet gives a change order none, which the page's ⓘ says once rather than every row saying
+// "Ingen dato i arket" (the audit of 2026-12-21, sales 10). The export keeps its Dato column: its columns are a file
+// format.
 
 /** A count of change orders, in words. */
 const counted = (t: DesktopUi, count: number) => (count === 1 ? t.changeOrders.countOne : fill(t.changeOrders.count, { count }));
@@ -222,9 +221,6 @@ export function ChangeOrdersView({
                   <th scope="col" className={cn(HEAD, "w-[19%]")}>
                     {t.changeOrders.invoiced}
                   </th>
-                  <th scope="col" className={cn(HEAD, "w-[112px]", DATE_COLUMN)}>
-                    {t.changeOrders.date}
-                  </th>
                 </tr>
               </thead>
               <tbody className="[&>tr+tr>*]:border-border [&>tr+tr>*]:border-t">
@@ -250,10 +246,6 @@ export function ChangeOrdersView({
                       <th scope="row" className={cn(CELL, "text-left font-normal")}>
                         <span className="change-label block">{e.order.label}</span>
                         <span className="change-cell block text-[12px] text-ink-3">{fill(t.project.cell, { cell: e.order.cell })}</span>
-                        <span className={cn("change-date-under text-[12px] text-ink-3", DATE_UNDER)}>
-                          <span className="sr-only">{`${t.changeOrders.date}:\u00a0`}</span>
-                          {t.changeOrders.noDate}
-                        </span>
                       </th>
                       <td className={cn(CELL, "change-amount text-right tabular-nums")}>
                         {why === null && e.order.amount.state === "amount" ? (
@@ -280,7 +272,6 @@ export function ChangeOrdersView({
                       >
                         {invoicedText(t, lang, e)}
                       </td>
-                      <td className={cn(CELL, "change-date text-ink-3", DATE_COLUMN)}>{t.changeOrders.noDate}</td>
                     </tr>
                   );
                 })}

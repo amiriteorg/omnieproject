@@ -533,7 +533,7 @@ const focusedId = (pg) => pg.evaluate(() => document.activeElement?.id ?? docume
   const pg = await page({ lang: "en" });
   await glasRow(pg).getByRole("button", { name: "Adjust the budget for 14 Glas" }).click();
   const form = pg.locator("form.edit-form");
-  const field = form.getByRole("textbox", { name: "Revised budget (kr.)" });
+  const field = form.getByRole("textbox", { name: "Revised budget (DKK)" });
   await field.fill("1.234,50");
   await form.getByRole("button", { name: "Save" }).click();
   check(

@@ -175,6 +175,24 @@ const toList = async (pg) => {
     (await changed.locator("svg").count()) === 1 && /^\+60\.000\s*mere$/.test((changeWords ?? "").replace(/\u00a0/g, " ").trim()),
     changeWords ?? "",
   );
+  // The audit of 2026-12-21 (sales 12): the cost up was red while the revenue rose by more and the DG with it. A line's
+  // change is in plain ink; the DG's change says what it did.
+  const inks = await changed.evaluate((el) => {
+    const token = (name) => {
+      const probe = document.createElement("span");
+      probe.style.color = `var(${name})`;
+      el.append(probe);
+      const color = getComputedStyle(probe).color;
+      probe.remove();
+      return color;
+    };
+    return { change: getComputedStyle(el).color, ink2: token("--ink-2"), bad: token("--bad") };
+  });
+  check(
+    "a line's cost up is in plain ink, not the bad colour",
+    inks.change === inks.ink2 && inks.change !== inks.bad,
+    JSON.stringify(inks),
+  );
   await save(pg);
   await approve(pg, "Tillæg 1 godkendt");
   await toList(pg);
@@ -224,6 +242,8 @@ const toList = async (pg) => {
   await pg.locator(".budgets-ready li", { hasText: "Eksempelvej 7" }).getByRole("button", { name: "Lav budget" }).click();
   await pg.locator(".budget-editor").waitFor();
   check("without a project: said, with its fix", (await flaws(pg)).includes("no-project"), JSON.stringify(await flaws(pg)));
+  // The audit of 2026-12-21 (sales 8): the strip of figures was named "Budgetlinjer", as the lines under it.
+  check("the editor's figures are named for what they are", (await pg.locator('dl.kpis[aria-label="Budgettets tal"]').count()) === 1);
   await pg.getByRole("button", { name: "Vælg projekt" }).click();
   const inProject = await pg.evaluate(() => document.activeElement?.tagName);
   check("Vælg projekt puts the person in the project", inProject === "SELECT", String(inProject));
@@ -545,6 +565,42 @@ for (const theme of ["light", "dark"]) {
     "on a phone Hvor ender vi?'s figures each fit their box",
     ending.length === 2 && ending.every((e) => e.over <= 0),
     JSON.stringify(ending),
+  );
+  await pg.close();
+}
+
+// The audit of 2026-12-21 (sales 5): two sold calculations for one project waited for a budget side by side, unsaid.
+{
+  const pg = await page();
+  await toPlace(pg, /^Kalkulationer/);
+  await pg.getByRole("button", { name: "Eksempelvej 7, tilbud" }).click();
+  await pg.getByRole("heading", { name: "Eksempelvej 7, tilbud", level: 1 }).waitFor();
+  // The select sits in its label, so its name holds the option chosen too: found by the label's own words.
+  await pg
+    .locator("label")
+    .filter({ has: pg.getByText("Projekt", { exact: true }) })
+    .locator("select")
+    .selectOption("048");
+  await pg.getByRole("button", { name: "Gem", exact: true }).click();
+  await pg.locator(".save-bar").waitFor({ state: "detached" });
+  await pg.getByRole("button", { name: "Godkend", exact: true }).click();
+  const dialog = pg.getByRole("alertdialog");
+  await dialog.getByRole("textbox", { name: "Hvorfor den godkendes" }).fill("Solgt");
+  await dialog.getByRole("button", { name: "Godkend" }).click();
+  await pg.locator(".calc-approved").waitFor();
+  await toBudgets(pg);
+  const lines = await pg
+    .locator(".budgets-ready li")
+    .evaluateAll((els) =>
+      els.map((li) => ({ text: li.innerText.replace(/\s+/g, " "), said: li.querySelector('[data-flaw="sold-twice"] svg') !== null })),
+    );
+  check(
+    "two sold calculations for one project: each says so, with the icon",
+    lines.length === 2 &&
+      lines.every(
+        (l) => l.said && l.text.includes("048") && l.text.includes("Projektet har 2 solgte kalkulationer. Et budget laves af én."),
+      ),
+    JSON.stringify(lines),
   );
   await pg.close();
 }

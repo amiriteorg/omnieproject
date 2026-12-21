@@ -167,6 +167,18 @@ export function Key({ label, value, note }: { label: string; value: ReactNode | 
   );
 }
 
+/** A figure at a loss: in the bad colour beside the attention icon, so the loss isn't said by colour alone. */
+export function Lossy({ loss, children }: { loss: boolean; children: ReactNode }) {
+  return loss ? (
+    <span className="inline-flex items-center gap-1.5 text-bad">
+      <Icon name="attention" size={18} className="shrink-0" />
+      {children}
+    </span>
+  ) : (
+    children
+  );
+}
+
 const why = (t: DesktopUi, figure: Figure<Dec>): string | null =>
   figure.known
     ? null
@@ -275,6 +287,9 @@ export function CalculationEditor({
   }, []);
 
   const figures = useMemo(() => (working ? calculate(working.calculation) : null), [working]);
+  // Priced under its cost, DB and DG are marked a loss, as an aftaleseddel's are (the audit of 2026-12-21: a DG of -50
+  // showed a DB of -91.904,90 in plain ink).
+  const loss = figures?.margin.known === true && figures.margin.value.isNegative();
   const dirty = working !== null && (saved === null || !sameWorking(working, saved));
   const approved = head?.state === "approved";
   const editable = mayWrite(role) && !approved && viewing === null && loaded.state === "ready";
@@ -654,16 +669,26 @@ export function CalculationEditor({
               : why(t, figures.price)
           }
         />
-        <Key label={c.margin} value={figures.margin.known ? money(lang, figures.margin.value) : null} note={why(t, figures.margin)} />
+        <Key
+          label={c.margin}
+          value={figures.margin.known ? <Lossy loss={loss}>{money(lang, figures.margin.value)}</Lossy> : null}
+          note={loss ? c.loss : why(t, figures.margin)}
+        />
         <Key
           label={c.ratio}
-          value={figures.ratio.known ? formatPercent(lang, figures.ratio.value.toDecimalPlaces(4).toFixed(), 1) : null}
+          value={
+            figures.ratio.known ? (
+              <Lossy loss={loss}>{formatPercent(lang, figures.ratio.value.toDecimalPlaces(4).toFixed(), 1)}</Lossy>
+            ) : null
+          }
           note={
-            figures.ratio.known
-              ? figures.markup.known
-                ? fill(c.markup, { factor: formatAmount(lang, figures.markup.value.toDecimalPlaces(3).toFixed(), 3) })
-                : null
-              : why(t, figures.ratio)
+            loss
+              ? c.loss
+              : figures.ratio.known
+                ? figures.markup.known
+                  ? fill(c.markup, { factor: formatAmount(lang, figures.markup.value.toDecimalPlaces(3).toFixed(), 3) })
+                  : null
+                : why(t, figures.ratio)
           }
         />
       </KpiStrip>
@@ -813,7 +838,7 @@ function Pricing({
             value={value}
             label={c.ruleValue[p.rule]}
             disabled={!editable}
-            className="h-9 text-[14px]"
+            className="calc-price-rule h-9 text-[14px]"
             // A DG has a price only below 100 % (the price is the cost over 1 - DG), and the record keeps one from -900 %
             // (@omnie/finance's readPricing): outside that it is said in the field, never worked out.
             {...(p.rule === "margin" ? { range: MARGIN_RANGE } : {})}

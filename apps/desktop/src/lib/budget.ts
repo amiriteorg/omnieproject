@@ -288,6 +288,14 @@ export function readyForBudget(calculations: readonly RecordHead[], kept: readon
   return calculations.filter((c) => c.state === "approved" && !used.has(c.id) && (c.project === null || !budgeted.has(c.project)));
 }
 
+/** How many of the calculations waiting for a budget each project has, for the projects with more than one: a budget is
+ * made from one, so two sold for one project is something to look at (the audit of 2026-12-21, sales 5). */
+export function soldTwice(ready: readonly RecordHead[]): Map<string, number> {
+  const counts = new Map<string, number>();
+  for (const c of ready) if (c.project !== null) counts.set(c.project, (counts.get(c.project) ?? 0) + 1);
+  return new Map([...counts].filter(([, n]) => n > 1));
+}
+
 // ── What to look at before it is approved ─────────────────────────────────────────────────────────────────────────────
 
 export type BudgetFlaw =

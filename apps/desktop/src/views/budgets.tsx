@@ -5,7 +5,16 @@ import { EMPTY, LINK, PAGE_BODY, PageHead } from "../components/page.tsx";
 import { Panel, PanelHead, Reading } from "../components/panel.tsx";
 import { Button } from "../components/ui/button.tsx";
 import { Icon } from "../icons.tsx";
-import { type BudgetsRead, budgetChains, changeOrdersBeside, readBudgets, readyForBudget, revisionWith, stageName } from "../lib/budget.ts";
+import {
+  type BudgetsRead,
+  budgetChains,
+  changeOrdersBeside,
+  readBudgets,
+  readyForBudget,
+  revisionWith,
+  soldTwice,
+  stageName,
+} from "../lib/budget.ts";
 import { calculate, calculationOf, newId } from "../lib/calculation.ts";
 import { mayWrite, type RecordHead, type Records, recordsHere } from "../lib/records.ts";
 import { cn } from "../lib/utils.ts";
@@ -213,6 +222,7 @@ export function BudgetsView({
   const unsaved = [...keptBudgetDrafts().values()];
   const fresh = unsaved.filter((d) => d.opened.kind === "new");
   const waitingFor = ready ? readyForBudget(ready.calculations, ready.kept) : [];
+  const twice = soldTwice(waitingFor);
   const chains = ready ? [...budgetChains(ready.kept).values()].sort((x, y) => x.project.localeCompare(y.project, "da")) : [];
   const drafts = chains.reduce((n, c) => n + c.drafts.length, 0);
   const waitingOf = (project: string, budget: ProjectBudget | null) =>
@@ -272,6 +282,12 @@ export function BudgetsView({
                           </Button>
                         ) : null}
                       </div>
+                      {calc.project !== null && twice.has(calc.project) ? (
+                        <p className="m-0 flex items-center gap-1.5 text-[13px] text-warn" data-flaw="sold-twice">
+                          <Icon name="attention" size={15} className="shrink-0" />
+                          {fill(b.ready.soldTwice, { count: twice.get(calc.project) ?? 0 })}
+                        </p>
+                      ) : null}
                       {refused?.id === calc.id ? (
                         <p className="m-0 text-[13px] text-bad" role="alert">
                           {refused.text}

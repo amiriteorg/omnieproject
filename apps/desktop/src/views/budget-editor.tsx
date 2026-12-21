@@ -670,7 +670,7 @@ export function BudgetEditor({
         </div>
       </Panel>
 
-      <KpiStrip label={e.lines} className="mb-0">
+      <KpiStrip label={e.figures} className="mb-0">
         <Key label={e.revenue} value={money(lang, figures.cost.plus(figures.margin))} note={null} />
         <Key label={e.cost} value={money(lang, figures.cost)} note={null} />
         <Key label={e.margin} value={money(lang, figures.margin)} note={null} />
@@ -878,12 +878,14 @@ function Lines({
     setName("");
     setProblem(null);
   };
-  // A cost up is bad, down good: said by the arrow and in words too, not by colour alone (the audit of 2026-12-20).
+  // Which way a line's cost moved, by the arrow and in words (the audit of 2026-12-20), in plain ink: a cost up can come
+  // with a revenue up by more (a signed aftaleseddel taken in), so a line alone can't say good or bad. The DG's change,
+  // beside the figures, says what it did to the margin (the audit of 2026-12-21, sales 12: red "+15.000" as DG rose).
   const changeCell = (d: Dec | null): ReactNode =>
     d === null || d.isZero() ? (
       <span className="text-ink-3">–</span>
     ) : (
-      <span className={cn("budget-change inline-flex items-center justify-end gap-1", d.isNegative() ? "text-good" : "text-bad")}>
+      <span className="budget-change inline-flex items-center justify-end gap-1 text-ink-2">
         <Icon name={d.isNegative() ? "down" : "up"} size={13} className="shrink-0" />
         {signed(lang, d)}
         <span className="sr-only">{d.isNegative() ? e.less : e.more}</span>

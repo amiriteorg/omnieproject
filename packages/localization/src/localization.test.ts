@@ -139,6 +139,11 @@ describe("catalogues", () => {
       }
   });
 
+  // The audit of 2026-12-21 (sales 11): the English rounding steps said "100 kr." beside amounts said "DKK 276,504.90".
+  it("says the krone in English as DKK, as its amounts are, never kr.", () => {
+    for (const [key, value] of leaves(DESKTOP_UI.en)) expect(value, `en:${key}`).not.toMatch(/\bkr\./);
+  });
+
   it("loads the desktop's languages one at a time: Danish is there, English arrives when asked for", async () => {
     expect(loadedDesktopUi("da")).toBe(DESKTOP_UI.da);
     expect(await loadDesktopUi("en")).toBe(DESKTOP_UI.en);

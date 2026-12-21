@@ -391,6 +391,11 @@ async function signedChangeOrder(pg) {
       summary.includes("793.750"),
     `${focused} | ${after.join()} | ${line} | ${summary.replace(/\s+/g, " ")}`,
   );
+  // The audit of 2026-12-21 (sales 8): the strip of figures was named "Rater", as the list under it.
+  check(
+    "the editor's figures are named for what they are",
+    (await pg.locator('.payment-plan-editor dl.kpis[aria-label="Planens tal"]').count()) === 1,
+  );
   const paymentsAxe = await audit(pg, ".payment-plan-editor");
   check("axe, the editor with its payments read", paymentsAxe.length === 0, paymentsAxe.join(", "));
   await pg.keyboard.press(`${MOD}+s`);

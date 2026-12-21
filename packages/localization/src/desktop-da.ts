@@ -1994,6 +1994,7 @@ export const desktopDa: DesktopUi = {
     ratio: "Dækningsgrad (DG)",
     markup: "Faktor {factor}",
     rounding: "Afrunding {amount}",
+    loss: "Tab",
     unknown: {
       "zero-estimate": "Ingen pris endnu: kostprisen er 0.",
       "zero-revenue": "Ingen DG: prisen er 0.",
@@ -2159,6 +2160,8 @@ export const desktopDa: DesktopUi = {
           unnamed: "En type har intet navn, så kunden ser en tom linje.",
           "same-name": "To typer hedder {name}, så kunden kan ikke skelne dem.",
           "off-agreed": "Tilbuddet lyder på {price}, ikke den aftalte pris {agreed}: enhedspriserne er rundet af.",
+          loss: "Prisen er {amount} under kostprisen.",
+          "high-margin": "DG {ratio} er usædvanlig høj. Tjek prisen og kostprisen.",
           "no-recipient": "Tilbuddet har ingen modtager.",
           unprintable: "PDF'en kan ikke vise {letters}. De skrives uden accent eller som ?.",
           "left-out": "Udeladt, antal 0: {names}.",
@@ -2168,6 +2171,7 @@ export const desktopDa: DesktopUi = {
         rename: "Kald den {name}",
         writeTo: "Skriv modtager",
         toRounding: "Gå til afrundingen",
+        toPrice: "Gå til prisen",
       },
     },
     problems: {
@@ -2224,6 +2228,7 @@ export const desktopDa: DesktopUi = {
       making: "Laver…",
       resume: "Fortsæt",
       noProject: "Intet projekt endnu: vælges i budgettet",
+      soldTwice: "Projektet har {count} solgte kalkulationer. Et budget laves af én.",
     },
     fromCalculation: {
       "no-price":
@@ -2280,6 +2285,7 @@ export const desktopDa: DesktopUi = {
       ratioChange: "{change} point fra {stage}",
       more: "mere",
       less: "mindre",
+      figures: "Budgettets tal",
       lines: "Budgetlinjer",
       linesNote: "Hvad hver del af opgaven må koste, ekskl. moms. Under 0 for et fradrag.",
       number: "Nr.",
@@ -2457,6 +2463,7 @@ export const desktopDa: DesktopUi = {
       ratio: "Dækningsgrad (DG)",
       noRatio: "Ingen DG: prisen er 0.",
       loss: "Tab",
+      figures: "Aftalesedlens tal",
       lines: "Omkostning pr. budgetlinje",
       linesNote: "Hvad ændringen koster på hver af projektets budgetlinjer, ekskl. moms. Under 0, hvor den sparer.",
       linesFromBudget: "Projektets budgetlinjer fra {stage} foreslås, mens du skriver.",
@@ -2649,6 +2656,7 @@ export const desktopDa: DesktopUi = {
       plannedNote: "Inkl. moms {total}",
       invoiced: "Faktureret",
       toInvoice: "Mangler at blive faktureret",
+      figures: "Planens tal",
       rows: "Rater",
       rowsNote:
         "Hvad der faktureres hvornår, ekskl. moms: når en fase i projektet nås, på en dato eller begge. En andel er af kontraktsummen.",
