@@ -59,11 +59,21 @@ const axeRun = (pg, include, contrastOnly = false) =>
           ? { type: "rule", values: ["color-contrast"] }
           : { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"] },
       });
+      // Text an open menu lies over (the Eksportér menu over Faktureret's label on Projekter, 2026-12-21): hidden by the
+      // menu while it is open, so not read then; the menu's own text is judged, and the text under it in every other state.
+      const underMenu = (n) => {
+        if (!n.any.some((c) => c.data?.messageKey === "bgOverlap")) return false;
+        const el = document.querySelector(n.target[0]);
+        const box = el?.getBoundingClientRect();
+        const top = box ? document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2) : null;
+        return top?.closest('[role="menu"]') != null && !el.closest('[role="menu"]');
+      };
       const unjudged = contrast
         ? r.incomplete.flatMap((v) =>
             v.nodes
               .filter((n) => !/(^|[\s>])select$/.test(n.target.join(" ")))
               .filter((n) => !n.any.some((c) => c.data?.messageKey === "shortTextContent"))
+              .filter((n) => !underMenu(n))
               .map((n) => `${n.target.join(" ")} (${n.any.map((c) => c.data?.messageKey ?? c.id).join(", ")})`),
           )
         : [];
