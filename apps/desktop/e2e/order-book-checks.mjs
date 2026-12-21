@@ -8,7 +8,7 @@
 //   node apps/desktop/e2e/order-book-checks.mjs http://127.0.0.1:4810/
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
-import { launch } from "./browser.mjs";
+import { launch, TAB } from "./browser.mjs";
 
 const axe = readFileSync(createRequire(import.meta.url).resolve("axe-core/axe.min.js"), "utf8");
 const url = process.argv[2] ?? "http://127.0.0.1:4810/";
@@ -105,7 +105,10 @@ const audit = async (pg) => {
   // ── A slice by the keyboard: DG fra and DG til, native sliders ─────────────────────────────────────────────────
   const from = panel(pg).getByRole("slider", { name: "DG fra" });
   const to = panel(pg).getByRole("slider", { name: "DG til" });
-  await to.focus();
+  // Reached by the keyboard, as a keyboard user reaches it (from DG fra): Firefox doesn't call a slider focused by script
+  // focus-visible when a key is pressed on it (Chrome does).
+  await from.focus();
+  await pg.keyboard.press(TAB);
   for (let i = 0; i < 10; i++) await pg.keyboard.press("ArrowLeft");
   check(
     "a slider used from the keyboard shows the ring around the pile",

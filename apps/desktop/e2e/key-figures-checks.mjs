@@ -9,7 +9,7 @@
 //   node apps/desktop/e2e/key-figures-checks.mjs http://127.0.0.1:4810/
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
-import { launch } from "./browser.mjs";
+import { launch, SHIFT_TAB, TAB } from "./browser.mjs";
 
 const axe = readFileSync(createRequire(import.meta.url).resolve("axe-core/axe.min.js"), "utf8");
 const url = process.argv[2] ?? "http://127.0.0.1:4810/";
@@ -55,6 +55,21 @@ const audit = async (pg) => {
 };
 // Spaces as one (Danish figures hold no-break spaces), and a minus as a hyphen.
 const flat = (s) => s.replace(/\s+/g, " ").replace(/−/g, "-").trim();
+/** A span of months as this browser writes it (formatMonthSpan is Intl's formatRange): Chrome "december 2026–januar
+ * 2027", WebKit's newer locale data "december 2026 – januar 2027". The months are the check's, the dash's spacing the
+ * engine's. */
+const monthSpan = (pg, from, to) =>
+  pg
+    .evaluate(
+      ([f, t]) =>
+        new Intl.DateTimeFormat("da-DK", { month: "long", year: "numeric", timeZone: "UTC" }).formatRange(
+          new Date(`${f}-01T00:00:00Z`),
+          new Date(`${t}-01T00:00:00Z`),
+        ),
+      [from, to],
+    )
+    .then(flat);
+const capital = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 /** A figure's label, value and note, by its label. */
 const figure = async (pg, label) => {
   const key = pg.locator(".key-figures > .kpi").filter({ has: pg.locator("dt", { hasText: new RegExp(`^${label}$`) }) });
@@ -359,7 +374,11 @@ const rows = async (pg) => (await pg.locator(".kf-margins li button").allInnerTe
       (await chart.getByText(/^1 rate uden dato er ikke med: [\d.]+,00\skr\.$/).count()) === 1,
     valued ?? "",
   );
+  // Reached by the keyboard, as a keyboard user reaches it: Firefox doesn't call a place focused by script focus-visible
+  // when a key is pressed on it (Chrome does), so its ring would be a script's, not a person's.
   await chart.getByRole("slider").focus();
+  await pg.keyboard.press(SHIFT_TAB);
+  await pg.keyboard.press(TAB);
   await pg.keyboard.press("ArrowRight");
   check(
     "the arrow keys move to the next month",
@@ -390,6 +409,8 @@ const rows = async (pg) => (await pg.locator(".kf-margins li button").allInnerTe
       return m ? BigInt(m[1].replace(/\./g, "")) * 100n + BigInt(m[2]) : null;
     };
     const whole = await says();
+    const shared = await monthSpan(pg, "2025-12", "2027-03");
+    const twoMonths = await monthSpan(pg, "2026-12", "2027-01");
     const look = await chart.locator(".in-out-says").evaluate((el) => {
       const st = getComputedStyle(el);
       return `${st.fontSize} ${st.fontWeight} ${el.getAttribute("aria-live")}`;
@@ -398,7 +419,7 @@ const rows = async (pg) => (await pg.locator(".kf-margins li button").allInnerTe
     // "938.000,00 kr. ud", as to decide).
     check(
       "Ind og ud leads with its answer: every month shown, what comes in, what of it is overdue, what goes out, and what is held",
-      whole.startsWith("December 2025–marts 2027: ") &&
+      whole.startsWith(`${capital(shared)}: `) &&
         / ind, heraf .+ forfalden, og 848\.000,00\skr\. ud; 90\.000,00\skr\. holdt$/.test(whole) &&
         look === "20px 600 polite",
       `${whole} · ${look}`,
@@ -421,18 +442,18 @@ const rows = async (pg) => (await pg.locator(".kf-margins li button").allInnerTe
     const dimmed = await chart.locator("svg g.opacity-30").count();
     check(
       "Shift and an arrow take a span: the sentence says it, summed exactly (December's overdue and January's instalment)",
-      two.startsWith("December 2026–januar 2027: ") && ore(two, 0) === ore(late) + ore(soon) && ore(two, 1) === ore(late),
+      two.startsWith(`${capital(twoMonths)}: `) && ore(two, 0) === ore(late) + ore(soon) && ore(two, 1) === ore(late),
       `${two} | ${soon} | ${late}`,
     );
     check(
       "…the readout sums the same months, and the months outside dim",
-      flat(await chart.locator(".readout").innerText()).startsWith("december 2026–januar 2027 · 2 måneder") && dimmed === 14,
+      flat(await chart.locator(".readout").innerText()).startsWith(`${twoMonths} · 2 måneder`) && dimmed === 14,
       `${flat(await chart.locator(".readout").innerText())} · ${dimmed} dimmed`,
     );
     check(
       "…said in the chart's value too",
       ((await chart.getByRole("slider").getAttribute("aria-valuetext")) ?? "").startsWith(
-        "Ind og ud, 16 måneder. december 2026–januar 2027: Faktureret 0 · Planlagt ",
+        `Ind og ud, 16 måneder. ${twoMonths}: Faktureret 0 · Planlagt `,
       ),
     );
     const put = chart.getByRole("button", { name: "Læg tilbage" });
@@ -664,11 +685,13 @@ const rows = async (pg) => (await pg.locator(".kf-margins li button").allInnerTe
       const from = (rows[0]?.top ?? 0) + (rows[0]?.height ?? 0) / 2;
       const to = (rows.at(-1)?.top ?? 0) + (rows.at(-1)?.height ?? 0) / 2;
       const lines = new Map();
+      const centres = new Map();
       for (const l of el.querySelectorAll("span.w-px")) {
         const r = l.getBoundingClientRect();
         if (r.height === 0 || r.width === 0) continue;
         const x = Math.round(r.left);
         lines.set(x, [...(lines.get(x) ?? []), r]);
+        centres.set(x, r.left + r.width / 2);
       }
       let gap = lines.size > 1 ? 0 : 99;
       for (const parts of lines.values()) {
@@ -681,14 +704,16 @@ const rows = async (pg) => (await pg.locator(".kf-margins li button").allInnerTe
         }
         gap = Math.max(gap, to - reached);
       }
-      const at = [...lines.keys()].sort((a, b) => a - b);
+      // Where each line's middle is, not its rounded left edge plus half a pixel: that rounding alone could put a number
+      // 0.75 px from its line at 1.25 (WebKit).
+      const at = [...lines.keys()].sort((a, b) => a - b).map((x) => centres.get(x) ?? x);
       const numbers = [...el.querySelectorAll(":scope > div[aria-hidden=true] span.tabular-nums")]
         .filter((n) => n.getBoundingClientRect().width > 0)
         .map((n) => {
           const r = n.getBoundingClientRect();
           return { text: n.textContent, mid: r.left + r.width / 2 };
         });
-      const off = numbers.length === at.length ? Math.max(...numbers.map((n, i) => Math.abs(n.mid - (at[i] ?? 0) - 0.5))) : 99;
+      const off = numbers.length === at.length ? Math.max(...numbers.map((n, i) => Math.abs(n.mid - (at[i] ?? 0)))) : 99;
       return { gap: Math.round(gap * 10) / 10, numbers: numbers.map((n) => n.text), off: Math.round(off * 10) / 10 };
     });
   const wide = await measure();
@@ -1169,7 +1194,7 @@ for (const theme of ["light", "dark"]) {
   await pg.getByRole("heading", { name: PLACE, level: 1 }).focus();
   let tabs = 0;
   for (; tabs < 10; tabs++) {
-    await pg.keyboard.press("Tab");
+    await pg.keyboard.press(TAB);
     if (await pg.evaluate(() => document.activeElement?.textContent?.trim() === "Hvor er pengene")) break;
   }
   await pg.keyboard.press("Enter");
@@ -1251,8 +1276,8 @@ for (const theme of ["light", "dark"]) {
   );
   check(
     "its sentence says what comes in, what is overdue, and what goes out",
-    /^December 2025–maj 2027: 7\.516\.900,00 kr\. ind, heraf 591\.500,00 kr\. forfalden, og 848\.000,00 kr\. ud/.test(
-      flat(await chart.locator(".in-out-says").innerText()),
+    flat(await chart.locator(".in-out-says").innerText()).startsWith(
+      `${capital(await monthSpan(pg, "2025-12", "2027-05"))}: 7.516.900,00 kr. ind, heraf 591.500,00 kr. forfalden, og 848.000,00 kr. ud`,
     ),
     flat(await chart.locator(".in-out-says").innerText()),
   );
