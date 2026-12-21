@@ -408,6 +408,18 @@ body[data-scroll-locked] {
   overscroll-behavior: contain;
 }
 
+/* An unsaved page's bar (.save-bar) is sticky over the window's foot, 12px up. What the keyboard reaches scrolls clear
+   of it, never under it (WCAG 2.4.11): the bar is one row of 51–55px, or up to 93px where it wraps on a phone, and
+   16px are left over. */
+html:has(.save-bar) {
+  scroll-padding-bottom: 84px;
+}
+@media (max-width: 520px) {
+  html:has(.save-bar) {
+    scroll-padding-bottom: 124px;
+  }
+}
+
 [data-radix-select-viewport] {
   scrollbar-width: none;
 }

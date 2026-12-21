@@ -795,6 +795,50 @@ const pick = (pg, name, buffer) => pg.locator('input[type="file"]').setInputFile
   await pg.close();
 }
 
+// The audit of 2026-12-21: with changes unsaved, the save bar sticks over the window's foot, and a field the keyboard
+// reached could sit under it, out of sight (WCAG 2.4.11): 8 stops at 1280×800, 28 at 390×844. Every stop now scrolls
+// clear of it.
+for (const [width, height] of [
+  [1280, 800],
+  [390, 844],
+]) {
+  const pg = await page();
+  await toCalculations(pg);
+  await openDraft(pg);
+  await pg.setViewportSize({ width, height });
+  const title = field(pg, "Titel");
+  await title.click();
+  await pg.keyboard.press("End");
+  await pg.keyboard.type(" x");
+  await pg.locator(".save-bar").waitFor();
+  await pg.evaluate(() => window.scrollTo(0, 0));
+  await title.focus();
+  let stops = 0;
+  const under = [];
+  for (let i = 0; i < 160; i++) {
+    await pg.keyboard.press("Tab");
+    const it = await pg.evaluate(() => {
+      const at = document.activeElement;
+      const bar = document.querySelector(".save-bar");
+      if (!at || at === document.body || !bar || bar.contains(at)) return null;
+      const e = at.getBoundingClientRect();
+      const b = bar.getBoundingClientRect();
+      const high = Math.max(0, Math.min(e.bottom, b.bottom) - Math.max(e.top, b.top));
+      const wide = Math.max(0, Math.min(e.right, b.right) - Math.max(e.left, b.left));
+      return { covered: (high * wide) / (e.width * e.height || 1), name: at.getAttribute("aria-label") ?? at.tagName };
+    });
+    if (!it) continue;
+    stops += 1;
+    if (it.covered > 0.3) under.push(it.name);
+  }
+  check(
+    `at ${width}×${height}, nothing the keyboard reaches is under the save bar`,
+    stops > 100 && under.length === 0,
+    `${stops} stops, under it: ${under.slice(0, 3).join(", ") || "none"}`,
+  );
+  await pg.close();
+}
+
 // axe-core's WCAG 2.2 A and AA rules on the list and the editor, light and dark.
 for (const theme of ["light", "dark"]) {
   const pg = await page();
