@@ -718,7 +718,7 @@ html:has(.save-bar) {
     background: var(--hover);
   }
   .topbar-button:focus-visible {
-    outline: 2px solid var(--focus-ink);
+    outline: 2px solid var(--accent);
     outline-offset: -3px;
   }
   .drawer {
