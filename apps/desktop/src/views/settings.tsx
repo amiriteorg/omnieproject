@@ -65,7 +65,8 @@ function SettingsSection({
 }: {
   section: Section;
   title: string;
-  intro: string;
+  /** What the section is, where its title alone doesn't say (none where it would only restate it). */
+  intro?: string;
   headingRef?: (el: HTMLHeadingElement | null) => void;
   children: ReactNode;
 }) {
@@ -82,7 +83,7 @@ function SettingsSection({
           >
             {title}
           </h2>
-          <CardDescription className="max-w-[68ch] text-[13px] text-ink-3">{intro}</CardDescription>
+          {intro ? <CardDescription className="max-w-[68ch] text-[13px] text-ink-3">{intro}</CardDescription> : null}
         </CardHeader>
         <CardContent className="px-6">{children}</CardContent>
       </Card>
@@ -283,7 +284,8 @@ export function SettingsView({
   return (
     <section className="view settings-view">
       {/* Without AI (the web builds), the page doesn't promise a section it hasn't (the QA run of 2026-12-18). */}
-      <PageHead title={t.app.settings} summary={capabilities.ai ? t.settings.summary : t.settings.summaryNoAi} />
+      {/* No subtitle: the sections' tabs say what is here (the audit of 2026-12-21, shell 7). */}
+      <PageHead title={t.app.settings} />
       {error ? (
         <p className="banner critical" role="alert">
           {errorText(t, error)}
@@ -326,7 +328,7 @@ export function SettingsView({
         <div className="grid min-w-0 max-w-[860px] gap-5">
           <SettingsSection section="general" title={title.general} intro={t.settings.generalIntro} headingRef={keep("general")}>
             <div className="divide-y divide-border">
-              <Row label={t.app.language} hint={t.settings.languageHint} htmlFor={ids.lang}>
+              <Row label={t.app.language} htmlFor={ids.lang}>
                 <Select value={lang} onValueChange={(v) => setLang(v === "en" ? "en" : "da")}>
                   <SelectTrigger id={ids.lang} className="w-44">
                     <SelectValue />
@@ -341,7 +343,7 @@ export function SettingsView({
                   </SelectContent>
                 </Select>
               </Row>
-              <Row label={t.app.appearance} hint={t.settings.appearanceHint} htmlFor={ids.theme}>
+              <Row label={t.app.appearance} htmlFor={ids.theme}>
                 <Select value={theme} onValueChange={(v) => setTheme(v === "light" ? "light" : "dark")}>
                   <SelectTrigger id={ids.theme} className="w-44">
                     <SelectValue />
@@ -570,7 +572,7 @@ export function SettingsView({
             </SettingsSection>
           ) : null}
 
-          <SettingsSection section="about" title={title.about} intro={t.settings.aboutIntro} headingRef={keep("about")}>
+          <SettingsSection section="about" title={title.about} headingRef={keep("about")}>
             <dl className="m-0 divide-y divide-border">
               <Fact label={t.settings.version}>{fill(t.settings.versionValue, { version: __OMNIE_VERSION__ })}</Fact>
               {capabilities.update ? (

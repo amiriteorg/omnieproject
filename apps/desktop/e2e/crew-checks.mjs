@@ -56,6 +56,8 @@ const saved = (pg) => pg.evaluate(() => window.__plan);
 const saves = (pg) => pg.evaluate(() => window.__saves.length);
 const dialog = (pg) => pg.locator("dialog.crew-dialog");
 const text = (l) => l.innerText().then((s) => s.replace(/\s+/g, " ").trim());
+/** The padlock chip beside the title, or "" where there is none. */
+const kept = async (pg) => ((await pg.locator(".view-head .kept").count()) ? text(pg.locator(".view-head .kept")) : "");
 const focused = (pg) => pg.evaluate(() => `${document.activeElement?.tagName}:${document.activeElement?.textContent?.trim() ?? ""}`);
 
 {
@@ -63,8 +65,19 @@ const focused = (pg) => pg.evaluate(() => `${document.activeElement?.tagName}:${
   const body = await text(pg.locator("main"));
   check(
     "with no one yet it says what to do, and that the plan stays here",
-    body.includes("Ingen på holdet endnu") && body.includes("Gemmes kun på denne computer"),
+    body.includes("Ingen på holdet endnu") && (await kept(pg)) === "Kun på denne computer",
     body.slice(0, 200),
+  );
+  // The audit of 2026-12-21 (shell 7): the subtitle was the privacy sentence. A chip now, the sentence behind the ⓘ.
+  await pg
+    .locator(".view-head button.about")
+    .click({ timeout: 2000 })
+    .catch(() => {});
+  const head = await text(pg.locator(".view-head"));
+  check(
+    "the ⓘ says it is never sent to e-conomic, Omnie Connect or an AI, and the subtitle no longer does",
+    head.includes("sendes aldrig til e-conomic, Omnie Connect eller en AI") && (await pg.locator(".view-head .subtitle").count()) === 0,
+    head,
   );
   check("Sæt på projekt waits for a person", await pg.getByRole("button", { name: "Sæt på projekt" }).isDisabled());
   check(
@@ -321,7 +334,7 @@ const focused = (pg) => pg.evaluate(() => `${document.activeElement?.tagName}:${
     },
     { lang: "en", width: 900 },
   );
-  check("in English it is Crew", (await text(pg.locator(".subtitle"))).includes("Kept on this computer only"));
+  check("in English it is Crew", (await kept(pg)) === "On this computer only" && (await text(pg.locator(".subtitle"))) === "1 on the crew");
   check(
     "a one-week plan is said in the singular",
     (await pg.getByRole("button", { name: "041 Frederiksberg Allé 3, bagbygning: week 51, 1 week. Change" }).count()) === 1,
