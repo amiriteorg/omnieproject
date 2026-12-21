@@ -17,8 +17,12 @@ const results = [];
 const check = (name, ok, detail = "") => results.push(`${ok ? "PASS" : "FAIL"}  ${name}${detail ? `  (${detail})` : ""}`);
 const errors = [];
 
-async function page({ width = 1280, reduced = false, english = false } = {}) {
-  const ctx = await browser.newContext({ viewport: { width, height: 900 }, reducedMotion: reduced ? "reduce" : "no-preference" });
+async function page({ width = 1280, reduced = false, english = false, dpr = 1 } = {}) {
+  const ctx = await browser.newContext({
+    viewport: { width, height: 900 },
+    deviceScaleFactor: dpr,
+    reducedMotion: reduced ? "reduce" : "no-preference",
+  });
   const pg = await ctx.newPage();
   pg.on("pageerror", (e) => errors.push(String(e)));
   await pg.goto(url);
@@ -255,6 +259,75 @@ const audit = async (pg) => {
   // The page too: what a screen reader reads, hidden, mustn't widen it (a table is as wide as its cells, sr-only or not).
   const wide = await pg.evaluate(() => document.documentElement.scrollWidth);
   check("on a phone neither the panel nor the page is wider than the screen", fits && wide <= 390, `${wide}px`);
+  await pg.context().close();
+}
+
+// ── On a phone, a dot still to invoice is told from an invoiced one ───────────────────────────────────────────────
+// Where a dot is two device pixels, a line inside its edge covers all of it; the paler blue is what must tell them
+// apart. The dots' colours are read off the canvas over the panel's own colour: 3:1 or more, light at 1× and dark at 3×.
+for (const { dpr, dark } of [
+  { dpr: 1, dark: false },
+  { dpr: 3, dark: true },
+]) {
+  const pg = await page({ width: 390, reduced: true, dpr });
+  if (dark)
+    await pg.evaluate(() => {
+      document.documentElement.dataset.theme = "dark";
+    });
+  await panel(pg).getByRole("slider", { name: "DG til" }).focus();
+  await pg.keyboard.press("ArrowLeft");
+  await pg.keyboard.press("Enter");
+  await rows(pg).first().waitFor({ timeout: 5000 });
+  await pg.waitForTimeout(300);
+  const seen = await pg.evaluate(() => {
+    const c = document.querySelector(".kf-order-book canvas");
+    const f = c.dots;
+    const scale = c.width / c.getBoundingClientRect().width;
+    const img = c.getContext("2d").getImageData(0, 0, c.width, c.height).data;
+    const ground = (getComputedStyle(document.querySelector(".kf-order-book")).backgroundColor.match(/[\d.]+/g) ?? []).map(Number);
+    const lin = (c) => {
+      const v = c / 255;
+      return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+    };
+    const sums = { 3: [0, 0, 0, 0], 4: [0, 0, 0, 0] };
+    for (let i = 0; i < f.count; i++) {
+      const look = f.looks[i];
+      if (look !== 3 && look !== 4) continue;
+      const p = f.at(i);
+      const [x0, y0, n] = [Math.round(p.x * scale), Math.round(p.y * scale), Math.round(p.s * scale)];
+      for (let y = y0; y < y0 + n; y++)
+        for (let x = x0; x < x0 + n; x++) {
+          const o = (y * c.width + x) * 4;
+          const a = img[o + 3] / 255;
+          for (let k = 0; k < 3; k++) sums[look][k] += img[o + k] * a + (ground[k] ?? 255) * (1 - a);
+          sums[look][3]++;
+        }
+    }
+    const lum = (s) => 0.2126 * lin(s[0] / s[3]) + 0.7152 * lin(s[1] / s[3]) + 0.0722 * lin(s[2] / s[3]);
+    const [l1, l2] = [lum(sums[3]), lum(sums[4])];
+    return {
+      side: Math.round((f.at(0).s ?? 0) * scale),
+      ratio: (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05),
+      both: sums[3][3] > 0 && sums[4][3] > 0,
+    };
+  });
+  check(
+    `on a phone at ${dpr}×${dark ? ", dark" : ""}, a dot still to invoice is 3:1 or more from an invoiced one`,
+    seen.both && seen.ratio >= 3,
+    `${seen.ratio.toFixed(2)}:1, dots ${seen.side} device px`,
+  );
+  // Its swatch in the sentence stays on the line of the amount it stands for, not left at the end of the line above.
+  const apart = await panel(pg)
+    .locator("p[aria-live] span[aria-hidden]")
+    .nth(1)
+    .evaluate((key) => {
+      const amount = [...key.parentElement.querySelectorAll("b")].find(
+        (b) => key.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING,
+      );
+      const [k, line] = [key.getBoundingClientRect(), amount?.getClientRects()[0]];
+      return line ? Math.abs(k.top + k.height / 2 - (line.top + line.height / 2)) : 999;
+    });
+  check(`on a phone at ${dpr}×, the paler swatch stays with its amount`, apart < 8, `${apart.toFixed(1)}px apart`);
   await pg.context().close();
 }
 

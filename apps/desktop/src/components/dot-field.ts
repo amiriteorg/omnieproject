@@ -14,7 +14,7 @@ export const LOOK = {
   quiet: 2,
   /** Chosen: deep glass blue, solid. */
   chosen: 3,
-  /** Chosen, but still to invoice: the same blue, hollow. */
+  /** Chosen, but still to invoice: the same blue, paler, and hollow where the dot is big enough to show it. */
   coming: 4,
 } as const;
 
@@ -23,6 +23,7 @@ interface Inks {
   readonly aside: string;
   readonly quiet: string;
   readonly chosen: string;
+  readonly coming: string;
 }
 
 /** The draw-in's curve (cubic-bezier(0.16, 1, 0.3, 1)): a quick start, then a long glide, as the bars draw in. */
@@ -74,7 +75,7 @@ export class DotField {
   private ms = 0;
   private moving = false;
   private held = false;
-  private inks: Inks = { rest: "#6b8096", aside: "#b4c0cc", quiet: "rgba(64, 86, 114, 0.2)", chosen: "#335f91" };
+  private inks: Inks = { rest: "#6b8096", aside: "#b4c0cc", quiet: "rgba(64, 86, 114, 0.2)", chosen: "#335f91", coming: "#a3b7ce" };
 
   private readonly canvas: HTMLCanvasElement;
 
@@ -213,7 +214,7 @@ export class DotField {
       y.set(ty);
       s.set(ts);
     }
-    // One pass a look, so the colour is set five times a frame and not once a dot. A dot whose new look hasn't reached
+    // One pass a look, so the colour is set six times a frame and not once a dot. A dot whose new look hasn't reached
     // it yet is drawn as it was: at rest.
     const lookOf = (i: number) => (now < (this.turn[i] ?? 0) ? LOOK.rest : (this.looks[i] ?? LOOK.rest));
     for (let i = 0; i < n; i++) if (now < (this.turn[i] ?? 0)) busy = true;
@@ -222,18 +223,22 @@ export class DotField {
       [LOOK.aside, this.inks.aside],
       [LOOK.rest, this.inks.rest],
       [LOOK.chosen, this.inks.chosen],
+      [LOOK.coming, this.inks.coming],
     ];
     for (const [look, ink] of fills) {
       ctx.fillStyle = ink;
       for (let i = 0; i < n; i++) if (lookOf(i) === look) ctx.fillRect(x[i] ?? 0, y[i] ?? 0, s[i] ?? 0, s[i] ?? 0);
     }
-    // Still to invoice: hollow, a line one device pixel wide (two on a dense screen) inside the dot's edge.
+    // Still to invoice, where the dot is big enough: also hollow, a line one device pixel wide (two on a dense screen)
+    // inside the dot's edge, with the paler blue inside it. On a dot four lines wide or less the line would cover all
+    // but a pixel or two and read as solid, so there the paler blue alone tells it from an invoiced dot.
     ctx.strokeStyle = this.inks.chosen;
     const line = Math.max(1, Math.round(this.dpr * 0.75)) / this.dpr;
     ctx.lineWidth = line;
     for (let i = 0; i < n; i++) {
       if (lookOf(i) !== LOOK.coming) continue;
       const side = s[i] ?? 0;
+      if (side <= line * 4) continue;
       ctx.strokeRect((x[i] ?? 0) + line / 2, (y[i] ?? 0) + line / 2, Math.max(0, side - line), Math.max(0, side - line));
     }
     if (busy && !this.held) this.paint();

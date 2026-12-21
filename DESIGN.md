@@ -32,6 +32,7 @@ colors:
   swarm-rest: "#6b8096"
   swarm-aside: "#b4c0cc"
   swarm-quiet: "rgba(64, 86, 114, 0.2)"
+  swarm-coming: "#a3b7ce"
   glass: "rgba(255, 255, 255, 0.62)"
   glass-solid: "#fbfcfd"
   ground-dark: "#0c1016"
@@ -64,6 +65,7 @@ colors:
   swarm-rest-dark: "#6e8095"
   swarm-aside-dark: "#3b4757"
   swarm-quiet-dark: "rgba(186, 204, 226, 0.2)"
+  swarm-coming-dark: "#566578"
   glass-dark: "rgba(15, 20, 27, 0.7)"
   glass-solid-dark: "#141b24"
 typography:
@@ -525,7 +527,8 @@ night). Dragging across the pile takes a slice: its dots turn deep glass blue (t
 spreading from the pointer in at most 260ms, the rest step back to `swarm-aside`; a dashed glass-blue frame stands
 round it. Let go, and after 240ms the slice's dots leave the pile on a light arc (all the same way round, like a school
 turning) and line up by project, 760ms on the draw-in's curve, each a little after the one before: invoiced solid,
-still to invoice hollow (a one-device-pixel line inside the dot's edge), the lowest DG first, at most nine
+still to invoice paler (`swarm-coming`, the blue at 45%: 3.2:1 from an invoiced dot, 3.3:1 at night) and, where a
+dot is more than four lines wide, hollow too (a one-device-pixel line inside its edge), the lowest DG first, at most nine
 rows and the rest as one. What stays in the pile goes quiet (`swarm-quiet`) with holes where the slice was. Each row is
 a button (name, DG) to its project; its labels fade in as its dots land (`animate-rows-in`). Læg tilbage puts the dots
 back in 640ms. The sentence above answers the question in view; under it, four figures for the slice: Solgt (exact),
