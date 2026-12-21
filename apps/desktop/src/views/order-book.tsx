@@ -451,8 +451,12 @@ export function OrderBook({
       left.gt(0) ? (
         <>
           <Key />
-          {withAmount(o.invoiced, compact(invoiced))} <Key hollow />
-          {withAmount(o.left, compact(left))}
+          {withAmount(o.invoiced, compact(invoiced))}{" "}
+          {/* The swatch keeps to its words where the sentence wraps (and still wraps inside where they alone are wider). */}
+          <span className="inline-block">
+            <Key hollow />
+            {withAmount(o.left, compact(left))}
+          </span>
           {unknownCount > 0 ? (
             <span className="font-normal text-[14px] text-ink-3"> {fill(o.unknownInvoiced, { count: unknownCount })}</span>
           ) : null}

@@ -316,6 +316,18 @@ for (const { dpr, dark } of [
     seen.both && seen.ratio >= 3,
     `${seen.ratio.toFixed(2)}:1, dots ${seen.side} device px`,
   );
+  // Its swatch in the sentence stays on the line of the amount it stands for, not left at the end of the line above.
+  const apart = await panel(pg)
+    .locator("p[aria-live] span[aria-hidden]")
+    .nth(1)
+    .evaluate((key) => {
+      const amount = [...key.parentElement.querySelectorAll("b")].find(
+        (b) => key.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING,
+      );
+      const [k, line] = [key.getBoundingClientRect(), amount?.getClientRects()[0]];
+      return line ? Math.abs(k.top + k.height / 2 - (line.top + line.height / 2)) : 999;
+    });
+  check(`on a phone at ${dpr}×, the paler swatch stays with its amount`, apart < 8, `${apart.toFixed(1)}px apart`);
   await pg.context().close();
 }
 
