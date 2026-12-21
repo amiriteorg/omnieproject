@@ -1093,10 +1093,18 @@ function ApproveDialog({
     <AlertDialog open={d !== null} onOpenChange={(open) => (open ? null : close())}>
       <AlertDialogContent className="approve-invoice sm:max-w-md">
         <form onSubmit={(e) => void submit(e)} className="grid gap-4">
-          <AlertDialogHeader>
+          {/* Left on a phone too, as the fields under it are: the padlock's line reads from its icon. */}
+          <AlertDialogHeader className="place-items-start text-left">
             <AlertDialogTitle className="text-[17px] text-ink">{fill(a.title, { number: d?.bill.body.number ?? "" })}</AlertDialogTitle>
-            <AlertDialogDescription className="text-[13.5px] text-ink-2">
-              {d ? fill(a.body, { firm: d.row.firm.body.name, amount: kr(lang, d.bill.body.amount) }) : ""}
+            <AlertDialogDescription asChild>
+              <div className="grid gap-1 text-[13.5px] text-ink-2">
+                <p className="m-0">{d ? fill(a.body, { firm: d.row.firm.body.name, amount: kr(lang, d.bill.body.amount) }) : ""}</p>
+                <p className="approve-frozen m-0 flex items-start gap-1.5 text-[12.5px] text-ink-3">
+                  <Icon name="closed" size={13} className="mt-[2px]" />
+                  {/* "e-conomic" kept whole where the line wraps, as the key figures keep it. */}
+                  <span>{a.frozen.replaceAll("e-conomic", "e\u2011conomic")}</span>
+                </p>
+              </div>
             </AlertDialogDescription>
           </AlertDialogHeader>
           <div className="grid gap-1.5">
