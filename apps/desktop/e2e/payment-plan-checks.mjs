@@ -560,7 +560,7 @@ for (const theme of ["light", "dark"]) {
   const marked = await pg.locator(".payment-plan-records tbody tr").first().locator(".plan-off-contract svg").count();
   check(
     "the list counts a plan whose rows don't add up to its contract, and marks its Planlagt with the icon",
-    listed.includes("1 hvor raterne ikke giver kontraktsummen") && marked === 1,
+    listed.includes("1 hvor raterne ikke giver det aftalte") && marked === 1,
     `${listed} | ${marked}`,
   );
   await pg.close();
@@ -960,6 +960,47 @@ for (const theme of ["light", "dark"]) {
     "on a phone, Rater's months scroll under the names and open with this month in sight",
     phone.scrolls && phone.inSight && phone.page === 0,
     JSON.stringify(phone),
+  );
+  await pg.close();
+}
+
+{
+  // The owner's decision 16 of 2026-12-21: on 036's page "Betalingsplan i Omnie" called 1.884.000 its Kontraktsum, the
+  // contract with its tillæg, where the Faktureringsskema's panel calls 1.840.000 Kontraktsum and 1.884.000 "Aftalt i
+  // alt". A sum stated is Aftalt i alt now, wherever the plan says it; a plan from a sold calculation keeps Kontraktsum.
+  const pg = await page(1280, { plans: true });
+  await pg.getByText("Strandvejen 12").first().click();
+  await pg.locator(".project-payment-plan").getByRole("button", { name: "Åbn betalingsplan" }).waitFor({ timeout: 15_000 });
+  const omnie = flat(await pg.locator(".project-payment-plan dl").first().innerText());
+  const sheet = flat(await pg.locator(".payment-plan").first().innerText());
+  const agreed = /^Aftalt i alt ([\d.,]+)/.exec(omnie)?.[1];
+  const sheetAgreed = /Aftalt i alt \(kontrakt \+ tillæg\) ([\d.,]+)/.exec(sheet)?.[1];
+  check(
+    "a project's plan with a sum stated calls it Aftalt i alt, as the Faktureringsskema does the same figure; no Kontraktsum",
+    agreed !== undefined &&
+      kroner(agreed) === kroner(sheetAgreed ?? "") &&
+      omnie.includes("Kontrakt + tillæg, ekskl. moms") &&
+      !omnie.includes("Kontraktsum"),
+    `${omnie.slice(0, 90)} | sheet ${sheetAgreed}`,
+  );
+  await pg.locator(".project-payment-plan").getByRole("button", { name: "Åbn betalingsplan" }).click();
+  await pg.locator(".payment-plan-editor").waitFor({ timeout: 10_000 });
+  const figures = await kpis(pg);
+  const shares = await pg.getByLabel(/^Andel af aftalt i alt, /).count();
+  check(
+    "its editor says Aftalt i alt for the sum, its field and each share",
+    figures.startsWith("Aftalt i alt") &&
+      (await pg.getByLabel("Aftalt i alt", { exact: true }).count()) === 1 &&
+      shares > 0 &&
+      (await pg.getByLabel(/^Andel af kontraktsummen, /).count()) === 0,
+    `${figures.slice(0, 60)} | ${shares} shares`,
+  );
+  await toList(pg);
+  const head = flat(await pg.locator(".payment-plans-table thead").innerText());
+  check(
+    "the list's column is Aftalt, for the sum stated and the sold price alike",
+    head.includes("Aftalt") && !head.includes("Kontraktsum"),
+    head,
   );
   await pg.close();
 }
