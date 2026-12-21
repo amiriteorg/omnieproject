@@ -674,6 +674,22 @@ export const desktopDa: DesktopUi = {
     soldLine: "Solgt {amount}",
     ofBudget: "{percent} af budget",
     ofSold: "{percent} af solgt",
+    /** The sentence over the months (place 4): the months taken, or everything up to the last month that has come. */
+    says: "{period}: {cost} og {invoiced}",
+    saysUpTo: "Til og med {month}",
+    saysCost: "{amount} i omkostninger",
+    saysInvoiced: "{amount} faktureret",
+    saysCostUnknown: "omkostningerne for {month} kendes ikke",
+    saysInvoicedUnknown: "faktureringen for {month} kendes ikke",
+    saysCostTooLarge: "omkostningerne er for store til at regne præcist",
+    saysInvoicedTooLarge: "faktureringen er for stor til at regne præcist",
+    saysInvoicedNotKnown: "faktureringen kendes ikke",
+    saysNothing: "{period}: intet registreret",
+    /** The readout while months are taken. */
+    spanMonths: "{count} måneder",
+    spanUnknown: "kendes ikke ({month})",
+    spanHint: "Træk hen over månederne, eller brug Skift med piletasterne, for at lægge flere sammen.",
+    putBack: "Læg tilbage",
   },
   confirm: {
     cancel: "Annullér",

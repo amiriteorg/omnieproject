@@ -672,6 +672,54 @@ const rows = async (pg) => (await pg.locator(".kf-margins li button").allInnerTe
     `${firsts.length} months, ${firsts[0]} – ${firsts.at(-1)}`,
   );
   await months.getByRole("button", { name: "Vis som diagram" }).click();
+  // Place 4 (docs/plans/thinking-out-loud.md): the portfolio's months lead with their answer, as a project's do
+  // (e2e/months-says-checks.mjs), summed to the øre from the months' own figures as their columns say them.
+  {
+    const said = async () => flat(await months.locator(".months-says").innerText()).replaceAll("\u00a0", " ");
+    const ore = (x) => {
+      const m = x.replace("\u2212", "-").match(/^(-?)([\d.]+),(\d\d) kr\.$/);
+      return m ? BigInt(`${m[1]}${m[2].replaceAll(".", "")}${m[3]}`) : x === "–" ? 0n : null;
+    };
+    const kroner = (n) => {
+      const neg = n < 0n;
+      const d = (neg ? -n : n).toString().padStart(3, "0");
+      return `${neg ? "−" : ""}${d.slice(0, -2).replace(/\B(?=(\d{3})+(?!\d))/g, ".")},${d.slice(-2)} kr.`;
+    };
+    const columns = months.locator(".column");
+    const figures = async (from, to) => {
+      let cost = 0n;
+      let invoiced = 0n;
+      for (let i = from; i <= to; i++) {
+        const label = flat((await columns.nth(i).getAttribute("aria-label")) ?? "").replaceAll("\u00a0", " ");
+        const m = label.match(/^[^:]+: omkostninger (.+?), faktureret (.+?)(;|$)/);
+        const c = m ? ore(m[1]) : null;
+        const v = m ? ore(m[2]) : null;
+        if (c === null || v === null) return null;
+        cost += c;
+        invoiced += v;
+      }
+      return `${kroner(cost)} i omkostninger og ${kroner(invoiced)} faktureret`;
+    };
+    const count = await columns.count();
+    const opening = await said();
+    const all = await figures(0, count - 1);
+    check(
+      "Alle projekter, måned for måned leads with its answer: up to this month, summed from its months to the øre",
+      all !== null && opening === `Til og med december 2026: ${all}`,
+      `${opening} · ${all}`,
+    );
+    await columns.nth(count - 3).focus();
+    await pg.keyboard.press("Shift+ArrowRight");
+    await pg.keyboard.press("Shift+ArrowRight");
+    const three = await figures(count - 3, count - 1);
+    check(
+      "…and Shift takes its last three months, added up the same way",
+      three !== null && (await said()) === `Oktober–december 2026: ${three}`,
+      `${await said()} · ${three}`,
+    );
+    await pg.keyboard.press("Escape");
+    check("…Escape puts them back", (await said()) === opening, await said());
+  }
   await pg.setViewportSize({ width: 390, height: 900 });
   await pg.waitForTimeout(300);
   const phone = await measure();

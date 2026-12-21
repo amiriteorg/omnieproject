@@ -677,6 +677,22 @@ const EN = {
     soldLine: "Sold {amount}",
     ofBudget: "{percent} of budget",
     ofSold: "{percent} of sold",
+    /** The sentence over the months (place 4): the months taken, or everything up to the last month that has come. */
+    says: "{period}: {cost} and {invoiced}",
+    saysUpTo: "Through {month}",
+    saysCost: "{amount} in costs",
+    saysInvoiced: "{amount} invoiced",
+    saysCostUnknown: "the costs for {month} aren't known",
+    saysInvoicedUnknown: "the invoicing for {month} isn't known",
+    saysCostTooLarge: "the costs are too large to add up exactly",
+    saysInvoicedTooLarge: "the invoicing is too large to add up exactly",
+    saysInvoicedNotKnown: "the invoicing isn't known",
+    saysNothing: "{period}: nothing recorded",
+    /** The readout while months are taken. */
+    spanMonths: "{count} months",
+    spanUnknown: "not known ({month})",
+    spanHint: "Drag across the months, or use Shift with the arrow keys, to add more together.",
+    putBack: "Put back",
   },
   confirm: {
     cancel: "Cancel",
