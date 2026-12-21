@@ -215,6 +215,10 @@ export type OfferFlaw =
   /** A price agreed (the fixed rule), and the unit prices, rounded, come to another: the offer says what they come to
    * (the audit of 2026-12-21: 400.000 agreed, 399.800 offered, said nowhere). */
   | { readonly code: "off-agreed"; readonly level: "check"; readonly agreed: string; readonly price: string }
+  /** The price is under the cost: it is offered at a loss of `amount`. */
+  | { readonly code: "loss"; readonly level: "check"; readonly amount: string }
+  /** A DG of HIGH_MARGIN or more, rarely meant: a price typed wrong, or a cost left out. */
+  | { readonly code: "high-margin"; readonly level: "check"; readonly ratio: string }
   /** Nobody to send it to. */
   | { readonly code: "no-recipient"; readonly level: "check" }
   /** Letters the PDF writes without their accent, or as "?". */
@@ -223,6 +227,10 @@ export type OfferFlaw =
   | { readonly code: "left-out"; readonly level: "note"; readonly names: readonly string[] }
   /** Not saved: the offer is a draft, without a number. */
   | { readonly code: "draft"; readonly level: "note" };
+
+/** The DG, in per cent, from which an offer's price is asked to be looked at: above what work usually earns (the audit of
+ * 2026-12-21 found a DG of 95 % said nowhere). Only a check: a price can be meant. */
+export const HIGH_MARGIN = 60;
 
 /** What to look at in an offer before it is sent, the stops first. */
 export function offerFlaws(c: OfferUi, source: OfferSource): OfferFlaw[] {
@@ -247,6 +255,10 @@ export function offerFlaws(c: OfferUi, source: OfferSource): OfferFlaw[] {
       agreed: calculation.pricing.amount,
       price: figures.price.value.toDecimalPlaces(2).toFixed(),
     });
+  if (figures.margin.known && figures.margin.value.isNegative())
+    flaws.push({ code: "loss", level: "check", amount: figures.margin.value.negated().toDecimalPlaces(2).toFixed() });
+  else if (figures.ratio.known && figures.ratio.value.gte(HIGH_MARGIN))
+    flaws.push({ code: "high-margin", level: "check", ratio: figures.ratio.value.toDecimalPlaces(1).toFixed() });
   if (!source.to.some((line) => line.trim() !== "")) flaws.push({ code: "no-recipient", level: "check" });
   const texts = [
     offer.title || source.title,

@@ -1,5 +1,5 @@
 import { type Calculation, type CalculationFigures, OFFER_LIMITS, type OfferText } from "@omnie/finance";
-import { type DesktopUi, fill, formatAmount, type Lang } from "@omnie/localization";
+import { type DesktopUi, fill, formatAmount, formatPercent, type Lang } from "@omnie/localization";
 import { useEffect, useId, useRef, useState } from "react";
 import { FIELD_LABEL, LINK } from "../components/page.tsx";
 import { Panel, PanelHead } from "../components/panel.tsx";
@@ -181,6 +181,19 @@ export function OfferPanel({
               }
             : {}),
         };
+      case "loss":
+      case "high-margin": {
+        const text =
+          f.code === "loss"
+            ? fill(p.flaws.loss, { amount: kroner(lang, f.amount) })
+            : fill(p.flaws["high-margin"], { ratio: formatPercent(lang, f.ratio, 1) });
+        const toPrice = () => {
+          const at = document.querySelector<HTMLInputElement>("input.calc-price-rule");
+          at?.scrollIntoView({ block: "center" });
+          at?.focus({ preventScroll: true });
+        };
+        return { text, ...(editable ? { fix: { label: p.toPrice, run: toPrice } } : {}) };
+      }
       case "no-recipient":
         return { text: p.flaws["no-recipient"], fix: { label: p.writeTo, run: () => toField.current?.focus() } };
       case "zero-price":

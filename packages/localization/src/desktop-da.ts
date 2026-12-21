@@ -1994,6 +1994,7 @@ export const desktopDa: DesktopUi = {
     ratio: "Dækningsgrad (DG)",
     markup: "Faktor {factor}",
     rounding: "Afrunding {amount}",
+    loss: "Tab",
     unknown: {
       "zero-estimate": "Ingen pris endnu: kostprisen er 0.",
       "zero-revenue": "Ingen DG: prisen er 0.",
@@ -2159,6 +2160,8 @@ export const desktopDa: DesktopUi = {
           unnamed: "En type har intet navn, så kunden ser en tom linje.",
           "same-name": "To typer hedder {name}, så kunden kan ikke skelne dem.",
           "off-agreed": "Tilbuddet lyder på {price}, ikke den aftalte pris {agreed}: enhedspriserne er rundet af.",
+          loss: "Prisen er {amount} under kostprisen.",
+          "high-margin": "DG {ratio} er usædvanlig høj. Tjek prisen og kostprisen.",
           "no-recipient": "Tilbuddet har ingen modtager.",
           unprintable: "PDF'en kan ikke vise {letters}. De skrives uden accent eller som ?.",
           "left-out": "Udeladt, antal 0: {names}.",
@@ -2168,6 +2171,7 @@ export const desktopDa: DesktopUi = {
         rename: "Kald den {name}",
         writeTo: "Skriv modtager",
         toRounding: "Gå til afrundingen",
+        toPrice: "Gå til prisen",
       },
     },
     problems: {

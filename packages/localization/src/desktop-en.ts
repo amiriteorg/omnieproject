@@ -2002,6 +2002,7 @@ const EN = {
     ratio: "Contribution ratio (DG)",
     markup: "Factor {factor}",
     rounding: "Rounding {amount}",
+    loss: "A loss",
     unknown: {
       "zero-estimate": "No price yet: the cost is 0.",
       "zero-revenue": "No DG: the price is 0.",
@@ -2167,6 +2168,8 @@ const EN = {
           unnamed: "A type has no name, so the customer sees an empty line.",
           "same-name": "Two types are called {name}, so the customer can't tell them apart.",
           "off-agreed": "The offer comes to {price}, not the agreed price of {agreed}: the unit prices are rounded.",
+          loss: "The price is {amount} under the cost.",
+          "high-margin": "A DG of {ratio} is unusually high. Check the price and the cost.",
           "no-recipient": "The offer has no recipient.",
           unprintable: "The PDF can't show {letters}. They are written without their accent, or as ?.",
           "left-out": "Left out, counted 0: {names}.",
@@ -2176,6 +2179,7 @@ const EN = {
         rename: "Call it {name}",
         writeTo: "Write the recipient",
         toRounding: "Go to the rounding",
+        toPrice: "Go to the price",
       },
     },
     problems: {

@@ -588,6 +588,50 @@ const pick = (pg, name, buffer) => pg.locator('input[type="file"]').setInputFile
     focused && (await flaws()).length === 0 && (await offer.getByText("Intet at se på").count()) === 1,
   );
 
+  // The audit of 2026-12-21: a DG of -50 showed its DB in plain ink, and one of 95 was said nowhere. At a loss DB and DG
+  // say so with the icon and the word, and the offer has it to look at, with the way to the price; so has a DG that high.
+  const dg = field(pg, "DG %");
+  const dgWas = await dg.inputValue();
+  const typeDg = async (value) => {
+    await dg.focus();
+    await dg.press("Meta+a");
+    for (const key of value) await pg.keyboard.press(key);
+  };
+  await typeDg("-50");
+  const db = pg.locator("dl.kpis .kpi").filter({ hasText: "Dækningsbidrag (DB)" });
+  const said = await offer
+    .locator('[data-flaw="loss"]')
+    .innerText()
+    .catch(() => "");
+  check(
+    "at a loss, DB says so with the icon and the word, and the offer has it to look at",
+    (await db.locator("svg").count()) === 1 && (await db.innerText()).includes("Tab") && /^Prisen er [\d.,]+ under kostprisen\./.test(said),
+    `${(await db.innerText()).replace(/\s+/g, " ")} | ${said}`,
+  );
+  // The DG field had the focus from typing: taken off it, so it is the button that brings it back. Where nothing is said,
+  // there is no way to the price: the check below fails, and the rest still runs.
+  await dg.blur();
+  await pg
+    .locator('[data-flaw="loss"]')
+    .getByRole("button", { name: "Gå til prisen" })
+    .click({ timeout: 5_000 })
+    .catch(() => {});
+  check("Gå til prisen goes to the DG", await dg.evaluate((e) => e === document.activeElement));
+  await typeDg("95");
+  const high = await offer
+    .locator('[data-flaw="high-margin"]')
+    .innerText()
+    .catch(() => "");
+  check(
+    "a DG of 95 % is something to look at; nothing is a loss",
+    high.replace(/\s+/g, " ").startsWith("DG 95,0 % er usædvanlig høj.") &&
+      (await db.locator("svg").count()) === 0 &&
+      !(await flaws()).includes("loss"),
+    `${high} | ${await db.locator("svg").count()} icons | ${JSON.stringify(await flaws())}`,
+  );
+  await typeDg(dgWas);
+  check("with the DG back, there is nothing to look at", (await flaws()).length === 0, JSON.stringify(await flaws()));
+
   const cost = (await kpis(pg)).match(/Kostpris ([\d.,]+)/)?.[1] ?? "?";
   await offer.getByRole("button", { name: "Tilbud som PDF" }).click();
   await offer.getByText(/^Gemt som tilbud-.+\.pdf\.$/).waitFor({ timeout: 15_000 });
