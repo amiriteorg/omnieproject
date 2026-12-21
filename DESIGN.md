@@ -528,7 +528,9 @@ into money. Each square dot is a fixed amount (the smallest of 1, 2½ or 5 times
 2.400 or fewer; "▪ 10.000 kr. solgt" beside the title), piled in half-point columns by the DG each project is expected
 to end at, a project one band in its column, at most 5px apart on whole device pixels, as few across as still fit so
 a short pile stands as spires. At rest the dots are `swarm-rest` (the bars' solid glass, 4.1:1 on white, 4.4:1 at
-night). Dragging across the pile takes a slice: its dots turn deep glass blue (the One Blue Rule: selection), the turn
+night), and the DG the sentence names stands among them as a dashed Ink 2 line to the axis, its figure at the top on
+the panel's colour ("17,4 %"), gone while a slice is taken (the review of 2026-12-21). An axis label at either end
+starts or ends at its line, inside the plot. Dragging across the pile takes a slice: its dots turn deep glass blue (the One Blue Rule: selection), the turn
 spreading from the pointer in at most 260ms, the rest step back to `swarm-aside`; a dashed glass-blue frame stands
 round it. Let go, and after 240ms the slice's dots leave the pile on a light arc (all the same way round, like a school
 turning) and line up by project, 760ms on the draw-in's curve, each a little after the one before: invoiced solid,
