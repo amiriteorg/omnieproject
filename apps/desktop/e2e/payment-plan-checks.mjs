@@ -14,7 +14,7 @@
 //   node apps/desktop/e2e/payment-plan-checks.mjs http://127.0.0.1:4797/
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
-import { launch } from "./browser.mjs";
+import { ENGINE, launch } from "./browser.mjs";
 
 const axe = readFileSync(createRequire(import.meta.url).resolve("axe-core/axe.min.js"), "utf8");
 const url = process.argv[2] ?? "http://127.0.0.1:4797/";
@@ -43,6 +43,12 @@ async function brokenWords(pg, selector) {
 
 const results = [];
 const check = (name, ok, detail = "") => results.push(`${ok ? "PASS" : "FAIL"}  ${name}${detail ? `  (${detail})` : ""}`);
+/** A check of the browser's own date field typed into key by key: Chrome's. Typing 15122026 into a bare page's date
+ * field, with no Omnie code, Playwright's WebKit keeps no date and its Firefox 2026-12-12, so there it is said skipped. */
+const dateFieldCheck = (name, ok, detail = "") =>
+  ENGINE === "chromium"
+    ? check(name, ok, detail)
+    : results.push(`SKIP  ${name}  (${ENGINE}'s date field keeps other values for the same keys, on a bare page too)`);
 const errors = [];
 const MOD = process.platform === "darwin" ? "Meta" : "Control";
 const SOLD = "Lyngby Hovedgade 22, solgt";
@@ -641,7 +647,7 @@ for (const theme of ["light", "dark"]) {
   for (const key of "15122026") await pg.keyboard.press(key);
   const typed = await due.inputValue();
   await pg.keyboard.press("Tab");
-  check(
+  dateFieldCheck(
     "a date typed key by key is kept, and is the instalment's when the field is left",
     typed === "2026-12-15" && (await due.inputValue()) === "2026-12-15" && (await pg.locator(".save-bar").count()) === 1,
     `${typed} | ${await due.inputValue()}`,
@@ -649,7 +655,7 @@ for (const theme of ["light", "dark"]) {
   await due.focus();
   await pg.keyboard.press("Backspace");
   await pg.keyboard.press("Tab");
-  check("cleared, the instalment has no date", (await due.inputValue()) === "", await due.inputValue());
+  dateFieldCheck("cleared, the instalment has no date", (await due.inputValue()) === "", await due.inputValue());
   // Dated before today and saved: the list says the instalment is overdue, with its icon, and counts the plan.
   await due.fill("2026-12-01");
   await pg.getByRole("button", { name: "Gem", exact: true }).click();

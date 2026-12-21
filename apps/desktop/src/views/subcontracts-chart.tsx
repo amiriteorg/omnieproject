@@ -159,7 +159,13 @@ export function FirmBars({
                   "firm-press -mx-2 w-[calc(100%+1rem)] cursor-pointer rounded-[6px] border-0 bg-transparent px-2 py-1.5 text-left hover:bg-hover",
                   on && "bg-hover shadow-[inset_3px_0_0_var(--accent)]",
                 )}
-                onClick={(e) => choose(on ? null : id, e.currentTarget)}
+                onClick={(e) => {
+                  const pressed = e.currentTarget;
+                  choose(on ? null : id, pressed);
+                  // The keyboard stays on the firm pressed, so Escape puts every firm back: Safari, and the Mac app's
+                  // webview, don't focus a button on a click.
+                  pressed.focus({ preventScroll: true });
+                }}
                 onKeyDown={(e) => {
                   // Escape puts every firm back (the Same Marks Rule).
                   if (e.key === "Escape" && chosen !== null) {
