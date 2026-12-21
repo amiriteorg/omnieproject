@@ -2,7 +2,7 @@ import { boundedText } from "./ctx.ts";
 import type { Deps, Env } from "./env.ts";
 import { hit } from "./limits.ts";
 import { log } from "./log.ts";
-import { getProject, listProjects, type ReadView, readView } from "./mcp-tools.ts";
+import { getProject, hoursOf, inAndOutOf, listProjects, type ReadView, readView } from "./mcp-tools.ts";
 import { type Agent, agentOf, resourceMetadataOf } from "./oauth.ts";
 import { danishDate, storeOf } from "./records.ts";
 import { json } from "./util.ts";
@@ -20,7 +20,7 @@ export const PROTOCOL_VERSIONS = ["2025-11-25", "2025-06-18"] as const;
 /** What a log line may name of a call: the method, or the tool, as a fixed word. */
 export type McpLogged = "initialize" | "ping" | "tools/list" | "tools/call" | "notification" | "other" | ToolName;
 
-export type ToolName = "list_projects" | "get_project";
+export type ToolName = "list_projects" | "get_project" | "in_and_out" | "hours";
 
 /** A tool (module 10b): its definition as tools/list gives it, and its answer, which reads and never writes: it is given
  * the store's read view, and the day it is in Denmark. */
@@ -87,6 +87,39 @@ export const TOOLS: readonly Tool[] = [
       if (typeof number !== "string" || number.trim() === "" || number.length > 40) return refused("Give the project's number.");
       const project = await getProject(read, agent.role, number.trim(), today);
       return project ? answered(project) : refused(`No project ${number.trim()} the person may read.`);
+    },
+  },
+  {
+    name: "in_and_out",
+    title: "Money in and out by month",
+    description:
+      "Every project together, by month from 11 back to 12 ahead: what the payment plans invoiced, still have to invoice, and " +
+      "have overdue to invoice (dated before today, no invoice), and what subcontractors' invoices were approved and are " +
+      "waiting or held, by the invoice's date. Also what is to invoice in the next 30 days and what is overdue, and the " +
+      `instalments with no date. ${FIGURES}`,
+    inputSchema: { type: "object", properties: {}, additionalProperties: false },
+    async call(agent, _args, read, today) {
+      return answered(await inAndOutOf(read, agent.role, today));
+    },
+  },
+  {
+    name: "hours",
+    title: "Hours by project and week",
+    description:
+      "Hours registered, as totals per project and week (each week from its Monday), never by person. By default the 12 " +
+      "weeks up to this one; at most two years at once. A fitter's agent gets the fitter's own hours. Hours are as kept, " +
+      "approved or not.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        from: { type: "string", description: 'The first week, by any day in it ("2026-10-05").' },
+        to: { type: "string", description: "The last week, by any day in it." },
+        project: { type: "string", description: "One project's number, to read only its hours." },
+      },
+      additionalProperties: false,
+    },
+    async call(agent, args, read, today) {
+      return answered(await hoursOf(read, agent, args, today));
     },
   },
 ];

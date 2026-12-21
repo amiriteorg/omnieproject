@@ -3,8 +3,10 @@ import {
   type Dec,
   decimalString,
   type Figure,
+  inAndOut,
   newestApproved,
   type ProjectChangeOrder,
+  parseDecimal,
   readBudget,
   readCalculation,
   readChangeOrder,
@@ -12,6 +14,8 @@ import {
   readStade,
   readSubcontract,
   readSubcontractInvoice,
+  readTimesheet,
+  toInvoice,
 } from "@omnie/finance";
 import type { Role } from "./constants.ts";
 import { KINDS } from "./records.ts";
@@ -351,4 +355,103 @@ export async function getProject(view: ReadView, role: Role, number: string, tod
     subcontracts,
     costToDate: NOT_IN_RECORDS,
   };
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// in_and_out: money in and out by month, as Nøgletal's Ind og ud has it (@omnie/finance in-and-out.ts), and what is to
+// invoice soon or is overdue.
+
+export async function inAndOutOf(view: ReadView, role: Role, today: string) {
+  const r = await readable(view, role);
+  const plans =
+    r["payment-plan"] === null
+      ? null
+      : r["payment-plan"].flatMap((rec) => {
+          const read = readPaymentPlan(rec.body);
+          return read.ok ? [read.plan] : [];
+        });
+  const bills =
+    r["subcontract-invoice"] === null
+      ? null
+      : r["subcontract-invoice"].flatMap((rec) => {
+          const read = readSubcontractInvoice(rec.body);
+          return read.ok ? [{ head: { state: rec.head.state }, body: read.invoice }] : [];
+        });
+  const io = inAndOut(plans ?? [], bills === null ? [] : [{ bills }], today);
+  const soon = toInvoice(plans ?? [], today);
+  const fromPlans = (d: Dec): Sent => (plans === null ? WITHHELD : ofDec(d, "payment-plan"));
+  const fromFirms = (d: Dec): Sent => (bills === null ? WITHHELD : ofDec(d, "subcontract"));
+  return {
+    months: io.months.map((m) => ({
+      month: m.month,
+      invoiced: fromPlans(m.invoiced),
+      toInvoice: fromPlans(m.planned),
+      overdueToInvoice: fromPlans(m.overdue),
+      subcontractorsApproved: fromFirms(m.approved),
+      subcontractorsWaiting: fromFirms(m.waiting),
+    })),
+    undated: fromPlans(io.undated),
+    undatedCount: plans === null ? null : io.undatedCount,
+    monthsBefore: io.earlier,
+    monthsAfter: io.later,
+    toInvoiceNext30Days: fromPlans(soon.soon),
+    toInvoiceNext30DaysCount: plans === null ? null : soon.soonCount,
+    overdueToInvoice: fromPlans(soon.overdue),
+    overdueToInvoiceCount: plans === null ? null : soon.overdueCount,
+    oldestOverdue: plans === null ? null : soon.oldest,
+    withheld: (["payment-plan", "subcontract-invoice"] as const).filter((kind) => r[kind] === null),
+  };
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// hours: per project and week, as totals: never by person (ADR-0011 §4). A fitter's agent reads the fitter's own.
+
+const DAY = 86_400_000;
+/** The Monday of a day's week, "YYYY-MM-DD". */
+const mondayOf = (date: string): string => {
+  const at = Date.parse(`${date}T00:00:00Z`);
+  const fromMonday = (new Date(at).getUTCDay() + 6) % 7;
+  return new Date(at - fromMonday * DAY).toISOString().slice(0, 10);
+};
+const DATE = /^\d{4}-\d{2}-\d{2}$/;
+const isDate = (v: unknown): v is string => typeof v === "string" && DATE.test(v) && !Number.isNaN(Date.parse(`${v}T00:00:00Z`));
+
+export async function hoursOf(
+  view: ReadView,
+  agent: { readonly role: Role; readonly userId: string },
+  args: Record<string, unknown>,
+  today: string,
+) {
+  // Twelve weeks back from this week's Monday, unless asked for other weeks; never more than two years at once.
+  const to = isDate(args.to) ? mondayOf(args.to) : mondayOf(today);
+  const asked = isDate(args.from) ? mondayOf(args.from) : new Date(Date.parse(`${to}T00:00:00Z`) - 11 * 7 * DAY).toISOString().slice(0, 10);
+  const earliest = new Date(Date.parse(`${to}T00:00:00Z`) - 104 * 7 * DAY).toISOString().slice(0, 10);
+  // The later of the two ("YYYY-MM-DD" sorts as dates).
+  const from = [asked, earliest].sort()[1] as string;
+  const project = typeof args.project === "string" && args.project.trim() !== "" ? args.project.trim() : null;
+  const kind = KINDS.timesheet;
+  if (!kind?.read.includes(agent.role)) return { from, to, weeks: [], withheld: ["timesheet"] };
+  const own = kind.own?.includes(agent.role) ?? false;
+  const sums = new Map<string, Dec>();
+  for (const rec of await view.newest("timesheet")) {
+    if (own && rec.head.subject !== agent.userId) continue;
+    const read = readTimesheet(rec.body);
+    if (!read.ok) continue;
+    for (const day of read.timesheet.days) {
+      const week = mondayOf(day.date);
+      if (week < from || week > to) continue;
+      for (const line of day.lines) {
+        if (project !== null && line.project !== project) continue;
+        const key = `${line.project}\u0000${week}`;
+        sums.set(key, (sums.get(key) ?? parseDecimal("0")).plus(parseDecimal(line.hours)));
+      }
+    }
+  }
+  const weeks = [...sums.entries()]
+    .map(([key, hours]) => {
+      const [p, week] = key.split("\u0000") as [string, string];
+      return { project: p, week, hours: text(hours) };
+    })
+    .sort((a, b) => byNumber(a.project, b.project) || a.week.localeCompare(b.week));
+  return { from, to, ...(own ? { only: "the person's own hours" } : {}), weeks, withheld: [] as string[] };
 }

@@ -362,7 +362,7 @@ describe("/mcp", () => {
     expect((await rpc(access, { jsonrpc: "2.0", method: "notifications/initialized" })).status).toBe(202);
     expect((await rpc(access, { jsonrpc: "2.0", id: "p", method: "ping" })).json).toEqual({ jsonrpc: "2.0", id: "p", result: {} });
     const tools = (await rpc(access, { jsonrpc: "2.0", id: 3, method: "tools/list" })).json.result.tools;
-    expect(tools.map((t: { name: string }) => t.name)).toEqual(["list_projects", "get_project"]);
+    expect(tools.map((t: { name: string }) => t.name)).toEqual(["list_projects", "get_project", "in_and_out", "hours"]);
     for (const tool of tools) expect(tool).toMatchObject({ title: expect.any(String), inputSchema: { type: "object" } });
     expect((await rpc(access, { jsonrpc: "2.0", id: 4, method: "tools/call", params: { name: "x" } })).json.error.code).toBe(-32602);
     expect((await rpc(access, { jsonrpc: "2.0", id: 5, method: "resources/list" })).json.error.code).toBe(-32601);

@@ -2,7 +2,7 @@
 // why; that a role reads only its kinds; and that the tools only read. Invented data only.
 import { describe, expect, it } from "vitest";
 import type { Role } from "../src/constants.ts";
-import { getProject, listProjects, readView } from "../src/mcp-tools.ts";
+import { getProject, hoursOf, inAndOutOf, listProjects, readView } from "../src/mcp-tools.ts";
 import type { OrgRecords, RecordStore } from "../src/store/records.ts";
 import { memoryStore } from "./store-sqlite.ts";
 
@@ -288,13 +288,129 @@ describe("the tools only read", () => {
     }) as OrgRecords;
     const view = readView(watched);
     expect(Object.keys(view)).toEqual(["newest"]);
-    const kinds = ["calculation", "budget", "change-order", "payment-plan", "stade", "subcontract", "subcontract-invoice"];
+    const kinds = ["calculation", "budget", "change-order", "payment-plan", "stade", "subcontract", "subcontract-invoice", "timesheet"];
     const before = JSON.stringify([await store.audit(1000), await Promise.all(kinds.map((k) => store.newest(k)))]);
     for (const role of ["organization-admin", "management", "finance", "project-manager", "sales", "auditor", "fitter"] as Role[]) {
       await listProjects(view, role, undefined);
       await getProject(view, role, "017", TODAY);
+      await inAndOutOf(view, role, TODAY);
+      await hoursOf(view, { role, userId: SALES.id }, {}, TODAY);
     }
     expect([...reached]).toEqual(["newest"]);
     expect(JSON.stringify([await store.audit(1000), await Promise.all(kinds.map((k) => store.newest(k)))])).toBe(before);
+  });
+});
+
+describe("in_and_out", () => {
+  it("gives money in and out by month as Nøgletal has it, what is overdue and to invoice soon, and the undated", async () => {
+    const store = await organization();
+    const io = await inAndOutOf(readView(store), "finance", TODAY);
+    const zero = (source: string) => money("0", source);
+    expect(io.months).toEqual([
+      {
+        month: "2026-11",
+        invoiced: money("10000", "payment-plan"),
+        toInvoice: zero("payment-plan"),
+        overdueToInvoice: zero("payment-plan"),
+        subcontractorsApproved: money("90000", "subcontract"),
+        subcontractorsWaiting: zero("subcontract"),
+      },
+      {
+        month: "2026-12",
+        invoiced: zero("payment-plan"),
+        toInvoice: money("15000", "payment-plan"),
+        overdueToInvoice: money("15000", "payment-plan"),
+        subcontractorsApproved: zero("subcontract"),
+        subcontractorsWaiting: money("200000", "subcontract"),
+      },
+    ]);
+    expect(io).toMatchObject({
+      undated: money("10216", "payment-plan"),
+      undatedCount: 1,
+      monthsBefore: 0,
+      monthsAfter: 0,
+      toInvoiceNext30Days: zero("payment-plan"),
+      toInvoiceNext30DaysCount: 0,
+      overdueToInvoice: money("15000", "payment-plan"),
+      overdueToInvoiceCount: 1,
+      oldestOverdue: "2026-12-01",
+      withheld: [],
+    });
+  });
+
+  it("a role that reads neither gets every figure withheld, not zero", async () => {
+    const store = await organization();
+    const io = await inAndOutOf(readView(store), "fitter", TODAY);
+    expect(io.withheld).toEqual(["payment-plan", "subcontract-invoice"]);
+    expect(io.months).toEqual([]);
+    expect(io.overdueToInvoice).toEqual({ state: "withheld", reason: "role" });
+  });
+});
+
+describe("hours", () => {
+  /** Anna's and Bo's (a fitter's) hours in November and December, on 017 and 018. */
+  async function hours() {
+    const store = await organization();
+    const sheet = (person: string, name: string, month: string, days: readonly Record<string, unknown>[]) =>
+      store.create({
+        kind: "timesheet",
+        project: null,
+        subject: person,
+        title: `${name} ${month}`,
+        body: { format: 1, person, name, month, days, note: "" },
+        note: null,
+        actor: SALES,
+        at: AT,
+      });
+    const line = (project: string, h: string) => ({ project, hours: h, note: "" });
+    await sheet("u-anna", "Anna Andersen", "2026-11", [{ date: "2026-11-30", lines: [line("017", "6")] }]);
+    await sheet("u-anna", "Anna Andersen", "2026-12", [
+      { date: "2026-12-07", lines: [line("017", "7.5")] },
+      { date: "2026-12-08", lines: [line("017", "4"), line("018", "3.5")] },
+    ]);
+    await sheet("u-bo", "Bo Bygger", "2026-12", [{ date: "2026-12-08", lines: [line("017", "8")] }]);
+    return store;
+  }
+
+  it("totals each project's hours by week, never by person", async () => {
+    const store = await hours();
+    const h = await hoursOf(readView(store), { role: "management", userId: "u-boss" }, {}, TODAY);
+    expect(h).toEqual({
+      from: "2026-09-28",
+      to: "2026-12-14",
+      weeks: [
+        { project: "017", week: "2026-11-30", hours: "6" },
+        { project: "017", week: "2026-12-07", hours: "19.5" },
+        { project: "018", week: "2026-12-07", hours: "3.5" },
+      ],
+      withheld: [],
+    });
+    expect(JSON.stringify(h)).not.toMatch(/Anna|Bo|u-anna|u-bo/);
+  });
+
+  it("gives a fitter's agent the fitter's own hours, and one project or weeks where asked", async () => {
+    const store = await hours();
+    const view = readView(store);
+    expect(await hoursOf(view, { role: "fitter", userId: "u-bo" }, {}, TODAY)).toMatchObject({
+      only: "the person's own hours",
+      weeks: [{ project: "017", week: "2026-12-07", hours: "8" }],
+    });
+    expect((await hoursOf(view, { role: "finance", userId: "x" }, { project: "018" }, TODAY)).weeks).toEqual([
+      { project: "018", week: "2026-12-07", hours: "3.5" },
+    ]);
+    const lastWeekOnly = await hoursOf(view, { role: "finance", userId: "x" }, { from: "2026-12-09", to: "2026-12-09" }, TODAY);
+    expect(lastWeekOnly.weeks.map((w) => w.week)).toEqual(["2026-12-07", "2026-12-07"]);
+    // Asked from long ago, it reads two years at most.
+    expect((await hoursOf(view, { role: "finance", userId: "x" }, { from: "2000-01-01" }, TODAY)).from).toBe("2024-12-16");
+  });
+
+  it("a role that doesn't read timesheets gets none, and is told so", async () => {
+    const store = await hours();
+    expect(await hoursOf(readView(store), { role: "sales", userId: "u-sales" }, {}, TODAY)).toEqual({
+      from: "2026-09-28",
+      to: "2026-12-14",
+      weeks: [],
+      withheld: ["timesheet"],
+    });
   });
 });
