@@ -157,6 +157,17 @@ export {
   timesheetFigures,
   timesheetProblem,
 } from "./hours.ts";
+export {
+  type InOut,
+  type InOutMonth,
+  type InvoicedFirm,
+  inAndOut,
+  type Span,
+  sharedSpan,
+  spanOf,
+  type ToInvoice,
+  toInvoice,
+} from "./in-and-out.ts";
 export { contributionMargin, contributionRatio } from "./margin.ts";
 export {
   add,
