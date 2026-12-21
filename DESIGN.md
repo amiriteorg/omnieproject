@@ -395,6 +395,10 @@ WCAG 2.2 A/AA audit (`apps/desktop/e2e/axe-audit.mjs`) runs on every place and o
   two under a 900px work area), then panels.
 - **Responsive by container:** the work area is a size container (`work`); what gives way (a money column, the KPI
   grid) is decided by its width with `@max-[…]/work:` variants, not by the window's.
+- **Two by two:** on a project's page, short sections sit in pairs from a 1,100px work area (Budget beside Til
+  underskrift, Timer beside Disponeret, Fase beside Bemanding, Montører beside Datakilder; the owner, 2026-12-21),
+  equally wide and as tall as the taller; narrower, one under the other in the same order. Each half is the `work`
+  container its section lays itself out by. One alone takes the width.
 - **Rhythm:** 4px steps; 12px between key figures, 16px under the strip, 20px inside a panel's sides.
 
 ## Elevation & Depth
