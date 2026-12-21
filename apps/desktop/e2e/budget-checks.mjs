@@ -175,6 +175,24 @@ const toList = async (pg) => {
     (await changed.locator("svg").count()) === 1 && /^\+60\.000\s*mere$/.test((changeWords ?? "").replace(/\u00a0/g, " ").trim()),
     changeWords ?? "",
   );
+  // The audit of 2026-12-21 (sales 12): the cost up was red while the revenue rose by more and the DG with it. A line's
+  // change is in plain ink; the DG's change says what it did.
+  const inks = await changed.evaluate((el) => {
+    const token = (name) => {
+      const probe = document.createElement("span");
+      probe.style.color = `var(${name})`;
+      el.append(probe);
+      const color = getComputedStyle(probe).color;
+      probe.remove();
+      return color;
+    };
+    return { change: getComputedStyle(el).color, ink2: token("--ink-2"), bad: token("--bad") };
+  });
+  check(
+    "a line's cost up is in plain ink, not the bad colour",
+    inks.change === inks.ink2 && inks.change !== inks.bad,
+    JSON.stringify(inks),
+  );
   await save(pg);
   await approve(pg, "Tillæg 1 godkendt");
   await toList(pg);
