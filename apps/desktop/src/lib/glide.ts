@@ -11,14 +11,27 @@ import { flushSync } from "react-dom";
 //
 // A row carries its key in `data-glide`. Where the browser has no Web Animations, under reduced motion, or where the list
 // is too long to glide smoothly (`enough` false), the new state is simply there.
+//
+// `keep`, the control pressed, stays where it is on the screen: where the press changes what is above it (a firm pressed
+// in a chart below the list it narrows), the page scrolls by as much as the control moved, so the next press lands on
+// the same thing. Every browser, scroll anchoring or not.
 
 /** 320ms on the draw-in's curve, as the tabs' lens slides; a row that comes in fades in 200ms. */
 const MOVE: KeyframeAnimationOptions = { id: "glide", duration: 320, easing: "cubic-bezier(0.16, 1, 0.3, 1)" };
 const ENTER: KeyframeAnimationOptions = { id: "glide", duration: 200, easing: "linear" };
 
-export function glide(update: () => void, enough = true, root: ParentNode = document): void {
+export function glide(update: () => void, enough = true, root: ParentNode = document, keep: Element | null = null): void {
+  const kept = keep?.getBoundingClientRect().top;
+  const stay = () => {
+    if (!keep || kept === undefined) return;
+    const moved = keep.getBoundingClientRect().top - kept;
+    if (Math.abs(moved) >= 0.5) scrollerOf(keep).scrollBy(0, moved);
+  };
   if (!enough || typeof Element.prototype.animate !== "function" || matchMedia("(prefers-reduced-motion: reduce)").matches) {
-    update();
+    if (keep) {
+      flushSync(update);
+      stay();
+    } else update();
     return;
   }
   const rows = () => [...root.querySelectorAll<HTMLElement>("[data-glide]")];
@@ -26,10 +39,20 @@ export function glide(update: () => void, enough = true, root: ParentNode = docu
   const was = new Map(rows().map((row) => [row.dataset.glide, row.getBoundingClientRect().top]));
   for (const row of rows()) for (const a of row.getAnimations()) if (a.id === "glide") a.cancel();
   flushSync(update);
+  stay();
   // Every new place read before any row moves, so the layout is worked out once.
   const now = rows().map((row) => ({ row, from: was.get(row.dataset.glide), to: row.getBoundingClientRect().top }));
   for (const { row, from, to } of now) {
     if (from === undefined) row.animate({ opacity: [0, 1] }, ENTER);
     else if (Math.abs(from - to) >= 0.5) row.animate({ transform: [`translateY(${from - to}px)`, "none"] }, MOVE);
   }
+}
+
+/** The box `el` scrolls in: its nearest ancestor that scrolls up and down, or the page. */
+function scrollerOf(el: Element): Element {
+  for (let at = el.parentElement; at; at = at.parentElement) {
+    const { overflowY } = getComputedStyle(at);
+    if ((overflowY === "auto" || overflowY === "scroll") && at.scrollHeight > at.clientHeight) return at;
+  }
+  return document.scrollingElement ?? document.documentElement;
 }
