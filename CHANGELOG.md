@@ -6,6 +6,9 @@ repository on GitHub starts its own numbering.
 
 ## Unreleased
 
+- **Approve in one press** (Underentreprenører, the owner's decision): "Godkend 60.000" approves for what the work
+  justifies, with Fortryd for seven seconds before it is frozen. The keyboard goes on to the next, so a pile is Enter,
+  Enter, Enter. The arrow beside it is for another amount or a note.
 - **WebKit and Firefox** ([what ran](docs/audit/2026-12-21.md#webkit-and-firefox)): the web build's checks, and Timer's, Ordrebogen's, Betalingsplaner's, Nøgletal's and Underentreprenører's, pass in both.
   - **Underentreprenører** opened from another place shows the project asked for at once, not every project's first.
   - **In Safari and the Mac app,** Escape after a click on a firm's bar puts every firm back.
