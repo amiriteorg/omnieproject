@@ -16,6 +16,7 @@ import { CHIP, DIALOG, EMPTY, FIELD, FIELD_LABEL, LINK, PAGE_BODY, PageHead, SEL
 import {
   AboutButton,
   AboutText,
+  Kept,
   PANEL_FOOT,
   Panel,
   PanelHead,
@@ -388,13 +389,16 @@ export function CrewView({ t, lang, loaded, open }: { t: DesktopUi; lang: Lang; 
       <div className={PAGE_BODY}>
         <PageHead
           title={t.app.crew}
+          // Where the plan is kept, as a chip as every panel says it; the promise in full behind the ⓘ (the audit of
+          // 2026-12-21: the subtitle was a privacy sentence).
+          beside={<Kept>{t.app.keptHere}</Kept>}
+          info={t.crew.localOnly}
           summary={
-            <>
-              {plan && plan.people.length > 0
-                ? `${plan.people.length === 1 ? t.crew.summaryOne : fill(t.crew.summary, { count: plan.people.length })} · `
-                : null}
-              {t.crew.localOnly}
-            </>
+            plan && plan.people.length > 0
+              ? plan.people.length === 1
+                ? t.crew.summaryOne
+                : fill(t.crew.summary, { count: plan.people.length })
+              : undefined
           }
           actions={
             plan ? (

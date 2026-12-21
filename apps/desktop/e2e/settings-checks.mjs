@@ -99,6 +99,17 @@ const section = (pg, name) => pg.getByRole("region", { name, exact: true });
       about.includes("Bliver på denne computer"),
     about.replaceAll("\n", " | "),
   );
+  // The audit of 2026-12-21 (shell 7): every row had a sentence under it, most restating its name. What restated is gone;
+  // what promises (where it is kept) stays.
+  const general = await section(pg, "Generelt").innerText();
+  check(
+    "no subtitle under Indstillinger, and Generelt says only where it is kept",
+    (await pg.locator(".view-head .subtitle").count()) === 0 &&
+      general.includes("Huskes på denne computer.") &&
+      !general.includes("Dansk eller engelsk") &&
+      !general.includes("Lys som udgangspunkt"),
+    general.replaceAll("\n", " | "),
+  );
   // Generelt: the language, as the sidebar's.
   // English is a chunk loaded when it is chosen (desktop-lang.ts): the page changes language in place, with no reload.
   await pg.evaluate(() => {

@@ -346,6 +346,7 @@ export function Kpi({
   overLabel,
   figure,
   notes,
+  from,
   missingWhy,
 }: {
   t: DesktopUi;
@@ -354,8 +355,12 @@ export function Kpi({
   /** For a remainder: what to say instead when it is past zero ("Over budget med"), shown with how far past. */
   overLabel?: string;
   figure: Figure;
-  /** What it covers, then where it is from: one or two short lines, and between them what it leaves out, if anything. */
+  /** What it covers: one or two short lines, and what it leaves out, if anything. */
   notes: readonly (string | ShortNote)[];
+  /** Where it is from, or how it is worked out: a tip on the figure, and said to a screen reader after the lines. Not a
+   * line of its own, where the table under the figures names each source in its column too (the audit of 2026-12-21,
+   * shell 7: 138 words of small print over four figures). */
+  from?: string;
   /** Why a missing figure is missing, where the page says it in its own words rather than by the figure's reason. */
   missingWhy?: string;
 }) {
@@ -372,6 +377,7 @@ export function Kpi({
           "kpi-value m-0 mt-[10px] whitespace-nowrap font-semibold text-[min(24px,11cqi)] leading-[1.2] tracking-[-0.02em] tabular-nums",
           negative && "neg text-bad",
         )}
+        title={figure.state === "known" ? from : undefined}
       >
         {figure.state === "known" ? (
           <Money lang={lang} amount={over ? figure.amount.slice(1) : figure.amount} />
@@ -395,6 +401,7 @@ export function Kpi({
       ) : (
         <dd className={KPI_NOTE}>{unbroken(missingWhy ?? t.missing[figure.reason])}</dd>
       )}
+      {from && figure.state === "known" ? <dd className="kpi-from sr-only">{from}</dd> : null}
     </div>
   );
 }

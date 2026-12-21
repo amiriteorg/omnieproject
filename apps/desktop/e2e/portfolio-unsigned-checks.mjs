@@ -62,10 +62,13 @@ const two = data((rows) => {
 });
 let r = await portfolio(two);
 const said = (r) => r.notes.map((n) => n.said);
+// Its sources are a tip on the figure and said to a screen reader, not a line (the audit of 2026-12-21, shell 7).
 check(
-  "the portfolio's Solgt adds up every project's unsigned changes, between what it covers and its sources",
-  r.notes.length === 3 && r.notes[1].said === "Ikke medregnet: 3 ikke underskrevne ændringer på i alt 50.000,50 kr.",
-  said(r).join(" | "),
+  "the portfolio's Solgt adds up every project's unsigned changes, after what it covers; its sources said with the figure",
+  r.notes.length === 2 &&
+    r.notes[1].said === "Ikke medregnet: 3 ikke underskrevne ændringer på i alt 50.000,50 kr." &&
+    /\d fra Budgetark/.test(r.kpi),
+  `${said(r).join(" | ")} || ${r.kpi}`,
 );
 check(
   "drawn short: the pen, their count and the amount left out",
