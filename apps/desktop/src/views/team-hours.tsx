@@ -1,3 +1,4 @@
+import { addDays, dueBy, type HoursPeriod, isCalendarMonths, nextPeriod, type Period, periodOf, previousPeriod } from "@omnie/finance";
 import { type DesktopUi, fill, type Lang, LOCALES, shortDates } from "@omnie/localization";
 import { type FormEvent, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { EMPTY, FIELD, FIELD_LABEL, LINK, PAGE_BODY, PageHead } from "../components/page.tsx";
@@ -14,21 +15,25 @@ import {
 import { Button } from "../components/ui/button.tsx";
 import { ExportButton } from "../components.tsx";
 import { Icon } from "../icons.tsx";
-import { addMonths, copenhagenDay, hoursOf, monthDays, weekday } from "../lib/my-hours.ts";
+import { copenhagenDay, hoursOf, weekday } from "../lib/my-hours.ts";
+import { periodSpan, hoursOf as settingsHours, useOrgSettings } from "../lib/org-settings.ts";
 import { mayApprove, mayWrite, type Records, type RecordsFailure, recordsHere } from "../lib/records.ts";
 import {
-  APPROVE_BY,
+  approvalOf,
   dayHours,
-  dueDay,
+  isMonthPeriod,
+  type KeptApproval,
   lateMonths,
+  latePeriods,
   monthByProject,
-  monthPeople,
+  monthPeriod,
   type PersonMonth,
+  periodFlaws,
+  periodPeople,
   readTeam,
   shade,
   type TeamFlaw,
   type TeamRead,
-  teamFlaws,
   workOf,
 } from "../lib/team-hours.ts";
 import { cn } from "../lib/utils.ts";
@@ -36,11 +41,13 @@ import { failureText, Key } from "./calculation-editor.tsx";
 import { HourRatesPanel } from "./hour-rates.tsx";
 import { MyHoursView, officeUnsaved } from "./my-hours.tsx";
 
-// Timer (module 7): everyone's hours in a month, for who runs the projects. A grid of people by day, each day shaded by
-// its hours and said in numbers; the month's totals; what Omnie finds (hours off a crew, a long day, a weekday forgotten,
-// a month not approved by the 5th of the next, a month not begun), each with what fixes it; approving a month, one
-// person's or every one with nothing to look at, in one step; the hours by project; and the month as a spreadsheet. A
-// person's month opens as Mine timer does, for the office to correct, each correction a version that says who and why.
+// Timer (module 7): everyone's hours in a period, for who runs the projects: the period the organization approves hours
+// by (Indstillinger › Arbejdsgang), a calendar month unless it set another. A grid of people by day, each day shaded by
+// its hours and said in numbers; the period's totals; what Omnie finds (hours off a crew, a long day, a weekday forgotten,
+// a period not approved by its deadline, a month not begun), each with what fixes it; approving a period, one person's or
+// every one with nothing to look at, in one step (a calendar month as the person's timesheet, any other period as an
+// approval of their days); the hours by project; and the period as a spreadsheet. A person's month opens as Mine timer
+// does, for the office to correct, each correction a version that says who and why.
 // Under it, for management and finance, Timesatser: what an hour of each person's costs (hour-rates.tsx).
 // Nothing here scores, ranks or compares people (compliance plan §3): they are listed by name, never by hours.
 
@@ -57,6 +64,12 @@ const HEAT = [
 ] as const;
 
 const at = (date: string) => new Date(`${date}T00:00:00Z`);
+/** The days of a period, in order. */
+const daysOfPeriod = (p: Period): string[] => {
+  const out: string[] = [];
+  for (let d = p.from; d <= p.to; d = addDays(d, 1)) out.push(d);
+  return out;
+};
 const monthName = (lang: Lang, month: string) =>
   new Intl.DateTimeFormat(LOCALES[lang], { month: "long", year: "numeric", timeZone: "UTC" }).format(at(`${month}-01`));
 const shortDay = (lang: Lang, date: string) =>
@@ -69,12 +82,16 @@ const capital = (text: string) => text.charAt(0).toLocaleUpperCase() + text.slic
 const number = (lang: Lang, q: number) => (lang === "da" ? hoursOf(q).replace(".", ",") : hoursOf(q));
 const hoursText = (t: DesktopUi, lang: Lang, q: number) => fill(t.hours.unit, { hours: number(lang, q) });
 
-/** The month shown when the place opens: the one before until its months are due, so the first days of a month open on
- * what is to be approved; then this one. */
-const startMonth = (today: string) => (Number(today.slice(8)) <= APPROVE_BY ? addMonths(today.slice(0, 7), -1) : today.slice(0, 7));
+/** The period shown when the place opens: the one before until its deadline, so the first days of a period open on what
+ * is to be approved; then this one. */
+function startPeriod(setting: HoursPeriod, dueDays: number, today: string): Period {
+  const now = periodOf(setting, today);
+  const before = previousPeriod(setting, now);
+  return today <= dueBy(before, dueDays) ? before : now;
+}
 
-/** Where Timer was, kept while the app is open: coming back opens the same month. */
-let lastMonth: string | null = null;
+/** Where Timer was, kept while the app is open: coming back opens the same period. */
+let lastPeriod: Period | null = null;
 
 type Opened = { readonly person: string; readonly name: string; readonly date: string };
 
@@ -107,20 +124,27 @@ export function TeamHoursView({
   }, [orgId, waiting]);
 
   const today = copenhagenDay(new Date());
-  const [month, setMonthNow] = useState(() => lastMonth ?? startMonth(today));
-  const setMonth = (next: string) => {
-    lastMonth = next;
-    setMonthNow(next);
+  // The organization's period, once read (its defaults, a calendar month, where it can't be).
+  const settings = useOrgSettings(records ?? null);
+  const settled = settings.state !== "loading";
+  const hours = settingsHours(settings);
+  const [chosen, setChosen] = useState<Period | null>(() => lastPeriod);
+  // The period chosen, as the setting has it now (the period the day it began falls in); else where Timer opens.
+  const period = chosen ? periodOf(hours.period, chosen.from) : startPeriod(hours.period, hours.dueDays, today);
+  const setPeriod = (next: Period) => {
+    lastPeriod = next;
+    setChosen(next);
   };
+  const month = isMonthPeriod(period);
   const [read, setRead] = useState<TeamRead | { readonly state: "loading" }>({ state: "loading" });
   const reread = useCallback(
     async (quiet = false) => {
-      if (!records) return;
+      if (!records || !settled) return;
       if (!quiet) setRead({ state: "loading" });
-      const got = await readTeam(records, month);
+      const got = await readTeam(records, { from: period.from, to: period.to });
       if (got.state !== "failed" || !quiet) setRead(got);
     },
-    [records, month],
+    [records, settled, period.from, period.to],
   );
   useEffect(() => {
     void reread();
@@ -130,24 +154,35 @@ export function TeamHoursView({
   const [approving, setApproving] = useState<readonly PersonMonth[] | null>(null);
   const [said, setSaid] = useState<string | null>(null);
 
-  const ready = read.state === "ready" && read.month === month ? read : null;
-  const people = useMemo(() => (ready ? monthPeople(month, ready.kept, ready.crews) : []), [ready, month]);
-  const found = useMemo(() => (ready ? teamFlaws(month, people, ready.crews, today) : []), [ready, month, people, today]);
+  const ready = read.state === "ready" && read.period.from === period.from && read.period.to === period.to ? read : null;
+  const people = useMemo(() => (ready ? periodPeople(ready.period, ready.kept, ready.crews, ready.approvals) : []), [ready]);
+  const found = useMemo(
+    () => (ready ? periodFlaws(ready.period, people, ready.crews, today, hours.dueDays) : []),
+    [ready, people, today, hours.dueDays],
+  );
   // The weekdays Omnie says have no hours ("Glemt, eller fridag?"), marked in the grid too: "person:date".
   const gaps = useMemo(() => new Set(found.flatMap((f) => (f.kind === "gap" ? [`${f.person}:${f.date}`] : []))), [found]);
   const late = useLate(400);
 
-  const name = monthName(lang, month);
-  const over = today > (monthDays(month).at(-1) ?? "");
-  const approves = mayApprove(role, "timesheet");
+  const name = month ? monthName(lang, period.from.slice(0, 7)) : periodSpan(lang, period, true);
+  const over = today > period.to;
+  const due = dueBy(period, hours.dueDays);
+  // A calendar month is approved as each person's timesheet; any other period by an approval of their days.
+  const approves = month ? mayApprove(role, "timesheet") : mayWrite(role, "hours-approval");
   const writes = mayWrite(role, "timesheet");
   const total = people.reduce((a, p) => a + p.total, 0);
-  const sheets = people.filter((p) => p.kept !== null);
-  const approved = sheets.filter((p) => p.kept?.head.state === "approved");
-  // What may be approved in one step: a month that is over, not approved, with nothing Omnie found in it (a month only
+  const sheets = people.filter((p) => p.sheets.length > 0);
+  const approved = sheets.filter((p) => p.approved);
+  // What may be approved in one step: a period that is over, not approved, with nothing Omnie found in it (a period only
   // late to be approved has nothing else to look at).
   const looked = (p: PersonMonth) => found.some((f) => f.person === p.person && f.kind !== "unapproved");
-  const toApprove = over && approves ? sheets.filter((p) => p.kept?.head.state === "draft" && !looked(p)) : [];
+  const toApprove = over && approves ? sheets.filter((p) => !p.approved && !looked(p)) : [];
+  // Hours past their deadline before this period: a calendar month's timesheets, or another period's days.
+  const overdue = ready
+    ? isCalendarMonths(hours.period)
+      ? lateMonths(ready.drafts, period.from.slice(0, 7), today).map((l) => ({ period: monthPeriod(l.month), names: l.names }))
+      : latePeriods(ready, hours.period, hours.dueDays, period, today)
+    : [];
   const projectNames = useMemo(
     () =>
       new Map([
@@ -179,7 +214,8 @@ export function TeamHoursView({
   }
 
   const open = (p: { readonly person: string; readonly name: string }, date?: string) =>
-    setOpened({ person: p.person, name: p.name, date: date ?? (over ? (monthDays(month).at(-1) ?? today) : today) });
+    setOpened({ person: p.person, name: p.name, date: date ?? (over ? period.to : today) });
+  const spanOf = (p: Period) => (isMonthPeriod(p) ? monthName(lang, p.from.slice(0, 7)) : periodSpan(lang, p, true));
 
   return (
     <div className={cn(PAGE_BODY, "team-hours")}>
@@ -193,8 +229,12 @@ export function TeamHoursView({
         actions={
           <div className="flex items-center gap-2">
             <fieldset className="m-0 flex min-w-0 items-center gap-1 border-0 p-0">
-              <legend className="sr-only">{w.monthPicker}</legend>
-              <QuietButton size="icon" aria-label={w.previousMonth} onClick={() => setMonth(addMonths(month, -1))}>
+              <legend className="sr-only">{month ? w.monthPicker : w.periodPicker}</legend>
+              <QuietButton
+                size="icon"
+                aria-label={month ? w.previousMonth : w.previousPeriod}
+                onClick={() => setPeriod(previousPeriod(hours.period, period))}
+              >
                 <Icon name="back" />
               </QuietButton>
               <span className="min-w-[9.5em] text-center font-medium text-[13.5px] tabular-nums" aria-live="polite">
@@ -202,9 +242,9 @@ export function TeamHoursView({
               </span>
               <QuietButton
                 size="icon"
-                aria-label={w.nextMonth}
-                disabled={addMonths(month, 1) > today.slice(0, 7)}
-                onClick={() => setMonth(addMonths(month, 1))}
+                aria-label={month ? w.nextMonth : w.nextPeriod}
+                disabled={nextPeriod(hours.period, period).from > today}
+                onClick={() => setPeriod(nextPeriod(hours.period, period))}
               >
                 <Icon name="forward" />
               </QuietButton>
@@ -217,14 +257,14 @@ export function TeamHoursView({
                 words={() => [w.fileWord, name]}
                 report={async () => {
                   const { teamReport } = await import("../lib/team-hours.ts");
-                  return teamReport(w, month, name, people, projectNames, !over);
+                  return teamReport(w, period, name, people, projectNames, !over);
                 }}
               />
             ) : null}
           </div>
         }
       />
-      {records === undefined || read.state === "loading" || !ready ? (
+      {records === undefined || !settled || read.state === "loading" || !ready ? (
         read.state === "failed" ? null : late ? (
           <PanelLoading reading={w.reading} lines={4} />
         ) : null
@@ -255,16 +295,24 @@ export function TeamHoursView({
           </button>
         </p>
       ))}
-      {ready
-        ? lateMonths(ready.drafts, month, today).map((late) => (
-            <p key={late.month} className="banner warning mt-0 mb-4" role="note">
-              {fill(w.late, { month: capital(monthName(lang, late.month)), names: late.names.join(", ") })}{" "}
-              <button type="button" className={LINK} onClick={() => setMonth(late.month)}>
-                {fill(w.lateGo, { month: monthName(lang, late.month) })}
-              </button>
-            </p>
-          ))
-        : null}
+      {/* More than two periods late (weeks, say) are one line, with the way to the oldest: not a wall of them. */}
+      {overdue.length > 2 && overdue[0] ? (
+        <p className="banner warning mt-0 mb-4" role="note">
+          {fill(w.lateMany, { count: overdue.length, month: spanOf(overdue[0].period), names: overdue[0].names.join(", ") })}{" "}
+          <button type="button" className={LINK} onClick={() => setPeriod(overdue[0]?.period ?? period)}>
+            {fill(w.lateGo, { month: spanOf(overdue[0].period) })}
+          </button>
+        </p>
+      ) : (
+        overdue.map((l) => (
+          <p key={l.period.from} className="banner warning mt-0 mb-4" role="note">
+            {fill(w.late, { month: capital(spanOf(l.period)), names: l.names.join(", ") })}{" "}
+            <button type="button" className={LINK} onClick={() => setPeriod(l.period)}>
+              {fill(w.lateGo, { month: spanOf(l.period) })}
+            </button>
+          </p>
+        ))
+      )}
       {ready ? (
         <div className="grid gap-4">
           {ready.unreadable > 0 ? (
@@ -282,7 +330,7 @@ export function TeamHoursView({
             </Panel>
           ) : (
             <>
-              <KpiStrip label={w.figures} className="mb-0">
+              <KpiStrip label={month ? w.figures : w.figuresPeriod} className="mb-0">
                 <Key
                   label={w.total}
                   value={hoursText(t, lang, total)}
@@ -292,23 +340,22 @@ export function TeamHoursView({
                   <Key
                     label={w.approved}
                     value={fill(w.approvedOf, { done: approved.length, count: sheets.length })}
-                    note={fill(w.dueWas, { date: dayMonth(lang, dueDay(month)) })}
+                    note={fill(due < today ? w.dueWas : w.dueIs, { date: dayMonth(lang, due) })}
                   />
                 ) : (
-                  // A month not over can't be approved yet: it is open, not "0 of 5 approved".
+                  // A period not over can't be approved yet: it is open, not "0 of 5 approved".
                   <Key
                     label={w.status}
                     value={w.open}
-                    note={fill(w.openFrom, {
-                      from: dayMonth(lang, `${addMonths(month, 1)}-01`),
-                      date: dayMonth(lang, dueDay(month)),
-                    })}
+                    note={fill(w.openFrom, { from: dayMonth(lang, addDays(period.to, 1)), date: dayMonth(lang, due) })}
                   />
                 )}
                 <Key
                   label={w.projects}
-                  value={String(monthByProject(people).length)}
-                  note={monthByProject(people)[0] ? fill(w.most, { project: monthByProject(people)[0]?.project ?? "" }) : null}
+                  value={String(monthByProject(people, period).length)}
+                  note={
+                    monthByProject(people, period)[0] ? fill(w.most, { project: monthByProject(people, period)[0]?.project ?? "" }) : null
+                  }
                 />
                 <Key label={w.lookKey} value={String(found.length)} note={found.length === 0 ? w.nothing : w.lookNote} />
               </KpiStrip>
@@ -316,7 +363,8 @@ export function TeamHoursView({
                 <Flaws
                   t={t}
                   lang={lang}
-                  month={month}
+                  name={name}
+                  due={due}
                   found={found}
                   approves={approves}
                   people={people}
@@ -327,7 +375,8 @@ export function TeamHoursView({
               <Grid
                 t={t}
                 lang={lang}
-                month={month}
+                period={period}
+                name={name}
                 today={today}
                 people={people}
                 gaps={gaps}
@@ -337,7 +386,7 @@ export function TeamHoursView({
                 open={open}
                 approve={setApproving}
               />
-              <ByProject t={t} lang={lang} people={people} names={projectNames} />
+              <ByProject t={t} lang={lang} people={people} period={period} names={projectNames} />
             </>
           )}
           {records && mayWrite(role, "rates") ? <HourRatesPanel t={t} lang={lang} records={records} today={today} /> : null}
@@ -348,13 +397,26 @@ export function TeamHoursView({
           t={t}
           lang={lang}
           records={records}
-          month={month}
+          period={period}
+          name={name}
+          approvals={ready?.approvals ?? []}
           months={approving}
           close={() => setApproving(null)}
           done={(count, failures) => {
             setApproving(null);
             setSaid(
-              [count > 0 ? (count === 1 ? w.approvedDoneOne : fill(w.approvedDone, { count })) : null, ...failures]
+              [
+                count > 0
+                  ? isMonthPeriod(period)
+                    ? count === 1
+                      ? w.approvedDoneOne
+                      : fill(w.approvedDone, { count })
+                    : count === 1
+                      ? w.approvedPeopleOne
+                      : fill(w.approvedPeople, { count })
+                  : null,
+                ...failures,
+              ]
                 .filter(Boolean)
                 .join(" "),
             );
@@ -370,7 +432,8 @@ export function TeamHoursView({
 function Flaws({
   t,
   lang,
-  month,
+  name,
+  due,
   found,
   approves,
   people,
@@ -379,7 +442,10 @@ function Flaws({
 }: {
   t: DesktopUi;
   lang: Lang;
-  month: string;
+  /** The period, in words. */
+  name: string;
+  /** Its deadline. */
+  due: string;
   found: readonly TeamFlaw[];
   approves: boolean;
   people: readonly PersonMonth[];
@@ -388,7 +454,6 @@ function Flaws({
 }) {
   const w = t.teamHours;
   const id = useId();
-  const name = monthName(lang, month);
   const text = (f: TeamFlaw) => {
     switch (f.kind) {
       case "not-on":
@@ -398,7 +463,7 @@ function Flaws({
       case "gap":
         return fill(w.flaw.gap, { name: f.name, day: shortDay(lang, f.date) });
       case "unapproved":
-        return fill(w.flaw.unapproved, { name: f.name, month: name, date: dayMonth(lang, dueDay(month)) });
+        return fill(w.flaw.unapproved, { name: f.name, month: name, date: dayMonth(lang, due) });
       case "missing":
         return fill(w.flaw.missing, { name: f.name, month: name });
     }
@@ -444,7 +509,8 @@ function Flaws({
 function Grid({
   t,
   lang,
-  month,
+  period,
+  name,
   today,
   people,
   gaps,
@@ -456,7 +522,9 @@ function Grid({
 }: {
   t: DesktopUi;
   lang: Lang;
-  month: string;
+  period: Period;
+  /** The period, in words. */
+  name: string;
   today: string;
   people: readonly PersonMonth[];
   /** The weekdays with no hours that Omnie lists to look at, as "person:date". */
@@ -469,7 +537,7 @@ function Grid({
 }) {
   const w = t.teamHours;
   const id = useId();
-  const days = monthDays(month);
+  const days = daysOfPeriod(period);
   const worked = new Set(days.filter((d) => people.some((p) => dayHours(p, d) > 0)));
   const narrow = (d: string) => weekday(d) > 4 && !worked.has(d);
   const dayTotal = (d: string) => people.reduce((a, p) => a + dayHours(p, d), 0);
@@ -494,8 +562,8 @@ function Grid({
     <Panel aria-labelledby={id} className="team-grid overflow-clip">
       <PanelHead
         id={id}
-        title={w.grid.title}
-        info={over ? w.grid.note : w.grid.noteOpen}
+        title={isMonthPeriod(period) ? w.grid.title : w.grid.titlePeriod}
+        info={over ? w.grid.note : isMonthPeriod(period) ? w.grid.noteOpen : w.grid.noteOpenPeriod}
         actions={
           toApprove.length > 0 ? (
             <Button type="button" size="sm" onClick={() => approve(toApprove)}>
@@ -509,8 +577,12 @@ function Grid({
       <ScrollX outer={scroller} className="relative px-2 pt-2 pb-1">
         {/* Where the grid scrolls anyway (a phone), a day's column is wide enough for its total: at 960 px they ran together,
             "37,537,5", 2 px apart (the QC of 2026-12-20). */}
-        <table className="team-table w-full min-w-[960px] table-fixed border-separate border-spacing-[2px] text-[11.5px] @max-[700px]/work:min-w-[1100px]">
-          <caption className="sr-only">{fill(w.grid.caption, { month: monthName(lang, month) })}</caption>
+        <table
+          className="team-table w-full min-w-[960px] table-fixed border-separate border-spacing-[2px] text-[11.5px] @max-[700px]/work:min-w-[1100px]"
+          // A period longer than a month keeps each day's column as wide as a month's.
+          style={days.length > 31 ? { minWidth: `${264 + days.length * 30}px` } : undefined}
+        >
+          <caption className="sr-only">{fill(w.grid.caption, { month: name })}</caption>
           <colgroup>
             {/* Narrow enough that each weekday has room for a total such as 37,5 at 1280 (the audit of 2026-12-20); names
                 that don't fit are cut short with an ellipsis, as before. */}
@@ -556,7 +628,7 @@ function Grid({
           </thead>
           <tbody>
             {people.map((p) => {
-              const state = p.kept === null ? "none" : p.kept.head.state;
+              const state = p.sheets.length === 0 ? "none" : p.approved ? "approved" : "draft";
               return (
                 <tr key={p.person} className="group">
                   <th scope="row" className="sticky left-0 z-[1] bg-card px-2 py-0 text-left font-normal">
@@ -596,11 +668,8 @@ function Grid({
                         <Icon name="check" size={14} />
                         {w.state.approved}
                       </span>
-                    ) : state === "draft" && over && approves && p.kept ? (
-                      <QuietButton
-                        aria-label={fill(w.approveOne, { name: p.name, month: monthName(lang, month) })}
-                        onClick={() => approve([p])}
-                      >
+                    ) : state === "draft" && over && approves ? (
+                      <QuietButton aria-label={fill(w.approveOne, { name: p.name, month: name })} onClick={() => approve([p])}>
                         {w.approve}
                       </QuietButton>
                     ) : (
@@ -659,16 +728,18 @@ function ByProject({
   t,
   lang,
   people,
+  period,
   names,
 }: {
   t: DesktopUi;
   lang: Lang;
   people: readonly PersonMonth[];
+  period: Period;
   names: ReadonlyMap<string, string>;
 }) {
   const w = t.teamHours;
   const id = useId();
-  const rows = monthByProject(people);
+  const rows = monthByProject(people, period);
   const top = Math.max(1, ...rows.map((r) => r.quarters));
   if (rows.length === 0) return null;
   return (
@@ -703,12 +774,15 @@ function ByProject({
   );
 }
 
-/** Approving months: whose, and the note the approval keeps (said for them, changed where something else is meant). */
+/** Approving a period: whose, and the note the approval keeps (said for them, changed where something else is meant). A
+ * calendar month approves each person's timesheet; any other period makes an approval of their days in it. */
 function ApproveDialog({
   t,
   lang,
   records,
-  month,
+  period,
+  name,
+  approvals,
   months,
   close,
   done,
@@ -716,7 +790,11 @@ function ApproveDialog({
   t: DesktopUi;
   lang: Lang;
   records: Records;
-  month: string;
+  period: Period;
+  /** The period, in words. */
+  name: string;
+  /** Everyone's approvals so far: a new one starts after any of the person's in the period. */
+  approvals: readonly KeptApproval[];
   months: readonly PersonMonth[] | null;
   close: () => void;
   done: (count: number, failures: readonly string[]) => void;
@@ -745,8 +823,20 @@ function ApproveDialog({
     const failures: string[] = [];
     // One at a time: each approval is its own request, and one refused leaves the others approved.
     for (const p of months) {
-      if (!p.kept) continue;
-      const got = await records.approve("timesheet", p.kept.head.id, p.kept.head.version, note.trim());
+      let got: Awaited<ReturnType<Records["approve"]>> | null = null;
+      if (isMonthPeriod(period)) {
+        if (p.kept) got = await records.approve("timesheet", p.kept.head.id, p.kept.head.version, note.trim());
+      } else {
+        const body = approvalOf(p, period, approvals, note.trim());
+        if (body)
+          got = await records.create("hours-approval", {
+            title: fill(w.approvalTitle, { name: p.name, period: name }),
+            project: null,
+            body,
+            note: note.trim(),
+          });
+      }
+      if (got === null) continue;
       if (got.ok) count += 1;
       else failures.push(fill(w.approveFailed, { name: p.name, problem: failureText(t, got.failure as RecordsFailure, "timesheet") }));
     }
@@ -761,8 +851,8 @@ function ApproveDialog({
           <AlertDialogHeader>
             <AlertDialogTitle className="text-[17px] text-ink">
               {months?.length === 1
-                ? fill(w.approveTitleOne, { name: months[0]?.name ?? "", month: monthName(lang, month) })
-                : fill(w.approveTitle, { count: months?.length ?? 0, month: monthName(lang, month) })}
+                ? fill(w.approveTitleOne, { name: months[0]?.name ?? "", month: name })
+                : fill(w.approveTitle, { count: months?.length ?? 0, month: name })}
             </AlertDialogTitle>
             <AlertDialogDescription className="text-[13.5px] text-ink-2">{w.approveBody}</AlertDialogDescription>
           </AlertDialogHeader>

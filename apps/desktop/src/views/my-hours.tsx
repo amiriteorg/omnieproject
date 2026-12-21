@@ -1,3 +1,4 @@
+import { readHoursApproval } from "@omnie/finance";
 import { type DesktopUi, fill, type Lang, LOCALES, shortDates, TIME_ZONE } from "@omnie/localization";
 import { type ReactNode, type RefObject, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { FIELD, FIELD_LABEL, LINK, PAGE_BODY, PageHead } from "../components/page.tsx";
@@ -50,13 +51,15 @@ import {
 } from "../lib/my-hours.ts";
 import { MAC } from "../lib/platform.ts";
 import { type Names, type RecordHead, type Records, type RecordsFailure, recordsHere, type Work } from "../lib/records.ts";
+import type { KeptApproval } from "../lib/team-hours.ts";
 import { cn } from "../lib/utils.ts";
 
 // Mine timer (module 7): a fitter's page, and all of Omnie they are shown, laid out for a phone first. Today is open on
 // arrival; each project they are on that day has its hours, a quarter of an hour at a press or typed as 7,5 or 7:30; the
 // day before's lines are one press away. The week's days are a strip of bars to move between, the month a chart by
 // project. What Omnie finds (hours on a project they aren't on that day, a day over 12 hours) is said with what fixes it.
-// Nothing is saved until Gem, and every change can be undone until then; a month someone approved is frozen. The portal
+// Nothing is saved until Gem, and every change can be undone until then; a month someone approved is frozen, and so is each
+// day in a period approved (where hours are approved by the week, say: an approval of the person's). The portal
 // decides again on every request (module 7a): a fitter reaches their own timesheets and the projects they are on.
 // The office opens a person's month here too, from Timer (module 7c): the same page, with the person's projects from the
 // crews, a way back, and a reason asked for each save, which the version keeps with who saved it.
@@ -73,7 +76,20 @@ interface Kept {
 type Loaded =
   | { readonly state: "loading" }
   | { readonly state: "failed"; readonly failure: RecordsFailure }
-  | { readonly state: "ready"; readonly work: readonly Work[]; readonly kept: ReadonlyMap<string, Kept>; readonly names: Names };
+  | {
+      readonly state: "ready";
+      readonly work: readonly Work[];
+      readonly kept: ReadonlyMap<string, Kept>;
+      /** The person's hours approved by a period: those days are frozen, as an approved month's are. */
+      readonly approvals: readonly KeptApproval[];
+      readonly names: Names;
+    };
+
+/** Who approved the day shown, and when: the month's approval, or the approval of a period with the day in it. */
+interface Approval {
+  readonly by: string | null;
+  readonly at: string | null;
+}
 
 /** A month's changes not yet saved: the sheet as the person left it, and the days that differ from the saved one. */
 interface Edit {
@@ -161,22 +177,43 @@ function said(t: DesktopUi, failure: RecordsFailure): string {
   return t.calculation.failure[failure.code];
 }
 
-/** Reads the person's projects (or takes them, where the office opened the month: `given`, from the crews) and their
- * timesheets, each month's whole. A timesheet that can't be had fails it all, so a month is never shown empty that isn't. */
+/** Reads the person's projects (or takes them, where the office opened the month: `given`, from the crews), their
+ * timesheets, each month's whole, and their hours approved by a period. A timesheet or an approval that can't be had fails
+ * it all, so a month is never shown empty or open that isn't; one gone meanwhile is left out, and a portal without
+ * approvals has none. */
 async function readMine(records: Records, person: string, given?: readonly Work[]): Promise<Loaded> {
-  const [mine, list] = await Promise.all([given ? null : records.myWork(), records.list("timesheet", undefined, person)]);
+  const [mine, list, approvalList] = await Promise.all([
+    given ? null : records.myWork(),
+    records.list("timesheet", undefined, person),
+    records.list("hours-approval", undefined, person),
+  ]);
   if (mine && !mine.ok) return { state: "failed", failure: mine.failure };
   if (!list.ok) return { state: "failed", failure: list.failure };
+  if (!approvalList.ok && approvalList.failure.code !== "not-found") return { state: "failed", failure: approvalList.failure };
   const work = given ?? (mine?.ok ? mine.value : []);
   const heads = list.value.records.filter((h) => h.subject === person);
-  const got = await Promise.all(heads.map((h) => records.get("timesheet", h.id)));
+  const approvalHeads = approvalList.ok ? approvalList.value.records.filter((h) => h.subject === person) : [];
+  const [got, gotApprovals] = await Promise.all([
+    Promise.all(heads.map((h) => records.get("timesheet", h.id))),
+    Promise.all(approvalHeads.map((h) => records.get("hours-approval", h.id))),
+  ]);
   const kept = new Map<string, Kept>();
   for (const g of got) {
     if (!g.ok) return { state: "failed", failure: g.failure };
     const sheet = sheetFrom(g.value.body);
     if (sheet && !kept.has(sheet.month)) kept.set(sheet.month, { head: g.value.head, sheet });
   }
-  return { state: "ready", work, kept, names: list.value.names };
+  const approvals: KeptApproval[] = [];
+  for (const g of gotApprovals) {
+    if (!g.ok) {
+      if (g.failure.code === "not-found") continue;
+      return { state: "failed", failure: g.failure };
+    }
+    const read = readHoursApproval(g.value.body);
+    if (read.ok && read.approval.person === person) approvals.push({ head: g.value.head, approval: read.approval });
+  }
+  const names = { ...list.value.names, ...(approvalList.ok ? approvalList.value.names : {}) };
+  return { state: "ready", work, kept, approvals, names };
 }
 
 export function MyHoursView({
@@ -265,6 +302,16 @@ export function MyHoursView({
   const approved = stored?.head.state === "approved";
   // Frozen: approved, or the office may only look.
   const frozen = approved || (office?.locked ?? false);
+  // The approval of a period with `day` in it, where there is one: the day is frozen.
+  const cover = (day: string) => ready?.approvals.find((a) => a.approval.from <= day && day <= a.approval.to);
+  const covered = cover(date);
+  const dayFrozen = frozen || covered !== undefined;
+  const approval: Approval | null =
+    approved && stored
+      ? { by: stored.head.approvedBy, at: stored.head.approvedAt }
+      : covered
+        ? { by: covered.head.createdBy, at: covered.head.createdAt }
+        : null;
   const unsaved = Object.values(edits).reduce((n, e) => n + e.touched.length, 0);
   const saving = status?.kind === "saving";
 
@@ -288,6 +335,8 @@ export function MyHoursView({
   /** The month changed to `next` (on the day shown): one step back for Fortryd, and the days that now differ. */
   const change = (next: Sheet) => {
     if (frozen) return;
+    // A day in a period approved stays as approved.
+    if (changedDays(sheet, next).some((d) => cover(d) !== undefined)) return;
     setUndos((u) => [...u.slice(-49), { month, date, edit: edits[month] }]);
     const touched = changedDays(stored?.sheet ?? null, next);
     setEdits(({ [month]: _, ...rest }) => (touched.length > 0 ? { ...rest, [month]: { sheet: next, touched } } : rest));
@@ -333,18 +382,23 @@ export function MyHoursView({
     const failure = result.failure;
     // Someone saved the month meanwhile (the office, or this person in another tab): their changes and these together,
     // for the person to look over and save again. Approved meanwhile, nothing more can be saved.
+    // Days approved by a period meanwhile: those days are left as approved, the rest kept to save.
+    const periodApproved = failure.code === "bad-basis" && failure.problem === "period-approved";
     if (
       failure.code === "conflict" ||
       failure.code === "approved" ||
+      periodApproved ||
       (failure.code === "bad-basis" && failure.problem === "timesheet-exists")
     ) {
       const again = await read();
       const newest = again?.state === "ready" ? again.kept.get(month) : undefined;
-      if (newest && newest.head.state !== "approved") {
-        const next = merged(newest.sheet, edit.sheet, new Set(edit.touched));
-        const touched = changedDays(newest.sheet, next);
+      if (again?.state === "ready" && ((newest && newest.head.state !== "approved") || (periodApproved && !newest))) {
+        const open = (d: string) => !again.approvals.some((a) => a.approval.from <= d && d <= a.approval.to);
+        const from = newest?.sheet ?? emptySheet(person.id, person.name || person.id, month);
+        const next = merged(from, edit.sheet, new Set(edit.touched.filter(open)));
+        const touched = changedDays(newest?.sheet ?? null, next);
         setEdits(({ [month]: _, ...rest }) => (touched.length > 0 ? { ...rest, [month]: { sheet: next, touched } } : rest));
-        setStatus({ kind: "note", text: m.merged });
+        setStatus({ kind: "note", text: edit.touched.every(open) ? m.merged : m.approvedDays });
         return;
       }
       if (newest) {
@@ -432,8 +486,8 @@ export function MyHoursView({
             work={work}
             sheet={sheet}
             before={before}
-            approved={frozen}
-            approval={stored?.head ?? null}
+            approved={dayFrozen}
+            approval={approval}
             names={ready.names}
             colour={colour}
             nameOf={nameOf}
@@ -443,7 +497,17 @@ export function MyHoursView({
             base={base}
             office={office !== undefined}
           />
-          {found.length > 0 ? <Flaws t={t} lang={lang} found={found} locked={frozen} sheet={base()} change={change} show={pick} /> : null}
+          {found.length > 0 ? (
+            <Flaws
+              t={t}
+              lang={lang}
+              found={found}
+              locked={(d) => frozen || cover(d) !== undefined}
+              sheet={base()}
+              change={change}
+              show={pick}
+            />
+          ) : null}
           <MonthCard
             t={t}
             lang={lang}
@@ -619,7 +683,7 @@ function DayCard({
   sheet: Sheet | null;
   before: Sheet | null;
   approved: boolean;
-  approval: RecordHead | null;
+  approval: Approval | null;
   names: Names;
   colour: (project: string) => string;
   nameOf: (project: string) => string;
@@ -646,7 +710,7 @@ function DayCard({
   const usual = usualDay([sheet, before]);
   const yesterday = addDays(today, -1);
   const when = date === today ? m.today : date === yesterday ? m.yesterday : null;
-  const approver = approval?.approvedBy ? names[approval.approvedBy] : undefined;
+  const approver = approval?.by ? names[approval.by] : undefined;
   return (
     <Panel aria-labelledby={id} className="day-card">
       <header className="flex items-start justify-between gap-3 px-5 pt-4">
@@ -673,7 +737,7 @@ function DayCard({
           </QuietButton>
         </div>
       </header>
-      {approved && approval?.approvedAt ? (
+      {approved && approval?.at ? (
         <p className="m-0 mx-5 mt-3 flex items-start gap-2 rounded-lg bg-good-soft px-3 py-2 text-[13px] text-ink-2" role="note">
           <Icon name="check" className="mt-[2px] text-good" />
           {fill(
@@ -685,7 +749,7 @@ function DayCard({
                 ? m.approved
                 : m.approvedSomeone,
             // The day and the month, without a weekday's abbreviation, whose full stop would meet the sentence's.
-            { who: approver ?? "", date: dayMonth(lang, copenhagenDay(new Date(approval.approvedAt))) },
+            { who: approver ?? "", date: dayMonth(lang, copenhagenDay(new Date(approval.at))) },
           )}
         </p>
       ) : null}
@@ -989,7 +1053,8 @@ function Flaws({
   t: DesktopUi;
   lang: Lang;
   found: readonly Flaw[];
-  locked: boolean;
+  /** Whether a day is frozen: its month approved, the day in a period approved, or the office may only look. */
+  locked: (date: string) => boolean;
   sheet: Sheet;
   change: (next: Sheet) => void;
   show: (date: string) => void;
@@ -1024,7 +1089,7 @@ function Flaws({
               <span className="min-w-0 flex-1 text-[13.5px] text-ink-2">{text}</span>
               {f.kind === "long-day" ? (
                 <QuietButton onClick={() => show(f.date)}>{m.showDay}</QuietButton>
-              ) : locked ? null : (
+              ) : locked(f.date) ? null : (
                 <QuietButton
                   onClick={() => change(f.kind === "not-on" ? withHours(sheet, f.date, f.project, 0) : withDay(sheet, f.date, []))}
                 >

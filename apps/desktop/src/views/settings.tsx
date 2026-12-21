@@ -373,7 +373,11 @@ export function SettingsView({
           {/* Arbejdsgang: how the organization works, for everyone in it (2026-12-21). */}
           {offered ? (
             <SettingsSection section="workflow" title={title.workflow} intro={t.workflow.intro} headingRef={keep("workflow")}>
-              {records ? <Workflow t={t} records={records} role={workflow?.role ?? null} /> : <Reading>{t.workflow.reading}</Reading>}
+              {records ? (
+                <Workflow t={t} lang={lang} records={records} role={workflow?.role ?? null} />
+              ) : (
+                <Reading>{t.workflow.reading}</Reading>
+              )}
             </SettingsSection>
           ) : null}
 

@@ -3035,6 +3035,8 @@ async function child(url, fixtures) {
         asked.lists.push(where.search);
         return route.fulfill({ json: { records: [], names: {} } });
       }
+      // Mine timer reads the periods approved for the fitter, to freeze their days: none approved yet.
+      if (path === "/api/records/hours-approval" && request.method() === "GET") return route.fulfill({ json: { records: [], names: {} } });
       if (path === "/api/records/timesheet" && request.method() === "POST") {
         const draft = JSON.parse(request.postData() ?? "{}");
         asked.created.push(draft);

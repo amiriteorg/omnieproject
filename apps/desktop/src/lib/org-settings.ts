@@ -1,4 +1,5 @@
-import { DEFAULT_SETTINGS, type OrganizationSettings, type PaidFrom, readSettings } from "@omnie/finance";
+import { DEFAULT_SETTINGS, type OrganizationSettings, type PaidFrom, type Period, readSettings } from "@omnie/finance";
+import { type Lang, LOCALES } from "@omnie/localization";
 import { useEffect, useState } from "react";
 import type { RecordHead, RecordKind, Records, RecordsFailure, Result, Written } from "./records.ts";
 
@@ -56,4 +57,20 @@ export function useOrgSettings(records: Records | null): SettingsRead {
     };
   }, [records]);
   return read;
+}
+
+/** The settings' hours, or the defaults while they are being read or where they can't be. */
+export const hoursOf = (read: SettingsRead): OrganizationSettings["hours"] =>
+  read.state === "ready" ? read.settings.hours : DEFAULT_SETTINGS.hours;
+
+/** A period as a short span: "14.–20. dec.", "28. dec.–3. jan."; "14–20 Dec" in English; with the year where asked. */
+export function periodSpan(lang: Lang, p: Period, year = false): string {
+  const at = (d: string) => new Date(`${d}T00:00:00Z`);
+  const format = new Intl.DateTimeFormat(LOCALES[lang], {
+    day: "numeric",
+    month: "short",
+    timeZone: "UTC",
+    ...(year ? { year: "numeric" } : {}),
+  });
+  return format.formatRange(at(p.from), at(p.to));
 }
