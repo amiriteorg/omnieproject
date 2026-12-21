@@ -244,7 +244,7 @@ icons, on Tailwind CSS v4, themed entirely by the tokens in `apps/desktop/src/in
 
 **How Omnie thinks out loud** (the owner, 2026-12-21: "that level of smarts and intelligence, efficiently added to the
 whole of Omnie … never feel slow"). The octopus thinks with its arms and shows what it means in its skin; Omnie works
-its figures out before anyone asks and shows them where they can be taken hold of. Five rules, first met in Nøgletal's
+its figures out before anyone asks and shows them where they can be taken hold of. Seven rules, first met in Nøgletal's
 Ordrebogen, for every place that holds a picture of the money. Each place gets the instrument its own question needs
 (the owner, 2026-12-21: "doesn't have to be dots, just has to make sense for the app"): the dots are the Ordrebogen's,
 not a house style, and an instrument earns its place by answering faster than the table beside it.
