@@ -136,6 +136,12 @@ await open(pg, "Strandvejen 12");
     narrow.every((p) => p?.under === true),
     JSON.stringify(narrow),
   );
+  // Stacked, each keeps a gap over it: Fase touched Disponeret, as it had a margin only under it.
+  const gaps = await pg.evaluate(() => {
+    const boxes = [...document.querySelectorAll(".pair > *")].map((e) => e.getBoundingClientRect());
+    return boxes.slice(1).map((b, i) => Math.round(b.top - boxes[i].bottom));
+  });
+  check("stacked, no section touches the one above it", gaps.length >= 7 && gaps.every((g) => g >= 14), gaps.join(" "));
   const wide = await page(1440);
   await open(wide, "Strandvejen 12");
   const pairs = await placed(wide);
