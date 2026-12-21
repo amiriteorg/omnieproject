@@ -260,11 +260,18 @@ const nextAfter = async (pg, number) => {
   const note = dialog.getByLabel("Note til godkendelsen");
   check(
     "the approval starts from what the work justifies, its note saying why",
-    (await amount.inputValue()) === "169490" &&
+    // Grouped, as the page writes it: it read "169490" (the audit of 2026-12-21, money 14).
+    (await amount.inputValue()) === "169.490" &&
       flat(await note.inputValue()) === "Godkendt 169.490,00 kr. af 195.000,00 kr. efter stade 95 %; 25.510,00 kr. ud over arbejdet",
     `${await amount.inputValue()} | ${await note.inputValue()}`,
   );
   check("the dialog opens with the focus in the amount", await amount.evaluate((e) => e === document.activeElement));
+  // The audit of 2026-12-21 (money 17): the note was one line that cut its text off.
+  const shown = await note.evaluate((e) => ({
+    tag: e.tagName,
+    cut: e.scrollHeight > e.clientHeight + 1 || e.scrollWidth > e.clientWidth + 1,
+  }));
+  check("the note shows all of itself, over two lines", shown.tag === "TEXTAREA" && !shown.cut, JSON.stringify(shown));
   await amount.fill("195.000");
   check(
     "approving more than the work justifies: the note says so with the amount, and so does the field",
@@ -284,10 +291,11 @@ const nextAfter = async (pg, number) => {
       (await dialog.getByText(/mere end arbejdet berettiger$/).count()) === 0,
     `${await note.inputValue()}`,
   );
-  await dialog.getByRole("button", { name: "Godkend", exact: true }).click();
+  // Enter in the note approves, as it did when the note was one line.
+  await note.press("Enter");
   await dialog.waitFor({ state: "detached" });
   check(
-    "approved, said with the amount",
+    "approved with Enter in the note, said with the amount",
     (await said(pg)) === "Faktura NA-2077 fra Nordlys Altanmontage ApS er godkendt for 169.490,00 kr.",
     await said(pg),
   );
@@ -412,9 +420,31 @@ const nextAfter = async (pg, number) => {
   await form.getByLabel("Dato", { exact: true }).fill("2026-12-15");
   await form.getByLabel("Firma", { exact: true }).selectOption({ label: "Lysbuen El ApS · 046 Valby Langgade 60" });
   await form.getByLabel("Fakturanummer").fill("ep-9080");
+  // The audit of 2026-12-21 (money 13): a due date before the invoice's date was refused by the browser, in English.
+  await form.getByLabel("Forfalder").fill("2026-12-01");
+  await form.getByRole("button", { name: "Registrér" }).click();
+  const before = flat(
+    await form
+      .getByRole("alert")
+      .innerText({ timeout: 5_000 })
+      .catch(() => ""),
+  );
+  check(
+    "a due date before the invoice's date is refused in Danish, the focus on it",
+    before === "Forfaldsdatoen ligger før fakturadatoen, 15. december 2026." &&
+      (await form.getByLabel("Forfalder").evaluate((e) => e === document.activeElement)),
+    `${before} | ${await focused(pg)}`,
+  );
+  await form.getByLabel("Forfalder").fill("2027-01-14");
   await form.getByLabel("Beløb ekskl. moms").fill("0");
   await form.getByRole("button", { name: "Registrér" }).click();
   check("0 is refused", flat(await form.getByRole("alert").innerText()) === "Beløbet kan ikke være 0.");
+  // The audit of 2026-12-21 (money 18): a problem said, the focus stayed on Registrér.
+  check(
+    "…with the focus on the amount, where the problem is",
+    await form.getByLabel("Beløb ekskl. moms").evaluate((e) => e === document.activeElement),
+    await focused(pg),
+  );
   await form.getByLabel("Beløb ekskl. moms").fill("12.500");
   await form.getByRole("button", { name: "Registrér" }).click();
   await form.getByRole("alert").filter({ hasText: "allerede" }).waitFor();
@@ -483,6 +513,11 @@ const nextAfter = async (pg, number) => {
   check("10 % is held back unless changed", (await firm.getByLabel("Tilbageholdes til aflevering (%)").inputValue()) === "10");
   await firm.getByRole("button", { name: "Opret" }).click();
   check("a firm needs its name", flat(await firm.getByRole("alert").innerText()) === "Skriv firmaets navn.");
+  check(
+    "…with the focus on the name, where the problem is",
+    await firm.getByLabel("Firma", { exact: true }).evaluate((e) => e === document.activeElement),
+    await focused(pg),
+  );
   await firm.getByLabel("Firma", { exact: true }).fill("Testfirma Rækværk ApS");
   await firm.getByLabel("Fag").fill("Rækværk");
   await firm.getByLabel("Kontraktsum ekskl. moms").fill("80.000");
@@ -529,6 +564,8 @@ const nextAfter = async (pg, number) => {
     "changing a firm starts on its name, as kept",
     (await form.getByLabel("Firma", { exact: true }).inputValue()) === "Nordlys Altanmontage ApS",
   );
+  const sum = await form.getByLabel("Kontraktsum ekskl. moms").inputValue();
+  check("…its contract sum grouped, as the page writes it", /^\d{1,3}(\.\d{3})+(,\d\d)?$/.test(sum), sum);
   await form.getByLabel("Tilbageholdes til aflevering (%)").fill("5");
   await form.getByRole("button", { name: "Gem", exact: true }).click();
   await pg.getByText("Nordlys Altanmontage ApS er gemt.").waitFor();
@@ -730,6 +767,14 @@ const nextAfter = async (pg, number) => {
     "a firm with nothing waiting says so",
     (await says(pg)) === "Tagværket Øst ApS: ingen fakturaer venter på en beslutning" && (await lines(pg)).length === 0,
     await says(pg),
+  );
+  // The audit of 2026-12-21 (money 15): the list said "Alt er besluttet." while others waited. The count is the list's own,
+  // its 6 lines with every firm shown, the held one with them (the summary's 5 leaves it out: money 10).
+  const decide = flat(await pg.locator(".ue-decisions").innerText());
+  check(
+    "…and its list says what waits from the others, never that all is decided",
+    decide.includes("Intet venter fra Tagværket Øst ApS · 6 fra andre firmaer") && !decide.includes("Alt er besluttet"),
+    decide,
   );
   const putBack = pg.getByRole("button", { name: "Læg tilbage" });
   await putBack.click();

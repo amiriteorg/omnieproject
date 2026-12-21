@@ -15,6 +15,7 @@ import { Button } from "../components/ui/button.tsx";
 import { ExportButton } from "../components.tsx";
 import { Icon } from "../icons.tsx";
 import { amountForInput, parseTypedNumber } from "../lib/adjust.ts";
+import { forReading } from "../lib/calculation.ts";
 import { glide } from "../lib/glide.ts";
 import { copenhagenDay } from "../lib/my-hours.ts";
 import { mayApprove, mayWrite, type Records, recordsHere } from "../lib/records.ts";
@@ -89,6 +90,20 @@ function parseAmount(
   if (!read.ok) return read;
   if (/^-?0(\.0*)?$/.test(read.amount)) return { ok: false, problem: "zero" };
   return read;
+}
+
+/** An amount in a field, to be read before it is changed: grouped as the page writes it, its øre only where there are
+ * some ("169490" → "169.490"). Typed back grouped or not (the audit of 2026-12-21, money 14). */
+function forField(amount: string, lang: Lang): string {
+  const [whole = "0", fraction = ""] = amount.split(".");
+  return forReading(/^0*$/.test(fraction) ? whole : `${whole}.${fraction.padEnd(2, "0")}`, lang);
+}
+
+/** Says a form's problem and puts the focus on the field it is about, where the typing goes next (the audit of 2026-12-21,
+ * money 18). */
+function refuse(setProblem: (text: string) => void, text: string, field: string): void {
+  setProblem(text);
+  document.getElementById(field)?.focus();
 }
 
 /** A percent as typed: 0 to 100, to two decimals; null where it is left empty. */
@@ -217,6 +232,9 @@ export function SubcontractsView({
   // summary stays every firm's.
   const shown = useMemo(() => (picked ? [picked] : rows), [picked, rows]);
   const toDecide = useMemo(() => decisions(shown), [shown]);
+  // With a firm chosen, how many wait from the others: said where the chosen one has none, so the list never says all is
+  // decided while others wait (the audit of 2026-12-21, money 15).
+  const fromOthers = useMemo(() => (picked ? decisions(rows).length - toDecide.length : 0), [picked, rows, toDecide]);
   const sums = useMemo(() => totals(shown, today), [shown, today]);
   const pageSums = useMemo(() => (picked ? totals(rows, today) : sums), [picked, rows, sums, today]);
   /** Shows a firm, or every firm: the invoices that stay glide to their places (the Same Marks Rule); pressed in the chart,
@@ -507,7 +525,18 @@ export function SubcontractsView({
               <Panel aria-labelledby="ue-decisions" className="ue-decisions">
                 <PanelHead id="ue-decisions" title={u.decisions.title} info={u.decisions.note} />
                 {toDecide.length === 0 ? (
-                  <p className="m-0 px-5 pt-3 pb-4 text-[13.5px] text-ink-3">{u.decisions.none}</p>
+                  <p className="m-0 px-5 pt-3 pb-4 text-[13.5px] text-ink-3">
+                    {!picked
+                      ? u.decisions.none
+                      : fill(
+                          fromOthers === 0
+                            ? u.decisions.noneFrom
+                            : fromOthers === 1
+                              ? u.decisions.noneFromOther
+                              : u.decisions.noneFromOthers,
+                          { firm: picked.firm.body.name, count: fromOthers },
+                        )}
+                  </p>
                 ) : (
                   <ul className="m-0 mt-3 grid list-none gap-0 p-0">
                     {toDecide.map((d) => (
@@ -1014,7 +1043,7 @@ function ApproveDialog({
   useEffect(() => {
     if (!d) return;
     const may = d.figures.may ?? parseDecimal(d.bill.body.amount);
-    setValue(amountForInput(may.toDecimalPlaces(2).toFixed(), lang));
+    setValue(forField(may.toDecimalPlaces(2).toFixed(), lang));
     setProblem(null);
     setWritten(false);
     setNote(noteFor(may));
@@ -1089,13 +1118,21 @@ function ApproveDialog({
             <label htmlFor={noteId} className={FIELD_LABEL}>
               {a.note}
             </label>
-            <input
+            {/* Two lines that grow with it, so the whole note is read before it is kept: one line cut it off (the audit of
+                2026-12-21, money 17). Still one line of text: Enter approves, as it did. */}
+            <textarea
               id={noteId}
-              className={FIELD}
+              rows={2}
+              className={cn(FIELD, "h-auto resize-none py-1.5 leading-snug [field-sizing:content]")}
               maxLength={500}
               value={note}
+              onKeyDown={(e) => {
+                if (e.key !== "Enter" || e.shiftKey || e.nativeEvent.isComposing) return;
+                e.preventDefault();
+                e.currentTarget.form?.requestSubmit();
+              }}
               onChange={(e) => {
-                setNote(e.target.value);
+                setNote(e.target.value.replace(/[\r\n]+/g, " "));
                 setWritten(true);
               }}
             />
@@ -1384,10 +1421,10 @@ function FirmForm({
   const start: Subcontract = edit?.firm.body ?? newSubcontract(startProject ? (stades.get(startProject) ?? null) : null);
   const [name, setName] = useState(start.name);
   const [trade, setTrade] = useState(start.trade);
-  const [value, setValue] = useState(edit ? amountForInput(start.value, lang) : "");
+  const [value, setValue] = useState(edit ? forField(start.value, lang) : "");
   const [retention, setRetention] = useState(amountForInput(start.retention, lang));
   const [part, setPart] = useState<string | null>(start.part);
-  const [extras, setExtras] = useState(start.extras.map((e) => ({ ...e, text: amountForInput(e.value, lang) })));
+  const [extras, setExtras] = useState(start.extras.map((e) => ({ ...e, text: forField(e.value, lang) })));
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const stade = project ? (stades.get(project) ?? null) : null;
@@ -1399,17 +1436,19 @@ function FirmForm({
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     if (busy) return;
-    if (!project) return setProblem(f.projectNeeded);
-    if (name.trim() === "") return setProblem(f.nameNeeded);
+    if (!project) return refuse(setProblem, f.projectNeeded, `${id}-project`);
+    if (name.trim() === "") return refuse(setProblem, f.nameNeeded, `${id}-name`);
     const sum = parseAmount(value, lang);
-    if (!sum.ok || sum.amount.startsWith("-")) return setProblem(u.amountProblems[sum.ok ? "negative" : sum.problem]);
+    if (!sum.ok || sum.amount.startsWith("-"))
+      return refuse(setProblem, u.amountProblems[sum.ok ? "negative" : sum.problem], `${id}-value`);
     const kept = parsePercent(retention, lang);
-    if (!kept.ok || (kept.percent !== null && parseDecimal(kept.percent).gt(50))) return setProblem(u.percentProblem);
+    if (!kept.ok || (kept.percent !== null && parseDecimal(kept.percent).gt(50)))
+      return refuse(setProblem, u.percentProblem, `${id}-retention`);
     const read: Subcontract["extras"][number][] = [];
-    for (const x of extras) {
-      if (x.name.trim() === "") return setProblem(f.extraNeeded);
+    for (const [i, x] of extras.entries()) {
+      if (x.name.trim() === "") return refuse(setProblem, f.extraNeeded, `${id}-extra-${i}-name`);
       const v = parseAmount(x.text, lang);
-      if (!v.ok) return setProblem(u.amountProblems[v.problem]);
+      if (!v.ok) return refuse(setProblem, u.amountProblems[v.problem], `${id}-extra-${i}-value`);
       read.push({ id: x.id, name: x.name.trim(), value: v.amount });
     }
     const body: Subcontract = {
@@ -1547,6 +1586,7 @@ function FirmForm({
           {extras.map((x, i) => (
             <div key={x.id} className="flex flex-wrap items-center gap-2">
               <input
+                id={`${id}-extra-${i}-name`}
                 aria-label={f.extraName}
                 className={cn(FIELD, "min-w-[12rem] flex-1")}
                 maxLength={200}
@@ -1554,6 +1594,7 @@ function FirmForm({
                 onChange={(e) => setExtras(extras.map((y, j) => (j === i ? { ...y, name: e.target.value } : y)))}
               />
               <input
+                id={`${id}-extra-${i}-value`}
                 aria-label={f.extraValue}
                 className={cn(FIELD, "w-[10rem] text-right tabular-nums")}
                 inputMode="decimal"
@@ -1636,13 +1677,18 @@ function InvoiceForm({
     e.preventDefault();
     if (busy) return;
     const row = rows.find((r) => r.firm.head.id === who);
-    if (!row) return setProblem(f.firmNeeded);
-    if (number.trim() === "") return setProblem(f.numberNeeded);
+    if (!row) return refuse(setProblem, f.firmNeeded, `${id}-firm`);
+    if (number.trim() === "") return refuse(setProblem, f.numberNeeded, `${id}-number`);
+    // Checked here, in the page's language: the browser's own check said it in its language (the audit of 2026-12-21,
+    // money 13).
+    if (date === "") return refuse(setProblem, f.dateNeeded, `${id}-date`);
+    if (due !== "" && due < date) return refuse(setProblem, fill(f.dueBefore, { date: formatDate(lang, date) }), `${id}-due`);
     const sum = parseAmount(value, lang);
-    if (!sum.ok) return setProblem(u.amountProblems[sum.problem]);
+    if (!sum.ok) return refuse(setProblem, u.amountProblems[sum.problem], `${id}-amount`);
     const c = parsePercent(claimed, lang);
+    if (!c.ok) return refuse(setProblem, u.percentProblem, `${id}-claimed`);
     const a = parsePercent(assessed, lang);
-    if (!c.ok || !a.ok) return setProblem(u.percentProblem);
+    if (!a.ok) return refuse(setProblem, u.percentProblem, `${id}-assessed`);
     const body: SubcontractInvoice = {
       ...newInvoice(row.firm.head.id, date),
       number: number.trim(),
@@ -1667,6 +1713,7 @@ function InvoiceForm({
     <Panel aria-labelledby={`${id}-title`} className="ue-invoice-form">
       <PanelHead id={`${id}-title`} title={f.title} />
       <form
+        noValidate
         onSubmit={(e) => void submit(e)}
         onKeyDown={(e: KeyboardEvent) => {
           if (e.key !== "Escape") return;

@@ -3170,6 +3170,10 @@ export const desktopDa: DesktopUi = {
       title: "Til beslutning",
       note: "Fakturaer, der venter, de forfaldne først. Godkend det, arbejdet berettiger, i ét tryk, eller hold dem med en grund.",
       none: "Ingen fakturaer venter. Alt er besluttet.",
+      /** With one firm shown: what waits from the others is said, so "none" never reads as all decided. */
+      noneFrom: "Intet venter fra {firm}.",
+      noneFromOther: "Intet venter fra {firm} · 1 fra et andet firma",
+      noneFromOthers: "Intet venter fra {firm} · {count} fra andre firmaer",
     },
     invoiceLine: "Faktura {number} · {date}",
     dueIn: "forfalder om {days} dage",
@@ -3321,6 +3325,8 @@ export const desktopDa: DesktopUi = {
       save: "Registrér",
       numberNeeded: "Skriv fakturanummeret.",
       firmNeeded: "Vælg et firma.",
+      dateNeeded: "Skriv fakturadatoen.",
+      dueBefore: "Forfaldsdatoen ligger før fakturadatoen, {date}.",
     },
     amountProblems: {
       empty: "Skriv beløbet.",

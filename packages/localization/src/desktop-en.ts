@@ -3175,6 +3175,9 @@ const EN = {
       title: "To decide",
       note: "Invoices waiting, the overdue first. Approve what the work justifies in one press, or hold them with a reason.",
       none: "No invoices waiting. Everything is decided.",
+      noneFrom: "Nothing waits from {firm}.",
+      noneFromOther: "Nothing waits from {firm} · 1 from another firm",
+      noneFromOthers: "Nothing waits from {firm} · {count} from other firms",
     },
     invoiceLine: "Invoice {number} · {date}",
     dueIn: "due in {days} days",
@@ -3326,6 +3329,8 @@ const EN = {
       save: "Register",
       numberNeeded: "Enter the invoice number.",
       firmNeeded: "Choose a firm.",
+      dateNeeded: "Enter the invoice date.",
+      dueBefore: "The due date is before the invoice date, {date}.",
     },
     amountProblems: {
       empty: "Enter the amount.",
