@@ -2271,6 +2271,37 @@ async function child(url, fixtures) {
     const boId = "55555555-5555-4555-8555-555555555555";
     const boState = { role: "finance", suspended: false };
     const memberChanges = [];
+    // Agenter (module 10a): agents turned on in the organization, with one agent Ole allowed and one of the person's own, whose
+    // name is as long and unbroken as an agent may call itself (it must not widen a phone's page). What the page sent is kept.
+    const oles = "66666666-6666-4666-8666-666666666666";
+    const agents = {
+      consent: { at: "2026-12-14T09:00:00.000Z", by: "Test" },
+      reauth: true,
+      sent: [],
+      list: [
+        {
+          id: oles,
+          name: "Kodeeditoren",
+          // Not Pia, whose recovery the checks above wait to see gone from the page.
+          person: { id: "u8", name: "Ole Invented" },
+          mine: false,
+          createdAt: "2026-12-14T10:00:00.000Z",
+          lastUsedAt: "2026-12-15T08:30:00.000Z",
+        },
+        {
+          id: "88888888-8888-4888-8888-888888888888",
+          name: `Agent-${"x".repeat(94)}`,
+          person: { id: "u1", name: "Test" },
+          mine: true,
+          createdAt: "2026-12-14T11:00:00.000Z",
+          lastUsedAt: "2026-12-14T11:00:00.000Z",
+        },
+      ],
+    };
+    const agentsNow = () => {
+      const admin = portal.role === "organization-admin";
+      return { consent: agents.consent, administrator: admin, agents: admin ? agents.list : agents.list.filter((a) => a.mine) };
+    };
     // The refusals this section asks for (401 after signing out, 403, 409) are logged by some browsers as failed loads; those,
     // only from here,
     // are taken off the page's problems at the end.
@@ -2297,6 +2328,25 @@ async function child(url, fixtures) {
       if (path === "/api/session/signout-everywhere") {
         portal.everywhere += 1;
         return route.fulfill({ json: { ok: true } });
+      }
+      // Agenter: the list as the portal gives it after each change. Turning on wants a recent sign-in the first time.
+      if (path === "/api/agents" && request.method() === "GET") return route.fulfill({ json: agentsNow() });
+      if (path === "/api/agents/consent") {
+        agents.sent.push(request.method());
+        if (request.method() === "PUT") {
+          if (agents.reauth) return route.fulfill({ status: 403, json: { error: "reauthentication_required" } });
+          agents.consent = { at: "2026-12-15T09:00:00.000Z", by: "Test" };
+        } else {
+          agents.consent = null;
+          agents.list = [];
+        }
+        return route.fulfill({ json: agentsNow() });
+      }
+      if (path.startsWith("/api/agents/") && request.method() === "DELETE") {
+        const id = path.slice("/api/agents/".length);
+        agents.sent.push(`DELETE ${id}`);
+        agents.list = agents.list.filter((a) => a.id !== id);
+        return route.fulfill({ json: agentsNow() });
       }
       if (path === "/api/session") {
         // Signed out, the portal answers 401: the next page's worker opens nothing, so what is left is what the clear left.
@@ -2816,6 +2866,112 @@ async function child(url, fixtures) {
           .count()) === 0 &&
         (await page.getByText("Det er din eneste adgangsnøgle, så den kan ikke fjernes.", { exact: false }).count()) === 1,
     );
+    // Agenter (module 10a): the administrator sees the organization's consent as a switch, the address an agent is given, and
+    // every agent in the organization: whose (another person's), when allowed and last used (not again when that is the
+    // moment it was allowed).
+    await page.getByRole("button", { name: "Agenter", exact: true }).first().click();
+    const agentsSection = page.locator(".portal-agents");
+    const agentRows = agentsSection.locator(".agent");
+    const agentsListed = await agentRows
+      .nth(1)
+      .waitFor({ timeout: 10_000 })
+      .then(
+        () => true,
+        () => false,
+      );
+    const agentTexts = agentsListed ? (await agentRows.allInnerTexts()).map((r) => r.replace(/\s+/g, " ")) : [];
+    const consentSwitch = agentsSection.getByRole("switch", { name: "Agenter i organisationen", exact: true });
+    check(
+      "Agenter lists the organization's agents: whose, when allowed and last used, and the person's own without whose",
+      agentTexts.length === 2 &&
+        /^Kodeeditoren givet af Ole Invented · Tilladt 14\. dec\. 2026.* · brugt 15\. dec\. 2026/.test(agentTexts[0]) &&
+        /^Agent-x+ Tilladt 14\. dec\. 2026[^·]*Fjern$/.test(agentTexts[1]) &&
+        (await agentsSection.getByRole("heading", { name: "Organisationens agenter", exact: true }).count()) === 1,
+      JSON.stringify(agentTexts),
+    );
+    check(
+      "the consent is a switch, on, saying who turned it on; the address is this site's /mcp",
+      (await consentSwitch.getAttribute("aria-checked")) === "true" &&
+        (await agentsSection.getByText("Slået til af Test den 14. dec. 2026", { exact: false }).count()) === 1 &&
+        (await agentsSection.locator("code").innerText()) === `${new URL(url).origin}/mcp`,
+      await agentsSection.locator("code").innerText(),
+    );
+    {
+      const wide = page.viewportSize();
+      await page.setViewportSize({ width: 390, height: 844 });
+      await settle();
+      const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+      check("Agenter fits a phone's width, the longest name an agent may give itself included", overflow <= 0, `${overflow}px too wide`);
+      if (wide) await page.setViewportSize(wide);
+      await settle();
+    }
+    // Fjern asks first, naming the agent; declined, nothing is sent; accepted, that one goes and the page says so.
+    const removeOles = agentsSection.getByRole("button", { name: "Fjern Kodeeditoren", exact: true });
+    page.once("dialog", (dialog) => dialog.dismiss());
+    await removeOles.click();
+    await settle();
+    const agentKept = agents.sent.length === 0 && (await agentRows.count()) === 2;
+    page.once("dialog", (dialog) => dialog.accept());
+    await removeOles.click();
+    const agentRemovedSaid = await agentsSection
+      .getByRole("status")
+      .getByText("Kodeeditoren har ikke længere adgang.", { exact: true })
+      .waitFor({ timeout: 10_000 })
+      .then(
+        () => true,
+        () => false,
+      );
+    check(
+      "removing an agent asks first (declined, nothing is sent), then removes that one and says so",
+      agentKept &&
+        agentRemovedSaid &&
+        JSON.stringify(agents.sent) === JSON.stringify([`DELETE ${oles}`]) &&
+        (await agentRows.count()) === 1,
+      `kept ${agentKept}, said ${agentRemovedSaid}, sent ${JSON.stringify(agents.sent)}`,
+    );
+    // Turning agents off asks first; declined, nothing is sent and the switch stays on; accepted, every agent goes with it.
+    page.once("dialog", (dialog) => dialog.dismiss());
+    await consentSwitch.click();
+    await settle();
+    const offKept = agents.sent.length === 1 && (await consentSwitch.getAttribute("aria-checked")) === "true";
+    page.once("dialog", (dialog) => dialog.accept());
+    await consentSwitch.click();
+    const offSaid = await agentsSection
+      .getByRole("status")
+      .getByText("Agenter er slået fra, og alle agenter har mistet adgangen.", { exact: true })
+      .waitFor({ timeout: 10_000 })
+      .then(
+        () => true,
+        () => false,
+      );
+    check(
+      "turning agents off asks first (declined, nothing is sent), then ends them all: no address, no agents",
+      offKept &&
+        offSaid &&
+        agents.sent.at(-1) === "DELETE" &&
+        (await consentSwitch.getAttribute("aria-checked")) === "false" &&
+        (await agentsSection.locator("code").count()) === 0 &&
+        (await agentsSection.getByText("Ingen agenter har adgang.", { exact: true }).count()) === 1,
+      `kept ${offKept}, said ${offSaid}, sent ${JSON.stringify(agents.sent)}`,
+    );
+    // Turning them on again wants a recent sign-in, which this session isn't: the page says so and offers to sign in again.
+    await consentSwitch.click();
+    const onRefused = await agentsSection
+      .getByRole("status")
+      .getByText("Det kræver, at du har logget ind inden for de sidste fem minutter.", { exact: false })
+      .waitFor({ timeout: 10_000 })
+      .then(
+        () => true,
+        () => false,
+      );
+    check(
+      "turning agents on, where the portal wants a recent sign-in, says so, stays off and offers to sign in again",
+      onRefused &&
+        agents.sent.at(-1) === "PUT" &&
+        (await consentSwitch.getAttribute("aria-checked")) === "false" &&
+        (await agentsSection.getByRole("button", { name: "Log ind igen", exact: true }).count()) === 1,
+      `said ${onRefused}, sent ${JSON.stringify(agents.sent)}`,
+    );
     // Log ud på alle enheder asks first; declined, nothing is sent and the person stays.
     page.once("dialog", (dialog) => dialog.dismiss());
     await page.getByRole("button", { name: "Log ud på alle enheder", exact: true }).click();
@@ -2930,6 +3086,8 @@ async function child(url, fixtures) {
       if (path === `/api/organizations/${org}/invitations`) return route.fulfill({ json: { invitations: [] } });
       if (path === `/api/organizations/${org}/recovery-consents`) return route.fulfill({ json: { recoveries: [] } });
       if (path === "/api/passkeys") return route.fulfill({ json: { passkeys: [] } });
+      // Agenter: not turned on, and none allowed.
+      if (path === "/api/agents") return route.fulfill({ json: { consent: null, administrator: true, agents: [] } });
       // Arbejdsgang reads the organization's settings: none saved yet, so the defaults.
       if (path === "/api/records/settings" && request.method() === "GET") return route.fulfill({ json: { records: [], names: {} } });
       unanswered.push(`${request.method()} ${path}`);

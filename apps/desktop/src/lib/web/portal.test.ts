@@ -13,13 +13,16 @@ import {
   onboardClient,
   passkeys,
   pendingInvitations,
+  portalAgents,
   portalSession,
   recover,
+  removeAgent,
   removeMember,
   removePasskey,
   removeToken,
   resendInvitation,
   saveToken,
+  setAgentConsent,
   signOut,
   signOutEverywhere,
   startConnecting,
@@ -702,5 +705,79 @@ describe("organizations: switching, and the operator's Kunder", () => {
       link: `${ORIGIN}/invite#tok`,
     });
     await expect(inviteClientAdministrator("x/../y", "a@b.test", p.fetch, ORIGIN)).rejects.toBe("invalid-request");
+  });
+});
+
+describe("Indstillinger › Agenter (module 10a)", () => {
+  const AGENT = "44444444-4444-4444-8444-444444444444";
+  const PERSON = "55555555-5555-4555-8555-555555555555";
+  const listed = {
+    consent: { at: "2026-12-21T09:00:00.000Z", by: "Ada Admin" },
+    administrator: true,
+    agents: [
+      {
+        id: AGENT,
+        name: "Kodeeditoren",
+        person: { id: PERSON, name: "Bo Bygger" },
+        mine: false,
+        createdAt: "2026-12-21T09:05:00.000Z",
+        lastUsedAt: null,
+      },
+    ],
+  };
+
+  it("reads the consent, the role and the agents as the portal says them", async () => {
+    const p = portal(() => json(listed, 200, null));
+    expect(await portalAgents(p.fetch)).toEqual(listed);
+    expect(p.asked.map((a) => [a.url, a.init.method ?? "GET"])).toEqual([["/api/agents", "GET"]]);
+  });
+
+  it("leaves out what isn't an agent, and reads no consent from a date that isn't one", async () => {
+    const odd = {
+      consent: { at: "not a date", by: "Ada Admin" },
+      administrator: "yes",
+      agents: [
+        listed.agents[0],
+        { ...listed.agents[0], id: "../x" },
+        { ...listed.agents[0], createdAt: 1766307900000 },
+        { ...listed.agents[0], lastUsedAt: "soon" },
+        { ...listed.agents[0], person: null },
+        null,
+      ],
+    };
+    expect(await portalAgents(portal(() => json(odd, 200, null)).fetch)).toEqual({
+      consent: null,
+      administrator: false,
+      agents: [listed.agents[0]],
+    });
+    expect(await portalAgents(portal(() => json(null, 200, null)).fetch)).toEqual({ consent: null, administrator: false, agents: [] });
+  });
+
+  it("turns agents on by PUT and off by DELETE, and says the portal's refusals in words", async () => {
+    const on = portal(() => json(listed, 200, null));
+    expect(await setAgentConsent(true, on.fetch)).toEqual(listed);
+    const off = portal(() => json({ ...listed, consent: null, agents: [] }, 200, null));
+    expect((await setAgentConsent(false, off.fetch)).consent).toBeNull();
+    expect([...on.asked, ...off.asked].map((a) => [a.url, a.init.method])).toEqual([
+      ["/api/agents/consent", "PUT"],
+      ["/api/agents/consent", "DELETE"],
+    ]);
+    for (const [status, error, code] of [
+      [403, "reauthentication_required", "reauthentication-required"],
+      [403, "forbidden", "forbidden"],
+      [401, "unauthorized", "signed-out"],
+    ] as const) {
+      await expect(setAgentConsent(true, portal(() => json({ error }, status, null)).fetch)).rejects.toBe(code);
+    }
+  });
+
+  it("removes one by DELETE, says one already gone as such, and sends nothing for an ID that isn't one", async () => {
+    const p = portal(() => json({ ...listed, agents: [] }, 200, null));
+    expect((await removeAgent(AGENT, p.fetch)).agents).toEqual([]);
+    expect(p.asked.map((a) => [a.url, a.init.method])).toEqual([[`/api/agents/${AGENT}`, "DELETE"]]);
+    await expect(removeAgent(AGENT, portal(() => json({ error: "not_found" }, 404, null)).fetch)).rejects.toBe("agent-gone");
+    await expect(removeAgent(AGENT, portal(() => json({ error: "unauthorized" }, 401, null)).fetch)).rejects.toBe("signed-out");
+    await expect(removeAgent("../x", p.fetch)).rejects.toBe("invalid-request");
+    expect(p.asked).toHaveLength(1);
   });
 });

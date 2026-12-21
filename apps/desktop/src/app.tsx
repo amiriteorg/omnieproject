@@ -628,6 +628,7 @@ export function App() {
                   section={view.section}
                   people={portalAdmin}
                   clients={portalOperator}
+                  agents={!capabilities.demo && portalSession !== null}
                   // Arbejdsgang, where the organization's records can be had: the demo, or the portal for the office once
                   // the session is known.
                   workflow={
