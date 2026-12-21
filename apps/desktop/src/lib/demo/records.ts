@@ -53,6 +53,7 @@ import type {
   Written,
 } from "../records.ts";
 import { DEMO_FITTER } from "../records.ts";
+import { holdsUnsaved } from "../unsaved.ts";
 
 // The demo's records (vite --mode demo): the organization's store as the portal keeps it (ADR-0010), in the page's
 // memory only, with the portal's rules: a save names the version it was made from and is refused as a conflict if that is
@@ -511,6 +512,9 @@ function balconies(typeCount: string, glass: string, dg: string) {
 
 export function demoRecords(now: () => Date = () => new Date(), actor: () => DemoActor = () => "office"): Records {
   const kept = new Map<string, Kept>();
+  // The demo's records are kept in the page: once anything is created, saved or approved, a reload would lose it.
+  let changed = false;
+  holdsUnsaved(() => changed);
   const key = (kind: string, id: string) => `${kind}/${id}`;
   const stamp = () => now().toISOString();
   /** Who is asking, and in what role: the office as finance, or the fitter. */
@@ -908,6 +912,7 @@ export function demoRecords(now: () => Date = () => new Date(), actor: () => Dem
       const no = refused(kind, prepared.body, draft.project, null);
       if (no) return { ok: false, failure: no };
       const record = await put(kind, draft, stamp());
+      changed = true;
       return ok<Written>({ record: record.head, names: namesOf(record.head) });
     },
     async save(kind, id, version, draft) {
@@ -942,6 +947,7 @@ export function demoRecords(now: () => Date = () => new Date(), actor: () => Dem
         body: prepared.body,
       });
       record.head = { ...record.head, version: next, title: draft.title, project: draft.project, updatedAt: at, updatedBy: by.id };
+      changed = true;
       return ok<Written>({ record: record.head, names: namesOf(record.head) });
     },
     async approve(kind, id, version, note) {
@@ -980,6 +986,7 @@ export function demoRecords(now: () => Date = () => new Date(), actor: () => Dem
         approvedRole: DEMO_ROLE,
         approvedNote: note.trim(),
       };
+      changed = true;
       return ok<Written>({ record: record.head, names: namesOf(record.head) });
     },
     async myWork() {
