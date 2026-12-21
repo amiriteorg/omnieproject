@@ -116,3 +116,41 @@ h2 {
   padding: 0;
   list-style: none;
 }
+/* The consent page (authorize.html, module 10a): the request's facts, what the agent never gets, and why it can't go on. */
+.facts {
+  display: grid;
+  gap: 8px;
+  margin: 0 0 8px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.facts div {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+}
+.facts dt {
+  color: var(--muted);
+}
+.facts dd {
+  margin: 0;
+  font-weight: 600;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+.never {
+  margin: 0 0 16px;
+  padding-left: 1.25rem;
+}
+.blocked {
+  margin: 16px 0;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  font-weight: 600;
+}
+#authorize-again button + button,
+#allow-button {
+  margin-top: 12px;
+}

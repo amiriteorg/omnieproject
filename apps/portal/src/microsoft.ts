@@ -3,6 +3,7 @@ import { acceptLimit, findInvitation, findInvitationById, tellRecovered, unavail
 import { parseKey, type Sealed, sealText, type TokenKey } from "./connect-token.ts";
 import { LIMITS } from "./constants.ts";
 import { badRequest, type Ctx, forbidden, readJson, tooMany, unauthorized } from "./ctx.ts";
+import { endPersonGrants } from "./grants.ts";
 import { hit, peekLimit, sweep } from "./limits.ts";
 import { log } from "./log.ts";
 import { authorizeUrl, type MicrosoftConfig, microsoftConfig, ORGANIZATIONS, pkce, redeemCode, verifyIdToken } from "./oidc.ts";
@@ -18,8 +19,10 @@ import { isOrgId, json, normalizeName, parseCookies, randomToken, sha256Hex } fr
 
 export const PRE_LOGIN_COOKIE = "__Host-omnie_oidc";
 const LOGIN_MS = 10 * 60 * 1000;
-/** A return path: relative, plain characters only, never `//` (so never another host), no query or fragment. */
-const RETURN_PATH = /^\/(?!\/)[A-Za-z0-9/_-]{0,200}$/;
+/** A return path: relative, plain characters only, never `//` (so never another host), no query or fragment; or an agent's
+ * authorization request (module 10a), its query of a URI's query characters only (RFC 3986 3.4: no space, quote, angle bracket,
+ * backslash or fragment), which the consent page reads again. Either way it starts with one slash and a path of the portal's. */
+const RETURN_PATH = /^(?:\/(?!\/)[A-Za-z0-9/_-]{0,200}|\/oauth\/authorize\?[A-Za-z0-9\-._~%!$&'()*+,;=:@/?]{1,1800})$/;
 const STATE = /^[A-Za-z0-9_-]{43}$/;
 
 function preLoginCookie(value: string, maxAgeSeconds: number): string {
@@ -476,6 +479,8 @@ async function invitationReturn(
       tenantGuard,
       env.DB.prepare("DELETE FROM sessions WHERE user_id = ?1").bind(userId),
       env.DB.prepare("DELETE FROM passkey_credentials WHERE user_id = ?1").bind(userId),
+      // Every agent the person allowed ends with the recovery, as with a passkey's (auth.ts).
+      ...endPersonGrants(env.DB, userId, "recovery", now),
       grantStatement(ctx, tid, oid, sealed),
       ...endStale,
     ];

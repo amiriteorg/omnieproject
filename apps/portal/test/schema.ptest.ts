@@ -23,9 +23,14 @@ describe("the migration", () => {
         "connect_tokens",
         "failure_counters",
         "invitations",
+        "mcp_consents",
         "memberships",
         "microsoft_grants",
         "microsoft_identities",
+        "oauth_clients",
+        "oauth_codes",
+        "oauth_grants",
+        "oauth_tokens",
         "oidc_logins",
         "organizations",
         "passkey_credentials",
@@ -46,7 +51,17 @@ describe("the migration", () => {
       "0006_operator_recovery.sql",
       "0007_recovery_consents.sql",
       "0008_fitter_role.sql",
+      "0009_mcp.sql",
     ]);
+  });
+
+  it("keeps an agent's codes and tokens only as their SHA-256 (module 10a): no column holds one in the clear", async () => {
+    const columns = async (table: string) =>
+      (await db().prepare(`SELECT name FROM pragma_table_info('${table}')`).all<{ name: string }>()).results.map((c) => c.name).sort();
+    expect(await columns("oauth_codes")).toEqual(
+      ["challenge", "client_id", "expires_at", "hash", "method", "ms_tid", "org_id", "redirect_uri", "user_id"].sort(),
+    );
+    expect(await columns("oauth_tokens")).toEqual(["expires_at", "grant_id", "hash", "kind", "used_at"].sort());
   });
 
   it("keeps a Microsoft refresh token only as ciphertext (W4): no column holds it in the clear", async () => {

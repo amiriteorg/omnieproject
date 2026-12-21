@@ -2,7 +2,7 @@
 //   - the built web app, apps/desktop/dist-web, built afresh every time (`bun run --cwd apps/desktop build:web`): a dist-web left
 //     from another branch or an older checkout is never what gets served, tested or deployed (a reused one once had portal:e2e
 //     test old pages). The build takes seconds once cargo's cache is warm,
-//   - the sign-in page under /_portal/: its two HTML files, its stylesheet, the logo, and its script, bundled from web/signin.ts
+//   - the sign-in page under /_portal/: its three HTML files (sign-in, invitation, an agent's consent), its stylesheet, the logo, and its script, bundled from web/signin.ts
 //     (with @simplewebauthn/browser) into one file, so the page needs no inline script and loads only from 'self'.
 import { cpSync, existsSync, mkdirSync, rmSync } from "node:fs";
 import { homedir } from "node:os";
@@ -26,7 +26,8 @@ if (!existsSync(join(dist, "index.html"))) throw new Error("the web build wrote 
 rmSync(out, { recursive: true, force: true });
 cpSync(dist, out, { recursive: true });
 mkdirSync(join(out, "_portal"), { recursive: true });
-for (const file of ["signin.html", "invite.html", "signin.css"]) cpSync(join(portal, "web", file), join(out, "_portal", file));
+for (const file of ["signin.html", "invite.html", "authorize.html", "signin.css"])
+  cpSync(join(portal, "web", file), join(out, "_portal", file));
 cpSync(join(root, "apps", "desktop", "public", "omnie.webp"), join(out, "_portal", "omnie.webp"));
 const bundled = await Bun.build({
   entrypoints: [join(portal, "web", "signin.ts")],

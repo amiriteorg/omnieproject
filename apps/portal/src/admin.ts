@@ -1,5 +1,6 @@
 import { LIMITS, ROLES, type Role } from "./constants.ts";
 import { badRequest, type Ctx, forbidden, notFound, readJson, tooMany, unauthorized } from "./ctx.ts";
+import { endMembershipGrants } from "./grants.ts";
 import { hit } from "./limits.ts";
 import { log } from "./log.ts";
 import { consentMail, type Delivery, delivery, invitationMail, recoveryMail, send } from "./mail.ts";
@@ -369,13 +370,15 @@ export async function changeMember(ctx: Ctx, orgId: string, userId: string, chan
         : env.DB.prepare(
             `UPDATE memberships SET suspended_at = ?3 WHERE user_id = ?1 AND org_id = ?2 AND suspended_at IS NULL AND ${guard}`,
           ).bind(userId, orgId, now);
-    // Same transaction: if the membership is gone (or suspended) after the first statement, every session of the person goes with it.
+    // Same transaction: if the membership is gone (or suspended) after the first statement, every session of the person goes with it,
+    // and every agent they allowed in this organization (ADR-0011): unsuspended later, they allow an agent again themselves.
     statements = [
       first,
       env.DB.prepare(
         `DELETE FROM sessions WHERE user_id = ?1 AND NOT EXISTS
            (SELECT 1 FROM memberships WHERE user_id = ?1 AND org_id = ?2 AND suspended_at IS NULL)`,
       ).bind(userId, orgId),
+      ...endMembershipGrants(env.DB, userId, orgId, now),
     ];
   }
   const results = await env.DB.batch(statements);

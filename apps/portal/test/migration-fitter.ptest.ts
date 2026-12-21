@@ -58,8 +58,14 @@ function before0008(): DatabaseSync {
 }
 
 describe("migration 0008: the role fitter", () => {
-  it("is the newest migration, so it runs on the database as it is", () => {
-    expect(FILES.at(-1)).toBe("0008_fitter_role.sql");
+  it("runs on the database as it is: only 0009 comes after it, which makes new tables and changes none of 0008's", () => {
+    expect(FILES.slice(FILES.indexOf("0008_fitter_role.sql"))).toEqual(["0008_fitter_role.sql", "0009_mcp.sql"]);
+    // Its comments, and its foreign keys' own "ON DELETE CASCADE", are not statements.
+    const later = readFileSync(join(DIR, "0009_mcp.sql"), "utf8")
+      .replace(/--.*$/gm, "")
+      .replace(/ON DELETE CASCADE/g, "");
+    expect(later).not.toMatch(/\b(ALTER|DROP|INSERT|UPDATE|DELETE)\b/i);
+    for (const t of TABLES) expect(later).not.toMatch(new RegExp(`CREATE TABLE ${t}\\b`));
   });
 
   it("keeps every membership, invitation and recovery consent, column by column", () => {

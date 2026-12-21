@@ -39,6 +39,32 @@ const TEXT = {
     "error.operator_recovery": "Kontoen kan ikke gendannes herfra. Kontakt Omnie, så hjælper vi dig.",
     "error.not_configured": "Login med Microsoft er ikke slået til.",
     "error.display_name_required": "Skriv dit navn først.",
+    "authorize.title": "Giv en agent adgang",
+    "authorize.lead": "En agent, der kalder sig «{agent}», vil læse med i Omnie Project som dig.",
+    "authorize.back": "Sendes tilbage til",
+    "authorize.organization": "Organisation",
+    "authorize.reads": "Den kan læse",
+    "authorize.readsText":
+      "Det, du selv kan læse i Omnie Project, med din rolle. Den kan intet ændre: den skriver, godkender og sender intet.",
+    "authorize.never": "Den får aldrig",
+    "authorize.neverEconomic": "Noget fra e-conomic",
+    "authorize.neverHours": "Timer pr. person, kun totaler pr. projekt og uge",
+    "authorize.neverNames": "Hvem der godkendte ved navn, kun rollen",
+    "authorize.neverCustomers": "Kunders personoplysninger",
+    "authorize.neverFitters": "Montørers navne, en score eller en rangliste",
+    "authorize.provider": "Det, agenten læser, sender den til sin egen AI-udbyder, ofte uden for EU.",
+    "authorize.allow": "Tillad",
+    "authorize.deny": "Afvis",
+    "authorize.remove": "Du kan fjerne agenten igen under Indstillinger › Agenter.",
+    "authorize.off": "Agenter er ikke slået til i {org}. En administrator slår det til under Indstillinger › Agenter.",
+    "authorize.offAdmin":
+      "Agenter er ikke slået til i {org}. Slå det til under Indstillinger › Agenter, og start så forbindelsen igen fra agenten.",
+    "authorize.recent": "Log ind igen for at give adgang: det er mere end 5 minutter siden, du loggede ind.",
+    "authorize.again": "Log ind igen med adgangsnøgle",
+    "authorize.refused": "Agentens anmodning kan ikke bruges. Gå tilbage til agenten, og start forfra.",
+    "authorize.return": "Tilbage til {host}",
+    "authorize.unknown":
+      "Agenten er ikke kendt her, eller den vil sendes tilbage til en anden adresse, end den har oplyst. Start forbindelsen forfra fra agenten.",
   },
   en: {
     "signin.title": "Sign in",
@@ -74,6 +100,32 @@ const TEXT = {
     "error.operator_recovery": "The account can't be recovered from here. Contact Omnie, and we'll help you.",
     "error.not_configured": "Signing in with Microsoft isn't turned on.",
     "error.display_name_required": "Enter your name first.",
+    "authorize.title": "Allow an agent",
+    "authorize.lead": "An agent that calls itself “{agent}” wants to read Omnie Project as you.",
+    "authorize.back": "Sent back to",
+    "authorize.organization": "Organization",
+    "authorize.reads": "It can read",
+    "authorize.readsText":
+      "What you can read in Omnie Project yourself, with your role. It can change nothing: it writes, approves and sends nothing.",
+    "authorize.never": "It never gets",
+    "authorize.neverEconomic": "Anything from e-conomic",
+    "authorize.neverHours": "Hours per person, only totals per project and week",
+    "authorize.neverNames": "Who approved by name, only the role",
+    "authorize.neverCustomers": "Customers' personal details",
+    "authorize.neverFitters": "Fitters' names, a score or a ranking",
+    "authorize.provider": "What the agent reads, it sends to its own AI provider, often outside the EU.",
+    "authorize.allow": "Allow",
+    "authorize.deny": "Deny",
+    "authorize.remove": "You can remove the agent again under Settings › Agents.",
+    "authorize.off": "Agents aren't turned on in {org}. An administrator turns them on under Settings › Agents.",
+    "authorize.offAdmin":
+      "Agents aren't turned on in {org}. Turn them on under Settings › Agents, then start the connection again from the agent.",
+    "authorize.recent": "Sign in again to allow it: you signed in more than 5 minutes ago.",
+    "authorize.again": "Sign in again with a passkey",
+    "authorize.refused": "The agent's request can't be used. Go back to the agent and start again.",
+    "authorize.return": "Back to {host}",
+    "authorize.unknown":
+      "The agent isn't known here, or it asks to be sent back to another address than it gave. Start the connection again from the agent.",
   },
 } as const;
 
@@ -82,6 +134,14 @@ const lang: "da" | "en" = navigator.language.toLowerCase().startsWith("en") ? "e
 // Replaced by function, so a "$&" in an organization's name is shown as written.
 const t = (key: Key, seconds?: number, org?: string): string =>
   TEXT[lang][key].replace("{seconds}", () => String(seconds ?? "")).replace("{org}", () => org ?? "");
+/** A sentence with names in it (an agent's, as it calls itself; an organization's; a host), each put in as written. */
+const named = (key: Key, names: Record<string, string>): string =>
+  TEXT[lang][key].replace(/\{(\w+)\}/g, (whole, name: string) => names[name] ?? whole);
+
+// Where a sign-in goes once done: back to an agent's authorization request where the person was asked to sign in on its way (module
+// 10a), else the app. Read before anything changes the address.
+const AUTHORIZE = "/oauth/authorize";
+const back = location.pathname === AUTHORIZE ? `${AUTHORIZE}${location.search}` : "/";
 
 document.documentElement.lang = lang;
 for (const el of document.querySelectorAll<HTMLElement>("[data-i18n]")) el.textContent = t(el.dataset.i18n as Key);
@@ -132,7 +192,7 @@ async function signIn(button: HTMLButtonElement): Promise<void> {
     const response = await startAuthentication({ optionsJSON: start.data.options as never });
     const done = await post("/api/auth/verify", { response });
     if (!done.ok) return say(explain(done.data, "error.signin_failed"));
-    location.replace("/");
+    location.replace(back);
   } catch (error) {
     say(cancelled(error) ? t("error.cancelled") : t("error.generic"));
   } finally {
@@ -199,7 +259,7 @@ async function once(button: HTMLButtonElement, request: () => Promise<boolean>):
 
 function microsoftSignIn(button: HTMLButtonElement): Promise<void> {
   return once(button, async () => {
-    const start = await post("/api/auth/microsoft/start", {});
+    const start = await post("/api/auth/microsoft/start", back === "/" ? {} : { returnTo: back });
     if (!start.ok) {
       say(explain(start.data, "error.generic"));
       return false;
@@ -280,6 +340,89 @@ async function microsoftOffered(): Promise<boolean> {
   return data.microsoft === true;
 }
 
+/** What the consent page is shown for a request (GET /api/oauth/authorize). */
+interface Shown {
+  client: { name: string };
+  redirectHost: string;
+  organization: { id: string; name: string };
+  consent: boolean;
+  administrator: boolean;
+  recent: boolean;
+}
+
+/** The consent page (module 10a, ADR-0011): who asks, where the answer goes, for which organization, what the agent reads and never
+ * gets; then Tillad or Afvis. A request that can't be used is said here, never sent on by itself: anyone can register an address
+ * (RFC 9700 4.11.2), so going back to it is the person's own press. */
+async function authorize(): Promise<void> {
+  const main = document.querySelector("main");
+  const query = location.search.slice(1);
+  const el = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+  const answer = await fetch(`/api/oauth/authorize?${query}`, { credentials: "same-origin", cache: "no-store" }).catch(() => null);
+  main?.removeAttribute("aria-busy");
+  // Signed out meanwhile: the Worker serves the sign-in page at this address, which comes back here.
+  if (answer?.status === 401) return location.reload();
+  const data = answer ? ((await answer.json().catch(() => ({}))) as Partial<Shown> & { redirect?: string; error?: string }) : {};
+  const giveBack = (redirect: string) => {
+    say(t("authorize.refused"));
+    const button = el<HTMLButtonElement>("authorize-return");
+    button.textContent = named("authorize.return", { host: new URL(redirect).host });
+    button.onclick = () => location.assign(redirect);
+    button.hidden = false;
+  };
+  if (typeof data.redirect === "string") return giveBack(data.redirect);
+  if (!answer?.ok || !data.client || !data.organization) {
+    return say(data.error === "invalid_client" || data.error === "invalid_redirect_uri" ? t("authorize.unknown") : t("error.generic"));
+  }
+  const shown = data as Shown;
+  el("authorize-lead").textContent = named("authorize.lead", { agent: shown.client.name });
+  el("authorize-host").textContent = shown.redirectHost;
+  el("authorize-org").textContent = shown.organization.name;
+  el("request").hidden = false;
+  const allow = el<HTMLButtonElement>("allow-button");
+  const deny = el<HTMLButtonElement>("deny-button");
+  const blocked = el("authorize-blocked");
+  const stop = (key: Key) => {
+    blocked.textContent = named(key, { org: shown.organization.name });
+    blocked.hidden = false;
+    allow.hidden = true;
+  };
+  const signInAgain = () => {
+    stop("authorize.recent");
+    el("authorize-again").hidden = false;
+    const passkey = el<HTMLButtonElement>("again-button");
+    const microsoft = el<HTMLButtonElement>("again-microsoft");
+    passkey.onclick = () => void signIn(passkey);
+    microsoft.onclick = () => void microsoftSignIn(microsoft);
+    void microsoftOffered().then((offered) => {
+      microsoft.hidden = !offered;
+    });
+  };
+  if (!shown.consent) stop(shown.administrator ? "authorize.offAdmin" : "authorize.off");
+  else if (!shown.recent) signInAgain();
+  else allow.hidden = false;
+  const decide = async (decision: "allow" | "deny", button: HTMLButtonElement) => {
+    allow.disabled = true;
+    deny.disabled = true;
+    if (message) message.hidden = true;
+    try {
+      const r = await post("/api/oauth/authorize", { query, decision, organization: shown.organization.id });
+      if (r.ok && typeof r.data.redirect === "string") return location.assign(r.data.redirect);
+      // The session's organization changed in another tab: shown again, for the organization it is now.
+      if (r.data.error === "organization_changed") return location.reload();
+      if (r.data.error === "reauthentication_required") signInAgain();
+      else if (r.data.error === "consent_required") stop(shown.administrator ? "authorize.offAdmin" : "authorize.off");
+      else say(explain(r.data, "error.generic"));
+    } catch {
+      say(t("error.generic"));
+    }
+    allow.disabled = false;
+    deny.disabled = false;
+    button.focus();
+  };
+  allow.onclick = () => void decide("allow", allow);
+  deny.onclick = () => void decide("deny", deny);
+}
+
 // The query a Microsoft return came back with, read before anything changes the address, then taken out of it.
 const search = location.search;
 
@@ -310,12 +453,15 @@ if (document.body.dataset.mode === "invite") {
     if (useMicrosoft) void microsoftAccept(form, microsoft, token);
     else void accept(form, button, token, offerMicrosoft);
   });
+} else if (document.body.dataset.mode === "authorize") {
+  void authorize();
 } else {
   const button = document.getElementById("signin-button") as HTMLButtonElement | null;
   const microsoft = document.getElementById("microsoft-button") as HTMLButtonElement | null;
   if (!button || !microsoft) throw new Error("sign-in page without its buttons");
   const outcome = sayOutcome(search);
-  if (search) history.replaceState(null, "", location.pathname);
+  // An agent's request asked for on the way stays in the address, so signing in comes back to it.
+  if (search && back === "/") history.replaceState(null, "", location.pathname);
   if (!outcome && !window.PublicKeyCredential) say(t("error.unsupported"));
   button.addEventListener("click", () => void signIn(button));
   microsoft.addEventListener("click", () => void microsoftSignIn(microsoft));

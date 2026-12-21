@@ -59,7 +59,8 @@
 - **Authorization** (`/oauth/authorize`).
   - It needs `response_type=code`, an `S256` code challenge, a registered redirect URI, and `resource` naming
     `https://app.omnie.dk/mcp`. A request that fails before the redirect URI is known is answered on the portal's own
-    page, never redirected.
+    page, never redirected. One that fails after is said on the page too, with a button back to the agent's host:
+    anyone can register an address, so going there is the person's own press (RFC 9700 section 4.11.2).
   - The person must be signed in as they always are (passkey, or Microsoft where their organization uses it), and
     recently (`LIMITS.reauthMs`, as for a new passkey). Otherwise they sign in first and come back.
   - A consent page then shows:
@@ -82,7 +83,12 @@
   - the person removes the agent;
   - an administrator removes it;
   - the organization withdraws its consent;
-  - the person's membership is suspended or removed.
+  - the person's membership is suspended or removed (and stays ended if they come back: they allow the agent again);
+  - the person's account is recovered, as whoever had it may have allowed an agent;
+  - the person signs out everywhere.
+  The last two were added by the implementer after the security review of 2026-12-21; they end the person's grants in
+  every organization. Each end is written over the set of grants, in the same transaction as its cause, and a token is
+  issued only to a grant still live in a consenting organization whose person is still an active member there.
 
 ### 3. Consent, twice
 
