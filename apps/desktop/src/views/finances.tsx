@@ -1,7 +1,17 @@
 import { type DesktopUi, fill, formatAmount, formatMoney, formatPercent, type Lang } from "@omnie/localization";
-import { Fragment, type KeyboardEvent, type ReactNode, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import {
+  Fragment,
+  type KeyboardEvent,
+  type PointerEvent,
+  type ReactNode,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { LINK } from "../components/page.tsx";
-import { AboutButton, AboutText, ChartKey, PANEL_FOOT, Panel, Readout, useAbout } from "../components/panel.tsx";
+import { AboutButton, AboutText, ChartKey, PANEL_FOOT, Panel, QuietButton, Readout, useAbout } from "../components/panel.tsx";
 import { ScrollX } from "../components/scroll-x.tsx";
 import { Segment, Segmented } from "../components/segmented.tsx";
 import { Button } from "../components/ui/button.tsx";
@@ -24,6 +34,7 @@ import {
   recorded,
 } from "../lib/finances.ts";
 import { costRowId } from "../lib/forecast.ts";
+import { type Span, spanBounds } from "../lib/in-out-span.ts";
 import {
   type CostFigures,
   type CostGroup,
@@ -35,6 +46,7 @@ import {
   type ProjectRow,
   type SheetValue,
 } from "../lib/ipc.ts";
+import { type MonthsSum, monthsPeriod, monthsSays, reachedBounds, type SeriesSum, sumMonths } from "../lib/months-span.ts";
 import type { EconomicInvoiced } from "../lib/payment-plan.ts";
 import { LABEL_ROOM, spaced, YEAR_ROOM } from "../lib/timeline.ts";
 import { cn } from "../lib/utils.ts";
@@ -502,11 +514,19 @@ function MonthChart({
   labelledBy,
   view = "month",
   targets,
+  span = null,
+  setSpan,
+  sum = null,
 }: {
   t: DesktopUi;
   lang: Lang;
   columns: readonly Column[];
   summed: boolean;
+  /** The months taken across the chart while any are, and what the sentence adds up (the span, or every month that has
+   * come). Without `setSpan`, nothing can be taken. */
+  span?: Span | null | undefined;
+  setSpan?: ((span: Span | null) => void) | undefined;
+  sum?: MonthsSum | null | undefined;
   /** Each month's own figures, or the running totals as two lines against `targets`. */
   view?: MonthsView;
   targets?: Targets | undefined;
@@ -542,6 +562,15 @@ function MonthChart({
   const [stop, setStop] = useState(Math.max(latest, 0));
   const refs = useRef<(HTMLLIElement | null)[]>([]);
   const toDate = view === "total";
+  // Months are taken by dragging across them, or with Shift and the arrow keys (DESIGN.md's Take Hold Rule): the months
+  // outside dim, and the readout and the sentence over the chart add the span up; Escape, or Læg tilbage, puts every
+  // month back (the Same Marks Rule: the same bars, nothing drawn anew). Month by month only: a running total is
+  // already everything up to its month.
+  const spans = !toDate && setSpan !== undefined;
+  const taken = spans && span ? spanBounds(span) : null;
+  const outside = (i: number) => taken !== null && (i < taken.lo || i > taken.hi);
+  // Where a drag began and the month it is over, while the button or finger is down.
+  const drag = useRef<{ readonly from: number; readonly to: number } | null>(null);
   // A running total is drawn up to the last month that records anything, as the readout and the table give it.
   const runningOf = (c: Column, series: "cost" | "revenue"): string | null => (c.reached ? amountOf(c.running[series]) : null);
   const targetsDrawn = [targets?.budget ?? null, targets?.sold ?? null].filter((v): v is string => v !== null);
@@ -573,14 +602,67 @@ function MonthChart({
   // Read again with fewer months, the tab stop stays on a column that is there.
   const tabStop = Math.min(stop, columns.length - 1);
   const move = (e: KeyboardEvent, i: number) => {
+    if (e.key === "Escape" && taken) {
+      e.preventDefault();
+      setSpan?.(null);
+      return;
+    }
+    if (spans && e.shiftKey && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {
+      // Shift and an arrow take one month more, or one less, from where the span began; from a month that isn't the
+      // span's end, a new span begins there.
+      e.preventDefault();
+      const going = span !== null && span.end === i ? span : { anchor: i, end: i };
+      const anchor = going.anchor;
+      const end = Math.min(Math.max(going.end + (e.key === "ArrowLeft" ? -1 : 1), 0), columns.length - 1);
+      setSpan?.(end === anchor ? null : { anchor, end });
+      setStop(end);
+      refs.current[end]?.focus();
+      return;
+    }
     const keys: Readonly<Record<string, number>> = { ArrowLeft: i - 1, ArrowRight: i + 1, Home: 0, End: columns.length - 1 };
     const to = keys[e.key];
     if (to === undefined) return;
     e.preventDefault();
+    // A plain arrow, Home or End lets go of the span and moves on, as Ind og ud's does.
+    if (taken) setSpan?.(null);
     const next = Math.min(Math.max(to, 0), columns.length - 1);
     setStop(next);
     refs.current[next]?.focus();
   };
+  // The month a pointer is over.
+  const columnAt = (e: PointerEvent<HTMLElement>) => {
+    const box = e.currentTarget.getBoundingClientRect();
+    return Math.min(columns.length - 1, Math.max(0, Math.floor(((e.clientX - box.left) / box.width) * columns.length)));
+  };
+  const press = spans
+    ? {
+        onPointerDown: (e: PointerEvent<HTMLElement>) => {
+          if (e.button !== 0) return;
+          // A press lets go of a span; a drag from it takes a new one.
+          const at = columnAt(e);
+          drag.current = { from: at, to: at };
+          setSpan?.(null);
+          // Held to the chart while the drag lasts, even past its edges; a pointer already lifted has nothing to hold.
+          try {
+            e.currentTarget.setPointerCapture(e.pointerId);
+          } catch {}
+        },
+        onPointerMove: (e: PointerEvent<HTMLElement>) => {
+          const d = drag.current;
+          if (!d) return;
+          const to = columnAt(e);
+          if (to === d.to) return;
+          drag.current = { from: d.from, to };
+          setSpan?.(to === d.from ? null : { anchor: d.from, end: to });
+        },
+        onPointerUp: () => {
+          drag.current = null;
+        },
+        onPointerCancel: () => {
+          drag.current = null;
+        },
+      }
+    : {};
 
   return (
     <figure className="m-0 px-5 pb-[6px]" aria-labelledby={labelledBy}>
@@ -608,59 +690,76 @@ function MonthChart({
       {/* Each column's spoken label already says its month and figures, so the readout isn't announced too. */}
       <Readout
         className="mb-[14px]"
-        shown={shownIndex}
-        months={columns.map((c) => {
-          const month = <span className="readout-month font-semibold">{c.current ? `${c.name} · ${t.finances.thisMonth}` : c.name}</span>;
-          if (toDate) {
-            const ofBudget = share(c.running.cost, targets?.budget);
-            const ofSold = share(c.running.revenue, targets?.sold);
-            return c.reached ? (
-              <>
-                {month}
-                <span>
-                  {t.finances.costSoFar} {running(c.running.cost, true)}
-                  {ofBudget ? (
-                    <span className="whitespace-nowrap text-ink-3"> · {fill(t.finances.ofBudget, { percent: ofBudget })}</span>
-                  ) : null}
-                </span>
-                <span>
-                  {t.finances.invoicedSoFar} {revenueRunning(c.running.revenue, true)}
-                  {ofSold ? <span className="whitespace-nowrap text-ink-3"> · {fill(t.finances.ofSold, { percent: ofSold })}</span> : null}
-                </span>
-              </>
-            ) : (
-              <>
-                {month}
-                <span className="text-ink-3">{t.finances.nothingYet}</span>
-              </>
-            );
-          }
-          return (
-            <>
-              {month}
-              <span>
-                {t.finances.cost} {money(c.figures.cost, true)}
-              </span>
-              <span>
-                {t.finances.invoiced} {revenueMoney(c.figures.revenue, true)}
-              </span>
-              {c.reached ? (
+        shown={taken && sum ? columns.length : shownIndex}
+        months={[
+          ...columns.map((c) => {
+            const month = <span className="readout-month font-semibold">{c.current ? `${c.name} · ${t.finances.thisMonth}` : c.name}</span>;
+            if (toDate) {
+              const ofBudget = share(c.running.cost, targets?.budget);
+              const ofSold = share(c.running.revenue, targets?.sold);
+              return c.reached ? (
                 <>
-                  <span className="text-ink-3">
+                  {month}
+                  <span>
                     {t.finances.costSoFar} {running(c.running.cost, true)}
+                    {ofBudget ? (
+                      <span className="whitespace-nowrap text-ink-3"> · {fill(t.finances.ofBudget, { percent: ofBudget })}</span>
+                    ) : null}
                   </span>
-                  <span className="text-ink-3">
+                  <span>
                     {t.finances.invoicedSoFar} {revenueRunning(c.running.revenue, true)}
+                    {ofSold ? (
+                      <span className="whitespace-nowrap text-ink-3"> · {fill(t.finances.ofSold, { percent: ofSold })}</span>
+                    ) : null}
                   </span>
                 </>
-              ) : null}
-            </>
-          );
-        })}
+              ) : (
+                <>
+                  {month}
+                  <span className="text-ink-3">{t.finances.nothingYet}</span>
+                </>
+              );
+            }
+            return (
+              <>
+                {month}
+                <span>
+                  {t.finances.cost} {money(c.figures.cost, true)}
+                </span>
+                <span>
+                  {t.finances.invoiced} {revenueMoney(c.figures.revenue, true)}
+                </span>
+                {c.reached ? (
+                  <>
+                    <span className="text-ink-3">
+                      {t.finances.costSoFar} {running(c.running.cost, true)}
+                    </span>
+                    <span className="text-ink-3">
+                      {t.finances.invoicedSoFar} {revenueRunning(c.running.revenue, true)}
+                    </span>
+                  </>
+                ) : null}
+              </>
+            );
+          }),
+          // Always laid (unseen while no months are taken), so the readout is as tall at once as it will be.
+          spans && sum ? <SpanReadout key="span" t={t} lang={lang} sum={sum} /> : null,
+        ]}
       />
       {/* The plot: hairlines at round amounts, labelled compactly in Ink 3 to their left, over a stronger zero line, as
           the other charts draw theirs; 34px under it for the months' names. */}
       <div className={cn("relative h-[220px]", inset)}>
+        {/* The months taken, washed as one: under the gridlines and the bars. */}
+        {taken ? (
+          <div
+            aria-hidden="true"
+            className="months-span pointer-events-none absolute inset-y-0 rounded-[6px] bg-hover forced-colors:border-2 forced-colors:border-[Highlight] forced-colors:border-solid"
+            style={{
+              left: `${(taken.lo / columns.length) * 100}%`,
+              width: `${((taken.hi - taken.lo + 1) / columns.length) * 100}%`,
+            }}
+          />
+        ) : null}
         <div className="gridlines absolute inset-x-0 top-0 bottom-[34px]" aria-hidden="true">
           {scale.ticks.map((tick) => (
             <div
@@ -674,7 +773,13 @@ function MonthChart({
             </div>
           ))}
         </div>
-        <ul ref={plot} className="absolute inset-0 m-0 flex list-none p-0" aria-label={toDate ? t.finances.chartToDate : t.finances.chart}>
+        <ul
+          ref={plot}
+          // A finger drags across the months; up and down, it scrolls the page as ever. The drag selects no text.
+          className={cn("absolute inset-0 m-0 flex list-none p-0", spans && "touch-pan-y select-none")}
+          aria-label={toDate ? t.finances.chartToDate : spans ? `${t.finances.chart}. ${t.finances.spanHint}` : t.finances.chart}
+          {...press}
+        >
           {columns.map((c, i) => {
             const cost = bar(scale, Number(amountOf(c.figures.cost) ?? 0));
             const invoiced = bar(scale, Number(amountOf(c.figures.revenue) ?? 0));
@@ -696,9 +801,12 @@ function MonthChart({
                 // A month: washed while pointed at or focused; the keyboard's ring drawn inside it (an outline with
                 // forced colours, where shadows vanish).
                 className={cn(
-                  "column relative flex min-w-0 flex-1 basis-0 flex-col rounded-[6px] focus-visible:outline-hidden hover:bg-hover focus-visible:shadow-[inset_0_0_0_2px_var(--accent)]",
+                  "column relative flex min-w-0 flex-1 basis-0 flex-col rounded-[6px] focus-visible:outline-hidden focus-visible:shadow-[inset_0_0_0_2px_var(--accent)]",
                   "forced-colors:focus-visible:outline-2 forced-colors:focus-visible:outline-[CanvasText] forced-colors:focus-visible:outline-solid forced-colors:focus-visible:-outline-offset-2",
-                  active === i && "active bg-hover",
+                  // While months are taken, the span is the one wash.
+                  !taken && "hover:bg-hover",
+                  active === i && "active",
+                  active === i && !taken && "bg-hover",
                   c.current && "current",
                 )}
                 aria-label={
@@ -738,9 +846,11 @@ function MonthChart({
                       <span
                         key={series}
                         className={cn(
-                          "bar absolute w-[min(34%,12px)]",
+                          "bar absolute w-[min(34%,12px)] transition-opacity duration-200 motion-reduce:transition-none",
                           series,
                           SIDE[series],
+                          // Outside the span, the same bar, dimmed. A month that can't be read stays marked in full.
+                          outside(i) && "opacity-30",
                           series === "cost"
                             ? "bg-series-cost forced-colors:forced-color-adjust-none forced-colors:bg-[CanvasText]"
                             : cn(
@@ -796,6 +906,31 @@ function MonthChart({
         ) : null}
       </div>
     </figure>
+  );
+}
+
+/** The readout while months are taken: the months and how many, and each series added up, as a month's readout says
+ * them; a series that can't be added up says which month stops it. */
+function SpanReadout({ t, lang, sum }: { t: DesktopUi; lang: Lang; sum: MonthsSum }) {
+  const f = t.finances;
+  const said = (s: SeriesSum) =>
+    s.state === "amount"
+      ? plain(lang, s.amount.toFixed())
+      : s.why === "too-large"
+        ? t.missing.overflow
+        : fill(f.spanUnknown, { month: s.month });
+  return (
+    <>
+      <span className="readout-month font-semibold">
+        {monthsPeriod(lang, sum)} · {fill(f.spanMonths, { count: sum.count })}
+      </span>
+      <span>
+        {f.cost} {said(sum.cost)}
+      </span>
+      <span>
+        {f.invoiced} {said(sum.invoiced)}
+      </span>
+    </>
   );
 }
 
@@ -970,6 +1105,8 @@ export function MonthsPanel({
 }) {
   const [asTable, setAsTable] = useState(false);
   const [view, setView] = useState<MonthsView>("month");
+  // The months taken on the chart; none while every month is said (and as a table, or to date).
+  const [span, setSpan] = useState<Span | null>(null);
   const generatedId = useId();
   const titleId = summed?.id ?? generatedId;
   const about = useAbout();
@@ -983,6 +1120,19 @@ export function MonthsPanel({
   const foot = disagree !== null || finances.moreMonths > 0 || warnings.length > 0 || asTable;
   // Two Indtægter i alt rows that don't agree leave the revenue unknown for that, said as such (the fourth review of #57).
   const revenueWhy = finances.revenueTotalsDisagree ? (summed ? t.finances.totalsDisagreeDerived : t.finances.totalsDisagree) : undefined;
+  const chartColumns = summed?.chart ? columnsOf(summed.chart, lang, currentMonth(new Date()), t.finances) : columns;
+  // What the sentence says: the months taken, or every month that has come of those shown (the table shows every month
+  // the sheet has; the chart, where it is given months of its own, those).
+  const spans = !asTable && !(targets && view === "total");
+  const shownColumns = asTable ? columns : chartColumns;
+  const taken = spans && span ? spanBounds(span) : null;
+  const bounds = taken ?? reachedBounds(shownColumns);
+  const sum = bounds ? sumMonths(shownColumns, bounds.lo, bounds.hi) : null;
+  // Læg tilbage goes as the months come back: the keyboard is handed to the chart, on the month it was on.
+  const putBack = () => {
+    setSpan(null);
+    document.querySelector<HTMLElement>(`figure[aria-labelledby="${CSS.escape(titleId)}"] .column[tabindex="0"]`)?.focus();
+  };
 
   return (
     <Panel className="finance pt-1" aria-labelledby={titleId}>
@@ -996,6 +1146,7 @@ export function MonthsPanel({
         </div>
         {anything ? (
           <div className="flex shrink-0 items-center gap-3">
+            {taken ? <QuietButton onClick={putBack}>{t.finances.putBack}</QuietButton> : null}
             {targets && !asTable ? (
               <Segmented label={t.finances.view}>
                 {(
@@ -1004,13 +1155,27 @@ export function MonthsPanel({
                     ["total", t.finances.toDate],
                   ] as const
                 ).map(([key, word]) => (
-                  <Segment key={key} pressed={view === key} onClick={() => setView(key)}>
+                  <Segment
+                    key={key}
+                    pressed={view === key}
+                    onClick={() => {
+                      setSpan(null);
+                      setView(key);
+                    }}
+                  >
                     {word}
                   </Segment>
                 ))}
               </Segmented>
             ) : null}
-            <button type="button" className={LINK} onClick={() => setAsTable((v) => !v)}>
+            <button
+              type="button"
+              className={LINK}
+              onClick={() => {
+                setSpan(null);
+                setAsTable((v) => !v);
+              }}
+            >
               {asTable ? t.finances.showChart : t.finances.showTable}
             </button>
           </div>
@@ -1021,6 +1186,15 @@ export function MonthsPanel({
           <p key={note}>{note}</p>
         ))}
       </AboutText>
+      {/* The answer first: what the months come to, said to a screen reader as a span is taken. */}
+      {anything && sum ? (
+        <p
+          aria-live="polite"
+          className="months-says m-0 px-5 pt-[2px] pb-2 font-semibold text-[20px] text-ink leading-[1.3] tracking-[-0.018em] tabular-nums"
+        >
+          {monthsSays(t, lang, sum, taken !== null, finances.revenueTotalsDisagree === true)}
+        </p>
+      ) : null}
       {!anything ? (
         <p className="m-0 px-5 pt-[2px] pb-4 text-ink-3">{summed?.empty ?? t.finances.noMonths}</p>
       ) : asTable ? (
@@ -1082,12 +1256,15 @@ export function MonthsPanel({
           t={t}
           lang={lang}
           revenueWhy={revenueWhy}
-          columns={summed?.chart ? columnsOf(summed.chart, lang, currentMonth(new Date()), t.finances) : columns}
+          columns={chartColumns}
           summed={summed !== undefined}
           inset={summed?.inset}
           labelledBy={titleId}
           view={targets ? view : "month"}
           targets={targets}
+          span={span}
+          setSpan={setSpan}
+          sum={sum}
         />
       )}
       {foot ? (

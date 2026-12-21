@@ -137,6 +137,16 @@ export function formatMonth(lang: Lang, period: string, style: "long" | "short" 
   return shortDates(lang, { month: style, year: "numeric", timeZone: "UTC" }).format(date);
 }
 
+// A span of reporting months as the language writes one, the year said once where both share it: "september–december
+// 2026" / "September – December 2026"; one month as formatMonth says it.
+export function formatMonthSpan(lang: Lang, from: string, to: string): string {
+  const month = /^\d{4}-(0[1-9]|1[0-2])$/;
+  if (from === to) return formatMonth(lang, from);
+  if (!month.test(from) || !month.test(to)) return `${formatMonth(lang, from)} – ${formatMonth(lang, to)}`;
+  const f = new Intl.DateTimeFormat(LOCALES[lang], { month: "long", year: "numeric", timeZone: "UTC" });
+  return f.formatRange(new Date(`${from}-01T00:00:00Z`), new Date(`${to}-01T00:00:00Z`)).replace(/\bSept\b/g, "Sep");
+}
+
 // A business date, compact: "26.11.2026" / "26/11/2026".
 export function formatDateShort(lang: Lang, isoDate: string): string {
   if (!ISO_DATE.test(isoDate)) return isoDate;

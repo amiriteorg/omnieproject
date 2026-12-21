@@ -53,6 +53,8 @@ export interface Column {
   readonly key: string;
   /** In full: "april 2026", or the sheet's own header, or "Før opstart". */
   readonly name: string;
+  /** "2026-04" where the column is a calendar month; null for Før opstart or a header that isn't one. */
+  readonly month: string | null;
   /** Under the bars, or "" where it is left out so labels never collide. */
   readonly short: string;
   /** Under the first month and each January. */
@@ -85,6 +87,7 @@ export function columnsOf(
     raw.push({
       key: "before",
       name: labels.beforeStart,
+      month: null,
       year: null,
       figures: finances.beforeStart,
       running: finances.beforeStart,
@@ -101,6 +104,7 @@ export function columnsOf(
     raw.push({
       key: `m${i}`,
       name: known && m.month ? formatMonth(lang, m.month) : m.label,
+      month: known ? m.month : null,
       year: markYear ? year : null,
       figures: m.figures,
       running: m.running,

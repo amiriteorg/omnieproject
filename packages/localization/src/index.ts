@@ -12,6 +12,7 @@ export {
   formatMoneyCompact,
   formatMoneyParts,
   formatMonth,
+  formatMonthSpan,
   formatPercent,
   formatPoints,
   formatSignedAmount,

@@ -1,8 +1,9 @@
-import { type DesktopUi, fill, formatMonth, type Lang } from "@omnie/localization";
-import { type ReactNode, useState } from "react";
-import { ChartKey, Panel, PanelHead, Readout } from "../components/panel.tsx";
+import { type DesktopUi, fill, formatMonth, formatMonthSpan, type Lang } from "@omnie/localization";
+import { type KeyboardEvent, type PointerEvent, type ReactNode, useMemo, useRef, useState } from "react";
+import { ChartKey, Panel, PanelHead, QuietButton, Readout } from "../components/panel.tsx";
 import { Icon } from "../icons.tsx";
 import { position, type Scale, scaleFor } from "../lib/chart.ts";
+import { type InOutSum, inOutSays, type Span, spanBounds, sumInOut } from "../lib/in-out-span.ts";
 import type { InOutMonth } from "../lib/key-figures.ts";
 import { cn } from "../lib/utils.ts";
 import { amount } from "./calculation-editor.tsx";
@@ -33,6 +34,10 @@ import {
 // overdue to invoice has the attention mark above it, said in the key and the readout. One stop for the keyboard; the
 // arrow keys, Home and End move between months, and the readout says the month's figures, as the pointer or a tap does.
 // It opens on this month. A month without instalments says so, rather than "invoiced 0": the plans may not reach it.
+//
+// Months are taken by dragging across them, or with Shift and the arrow keys (DESIGN.md's Take Hold Rule): the months
+// outside the span dim, the readout and the sentence over the chart sum the span, and Escape, or Læg tilbage, puts every
+// month back (the Same Marks Rule: the same bars, nothing drawn anew).
 
 export function InOutChart({
   t,
@@ -40,6 +45,9 @@ export function InOutChart({
   months,
   now,
   labelledBy,
+  span,
+  setSpan,
+  sum,
 }: {
   t: DesktopUi;
   lang: Lang;
@@ -47,6 +55,10 @@ export function InOutChart({
   now: string;
   /** The id of the title the chart is named by: its legend is its caption, not its name (the audit of 2026-12-20). */
   labelledBy: string;
+  /** The months taken, and what they come to; null while every month is shown. */
+  span: Span | null;
+  setSpan: (span: Span | null) => void;
+  sum: InOutSum | null;
 }) {
   const c = t.keyFigures.inOut;
   const [box, width] = useWidth();
@@ -54,7 +66,10 @@ export function InOutChart({
   const ahead = months.findIndex((m) => m.month >= now);
   const current = ahead < 0 ? months.length - 1 : ahead;
   const { active, setActive, shown, keys, pointer } = useMonth(months.length, current);
+  // Where a drag began, while the button or finger is down.
+  const dragFrom = useRef<number | null>(null);
   if (months.length === 0) return null;
+  const taken = span ? spanBounds(span) : null;
   const plot = HEIGHT - TOP - BOTTOM;
   // Drawn at 0 or more each way: a deduction in a month only lowers what is drawn above the line; the words say it exact.
   const up = (m: InOutMonth) => [Math.max(0, num(m.invoiced)), Math.max(0, num(m.planned))] as const;
@@ -82,6 +97,55 @@ export function InOutChart({
     now,
   );
   const m = months[shown];
+  // The month a pointer is over, as useMonth reads it.
+  const monthAt = (e: PointerEvent<HTMLElement>) =>
+    Math.min(months.length - 1, Math.max(0, Math.floor((e.clientX - e.currentTarget.getBoundingClientRect().left - LEFT) / band)));
+  const point = pointer(band);
+  const press = {
+    ...point,
+    onPointerDown: (e: PointerEvent<HTMLElement>) => {
+      point.onPointerDown(e);
+      if (e.button !== 0) return;
+      // A press lets go of a span; a drag from it takes a new one.
+      dragFrom.current = monthAt(e);
+      setSpan(null);
+      // Held to the chart while the drag lasts, even past its edges; a pointer already lifted has nothing to hold.
+      try {
+        e.currentTarget.setPointerCapture(e.pointerId);
+      } catch {}
+    },
+    onPointerMove: (e: PointerEvent<HTMLElement>) => {
+      point.onPointerMove(e);
+      const from = dragFrom.current;
+      if (from === null) return;
+      const to = monthAt(e);
+      setSpan(to === from ? null : { anchor: from, end: to });
+    },
+    onPointerUp: () => {
+      dragFrom.current = null;
+    },
+    onPointerCancel: () => {
+      dragFrom.current = null;
+    },
+  };
+  const onKey = (e: KeyboardEvent) => {
+    if (e.key === "Escape" && span) {
+      e.preventDefault();
+      setSpan(null);
+      return;
+    }
+    if (e.shiftKey && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {
+      // Shift and an arrow take one month more, or one less, from where the span began (the month shown, at first).
+      e.preventDefault();
+      const anchor = span?.anchor ?? shown;
+      const end = Math.min(months.length - 1, Math.max(0, (span?.end ?? shown) + (e.key === "ArrowLeft" ? -1 : 1)));
+      setSpan(end === anchor ? null : { anchor, end });
+      setActive(end);
+      return;
+    }
+    if (span && ["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) setSpan(null);
+    keys(e);
+  };
   const none = (mm: InOutMonth) => mm.invoiced.isZero() && mm.planned.isZero();
   const planned = months.some((mm) => !none(mm));
   const overdue = months.some((mm) => !mm.overdue.isZero());
@@ -113,27 +177,30 @@ export function InOutChart({
         ]}
       />
       <Readout
-        shown={shown}
-        months={months.map((m) => (
-          <>
-            <span className="font-semibold">{formatMonth(lang, m.month)}</span>
-            {none(m) ? (
-              <span className="text-ink-2">{c.noneAt}</span>
-            ) : (
-              <>
-                <span>{fill(c.invoicedAt, { amount: amount(lang, m.invoiced) })}</span>
-                <span>{fill(c.plannedAt, { amount: amount(lang, m.planned) })}</span>
-              </>
-            )}
-            {/* Held in place, invisible, in a month without: the readout keeps its lines, so the chart under it doesn't jump. */}
-            <span className={cn("inline-flex items-center gap-1 text-bad", m.overdue.isZero() && "invisible")}>
-              <Icon name="attention" size={13} />
-              {fill(c.overdueAt, { amount: amount(lang, m.overdue) })}
-            </span>
-            <span className="text-ink-2">{fill(c.approvedAt, { amount: amount(lang, m.approved) })}</span>
-            <span className="text-ink-2">{fill(c.waitingAt, { amount: amount(lang, m.waiting) })}</span>
-          </>
-        ))}
+        shown={span && sum ? months.length : shown}
+        months={[
+          ...months.map((m) => (
+            <>
+              <span className="font-semibold">{formatMonth(lang, m.month)}</span>
+              {none(m) ? (
+                <span className="text-ink-2">{c.noneAt}</span>
+              ) : (
+                <>
+                  <span>{fill(c.invoicedAt, { amount: amount(lang, m.invoiced) })}</span>
+                  <span>{fill(c.plannedAt, { amount: amount(lang, m.planned) })}</span>
+                </>
+              )}
+              {/* Held in place, invisible, in a month without: the readout keeps its lines, so the chart under it doesn't jump. */}
+              <span className={cn("inline-flex items-center gap-1 text-bad", m.overdue.isZero() && "invisible")}>
+                <Icon name="attention" size={13} />
+                {fill(c.overdueAt, { amount: amount(lang, m.overdue) })}
+              </span>
+              <span className="text-ink-2">{fill(c.approvedAt, { amount: amount(lang, m.approved) })}</span>
+              <span className="text-ink-2">{fill(c.waitingAt, { amount: amount(lang, m.waiting) })}</span>
+            </>
+          )),
+          sum ? <SpanReadout key="span" t={t} lang={lang} sum={sum} /> : null,
+        ]}
       />
       <div
         ref={box}
@@ -143,15 +210,31 @@ export function InOutChart({
         aria-valuemin={0}
         aria-valuemax={months.length - 1}
         aria-valuenow={shown}
-        aria-valuetext={m ? fill(c.label, { count: months.length, month: formatMonth(lang, m.month), summary: said(m) }) : ""}
-        className="relative rounded-md focus-visible:outline-2 focus-visible:outline-[var(--accent)] focus-visible:outline-solid focus-visible:outline-offset-2"
-        onKeyDown={keys}
+        aria-valuetext={
+          span && sum
+            ? fill(c.label, { count: months.length, month: formatMonthSpan(lang, sum.from, sum.to), summary: saidSum(t, lang, sum) })
+            : m
+              ? fill(c.label, { count: months.length, month: formatMonth(lang, m.month), summary: said(m) })
+              : ""
+        }
+        // A finger drags across the months; up and down, it scrolls the page as ever.
+        className="relative touch-pan-y select-none rounded-md focus-visible:outline-2 focus-visible:outline-[var(--accent)] focus-visible:outline-solid focus-visible:outline-offset-2"
+        onKeyDown={onKey}
         onBlur={() => setActive(null)}
-        {...pointer(band)}
+        {...press}
       >
         <svg width={width} height={HEIGHT} aria-hidden="true" className="block overflow-visible">
           <Grid scale={full} width={width - 8} plot={plot} lang={lang} />
-          {active !== null ? (
+          {taken ? (
+            <rect
+              x={LEFT + band * taken.lo + 1}
+              y={TOP}
+              width={band * (taken.hi - taken.lo + 1) - 2}
+              height={plot}
+              rx={6}
+              className="in-out-span fill-[var(--hover)]"
+            />
+          ) : active !== null ? (
             <rect x={LEFT + band * shown + 1} y={TOP} width={band - 2} height={plot} rx={6} className="fill-[var(--hover)]" />
           ) : null}
           {months.map((mm, i) => {
@@ -161,7 +244,14 @@ export function InOutChart({
             const top = y(invoiced);
             const bottom = y(-approved);
             return (
-              <g key={mm.month}>
+              <g
+                key={mm.month}
+                // Outside the span, the same bars, dimmed: the span stands out without anything drawn anew.
+                className={cn(
+                  "transition-opacity duration-200 motion-reduce:transition-none",
+                  taken && (i < taken.lo || i > taken.hi) && "opacity-30",
+                )}
+              >
                 {planned > 0 ? (
                   <>
                     {invoiced > 0 ? (
@@ -304,6 +394,10 @@ export function InOutPanel({
 }) {
   const c = t.keyFigures.inOut;
   const [asTable, setAsTable] = useState(false);
+  // The months taken on the chart; every month while none are (and as a table, which shows every month).
+  const [span, setSpan] = useState<Span | null>(null);
+  const taken = span ? spanBounds(span) : { lo: 0, hi: months.length - 1 };
+  const sum = useMemo(() => sumInOut(months, taken.lo, taken.hi), [months, taken.lo, taken.hi]);
   return (
     <Panel aria-labelledby="kf-in-out" className="kf-in-out px-5 pb-4">
       <PanelHead
@@ -311,16 +405,95 @@ export function InOutPanel({
         className="px-0"
         title={c.title}
         info={c.note}
-        actions={<ChartOrTable t={t} asTable={asTable} toggle={() => setAsTable((v) => !v)} />}
+        actions={
+          <>
+            {span ? (
+              <QuietButton
+                onClick={() => {
+                  // The button goes as the months come back: the keyboard is handed to the chart.
+                  setSpan(null);
+                  document.querySelector<HTMLElement>(".kf-in-out [role='slider']")?.focus();
+                }}
+              >
+                {c.putBack}
+              </QuietButton>
+            ) : null}
+            <ChartOrTable
+              t={t}
+              asTable={asTable}
+              toggle={() => {
+                setSpan(null);
+                setAsTable((v) => !v);
+              }}
+            />
+          </>
+        }
       />
+      {/* The answer first: what the months come to, said to a screen reader as a span is taken. */}
+      {sum ? (
+        <p
+          aria-live="polite"
+          className="in-out-says m-0 mt-2 font-semibold text-[20px] text-ink leading-[1.3] tracking-[-0.018em] tabular-nums"
+        >
+          {inOutSays(t, lang, sum)}
+        </p>
+      ) : null}
       <div className="mt-3">
         {asTable ? (
           <InOutTable t={t} lang={lang} months={months} now={now} />
         ) : (
-          <InOutChart t={t} lang={lang} months={months} now={now} labelledBy="kf-in-out" />
+          <InOutChart
+            t={t}
+            lang={lang}
+            months={months}
+            now={now}
+            labelledBy="kf-in-out"
+            span={span}
+            setSpan={setSpan}
+            sum={span ? sum : null}
+          />
         )}
       </div>
       {children}
     </Panel>
   );
+}
+
+/** The readout while months are taken: the span and how many months, and each series summed, as a month's readout says them. */
+function SpanReadout({ t, lang, sum }: { t: DesktopUi; lang: Lang; sum: InOutSum }) {
+  const c = t.keyFigures.inOut;
+  return (
+    <>
+      <span className="font-semibold">
+        {formatMonthSpan(lang, sum.from, sum.to)} · {fill(c.months, { count: sum.count })}
+      </span>
+      {sum.instalments ? (
+        <>
+          <span>{fill(c.invoicedAt, { amount: amount(lang, sum.invoiced) })}</span>
+          <span>{fill(c.plannedAt, { amount: amount(lang, sum.planned) })}</span>
+        </>
+      ) : (
+        <span className="text-ink-2">{c.noneAt}</span>
+      )}
+      <span className={cn("inline-flex items-center gap-1 text-bad", sum.overdue.isZero() && "invisible")}>
+        <Icon name="attention" size={13} />
+        {fill(c.overdueAt, { amount: amount(lang, sum.overdue) })}
+      </span>
+      <span className="text-ink-2">{fill(c.approvedAt, { amount: amount(lang, sum.approved) })}</span>
+      <span className="text-ink-2">{fill(c.waitingAt, { amount: amount(lang, sum.waiting) })}</span>
+    </>
+  );
+}
+
+/** The span's figures said in a line, for the chart's spoken value. */
+function saidSum(t: DesktopUi, lang: Lang, sum: InOutSum): string {
+  const c = t.keyFigures.inOut;
+  return [
+    ...(sum.instalments
+      ? [fill(c.invoicedAt, { amount: amount(lang, sum.invoiced) }), fill(c.plannedAt, { amount: amount(lang, sum.planned) })]
+      : [c.noneAt]),
+    ...(sum.overdue.isZero() ? [] : [fill(c.overdueAt, { amount: amount(lang, sum.overdue) })]),
+    fill(c.approvedAt, { amount: amount(lang, sum.approved) }),
+    fill(c.waitingAt, { amount: amount(lang, sum.waiting) }),
+  ].join(" · ");
 }
