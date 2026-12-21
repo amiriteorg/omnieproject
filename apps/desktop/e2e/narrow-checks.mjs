@@ -1,7 +1,7 @@
 // A phone's narrowest width (320px, WCAG 1.4.10's reflow) in the demo build (`vite --mode demo`), on the fixed clock
 // (Tuesday 15 December): what the audit of 2026-12-21 found cut or out of reach there stays in reach. Projekter's
-// Afslut måned beside the phase filter, Timer's arrows back and forth through the periods, and a project's page, which
-// doesn't scroll sideways. Invented data only. Not part of run.mjs (the desktop's dev server has no records):
+// Afslut måned beside the phase filter, Timer's arrows back and forth through the periods, a project's page, which
+// doesn't scroll sideways, and Ordrebogen's figures and rows (at 390px too). Invented data only. Not part of run.mjs (the desktop's dev server has no records):
 //
 //   bunx vite --mode demo --port 4810 --strictPort     (in apps/desktop)
 //   node apps/desktop/e2e/narrow-checks.mjs http://127.0.0.1:4810/
@@ -84,6 +84,36 @@ const toPlace = async (pg, name) => {
   check("a project's page at 320px doesn't scroll sideways", wide <= 0, `${wide}px`);
   const table = await pg.locator(".offer-lines .scroll-x").count();
   check("…its offer's price table scrolls in its place instead", table === 1, `${table} scroller`);
+  await pg.close();
+}
+
+// Nøgletal's Ordrebogen on a phone: its four figures sat two across and cut the sum ("14.155.80…"), and a slice laid out
+// by project cut every row's name ("Strandv…") in a label column it shared with the DG. Nothing there is cut now.
+for (const width of [390, 320]) {
+  const pg = await page(width, 844);
+  await toPlace(pg, /^Nøgletal$/);
+  const panel = pg.locator(".kf-order-book");
+  await panel.waitFor({ timeout: 15_000 });
+  const to = panel.getByRole("slider", { name: "DG til" });
+  await to.focus();
+  for (let i = 0; i < 10; i++) await pg.keyboard.press("ArrowLeft");
+  await pg.keyboard.press("Enter");
+  await panel.locator(".order-plot button").first().waitFor({ timeout: 5000 });
+  await pg.waitForTimeout(700);
+  const cut = await panel.evaluate((p) => {
+    const over = (el) => el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1;
+    return {
+      figures: [...p.querySelectorAll("dl dd")].filter(over).map((d) => d.textContent),
+      names: [...p.querySelectorAll(".order-plot button > span:first-child")].filter(over).map((n) => n.textContent),
+      rows: p.querySelectorAll(".order-plot button").length,
+    };
+  });
+  check(`Ordrebogen at ${width}px: no figure is cut`, cut.figures.length === 0, cut.figures.join(", "));
+  check(
+    `…and a slice laid out by project names each project in full`,
+    cut.rows > 1 && cut.names.length === 0,
+    `${cut.rows} rows; cut: ${cut.names.join(", ")}`,
+  );
   await pg.close();
 }
 

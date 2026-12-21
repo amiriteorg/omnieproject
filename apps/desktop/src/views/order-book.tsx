@@ -29,6 +29,12 @@ const SPLIT = 0.6;
 const PILE = 5;
 /** A row's band, at most. */
 const BAND = 30;
+/** A row's label narrower than this (a phone's) shows the project's name alone, on two lines if it needs them; its DG is said, not shown. */
+const NAME_ROOM = 160;
+/** A row's band, at most, where the name may take two lines. */
+const BAND_TWO = 34;
+/** The least band two lines of a name fit in; under it the name is cut on one line. */
+const TWO_LINES = 28;
 
 type View = "pile" | "projects";
 
@@ -178,7 +184,9 @@ export function OrderBook({
     const named = inRows.length > ROWS + 1 ? inRows.slice(0, ROWS) : inRows;
     const rowCount = named.length + (inRows.length > named.length ? 1 : 0);
     // As much room as the rows need, so the pile left behind keeps its height where it can.
-    const split = Math.min(Math.round(base * SPLIT), rowCount * BAND + 18);
+    const label = Math.min(240, Math.max(118, Math.round(w * 0.3)));
+    const most = label < NAME_ROOM ? BAND_TWO : BAND;
+    const split = Math.min(Math.round(base * SPLIT), rowCount * most + 18);
     const pileTo = places(dots.count);
     const pile = stackColumns(
       book.order,
@@ -200,9 +208,8 @@ export function OrderBook({
     const rest = inRows.slice(named.length);
     for (const k of rest) rowOf[k] = named.length;
     const count = named.length + (rest.length > 0 ? 1 : 0);
-    const label = Math.min(240, Math.max(118, Math.round(w * 0.3)));
     const left = label + 12;
-    const band = Math.min(BAND, Math.floor((split - 8) / Math.max(1, count)));
+    const band = Math.min(most, Math.floor((split - 8) / Math.max(1, count)));
     const order = Array.from(book.order).filter((i) => chosen[dots.project[i] ?? 0]);
     const grid = stackRows(order, (i) => rowOf[dots.project[i] ?? 0] ?? 0, count, left, w - left - 76, 4, band, dpr, to);
     for (let i = 0; i < dots.count; i++) {
@@ -502,7 +509,7 @@ export function OrderBook({
         ref={plot}
         aria-label={o.plot}
         className={cn(
-          "order-plot relative m-0 mx-5 mt-1 h-[340px] min-w-0 touch-none select-none rounded-md border-0 p-0 has-[input:focus-visible]:ring-2 has-[input:focus-visible]:ring-ring has-[input:focus-visible]:ring-offset-4 has-[input:focus-visible]:ring-offset-card @max-[640px]/work:h-[300px]",
+          "order-plot relative m-0 mx-5 mt-1 h-[340px] min-w-0 touch-none select-none rounded-md border-0 p-0 has-[input:focus-visible]:ring-2 has-[input:focus-visible]:ring-ring has-[input:focus-visible]:ring-offset-4 has-[input:focus-visible]:ring-offset-card @max-[640px]/work:h-[300px] @max-[560px]/work:h-[380px]",
           view === "pile" ? "cursor-crosshair" : "cursor-default",
         )}
         onPointerDown={down}
@@ -573,6 +580,8 @@ export function OrderBook({
         {view === "projects" && layout
           ? layout.rows.map((r) => {
               const one = r.members.length === 1 ? r.members[0] : undefined;
+              const narrow = (layout.label ?? NAME_ROOM) < NAME_ROOM;
+              const twoLines = narrow && r.height >= TWO_LINES;
               const rowSold = sum(r.members.map((m) => m.row.revenue));
               const rowInvoiced = sum(
                 r.members.map((m) => (m.invoiced?.gt(m.row.revenue) ? m.row.revenue : (m.invoiced ?? parseDecimal("0")))),
@@ -592,9 +601,18 @@ export function OrderBook({
                       onPointerDown={(e) => e.stopPropagation()}
                       className="flex h-full min-w-0 cursor-pointer items-center gap-2 rounded-[5px] pr-2 text-left text-[12.5px] hover:bg-hover focus-visible:outline-2 focus-visible:outline-ring"
                       style={{ width: layout.label }}
+                      title={one.row.name}
                     >
-                      <span className="min-w-0 truncate font-medium text-ink">{one.row.name}</span>{" "}
-                      <span className="ml-auto shrink-0 text-ink-3 tabular-nums">
+                      {/* On a phone the name takes the label's room, two lines if it needs them (it read "Strandv…"); the DG is said, not shown. */}
+                      <span
+                        className={cn(
+                          "min-w-0 font-medium text-ink",
+                          twoLines ? "line-clamp-2 break-words text-[12px] leading-[1.12]" : "truncate",
+                        )}
+                      >
+                        {one.row.name}
+                      </span>{" "}
+                      <span className={cn("ml-auto shrink-0 text-ink-3 tabular-nums", narrow && "sr-only")}>
                         {formatPercent(lang, one.row.expectedRatio.toFixed(1))}
                       </span>
                       <span className="sr-only">
@@ -624,7 +642,9 @@ export function OrderBook({
           </div>
         ) : null}
       </fieldset>
-      <dl className="m-0 mt-3 grid grid-cols-4 border-border border-t @max-[640px]/work:grid-cols-2">
+      {/* Four across, two by two where the work area is narrow, and one under another on a phone, where two across cut
+          the sum ("14.155.80…", the audit of 2026-12-21): a figure is never cut, it wraps. */}
+      <dl className="m-0 mt-3 grid grid-cols-4 border-border border-t @max-[640px]/work:grid-cols-2 @max-[420px]/work:grid-cols-1">
         <Figure
           label={o.sold}
           value={exact(sold)}
@@ -693,10 +713,10 @@ interface RowPlace {
 
 function Figure({ label, value, note }: { label: string; value: string; note?: string | null | undefined }) {
   return (
-    <div className="min-w-0 border-border px-5 pt-3 pb-4 [&:not(:first-child)]:border-l @max-[640px]/work:[&:nth-child(3)]:border-l-0 @max-[640px]/work:[&:nth-child(n+3)]:border-t">
+    <div className="min-w-0 border-border px-5 pt-3 pb-4 [&:not(:first-child)]:border-l @max-[640px]/work:[&:nth-child(3)]:border-l-0 @max-[640px]/work:[&:nth-child(n+3)]:border-t @max-[420px]/work:[&:not(:first-child)]:border-l-0 @max-[420px]/work:[&:nth-child(2)]:border-t">
       <dt className="text-[13px] text-ink-2">{label}</dt>
-      <dd className="m-0 mt-1 truncate font-semibold text-[19px] text-ink leading-[1.25] tracking-[-0.02em] tabular-nums">{value}</dd>
-      {note ? <dd className="m-0 mt-0.5 truncate text-[12.5px] text-ink-3">{note}</dd> : null}
+      <dd className="m-0 mt-1 font-semibold text-[19px] text-ink leading-[1.25] tracking-[-0.02em] tabular-nums">{value}</dd>
+      {note ? <dd className="m-0 mt-0.5 text-[12.5px] text-ink-3">{note}</dd> : null}
     </div>
   );
 }
