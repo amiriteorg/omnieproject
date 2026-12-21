@@ -121,8 +121,9 @@ export function CommitmentsPanel({ t, lang, row, committing }: { t: DesktopUi; l
     addButton.current?.focus();
   }, [draft]);
   const unreadable = committing.problem !== null;
-  // After a move, the notice with its button is gone: the focus goes to the panel's Tilføj, or its heading where that isn't
-  // there (the fourth review of #47), once the panel shows the commitments as moved.
+  // After a move, the notice with its button is gone, and after a removal the line with its: the focus goes to the panel's
+  // Tilføj, or its heading where that isn't there (the fourth review of #47; for a removal, the audit of 2026-12-21, money
+  // 4), once the panel shows the commitments as they are now.
   const [moved, setMoved] = useState(0);
   useEffect(() => {
     if (moved > 0) focusOn(addButton.current ?? document.getElementById("commitments-title"));
@@ -279,6 +280,7 @@ export function CommitmentsPanel({ t, lang, row, committing }: { t: DesktopUi; l
                           fill(t.commitments.removed, { description: c.description }),
                         ).then((code) => {
                           if (code) setSaid(errorText(t, code));
+                          else setMoved((n) => n + 1);
                         })
                       }
                     />

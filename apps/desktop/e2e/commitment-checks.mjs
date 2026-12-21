@@ -281,6 +281,13 @@ const panel = async (pg) => flat(await pg.locator(".commitments-panel").innerTex
     gone.includes("Der er ingen disponeringer på projektet.") && gone.includes("»Kran, Eksempel Kran A/S« er fjernet."),
     gone,
   );
+  // The audit of 2026-12-21 (money 4): the line and its Fjern gone, the keyboard was on the page itself.
+  await pg.waitForTimeout(150);
+  check(
+    "removed, the keyboard is on the panel's Tilføj disponering",
+    await pg.evaluate(() => document.activeElement?.classList.contains("commitment-add") === true),
+    await pg.evaluate(() => `${document.activeElement?.tagName} ${document.activeElement?.textContent?.slice(0, 40)}`),
+  );
   check(
     "the project is taken out of the file",
     await pg.evaluate(
