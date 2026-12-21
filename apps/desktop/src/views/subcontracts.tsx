@@ -1,5 +1,5 @@
 import { type Dec, type InvoiceFlaw, type ProjectStade, parseDecimal, type Subcontract, type SubcontractInvoice } from "@omnie/finance";
-import { type DesktopUi, fill, formatDate, formatMoney, formatMonth, formatPercent, type Lang } from "@omnie/localization";
+import { type DesktopUi, fill, formatDate, formatDateShort, formatMoney, formatMonth, formatPercent, type Lang } from "@omnie/localization";
 import { type FormEvent, type KeyboardEvent, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { EMPTY, FIELD, FIELD_LABEL, LINK, PAGE_BODY, PageHead, SELECT } from "../components/page.tsx";
 import { KpiStrip, Panel, PanelHead, QuietButton, Reading } from "../components/panel.tsx";
@@ -50,6 +50,8 @@ const CELL = "px-3 py-3 align-top [overflow-wrap:anywhere]";
 const WIDE = "hidden @min-[900px]/work:table-cell";
 /** Left out of a narrow window, where the firm, its progress and what is approved are what fits. */
 const NARROW = "@max-[560px]/work:hidden";
+/** An amount in a cell: whole, never broken in two (the audit of 2026-12-21, money 7: "205.00" over "0" at 320px). */
+const MONEY = "whitespace-nowrap text-right tabular-nums [overflow-wrap:normal]";
 // The most invoices that glide to their places when a firm is chosen (lib/glide.ts), as Projekter's rows do; a longer list
 // changes at once instead.
 const GLIDE_MAX = 60;
@@ -1206,23 +1208,25 @@ function FirmsTable({
   const [shown, setShown] = useState<string | null>(null);
   return (
     <Panel as="div" className="ue-firms overflow-clip">
+      {/* The open row spans all seven columns, so a column a narrow window hides is still there; the widths below give
+          every shown column its share, leaving none to the hidden ones (money 7: Godkendt was 17px wide at 320px). */}
       <table className="w-full table-fixed border-collapse text-[13.5px]">
         <caption className="sr-only">{u.table.caption}</caption>
         <thead>
           <tr>
-            <th scope="col" className={cn(HEAD, "w-[32%] pl-5 @max-[560px]/work:w-[50%]")}>
+            <th scope="col" className={cn(HEAD, "w-[40%] pl-5 @max-[560px]/work:w-[46%] @min-[900px]/work:w-[32%]")}>
               {u.table.firm}
             </th>
-            <th scope="col" className={cn(HEAD, "text-right", NARROW)}>
+            <th scope="col" className={cn(HEAD, "w-[20%] text-right @min-[900px]/work:w-auto", NARROW)}>
               {u.table.contract}
             </th>
-            <th scope="col" className={cn(HEAD, "w-[15%] @max-[560px]/work:w-[26%]")}>
+            <th scope="col" className={cn(HEAD, "w-[20%] @max-[560px]/work:w-[26%] @min-[900px]/work:w-[15%]")}>
               {u.table.progress}
             </th>
             <th scope="col" className={cn(HEAD, "text-right", WIDE)}>
               {u.table.invoiced}
             </th>
-            <th scope="col" className={cn(HEAD, "text-right")}>
+            <th scope="col" className={cn(HEAD, "w-[20%] text-right @max-[560px]/work:w-[28%] @min-[900px]/work:w-auto")}>
               {u.table.approved}
             </th>
             <th scope="col" className={cn(HEAD, "text-right", WIDE)}>
@@ -1263,10 +1267,10 @@ function FirmsTable({
                     </span>
                   </button>
                 </th>
-                <td className={cn(CELL, "text-right tabular-nums", NARROW)}>
+                <td className={cn(CELL, MONEY, NARROW)}>
                   {amount(lang, r.figures.contract)}
                   {extras > 0 ? (
-                    <span className="block text-[12px] text-ink-3">
+                    <span className="block whitespace-normal text-[12px] text-ink-3">
                       {extras === 1 ? u.table.extrasOne : fill(u.table.extras, { count: extras })}
                     </span>
                   ) : null}
@@ -1289,16 +1293,33 @@ function FirmsTable({
                     <span className="text-[12.5px] text-ink-3">{u.chart.notMeasured}</span>
                   )}
                 </td>
-                <td className={cn(CELL, "text-right tabular-nums", WIDE)}>{amount(lang, r.figures.invoiced)}</td>
-                <td className={cn(CELL, "text-right tabular-nums")}>{amount(lang, r.figures.approved)}</td>
-                <td className={cn(CELL, "text-right tabular-nums", WIDE)}>{amount(lang, r.figures.retained)}</td>
-                <td className={cn(CELL, "pr-5 text-right tabular-nums", WIDE, r.figures.left.isNegative() && "font-medium text-bad")}>
+                <td className={cn(CELL, MONEY, WIDE)}>{amount(lang, r.figures.invoiced)}</td>
+                <td className={cn(CELL, MONEY)}>{amount(lang, r.figures.approved)}</td>
+                <td className={cn(CELL, MONEY, WIDE)}>{amount(lang, r.figures.retained)}</td>
+                <td className={cn(CELL, MONEY, "pr-5", WIDE, r.figures.left.isNegative() && "font-medium text-bad")}>
                   {amount(lang, r.figures.left)}
                 </td>
               </tr>,
               open ? (
                 <tr key={`${r.firm.head.id}-open`} className="ue-firm-open bg-surface-2/50">
                   <td colSpan={7} className="px-5 pt-1 pb-4">
+                    {/* The figures a narrower window leaves out of the row, here (money 7): Kontrakt under 560px, the rest
+                        under 900px. */}
+                    <dl className="ue-firm-figures m-0 mt-1 mb-3 grid w-fit grid-cols-[auto_auto] gap-x-5 gap-y-1 text-[13px] @min-[900px]/work:hidden">
+                      {[
+                        { name: u.table.contract, value: r.figures.contract, only: "@min-[560px]/work:hidden" },
+                        { name: u.table.invoiced, value: r.figures.invoiced, only: "" },
+                        { name: u.table.retained, value: r.figures.retained, only: "" },
+                        { name: u.table.left, value: r.figures.left, only: "" },
+                      ].map((figure) => (
+                        <div key={figure.name} className={cn("contents", figure.only)}>
+                          <dt className="text-ink-3">{figure.name}</dt>
+                          <dd className={cn("m-0", MONEY, figure.value.isNegative() && "font-medium text-bad")}>
+                            {amount(lang, figure.value)}
+                          </dd>
+                        </div>
+                      ))}
+                    </dl>
                     <FirmInvoices t={t} lang={lang} row={r} today={today} />
                     {writes ? (
                       <div className="mt-3 flex flex-wrap gap-2">
@@ -1332,9 +1353,12 @@ function FirmInvoices({ t, lang, row, today }: { t: DesktopUi; lang: Lang; row: 
       <thead>
         <tr className="text-[12px] text-ink-3">
           <th scope="col" className="py-1.5 pr-3 text-left font-medium">
-            {u.export.number}
+            <span className="@max-[560px]/work:sr-only">{u.export.number}</span>
+            <span aria-hidden="true" className="hidden @max-[560px]/work:inline">
+              {u.table.invoice}
+            </span>
           </th>
-          <th scope="col" className="py-1.5 pr-3 text-left font-medium">
+          <th scope="col" className={cn("py-1.5 pr-3 text-left font-medium", NARROW)}>
             {u.export.date}
           </th>
           <th scope="col" className="py-1.5 pr-3 text-right font-medium">
@@ -1358,8 +1382,12 @@ function FirmInvoices({ t, lang, row, today }: { t: DesktopUi; lang: Lang; row: 
           const due = bill.body.due && f.state === "waiting" ? dueText(u, lang, bill.body.due, today) : null;
           return (
             <tr key={f.id} className="border-border border-t">
-              <td className="py-1.5 pr-3 tabular-nums">{bill.body.number}</td>
-              <td className="py-1.5 pr-3 tabular-nums">{formatDate(lang, bill.body.date)}</td>
+              <td className="py-1.5 pr-3 tabular-nums">
+                {bill.body.number}
+                {/* Narrow, the date sits under the number, short, so the list fits a phone (money 7). */}
+                <span className="block text-[12px] text-ink-3 @min-[560px]/work:hidden">{formatDateShort(lang, bill.body.date)}</span>
+              </td>
+              <td className={cn("py-1.5 pr-3 tabular-nums", NARROW)}>{formatDate(lang, bill.body.date)}</td>
               <td className="py-1.5 pr-3 text-right tabular-nums">{amount(lang, parseDecimal(bill.body.amount))}</td>
               <td className={cn("py-1.5 pr-3 text-right tabular-nums", NARROW)}>{f.progress ? pct(lang, f.progress.percent) : "–"}</td>
               <td className={cn("py-1.5 pr-3 text-right tabular-nums", NARROW)}>{f.justified ? amount(lang, f.justified) : "–"}</td>

@@ -3282,6 +3282,7 @@ export const desktopDa: DesktopUi = {
       extras: "inkl. {count} tillæg",
       extrasOne: "inkl. 1 tillæg",
       invoices: "Fakturaer fra {firm}",
+      invoice: "Faktura",
       noInvoices: "Ingen fakturaer endnu.",
       state: {
         approved: "Godkendt {amount}",
