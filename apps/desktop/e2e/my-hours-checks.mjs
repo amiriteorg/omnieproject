@@ -65,6 +65,13 @@ const asFitter = async () => {
   await pg.getByRole("heading", { name: "Mine timer", exact: true }).waitFor({ timeout: 15_000 });
 };
 await asFitter();
+// The audit of 2026-12-21 (people 6): the menu's button gone, the keyboard was on the page itself.
+await pg.waitForTimeout(150);
+check(
+  "switched to the fitter, the keyboard is on Mine timer's heading",
+  await pg.evaluate(() => document.activeElement?.tagName === "H1" && document.activeElement.textContent?.trim() === "Mine timer"),
+  await pg.evaluate(() => `${document.activeElement?.tagName}:${document.activeElement?.textContent?.trim().slice(0, 30)}`),
+);
 await pg.setViewportSize({ width: 390, height: 844 });
 await pg.locator(".day-card").waitFor({ timeout: 15_000 });
 check(

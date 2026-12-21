@@ -485,6 +485,10 @@ export function App() {
               person={capabilities.demo ? DEMO_FITTER : { id: portalSession?.userId ?? "", name: portalSession?.userName ?? "" }}
               demo={capabilities.demo ? { toOffice: () => seeDemoAs("office") } : null}
             />
+            {/* Switched to from the office, the button pressed is gone: the keyboard starts on Mine timer's heading, now or
+                once it is drawn (the audit of 2026-12-21, people 6). */}
+            <Landed shown="fitter" />
+            <KeepFocus />
           </Suspense>
         </LoadBoundary>
       </Above>
