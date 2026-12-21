@@ -15,6 +15,7 @@ import { Button } from "../components/ui/button.tsx";
 import { ExportButton } from "../components.tsx";
 import { Icon } from "../icons.tsx";
 import { amountForInput, parseTypedNumber } from "../lib/adjust.ts";
+import { glide } from "../lib/glide.ts";
 import { copenhagenDay } from "../lib/my-hours.ts";
 import { mayApprove, mayWrite, type Records, recordsHere } from "../lib/records.ts";
 import {
@@ -30,6 +31,7 @@ import {
   type SubcontractsRead,
   totals,
 } from "../lib/subcontracts.ts";
+import { subcontractsSays } from "../lib/subcontracts-says.ts";
 import { cn } from "../lib/utils.ts";
 import { amount, failureText, Key, money } from "./calculation-editor.tsx";
 import { FirmBars, OPEN_PART } from "./subcontracts-chart.tsx";
@@ -47,6 +49,9 @@ const CELL = "px-3 py-3 align-top [overflow-wrap:anywhere]";
 const WIDE = "hidden @min-[900px]/work:table-cell";
 /** Left out of a narrow window, where the firm, its progress and what is approved are what fits. */
 const NARROW = "@max-[560px]/work:hidden";
+// The most invoices that glide to their places when a firm is chosen (lib/glide.ts), as Projekter's rows do; a longer list
+// changes at once instead.
+const GLIDE_MAX = 60;
 
 type Read = { readonly state: "loading" } | SubcontractsRead;
 type Form =
@@ -141,6 +146,9 @@ export function SubcontractsView({
     lastOnly = project;
     setOnlyState(project);
   };
+  // One firm taken from the firms shown (place 6), by its record's ID; every firm while none is.
+  const [chosen, setChosen] = useState<string | null>(null);
+  const firmId = useId();
   const [approving, setApproving] = useState<Decision | null>(null);
   const [said, setSaid] = useState<Said | null>(null);
   const [busy, setBusy] = useState(false);
@@ -189,8 +197,21 @@ export function SubcontractsView({
   const writes = mayWrite(role, "subcontract-invoice");
   const approves = mayApprove(role, "subcontract-invoice");
   const names = useMemo(() => new Map(projects.map((p) => [p.number, p.name] as const)), [projects]);
-  const toDecide = useMemo(() => decisions(rows), [rows]);
-  const sums = useMemo(() => totals(rows, today), [rows, today]);
+  const picked = chosen === null ? null : (rows.find((r) => r.firm.head.id === chosen) ?? null);
+  // The firm chosen, or every firm shown: the sentence, the key figures and the invoices to decide are theirs; the page's
+  // summary stays every firm's.
+  const shown = useMemo(() => (picked ? [picked] : rows), [picked, rows]);
+  const toDecide = useMemo(() => decisions(shown), [shown]);
+  const sums = useMemo(() => totals(shown, today), [shown, today]);
+  const pageSums = useMemo(() => (picked ? totals(rows, today) : sums), [picked, rows, sums, today]);
+  /** Shows a firm, or every firm: the invoices that stay glide to their places (the Same Marks Rule); pressed in the chart,
+   * the firm pressed stays under the pointer. */
+  const choose = (firm: string | null, from: HTMLElement | null = null) =>
+    glide(() => setChosen(firm), toDecide.length <= GLIDE_MAX, document, from);
+  const putBack = () => {
+    choose(null);
+    document.getElementById(firmId)?.focus();
+  };
   const projectText = (project: string | null) => (project ? `${project} ${names.get(project) ?? ""}`.trim() : "–");
 
   /** Saves an invoice's new body, saying `text`; Fortryd puts the one before back. */
@@ -240,7 +261,7 @@ export function SubcontractsView({
     records !== null && ready && rows.length > 0
       ? [
           rows.length === 1 ? u.summaryFirmsOne : fill(u.summaryFirms, { count: rows.length }),
-          sums.waitingCount > 0 ? fill(u.summaryWaiting, { count: sums.waitingCount }) : u.summaryNothing,
+          pageSums.waitingCount > 0 ? fill(u.summaryWaiting, { count: pageSums.waitingCount }) : u.summaryNothing,
         ].join(" · ")
       : null;
 
@@ -295,24 +316,71 @@ export function SubcontractsView({
         </p>
       ) : (
         <div className="grid gap-4">
-          {withFirms.length > 1 || only !== null ? (
-            <div className="ue-filter flex flex-wrap items-center gap-2">
-              <label htmlFor="ue-project" className={FIELD_LABEL}>
-                {u.filter}
-              </label>
-              <select
-                id="ue-project"
-                className={cn(SELECT, "w-auto min-w-[16rem]")}
-                value={only ?? ""}
-                onChange={(e) => setOnly(e.target.value === "" ? null : e.target.value)}
-              >
-                <option value="">{u.allProjects}</option>
-                {withFirms.map((number) => (
-                  <option key={number} value={number}>
-                    {projectText(number)}
-                  </option>
-                ))}
-              </select>
+          {/* The answer first (DESIGN.md, place 6): the invoices waiting for a decision, their sum and how many are
+              overdue; a firm chosen, its own. */}
+          {rows.length > 0 ? (
+            <p
+              aria-live="polite"
+              className="ue-says-text m-0 font-semibold text-[20px] text-ink leading-[1.3] tracking-[-0.018em] tabular-nums"
+            >
+              {subcontractsSays(t, lang, sums, shown.length, picked?.firm.body.name)}
+            </p>
+          ) : null}
+          {withFirms.length > 1 || only !== null || rows.length > 1 ? (
+            <div className="ue-filter flex flex-wrap items-center gap-x-4 gap-y-2">
+              {withFirms.length > 1 || only !== null ? (
+                <span className="flex flex-wrap items-center gap-2">
+                  <label htmlFor="ue-project" className={FIELD_LABEL}>
+                    {u.filter}
+                  </label>
+                  <select
+                    id="ue-project"
+                    className={cn(SELECT, "w-auto min-w-[16rem]")}
+                    value={only ?? ""}
+                    onChange={(e) => {
+                      const project = e.target.value === "" ? null : e.target.value;
+                      // A firm on another project is put back with it.
+                      if (picked && project !== null && picked.firm.head.project !== project) setChosen(null);
+                      setOnly(project);
+                    }}
+                  >
+                    <option value="">{u.allProjects}</option>
+                    {withFirms.map((number) => (
+                      <option key={number} value={number}>
+                        {projectText(number)}
+                      </option>
+                    ))}
+                  </select>
+                </span>
+              ) : null}
+              {rows.length > 1 ? (
+                <span className="flex flex-wrap items-center gap-2">
+                  <label htmlFor={firmId} className={FIELD_LABEL}>
+                    {u.firm}
+                  </label>
+                  <select
+                    id={firmId}
+                    className={cn(SELECT, "ue-show w-auto min-w-[14rem]")}
+                    value={picked?.firm.head.id ?? ""}
+                    onChange={(e) => choose(e.target.value === "" ? null : e.target.value)}
+                    onKeyDown={(e) => {
+                      // Escape puts every firm back (the Same Marks Rule).
+                      if (e.key === "Escape" && picked) {
+                        e.preventDefault();
+                        choose(null);
+                      }
+                    }}
+                  >
+                    <option value="">{u.allFirms}</option>
+                    {rows.map((r) => (
+                      <option key={r.firm.head.id} value={r.firm.head.id}>
+                        {r.firm.body.name}
+                      </option>
+                    ))}
+                  </select>
+                  {picked ? <QuietButton onClick={putBack}>{u.putBack}</QuietButton> : null}
+                </span>
+              ) : null}
             </div>
           ) : null}
           {said ? (
@@ -387,7 +455,11 @@ export function SubcontractsView({
                   value={money(lang, sums.waiting)}
                   note={[
                     sums.waitingCount === 1 ? u.kpi.waitingNoteOne : fill(u.kpi.waitingNote, { count: sums.waitingCount }),
-                    ...(sums.overdue > 0 ? [fill(u.kpi.overdueNote, { count: sums.overdue })] : []),
+                    ...(sums.overdue === 1
+                      ? [u.kpi.overdueNoteOne]
+                      : sums.overdue > 1
+                        ? [fill(u.kpi.overdueNote, { count: sums.overdue })]
+                        : []),
                   ].join(" · ")}
                 />
                 <Key
@@ -454,11 +526,12 @@ export function SubcontractsView({
                   </ul>
                 )}
               </Panel>
-              <FirmsChart t={t} lang={lang} rows={rows} />
+              <FirmsChart t={t} lang={lang} rows={rows} chosen={picked?.firm.head.id ?? null} choose={choose} />
               <FirmsTable
                 t={t}
                 lang={lang}
                 rows={rows}
+                chosen={picked?.firm.head.id ?? null}
                 today={today}
                 projectText={projectText}
                 writes={writes}
@@ -644,7 +717,7 @@ function DecisionLine({
   const held = figures.state === "held";
   const labels = { number: bill.body.number, firm: row.firm.body.name };
   return (
-    <li className="decision flex flex-wrap items-start gap-x-5 gap-y-2 border-border border-t px-5 py-3.5">
+    <li data-glide={bill.head.id} className="decision flex flex-wrap items-start gap-x-5 gap-y-2 border-border border-t px-5 py-3.5">
       <div className="grid min-w-[16rem] flex-1 gap-1">
         <span className="font-medium text-[14px] text-ink">
           {row.firm.body.name} <span className="font-normal text-ink-3">· {project}</span>
@@ -1011,12 +1084,24 @@ function ApproveDialog({
 }
 
 /** Each firm's invoicing against its work done (views/subcontracts-chart.tsx), in its panel. */
-function FirmsChart({ t, lang, rows }: { t: DesktopUi; lang: Lang; rows: readonly FirmRow[] }) {
+function FirmsChart({
+  t,
+  lang,
+  rows,
+  chosen,
+  choose,
+}: {
+  t: DesktopUi;
+  lang: Lang;
+  rows: readonly FirmRow[];
+  chosen: string | null;
+  choose: (firm: string | null, from: HTMLElement) => void;
+}) {
   const u = t.subcontracts;
   return (
     <Panel aria-labelledby="ue-chart" className="ue-chart px-5 pb-5">
       <PanelHead id="ue-chart" className="px-0" title={u.chart.title} info={u.chart.note} />
-      <FirmBars t={t} lang={lang} rows={rows} className="mt-3" />
+      <FirmBars t={t} lang={lang} rows={rows} className="mt-3" chosen={chosen} {...(rows.length > 1 ? { choose } : {})} />
     </Panel>
   );
 }
@@ -1026,6 +1111,7 @@ function FirmsTable({
   t,
   lang,
   rows,
+  chosen,
   today,
   projectText,
   writes,
@@ -1035,6 +1121,8 @@ function FirmsTable({
   t: DesktopUi;
   lang: Lang;
   rows: readonly FirmRow[];
+  /** The firm chosen above: its row marked, as its bars are. */
+  chosen: string | null;
   today: string;
   projectText: (project: string | null) => string;
   writes: boolean;
@@ -1078,8 +1166,15 @@ function FirmsTable({
             const extras = r.firm.body.extras.length;
             const p = r.figures.progress;
             return [
-              <tr key={r.firm.head.id} className="border-border border-t hover:bg-hover">
-                <th scope="row" className={cn(CELL, "pl-5 text-left font-normal")}>
+              <tr
+                key={r.firm.head.id}
+                aria-current={chosen === r.firm.head.id ? "true" : undefined}
+                className={cn("border-border border-t hover:bg-hover", chosen === r.firm.head.id && "picked bg-hover")}
+              >
+                <th
+                  scope="row"
+                  className={cn(CELL, "pl-5 text-left font-normal", chosen === r.firm.head.id && "shadow-[inset_3px_0_0_var(--accent)]")}
+                >
                   <button
                     type="button"
                     aria-expanded={open}

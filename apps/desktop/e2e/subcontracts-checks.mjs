@@ -68,7 +68,7 @@ const firmRow = (pg, name) => pg.locator(".ue-firms tbody tr").filter({ hasText:
   check(
     "its key figures: to decide, beyond the work, held, held back",
     figures.includes("336.000,00 kr.") &&
-      figures.includes("5 fakturaer · 1 forfaldne") &&
+      figures.includes("5 fakturaer · 1 forfalden") &&
       figures.includes("25.510,00 kr.") &&
       figures.includes("90.000,00 kr.") &&
       figures.includes("51.555,56 kr."),
@@ -440,7 +440,8 @@ const firmRow = (pg, name) => pg.locator(".ue-firms tbody tr").filter({ hasText:
     row.includes("84.000") &&
       row.includes("inkl. 1 tillæg") &&
       row.includes("Måles med Opgang A") &&
-      (await pg.getByText("7 firmaer").count()) === 1,
+      // The page's summary (the sentence above the key figures says "7 firmaer:" too).
+      (await pg.getByText(/^7 firmaer · /).count()) === 1,
     row,
   );
   await pg.close();
@@ -569,6 +570,220 @@ const firmRow = (pg, name) => pg.locator(".ue-firms tbody tr").filter({ hasText:
   await form.getByLabel("Kontraktsum ekskl. moms").press("Enter");
   await pg.getByText("Testfirma Stillads ApS er oprettet på 044 Nørre Allé 7.").waitFor();
   check("created there, and listed for the project", (await pg.getByText("1 firma · Intet til beslutning").count()) === 1);
+  await pg.close();
+}
+
+// ── The answer first, and one firm taken from all (place 6 of docs/plans/thinking-out-loud.md) ─────────────────────────
+{
+  /** Text with the no-break spaces Intl puts in money made plain. */
+  const spaced = (text) => text.replace(/[  ]/g, " ");
+  /** A Danish amount ("1.234.567,50 kr.") read back, in øre so the sum is exact. */
+  const ore = (text) => Number(text.replace(/[^\d,]/g, "").replace(",", ""));
+  const says = async (pg) => spaced(await pg.locator(".ue-says-text").innerText());
+  const show = (pg) => pg.locator("select.ue-show");
+  const bar = (pg, name) => pg.locator(".ue-chart").getByRole("button", { name: new RegExp(`^${name}`) });
+  const pressed = (pg) => pg.locator(".ue-chart button[aria-pressed=true]").allInnerTexts();
+  const marked = (pg) => pg.locator(".ue-firms tbody tr[aria-current=true]").allInnerTexts();
+  const glides = (pg) => pg.evaluate(() => document.getAnimations().filter((a) => a.id === "glide").length);
+  const settled = (pg) => pg.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished.catch(() => {}))));
+  const frames = (pg) => pg.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+  const pg = await page();
+  await toPlace(pg);
+  const all = "6 firmaer: 5 fakturaer for 336.000,00 kr. venter på en beslutning, 1 af dem forfalden";
+  check(
+    "Underentreprenører leads with its answer: the invoices waiting, their sum to the øre, how many overdue",
+    (await says(pg)) === all,
+    await says(pg),
+  );
+  const figures = spaced(await kpi(pg));
+  check(
+    "…the same sum and count the key figures give",
+    figures.includes("336.000,00 kr.") && figures.includes("5 fakturaer · 1 forfalden"),
+    figures,
+  );
+  const waiting = await pg.locator(".ue-decisions li.decision").evaluateAll((lis) =>
+    lis
+      .filter((li) => !li.innerText.includes("Holdt:"))
+      .map((li) => ({
+        amount: li.querySelector("span.font-semibold.text-\\[16px\\]")?.textContent ?? "",
+        late: li.innerText.includes("forfalden for"),
+      })),
+  );
+  const sum = waiting.reduce((a, w) => a + ore(w.amount), 0);
+  check(
+    "…and the waiting invoices' own amounts add up to it, to the øre, one of them overdue",
+    waiting.length === 5 && sum === 33600000 && waiting.filter((w) => w.late).length === 1,
+    `${waiting.length} · ${sum} øre · ${waiting.filter((w) => w.late).length} overdue`,
+  );
+  const look = await pg.locator(".ue-says-text").evaluate((el) => {
+    const s = getComputedStyle(el);
+    const h1 = getComputedStyle(document.querySelector("h1"));
+    return { size: s.fontSize, weight: s.fontWeight, color: s.color, ink: h1.color, live: el.getAttribute("aria-live") };
+  });
+  check(
+    "…at 20px, semibold, in the titles' solid ink, said to a screen reader as it changes",
+    look.size === "20px" && look.weight === "600" && look.color === look.ink && look.live === "polite",
+    JSON.stringify(look),
+  );
+
+  // ── Take hold: a firm, from the choice by the answer ──
+  await show(pg).selectOption({ label: "Nordlys Altanmontage ApS" });
+  const moving = await glides(pg);
+  check(
+    "choosing a firm, the sentence says its own",
+    (await says(pg)) === "Nordlys Altanmontage ApS: 1 faktura for 195.000,00 kr. venter på en beslutning",
+    await says(pg),
+  );
+  const its = spaced(await kpi(pg));
+  check("…the key figures are its", its.includes("195.000,00 kr.") && its.includes("1 faktura") && its.includes("25.510,00 kr."), its);
+  const left = await lines(pg);
+  check(
+    "…the invoices to decide are its, the one that stays gliding to its place",
+    left.length === 1 && left[0].startsWith("Nordlys Altanmontage ApS") && moving > 0,
+    `${left.length} left, ${moving} gliding`,
+  );
+  check(
+    "…its bar pressed and its row marked, and only its; the other firms' bars faint",
+    (await pressed(pg)).length === 1 &&
+      (await marked(pg)).length === 1 &&
+      (await marked(pg))[0].startsWith("Nordlys") &&
+      (await pg
+        .locator(".ue-chart button[aria-pressed=false] span[aria-hidden=true].grid")
+        .evaluateAll((els) => els.every((el) => getComputedStyle(el).opacity === "0.3"))),
+    (await marked(pg)).join(" | "),
+  );
+  check("…the page's summary still every firm's", (await pg.getByText("6 firmaer · 5 til beslutning").count()) === 1);
+  await settled(pg);
+
+  // ── Same marks: Escape, Læg tilbage ──
+  await show(pg).focus();
+  await pg.keyboard.press("Escape");
+  check(
+    "Escape on the choice puts every firm back, the keyboard still on the choice",
+    (await says(pg)) === all &&
+      (await lines(pg)).length === 6 &&
+      (await pressed(pg)).length === 0 &&
+      (await marked(pg)).length === 0 &&
+      (await show(pg).evaluate((el) => el === document.activeElement)),
+    await says(pg),
+  );
+  await show(pg).selectOption({ label: "Tagværket Øst ApS" });
+  check(
+    "a firm with nothing waiting says so",
+    (await says(pg)) === "Tagværket Øst ApS: ingen fakturaer venter på en beslutning" && (await lines(pg)).length === 0,
+    await says(pg),
+  );
+  const putBack = pg.getByRole("button", { name: "Læg tilbage" });
+  await putBack.click();
+  check(
+    "Læg tilbage puts them back, goes, and hands the keyboard to the choice",
+    (await says(pg)) === all && (await putBack.count()) === 0 && (await show(pg).evaluate((el) => el === document.activeElement)),
+    await says(pg),
+  );
+  await settled(pg);
+
+  // ── Take hold in the chart: a firm pressed stays under the pointer ──
+  const fuge = bar(pg, "Fugemester Nord ApS");
+  await fuge.scrollIntoViewIfNeeded();
+  // Chromium's scroll anchoring would hold the bar in place by itself; turned off, as WebKit has none, the page's own
+  // keeping it there is what is checked. Pressed again below, with anchoring on, the two don't add up.
+  const noAnchoring = await pg.addStyleTag({ content: "* { overflow-anchor: none !important; }" });
+  const before = (await fuge.boundingBox())?.y ?? 0;
+  await fuge.click();
+  await frames(pg);
+  const after = (await fuge.boundingBox())?.y ?? 0;
+  check(
+    "pressing a firm in the chart shows its own: the sentence, its invoices, the choice above",
+    (await says(pg)) === "Fugemester Nord ApS: 1 forfalden faktura for 60.000,00 kr. venter på en beslutning" &&
+      (await lines(pg)).length === 2 &&
+      (await show(pg).evaluate((el) => el.selectedOptions[0]?.textContent)) === "Fugemester Nord ApS" &&
+      (await fuge.getAttribute("aria-pressed")) === "true",
+    await says(pg),
+  );
+  check(
+    "…and the firm pressed stays where it was on the screen, the list above it narrowed",
+    Math.abs(after - before) < 1,
+    `${before} → ${after}`,
+  );
+  await settled(pg);
+  await noAnchoring.evaluate((el) => el.remove());
+  const again = (await fuge.boundingBox())?.y ?? 0;
+  await fuge.click();
+  await frames(pg);
+  check(
+    "pressed again, every firm is back, and it still stays put",
+    (await says(pg)) === all && Math.abs(((await fuge.boundingBox())?.y ?? 0) - again) < 1,
+    `${again} → ${(await fuge.boundingBox())?.y}`,
+  );
+  await fuge.click();
+  await pg.keyboard.press("Escape");
+  check(
+    "Escape on a pressed firm puts every firm back",
+    (await says(pg)) === all && (await fuge.getAttribute("aria-pressed")) === "false",
+    await says(pg),
+  );
+
+  // ── A firm on another project is put back with it ──
+  await show(pg).selectOption({ label: "Nordlys Altanmontage ApS" });
+  await pg.locator("#ue-project").selectOption({ label: "038 Østerbrogade 88" });
+  check(
+    "a project chosen that the firm isn't on: the firm is put back, the project's firm said",
+    (await says(pg)) === "1 firma: 1 forfalden faktura for 60.000,00 kr. venter på en beslutning",
+    await says(pg),
+  );
+  await pg.locator("#ue-project").selectOption({ label: "Alle projekter" });
+  check("…and with every project again, every firm", (await says(pg)) === all, await says(pg));
+
+  // ── Speed: a choice answered within 100 ms ──
+  const times = [];
+  for (const name of ["Nordlys Altanmontage ApS", "Alle firmaer", "Fugemester Nord ApS", "Lysbuen El ApS", "Alle firmaer"]) {
+    times.push(
+      await pg.evaluate((label) => {
+        const el = document.querySelector(".ue-says-text");
+        const select = document.querySelector("select.ue-show");
+        const was = el.textContent;
+        const option = [...select.options].find((o) => o.textContent.trim() === label);
+        const t0 = performance.now();
+        return new Promise((done) => {
+          const seen = new MutationObserver(() => {
+            if (el.textContent === was) return;
+            seen.disconnect();
+            done(Math.round(performance.now() - t0));
+          });
+          seen.observe(el, { childList: true, characterData: true, subtree: true });
+          setTimeout(() => {
+            seen.disconnect();
+            done(Number.POSITIVE_INFINITY);
+          }, 2000);
+          select.value = option.value;
+          select.dispatchEvent(new Event("change", { bubbles: true }));
+        });
+      }, name),
+    );
+  }
+  check("every choice is answered within 100 ms", Math.max(...times) < 100, `${times.join(", ")} ms`);
+
+  // ── axe, a firm chosen, both themes ──
+  await show(pg).selectOption({ label: "Nordlys Altanmontage ApS" });
+  await settled(pg);
+  const light = await audit(pg);
+  check("axe: a firm taken from all, light", light.length === 0, light.join(" | "));
+  await pg.getByRole("button", { name: "Mørk" }).click();
+  await settled(pg);
+  const dark = await audit(pg);
+  check("axe: a firm taken from all, dark", dark.length === 0, dark.join(" | "));
+  await pg.close();
+}
+{
+  // Under reduced motion the invoices are simply there.
+  const pg = await browser.newPage({ viewport: { width: 1280, height: 900 }, reducedMotion: "reduce" });
+  pg.on("pageerror", (e) => errors.push(String(e)));
+  await pg.goto(url);
+  await pg.getByRole("heading", { name: /^(Projekter|Projects)$/ }).waitFor({ timeout: 30_000 });
+  await toPlace(pg);
+  await pg.locator("select.ue-show").selectOption({ label: "Nordlys Altanmontage ApS" });
+  const moving = await pg.evaluate(() => document.getAnimations().filter((a) => a.id === "glide").length);
+  check("under reduced motion a firm's invoices are there at once, nothing gliding", moving === 0, `${moving} gliding`);
   await pg.close();
 }
 

@@ -33,7 +33,25 @@ const SWATCH = "inline-block size-[8px] shrink-0 rounded-[2px]";
 export const OPEN_PART =
   "shadow-[inset_0_0_0_1.5px_var(--part)] bg-[color-mix(in_srgb,var(--part)_12%,transparent)] forced-colors:border forced-colors:border-[CanvasText] forced-colors:bg-transparent forced-colors:shadow-none";
 
-export function FirmBars({ t, lang, rows, className }: { t: DesktopUi; lang: Lang; rows: readonly FirmRow[]; className?: string }) {
+/** The firms' bars. With `choose` (Underentreprenører, place 6), each firm is a button: pressed, the page shows that firm,
+ * and the other firms' bars dim; pressed again, or Escape, every firm is back. */
+export function FirmBars({
+  t,
+  lang,
+  rows,
+  className,
+  chosen = null,
+  choose,
+}: {
+  t: DesktopUi;
+  lang: Lang;
+  rows: readonly FirmRow[];
+  className?: string;
+  /** The firm shown, by its record's ID. */
+  chosen?: string | null;
+  /** Shows a firm (null: every firm), from the button pressed. */
+  choose?: (firm: string | null, from: HTMLElement) => void;
+}) {
   const u = t.subcontracts;
   const holds = rows.some((r) => r.figures.earned !== null && !parseDecimal(r.firm.body.retention || "0").isZero());
   return (
@@ -45,7 +63,8 @@ export function FirmBars({ t, lang, rows, className }: { t: DesktopUi; lang: Lan
           ["h-[8px] w-[14px] bg-series-cost forced-colors:bg-[Highlight]", u.chart.invoiced],
         ]}
       />
-      <ul className="m-0 mt-3 grid list-none gap-3.5 p-0">
+      {/* Pressable, each firm's button carries its own breath (py-1.5), so the firms keep their spacing. */}
+      <ul className={cn("m-0 mt-3 grid list-none p-0", choose ? "gap-0.5" : "gap-3.5")}>
         {rows.map((r) => {
           const earned = r.figures.earned;
           const payable = earned ? payableOf(earned, r.firm.body.retention) : null;
@@ -56,17 +75,27 @@ export function FirmBars({ t, lang, rows, className }: { t: DesktopUi; lang: Lan
             earned: earned ? kr(lang, earned) : u.chart.notMeasured,
             invoiced: kr(lang, r.figures.invoiced),
           });
-          return (
-            <li
-              key={r.firm.head.id}
-              className="grid grid-cols-[minmax(0,13rem)_minmax(0,1fr)_minmax(0,11rem)] items-center gap-x-4 text-[13px] @max-[700px]/work:grid-cols-[minmax(0,1fr)_minmax(0,9rem)]"
-              title={label}
-            >
+          const id = r.firm.head.id;
+          const on = chosen === id;
+          const grid =
+            "grid grid-cols-[minmax(0,13rem)_minmax(0,1fr)_minmax(0,11rem)] items-center gap-x-4 text-[13px] @max-[700px]/work:grid-cols-[minmax(0,1fr)_minmax(0,9rem)]";
+          const marks = (
+            <>
               <span className="sr-only">{label}</span>
-              <span className="min-w-0 truncate font-medium text-ink @max-[700px]/work:col-start-1 @max-[700px]/work:row-start-1">
+              {/* In a button the label above names it; the name is drawn only. */}
+              <span
+                aria-hidden={choose ? true : undefined}
+                className="min-w-0 truncate font-medium text-ink @max-[700px]/work:col-start-1 @max-[700px]/work:row-start-1"
+              >
                 {r.firm.body.name}
               </span>
-              <span className="grid gap-[2px] @max-[700px]/work:col-span-2 @max-[700px]/work:row-start-2" aria-hidden="true">
+              <span
+                className={cn(
+                  "grid gap-[2px] @max-[700px]/work:col-span-2 @max-[700px]/work:row-start-2",
+                  chosen !== null && !on && "opacity-30",
+                )}
+                aria-hidden="true"
+              >
                 <span className="flex h-[8px] gap-[2px] rounded-[2px] bg-[var(--track)]">
                   <span
                     data-part="payable"
@@ -104,6 +133,33 @@ export function FirmBars({ t, lang, rows, className }: { t: DesktopUi; lang: Lan
                   {fill(u.chart.beyond, { amount: kr(lang, beyond) })}
                 </span>
               ) : null}
+            </>
+          );
+          return choose ? (
+            <li key={id} title={label}>
+              <button
+                type="button"
+                aria-pressed={on}
+                className={cn(
+                  grid,
+                  "firm-press -mx-2 w-[calc(100%+1rem)] cursor-pointer rounded-[6px] border-0 bg-transparent px-2 py-1.5 text-left hover:bg-hover",
+                  on && "bg-hover shadow-[inset_3px_0_0_var(--accent)]",
+                )}
+                onClick={(e) => choose(on ? null : id, e.currentTarget)}
+                onKeyDown={(e) => {
+                  // Escape puts every firm back (the Same Marks Rule).
+                  if (e.key === "Escape" && chosen !== null) {
+                    e.preventDefault();
+                    choose(null, e.currentTarget);
+                  }
+                }}
+              >
+                {marks}
+              </button>
+            </li>
+          ) : (
+            <li key={id} className={grid} title={label}>
+              {marks}
             </li>
           );
         })}
