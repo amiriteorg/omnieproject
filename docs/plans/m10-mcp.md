@@ -1,8 +1,19 @@
 # Module 10: Omnie's records for other agents, read-only
 
-The plan for module 10, written before the code. It needs the owner's decisions below before any of it is built: it
-adds a way into the organization's records that is not a person in a browser, and it sends what people keep in Omnie
-to another company's AI model.
+The plan for module 10, written before the code. It adds a way into the organization's records that is not a person
+in a browser, and it sends what people keep in Omnie to another company's AI model, so the owner decided it first.
+
+## Decided (the owner, 2026-12-21)
+
+"Module 10 approved": the plan as recommended below.
+
+1. **Where:** option A, on the portal: MCP over Streamable HTTP at `app.omnie.dk/mcp`, agents authorized with OAuth 2.1
+   and the person's passkey. An ADR records it before the code.
+2. **Consent:** the administrator consents to `mcp` once for the organization, and each person allows each agent;
+   either can be withdrawn, and the next call is refused.
+3. **People:** as recommended. Hours as totals per project and week, never per person; who approved a record by role,
+   not by name; no customer's personal details; never a fitter's name, a score or a ranking.
+4. **e-conomic:** unchanged. Nothing read from e-conomic goes to an agent until e-conomic's answer to D-5 covers it.
 
 ## Where things are today
 
@@ -30,7 +41,7 @@ All read-only. Nothing an agent does changes, approves or sends anything (FIN-01
 Every figure keeps the rules the desktop's MCP has: an exact decimal string with its source, or missing with a reason,
 never a zero for an unknown.
 
-## Decisions the owner needs to make
+## The decisions, as they were put to the owner
 
 ### 1. Where the MCP runs
 
