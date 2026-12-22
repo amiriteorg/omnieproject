@@ -164,8 +164,8 @@ export function Money({
         // The parts of one formatted amount never reorder, so their position is their identity. The øre and currency
         // are quiet, 0.62em in Ink 3; a negative amount's in its full red, quiet by size alone, as faded red fell under
         // 4.5:1 in the light theme.
-        // biome-ignore lint/suspicious/noArrayIndexKey: see above
         <span
+          // biome-ignore lint/suspicious/noArrayIndexKey: see above
           key={i}
           className={minor ? "minor font-medium text-[max(0.62em,11px)] text-ink-3 tracking-normal [.neg_&]:text-inherit" : undefined}
         >

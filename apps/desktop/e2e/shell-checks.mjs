@@ -81,10 +81,10 @@ const aside = (pg) => pg.locator("aside");
   const groups = await aside(pg).locator(".places p").allInnerTexts();
   const places = await aside(pg).locator(".places button").allInnerTexts();
   check(
-    "the places in two groups, Overblik and Opsætning, Indstillinger last",
-    groups.map((g) => g.toLowerCase()).join("|") === "overblik|opsætning" &&
+    "the places grouped by what they are for, a group with none left out, Indstillinger last",
+    groups.map((g) => g.toLowerCase()).join("|") === "udførelse|økonomi|opsætning" &&
       places.map((x) => x.replace(/\s+\d+$/, "").trim()).join("|") ===
-        "Projekter|Tidslinje|Nøgletal|Fejl i Budgetark|Bemanding|Tillæg|Datakilder|Indstillinger",
+        "Projekter|Tidslinje|Bemanding|Tillæg|Nøgletal|Fejl i Budgetark|Datakilder|Indstillinger",
     places.join("|"),
   );
   const marks = () =>

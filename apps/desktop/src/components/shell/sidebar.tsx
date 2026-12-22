@@ -99,7 +99,7 @@ function NavItem({
         "forced-colors:aria-[current=page]:not-focus-visible:-outline-offset-1 forced-colors:aria-[current=page]:not-focus-visible:outline-1 forced-colors:aria-[current=page]:not-focus-visible:outline-[CanvasText] forced-colors:aria-[current=page]:not-focus-visible:outline-solid",
       )}
     >
-      <Icon name={icon} />
+      <Icon name={icon} size={folded ? 19 : 16} />
       <span className={folded ? "sr-only" : "min-w-0 flex-1 truncate text-left"}>{label}</span>
       {folded && count !== undefined && !plain ? (
         <span className="absolute top-0.5 right-0.5 min-w-[15px] rounded-full bg-primary px-1 text-center font-semibold text-[10px] text-primary-foreground tabular-nums leading-[15px]">
@@ -248,9 +248,13 @@ export function Sidebar({
   };
   // Opened as a drawer, the keyboard starts on the place you are at, as a menu does.
   const aside = useRef<HTMLElement>(null);
+  // The place you are at is in sight, however low the window.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: again as the place changes, or the menu opens or folds.
   useEffect(() => {
-    if (drawer && open) aside.current?.querySelector<HTMLElement>(".places [aria-current=page]")?.focus({ preventScroll: true });
-  }, [drawer, open]);
+    const here = aside.current?.querySelector<HTMLElement>(".places [aria-current=page]");
+    here?.scrollIntoView({ block: "nearest" });
+    if (drawer && open) here?.focus({ preventScroll: true });
+  }, [drawer, open, folded, place]);
   return (
     <aside
       ref={aside}
