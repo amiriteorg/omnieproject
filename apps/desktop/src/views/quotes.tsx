@@ -8,7 +8,7 @@ import { Button } from "../components/ui/button.tsx";
 import { ExportButton, KPI_NOTE } from "../components.tsx";
 import { Icon } from "../icons.tsx";
 import { position, type Scale, scaleFor } from "../lib/chart.ts";
-import { headlineAmount } from "../lib/finances.ts";
+import { headlineAmount, headlineMoney } from "../lib/finances.ts";
 import { localToday } from "../lib/phases.ts";
 import { figuresOf, inStage, monthsOf, quotesReport, reasonsOf, type Sale, type SalesMonth, sourcesOf, totalOf } from "../lib/quotes.ts";
 import { mayApprove, mayWrite, type Records, recordsHere } from "../lib/records.ts";
@@ -306,7 +306,7 @@ function Says({ t, lang, sales, today }: { t: DesktopUi; lang: Lang; sales: read
   const f = figuresOf(sales, today);
   return (
     <p className="quotes-says m-0 mb-5 font-semibold text-figure tracking-[-0.015em]">
-      {f.out.count === 0 ? w.none : fill(w.out, { amount: headlineAmount(lang, f.out.value, f.out.value) })}
+      {f.out.count === 0 ? w.none : fill(w.out, { amount: headlineMoney(lang, f.out.value) })}
       {f.due > 0 ? <span className="text-warn"> · {f.due === 1 ? w.dueOne : fill(w.due, { count: f.due })}</span> : null}
     </p>
   );

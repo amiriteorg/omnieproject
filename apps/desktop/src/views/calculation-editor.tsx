@@ -589,8 +589,9 @@ export function CalculationEditor({
         className="mb-0"
         title={working.title.trim() || c.newTitle}
         beside={
-          // A saved draft says nothing here: how far its quote has come is said right under it.
-          head && !approved && !dirty ? null : (
+          // A saved draft says nothing here: how far its quote has come is said right under it. Nor does a new one: the line
+          // under the title says it isn't saved yet.
+          !approved && !(head && dirty) ? null : (
             <span
               className={cn("calc-state inline-flex items-center gap-1.5 font-medium text-body", approved ? "text-good" : "text-ink-2")}
             >

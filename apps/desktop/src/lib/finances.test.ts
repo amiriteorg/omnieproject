@@ -7,6 +7,7 @@ import {
   currentMonth,
   emptyLine,
   headlineAmount,
+  headlineMoney,
   isOver,
   isUnknown,
   leftCell,
@@ -229,6 +230,19 @@ describe("headline amounts", () => {
     ["en", "4500", "4500", "DKK 4,500"],
   ] as const)("%s %s beside %s reads %s", (lang, value, largest, expected) => {
     expect(headlineAmount(lang, d(value), d(largest)).replaceAll("\u00a0", " ")).toBe(expected);
+  });
+});
+
+describe("an amount in a sentence of its own", () => {
+  it.each([
+    ["da", "1884000", "1,9 mio. kr."],
+    ["da", "416100", "416 t kr."],
+    ["da", "4500", "4.500 kr."],
+    ["en", "1884000", "DKK 1.9m"],
+    ["en", "416100", "DKK 416k"],
+    ["en", "4500", "DKK 4,500"],
+  ] as const)("%s %s says its currency once: %s", (lang, value, expected) => {
+    expect(headlineMoney(lang, parseDecimal(value)).replaceAll("\u00a0", " ")).toBe(expected);
   });
 });
 

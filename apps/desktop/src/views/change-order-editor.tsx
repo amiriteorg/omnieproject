@@ -463,7 +463,7 @@ export function ChangeOrderEditor({
             className={cn("change-order-state inline-flex items-center gap-1.5 font-medium text-body", signed ? "text-good" : "text-ink-2")}
           >
             {signed ? <Icon name="check" size={15} /> : null}
-            {dirty && !signed ? c.unsaved : r.status[status]}
+            {dirty && head && !signed ? c.unsaved : r.status[status]}
           </span>
         }
         summary={

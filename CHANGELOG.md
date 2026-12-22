@@ -6,6 +6,12 @@ repository on GitHub starts its own numbering.
 
 ## Unreleased
 
+- **Kalkulationer says what is being worked on**, in kroner, and each estimate its price. One that is sent, won or lost says so
+  and isn't counted as a draft any more. A new record says once that it isn't saved yet, not twice.
+- **Tilbud said "kr. kr."** when what was out with customers came to under a million; the currency is said once.
+- **EDATE, EOMONTH, WEEKNUM, WORKDAY and NETWORKDAYS over several cells** answer #VALUE! in Regneark, as in Excel, where they
+  quietly worked from the first cell.
+- **Windows' high contrast:** the sheet you are on and the tools that are on in Regneark are outlined.
 - **Betalingsplaner and Tillæg say their answer first**, in one sentence: what is left to invoice and how much of it is overdue,
   what waits for a signature. A budget, a change order and a payment plan show the figure they are opened for large, with
   what explains it beside it, as an estimate does. On a tablet the three figures stand side by side.
