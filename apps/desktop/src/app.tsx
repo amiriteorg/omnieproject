@@ -839,6 +839,8 @@ export function App() {
                   lang={lang}
                   owner={portalSession ? `${portalSession.orgId}/${portalSession.userId}` : null}
                   waiting={!capabilities.demo && !portalAsked}
+                  orgId={capabilities.demo ? null : (portalSession?.orgId ?? null)}
+                  role={recordsRole}
                 />
               ) : place === "quotes" ? (
                 <QuotesView
