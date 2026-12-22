@@ -1365,6 +1365,121 @@ html:has(.save-bar) {
   }
 }
 
+/* A phone: a calculation's line and a budget's are two rows each, the name on the first with the whole width, its figures
+   under it. As a table they showed six letters of a name and left the cost past the edge (the audit of 2026-12-22). Every
+   field keeps its own label, so a screen reader loses nothing with the header row. */
+@container work (max-width: 599.98px) {
+  .calc-lines,
+  .calc-lines > tbody,
+  .budget-lines,
+  .budget-lines > tbody {
+    display: block;
+    min-width: 0;
+  }
+  .calc-lines > thead,
+  .budget-lines > thead {
+    display: none;
+  }
+  .calc-lines > tbody > tr,
+  .budget-lines > tbody > tr {
+    display: grid;
+    align-items: center;
+    gap: 2px 4px;
+    padding: 8px 0;
+  }
+  .calc-lines > tbody > tr > *,
+  .budget-lines > tbody > tr > * {
+    display: block;
+    min-width: 0;
+    padding: 0;
+  }
+  .calc-lines > tbody > tr {
+    grid-template-columns: minmax(0, 4fr) minmax(0, 4fr) minmax(0, 5fr) minmax(0, 7fr);
+    grid-template-areas:
+      "text text text cost"
+      "quantity unit each budget"
+      "act act act act";
+  }
+  .calc-lines .line-text {
+    grid-area: text;
+  }
+  .calc-lines .line-quantity {
+    grid-area: quantity;
+  }
+  .calc-lines .line-unit {
+    grid-area: unit;
+  }
+  .calc-lines .line-each {
+    grid-area: each;
+  }
+  .calc-lines .line-of {
+    grid-column: 2 / 4;
+    padding-inline: 8px;
+  }
+  .calc-lines .line-budget {
+    grid-area: budget;
+  }
+  .calc-lines .line-cost {
+    grid-area: cost;
+    padding-right: 8px;
+    font-weight: 500;
+  }
+  /* Moving a line and taking it out: on the line being worked on. */
+  .calc-lines .line-act {
+    grid-area: act;
+  }
+  .calc-lines > tbody > tr:not(:focus-within) .line-act {
+    display: none;
+  }
+  .budget-lines > tbody > tr {
+    grid-template-columns: 30px minmax(0, 1fr) minmax(0, 8.5rem) 36px;
+    grid-template-areas: "no name cost act";
+    padding-inline: 8px 0;
+  }
+  .budget-lines.compared > tbody > tr {
+    grid-template-columns: 30px minmax(0, 1fr) minmax(0, 8.5rem) 36px;
+    grid-template-areas:
+      "no name name act"
+      ". before cost ."
+      ". moved moved .";
+  }
+  .budget-lines .budget-no {
+    grid-area: no;
+  }
+  .budget-lines .budget-name {
+    grid-area: name;
+  }
+  .budget-lines .budget-before {
+    grid-area: before;
+    text-align: left;
+    font-size: var(--type-note);
+  }
+  .budget-lines .budget-before::before {
+    content: attr(data-label) " " / "";
+    color: var(--ink-3);
+  }
+  .budget-lines .budget-cost {
+    grid-area: cost;
+  }
+  .budget-lines .budget-moved {
+    grid-area: moved;
+    padding-right: 12px;
+  }
+  /* Nothing moved: nothing to say. */
+  .budget-lines .budget-moved:not(:has(.budget-change)) {
+    display: none;
+  }
+  .budget-lines .budget-act {
+    grid-area: act;
+  }
+  .budget-lines .budget-total .budget-name {
+    grid-column: 1 / 3;
+  }
+  .budget-lines .budget-total .budget-cost {
+    padding-right: 12px;
+  }
+}
+
 /* A touch screen: no keyboard hints (⌘K, ⌘1) where there is usually no keyboard, and buttons, fields and tabs at least
    44px high, a fingertip's size (Apple's guide; WCAG 2.5.5). A mouse or trackpad keeps the desktop's sizes. */
 @media (hover: none) and (pointer: coarse) {

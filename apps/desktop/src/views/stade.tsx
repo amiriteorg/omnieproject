@@ -1080,7 +1080,7 @@ function StadeEditor({
                     {e.months.month}
                   </th>
                   {stade.parts.map((p) => (
-                    <th key={p.id} scope="col" className={cn(HEAD, "w-[96px] text-right")}>
+                    <th key={p.id} scope="col" className={cn(HEAD, "w-[96px] min-w-[92px] text-right")}>
                       {p.name || "–"}
                     </th>
                   ))}

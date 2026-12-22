@@ -651,6 +651,48 @@ for (const theme of ["light", "dark"]) {
   await pg.close();
 }
 
+// The audit of 2026-12-22: revised without saying why, the portal's own words came back ("reason (mangler)"); and on a phone the
+// page was 583px wide once a figure had moved, the save button below the screen and the costs past the edge.
+{
+  const pg = await page(390);
+  await pg.evaluate(() => {
+    location.hash = "#/budgetter";
+  });
+  await pg.locator(".budgets-ready li", { hasText: "Lyngby Hovedgade 22" }).getByRole("button", { name: "Lav budget" }).click();
+  await save(pg);
+  await approve(pg, "Overdraget");
+  await pg.getByRole("button", { name: "Revidér" }).click();
+  await cost(pg, "2").fill("960000");
+  await cost(pg, "2").press("Tab");
+  const phone = await pg.evaluate(() => {
+    const inside = (e) => e !== null && e.getBoundingClientRect().left >= 0 && e.getBoundingClientRect().right <= innerWidth;
+    return {
+      page: document.documentElement.scrollWidth,
+      name: inside(document.querySelector('.budget-lines [aria-label="Budgetlinje, 2"]')),
+      cost: inside(document.querySelector('.budget-lines [aria-label="Omkostning, 2"]')),
+      moved: inside(document.querySelector(".budget-lines .budget-change")),
+    };
+  });
+  if (pictures) await pg.screenshot({ path: `${pictures}/revision-telefon.png` });
+  check(
+    "on a phone a revision is no wider than the screen, each line's name, cost and change on it",
+    phone.page === 390 && phone.name && phone.cost && phone.moved,
+    JSON.stringify(phone),
+  );
+  await pg.getByRole("button", { name: "Gem", exact: true }).click();
+  await pg.waitForFunction(() => document.querySelector(".budget-message")?.textContent.trim());
+  const at = await pg.evaluate(() => document.activeElement?.getAttribute("aria-label"));
+  check(
+    "saved without a reason, it asks for one, in the field for it",
+    (await message(pg)).includes("En revision siger, hvorfor den laves.") && at === "Hvorfor den revideres",
+    `${await message(pg)} | ${at}`,
+  );
+  await pg.keyboard.insertText("Stål billigere");
+  await save(pg);
+  check("…and is saved once it has it", (await message(pg)).includes("version 1"), await message(pg));
+  await pg.close();
+}
+
 check("no errors in the page", errors.length === 0, errors.join(" | "));
 await browser.close();
 console.log(results.join("\n"));

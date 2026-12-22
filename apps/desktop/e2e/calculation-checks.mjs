@@ -1046,6 +1046,31 @@ for (const theme of ["light", "dark"]) {
   await pg.close();
 }
 
+// The audit of 2026-12-22: on a phone a line showed six letters of its name.
+{
+  const pg = await page(390);
+  await pg.evaluate(() => {
+    location.hash = "#/kalkulationer";
+  });
+  await openDraft(pg);
+  const line = await pg.evaluate(() => {
+    const text = document.querySelector('.calc-lines [aria-label^="Beskrivelse, linje 1"]');
+    const row = text.closest("tr");
+    const fields = [...row.querySelectorAll("input, select, .line-cost")].map((e) => e.getBoundingClientRect());
+    return {
+      name: Math.round(text.getBoundingClientRect().width),
+      inside: fields.every((r) => r.left >= 0 && r.right <= innerWidth && r.width > 40),
+      page: document.documentElement.scrollWidth,
+    };
+  });
+  check(
+    "on a phone a line has its name and every figure on the screen",
+    line.name >= 200 && line.inside && line.page === 390,
+    JSON.stringify(line),
+  );
+  await pg.close();
+}
+
 check("no errors in the page", errors.length === 0, errors.join(" | "));
 await browser.close();
 console.log(results.join("\n"));

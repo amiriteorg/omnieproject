@@ -53,9 +53,11 @@ export function ScrollX({
 }) {
   const { watch, more, scrolled } = useScrollEdges(outer as RefObject<HTMLElement | null> | undefined);
   return (
+    // Relative, so a screen reader's hidden words are placed inside what scrolls: placed against the page, one past the edge
+    // widened a phone's page to 583px, the save button out of sight (the audit of 2026-12-22).
     <div
       ref={watch}
-      className={cn("scroll-x overflow-x-auto", more && cn("more", FADE_RIGHT), className)}
+      className={cn("scroll-x relative overflow-x-auto", more && cn("more", FADE_RIGHT), className)}
       data-scrolled={scrolled || undefined}
     >
       {children}

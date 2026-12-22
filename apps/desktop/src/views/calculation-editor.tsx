@@ -1196,7 +1196,7 @@ function Group({
               const cost = figures?.lines[i];
               return (
                 <tr key={line.id} data-line={line.id} className="group/line border-border border-t">
-                  <td className={CELL}>
+                  <td className={cn(CELL, "line-text")}>
                     <TextField
                       className={QUIET_FIELD}
                       value={line.text}
@@ -1209,7 +1209,7 @@ function Group({
                   </td>
                   {line.kind === "item" ? (
                     <>
-                      <td className={CELL}>
+                      <td className={cn(CELL, "line-quantity")}>
                         <NumberField
                           className={QUIET_FIELD}
                           t={t}
@@ -1221,7 +1221,7 @@ function Group({
                           onValue={(v) => change((x) => updateLine(x, group.id, line.id, { quantity: v }), `quantity:${line.id}`)}
                         />
                       </td>
-                      <td className={CELL}>
+                      <td className={cn(CELL, "line-unit")}>
                         <TextField
                           className={QUIET_FIELD}
                           value={line.unit}
@@ -1231,7 +1231,7 @@ function Group({
                           onValue={(v) => change((x) => updateLine(x, group.id, line.id, { unit: v }), `unit:${line.id}`)}
                         />
                       </td>
-                      <td className={CELL}>
+                      <td className={cn(CELL, "line-each")}>
                         <NumberField
                           className={QUIET_FIELD}
                           t={t}
@@ -1246,7 +1246,7 @@ function Group({
                     </>
                   ) : (
                     <>
-                      <td className={CELL}>
+                      <td className={cn(CELL, "line-quantity")}>
                         <NumberField
                           className={QUIET_FIELD}
                           t={t}
@@ -1258,18 +1258,18 @@ function Group({
                           onValue={(v) => change((x) => updateLine(x, group.id, line.id, { percent: v }), `percent:${line.id}`)}
                         />
                       </td>
-                      <td className={cn(CELL, "px-2 pt-2 text-note text-ink-3")} colSpan={2}>
+                      <td className={cn(CELL, "line-of px-2 pt-2 text-note text-ink-3")} colSpan={2}>
                         {c.percentOf}
                       </td>
                     </>
                   )}
-                  <td className={CELL}>{budgetSelect(line, n)}</td>
-                  <td className={cn(CELL, "px-2 pt-2 text-right tabular-nums")}>{cost ? amount(lang, cost) : "–"}</td>
+                  <td className={cn(CELL, "line-budget")}>{budgetSelect(line, n)}</td>
+                  <td className={cn(CELL, "line-cost px-2 pt-2 text-right tabular-nums")}>{cost ? amount(lang, cost) : "–"}</td>
                   {editable ? (
                     <td
                       className={cn(
                         CELL,
-                        "whitespace-nowrap text-right opacity-0 focus-within:opacity-100 group-hover/line:opacity-100 pointer-coarse:opacity-100",
+                        "line-act whitespace-nowrap text-right opacity-0 focus-within:opacity-100 group-hover/line:opacity-100 pointer-coarse:opacity-100",
                       )}
                     >
                       <RowButton

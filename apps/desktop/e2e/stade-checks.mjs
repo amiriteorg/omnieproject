@@ -908,6 +908,21 @@ for (const theme of ["light", "dark"]) {
   await pg.close();
 }
 
+// The audit of 2026-12-22: on a phone a percent lost its decimal ("33,6" cut at "33,").
+{
+  const pg = await page(390);
+  await pg.evaluate(() => {
+    location.hash = "#/stade";
+  });
+  await pg.locator(".stade-table button, main li button").first().click();
+  await pg.locator(".stade-months-table").waitFor();
+  const cut = await pg
+    .locator(".stade-months-table td[data-fix] input")
+    .evaluateAll((all) => all.filter((e) => e.scrollWidth > e.clientWidth).map((e) => e.value));
+  check("on a phone every percent is shown whole", cut.length === 0, cut.join(", "));
+  await pg.close();
+}
+
 check("no errors in the page", errors.length === 0, errors.join(" | "));
 await browser.close();
 console.log(results.join("\n"));

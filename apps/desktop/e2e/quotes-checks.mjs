@@ -166,6 +166,7 @@ const audit = async (pg) => {
   );
   check("…with where it came from as it was set", (await strip.getByLabel("Kommer fra").inputValue()) === "recommended");
   await strip.getByRole("button", { name: /^Vundet/ }).click();
+  await pg.locator(".quote-done").getByRole("button", { name: "Fortryd" }).waitFor();
   await pg.waitForTimeout(200);
   await pg.getByRole("button", { name: "Alle tilbud" }).click();
   await pg.locator(LOADED).first().waitFor();
@@ -288,6 +289,25 @@ for (const [name, options] of [
     check(`${at}: nothing breaks AA`, wrong.length === 0, wrong.join(" | "));
     await pg.close();
   }
+
+// The audit of 2026-12-22: won, then approved, Fortryd was still offered and said the quote was back as it was. It wasn't.
+{
+  const pg = await page();
+  await card(pg, "Fjordgade 17").getByRole("button", { name: "Fjordgade 17", exact: true }).click();
+  const strip = pg.locator(".quote-strip");
+  await strip.getByRole("button", { name: /^Vundet/ }).click();
+  const back = pg.locator(".quote-done").getByRole("button", { name: "Fortryd" });
+  await back.waitFor();
+  await pg.waitForTimeout(200);
+  await pg.getByRole("button", { name: "Godkend", exact: true }).click();
+  const dialog = pg.getByRole("alertdialog");
+  await dialog.getByRole("textbox").fill("Kunden sagde ja");
+  await dialog.getByRole("button", { name: "Godkend" }).click();
+  await pg.locator(".calc-approved").waitFor();
+  await pg.waitForTimeout(400);
+  check("a win can't be taken back once its calculation is approved", (await back.count()) === 0);
+  await pg.close();
+}
 
 check("no page errors", errors.length === 0, errors.join(" | "));
 await browser.close();
