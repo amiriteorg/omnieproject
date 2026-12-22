@@ -193,6 +193,30 @@ const audit = async (pg) => {
   await pg.getByRole("button", { name: "Nyt tilbud" }).click();
   await pg.locator(".calculation-editor").waitFor();
   check("Nyt tilbud starts a calculation", (await pg.getByRole("heading", { level: 1 }).innerText()).trim() === "Ny kalkulation");
+  // The audit of 2026-12-22: one begun and not saved was said only in Kalkulationer, so in Tilbud it looked lost.
+  await pg
+    .getByRole("textbox", { name: /^(Titel|Navn|Overskrift)/ })
+    .first()
+    .fill("Kladdevej 9");
+  await pg.getByRole("button", { name: "Alle tilbud" }).click();
+  await pg.locator(LOADED).first().waitFor();
+  check(
+    "one begun and not saved is said in Tilbud",
+    /Kladdevej 9 Ny, ikke gemt/.test(
+      flat(
+        await pg
+          .locator(".quotes-unsaved")
+          .innerText()
+          .catch(() => ""),
+      ),
+    ),
+  );
+  await pg.locator(".quotes-unsaved").getByRole("button", { name: "Kladdevej 9" }).click();
+  await pg.locator(".calculation-editor").waitFor();
+  check(
+    "…and opens as it was left",
+    await pg.locator(".calculation-editor input").evaluateAll((l) => l.some((e) => e.value === "Kladdevej 9")),
+  );
   await pg.getByRole("button", { name: "Alle tilbud" }).click();
   await pg.locator(LOADED).first().waitFor();
   await pg.getByRole("button", { name: "Eksportér" }).click();

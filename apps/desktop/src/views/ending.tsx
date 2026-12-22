@@ -509,6 +509,8 @@ export function WhereWeEnd({
         </p>
       )}
       <Verdict t={t} lang={lang} row={row} expected={f.result} />
+      {/* The picture right under the answer: what moved it, before any other figure (the audit of 2026-12-22). */}
+      {b === null ? null : <DbBridge t={t} lang={lang} b={b} row={row} open={open} setOpen={setOpen} />}
       {/* The two amounts behind it, on the same four columns as the key figures under them, and no louder: the sentence
           above is the answer (the owner, 2026-12-22: "my eyes dont know where to go"). */}
       <dl className="ending-figures m-0 mb-4 grid grid-cols-4 gap-x-8 gap-y-5 px-5 pt-3 @max-[900px]/work:grid-cols-2 @max-[480px]/work:gap-x-4">
@@ -543,12 +545,12 @@ export function WhereWeEnd({
         />
       </dl>
       <Pace t={t} lang={lang} row={row} expectedCost={f.cost} stade={stade} />
-      {b === null ? null : <DbBridge t={t} lang={lang} b={b} row={row} open={open} setOpen={setOpen} />}
       {/* Hvorfor: under a hairline, a quiet heading, then the regulation and the lines furthest past their budget, where
           the bridge doesn't draw them; nothing where it has nothing more to say. */}
       {why ? (
         <div className="ending-why border-border border-t px-5 pt-[14px]">
-          <h3 className="m-0 mb-[6px] font-medium text-body text-ink-2">{t.project.why}</h3>
+          {/* Named only where it says why: with the bridge drawn, what is left here is what the figure leaves out. */}
+          {drawn ? null : <h3 className="m-0 mb-[6px] font-medium text-body text-ink-2">{t.project.why}</h3>}
           <ul className="m-0 list-none p-0">
             {!drawn && regulated !== null && f.regulated !== null ? (
               <li className={NOTE}>

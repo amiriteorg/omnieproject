@@ -251,6 +251,12 @@ export function BudgetsView({
         </p>
       ) : (
         <div className="grid gap-4">
+          {/* The answer first (the audit of 2026-12-22): what waits here. */}
+          {waitingFor.length > 0 ? (
+            <p className="budgets-says m-0 mb-1 font-semibold text-figure text-ink leading-[1.3] tracking-[-0.018em] tabular-nums">
+              {waitingFor.length === 1 ? b.ready.waitsOne : fill(b.ready.waits, { count: waitingFor.length })}
+            </p>
+          ) : null}
           {list.unreadable > 0 ? (
             <p className="banner warning m-0" role="status">
               {list.unreadable === 1 ? b.unreadableOne : fill(b.unreadable, { count: list.unreadable })}
@@ -299,7 +305,7 @@ export function BudgetsView({
               </ul>
             </Panel>
           ) : null}
-          {chains.length === 0 ? (
+          {chains.length === 0 && waitingFor.length > 0 ? null : chains.length === 0 ? (
             <Panel>
               <p className={EMPTY}>{writes ? b.noneWrite : b.none}</p>
             </Panel>

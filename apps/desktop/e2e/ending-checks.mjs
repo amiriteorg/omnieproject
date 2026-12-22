@@ -76,6 +76,16 @@ async function page({ lang = "da", project = "Strandvejen 12", height = 820, dat
     (await text(panel.locator(".ending-rule"))).includes("Ikke medregnet: omkostninger, der ikke er bogført"),
   );
 
+  // The audit of 2026-12-22: what moved it was the fifth thing said, under two figures and the stade.
+  const order = await panel.evaluate((e) =>
+    [".ending-says", ".ending-bridge", ".ending-figures"].map((s) => Math.round(e.querySelector(s)?.getBoundingClientRect().top ?? -1)),
+  );
+  check(
+    "the picture of what moved it stands right under the answer",
+    order[0] > 0 && order[0] < order[1] && order[1] < order[2],
+    order.join(),
+  );
+
   // Place 2 of docs/plans/thinking-out-loud.md: the answer first, in one sentence, said to a screen reader as it changes.
   const says = panel.locator(".ending-says");
   check(
@@ -506,12 +516,15 @@ function changed(change) {
     narrow.length > 2 && narrow.every((w) => w >= 2) && wide <= 390,
     `${narrow.join()} | ${wide}`,
   );
-  // …and what is wider than the window says so: the sections bar and the cost table fade at their right edge (the QC
-  // of 2026-12-20: "Stade" was cut at the bar's edge, and the cost table's Tilbage out of sight, with no hint).
+  // …and what is wider than the window says so: the sections bar fades at its right edge (the QC of 2026-12-20: "Stade"
+  // was cut at the bar's edge, and the cost table's Tilbage out of sight, with no hint). The cost table fits since the
+  // audit of 2026-12-22: every line's Tilbage stands inside the window.
   const hints = await pg.evaluate(() => {
     const bar = document.querySelector(".section-bar");
     const table = document.querySelector(".scroll-x");
+    const left = [...document.querySelectorAll("table.costs .cost-left")].filter((c) => c.getClientRects().length > 0);
     return {
+      left: left.length > 5 && left.every((c) => c.getBoundingClientRect().right <= innerWidth),
       bar: bar ? bar.scrollWidth > bar.clientWidth : null,
       barFades: document.querySelector(".section-bar .section-more") !== null,
       table: table ? table.scrollWidth > table.clientWidth : null,
@@ -519,8 +532,8 @@ function changed(change) {
     };
   });
   check(
-    "at 390 px, the sections bar and the cost table fade at their edge while there is more",
-    hints.bar === true && hints.barFades && hints.table === true && hints.tableFades,
+    "at 390 px, the sections bar fades at its edge while there is more, and the cost table needs no scrolling",
+    hints.bar === true && hints.barFades && hints.table === false && !hints.tableFades && hints.left,
     JSON.stringify(hints),
   );
   await pg.close();

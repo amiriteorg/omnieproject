@@ -172,7 +172,11 @@ export function offerDocument(c: OfferUi, lang: Lang, source: OfferSource): Offe
     blocks,
     footer: { text: number ? fill(c.footer, { reference: number }) : c.footerDraft, page: c.page },
   };
-  const name = exportName(number ? [c.fileWord, number] : [c.fileWord], new Date(`${source.today}T12:00:00Z`), "pdf");
+  const name = exportName(
+    [c.fileWord, offer.title || source.title, ...(number ? [number] : [])],
+    new Date(`${source.today}T12:00:00Z`),
+    "pdf",
+  );
   return { ok: true, document, name };
 }
 

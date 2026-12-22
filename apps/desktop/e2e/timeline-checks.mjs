@@ -24,6 +24,9 @@ async function page(portfolio = p) {
   await pg.locator(".places").getByRole("button", { name: "Tidslinje" }).click();
   await pg.getByRole("heading", { name: "Tidslinje", level: 1 }).waitFor();
   await pg.locator(".tl-rows").waitFor();
+  // The audit of 2026-12-22: the page had no answer. Of the projects under way, the one whose sheet ends first.
+  const says = (await pg.locator(".timeline-says").innerText()).trim();
+  check("the page says first which project ends first, and when", / slutter først, i [a-zæøå]+ \d{4}$/.test(says), says);
   check(
     "the timeline is the current place in the sidebar",
     (await pg.locator(".places").getByRole("button", { name: "Tidslinje" }).getAttribute("aria-current")) === "page",

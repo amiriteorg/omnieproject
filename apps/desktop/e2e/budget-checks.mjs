@@ -73,9 +73,10 @@ const toList = async (pg) => {
   await toBudgets(pg);
   const ready = await pg.locator(".budgets-ready").innerText();
   check(
-    "the sold calculation waits for a budget, with its project; there are no budgets yet",
+    "the sold calculation waits for a budget, with its project; the page says so first, and never that there is nothing",
     /Lyngby Hovedgade 22, solgt\s*048 Lyngby Hovedgade 22/.test(ready) &&
-      (await pg.getByText("Ingen budgetter endnu").count()) === 1 &&
+      (await pg.getByText("Ingen budgetter endnu").count()) === 0 &&
+      /^\d+ solgte? kalkulation(er)? mangler et budget$/.test(await pg.locator(".budgets-says").innerText()) &&
       !ready.includes("Eksempelvej 7"),
     ready,
   );
@@ -240,7 +241,7 @@ const toList = async (pg) => {
   const waiting = await pg.locator(".budgets-ready").innerText();
   check(
     "approved in Kalkulationer, it waits in Budgetter; its project is chosen in the budget",
-    /Eksempelvej 7, tilbud\s*Intet projekt endnu: vælges i budgettet/.test(waiting),
+    /Eksempelvej 7, tilbud\s*Intet projekt endnu/.test(waiting),
     waiting,
   );
   await pg.locator(".budgets-ready li", { hasText: "Eksempelvej 7" }).getByRole("button", { name: "Lav budget" }).click();

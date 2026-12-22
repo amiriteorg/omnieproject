@@ -33,7 +33,8 @@ let wayBack: (() => void) | null = null;
 /** Opens a calculation, or a new one, the next time the place is shown; closed, it goes `back`. */
 export function showInCalculations(which: string | "new", back: () => void): void {
   newWanted = which === "new";
-  lastOpened = which === "new" ? null : { kind: "stored", id: which };
+  // One begun and not saved yet is opened as it was left (the audit of 2026-12-22); else the record.
+  lastOpened = which === "new" ? null : (keptDrafts().get(which)?.opened ?? { kind: "stored", id: which });
   wayBack = back;
 }
 
