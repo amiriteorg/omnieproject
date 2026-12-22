@@ -1365,6 +1365,85 @@ html:has(.save-bar) {
   }
 }
 
+/* A phone: a cost type is two rows, what is left of it (or how far over it is) beside its name, what is spent of its budget
+   under it. The table hid just those two past the edge (the audit of 2026-12-22). */
+@container work (max-width: 599.98px) {
+  .costs,
+  .costs > tbody,
+  .costs > tfoot {
+    display: block;
+  }
+  .costs > thead {
+    display: none;
+  }
+  .costs > * > tr {
+    display: block;
+    border-top: 1px solid var(--line);
+  }
+  .costs > * > :is(.cost-line, .cost-group, .cost-child, .cost-total) {
+    display: grid;
+    grid-template-columns: 24px auto auto minmax(0, 1fr) auto;
+    grid-template-areas:
+      "no name name name left"
+      ". spent budget used edit";
+    align-items: baseline;
+    gap: 2px 6px;
+    padding: 9px 20px 9px 16px;
+  }
+  .costs > * > tr > :is(td, th) {
+    display: block;
+    width: auto;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+  }
+  .costs .line-number {
+    grid-area: no;
+    text-align: left;
+  }
+  .costs .cost-name {
+    grid-area: name;
+  }
+  .costs .cost-left {
+    grid-area: left;
+  }
+  .costs .cost-left[data-label]::before {
+    content: attr(data-label) " " / "";
+    color: var(--ink-3);
+    font-size: var(--type-note);
+    font-weight: 400;
+  }
+  .costs .cost-spent {
+    grid-area: spent;
+  }
+  .costs .cost-budget {
+    grid-area: budget;
+  }
+  .costs .cost-budget::before {
+    content: attr(data-label) " " / "";
+  }
+  .costs :is(.cost-spent, .cost-budget) {
+    color: var(--ink-2);
+    font-size: var(--type-note);
+    font-weight: 400;
+  }
+  .costs .meter-col {
+    grid-area: used;
+  }
+  .costs .edit-col {
+    grid-area: edit;
+    /* A fingertip's size, over the row rather than making it taller. */
+    margin-block: -14px;
+    margin-right: -4px;
+  }
+  .costs .meter {
+    justify-content: start;
+  }
+  .costs .meter-value {
+    text-align: left;
+  }
+}
+
 /* A phone: a calculation's line and a budget's are two rows each, the name on the first with the whole width, its figures
    under it. As a table they showed six letters of a name and left the cost past the edge (the audit of 2026-12-22). Every
    field keeps its own label, so a screen reader loses nothing with the header row. */
@@ -1526,7 +1605,6 @@ html:has(.save-bar) {
 /* A phone: the cost and month tables still scroll sideways in their panel, but the cost type gives up some of its width
    so more of the amounts are in view. */
 @container work (max-width: 599.98px) {
-  .costs .cost-name,
   .months tbody th {
     min-width: 150px;
   }

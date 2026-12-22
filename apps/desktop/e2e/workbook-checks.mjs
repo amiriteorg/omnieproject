@@ -848,6 +848,34 @@ const audit = async (pg) => {
     (await names()).join() === "Diagram: Salgspris" && (await bars(0)) === 8,
     String(await names()),
   );
+  // The audit of 2026-12-22: it stood past the edge, under an empty column "A1" beside the sheet.
+  const seen = [];
+  const size = pg.viewportSize();
+  for (const [width, height] of [
+    [1440, 900],
+    [1024, 768],
+    [820, 1180],
+  ]) {
+    await pg.setViewportSize({ width, height });
+    await pg.waitForTimeout(250);
+    const chart = await charts.first().boundingBox();
+    const grid = await pg.locator("#workbook-sheet").boundingBox();
+    seen.push({ width, side: Math.round(grid.x + grid.width - chart.x - chart.width), top: Math.round(grid.y + grid.height - chart.y) });
+  }
+  await pg.setViewportSize(size);
+  check(
+    "…whole from side to side at any width, its title in sight",
+    seen.every((x) => x.side >= 0 && x.top > 60),
+    JSON.stringify(seen),
+  );
+  check("nothing stands beside the sheet until a cell has something to tell", (await pg.locator(".workbook-beside").count()) === 0);
+  await go(pg, "D12");
+  await pg.locator(".workbook-beside").waitFor();
+  await pg.getByRole("button", { name: "Om cellen" }).click();
+  check("…and it is closed with a press", (await pg.locator(".workbook-beside").count()) === 0);
+  await go(pg, "D11");
+  check("…and stays so", (await pg.locator(".workbook-beside").count()) === 0);
+  await pg.getByRole("button", { name: "Om cellen" }).click();
   const long = () =>
     charts
       .first()

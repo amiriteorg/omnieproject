@@ -216,6 +216,14 @@ const nextAfter = async (pg, number) => {
     payable > 0 && Math.abs(payable / (payable + held) - 0.9) < 0.01,
     `${payable} + ${held}`,
   );
+  // The audit of 2026-12-22: the filled bar said the whole of the work, 416.100, and was drawn at what may be paid.
+  const kr = (text) => Number(text.replace(/[^\d,]/g, "").replace(",", "."));
+  const lengths = (await nordlys.locator(".firm-amounts > span").allInnerTexts()).map(kr);
+  check(
+    "each amount is the length of its own bar",
+    lengths.length === 3 && Math.abs(lengths[0] / (lengths[0] + lengths[1]) - payable / (payable + held)) < 0.01,
+    `${lengths.join(", ")} · ${payable} + ${held}`,
+  );
   // The audit of 2026-12-21 (charts 5): "Holdes tilbage til aflevering" here and the tile's Tilbageholdt were two amounts
   // called the same, and nothing said the bars are shares of each firm's own contract.
   const chartKey = flat(await pg.locator(".ue-chart .firm-bars").first().innerText());
@@ -257,8 +265,8 @@ const nextAfter = async (pg, number) => {
       .innerText()
       .catch(() => ""),
   );
-  // Work done, held back of it (charts 5), and invoiced.
-  check("its amounts are said in kroner", amounts === "416.100 kr. 41.610 kr. 400.000 kr.", amounts);
+  // What may be paid of the work done, held back of it (charts 5), and invoiced: the first two are the work, 416.100.
+  check("its amounts are said in kroner", amounts === "374.490 kr. 41.610 kr. 400.000 kr.", amounts);
   check(
     "a firm within the work has no such line",
     (await pg.locator(".ue-chart li").filter({ hasText: "Højt & Sikkert" }).locator(".firm-beyond").count()) === 0,

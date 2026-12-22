@@ -3972,6 +3972,7 @@ const EN = {
       title: "Invoiced against work done",
       note: "For each firm, as a share of its contract: what the work is worth at its progress on top, what the firm has invoiced below. The filled part on top may be paid; the open part is held back until handover. Where the lower bar reaches past the filled part, more is invoiced than the work.",
       earned: "Earned at progress",
+      payable: "Payable for work done",
       held: "Held back of work done",
       scale: "Share of the firm's contract",
       beyond: "{amount} beyond the work",

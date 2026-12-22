@@ -555,6 +555,31 @@ const focusedId = (pg) => pg.evaluate(() => document.activeElement?.id ?? docume
   await pg.close();
 }
 
+// ── On a phone (the audit of 2026-12-22: what is left of each cost type was past the edge) ─────────────────────────────
+{
+  const pg = await page({ width: 390, theme: "light" });
+  await glasRow(pg).waitFor();
+  const cost = await glasRow(pg).evaluate((row) => {
+    const box = (s) => row.querySelector(s)?.getBoundingClientRect();
+    const all = [".cost-name", ".cost-spent", ".cost-budget", ".cost-left", ".meter-value"].map(box);
+    return {
+      inside: all.every((r) => r && r.width > 0 && r.left >= 0 && r.right <= innerWidth),
+      page: document.documentElement.scrollWidth,
+    };
+  });
+  check(
+    "on a phone a cost type has its budget, what is spent and what is left on the screen",
+    cost.inside && cost.page <= 390,
+    JSON.stringify(cost),
+  );
+  await glasRow(pg).getByRole("button", { name: "Justér budgettet for 14 Glas" }).click();
+  const form = await pg
+    .locator("form.edit-form")
+    .evaluate((e) => ({ left: e.getBoundingClientRect().left, right: e.getBoundingClientRect().right }));
+  check("…and its budget can be adjusted there", form.left >= 0 && form.right <= 390, JSON.stringify(form));
+  await pg.close();
+}
+
 // ── At 900px, in the light theme ────────────────────────────────────────────────────────────────────────────────────
 {
   const pg = await page({ width: 900, theme: "light", edits: [edit("Glas", "14", "250000", "190000", "Ekstra glas")] });

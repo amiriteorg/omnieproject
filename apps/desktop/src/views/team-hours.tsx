@@ -945,13 +945,15 @@ function ByProject({
   return (
     <Panel aria-labelledby={id} className="team-projects">
       <PanelHead id={id} title={w.byProject.title} info={w.byProject.note} />
-      <ul className="m-0 grid list-none gap-2.5 px-5 pt-2 pb-5">
+      {/* One set of columns for every row: each had its own, by how wide its words were, so a longer bar could be fewer hours
+          (the audit of 2026-12-22). */}
+      <ul className="m-0 grid list-none grid-cols-[minmax(0,14rem)_minmax(0,1fr)_auto] gap-x-3 gap-y-2.5 px-5 pt-2 pb-5 @max-[520px]/work:grid-cols-[minmax(0,1fr)_auto]">
         {rows.map((r) => (
           <li
             key={r.project}
             // On a phone the bar has a row of its own under the name and the hours (the audit of 2026-12-20 found no room
             // left for it at 390 px).
-            className="grid grid-cols-[minmax(0,14rem)_minmax(0,1fr)_auto] items-center gap-3 text-body @max-[520px]/work:grid-cols-[minmax(0,1fr)_auto] @max-[520px]/work:gap-y-1.5"
+            className="col-span-full grid grid-cols-subgrid items-center text-body @max-[520px]/work:gap-y-1.5"
           >
             <span className="min-w-0 truncate @max-[520px]/work:col-start-1 @max-[520px]/work:row-start-1">
               <span className="mr-1.5 text-ink-3 tabular-nums">{r.project}</span>

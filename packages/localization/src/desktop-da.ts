@@ -3973,6 +3973,7 @@ export const desktopDa: DesktopUi = {
       title: "Faktureret mod udført arbejde",
       note: "For hvert firma, som andel af dets kontrakt: øverst hvad arbejdet er værd efter stade, nederst hvad firmaet har faktureret. Den udfyldte del øverst må betales; den åbne tilbageholdes til aflevering. Når den nederste længere end den udfyldte, er der faktureret ud over arbejdet.",
       earned: "Udført efter stade",
+      payable: "Må betales af udført",
       held: "Tilbageholdes af udført",
       /** Beside the key: what the bars' lengths are, firm by firm (the audit of 2026-12-21, charts 5). */
       scale: "Andel af firmaets kontrakt",

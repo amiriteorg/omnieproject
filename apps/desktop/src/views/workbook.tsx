@@ -33,6 +33,7 @@ import { ON, QuietButton } from "../components/panel.tsx";
 import { Button } from "../components/ui/button.tsx";
 import { Icon } from "../icons.tsx";
 import { MAC } from "../lib/platform.ts";
+import { recall, remember } from "../lib/remember.ts";
 import { cn } from "../lib/utils.ts";
 import { chartFrom } from "../lib/workbooks/chart.ts";
 import { type Block, blockName, type Clip, type Desk, type Edit, type Place, sheetInFormula } from "../lib/workbooks/desk.ts";
@@ -95,6 +96,7 @@ type Drag =
   /** A column's edge: where it was taken, and its width then, in pixels. */
   | { readonly kind: "width"; readonly column: number; readonly from: number; readonly was: number };
 
+const BESIDE_KEY = "omnie.sheet.beside";
 const one = (s: Spot): Block => ({ fromRow: s.row, toRow: s.row, fromColumn: s.column, toColumn: s.column });
 const between = (a: Spot, b: Spot): Block => ({
   fromRow: Math.min(a.row, b.row),
@@ -474,6 +476,11 @@ function SheetDesk({
   }, []);
   const [scroll, setScroll] = useState({ top: 0, side: 0, width: 900, height: 480 });
   const [trail, setTrail] = useState<readonly Place[]>([]);
+  /** Om cellen, beside the sheet. Not there until a cell has something to tell: an empty column stood over the sheet's own
+   * chart (the audit of 2026-12-22). From then on it stays, so the sheet doesn't jump, until it is closed. */
+  const [aboutCell, setAboutCell] = useState<boolean | null>(() =>
+    recall(BESIDE_KEY, ["open", "closed"], "open") === "closed" ? false : null,
+  );
   const [filling, setFilling] = useState<Block | null>(null);
   const edgePressed = useRef({ column: -1, at: 0 });
   const drag = useRef<Drag | null>(null);
@@ -1153,6 +1160,12 @@ function SheetDesk({
         height: (g.y[(typedMerge?.toRow ?? typingHere.at.row) + 1] ?? 0) - (g.y[typingHere.at.row] ?? 0) + 1,
       }
     : null;
+  const tells =
+    (chosen !== null && (chosen.formula !== null || typeof chosen.value === "number")) ||
+    desk.sheets[sheet]?.notes.get(cellName(at.row, at.column)) !== undefined;
+  useEffect(() => {
+    if (tells) setAboutCell((was) => was ?? true);
+  }, [tells]);
   const find = (text: string) => {
     const wanted = text.trim();
     const address = /^(?:'?([^!']+)'?!)?(\$?[a-z]{1,3}\$?\d+)$/i.exec(wanted);
@@ -1174,7 +1187,10 @@ function SheetDesk({
   return (
     <div
       ref={frame}
-      className="grid overflow-hidden rounded-xl border border-border bg-surface @min-[1080px]/work:grid-cols-[minmax(0,1fr)_280px]"
+      className={cn(
+        "grid overflow-hidden rounded-xl border border-border bg-surface",
+        aboutCell && "@min-[1080px]/work:grid-cols-[minmax(0,1fr)_280px]",
+      )}
       style={{ height }}
     >
       <div className="flex min-h-0 min-w-0 flex-col">
@@ -1205,6 +1221,20 @@ function SheetDesk({
             onKeyDown={typingKeys}
             onBlur={leaveField}
           />
+          <QuietButton
+            aria-label={w.beside}
+            title={w.beside}
+            aria-pressed={aboutCell === true}
+            className="hidden px-2 aria-pressed:bg-hover aria-pressed:text-ink @min-[1080px]/work:inline-flex"
+            onClick={() => {
+              const next = aboutCell !== true;
+              setAboutCell(next);
+              remember(BESIDE_KEY, next ? "open" : "closed");
+              grid.current?.focus({ preventScroll: true });
+            }}
+          >
+            <Icon name="info" />
+          </QuietButton>
         </div>
         <LookTools
           t={t}
@@ -1364,7 +1394,9 @@ function SheetDesk({
           done={toGrid}
         />
       ) : null}
-      <Beside t={t} desk={desk} sheet={sheet} at={at} cell={chosen} jump={jump} back={trail.length > 0 ? goBack : null} />
+      {aboutCell ? (
+        <Beside t={t} desk={desk} sheet={sheet} at={at} cell={chosen} jump={jump} back={trail.length > 0 ? goBack : null} />
+      ) : null}
     </div>
   );
 }
