@@ -3391,6 +3391,7 @@ const EN = {
       approving: "Approving …",
     },
     said: {
+      corrected: "Invoice {number} from {firm} is changed.",
       approved: "Invoice {number} from {firm} is approved for {amount}.",
       approvedSoon: "Invoice {number} from {firm} is approved for {amount}. It is frozen in {seconds} seconds.",
       takenBack: "Invoice {number} from {firm} waits again.",
@@ -3439,6 +3440,10 @@ const EN = {
       },
       edit: "Edit subcontract",
       editLabel: "Edit subcontract with {firm}",
+      credit: "Credit",
+      creditLabel: "Credit invoice {number}",
+      correct: "Edit",
+      correctLabel: "Edit invoice {number}",
     },
     firmForm: {
       title: "New subcontract",
@@ -3465,6 +3470,10 @@ const EN = {
       extraNeeded: "Say what the addition is.",
     },
     invoiceForm: {
+      editTitle: "Edit invoice {number}",
+      creditTitle: "Credit note for invoice {number}",
+      creditNote: "Approved like any invoice. Only then does the amount stop counting.",
+      saveEdit: "Save",
       title: "New invoice",
       firm: "Firm",
       firmPick: "Choose a firm",

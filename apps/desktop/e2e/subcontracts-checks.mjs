@@ -703,6 +703,14 @@ const nextAfter = async (pg, number) => {
   );
   const sum = await form.getByLabel("Kontraktsum ekskl. moms").inputValue();
   check("…its contract sum grouped, as the page writes it", /^\d{1,3}(\.\d{3})+(,\d\d)?$/.test(sum), sum);
+  // Another firm opened while one is: it kept the first one's terms, and would have saved them on the second.
+  const other = pg.locator(".ue-firms").getByRole("button", { name: /^Lysbuen El ApS/ });
+  await other.click();
+  await pg.getByRole("button", { name: "Ret underentreprise med Lysbuen El ApS" }).click();
+  const second = await form.getByLabel("Firma", { exact: true }).inputValue();
+  check("another firm opened while the form is open shows its own terms", second === "Lysbuen El ApS", second);
+  await open.click();
+  await pg.getByRole("button", { name: "Ret underentreprise med Nordlys Altanmontage ApS" }).click();
   await form.getByLabel("Tilbageholdes til aflevering (%)").fill("5");
   await form.getByRole("button", { name: "Gem", exact: true }).click();
   await pg.getByText("Nordlys Altanmontage ApS er gemt.").waitFor();
@@ -711,6 +719,90 @@ const nextAfter = async (pg, number) => {
     "changed: what is held back follows",
     flat(await firmRow(pg, "Nordlys").innerText()).includes("10.789,47"),
     flat(await firmRow(pg, "Nordlys").innerText()),
+  );
+  await pg.close();
+}
+
+// ── The way back: a waiting invoice corrected, an approved one credited ─────────────────────────────────────────────
+// The usability test of 2026-12-22: once Fortryd had run out, nothing on the page undid an approval.
+{
+  const pg = await page();
+  await toPlace(pg);
+  const open = pg.locator(".ue-firms").getByRole("button", { name: /^Nordlys Altanmontage ApS/ });
+  await open.click();
+  const invoices = pg.getByRole("table", { name: "Fakturaer fra Nordlys Altanmontage ApS" });
+  const form = pg.locator(".ue-invoice-form");
+  const row = (number) => invoices.locator("tbody tr").filter({ hasText: number });
+  const opened = async () => {
+    if ((await open.getAttribute("aria-expanded")) !== "true") await open.click();
+    await invoices.waitFor();
+  };
+  await invoices.getByRole("button", { name: "Ret faktura NA-2077" }).click();
+  await form.waitFor();
+  const asked = await form.getByLabel("Beløb ekskl. moms").inputValue();
+  check(
+    "a waiting invoice opens to correct, as kept",
+    (await form.getByLabel("Fakturanummer").inputValue()) === "NA-2077" && /^\d{1,3}(\.\d{3})+(,\d\d)?$/.test(asked),
+    asked,
+  );
+  // Another opened while one is: it kept the first one's values, and would have saved them on the second.
+  await invoices.getByRole("button", { name: "Krediter faktura NA-2041" }).click();
+  const turned = await form.getByLabel("Fakturanummer").inputValue();
+  await invoices.getByRole("button", { name: "Ret faktura NA-2077" }).click();
+  const back = await form.getByLabel("Fakturanummer").inputValue();
+  check(
+    "another invoice opened while the form is open shows its own values",
+    `${turned} ${back}` === "NA-2041-K NA-2077",
+    `${turned} ${back}`,
+  );
+  await form.getByLabel("Beløb ekskl. moms").fill("40.000");
+  await form.getByRole("button", { name: "Gem", exact: true }).click();
+  await pg.getByText("Faktura NA-2077 fra Nordlys Altanmontage ApS er rettet.").waitFor();
+  await opened();
+  const corrected = flat(await row("NA-2077").innerText());
+  check(
+    "…and is kept as the same invoice with its new amount",
+    corrected.includes(" 40.000 ") && (await invoices.locator("tbody tr").count()) === 3,
+    corrected,
+  );
+
+  await invoices.getByRole("button", { name: "Krediter faktura NA-2041" }).click();
+  await form.waitFor();
+  const filled = [
+    await form.getByLabel("Fakturanummer").inputValue(),
+    await form.getByLabel("Beløb ekskl. moms").inputValue(),
+    await form.getByLabel("Dato", { exact: true }).inputValue(),
+  ].join(" ");
+  check("an approved invoice is credited with a note filled in", /^NA-2041-K [-−]95\.000(,00)? 2026-12-15$/.test(filled), filled);
+  const found = await audit(pg);
+  check("axe, a credit note open", found.length === 0, found.join(", "));
+  await form.getByRole("button", { name: "Registrér" }).click();
+  await pg.getByText("Faktura NA-2041-K fra Nordlys Altanmontage ApS er registreret.").waitFor();
+  const waiting = flat(await line(pg, "NA-2041-K").innerText());
+  await opened();
+  check(
+    "the note is to decide as any invoice, and its invoice isn't offered to credit twice",
+    waiting.includes("95.000") && (await invoices.getByRole("button", { name: "Krediter faktura NA-2041", exact: true }).count()) === 0,
+    waiting,
+  );
+  const before = flat(await firmRow(pg, "Nordlys").innerText());
+  await line(pg, "NA-2041-K")
+    .getByRole("button", { name: /^Godkend/ })
+    .first()
+    .click();
+  const sure = pg.getByRole("alertdialog");
+  if (await sure.isVisible().catch(() => false)) await sure.getByRole("button", { name: /^Godkend/ }).click();
+  // The line stays while Fortryd is offered, so the figure is what says it was approved.
+  await firmRow(pg, "Nordlys")
+    .getByText("110.000", { exact: true })
+    .first()
+    .waitFor({ timeout: 10_000 })
+    .catch(() => {});
+  const after = flat(await firmRow(pg, "Nordlys").innerText());
+  check(
+    "approved, the credit takes its invoice out of what the firm has been approved",
+    before.includes(" 205.000 ") && after.includes(" 110.000 "),
+    `${before} → ${after}`,
   );
   await pg.close();
 }

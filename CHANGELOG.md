@@ -6,6 +6,10 @@ repository on GitHub starts its own numbering.
 
 ## Unreleased
 
+- **A way back from an approval** (Underentreprenører): once Fortryd has run out, an approved invoice in a firm's list has
+  _Krediter_, which fills in a credit note for what was approved, to approve like any other. One still waiting has _Ret_.
+- **Fixed: one firm's terms saved on another**: with a firm open to change, _Ret_ on a second firm kept the first one's
+  fields, and _Gem_ would have saved them on the second.
 - **Omnie is black and white** (the owner: "remove nonsense, back to monochrome"): white figures on near-black, a white
   button for the one thing to do, one blue for what is chosen or invoiced, and red or amber only where something is
   wrong or waits. No more glass, blur or gradients, and choices slide in half the time. It starts light, white as a
