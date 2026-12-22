@@ -33,6 +33,7 @@ import {
   type Value,
   WorkbookFile,
 } from "@omnie/workbook";
+import { decimals } from "./formats.ts";
 
 // A workbook a person works in (ADR-0012): what a cell shows and holds, what typing in it means, and every change as a step
 // that can be taken back. No page here; the grid and the phone's list are drawn from it.
@@ -327,6 +328,22 @@ export class Desk {
     }
     return 0;
   }
+  /** That look for a number typed under it: with the decimals it was typed with, and not as a date or a share it isn't. The
+   * page showed 99,95 under 1.250 as 100, and 34 under a date as a day in 1900 (the audit of 2026-12-22). */
+  private fitting(style: number, value: number): number {
+    let format = this.file.looks[style]?.format ?? "General";
+    if (format === "General" || format === "@") return style;
+    // Thousands said as ones ("#,##0,") is no way to show what was typed either.
+    if (isDateFormat(format) || format.includes("%") || /[0#],+(?![0#?,])/.test(format)) return this.looking(style, { format: "General" });
+    const shown = () => /\.([0#?]+)/.exec((format.split(";")[0] ?? "").replace(/"[^"]*"|\[[^\]]*\]/g, ""))?.[1]?.length ?? 0;
+    const enough = (places: number) => Number(value.toFixed(places)) === clean(value);
+    while (!enough(shown())) {
+      const more = decimals(format, true);
+      if (more === format) return this.looking(style, { format: "General" });
+      format = more;
+    }
+    return this.looking(style, { format });
+  }
   private put(edits: readonly Edit[]): Edit[] {
     const back: Edit[] = [];
     // All at once where each says how it is to look: what a new one takes after its neighbours hangs on those before it.
@@ -342,7 +359,14 @@ export class Desk {
       }
       back.unshift({ ...at, content: contentOf(was), style: was?.style ?? 0 });
       if (whole) puts.push({ ...at, content: e.content, style: e.style ?? 0 });
-      else this.file.book.set(e.sheet, e.row, e.column, e.content, e.style ?? was?.style ?? this.asRead(e.content, e) ?? this.near(e));
+      else {
+        const near = () => {
+          const style = this.near(e);
+          const value = e.content !== undefined && "value" in e.content ? e.content.value : null;
+          return typeof value === "number" ? this.fitting(style, value) : style;
+        };
+        this.file.book.set(e.sheet, e.row, e.column, e.content, e.style ?? was?.style ?? this.asRead(e.content, e) ?? near());
+      }
     }
     if (puts.length > 0) this.file.book.setAll(puts);
     if (edits.length > 0) this.written += 1;

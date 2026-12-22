@@ -70,6 +70,27 @@ describe("a workbook a person works in", () => {
     expect(read("12 %")).toMatchObject({ content: { value: 0.12 }, style: expect.any(Number) });
   });
 
+  it("shows what is typed under another number as it was typed, never rounded or as another kind of thing", async () => {
+    const typed: readonly (readonly [above: string, under: string, says: string])[] = [
+      ["1.250", "99,95", "99,95"],
+      ["1.200", "2,75", "2,75"],
+      ["24-12-2027", "34", "34"],
+      ["25%", "5", "5"],
+      ["1.250", "300000", "300.000"],
+      ["1.250,50", "7", "7,00"],
+      ["24-12-2027", "25-12-2027", "25-12-2027"],
+    ];
+    for (const [above, under, said] of typed) {
+      desk = await Desk.open(bytes);
+      type(RATES, "H20", above);
+      type(RATES, "H21", under);
+      expect([above, under, says(RATES, "H21")]).toEqual([above, under, said]);
+      // Pasted, the same.
+      desk.paste(RATES, block("J20"), `${above}\n${under}`, null);
+      expect([above, under, says(RATES, "J21")]).toEqual([above, under, said]);
+    }
+  });
+
   it("shows a new formula as what it reads is shown", () => {
     type(RATES, "D8", "=B4*B6");
     type(RATES, "D9", "=B6*2");

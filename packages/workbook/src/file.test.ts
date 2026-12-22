@@ -136,6 +136,14 @@ describe("opening", () => {
     }
   });
 
+  it("says a file is damaged where a part of it is cut short or gone, rather than show an empty sheet", async () => {
+    const parts = Object.fromEntries(await partsOf(bytes));
+    const sheet = parts["xl/worksheets/sheet1.xml"] ?? "";
+    for (const cut of [sheet.slice(0, sheet.length / 2), sheet.slice(0, -5), " "])
+      await expect(open(await zipOf({ ...parts, "xl/worksheets/sheet1.xml": cut }))).rejects.toMatchObject({ problem: "damaged" });
+    await expect(open(await zipOf({ ...parts, "xl/worksheets/sheet1.xml": `${sheet}\n<!-- made by hand -->\n` }))).resolves.toBeDefined();
+  });
+
   it("stops a small file made to unpack without end", async () => {
     const huge = await platformCompression.pack(new Uint8Array(3_000_000));
     expect(huge.length).toBeLessThan(10_000);
