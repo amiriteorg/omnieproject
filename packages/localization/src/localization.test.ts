@@ -70,7 +70,7 @@ describe("formatting", () => {
   it("formats percentages and percentage points", () => {
     expect(plain(formatPercent("da", "21.818181818181818"))).toBe("21,8 %");
     expect(plain(formatPercent("en", "21.818181818181818"))).toBe("21.8%");
-    expect(plain(formatPoints("da", "-3.181818"))).toBe("-3,2 procentpoint");
+    expect(plain(formatPoints("da", "-3.181818"))).toBe("\u22123,2 procentpoint");
     expect(plain(formatPoints("en", "1.25"))).toBe("+1.3 pp");
   });
 

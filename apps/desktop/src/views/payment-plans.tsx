@@ -28,6 +28,7 @@ import {
   waitingForPlan,
 } from "../lib/payment-plan-record.ts";
 import { localToday, phaseName } from "../lib/phases.ts";
+import { overdueSum, plansSay } from "../lib/plans-say.ts";
 import { mayWrite, type Records, recordsHere } from "../lib/records.ts";
 import { cn } from "../lib/utils.ts";
 import { amount, failureText, Key, money } from "./calculation-editor.tsx";
@@ -314,6 +315,8 @@ export function PaymentPlansView({
   const differ = rows.filter((r) => r.economic !== null).length;
   const late = rows.filter((r) => overdueOn(r.next, today)).length;
   const off = rows.filter((r) => r.offContract !== null).length;
+  const left = total((r) => r.toInvoice);
+  const says = left === null ? null : plansSay(t, lang, left, total((r) => overdueSum(r.milestones, today)) ?? left, main);
   const summary =
     records !== null && (rows.length > 0 || waitingRows.length > 0)
       ? [
@@ -400,22 +403,29 @@ export function PaymentPlansView({
             </Panel>
           ) : (
             <>
-              <KpiStrip label={p.figures} className="mb-0 grid-cols-3 @max-[900px]/work:grid-cols-1">
+              {/* The answer first (DESIGN.md): what is left to invoice, and how much of it is overdue. */}
+              {says === null ? null : (
+                <p className="plans-say m-0 font-semibold text-figure text-ink leading-[1.3] tracking-[-0.018em] tabular-nums">{says}</p>
+              )}
+              <KpiStrip label={p.figures} className="mb-0 grid-cols-3 @max-[900px]/work:grid-cols-3 @max-[560px]/work:grid-cols-1">
                 {(
                   [
                     [p.planned, total((r) => r.planned)],
                     [p.invoiced, total((r) => r.invoiced)],
-                    [p.toInvoice, total((r) => r.toInvoice)],
+                    [p.toInvoice, left],
                   ] as const
                 ).map(([name, value]) => (
                   <Key
                     key={name}
                     label={name}
                     value={value ? money(lang, value) : null}
+                    // Said once, on the first: it is true of all three.
                     note={
-                      others === 0
-                        ? p.exclVat
-                        : `${p.exclVat} · ${others === 1 ? p.otherCurrencyOne : fill(p.otherCurrency, { count: others })}`
+                      name !== p.planned
+                        ? null
+                        : others === 0
+                          ? p.exclVat
+                          : `${p.exclVat} · ${others === 1 ? p.otherCurrencyOne : fill(p.otherCurrency, { count: others })}`
                     }
                   />
                 ))}

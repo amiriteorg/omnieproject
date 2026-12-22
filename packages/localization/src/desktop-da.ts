@@ -485,6 +485,7 @@ export const desktopDa: DesktopUi = {
     asSheet: "Åbn som regneark",
     asExcel: "Excel-projektmappe (.xlsx)",
     asCsv: "CSV-fil (.csv)",
+    asPdf: "Rapport (.pdf)",
     saved: "Gemt som {name}.",
     downloaded: "Hentet som {name}. Browseren gemmer filen der, hvor den gemmer overførsler.",
     source: "kilde",
@@ -564,6 +565,14 @@ export const desktopDa: DesktopUi = {
     // As the summary and the key figure say it: the unsigned ones aren't counted here (the QA run of 2026-12-18).
     notInvoiced: "Ikke markeret, ikke faktureret",
     notInvoicedTitle: "Tillæg, som arket ikke markerer som ikke underskrevet, og som det ikke siger er faktureret helt",
+    /** The list's one sentence (lib/change-orders.ts, changeOrdersSay). */
+    says: {
+      unsigned: "{count} tillæg for {amount} venter på underskrift",
+      unsignedOne: "1 tillæg på {amount} venter på underskrift",
+      unsignedUnknown: "{count} tillæg venter på underskrift",
+      unsignedUnknownOne: "1 tillæg venter på underskrift",
+      left: "{amount} i tillæg mangler at blive faktureret",
+    },
     unsignedTotal: "Ikke underskrevet",
     notInvoicedTotal: "Ikke markeret, ikke faktureret",
     notInvoicedIs: "Det, der mangler at blive faktureret af dem",
@@ -3017,6 +3026,12 @@ export const desktopDa: DesktopUi = {
         undone: "Fortrudt: igen {date} · {name}",
       },
     },
+    /** The page's one sentence (lib/plans-say.ts). */
+    says: {
+      left: "{left} mangler at blive faktureret",
+      overdue: "{left} mangler at blive faktureret, heraf {overdue} forfaldent",
+      done: "Alt i planerne er faktureret",
+    },
     lateCount: "{count} med forfalden fakturering",
     lateCountOne: "1 med forfalden fakturering",
     offContractCount: "{count} hvor raterne ikke giver det aftalte",
@@ -4058,7 +4073,11 @@ export const desktopDa: DesktopUi = {
     /** The bar of the page's sections, under its head; the sections whose titles are long are named short in it. */
     sections: { label: "Afsnit", inOut: "Ind og ud", months: "Alle projekter" },
     /** The page's one sentence: where the margin ends, against what was sold. */
-    says: { moved: "DG ender på {dg}, {points} siden salget", same: "DG ender på {dg}, som solgt" },
+    says: {
+      under: "DG ender på {dg}, {points} under salget",
+      over: "DG ender på {dg}, {points} over salget",
+      same: "DG ender på {dg}, som solgt",
+    },
     summary: "{count} projekter, fra deres Budgetark og e-conomic",
     summaryOne: "1 projekt, fra dets Budgetark og e-conomic",
     figures: "Nøgletal nu",
@@ -4100,6 +4119,8 @@ export const desktopDa: DesktopUi = {
     undatedOne: "1 rate uden dato",
     noPlan: "Ingen betalingsplan endnu",
     overdue: "Forfalden",
+    /** The page as a PDF. */
+    paper: { title: "Nøgletal pr. {date}", months: "Måned for måned", undecided: "Til beslutning eller holdt" },
     inOut: {
       title: "Ind og ud, måned for måned",
       note: "Over linjen: hvad betalingsplanerne fakturerer kunderne. Under linjen: underentreprenørernes fakturaer. Ekskl. moms. Egne timer og materialer er ikke med; de er i månederne nedenfor.",

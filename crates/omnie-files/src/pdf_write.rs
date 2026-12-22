@@ -1,4 +1,4 @@
-//! Writing a document as a PDF (module 2): an offer to send a customer, and later a report. The webview says what
+//! Writing a document as a PDF: an offer to send a customer (module 2), and Nøgletal as a report. The webview says what
 //! the document says, block by block and in the person's language, as it does for an export (ADR-0008 decision 9);
 //! this lays the blocks out on A4 pages and writes the file format.
 //!
@@ -9,7 +9,7 @@
 //! fonts' own widths (Adobe's Core 14 font metrics), so a long description wraps inside its column and an amount
 //! sits flush right.
 //!
-//! The file holds text, lines and nothing else: no link, script, form, action, attachment or embedded file, so
+//! The file holds text, lines, and the bars and dots of a chart, and nothing else: no link, script, form, action, attachment or embedded file, so
 //! nothing in it runs or fetches anything. What a block says is drawn as text, never read as an instruction.
 //!
 //! The same document gives the same bytes: no date or ID is written, so one export can be checked against another.
@@ -43,6 +43,17 @@ pub const MAX_TITLE_CHARS: usize = 300;
 pub const MAX_LINE_CHARS: usize = 160;
 /// The most text a document may hold, every text's together, in bytes.
 pub const MAX_TEXT_BYTES: usize = 1024 * 1024;
+/// The most figures side by side and under one another, months in a chart, bars in a month, lines across a chart and
+/// names in its key; and the most rows of a chart of rows.
+pub const MAX_FIGURES: usize = 12;
+pub const MAX_CHART_COLUMNS: usize = 36;
+pub const MAX_CHART_BARS: usize = 8;
+pub const MAX_TICKS: usize = 13;
+pub const MAX_KEY: usize = 6;
+pub const MAX_SPANS: usize = 500;
+/// A chart's places run from this much under its middle to as much over it: the page works them out from the exact
+/// amounts, and says those in words beside it.
+pub const CHART_REACH: i32 = 1_000;
 /// The most pages a document may run to.
 pub const MAX_PAGES: usize = 200;
 /// The most characters of a mark across each page ("UDKAST").
@@ -101,6 +112,90 @@ pub enum Block {
     Totals { rows: Vec<TotalRow> },
     /// Lines to sign on, each with what it is for under it ("Dato og underskrift").
     Sign { lines: Vec<String> },
+    /// Figures to see first: each large under what it is, up to four side by side.
+    Figures { items: Vec<FigureItem> },
+    /// A chart of columns, such as one per month: bars up and down from the lines drawn across it.
+    Chart {
+        ticks: Vec<Tick>,
+        columns: Vec<ChartColumn>,
+        key: Vec<KeyItem>,
+    },
+    /// A chart of rows: for each, where it was (a ring) and where it is (a dot), on one axis, with a line between them.
+    Spans {
+        ticks: Vec<Tick>,
+        rows: Vec<Span>,
+        key: Vec<KeyItem>,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct FigureItem {
+    pub label: String,
+    pub value: String,
+    #[serde(default)]
+    pub note: String,
+    /// To be looked at: the value in red.
+    #[serde(default)]
+    pub bad: bool,
+}
+
+/// What a chart's marks are drawn in: the app's own few colours, and a pale one for what is only planned.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Tone {
+    Ink,
+    Blue,
+    BlueSoft,
+    Gray,
+    GraySoft,
+    Red,
+}
+
+/// A line across a chart, and what it stands for. The first and the last are the chart's ends.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Tick {
+    pub at: i32,
+    pub label: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ChartColumn {
+    pub label: String,
+    pub bars: Vec<Bar>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Bar {
+    pub from: i32,
+    pub to: i32,
+    pub tone: Tone,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Span {
+    pub label: String,
+    pub from: i32,
+    pub to: i32,
+    /// What it says in words, flush right.
+    pub value: String,
+    /// To be looked at: drawn, and said, in red.
+    #[serde(default)]
+    pub bad: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct KeyItem {
+    pub label: String,
+    pub tone: Tone,
+    /// A ring, where the mark is one.
+    #[serde(default)]
+    pub ring: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
@@ -153,6 +248,8 @@ pub enum PdfError {
     Table(usize),
     #[error("block {0}: more lines than it may have")]
     Lines(usize),
+    #[error("block {0}: a chart needs lines in order across it, and every mark between the first and the last")]
+    Chart(usize),
     #[error("a text longer than it may be")]
     TooLong,
     #[error("more than {MAX_TEXT_BYTES} bytes of text")]
@@ -246,6 +343,49 @@ fn check(doc: &Document) -> Result<(), PdfError> {
                 }
                 texts.extend(lines.iter().map(|l| (l.as_str(), MAX_LINE_CHARS)));
             }
+            Block::Figures { items } => {
+                if items.is_empty() || items.len() > MAX_FIGURES {
+                    return Err(PdfError::Lines(i));
+                }
+                texts.extend(items.iter().flat_map(|f| {
+                    [
+                        (f.label.as_str(), half),
+                        (f.value.as_str(), half),
+                        (f.note.as_str(), MAX_LINE_CHARS),
+                    ]
+                }));
+            }
+            Block::Chart { ticks, columns, key } => {
+                let ends = axis(ticks).ok_or(PdfError::Chart(i))?;
+                let marks = columns.iter().flat_map(|c| &c.bars).flat_map(|b| [b.from, b.to]);
+                if columns.is_empty()
+                    || columns.len() > MAX_CHART_COLUMNS
+                    || columns.iter().any(|c| c.bars.len() > MAX_CHART_BARS)
+                    || key.len() > MAX_KEY
+                    || !within(ends, marks)
+                {
+                    return Err(PdfError::Chart(i));
+                }
+                texts.extend(ticks.iter().map(|t| (t.label.as_str(), half)));
+                texts.extend(columns.iter().map(|c| (c.label.as_str(), half)));
+                texts.extend(key.iter().map(|k| (k.label.as_str(), half)));
+            }
+            Block::Spans { ticks, rows, key } => {
+                let ends = axis(ticks).ok_or(PdfError::Chart(i))?;
+                if rows.is_empty()
+                    || rows.len() > MAX_SPANS
+                    || key.len() > MAX_KEY
+                    || !within(ends, rows.iter().flat_map(|r| [r.from, r.to]))
+                {
+                    return Err(PdfError::Chart(i));
+                }
+                texts.extend(ticks.iter().map(|t| (t.label.as_str(), half)));
+                texts.extend(
+                    rows.iter()
+                        .flat_map(|r| [(r.label.as_str(), MAX_TITLE_CHARS), (r.value.as_str(), half)]),
+                );
+                texts.extend(key.iter().map(|k| (k.label.as_str(), half)));
+            }
         }
     }
     if texts.iter().any(|(t, most)| t.chars().count() > *most) {
@@ -255,6 +395,18 @@ fn check(doc: &Document) -> Result<(), PdfError> {
         return Err(PdfError::TooLarge);
     }
     Ok(())
+}
+
+/// A chart's ends, where its lines are two or more, in order and within reach.
+fn axis(ticks: &[Tick]) -> Option<(i32, i32)> {
+    let in_order = ticks.iter().zip(ticks.iter().skip(1)).all(|(a, b)| a.at < b.at);
+    let (first, last) = (ticks.first()?.at, ticks.last()?.at);
+    (ticks.len() >= 2 && ticks.len() <= MAX_TICKS && in_order && first >= -CHART_REACH && last <= CHART_REACH)
+        .then_some((first, last))
+}
+
+fn within((from, to): (i32, i32), mut marks: impl Iterator<Item = i32>) -> bool {
+    marks.all(|m| (from..=to).contains(&m))
 }
 
 // ── Text: WinAnsi bytes, measured with the fonts' widths ────────────────────────────────────────────────────────────
@@ -448,6 +600,20 @@ const INK: &str = "0.106 0.114 0.129";
 const MUTED: &str = "0.42 0.44 0.47";
 const HAIRLINE: &str = "0.82 0.83 0.85";
 const MARK: &str = "0.93 0.93 0.94";
+const RED: &str = "0.733 0.18 0.11";
+
+impl Tone {
+    const fn color(self) -> &'static str {
+        match self {
+            Tone::Ink => INK,
+            Tone::Blue => "0.231 0.408 0.831",
+            Tone::BlueSoft => "0.72 0.79 0.95",
+            Tone::Gray => "0.561 0.565 0.592",
+            Tone::GraySoft => "0.83 0.83 0.845",
+            Tone::Red => RED,
+        }
+    }
+}
 
 #[derive(Debug, Clone, Copy)]
 struct Style {
@@ -513,6 +679,22 @@ const FOOT: Style = Style {
     color: MUTED,
 };
 
+/// A figure to see first.
+const FIGURE: Style = Style {
+    font: Font::Bold,
+    size: 13_500,
+    leading: 18_000,
+    color: INK,
+};
+/// How tall a chart's bars may be, and a row of a chart of rows.
+const PLOT: i64 = 116_000;
+const SPAN_ROW: i64 = 20_000;
+/// The radius of the ring and the dot.
+const DOT: i64 = 3_000;
+/// The room a chart takes, with two lines of key, and what a chart of rows has over its third row: kept on one page.
+const CHART: i64 = 2 * SMALL.leading + 10_000 + PLOT + 5_000 + FOOT.leading + 8_000;
+const SPANS_HEAD: i64 = 2 * SMALL.leading + 4_000 + FOOT.leading + 3_000 + 3 * SPAN_ROW;
+
 /// Space between columns of a table, and between a label and its figure.
 const GUTTER: i64 = 10_000;
 /// Space above and below a table's row.
@@ -536,6 +718,21 @@ enum Op {
         y: i64,
         weight: i64,
         color: &'static str,
+    },
+    /// Filled, its top `y` down from the page's top.
+    Bar {
+        x: i64,
+        y: i64,
+        wide: i64,
+        tall: i64,
+        color: &'static str,
+    },
+    /// Round its middle: a dot, or a ring that is white inside.
+    Dot {
+        x: i64,
+        y: i64,
+        color: &'static str,
+        ring: bool,
     },
 }
 
@@ -643,7 +840,8 @@ impl Layout<'_> {
         self.top = self.y;
     }
 
-    fn block(&mut self, block: &Block) -> Result<(), PdfError> {
+    /// `follows`: how much of what comes next a heading is kept with.
+    fn block(&mut self, block: &Block, follows: i64) -> Result<(), PdfError> {
         match block {
             Block::Title { text } => {
                 let lines = wrap(TITLE.font, TITLE.size, text, CONTENT);
@@ -658,8 +856,8 @@ impl Layout<'_> {
             }
             Block::Heading { text } => {
                 self.y += 14_000;
-                // Kept with what follows it: room for itself and three lines of text.
-                self.room(HEADING.leading + 3 * BODY.leading)?;
+                // Kept with what follows it: room for itself and three lines of text, or the chart it is over.
+                self.room(HEADING.leading + follows)?;
                 self.lines(MARGIN, CONTENT, HEADING, text)?;
                 self.y += 2_000;
             }
@@ -678,7 +876,226 @@ impl Layout<'_> {
             Block::Table { columns, rows } => self.table(columns, rows)?,
             Block::Totals { rows } => self.totals(rows)?,
             Block::Sign { lines } => self.sign(lines)?,
+            Block::Figures { items } => self.figures(items)?,
+            Block::Chart { ticks, columns, key } => self.chart(ticks, columns, key)?,
+            Block::Spans { ticks, rows, key } => self.spans(ticks, rows, key)?,
         }
+        Ok(())
+    }
+
+    fn figures(&mut self, items: &[FigureItem]) -> Result<(), PdfError> {
+        let across: usize = if items.len() <= 3 { 3 } else { 4 };
+        let columns = i64::try_from(across).unwrap_or(4);
+        let gap = 14_000;
+        let w = (CONTENT - gap * (columns - 1)) / columns;
+        for row in items.chunks(across) {
+            let laid: Vec<[(Style, Vec<Vec<u8>>); 3]> = row
+                .iter()
+                .map(|f| {
+                    let value = Style {
+                        color: if f.bad { RED } else { INK },
+                        ..FIGURE
+                    };
+                    [
+                        (SMALL, wrap(SMALL.font, SMALL.size, &f.label, w)),
+                        (value, wrap(value.font, value.size, &f.value, w)),
+                        (SMALL, wrap(SMALL.font, SMALL.size, &f.note, w)),
+                    ]
+                })
+                .collect();
+            // Each part starts level across the row, whatever the others' lines come to.
+            let part = |n: usize| {
+                laid.iter()
+                    .filter_map(|parts| parts.get(n))
+                    .map(|(style, lines)| count(lines) * style.leading)
+                    .max()
+                    .unwrap_or(0)
+            };
+            let heights = [part(0), part(1), part(2)];
+            let height = heights.iter().sum::<i64>() + 16_000;
+            self.room(height)?;
+            let top = self.y;
+            for (i, parts) in laid.into_iter().enumerate() {
+                let x = MARGIN + i64::try_from(i).unwrap_or(0) * (w + gap);
+                let mut from = top;
+                for ((style, lines), tall) in parts.into_iter().zip(heights) {
+                    let mut y = from;
+                    for line in lines {
+                        self.text(x, y, style, line);
+                        y += style.leading;
+                    }
+                    from += tall;
+                }
+            }
+            self.y = top + height;
+        }
+        Ok(())
+    }
+
+    /// A chart's key: each mark with its name, on one line or as many as they take.
+    fn key(&mut self, key: &[KeyItem]) -> Result<(), PdfError> {
+        if key.is_empty() {
+            return Ok(());
+        }
+        self.room(SMALL.leading)?;
+        let mut x = MARGIN;
+        for item in key {
+            let label = encode(&item.label);
+            let wide = 11_000 + width(SMALL.font, SMALL.size, &label);
+            if x > MARGIN && x + wide > PAGE_WIDTH - MARGIN {
+                x = MARGIN;
+                self.y += SMALL.leading;
+                self.room(SMALL.leading)?;
+            }
+            let y = self.y;
+            self.draw(Op::Dot {
+                x: x + DOT,
+                y: y + SMALL.leading / 2,
+                color: item.tone.color(),
+                ring: item.ring,
+            });
+            self.text(x + 11_000, y, SMALL, label);
+            x += wide + 16_000;
+        }
+        self.y += SMALL.leading;
+        Ok(())
+    }
+
+    fn chart(&mut self, ticks: &[Tick], columns: &[ChartColumn], key: &[KeyItem]) -> Result<(), PdfError> {
+        let Some((low, high)) = axis(ticks) else { return Ok(()) };
+        self.room(CHART)?;
+        self.key(key)?;
+        let top = self.y + 10_000;
+        let at = |v: i32| top + PLOT - PLOT * i64::from(v - low) / i64::from(high - low);
+        let labels: Vec<Vec<u8>> = ticks.iter().map(|t| encode(&t.label)).collect();
+        let left = MARGIN
+            + labels
+                .iter()
+                .map(|l| width(FOOT.font, FOOT.size, l))
+                .max()
+                .unwrap_or(0)
+                .min(CONTENT / 4)
+            + 8_000;
+        let right = PAGE_WIDTH - MARGIN;
+        for (tick, label) in ticks.iter().zip(labels) {
+            let y = at(tick.at);
+            self.text_right(left - 8_000, y - FOOT.leading / 2, FOOT, label);
+            // What the bars stand on is drawn darker than the lines they are read by.
+            let color = if tick.at == 0 { MUTED } else { HAIRLINE };
+            self.rule(left, right, y, 400, color);
+        }
+        let band = (right - left) / count(columns).max(1);
+        let wide = (band * 3 / 5).min(20_000);
+        let names: Vec<Vec<u8>> = columns.iter().map(|c| encode(&c.label)).collect();
+        let widest = names.iter().map(|n| width(FOOT.font, FOOT.size, n)).max().unwrap_or(0) + 4_000;
+        // Every name where there is room for it, else every second, third, and so on.
+        let step = usize::try_from((widest + band - 1) / band.max(1)).unwrap_or(1).max(1);
+        for (i, (column, name)) in columns.iter().zip(names).enumerate() {
+            let x = left + band * i64::try_from(i).unwrap_or(0);
+            for b in &column.bars {
+                let (y1, y2) = (at(b.from.max(b.to)), at(b.from.min(b.to)));
+                if y2 > y1 {
+                    self.draw(Op::Bar {
+                        x: x + (band - wide) / 2,
+                        y: y1,
+                        wide,
+                        tall: y2 - y1,
+                        color: b.tone.color(),
+                    });
+                }
+            }
+            if i % step == 0 {
+                let middle = x + band / 2 - width(FOOT.font, FOOT.size, &name) / 2;
+                self.text(middle, top + PLOT + 5_000, FOOT, name);
+            }
+        }
+        self.y = top + PLOT + 5_000 + FOOT.leading + 8_000;
+        Ok(())
+    }
+
+    fn spans(&mut self, ticks: &[Tick], rows: &[Span], key: &[KeyItem]) -> Result<(), PdfError> {
+        let Some((low, high)) = axis(ticks) else { return Ok(()) };
+        // The name in the first two fifths, what it says in the last quarter, the axis between them.
+        let (name_width, value_width) = (CONTENT * 2 / 5 - GUTTER, CONTENT / 4 - GUTTER);
+        let right = PAGE_WIDTH - MARGIN;
+        let (left, end) = (MARGIN + CONTENT * 2 / 5, right - CONTENT / 4 - GUTTER);
+        let at = |v: i32| left + (end - left) * i64::from(v - low) / i64::from(high - low);
+        let head_height = FOOT.leading + 3_000;
+        let head = |layout: &mut Self| -> Result<(), PdfError> {
+            layout.room(head_height + SPAN_ROW)?;
+            let y = layout.y;
+            for tick in ticks {
+                let label = encode(&tick.label);
+                layout.text(at(tick.at) - width(FOOT.font, FOOT.size, &label) / 2, y, FOOT, label);
+            }
+            layout.y += head_height;
+            Ok(())
+        };
+        self.room(SPANS_HEAD)?;
+        self.key(key)?;
+        self.y += 4_000;
+        head(self)?;
+        for row in rows {
+            let names = wrap(BODY.font, BODY.size, &row.label, name_width);
+            let said = Style {
+                color: if row.bad { RED } else { INK },
+                ..BODY
+            };
+            let values = wrap(said.font, said.size, &row.value, value_width);
+            let lines = count(&names).max(count(&values)).max(1);
+            let height = lines * BODY.leading + SPAN_ROW - BODY.leading;
+            if self.y + height > BOTTOM && self.y > self.top {
+                self.new_page()?;
+                head(self)?;
+            }
+            let top = self.y;
+            let text_top = top + (SPAN_ROW - BODY.leading) / 2;
+            for tick in ticks {
+                self.draw(Op::Bar {
+                    x: at(tick.at) - 200,
+                    y: top,
+                    wide: 400,
+                    tall: height,
+                    color: HAIRLINE,
+                });
+            }
+            for (i, line) in names.into_iter().enumerate() {
+                self.text(
+                    MARGIN,
+                    text_top + i64::try_from(i).unwrap_or(0) * BODY.leading,
+                    BODY,
+                    line,
+                );
+            }
+            for (i, line) in values.into_iter().enumerate() {
+                self.text_right(
+                    right,
+                    text_top + i64::try_from(i).unwrap_or(0) * BODY.leading,
+                    said,
+                    line,
+                );
+            }
+            let middle = top + SPAN_ROW / 2;
+            let (from, to) = (at(row.from), at(row.to));
+            let color = if row.bad { RED } else { INK };
+            self.draw(Op::Bar {
+                x: from.min(to),
+                y: middle - 700,
+                wide: (from - to).abs(),
+                tall: 1_400,
+                color,
+            });
+            for (x, ring) in [(from, true), (to, false)] {
+                self.draw(Op::Dot {
+                    x,
+                    y: middle,
+                    color,
+                    ring,
+                });
+            }
+            self.y = top + height;
+        }
+        self.y += 8_000;
         Ok(())
     }
 
@@ -990,6 +1407,22 @@ impl Layout<'_> {
     }
 }
 
+/// How much of what comes after a heading it is kept on the page with: the chart it is over, and what is said between
+/// them; else three lines of text.
+fn follows(rest: &[Block]) -> i64 {
+    let said = |text: &str| count(&wrap(BODY.font, BODY.size, text, CONTENT)) * BODY.leading + 11_000;
+    let (between, next) = match rest {
+        [Block::Text { text }, next, ..] => (said(text), Some(next)),
+        [next, ..] => (0, Some(next)),
+        [] => (0, None),
+    };
+    match next {
+        Some(Block::Chart { .. }) if between < PLOT => between + CHART,
+        Some(Block::Spans { .. }) if between < PLOT => between + SPANS_HEAD,
+        _ => 3 * BODY.leading,
+    }
+}
+
 fn lay_out(doc: &Document) -> Result<Vec<Vec<Op>>, PdfError> {
     let mut layout = Layout {
         doc,
@@ -998,8 +1431,8 @@ fn lay_out(doc: &Document) -> Result<Vec<Vec<Op>>, PdfError> {
         top: MARGIN,
     };
     layout.sender();
-    for block in &doc.blocks {
-        layout.block(block)?;
+    for (i, block) in doc.blocks.iter().enumerate() {
+        layout.block(block, follows(doc.blocks.get(i + 1..).unwrap_or_default()))?;
     }
     Ok(layout.pages)
 }
@@ -1103,6 +1536,52 @@ fn content(doc: &Document, ops: &[Op], number: usize, pages: usize) -> String {
                     num(PAGE_HEIGHT - y),
                     num(*x2),
                     num(PAGE_HEIGHT - y),
+                );
+            }
+            Op::Bar {
+                x,
+                y,
+                wide,
+                tall,
+                color,
+            } => {
+                let _ = writeln!(
+                    s,
+                    "{color} rg {} {} {} {} re f",
+                    num(*x),
+                    num(PAGE_HEIGHT - y - tall),
+                    num(*wide),
+                    num(*tall),
+                );
+            }
+            Op::Dot { x, y, color, ring } => {
+                // Four curves, each a quarter of a circle to within a thousandth of its radius.
+                let radius = if *ring { DOT - 500 } else { DOT };
+                let pull = radius * 5523 / 10_000;
+                let (cx, cy) = (*x, PAGE_HEIGHT - y);
+                let at = |dx: i64, dy: i64| format!("{} {}", num(cx + dx), num(cy + dy));
+                let _ = writeln!(
+                    s,
+                    "{} {} m {} {} {} c {} {} {} c {} {} {} c {} {} {} c h {}",
+                    if *ring {
+                        format!("1 w {color} RG 1 1 1 rg")
+                    } else {
+                        format!("{color} rg")
+                    },
+                    at(radius, 0),
+                    at(radius, pull),
+                    at(pull, radius),
+                    at(0, radius),
+                    at(-pull, radius),
+                    at(-radius, pull),
+                    at(-radius, 0),
+                    at(-radius, -pull),
+                    at(-pull, -radius),
+                    at(0, -radius),
+                    at(pull, -radius),
+                    at(radius, -pull),
+                    at(radius, 0),
+                    if *ring { "b" } else { "f" },
                 );
             }
         }

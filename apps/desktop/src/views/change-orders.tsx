@@ -7,6 +7,7 @@ import { KpiStrip, PANEL_FOOT, Panel, Reading } from "../components/panel.tsx";
 import { ExportButton, Kpi, Money } from "../components.tsx";
 import { Icon } from "../icons.tsx";
 import {
+  changeOrdersSay,
   type Filter,
   gather,
   inFilter,
@@ -98,10 +99,13 @@ function Figures({ t, lang, total }: { t: DesktopUi; lang: Lang; total: ReturnTy
       />
     );
   return (
-    <KpiStrip label={t.changeOrders.figures} className="grid-cols-3 @max-[900px]/work:grid-cols-1">
+    <KpiStrip label={t.changeOrders.figures} className="grid-cols-3 @max-[900px]/work:grid-cols-3 @max-[560px]/work:grid-cols-1">
       {kpi(t.changeOrders.unsignedTotal, total.unsigned, [])}
       {kpi(t.changeOrders.notInvoicedTotal, total.notInvoiced, [t.changeOrders.notInvoicedIs])}
-      {kpi(t.changeOrders.invoicedUnknownTotal, total.invoicedUnknown, [])}
+      {/* Only where there is one: nought of them is nothing to look at. */}
+      {total.invoicedUnknown.count === 0 && total.invoicedUnknown.amount.state === "known"
+        ? null
+        : kpi(t.changeOrders.invoicedUnknownTotal, total.invoicedUnknown, [])}
     </KpiStrip>
   );
 }
@@ -135,6 +139,7 @@ export function ChangeOrdersView({
   const problems = loaded.data?.files.problems;
   const register = useMemo(() => gather(projects ?? [], problems ?? []), [projects, problems]);
   const total = useMemo(() => totals(register), [register]);
+  const says = changeOrdersSay(t, lang, total);
   const files = loaded.data?.files.problems.length ?? 0;
   const notes = registerNotes(t, register, files);
   const [chosen, setChosen] = useState<Filter>("all");
@@ -196,6 +201,11 @@ export function ChangeOrdersView({
         </p>
       ) : (
         <>
+          {says === null ? null : (
+            <p className="change-orders-say m-0 mb-4 font-semibold text-figure text-ink leading-[1.3] tracking-[-0.018em] tabular-nums">
+              {says}
+            </p>
+          )}
           <Figures t={t} lang={lang} total={total} />
           <Panel as="div" className="change-order-list overflow-clip">
             <div className="toolbar flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-border border-b px-2 py-2 @max-[760px]/work:px-1">

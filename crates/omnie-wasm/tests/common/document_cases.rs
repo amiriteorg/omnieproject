@@ -47,6 +47,12 @@ pub fn cases() -> Vec<DocumentCase> {
             "the webview's offer",
             include_str!("../../../../apps/desktop/src/lib/offer-case.json").to_owned(),
         ),
+        ok(
+            "the webview's report of the key figures",
+            include_str!("../../../../apps/desktop/src/lib/key-figures-case.json").to_owned(),
+        ),
+        bad("a chart's mark past its ends", with_blocks(r#"{"kind":"chart","ticks":[{"at":0,"label":"0"},{"at":500,"label":"1"}],"columns":[{"label":"a","bars":[{"from":0,"to":501,"tone":"blue"}]}],"key":[]}"#), "invalid-request"),
+        bad("a chart in a colour of its own", with_blocks(r##"{"kind":"chart","ticks":[{"at":0,"label":"0"},{"at":500,"label":"1"}],"columns":[{"label":"a","bars":[{"from":0,"to":1,"tone":"#ff0000"}]}],"key":[]}"##), "invalid-request"),
         ok("a draft over many pages", {
             let doc = with_blocks(&long_table);
             doc.replacen(r#""blocks""#, r#""mark":"UDKAST","blocks""#, 1)

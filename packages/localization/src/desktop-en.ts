@@ -487,6 +487,7 @@ const EN = {
     asSheet: "Open as a spreadsheet",
     asExcel: "Excel workbook (.xlsx)",
     asCsv: "CSV file (.csv)",
+    asPdf: "Report (.pdf)",
     saved: "Saved as {name}.",
     downloaded: "Downloaded as {name}. Your browser saves it where it keeps downloads.",
     source: "source",
@@ -565,6 +566,14 @@ const EN = {
     unsignedTitle: "Change orders whose text in the sheet says they aren't signed",
     notInvoiced: "Not marked, not invoiced",
     notInvoicedTitle: "Change orders the sheet doesn't mark as unsigned and doesn't say are invoiced in full",
+    /** The list's one sentence (lib/change-orders.ts, changeOrdersSay). */
+    says: {
+      unsigned: "{count} change orders for {amount} wait for a signature",
+      unsignedOne: "1 change order for {amount} waits for a signature",
+      unsignedUnknown: "{count} change orders wait for a signature",
+      unsignedUnknownOne: "1 change order waits for a signature",
+      left: "{amount} in change orders left to invoice",
+    },
     unsignedTotal: "Not signed",
     notInvoicedTotal: "Not marked, not invoiced",
     notInvoicedIs: "What is left to invoice of them",
@@ -3016,6 +3025,12 @@ const EN = {
         undone: "Undone: {date} again · {name}",
       },
     },
+    /** The page's one sentence (lib/plans-say.ts). */
+    says: {
+      left: "{left} left to invoice",
+      overdue: "{left} left to invoice, {overdue} of it overdue",
+      done: "Everything in the plans is invoiced",
+    },
     lateCount: "{count} with invoicing overdue",
     lateCountOne: "1 with invoicing overdue",
     offContractCount: "{count} whose instalments don't add up to what was agreed",
@@ -4055,7 +4070,11 @@ const EN = {
     title: "Key figures",
     /** The bar of the page's sections, under its head; the sections whose titles are long are named short in it. */
     sections: { label: "Sections", inOut: "In and out", months: "All projects" },
-    says: { moved: "DG is heading for {dg}, {points} since it was sold", same: "DG is heading for {dg}, as it was sold" },
+    says: {
+      under: "DG is heading for {dg}, {points} below the sale",
+      over: "DG is heading for {dg}, {points} above the sale",
+      same: "DG is heading for {dg}, as it was sold",
+    },
     summary: "{count} projects, from their Budgetarks and e-conomic",
     summaryOne: "1 project, from its Budgetark and e-conomic",
     figures: "Key figures now",
@@ -4097,6 +4116,8 @@ const EN = {
     undatedOne: "1 instalment without a date",
     noPlan: "No payment plan yet",
     overdue: "Overdue",
+    /** The page as a PDF. */
+    paper: { title: "Key figures, {date}", months: "Month by month", undecided: "To decide or held" },
     inOut: {
       title: "In and out, month by month",
       note: "Above the line: what the payment plans invoice the customers. Below it: the subcontractors' invoices. Excl. VAT. Own hours and materials aren't included; they are in the months below.",

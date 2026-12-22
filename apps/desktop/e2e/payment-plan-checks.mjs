@@ -511,6 +511,8 @@ for (const theme of ["light", "dark"]) {
   await pg.getByRole("button", { name: "Gem", exact: true }).click();
   await pg.locator(".save-bar").waitFor({ state: "detached" });
   await toList(pg);
+  const say = flat(await pg.locator(".plans-say").innerText());
+  check("the list's one sentence: what is left to invoice", /^[\d,<]+ (mio\.|t kr\.) mangler at blive faktureret/.test(say), say);
   // Saved without an invoice while e-conomic has invoiced: the list says so, by the plan and in its summary.
   const marked = await pg
     .locator(".payment-plan-economic")
@@ -989,7 +991,8 @@ for (const theme of ["light", "dark"]) {
   const shares = await pg.getByLabel(/^Andel af aftalt i alt, /).count();
   check(
     "its editor says Aftalt i alt for the sum, its field and each share",
-    figures.startsWith("Aftalt i alt") &&
+    /^Mangler at blive faktureret [\d.,]+ kr\..* Aftalt i alt [\d.,]+ kr\./.test(figures) &&
+      !figures.includes("Kontraktsum") &&
       (await pg.getByLabel("Aftalt i alt", { exact: true }).count()) === 1 &&
       shares > 0 &&
       (await pg.getByLabel(/^Andel af kontraktsummen, /).count()) === 0,
