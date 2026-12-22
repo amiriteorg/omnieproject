@@ -6,6 +6,13 @@ repository on GitHub starts its own numbering.
 
 ## Unreleased
 
+- **Tilbud**, a new place under Salg (the owner: "way nicer sales experience"): every quote as a card under _Under arbejde_,
+  _Sendt_, _Vundet_ or _Tabt_, with who it is to and its price. _Sendt_, _Vundet_ and _Tabt_ are one press, or drag the card;
+  Fortryd takes it back. A quote sent is to be followed up in 14 days, or the day you choose, and stands on I dag when the day
+  comes. Above: what is out with customers, what to follow up, what was won, and the hit rate. Below: won and lost by month,
+  why quotes were lost, and where the won ones came from. A calculation shows its quote's stage and moves it there too, and
+  says when it was changed after it was sent. No quote is won for good until management or finance approves its calculation,
+  as before (ADR-0010 amendment 3).
 - **Spreadsheets you can read at a glance** (the owner: "formatted and look great so there's a visual hierarchy"), in the
   Excel files and in Regneark alike: a title, quiet notes, light heads on a strong line where there was a dark band, names in
   bold, what goes with them in grey, decimals only where a column needs them, a bar behind a share, red below zero, and a
