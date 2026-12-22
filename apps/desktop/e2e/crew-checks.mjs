@@ -397,7 +397,8 @@ for (const [width, named] of [
   const cells = (r) => r.cells.map((c) => (c === null ? null : (c.text ?? c.count ?? null)));
   check("the export is named for Bemanding", /^bemanding-\d{4}-\d{2}-\d{2}\.xlsx$/.test(name), name);
   check("its sheets: the plans, and week by week", book.sheets.map((s) => s.name).join("|") === "Bemanding|Uge for uge");
-  const first = cells(book.sheets[0].rows[1]);
+  // The list's name, a row of air, its column heads, then a row per plan.
+  const first = cells(book.sheets[0].rows[3]);
   check(
     "a plan: person, trade, project, its name, first and last week with their years, and how many weeks",
     JSON.stringify(first) === JSON.stringify(["Bo Lind", null, "038", "Østerbrogade 88", "Uge 52, 2026", "Uge 52, 2026", 1]),

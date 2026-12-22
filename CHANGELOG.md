@@ -9,6 +9,10 @@ repository on GitHub starts its own numbering.
 - **Nøgletal's export says what it counts:** Ind og ud has only the projects with a payment plan, and now says how many
   that is; every project's months are on a sheet of their own, as in Tidslinje; and instalments without a date have a row
   instead of being left out. The two columns are now called Faktureret and Planlagt (betalingsplaner).
+- **A way back from an approval** (Underentreprenører): once Fortryd has run out, an approved invoice in a firm's list has
+  _Krediter_, which fills in a credit note for what was approved, to approve like any other. One still waiting has _Ret_.
+- **Fixed: one firm's terms saved on another**: with a firm open to change, _Ret_ on a second firm kept the first one's
+  fields, and _Gem_ would have saved them on the second.
 - **Excel exports are ready to send on** (the owner: "nice formatted excel files not just bland csv"): a title, dark
   column heads, a fine line under each row instead of the grid, totals set off, figures below zero in red, a filter on
   the table, and on paper A4, one page wide, with the heads on every page and page numbers. The lists (Projekter,
