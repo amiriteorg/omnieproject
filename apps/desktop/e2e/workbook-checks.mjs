@@ -1,0 +1,344 @@
+// Regneark (ADR-0012 step 2) in the demo build: a workbook opened, worked in with Excel's keys, taken back, saved and opened
+// again; a formula written by pressing the cells; copied, filled; a file that isn't Excel refused; the phone's list; and
+// axe-core's WCAG 2.2 A and AA rules, light and dark. The workbook is the demo's own, made in code. Not part of run.mjs:
+//
+//   bunx vite --mode demo --port 4810 --strictPort     (in apps/desktop)
+//   node apps/desktop/e2e/workbook-checks.mjs http://127.0.0.1:4810/
+import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { launch } from "./browser.mjs";
+
+const axe = readFileSync(createRequire(import.meta.url).resolve("axe-core/axe.min.js"), "utf8");
+const url = process.argv[2] ?? "http://127.0.0.1:4810/";
+const browser = await launch();
+const results = [];
+const check = (name, ok, detail = "") => results.push(`${ok ? "PASS" : "FAIL"}  ${name}${detail ? `  (${detail})` : ""}`);
+const errors = [];
+
+async function page({ width = 1440, height = 900, theme = "light", ...more } = {}) {
+  const context = await browser.newContext({ viewport: { width, height }, permissions: ["clipboard-read", "clipboard-write"], ...more });
+  await context.addInitScript((t) => {
+    localStorage.setItem("omnie.theme.chosen", t);
+    window.__saved = [];
+    window.showSaveFilePicker = async (o) => ({
+      name: o.suggestedName,
+      createWritable: async () => ({
+        write: async (blob) => void window.__saved.push([...new Uint8Array(await blob.arrayBuffer())]),
+        close: async () => {},
+      }),
+    });
+  }, theme);
+  const pg = await context.newPage();
+  pg.on("pageerror", (e) => errors.push(String(e)));
+  await pg.goto(`${url}#/regneark`);
+  await pg.getByRole("heading", { level: 1, name: "Regneark" }).waitFor({ timeout: 30_000 });
+  return pg;
+}
+const example = async (pg) => {
+  await pg.getByRole("button", { name: "Åbn et eksempel" }).click();
+  await pg.locator("#workbook-sheet").waitFor();
+};
+const sheet = (pg, name) => pg.getByRole("tab", { name, exact: true }).click();
+const address = (pg) => pg.getByLabel("Celle, eller et ord at finde");
+const bar = (pg) => pg.getByLabel("Cellens indhold", { exact: true });
+const go = async (pg, to) => {
+  await address(pg).fill(to);
+  await address(pg).press("Enter");
+};
+const cell = (pg, name) => {
+  const [, letter, row] = /^([A-Z])(\d+)$/.exec(name);
+  return pg.locator(`#wb-${Number(row) - 1}-${letter.charCodeAt(0) - 65}`).first();
+};
+const says = async (pg, name) => ((await cell(pg, name).count()) === 0 ? "" : (await cell(pg, name).innerText()).trim());
+const audit = async (pg) => {
+  await pg.addScriptTag({ content: axe });
+  return pg.evaluate(async () =>
+    (
+      await window.axe.run(document, { runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"] } })
+    ).violations.map(
+      (v) =>
+        `${v.id}: ${v.nodes
+          .map((n) => n.target.join(" "))
+          .slice(0, 3)
+          .join("; ")}`,
+    ),
+  );
+};
+
+// ── Opened, and worked in with the keys ─────────────────────────────────────────────────────────────────────────────
+{
+  const pg = await page();
+  await example(pg);
+  check(
+    "a workbook opens with every formula held against the file",
+    (await pg.locator(".view-head").innerText()).includes("157 af 157 formler giver samme svar som i filen."),
+  );
+  await sheet(pg, "Satser");
+  await go(pg, "B4");
+  check("an address goes to its cell", (await bar(pg).inputValue()) === "385" && (await address(pg).inputValue()) === "B4");
+  const before = await (async () => {
+    await sheet(pg, "Forside");
+    const was = await says(pg, "B13");
+    await sheet(pg, "Satser");
+    return was;
+  })();
+  await pg.keyboard.type("450");
+  await pg.keyboard.press("Enter");
+  check(
+    "typing replaces what is there, and Enter goes down",
+    (await says(pg, "B4")) === "450,00" && (await address(pg).inputValue()) === "B5",
+    await says(pg, "B4"),
+  );
+  await sheet(pg, "Forside");
+  const after = await says(pg, "B13");
+  check("the change runs through the other sheets", before === "893.900" && after !== before, `${before} → ${after}`);
+  await pg.locator("#workbook-sheet").focus();
+  await pg.keyboard.press("Meta+z");
+  await pg.waitForTimeout(150);
+  check(
+    "⌘Z takes it back, and shows where it was",
+    (await address(pg).inputValue()) === "B4" &&
+      (await bar(pg).inputValue()) === "385" &&
+      (await pg.getByRole("tab", { selected: true }).innerText()) === "Satser",
+    `${await address(pg).inputValue()} ${await bar(pg).inputValue()}`,
+  );
+  await pg.keyboard.press("Meta+Shift+z");
+  await pg.waitForTimeout(100);
+  check("⇧⌘Z does it again", (await bar(pg).inputValue()) === "450", await bar(pg).inputValue());
+  await pg.keyboard.press("Meta+z");
+
+  // A formula written by pressing the cells, on another sheet too.
+  await go(pg, "D4");
+  await pg.keyboard.type("=B4*");
+  await sheet(pg, "Materialer");
+  await cell(pg, "B4").click();
+  check(
+    "a cell pressed on another sheet goes into the formula",
+    (await bar(pg).inputValue()) === "=B4*Materialer!B4",
+    await bar(pg).inputValue(),
+  );
+  await pg.keyboard.press("Enter");
+  await pg.waitForTimeout(150);
+  check(
+    "…and Enter keeps it where it was begun",
+    (await pg.getByRole("tab", { selected: true }).innerText()) === "Satser" && Number((await says(pg, "D4")).replace(/\D/g, "")) > 0,
+    await says(pg, "D4"),
+  );
+  await go(pg, "F6");
+  await pg.keyboard.type("=HVIS(B4>1,5;1;");
+  await pg.keyboard.press("Enter");
+  check(
+    "a formula that can't be read is said, and what was typed stays",
+    (await pg.getByRole("alert").innerText()).includes("Formlen kan ikke læses") && (await bar(pg).inputValue()) === "=HVIS(B4>1,5;1;",
+  );
+  await pg.keyboard.type("2)");
+  await pg.keyboard.press("Enter");
+  await go(pg, "F6");
+  check(
+    "…and is kept once it is right, in Danish",
+    (await says(pg, "F6")) === "1" && (await bar(pg).inputValue()) === "=HVIS(B4>1,5;1;2)",
+    await bar(pg).inputValue(),
+  );
+
+  // Σ, a block and its sum, fill, copy.
+  await sheet(pg, "Timer");
+  await go(pg, "B12");
+  await pg.keyboard.press("Alt+Equal");
+  check("⌥= sums the numbers above", (await bar(pg).inputValue()) === "=SUM(B4:B11)", await bar(pg).inputValue());
+  await pg.keyboard.press("Escape");
+  await go(pg, "B4");
+  await pg.keyboard.press("Meta+Shift+ArrowDown");
+  check(
+    "⇧⌘↓ takes the whole run, and its sum is said",
+    (await address(pg).inputValue()) === "B4:B11" &&
+      (await pg.locator(".workbook-sum").innerText()).replace(/\s+/g, " ").startsWith("Sum 660"),
+    `${await address(pg).inputValue()} ${await pg.locator(".workbook-sum").innerText()}`,
+  );
+  await go(pg, "D11");
+  await pg.keyboard.press("Meta+c");
+  await go(pg, "D12");
+  await pg.keyboard.press("Meta+v");
+  await pg.waitForTimeout(200);
+  check("a formula pasted follows along", (await bar(pg).inputValue()) === "=B12*Satser!$B$4+C12*Satser!$B$5", await bar(pg).inputValue());
+  const words = await pg.evaluate(() => navigator.clipboard.readText());
+  check("…and another program gets the number", words === "15760", words);
+  await go(pg, "E11");
+  const box = await cell(pg, "E11").boundingBox();
+  await pg.mouse.move(box.x + box.width, box.y + box.height);
+  await pg.mouse.down();
+  await pg.mouse.move(box.x + box.width - 4, box.y + box.height + 30, { steps: 4 });
+  await pg.mouse.up();
+  await go(pg, "E13");
+  check("the corner dragged down fills", (await bar(pg).inputValue()) === "=B13+C13", await bar(pg).inputValue());
+
+  // Beside the sheet: where a number comes from.
+  await sheet(pg, "Tilbud");
+  await go(pg, "D12");
+  const beside = pg.locator(".workbook-beside");
+  check(
+    "beside the sheet: what the number is and what uses it",
+    /I alt ekskl\. moms · Salgspris/.test(await beside.innerText()) && (await beside.innerText()).includes("Rater D4"),
+  );
+  await beside.getByRole("button", { name: /Forside B13/ }).click();
+  await pg.waitForTimeout(150);
+  check(
+    "…each a press away",
+    (await address(pg).inputValue()) === "B13" && (await pg.getByRole("tab", { selected: true }).innerText()) === "Forside",
+  );
+  await beside.getByRole("button", { name: "Tilbage" }).click();
+  await pg.waitForTimeout(150);
+  check("…and back", (await address(pg).inputValue()) === "D12", await address(pg).inputValue());
+  await address(pg).fill("skotrender");
+  await address(pg).press("Enter");
+  await pg.waitForTimeout(150);
+  check("a word is found on another sheet", (await bar(pg).inputValue()) === "Skotrender", await bar(pg).inputValue());
+
+  // Saved, and the file opened again.
+  await pg.getByRole("button", { name: "Gem som Excel" }).click();
+  await pg.waitForFunction(() => window.__saved.length === 1);
+  const bytes = await pg.evaluate(() => window.__saved[0]);
+  await pg.getByRole("button", { name: "Alle regneark" }).click();
+  check(
+    "the list says it is changed",
+    /7 ark · 157 formler · ændret/.test(await pg.locator(".workbooks").innerText()),
+    await pg.locator(".workbooks").innerText(),
+  );
+  await pg
+    .locator('input[type="file"]')
+    .setInputFiles({ name: "Igen.xlsx", mimeType: "application/octet-stream", buffer: Buffer.from(bytes) });
+  await pg.getByRole("heading", { level: 1, name: "Igen.xlsx" }).waitFor();
+  const proof = await pg.locator(".view-head").innerText();
+  check(
+    "saved and opened again, every formula agrees",
+    /(\d+) af \1 formler/.test(proof) && !proof.includes("157 af"),
+    proof.replace(/\s+/g, " "),
+  );
+  await sheet(pg, "Satser");
+  await go(pg, "F6");
+  check("…with what was written in it", (await bar(pg).inputValue()) === "=HVIS(B4>1,5;1;2)", await bar(pg).inputValue());
+
+  // Another place and back: as it was left.
+  await pg
+    .getByRole("button", { name: /^Stade/ })
+    .first()
+    .click();
+  await pg.getByRole("heading", { level: 1, name: "Stade" }).waitFor();
+  await pg
+    .getByRole("button", { name: /^Regneark/ })
+    .first()
+    .click();
+  check(
+    "another place and back, it is still open",
+    (await pg.getByRole("heading", { level: 1, name: "Igen.xlsx" }).count()) === 1 ||
+      (await pg
+        .getByRole("heading", { level: 1, name: "Igen.xlsx" })
+        .waitFor({ timeout: 5_000 })
+        .then(
+          () => true,
+          () => false,
+        )),
+  );
+  await pg.getByRole("button", { name: "Alle regneark" }).click();
+  await pg.getByRole("button", { name: "Fjern Igen.xlsx" }).click();
+  await pg.getByRole("alertdialog").getByRole("button", { name: "Fjern", exact: true }).click();
+  await pg.getByRole("button", { name: "Igen.xlsx", exact: true }).waitFor({ state: "detached" });
+  check("removed, after being asked", (await pg.locator(".workbooks li").count()) === 1);
+  await pg.locator('input[type="file"]').setInputFiles({ name: "brev.xlsx", mimeType: "text/plain", buffer: Buffer.from("Kære kunde") });
+  await pg.getByRole("alert").waitFor();
+  check(
+    "a file that isn't Excel is refused in words",
+    (await pg.getByRole("alert").innerText()) === "brev.xlsx: det er ikke en Excel-fil (.xlsx eller .xlsm).",
+    await pg.getByRole("alert").innerText(),
+  );
+  await pg.close();
+}
+
+// ── A new one, from nothing ─────────────────────────────────────────────────────────────────────────────────────────
+{
+  const pg = await page();
+  await pg.getByRole("button", { name: "Nyt regneark" }).click();
+  await pg.locator("#workbook-sheet").waitFor();
+  await pg.locator("#workbook-sheet").focus();
+  for (const text of [
+    "Vare",
+    "Tab",
+    "Pris",
+    "Enter",
+    "ArrowLeft",
+    "Skruer",
+    "Tab",
+    "1.250,50",
+    "Enter",
+    "12 %",
+    "Enter",
+    "=B2*B3",
+    "Enter",
+  ])
+    await (["Tab", "Enter", "ArrowLeft"].includes(text) ? pg.keyboard.press(text) : pg.keyboard.type(text));
+  check(
+    "a new workbook is written like any sheet: words, a number, a share, a formula",
+    (await says(pg, "A2")) === "Skruer" && (await says(pg, "B3")) === "12,0%" && (await says(pg, "B4")) === "150,06",
+    [await says(pg, "A2"), await says(pg, "B2"), await says(pg, "B3"), await says(pg, "B4")].join(" | "),
+  );
+  await pg.close();
+}
+
+// ── A phone: the same sheet as a list ───────────────────────────────────────────────────────────────────────────────
+{
+  const pg = await page({ width: 390, height: 844, hasTouch: true, isMobile: true });
+  await example(pg);
+  await sheet(pg, "Tilbud");
+  const list = pg.locator("#workbook-sheet");
+  const line = (name) => list.getByRole("button", { name: new RegExp(`^${name}`) });
+  const total = (await line("I alt ekskl").innerText()).replace(/\s+/g, " ");
+  check("a phone shows no grid, but a line per row", (await pg.getByRole("grid").count()) === 0 && total.includes("893.900"), total);
+  await list.getByRole("button", { name: "DG", exact: true }).click();
+  check("the column chosen is the one shown", (await line("Tagflade").innerText()).includes("24,0%"), await line("Tagflade").innerText());
+  await sheet(pg, "Satser");
+  await line("Avance").click();
+  await list.getByLabel("Værdi").fill("30");
+  await list.getByLabel("Værdi").press("Enter");
+  check("a line opened is typed over", (await line("Avance").innerText()).includes("30,0%"), await line("Avance").innerText());
+  await sheet(pg, "Tilbud");
+  const now = (await line("I alt ekskl").innerText()).replace(/\s+/g, " ");
+  check("…and the offer follows", now !== total, `${total} → ${now}`);
+  await pg.getByRole("button", { name: "Fortryd" }).click();
+  await sheet(pg, "Tilbud");
+  check("Fortryd puts it back", (await line("I alt ekskl").innerText()).replace(/\s+/g, " ") === total);
+  check("nothing is wider than the phone", await pg.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  const found = await audit(pg);
+  check("axe, the phone's list", found.length === 0, found.join(", "));
+  await pg.close();
+}
+
+// ── A tablet: a finger chooses, and types with a second tap ─────────────────────────────────────────────────────────
+{
+  const pg = await page({ width: 820, height: 1100, hasTouch: true, isMobile: true });
+  await example(pg);
+  await sheet(pg, "Satser");
+  await cell(pg, "B5").tap();
+  check("a tap chooses a cell", (await address(pg).inputValue()) === "B5", await address(pg).inputValue());
+  await cell(pg, "B5").tap();
+  check("a second types in it", (await pg.getByLabel("Indhold af B5").count()) === 1);
+  await pg.getByLabel("Indhold af B5").fill("260");
+  await pg.keyboard.press("Enter");
+  check("…and it is kept", (await says(pg, "B5")) === "260,00", await says(pg, "B5"));
+  await pg.close();
+}
+
+for (const theme of ["light", "dark"]) {
+  const pg = await page({ theme });
+  const none = await audit(pg);
+  check(`axe, no workbooks yet (${theme})`, none.length === 0, none.join(", "));
+  await example(pg);
+  await sheet(pg, "Tilbud");
+  await go(pg, "D12");
+  const open = await audit(pg);
+  check(`axe, a workbook open (${theme})`, open.length === 0, open.join(", "));
+  await pg.close();
+}
+
+check("no errors in the page", errors.length === 0, errors.join(" | "));
+await browser.close();
+console.log(results.join("\n"));
+process.exit(results.some((r) => r.startsWith("FAIL")) ? 1 : 0);

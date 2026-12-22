@@ -24,6 +24,7 @@ export type PalettePlace =
   | "toFix"
   | "crew"
   | "changeOrders"
+  | "workbooks"
   | "calculations"
   | "budgets"
   | "paymentPlans"
@@ -110,6 +111,7 @@ export function Palette({
       icon: "signature",
       key: hint(capabilities.editing ? 5 : 4),
     },
+    ...(calculations ? [{ kind: "place", place: "workbooks", label: t.app.workbooks, icon: "sheet", key: null } as const] : []),
     ...(calculations ? [{ kind: "place", place: "calculations", label: t.app.calculations, icon: "calculation", key: null } as const] : []),
     ...(calculations ? [{ kind: "place", place: "budgets", label: t.app.budgets, icon: "budget", key: null } as const] : []),
     ...(calculations ? [{ kind: "place", place: "paymentPlans", label: t.app.paymentPlans, icon: "paymentPlan", key: null } as const] : []),

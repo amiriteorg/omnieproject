@@ -18,6 +18,7 @@
     "@omnie/domain": "workspace:*",
     "@omnie/finance": "workspace:*",
     "@omnie/localization": "workspace:*",
+    "@omnie/workbook": "workspace:*",
     "@simplewebauthn/browser": "14.2.0",
     "@tauri-apps/api": "2.13.0",
     "class-variance-authority": "0.7.1",

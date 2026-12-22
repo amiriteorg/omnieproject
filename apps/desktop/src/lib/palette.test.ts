@@ -76,6 +76,7 @@ const PLACES = [
   "toFix",
   "crew",
   "changeOrders",
+  "workbooks",
   "calculations",
   "budgets",
   "paymentPlans",
@@ -121,7 +122,7 @@ describe("findPlaces", () => {
   });
 
   it("finds a word inside a name last, and nothing for a word no place has", () => {
-    expect(goes(desktopDa, "ark")).toEqual(["Fejl i Budgetark"]);
+    expect(goes(desktopDa, "ark")).toEqual(["Regneark", "Fejl i Budgetark"]);
     expect(goes(desktopDa, "zzz")).toEqual([]);
   });
 

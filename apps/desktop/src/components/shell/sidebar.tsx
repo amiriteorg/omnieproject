@@ -39,6 +39,7 @@ export type Place =
   | "toFix"
   | "crew"
   | "changeOrders"
+  | "workbooks"
   | "calculations"
   | "budgets"
   | "paymentPlans"
@@ -403,6 +404,15 @@ export function Sidebar({
             onClick={() => go("changeOrders")}
             warm={() => warm("changeOrders")}
           />
+          {calculations ? (
+            <NavItem
+              icon="sheet"
+              label={t.app.workbooks}
+              current={place === "workbooks"}
+              onClick={() => go("workbooks")}
+              warm={() => warm("workbooks")}
+            />
+          ) : null}
           {calculations ? (
             <NavItem
               icon="calculation"

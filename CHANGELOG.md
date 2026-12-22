@@ -6,6 +6,11 @@ repository on GitHub starts its own numbering.
 
 ## Unreleased
 
+- **Regneark**, a new place in the menu: open any Excel workbook as it is, however many sheets draw on one another, and work
+  in it with Excel's own keys. Every formula is held against the answer in the file, and the page says how many agree; one
+  Omnie can't work out keeps the file's. Beside the sheet stands what a number comes from and what it moves, each a press
+  away. On a phone a sheet is a list: choose the column, press a line, type. _Nyt regneark_ starts one from nothing. Saved as
+  Excel, everything else in the file is as it came. The file stays in the person's own browser; nothing is sent (ADR-0012).
 - **Every place has its own address** (`#/betalingsplaner`, `#/projekter/036`): bookmark it, reload it, or send it to a
   colleague. The part after `#` never reaches a server, and a project is there by its number, never its name.
 - **A payment plan for a job sold before it had a number**: the budget made from the calculation says which project it became,

@@ -17,6 +17,7 @@ const url = process.argv[2] ?? "http://127.0.0.1:4795/";
 const WEB_BUILD_ONLY = [
   "web-checks.mjs",
   "address-checks.mjs",
+  "workbook-checks.mjs",
   "calculation-checks.mjs",
   "budget-checks.mjs",
   "change-order-record-checks.mjs",
