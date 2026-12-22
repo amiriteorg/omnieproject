@@ -1,5 +1,16 @@
 import { type DesktopUi, fill, formatAmount, formatMoney, formatPercent, type Lang } from "@omnie/localization";
-import { Fragment, type KeyboardEvent, type PointerEvent, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+  Fragment,
+  type KeyboardEvent,
+  type PointerEvent,
+  type ReactNode,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
+import { Folding, FoldSays, FoldTitle, useFold } from "../components/fold.tsx";
 import { LINK } from "../components/page.tsx";
 import { AboutButton, AboutText, ChartKey, PANEL_FOOT, Panel, QuietButton, Readout, useAbout } from "../components/panel.tsx";
 import { ScrollX } from "../components/scroll-x.tsx";
@@ -23,11 +34,13 @@ import {
   monthsAgainstLines,
   recorded,
 } from "../lib/finances.ts";
+import { COST_LINES } from "../lib/folds.ts";
 import { costRowId } from "../lib/forecast.ts";
 import { type Span, spanBounds } from "../lib/in-out-span.ts";
 import {
   type CostFigures,
   type CostGroup,
+  type CostLine,
   capabilities,
   type Figure,
   type Finances,
@@ -118,6 +131,7 @@ function CostRow({
   name,
   figures,
   id,
+  hidden = false,
   drawId,
   note,
   action,
@@ -130,6 +144,8 @@ function CostRow({
   figures: CostFigures;
   /** A line's row: where Hvorfor (views/ending.tsx) leads, and the focus with it while it is there. */
   id?: string;
+  /** Not over its budget, while only the lines that are are shown: there for what leads to it, which shows them all. */
+  hidden?: boolean;
   /** What its meter is remembered by once drawn, where the row has no id: a group's block or the total, never its
    * name, which is in the language shown. */
   drawId?: string;
@@ -162,6 +178,7 @@ function CostRow({
         id && "scroll-mt-[64px] focus:outline-2 focus:outline-[var(--accent)] focus:outline-solid focus:-outline-offset-2",
       )}
       id={id}
+      hidden={hidden}
     >
       <td className={cn(CELL, "line-number w-[1%] text-right text-ink-3")}>{number ?? ""}</td>
       {/* The name whole, wrapping where the column is narrow rather than cut while the figures have room to spare (the
@@ -258,6 +275,11 @@ function CostsPanel({
 }) {
   const [showEmpty, setShowEmpty] = useState(false);
   const about = useAbout();
+  // On a project's page the lines over budget are shown, and every line once asked for (lib/folds.ts). A line edited here
+  // stays while the page is open, over or not: it is what the person is working on.
+  const folds = useContext(Folding);
+  const onlyOver = folds !== null && !folds.open.has(COST_LINES);
+  const [edited, setEdited] = useState<ReadonlySet<string>>(new Set());
   // The line being edited, by its row's id, and the line whose Justér button takes the focus once the editor is gone.
   const [open, setOpen] = useState<string | null>(null);
   const [refocus, setRefocus] = useState<string | null>(null);
@@ -295,13 +317,14 @@ function CostsPanel({
   const counted = lines.length - empty;
   const over = lines.filter((l) => isOver(l.figures)).length;
   const unknown = lines.filter((l) => isUnknown(l.figures)).length;
+  const anyShown = !onlyOver || over > 0 || edited.size > 0;
   // The sheet's own cost to date beside e-conomic's, when the list shows e-conomic's and the two differ.
   const economic = row.costToDate.state === "known" && row.costToDate.source === "economic" ? row.costToDate.amount : null;
   const sheet = row.plan?.costToDate ?? null;
   const differs = economic !== null && sheet !== null && economic !== sheet;
 
   return (
-    <Panel className="finance pt-1" aria-labelledby="costs-title">
+    <Panel className="finance pt-1" aria-labelledby={COST_LINES} data-fold={folds ? COST_LINES : undefined}>
       <header className={HEADER}>
         <div className="flex items-center gap-1.5">
           <h3 id="costs-title" className={TITLE}>
@@ -335,7 +358,7 @@ function CostsPanel({
       {editing ? <EditStatus t={t} project={project} editing={editing} undone={undone} /> : null}
       {/* The table scrolls inside its panel rather than widen the page; positioned, so the screen-reader text in its
           cells (absolute) is clipped with them. */}
-      <ScrollX className="relative">
+      <ScrollX className={cn("relative", !anyShown && "hidden")}>
         <table className={cn(TABLE, "costs")}>
           <caption className="sr-only">{t.finances.costsTitle}</caption>
           <thead>
@@ -373,6 +396,7 @@ function CostsPanel({
             if (shown.length === 0) return null;
             // A block of one line is just the line; a block of several is headed by its name and sum.
             const headed = group.lines.length > 1;
+            const away = (line: CostLine) => onlyOver && !isOver(line.figures) && !edited.has(costRowId(i, group.lines.indexOf(line)));
             return (
               // biome-ignore lint/suspicious/noArrayIndexKey: blocks never reorder, and two can share a name
               <tbody key={`${i}:${group.kind}:${group.label ?? ""}`}>
@@ -384,6 +408,7 @@ function CostsPanel({
                     name={groupName(t, group)}
                     drawId={`${i}:${group.kind}:${group.label ?? ""}`}
                     figures={group.total}
+                    hidden={shown.every(away)}
                     action={withActions ? null : undefined}
                   />
                 ) : null}
@@ -400,6 +425,7 @@ function CostsPanel({
                         name={line.name}
                         figures={line.figures}
                         id={id}
+                        hidden={away(line)}
                         note={<EditedNote t={t} lang={lang} line={line} />}
                         action={
                           !withActions ? undefined : canEdit && editable(finances.groups, line) ? (
@@ -411,7 +437,11 @@ function CostsPanel({
                               className="edit-line h-7 rounded-[7px] px-2.5 font-normal text-body text-ink-2 hover:bg-hover hover:text-ink dark:hover:bg-hover @max-[820px]/work:px-1"
                               aria-expanded={open === id}
                               aria-label={fill(t.adjust.editLabel, { line: label })}
-                              onClick={() => (open === id ? close(id) : setOpen(id))}
+                              onClick={() => {
+                                if (open === id) return close(id);
+                                setEdited((was) => new Set([...was, id]));
+                                setOpen(id);
+                              }}
                             >
                               {t.adjust.edit}
                             </Button>
@@ -435,28 +465,43 @@ function CostsPanel({
               name={t.finances.total}
               drawId="total"
               figures={finances.total}
+              // The sum of every line, so shown under every line.
+              hidden={onlyOver}
               action={withActions ? null : undefined}
             />
           </tfoot>
         </table>
       </ScrollX>
-      <footer className={cn(PANEL_FOOT, "[&_p]:m-0 [&_p]:text-ink-3")}>
-        {empty > 0 ? (
-          <button type="button" className={LINK} aria-expanded={showEmpty} onClick={() => setShowEmpty((v) => !v)}>
-            {showEmpty ? t.finances.hideEmpty : empty === 1 ? t.finances.showEmptyOne : fill(t.finances.showEmpty, { count: empty })}
-          </button>
-        ) : null}
-        {finances.moreLines > 0 ? (
+      <footer className={cn(PANEL_FOOT, "[&_p]:m-0 [&_p]:text-ink-3", onlyOver && "border-t-0")}>
+        {/* Side by side, and apart enough to be pressed each on its own where they wrap. */}
+        <div className="flex flex-wrap gap-x-5 gap-y-1 empty:hidden pointer-coarse:gap-y-[26px]">
+          {folds ? (
+            <button
+              type="button"
+              className={cn(LINK, "costs-all min-h-[24px]")}
+              aria-expanded={!onlyOver}
+              onClick={() => folds.toggle(COST_LINES)}
+            >
+              {onlyOver ? (counted === 1 ? t.finances.allLinesOne : fill(t.finances.allLines, { count: counted })) : t.finances.onlyOver}
+            </button>
+          ) : null}
+          {onlyOver ? null : empty > 0 ? (
+            <button type="button" className={cn(LINK, "min-h-[24px]")} aria-expanded={showEmpty} onClick={() => setShowEmpty((v) => !v)}>
+              {showEmpty ? t.finances.hideEmpty : empty === 1 ? t.finances.showEmptyOne : fill(t.finances.showEmpty, { count: empty })}
+            </button>
+          ) : null}
+        </div>
+        {!onlyOver && finances.moreLines > 0 ? (
           <p>{finances.moreLines === 1 ? t.finances.moreLinesOne : fill(t.finances.moreLines, { count: finances.moreLines })}</p>
         ) : null}
-        {differs ? (
+        {!onlyOver && differs ? (
           <p>
             {fill(t.finances.sheetVsEconomic, { sheet: formatMoney(lang, sheet, "DKK"), economic: formatMoney(lang, economic, "DKK") })}
           </p>
         ) : null}
         {/* The table's amounts are whole kroner; the key figures above them are to the øre (the owner's decision of
             2026-12-13): said, so the two are never taken to disagree. */}
-        <p className="rounded-note">{t.finances.rounded}</p>
+        {anyShown ? <p className="rounded-note">{t.finances.rounded}</p> : null}
       </footer>
     </Panel>
   );
@@ -1107,6 +1152,7 @@ export function MonthsPanel({
   // A project's has one id, for its page's sections bar (ending.tsx); Nøgletal's months are given theirs.
   const titleId = summed?.id ?? "months-title";
   const about = useAbout();
+  const fold = useFold(titleId);
   const title = summed?.title ?? t.finances.monthsTitle;
   const Heading = summed ? "h2" : "h3";
   const columns = columnsOf(finances, lang, currentMonth(new Date()), t.finances);
@@ -1134,15 +1180,21 @@ export function MonthsPanel({
   return (
     <Panel className="finance pt-1" aria-labelledby={titleId}>
       {/* Where the title and the controls don't fit side by side (a phone), the controls go under the title. */}
-      <header className={cn(HEADER, "flex-wrap gap-y-2")}>
-        <div className="flex items-center gap-1.5">
-          <Heading id={titleId} className={TITLE}>
-            {title}
+      <header data-fold-head="" className={cn(HEADER, "flex-wrap gap-y-2")}>
+        <div className="flex shrink-0 items-center gap-1.5">
+          <Heading id={titleId} className={cn(TITLE, "scroll-mt-[64px]")}>
+            <FoldTitle fold={fold}>{title}</FoldTitle>
           </Heading>
-          <AboutButton about={about} of={titleId} />
+          {fold?.open === false ? null : <AboutButton about={about} of={titleId} />}
         </div>
+        <FoldSays fold={fold}>
+          {anything && sum ? (
+            // A sentence, so only where there is room for one.
+            <span className="max-[600px]:sr-only">{monthsSays(t, lang, sum, taken !== null, finances.revenueTotalsDisagree === true)}</span>
+          ) : null}
+        </FoldSays>
         {anything ? (
-          <div className="flex shrink-0 items-center gap-3">
+          <div className="fold-rest flex shrink-0 items-center gap-3">
             {taken ? <QuietButton onClick={putBack}>{t.finances.putBack}</QuietButton> : null}
             {targets && !asTable ? (
               <Segmented label={t.finances.view}>
@@ -1341,17 +1393,25 @@ export function FinancesSection({
               <UnplacedEdits t={t} lang={lang} who={whoOf(row)} unplaced={row.adjusted?.unplaced ?? []} editing={editing} />
             </Panel>
           ) : null}
-          <MonthsPanel
-            t={t}
-            lang={lang}
-            finances={finances}
-            targets={{
-              budget: row.costBudget.state === "known" ? row.costBudget.amount : null,
-              sold: row.revenue.state === "known" ? row.revenue.amount : null,
-            }}
-          />
         </>
       )}
     </section>
+  );
+}
+
+/** A project's costs and invoicing month by month, from the Budgetark: with the sections that fold, below the money. */
+export function ProjectMonths({ t, lang, row }: { t: DesktopUi; lang: Lang; row: ProjectRow }) {
+  const finances = row.plan?.finances;
+  if (!finances || finances.leftOut) return null;
+  return (
+    <MonthsPanel
+      t={t}
+      lang={lang}
+      finances={finances}
+      targets={{
+        budget: row.costBudget.state === "known" ? row.costBudget.amount : null,
+        sold: row.revenue.state === "known" ? row.revenue.amount : null,
+      }}
+    />
   );
 }

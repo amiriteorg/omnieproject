@@ -479,11 +479,11 @@ for (const theme of ["light", "dark"]) {
   );
   const at = (id) => order.findIndex((h) => h.id === id);
   check(
-    "the page opens on its money: Hvor ender vi?, Budget and Økonomi come before Fase",
+    "the page opens on its money: Hvor ender vi?, then Økonomi's lines, then Budget, all before Fase",
     at("ending-title") >= 0 &&
-      at("project-budget-title") > at("ending-title") &&
-      at("finances-title") > at("project-budget-title") &&
-      at("phase-title") > at("finances-title") &&
+      at("finances-title") > at("ending-title") &&
+      at("project-budget-title") > at("finances-title") &&
+      at("phase-title") > at("project-budget-title") &&
       at("phase-title") > at("project-subcontracts"),
     order.map((h) => h.id).join(" "),
   );
@@ -521,7 +521,7 @@ for (const theme of ["light", "dark"]) {
   check(
     "the section bar names every section, Budget, Stade, UE and Fase among them, in the page's order",
     bar.join("|") ===
-      "Hvor ender vi?|Budget|Økonomi|Måned for måned|e-conomic|Betalingsplan|Stade|UE|Disponeret|Fase|Bemanding|Montører|Datakilder",
+      "Hvor ender vi?|Økonomi|Måned for måned|Tal|Budget|e-conomic|Betalingsplan|Stade|UE|Disponeret|Fase|Bemanding|Montører|Datakilder",
     bar.join("|"),
   );
   const targets = [

@@ -93,6 +93,7 @@ export function OfferPanel({ t, lang, row }: { t: DesktopUi; lang: Lang; row: Pr
         </>
       }
       info={t.offer.intro}
+      says={offer.problem ? undefined : <SheetAmount t={t} lang={lang} value={offer.exclVat} />}
     />
   );
   if (offer.problem) {

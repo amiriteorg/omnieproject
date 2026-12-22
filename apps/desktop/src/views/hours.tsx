@@ -1,4 +1,5 @@
 import { type DesktopUi, fill, formatAmount, formatPercent, type Lang } from "@omnie/localization";
+import { SaysOf } from "../components/fold.tsx";
 import { PANEL_FOOT, Panel, PanelHead, SourceFile } from "../components/panel.tsx";
 import { TAG } from "../components.tsx";
 import { Icon } from "../icons.tsx";
@@ -59,6 +60,14 @@ export function HoursPanel({ t, lang, row }: { t: DesktopUi; lang: Lang; row: Pr
         </>
       }
       info={t.hours.intro}
+      says={
+        hours.problem ? undefined : (
+          <>
+            <SaysOf>{t.hours.consumed}</SaysOf>
+            <Hours t={t} lang={lang} value={hours.consumed} />
+          </>
+        )
+      }
     />
   );
   if (hours.problem) {

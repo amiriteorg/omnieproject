@@ -398,6 +398,11 @@ export const desktopDa: DesktopUi = {
     whyMoreOne: "og 1 linje mere over budget",
     whyGo: "Vis linjen i omkostningstabellen",
     sections: "Afsnit",
+    openAll: "Fold alt ud",
+    foldAll: "Fold sammen",
+    /** On a folded section: something in it needs a look. */
+    foldLook: "Se nærmere",
+    sectionFigures: "Tal",
     sectionEconomy: "Økonomi",
     sectionCrew: "Bemanding",
     sectionEconomic: "e-conomic",
@@ -740,6 +745,9 @@ export const desktopDa: DesktopUi = {
     overLines: "{count} af {total} linjer over budget",
     overLinesOne: "{count} af 1 linje over budget",
     noneOver: "Ingen linjer er over budget",
+    allLines: "Vis alle {count} linjer",
+    allLinesOne: "Vis linjen",
+    onlyOver: "Vis kun linjer over budget",
     overBudget: "Over budget",
     showEmpty: "Vis {count} linjer uden beløb",
     showEmptyOne: "Vis 1 linje uden beløb",
@@ -1275,6 +1283,8 @@ export const desktopDa: DesktopUi = {
     cutPlans: "De første {shown} af {count} planer: et ark rummer ikke flere. Alle er i Bemanding.",
   },
   economic: {
+    /** On its row while it is folded. */
+    notRead: "Ikke hentet",
     title: "Tal fra e-conomic",
     intro: "Det bogførte på projektet efter omkostningstype og hvad der er faktureret, læst fra e-conomic, når du beder om det, til i dag.",
     read: "Hent fra e-conomic",
@@ -2821,6 +2831,8 @@ export const desktopDa: DesktopUi = {
       fromSheet: "Omkostningsbudgettet ovenfor er Budgetarkets.",
       noneHow: "Et budget laves i Budgetter, ud fra den solgte kalkulation.",
       waiting: "Kalkulationen “{title}” er solgt og venter på at blive projektets budget.",
+      /** The same, on its row while it is folded. */
+      noneSays: "Ingen endnu",
       noneApproved: "Intet budget er godkendt endnu.",
       current: "{stage} gælder, godkendt {when}.",
       inProgress: "I gang",

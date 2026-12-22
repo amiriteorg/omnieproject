@@ -21,6 +21,8 @@ const WEB_BUILD_ONLY = [
   "address-checks.mjs",
   // What Gå til finds besides the projects: the demo's firms, invoices and crew.
   "find-checks.mjs",
+  // A project's page as it first is, its sections folded: the demo's projects.
+  "fold-checks.mjs",
   "frame-checks.mjs",
   "workbook-checks.mjs",
   "workbook-shared-checks.mjs",

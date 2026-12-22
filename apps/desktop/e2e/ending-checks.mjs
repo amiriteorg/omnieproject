@@ -182,12 +182,12 @@ async function page({ lang = "da", project = "Strandvejen 12", height = 820, dat
   // for Datakilder (the audit of 2026-12-21, shell 9).
   check(
     "the sections bar names every section the page has, Fase after the money",
-    links.join(",") === "Hvor ender vi?,Økonomi,Måned for måned,e-conomic,Disponeret,Fase,Bemanding,Datakilder",
+    links.join(",") === "Hvor ender vi?,Økonomi,Måned for måned,Tal,e-conomic,Disponeret,Fase,Bemanding,Datakilder",
     links.join(","),
   );
   // In the order the page has them: the bar reads as the page does.
   const onPage = await pg.evaluate(() =>
-    ["ending-title", "finances-title", "months-title", "economic-costs", "commitments-title", "crew-on", "sources-title"]
+    ["ending-title", "finances-title", "months-title", "figures-title", "economic-costs", "commitments-title", "crew-on", "sources-title"]
       .map((id) => [id, document.getElementById(id)?.getBoundingClientRect().top ?? Number.NaN])
       .sort((x, y) => x[1] - y[1])
       .map(([id]) => id)
@@ -195,7 +195,7 @@ async function page({ lang = "da", project = "Strandvejen 12", height = 820, dat
   );
   check(
     "in the order the page has them",
-    onPage === "ending-title,finances-title,months-title,economic-costs,commitments-title,crew-on,sources-title",
+    onPage === "ending-title,finances-title,months-title,figures-title,economic-costs,commitments-title,crew-on,sources-title",
     onPage,
   );
   check(

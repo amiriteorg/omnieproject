@@ -1,5 +1,6 @@
 import { type DesktopUi, fill, formatAgo, formatDateShort, formatMoney, type Lang } from "@omnie/localization";
 import type { ReactNode } from "react";
+import { SaysOf } from "../components/fold.tsx";
 import { PANEL_FOOT, Panel, PanelHead, SourceFile } from "../components/panel.tsx";
 import { Money, TAG, unbroken } from "../components.tsx";
 import { Icon } from "../icons.tsx";
@@ -249,6 +250,14 @@ export function PaymentPlanPanel({
         </>
       }
       info={t.payments.intro}
+      says={
+        plan.problem ? undefined : (
+          <>
+            <SaysOf>{t.payments.left}</SaysOf>
+            <SheetAmount t={t} lang={lang} value={plan.notInvoiced} />
+          </>
+        )
+      }
       actions={actions}
     />
   );

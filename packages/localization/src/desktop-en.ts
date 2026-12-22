@@ -400,6 +400,10 @@ const EN = {
     whyMoreOne: "and 1 more line over budget",
     whyGo: "Show the line in the cost table",
     sections: "Sections",
+    openAll: "Open all",
+    foldAll: "Fold all",
+    foldLook: "Take a look",
+    sectionFigures: "Figures",
     sectionEconomy: "Finances",
     sectionCrew: "Crew",
     sectionEconomic: "e-conomic",
@@ -742,6 +746,9 @@ const EN = {
     overLines: "{count} of {total} lines over budget",
     overLinesOne: "{count} of 1 line over budget",
     noneOver: "No line is over budget",
+    allLines: "Show all {count} lines",
+    allLinesOne: "Show the line",
+    onlyOver: "Only lines over budget",
     overBudget: "Over budget",
     showEmpty: "Show {count} lines without amounts",
     showEmptyOne: "Show 1 line without amounts",
@@ -1274,6 +1281,8 @@ const EN = {
     cutPlans: "The first {shown} of {count} plans: a sheet holds no more. All of them are in Crew.",
   },
   economic: {
+    /** On its row while it is folded. */
+    notRead: "Not read",
     title: "Figures from e-conomic",
     intro: "What is booked on this project by cost type, and what it has invoiced, read from e-conomic when you ask, up to today.",
     read: "Read from e-conomic",
@@ -2824,6 +2833,8 @@ const EN = {
       fromSheet: "The cost budget above is the Budgetark's.",
       noneHow: "A budget is made in Budgets, from the sold estimate.",
       waiting: "The estimate “{title}” is sold and waiting to become the project's budget.",
+      /** The same, on its row while it is folded. */
+      noneSays: "None yet",
       noneApproved: "No budget is approved yet.",
       current: "{stage} is in force, approved {when}.",
       inProgress: "In progress",

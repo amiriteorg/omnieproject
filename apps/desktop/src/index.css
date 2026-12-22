@@ -1613,3 +1613,57 @@ html:has(.save-bar) {
     min-width: 150px;
   }
 }
+
+/* A page's sections that fold (components/fold.tsx): one under the other with a hairline over each. Folded, a section is a
+   row, pressed anywhere, with its heading and its one figure; the rest of it is there and not shown. */
+:has(> [data-fold-head])[data-fold] {
+  border-top-width: 1px;
+  border-top-color: var(--line);
+  border-radius: 0;
+}
+:has(> [data-fold-head])[data-fold]:not([data-folded]) {
+  margin-block: 0 24px;
+}
+[data-folded] {
+  border-top-style: solid;
+  margin-block: 0;
+  padding-block: 0;
+}
+[data-folded] > :not([data-fold-head]),
+[data-folded] .fold-rest {
+  display: none;
+}
+[data-folded] > [data-fold-head] {
+  position: relative;
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  min-height: 48px;
+  margin: 0;
+  padding-block: 0;
+}
+[data-folded] h2,
+[data-folded] h3 {
+  white-space: nowrap;
+}
+[data-folded] > [data-fold-head]:hover {
+  background: var(--hover);
+}
+[data-folded] .fold::before {
+  position: absolute;
+  inset: 0;
+  content: "";
+}
+/* Something in it is said in a banner (it can't be read, it doesn't add up): the row says so. */
+.fold-look {
+  display: none;
+}
+[data-folded]:has(.banner) .fold-look {
+  display: inline-flex;
+}
+/* On a phone a folded heading is its name alone: the sheet it is from is said once it is open. */
+@media (max-width: 600px) {
+  [data-folded] .fold > :not(:first-child) {
+    display: none;
+  }
+}

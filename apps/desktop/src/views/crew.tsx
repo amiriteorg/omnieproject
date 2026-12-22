@@ -2044,6 +2044,7 @@ export function ProjectCrew({
         info={fill(t.crew.onProjectIs, { key: hint(4) })}
         kept={store.shared ? t.app.keptShared : t.app.keptHere}
         shared={store.shared}
+        says={on.length > 0 ? [...new Set(on.map(({ person }) => person.name))].join(", ") : undefined}
         actions={
           <>
             {store.writes ? <QuietButton onClick={() => setAdding(true)}>{t.crew.planOnProject}</QuietButton> : null}

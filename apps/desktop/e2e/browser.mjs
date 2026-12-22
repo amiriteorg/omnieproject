@@ -51,9 +51,15 @@ export async function pressButton(button) {
 export const SAFARI_MAC_AGENT =
   "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.2 Safari/605.1.15";
 
+/** Every section of a project's page a person can open (src/lib/folds.ts), as the app remembers them open: fold-checks.mjs
+ * holds this against what "Fold alt ud" writes. */
+export const ALL_OPEN =
+  "costs-title,months-title,since-close-title,figures-title,project-budget-title,to-sign,economic-costs,project-payment-plan,payments-title,project-stade,project-subcontracts,offer-title,hours-title,commitments-title,phase-title,crew-on,fitters-title,sources-title";
+
 /** The browser, its pages and contexts on [`NOW`], each telling the page it is on a Mac. `morning`: Omnie not opened yet
- * that day. */
-export async function launch({ morning = false } = {}) {
+ * that day. `folded`: a project's page as it first is, its sections folded; the other checks read those sections, so they
+ * are a person who has opened them all. */
+export async function launch({ morning = false, folded = false } = {}) {
   const agent = ENGINE === "webkit" ? SAFARI_MAC_AGENT : MAC_AGENT;
   const browser =
     ENGINE === "webkit"
@@ -74,6 +80,12 @@ export async function launch({ morning = false } = {}) {
         },
         NOW.toISOString().slice(0, 10),
       );
+    if (!folded)
+      await target.addInitScript((open) => {
+        try {
+          if (localStorage.getItem("omnie.project.open") === null) localStorage.setItem("omnie.project.open", open);
+        } catch {}
+      }, ALL_OPEN);
     return target;
   };
   const newPage = browser.newPage.bind(browser);

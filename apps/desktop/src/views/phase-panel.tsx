@@ -1,5 +1,6 @@
 import { type DesktopUi, fill, formatDate, formatDateTime, type Lang } from "@omnie/localization";
 import { type FormEvent, useId, useRef, useState } from "react";
+import { reveal } from "../components/fold.tsx";
 import { FIELD, FIELD_LABEL, LINK } from "../components/page.tsx";
 import { Panel, PanelHead } from "../components/panel.tsx";
 import { Button } from "../components/ui/button.tsx";
@@ -35,7 +36,9 @@ export function PhaseChip({ t, lang, row, phasing }: { t: DesktopUi; lang: Lang;
       title={current ? `${words} ${fill(t.phases.since, { date: formatDate(lang, current.from) })}` : undefined}
       aria-label={fill(t.phases.chip, { phase: words })}
       onClick={() => {
-        document.getElementById(PHASE_TITLE)?.scrollIntoView({ block: "start" });
+        const panel = document.getElementById(PHASE_TITLE);
+        if (panel) reveal(panel);
+        panel?.scrollIntoView({ block: "start" });
         document.querySelector<HTMLElement>(".phase-panel .phase-choice")?.focus({ preventScroll: true });
       }}
     >
@@ -120,7 +123,13 @@ export function PhasePanel({ t, lang, row, phasing }: { t: DesktopUi; lang: Lang
 
   return (
     <Panel className="phase-panel my-4 pb-4" aria-labelledby={PHASE_TITLE}>
-      <PanelHead id={PHASE_TITLE} title={t.phases.title} info={t.phases.intro} kept={t.app.keptHere} />
+      <PanelHead
+        id={PHASE_TITLE}
+        title={t.phases.title}
+        info={t.phases.intro}
+        kept={t.app.keptHere}
+        says={current ? phaseName(lang, current.phase) : undefined}
+      />
       <div className="grid gap-3 px-5 pt-3">
         {unreadable ? (
           <p className="banner warning m-0" role="status">
