@@ -107,8 +107,11 @@ export function weekOf(date: string): string[] {
   return Array.from({ length: 7 }, (_, i) => addDays(monday, i));
 }
 
-/** The projects the person is on that day, by number. */
-export const onDay = (work: readonly Work[], date: string): Work[] => work.filter((w) => w.from <= date && (w.to === null || date <= w.to));
+/** The projects the person is on that day, each once: on its list of fitters and in the crew plan too is one project. */
+export const onDay = (work: readonly Work[], date: string): Work[] => {
+  const on = work.filter((w) => w.from <= date && (w.to === null || date <= w.to));
+  return on.filter((w, i) => on.findIndex((x) => x.project === w.project) === i);
+};
 
 export const dayOf = (sheet: Sheet | null, date: string): Day | undefined => sheet?.days.find((d) => d.date === date);
 

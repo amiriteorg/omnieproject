@@ -1,6 +1,7 @@
 import type { OfferText } from "@omnie/finance";
 import { type DesktopUi, fill, formatDateTime, type Lang } from "@omnie/localization";
 import { useCallback, useEffect, useState } from "react";
+import { DropHint, useFileDrop } from "../components/file-pick.tsx";
 import { EMPTY, LINK, PAGE_BODY, PageHead, ROW_LINK } from "../components/page.tsx";
 import { Panel, Reading } from "../components/panel.tsx";
 import { Button } from "../components/ui/button.tsx";
@@ -10,7 +11,7 @@ import { carriedOffer } from "../lib/offer-document.ts";
 import { mayWrite, type Names, type RecordHead, type Records, type RecordsFailure, recordsHere } from "../lib/records.ts";
 import { cn } from "../lib/utils.ts";
 import { CalculationEditor, failureText, KIND, keptDrafts, type Opened, type Working } from "./calculation-editor.tsx";
-import { DropHint, ImportButton, readCalculationFile, useFileDrop } from "./calculation-file-actions.tsx";
+import { ImportButton, readCalculationFile } from "./calculation-file-actions.tsx";
 
 // Kalkulationer (module 1): the organization's sales calculations, newest first, and one opened to work on. Kept in the
 // organization's store on the portal (ADR-0010), or the demo's invented ones in the page's memory; the desktop app has

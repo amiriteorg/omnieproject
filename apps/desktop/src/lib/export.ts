@@ -235,7 +235,7 @@ export type BookCell =
   | { readonly kind: "count"; readonly count: number; readonly input?: boolean }
   | { readonly kind: "number"; readonly number: string; readonly input?: boolean }
   | { readonly kind: "percent"; readonly percent: string }
-  | { readonly kind: "date"; readonly date: string }
+  | { readonly kind: "date"; readonly date: string; readonly input?: boolean }
   | { readonly kind: "formula"; readonly formula: string; readonly amount?: string }
   | null;
 export interface BookRow {

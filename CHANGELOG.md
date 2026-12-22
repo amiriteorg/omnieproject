@@ -6,6 +6,18 @@ repository on GitHub starts its own numbering.
 
 ## Unreleased
 
+- **Budgets, payment plans, stade and hours worked in as a spreadsheet**, for who works best in one. _Åbn som regneark_ under ⋯
+  opens the record in Regneark with its formulas, the cells that may be changed yellow; _Gem i Omnie_ puts what was changed
+  back, in one step Fortryd takes back, not saved until you save it. Or take it to Excel and _Indlæs fra Excel_, or drop the
+  file on the page. Rows and columns may be put in, taken out and moved. What can't be read is named by its cell, nothing is
+  changed, and _Ret i regnearket_ opens it as you left it. Hours: a person's month, from Timer, the office's only; days
+  approved or still to come can't be changed there either. The Excel file of a payment plan and of a stade is now this one;
+  the CSV files are as before.
+- **A calculation read back from Excel** finds its columns by their heads, where one was put in before them. It read the wrong
+  column, or refused the file. A calculation that can't be read when it comes back from Regneark is no longer lost.
+- **A formula that rounds, cuts or dates each value of an area** inside SUMPRODUCT (`SUMPRODUCT(ROUND(A1:A9*B1:B9;2))`) is
+  worked out value by value, as Excel does. Only the first was rounded.
+- **A project once a day in Mine timer**: someone both on a project's list of fitters and in the crew plan saw it twice.
 - **Rows, columns and sheets in Regneark.** Put in or take out whole rows and columns from the button above the sheet, by
   right-click, or with ⌘+ and ⌘− as in Excel. A new row takes the formulas and the look of the ones round it, and the sums
   under it take it in. A sheet is added, copied, renamed, moved or removed at its tab: a copy of _Type A_ is _Type B_, and

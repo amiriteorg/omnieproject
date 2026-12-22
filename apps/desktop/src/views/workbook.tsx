@@ -70,6 +70,12 @@ const between = (a: Spot, b: Spot): Block => ({
   fromColumn: Math.min(a.column, b.column),
   toColumn: Math.max(a.column, b.column),
 });
+/** The nearest row or column to see from `i`, on the way the person is going, else the other way: a hidden one is passed over. */
+function shownAt(edges: readonly number[], i: number, back: boolean): number {
+  const seen = (n: number) => (edges[n + 1] ?? 0) > (edges[n] ?? 0);
+  for (const by of back ? [-1, 1] : [1, -1]) for (let n = i; n >= 0 && n < edges.length - 1; n += by) if (seen(n)) return n;
+  return i;
+}
 const isOne = (b: Block) => b.fromRow === b.toRow && b.fromColumn === b.toColumn;
 /** Whether an address may be put in where the caret is: after a sign, or over the one just put in. */
 const takesAddress = (text: string, caret: number, pointed: Typing["pointed"]) =>
@@ -175,7 +181,7 @@ export function WorkbookPage({
     after();
   };
   const head = (
-    <header className="view-head mb-3 flex flex-wrap items-center gap-x-3 gap-y-2 max-[719.98px]:pt-3 max-[719.98px]:[&>h1]:order-first max-[719.98px]:[&>h1]:basis-full">
+    <header className="view-head mb-3 flex flex-wrap items-center gap-x-3 gap-y-2 pt-3 max-[719.98px]:[&>h1]:order-first max-[719.98px]:[&>h1]:basis-full">
       <button type="button" className={LINK} onClick={from?.back ?? close}>
         {from ? fill(w.backTo, { place: from.title }) : w.back}
       </button>
@@ -310,8 +316,15 @@ function SheetDesk({
   const start = useCallback(
     (s: number): Spot => {
       let first: Cell | null = null;
+      const seen = desk.sheets[s]?.widths;
+      // Never on a hidden column: Omnie's own sheets have their keys in one.
       for (const c of desk.file.book.cells(s))
-        if (c.value !== null && c.value !== "" && (first === null || c.row < first.row || (c.row === first.row && c.column < first.column)))
+        if (
+          c.value !== null &&
+          c.value !== "" &&
+          seen?.get(c.column) !== 0 &&
+          (first === null || c.row < first.row || (c.row === first.row && c.column < first.column))
+        )
           first = c;
       return { row: first?.row ?? 0, column: first?.column ?? 0 };
     },
@@ -437,10 +450,13 @@ function SheetDesk({
     reveal(g, within(wanted.at));
   }, [g, at, to, going, reveal]);
 
+  const here = useRef({ at, to });
+  here.current = { at, to };
   const choose = useCallback(
     (s: Spot, extend = false) => {
-      const row = Math.max(0, Math.min(g.rows - 1, s.row));
-      const column = Math.max(0, Math.min(g.columns - 1, s.column));
+      const from = extend ? here.current.to : here.current.at;
+      const row = shownAt(g.y, Math.max(0, Math.min(g.rows - 1, s.row)), s.row < from.row);
+      const column = shownAt(g.x, Math.max(0, Math.min(g.columns - 1, s.column)), s.column < from.column);
       const m = mergeAt(g, row, column);
       const place = m && !extend ? { row: m.fromRow, column: m.fromColumn } : { row, column };
       if (!extend) setAt(place);

@@ -290,6 +290,17 @@ describe("calculationFromSheet", () => {
     expect(FILE_MARK).toBe("omnie-calculation:1");
   });
 
+  it("finds its columns by their heads, where one was put in before them, and says so where one is gone", () => {
+    const c = desktopUi("da").calculation;
+    const rows = read(bookOf(calc()));
+    const wider = rows.map((r) => [...r.slice(0, 2), r[0] === "head" ? "Bemærk" : null, ...r.slice(2)]);
+    expect(calculationFromSheet(wider, wider.length, "da", c)).toEqual(back(rows));
+    (wider[rowOf(wider, "item:b2")] as ViewCell[])[5] = "dyrt";
+    expect(problems(calculationFromSheet(wider, wider.length, "da", c))).toEqual([{ cell: "F17", problem: "not-a-number" }]);
+    const narrower = rows.map((r) => [...r.slice(0, 2), ...r.slice(3)]);
+    expect(problems(calculationFromSheet(narrower, narrower.length, "da", c))).toEqual([{ cell: null, problem: "no-column" }]);
+  });
+
   it("says a row with a key it doesn't know, rather than drop it", () => {
     const rows = read(bookOf(calc()));
     (rows[rowOf(rows, "item:b2")] as ViewCell[])[0] = "line:b2";

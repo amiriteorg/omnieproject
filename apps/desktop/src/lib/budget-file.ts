@@ -4,18 +4,25 @@ import {
   type Dec,
   decimalString,
   type ProjectBudget,
+  type ProjectBudgetLine,
   parseDecimal,
+  readBudget,
   storedBudgetFigures,
 } from "@omnie/finance";
-import { type DesktopUi, fill } from "@omnie/localization";
+import { type DesktopUi, fill, type Lang } from "@omnie/localization";
+import { FIELD_LIMITS } from "./calculation.ts";
 import type { Book, BookCell, BookRow } from "./export.ts";
+import { keptAmount, keptText, longText, type Rows, type SheetRead, SheetReader } from "./sheet-back.ts";
 
 // A project budget as an Excel workbook (module 3): one sheet that works as the page does. The revenue and each line's
 // cost are filled yellow, as inputs; the cost, DB and DG are formulas Excel works out from them, with the figure Omnie
 // worked out cached beside each, so a reader that doesn't calculate shows the right one. A revision is set beside the
 // budget it revises, as on the page: that budget's figures, the revision's, and the change, lines added and removed
 // included. Only formulas the Rust writer takes are written (omnie_files::xlsx_write::formula): references to this sheet,
-// arithmetic, SUM and IF. The file is a copy to read and work in: nothing in it changes the budget kept in Omnie.
+// arithmetic, SUM and IF.
+//
+// Read back, it is the yellow fields and the reason alone, in the budget as it was: what it is made from, its currency and the
+// change orders it takes in stay. Nothing is kept until the person saves it.
 
 /** What A1 holds: an Omnie budget, in this layout. */
 export const BUDGET_FILE_MARK = "omnie-budget:1";
@@ -203,8 +210,8 @@ export function budgetBook(t: DesktopUi, file: BudgetFile): Book {
     }),
   );
   add("plain", []);
-  add("section", cells("reason", { [NUMBER]: text(budget.stage === "revision" ? e.reason : e.note) }));
-  add("plain", cells("reason-text", { [NUMBER]: text(budget.reason) }));
+  add("section", cells("reason", { [NAME]: text(budget.stage === "revision" ? e.reason : e.note) }));
+  add("plain", cells("reason-text", { [NAME]: input(budget.reason) }));
 
   return {
     sheets: [
@@ -216,4 +223,55 @@ export function budgetBook(t: DesktopUi, file: BudgetFile): Book {
     const revenue = at(column, REVENUE_ROW);
     return `IF(${revenue}>0,${at(column, MARGIN_ROW)}/${revenue}*100,"")`;
   }
+}
+
+/** The budget with what was changed in its sheet, or why not: `now` is the budget as Omnie has it, the one it was made from.
+ * Where nothing was changed it is `now` itself. */
+export function budgetFromSheet(t: DesktopUi, lang: Lang, rows: Rows, file: BudgetFile): SheetRead<ProjectBudget> {
+  const e = t.budgets.editor;
+  const { budget: now, before } = file;
+  const read = new SheetReader(rows, lang);
+  if (read.text(1, KEY) !== BUDGET_FILE_MARK) return { ok: false, reason: "not-ours" };
+  const { kind, id, version } = now.basis;
+  if (read.text(3, KEY) !== `basis:${kind}:${id}:${version}`) return { ok: false, reason: "other" };
+  const head = read.find("head");
+  const at = read.columns(head, {
+    number: [e.number, NUMBER],
+    name: [e.name, NAME],
+    cost: before ? [file.stage, 4] : [e.lineCost, 3],
+  });
+  const revenueRow = read.find("revenue");
+  if (revenueRow === 0 || head === 0) read.fail(0, 0, "missing");
+  read.from("revenue", revenueRow, at.cost);
+  const revenue = keptAmount(now.revenue, read.number(revenueRow, at.cost, FIELD_LIMITS.amount, null));
+  const was = new Map(now.lines.map((l) => [l.number, l]));
+  const lines: ProjectBudgetLine[] = [];
+  const end = read.find("total");
+  for (let r = head + 1; r < (end || rows.length + 1); r += 1) {
+    if (read.key(r).kind === "removed") continue;
+    if (read.blank(r, at.number) && read.blank(r, at.name) && read.blank(r, at.cost)) continue;
+    const path = `lines.${lines.length}`;
+    read.from(path, r, at.number);
+    read.from(`${path}.number`, r, at.number);
+    read.from(`${path}.name`, r, at.name);
+    read.from(`${path}.cost`, r, at.cost);
+    const number = read.text(r, at.number);
+    if (number === "") read.fail(r, at.number, "missing");
+    const cost = read.number(r, at.cost, FIELD_LIMITS.budgetCost);
+    const line = was.get(number);
+    lines.push({ number, name: keptText(line?.name, read.text(r, at.name)), cost: keptAmount(line?.cost, cost) });
+  }
+  const reasonRow = read.find("reason-text");
+  read.from("reason", reasonRow, at.name);
+  const reason = reasonRow === 0 ? now.reason : longText(read.at(reasonRow, at.name), now.reason);
+  if (read.problems.length > 0) return { ok: false, reason: "problems", problems: read.problems };
+
+  const next = { ...now, revenue, lines, reason };
+  // A revision's reason is asked for when it is saved, not here.
+  const checked = readBudget({ ...next, reason: reason || "-" });
+  if (!checked.ok) {
+    read.refused(checked.problems);
+    return { ok: false, reason: "problems", problems: read.problems };
+  }
+  return { ok: true, value: JSON.stringify(next) === JSON.stringify(now) ? now : next };
 }

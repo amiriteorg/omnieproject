@@ -514,8 +514,8 @@ const pick = (pg, name, buffer) => pg.locator('input[type="file"]').setInputFile
   await pick(pg, "seks.xlsx", unreadable);
   const said = await pg.getByRole("alert").filter({ hasText: "seks.xlsx" }).innerText({ timeout: 15_000 });
   check(
-    "a cell that can't be read is said by its name, and nothing is changed",
-    said === "seks.xlsx blev ikke indlæst: C10: ikke et tal." && (await kpis(pg)) === before,
+    "a cell that can't be read is said by its name, with the way to put it right, and nothing is changed",
+    said === "seks.xlsx blev ikke indlæst: C10: ikke et tal.\nRet i regnearket" && (await kpis(pg)) === before,
     said,
   );
   const other = edited(file, (x) => x.replace("omnie-calculation:1", "Projekt"));

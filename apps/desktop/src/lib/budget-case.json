@@ -24,7 +24,7 @@
             },
             {
               "kind": "text",
-              "text": "Fra Omnie, 20.12.2026 10.00. De gule felter kan ændres: Excel regner omkostning, DB og DG ud. Intet her ændrer budgettet i Omnie."
+              "text": "Fra Omnie, 20.12.2026 10.00. Ret de gule felter, så regner formlerne med. Indlæs filen i Omnie for at gemme ændringerne."
             }
           ],
           "look": "note"
@@ -388,6 +388,7 @@
               "kind": "text",
               "text": "reason"
             },
+            null,
             {
               "kind": "text",
               "text": "Hvorfor den revideres"
@@ -401,9 +402,11 @@
               "kind": "text",
               "text": "reason-text"
             },
+            null,
             {
               "kind": "text",
-              "text": "Tillæg 1: ekstra altan"
+              "text": "Tillæg 1: ekstra altan",
+              "input": true
             }
           ],
           "look": "plain"

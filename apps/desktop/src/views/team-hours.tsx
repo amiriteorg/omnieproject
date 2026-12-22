@@ -106,6 +106,8 @@ function startPeriod(setting: HoursPeriod, dueDays: number, today: string): Peri
 
 /** Where Timer was, kept while the app is open: coming back opens the same period. */
 let lastPeriod: Period | null = null;
+/** The person whose month went to Regneark: open again on the way back, once. */
+let inSheet: Opened | null = null;
 
 type Opened = { readonly person: string; readonly name: string; readonly date: string };
 
@@ -164,7 +166,10 @@ export function TeamHoursView({
     void reread();
   }, [reread]);
 
-  const [opened, setOpened] = useState<Opened | null>(null);
+  const [opened, setOpened] = useState<Opened | null>(() => inSheet);
+  useEffect(() => {
+    inSheet = null;
+  }, []);
   const [approving, setApproving] = useState<readonly PersonMonth[] | null>(null);
   // What was said, for the period it was said in: another period doesn't say "1 måned er godkendt." (the audit of
   // 2026-12-21, people 5).
@@ -235,6 +240,9 @@ export function TeamHoursView({
           back: () => {
             setOpened(null);
             void reread(true);
+          },
+          leaving: (date) => {
+            inSheet = { ...opened, date };
           },
         }}
       />

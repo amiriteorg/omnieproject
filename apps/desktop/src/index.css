@@ -50,6 +50,7 @@
 @source "./views/calculations.tsx";
 @source "./views/calculation-editor.tsx";
 @source "./views/calculation-file-actions.tsx";
+@source "./views/as-sheet.tsx";
 @source "./views/calculation-fields.tsx";
 @source "./views/price-split.tsx";
 @source "./views/offer-panel.tsx";
