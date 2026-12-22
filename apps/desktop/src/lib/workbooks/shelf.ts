@@ -26,7 +26,8 @@ export interface Shelf {
   remove(id: string): Promise<void>;
 }
 
-const isChanged = (kept: Kept) => kept.shaped !== undefined || kept.cells.length > 0 || (kept.widths?.length ?? 0) > 0;
+const isChanged = (kept: Kept) =>
+  kept.shaped !== undefined || kept.cells.length > 0 || (kept.widths?.length ?? 0) > 0 || (kept.filters?.length ?? 0) > 0;
 const byNewest = (books: Shelved[]) => books.sort((a, b) => (b.changedAt ?? b.openedAt).localeCompare(a.changedAt ?? a.openedAt));
 
 /** The demo's: gone when the page is. */

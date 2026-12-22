@@ -156,6 +156,28 @@ describe("cells read in a formula", () => {
     expect(answerOf(book, "B1")).toEqual(error("#REF!"));
   });
 
+  it("puts many cells in at once, and comes to what one after another does", () => {
+    const sheets = { Ark: { A1: 1, A2: 2, B1: "=A1*10", B2: "=A2*10+B1", C1: "=SUM(B1:B2)", D1: "=C1+1" } };
+    const [one, all] = [bookOf(sheets), bookOf(sheets)];
+    const puts = [
+      { sheet: 0, row: 0, column: 0, content: { value: 5 } },
+      { sheet: 0, row: 1, column: 1, content: { formula: "A1+C9" }, style: 0 },
+      { sheet: 0, row: 8, column: 2, content: { value: 7 } },
+    ];
+    for (const p of puts) one.set(p.sheet, p.row, p.column, p.content);
+    const changed = all.setAll(puts).map((c) => [cellName(c.cell.row, c.cell.column), c.before, c.cell.value]);
+    for (const at of ["B1", "B2", "C1", "D1"]) expect(answerOf(all, at)).toEqual(answerOf(one, at));
+    expect([answerOf(all, "B2"), answerOf(all, "D1")]).toEqual([12, 63]);
+    expect(changed.sort()).toEqual([
+      ["A1", 1, 5],
+      ["B1", 10, 50],
+      ["B2", 30, 12],
+      ["C1", 40, 62],
+      ["C9", null, 7],
+      ["D1", 41, 63],
+    ]);
+  });
+
   it("adds a subtotal's own rows, and neither other subtotals nor rows a filter hid", () => {
     const book = bookOf({ Ark: { A1: 10, A2: 20, A3: "=SUBTOTAL(9,A1:A2)", A4: 5, A5: "=SUBTOTAL(9,A1:A4)" } });
     expect([answerOf(book, "A3"), answerOf(book, "A5")]).toEqual([30, 35]);
