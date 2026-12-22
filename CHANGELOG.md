@@ -6,6 +6,12 @@ repository on GitHub starts its own numbering.
 
 ## Unreleased
 
+- **Every view opens as a spreadsheet** (the owner: "for those that are trained in those ways and won't give it up"): _Åbn som
+  regneark_ in each view's Eksportér menu, on a budget and on a calculation. A calculation goes both ways: _Gem i Omnie_
+  brings what was changed back as one step, which Fortryd takes back. The others are copies, and say so.
+- **Regneark formats cells** as Excel does: font, size, bold, italic, underline, text and fill colour, lines, alignment,
+  wrapping, number formats and decimals, with ⌘B, ⌘I and ⌘U, each a step ⌘Z takes back and kept in the file. A file's own
+  colours, lines and fonts are shown, brought half way over in the dark theme.
 - **The octopus is flat** (the owner: "a sleek monochrome version of the logo/icon instead of glass"): the same outline in
   one colour, black on light and white on dark, in the menu, on the sign-in page, in the browser's tab, on an iPad's or
   iPhone's home screen, and as the app's icon.
