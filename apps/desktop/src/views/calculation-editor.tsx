@@ -94,6 +94,7 @@ import {
   type VersionInfo,
 } from "../lib/records.ts";
 import { cellsSaid } from "../lib/sheet-back.ts";
+import { useUndoKey } from "../lib/undo-key.ts";
 import { holdsUnsaved } from "../lib/unsaved.ts";
 import { cn } from "../lib/utils.ts";
 import { cameBack, hasSheets, openAsSheet } from "../lib/workbooks/handoff.ts";
@@ -421,6 +422,7 @@ export function CalculationEditor({
     setUndo((u) => ({ steps: u.steps.slice(0, -1), key: null }));
     setMessage(null);
   };
+  useUndoKey(back, editable);
   /** Back to what is saved, in one step that Undo takes back. A new one not saved yet is let go of. */
   const discard = () => {
     if (!saved) {

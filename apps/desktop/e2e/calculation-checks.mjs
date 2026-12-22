@@ -990,6 +990,35 @@ for (const [width, height] of [
   await pg.close();
 }
 
+// ⌘Z takes the page's own steps back, one at a time, wherever the focus went (the audit of 2026-12-22: in a field the browser
+// put the field's old text back, over what the page had).
+{
+  const pg = await page();
+  await toCalculations(pg);
+  await openDraft(pg);
+  const costs = () => pg.locator('[aria-label^="Enhedskost, linje"]').evaluateAll((all) => all.map((e) => e.value).join("|"));
+  const start = await costs();
+  const first = field(pg, "Enhedskost, linje 1 i Type A");
+  await first.fill("20.000");
+  await first.press("Tab");
+  const typed = await costs();
+  await pg.getByRole("button", { name: "Fjern linje, linje 2 i Type A" }).click();
+  const removed = await costs();
+  await pg.keyboard.press("ControlOrMeta+z");
+  const one = await costs();
+  await pg.keyboard.press("ControlOrMeta+z");
+  const two = await costs();
+  check("⌘Z brings a removed line back, then the figure before it", removed !== typed && one === typed && two === start, `${one} · ${two}`);
+  // While a field is being written in, it is the field's words that go back.
+  await first.click();
+  await pg.keyboard.press("ControlOrMeta+a");
+  await pg.keyboard.type("7");
+  await pg.keyboard.press("ControlOrMeta+z");
+  await first.press("Tab");
+  check("…and in a field being written in, its own words", (await costs()) === start, await costs());
+  await pg.close();
+}
+
 // axe-core's WCAG 2.2 A and AA rules on the list and the editor, light and dark.
 for (const theme of ["light", "dark"]) {
   const pg = await page();

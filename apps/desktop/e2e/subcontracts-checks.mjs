@@ -557,6 +557,20 @@ const nextAfter = async (pg, number) => {
   await form.getByLabel("Dato", { exact: true }).fill("2026-12-15");
   await form.getByLabel("Firma", { exact: true }).selectOption({ label: "Lysbuen El ApS · 046 Valby Langgade 60" });
   await form.getByLabel("Fakturanummer").fill("ep-9080");
+  // The audit of 2026-12-22: looking something up on another page threw what was typed away.
+  await pg
+    .getByRole("navigation")
+    .getByRole("button", { name: /^Kalkulationer/ })
+    .click();
+  await pg.locator("table.calculations").waitFor();
+  await pg.getByRole("navigation").getByRole("button", { name: "Underentreprenører" }).click();
+  await form.waitFor();
+  const back = await form.locator("input").evaluateAll((all) => all.map((e) => e.value));
+  check(
+    "an invoice being written is there again after a look at another page",
+    back.includes("ep-9080") && back.includes("2026-12-15") && back.includes("2027-01-14"),
+    back.join(", "),
+  );
   // The audit of 2026-12-21 (money 13): a due date before the invoice's date was refused by the browser, in English.
   await form.getByLabel("Forfalder").fill("2026-12-01");
   await form.getByRole("button", { name: "Registrér" }).click();

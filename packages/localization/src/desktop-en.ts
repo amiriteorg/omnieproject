@@ -486,6 +486,8 @@ const EN = {
     },
   },
   export: {
+    costBesides:
+      "The sum of cost to date includes project {projects}, which has no cost budget. The figure at the top of the page leaves it out.",
     action: "Export",
     menu: "Export as",
     asSheet: "Open as a spreadsheet",
@@ -4184,6 +4186,8 @@ const EN = {
     /** The page as a PDF. */
     paper: { title: "Key figures, {date}", months: "Month by month", undecided: "To decide or held" },
     inOut: {
+      some: "Only the {plans} of {projects} projects that have a payment plan.",
+      someBelow: "Only the {plans} of {projects} projects that have a payment plan. All of them are in “{title}” at the bottom.",
       title: "In and out, month by month",
       note: "Above the line: what the payment plans invoice the customers. Below it: the subcontractors' invoices. Excl. VAT. Own hours and materials aren't included; they are in the months below.",
       invoiced: "Invoiced to customers",

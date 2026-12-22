@@ -484,6 +484,8 @@ export const desktopDa: DesktopUi = {
     },
   },
   export: {
+    costBesides:
+      "Summen af omkostning til dato har også projekt {projects} med, som intet omkostningsbudget har. Det er ikke med i tallet øverst på siden.",
     action: "Eksportér",
     menu: "Eksportér som",
     asSheet: "Åbn som regneark",
@@ -4187,6 +4189,8 @@ export const desktopDa: DesktopUi = {
     /** The page as a PDF. */
     paper: { title: "Nøgletal pr. {date}", months: "Måned for måned", undecided: "Til beslutning eller holdt" },
     inOut: {
+      some: "Kun de {plans} af {projects} projekter, der har en betalingsplan.",
+      someBelow: "Kun de {plans} af {projects} projekter, der har en betalingsplan. Alle er med i »{title}« nederst.",
       title: "Ind og ud, måned for måned",
       note: "Over linjen: hvad betalingsplanerne fakturerer kunderne. Under linjen: underentreprenørernes fakturaer. Ekskl. moms. Egne timer og materialer er ikke med; de er i månederne nedenfor.",
       invoiced: "Faktureret til kunder",

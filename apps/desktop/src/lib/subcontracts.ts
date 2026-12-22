@@ -302,7 +302,7 @@ export function subcontractsReport(u: DesktopUi["subcontracts"], rows: readonly 
       amount(r.figures.earned),
       amount(r.figures.invoiced),
       amount(r.figures.approved),
-      amount(r.firm.body.retention),
+      percent(parseDecimal(r.firm.body.retention)),
       amount(r.figures.retained),
       amount(r.figures.left),
     ]),
@@ -355,7 +355,7 @@ export function subcontractsReport(u: DesktopUi["subcontracts"], rows: readonly 
         rows: firms,
         notes: [x.exclVat],
         freezeColumns: 3,
-        reads: { lead: [2], quiet: [0, 3], bars: [5], total: { label: x.total, columns: [4, 6, 7, 8, 9, 10, 11] } },
+        reads: { lead: [2], quiet: [0, 3], bars: [5], total: { label: x.total, columns: [4, 6, 7, 8, 10, 11] } },
       },
       {
         sheet: x.sheetInvoices,

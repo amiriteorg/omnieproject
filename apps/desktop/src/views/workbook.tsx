@@ -165,7 +165,13 @@ export function WorkbookPage({
   /** Whether what is changed is still there tomorrow. */
   lasts: boolean;
   /** The view it is of: its name, the way back, and the way to give what was changed back, where the view takes it. */
-  from: { readonly title: string; readonly back: () => void; readonly give: (() => void) | null } | null;
+  from: {
+    readonly title: string;
+    readonly back: () => void;
+    readonly give: (() => void) | null;
+    /** It came back from the list with changes in it: there is something to give, with nothing to undo here. */
+    readonly changed: boolean;
+  } | null;
   close: () => void;
   /** After every change, for it to be kept; `looked` where only which rows are in sight is another. */
   changed: (looked?: boolean) => void;
@@ -307,7 +313,7 @@ export function WorkbookPage({
           />
         ) : null}
         {from?.give ? (
-          <Button size="sm" disabled={!desk.canUndo} onClick={from.give}>
+          <Button size="sm" disabled={!desk.canUndo && !from.changed} onClick={from.give}>
             <Icon name="check" />
             {w.give}
           </Button>

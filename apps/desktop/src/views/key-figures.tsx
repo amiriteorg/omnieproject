@@ -398,6 +398,8 @@ export function KeyFiguresView({
 
   const monthsLead = portfolio.projects === 1 ? k.months.noteOne : fill(k.months.note, { count: portfolio.projects });
   const things = look ? lookLines(t, lang, look, ready?.late ?? null, wholeKr) : null;
+  /** How many projects have a payment plan. */
+  const plansFor = new Set((ready?.plans ?? []).map((p) => p.project ?? p.id)).size;
   const says =
     now.expectedRatio && now.moved
       ? fill(now.moved.toDecimalPlaces(1).isZero() ? k.says.same : now.moved.isNegative() ? k.says.under : k.says.over, {
@@ -455,7 +457,7 @@ export function KeyFiguresView({
                       ? { invoiced: whole.undatedInvoiced, planned: whole.undated.minus(whole.undatedInvoiced) }
                       : null,
                   planned: {
-                    plans: new Set((ready?.plans ?? []).map((p) => p.project ?? p.id)).size,
+                    plans: plansFor,
                     projects: projects?.length ?? 0,
                   },
                   all:
@@ -563,6 +565,16 @@ export function KeyFiguresView({
                     </QuietButton>
                   ) : null}
                 </div>
+              ) : null}
+              {/* The months below have every project's: two charts said Faktureret and weren't alike (the audit of 2026-12-22). */}
+              {plansFor > 0 && plansFor < projects.length ? (
+                <p className="m-0 mt-3 text-note text-ink-2">
+                  {fill(portfolio.projects > 0 ? k.inOut.someBelow : k.inOut.some, {
+                    plans: plansFor,
+                    projects: projects.length,
+                    title: t.timeline.portfolioMonths,
+                  })}
+                </p>
               ) : null}
               {inOutShown.undatedCount > 0 || inOutShown.earlier > 0 || inOutShown.later > 0 ? (
                 <div className="mt-3 grid gap-1 text-note text-ink-3">

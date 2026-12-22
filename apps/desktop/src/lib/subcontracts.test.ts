@@ -171,6 +171,13 @@ describe("the export", () => {
       { kind: "text", text: "Stillads" },
       { kind: "amount", amount: "96000" },
     ]);
+    // What is held back is a percent, and percents are never added up.
+    const retention = 9;
+    expect(report.tables[0]?.rows.map((r) => r.cells[retention])).toEqual(
+      read.firms.map((r) => ({ kind: "percent", percent: r.firm.body.retention })),
+    );
+    expect(read.firms.some((r) => r.firm.body.retention === "10")).toBe(true);
+    expect(report.tables[0]?.reads?.total?.columns).not.toContain(retention);
     // Each header's columns match each row's cells.
     for (const t of report.tables) for (const r of t.rows) expect(r.cells).toHaveLength(t.header.length);
   });

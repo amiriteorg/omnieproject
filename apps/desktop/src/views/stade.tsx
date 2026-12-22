@@ -43,6 +43,7 @@ import {
   whereTheMoneyIs,
 } from "../lib/stade-record.ts";
 import { stadeSays, stadeTotals } from "../lib/stade-says.ts";
+import { useUndoKey } from "../lib/undo-key.ts";
 import { holdsUnsaved } from "../lib/unsaved.ts";
 import { cn } from "../lib/utils.ts";
 import { SAME, SheetMessage, type SheetSaid, useRecordSheet } from "./as-sheet.tsx";
@@ -670,6 +671,7 @@ function StadeEditor({
     setUndo((u) => ({ steps: u.steps.slice(0, -1), key: null }));
     setMessage(null);
   };
+  useUndoKey(back, editable);
   const discard = () => {
     if (!saved) {
       keep.current = { key: keep.current.key, draft: null };

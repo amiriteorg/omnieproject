@@ -493,6 +493,9 @@ export function portfolioReport(
       .filter((u) => u.why === "other-project")
       .map((u) => unplacedLine(t, lang, u, `${row.number} ${row.name}`.trim())),
   );
+  // The page sets cost beside the budget it is held against, so it leaves these out; the column's sum has them.
+  const noBudget = rows.filter((r) => r.costToDate.state === "known" && r.costBudget.state !== "known").map((r) => r.number);
+  const beside = noBudget.length === 0 ? [] : [fill(t.export.costBesides, { projects: noBudget.join(", ") })];
   return {
     heading: [],
     tables: [
@@ -501,7 +504,7 @@ export function portfolioReport(
         title: null,
         header,
         rows: lines,
-        notes: [...notes, ...others],
+        notes: [...notes, ...beside, ...others],
         freezeColumns: 2,
         // Each figure's source, right after it, and when e-conomic was read.
         reads: { lead: [1], quiet: [0, 4, 6, 8, 10, 12, 14, 15], total: { label: t.export.total, columns: [3, 5, 7, 9, 11, 13] } },

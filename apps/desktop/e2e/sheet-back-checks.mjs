@@ -120,6 +120,19 @@ const audit = async (pg) => {
   await undo(pg, ".budget-message");
   check("…in one step Undo takes back", (await cost.inputValue()) === before, await cost.inputValue());
 
+  // Put down and opened again from the list, the sheet still knows whose it is (the audit of 2026-12-22).
+  await asSheet(pg);
+  await write(pg, four, "28000");
+  await pg.getByRole("button", { name: /^Tilbage til/ }).click();
+  await cost.waitFor();
+  await toPlace(pg, /^Regneark/);
+  await pg.locator(".workbooks").getByRole("button", { name: /48/ }).first().click();
+  await grid(pg).waitFor();
+  await give(pg);
+  await said(pg, ".budget-message");
+  check("a sheet left and opened again is still given back to its budget", (await cost.inputValue()) === "28.000", await cost.inputValue());
+  await undo(pg, ".budget-message");
+
   // Not a number: said by its cell, nothing changed, and the sheet again as it was left.
   await asSheet(pg);
   await write(pg, four, "cirka 30");
