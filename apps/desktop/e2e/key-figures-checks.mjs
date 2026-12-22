@@ -632,7 +632,10 @@ const rows = async (pg) => (await pg.locator(".kf-margins li button").allInnerTe
     "exported as CSV: the figures, what to look at, DG per project with the one left out, in and out, and where the money is",
     csv.includes('"Nøgletal";"Beløb";"Procent";"Note"') &&
       csv.includes('"Projekt";"Projektnavn";"Hvad"') &&
-      csv.includes('"Måned";"Faktureret til kunder";"Planlagt til kunder";"Heraf forfalden"') &&
+      /"Måned";"Faktureret \(betalingsplaner\)";"Planlagt \(betalingsplaner\)";"Heraf forfalden"/.test(csv) &&
+      // Which projects those are, and every project's months beside them (2026-12-22: November read 0 where 875.000 was).
+      /\d+ af \d+ projekter har en betalingsplan/.test(csv) &&
+      csv.includes("Alle projekter, måned for måned") &&
       csv.includes('"Solgt";14395800;;') &&
       csv.includes('"036";"Strandvejen 12"') &&
       // The file keeps At se på's amounts exact, as the screen did before it rounded them (the owner, 2026-12-21).
@@ -646,8 +649,8 @@ const rows = async (pg) => (await pg.locator(".kf-margins li button").allInnerTe
   check(
     "exported as a workbook, a sheet each",
     book.subarray(0, 4).join(",") === "80,75,3,4" &&
-      book.includes("xl/worksheets/sheet5.xml") &&
-      !book.includes("xl/worksheets/sheet6.xml") &&
+      book.includes("xl/worksheets/sheet6.xml") &&
+      !book.includes("xl/worksheets/sheet7.xml") &&
       /^nøgletal.*\.xlsx$/.test(saved[1]?.name ?? ""),
     `${saved[1]?.name} ${book.length} bytes`,
   );
