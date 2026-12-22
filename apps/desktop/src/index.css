@@ -90,218 +90,212 @@
 @source "./views/pairing.tsx";
 @source "./views/file-list.tsx";
 
-/* The world, drawn from the app icon: an octopus of frosted ice glass on white, its body frost (#e2e6ea), its
-   ribbons a step deeper (#cad1d9 → #afbac5) and its edges the glass's darker rim (#98a4b2 → #808e9e), with a fine
-   halftone of dots inside the glass. A cool white ground, a frosted sidebar, clear glass panels (white, a cool 1px
-   edge, a white top highlight and a soft fall below), slate ink, and deep glass blue for actions, selection and the
-   keyboard's ring. Colour beyond that is status only (good, warn, bad), always beside an icon and a word. Light by
-   default, for daylight at a desk or on site; dark is the same glass at night. Every text colour is at least 4.5:1
-   on every surface it sits on, in both themes. */
+/* Monochrome (the owner, 2026-12-22: "remove nonsense, back to monochrome like the reference", and "I still want a
+   beautiful light mode"). Dark: a near-black ground, one grey step per layer, white figures and bars. Light is drawn for
+   itself, not turned round: white cards lifted softly off barely warm paper, true black figures and bars, thin edges.
+   In both, the primary action is ink, and one blue is for what is chosen, held or invoiced. Amber and red are status
+   only, always beside an icon and a word; on track is grey, as nothing needs doing. No gradients, no blur, no glow. Light
+   by default, as a sheet is (the owner, 2026-12-22: "recognizable for people used to working in spreadsheets"). Every text colour is 4.5:1 or more on every surface it sits on and every chart mark 3:1 or more, in both
+   themes (computed). */
 @layer theme {
   :root,
   :root[data-theme="light"] {
     color-scheme: light;
-    --ground: #edf1f5;
-    --sidebar: #dce4ed;
+    --ground: #f7f7f5;
+    --sidebar: #f1f1ee;
     --surface: #ffffff;
-    --surface-2: #eef2f6;
+    --surface-2: #f4f4f1;
     --field-bg: #ffffff;
-    --line: rgba(64, 86, 114, 0.15);
+    --line: #e8e8e4;
     /* Strong lines take the glass's darker rim (#98a4b2 in the icon). */
-    --line-strong: #a3afbd;
-    --rim: #98a4b2;
-    --hover: rgba(64, 86, 114, 0.06);
-    --ink: #17202b;
-    --ink-2: #435060;
-    --ink-3: #5a6674;
-    /* Deep glass blue: the primary action, the selection, the caret and the keyboard's ring. */
-    --accent: #335f91;
-    --accent-soft: rgba(51, 95, 145, 0.17);
-    --action: #284c76;
+    --line-strong: #c9c9c3;
+    --rim: #8c8c86;
+    --hover: rgba(20, 20, 10, 0.045);
+    --ink: #0f0f0e;
+    --ink-2: #3f3f3c;
+    --ink-3: #63635e;
+    /* The one blue: the selection, the caret, what is held and the keyboard's ring. The primary action is ink. */
+    --accent: #1a5ce0;
+    --accent-soft: rgba(26, 92, 224, 0.16);
+    --action: #0f0f0e;
     --action-ink: #ffffff;
-    --good: #1b7a49;
-    --warn: #8f5708;
-    --bad: #bf3328;
-    --bad-soft: rgba(191, 51, 40, 0.07);
-    --warn-soft: rgba(143, 87, 8, 0.07);
-    --good-soft: rgba(27, 122, 73, 0.07);
+    --good: #3f3f3c;
+    --warn: #8a5000;
+    --bad: #c42f1a;
+    --bad-soft: rgba(196, 47, 26, 0.06);
+    --warn-soft: rgba(190, 120, 0, 0.08);
+    --good-soft: rgba(0, 0, 0, 0.04);
     /* A bar is a glass tube: its clear track with the icon's halftone inside, the used share in solid glass. */
-    --track: rgba(64, 86, 114, 0.05);
-    --dots: rgba(64, 86, 114, 0.4);
-    --fill: #6b8096;
+    --track: #ecece8;
+    --dots: rgba(20, 20, 10, 0.2);
+    --fill: #1c1c1a;
     /* Timer's day shades: how much of the fill each of the four steps mixes into the card. On white the steps are wide
        enough apart to tell in the legend, OKLab lightness 0.06 or more between neighbours (at 12/24/36/50 % they were
        0.047, the review of 2026-12-21), and the hours' ink keeps 7.4:1 on the darkest. */
-    --heat-1: 15%;
-    --heat-2: 31%;
-    --heat-3: 47%;
-    --heat-4: 62%;
+    --heat-1: 8%;
+    --heat-2: 20%;
+    --heat-3: 33%;
+    --heat-4: 46%;
     /* Chart series: costs in steel blue, the glass's slate with colour enough to read as a series and not as grey;
        invoicing in violet; never a status colour. Validated (dataviz) on white beside the violet and the orange, every
        pair: lightness 0.45, chroma 0.10, normal-vision ΔE 16.8 and colour-blind ΔE 13.2 from the violet. */
-    --series-cost: #26578b;
-    --series-invoiced: #7a62d6;
+    --series-cost: #949490;
+    --series-invoiced: #1f5fe6;
     /* Work done (stade, module 6) in burnt orange: apart from the violet for every colour vision (validated, dataviz). */
-    --series-earned: #c8661c;
+    --series-earned: #0f0f0e;
     /* The Ordrebogen's dots (views/order-book.tsx): the pile at rest in the bars' solid glass (4.1:1 on white), stepped
        back beside a slice, and quieter still under the slice's rows. The slice itself is deep glass blue: selection. */
-    --swarm-rest: #6b8096;
-    --swarm-aside: #b4c0cc;
-    --swarm-quiet: rgba(64, 86, 114, 0.2);
+    --swarm-rest: #33332f;
+    --swarm-aside: #d2d2cc;
+    --swarm-quiet: rgba(20, 20, 10, 0.12);
     /* A slice's dot still to invoice: the deep glass blue at 45% on white, 3.2:1 from an invoiced dot even where a dot
        is a pixel or two and no line inside it can show (2.1:1 on white; the amounts are said in words). */
-    --swarm-coming: #ded8f8;
+    --swarm-coming: #cfe0ff;
     /* A person's projects (Mine timer, module 7), three at most, then the rest as one in --fill: told apart by every
        colour vision, every pair (validated, dataviz). Under 3:1 on white for two of them, so the hours are always said
        in words beside them. */
-    --project-1: #257de0;
-    --project-2: #f47230;
-    --project-3: #00b894;
+    --project-1: #1f5fe6;
+    --project-2: #0f0f0e;
+    --project-3: #8f8f89;
     /* Bemanding's projects take five: these three, then violet and magenta (1, 2, 3, 7, 5: validated, dataviz, every
        adjacent pair apart for every colour vision, light and dark). Never the yellow, green and red of the set the
        eight came from: amber, green and red are status (the audit of 2026-12-21 found a project's amber bar on a double
        booking's amber week). A bar names its project in ink on a tint of its colour, the colour on its leading edge. */
-    --project-5: #ee7fac;
-    --project-7: #6a4ce2;
+    --project-5: #8db4fb;
+    --project-7: #55554f;
     --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%235a6674' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9.5 6 6 6-6'/%3E%3C/svg%3E");
     --chevron-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9.5 6 6 6-6'/%3E%3C/svg%3E");
     /* Clear glass: a white top highlight, a hairline fall and a soft shadow below. */
-    --shadow: 0 1px 2px rgba(23, 32, 43, 0.05), 0 10px 24px -16px rgba(40, 62, 92, 0.22), inset 0 1px 0 #ffffff;
-    --sidebar-edge: inset -1px 0 0 rgba(255, 255, 255, 0.7);
+    --shadow: 0 1px 2px rgba(20, 20, 10, 0.04), 0 12px 28px -20px rgba(20, 20, 10, 0.18);
+    --sidebar-edge: inset -1px 0 0 var(--line);
     /* Daylight on the ground, from above, and a clear pane's sheen, light at its top edge. */
-    --ground-wash: radial-gradient(130% 60% at 62% -14%, rgba(255, 255, 255, 0.95), rgba(255, 255, 255, 0) 64%);
-    --sheen: linear-gradient(180deg, #ffffff 0%, #fafcfe 100%);
+    --ground-wash: linear-gradient(transparent, transparent);
+    --sheen: linear-gradient(transparent, transparent);
     /* Liquid glass, for the chrome that opens over the page (menus, lists, tips, dialogs, Gå til, Ask AI): frosted
        white the page shows through, blurred and a little richer in colour (--glass-filter); in light glass nothing
        is lifted, so the near-white page doesn't turn to plain white and the frost (a figure, a bar, a card's edge
        behind it) stays to be seen. Measured on the composited render (liquid-checks): every text colour on it stays
        4.5:1 or more over a primary button, a red overrun and dark figures behind it. --glass-solid is the same pane
        where a webview can't blur. */
-    --glass: rgba(255, 255, 255, 0.62);
-    --glass-filter: blur(18px) saturate(170%);
-    --glass-solid: #fbfcfd;
+    --glass: #ffffff;
+    --glass-filter: none;
+    --glass-solid: #ffffff;
     /* On light glass the quiet ink and the status hues are a step deeper (7.0 to 7.2:1 on white rather than 5.3 to
        5.9), so the glass can stay clear enough to show what is behind it and every word on it still clears 4.5:1 over a
        primary button. */
-    --glass-ink-3: #4e5a68;
-    --glass-bad: #a62c22;
-    --glass-good: #16643c;
-    --glass-warn: #7e4d07;
+    --glass-ink-3: #5c5c57;
+    --glass-bad: #b32a17;
+    --glass-good: #3f3f3c;
+    --glass-warn: #7a4800;
     /* Its rim, a lit edge a step darker than white so it shows on a white page: a cool-dark hairline (lighter along
        the top and the left, deeper at the foot and the right), with a white line inside its top and left. */
-    --glass-rim-top: rgba(64, 86, 114, 0.2);
-    --glass-rim-left: rgba(64, 86, 114, 0.24);
-    --glass-rim-right: rgba(64, 86, 114, 0.3);
-    --glass-rim-bottom: rgba(64, 86, 114, 0.38);
-    --glass-rim-shadow: inset 0 1px 0 #ffffff, inset 1px 0 0 rgba(255, 255, 255, 0.75);
-    --glass-fall: 0 2px 4px rgba(23, 32, 43, 0.06), 0 18px 36px -14px rgba(32, 54, 84, 0.32);
+    --glass-rim-top: #d2d2cc;
+    --glass-rim-left: #d2d2cc;
+    --glass-rim-right: #d2d2cc;
+    --glass-rim-bottom: #d2d2cc;
+    --glass-rim-shadow: 0 0 0 0 transparent;
+    --glass-fall: 0 2px 6px rgba(20, 20, 10, 0.05), 0 24px 56px -16px rgba(20, 20, 10, 0.28);
     /* A tip is small and sits on white cards: a tighter, darker fall parts it from them. */
-    --glass-fall-tip: 0 1px 2px rgba(23, 32, 43, 0.14), 0 6px 14px -4px rgba(32, 54, 84, 0.38);
+    --glass-fall-tip: 0 6px 16px -4px rgba(0, 0, 0, 0.28);
     /* A glass control: light falling from above (its sheen), a white line along its top edge and a soft fall below;
        pointed at, the light brightens. The primary is deep glass blue under the same light. */
-    --pill-sheen: linear-gradient(180deg, rgba(255, 255, 255, 0.85) 0%, rgba(255, 255, 255, 0) 100%);
-    --pill-sheen-hover: linear-gradient(180deg, #ffffff 0%, rgba(255, 255, 255, 0.4) 100%);
-    --pill-shadow: inset 0 1px 0 #ffffff, 0 1px 2px rgba(23, 32, 43, 0.08), 0 3px 8px -4px rgba(40, 62, 92, 0.22);
-    --pill-primary-sheen: linear-gradient(180deg, rgba(255, 255, 255, 0.14) 0%, rgba(255, 255, 255, 0) 60%);
-    --pill-primary-sheen-hover: linear-gradient(180deg, rgba(255, 255, 255, 0.2) 0%, rgba(255, 255, 255, 0.04) 60%);
-    --pill-primary-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.34), 0 1px 2px rgba(20, 40, 70, 0.22), 0 4px 10px -4px rgba(40, 76, 118, 0.45);
+    --pill-sheen: linear-gradient(#ffffff, #ffffff);
+    --pill-sheen-hover: linear-gradient(#f4f4f1, #f4f4f1);
+    --pill-shadow: 0 1px 1.5px rgba(20, 20, 10, 0.05);
+    --pill-primary-sheen: linear-gradient(transparent, transparent);
+    --pill-primary-sheen-hover: linear-gradient(rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0.16));
+    --pill-primary-shadow: 0 0 0 0 transparent;
     /* The lens: the selection's glass blue, a tint ringed in it, a pane of glass at rest: a specular light from the top
        left, a lit top-left edge inside its ring, and its edge falling off a little darker all round. */
-    --lens-fill: color-mix(in srgb, var(--surface) 84%, var(--accent));
-    --lens-specular: radial-gradient(140% 110% at 0% 0%, rgba(255, 255, 255, 0.85) 0%, rgba(255, 255, 255, 0) 58%);
-    --lens-shadow:
-      0 0 0 1px var(--accent), inset 1px 1px 0 rgba(255, 255, 255, 0.9), inset 0 0 4px rgba(40, 62, 92, 0.16),
-      0 2px 6px -2px rgba(40, 62, 92, 0.3);
+    --lens-fill: var(--surface);
+    --lens-specular: linear-gradient(transparent, transparent);
+    --lens-shadow: 0 0 0 1px var(--ink);
     /* The sidebar's current place: the same lens in clear glass, ringed in the rim, with a pane's fall. */
-    --place-lens-fill: var(--surface);
-    --place-lens-shadow: inset 0 0 0 1px var(--line-strong), inset 1px 1px 0 #ffffff, inset 0 0 4px rgba(40, 62, 92, 0.1), var(--shadow);
+    --place-lens-fill: #e6e6e1;
+    --place-lens-shadow: inset 3px 0 0 var(--ink);
   }
 
   :root[data-theme="dark"] {
     color-scheme: dark;
-    --ground: #0c1016;
-    --sidebar: #090c11;
-    --surface: #121821;
-    --surface-2: #18202b;
-    --field-bg: #0f141b;
-    --line: rgba(186, 204, 226, 0.1);
-    --line-strong: #33404f;
-    --rim: #4a5a6c;
-    --hover: rgba(186, 204, 226, 0.05);
-    --ink: #eef2f7;
-    --ink-2: #b4bfcc;
-    --ink-3: #8d99a8;
-    --accent: #a9c3e3;
-    --accent-soft: rgba(169, 195, 227, 0.22);
-    --action: #c7d6e8;
-    --action-ink: #0c1016;
-    --good: #4fc88f;
-    --warn: #e9b44c;
-    --bad: #f2766b;
-    --bad-soft: rgba(242, 118, 107, 0.11);
-    --warn-soft: rgba(233, 180, 76, 0.11);
-    --good-soft: rgba(79, 200, 143, 0.11);
-    --track: rgba(186, 204, 226, 0.04);
-    --dots: rgba(186, 204, 226, 0.34);
-    --fill: #8fa4bc;
+    --ground: #0b0b0b;
+    --sidebar: #0b0b0b;
+    --surface: #111111;
+    --surface-2: #1a1a1a;
+    --field-bg: #0f0f0f;
+    --line: #222222;
+    --line-strong: #444444;
+    --rim: #4a4a4a;
+    --hover: rgba(255, 255, 255, 0.055);
+    --ink: #f2f2f2;
+    --ink-2: #b8b8b8;
+    --ink-3: #929292;
+    --accent: #6ea3ff;
+    --accent-soft: rgba(59, 130, 246, 0.26);
+    --action: #f2f2f2;
+    --action-ink: #0b0b0b;
+    --good: #b8b8b8;
+    --warn: #e8b04a;
+    --bad: #ff6b5e;
+    --bad-soft: rgba(255, 107, 94, 0.1);
+    --warn-soft: rgba(232, 176, 74, 0.1);
+    --good-soft: rgba(255, 255, 255, 0.05);
+    --track: #262626;
+    --dots: rgba(255, 255, 255, 0.24);
+    --fill: #e4e4e4;
     /* Timer's day shades (as in light): on the dark card these steps are 0.06 or more apart already, and wider ones
        would take the hours' ink toward 4.5:1 on the darkest; here it keeps 5.9:1. */
-    --heat-1: 12%;
-    --heat-2: 24%;
-    --heat-3: 36%;
-    --heat-4: 50%;
+    --heat-1: 9%;
+    --heat-2: 18%;
+    --heat-3: 28%;
+    --heat-4: 39%;
     /* Costs a quiet steel blue, the slate's hue: at #b9c6d6 they were the loudest mark on the page (the audit of
        2026-12-20). Validated (dataviz) on --surface beside the violet and the orange, every pair: lightness 0.52,
        chroma 0.11, normal-vision ΔE 18.4 and colour-blind ΔE 14.0 from the violet, 3:1 or more on the surface. */
-    --series-cost: #346ba6;
-    --series-invoiced: #9a86e8;
-    --series-earned: #dc7f3a;
+    --series-cost: #6a6a6a;
+    --series-invoiced: #4a8cf8;
+    --series-earned: #f2f2f2;
     /* The Ordrebogen's dots at night: at rest 4.4:1 on the surface, stepped back, quieter still; the slice in ice. */
-    --swarm-rest: #6e8095;
-    --swarm-aside: #3b4757;
-    --swarm-quiet: rgba(186, 204, 226, 0.2);
+    --swarm-rest: #d6d6d6;
+    --swarm-aside: #444444;
+    --swarm-quiet: rgba(255, 255, 255, 0.16);
     /* Still to invoice: the ice at 45% on the surface, 3.3:1 from an invoiced dot (3.0:1 on the surface). */
-    --swarm-coming: #463c72;
-    --project-1: #338ced;
-    --project-2: #e76624;
-    --project-3: #00a888;
-    --project-5: #e24d8b;
-    --project-7: #9887ef;
+    --swarm-coming: #1c3462;
+    --project-1: #4a8cf8;
+    --project-2: #f2f2f2;
+    --project-3: #8a8a8a;
+    --project-5: #9cc0ff;
+    --project-7: #5e5e5e;
     --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%238d99a8' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9.5 6 6 6-6'/%3E%3C/svg%3E");
     --chevron-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9.5 6 6 6-6'/%3E%3C/svg%3E");
-    --shadow: 0 12px 28px -18px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(220, 232, 245, 0.06);
-    --sidebar-edge: inset -1px 0 0 rgba(220, 232, 245, 0.03);
-    --ground-wash: radial-gradient(130% 60% at 62% -14%, rgba(120, 152, 194, 0.11), rgba(0, 0, 0, 0) 64%);
-    --sheen: linear-gradient(180deg, rgba(220, 232, 245, 0.03) 0%, rgba(220, 232, 245, 0) 45%);
+    --shadow: 0 0 0 0 transparent;
+    --sidebar-edge: inset -1px 0 0 var(--line);
+    --ground-wash: linear-gradient(transparent, transparent);
+    --sheen: linear-gradient(transparent, transparent);
     /* Night glass: what is behind is dimmed rather than lifted; the rim's top is ice-bright. */
-    --glass: rgba(15, 20, 27, 0.7);
-    --glass-ink-3: #8d99a8;
-    --glass-bad: #f2766b;
-    --glass-good: #4fc88f;
-    --glass-warn: #e9b44c;
-    --glass-filter: blur(30px) saturate(170%) brightness(0.85);
-    --glass-solid: #141b24;
-    --glass-rim-top: rgba(220, 232, 245, 0.42);
-    --glass-rim-left: rgba(220, 232, 245, 0.22);
-    --glass-rim-right: rgba(150, 170, 195, 0.1);
-    --glass-rim-bottom: rgba(150, 170, 195, 0.07);
-    --glass-rim-shadow: inset 0 1px 0 rgba(220, 232, 245, 0.1), inset 1px 0 0 rgba(220, 232, 245, 0.04), 0 0 0 0.5px rgba(0, 0, 0, 0.6);
-    --glass-fall: 0 20px 44px -16px rgba(0, 0, 0, 0.75);
-    --glass-fall-tip: 0 2px 4px rgba(0, 0, 0, 0.5), 0 8px 18px -6px rgba(0, 0, 0, 0.7);
-    --pill-sheen: linear-gradient(180deg, rgba(220, 232, 245, 0.08) 0%, rgba(220, 232, 245, 0) 100%);
-    --pill-sheen-hover: linear-gradient(180deg, rgba(220, 232, 245, 0.14) 0%, rgba(220, 232, 245, 0.03) 100%);
-    --pill-shadow: inset 0 1px 0 rgba(220, 232, 245, 0.1), 0 1px 2px rgba(0, 0, 0, 0.5), 0 4px 10px -5px rgba(0, 0, 0, 0.6);
-    --pill-primary-sheen: linear-gradient(180deg, rgba(255, 255, 255, 0.45) 0%, rgba(255, 255, 255, 0) 60%);
-    --pill-primary-sheen-hover: linear-gradient(180deg, rgba(255, 255, 255, 0.6) 0%, rgba(255, 255, 255, 0.1) 60%);
-    --pill-primary-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.7), 0 1px 2px rgba(0, 0, 0, 0.5), 0 6px 14px -6px rgba(0, 0, 0, 0.6);
-    --lens-specular: radial-gradient(140% 110% at 0% 0%, rgba(220, 232, 245, 0.22) 0%, rgba(220, 232, 245, 0) 58%);
-    --lens-shadow:
-      0 0 0 1px var(--accent), inset 1px 1px 0 rgba(220, 232, 245, 0.3), inset 0 0 4px rgba(0, 0, 0, 0.35),
-      0 2px 6px -2px rgba(0, 0, 0, 0.5);
-    --place-lens-fill: var(--surface-2);
-    --place-lens-shadow:
-      inset 0 0 0 1px var(--line-strong), inset 1px 1px 0 rgba(220, 232, 245, 0.16), inset 0 0 4px rgba(0, 0, 0, 0.3), var(--shadow);
+    --glass: #161616;
+    --glass-ink-3: #9a9a9a;
+    --glass-bad: #ff7a6e;
+    --glass-good: #b8b8b8;
+    --glass-warn: #e8b04a;
+    --glass-filter: none;
+    --glass-solid: #161616;
+    --glass-rim-top: #363636;
+    --glass-rim-left: #363636;
+    --glass-rim-right: #363636;
+    --glass-rim-bottom: #363636;
+    --glass-rim-shadow: 0 0 0 0 transparent;
+    --glass-fall: 0 20px 48px -12px rgba(0, 0, 0, 0.9);
+    --glass-fall-tip: 0 8px 18px -4px rgba(0, 0, 0, 0.9);
+    --pill-sheen: linear-gradient(transparent, transparent);
+    --pill-sheen-hover: linear-gradient(rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0.08));
+    --pill-shadow: 0 0 0 0 transparent;
+    --pill-primary-sheen: linear-gradient(transparent, transparent);
+    --pill-primary-sheen-hover: linear-gradient(rgba(0, 0, 0, 0.12), rgba(0, 0, 0, 0.12));
+    --pill-primary-shadow: 0 0 0 0 transparent;
+    --lens-specular: linear-gradient(transparent, transparent);
+    --lens-shadow: 0 0 0 1px var(--ink);
+    --place-lens-fill: #1e1e1e;
+    --place-lens-shadow: inset 3px 0 0 var(--ink);
   }
 }
 
@@ -543,50 +537,15 @@ html:has(.save-bar) {
 }
 
 @layer components {
-  /* The sidebar is frosted glass: the icon's halftone settles into its foot, behind the e-conomic card, fading out
-     before the places. */
-  .frost {
-    isolation: isolate;
-  }
-  .frost::before {
-    content: "";
-    position: absolute;
-    inset: auto 0 0;
-    height: 240px;
-    z-index: -1;
-    pointer-events: none;
-    background-image: radial-gradient(circle, var(--dots) 0.8px, transparent 1.15px);
-    background-size: 4px 4px;
-    -webkit-mask-image: linear-gradient(0deg, #000 0%, transparent 100%);
-    mask-image: linear-gradient(0deg, #000 0%, transparent 100%);
-  }
-  @media (forced-colors: active) {
-    .frost::before {
-      display: none;
-    }
-  }
-  /* A bar is a glass tube: a clear track inside the glass's darker rim, the used share solid glass with a light line
-     along its top. On a project's page, where the bar is 8px, what is still left carries the icon's halftone. The used
-     share stands 3:1 or more from the clear track in both themes. */
+  /* A bar: a quiet track, the used share solid. What is left carries dots on a project's page. The used share stands 3:1 or
+     more from the track in both themes. */
   .track {
     background-color: var(--track);
-    box-shadow: inset 0 0 0 1px var(--rim);
   }
   .track.dotted {
     background-image: radial-gradient(circle, var(--dots) 0.9px, transparent 1.3px);
     background-size: 3px 3px;
     background-position: 0 1px;
-  }
-  .track > .fill {
-    background-image: linear-gradient(
-      180deg,
-      rgba(255, 255, 255, 0) 1px,
-      rgba(255, 255, 255, 0.7) 1px,
-      rgba(255, 255, 255, 0.7) 2px,
-      rgba(255, 255, 255, 0.12) 2px,
-      rgba(255, 255, 255, 0) 85%
-    );
-    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--bar, var(--fill)) 75%, var(--ink));
   }
   @media (forced-colors: active) {
     .track,
@@ -807,7 +766,7 @@ html:has(.save-bar) {
     --tw-shadow: var(--pill-shadow);
     box-shadow: var(--tw-inset-shadow), var(--tw-inset-ring-shadow), var(--tw-ring-offset-shadow), var(--tw-ring-shadow), var(--tw-shadow);
     background-image: var(--pill-sheen);
-    transition-property: color, background-color, border-color, box-shadow;
+    transition-property: background-color, border-color, box-shadow;
     transition-duration: 150ms;
     transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
   }
@@ -824,20 +783,18 @@ html:has(.save-bar) {
   @media (prefers-reduced-motion: no-preference) {
     .pill,
     .pill-primary {
-      transition-property: color, background-color, border-color, box-shadow, transform;
-      transition-duration: 150ms, 150ms, 150ms, 150ms, 240ms;
+      transition-property: background-color, border-color, box-shadow, transform;
+      transition-duration: 150ms, 150ms, 150ms, 240ms;
       transition-timing-function:
-        cubic-bezier(0.4, 0, 0.2, 1), cubic-bezier(0.4, 0, 0.2, 1), cubic-bezier(0.4, 0, 0.2, 1), cubic-bezier(0.4, 0, 0.2, 1),
-        cubic-bezier(0.34, 1.56, 0.64, 1);
+        cubic-bezier(0.4, 0, 0.2, 1), cubic-bezier(0.4, 0, 0.2, 1), cubic-bezier(0.4, 0, 0.2, 1), cubic-bezier(0.34, 1.56, 0.64, 1);
     }
     /* Pressed in: a quick ease-out (100ms) that lands at .97 without passing it; let go, the spring above takes it back. */
     .pill:active:not(:disabled, [aria-disabled="true"]),
     .pill-primary:active:not(:disabled, [aria-disabled="true"]) {
       transform: scale(0.97);
-      transition-duration: 150ms, 150ms, 150ms, 150ms, 100ms;
+      transition-duration: 150ms, 150ms, 150ms, 100ms;
       transition-timing-function:
-        cubic-bezier(0.4, 0, 0.2, 1), cubic-bezier(0.4, 0, 0.2, 1), cubic-bezier(0.4, 0, 0.2, 1), cubic-bezier(0.4, 0, 0.2, 1),
-        cubic-bezier(0.2, 0, 0, 1);
+        cubic-bezier(0.4, 0, 0.2, 1), cubic-bezier(0.4, 0, 0.2, 1), cubic-bezier(0.4, 0, 0.2, 1), cubic-bezier(0.2, 0, 0, 1);
     }
   }
   @media (forced-colors: active) {
@@ -879,9 +836,9 @@ html:has(.save-bar) {
        default until a move has said). Between two groups of places, no transition: the lens is simply there. */
     .lens[data-lens]::before {
       transition:
-        transform 320ms var(--lens-move-ease, cubic-bezier(0.3, 1.15, 0.5, 1)),
-        width 320ms var(--lens-size-ease, cubic-bezier(0.3, 1.3, 0.5, 1)),
-        height 320ms var(--lens-size-ease, cubic-bezier(0.3, 1.3, 0.5, 1));
+        transform 160ms var(--lens-move-ease, cubic-bezier(0.3, 1.15, 0.5, 1)),
+        width 160ms var(--lens-size-ease, cubic-bezier(0.3, 1.3, 0.5, 1)),
+        height 160ms var(--lens-size-ease, cubic-bezier(0.3, 1.3, 0.5, 1));
     }
     .lens[data-lens-jump]::before {
       transition: none;

@@ -11,6 +11,10 @@ repository on GitHub starts its own numbering.
   the table, and on paper A4, one page wide, with the heads on every page and page numbers. The lists (Projekter,
   Tidslinje, Tillæg, Fejl i Budgetark) start with their name, so their column heads are in row 3 where they were in row
   1. The figures, and CSV files, are as before.
+- **Omnie is black and white** (the owner: "remove nonsense, back to monochrome"): white figures on near-black, a white
+  button for the one thing to do, one blue for what is chosen or invoiced, and red or amber only where something is
+  wrong or waits. No more glass, blur or gradients, and choices slide in half the time. It starts light, white as a
+  sheet; **dark** is one press away at the foot of the menu.
 - **AI agents are off on the portal until the owner turns them on** (`AGENTS`): no `/mcp`, no Agenter in Indstillinger, and
   suspending a member, recovering an account and signing out everywhere work on a database without the agents' tables.
 - **What two independent reviewers found on 2026-12-22:**
@@ -19,7 +23,7 @@ repository on GitHub starts its own numbering.
   - **An invoice number** another project already has is refused on I dag.
   - **Dækningsbidrag's bar** shows the contribution's share, not the cost's.
   - **Every place opens at its top,** and on a phone all key figures are in sight, two by two.
-  - **Ordrebogen** lays a slice out in invoicing's violet, as Faktureret is everywhere.
+  - **Ordrebogen** lays a slice out in invoicing's own colour, as Faktureret is everywhere.
   - **Tillæg** opens on its list, the unsigned ones in amber with the pen; the menu says how many things wait on I dag.
 - **I dag**, a new first place in the menu: what needs you now, and done right there. An instalment whose day has come
   asks only for its invoice's number; a subcontractor's invoice is approved in one press; a missing stade, hours not
