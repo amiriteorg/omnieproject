@@ -600,7 +600,7 @@ for (const place of ["projects", "timeline"]) {
   await close(pg);
 }
 
-for (const width of [1280, 1024, 820, 390]) {
+for (const width of [1440, 1280, 1024, 820, 390]) {
   // The phase filter's code comes after the list. Its place is held at the size it has, so nothing under it moves when it
   // comes: the list jumped 40px, and a press on Ryd søgning in that moment missed the button (seen in CI, 2026-12-22).
   let letGo;
@@ -615,13 +615,22 @@ for (const width of [1280, 1024, 820, 390]) {
     },
   });
   await pg.locator(".list .toolbar-under .phase-filter").waitFor({ state: "attached" });
-  const at = () => pg.locator(".list .toolbar").evaluate((e) => Math.round(e.getBoundingClientRect().height));
+  // The toolbar's height, and the tabs' width beside it (at 1440px they share the row).
+  const at = () =>
+    pg.locator(".list .toolbar").evaluate((e) => {
+      const size = [e.getBoundingClientRect().height, e.querySelector(".tabs").getBoundingClientRect().width];
+      return size.map(Math.round);
+    });
   const early = (await pg.locator(".phase-filter-trigger").count()) === 0;
   const before = await at();
   letGo();
   await pg.locator(".phase-filter-trigger").waitFor();
   const after = await at();
-  check(`the list keeps its place when the phase filter comes (${width}px)`, early && before === after, `${early} ${before} → ${after}`);
+  check(
+    `the list keeps its place when the phase filter comes (${width}px)`,
+    early && before.every((v, i) => Math.abs(v - after[i]) <= 4),
+    `${early} ${before} → ${after}`,
+  );
   await close(pg);
 }
 

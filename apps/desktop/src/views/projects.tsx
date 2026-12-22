@@ -758,7 +758,7 @@ export function ProjectsView({
                     <LoadBoundary t={t} resetKey="phase-filter" compact>
                       {/* As large as the filter, so nothing moves when it comes: a row of its own, it put Afslut måned on a
                           second line and the list jumped 40px under the pointer. */}
-                      <Suspense fallback={<div className="phase-filter h-[33px] w-[180px]" />}>
+                      <Suspense fallback={<div className="phase-filter h-[33px] w-[180px] @min-[1080px]/work:w-[146px]" />}>
                         <PhaseFilterSelect
                           t={t}
                           lang={lang}
