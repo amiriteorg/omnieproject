@@ -267,7 +267,8 @@ export function mergePlans(base: SharedCrewPlan, mine: SharedCrewPlan, theirs: S
       if (after) out.set(id, after);
       else out.delete(id);
     }
-    return [...out.values()];
+    // In the order of the plan changed, so an undo gives back the very plan it was; what a colleague added comes after.
+    return [...new Set([...m, ...t].map((x) => x.id))].flatMap((id) => out.get(id) ?? []);
   };
   const people = merge(base.people, mine.people, theirs.people);
   const assignments = merge(base.assignments, mine.assignments, theirs.assignments);

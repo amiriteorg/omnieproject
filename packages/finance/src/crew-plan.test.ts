@@ -153,6 +153,12 @@ describe("two saving at once", () => {
     // The same change twice is one change.
     expect(mergePlans(PLAN, mine, mine)).toEqual(mine);
   });
+  it("an undo gives back the plan as it was, in its order, with what a colleague added after it", () => {
+    const gone: SharedCrewPlan = { ...PLAN, people: PLAN.people.slice(1), assignments: PLAN.assignments.slice(1), away: [] };
+    expect(mergePlans(gone, PLAN, gone)).toEqual(PLAN);
+    const eva = person("p3", "Eva");
+    expect(mergePlans(gone, PLAN, { ...gone, people: [...gone.people, eva] })?.people).toEqual([...PLAN.people, eva]);
+  });
   it("neither is written over where they changed the same one, or one needs what the other removed", () => {
     const longer = (weeks: number): SharedCrewPlan => ({
       ...PLAN,
