@@ -68,7 +68,7 @@ import { SAME, SheetMessage, type SheetSaid, useRecordSheet } from "./as-sheet.t
 // The office opens a person's month here too, from Timer (module 7c): the same page, with the person's projects from the
 // crews, a way back, and a reason asked for each save, which the version keeps with who saved it.
 
-/** A person's projects take the first three colours by their place in the person's list, the rest one grey. */
+/** A person's projects take the first three project colours by their place in the person's list, the rest one grey. */
 const SWATCH = ["bg-project-1", "bg-project-2", "bg-project-3"] as const;
 const OTHER = "bg-fill";
 

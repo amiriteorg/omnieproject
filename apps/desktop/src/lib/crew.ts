@@ -374,17 +374,14 @@ export function doubleBookings(plan: CrewPlan, start: string, count: number): Do
   return found;
 }
 
-/** The project colours (`--project-N`) Bemanding gives, in this order: blue, orange, aqua, violet, magenta. Validated
- * (dataviz: every adjacent pair apart for every colour vision, light and dark); never the set's yellow, green or red,
- * which are status (the audit of 2026-12-21). */
-const SLOTS = [1, 2, 3, 7, 5] as const;
-/** The colours a plan's projects take on Bemanding: one each of the five, in project-number order, so a project is the
- * same colour on every row, whatever trade is shown; past five, none (the bar's slate). A sixth is never a made-up
- * colour (the QC of 2026-12-20: every bar was slate). */
-export const PROJECT_COLOURS = SLOTS.length;
+/** How many project colours there are (`--project-1` to `--project-8`, index.css): every pair told apart. */
+export const PROJECT_COLOURS = 8;
+/** The colour each of a plan's projects takes on Bemanding: by project number, the same on every row and whatever trade is
+ * shown. A new project is numbered last, so it takes the next colour and changes none; the ninth shares the first's, and
+ * every bar has its project's number on it (the owner's decision of 2026-12-22: a colour per project). */
 export function projectColours(plan: CrewPlan): ReadonlyMap<string, number> {
   const numbers = [...new Set(plan.assignments.map((a) => a.project))].sort((x, y) => x.localeCompare(y, "da", { numeric: true }));
-  return new Map(numbers.slice(0, PROJECT_COLOURS).map((n, i) => [n, SLOTS[i] as number]));
+  return new Map(numbers.map((n, i) => [n, (i % PROJECT_COLOURS) + 1]));
 }
 
 /** The crew in the order shown: by name, as Danish sorts it. */

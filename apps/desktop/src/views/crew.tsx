@@ -1381,8 +1381,8 @@ function Row({
               // project and on, slate); more of it on hover. One going on past the weeks shown ends square there. Too
               // short for the name, the number alone: the name is in its label and title.
               className={cn(
-                "crew-bar @container/bar relative z-0 mx-[2px] flex touch-pan-y select-none min-w-0 cursor-pointer items-center gap-[6px] overflow-hidden whitespace-nowrap rounded-[6px] border-0 bg-[color-mix(in_srgb,var(--bar)_16%,var(--surface))] px-2 font-medium text-note text-ink shadow-[inset_3px_0_0_var(--bar)]",
-                "hover:bg-[color-mix(in_srgb,var(--bar)_28%,var(--surface))] focus-visible:outline-2 focus-visible:outline-[var(--accent)] focus-visible:outline-offset-1 focus-visible:outline-solid forced-colors:border forced-colors:border-[ButtonText]",
+                "crew-bar @container/bar relative z-0 mx-[2px] flex touch-pan-y select-none min-w-0 cursor-pointer items-center gap-[6px] overflow-hidden whitespace-nowrap rounded-[6px] border-0 bg-[color-mix(in_srgb,var(--bar)_16%,var(--surface))] dark:bg-[color-mix(in_srgb,var(--bar)_24%,var(--surface))] px-2 font-medium text-note text-ink shadow-[inset_3px_0_0_var(--bar)]",
+                "hover:bg-[color-mix(in_srgb,var(--bar)_28%,var(--surface))] dark:hover:bg-[color-mix(in_srgb,var(--bar)_34%,var(--surface))] focus-visible:outline-2 focus-visible:outline-[var(--accent)] focus-visible:outline-offset-1 focus-visible:outline-solid forced-colors:border forced-colors:border-[ButtonText]",
                 p.before && "before ml-0 rounded-l-none",
                 p.after && "after mr-0 rounded-r-none",
                 mine &&
