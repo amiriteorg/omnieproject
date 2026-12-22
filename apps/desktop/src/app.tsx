@@ -666,7 +666,6 @@ export function App() {
             {drawer ? <div className="drawer-scrim" aria-hidden="true" onClick={() => setDrawer(false)} /> : null}
           </>
         ) : null}
-        <div className="window-frame" aria-hidden="true" />
         {/* The work area: a size container ("work"); its room is index.css's (.app > .main). */}
         <main inert={compact && drawer} className="main @container/work w-full min-w-0">
           {langFailed ? <LoadFailed t={t} /> : null}
