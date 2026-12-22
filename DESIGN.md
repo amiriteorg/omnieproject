@@ -1,73 +1,73 @@
 ---
 name: Omnie Project
-description: A project's money read through clear, frosted ice glass drawn from the app icon, every figure in slate naming its source, built on shadcn/ui.
+description: A project's money as black and white as a sheet, one blue for what is chosen, red only where something is wrong; built on shadcn/ui.
 colors:
-  ground: "#edf1f5"
-  sidebar: "#dce4ed"
-  surface: "#ffffff"
-  surface-2: "#eef2f6"
-  field: "#ffffff"
-  line: "rgba(64, 86, 114, 0.15)"
-  line-strong: "#a3afbd"
-  rim: "#98a4b2"
-  hover: "rgba(64, 86, 114, 0.06)"
-  ink: "#17202b"
-  ink-2: "#435060"
-  ink-3: "#5a6674"
-  glass-blue: "#335f91"
-  glass-blue-soft: "rgba(51, 95, 145, 0.17)"
-  action: "#284c76"
-  action-ink: "#ffffff"
-  status-good: "#1b7a49"
-  status-warn: "#8f5708"
-  status-bad: "#bf3328"
-  status-good-soft: "rgba(27, 122, 73, 0.07)"
-  status-warn-soft: "rgba(143, 87, 8, 0.07)"
-  status-bad-soft: "rgba(191, 51, 40, 0.07)"
-  track: "rgba(64, 86, 114, 0.05)"
-  dots: "rgba(64, 86, 114, 0.4)"
-  fill: "#6b8096"
-  series-cost: "#26578b"
-  series-invoiced: "#7a62d6"
-  swarm-rest: "#6b8096"
-  swarm-aside: "#b4c0cc"
-  swarm-quiet: "rgba(64, 86, 114, 0.2)"
-  swarm-coming: "#a3b7ce"
-  glass: "rgba(255, 255, 255, 0.62)"
-  glass-solid: "#fbfcfd"
-  ground-dark: "#0c1016"
-  sidebar-dark: "#090c11"
-  surface-dark: "#121821"
-  surface-2-dark: "#18202b"
-  field-dark: "#0f141b"
-  line-dark: "rgba(186, 204, 226, 0.1)"
-  line-strong-dark: "#33404f"
-  rim-dark: "#4a5a6c"
-  hover-dark: "rgba(186, 204, 226, 0.05)"
-  ink-dark: "#eef2f7"
-  ink-2-dark: "#b4bfcc"
-  ink-3-dark: "#8d99a8"
-  glass-blue-dark: "#a9c3e3"
-  glass-blue-soft-dark: "rgba(169, 195, 227, 0.22)"
-  action-dark: "#c7d6e8"
-  action-ink-dark: "#0c1016"
-  status-good-dark: "#4fc88f"
-  status-warn-dark: "#e9b44c"
-  status-bad-dark: "#f2766b"
-  status-good-soft-dark: "rgba(79, 200, 143, 0.11)"
-  status-warn-soft-dark: "rgba(233, 180, 76, 0.11)"
-  status-bad-soft-dark: "rgba(242, 118, 107, 0.11)"
-  track-dark: "rgba(186, 204, 226, 0.04)"
-  dots-dark: "rgba(186, 204, 226, 0.34)"
-  fill-dark: "#8fa4bc"
-  series-cost-dark: "#346ba6"
-  series-invoiced-dark: "#9a86e8"
-  swarm-rest-dark: "#6e8095"
-  swarm-aside-dark: "#3b4757"
-  swarm-quiet-dark: "rgba(186, 204, 226, 0.2)"
-  swarm-coming-dark: "#566578"
-  glass-dark: "rgba(15, 20, 27, 0.7)"
-  glass-solid-dark: "#141b24"
+  ground: "#0b0b0b"
+  sidebar: "#0b0b0b"
+  surface: "#111111"
+  surface-2: "#1a1a1a"
+  field: "#0f0f0f"
+  line: "#222222"
+  line-strong: "#444444"
+  rim: "#4a4a4a"
+  hover: "rgba(255, 255, 255, 0.055)"
+  ink: "#f2f2f2"
+  ink-2: "#b8b8b8"
+  ink-3: "#929292"
+  blue: "#6ea3ff"
+  blue-soft: "rgba(59, 130, 246, 0.26)"
+  action: "#f2f2f2"
+  action-ink: "#0b0b0b"
+  status-good: "#b8b8b8"
+  status-warn: "#e8b04a"
+  status-bad: "#ff6b5e"
+  status-good-soft: "rgba(255, 255, 255, 0.05)"
+  status-warn-soft: "rgba(232, 176, 74, 0.1)"
+  status-bad-soft: "rgba(255, 107, 94, 0.1)"
+  track: "#262626"
+  dots: "rgba(255, 255, 255, 0.24)"
+  fill: "#e4e4e4"
+  series-cost: "#6a6a6a"
+  series-invoiced: "#4a8cf8"
+  series-earned: "#f2f2f2"
+  swarm-rest: "#d6d6d6"
+  swarm-aside: "#444444"
+  swarm-quiet: "rgba(255, 255, 255, 0.16)"
+  swarm-coming: "#1c3462"
+  pane: "#161616"
+  ground-light: "#f7f7f5"
+  sidebar-light: "#f1f1ee"
+  surface-light: "#ffffff"
+  surface-2-light: "#f4f4f1"
+  field-light: "#ffffff"
+  line-light: "#e8e8e4"
+  line-strong-light: "#c9c9c3"
+  rim-light: "#8c8c86"
+  hover-light: "rgba(20, 20, 10, 0.045)"
+  ink-light: "#0f0f0e"
+  ink-2-light: "#3f3f3c"
+  ink-3-light: "#63635e"
+  blue-light: "#1a5ce0"
+  blue-soft-light: "rgba(26, 92, 224, 0.16)"
+  action-light: "#0f0f0e"
+  action-ink-light: "#ffffff"
+  status-good-light: "#3f3f3c"
+  status-warn-light: "#8a5000"
+  status-bad-light: "#c42f1a"
+  status-good-soft-light: "rgba(0, 0, 0, 0.04)"
+  status-warn-soft-light: "rgba(190, 120, 0, 0.08)"
+  status-bad-soft-light: "rgba(196, 47, 26, 0.06)"
+  track-light: "#ecece8"
+  dots-light: "rgba(20, 20, 10, 0.2)"
+  fill-light: "#1c1c1a"
+  series-cost-light: "#949490"
+  series-invoiced-light: "#1f5fe6"
+  series-earned-light: "#0f0f0e"
+  swarm-rest-light: "#33332f"
+  swarm-aside-light: "#d2d2cc"
+  swarm-quiet-light: "rgba(20, 20, 10, 0.12)"
+  swarm-coming-light: "#cfe0ff"
+  pane-light: "#ffffff"
 typography:
   wordmark:
     fontFamily: "-apple-system, BlinkMacSystemFont, SF Pro Text, Segoe UI, system-ui, sans-serif"
@@ -153,7 +153,7 @@ components:
   button-quiet-hover:
     backgroundColor: "{colors.hover}"
   button-pressed:
-    backgroundColor: "{colors.glass-blue-soft}"
+    backgroundColor: "{colors.blue-soft}"
     textColor: "{colors.ink}"
   nav-item:
     backgroundColor: "transparent"
@@ -197,15 +197,13 @@ components:
     backgroundColor: "{colors.track}"
     rounded: "{rounded.bar-large}"
     height: "8px"
-  glass-chrome:
-    backgroundColor: "{colors.glass}"
+  pane-over-page:
+    backgroundColor: "{colors.pane}"
     textColor: "{colors.ink}"
     rounded: "{rounded.lg}"
     padding: "4px"
-  glass-chrome-fallback:
-    backgroundColor: "{colors.glass-solid}"
   tooltip:
-    backgroundColor: "{colors.glass}"
+    backgroundColor: "{colors.pane}"
     textColor: "{colors.ink}"
     rounded: "{rounded.md}"
     padding: "6px 12px"
@@ -220,24 +218,27 @@ components:
 
 ## Overview
 
-**Creative North Star: "The Glass Octopus, Opened Up"**
+**Creative North Star: "The sheet, lit up"**
 
-The world is the app icon: the owner's render of an octopus in frosted ice glass on white
-(`apps/desktop/src-tauri/icons/source/omnie-glass.jpg`), its body frost, its ribbons a step deeper, its edges the
-glass's darker rim, a fine halftone of dots inside the glass. The app is that icon opened up. A cool white ground with
-daylight falling on it from above, a frosted ice sidebar at the window's edge, clear glass panels (white, a cool 1px
-edge, a white highlight along the top and a soft fall below), slate ink, and deep glass blue for the one thing to do,
-for what is selected and for the keyboard's ring. Light glass is where the app starts (`<html data-theme="light">` in
-`apps/desktop/index.html`; `storedTheme()` in `app.tsx` falls back to light); **night glass** is the same system on
-deep blue-black with ice edges and ice ink.
+The owner, 2026-12-22: "It should be as fast and understandable as using the Excel but with a prettier finish", "remove
+nonsense, back to monochrome like the reference", and "I still want a beautiful light mode". So Omnie is black and white.
+The figures are the brightest thing on the page; everything that isn't a figure or a name steps back in grey. One blue
+says what is chosen, held or invoiced. Red and amber appear only where something is wrong or waits. Nothing glows,
+blurs, shines or floats for its own sake, and a word is there only if the figure can't say it.
 
-It is still a working surface, not a showcase (PRODUCT.md). The glass is material, not effect: the money is never
-blurred, nothing glows, no text is a gradient. Only the chrome that opens over the page (menus, lists, tips, Confirm and
-the dialogs, Ask AI, Gå til) is liquid glass the page shows through, blurred, with a lit rim and a spring as it opens
-(but Gå til, opened many times a day, is there at once);
-the owner chose native CSS glass on 2026-12-10 after sharing liquidglass.onemorethink.dev. The honest rules don't move: colour beyond the glass is status and nothing else, always beside a drawn
-icon and a word; every figure is exact and names its source; a missing figure is a dash with its reason. The arm's
-squared hook, the end of one of the octopus's arms, is the shell's one motif.
+**Light** is where the app starts, because a sheet is white and people who live in Excel should know where they are (the
+owner, 2026-12-22: "clean trustworthy minimal functional fast and recognizable for people used to working in
+spreadsheets"; `<html data-theme="light">` in `apps/desktop/index.html`, `storedTheme()` in `app.tsx`). White cards
+lifted softly off barely warm paper, true black figures, bars and dots, a black primary button, thin edges. **Dark** is
+one press away and drawn for itself, never turned round from light: a near-black ground, one grey step per layer, white
+figures, bars and dots, a white primary button. A change to one theme is looked at in the other before it is kept.
+
+**One file, three forms** (the owner, the same day: spreadsheets aren't great on phones, so the design is "highly
+adaptable"). On a computer a grid; on a tablet a grid with finger-sized rows and the explanation under it; on a phone no
+grid: a sheet is a list, one line per row, and a tap opens the line's columns to read or change.
+
+The mark is still the owner's octopus; it is the one picture in the shell. The honest rules don't move: status always has
+a drawn icon and a word; every figure is exact and names its source; a missing figure is a dash with its reason.
 
 The components are shadcn/ui's (new-york) as source in `apps/desktop/src/components/ui`, drawn with the app's own
 icons, on Tailwind CSS v4, themed entirely by the tokens in `apps/desktop/src/index.css`.
@@ -288,93 +289,77 @@ not a house style, and an instrument earns its place by answering faster than th
   (`e2e/projects-says-checks.mjs` measures it).
 
 **Key Characteristics:**
-- Light glass by default, night glass as the alternative; every token defined once per theme in `index.css`.
-- Clear glass panels on a cool ground: white surface, hairline edge, white top highlight, soft fall.
-- Slate ink; deep glass blue for the primary action, the selection and the focus ring.
-- Budget bars are glass tubes: a clear track inside the rim, the used share in solid glass, an overrun in red.
-- The icon's halftone appears in three places only: the 8px bars on a project's page, the sidebar foot's frost, and
-  the Ordrebogen, where each dot is money.
-- Liquid glass on the chrome that opens over the page only: frosted, blurred, a lit rim; the money stays crisp.
-- Glass pills for buttons, and a sliding glass lens under the chosen option of a row; it springs, but not under
-  reduced motion.
-- The mark is the glass octopus standing alone, cut from its white (the Dock icon keeps its tile); the arm's squared
-  hook is the one motif.
+- Monochrome in both themes; light by default, dark one press away; every token defined once per theme in `index.css`.
+- White figures on black, black figures on white. The primary action is ink, not a colour.
+- One blue: selection, focus, what is held, and what is invoiced.
+- On track is grey, since nothing needs doing. Amber waits, red is wrong; nothing else is coloured.
+- Bars and dots are solid ink on a quiet track. No gradient, blur, glow or lit rim anywhere.
+- What opens over the page is a solid pane with a thin edge.
 - Platform sans, tabular figures, solid ink titles.
 
 ## Colors
 
-Cool slate glass and ink, one deep glass blue, three status hues, and two chart series. Each token is defined for
-light (`:root`, `:root[data-theme="light"]`) and dark (`:root[data-theme="dark"]`) in `apps/desktop/src/index.css`; the
-frontmatter carries the light value under the plain key and the night-glass value under `-dark`.
+Black, white and greys, one blue, two status hues. Each token is defined for light (`:root`, `:root[data-theme="light"]`)
+and dark (`:root[data-theme="dark"]`) in `apps/desktop/src/index.css`; the frontmatter carries the dark value under the
+plain key and the light value under `-light`. Contrasts are computed when a value changes, never judged by eye.
 
 ### Primary
-- **Deep Glass Blue** (`glass-blue`, CSS `--accent`): the selection, the caret, the keyboard's 2px focus ring
-  (`--color-ring`), the hook beside the current place (`--color-selected`), a pressed toggle's ring. Its soft form
-  (`glass-blue-soft`, `--accent-soft`) is the text selection and the highlighted option in a list or menu
-  (`--color-highlight`). It is 5.8:1 on the light ground and 9.9:1 on night glass's surface.
-- **Action Blue** (`action`, with `action-ink` on it): shadcn/ui's `primary`, the one filled button a card or page
-  is for. White on it is 8.8:1 in light; ground-black on ice is 12.9:1 in dark.
+- **Ink action** (`action`, with `action-ink` on it): shadcn/ui's `primary`, the one filled button a card or page is for.
+  White on dark, black on light.
+- **The blue** (`blue`, CSS `--accent`): the selection, the caret, the keyboard's 2px focus ring (`--color-ring`), a held
+  mark, a link's press. Its soft form (`blue-soft`, `--accent-soft`) is the text selection and the highlighted option in a
+  list (`--color-highlight`). As a mark it is a step livelier (`series-invoiced`).
 
 ### Neutral
-- **Daylight Ground** (`ground`): the work area, under a radial daylight wash from above (`--ground-wash`).
-- **Frosted Sidebar** (`sidebar`): the window's edge, frost a step deeper than the ground, with a light inner edge on
-  its right (`--sidebar-edge`). In night glass it is the darkest step.
-- **Clear Glass** (`surface`): panels, key figures, the e-conomic card, the current place in light glass. Each pane
-  carries the `--sheen` gradient, light at its top edge.
-- **Raised Frost** (`surface-2`): a quiet button; the places' lens in night glass.
-- **Field** (`field`): Gå til and every input.
-- **Hairline** (`line`): every border by default (the base rule sets `border-color: var(--line)`).
-- **Rim** (`line-strong`, the icon's darker glass edge, and `rim`, its exact hue): strong lines (an input's border,
-  shadcn/ui's `input`, the current place's ring, a pressed segment's ring, scroll bar thumbs) take `line-strong`; the
-  bar's tube edge takes `rim`.
-- **Hover** (`hover`): the tint under a pointer; shadcn/ui's `accent` is mapped here, since the app's `--accent` is
-  its focus blue.
-- **Slate Ink** (`ink`, `ink-2`, `ink-3`): text from what is read first to what is quiet. Ink 3 is 4.56:1 on the light
-  sidebar and 5.7:1 on night glass's raised frost, its hardest backgrounds.
+- **Ground** (`ground`) and **Sidebar** (`sidebar`): one near-black in dark, parted by a hairline; paper and a shade
+  deeper in light.
+- **Surface** (`surface`): panels, key figures, the e-conomic card. **Surface 2** (`surface-2`): one step up.
+- **Hairline** (`line`): every border by default. **Strong line** (`line-strong`): an input's border, scroll bar thumbs.
+- **Hover** (`hover`): the tint under a pointer; shadcn/ui's `accent` is mapped here.
+- **Ink** (`ink`, `ink-2`, `ink-3`): what is read first, then what explains it, then what is quiet. The quietest is 4.5:1
+  or more on every surface it sits on.
 
 ### Status
-- **Good**, **Warn**, **Bad** (`status-good`, `status-warn`, `status-bad`), each with a soft wash
-  (`status-*-soft`) for a banner. Each is 5.3:1 or more on clear glass in light and 5.9:1 or more on raised frost in
-  night glass.
+- **Warn** and **Bad** (`status-warn`, `status-bad`), each with a soft wash (`status-*-soft`) for a banner. **Good**
+  (`status-good`) is Ink 2: on track is said by its icon and word, and needs no colour.
 
 ### Bars and charts
-- **Track** (`track`): a bar's clear tube. **Dots** (`dots`): the icon's halftone inside the 8px bar and the sidebar's
-  frost. **Fill** (`fill`): the used share, solid glass; it is 4.1:1 (light) and 7.0:1 (dark) against clear glass.
+- **Track** (`track`): a bar's quiet ground. **Fill** (`fill`): the used share, solid ink. **Dots** (`dots`): what is left,
+  on the 8px bar of a project's page.
 - **Heat** (`heat-1` to `heat-4`): Timer's day shades, the share of Fill each of four steps mixes into the surface:
   15, 31, 47 and 62 % in light, 12, 24, 36 and 50 % in dark. Neighbours are 0.06 or more apart in OKLab lightness
   (the review of 2026-12-21 found 0.047 on white), and the hours' ink stays 4.5:1 or more on the darkest.
-- **Series** (`series-cost`, `series-invoiced`, `series-earned`): the charts' three series. Costs in steel blue, the
-  glass's slate with enough colour to read as a series; invoicing in violet; work done in burnt orange. Validated with
-  the dataviz palette validator, every pair, in both modes (the audit of 2026-12-20, Charts 18): light #26578b,
-  #7a62d6, #c8661c on white, dark #346ba6, #9a86e8, #dc7f3a on the dark surface pass the lightness band, the chroma
-  floor, colour-blind and normal-vision separation, and 3:1 contrast. In dark mode costs are the quietest of the three;
-  at #b9c6d6 they had been the loudest mark on the page. A bar of what is spent is in `series-cost` wherever it is:
-  Projekter's Budget brugt, a cost table's Forbrug and a project's page alike (the audit of 2026-12-21, Charts 8);
-  `fill` is for a share that measures no series.
+- **Series** (`series-cost`, `series-invoiced`, `series-earned`): three, told apart by lightness before hue, so they
+  hold for every colour vision and in print: costs mid grey, work done in ink (white on dark, black on light), invoiced in
+  blue. Each is 3:1 or more on the surface. A bar of what is spent is in `series-cost` wherever it is; `fill` is for a
+  share that measures no series.
+- **Projects** (Bemanding, Mine timer; `project-*`): blue, ink, grey, pale blue, dark grey. The bar always says its
+  project's number and name; the shade only helps the eye follow it.
 - **Work meter** (Underentreprenører' Til beslutning): two bars, at most 13rem, as shares of the contract, each
   labelled with its amount: what the work justifies in `series-earned`, and what is invoiced in `series-cost` (approved
   before at 40 % (60 % dark), this invoice solid, the part past the work in the warning colour, as the sentence that
   says it with its attention icon). Drawn only, aria-hidden: the sentence it stands for is said to a screen reader.
   Forced colours: CanvasText, Highlight and Mark, the two blue parts apart by a Canvas gap. None for a credit note or where the work justified isn't known.
 
-### Glass
-- **Liquid Glass** (`glass`, CSS `--glass`): the chrome that opens over the page, frosted white at 72% in light glass,
-  blue-black at 70% in night glass, the page blurred behind it. **Solid Glass** (`glass-solid`, `--glass-solid`): the
-  same pane, opaque, where a webview can't blur.
+### What opens over the page
+- **Pane** (`pane`, CSS `--glass`, class `.liquid`): menus, lists, tips, Confirm, Ask AI and Gå til. Opaque, one step up
+  from the surface in dark and white in light, with a thin edge that stands 1.3:1 or more off it and a soft fall below.
+  Nothing of the page shows through (`liquid-checks.mjs`). The class and token names are older than the look.
 
-### Materials (not colours; in the sidecar)
-`--shadow` (a pane's fall and white top highlight), `--sidebar-edge`, `--ground-wash` and `--sheen` are composites
-defined per theme in `index.css`; so are the liquid glass's filter, rim and falls (`--glass-filter`, `--glass-rim-*`,
-`--glass-fall`, `--glass-fall-tip`), the glass pills' light (`--pill-*`) and the lens (`--lens-*`, `--place-lens-*`).
-Their values live in `.impeccable/design.json` under `extensions.shadows`, `extensions.materials` and
-`extensions.glass`.
+### Materials
+`--shadow` is nothing in dark and a soft fall in light. `--sheen`, `--ground-wash`, `--pill-sheen`, `--lens-specular` and
+`--glass-filter` are kept as names so components need no change, and draw nothing. `.impeccable/design.json` still
+describes the glass world and waits to be made again.
 
 ### Named Rules
-**The Status Rule.** Red, amber and green mean over budget, needs attention and on track (and their kin), always beside
-a drawn icon and a word. An action is never coloured by status; a removal's button is not red.
+**The Status Rule.** Red is over budget or overdue, amber needs attention, and on track is grey: always beside a drawn icon
+and a word. An action is never coloured by status; a removal's button is not red.
 
-**The One Blue Rule.** Deep glass blue is selection, focus and the one primary action. It is never a chart series, a
-status, or decoration.
+**The One Blue Rule.** Blue is what is chosen, focused, held or invoiced. It is never a status or decoration, and never the
+primary action, which is ink.
+
+**The Two Themes Rule.** Dark and light are two drawings of one design. Neither is an inversion of the other, and neither
+ships unseen.
 
 **The Contrast Rule.** Every text colour is at least 4.5:1 on every surface it can sit on, in both themes; axe's
 WCAG 2.2 A/AA audit (`apps/desktop/e2e/axe-audit.mjs`) runs on every place and open state in both themes.
@@ -407,8 +392,7 @@ WCAG 2.2 A/AA audit (`apps/desktop/e2e/axe-audit.mjs`) runs on every place and o
 ## Layout
 
 - **The shell:** a sticky, full-height 232px sidebar (200px under 1080px) and the work area beside it, at most
-  1480px, its padding 28/32px (24/22px under 1080px). The sidebar is 18px in on the left so the hook sits clear of the
-  window's edge: the mark and organization (Omnie's menu), Gå til ⌘K, Overblik (Projekter, Tidslinje, Til rettelse,
+  1480px, its padding 28/32px (24/22px under 1080px). The sidebar is 18px in on the left: the mark and organization (Omnie's menu), Gå til ⌘K, Overblik (Projekter, Tidslinje, Til rettelse,
   Bemanding), Opsætning (Kilder, Indstillinger), and at its foot a waiting update, the e-conomic card, then the
   language (DA/EN) and theme segments.
 - **A page:** its title and summary line, its actions to the right, then its work: a strip of four key figures (two by
@@ -423,71 +407,42 @@ WCAG 2.2 A/AA audit (`apps/desktop/e2e/axe-audit.mjs`) runs on every place and o
 
 ## Elevation & Depth
 
-Glass panes on a ground, not floating cards. A pane on the page is depth by its white top highlight, its hairline
-edge and a soft, offset fall below, never blur, glow or a halo. Light glass carries the full fall; night glass keeps
-only a deep fall and a faint ice highlight. What opens over the page is the one layer above it, and it is liquid glass
-(`.liquid`): the page shows through it, blurred and saturated 170%: in light glass blurred 18px and lifted by nothing
-(a lift whites out the near-white page and the frost with it), its quiet ink and status hues a step deeper on it
-(`--glass-ink-3` #4e5a68, `--glass-bad` #a62c22, `--glass-good` #16643c, `--glass-warn` #7e4d07, 7.0 to 7.2:1 on
-white), so it can stay clear enough to show what is behind it; at night blurred 30px and dimmed (brightness 0.85). Its rim is lit and a step darker than white, so a white pane
-reads on a white page: in light glass a cool-dark hairline (lighter along the top and the left, deeper at the foot and
-the right) with a white line inside its top and left; at night an ice-bright top and left fading to a faint cool foot,
-with a hairline outside; under it a soft fall (`--glass-fall`; a tip's is
-tighter and darker, `--glass-fall-tip`, as tips sit on white cards). A dialog's page is dimmed by a tint only
-(rgba(20, 28, 38, 0.18) light, rgba(0, 0, 0, 0.45) dark), never blurred, so every figure under Gå til or a dialog stays
-sharp.
-
-### Shadow Vocabulary
-- **Pane** (`--shadow`): every panel, key figure, the e-conomic card and the current place.
-- **Glass rim** (`--glass-rim-shadow`) **and fall** (`--glass-fall`, `--glass-fall-tip`): every pane of liquid glass.
-- **Pill** (`--pill-shadow`, `--pill-primary-shadow`): a glass button's white top line and small fall.
-- **Lens** (`--lens-shadow`, `--place-lens-shadow`): the lens's ring, its lit top-left edge and inner falloff.
-- **Sidebar edge** (`--sidebar-edge`): a 1px inner light along the sidebar's right edge.
-- **Tube** (`box-shadow: inset 0 0 0 1px var(--rim)`): a bar's track; its fill takes a 1px edge mixed 75% fill, 25% ink.
+In dark, depth is one grey step and a hairline: no shadow under a card. In light, a white card is lifted off the paper by a
+soft fall (`--shadow`). What opens over the page is the one layer above it: a solid pane with a thin edge and a wide, soft
+fall (`--glass-fall`; a tip's is tighter). A dialog's page is dimmed by a tint only, never blurred.
 
 ### Named Rules
-**The Crisp Money Rule.** Blur is only for the chrome that opens over the page: menus, lists, tooltips, Confirm and the
-dialogs, Ask AI, Gå til. Never on a money surface (a table, a key figure, a bar, a panel, which stay solid and sharp),
-and never on the dimmed page behind a dialog, which is tinted only. Frost on the page itself stays drawn (tint, halftone,
-highlight).
+**The Crisp Money Rule.** Nothing is blurred, anywhere, and nothing shows through anything.
 
-**The Glass Floor Rule.** Every text colour on liquid glass is 4.5:1 or more, measured on the composited render over
-the worst backdrops (a primary button, a red overrun, dark figures; `apps/desktop/e2e/liquid-checks.mjs`), in both
-themes. Where `backdrop-filter` isn't supported the pane is opaque (`glass-solid`); under forced colours it is Canvas
-inside a CanvasText edge, with no blur and no shadow.
+**The Pane Floor Rule.** Every text colour on a pane is 4.5:1 or more, measured on the rendered pixels with the strongest
+things of the page behind it (`apps/desktop/e2e/liquid-checks.mjs`), in both themes. Under forced colours it is Canvas
+inside a CanvasText edge.
 
 ## Shapes
 
 Radii from shadcn/ui's scale on the app's steps: 6px (a chip, a kbd, a count), 9px (a button, a field, a nav item,
 a segment group), 12px (the e-conomic card, a banner, a menu), 14px (a panel, a key figure), a pill for scroll bar
 thumbs. Bars are 6px tall with 3px corners in lists and 8px with 4px corners on a project's page. Hairlines are 1px.
-The one recurring silhouette is the arm's squared hook: down, a rounded corner, along, a short squared turn up.
 
 ## Components
 
-### The Mark and the Hook
+### The Mark and the hook
 - **Mark** (`components/shell/mark.tsx`, `public/omnie.webp`): the glass octopus standing alone, on no tile, no
   background and no ring (the owner, 2026-12-10: "The octopus should be standalone not on a app background"). The
   owner's render cut from its white ground with an alpha matte, 384px, transparent outside the octopus, by the pipeline
   in `src-tauri/icons/source/README.md`; nothing is generated. 40px in the sidebar's header beside the wordmark and the
-  organization. In light glass a 1px cool-dark contour and a soft lift under it (`drop-shadow(0 0 1px rgba(40, 58, 80,
-  0.9)) drop-shadow(0 1px 1.5px rgba(23, 32, 43, 0.3))`) hold its silhouette, arms apart, on the frosted sidebar; night
-  glass has neither. The Dock and taskbar icon keeps its white rounded tile.
+  organization. In light a 1px cool-dark contour and a soft lift under it (`drop-shadow(0 0 1px rgba(40, 58, 80,
+  0.9)) drop-shadow(0 1px 1.5px rgba(23, 32, 43, 0.3))`) hold its silhouette, arms apart, on the sidebar; dark has
+  neither. The Dock and taskbar icon keeps its white rounded tile.
   Decoration beside words (`alt=""`).
-- **Hook:** one 24-unit stroke, the end of an arm. It marks the current place in the sidebar's gutter (12px, weight
-  2.5, in deep glass blue, never a bar down the item's side); it turns while something is read or awaited (the
-  e-conomic card, `Reading`, a connection, an update being fetched) and keeps still under reduced motion; it sits still
-  beside what is empty or new (the first run, a list not read, no AI provider yet, a newer version) and beside Om Omnie
-  in the menu and Indstillinger. Nowhere else.
+- **Hook:** one 24-unit stroke, the end of an arm. It turns while something is read or awaited, and marks nothing else.
 
 ### Buttons
-Glass pills (`.pill`, `.pill-primary`): each button keeps its own fill and edge under light falling from above (a
-white sheen fading down), a white line along its top edge and a small soft fall; pointed at, the light brightens.
-Pressed, it gives to .97 on the spring (`cubic-bezier(0.34, 1.56, 0.64, 1)`, 240ms) and comes back; no press under
-reduced motion. The keyboard's ring adds to its shadow rather than replacing it. Under forced colours, no sheen.
-- **Primary:** deep glass blue (action blue with action ink) with a white specular line along its top, one per card or
+Plain buttons (`.pill`, `.pill-primary`): each keeps its own fill and edge; pointed at, the fill moves one step; pressed, it
+gives a little (scale .97, back on a spring), but not under reduced motion.
+- **Primary:** ink (white on dark, black on light), one per card or
   page at most: the thing it is for.
-- **Quiet** (`QuietButton`): a glass pill outlined on raised frost, ink, a strong-hairline border; hover takes the
+- **Quiet** (`QuietButton`): outlined on the surface, ink, a strong-hairline border; hover takes the
   hover tint and the brighter light.
 - **Pressed toggle** (`PRESSED`, the status filter tabs): in ink, 500, under the row's lens (below). Under forced
   colours, outlined inside its border.
@@ -498,69 +453,64 @@ reduced motion. The keyboard's ring adds to its shadow rather than replacing it.
 ### Filter tabs (Projekter)
 A row of pressed toggles in the list panel's top: Alle projekter, Over budget, Kræver handling, På sporet, Mangler
 data, Mangler underskrift, each with a count. A status tab's icon wears its status colour; the two that aren't a status
-are in ink. The chosen tab sits under the glass-blue lens, which slides from tab to tab. The last choice is remembered on
+are in ink. The chosen tab sits under the lens, which slides from tab to tab. The last choice is remembered on
 this computer.
 
 ### Cards / Containers
-- **Panel:** clear glass, 14px, hairline, the sheen and the pane shadow; head: section title, actions at the right (20px
+- **Panel:** the surface, 14px, hairline, and in light the pane shadow; head: section title, actions at the right (20px
   in, 16px from the top). Beside the title, an ⓘ (24px, Ink 3; "Forklaring" and the title to a screen reader) opens what
   the panel is, 13px Ink 3 under it, and where the panel keeps records, a padlock chip ("Kun på denne computer", "Gemmes
   ikke · aldrig til AI", 11.5px Ink 3, hairline, round). In sight under the title only a line of live fact (the next
   instalment, a date, a count). A foot under a hairline for live notes, and the source as a sheet icon and "file ›
   sheet", 12.5px.
 - **Key figure:** its own pane, 16/18/17px padding; its label 13px Ink 2 (red with its icon when over), its figure.
-- **The e-conomic card:** at the sidebar's foot over the frost: "e-conomic", when it was read (or the hook turning),
+- **The e-conomic card:** at the sidebar's foot: "e-conomic", when it was read (or the hook turning),
   and Læs igen.
 
 ### Inputs / Fields
 - **Style:** field background, a strong-hairline border, 9px. Native selects are drawn as the same field with the
   drawn chevron.
-- **Focus:** the 2px deep-glass-blue ring, 2px out; shadcn/ui's components draw their own ring in the same token.
+- **Focus:** the 2px blue ring, 2px out; shadcn/ui's components draw their own ring in the same token.
 - **Gå til:** a field-like button (field, strong hairline, 9px, Ink 3) with ⌘K in a Kbd; ⌘K opens the palette at once,
   without the spring. It finds a project by number or name and a place by its name or a word it is also known by
   ("tilbud", "dg", "sprog"), a word's start above a match inside a word. A project's row ends in its status as the list
-  draws it: the 14px icon in the status's colour (the glass's deeper tones), then the word.
+  draws it: the 14px icon in the status's colour , then the word.
 
 ### Navigation
-- **Nav item:** 32px ghost, Ink 2; current: ink, 500, under the places' clear-glass lens (surface in light, raised
-  frost in night glass, ringed in the rim with the pane shadow), which slides from place to place, `aria-current="page"`, the hook in the gutter; a count at its end in
+- **Nav item:** 32px ghost, Ink 2; current: ink, 500, under the places' lens (one step of fill, a 3px ink
+  bar down its left edge), which slides from place to place, `aria-current="page"`, a count at its end in
   a 6px chip. Each says its shortcut (`aria-keyshortcuts` and a title).
 - **Segments:** DA/EN and the theme (moon and sun, with a tooltip word), 24px inside a 9px group; pressed is ink under
-  the glass-blue lens. Each theme tooltip sits above its own segment, centred on it, compact (12px on a 16px line, no
+  the lens. Each theme tooltip sits above its own segment, centred on it, compact (12px on a 16px line, no
   vertical padding), 3px out, so it fits between the segments and the e-conomic card's Læs igen without covering it.
   Indstillinger's Sprog and Udseende are the same segments, with the whole names ("Dansk | English"; the moon and
   "Mørk", the sun and "Lys"), so a choice made in either place looks and works the same: one press, both choices in sight (the
   audit of 2026-12-21, shell 10). A select is for more than three choices, or where an option carries more than its
   name (the phase filter's counts).
 
-### The lens (signature)
-`.lens` (`lib/lens.ts` measures the chosen button): one pane of glass under the chosen option of a row that slides to
-the next choice on the spring (320ms, `cubic-bezier(0.34, 1.56, 0.64, 1)`, its place, width and height). Under DA/EN,
-the theme switch and the status filter it is glass blue: surface mixed 84% with accent, ringed 1px in glass blue, a
-specular light from the top left, a lit top-left inner edge and a soft inner falloff (`--lens-*`). Under the sidebar's
-places it is clear glass (`.lens-place`: surface in light, raised frost at night, ringed in the strong hairline, with the
-pane's fall). Its ring over its fill stands 3:1 or more from its row in both themes (`liquid-checks.mjs`). Until it is
-measured, and wherever it can't be, the chosen button still says so in its ink and weight. No slide under reduced motion
-(the lens is simply there); hidden under forced colours, where the chosen button is outlined.
+### The lens
+`.lens` (`lib/lens.ts` measures the chosen button): what marks the chosen option of a row, sliding to the next choice in
+160ms. Under DA/EN, the theme switch and the status filter it is a 1px ink ring. Under the sidebar's places
+(`.lens-place`) it is one step of fill with a 3px ink bar down its left edge, the place's only mark. Until it is measured,
+and wherever it can't be, the chosen button still says so in its ink and weight. No slide under reduced motion; hidden
+under forced colours, where the chosen button is outlined.
 
 ### Budget bar (signature)
-A glass tube: the clear track inside the rim, the used share solid glass (`fill`) with a white light line along its
-top, an overrun in red from where the budget ends. Under it, spent in ink 500, "af" the whole in Ink 3, and what is
-left at the right, or how far over in red with its icon. On a project's page the bar is 8px and the track carries the
-icon's halftone (`.track.dotted`). The fill and overrun draw in from the left once, when the figures arrive
+A quiet track, the used share solid, an overrun in red from where the budget ends. Under it, spent in ink 500, "af" the whole in Ink 3, and what is
+left at the right, or how far over in red with its icon. On a project's page the bar is 8px and the track carries
+dots for what is left (`.track.dotted`). The fill and overrun draw in from the left once, when the figures arrive
 (`animate-draw-in`, 520ms, `cubic-bezier(0.16, 1, 0.3, 1)`), only under `prefers-reduced-motion: no-preference`. Under
 forced colours: a CanvasText outline, the share in CanvasText, the overrun in Highlight.
 
 ### The Ordrebogen (signature)
-`views/order-book.tsx` on `components/dot-field.ts` and `lib/swarm.ts`: what is sold, as the icon's halftone opened up
+`views/order-book.tsx` on `components/dot-field.ts` and `lib/swarm.ts`: what is sold, as dots
 into money. Each square dot is a fixed amount (the smallest of 1, 2½ or 5 times a power of ten that keeps the dots at
 2.400 or fewer; "▪ 10.000 kr. solgt" beside the title), piled in half-point columns by the DG each project is expected
 to end at, a project one band in its column, at most 5px apart on whole device pixels, as few across as still fit so
-a short pile stands as spires. At rest the dots are `swarm-rest` (the bars' solid glass, 4.1:1 on white, 4.4:1 at
-night), and the DG the sentence names stands among them as a dashed Ink 2 line to the axis, its figure at the top on
+a short pile stands as spires. At rest the dots are `swarm-rest` (near white on dark, near black on light), and the DG the sentence names stands among them as a dashed Ink 2 line to the axis, its figure at the top on
 the panel's colour ("17,4 %"), gone while a slice is taken (the review of 2026-12-21). An axis label at either end
-starts or ends at its line, inside the plot. Dragging across the pile takes a slice: its dots turn deep glass blue (the One Blue Rule: selection), the turn
-spreading from the pointer in at most 260ms, the rest step back to `swarm-aside`; a dashed glass-blue frame stands
+starts or ends at its line, inside the plot. Dragging across the pile takes a slice: its dots turn blue (the One Blue Rule: selection), the turn
+spreading from the pointer in at most 260ms, the rest step back to `swarm-aside`; a dashed blue frame stands
 round it. Let go, and after 240ms the slice's dots leave the pile on a light arc (all the same way round, like a school
 turning) and line up by project, 760ms on the draw-in's curve, each a little after the one before: invoiced solid,
 still to invoice paler (`swarm-coming`, the blue at 45%: 3.2:1 from an invoiced dot, 3.3:1 at night) and, where a
@@ -583,26 +533,21 @@ Under reduced motion nothing travels. Checked by `e2e/order-book-checks.mjs` (de
   as a mask in that hue, 12px, and a live role. Under forced colours the icon is CanvasText.
 
 ### Menus, dialogs and Confirm
-- **Liquid glass:** every menu (Omnie's, the export menu), select list, tooltip, Confirm, the native dialogs
-  (`DIALOG`: Bemanding's, Gå til), and Ask AI's drawer are panes of liquid glass (see Elevation & Depth), 12px for a
-  menu or list, 14px for a dialog. The highlighted option wears glass-blue-soft.
+- **Panes:** every menu (Omnie's, the export menu), select list, tooltip, Confirm, the native dialogs
+  (`DIALOG`: Bemanding's, Gå til), and Ask AI's drawer are solid panes (see Elevation & Depth), 12px for a
+  menu or list, 14px for a dialog. The highlighted option wears blue-soft.
 - **Motion:** in place at once; with motion allowed, a menu, a list or a dialog springs open from .96 to its size out
   of where it was opened from (a native dialog from its top), fading in, 240ms on `cubic-bezier(0.34, 1.56, 0.64, 1)`.
   A tooltip keeps the 120ms fade and 2px settle (`cubic-bezier(0.16, 1, 0.3, 1)`). Nothing moves under reduced motion.
-- **Tooltips:** a glass chip with ink text, 6px from its trigger, no arrow, the tip's tighter fall.
+- **Tooltips:** a small pane with ink text, 6px from its trigger, no arrow, the tip's tighter fall.
 - **Confirm** (`components/confirm.tsx`, on AlertDialog): every removal is asked first: a question for a title, what
   goes, Annullér and the removal's own words. Escape and Annullér leave everything as it was, and the focus returns to
   the button that asked.
 
-### The sidebar's frost
-`.frost`: the icon's halftone (4px grid) settles into the sidebar's foot, 240px tall, fading out upward before the
-places, behind the e-conomic card. Hidden under forced colours.
-
 ## Places
 
-How each place behaves, carried over from before the glass world and kept current. Where a line names a colour or a
-surface, the glass world above governs it: Surface 2 is the glass panels' second step, a figure is in solid ink, and
-the hook is the arm's squared end.
+How each place behaves, kept current. Where a line names a colour or a
+surface, the monochrome world above governs it: Surface 2 is the panels' second step, a figure is in solid ink.
 
 ### The list and a project's page
 
@@ -793,7 +738,7 @@ are Primary, Secondary and Tertiary Ink below; Surface 2 is Raised Surface.
 - **What:** the language, the theme, whether to check for updates (and when the last check was answered), the list's order, filter tab and phase filter, Tidslinje's "Kun i gang", and the place in the sidebar the app was left on, so it opens where the person was. While the app is open (never stored), the list's search too, and where it was scrolled to, which it opens at again back from a project's page. Never a project: a project's page reopens as the place it was opened from. Only choices of how to look are kept, never a figure, a name or a project's number; a value it may not be (an older version's, or one edited by hand) is the default. (Budget edits, the crew plan and the projects' phases are kept in files of their own beside the settings, not here: see Økonomi: budget edits, Bemanding and Fase.)
 
 #### Spørg AI
-- **Drawer:** it opens over the page at the window's right edge, the window's full height, 380px wide (at most the window less 48px), liquid glass the page shows through, blurred, its lit rim on its left, 24px 22px padding, its own scroll; no scrim. Nothing on the page moves or reflows when it opens (the UI/UX critique of 2026-12-08 found the key figures and tabs rearranging). Escape closes it from anywhere on the page, not only from inside it (it covers part of the page, so whatever has the focus there, it can be put away without moving the focus first; WCAG 2.2, 2.4.11), except while a modal dialog is open over it. It covers the right of the page while open, the opening button among it: the person closes it with ✕ or Escape. With no provider set up, the focus goes to its heading, which says so. Scrolling within it doesn't scroll the page.
+- **Drawer:** it opens over the page at the window's right edge, the window's full height, 380px wide (at most the window less 48px), a solid pane, blurred, its lit rim on its left, 24px 22px padding, its own scroll; no scrim. Nothing on the page moves or reflows when it opens (the UI/UX critique of 2026-12-08 found the key figures and tabs rearranging). Escape closes it from anywhere on the page, not only from inside it (it covers part of the page, so whatever has the focus there, it can be put away without moving the focus first; WCAG 2.2, 2.4.11), except while a modal dialog is open over it. It covers the right of the page while open, the opening button among it: the person closes it with ✕ or Escape. With no provider set up, the focus goes to its heading, which says so. Scrolling within it doesn't scroll the page.
 - **Look:** its title 15px/600, the close a 28px ghost icon button (Ink 3, ink on hover); the provider a native select and the question a textarea, drawn as shadcn/ui's field with 12.5px Secondary Ink labels above; "Vis hvad der sendes" and "Send" the primary button, "Annullér" quiet; what will be sent and the answer each under a hairline, 14px/600 headings, machine text in mono on Field (`PAYLOAD`), a long address wrapping inside the drawer rather than running past it.
 - **Where:** a quiet "Spørg AI" button with the 15px ask icon in the list's actions ("Spørg til projekterne"; only while there are projects to ask about) and in a project page's header ("Spørg til 036 Strandvejen 12"). From a project's page only that project's figures are sent, and the panel says so under its title ("Kun dette projekts tal sendes, og først når du har set dem."). Either way the person sees exactly what will be sent before anything is. A project of which nothing may go (one only in e-conomic, while e-conomic's figures go to no model) says so in words instead of sending an empty question. Opened, the focus goes to the question (its placeholder asks about the project on a project's page); Escape or ✕ closes it and the focus returns to "Spørg AI". Going to another project starts its page afresh, the panel included. A new request clears the last preview first, so a failed one leaves nothing older to send. Each step leaves the focus where the person goes on: on what will be sent, on the answer after Send, back on the button after cancelling a preview, and on the question after an error (which is announced); only if the person is still in the panel, as an answer can take a while and the focus is never pulled back from elsewhere. In the AI settings a saved key keeps the focus in its field and is announced; a removed provider leaves it on the list's heading; "Fjern" and "Kopiér" say which ("Fjern Anthropic · claude-…").
 
@@ -808,7 +753,7 @@ are Primary, Secondary and Tertiary Ink below; Surface 2 is Raised Surface.
 - **By trade:** with two trades or more on the crew, "Fag" and a select at the right of the weeks' buttons (Alle fag, then each trade once, whatever its case, as Danish sorts them; at most 16em, cut with an ellipsis). The rows, Ledige and the double bookings follow it, and the weeks' line says it ("Uge 51 til 9 · Tømrer: 2 af 3"). It lets go when fewer than two trades are left or its own is gone, and isn't taken up again when that comes back; someone saved with another trade brings all trades back; "Sæt på projekt" starts on the first person shown and offers the whole crew. The export keeps the whole crew.
 - **Who is free:** under the crew, on the weeks' grid, "Ledige" and each week's count of people on no project, 12.5px Secondary Ink (a 0 in Tertiary Ink), said in full to a screen reader ("2 ledige i uge 1"). The export's week-by-week sheet ends with the same row, bold.
 - **Two projects at once:** the week is Warning Soft behind the person's row, the warning icon (Warning) follows their name, which then says "På to projekter i en af disse uger" to a screen reader, and under the panel "På to projekter på én gang" lists each: "Ida Holm, uge 52: 036, 038".
-- **Dialogs:** native modal dialogs on the shared dialog look (`DIALOG`: liquid glass, its rim, 14px, over the tinted, unblurred page), 14vh from the top, up to 460px wide, 20px padding, a 15px/600 heading, fields drawn as shadcn/ui's (32px, Field) with their 12.5px Secondary Ink labels above, 12px apart. A person: name (at most 80 characters, focused on opening) and trade (optional, 60). A plan: person, project (the list's projects by number; one no longer in the list stays as "(ikke længere på listen)"), the week it starts (its number and Monday, "Uge 51 · 14. december 2026", from twelve weeks before) and how many weeks (1 to 104). When changing a plan whose project is in the list, "Åbn projekt" (quiet, the forward chevron) sits at the right of its heading and opens the project's page without saving, its breadcrumb leading back to Bemanding; once anything in the dialog is changed it reads "Åbn projekt uden at gemme"; initial focus stays on the Person field. When the chosen weeks put the person on a second project (in any week, not only the twelve shown), an amber warning banner names each overlapping project and week run above the buttons without blocking save. Gem (primary, faded until it can save; "Gemmer…" while it does), Annuller, and when changing, Fjern at the right. Removing someone on a plan asks first, in the dialog: "Fjern Ida Holm fra holdet? Det, personen er sat på, fjernes også."; so does removing a plan, with "Fjern fra planen" ("Fjern Ida Holm fra 039 Amagerbrogade 140 i uge 51 til uge 5? Alle ugerne fjernes.", the plan as saved), as a plan can hold many weeks and there is no undo. The question stays in the native dialog rather than a Confirm over it, which the modal dialog would make inert. Escape closes without saving.
+- **Dialogs:** native modal dialogs on the shared dialog look (`DIALOG`: a solid pane, 14px, over the tinted, unblurred page), 14vh from the top, up to 460px wide, 20px padding, a 15px/600 heading, fields drawn as shadcn/ui's (32px, Field) with their 12.5px Secondary Ink labels above, 12px apart. A person: name (at most 80 characters, focused on opening) and trade (optional, 60). A plan: person, project (the list's projects by number; one no longer in the list stays as "(ikke længere på listen)"), the week it starts (its number and Monday, "Uge 51 · 14. december 2026", from twelve weeks before) and how many weeks (1 to 104). When changing a plan whose project is in the list, "Åbn projekt" (quiet, the forward chevron) sits at the right of its heading and opens the project's page without saving, its breadcrumb leading back to Bemanding; once anything in the dialog is changed it reads "Åbn projekt uden at gemme"; initial focus stays on the Person field. When the chosen weeks put the person on a second project (in any week, not only the twelve shown), an amber warning banner names each overlapping project and week run above the buttons without blocking save. Gem (primary, faded until it can save; "Gemmer…" while it does), Annuller, and when changing, Fjern at the right. Removing someone on a plan asks first, in the dialog: "Fjern Ida Holm fra holdet? Det, personen er sat på, fjernes også."; so does removing a plan, with "Fjern fra planen" ("Fjern Ida Holm fra 039 Amagerbrogade 140 i uge 51 til uge 5? Alle ugerne fjernes.", the plan as saved), as a plan can hold many weeks and there is no undo. The question stays in the native dialog rather than a Confirm over it, which the modal dialog would make inert. Escape closes without saving.
 - **On a project's page:** under Til underskrift, a panel "Bemanding" ("Hvem der er sat på projektet i Bemanding (⌘4). Gemmes kun på denne computer."), with "Sæt på projektet" (quiet: the plan dialog with this project chosen, saved straight into the plan, the focus back on the button after) and "Åbn Bemanding" (quiet, the forward chevron, which goes there) at the right of its heading: a line per plan on the project, in the order they start, on one grid as Til underskrift's: the name (and the trade in Tertiary Ink), "Uge 51 til uge 53" with "nu" in a count chip while it holds this week, and its dates in Tertiary Ink ("14.12.2026–03.01.2027"). With no one on the project: "Ingen er sat på projektet endnu." With no one on the crew at all, or a plan that can't be read, there is no panel.
 - **Penge pr. uge:** under Ledige, set off by a line, two rows on the same week columns, "Ind (t kr.)" and "Ud (t kr.)" ("In (DKK k)", "Out (DKK k)"): what is still to invoice, and still expected to spend by the project's own forecast (Hvor ender vi?: its expected cost less its cost to date), placed in each week, in thousands of kroner to one decimal, always, with tabular digits ("232,5", "1.250,0"; "< 0,1" for less), the unit said once in the label so every figure fits its column at 900px and is never read as hours, a dash for nothing, and in full to a screen reader ("232.500,00 kr. ind i uge 51"). Under each figure a 4px bar of it, 78 % of its column at most, on one scale for both rows and every week shown, in Ind og ud's colours (in: invoicing's violet, out: costs' steel blue; Highlight and CanvasText under forced colours), with the colour's 8px swatch before each row's name: a week that spends more than it brings in is seen, not worked out (the design review of 2026-12-21). It follows the whole plan, not the trade chosen. Beneath the plan, a footer "Penge pr. uge" says how it is worked out (Secondary Ink), then what falls after the weeks shown, and the projects left out: money to come but no crew, figures missing, the same number twice, not in the list; and of those placed, those invoiced beyond what was sold and those expected to spend nothing more (so a planned crew's zero going out is explained). With a trade chosen it adds "Penge pr. uge tæller alle fag med."
 - **Export:** "Eksportér" in the actions once someone is on the crew, the same menu as the others, named "bemanding-2026-12-08.xlsx": a sheet "Bemanding" with every plan by person and then week (person, trade, project, its name, first and last week with their years, "Uge 51, 2026", and how many weeks) and a sheet "Uge for uge" with the weeks shown, twelve where they fit ("Uge 51, 2026 til uge 9, 2027, som vist"), a row per person and the projects they are on each week, and under it who is on two projects at once. The plan leaves the computer only this way, as the person saves it.
@@ -856,22 +801,20 @@ are Primary, Secondary and Tertiary Ink below; Surface 2 is Raised Surface.
   shorthands (DB, DG, t, kr., ekskl. moms, a formula such as "Solgt − faktureret") in sight; what a panel is behind its
   ⓘ; promises as the padlock chip. What is left out, or can't be read, stays in sight, never behind the ⓘ. No line
   in sight under a title runs past 15 words (web-checks 8a½); the ⓘ is a 24px target at any root size (m3-checks).
-- **Do** put red, amber and green only on status, always with a drawn icon and a word, or a drawn icon and a count
+- **Do** put red and amber only on status, always with a drawn icon and a word, or a drawn icon and a count
   whose sentence is its tooltip and is said to a screen reader (a key figure's note).
 - **Do** ask with Confirm before anything is removed.
 - **Do** keep axe's WCAG 2.2 A/AA audit clean on every place and open state in both themes.
 - **Do** give every fill, ring and bar a forced-colours fallback (CanvasText, Highlight, an outline).
-- **Do** keep the halftone to the 8px project-page bars, the sidebar foot's frost and the Ordrebogen's dots.
-- **Do** show the mark as the standalone glass octopus, with its contour and soft lift in light glass only; the Dock icon keeps
+- **Do** look at every change in both themes before keeping it.
+- **Do** show the mark as the standalone glass octopus, with its contour and soft lift in light only; the Dock icon keeps
   its white tile.
-- **Do** keep blur to the chrome that opens over the page, and hold its text at 4.5:1 on the composited render.
 
 ### Don't:
-- **Don't** blur a money surface or the dimmed page behind a dialog; no glow, halos or decorative gradients.
+- **Don't** blur, glow or shine anything; no gradients, halos or lit rims.
 - **Don't** clip a gradient to text; titles and figures are solid ink.
-- **Don't** use glass blue or a status hue for a chart series; the series are slate and violet.
-- **Don't** add a second motif beside the hook, or put the hook anywhere but the current place, reading, the empty
-  or new, and Om Omnie.
+- **Don't** use a status hue for a chart series, or add a hue: a fourth series is small multiples or a table.
+- **Don't** decorate. The hook is only the mark that turns while something is read.
 - **Don't** recolour or redraw the mark, or put it back on a tile or background in the app.
 - **Don't** animate anything beyond the bars' draw-in, the chrome's spring open, the tips' fade, the buttons' press,
   the lens's slide, the turning hook, and the Ordrebogen's dots (their settling, a slice's turn, the move between the

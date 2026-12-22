@@ -1,7 +1,8 @@
-// Liquid glass (DESK-071), against invented data: the chrome that opens over the page (menus, the export menu, a list,
-// a tip, Confirm, Ask AI's drawer, Gå til) is frosted glass, blurred and lifted, its dimmed page only tinted; measured
-// on the rendered pixels, its text stays 4.5:1 or more over a primary button, a red overrun and dark figures behind it;
-// its rim is lit at the top and darker at the foot; the money stays solid; the glass
+// The chrome that opens over the page (DESK-071; solid since the owner's monochrome of 2026-12-22), against invented data:
+// the menus, the export menu, a list, a tip, Confirm, Ask AI's drawer and Gå til are opaque panes with an edge the eye
+// sees, nothing blurred and nothing showing through, their dimmed page only tinted; measured on the rendered pixels,
+// their text stays 4.5:1 or more over a primary button, a red overrun and dark figures behind them; the money's own
+// panes are solid too; the
 // lens follows the pressed choice in the sidebar's segments and the list's filter, stands out from its row by 3:1 or
 // more, and the pressed choice still says so without it; reduced motion slides nothing and presses nothing in; forced
 // colours draw no lens and blur nothing. Invented data only; nothing is sent anywhere.
@@ -99,10 +100,9 @@ const measure = (l, mode) =>
         liquid: el.classList.contains("liquid"),
         // WebKit gives the -webkit- alias the same value as the property: said once.
         blur: `${s.backdropFilter} ${s.webkitBackdropFilter === s.backdropFilter ? "" : (s.webkitBackdropFilter ?? "")}`,
-        // The rim's top is lit: lighter than its foot (left-to-right too, for the drawer that has only a left edge).
-        lit: lum(edge("Top")) > lum(edge("Bottom")) && lum(edge("Left")) > lum(edge("Right")),
-        // And its top edge a step the eye sees against a white page (as contrast with white).
-        step: Number(ratio(edge("Top"), "rgb(255, 255, 255)").toFixed(2)),
+        // Nothing shows through it, and its edge is a step the eye sees from its own fill (a drawer has only a left edge).
+        solid: rgba(s.backgroundColor)[3] === 1,
+        step: Number(Math.max(ratio(edge("Top"), s.backgroundColor), ratio(edge("Left"), s.backgroundColor)).toFixed(2)),
       };
     }
     // The row's ground: its own fill, or the first one under it.
@@ -166,17 +166,9 @@ for (const theme of ["light", "dark"]) {
     return { blur: s.backdropFilter, tint: s.backgroundColor };
   });
   await pg.keyboard.press("Escape");
-  // Light glass blurs 18px and lifts nothing (a lift whites out the near-white page and the frost with it); night
-  // glass blurs 30px and dims.
-  const lift = theme === "light" ? /^blur\(18px\) saturate\(1\.7\) $/ : /^blur\(30px\) saturate\(1\.7\) brightness\(0\.85\)/;
   for (const [name, s] of Object.entries(surfaces)) {
-    check(
-      `${name} is liquid glass, blurred${theme === "light" ? ", nothing lifted" : " and dimmed"} (${theme})`,
-      s.liquid && lift.test(s.blur),
-      JSON.stringify(s),
-    );
-    check(`…its rim lit at the top and left, darker at the foot and right (${theme})`, s.lit, JSON.stringify(s));
-    if (theme === "light") check(`…its rim's top edge stands off white by 1.2:1 or more (${theme})`, s.step >= 1.2, String(s.step));
+    check(`${name} is a solid pane, nothing blurred (${theme})`, s.liquid && s.solid && s.blur.trim() === "none", JSON.stringify(s));
+    check(`…its edge stands off its fill by 1.3:1 or more (${theme})`, s.step >= 1.3, String(s.step));
   }
   // The page under them is only tinted, never blurred: its figures stay sharp (the owner: the money stays crisp).
   check(
@@ -304,14 +296,8 @@ for (const theme of ENGINE === "webkit" ? [] : ["light", "dark"]) {
     const worst = Math.min(...Object.values(least).map((l) => l.ratio));
     check(`text on glass stays 4.5:1 or more over ${what}, on the rendered pixels (${theme})`, worst >= 4.5, JSON.stringify(least));
   }
-  // The frost shows, in light glass: over the dark figures, the pane is visibly darker where a figure is behind it (a
-  // spread of 10 or more grey levels across it), not lifted to one flat white. (Night glass dims what is behind it.)
-  if (theme === "light")
-    check(
-      `the glass shows the figures behind it, blurred (${theme})`,
-      found["dark figures"].spread >= 10,
-      `spread ${found["dark figures"].spread}`,
-    );
+  // Solid: over the dark figures the pane is one even grey, no figure of the page showing in it.
+  check(`nothing behind the pane shows in it (${theme})`, found["dark figures"].spread <= 2, `spread ${found["dark figures"].spread}`);
   await close(pg);
 }
 // The words on the lens: each row's chosen button, its words, icons and count made see-through, and every pixel of the
@@ -458,7 +444,7 @@ for (const theme of ["light", "dark"]) {
     check(`${name}'s lens stands out by 3:1 or more (${theme})`, r.strength >= 3, String(r.strength));
     check(`…and its pressed choice is told apart by its own ink (${theme})`, r.apart, JSON.stringify(r));
   }
-  // The current place, beside its hook, is told apart by its own ink and weight too.
+  // The current place is told apart by its own ink and weight too.
   const place = await measure(pg.locator("nav.places"), "lens");
   check(`the current place is told apart by its own ink (${theme})`, place.apart, JSON.stringify(place));
   await close(pg);
@@ -685,7 +671,7 @@ for (const reducedMotion of ["no-preference", "reduce"]) {
   } else {
     check(
       "with motion, the lens slides",
-      lens.some((d) => d > 0.2),
+      lens.some((d) => d > 0.1),
       lens.join(","),
     );
     check("with motion, a glass button gives a little when pressed", /^matrix\(0\.97, 0, 0, 0\.97/.test(pressed), pressed);

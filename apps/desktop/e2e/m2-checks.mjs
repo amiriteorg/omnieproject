@@ -1,7 +1,7 @@
 // The list and a project's page on the new system (DESK-059) against invented data: a loading state while the list,
 // Fra e-conomic and Bemanding are read; "Se Datakilder" on Fejl i Budgetark goes to Datakilder; Solgt and Faktureret show at 1280px
 // and give way in turn at 1024 and 900px; the filter tabs keep to one row at 900px, as Bemanding's week bar does; and
-// the sidebar's hook is clear of the window's edge. Invented data only; nothing is sent anywhere.
+// the sidebar's current place has its bar. Invented data only; nothing is sent anywhere.
 import { launch } from "./browser.mjs";
 import { ai, p, settings } from "./tl-data.mjs";
 
@@ -201,15 +201,22 @@ for (const lang of ["da", "en"]) {
   await pg.close();
 }
 
-// The hook marking the current place is clear of the window's edge and of its item.
+// The current place is marked by one bar down its own left edge, inside the window.
 {
   const pg = await page();
   const r = await pg.evaluate(() => {
-    const item = document.querySelector('.places button[aria-current="page"]');
-    const hook = item.querySelector("svg").getBoundingClientRect();
-    return { left: hook.left, right: hook.right, item: item.getBoundingClientRect().left };
+    const row = document.querySelector("nav.places");
+    const mark = getComputedStyle(row, "::before");
+    const m = new DOMMatrix(mark.transform);
+    const item = row.querySelector('button[aria-current="page"]').getBoundingClientRect();
+    const box = row.getBoundingClientRect();
+    return { left: box.left + m.e, top: box.top + m.f - row.scrollTop, item: [item.left, item.top], bar: mark.boxShadow };
   });
-  check("the current place's hook is clear of the window's edge and its item", r.left >= 3 && r.right <= r.item - 2, JSON.stringify(r));
+  check(
+    "the current place's bar is on its item, clear of the window's edge",
+    r.left >= 3 && Math.abs(r.left - r.item[0]) < 1 && Math.abs(r.top - r.item[1]) < 1 && /3px 0px 0px 0px inset/.test(r.bar),
+    JSON.stringify(r),
+  );
   await pg.close();
 }
 

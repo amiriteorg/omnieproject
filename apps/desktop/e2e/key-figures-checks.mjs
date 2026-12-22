@@ -956,39 +956,52 @@ for (const theme of ["light", "dark"]) {
   await toPlace(pg);
   const list = await audit(pg);
   check(`axe, the place (${theme})`, list.length === 0, list.join(", "));
-  // The audit of 2026-12-20 (C18): in dark mode costs (#b9c6d6, OKLCH lightness 0.82) were the loudest series, and in
-  // both modes they read as grey. The chart colours as the page has them, by OKLCH lightness and chroma: each in the
-  // dataviz band, and in dark mode costs the quietest.
+  // The chart colours as the page has them, monochrome and one blue (the owner, 2026-12-22): told apart by lightness, not
+  // hue alone, so they hold for every colour vision and in print; each 3:1 or more on the card; and in dark mode costs the
+  // quietest (the audit of 2026-12-20, C18).
   {
     const series = await pg.evaluate(() => {
       const lin = (c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
-      const oklch = (hex) => {
+      const css = getComputedStyle(document.documentElement);
+      const [cr, cg, cb] = [1, 3, 5].map((i) =>
+        lin(
+          Number.parseInt(
+            css
+              .getPropertyValue("--surface")
+              .trim()
+              .slice(i, i + 2),
+            16,
+          ) / 255,
+        ),
+      );
+      const card = 0.2126 * cr + 0.7152 * cg + 0.0722 * cb;
+      const lightness = (hex) => {
         const [r, g, b] = [1, 3, 5].map((i) => lin(Number.parseInt(hex.slice(i, i + 2), 16) / 255));
         const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
         const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
         const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
         const L = 0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s;
-        const A = 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s;
-        const B = 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s;
-        return { hex, L: Math.round(L * 1000) / 1000, C: Math.round(Math.hypot(A, B) * 1000) / 1000 };
+        const y = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+        const onCard = Math.round((100 * (Math.max(y, card) + 0.05)) / (Math.min(y, card) + 0.05)) / 100;
+        return { hex, L: Math.round(L * 1000) / 1000, onCard };
       };
-      const css = getComputedStyle(document.documentElement);
       return Object.fromEntries(
-        ["cost", "invoiced", "earned"].map((n) => [n, oklch(css.getPropertyValue(`--series-${n}`).trim().toLowerCase())]),
+        ["cost", "invoiced", "earned"].map((n) => [n, lightness(css.getPropertyValue(`--series-${n}`).trim().toLowerCase())]),
       );
     });
     const { cost, invoiced, earned } = series;
-    const [low, high] = theme === "dark" ? [0.48, 0.7] : [0.43, 0.78];
+    const all = [cost, invoiced, earned];
+    const apart = [
+      [cost, invoiced],
+      [cost, earned],
+      [invoiced, earned],
+    ].map(([x, y]) => Math.abs(x.L - y.L));
     check(
-      theme === "dark"
-        ? "in dark mode costs are the quietest series, and every series is in the band (lightness 0.48–0.70, chroma 0.10 or more)"
-        : "in light mode every series is in the band (lightness 0.43–0.78, chroma 0.10 or more)",
-      (theme === "light" || (cost.L < invoiced.L && cost.L < earned.L)) &&
-        Object.values(series).every((x) => x.L >= low && x.L <= high && x.C >= 0.1),
-      Object.entries(series)
-        .map(([n, x]) => `${n} ${x.hex} L ${x.L} C ${x.C}`)
-        .join(", "),
+      `the three series are told apart by lightness alone, each 3:1 or more on the card (${theme})`,
+      apart.every((d) => d >= 0.1) && all.every((x) => x.onCard >= 3),
+      `ΔL ${apart.map((d) => d.toFixed(3)).join(" ")} · ${all.map((x) => `${x.hex} ${x.onCard}:1`).join(", ")}`,
     );
+    if (theme === "dark") check("in dark mode costs are the quietest series", cost.L < invoiced.L && cost.L < earned.L);
   }
   await pg.close();
 }
