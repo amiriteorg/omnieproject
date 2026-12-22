@@ -5,7 +5,7 @@
 octopus in one flat colour: the render's own outline, cut from its white ground, smoothed and traced into curves (potrace) on
 a 64-unit square, with the eyes cut out a little larger than the glass ones, so they are still seen at 24 px.
 
-- **The mark** (`MARK` in `src/components/shell/mark.tsx`): the text's own colour, black on light, white on dark, on no tile.
+- **The mark** (`MARK` in `src/lib/mark.ts`): the text's own colour, black on light, white on dark, on no tile.
 - **`public/omnie.svg`**: the same path, for the browser's tab and the portal's sign-in page; it follows the system's theme.
   A unit test holds the two to be the same.
 - **The app's icons** (`../*.png`, `../icon.icns`, `../icon.ico`) and **`public/omnie-180.png`** (the home screen on an iPad or
