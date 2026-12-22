@@ -14,7 +14,7 @@ import {
 } from "react";
 import type { Loaded } from "../app.tsx";
 import { type MoreAction, MoreMenu } from "../components/more-menu.tsx";
-import { CHIP, DIALOG, EMPTY, FIELD, FIELD_LABEL, LINK, PAGE_BODY, PageHead, SELECT } from "../components/page.tsx";
+import { Answer, CHIP, DIALOG, EMPTY, FIELD, FIELD_LABEL, LINK, PAGE_BODY, PageHead, SELECT } from "../components/page.tsx";
 import {
   AboutButton,
   AboutText,
@@ -670,7 +670,7 @@ export function CrewView({
             plan ? (
               <>
                 {asides.map((a) => (
-                  <QuietButton key={a.label} size="default" className="@max-[600px]/work:hidden" onClick={a.run}>
+                  <QuietButton key={a.label} className="@max-[600px]/work:hidden" onClick={a.run}>
                     {a.label}
                   </QuietButton>
                 ))}
@@ -683,10 +683,12 @@ export function CrewView({
                 {writes ? (
                   <Button
                     type="button"
-                    className="@max-[340px]/work:px-2.5"
+                    size="sm"
+                    className="@max-[340px]/work:px-2.5 @max-[340px]/work:[&>svg]:hidden"
                     disabled={plan.people.length === 0}
                     onClick={() => setEditing({ kind: "assign", assignment: null, person: shown[0]?.id ?? null, from: start })}
                   >
+                    <Icon name="plus" />
                     {t.crew.assign}
                   </Button>
                 ) : null}
@@ -713,10 +715,7 @@ export function CrewView({
             // As tall while a bar is held as it was before: the plan under it stays under the pointer.
             style={held ? { height: saysTall.current, overflow: "clip" } : undefined}
           >
-            <p
-              aria-live="polite"
-              className="crew-says-text m-0 font-semibold text-figure text-ink leading-[1.3] tracking-[-0.018em] tabular-nums"
-            >
+            <Answer live flush className="crew-says-text">
               {held ? (
                 <span className="crew-held flex min-w-0 flex-wrap items-center gap-x-3 @max-[600px]/work:text-body">
                   <span>
@@ -756,12 +755,12 @@ export function CrewView({
               ) : (
                 crewSays(t, lang, plan, shown, taken ?? { from: start, to: start }, { start, count })
               )}
-            </p>
+            </Answer>
             {taken ? <QuietButton onClick={putBack}>{t.crew.putBack}</QuietButton> : null}
           </div>
         ) : null}
         <p
-          className="crew-said m-0 mt-1.5 mb-1.5 flex h-[20px] min-w-0 items-center gap-x-3 [&>span]:min-w-0 [&>span]:truncate [&>button]:shrink-0 text-body text-ink-2"
+          className="crew-said m-0 mt-4 flex h-[20px] min-w-0 items-center gap-x-3 [&>span]:min-w-0 [&>span]:truncate [&>button]:shrink-0 text-body text-ink-2"
           role="status"
         >
           {said && !error ? (
@@ -790,8 +789,8 @@ export function CrewView({
             {/* One row down to a phone (the QA run of 2026-12-08 found it wrapping at 900px): the trade's field gives way
                 first. On a phone the weeks and the trade go under the buttons rather than past the panel. The panel's
                 own buttons, a size under the page's. */}
-            <div className="crew-nav flex flex-nowrap items-center gap-2 px-5 pt-[14px] pb-[10px] @max-[600px]/work:flex-wrap @max-[600px]/work:px-4 @max-[600px]/work:[&>.crew-trade]:ml-0">
-              <QuietButton className="flex-none" onClick={() => setStart(addWeeks(start, -step))}>
+            <div className="crew-nav flex flex-nowrap items-center gap-2 px-5 pt-[14px] pb-[10px] @max-[600px]/work:flex-wrap @max-[600px]/work:[&>.crew-trade]:ml-0">
+              <QuietButton className="-ml-2 flex-none" onClick={() => setStart(addWeeks(start, -step))}>
                 <Icon name="back" size={15} />
                 {t.crew.earlier}
               </QuietButton>
@@ -826,7 +825,7 @@ export function CrewView({
                 </label>
               ) : null}
             </div>
-            <div className="tl-scroll mx-5 overflow-x-auto pb-2 @max-[600px]/work:mx-4" ref={setScroller}>
+            <div className="tl-scroll mx-5 overflow-x-auto pb-2" ref={setScroller}>
               <div className="crew-body" style={{ "--weeks": count } as CSSProperties}>
                 <div className="crew-head h-[42px] items-center border-border border-b text-note text-ink-3">
                   <span className="crew-name-head sticky left-0 z-[1] bg-card font-medium text-note" aria-hidden="true">
@@ -977,7 +976,7 @@ export function CrewView({
             </div>
             {doubles.length > 0 ? (
               <footer className={cn(PANEL_FOOT, "crew-doubles")}>
-                <h2 className="m-0 mb-[6px] flex items-center gap-[7px] font-semibold text-body">
+                <h2 className="m-0 mb-[6px] flex items-center gap-[7px] font-semibold text-title">
                   <Icon name="over" size={15} className="text-warn" />
                   {chosen ? `${t.crew.doubleTitle}, ${chosen}` : t.crew.doubleTitle}
                 </h2>
@@ -992,7 +991,7 @@ export function CrewView({
             ) : null}
             {clashes.length > 0 ? (
               <footer className={cn(PANEL_FOOT, "crew-planned-away")}>
-                <h2 className="m-0 mb-[6px] flex items-center gap-[7px] font-semibold text-body">
+                <h2 className="m-0 mb-[6px] flex items-center gap-[7px] font-semibold text-title">
                   <Icon name="over" size={15} className="text-warn" />
                   {chosen ? `${t.crew.away.planned}, ${chosen}` : t.crew.away.planned}
                 </h2>

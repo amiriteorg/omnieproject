@@ -124,7 +124,7 @@ const nextAfter = async (pg, number) => {
     na.includes("Stade 95 % for Opgang A ved udgangen af november 2026") &&
       na.includes("25.510,00 kr. ud over arbejdet: stade berettiger 169.490,00 kr. af fakturaen.") &&
       na.includes("Firmaet siger 100 %, stade siger 95 %.") &&
-      na.includes("Kan godkendes: 169.490,00 kr.") &&
+      na.includes("Kan godkendes: 169.490") &&
       na.includes("Godkend 169.490"),
     na,
   );
@@ -975,7 +975,11 @@ const nextAfter = async (pg, number) => {
   /** Text with the no-break spaces Intl puts in money made plain. */
   const spaced = (text) => text.replace(/[  ]/g, " ");
   /** A Danish amount ("1.234.567,50 kr.") read back, in øre so the sum is exact. */
-  const ore = (text) => Number(text.replace(/[^\d,]/g, "").replace(",", ""));
+  // "60.000" and "60.000,50" alike, in øre.
+  const ore = (text) => {
+    const [whole, part = ""] = text.replace(/[^\d,]/g, "").split(",");
+    return Number(whole + part.padEnd(2, "0"));
+  };
   const says = async (pg) => spaced(await pg.locator(".ue-says-text").innerText());
   const show = (pg) => pg.locator("select.ue-show");
   const bar = (pg, name) => pg.locator(".ue-chart").getByRole("button", { name: new RegExp(`^${name}`) });

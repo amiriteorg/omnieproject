@@ -12,7 +12,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { EMPTY, FIELD, FIELD_LABEL, LINK, PAGE_BODY, PageHead } from "../components/page.tsx";
+import { Answer, EMPTY, FIELD, FIELD_LABEL, LINK, PAGE_BODY, PageHead } from "../components/page.tsx";
 import { KpiStrip, Panel, PanelHead, PanelLoading, QuietButton, useLate } from "../components/panel.tsx";
 import { ScrollX } from "../components/scroll-x.tsx";
 import {
@@ -269,7 +269,7 @@ export function TeamHoursView({
             <fieldset className="m-0 flex min-w-0 items-center gap-1 border-0 p-0">
               <legend className="sr-only">{month ? w.monthPicker : w.periodPicker}</legend>
               <QuietButton
-                size="icon"
+                size="icon-sm"
                 aria-label={month ? w.previousMonth : w.previousPeriod}
                 onClick={() => setPeriod(previousPeriod(hours.period, period))}
               >
@@ -279,7 +279,7 @@ export function TeamHoursView({
                 {capital(name)}
               </span>
               <QuietButton
-                size="icon"
+                size="icon-sm"
                 aria-label={month ? w.nextMonth : w.nextPeriod}
                 disabled={nextPeriod(hours.period, period).from > today}
                 onClick={() => setPeriod(nextPeriod(hours.period, period))}
@@ -373,13 +373,10 @@ export function TeamHoursView({
             <>
               {/* The answer first (DESIGN.md, place 7): the period's hours, approved and waiting, and the deadline; days
                   taken across the grid, their hours. */}
-              <div className="hours-says flex flex-wrap items-center gap-x-3 gap-y-2">
-                <p
-                  aria-live="polite"
-                  className="hours-says-text m-0 font-semibold text-figure text-ink leading-[1.3] tracking-[-0.018em] tabular-nums"
-                >
+              <div className="hours-says mb-2 flex flex-wrap items-center gap-x-3 gap-y-2">
+                <Answer live flush className="hours-says-text">
                   {hoursSays(t, lang, { name, period, due, today }, people, taken)}
-                </p>
+                </Answer>
                 {taken ? <QuietButton onClick={putBack}>{w.putBack}</QuietButton> : null}
               </div>
               <KpiStrip label={month ? w.figures : w.figuresPeriod} className="mb-0">
@@ -719,7 +716,7 @@ function Grid({
         }
       />
       {/* Positioned, so the days' names for screen readers (absolute) are within it and scroll with it. */}
-      <ScrollX outer={scroller} className="relative px-2 pt-2 pb-1">
+      <ScrollX outer={scroller} className="relative px-[8.5px] pt-2 pb-1">
         {/* Where the grid scrolls anyway (a phone), a day's column is wide enough for its total: at 960 px they ran together,
             "37,537,5", 2 px apart (the QC of 2026-12-20). */}
         <p id={hintId} className="sr-only">

@@ -267,7 +267,7 @@ export function ProjectView({
               }
               actions={
                 capabilities.ai ? (
-                  <QuietButton ref={askButton} size="default" onClick={() => setAsking((a) => !a)} aria-expanded={asking}>
+                  <QuietButton ref={askButton} onClick={() => setAsking((a) => !a)} aria-expanded={asking}>
                     <Icon name="ask" size={15} />
                     {t.ai.ask}
                   </QuietButton>
@@ -573,7 +573,7 @@ export function ProjectView({
                     {row.plan ? (
                       <>
                         <p className="m-0 text-ink-2">
-                          {t.project.file}: <span className="font-mono text-note text-ink">{row.plan.file}</span>
+                          {t.project.file}: <span className="text-ink">{row.plan.file}</span>
                         </p>
                         <div className="mt-1.5">
                           <OpenSheets t={t} lang={lang} file={row.plan.file} label={t.sheet.openWorkbook} />

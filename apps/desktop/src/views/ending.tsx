@@ -1,6 +1,7 @@
 import { parseDecimal } from "@omnie/finance";
 import { type DesktopUi, fill, formatMoney, formatMonth, formatPercent, formatPoints, type Lang } from "@omnie/localization";
 import { type CSSProperties, Fragment, type RefObject, useState } from "react";
+import { Answer, H3 } from "../components/page.tsx";
 import { AboutButton, AboutText, Panel, useAbout } from "../components/panel.tsx";
 import { bringTo, SectionsBar } from "../components/section-bar.tsx";
 import { Kpi, TAG } from "../components.tsx";
@@ -349,7 +350,7 @@ function DbBridge({
       }}
     >
       <div className="flex items-center gap-1">
-        <h3 id="ending-bridge-title" className="m-0 font-medium text-body text-ink-2">
+        <h3 id="ending-bridge-title" className={H3}>
           {x.title}
         </h3>
         <AboutButton about={about} of="ending-bridge-title" />
@@ -496,17 +497,14 @@ export function WhereWeEnd({
       </header>
       {/* The answer, first: said again to a screen reader as it changes, when a cost type is taken hold of. */}
       {says === null ? null : (
-        <p
-          aria-live="polite"
-          className="ending-says m-0 px-5 pt-2 pb-2 font-semibold text-figure text-ink leading-[1.3] tracking-[-0.018em] tabular-nums"
-        >
+        <Answer live flush className="ending-says px-5 pt-2 pb-2">
           {says.head}
           {says.most === null ? null : (
             <>
               . <span className="mt-0.5 block font-normal text-body text-ink-2 leading-[1.5] tracking-normal">{says.most}</span>
             </>
           )}
-        </p>
+        </Answer>
       )}
       <Verdict t={t} lang={lang} row={row} expected={f.result} />
       {/* The picture right under the answer: what moved it, before any other figure (the audit of 2026-12-22). */}
@@ -550,7 +548,7 @@ export function WhereWeEnd({
       {why ? (
         <div className="ending-why border-border border-t px-5 pt-[14px]">
           {/* Named only where it says why: with the bridge drawn, what is left here is what the figure leaves out. */}
-          {drawn ? null : <h3 className="m-0 mb-[6px] font-medium text-body text-ink-2">{t.project.why}</h3>}
+          {drawn ? null : <h3 className={cn(H3, "mb-[6px]")}>{t.project.why}</h3>}
           <ul className="m-0 list-none p-0">
             {!drawn && regulated !== null && f.regulated !== null ? (
               <li className={NOTE}>

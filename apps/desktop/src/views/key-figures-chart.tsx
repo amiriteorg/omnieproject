@@ -345,7 +345,7 @@ function InOutTable({ t, lang, months, now }: { t: DesktopUi; lang: Lang; months
     </span>
   );
   return (
-    <div className="relative overflow-x-auto">
+    <div className="table-edge -mx-5 relative overflow-x-auto">
       <table className={cn(TABLE, "in-out-table")}>
         <caption className="sr-only">{c.title}</caption>
         <thead>

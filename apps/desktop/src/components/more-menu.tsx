@@ -39,7 +39,7 @@ export function MoreMenu({
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <QuietButton size="icon-sm" aria-label={label} title={label} className={cn("pointer-coarse:size-[36px]", className)}>
+        <QuietButton size="icon-sm" aria-label={label} title={label} className={cn("pointer-coarse:size-[44px]", className)}>
           <Icon name="more" />
         </QuietButton>
       </DropdownMenuTrigger>

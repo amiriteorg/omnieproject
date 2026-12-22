@@ -267,10 +267,15 @@ export function WorkbookPage({
   };
   const head = (
     <header className="view-head mb-3 flex flex-wrap items-center gap-x-3 gap-y-2 pt-3 max-[719.98px]:[&>h1]:order-first max-[719.98px]:[&>h1]:basis-full">
-      <button type="button" className={LINK} onClick={from?.back ?? close}>
-        {from ? fill(w.backTo, { place: from.title }) : w.back}
-      </button>
-      <h1 className="m-0 min-w-0 flex-1 truncate font-semibold text-lead tracking-[-0.02em]" title={name}>
+      <span className="flex flex-none items-center gap-2">
+        <button type="button" className="crumb" onClick={from?.back ?? close}>
+          {from ? fill(w.backTo, { place: from.title }) : w.back}
+        </button>
+        <span aria-hidden="true" className="text-ink-3">
+          ›
+        </span>
+      </span>
+      <h1 className="m-0 min-w-0 flex-1 truncate font-semibold text-title tracking-[-0.01em]" title={name}>
         {name}
       </h1>
       <div className="ml-auto flex items-center gap-1.5">

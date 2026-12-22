@@ -1,7 +1,7 @@
 import { type DesktopUi, fill, type Lang } from "@omnie/localization";
 import { type ReactNode, useId, useMemo } from "react";
 import type { Loaded } from "../app.tsx";
-import { EMPTY, LINK, PAGE_BODY, PageHead } from "../components/page.tsx";
+import { Answer, EMPTY, LINK, PAGE_BODY, PageHead } from "../components/page.tsx";
 import { PANEL_FOOT, Panel, QuietButton } from "../components/panel.tsx";
 import { Ring } from "../components/shell/mark.tsx";
 import { ExportButton } from "../components.tsx";
@@ -56,7 +56,7 @@ export function FixPanel({
           {fileName ? (
             <p className="m-0 min-w-0 text-ink-3 [overflow-wrap:anywhere]">
               {file}
-              <span className="font-mono text-note">{fileName}</span>
+              <span>{fileName}</span>
             </p>
           ) : null}
           {/* Fixed in the sheet, it is read again from here: the one thing to do next. */}
@@ -160,16 +160,14 @@ export function ToFixView({
         ) : (
           <>
             {/* The page's one answer, over the sheets, as the other pages' is. */}
-            <p className="to-fix-says m-0 mb-1 font-semibold text-figure text-ink leading-[1.3] tracking-[-0.018em] tabular-nums">
-              {summary}
-            </p>
+            <Answer className="to-fix-says">{summary}</Answer>
             {sheets.map((sheet) => (
               <Sheet key={sheet.row.key} t={t} sheet={sheet} open={open} loaded={loaded} />
             ))}
           </>
         )}
         {loaded.data ? (
-          <footer className={PANEL_FOOT}>
+          <footer className={cn(PANEL_FOOT, "-mx-5")}>
             {notes.map((note) => (
               <Note key={note} t={t} note={note} toSources={toSources} />
             ))}

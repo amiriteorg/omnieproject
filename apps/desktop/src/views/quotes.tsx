@@ -1,7 +1,7 @@
 import { QUOTE_STAGES, type QuoteStage } from "@omnie/finance";
 import { type DesktopUi, fill, formatAmount, formatMonth, formatPercent, type Lang } from "@omnie/localization";
 import { type DragEvent, type KeyboardEvent, type ReactNode, useEffect, useState } from "react";
-import { EMPTY, LINK, PAGE_BODY, PageHead } from "../components/page.tsx";
+import { Answer, EMPTY, LINK, PAGE_BODY, PageHead } from "../components/page.tsx";
 import { ChartKey, KpiStrip, Panel, PanelHead, QuietButton, Reading, Readout } from "../components/panel.tsx";
 import { Segment, Segmented } from "../components/segmented.tsx";
 import { Button } from "../components/ui/button.tsx";
@@ -320,10 +320,10 @@ function Says({ t, lang, sales, today }: { t: DesktopUi; lang: Lang; sales: read
   const w = t.quotes.says;
   const f = figuresOf(sales, today);
   return (
-    <p className="quotes-says m-0 mb-5 font-semibold text-figure tracking-[-0.015em]">
+    <Answer className="quotes-says">
       {f.out.count === 0 ? w.none : fill(w.out, { amount: headlineMoney(lang, f.out.value) })}
       {f.due > 0 ? <span className="text-ink-2"> · {f.due === 1 ? w.dueOne : fill(w.due, { count: f.due })}</span> : null}
-    </p>
+    </Answer>
   );
 }
 
@@ -338,7 +338,7 @@ function NumbersSay({ t, lang, sales, today }: { t: DesktopUi; lang: Lang; sales
     null,
   );
   return (
-    <p className="quotes-numbers-say m-0 mb-5 font-semibold text-figure tracking-[-0.015em]">
+    <Answer className="quotes-numbers-say">
       {all === 0 ? w.undecided : fill(w.wonOf, { won: f.won.count, all })}
       {worst?.reason && !worst.value.isZero() ? (
         <span className="text-ink-2">
@@ -346,7 +346,7 @@ function NumbersSay({ t, lang, sales, today }: { t: DesktopUi; lang: Lang; sales
           {fill(w.lostOn, { reason: t.quotes.reasons[worst.reason], amount: headlineMoney(lang, worst.value) })}
         </span>
       ) : null}
-    </p>
+    </Answer>
   );
 }
 
@@ -615,7 +615,7 @@ function Stage({
     >
       <header className="grid gap-1.5 px-1 pt-0.5 pb-2.5">
         <div className="flex items-baseline justify-between gap-2">
-          <h2 id={title} className="m-0 flex items-center gap-2 font-medium text-body text-ink">
+          <h2 id={title} className="m-0 flex items-center gap-2 font-semibold text-title text-ink tracking-[-0.01em]">
             <StageMark stage={stage} />
             {q.stages[stage]} <span className="font-normal text-ink-3 tabular-nums">{sales.length}</span>
           </h2>

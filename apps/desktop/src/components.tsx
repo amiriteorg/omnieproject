@@ -546,7 +546,6 @@ function ExportMenu({
   report,
   paper,
   below = false,
-  size = "default",
 }: {
   t: DesktopUi;
   lang: Lang;
@@ -557,8 +556,6 @@ function ExportMenu({
   /** The page as a PDF, where it has one: offered first after the spreadsheet, where this app writes PDFs. */
   paper?: (() => Promise<{ readonly document: PdfDocument; readonly name: string }>) | undefined;
   below?: boolean;
-  /** The quiet button's size: "default" (32px) among a page's actions, "sm" (28px) beside a section's heading. */
-  size?: ComponentProps<typeof QuietButton>["size"];
 }) {
   const [busy, setBusy] = useState(false);
   // Closed, or open with the focus going to this item: the first, or the last when opened with ArrowUp.
@@ -661,7 +658,6 @@ function ExportMenu({
       <span className="export-anchor relative flex-none">
         <QuietButton
           ref={button}
-          size={size}
           aria-haspopup="menu"
           aria-expanded={open}
           aria-controls={open ? menuId : undefined}

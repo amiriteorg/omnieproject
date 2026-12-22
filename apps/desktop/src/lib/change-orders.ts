@@ -1,6 +1,6 @@
 import { parseDecimal } from "@omnie/finance";
 import { type DesktopUi, fill, formatMoney, type Lang } from "@omnie/localization";
-import { headlineAmount } from "./finances.ts";
+import { headlineMoney } from "./finances.ts";
 import type { ChangeOrder, FileCode, ProjectRow, Reconciliation, SheetValue } from "./ipc.ts";
 import { decimal } from "./portfolio-months.ts";
 import { scaled } from "./sort.ts";
@@ -217,11 +217,11 @@ export function totals(register: Register): { readonly unsigned: Total; readonly
   };
 }
 
-/** The list's one sentence: what waits for a signature, else what is left to invoice; short (headlineAmount), the exact
+/** The list's one sentence: what waits for a signature, else what is left to invoice; short (headlineMoney), the exact
  * amounts in the figures under it. Null where there is neither, or where what is left isn't known. */
 export function changeOrdersSay(t: DesktopUi, lang: Lang, total: ReturnType<typeof totals>): string | null {
   const w = t.changeOrders.says;
-  const short = (amount: string) => headlineAmount(lang, parseDecimal(amount), parseDecimal(amount));
+  const short = (amount: string) => headlineMoney(lang, parseDecimal(amount), parseDecimal(amount));
   const { unsigned, notInvoiced } = total;
   if (unsigned.count > 0) {
     const one = unsigned.count === 1;

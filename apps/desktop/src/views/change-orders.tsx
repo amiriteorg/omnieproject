@@ -2,7 +2,7 @@ import { type DesktopUi, fill, formatMoney, type Lang } from "@omnie/localizatio
 import { Suspense, useMemo, useState } from "react";
 import type { Loaded } from "../app.tsx";
 import { FilterTabs } from "../components/filter-tabs.tsx";
-import { EMPTY, PAGE_BODY, PageHead } from "../components/page.tsx";
+import { Answer, EMPTY, PAGE_BODY, PageHead, TD, TH } from "../components/page.tsx";
 import { KpiStrip, PANEL_FOOT, Panel, Reading } from "../components/panel.tsx";
 import { ExportButton, Kpi, Money } from "../components.tsx";
 import { Icon } from "../icons.tsx";
@@ -36,9 +36,6 @@ const ChangeOrderRecordsPage = retryable(() => import("./change-order-records.ts
 // and this list follows under its own heading.
 
 /** A table head: Ink 3, 12.5px, a hairline under them, as the list's are. */
-const HEAD =
-  "whitespace-normal bg-card px-3 py-2.5 text-left align-bottom font-medium text-note text-ink-3 shadow-[inset_0_-1px_0_var(--line)]";
-const CELL = "px-3 py-3 align-top [overflow-wrap:anywhere]";
 // No column for a date: the sheet gives a change order none, which the page's ⓘ says once rather than every row saying
 // "Ingen dato i arket" (the audit of 2026-12-21, sales 10). The export keeps its Dato column: its columns are a file
 // format.
@@ -208,14 +205,10 @@ export function ChangeOrdersView({
         </p>
       ) : (
         <>
-          {says === null ? null : (
-            <p className="change-orders-say m-0 mb-4 font-semibold text-figure text-ink leading-[1.3] tracking-[-0.018em] tabular-nums">
-              {says}
-            </p>
-          )}
+          {says === null ? null : <Answer className="change-orders-say">{says}</Answer>}
           <Figures t={t} lang={lang} total={total} />
           <Panel as="div" className="change-order-list overflow-clip">
-            <div className="toolbar flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-border border-b px-2 py-2 @max-[760px]/work:px-1">
+            <div className="toolbar flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-border border-b py-2 pr-2 pl-[16px]">
               <FilterTabs label={t.filter.label} tabs={tabs} counts={counts} chosen={filter} choose={setChosen} />
             </div>
             {/* A fixed layout, always its panel's width: the project and the amounts have widths of their own, the
@@ -224,19 +217,19 @@ export function ChangeOrdersView({
               <caption className="sr-only">{t.changeOrders.caption}</caption>
               <thead>
                 <tr>
-                  <th scope="col" className={cn(HEAD, "change-project w-[20%] pl-4")}>
+                  <th scope="col" className={cn(TH, "change-project w-[20%] pl-4")}>
                     {t.changeOrders.project}
                   </th>
-                  <th scope="col" className={cn(HEAD, "change-head")}>
+                  <th scope="col" className={cn(TH, "change-head")}>
                     {t.changeOrders.change}
                   </th>
-                  <th scope="col" className={cn(HEAD, "w-[136px] text-right")}>
+                  <th scope="col" className={cn(TH, "w-[136px] text-right")}>
                     {t.changeOrders.amount}
                   </th>
-                  <th scope="col" className={cn(HEAD, "w-[100px] @min-[900px]/work:w-[136px]")}>
+                  <th scope="col" className={cn(TH, "w-[100px] @min-[900px]/work:w-[136px]")}>
                     {t.changeOrders.signed}
                   </th>
-                  <th scope="col" className={cn(HEAD, "w-[19%] @min-[900px]/work:w-[13%]")}>
+                  <th scope="col" className={cn(TH, "w-[19%] @min-[900px]/work:w-[13%]")}>
                     {t.changeOrders.invoiced}
                   </th>
                 </tr>
@@ -252,7 +245,7 @@ export function ChangeOrdersView({
                       onClick={() => open(e.row.key)}
                       className={`need-${e.need} cursor-pointer hover:bg-hover`}
                     >
-                      <td className={cn(CELL, "pl-4")}>
+                      <td className={cn(TD, "pl-4")}>
                         <button
                           type="button"
                           className="row-link cursor-pointer border-0 bg-transparent p-0 text-left font-medium text-ink decoration-[var(--line-strong)] underline-offset-[3px] hover:underline"
@@ -261,11 +254,11 @@ export function ChangeOrdersView({
                           <span className="number mr-1 text-ink-3 tabular-nums">{e.row.number}</span> {e.row.name}
                         </button>
                       </td>
-                      <th scope="row" className={cn(CELL, "text-left font-normal")}>
+                      <th scope="row" className={cn(TD, "text-left font-normal")}>
                         <span className="change-label block">{e.order.label}</span>
                         <span className="change-cell block text-note text-ink-3">{fill(t.project.cell, { cell: e.order.cell })}</span>
                       </th>
-                      <td className={cn(CELL, "change-amount text-right tabular-nums")}>
+                      <td className={cn(TD, "change-amount text-right tabular-nums")}>
                         {why === null && e.order.amount.state === "amount" ? (
                           e.order.amount.amount.startsWith("-") ? (
                             // A deduction in red, written whole with a true minus: in its own span the sign alone is a
@@ -279,7 +272,7 @@ export function ChangeOrdersView({
                         )}
                       </td>
                       <td
-                        className={cn(CELL, "change-signed", e.order.signed ? "text-ink-3" : "font-medium text-warn")}
+                        className={cn(TD, "change-signed", e.order.signed ? "text-ink-3" : "font-medium text-warn")}
                         data-label={t.changeOrders.signed}
                       >
                         {/* The one thing to act on in the list, marked as such: the pen, in amber. */}
@@ -287,7 +280,7 @@ export function ChangeOrdersView({
                         {signedText(t, e)}
                       </td>
                       <td
-                        className={cn(CELL, "change-invoiced", e.invoiced.state === "unknown" ? "text-ink-3" : undefined)}
+                        className={cn(TD, "change-invoiced", e.invoiced.state === "unknown" ? "text-ink-3" : undefined)}
                         data-label={t.changeOrders.invoiced}
                       >
                         {invoicedText(t, lang, e)}
@@ -301,7 +294,7 @@ export function ChangeOrdersView({
         </>
       )}
       {loaded.data && notes.length > 0 ? (
-        <footer className={PANEL_FOOT}>
+        <footer className={cn(PANEL_FOOT, "-mx-5")}>
           {notes.map((note) => (
             <Note key={note} t={t} note={note} toSources={toSources} />
           ))}

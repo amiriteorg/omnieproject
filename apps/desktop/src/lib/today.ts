@@ -1,6 +1,6 @@
 import { type Dec, type PaymentMilestone, parseDecimal } from "@omnie/finance";
 import { type DesktopUi, fill, formatDate, type Lang } from "@omnie/localization";
-import { headlineAmount } from "./finances.ts";
+import { headlineMoney } from "./finances.ts";
 import type { KeptPlan } from "./payment-plan-record.ts";
 import { type Decision, decisions, type FirmRow } from "./subcontracts.ts";
 
@@ -63,7 +63,7 @@ export interface TodaySums {
 /** The sentence: what it is worth to act today, and what waits; else that nothing does. */
 export function todaySays(t: DesktopUi, lang: Lang, s: TodaySums): string {
   const y = t.today.says;
-  const sum = headlineAmount(lang, s.due, s.due);
+  const sum = headlineMoney(lang, s.due, s.due);
   const decide = s.decide === 1 ? y.decideOne : fill(y.decide, { count: s.decide });
   if (s.dueCount > 0) {
     // Instalments in another currency alone: said by how many, as their sum isn't kroner.

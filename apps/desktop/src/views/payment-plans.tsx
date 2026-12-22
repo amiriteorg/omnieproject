@@ -1,7 +1,7 @@
 import { type Dec, type PaymentMilestone, parseDecimal, paymentPlanFigures } from "@omnie/finance";
 import { type DesktopUi, fill, type Lang } from "@omnie/localization";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { EMPTY, LINK, PAGE_BODY, PageHead } from "../components/page.tsx";
+import { Answer, EMPTY, LINK, PAGE_BODY, PageHead, TD, TH } from "../components/page.tsx";
 import { KpiStrip, Panel, PanelHead, Reading } from "../components/panel.tsx";
 import { Button } from "../components/ui/button.tsx";
 import { ExportButton, Meter } from "../components.tsx";
@@ -42,9 +42,6 @@ import { PlanRates } from "./plan-rates.tsx";
 // the page's memory; the desktop app has none yet and doesn't offer the place. The invoices themselves are e-conomic's
 // (ADR-0002). What a role may do is the portal's to decide; the page offers only what it can.
 
-const HEAD =
-  "whitespace-normal bg-card px-3 py-2.5 text-left align-bottom font-medium text-note text-ink-3 shadow-[inset_0_-1px_0_var(--line)]";
-const CELL = "px-3 py-3 align-top [overflow-wrap:anywhere]";
 // What is planned and invoiced, from where the work area has room for them; narrower, what is left says enough.
 const WIDE_COLUMN = "hidden @min-[900px]/work:table-cell";
 
@@ -407,9 +404,7 @@ export function PaymentPlansView({
           ) : (
             <>
               {/* The answer first (DESIGN.md): what is left to invoice, and how much of it is overdue. */}
-              {says === null ? null : (
-                <p className="plans-say m-0 font-semibold text-figure text-ink leading-[1.3] tracking-[-0.018em] tabular-nums">{says}</p>
-              )}
+              {says === null ? null : <Answer className="plans-say">{says}</Answer>}
               <KpiStrip label={p.figures} className="mb-0 grid-cols-3 @max-[900px]/work:grid-cols-3 @max-[560px]/work:grid-cols-1">
                 {(
                   [
@@ -460,23 +455,23 @@ export function PaymentPlansView({
                   <caption className="sr-only">{p.caption}</caption>
                   <thead>
                     <tr>
-                      <th scope="col" className={cn(HEAD, "w-[24%] pl-4 @max-[520px]/work:w-auto")}>
+                      <th scope="col" className={cn(TH, "w-[24%] pl-4 @max-[520px]/work:w-auto")}>
                         {p.columns.project}
                       </th>
-                      <th scope="col" className={cn(HEAD, "w-[124px] text-right", NOT_ON_A_PHONE)}>
+                      <th scope="col" className={cn(TH, "w-[124px] text-right", NOT_ON_A_PHONE)}>
                         {p.columns.contract}
                       </th>
-                      <th scope="col" className={cn(HEAD, "w-[124px] text-right", WIDE_COLUMN)}>
+                      <th scope="col" className={cn(TH, "w-[124px] text-right", WIDE_COLUMN)}>
                         {p.columns.planned}
                       </th>
-                      <th scope="col" className={cn(HEAD, "w-[124px] text-right", WIDE_COLUMN)}>
+                      <th scope="col" className={cn(TH, "w-[124px] text-right", WIDE_COLUMN)}>
                         {p.columns.invoiced}
                       </th>
                       {/* On a phone 100px: "1.051.900" needs 76, and the room is Næste rate's, under the project's name. */}
-                      <th scope="col" className={cn(HEAD, "w-[124px] text-right @max-[520px]/work:w-[100px]")}>
+                      <th scope="col" className={cn(TH, "w-[124px] text-right @max-[520px]/work:w-[100px]")}>
                         {p.columns.toInvoice}
                       </th>
-                      <th scope="col" className={cn(HEAD, NOT_ON_A_PHONE)}>
+                      <th scope="col" className={cn(TH, NOT_ON_A_PHONE)}>
                         {p.columns.next}
                       </th>
                     </tr>
@@ -485,7 +480,7 @@ export function PaymentPlansView({
                     {rows.map((row) => (
                       // The whole row opens the plan; the project stays the button the keyboard and a screen reader use.
                       <tr key={row.key} onClick={() => open(row.opened)} className="cursor-pointer hover:bg-hover">
-                        <th scope="row" className={cn(CELL, "pl-4 text-left font-normal")}>
+                        <th scope="row" className={cn(TD, "pl-4 text-left font-normal")}>
                           <button
                             type="button"
                             className="row-link cursor-pointer border-0 bg-transparent p-0 text-left font-medium text-ink decoration-[var(--line-strong)] underline-offset-[3px] hover:underline"
@@ -501,12 +496,10 @@ export function PaymentPlansView({
                             <NextRate t={t} lang={lang} next={row.next} today={today} />
                           </span>
                         </th>
-                        <td
-                          className={cn(CELL, "text-right tabular-nums", NOT_ON_A_PHONE, row.contract === null ? "text-ink-3" : undefined)}
-                        >
+                        <td className={cn(TD, "text-right tabular-nums", NOT_ON_A_PHONE, row.contract === null ? "text-ink-3" : undefined)}>
                           {row.contract === null ? p.unknown : amount(lang, row.contract)}
                         </td>
-                        <td className={cn(CELL, "text-right tabular-nums", WIDE_COLUMN)}>
+                        <td className={cn(TD, "text-right tabular-nums", WIDE_COLUMN)}>
                           {amount(lang, row.planned)}
                           {row.offContract === null ? null : (
                             <span className="plan-off-contract flex items-center justify-end gap-1 text-note text-warn">
@@ -526,7 +519,7 @@ export function PaymentPlansView({
                             </span>
                           )}
                         </td>
-                        <td className={cn(CELL, "plan-invoiced text-right tabular-nums", WIDE_COLUMN)}>
+                        <td className={cn(TD, "plan-invoiced text-right tabular-nums", WIDE_COLUMN)}>
                           {amount(lang, row.invoiced)}
                           {/* How far the plan is invoiced, drawn: invoiced of planned, in invoicing's colour as in Ind og
                               ud, and its percent (the review of 2026-12-21: the one money place with no picture). */}
@@ -541,8 +534,8 @@ export function PaymentPlansView({
                             </span>
                           )}
                         </td>
-                        <td className={cn(CELL, "text-right tabular-nums")}>{amount(lang, row.toInvoice)}</td>
-                        <td className={cn(CELL, "plan-next", NOT_ON_A_PHONE)}>
+                        <td className={cn(TD, "text-right tabular-nums")}>{amount(lang, row.toInvoice)}</td>
+                        <td className={cn(TD, "plan-next", NOT_ON_A_PHONE)}>
                           <NextRate t={t} lang={lang} next={row.next} today={today} />
                         </td>
                       </tr>
@@ -555,7 +548,7 @@ export function PaymentPlansView({
           {waitingRows.length > 0 ? (
             <Panel aria-labelledby="payment-plans-waiting" className="payment-plans-waiting">
               <PanelHead id="payment-plans-waiting" title={p.waiting.title} info={p.waiting.note} />
-              <ul className="m-0 grid list-none gap-0 p-0">
+              <ul className="m-0 mt-3 grid list-none gap-0 p-0">
                 {waitingRows.map((s) => (
                   <li key={s.head.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 border-border border-t px-5 py-3">
                     <span className="min-w-0 flex-1">

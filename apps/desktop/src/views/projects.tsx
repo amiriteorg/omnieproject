@@ -3,7 +3,7 @@ import { Suspense, useEffect, useId, useLayoutEffect, useMemo, useRef, useState 
 import type { Loaded } from "../app.tsx";
 import { FilterTabs } from "../components/filter-tabs.tsx";
 import { LoadBoundary } from "../components/load-boundary.tsx";
-import { EMPTY, LINK, PAGE_BODY, PageHead } from "../components/page.tsx";
+import { Answer, EMPTY, LINK, PAGE_BODY, PageHead } from "../components/page.tsx";
 import { KpiStrip, PANEL_FOOT, Panel, QuietButton, Reading, useLate } from "../components/panel.tsx";
 import { Mark, Ring } from "../components/shell/mark.tsx";
 import { Input } from "../components/ui/input.tsx";
@@ -647,7 +647,7 @@ export function ProjectsView({
                       }
                     }}
                     className={cn(
-                      "h-9 w-[250px] bg-[var(--field-bg)] pl-8 text-body shadow-none placeholder:text-ink-3 dark:bg-[var(--field-bg)] @max-[720px]/work:w-[200px] @max-[520px]/work:w-full",
+                      "h-8 w-[250px] bg-[var(--field-bg)] pl-8 text-body shadow-none placeholder:text-ink-3 dark:bg-[var(--field-bg)] @max-[720px]/work:w-[200px] @max-[520px]/work:w-full",
                       query.trim() !== "" && "pr-[76px]",
                     )}
                   />
@@ -681,7 +681,7 @@ export function ProjectsView({
               ) : null}
               {/* Only with projects to ask about. */}
               {projects.length > 0 && capabilities.ai ? (
-                <QuietButton ref={askButton} size="default" onClick={() => setAsking((a) => !a)} aria-expanded={asking}>
+                <QuietButton ref={askButton} onClick={() => setAsking((a) => !a)} aria-expanded={asking}>
                   <Icon name="ask" size={15} />
                   {t.ai.ask}
                 </QuietButton>
@@ -711,12 +711,9 @@ export function ProjectsView({
         {/* The answer first, in solid ink, said to a screen reader as it changes; empty (and of no height) where the tab and
             the phase leave no project, whose own line then speaks. */}
         {projects.length > 0 ? (
-          <p
-            aria-live="polite"
-            className="projects-says m-0 mb-6 font-semibold text-ink text-figure leading-[1.3] tracking-[-0.015em] tabular-nums empty:mb-0"
-          >
+          <Answer live className="projects-says empty:mb-0">
             {says}
-          </p>
+          </Answer>
         ) : null}
         {loaded.data && projects.length > 0 ? <PortfolioFigures t={t} lang={lang} totals={loaded.data.totals} rows={projects} /> : null}
         {/* "No projects yet" only when the list was read: a read that failed has its own banner, not an empty list. While
@@ -739,7 +736,7 @@ export function ProjectsView({
           </div>
         ) : projects.length === 0 ? null : (
           <Panel as="div" className="list panel overflow-clip">
-            <div className="toolbar flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-border border-b px-2 py-2 @max-[760px]/work:px-1">
+            <div className="toolbar flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-border border-b py-2 pr-2 pl-[16px]">
               <FilterTabs
                 label={t.filter.label}
                 tabs={tabs.map((tab) => (tab.key === "all" ? tab : { ...tab, icon: FILTER_ICON[tab.key], tone: TAB_TONE[tab.key] }))}

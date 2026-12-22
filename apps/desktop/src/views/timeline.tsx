@@ -1,7 +1,7 @@
 import { type DesktopUi, fill, formatMonth, formatPercent, type Lang, LOCALES } from "@omnie/localization";
 import { type CSSProperties, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { Loaded } from "../app.tsx";
-import { CHIP, EMPTY, PAGE_BODY, PageHead } from "../components/page.tsx";
+import { Answer, CHIP, EMPTY, PAGE_BODY, PageHead } from "../components/page.tsx";
 import { ChartKey, PANEL_FOOT, Panel, PRESSED, QuietButton } from "../components/panel.tsx";
 import { ExportButton, Meter, STATUS_ICON, STATUS_TONE, usedPercent } from "../components.tsx";
 import { Icon } from "../icons.tsx";
@@ -361,7 +361,7 @@ export function TimelineView({
   const says =
     first === null
       ? null
-      : fill(ending.length > 2 ? t.timeline.endsMany : t.timeline.ends, {
+      : fill(ending.length > 2 ? t.timeline.endsMany : ending.length === 2 ? t.timeline.endsTwo : t.timeline.ends, {
           projects: ending.map((r) => r.row.name || r.row.number).join(lang === "da" ? " og " : " and "),
           count: ending.length,
           month: formatMonth(lang, monthAt(first)),
@@ -396,7 +396,7 @@ export function TimelineView({
             timeline.rows.length > 0 ? (
               <>
                 {/* A toggle: pressed, it is raised a step and ringed in Ink 3, as the list's filter tabs are. */}
-                <QuietButton size="default" className={PRESSED} aria-pressed={onlyUnderWay} onClick={toggleUnderWay}>
+                <QuietButton className={PRESSED} aria-pressed={onlyUnderWay} onClick={toggleUnderWay}>
                   {t.timeline.underWayOnly}
                   <span className={CHIP}>{busy.length}</span>
                 </QuietButton>
@@ -448,72 +448,73 @@ export function TimelineView({
             <p className={EMPTY}>{t.timeline.empty}</p>
           )
         ) : (
-          <Panel as="div" className="timeline pt-1">
-            {says === null ? null : (
-              <p className="timeline-says m-0 px-5 pt-2 font-semibold text-figure text-ink leading-[1.3] tracking-[-0.018em] tabular-nums">
-                {says}
-              </p>
-            )}
-            <ChartKey
-              className="tl-key px-5 pt-[14px] pb-2"
-              keys={[
-                [
-                  "h-[8px] w-[14px] shadow-[inset_0_0_0_1px_var(--ink-3)] forced-colors:border forced-colors:border-[CanvasText] forced-colors:bg-[Canvas]",
-                  t.timeline.sheetMonths,
-                ],
-                ["h-[8px] w-[14px] bg-ink-2 forced-colors:forced-color-adjust-none forced-colors:bg-[CanvasText]", t.timeline.withFigures],
-              ]}
-            />
-            {rows.length === 0 ? (
-              <p className="tl-none m-0 px-5 py-[14px] text-ink-3">{t.timeline.noneUnderWay}</p>
-            ) : (
-              <div className="tl-scroll mx-5 overflow-x-auto pb-2" ref={setScroller}>
-                <div className="tl-body" style={{ "--months": count, "--now": nowAt } as CSSProperties}>
-                  <div className="tl-head h-[42px] items-center border-border border-b text-note text-ink-3" aria-hidden="true">
-                    <span className="tl-name-head sticky left-0 z-[1] flex items-center self-stretch bg-card font-medium text-note">
-                      {t.timeline.project}
-                      <span className="ml-auto pr-[14px] text-ink-3">{t.columns.budgetUsed}</span>
-                    </span>
-                    <span className="tl-months" style={grid}>
-                      {labels.map((l) => (
-                        <span
-                          key={l.index}
-                          className={cn(
-                            "grid justify-items-center whitespace-nowrap leading-[1.25]",
-                            l.current && "current font-semibold text-ink",
-                          )}
-                        >
-                          <span>{l.short || " "}</span>
-                          <span>{l.year ?? " "}</span>
-                        </span>
+          <>
+            {says === null ? null : <Answer className="timeline-says">{says}</Answer>}
+            <Panel as="div" className="timeline">
+              <ChartKey
+                className="tl-key px-5 pb-2"
+                keys={[
+                  [
+                    "h-[8px] w-[14px] shadow-[inset_0_0_0_1px_var(--ink-3)] forced-colors:border forced-colors:border-[CanvasText] forced-colors:bg-[Canvas]",
+                    t.timeline.sheetMonths,
+                  ],
+                  [
+                    "h-[8px] w-[14px] bg-ink-2 forced-colors:forced-color-adjust-none forced-colors:bg-[CanvasText]",
+                    t.timeline.withFigures,
+                  ],
+                ]}
+              />
+              {rows.length === 0 ? (
+                <p className="tl-none m-0 px-5 py-[14px] text-ink-3">{t.timeline.noneUnderWay}</p>
+              ) : (
+                <div className="tl-scroll mx-5 overflow-x-auto pb-2" ref={setScroller}>
+                  <div className="tl-body" style={{ "--months": count, "--now": nowAt } as CSSProperties}>
+                    <div className="tl-head h-[42px] items-center border-border border-b text-note text-ink-3" aria-hidden="true">
+                      <span className="tl-name-head sticky left-0 z-[1] flex items-center self-stretch bg-card font-medium text-note">
+                        {t.timeline.project}
+                        <span className="ml-auto pr-[14px] text-ink-3">{t.columns.budgetUsed}</span>
+                      </span>
+                      <span className="tl-months" style={grid}>
+                        {labels.map((l) => (
+                          <span
+                            key={l.index}
+                            className={cn(
+                              "grid justify-items-center whitespace-nowrap leading-[1.25]",
+                              l.current && "current font-semibold text-ink",
+                            )}
+                          >
+                            <span>{l.short || " "}</span>
+                            <span>{l.year ?? " "}</span>
+                          </span>
+                        ))}
+                      </span>
+                    </div>
+                    <ul className="tl-rows m-0 list-none p-0" aria-label={t.app.timeline}>
+                      {rows.map((row) => (
+                        <Row
+                          key={row.row.key}
+                          t={t}
+                          lang={lang}
+                          row={row}
+                          from={start}
+                          count={count}
+                          phase={phasing.ready && !phasing.problem ? (currentPhase(phasing.changes, row.row.number)?.phase ?? null) : null}
+                          open={open}
+                        />
                       ))}
-                    </span>
+                    </ul>
+                    {nowAt >= 0 ? (
+                      <span className="tl-now pointer-events-none absolute top-[42px] bottom-0 border-ink-2 border-l" aria-hidden="true" />
+                    ) : null}
                   </div>
-                  <ul className="tl-rows m-0 list-none p-0" aria-label={t.app.timeline}>
-                    {rows.map((row) => (
-                      <Row
-                        key={row.row.key}
-                        t={t}
-                        lang={lang}
-                        row={row}
-                        from={start}
-                        count={count}
-                        phase={phasing.ready && !phasing.problem ? (currentPhase(phasing.changes, row.row.number)?.phase ?? null) : null}
-                        open={open}
-                      />
-                    ))}
-                  </ul>
-                  {nowAt >= 0 ? (
-                    <span className="tl-now pointer-events-none absolute top-[42px] bottom-0 border-ink-2 border-l" aria-hidden="true" />
-                  ) : null}
                 </div>
-              </div>
-            )}
-            <footer className={PANEL_FOOT}>
-              <Notes t={t} timeline={timeline} />
-              <p className="m-0 text-ink-3">{t.timeline.note}</p>
-            </footer>
-          </Panel>
+              )}
+              <footer className={PANEL_FOOT}>
+                <Notes t={t} timeline={timeline} />
+                <p className="m-0 text-ink-3">{t.timeline.note}</p>
+              </footer>
+            </Panel>
+          </>
         )}
         {portfolio.projects > 0 ? (
           // The same projects month by month, added up: what they cost and invoiced, together.

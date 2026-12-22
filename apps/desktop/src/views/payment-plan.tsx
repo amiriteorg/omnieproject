@@ -1,6 +1,7 @@
 import { type DesktopUi, fill, formatAgo, formatDateShort, formatMoney, type Lang } from "@omnie/localization";
 import type { ReactNode } from "react";
 import { SaysOf } from "../components/fold.tsx";
+import { H3 } from "../components/page.tsx";
 import { PANEL_FOOT, Panel, PanelHead, SourceFile } from "../components/panel.tsx";
 import { Money, TAG, unbroken } from "../components.tsx";
 import { Icon } from "../icons.tsx";
@@ -99,7 +100,7 @@ function Rows({ t, lang, title, items }: { t: DesktopUi; lang: Lang; title: stri
   if (items.length === 0) return null;
   return (
     <section className="pp-group mt-[14px] px-5" aria-label={title}>
-      <h3 className="m-0 mb-[6px] font-medium text-body text-ink-2">{title}</h3>
+      <h3 className={cn(H3, "mb-[6px]")}>{title}</h3>
       <ul className="m-0 grid max-w-[980px] list-none grid-cols-[minmax(0,1fr)_auto_minmax(0,auto)] gap-x-5 p-0 @max-[620px]/work:grid-cols-[minmax(0,1fr)_auto]">
         {items.map((item) => (
           <li
@@ -156,7 +157,7 @@ function Reconcile({ t, lang, check }: { t: DesktopUi; lang: Lang; check: Reconc
   const when = economic.state === "known" ? fill(r.readAgo, { ago: formatAgo(lang, economic.readAt, new Date()) }) : undefined;
   return (
     <section className="pp-reconcile mt-[16px] px-5" aria-labelledby="pp-reconcile-title">
-      <h3 id="pp-reconcile-title" className="m-0 mb-[8px] font-medium text-body text-ink-2">
+      <h3 id="pp-reconcile-title" className={cn(H3, "mb-[8px]")}>
         {unbroken(r.title)}
       </h3>
       <dl className="m-0 grid max-w-[980px] grid-cols-3 gap-x-6 gap-y-3 @max-[620px]/work:grid-cols-1">

@@ -512,7 +512,7 @@ for (const theme of ["light", "dark"]) {
   await pg.locator(".save-bar").waitFor({ state: "detached" });
   await toList(pg);
   const say = flat(await pg.locator(".plans-say").innerText());
-  check("the list's one sentence: what is left to invoice", /^[\d,<]+ (mio\.|t kr\.) mangler at blive faktureret/.test(say), say);
+  check("the list's one sentence: what is left to invoice", /^[\d,<]+ (mio\. kr\.|t kr\.) mangler at blive faktureret/.test(say), say);
   // Saved without an invoice while e-conomic has invoiced: the list says so, by the plan and in its summary.
   const marked = await pg
     .locator(".payment-plan-economic")

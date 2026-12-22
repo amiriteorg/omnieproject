@@ -42,7 +42,7 @@ describe("what I dag says", () => {
   const sums = { due: parseDecimal("0"), dueCount: 0, next: null, decide: 0, follow: 0 };
   it.each([
     [{ due: parseDecimal("591500"), dueCount: 1, decide: 5 }, "592 t kr. kan faktureres, og 5 fakturaer venter på dig"],
-    [{ due: parseDecimal("1250000"), dueCount: 2 }, "1,3 mio. kan faktureres"],
+    [{ due: parseDecimal("1250000"), dueCount: 2 }, "1,3 mio. kr. kan faktureres"],
     [{ dueCount: 2, decide: 1 }, "2 rater kan faktureres, og 1 faktura venter på dig"],
     [{ decide: 1 }, "1 faktura venter på dig"],
     [{ follow: 1 }, "1 ting at følge op på"],
@@ -53,7 +53,7 @@ describe("what I dag says", () => {
   });
   it("says it in English", () => {
     expect(plain(todaySays(desktopEn, "en", { ...sums, due: parseDecimal("591500"), dueCount: 1, decide: 5 }))).toBe(
-      "592k can be invoiced, and 5 invoices wait for you",
+      "DKK 592k can be invoiced, and 5 invoices wait for you",
     );
   });
 });

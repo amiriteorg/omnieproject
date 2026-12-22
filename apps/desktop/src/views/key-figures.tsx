@@ -12,7 +12,7 @@ import {
 } from "@omnie/localization";
 import { type ReactNode, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import type { Loaded } from "../app.tsx";
-import { LINK, PAGE_BODY, PageHead } from "../components/page.tsx";
+import { Answer, LINK, PAGE_BODY, PageHead } from "../components/page.tsx";
 import { ChartKey, KpiStrip, PANEL_FOOT, Panel, PanelHead, PanelLoading, QuietButton } from "../components/panel.tsx";
 import { SectionsBar } from "../components/section-bar.tsx";
 import { ExportButton } from "../components.tsx";
@@ -510,9 +510,7 @@ export function KeyFiguresView({
           }
         />
         {/* The page's sections, each a Tab or two away (the QC of 2026-12-20: the first chart was 24 Tabs in). */}
-        {says ? (
-          <p className="kf-says m-0 mb-7 font-semibold text-figure text-ink leading-[1.3] tracking-[-0.018em] tabular-nums">{says}</p>
-        ) : null}
+        {says ? <Answer className="kf-says">{says}</Answer> : null}
         <SectionsBar
           label={k.sections.label}
           page={body}

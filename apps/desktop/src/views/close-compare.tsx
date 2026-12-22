@@ -1,5 +1,6 @@
 import { type DesktopUi, fill, formatDateTime, formatMoney, formatMonth, formatPercent, type Lang, LOCALES } from "@omnie/localization";
 import { useState } from "react";
+import { H3 } from "../components/page.tsx";
 import { Panel, PanelHead, QuietButton } from "../components/panel.tsx";
 import { errorText } from "../components.tsx";
 import { Icon } from "../icons.tsx";
@@ -253,7 +254,7 @@ function Compared({
           ))}
         </tbody>
       </table>
-      <h3 className="m-0 mt-4 mb-[6px] font-medium text-body text-ink-2">{t.closes.splitTitle}</h3>
+      <h3 className={cn(H3, "mt-4 mb-[6px]")}>{t.closes.splitTitle}</h3>
       <ul className="since-close-split m-0 grid list-none gap-[2px] p-0 text-body tabular-nums">
         {parts.map((p) => (
           <li key={p.key} className={cn("flex justify-between gap-4", `split-${p.key}`)}>

@@ -5,11 +5,14 @@ import {
   type ChangeOrderLine,
   type ChangeOrderState,
   changeOrderFigures,
+  type Dec,
   type ProjectChangeOrder,
   readChangeOrder,
   sameNumber,
 } from "@omnie/finance";
+import { type DesktopUi, fill, type Lang } from "@omnie/localization";
 import { paragraphs, plain } from "./calculation.ts";
+import { headlineMoney } from "./finances.ts";
 import type { RecordHead, Records, RecordsFailure } from "./records.ts";
 
 // A project's change orders on the page (module 4): what the person works on, each change a step Undo takes back; the
@@ -239,4 +242,23 @@ export function changeOrderFlaws(
   // A deduction lowers DB by its nature; only a price that doesn't pay its cost is a loss.
   else if (figures.margin.isNegative() && !revenue.isNegative()) flaws.push({ kind: "loss" });
   return flaws;
+}
+
+/** The list's one sentence: what waits for the customer; else what is signed and not in a budget yet; else what isn't
+ * sent; else that nothing waits. The amount is short (headlineMoney), the exact one in the figures under it. */
+export function changeOrderListSays(
+  t: DesktopUi,
+  lang: Lang,
+  of: { readonly pending: { readonly count: number; readonly revenue: Dec }; readonly notInBudget: number; readonly drafts: number },
+): string {
+  const w = t.changeOrderRecords.says;
+  const said = (count: number, one: string, many: string, more: Record<string, string> = {}) =>
+    fill(count === 1 ? one : many, { count, ...more });
+  if (of.pending.count > 0)
+    return said(of.pending.count, w.pendingOne, w.pending, {
+      amount: headlineMoney(lang, of.pending.revenue, of.pending.revenue),
+    });
+  if (of.notInBudget > 0) return said(of.notInBudget, w.notInBudgetOne, w.notInBudget);
+  if (of.drafts > 0) return said(of.drafts, w.draftOne, w.draft);
+  return w.none;
 }

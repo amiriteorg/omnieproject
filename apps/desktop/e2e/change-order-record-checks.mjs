@@ -107,12 +107,16 @@ async function approvedBudget(pg) {
   await toChangeOrders(pg);
   const head = await pg.locator(".view-head").first().innerText();
   check(
-    "Tillæg: no change orders yet, the button to write one, and the Budgetarks' change orders under their own heading with their export",
+    "Tillæg: no change orders yet, the button to write one, and the Budgetarks' change orders the page's own, their summary and export in the bar",
     (await pg.getByText("Ingen aftalesedler endnu. Skriv den første med Ny aftaleseddel.").count()) === 1 &&
       (await pg.getByRole("heading", { name: "I Budgetarkene", level: 2 }).count()) === 1 &&
       (await pg.locator("table.change-order-table tbody tr").count()) > 0 &&
       (await pg.getByRole("button", { name: /^Eksportér/ }).count()) === 1 &&
-      !/tillæg i \d+ projekter/.test(head),
+      (await pg
+        .locator(".page-bar")
+        .getByRole("button", { name: /^Eksportér/ })
+        .count()) === 1 &&
+      /tillæg i \d+ projekter/.test(head),
     head,
   );
 
@@ -286,6 +290,17 @@ async function approvedBudget(pg) {
       totals.trim().endsWith("Venter på kunden 0,00 kr.") &&
       rows.join(",") === "draft,signed",
     `${totals} | ${rows.join(",")}`,
+  );
+  const answer = pg.locator(".change-order-records-say");
+  check(
+    "the page's answer comes first, over both lists, and larger than the Budgetarks' own",
+    (await answer.innerText()) === "1 underskreven aftaleseddel er ikke i budgettet endnu" &&
+      (await answer.evaluate((el) => {
+        const theirs = document.querySelector(".change-orders-say");
+        const size = (e) => Number.parseFloat(getComputedStyle(e).fontSize);
+        return theirs !== null && (el.compareDocumentPosition(theirs) & 4) !== 0 && size(el) > size(theirs);
+      })),
+    await answer.innerText(),
   );
   const summary = await pg.locator(".view-head").first().innerText();
   check("the page says how many, and the drafts", summary.includes("2 aftalesedler") && summary.includes("1 kladde"), summary);

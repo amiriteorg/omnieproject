@@ -6,12 +6,18 @@ repository on GitHub starts its own numbering.
 
 ## Unreleased
 
+- **Every page is laid out alike.** The answer is the same size, in the same place, with short amounts that say their currency; the
+  bar's buttons are one height; headings, tables and filters look the same, and words and figures line up down the page. On a phone
+  no page has an empty bar, and a chosen pill is a pill. Tillæg starts with its answer, Datakilder says how it stands first and
+  keeps its explanations behind the ⓘ, and English says _estimate_ throughout. A check measures it on every page.
 - **Offers are numbered in the firm's own series**, 2026-014, a new one each year. An offer gets its number when its PDF is first made
   and keeps it when it is sent again; the foot of the page says which version it is. The number is on the PDF, names its file, and is
   in Tilbud, its export and Gå til. It was a code, 736D3525-1. An offer already sent under its code gets a number the next time its
   PDF is made.
 - **A project's page opens on what matters:** where it ends, what moved it, and the lines over budget. The rest is one row each with its
   figure, opened with a press, and stays open on that computer. _Fold alt ud_ opens it all. It was three times as long.
+- **Tillæg's answer is the first thing on the page**, also once change orders are written in Omnie, and Betalingsplaner's chart names every
+  month where there is room.
 - **Each project has its own colour in Bemanding** and Mine timer, where they were greys.
 - **An audit of the whole app** (docs/audit/2026-12-22.md): 40 findings, every high one fixed. What people notice is below.
 - **A job sold and budgeted in Omnie is a project** from the approval of its budget: in Projekter by its name, with the budget's

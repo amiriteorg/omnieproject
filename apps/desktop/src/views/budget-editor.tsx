@@ -14,7 +14,7 @@ import {
 import { type DesktopUi, fill, formatDateTime, formatPercent, type Lang } from "@omnie/localization";
 import { type FormEvent, type ReactNode, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { MoreMenu } from "../components/more-menu.tsx";
-import { FIELD, FIELD_LABEL, LINK, LOCKED_FIELDS, PageHead, QUIET_CELLS } from "../components/page.tsx";
+import { FIELD, FIELD_LABEL, H3, LINK, LOCKED_FIELDS, PageHead, QUIET_CELLS } from "../components/page.tsx";
 import { Panel, PanelHead, QuietButton, Reading } from "../components/panel.tsx";
 import { ProjectField } from "../components/project-field.tsx";
 import { ScrollX } from "../components/scroll-x.tsx";
@@ -1086,7 +1086,7 @@ function ChangeOrdersPanel({
       />
       {mine.length > 0 ? (
         <section className="mt-2">
-          <h3 className="m-0 font-medium text-body text-ink-3">{revision ? ce.taken : ce.inBudget}</h3>
+          <h3 className={H3}>{revision ? ce.taken : ce.inBudget}</h3>
           <ul className="m-0 list-none p-0">
             {mine.map((k) =>
               row(
@@ -1103,7 +1103,7 @@ function ChangeOrdersPanel({
       ) : null}
       {beside.waiting.length > 0 ? (
         <section className="mt-2">
-          <h3 className="m-0 font-medium text-body text-ink-3">{ce.waiting}</h3>
+          <h3 className={H3}>{ce.waiting}</h3>
           <ul className="m-0 list-none p-0">
             {beside.waiting.map((k) =>
               row(

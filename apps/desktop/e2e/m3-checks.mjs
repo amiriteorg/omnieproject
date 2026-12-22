@@ -98,7 +98,7 @@ const indicator = (el, ground) =>
     return Math.max(ratio(fill, under), ...rings.map((c) => ratio(over(c, fill), fill)));
   }, ground);
 
-// One size per role: a page's actions 32px, a panel's (or a section's) 28px, on every place.
+// One size for every action (the owner, 2026-12-22: consistent on all pages): 28px, a page's, a panel's or a section's.
 for (const theme of ["dark"]) {
   const heights = {};
   {
@@ -133,18 +133,18 @@ for (const theme of ["dark"]) {
     );
     await pg.close();
   }
-  const page32 = [...heights.timeline, ...heights.crew, ...heights.list, ...heights.project];
-  const panel28 = [...heights.crewNav, ...heights.sections];
+  const ofPage = [...heights.timeline, ...heights.crew, ...heights.list, ...heights.project];
+  const ofPanel = [...heights.crewNav, ...heights.sections];
   const near = (x, y) => Math.abs(x - y) < 0.6;
   check(
     "every page action is one height, Tidslinje's and Bemanding's export among them",
-    page32.length >= 8 && page32.every((h) => near(h, page32[0])),
+    ofPage.length >= 8 && ofPage.every((h) => near(h, ofPage[0])),
     JSON.stringify(heights),
   );
   check(
-    "every panel and section action is one height, a size under a page's",
-    panel28.length >= 5 && panel28.every((h) => near(h, panel28[0])) && panel28[0] < page32[0] - 2,
-    `${panel28.join(", ")} under ${page32[0]}`,
+    "every panel and section action is that height too",
+    ofPanel.length >= 5 && ofPanel.every((h) => near(h, ofPanel[0])) && near(ofPanel[0], ofPage[0]) && near(ofPage[0], 28),
+    `${ofPanel.join(", ")} by ${ofPage[0]}`,
   );
   // WCAG 2.5.8: a target at least 24 px square, whatever the root font size.
   check(

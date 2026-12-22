@@ -2,7 +2,7 @@ import { type OfferText, parseDecimal } from "@omnie/finance";
 import { type DesktopUi, fill, formatDateTime, type Lang } from "@omnie/localization";
 import { type ReactNode, useCallback, useEffect, useState } from "react";
 import { DropHint, useFileDrop } from "../components/file-pick.tsx";
-import { EMPTY, LINK, PAGE_BODY, PageHead, ROW_LINK } from "../components/page.tsx";
+import { Answer, EMPTY, LINK, PAGE_BODY, PageHead, ROW_LINK, TD, TH } from "../components/page.tsx";
 import { Panel, Reading } from "../components/panel.tsx";
 import { Button } from "../components/ui/button.tsx";
 import { Icon } from "../icons.tsx";
@@ -20,10 +20,6 @@ import { ImportButton, readCalculationFile } from "./calculation-file-actions.ts
 // Kalkulationer (module 1): the organization's sales calculations, newest first, and one opened to work on. Kept in the
 // organization's store on the portal (ADR-0010), or the demo's invented ones in the page's memory; the desktop app has
 // none yet and doesn't offer the place. What a role may do is the portal's to decide; the page offers only what it can.
-
-const HEAD =
-  "whitespace-normal bg-card px-3 py-2.5 text-left align-bottom font-medium text-note text-ink-3 shadow-[inset_0_-1px_0_var(--line)]";
-const CELL = "px-3 py-3 align-top [overflow-wrap:anywhere]";
 
 /** The calculation open when the person went to another place: open again when they come back, as they left it. */
 let lastOpened: Opened | null = null;
@@ -287,38 +283,36 @@ export function CalculationsView({
       ) : (
         <>
           {progress?.value.gt(0) ? (
-            <p className="calculations-says m-0 mb-5 font-semibold text-figure tracking-[-0.015em]">
-              {fill(c.says, { amount: headlineMoney(lang, progress.value) })}
-            </p>
+            <Answer className="calculations-says">{fill(c.says, { amount: headlineMoney(lang, progress.value) })}</Answer>
           ) : null}
           <Panel className="overflow-x-auto">
             <table className="calculations w-full border-collapse text-body">
               <thead>
                 <tr>
-                  <th className={HEAD}>{c.columns.title}</th>
-                  <th className={cn(HEAD, "@max-[480px]/work:hidden")}>{c.columns.project}</th>
-                  <th className={cn(HEAD, "text-right")}>{c.columns.price}</th>
-                  <th className={HEAD}>{c.columns.state}</th>
-                  <th className={cn(HEAD, "hidden @min-[700px]/work:table-cell")}>{c.columns.saved}</th>
+                  <th className={TH}>{c.columns.title}</th>
+                  <th className={cn(TH, "@max-[480px]/work:hidden")}>{c.columns.project}</th>
+                  <th className={cn(TH, "text-right")}>{c.columns.price}</th>
+                  <th className={TH}>{c.columns.state}</th>
+                  <th className={cn(TH, "hidden @min-[700px]/work:table-cell")}>{c.columns.saved}</th>
                 </tr>
               </thead>
               <tbody>
                 {fresh.map((d) => (
                   <tr key={d.opened.kind === "new" ? d.opened.key : ""} className="border-border border-t first:border-t-0">
-                    <td className={CELL}>
+                    <td className={TD}>
                       <button type="button" className={ROW_LINK} onClick={() => open(d.opened)}>
                         {d.working.title.trim() || c.newTitle}
                       </button>
                     </td>
-                    <td className={cn(CELL, "text-ink-2 @max-[480px]/work:hidden")}>{projectName(d.working.project)}</td>
-                    <td className={cn(CELL, "text-right text-ink-3")}>–</td>
-                    <td className={cn(CELL, "whitespace-nowrap font-medium text-ink")}>{c.newDraft}</td>
-                    <td className={cn(CELL, "hidden @min-[700px]/work:table-cell")} />
+                    <td className={cn(TD, "text-ink-2 @max-[480px]/work:hidden")}>{projectName(d.working.project)}</td>
+                    <td className={cn(TD, "text-right text-ink-3")}>–</td>
+                    <td className={cn(TD, "whitespace-nowrap font-medium text-ink")}>{c.newDraft}</td>
+                    <td className={cn(TD, "hidden @min-[700px]/work:table-cell")} />
                   </tr>
                 ))}
                 {list.records.map((r) => (
                   <tr key={r.id} className="border-border border-t first:border-t-0">
-                    <td className={CELL}>
+                    <td className={TD}>
                       <button type="button" className={ROW_LINK} onClick={() => open({ kind: "stored", id: r.id })}>
                         {r.title}
                       </button>
@@ -327,16 +321,16 @@ export function CalculationsView({
                         <span className="block text-ink-3 text-note @min-[480px]/work:hidden">{projectName(r.project)}</span>
                       ) : null}
                     </td>
-                    <td className={cn(CELL, "text-ink-2 @max-[480px]/work:hidden")}>{projectName(r.project)}</td>
-                    <td className={cn(CELL, "whitespace-nowrap text-right font-medium text-ink tabular-nums")}>{price(r.id)}</td>
-                    <td className={cn(CELL, "whitespace-nowrap", r.state === "approved" ? "text-good" : "text-ink-2")}>
+                    <td className={cn(TD, "text-ink-2 @max-[480px]/work:hidden")}>{projectName(r.project)}</td>
+                    <td className={cn(TD, "whitespace-nowrap text-right font-medium text-ink tabular-nums")}>{price(r.id)}</td>
+                    <td className={cn(TD, "whitespace-nowrap", r.state === "approved" ? "text-good" : "text-ink-2")}>
                       <span className="inline-flex items-center gap-1.5">
                         {r.state === "approved" ? <Icon name="check" size={15} /> : null}
                         {stateOf(r)}
                       </span>
                       {kept.has(r.id) ? <span className="ml-2 font-medium text-ink">· {c.unsaved}</span> : null}
                     </td>
-                    <td className={cn(CELL, "hidden text-ink-3 tabular-nums @min-[700px]/work:table-cell")}>
+                    <td className={cn(TD, "hidden text-ink-3 tabular-nums @min-[700px]/work:table-cell")}>
                       {fill(c.savedBy, { when: formatDateTime(lang, r.updatedAt), name: list.names[r.updatedBy] ?? c.someone })}
                     </td>
                   </tr>

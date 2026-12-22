@@ -22,9 +22,9 @@ describe("what the payment plans come to", () => {
 
   it("says what is left, and how much of it is overdue", () => {
     expect(plain(plansSay(desktopDa, "da", d("1996400"), d("380250"), "DKK"))).toBe(
-      "2,0 mio. mangler at blive faktureret, heraf 0,4 mio. forfaldent",
+      "2,0 mio. kr. mangler at blive faktureret, heraf 0,4 mio. kr. forfaldent",
     );
-    expect(plain(plansSay(desktopEn, "en", d("184000"), d("0"), "DKK"))).toBe("184k left to invoice");
+    expect(plain(plansSay(desktopEn, "en", d("184000"), d("0"), "DKK"))).toBe("DKK 184k left to invoice");
     expect(plansSay(desktopDa, "da", d("0"), d("0"), "DKK")).toBe("Alt i planerne er faktureret");
   });
 
