@@ -62,12 +62,20 @@ export interface KeptCell {
 export interface Kept {
   readonly cells: readonly KeptCell[];
   readonly looks: readonly { readonly from: number; readonly change: Restyle }[];
+  /** Columns given another width: the sheet, the column, the width. */
+  readonly widths?: readonly (readonly [sheet: number, column: number, width: number])[];
 }
 export const NOTHING: Kept = { cells: [], looks: [] };
 /** Lines round and between the cells of a block, as Excel's own menu has them. */
 export type Lines = "none" | "all" | "around" | "under" | "total";
+/** A column's width, in characters as Excel counts it. */
+export interface Width {
+  readonly column: number;
+  readonly width: number;
+}
 interface Step {
   readonly back: readonly Edit[];
+  readonly widths: readonly Width[];
   readonly at: Place;
 }
 /** What a person copied: the cells themselves, and the text other programs get. */
@@ -110,6 +118,7 @@ export class Desk {
     const file = await WorkbookFile.open(bytes, platformCompression);
     const desk = new Desk(file, file.prove(), english);
     for (const l of kept.looks) desk.looking(l.from, l.change);
+    for (const [s, column, width] of kept.widths ?? []) file.widen(s, column, width);
     for (const k of kept.cells) {
       if (!file.sheets[k.s]) continue;
       if (k.f === undefined && k.e === undefined && k.v === undefined) {
@@ -281,17 +290,30 @@ export class Desk {
     this.file.moved();
     return back;
   }
-  /** Changes cells, as one step. */
-  change(edits: readonly Edit[]): void {
+  private stretch(sheet: number, widths: readonly Width[]): Width[] {
+    if (widths.length > 0) this.version += 1;
+    return widths.map((w) => ({ column: w.column, width: this.file.widen(sheet, w.column, w.width) }));
+  }
+  /** Changes cells, and the widths of the first one's sheet's columns, as one step. */
+  change(edits: readonly Edit[], widthsNow: () => readonly Width[] = () => [], sheet = edits[0]?.sheet ?? 0): boolean {
     const [first] = edits;
-    if (!first) return;
-    this.undoing.push({ back: this.put(edits), at: { sheet: first.sheet, row: first.row, column: first.column } });
+    const back = edits.length > 0 ? this.put(edits) : [];
+    // Asked for once the cells are as they will be: a bold name is wider.
+    const widths = widthsNow();
+    if (!first && widths.length === 0) return false;
+    const at = { sheet, row: first?.row ?? 0, column: first?.column ?? widths[0]?.column ?? 0 };
+    this.undoing.push({ back, widths: this.stretch(sheet, widths), at });
     this.redoing.length = 0;
+    return true;
+  }
+  /** Gives columns another width, as one step. */
+  widen(sheet: number, widths: readonly Width[]): void {
+    this.change([], () => widths, sheet);
   }
   private turn(from: Step[], to: Step[]): Place | null {
     const step = from.pop();
     if (!step) return null;
-    to.push({ back: this.put(step.back), at: step.at });
+    to.push({ back: this.put(step.back), widths: this.stretch(step.at.sheet, step.widths), at: step.at });
     return step.at;
   }
   /** Takes the last step back; answers where it was. */
@@ -327,16 +349,19 @@ export class Desk {
       }
     this.change(edits);
   }
-  /** Changes how cells here and there look, as one step; answers whether any of them does look otherwise now. */
-  dressEach(sheet: number, changes: Iterable<{ readonly row: number; readonly column: number; readonly change: Restyle }>): boolean {
+  /** Changes how cells here and there look, and columns' widths, as one step; answers whether anything is otherwise now. */
+  dressEach(
+    sheet: number,
+    changes: Iterable<{ readonly row: number; readonly column: number; readonly change: Restyle }>,
+    widths: () => readonly Width[] = () => [],
+  ): boolean {
     const edits: Edit[] = [];
     for (const { row, column, change } of changes) {
       const was = this.cell({ sheet, row, column })?.style ?? 0;
       const style = this.looking(was, change);
       if (style !== was) edits.push({ sheet, row, column, style });
     }
-    this.change(edits);
-    return edits.length > 0;
+    return this.change(edits, widths, sheet);
   }
   /** Draws lines on a block. */
   line(sheet: number, b: Block, lines: Lines): void {
@@ -478,7 +503,8 @@ export class Desk {
         else if (cell.value instanceof CellError) found.push({ ...at, e: cell.value.code });
         else found.push({ ...at, v: cell.value });
       }
-    return { cells: found, looks: [...this.looksMade] };
+    const widths = [...this.sheets.keys()].flatMap((s) => [...this.file.widened(s)].map(([c, w]) => [s, c, w] as const));
+    return { cells: found, looks: [...this.looksMade], ...(widths.length > 0 ? { widths } : {}) };
   }
   /** The file with what was changed, everything else in it as it came. */
   save(): Promise<Uint8Array> {

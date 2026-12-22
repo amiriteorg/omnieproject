@@ -1,8 +1,9 @@
 import { type Cell, columnName, type Edge, isError, type Look, SIDES } from "@omnie/workbook";
-import { type ComponentProps, Fragment, memo, type ReactNode } from "react";
+import { type ComponentProps, type CSSProperties, Fragment, memo, type ReactNode } from "react";
 import { cn } from "../lib/utils.ts";
 import type { Block, Desk } from "../lib/workbooks/desk.ts";
 import { type Geometry, HEAD_HEIGHT, HEAD_WIDTH, mergeAt } from "../lib/workbooks/geometry.ts";
+import { nightFill, nightInk, nightLine } from "../lib/workbooks/night.ts";
 
 // A sheet as Excel draws it: only the cells in sight, in four layers, so the frozen rows and columns and the heads stay where
 // they are while the rest moves under them.
@@ -46,10 +47,13 @@ const USUAL = /^(?:calibri|arial|aptos|helvetica)/i;
 /** A size in points as it is drawn: the usual 10 and 11 as the page's own 13px, the rest beside it. */
 export const pixels = (size: number): number => (size >= 10 && size <= 11 ? 13 : Math.max(9, Math.min(48, Math.round(size * 1.25))));
 const WEIGHT = { thin: 1, dotted: 1, dashed: 1, medium: 2, double: 3, thick: 3 } as const;
-/** The file's own colours. On a dark page a pale one would glare and a dark one be lost, so each is brought half way over. */
-const COLORED = "bg-[var(--fill-behind)] dark:bg-[color-mix(in_srgb,var(--fill-behind)_26%,var(--surface))]";
-const INKED = "text-[var(--ink-own)] dark:text-[color-mix(in_srgb,var(--ink-own)_55%,white)]";
-const own = (look: Look) => ({ ...(look.fill ? { "--fill-behind": look.fill } : {}), ...(look.color ? { "--ink-own": look.color } : {}) });
+/** The file's own colours, and what each is on a dark page (lib/workbooks/night.ts). */
+const COLORED = "bg-[var(--fill-behind)] dark:bg-[var(--fill-night)]";
+const INKED = "text-[var(--ink-own)] dark:text-[var(--ink-night)]";
+const own = (look: Look) => ({
+  ...(look.fill ? { "--fill-behind": look.fill, "--fill-night": nightFill(look.fill) } : {}),
+  ...(look.color ? { "--ink-own": look.color, "--ink-night": nightInk(look.color, look.fill) } : {}),
+});
 const HEAD =
   "absolute grid place-items-center overflow-hidden border-line border-r border-b bg-surface-2 text-[11.5px] text-ink-3 tabular-nums";
 
@@ -131,14 +135,14 @@ const Cells = memo(function Cells({
           key={side}
           aria-hidden="true"
           data-edge={side}
-          className="absolute z-[1] border-ink"
+          className={cn("absolute z-[1]", e.color ? "border-[var(--edge)] dark:border-[var(--edge-night)]" : "border-ink")}
           style={{
             left: upright ? x - from : x - 1,
             top: upright ? y - 1 : y - from,
             ...(upright
               ? { height: height + 1, borderLeftWidth: thick, borderLeftStyle: kind }
               : { width: width + 1, borderTopWidth: thick, borderTopStyle: kind }),
-            ...(e.color ? { borderColor: e.color } : {}),
+            ...(e.color ? { "--edge": e.color, "--edge-night": nightLine(e.color) } : {}),
           }}
         />
       );
@@ -183,13 +187,17 @@ const Cells = memo(function Cells({
           <i
             aria-hidden="true"
             data-bar={Math.round(bar.share * 100)}
-            className="absolute inset-y-[3px] left-[3px] rounded-[2px] opacity-90 dark:opacity-35"
-            style={{
-              width: `calc((100% - 6px) * ${bar.share})`,
-              background: bar.fades
-                ? `linear-gradient(to right, ${bar.color}, color-mix(in srgb, ${bar.color} 25%, transparent))`
-                : bar.color,
-            }}
+            className="absolute inset-y-[3px] left-[3px] rounded-[2px] [--bar:var(--bar-day)] dark:[--bar:var(--bar-night)]"
+            style={
+              {
+                width: `calc((100% - 6px) * ${bar.share})`,
+                "--bar-day": bar.color,
+                "--bar-night": nightFill(bar.color),
+                background: bar.fades
+                  ? "linear-gradient(to right, var(--bar), color-mix(in srgb, var(--bar) 25%, transparent))"
+                  : "var(--bar)",
+              } as CSSProperties
+            }
           />
         ) : null}
         <span className="relative min-w-0 overflow-hidden">{said}</span>
@@ -343,6 +351,10 @@ export function SheetGrid({
             style={{ left: HEAD_WIDTH + (g.x[c] ?? 0), top: 0, width: w, height: HEAD_HEIGHT }}
           >
             {columnName(c)}
+            <i
+              data-width={c}
+              className="absolute inset-y-0 right-0 w-[7px] cursor-col-resize touch-none hover:bg-selected/40 pointer-coarse:w-4"
+            />
           </div>,
         );
     }

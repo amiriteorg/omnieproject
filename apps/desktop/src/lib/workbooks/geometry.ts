@@ -68,6 +68,34 @@ export function geometryOf(desk: Desk, sheet: number, rowHeight: number, measure
   };
 }
 
+/** Characters as pixels, and back: Excel's own measure of a column. */
+const PER = 7;
+const PAD = 5;
+export const charactersOf = (pixels: number): number => Math.max(1, Math.round(((pixels - PAD) / PER) * 100) / 100);
+/** The widest a column is made to fit what is in it, in pixels: a long note runs on, or wraps. */
+const FITTED = 380;
+
+/** The width a column needs for what these rows of it hold (every row, where none are named), in pixels; null where that is
+ * nothing. A title, which runs on over the cells beside it, doesn't count, nor what is wrapped but for its longest word. */
+export function fitted(
+  desk: Desk,
+  sheet: number,
+  column: number,
+  measure: (text: string, bold: boolean) => number,
+  rows: ((row: number) => boolean) | null = null,
+): number | null {
+  let most = 0;
+  for (const cell of desk.file.book.cells(sheet)) {
+    if (cell.column !== column || cell.value === null || (rows && !rows(cell.row))) continue;
+    const look = desk.file.look(cell);
+    if (look.size > 12 && !rows) continue;
+    const said = desk.shows(cell);
+    const parts = look.wraps ? said.split(/\s+/) : [said];
+    for (const p of parts) most = Math.max(most, (measure(p, look.bold) * Math.max(10.4, look.size)) / 10.4);
+  }
+  return most === 0 ? null : Math.min(FITTED, Math.max(38, Math.ceil(most) + 18));
+}
+
 /** The row or column that `at` pixels falls in. */
 export function indexAt(edges: readonly number[], at: number): number {
   let low = 0;

@@ -3,6 +3,12 @@ import { describe, expect, it } from "vitest";
 import { Desk } from "./desk.ts";
 import { tablesIn, tidied } from "./tidy.ts";
 
+const measure = (text: string, bold: boolean) => text.length * (bold ? 7.4 : 6.8);
+const tidy = (desk: Desk) => {
+  const done = tidied(desk, 0, measure);
+  return done !== null && desk.dressEach(0, done.cells, done.widths);
+};
+
 // Sheets as people leave them, invented figures only.
 const open = async (cells: Parameters<typeof makeWorkbook>[0][number]["cells"]) =>
   Desk.open(await makeWorkbook([{ name: "Ark1", cells }], platformCompression));
@@ -36,7 +42,7 @@ describe("a sheet dressed with one press", () => {
     expect(tablesIn(desk, 0)).toEqual([{ head: 3, last: 6, from: 0, to: 5 }]);
     const held = () => [...desk.file.book.cells(0)].filter((c) => c.value !== null).map((c) => [c.row, c.column, c.formula, c.value]);
     const before = held();
-    expect(desk.dressEach(0, tidied(desk, 0))).toBe(true);
+    expect(tidy(desk)).toBe(true);
     expect(held()).toEqual(before);
     const look = (row: number, column: number) => desk.look({ sheet: 0, row, column });
     const shows = (row: number, column: number) => desk.shows(desk.cell({ sheet: 0, row, column }));
@@ -55,11 +61,14 @@ describe("a sheet dressed with one press", () => {
 
   it("is one step, and a second press changes nothing", async () => {
     const desk = await open(MESSY);
-    desk.dressEach(0, tidied(desk, 0));
+    tidy(desk);
     const looks = desk.file.looks.length;
-    expect(desk.dressEach(0, tidied(desk, 0))).toBe(false);
+    expect(tidy(desk)).toBe(false);
     expect(desk.file.looks.length).toBe(looks);
+    // A name too long for its column has room; a column with room enough keeps its width.
+    expect([1, 5, 2].map((c) => (desk.sheets[0]?.widths.get(c) ?? 0) > 9)).toEqual([true, true, false]);
     desk.undo();
+    expect(desk.sheets[0]?.widths.get(1)).toBe(desk.sheets[0]?.columnWidth);
     expect(desk.look({ sheet: 0, row: 0, column: 0 }).bold).toBe(false);
     expect(desk.canUndo).toBe(false);
   });
@@ -67,7 +76,7 @@ describe("a sheet dressed with one press", () => {
   it("keeps the colours a person has put behind rows, and the formats they have chosen", async () => {
     const desk = await open(MESSY);
     desk.dress(0, { fromRow: 4, toRow: 4, fromColumn: 1, toColumn: 3 }, { fill: "#ebf1de", format: "0.0" });
-    desk.dressEach(0, tidied(desk, 0));
+    tidy(desk);
     expect(desk.look({ sheet: 0, row: 4, column: 3 })).toMatchObject({ fill: "#ebf1de", format: "0.0" });
   });
 
@@ -94,6 +103,6 @@ describe("a sheet dressed with one press", () => {
       [5, 7, 2],
     ]);
     const form = await open({ A1: ["Kunde"], B1: ["Prøvekunde ApS"], A2: ["Adresse"], B2: ["Testvej 1"], A4: ["Hilsen"] });
-    expect(tidied(form, 0)).toEqual([]);
+    expect(tidied(form, 0, measure)).toBeNull();
   });
 });

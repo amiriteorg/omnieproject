@@ -23,7 +23,8 @@ const AMOUNT = "#,##0;[Red]-#,##0";
 const EXACT = "#,##0.00;[Red]-#,##0.00";
 const SHARE = "0.0%";
 const DATE = "dd-mm-yyyy";
-const FILLS = { none: 0, head: 2, input: 3, total: 4 } as const;
+const FILLS = { none: 0, input: 2, total: 3 } as const;
+const LINES = { none: 0, head: 1, total: 2 } as const;
 const FONTS = { plain: 0, bold: 1, title: 2, head: 3 } as const;
 const look = (
   format: string | null,
@@ -35,6 +36,8 @@ const look = (
   font,
   fill,
   across,
+  // Heads stand on a strong line, and a total under one.
+  line: font === "head" ? LINES.head : fill === "total" ? LINES.total : LINES.none,
 });
 /** Every new workbook has them all, so a share or a date typed in one has a look to take. */
 const LOOKS = {
@@ -43,8 +46,8 @@ const LOOKS = {
   bold: look(null, "bold"),
   right: look(null, "plain", "none", "right"),
   left: look(null, "plain", "none", "left"),
-  head: look(null, "head", "head", "left"),
-  headRight: look(null, "head", "head", "right"),
+  head: look(null, "head", "none", "left"),
+  headRight: look(null, "head", "none", "right"),
   amount: look(AMOUNT),
   exact: look(EXACT),
   share: look(SHARE),
@@ -75,7 +78,7 @@ const styles = (): string => {
     font(""),
     font("<b/>"),
     font("<b/>", 16),
-    `<font><b/><sz val="10"/><color rgb="FFFFFFFF"/><name val="Arial"/><family val="2"/></font>`,
+    `<font><b/><sz val="9"/><color rgb="FF55554F"/><name val="Arial"/><family val="2"/></font>`,
   ];
   const solid = (rgb: string) =>
     `<fill><patternFill patternType="solid"><fgColor rgb="${rgb}"/><bgColor indexed="64"/></patternFill></fill>`;
@@ -83,7 +86,6 @@ const styles = (): string => {
   const fills = [
     '<fill><patternFill patternType="none"/></fill>',
     '<fill><patternFill patternType="gray125"/></fill>',
-    solid("FF1C1C1A"),
     solid("FFFFF8DC"),
     solid("FFF4F4F1"),
   ];
@@ -91,9 +93,9 @@ const styles = (): string => {
     const l = LOOKS[n];
     const format = l.format === null ? 0 : 170 + FORMATS.indexOf(l.format);
     const align = l.across ? `<alignment horizontal="${l.across}"/>` : "";
-    return `<xf numFmtId="${format}" fontId="${FONTS[l.font]}" fillId="${FILLS[l.fill]}" borderId="0" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1"${align ? ' applyAlignment="1"' : ""}>${align}</xf>`;
+    return `<xf numFmtId="${format}" fontId="${FONTS[l.font]}" fillId="${FILLS[l.fill]}" borderId="${l.line}" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1"${align ? ' applyAlignment="1"' : ""}>${align}</xf>`;
   });
-  return `${HEAD}<styleSheet ${MAIN}><numFmts count="${FORMATS.length}">${FORMATS.map((f, i) => `<numFmt numFmtId="${170 + i}" formatCode="${escaped(f)}"/>`).join("")}</numFmts><fonts count="${fonts.length}">${fonts.join("")}</fonts><fills count="${fills.length}">${fills.join("")}</fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="${cells.length}">${cells.join("")}</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`;
+  return `${HEAD}<styleSheet ${MAIN}><numFmts count="${FORMATS.length}">${FORMATS.map((f, i) => `<numFmt numFmtId="${170 + i}" formatCode="${escaped(f)}"/>`).join("")}</numFmts><fonts count="${fonts.length}">${fonts.join("")}</fonts><fills count="${fills.length}">${fills.join("")}</fills><borders count="3"><border><left/><right/><top/><bottom/><diagonal/></border><border><left/><right/><top/><bottom style="medium"><color rgb="FF1C1C1A"/></bottom><diagonal/></border><border><left/><right/><top style="thin"><color rgb="FF1C1C1A"/></top><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="${cells.length}">${cells.join("")}</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`;
 };
 
 const written = (at: string, formula: string | null, value: Value, style: number): string => {

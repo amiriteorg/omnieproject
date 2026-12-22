@@ -38,6 +38,9 @@ export interface SheetLayout {
 interface SheetPart extends SheetLayout {
   readonly part: string;
   readonly conditions: Conditions;
+  /** Columns given another width since, in characters. */
+  readonly widened: Map<number, number>;
+  readonly widths: Map<number, number>;
 }
 /** What the file said of a cell, to know what has changed since. */
 interface Original {
@@ -50,6 +53,7 @@ interface Original {
 
 /** How a workbook's formulas came out against the answers Excel saved in the file. */
 export interface Proof {
+  /** Those with an answer saved in the file; one written by a program that works nothing out has none to hold Omnie's against. */
   readonly formulas: number;
   readonly same: number;
   /** Another answer than Excel's: Excel's stands. */
@@ -136,6 +140,7 @@ export class WorkbookFile {
         notes,
         part: relation.part,
         conditions: new Conditions(xml, index, book, styles, blockOf),
+        widened: new Map(),
       });
     }
     if (parts.length === 0) throw new FileError("not-excel");
@@ -176,9 +181,11 @@ export class WorkbookFile {
     const differ: { cell: Cell; omnie: Value }[] = [];
     const unread: Cell[] = [];
     let alike = 0;
+    let silent = 0;
     for (const cell of formulas) {
       const excel = this.originals.get(cell)?.value ?? null;
       if (cell.unreadable !== null) unread.push(cell);
+      else if (excel === null) silent += 1;
       else if (same(cell.value, excel)) alike += 1;
       else {
         differ.push({ cell, omnie: cell.value });
@@ -187,7 +194,7 @@ export class WorkbookFile {
     }
     book.now = clock;
     if (saidToday) book.refresh();
-    return { formulas: formulas.length, same: alike, differ, unread };
+    return { formulas: formulas.length - silent, same: alike, differ, unread };
   }
 
   look(cell: Cell | null): Look {
@@ -210,6 +217,20 @@ export class WorkbookFile {
     return this.styles.restyle(style, change);
   }
 
+  /** Gives a column another width, in characters; answers the one it had. */
+  widen(sheet: number, column: number, width: number): number {
+    const part = this.parts[sheet];
+    if (!part) return width;
+    const was = part.widths.get(column) ?? part.columnWidth;
+    part.widths.set(column, width);
+    part.widened.set(column, width);
+    return was;
+  }
+  /** The columns given another width since the file was opened. */
+  widened(sheet: number): ReadonlyMap<number, number> {
+    return this.parts[sheet]?.widened ?? new Map();
+  }
+
   /** Whether this cell looks otherwise than in the file it came from. */
   relooked(cell: Cell): boolean {
     return cell.style !== (this.originals.get(cell)?.style ?? 0);
@@ -223,7 +244,10 @@ export class WorkbookFile {
 
   /** The file again, with what was changed; its own bytes where nothing was, though a date in it may say another day now. */
   async save(): Promise<Uint8Array> {
-    if (![...this.parts.keys()].some((i) => [...this.book.cells(i)].some((c) => this.changed(c) || this.relooked(c))))
+    if (
+      this.parts.every((p) => p.widened.size === 0) &&
+      ![...this.parts.keys()].some((i) => [...this.book.cells(i)].some((c) => this.changed(c) || this.relooked(c)))
+    )
       return this.package.bytes.slice();
     const changes = new Map<string, string | null>();
     let formulasMoved = false;
@@ -231,9 +255,9 @@ export class WorkbookFile {
       const cells = [...this.book.cells(index)];
       const edited = cells.filter((c) => this.changed(c) || this.relooked(c));
       const answers = cells.filter((c) => c.formula !== null && !same(c.value, this.originals.get(c)?.value ?? null));
-      if (edited.length === 0 && answers.length === 0) continue;
+      if (edited.length === 0 && answers.length === 0 && sheet.widened.size === 0) continue;
       formulasMoved ||= edited.some((c) => (c.formula === null) !== ((this.originals.get(c)?.formula ?? null) === null));
-      changes.set(sheet.part, this.written(await this.package.text(sheet.part), index, edited));
+      changes.set(sheet.part, withWidths(this.written(await this.package.text(sheet.part), index, edited), sheet.widened));
     }
     const workbook = await this.package.text(this.workbookPart);
     // Excel works everything out again when it opens the file, so its own answers are the last word.
@@ -314,6 +338,38 @@ function cellXml(cell: Cell, p: string): string {
   const [type, text] = stored(cell.value);
   const formula = cell.formula === null ? "" : `<${p}f>${escaped(cell.formula)}</${p}f>`;
   return `<${p}c ${at}${type}>${formula}<${p}v>${text}</${p}v></${p}c>`;
+}
+
+/** A sheet's columns with these widths; what else the file says of a column (its style, a group it is in) stays with it. */
+function withWidths(xml: string, widths: ReadonlyMap<number, number>): string {
+  if (widths.size === 0) return xml;
+  const p = /<(\w+:)?sheetData/.exec(xml)?.[1] ?? "";
+  const cols: { from: number; to: number; about: string }[] = [];
+  const left = new Map(widths);
+  const wide = (about: string, width: number) =>
+    `${about.replace(/\s+(?:width|customWidth|hidden|bestFit)="[^"]*"/g, "")} width="${width}" customWidth="1"`;
+  for (const c of elements(element(xml, "cols")?.inside ?? "", "col")) {
+    const about = c.attributes.replace(/\s+(?:min|max)="[^"]*"/g, "");
+    const to = numberAttribute(c.attributes, "max") ?? 1;
+    let from = numberAttribute(c.attributes, "min") ?? 1;
+    // A run of columns said together is parted where one of them is now another.
+    for (const [column, width] of [...widths].sort(([a], [b]) => a - b)) {
+      const at = column + 1;
+      if (at < from || at > to) continue;
+      if (at > from) cols.push({ from, to: at - 1, about });
+      cols.push({ from: at, to: at, about: wide(about, width) });
+      left.delete(column);
+      from = at + 1;
+    }
+    if (from <= to) cols.push({ from, to, about });
+  }
+  for (const [column, width] of left) cols.push({ from: column + 1, to: column + 1, about: wide("", width) });
+  const all = cols
+    .sort((a, b) => a.from - b.from)
+    .map((c) => `<${p}col min="${c.from}" max="${c.to}"${c.about}/>`)
+    .join("");
+  const without = xml.replace(new RegExp(elementPattern("cols").source), "");
+  return without.replace(/<(?:\w+:)?sheetData/, (start) => `<${p}cols>${all}</${p}cols>${start}`);
 }
 
 /** New cells put in their row, or a new row in its place. */
@@ -400,7 +456,9 @@ function blockOf(range: string): Block | null {
   return from && to ? { fromRow: from.row, fromColumn: from.column, toRow: to.row, toColumn: to.column } : null;
 }
 
-function layoutIn(xml: string): Omit<SheetLayout, "name" | "hidden" | "heights" | "notes"> {
+function layoutIn(
+  xml: string,
+): Omit<SheetLayout, "name" | "hidden" | "heights" | "notes" | "widths"> & { readonly widths: Map<number, number> } {
   const format = element(xml, "sheetFormatPr")?.attributes ?? "";
   const base = numberAttribute(format, "baseColWidth");
   const columnWidth = numberAttribute(format, "defaultColWidth") ?? (base === null ? 8.71 : base + 0.71);

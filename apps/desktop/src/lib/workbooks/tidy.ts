@@ -1,5 +1,6 @@
 import { type Cell, isDateFormat, isError, type Look, type Restyle } from "@omnie/workbook";
-import type { Desk } from "./desk.ts";
+import type { Desk, Width } from "./desk.ts";
+import { charactersOf, fitted } from "./geometry.ts";
 
 // "Gør pæn": a sheet as a person left it, dressed as Omnie's own files are. It finds the title, each table's heads, names,
 // figures and totals by what the cells hold, and changes only how they look: no cell's content, no colour someone has put
@@ -86,10 +87,17 @@ export function tablesIn(desk: Desk, sheet: number): readonly Found[] {
 
 const whole = (n: number) => Math.abs(n - Math.round(n)) < 1e-9;
 
-/** What to change for a sheet to be read faster; nothing where it has no table to go by. */
-export function tidied(desk: Desk, sheet: number): readonly Dressing[] {
+/** What a sheet is changed by to be read faster. */
+export interface Tidied {
+  readonly cells: readonly Dressing[];
+  /** Columns whose words don't fit are made wide enough; none is made narrower. To be asked once the cells are dressed. */
+  readonly widths: () => readonly Width[];
+}
+
+/** What to change for a sheet to be read faster; null where it has no table to go by. */
+export function tidied(desk: Desk, sheet: number, measure: (text: string, bold: boolean) => number): Tidied | null {
   const tables = tablesIn(desk, sheet);
-  if (tables.length === 0) return [];
+  if (tables.length === 0) return null;
   const rows = rowsOf(desk, sheet);
   const out: Dressing[] = [];
   const lookOf = (c: Cell | undefined): Look => desk.file.look(c ?? null);
@@ -174,5 +182,16 @@ export function tidied(desk: Desk, sheet: number): readonly Dressing[] {
     if (i === 0) out.push({ row: r, column: cell.column, change: { bold: true, size: Math.max(16, look.size), color: INK } });
     else if (!look.bold) out.push({ row: r, column: cell.column, change: { color: look.color ?? QUIET } });
   });
-  return out;
+  const widths = () => {
+    const layout = desk.sheets[sheet];
+    const last = Math.max(...tables.map((t) => t.to));
+    return Array.from({ length: last + 1 }, (_, column) => column).flatMap((column) => {
+      const pixels = fitted(desk, sheet, column, measure, (r) =>
+        tables.some((t) => r >= t.head && r <= t.last && column >= t.from && column <= t.to),
+      );
+      const now = layout?.widths.get(column) ?? layout?.columnWidth ?? 9;
+      return pixels !== null && now > 0 && charactersOf(pixels) > now ? [{ column, width: charactersOf(pixels) }] : [];
+    });
+  };
+  return { cells: out, widths };
 }
