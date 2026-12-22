@@ -2,7 +2,7 @@ import { parseDecimal } from "@omnie/finance";
 import { type DesktopUi, fill, formatMoney, formatMonth, formatPercent, formatPoints, type Lang } from "@omnie/localization";
 import { type CSSProperties, Fragment, type RefObject, useState } from "react";
 import { Answer, H3 } from "../components/page.tsx";
-import { AboutButton, AboutText, Panel, useAbout } from "../components/panel.tsx";
+import { AboutButton, AboutText, ChartKey, Panel, useAbout } from "../components/panel.tsx";
 import { bringTo, SectionsBar } from "../components/section-bar.tsx";
 import { Kpi, TAG } from "../components.tsx";
 import { Icon } from "../icons.tsx";
@@ -13,6 +13,7 @@ import { FELL_POINTS } from "../lib/key-figures.ts";
 import { pace } from "../lib/pace.ts";
 import { decimal as decimalOf } from "../lib/portfolio-months.ts";
 import { scaled } from "../lib/sort.ts";
+import { type Standing, standing } from "../lib/standing.ts";
 import { forecastUnsignedNote } from "../lib/unsigned.ts";
 import { cn } from "../lib/utils.ts";
 import { groupName } from "./finances.tsx";
@@ -123,20 +124,22 @@ function Verdict({
   lang,
   row,
   expected,
-  drawn,
+  pictured,
 }: {
   t: DesktopUi;
   lang: Lang;
   row: ProjectRow;
   expected: ProjectRow["revenue"];
-  /** The bridge draws the original DB already: what it is measured from waits with how the forecast is made. */
-  drawn: boolean;
+  /** A picture stands over it: what it is measured from waits with how the forecast is made, and that it ends as budgeted,
+   * which the answer says, isn't said again. */
+  pictured: boolean;
 }) {
   const db = contribution(row.plan);
   if (db.state !== "known") return null;
   const now = expected.state === "known" ? scaled(expected.amount) : null;
   const was = scaled(db.amount);
   const diff = now === null || was === null ? null : toKrone(now - was);
+  if (pictured && diff === 0n) return null;
   const amount = diff === null ? "" : kroner(lang, decimalOf(diff < 0n ? -diff : diff));
   return (
     // A status line, 14px/500: the words carry it, the colour (with its icon) only repeats them; under it, in Ink 3,
@@ -157,7 +160,7 @@ function Verdict({
       ) : (
         <p className={VERDICT}>{t.project.verdictSame}</p>
       )}
-      {drawn ? null : <p className="verdict-original m-0 text-note text-ink-3 tabular-nums">{originalSays(t, lang, row)}</p>}
+      {pictured ? null : <p className="verdict-original m-0 text-note text-ink-3 tabular-nums">{originalSays(t, lang, row)}</p>}
     </div>
   );
 }
@@ -195,7 +198,7 @@ function Pace({
       })
     : null;
   return (
-    <div className="ending-pace px-5 pb-[14px]">
+    <div className="ending-pace px-5 pb-[6px]">
       {/* The line is there from the first: what it says came after the page was drawn, and moved all under it. */}
       {stade === "reading" ? (
         <p aria-hidden="true" className="invisible m-0 mb-[2px] text-body">
@@ -501,6 +504,68 @@ function DbBridge({
   );
 }
 
+/** How far the job is, where nothing moves its DB: what it is sold for as one bar (spent, still to spend, what is left),
+ * and what is invoiced under it on the same scale, each with its amount. A project on its budget had no picture at all
+ * (the owner's recording of 2026-12-22). The words carry it; the bars are hidden from a screen reader. */
+function HowFar({ t, lang, s }: { t: DesktopUi; lang: Lang; s: Standing }) {
+  const x = t.project.standing;
+  const part = "h-full min-w-[2px] first:rounded-l-[4px] last:rounded-r-[4px]";
+  const row = "col-span-3 grid grid-cols-subgrid items-center py-[3px] @max-[520px]/work:col-span-2";
+  const track = "flex h-[20px] gap-[2px] @max-[520px]/work:order-last @max-[520px]/work:col-span-2";
+  return (
+    <figure className="ending-standing m-0 px-5 pt-2 pb-[10px]" aria-labelledby="ending-standing-title">
+      <h3 id="ending-standing-title" className={cn(H3, "mb-[6px]")}>
+        {x.title}
+      </h3>
+      <ol className="m-0 grid list-none grid-cols-[minmax(0,15rem)_minmax(0,1fr)_auto] gap-x-3 p-0 text-body tabular-nums @max-[520px]/work:grid-cols-[minmax(0,1fr)_auto] @max-[520px]/work:gap-y-1">
+        <li className={row}>
+          <span className="font-medium text-ink">{x.sold}</span>
+          <span aria-hidden="true" className={cn("standing-sold", track)}>
+            {s.share.spent > 0 ? (
+              <span className={cn(part, "bg-series-cost forced-colors:bg-[GrayText]")} style={{ width: `${s.share.spent}%` }} />
+            ) : null}
+            {s.share.toSpend > 0 ? (
+              <span
+                className={cn(part, "border border-series-cost bg-series-cost/20 forced-colors:border-[CanvasText]")}
+                style={{ width: `${s.share.toSpend}%` }}
+              />
+            ) : null}
+            {s.share.left > 0 ? (
+              <span className={cn(part, "bg-[var(--fill)] forced-colors:bg-[CanvasText]")} style={{ width: `${s.share.left}%` }} />
+            ) : null}
+          </span>
+          <span className="text-right font-medium text-ink">{kroner(lang, s.sold)}</span>
+        </li>
+        <li className={row}>
+          <span className="text-ink-2">{x.invoiced}</span>
+          <span aria-hidden="true" className={cn("standing-invoiced relative", track)}>
+            {/* What is still to invoice, outlined up to what is sold. */}
+            <span
+              className="absolute inset-y-0 left-0 rounded-[4px] border border-line-strong border-dashed"
+              style={{ width: `${s.share.sold}%` }}
+            />
+            {s.share.invoiced > 0 ? (
+              <span
+                className={cn(part, "relative rounded-[4px] bg-series-invoiced forced-colors:bg-[Highlight]")}
+                style={{ width: `${s.share.invoiced}%` }}
+              />
+            ) : null}
+          </span>
+          <span className="text-right text-ink-2">{kroner(lang, s.invoiced)}</span>
+        </li>
+      </ol>
+      <ChartKey
+        className="mt-[8px] tabular-nums"
+        keys={[
+          ["size-[10px] bg-series-cost", `${x.spent} ${kroner(lang, s.spent)}`],
+          ["size-[10px] border border-series-cost bg-series-cost/20", `${x.toSpend} ${kroner(lang, s.toSpend)}`],
+          ["size-[10px] bg-[var(--fill)]", `${x.left} ${kroner(lang, s.left)}`],
+        ]}
+      />
+    </figure>
+  );
+}
+
 /** A line of Hvorfor that is a fact, not a way to a row. */
 const NOTE = "ending-note py-[4px] text-body tabular-nums";
 
@@ -540,17 +605,21 @@ export function WhereWeEnd({
   // and the open commitments, with their amounts; Hvorfor then says only what it doesn't (the QC of 2026-12-20: Hvorfor
   // said the chart again in sentences). Without a bridge, Hvorfor says them all, as before.
   const drawn = b !== null;
-  const original = drawn ? originalSays(t, lang, row) : null;
+  // Where nothing moves the DB, how far the job is is drawn in its place, and says what the answer hasn't.
+  const far = drawn ? null : standing(row.revenue, row.invoiced, row.costToDate, f.cost);
+  const pictured = drawn || far !== null;
+  const original = pictured ? originalSays(t, lang, row) : null;
   const none =
     count === 0 && unknown === 0 && complete && regulated === null && f.adjusted === null && f.committed === null && unsigned === null;
   const why =
     unsigned !== null ||
     f.unplaced !== null ||
     unknown > 0 ||
-    none ||
+    // "No line over its budget" is said by the cost table right under this: once is enough.
+    (none && far === null) ||
     (!drawn && (regulated !== null || f.adjusted !== null || f.committed !== null || top.length > 0));
   return (
-    <Panel className="ending mb-10" aria-labelledby="ending-title">
+    <Panel className="ending mb-10 max-[900px]:mb-2" aria-labelledby="ending-title">
       <header className="ending-head flex items-center gap-2.5 px-5 pt-1">
         <h2 id="ending-title" className="m-0 scroll-mt-[64px] font-semibold text-title text-ink tracking-[-0.005em]">
           {t.project.endTitle}
@@ -571,7 +640,8 @@ export function WhereWeEnd({
       {/* The picture right under the answer: what moved it, before any other figure (the audit of 2026-12-22), and what it
           comes to under it. */}
       {b === null ? null : <DbBridge t={t} lang={lang} b={b} row={row} bad={fellFar(row, f.result)} open={open} setOpen={setOpen} />}
-      <Verdict t={t} lang={lang} row={row} expected={f.result} drawn={drawn} />
+      {far === null ? null : <HowFar t={t} lang={lang} s={far} />}
+      <Verdict t={t} lang={lang} row={row} expected={f.result} pictured={pictured} />
       {/* The two amounts behind it, on the same four columns as the key figures under them, and no louder: the sentence
           above is the answer (the owner, 2026-12-22: "my eyes dont know where to go"). */}
       <dl className="ending-figures m-0 mb-4 grid grid-cols-4 gap-x-8 gap-y-5 px-5 pt-3 @max-[900px]/work:grid-cols-2 @max-[480px]/work:gap-x-4">
@@ -585,13 +655,14 @@ export function WhereWeEnd({
             // own if that is more, plus every open commitment), e-conomic's booked cost, or the lines (with what is on order on
             // them, where there is some). Under a missing cost, Kpi shows its reason in place of these notes, so no rule is said
             // under a dash.
-            f.setBy === "floor"
-              ? t.project.endCostNoteFloor
+            // The plain rule is said under Sådan laves prognosen: here only what departs from it.
+            ...(f.setBy === "floor"
+              ? [t.project.endCostNoteFloor]
               : f.setBy === "economic"
-                ? t.project.endRaised
+                ? [t.project.endRaised]
                 : f.committed !== null
-                  ? t.project.endCostNoteCommitted
-                  : t.project.endCostNote,
+                  ? [t.project.endCostNoteCommitted]
+                  : []),
             // e-conomic not read: the floor of what it has booked is unknown, so the cost may end higher.
             ...(row.costToDate.state === "missing" && row.costToDate.reason === "not-read" ? [t.project.endNotRead] : []),
           ]}
@@ -682,11 +753,11 @@ export function WhereWeEnd({
               </li>
             ) : null}
             {/* "None over" only where every line was read and can be. */}
-            {none ? <li className="text-ink-3">{t.project.whyNone}</li> : null}
+            {none && far === null ? <li className="text-ink-3">{t.project.whyNone}</li> : null}
           </ul>
         </div>
       ) : null}
-      <div className="ending-rule px-5 pt-3 pb-4 text-note text-ink-3">
+      <div className={cn("ending-rule px-5 pb-4 text-note text-ink-3", why && "pt-3")}>
         {/* How the forecast is made, and the two costs to date it had to choose between (the cost table says them too). */}
         <details className={METHOD}>
           <summary>{t.project.howForecast}</summary>

@@ -58,8 +58,7 @@ async function page({ lang = "da", project = "Strandvejen 12", height = 820, dat
   const figures = await panel.locator(".ending-figures .kpi").evaluateAll((ks) => ks.map((k) => k.innerText.replace(/\s+/g, " ").trim()));
   check(
     "the expected cost: the budget plus each line's overrun so far",
-    figures[0]?.startsWith("Forventet omkostning 1.657.477,75 kr.") &&
-      figures[0].includes("Pr. linje: revideret budget, eller brugt, hvis mere"),
+    figures[0]?.startsWith("Forventet omkostning 1.657.477,75 kr.") && figures[0].includes("Pr. linje") === false,
     figures[0],
   );
   check(
@@ -612,6 +611,7 @@ const verdictOf = async (data, lang = "da") => {
   await pg.locator(".ending").waitFor();
   const v = pg.locator(".ending-verdict");
   const said = {
+    head: (await pg.locator(".ending-says").count()) ? await text(pg.locator(".ending-says")) : null,
     line: (await v.locator(".verdict-line").count()) ? await text(v.locator(".verdict-line")) : null,
     // Neither red nor green: not marked worse or better, and drawn in ink, not a status colour (its class list carries
     // its utilities since the redraw, DESK-060, so the colour itself is compared).
@@ -643,16 +643,16 @@ const verdictOf = async (data, lang = "da") => {
 {
   const same = await verdictOf(varied((plan) => (plan.costBudgetProject = "1657477.75")));
   check(
-    "as the original budget, it says so, neither red nor green",
-    same.line === "DB ender som i det oprindelige budget" && same.colour === "ink",
+    "as the original budget, the answer says so, and no verdict says it again",
+    same.head?.startsWith("Ender på 9,9 % DG, som budgettet") && same.line === null,
     JSON.stringify(same),
   );
   // Under half a krone apart: shown as 0 kr., so judged as the same.
   const nearly = await verdictOf(varied((plan) => (plan.costBudgetProject = "1657477.26")));
   check(
     "under half a krone apart is as the original, never '0 kr. under'",
-    nearly.line === "DB ender som i det oprindelige budget",
-    nearly.line,
+    nearly.head?.startsWith("Ender på 9,9 % DG, som budgettet") && nearly.line === null,
+    JSON.stringify(nearly),
   );
   const oneKrone = await verdictOf(varied((plan) => (plan.costBudgetProject = "1657477.25")));
   check("…and from half a krone it is a whole one", oneKrone.line === "DB ender 1 kr. under det oprindelige budget", oneKrone.line);

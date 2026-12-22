@@ -1,5 +1,6 @@
-import { type ComponentProps, createContext, type ReactNode, type Ref, useContext, useId } from "react";
+import { type ComponentProps, createContext, type ReactNode, type Ref, useContext, useEffect, useId, useRef } from "react";
 import { AboutButton, AboutText, useAbout } from "@/components/panel.tsx";
+import { sayInBar } from "@/lib/in-bar.ts";
 import { cn } from "@/lib/utils.ts";
 
 // The pieces every place's page is drawn with (milestone 3 of the redesign): its head (the title in the ink gradient,
@@ -15,6 +16,9 @@ export const TrailWord = createContext("");
 
 /** A page's title, in its bar: 14/600. The bar says where you are; the page's one answer is what is large. */
 export const H1 = "m-0 min-w-0 truncate font-semibold text-title leading-[1.4] tracking-[-0.01em]";
+
+/** A narrow window's top bar's height (index.css's .topbar). */
+const TOPBAR = 56;
 
 /** The bar every page has at its top, the same height and in the same order on all of them, so its actions are where they
  * were on the page before (index.css's .page-bar): what it belongs to (`parent`) and its title, what sits beside it (a
@@ -48,9 +52,26 @@ export function PageHead({
   const about = useAbout();
   const trail = useContext(TrailWord);
   const headingId = useId();
+  // A record's title, scrolled away under a narrow window's top bar, is said in the bar.
+  const head = useRef<HTMLElement>(null);
+  const record = parent && typeof title === "string" ? title : null;
+  useEffect(() => {
+    const at = head.current?.querySelector("h1");
+    if (record === null || !at || typeof IntersectionObserver === "undefined") return;
+    const watch = new IntersectionObserver(
+      ([seen]) => sayInBar(seen && !seen.isIntersecting && seen.boundingClientRect.top < TOPBAR ? record : null),
+      { rootMargin: `-${TOPBAR}px 0px 0px 0px` },
+    );
+    watch.observe(at);
+    return () => {
+      watch.disconnect();
+      sayInBar(null);
+    };
+  }, [record]);
   return (
     <>
       <header
+        ref={head}
         className={cn(
           "view-head page-bar",
           parent && "of-record",
