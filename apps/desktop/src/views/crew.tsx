@@ -669,6 +669,7 @@ export function CrewView({
                 {writes ? (
                   <Button
                     type="button"
+                    className="@max-[340px]/work:px-2.5"
                     disabled={plan.people.length === 0}
                     onClick={() => setEditing({ kind: "assign", assignment: null, person: shown[0]?.id ?? null, from: start })}
                   >

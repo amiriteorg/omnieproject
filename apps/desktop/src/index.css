@@ -171,12 +171,10 @@
     --heat-2: 20%;
     --heat-3: 33%;
     --heat-4: 46%;
-    /* Chart series: costs in steel blue, the glass's slate with colour enough to read as a series and not as grey;
-       invoicing in violet; never a status colour. Validated (dataviz) on white beside the violet and the orange, every
-       pair: lightness 0.45, chroma 0.10, normal-vision ΔE 16.8 and colour-blind ΔE 13.2 from the violet. */
+    /* Chart series: costs grey, invoiced blue, work done ink; never a status colour. Every pair apart, measured
+       2026-12-22 (OKLab ΔE ×100): 19.7 or more in normal vision, 13.5 or more for every colour vision. */
     --series-cost: #8f9097;
     --series-invoiced: #3b68d4;
-    /* Work done (stade, module 6) in burnt orange: apart from the violet for every colour vision (validated, dataviz). */
     --series-earned: #1f2126;
     /* The Ordrebogen's dots (views/order-book.tsx): the pile at rest in the bars' solid glass (4.1:1 on white), stepped
        back beside a slice, and quieter still under the slice's rows. The slice itself is deep glass blue: selection. */
@@ -192,8 +190,8 @@
     --project-1: #3b68d4;
     --project-2: #1f2126;
     --project-3: #8f9097;
-    /* Bemanding's projects take five: these three, then violet and magenta (1, 2, 3, 7, 5: validated, dataviz, every
-       adjacent pair apart for every colour vision, light and dark). Never the yellow, green and red of the set the
+    /* Bemanding's projects take five: these three, then a dark grey and a light blue (1, 2, 3, 7, 5: every adjacent pair
+       ΔE 15 or more in normal vision and 13 or more for every colour vision, light and dark, measured 2026-12-22). Never the yellow, green and red of the set the
        eight came from: amber, green and red are status (the audit of 2026-12-21 found a project's amber bar on a double
        booking's amber week). A bar names its project in ink on a tint of its colour, the colour on its leading edge. */
     --project-5: #8db4fb;
@@ -288,9 +286,8 @@
     --heat-2: 18%;
     --heat-3: 28%;
     --heat-4: 39%;
-    /* Costs a quiet steel blue, the slate's hue: at #b9c6d6 they were the loudest mark on the page (the audit of
-       2026-12-20). Validated (dataviz) on --surface beside the violet and the orange, every pair: lightness 0.52,
-       chroma 0.11, normal-vision ΔE 18.4 and colour-blind ΔE 14.0 from the violet, 3:1 or more on the surface. */
+    /* Costs a quiet grey: in a light one they were the loudest mark on the page (the audit of 2026-12-20). Every pair of the
+       three ΔE 17.7 or more in normal vision, 14.9 or more for every colour vision (measured 2026-12-22). */
     --series-cost: #686b73;
     --series-invoiced: #6489e6;
     --series-earned: #eff0f1;
@@ -302,7 +299,7 @@
     --swarm-coming: #1c3462;
     --project-1: #6489e6;
     --project-2: #eff0f1;
-    --project-3: #888b93;
+    --project-3: #a4a7af;
     --project-5: #9cc0ff;
     --project-7: #5c5f66;
     --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%238d99a8' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9.5 6 6 6-6'/%3E%3C/svg%3E");

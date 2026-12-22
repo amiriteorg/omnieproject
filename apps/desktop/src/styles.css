@@ -74,6 +74,11 @@
 .crew-track.with-away {
   grid-template-rows: repeat(var(--lanes), 28px) 20px;
 }
+@media (pointer: coarse) {
+  .crew-track.with-away {
+    grid-template-rows: repeat(var(--lanes), 28px) 24px;
+  }
+}
 .crew-free,
 .crew-cash {
   display: grid;
