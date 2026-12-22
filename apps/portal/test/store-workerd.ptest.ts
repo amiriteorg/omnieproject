@@ -104,7 +104,7 @@ describe("the store in workerd", () => {
     await refused(`UPDATE record SET version = 3 WHERE id = '${id}'`, "OMN03");
     await call("org-rules", "approve", { kind: "calculation", id, expected: 1, actor: bo, role: "finance", note: "Solgt", at: AT });
     await refused(`UPDATE record SET version = 2, title = 'x' WHERE id = '${id}'`, "OMN01");
-    expect(await call("org-rules", "probe", "SELECT n FROM schema_migration")).toEqual({ ok: true, rows: [{ n: 1 }, { n: 2 }, { n: 3 }] });
+    expect(await call("org-rules", "probe", "SELECT n FROM schema_migration")).toEqual({ ok: true, rows: [{ n: 1 }, { n: 2 }, { n: 3 }, { n: 4 }] });
   });
 
   it("undoes a whole write when one of its statements is refused", async () => {

@@ -827,12 +827,98 @@ describe("hours (module 7)", () => {
   });
   const day = (date: string, project = "017", hours = "7.5") => ({ date, lines: [{ project, hours, note: "" }] });
 
+  const onPlan = (id: string, who: string, project: string, from: string, weeks: number) => ({
+    id,
+    person: who,
+    project,
+    projectName: `Testvej ${project}`,
+    from,
+    weeks,
+  });
+  const putPlan = (person: Person, revision: number, plan: unknown) =>
+    person.client.request("/api/crew-plan", { method: "PUT", json: { revision, plan } });
+
+  it("the crew plan is the office's one, with every fitter in it; a second save over a colleague's is refused with theirs", async () => {
+    const t = await crewed();
+    const first = await t.manager.client.get("/api/crew-plan");
+    expect(first.json).toEqual({
+      plan: {
+        format: 1,
+        people: [
+          { id: t.fitter.userId, name: "Ada Montør", role: "", user: t.fitter.userId },
+          { id: t.other.userId, name: "Bo Montør", role: "", user: t.other.userId },
+        ],
+        assignments: [],
+        away: [],
+      },
+      revision: 0,
+      at: null,
+      byName: null,
+    });
+    const plan = { ...first.json.plan, assignments: [onPlan("a1", t.other.userId, "018", "2026-12-07", 2)] };
+    const saved = await putPlan(t.manager, 0, plan);
+    expect(saved).toMatchObject({ status: 200, json: { revision: 1, byName: "Pia Projekt", plan } });
+    const late = await putPlan(t.finance, 0, first.json.plan);
+    expect(late).toMatchObject({ status: 409, json: { error: "crew_plan_conflict", revision: 1, plan } });
+    // Read by the office; written by who plans; no one else's, a fitter's least.
+    const sales = await world.join(t.admin, t.orgId, "sales2@alpha.test", "sales", "Sara Salg");
+    const auditor = await world.join(t.admin, t.orgId, "aud2@alpha.test", "auditor", "Rie Revisor");
+    expect((await sales.client.get("/api/crew-plan")).status).toBe(200);
+    expect((await putPlan(sales, 1, plan)).status).toBe(403);
+    for (const person of [auditor, t.admin, t.fitter]) {
+      expect((await person.client.get("/api/crew-plan")).status).toBe(403);
+      expect((await putPlan(person, 1, plan)).status).toBe(403);
+    }
+    // Another organization's plan is its own.
+    const other = await world.organization("Beta", "admin@beta.test");
+    expect((await other.admin.client.get("/api/crew-plan")).status).toBe(403);
+  });
+
+  it("says no to a plan that breaks a rule, and keeps no word of why someone is away", async () => {
+    const t = await crewed();
+    const { plan } = (await t.manager.client.get("/api/crew-plan")).json;
+    const away = { id: "f1", person: t.other.userId, kind: "absent", from: "2026-12-07", to: "2026-12-08" };
+    expect(await putPlan(t.manager, 0, { ...plan, away: [{ ...away, reason: "x" }] })).toMatchObject({
+      status: 400,
+      json: { error: "bad_record", problems: [{ path: "away.0.reason", problem: "unknown" }] },
+    });
+    expect((await putPlan(t.manager, -1, plan)).status).toBe(400);
+    // Days away that ended more than a year ago are dropped as it is saved.
+    const old = { ...away, id: "f0", from: "2025-01-06", to: "2025-01-10" };
+    expect((await putPlan(t.manager, 0, { ...plan, away: [old, away] })).json.plan.away).toEqual([away]);
+    // Theirs to see, as the office has it; a colleague's never.
+    expect((await t.other.client.get("/api/my-work")).json.away).toEqual([{ kind: "absent", from: "2026-12-07", to: "2026-12-08" }]);
+    expect((await t.fitter.client.get("/api/my-work")).json.away).toEqual([]);
+  });
+
+  it("a fitter planned on a project registers hours on it those weeks, and what they kept stands when the plan moves", async () => {
+    const t = await crewed();
+    const { plan } = (await t.manager.client.get("/api/crew-plan")).json;
+    const hours = sheet(t.other, [day("2026-12-08", "018")]);
+    expect((await t.other.client.post("/api/records/timesheet", hours)).json).toEqual({ error: "bad_basis", problem: "not-on-crew" });
+    await putPlan(t.manager, 0, { ...plan, assignments: [onPlan("a1", t.other.userId, "018", "2026-12-07", 1)] });
+    expect((await t.other.client.get("/api/my-work")).json.work).toEqual([
+      { project: "018", projectName: "Testvej 018", from: "2026-12-07", to: "2026-12-13" },
+    ]);
+    const made = await t.other.client.post("/api/records/timesheet", hours);
+    expect(made.status).toBe(201);
+    await putPlan(t.manager, 1, { ...plan, assignments: [] });
+    const save = (days: unknown[], version: number) =>
+      t.other.client.request(`/api/records/timesheet/${made.json.record.id}`, {
+        method: "PUT",
+        json: { ...sheet(t.other, days), version },
+      });
+    expect((await save([day("2026-12-08", "018", "6")], 1)).status).toBe(200);
+    expect((await save([day("2026-12-08", "018", "6"), day("2026-12-09", "018")], 2)).json.problem).toBe("not-on-crew");
+  });
+
   it("a fitter is shown the projects whose crew names them, and nothing else of the organization's", async () => {
     const t = await crewed();
     expect((await t.fitter.client.get("/api/my-work")).json).toEqual({
       work: [{ project: "017", projectName: "Testvej 1", from: "2026-12-01", to: null }],
+      away: [],
     });
-    expect((await t.other.client.get("/api/my-work")).json).toEqual({ work: [] });
+    expect((await t.other.client.get("/api/my-work")).json).toEqual({ work: [], away: [] });
     for (const kind of [
       "calculation",
       "budget",

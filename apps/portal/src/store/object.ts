@@ -9,9 +9,12 @@ import {
   type ApproveInput,
   type AuditEvent,
   type CreateInput,
+  type CrewPlanInput,
+  type CrewPlanWritten,
   type Customer,
   type CustomerInput,
   type CustomerWritten,
+  type KeptCrewPlan,
   type Newest,
   type NewestOf,
   type OrgRecords,
@@ -73,6 +76,12 @@ export class OrgStore extends DurableObject<Env> implements OrgRecords {
   }
   keepCustomer(input: CustomerInput): Promise<CustomerWritten> {
     return this.#store.keepCustomer(input);
+  }
+  crewPlan(): Promise<KeptCrewPlan> {
+    return this.#store.crewPlan();
+  }
+  keepCrewPlan(input: CrewPlanInput): Promise<CrewPlanWritten> {
+    return this.#store.keepCrewPlan(input);
   }
   quotes(): Promise<{ readonly quotes: QuoteRow[]; readonly cut: boolean }> {
     return this.#store.quotes();

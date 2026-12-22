@@ -98,6 +98,27 @@ export {
   PENDING_STATUSES,
   pendingChangeRevenue,
 } from "./contract.ts";
+export {
+  AWAY_KINDS,
+  type AwayKind,
+  CREW_PLAN_FORMAT,
+  CREW_PLAN_LIMITS,
+  EMPTY_CREW_PLAN,
+  forgetAway,
+  isMonday,
+  mergePlans,
+  type PlanAssignment,
+  type PlanAway,
+  type PlanPerson,
+  plannedOf,
+  plannedOn,
+  type ReadCrewPlan,
+  readCrewPlan,
+  type SharedCrewPlan,
+  type WorkDays,
+  withUsers,
+  workOf,
+} from "./crew-plan.ts";
 // The configured Decimal constructor stays inside this package; only its type is exported.
 export { type Dec, decimalString, InvalidDecimalError, MAX_FRACTION_DIGITS, MAX_INTEGER_DIGITS, parseDecimal } from "./decimal.ts";
 export {

@@ -12,6 +12,7 @@
 // | OMN07 | A new record starts as a draft at version 1, with no approval. |
 // | OMN08 | A record keeps its subject, the person it is about (migration 2). |
 // | OMN09 | A customer's details are never in a version or the audit trail: they are blanked for good (migration 3). |
+// | OMN10 | The crew plan is the organization's one, kept only as it stands; its trail says who and when, never what (migration 4). |
 //
 // The audit trail is the database's job, as in ADR-0005: triggers write it, in the same transaction as the change, from what
 // the change itself says (who, when, which version), so no write is left out of it.
@@ -175,6 +176,40 @@ export const MIGRATIONS: readonly (readonly string[])[] = [
     `CREATE TRIGGER customer_event_never_changed BEFORE UPDATE ON customer_event
      BEGIN SELECT RAISE(ABORT, 'OMN04: the audit trail is append-only'); END`,
     `CREATE TRIGGER customer_event_never_deleted BEFORE DELETE ON customer_event
+     BEGIN SELECT RAISE(ABORT, 'OMN04: the audit trail is append-only'); END`,
+  ],
+  // 4. The organization's one crew plan (ADR-0010 amendment 4): who works where in which weeks, and who is away. Kept as it
+  // stands, never as versions: where people were, and when they were away, is gone once it is taken out. What stays is who
+  // saved it and when, never what they changed.
+  [
+    `CREATE TABLE crew_plan (
+      only_one INTEGER PRIMARY KEY CHECK (only_one = 1),
+      body TEXT NOT NULL CHECK (json_valid(body) AND length(CAST(body AS BLOB)) <= 1500000),
+      revision INTEGER NOT NULL CHECK (revision >= 1),
+      at TEXT NOT NULL CHECK (length(at) > 0),
+      by TEXT NOT NULL CHECK (length(by) > 0),
+      by_name TEXT NOT NULL CHECK (length(by_name) > 0)
+    )`,
+    `CREATE TABLE crew_plan_event (
+      seq INTEGER PRIMARY KEY,
+      at TEXT NOT NULL,
+      actor TEXT NOT NULL,
+      actor_name TEXT NOT NULL,
+      revision INTEGER NOT NULL
+    )`,
+    `CREATE TRIGGER crew_plan_starts BEFORE INSERT ON crew_plan
+     BEGIN SELECT RAISE(ABORT, 'OMN03: every save raises the revision by exactly one') WHERE NEW.revision IS NOT 1; END`,
+    `CREATE TRIGGER crew_plan_changes BEFORE UPDATE ON crew_plan
+     BEGIN SELECT RAISE(ABORT, 'OMN03: every save raises the revision by exactly one') WHERE NEW.revision IS NOT OLD.revision + 1; END`,
+    `CREATE TRIGGER crew_plan_never_deleted BEFORE DELETE ON crew_plan
+     BEGIN SELECT RAISE(ABORT, 'OMN10: the crew plan is emptied, so who did it and when is kept'); END`,
+    `CREATE TRIGGER crew_plan_kept AFTER INSERT ON crew_plan
+     BEGIN INSERT INTO crew_plan_event (at, actor, actor_name, revision) VALUES (NEW.at, NEW.by, NEW.by_name, NEW.revision); END`,
+    `CREATE TRIGGER crew_plan_kept_again AFTER UPDATE ON crew_plan
+     BEGIN INSERT INTO crew_plan_event (at, actor, actor_name, revision) VALUES (NEW.at, NEW.by, NEW.by_name, NEW.revision); END`,
+    `CREATE TRIGGER crew_plan_event_never_changed BEFORE UPDATE ON crew_plan_event
+     BEGIN SELECT RAISE(ABORT, 'OMN04: the audit trail is append-only'); END`,
+    `CREATE TRIGGER crew_plan_event_never_deleted BEFORE DELETE ON crew_plan_event
      BEGIN SELECT RAISE(ABORT, 'OMN04: the audit trail is append-only'); END`,
   ],
 ];

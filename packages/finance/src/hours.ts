@@ -382,20 +382,23 @@ export function oneOf(id: string | null, others: readonly string[], problem: "cr
 }
 
 /** Why a timesheet can't be kept, or null where it can. `others`: the person's timesheets for the month (this one among
- * them where it is saved); `crewOf`: a project's crew, or null where it has none; `today`: the organization's date. */
+ * them where it is saved); `onProject`: whether the person is on a project on a day, by its crew or the crew plan; `today`:
+ * the organization's date; `kept`: the timesheet as it was before this save. A line already in it stands, so a plan or a
+ * crew changed since never stops a person from keeping the rest of their month. */
 export function timesheetProblem(
   id: string | null,
   sheet: Timesheet,
   others: readonly string[],
-  crewOf: (project: string) => ProjectCrew | null,
+  onProject: (project: string, day: string) => boolean,
   today: string,
+  kept: Timesheet | null = null,
 ): HoursProblem | null {
   if (others.some((other) => other !== id)) return "timesheet-exists";
   for (const day of sheet.days) {
     if (day.lines.length > 0 && day.date > today) return "future-day";
     for (const line of day.lines) {
-      const crew = crewOf(line.project);
-      if (!crew || !onCrew(crew, sheet.person, day.date)) return "not-on-crew";
+      const stood = kept?.days.some((d) => d.date === day.date && d.lines.some((l) => l.project === line.project));
+      if (!stood && !onProject(line.project, day.date)) return "not-on-crew";
     }
   }
   return null;

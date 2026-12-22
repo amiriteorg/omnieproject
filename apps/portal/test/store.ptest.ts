@@ -30,7 +30,7 @@ describe("the schema", () => {
   it("migrates once, and again changes nothing", async () => {
     const { store, sql } = await memoryStore();
     await store.migrate(LATER);
-    expect(sql.all("SELECT n FROM schema_migration")).toEqual([{ n: 1 }, { n: 2 }, { n: 3 }]);
+    expect(sql.all("SELECT n FROM schema_migration")).toEqual([{ n: 1 }, { n: 2 }, { n: 3 }, { n: 4 }]);
   });
 
   it("refuses a store whose applied migration has another form, changing nothing", async () => {
@@ -102,6 +102,49 @@ describe("a customer beside a record (OMN09)", () => {
     await store.approve({ kind: "calculation", id, expected: 1, ...APPROVAL });
     expect(await keep(store, id, 0, WHO)).toMatchObject({ ok: true });
     expect((await store.get("calculation", id))?.head).toMatchObject({ version: 1, state: "approved", updatedAt: AT });
+  });
+});
+
+describe("the crew plan (OMN10)", () => {
+  const plan = (name: string) => ({ format: 1, people: [{ id: "p1", name, role: "", user: null }], assignments: [], away: [] });
+  const keep = (store: RecordStore, expected: number, name: string, actor = anna, at = AT) =>
+    store.keepCrewPlan({ expected, body: plan(name), actor, at });
+
+  it("is one, kept from the newest only, and as it stands: what was there before is nowhere", async () => {
+    const { store, sql } = await withCalculation();
+    expect(await store.crewPlan()).toEqual({ body: null, revision: 0, at: null, byName: null });
+    expect(await keep(store, 0, "Ida Prøve")).toMatchObject({
+      ok: true,
+      plan: { revision: 1, byName: anna.name, body: plan("Ida Prøve") },
+    });
+    expect(await keep(store, 0, "Bo")).toMatchObject({ ok: false, error: "conflict", plan: { revision: 1, body: plan("Ida Prøve") } });
+    expect(await keep(store, 1, "Eva", bo, LATER)).toMatchObject({ ok: true, plan: { revision: 2, byName: bo.name } });
+    const tables = sql.all<{ name: string }>("SELECT name FROM sqlite_master WHERE type = 'table'");
+    expect(JSON.stringify(tables.map((t) => sql.all(`SELECT * FROM ${t.name}`)))).not.toContain("Ida Prøve");
+    expect(sql.all("SELECT at, actor, revision FROM crew_plan_event ORDER BY seq")).toEqual([
+      { at: AT, actor: anna.id, revision: 1 },
+      { at: LATER, actor: bo.id, revision: 2 },
+    ]);
+  });
+
+  it("holds its rules against SQL that goes around the code", async () => {
+    const { store, sql } = await withCalculation();
+    await keep(store, 0, "Ida Prøve");
+    const refused = (statement: string, code: RegExp) => expect(() => sql.db.exec(statement)).toThrow(code);
+    refused("DELETE FROM crew_plan", /OMN10/);
+    refused("UPDATE crew_plan SET body = '{}'", /OMN03/);
+    refused("INSERT INTO crew_plan VALUES (2, '{}', 1, 'x', 'x', 'x')", /CHECK/);
+    refused("UPDATE crew_plan SET body = 'x', revision = 2", /CHECK/);
+    refused("DELETE FROM crew_plan_event", /OMN04/);
+    refused("UPDATE crew_plan_event SET actor = 'x'", /OMN04/);
+  });
+
+  it("is refused whole where it is larger than a row may be, counted in bytes", async () => {
+    const { store } = await withCalculation();
+    const people = Array.from({ length: 3 }, (_, i) => ({ id: `p${i}`, name: "å".repeat(300_000), role: "", user: null }));
+    const body = { ...plan("x"), people };
+    expect(await store.keepCrewPlan({ expected: 0, body, actor: anna, at: AT })).toEqual({ ok: false, error: "too-large" });
+    expect((await store.crewPlan()).revision).toBe(0);
   });
 });
 
