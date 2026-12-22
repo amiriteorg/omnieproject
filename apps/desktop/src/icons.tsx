@@ -39,6 +39,8 @@ const PATHS = {
   close: "m6 6 12 12M18 6 6 18",
   // Three lines: the places, behind the menu button on a narrow screen.
   menu: "M4 7h16M4 12h16M4 17h16",
+  // The menu folded away or back: a page with its side.
+  panel: "M4 5.5h16v13H4Zm5.5 0v13",
   export: "M12 3.5v11m-4.5-4.5 4.5 4.5 4.5-4.5M4.5 15.5v4h15v-4",
   import: "M12 14.5v-11m-4.5 4.5 4.5-4.5 4.5 4.5M4.5 15.5v4h15v-4",
   sortUp: "m7 14 5-5 5 5",

@@ -23,6 +23,7 @@ import { actInDemo, DEMO_FITTER, TIMESHEET_READERS } from "./lib/records.ts";
 import { recall, remember } from "./lib/remember.ts";
 import { startPlace } from "./lib/start-place.ts";
 import { sheetsToFix } from "./lib/to-fix.ts";
+import { cn } from "./lib/utils.ts";
 import { sameView, stateOf, viewIn } from "./lib/view-history.ts";
 import type { PortalSession } from "./lib/web/portal.ts";
 import { useBudgetEdits } from "./views/budget-edit.tsx";
@@ -235,6 +236,14 @@ function viewAsked(): View | null {
 }
 const asked = viewAsked();
 const opening = openAt();
+const MENU_KEY = "omnie.menu";
+function menuFolded(): boolean {
+  let left: string | null = null;
+  try {
+    left = localStorage.getItem(MENU_KEY);
+  } catch {}
+  return left === null ? matchMedia("(pointer: coarse) and (max-width: 1199.98px)").matches : left === "folded";
+}
 
 export function App() {
   // The stored language, which main.tsx has loaded before the first render; Danish, which the app carries, if it couldn't be.
@@ -448,6 +457,12 @@ export function App() {
   // project is opened, on Escape (the focus back on the menu button), on a press beside it, and when the window widens.
   const compact = useCompact();
   const [drawer, setDrawer] = useState(false);
+  // The menu folded to its icons: as the person left it, else folded on a tablet, where the page needs the room.
+  const [folded, setFolded] = useState(menuFolded);
+  const fold = () => {
+    setFolded(!folded);
+    remember(MENU_KEY, folded ? "open" : "folded");
+  };
   // On the portal (the web build), who is signed in: Brugere is offered to an administrator of the organization, and Projekter
   // shows Kom i gang from it. The portal's client is loaded only here, after the first screen, and the portal checks the role
   // again on every request.
@@ -594,7 +609,12 @@ export function App() {
       >
         {t.app.skipToContent}
       </button>
-      <div className="app grid min-h-screen grid-cols-[232px_minmax(0,1fr)] max-[1080px]:grid-cols-[200px_minmax(0,1fr)] max-[900px]:grid-cols-[minmax(0,1fr)] max-[900px]:grid-rows-[auto_1fr]">
+      <div
+        className={cn(
+          "app grid min-h-dvh max-[900px]:grid-cols-[minmax(0,1fr)] max-[900px]:grid-rows-[auto_1fr]",
+          folded ? "grid-cols-[64px_minmax(0,1fr)]" : "grid-cols-[232px_minmax(0,1fr)] max-[1080px]:grid-cols-[200px_minmax(0,1fr)]",
+        )}
+      >
         <Sidebar
           t={t}
           lang={lang}
@@ -611,6 +631,8 @@ export function App() {
           updater={updater}
           drawer={compact}
           open={drawer}
+          folded={!compact && folded}
+          fold={fold}
           people={portalAdmin}
           clients={portalOperator}
           calculations={calculations}
@@ -637,7 +659,7 @@ export function App() {
             12px on a phone, with room for a phone's rounded corners and home bar. */}
         <main
           inert={compact && drawer}
-          className="main @container/work min-w-0 max-w-[1480px] px-[32px] pt-[28px] pb-[56px] max-[1080px]:px-[22px] max-[1080px]:pt-[24px] max-[1080px]:pb-[48px] max-[900px]:px-4 max-[900px]:pt-4 max-[900px]:pb-[max(40px,env(safe-area-inset-bottom))] max-[520px]:px-3"
+          className="main @container/work mx-auto w-full min-w-0 max-w-[1760px] has-[.workbook]:max-w-none px-[32px] pt-[28px] pb-[56px] max-[1080px]:px-[22px] max-[1080px]:pt-[24px] max-[1080px]:pb-[48px] max-[900px]:px-4 max-[900px]:pt-4 max-[900px]:pb-[max(40px,env(safe-area-inset-bottom))] max-[520px]:px-3"
         >
           {langFailed ? <LoadFailed t={t} /> : null}
           {/* The demo build: an invented company, said on every place so no figure is taken for a real one. */}

@@ -103,7 +103,7 @@ function belowOneKrone(amount: string): boolean {
 
 /** A source named inline, before an amount from somewhere else than its column's usual source ("Budgetark"), and the
  * forecast's "Prognose": 10.5px/600 Ink 3 in a strong hairline. */
-export const TAG = "tag mr-[6px] rounded-[5px] border border-line-strong px-[5px] align-[1px] font-semibold text-[10.5px] text-ink-3";
+export const TAG = "tag mr-[6px] rounded-[5px] border border-line-strong px-[5px] align-[1px] font-semibold text-[11px] text-ink-3";
 
 // A figure in a table cell: whole kroner, or to the øre where the page shows exact figures. One whose source
 // isn't the column's usual one (`expected`) says where it is from, in words, before the figure, so a Budgetark
@@ -165,7 +165,10 @@ export function Money({
         // are quiet, 0.62em in Ink 3; a negative amount's in its full red, quiet by size alone, as faded red fell under
         // 4.5:1 in the light theme.
         // biome-ignore lint/suspicious/noArrayIndexKey: see above
-        <span key={i} className={minor ? "minor font-medium text-[0.62em] text-ink-3 tracking-normal [.neg_&]:text-inherit" : undefined}>
+        <span
+          key={i}
+          className={minor ? "minor font-medium text-[max(0.62em,11px)] text-ink-3 tracking-normal [.neg_&]:text-inherit" : undefined}
+        >
           {rolls ? <Roll text={part === "-" ? "\u2212" : part} /> : part === "-" ? "\u2212" : part}
         </span>
       ))}

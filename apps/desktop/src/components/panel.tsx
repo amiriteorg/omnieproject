@@ -69,7 +69,7 @@ export function AboutButton({ about, of }: { about: ReturnType<typeof useAbout>;
       aria-label={word}
       aria-labelledby={of ? `${about.button} ${of}` : undefined}
       onClick={about.toggle}
-      className="about inline-grid size-[24px] shrink-0 cursor-pointer place-items-center rounded-full border-0 bg-transparent p-0 text-ink-3 hover:bg-hover hover:text-ink aria-expanded:text-ink"
+      className="about inline-grid size-[24px] pointer-coarse:-m-[10px] pointer-coarse:size-[44px] shrink-0 cursor-pointer place-items-center rounded-full border-0 bg-transparent p-0 text-ink-3 hover:bg-hover hover:text-ink aria-expanded:text-ink"
     >
       <Icon name="info" size={15} />
     </button>

@@ -1179,6 +1179,20 @@ html:has(.save-bar) {
   input:not([type="checkbox"], [type="radio"], [type="range"]) {
     min-height: 44px;
   }
+  /* iOS zooms the page in on a field whose text is under 16px, and doesn't zoom out again. */
+  select,
+  textarea,
+  input:not([type="checkbox"], [type="radio"], [type="range"]) {
+    font-size: 16px;
+  }
+  /* A name that opens its page: as tall as a fingertip, taking no more room than its words. */
+  .row-link {
+    margin-block: -12px;
+    padding-block: 12px;
+  }
+  .crew-week {
+    min-height: 44px;
+  }
   .list-table .sort {
     min-height: 40px;
   }
