@@ -17,6 +17,7 @@ import { fromMenu } from "./menu.mjs";
 
 const axe = readFileSync(createRequire(import.meta.url).resolve("axe-core/axe.min.js"), "utf8");
 const url = process.argv[2] ?? "http://127.0.0.1:4797/";
+const pictures = process.argv[3] ?? null;
 const browser = await launch();
 const results = [];
 const check = (name, ok, detail = "") => results.push(`${ok ? "PASS" : "FAIL"}  ${name}${detail ? `  (${detail})` : ""}`);
@@ -611,6 +612,42 @@ for (const theme of ["light", "dark"]) {
       lines.every((l) => l.said === twice.includes(l)),
     JSON.stringify(lines),
   );
+  await pg.close();
+}
+
+// The audit of 2026-12-22: a job sold and budgeted in Omnie under a new number was in Budgetter alone: not among the projects,
+// and no one could be put on it.
+{
+  const pg = await page();
+  await toBudgets(pg);
+  await pg.locator(".budgets-ready li", { hasText: "Nørre Alle 23" }).getByRole("button", { name: "Lav budget" }).click();
+  await pg.getByRole("combobox", { name: "Projekt" }).selectOption({ label: "Nyt projektnummer…" });
+  await pg.keyboard.insertText("060");
+  await save(pg);
+  await approve(pg, "Overdraget");
+  await toPlace(pg, /^Projekter/);
+  const listed = pg.locator("main tbody tr", { hasText: "Nørre Alle 23" });
+  await listed.waitFor({ timeout: 10_000 }).catch(() => {});
+  check("a job budgeted in Omnie alone is among the projects, by name", (await listed.count()) === 1);
+  await listed.getByRole("button").first().click();
+  await pg.getByRole("heading", { name: "Nørre Alle 23", level: 1 }).waitFor();
+  const says = (await pg.locator("main").innerText()).replace(/\s+/g, " ");
+  if (pictures) await pg.screenshot({ path: `${pictures}/eget-projekt.png`, fullPage: true });
+  check(
+    "…its page has the budget's figures, and says where they are from",
+    says.includes("Budget i Omnie") &&
+      says.includes("Intet Budgetark. Tallene er fra budgettet godkendt i Omnie.") &&
+      !says.includes("NaN"),
+    says.slice(0, 700),
+  );
+  await pg
+    .getByRole("navigation")
+    .getByRole("button", { name: /^Bemanding/ })
+    .first()
+    .click();
+  await pg.getByRole("button", { name: "Sæt på projekt" }).first().click();
+  const offered = await pg.locator("option", { hasText: "060 Nørre Alle 23" }).count();
+  check("…and someone can be put on it", offered > 0);
   await pg.close();
 }
 

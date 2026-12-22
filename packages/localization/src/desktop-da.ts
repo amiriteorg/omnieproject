@@ -299,6 +299,7 @@ export const desktopDa: DesktopUi = {
     economic: "e-conomic",
     calculated: "Beregnet",
     omnie: "Justeret i Omnie",
+    budget: "Budget i Omnie",
   },
   missing: {
     "not-provided": "Ikke registreret i kilden",
@@ -328,6 +329,7 @@ export const desktopDa: DesktopUi = {
     contribution: "Dækningsbidrag (DB), oprindeligt budget",
     contributionLoss: "Underskud, oprindeligt budget",
     contributionIs: "Indtægter − omkostninger i Budget PROJEKT",
+    contributionIsOwn: "Solgt − omkostninger i budgettet i Omnie",
     contributionRatio: "Dækningsgrad (DG) {ratio}",
     endTitle: "Hvor ender vi?",
     endSays: {
@@ -426,6 +428,7 @@ export const desktopDa: DesktopUi = {
     budgetark: "Budgetark",
     file: "Fil",
     noBudgetark: "Intet Budgetark endnu. Læg det i Budgetark-mappen: det parres med projektet efter nummer.",
+    ownBudget: "Intet Budgetark. Tallene er fra budgettet godkendt i Omnie.",
     noSheetFigures: "Uden Budgetark: intet omkostningsbudget, tilbage af budget eller DB.",
     toSources: "Gå til Datakilder",
     economic: "e-conomic",

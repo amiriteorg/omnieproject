@@ -1,4 +1,4 @@
-import type { Figure, Plan } from "./ipc.ts";
+import type { Figure, Plan, ProjectRow } from "./ipc.ts";
 import { decimal } from "./portfolio-months.ts";
 import { scaled } from "./sort.ts";
 
@@ -30,6 +30,19 @@ export function contribution(plan: Plan | null): Figure {
   const cost = scaled(plan.costBudgetProject);
   if (sold === null || cost === null) return incomplete;
   return { state: "known", amount: decimal(sold - cost), source: "calculated" };
+}
+
+/** What a project was sold for and budgeted to cost, and its DB: its Budgetark's, or without one the budget approved in Omnie. */
+export function soldAs(row: ProjectRow): { readonly revenue: Figure; readonly cost: Figure; readonly db: Figure } {
+  if (row.plan || !row.budget) return { ...originalBudget(row.plan), db: contribution(row.plan) };
+  const { revenue, cost } = row.budget;
+  const sold = revenue.state === "known" ? scaled(revenue.amount) : null;
+  const spent = cost.state === "known" ? scaled(cost.amount) : null;
+  return {
+    revenue,
+    cost,
+    db: sold === null || spent === null ? incomplete : { state: "known", amount: decimal(sold - spent), source: "calculated" },
+  };
 }
 
 /** DG in percent to one decimal ("18.3", "-4.0"), rounded half away from zero; null where it has no meaning: DB

@@ -301,6 +301,7 @@ const EN = {
     economic: "e-conomic",
     calculated: "Calculated",
     omnie: "Adjusted in Omnie",
+    budget: "Budget in Omnie",
   },
   missing: {
     "not-provided": "Not recorded in the source",
@@ -330,6 +331,7 @@ const EN = {
     contribution: "Contribution margin (DB), original budget",
     contributionLoss: "Loss, original budget",
     contributionIs: "Revenue − costs in Budget PROJEKT",
+    contributionIsOwn: "Sold − costs in the budget in Omnie",
     contributionRatio: "Contribution ratio (DG) {ratio}",
     endTitle: "Where will we end up?",
     endSays: {
@@ -428,6 +430,7 @@ const EN = {
     budgetark: "Budgetark",
     file: "File",
     noBudgetark: "No Budgetark yet. Put it in the Budgetark folder: it pairs with this project by number.",
+    ownBudget: "No Budgetark. The figures are from the budget approved in Omnie.",
     noSheetFigures: "Without a Budgetark: no cost budget, budget left or contribution.",
     toSources: "Go to Data sources",
     economic: "e-conomic",

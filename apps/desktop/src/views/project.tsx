@@ -5,7 +5,7 @@ import { KpiStrip, Panel, QuietButton } from "../components/panel.tsx";
 import { bringTo } from "../components/section-bar.tsx";
 import { BudgetBar, DrawScope, Kpi, Money, StatusBadge, sourceNote } from "../components.tsx";
 import { Icon } from "../icons.tsx";
-import { contribution, contributionRatio, originalBudget } from "../lib/contribution.ts";
+import { contributionRatio, soldAs } from "../lib/contribution.ts";
 import { capabilities, type EconomicProject, type Figure, type Portfolio, type ProjectRow } from "../lib/ipc.ts";
 import { economicInvoiced } from "../lib/payment-plan.ts";
 import { fixesOf, moreText } from "../lib/to-fix.ts";
@@ -182,8 +182,8 @@ export function ProjectView({
   toHours?: (() => void) | null;
 }) {
   const fixes = fixesOf(t, lang, row);
-  const db = contribution(row.plan);
-  const original = originalBudget(row.plan);
+  const original = soldAs(row);
+  const { db } = original;
   const dg = contributionRatio(db, original.revenue);
   const [asking, setAsking] = useState(false);
   // The last read of Fra e-conomic, for the pairing it was read for: a figure read for an earlier pairing is never
@@ -218,6 +218,8 @@ export function ProjectView({
   // Without a Budgetark there is no cost budget, budget left or contribution to draw: said once, with the way to it, in
   // place of two panels of dashes (the audit of 2026-12-21, shell 5).
   const noSheet = row.costBudget.state === "missing" && row.costBudget.reason === "no-budgetark";
+  // Budgeted in Omnie, and e-conomic doesn't have it yet: nothing spent or invoiced to hold against it.
+  const unspent = row.budget !== undefined && row.economic === null;
   // Opened from a scrolled list or another project, a project's page always starts at its top.
   useLayoutEffect(() => {
     window.scrollTo(0, 0);
@@ -337,7 +339,7 @@ export function ProjectView({
           </KpiStrip>
 
           <div className="stands mb-4 grid grid-cols-2 gap-x-14 gap-y-4 @min-[1100px]/work:grid-cols-3 @max-[820px]/work:grid-cols-1">
-            {noSheet ? null : (
+            {noSheet || unspent ? null : (
               <Stand
                 t={t}
                 lang={lang}
@@ -356,18 +358,20 @@ export function ProjectView({
                 bar="spent"
               />
             )}
-            <Stand
-              t={t}
-              lang={lang}
-              title={t.columns.leftToInvoice}
-              overTitle={t.project.invoicedBeyondSoldBy}
-              figure={row.leftToInvoice}
-              formula={t.project.leftToInvoiceIs}
-              part={row.invoiced}
-              whole={row.revenue}
-              bar="invoiced"
-              wide={noSheet}
-            />
+            {unspent ? null : (
+              <Stand
+                t={t}
+                lang={lang}
+                title={t.columns.leftToInvoice}
+                overTitle={t.project.invoicedBeyondSoldBy}
+                figure={row.leftToInvoice}
+                formula={t.project.leftToInvoiceIs}
+                part={row.invoiced}
+                whole={row.revenue}
+                bar="invoiced"
+                wide={noSheet}
+              />
+            )}
             {/* Dækningsbidrag on the original budget, and dækningsgrad, across the row beneath the two: worked out here,
               exactly, of Budget PROJEKT's revenue and cost (lib/contribution.ts). */}
             {noSheet ? (
@@ -386,7 +390,7 @@ export function ProjectView({
                 title={t.project.contribution}
                 overTitle={t.project.contributionLoss}
                 figure={db}
-                formula={t.project.contributionIs}
+                formula={row.budget ? t.project.contributionIsOwn : t.project.contributionIs}
                 // The bar is the contribution's own share of the revenue, as its figure is: it was the cost's, 81 % full under a
                 // contribution of 19 % (the review of 2026-12-22). At a loss, the cost past the revenue, in red.
                 part={db.state === "known" && !db.amount.startsWith("-") ? db : original.cost}
@@ -545,7 +549,7 @@ export function ProjectView({
                       </div>
                     </>
                   ) : (
-                    <p className="m-0 text-ink-3">{t.project.noBudgetark}</p>
+                    <p className="m-0 text-ink-3">{row.budget ? t.project.ownBudget : t.project.noBudgetark}</p>
                   )}
                 </Panel>
                 <Panel as="article" className="grid content-start gap-1.5 px-5 py-4">
