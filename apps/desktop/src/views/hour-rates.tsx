@@ -89,7 +89,7 @@ export function HourRatesPanel({ t, lang, records, today }: { t: DesktopUi; lang
           </button>
         </p>
       ) : rows.length === 0 ? (
-        <p className="m-0 px-5 pt-3 pb-4 text-[13.5px] text-ink-3">{t.fitters.noFitters}</p>
+        <p className="m-0 px-5 pt-3 pb-4 text-body text-ink-3">{t.fitters.noFitters}</p>
       ) : (
         <>
           {missing.length > 0 && missing[0] ? (
@@ -141,7 +141,7 @@ export function HourRatesPanel({ t, lang, records, today }: { t: DesktopUi; lang
           {said ? (
             <p
               className={cn(
-                "m-0 flex flex-wrap items-center gap-x-3 border-border border-t px-5 py-3 text-[13px]",
+                "m-0 flex flex-wrap items-center gap-x-3 border-border border-t px-5 py-3 text-body",
                 said.bad ? "text-bad" : "text-ink-2",
               )}
               role={said.bad ? "alert" : "status"}
@@ -208,8 +208,8 @@ function RateLine({
   return (
     <li className="flex flex-wrap items-center gap-x-4 gap-y-1.5 border-border border-t px-5 py-2.5">
       <span className="grid min-w-0 flex-1 gap-0.5">
-        <span className="font-medium text-[14px] text-ink">{row.name}</span>
-        <span className="text-[12.5px] text-ink-3 tabular-nums">
+        <span className="font-medium text-body text-ink">{row.name}</span>
+        <span className="text-note text-ink-3 tabular-nums">
           {row.now ? (
             fill(t.fitters.from, { date: formatDate(lang, row.now.from) })
           ) : (
@@ -232,7 +232,7 @@ function RateLine({
           ) : null}
         </span>
       </span>
-      {row.now ? <span className="font-medium text-[14px] tabular-nums">{money(row.now.rate)}</span> : null}
+      {row.now ? <span className="font-medium text-body tabular-nums">{money(row.now.rate)}</span> : null}
       {editing ? null : (
         <QuietButton
           ref={opener}
@@ -322,7 +322,7 @@ function RateForm({
             aria-invalid={problem !== null}
             aria-describedby={problem ? `${id}-hint ${id}-problem` : `${id}-hint`}
           />
-          <span id={`${id}-hint`} className="text-[12px] text-ink-3">
+          <span id={`${id}-hint`} className="text-note text-ink-3">
             {r.rateHint}
           </span>
         </label>
@@ -338,7 +338,7 @@ function RateForm({
             aria-describedby={`${id}-from-hint`}
           />
         </label>
-        <p id={`${id}-from-hint`} className="m-0 min-w-[12rem] flex-1 self-center text-[12.5px] text-ink-3">
+        <p id={`${id}-from-hint`} className="m-0 min-w-[12rem] flex-1 self-center text-note text-ink-3">
           {r.fromHint}
         </p>
       </div>

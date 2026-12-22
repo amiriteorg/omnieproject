@@ -164,15 +164,15 @@ export const amount = (lang: Lang, d: Dec): string =>
   formatAmount(lang, d.toDecimalPlaces(2).toFixed(), d.toDecimalPlaces(2).isInteger() ? 0 : 2).replace(/^-/, "\u2212");
 
 const CELL = "px-2 py-1.5 align-top";
-const HEAD = "px-2 pt-2 pb-1.5 text-left align-bottom font-medium text-[12.5px] text-ink-3";
+const HEAD = "px-2 pt-2 pb-1.5 text-left align-bottom font-medium text-note text-ink-3";
 const ITEMS_LIST = "calc-known-items";
 
 /** A key figure: its label, the amount large, or a dash with why it isn't known; a line under it. */
 export function Key({ label, value, note }: { label: string; value: ReactNode | null; note: ReactNode }) {
   return (
     <div className="kpi min-w-0 px-[18px] pt-[16px] pb-[17px]">
-      <dt className="text-[13px] text-ink-2">{label}</dt>
-      <dd className="m-0 mt-[10px] whitespace-nowrap font-semibold text-[22px] leading-[1.2] tracking-[-0.02em] tabular-nums">
+      <dt className="text-body text-ink-3">{label}</dt>
+      <dd className="m-0 mt-[10px] whitespace-nowrap font-semibold text-figure leading-[1.2] tracking-[-0.02em] tabular-nums">
         {value ?? <span className="text-ink-3">–</span>}
       </dd>
       {note ? <dd className={KPI_NOTE}>{note}</dd> : null}
@@ -541,15 +541,15 @@ export function CalculationEditor({
   return (
     <div className={cn("calculation-editor grid gap-4 pb-24", LOCKED_FIELDS)}>
       {dropping ? <DropHint text={c.file.drop} /> : null}
-      <p className="m-0 -mb-2">{leave}</p>
       <PageHead
+        parent={{ label: backLabel ?? c.back, go: close }}
         className="mb-0"
         title={working.title.trim() || c.newTitle}
         beside={
           // A saved draft says nothing here: how far its quote has come is said right under it.
           head && !approved && !dirty ? null : (
             <span
-              className={cn("calc-state inline-flex items-center gap-1.5 font-medium text-[13px]", approved ? "text-good" : "text-ink-2")}
+              className={cn("calc-state inline-flex items-center gap-1.5 font-medium text-body", approved ? "text-good" : "text-ink-2")}
             >
               {approved ? <Icon name="check" size={15} /> : null}
               {approved ? c.state.approved : c.unsaved}
@@ -808,8 +808,8 @@ export function CalculationEditor({
             void save();
           }}
         >
-          <span className="font-medium text-[13px] text-ink-2">{c.unsaved}</span>
-          <button type="button" className={cn(LINK, "text-[13px]")} onClick={discard}>
+          <span className="font-medium text-body text-ink-2">{c.unsaved}</span>
+          <button type="button" className={cn(LINK, "text-body")} onClick={discard}>
             {c.discard}
           </button>
           <input
@@ -897,7 +897,7 @@ function Pricing({
             value={value}
             label={c.ruleValue[p.rule]}
             disabled={!editable}
-            className="calc-price-rule h-9 text-[14px]"
+            className="calc-price-rule h-9 text-body"
             // A DG has a price only below 100 % (the price is the cost over 1 - DG), and the record keeps one from -900 %
             // (@omnie/finance's readPricing): outside that it is said in the field, never worked out.
             {...(p.rule === "margin" ? { range: MARGIN_RANGE } : {})}
@@ -1023,7 +1023,7 @@ function Group({
             label={c.groupName}
             max={CALCULATION_TEXT}
             disabled={!editable}
-            className="h-9 font-semibold text-[15px]"
+            className="h-9 font-semibold text-title"
             onValue={(v) => change((x) => updateGroup(x, group.id, { name: v }), `group-name:${group.id}`)}
           />
         </div>
@@ -1057,7 +1057,7 @@ function Group({
             onValue={(v) => change((x) => updateGroup(x, group.id, { unit: v }), `group-unit:${group.id}`)}
           />
         </div>
-        <p className="m-0 min-w-[200px] flex-[2] pb-2 text-[13px] text-ink-2 tabular-nums">
+        <p className="m-0 min-w-[200px] flex-[2] pb-2 text-body text-ink-2 tabular-nums">
           {figures?.unitPrice.known
             ? fill(c.groupTotal, {
                 count: formatAmount(lang, group.count),
@@ -1129,7 +1129,7 @@ function Group({
         </div>
       ) : null}
       <ScrollX className="px-3 pb-3">
-        <table className="w-full min-w-[760px] table-fixed border-collapse text-[13.5px]">
+        <table className="w-full min-w-[760px] table-fixed border-collapse text-body">
           <thead>
             <tr>
               <th className={HEAD}>{c.lineText}</th>
@@ -1211,7 +1211,7 @@ function Group({
                           onValue={(v) => change((x) => updateLine(x, group.id, line.id, { percent: v }), `percent:${line.id}`)}
                         />
                       </td>
-                      <td className={cn(CELL, "pt-3 text-[12.5px] text-ink-3")} colSpan={2}>
+                      <td className={cn(CELL, "pt-3 text-note text-ink-3")} colSpan={2}>
                         {c.percentOf}
                       </td>
                     </>
@@ -1260,7 +1260,7 @@ function Group({
             {c.addPercent}
           </QuietButton>
           {/* Said once, under the first type: it is the same in every one (the audit of 2026-12-21). */}
-          {index === 0 ? <span className="calc-enter-hint ml-auto text-[12.5px] text-ink-3">{c.enterHint}</span> : null}
+          {index === 0 ? <span className="calc-enter-hint ml-auto text-note text-ink-3">{c.enterHint}</span> : null}
         </div>
       ) : null}
     </Panel>
@@ -1308,7 +1308,7 @@ function Budget({
     <Panel aria-labelledby="calc-budget">
       <PanelHead id="calc-budget" title={c.budget} info={c.budgetNote} />
       <ScrollX className="px-3 pb-2">
-        <table className="w-full min-w-[560px] border-collapse text-[13.5px]">
+        <table className="w-full min-w-[560px] border-collapse text-body">
           <thead>
             <tr>
               <th className={cn(HEAD, "w-[12%]")}>{c.budgetNumber}</th>
@@ -1374,7 +1374,7 @@ function Budget({
           </tbody>
         </table>
       </ScrollX>
-      <p className={cn("m-0 px-5 pb-3 text-[13px]", off ? "text-bad" : "text-ink-3")} role="status">
+      <p className={cn("m-0 px-5 pb-3 text-body", off ? "text-bad" : "text-ink-3")} role="status">
         {off ? fill(c.undistributedNote, { amount: amount(lang, figures.undistributed) }) : c.distributed}
       </p>
       {editable ? (
@@ -1403,7 +1403,7 @@ function Budget({
             {c.addBudgetLine}
           </QuietButton>
           {problem ? (
-            <p className="m-0 basis-full text-[12.5px] text-bad" role="alert">
+            <p className="m-0 basis-full text-note text-bad" role="alert">
               {problem}
             </p>
           ) : null}
@@ -1436,7 +1436,7 @@ export function History({
       ) : (
         <ol className="m-0 grid list-none gap-0 px-5 pb-3">
           {versions.map((v) => (
-            <li key={v.version} className="flex flex-wrap items-baseline gap-x-3 gap-y-1 border-border border-t py-2 text-[13.5px]">
+            <li key={v.version} className="flex flex-wrap items-baseline gap-x-3 gap-y-1 border-border border-t py-2 text-body">
               <span className="font-medium">{fill(c.historyItem, { version: v.version })}</span>
               <span className="text-ink-3">{fill(c.historyBy, { when: formatDateTime(lang, v.at), name: v.byName })}</span>
               {v.note ? <span className="text-ink-2">“{v.note}”</span> : null}
@@ -1550,10 +1550,10 @@ export function Approve({
         >
           <form onSubmit={(e) => void submit(e)} className="grid gap-4">
             <AlertDialogHeader>
-              <AlertDialogTitle className="text-[17px] text-ink">
+              <AlertDialogTitle className="text-lead text-ink">
                 {fill(c.approveTitle, { title: title.trim() || c.newTitle })}
               </AlertDialogTitle>
-              <AlertDialogDescription className="text-[13.5px] text-ink-2">
+              <AlertDialogDescription className="text-body text-ink-2">
                 {fill(c.approveBody, { version: head.version + (asks && number !== null ? 1 : 0) })}
               </AlertDialogDescription>
             </AlertDialogHeader>
@@ -1585,7 +1585,7 @@ export function Approve({
               </div>
             ) : null}
             {problem ? (
-              <p className="m-0 text-[13px] text-bad" role="alert">
+              <p className="m-0 text-body text-bad" role="alert">
                 {problem}
               </p>
             ) : null}

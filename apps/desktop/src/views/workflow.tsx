@@ -165,10 +165,10 @@ export function Workflow({ t, lang, records, role }: { t: DesktopUi; lang: Lang;
           </Segmented>
         </Row>
       </div>
-      {may ? null : <p className="m-0 text-[12.5px] text-ink-3">{w.readOnly}</p>}
+      {may ? null : <p className="m-0 text-note text-ink-3">{w.readOnly}</p>}
       {said ? (
         <p
-          className={cn("workflow-said m-0 flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px]", said.bad ? "text-bad" : "text-ink-2")}
+          className={cn("workflow-said m-0 flex flex-wrap items-center gap-x-3 gap-y-1 text-body", said.bad ? "text-bad" : "text-ink-2")}
           role={said.bad ? "alert" : "status"}
         >
           {said.text}
@@ -227,8 +227,8 @@ function HoursPeriodSetting({
     <div className="workflow-hours grid gap-4 py-4 first:pt-0 last:pb-0">
       <div className="grid gap-3 @2xl:grid-cols-[minmax(0,1fr)_minmax(0,auto)] @2xl:items-center @2xl:gap-8">
         <div className="grid gap-1">
-          <span className="font-medium text-ink text-sm leading-none">{w.hours}</span>
-          <p className="m-0 text-[12.5px] text-ink-3">{w.hoursHint}</p>
+          <span className="font-medium text-ink text-body leading-none">{w.hours}</span>
+          <p className="m-0 text-note text-ink-3">{w.hoursHint}</p>
         </div>
         <div className="min-w-0 @2xl:justify-self-end">
           <Segmented label={w.hours}>
@@ -271,7 +271,7 @@ function HoursPeriodSetting({
               onKeyDown={enter}
             />
             {everyBad ? (
-              <span id={`${everyId}-range`} className="text-[12px] text-bad">
+              <span id={`${everyId}-range`} className="text-note text-bad">
                 {fill(w.range, { max })}
               </span>
             ) : null}
@@ -322,7 +322,7 @@ function HoursPeriodSetting({
             <li
               key={p.from}
               className={cn(
-                "grid gap-0.5 rounded-md border px-3 py-1.5 text-[13px]",
+                "grid gap-0.5 rounded-md border px-3 py-1.5 text-body",
                 i === 0 ? "border-[var(--accent)] bg-surface-2" : "border-border bg-surface",
               )}
             >
@@ -330,7 +330,7 @@ function HoursPeriodSetting({
                 {i === 0 ? <span className="sr-only">{w.now}: </span> : null}
                 {periodSpan(lang, p)}
               </span>
-              <span className="text-[11.5px] text-ink-3 tabular-nums">
+              <span className="text-note text-ink-3 tabular-nums">
                 {fill(w.dueOn, { date: periodSpan(lang, { from: dueBy(p, dueDays), to: dueBy(p, dueDays) }) })}
               </span>
             </li>
@@ -371,12 +371,12 @@ function DueSetting({ t, dueDays, disabled, keep }: { t: DesktopUi; dueDays: num
               if (e.key === "Enter") leave();
             }}
           />
-          <span id={`${id}-unit`} className="text-[13px] text-ink-2">
+          <span id={`${id}-unit`} className="text-body text-ink-2">
             {w.dueUnit}
           </span>
         </div>
         {bad ? (
-          <span id={`${id}-range`} className="text-[12px] text-bad">
+          <span id={`${id}-range`} className="text-note text-bad">
             {fill(w.dueRange, { max: DUE_DAYS_MAX })}
           </span>
         ) : null}

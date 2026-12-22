@@ -155,7 +155,7 @@ export function WorkbookPage({
       <button type="button" className={LINK} onClick={from?.back ?? close}>
         {from ? fill(w.backTo, { place: from.title }) : w.back}
       </button>
-      <h1 className="m-0 min-w-0 flex-1 truncate font-[650] text-[19px] tracking-[-0.02em]" title={name}>
+      <h1 className="m-0 min-w-0 flex-1 truncate font-semibold text-lead tracking-[-0.02em]" title={name}>
         {name}
       </h1>
       <div className="ml-auto flex items-center gap-1.5">
@@ -181,7 +181,7 @@ export function WorkbookPage({
           </Button>
         ) : null}
       </div>
-      <p className="m-0 w-full text-[12.5px] text-ink-3">
+      <p className="m-0 w-full text-note text-ink-3">
         {from
           ? from.give
             ? w.asSheet
@@ -216,7 +216,7 @@ export function WorkbookPage({
             tabIndex={i === sheet ? 0 : -1}
             data-sheet={i}
             className={cn(
-              "h-8 flex-none cursor-pointer whitespace-nowrap rounded-md border-0 bg-transparent px-3 text-[13px] text-ink-2 hover:bg-hover pointer-coarse:h-11 pointer-coarse:text-[15px]",
+              "h-8 flex-none cursor-pointer whitespace-nowrap rounded-md border-0 bg-transparent px-3 text-body text-ink-2 hover:bg-hover pointer-coarse:h-11 pointer-coarse:text-title",
               i === sheet && "bg-surface font-semibold text-ink shadow-[inset_0_-2px_0_var(--accent)]",
             )}
             onClick={() => {
@@ -869,7 +869,7 @@ function SheetDesk({
             aria-label={w.content}
             aria-invalid={typing?.problem ? true : undefined}
             aria-describedby={typing?.problem ? "workbook-problem" : undefined}
-            className={cn(FIELD, "h-8 flex-1 font-mono text-[12.5px] pointer-coarse:h-10 pointer-coarse:text-[15px]")}
+            className={cn(FIELD, "h-8 flex-1 font-mono text-note pointer-coarse:h-10 pointer-coarse:text-title")}
             autoComplete="off"
             spellCheck={false}
             value={typing ? typing.text : desk.typed({ sheet, ...at })}
@@ -891,7 +891,7 @@ function SheetDesk({
           }}
         />
         {typing?.problem ? (
-          <p id="workbook-problem" role="alert" className="m-0 flex-none border-line border-b px-3 py-1.5 text-[13px] text-bad">
+          <p id="workbook-problem" role="alert" className="m-0 flex-none border-line border-b px-3 py-1.5 text-body text-bad">
             {typing.problem}
           </p>
         ) : null}
@@ -906,7 +906,7 @@ function SheetDesk({
           aria-multiselectable="true"
           aria-activedescendant={cellId(at.row, at.column)}
           tabIndex={0}
-          className="relative min-h-0 flex-1 cursor-cell select-none overflow-auto overscroll-contain text-[13px] tabular-nums outline-none focus-visible:ring-0 pointer-coarse:text-[14.5px]"
+          className="relative min-h-0 flex-1 cursor-cell select-none overflow-auto overscroll-contain text-body tabular-nums outline-none focus-visible:ring-0 pointer-coarse:text-title"
           onScroll={look}
           onKeyDown={keys}
           onPointerDown={down}
@@ -963,7 +963,7 @@ function SheetDesk({
         </div>
         <div className="flex flex-none items-center gap-3 border-line border-t bg-surface-2 px-1.5 py-1">
           {tabs}
-          <p className="workbook-sum m-0 flex flex-none gap-3 pr-1.5 text-[12.5px] text-ink-3 tabular-nums" role="status">
+          <p className="workbook-sum m-0 flex flex-none gap-3 pr-1.5 text-note text-ink-3 tabular-nums" role="status">
             {numbers ? (
               <>
                 <span>
@@ -992,7 +992,7 @@ function AddressField({ label, address, find }: { label: string; address: string
     <input
       aria-label={label}
       title={label}
-      className={cn(FIELD, "h-8 w-[104px] flex-none px-2 text-center text-[13px] tabular-nums pointer-coarse:h-10")}
+      className={cn(FIELD, "h-8 w-[104px] flex-none px-2 text-center text-body tabular-nums pointer-coarse:h-10")}
       autoComplete="off"
       value={text}
       onFocus={(e) => e.currentTarget.select()}
@@ -1038,21 +1038,21 @@ function Beside({
     <li key={key}>
       <button
         type="button"
-        className="-mx-2 grid w-[calc(100%+1rem)] cursor-pointer grid-cols-[minmax(0,1fr)_auto] gap-x-2.5 rounded-md border-0 bg-transparent px-2 py-1 text-left text-[13px] hover:bg-hover pointer-coarse:py-2.5"
+        className="-mx-2 grid w-[calc(100%+1rem)] cursor-pointer grid-cols-[minmax(0,1fr)_auto] gap-x-2.5 rounded-md border-0 bg-transparent px-2 py-1 text-left text-body hover:bg-hover pointer-coarse:py-2.5"
         onClick={() => jump(to)}
       >
         <span className="truncate text-ink">{name || address}</span>
         <span className="tabular-nums">{value}</span>
-        <span className="col-span-2 truncate text-[11.5px] text-ink-3">{address}</span>
+        <span className="col-span-2 truncate text-note text-ink-3">{address}</span>
       </button>
     </li>
   );
   const list = (title: string, rows: ReactNode[], more: number) =>
     rows.length === 0 ? null : (
       <section>
-        <h3 className="mt-4 mb-1 font-medium text-[12px] text-ink-3">{title}</h3>
+        <h3 className="mt-4 mb-1 font-medium text-note text-ink-3">{title}</h3>
         <ul className="m-0 list-none p-0">{rows}</ul>
-        {more > 0 ? <p className="m-0 mt-1 text-[12px] text-ink-3">{fill(w.more, { count: more })}</p> : null}
+        {more > 0 ? <p className="m-0 mt-1 text-note text-ink-3">{fill(w.more, { count: more })}</p> : null}
       </section>
     );
   return (
@@ -1061,21 +1061,21 @@ function Beside({
       className="workbook-beside hidden min-h-0 overflow-auto border-line border-l px-4 py-3.5 @min-[1080px]/work:block"
     >
       <div className="flex items-baseline justify-between gap-2">
-        <h2 className="m-0 truncate font-medium text-[12px] text-ink-3">{cellName(at.row, at.column)}</h2>
+        <h2 className="m-0 truncate font-medium text-note text-ink-3">{cellName(at.row, at.column)}</h2>
         {back ? (
-          <button type="button" className={cn(LINK, "text-[12px]")} onClick={back}>
+          <button type="button" className={cn(LINK, "text-note")} onClick={back}>
             {w.goBack}
           </button>
         ) : null}
       </div>
       {cell && said !== "" && !isWords ? (
         <>
-          <p className="m-0 mt-1.5 text-[13px] text-ink-2">
+          <p className="m-0 mt-1.5 text-body text-ink-2">
             {[desk.name(place), desk.heading(place)].filter((x, i, all) => x && all.indexOf(x) === i).join(" · ")}
           </p>
           <p
             className={cn(
-              "m-0 mt-0.5 truncate font-semibold text-[24px] tabular-nums tracking-[-0.02em]",
+              "m-0 mt-0.5 truncate font-semibold text-figure tabular-nums tracking-[-0.02em]",
               isError(cell.value) && "text-bad",
             )}
           >
@@ -1084,13 +1084,13 @@ function Beside({
         </>
       ) : null}
       {doubt ? (
-        <p className="m-0 mt-3 border-warn border-l-2 pl-2.5 text-[12.5px] text-ink-2">
+        <p className="m-0 mt-3 border-warn border-l-2 pl-2.5 text-note text-ink-2">
           {doubt.kind === "differs"
             ? fill(w.differs, { omnie: typeof doubt.omnie === "number" ? String(doubt.omnie) : String(doubt.omnie ?? "") })
             : fill(doubt.outdated ? w.outdated : w.unreadable, { why: doubt.why })}
         </p>
       ) : null}
-      {note ? <p className="m-0 mt-3 whitespace-pre-wrap border-line-strong border-l-2 pl-2.5 text-[12.5px] text-ink-2">{note}</p> : null}
+      {note ? <p className="m-0 mt-3 whitespace-pre-wrap border-line-strong border-l-2 pl-2.5 text-note text-ink-2">{note}</p> : null}
       {list(
         w.from,
         sources.slice(0, 9).map((a) => {
@@ -1140,7 +1140,7 @@ function SheetList({ t, desk, sheet, after }: { t: DesktopUi; desk: Desk; sheet:
               type="button"
               aria-pressed={c.column === column}
               className={cn(
-                "h-10 flex-none cursor-pointer whitespace-nowrap rounded-md border border-border bg-surface px-3 text-[14px] text-ink-2",
+                "h-10 flex-none cursor-pointer whitespace-nowrap rounded-md border border-border bg-surface px-3 text-body text-ink-2",
                 c.column === column && "border-primary bg-primary font-semibold text-primary-foreground",
               )}
               onClick={() => setColumn(c.column)}
@@ -1154,11 +1154,11 @@ function SheetList({ t, desk, sheet, after }: { t: DesktopUi; desk: Desk; sheet:
       <div className="overflow-hidden rounded-xl border border-border bg-surface">
         {lines.map((l) =>
           l.kind === "heading" ? (
-            <h2 key={l.row} className="m-0 border-line border-b bg-surface-2 px-4 pt-4 pb-2 font-semibold text-[13px] text-ink-2">
+            <h2 key={l.row} className="m-0 border-line border-b bg-surface-2 px-4 pt-4 pb-2 font-semibold text-body text-ink-2">
               {l.name}
             </h2>
           ) : l.kind === "text" ? (
-            <p key={l.row} className="m-0 border-line border-b px-4 py-3 text-[14.5px] text-ink-2">
+            <p key={l.row} className="m-0 border-line border-b px-4 py-3 text-title text-ink-2">
               {l.name}
             </p>
           ) : (
@@ -1205,7 +1205,7 @@ function SheetLine({
       <button
         type="button"
         aria-expanded={open}
-        className="grid min-h-[52px] w-full cursor-pointer grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 border-0 bg-transparent px-4 py-2.5 text-left text-[15.5px]"
+        className="grid min-h-[52px] w-full cursor-pointer grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 border-0 bg-transparent px-4 py-2.5 text-left text-title"
         onClick={toggle}
       >
         <span className={cn("[overflow-wrap:anywhere]", line.strong && "font-semibold")}>{line.name}</span>
@@ -1246,7 +1246,7 @@ function LineField({ t, desk, at, after }: { t: DesktopUi; desk: Desk; at: Place
   const id = `line-${at.sheet}-${at.row}-${at.column}`;
   if (cell?.formula)
     return (
-      <div className="flex min-h-10 items-center justify-between gap-3 text-[15px]">
+      <div className="flex min-h-10 items-center justify-between gap-3 text-title">
         <span className="text-ink-2">{name}</span>
         <span className="tabular-nums">{desk.shows(cell)}</span>
       </div>
@@ -1261,13 +1261,13 @@ function LineField({ t, desk, at, after }: { t: DesktopUi; desk: Desk; at: Place
     after();
   };
   return (
-    <div className="flex min-h-10 flex-wrap items-center justify-between gap-x-3 text-[15px]">
+    <div className="flex min-h-10 flex-wrap items-center justify-between gap-x-3 text-title">
       <label htmlFor={id} className="text-ink-2">
         {name}
       </label>
       <input
         id={id}
-        className={cn(FIELD, "h-11 w-[52%] text-[16px]", number && "text-right tabular-nums")}
+        className={cn(FIELD, "h-11 w-[52%] text-lead", number && "text-right tabular-nums")}
         inputMode={number ? "decimal" : undefined}
         autoComplete="off"
         aria-invalid={problem || undefined}
@@ -1279,7 +1279,7 @@ function LineField({ t, desk, at, after }: { t: DesktopUi; desk: Desk; at: Place
         }}
       />
       {problem ? (
-        <p role="alert" className="m-0 w-full text-[13px] text-bad">
+        <p role="alert" className="m-0 w-full text-body text-bad">
           {t.workbooks.formulaProblem}
         </p>
       ) : null}

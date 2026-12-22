@@ -266,7 +266,7 @@ export function TeamHoursView({
               >
                 <Icon name="back" />
               </QuietButton>
-              <span className="min-w-[9.5em] text-center font-medium text-[13.5px] tabular-nums" aria-live="polite">
+              <span className="min-w-[9.5em] text-center font-medium text-body tabular-nums" aria-live="polite">
                 {capital(name)}
               </span>
               <QuietButton
@@ -354,7 +354,7 @@ export function TeamHoursView({
               <p className={EMPTY}>
                 {fill(w.none, { month: name })}
                 <br />
-                <span className="text-[13px]">{w.noneHint}</span>
+                <span className="text-body">{w.noneHint}</span>
               </p>
             </Panel>
           ) : (
@@ -364,7 +364,7 @@ export function TeamHoursView({
               <div className="hours-says flex flex-wrap items-center gap-x-3 gap-y-2">
                 <p
                   aria-live="polite"
-                  className="hours-says-text m-0 font-semibold text-[20px] text-ink leading-[1.3] tracking-[-0.018em] tabular-nums"
+                  className="hours-says-text m-0 font-semibold text-lead text-ink leading-[1.3] tracking-[-0.018em] tabular-nums"
                 >
                   {hoursSays(t, lang, { name, period, due, today }, people, taken)}
                 </p>
@@ -530,7 +530,7 @@ function Flaws({
               key={`${f.kind}${f.person}${"date" in f ? f.date : ""}${f.kind === "not-on" ? f.project : ""}`}
               className="flex flex-wrap items-center gap-x-3 gap-y-1.5 px-5 py-2"
             >
-              <span className="min-w-0 flex-1 text-[13.5px] text-ink-2">{text(f)}</span>
+              <span className="min-w-0 flex-1 text-body text-ink-2">{text(f)}</span>
               {f.kind === "unapproved" && approves && person ? (
                 <QuietButton onClick={() => approve(person)}>
                   <Icon name="check" />
@@ -714,7 +714,7 @@ function Grid({
           {w.spanHint}
         </p>
         <table
-          className="team-table w-full min-w-[960px] table-fixed select-none border-separate border-spacing-[2px] text-[11.5px] @max-[700px]/work:min-w-[1100px]"
+          className="team-table w-full min-w-[960px] table-fixed select-none border-separate border-spacing-[2px] text-note @max-[700px]/work:min-w-[1100px]"
           onPointerDown={onPointerDown}
           onPointerMove={onPointerMove}
           onPointerUp={onPointerUp}
@@ -737,7 +737,7 @@ function Grid({
           </colgroup>
           <thead>
             <tr>
-              <th scope="col" className="sticky left-0 z-[1] bg-card px-2 pb-1 text-left align-bottom font-medium text-[12.5px] text-ink-3">
+              <th scope="col" className="sticky left-0 z-[1] bg-card px-2 pb-1 text-left align-bottom font-medium text-note text-ink-3">
                 {w.grid.person}
               </th>
               {days.map((d) => (
@@ -769,7 +769,7 @@ function Grid({
                         else take(d, d);
                       }}
                     >
-                      <span className="block text-[10px]" aria-hidden="true">
+                      <span className="block text-note" aria-hidden="true">
                         {weekdayLetter(lang, d)}
                       </span>
                       <span aria-hidden="true">{Number(d.slice(8))}</span>
@@ -778,11 +778,11 @@ function Grid({
                   )}
                 </th>
               ))}
-              <th scope="col" className="pb-1 text-right align-bottom font-medium text-[12.5px] text-ink-3">
+              <th scope="col" className="pb-1 text-right align-bottom font-medium text-note text-ink-3">
                 {/* The days taken, their hours below: the readout of the span. */}
-                {span ? <span className="text-[11px] text-ink">{periodSpan(lang, span)}</span> : w.grid.total}
+                {span ? <span className="text-note text-ink">{periodSpan(lang, span)}</span> : w.grid.total}
               </th>
-              <th scope="col" className="pb-1 pl-3 text-left align-bottom font-medium text-[12.5px] text-ink-3">
+              <th scope="col" className="pb-1 pl-3 text-left align-bottom font-medium text-note text-ink-3">
                 {w.grid.state}
               </th>
             </tr>
@@ -795,7 +795,7 @@ function Grid({
                   <th scope="row" className="sticky left-0 z-[1] bg-card px-2 py-0 text-left font-normal">
                     <button
                       type="button"
-                      className="row-link w-full cursor-pointer truncate border-0 bg-transparent p-0 py-1.5 text-left font-medium text-[13px] text-ink decoration-[var(--line-strong)] underline-offset-[3px] hover:underline"
+                      className="row-link w-full cursor-pointer truncate border-0 bg-transparent p-0 py-1.5 text-left font-medium text-body text-ink decoration-[var(--line-strong)] underline-offset-[3px] hover:underline"
                       onClick={() => open(p)}
                     >
                       {p.name}
@@ -831,14 +831,14 @@ function Grid({
                       </td>
                     );
                   })}
-                  <td className="pr-1 text-right font-semibold text-[13px] tabular-nums">
+                  <td className="pr-1 text-right font-semibold text-body tabular-nums">
                     {(sums ? (sums.byPerson.get(p.person) ?? 0) : p.total) > 0
                       ? number(lang, sums ? (sums.byPerson.get(p.person) ?? 0) : p.total)
                       : "–"}
                   </td>
                   <td className="pl-3">
                     {state === "approved" ? (
-                      <span className="inline-flex items-center gap-1 text-[12.5px] text-good">
+                      <span className="inline-flex items-center gap-1 text-note text-good">
                         <Icon name="check" size={14} />
                         {w.state.approved}
                       </span>
@@ -848,14 +848,12 @@ function Grid({
                       </QuietButton>
                     ) : p.approvedDays > 0 ? (
                       // Some days approved (a week, in a month): said, as those days are locked.
-                      <span className="inline-flex items-center gap-1 text-[12.5px] text-ink-2">
+                      <span className="inline-flex items-center gap-1 text-note text-ink-2">
                         <Icon name="check" size={14} className="text-good" />
                         {p.approvedDays === 1 ? w.state.partlyOne : fill(w.state.partly, { count: p.approvedDays })}
                       </span>
                     ) : (
-                      <span className="text-[12.5px] text-ink-3">
-                        {state === "none" ? w.state.none : over ? w.state.draft : w.state.open}
-                      </span>
+                      <span className="text-note text-ink-3">{state === "none" ? w.state.none : over ? w.state.draft : w.state.open}</span>
                     )}
                   </td>
                 </tr>
@@ -864,21 +862,21 @@ function Grid({
           </tbody>
           <tfoot>
             <tr>
-              <th scope="row" className="sticky left-0 z-[1] bg-card px-2 pt-1.5 text-left font-medium text-[12.5px] text-ink-2">
+              <th scope="row" className="sticky left-0 z-[1] bg-card px-2 pt-1.5 text-left font-medium text-note text-ink-2">
                 {w.grid.dayTotal}
               </th>
               {days.map((d) => (
                 <td
                   key={d}
                   className={cn(
-                    "pt-1.5 text-center text-[10.5px] text-ink-3 tracking-[-0.03em] tabular-nums",
+                    "pt-1.5 text-center text-note text-ink-3 tracking-[-0.03em] tabular-nums",
                     inSpan(d) && "font-medium text-ink",
                   )}
                 >
                   {dayTotal(d) > 0 ? number(lang, dayTotal(d)) : ""}
                 </td>
               ))}
-              <td className="pt-1.5 pr-1 text-right font-semibold text-[13px] tabular-nums">{number(lang, sums ? sums.total : total)}</td>
+              <td className="pt-1.5 pr-1 text-right font-semibold text-body tabular-nums">{number(lang, sums ? sums.total : total)}</td>
               <td />
             </tr>
           </tfoot>
@@ -893,7 +891,7 @@ function Grid({
 function Legend({ t }: { t: DesktopUi }) {
   const w = t.teamHours;
   return (
-    <p className="m-0 flex flex-wrap items-center gap-x-3 gap-y-1 px-5 pt-2 pb-4 text-[12px] text-ink-3">
+    <p className="m-0 flex flex-wrap items-center gap-x-3 gap-y-1 px-5 pt-2 pb-4 text-note text-ink-3">
       <span>{w.legend.title}</span>
       {w.legend.steps.map((step, i) => (
         <span key={step} className="inline-flex items-center gap-1.5">
@@ -941,7 +939,7 @@ function ByProject({
             key={r.project}
             // On a phone the bar has a row of its own under the name and the hours (the audit of 2026-12-20 found no room
             // left for it at 390 px).
-            className="grid grid-cols-[minmax(0,14rem)_minmax(0,1fr)_auto] items-center gap-3 text-[13.5px] @max-[520px]/work:grid-cols-[minmax(0,1fr)_auto] @max-[520px]/work:gap-y-1.5"
+            className="grid grid-cols-[minmax(0,14rem)_minmax(0,1fr)_auto] items-center gap-3 text-body @max-[520px]/work:grid-cols-[minmax(0,1fr)_auto] @max-[520px]/work:gap-y-1.5"
           >
             <span className="min-w-0 truncate @max-[520px]/work:col-start-1 @max-[520px]/work:row-start-1">
               <span className="mr-1.5 text-ink-3 tabular-nums">{r.project}</span>
@@ -1039,15 +1037,15 @@ function ApproveDialog({
       <AlertDialogContent className="approve-dialog sm:max-w-md">
         <form onSubmit={(e) => void submit(e)} className="grid gap-4">
           <AlertDialogHeader>
-            <AlertDialogTitle className="text-[17px] text-ink">
+            <AlertDialogTitle className="text-lead text-ink">
               {months?.length === 1
                 ? fill(w.approveTitleOne, { name: months[0]?.name ?? "", month: name })
                 : fill(w.approveTitle, { count: months?.length ?? 0, month: name })}
             </AlertDialogTitle>
-            <AlertDialogDescription className="text-[13.5px] text-ink-2">{w.approveBody}</AlertDialogDescription>
+            <AlertDialogDescription className="text-body text-ink-2">{w.approveBody}</AlertDialogDescription>
           </AlertDialogHeader>
           {months && months.length > 1 ? (
-            <ul className="m-0 grid max-h-[180px] list-none gap-1 overflow-y-auto p-0 text-[13.5px]">
+            <ul className="m-0 grid max-h-[180px] list-none gap-1 overflow-y-auto p-0 text-body">
               {months.map((p) => (
                 <li key={p.person} className="flex justify-between gap-3">
                   <span className="truncate">{p.name}</span>
@@ -1072,7 +1070,7 @@ function ApproveDialog({
             />
           </label>
           {problem ? (
-            <p className="m-0 text-[13px] text-bad" role="alert">
+            <p className="m-0 text-body text-bad" role="alert">
               {problem}
             </p>
           ) : null}

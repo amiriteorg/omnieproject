@@ -109,10 +109,10 @@ export function FirstSteps({
     <Panel className="first-steps grid max-w-[760px] gap-4 px-6 pt-5 pb-3" aria-labelledby={titleId}>
       <header className="flex flex-wrap items-start justify-between gap-x-6 gap-y-2">
         <div className="grid gap-1">
-          <h2 id={titleId} className="m-0 font-semibold text-[15px] text-ink tracking-[-0.005em]">
+          <h2 id={titleId} className="m-0 font-semibold text-title text-ink tracking-[-0.005em]">
             {fill(t.firstSteps.title, { org })}
           </h2>
-          <p className="m-0 max-w-[68ch] text-[13px] text-ink-3">
+          <p className="m-0 max-w-[68ch] text-body text-ink-3">
             {t.firstSteps.intro} {fill(t.firstSteps.progress, { done: String(done), all: String(steps.length) })}
           </p>
         </div>
@@ -130,7 +130,7 @@ export function FirstSteps({
                   {step.done ? <span className="sr-only">{t.firstSteps.done}: </span> : null}
                   {step.name}
                 </p>
-                <p className="m-0 text-[13px] text-ink-3 [overflow-wrap:anywhere]">{step.hint}</p>
+                <p className="m-0 text-body text-ink-3 [overflow-wrap:anywhere]">{step.hint}</p>
               </div>
             </div>
             {!step.done && step.action ? (

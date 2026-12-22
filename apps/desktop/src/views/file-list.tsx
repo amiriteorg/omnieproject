@@ -55,20 +55,20 @@ export function FileList({
   return (
     <section className="file-list grid gap-2" aria-labelledby={titleId} data-testid="file-list">
       <div className="grid gap-0.5">
-        <h3 id={titleId} className="m-0 font-[600] text-[14px] text-ink">
+        <h3 id={titleId} className="m-0 font-semibold text-body text-ink">
           {t.files.title}
         </h3>
-        <p className="m-0 text-[13px] text-ink-3">{t.files.intro}</p>
+        <p className="m-0 text-body text-ink-3">{t.files.intro}</p>
       </div>
       {lines.length === 0 ? (
-        <p className="m-0 text-[13px] text-ink-3">{t.files.none}</p>
+        <p className="m-0 text-body text-ink-3">{t.files.none}</p>
       ) : (
         <ul className="m-0 grid list-none divide-y divide-border rounded-lg border border-border p-0">
           {lines.map((line) => {
             const row = line.kind === "read" ? data.projects.find((p) => p.key === line.key) : undefined;
             const pairing = open === line.file && row !== undefined;
             return (
-              <li key={`${line.kind}:${line.file}`} className="grid gap-1 px-3.5 py-2.5 text-[13px]" data-file={line.file}>
+              <li key={`${line.kind}:${line.file}`} className="grid gap-1 px-3.5 py-2.5 text-body" data-file={line.file}>
                 {/* One line a file: its name, then its e-conomic project in short. The project it is read as, and the
                     e-conomic project's name, only where the file's name doesn't already say them (the QC of 2026-12-20:
                     each file said its project three times). */}
@@ -89,7 +89,7 @@ export function FileList({
                   {line.kind === "read" ? (
                     line.economic ? (
                       <span
-                        className="paired inline-flex min-w-0 items-center gap-1.5 text-[12.5px] text-ink-2"
+                        className="paired inline-flex min-w-0 items-center gap-1.5 text-note text-ink-2"
                         title={fill(t.files.paired, { number: line.economic.number, name: line.economic.name })}
                       >
                         <Icon name="sources" size={14} className="shrink-0 text-ink-3" />
@@ -98,7 +98,7 @@ export function FileList({
                       </span>
                     ) : (
                       <span
-                        className="not-paired inline-flex items-center gap-1.5 whitespace-nowrap text-[12.5px] text-warn"
+                        className="not-paired inline-flex items-center gap-1.5 whitespace-nowrap text-note text-warn"
                         title={t.files.notPaired}
                       >
                         <Icon name="unpaired" size={14} />
@@ -137,9 +137,9 @@ export function FileList({
           })}
         </ul>
       )}
-      {data.liveProblem && lines.some((l) => l.kind === "read") ? <p className="m-0 text-[13px] text-ink-3">{t.files.noEconomic}</p> : null}
-      {!removable && lines.length > 0 && data.budgetFolder ? <p className="m-0 text-[13px] text-ink-3">{t.files.folderNote}</p> : null}
-      <p className="m-0 text-[13px] text-ink-2 empty:sr-only" role="status">
+      {data.liveProblem && lines.some((l) => l.kind === "read") ? <p className="m-0 text-body text-ink-3">{t.files.noEconomic}</p> : null}
+      {!removable && lines.length > 0 && data.budgetFolder ? <p className="m-0 text-body text-ink-3">{t.files.folderNote}</p> : null}
+      <p className="m-0 text-body text-ink-2 empty:sr-only" role="status">
         {said}
       </p>
       {error ? (

@@ -48,7 +48,7 @@ import { FirmBars, OPEN_PART } from "./subcontracts-chart.tsx";
 // filled in. An approval is frozen and kept as bookkeeping material; Omnie pays nothing (ADR-0002).
 
 const HEAD =
-  "whitespace-normal bg-card px-3 py-2.5 text-left align-bottom font-medium text-[12.5px] text-ink-3 shadow-[inset_0_-1px_0_var(--line)]";
+  "whitespace-normal bg-card px-3 py-2.5 text-left align-bottom font-medium text-note text-ink-3 shadow-[inset_0_-1px_0_var(--line)]";
 const CELL = "px-3 py-3 align-top [overflow-wrap:anywhere]";
 const WIDE = "hidden @min-[900px]/work:table-cell";
 /** Left out of a narrow window, where the firm, its progress and what is approved are what fits. */
@@ -450,7 +450,7 @@ export function SubcontractsView({
           {rows.length > 0 ? (
             <p
               aria-live="polite"
-              className="ue-says-text m-0 font-semibold text-[20px] text-ink leading-[1.3] tracking-[-0.018em] tabular-nums"
+              className="ue-says-text m-0 font-semibold text-lead text-ink leading-[1.3] tracking-[-0.018em] tabular-nums"
             >
               {subcontractsSays(t, lang, sums, shown.length, picked?.firm.body.name)}
             </p>
@@ -620,7 +620,7 @@ export function SubcontractsView({
                   {heard}
                 </p>
                 {waitingNow.length + made.length === 0 ? (
-                  <p className="m-0 px-5 pt-3 pb-4 text-[13.5px] text-ink-3">
+                  <p className="m-0 px-5 pt-3 pb-4 text-body text-ink-3">
                     {!picked
                       ? u.decisions.none
                       : fill(
@@ -637,7 +637,7 @@ export function SubcontractsView({
                 )}
                 {heldNow.length > 0 ? (
                   <>
-                    <h3 className="ue-held-title m-0 mt-4 px-5 font-medium text-[13px] text-ink-2">
+                    <h3 className="ue-held-title m-0 mt-4 px-5 font-medium text-body text-ink-2">
                       {fill(u.decisions.held, { count: heldNow.length })}
                     </h3>
                     <ul className="ue-held m-0 mt-1 grid list-none gap-0 p-0">{heldNow.map(line)}</ul>
@@ -723,7 +723,7 @@ function WorkMeter({
   const PART = "absolute inset-y-0";
   return (
     <div
-      className="work-meter grid grid-cols-[minmax(0,13rem)_auto] items-center gap-x-3 gap-y-[5px] text-[12px] tabular-nums"
+      className="work-meter grid grid-cols-[minmax(0,13rem)_auto] items-center gap-x-3 gap-y-[5px] text-note tabular-nums"
       aria-hidden="true"
     >
       <span className={BAR}>
@@ -853,10 +853,10 @@ function DecisionLine({
       )}
     >
       <div className="grid min-w-[16rem] flex-1 gap-1">
-        <span className="font-medium text-[14px] text-ink">
+        <span className="font-medium text-body text-ink">
           {row.firm.body.name} <span className="font-normal text-ink-3">· {project}</span>
         </span>
-        <span className="text-[12.5px] text-ink-3 tabular-nums">
+        <span className="text-note text-ink-3 tabular-nums">
           {fill(u.invoiceLine, { number: bill.body.number, date: formatDate(lang, bill.body.date) })}
           {due ? (
             <>
@@ -894,7 +894,7 @@ function DecisionLine({
                 </>
               ) : null}
             </span>
-            <span aria-hidden="true" className="text-[12.5px] text-ink-2">
+            <span aria-hidden="true" className="text-note text-ink-2">
               {judgedDrawn}
             </span>
             <WorkMeter
@@ -905,7 +905,7 @@ function DecisionLine({
           </div>
         ) : null}
         {held ? (
-          <span className="flex items-center gap-1.5 text-[13px] text-ink-2">
+          <span className="flex items-center gap-1.5 text-body text-ink-2">
             <Icon name="attention" size={13} className="text-warn" />
             {fill(u.heldBecause, { reason: bill.body.hold })}
           </span>
@@ -913,7 +913,7 @@ function DecisionLine({
         {found.length > 0 ? (
           <ul className="m-0 grid list-none gap-0.5 p-0">
             {found.map((text) => (
-              <li key={text} className="flex items-start gap-1.5 text-[13px] text-warn">
+              <li key={text} className="flex items-start gap-1.5 text-body text-warn">
                 <Icon name="attention" size={13} className="mt-[3px]" />
                 <span>{text}</span>
               </li>
@@ -922,9 +922,9 @@ function DecisionLine({
         ) : null}
       </div>
       <div className="grid gap-0.5 @min-[760px]/work:min-w-[9rem] @min-[760px]/work:justify-items-end @min-[760px]/work:text-right">
-        <span className="font-semibold text-[16px] tabular-nums">{kr(lang, bill.body.amount)}</span>
+        <span className="font-semibold text-lead tabular-nums">{kr(lang, bill.body.amount)}</span>
         {figures.may && !figures.may.eq(parseDecimal(bill.body.amount)) ? (
-          <span className="text-[12.5px] text-ink-2 tabular-nums">{fill(u.may, { amount: kr(lang, figures.may) })}</span>
+          <span className="text-note text-ink-2 tabular-nums">{fill(u.may, { amount: kr(lang, figures.may) })}</span>
         ) : null}
       </div>
       {writes ? (
@@ -942,6 +942,7 @@ function DecisionLine({
                 <span className="inline-flex">
                   <Button
                     size="sm"
+                    variant="row"
                     className="rounded-r-none focus-visible:z-[1]"
                     disabled={busy}
                     aria-label={fill(u.approveLabel, { ...labels, amount: kr(lang, figures.may) })}
@@ -954,7 +955,8 @@ function DecisionLine({
                   </Button>
                   <Button
                     size="sm"
-                    className="approve-other rounded-l-none border-l border-l-[color-mix(in_srgb,var(--action-ink)_30%,transparent)] px-1.5 focus-visible:z-[1]"
+                    variant="row"
+                    className="approve-other -ml-px rounded-l-none px-1.5 focus-visible:z-[1]"
                     disabled={busy}
                     aria-label={fill(u.approveOther, labels)}
                     title={fill(u.approveOther, labels)}
@@ -1090,7 +1092,7 @@ function LineForm({
       </Button>
       <QuietButton onClick={close}>{u.cancel}</QuietButton>
       {problem ? (
-        <p id={`${id}-problem`} className="m-0 basis-full text-[13px] text-bad" role="alert">
+        <p id={`${id}-problem`} className="m-0 basis-full text-body text-bad" role="alert">
           {problem}
         </p>
       ) : null}
@@ -1157,11 +1159,11 @@ function ApproveDialog({
         <form onSubmit={submit} className="grid gap-4">
           {/* Left on a phone too, as the fields under it are: the padlock's line reads from its icon. */}
           <AlertDialogHeader className="place-items-start text-left">
-            <AlertDialogTitle className="text-[17px] text-ink">{fill(a.title, { number: d?.bill.body.number ?? "" })}</AlertDialogTitle>
+            <AlertDialogTitle className="text-lead text-ink">{fill(a.title, { number: d?.bill.body.number ?? "" })}</AlertDialogTitle>
             <AlertDialogDescription asChild>
-              <div className="grid gap-1 text-[13.5px] text-ink-2">
+              <div className="grid gap-1 text-body text-ink-2">
                 <p className="m-0">{d ? fill(a.body, { firm: d.row.firm.body.name, amount: kr(lang, d.bill.body.amount) }) : ""}</p>
-                <p className="approve-frozen m-0 flex items-start gap-1.5 text-[12.5px] text-ink-3">
+                <p className="approve-frozen m-0 flex items-start gap-1.5 text-note text-ink-3">
                   <Icon name="closed" size={13} className="mt-[2px]" />
                   {/* "e-conomic" kept whole where the line wraps, as the key figures keep it. */}
                   <span>{a.frozen.replaceAll("e-conomic", "e\u2011conomic")}</span>
@@ -1187,7 +1189,7 @@ function ApproveDialog({
               }}
             />
             {d?.figures.may ? (
-              <span id={`${amountId}-hint`} className="text-[12px] text-ink-3">
+              <span id={`${amountId}-hint`} className="text-note text-ink-3">
                 {fill(a.amountHint, { may: kr(lang, d.figures.may) })}
                 {over ? (
                   // Approving more than the work justifies is allowed, and said where it is typed, with the amount.
@@ -1225,7 +1227,7 @@ function ApproveDialog({
             />
           </div>
           {problem ? (
-            <p className="m-0 text-[13px] text-bad" role="alert">
+            <p className="m-0 text-body text-bad" role="alert">
               {problem}
             </p>
           ) : null}
@@ -1293,7 +1295,7 @@ function FirmsTable({
     <Panel as="div" className="ue-firms overflow-clip">
       {/* The open row spans all seven columns, so a column a narrow window hides is still there; the widths below give
           every shown column its share, leaving none to the hidden ones (money 7: Godkendt was 17px wide at 320px). */}
-      <table className="w-full table-fixed border-collapse text-[13.5px]">
+      <table className="w-full table-fixed border-collapse text-body">
         <caption className="sr-only">{u.table.caption}</caption>
         <thead>
           <tr>
@@ -1344,7 +1346,7 @@ function FirmsTable({
                     <Icon name={open ? "down" : "forward"} size={14} className="mt-[3px] text-ink-3" />
                     <span className="grid gap-0.5">
                       <span className="font-medium text-ink">{r.firm.body.name}</span>
-                      <span className="text-[12.5px] text-ink-3">
+                      <span className="text-note text-ink-3">
                         {[projectText(r.firm.head.project), r.firm.body.trade].filter(Boolean).join(" · ")}
                       </span>
                     </span>
@@ -1353,7 +1355,7 @@ function FirmsTable({
                 <td className={cn(CELL, MONEY, NARROW)}>
                   {amount(lang, r.figures.contract)}
                   {extras > 0 ? (
-                    <span className="block whitespace-normal text-[12px] text-ink-3">
+                    <span className="block whitespace-normal text-note text-ink-3">
                       {extras === 1 ? u.table.extrasOne : fill(u.table.extras, { count: extras })}
                     </span>
                   ) : null}
@@ -1368,12 +1370,12 @@ function FirmsTable({
                           style={{ width: `${Math.min(100, Number(p.percent.toFixed(2)))}%` }}
                         />
                       </span>
-                      <span className={cn("text-[12px] text-ink-3", NARROW)}>
+                      <span className={cn("text-note text-ink-3", NARROW)}>
                         {r.partName ? fill(u.table.measuredBy, { part: r.partName }) : u.table.byOffice}
                       </span>
                     </span>
                   ) : (
-                    <span className="text-[12.5px] text-ink-3">{u.chart.notMeasured}</span>
+                    <span className="text-note text-ink-3">{u.chart.notMeasured}</span>
                   )}
                 </td>
                 <td className={cn(CELL, MONEY, WIDE)}>{amount(lang, r.figures.invoiced)}</td>
@@ -1388,7 +1390,7 @@ function FirmsTable({
                   <td colSpan={7} className="px-5 pt-1 pb-4">
                     {/* The figures a narrower window leaves out of the row, here (money 7): Kontrakt under 560px, the rest
                         under 900px. */}
-                    <dl className="ue-firm-figures m-0 mt-1 mb-3 grid w-fit grid-cols-[auto_auto] gap-x-5 gap-y-1 text-[13px] @min-[900px]/work:hidden">
+                    <dl className="ue-firm-figures m-0 mt-1 mb-3 grid w-fit grid-cols-[auto_auto] gap-x-5 gap-y-1 text-body @min-[900px]/work:hidden">
                       {[
                         { name: u.table.contract, value: r.figures.contract, only: "@min-[560px]/work:hidden" },
                         { name: u.table.invoiced, value: r.figures.invoiced, only: "" },
@@ -1447,12 +1449,12 @@ function FirmInvoices({
   open: ((from: FromInvoice) => void) | null;
 }) {
   const u = t.subcontracts;
-  if (row.figures.invoices.length === 0) return <p className="m-0 pt-2 text-[13px] text-ink-3">{u.table.noInvoices}</p>;
+  if (row.figures.invoices.length === 0) return <p className="m-0 pt-2 text-body text-ink-3">{u.table.noInvoices}</p>;
   return (
-    <table className="mt-1 w-full border-collapse text-[13px]">
+    <table className="mt-1 w-full border-collapse text-body">
       <caption className="sr-only">{fill(u.table.invoices, { firm: row.firm.body.name })}</caption>
       <thead>
-        <tr className="text-[12px] text-ink-3">
+        <tr className="text-note text-ink-3">
           <th scope="col" className="py-1.5 pr-3 text-left font-medium">
             <span className="@max-[560px]/work:sr-only">{u.export.number}</span>
             <span aria-hidden="true" className="hidden @max-[560px]/work:inline">
@@ -1488,7 +1490,7 @@ function FirmInvoices({
               <td className="py-1.5 pr-3 tabular-nums">
                 {bill.body.number}
                 {/* Narrow, the date sits under the number, short, so the list fits a phone (money 7). */}
-                <span className="block text-[12px] text-ink-3 @min-[560px]/work:hidden">{formatDateShort(lang, bill.body.date)}</span>
+                <span className="block text-note text-ink-3 @min-[560px]/work:hidden">{formatDateShort(lang, bill.body.date)}</span>
               </td>
               <td className={cn("py-1.5 pr-3 tabular-nums", NARROW)}>{formatDate(lang, bill.body.date)}</td>
               <td className="py-1.5 pr-3 text-right tabular-nums">{amount(lang, parseDecimal(bill.body.amount))}</td>
@@ -1720,7 +1722,7 @@ function FirmForm({
               ))}
             </select>
             {project && !stade ? (
-              <span id={`${id}-nostade`} className="text-[12px] text-ink-3">
+              <span id={`${id}-nostade`} className="text-note text-ink-3">
                 {f.noStade}
               </span>
             ) : null}
@@ -1956,7 +1958,7 @@ function InvoiceForm({
               aria-describedby={`${id}-amount-hint`}
               onChange={(e) => setValue(e.target.value)}
             />
-            <span id={`${id}-amount-hint`} className="text-[12px] text-ink-3">
+            <span id={`${id}-amount-hint`} className="text-note text-ink-3">
               {f.amountHint}
             </span>
           </div>
@@ -1974,7 +1976,7 @@ function InvoiceForm({
               aria-describedby={`${id}-claimed-hint`}
               onChange={(e) => setClaimed(e.target.value)}
             />
-            <span id={`${id}-claimed-hint`} className="text-[12px] text-ink-3">
+            <span id={`${id}-claimed-hint`} className="text-note text-ink-3">
               {f.claimedHint}
             </span>
           </div>
@@ -1991,12 +1993,12 @@ function InvoiceForm({
               aria-describedby={`${id}-assessed-hint`}
               onChange={(e) => setAssessed(e.target.value)}
             />
-            <span id={`${id}-assessed-hint`} className="text-[12px] text-ink-3">
+            <span id={`${id}-assessed-hint`} className="text-note text-ink-3">
               {f.assessedHint}
             </span>
           </div>
         </div>
-        {crediting ? <p className="m-0 text-[13px] text-ink-3">{f.creditNote}</p> : null}
+        {crediting ? <p className="m-0 text-body text-ink-3">{f.creditNote}</p> : null}
         {problem ? (
           <p className="banner critical m-0" role="alert">
             {problem}

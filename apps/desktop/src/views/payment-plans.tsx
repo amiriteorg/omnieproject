@@ -41,7 +41,7 @@ import { PlanRates } from "./plan-rates.tsx";
 // (ADR-0002). What a role may do is the portal's to decide; the page offers only what it can.
 
 const HEAD =
-  "whitespace-normal bg-card px-3 py-2.5 text-left align-bottom font-medium text-[12.5px] text-ink-3 shadow-[inset_0_-1px_0_var(--line)]";
+  "whitespace-normal bg-card px-3 py-2.5 text-left align-bottom font-medium text-note text-ink-3 shadow-[inset_0_-1px_0_var(--line)]";
 const CELL = "px-3 py-3 align-top [overflow-wrap:anywhere]";
 // What is planned and invoiced, from where the work area has room for them; narrower, what is left says enough.
 const WIDE_COLUMN = "hidden @min-[900px]/work:table-cell";
@@ -67,7 +67,7 @@ function NextRate({ t, lang, next, today }: { t: DesktopUi; lang: Lang; next: Pa
           {when}
         </span>
       )}
-      {name === null ? null : <span className={cn("block", when === null ? "text-ink-2" : "mt-0.5 text-[12.5px] text-ink-3")}>{name}</span>}
+      {name === null ? null : <span className={cn("block", when === null ? "text-ink-2" : "mt-0.5 text-note text-ink-3")}>{name}</span>}
     </>
   );
 }
@@ -443,7 +443,7 @@ export function PaymentPlansView({
                 }}
               />
               <Panel as="div" className="overflow-clip">
-                <table className="payment-plans-table w-full table-fixed border-collapse text-[13.5px]">
+                <table className="payment-plans-table w-full table-fixed border-collapse text-body">
                   <caption className="sr-only">{p.caption}</caption>
                   <thead>
                     <tr>
@@ -483,8 +483,8 @@ export function PaymentPlansView({
                           >
                             {row.project === null ? p.editor.headingNew : label(row.project)}
                           </button>
-                          {row.unsaved ? <span className="block text-[12.5px] text-ink-3">{p.notSaved}</span> : null}
-                          <span className={cn("plan-next-phone mt-1.5 text-[12.5px]", ON_A_PHONE)}>
+                          {row.unsaved ? <span className="block text-note text-ink-3">{p.notSaved}</span> : null}
+                          <span className={cn("plan-next-phone mt-1.5 text-note", ON_A_PHONE)}>
                             <NextRate t={t} lang={lang} next={row.next} today={today} />
                           </span>
                         </th>
@@ -496,7 +496,7 @@ export function PaymentPlansView({
                         <td className={cn(CELL, "text-right tabular-nums", WIDE_COLUMN)}>
                           {amount(lang, row.planned)}
                           {row.offContract === null ? null : (
-                            <span className="plan-off-contract flex items-center justify-end gap-1 text-[12.5px] text-warn">
+                            <span className="plan-off-contract flex items-center justify-end gap-1 text-note text-warn">
                               <Icon name="attention" size={13} />
                               {fill(
                                 row.offContract.gt(0)
@@ -522,7 +522,7 @@ export function PaymentPlansView({
                           </span>
                           {row.economic === null ? null : (
                             // Marked by its icon too, as Planlagt's is: amber alone said nothing to some (the audit of 2026-12-21).
-                            <span className="payment-plan-economic flex items-center justify-end gap-1 text-[12.5px] text-warn">
+                            <span className="payment-plan-economic flex items-center justify-end gap-1 text-note text-warn">
                               <Icon name="attention" size={13} />
                               {fill(p.economic.differs, { amount: amount(lang, parseDecimal(row.economic)) })}
                             </span>
@@ -547,7 +547,7 @@ export function PaymentPlansView({
                   <li key={s.head.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 border-border border-t px-5 py-3">
                     <span className="min-w-0 flex-1">
                       <span className="block font-medium">{label(s.head.project)}</span>
-                      <span className="block text-[12.5px] text-ink-3">
+                      <span className="block text-note text-ink-3">
                         {s.head.title} · {s.price === null ? p.waiting.noPrice : fill(p.waiting.price, { amount: amount(lang, s.price) })}
                       </span>
                     </span>
@@ -555,6 +555,7 @@ export function PaymentPlansView({
                       <Button
                         type="button"
                         size="sm"
+                        variant="row"
                         aria-label={fill(p.waiting.makeLabel, { title: s.head.title })}
                         onClick={() => make(s, s.head.project)}
                       >

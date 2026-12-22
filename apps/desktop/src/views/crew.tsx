@@ -201,7 +201,7 @@ const CASH_TONE = {
 } as const;
 
 /** A row under the crew on the weeks' grid (who is free, money in and out): 12.5px Ink 2, tabular, its name pinned. */
-const LEDGER = "m-0 list-none items-center px-0 text-[12.5px] text-ink-2 tabular-nums";
+const LEDGER = "m-0 list-none items-center px-0 text-note text-ink-2 tabular-nums";
 const LEDGER_NAME = "crew-free-name sticky left-0 z-[1] bg-card font-medium";
 
 /** A project as the plan names it: its number, and its name where it has one. */
@@ -577,7 +577,7 @@ export function CrewView({ t, lang, loaded, open }: { t: DesktopUi; lang: Lang; 
           </p>
         ) : null}
         <p
-          className="crew-said m-0 mb-1.5 flex h-[20px] min-w-0 items-center gap-x-3 [&>span]:min-w-0 [&>span]:truncate [&>button]:shrink-0 text-[13px] text-ink-2"
+          className="crew-said m-0 mb-1.5 flex h-[20px] min-w-0 items-center gap-x-3 [&>span]:min-w-0 [&>span]:truncate [&>button]:shrink-0 text-body text-ink-2"
           role="status"
         >
           {said && !error ? (
@@ -591,7 +591,7 @@ export function CrewView({ t, lang, loaded, open }: { t: DesktopUi; lang: Lang; 
             </>
           ) : plan && plan.assignments.length > 0 ? (
             // Where what was done is said, how: in its place, so nothing under it moves as it changes.
-            <span className="text-[12.5px] text-ink-3">
+            <span className="text-note text-ink-3">
               ↔ <span className="@max-[600px]/work:hidden">{t.crew.hold.hint}</span>
               <span className="hidden @max-[600px]/work:inline">{t.crew.hold.hintShort}</span>
             </span>
@@ -608,31 +608,31 @@ export function CrewView({ t, lang, loaded, open }: { t: DesktopUi; lang: Lang; 
           >
             <p
               aria-live="polite"
-              className="crew-says-text m-0 font-semibold text-[20px] text-ink leading-[1.3] tracking-[-0.018em] tabular-nums"
+              className="crew-says-text m-0 font-semibold text-lead text-ink leading-[1.3] tracking-[-0.018em] tabular-nums"
             >
               {held ? (
-                <span className="crew-held flex min-w-0 flex-wrap items-center gap-x-3 @max-[600px]/work:text-[14px]">
+                <span className="crew-held flex min-w-0 flex-wrap items-center gap-x-3 @max-[600px]/work:text-body">
                   <span>
                     {/* On a phone the row says who. */}
                     <span className="@max-[600px]/work:hidden">{personName(held.now.person)} · </span>
                     {projectLabel(held.now.project, held.now.projectName)} · <Roll text={weeksOf(held.now)} />
                   </span>
                   {moves ? (
-                    <span className="rounded-full bg-highlight px-2 font-medium text-[12.5px] text-selected leading-[20px] tracking-normal">
+                    <span className="rounded-full bg-highlight px-2 font-medium text-note text-selected leading-[20px] tracking-normal">
                       <Roll text={moves} />
                     </span>
                   ) : null}
                   {clash.map((o) => (
                     <span
                       key={`${o.project}/${o.from}`}
-                      className="crew-clash inline-flex items-center gap-1.5 font-medium text-[13px] text-warn tracking-normal"
+                      className="crew-clash inline-flex items-center gap-1.5 font-medium text-body text-warn tracking-normal"
                     >
                       <Icon name="over" size={14} />
                       {fill(t.crew.hold.also, { project: projectLabel(o.project, o.projectName), weeks: overlapWeeksText(t, o) })}
                     </span>
                   ))}
                   {held.by === "keys" && !held.saving ? (
-                    <span className="flex items-center gap-1.5 font-normal text-[12.5px] text-ink-3 tracking-normal" aria-hidden="true">
+                    <span className="flex items-center gap-1.5 font-normal text-note text-ink-3 tracking-normal" aria-hidden="true">
                       <Kbd>↵</Kbd> {t.crew.hold.save} <Kbd>esc</Kbd> {t.crew.hold.putBack}
                     </span>
                   ) : null}
@@ -666,7 +666,7 @@ export function CrewView({ t, lang, loaded, open }: { t: DesktopUi; lang: Lang; 
                 <Icon name="forward" size={15} />
               </QuietButton>
               {/* The weeks, and with a trade chosen how many of the crew are shown: said as either changes. */}
-              <span className="crew-range ml-[6px] flex-none whitespace-nowrap text-[12.5px] text-ink-2 tabular-nums" aria-live="polite">
+              <span className="crew-range ml-[6px] flex-none whitespace-nowrap text-note text-ink-2 tabular-nums" aria-live="polite">
                 {range}
                 {chosen ? ` · ${fill(t.crew.tradeShown, { trade: chosen, shown: shown.length, count: people.length })}` : null}
               </span>
@@ -691,8 +691,8 @@ export function CrewView({ t, lang, loaded, open }: { t: DesktopUi; lang: Lang; 
             </div>
             <div className="tl-scroll mx-5 overflow-x-auto pb-2 @max-[600px]/work:mx-4" ref={setScroller}>
               <div className="crew-body" style={{ "--weeks": count } as CSSProperties}>
-                <div className="crew-head h-[42px] items-center border-border border-b text-[11.5px] text-ink-3">
-                  <span className="crew-name-head sticky left-0 z-[1] bg-card font-medium text-[12.5px]" aria-hidden="true">
+                <div className="crew-head h-[42px] items-center border-border border-b text-note text-ink-3">
+                  <span className="crew-name-head sticky left-0 z-[1] bg-card font-medium text-note" aria-hidden="true">
                     {t.crew.person}
                   </span>
                   <span id={weekHint} className="sr-only">
@@ -836,7 +836,7 @@ export function CrewView({ t, lang, loaded, open }: { t: DesktopUi; lang: Lang; 
             </div>
             {doubles.length > 0 ? (
               <footer className={cn(PANEL_FOOT, "crew-doubles")}>
-                <h2 className="m-0 mb-[6px] flex items-center gap-[7px] font-semibold text-[13px]">
+                <h2 className="m-0 mb-[6px] flex items-center gap-[7px] font-semibold text-body">
                   <Icon name="over" size={15} className="text-warn" />
                   {chosen ? `${t.crew.doubleTitle}, ${chosen}` : t.crew.doubleTitle}
                 </h2>
@@ -852,7 +852,7 @@ export function CrewView({ t, lang, loaded, open }: { t: DesktopUi; lang: Lang; 
             {hasCash && flow ? (
               <footer className={cn(PANEL_FOOT, "crew-cash-foot [&_p]:m-0")}>
                 <div className="flex items-center gap-1">
-                  <h2 id="crew-cash-title" className="m-0 font-semibold text-[15px] tracking-[-0.005em]">
+                  <h2 id="crew-cash-title" className="m-0 font-semibold text-title tracking-[-0.005em]">
                     {t.crew.cashTitle}
                   </h2>
                   <AboutButton about={cashAbout} of="crew-cash-title" />
@@ -1029,7 +1029,7 @@ function Row({
         {person.role ? (
           <>
             {" "}
-            <span className="crew-role text-[12px] text-ink-3">{person.role}</span>
+            <span className="crew-role text-note text-ink-3">{person.role}</span>
           </>
         ) : null}
         {double.size > 0 ? (
@@ -1082,7 +1082,7 @@ function Row({
               // project and on, slate); more of it on hover. One going on past the weeks shown ends square there. Too
               // short for the name, the number alone: the name is in its label and title.
               className={cn(
-                "crew-bar @container/bar relative z-0 mx-[2px] flex touch-pan-y select-none min-w-0 cursor-pointer items-center gap-[6px] overflow-hidden whitespace-nowrap rounded-[6px] border-0 bg-[color-mix(in_srgb,var(--bar)_16%,var(--surface))] px-2 font-medium text-[12px] text-ink shadow-[inset_3px_0_0_var(--bar)]",
+                "crew-bar @container/bar relative z-0 mx-[2px] flex touch-pan-y select-none min-w-0 cursor-pointer items-center gap-[6px] overflow-hidden whitespace-nowrap rounded-[6px] border-0 bg-[color-mix(in_srgb,var(--bar)_16%,var(--surface))] px-2 font-medium text-note text-ink shadow-[inset_3px_0_0_var(--bar)]",
                 "hover:bg-[color-mix(in_srgb,var(--bar)_28%,var(--surface))] focus-visible:outline-2 focus-visible:outline-[var(--accent)] focus-visible:outline-offset-1 focus-visible:outline-solid forced-colors:border forced-colors:border-[ButtonText]",
                 p.before && "before ml-0 rounded-l-none",
                 p.after && "after mr-0 rounded-r-none",
@@ -1135,7 +1135,7 @@ function Row({
 
 /** A dialog's form: its heading (15px/600), its fields with their labels above, 12px apart, then its buttons. */
 const FORM = "crew-form grid gap-[12px]";
-const DIALOG_TITLE = "m-0 font-semibold text-[15px] tracking-[-0.005em]";
+const DIALOG_TITLE = "m-0 font-semibold text-title tracking-[-0.005em]";
 const LABEL = "grid min-w-0 gap-[5px]";
 const BUTTONS = "crew-buttons mt-[4px] flex flex-wrap gap-2";
 
@@ -1253,7 +1253,7 @@ function PersonDialog({
         </label>
         <div role="status">
           {twin ? (
-            <p className="banner warning crew-twin m-0 text-[13px]">
+            <p className="banner warning crew-twin m-0 text-body">
               {fill(twin.role ? t.crew.namesakeRole : t.crew.namesake, { name: twin.name, role: twin.role })}
             </p>
           ) : null}
@@ -1431,7 +1431,7 @@ function AssignDialog({
         </div>
         {/* Gem waits for a whole number of weeks; it says why rather than only greying out (the QA run of 2026-12-18). */}
         {weeksFine ? null : (
-          <p id="crew-weeks-problem" className="m-0 text-[12.5px] text-bad">
+          <p id="crew-weeks-problem" className="m-0 text-note text-bad">
             {fill(t.crew.weekCountProblem, { max: MAX_WEEKS })}
           </p>
         )}
@@ -1443,7 +1443,7 @@ function AssignDialog({
           ) : null}
           <div role="status">
             {overlaps.length > 0 && who ? (
-              <div className="banner warning crew-overlap m-0 mb-2 text-[13px]">
+              <div className="banner warning crew-overlap m-0 mb-2 text-body">
                 <div className="min-w-0 [overflow-wrap:anywhere] [&_p]:m-0">
                   {overlaps.length === 1 && overlaps[0] ? (
                     <p>
@@ -1611,7 +1611,7 @@ export function ProjectCrew({
                 {person.role ? (
                   <>
                     {" "}
-                    <span className="crew-role text-[12px] text-ink-3">{person.role}</span>
+                    <span className="crew-role text-note text-ink-3">{person.role}</span>
                   </>
                 ) : null}
               </span>

@@ -120,7 +120,7 @@ export function useSales(t: DesktopUi, lang: Lang, records: Records | null) {
 }
 export type SalesHand = ReturnType<typeof useSales>;
 
-const ACT = "h-7 gap-1 px-2 has-[>svg]:px-1.5 text-[12px] pointer-coarse:h-9 pointer-coarse:px-3";
+const ACT = "h-7 gap-1 px-2 has-[>svg]:px-1.5 text-note pointer-coarse:h-9 pointer-coarse:px-3";
 
 /** What can be done to a quote where it stands, one press each. */
 export function QuoteActs({ t, sale, hand }: { t: DesktopUi; sale: Sale; hand: SalesHand }) {
@@ -206,7 +206,7 @@ export function WhyLost({ t, sale, hand, className }: { t: DesktopUi; sale: Sale
   return (
     <select
       aria-label={`${t.quotes.act.reason}: ${sale.head.title}`}
-      className={cn(SELECT, "h-8 text-[13px] pointer-coarse:h-10 pointer-coarse:text-[16px]", className)}
+      className={cn(SELECT, "h-8 text-body pointer-coarse:h-10 pointer-coarse:text-lead", className)}
       value={d.reason ?? ""}
       onChange={(e) =>
         hand.change(sale.head.id, { ...sale.quote, decided: { ...d, reason: (e.target.value || null) as LostReason | null } }, null)
@@ -229,7 +229,7 @@ export function QuoteFields({ t, sale, hand }: { t: DesktopUi; sale: Sale; hand:
   const { quote, stage } = sale;
   const today = localToday();
   const keep = (next: Quote) => hand.change(sale.head.id, next, null);
-  const field = "h-8 px-2 text-[13px] pointer-coarse:h-10 pointer-coarse:text-[16px]";
+  const field = "h-8 px-2 text-body pointer-coarse:h-10 pointer-coarse:text-lead";
   // A year half typed is a day too ("0002-12-22"): only one that can be meant is kept.
   const day = (v: string) => /^2\d{3}-/.test(v);
   return (
@@ -330,7 +330,7 @@ export function DoneBar({ t, hand, className }: { t: DesktopUi; hand: SalesHand;
     <div className={cn("pointer-events-none sticky bottom-4 z-20 h-0", className)}>
       <div role={done?.alert ? "alert" : "status"} className="absolute bottom-0 left-1/2 w-max max-w-full -translate-x-1/2">
         {done ? (
-          <p className="quote-done pointer-events-auto m-0 flex items-center gap-3 rounded-lg bg-ink py-2 pr-2 pl-4 text-[13.5px] text-surface shadow-[var(--shadow)] forced-colors:border">
+          <p className="quote-done pointer-events-auto m-0 flex items-center gap-3 rounded-lg bg-ink py-2 pr-2 pl-4 text-body text-surface shadow-[var(--shadow)] forced-colors:border">
             <span className="min-w-0">{done.text}</span>
             {done.before ? (
               <button
@@ -393,7 +393,7 @@ export function QuoteStrip({
     <>
       <section aria-label={q.here.label} className="quote-strip grid gap-2.5 rounded-xl border border-border bg-card px-4 py-2.5">
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-          <ol className="m-0 flex list-none items-center gap-1.5 p-0 text-[13px]">
+          <ol className="m-0 flex list-none items-center gap-1.5 p-0 text-body">
             {steps.map((step, i) => (
               <li
                 key={step}
@@ -414,7 +414,7 @@ export function QuoteStrip({
               </li>
             ))}
           </ol>
-          <span className="flex flex-wrap gap-x-3 text-[12.5px] text-ink-3 tabular-nums empty:hidden">
+          <span className="flex flex-wrap gap-x-3 text-note text-ink-3 tabular-nums empty:hidden">
             <QuoteLine t={t} lang={lang} sale={sale} />
           </span>
           {writes && !sale.unread ? (

@@ -80,7 +80,7 @@ function withAmount(template: string, amount: ReactNode): ReactNode {
   return (
     <>
       {before}
-      <b className="font-[650]">{amount}</b>
+      <b className="font-semibold">{amount}</b>
       {after}
     </>
   );
@@ -470,7 +470,7 @@ export function OrderBook({
             {withAmount(o.left, compact(left))}
           </span>
           {unknownCount > 0 ? (
-            <span className="font-normal text-[14px] text-ink-3"> {fill(o.unknownInvoiced, { count: unknownCount })}</span>
+            <span className="font-normal text-body text-ink-3"> {fill(o.unknownInvoiced, { count: unknownCount })}</span>
           ) : null}
         </>
       ) : (
@@ -546,7 +546,7 @@ export function OrderBook({
         info={<p className="m-0">{fill(o.note, { amount: whole })}</p>}
         actions={
           <>
-            <span className="inline-flex items-center gap-[7px] text-[12.5px] text-ink-3">
+            <span className="inline-flex items-center gap-[7px] text-note text-ink-3">
               <span aria-hidden="true" className="inline-block size-[7px] rounded-[1.5px] bg-[var(--swarm-rest)]" />
               {unitWords}
             </span>
@@ -571,7 +571,7 @@ export function OrderBook({
       />
       <p
         aria-live="polite"
-        className="m-0 min-h-[30px] px-5 pt-2 font-semibold text-[20px] text-ink leading-[1.3] tracking-[-0.018em] tabular-nums"
+        className="m-0 min-h-[30px] px-5 pt-2 font-semibold text-lead text-ink leading-[1.3] tracking-[-0.018em] tabular-nums"
       >
         {sentence}
       </p>
@@ -620,7 +620,7 @@ export function OrderBook({
         <span
           aria-hidden="true"
           className={cn(
-            "pointer-events-none absolute top-0 left-0 text-[12.5px] text-ink-3 transition-opacity duration-200",
+            "pointer-events-none absolute top-0 left-0 text-note text-ink-3 transition-opacity duration-200",
             view === "pile" ? "opacity-100" : "opacity-0",
           )}
         >
@@ -636,7 +636,7 @@ export function OrderBook({
                 return (
                   <span
                     key={b}
-                    className={cn("absolute text-[11.5px] text-ink-3 tabular-nums", end)}
+                    className={cn("absolute text-note text-ink-3 tabular-nums", end)}
                     style={{ left: x, top: size.h - AXIS + 5 }}
                   >
                     {pct(b)}
@@ -661,7 +661,7 @@ export function OrderBook({
                     <span className="absolute inset-y-0 left-0 border-ink-2 border-l border-dashed" />
                     <span
                       className={cn(
-                        "absolute top-0 whitespace-nowrap rounded-[4px] bg-card px-1 text-[11.5px] text-ink-2 tabular-nums",
+                        "absolute top-0 whitespace-nowrap rounded-[4px] bg-card px-1 text-note text-ink-2 tabular-nums",
                         left ? "right-1" : "left-1",
                       )}
                     >
@@ -701,7 +701,7 @@ export function OrderBook({
                       type="button"
                       onClick={() => open(one.row.key)}
                       onPointerDown={(e) => e.stopPropagation()}
-                      className="flex h-full min-w-0 cursor-pointer items-center gap-2 rounded-[5px] pr-2 text-left text-[12.5px] hover:bg-hover focus-visible:outline-2 focus-visible:outline-ring"
+                      className="flex h-full min-w-0 cursor-pointer items-center gap-2 rounded-[5px] pr-2 text-left text-note hover:bg-hover focus-visible:outline-2 focus-visible:outline-ring"
                       style={{ width: layout.label }}
                       title={one.row.name}
                     >
@@ -709,7 +709,7 @@ export function OrderBook({
                       <span
                         className={cn(
                           "min-w-0 font-medium text-ink",
-                          twoLines ? "line-clamp-2 break-words text-[12px] leading-[1.12]" : "truncate",
+                          twoLines ? "line-clamp-2 break-words text-note leading-[1.12]" : "truncate",
                         )}
                       >
                         {one.row.name}
@@ -723,11 +723,11 @@ export function OrderBook({
                       </span>
                     </button>
                   ) : (
-                    <span className="flex h-full items-center text-[12.5px] text-ink-3" style={{ width: layout.label }}>
+                    <span className="flex h-full items-center text-note text-ink-3" style={{ width: layout.label }}>
                       {name}
                     </span>
                   )}
-                  <span aria-hidden="true" className="absolute text-[12px] text-ink-3 tabular-nums" style={{ left: r.end + 8 }}>
+                  <span aria-hidden="true" className="absolute text-note text-ink-3 tabular-nums" style={{ left: r.end + 8 }}>
                     {compact(rowSold)}
                   </span>
                 </div>
@@ -737,7 +737,7 @@ export function OrderBook({
         {tip ? (
           <div
             aria-hidden="true"
-            className="liquid liquid-tip pointer-events-none absolute z-10 -translate-x-1/2 -translate-y-full whitespace-nowrap rounded-md border px-[9px] py-[5px] text-[12.5px] text-ink tabular-nums"
+            className="liquid liquid-tip pointer-events-none absolute z-10 -translate-x-1/2 -translate-y-full whitespace-nowrap rounded-md border px-[9px] py-[5px] text-note text-ink tabular-nums"
             style={{ left: Math.min((size?.w ?? 0) - 110, Math.max(110, tip.x)), top: tip.y - 8 }}
           >
             {tip.text}
@@ -796,9 +796,9 @@ interface RowPlace {
 function Figure({ label, value, note }: { label: string; value: string; note?: string | null | undefined }) {
   return (
     <div className="min-w-0 border-border px-5 pt-3 pb-4 [&:not(:first-child)]:border-l @max-[640px]/work:[&:nth-child(3)]:border-l-0 @max-[640px]/work:[&:nth-child(n+3)]:border-t @max-[420px]/work:[&:not(:first-child)]:border-l-0 @max-[420px]/work:[&:nth-child(2)]:border-t">
-      <dt className="text-[13px] text-ink-2">{label}</dt>
-      <dd className="m-0 mt-1 font-semibold text-[19px] text-ink leading-[1.25] tracking-[-0.02em] tabular-nums">{value}</dd>
-      {note ? <dd className="m-0 mt-0.5 text-[12.5px] text-ink-3">{note}</dd> : null}
+      <dt className="text-body text-ink-3">{label}</dt>
+      <dd className="m-0 mt-1 font-semibold text-lead text-ink leading-[1.25] tracking-[-0.02em] tabular-nums">{value}</dd>
+      {note ? <dd className="m-0 mt-0.5 text-note text-ink-3">{note}</dd> : null}
     </div>
   );
 }

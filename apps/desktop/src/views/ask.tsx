@@ -10,8 +10,8 @@ import { cn } from "../lib/utils.ts";
 
 /** What will be sent, and the answer, each under a hairline: a 14px/600 heading, then what it is. */
 const STEP =
-  "mt-4 border-border border-t pt-[14px] [&_h3]:m-0 [&_h3]:mt-[18px] [&_h3]:mb-[6px] [&_h3]:font-semibold [&_h3]:text-[14px] [&_h3:first-child]:mt-0 [&_p]:m-0 [&_p]:mb-2";
-const MONO = "font-mono text-[12.5px] [overflow-wrap:anywhere]";
+  "mt-4 border-border border-t pt-[14px] [&_h3]:m-0 [&_h3]:mt-[18px] [&_h3]:mb-[6px] [&_h3]:font-semibold [&_h3]:text-body [&_h3:first-child]:mt-0 [&_p]:m-0 [&_p]:mb-2";
+const MONO = "font-mono text-note [overflow-wrap:anywhere]";
 /** The question as asked, and the answer: plain text, its line breaks kept, at a reading measure. */
 const ANSWER = "max-w-[72ch] whitespace-pre-wrap";
 
@@ -138,7 +138,7 @@ export function AskPanel({
       }}
     >
       <div className="mb-2 flex items-center justify-between gap-3">
-        <h2 id={headingId} ref={drawerHeading} tabIndex={-1} className="m-0 font-semibold text-[15px] tracking-[-0.005em]">
+        <h2 id={headingId} ref={drawerHeading} tabIndex={-1} className="m-0 font-semibold text-title tracking-[-0.005em]">
           {about ? fill(t.ai.askAbout, { project: about.label }) : t.ai.askTitle}
         </h2>
         <Button

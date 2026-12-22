@@ -140,7 +140,7 @@ export function ProjectBudgetPanel({
         {read.state === "loading" ? (
           <Reading>{p.reading}</Reading>
         ) : read.state === "failed" ? (
-          <p className="m-0 text-[13.5px] text-ink-2" role="status">
+          <p className="m-0 text-body text-ink-2" role="status">
             {p.failed}{" "}
             <button type="button" className="underline underline-offset-2" onClick={() => void load()}>
               {t.app.tryAgain}
@@ -155,7 +155,7 @@ export function ProjectBudgetPanel({
             ) : null}
             {current ? (
               <>
-                <p className="project-budget-current m-0 text-[13.5px] text-ink-2">
+                <p className="project-budget-current m-0 text-body text-ink-2">
                   {fill(p.current, {
                     stage: stageName(t, current.step),
                     when: formatDateTime(lang, current.head.approvedAt ?? current.head.updatedAt),
@@ -179,7 +179,7 @@ export function ProjectBudgetPanel({
                 </KpiStrip>
               </>
             ) : (
-              <div className="project-budget-none grid gap-1 text-[13.5px]">
+              <div className="project-budget-none grid gap-1 text-body">
                 <p className="m-0 text-ink">{chain && chain.drafts.length > 0 ? p.noneApproved : p.none}</p>
                 {/* Over budget above is the Budgetark's: said, so "no budget" here doesn't read as its contradiction (the
                     second design review of 2026-12-21, 036's page). */}
@@ -190,7 +190,7 @@ export function ProjectBudgetPanel({
               </div>
             )}
             {waitingFor.map((calc) => (
-              <div key={calc.id} className="project-budget-waiting flex flex-wrap items-center gap-x-4 gap-y-2 text-[13.5px]">
+              <div key={calc.id} className="project-budget-waiting flex flex-wrap items-center gap-x-4 gap-y-2 text-body">
                 <span className="min-w-0 flex-1 text-ink-2">{fill(p.waiting, { title: calc.title })}</span>
                 {mayWrite(role, "budget") ? (
                   <Button type="button" size="sm" onClick={() => toBudgets({ kind: "make", calculation: calc.id })}>
@@ -201,8 +201,8 @@ export function ProjectBudgetPanel({
               </div>
             ))}
             {chain && chain.drafts.length > 0 ? (
-              <div className="project-budget-drafts grid gap-1 text-[13.5px]">
-                <span className="font-medium text-[12.5px] text-ink-3">{p.inProgress}</span>
+              <div className="project-budget-drafts grid gap-1 text-body">
+                <span className="font-medium text-note text-ink-3">{p.inProgress}</span>
                 <ul className="m-0 grid list-none gap-1 p-0">
                   {chain.drafts.map((d) => (
                     <li key={d.head.id} className="flex flex-wrap items-center gap-x-3">
@@ -211,7 +211,7 @@ export function ProjectBudgetPanel({
                       </span>
                       <button
                         type="button"
-                        className="text-[13px] text-ink-2 underline underline-offset-2"
+                        className="text-body text-ink-2 underline underline-offset-2"
                         aria-label={`${b.editor.open} ${stageName(t, d.step)}`}
                         onClick={() => toBudgets({ kind: "budget", id: d.head.id })}
                       >
@@ -294,7 +294,7 @@ function ChangeOrdersNotice({
   const withThem = current && waiting.length > 0 ? budgetFigures(withChangeOrders(current.budget, waiting.map(signedOf))) : null;
   const currency = current?.budget.currency ?? "DKK";
   return (
-    <div className="project-budget-change-orders grid gap-2 text-[13.5px]">
+    <div className="project-budget-change-orders grid gap-2 text-body">
       {waiting.length > 0 ? (
         <div className="banner warning m-0 flex flex-wrap items-center gap-x-4 gap-y-2" role="status">
           <div className="grid min-w-0 flex-1 gap-0.5">
@@ -343,8 +343,8 @@ function ChangeOrdersNotice({
 function BudgetKey({ label, value, note = null }: { label: string; value: ReactNode | null; note?: string | null }) {
   return (
     <div className="kpi min-w-0">
-      <dt className="text-[13px] text-ink-2">{label}</dt>
-      <dd className="m-0 mt-[10px] whitespace-nowrap font-semibold text-[22px] leading-[1.2] tracking-[-0.02em] tabular-nums">
+      <dt className="text-body text-ink-3">{label}</dt>
+      <dd className="m-0 mt-[10px] whitespace-nowrap font-semibold text-figure leading-[1.2] tracking-[-0.02em] tabular-nums">
         {value ?? <span className="text-ink-3">–</span>}
       </dd>
       {note ? <dd className={KPI_NOTE}>{note}</dd> : null}

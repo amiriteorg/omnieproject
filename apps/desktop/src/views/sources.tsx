@@ -24,19 +24,19 @@ function SourceCard({ title, intro, action, children }: { title: string; intro: 
   const headingId = useId();
   return (
     <section aria-labelledby={headingId}>
-      <Card className="source-card gap-4 py-5 shadow-[var(--shadow)]">
-        <CardHeader className="gap-1.5 px-6 has-data-[slot=card-action]:grid-cols-[1fr_auto]">
-          <h2 id={headingId} className="m-0 font-semibold text-[15px] text-ink tracking-[-0.005em]">
+      <Card className="source-card">
+        <CardHeader className="gap-1.5 has-data-[slot=card-action]:grid-cols-[1fr_auto]">
+          <h2 id={headingId} className="m-0 font-semibold text-title text-ink tracking-[-0.005em]">
             {title}
           </h2>
-          <CardDescription className="max-w-[68ch] text-[13px] text-ink-3">{intro}</CardDescription>
+          <CardDescription className="max-w-[68ch] text-body text-ink-3">{intro}</CardDescription>
           {action ? (
             <div data-slot="card-action" className="col-start-2 row-span-2 row-start-1 self-start justify-self-end">
               {action}
             </div>
           ) : null}
         </CardHeader>
-        <CardContent className="grid gap-3 px-6">{children}</CardContent>
+        <CardContent className="grid gap-3">{children}</CardContent>
       </Card>
     </section>
   );
@@ -164,7 +164,7 @@ export function SourcesView({
           ) : null}
           {data && connections.length > 0 ? (
             <div className="grid gap-1">
-              <h3 className="m-0 font-normal text-[12.5px] text-ink-3">{t.sources.connections}</h3>
+              <h3 className="m-0 font-normal text-note text-ink-3">{t.sources.connections}</h3>
               <ul className="m-0 list-none divide-y divide-border p-0">
                 {connections.map((c) => {
                   // Not read this time, a connection isn't said to be readable: it says what the page above says
@@ -177,7 +177,7 @@ export function SourcesView({
                   return (
                     <li key={c.id} className="connection flex flex-wrap items-center gap-x-4 gap-y-1 py-2.5">
                       <span className="text-ink">{c.name}</span>
-                      <span className={`status ml-auto inline-flex items-center gap-1.5 font-medium text-[13px] ${tone}`}>
+                      <span className={`status ml-auto inline-flex items-center gap-1.5 font-medium text-body ${tone}`}>
                         <Icon name={icon} size={15} />
                         {word}
                       </span>
@@ -197,7 +197,7 @@ export function SourcesView({
           action={<ToSettings label={folder ? t.sources.changeIn : t.sources.setUpIn} onClick={() => toSettings("budgetark")} />}
         >
           {folder ? (
-            <p className="m-0 break-all font-mono text-[12.5px] text-ink-2">{folder}</p>
+            <p className="m-0 break-all font-mono text-note text-ink-2">{folder}</p>
           ) : (
             <p className="m-0 text-ink-3">{t.sources.noFolder}</p>
           )}
@@ -208,12 +208,12 @@ export function SourcesView({
           ) : null}
           {data && data.files.problems.length > 0 ? (
             <div className="grid gap-1">
-              <h3 className="m-0 font-normal text-[12.5px] text-ink-3">{t.sources.fileProblems}</h3>
+              <h3 className="m-0 font-normal text-note text-ink-3">{t.sources.fileProblems}</h3>
               <ul className="m-0 list-none divide-y divide-border p-0">
                 {data.files.problems.map((p) => (
                   <li key={p.file} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2.5">
                     <Icon name="noBudgetark" size={15} className="text-warn" />
-                    <span className="font-mono text-[12.5px] text-ink">{p.file}</span>
+                    <span className="font-mono text-note text-ink">{p.file}</span>
                     <span className="text-ink-2">{t.sources.fileProblem[p.code]}</span>
                     {/* A file that opened but isn't used can be looked at as it is: why it isn't a Budgetark, or which
                         of two with the same number to keep. */}
@@ -245,7 +245,7 @@ export function SourcesView({
               <p className="budgetark-alone m-0 flex flex-wrap items-center gap-x-2 gap-y-1 text-ink">
                 <Icon name="unpaired" size={15} className="text-warn" />
                 {alone.length === 1 ? t.sources.aloneOne : fill(t.sources.aloneMany, { count: alone.length })}
-                <span className="font-mono text-[12.5px] text-ink-2">{alone.join(", ")}</span>
+                <span className="font-mono text-note text-ink-2">{alone.join(", ")}</span>
               </p>
             ) : null}
           </SourceCard>
@@ -257,7 +257,7 @@ export function SourcesView({
               {data.stale.map((s) => (
                 <li key={s.projectNumber} className="stale flex flex-wrap items-center gap-x-3 gap-y-1 py-2.5">
                   <Icon name="unpaired" size={15} className="text-warn" />
-                  <span className="font-mono text-[12.5px] text-ink">{s.projectNumber}</span>
+                  <span className="font-mono text-note text-ink">{s.projectNumber}</span>
                   <span className="text-ink-2">{t.sources.staleReason[s.reason]}</span>
                   {/* Asked once more before it goes (QA, 2026-12-08). */}
                   <Confirm

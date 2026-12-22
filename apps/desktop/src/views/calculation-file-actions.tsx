@@ -150,7 +150,7 @@ export function DropHint({ text }: { text: string }) {
   return (
     <div
       aria-hidden="true"
-      className="drop-hint pointer-events-none fixed inset-3 z-30 grid place-items-center rounded-xl border-2 border-primary border-dashed bg-card/85 font-medium text-[15px] text-ink"
+      className="drop-hint pointer-events-none fixed inset-3 z-30 grid place-items-center rounded-xl border-2 border-primary border-dashed bg-card/85 font-medium text-title text-ink"
     >
       {text}
     </div>

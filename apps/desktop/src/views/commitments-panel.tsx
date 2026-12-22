@@ -214,19 +214,19 @@ export function CommitmentsPanel({ t, lang, row, committing }: { t: DesktopUi; l
           })}
           {list.length === 0 ? (
             committing.ready && !draft ? (
-              <p className="commitments-none m-0 mt-3 px-5 text-[13.5px] text-ink-3">{t.commitments.none}</p>
+              <p className="commitments-none m-0 mt-3 px-5 text-body text-ink-3">{t.commitments.none}</p>
             ) : null
           ) : (
             <ul className="commitments-list m-0 mt-[10px] grid max-w-[980px] list-none grid-cols-[minmax(0,1fr)_auto_auto] gap-x-5 p-0 px-5 @max-[620px]/work:grid-cols-[minmax(0,1fr)_auto]">
               {list.map((c) => (
                 <li
                   key={c.id}
-                  className="commitment-row col-span-full grid grid-cols-subgrid items-baseline border-border border-t py-[8px] text-[13.5px] first:border-t-0"
+                  className="commitment-row col-span-full grid grid-cols-subgrid items-baseline border-border border-t py-[8px] text-body first:border-t-0"
                 >
                   <span className="commitment-text grid gap-[2px] [overflow-wrap:anywhere]">
                     <span className="commitment-description text-ink">{c.description}</span>
                     {c.line || c.month ? (
-                      <span className="commitment-meta text-[12.5px] text-ink-3">
+                      <span className="commitment-meta text-note text-ink-3">
                         {[
                           c.line ? `${t.commitments.columns.line}: ${lineLabel(c.line)}` : null,
                           c.month ? `${t.commitments.columns.month}: ${formatMonth(lang, c.month)}` : null,
@@ -237,14 +237,14 @@ export function CommitmentsPanel({ t, lang, row, committing }: { t: DesktopUi; l
                     ) : null}
                     {/* A line the sheet no longer has exactly once: the forecast adds the amount in full on top, and says so. */}
                     {c.line && !lineFound(row.plan, c.line) ? (
-                      <span className="commitment-line-gone inline-flex items-start gap-[6px] text-[12.5px] text-warn">
+                      <span className="commitment-line-gone inline-flex items-start gap-[6px] text-note text-warn">
                         <Icon name="attention" size={14} className="mt-[2px] shrink-0" />
                         {t.commitments.lineGone}
                       </span>
                     ) : null}
                     {/* Its month has passed: the invoice may be booked, and then it counts twice until it is removed. */}
                     {invoicePassed(c.month, new Date()) && c.month ? (
-                      <span className="commitment-overdue inline-flex items-start gap-[6px] text-[12.5px] text-warn">
+                      <span className="commitment-overdue inline-flex items-start gap-[6px] text-note text-warn">
                         <Icon name="attention" size={14} className="mt-[2px] shrink-0" />
                         {fill(t.commitments.overdue, { month: formatMonth(lang, c.month) })}
                       </span>
@@ -294,7 +294,7 @@ export function CommitmentsPanel({ t, lang, row, committing }: { t: DesktopUi; l
             </ul>
           )}
           {list.length > 0 ? (
-            <p className="commitments-total m-0 mt-[6px] flex max-w-[980px] justify-between gap-5 border-line-strong border-t px-5 pt-[8px] pb-[14px] font-semibold text-[13.5px] tabular-nums">
+            <p className="commitments-total m-0 mt-[6px] flex max-w-[980px] justify-between gap-5 border-line-strong border-t px-5 pt-[8px] pb-[14px] font-semibold text-body tabular-nums">
               <span>{t.commitments.total}</span>
               <span>{total === null ? "–" : moneyText(lang, total)}</span>
             </p>
@@ -325,7 +325,7 @@ export function CommitmentsPanel({ t, lang, row, committing }: { t: DesktopUi; l
           ) : null}
           <div role="status" className="commitments-status px-5 pb-4 empty:hidden">
             {said ? (
-              <p className="m-0 mt-2 rounded-md border border-border bg-surface-2 px-3 py-2 text-[13px] text-ink-2">
+              <p className="m-0 mt-2 rounded-md border border-border bg-surface-2 px-3 py-2 text-body text-ink-2">
                 {said}
                 {removed ? (
                   <>
@@ -444,7 +444,7 @@ function CommitmentForm({
       onSubmit={(e) => void save(e)}
       onKeyDown={key}
     >
-      <p id={`${id}-form-title`} className="m-0 font-semibold text-[14px] text-ink">
+      <p id={`${id}-form-title`} className="m-0 font-semibold text-body text-ink">
         {draft.id === null ? t.commitments.addTitle : t.commitments.editTitle}
       </p>
       <div className="flex flex-wrap items-start gap-4">
@@ -480,7 +480,7 @@ function CommitmentForm({
             aria-invalid={onAmount}
             aria-describedby={onAmount ? `${id}-amount-hint ${problemId}` : `${id}-amount-hint`}
           />
-          <span id={`${id}-amount-hint`} className="text-[12px] text-ink-3">
+          <span id={`${id}-amount-hint`} className="text-note text-ink-3">
             {t.commitments.amountHint}
           </span>
         </label>
@@ -504,7 +504,7 @@ function CommitmentForm({
               <option value={kept}>{lineLabel({ number: kept.split("\u0000")[0] || null, name: kept.split("\u0000")[1] ?? "" })}</option>
             ) : null}
           </select>
-          <span id={`${id}-line-hint`} className="text-[12px] text-ink-3">
+          <span id={`${id}-line-hint`} className="text-note text-ink-3">
             {t.commitments.lineHint}
           </span>
         </label>
@@ -562,12 +562,12 @@ export function OrphanCommitments({
   if (orphans.length === 0 && said === null) return null;
   return (
     <section
-      className="orphan-commitments grid gap-2 rounded-lg border border-border bg-surface-2/50 px-3.5 py-3 text-[13px]"
+      className="orphan-commitments grid gap-2 rounded-lg border border-border bg-surface-2/50 px-3.5 py-3 text-body"
       aria-labelledby="orphan-commitments-title"
     >
       {orphans.length > 0 ? (
         <>
-          <h3 id="orphan-commitments-title" className="m-0 inline-flex items-center gap-[6px] font-medium text-[13.5px] text-ink">
+          <h3 id="orphan-commitments-title" className="m-0 inline-flex items-center gap-[6px] font-medium text-body text-ink">
             <Icon name="attention" size={15} className="text-warn" />
             {t.commitments.orphansTitle}
           </h3>

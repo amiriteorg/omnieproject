@@ -7,11 +7,7 @@ import { cn } from "@/lib/utils.ts";
  * language and the theme in the sidebar, a chart's month or to-date view. */
 export function Segmented({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <fieldset
-      ref={followLens}
-      aria-label={label}
-      className="lens inline-flex rounded-[9px] border border-border bg-surface p-0.5 [--lens-r:7px]"
-    >
+    <fieldset ref={followLens} aria-label={label} className="lens inline-flex gap-0.5 rounded-md [--lens-r:6px]">
       {children}
     </fieldset>
   );
@@ -27,7 +23,7 @@ export function Segment({ pressed, children, ...rest }: { pressed: boolean; chil
       aria-pressed={pressed}
       className={cn(
         // Pressed, it is in ink under the row's lens (index.css's .lens), which draws its glass.
-        "h-6 min-w-7 rounded-[7px] px-2 has-[>svg]:px-2 font-medium text-ink-3 text-xs hover:bg-transparent hover:text-ink aria-pressed:text-ink dark:hover:bg-transparent",
+        "h-7 min-w-7 rounded-md px-2 has-[>svg]:px-2 font-medium text-ink-3 text-note hover:bg-transparent hover:text-ink aria-pressed:text-ink dark:hover:bg-transparent",
         "forced-colors:aria-pressed:not-focus-visible:-outline-offset-1 forced-colors:aria-pressed:not-focus-visible:outline-1 forced-colors:aria-pressed:not-focus-visible:outline-[CanvasText] forced-colors:aria-pressed:not-focus-visible:outline-solid",
       )}
     >

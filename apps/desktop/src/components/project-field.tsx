@@ -108,7 +108,7 @@ export function ProjectField({
         <option value={OTHER}>{w.other}</option>
       </select>
       {unknown ? (
-        <span id={`${id}-hint`} className="project-unknown text-[12px] text-ink-3">
+        <span id={`${id}-hint`} className="project-unknown text-note text-ink-3">
           {w.unknown}
         </span>
       ) : null}

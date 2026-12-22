@@ -114,7 +114,7 @@ function keepDraft(key: string, draft: UnsavedPlan | null): void {
 }
 
 const CELL = "px-2 py-1.5 align-top";
-const HEAD = "px-2 pt-2 pb-1.5 text-left align-bottom font-medium text-[12.5px] text-ink-3";
+const HEAD = "px-2 pt-2 pb-1.5 text-left align-bottom font-medium text-note text-ink-3";
 /** A day a plan keeps, as a date field gives it: 2000 to 2099. */
 const PLAN_DAY = /^20\d{2}-\d{2}-\d{2}$/u;
 
@@ -770,8 +770,8 @@ export function PaymentPlanEditor({
 
   return (
     <div ref={root} className={cn("payment-plan-editor grid gap-4 pb-24", LOCKED_FIELDS)}>
-      <p className="m-0 -mb-2">{leave}</p>
       <PageHead
+        parent={{ label: e.back, go: close }}
         className="mb-0"
         title={heading}
         summary={
@@ -903,7 +903,7 @@ export function PaymentPlanEditor({
                 disabled={!editable}
                 onValue={(v) => change((x) => setContract(x, { kind: "stated", amount: v }), "stated")}
               />
-              <span className="text-[12.5px] text-ink-3">{e.statedNote}</span>
+              <span className="text-note text-ink-3">{e.statedNote}</span>
             </div>
           ) : null}
         </div>
@@ -936,7 +936,7 @@ export function PaymentPlanEditor({
             range={{ min: "0", max: String(PAYMENT_PLAN_LIMITS.termsDays) }}
             onValue={(v) => change((x) => setTerms(x, Number(v)), "terms")}
           />
-          <span id={termsNoteId} className="text-[12.5px] text-ink-3">
+          <span id={termsNoteId} className="text-note text-ink-3">
             {e.termsNote}
           </span>
         </div>
@@ -1037,13 +1037,9 @@ export function PaymentPlanEditor({
             void save();
           }}
         >
-          <span className="font-medium text-[13px] text-ink-2">{c.unsaved}</span>
+          <span className="font-medium text-body text-ink-2">{c.unsaved}</span>
           {flaws.length > 0 ? (
-            <button
-              type="button"
-              className={cn(LINK, "payment-plan-look-count inline-flex items-center gap-1 text-[13px]")}
-              onClick={toLook}
-            >
+            <button type="button" className={cn(LINK, "payment-plan-look-count inline-flex items-center gap-1 text-body")} onClick={toLook}>
               <Icon
                 name="attention"
                 size={14}
@@ -1052,7 +1048,7 @@ export function PaymentPlanEditor({
               {fill(e.lookCount, { count: flaws.length })}
             </button>
           ) : null}
-          <button type="button" className={cn(LINK, "text-[13px]")} onClick={discard}>
+          <button type="button" className={cn(LINK, "text-body")} onClick={discard}>
             {c.discard}
           </button>
           <input
@@ -1125,7 +1121,7 @@ function Payments({
           ) : null
         }
       />
-      <div className="grid gap-1 px-5 pt-2 text-[13.5px]" role="status">
+      <div className="grid gap-1 px-5 pt-2 text-body" role="status">
         {state.state === "failed" ? (
           <p className="banner critical m-0" role="alert">
             {errorText(t, state.code)}
@@ -1140,7 +1136,7 @@ function Payments({
               {said.counts ? <span className={cn("font-medium", said.tone === "bad" ? "text-bad" : "text-ink")}>{said.counts}</span> : null}
               <span className={said.tone === "bad" ? "text-bad" : said.tone === "good" ? "text-good" : "text-ink-2"}>{said.rest}</span>
             </p>
-            <p className="m-0 text-[12.5px] text-ink-3">{fill(w.readAt, { ago: formatAgo(lang, state.read.retrievedAt, new Date()) })}</p>
+            <p className="m-0 text-note text-ink-3">{fill(w.readAt, { ago: formatAgo(lang, state.read.retrievedAt, new Date()) })}</p>
           </>
         ) : marked > 0 ? (
           // Not read from e-conomic: what is marked by hand is what is known.
@@ -1176,7 +1172,7 @@ function paidWords(t: DesktopUi, lang: Lang, paid: RowPaid): readonly [string, s
 function PaidLine({ t, lang, id, paid }: { t: DesktopUi; lang: Lang; id: string; paid: RowPaid }) {
   const [text, tone, icon] = paidWords(t, lang, paid);
   return (
-    <span id={id} className={cn("payment-plan-paid mt-1 flex items-center gap-1 text-[12.5px]", tone)} data-paid={paid.state}>
+    <span id={id} className={cn("payment-plan-paid mt-1 flex items-center gap-1 text-note", tone)} data-paid={paid.state}>
       {icon ? <Icon name={icon} size={13} /> : null}
       {text}
     </span>
@@ -1209,7 +1205,7 @@ function PaymentLine({
       <>
         <PaidLine t={t} lang={lang} id={id} paid={payment.row} />
         {payment.disputed !== null ? (
-          <span className="payment-plan-disputed mt-0.5 flex items-center gap-1 text-[12.5px] text-warn" data-paid="disputed">
+          <span className="payment-plan-disputed mt-0.5 flex items-center gap-1 text-note text-warn" data-paid="disputed">
             <Icon name="attention" size={13} />
             {fill(w.disputed, { date: formatDateShort(lang, payment.disputed) })}
           </span>
@@ -1219,13 +1215,13 @@ function PaymentLine({
   }
   const beside = payment.economic ? paidWords(t, lang, payment.economic)[0] : null;
   return (
-    <span id={id} className="payment-plan-paid mt-1 grid gap-0.5 text-[12.5px]" data-paid="hand">
+    <span id={id} className="payment-plan-paid mt-1 grid gap-0.5 text-note" data-paid="hand">
       <span className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-good">
         <Icon name="check" size={13} />
         {w.hand}
         {editable ? (
           <DayField
-            className="h-6 rounded-[5px] border border-input bg-transparent px-1 text-[12.5px] text-ink tabular-nums"
+            className="h-6 rounded-[5px] border border-input bg-transparent px-1 text-note text-ink tabular-nums"
             aria-label={fill(w.handDay, { name: label })}
             day={payment.day}
             onDay={(day) => {
@@ -1286,7 +1282,7 @@ function Rows({
         info={`${e.rowsNote} ${stated ? e.agreed.share : e.contractShare} ${e.invoiceNote}`}
       />
       <ScrollX className="px-3 pb-2">
-        <table className="payment-plan-rows w-full min-w-[900px] border-collapse text-[13.5px]">
+        <table className="payment-plan-rows w-full min-w-[900px] border-collapse text-body">
           <thead>
             <tr>
               <th className={HEAD}>{e.columns.name}</th>
@@ -1324,7 +1320,7 @@ function Rows({
                       onValue={(v) => change((x) => setMilestone(x, m.id, { name: v }), `name:${m.id}`)}
                     />
                     {m.changeOrder !== null ? (
-                      <span className="mt-1 block text-[12.5px] text-ink-3">
+                      <span className="mt-1 block text-note text-ink-3">
                         {fill(e.changeOrder, { number: order?.order.number ?? t.paymentPlans.unknown })}
                       </span>
                     ) : null}

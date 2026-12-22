@@ -125,9 +125,9 @@ export function UpdateNotice({ t, updater, open }: { t: DesktopUi; updater: Upda
   return (
     <section
       aria-label={t.update.newVersion}
-      className="update-notice grid gap-1 rounded-xl border border-border bg-surface p-3 text-[12.5px] shadow-[var(--shadow)]"
+      className="update-notice grid gap-1 rounded-xl border border-border bg-surface p-3 text-note shadow-[var(--shadow)]"
     >
-      <span className="flex items-center gap-1.5 font-semibold text-[13px] text-ink">
+      <span className="flex items-center gap-1.5 font-semibold text-body text-ink">
         <Hook className="size-3.5" />
         {t.update.newVersion}
       </span>
@@ -185,7 +185,7 @@ export function UpdatePanel({ t, lang, updater }: { t: DesktopUi; lang: Lang; up
         {sentence(t, updater)}
       </p>
       {failed?.detail ? (
-        <p className="update-detail m-0 break-all font-mono text-[12px] text-ink-3">{fill(t.update.detail, { detail: failed.detail })}</p>
+        <p className="update-detail m-0 break-all font-mono text-note text-ink-3">{fill(t.update.detail, { detail: failed.detail })}</p>
       ) : null}
       {s.kind === "downloading" ? <Progress t={t} lang={lang} received={s.received} total={s.total} /> : null}
       {offer && (s.kind === "available" || failed) ? (
@@ -199,13 +199,13 @@ export function UpdatePanel({ t, lang, updater }: { t: DesktopUi; lang: Lang; up
             {/* The CHANGELOG's own words, which are English (scripts/installers.sh). */}
             <div
               lang="en"
-              className="mt-2 whitespace-pre-line rounded-lg border border-border bg-surface-2/50 px-3.5 py-2.5 text-[12.5px] text-ink-2"
+              className="mt-2 whitespace-pre-line rounded-lg border border-border bg-surface-2/50 px-3.5 py-2.5 text-note text-ink-2"
             >
               {offer.notes}
             </div>
           </details>
         ) : offer.date ? (
-          <p className="m-0 text-[12.5px] text-ink-3">{fill(t.update.released, { date: formatDate(lang, offer.date.slice(0, 10)) })}</p>
+          <p className="m-0 text-note text-ink-3">{fill(t.update.released, { date: formatDate(lang, offer.date.slice(0, 10)) })}</p>
         ) : null
       ) : null}
       <div className="flex flex-wrap items-center gap-2">
@@ -221,7 +221,7 @@ export function UpdatePanel({ t, lang, updater }: { t: DesktopUi; lang: Lang; up
           </Button>
         ) : null}
       </div>
-      <p className="m-0 text-[12.5px] text-ink-3">{t.update.privacy}</p>
+      <p className="m-0 text-note text-ink-3">{t.update.privacy}</p>
     </div>
   );
 }
@@ -243,7 +243,7 @@ function Progress({ t, lang, received, total }: { t: DesktopUi; lang: Lang; rece
         value={part ?? undefined}
         aria-label={words}
       />
-      <span className="text-[12.5px] text-ink-3 tabular-nums">{words}</span>
+      <span className="text-note text-ink-3 tabular-nums">{words}</span>
     </div>
   );
 }

@@ -33,7 +33,7 @@ function Hours({ t, lang, value }: { t: DesktopUi; lang: Lang; value: SheetValue
   if (f.state === "hours") return <>{hoursText(t, lang, f.hours)}</>;
   // Words, not a figure: at the text's own size, and free to wrap in a narrow column.
   if (f.state === "not-filled" || f.state === "absent") {
-    return <span className="hours-unfilled whitespace-normal font-normal text-[14px] text-ink-3 tracking-normal">{t.hours.notFilled}</span>;
+    return <span className="hours-unfilled whitespace-normal font-normal text-body text-ink-3 tracking-normal">{t.hours.notFilled}</span>;
   }
   const why = f.state === "unreadable" ? t.hours.error : t.hours.tooLarge;
   return (
@@ -44,7 +44,7 @@ function Hours({ t, lang, value }: { t: DesktopUi; lang: Lang; value: SheetValue
   );
 }
 
-const FIGURE_VALUE = "m-0 mt-[6px] whitespace-nowrap font-semibold text-[20px] leading-[1.2] tracking-[-0.015em] tabular-nums";
+const FIGURE_VALUE = "m-0 mt-[6px] whitespace-nowrap font-semibold text-lead leading-[1.2] tracking-[-0.015em] tabular-nums";
 
 export function HoursPanel({ t, lang, row }: { t: DesktopUi; lang: Lang; row: ProjectRow }) {
   const hours = row.plan?.hours;
@@ -102,14 +102,14 @@ export function HoursPanel({ t, lang, row }: { t: DesktopUi; lang: Lang; row: Pr
       <dl className="hours-figures m-0 mt-[14px] grid grid-cols-4 gap-x-6 gap-y-4 px-5 @max-[700px]/work:grid-cols-2">
         {shown.map(([label, value]) => (
           <div key={label} className="min-w-0">
-            <dt className="text-[13px] text-ink-2">{label}</dt>
+            <dt className="text-body text-ink-3">{label}</dt>
             <dd className={FIGURE_VALUE}>
               <Hours t={t} lang={lang} value={value} />
             </dd>
           </div>
         ))}
       </dl>
-      <div className="hours-lines mt-[14px] grid gap-[4px] px-5 pb-[14px] text-[13.5px] tabular-nums">
+      <div className="hours-lines mt-[14px] grid gap-[4px] px-5 pb-[14px] text-body tabular-nums">
         {completion ? (
           <p className="m-0">
             <span className="font-medium text-ink-2">{t.hours.completion}:</span>{" "}
@@ -156,7 +156,7 @@ export function HoursPanel({ t, lang, row }: { t: DesktopUi; lang: Lang; row: Pr
         {sections.length > 0 ? (
           <details className="hours-sections w-full text-ink-3">
             <summary>{t.hours.bySection}</summary>
-            <table className="mt-[8px] w-full max-w-[720px] border-collapse text-[13px] text-ink tabular-nums">
+            <table className="mt-[8px] w-full max-w-[720px] border-collapse text-body text-ink tabular-nums">
               <tbody>
                 {sections.map((section, s) => (
                   // A section without a heading has no name to key on; its place is its identity.
@@ -226,7 +226,7 @@ function SectionRows({
           <th scope="row" className="py-[4px] pr-4 pl-[18px] text-left font-normal text-ink-2 [overflow-wrap:anywhere]">
             {task.label || <span className="hours-held text-ink-3">{t.hours.heldBack}</span>}
             {task.warning ? (
-              <span className="hours-warning mt-[2px] flex items-center gap-[6px] text-[12.5px] text-warn">
+              <span className="hours-warning mt-[2px] flex items-center gap-[6px] text-note text-warn">
                 <Icon name="attention" size={14} />
                 {task.warning}
               </span>

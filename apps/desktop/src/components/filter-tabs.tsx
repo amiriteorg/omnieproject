@@ -86,8 +86,8 @@ export function FilterTabs<K extends string>({
             variant="ghost"
             size="sm"
             className={cn(
-              "tab h-8 shrink-0 gap-1.5 rounded-[8px] px-2.5 font-normal text-[13px] text-ink-3 transition-colors has-[>svg]:px-2.5",
-              "@max-[920px]/work:gap-1 @max-[920px]/work:px-1.5 @max-[920px]/work:text-[12px] @max-[920px]/work:has-[>svg]:px-1.5",
+              "tab h-8 shrink-0 gap-1.5 rounded-[8px] px-2.5 font-normal text-body text-ink-3 transition-colors has-[>svg]:px-2.5",
+              "@max-[920px]/work:gap-1 @max-[920px]/work:px-1.5 @max-[920px]/work:text-note @max-[920px]/work:has-[>svg]:px-1.5",
               "hover:bg-hover hover:text-ink dark:hover:bg-hover",
               // Chosen, in ink and 500 under the row's glass lens (index.css's .lens), which draws its fill and ring.
               "aria-pressed:font-medium aria-pressed:text-ink aria-pressed:hover:bg-transparent dark:aria-pressed:hover:bg-transparent",

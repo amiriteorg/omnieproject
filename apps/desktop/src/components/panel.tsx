@@ -9,26 +9,18 @@ import { cn } from "@/lib/utils.ts";
 // look, its head (a section title, a line saying what it is, its actions at the right), the quiet button every panel
 // and page action is, and the line that says something is being read.
 
-/** A panel: Surface, 14px, a hairline, the icon's top-edge light. A `<section>` named by its heading, or another
- * element where the page needs one. */
+/** A section of a page: its heading and its work, straight on the page, set apart by room and not by a box (the owner,
+ * 2026-12-22: "my eyes dont know where to go"). Its insides are inset 20px, taken back here so that words line up with
+ * the page's own, and a row's hover reaches past them. A `<section>` named by its heading, or another element. */
 export function Panel({
   as: Tag = "section",
   className,
   ...props
 }: Omit<ComponentProps<"section">, "ref"> & { as?: "section" | "div" | "article" }) {
-  return (
-    <Tag
-      data-slot="card"
-      className={cn(
-        "min-w-0 rounded-xl border border-border bg-card bg-[image:var(--sheen)] text-card-foreground shadow-[var(--shadow)]",
-        className,
-      )}
-      {...props}
-    />
-  );
+  return <Tag data-slot="card" className={cn("panel -mx-5 min-w-0 rounded-lg text-card-foreground", className)} {...props} />;
 }
 
-/** Key figures: a row of four (two by two where the work area is narrow), each its own panel. It is positioned so that
+/** Key figures: a row of four (two by two where the work area is narrow), each a word and its amount, with room between them and no box. It is positioned so that
  * words kept for a screen reader (`sr-only`, absolute) stay inside it: on a phone it is a row to swipe, and a figure
  * far along it would otherwise widen the page. */
 export function KpiStrip({ label, className, children }: { label: string; className?: string; children: ReactNode }) {
@@ -36,8 +28,8 @@ export function KpiStrip({ label, className, children }: { label: string; classN
     <dl
       aria-label={label}
       className={cn(
-        "kpis relative m-0 mb-4 grid grid-cols-4 gap-3 p-0 @max-[900px]/work:grid-cols-2",
-        "[&>.kpi]:min-w-0 [&>.kpi]:rounded-xl [&>.kpi]:border [&>.kpi]:border-border [&>.kpi]:bg-card [&>.kpi]:bg-[image:var(--sheen)] [&>.kpi]:px-[18px] [&>.kpi]:pt-4 [&>.kpi]:pb-[17px] [&>.kpi]:shadow-[var(--shadow)]",
+        "kpis relative m-0 mb-7 grid grid-cols-4 gap-x-8 gap-y-6 p-0 @max-[900px]/work:grid-cols-2",
+        "[&>.kpi]:min-w-0 [&>.kpi]:p-0",
         className,
       )}
     >
@@ -79,7 +71,7 @@ export function AboutButton({ about, of }: { about: ReturnType<typeof useAbout>;
 /** The explanation the ⓘ shows: Ink 3, 13px, as a panel's line under its title was, while open. */
 export function AboutText({ about, children, className }: { about: ReturnType<typeof useAbout>; children: ReactNode; className?: string }) {
   return (
-    <div id={about.text} hidden={!about.open} className={cn("max-w-[68ch] text-[13px] text-ink-3 [&_p]:m-0", className)}>
+    <div id={about.text} hidden={!about.open} className={cn("max-w-[68ch] text-body text-ink-3 [&_p]:m-0", className)}>
       {children}
     </div>
   );
@@ -102,7 +94,7 @@ export function SourceFile({ file, sheet, said }: { file: string; sheet: string;
  * stays in sight while the explanation around it is behind the ⓘ. */
 export function Kept({ children }: { children: ReactNode }) {
   return (
-    <span className="kept inline-flex shrink-0 items-center gap-1 rounded-full border border-border px-2 py-px font-normal text-[11.5px] text-ink-3 leading-[18px]">
+    <span className="kept inline-flex shrink-0 items-center gap-1 rounded-full border border-border px-2 py-px font-normal text-note text-ink-3 leading-[18px]">
       <Icon name="closed" size={12} />
       {children}
     </span>
@@ -141,14 +133,14 @@ export function PanelHead({
         <div className="flex min-w-0 flex-wrap items-center gap-1.5">
           <h2
             id={id}
-            className="m-0 flex scroll-mt-[64px] flex-wrap items-center gap-2 font-semibold text-[15px] text-ink tracking-[-0.005em]"
+            className="m-0 flex scroll-mt-[64px] flex-wrap items-center gap-2 font-semibold text-title text-ink tracking-[-0.01em]"
           >
             {title}
           </h2>
           {info ? <AboutButton about={about} of={id} /> : null}
           {kept ? <Kept>{kept}</Kept> : null}
         </div>
-        {description ? <p className="m-0 max-w-[68ch] text-[13px] text-ink-3">{description}</p> : null}
+        {description ? <p className="m-0 max-w-[68ch] text-body text-ink-3">{description}</p> : null}
         {info ? (
           <AboutText about={about} className="[&>*+*]:mt-1">
             {info}
@@ -162,7 +154,7 @@ export function PanelHead({
 }
 
 /** Under a panel's work, set off by a hairline: what its figures are and where they come from, 12.5px. */
-export const PANEL_FOOT = "finance-foot grid justify-items-start gap-[4px] border-border border-t px-5 pt-[10px] pb-4 text-[12.5px]";
+export const PANEL_FOOT = "finance-foot grid justify-items-start gap-[4px] border-border border-t px-5 pt-[10px] pb-4 text-note";
 
 /** A chart's key: each series' swatch and its name, 12.5px Ink 2. A swatch is drawing only; the words say it. */
 export function ChartKey({
@@ -176,7 +168,7 @@ export function ChartKey({
   className?: string;
 }) {
   return (
-    <Tag className={cn("flex flex-wrap gap-x-[18px] gap-y-1 text-[12.5px] text-ink-2", className)}>
+    <Tag className={cn("flex flex-wrap gap-x-[18px] gap-y-1 text-note text-ink-2", className)}>
       {keys.map(([swatch, label]) => (
         <span key={label} className="key inline-flex items-center gap-[7px]">
           <span className={cn("shrink-0 rounded-[3px]", swatch)} aria-hidden="true" />
@@ -187,7 +179,7 @@ export function ChartKey({
   );
 }
 
-const READOUT_LINE = "[grid-area:1/1] m-0 flex min-h-[21px] flex-wrap content-start gap-x-4 gap-y-1 text-[13px] tabular-nums";
+const READOUT_LINE = "[grid-area:1/1] m-0 flex min-h-[21px] flex-wrap content-start gap-x-4 gap-y-1 text-body tabular-nums";
 
 /** The readout above a month chart: the figures of the month shown (`months[shown]`). Every other month's readout is
  * laid unseen in the same place, so the readout is as tall as its tallest month, and the chart under it doesn't move as
@@ -217,10 +209,9 @@ export function Readout({
   );
 }
 
-/** The quiet button: outline on Surface 2, ink, as Kilder's and Indstillinger's are, with the outline variant's glass
- * finish (index.css's .pill). */
+/** The quiet button: its words alone, in Ink 2, a tint under them when pointed at. A page has one button that isn't quiet. */
 export const QUIET =
-  "border-input bg-surface-2 text-ink hover:bg-hover hover:text-ink dark:border-input dark:bg-surface-2 dark:hover:bg-hover aria-disabled:opacity-45 aria-disabled:hover:bg-surface-2 dark:aria-disabled:hover:bg-surface-2";
+  "border-transparent bg-transparent bg-none text-ink-2 shadow-none hover:bg-hover hover:text-ink dark:border-transparent dark:bg-transparent dark:hover:bg-hover aria-disabled:opacity-45 aria-disabled:hover:bg-transparent dark:aria-disabled:hover:bg-transparent [&_svg]:text-ink-3";
 
 /** A quiet button that is a toggle: pressed, it takes the selection's glass blue, a tint of it ringed in it, which stands
  * 3:1 or more from its fill in both themes; under forced colours, where fills and rings vanish, outlined inside its
@@ -235,7 +226,7 @@ export function QuietButton({ className, size = "sm", ...props }: ComponentProps
 /** What is being read, said in words with the hook turning beside it (still under reduced motion). */
 export function Reading({ children, className }: { children: ReactNode; className?: string }) {
   return (
-    <p role="status" className={cn("m-0 flex items-center gap-2 text-[13px] text-ink-3", className)}>
+    <p role="status" className={cn("m-0 flex items-center gap-2 text-body text-ink-3", className)}>
       <Hook className="size-4 motion-safe:animate-spin" />
       {children}
     </p>

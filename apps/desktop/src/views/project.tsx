@@ -79,13 +79,13 @@ function Stand({
   const over = figure.state === "known" && figure.amount.startsWith("-");
   return (
     <Panel className={cn("stand flex flex-col px-[22px] pt-5 pb-[22px]", wide && "wide col-span-full")}>
-      <h2 className={cn("stand-title m-0 flex items-center gap-[7px] font-semibold text-[15px]", over ? "neg text-bad" : "text-ink")}>
+      <h2 className={cn("stand-title m-0 flex items-center gap-[7px] font-semibold text-title", over ? "neg text-bad" : "text-ink")}>
         {over ? <Icon name="over" size={16} /> : null}
         {over ? overTitle : title}
       </h2>
       <p
         className={cn(
-          "stand-value mt-3 mb-1 whitespace-nowrap font-semibold text-[24px] tabular-nums leading-[1.15] tracking-[-0.03em]",
+          "stand-value mt-3 mb-1 whitespace-nowrap font-semibold text-figure tabular-nums leading-[1.15] tracking-[-0.03em]",
           over ? "neg text-bad" : "text-ink",
         )}
       >
@@ -96,7 +96,7 @@ function Stand({
         )}
       </p>
       {/* Room for two lines in every panel, so the bars beneath line up whether a panel has a line more or not. */}
-      <div className="stand-notes mb-[18px] grid flex-1 content-start text-[13px] text-ink-3">
+      <div className="stand-notes mb-[18px] grid flex-1 content-start text-body text-ink-3">
         <p className="stand-note m-0">{sourceNote(t, figure, formula)}</p>
         {extra ? <p className="stand-note m-0">{extra}</p> : null}
       </div>
@@ -222,22 +222,8 @@ export function ProjectView({
     <DrawScope value={`project ${row.key}`}>
       <section className={asking ? "view asking" : "view"}>
         <div className={PAGE_BODY} ref={body}>
-          <nav className="crumbs mb-3 flex min-w-0 items-center gap-1.5 text-[13px]" aria-label={t.app.breadcrumb}>
-            <button
-              type="button"
-              className="crumb cursor-pointer rounded-[6px] border-0 bg-transparent p-0 font-medium text-ink-3 hover:bg-transparent hover:text-ink"
-              onClick={back}
-            >
-              {parent}
-            </button>
-            <span className="crumb-sep flex text-ink-3" aria-hidden="true">
-              <Icon name="forward" size={14} />
-            </span>
-            <span aria-current="page" className="min-w-0 truncate text-ink-2">
-              {row.number} {row.name}
-            </span>
-          </nav>
           <PageHead
+            parent={{ label: parent, go: back }}
             title={row.name || row.number}
             headingRef={heading}
             beside={
@@ -375,7 +361,7 @@ export function ProjectView({
             {/* Dækningsbidrag on the original budget, and dækningsgrad, across the row beneath the two: worked out here,
               exactly, of Budget PROJEKT's revenue and cost (lib/contribution.ts). */}
             {noSheet ? (
-              <p className="no-sheet col-span-full m-0 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-ink-2">
+              <p className="no-sheet col-span-full m-0 flex flex-wrap items-center gap-x-2 gap-y-1 text-body text-ink-2">
                 <Icon name="noBudgetark" size={15} className="shrink-0 text-warn" />
                 {t.project.noSheetFigures}
                 <button type="button" className={LINK} onClick={toSources}>
@@ -525,16 +511,16 @@ export function ProjectView({
               />
             ) : null}
             <div className="sources mt-8">
-              <h2 id="sources-title" className="section-title mb-3 scroll-mt-[64px] font-semibold text-[15px] text-ink">
+              <h2 id="sources-title" className="section-title mb-3 scroll-mt-[64px] font-semibold text-title text-ink">
                 {t.project.sources}
               </h2>
               <div className="cards grid grid-cols-[repeat(auto-fill,minmax(min(320px,100%),1fr))] gap-4">
                 <Panel as="article" className="grid content-start gap-1.5 px-5 py-4">
-                  <h3 className="m-0 font-semibold text-[14px] text-ink">{t.project.budgetark}</h3>
+                  <h3 className="m-0 font-semibold text-body text-ink">{t.project.budgetark}</h3>
                   {row.plan ? (
                     <>
                       <p className="m-0 text-ink-2">
-                        {t.project.file}: <span className="font-mono text-[12.5px] text-ink">{row.plan.file}</span>
+                        {t.project.file}: <span className="font-mono text-note text-ink">{row.plan.file}</span>
                       </p>
                       <div className="mt-1.5">
                         <OpenSheets t={t} lang={lang} file={row.plan.file} label={t.sheet.openWorkbook} />
@@ -545,7 +531,7 @@ export function ProjectView({
                   )}
                 </Panel>
                 <Panel as="article" className="grid content-start gap-1.5 px-5 py-4">
-                  <h3 className="m-0 font-semibold text-[14px] text-ink">{t.project.economic}</h3>
+                  <h3 className="m-0 font-semibold text-body text-ink">{t.project.economic}</h3>
                   {row.economic ? (
                     <>
                       {/* Under the card's own heading "e-conomic", so not said again. */}

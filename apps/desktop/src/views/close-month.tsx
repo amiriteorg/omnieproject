@@ -129,11 +129,11 @@ export function CloseMonthDialog({
         >
           {/* Left on a phone too: lines with icons read down their left edge, not centred. */}
           <AlertDialogHeader className="place-items-start text-left">
-            <AlertDialogTitle className="text-[17px] text-ink">
+            <AlertDialogTitle className="text-lead text-ink">
               {kept ? fill(t.closes.restateTitle, { month }) : t.closes.title}
             </AlertDialogTitle>
             <AlertDialogDescription asChild>
-              <div className="close-what grid gap-2.5 text-[13.5px] text-ink-2">
+              <div className="close-what grid gap-2.5 text-body text-ink-2">
                 {kept ? (
                   <p className="close-restate m-0 font-medium text-ink">
                     {fill(t.closes.restateBody, { month, date: formatDateTime(lang, kept.madeAt) })}
@@ -157,7 +157,7 @@ export function CloseMonthDialog({
                     {capabilities.browserStorage ? <span className="block font-normal text-ink-2">{t.closes.finalWeb}</span> : null}
                   </Line>
                 </ul>
-                <details className="close-detail text-[12.5px] text-ink-3">
+                <details className="close-detail text-note text-ink-3">
                   <summary>{t.closes.whatKept}</summary>
                   <p className="m-0 mt-1.5">{count === 1 ? t.closes.keepsOne : fill(t.closes.keeps, { count })}</p>
                   <p className="m-0 mt-1.5">{fill(t.closes.economic, { month })}</p>
@@ -182,7 +182,7 @@ export function CloseMonthDialog({
               ))}
             </select>
             {unreadableFile !== null ? (
-              <p className="close-unreadable m-0 mt-1 text-[13px] text-bad" role="alert">
+              <p className="close-unreadable m-0 mt-1 text-body text-bad" role="alert">
                 {fill(t.closes.monthUnreadable, { file: unreadableFile, month })}
               </p>
             ) : null}
@@ -206,7 +206,7 @@ export function CloseMonthDialog({
       {/* There from the start, so a screen reader hears each change in it. */}
       <p
         className={cn(
-          "close-status m-0 text-[13px]",
+          "close-status m-0 text-body",
           said === null ? "sr-only" : "mb-3",
           run?.state === "failed" ? "text-bad" : run?.state === "done" && run.notRead > 0 ? "text-warn" : "text-ink-2",
         )}

@@ -138,10 +138,10 @@ export function QuotesView({
                 aria-selected={picked === stage}
                 aria-controls={`quotes-${stage}`}
                 onClick={() => setPicked(stage)}
-                className="grid min-h-11 cursor-pointer place-items-center rounded-lg border border-border bg-surface px-1 py-1.5 text-[13px] text-ink-2 leading-tight aria-selected:border-ink aria-selected:font-semibold aria-selected:text-ink"
+                className="grid min-h-11 cursor-pointer place-items-center rounded-lg border border-border bg-surface px-1 py-1.5 text-body text-ink-2 leading-tight aria-selected:border-ink aria-selected:font-semibold aria-selected:text-ink"
               >
                 {q.stages[stage]}
-                <span className="text-[12px] text-ink-3 tabular-nums">{inStage(sales, stage).length}</span>
+                <span className="text-note text-ink-3 tabular-nums">{inStage(sales, stage).length}</span>
               </button>
             ))}
           </div>
@@ -218,10 +218,10 @@ function Figures({ t, lang, sales, today }: { t: DesktopUi; lang: Lang; sales: r
   const all = f.won.count + f.lost.count;
   const figure = (label: string, value: ReactNode, note: string, attention = false, info?: string) => (
     <div className="kpi" title={info}>
-      <dt className="text-[13px] text-ink-2">{label}</dt>
+      <dt className="text-body text-ink-3">{label}</dt>
       <dd
         className={cn(
-          "m-0 mt-[8px] flex items-center gap-2 font-semibold text-[24px] leading-[1.2] tracking-[-0.02em] tabular-nums",
+          "m-0 mt-[8px] flex items-center gap-2 font-semibold text-figure leading-[1.2] tracking-[-0.02em] tabular-nums",
           attention && "text-warn",
         )}
       >
@@ -316,10 +316,10 @@ function Stage({
     >
       <header className="grid gap-1.5 px-1 pt-0.5 pb-2.5">
         <div className="flex items-baseline justify-between gap-2">
-          <h2 id={title} className="m-0 font-semibold text-[14px] text-ink">
+          <h2 id={title} className="m-0 font-semibold text-body text-ink">
             {q.stages[stage]} <span className="font-normal text-ink-3 tabular-nums">{sales.length}</span>
           </h2>
-          <span className="text-[13px] text-ink-2 tabular-nums">{total.isZero() ? "" : headlineAmount(lang, total, total)}</span>
+          <span className="text-body text-ink-2 tabular-nums">{total.isZero() ? "" : headlineAmount(lang, total, total)}</span>
         </div>
         {/* What the stage is worth beside the others: a line, as long as its share of the largest. */}
         <span aria-hidden="true" className="block h-[3px] overflow-hidden rounded-full bg-[var(--track)]">
@@ -330,7 +330,7 @@ function Stage({
         </span>
       </header>
       {sales.length === 0 ? (
-        <p className="m-0 px-1 py-6 text-center text-[13px] text-ink-3">{q.empty[stage]}</p>
+        <p className="m-0 px-1 py-6 text-center text-body text-ink-3">{q.empty[stage]}</p>
       ) : (
         <ul className="m-0 grid list-none gap-2 p-0">
           {shown.map((s) => (
@@ -339,7 +339,7 @@ function Stage({
         </ul>
       )}
       {sales.length > FEW ? (
-        <p className="m-0 px-1 pt-2.5 pb-1 text-center text-[13px]">
+        <p className="m-0 px-1 pt-2.5 pb-1 text-center text-body">
           <button type="button" className={LINK} aria-expanded={all} onClick={() => setAll(!all)}>
             {all ? q.showFewer : fill(q.showAll, { count: sales.length })}
           </button>
@@ -394,7 +394,7 @@ function Card({
         <button
           type="button"
           onClick={() => open(head.id)}
-          className="-m-1 cursor-pointer rounded-md border-0 bg-transparent p-1 text-left font-medium text-[14px] text-ink leading-snug hover:underline hover:underline-offset-[3px] pointer-coarse:-my-2.5 pointer-coarse:min-h-[44px] [overflow-wrap:anywhere]"
+          className="-m-1 cursor-pointer rounded-md border-0 bg-transparent p-1 text-left font-medium text-body text-ink leading-snug hover:underline hover:underline-offset-[3px] pointer-coarse:-my-2.5 pointer-coarse:min-h-[44px] [overflow-wrap:anywhere]"
         >
           {head.title}
         </button>
@@ -410,20 +410,20 @@ function Card({
             <Icon name={more ? "up" : "down"} size={15} />
           </button>
         ) : null}
-        <span className={cn("col-span-2 truncate text-[13px]", sale.customer ? "text-ink-2" : "text-ink-3")}>
+        <span className={cn("col-span-2 truncate text-body", sale.customer ? "text-ink-2" : "text-ink-3")}>
           {sale.customer ?? q.card.noCustomer}
         </span>
       </div>
       <p
         className={cn(
-          "m-0 font-semibold text-[17px] tracking-[-0.01em] tabular-nums",
+          "m-0 font-semibold text-lead tracking-[-0.01em] tabular-nums",
           sale.stage === "lost" || !sale.price ? "text-ink-3" : "text-ink",
         )}
       >
         {sale.price ? (
           <>
             {formatAmount(lang, sale.price.amount)}{" "}
-            <span className="font-normal text-[12px] text-ink-3">
+            <span className="font-normal text-note text-ink-3">
               {sale.price.currency === "DKK" && lang === "da" ? "kr." : sale.price.currency}
             </span>
           </>
@@ -431,7 +431,7 @@ function Card({
           q.card.noPrice
         )}
       </p>
-      <p className="m-0 flex flex-wrap gap-x-3 gap-y-0.5 text-[12.5px] text-ink-3 tabular-nums empty:hidden">
+      <p className="m-0 flex flex-wrap gap-x-3 gap-y-0.5 text-note text-ink-3 tabular-nums empty:hidden">
         <QuoteLine t={t} lang={lang} sale={sale} />
       </p>
       {writes && !sale.unread ? (
@@ -440,7 +440,7 @@ function Card({
           <div className="flex flex-wrap items-center gap-1.5 empty:hidden">
             <QuoteActs t={t} sale={sale} hand={hand} />
             {sale.toApprove && approves ? (
-              <QuietButton size="xs" className="h-7 text-[12px] pointer-coarse:h-[44px]" onClick={() => open(head.id)}>
+              <QuietButton size="xs" className="h-7 text-note pointer-coarse:h-[44px]" onClick={() => open(head.id)}>
                 {q.act.approve}
               </QuietButton>
             ) : null}
@@ -558,7 +558,7 @@ function WonLost({ t, lang, months }: { t: DesktopUi; lang: Lang; months: readon
                   month={mm.month}
                   x={x(i) + barW / 2}
                   year={year(i)}
-                  className={cn("text-[11.5px]", i === shown ? "fill-ink font-medium" : "fill-ink-3", "forced-colors:fill-[CanvasText]")}
+                  className={cn("text-note", i === shown ? "fill-ink font-medium" : "fill-ink-3", "forced-colors:fill-[CanvasText]")}
                 />
               ) : null,
             )}
@@ -592,12 +592,12 @@ function Bars({
     <Panel aria-labelledby={id} className={cn(id, "pb-4")}>
       <PanelHead id={id} title={title} />
       {rows.length === 0 ? (
-        <p className="m-0 px-5 py-8 text-center text-[13px] text-ink-3">{none}</p>
+        <p className="m-0 px-5 py-8 text-center text-body text-ink-3">{none}</p>
       ) : (
         <ul className="m-0 grid list-none gap-3 px-5 pt-3 pb-0">
           {rows.map((r) => (
             <li key={r.key} className="grid gap-1">
-              <span className="flex items-baseline justify-between gap-2 text-[13px]">
+              <span className="flex items-baseline justify-between gap-2 text-body">
                 <span className="text-ink">{r.name}</span>
                 <span className="shrink-0 text-ink-3 tabular-nums">{r.figure}</span>
               </span>

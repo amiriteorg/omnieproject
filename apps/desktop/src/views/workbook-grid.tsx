@@ -55,7 +55,7 @@ const own = (look: Look) => ({
   ...(look.color ? { "--ink-own": look.color, "--ink-night": nightInk(look.color, look.fill) } : {}),
 });
 const HEAD =
-  "absolute grid place-items-center overflow-hidden border-line border-r border-b bg-surface-2 text-[11.5px] text-ink-3 tabular-nums";
+  "absolute grid place-items-center overflow-hidden border-line border-r border-b bg-surface-2 text-note text-ink-3 tabular-nums";
 
 const Cells = memo(function Cells({
   desk,
@@ -161,7 +161,7 @@ const Cells = memo(function Cells({
           across === "right" && "justify-end text-right",
           across === "center" && "justify-center text-center",
           wraps && "whitespace-pre-wrap leading-[1.3]",
-          look.bold && "font-[650]",
+          look.bold && "font-semibold",
           look.italic && "italic",
           look.underline && "underline underline-offset-2",
           look.struck && "line-through",

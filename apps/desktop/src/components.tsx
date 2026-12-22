@@ -73,7 +73,7 @@ export function StatusBadge({
    * shell 5), named by `press.label` as well as the status. */
   press?: { readonly label: string; readonly run: () => void } | undefined;
 }) {
-  const look = cn("status inline-flex items-center gap-[7px] whitespace-nowrap font-medium text-[13px]", STATUS_TONE[status]);
+  const look = cn("status inline-flex items-center gap-[7px] whitespace-nowrap font-medium text-body", STATUS_TONE[status]);
   return press ? (
     <button
       type="button"
@@ -104,7 +104,7 @@ function belowOneKrone(amount: string): boolean {
 
 /** A source named inline, before an amount from somewhere else than its column's usual source ("Budgetark"), and the
  * forecast's "Prognose": 10.5px/600 Ink 3 in a strong hairline. */
-export const TAG = "tag mr-[6px] rounded-[5px] border border-line-strong px-[5px] align-[1px] font-semibold text-[11px] text-ink-3";
+export const TAG = "tag mr-[6px] rounded-[5px] border border-line-strong px-[5px] align-[1px] font-semibold text-note text-ink-3";
 
 // A figure in a table cell: whole kroner, or to the øre where the page shows exact figures. One whose source
 // isn't the column's usual one (`expected`) says where it is from, in words, before the figure, so a Budgetark
@@ -170,7 +170,19 @@ export function Money({
           key={i}
           className={minor ? "minor font-medium text-[max(0.62em,11px)] text-ink-3 tracking-normal [.neg_&]:text-inherit" : undefined}
         >
-          {rolls ? <Roll text={part === "-" ? "\u2212" : part} /> : part === "-" ? "\u2212" : part}
+          {/^[,.]00/.test(part) && minor ? (
+            // Øre that are nothing aren't drawn, and are still there to copy and to a screen reader: the amount is exact.
+            <>
+              <span className="text-[0px]">{part.slice(0, 3)}</span>
+              {part.slice(3)}
+            </>
+          ) : rolls ? (
+            <Roll text={part === "-" ? "\u2212" : part} />
+          ) : part === "-" ? (
+            "\u2212"
+          ) : (
+            part
+          )}
         </span>
       ))}
     </span>
@@ -304,7 +316,7 @@ export function BudgetBar({
     <div className="budget-bar grid gap-[7px]">
       <Track drawn={drawn} large={large} drawKey={drawKey} drawRole={drawRole} tone={tone} />
       {/* What is spent in ink, 500, then "af" the whole in Ink 3; what is left at the right, or how far over in red. */}
-      <div className="bar-figures flex justify-between gap-[12px] text-[12.5px] text-ink-3 tabular-nums">
+      <div className="bar-figures flex justify-between gap-[12px] text-note text-ink-3 tabular-nums">
         <span>
           <strong className="font-medium text-ink">
             <Amount t={t} lang={lang} figure={part} expected={expected} exact={exact} />
@@ -328,7 +340,7 @@ export function BudgetBar({
 }
 
 /** A key figure's note: what it covers or where it is from, 12.5px Ink 3. */
-export const KPI_NOTE = "kpi-note m-0 mt-[5px] text-[12.5px] text-ink-3";
+export const KPI_NOTE = "kpi-note m-0 mt-[5px] text-note text-ink-3";
 
 /** A key figure's note drawn short (icons and counts in place of a clause), and the sentence it stands for: what a screen
  * reader hears and the pointer's tooltip shows. */
@@ -383,14 +395,14 @@ export function Kpi({
   const negative = figure.state === "known" && figure.amount.startsWith("-");
   const over = negative && overLabel !== undefined;
   return (
-    <div className="kpi min-w-0 px-[18px] pt-[16px] pb-[17px] [container-type:inline-size] @max-[600px]/work:px-[15px] @max-[600px]/work:pt-[13px] @max-[600px]/work:pb-[14px]">
-      <dt className={over ? "kpi-over neg flex items-center gap-[6px] font-medium text-[13px] text-bad" : "text-[13px] text-ink-2"}>
+    <div className="kpi min-w-0 [container-type:inline-size]">
+      <dt className={over ? "kpi-over neg flex items-center gap-[6px] font-medium text-body text-bad" : "text-ink-3"}>
         {over ? <Icon name="over" size={15} /> : null}
         {over ? overLabel : label}
       </dt>
       <dd
         className={cn(
-          "kpi-value m-0 mt-[10px] whitespace-nowrap font-semibold text-[min(24px,11cqi)] leading-[1.2] tracking-[-0.02em] tabular-nums",
+          "kpi-value m-0 mt-[6px] whitespace-nowrap font-semibold text-[min(var(--type-figure),11cqi)] leading-[1.25] tracking-[-0.022em] tabular-nums",
           negative && "neg text-bad",
         )}
         title={figure.state === "known" ? from : undefined}
@@ -464,7 +476,7 @@ export function Meter({
     // Where the work area is narrow the bar gives way and its percent stays.
     <div className="meter grid grid-cols-[1fr_3.6em] items-center gap-[10px] @max-[820px]/work:grid-cols-[3.6em] @max-[820px]/work:[&>.track]:hidden">
       <Track drawn={drawn} drawRole={drawRole} tone={tone} />
-      <span className={cn("meter-value text-right text-[12.5px]", drawn && drawn.overrun > 0 ? "neg text-bad" : "text-ink-3")}>
+      <span className={cn("meter-value text-right text-note", drawn && drawn.overrun > 0 ? "neg text-bad" : "text-ink-3")}>
         {used === null ? "" : formatPercent(lang, String(used), 0)}
       </span>
     </div>
@@ -687,7 +699,7 @@ function ExportMenu({
       <span
         role="status"
         className={cn(
-          "export-said min-w-0 max-w-[min(420px,50vw)] text-[12.5px]",
+          "export-said min-w-0 max-w-[min(420px,50vw)] text-note",
           said && !said.ok ? "neg whitespace-normal text-bad" : "flex justify-end text-ink-3",
           below &&
             (said && !said.ok ? "static w-auto text-left" : "absolute top-[calc(100%+3px)] right-0 w-max max-w-full text-right leading-4"),

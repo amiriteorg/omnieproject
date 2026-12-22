@@ -406,7 +406,7 @@ export function TodayView({
           {/* On a phone it keeps room for two lines: shorter by a line as things are done, it would pull the list up. */}
           <p
             aria-live="polite"
-            className="today-says m-0 @max-[520px]/work:min-h-[2.6em] font-semibold text-[20px] text-ink leading-[1.3] tracking-[-0.018em] tabular-nums"
+            className="today-says m-0 @max-[520px]/work:min-h-[2.6em] font-semibold text-lead text-ink leading-[1.3] tracking-[-0.018em] tabular-nums"
           >
             {says}
           </p>
@@ -418,7 +418,7 @@ export function TodayView({
           {empty ? (
             <Panel className="grid justify-items-center gap-2 px-5 py-12 text-center">
               <Icon name="onTrack" size={28} className="text-good" />
-              <p className="m-0 text-[14px] text-ink-2">{y.calm}</p>
+              <p className="m-0 text-body text-ink-2">{y.calm}</p>
             </Panel>
           ) : null}
           {toInvoice.length > 0 ? (
@@ -500,8 +500,8 @@ export function TodayView({
 function Said({ title, sub }: { title: ReactNode; sub: ReactNode }) {
   return (
     <div className="grid min-w-0 gap-0.5">
-      <span className="font-medium text-[14px] text-ink">{title}</span>
-      {sub ? <span className="text-[13px] text-ink-3 tabular-nums">{sub}</span> : null}
+      <span className="font-medium text-body text-ink">{title}</span>
+      {sub ? <span className="text-body text-ink-3 tabular-nums">{sub}</span> : null}
     </div>
   );
 }
@@ -588,7 +588,7 @@ function InvoiceRow({
           </>
         }
       />
-      <span className="whitespace-nowrap pt-0.5 text-right font-semibold text-[16px] tabular-nums">
+      <span className="whitespace-nowrap pt-0.5 text-right font-semibold text-lead tabular-nums">
         {amount(lang, x.amount)}
         {x.plan.plan.currency === "DKK" ? null : ` ${x.plan.plan.currency}`}
       </span>
@@ -609,12 +609,12 @@ function InvoiceRow({
               setProblem(null);
             }}
           />
-          <Button type="submit" size="sm" aria-label={fill(i.doneLabel, { name, project })}>
+          <Button type="submit" size="sm" variant="row" aria-label={fill(i.doneLabel, { name, project })}>
             <Icon name="check" />
             {i.done}
           </Button>
           {problem ? (
-            <span id={problemId} role="alert" className="basis-full text-right text-[12.5px] text-bad">
+            <span id={problemId} role="alert" className="basis-full text-right text-note text-bad">
               {problem}
             </span>
           ) : null}
@@ -700,12 +700,10 @@ function DecideRow({
         }
       />
       <span className="grid justify-items-end whitespace-nowrap pt-0.5 tabular-nums">
-        <span className="font-semibold text-[16px]">
+        <span className="font-semibold text-lead">
           {amount(lang, may !== null && !may.isZero() ? may : parseDecimal(bill.body.amount))}
         </span>
-        {part ? (
-          <span className="text-[12.5px] text-ink-3">{fill(c.of, { amount: amount(lang, parseDecimal(bill.body.amount)) })}</span>
-        ) : null}
+        {part ? <span className="text-note text-ink-3">{fill(c.of, { amount: amount(lang, parseDecimal(bill.body.amount)) })}</span> : null}
       </span>
       <div className={ACTIONS}>
         <div className={cn("flex items-center justify-end gap-2", going && "invisible")}>
@@ -713,6 +711,7 @@ function DecideRow({
             <>
               <Button
                 size="sm"
+                variant="row"
                 aria-label={fill(u.approveLabel, { ...labels, amount: kr(lang, may) })}
                 onKeyDown={onceAPress}
                 onClick={(e) => approve(e.detail === 0)}

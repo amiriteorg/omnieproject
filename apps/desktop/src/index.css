@@ -104,28 +104,51 @@
    by default, as a sheet is (the owner, 2026-12-22: "recognizable for people used to working in spreadsheets"). Every text colour is 4.5:1 or more on every surface it sits on and every chart mark 3:1 or more, in both
    themes (computed). */
 @layer theme {
+  :root {
+    --type-note: 12px;
+    --type-body: 13px;
+    --type-title: 14px;
+    --type-lead: 16px;
+    --type-figure: 22px;
+    --type-answer: 34px;
+    /* How far down a sticky head starts: under the page's bar. */
+    --bar: 57px;
+  }
+  @media (max-width: 600px) {
+    :root {
+      --type-body: 14px;
+      --type-title: 15px;
+    }
+  }
+  @media (max-width: 900px) {
+    :root {
+      --bar: calc(56px + env(safe-area-inset-top));
+    }
+  }
   :root,
   :root[data-theme="light"] {
     color-scheme: light;
-    --ground: #f7f7f5;
-    --sidebar: #f1f1ee;
+    --ground: #ffffff;
+    --sidebar: #f7f7f6;
     --surface: #ffffff;
-    --surface-2: #f4f4f1;
+    --surface-2: #f5f5f3;
     --field-bg: #ffffff;
-    --line: #e8e8e4;
+    --line: #ebebe8;
     /* Strong lines take the glass's darker rim (#98a4b2 in the icon). */
-    --line-strong: #c9c9c3;
+    --line-strong: #d4d4cf;
     --rim: #8c8c86;
-    --hover: rgba(20, 20, 10, 0.045);
-    --ink: #0f0f0e;
-    --ink-2: #3f3f3c;
-    --ink-3: #63635e;
+    --hover: rgba(20, 20, 10, 0.04);
+    --ink: #1a1a19;
+    --ink-2: #50504d;
+    --ink-3: #6b6b67;
     /* The one blue: the selection, the caret, what is held and the keyboard's ring. The primary action is ink. */
     --accent: #1a5ce0;
     --accent-soft: rgba(26, 92, 224, 0.16);
-    --action: #0f0f0e;
+    --action: #1a1a19;
     --action-ink: #ffffff;
-    --good: #3f3f3c;
+    --good: #50504d;
+    /* Money earned and a job won (the owner's references, 2026-12-22): the one green, for a figure that is good news. */
+    --gain: #1b7a48;
     --warn: #8a5000;
     --bad: #c42f1a;
     --bad-soft: rgba(196, 47, 26, 0.06);
@@ -172,8 +195,8 @@
     --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%235a6674' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9.5 6 6 6-6'/%3E%3C/svg%3E");
     --chevron-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9.5 6 6 6-6'/%3E%3C/svg%3E");
     /* Clear glass: a white top highlight, a hairline fall and a soft shadow below. */
-    --shadow: 0 1px 2px rgba(20, 20, 10, 0.04), 0 12px 28px -20px rgba(20, 20, 10, 0.18);
-    --sidebar-edge: inset -1px 0 0 var(--line);
+    --shadow: 0 0 0 0 transparent;
+    --sidebar-edge: 0 0 0 0 transparent;
     /* Daylight on the ground, from above, and a clear pane's sheen, light at its top edge. */
     --ground-wash: linear-gradient(transparent, transparent);
     --sheen: linear-gradient(transparent, transparent);
@@ -189,9 +212,9 @@
     /* On light glass the quiet ink and the status hues are a step deeper (7.0 to 7.2:1 on white rather than 5.3 to
        5.9), so the glass can stay clear enough to show what is behind it and every word on it still clears 4.5:1 over a
        primary button. */
-    --glass-ink-3: #5c5c57;
+    --glass-ink-3: #646460;
     --glass-bad: #b32a17;
-    --glass-good: #3f3f3c;
+    --glass-good: #50504d;
     --glass-warn: #7a4800;
     /* Its rim, a lit edge a step darker than white so it shows on a white page: a cool-dark hairline (lighter along
        the top and the left, deeper at the foot and the right), with a white line inside its top and left. */
@@ -205,41 +228,42 @@
     --glass-fall-tip: 0 6px 16px -4px rgba(0, 0, 0, 0.28);
     /* A glass control: light falling from above (its sheen), a white line along its top edge and a soft fall below;
        pointed at, the light brightens. The primary is deep glass blue under the same light. */
-    --pill-sheen: linear-gradient(#ffffff, #ffffff);
-    --pill-sheen-hover: linear-gradient(#f4f4f1, #f4f4f1);
-    --pill-shadow: 0 1px 1.5px rgba(20, 20, 10, 0.05);
+    --pill-sheen: linear-gradient(transparent, transparent);
+    --pill-sheen-hover: linear-gradient(transparent, transparent);
+    --pill-shadow: 0 0 0 0 transparent;
     --pill-primary-sheen: linear-gradient(transparent, transparent);
     --pill-primary-sheen-hover: linear-gradient(rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0.16));
     --pill-primary-shadow: 0 0 0 0 transparent;
     /* The lens: the selection's glass blue, a tint ringed in it, a pane of glass at rest: a specular light from the top
        left, a lit top-left edge inside its ring, and its edge falling off a little darker all round. */
-    --lens-fill: var(--surface);
+    --lens-fill: var(--place-lens-fill);
     --lens-specular: linear-gradient(transparent, transparent);
-    --lens-shadow: 0 0 0 1px var(--ink);
+    --lens-shadow: 0 0 0 0 transparent;
     /* The sidebar's current place: the same lens in clear glass, ringed in the rim, with a pane's fall. */
-    --place-lens-fill: #e6e6e1;
-    --place-lens-shadow: inset 3px 0 0 var(--ink);
+    --place-lens-fill: #e9e9e6;
+    --place-lens-shadow: 0 0 0 0 transparent;
   }
 
   :root[data-theme="dark"] {
     color-scheme: dark;
-    --ground: #0b0b0b;
+    --ground: #121212;
     --sidebar: #0b0b0b;
-    --surface: #111111;
-    --surface-2: #1a1a1a;
-    --field-bg: #0f0f0f;
-    --line: #222222;
-    --line-strong: #444444;
+    --surface: #121212;
+    --surface-2: #1c1c1b;
+    --field-bg: #121212;
+    --line: #232322;
+    --line-strong: #3c3c3a;
     --rim: #4a4a4a;
     --hover: rgba(255, 255, 255, 0.055);
-    --ink: #f2f2f2;
-    --ink-2: #b8b8b8;
-    --ink-3: #929292;
+    --ink: #ededeb;
+    --ink-2: #b0b0ac;
+    --ink-3: #8f8f8b;
     --accent: #6ea3ff;
     --accent-soft: rgba(59, 130, 246, 0.26);
-    --action: #f2f2f2;
+    --action: #ededeb;
     --action-ink: #0b0b0b;
-    --good: #b8b8b8;
+    --good: #b0b0ac;
+    --gain: #4cc283;
     --warn: #e8b04a;
     --bad: #ff6b5e;
     --bad-soft: rgba(255, 107, 94, 0.1);
@@ -274,7 +298,7 @@
     --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%238d99a8' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9.5 6 6 6-6'/%3E%3C/svg%3E");
     --chevron-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9.5 6 6 6-6'/%3E%3C/svg%3E");
     --shadow: 0 0 0 0 transparent;
-    --sidebar-edge: inset -1px 0 0 var(--line);
+    --sidebar-edge: 0 0 0 0 transparent;
     --ground-wash: linear-gradient(transparent, transparent);
     --sheen: linear-gradient(transparent, transparent);
     /* Night glass: what is behind is dimmed rather than lifted; the rim's top is ice-bright. */
@@ -299,10 +323,19 @@
     --pill-primary-sheen-hover: linear-gradient(rgba(0, 0, 0, 0.12), rgba(0, 0, 0, 0.12));
     --pill-primary-shadow: 0 0 0 0 transparent;
     --lens-specular: linear-gradient(transparent, transparent);
-    --lens-shadow: 0 0 0 1px var(--ink);
-    --place-lens-fill: #1e1e1e;
-    --place-lens-shadow: inset 3px 0 0 var(--ink);
+    --lens-shadow: 0 0 0 0 transparent;
+    --place-lens-fill: #1f1f1e;
+    --place-lens-shadow: 0 0 0 0 transparent;
   }
+}
+
+/* Inter, self-hosted (OFL), for everything a person reads: one face, its optical sizes drawn for a 34px answer and a
+   12px note alike (the owner, 2026-12-22: "the fonts used makes me irk a little"). */
+@font-face {
+  font-family: "Inter";
+  src: url("/fonts/inter-latin.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
 }
 
 /* JetBrains Mono, self-hosted (OFL), for machine text only: paths, file names, a setup's JSON or TOML. */
@@ -331,14 +364,20 @@
       var(--ground-wash) no-repeat fixed,
       var(--ground);
     font:
-      400 14px / 1.45 -apple-system,
+      400 14px / 1.5 Inter,
+      -apple-system,
       BlinkMacSystemFont,
-      "SF Pro Text",
       "Segoe UI",
       system-ui,
       sans-serif;
+    letter-spacing: -0.006em;
+    font-optical-sizing: auto;
     -webkit-font-smoothing: antialiased;
     caret-color: var(--accent);
+  }
+  /* The spacing is measured in a 14px rem; the words are 13px, 14px on a phone. */
+  body {
+    font-size: var(--type-body);
   }
   ::selection {
     background: var(--accent-soft);
@@ -489,7 +528,16 @@ html:has(.save-bar) {
 }
 
 @theme inline {
-  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", system-ui, sans-serif;
+  --font-sans: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  /* Six sizes, and no others: a note, the body, a section's title, a chart's sentence, a page's title or a key figure,
+     and the one answer a page is opened for. */
+  --text-note: var(--type-note);
+  --text-body: var(--type-body);
+  --text-title: var(--type-title);
+  --text-lead: var(--type-lead);
+  --text-figure: var(--type-figure);
+  --text-answer: var(--type-answer);
+  --color-gain: var(--gain);
   --font-mono: "JetBrains Mono", ui-monospace, monospace;
   --color-background: var(--ground);
   --color-foreground: var(--ink);
@@ -536,13 +584,98 @@ html:has(.save-bar) {
   --color-project-1: var(--project-1);
   --color-project-2: var(--project-2);
   --color-project-3: var(--project-3);
-  --radius-sm: 6px;
-  --radius-md: 9px;
-  --radius-lg: 12px;
-  --radius-xl: 14px;
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+  --radius-xl: 10px;
 }
 
 @layer components {
+  /* The window: the page is one white sheet beside a dimmer menu, held in by a hairline with rounded corners. The page
+     scrolls as any page does; this is a frame laid over its edges, and the menu lies over the frame. */
+  .app {
+    --side: 220px;
+    background: var(--sidebar);
+  }
+  .app.folded {
+    --side: 60px;
+  }
+  .app > .main {
+    --gutter: 28px;
+    background: var(--ground);
+    padding: 8px calc(var(--gutter) + 8px) 64px var(--gutter);
+  }
+  .window-frame {
+    position: fixed;
+    inset: 8px 8px 8px var(--side);
+    z-index: 30;
+    border-radius: 10px;
+    box-shadow:
+      0 0 0 1px var(--line),
+      0 0 0 24px var(--sidebar);
+    pointer-events: none;
+  }
+  /* The bar at a page's top (components/page.tsx's PageHead). */
+  /* What went wrong is said under the bar's line, clear of the window's edge. */
+  .app > .main > .banner:first-of-type {
+    margin-top: 14px;
+  }
+  .page-bar {
+    position: sticky;
+    top: 8px;
+    z-index: 20;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 12px;
+    min-height: 48px;
+    margin: 0 calc(var(--gutter) * -1) 24px;
+    padding: 8px var(--gutter);
+    border-bottom: 1px solid var(--line);
+    background: var(--ground);
+  }
+  /* The demo says so on every place, in one quiet line over the bar. */
+  .demo-banner {
+    margin: 0 calc(var(--gutter) * -1);
+    padding: 5px var(--gutter);
+    border-bottom: 1px solid var(--line);
+    color: var(--ink-3);
+    font-size: var(--type-note);
+    text-align: center;
+  }
+  .crumb {
+    flex: none;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--ink-3);
+    cursor: pointer;
+  }
+  .crumb:hover {
+    color: var(--ink);
+  }
+  @media (max-width: 900px) {
+    .app > .main {
+      --gutter: 18px;
+      padding: 0 var(--gutter) max(48px, env(safe-area-inset-bottom));
+    }
+    .window-frame {
+      display: none;
+    }
+    .page-bar {
+      position: static;
+      margin-bottom: 16px;
+    }
+  }
+  /* A table straight on the page: its first words stand where the heading's do, its last figures end where it does. */
+  .panel > table > * > tr > :first-child,
+  .panel > .table-edge table > * > tr > :first-child {
+    padding-left: calc(var(--spacing) * 5);
+  }
+  .panel > table > * > tr > :last-child,
+  .panel > .table-edge table > * > tr > :last-child {
+    padding-right: calc(var(--spacing) * 5);
+  }
   /* A bar: a quiet track, the used share solid. What is left carries dots on a project's page. The used share stands 3:1 or
      more from the track in both themes. */
   .track {
@@ -621,21 +754,20 @@ html:has(.save-bar) {
   .goto {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: 9px;
     width: 100%;
-    margin: 12px 0 2px;
-    padding: 6px 8px 6px 10px;
-    border: 1px solid var(--line-strong);
-    border-radius: 9px;
-    background: var(--field-bg);
-    color: var(--ink-3);
+    margin: 10px 0 0;
+    padding: 5px 8px;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--ink-2);
     font-weight: 400;
     cursor: pointer;
   }
   .goto:hover {
-    color: var(--ink-2);
-    background: var(--field-bg);
-    border-color: color-mix(in srgb, var(--line-strong) 60%, var(--ink-3));
+    color: var(--ink);
+    background: var(--hover);
   }
 
   /* Liquid glass: the chrome that opens over the page (a menu, a list, a tip, a dialog, Gå til, Ask AI's drawer) is a
@@ -975,7 +1107,7 @@ html:has(.save-bar) {
   .list-table > tbody > tr > .name {
     grid-area: name;
     align-self: baseline;
-    font-size: 15px;
+    font-size: var(--type-title);
   }
   .list-table > tbody > tr > .status-cell {
     grid-area: status;
@@ -1004,14 +1136,14 @@ html:has(.save-bar) {
     grid-column: 1 / -1;
   }
   .kpis > .kpi > dt {
-    font-size: 12.5px;
+    font-size: var(--type-note);
   }
   .kpis > .kpi > dd {
     overflow-wrap: anywhere;
   }
   .kpis > .kpi > dt + dd {
     margin-top: 5px;
-    font-size: 17px;
+    font-size: var(--type-lead);
   }
 }
 
@@ -1054,11 +1186,11 @@ html:has(.save-bar) {
   }
   .change-order-table > tbody > tr > .change-signed {
     grid-area: signed;
-    font-size: 12.5px;
+    font-size: var(--type-note);
   }
   .change-order-table > tbody > tr > .change-invoiced {
     grid-area: invoiced;
-    font-size: 12.5px;
+    font-size: var(--type-note);
     text-align: right;
   }
   .change-order-table > tbody > tr > .change-date {
@@ -1134,7 +1266,7 @@ html:has(.save-bar) {
     display: block;
     margin-bottom: 3px;
     color: var(--ink-3);
-    font-size: 12.5px;
+    font-size: var(--type-note);
   }
   /* No instalments yet: the one line says so. The total: I alt, and the sum. */
   .payment-plan-rows > tbody > tr:has(> td[colspan]:only-child) {
