@@ -17,9 +17,10 @@ import { useCompact } from "./lib/compact.ts";
 import { api, capabilities, errorCode, isRecordFile, onExternalChange, type Portfolio } from "./lib/ipc.ts";
 import { keyAction } from "./lib/keys.ts";
 import { createLangChooser, hasStoredLang, rememberLang, startedWithoutStoredLang, storedLang } from "./lib/lang.ts";
+import { type OwnBudget, withOwnProjects } from "./lib/own-projects.ts";
 import { localToday } from "./lib/phases.ts";
 import { MAC } from "./lib/platform.ts";
-import { actInDemo, DEMO_FITTER, TIMESHEET_READERS } from "./lib/records.ts";
+import { actInDemo, DEMO_FITTER, mayWrite, recordsHere, TIMESHEET_READERS } from "./lib/records.ts";
 import { recall, remember } from "./lib/remember.ts";
 import { startPlace } from "./lib/start-place.ts";
 import { sheetsToFix } from "./lib/to-fix.ts";
@@ -368,9 +369,14 @@ export function App() {
   // The monthly closes (closes.rs): the list and a project's page set each project against the last one. Kept on this computer
   // and never sent anywhere.
   const closing = useCloses();
+  // The budgets approved in Omnie for projects with no Budgetark (lib/own-projects.ts), read once it is known whose they are.
+  const [ownBudgets, setOwnBudgets] = useState<readonly OwnBudget[]>([]);
   const adjusted = useMemo(
-    () => (read.data ? withCommitments(adjustPortfolio(read.data, editing.edits), committing.projects, committing.unknown) : null),
-    [read.data, editing.edits, committing.projects, committing.unknown],
+    () =>
+      read.data
+        ? withCommitments(adjustPortfolio(withOwnProjects(read.data, ownBudgets), editing.edits), committing.projects, committing.unknown)
+        : null,
+    [read.data, ownBudgets, editing.edits, committing.projects, committing.unknown],
   );
   // Commitments kept under a project the list doesn't have now (its Budgetark gone, renamed or not read): said, never let go of
   // silently, with the way to Indstillinger, where they are listed and can be removed.
@@ -488,6 +494,24 @@ export function App() {
   // Kalkulationer: the demo's invented records, or the organization's on the portal for anyone signed in whose role reads
   // them (not an integration administrator). The portal decides again on every request.
   const calculations = capabilities.demo || (portalSession !== null && portalSession.role !== "integration-admin");
+  // Read again where the place is left that a budget is approved in, so the project is there as the next one opens.
+  const budgetedIn = view.kind === "budgets" || view.kind === "calculations";
+  const recordsOf = capabilities.demo ? null : (portalSession?.orgId ?? null);
+  const office = calculations && recordsRole !== "fitter" && (capabilities.demo || portalAsked);
+  useEffect(() => {
+    const listed = read.data?.projects;
+    if (!office || budgetedIn || !listed) return;
+    let gone = false;
+    void (async () => {
+      const records = await recordsHere(recordsOf);
+      const found = records && (await (await import("./lib/own-budgets.ts")).readOwnBudgets(records, listed));
+      // Not to be read this time: the list keeps what it had.
+      if (!gone && found) setOwnBudgets((had) => (JSON.stringify(had) === JSON.stringify(found) ? had : found));
+    })();
+    return () => {
+      gone = true;
+    };
+  }, [office, budgetedIn, recordsOf, read.data]);
   // Opened on I dag by itself, where it turns out there is none (no records for this person, or no projects yet, where Kom i
   // gang is what is needed): Projekter instead, as it always was.
   useEffect(() => {
@@ -566,11 +590,22 @@ export function App() {
       .catch(() => {})
       .finally(() => go("subcontracts"));
   // And Kalkulationer's, from Tilbud: a quote's calculation, or a new one.
-  const toCalculation = (which: string | "new") =>
+  const toCalculation = (which: string | "new", back: (() => void) | null = () => go("quotes")) =>
     void import("./views/calculations.tsx")
-      .then((m) => m.showInCalculations(which, () => go("quotes")))
+      .then((m) => m.showInCalculations(which, back))
       .catch(() => {})
-      .finally(() => go("calculations"));
+      .finally(() => {
+        // From Gå til over Kalkulationer itself: shown afresh, so it opens what was asked for.
+        setCalculationsAsked((n) => n + 1);
+        go("calculations");
+      });
+  const [calculationsAsked, setCalculationsAsked] = useState(0);
+  // The calculations Gå til finds by name.
+  const readCalculations = async () => {
+    const records = await recordsHere(recordsOf);
+    const got = await records?.list("calculation");
+    return got?.ok ? got.value.records.map((c) => ({ id: c.id, number: c.project ?? "", name: c.title })) : [];
+  };
   // How many things wait on I dag, once it has been read: beside it in the menu.
   const [waits, setWaits] = useState<number | null>(null);
   const todayWays = { toPaymentPlans, toStade, toSubcontracts, toHours: hours ? () => go("hours") : null, toQuotes: () => go("quotes") };
@@ -854,6 +889,7 @@ export function App() {
                 />
               ) : place === "calculations" ? (
                 <CalculationsView
+                  key={calculationsAsked}
                   t={t}
                   lang={lang}
                   orgId={capabilities.demo ? null : (portalSession?.orgId ?? null)}
@@ -928,6 +964,7 @@ export function App() {
                           role: recordsRole,
                           projects: loaded.data?.projects ?? [],
                           toBudgets,
+                          sender: portalSession?.orgName ?? loaded.data?.organizationName ?? "",
                         }
                       : null
                   }
@@ -1019,6 +1056,19 @@ export function App() {
             setLanding((n) => n + 1);
             setView({ kind: "project", key, from: listPlace });
           }}
+          readCalculations={calculations && (capabilities.demo || portalAsked) ? readCalculations : undefined}
+          onCalculation={(id) => {
+            setLanding((n) => n + 1);
+            toCalculation(id, null);
+          }}
+          onNewCalculation={
+            calculations && mayWrite(recordsRole)
+              ? () => {
+                  setLanding((n) => n + 1);
+                  toCalculation("new", null);
+                }
+              : undefined
+          }
           onCloseMonth={
             closeOffered
               ? () => {

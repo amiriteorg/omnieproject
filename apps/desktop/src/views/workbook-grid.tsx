@@ -18,7 +18,7 @@ export interface Sight {
 }
 /** A frame round a block of cells: the one chosen, those chosen with it, or what a formula reads. */
 export interface Frame extends Block {
-  readonly kind: "chosen" | "range" | "source";
+  readonly kind: "chosen" | "range" | "source" | "cut";
 }
 export const cellId = (row: number, column: number) => `wb-${row}-${column}`;
 
@@ -186,9 +186,11 @@ const Cells = memo(function Cells({
           // A colour fills its cell, so a band of them has no seams; else the sheet's own lines show.
           width: look.fill ? width : width - 1,
           height: look.fill ? height : height - 1,
+          // A filled cell is a pixel taller, down over its line: its words stand on the same line as the ones beside it.
+          ...(look.fill && look.down !== "center" && look.down !== "top" ? { paddingBottom: 4 } : {}),
           ...(look.indent > 0 ? { paddingLeft: 6 + look.indent * 9 } : {}),
           ...own(look),
-          ...(pixels(look.size) === 13 ? {} : { fontSize: pixels(look.size) }),
+          ...(pixels(look.size) === 13 ? {} : { fontSize: pixels(look.size), ...(wraps ? {} : { lineHeight: 1.2 }) }),
           ...(USUAL.test(look.font) ? {} : { fontFamily: `"${look.font.replaceAll('"', "")}", system-ui, sans-serif` }),
         }}
       >
@@ -304,6 +306,7 @@ function Frames({ g, sight, frames, handle }: { g: Geometry; sight: Sight; frame
               f.kind === "chosen" && "z-[2] border-2 border-selected",
               f.kind === "range" && "border border-selected bg-selected/10",
               f.kind === "source" && "border-[1.5px] border-selected border-dashed",
+              f.kind === "cut" && "border-2 border-ink border-dashed",
             )}
             style={box}
           />

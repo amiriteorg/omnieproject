@@ -22,6 +22,8 @@ export type SheetProblemCode =
   | "not-a-change-order"
   | "not-on"
   | "quarters"
+  /** A percent typed with its sign: Excel keeps 55 % as 0.55, which would be read as half a percent. */
+  | "share"
   | "locked"
   | "ahead"
   | "outside"
@@ -234,15 +236,26 @@ const MOST_ROWS = 20_000;
 const MOST_COLUMNS = 400;
 
 /** The sheet with this mark in A1, wherever it now is in the file; null where none has it. */
-export async function sheetRows(bytes: Uint8Array, mark: string): Promise<Rows | null> {
+export async function sheetRead(
+  bytes: Uint8Array,
+  mark: string,
+): Promise<{ readonly rows: Rows; readonly isFormula: (row: number, column: number) => boolean } | null> {
   const { platformCompression, WorkbookFile } = await import("@omnie/workbook");
   const { book } = await WorkbookFile.open(bytes, platformCompression);
   const sheet = book.sheets.find((s) => book.value(s.index, 0, 0) === mark);
   if (!sheet) return null;
   const last = Math.min(sheet.used.row + 1, MOST_ROWS);
   const wide = Math.min(sheet.used.column + 1, MOST_COLUMNS);
-  return Array.from({ length: last }, (_, r) => Array.from({ length: wide }, (_, c) => book.value(sheet.index, r, c)));
+  return {
+    rows: Array.from({ length: last }, (_, r) => Array.from({ length: wide }, (_, c) => book.value(sheet.index, r, c))),
+    isFormula: (row, column) => (book.cell(sheet.index, row, column)?.formula ?? null) !== null,
+  };
 }
+export const sheetRows = async (bytes: Uint8Array, mark: string): Promise<Rows | null> => (await sheetRead(bytes, mark))?.rows ?? null;
+
+/** Cells by name in a sentence: the first few, and how many more. */
+export const cellsSaid = (t: DesktopUi, cells: readonly string[]): string =>
+  cells.slice(0, 4).join(", ") + (cells.length > 4 ? ` ${fill(t.workbooks.more, { count: cells.length - 4 })}` : "");
 
 /** Why a sheet wasn't taken, in words: each cell and what is wrong with it. */
 export function sheetProblemText(t: DesktopUi, name: string, read: Exclude<SheetRead<unknown>, { readonly ok: true }>): string {

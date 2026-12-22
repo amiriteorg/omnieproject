@@ -94,6 +94,14 @@ export interface Register {
 
 const collator = new Intl.Collator("da", { numeric: true, sensitivity: "base" });
 
+/** The numbers a project's own workbook has given its change orders ("Tillægsaftale nr. 1 …", "Aftaleseddel nr. 02 …"),
+ * so a new one goes on from them, not over again (the audit of 2026-12-22: "1" beside the sheet's "nr. 1"). */
+export const sheetNumbers = (labels: readonly string[]): string[] =>
+  labels.flatMap((label) => {
+    const m = /\bnr\.?\s*(\d{1,6})\b/iu.exec(label);
+    return m?.[1] ? [m[1]] : [];
+  });
+
 /** The register from the list's rows, and the files that couldn't be used (`Portfolio.files.problems`): a project without
  * a Budgetark isn't in it. A file that isn't a Budgetark holds none; any other that couldn't be read may (as
  * lib/commitments.ts reads them). */

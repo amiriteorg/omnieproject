@@ -355,6 +355,15 @@ describe("a formula Omnie can't work out", () => {
     expect([answerOf(b, "A2"), cellOf(b, "A2").unreadable]).toEqual([0.5767, "BESSELJ"]);
     expect(answerOf(b, "A3")).toBeCloseTo(5.767, 12);
   });
+  it("goes back with Excel's answer, and new it is #NAME?, not what stood there", () => {
+    const b = book();
+    b.set(0, 1, 0, { value: 9 });
+    b.set(0, 1, 0, { formula: "BESSELJ(A1,1)", stands: 0.5767 });
+    expect(answerOf(b, "A2")).toBe(0.5767);
+    b.set(0, 1, 0, { value: 9 });
+    b.set(0, 1, 0, { formula: "BESSELJ(A1,1)" });
+    expect(String(answerOf(b, "A2"))).toBe("#NAME?");
+  });
   it.each([
     ["Findes!A1", "sheet Findes"],
     ["Navn+1", "name Navn"],

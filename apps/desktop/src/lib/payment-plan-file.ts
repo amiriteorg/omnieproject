@@ -133,7 +133,16 @@ export function paymentPlanBook(t: DesktopUi, lang: Lang, file: PlanFile): Book 
       }),
     );
   });
-  add("plain", cells("end", {}));
+  // Nothing while it is empty; an instalment written in it is worked out as the others.
+  const written = (f: string) => formula(`IF(${cellAt(AMOUNT, end)}="","",${f})`, null);
+  add(
+    "plain",
+    cells("end", {
+      [SHARE]: written(shareOf(end)),
+      [VAT]: written(`ROUND(${cellAt(AMOUNT, end)}*${vat}/100,2)`),
+      [TOTAL]: written(`${cellAt(AMOUNT, end)}+${cellAt(VAT, end)}`),
+    }),
+  );
   const sum = (column: number, figure: string) => formula(`SUM(${down(column)})`, figure);
   add(
     "strong",
@@ -195,6 +204,8 @@ export function paymentPlanFromSheet(t: DesktopUi, lang: Lang, rows: Rows, file:
       ? { ...now.contract, amount: keptAmount(now.contract.amount, read.number(sumRow, at.amount, FIELD_LIMITS.amount, null)) }
       : now.contract;
   const vatPercent = keptAmount(now.vatPercent, read.number(vatRow, at.amount, FIELD_LIMITS.vat, null));
+  // 25 % typed with its sign is 0.25 to Excel: said, never kept as a quarter of a percent.
+  if (vatPercent !== now.vatPercent && Number(vatPercent) > 0 && Number(vatPercent) < 1) read.fail(vatRow, at.amount, "share");
   const termsDays = Number(read.number(termsRow, at.amount, FIELD_LIMITS.days, null));
 
   const was = new Map(now.milestones.map((m) => [m.id, m]));

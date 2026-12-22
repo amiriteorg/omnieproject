@@ -15,7 +15,7 @@ import { scaled } from "../lib/sort.ts";
 import { forecastUnsignedNote } from "../lib/unsigned.ts";
 import { cn } from "../lib/utils.ts";
 import { groupName } from "./finances.tsx";
-import type { StadeSays } from "./project-stade.tsx";
+import type { StadeWord } from "./project-stade.tsx";
 
 // Hvor ender vi? under a project's key figures: the expected cost and contribution by one plain rule (lib/forecast.ts),
 // said to be a forecast and how it is made, then Hvorfor: what the cost budget has been regulated by, the unsigned
@@ -154,14 +154,21 @@ function Pace({
   lang: Lang;
   row: ProjectRow;
   expectedCost: ProjectRow["revenue"];
-  stade: StadeSays | null;
+  stade: StadeWord;
 }) {
   const p = pace(row.revenue, row.invoiced, row.costToDate, expectedCost);
-  if (!p && !stade) return null;
+  if (!p && (stade === null || typeof stade === "string")) return null;
   const kroner = (amount: string) => formatMoney(lang, amount, "DKK").replace(/[,.]00(?=\D*$)/, "");
   return (
     <div className="ending-pace px-5 pb-[14px]">
-      {stade ? (
+      {/* The line is there from the first: what it says came after the page was drawn, and moved all under it. */}
+      {stade === "reading" ? (
+        <p aria-hidden="true" className="invisible m-0 mb-[2px] text-body">
+          –
+        </p>
+      ) : stade === "none" ? (
+        <p className="pace-no-stade m-0 mb-[2px] text-body text-ink-3">{t.project.stadeNone}</p>
+      ) : stade ? (
         <p className="pace-stade m-0 mb-[2px] font-medium text-body tabular-nums">
           {fill(stade.state === "under" ? t.project.stadeUnder : stade.state === "over" ? t.project.stadeOver : t.project.stadeEven, {
             month: formatMonth(lang, stade.month),
@@ -171,7 +178,7 @@ function Pace({
       ) : null}
       {p ? (
         <>
-          <p className={cn("pace-line m-0 mb-[4px] text-body tabular-nums", stade && "text-ink-2")}>
+          <p className={cn("pace-line m-0 mb-[4px] text-body tabular-nums", stade && typeof stade !== "string" && "text-ink-2")}>
             {fill(p.state === "under" ? t.project.paceUnder : p.state === "ahead" ? t.project.paceAhead : t.project.paceEven, {
               invoiced: formatPercent(lang, p.invoicedPercent, 0),
               progress: formatPercent(lang, p.progressPercent, 0),
@@ -445,7 +452,7 @@ export function WhereWeEnd({
   lang: Lang;
   row: ProjectRow;
   /** What the project's stade says of its invoicing, where it has one: said first (the audit of 2026-12-21, money 8). */
-  stade?: StadeSays | null;
+  stade?: StadeWord;
 }) {
   // The cost type taken hold of in the bridge, by its group's index; another project starts with none.
   const [open, setOpen] = useState<number | null>(null);
@@ -502,6 +509,8 @@ export function WhereWeEnd({
         </p>
       )}
       <Verdict t={t} lang={lang} row={row} expected={f.result} />
+      {/* The picture right under the answer: what moved it, before any other figure (the audit of 2026-12-22). */}
+      {b === null ? null : <DbBridge t={t} lang={lang} b={b} row={row} open={open} setOpen={setOpen} />}
       {/* The two amounts behind it, on the same four columns as the key figures under them, and no louder: the sentence
           above is the answer (the owner, 2026-12-22: "my eyes dont know where to go"). */}
       <dl className="ending-figures m-0 mb-4 grid grid-cols-4 gap-x-8 gap-y-5 px-5 pt-3 @max-[900px]/work:grid-cols-2 @max-[480px]/work:gap-x-4">
@@ -536,12 +545,12 @@ export function WhereWeEnd({
         />
       </dl>
       <Pace t={t} lang={lang} row={row} expectedCost={f.cost} stade={stade} />
-      {b === null ? null : <DbBridge t={t} lang={lang} b={b} row={row} open={open} setOpen={setOpen} />}
       {/* Hvorfor: under a hairline, a quiet heading, then the regulation and the lines furthest past their budget, where
           the bridge doesn't draw them; nothing where it has nothing more to say. */}
       {why ? (
         <div className="ending-why border-border border-t px-5 pt-[14px]">
-          <h3 className="m-0 mb-[6px] font-medium text-body text-ink-2">{t.project.why}</h3>
+          {/* Named only where it says why: with the bridge drawn, what is left here is what the figure leaves out. */}
+          {drawn ? null : <h3 className="m-0 mb-[6px] font-medium text-body text-ink-2">{t.project.why}</h3>}
           <ul className="m-0 list-none p-0">
             {!drawn && regulated !== null && f.regulated !== null ? (
               <li className={NOTE}>

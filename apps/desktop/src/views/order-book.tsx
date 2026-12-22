@@ -644,6 +644,19 @@ export function OrderBook({
                 );
               })
             : null}
+          {/* At rest each pile is named, so the picture says whose money stands where without pointing (the audit of
+              2026-12-22): its name where there is room to the piles beside it, else its number, else nothing. */}
+          {view === "pile" && range === null && !dragging && layout && size
+            ? pileNames(items, layout.to, dots, size.w / bins, book.lo).map((n) => (
+                <span
+                  key={n.bin}
+                  className="order-pile-name absolute -translate-x-1/2 truncate rounded-[4px] bg-card px-1 text-center text-note text-ink-2 leading-[16px]"
+                  style={{ left: Math.min(size.w - n.room / 2, Math.max(n.room / 2, n.x)), top: n.top - 20, maxWidth: n.room }}
+                >
+                  {n.text}
+                </span>
+              ))
+            : null}
           {view === "projects" && size ? (
             <span className="absolute border-border border-t border-dashed" style={{ left: 0, right: 0, top: pileTop - 2 }} />
           ) : null}
@@ -783,6 +796,32 @@ export function OrderBook({
       {leftOut}
     </Panel>
   );
+}
+
+/** The names over the piles: where each stands, and how wide it may be before it meets the pile beside it. */
+function pileNames(
+  items: readonly Item[],
+  to: { readonly y: ArrayLike<number> },
+  dots: { readonly count: number; readonly bin: ArrayLike<number> },
+  width: number,
+  lo: number,
+) {
+  const tops = new Map<number, number>();
+  for (let i = 0; i < dots.count; i++) {
+    const bin = dots.bin[i] ?? 0;
+    tops.set(bin, Math.min(tops.get(bin) ?? Number.POSITIVE_INFINITY, to.y[i] ?? 0));
+  }
+  const bins = [...tops.keys()].sort((a, b) => a - b);
+  return bins.flatMap((bin, k) => {
+    const near = Math.min(bin - (bins[k - 1] ?? Number.NEGATIVE_INFINITY), (bins[k + 1] ?? Number.POSITIVE_INFINITY) - bin, 4);
+    const room = near * width - 6;
+    const here = items.filter((i) => i.bin === bin);
+    const one = here[0];
+    if (!one || room < 28) return [];
+    const more = here.length > 1 ? ` +${here.length - 1}` : "";
+    const text = `${room >= 84 ? one.row.name || one.row.number : one.row.number}${more}`;
+    return [{ bin, text, room, top: tops.get(bin) ?? 0, x: (bin - lo + 0.5) * width }];
+  });
 }
 
 interface RowPlace {

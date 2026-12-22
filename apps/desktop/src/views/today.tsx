@@ -712,7 +712,7 @@ function DecideRow({
               <Button
                 size="sm"
                 variant="row"
-                aria-label={fill(u.approveLabel, { ...labels, amount: kr(lang, may) })}
+                aria-label={fill(u.approveLabel, { ...labels, amount: kr(lang, may), plain: amount(lang, may) })}
                 onKeyDown={onceAPress}
                 onClick={(e) => approve(e.detail === 0)}
               >

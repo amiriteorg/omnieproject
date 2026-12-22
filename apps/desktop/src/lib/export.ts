@@ -186,8 +186,13 @@ export interface TableReads {
   /** Every amount with its decimals, also in a column of whole ones: hours. */
   readonly exact?: boolean;
   /** A total under the rows, of these columns, where the table has none of its own. A column a figure is missing from has no
-   * total: it would be too low, and not say so. */
-  readonly total?: { readonly label: string; readonly columns: readonly number[] };
+   * total: it would be too low, and not say so. `beside` is said in the total's row, in the column after the sum it is about,
+   * where there is one. */
+  readonly total?: {
+    readonly label: string;
+    readonly columns: readonly number[];
+    readonly beside?: { readonly column: number; readonly text: string } | null;
+  };
 }
 
 /** What an export holds: lines said first (a project's name and file), then its tables. */
@@ -363,7 +368,10 @@ export function reportBook(report: Report): Book {
       );
       if (total && sums.some((c) => c !== null)) {
         const label = table.reads?.lead?.[0] ?? 0;
-        rows.push({ cells: sums.map((c, column) => (column === label ? text(total.label) : c)), look: "strong" });
+        const { beside } = total;
+        const said = (column: number) =>
+          column === label ? text(total.label) : beside && column === beside.column + 1 && sums[beside.column] ? text(beside.text) : null;
+        rows.push({ cells: sums.map((c, column) => said(column) ?? c), look: "strong" });
       }
       if (table.notes.length > 0) rows.push({ cells: [], look: "plain" });
       for (const note of table.notes) rows.push({ cells: [text(note)], look: "note" });
@@ -493,6 +501,9 @@ export function portfolioReport(
       .filter((u) => u.why === "other-project")
       .map((u) => unplacedLine(t, lang, u, `${row.number} ${row.name}`.trim())),
   );
+  // The page sets cost beside the budget it is held against, so it leaves these out; the column's sum has them.
+  const noBudget = rows.filter((r) => r.costToDate.state === "known" && r.costBudget.state !== "known").map((r) => r.number);
+  const beside = noBudget.length === 0 ? null : { column: 7, text: fill(t.export.costBesides, { projects: noBudget.join(", ") }) };
   return {
     heading: [],
     tables: [
@@ -504,7 +515,7 @@ export function portfolioReport(
         notes: [...notes, ...others],
         freezeColumns: 2,
         // Each figure's source, right after it, and when e-conomic was read.
-        reads: { lead: [1], quiet: [0, 4, 6, 8, 10, 12, 14, 15], total: { label: t.export.total, columns: [3, 5, 7, 9, 11, 13] } },
+        reads: { lead: [1], quiet: [0, 4, 6, 8, 10, 12, 14, 15], total: { label: t.export.total, columns: [3, 5, 7, 9, 11, 13], beside } },
       },
     ],
   };

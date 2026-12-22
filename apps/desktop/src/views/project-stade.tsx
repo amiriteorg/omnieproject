@@ -36,6 +36,10 @@ export interface StadeSays {
   readonly month: string;
 }
 
+/** What the page knows of the project's stade: "reading" while it is read, "none" where it has none yet, and null where
+ * there is nothing to say (no store of records, not read, nothing invoiced known). */
+export type StadeWord = StadeSays | "reading" | "none" | null;
+
 type Read = { readonly state: "loading" } | StadesRead;
 
 export function ProjectStadePanel({
@@ -61,8 +65,8 @@ export function ProjectStadePanel({
   toStade: ToStade;
   /** The project's invoices one by one, from the page's last read of e-conomic where it gave them: invoiced by them. */
   invoices?: { readonly invoices: readonly EconomicInvoice[]; readonly retrievedAt: string } | null;
-  /** Told what Stade says of the newest month, and null where it says nothing (none kept, not read, nothing invoiced). */
-  onSays?: (says: StadeSays | null) => void;
+  /** Told what Stade says of the newest month, as it is read. */
+  onSays?: (says: StadeWord) => void;
 }) {
   const s = t.stade;
   const number = project.number;
@@ -105,11 +109,16 @@ export function ProjectStadePanel({
   const saysState = billing?.state ?? null;
   const saysAmount = billing?.difference.abs().toFixed() ?? null;
   const saysMonth = newest?.month ?? null;
+  const reading = records === undefined || (records !== null && read.state === "loading");
+  const none = read.state === "ready" && kept === null;
   useEffect(() => {
-    onSays?.(
-      saysState === null || saysAmount === null || saysMonth === null ? null : { state: saysState, amount: saysAmount, month: saysMonth },
-    );
-  }, [saysState, saysAmount, saysMonth, onSays]);
+    if (reading) onSays?.("reading");
+    else if (none) onSays?.("none");
+    else
+      onSays?.(
+        saysState === null || saysAmount === null || saysMonth === null ? null : { state: saysState, amount: saysAmount, month: saysMonth },
+      );
+  }, [reading, none, saysState, saysAmount, saysMonth, onSays]);
   useEffect(() => () => onSays?.(null), [onSays]);
 
   // No store of records here (the desktop app): nothing to show.

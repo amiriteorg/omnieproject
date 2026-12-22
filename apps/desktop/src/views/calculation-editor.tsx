@@ -93,12 +93,14 @@ import {
   type RecordsFailure,
   type VersionInfo,
 } from "../lib/records.ts";
+import { cellsSaid } from "../lib/sheet-back.ts";
+import { useUndoKey } from "../lib/undo-key.ts";
 import { holdsUnsaved } from "../lib/unsaved.ts";
 import { cn } from "../lib/utils.ts";
 import { cameBack, hasSheets, openAsSheet } from "../lib/workbooks/handoff.ts";
 import { SheetMessage, type SheetSaid } from "./as-sheet.tsx";
 import { fieldInError, NARROW, NumberField, TextArea, TextField } from "./calculation-fields.tsx";
-import { calculationSheet, readCalculationFile, saveCalculationFile } from "./calculation-file-actions.tsx";
+import { calculationSheet, calculationSince, readCalculationFile, saveCalculationFile } from "./calculation-file-actions.tsx";
 import { OfferPanel, type SavedOffer } from "./offer-panel.tsx";
 import { PriceSplit } from "./price-split.tsx";
 import { QuoteStrip } from "./quote-card.tsx";
@@ -122,7 +124,14 @@ export interface Working {
  * `key` telling new ones apart. */
 export type Opened =
   | { readonly kind: "stored"; readonly id: string }
-  | { readonly kind: "new"; readonly key: string; readonly working: Working; readonly copied: boolean; readonly file?: string };
+  | {
+      readonly kind: "new";
+      readonly key: string;
+      readonly working: Working;
+      readonly copied: boolean;
+      readonly file?: string /** What its file held that wasn't taken. */;
+      readonly over?: readonly string[];
+    };
 
 /** Changes not saved yet, kept when the person goes back to the list or to another place: in this page's memory only,
  * never anywhere else, one per calculation, and put back when it is opened again. Closing the page asks first. */
@@ -287,7 +296,12 @@ export function CalculationEditor({
     resumed
       ? { text: c.resumed }
       : opened.kind === "new" && opened.file
-        ? { text: fill(c.file.importedNew, { name: opened.file }) }
+        ? {
+            text: [
+              fill(c.file.importedNew, { name: opened.file }),
+              ...(opened.over?.length ? [fill(t.sheetBack.over, { cells: cellsSaid(t, opened.over) })] : []),
+            ].join(" "),
+          }
         : opened.kind === "new" && opened.copied
           ? { text: c.copied }
           : null,
@@ -408,6 +422,7 @@ export function CalculationEditor({
     setUndo((u) => ({ steps: u.steps.slice(0, -1), key: null }));
     setMessage(null);
   };
+  useUndoKey(back, editable);
   /** Back to what is saved, in one step that Undo takes back. A new one not saved yet is let go of. */
   const discard = () => {
     if (!saved) {
@@ -484,28 +499,31 @@ export function CalculationEditor({
     if (said) setMessage({ text: said });
   };
   /** A workbook read back: its calculation in place of this one's, in one step Undo takes back. Title and project stay. */
-  const importFile = async (file: File, back = false) => {
+  const importFile = async (file: File, returned = false) => {
     if (!editable) return;
     setMessage({ text: fill(c.file.reading, { name: file.name }) });
     const read = await readCalculationFile(t, lang, file);
+    const again = async () => openAsSheet(file.name, new Uint8Array(await file.arrayBuffer()), draftKey(stored));
+    const back = hasSheets(capabilities) ? { again: () => void again() } : {};
     if (!read.ok) {
       // Its cells can be put right; and a sheet worked in here is kept nowhere else once it has been given back.
-      const again = async () => openAsSheet(file.name, new Uint8Array(await file.arrayBuffer()), draftKey(stored));
-      setMessage({
-        text: read.text,
-        alert: true,
-        ...((back || read.cells) && hasSheets(capabilities) ? { again: () => void again() } : {}),
-      });
+      setMessage({ text: read.text, alert: true, ...(returned || read.cells ? back : {}) });
       return;
     }
     // The offer's words and the types' descriptions aren't in the workbook: kept, never lost on the way back.
     const next = working ? withOfferWords(working.calculation, read.calculation) : read.calculation;
+    const over = read.over.length === 0 ? "" : fill(t.sheetBack.over, { cells: cellsSaid(t, read.over) });
     if (working && sameCalculation(next, working.calculation)) {
-      setMessage({ text: fill(c.file.same, { name: read.name }) });
+      setMessage(over ? { text: over, alert: true, ...back } : { text: fill(c.file.same, { name: read.name }) });
       return;
     }
-    change(() => next);
-    setMessage({ text: fill(c.file.imported, { name: read.name }), undo: true });
+    const use = () => {
+      change((now) => withOfferWords(now, read.calculation));
+      setMessage({ text: `${fill(c.file.imported, { name: read.name })} ${over}`.trim(), undo: true });
+    };
+    if (working && calculationSince(t, lang, read.sheet, working.calculation))
+      setMessage({ text: `${t.sheetBack.since} ${over}`.trim(), alert: true, use, ...back });
+    else use();
   };
   /** The calculation as the page shows it, worked in as a spreadsheet; what is changed there comes back as a file read in. */
   const asSheet = async () => {
@@ -1178,7 +1196,7 @@ function Group({
               const cost = figures?.lines[i];
               return (
                 <tr key={line.id} data-line={line.id} className="group/line border-border border-t">
-                  <td className={CELL}>
+                  <td className={cn(CELL, "line-text")}>
                     <TextField
                       className={QUIET_FIELD}
                       value={line.text}
@@ -1191,7 +1209,7 @@ function Group({
                   </td>
                   {line.kind === "item" ? (
                     <>
-                      <td className={CELL}>
+                      <td className={cn(CELL, "line-quantity")}>
                         <NumberField
                           className={QUIET_FIELD}
                           t={t}
@@ -1203,7 +1221,7 @@ function Group({
                           onValue={(v) => change((x) => updateLine(x, group.id, line.id, { quantity: v }), `quantity:${line.id}`)}
                         />
                       </td>
-                      <td className={CELL}>
+                      <td className={cn(CELL, "line-unit")}>
                         <TextField
                           className={QUIET_FIELD}
                           value={line.unit}
@@ -1213,7 +1231,7 @@ function Group({
                           onValue={(v) => change((x) => updateLine(x, group.id, line.id, { unit: v }), `unit:${line.id}`)}
                         />
                       </td>
-                      <td className={CELL}>
+                      <td className={cn(CELL, "line-each")}>
                         <NumberField
                           className={QUIET_FIELD}
                           t={t}
@@ -1228,7 +1246,7 @@ function Group({
                     </>
                   ) : (
                     <>
-                      <td className={CELL}>
+                      <td className={cn(CELL, "line-quantity")}>
                         <NumberField
                           className={QUIET_FIELD}
                           t={t}
@@ -1240,18 +1258,18 @@ function Group({
                           onValue={(v) => change((x) => updateLine(x, group.id, line.id, { percent: v }), `percent:${line.id}`)}
                         />
                       </td>
-                      <td className={cn(CELL, "px-2 pt-2 text-note text-ink-3")} colSpan={2}>
+                      <td className={cn(CELL, "line-of px-2 pt-2 text-note text-ink-3")} colSpan={2}>
                         {c.percentOf}
                       </td>
                     </>
                   )}
-                  <td className={CELL}>{budgetSelect(line, n)}</td>
-                  <td className={cn(CELL, "px-2 pt-2 text-right tabular-nums")}>{cost ? amount(lang, cost) : "–"}</td>
+                  <td className={cn(CELL, "line-budget")}>{budgetSelect(line, n)}</td>
+                  <td className={cn(CELL, "line-cost px-2 pt-2 text-right tabular-nums")}>{cost ? amount(lang, cost) : "–"}</td>
                   {editable ? (
                     <td
                       className={cn(
                         CELL,
-                        "whitespace-nowrap text-right opacity-0 focus-within:opacity-100 group-hover/line:opacity-100 pointer-coarse:opacity-100",
+                        "line-act whitespace-nowrap text-right opacity-0 focus-within:opacity-100 group-hover/line:opacity-100 pointer-coarse:opacity-100",
                       )}
                     >
                       <RowButton

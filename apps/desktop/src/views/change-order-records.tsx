@@ -72,6 +72,8 @@ export interface SheetPart {
   readonly about: ReactNode;
   readonly actions: ReactNode;
   readonly body: ReactNode;
+  /** The numbers each project's Budgetark has given its own change orders, by project. */
+  readonly numbers: ReadonlyMap<string, readonly string[]>;
 }
 
 export function ChangeOrderRecordsPage({
@@ -83,6 +85,7 @@ export function ChangeOrderRecordsPage({
   waiting = false,
   sheets,
   toBudgets = null,
+  sender,
 }: {
   t: DesktopUi;
   lang: Lang;
@@ -95,6 +98,8 @@ export function ChangeOrderRecordsPage({
   sheets: SheetPart;
   /** The way to Budgetter, for a revision that takes a signed change order in; null where there is none. */
   toBudgets?: ToBudgets | null;
+  /** The organization's name: who a change order is from. */
+  sender: string;
 }) {
   const r = t.changeOrderRecords;
   const [records, setRecords] = useState<Records | null | undefined>(undefined);
@@ -206,6 +211,8 @@ export function ChangeOrderRecordsPage({
           projects={projects}
           opened={opened.at}
           kept={ready?.kept ?? []}
+          sheet={sheets.numbers}
+          sender={sender}
           inForce={inForce}
           toBudgets={toBudgets}
           close={() => {

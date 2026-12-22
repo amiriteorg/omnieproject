@@ -201,7 +201,7 @@ const SHEETS: readonly MadeSheet[] = [
   { name: "Budget", cells: BUDGET, widths: [34, 16, 16, 16, 14], frozen: still },
   { name: "Rater", cells: PAYMENTS, widths: [34, 12, 16, 16, 16], frozen: still },
 ];
-/** What each post is offered at, drawn beside the offer: the largest is seen before a number is read. */
+/** What each post is offered at, drawn under the offer, where it is in sight at any width: the largest is seen before a number is read. */
 const DRAWN: Shape = {
   kind: "add-chart",
   sheet: SHEETS.findIndex((s) => s.cells === OFFER),
@@ -219,9 +219,9 @@ const DRAWN: Shape = {
       },
     ],
   },
-  at: { row: 2, column: 6, down: 0, across: 0 },
-  width: 440,
-  height: 264,
+  at: { row: 13, column: 0, down: 0, across: 0 },
+  width: 600,
+  height: 240,
 };
 export async function exampleWorkbook(): Promise<Uint8Array> {
   const file = await WorkbookFile.open(await makeWorkbook(SHEETS, platformCompression), platformCompression);

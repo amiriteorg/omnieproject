@@ -90,8 +90,14 @@ fn the_webviews_calculation_is_written_with_its_formulas_and_reads_back() {
     assert_eq!(formula(12, 6), Some("SUMPRODUCT(C11:C14,E11:E14)*C13/100"));
     assert_eq!(formula(9, 8), Some("ROUND(G10*100/(100-$C$5),ROUND(-LOG10($C$6),0))"));
     assert_eq!(formula(3, 9), Some("SUM(H10,H15)"));
-    // Every figure is a formula: 4 totals, 4 for each type, 2 for each line, 1 for each budget line and what is on none.
-    assert_eq!(sheet.formulas.len(), 4 + 2 * 4 + 5 * 2 + 3 + 1);
+    // A line or a surcharge written in the type's empty last row is worked out as the others.
+    assert_eq!(
+        formula(13, 6),
+        Some("IF(E14=\"\",IF(D14=$A$8,SUMPRODUCT(C11:C14,E11:E14)*C14/100,\"\"),C14*E14)")
+    );
+    // Every figure is a formula: 4 totals, 4 for each type and 2 for its empty last row, 2 for each line, 1 for each
+    // budget line and what is on none.
+    assert_eq!(sheet.formulas.len(), 4 + 2 * (4 + 2) + 5 * 2 + 3 + 1);
     assert!(!sheet.formulas_left_out);
 }
 

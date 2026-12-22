@@ -13,7 +13,7 @@ import { localToday } from "../lib/phases.ts";
 import { figuresOf, inStage, monthsOf, quotesReport, reasonsOf, type Sale, type SalesMonth, sourcesOf, totalOf } from "../lib/quotes.ts";
 import { mayApprove, mayWrite, type Records, recordsHere } from "../lib/records.ts";
 import { cn } from "../lib/utils.ts";
-import { amount, failureText } from "./calculation-editor.tsx";
+import { amount, draftKey, failureText, keptDrafts } from "./calculation-editor.tsx";
 import { DoneBar, QuoteActs, QuoteFields, QuoteLine, type SalesHand, StageMark, useSales, WhyLost } from "./quote-card.tsx";
 import {
   BOTTOM,
@@ -124,6 +124,8 @@ export function QuotesView({
       if (sale && sale.stage !== stage) hand.move(sale, stage);
     },
   });
+  // Begun and not saved yet: no record, so no stage, but said, or it looks lost (the audit of 2026-12-22).
+  const fresh = [...keptDrafts().values()].filter((d) => d.opened.kind === "new");
   const totals = QUOTE_STAGES.map((stage) => totalOf(inStage(sales, stage)));
   const largest = totals.reduce((a, b) => (b.gt(a) ? b : a), totals[0] as (typeof totals)[number]);
 
@@ -167,7 +169,7 @@ export function QuotesView({
         </p>
       ) : !ready ? (
         <Reading>{q.reading}</Reading>
-      ) : sales.length === 0 ? (
+      ) : sales.length === 0 && fresh.length === 0 ? (
         <Panel>
           <p className={EMPTY}>{writes ? q.noneWrite : q.none}</p>
         </Panel>
@@ -175,6 +177,18 @@ export function QuotesView({
         <>
           {read.cut ? <p className="banner note">{q.cut}</p> : null}
           {view === "figures" ? null : <Says t={t} lang={lang} sales={sales} today={today} />}
+          {fresh.length > 0 ? (
+            <ul className="quotes-unsaved m-0 mb-4 grid list-none gap-1 p-0 text-body">
+              {fresh.map((d) => (
+                <li key={draftKey(d.opened)} className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                  <button type="button" className={LINK} onClick={() => open(draftKey(d.opened))}>
+                    {d.working.title.trim() || t.calculation.newTitle}
+                  </button>
+                  <span className="text-ink-3">{t.calculation.newDraft}</span>
+                </li>
+              ))}
+            </ul>
+          ) : null}
           {view === "list" ? (
             <List t={t} lang={lang} sales={sales} hand={hand} writes={writes} approves={mayApprove(role)} open={open} drag={dragOver} />
           ) : view === "board" ? (
@@ -307,7 +321,7 @@ function Says({ t, lang, sales, today }: { t: DesktopUi; lang: Lang; sales: read
   return (
     <p className="quotes-says m-0 mb-5 font-semibold text-figure tracking-[-0.015em]">
       {f.out.count === 0 ? w.none : fill(w.out, { amount: headlineMoney(lang, f.out.value) })}
-      {f.due > 0 ? <span className="text-warn"> · {f.due === 1 ? w.dueOne : fill(w.due, { count: f.due })}</span> : null}
+      {f.due > 0 ? <span className="text-ink-2"> · {f.due === 1 ? w.dueOne : fill(w.due, { count: f.due })}</span> : null}
     </p>
   );
 }

@@ -21,7 +21,17 @@ const errors = [];
 
 async function page({ width = 1440, height = 900, theme = "light" } = {}) {
   const context = await browser.newContext({ viewport: { width, height } });
-  await context.addInitScript((t) => localStorage.setItem("omnie.theme.chosen", t), theme);
+  await context.addInitScript((t) => {
+    localStorage.setItem("omnie.theme.chosen", t);
+    window.__saved = [];
+    window.showSaveFilePicker = async (o) => ({
+      name: o.suggestedName,
+      createWritable: async () => ({
+        write: async (blob) => void window.__saved.push([...new Uint8Array(await blob.arrayBuffer())]),
+        close: async () => {},
+      }),
+    });
+  }, theme);
   const pg = await context.newPage();
   pg.on("pageerror", (e) => errors.push(String(e)));
   pg.on("dialog", (d) => void d.accept());
@@ -110,6 +120,19 @@ const audit = async (pg) => {
   await undo(pg, ".budget-message");
   check("…in one step Undo takes back", (await cost.inputValue()) === before, await cost.inputValue());
 
+  // Put down and opened again from the list, the sheet still knows whose it is (the audit of 2026-12-22).
+  await asSheet(pg);
+  await write(pg, four, "28000");
+  await pg.getByRole("button", { name: /^Tilbage til/ }).click();
+  await cost.waitFor();
+  await toPlace(pg, /^Regneark/);
+  await pg.locator(".workbooks").getByRole("button", { name: /48/ }).first().click();
+  await grid(pg).waitFor();
+  await give(pg);
+  await said(pg, ".budget-message");
+  check("a sheet left and opened again is still given back to its budget", (await cost.inputValue()) === "28.000", await cost.inputValue());
+  await undo(pg, ".budget-message");
+
   // Not a number: said by its cell, nothing changed, and the sheet again as it was left.
   await asSheet(pg);
   await write(pg, four, "cirka 30");
@@ -129,6 +152,30 @@ const audit = async (pg) => {
   await give(pg);
   await said(pg, ".budget-message");
   check("put right, it is taken", (await cost.inputValue()) === "31.000", await cost.inputValue());
+
+  // A sheet from before the budget was changed here: asked, not taken over it (the audit of 2026-12-22, where it was).
+  await fromMenu(pg, "Eksportér til Excel");
+  await pg.waitForFunction(() => window.__saved.length > 0, null, { timeout: 15_000 });
+  const file = {
+    name: "ark.xlsx",
+    mimeType: "application/octet-stream",
+    buffer: Buffer.from(await pg.evaluate(() => window.__saved.at(-1))),
+  };
+  await cost.fill("35000");
+  await cost.press("Tab");
+  await pg.locator('.budget-editor input[type="file"]').setInputFiles(file);
+  await pg.locator(".budget-message", { hasText: "efter regnearket blev lavet" }).waitFor();
+  await picture(pg, "budget-aeldre-ark");
+  check(
+    "an older sheet doesn't undo what was changed here since: it asks",
+    (await cost.inputValue()) === "35.000",
+    await cost.inputValue(),
+  );
+  await pg.locator(".budget-message").getByRole("button", { name: "Brug regnearket" }).click();
+  await pg.locator(".budget-message", { hasText: "Ændret efter regnearket" }).waitFor();
+  check("…and takes it when told to", (await cost.inputValue()) === "31.000", await cost.inputValue());
+  await undo(pg, ".budget-message");
+  check("…in one step Undo takes back", (await cost.inputValue()) === "35.000", await cost.inputValue());
 
   // The back way: a payment plan's file, or any other, isn't the budget's.
   await pg.locator('.budget-editor input[type="file"]').setInputFiles({
@@ -172,6 +219,16 @@ const audit = async (pg) => {
   );
   await undo(pg, ".payment-plan-message");
   check("…in one step Undo takes back", (await names()).join() === before.join(), (await names()).join());
+  // Its share is worked out from the amount: written over, it is said, not passed over.
+  await asSheet(pg);
+  await write(pg, "E11", "40");
+  await give(pg);
+  const over = await said(pg, ".payment-plan-message");
+  check(
+    "a figure Omnie works out, written over, is said by its cell",
+    over.startsWith("E11 regner Omnie selv ud") && !over.includes("Intet er ændret"),
+    over,
+  );
   await asSheet(pg);
   await write(pg, "B1", "En overskrift");
   await give(pg);

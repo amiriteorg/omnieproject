@@ -23,7 +23,9 @@ export const PHASE_TITLE = "phase-title";
 /** The project's phase beside its title and status, since the panel to change it is further down, below the money (the
  * audit of 2026-12-20, Sales 10). Pressed, the page goes to the panel with the choice of the next phase focused. */
 export function PhaseChip({ t, lang, row, phasing }: { t: DesktopUi; lang: Lang; row: ProjectRow; phasing: Phasing }) {
-  if (!phasing.ready || phasing.problem !== null) return null;
+  if (phasing.problem !== null) return null;
+  // Its room while it is read: on a touch screen it is taller than the head, and the page moved 5px down as it came.
+  if (!phasing.ready) return <span aria-hidden="true" className="inline-block h-6 w-24 flex-none pointer-coarse:h-11" />;
   const current = currentPhase(phasing.changes, row.number);
   const words = current ? phaseName(lang, current.phase) : t.phases.none;
   return (

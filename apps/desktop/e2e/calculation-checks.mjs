@@ -126,6 +126,26 @@ const pick = (pg, name, buffer) => pg.locator('input[type="file"]').setInputFile
 
 {
   const pg = await page();
+  await toCalculations(pg);
+  // A calculation is found by its name, over its own list too, and a new one begun, from wherever one is.
+  await pg.keyboard.press("Meta+k");
+  await pg.keyboard.type("eksempelvej");
+  const named = pg.getByRole("option", { name: /Eksempelvej 7, tilbud/ });
+  await named.waitFor({ timeout: 10_000 });
+  await pg.keyboard.press("Enter");
+  await pg.getByRole("heading", { name: /Eksempelvej 7/, level: 1 }).waitFor({ timeout: 10_000 });
+  check("Gå til finds a calculation by its name and opens it, over Kalkulationer itself", true);
+  await pg.goto(`${url}#/tidslinje`);
+  await pg.getByRole("heading", { name: "Tidslinje", level: 1 }).waitFor();
+  await pg.keyboard.press("Meta+k");
+  await pg.keyboard.type("nyt tilbud");
+  await pg.keyboard.press("Enter");
+  await pg.getByRole("heading", { name: /Ny kalkulation/, level: 1 }).waitFor({ timeout: 10_000 });
+  check("Gå til begins a new one from another page", true);
+  await pg.close();
+}
+{
+  const pg = await page();
   // The place: in the sidebar without a ⌘ number (the numbers stay as they were), and in Gå til.
   const nav = pg.getByRole("navigation").getByRole("button", { name: /^Kalkulationer/ });
   check("the sidebar offers Kalkulationer, without a ⌘ number", (await nav.count()) === 1 && !/⌘/.test(await nav.innerText()));
@@ -141,7 +161,6 @@ const pick = (pg, name, buffer) => pg.locator('input[type="file"]').setInputFile
     await pg.locator("main h1").evaluate((e) => e === document.activeElement),
     await pg.evaluate(() => document.activeElement?.tagName ?? ""),
   );
-
   await toCalculations(pg);
   const rows = await listRows(pg);
   check(
@@ -990,6 +1009,35 @@ for (const [width, height] of [
   await pg.close();
 }
 
+// ⌘Z takes the page's own steps back, one at a time, wherever the focus went (the audit of 2026-12-22: in a field the browser
+// put the field's old text back, over what the page had).
+{
+  const pg = await page();
+  await toCalculations(pg);
+  await openDraft(pg);
+  const costs = () => pg.locator('[aria-label^="Enhedskost, linje"]').evaluateAll((all) => all.map((e) => e.value).join("|"));
+  const start = await costs();
+  const first = field(pg, "Enhedskost, linje 1 i Type A");
+  await first.fill("20.000");
+  await first.press("Tab");
+  const typed = await costs();
+  await pg.getByRole("button", { name: "Fjern linje, linje 2 i Type A" }).click();
+  const removed = await costs();
+  await pg.keyboard.press("ControlOrMeta+z");
+  const one = await costs();
+  await pg.keyboard.press("ControlOrMeta+z");
+  const two = await costs();
+  check("⌘Z brings a removed line back, then the figure before it", removed !== typed && one === typed && two === start, `${one} · ${two}`);
+  // While a field is being written in, it is the field's words that go back.
+  await first.click();
+  await pg.keyboard.press("ControlOrMeta+a");
+  await pg.keyboard.type("7");
+  await pg.keyboard.press("ControlOrMeta+z");
+  await first.press("Tab");
+  check("…and in a field being written in, its own words", (await costs()) === start, await costs());
+  await pg.close();
+}
+
 // axe-core's WCAG 2.2 A and AA rules on the list and the editor, light and dark.
 for (const theme of ["light", "dark"]) {
   const pg = await page();
@@ -1014,6 +1062,31 @@ for (const theme of ["light", "dark"]) {
   await openDraft(pg);
   const editor = await audit();
   check(`axe, the editor (${theme})`, editor.length === 0, editor.join(", "));
+  await pg.close();
+}
+
+// The audit of 2026-12-22: on a phone a line showed six letters of its name.
+{
+  const pg = await page(390);
+  await pg.evaluate(() => {
+    location.hash = "#/kalkulationer";
+  });
+  await openDraft(pg);
+  const line = await pg.evaluate(() => {
+    const text = document.querySelector('.calc-lines [aria-label^="Beskrivelse, linje 1"]');
+    const row = text.closest("tr");
+    const fields = [...row.querySelectorAll("input, select, .line-cost")].map((e) => e.getBoundingClientRect());
+    return {
+      name: Math.round(text.getBoundingClientRect().width),
+      inside: fields.every((r) => r.left >= 0 && r.right <= innerWidth && r.width > 40),
+      page: document.documentElement.scrollWidth,
+    };
+  });
+  check(
+    "on a phone a line has its name and every figure on the screen",
+    line.name >= 200 && line.inside && line.page === 390,
+    JSON.stringify(line),
+  );
   await pg.close();
 }
 

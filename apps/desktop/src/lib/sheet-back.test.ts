@@ -1,13 +1,15 @@
-import type { ProjectBudget, ProjectPaymentPlan, ProjectStade } from "@omnie/finance";
+import { type Calculation, calculate, type ProjectBudget, type ProjectPaymentPlan, type ProjectStade } from "@omnie/finance";
 import { type DesktopUi, desktopUi } from "@omnie/localization";
 import { cellName, type MadeCell, makeWorkbook, platformCompression, serialOf } from "@omnie/workbook";
 import { describe, expect, it } from "vitest";
 import { type BudgetFile, budgetBook, budgetFromSheet } from "./budget-file.ts";
+import { calculationBook } from "./calculation-file.ts";
 import type { Book, BookCell } from "./export.ts";
 import { type HoursFile, hoursBook, hoursFromSheet } from "./hours-file.ts";
 import type { Sheet } from "./my-hours.ts";
 import { type PlanFile, paymentPlanBook, paymentPlanFromSheet } from "./payment-plan-file.ts";
-import { readDay, readMonth, type SheetRead, SheetReader, sheetProblemText, sheetRows } from "./sheet-back.ts";
+import { readDay, readMonth, type SheetRead, SheetReader, sheetProblemText, sheetRead, sheetRows } from "./sheet-back.ts";
+import { changedSince, stamped, writtenOver } from "./sheet-check.ts";
 import { type StadeFile, stadeBook, stadeFromSheet } from "./stade-file.ts";
 import { Desk } from "./workbooks/desk.ts";
 
@@ -206,7 +208,7 @@ describe("a payment plan back from its sheet", () => {
   it("unchanged is the plan itself; its shares, VAT, totals and what is missing are the sheet's own sums", async () => {
     const book = paymentPlanBook(t, "da", file);
     const desk = await deskOf(book);
-    expect(agrees(book, desk)).toBe(3 * 3 + 3 + 1);
+    expect(agrees(book, desk)).toBe(3 * 3 + 3 + 1 + 3);
     // 100.000 short: a change order's instalment isn't the contract's.
     expect(desk.cell(place("F8"))?.value).toBe(100000);
     expect(value(await read(desk))).toBe(plan);
@@ -234,6 +236,41 @@ describe("a payment plan back from its sheet", () => {
     ]);
     type(desk, { C11: "", D12: "", I12: "" });
     expect(problems(await read(desk))).toEqual([{ cell: "F6", problem: "out-of-range" }]);
+  });
+
+  it("works out an instalment written in the empty last row, and is empty there until then", async () => {
+    const book = paymentPlanBook(t, "da", file);
+    const end = (book.sheets[0]?.rows.findIndex((r) => r.cells[0]?.kind === "text" && r.cells[0].text === "end") ?? -1) + 1;
+    const desk = await deskOf(book);
+    const said = (c: string) => desk.cell(place(`${c}${end}`))?.value ?? null;
+    const total = Number(desk.cell(place(`H${end + 1}`))?.value);
+    expect(["E", "G", "H"].map(said)).toEqual(["", "", ""]);
+    type(desk, { [`B${end}`]: "Rate, ny", [`F${end}`]: "100000" });
+    expect(["G", "H"].map(said)).toEqual([25000, 125000]);
+    expect(Number(desk.cell(place(`H${end + 1}`))?.value) - total).toBeCloseTo(125000, 2);
+  });
+
+  it("knows whether the plan was changed since, and which of its own figures were written over", async () => {
+    const made = stamped(paymentPlanBook(t, "da", file), "da");
+    const desk = await deskOf(made);
+    const at = async () => {
+      const sheet = await sheetRead(await desk.save(), "omnie-payment-plan:1");
+      if (!sheet) throw new Error("no sheet");
+      return sheet;
+    };
+    const now = (f: PlanFile) => paymentPlanBook(t, "da", f);
+    expect([changedSince(await at(), now({ ...file, when: "senere" }), "da"), writtenOver(await at(), now(file))]).toEqual([false, []]);
+    const [first] = file.plan.milestones;
+    if (!first) throw new Error("no instalment");
+    const later = { ...file, plan: { ...file.plan, milestones: [{ ...first, name: "Omdøbt" }, ...file.plan.milestones.slice(1)] } };
+    expect([changedSince(await at(), now(later), "da"), changedSince(await at(), now(later), "en")]).toEqual([true, false]);
+    type(desk, { E11: "40", B11: "Ny tekst" });
+    expect(writtenOver(await at(), now(file))).toEqual(["E11"]);
+    // Read as before it held the word of what it was made from.
+    expect(value(paymentPlanFromSheet(t, "da", (await at()).rows, file)).milestones[0]?.name).toBe("Ny tekst");
+    // A column put in before it: its share is found by its head.
+    await desk.shape({ kind: "insert", sheet: 0, axis: "column", at: 2, count: 1 });
+    expect(writtenOver(await at(), now(file))).toEqual(["F11"]);
   });
 });
 
@@ -291,6 +328,14 @@ describe("a stade back from its sheet", () => {
       { cell: "G5", problem: "ahead" },
       { cell: "H5", problem: "missing" },
     ]);
+  });
+  it("says a percent typed with its sign, never half a percent", async () => {
+    // The audit of 2026-12-22: 55 % typed in the sheet came back as 0,55 %.
+    const desk = await deskOf(stadeBook(t, "da", file));
+    type(desk, { D6: "55 %" });
+    const got = await read(desk);
+    expect(problems(got)).toEqual([{ cell: "D6", problem: "share" }]);
+    if (!got.ok) expect(sheetProblemText(t, "b.xlsx", got)).toContain("D6: skriv 55 for 55 %");
   });
   it("keeps the months a sheet has no room for", async () => {
     const months = Array.from({ length: 70 }, (_, i) => ({
@@ -407,5 +452,33 @@ describe("what a person writes", () => {
     const limits = { whole: 15, decimals: 2, negative: true };
     expect(numbers.map((_, c) => reader.number(1, c, limits))).toEqual(["0.3", "1.01", "2.68", "0", "1234567.9", "0", "7"]);
     expect(new SheetReader([[1e30]], "da").number(1, 0, limits)).toBe("0");
+  });
+});
+
+describe("a calculation's sheet", () => {
+  it("counts a line, and a surcharge, written in a type's empty last row", async () => {
+    const calculation: Calculation = {
+      format: 1,
+      currency: "DKK",
+      pricing: { rule: "margin", percent: "20", roundTo: "1" },
+      budgetLines: [],
+      groups: [
+        {
+          id: "a",
+          name: "Type A",
+          count: "3",
+          lines: [{ id: "a1", kind: "item", text: "Stål", quantity: "2", unit: "stk", unitCost: "100", budgetLine: null }],
+        },
+      ],
+    };
+    const book = calculationBook(t.calculation, "Prøve", calculation, calculate(calculation), WHEN);
+    const desk = await deskOf(book);
+    const cost = () => [desk.cell(place("G10"))?.value, desk.cell(place("H10"))?.value];
+    expect([...cost(), desk.cell(place("G12"))?.value]).toEqual([200, 600, ""]);
+    type(desk, { B12: "Glas", C12: "4", D12: "m", E12: "25" });
+    expect(cost()).toEqual([300, 900]);
+    desk.undo();
+    type(desk, { C12: "10", D12: "%", E12: "" });
+    expect(cost()).toEqual([220, 660]);
   });
 });

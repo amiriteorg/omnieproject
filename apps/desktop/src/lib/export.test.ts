@@ -509,6 +509,23 @@ describe("reportBook", () => {
     expect(cells(book, 0, 3)?.slice(7, 9)).toEqual([null, { kind: "text", text: t.missing["not-read"] }]);
   });
 
+  it("says beside the sum which project's cost the page's own figure leaves out, having no budget to be held against", () => {
+    const last = (rows: readonly ProjectRow[]) => reportBook(portfolioReport(t, rows, null)).sheets[0]?.rows.at(-1);
+    const none = { ...row({ costBudget: missing }), number: "061" };
+    const total = last([row({}), none]);
+    expect(total?.look).toBe("strong");
+    expect(total?.cells[7]?.kind).toBe("formula");
+    expect(total?.cells[8]).toEqual({
+      kind: "text",
+      text: "Med projekt 061, som intet omkostningsbudget har; siden tæller det ikke med",
+    });
+    expect(last([row({}), row({})])?.cells[8]).toBeNull();
+    // No cost either: no sum to say it of.
+    expect(last([row({}), { ...none, costToDate: missing }])?.cells[8]).toBeNull();
+    // The CSV has no sums, and is a row per project as before.
+    expect(reportCsv(portfolioReport(t, [row({}), none], null), "da")).not.toContain("Med projekt");
+  });
+
   it("puts a project's costs and months on a sheet each, under its name and file, the total bold", () => {
     const withFile = row({ plan: { file: "036 - Strandvejen 12.xlsx" } as ProjectRow["plan"] });
     const book = reportBook(financesReport(t, "da", withFile, { ...finances, moreMonths: 3 }, "2026-12"));

@@ -17,6 +17,7 @@ import { fromMenu } from "./menu.mjs";
 
 const axe = readFileSync(createRequire(import.meta.url).resolve("axe-core/axe.min.js"), "utf8");
 const url = process.argv[2] ?? "http://127.0.0.1:4797/";
+const pictures = process.argv[3] ?? null;
 const browser = await launch();
 const results = [];
 const check = (name, ok, detail = "") => results.push(`${ok ? "PASS" : "FAIL"}  ${name}${detail ? `  (${detail})` : ""}`);
@@ -72,9 +73,10 @@ const toList = async (pg) => {
   await toBudgets(pg);
   const ready = await pg.locator(".budgets-ready").innerText();
   check(
-    "the sold calculation waits for a budget, with its project; there are no budgets yet",
+    "the sold calculation waits for a budget, with its project; the page says so first, and never that there is nothing",
     /Lyngby Hovedgade 22, solgt\s*048 Lyngby Hovedgade 22/.test(ready) &&
-      (await pg.getByText("Ingen budgetter endnu").count()) === 1 &&
+      (await pg.getByText("Ingen budgetter endnu").count()) === 0 &&
+      /^\d+ solgte? kalkulation(er)? mangler et budget$/.test(await pg.locator(".budgets-says").innerText()) &&
       !ready.includes("Eksempelvej 7"),
     ready,
   );
@@ -239,7 +241,7 @@ const toList = async (pg) => {
   const waiting = await pg.locator(".budgets-ready").innerText();
   check(
     "approved in Kalkulationer, it waits in Budgetter; its project is chosen in the budget",
-    /Eksempelvej 7, tilbud\s*Intet projekt endnu: vælges i budgettet/.test(waiting),
+    /Eksempelvej 7, tilbud\s*Intet projekt endnu/.test(waiting),
     waiting,
   );
   await pg.locator(".budgets-ready li", { hasText: "Eksempelvej 7" }).getByRole("button", { name: "Lav budget" }).click();
@@ -611,6 +613,84 @@ for (const theme of ["light", "dark"]) {
       lines.every((l) => l.said === twice.includes(l)),
     JSON.stringify(lines),
   );
+  await pg.close();
+}
+
+// The audit of 2026-12-22: a job sold and budgeted in Omnie under a new number was in Budgetter alone: not among the projects,
+// and no one could be put on it.
+{
+  const pg = await page();
+  await toBudgets(pg);
+  await pg.locator(".budgets-ready li", { hasText: "Nørre Alle 23" }).getByRole("button", { name: "Lav budget" }).click();
+  await pg.getByRole("combobox", { name: "Projekt" }).selectOption({ label: "Nyt projektnummer…" });
+  await pg.keyboard.insertText("060");
+  await save(pg);
+  await approve(pg, "Overdraget");
+  await toPlace(pg, /^Projekter/);
+  const listed = pg.locator("main tbody tr", { hasText: "Nørre Alle 23" });
+  await listed.waitFor({ timeout: 10_000 }).catch(() => {});
+  check("a job budgeted in Omnie alone is among the projects, by name", (await listed.count()) === 1);
+  await listed.getByRole("button").first().click();
+  await pg.getByRole("heading", { name: "Nørre Alle 23", level: 1 }).waitFor();
+  const says = (await pg.locator("main").innerText()).replace(/\s+/g, " ");
+  if (pictures) await pg.screenshot({ path: `${pictures}/eget-projekt.png`, fullPage: true });
+  check(
+    "…its page has the budget's figures, and says where they are from",
+    says.includes("Budget i Omnie") &&
+      says.includes("Intet Budgetark. Tallene er fra budgettet godkendt i Omnie.") &&
+      !says.includes("NaN"),
+    says.slice(0, 700),
+  );
+  await pg
+    .getByRole("navigation")
+    .getByRole("button", { name: /^Bemanding/ })
+    .first()
+    .click();
+  await pg.getByRole("button", { name: "Sæt på projekt" }).first().click();
+  const offered = await pg.locator("option", { hasText: "060 Nørre Alle 23" }).count();
+  check("…and someone can be put on it", offered > 0);
+  await pg.close();
+}
+
+// The audit of 2026-12-22: revised without saying why, the portal's own words came back ("reason (mangler)"); and on a phone the
+// page was 583px wide once a figure had moved, the save button below the screen and the costs past the edge.
+{
+  const pg = await page(390);
+  await pg.evaluate(() => {
+    location.hash = "#/budgetter";
+  });
+  await pg.locator(".budgets-ready li", { hasText: "Lyngby Hovedgade 22" }).getByRole("button", { name: "Lav budget" }).click();
+  await save(pg);
+  await approve(pg, "Overdraget");
+  await pg.getByRole("button", { name: "Revidér" }).click();
+  await cost(pg, "2").fill("960000");
+  await cost(pg, "2").press("Tab");
+  const phone = await pg.evaluate(() => {
+    const inside = (e) => e !== null && e.getBoundingClientRect().left >= 0 && e.getBoundingClientRect().right <= innerWidth;
+    return {
+      page: document.documentElement.scrollWidth,
+      name: inside(document.querySelector('.budget-lines [aria-label="Budgetlinje, 2"]')),
+      cost: inside(document.querySelector('.budget-lines [aria-label="Omkostning, 2"]')),
+      moved: inside(document.querySelector(".budget-lines .budget-change")),
+    };
+  });
+  if (pictures) await pg.screenshot({ path: `${pictures}/revision-telefon.png` });
+  check(
+    "on a phone a revision is no wider than the screen, each line's name, cost and change on it",
+    phone.page === 390 && phone.name && phone.cost && phone.moved,
+    JSON.stringify(phone),
+  );
+  await pg.getByRole("button", { name: "Gem", exact: true }).click();
+  await pg.waitForFunction(() => document.querySelector(".budget-message")?.textContent.trim());
+  const at = await pg.evaluate(() => document.activeElement?.getAttribute("aria-label"));
+  check(
+    "saved without a reason, it asks for one, in the field for it",
+    (await message(pg)).includes("En revision siger, hvorfor den laves.") && at === "Hvorfor den revideres",
+    `${await message(pg)} | ${at}`,
+  );
+  await pg.keyboard.insertText("Stål billigere");
+  await save(pg);
+  check("…and is saved once it has it", (await message(pg)).includes("version 1"), await message(pg));
   await pg.close();
 }
 

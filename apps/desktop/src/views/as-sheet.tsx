@@ -1,5 +1,5 @@
 import { type DesktopUi, fill, formatDateTime, type Lang } from "@omnie/localization";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { Fragment, type ReactNode, useEffect, useRef, useState } from "react";
 import { DropHint, FilePick, useFileDrop } from "../components/file-pick.tsx";
 import type { MoreAction } from "../components/more-menu.tsx";
 import { LINK } from "../components/page.tsx";
@@ -22,6 +22,8 @@ export interface SheetSaid {
   readonly undo?: boolean;
   readonly alert?: boolean;
   readonly again?: () => void;
+  /** Takes the sheet all the same, where the record was changed after it was made. */
+  readonly use?: () => void;
 }
 const ACCEPT = ".xlsx,.xlsm";
 
@@ -67,7 +69,8 @@ export function useRecordSheet(it: RecordSheet): { readonly actions: readonly (M
     try {
       const { exportName, reportCsv } = await import("../lib/export.ts");
       const { words, book } = await it.load();
-      const made = () => book(formatDateTime(lang, new Date().toISOString()));
+      const { stamped } = await import("../lib/sheet-check.ts");
+      const made = () => stamped(book(formatDateTime(lang, new Date().toISOString())), lang);
       const name = exportName(words, new Date(), as === "csv" ? "csv" : "xlsx");
       if (as === "sheet") {
         const bytes = await api.workbookBytes(made());
@@ -88,10 +91,11 @@ export function useRecordSheet(it: RecordSheet): { readonly actions: readonly (M
 
   /** `back`: it is the sheet worked in here, which is kept nowhere else once it has been given back. */
   const take = async (file: File, back = false) => {
-    const said = (text: string, bytes: Uint8Array | null) =>
+    const said = (text: string, bytes: Uint8Array | null, use?: () => void) =>
       now.current.say({
         text,
         alert: true,
+        ...(use ? { use } : {}),
         ...(bytes && hasSheets(capabilities)
           ? {
               again: () => {
@@ -108,10 +112,12 @@ export function useRecordSheet(it: RecordSheet): { readonly actions: readonly (M
     now.current.say({ text: fill(b.reading, { name: file.name }) });
     try {
       const bytes = new Uint8Array(await file.arrayBuffer());
-      const { sheetProblemText, sheetRows } = await import("../lib/sheet-back.ts");
-      const rows = await sheetRows(bytes, (await now.current.load()).mark);
+      const { cellsSaid, sheetProblemText, sheetRead } = await import("../lib/sheet-back.ts");
+      const { changedSince, writtenOver } = await import("../lib/sheet-check.ts");
+      const sheet = await sheetRead(bytes, (await now.current.load()).mark);
       // Against the record as it is once the file is read: it may have been changed meanwhile.
-      const read: SheetRead<() => void> = rows ? (await now.current.load()).read(rows) : { ok: false, reason: "not-ours" };
+      const record = await now.current.load();
+      const read: SheetRead<() => void> = sheet ? record.read(sheet.rows) : { ok: false, reason: "not-ours" };
       if (!read.ok) {
         // Its cells can be put right; another file's can't be made this one's.
         said(sheetProblemText(t, file.name, read), back || read.reason === "problems" ? bytes : null);
@@ -121,12 +127,26 @@ export function useRecordSheet(it: RecordSheet): { readonly actions: readonly (M
         said(b.closed, bytes);
         return;
       }
+      const over = sheet ? writtenOver(sheet, record.book("")) : [];
+      const notTaken = over.length === 0 ? "" : ` ${fill(b.over, { cells: cellsSaid(t, over) })}`;
       if (read.value === SAME) {
-        now.current.say({ text: b.same });
+        if (over.length === 0) now.current.say({ text: b.same });
+        else said(fill(b.over, { cells: cellsSaid(t, over) }), bytes);
+        return;
+      }
+      if (sheet && changedSince(sheet, record.book(""), lang)) {
+        said(b.since + notTaken, bytes, () => {
+          void now.current.load().then((then) => {
+            const taken = then.read(sheet.rows);
+            if (!taken.ok) return said(sheetProblemText(t, file.name, taken), bytes);
+            taken.value();
+            now.current.say({ text: b.changed + notTaken, undo: true });
+          });
+        });
         return;
       }
       read.value();
-      now.current.say({ text: b.changed, undo: true });
+      now.current.say({ text: b.changed + notTaken, undo: true });
     } catch {
       said(fill(b.unreadable, { name: file.name }), null);
     }
@@ -171,22 +191,26 @@ export function SheetMessage({
   undo: (() => void) | null;
   className?: string;
 }) {
-  const way = said.again
-    ? { label: t.sheetBack.again, run: said.again }
-    : said.undo && undo
-      ? { label: t.calculation.undo, run: undo }
-      : null;
+  const ways = [
+    said.use && { label: t.sheetBack.use, run: said.use },
+    said.again ? { label: t.sheetBack.again, run: said.again } : said.undo && undo ? { label: t.calculation.undo, run: undo } : null,
+  ];
   return (
-    <p className={cn("banner m-0", className, said.alert ? "critical" : "note")} role={said.alert ? "alert" : "status"}>
+    <p
+      className={cn("banner m-0", className, said.use ? "warning" : said.alert ? "critical" : "note")}
+      role={said.alert ? "alert" : "status"}
+    >
       {said.text}
-      {way ? (
-        <>
-          {" "}
-          <button type="button" className={LINK} onClick={way.run}>
-            {way.label}
-          </button>
-        </>
-      ) : null}
+      {ways.map((way) =>
+        way ? (
+          <Fragment key={way.label}>
+            {" "}
+            <button type="button" className={LINK} onClick={way.run}>
+              {way.label}
+            </button>
+          </Fragment>
+        ) : null,
+      )}
     </p>
   );
 }

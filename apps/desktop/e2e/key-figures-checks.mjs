@@ -904,7 +904,7 @@ const rows = async (pg) => (await pg.locator(".kf-margins li button").allInnerTe
       .first()
       .evaluate((e) => getComputedStyle(e).backgroundColor)
       .catch(() => "none");
-  const spent = await fillOf(/^(Tilbage af budget|Over budget med)/);
+  const spent = await fillOf(/^(Tilbage af budget|Over budget indtil nu)/);
   const billed = await fillOf(/^(Mangler at fakturere|Faktureret ud over salget med)/);
   check(
     "on a project, the budget's bar is in the colour of costs and the invoicing's in the colour of invoicing",

@@ -65,6 +65,19 @@ type Form =
   | { readonly kind: "invoice"; readonly firm: string | null; readonly from?: FromInvoice | null };
 /** An invoice the form starts from: one still waiting, to correct, or one approved, to credit. */
 type FromInvoice = { readonly bill: KeptBill; readonly as: "edit" | "credit" };
+/** A new invoice being written, kept while its page is left for another: in this page's memory only, until it is saved or
+ * let go of. */
+interface Written {
+  readonly firm: string | null;
+  readonly who: string;
+  readonly number: string;
+  readonly date: string;
+  readonly due: string;
+  readonly value: string;
+  readonly claimed: string;
+  readonly assessed: string;
+}
+let written: Written | null = null;
 type Said = { readonly text: string; readonly bad?: boolean; readonly undo?: () => Promise<void> };
 
 const dayDiff = (from: string, to: string) => Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000);
@@ -151,7 +164,7 @@ export function SubcontractsView({
   const u = t.subcontracts;
   const [records, setRecords] = useState<Records | null | undefined>(undefined);
   const [read, setRead] = useState<Read>({ state: "loading" });
-  const [form, setForm] = useState<Form | null>(null);
+  const [form, setForm] = useState<Form | null>(written && { kind: "invoice", firm: written.firm });
   // A form closed, the keyboard goes back to the button that opened it.
   const opener = useRef<HTMLElement | null>(null);
   const openForm = (next: Form) => {
@@ -159,6 +172,7 @@ export function SubcontractsView({
     setForm(next);
   };
   const closeForm = () => {
+    written = null;
     setForm(null);
     opener.current?.focus();
   };
@@ -948,7 +962,7 @@ function DecisionLine({
                     variant="row"
                     className="rounded-r-none focus-visible:z-[1]"
                     disabled={busy}
-                    aria-label={fill(u.approveLabel, { ...labels, amount: kr(lang, figures.may) })}
+                    aria-label={fill(u.approveLabel, { ...labels, amount: kr(lang, figures.may), plain: amount(lang, figures.may) })}
                     // A press of Enter or the space bar is a click with no pointer behind it.
                     onKeyDown={onceAPress}
                     onClick={(e) => approve(e.detail === 0)}
@@ -1814,20 +1828,27 @@ function InvoiceForm({
   const f = u.invoiceForm;
   const id = useId();
   const first = useRef<HTMLSelectElement & HTMLInputElement>(null);
-  const [who, setWho] = useState(firm ?? (rows.length === 1 ? (rows[0]?.firm.head.id ?? "") : ""));
+  const kept = from === null && written?.firm === firm ? written : null;
+  const [who, setWho] = useState(kept?.who ?? firm ?? (rows.length === 1 ? (rows[0]?.firm.head.id ?? "") : ""));
   const was = from?.bill.body ?? null;
   const editing = from?.as === "edit" ? from.bill : null;
   const crediting = from?.as === "credit" ? from.bill : null;
-  const [number, setNumber] = useState(crediting ? creditNumber(crediting.body.number) : (was?.number ?? ""));
-  const [date, setDate] = useState(editing ? editing.body.date : today);
-  const [due, setDue] = useState(editing ? (editing.body.due ?? "") : dueOf(today));
-  const [dueTouched, setDueTouched] = useState(editing !== null);
+  const [number, setNumber] = useState(crediting ? creditNumber(crediting.body.number) : (was?.number ?? kept?.number ?? ""));
+  const [date, setDate] = useState(editing ? editing.body.date : (kept?.date ?? today));
+  const [due, setDue] = useState(editing ? (editing.body.due ?? "") : (kept?.due ?? dueOf(today)));
+  const [dueTouched, setDueTouched] = useState(editing !== null || (kept !== null && kept.due !== dueOf(kept.date)));
   const [value, setValue] = useState(() => {
     if (crediting) return forField(parseDecimal(crediting.body.amount).negated().toFixed(), lang);
-    return was ? forField(was.amount, lang) : "";
+    return was ? forField(was.amount, lang) : (kept?.value ?? "");
   });
-  const [claimed, setClaimed] = useState(editing?.body.claimed ? forField(editing.body.claimed, lang) : "");
-  const [assessed, setAssessed] = useState(editing?.body.assessed ? forField(editing.body.assessed, lang) : "");
+  const [claimed, setClaimed] = useState(editing?.body.claimed ? forField(editing.body.claimed, lang) : (kept?.claimed ?? ""));
+  const [assessed, setAssessed] = useState(editing?.body.assessed ? forField(editing.body.assessed, lang) : (kept?.assessed ?? ""));
+  useEffect(() => {
+    if (from !== null) return;
+    written = [number, value, claimed, assessed].some((x) => x.trim() !== "")
+      ? { firm, who, number, date, due, value, claimed, assessed }
+      : null;
+  }, [from, firm, who, number, date, due, value, claimed, assessed]);
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   useEffect(() => first.current?.focus(), []);

@@ -111,12 +111,15 @@ export function useSales(t: DesktopUi, lang: Lang, records: Records | null) {
         : fill(stage === "won" ? q.said.wonApprove : q.said[stage], { title });
     change(sale.head.id, quote, said);
   };
+  // Its calculation approved since, a move can't be taken back: what was said of it is over with.
+  const kept = done?.before ? (read.state === "ready" ? read.sales.find((s) => s.head.id === done.before?.id) : undefined) : undefined;
+  const says = kept?.head.state === "approved" ? null : done;
   const undo = () => {
-    if (!done?.before) return;
+    if (!done?.before || says === null) return;
     const title = now.current.find((s) => s.head.id === done.before?.id)?.head.title ?? "";
     change(done.before.id, done.before.quote, fill(q.said.undone, { title }), false);
   };
-  return { read, load, done, dismiss: () => setDone(null), change, move, undo };
+  return { read, load, done: says, dismiss: () => setDone(null), change, move, undo };
 }
 export type SalesHand = ReturnType<typeof useSales>;
 

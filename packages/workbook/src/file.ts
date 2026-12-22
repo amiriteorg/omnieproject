@@ -86,6 +86,17 @@ export interface Shaped {
 const CELL = elementPattern("c");
 const ROW = elementPattern("row");
 
+/** A part's text; one cut short is a damaged file, not an empty sheet (the audit of 2026-12-22: its sums said 0). */
+async function whole(pack: Package, part: string): Promise<string> {
+  const xml = await pack.text(part);
+  const root = /<([A-Za-z][\w.:-]*)[\s/>]/.exec(xml)?.[1];
+  // Its end is all that is looked at: a part can be 100 MB.
+  const end = xml.slice(-4000).replace(/(?:\s|<!--(?:(?!-->)[\s\S])*-->|<\?(?:(?!\?>)[\s\S])*\?>)+$/, "");
+  if (xml !== "" && (root === undefined || !(new RegExp(`</${root}\\s*>$`).test(end) || new RegExp(`<${root}(?:\\s[^<>]*)?/>$`).test(end))))
+    throw new FileError("damaged");
+  return xml;
+}
+
 export class WorkbookFile {
   readonly book: Book;
   private readonly styles: Styles;
@@ -128,12 +139,12 @@ export class WorkbookFile {
   static async open(bytes: Uint8Array, compression: Compression): Promise<WorkbookFile> {
     const pack = Package.open(bytes, compression);
     const top = [...(await relations(pack, "")).values()].find((r) => r.type === "officeDocument")?.part ?? "xl/workbook.xml";
-    const workbook = await pack.text(top);
+    const workbook = await whole(pack, top);
     if (workbook === "") throw new FileError("not-excel");
     const related = await relations(pack, top);
     const partOf = (type: string) => [...related.values()].find((r) => r.type === type)?.part ?? "";
-    const strings = [...elements(await pack.text(partOf("sharedStrings")), "si")].map((s) => textIn(s.inside));
-    const styles = new Styles(await pack.text(partOf("styles")), await pack.text(partOf("theme")));
+    const strings = [...elements(await whole(pack, partOf("sharedStrings")), "si")].map((s) => textIn(s.inside));
+    const styles = new Styles(await whole(pack, partOf("styles")), await pack.text(partOf("theme")));
     const book = new Book();
     const parts: SheetPart[] = [];
     const originals = new Map<Cell, Original>();
@@ -141,7 +152,8 @@ export class WorkbookFile {
       const relation = related.get(attribute(s.attributes, "\\w+:id") ?? "");
       if (relation?.type !== "worksheet") continue;
       const index = book.addSheet(attribute(s.attributes, "name") ?? "");
-      const xml = await pack.text(relation.part);
+      const xml = await whole(pack, relation.part);
+      if (xml === "") throw new FileError("damaged");
       const beside = await relations(pack, relation.part);
       const notes = new Map<string, string>();
       const tables: { part: string; area: Block; totalRows: number }[] = [];

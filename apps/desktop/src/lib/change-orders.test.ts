@@ -1,6 +1,18 @@
 import { desktopUi } from "@omnie/localization";
 import { describe, expect, it } from "vitest";
-import { type Entry, gather, inFilter, invoicedOf, invoicedText, needOf, readInFull, signedText, totals } from "./change-orders.ts";
+import { nextNumber } from "./change-order.ts";
+import {
+  type Entry,
+  gather,
+  inFilter,
+  invoicedOf,
+  invoicedText,
+  needOf,
+  readInFull,
+  sheetNumbers,
+  signedText,
+  totals,
+} from "./change-orders.ts";
 import { changeOrdersReport, reportCsv } from "./export.ts";
 import type { ChangeOrder, ChangeOrders, ProjectRow, SheetValue } from "./ipc.ts";
 
@@ -303,5 +315,13 @@ describe("the second review of #56", () => {
 
   it("1. only a reconciled sheet's totals are known", () => {
     expect(totals(gather([row("1", orders(order("B", "5", "0")))])).notInvoiced.amount).toEqual({ state: "known", amount: "5" });
+  });
+});
+
+describe("the numbers a Budgetark has given its change orders", () => {
+  it("are read where the label says nr., with their zeros, so a new one goes on from them", () => {
+    const labels = ["Tillægsaftale nr. 1 Ekstra gelænder", "Aftaleseddel nr. 02 Flytning af nedløb", "Tilvalg 3 Lys", "Nr.4", "Pr. 1. maj"];
+    expect(sheetNumbers(labels)).toEqual(["1", "02", "4"]);
+    expect(nextNumber(sheetNumbers(labels.slice(0, 2)))).toBe("03");
   });
 });

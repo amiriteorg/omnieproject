@@ -63,6 +63,7 @@ import {
   placeAway,
   placeRow,
   plannedAway,
+  plannedDuring,
   planText,
   projectColours,
   sameAssignment,
@@ -1867,6 +1868,8 @@ function AwayDialog({
               days: daysText(lang, already.from, already.to),
             }).replace(/\.\.$/, ".")
           : null;
+  // Said as the days are chosen, not only once saved, under the plan: saved all the same, as a holiday comes first.
+  const planned = whole && problem === null ? plannedDuring(plan, person, from, to) : [];
   const title = before ? w.title : w.add;
   return (
     <Dialog label={title} busy={saving} initialFocus={personField} onClose={onClose}>
@@ -1933,6 +1936,11 @@ function AwayDialog({
           {problem ?? w.noReason}
         </p>
         <div className="min-w-0">
+          {planned.length > 0 ? (
+            <p className="banner warning crew-planned-then m-0 mb-2 text-body">
+              {fill(w.plannedThen, { name: people.find((p) => p.id === person)?.name ?? "", projects: planned.join(", ") })}
+            </p>
+          ) : null}
           {error ? (
             <p className="banner critical" role="alert">
               {errorText(t, error)}

@@ -33,6 +33,7 @@ import {
   type Value,
   WorkbookFile,
 } from "@omnie/workbook";
+import { decimals } from "./formats.ts";
 
 // A workbook a person works in (ADR-0012): what a cell shows and holds, what typing in it means, and every change as a step
 // that can be taken back. No page here; the grid and the phone's list are drawn from it.
@@ -125,12 +126,42 @@ export interface Clip {
   readonly rows: readonly number[];
   readonly column: number;
   readonly cells: readonly (readonly { readonly content: Content; readonly style: number }[])[];
+  /** Cut, not copied: the block to move once it is put in, while the workbook still stands as it did then. */
+  readonly cut?: Block & { readonly version: number };
 }
 
 /** Functions that give back the kind of number they are given. */
 const SAME_KIND = new Set(["SUM", "AVERAGE", "MIN", "MAX", "ROUND", "ROUNDUP", "ROUNDDOWN", "ABS", "SUBTOTAL", "IFERROR"]);
 const isFormula = (text: string) => /^=./.test(text) || (/^[+-]/.test(text) && /[a-z(]/i.test(text) && numberIn(text) === null);
 const isDateText = (text: string) => /^\d{1,2}[./-]\d{1,2}[./-](\d{4}|\d{2})$|^\d{4}-\d\d-\d\d$/.test(text);
+/** A cell's text on the clipboard: one with a line break or a tab in quotes, as Excel writes it. */
+const quoted = (text: string): string => (/[\n\t]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text);
+
+/** What another program copied, by row and column: a cell in quotes holds its line breaks and tabs (the audit of
+ * 2026-12-22: an address on two lines became two rows). A quote that isn't closed is a quote. */
+export function pastedCells(text: string): string[][] {
+  const rows: string[][] = [[]];
+  let i = 0;
+  while (true) {
+    const held = /"((?:[^"]|"")*)"(?=[\t\n]|$)/y;
+    held.lastIndex = i;
+    const whole = text[i] === '"' ? held.exec(text) : null;
+    let cell: string;
+    if (whole && /[\n\t]|""/.test(whole[1] ?? "")) {
+      cell = (whole[1] ?? "").replaceAll('""', '"');
+      i += whole[0].length;
+    } else {
+      const end = text.slice(i).search(/[\t\n]/);
+      cell = end < 0 ? text.slice(i) : text.slice(i, i + end);
+      i += cell.length;
+    }
+    rows.at(-1)?.push(cell);
+    if (i >= text.length) return rows;
+    if (text[i] === "\n") rows.push([]);
+    i += 1;
+  }
+}
+
 export const contentOf = (cell: Cell | null): Content =>
   cell?.formula !== null && cell !== null ? { formula: cell.formula } : { value: cell?.value ?? null };
 
@@ -327,6 +358,22 @@ export class Desk {
     }
     return 0;
   }
+  /** That look for a number typed under it: with the decimals it was typed with, and not as a date or a share it isn't. The
+   * page showed 99,95 under 1.250 as 100, and 34 under a date as a day in 1900 (the audit of 2026-12-22). */
+  private fitting(style: number, value: number): number {
+    let format = this.file.looks[style]?.format ?? "General";
+    if (format === "General" || format === "@") return style;
+    // Thousands said as ones ("#,##0,") is no way to show what was typed either.
+    if (isDateFormat(format) || format.includes("%") || /[0#],+(?![0#?,])/.test(format)) return this.looking(style, { format: "General" });
+    const shown = () => /\.([0#?]+)/.exec((format.split(";")[0] ?? "").replace(/"[^"]*"|\[[^\]]*\]/g, ""))?.[1]?.length ?? 0;
+    const enough = (places: number) => Number(value.toFixed(places)) === clean(value);
+    while (!enough(shown())) {
+      const more = decimals(format, true);
+      if (more === format) return this.looking(style, { format: "General" });
+      format = more;
+    }
+    return this.looking(style, { format });
+  }
   private put(edits: readonly Edit[]): Edit[] {
     const back: Edit[] = [];
     // All at once where each says how it is to look: what a new one takes after its neighbours hangs on those before it.
@@ -340,9 +387,19 @@ export class Desk {
         this.file.book.dress(e.sheet, e.row, e.column, e.style ?? 0);
         continue;
       }
-      back.unshift({ ...at, content: contentOf(was), style: was?.style ?? 0 });
+      // One Omnie can't work out goes back with the file's answer.
+      const held =
+        was !== null && was.formula !== null && was.unreadable !== null ? { formula: was.formula, stands: was.value } : contentOf(was);
+      back.unshift({ ...at, content: held, style: was?.style ?? 0 });
       if (whole) puts.push({ ...at, content: e.content, style: e.style ?? 0 });
-      else this.file.book.set(e.sheet, e.row, e.column, e.content, e.style ?? was?.style ?? this.asRead(e.content, e) ?? this.near(e));
+      else {
+        const near = () => {
+          const style = this.near(e);
+          const value = e.content !== undefined && "value" in e.content ? e.content.value : null;
+          return typeof value === "number" ? this.fitting(style, value) : style;
+        };
+        this.file.book.set(e.sheet, e.row, e.column, e.content, e.style ?? was?.style ?? this.asRead(e.content, e) ?? near());
+      }
     }
     if (puts.length > 0) this.file.book.setAll(puts);
     if (edits.length > 0) this.written += 1;
@@ -625,7 +682,7 @@ export class Desk {
             ? this.english
               ? String(clean(cell.value as number))
               : String(clean(cell.value as number)).replace(".", ",")
-            : this.shows(cell),
+            : quoted(this.shows(cell)),
         );
       }
       cells.push(line);
@@ -640,7 +697,7 @@ export class Desk {
     const edits: Edit[] = [];
     const said = text.replaceAll("\r", "").replace(/\n$/, "");
     const cells = clip && clip.text === said ? clip.cells : null;
-    const lines = said.split("\n").map((l) => l.split("\t"));
+    const lines = pastedCells(said);
     const height = cells?.length ?? lines.length;
     const width = cells?.[0]?.length ?? Math.max(...lines.map((l) => l.length));
     const out = this.filteredOut(sheet);

@@ -29,6 +29,7 @@ import {
   placeAway,
   placeRow,
   plannedAway,
+  plannedDuring,
   planText,
   projectColours,
   sameTrade,
@@ -529,6 +530,15 @@ describe("who is away: holiday or absent, and the days", () => {
     expect(awayAlready(plan, off("new", "p2", "2027-01-08", "2027-01-12"))?.id).toBe("w1");
     // Itself, changed, isn't in its own way.
     expect(awayAlready(plan, off("w1", "p2", "2027-01-08", "2027-01-12"))).toBeUndefined();
+  });
+
+  it("finds what putting someone away meets: the projects of those weeks", () => {
+    const busy = { ...plan, assignments: [on("a1", "p2", "038", "2027-01-11", 3), on("a2", "p2", "036", "2026-12-28", 2)] };
+    expect(plannedDuring(busy, "p2", "2027-01-10", "2027-01-11")).toEqual(["036", "038"]);
+    expect(plannedDuring(busy, "p2", "2027-01-06", "2027-01-06")).toEqual(["036"]);
+    expect(plannedDuring(busy, "p2", "2027-02-01", "2027-02-05")).toEqual([]);
+    expect(plannedDuring(busy, "p1", "2027-01-06", "2027-01-06")).toEqual([]);
+    expect(plannedDuring(busy, "p2", "2027-01-12", "2027-01-06")).toEqual([]);
   });
 
   it("stands by the day in the weeks shown, a Friday ending its week, cut at the edges", () => {

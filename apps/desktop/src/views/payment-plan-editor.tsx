@@ -68,6 +68,7 @@ import {
 import { localToday, PHASES, type Phase, phaseName } from "../lib/phases.ts";
 import { MAC } from "../lib/platform.ts";
 import { mayWrite, type Names, type RecordHead, type Records, type RecordsFailure, type VersionInfo } from "../lib/records.ts";
+import { useUndoKey } from "../lib/undo-key.ts";
 import { holdsUnsaved } from "../lib/unsaved.ts";
 import { cn } from "../lib/utils.ts";
 import { SAME, SheetMessage, type SheetSaid, useRecordSheet } from "./as-sheet.tsx";
@@ -312,6 +313,7 @@ export function PaymentPlanEditor({
     setUndo((u) => ({ steps: u.steps.slice(0, -1), key: null }));
     setMessage(null);
   };
+  useUndoKey(back, editable);
   const discard = () => {
     if (!saved) {
       keep.current = { key: keep.current.key, draft: null };

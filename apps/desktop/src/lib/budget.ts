@@ -159,17 +159,25 @@ async function keptBudgets(
   return { ok: true, kept, unreadable };
 }
 
-/** Each project's budget in force, as its approved budgets say, for the change orders' page to tell which signed one is
- * in it: only the approved are read. Null where they can't be read; a project without an approved budget isn't in it. */
-export async function budgetsInForce(records: Records): Promise<ReadonlyMap<string, Step> | null> {
+/** The chains of the approved budgets, of the projects `wanted`: only those are read. Null where they can't be. */
+export async function approvedChains(
+  records: Records,
+  wanted: (project: string) => boolean = () => true,
+): Promise<ReadonlyMap<string, Chain> | null> {
   const heads = await records.list(BUDGET_KIND);
   if (!heads.ok) return null;
   const got = await keptBudgets(
     records,
-    heads.value.records.filter((h) => h.state === "approved"),
+    heads.value.records.filter((h) => h.state === "approved" && h.project !== null && wanted(h.project)),
   );
-  if (!got.ok) return null;
-  return new Map([...budgetChains(got.kept)].flatMap(([project, chain]) => (chain.current ? [[project, chain.current] as const] : [])));
+  return got.ok ? budgetChains(got.kept) : null;
+}
+
+/** Each project's budget in force, as its approved budgets say, for the change orders' page to tell which signed one is
+ * in it. Null where they can't be read; a project without an approved budget isn't in it. */
+export async function budgetsInForce(records: Records): Promise<ReadonlyMap<string, Step> | null> {
+  const chains = await approvedChains(records);
+  return chains && new Map([...chains].flatMap(([project, chain]) => (chain.current ? [[project, chain.current] as const] : [])));
 }
 
 // ── The signed change orders and the budget (module 4) ────────────────────────────────────────────────────────────────

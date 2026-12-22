@@ -340,6 +340,23 @@ await pg.close();
     .locator(".team-table tfoot td")
     .evaluateAll((tds) => tds.filter((td) => td.scrollWidth > td.clientWidth).map((td) => td.textContent));
   check("at 1280, every day's total fits its column", cramped.length === 0, cramped.join(" | "));
+  // The audit of 2026-12-22: each row had columns of its own, so an hour was longer in one than in another.
+  const perHour = await pg.locator(".team-projects li").evaluateAll((all) =>
+    all.map((li) => {
+      const hours = Number(
+        li
+          .querySelector(".font-medium")
+          .textContent.replace(/[^\d,]/g, "")
+          .replace(",", "."),
+      );
+      return li.querySelector("[data-bar]").getBoundingClientRect().width / hours;
+    }),
+  );
+  check(
+    "every project's bar is measured alike",
+    perHour.length > 1 && Math.max(...perHour) / Math.min(...perHour) < 1.02,
+    perHour.map((x) => x.toFixed(2)).join(", "),
+  );
   await pg.close();
 }
 {

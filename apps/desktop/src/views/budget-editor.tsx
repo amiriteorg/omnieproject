@@ -47,6 +47,7 @@ import { budgetNumber, calculate, calculationOf, newId, plain } from "../lib/cal
 import type { KeptChangeOrder } from "../lib/change-order.ts";
 import { MAC } from "../lib/platform.ts";
 import { mayApprove, mayWrite, type Names, type RecordHead, type Records, type RecordsFailure, type VersionInfo } from "../lib/records.ts";
+import { useUndoKey } from "../lib/undo-key.ts";
 import { holdsUnsaved } from "../lib/unsaved.ts";
 import { cn } from "../lib/utils.ts";
 import { SAME, SheetMessage, type SheetSaid, useRecordSheet } from "./as-sheet.tsx";
@@ -286,6 +287,7 @@ export function BudgetEditor({
     setUndo((u) => ({ steps: u.steps.slice(0, -1), key: null }));
     setMessage(null);
   };
+  useUndoKey(back, editable);
   const discard = () => {
     if (!saved) {
       keep.current = { key: keep.current.key, draft: null };
@@ -318,6 +320,11 @@ export function BudgetEditor({
     if (working.project === null) {
       setMessage({ text: e.flaw["no-project"], alert: true });
       goTo("project");
+      return;
+    }
+    if (working.budget.stage === "revision" && working.budget.reason.trim() === "") {
+      setMessage({ text: e.flaw["no-reason"], alert: true });
+      goTo("reason");
       return;
     }
     const body = tidyBudget(working.budget);
@@ -889,7 +896,7 @@ function Lines({
     <Panel aria-labelledby="budget-lines">
       <PanelHead id="budget-lines" title={e.lines} info={e.linesNote} />
       <ScrollX className="px-3 pb-2">
-        <table className="budget-lines w-full min-w-[620px] border-collapse text-body">
+        <table className={cn("budget-lines w-full min-w-[620px] border-collapse text-body", comparison && "compared")}>
           <thead>
             <tr>
               <th className={cn(HEAD, "w-[10%]")}>{e.number}</th>
@@ -905,8 +912,8 @@ function Lines({
               const was = byNumber.get(l.number);
               return (
                 <tr key={l.number} className="border-border border-t" data-line={l.number}>
-                  <td className={cn(CELL, "pt-3 tabular-nums")}>{l.number}</td>
-                  <td className={CELL} data-fix={`line-${l.number}`}>
+                  <td className={cn(CELL, "budget-no pt-3 tabular-nums")}>{l.number}</td>
+                  <td className={cn(CELL, "budget-name")} data-fix={`line-${l.number}`}>
                     <TextField
                       value={l.name}
                       label={`${e.name}, ${l.number}`}
@@ -916,11 +923,11 @@ function Lines({
                     />
                   </td>
                   {comparison ? (
-                    <td className={cn(CELL, "pt-3 text-right text-ink-2 tabular-nums")}>
+                    <td className={cn(CELL, "budget-before pt-3 text-right text-ink-2 tabular-nums")} data-label={e.before}>
                       {was?.before ? amount(lang, was.before) : <span className="text-ink-3">{e.added}</span>}
                     </td>
                   ) : null}
-                  <td className={CELL}>
+                  <td className={cn(CELL, "budget-cost")}>
                     <NumberField
                       t={t}
                       lang={lang}
@@ -931,9 +938,11 @@ function Lines({
                       onValue={(v) => change((x) => setLine(x, l.number, { cost: v }), `line-cost:${l.number}`)}
                     />
                   </td>
-                  {comparison ? <td className={cn(CELL, "pt-3 text-right tabular-nums")}>{changeCell(was?.change ?? null)}</td> : null}
+                  {comparison ? (
+                    <td className={cn(CELL, "budget-moved pt-3 text-right tabular-nums")}>{changeCell(was?.change ?? null)}</td>
+                  ) : null}
                   {editable ? (
-                    <td className={cn(CELL, "w-0")}>
+                    <td className={cn(CELL, "budget-act w-0")}>
                       <RowButton
                         aria-label={fill(e.removeLine, { number: l.number })}
                         onClick={() => {
@@ -950,28 +959,32 @@ function Lines({
             })}
             {removed.map((l) => (
               <tr key={`removed:${l.number}`} className="budget-removed border-border border-t text-ink-3">
-                <td className={cn(CELL, "pt-3 tabular-nums")}>{l.number}</td>
-                <td className={cn(CELL, "pt-3")}>
+                <td className={cn(CELL, "budget-no pt-3 tabular-nums")}>{l.number}</td>
+                <td className={cn(CELL, "budget-name pt-3")}>
                   <s>{l.name}</s>
                 </td>
-                <td className={cn(CELL, "pt-3 text-right tabular-nums")}>{l.before ? amount(lang, l.before) : "–"}</td>
-                <td className={cn(CELL, "pt-3 text-right")}>{e.removed}</td>
-                <td className={cn(CELL, "pt-3 text-right tabular-nums")}>{changeCell(l.change)}</td>
-                {editable ? <td className={CELL} /> : null}
+                <td className={cn(CELL, "budget-before pt-3 text-right tabular-nums")} data-label={e.before}>
+                  {l.before ? amount(lang, l.before) : "–"}
+                </td>
+                <td className={cn(CELL, "budget-cost pt-3 text-right")}>{e.removed}</td>
+                <td className={cn(CELL, "budget-moved pt-3 text-right tabular-nums")}>{changeCell(l.change)}</td>
+                {editable ? <td className={cn(CELL, "budget-act")} /> : null}
               </tr>
             ))}
             <tr className="budget-total border-border border-t font-medium">
-              <td className={cn(CELL, "pt-3")} colSpan={2}>
+              <td className={cn(CELL, "budget-name pt-3")} colSpan={2}>
                 {e.total}
               </td>
               {comparison ? (
-                <td className={cn(CELL, "pt-3 text-right tabular-nums")}>
+                <td className={cn(CELL, "budget-before pt-3 text-right tabular-nums")} data-label={e.before}>
                   {comparison.cost.before ? amount(lang, comparison.cost.before) : "–"}
                 </td>
               ) : null}
-              <td className={cn(CELL, "pt-3 pr-3 text-right tabular-nums")}>{amount(lang, total)}</td>
-              {comparison ? <td className={cn(CELL, "pt-3 text-right tabular-nums")}>{changeCell(comparison.cost.change)}</td> : null}
-              {editable ? <td className={CELL} /> : null}
+              <td className={cn(CELL, "budget-cost pt-3 pr-3 text-right tabular-nums")}>{amount(lang, total)}</td>
+              {comparison ? (
+                <td className={cn(CELL, "budget-moved pt-3 text-right tabular-nums")}>{changeCell(comparison.cost.change)}</td>
+              ) : null}
+              {editable ? <td className={cn(CELL, "budget-act")} /> : null}
             </tr>
           </tbody>
         </table>

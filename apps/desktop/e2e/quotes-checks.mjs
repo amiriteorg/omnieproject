@@ -166,6 +166,7 @@ const audit = async (pg) => {
   );
   check("…with where it came from as it was set", (await strip.getByLabel("Kommer fra").inputValue()) === "recommended");
   await strip.getByRole("button", { name: /^Vundet/ }).click();
+  await pg.locator(".quote-done").getByRole("button", { name: "Fortryd" }).waitFor();
   await pg.waitForTimeout(200);
   await pg.getByRole("button", { name: "Alle tilbud" }).click();
   await pg.locator(LOADED).first().waitFor();
@@ -192,6 +193,30 @@ const audit = async (pg) => {
   await pg.getByRole("button", { name: "Nyt tilbud" }).click();
   await pg.locator(".calculation-editor").waitFor();
   check("Nyt tilbud starts a calculation", (await pg.getByRole("heading", { level: 1 }).innerText()).trim() === "Ny kalkulation");
+  // The audit of 2026-12-22: one begun and not saved was said only in Kalkulationer, so in Tilbud it looked lost.
+  await pg
+    .getByRole("textbox", { name: /^(Titel|Navn|Overskrift)/ })
+    .first()
+    .fill("Kladdevej 9");
+  await pg.getByRole("button", { name: "Alle tilbud" }).click();
+  await pg.locator(LOADED).first().waitFor();
+  check(
+    "one begun and not saved is said in Tilbud",
+    /Kladdevej 9 Ny, ikke gemt/.test(
+      flat(
+        await pg
+          .locator(".quotes-unsaved")
+          .innerText()
+          .catch(() => ""),
+      ),
+    ),
+  );
+  await pg.locator(".quotes-unsaved").getByRole("button", { name: "Kladdevej 9" }).click();
+  await pg.locator(".calculation-editor").waitFor();
+  check(
+    "…and opens as it was left",
+    await pg.locator(".calculation-editor input").evaluateAll((l) => l.some((e) => e.value === "Kladdevej 9")),
+  );
   await pg.getByRole("button", { name: "Alle tilbud" }).click();
   await pg.locator(LOADED).first().waitFor();
   await pg.getByRole("button", { name: "Eksportér" }).click();
@@ -288,6 +313,25 @@ for (const [name, options] of [
     check(`${at}: nothing breaks AA`, wrong.length === 0, wrong.join(" | "));
     await pg.close();
   }
+
+// The audit of 2026-12-22: won, then approved, Fortryd was still offered and said the quote was back as it was. It wasn't.
+{
+  const pg = await page();
+  await card(pg, "Fjordgade 17").getByRole("button", { name: "Fjordgade 17", exact: true }).click();
+  const strip = pg.locator(".quote-strip");
+  await strip.getByRole("button", { name: /^Vundet/ }).click();
+  const back = pg.locator(".quote-done").getByRole("button", { name: "Fortryd" });
+  await back.waitFor();
+  await pg.waitForTimeout(200);
+  await pg.getByRole("button", { name: "Godkend", exact: true }).click();
+  const dialog = pg.getByRole("alertdialog");
+  await dialog.getByRole("textbox").fill("Kunden sagde ja");
+  await dialog.getByRole("button", { name: "Godkend" }).click();
+  await pg.locator(".calc-approved").waitFor();
+  await pg.waitForTimeout(400);
+  check("a win can't be taken back once its calculation is approved", (await back.count()) === 0);
+  await pg.close();
+}
 
 check("no page errors", errors.length === 0, errors.join(" | "));
 await browser.close();

@@ -33,6 +33,7 @@ import { ON, QuietButton } from "../components/panel.tsx";
 import { Button } from "../components/ui/button.tsx";
 import { Icon } from "../icons.tsx";
 import { MAC } from "../lib/platform.ts";
+import { recall, remember } from "../lib/remember.ts";
 import { cn } from "../lib/utils.ts";
 import { chartFrom } from "../lib/workbooks/chart.ts";
 import { type Block, blockName, type Clip, type Desk, type Edit, type Place, sheetInFormula } from "../lib/workbooks/desk.ts";
@@ -50,6 +51,7 @@ import {
 } from "../lib/workbooks/geometry.ts";
 import { type Line, linesOf } from "../lib/workbooks/lines.ts";
 import { isWholeColumn } from "../lib/workbooks/list.ts";
+import { move as moveCells } from "../lib/workbooks/move.ts";
 import { type Sortable, sort, sortable } from "../lib/workbooks/sort.ts";
 import { tidied } from "../lib/workbooks/tidy.ts";
 import { useWidth } from "./stade-chart.tsx";
@@ -94,6 +96,7 @@ type Drag =
   /** A column's edge: where it was taken, and its width then, in pixels. */
   | { readonly kind: "width"; readonly column: number; readonly from: number; readonly was: number };
 
+const BESIDE_KEY = "omnie.sheet.beside";
 const one = (s: Spot): Block => ({ fromRow: s.row, toRow: s.row, fromColumn: s.column, toColumn: s.column });
 const between = (a: Spot, b: Spot): Block => ({
   fromRow: Math.min(a.row, b.row),
@@ -164,7 +167,13 @@ export function WorkbookPage({
   /** Whether what is changed is still there tomorrow. */
   lasts: boolean;
   /** The view it is of: its name, the way back, and the way to give what was changed back, where the view takes it. */
-  from: { readonly title: string; readonly back: () => void; readonly give: (() => void) | null } | null;
+  from: {
+    readonly title: string;
+    readonly back: () => void;
+    readonly give: (() => void) | null;
+    /** It came back from the list with changes in it: there is something to give, with nothing to undo here. */
+    readonly changed: boolean;
+  } | null;
   close: () => void;
   /** After every change, for it to be kept; `looked` where only which rows are in sight is another. */
   changed: (looked?: boolean) => void;
@@ -306,7 +315,7 @@ export function WorkbookPage({
           />
         ) : null}
         {from?.give ? (
-          <Button size="sm" disabled={!desk.canUndo} onClick={from.give}>
+          <Button size="sm" disabled={!desk.canUndo && !from.changed} onClick={from.give}>
             <Icon name="check" />
             {w.give}
           </Button>
@@ -366,6 +375,7 @@ export function WorkbookPage({
           tabs={tabs}
           save={saveAsUsual}
           say={setSaid}
+          named={named}
           reshape={reshape}
           order={order}
           lookAll={lookAll}
@@ -407,6 +417,7 @@ function SheetDesk({
   tabs,
   save,
   say,
+  named,
   reshape,
   order,
   lookAll,
@@ -420,6 +431,8 @@ function SheetDesk({
   tabs: ReactNode;
   save: () => void;
   say: (words: string | null) => void;
+  /** The first of these cells by name, and how many more there are. */
+  named: (cells: readonly Cell[]) => string;
   reshape: Reshape;
   order: Order;
   lookAll: () => void;
@@ -463,6 +476,11 @@ function SheetDesk({
   }, []);
   const [scroll, setScroll] = useState({ top: 0, side: 0, width: 900, height: 480 });
   const [trail, setTrail] = useState<readonly Place[]>([]);
+  /** Om cellen, beside the sheet. Not there until a cell has something to tell: an empty column stood over the sheet's own
+   * chart (the audit of 2026-12-22). From then on it stays, so the sheet doesn't jump, until it is closed. */
+  const [aboutCell, setAboutCell] = useState<boolean | null>(() =>
+    recall(BESIDE_KEY, ["open", "closed"], "open") === "closed" ? false : null,
+  );
   const [filling, setFilling] = useState<Block | null>(null);
   const edgePressed = useRef({ column: -1, at: 0 });
   const drag = useRef<Drag | null>(null);
@@ -470,6 +488,8 @@ function SheetDesk({
   const [widening, setWidening] = useState<{ readonly column: number; readonly pixels: number } | null>(null);
   const tapped = useRef<Spot | null>(null);
   const clip = useRef<Clip | null>(null);
+  /** Cells are cut and not put in yet. */
+  const [lifted, setLifted] = useState(false);
   const over = useRef<HTMLInputElement>(null);
   const bar = useRef<HTMLInputElement>(null);
   const caret = useRef<number | null>(null);
@@ -559,6 +579,12 @@ function SheetDesk({
     else if (!was) reveal(g, place);
     look();
   }, [sheet, id, at, to, scroll, typing, setTyping, g, start, reveal, look]);
+
+  // Opened, the sheet has the keyboard, as in Excel: what is typed goes in the cell chosen (the audit of 2026-12-22: it went
+  // nowhere until the sheet was pressed). Never taken from where the person has put it.
+  useEffect(() => {
+    if (document.activeElement === document.body) grid.current?.focus({ preventScroll: true });
+  }, []);
 
   // Rows or columns put in or taken out: on the new ones, and never past the sheet's foot.
   useLayoutEffect(() => {
@@ -879,7 +905,10 @@ function SheetDesk({
     } else if (e.altKey && e.key === "ArrowDown" && filterHere()) done = true;
     else if (e.altKey && e.key === "F1") chart();
     else if (e.altKey && e.code === "Equal") begin(desk.sum({ sheet, ...at }));
-    else if (e.key === "Escape") goBack();
+    else if (e.key === "Escape" && lifted) {
+      clip.current = null;
+      setLifted(false);
+    } else if (e.key === "Escape") goBack();
     else if (e.key.length === 1 && !e.metaKey && !e.ctrlKey && !e.altKey) begin(e.key);
     else done = false;
     if (done) {
@@ -1009,12 +1038,18 @@ function SheetDesk({
       grid.current?.focus({ preventScroll: true });
     }
   };
+  /** Remembers the block. Cut cells stay, with a frame round them, until they are put in: only then is it known where what
+   * reads them is to read. */
+  const taken = (cut: boolean) => {
+    const copied = desk.copy(sheet, wholeBlock);
+    clip.current = cut ? { ...copied, cut: { ...wholeBlock, version: desk.version } } : copied;
+    setLifted(cut);
+    return copied.text;
+  };
   const copy = (e: ClipboardEvent<HTMLDivElement>, cut: boolean) => {
     if (e.target !== grid.current) return;
     e.preventDefault();
-    clip.current = desk.copy(sheet, wholeBlock);
-    e.clipboardData.setData("text/plain", clip.current.text);
-    if (cut) act(() => desk.clear(sheet, wholeBlock));
+    e.clipboardData.setData("text/plain", taken(cut));
   };
   const paste = (e: ClipboardEvent<HTMLDivElement>) => {
     if (e.target !== grid.current) return;
@@ -1023,16 +1058,24 @@ function SheetDesk({
   };
   const pasted = (text: string) => {
     if (text === "") return;
-    const put = desk.paste(sheet, block, text, clip.current);
+    const had = clip.current;
+    let put: Block;
+    if (had?.cut?.version === desk.version && had.text === text.replaceAll("\r", "").replace(/\n$/, "")) {
+      const moved = moveCells(desk, had.sheet, had.cut, { sheet, row: block.fromRow, column: block.fromColumn });
+      if (!moved.ok) return say(moved.problem === "hidden" ? w.filter.hidden : fill(w.move[moved.problem], { what: moved.what }));
+      say(moved.other.length === 0 ? null : fill(w.lines.moved, { cells: named(moved.other) }));
+      put = moved.block;
+      // Put in once more it is a copy of where it is now.
+      clip.current = { ...desk.copy(sheet, put), text: had.text };
+      setLifted(false);
+    } else put = desk.paste(sheet, block, text, had);
     after();
     setAt({ row: put.fromRow, column: put.fromColumn });
     setTo({ row: put.toRow, column: put.toColumn });
   };
   /** The same from the menu, where there is no key's own clipboard to use. */
   const copied = (cut: boolean) => {
-    clip.current = desk.copy(sheet, wholeBlock);
-    void navigator.clipboard?.writeText(clip.current.text).catch(() => undefined);
-    if (cut) act(() => desk.clear(sheet, wholeBlock));
+    void navigator.clipboard?.writeText(taken(cut)).catch(() => undefined);
   };
   const press = (e: MouseEvent<HTMLDivElement>) => {
     if (e.target === over.current) return;
@@ -1082,10 +1125,12 @@ function SheetDesk({
       return s === null ? [] : [{ sheet: s, ...between(from, until) }];
     });
   }, [desk, chosen, typing, version]);
+  const { cut } = clip.current ?? {};
   const frames: Frame[] = [
     ...(filling ? [{ kind: "range" as const, ...filling }] : isOne(block) ? [] : [{ kind: "range" as const, ...block }]),
     { kind: "chosen", ...(merge ?? one(at)) },
     ...sources.filter((s) => s.sheet === sheet).map((s) => ({ kind: "source" as const, ...s })),
+    ...(lifted && cut && clip.current?.sheet === sheet && cut.version === desk.version ? [{ kind: "cut" as const, ...cut }] : []),
   ];
 
   // ── Drawing ─────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -1121,6 +1166,12 @@ function SheetDesk({
         height: (g.y[(typedMerge?.toRow ?? typingHere.at.row) + 1] ?? 0) - (g.y[typingHere.at.row] ?? 0) + 1,
       }
     : null;
+  const tells =
+    (chosen !== null && (chosen.formula !== null || typeof chosen.value === "number")) ||
+    desk.sheets[sheet]?.notes.get(cellName(at.row, at.column)) !== undefined;
+  useEffect(() => {
+    if (tells) setAboutCell((was) => was ?? true);
+  }, [tells]);
   const find = (text: string) => {
     const wanted = text.trim();
     const address = /^(?:'?([^!']+)'?!)?(\$?[a-z]{1,3}\$?\d+)$/i.exec(wanted);
@@ -1142,7 +1193,10 @@ function SheetDesk({
   return (
     <div
       ref={frame}
-      className="grid overflow-hidden rounded-xl border border-border bg-surface @min-[1080px]/work:grid-cols-[minmax(0,1fr)_280px]"
+      className={cn(
+        "grid overflow-hidden rounded-xl border border-border bg-surface",
+        aboutCell && "@min-[1080px]/work:grid-cols-[minmax(0,1fr)_280px]",
+      )}
       style={{ height }}
     >
       <div className="flex min-h-0 min-w-0 flex-col">
@@ -1173,6 +1227,20 @@ function SheetDesk({
             onKeyDown={typingKeys}
             onBlur={leaveField}
           />
+          <QuietButton
+            aria-label={w.beside}
+            title={w.beside}
+            aria-pressed={aboutCell === true}
+            className="hidden px-2 aria-pressed:bg-hover aria-pressed:text-ink @min-[1080px]/work:inline-flex"
+            onClick={() => {
+              const next = aboutCell !== true;
+              setAboutCell(next);
+              remember(BESIDE_KEY, next ? "open" : "closed");
+              grid.current?.focus({ preventScroll: true });
+            }}
+          >
+            <Icon name="info" />
+          </QuietButton>
         </div>
         <LookTools
           t={t}
@@ -1332,7 +1400,9 @@ function SheetDesk({
           done={toGrid}
         />
       ) : null}
-      <Beside t={t} desk={desk} sheet={sheet} at={at} cell={chosen} jump={jump} back={trail.length > 0 ? goBack : null} />
+      {aboutCell ? (
+        <Beside t={t} desk={desk} sheet={sheet} at={at} cell={chosen} jump={jump} back={trail.length > 0 ? goBack : null} />
+      ) : null}
     </div>
   );
 }
@@ -1471,7 +1541,7 @@ function Beside({
         <p className="m-0 mt-3 border-warn border-l-2 pl-2.5 text-note text-ink-2">
           {doubt.kind === "differs"
             ? fill(w.differs, { omnie: typeof doubt.omnie === "number" ? String(doubt.omnie) : String(doubt.omnie ?? "") })
-            : fill(doubt.outdated ? w.outdated : w.unreadable, { why: doubt.why })}
+            : fill(isError(cell?.value) ? w.unknown : doubt.outdated ? w.outdated : w.unreadable, { why: doubt.why })}
         </p>
       ) : null}
       {note ? <p className="m-0 mt-3 whitespace-pre-wrap border-line-strong border-l-2 pl-2.5 text-note text-ink-2">{note}</p> : null}

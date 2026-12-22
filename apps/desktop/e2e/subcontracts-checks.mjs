@@ -216,6 +216,14 @@ const nextAfter = async (pg, number) => {
     payable > 0 && Math.abs(payable / (payable + held) - 0.9) < 0.01,
     `${payable} + ${held}`,
   );
+  // The audit of 2026-12-22: the filled bar said the whole of the work, 416.100, and was drawn at what may be paid.
+  const kr = (text) => Number(text.replace(/[^\d,]/g, "").replace(",", "."));
+  const lengths = (await nordlys.locator(".firm-amounts > span").allInnerTexts()).map(kr);
+  check(
+    "each amount is the length of its own bar",
+    lengths.length === 3 && Math.abs(lengths[0] / (lengths[0] + lengths[1]) - payable / (payable + held)) < 0.01,
+    `${lengths.join(", ")} · ${payable} + ${held}`,
+  );
   // The audit of 2026-12-21 (charts 5): "Holdes tilbage til aflevering" here and the tile's Tilbageholdt were two amounts
   // called the same, and nothing said the bars are shares of each firm's own contract.
   const chartKey = flat(await pg.locator(".ue-chart .firm-bars").first().innerText());
@@ -257,8 +265,8 @@ const nextAfter = async (pg, number) => {
       .innerText()
       .catch(() => ""),
   );
-  // Work done, held back of it (charts 5), and invoiced.
-  check("its amounts are said in kroner", amounts === "416.100 kr. 41.610 kr. 400.000 kr.", amounts);
+  // What may be paid of the work done, held back of it (charts 5), and invoiced: the first two are the work, 416.100.
+  check("its amounts are said in kroner", amounts === "374.490 kr. 41.610 kr. 400.000 kr.", amounts);
   check(
     "a firm within the work has no such line",
     (await pg.locator(".ue-chart li").filter({ hasText: "Højt & Sikkert" }).locator(".firm-beyond").count()) === 0,
@@ -557,6 +565,20 @@ const nextAfter = async (pg, number) => {
   await form.getByLabel("Dato", { exact: true }).fill("2026-12-15");
   await form.getByLabel("Firma", { exact: true }).selectOption({ label: "Lysbuen El ApS · 046 Valby Langgade 60" });
   await form.getByLabel("Fakturanummer").fill("ep-9080");
+  // The audit of 2026-12-22: looking something up on another page threw what was typed away.
+  await pg
+    .getByRole("navigation")
+    .getByRole("button", { name: /^Kalkulationer/ })
+    .click();
+  await pg.locator("table.calculations").waitFor();
+  await pg.getByRole("navigation").getByRole("button", { name: "Underentreprenører" }).click();
+  await form.waitFor();
+  const back = await form.locator("input").evaluateAll((all) => all.map((e) => e.value));
+  check(
+    "an invoice being written is there again after a look at another page",
+    back.includes("ep-9080") && back.includes("2026-12-15") && back.includes("2027-01-14"),
+    back.join(", "),
+  );
   // The audit of 2026-12-21 (money 13): a due date before the invoice's date was refused by the browser, in English.
   await form.getByLabel("Forfalder").fill("2026-12-01");
   await form.getByRole("button", { name: "Registrér" }).click();
@@ -1218,6 +1240,9 @@ const nextAfter = async (pg, number) => {
   const fits = await pg.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
   const table = await pg.locator(".ue-firms").evaluate((e) => e.scrollWidth <= e.clientWidth + 1);
   check("a narrow window: nothing wider than it, the firms' table within its panel", fits && table, `${fits} ${table}`);
+  // A button's spoken name begins as it reads, in English too: "Approve DKK 169,490 …" didn't hold "Approve 169,490".
+  const found = await audit(pg);
+  check("axe, in English", found.length === 0, found.join(" | "));
   await pg.close();
 }
 

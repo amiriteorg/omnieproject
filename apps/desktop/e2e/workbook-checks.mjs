@@ -164,6 +164,39 @@ const audit = async (pg) => {
   check("a formula pasted follows along", (await bar(pg).inputValue()) === "=B12*Satser!$B$4+C12*Satser!$B$5", await bar(pg).inputValue());
   const words = await pg.evaluate(() => navigator.clipboard.readText());
   check("…and another program gets the number", words === "15760", words);
+
+  // Cut and put in elsewhere: what read the cell reads it where it is now, in every sheet (the audit of 2026-12-22, where the
+  // price fell from 893.900 to 559.600 and nothing said so).
+  await sheet(pg, "Forside");
+  const price = await says(pg, "B13");
+  await sheet(pg, "Satser");
+  const rate = await says(pg, "B4");
+  await go(pg, "B4");
+  await pg.keyboard.press("Meta+x");
+  check(
+    "a cell cut stays until it is put in, with a frame round it",
+    (await says(pg, "B4")) === rate && (await pg.locator('[data-frame="cut"]').count()) === 1,
+  );
+  await go(pg, "E4");
+  await pg.keyboard.press("Meta+v");
+  await pg.waitForTimeout(200);
+  check(
+    "…and is moved",
+    (await says(pg, "E4")) === rate && (await says(pg, "B4")) === "",
+    `${await says(pg, "B4")} ${await says(pg, "E4")}`,
+  );
+  await sheet(pg, "Forside");
+  check("…with every price as it was", (await says(pg, "B13")) === price && price !== "", `${price} ${await says(pg, "B13")}`);
+  await sheet(pg, "Satser");
+  await go(pg, "A1");
+  await pg.keyboard.press("Meta+z");
+  await pg.waitForTimeout(200);
+  check(
+    "…and one ⌘Z takes it back",
+    (await says(pg, "B4")) === rate && (await says(pg, "E4")) === "",
+    `${await says(pg, "B4")} ${await says(pg, "E4")}`,
+  );
+  await sheet(pg, "Timer");
   await go(pg, "E11");
   const box = await cell(pg, "E11").boundingBox();
   await pg.mouse.move(box.x + box.width, box.y + box.height);
@@ -326,6 +359,11 @@ const audit = async (pg) => {
   const pg = await page();
   await pg.getByRole("button", { name: "Nyt regneark" }).click();
   await pg.locator("#workbook-sheet").waitFor();
+  // The audit of 2026-12-22: what was typed in a sheet just opened went nowhere until it was pressed.
+  await pg.waitForTimeout(150);
+  await pg.keyboard.type("Vare");
+  await pg.keyboard.press("Enter");
+  check("a sheet just opened has the keyboard: what is typed is in A1", (await cell(pg, "A1").innerText()) === "Vare");
   const rows = [
     ["Vare", "Antal", "Pris"],
     ["Rækværk i galvaniseret stål", "12", "4250"],
@@ -815,6 +853,34 @@ const audit = async (pg) => {
     (await names()).join() === "Diagram: Salgspris" && (await bars(0)) === 8,
     String(await names()),
   );
+  // The audit of 2026-12-22: it stood past the edge, under an empty column "A1" beside the sheet.
+  const seen = [];
+  const size = pg.viewportSize();
+  for (const [width, height] of [
+    [1440, 900],
+    [1024, 768],
+    [820, 1180],
+  ]) {
+    await pg.setViewportSize({ width, height });
+    await pg.waitForTimeout(250);
+    const chart = await charts.first().boundingBox();
+    const grid = await pg.locator("#workbook-sheet").boundingBox();
+    seen.push({ width, side: Math.round(grid.x + grid.width - chart.x - chart.width), top: Math.round(grid.y + grid.height - chart.y) });
+  }
+  await pg.setViewportSize(size);
+  check(
+    "…whole from side to side at any width, its title in sight",
+    seen.every((x) => x.side >= 0 && x.top > 60),
+    JSON.stringify(seen),
+  );
+  check("nothing stands beside the sheet until a cell has something to tell", (await pg.locator(".workbook-beside").count()) === 0);
+  await go(pg, "D12");
+  await pg.locator(".workbook-beside").waitFor();
+  await pg.getByRole("button", { name: "Om cellen" }).click();
+  check("…and it is closed with a press", (await pg.locator(".workbook-beside").count()) === 0);
+  await go(pg, "D11");
+  check("…and stays so", (await pg.locator(".workbook-beside").count()) === 0);
+  await pg.getByRole("button", { name: "Om cellen" }).click();
   const long = () =>
     charts
       .first()
@@ -946,7 +1012,9 @@ const audit = async (pg) => {
   await pg.getByRole("dialog").getByLabel("310").tap();
   await pg.getByRole("dialog").getByRole("button", { name: "Vis 7 rækker" }).tap();
   await pg.locator('[data-filter="1"][data-on]').first().tap();
-  check("a finger opens it on the head", (await pg.getByRole("dialog", { name: "Filtrér Svend, t" }).count()) === 1);
+  const onHead = pg.getByRole("dialog", { name: "Filtrér Svend, t" });
+  await onHead.waitFor({ timeout: 10_000 }).catch(() => undefined);
+  check("a finger opens it on the head", (await onHead.count()) === 1);
   await pg.close();
 }
 

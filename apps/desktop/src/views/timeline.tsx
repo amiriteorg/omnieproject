@@ -339,6 +339,18 @@ export function TimelineView({
     return () => watch.disconnect();
   }, [scroller, count]);
 
+  // The answer first (the audit of 2026-12-22): of the projects under way, which sheet's months end first, and when.
+  const first = busy.length > 0 ? Math.min(...busy.map((r) => r.to)) : null;
+  const ending = busy.filter((r) => r.to === first);
+  const says =
+    first === null
+      ? null
+      : fill(ending.length > 2 ? t.timeline.endsMany : t.timeline.ends, {
+          projects: ending.map((r) => r.row.name || r.row.number).join(lang === "da" ? " og " : " and "),
+          count: ending.length,
+          month: formatMonth(lang, monthAt(first)),
+        });
+
   if (!loaded.data) {
     // Before the first read: the error banner, or the read itself, says what is going on. After one, a failed read
     // keeps the timeline as it was, under the banner, as the list does.
@@ -421,6 +433,11 @@ export function TimelineView({
           )
         ) : (
           <Panel as="div" className="timeline pt-1">
+            {says === null ? null : (
+              <p className="timeline-says m-0 px-5 pt-2 font-semibold text-figure text-ink leading-[1.3] tracking-[-0.018em] tabular-nums">
+                {says}
+              </p>
+            )}
             <ChartKey
               className="tl-key px-5 pt-[14px] pb-2"
               keys={[

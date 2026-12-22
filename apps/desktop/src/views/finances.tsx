@@ -60,7 +60,7 @@ export const TABLE = "w-full border-collapse tabular-nums [&_tbody_tr]:hover:bg-
 /** A panel's title: a section title, as every panel's. */
 const TITLE = "m-0 font-semibold text-title text-ink tracking-[-0.005em]";
 /** A panel's head: its title, and at its right what it says or offers. */
-const HEADER = "finance-head flex items-baseline justify-between gap-4 px-5 pt-[14px] pb-[10px]";
+const HEADER = "finance-head flex items-baseline justify-between gap-x-4 gap-y-1 @max-[600px]/work:flex-wrap px-5 pt-[14px] pb-[10px]";
 
 function fromSheet(amount: string): Figure {
   return { state: "known", amount, source: "budgetark" };
@@ -167,7 +167,10 @@ function CostRow({
       {/* The name whole, wrapping where the column is narrow rather than cut while the figures have room to spare (the
           QA run of 2026-12-09); the over mark held to its last word, so it never floats off a wrapped name. A block's
           lines indented under its heading. */}
-      <th scope="row" className={cn(CELL, "cost-name min-w-[200px] font-normal whitespace-normal", kind === "child" && "pl-[30px]!")}>
+      <th
+        scope="row"
+        className={cn(CELL, "cost-name min-w-[200px] font-normal whitespace-normal", kind === "child" && "@min-[600px]/work:pl-[30px]!")}
+      >
         <span className="line-name [overflow-wrap:anywhere]" title={name}>
           {trimmed.slice(0, lastWord)}
           <span className="whitespace-nowrap">
@@ -186,7 +189,7 @@ function CostRow({
         ) : null}
         {note}
       </th>
-      <td className={cn(CELL, NUM)}>
+      <td className={cn(CELL, NUM, "cost-budget")} data-label={t.bar.of}>
         {/* Edited in Omnie: said so, with the Budgetark's own figure under it. */}
         {figures.sheetBudget === undefined ? (
           <SheetAmount t={t} lang={lang} value={figures.budget} derived={summed} />
@@ -194,10 +197,10 @@ function CostRow({
           <EditedAmount t={t} lang={lang} value={figures.budget} sheet={figures.sheetBudget} />
         )}
       </td>
-      <td className={cn(CELL, NUM)}>
+      <td className={cn(CELL, NUM, "cost-spent")}>
         <SheetAmount t={t} lang={lang} value={figures.toDate} derived={summed} />
       </td>
-      <td className={cn(CELL, NUM)}>
+      <td className={cn(CELL, NUM, "cost-left")} data-label={"over" in left ? undefined : t.finances.left}>
         {/* Past the budget, how far past, in words: never a negative amount under "Tilbage". */}
         {"over" in left ? (
           <span className="neg text-bad">

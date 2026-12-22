@@ -75,6 +75,23 @@ const audit = async (pg) => {
   const said = await sentence(pg);
   check("the pile says where half the order book's money earns", /^Halvdelen af ordrebogen tjener \d+,\d % eller mere$/.test(said), said);
   check("its unit is said beside the title", /10\.000 kr\. solgt/.test(flat(await panel(pg).locator("header").innerText())));
+  // The audit of 2026-12-22: the piles had no names, so the picture said nothing of whose money stood where.
+  const piles = await panel(pg)
+    .locator(".order-pile-name")
+    .evaluateAll((l) =>
+      l.map((e) => {
+        const r = e.getBoundingClientRect();
+        return { text: e.textContent, left: r.left, right: r.right, y: Math.round(r.top) };
+      }),
+    );
+  const named = [...piles].sort((a, b) => a.left - b.left);
+  check(
+    "each pile says whose it is, no name over another",
+    piles.length === 7 &&
+      piles.some((x) => x.text === "Strandvejen 12") &&
+      named.every((x, i) => i === 0 || x.left >= named[i - 1].right - 1 || Math.abs(x.y - named[i - 1].y) >= 16),
+    JSON.stringify(named.map((x) => x.text)),
+  );
   const sold = await figure(pg, "Solgt");
   const table = await panel(pg)
     .locator("table tbody tr")

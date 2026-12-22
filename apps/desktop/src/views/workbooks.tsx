@@ -44,6 +44,8 @@ interface OpenShared {
   /** The earlier version shown, until something is changed in it. */
   readonly old: number | null;
 }
+/** The view each was opened from, so one left and opened again can still be given back to it. In this page's memory only. */
+const cameFrom = new Map<string, Handed>();
 interface Open {
   /** The view it was opened from, where it was. */
   readonly from: Handed | null;
@@ -182,6 +184,7 @@ export function WorkbooksView({
       const { formulas, same } = desk.proof;
       passing.current = it.bytes;
       const book: Shelved = { id: crypto.randomUUID(), name: it.name, openedAt: today(), changedAt: null, sheets, formulas, same };
+      cameFrom.set(book.id, it);
       show({ from: it, owner: owner ?? "", desk, book, bytes: it.bytes, key: book.id, shared: null });
     } catch (e) {
       setProblem(`${it.name}: ${explained(e)}`);
@@ -207,7 +210,7 @@ export function WorkbooksView({
       else {
         const desk = await Desk.open(kept.bytes, kept.kept, english);
         const shared = head && book.of ? { head, version: book.of.version, unsaved: true, old: null } : null;
-        show({ from: null, owner: owner ?? "", book, desk, bytes: kept.bytes, key: book.id, shared });
+        show({ from: cameFrom.get(book.id) ?? null, owner: owner ?? "", book, desk, bytes: kept.bytes, key: book.id, shared });
       }
     } catch (e) {
       setProblem(`${book.name}: ${explained(e)}`);
@@ -518,6 +521,7 @@ export function WorkbooksView({
       const bytes = await open.desk.save();
       // Omnie has it from here: the spreadsheet it came by isn't kept beside it.
       letGo();
+      cameFrom.delete(open.book.id);
       await shelf?.remove(open.book.id).catch(() => undefined);
       setOpen(null);
       left = null;
@@ -549,6 +553,7 @@ export function WorkbooksView({
                     location.hash = address;
                   },
                   give: open.from.returns === null ? null : () => void give(open.from as Handed),
+                  changed: open.book.changedAt !== null,
                 }
               : null
           }

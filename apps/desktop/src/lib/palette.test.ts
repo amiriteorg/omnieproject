@@ -29,6 +29,18 @@ describe("findProjects", () => {
     expect(found("café")).toEqual(["136"]);
   });
 
+  it("finds a calculation by its name, or by its project's number, as a project is", () => {
+    const calculations = [
+      { id: "a", number: "", name: "Eksempelvej 7, tilbud" },
+      { id: "b", number: "048", name: "Lyngby Hovedgade 22, solgt" },
+    ];
+    const ids = (q: string) => findProjects(calculations, q).map((c) => c.id);
+    expect(ids("eksempel")).toEqual(["a"]);
+    expect(ids("48")).toEqual(["b"]);
+    expect(ids("7")).toEqual(["a"]);
+    expect(ids("strand")).toEqual([]);
+  });
+
   it("finds every word, anywhere, in any case, accents aside", () => {
     expect(found("AMAGER 140")).toEqual(["039"]);
     expect(found("brogade")).toEqual(["038", "039"]);
@@ -88,6 +100,7 @@ const PLACES = [
 ] as const;
 const places = (ui: DesktopUi) => [
   ...PLACES.map((place) => ({ label: ui.app[place], also: ui.palette.also[place] })),
+  { label: ui.calculation.newEstimate, also: ui.palette.also.newCalculation },
   { label: ui.closes.close, also: ui.palette.also.closeMonth },
 ];
 const goes = (ui: DesktopUi, q: string) => findPlaces(places(ui), q).map((p) => p.label);
@@ -104,7 +117,8 @@ describe("findPlaces", () => {
 
   it("finds a place by a word it is also known by, in Danish and English", () => {
     expect(goes(desktopDa, "tilbud")[0]).toBe("Kalkulationer");
-    expect(goes(desktopDa, "ny kalk")[0]).toBe("Kalkulationer");
+    expect(goes(desktopDa, "ny kalk")[0]).toBe("Ny kalkulation");
+    expect(goes(desktopDa, "nyt tilbud")[0]).toBe("Ny kalkulation");
     expect(goes(desktopDa, "dg")[0]).toBe("Nøgletal");
     expect(goes(desktopDa, "sprog")[0]).toBe("Indstillinger");
     expect(goes(desktopDa, "tema")[0]).toBe("Indstillinger");

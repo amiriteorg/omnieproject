@@ -47,14 +47,14 @@ describe("stadeSays", () => {
   it("says what is still to invoice and what is invoiced ahead, over every project", () => {
     const stades = [row("1789800", "1700000"), row("1227668", "1309000")];
     expect(plain(stadeSays(desktopDa, "da", stadeTotals(stades), 2))).toBe(
-      "2 projekter: 90 t kr. mangler at blive faktureret, og 81 t kr. er faktureret forud",
+      "2 projekter: 90 t kr. er udført, men ikke faktureret, og 81 t kr. er faktureret forud",
     );
-    expect(plain(stadeSays(desktopEn, "en", stadeTotals(stades), 2))).toBe("2 projects: 90k still to invoice, and 81k invoiced ahead");
+    expect(plain(stadeSays(desktopEn, "en", stadeTotals(stades), 2))).toBe("2 projects: 90k done but not invoiced, and 81k invoiced ahead");
   });
 
   it("names a project chosen, and says it when only one side is there, or neither", () => {
     expect(plain(stadeSays(desktopDa, "da", stadeTotals([row("1789800", "1700000")]), 1, "036 Strandvejen 12"))).toBe(
-      "036 Strandvejen 12: 90 t kr. er udført og mangler at blive faktureret",
+      "036 Strandvejen 12: 90 t kr. er udført, men ikke faktureret",
     );
     expect(plain(stadeSays(desktopDa, "da", stadeTotals([row("1227668", "1309000")]), 1))).toBe(
       "1 projekt: 81 t kr. er faktureret forud for arbejdet",
@@ -64,7 +64,7 @@ describe("stadeSays", () => {
 
   it("says how many are counted where some projects' invoicing isn't known, and when none is", () => {
     expect(plain(stadeSays(desktopDa, "da", stadeTotals([row("100", "60"), row("500", null)]), 2))).toBe(
-      "1 af 2 projekter: 40 kr. er udført og mangler at blive faktureret",
+      "1 af 2 projekter: 40 kr. er udført, men ikke faktureret",
     );
     expect(stadeSays(desktopDa, "da", stadeTotals([row("500", null)]), 1)).toBe("1 projekt: det fakturerede kendes ikke");
   });

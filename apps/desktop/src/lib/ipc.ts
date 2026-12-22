@@ -5,9 +5,9 @@ import type { Phase, Phases } from "./phases.ts";
 // What the Rust side answers (apps/desktop/src-tauri/src/commands.rs, crates/omnie-core/src/overview.rs).
 // Amounts are exact decimal strings; every missing figure says why. The webview only renders these.
 
-/** "omnie": a revised budget set in Omnie in place of the Budgetark's own (lib/adjust.ts); the webview's alone, never
- * sent by Rust. */
-export type Source = "budgetark" | "economic" | "calculated" | "omnie";
+/** "omnie": a revised budget set in Omnie in place of the Budgetark's own (lib/adjust.ts); "budget": the project's budget
+ * approved in Omnie, where it has no Budgetark (lib/own-projects.ts). The webview's alone, never sent by Rust. */
+export type Source = "budgetark" | "economic" | "calculated" | "omnie" | "budget";
 /** "commitments-unreadable" and "commitments-not-read": the webview's alone, never sent by Rust: a forecast while the
  * commitments it counts can't be read, or aren't read yet (lib/forecast.ts). */
 export type Missing =
@@ -373,6 +373,9 @@ export interface ProjectRow {
   /** The project's open commitments recorded in Omnie (commitments.rs, lib/commitments.ts), which its forecast counts, or why
    * they aren't known; the webview's alone, never from Rust and never sent anywhere. */
   readonly commitments?: readonly Commitment[] | CommitmentsUnknown;
+  /** What the project's budget approved in Omnie sells it for and lets it cost, where it has no Budgetark
+   * (lib/own-projects.ts); the webview's alone, never from Rust. */
+  readonly budget?: { readonly revenue: Figure; readonly cost: Figure };
 }
 
 /** A project's budget edits: what the Budgetark itself says, and the edits that can't be used. */

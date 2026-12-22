@@ -225,7 +225,7 @@ const after = monthName(new Date(now.getFullYear(), now.getMonth(), 1));
   const pg = await page();
   await toStade(pg);
   // Short, in the unit of the larger (the owner's decision 17 of 2026-12-21); the key figures under it are exact.
-  const all = "4 projekter: 386 t kr. mangler at blive faktureret, og 81 t kr. er faktureret forud";
+  const all = "4 projekter: 386 t kr. er udført, men ikke faktureret, og 81 t kr. er faktureret forud";
   check(
     "Stade leads with its answer: what is still to invoice and what is invoiced ahead, said short",
     (await says(pg)) === all,
@@ -244,7 +244,7 @@ const after = monthName(new Date(now.getFullYear(), now.getMonth(), 1));
     under !== null &&
       over !== null &&
       (await says(pg)) ===
-        `4 projekter: ${headlineDa(under, largestOf(under, over))} mangler at blive faktureret, og ${headlineDa(over, largestOf(under, over))} er faktureret forud`,
+        `4 projekter: ${headlineDa(under, largestOf(under, over))} er udført, men ikke faktureret, og ${headlineDa(over, largestOf(under, over))} er faktureret forud`,
     `${under} · ${over}`,
   );
   const rows = await pg.locator(".stade-table tbody tr").evaluateAll((trs) => trs.map((tr) => tr.innerText.replace(/\s+/g, " ")));
@@ -269,7 +269,7 @@ const after = monthName(new Date(now.getFullYear(), now.getMonth(), 1));
   const before = await ticks(pg);
   await show(pg).selectOption({ label: "036 Strandvejen 12" });
   const glidingNow = await gliding(pg);
-  const one = "036 Strandvejen 12: 90 t kr. er udført og mangler at blive faktureret";
+  const one = "036 Strandvejen 12: 90 t kr. er udført, men ikke faktureret";
   check("choosing a project, the sentence says its own", (await says(pg)) === one, await says(pg));
   const its = await kpis(pg);
   check(
@@ -905,6 +905,21 @@ for (const theme of ["light", "dark"]) {
     !end.fades && end.pinned === 0 && (await box.locator("tbody th").first().isVisible()),
     JSON.stringify(end),
   );
+  await pg.close();
+}
+
+// The audit of 2026-12-22: on a phone a percent lost its decimal ("33,6" cut at "33,").
+{
+  const pg = await page(390);
+  await pg.evaluate(() => {
+    location.hash = "#/stade";
+  });
+  await pg.locator(".stade-table button, main li button").first().click();
+  await pg.locator(".stade-months-table").waitFor();
+  const cut = await pg
+    .locator(".stade-months-table td[data-fix] input")
+    .evaluateAll((all) => all.filter((e) => e.scrollWidth > e.clientWidth).map((e) => e.value));
+  check("on a phone every percent is shown whole", cut.length === 0, cut.join(", "));
   await pg.close();
 }
 

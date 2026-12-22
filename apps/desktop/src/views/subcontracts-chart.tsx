@@ -59,7 +59,7 @@ export function FirmBars({
       <div className="flex flex-wrap items-baseline justify-between gap-x-[18px] gap-y-1">
         <ChartKey
           keys={[
-            ["h-[8px] w-[14px] bg-series-earned forced-colors:bg-[CanvasText]", u.chart.earned],
+            ["h-[8px] w-[14px] bg-series-earned forced-colors:bg-[CanvasText]", holds ? u.chart.payable : u.chart.earned],
             ...(holds ? [[cn("h-[8px] w-[14px] rounded-[2px] [--part:var(--series-earned)]", OPEN_PART), u.chart.held] as const] : []),
             ["h-[8px] w-[14px] bg-series-cost forced-colors:bg-[Highlight]", u.chart.invoiced],
           ]}
@@ -128,7 +128,8 @@ export function FirmBars({
               <span className="firm-amounts grid text-right text-note text-ink-2 tabular-nums @max-[700px]/work:col-start-2 @max-[700px]/work:row-start-1">
                 <span aria-hidden="true" className="inline-flex items-center justify-end gap-1.5">
                   <span className={cn(SWATCH, "bg-series-earned forced-colors:bg-[CanvasText]")} />
-                  {earned ? kroner(lang, earned) : u.chart.notMeasured}
+                  {/* The filled part's own amount: it said the whole of the work beside a bar drawn at less (the audit of 2026-12-22). */}
+                  {payable ? kroner(lang, payable) : u.chart.notMeasured}
                 </span>
                 {heldBack ? (
                   <span aria-hidden="true" className="firm-held inline-flex items-center justify-end gap-1.5">
