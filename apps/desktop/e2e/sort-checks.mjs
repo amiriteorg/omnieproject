@@ -71,9 +71,13 @@ await pg.getByRole("button", { name: "Eksportér" }).click();
 await pg.getByRole("menuitem", { name: "Excel-projektmappe (.xlsx)" }).click();
 await pg.waitForFunction(() => window.__saved.length === 2);
 const book = await pg.evaluate(() => window.__saved[1].book);
-// The list's name, a row of air, its column heads, then a row per project.
-const inBook = book.sheets[0].rows.slice(3).map((r) => r.cells[0].text);
-check("the Excel export follows it too", inBook.join(",") === (await order()).join(","), inBook.join(","));
+// The list's name, a row of air, its column heads, a row per project, then the total.
+const inBook = book.sheets[0].rows.slice(3, -1).map((r) => r.cells[0]?.text);
+check(
+  "the Excel export follows it too, its total last",
+  inBook.join(",") === (await order()).join(",") && book.sheets[0].rows.at(-1).look === "strong",
+  inBook.join(","),
+);
 // Keyboard: the heads are buttons.
 await pg.getByRole("button", { name: "Projekt", exact: true }).focus();
 await pg.keyboard.press("Enter");
