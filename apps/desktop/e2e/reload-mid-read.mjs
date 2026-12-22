@@ -103,6 +103,8 @@ function armScript() {
           await window.__omnieGoing();
           if (answered()) return missed();
           note({ reloaded: true, open: window.__omnieOpen(), after: Math.round(performance.now() - sent) });
+          // Opened afresh from Omnie's own address, on its list: a reload with a place in it stays there (lib/address.ts).
+          history.replaceState(null, "", location.pathname);
           location.reload();
         }, delay);
       } else if (event === "answered" && time && sent !== null) {
@@ -227,6 +229,8 @@ export async function reloadMidReadChecks(h) {
   const reload = async (options) => {
     reloaded.add(documentNo);
     if (!goingFrom.has(documentNo)) goingFrom.set(documentNo, problems.length);
+    // On its list, as above.
+    await page.evaluate(() => history.replaceState(null, "", location.pathname));
     await page.reload(options);
   };
 
