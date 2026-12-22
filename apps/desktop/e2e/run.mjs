@@ -19,7 +19,11 @@ const WEB_BUILD_ONLY = [
   "address-checks.mjs",
   "frame-checks.mjs",
   "workbook-checks.mjs",
+<<<<<<< HEAD
   "workbook-shared-checks.mjs",
+=======
+  "sheet-back-checks.mjs",
+>>>>>>> github/feat/edit-as-sheet
   "calculation-checks.mjs",
   "quotes-checks.mjs",
   "budget-checks.mjs",
