@@ -439,6 +439,7 @@ export const desktopDa: DesktopUi = {
   export: {
     action: "Eksportér",
     menu: "Eksportér som",
+    asSheet: "Åbn som regneark",
     asExcel: "Excel-projektmappe (.xlsx)",
     asCsv: "CSV-fil (.csv)",
     saved: "Gemt som {name}.",
@@ -2036,6 +2037,10 @@ export const desktopDa: DesktopUi = {
       "too-large": "den er for stor.",
     },
     back: "Alle regneark",
+    backTo: "Tilbage til {place}",
+    give: "Gem i Omnie",
+    asSheet: "Arbejd i den som et regneark. Gem i Omnie, når du er færdig.",
+    copyOf: "En kopi af {place}, som det er nu. Det, du ændrer her, ændrer ikke Omnie.",
     undo: "Fortryd",
     redo: "Gentag",
     save: "Gem som Excel",
@@ -2086,7 +2091,7 @@ export const desktopDa: DesktopUi = {
       formats: {
         general: "Standard",
         whole: "Tal",
-        exact: "Tal, 2 dec.",
+        exact: "Decimaltal",
         kroner: "Kroner",
         percent: "Procent",
         date: "Dato",

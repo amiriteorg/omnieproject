@@ -91,6 +91,7 @@ export function WorkbookPage({
   name,
   desk,
   lasts,
+  from,
   close,
   changed,
   save,
@@ -101,6 +102,8 @@ export function WorkbookPage({
   desk: Desk;
   /** Whether what is changed is still there tomorrow. */
   lasts: boolean;
+  /** The view it is of: its name, the way back, and the way to give what was changed back, where the view takes it. */
+  from: { readonly title: string; readonly back: () => void; readonly give: (() => void) | null } | null;
   close: () => void;
   /** After every change, for it to be kept. */
   changed: () => void;
@@ -133,8 +136,8 @@ export function WorkbookPage({
   };
   const head = (
     <header className="view-head mb-3 flex flex-wrap items-center gap-x-3 gap-y-2 max-[719.98px]:[&>h1]:order-first max-[719.98px]:[&>h1]:basis-full">
-      <button type="button" className={LINK} onClick={close}>
-        {w.back}
+      <button type="button" className={LINK} onClick={from?.back ?? close}>
+        {from ? fill(w.backTo, { place: from.title }) : w.back}
       </button>
       <h1 className="m-0 min-w-0 flex-1 truncate font-[650] text-[19px] tracking-[-0.02em]" title={name}>
         {name}
@@ -151,19 +154,29 @@ export function WorkbookPage({
         <QuietButton aria-label={w.redo} title={w.redo} disabled={!desk.canRedo} onClick={() => back(() => desk.redo())}>
           <Icon name="undo" className="-scale-x-100" />
         </QuietButton>
-        <Button size="sm" disabled={saving} onClick={() => void saveNow()}>
+        <Button size="sm" variant={from?.give ? "outline" : "default"} disabled={saving} onClick={() => void saveNow()}>
           <Icon name="export" />
           {w.save}
         </Button>
+        {from?.give ? (
+          <Button size="sm" disabled={!desk.canUndo} onClick={from.give}>
+            <Icon name="check" />
+            {w.give}
+          </Button>
+        ) : null}
       </div>
       <p className="m-0 w-full text-[12.5px] text-ink-3">
-        {fill(doubts === 0 ? w.proofAll : w.proofSome, {
-          same: formatAmount(lang, String(desk.proof.same), 0),
-          all: formatAmount(lang, String(desk.proof.formulas), 0),
-          left: formatAmount(lang, String(doubts), 0),
-        })}
+        {from
+          ? from.give
+            ? w.asSheet
+            : fill(w.copyOf, { place: from.title })
+          : fill(doubts === 0 ? w.proofAll : w.proofSome, {
+              same: formatAmount(lang, String(desk.proof.same), 0),
+              all: formatAmount(lang, String(desk.proof.formulas), 0),
+              left: formatAmount(lang, String(doubts), 0),
+            })}
         {desk.file.linksOut ? ` ${w.linksOut}` : ""}
-        {desk.file.macros ? ` ${w.macros}` : ""} {lasts ? w.keptHere : w.notKept}
+        {desk.file.macros ? ` ${w.macros}` : ""} {from ? "" : lasts ? w.keptHere : w.notKept}
       </p>
       {said ? (
         <p className="banner note m-0 w-full" role="status">

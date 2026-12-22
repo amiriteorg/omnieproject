@@ -30,7 +30,11 @@ export function geometryOf(desk: Desk, sheet: number, rowHeight: number, measure
   const inMerge = (row: number, column: number) =>
     merged.some((m) => row >= m.fromRow && row <= m.toRow && column >= m.fromColumn && column <= m.toColumn);
   const needs = new Map<number, number>();
+  /** The largest writing on a row the file gives no height: the row grows to it, as Excel's do. */
+  const tallest = new Map<number, number>();
   for (const cell of desk.file.book.cells(sheet)) {
+    const { size } = desk.file.look(cell);
+    if (size > 12 && cell.value !== null) tallest.set(cell.row, Math.max(tallest.get(cell.row) ?? 0, size));
     if (typeof cell.value !== "number" || inMerge(cell.row, cell.column)) continue;
     needs.set(
       cell.column,
@@ -48,7 +52,10 @@ export function geometryOf(desk: Desk, sheet: number, rowHeight: number, measure
   const y = [0];
   for (let r = 0; r < rows; r += 1) {
     const height = layout?.heights.get(r);
-    y.push((y[r] ?? 0) + (height === 0 ? 0 : Math.max(rowHeight, Math.round(((height ?? 0) * 4) / 3))));
+    y.push(
+      (y[r] ?? 0) +
+        (height === 0 ? 0 : Math.max(rowHeight, Math.round((height === undefined ? (tallest.get(r) ?? 0) * 1.35 : height) * (4 / 3)))),
+    );
   }
   return {
     x,

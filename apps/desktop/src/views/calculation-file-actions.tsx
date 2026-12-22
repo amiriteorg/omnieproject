@@ -42,6 +42,18 @@ export async function readCalculationFile(t: DesktopUi, lang: Lang, file: File):
   }
 }
 
+/** The calculation as the workbook it is saved as, to be worked in as a spreadsheet. */
+export async function calculationSheet(
+  t: DesktopUi,
+  lang: Lang,
+  title: string,
+  calculation: Calculation,
+): Promise<{ readonly name: string; readonly bytes: Uint8Array }> {
+  const { exportName } = await import("../lib/export.ts");
+  const book = calculationBook(t.calculation, title, calculation, calculate(calculation), formatDateTime(lang, new Date().toISOString()));
+  return { name: exportName([title], new Date(), "xlsx"), bytes: await api.workbookBytes(book) };
+}
+
 /** Saves the calculation as a workbook, where the person places it (or as a download): what to say when it is done. */
 export async function saveCalculationFile(t: DesktopUi, lang: Lang, title: string, calculation: Calculation): Promise<string> {
   try {

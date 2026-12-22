@@ -833,6 +833,8 @@ export const api = {
   // Asks where to save an export with the system's dialog and saves it: the saved file's name, or null if
   // cancelled. The webview only suggests a plain file name; the path stays on the Rust side.
   saveExport: (name: string, content: string) => invoke<Saved>("save_export", { name, content }),
+  /** A workbook's bytes, as `saveWorkbook` would save them (the web build and the demo): to open it in Regneark. */
+  workbookBytes: (book: Book) => invoke<Uint8Array>("write_workbook", { book }),
   saveWorkbook: (name: string, book: Book) => invoke<Saved>("save_workbook", { name, book }),
   /** A PDF (an offer, module 2), written by the same Rust writer in the web build's worker. The desktop app has no
    * command for it yet: it has no calculations to make an offer from. */

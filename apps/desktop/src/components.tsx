@@ -16,6 +16,7 @@ import { Icon, type IconName } from "./icons.tsx";
 import type { ExportKind, Report } from "./lib/export.ts";
 import { api, capabilities, errorCode, type Figure, type Source, type Status } from "./lib/ipc.ts";
 import { cn } from "./lib/utils.ts";
+import { hasSheets, openAsSheet } from "./lib/workbooks/handoff.ts";
 
 // Small pieces every view uses. A figure that is missing shows a dash and says why; status always shows
 // a drawn icon and words, never colour alone.
@@ -477,7 +478,7 @@ export function usedPercent(part: Figure, whole: Figure): number | null {
   return Math.round((Number(part.amount) / Number(whole.amount)) * 100);
 }
 
-const KINDS: readonly ExportKind[] = ["xlsx", "csv"];
+const KINDS: readonly (ExportKind | "sheet")[] = [...(hasSheets(capabilities) ? (["sheet"] as const) : []), "xlsx", "csv"];
 
 /** "Gemt som …" with the file's name whole: the words before and after it kept, the folder before it cut at its start
  * with an ellipsis where the line is short, and a name too long for the line itself wrapping inside the remaining room
@@ -577,14 +578,18 @@ function ExportMenu({
     setOpen(false);
     button.current?.focus();
   };
-  const run = async (kind: ExportKind) => {
+  const run = async (kind: ExportKind | "sheet") => {
     shut();
     setBusy(true);
     setSaid(null);
     try {
       const { exportName, reportBook, reportCsv } = await import("./lib/export.ts");
-      const name = exportName(words(), new Date(), kind);
+      const name = exportName(words(), new Date(), kind === "sheet" ? "xlsx" : kind);
       const built = await report();
+      if (kind === "sheet") {
+        openAsSheet(name, await api.workbookBytes(reportBook(built)));
+        return;
+      }
       const saved = kind === "csv" ? await api.saveExport(name, reportCsv(built, lang)) : await api.saveWorkbook(name, reportBook(built));
       // A download (the web build without a save dialog) is the browser's to name and place: said as one, not as saved.
       if (typeof saved === "string")
@@ -669,7 +674,7 @@ function ExportMenu({
                 onClick={() => void run(kind)}
                 onKeyDown={(e) => move(e, i)}
               >
-                {kind === "xlsx" ? t.export.asExcel : t.export.asCsv}
+                {kind === "sheet" ? t.export.asSheet : kind === "xlsx" ? t.export.asExcel : t.export.asCsv}
               </button>
             ))}
           </div>

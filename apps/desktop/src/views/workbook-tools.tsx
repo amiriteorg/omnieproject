@@ -44,6 +44,12 @@ const COLORS = [
   "#7030a0",
 ];
 
+/** A look chosen, the keys are the sheet's again. */
+const toSheet = (e?: Event) => {
+  e?.preventDefault();
+  document.getElementById("workbook-sheet")?.focus({ preventScroll: true });
+};
+
 function Tool({
   name,
   keys,
@@ -102,7 +108,7 @@ function Palette({
           </span>
         </button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="w-auto p-2">
+      <DropdownMenuContent align="start" className="w-auto p-2" onCloseAutoFocus={toSheet}>
         <DropdownMenuItem onSelect={() => choose(null)}>{none}</DropdownMenuItem>
         <div className="grid grid-cols-10 gap-1 px-1 py-1.5">
           {COLORS.map((c) => (
@@ -184,7 +190,15 @@ export function LookTools({
       aria-label={w.title}
       className="workbook-tools flex flex-none items-center gap-0.5 overflow-x-auto border-line border-b px-1.5 py-1 [scrollbar-width:none]"
     >
-      <select aria-label={w.font} className={cn(select, "w-[108px]")} value={look.font} onChange={(e) => dress({ font: e.target.value })}>
+      <select
+        aria-label={w.font}
+        className={cn(select, "w-[108px]")}
+        value={look.font}
+        onChange={(e) => {
+          dress({ font: e.target.value });
+          toSheet();
+        }}
+      >
         {[...new Set([look.font, ...FONTS])].map((f) => (
           <option key={f}>{f}</option>
         ))}
@@ -193,7 +207,10 @@ export function LookTools({
         aria-label={w.size}
         className={cn(select, "w-[52px]")}
         value={look.size}
-        onChange={(e) => dress({ size: Number(e.target.value) })}
+        onChange={(e) => {
+          dress({ size: Number(e.target.value) });
+          toSheet();
+        }}
       >
         {[...new Set([look.size, ...SIZES])]
           .sort((a, b) => a - b)
@@ -240,7 +257,7 @@ export function LookTools({
             <LineIcon lines="around" />
           </button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="start">
+        <DropdownMenuContent align="start" onCloseAutoFocus={toSheet}>
           {LINES.map((l) => (
             <DropdownMenuItem key={l} onSelect={() => line(l)}>
               <LineIcon lines={l} />
@@ -263,7 +280,7 @@ export function LookTools({
         <DropdownMenuTrigger asChild>
           <button
             type="button"
-            aria-label={w.format}
+            aria-label={`${w.format}: ${w.formats[named]}`}
             title={w.format}
             className={cn(TOOL, "min-w-[92px] grid-flow-col justify-between gap-1 border border-input pl-2")}
           >
@@ -271,7 +288,7 @@ export function LookTools({
             <Icon name="down" size={12} />
           </button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="start">
+        <DropdownMenuContent align="start" onCloseAutoFocus={toSheet}>
           {(Object.keys(FORMATS) as FormatName[]).map((f) => (
             <DropdownMenuItem key={f} onSelect={() => dress({ format: FORMATS[f] })}>
               <span className="min-w-[8.5rem]">{w.formats[f]}</span>
@@ -290,10 +307,10 @@ export function LookTools({
         %
       </Tool>
       <Tool name={w.fewer} className="tabular-nums" onClick={() => dress((l) => ({ format: decimals(l.format, false) }))}>
-        ,0
+        <span aria-hidden="true">,0</span>
       </Tool>
       <Tool name={w.more} className="tabular-nums" onClick={() => dress((l) => ({ format: decimals(l.format, true) }))}>
-        ,00
+        <span aria-hidden="true">,00</span>
       </Tool>
     </div>
   );

@@ -442,6 +442,7 @@ const EN = {
   export: {
     action: "Export",
     menu: "Export as",
+    asSheet: "Open as a spreadsheet",
     asExcel: "Excel workbook (.xlsx)",
     asCsv: "CSV file (.csv)",
     saved: "Saved as {name}.",
@@ -2044,6 +2045,10 @@ const EN = {
       "too-large": "it is too large.",
     },
     back: "All workbooks",
+    backTo: "Back to {place}",
+    give: "Save in Omnie",
+    asSheet: "Work in it as a spreadsheet. Save in Omnie when you are done.",
+    copyOf: "A copy of {place} as it is now. What you change here doesn't change Omnie.",
     undo: "Undo",
     redo: "Redo",
     save: "Save as Excel",
@@ -2094,7 +2099,7 @@ const EN = {
       formats: {
         general: "General",
         whole: "Number",
-        exact: "Number, 2 dec.",
+        exact: "Decimal",
         kroner: "Kroner",
         percent: "Percent",
         date: "Date",

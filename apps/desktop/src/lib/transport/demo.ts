@@ -251,7 +251,7 @@ async function saveExport(command: SaveCommand, args: InvokeArgs): Promise<Saved
 export function invoke<T>(command: string, args: InvokeArgs = {}): Promise<T> {
   if (isSave(command)) return saveExport(command, args) as Promise<T>;
   // A file the person picked to import: read in the worker, as the web build reads it.
-  if (command === "view_workbook_bytes") return fromWorker<T>(command, args);
+  if (command === "view_workbook_bytes" || command === "write_workbook") return fromWorker<T>(command, args);
   return new Promise<T>((resolve, reject) => {
     setTimeout(() => {
       try {
