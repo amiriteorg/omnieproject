@@ -1,7 +1,8 @@
-// Every browser check against the running webview (`bun run --cwd apps/desktop dev`, port 4795), one after another:
+// Every browser check against the running webview (`bun run --cwd apps/desktop dev`, port 4795), two at a time (one after
+// another took CI to its 20 minutes; OMNIE_E2E_AT_ONCE sets another number), told in the same order each time:
 // each suite's passes and failures, and an exit code that is 1 if any suite failed. Invented data only, through a
 // fake backend in the page (window.__TAURI_INTERNALS__); nothing is sent anywhere.
-import { spawnSync } from "node:child_process";
+import { spawn } from "node:child_process";
 import { readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
@@ -53,10 +54,40 @@ const suites = readdirSync(dir)
   .filter((f) => (f.endsWith("-checks.mjs") || OTHERS.includes(f)) && !WEB_BUILD_ONLY.includes(f))
   .sort();
 
+/** One suite in a browser of its own: how it ended, and what it said. */
+const runOf = (suite) =>
+  new Promise((done) => {
+    const child = spawn(process.execPath, [`${dir}${suite}`, url], { timeout: 600_000 });
+    let out = "";
+    let error;
+    child.stdout.setEncoding("utf8").on("data", (d) => {
+      out += d;
+    });
+    child.stderr.setEncoding("utf8").on("data", (d) => {
+      out += d;
+    });
+    child.on("error", (e) => {
+      error = e;
+      done({ out, status: null, signal: null, error });
+    });
+    child.on("close", (status, signal) => done({ out, status, signal, error }));
+  });
+const atOnce = Math.max(1, Number(process.env.OMNIE_E2E_AT_ONCE ?? 2) || 1);
+const ran = suites.map(() => Promise.withResolvers());
+let next = 0;
+const work = async () => {
+  while (next < suites.length) {
+    const i = next;
+    next += 1;
+    ran[i].resolve(await runOf(suites[i]));
+  }
+};
+for (let i = 0; i < atOnce; i += 1) void work();
+
 let failed = 0;
-for (const suite of suites) {
-  const run = spawnSync(process.execPath, [`${dir}${suite}`, url], { encoding: "utf8", timeout: 600_000 });
-  const out = `${run.stdout ?? ""}${run.stderr ?? ""}`;
+for (const [i, suite] of suites.entries()) {
+  const run = await ran[i].promise;
+  const { out } = run;
   const count = (re) => (out.match(re) ?? []).length;
   const ok = run.status === 0 && count(/^FAIL/gm) === 0;
   // A check skipped in this engine (OMNIE_E2E_ENGINE) is said so, with how many.
