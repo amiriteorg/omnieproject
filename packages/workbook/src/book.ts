@@ -187,6 +187,24 @@ export class Book {
     for (const row of rows) held.hidden.add(row);
     held.filtered ||= byFilter;
   }
+  /** The rows out of sight are these now; gives back what a subtotal comes to for it. */
+  setHidden(sheet: number, rows: Iterable<number>, byFilter: boolean): Changed[] {
+    const held = this.at(sheet);
+    held.hidden.clear();
+    held.filtered = false;
+    this.hideRows(sheet, rows, byFilter);
+    const totals = ([...this.formulas()] as Worked[]).filter(
+      (c) => /SUBTOTAL\(/i.test(c.formula ?? "") && c.reads.some((a) => a.sheet === sheet),
+    );
+    if (totals.length === 0) return [];
+    const before = totals.map((cell) => ({ cell, before: cell.value }));
+    for (const c of totals) c.state = "changed";
+    const follows = this.follow(totals).filter((c) => !totals.includes(c.cell as Worked));
+    for (const c of totals) this.answer(c);
+    const changed = [...before.filter((c) => !same(c.before, c.cell.value)), ...follows];
+    this.mark(changed);
+    return changed;
+  }
   defineTable(name: string, area: TableArea): void {
     this.tables.set(name.toLowerCase(), area);
   }

@@ -2,6 +2,7 @@ export { Area, Book, type Cell, type Changed, type Content, type Put, type Sheet
 export type { Bar, Given } from "./conditions.ts";
 export { fromDanish, toDanish } from "./danish.ts";
 export { type Follow, type Proof, type Shaped, type SheetLayout, WorkbookFile } from "./file.ts";
+export type { Filter, FilterColumn, Shown } from "./filter.ts";
 export { BUILT_IN, colorOf, isDateFormat, show, showNumber } from "./format.ts";
 export {
   type Corner,

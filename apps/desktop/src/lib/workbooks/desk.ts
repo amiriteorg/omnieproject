@@ -9,6 +9,7 @@ import {
   columnName,
   copied,
   type Edge,
+  type Filter,
   type Follow,
   fromDanish,
   isDateFormat,
@@ -70,6 +71,8 @@ export interface Kept {
   readonly looks: readonly { readonly from: number; readonly change: Restyle }[];
   /** Columns given another width: the sheet, the column, the width. */
   readonly widths?: readonly (readonly [sheet: number, column: number, width: number])[];
+  /** Sheets filtered otherwise than in the file: which of a list's rows are in sight is one's own in a shared workbook. */
+  readonly filters?: readonly (readonly [sheet: number, filters: readonly Filter[]])[];
   /** The file as its rows, columns or sheets are now, where they aren't as it came: the cells above are changed since this. */
   readonly shaped?: {
     readonly bytes: Uint8Array;
@@ -99,6 +102,8 @@ interface Step {
   readonly at: Place;
   /** Formulas that waited for their line then. */
   readonly waiting: readonly Follow[];
+  /** The filters a sheet had, where the step changed them. */
+  readonly filters?: readonly Filter[];
   /** The whole workbook as it was, where the step gave it another shape. */
   readonly was?: Standing;
 }
@@ -116,7 +121,8 @@ const MOST_HELD = 600_000;
 export interface Clip {
   readonly text: string;
   readonly sheet: number;
-  readonly row: number;
+  /** The rows copied: those a filter hid aren't among them. */
+  readonly rows: readonly number[];
   readonly column: number;
   readonly cells: readonly (readonly { readonly content: Content; readonly style: number }[])[];
 }
@@ -143,6 +149,8 @@ export class Desk {
   private looksMade: { from: number; change: Restyle }[] = [];
   /** One more for every change, so the page knows to draw again. */
   version = 0;
+  /** The same, but for what only hides rows: that is how it is looked at, and nothing to save where others have it too. */
+  written = 0;
 
   private constructor(file: WorkbookFile, proof: Proven, english: boolean, asItCame: boolean) {
     this.file = file;
@@ -164,6 +172,7 @@ export class Desk {
     }
     for (const l of kept.looks) desk.looking(l.from, l.change);
     for (const [s, column, width] of kept.widths ?? []) file.widen(s, column, width);
+    for (const [s, filters] of kept.filters ?? []) file.refilter(s, filters);
     for (const k of kept.cells) {
       if (!file.sheets[k.s]) continue;
       if (k.f === undefined && k.e === undefined && k.v === undefined) {
@@ -336,12 +345,16 @@ export class Desk {
       else this.file.book.set(e.sheet, e.row, e.column, e.content, e.style ?? was?.style ?? this.asRead(e.content, e) ?? this.near(e));
     }
     if (puts.length > 0) this.file.book.setAll(puts);
+    if (edits.length > 0) this.written += 1;
     this.version += 1;
     this.file.moved();
     return back;
   }
   private stretch(sheet: number, widths: readonly Width[]): Width[] {
-    if (widths.length > 0) this.version += 1;
+    if (widths.length > 0) {
+      this.version += 1;
+      this.written += 1;
+    }
     return widths.map((w) => ({ column: w.column, width: this.file.widen(sheet, w.column, w.width) }));
   }
   /** Changes cells, and the widths of the first one's sheet's columns, as one step. */
@@ -417,6 +430,7 @@ export class Desk {
       }),
     ];
     this.version += 1;
+    this.written += 1;
     const last = this.sheets.length - 1;
     const now =
       op.kind === "add-sheet" ? op.at : op.kind === "copy-sheet" ? op.sheet + 1 : op.kind === "move-sheet" ? op.to : Math.min(sheet, last);
@@ -426,6 +440,17 @@ export class Desk {
   /** Gives columns another width, as one step. */
   widen(sheet: number, widths: readonly Width[]): void {
     this.change([], () => widths, sheet);
+  }
+  /** Puts rows of a sheet out of sight by these filters, as one step. */
+  filter(sheet: number, filters: readonly Filter[], at: Place): void {
+    const was = this.file.refilter(sheet, filters);
+    this.version += 1;
+    this.file.moved();
+    this.did({ back: [], widths: [], at, waiting: this.waiting, filters: was });
+  }
+  /** Rows a filter keeps out of sight: what is done to a block isn't done to them, as they aren't seen. */
+  filteredOut(sheet: number): ReadonlySet<number> {
+    return new Set(this.sheets[sheet]?.filters.flatMap((f) => f.hides) ?? []);
   }
   private turn(from: Step[], to: Step[]): Place | null {
     const step = from.pop();
@@ -444,9 +469,17 @@ export class Desk {
       this.looksMade = [...step.was.looksMade];
       this.ids = step.was.ids;
       this.version += 1;
+      this.written += 1;
       return step.was.at;
     }
-    to.push({ back: this.put(step.back), widths: this.stretch(step.at.sheet, step.widths), at: step.at, waiting });
+    const filters = step.filters && this.file.refilter(step.at.sheet, step.filters);
+    to.push({
+      back: this.put(step.back),
+      widths: this.stretch(step.at.sheet, step.widths),
+      at: step.at,
+      waiting,
+      ...(filters ? { filters } : {}),
+    });
     return step.at;
   }
   /** Takes the last step back; answers where it was. */
@@ -481,8 +514,9 @@ export class Desk {
   /** Changes how a block looks, as one step: the same for every cell, or by the cell's place in it. */
   dress(sheet: number, b: Block, change: Restyle | ((row: number, column: number, look: Look) => Restyle)): void {
     const edits: Edit[] = [];
+    const out = this.filteredOut(sheet);
     for (let row = b.fromRow; row <= b.toRow; row += 1)
-      for (let column = b.fromColumn; column <= b.toColumn; column += 1) {
+      for (let column = b.fromColumn; column <= b.toColumn && !out.has(row); column += 1) {
         const at = { sheet, row, column };
         const was = this.cell(at)?.style ?? 0;
         const style = this.looking(was, typeof change === "function" ? change(row, column, this.file.looks[was] ?? this.look(at)) : change);
@@ -524,8 +558,9 @@ export class Desk {
 
   clear(sheet: number, b: Block): void {
     const edits: Edit[] = [];
+    const out = this.filteredOut(sheet);
     for (const cell of this.file.book.cells(sheet))
-      if (cell.row >= b.fromRow && cell.row <= b.toRow && cell.column >= b.fromColumn && cell.column <= b.toColumn)
+      if (!out.has(cell.row) && cell.row >= b.fromRow && cell.row <= b.toRow && cell.column >= b.fromColumn && cell.column <= b.toColumn)
         if (cell.value !== null || cell.formula !== null)
           edits.push({ sheet, row: cell.row, column: cell.column, content: { value: null } });
     this.change(edits);
@@ -535,19 +570,27 @@ export class Desk {
    * go on rising (1, 2 becomes 3, 4). */
   fill(sheet: number, from: Block, over: Block, down: boolean): void {
     const edits: Edit[] = [];
-    const length = down ? from.toRow - from.fromRow + 1 : from.toColumn - from.fromColumn + 1;
+    // Rows a filter hides are passed over, and don't count: 1, 2 goes on as 3 on the next one seen.
+    const out = this.filteredOut(sheet);
+    const seen = (first: number, last: number) => Array.from({ length: last - first + 1 }, (_, i) => first + i).filter((r) => !out.has(r));
+    const rows = seen(from.fromRow, from.toRow);
+    const place = new Map(seen(from.fromRow, over.toRow).map((r, i) => [r, i]));
+    const length = down ? rows.length : from.toColumn - from.fromColumn + 1;
+    if (length === 0) return;
     const at = (row: number, column: number): Place => ({ sheet, row, column });
-    for (let row = over.fromRow; row <= over.toRow; row += 1)
+    for (const row of seen(over.fromRow, over.toRow))
       for (let column = over.fromColumn; column <= over.toColumn; column += 1) {
         if (row >= from.fromRow && row <= from.toRow && column >= from.fromColumn && column <= from.toColumn) continue;
-        const nth = down ? row - from.fromRow : column - from.fromColumn;
+        const nth = down ? (place.get(row) ?? row - from.fromRow) : column - from.fromColumn;
         const k = ((nth % length) + length) % length;
-        const source = down ? at(from.fromRow + k, column) : at(row, from.fromColumn + k);
+        const source = down ? at(rows[k] ?? from.fromRow, column) : at(row, from.fromColumn + k);
         const cell = this.cell(source);
         let content = contentOf(cell);
         if ("formula" in content) content = { formula: copied(content.formula, row - source.row, column - source.column) };
         else if (length > 1) {
-          const run = Array.from({ length }, (_, i) => this.cell(down ? at(from.fromRow + i, column) : at(row, from.fromColumn + i)));
+          const run = Array.from({ length }, (_, i) =>
+            this.cell(down ? at(rows[i] ?? from.fromRow, column) : at(row, from.fromColumn + i)),
+          );
           const values = run.map((c) => (c && c.formula === null ? c.value : null));
           if (values.every((v): v is number => typeof v === "number")) {
             const [first = 0, second = 0] = values;
@@ -564,7 +607,11 @@ export class Desk {
   copy(sheet: number, b: Block): Clip {
     const cells: { content: Content; style: number }[][] = [];
     const lines: string[] = [];
+    const out = this.filteredOut(sheet);
+    const rows: number[] = [];
     for (let row = b.fromRow; row <= b.toRow; row += 1) {
+      if (out.has(row)) continue;
+      rows.push(row);
       const line: { content: Content; style: number }[] = [];
       const said: string[] = [];
       for (let column = b.fromColumn; column <= b.toColumn; column += 1) {
@@ -584,7 +631,7 @@ export class Desk {
       cells.push(line);
       lines.push(said.join("\t"));
     }
-    return { text: lines.join("\n"), sheet, row: b.fromRow, column: b.fromColumn, cells };
+    return { text: lines.join("\n"), sheet, rows, column: b.fromColumn, cells };
   }
 
   /** Puts in what was copied, here or in another program; answers the block it filled. A copy smaller than the block chosen
@@ -596,16 +643,23 @@ export class Desk {
     const lines = said.split("\n").map((l) => l.split("\t"));
     const height = cells?.length ?? lines.length;
     const width = cells?.[0]?.length ?? Math.max(...lines.map((l) => l.length));
-    const rows = cells ? Math.max(height, over.toRow - over.fromRow + 1) : height;
+    const out = this.filteredOut(sheet);
+    let chosen = 0;
+    for (let row = over.fromRow; row <= over.toRow; row += 1) if (!out.has(row)) chosen += 1;
+    const rows = cells ? Math.max(height, chosen) : height;
     const columns = cells ? Math.max(width, over.toColumn - over.fromColumn + 1) : width;
-    for (let i = 0; i < rows; i += 1)
+    // Into the rows seen, so nothing is written over unseen.
+    let row = over.fromRow - 1;
+    for (let i = 0; i < rows; i += 1) {
+      do row += 1;
+      while (out.has(row));
       for (let j = 0; j < columns; j += 1) {
-        const at = { sheet, row: over.fromRow + i, column: over.fromColumn + j };
+        const at = { sheet, row, column: over.fromColumn + j };
         const from = cells?.[i % height]?.[j % width];
         if (from && clip) {
           const content =
             "formula" in from.content
-              ? { formula: copied(from.content.formula, at.row - clip.row - (i % height), at.column - clip.column - (j % width)) }
+              ? { formula: copied(from.content.formula, at.row - (clip.rows[i % height] ?? 0), at.column - clip.column - (j % width)) }
               : from.content;
           edits.push({ ...at, content, style: from.style });
         } else {
@@ -615,8 +669,9 @@ export class Desk {
           edits.push("problem" in read ? { ...at, content: { value: word } } : { ...at, ...read });
         }
       }
+    }
     this.change(edits);
-    return { ...over, toRow: over.fromRow + rows - 1, toColumn: over.fromColumn + columns - 1 };
+    return { ...over, toRow: row, toColumn: over.fromColumn + columns - 1 };
   }
 
   /** Σ, as in Excel: the run of numbers above the cell, else to its left, as a formula to look at before it is kept. */
@@ -645,7 +700,13 @@ export class Desk {
         else found.push({ ...at, v: cell.value });
       }
     const widths = [...this.sheets.keys()].flatMap((s) => [...this.file.widened(s)].map(([c, w]) => [s, c, w] as const));
-    const kept = { cells: found, looks: [...this.looksMade], ...(widths.length > 0 ? { widths } : {}) };
+    const filters = [...this.sheets.keys()].flatMap((s) => (this.file.refiltered(s) ? [[s, this.sheets[s]?.filters ?? []] as const] : []));
+    const kept = {
+      cells: found,
+      looks: [...this.looksMade],
+      ...(widths.length > 0 ? { widths } : {}),
+      ...(filters.length > 0 ? { filters } : {}),
+    };
     if (this.file === this.came) return kept;
     const outdated = [...this.file.book.formulas()].flatMap((c) => (c.outdated ? [[c.sheet, c.row, c.column] as const] : []));
     return { ...kept, shaped: { bytes: this.file.bytes, proof: this.proof, outdated } };

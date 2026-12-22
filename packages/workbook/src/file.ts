@@ -1,6 +1,8 @@
 import { Book, type Cell } from "./book.ts";
 import { Conditions, type Given } from "./conditions.ts";
-import { cellName, copied, MAX_COLUMNS, MAX_ROWS, pattern, tokens } from "./formula.ts";
+import { type Filter, filterIn, type Shown, withFilter, withHidden } from "./filter.ts";
+import { isDateFormat, show } from "./format.ts";
+import { cellName, columnName, copied, MAX_COLUMNS, MAX_ROWS, pattern, sheetInFormula, tokens } from "./formula.ts";
 import { type Compression, FileError, Package } from "./package.ts";
 import { type Block, blockOf, placeOf, relations, relationsPart, type Texts } from "./parts.ts";
 import { type Hints, type Lines, placed, type Shape, ShapeError, shaped } from "./shape.ts";
@@ -31,10 +33,19 @@ export interface SheetLayout {
   /** Where one formula answers for several cells, and where a cell is a link: they are the file's own and stay in their place. */
   readonly arrays: readonly Block[];
   readonly links: readonly Block[];
+  /** Excel's own tables: a filter in one is the table's, not the sheet's. */
+  readonly tables: readonly { readonly part: string; readonly area: Block; readonly totalRows: number }[];
+  readonly filters: readonly Filter[];
 }
 
 interface SheetPart extends SheetLayout {
   readonly part: string;
+  readonly heights: Map<number, number>;
+  /** How tall the rows out of sight are once they are seen again. */
+  readonly tall: ReadonlyMap<number, number>;
+  filters: readonly Filter[];
+  /** As the file had them. */
+  readonly filtersWere: readonly Filter[];
   readonly conditions: Conditions;
   /** Columns given another width since, in characters. */
   readonly widened: Map<number, number>;
@@ -131,17 +142,35 @@ export class WorkbookFile {
       const xml = await pack.text(relation.part);
       const beside = await relations(pack, relation.part);
       const notes = new Map<string, string>();
+      const tables: { part: string; area: Block; totalRows: number }[] = [];
       for (const r of beside.values()) {
         if (r.type === "comments")
           for (const c of elements(await pack.text(r.part), "comment"))
             notes.set(attribute(c.attributes, "ref") ?? "", textIn(c.inside).trim());
-        if (r.type === "table") tableIn(book, index, await pack.text(r.part));
+        if (r.type === "table") {
+          const table = tableIn(book, index, await pack.text(r.part));
+          if (table) tables.push({ part: r.part, ...table });
+        }
       }
-      const heights = cellsIn(book, index, xml, strings, originals);
+      const { heights, tall } = cellsIn(book, index, xml, strings, originals);
       const hidden = [...heights].filter(([, height]) => height === 0).map(([row]) => row);
-      if (hidden.length > 0) book.hideRows(index, hidden, xml.includes("autoFilter"));
+      const filters: Filter[] = [];
+      for (const part of [relation.part, ...tables.map((t) => t.part)]) {
+        const f = filterIn(part === relation.part ? xml : await pack.text(part), part, hidden, shownIn(book, styles, index));
+        if (f) filters.push(f);
+      }
+      if (hidden.length > 0)
+        book.hideRows(
+          index,
+          hidden,
+          filters.some((f) => f.columns.length > 0),
+        );
       parts.push({
         ...layoutIn(xml),
+        tables,
+        filters,
+        filtersWere: filters,
+        tall,
         name: attribute(s.attributes, "name") ?? "",
         hidden: (attribute(s.attributes, "state") ?? "visible") !== "visible",
         heights,
@@ -235,6 +264,38 @@ export class WorkbookFile {
     part.widened.set(column, width);
     return was;
   }
+  /** Puts rows out of sight by these filters, and those they no longer hide back; answers the ones there were. */
+  refilter(sheet: number, filters: readonly Filter[]): readonly Filter[] {
+    const part = this.parts[sheet];
+    if (!part) return [];
+    const was = part.filters;
+    for (const r of was.flatMap((f) => f.hides)) {
+      const height = part.tall.get(r);
+      if (height === undefined) part.heights.delete(r);
+      else part.heights.set(r, height);
+    }
+    for (const r of filters.flatMap((f) => f.hides)) part.heights.set(r, 0);
+    part.filters = filters;
+    this.book.setHidden(
+      sheet,
+      [...part.heights].flatMap(([row, height]) => (height === 0 ? [row] : [])),
+      filters.some((f) => f.columns.length > 0),
+    );
+    return was;
+  }
+  /** The part of the file a sheet is: what a filter of its own is said in. */
+  partOf(sheet: number): string {
+    return this.parts[sheet]?.part ?? "";
+  }
+  /** Whether the file came with a filter there, though it be only its buttons. */
+  cameFiltered(sheet: number, part: string): boolean {
+    return this.parts[sheet]?.filtersWere.some((f) => f.part === part) ?? false;
+  }
+  /** Whether a sheet is filtered otherwise than in the file. */
+  refiltered(sheet: number): boolean {
+    const part = this.parts[sheet];
+    return part !== undefined && JSON.stringify(part.filters) !== JSON.stringify(part.filtersWere);
+  }
   /** The columns given another width since the file was opened. */
   widened(sheet: number): ReadonlyMap<number, number> {
     return this.parts[sheet]?.widened ?? new Map();
@@ -259,7 +320,7 @@ export class WorkbookFile {
   /** The file again, with what was changed; its own bytes where nothing was, though a date in it may say another day now. */
   async save(): Promise<Uint8Array> {
     if (
-      this.parts.every((p) => p.widened.size === 0) &&
+      this.parts.every((p, i) => p.widened.size === 0 && !this.refiltered(i)) &&
       ![...this.parts.keys()].some((i) => [...this.book.cells(i)].some((c) => this.changed(c) || this.relooked(c)))
     )
       return this.bytes.slice();
@@ -273,16 +334,45 @@ export class WorkbookFile {
       const cells = [...this.book.cells(index)];
       const edited = cells.filter((c) => this.changed(c) || this.relooked(c));
       const answers = cells.filter((c) => c.formula !== null && !same(c.value, this.originals.get(c)?.value ?? null));
-      if (edited.length === 0 && answers.length === 0 && sheet.widened.size === 0) continue;
+      const refiltered = this.refiltered(index);
+      if (edited.length === 0 && answers.length === 0 && sheet.widened.size === 0 && !refiltered) continue;
       formulasMoved ||= edited.some((c) => (c.formula === null) !== ((this.originals.get(c)?.formula ?? null) === null));
       changes.set(sheet.part, withWidths(this.written(await this.package.text(sheet.part), index, edited), sheet.widened));
+      if (refiltered) await this.filtersInto(changes, index);
     }
-    const workbook = await this.package.text(this.workbookPart);
+    const workbook = changes.get(this.workbookPart) ?? (await this.package.text(this.workbookPart));
     // Excel works everything out again when it opens the file, so its own answers are the last word.
     changes.set(this.workbookPart, recalculated(workbook));
     if (this.styles.grown && this.stylesPart !== "") changes.set(this.stylesPart, this.styles.written());
     if (formulasMoved) await this.withoutOrder(changes);
     return changes;
+  }
+
+  /** A sheet's filters written into the parts that say them: its rows, its own filter, its tables', and the name Excel keeps
+   * for where the sheet's own is. */
+  private async filtersInto(changes: Map<string, string | null>, index: number): Promise<void> {
+    const sheet = this.parts[index] as SheetPart;
+    const text = async (part: string) => changes.get(part) ?? (await this.package.text(part));
+    const rows = (filters: readonly Filter[]) => new Set(filters.flatMap((f) => f.hides));
+    changes.set(sheet.part, withHidden(await text(sheet.part), rows(sheet.filters), rows(sheet.filtersWere)));
+    const shown = shownIn(this.book, this.styles, index);
+    for (const part of new Set([...sheet.filters, ...sheet.filtersWere].map((f) => f.part)))
+      changes.set(part, withFilter(await text(part), sheet.filters.find((f) => f.part === part) ?? null, shown));
+    const own = sheet.filters.find((f) => f.part === sheet.part);
+    const name = new RegExp(
+      `<(?:\\w+:)?definedName(?=[^>]*\\sname="_xlnm\\._FilterDatabase")(?=[^>]*\\slocalSheetId="${index}")[^>]*>[\\s\\S]*?</(?:\\w+:)?definedName>`,
+    );
+    const workbook = await text(this.workbookPart);
+    if (!name.test(workbook)) return;
+    const { fromRow, fromColumn, toRow, toColumn } = own?.area ?? { fromRow: 0, fromColumn: 0, toRow: 0, toColumn: 0 };
+    const fixed = (row: number, column: number) => `$${columnName(column)}$${row + 1}`;
+    const place = escaped(`${sheetInFormula(sheet.name)}${fixed(fromRow, fromColumn)}:${fixed(toRow, toColumn)}`);
+    changes.set(
+      this.workbookPart,
+      workbook
+        .replace(name, (whole) => (own ? whole.replace(/>[^<]*</, () => `>${place}<`) : ""))
+        .replace(/<(?:\w+:)?definedNames>\s*<\/(?:\w+:)?definedNames>/, ""),
+    );
   }
 
   /** This workbook with another shape, as a new one; this one stays as it is. What was changed in it is in the new one's file. */
@@ -632,7 +722,7 @@ function recalculated(workbook: string): string {
 
 function layoutIn(
   xml: string,
-): Omit<SheetLayout, "name" | "hidden" | "heights" | "notes" | "widths"> & { readonly widths: Map<number, number> } {
+): Omit<SheetLayout, "name" | "hidden" | "heights" | "notes" | "widths" | "tables" | "filters"> & { readonly widths: Map<number, number> } {
   const format = element(xml, "sheetFormatPr")?.attributes ?? "";
   const base = numberAttribute(format, "baseColWidth");
   const columnWidth = numberAttribute(format, "defaultColWidth") ?? (base === null ? 8.71 : base + 0.71);
@@ -663,10 +753,24 @@ function layoutIn(
   };
 }
 
-function tableIn(book: Book, sheet: number, xml: string): void {
+/** What the cells under a list's heads show, one column at a time. */
+const shownIn =
+  (book: Book, styles: Styles, sheet: number) =>
+  (column: number, area: Block): readonly Shown[] => {
+    const found: Shown[] = [];
+    for (let row = area.fromRow + 1; row <= area.toRow; row += 1) {
+      const cell = book.cell(sheet, row, column);
+      if (cell === null || cell.value === null) continue;
+      const { format } = styles.at(cell.style);
+      found.push({ text: show(cell.value, format), day: typeof cell.value === "number" && isDateFormat(format) ? cell.value : null });
+    }
+    return found;
+  };
+
+function tableIn(book: Book, sheet: number, xml: string): { readonly area: Block; readonly totalRows: number } | null {
   const attributes = /<(?:\w+:)?table(\s[^>]*)>/.exec(xml)?.[1] ?? "";
   const block = blockOf(attribute(attributes, "ref") ?? "");
-  if (!block) return;
+  if (!block) return null;
   const columns = [...elements(xml, "tableColumn")].map((c) =>
     (attribute(c.attributes, "name") ?? "")
       .replace(/_x000a_/gi, "\n")
@@ -684,17 +788,27 @@ function tableIn(book: Book, sheet: number, xml: string): void {
     const called = attribute(attributes, name);
     if (called) book.defineTable(called, area);
   }
+  return { area: block, totalRows: area.totalRows };
 }
 
 /** A sheet's cells into the book, and its rows' heights. */
-function cellsIn(book: Book, sheet: number, xml: string, strings: readonly string[], originals: Map<Cell, Original>): Map<number, number> {
+function cellsIn(
+  book: Book,
+  sheet: number,
+  xml: string,
+  strings: readonly string[],
+  originals: Map<Cell, Original>,
+): { readonly heights: Map<number, number>; readonly tall: Map<number, number> } {
   const heights = new Map<number, number>();
+  const tall = new Map<number, number>();
   const shared = new Map<string, { readonly formula: string; readonly row: number; readonly column: number }>();
   let row = -1;
   for (const line of (element(xml, "sheetData")?.inside ?? "").matchAll(ROW)) {
     const attributes = line[1] ?? "";
     row = (numberAttribute(attributes, "r") ?? row + 2) - 1;
-    const height = isOn(attribute(attributes, "hidden")) ? 0 : numberAttribute(attributes, "ht");
+    const high = numberAttribute(attributes, "ht");
+    if (high !== null) tall.set(row, high);
+    const height = isOn(attribute(attributes, "hidden")) ? 0 : high;
     if (height !== null) heights.set(row, height);
     let column = -1;
     for (const c of (line[2] ?? "").matchAll(CELL)) {
@@ -718,7 +832,7 @@ function cellsIn(book: Book, sheet: number, xml: string, strings: readonly strin
       originals.set(cell, { formula, value, style, tied: group !== null || type === "array" });
     }
   }
-  return heights;
+  return { heights, tall };
 }
 
 function valueIn(type: string | null, inside: string, strings: readonly string[]): Value {

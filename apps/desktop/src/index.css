@@ -45,6 +45,7 @@
 @source "./views/workbook-grid.tsx";
 @source "./views/workbook-tools.tsx";
 @source "./views/workbook-shape.tsx";
+@source "./views/workbook-filter.tsx";
 @source "./views/workbook-shared.tsx";
 @source "./views/quotes.tsx";
 @source "./views/quote-card.tsx";

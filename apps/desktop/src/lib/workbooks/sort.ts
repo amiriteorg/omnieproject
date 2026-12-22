@@ -13,7 +13,7 @@ import {
   type Value,
 } from "@omnie/workbook";
 import { type Block, blockName, contentOf, type Desk, type Edit } from "./desk.ts";
-import { TOTAL, tablesIn } from "./tidy.ts";
+import { isWholeColumn, listAt } from "./list.ts";
 
 // Rows put in order by one of their columns, as Excel's A→Z does it, but for what goes wrong there: the heads and the totals
 // stay where they are, a table with groups is sorted group by group, no column is left behind, and a row's formulas go on
@@ -36,101 +36,20 @@ export type SortResult =
   /** `other`: cells elsewhere that give something else for it. */
   { readonly ok: true; readonly other: readonly Cell[] } | { readonly ok: false; readonly problem: SortProblem; readonly what: string };
 
-type Row = ReadonlyMap<number, Cell>;
-const holds = (c: Cell | undefined): c is Cell => c !== undefined && ((c.value !== null && c.value !== "") || c.formula !== null);
-const textOf = (c: Cell | undefined): string | null => (typeof c?.value === "string" && c.value.trim() !== "" ? c.value.trim() : null);
-
-/** The rows round a cell with something in them, no empty row or column between: what Excel takes to be the list. */
-function around(rows: ReadonlyMap<number, Row>, row: number, column: number): Block | null {
-  if (!holds(rows.get(row)?.get(column)) && !rows.has(row)) return null;
-  let b: Block = { fromRow: row, toRow: row, fromColumn: column, toColumn: column };
-  const filled = (r: number, c: number) => holds(rows.get(r)?.get(c));
-  const any = (r1: number, r2: number, c1: number, c2: number) => {
-    for (let r = Math.max(0, r1); r <= r2; r += 1) for (let c = Math.max(0, c1); c <= c2; c += 1) if (filled(r, c)) return true;
-    return false;
-  };
-  for (let grew = true; grew; ) {
-    grew = false;
-    const { fromRow: r1, toRow: r2, fromColumn: c1, toColumn: c2 } = b;
-    if (r1 > 0 && any(r1 - 1, r1 - 1, c1 - 1, c2 + 1)) b = { ...b, fromRow: r1 - 1 };
-    else if (any(r2 + 1, r2 + 1, c1 - 1, c2 + 1)) b = { ...b, toRow: r2 + 1 };
-    else if (c1 > 0 && any(r1 - 1, r2 + 1, c1 - 1, c1 - 1)) b = { ...b, fromColumn: c1 - 1 };
-    else if (any(r1 - 1, r2 + 1, c2 + 1, c2 + 1)) b = { ...b, toColumn: c2 + 1 };
-    else continue;
-    grew = true;
-  }
-  return b;
-}
-
-/** Whether a formula adds up a run of its own column above it. */
-function addsUp(desk: Desk, c: Cell): boolean {
-  if (c.formula === null) return false;
-  return desk.file.book
-    .sources(c)
-    .some((a) => a.sheet === c.sheet && a.column === c.column && a.columns === 1 && a.rows > 1 && a.row + a.rows <= c.row);
-}
-
 /** What is sorted from this cell, or from the rows chosen; null where there is no list there. */
 export function sortable(desk: Desk, sheet: number, at: { readonly row: number; readonly column: number }, chosen: Block): Sortable | null {
-  const layout = desk.sheets[sheet];
-  if (!layout) return null;
-  const rows = new Map<number, Map<number, Cell>>();
-  for (const c of desk.file.book.cells(sheet)) {
-    if (!holds(c)) continue;
-    const row = rows.get(c.row) ?? new Map<number, Cell>();
-    row.set(c.column, c);
-    rows.set(c.row, row);
-  }
-  const { used } = desk.file.book.sheet(sheet);
-  // A whole column is chosen by its letter: the list is the one it has something in.
-  const wholeColumn = chosen.fromRow === 0 && chosen.toRow >= used.row && chosen.toRow > 0;
-  const tables = tablesIn(desk, sheet);
-  const inside = (t: { from: number; to: number }) => at.column >= t.from && at.column <= t.to;
-  const table = tables.find((t) => (wholeColumn || (at.row >= t.head && at.row <= t.last)) && inside(t));
-  const first = wholeColumn ? [...rows].filter(([, r]) => r.has(at.column)).map(([r]) => r) : [at.row];
-  const area = around(rows, table ? table.head + 1 : Math.min(...first), at.column);
-  if (!area) return null;
-  let [head, last] = [area.fromRow - 1, area.toRow];
-  if (table) [head, last] = [table.head, table.last];
-  else {
-    // Titles right on top of it are no part of it, and heads are words over something else than words.
-    let top = area.fromRow;
-    while (top < last && area.toColumn > area.fromColumn && (rows.get(top)?.size ?? 0) === 1) top += 1;
-    const [one, two] = [rows.get(top), rows.get(top + 1)];
-    const words = one !== undefined && [...one.values()].every((c) => typeof c.value === "string");
-    const other = one !== undefined && two !== undefined && [...one].some(([c]) => textOf(two.get(c)) === null && holds(two.get(c)));
-    const bold = (r: Row | undefined) => r !== undefined && [...r.values()].every((c) => desk.file.look(c).bold);
-    head = words && (other || (bold(one) && !bold(two))) ? top : top - 1;
-  }
-  let { fromColumn: from, toColumn: to } = area;
-  // Its keys are in a hidden column of Omnie's own sheets, and a hidden one of anybody's goes with its row too.
-  for (let r = head + 1; r <= last; r += 1) for (const c of rows.get(r)?.keys() ?? []) [from, to] = [Math.min(from, c), Math.max(to, c)];
-
-  /** The rows that end a lot: totals, what is reckoned from them right under them, and the name of a group. */
-  const totals = new Set<number>();
-  const parts: number[][] = [[]];
-  for (let r = head + 1; r <= last; r += 1) {
-    const row = rows.get(r);
-    const cells = [...(row?.values() ?? [])];
-    const label = cells.map((c) => textOf(c)).find((x) => x !== null) ?? "";
-    const strong = cells.some((c) => desk.file.look(c).bold);
-    const total =
-      cells.some((c) => addsUp(desk, c)) ||
-      (TOTAL.test(label) && (strong || r === last)) ||
-      cells.some(
-        (c) => c.formula !== null && desk.file.book.sources(c).some((a) => a.sheet === sheet && a.rows === 1 && totals.has(a.row)),
-      );
-    const only = cells[0];
-    const group = !total && cells.length === 1 && to > from + 1 && textOf(only) !== null && desk.file.look(only ?? null).bold;
-    if (total) totals.add(r);
-    if (total || group) parts.push([]);
-    // What is out of sight stays where it is.
-    else if (row && layout.heights.get(r) !== 0) parts.at(-1)?.push(r);
-  }
+  const wholeColumn = isWholeColumn(desk, sheet, chosen);
+  const list = listAt(desk, sheet, at, wholeColumn);
+  if (!list) return null;
+  const { from, to } = list;
+  const heights = desk.sheets[sheet]?.heights;
   const many = !wholeColumn && chosen.toRow > chosen.fromRow;
-  const lots = parts.map((p) => (many ? p.filter((r) => r >= chosen.fromRow && r <= chosen.toRow) : p)).filter((p) => p.length > 1);
+  const lots = list.parts
+    // What is out of sight stays where it is.
+    .map((p) => p.filter((r) => heights?.get(r) !== 0 && (!many || (r >= chosen.fromRow && r <= chosen.toRow))))
+    .filter((p) => p.length > 1);
   if (lots.length === 0) return null;
-  const held = lots.flatMap((p) => p.flatMap((r) => rows.get(r)?.get(at.column) ?? []));
+  const held = lots.flatMap((p) => p.flatMap((r) => desk.file.book.cell(sheet, r, at.column) ?? []));
   const numbers = held.filter((c) => typeof c.value === "number");
   const kind =
     numbers.length * 2 <= held.length ? "text" : isDateFormat(desk.file.look(numbers[0] ?? null).format) ? "date" : ("number" as const);
@@ -140,7 +59,7 @@ export function sortable(desk: Desk, sheet: number, at: { readonly row: number; 
 const words = new Intl.Collator("da", { numeric: true, sensitivity: "accent" });
 /** Numbers, words, SAND and FALSK, errors: Excel's order, and "Etage 2" before "Etage 10". */
 const kindOf = (v: Value) => (typeof v === "number" ? 0 : typeof v === "string" ? 1 : typeof v === "boolean" ? 2 : 3);
-function order(a: Value, b: Value): number {
+export function order(a: Value, b: Value): number {
   if (kindOf(a) !== kindOf(b)) return kindOf(a) - kindOf(b);
   if (typeof a === "string" && typeof b === "string") return words.compare(a, b);
   return isError(a) || isError(b) ? 0 : Number(a) - Number(b);

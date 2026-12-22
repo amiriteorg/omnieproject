@@ -777,6 +777,11 @@ are Primary, Secondary and Tertiary Ink below; Surface 2 is Raised Surface.
 - **Sorting:** the icon after Rækker og kolonner, two items in the column's own words (Mindste først, Ældste først, A til Å), and the
   same two in the menu under the pointer. On a phone the icon ends the row of columns. No arrow stays on the head: a sheet is in
   the order it is in, it isn't a view of it.
+- **Filtering:** the choice opens under the column's head: its name, a search field with the focus (not on touch), Alle, each thing it
+  says with its count in Ink 3, and one filled button that says what comes of it, "Vis 5 rækker". The heads of a filtered list have
+  Excel's button at their right, a chevron in Ink 3, a funnel in the chosen-cell blue where the column hides rows. At the foot, right:
+  the funnel, "5 af 10 rækker", Σ of the column one stands in, and a cross that shows them all. A phone has the line over its list,
+  and the column to choose by as a select in the same panel.
 - **Sheets:** tabs at the foot, the open one bold on the paper with an ink line under it, then +, then ⋯. A name is written
   over in place (press twice, or F2); its tab is as wide as the field meanwhile. Slet stands apart, last.
 - **What changed elsewhere** is one line above the sheet naming the first three cells, not a dialog. A refusal is one line too.

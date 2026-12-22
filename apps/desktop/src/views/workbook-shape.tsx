@@ -75,17 +75,51 @@ function LineItems({ t, chosen, act }: { t: DesktopUi; chosen: Chosen; act: Line
 export interface Sorting {
   readonly find: () => Sortable | null;
   readonly sort: (what: Sortable, falling: boolean) => void;
+  readonly filter: {
+    /** Opens the choice of what the column is to show; null where there is no list with heads. */
+    readonly open: (() => void) | null;
+    /** Shows only what is like the cell; said in the menu under the pointer. */
+    readonly only: { readonly text: string; readonly run: () => void } | null;
+    readonly all: (() => void) | null;
+  };
 }
-function SortItems({ t, sorting }: { t: DesktopUi; sorting: Sorting }) {
-  const w = t.workbooks.sort;
+function SortItems({ t, sorting, here = false }: { t: DesktopUi; sorting: Sorting; here?: boolean }) {
+  const { sort: w, filter: f } = t.workbooks;
   const [what] = useState(sorting.find);
-  if (what === null) return <DropdownMenuItem disabled>{w.none}</DropdownMenuItem>;
-  return ([false, true] as const).map((falling) => (
-    <DropdownMenuItem key={String(falling)} onSelect={() => sorting.sort(what, falling)}>
-      <Icon name={falling ? "sortFalling" : "sortRising"} />
-      {w[what.kind][falling ? 1 : 0]}
-    </DropdownMenuItem>
-  ));
+  const { open, only, all } = sorting.filter;
+  const short = only && (only.text.length > 24 ? `${only.text.slice(0, 23)}…` : only.text);
+  return (
+    <>
+      {what === null && !open && !all ? <DropdownMenuItem disabled>{w.none}</DropdownMenuItem> : null}
+      {what === null
+        ? null
+        : ([false, true] as const).map((falling) => (
+            <DropdownMenuItem key={String(falling)} onSelect={() => sorting.sort(what, falling)}>
+              <Icon name={falling ? "sortFalling" : "sortRising"} />
+              {w[what.kind][falling ? 1 : 0]}
+            </DropdownMenuItem>
+          ))}
+      {what !== null && !here && (open || all) ? <DropdownMenuSeparator /> : null}
+      {here && only ? (
+        <DropdownMenuItem onSelect={only.run}>
+          <Icon name="filter" />
+          {short === "" ? f.onlyEmpty : fill(f.only, { text: short ?? "" })}
+        </DropdownMenuItem>
+      ) : null}
+      {!here && open ? (
+        <DropdownMenuItem onSelect={open}>
+          <Icon name="filter" />
+          {f.open}
+        </DropdownMenuItem>
+      ) : null}
+      {all ? (
+        <DropdownMenuItem onSelect={all}>
+          <Icon name="rows" />
+          {f.all}
+        </DropdownMenuItem>
+      ) : null}
+    </>
+  );
 }
 export function SortButton({
   t,
@@ -157,7 +191,7 @@ export function PressMenu({
       <DropdownMenuTrigger asChild>
         <span aria-hidden="true" className="pointer-events-none fixed size-px" style={{ left: at.x, top: at.y }} />
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" aria-label={w.title} className="w-60" onCloseAutoFocus={done}>
+      <DropdownMenuContent side="right" align="start" aria-label={w.title} className="w-60" onCloseAutoFocus={done}>
         {(["cut", "copy", "paste"] as const).map((what) => (
           <DropdownMenuItem key={what} onSelect={cells[what]}>
             <Icon name={what} />
@@ -168,7 +202,7 @@ export function PressMenu({
         <DropdownMenuSeparator />
         {chosen.whole === "row" ? null : (
           <>
-            <SortItems t={t} sorting={sorting} />
+            <SortItems t={t} sorting={sorting} here />
             <DropdownMenuSeparator />
           </>
         )}

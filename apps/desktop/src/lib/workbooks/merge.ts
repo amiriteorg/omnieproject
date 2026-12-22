@@ -79,4 +79,7 @@ export function layOn(onto: Desk, from: Desk, changes: Changes, leave: ReadonlyS
   }
   onto.change(edits);
   for (const [sheet, widths] of changes.widths) onto.widen(sheet, widths);
+  // What one has in sight stays so when another's changes come in.
+  for (const sheet of from.sheets.keys())
+    if (from.file.refiltered(sheet)) onto.filter(sheet, from.sheets[sheet]?.filters ?? [], { sheet, row: 0, column: 0 });
 }

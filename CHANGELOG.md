@@ -6,6 +6,12 @@ repository on GitHub starts its own numbering.
 
 ## Unreleased
 
+- **Only the rows one wants to see, in Regneark.** Right-click and _Vis kun »Tagflade«_, or _Filtrér…_ under _Sortér og filtrér_: what
+  the column says, ticked or not, with a count of each, and a word and Enter is enough. The heads get Excel's buttons, the foot says
+  "5 af 10 rækker" and what those come to, and a subtotal counts only them. The totals and the groups' names stay. What isn't seen isn't
+  touched: cleared, coloured, copied, filled or deleted. A file filtered in Excel opens filtered, and one filtered here is filtered in
+  Excel, its own tables too. In a workbook the office shares, which rows one has in sight is one's own. On a phone the same, by the
+  column its rows have in common.
 - **A list in Regneark sorted in two presses**, by the column one stands in: _Sortér_ above the sheet or a right-click, and on a
   phone by the column shown. The heads and the totals stay, a table in groups is sorted group by group, and every row keeps its
   formulas' answers, also where Excel mixes them up (a price read from another sheet). A running total goes on running. What gives
