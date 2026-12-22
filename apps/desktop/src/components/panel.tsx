@@ -224,6 +224,10 @@ export const QUIET =
 export const PRESSED =
   "aria-pressed:bg-[color-mix(in_srgb,var(--surface)_84%,var(--accent))] aria-pressed:text-ink aria-pressed:shadow-[inset_0_0_0_1px_var(--accent)] dark:aria-pressed:bg-[color-mix(in_srgb,var(--surface)_84%,var(--accent))] forced-colors:aria-pressed:not-focus-visible:-outline-offset-3 forced-colors:aria-pressed:not-focus-visible:outline-2 forced-colors:aria-pressed:not-focus-visible:outline-[CanvasText] forced-colors:aria-pressed:not-focus-visible:outline-solid";
 
+/** On, under forced colours, where a wash of colour is gone: an outline says it. */
+export const ON =
+  "forced-colors:not-focus-visible:-outline-offset-2 forced-colors:not-focus-visible:outline-1 forced-colors:not-focus-visible:outline-[CanvasText] forced-colors:not-focus-visible:outline-solid";
+
 export function QuietButton({ className, size = "sm", ...props }: ComponentProps<typeof Button>) {
   return <Button type="button" variant="outline" size={size} className={cn(QUIET, className)} {...props} />;
 }
