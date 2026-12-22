@@ -83,7 +83,7 @@ export const EMPTY = "empty m-0 px-6 py-14 text-center text-ink-3";
 
 /** A quiet text link (a button that reads as one): Ink 2, 500, underlined in a strong hairline that turns ink on hover. */
 export const LINK =
-  "cursor-pointer rounded-[4px] border-0 bg-transparent p-0 font-medium text-ink-2 underline decoration-line-strong underline-offset-[3px] hover:text-ink hover:decoration-current";
+  "cursor-pointer rounded-[4px] border-0 bg-transparent p-0 font-medium text-ink-2 underline decoration-line-strong underline-offset-[3px] hover:text-ink hover:decoration-current pointer-coarse:-my-[11px] pointer-coarse:py-[11px]";
 
 /** A count beside a word: the sidebar's 6px chip. */
 export const CHIP =

@@ -1,29 +1,17 @@
+import { MARK } from "@/lib/mark.ts";
 import { cn } from "@/lib/utils.ts";
 
-// The Omnie mark is the standalone glass octopus: the owner's frosted-glass render cut from its white ground with an
-// alpha matte (public/omnie.webp, 384px, transparent outside the octopus; see icons/source/README.md), on no tile, no
-// background and no ring (the owner, 2026-12-10). The app icon keeps its white tile, in the Dock. In light glass the
-// pale glass would melt into the frosted sidebar, so it takes a 1px cool-dark contour (its silhouette, arms apart) and a
-// soft lift under it; night glass needs neither. Plus the end of one of its
-// arms, the squared hook, as the shell's one motif: where you are in the sidebar, what is being read, and what is
-// empty. Both are decoration beside words, so hidden from screen readers.
+// The Omnie mark: the octopus in one flat colour, the text's own, so it is black on light and white on dark (the owner,
+// 2026-12-22: "a sleek monochrome version of the logo instead of glass"). Its outline is that of the owner's glass render,
+// traced, with the eyes cut out (src-tauri/icons/source/README.md); public/omnie.svg is the same, for the browser's tab. On
+// no tile here; the app's icon has one. Plus the end of one of its arms, the squared hook, as the shell's one motif: what is
+// being read, and what is empty. Both are decoration beside words, so hidden from screen readers.
 
 export function Mark({ className }: { className?: string }) {
   return (
-    <img
-      src="/omnie.webp"
-      alt=""
-      aria-hidden="true"
-      width={384}
-      height={384}
-      draggable={false}
-      decoding="async"
-      data-omnie-mark=""
-      className={cn(
-        "shrink-0 select-none object-contain [filter:drop-shadow(0_0_1px_rgba(40,58,80,0.9))_drop-shadow(0_1px_1.5px_rgba(23,32,43,0.3))] dark:[filter:none]",
-        className,
-      )}
-    />
+    <svg viewBox="0 0 64 64" aria-hidden="true" focusable="false" data-omnie-mark="" className={cn("shrink-0 text-ink", className)}>
+      <path fill="currentColor" fillRule="evenodd" d={MARK} />
+    </svg>
   );
 }
 

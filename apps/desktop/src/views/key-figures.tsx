@@ -930,7 +930,7 @@ function MarginLine({ t, lang, r, axis, open }: { t: DesktopUi; lang: Lang; r: M
       type="button"
       className={cn(
         ROW,
-        "rounded-lg px-2 py-[6px] text-left text-[13px] hover:bg-hover focus-visible:shadow-[inset_0_0_0_2px_var(--accent)] focus-visible:outline-hidden @max-[700px]/work:gap-y-1",
+        "pointer-coarse:min-h-11 rounded-lg px-2 py-[6px] text-left text-[13px] hover:bg-hover focus-visible:shadow-[inset_0_0_0_2px_var(--accent)] focus-visible:outline-hidden @max-[700px]/work:gap-y-1",
         "forced-colors:focus-visible:outline-2 forced-colors:focus-visible:outline-[CanvasText] forced-colors:focus-visible:outline-solid",
       )}
       title={said}

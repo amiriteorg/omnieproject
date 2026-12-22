@@ -551,7 +551,7 @@ function InvoiceRow({
         title={
           <button
             type="button"
-            className="cursor-pointer border-0 bg-transparent p-0 text-left font-medium text-ink decoration-[var(--line-strong)] underline-offset-[3px] hover:underline"
+            className="row-link cursor-pointer border-0 bg-transparent p-0 text-left font-medium text-ink decoration-[var(--line-strong)] underline-offset-[3px] hover:underline"
             onClick={open}
           >
             {project}

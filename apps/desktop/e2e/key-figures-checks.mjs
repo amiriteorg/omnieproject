@@ -83,8 +83,8 @@ const rows = async (pg) => (await pg.locator(".kf-margins li button").allInnerTe
   const pg = await page();
   const names = (await pg.locator(".places button").allInnerTexts()).map((s) => s.trim().split("\n")[0]);
   check(
-    "the sidebar has Nøgletal after Tidslinje, without a ⌘ number",
-    names.indexOf("Nøgletal") === names.indexOf("Tidslinje") + 1 &&
+    "the sidebar has Nøgletal first under Økonomi, without a ⌘ number",
+    names.indexOf("Nøgletal") === names.indexOf("Budgetter") - 1 &&
       (await pg.locator(".places").getByRole("button", { name: PLACE }).getAttribute("aria-keyshortcuts")) === null,
     names.join(" | "),
   );

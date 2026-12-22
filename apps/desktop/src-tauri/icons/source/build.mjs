@@ -1,10 +1,7 @@
-// Builds every icon the app ships from omnie-glass.jpg, the owner's render of the frosted-glass octopus on white
-// (2000 px, given 2026-12-10): a 1024 px master, the render on a white rounded tile (824 px, radius 186, the macOS
-// grid) with transparent corners and the glass's own cool edge, then `tauri icon` into a temporary folder, of which only
-// the files tauri.conf.json names (and icon.png) are copied into icons/. Run from this folder: node build.mjs
-//
-// The in-app mark, public/omnie.webp, is the standalone octopus cut from omnie-glass.jpg's white ground with an alpha
-// matte, on no tile (see README.md here); this script does not make it.
+// Builds every icon from public/omnie.svg, the octopus in one flat colour (README.md here): white on a near-black tile, a
+// 1024 px master with the tile rounded as the macOS grid has it (824 px, radius 186), then `tauri icon` into a temporary
+// folder, of which only the files tauri.conf.json names (and icon.png) are copied into icons/; and public/omnie-180.png, the
+// home screen's on an iPad or iPhone, square, as iOS rounds it itself. Run from this folder: node build.mjs
 import { execFileSync } from "node:child_process";
 import { copyFileSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -16,10 +13,11 @@ const icons = join(here, "..");
 const desktop = join(here, "..", "..", "..");
 const { launch } = await import(join(desktop, "e2e", "browser.mjs"));
 
-const render = `data:image/jpeg;base64,${readFileSync(join(here, "omnie-glass.jpg")).toString("base64")}`;
-const tile = `<div id="tile" style="position:absolute;left:100px;top:100px;width:824px;height:824px;border-radius:186px;
-  overflow:hidden;background:#fff;box-shadow:inset 0 0 0 1.5px rgba(64,86,114,0.16)">
-  <img src="${render}" style="display:block;width:100%;height:100%;object-fit:cover"></div>`;
+const path = /<path[^>]*\bd="([^"]+)"/.exec(readFileSync(join(desktop, "public", "omnie.svg"), "utf8"))[1];
+const octopus = (size) =>
+  `<svg viewBox="0 0 64 64" width="${size}" height="${size}" style="display:block"><path fill="#f7f7f5" fill-rule="evenodd" d="${path}"/></svg>`;
+const tile = `<div style="position:absolute;left:100px;top:100px;width:824px;height:824px;border-radius:186px;background:#0f0f0e;
+  display:grid;place-items:center">${octopus(640)}</div>`;
 const work = mkdtempSync(join(tmpdir(), "omnie-icon-"));
 try {
   const master = join(work, "master.png");
@@ -29,8 +27,12 @@ try {
     await page.setContent(
       `<html><body style="margin:0;width:1024px;height:1024px;position:relative;background:transparent">${tile}</body></html>`,
     );
-    await page.locator("img").evaluate((img) => img.decode());
     await page.screenshot({ path: master, omitBackground: true, clip: { x: 0, y: 0, width: 1024, height: 1024 } });
+    const home = await browser.newPage({ viewport: { width: 180, height: 180 } });
+    await home.setContent(
+      `<html><body style="margin:0;height:180px;display:grid;place-items:center;background:#0f0f0e">${octopus(142)}</body></html>`,
+    );
+    await home.screenshot({ path: join(desktop, "public", "omnie-180.png") });
   } finally {
     await browser.close();
   }

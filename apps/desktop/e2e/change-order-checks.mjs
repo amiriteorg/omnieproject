@@ -57,7 +57,7 @@ const rows = (pg) => pg.locator("table.change-order-table tbody tr").allInnerTex
   check(
     "the sidebar has Tillæg after Projekter's siblings, with ⌘5, and Datakilder moves to ⌘6",
     (await pg.locator(".places button").allInnerTexts()).map((s) => s.trim().split("\n")[0]).join(" | ") ===
-      "Projekter | Tidslinje | Nøgletal | Fejl i Budgetark | Bemanding | Tillæg | Datakilder | Indstillinger" &&
+      "Projekter | Tidslinje | Bemanding | Tillæg | Nøgletal | Fejl i Budgetark | Datakilder | Indstillinger" &&
       (await place(pg).getAttribute("aria-keyshortcuts")) === "Meta+5" &&
       (await place(pg, "Datakilder").getAttribute("aria-keyshortcuts")) === "Meta+6",
     (await pg.locator(".places button").allInnerTexts()).join(" | "),

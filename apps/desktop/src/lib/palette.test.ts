@@ -70,19 +70,19 @@ describe("findProjects, by a word's start", () => {
 
 // Gå til's places, in the sidebar's order, as the palette lists them, with the words they are also known by.
 const PLACES = [
-  "projects",
-  "timeline",
-  "keyFigures",
-  "toFix",
-  "crew",
-  "changeOrders",
   "workbooks",
   "calculations",
-  "budgets",
-  "paymentPlans",
+  "projects",
+  "timeline",
+  "crew",
+  "changeOrders",
   "stade",
   "hours",
   "subcontracts",
+  "keyFigures",
+  "budgets",
+  "paymentPlans",
+  "toFix",
   "sources",
   "settings",
 ] as const;
