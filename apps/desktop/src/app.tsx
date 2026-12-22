@@ -47,6 +47,7 @@ import {
   TimelineView,
   TodayView,
   ToFixView,
+  WorkbooksView,
   warm,
   warmWhenIdle,
 } from "./views/lazy.ts";
@@ -84,7 +85,7 @@ const RECORDS = capabilities.demo || capabilities.browserStorage;
 const REMEMBERED: readonly Place[] = [
   ...PLACES,
   "keyFigures",
-  ...(RECORDS ? (["today", "calculations", "budgets", "paymentPlans", "stade", "hours", "subcontracts"] as const) : []),
+  ...(RECORDS ? (["today", "workbooks", "calculations", "budgets", "paymentPlans", "stade", "hours", "subcontracts"] as const) : []),
   "settings",
 ];
 /** The kinds of view a history entry may hold (lib/view-history.ts). */
@@ -430,6 +431,7 @@ export function App() {
     place === "today" ||
     place === "sources" ||
     place === "settings" ||
+    place === "workbooks" ||
     place === "calculations" ||
     place === "budgets" ||
     place === "paymentPlans" ||
@@ -792,6 +794,13 @@ export function App() {
                 />
               ) : place === "crew" ? (
                 <CrewView t={t} lang={lang} loaded={loaded} open={(key) => setView({ kind: "project", key, from: "crew" })} />
+              ) : place === "workbooks" ? (
+                <WorkbooksView
+                  t={t}
+                  lang={lang}
+                  owner={portalSession ? `${portalSession.orgId}/${portalSession.userId}` : null}
+                  waiting={!capabilities.demo && !portalAsked}
+                />
               ) : place === "calculations" ? (
                 <CalculationsView
                   t={t}

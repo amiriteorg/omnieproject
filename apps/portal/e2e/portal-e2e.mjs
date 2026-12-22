@@ -318,6 +318,46 @@ try {
   const afterSignIn = (await one.context.cookies()).find((c) => c.name === "__Host-omnie_session");
   check(Boolean(afterSignIn) && afterSignIn.value !== cookie.value, "a new session ID was issued at sign-in");
 
+  // 6a. Regneark (ADR-0012 step 2): a workbook is kept in this browser alone, for this person alone, and nothing of it is sent.
+  {
+    const sent = [];
+    const listen = (r) => (r.method() === "GET" ? undefined : sent.push(`${r.method()} ${new URL(r.url()).pathname}`));
+    one.page.on("request", listen);
+    await one.page.evaluate(() => {
+      location.hash = "#/regneark";
+    });
+    await one.page.getByRole("button", { name: /^(Nyt regneark|New workbook)$/ }).click();
+    const sheet = one.page.locator("#workbook-sheet");
+    await sheet.waitFor({ timeout: 15_000 });
+    await sheet.focus();
+    await one.page.keyboard.type("Opdigtet vare");
+    await one.page.keyboard.press("Enter");
+    await one.page.waitForTimeout(600);
+    // Another person's, as if they used this browser too.
+    await one.page.evaluate(
+      () =>
+        new Promise((done, failed) => {
+          const open = indexedDB.open("omnie-workbooks");
+          open.onerror = () => failed(open.error);
+          open.onsuccess = () => {
+            const t = open.result.transaction("list", "readwrite");
+            const row = { owner: "org/other", id: "x", name: "En andens.xlsx", openedAt: "2026-12-22T00:00:00Z", changedAt: null };
+            t.objectStore("list").put({ ...row, sheets: 1, formulas: 0, same: 0 }, "org/other/x");
+            t.oncomplete = () => done(open.result.close());
+          };
+        }),
+    );
+    await one.page.reload();
+    const again = one.page.getByRole("button", { name: /^(Nyt regneark|New workbook)\.xlsx$/ });
+    await again.waitFor({ timeout: 20_000 });
+    check((await one.page.getByText("En andens.xlsx").count()) === 0, "another person's workbook in this browser isn't listed");
+    await again.click();
+    await sheet.waitFor({ timeout: 15_000 });
+    check((await sheet.textContent()).includes("Opdigtet vare"), "a workbook, and what was typed in it, is there after a reload");
+    one.page.off("request", listen);
+    check(sent.length === 0, `nothing of a workbook is sent anywhere (${sent.join(", ") || "only reads"})`);
+  }
+
   // 6b. Another passkey, from the app's Indstillinger (the sign-in above is recent, as the portal wants). The browser here is English.
   await one.page
     .getByRole("button", { name: /^(Indstillinger|Settings)$/ })

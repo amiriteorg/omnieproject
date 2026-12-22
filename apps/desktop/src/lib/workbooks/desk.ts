@@ -1,0 +1,406 @@
+import {
+  type Cell,
+  CellError,
+  type Content,
+  cellName,
+  clean,
+  columnName,
+  copied,
+  fromDanish,
+  isDateFormat,
+  type Look,
+  numberIn,
+  type Proof,
+  parse,
+  platformCompression,
+  type SheetLayout,
+  show,
+  toDanish,
+  tokens,
+  type Value,
+  WorkbookFile,
+} from "@omnie/workbook";
+
+// A workbook a person works in (ADR-0012): what a cell shows and holds, what typing in it means, and every change as a step
+// that can be taken back. No page here; the grid and the phone's list are drawn from it.
+
+export interface Place {
+  readonly sheet: number;
+  readonly row: number;
+  readonly column: number;
+}
+/** A block of cells on the sheet shown; the corners are part of it. */
+export interface Block {
+  readonly fromRow: number;
+  readonly fromColumn: number;
+  readonly toRow: number;
+  readonly toColumn: number;
+}
+export interface Edit extends Place {
+  readonly content: Content;
+  readonly style?: number;
+}
+/** A changed cell as it is kept beside the file: a formula, or a value (an error as its code). */
+export interface KeptCell {
+  readonly s: number;
+  readonly r: number;
+  readonly c: number;
+  readonly f?: string;
+  readonly v?: number | string | boolean | null;
+  readonly e?: string;
+  readonly look: number;
+}
+interface Step {
+  readonly back: readonly Edit[];
+  readonly at: Place;
+}
+/** What a person copied: the cells themselves, and the text other programs get. */
+export interface Clip {
+  readonly text: string;
+  readonly sheet: number;
+  readonly row: number;
+  readonly column: number;
+  readonly cells: readonly (readonly { readonly content: Content; readonly style: number }[])[];
+}
+
+/** Functions that give back the kind of number they are given. */
+const SAME_KIND = new Set(["SUM", "AVERAGE", "MIN", "MAX", "ROUND", "ROUNDUP", "ROUNDDOWN", "ABS", "SUBTOTAL", "IFERROR"]);
+const isFormula = (text: string) => /^=./.test(text) || (/^[+-]/.test(text) && /[a-z(]/i.test(text) && numberIn(text) === null);
+const isDateText = (text: string) => /^\d{1,2}[./-]\d{1,2}[./-](\d{4}|\d{2})$|^\d{4}-\d\d-\d\d$/.test(text);
+const contentOf = (cell: Cell | null): Content =>
+  cell?.formula !== null && cell !== null ? { formula: cell.formula } : { value: cell?.value ?? null };
+
+export class Desk {
+  readonly file: WorkbookFile;
+  readonly proof: Proof;
+  private readonly english: boolean;
+  /** Cells whose formula Omnie works out to another answer than Excel's, with Omnie's. */
+  private readonly differs: ReadonlyMap<Cell, Value>;
+  private readonly undoing: Step[] = [];
+  private readonly redoing: Step[] = [];
+  /** One more for every change, so the page knows to draw again. */
+  version = 0;
+
+  private constructor(file: WorkbookFile, proof: Proof, english: boolean) {
+    this.file = file;
+    this.proof = proof;
+    this.english = english;
+    this.differs = new Map(proof.differ.map((d) => [d.cell, d.omnie]));
+  }
+
+  /** The file read, every formula held against the answer saved in it, and what was changed since put back. */
+  static async open(bytes: Uint8Array, kept: readonly KeptCell[] = [], english = false): Promise<Desk> {
+    const file = await WorkbookFile.open(bytes, platformCompression);
+    const desk = new Desk(file, file.prove(), english);
+    for (const k of kept) {
+      if (!file.sheets[k.s]) continue;
+      const content: Content = k.f !== undefined ? { formula: k.f } : { value: k.e !== undefined ? CellError.of(k.e) : (k.v ?? null) };
+      file.book.set(k.s, k.r, k.c, content, k.look);
+    }
+    return desk;
+  }
+
+  // ── What is there ───────────────────────────────────────────────────────────────────────────────────────────────────
+
+  get sheets(): readonly SheetLayout[] {
+    return this.file.sheets;
+  }
+  cell(at: Place): Cell | null {
+    return this.file.book.cell(at.sheet, at.row, at.column);
+  }
+  look(at: Place): Look {
+    return this.file.look(this.cell(at));
+  }
+  /** As the cell shows it. */
+  shows(cell: Cell | null): string {
+    return cell === null ? "" : show(cell.value, this.file.look(cell).format);
+  }
+  /** As a person types it: a formula in the language's way, a number with all its decimals. */
+  typed(at: Place): string {
+    const cell = this.cell(at);
+    if (cell === null) return "";
+    if (cell.formula !== null) return `=${this.english ? cell.formula.replaceAll("_xlfn.", "") : toDanish(cell.formula)}`;
+    const { value } = cell;
+    if (value === null) return "";
+    if (typeof value === "string") return value;
+    if (typeof value === "boolean") return this.english ? String(value).toUpperCase() : value ? "SAND" : "FALSK";
+    if (typeof value !== "number") return String(value);
+    const { format } = this.file.look(cell);
+    if (isDateFormat(format)) return show(value, "dd-mm-yyyy");
+    const said = String(clean(format.includes("%") ? value * 100 : value));
+    return (this.english ? said : said.replace(".", ",")) + (format.includes("%") ? " %" : "");
+  }
+  /** Why a cell isn't simply Omnie's answer: it can't be worked out here, or comes out otherwise than in the file. */
+  doubt(
+    cell: Cell | null,
+  ):
+    | { readonly kind: "unreadable"; readonly why: string; readonly outdated: boolean }
+    | { readonly kind: "differs"; readonly omnie: Value }
+    | null {
+    if (cell === null || cell.formula === null) return null;
+    if (cell.unreadable !== null) return { kind: "unreadable", why: cell.unreadable, outdated: cell.outdated };
+    const omnie = this.differs.get(cell);
+    return omnie === undefined || this.file.changed(cell) ? null : { kind: "differs", omnie };
+  }
+  /** What the numbers on a row are called: the nearest words to their left, else those above. */
+  name(at: Place): string {
+    const words = (row: number, column: number) => {
+      const value = this.cell({ sheet: at.sheet, row, column })?.value;
+      return typeof value === "string" && /\p{L}/u.test(value) ? value.trim() : null;
+    };
+    for (let c = at.column - 1; c >= 0; c -= 1) {
+      const said = words(at.row, c);
+      if (said) return said;
+    }
+    return this.heading(at) ?? "";
+  }
+  /** The words above a cell, past the numbers of its column. */
+  heading(at: Place): string | null {
+    for (let r = at.row - 1; r >= Math.max(0, at.row - 200); r -= 1) {
+      const value = this.cell({ sheet: at.sheet, row: r, column: at.column })?.value;
+      if (typeof value === "string" && /\p{L}/u.test(value)) return value.trim();
+    }
+    return null;
+  }
+
+  // ── Changing it ─────────────────────────────────────────────────────────────────────────────────────────────────────
+
+  /** What a person typed, as what the cell is to hold; or why it can't be read. */
+  understand(text: string, at: Place): { readonly content: Content; readonly style?: number } | { readonly problem: string } {
+    const said = text.replaceAll(" ", " ").trim();
+    if (said === "") return { content: { value: null } };
+    if (isFormula(said)) {
+      const formula = fromDanish(said.replace(/^=/, ""), this.english);
+      try {
+        parse(formula);
+      } catch (e) {
+        return { problem: e instanceof Error ? e.message : "" };
+      }
+      return { content: { formula } };
+    }
+    if (/^(sand|true)$/i.test(said)) return { content: { value: true } };
+    if (/^(falsk|false)$/i.test(said)) return { content: { value: false } };
+    const read = this.english && /^-?[\d,]*\.\d+$|^-?\d{1,3}(,\d{3})+$/.test(said) ? Number(said.replaceAll(",", "")) : numberIn(said);
+    // "0512" is a number of something, a phone or a project, not five hundred and twelve.
+    if (read === null || /^0\d+$/.test(said)) return { content: { value: text } };
+    const { format } = this.look(at);
+    if (format.includes("%") && !said.endsWith("%")) return { content: { value: clean(read / 100) } };
+    // Typed as a share, a date or with its thousands marked, it is shown so, where the cell doesn't say otherwise.
+    const wants: ((f: string) => boolean) | null =
+      said.endsWith("%") && !format.includes("%")
+        ? (f) => f.includes("%")
+        : isDateText(said) && !isDateFormat(format)
+          ? (f) => isDateFormat(f) && /y/i.test(f)
+          : format === "General" && /^-?\d{1,3}([.,]\d{3})+/.test(said)
+            ? (f) => (/\d[.,]\d{1,2}$/.test(said) ? /^#,##0\.00(;|$)/ : /^#,##0(;|$)/).test(f)
+            : null;
+    const style = wants ? this.lookWith(wants) : null;
+    return { content: { value: read }, ...(style === null ? {} : { style }) };
+  }
+
+  /** A look the file has whose number format is right, a plain one before one with a colour or in bold. */
+  private lookWith(right: (format: string) => boolean): number | null {
+    const plain = this.file.looks.findIndex((l) => right(l.format) && !l.filled && !l.bold && l.across === null);
+    const found = plain >= 0 ? plain : this.file.looks.findIndex((l) => right(l.format));
+    return found >= 0 ? found : null;
+  }
+  /** A new formula is shown as the first cell it reads is: kroner of kroner, a share of a share. Not one that asks or looks
+   * something up, whose answer is another kind of thing. */
+  private asRead(content: Content, at: Place): number | null {
+    if (!("formula" in content)) return null;
+    const words = tokens(content.formula);
+    if (words.some((t) => (t.kind === "function" && !SAME_KIND.has(t.name.toUpperCase())) || (t.kind === "sign" && /[<>=&]/.test(t.text))))
+      return null;
+    const first = words.find((t) => t.kind === "reference");
+    if (first?.kind !== "reference") return null;
+    const { from, sheet } = first.reference;
+    const on = sheet === null ? at.sheet : this.file.book.sheetNamed(sheet);
+    const read = on === null ? null : this.cell({ sheet: on, row: from.row, column: from.column });
+    return read && typeof read.value === "number" ? this.lookWith((f) => f === this.file.look(read).format) : null;
+  }
+
+  /** The look a new cell takes: its neighbour's above, else to the left. */
+  private near(at: Place): number {
+    for (const [row, column] of [
+      [at.row - 1, at.column],
+      [at.row - 2, at.column],
+      [at.row, at.column - 1],
+    ] as const) {
+      const cell = row < 0 || column < 0 ? null : this.cell({ sheet: at.sheet, row, column });
+      if (cell) return cell.style;
+    }
+    return 0;
+  }
+  private put(edits: readonly Edit[]): Edit[] {
+    const back: Edit[] = [];
+    for (const e of edits) {
+      const was = this.cell(e);
+      back.unshift({ sheet: e.sheet, row: e.row, column: e.column, content: contentOf(was), style: was?.style ?? 0 });
+      this.file.book.set(e.sheet, e.row, e.column, e.content, e.style ?? was?.style ?? this.asRead(e.content, e) ?? this.near(e));
+    }
+    this.version += 1;
+    return back;
+  }
+  /** Changes cells, as one step. */
+  change(edits: readonly Edit[]): void {
+    const [first] = edits;
+    if (!first) return;
+    this.undoing.push({ back: this.put(edits), at: { sheet: first.sheet, row: first.row, column: first.column } });
+    this.redoing.length = 0;
+  }
+  private turn(from: Step[], to: Step[]): Place | null {
+    const step = from.pop();
+    if (!step) return null;
+    to.push({ back: this.put(step.back), at: step.at });
+    return step.at;
+  }
+  /** Takes the last step back; answers where it was. */
+  undo(): Place | null {
+    return this.turn(this.undoing, this.redoing);
+  }
+  redo(): Place | null {
+    return this.turn(this.redoing, this.undoing);
+  }
+  get canUndo(): boolean {
+    return this.undoing.length > 0;
+  }
+  get canRedo(): boolean {
+    return this.redoing.length > 0;
+  }
+
+  clear(sheet: number, b: Block): void {
+    const edits: Edit[] = [];
+    for (const cell of this.file.book.cells(sheet))
+      if (cell.row >= b.fromRow && cell.row <= b.toRow && cell.column >= b.fromColumn && cell.column <= b.toColumn)
+        if (cell.value !== null || cell.formula !== null)
+          edits.push({ sheet, row: cell.row, column: cell.column, content: { value: null } });
+    this.change(edits);
+  }
+
+  /** Copies `from` over the rest of `over`, down or to the right: formulas follow along, and numbers that rise by the same
+   * go on rising (1, 2 becomes 3, 4). */
+  fill(sheet: number, from: Block, over: Block, down: boolean): void {
+    const edits: Edit[] = [];
+    const length = down ? from.toRow - from.fromRow + 1 : from.toColumn - from.fromColumn + 1;
+    const at = (row: number, column: number): Place => ({ sheet, row, column });
+    for (let row = over.fromRow; row <= over.toRow; row += 1)
+      for (let column = over.fromColumn; column <= over.toColumn; column += 1) {
+        if (row >= from.fromRow && row <= from.toRow && column >= from.fromColumn && column <= from.toColumn) continue;
+        const nth = down ? row - from.fromRow : column - from.fromColumn;
+        const k = ((nth % length) + length) % length;
+        const source = down ? at(from.fromRow + k, column) : at(row, from.fromColumn + k);
+        const cell = this.cell(source);
+        let content = contentOf(cell);
+        if ("formula" in content) content = { formula: copied(content.formula, row - source.row, column - source.column) };
+        else if (length > 1) {
+          const run = Array.from({ length }, (_, i) => this.cell(down ? at(from.fromRow + i, column) : at(row, from.fromColumn + i)));
+          const values = run.map((c) => (c && c.formula === null ? c.value : null));
+          if (values.every((v): v is number => typeof v === "number")) {
+            const [first = 0, second = 0] = values;
+            const by = second - first;
+            if (values.every((v, i) => i === 0 || Math.abs(v - (values[i - 1] as number) - by) < 1e-9))
+              content = { value: clean(first + by * nth) };
+          }
+        }
+        edits.push({ ...at(row, column), content, style: cell?.style ?? 0 });
+      }
+    this.change(edits);
+  }
+
+  copy(sheet: number, b: Block): Clip {
+    const cells: { content: Content; style: number }[][] = [];
+    const lines: string[] = [];
+    for (let row = b.fromRow; row <= b.toRow; row += 1) {
+      const line: { content: Content; style: number }[] = [];
+      const said: string[] = [];
+      for (let column = b.fromColumn; column <= b.toColumn; column += 1) {
+        const at = { sheet, row, column };
+        const cell = this.cell(at);
+        line.push({ content: contentOf(cell), style: cell?.style ?? 0 });
+        // Another program gets the whole number, not the rounded one the cell shows.
+        const number = typeof cell?.value === "number" && !isDateFormat(this.look(at).format);
+        said.push(
+          number
+            ? this.english
+              ? String(clean(cell.value as number))
+              : String(clean(cell.value as number)).replace(".", ",")
+            : this.shows(cell),
+        );
+      }
+      cells.push(line);
+      lines.push(said.join("\t"));
+    }
+    return { text: lines.join("\n"), sheet, row: b.fromRow, column: b.fromColumn, cells };
+  }
+
+  /** Puts in what was copied, here or in another program; answers the block it filled. A copy smaller than the block chosen
+   * is repeated over it. */
+  paste(sheet: number, over: Block, text: string, clip: Clip | null): Block {
+    const edits: Edit[] = [];
+    const said = text.replaceAll("\r", "").replace(/\n$/, "");
+    const cells = clip && clip.text === said ? clip.cells : null;
+    const lines = said.split("\n").map((l) => l.split("\t"));
+    const height = cells?.length ?? lines.length;
+    const width = cells?.[0]?.length ?? Math.max(...lines.map((l) => l.length));
+    const rows = cells ? Math.max(height, over.toRow - over.fromRow + 1) : height;
+    const columns = cells ? Math.max(width, over.toColumn - over.fromColumn + 1) : width;
+    for (let i = 0; i < rows; i += 1)
+      for (let j = 0; j < columns; j += 1) {
+        const at = { sheet, row: over.fromRow + i, column: over.fromColumn + j };
+        const from = cells?.[i % height]?.[j % width];
+        if (from && clip) {
+          const content =
+            "formula" in from.content
+              ? { formula: copied(from.content.formula, at.row - clip.row - (i % height), at.column - clip.column - (j % width)) }
+              : from.content;
+          edits.push({ ...at, content, style: from.style });
+        } else {
+          const word = lines[i]?.[j];
+          if (word === undefined) continue;
+          const read = this.understand(word, at);
+          edits.push("problem" in read ? { ...at, content: { value: word } } : { ...at, ...read });
+        }
+      }
+    this.change(edits);
+    return { ...over, toRow: over.fromRow + rows - 1, toColumn: over.fromColumn + columns - 1 };
+  }
+
+  /** Σ, as in Excel: the run of numbers above the cell, else to its left, as a formula to look at before it is kept. */
+  sum(at: Place): string {
+    const number = (row: number, column: number) => typeof this.cell({ sheet: at.sheet, row, column })?.value === "number";
+    let top = at.row;
+    while (top > 0 && number(top - 1, at.column)) top -= 1;
+    if (top < at.row) return `=SUM(${cellName(top, at.column)}:${cellName(at.row - 1, at.column)})`;
+    let left = at.column;
+    while (left > 0 && number(at.row, left - 1)) left -= 1;
+    return left < at.column ? `=SUM(${cellName(at.row, left)}:${cellName(at.row, at.column - 1)})` : "=SUM()";
+  }
+
+  // ── Kept and saved ──────────────────────────────────────────────────────────────────────────────────────────────────
+
+  /** Every cell that holds something else than the file, to be kept beside it. */
+  kept(): KeptCell[] {
+    const found: KeptCell[] = [];
+    for (const s of this.sheets.keys())
+      for (const cell of this.file.book.cells(s)) {
+        if (!this.file.changed(cell)) continue;
+        const at = { s, r: cell.row, c: cell.column, look: cell.style };
+        if (cell.formula !== null) found.push({ ...at, f: cell.formula });
+        else if (cell.value instanceof CellError) found.push({ ...at, e: cell.value.code });
+        else found.push({ ...at, v: cell.value });
+      }
+    return found;
+  }
+  /** The file with what was changed, everything else in it as it came. */
+  save(): Promise<Uint8Array> {
+    return this.file.save();
+  }
+}
+
+/** "B12", or "B2:C9". */
+export const blockName = (b: Block): string =>
+  cellName(b.fromRow, b.fromColumn) + (b.fromRow === b.toRow && b.fromColumn === b.toColumn ? "" : `:${cellName(b.toRow, b.toColumn)}`);
+/** A sheet's name before a cell in a formula: in quotes where it isn't one plain word. */
+export const sheetInFormula = (name: string): string =>
+  `${/^[\p{L}_][\p{L}\p{N}_]*$/u.test(name) && !/^[a-z]{1,3}\d+$/i.test(name) ? name : `'${name.replaceAll("'", "''")}'`}!`;
+export { columnName };

@@ -33,6 +33,7 @@ export function TopBar({
     toFix: t.app.toFix,
     crew: t.app.crew,
     changeOrders: t.app.changeOrders,
+    workbooks: t.app.workbooks,
     calculations: t.app.calculations,
     budgets: t.app.budgets,
     paymentPlans: t.app.paymentPlans,

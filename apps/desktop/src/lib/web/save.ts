@@ -8,7 +8,7 @@
 import { invisible } from "../export.ts";
 import type { Saved } from "../ipc.ts";
 
-export type SaveKind = "csv" | "xlsx" | "pdf";
+export type SaveKind = "csv" | "xlsx" | "xlsm" | "pdf";
 
 /** The most an export may hold, as the desktop allows. */
 export const MAX_BYTES = 16 * 1024 * 1024;
@@ -19,6 +19,8 @@ const BYTE_ORDER_MARK = new Uint8Array([0xef, 0xbb, 0xbf]);
 const TYPES: Record<SaveKind, { readonly description: string; readonly mime: string }> = {
   csv: { description: "CSV", mime: "text/csv" },
   xlsx: { description: "Excel", mime: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" },
+  // A workbook with macros, saved as it came (Regneark): Excel refuses one that says it has none.
+  xlsm: { description: "Excel", mime: "application/vnd.ms-excel.sheet.macroEnabled.12" },
   pdf: { description: "PDF", mime: "application/pdf" },
 };
 

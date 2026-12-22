@@ -12,6 +12,7 @@ const WORDS: Readonly<Record<Place, string>> = {
   toFix: "fejl-i-budgetark",
   crew: "bemanding",
   changeOrders: "tillaeg",
+  workbooks: "regneark",
   calculations: "kalkulationer",
   budgets: "budgetter",
   paymentPlans: "betalingsplaner",

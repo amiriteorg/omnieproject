@@ -94,6 +94,8 @@
 1. `packages/workbook`: reading, working out, checking and saving, with the public files as its tests. No storage.
 2. A place in Omnie that opens any workbook, kept in the person's own browser as a Budgetark is today (ADR-0009). Needs no
    approval: nothing leaves the browser.
+   Built 2026-12-22 as _Regneark_ (`apps/desktop/src/views/workbook*.tsx`, `lib/workbooks/`). Not in it yet: adding, moving or
+   removing rows, columns and sheets; changing how a cell looks; charts, which stay in the file but aren't drawn.
 3. The store: file, versions, erasing, roles, conflicts. Tested with invented workbooks only.
 4. **Before the first real workbook is kept on the server,** and with the owner's go-ahead: the data processing agreement
    covers workbooks; restoring a store has been tried; erasing one has been tried on Cloudflare; the portal is deployed.
