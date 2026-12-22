@@ -190,18 +190,19 @@
     /* A slice's dot still to invoice: the deep glass blue at 45% on white, 3.2:1 from an invoiced dot even where a dot
        is a pixel or two and no line inside it can show (2.1:1 on white; the amounts are said in words). */
     --swarm-coming: #cfe0ff;
-    /* A person's projects (Mine timer, module 7), three at most, then the rest as one in --fill: told apart by every
-       colour vision, every pair (validated, dataviz). Under 3:1 on white for two of them, so the hours are always said
-       in words beside them. */
-    --project-1: #3b68d4;
-    --project-2: #1f2126;
-    --project-3: #8f9097;
-    /* Bemanding's projects take five: these three, then a dark grey and a light blue (1, 2, 3, 7, 5: every adjacent pair
-       ΔE 15 or more in normal vision and 13 or more for every colour vision, light and dark, measured 2026-12-22). Never the yellow, green and red of the set the
-       eight came from: amber, green and red are status (the audit of 2026-12-21 found a project's amber bar on a double
-       booking's amber week). A bar names its project in ink on a tint of its colour, the colour on its leading edge. */
-    --project-5: #8db4fb;
-    --project-7: #565860;
+    /* A project's colour, on Bemanding and Mine timer (its first three): blue, orange, teal, violet, pink, sky, plum, steel
+       (the owner's decision of 2026-12-22; the greys before it looked alike). Every pair, not only neighbours, is OKLab
+       ΔE 15 or more in normal vision, 7.8 or more for red- and green-blind eyes and 6.4 or more for blue-blind ones, in both
+       themes, and 12 or more from amber, red and green, which are status. Some are under 3:1 on the ground, so a colour
+       never stands alone: its project's number or name is in ink beside it. */
+    --project-1: #006cd3;
+    --project-2: #e96326;
+    --project-3: #419883;
+    --project-4: #6636ae;
+    --project-5: #cc81bc;
+    --project-6: #26a9f1;
+    --project-7: #891844;
+    --project-8: #25526f;
     --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%235a6674' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9.5 6 6 6-6'/%3E%3C/svg%3E");
     --chevron-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9.5 6 6 6-6'/%3E%3C/svg%3E");
     /* Clear glass: a white top highlight, a hairline fall and a soft shadow below. */
@@ -303,11 +304,14 @@
     --swarm-quiet: rgba(255, 255, 255, 0.16);
     /* Still to invoice: the ice at 45% on the surface, 3.3:1 from an invoiced dot (3.0:1 on the surface). */
     --swarm-coming: #1c3462;
-    --project-1: #6489e6;
-    --project-2: #eff0f1;
-    --project-3: #a4a7af;
-    --project-5: #9cc0ff;
-    --project-7: #5c5f66;
+    --project-1: #1779e1;
+    --project-2: #a3581e;
+    --project-3: #007468;
+    --project-4: #9887c3;
+    --project-5: #ef97c6;
+    --project-6: #27b8fc;
+    --project-7: #c2428d;
+    --project-8: #bad4f2;
     --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%238d99a8' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9.5 6 6 6-6'/%3E%3C/svg%3E");
     --chevron-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9.5 6 6 6-6'/%3E%3C/svg%3E");
     --shadow: 0 0 0 0 transparent;
@@ -1607,5 +1611,59 @@ html:has(.save-bar) {
 @container work (max-width: 599.98px) {
   .months tbody th {
     min-width: 150px;
+  }
+}
+
+/* A page's sections that fold (components/fold.tsx): one under the other with a hairline over each. Folded, a section is a
+   row, pressed anywhere, with its heading and its one figure; the rest of it is there and not shown. */
+:has(> [data-fold-head])[data-fold] {
+  border-top-width: 1px;
+  border-top-color: var(--line);
+  border-radius: 0;
+}
+:has(> [data-fold-head])[data-fold]:not([data-folded]) {
+  margin-block: 0 24px;
+}
+[data-folded] {
+  border-top-style: solid;
+  margin-block: 0;
+  padding-block: 0;
+}
+[data-folded] > :not([data-fold-head]),
+[data-folded] .fold-rest {
+  display: none;
+}
+[data-folded] > [data-fold-head] {
+  position: relative;
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  min-height: 48px;
+  margin: 0;
+  padding-block: 0;
+}
+[data-folded] h2,
+[data-folded] h3 {
+  white-space: nowrap;
+}
+[data-folded] > [data-fold-head]:hover {
+  background: var(--hover);
+}
+[data-folded] .fold::before {
+  position: absolute;
+  inset: 0;
+  content: "";
+}
+/* Something in it is said in a banner (it can't be read, it doesn't add up): the row says so. */
+.fold-look {
+  display: none;
+}
+[data-folded]:has(.banner) .fold-look {
+  display: inline-flex;
+}
+/* On a phone a folded heading is its name alone: the sheet it is from is said once it is open. */
+@media (max-width: 600px) {
+  [data-folded] .fold > :not(:first-child) {
+    display: none;
   }
 }

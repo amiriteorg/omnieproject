@@ -51,6 +51,7 @@ const withQuote = (s: Sale, quote: Quote): Sale => ({
       price: s.price?.amount ?? null,
       currency: s.price?.currency ?? null,
       customer: s.customer,
+      number: s.number,
       quote: { id: "", version: 0, body: quote },
     },
     localToday(),
@@ -181,6 +182,22 @@ export function QuoteActs({ t, sale, hand, className }: { t: DesktopUi; sale: Sa
     <>
       {act("won", "check", a.win, a.winLong)}
       {act("lost", "close", a.lose, a.loseLong)}
+    </>
+  );
+}
+
+/** Who it is to, after the number its offers have; in a narrow list (`row`) the room is the customer's. */
+export function QuoteTo({ sale, none = "", row }: { sale: Sale; none?: string; row?: boolean }) {
+  const to = sale.customer ?? none;
+  return (
+    <>
+      {sale.number ? (
+        <span className={cn("quote-number tabular-nums", row && "@max-[700px]/work:hidden")}>
+          {sale.number}
+          {to ? " · " : ""}
+        </span>
+      ) : null}
+      {to}
     </>
   );
 }

@@ -170,6 +170,49 @@ describe("where a quote stands (ADR-0010 amendment 3)", () => {
   });
 });
 
+describe("a calculation's offer number (ADR-0010 amendment 5)", () => {
+  it("is given once by who writes calculations, and read by the office", async () => {
+    const { orgId, admin, sales, finance } = await team();
+    const auditor = await world.join(admin, orgId, "auditor@alpha.test", "auditor", "Rie Revisor");
+    const first = await created(sales);
+    const second = await created(sales);
+    const path = (id: string) => `/api/offer-number/${id}`;
+    // The year the world's clock is in, in Denmark.
+    const listed = async () =>
+      Object.fromEntries(
+        (await sales.client.get("/api/quotes")).json.quotes.map((q: { head: { id: string }; number: unknown }) => [q.head.id, q.number]),
+      );
+    expect((await sales.client.get(path(first.id))).json).toEqual({ number: null });
+    expect(await listed()).toEqual({ [first.id]: null, [second.id]: null });
+    expect((await auditor.client.post(path(first.id), {})).status).toBe(403);
+    const given = await sales.client.post(path(first.id), {});
+    expect(given.status).toBe(200);
+    expect(given.json.number).toMatch(/^20\d\d-001$/);
+    const year = given.json.number.slice(0, 4);
+    // Asked again, by anyone: the same. The next offer: the next number.
+    expect((await finance.client.post(path(first.id), {})).json).toEqual({ number: `${year}-001` });
+    expect((await finance.client.post(path(second.id), {})).json).toEqual({ number: `${year}-002` });
+    expect((await auditor.client.get(path(second.id))).json).toEqual({ number: `${year}-002` });
+    expect(await listed()).toEqual({ [first.id]: `${year}-001`, [second.id]: `${year}-002` });
+  });
+
+  it("is the organization's own series, of its own calculations, and never a fitter's", async () => {
+    const { orgId, admin, sales } = await team();
+    const { id } = await created(sales);
+    const mine = await sales.client.post(`/api/offer-number/${id}`, {});
+    const other = await world.organization("Beta", "admin@beta.test");
+    const theirs = await world.join(other.admin, other.orgId, "sales@beta.test", "sales", "Sofie Sales");
+    // Another organization's calculation is not found, read or numbered.
+    expect((await theirs.client.get(`/api/offer-number/${id}`)).status).toBe(404);
+    expect((await theirs.client.post(`/api/offer-number/${id}`, {})).status).toBe(404);
+    const own = await created(theirs);
+    expect((await theirs.client.post(`/api/offer-number/${own.id}`, {})).json).toEqual({ number: mine.json.number });
+    const fitter = await world.join(admin, orgId, "fitter@alpha.test", "fitter", "Mads Montør");
+    expect((await fitter.client.get(`/api/offer-number/${id}`)).status).toBe(403);
+    expect((await fitter.client.post(`/api/offer-number/${id}`, {})).status).toBe(403);
+  });
+});
+
 describe("who a calculation's offer is to", () => {
   const WHO = "Eksempel Boligforening\nPrøvevej 12";
   const put = (person: Person, id: string, json: unknown) => person.client.request(`/api/customers/${id}`, { method: "PUT", json });

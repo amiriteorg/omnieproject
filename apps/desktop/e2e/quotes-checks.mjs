@@ -90,8 +90,8 @@ const audit = async (pg) => {
   await view(pg, "Liste");
   const first = flat(await stage(pg, "due").locator("[data-quote]").first().innerText());
   check(
-    "the one to follow up longest ago stands first, with its customer and price",
-    /^Fjordgade 17 Ejerforeningen Fjorden .*Følg op, 2 dage over 1\.450\.400$/.test(first),
+    "the one to follow up longest ago stands first, with its number, customer and price",
+    /^Fjordgade 17 2026-013 · Ejerforeningen Fjorden .*Følg op, 2 dage over 1\.450\.400$/.test(first),
     first,
   );
 

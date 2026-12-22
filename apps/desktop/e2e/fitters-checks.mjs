@@ -75,7 +75,7 @@ await open(pg, "Strandvejen 12");
   check(
     "a project's sections bar names every section its page has, in its order",
     names.join(",") ===
-      "Hvor ender vi?,Budget,Til underskrift,Økonomi,Måned for måned,e-conomic,Betalingsplan,Stade,UE,Tilbud,Timer,Disponeret,Fase,Bemanding,Montører,Datakilder",
+      "Hvor ender vi?,Økonomi,Måned for måned,Tal,Budget,Til underskrift,e-conomic,Betalingsplan,Stade,UE,Tilbud,Timer,Disponeret,Fase,Bemanding,Montører,Datakilder",
     names.join(","),
   );
   // Without its button (as before the fix), the check below says so rather than the run stopping here.

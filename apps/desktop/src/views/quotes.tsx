@@ -14,7 +14,7 @@ import { figuresOf, inStage, monthsOf, quotesReport, reasonsOf, type Sale, type 
 import { mayApprove, mayWrite, type Records, recordsHere } from "../lib/records.ts";
 import { cn } from "../lib/utils.ts";
 import { amount, draftKey, failureText, keptDrafts } from "./calculation-editor.tsx";
-import { DoneBar, QuoteActs, QuoteFields, QuoteLine, type SalesHand, StageMark, useSales, WhyLost } from "./quote-card.tsx";
+import { DoneBar, QuoteActs, QuoteFields, QuoteLine, QuoteTo, type SalesHand, StageMark, useSales, WhyLost } from "./quote-card.tsx";
 import {
   BOTTOM,
   barPath,
@@ -495,7 +495,7 @@ function Row({
           {head.title}
         </button>
         <span className="truncate text-ink-3 @max-[700px]/work:col-start-1 @max-[700px]/work:row-start-2 @max-[700px]/work:text-note">
-          {sale.customer ?? ""}
+          <QuoteTo sale={sale} row />
         </span>
         <span className="flex flex-wrap items-center justify-end gap-x-3 text-right text-ink-3 text-note tabular-nums @max-[700px]/work:col-span-2 @max-[700px]/work:col-start-2 @max-[700px]/work:row-start-2">
           {may ? (
@@ -711,7 +711,7 @@ function Card({
           </button>
         ) : null}
         <span className={cn("col-span-2 truncate text-body", sale.customer ? "text-ink-2" : "text-ink-3")}>
-          {sale.customer ?? q.card.noCustomer}
+          <QuoteTo sale={sale} none={q.card.noCustomer} />
         </span>
       </div>
       <p

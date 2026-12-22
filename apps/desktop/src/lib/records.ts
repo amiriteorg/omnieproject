@@ -173,6 +173,8 @@ export interface QuoteRow {
   readonly quote: { readonly id: string; readonly version: number; readonly body: unknown } | null;
   /** The first line of who it is to. */
   readonly customer: string | null;
+  /** The number its offers have in the organization's series, "2026-014" (ADR-0010 amendment 5); null until one is made. */
+  readonly number: string | null;
 }
 
 export interface Records {
@@ -202,6 +204,10 @@ export interface Records {
   hoursCost(project: string): Promise<Result<HoursCost>>;
   /** Every calculation with its quote, newest first. `cut`: there are more than were read. */
   quotes(): Promise<Result<{ readonly quotes: readonly QuoteRow[]; readonly cut: boolean; readonly names: Names }>>;
+  /** The number a calculation's offers have, "2026-014"; null until one is made. */
+  offerNumber(calculation: string): Promise<Result<string | null>>;
+  /** The same, given now if it has none: the year's next, once and for good. */
+  giveOfferNumber(calculation: string): Promise<Result<string>>;
   /** Who a calculation's offer is to. */
   customer(calculation: string): Promise<Result<Customer>>;
   /** Keeps it, or blanks it for good (null), from the revision it was read at. Someone wrote in between: `kept` is false,

@@ -274,8 +274,11 @@ for (const theme of ["dark", "light"]) {
     await pg.waitForTimeout(300);
     await audit(pg, `project ${tag}`);
     await pg.locator(".finance").getByRole("button", { name: t.table }).first().click();
+    // From the top: scrolled to that button, a line of the costs was half behind the sections bar, and too small by that alone
+    // (it passes with nothing stuck in place).
+    await pg.evaluate(() => window.scrollTo(0, 0));
     await audit(pg, `project table ${tag}`);
-    await pg.locator("section.economic-costs button:not(.about)").click();
+    await pg.locator("section.economic-costs button:not(.about, .fold)").click();
     await pg.locator("section.economic-costs table").first().waitFor();
     await audit(pg, `project e-conomic ${tag}`);
     // A project ending better than its original budget: the verdict in green, in both themes.

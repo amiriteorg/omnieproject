@@ -5,6 +5,7 @@ import type { DocumentBlock, PdfDocument } from "./export.ts";
 import offerCase from "./offer-case.json";
 import {
   addDays,
+  calculationCode,
   carriedOffer,
   defaultOffer,
   freeName,
@@ -12,7 +13,6 @@ import {
   type OfferSource,
   offerDocument,
   offerFlaws,
-  offerNumber,
   recipientLines,
   recipientText,
   today,
@@ -70,6 +70,7 @@ const source = (
   sender: "Eksempel Altaner ApS",
   to: ["Andelsboligforeningen Testgården", "Testvej 12", "8000 Aarhus C"],
   saved,
+  number: "2026-014",
   today: "2026-12-19",
 });
 
@@ -101,15 +102,22 @@ describe("an offer from a calculation (module 2)", () => {
       facts: [
         { label: "Dato", value: "19. december 2026" },
         { label: "Gyldigt til", value: "18. januar 2027" },
-        { label: "Tilbud nr.", value: "7F3A2C1D-2" },
+        { label: "Tilbud nr.", value: "2026-014" },
       ],
     });
     expect(block(document, "title")?.text).toBe("Tilbud: Altaner, Testvej 12");
     expect(document.title).toBe("Tilbud: Altaner, Testvej 12");
     expect(document.mark).toBeUndefined();
-    expect(document.footer).toEqual({ text: "Tilbud 7F3A2C1D-2", page: "Side {page} af {pages}" });
+    expect(document.footer).toEqual({ text: "Tilbud 2026-014 · v2", page: "Side {page} af {pages}" });
     expect(block(document, "sign")?.lines).toEqual(["Dato og underskrift, kunden", "Dato og underskrift, Eksempel Altaner ApS"]);
     // The number and the date name the file: never the title, which may hold a customer's name or address.
+    expect(name).toBe("tilbud-2026-014-2026-12-19.pdf");
+  });
+
+  it("without a number of the series, is named by its calculation and version", () => {
+    const { document, name } = made({ ...source(), number: null });
+    expect(block(document, "addressed")?.facts[2]).toEqual({ label: "Tilbud nr.", value: "7F3A2C1D-2" });
+    expect(document.footer.text).toBe("Tilbud 7F3A2C1D-2");
     expect(name).toBe("tilbud-7F3A2C1D-2-2026-12-19.pdf");
   });
 
@@ -231,7 +239,7 @@ describe("an offer from a calculation (module 2)", () => {
   });
 
   it("numbers and dates as the offer says them", () => {
-    expect(offerNumber({ id: "0b9e-41", version: 12 })).toBe("0B9E41-12");
+    expect(calculationCode({ id: "0b9e-41", version: 12 })).toBe("0B9E41-12");
     expect(addDays("2026-12-19", 30)).toBe("2027-01-18");
     expect(addDays("2028-02-28", 1)).toBe("2028-02-29");
   });
@@ -246,7 +254,7 @@ describe("an offer from a calculation (module 2)", () => {
     if (!offer.ok) throw new Error(offer.reason);
     expect(offer.document.lang).toBe("en");
     expect(block(offer.document, "totals")?.rows.map((r) => r.label)).toEqual(["Total excl. VAT", "VAT 25%", "Total incl. VAT"]);
-    expect(offer.name).toBe("offer-7F3A2C1D-2-2026-12-19.pdf");
+    expect(offer.name).toBe("offer-2026-014-2026-12-19.pdf");
   });
 });
 

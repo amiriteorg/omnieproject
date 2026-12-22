@@ -1,4 +1,5 @@
 import { type ComponentProps, createContext, type ReactNode, useContext, useEffect, useId, useState } from "react";
+import { FoldSays, FoldTitle, foldProps, useFold } from "@/components/fold.tsx";
 import { Ring } from "@/components/shell/mark.tsx";
 import { Button } from "@/components/ui/button.tsx";
 import { Skeleton } from "@/components/ui/skeleton.tsx";
@@ -11,13 +12,23 @@ import { cn } from "@/lib/utils.ts";
 
 /** A section of a page: its heading and its work, straight on the page, set apart by room and not by a box (the owner,
  * 2026-12-22: "my eyes dont know where to go"). Its insides are inset 20px, taken back here so that words line up with
- * the page's own, and a row's hover reaches past them. A `<section>` named by its heading, or another element. */
+ * the page's own, and a row's hover reaches past them. A `<section>` named by its heading, or another element. On a page
+ * whose sections fold (components/fold.tsx), one named by a heading that folds is a row until it is opened. */
 export function Panel({
   as: Tag = "section",
   className,
   ...props
 }: Omit<ComponentProps<"section">, "ref"> & { as?: "section" | "div" | "article" }) {
-  return <Tag data-slot="card" className={cn("panel -mx-5 min-w-0 rounded-lg text-card-foreground", className)} {...props} />;
+  const id = props["aria-labelledby"];
+  const fold = useFold(id);
+  return (
+    <Tag
+      data-slot="card"
+      {...foldProps(id, fold)}
+      className={cn("panel -mx-5 min-w-0 rounded-lg text-card-foreground", className)}
+      {...props}
+    />
+  );
 }
 
 /** Key figures: a row of four (two by two where the work area is narrow), each a word and its amount, with room between them and no box. It is positioned so that
@@ -105,7 +116,7 @@ export function Kept({ children, shared = false }: { children: ReactNode; shared
 
 /** A panel's head: its title (an h2 with the id the panel is named by, stopping below the section bar when led to), a
  * line of live fact under it (`description`), what the panel is behind the ⓘ (`info`), where its records are kept
- * (`kept`), and its actions at the right. */
+ * (`kept`), and its actions at the right. Folded, it is the title and `says` (else the live fact). */
 export function PanelHead({
   id,
   title,
@@ -114,6 +125,7 @@ export function PanelHead({
   kept,
   shared = false,
   actions,
+  says,
   className,
   children,
 }: {
@@ -128,32 +140,36 @@ export function PanelHead({
   /** Kept by the office together, not on this computer. */
   shared?: boolean;
   actions?: ReactNode;
+  /** The one figure the panel is about, said on its row while it is folded. */
+  says?: ReactNode;
   className?: string;
   children?: ReactNode;
 }) {
   const about = useAbout();
+  const fold = useFold(id);
   return (
-    <header className={cn("flex flex-wrap items-start justify-between gap-x-4 gap-y-2 px-5 pt-4", className)}>
+    <header data-fold-head="" className={cn("flex flex-wrap items-start justify-between gap-x-4 gap-y-2 px-5 pt-4", className)}>
       <div className="grid min-w-0 gap-1">
         <div className="flex min-w-0 flex-wrap items-center gap-1.5">
           <h2
             id={id}
             className="m-0 flex scroll-mt-[64px] flex-wrap items-center gap-2 font-semibold text-title text-ink tracking-[-0.01em]"
           >
-            {title}
+            <FoldTitle fold={fold}>{title}</FoldTitle>
           </h2>
-          {info ? <AboutButton about={about} of={id} /> : null}
-          {kept ? <Kept shared={shared}>{kept}</Kept> : null}
+          {info && fold?.open !== false ? <AboutButton about={about} of={id} /> : null}
+          {kept && fold?.open !== false ? <Kept shared={shared}>{kept}</Kept> : null}
         </div>
-        {description ? <p className="m-0 max-w-[68ch] text-body text-ink-3">{description}</p> : null}
-        {info ? (
+        {description && fold?.open !== false ? <p className="m-0 max-w-[68ch] text-body text-ink-3">{description}</p> : null}
+        {info && fold?.open !== false ? (
           <AboutText about={about} className="[&>*+*]:mt-1">
             {info}
           </AboutText>
         ) : null}
       </div>
+      <FoldSays fold={fold}>{says ?? description}</FoldSays>
       {children}
-      {actions ? <div className="flex flex-wrap items-center gap-2">{actions}</div> : null}
+      {actions ? <div className="fold-rest flex flex-wrap items-center gap-2">{actions}</div> : null}
     </header>
   );
 }

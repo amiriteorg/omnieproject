@@ -83,24 +83,50 @@ describe("the portal's records, from the page", () => {
       currency: "DKK",
       quote: { id: OTHER, version: 1, body: { format: 1 } },
       customer: "Prøve A/S",
+      number: "2026-014",
     };
-    const none = { head: HEAD, price: null, currency: null, quote: null, customer: null };
+    const none = { head: HEAD, price: null, currency: null, quote: null, customer: null, number: null };
     const { records, asked } = portal(() =>
       json({
-        quotes: [row, none, { ...row, head: null }, { ...row, quote: { id: 1, version: "x" } }, { ...row, price: "mange" }, "x"],
+        quotes: [
+          row,
+          none,
+          { ...row, head: null },
+          { ...row, quote: { id: 1, version: "x" } },
+          { ...row, price: "mange" },
+          { ...row, number: "14" },
+          "x",
+        ],
         cut: true,
         names: { u1: "Ida" },
       }),
     );
     expect(await records.quotes()).toEqual({
       ok: true,
-      value: { quotes: [row, none, { ...row, price: null }], cut: true, names: { u1: "Ida" } },
+      value: { quotes: [row, none, { ...row, price: null }, { ...row, number: null }], cut: true, names: { u1: "Ida" } },
     });
     expect(asked.map((a) => a.url)).toEqual(["/api/quotes"]);
     for (const problem of ["quote-exists", "quote-no-calculation", "quote-no-version", "quote-ahead"]) {
       const refused = portal(() => json({ error: "bad_basis", problem }, 409));
       expect(await refused.records.create("quote", DRAFT)).toEqual({ ok: false, failure: { code: "bad-basis", problem } });
     }
+  });
+
+  it("asks for an offer's number and has one given, and takes nothing else for one (ADR-0010 amendment 5)", async () => {
+    const { records, asked } = portal(() => json({ number: "2026-014" }));
+    expect(await records.offerNumber(ID)).toEqual({ ok: true, value: "2026-014" });
+    expect(await records.giveOfferNumber(ID)).toEqual({ ok: true, value: "2026-014" });
+    expect(asked.map((a) => [a.init.method ?? "GET", a.url])).toEqual([
+      ["GET", `/api/offer-number/${ID}`],
+      ["POST", `/api/offer-number/${ID}`],
+    ]);
+    const none = portal(() => json({ number: null }));
+    expect(await none.records.offerNumber(ID)).toEqual({ ok: true, value: null });
+    expect(await none.records.giveOfferNumber(ID)).toEqual({ ok: false, failure: { code: "unexpected" } });
+    const refused = portal(() => json({ error: "forbidden" }, 403));
+    expect(await refused.records.giveOfferNumber(ID)).toEqual({ ok: false, failure: { code: "forbidden" } });
+    expect(await refused.records.giveOfferNumber("../x")).toEqual({ ok: false, failure: { code: "bad-input" } });
+    expect(refused.asked).toHaveLength(1);
   });
 
   it("a save that lost a race says who saved in between; one after approval says it is approved", async () => {

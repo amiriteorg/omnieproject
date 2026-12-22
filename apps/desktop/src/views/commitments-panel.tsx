@@ -4,7 +4,7 @@ import { Confirm } from "../components/confirm.tsx";
 import { FIELD, FIELD_LABEL, LINK, SELECT } from "../components/page.tsx";
 import { Panel, PanelHead, QuietButton } from "../components/panel.tsx";
 import { Button } from "../components/ui/button.tsx";
-import { errorText } from "../components.tsx";
+import { errorText, Money } from "../components.tsx";
 import { Icon } from "../icons.tsx";
 import { amountForInput, noteText } from "../lib/adjust.ts";
 import {
@@ -150,6 +150,7 @@ export function CommitmentsPanel({ t, lang, row, committing }: { t: DesktopUi; l
         title={t.commitments.title}
         info={t.commitments.intro}
         kept={t.app.keptHere}
+        says={list.length > 0 && total !== null ? <Money lang={lang} amount={total} /> : undefined}
         actions={
           unreadable || !committing.ready || draft ? undefined : (
             <QuietButton

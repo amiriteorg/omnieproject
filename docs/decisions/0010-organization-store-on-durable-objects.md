@@ -60,6 +60,15 @@
     puts the change into that and tries again. Where both changed the same thing, nothing is kept and the person is told.
   - Every fitter with a user is on it under their user's name. A plan kept in one browser from before is offered to be put
     into the shared one, and is never sent without that press.
+- **Amendment 5, decided by the product owner 2026-12-22:** an offer has a number in the organization's own series,
+  2026-014, in place of a code made from its record's ID.
+  - It is given to a calculation when its first offer is made, and is its for good: every later offer of it has the same.
+    The page asks for it and never names one (`/api/offer-number/<calculation>`), so it can't choose or repeat it. The series
+    begins again each year, by the date in Denmark.
+  - It is a row of its own (`offer_number`, store migration 6) with who had it given and when. The database gives only the
+    next of the year, once per calculation, and never changes or takes back one (OMN12).
+  - Who writes calculations gives it, and who reads them reads it. It says nothing of who the customer is.
+  - An offer made before it keeps the code it was sent with on the customer's copy; made again, it takes a number.
 - **Keeps:**
   - ADR-0005 decision 6's rules, enforced by the database: OMN01, OMN03, OMN04, OMN05, OMN06 and OMN07. OMN02 arrives
     with change orders (module 4).
@@ -142,6 +151,7 @@ refused:
 | OMN09 | A customer's details are never in a version or the audit trail: they are blanked for good (amendment 2). |
 | OMN10 | The crew plan is the organization's one, kept only as it stands; its trail says who and when, never what (amendment 4). |
 | OMN11 | A shared workbook is erased whole or not at all, with a reason, and nothing is put in it again; its trail never says what it held (ADR-0012). |
+| OMN12 | An offer's number is the organization's next of its year, given to a calculation once: never changed, never given again (amendment 5). |
 
 - **The audit trail is written by triggers**, in the same transaction, from what the change itself records: who, when,
   which version, and for an approval the role and the rationale. No write path can leave it out.

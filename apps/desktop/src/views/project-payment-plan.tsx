@@ -1,6 +1,7 @@
 import { parseDecimal } from "@omnie/finance";
 import { type DesktopUi, fill, formatAgo, type Lang } from "@omnie/localization";
 import { type ReactNode, useEffect, useState } from "react";
+import { SaysOf } from "../components/fold.tsx";
 import { KpiStrip, Panel, PanelHead, Reading } from "../components/panel.tsx";
 import { Button } from "../components/ui/button.tsx";
 import { Icon } from "../icons.tsx";
@@ -170,6 +171,12 @@ export function ProjectPaymentPlanPanel({
           id="project-payment-plan"
           title={p.project.title}
           description={fill(p.project.next, { next: nextText(t, lang, next) })}
+          says={
+            <>
+              <SaysOf>{p.toInvoice}</SaysOf>
+              {money(lang, plan.figures.toInvoice)}
+            </>
+          }
           actions={
             <Button type="button" size="sm" variant="outline" onClick={() => toPaymentPlans({ kind: "plan", id: plan.head.id })}>
               {p.project.open}

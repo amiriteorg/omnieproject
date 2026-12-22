@@ -1,4 +1,5 @@
 import { type RefObject, useEffect, useRef, useState } from "react";
+import { reveal } from "./fold.tsx";
 import { useScrollEdges } from "./scroll-x.tsx";
 import { Button } from "./ui/button.tsx";
 
@@ -10,6 +11,8 @@ import { Button } from "./ui/button.tsx";
  * only while it has it: a row or heading clicked with the mouse never shows a focus ring of its own (the review of #76). */
 export function bringTo(element: HTMLElement | null, block: ScrollLogicalPosition) {
   if (!element) return;
+  // Folded away, it is opened first (components/fold.tsx).
+  reveal(element);
   element.scrollIntoView({ block });
   if (!element.hasAttribute("tabindex")) {
     element.setAttribute("tabindex", "-1");

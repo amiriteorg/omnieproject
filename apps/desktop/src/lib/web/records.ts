@@ -180,6 +180,10 @@ function customer(value: unknown): Customer | null {
     : null;
 }
 
+/** An offer's number, as the organization's series writes it. */
+const OFFER_NUMBER = /^\d{4}-\d{3,}$/;
+const offerNumber = (v: unknown): string | null => (typeof v === "string" && OFFER_NUMBER.test(v) ? v : null);
+
 /** A calculation with its quote as the portal answers one; anything else is left out. */
 function quoteRow(item: unknown): QuoteRow[] {
   const q = (typeof item === "object" && item !== null ? item : {}) as Record<string, unknown>;
@@ -194,6 +198,7 @@ function quoteRow(item: unknown): QuoteRow[] {
       currency: q.currency,
       quote: kept && { id: kept.id as string, version: kept.version as number, body: kept.body },
       customer: q.customer,
+      number: offerNumber(q.number),
     },
   ];
 }
@@ -299,6 +304,16 @@ export function webRecords(orgId: string, fetcher: Fetch = (url, init) => fetch(
         cut: b.cut === true,
         names: names(b),
       }));
+    },
+    async offerNumber(calculation) {
+      if (!ID.test(calculation)) return refused();
+      return call(fetcher, orgId, `/api/offer-number/${calculation}`, {}, (b) => offerNumber(b.number));
+    },
+    async giveOfferNumber(calculation) {
+      if (!ID.test(calculation)) return refused();
+      const got = await call(fetcher, orgId, `/api/offer-number/${calculation}`, json("POST", {}), (b) => offerNumber(b.number));
+      if (!got.ok) return got;
+      return got.value ? { ok: true, value: got.value } : { ok: false, failure: { code: "unexpected" } };
     },
     async customer(calculation) {
       if (!ID.test(calculation)) return refused();

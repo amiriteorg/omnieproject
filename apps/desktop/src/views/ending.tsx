@@ -650,10 +650,11 @@ export function WhereWeEnd({
 // Disponeret, Bemanding beside Fase before Montører and Datakilder.
 const SECTIONS = [
   [["ending-title"], "sectionEnding"],
-  [["project-budget-title"], "sectionBudget"],
-  [["to-sign"], "sectionToSign"],
   [["finances-title"], "sectionEconomy"],
   [["months-title"], "sectionMonths"],
+  [["figures-title"], "sectionFigures"],
+  [["project-budget-title"], "sectionBudget"],
+  [["to-sign"], "sectionToSign"],
   [["economic-costs"], "sectionEconomic"],
   [["project-payment-plan", "payments-title"], "sectionPayments"],
   [["project-stade"], "sectionStade"],

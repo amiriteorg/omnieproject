@@ -30,7 +30,7 @@ describe("the schema", () => {
   it("migrates once, and again changes nothing", async () => {
     const { store, sql } = await memoryStore();
     await store.migrate(LATER);
-    expect(sql.all("SELECT n FROM schema_migration")).toEqual([{ n: 1 }, { n: 2 }, { n: 3 }, { n: 4 }, { n: 5 }]);
+    expect(sql.all("SELECT n FROM schema_migration")).toEqual([{ n: 1 }, { n: 2 }, { n: 3 }, { n: 4 }, { n: 5 }, { n: 6 }]);
   });
 
   it("refuses a store whose applied migration has another form, changing nothing", async () => {
@@ -102,6 +102,92 @@ describe("a customer beside a record (OMN09)", () => {
     await store.approve({ kind: "calculation", id, expected: 1, ...APPROVAL });
     expect(await keep(store, id, 0, WHO)).toMatchObject({ ok: true });
     expect((await store.get("calculation", id))?.head).toMatchObject({ version: 1, state: "approved", updatedAt: AT });
+  });
+});
+
+describe("an offer's number (OMN12)", () => {
+  const give = (store: RecordStore, calculation: string, year = 2026) => store.giveOfferNumber({ calculation, year, actor: anna, at: AT });
+  const another = async (store: RecordStore, title: string) => {
+    const made = await store.create({ kind: "calculation", project: null, title, body: {}, note: null, actor: anna, at: AT });
+    if (!made.ok) throw new Error("not made");
+    return made.head.id;
+  };
+
+  it("is the next of its year, given once, and begins again with the year", async () => {
+    const { store, id } = await withCalculation();
+    expect(await store.offerNumber(id)).toBeNull();
+    expect(await give(store, id)).toBe("2026-001");
+    // Asked again, also the year after: the number it has.
+    expect(await give(store, id, 2027)).toBe("2026-001");
+    const second = await another(store, "Testvej 3");
+    const third = await another(store, "Testvej 5");
+    expect(await give(store, second)).toBe("2026-002");
+    expect(await give(store, third, 2027)).toBe("2027-001");
+    expect((await store.quotes()).quotes.map((q) => [q.head.id, q.number]).sort()).toEqual(
+      [
+        [id, "2026-001"],
+        [second, "2026-002"],
+        [third, "2027-001"],
+      ].sort(),
+    );
+    expect(await store.offerNumber(second)).toBe("2026-002");
+  });
+
+  it("takes three digits, and more past 999", async () => {
+    const { store, sql, id } = await withCalculation();
+    const rows = Array.from({ length: 1000 }, (_, i) => i + 1);
+    for (const n of rows) {
+      const other = `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+      sql.db.exec(
+        `INSERT INTO record (kind, id, project, title, version, state, created_at, created_by, updated_at, updated_by)
+         VALUES ('calculation', '${other}', NULL, 'Test', 1, 'draft', '${AT}', 'user-anna', '${AT}', 'user-anna');
+         INSERT INTO offer_number (calculation, year, n, at, by, by_name) VALUES ('${other}', 2026, ${n}, '${AT}', 'user-anna', 'Anna');`,
+      );
+    }
+    expect(await give(store, id)).toBe("2026-1001");
+  });
+
+  it("is given to a calculation there is, and to nothing else", async () => {
+    const { store } = await withCalculation();
+    expect(await give(store, "00000000-0000-4000-8000-000000000000")).toBeNull();
+    const quote = await store.create({ kind: "quote", project: null, title: "Q", body: {}, note: null, actor: anna, at: AT });
+    expect(quote.ok && (await give(store, quote.head.id))).toBeNull();
+  });
+
+  it("is kept by the database: never changed, taken back, skipped or shared", async () => {
+    const { store, sql, id } = await withCalculation();
+    const second = await another(store, "Testvej 3");
+    await give(store, id);
+    const refused = (statement: string) => expect(() => sql.db.exec(statement), statement).toThrow(/OMN12/);
+    const insert = (calculation: string, n: number) =>
+      `INSERT INTO offer_number (calculation, year, n, at, by, by_name) VALUES ('${calculation}', 2026, ${n}, '${AT}', 'x', 'X')`;
+    refused("UPDATE offer_number SET n = 7");
+    refused("DELETE FROM offer_number");
+    refused(insert(second, 1));
+    refused(insert(second, 3));
+    refused(insert(id, 2));
+    refused(insert("00000000-0000-4000-8000-000000000000", 2));
+    // OR REPLACE deletes without the delete trigger firing: it is refused as it is given.
+    refused(insert(id, 2).replace("INSERT", "INSERT OR REPLACE"));
+    refused(insert(second, 1).replace("INSERT", "INSERT OR REPLACE"));
+    expect(sql.all("SELECT calculation, year, n FROM offer_number")).toEqual([{ calculation: id, year: 2026, n: 1 }]);
+  });
+
+  it("comes to a store that was there before it, whose calculations have none yet", async () => {
+    const sql = nodeSql();
+    const all = [...MIGRATIONS];
+    const before = MIGRATIONS as (readonly string[])[];
+    before.length = 5;
+    const store = new RecordStore(sql);
+    try {
+      await store.migrate(AT);
+    } finally {
+      before.push(...all.slice(5));
+    }
+    const id = await another(store, "Testvej 1");
+    await store.migrate(LATER);
+    expect((await store.quotes()).quotes).toMatchObject([{ head: { id }, number: null }]);
+    expect(await give(store, id)).toBe("2026-001");
   });
 });
 

@@ -106,7 +106,18 @@ describe("the store in workerd", () => {
     await refused(`UPDATE record SET version = 2, title = 'x' WHERE id = '${id}'`, "OMN01");
     expect(await call("org-rules", "probe", "SELECT n FROM schema_migration")).toEqual({
       ok: true,
-      rows: [{ n: 1 }, { n: 2 }, { n: 3 }, { n: 4 }, { n: 5 }],
+      rows: [{ n: 1 }, { n: 2 }, { n: 3 }, { n: 4 }, { n: 5 }, { n: 6 }],
+    });
+  });
+
+  it("gives an offer the next number of its year, once (OMN12)", async () => {
+    const id = await calculation("org-offers");
+    const second = await calculation("org-offers");
+    const give = (calculation: string) => call("org-offers", "giveOfferNumber", { calculation, year: 2026, actor: anna, at: AT });
+    expect(await Promise.all([give(id), give(second), give(id)])).toEqual(["2026-001", "2026-002", "2026-001"]);
+    expect(await call("org-offers", "probe", "UPDATE offer_number SET n = 9")).toMatchObject({
+      ok: false,
+      error: expect.stringContaining("OMN12"),
     });
   });
 

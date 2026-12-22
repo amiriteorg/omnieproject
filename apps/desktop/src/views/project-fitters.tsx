@@ -157,6 +157,7 @@ export function ProjectFittersPanel({
         id="fitters-title"
         title={f.title}
         info={f.intro}
+        says={people.length > 0 ? people.map((p) => p.name).join(", ") : undefined}
         actions={
           toHours ? (
             <QuietButton onClick={toHours}>

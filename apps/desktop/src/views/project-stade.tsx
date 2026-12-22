@@ -172,6 +172,11 @@ export function ProjectStadePanel({
         title={s.project.title}
         description={newest === null ? s.noMonths : undefined}
         info={newest === null ? undefined : source}
+        says={
+          newest === null
+            ? undefined
+            : `${newest.percent === null ? "–" : formatPercent(lang, newest.percent.toFixed())} · ${formatMonth(lang, newest.month)}`
+        }
         actions={
           <Button type="button" size="sm" variant="outline" onClick={() => toStade(number)}>
             {s.project.open}

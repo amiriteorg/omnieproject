@@ -894,6 +894,27 @@ for (const [width, named] of [
   await pg.close();
 }
 
+{
+  // The owner's decision of 2026-12-22: a colour per project. Eight on one page, no two alike, in either theme.
+  const pg = await page({
+    people: [{ id: "p1", name: "Ida Holm", role: "" }],
+    assignments: Array.from({ length: 8 }, (_, i) => ({
+      id: `a${i}`,
+      person: "p1",
+      project: `03${i}`,
+      projectName: "",
+      from: "2026-12-14",
+      weeks: 2,
+    })),
+  });
+  for (const theme of ["light", "dark"]) {
+    await pg.evaluate((t) => document.documentElement.setAttribute("data-theme", t), theme);
+    const edges = await pg.locator(".crew-bar").evaluateAll((bs) => bs.map((b) => getComputedStyle(b).getPropertyValue("--bar")));
+    check(`eight projects have eight colours (${theme})`, edges.length === 8 && new Set(edges).size === 8, edges.join(" "));
+  }
+  await pg.close();
+}
+
 // ── Who is free in the weeks asked (place 8 of docs/plans/thinking-out-loud.md) ────────────────────────────────────────
 {
   const axe = readFileSync(createRequire(import.meta.url).resolve("axe-core/axe.min.js"), "utf8");

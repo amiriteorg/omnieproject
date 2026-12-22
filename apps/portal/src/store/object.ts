@@ -17,6 +17,7 @@ import {
   type KeptCrewPlan,
   type Newest,
   type NewestOf,
+  type OfferNumberInput,
   type OrgRecords,
   type QuoteRow,
   type RecordHead,
@@ -97,6 +98,12 @@ export class OrgStore extends DurableObject<Env> implements OrgRecords {
   }
   quotesOf(calculation: string): Promise<string[]> {
     return this.#store.quotesOf(calculation);
+  }
+  offerNumber(calculation: string): Promise<string | null> {
+    return this.#store.offerNumber(calculation);
+  }
+  giveOfferNumber(input: OfferNumberInput): Promise<string | null> {
+    return this.#store.giveOfferNumber(input);
   }
   workbooks(): Promise<{ readonly workbooks: WorkbookHead[]; readonly erased: ErasedWorkbook[] }> {
     return this.#store.workbooks();

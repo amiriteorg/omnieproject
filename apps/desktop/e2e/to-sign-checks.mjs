@@ -57,10 +57,12 @@ async function project(d, { lang = "da", width = 1280, shot, theme = "dark" } = 
   const name = shown ? await pg.getByRole("region", { name: lang === "da" ? "Til underskrift" : "To be signed" }).count() : 0;
   const order = shown
     ? await pg.evaluate(() => {
-        const a = document.querySelector(".stands"),
-          b = document.querySelector(".to-sign"),
-          c = document.querySelector(".finances") || document.querySelector(".section-title");
-        return !!(a && b && c && a.compareDocumentPosition(b) & 4 && b.compareDocumentPosition(c) & 4);
+        const a = document.querySelector(".finances"),
+          b = document.querySelector(".stands"),
+          c = document.querySelector(".to-sign"),
+          d = document.getElementById("sources-title");
+        const under = (x, y) => (x.compareDocumentPosition(y) & 4) !== 0;
+        return !!(a && b && c && d && under(a, b) && under(b, c) && under(c, d));
       })
     : false;
   if (shot && shown) await panel.screenshot({ path: shot });
@@ -86,7 +88,7 @@ check(
     r.about.startsWith("Ændringer, arket markerer som ikke underskrevet."),
   `${r.text} // ${r.about}`,
 );
-check("under the panels, above Økonomi", r.order);
+check("under Økonomi and Tal, above Datakilder", r.order);
 r = await project(
   data({
     count: 23,

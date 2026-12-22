@@ -330,6 +330,7 @@ export function Palette({
                 <span className={cn("option-side ml-auto flex-none text-note", QUIET_ON_CHOSEN)}>
                   {t.palette.record[choice.of.kind]}
                   {choice.of.kind === "firm" && choice.of.number ? ` · ${choice.of.number}` : ""}
+                  {choice.of.offer ? ` · ${choice.of.offer}` : ""}
                 </span>
               </>
             ) : (

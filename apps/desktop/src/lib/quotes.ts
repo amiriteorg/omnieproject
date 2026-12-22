@@ -33,6 +33,8 @@ export interface Sale {
   /** The price as it is, and its currency, for one that isn't in kroner. */
   readonly price: { readonly amount: string; readonly currency: string } | null;
   readonly customer: string | null;
+  /** Its offers' number, "2026-014"; null until one is made. */
+  readonly number: string | null;
   readonly quote: Quote;
   /** The quote's own record; null where it has none yet. */
   readonly kept: { readonly id: string; readonly version: number } | null;
@@ -64,6 +66,7 @@ export function saleOf(row: QuoteRow, today: string): Sale {
     value: row.currency === "DKK" ? row.price : null,
     price: row.price !== null && row.currency !== null ? { amount: row.price, currency: row.currency } : null,
     customer: row.customer,
+    number: row.number,
     quote,
     kept: row.quote ? { id: row.quote.id, version: row.quote.version } : null,
     unread: read !== null && !read.ok,
@@ -225,6 +228,7 @@ export function quotesReport(q: DesktopUi["quotes"], sales: readonly Sale[]): Re
       look: "plain" as const,
       cells: [
         text(s.head.title),
+        text(s.number),
         text(s.customer),
         text(q.stages[s.stage]),
         s.price ? ({ kind: "amount", amount: s.price.amount } as const) : null,
@@ -244,12 +248,12 @@ export function quotesReport(q: DesktopUi["quotes"], sales: readonly Sale[]): Re
       {
         sheet: x.sheet,
         title: null,
-        header: [x.quote, x.customer, x.stage, x.value, x.currency, x.sent, x.followUp, x.decided, x.reason, x.source, x.project],
+        header: [x.quote, x.number, x.customer, x.stage, x.value, x.currency, x.sent, x.followUp, x.decided, x.reason, x.source, x.project],
         rows,
         notes: [],
         freezeColumns: 1,
         // One currency alone adds up.
-        reads: { lead: [0], quiet: [2, 4, 9, 10], ...(other ? {} : { total: { label: x.total, columns: [3] } }) },
+        reads: { lead: [0], quiet: [1, 3, 5, 10, 11], ...(other ? {} : { total: { label: x.total, columns: [4] } }) },
       },
     ],
   };

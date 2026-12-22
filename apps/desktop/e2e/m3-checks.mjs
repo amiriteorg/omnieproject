@@ -123,7 +123,7 @@ for (const theme of ["dark"]) {
     heights.project = await pg.locator(".view-actions button").evaluateAll((els) => els.map((e) => e.getBoundingClientRect().height));
     // The ⓘ beside a title isn't an action of the panel: it has its own size, checked below.
     heights.sections = await pg
-      .locator(".finances-head button:not(.about), section.crew-on header button:not(.about)")
+      .locator(".finances-head button:not(.about, .fold), section.crew-on header button:not(.about, .fold)")
       .evaluateAll((els) => els.map((e) => e.getBoundingClientRect().height));
     heights.about = await pg.locator("main button.about").evaluateAll((els) =>
       els.map((e) => {

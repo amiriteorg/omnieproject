@@ -1,6 +1,7 @@
 import { budgetFigures, changeOrderTotals, compareBudgets, type Dec, type ProjectBudget, withChangeOrders } from "@omnie/finance";
 import { type DesktopUi, fill, formatDateTime, formatMoney, formatPercent, type Lang } from "@omnie/localization";
 import { type ReactNode, useCallback, useEffect, useState } from "react";
+import { SaysOf } from "../components/fold.tsx";
 import { KpiStrip, Panel, PanelHead, QuietButton, Reading } from "../components/panel.tsx";
 import { Button } from "../components/ui/button.tsx";
 import { KPI_NOTE, Money } from "../components.tsx";
@@ -127,6 +128,16 @@ export function ProjectBudgetPanel({
         id="project-budget-title"
         title={p.title}
         info={p.note}
+        says={
+          current ? (
+            <>
+              <SaysOf>{b.editor.cost}</SaysOf>
+              {money(lang, current.figures.cost)}
+            </>
+          ) : ready ? (
+            p.noneSays
+          ) : undefined
+        }
         actions={
           current ? (
             <QuietButton onClick={() => toBudgets({ kind: "budget", id: current.head.id })}>

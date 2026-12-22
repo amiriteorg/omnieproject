@@ -1,5 +1,6 @@
 import { type DesktopUi, fill, formatAgo, formatDate, formatMoney, formatPercent, type Lang } from "@omnie/localization";
 import { useEffect, useRef, useState } from "react";
+import { FoldSays, FoldTitle, useFold } from "../components/fold.tsx";
 import { AboutButton, AboutText, Kept, Panel, QuietButton, useAbout } from "../components/panel.tsx";
 import { ScrollX } from "../components/scroll-x.tsx";
 import { Ring } from "../components/shell/mark.tsx";
@@ -305,6 +306,7 @@ export function EconomicCosts({
   }, []);
   const [error, setError] = useState<string | null>(null);
   const about = useAbout();
+  const fold = useFold("economic-costs");
   // Only where the project is paired, and its connection lets a read through: a button that can only fail isn't
   // offered.
   const connection = data.connections.find((c) => c.id === row.economic?.connectionId);
@@ -348,15 +350,22 @@ export function EconomicCosts({
       aria-labelledby="economic-costs"
       aria-busy={reading}
     >
-      <div className="economic-head mb-1 flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+      <div data-fold-head="" className="economic-head mb-1 flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
         <div className="flex flex-wrap items-center gap-1.5">
           <h2 id="economic-costs" className="economic-title m-0 scroll-mt-[64px] font-semibold text-title text-ink tracking-[-0.005em]">
-            {t.economic.title}
+            <FoldTitle fold={fold}>{t.economic.title}</FoldTitle>
           </h2>
-          <AboutButton about={about} of="economic-costs" />
-          <Kept>{t.app.notKept}</Kept>
+          {fold?.open === false ? null : (
+            <>
+              <AboutButton about={about} of="economic-costs" />
+              <Kept>{t.app.notKept}</Kept>
+            </>
+          )}
         </div>
-        <QuietButton disabled={reading} onClick={() => void fetchNow()}>
+        <FoldSays fold={fold}>
+          {read?.total != null ? formatMoney(lang, read.total, read.currency) : read ? null : t.economic.notRead}
+        </FoldSays>
+        <QuietButton className="fold-rest" disabled={reading} onClick={() => void fetchNow()}>
           {/* While e-conomic is read, the hook turns in the refresh icon's place, as in the sidebar. */}
           {reading ? <Ring className="size-4 motion-safe:animate-spin" /> : <Icon name="refresh" size={15} />}
           {reading ? t.economic.reading : read ? t.economic.readAgain : t.economic.read}

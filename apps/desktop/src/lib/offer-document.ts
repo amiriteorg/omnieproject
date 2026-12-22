@@ -73,6 +73,9 @@ export interface OfferSource {
   readonly to: readonly string[];
   /** The saved version it shows, or null for a draft: changes not saved, or never saved. */
   readonly saved: { readonly id: string; readonly version: number } | null;
+  /** The number it has in the organization's series, "2026-014" (ADR-0010 amendment 5); null for one made by someone who
+   * may not give it one, which is named by its calculation instead (`calculationCode`). */
+  readonly number: string | null;
   /** Its date, YYYY-MM-DD. */
   readonly today: string;
 }
@@ -84,8 +87,8 @@ export type OfferDocument =
   /** A type has no price (a fixed price over a cost of 0 or less). */
   | { readonly ok: false; readonly reason: "no-price" };
 
-/** The offer's number: the calculation's first eight characters and its version, "7F3A2C1D-3". */
-export const offerNumber = (saved: { readonly id: string; readonly version: number }): string =>
+/** What an offer without a number is called: the calculation's first eight characters and its version, "7F3A2C1D-3". */
+export const calculationCode = (saved: { readonly id: string; readonly version: number }): string =>
   `${saved.id
     .replace(/[^A-Za-z0-9]/g, "")
     .slice(0, 8)
@@ -126,7 +129,9 @@ export function offerDocument(c: OfferUi, lang: Lang, source: OfferSource): Offe
   const totals = offerTotals(figures.price.value, offer.vatPercent);
 
   const title = fill(c.title, { title: offer.title || source.title });
-  const number = source.saved ? offerNumber(source.saved) : null;
+  // Sent again after a change, an offer keeps its number; the foot of the page says which version of the calculation it is.
+  const number = source.saved ? (source.number ?? calculationCode(source.saved)) : null;
+  const reference = source.saved && source.number ? `${source.number} · v${source.saved.version}` : number;
   const facts = [
     { label: c.date, value: formatDate(lang, source.today) },
     { label: c.validUntil, value: formatDate(lang, addDays(source.today, offer.validDays)) },
@@ -170,7 +175,7 @@ export function offerDocument(c: OfferUi, lang: Lang, source: OfferSource): Offe
     sender: { name: source.sender },
     ...(number ? {} : { mark: c.draft }),
     blocks,
-    footer: { text: number ? fill(c.footer, { reference: number }) : c.footerDraft, page: c.page },
+    footer: { text: reference ? fill(c.footer, { reference }) : c.footerDraft, page: c.page },
   };
   const name = exportName(number ? [c.fileWord, number] : [c.fileWord], new Date(`${source.today}T12:00:00Z`), "pdf");
   return { ok: true, document, name };
