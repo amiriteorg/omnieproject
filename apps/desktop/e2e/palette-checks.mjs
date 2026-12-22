@@ -234,10 +234,15 @@ const active = (pg) =>
   );
   const color = await pg.evaluate(() => {
     const n = document.querySelector('.palette [aria-selected="true"] .option-number');
-    return [getComputedStyle(n).color, getComputedStyle(document.documentElement).getPropertyValue("--ink-2").trim()];
+    const probe = document.createElement("span");
+    probe.style.color = "var(--ink-2)";
+    document.body.append(probe);
+    const ink2 = getComputedStyle(probe).color;
+    probe.remove();
+    return [getComputedStyle(n).color, ink2];
   });
-  // Secondary Ink, #3f3f3c in light, the default.
-  check("the chosen row's number in Secondary Ink", color[0] === "rgb(63, 63, 60)" && color[1] === "#3f3f3c", color.join(" / "));
+  // Secondary Ink, by its own token.
+  check("the chosen row's number in Secondary Ink", color[0] === color[1], color.join(" / "));
   await pg.keyboard.press("Escape");
   // On a Mac, Ctrl K is a field's own key (delete to the end of the line): it doesn't open it. Held, ⌘K acts once.
   await pg.keyboard.press("Control+k");

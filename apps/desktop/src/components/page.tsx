@@ -50,7 +50,7 @@ export function PageHead({
   const headingId = useId();
   return (
     <>
-      <header className={cn("view-head page-bar", className)}>
+      <header className={cn("view-head page-bar", parent && "of-record", className)}>
         <div className="view-title flex min-w-0 flex-1 items-center gap-2">
           {parent ? (
             <nav className="crumbs flex flex-none items-center gap-2" aria-label={trail}>
@@ -67,14 +67,20 @@ export function PageHead({
             id={info ? headingId : undefined}
             tabIndex={-1}
             title={typeof title === "string" ? title : undefined}
-            className={cn(H1, parent ? null : "max-[900px]:sr-only")}
+            className={cn(H1, parent ? "max-[600px]:whitespace-normal max-[600px]:text-lead" : "max-[900px]:sr-only")}
           >
             {title}
           </h1>
           {info ? <AboutButton about={about} of={headingId} /> : null}
           {beside}
           {summary ? (
-            <p className={cn("subtitle m-0 min-w-0 shrink-[99] truncate text-ink-3 tabular-nums", parent && "max-[600px]:hidden")}>
+            <p
+              className={cn(
+                "subtitle m-0 min-w-0 shrink-[99] truncate text-ink-3 tabular-nums",
+                // On a phone a place's buttons need the line: its count gives way rather than be cut to a letter or two.
+                !parent && actions && "max-[600px]:sr-only",
+              )}
+            >
               {summary}
             </p>
           ) : null}
@@ -131,6 +137,11 @@ export const PAYLOAD =
 
 /** A field's label above it: 12.5px Ink 2. */
 export const FIELD_LABEL = "text-note text-ink-2";
+
+/** The cells of an editor's table as a sheet's: the text itself, no box round each until it is pointed at or typed in; an
+ * empty one, and any on a touch screen, keeps a tint, so it is seen to be a field (as QUIET_FIELD, for a whole table). */
+export const QUIET_CELLS =
+  "[&_td_:is(input,select,textarea):not([type=checkbox])]:-mx-2 [&_td_:is(input,select,textarea):not([type=checkbox])]:w-[calc(100%+var(--spacing)*4)] [&_td_:is(input,textarea):not([type=checkbox])]:px-2 [&_td_select]:pl-2 [&_td_:is(input,select,textarea):not([type=checkbox]):enabled:not(:focus)]:border-transparent [&_td_:is(input,select,textarea):not([type=checkbox]):enabled:not(:focus)]:bg-transparent [&_td_:is(input,select,textarea):not([type=checkbox]):enabled:not(:focus):hover]:bg-hover [&_td_:is(input,textarea):not([type=checkbox]):enabled:not(:focus):placeholder-shown]:bg-surface-2 pointer-coarse:[&_td_:is(input,select,textarea):not([type=checkbox]):enabled:not(:focus)]:bg-surface-2";
 
 /** On a record's editor (a calculation, a budget, a payment plan, a change order): a field that can't be changed, as on
  * an approved or signed record, reads as text, in ink at full strength, a select without its chevron; not a grey box at

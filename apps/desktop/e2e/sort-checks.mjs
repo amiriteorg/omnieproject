@@ -106,8 +106,13 @@ const r = await pg2.evaluate(() => ({
   scrolled: scrollY,
   top: Math.round(document.querySelector("table.list-table thead th").getBoundingClientRect().top),
   first: Math.round(document.querySelector("table.list-table tbody tr").getBoundingClientRect().top),
+  bar: Math.round(document.querySelector(".page-bar").getBoundingClientRect().bottom),
 }));
-check("scrolled, the header stays at the top of the window", r.scrolled > 1000 && r.top === 0 && r.first < 0, JSON.stringify(r));
+check(
+  "scrolled, the header stays right under the page's bar",
+  r.scrolled > 1000 && Math.abs(r.top - r.bar) <= 1 && r.first < 0,
+  JSON.stringify(r),
+);
 await pg2.mouse.move(5, 5);
 await pg2.screenshot({
   path: `${OUT}/sticky.png`,
@@ -128,10 +133,10 @@ for (let i = 29; i >= 0; i--) {
   if (covered) hidden += 1;
 }
 check("a row focused from the keyboard is never under the stuck header", hidden === 0, `${hidden} covered`);
-// The lines between the head's cells stay while it sticks.
+// The line under the head stays while it sticks.
 await pg2.evaluate(() => scrollTo(0, 900));
 const shadow = await pg2.evaluate(() => getComputedStyle(document.querySelectorAll("table.list-table thead th")[1]).boxShadow);
-check("the head's dividers stick with it", shadow.includes("inset") && shadow.includes("1px 0px 0px 0px"), shadow);
+check("the line under the head sticks with it", shadow.includes("0px -1px 0px 0px inset"), shadow);
 await pg2.close();
 // Sorted by a column a narrow window hides: the toolbar says so, and offers the way back. Faktureret gives way first
 // (a 1280px window still shows it, 1240px doesn't), then Solgt (a 1024px window still shows it, 900px doesn't).

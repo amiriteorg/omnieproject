@@ -446,13 +446,13 @@ function Row({
         drag.dragged === head.id && "opacity-50",
       )}
     >
-      <div className="grid min-h-[42px] grid-cols-[minmax(0,auto)_minmax(0,1fr)_auto_96px_28px] pointer-coarse:grid-cols-[minmax(0,auto)_minmax(0,1fr)_auto_96px_44px] items-center gap-x-3 @max-[700px]/work:grid-cols-[minmax(0,1fr)_auto_auto_auto] @max-[700px]/work:gap-y-0 @max-[700px]/work:py-2">
+      <div className="grid min-h-[42px] grid-cols-[minmax(0,auto)_minmax(0,1fr)_auto_96px_28px] @min-[700px]/work:pointer-coarse:grid-cols-[minmax(0,auto)_minmax(0,1fr)_auto_96px_44px] items-center gap-x-3 @max-[700px]/work:grid-cols-[minmax(0,1fr)_auto_auto_auto] @max-[700px]/work:gap-y-0 @max-[700px]/work:py-2">
         {/* The whole line opens it: the name's button reaches to the line's edges, under what else can be pressed. */}
         <button
           type="button"
           onClick={() => open(head.id)}
           onKeyDown={keys}
-          className="quote-name min-h-6 min-w-0 @max-[700px]/work:col-span-2 cursor-pointer truncate border-0 bg-transparent p-0 text-left font-medium text-ink after:absolute after:inset-0 after:rounded-md focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-ring focus-visible:after:-outline-offset-2"
+          className="quote-name min-h-[24px] min-w-0 @max-[700px]/work:col-span-2 cursor-pointer truncate border-0 bg-transparent p-0 text-left font-medium text-ink after:absolute after:inset-0 after:rounded-md focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-ring focus-visible:after:-outline-offset-2"
         >
           {head.title}
         </button>

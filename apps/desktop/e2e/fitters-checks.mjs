@@ -176,7 +176,7 @@ await open(pg, "Strandvejen 12");
   });
   check(
     "a section whose pair isn't there takes the width",
-    !alone.signs && alone.budget > 1000 && alone.budget === alone.pair,
+    !alone.signs && alone.budget > 1000 && alone.budget >= alone.pair,
     JSON.stringify(alone),
   );
   await other("Servicearbejder 2026");

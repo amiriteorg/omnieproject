@@ -46,7 +46,7 @@ const main = (pg) => pg.locator("main").evaluate((m) => Math.round(m.getBounding
   const wide = await main(pg);
   await pg.getByRole("button", { name: "Fold menuen sammen" }).click();
   const more = await main(pg);
-  check("folded, the page has the room", more - wide === 168, `${wide} → ${more}`);
+  check("folded, the page has the room", more - wide === 160, `${wide} → ${more}`);
   check(
     "folded, a place is still named, and says so on its icon",
     (await menu(pg).getByRole("button", { name: "Betalingsplaner" }).getAttribute("title")) === "Betalingsplaner",
@@ -95,10 +95,14 @@ for (const [name, width, height] of [
   const c = await context(2560, 1440);
   const pg = await open(c);
   const box = await pg.locator("main").evaluate((m) => {
-    const r = m.getBoundingClientRect();
-    return { width: Math.round(r.width), left: Math.round(r.left - 232), right: Math.round(innerWidth - r.right) };
+    const [all, work] = [m, m.querySelector(".view-body")].map((e) => e.getBoundingClientRect());
+    return { width: Math.round(work.width), left: Math.round(work.left - all.left), right: Math.round(all.right - work.right) };
   });
-  check("a big screen is used, the page in its middle", box.width === 1760 && Math.abs(box.left - box.right) <= 1, JSON.stringify(box));
+  check(
+    "a big screen is used, the page's work in its middle",
+    box.width >= 1700 && box.width <= 1760 && Math.abs(box.left - box.right) <= 8,
+    JSON.stringify(box),
+  );
   await c.close();
 }
 

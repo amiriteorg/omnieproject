@@ -111,8 +111,8 @@ const audit = async (pg) => {
     return { size: s.fontSize, weight: s.fontWeight, color: s.color, ink: h1.color, live: el.getAttribute("aria-live") };
   });
   check(
-    "…at 20px, semibold, in the titles' solid ink, said to a screen reader as it changes",
-    look.size === "20px" && look.weight === "600" && look.color === look.ink && look.live === "polite",
+    "…at 16px, under the page's own answer at 20, semibold, in the titles' solid ink, said to a screen reader as it changes",
+    look.size === "16px" && look.weight === "590" && look.color === look.ink && look.live === "polite",
     JSON.stringify(look),
   );
 

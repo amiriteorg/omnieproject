@@ -13,7 +13,8 @@ import {
 } from "@omnie/finance";
 import { type DesktopUi, fill, formatDateTime, formatPercent, type Lang } from "@omnie/localization";
 import { type FormEvent, type ReactNode, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
-import { FIELD, FIELD_LABEL, LINK, LOCKED_FIELDS, PageHead } from "../components/page.tsx";
+import { MoreMenu } from "../components/more-menu.tsx";
+import { FIELD, FIELD_LABEL, LINK, LOCKED_FIELDS, PageHead, QUIET_CELLS } from "../components/page.tsx";
 import { KpiStrip, Panel, PanelHead, QuietButton, Reading } from "../components/panel.tsx";
 import { ProjectField } from "../components/project-field.tsx";
 import { ScrollX } from "../components/scroll-x.tsx";
@@ -485,7 +486,7 @@ export function BudgetEditor({
   };
 
   return (
-    <div ref={root} className={cn("budget-editor grid gap-4 pb-24", LOCKED_FIELDS)}>
+    <div ref={root} className={cn("budget-editor grid gap-4 pb-24", LOCKED_FIELDS, QUIET_CELLS)}>
       <PageHead
         parent={{ label: b.back, go: close }}
         className="mb-0"
@@ -515,21 +516,19 @@ export function BudgetEditor({
                 {c.undo}
               </QuietButton>
             ) : null}
-            {id ? (
-              <QuietButton aria-pressed={historyOpen} onClick={() => void toggleHistory()}>
-                {c.history}
-              </QuietButton>
-            ) : null}
-            {hasSheets(capabilities) ? (
-              <QuietButton onClick={() => void exportFile("sheet")} aria-disabled={exporting}>
-                <Icon name="sheet" />
-                {t.export.asSheet}
-              </QuietButton>
-            ) : null}
-            <QuietButton onClick={() => void exportFile("file")} aria-disabled={exporting}>
-              <Icon name="export" />
-              {c.file.export}
-            </QuietButton>
+            <MoreMenu
+              label={t.app.more}
+              actions={[
+                hasSheets(capabilities) && {
+                  icon: "sheet",
+                  label: t.export.asSheet,
+                  run: () => void exportFile("sheet"),
+                  disabled: exporting,
+                },
+                { icon: "export", label: c.file.export, run: () => void exportFile("file"), disabled: exporting },
+                id !== null && { icon: "hours", label: c.history, run: () => void toggleHistory(), apart: true },
+              ]}
+            />
             {isCurrent && head && mayWrite(role, "budget") && viewing === null ? (
               begun ? (
                 <Button type="button" size="sm" onClick={() => open(typeof begun === "string" ? { kind: "stored", id: begun } : begun)}>

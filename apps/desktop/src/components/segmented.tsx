@@ -23,7 +23,7 @@ export function Segment({ pressed, children, ...rest }: { pressed: boolean; chil
       aria-pressed={pressed}
       className={cn(
         // Pressed, it is in ink under the row's lens (index.css's .lens), which draws its glass.
-        "h-7 min-w-7 rounded-full px-2.5 has-[>svg]:px-2 font-medium text-ink-3 text-note hover:bg-transparent hover:text-ink aria-pressed:text-ink dark:hover:bg-transparent",
+        "h-7 min-w-7 rounded-full px-2.5 has-[>svg]:px-2 pointer-coarse:px-3.5 font-medium text-ink-3 text-note hover:bg-transparent hover:text-ink aria-pressed:text-ink dark:hover:bg-transparent",
         "forced-colors:aria-pressed:not-focus-visible:-outline-offset-1 forced-colors:aria-pressed:not-focus-visible:outline-1 forced-colors:aria-pressed:not-focus-visible:outline-[CanvasText] forced-colors:aria-pressed:not-focus-visible:outline-solid",
       )}
     >

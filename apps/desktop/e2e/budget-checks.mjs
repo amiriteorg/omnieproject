@@ -13,6 +13,7 @@ import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { inflateRawSync } from "node:zlib";
 import { launch } from "./browser.mjs";
+import { fromMenu } from "./menu.mjs";
 
 const axe = readFileSync(createRequire(import.meta.url).resolve("axe-core/axe.min.js"), "utf8");
 const url = process.argv[2] ?? "http://127.0.0.1:4797/";
@@ -311,7 +312,7 @@ function unzip(file) {
       .then((s) => s.replace(/\s+/g, " "));
   /** The workbook saved by the nth press: its name, its sheet's XML and the workbook's. */
   const exported = async (count) => {
-    await pg.getByRole("button", { name: "Eksportér til Excel" }).click();
+    await fromMenu(pg, "Eksportér til Excel");
     await pg.waitForFunction((n) => window.__saved.length === n, count, { timeout: 15_000 });
     const saved = (await pg.evaluate(() => window.__saved)).at(-1);
     const parts = unzip(Buffer.from(saved.bytes));

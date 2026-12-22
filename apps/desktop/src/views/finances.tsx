@@ -54,7 +54,7 @@ import { EditedAmount, EditedNote, EditForm, EditStatus, lineLabel, UnplacedEdit
 // hairlines. Amounts are right-aligned and tabular.
 export const CELL =
   "px-4 py-[9px] text-left align-middle whitespace-nowrap @max-[820px]/work:px-[10px] [tr+tr>&]:border-border [tr+tr>&]:border-t [tbody+tbody>tr:first-child>&]:border-line-strong [tbody+tbody>tr:first-child>&]:border-t [tfoot_&]:border-line-strong [tfoot_&]:border-t";
-export const HEAD = cn(CELL, "py-[10px] border-border border-b font-medium text-note text-ink-3 [th+&]:border-l");
+export const HEAD = cn(CELL, "py-[10px] border-border border-b font-medium text-note text-ink-3");
 export const NUM = "num text-right";
 export const TABLE = "w-full border-collapse tabular-nums [&_tbody_tr]:hover:bg-hover";
 /** A panel's title: a section title, as every panel's. */

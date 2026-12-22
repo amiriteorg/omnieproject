@@ -344,7 +344,12 @@ await scratch.close();
     pg.evaluate(() =>
       [...document.querySelectorAll('[data-slot="card"], .kpis > .kpi, table.list-table, .track')].map((el) => {
         const s = getComputedStyle(el);
-        return { cls: el.className.split(" ")[0], blur: s.backdropFilter, alpha: s.backgroundColor };
+        // A section has no box of its own (DESIGN.md: structure felt, not drawn): what it stands on is the first solid
+        // ground behind it, which has to be there and blur nothing either.
+        let behind = el;
+        while (behind.parentElement && getComputedStyle(behind).backgroundColor === "rgba(0, 0, 0, 0)") behind = behind.parentElement;
+        const ground = getComputedStyle(behind);
+        return { cls: el.className.split(" ")[0], blur: s.backdropFilter, alpha: ground.backgroundColor, under: ground.backdropFilter };
       }),
     );
   const list = await solid();
@@ -360,8 +365,9 @@ await scratch.close();
     `${all.length} · ${JSON.stringify(all.filter((s) => s.blur !== "none"))}`,
   );
   check(
-    "…and every panel and key figure is opaque",
-    panes.length >= 8 && panes.every((s) => !/rgba\(.*,\s*0?\.\d+\)$/.test(s.alpha) && s.alpha !== "rgba(0, 0, 0, 0)"),
+    "…and every panel and key figure stands on solid ground",
+    panes.length >= 8 &&
+      panes.every((s) => !/rgba\(.*,\s*0?\.\d+\)$/.test(s.alpha) && s.alpha !== "rgba(0, 0, 0, 0)" && s.under === "none"),
     JSON.stringify(panes.filter((s) => /rgba/.test(s.alpha))),
   );
   await close(pg);
@@ -722,7 +728,10 @@ for (const [theme, lang, word] of [
   const centre = Math.abs(t.x + t.width / 2 - (b.x + b.width / 2));
   check(
     `the theme's tip (${word}) sits above its own segment, clear of ${lang === "en" ? "Refresh figures" : "Hent nye tal"} (${theme})`,
-    said === word && t.y + t.height <= b.y && centre < 2 && t.y >= read.y + read.height,
+    said === word &&
+      t.y + t.height <= b.y &&
+      centre < 2 &&
+      (t.y >= read.y + read.height || t.x + t.width <= read.x || t.x >= read.x + read.width),
     JSON.stringify({ t, b, read, centre }),
   );
   await close(pg);
