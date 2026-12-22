@@ -1,7 +1,7 @@
 import type { Cell } from "@omnie/workbook";
 import { beforeEach, describe, expect, it } from "vitest";
 import { exampleWorkbook } from "../demo/workbook.ts";
-import { type Clip, Desk, NOTHING } from "./desk.ts";
+import { type Clip, Desk, NOTHING, nameOfCopy } from "./desk.ts";
 
 // The demo's own workbook (lib/demo/workbook.ts, invented): seven sheets that draw on one another.
 const bytes = await exampleWorkbook();
@@ -143,6 +143,86 @@ describe("a workbook a person works in", () => {
     desk.undo();
     expect(desk.kept()).toEqual({ cells: [], looks: [] });
     expect(await desk.save()).toEqual(bytes);
+  });
+
+  it("puts a line in a list and sums it, as one step to take back", async () => {
+    const total = says(HOURS, "B14");
+    const front = says(FRONT, "B13");
+    // Right above the sum.
+    const moved = await desk.shape({ kind: "insert", sheet: HOURS, axis: "row", at: 13, count: 1 });
+    expect(moved).toEqual([]);
+    expect([desk.typed(at(HOURS, "B15")), says(HOURS, "B15"), says(FRONT, "B13")]).toEqual(["=SUM(B4:B14)", total, front]);
+    type(HOURS, "B14", "10");
+    expect(says(HOURS, "B15")).not.toBe(total);
+    expect(desk.undo()).toEqual(at(HOURS, "B14"));
+    expect(desk.undo()).toEqual(at(HOURS, "A14"));
+    expect([desk.typed(at(HOURS, "B14")), says(HOURS, "B14"), desk.canUndo]).toEqual(["=SUM(B4:B13)", total, false]);
+    desk.redo();
+    desk.redo();
+    expect(desk.typed(at(HOURS, "B14"))).toBe("10");
+  });
+
+  it("gives a new line its formulas once it is written on, in the same step", async () => {
+    await desk.shape({ kind: "insert", sheet: OFFER, axis: "row", at: 6, count: 1 });
+    // It would look up an empty name: it waits.
+    expect(desk.typed(at(OFFER, "B7"))).toBe("");
+    const sum = says(OFFER, "B13");
+    type(OFFER, "A7", desk.typed(at(OFFER, "A6")));
+    expect(desk.typed(at(OFFER, "B7"))).toBe("=LOPSLAG(A7;Timer!$A$4:$E$13;5;FALSK)");
+    expect(says(OFFER, "B7")).toBe(says(OFFER, "B6"));
+    expect(says(OFFER, "B13")).not.toBe(sum);
+    desk.undo();
+    expect([desk.typed(at(OFFER, "A7")), desk.typed(at(OFFER, "B7")), says(OFFER, "B13")]).toEqual(["", "", sum]);
+    type(OFFER, "A7", "Findes ikke");
+    expect([desk.typed(at(OFFER, "B7")), says(OFFER, "B13")]).toEqual(["", sum]);
+  });
+
+  it("is kept and opened again with its shape, and what was changed in it since", async () => {
+    type(RATES, "B4", "410");
+    await desk.shape({ kind: "insert", sheet: RATES, axis: "row", at: 2, count: 2 });
+    await desk.shape({ kind: "copy-sheet", sheet: OFFER, name: "Tilbud 2" });
+    type(RATES, "B8", "8 %");
+    desk.widen(RATES, [{ column: 0, width: 44 }]);
+    const kept = structuredClone(desk.kept());
+    const again = await Desk.open(bytes, kept);
+    expect(again.sheets.map((s) => s.name)).toEqual(desk.sheets.map((s) => s.name));
+    for (const [i] of desk.sheets.entries())
+      for (const c of desk.file.book.cells(i)) {
+        const b = again.file.book.cell(i, c.row, c.column);
+        expect([i, c.row, c.column, b?.formula ?? null, b?.value ?? null, b?.style ?? 0]).toEqual([
+          i,
+          c.row,
+          c.column,
+          c.formula,
+          c.value,
+          c.style,
+        ]);
+      }
+    expect(again.proof).toEqual({ formulas: 157, same: 157, doubts: 0 });
+    expect(again.sheets[RATES]?.widths.get(0)).toBe(44);
+    // Taken all the way back, it is the file that came.
+    while (desk.canUndo) desk.undo();
+    expect(desk.kept()).toEqual(NOTHING);
+  });
+
+  it("knows its sheets whatever they are called and wherever they stand", async () => {
+    const [first, second] = desk.ids;
+    await desk.shape({ kind: "move-sheet", sheet: 0, to: 2 });
+    await desk.shape({ kind: "rename-sheet", sheet: 2, name: "Forrest" });
+    expect([desk.ids[2], desk.ids[0]]).toEqual([first, second]);
+    await desk.shape({ kind: "add-sheet", name: "Ny", at: 1 });
+    expect(new Set(desk.ids).size).toBe(8);
+    expect(desk.undo()?.sheet).toBe(0);
+    await expect(desk.shape({ kind: "rename-sheet", sheet: 2, name: "a/b" })).rejects.toMatchObject({ problem: "name" });
+    expect(desk.sheets[2]?.name).toBe("Forrest");
+  });
+
+  it("calls a copy the next in the row", () => {
+    expect(nameOfCopy("Type A", ["Type A", "Type B", "type c"])).toBe("Type D");
+    expect(nameOfCopy("Ark1", ["Ark1", "Ark2"])).toBe("Ark3");
+    expect(nameOfCopy("Tilbud", ["Tilbud"])).toBe("Tilbud (2)");
+    expect(nameOfCopy("Tilbud (2)", ["Tilbud", "Tilbud (2)"])).toBe("Tilbud (3)");
+    expect(nameOfCopy("x".repeat(31), ["x".repeat(31)])).toHaveLength(30);
   });
 
   it("is English where the person's Omnie is", async () => {

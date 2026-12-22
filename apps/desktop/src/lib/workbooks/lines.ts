@@ -28,9 +28,15 @@ const LONG = 46;
 export function linesOf(
   desk: Desk,
   sheet: number,
-): { readonly lines: readonly Line[]; readonly columns: readonly Column[]; readonly first: number | null } {
+): {
+  readonly lines: readonly Line[];
+  readonly columns: readonly Column[];
+  readonly first: number | null;
+  /** What a table's head calls a column, seen from a row; null where none does. */
+  readonly nameOf: (column: number, row: number) => string | null;
+} {
   const layout = desk.sheets[sheet];
-  if (!layout) return { lines: [], columns: [], first: null };
+  if (!layout) return { lines: [], columns: [], first: null, nameOf: () => null };
   const under = (c: Cell) =>
     layout.merged.some(
       (m) =>
@@ -93,5 +99,10 @@ export function linesOf(
     .sort((a, b) => a.column - b.column);
   // The one it comes to: what is summed or sold for, else the last.
   const first = columns.find((c) => /i alt|samlet|total|beløb|salgspris/i.test(c.name)) ?? columns.at(-1);
-  return { lines, columns, first: first?.column ?? null };
+  return {
+    lines,
+    columns,
+    first: first?.column ?? null,
+    nameOf: (column, row) => heads.findLast((h) => h.row < row && h.names.has(column))?.names.get(column) ?? null,
+  };
 }

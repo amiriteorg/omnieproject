@@ -1,8 +1,10 @@
 import { type DesktopUi, fill, formatAmount, type Lang } from "@omnie/localization";
-import { type Cell, cellName, isDateFormat, isError, type Look, type Restyle, readReference, tokens } from "@omnie/workbook";
+import { type Cell, cellName, isDateFormat, isError, type Look, type Restyle, readReference, ShapeError, tokens } from "@omnie/workbook";
 import {
   type ClipboardEvent,
+  Fragment,
   type KeyboardEvent,
+  type MouseEvent,
   type PointerEvent,
   type ReactNode,
   type RefObject,
@@ -35,6 +37,7 @@ import {
 import { type Line, linesOf } from "../lib/workbooks/lines.ts";
 import { tidied } from "../lib/workbooks/tidy.ts";
 import { cellId, type Frame, SheetGrid, type Sight } from "./workbook-grid.tsx";
+import { type Chosen, type LineAct, LineButton, PressMenu, type Reshape, SheetTabs } from "./workbook-shape.tsx";
 import { LookTools } from "./workbook-tools.tsx";
 
 // One workbook, open (ADR-0012): on a computer or a tablet the sheet as Excel draws it, on a phone the same sheet as a list.
@@ -136,7 +139,28 @@ export function WorkbookPage({
     again();
     changed();
   }, [changed]);
-  const doubts = desk.proof.differ.length + desk.proof.unread.length;
+  const { doubts } = desk.proof;
+  const shaping = useRef(false);
+  /** Rows, columns or sheets put in, taken out or moved. What gives something else for it is told; so is why it can't be done. */
+  const reshape: Reshape = async (op) => {
+    if (shaping.current) return false;
+    shaping.current = true;
+    try {
+      const moved = await desk.shape(op);
+      const cells = moved.slice(0, 3).map((c) => `${sheetInFormula(desk.sheets[c.sheet]?.name ?? "")}${cellName(c.row, c.column)}`);
+      const more = moved.length > 3 ? ` ${fill(w.more, { count: moved.length - 3 })}` : "";
+      const lost = op.kind === "remove" || op.kind === "remove-sheet";
+      setSaid(moved.length === 0 ? null : fill(lost ? w.lines.lost : w.lines.moved, { cells: cells.join(", ") + more }));
+      after();
+      return true;
+    } catch (e) {
+      if (!(e instanceof ShapeError)) throw e;
+      setSaid(fill(w.refused[e.problem], { what: e.what }));
+      return false;
+    } finally {
+      shaping.current = false;
+    }
+  };
   const saveNow = async () => {
     if (saving) return;
     setSaving(true);
@@ -201,53 +225,14 @@ export function WorkbookPage({
       ) : null}
     </header>
   );
-  const tabs = (
-    <div role="tablist" aria-label={w.sheets} className="workbook-tabs flex min-w-0 flex-1 gap-0.5 overflow-x-auto [scrollbar-width:none]">
-      {desk.sheets.map((s, i) =>
-        s.hidden ? null : (
-          <button
-            // biome-ignore lint/suspicious/noArrayIndexKey: a workbook's sheets keep their order.
-            key={i}
-            ref={i === sheet ? (e) => e?.scrollIntoView({ block: "nearest", inline: "nearest" }) : undefined}
-            type="button"
-            role="tab"
-            aria-selected={i === sheet}
-            aria-controls="workbook-sheet"
-            tabIndex={i === sheet ? 0 : -1}
-            data-sheet={i}
-            className={cn(
-              "h-8 flex-none cursor-pointer whitespace-nowrap rounded-md border-0 bg-transparent px-3 text-body text-ink-2 hover:bg-hover pointer-coarse:h-11 pointer-coarse:text-title",
-              i === sheet && "bg-surface font-semibold text-ink shadow-[inset_0_-2px_0_var(--accent)]",
-            )}
-            onClick={() => {
-              setSheet(i);
-              // The keys are the sheet's from here, as in Excel. A phone's list takes no focus.
-              document.getElementById("workbook-sheet")?.focus({ preventScroll: true });
-            }}
-            onKeyDown={(e) => {
-              const by = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
-              if (by === 0) return;
-              e.preventDefault();
-              let next = i + by;
-              while (desk.sheets[next]?.hidden) next += by;
-              if (!desk.sheets[next]) return;
-              setSheet(next);
-              e.currentTarget.parentElement?.querySelector<HTMLElement>(`[data-sheet="${next}"]`)?.focus();
-            }}
-          >
-            {s.name}
-          </button>
-        ),
-      )}
-    </div>
-  );
+  const tabs = <SheetTabs t={t} desk={desk} sheet={sheet} setSheet={setSheet} reshape={reshape} />;
   return (
     <div className="workbook">
       {head}
       {phone ? (
         <>
           <div className="mb-3 flex">{tabs}</div>
-          <SheetList key={sheet} t={t} desk={desk} sheet={sheet} after={after} />
+          <SheetList key={desk.ids[sheet]} t={t} desk={desk} sheet={sheet} after={after} reshape={reshape} />
         </>
       ) : (
         <SheetDesk
@@ -260,6 +245,7 @@ export function WorkbookPage({
           tabs={tabs}
           save={() => void saveNow()}
           say={setSaid}
+          reshape={reshape}
         />
       )}
     </div>
@@ -298,6 +284,7 @@ function SheetDesk({
   tabs,
   save,
   say,
+  reshape,
 }: {
   t: DesktopUi;
   lang: Lang;
@@ -308,6 +295,7 @@ function SheetDesk({
   tabs: ReactNode;
   save: () => void;
   say: (words: string | null) => void;
+  reshape: Reshape;
 }) {
   const w = t.workbooks;
   const coarse = useMedia("(pointer: coarse)");
@@ -351,7 +339,11 @@ function SheetDesk({
   const over = useRef<HTMLInputElement>(null);
   const bar = useRef<HTMLInputElement>(null);
   const caret = useRef<number | null>(null);
-  const shown = useRef(sheet);
+  const id = desk.ids[sheet] ?? sheet;
+  const shown = useRef(id);
+  /** Where to be once the sheet has its new shape. */
+  const [going, setGoing] = useState<{ readonly at: Spot; readonly to: Spot } | null>(null);
+  const [pressed, setPressed] = useState<{ readonly x: number; readonly y: number } | null>(null);
   const pending = useRef<Spot | null>(null);
 
   const merge = mergeAt(g, at.row, at.column);
@@ -409,10 +401,10 @@ function SheetDesk({
 
   // Another sheet: back where it was left, or at its first cell with anything in it.
   useLayoutEffect(() => {
-    if (shown.current === sheet) return;
+    if (shown.current === id) return;
     left.current.set(shown.current, { at, to, top: scroll.top, side: scroll.side });
-    shown.current = sheet;
-    const was = left.current.get(sheet);
+    shown.current = id;
+    const was = left.current.get(id);
     const wanted = pending.current;
     pending.current = null;
     const place = wanted ?? was?.at ?? start(sheet);
@@ -432,7 +424,18 @@ function SheetDesk({
     if (wanted) reveal(g, wanted, true);
     else if (!was) reveal(g, place);
     look();
-  }, [sheet, at, to, scroll, typing, setTyping, g, start, reveal, look]);
+  }, [sheet, id, at, to, scroll, typing, setTyping, g, start, reveal, look]);
+
+  // Rows or columns put in or taken out: on the new ones, and never past the sheet's foot.
+  useLayoutEffect(() => {
+    const wanted = going ?? (at.row >= g.rows || at.column >= g.columns ? { at, to } : null);
+    if (!wanted) return;
+    setGoing(null);
+    const within = (s: Spot): Spot => ({ row: Math.min(s.row, g.rows - 1), column: Math.min(s.column, g.columns - 1) });
+    setAt(within(wanted.at));
+    setTo(within(wanted.to));
+    reveal(g, within(wanted.at));
+  }, [g, at, to, going, reveal]);
 
   const choose = useCallback(
     (s: Spot, extend = false) => {
@@ -569,6 +572,37 @@ function SheetDesk({
   };
   const dress = (change: Restyle | ((look: Look) => Restyle)) =>
     act(() => desk.dress(sheet, wholeBlock, typeof change === "function" ? (_row, _column, look) => change(look) : change));
+  const used = desk.file.book.sheet(sheet).used;
+  /** Whole rows or whole columns, as chosen by their number or letter. */
+  const whole =
+    block.fromColumn === 0 && block.toColumn >= used.column && block.toColumn > 0
+      ? ("row" as const)
+      : block.fromRow === 0 && block.toRow >= used.row && block.toRow > 0
+        ? ("column" as const)
+        : null;
+  const lines: LineAct = (kind, axis, afterwards = false) => {
+    if (!end(true)) return;
+    const b = wholeBlock;
+    const [from, until] = axis === "row" ? [b.fromRow, b.toRow] : [b.fromColumn, b.toColumn];
+    const [first, count] = [kind === "insert" && afterwards ? until + 1 : from, until - from + 1];
+    const spot = (line: number, s: Spot): Spot => (axis === "row" ? { ...s, row: line } : { ...s, column: line });
+    const goes =
+      whole === axis
+        ? { at: spot(first, { row: 0, column: 0 }), to: spot(first + count - 1, to) }
+        : { at: spot(first, at), to: spot(first, at) };
+    void reshape({ kind, sheet, axis, at: first, count }).then((did) => {
+      if (did) setGoing(goes);
+    });
+  };
+  const chosenNow: Chosen = {
+    rows: wholeBlock.toRow - wholeBlock.fromRow + 1,
+    columns: wholeBlock.toColumn - wholeBlock.fromColumn + 1,
+    whole,
+  };
+  const toGrid = (e: Event) => {
+    e.preventDefault();
+    grid.current?.focus({ preventScroll: true });
+  };
   const fillFrom = (down: boolean) => {
     // ⌘D and ⌘R: the block's first row or column over the rest; one cell alone takes the one above or beside it.
     const single = down ? block.fromRow === block.toRow : block.fromColumn === block.toColumn;
@@ -588,7 +622,6 @@ function SheetDesk({
       ArrowRight: [0, 1],
     };
     const by = arrows[e.key];
-    const used = desk.file.book.sheet(sheet).used;
     const page = Math.max(1, Math.floor(scroll.height / (coarse ? 38 : 24)) - 3);
     let done = true;
     if (by) {
@@ -631,6 +664,14 @@ function SheetDesk({
     } else if (held && letter === "d") fillFrom(true);
     else if (held && letter === "r") fillFrom(false);
     else if (held && letter === "s") save();
+    // Excel's keys for a whole row or column: chosen, put in, taken out. With cells chosen, ⌘+ is the browser's own.
+    else if (e.key === " " && e.shiftKey && !held) {
+      setAt({ row: at.row, column: 0 });
+      setTo({ row: to.row, column: Math.max(1, used.column) });
+    } else if (e.key === " " && e.ctrlKey) {
+      setAt({ row: 0, column: at.column });
+      setTo({ row: Math.max(1, used.row), column: to.column });
+    } else if (held && whole && (e.key === "+" || e.key === "-")) lines(e.key === "+" ? "insert" : "remove", whole);
     else if (e.altKey && e.code === "Equal") begin(desk.sum({ sheet, ...at }));
     else if (e.key === "Escape") goBack();
     else if (e.key.length === 1 && !e.metaKey && !e.ctrlKey && !e.altKey) begin(e.key);
@@ -677,7 +718,6 @@ function SheetDesk({
         return;
       }
     }
-    const used = desk.file.book.sheet(sheet).used;
     const { column, row, width } = target.dataset;
     e.preventDefault();
     if (width !== undefined) {
@@ -694,10 +734,10 @@ function SheetDesk({
     } else if (handle) drag.current = { kind: "fill", from: wholeBlock };
     else if (column !== undefined) {
       setAt({ row: 0, column: Number(column) });
-      setTo({ row: used.row, column: Number(column) });
+      setTo({ row: Math.max(1, used.row), column: Number(column) });
     } else if (row !== undefined) {
       setAt({ row: Number(row), column: 0 });
-      setTo({ row: Number(row), column: used.column });
+      setTo({ row: Number(row), column: Math.max(1, used.column) });
     } else if (spot) {
       choose(spot, e.shiftKey);
       drag.current = { kind: "choose" };
@@ -760,12 +800,43 @@ function SheetDesk({
   const paste = (e: ClipboardEvent<HTMLDivElement>) => {
     if (e.target !== grid.current) return;
     e.preventDefault();
-    const text = e.clipboardData.getData("text/plain");
+    pasted(e.clipboardData.getData("text/plain"));
+  };
+  const pasted = (text: string) => {
     if (text === "") return;
     const put = desk.paste(sheet, block, text, clip.current);
     after();
     setAt({ row: put.fromRow, column: put.fromColumn });
     setTo({ row: put.toRow, column: put.toColumn });
+  };
+  /** The same from the menu, where there is no key's own clipboard to use. */
+  const copied = (cut: boolean) => {
+    clip.current = desk.copy(sheet, wholeBlock);
+    void navigator.clipboard?.writeText(clip.current.text).catch(() => undefined);
+    if (cut) act(() => desk.clear(sheet, wholeBlock));
+  };
+  const press = (e: MouseEvent<HTMLDivElement>) => {
+    if (e.target === over.current) return;
+    e.preventDefault();
+    if (typing && !end(true)) return;
+    const { column, row } = (e.target as HTMLElement).dataset;
+    const b = wholeBlock;
+    if (row !== undefined) {
+      if (whole !== "row" || Number(row) < b.fromRow || Number(row) > b.toRow) {
+        setAt({ row: Number(row), column: 0 });
+        setTo({ row: Number(row), column: Math.max(1, used.column) });
+      }
+    } else if (column !== undefined) {
+      if (whole !== "column" || Number(column) < b.fromColumn || Number(column) > b.toColumn) {
+        setAt({ row: 0, column: Number(column) });
+        setTo({ row: Math.max(1, used.row), column: Number(column) });
+      }
+    } else {
+      const spot = under(e);
+      if (!spot) return;
+      if (spot.row < b.fromRow || spot.row > b.toRow || spot.column < b.fromColumn || spot.column > b.toColumn) choose(spot);
+    }
+    setPressed({ x: e.clientX, y: e.clientY });
   };
 
   // ── What the formula reads, drawn round its cells ───────────────────────────────────────────────────────────────────
@@ -864,6 +935,7 @@ function SheetDesk({
           >
             Σ
           </QuietButton>
+          <LineButton t={t} chosen={chosenNow} act={lines} done={toGrid} />
           <input
             ref={bar}
             aria-label={w.content}
@@ -922,6 +994,7 @@ function SheetDesk({
           onCopy={(e) => copy(e, false)}
           onCut={(e) => copy(e, true)}
           onPaste={paste}
+          onContextMenu={press}
         >
           <SheetGrid
             desk={desk}
@@ -980,6 +1053,26 @@ function SheetDesk({
           </p>
         </div>
       </div>
+      {pressed ? (
+        <PressMenu
+          t={t}
+          at={pressed}
+          chosen={chosenNow}
+          act={lines}
+          cells={{
+            cut: () => copied(true),
+            copy: () => copied(false),
+            paste: () =>
+              void navigator.clipboard
+                ?.readText()
+                .catch(() => clip.current?.text ?? "")
+                .then(pasted),
+            clear: () => act(() => desk.clear(sheet, wholeBlock)),
+          }}
+          close={() => setPressed(null)}
+          done={toGrid}
+        />
+      ) : null}
       <Beside t={t} desk={desk} sheet={sheet} at={at} cell={chosen} jump={jump} back={trail.length > 0 ? goBack : null} />
     </div>
   );
@@ -1125,9 +1218,25 @@ function Beside({
 
 // ── On a phone ────────────────────────────────────────────────────────────────────────────────────────────────────────
 
-function SheetList({ t, desk, sheet, after }: { t: DesktopUi; desk: Desk; sheet: number; after: () => void }) {
+function SheetList({ t, desk, sheet, after, reshape }: { t: DesktopUi; desk: Desk; sheet: number; after: () => void; reshape: Reshape }) {
   const w = t.workbooks;
-  const { lines, columns, first } = linesOf(desk, sheet);
+  const { lines, columns, first, nameOf } = linesOf(desk, sheet);
+  /** A line just put in: it has nothing in it yet, so the list alone wouldn't show it. */
+  const [fresh, setFresh] = useState<{ readonly row: number; readonly fields: readonly { column: number; name: string }[] } | null>(null);
+  const under = async (row: number) => {
+    const fields = [...desk.file.book.cells(sheet)]
+      .filter((c) => c.row === row && c.value !== null && c.value !== "" && desk.sheets[sheet]?.widths.get(c.column) !== 0)
+      .sort((a, b) => a.column - b.column)
+      .map((c) => ({ column: c.column, name: nameOf(c.column, row) ?? (typeof c.value === "string" ? w.lines.name : "") }));
+    if (!(await reshape({ kind: "insert", sheet, axis: "row", at: row + 1, count: 1 }))) return;
+    setOpen(null);
+    setFresh({ row: row + 1, fields });
+  };
+  const remove = async (row: number) => {
+    if (!(await reshape({ kind: "remove", sheet, axis: "row", at: row, count: 1 }))) return;
+    setOpen(null);
+    setFresh(null);
+  };
   const [column, setColumn] = useState(first);
   const [open, setOpen] = useState<number | null>(null);
   return (
@@ -1152,29 +1261,46 @@ function SheetList({ t, desk, sheet, after }: { t: DesktopUi; desk: Desk; sheet:
       ) : null}
       {lines.length === 0 ? <p className="m-0 px-1 py-8 text-center text-ink-3">{w.emptySheet}</p> : null}
       <div className="overflow-hidden rounded-xl border border-border bg-surface">
-        {lines.map((l) =>
-          l.kind === "heading" ? (
-            <h2 key={l.row} className="m-0 border-line border-b bg-surface-2 px-4 pt-4 pb-2 font-semibold text-body text-ink-2">
-              {l.name}
-            </h2>
-          ) : l.kind === "text" ? (
-            <p key={l.row} className="m-0 border-line border-b px-4 py-3 text-title text-ink-2">
-              {l.name}
-            </p>
-          ) : (
-            <SheetLine
-              key={l.row}
-              t={t}
-              desk={desk}
-              sheet={sheet}
-              line={l}
-              column={column}
-              open={open === l.row}
-              toggle={() => setOpen(open === l.row ? null : l.row)}
-              after={after}
-            />
-          ),
-        )}
+        {lines.map((l) => (
+          <Fragment key={l.row}>
+            {l.row === fresh?.row ? null : l.kind === "heading" ? (
+              <h2 className="m-0 border-line border-b bg-surface-2 px-4 pt-4 pb-2 font-semibold text-body text-ink-2">{l.name}</h2>
+            ) : l.kind === "text" ? (
+              <p className="m-0 border-line border-b px-4 py-3 text-title text-ink-2">{l.name}</p>
+            ) : (
+              <SheetLine
+                t={t}
+                desk={desk}
+                sheet={sheet}
+                line={l}
+                column={column}
+                open={open === l.row}
+                toggle={() => {
+                  setOpen(open === l.row ? null : l.row);
+                  setFresh(null);
+                }}
+                after={after}
+                under={() => void under(l.row)}
+                remove={() => void remove(l.row)}
+              />
+            )}
+            {fresh && l.row === fresh.row - 1 ? (
+              <section aria-label={w.lines.new} className="grid gap-2.5 border-line border-b bg-surface-2 px-4 pt-3 pb-4">
+                <h2 className="m-0 font-semibold text-title">{w.lines.new}</h2>
+                {fresh.fields.map((f) => (
+                  <LineField
+                    key={f.column}
+                    t={t}
+                    desk={desk}
+                    at={{ sheet, row: fresh.row, column: f.column }}
+                    name={f.name}
+                    after={after}
+                  />
+                ))}
+              </section>
+            ) : null}
+          </Fragment>
+        ))}
       </div>
     </div>
   );
@@ -1189,6 +1315,8 @@ function SheetLine({
   open,
   toggle,
   after,
+  under,
+  remove,
 }: {
   t: DesktopUi;
   desk: Desk;
@@ -1198,7 +1326,11 @@ function SheetLine({
   open: boolean;
   toggle: () => void;
   after: () => void;
+  /** Puts a line in under this one, or takes this one out. */
+  under: () => void;
+  remove: () => void;
 }) {
+  const w = t.workbooks.lines;
   const shown = line.numbers.find((c) => c.column === column) ?? line.numbers.at(-1) ?? line.cells[0] ?? null;
   return (
     <div className="border-line border-b last:border-b-0">
@@ -1226,6 +1358,15 @@ function SheetLine({
           {line.cells.map((c) => (
             <LineField key={c.column} t={t} desk={desk} at={{ sheet, row: c.row, column: c.column }} after={after} />
           ))}
+          <div className="-mx-2.5 mt-1 flex justify-between gap-2">
+            <QuietButton className="h-11 text-title" onClick={under}>
+              <Icon name="rowBelow" />
+              {w.under}
+            </QuietButton>
+            <QuietButton size="icon" className="size-11" aria-label={w.remove} title={w.remove} onClick={remove}>
+              <Icon name="remove" />
+            </QuietButton>
+          </div>
         </div>
       ) : null}
     </div>
@@ -1233,7 +1374,7 @@ function SheetLine({
 }
 
 /** One cell of a line: typed over where it was typed in, shown where it is worked out. */
-function LineField({ t, desk, at, after }: { t: DesktopUi; desk: Desk; at: Place; after: () => void }) {
+function LineField({ t, desk, at, name: called, after }: { t: DesktopUi; desk: Desk; at: Place; name?: string; after: () => void }) {
   const cell = desk.cell(at);
   const typed = desk.typed(at);
   const [text, setText] = useState(typed);
@@ -1244,7 +1385,7 @@ function LineField({ t, desk, at, after }: { t: DesktopUi; desk: Desk; at: Place
     if (last.current !== typed) setText(typed);
     last.current = typed;
   }, [typed]);
-  const name = desk.heading(at) ?? cellName(at.row, at.column);
+  const name = called || (desk.heading(at) ?? cellName(at.row, at.column));
   const id = `line-${at.sheet}-${at.row}-${at.column}`;
   if (cell?.formula)
     return (

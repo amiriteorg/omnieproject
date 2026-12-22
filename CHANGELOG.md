@@ -6,6 +6,14 @@ repository on GitHub starts its own numbering.
 
 ## Unreleased
 
+- **Rows, columns and sheets in Regneark.** Put in or take out whole rows and columns from the button above the sheet, by
+  right-click, or with ⌘+ and ⌘− as in Excel. A new row takes the formulas and the look of the ones round it, and the sums
+  under it take it in. A sheet is added, copied, renamed, moved or removed at its tab: a copy of _Type A_ is _Type B_, and
+  what adds up the types counts it. Every formula, name, chart, comment and rule in the file follows. When an answer
+  elsewhere changed by it, Omnie says which. On a phone: _Linje under_, and _Ny linje_ with one field per column. One Fortryd
+  takes any of it back.
+- **A formula Omnie can't work out** keeps Excel's answer, and is marked _Forældet_ only once something it reads has changed.
+  It was marked from the start, and not when it mattered.
 - **One crew plan for the whole office** (Bemanding). Everyone in the office sees the same plan, and two who change different
   things at once both keep theirs. Every fitter with a user is on it. _Ferie og fravær_ takes a person and the days, never why:
   the days are hatched in the plan, count out of who is free, and Omnie says so when someone is planned while they are away. A
