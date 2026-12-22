@@ -13,8 +13,8 @@ import {
 import { QuietButton } from "./components/panel.tsx";
 import { Roll } from "./components/roll.tsx";
 import { Icon, type IconName } from "./icons.tsx";
-import type { ExportKind, Report } from "./lib/export.ts";
-import { api, capabilities, errorCode, type Figure, type Source, type Status } from "./lib/ipc.ts";
+import type { ExportKind, PdfDocument, Report } from "./lib/export.ts";
+import { api, capabilities, errorCode, type Figure, type Saved, type Source, type Status } from "./lib/ipc.ts";
 import { cn } from "./lib/utils.ts";
 import { hasSheets, openAsSheet } from "./lib/workbooks/handoff.ts";
 
@@ -492,6 +492,12 @@ export function usedPercent(part: Figure, whole: Figure): number | null {
 }
 
 const KINDS: readonly (ExportKind | "sheet")[] = [...(hasSheets(capabilities) ? (["sheet"] as const) : []), "xlsx", "csv"];
+const WORDS: Readonly<Record<ExportKind | "sheet", (t: DesktopUi) => string>> = {
+  sheet: (t) => t.export.asSheet,
+  pdf: (t) => t.export.asPdf,
+  xlsx: (t) => t.export.asExcel,
+  csv: (t) => t.export.asCsv,
+};
 
 /** "Gemt som …" with the file's name whole: the words before and after it kept, the folder before it cut at its start
  * with an ellipsis where the line is short, and a name too long for the line itself wrapping inside the remaining room
@@ -538,6 +544,7 @@ function ExportMenu({
   lang,
   words,
   report,
+  paper,
   below = false,
   size = "default",
 }: {
@@ -547,6 +554,8 @@ function ExportMenu({
   words: () => readonly string[];
   /** The report to save; async where it loads its code when asked for (lib/export.ts is not on the first screen). */
   report: () => Report | Promise<Report>;
+  /** The page as a PDF, where it has one: offered first after the spreadsheet, where this app writes PDFs. */
+  paper?: (() => Promise<{ readonly document: PdfDocument; readonly name: string }>) | undefined;
   below?: boolean;
   /** The quiet button's size: "default" (32px) among a page's actions, "sm" (28px) beside a section's heading. */
   size?: ComponentProps<typeof QuietButton>["size"];
@@ -566,6 +575,8 @@ function ExportMenu({
   const button = useRef<HTMLButtonElement>(null);
   const items = useRef<(HTMLButtonElement | null)[]>([]);
   const menuId = useId();
+  // The desktop app has no PDF writer reached from the page (ipc.ts, saveDocument).
+  const kinds = paper && (capabilities.browserStorage || capabilities.demo) ? KINDS.toSpliced(-2, 0, "pdf") : KINDS;
   // Opened, the menu takes the focus.
   useEffect(() => {
     if (openAt !== null) items.current[openAt]?.focus();
@@ -591,11 +602,26 @@ function ExportMenu({
     setOpen(false);
     button.current?.focus();
   };
+  // A download (the web build without a save dialog) is the browser's to name and place: said as one, not as saved.
+  const tell = (saved: Saved) => {
+    if (typeof saved === "string")
+      setSaid({ ok: true, text: fill(t.export.saved, { name: saved }), path: saved, template: t.export.saved });
+    else if (saved) {
+      const { downloaded } = saved;
+      setSaid({ ok: true, text: fill(t.export.downloaded, { name: downloaded }), path: downloaded, template: t.export.downloaded });
+    }
+  };
   const run = async (kind: ExportKind | "sheet") => {
     shut();
     setBusy(true);
     setSaid(null);
     try {
+      if (kind === "pdf") {
+        if (!paper) return;
+        const { document, name } = await paper();
+        tell(await api.saveDocument(name, document));
+        return;
+      }
       const { exportName, reportBook, reportCsv } = await import("./lib/export.ts");
       const name = exportName(words(), new Date(), kind === "sheet" ? "xlsx" : kind);
       const built = await report();
@@ -603,14 +629,7 @@ function ExportMenu({
         openAsSheet(name, await api.workbookBytes(reportBook(built)));
         return;
       }
-      const saved = kind === "csv" ? await api.saveExport(name, reportCsv(built, lang)) : await api.saveWorkbook(name, reportBook(built));
-      // A download (the web build without a save dialog) is the browser's to name and place: said as one, not as saved.
-      if (typeof saved === "string")
-        setSaid({ ok: true, text: fill(t.export.saved, { name: saved }), path: saved, template: t.export.saved });
-      else if (saved) {
-        const { downloaded } = saved;
-        setSaid({ ok: true, text: fill(t.export.downloaded, { name: downloaded }), path: downloaded, template: t.export.downloaded });
-      }
+      tell(kind === "csv" ? await api.saveExport(name, reportCsv(built, lang)) : await api.saveWorkbook(name, reportBook(built)));
     } catch (error) {
       setSaid({ ok: false, text: errorText(t, errorCode(error)) });
     } finally {
@@ -618,7 +637,7 @@ function ExportMenu({
     }
   };
   const move = (e: KeyboardEvent, i: number) => {
-    const last = KINDS.length - 1;
+    const last = kinds.length - 1;
     const keys: Readonly<Record<string, number>> = {
       ArrowDown: i === last ? 0 : i + 1,
       ArrowUp: i === 0 ? last : i - 1,
@@ -655,7 +674,7 @@ function ExportMenu({
             if (busy) return;
             if (e.key === "ArrowDown" || e.key === "ArrowUp") {
               e.preventDefault();
-              setOpenAt(e.key === "ArrowUp" ? KINDS.length - 1 : 0);
+              setOpenAt(e.key === "ArrowUp" ? kinds.length - 1 : 0);
             }
           }}
         >
@@ -672,7 +691,7 @@ function ExportMenu({
             aria-label={t.export.menu}
             className="menu liquid absolute top-[calc(100%+4px)] right-0 z-10 grid w-max min-w-full origin-top-right rounded-lg border p-1 text-popover-foreground"
           >
-            {KINDS.map((kind, i) => (
+            {kinds.map((kind, i) => (
               <button
                 key={kind}
                 ref={(el) => {
@@ -687,7 +706,7 @@ function ExportMenu({
                 onClick={() => void run(kind)}
                 onKeyDown={(e) => move(e, i)}
               >
-                {kind === "sheet" ? t.export.asSheet : kind === "xlsx" ? t.export.asExcel : t.export.asCsv}
+                {WORDS[kind](t)}
               </button>
             ))}
           </div>

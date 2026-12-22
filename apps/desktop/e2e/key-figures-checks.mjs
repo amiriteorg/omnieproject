@@ -654,6 +654,25 @@ const rows = async (pg) => (await pg.locator(".kf-margins li button").allInnerTe
       /^nøgletal.*\.xlsx$/.test(saved[1]?.name ?? ""),
     `${saved[1]?.name} ${book.length} bytes`,
   );
+  // The report: what the page says, on paper. The text is in the file as it is read (pdf_write's literals).
+  await pg.getByRole("button", { name: "Eksportér" }).click();
+  await pg.getByRole("menuitem", { name: "Rapport (.pdf)" }).click();
+  await pg.waitForFunction(() => window.__saved.length === 3, null, { timeout: 15_000 });
+  const report = await pg.evaluate(() => window.__saved[2]);
+  const paper = Buffer.from(report.bytes).toString("latin1");
+  const says = flat(await pg.locator(".kf-says").innerText());
+  check(
+    "exported as a report: who it is from, the page's own sentence and figures, and the projects drawn",
+    report.name === "Nøgletal-2026-12-15.pdf" &&
+      paper.startsWith("%PDF-1.7") &&
+      paper.includes("(Eksempel Altaner A/S)") &&
+      paper.includes("(036 Strandvejen 12)") &&
+      paper.includes("(Side 1 af ") &&
+      // "DG ender på 17,1 %": the letters past ASCII are octal in the file.
+      paper.includes(`DG ender p\\345 ${/\d+,\d/.exec(says)?.[0]}`) &&
+      paper.split(" c h ").length > 14,
+    `${report.name} ${report.bytes.length} bytes, ${says}`,
+  );
   await pg.close();
 }
 

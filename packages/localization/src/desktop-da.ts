@@ -485,6 +485,7 @@ export const desktopDa: DesktopUi = {
     asSheet: "Åbn som regneark",
     asExcel: "Excel-projektmappe (.xlsx)",
     asCsv: "CSV-fil (.csv)",
+    asPdf: "Rapport (.pdf)",
     saved: "Gemt som {name}.",
     downloaded: "Hentet som {name}. Browseren gemmer filen der, hvor den gemmer overførsler.",
     source: "kilde",
@@ -4100,6 +4101,8 @@ export const desktopDa: DesktopUi = {
     undatedOne: "1 rate uden dato",
     noPlan: "Ingen betalingsplan endnu",
     overdue: "Forfalden",
+    /** The page as a PDF. */
+    paper: { title: "Nøgletal pr. {date}", months: "Måned for måned", undecided: "Til beslutning eller holdt" },
     inOut: {
       title: "Ind og ud, måned for måned",
       note: "Over linjen: hvad betalingsplanerne fakturerer kunderne. Under linjen: underentreprenørernes fakturaer. Ekskl. moms. Egne timer og materialer er ikke med; de er i månederne nedenfor.",

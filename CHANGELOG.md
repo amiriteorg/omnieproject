@@ -6,6 +6,9 @@ repository on GitHub starts its own numbering.
 
 ## Unreleased
 
+- **Nøgletal as a report**, for the board, the bank or the wall: _Eksportér_ → _Rapport (.pdf)_ in the browser version. What the
+  page says first, its figures, what to look at, each project's DG as sold and as expected, and the money month by month,
+  drawn on two pages and said in figures on a third. A figure Omnie doesn't know is a dash, never 0.
 - **A workbook the whole office works in.** _Del_ in Regneark shares it: management, finance, project managers and sales open and
   change the same one, an auditor reads it, a fitter never sees it. _Gem_ (⌘S) saves it as a version, and every version can be
   opened again under ⋯. Two who change different cells both keep theirs, and Omnie says whose came in; where both changed the

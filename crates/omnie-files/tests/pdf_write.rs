@@ -3,7 +3,8 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing)]
 
 use omnie_files::pdf_write::{
-    Block, Column, Document, Fact, Footer, MAX_ROWS, PdfError, Sender, TableRow, TotalRow, write_pdf,
+    Bar, Block, ChartColumn, Column, Document, Fact, FigureItem, Footer, KeyItem, MAX_ROWS, MAX_SPANS, PdfError,
+    Sender, Span, TableRow, Tick, Tone, TotalRow, write_pdf,
 };
 
 fn text(s: &str) -> String {
@@ -295,6 +296,231 @@ fn a_long_table_runs_over_pages_with_its_head_on_each() {
         }
     }
     assert_eq!(pdf.matches("(37.035,00)").count(), 120, "every row once");
+}
+
+fn ticks(at: &[i32]) -> Vec<Tick> {
+    at.iter()
+        .map(|&at| Tick {
+            at,
+            label: at.to_string(),
+        })
+        .collect()
+}
+
+fn key() -> Vec<KeyItem> {
+    vec![
+        KeyItem {
+            label: text("Som solgt"),
+            tone: Tone::Ink,
+            ring: true,
+        },
+        KeyItem {
+            label: text("Forventet nu"),
+            tone: Tone::Ink,
+            ring: false,
+        },
+    ]
+}
+
+fn chart(months: usize, from: i32, to: i32) -> Block {
+    Block::Chart {
+        ticks: ticks(&[-500, 0, 1_000]),
+        columns: (0..months)
+            .map(|i| ChartColumn {
+                label: format!("m{i}"),
+                bars: vec![Bar {
+                    from,
+                    to,
+                    tone: Tone::Blue,
+                }],
+            })
+            .collect(),
+        key: key(),
+    }
+}
+
+fn span(i: usize) -> Span {
+    Span {
+        label: format!("Projekt {i}"),
+        from: 0,
+        to: 250,
+        value: format!("{i} %"),
+        bad: i == 0,
+    }
+}
+
+/// The bars filled on the pages: each `x y wide tall`, in points up from the page's foot.
+fn filled(pdf: &str) -> Vec<[f64; 4]> {
+    pdf.lines()
+        .filter_map(|l| l.strip_suffix(" re f"))
+        .map(|l| {
+            let n: Vec<f64> = l.rsplit(' ').take(4).map(|n| n.parse().expect("a number")).collect();
+            [n[3], n[2], n[1], n[0]]
+        })
+        .collect()
+}
+
+#[test]
+fn a_charts_bars_stand_on_its_zero_as_tall_as_their_share_and_side_by_side() {
+    let mut doc = offer();
+    let Block::Chart {
+        ticks,
+        mut columns,
+        key,
+    } = chart(2, 0, 1_000)
+    else {
+        unreachable!()
+    };
+    columns[1].bars[0] = Bar {
+        from: 0,
+        to: -500,
+        tone: Tone::Gray,
+    };
+    // Nothing that month: no bar, not a line of one.
+    columns.push(ChartColumn {
+        label: text("m2"),
+        bars: vec![Bar {
+            from: 0,
+            to: 0,
+            tone: Tone::Ink,
+        }],
+    });
+    doc.blocks = vec![Block::Chart { ticks, columns, key }];
+    let bytes = write_pdf(&doc).expect("written");
+    let pdf = as_text(&bytes);
+    let bars = filled(pdf);
+    assert_eq!(bars.len(), 2);
+    let ([x1, y1, w1, h1], [x2, y2, w2, h2]) = (bars[0], bars[1]);
+    assert!((h1 - 2.0 * h2).abs() < 0.01, "{h1} is twice {h2}");
+    assert!((y1 - (y2 + h2)).abs() < 0.01, "both stand on zero");
+    assert!(x2 >= x1 + w1 && (w1 - w2).abs() < 0.01, "side by side, as wide");
+    for said in ["(m0)", "(m1)", "(m2)", "(-500)", "(1000)", "(Som solgt)"] {
+        assert!(pdf.contains(said), "{said}");
+    }
+}
+
+#[test]
+fn a_months_names_never_run_into_one_another() {
+    let mut doc = offer();
+    let Block::Chart {
+        ticks,
+        mut columns,
+        key,
+    } = chart(24, 0, 500)
+    else {
+        unreachable!()
+    };
+    for (i, c) in columns.iter_mut().enumerate() {
+        c.label = format!("sept. 20{i:02}");
+    }
+    doc.blocks = vec![Block::Chart { ticks, columns, key }];
+    let bytes = write_pdf(&doc).expect("written");
+    let named = as_text(&bytes).matches("(sept. 20").count();
+    assert!((6..24).contains(&named), "{named} of 24 months named");
+    assert_eq!(filled(as_text(&bytes)).len(), 24, "and every month drawn");
+}
+
+#[test]
+fn a_chart_of_rows_says_each_row_and_runs_over_pages_with_its_axis_on_each() {
+    let mut doc = offer();
+    doc.blocks = vec![Block::Spans {
+        ticks: ticks(&[-1_000, 0, 1_000]),
+        rows: (0..90).map(span).collect(),
+        key: key(),
+    }];
+    let bytes = write_pdf(&doc).expect("written");
+    let pdf = as_text(&bytes);
+    let pages = (objects(pdf).len() - 5) / 2;
+    assert!(pages >= 3, "{pages} pages");
+    assert_eq!(pdf.matches("(-1000)").count(), pages, "the axis on every page");
+    for i in 0..90 {
+        assert_eq!(pdf.matches(&format!("(Projekt {i})")).count(), 1);
+    }
+    // One is to be looked at: its line and marks, and what it says, are red. A ring and a dot each, and the key's two.
+    assert_eq!(pdf.matches("0.733 0.18 0.11").count(), 4);
+    assert_eq!(pdf.matches(" c h ").count(), 2 * 90 + 2);
+}
+
+#[test]
+fn a_heading_stays_with_the_chart_it_is_over() {
+    let mut doc = offer();
+    let heading = "Ind og ud";
+    for lines in 0..45 {
+        doc.blocks = vec![
+            Block::Text {
+                text: "linje\n".repeat(lines),
+            },
+            Block::Heading { text: text(heading) },
+            Block::Text { text: text("Sagt.") },
+            chart(3, 0, 500),
+        ];
+        let bytes = write_pdf(&doc).expect("written");
+        let objects = objects(as_text(&bytes));
+        let page = objects.iter().find(|o| o.contains("(Ind og ud)")).expect("the heading");
+        assert!(
+            page.contains("(m0)"),
+            "{lines} lines: the chart is on its heading's page"
+        );
+    }
+}
+
+#[test]
+fn figures_stand_side_by_side_each_part_level() {
+    let mut doc = offer();
+    let figure = |label: &str, bad| FigureItem {
+        label: text(label),
+        value: text("1.000 kr."),
+        note: text("en note"),
+        bad,
+    };
+    doc.blocks = vec![Block::Figures {
+        items: vec![
+            figure("Kort", false),
+            figure(
+                "Et navn så langt, at det fylder mere end en enkelt linje i sin kolonne",
+                true,
+            ),
+        ],
+    }];
+    let bytes = write_pdf(&doc).expect("written");
+    let values: Vec<&str> = as_text(&bytes).lines().filter(|l| l.contains("(1.000 kr.)")).collect();
+    let y = |l: &str| {
+        l.split(" Td ")
+            .next()
+            .and_then(|t| t.rsplit(' ').next())
+            .map(str::to_owned)
+    };
+    assert_eq!(values.len(), 2);
+    assert_eq!(y(values[0]), y(values[1]), "on one line across");
+    assert!(!values[0].contains("0.733 0.18 0.11") && values[1].contains("0.733 0.18 0.11"));
+}
+
+#[test]
+fn a_chart_that_cant_be_drawn_is_refused() {
+    let refused = |block: Block| {
+        let mut doc = offer();
+        doc.blocks = vec![block];
+        write_pdf(&doc).expect_err("refused")
+    };
+    let spans = |at: &[i32], rows: Vec<Span>| Block::Spans {
+        ticks: ticks(at),
+        rows,
+        key: vec![],
+    };
+    assert_eq!(refused(chart(0, 0, 1)), PdfError::Chart(0));
+    assert_eq!(refused(chart(37, 0, 1)), PdfError::Chart(0));
+    assert_eq!(refused(chart(1, 0, 1_001)), PdfError::Chart(0));
+    assert_eq!(refused(chart(1, -501, 0)), PdfError::Chart(0));
+    assert_eq!(refused(spans(&[0], vec![span(1)])), PdfError::Chart(0));
+    assert_eq!(refused(spans(&[0, 0, 500], vec![span(1)])), PdfError::Chart(0));
+    assert_eq!(refused(spans(&[500, 0], vec![span(1)])), PdfError::Chart(0));
+    assert_eq!(refused(spans(&[i32::MIN, i32::MAX], vec![span(1)])), PdfError::Chart(0));
+    assert_eq!(refused(spans(&[0, 500], vec![])), PdfError::Chart(0));
+    assert_eq!(
+        refused(spans(&[0, 500], (0..=MAX_SPANS).map(span).collect())),
+        PdfError::Chart(0)
+    );
+    assert_eq!(refused(Block::Figures { items: vec![] }), PdfError::Lines(0));
 }
 
 #[test]

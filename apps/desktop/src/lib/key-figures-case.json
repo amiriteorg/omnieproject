@@ -1,0 +1,317 @@
+{
+  "title": "Nøgletal pr. 15. december 2026",
+  "lang": "da",
+  "sender": {
+    "name": "Eksempel Altaner A/S"
+  },
+  "blocks": [
+    {
+      "kind": "title",
+      "text": "Nøgletal pr. 15. december 2026"
+    },
+    {
+      "kind": "text",
+      "text": "DG ender på 17,1 %, -1,2 procentpoint siden salget."
+    },
+    {
+      "kind": "figures",
+      "items": [
+        {
+          "label": "Solgt",
+          "value": "2.000.000 kr.",
+          "note": "2 projekter"
+        },
+        {
+          "label": "Forfalden fakturering",
+          "value": "591.500 kr.",
+          "note": "1 rate fra 3. december 2026",
+          "bad": true
+        },
+        {
+          "label": "Til fakturering, 30 dage",
+          "value": "–",
+          "note": "Ingen betalingsplan endnu"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "text": "At se på"
+    },
+    {
+      "kind": "table",
+      "columns": [
+        {
+          "label": "Projekt",
+          "width": 4
+        },
+        {
+          "label": "Hvad",
+          "width": 8
+        }
+      ],
+      "rows": [
+        {
+          "cells": ["036 Strandvejen 12", "DG er faldet 6,0 procentpoint siden salget"]
+        },
+        {
+          "cells": ["", "Over budget med 50.827 kr."]
+        },
+        {
+          "cells": ["Alle projekter", "Timer for november 2026 er ikke godkendt: 1 timeseddel"]
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "text": "DG pr. projekt"
+    },
+    {
+      "kind": "spans",
+      "ticks": [
+        {
+          "at": -1000,
+          "label": "12 %"
+        },
+        {
+          "at": -500,
+          "label": "14 %"
+        },
+        {
+          "at": 0,
+          "label": "16 %"
+        },
+        {
+          "at": 500,
+          "label": "18 %"
+        },
+        {
+          "at": 1000,
+          "label": "20 %"
+        }
+      ],
+      "rows": [
+        {
+          "label": "036 Strandvejen 12",
+          "from": 825,
+          "to": -675,
+          "value": "13,3 % (-6,0)",
+          "bad": true
+        },
+        {
+          "label": "038 Østerbrogade 88",
+          "from": 350,
+          "to": 350,
+          "value": "17,4 % (uændret)"
+        }
+      ],
+      "key": [
+        {
+          "label": "Som solgt",
+          "tone": "ink",
+          "ring": true
+        },
+        {
+          "label": "Forventet nu",
+          "tone": "ink"
+        },
+        {
+          "label": "Faldet mere end 2 procentpoint",
+          "tone": "red"
+        }
+      ]
+    },
+    {
+      "kind": "text",
+      "text": "Ikke med: 1 uden Budgetark."
+    },
+    {
+      "kind": "heading",
+      "text": "Ind og ud, måned for måned"
+    },
+    {
+      "kind": "text",
+      "text": "November 2026–januar 2027: 1,5 mio. ind og 0,5 mio. ud; 0,1 mio. holdt."
+    },
+    {
+      "kind": "chart",
+      "ticks": [
+        {
+          "at": -1000,
+          "label": "−0,5 mio."
+        },
+        {
+          "at": -333,
+          "label": "0"
+        },
+        {
+          "at": 333,
+          "label": "0,5 mio."
+        },
+        {
+          "at": 1000,
+          "label": "1 mio."
+        }
+      ],
+      "columns": [
+        {
+          "label": "nov. 2026",
+          "bars": [
+            {
+              "from": -333,
+              "to": 1000,
+              "tone": "blue"
+            },
+            {
+              "from": -333,
+              "to": -569,
+              "tone": "gray"
+            },
+            {
+              "from": -569,
+              "to": -689,
+              "tone": "graySoft"
+            }
+          ]
+        },
+        {
+          "label": "dec. 2026",
+          "bars": []
+        },
+        {
+          "label": "jan. 2027",
+          "bars": [
+            {
+              "from": -333,
+              "to": 333,
+              "tone": "blueSoft"
+            },
+            {
+              "from": -333,
+              "to": -781,
+              "tone": "graySoft"
+            }
+          ]
+        }
+      ],
+      "key": [
+        {
+          "label": "Faktureret til kunder",
+          "tone": "blue"
+        },
+        {
+          "label": "Planlagt til kunder",
+          "tone": "blueSoft"
+        },
+        {
+          "label": "Godkendt fra underentreprenører",
+          "tone": "gray"
+        },
+        {
+          "label": "Til beslutning eller holdt",
+          "tone": "graySoft"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "text": "Hvor er pengene"
+    },
+    {
+      "kind": "chart",
+      "ticks": [
+        {
+          "at": -1000,
+          "label": "−400 t kr."
+        },
+        {
+          "at": -333,
+          "label": "−200 t kr."
+        },
+        {
+          "at": 333,
+          "label": "0"
+        },
+        {
+          "at": 1000,
+          "label": "200 t kr."
+        }
+      ],
+      "columns": [
+        {
+          "label": "nov. 2026",
+          "bars": [
+            {
+              "from": 333,
+              "to": 600,
+              "tone": "blue"
+            },
+            {
+              "from": 333,
+              "to": -1000,
+              "tone": "ink"
+            }
+          ]
+        }
+      ],
+      "key": [
+        {
+          "label": "Faktureret forud for arbejdet",
+          "tone": "blue"
+        },
+        {
+          "label": "Udført, ikke faktureret",
+          "tone": "ink"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "text": "Måned for måned"
+    },
+    {
+      "kind": "table",
+      "columns": [
+        {
+          "label": "Måned",
+          "width": 3
+        },
+        {
+          "label": "Faktureret til kunder",
+          "width": 3,
+          "right": true
+        },
+        {
+          "label": "Planlagt til kunder",
+          "width": 3,
+          "right": true
+        },
+        {
+          "label": "Godkendt fra underentreprenører",
+          "width": 3,
+          "right": true
+        },
+        {
+          "label": "Til beslutning eller holdt",
+          "width": 3,
+          "right": true
+        }
+      ],
+      "rows": [
+        {
+          "cells": ["november 2026", "1.000.000", "", "177.000", "90.000"]
+        },
+        {
+          "cells": ["januar 2027", "", "500.000", "", "336.000"]
+        },
+        {
+          "cells": ["I alt", "1.000.000", "500.000", "177.000", "426.000"]
+        }
+      ]
+    }
+  ],
+  "footer": {
+    "text": "Beløb i kr. ekskl. moms.",
+    "page": "Side {page} af {pages}"
+  }
+}

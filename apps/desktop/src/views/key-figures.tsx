@@ -117,6 +117,7 @@ export function KeyFiguresView({
   loaded,
   records: offered,
   orgId,
+  sender,
   waiting = false,
   ways,
 }: {
@@ -128,6 +129,8 @@ export function KeyFiguresView({
   records: boolean;
   /** The organization whose records are read; null in the demo and the desktop app. */
   orgId: string | null;
+  /** The organization's name: who the report is from. */
+  sender: string;
   /** Whether who is signed in is still being asked: the records wait for it. */
   waiting?: boolean;
   ways: Ways;
@@ -394,6 +397,13 @@ export function KeyFiguresView({
 
   const monthsLead = portfolio.projects === 1 ? k.months.noteOne : fill(k.months.note, { count: portfolio.projects });
   const things = look ? lookLines(t, lang, look, ready?.late ?? null, wholeKr) : null;
+  const says =
+    now.expectedRatio && now.moved
+      ? fill(now.moved.toDecimalPlaces(1).isZero() ? k.says.same : k.says.moved, {
+          dg: pct(lang, now.expectedRatio),
+          points: formatPoints(lang, now.moved.toFixed(1)),
+        })
+      : null;
 
   return (
     <section className="view">
@@ -407,6 +417,31 @@ export function KeyFiguresView({
               t={t}
               lang={lang}
               words={() => [t.export.keyFigures]}
+              paper={
+                // While the modules are still read, or couldn't be, half a report would look like a whole one.
+                hasRecords === undefined || (fromRecords && !ready)
+                  ? undefined
+                  : async () => {
+                      const { keyFiguresDocument } = await import("../lib/key-figures-document.ts");
+                      const bad = new Set([...(fell ? [k.expected] : []), ...(lateInvoicing ? [k.late] : [])]);
+                      return keyFiguresDocument(t, lang, {
+                        sender,
+                        today,
+                        says,
+                        figures: figures.map((f) => ({
+                          label: f.label,
+                          text: f.value === null ? null : f.unit === "kr" ? wholeKr(lang, f.value) : pct(lang, f.value),
+                          note: f.note,
+                          bad: bad.has(f.label),
+                        })),
+                        lookAt: things?.flatMap((g) => g.lines.map((l) => ({ number: g.number, name: g.name, what: l.text }))) ?? null,
+                        margins: m,
+                        leftOut: m.leftOut.length > 0 ? leftOutText(k, lang, m) : null,
+                        inOut: inOutShown?.months ?? null,
+                        money: fromRecords && moneyShown.length > 0 ? moneyShown : null,
+                      });
+                    }
+              }
               report={() => {
                 const whole = fromRecords && ready ? inAndOut(ready.plans, ready.firms, today, 1200, 1200) : null;
                 return keyFiguresReport(k, {
@@ -448,13 +483,8 @@ export function KeyFiguresView({
           }
         />
         {/* The page's sections, each a Tab or two away (the QC of 2026-12-20: the first chart was 24 Tabs in). */}
-        {now.expectedRatio && now.moved ? (
-          <p className="kf-says m-0 mb-7 font-semibold text-figure text-ink leading-[1.3] tracking-[-0.018em] tabular-nums">
-            {fill(now.moved.toDecimalPlaces(1).isZero() ? k.says.same : k.says.moved, {
-              dg: pct(lang, now.expectedRatio),
-              points: formatPoints(lang, now.moved.toFixed(1)),
-            })}
-          </p>
+        {says ? (
+          <p className="kf-says m-0 mb-7 font-semibold text-figure text-ink leading-[1.3] tracking-[-0.018em] tabular-nums">{says}</p>
         ) : null}
         <SectionsBar
           label={k.sections.label}

@@ -487,6 +487,7 @@ const EN = {
     asSheet: "Open as a spreadsheet",
     asExcel: "Excel workbook (.xlsx)",
     asCsv: "CSV file (.csv)",
+    asPdf: "Report (.pdf)",
     saved: "Saved as {name}.",
     downloaded: "Downloaded as {name}. Your browser saves it where it keeps downloads.",
     source: "source",
@@ -4097,6 +4098,8 @@ const EN = {
     undatedOne: "1 instalment without a date",
     noPlan: "No payment plan yet",
     overdue: "Overdue",
+    /** The page as a PDF. */
+    paper: { title: "Key figures, {date}", months: "Month by month", undecided: "To decide or held" },
     inOut: {
       title: "In and out, month by month",
       note: "Above the line: what the payment plans invoice the customers. Below it: the subcontractors' invoices. Excl. VAT. Own hours and materials aren't included; they are in the months below.",
