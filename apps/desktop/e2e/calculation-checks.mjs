@@ -789,6 +789,73 @@ const pick = (pg, name, buffer) => pg.locator('input[type="file"]').setInputFile
   await pg.close();
 }
 
+// A job sold before e-conomic has its number (the usability test of 2026-12-22): its quote froze on no project, so no
+// payment plan could be made from it, and no field took a number the page hadn't read.
+{
+  const pg = await page();
+  await toCalculations(pg);
+  await openDraft(pg);
+  const project = pg.locator(".calculation-editor").getByLabel("Projekt", { exact: true });
+  await project.selectOption({ label: "Nyt projektnummer…" });
+  await pg.keyboard.type("051");
+  await pg.keyboard.press("Meta+s");
+  await pg
+    .getByText("Version 2 er gemt", { exact: false })
+    .waitFor({ timeout: 5_000 })
+    .catch(() => {});
+  check(
+    "a number typed is saved by ⌘S from its field, and says how it joins up",
+    (await project.inputValue()) === "051" &&
+      (await pg.locator(".project-unknown").count()) === 1 &&
+      (await pg.locator("main").innerText()).includes("Version 2"),
+    `${await project.inputValue()} | ${await message(pg)}`,
+  );
+  await project.selectOption({ label: "Intet projekt" });
+  await pg.keyboard.press("Meta+s");
+  await pg
+    .getByText("Version 3", { exact: false })
+    .first()
+    .waitFor({ timeout: 5_000 })
+    .catch(() => {});
+
+  await pg.getByRole("button", { name: "Godkend", exact: true }).click();
+  const dialog = pg.getByRole("alertdialog");
+  await dialog.waitFor();
+  const number = dialog.getByLabel("Projekt", { exact: true });
+  await number.selectOption({ label: "Nyt projektnummer…" });
+  await pg.keyboard.press("Escape");
+  check(
+    "Escape leaves the number's field, not the dialog, and the focus stays on it",
+    (await dialog.count()) === 1 && (await number.evaluate((e) => e.tagName === "SELECT" && e === document.activeElement)),
+  );
+  await number.selectOption({ label: "Nyt projektnummer…" });
+  await pg.keyboard.type("052");
+  await pg.keyboard.press("Enter");
+  check(
+    "a new number is taken with Enter, and nothing is approved yet",
+    (await number.inputValue()) === "052" && (await dialog.count()) === 1 && (await dialog.getByRole("alert").count()) === 0,
+    await number.inputValue(),
+  );
+  await dialog.getByRole("textbox", { name: "Hvorfor den godkendes" }).fill("Accepteret af kunden");
+  await dialog.getByRole("button", { name: "Godkend" }).click();
+  await pg.locator(".calc-approved").waitFor();
+  check("sold with its project on it", (await project.inputValue()) === "052" && (await project.isDisabled()), await project.inputValue());
+  await pg.getByRole("button", { name: "Lav budget" }).click();
+  const made = await pg
+    .getByRole("heading", { name: "052: Oprindeligt budget", level: 1 })
+    .waitFor({ timeout: 10_000 })
+    .then(
+      () => true,
+      () => false,
+    );
+  check("…its budget is made for that project", made, await pg.locator("main h1").innerText());
+  await pg.getByRole("button", { name: "Betalingsplaner" }).first().click();
+  const waiting = pg.locator(".payment-plans-waiting");
+  await waiting.waitFor();
+  check("…and its payment plan can be made from it", (await waiting.innerText()).includes("052"), await waiting.innerText());
+  await pg.close();
+}
+
 // The QC of 2026-12-20: amounts in the fields had no thousands separators ("2547200" under "2.547.200,00 kr."), and an
 // approved calculation's fields were grey boxes at half opacity (about 3.2:1). A number field shows its number grouped
 // when it isn't being typed in, and as typed while it is; an approved record's fields read as text, in ink.

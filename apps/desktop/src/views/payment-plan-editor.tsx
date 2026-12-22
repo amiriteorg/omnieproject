@@ -12,6 +12,7 @@ import { type DesktopUi, fill, formatAgo, formatDate, formatDateShort, formatDat
 import { type ComponentProps, type FormEvent, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { FIELD, FIELD_LABEL, LINK, LOCKED_FIELDS, PageHead, SELECT } from "../components/page.tsx";
 import { KpiStrip, Panel, PanelHead, QuietButton, Reading } from "../components/panel.tsx";
+import { ProjectField } from "../components/project-field.tsx";
 import { ScrollX } from "../components/scroll-x.tsx";
 import { Hook } from "../components/shell/mark.tsx";
 import { Button } from "../components/ui/button.tsx";
@@ -493,8 +494,6 @@ export function PaymentPlanEditor({
     }
   };
   const projectFree = editable && head === null;
-  const projectOptions: { readonly number: string; readonly name: string }[] = [...projects];
-  if (project !== null && !projects.some((x) => x.number === project)) projectOptions.push({ number: project, name: "" });
   const rowName = (rowId: string) => {
     const i = plan.milestones.findIndex((m) => m.id === rowId);
     return plan.milestones[i]?.name.trim() || fill(e.rowLabel, { n: i + 1 });
@@ -861,20 +860,7 @@ export function PaymentPlanEditor({
             {e.project}
           </label>
           {projectFree ? (
-            <select
-              id={projectId}
-              data-fix="project"
-              className={SELECT}
-              value={project ?? ""}
-              onChange={(ev) => chooseProject(ev.target.value === "" ? null : ev.target.value)}
-            >
-              <option value="">{e.chooseProject}</option>
-              {projectOptions.map((x) => (
-                <option key={x.number} value={x.number}>
-                  {x.name ? `${x.number} ${x.name}` : x.number}
-                </option>
-              ))}
-            </select>
+            <ProjectField t={t} id={projectId} projects={projects} value={project} none={e.chooseProject} onChange={chooseProject} />
           ) : (
             <input
               id={projectId}

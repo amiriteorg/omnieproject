@@ -1988,6 +1988,13 @@ export const desktopDa: DesktopUi = {
     none: "Ingen filer endnu.",
     notUsed: "Bruges ikke: {reason}",
   },
+  projectField: {
+    label: "Projekt",
+    later: "Vælg senere, i budgettet",
+    other: "Nyt projektnummer…",
+    number: "Projektnummer, fx 052",
+    unknown: "Ikke i e-conomic endnu. Opret det dér med samme nummer.",
+  },
   calculation: {
     title: "Kalkulationer",
     count: "{count} kalkulationer",

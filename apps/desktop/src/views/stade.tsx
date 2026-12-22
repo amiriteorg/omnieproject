@@ -3,6 +3,7 @@ import { type DesktopUi, fill, formatAgo, formatDateTime, formatMonth, formatPer
 import { type FormEvent, type KeyboardEvent, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { EMPTY, FIELD, FIELD_LABEL, LINK, PAGE_BODY, PageHead, SELECT } from "../components/page.tsx";
 import { KpiStrip, Panel, PanelHead, QuietButton, Reading } from "../components/panel.tsx";
+import { ProjectField } from "../components/project-field.tsx";
 import { PINNED, ScrollX } from "../components/scroll-x.tsx";
 import { Button } from "../components/ui/button.tsx";
 import { ExportButton, errorText } from "../components.tsx";
@@ -976,13 +977,13 @@ function StadeEditor({
           <label className={FIELD_LABEL} htmlFor={projectId}>
             {e.project}
           </label>
-          <select
+          <ProjectField
+            t={t}
             id={projectId}
-            data-fix="project"
-            className={SELECT}
-            value={project ?? ""}
-            onChange={(ev) => {
-              const next = ev.target.value === "" ? null : ev.target.value;
+            projects={projects}
+            value={project}
+            none={e.chooseProject}
+            onChange={(next) => {
               step((w) => {
                 if (next === w.project) return w;
                 const untouched = w.stade.months.length === 0 && w.stade.parts.length === 1;
@@ -997,14 +998,7 @@ function StadeEditor({
                   : { ...w, project: next };
               });
             }}
-          >
-            <option value="">{e.chooseProject}</option>
-            {projects.map((x) => (
-              <option key={x.number} value={x.number}>
-                {`${x.number} ${x.name}`.trim()}
-              </option>
-            ))}
-          </select>
+          />
         </Panel>
       ) : null}
 

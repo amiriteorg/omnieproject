@@ -13,8 +13,9 @@ import {
 } from "@omnie/finance";
 import { type DesktopUi, fill, formatDateTime, formatPercent, type Lang } from "@omnie/localization";
 import { type FormEvent, type ReactNode, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
-import { FIELD, FIELD_LABEL, LINK, LOCKED_FIELDS, PageHead, SELECT } from "../components/page.tsx";
+import { FIELD, FIELD_LABEL, LINK, LOCKED_FIELDS, PageHead } from "../components/page.tsx";
 import { KpiStrip, Panel, PanelHead, QuietButton, Reading } from "../components/panel.tsx";
+import { ProjectField } from "../components/project-field.tsx";
 import { ScrollX } from "../components/scroll-x.tsx";
 import { Button } from "../components/ui/button.tsx";
 import { errorText } from "../components.tsx";
@@ -450,8 +451,6 @@ export function BudgetEditor({
         });
   // The project is chosen only for a new original whose calculation was sold before the project had a number.
   const projectFree = editable && head === null && opened.kind === "new" && opened.working.project === null;
-  const projectOptions = [...projects];
-  if (project !== null && !projects.some((p) => p.number === project)) projectOptions.push({ number: project, name: "" });
   /** The budget as the page shows it, saved or not, as a workbook with live formulas: named by the project's number and
    * the step, never by the project's name. */
   const exportFile = async () => {
@@ -623,25 +622,19 @@ export function BudgetEditor({
 
       <Panel className="grid gap-4 p-5 @min-[760px]/work:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
         <p className="m-0 text-[13.5px] text-ink-2 @min-[760px]/work:col-span-2 budget-basis">{madeFrom}</p>
-        <div className="grid gap-1.5">
+        <div className="grid content-start gap-1.5">
           <label className={FIELD_LABEL} htmlFor={projectId}>
             {e.project}
           </label>
           {projectFree ? (
-            <select
+            <ProjectField
+              t={t}
               id={projectId}
-              data-fix="project"
-              className={SELECT}
-              value={project ?? ""}
-              onChange={(ev) => step((w) => ({ ...w, project: ev.target.value === "" ? null : ev.target.value }))}
-            >
-              <option value="">{e.chooseProject}</option>
-              {projectOptions.map((p) => (
-                <option key={p.number} value={p.number}>
-                  {p.name ? `${p.number} ${p.name}` : p.number}
-                </option>
-              ))}
-            </select>
+              projects={projects}
+              value={project}
+              none={e.chooseProject}
+              onChange={(next) => step((w) => ({ ...w, project: next }))}
+            />
           ) : (
             <input
               id={projectId}
@@ -653,7 +646,7 @@ export function BudgetEditor({
             />
           )}
         </div>
-        <div className="grid gap-1.5" data-fix="revenue">
+        <div className="grid content-start gap-1.5" data-fix="revenue">
           <span className={FIELD_LABEL} aria-hidden="true">
             {e.revenue}
           </span>

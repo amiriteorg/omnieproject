@@ -580,12 +580,7 @@ for (const theme of ["light", "dark"]) {
   await toPlace(pg, /^Kalkulationer/);
   await pg.getByRole("button", { name: "Eksempelvej 7, tilbud" }).click();
   await pg.getByRole("heading", { name: "Eksempelvej 7, tilbud", level: 1 }).waitFor();
-  // The select sits in its label, so its name holds the option chosen too: found by the label's own words.
-  await pg
-    .locator("label")
-    .filter({ has: pg.getByText("Projekt", { exact: true }) })
-    .locator("select")
-    .selectOption("048");
+  await pg.getByLabel("Projekt", { exact: true }).selectOption("048");
   await pg.getByRole("button", { name: "Gem", exact: true }).click();
   await pg.locator(".save-bar").waitFor({ state: "detached" });
   await pg.getByRole("button", { name: "Godkend", exact: true }).click();

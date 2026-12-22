@@ -6,6 +6,8 @@ repository on GitHub starts its own numbering.
 
 ## Unreleased
 
+- **A job sold before e-conomic knows it**: every project field takes a new number (_Nyt projektnummer…_), and approving a
+  calculation on no project asks for one. Approved without, it stayed on none, and no payment plan could be made from it.
 - **Nøgletal's export says what it counts:** Ind og ud has only the projects with a payment plan, and now says how many
   that is; every project's months are on a sheet of their own, as in Tidslinje; and instalments without a date have a row
   instead of being left out. The two columns are now called Faktureret and Planlagt (betalingsplaner).
