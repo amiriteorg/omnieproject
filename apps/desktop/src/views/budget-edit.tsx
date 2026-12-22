@@ -147,7 +147,7 @@ export function OtherProjectNote({ t, row }: { t: DesktopUi; row: ProjectRow }) 
   const [said] = otherProjectNotes(t, row);
   if (!said) return null;
   return (
-    <p className="bar-other m-0 mt-[5px] flex items-start gap-[6px] text-[12px] text-warn">
+    <p className="bar-other m-0 mt-[5px] flex items-start gap-[6px] text-note text-warn">
       <Icon name="attention" size={13} className="mt-[1px] shrink-0" />
       {said}
     </p>

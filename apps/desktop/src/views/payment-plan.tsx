@@ -43,12 +43,10 @@ function SheetAmount({ t, lang, value }: { t: DesktopUi; lang: Lang; value: Shee
 function PlanFigure({ label, note, children }: { label: string; note?: string; children: ReactNode }) {
   return (
     <div className="pp-figure min-w-0">
-      <dt className="text-[13px] text-ink-2">{label}</dt>
-      <dd className="m-0 mt-[6px] whitespace-nowrap font-semibold text-[20px] leading-[1.2] tracking-[-0.015em] tabular-nums">
-        {children}
-      </dd>
+      <dt className="text-body text-ink-3">{label}</dt>
+      <dd className="m-0 mt-[6px] whitespace-nowrap font-semibold text-lead leading-[1.2] tracking-[-0.015em] tabular-nums">{children}</dd>
       {/* How it is worked out, so "left to invoice" isn't read against the contract alone. */}
-      {note ? <dd className="pp-figure-note m-0 mt-[4px] text-[12.5px] text-ink-3">{note}</dd> : null}
+      {note ? <dd className="pp-figure-note m-0 mt-[4px] text-note text-ink-3">{note}</dd> : null}
     </div>
   );
 }
@@ -100,12 +98,12 @@ function Rows({ t, lang, title, items }: { t: DesktopUi; lang: Lang; title: stri
   if (items.length === 0) return null;
   return (
     <section className="pp-group mt-[14px] px-5" aria-label={title}>
-      <h3 className="m-0 mb-[6px] font-medium text-[13px] text-ink-2">{title}</h3>
+      <h3 className="m-0 mb-[6px] font-medium text-body text-ink-2">{title}</h3>
       <ul className="m-0 grid max-w-[980px] list-none grid-cols-[minmax(0,1fr)_auto_minmax(0,auto)] gap-x-5 p-0 @max-[620px]/work:grid-cols-[minmax(0,1fr)_auto]">
         {items.map((item) => (
           <li
             key={item.cell}
-            className="pp-row col-span-full grid grid-cols-subgrid items-baseline border-border border-t py-[8px] text-[13.5px] first:border-t-0"
+            className="pp-row col-span-full grid grid-cols-subgrid items-baseline border-border border-t py-[8px] text-body first:border-t-0"
           >
             <span className="pp-label [overflow-wrap:anywhere]">
               <Label t={t} label={item.label} />
@@ -113,7 +111,7 @@ function Rows({ t, lang, title, items }: { t: DesktopUi; lang: Lang; title: stri
             <span className="pp-amount whitespace-nowrap text-right tabular-nums">
               <SheetAmount t={t} lang={lang} value={item.exclVat} />
             </span>
-            <span className="pp-state text-[13px] tabular-nums @max-[620px]/work:col-span-full">
+            <span className="pp-state text-body tabular-nums @max-[620px]/work:col-span-full">
               <Status t={t} lang={lang} item={item} />
             </span>
           </li>
@@ -127,11 +125,11 @@ function Rows({ t, lang, title, items }: { t: DesktopUi; lang: Lang; title: stri
 function ReconcileFigure({ label, note, when, children }: { label: string; note: string; when?: string | undefined; children: ReactNode }) {
   return (
     <div className="pp-reconcile-figure min-w-0">
-      <dt className="text-[12.5px] text-ink-2">{label}</dt>
-      <dd className="m-0 mt-[4px] whitespace-nowrap font-semibold text-[15px] leading-[1.25] tabular-nums">{children}</dd>
-      <dd className="m-0 mt-[2px] text-[12.5px] text-ink-3">{note}</dd>
+      <dt className="text-note text-ink-2">{label}</dt>
+      <dd className="m-0 mt-[4px] whitespace-nowrap font-semibold text-title leading-[1.25] tabular-nums">{children}</dd>
+      <dd className="m-0 mt-[2px] text-note text-ink-3">{note}</dd>
       {/* When it was read, on a line of its own, so it never breaks inside. */}
-      {when ? <dd className="pp-reconcile-when m-0 text-[12.5px] text-ink-3">{when}</dd> : null}
+      {when ? <dd className="pp-reconcile-when m-0 text-note text-ink-3">{when}</dd> : null}
     </div>
   );
 }
@@ -157,7 +155,7 @@ function Reconcile({ t, lang, check }: { t: DesktopUi; lang: Lang; check: Reconc
   const when = economic.state === "known" ? fill(r.readAgo, { ago: formatAgo(lang, economic.readAt, new Date()) }) : undefined;
   return (
     <section className="pp-reconcile mt-[16px] px-5" aria-labelledby="pp-reconcile-title">
-      <h3 id="pp-reconcile-title" className="m-0 mb-[8px] font-medium text-[13px] text-ink-2">
+      <h3 id="pp-reconcile-title" className="m-0 mb-[8px] font-medium text-body text-ink-2">
         {unbroken(r.title)}
       </h3>
       <dl className="m-0 grid max-w-[980px] grid-cols-3 gap-x-6 gap-y-3 @max-[620px]/work:grid-cols-1">
@@ -181,10 +179,10 @@ function Reconcile({ t, lang, check }: { t: DesktopUi; lang: Lang; check: Reconc
           {check.outcome === "not-compared" ? <Dash t={t} /> : <Money lang={lang} amount={check.difference.replace(/^-/, "")} />}
         </ReconcileFigure>
       </dl>
-      <div className="pp-reconcile-says mt-[10px] grid max-w-[980px] gap-[2px] text-[13.5px]" role="status">
+      <div className="pp-reconcile-says mt-[10px] grid max-w-[980px] gap-[2px] text-body" role="status">
         {/* A read of the invoices older than the list's: said, and not used. */}
         {economic.state === "known" && economic.from === "card" && economic.newerThanRead ? (
-          <p className="pp-reconcile-newer m-0 mb-[4px] text-[13px] text-ink-2">
+          <p className="pp-reconcile-newer m-0 mb-[4px] text-body text-ink-2">
             {unbroken(fill(r.newerThanRead, { ago: formatAgo(lang, economic.newerThanRead, new Date()) }))}
           </p>
         ) : null}
@@ -207,12 +205,12 @@ function Reconcile({ t, lang, check }: { t: DesktopUi; lang: Lang; check: Reconc
                 )}
               </span>
             </p>
-            <p className="pp-reconcile-hint m-0 text-[13px] text-ink-2">
+            <p className="pp-reconcile-hint m-0 text-body text-ink-2">
               {unbroken(check.outcome === "sheet-higher" ? r.sheetHigherHint : r.economicHigherHint)}
             </p>
             {/* The card's figure, where the invoices themselves can be read and haven't been since. */}
             {economic.state === "known" && economic.from === "card" && economic.invoicesReadable && !economic.newerThanRead ? (
-              <p className="pp-reconcile-card m-0 text-[13px] text-ink-2">{unbroken(r.cardHint)}</p>
+              <p className="pp-reconcile-card m-0 text-body text-ink-2">{unbroken(r.cardHint)}</p>
             ) : null}
           </>
         )}
@@ -289,7 +287,7 @@ export function PaymentPlanPanel({
         </PlanFigure>
       </dl>
       {milestones.length > 0 ? (
-        <p className="pp-next m-0 mt-[14px] flex flex-wrap items-baseline gap-x-2 px-5 text-[13.5px]">
+        <p className="pp-next m-0 mt-[14px] flex flex-wrap items-baseline gap-x-2 px-5 text-body">
           <span className="font-medium text-ink-2">{t.payments.next}:</span>
           {next ? (
             <span className="tabular-nums">
@@ -302,17 +300,17 @@ export function PaymentPlanPanel({
       ) : null}
       <Reconcile t={t} lang={lang} check={check} />
       {plan.leftOut ? (
-        <p className="m-0 mt-[14px] px-5 text-[13px] text-ink-3">{t.payments.leftOut}</p>
+        <p className="m-0 mt-[14px] px-5 text-body text-ink-3">{t.payments.leftOut}</p>
       ) : (
         <>
           <Rows t={t} lang={lang} title={t.payments.milestones} items={milestones} />
           <Rows t={t} lang={lang} title={t.payments.changeOrders} items={changeOrders} />
-          <p className="pp-total m-0 mt-[6px] flex max-w-[980px] justify-between gap-5 border-line-strong border-t px-5 pt-[8px] pb-[14px] font-semibold text-[13.5px] tabular-nums">
+          <p className="pp-total m-0 mt-[6px] flex max-w-[980px] justify-between gap-5 border-line-strong border-t px-5 pt-[8px] pb-[14px] font-semibold text-body tabular-nums">
             <span>{t.payments.total}</span>
             <SheetAmount t={t} lang={lang} value={plan.total} />
           </p>
           {plan.moreItems > 0 ? (
-            <p className="m-0 px-5 pb-3 text-[13px] text-ink-3">{fill(t.payments.moreItems, { count: plan.moreItems })}</p>
+            <p className="m-0 px-5 pb-3 text-body text-ink-3">{fill(t.payments.moreItems, { count: plan.moreItems })}</p>
           ) : null}
         </>
       )}

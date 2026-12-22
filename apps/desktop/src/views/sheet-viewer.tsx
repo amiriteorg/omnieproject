@@ -193,12 +193,12 @@ export function SheetViewer({ t, lang, file, onClose }: { t: DesktopUi; lang: La
         >
           <header className="flex items-start gap-3 border-border border-b px-4 pt-3 pb-2.5 sm:px-5">
             <div className="grid min-w-0 flex-1 gap-0.5">
-              <DialogPrimitive.Title className="m-0 truncate font-semibold text-[15px] text-ink">{file}</DialogPrimitive.Title>
-              <p className="sheet-lead m-0 flex items-center gap-1 text-[12.5px] text-ink-3">
+              <DialogPrimitive.Title className="m-0 truncate font-semibold text-title text-ink">{file}</DialogPrimitive.Title>
+              <p className="sheet-lead m-0 flex items-center gap-1 text-note text-ink-3">
                 <span className="min-w-0">{format ? `${format} · ${t.sheet.leadShort}` : t.sheet.leadShort}</span>
                 <AboutButton about={about} />
               </p>
-              <AboutText about={about} className="text-[12.5px]">
+              <AboutText about={about} className="text-note">
                 {t.sheet.lead}
               </AboutText>
             </div>
@@ -219,7 +219,7 @@ export function SheetViewer({ t, lang, file, onClose }: { t: DesktopUi; lang: La
                   aria-current={sheet?.index === i ? "page" : undefined}
                   onClick={() => (sheet?.index === i ? null : load(i))}
                   className={cn(
-                    "shrink-0 whitespace-nowrap rounded-md px-2.5 py-1 text-[13px] text-ink-2 hover:bg-hover",
+                    "shrink-0 whitespace-nowrap rounded-md px-2.5 py-1 text-body text-ink-2 hover:bg-hover",
                     sheet?.index === i && "bg-surface-2 font-medium text-ink shadow-[inset_0_0_0_1px_var(--border)]",
                     s.hidden && "italic",
                   )}
@@ -234,11 +234,11 @@ export function SheetViewer({ t, lang, file, onClose }: { t: DesktopUi; lang: La
             <div className="formula-bar flex flex-wrap items-center gap-x-3 gap-y-1.5 border-border border-b px-4 py-2 sm:px-5">
               <output
                 aria-label={t.sheet.cell}
-                className="min-w-[4.5rem] rounded-md border border-border bg-surface-2 px-2 py-0.5 text-center font-mono text-[12.5px] text-ink"
+                className="min-w-[4.5rem] rounded-md border border-border bg-surface-2 px-2 py-0.5 text-center font-mono text-note text-ink"
               >
                 {selected ? refName(selected) : "–"}
               </output>
-              <div role="status" aria-label={t.sheet.formulaBar} className="min-w-0 flex-1 basis-[16rem] font-mono text-[12.5px] text-ink">
+              <div role="status" aria-label={t.sheet.formulaBar} className="min-w-0 flex-1 basis-[16rem] font-mono text-note text-ink">
                 {selected === null ? (
                   <span className="font-sans text-ink-3">{t.sheet.pickCell}</span>
                 ) : formula !== null ? (
@@ -269,11 +269,11 @@ export function SheetViewer({ t, lang, file, onClose }: { t: DesktopUi; lang: La
                 ) : (
                   <span>
                     <SelectedValue t={t} lang={lang} sheet={sheet} at={selected} />{" "}
-                    <span className="ml-2 font-sans text-[12px] text-ink-3">{t.sheet.noFormula}</span>
+                    <span className="ml-2 font-sans text-note text-ink-3">{t.sheet.noFormula}</span>
                   </span>
                 )}
               </div>
-              <label htmlFor={formulasId} className="ml-auto flex shrink-0 items-center gap-2 text-[13px] text-ink-2">
+              <label htmlFor={formulasId} className="ml-auto flex shrink-0 items-center gap-2 text-body text-ink-2">
                 <Switch id={formulasId} checked={formulasShown} onCheckedChange={setFormulasShown} />
                 {t.sheet.showFormulas}
               </label>
@@ -309,13 +309,13 @@ export function SheetViewer({ t, lang, file, onClose }: { t: DesktopUi; lang: La
                   more && cn("more", FADE_RIGHT),
                 )}
               >
-                <table className="border-separate border-spacing-0 text-[12.5px] tabular-nums">
+                <table className="border-separate border-spacing-0 text-note tabular-nums">
                   <caption className="sr-only">{fill(t.sheet.table, { sheet: sheetName })}</caption>
                   <thead>
                     <tr>
                       <th
                         scope="col"
-                        className="sticky top-0 left-0 z-30 min-w-10 border-border border-r border-b bg-surface-2 px-1.5 font-normal text-[11.5px] text-ink-3"
+                        className="sticky top-0 left-0 z-30 min-w-10 border-border border-r border-b bg-surface-2 px-1.5 font-normal text-note text-ink-3"
                       >
                         <span className="sr-only">{t.sheet.row}</span>
                       </th>
@@ -325,7 +325,7 @@ export function SheetViewer({ t, lang, file, onClose }: { t: DesktopUi; lang: La
                           key={c}
                           scope="col"
                           className={cn(
-                            "sticky top-0 z-20 border-border border-r border-b bg-surface-2 px-2 py-1 font-normal text-[11.5px] text-ink-3",
+                            "sticky top-0 z-20 border-border border-r border-b bg-surface-2 px-2 py-1 font-normal text-note text-ink-3",
                             selected?.c === c && "bg-hover text-ink",
                           )}
                         >
@@ -342,7 +342,7 @@ export function SheetViewer({ t, lang, file, onClose }: { t: DesktopUi; lang: La
                         <th
                           scope="row"
                           className={cn(
-                            "sticky left-0 z-10 border-border border-r border-b bg-surface-2 px-1.5 text-right font-normal text-[11.5px] text-ink-3",
+                            "sticky left-0 z-10 border-border border-r border-b bg-surface-2 px-1.5 text-right font-normal text-note text-ink-3",
                             selected?.r === r && "bg-hover text-ink",
                           )}
                         >
@@ -370,7 +370,7 @@ export function SheetViewer({ t, lang, file, onClose }: { t: DesktopUi; lang: La
                               )}
                             >
                               {formulasShown && f !== undefined ? (
-                                <span className="font-mono text-[12px] text-ink-2">={f}</span>
+                                <span className="font-mono text-note text-ink-2">={f}</span>
                               ) : (
                                 <ShownCell t={t} shown={shown} />
                               )}
@@ -386,7 +386,7 @@ export function SheetViewer({ t, lang, file, onClose }: { t: DesktopUi; lang: La
           </div>
 
           {sheet && rows > 0 ? (
-            <footer className="grid gap-1 border-border border-t px-4 py-2 text-[12.5px] text-ink-3 sm:px-5">
+            <footer className="grid gap-1 border-border border-t px-4 py-2 text-note text-ink-3 sm:px-5">
               <p className="m-0 flex flex-wrap items-center gap-x-4 gap-y-1">
                 <span className="inline-flex items-center gap-1.5">
                   <span

@@ -220,7 +220,7 @@ export function ProjectFittersPanel({
             </dl>
           ) : null}
           {people.length === 0 ? (
-            <p className="m-0 px-5 pt-3.5 pb-1 text-[13.5px] text-ink-3">{writes ? f.noneWrite : f.none}</p>
+            <p className="m-0 px-5 pt-3.5 pb-1 text-body text-ink-3">{writes ? f.noneWrite : f.none}</p>
           ) : (
             <ul className="m-0 mt-3 grid list-none gap-0 p-0" aria-label={f.title}>
               {people.map((p) => (
@@ -258,7 +258,7 @@ export function ProjectFittersPanel({
           ) : null}
           {said ? (
             <p
-              className={cn("m-0 flex flex-wrap items-center gap-x-3 px-5 pb-4 text-[13px]", said.bad ? "text-bad" : "text-ink-2")}
+              className={cn("m-0 flex flex-wrap items-center gap-x-3 px-5 pb-4 text-body", said.bad ? "text-bad" : "text-ink-2")}
               role={said.bad ? "alert" : "status"}
             >
               {said.text}
@@ -306,8 +306,8 @@ function Figure({
     meter === null || meter <= 0 ? null : meter > 100 ? { fill: 100 / meter, overrun: 1 - 100 / meter } : { fill: meter / 100, overrun: 0 };
   return (
     <div className="min-w-0">
-      <dt className="text-[13px] text-ink-2">{label}</dt>
-      <dd className="m-0 mt-1 whitespace-nowrap font-semibold text-[18px] tabular-nums tracking-[-0.01em]">
+      <dt className="text-body text-ink-3">{label}</dt>
+      <dd className="m-0 mt-1 whitespace-nowrap font-semibold text-lead tabular-nums tracking-[-0.01em]">
         {value ?? <span className="text-ink-3">–</span>}
       </dd>
       {meter !== null ? (
@@ -315,7 +315,7 @@ function Figure({
           <Track drawn={drawn} drawKey={drawKey} />
         </dd>
       ) : null}
-      {note ? <dd className="m-0 mt-1.5 text-[12.5px] text-ink-3">{note}</dd> : null}
+      {note ? <dd className="m-0 mt-1.5 text-note text-ink-3">{note}</dd> : null}
     </div>
   );
 }
@@ -361,13 +361,11 @@ function Person({
       className={cn("flex flex-wrap items-center gap-x-4 gap-y-1.5 border-border border-t px-5 py-2.5", where === "left" && "text-ink-3")}
     >
       <span className="grid min-w-0 flex-1 gap-0.5">
-        <span className={cn("font-medium text-[14px]", where === "left" ? "text-ink-2" : "text-ink")}>{person.name}</span>
-        <span className="text-[12.5px] text-ink-3 tabular-nums">{span}</span>
+        <span className={cn("font-medium text-body", where === "left" ? "text-ink-2" : "text-ink")}>{person.name}</span>
+        <span className="text-note text-ink-3 tabular-nums">{span}</span>
       </span>
       {hours === null ? null : (
-        <span className="text-[13.5px] tabular-nums">
-          {none ? <span className="text-ink-3">{f.noHours}</span> : hoursText(t, lang, hours)}
-        </span>
+        <span className="text-body tabular-nums">{none ? <span className="text-ink-3">{f.noHours}</span> : hoursText(t, lang, hours)}</span>
       )}
       {writes && where !== "left" ? (
         none ? (
@@ -406,7 +404,7 @@ function AddFitter({
   const [from, setFrom] = useState(today);
   const whoId = useId();
   const fromId = useId();
-  if (none) return <p className="m-0 border-border border-t px-5 pt-3 pb-1 text-[13px] text-ink-3">{f.noFitters}</p>;
+  if (none) return <p className="m-0 border-border border-t px-5 pt-3 pb-1 text-body text-ink-3">{f.noFitters}</p>;
   if (fitters.length === 0) return null;
   const submit = (e: FormEvent) => {
     e.preventDefault();

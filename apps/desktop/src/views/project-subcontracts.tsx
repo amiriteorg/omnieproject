@@ -156,7 +156,7 @@ export function ProjectSubcontractsPanel({
       <FirmBars t={t} lang={lang} rows={rows} className="px-5 pb-4" />
       {/* What Omnie finds on the invoices waiting, with the way to them: the fixes are there. */}
       {look > 0 ? (
-        <p className="project-subcontracts-look m-0 flex items-center gap-1.5 px-5 pb-4 text-[13px] text-warn" role="status">
+        <p className="project-subcontracts-look m-0 flex items-center gap-1.5 px-5 pb-4 text-body text-warn" role="status">
           <Icon name="attention" size={14} />
           <button type="button" className={cn(LINK, "text-warn hover:text-warn")} onClick={() => toSubcontracts(number)}>
             {look === 1 ? p.lookOne : fill(p.look, { count: look })}

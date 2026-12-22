@@ -319,7 +319,7 @@ export function InOutChart({
                 x={x(i) + barW / 2}
                 year={year(i)}
                 className={cn(
-                  "text-[11.5px]",
+                  "text-note",
                   i === shown ? "fill-ink font-medium" : "fill-ink-3",
                   i === current && "font-semibold",
                   "forced-colors:fill-[CanvasText]",
@@ -372,7 +372,7 @@ function InOutTable({ t, lang, months, now }: { t: DesktopUi; lang: Lang; months
                 <td className={cn(CELL, NUM)}>
                   {empty ? none : whole(lang, m.planned)}
                   {m.overdue.isZero() ? null : (
-                    <span className="flex items-center justify-end gap-1 text-[12px] text-bad">
+                    <span className="flex items-center justify-end gap-1 text-note text-bad">
                       <Icon name="attention" size={13} />
                       {fill(c.overdueAt, { amount: whole(lang, m.overdue) })}
                     </span>
@@ -446,7 +446,7 @@ export function InOutPanel({
       {sum ? (
         <p
           aria-live="polite"
-          className="in-out-says m-0 mt-2 font-semibold text-[20px] text-ink leading-[1.3] tracking-[-0.018em] tabular-nums"
+          className="in-out-says m-0 mt-2 font-semibold text-lead text-ink leading-[1.3] tracking-[-0.018em] tabular-nums"
         >
           {inOutSays(t, lang, sum)}
         </p>

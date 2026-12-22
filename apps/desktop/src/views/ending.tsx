@@ -125,14 +125,14 @@ function Verdict({ t, lang, row, expected }: { t: DesktopUi; lang: Lang; row: Pr
       ) : (
         <p className={VERDICT}>{t.project.verdictSame}</p>
       )}
-      <p className="verdict-original m-0 text-[12.5px] text-ink-3 tabular-nums">{original}</p>
+      <p className="verdict-original m-0 text-note text-ink-3 tabular-nums">{original}</p>
     </div>
   );
 }
 
-const VERDICT = "verdict-line m-0 mb-[4px] flex items-center gap-2 font-medium text-[14px] tabular-nums";
+const VERDICT = "verdict-line m-0 mb-[4px] flex items-center gap-2 font-medium text-body tabular-nums";
 /** How a figure is worked out, behind one quiet disclosure (12.5px, its summary Ink 2), the text in Ink 3 at 68ch. */
-const METHOD = "ending-method mt-[4px] text-[12.5px] text-ink-3";
+const METHOD = "ending-method mt-[4px] text-note text-ink-3";
 const METHOD_TEXT = "ending-method-text m-0 mt-[6px] max-w-[68ch]";
 
 /** Invoicing against progress: what the project's stade says, where it has one, first; then the work done so far by cost
@@ -157,7 +157,7 @@ function Pace({
   return (
     <div className="ending-pace px-5 pb-[14px]">
       {stade ? (
-        <p className="pace-stade m-0 mb-[2px] font-medium text-[13.5px] tabular-nums">
+        <p className="pace-stade m-0 mb-[2px] font-medium text-body tabular-nums">
           {fill(stade.state === "under" ? t.project.stadeUnder : stade.state === "over" ? t.project.stadeOver : t.project.stadeEven, {
             month: formatMonth(lang, stade.month),
             amount: kroner(stade.amount),
@@ -166,7 +166,7 @@ function Pace({
       ) : null}
       {p ? (
         <>
-          <p className={cn("pace-line m-0 mb-[4px] text-[13.5px] tabular-nums", stade && "text-ink-2")}>
+          <p className={cn("pace-line m-0 mb-[4px] text-body tabular-nums", stade && "text-ink-2")}>
             {fill(p.state === "under" ? t.project.paceUnder : p.state === "ahead" ? t.project.paceAhead : t.project.paceEven, {
               invoiced: formatPercent(lang, p.invoicedPercent, 0),
               progress: formatPercent(lang, p.progressPercent, 0),
@@ -230,7 +230,7 @@ function BridgeRow({
           id={press.id}
           aria-expanded={press.open}
           aria-controls={press.controls}
-          className="bridge-type group/type inline-flex min-w-0 cursor-pointer items-center gap-1.5 border-0 bg-transparent p-0 text-left font-normal text-[13px] text-ink-2 hover:text-ink aria-expanded:font-medium aria-expanded:text-ink"
+          className="bridge-type group/type inline-flex min-w-0 cursor-pointer items-center gap-1.5 border-0 bg-transparent p-0 text-left font-normal text-body text-ink-2 hover:text-ink aria-expanded:font-medium aria-expanded:text-ink"
           onClick={press.toggle}
         >
           <span className="inline-flex flex-none text-ink-3 transition-transform duration-200 group-aria-expanded/type:rotate-180 motion-reduce:transition-none">
@@ -242,7 +242,7 @@ function BridgeRow({
         <button
           type="button"
           className={cn(
-            "bridge-link group/line min-w-0 cursor-pointer border-0 bg-transparent p-0 text-left font-normal text-[13px] text-ink-2 hover:text-ink",
+            "bridge-link group/line min-w-0 cursor-pointer border-0 bg-transparent p-0 text-left font-normal text-body text-ink-2 hover:text-ink",
             out && "pl-[19px]",
           )}
           onClick={go.to}
@@ -337,16 +337,16 @@ function DbBridge({
       }}
     >
       <div className="flex items-center gap-1">
-        <h3 id="ending-bridge-title" className="m-0 font-medium text-[13px] text-ink-2">
+        <h3 id="ending-bridge-title" className="m-0 font-medium text-body text-ink-2">
           {x.title}
         </h3>
         <AboutButton about={about} of="ending-bridge-title" />
       </div>
-      <AboutText about={about} className="mt-[2px] mb-[8px] text-[12.5px]">
+      <AboutText about={about} className="mt-[2px] mb-[8px] text-note">
         <p>{x.note}</p>
       </AboutText>
       {/* One grid for every row (each a subgrid of it), so every track is as wide and the bars line up. */}
-      <ol className="m-0 grid list-none grid-cols-[minmax(0,15rem)_minmax(0,1fr)_auto] gap-x-3 p-0 text-[13px] tabular-nums @max-[520px]/work:grid-cols-[minmax(0,1fr)_auto] @max-[520px]/work:gap-y-1">
+      <ol className="m-0 grid list-none grid-cols-[minmax(0,15rem)_minmax(0,1fr)_auto] gap-x-3 p-0 text-body tabular-nums @max-[520px]/work:grid-cols-[minmax(0,1fr)_auto] @max-[520px]/work:gap-y-1">
         <BridgeRow label={x.start} amount={moneyText(lang, b.start)} kind="total" from={0} to={start} at={at} />
         {steps.map(({ s, from, to }) => {
           if (s.kind !== "type") {
@@ -428,7 +428,7 @@ function DbBridge({
 }
 
 /** A line of Hvorfor that is a fact, not a way to a row. */
-const NOTE = "ending-note py-[4px] text-[13.5px] tabular-nums";
+const NOTE = "ending-note py-[4px] text-body tabular-nums";
 
 export function WhereWeEnd({
   t,
@@ -477,7 +477,7 @@ export function WhereWeEnd({
   return (
     <Panel className="ending mb-4" aria-labelledby="ending-title">
       <header className="ending-head flex items-center gap-2.5 px-5 pt-4">
-        <h2 id="ending-title" className="m-0 font-semibold text-[15px] text-ink tracking-[-0.005em]">
+        <h2 id="ending-title" className="m-0 font-semibold text-title text-ink tracking-[-0.005em]">
           {t.project.endTitle}
         </h2>
         <span className={TAG}>{t.project.endForecast}</span>
@@ -486,7 +486,7 @@ export function WhereWeEnd({
       {says === null ? null : (
         <p
           aria-live="polite"
-          className="ending-says m-0 px-5 pt-2 pb-1 font-semibold text-[20px] text-ink leading-[1.3] tracking-[-0.018em] tabular-nums"
+          className="ending-says m-0 px-5 pt-2 pb-1 font-semibold text-lead text-ink leading-[1.3] tracking-[-0.018em] tabular-nums"
         >
           {says}
         </p>
@@ -531,7 +531,7 @@ export function WhereWeEnd({
           the bridge doesn't draw them; nothing where it has nothing more to say. */}
       {why ? (
         <div className="ending-why border-border border-t px-5 pt-[14px]">
-          <h3 className="m-0 mb-[6px] font-medium text-[13px] text-ink-2">{t.project.why}</h3>
+          <h3 className="m-0 mb-[6px] font-medium text-body text-ink-2">{t.project.why}</h3>
           <ul className="m-0 list-none p-0">
             {!drawn && regulated !== null && f.regulated !== null ? (
               <li className={NOTE}>
@@ -571,7 +571,7 @@ export function WhereWeEnd({
                   {/* A line that leads to its row: underlined in a strong hairline under the pointer. */}
                   <button
                     type="button"
-                    className="ending-line group/line inline-flex cursor-pointer items-center gap-2 border-0 bg-transparent px-0 py-[4px] text-left font-normal text-[13.5px] text-ink tabular-nums"
+                    className="ending-line group/line inline-flex cursor-pointer items-center gap-2 border-0 bg-transparent px-0 py-[4px] text-left font-normal text-body text-ink tabular-nums"
                     onClick={() => bringTo(document.getElementById(costRowId(o.group, o.line)), "center")}
                   >
                     <span className="inline-flex flex-none text-bad">
@@ -589,7 +589,7 @@ export function WhereWeEnd({
               );
             })}
             {!drawn && more > 0 ? (
-              <li className="ending-more pt-[4px] pl-[22px] text-[12.5px] text-ink-3">
+              <li className="ending-more pt-[4px] pl-[22px] text-note text-ink-3">
                 {more === 1 ? t.project.whyMoreOne : fill(t.project.whyMore, { count: more })}
               </li>
             ) : null}
@@ -606,7 +606,7 @@ export function WhereWeEnd({
           </ul>
         </div>
       ) : null}
-      <div className="ending-rule px-5 pt-3 pb-4 text-[12.5px] text-ink-3">
+      <div className="ending-rule px-5 pt-3 pb-4 text-note text-ink-3">
         {/* A fact about these figures stays in view; how the forecast is made waits behind its own disclosure. */}
         {differs ? (
           <p className="m-0 mb-[4px] max-w-[68ch]">

@@ -126,7 +126,7 @@ export function ConnectEconomic({
       <div className="grid max-w-md gap-1.5">
         <Label htmlFor={nameId}>{t.sources.organizationName}</Label>
         <Input id={nameId} value={name} maxLength={200} onChange={(e) => setName(e.target.value)} autoComplete="organization" />
-        <p className="m-0 text-[12.5px] text-ink-3">{t.sources.organizationNameHint}</p>
+        <p className="m-0 text-note text-ink-3">{t.sources.organizationNameHint}</p>
       </div>
       <Button
         type="button"
@@ -166,7 +166,7 @@ export function ConnectEconomic({
         <Icon name="internet" />
         {state?.status === "pending" ? t.sources.newLink : t.sources.connectEconomic}
       </Button>
-      <p className="m-0 text-[12.5px] text-ink-3">{t.sources.connectHint}</p>
+      <p className="m-0 text-note text-ink-3">{t.sources.connectHint}</p>
       {state?.status === "pending" ? (
         <p role="status" className="m-0 flex items-center gap-2 text-ink-2">
           <Hook className="size-4 motion-safe:animate-spin" />
@@ -252,8 +252,8 @@ export function SetupCode({ t, done }: { t: DesktopUi; done: () => Promise<void>
       }}
     >
       <div className="grid gap-1">
-        <h3 className="m-0 font-semibold text-ink text-sm">{t.sources.setupTitle}</h3>
-        <p className="m-0 text-[13px] text-ink-3">{t.sources.setupIntro}</p>
+        <h3 className="m-0 font-semibold text-ink text-body">{t.sources.setupTitle}</h3>
+        <p className="m-0 text-body text-ink-3">{t.sources.setupIntro}</p>
       </div>
       <div className="grid max-w-md gap-1.5">
         <Label htmlFor={fieldId}>{t.sources.setupField}</Label>

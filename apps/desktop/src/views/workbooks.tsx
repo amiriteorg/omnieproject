@@ -275,7 +275,7 @@ export function WorkbooksView({ t, lang, owner, waiting }: { t: DesktopUi; lang:
       ) : books === null || books.length === 0 ? (
         <Panel className="workbooks-none grid justify-items-center gap-4 px-6 py-16 text-center">
           <Icon name="sheet" size={34} className="text-ink-3" />
-          <p className="m-0 max-w-[34rem] text-[15px] text-ink-2">{w.none}</p>
+          <p className="m-0 max-w-[34rem] text-title text-ink-2">{w.none}</p>
           {capabilities.demo ? (
             <QuietButton
               disabled={opening !== null}
@@ -293,12 +293,12 @@ export function WorkbooksView({ t, lang, owner, waiting }: { t: DesktopUi; lang:
                 <div className="min-w-0 flex-1 basis-[14rem]">
                   <button
                     type="button"
-                    className={`${LINK} max-w-full truncate text-left text-[15px] text-ink`}
+                    className={`${LINK} max-w-full truncate text-left text-title text-ink`}
                     onClick={() => void again(b)}
                   >
                     {b.name}
                   </button>
-                  <p className="m-0 mt-0.5 text-[12.5px] text-ink-3">
+                  <p className="m-0 mt-0.5 text-note text-ink-3">
                     {fill(b.sheets === 1 ? w.oneSheet : w.manySheets, { count: b.sheets })}
                     {" · "}
                     {fill(w.formulas, { count: formatAmount(lang, String(b.formulas), 0) })}

@@ -2,7 +2,7 @@ import { DEFAULT_LANG, fill, formatMoney, type Lang, loadDesktopUi, loadedDeskto
 import { type ReactNode, Suspense, startTransition, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ConsentNotice } from "./components/consent-notice.tsx";
 import { LoadBoundary, LoadFailed } from "./components/load-boundary.tsx";
-import { LINK } from "./components/page.tsx";
+import { LINK, TrailWord } from "./components/page.tsx";
 import { AboutWord } from "./components/panel.tsx";
 import { type Place, Sidebar, type Theme } from "./components/shell/sidebar.tsx";
 import { TopBar } from "./components/shell/topbar.tsx";
@@ -582,7 +582,7 @@ export function App() {
   // A fitter (module 7): their own page, laid out for a phone, in place of the office's places.
   if (recordsRole === "fitter") {
     return (
-      <Above about={t.app.about}>
+      <Above about={t.app.about} trail={t.app.breadcrumb}>
         <LoadBoundary t={t} resetKey="fitter" reloads>
           <Suspense fallback={<Loading text={t.app.loading} />}>
             <FitterApp
@@ -608,11 +608,11 @@ export function App() {
   }
 
   return (
-    <Above about={t.app.about}>
+    <Above about={t.app.about} trail={t.app.breadcrumb}>
       {/* The first stop: past the sidebar's places to the page's heading (the audit of 2026-12-21, shell 4). */}
       <button
         type="button"
-        className="skip-link sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-md focus:bg-surface focus:px-4 focus:py-2 focus:font-medium focus:text-[14px] focus:text-ink focus:shadow-lg"
+        className="skip-link sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-md focus:bg-surface focus:px-4 focus:py-2 focus:font-medium focus:text-body focus:text-ink focus:shadow-lg"
         onClick={() => {
           document.querySelector<HTMLElement>("main h1")?.focus();
         }}
@@ -622,7 +622,8 @@ export function App() {
       <div
         className={cn(
           "app grid min-h-dvh max-[900px]:grid-cols-[minmax(0,1fr)] max-[900px]:grid-rows-[auto_1fr]",
-          folded ? "grid-cols-[64px_minmax(0,1fr)]" : "grid-cols-[232px_minmax(0,1fr)] max-[1080px]:grid-cols-[200px_minmax(0,1fr)]",
+          "grid-cols-[var(--side)_minmax(0,1fr)]",
+          folded && "folded",
         )}
       >
         <Sidebar
@@ -665,16 +666,13 @@ export function App() {
             {drawer ? <div className="drawer-scrim" aria-hidden="true" onClick={() => setDrawer(false)} /> : null}
           </>
         ) : null}
-        {/* The work area: a size container ("work"), its padding 28/32px, 24/22px under 1080px, 16px on a narrow screen and
-            12px on a phone, with room for a phone's rounded corners and home bar. */}
-        <main
-          inert={compact && drawer}
-          className="main @container/work mx-auto w-full min-w-0 max-w-[1760px] has-[.workbook]:max-w-none px-[32px] pt-[28px] pb-[56px] max-[1080px]:px-[22px] max-[1080px]:pt-[24px] max-[1080px]:pb-[48px] max-[900px]:px-4 max-[900px]:pt-4 max-[900px]:pb-[max(40px,env(safe-area-inset-bottom))] max-[520px]:px-3"
-        >
+        <div className="window-frame" aria-hidden="true" />
+        {/* The work area: a size container ("work"); its room is index.css's (.app > .main). */}
+        <main inert={compact && drawer} className="main @container/work w-full min-w-0">
           {langFailed ? <LoadFailed t={t} /> : null}
           {/* The demo build: an invented company, said on every place so no figure is taken for a real one. */}
           {capabilities.demo ? (
-            <p className="banner note demo-banner" role="note">
+            <p className="demo-banner" role="note">
               {t.app.demoBanner}
             </p>
           ) : null}
@@ -1024,11 +1022,13 @@ export function App() {
   );
 }
 
-/** What every page's pieces read from above: the tooltips' delay, and the word the ⓘ beside a panel's title says. */
-function Above({ about, children }: { about: string; children: ReactNode }) {
+/** What every page's pieces read from above: the tooltips' delay, the word the ⓘ beside a title says, and what the way back is called. */
+function Above({ about, trail, children }: { about: string; trail: string; children: ReactNode }) {
   return (
     <TooltipProvider delayDuration={400}>
-      <AboutWord.Provider value={about}>{children}</AboutWord.Provider>
+      <AboutWord.Provider value={about}>
+        <TrailWord.Provider value={trail}>{children}</TrailWord.Provider>
+      </AboutWord.Provider>
     </TooltipProvider>
   );
 }

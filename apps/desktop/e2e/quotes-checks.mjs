@@ -1,4 +1,4 @@
-// Tilbud (the sales pipeline, ADR-0010 amendment 3) in the demo build: the figures, a quote moved by a press, by dragging
+// Tilbud (the sales pipeline, ADR-0010 amendment 3) in the demo build: the list, the board and the figures, a quote moved by a press, by dragging
 // and back again, why one was lost, its days and where it came from, the way to its calculation and back, a new one, the
 // export, the follow-up on I dag, the phone's tabs, 320px, and axe-core's WCAG 2.2 A and AA rules in both themes. The
 // quotes are the demo's own, invented. Not part of run.mjs:
@@ -17,19 +17,26 @@ const check = (name, ok, detail = "") => results.push(`${ok ? "PASS" : "FAIL"}  
 const errors = [];
 const flat = (s) => s.replace(/[  ]/g, " ").replace(/\s+/g, " ").trim();
 
-async function page({ width = 1440, height = 1000, theme = "light", lang = "da", ...more } = {}) {
+/** The page is there: its sentence, or in the figures the four of them. */
+const LOADED = ".quotes-says, .quotes .kpis";
+const says = async (pg) => flat(await pg.locator(".quotes-says").innerText());
+/** Another way to see the same quotes. */
+const view = (pg, name) => pg.locator(".page-bar").getByRole("button", { name, exact: true }).click();
+
+async function page({ width = 1440, height = 1000, theme = "light", lang = "da", view = "list", ...more } = {}) {
   const context = await browser.newContext({ viewport: { width, height }, ...more });
   await context.addInitScript(
-    ([t, l]) => {
+    ([t, l, v]) => {
       localStorage.setItem("omnie.theme.chosen", t);
       localStorage.setItem("omnie.lang", l);
+      if (!localStorage.getItem("omnie.quotes.view")) localStorage.setItem("omnie.quotes.view", v);
     },
-    [theme, lang],
+    [theme, lang, view],
   );
   const pg = await context.newPage();
   pg.on("pageerror", (e) => errors.push(String(e)));
   await pg.goto(`${url}#/tilbud`);
-  await pg.locator(".quotes .kpis").waitFor({ timeout: 30_000 });
+  await pg.locator(LOADED).first().waitFor({ timeout: 30_000 });
   return pg;
 }
 const stage = (pg, name) => pg.locator(`[data-stage="${name}"]`);
@@ -54,6 +61,19 @@ const audit = async (pg) => {
 
 {
   const pg = await page();
+  check(
+    "one sentence says what is out and what waits",
+    (await says(pg)) === "4,2 mio. kr. ude hos kunder · 2 skal følges op",
+    await says(pg),
+  );
+  const groups = await pg.locator("[data-stage]").evaluateAll((l) => l.map((e) => e.dataset.stage));
+  check("the list puts what to follow up first", groups.join() === "due,sent,draft,won,lost", groups.join());
+  await pg.getByRole("button", { name: "Fjordgade 17", exact: true }).focus();
+  await pg.keyboard.press("ArrowDown");
+  await pg.keyboard.press("ArrowDown");
+  const at = await pg.evaluate(() => document.activeElement.textContent);
+  check("the arrows go from quote to quote, over the groups", at === "Bakkevej 33", at);
+  await view(pg, "Tal");
   check("what is out with customers, and how many", /^Ude hos kunder 4,2 mio\. 4 tilbud$/.test(await kpi(pg, 0)), await kpi(pg, 0));
   check("how many to follow up", /^Følg op 2 /.test(await kpi(pg, 1)), await kpi(pg, 1));
   check(
@@ -61,19 +81,21 @@ const audit = async (pg) => {
     /^Hitrate, 12 mdr\. \d+ % \d+ af \d+ · \d+ % af værdien$/.test(await kpi(pg, 3)),
     await kpi(pg, 3),
   );
-  const first = flat(await stage(pg, "sent").locator("[data-quote]").first().innerText());
+  await view(pg, "Liste");
+  const first = flat(await stage(pg, "due").locator("[data-quote]").first().innerText());
   check(
     "the one to follow up longest ago stands first, with its customer and price",
-    /^Fjordgade 17 Ejerforeningen Fjorden 1\.450\.400 kr\. .*Følg op, 2 dage over/.test(first),
+    /^Fjordgade 17 Ejerforeningen Fjorden .*Følg op, 2 dage over 1\.450\.400$/.test(first),
     first,
   );
 
   // Won, in one press, and back.
-  const out = await kpi(pg, 0);
+  const out = await says(pg);
+  await card(pg, "Fjordgade 17").hover();
   await card(pg, "Fjordgade 17")
     .getByRole("button", { name: /^Vundet/ })
     .click();
-  check("a press moves it to Vundet at once", (await inStage(pg, "Fjordgade 17")) === "won" && (await kpi(pg, 0)) !== out);
+  check("a press moves it to Vundet at once", (await inStage(pg, "Fjordgade 17")) === "won" && (await says(pg)) !== out);
   check(
     "…says so, and that it is to be approved",
     (await done(pg)).startsWith("Fjordgade 17 er vundet. Ledelse eller økonomi"),
@@ -83,24 +105,27 @@ const audit = async (pg) => {
   await pg.locator(".quote-done").getByRole("button", { name: "Fortryd" }).click();
   check(
     "Fortryd puts it back as it was, its day to follow up too",
-    (await inStage(pg, "Fjordgade 17")) === "sent" &&
-      (await kpi(pg, 0)) === out &&
+    (await inStage(pg, "Fjordgade 17")) === "due" &&
+      (await says(pg)) === out &&
       flat(await card(pg, "Fjordgade 17").innerText()).includes("2 dage over"),
   );
 
   // Lost, and why.
+  await card(pg, "Søndergade 4").hover();
   await card(pg, "Søndergade 4").getByRole("button", { name: /^Tabt/ }).click();
   const why = card(pg, "Søndergade 4").getByLabel(/^Hvorfor/);
   await why.selectOption({ label: "Tid" });
   await pg.waitForTimeout(150);
+  const said = flat(await card(pg, "Søndergade 4").innerText());
+  await view(pg, "Tal");
   check(
-    "lost asks why, and the answer is on the card and in the chart",
-    flat(await card(pg, "Søndergade 4").innerText()).endsWith("Tid") &&
-      /Tid .* · 2/.test(flat(await pg.locator(".quotes-why").innerText())),
+    "lost asks why, and the answer is in its line and in the chart",
+    / Tid 631\.000$/.test(said) && /Tid .* · 2/.test(flat(await pg.locator(".quotes-why").innerText())),
     flat(await pg.locator(".quotes-why").innerText()),
   );
 
-  // Dragged from one stage to another.
+  // Dragged from one group to another.
+  await view(pg, "Liste");
   await card(pg, "Eksempelvej 7, tilbud").dragTo(stage(pg, "sent"));
   await pg.waitForTimeout(200);
   check(
@@ -139,14 +164,13 @@ const audit = async (pg) => {
     (await strip.locator('[aria-current="step"]').innerText()).trim() === "Sendt" && /Sendt 1\. dec\./.test(flat(await strip.innerText())),
     flat(await strip.innerText()),
   );
-  await strip.getByRole("button", { name: "Mere om Bakkevej 33" }).click();
   check("…with where it came from as it was set", (await strip.getByLabel("Kommer fra").inputValue()) === "recommended");
   await strip.getByRole("button", { name: /^Vundet/ }).click();
   await pg.waitForTimeout(200);
   await pg.getByRole("button", { name: "Alle tilbud" }).click();
-  await pg.locator(".quotes .kpis").waitFor();
+  await pg.locator(LOADED).first().waitFor();
   check(
-    "…and what is done there is on the board, one press back",
+    "…and what is done there is in the list, one press back",
     (await inStage(pg, "Bakkevej 33")) === "won" && pg.url().endsWith("#/tilbud"),
     pg.url(),
   );
@@ -169,7 +193,7 @@ const audit = async (pg) => {
   await pg.locator(".calculation-editor").waitFor();
   check("Nyt tilbud starts a calculation", (await pg.getByRole("heading", { level: 1 }).innerText()).trim() === "Ny kalkulation");
   await pg.getByRole("button", { name: "Alle tilbud" }).click();
-  await pg.locator(".quotes .kpis").waitFor();
+  await pg.locator(LOADED).first().waitFor();
   await pg.getByRole("button", { name: "Eksportér" }).click();
   await pg.getByRole("menuitem", { name: "Åbn som regneark" }).click();
   await pg.locator("#workbook-sheet").waitFor({ timeout: 15_000 });
@@ -200,14 +224,14 @@ const audit = async (pg) => {
     .first()
     .getByRole("button", { name: /Se tilbud/ })
     .click();
-  await pg.locator(".quotes .kpis").waitFor();
-  check("…a press from the board", true);
+  await pg.locator(LOADED).first().waitFor();
+  check("…a press from the list", true);
   await pg.close();
 }
 
 // ── The chart by the keyboard ───────────────────────────────────────────────────────────────────────────────────────
 {
-  const pg = await page();
+  const pg = await page({ view: "figures" });
   const chart = pg.getByRole("slider", { name: "Vundet og tabt" });
   await chart.focus();
   const now = await chart.getAttribute("aria-valuetext");
@@ -217,42 +241,53 @@ const audit = async (pg) => {
   await pg.close();
 }
 
-// ── A phone, an iPad, and AA ────────────────────────────────────────────────────────────────────────────────────────
+// ── A phone, an iPad, and AA, each way to see them ──────────────────────────────────────────────────────────────────
 for (const [name, options] of [
   ["a phone", { width: 390, height: 844, hasTouch: true, isMobile: true }],
   ["320px", { width: 320, height: 640, hasTouch: true, isMobile: true }],
   ["an iPad", { width: 820, height: 1180, hasTouch: true, isMobile: true, theme: "dark", lang: "en" }],
   ["a desktop, dark", { theme: "dark" }],
   ["a desktop, light", {}],
-]) {
-  const pg = await page(options);
-  const over = await pg.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
-  check(`${name}: nothing runs off the side`, over <= 0, `${over}px`);
-  if (options.width < 500) {
-    const shown = () => pg.locator("[data-stage]:visible").evaluateAll((l) => l.map((e) => e.dataset.stage));
-    const was = await shown();
-    await pg.getByRole("tab", { name: /^Tabt/ }).click();
-    check(
-      `${name}: one stage at a time, by its tab`,
-      was.join() === "sent" && (await shown()).join() === "lost",
-      `${was} → ${await shown()}`,
-    );
-    const small = await pg
-      .locator(".quotes button:visible, .quotes select:visible")
-      .evaluateAll((l) =>
-        l.map((e) => [e.innerText || e.ariaLabel, Math.round(e.getBoundingClientRect().height)]).filter(([, h]) => h < 44),
+])
+  for (const way of ["list", "board", "figures"]) {
+    const pg = await page({ ...options, view: way });
+    const at = `${name}, ${way}`;
+    const over = await pg.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    check(`${at}: nothing runs off the side`, over <= 0, `${over}px`);
+    if (options.width < 500 && way === "board") {
+      const shown = () => pg.locator("[data-stage]:visible").evaluateAll((l) => l.map((e) => e.dataset.stage));
+      const was = await shown();
+      await pg.getByRole("tab", { name: /^Tabt/ }).click();
+      check(
+        `${at}: one stage at a time, by its tab`,
+        was.join() === "sent" && (await shown()).join() === "lost",
+        `${was} → ${await shown()}`,
       );
-    check(`${name}: nothing under a finger's size`, small.length === 0, JSON.stringify(small));
+    }
+    if (way !== "figures")
+      await pg
+        .locator("[data-quote]:visible")
+        .first()
+        .getByRole("button", { name: /^(Mere om|More about)/ })
+        .click();
+    if (options.width < 500) {
+      // A name's button reaches over its whole line, so the line is what the finger meets.
+      const small = await pg
+        .locator(".quotes button:visible, .quotes select:visible")
+        .evaluateAll((l) =>
+          l
+            .map((e) => [
+              e.innerText || e.ariaLabel,
+              Math.round((e.matches(".quote-name") ? e.closest("[data-quote]") : e).getBoundingClientRect().height),
+            ])
+            .filter(([, h]) => h < 44),
+        );
+      check(`${at}: nothing under a finger's size`, small.length === 0, JSON.stringify(small));
+    }
+    const wrong = await audit(pg);
+    check(`${at}: nothing breaks AA`, wrong.length === 0, wrong.join(" | "));
+    await pg.close();
   }
-  await pg
-    .locator("[data-quote]:visible")
-    .first()
-    .getByRole("button", { name: /^(Mere om|More about)/ })
-    .click();
-  const wrong = await audit(pg);
-  check(`${name}: nothing breaks AA, a card open`, wrong.length === 0, wrong.join(" | "));
-  await pg.close();
-}
 
 check("no page errors", errors.length === 0, errors.join(" | "));
 await browser.close();

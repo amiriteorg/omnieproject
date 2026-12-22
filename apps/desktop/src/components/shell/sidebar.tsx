@@ -92,7 +92,7 @@ function NavItem({
         // The ink changes at once (only the fill eases): the place left is never in the chosen ink beside the lens that
         // has already arrived (the motion review: ~4 frames).
         folded ? "justify-center px-0" : "justify-start px-2.5",
-        "group/nav relative h-8 w-full gap-2.5 font-normal text-ink-2 transition-[background-color,border-color,box-shadow] hover:bg-hover hover:text-ink dark:hover:bg-hover",
+        "group/nav relative h-[30px] w-full gap-2.5 font-normal text-ink-2 transition-[background-color,border-color,box-shadow] hover:bg-hover hover:text-ink dark:hover:bg-hover",
         // Where you are: in ink, 500, under the places' glass lens (index.css's .lens-place: a pane of clear glass on the
         // frosted sidebar, white in the light theme, ringed in a strong hairline with the panels' light and fall), which
         // slides from place to place; under forced colours, where the lens is gone, outlined.
@@ -100,19 +100,20 @@ function NavItem({
         "forced-colors:aria-[current=page]:not-focus-visible:-outline-offset-1 forced-colors:aria-[current=page]:not-focus-visible:outline-1 forced-colors:aria-[current=page]:not-focus-visible:outline-[CanvasText] forced-colors:aria-[current=page]:not-focus-visible:outline-solid",
       )}
     >
-      <Icon name={icon} {...(folded ? { size: 19, className: "size-[19px]" } : {})} />
+      <Icon
+        name={icon}
+        size={folded ? 18 : 15}
+        className={cn(folded ? "size-[18px]" : "size-[15px]", "text-ink-3 group-aria-[current=page]/nav:text-ink")}
+      />
       <span className={folded ? "sr-only" : "min-w-0 flex-1 truncate text-left"}>{label}</span>
       {folded && count !== undefined && !plain ? (
-        <span className="absolute top-0.5 right-0.5 min-w-[15px] rounded-full bg-primary px-1 text-center font-semibold text-[10px] text-primary-foreground tabular-nums leading-[15px]">
+        <span className="absolute top-0.5 right-0.5 min-w-[15px] rounded-full bg-primary px-1 text-center font-semibold text-note text-primary-foreground tabular-nums leading-[15px]">
           {count}
         </span>
       ) : null}
       {count !== undefined && !folded ? (
         <span
-          className={cn(
-            "min-w-6 px-1.5 text-center text-[11.5px] tabular-nums leading-5",
-            plain ? "text-ink-3" : "rounded-sm border border-border bg-surface font-medium text-ink-2",
-          )}
+          className={cn("min-w-6 px-1.5 text-center text-note tabular-nums leading-5", plain ? "text-ink-3" : "font-medium text-ink-2")}
         >
           {count}
         </span>
@@ -131,7 +132,7 @@ function Group({ label, folded, children }: { label: string; folded: boolean; ch
     </>
   ) : (
     <>
-      <p className="mx-2.5 mt-4 mb-1 font-medium text-[11px] text-ink-3 uppercase tracking-[0.07em]">{label}</p>
+      <p className="mx-2.5 mt-5 mb-1 text-note text-ink-3">{label}</p>
       {children}
     </>
   );
@@ -156,9 +157,9 @@ function ReadCard({ t, lang, loaded, folded }: { t: DesktopUi; lang: Lang; loade
   );
   if (folded) return <div className="grid justify-items-center">{again}</div>;
   return (
-    <div className="read-card flex items-center gap-2 rounded-lg border border-border bg-surface py-1.5 pr-1.5 pl-3 text-[12px]">
+    <div className="read-card flex items-center gap-2 pl-2.5 text-note">
       <span className="grid min-w-0 flex-1 leading-[1.35]">
-        <span className="font-medium text-ink">{unbroken(t.project.economic)}</span>
+        <span className="text-ink-2">{unbroken(t.project.economic)}</span>
         {loaded.loading ? (
           <span className="text-ink-3">{t.app.reading}</span>
         ) : data?.retrievedAt ? (
@@ -264,7 +265,7 @@ export function Sidebar({
       inert={drawer && !open}
       aria-label={drawer ? t.app.name : undefined}
       className={cn(
-        "flex min-w-0 flex-col border-border border-r bg-[var(--sidebar)] shadow-[var(--sidebar-edge)] pt-4 pr-3 pb-3.5 pl-[18px]",
+        "z-[31] flex min-w-0 flex-col bg-[var(--sidebar)] px-3 pt-3.5 pb-3",
         drawer
           ? "drawer fixed inset-y-0 left-0 z-50 h-dvh w-[min(300px,86vw)] overflow-y-auto overscroll-contain pt-[max(16px,env(safe-area-inset-top))] pb-[max(14px,env(safe-area-inset-bottom))]"
           : "sticky top-0 h-dvh",
@@ -283,11 +284,11 @@ export function Sidebar({
                 folded && "justify-center px-0",
               )}
             >
-              <Mark className={folded ? "size-8" : "size-10"} />
+              <Mark className="size-7" />
               <span className={folded ? "sr-only" : "grid min-w-0 flex-1"}>
-                <span className="font-bold text-[17px] leading-tight tracking-[-0.02em]">Omnie</span>
+                <span className="font-semibold text-title leading-tight tracking-[-0.015em]">Omnie</span>
                 {org ? (
-                  <span className="truncate font-normal text-[12.5px] text-ink-3" title={org}>
+                  <span className="truncate font-normal text-note text-ink-3" title={org}>
                     {org}
                   </span>
                 ) : null}
@@ -323,7 +324,7 @@ export function Sidebar({
             {organizations.length > 0 ? (
               <>
                 <DropdownMenuSeparator />
-                <DropdownMenuLabel className="font-normal text-[12px] text-ink-3">{t.app.organizations}</DropdownMenuLabel>
+                <DropdownMenuLabel className="font-normal text-note text-ink-3">{t.app.organizations}</DropdownMenuLabel>
                 {organizations.map((o) => (
                   <DropdownMenuItem
                     key={o.id}
@@ -385,12 +386,12 @@ export function Sidebar({
       >
         <Icon name="search" size={15} />
         <span className={folded ? "sr-only" : undefined}>{t.palette.open}</span>
-        {folded ? null : <Kbd className="ml-auto border border-input bg-transparent">{MAC ? "⌘K" : "Ctrl K"}</Kbd>}
+        {folded ? null : <Kbd className="ml-auto bg-transparent text-ink-3">{MAC ? "⌘K" : "Ctrl K"}</Kbd>}
       </button>
       {/* The places scroll by themselves where the window is too low for them all, as an iPad on its side is: Indstillinger
           was out of reach there. What is under them stays in sight. */}
       <div className="-mx-1 min-h-0 flex-1 overflow-y-auto overscroll-contain px-1 pt-2 pb-2 [scrollbar-width:thin]">
-        <nav id="places" ref={followPlace} className="places lens lens-place grid gap-0.5 [--lens-r:9px]" aria-label={t.app.name}>
+        <nav id="places" ref={followPlace} className="places lens lens-place grid gap-0.5 [--lens-r:6px]" aria-label={t.app.name}>
           {calculations ? (
             <NavItem
               folded={folded}

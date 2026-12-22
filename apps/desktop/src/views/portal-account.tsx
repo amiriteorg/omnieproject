@@ -187,7 +187,7 @@ export function PortalAccount({ t, lang }: { t: DesktopUi; lang: Lang }) {
         <h4 id={ids.passkeys} className="m-0 font-medium text-[length:inherit]">
           {t.portal.passkeysTitle}
         </h4>
-        <p className="m-0 text-[12.5px] text-ink-3">{t.portal.passkeysLead}</p>
+        <p className="m-0 text-note text-ink-3">{t.portal.passkeysLead}</p>
         {keys && keys.length > 0 ? (
           <ul id={ids.list} className="passkeys m-0 grid list-none gap-2 p-0" aria-label={t.portal.passkeysList}>
             {keys.map((key, i) => {
@@ -196,7 +196,7 @@ export function PortalAccount({ t, lang }: { t: DesktopUi; lang: Lang }) {
                 <li key={key.id} className="passkey flex flex-wrap items-center justify-between gap-2">
                   <span className="grid">
                     <span>{fill(t.portal.passkeyName, named)}</span>
-                    <span className="text-[12.5px] text-ink-3">
+                    <span className="text-note text-ink-3">
                       {[
                         fill(t.portal.passkeyCreated, named),
                         key.lastUsedAt ? fill(t.portal.passkeyUsed, { date: date(key.lastUsedAt) }) : t.portal.passkeyUnused,
@@ -221,7 +221,7 @@ export function PortalAccount({ t, lang }: { t: DesktopUi; lang: Lang }) {
             })}
           </ul>
         ) : null}
-        {keys && keys.length === 1 ? <p className="m-0 text-[12.5px] text-ink-3">{t.portal.passkeyOnlyOne}</p> : null}
+        {keys && keys.length === 1 ? <p className="m-0 text-note text-ink-3">{t.portal.passkeyOnlyOne}</p> : null}
         {unread ? <p className="banner warning m-0">{t.portal.passkeysUnread}</p> : null}
         <Button type="button" variant="outline" className="justify-self-start" disabled={adding} onClick={() => void add()}>
           {t.portal.passkeyAdd}
@@ -234,11 +234,11 @@ export function PortalAccount({ t, lang }: { t: DesktopUi; lang: Lang }) {
       </section>
 
       <section className="grid gap-2">
-        <label htmlFor={ids.clear} className="flex items-start gap-2 text-[13.5px]">
+        <label htmlFor={ids.clear} className="flex items-start gap-2 text-body">
           <input id={ids.clear} type="checkbox" className="mt-[3px]" checked={clear} onChange={(e) => setClear(e.currentTarget.checked)} />
           <span>{t.portal.clearLabel}</span>
         </label>
-        <p className="m-0 text-[12.5px] text-ink-3">{t.portal.clearHint}</p>
+        <p className="m-0 text-note text-ink-3">{t.portal.clearHint}</p>
         <div className="flex flex-wrap gap-2">
           <Button type="button" variant="outline" disabled={busy} onClick={() => void leave(false)}>
             {t.portal.signOut}
@@ -247,7 +247,7 @@ export function PortalAccount({ t, lang }: { t: DesktopUi; lang: Lang }) {
             {t.portal.signOutEverywhere}
           </Button>
         </div>
-        <p id={ids.everywhere} className="m-0 text-[12.5px] text-ink-3">
+        <p id={ids.everywhere} className="m-0 text-note text-ink-3">
           {t.portal.signOutEverywhereHint}
         </p>
         {error ? (

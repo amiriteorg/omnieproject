@@ -87,7 +87,7 @@ function keepDraft(key: string, draft: UnsavedChangeOrder | null): void {
 const percent = (lang: Lang, d: Dec): string => formatPercent(lang, d.toDecimalPlaces(4).toFixed(), 1);
 
 const CELL = "px-2 py-1.5 align-top";
-const HEAD = "px-2 pt-2 pb-1.5 text-left align-bottom font-medium text-[12.5px] text-ink-3";
+const HEAD = "px-2 pt-2 pb-1.5 text-left align-bottom font-medium text-note text-ink-3";
 
 type Loaded = { readonly state: "loading" } | { readonly state: "failed"; readonly failure: RecordsFailure } | { readonly state: "ready" };
 /** The project's budget in force, its lines offered as a change order's: none where it has no approved budget. */
@@ -452,16 +452,13 @@ export function ChangeOrderEditor({
 
   return (
     <div ref={root} className={cn("change-order-editor grid gap-4 pb-24", LOCKED_FIELDS)}>
-      <p className="m-0 -mb-2">{leave}</p>
       <PageHead
+        parent={{ label: e.back, go: close }}
         className="mb-0"
         title={heading}
         beside={
           <span
-            className={cn(
-              "change-order-state inline-flex items-center gap-1.5 font-medium text-[13px]",
-              signed ? "text-good" : "text-ink-2",
-            )}
+            className={cn("change-order-state inline-flex items-center gap-1.5 font-medium text-body", signed ? "text-good" : "text-ink-2")}
           >
             {signed ? <Icon name="check" size={15} /> : null}
             {dirty && !signed ? c.unsaved : r.status[status]}
@@ -627,7 +624,7 @@ export function ChangeOrderEditor({
             value={order.number}
             onChange={(ev) => change((x) => setNumber(x, ev.target.value), "number")}
           />
-          <span id={numberNoteId} className="text-[12.5px] text-ink-3">
+          <span id={numberNoteId} className="text-note text-ink-3">
             {e.numberNote}
           </span>
         </div>
@@ -681,7 +678,7 @@ export function ChangeOrderEditor({
             disabled={!editable}
             onValue={(v) => change((x) => setRevenue(x, v), "revenue")}
           />
-          <span className="text-[12.5px] text-ink-3">{e.revenueNote}</span>
+          <span className="text-note text-ink-3">{e.revenueNote}</span>
         </div>
       </Panel>
 
@@ -717,8 +714,8 @@ export function ChangeOrderEditor({
             void save();
           }}
         >
-          <span className="font-medium text-[13px] text-ink-2">{c.unsaved}</span>
-          <button type="button" className={cn(LINK, "text-[13px]")} onClick={discard}>
+          <span className="font-medium text-body text-ink-2">{c.unsaved}</span>
+          <button type="button" className={cn(LINK, "text-body")} onClick={discard}>
             {c.discard}
           </button>
           <input
@@ -794,7 +791,7 @@ function Lines({
         info={inForce && editable ? `${e.linesNote} ${fill(e.linesFromBudget, { stage: inForce.stage })}` : e.linesNote}
       />
       <ScrollX className="px-3 pb-2">
-        <table className="change-order-lines w-full min-w-[520px] border-collapse text-[13.5px]">
+        <table className="change-order-lines w-full min-w-[520px] border-collapse text-body">
           <thead>
             <tr>
               <th className={cn(HEAD, "w-[12%]")}>{e.lineNumber}</th>
@@ -895,7 +892,7 @@ function Lines({
             {e.addLine}
           </QuietButton>
           {problem ? (
-            <p className="m-0 basis-full text-[12.5px] text-bad" role="alert">
+            <p className="m-0 basis-full text-note text-bad" role="alert">
               {problem}
             </p>
           ) : null}

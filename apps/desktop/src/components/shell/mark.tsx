@@ -1,16 +1,31 @@
-import { MARK } from "@/lib/mark.ts";
+import { useId } from "react";
+import { MARK, MARK_EYE, MARK_FOLDS, MARK_JOINS } from "@/lib/mark.ts";
 import { cn } from "@/lib/utils.ts";
 
-// The Omnie mark: the octopus in one flat colour, the text's own, so it is black on light and white on dark (the owner,
-// 2026-12-22: "a sleek monochrome version of the logo instead of glass"). Its outline is that of the owner's glass render,
-// traced, with the eyes cut out (src-tauri/icons/source/README.md); public/omnie.svg is the same, for the browser's tab. On
-// no tile here; the app's icon has one. Plus the end of one of its arms, the squared hook, as the shell's one motif: what is
-// being read, and what is empty. Both are decoration beside words, so hidden from screen readers.
+// The Omnie mark: the owner's octopus in one flat colour, the text's own, so it is black on light and white on dark (the
+// owner, 2026-12-22: "a sleek monochrome version of the logo instead of glass"), its arms, folds and eyes cut out of it in
+// lines (lib/mark.ts). On no tile here; the app's icon has one. Plus the end of one of its arms, the squared hook, as the
+// shell's one motif: what is being read, and what is empty. Both are decoration beside words, so hidden from screen readers.
 
-export function Mark({ className }: { className?: string }) {
+/** `fine`: drawn at 40px or more, with every fold; smaller, only where the arms leave the body, in a heavier line. */
+export function Mark({ className, fine = false }: { className?: string; fine?: boolean }) {
+  const cut = useId();
+  const { cx, cy, rx, ry, turn } = MARK_EYE;
   return (
     <svg viewBox="0 0 64 64" aria-hidden="true" focusable="false" data-omnie-mark="" className={cn("shrink-0 text-ink", className)}>
-      <path fill="currentColor" fillRule="evenodd" d={MARK} />
+      <mask id={cut}>
+        <rect width="64" height="64" fill="#fff" />
+        <path
+          d={fine ? MARK_FOLDS + MARK_JOINS : MARK_JOINS}
+          fill="none"
+          stroke="#000"
+          strokeWidth={fine ? 0.75 : 1.5}
+          strokeLinecap="round"
+        />
+        <ellipse cx={cx} cy={cy} rx={rx} ry={ry} transform={`rotate(${turn} ${cx} ${cy})`} />
+        <ellipse cx={66 - cx} cy={cy} rx={rx} ry={ry} transform={`rotate(${-turn} ${66 - cx} ${cy})`} />
+      </mask>
+      <path fill="currentColor" d={MARK} mask={`url(#${cut})`} />
     </svg>
   );
 }

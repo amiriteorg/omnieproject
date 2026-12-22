@@ -190,7 +190,7 @@ export function ProjectPaymentPlanPanel({
         </KpiStrip>
         {known === null ? null : (
           <p
-            className={`project-payment-plan-economic m-0 px-5 pb-4 text-[13px] ${difference === null ? "text-ink-2" : "text-warn"}`}
+            className={`project-payment-plan-economic m-0 px-5 pb-4 text-body ${difference === null ? "text-ink-2" : "text-warn"}`}
             role="status"
           >
             {difference === null
@@ -200,7 +200,7 @@ export function ProjectPaymentPlanPanel({
         )}
         {said === null && marked > 0 ? (
           // e-conomic not read: what is marked by hand is what is known.
-          <p className="project-payment-plan-paid m-0 flex items-center gap-1.5 px-5 pb-4 text-[13px] text-ink-2" role="status">
+          <p className="project-payment-plan-paid m-0 flex items-center gap-1.5 px-5 pb-4 text-body text-ink-2" role="status">
             <Icon name="check" size={14} className="text-good" />
             {marked === 1 ? p.paid.markedCountOne : fill(p.paid.markedCount, { count: marked })}
           </p>
@@ -208,7 +208,7 @@ export function ProjectPaymentPlanPanel({
         {said === null || invoices === null ? null : (
           <p
             className={cn(
-              "project-payment-plan-paid m-0 px-5 pb-4 text-[13px]",
+              "project-payment-plan-paid m-0 px-5 pb-4 text-body",
               said.tone === "bad" ? "text-bad" : said.tone === "good" ? "text-good" : "text-ink-2",
             )}
             role="status"

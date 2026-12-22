@@ -218,7 +218,7 @@ export function Palette({
         <Icon name="search" size={16} />
         <input
           ref={field}
-          className="min-w-0 flex-1 rounded-none border-0 bg-transparent p-0 text-[15px] text-ink focus-visible:outline-hidden placeholder:text-ink-3"
+          className="min-w-0 flex-1 rounded-none border-0 bg-transparent p-0 text-title text-ink focus-visible:outline-hidden placeholder:text-ink-3"
           type="text"
           role="combobox"
           aria-expanded="true"
@@ -280,7 +280,7 @@ export function Palette({
                 <span className="option-name min-w-0 truncate">{choice.row.name}</span>
                 {/* Its status as the list and Tidslinje draw it: the icon in the status's colour, then the word (the
                     review of 2026-12-21 found the word alone, in grey). */}
-                <span className={cn("option-side ml-auto flex flex-none items-center gap-1.5 text-[12.5px]", QUIET_ON_CHOSEN)}>
+                <span className={cn("option-side ml-auto flex flex-none items-center gap-1.5 text-note", QUIET_ON_CHOSEN)}>
                   <span className={cn("option-status inline-flex", STATUS_TONE[choice.row.status])} aria-hidden="true">
                     <Icon name={STATUS_ICON[choice.row.status]} size={14} />
                   </span>

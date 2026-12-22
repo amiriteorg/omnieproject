@@ -333,19 +333,19 @@ export function OfferPanel({
               aria-describedby={toNote}
               rows={4}
               maxLength={RECIPIENT_LIMITS.lines * (RECIPIENT_LIMITS.chars + 1)}
-              className="calc-offer-to h-auto w-full min-w-0 resize-y rounded-md border border-input bg-field px-3 py-1.5 text-[13.5px] text-ink leading-snug placeholder:text-ink-3 focus-visible:border-ring focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring [field-sizing:content]"
+              className="calc-offer-to h-auto w-full min-w-0 resize-y rounded-md border border-input bg-field px-3 py-1.5 text-body text-ink leading-snug placeholder:text-ink-3 focus-visible:border-ring focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring [field-sizing:content]"
               value={to}
               onChange={(e) => kept.type(recipientText(e.target.value))}
               onBlur={() => void kept.keep()}
             />
             <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-              <span id={toNote} className="text-[12px] text-ink-3 leading-snug">
+              <span id={toNote} className="text-note text-ink-3 leading-snug">
                 {p.toNote}
               </span>
               {to !== "" && customer.id !== null && (customer.writes || customer.erases) && keeping !== "theirs" ? (
                 <Confirm
                   trigger={
-                    <button type="button" className={cn(LINK, "text-[12px]")}>
+                    <button type="button" className={cn(LINK, "text-note")}>
                       {p.erase}
                     </button>
                   }
@@ -358,7 +358,7 @@ export function OfferPanel({
               ) : null}
             </div>
             {theirs ? (
-              <div role="alert" className="grid gap-2 border-warn border-l-2 pl-3 text-[13px] text-ink-2">
+              <div role="alert" className="grid gap-2 border-warn border-l-2 pl-3 text-body text-ink-2">
                 <p className="m-0">
                   {fill(theirs.text === null ? p.theyErased : p.theyWrote, { name: theirs.byName ?? t.calculation.someone })}
                 </p>
@@ -371,7 +371,7 @@ export function OfferPanel({
             ) : (
               <p
                 role={keeping === "failed" ? "alert" : undefined}
-                className={cn("calc-offer-kept m-0 min-h-[1.35em] text-[12px]", keeping === "failed" ? "text-bad" : "text-ink-3")}
+                className={cn("calc-offer-kept m-0 min-h-[1.35em] text-note", keeping === "failed" ? "text-bad" : "text-ink-3")}
               >
                 {keeping === "theirs" || (to === "" && keeping !== "failed")
                   ? ""
@@ -381,12 +381,12 @@ export function OfferPanel({
           </div>
 
           <section aria-labelledby={`${toNote}-checks`} className="calc-offer-checks grid gap-2">
-            <h3 id={`${toNote}-checks`} className="m-0 font-medium text-[13px] text-ink-2">
+            <h3 id={`${toNote}-checks`} className="m-0 font-medium text-body text-ink-2">
               {p.checks}
             </h3>
             {/* Ready only when there is nothing to look at and it isn't a draft: a draft is never "ready to send". */}
             {checks.length === 0 && !stopped && shown !== null ? (
-              <p className="m-0 flex items-center gap-1.5 text-[13px] text-good">
+              <p className="m-0 flex items-center gap-1.5 text-body text-good">
                 <Icon name="check" size={15} />
                 {p.ready}
               </p>
@@ -400,7 +400,7 @@ export function OfferPanel({
                     key={`${f.code}:${i}`}
                     data-flaw={f.code}
                     className={cn(
-                      "flex items-start gap-1.5 text-[13px] leading-snug",
+                      "flex items-start gap-1.5 text-body leading-snug",
                       f.level === "stop" ? "text-bad" : f.level === "check" ? "text-ink" : "text-ink-3",
                     )}
                   >
@@ -428,13 +428,13 @@ export function OfferPanel({
               {saveFirst ? p.saveAndMake : p.make}
             </Button>
             {saveFirst ? (
-              <button type="button" className={cn(LINK, "text-[13px]")} onClick={() => void press(true)} disabled={busy || stopped}>
+              <button type="button" className={cn(LINK, "text-body")} onClick={() => void press(true)} disabled={busy || stopped}>
                 {p.draftInstead}
               </button>
             ) : null}
           </div>
           {status ? (
-            <p className={cn("m-0 text-[13px]", status.alert ? "text-bad" : "text-ink-2")} role={status.alert ? "alert" : "status"}>
+            <p className={cn("m-0 text-body", status.alert ? "text-bad" : "text-ink-2")} role={status.alert ? "alert" : "status"}>
               {status.text}
             </p>
           ) : null}

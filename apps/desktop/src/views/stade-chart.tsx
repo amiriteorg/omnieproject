@@ -135,12 +135,7 @@ export function Grid({ scale, width, plot, lang }: { scale: Scale; width: number
               }
               strokeWidth={1}
             />
-            <text
-              x={LEFT - 10}
-              y={y + 4}
-              textAnchor="end"
-              className="fill-ink-3 text-[11.5px] tabular-nums forced-colors:fill-[CanvasText]"
-            >
+            <text x={LEFT - 10} y={y + 4} textAnchor="end" className="fill-ink-3 text-note tabular-nums forced-colors:fill-[CanvasText]">
               {axisAmount(lang, tick, largest)}
             </text>
           </g>
@@ -172,7 +167,7 @@ export function roomForHalves(scale: Scale, plot: number): Scale {
 export function Halves({ zero, plot, above, below }: { zero: number; plot: number; above: string; below: string }) {
   const room = 22;
   const text =
-    "fill-ink-3 stroke-[var(--surface)] text-[11.5px] [paint-order:stroke] [stroke-linejoin:round] [stroke-width:3px] forced-colors:fill-[CanvasText] forced-colors:stroke-[Canvas]";
+    "fill-ink-3 stroke-[var(--surface)] text-note [paint-order:stroke] [stroke-linejoin:round] [stroke-width:3px] forced-colors:fill-[CanvasText] forced-colors:stroke-[Canvas]";
   return (
     <g className="plot-halves">
       {zero - TOP >= room ? (
@@ -380,11 +375,11 @@ export function ProgressChart({
               ) : null}
             </g>
           ))}
-          <text x={width - right + 14} y={ye + 4} className="fill-ink-2 text-[12px] forced-colors:fill-[CanvasText]">
+          <text x={width - right + 14} y={ye + 4} className="fill-ink-2 text-note forced-colors:fill-[CanvasText]">
             {s.earned}
           </text>
           {yi !== null ? (
-            <text x={width - right + 14} y={yi + 4} className="fill-ink-2 text-[12px] forced-colors:fill-[CanvasText]">
+            <text x={width - right + 14} y={yi + 4} className="fill-ink-2 text-note forced-colors:fill-[CanvasText]">
               {s.invoiced}
             </text>
           ) : null}
@@ -396,7 +391,7 @@ export function ProgressChart({
                 month={row.month}
                 x={x(i)}
                 year={year(i)}
-                className={cn("text-[11.5px]", i === shown ? "fill-ink font-medium" : "fill-ink-3", "forced-colors:fill-[CanvasText]")}
+                className={cn("text-note", i === shown ? "fill-ink font-medium" : "fill-ink-3", "forced-colors:fill-[CanvasText]")}
               />
             ) : null,
           )}
@@ -600,7 +595,7 @@ export function MoneyChart({
                 month={mm.month}
                 x={x(i) + barW / 2}
                 year={year(i)}
-                className={cn("text-[11.5px]", i === shown ? "fill-ink font-medium" : "fill-ink-3", "forced-colors:fill-[CanvasText]")}
+                className={cn("text-note", i === shown ? "fill-ink font-medium" : "fill-ink-3", "forced-colors:fill-[CanvasText]")}
               />
             ) : null,
           )}
@@ -616,7 +611,7 @@ export const whole = (lang: Lang, d: Dec): string => amount(lang, d.toDecimalPla
 
 /** What a chart's table says under it: its amounts are whole kroner. */
 export function Rounded({ t }: { t: DesktopUi }) {
-  return <p className="m-0 mt-2 text-[12.5px] text-ink-3">{t.finances.rounded}</p>;
+  return <p className="m-0 mt-2 text-note text-ink-3">{t.finances.rounded}</p>;
 }
 
 /** A chart's own way to its table and back (the audit of 2026-12-20, C10), as Måned for måned has it. */
@@ -662,7 +657,7 @@ function MoneyTable({ t, lang, months }: { t: DesktopUi; lang: Lang; months: rea
               ))}
               <td className={cn(CELL, NUM)}>
                 {m.behind > 0 ? fill(s.chart.countedOf, { count: m.counted, total: m.counted + m.unknown + m.behind }) : m.counted}
-                {m.unknown > 0 ? <span className="block text-[12px] text-ink-3">{fill(s.chart.leftOut, { count: m.unknown })}</span> : null}
+                {m.unknown > 0 ? <span className="block text-note text-ink-3">{fill(s.chart.leftOut, { count: m.unknown })}</span> : null}
               </td>
             </tr>
           ))}

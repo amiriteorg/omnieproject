@@ -8,7 +8,7 @@ import { cn } from "../lib/utils.ts";
 // The fields of a sales calculation (module 1) and its offer (module 2): a number typed in the language's way, a line of
 // text, and running text with paragraphs.
 
-export const NARROW = "h-8 text-[13.5px]";
+export const NARROW = "h-8 text-body";
 
 /** A number field showing a problem (typed, not taken), the first on the page, given the focus; its label, or null when
  * there is none. Such a field still holds the last value that parsed, so a save now would keep what isn't shown (the
@@ -127,13 +127,13 @@ export function NumberField({
         }}
       />
       {problem ? (
-        <span id={id} className="text-[12px] text-bad leading-tight">
+        <span id={id} className="text-note text-bad leading-tight">
           {problem === "range" && range
             ? fill(t.calculation.problems.range, { min: forInput(range.min, lang), max: forInput(range.max, lang) })
             : t.calculation.problems[problem]}
         </span>
       ) : computed ? (
-        <span id={id} className="text-right text-[12px] text-ink-3 tabular-nums leading-tight">
+        <span id={id} className="text-right text-note text-ink-3 tabular-nums leading-tight">
           {fill(t.calculation.computed, { value: forInput(value, lang) })}
         </span>
       ) : null}
@@ -210,7 +210,7 @@ export function TextArea({
       maxLength={max}
       disabled={disabled}
       rows={rows}
-      className={cn(FIELD, "h-auto resize-y py-1.5 text-[13.5px] leading-snug [field-sizing:content]", className)}
+      className={cn(FIELD, "h-auto resize-y py-1.5 text-body leading-snug [field-sizing:content]", className)}
       value={value}
       placeholder={placeholder}
       onChange={(e) => onValue(paragraphs(e.target.value, max))}

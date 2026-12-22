@@ -387,9 +387,7 @@ export function PlanRates({
       />
       {/* The answer, or what the pointer is over; while an instalment is held, what moving it means; then what was done, with
           the way back. Two lines wherever one can be held, so the chart under them never moves. */}
-      <div
-        className={cn("plan-rates-readout px-5 pt-1 text-[13px] text-ink-2 tabular-nums", canMove && !asTable ? "h-[50px]" : "h-[25px]")}
-      >
+      <div className={cn("plan-rates-readout px-5 pt-1 text-body text-ink-2 tabular-nums", canMove && !asTable ? "h-[50px]" : "h-[25px]")}>
         {held && heldRate && heldPlan ? (
           <>
             <p className="m-0 flex min-w-0 items-center gap-2">
@@ -397,20 +395,20 @@ export function PlanRates({
                 {nameOf(heldRate)}
                 <span className="ml-2 font-normal text-ink-3">{planTitle(heldPlan)}</span>
               </span>
-              <span className="shrink-0 font-semibold text-[15px] text-ink">
+              <span className="shrink-0 font-semibold text-title text-ink">
                 <Roll text={formatDate(lang, held.due)} />
               </span>
               {heldSteps === 0 ? null : (
-                <span className="rate-steps shrink-0 rounded-full bg-highlight px-2 font-medium text-[12.5px] text-selected leading-[20px]">
+                <span className="rate-steps shrink-0 rounded-full bg-highlight px-2 font-medium text-note text-selected leading-[20px]">
                   <Roll text={fill(heldSteps > 0 ? r.hold.later : r.hold.earlier, { count: Math.abs(heldSteps) })} />
                 </span>
               )}
               {held.by === "keys" && heldSteps !== 0 && !held.saving ? (
-                <span className="ml-auto flex shrink-0 items-center gap-1.5 text-[12.5px] text-ink-3" aria-hidden="true">
+                <span className="ml-auto flex shrink-0 items-center gap-1.5 text-note text-ink-3" aria-hidden="true">
                   <Kbd>↵</Kbd> {r.hold.save} <Kbd>esc</Kbd> {r.hold.putBack}
                 </span>
               ) : null}
-              {held.saving ? <span className="ml-auto shrink-0 text-[12.5px] text-ink-3">{r.hold.saving}</span> : null}
+              {held.saving ? <span className="ml-auto shrink-0 text-note text-ink-3">{r.hold.saving}</span> : null}
             </p>
             <p className="rate-means m-0 mt-1 flex min-w-0 items-center gap-4 overflow-hidden whitespace-nowrap">
               {against ? (
@@ -477,7 +475,7 @@ export function PlanRates({
                 ) : null}
               </p>
             ) : (
-              <p className="m-0 mt-1 flex items-center gap-1.5 truncate text-[12.5px] text-ink-3">
+              <p className="m-0 mt-1 flex items-center gap-1.5 truncate text-note text-ink-3">
                 <span aria-hidden="true">↔</span>
                 {r.hold.hint}
               </p>
@@ -499,7 +497,7 @@ export function PlanRates({
           />
           <ScrollX className="mx-5 mt-2 pb-3" outer={scroller}>
             <div className="rates-body" style={grid} onPointerLeave={() => setOver(null)}>
-              <div className="rates-head h-[38px] items-center border-border border-b text-[11.5px] text-ink-3" aria-hidden="true">
+              <div className="rates-head h-[38px] items-center border-border border-b text-note text-ink-3" aria-hidden="true">
                 <span className={cn("rates-name-head self-stretch", PIN)} />
                 <span className="rates-months self-stretch" style={grid}>
                   {nowAt >= 0 ? <span className={NOW_SHADE} style={{ gridColumn: nowAt + 1 }} /> : null}
@@ -648,7 +646,7 @@ export function PlanRates({
               </ul>
               {fullest > 0 ? (
                 <div className="rates-row rates-total min-h-[52px] items-end">
-                  <span className={cn("rates-name flex items-center self-stretch pr-3 text-[12.5px] text-ink-3", PIN)}>{r.total}</span>
+                  <span className={cn("rates-name flex items-center self-stretch pr-3 text-note text-ink-3", PIN)}>{r.total}</span>
                   <ul className="rates-track m-0 list-none self-stretch border-line-strong border-b p-0" style={grid} aria-label={r.total}>
                     {nowAt >= 0 ? <li className={NOW_SHADE} style={{ gridColumn: nowAt + 1 }} aria-hidden="true" /> : null}
                     {held ? <li className={HELD_SHADE} style={{ gridColumn: heldAt + 1 }} aria-hidden="true" /> : null}
@@ -697,7 +695,7 @@ export function PlanRates({
         </>
       )}
       {notes.length > 0 ? (
-        <footer className="grid gap-1 border-border border-t px-5 pt-[10px] pb-4 text-[12.5px] text-ink-3">
+        <footer className="grid gap-1 border-border border-t px-5 pt-[10px] pb-4 text-note text-ink-3">
           {notes.map((n) => (
             <p key={n} className="m-0">
               {n}

@@ -64,7 +64,7 @@ export function FirmBars({
             ["h-[8px] w-[14px] bg-series-cost forced-colors:bg-[Highlight]", u.chart.invoiced],
           ]}
         />
-        <span className="firm-bars-scale text-[12.5px] text-ink-3">{u.chart.scale}</span>
+        <span className="firm-bars-scale text-note text-ink-3">{u.chart.scale}</span>
       </div>
       {/* Pressable, each firm's button carries its own breath (py-1.5), so the firms keep their spacing. */}
       <ul className={cn("m-0 mt-3 grid list-none p-0", choose ? "gap-0.5" : "gap-3.5")}>
@@ -86,7 +86,7 @@ export function FirmBars({
           const id = r.firm.head.id;
           const on = chosen === id;
           const grid =
-            "grid grid-cols-[minmax(0,13rem)_minmax(0,1fr)_minmax(0,11rem)] items-center gap-x-4 text-[13px] @max-[700px]/work:grid-cols-[minmax(0,1fr)_minmax(0,9rem)]";
+            "grid grid-cols-[minmax(0,13rem)_minmax(0,1fr)_minmax(0,11rem)] items-center gap-x-4 text-body @max-[700px]/work:grid-cols-[minmax(0,1fr)_minmax(0,9rem)]";
           const marks = (
             <>
               <span className="sr-only">{label}</span>
@@ -125,7 +125,7 @@ export function FirmBars({
                   />
                 </span>
               </span>
-              <span className="firm-amounts grid text-right text-[12.5px] text-ink-2 tabular-nums @max-[700px]/work:col-start-2 @max-[700px]/work:row-start-1">
+              <span className="firm-amounts grid text-right text-note text-ink-2 tabular-nums @max-[700px]/work:col-start-2 @max-[700px]/work:row-start-1">
                 <span aria-hidden="true" className="inline-flex items-center justify-end gap-1.5">
                   <span className={cn(SWATCH, "bg-series-earned forced-colors:bg-[CanvasText]")} />
                   {earned ? kroner(lang, earned) : u.chart.notMeasured}
@@ -143,12 +143,12 @@ export function FirmBars({
               </span>
               {/* Its invoices reach past the work, but that was decided: the rest was turned down, and waits for the firm's credit. */}
               {turnedDown.gt(0) ? (
-                <span className="firm-turned-down col-span-2 col-start-2 text-[12.5px] text-ink-2 @max-[700px]/work:col-span-2 @max-[700px]/work:col-start-1">
+                <span className="firm-turned-down col-span-2 col-start-2 text-note text-ink-2 @max-[700px]/work:col-span-2 @max-[700px]/work:col-start-1">
                   {fill(u.chart.turnedDown, { amount: kroner(lang, turnedDown) })}
                 </span>
               ) : null}
               {beyond.gt(0) ? (
-                <span className="firm-beyond col-span-2 col-start-2 inline-flex items-center gap-1 font-medium text-[12.5px] text-warn @max-[700px]/work:col-span-2 @max-[700px]/work:col-start-1 @max-[700px]/work:row-start-3">
+                <span className="firm-beyond col-span-2 col-start-2 inline-flex items-center gap-1 font-medium text-note text-warn @max-[700px]/work:col-span-2 @max-[700px]/work:col-start-1 @max-[700px]/work:row-start-3">
                   <Icon name="attention" size={13} />
                   {fill(u.chart.beyond, { amount: kroner(lang, beyond) })}
                 </span>

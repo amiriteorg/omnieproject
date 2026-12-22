@@ -115,7 +115,7 @@ export function PortalAgentsSettings({ t, lang }: { t: DesktopUi; lang: Lang }) 
         </Row>
       ) : (
         <Row label={a.organization}>
-          <span className="text-[13.5px] text-ink-2">{consent ? a.on : a.offAsk}</span>
+          <span className="text-body text-ink-2">{consent ? a.on : a.offAsk}</span>
         </Row>
       )}
       {consent ? (
@@ -123,7 +123,7 @@ export function PortalAgentsSettings({ t, lang }: { t: DesktopUi; lang: Lang }) 
           <span className="flex items-center gap-2">
             <code
               id={ids.address}
-              className="min-w-0 rounded-[6px] [overflow-wrap:anywhere] border border-border px-2 py-1 font-mono text-[12.5px] text-ink"
+              className="min-w-0 rounded-[6px] [overflow-wrap:anywhere] border border-border px-2 py-1 font-mono text-note text-ink"
             >
               {address}
             </code>
@@ -142,14 +142,14 @@ export function PortalAgentsSettings({ t, lang }: { t: DesktopUi; lang: Lang }) 
             {data.administrator ? a.all : a.mine}
           </h3>
           {data.agents.length === 0 ? (
-            <p className="m-0 text-[13.5px] text-ink-3">{a.none}</p>
+            <p className="m-0 text-body text-ink-3">{a.none}</p>
           ) : (
             <ul className="agents m-0 grid list-none gap-2 p-0">
               {data.agents.map((agent) => (
                 <li key={agent.id} className="agent flex flex-wrap items-center justify-between gap-2">
                   <span className="grid min-w-0">
                     <span className="[overflow-wrap:anywhere]">{agent.name}</span>
-                    <span className="text-[12.5px] text-ink-3">
+                    <span className="text-note text-ink-3">
                       {[
                         ...(agent.mine ? [] : [fill(a.givenBy, { person: agent.person.name })]),
                         fill(a.allowed, { date: date(agent.createdAt) }),

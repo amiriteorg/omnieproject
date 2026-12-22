@@ -89,7 +89,7 @@ const audit = async (pg, within = null) => {
  * orders'. */
 async function approvedBudget(pg) {
   await toPlace(pg, /^Budgetter/);
-  await pg.getByRole("button", { name: "Lav budget" }).click();
+  await pg.locator(".budgets-ready li", { hasText: "Lyngby Hovedgade 22" }).getByRole("button", { name: "Lav budget" }).click();
   await pg.locator(".budget-editor").waitFor();
   const line1 = await pg.getByLabel("Budgetlinje, 1", { exact: true }).inputValue();
   await pg.getByRole("button", { name: "Gem", exact: true }).click();

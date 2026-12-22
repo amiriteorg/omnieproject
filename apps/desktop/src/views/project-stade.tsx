@@ -202,7 +202,7 @@ export function ProjectStadePanel({
       )}
       {/* What Stade's own check finds, with the way to it: the fixes are there. */}
       {flaws > 0 ? (
-        <p className="project-stade-look m-0 flex items-center gap-1.5 px-5 pb-4 text-[13px] text-warn" role="status">
+        <p className="project-stade-look m-0 flex items-center gap-1.5 px-5 pb-4 text-body text-warn" role="status">
           <Icon name="attention" size={14} />
           <button type="button" className={cn(LINK, "text-warn hover:text-warn")} onClick={() => toStade(number)}>
             {flaws === 1 ? s.project.lookOne : fill(s.project.look, { count: String(flaws) })}

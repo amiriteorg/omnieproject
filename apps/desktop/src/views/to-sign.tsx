@@ -34,13 +34,13 @@ export function ToSign({ t, lang, plan }: { t: DesktopUi; lang: Lang; plan: Plan
                 <Money lang={lang} amount={change.revenue} />
               )}
             </span>
-            <span className="to-sign-cell whitespace-nowrap text-right text-[12.5px] text-ink-3 tabular-nums">
+            <span className="to-sign-cell whitespace-nowrap text-right text-note text-ink-3 tabular-nums">
               {fill(t.project.cell, { cell: change.cell })}
             </span>
           </li>
         ))}
       </ul>
-      {more > 0 ? <p className="m-0 mt-[10px] px-5 text-[13px] text-ink-3">{moreText(t, changes.length, more)}</p> : null}
+      {more > 0 ? <p className="m-0 mt-[10px] px-5 text-body text-ink-3">{moreText(t, changes.length, more)}</p> : null}
     </Panel>
   );
 }

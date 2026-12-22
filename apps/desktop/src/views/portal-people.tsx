@@ -177,9 +177,9 @@ export function PortalPeople({ t, lang }: { t: DesktopUi; lang: Lang }) {
   return (
     // Inside Indstillinger → Brugere, whose heading names it.
     <div className="portal-people grid gap-3">
-      <p className="m-0 text-[12.5px] text-ink-3">{fill(t.portal.peopleLead, { org })}</p>
+      <p className="m-0 text-note text-ink-3">{fill(t.portal.peopleLead, { org })}</p>
       <form className="flex flex-wrap items-end gap-2" onSubmit={submit}>
-        <label className="grid min-w-[14rem] flex-1 gap-1 text-[12.5px]" htmlFor={ids.email}>
+        <label className="grid min-w-[14rem] flex-1 gap-1 text-note" htmlFor={ids.email}>
           {t.portal.inviteEmail}
           <Input
             id={ids.email}
@@ -192,7 +192,7 @@ export function PortalPeople({ t, lang }: { t: DesktopUi; lang: Lang }) {
             onChange={(e) => setEmail(e.target.value)}
           />
         </label>
-        <div className="grid gap-1 text-[12.5px]">
+        <div className="grid gap-1 text-note">
           <label htmlFor={ids.role}>{t.portal.inviteRole}</label>
           <Select value={role} onValueChange={(v) => setRole(v as PortalRole)}>
             <SelectTrigger id={ids.role} className="min-w-[12rem]">
@@ -211,7 +211,7 @@ export function PortalPeople({ t, lang }: { t: DesktopUi; lang: Lang }) {
           {t.portal.inviteSend}
         </Button>
       </form>
-      <p className="m-0 text-[12.5px] text-ink-3">{t.portal.rolesHint}</p>
+      <p className="m-0 text-note text-ink-3">{t.portal.rolesHint}</p>
       {/* Always there, so a screen reader hears what is put in it. */}
       <p ref={status} tabIndex={-1} className={said ? `banner m-0 ${said.ok ? "ok" : "warning"}` : "m-0"} role="status">
         {said?.text ?? ""}
@@ -242,7 +242,7 @@ export function PortalPeople({ t, lang }: { t: DesktopUi; lang: Lang }) {
               <li key={p.id} className="pending flex flex-wrap items-center gap-3">
                 <span className="grid min-w-0 flex-1">
                   <span className="truncate">{p.email}</span>
-                  <span className="truncate text-[12.5px] text-ink-3">
+                  <span className="truncate text-note text-ink-3">
                     {fill(t.portal.pendingLine, {
                       role: t.portal.roles[p.role],
                       invited: date(p.invitedAt),
@@ -288,7 +288,7 @@ export function PortalPeople({ t, lang }: { t: DesktopUi; lang: Lang }) {
                     {m.name}
                     {m.id === me ? ` (${t.portal.memberYou})` : ""}
                   </span>
-                  <span className="truncate text-[12.5px] text-ink-3">
+                  <span className="truncate text-note text-ink-3">
                     {m.email} · {m.suspended ? fill(t.portal.memberSuspended, { role: t.portal.roles[m.role] }) : t.portal.roles[m.role]}
                   </span>
                 </span>

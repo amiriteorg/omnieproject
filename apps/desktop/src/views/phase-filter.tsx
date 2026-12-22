@@ -24,12 +24,12 @@ export function PhaseFilterSelect({
   const label = (f: PhaseFilter) => (f === "all" ? t.phases.filterAll : f === "none" ? t.phases.none : phaseName(lang, f));
   return (
     // A line of its own under the tabs, so the tabs keep the whole row (all six fit a 1280px window, five a 900px one).
-    <div className="phase-filter flex basis-full items-center gap-2 px-2 pt-0.5 pb-1">
-      <label htmlFor={id} className="text-[12.5px] text-ink-3">
+    <div className="phase-filter flex items-center gap-2 px-2 pt-0.5 pb-1">
+      <label htmlFor={id} className="text-note text-ink-3 @min-[1080px]/work:sr-only">
         {t.phases.filter}
       </label>
       <Select value={value} onValueChange={(v) => onChange(v === "all" || v === "none" || isPhase(v) ? v : "all")}>
-        <SelectTrigger id={id} size="sm" className="phase-filter-trigger h-8 min-w-[150px] bg-field text-[13px] dark:bg-field">
+        <SelectTrigger id={id} size="sm" className="phase-filter-trigger h-8 min-w-[132px] bg-field text-body dark:bg-field">
           <SelectValue />
         </SelectTrigger>
         <SelectContent>

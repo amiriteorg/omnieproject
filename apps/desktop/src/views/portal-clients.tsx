@@ -151,7 +151,7 @@ export function PortalClients({ t, lang }: { t: DesktopUi; lang: Lang }) {
       <p className="m-0 text-ink-2">{t.clients.lead}</p>
       <form className="grid gap-3 rounded-[10px] border border-border p-4 max-[520px]:p-3" onSubmit={submit}>
         <div className="flex flex-wrap items-end gap-3">
-          <label className="grid min-w-[14rem] flex-1 gap-1 text-[12.5px]" htmlFor={ids.name}>
+          <label className="grid min-w-[14rem] flex-1 gap-1 text-note" htmlFor={ids.name}>
             {t.clients.name}
             <Input
               id={ids.name}
@@ -162,7 +162,7 @@ export function PortalClients({ t, lang }: { t: DesktopUi; lang: Lang }) {
               onChange={(e) => setName(e.target.value)}
             />
           </label>
-          <label className="grid min-w-[14rem] flex-1 gap-1 text-[12.5px]" htmlFor={ids.email}>
+          <label className="grid min-w-[14rem] flex-1 gap-1 text-note" htmlFor={ids.email}>
             {t.clients.adminEmail}
             <Input
               id={ids.email}
@@ -176,11 +176,11 @@ export function PortalClients({ t, lang }: { t: DesktopUi; lang: Lang }) {
             />
           </label>
         </div>
-        <p id={ids.emailHint} className="m-0 text-[12.5px] text-ink-3">
+        <p id={ids.emailHint} className="m-0 text-note text-ink-3">
           {t.clients.adminEmailHint}
         </p>
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <label className="flex items-center gap-2 text-[13px]" htmlFor={ids.addMe}>
+          <label className="flex items-center gap-2 text-body" htmlFor={ids.addMe}>
             <Switch id={ids.addMe} checked={addMe} onCheckedChange={setAddMe} />
             {t.clients.addMe}
           </label>
@@ -188,7 +188,7 @@ export function PortalClients({ t, lang }: { t: DesktopUi; lang: Lang }) {
             {t.clients.create}
           </Button>
         </div>
-        <p className="m-0 text-[12.5px] text-ink-3">{t.clients.keyNote}</p>
+        <p className="m-0 text-note text-ink-3">{t.clients.keyNote}</p>
       </form>
       {/* Always there, so a screen reader hears what is put in it. */}
       <p ref={status} tabIndex={-1} className={said ? `banner m-0 ${said.ok ? "ok" : "warning"}` : "m-0"} role="status">
@@ -220,7 +220,7 @@ export function PortalClients({ t, lang }: { t: DesktopUi; lang: Lang }) {
               <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
                 <span className="grid min-w-0 flex-1">
                   <span className="truncate font-medium">{org.name}</span>
-                  <span className="text-[12.5px] text-ink-3">
+                  <span className="text-note text-ink-3">
                     {fill(t.clients.line, {
                       date: date(org.createdAt),
                       members: String(org.members),
@@ -228,7 +228,7 @@ export function PortalClients({ t, lang }: { t: DesktopUi; lang: Lang }) {
                       invitations: String(org.invitations),
                     })}
                   </span>
-                  <span className="text-[12.5px] text-ink-3">
+                  <span className="text-note text-ink-3">
                     <span className={org.connect ? "text-ink-2" : "text-warn"}>
                       {org.connect ? t.clients.connectReady : t.clients.connectMissing}
                     </span>
@@ -264,7 +264,7 @@ export function PortalClients({ t, lang }: { t: DesktopUi; lang: Lang }) {
               </div>
               {inviting === org.id ? (
                 <form className="flex flex-wrap items-end gap-2" onSubmit={(e) => sendInvite(e, org)}>
-                  <label className="grid min-w-[14rem] flex-1 gap-1 text-[12.5px]" htmlFor={ids.invite}>
+                  <label className="grid min-w-[14rem] flex-1 gap-1 text-note" htmlFor={ids.invite}>
                     {t.clients.adminEmail}
                     <Input
                       id={ids.invite}

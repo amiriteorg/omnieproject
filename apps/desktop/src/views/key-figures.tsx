@@ -448,6 +448,14 @@ export function KeyFiguresView({
           }
         />
         {/* The page's sections, each a Tab or two away (the QC of 2026-12-20: the first chart was 24 Tabs in). */}
+        {now.expectedRatio && now.moved ? (
+          <p className="kf-says m-0 mb-7 font-semibold text-figure text-ink leading-[1.3] tracking-[-0.018em] tabular-nums">
+            {fill(now.moved.toDecimalPlaces(1).isZero() ? k.says.same : k.says.moved, {
+              dg: pct(lang, now.expectedRatio),
+              points: formatPoints(lang, now.moved.toFixed(1)),
+            })}
+          </p>
+        ) : null}
         <SectionsBar
           label={k.sections.label}
           page={body}
@@ -495,7 +503,7 @@ export function KeyFiguresView({
             <PanelHead id="kf-margins" title={k.margins.title} info={k.margins.note} />
             <div className="px-5 pt-3 pb-4">
               {m.rows.length === 0 ? (
-                <p className="m-0 text-[13px] text-ink-3">{k.margins.none}</p>
+                <p className="m-0 text-body text-ink-3">{k.margins.none}</p>
               ) : (
                 <MarginChart t={t} lang={lang} m={m} open={ways.open} />
               )}
@@ -510,7 +518,7 @@ export function KeyFiguresView({
             <InOutPanel t={t} lang={lang} months={inOutShown.months} now={today.slice(0, 7)}>
               {inOutShown.months.every((m) => m.invoiced.isZero() && m.planned.isZero()) ? (
                 // Only the subcontractors drawn: said, with the way to where the customers' half comes from.
-                <div className="mt-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-2 text-[12.5px] text-ink-2">
+                <div className="mt-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-2 text-note text-ink-2">
                   <p className="m-0" id="kf-in-out-none">
                     {k.inOut.noPlans}
                   </p>
@@ -522,7 +530,7 @@ export function KeyFiguresView({
                 </div>
               ) : null}
               {inOutShown.undatedCount > 0 || inOutShown.earlier > 0 || inOutShown.later > 0 ? (
-                <div className="mt-3 grid gap-1 text-[12.5px] text-ink-3">
+                <div className="mt-3 grid gap-1 text-note text-ink-3">
                   {inOutShown.undatedCount > 0 ? (
                     <p className="m-0">
                       {sentence(
@@ -732,7 +740,7 @@ function LookAtPanel({ t, groups, ways }: { t: DesktopUi; groups: readonly LookG
                 <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
                   {/* The project's name is the way to its page, as a row's is in the lists, rather than an "Åbn
                       projektet" beside every project (4 of the panel's 11 buttons in the review of 2026-12-21). */}
-                  <h3 className="m-0 font-semibold text-[13.5px] text-ink">
+                  <h3 className="m-0 font-semibold text-body text-ink">
                     {g.key ? (
                       <button
                         type="button"
@@ -767,7 +775,7 @@ function LookAtPanel({ t, groups, ways }: { t: DesktopUi; groups: readonly LookG
                     return (
                       <li
                         key={`${l.way?.to ?? ""}:${l.text}`}
-                        className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[13px]"
+                        className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-body"
                       >
                         <span id={lineId} className="inline-flex min-w-0 items-start gap-2 text-ink-2">
                           <Icon name="attention" size={14} className={cn("mt-[2px]", l.tone === "bad" ? "text-bad" : "text-warn")} />
@@ -880,12 +888,12 @@ function MarginChart({ t, lang, m, open }: { t: DesktopUi; lang: Lang; m: Margin
         </ul>
       </div>
       <div className={cn(ROW, "mt-1 px-2")} aria-hidden="true">
-        <span className="pr-2 text-right text-[11.5px] text-ink-3 @max-[700px]/work:hidden">{c.axis}</span>
+        <span className="pr-2 text-right text-note text-ink-3 @max-[700px]/work:hidden">{c.axis}</span>
         <span className="relative h-[16px] @max-[700px]/work:col-span-2">
           {axis.ticks.map((v) => (
             <span
               key={v}
-              className="absolute top-0 -translate-x-1/2 text-[11.5px] text-ink-3 tabular-nums"
+              className="absolute top-0 -translate-x-1/2 text-note text-ink-3 tabular-nums"
               style={{ left: `${((v - axis.from) / (axis.to - axis.from)) * 100}%` }}
             >
               {formatPercent(lang, String(v), 0)}
@@ -930,7 +938,7 @@ function MarginLine({ t, lang, r, axis, open }: { t: DesktopUi; lang: Lang; r: M
       type="button"
       className={cn(
         ROW,
-        "pointer-coarse:min-h-11 rounded-lg px-2 py-[6px] text-left text-[13px] hover:bg-hover focus-visible:shadow-[inset_0_0_0_2px_var(--accent)] focus-visible:outline-hidden @max-[700px]/work:gap-y-1",
+        "pointer-coarse:min-h-11 rounded-lg px-2 py-[6px] text-left text-body hover:bg-hover focus-visible:shadow-[inset_0_0_0_2px_var(--accent)] focus-visible:outline-hidden @max-[700px]/work:gap-y-1",
         "forced-colors:focus-visible:outline-2 forced-colors:focus-visible:outline-[CanvasText] forced-colors:focus-visible:outline-solid",
       )}
       title={said}
@@ -961,14 +969,14 @@ function MarginLine({ t, lang, r, axis, open }: { t: DesktopUi; lang: Lang; r: M
           style={{ left: `${expected}%` }}
         />
       </span>
-      <span className="whitespace-nowrap text-right text-[12.5px] text-ink-2 tabular-nums" aria-hidden="true">
+      <span className="whitespace-nowrap text-right text-note text-ink-2 tabular-nums" aria-hidden="true">
         {/* Where the points beside it aren't shown, the fall is said by the icon here. */}
         {fell ? <Icon name="attention" size={13} className="mr-1 hidden align-[-2px] text-bad @max-[700px]/work:inline" /> : null}
         {pct(lang, r.soldRatio)} → <span className={cn("font-medium", fell ? "text-bad" : "text-ink")}>{pct(lang, r.expectedRatio)}</span>
       </span>
       <span
         className={cn(
-          "inline-flex items-center justify-end gap-1 whitespace-nowrap text-right text-[12.5px] tabular-nums @max-[700px]/work:hidden",
+          "inline-flex items-center justify-end gap-1 whitespace-nowrap text-right text-note tabular-nums @max-[700px]/work:hidden",
           fell ? "text-bad" : "text-ink-3",
         )}
         aria-hidden="true"
