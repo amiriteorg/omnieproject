@@ -70,7 +70,7 @@ describe("a project budget as a workbook (module 3)", () => {
     // No column for a budget it revises.
     expect(row(book, "line").length).toBe(4);
     expect(book.sheets[0]?.hiddenColumns).toEqual([0]);
-    expect(rowsOf(book).at(-1)?.cells[1]).toEqual({ kind: "text", text: "" });
+    expect(rowsOf(book).at(-1)?.cells[2]).toEqual({ kind: "text", text: "", input: true });
   });
 
   it("a revision: beside the budget it revises, each line and total with its change; a line added or removed too", () => {
@@ -99,6 +99,6 @@ describe("a project budget as a workbook (module 3)", () => {
       { kind: "text", text: "Revision 1" },
       { kind: "text", text: "Ændring" },
     ]);
-    expect(cell(book, "reason-text", 1)).toEqual({ kind: "text", text: "Tillæg 1: ekstra altan" });
+    expect(cell(book, "reason-text", 2)).toEqual({ kind: "text", text: "Tillæg 1: ekstra altan", input: true });
   });
 });

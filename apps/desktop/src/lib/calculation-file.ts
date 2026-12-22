@@ -15,6 +15,7 @@ import type { AmountProblem } from "./adjust.ts";
 import { type Field, newId, parseField } from "./calculation.ts";
 import type { Book, BookCell, BookRow } from "./export.ts";
 import type { ViewCell } from "./ipc.ts";
+import { cellAt } from "./sheet-back.ts";
 
 // A sales calculation as an Excel workbook, and back (module 1c). The workbook is one sheet that works as the page does:
 // the inputs a person changes are filled yellow, and every figure is a formula Excel works out from them (a line's cost,
@@ -264,7 +265,7 @@ export function calculationBook(c: Strings, title: string, calculation: Calculat
 // ── Reading it back ─────────────────────────────────────────────────────────────────────────────────────────────────
 
 /** Why a cell wasn't read: a number typed wrong, or a field @omnie/finance refuses, or a row that isn't anywhere. */
-export type FileProblemCode = AmountProblem | CalculationProblem["problem"] | "outside" | "unknown-row";
+export type FileProblemCode = AmountProblem | CalculationProblem["problem"] | "outside" | "unknown-row" | "no-column";
 export interface FileProblem {
   /** The cell, as Excel names it ("C14"); null where it is the whole calculation. */
   readonly cell: string | null;
@@ -289,12 +290,31 @@ const textOf = (cell: ViewCell | undefined): string => {
 };
 const empty = (cell: ViewCell | undefined): boolean => textOf(cell) === "";
 
+/** Where each column read is now, by its place when written: one may have been put in or taken out before it. By their heads;
+ * by their places where no head is known, as in a file made in the other language. -1 where a column is gone. */
+function columnsNow(rows: readonly (readonly ViewCell[])[], c: Strings | undefined): readonly number[] {
+  const written = [KEY, TEXT, QUANTITY, UNIT, UNIT_COST, BUDGET_LINE];
+  const heads = (rows.find((row) => textOf(row[KEY]) === "head") ?? []).map(textOf);
+  const titles = c ? ["", c.lineText, c.quantity, c.unit, c.unitCost, c.budgetLine].map((x) => x.trim()) : [];
+  if (!titles.some((x) => x !== "" && heads.includes(x))) return written;
+  return written.map((column) => (column === KEY || heads[column] === titles[column] ? column : heads.indexOf(titles[column] ?? "")));
+}
+
 /** The sheet's rows (the sheet view's: crates/omnie-files view.rs) as a calculation, or why not. `lang` reads a number
  * a person typed as text in a cell (Excel reads its own numbers in any language). `totalRows` is how many rows the sheet
- * has: more than were read means the file was too large to read whole. */
-export function calculationFromSheet(rows: readonly (readonly ViewCell[])[], totalRows: number, lang: Lang): ReadFile {
-  if (textOf(rows[0]?.[KEY]) !== FILE_MARK) return { ok: false, reason: "not-a-calculation" };
-  if (totalRows > rows.length) return { ok: false, reason: "too-large" };
+ * has: more than were read means the file was too large to read whole. `c` names the columns, for one moved in the sheet. */
+export function calculationFromSheet(
+  sheet: readonly (readonly ViewCell[])[],
+  totalRows: number,
+  lang: Lang,
+  c?: DesktopUi["calculation"],
+): ReadFile {
+  if (textOf(sheet[0]?.[KEY]) !== FILE_MARK) return { ok: false, reason: "not-a-calculation" };
+  if (totalRows > sheet.length) return { ok: false, reason: "too-large" };
+  const now = columnsNow(sheet, c);
+  if (now.includes(-1)) return { ok: false, reason: "problems", problems: [{ cell: null, problem: "no-column" }] };
+  const rows = sheet.map((row) => now.map((column) => row[column] ?? null));
+  const at = (column: number, row: number) => cellAt(now[column] ?? column, row);
   const problems: FileProblem[] = [];
   const fail = (cell: string | null, problem: FileProblemCode) => {
     if (problems.length < PROBLEMS_SAID) problems.push({ cell, problem });
@@ -489,6 +509,7 @@ export function fileProblemsText(c: Strings, problems: readonly FileProblem[]): 
   const said = (p: FileProblemCode): string => {
     if (p === "outside") return c.file.outside;
     if (p === "unknown-row") return c.file.unknownRow;
+    if (p === "no-column") return c.file.noColumn;
     if (p === "decimals") return c.file.decimals;
     if (p === "empty") return c.fieldProblem.missing;
     if (p === "negative" || p === "too-large") return c.fieldProblem["out-of-range"];

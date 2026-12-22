@@ -14,6 +14,7 @@ import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { launch, NOW } from "./browser.mjs";
 import { headlineDa, largestOf, oreOf } from "./headline.mjs";
+import { fromMenu } from "./menu.mjs";
 
 const axe = readFileSync(createRequire(import.meta.url).resolve("axe-core/axe.min.js"), "utf8");
 const url = process.argv[2] ?? "http://127.0.0.1:4810/";
@@ -528,9 +529,8 @@ const after = monthName(new Date(now.getFullYear(), now.getMonth(), 1));
       }),
     });
   });
-  for (const as of [/^CSV/, /^Excel/]) {
-    await pg.getByRole("button", { name: "Eksportér" }).click();
-    await pg.getByRole("menuitem", { name: as }).click();
+  for (const as of [/^CSV/, /^Eksportér til Excel/]) {
+    await fromMenu(pg, as);
     await pg.waitForFunction((n) => window.__saved.length === n, as.source.includes("CSV") ? 1 : 2, { timeout: 15_000 });
   }
   const saved = await pg.evaluate(() => window.__saved);
@@ -544,13 +544,13 @@ const after = monthName(new Date(now.getFullYear(), now.getMonth(), 1));
       /^stade.*036.*\.csv$/.test(saved[0]?.name ?? ""),
     `${saved[0]?.name} ${csv.slice(0, 160)}`,
   );
-  // The workbook: a zip (its first bytes), with a sheet for the months and one for the parts (their names in its directory).
+  // The workbook: a zip (its first bytes), with the one sheet worked in, which can be read back (sheet-back-checks.mjs).
   const book = Buffer.from(saved[1]?.bytes ?? []);
   check(
-    "exported as a workbook, the months and the parts each a sheet",
+    "exported as a workbook, the parts and the months in one sheet",
     book.subarray(0, 4).join(",") === "80,75,3,4" &&
-      book.includes("xl/worksheets/sheet2.xml") &&
-      !book.includes("xl/worksheets/sheet3.xml") &&
+      book.includes("xl/worksheets/sheet1.xml") &&
+      !book.includes("xl/worksheets/sheet2.xml") &&
       /^stade.*036.*\.xlsx$/.test(saved[1]?.name ?? ""),
     `${saved[1]?.name} ${book.length} bytes`,
   );

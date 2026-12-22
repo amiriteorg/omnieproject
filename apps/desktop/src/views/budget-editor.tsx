@@ -19,7 +19,6 @@ import { KpiStrip, Panel, PanelHead, QuietButton, Reading } from "../components/
 import { ProjectField } from "../components/project-field.tsx";
 import { ScrollX } from "../components/scroll-x.tsx";
 import { Button } from "../components/ui/button.tsx";
-import { errorText } from "../components.tsx";
 import { Icon } from "../icons.tsx";
 import {
   addLine,
@@ -43,15 +42,14 @@ import {
   stageName,
   tidyBudget,
 } from "../lib/budget.ts";
-import { budgetBook } from "../lib/budget-file.ts";
+import type { BudgetFile } from "../lib/budget-file.ts";
 import { budgetNumber, calculate, calculationOf, newId, plain } from "../lib/calculation.ts";
 import type { KeptChangeOrder } from "../lib/change-order.ts";
-import { api, capabilities, errorCode } from "../lib/ipc.ts";
 import { MAC } from "../lib/platform.ts";
 import { mayApprove, mayWrite, type Names, type RecordHead, type Records, type RecordsFailure, type VersionInfo } from "../lib/records.ts";
 import { holdsUnsaved } from "../lib/unsaved.ts";
 import { cn } from "../lib/utils.ts";
-import { hasSheets, openAsSheet } from "../lib/workbooks/handoff.ts";
+import { SAME, SheetMessage, type SheetSaid, useRecordSheet } from "./as-sheet.tsx";
 import { Approve, amount, KIND as CALCULATION, FailureBanner, failureText, History, Key, money, RowButton } from "./calculation-editor.tsx";
 import { fieldInError, NARROW, NumberField, TextArea, TextField } from "./calculation-fields.tsx";
 
@@ -178,14 +176,11 @@ export function BudgetEditor({
   const [undo, setUndo] = useState<{ readonly steps: readonly BudgetWorking[]; readonly key: string | null }>({ steps: [], key: null });
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<RecordsFailure | null>(null);
-  const [message, setMessage] = useState<{ readonly text: string; readonly undo?: boolean; readonly alert?: boolean } | null>(
-    resumed ? { text: c.resumed } : null,
-  );
+  const [message, setMessage] = useState<SheetSaid | null>(resumed ? { text: c.resumed } : null);
   const [note, setNote] = useState("");
   const [viewing, setViewing] = useState<number | null>(null);
   const [versions, setVersions] = useState<readonly VersionInfo[] | null>(null);
   const [historyOpen, setHistoryOpen] = useState(false);
-  const [exporting, setExporting] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const projectId = useId();
 
@@ -384,6 +379,51 @@ export function BudgetEditor({
     setMessage({ text: fill(e.moved, { stage: stageName(t, current.step) }), undo: true });
   };
 
+  const basisCalculation =
+    working?.budget.basis.kind === "calculation" ? calculations.find((x) => x.id === working.budget.basis.id) : undefined;
+  const basisStep = basisKept ? chain?.approved.find((s) => s.head.id === basisKept.head.id) : undefined;
+  const basisStage = stageName(t, basisStep?.step ?? Math.max(0, stepNow - 1));
+  const madeFrom =
+    working?.budget.basis.kind === "calculation"
+      ? fill(e.fromCalculation, { title: basisCalculation?.title ?? "…", version: working.budget.basis.version })
+      : fill(e.fromBudget, {
+          stage: basisStage,
+          when: basisKept ? formatDateTime(lang, basisKept.head.approvedAt ?? basisKept.head.updatedAt) : "–",
+        });
+  /** The budget as the page shows it, saved or not, worked in as a spreadsheet: named by the project's number and the step,
+   * never by the project's name. */
+  const sheetFile = (w: BudgetWorking, when: string): BudgetFile => ({
+    title: heading,
+    madeFrom,
+    stage,
+    beforeStage: basisKept ? basisStage : null,
+    budget: w.budget,
+    before: basisKept?.budget ?? null,
+    when,
+  });
+  const sheet = useRecordSheet({
+    t,
+    lang,
+    returns: budgetDraftKey(stored),
+    // A revision's sheet is set beside the budget it revises: read with the list.
+    ready: loaded.state === "ready" && working !== null && (working.budget.stage !== "revision" || basisKept !== null),
+    editable,
+    load: async () => {
+      const { BUDGET_FILE_MARK, budgetBook, budgetFromSheet } = await import("../lib/budget-file.ts");
+      if (!working) throw new Error("no budget");
+      return {
+        mark: BUDGET_FILE_MARK,
+        words: [b.file.name, ...(project === null ? [] : [project]), stage],
+        book: (when) => budgetBook(t, sheetFile(working, when)),
+        read: (rows) => {
+          const got = budgetFromSheet(t, lang, rows, sheetFile(working, ""));
+          return got.ok ? { ok: true, value: got.value === working.budget ? SAME : () => change(() => got.value) } : got;
+        },
+      };
+    },
+    say: setMessage,
+  });
+
   // ── Drawing ───────────────────────────────────────────────────────────────────────────────────────────────────────
 
   const nameOf = (person: string | null) => (person ? (names[person] ?? c.someone) : c.someone);
@@ -441,52 +481,11 @@ export function BudgetEditor({
     change((x) => withoutChangeOrders(x, [signedOf(order)], basisKept?.budget ?? null));
     setMessage({ text: fill(ce.takenOut, { number: order.order.number }), undo: true });
   };
-  const basisCalculation = budget.basis.kind === "calculation" ? calculations.find((x) => x.id === budget.basis.id) : undefined;
-  const basisStep = basisKept ? chain?.approved.find((s) => s.head.id === basisKept.head.id) : undefined;
-  const basisStage = stageName(t, basisStep?.step ?? Math.max(0, stepNow - 1));
-  const madeFrom =
-    budget.basis.kind === "calculation"
-      ? fill(e.fromCalculation, { title: basisCalculation?.title ?? "…", version: budget.basis.version })
-      : fill(e.fromBudget, {
-          stage: basisStage,
-          when: basisKept ? formatDateTime(lang, basisKept.head.approvedAt ?? basisKept.head.updatedAt) : "–",
-        });
   // The project is chosen only for a new original whose calculation was sold before the project had a number.
   const projectFree = editable && head === null && opened.kind === "new" && opened.working.project === null;
-  /** The budget as the page shows it, saved or not, as a workbook with live formulas: named by the project's number and
-   * the step, never by the project's name. */
-  const exportFile = async (as: "file" | "sheet") => {
-    if (exporting) return;
-    setExporting(true);
-    try {
-      const { exportName } = await import("../lib/export.ts");
-      const now = new Date();
-      const name = exportName([b.file.name, ...(project === null ? [] : [project]), stage], now, "xlsx");
-      const book = budgetBook(t, {
-        title: heading,
-        madeFrom,
-        stage,
-        beforeStage: basisKept ? basisStage : null,
-        budget,
-        before: basisKept?.budget ?? null,
-        when: formatDateTime(lang, now.toISOString()),
-      });
-      if (as === "sheet") {
-        openAsSheet(name, await api.workbookBytes(book));
-        return;
-      }
-      const done = await api.saveWorkbook(name, book);
-      if (typeof done === "string") setMessage({ text: fill(t.export.saved, { name: done }) });
-      else if (done) setMessage({ text: fill(t.export.downloaded, { name: done.downloaded }) });
-    } catch (error) {
-      setMessage({ text: errorText(t, errorCode(error)), alert: true });
-    } finally {
-      setExporting(false);
-    }
-  };
-
   return (
     <div ref={root} className={cn("budget-editor grid gap-4 pb-24", LOCKED_FIELDS, QUIET_CELLS)}>
+      {sheet.parts}
       <PageHead
         parent={{ label: b.back, go: close }}
         className="mb-0"
@@ -518,16 +517,7 @@ export function BudgetEditor({
             ) : null}
             <MoreMenu
               label={t.app.more}
-              actions={[
-                hasSheets(capabilities) && {
-                  icon: "sheet",
-                  label: t.export.asSheet,
-                  run: () => void exportFile("sheet"),
-                  disabled: exporting,
-                },
-                { icon: "export", label: c.file.export, run: () => void exportFile("file"), disabled: exporting },
-                id !== null && { icon: "hours", label: c.history, run: () => void toggleHistory(), apart: true },
-              ]}
+              actions={[...sheet.actions, id !== null && { icon: "hours", label: c.history, run: () => void toggleHistory(), apart: true }]}
             />
             {isCurrent && head && mayWrite(role, "budget") && viewing === null ? (
               begun ? (
@@ -585,19 +575,7 @@ export function BudgetEditor({
           busy={busy}
         />
       ) : null}
-      {message ? (
-        <p className={cn("banner m-0 budget-message", message.alert ? "critical" : "note")} role={message.alert ? "alert" : "status"}>
-          {message.text}
-          {message.undo && undo.steps.length > 0 ? (
-            <>
-              {" "}
-              <button type="button" className={LINK} onClick={back}>
-                {c.undo}
-              </button>
-            </>
-          ) : null}
-        </p>
-      ) : null}
+      {message ? <SheetMessage t={t} said={message} undo={undo.steps.length > 0 ? back : null} className="budget-message" /> : null}
       {viewing !== null ? (
         <p className="banner note m-0" role="status">
           {fill(c.showing, { version: viewing })}{" "}

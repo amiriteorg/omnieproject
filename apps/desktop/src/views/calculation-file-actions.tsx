@@ -1,6 +1,6 @@
 import type { Calculation } from "@omnie/finance";
 import { type DesktopUi, fill, formatDateTime, type Lang } from "@omnie/localization";
-import { type RefObject, useEffect, useRef, useState } from "react";
+import { useRef } from "react";
 import { QuietButton } from "../components/panel.tsx";
 import { errorText } from "../components.tsx";
 import { Icon } from "../icons.tsx";
@@ -18,7 +18,8 @@ const ACCEPT = EXTENSIONS.map((e) => `.${e}`).join(",");
 /** What a picked file came to: the calculation in it, or what to say. */
 export type Imported =
   | { readonly ok: true; readonly name: string; readonly title: string; readonly calculation: Calculation }
-  | { readonly ok: false; readonly text: string };
+  /** `cells`: it is a calculation, with cells to put right. */
+  | { readonly ok: false; readonly text: string; readonly cells?: true };
 
 export async function readCalculationFile(t: DesktopUi, lang: Lang, file: File): Promise<Imported> {
   const f = t.calculation.file;
@@ -32,11 +33,11 @@ export async function readCalculationFile(t: DesktopUi, lang: Lang, file: File):
     // The worker is told the format, never the person's own file name.
     const view = await api.viewWorkbookBytes(`import.${extension}`, new Uint8Array(await file.arrayBuffer()));
     if (!view.sheet) return { ok: false, text: view.problem === "too-large" ? fill(f.tooLarge, { name }) : errorText(t, "unreadable") };
-    const read = calculationFromSheet(view.sheet.rows, view.sheet.totalRows, lang);
+    const read = calculationFromSheet(view.sheet.rows, view.sheet.totalRows, lang, t.calculation);
     if (read.ok) return { ok: true, name, title: read.title, calculation: read.calculation };
     if (read.reason === "not-a-calculation") return { ok: false, text: fill(f.notCalculation, { name }) };
     if (read.reason === "too-large") return { ok: false, text: fill(f.tooLarge, { name }) };
-    return { ok: false, text: fill(f.notRead, { name, problems: fileProblemsText(t.calculation, read.problems) }) };
+    return { ok: false, text: fill(f.notRead, { name, problems: fileProblemsText(t.calculation, read.problems) }), cells: true };
   } catch (error) {
     return { ok: false, text: errorText(t, errorCode(error)) };
   }
@@ -92,93 +93,5 @@ export function ImportButton({ label, onFile, disabled }: { label: string; onFil
         }}
       />
     </>
-  );
-}
-
-/** The file window alone, for an action that is in a menu: `pick` opens it. */
-export function FilePick({ pick, onFile }: { pick: RefObject<(() => void) | null>; onFile: (file: File) => void }) {
-  const input = useRef<HTMLInputElement>(null);
-  useEffect(() => {
-    pick.current = () => input.current?.click();
-    return () => {
-      pick.current = null;
-    };
-  }, [pick]);
-  return (
-    <input
-      ref={input}
-      type="file"
-      accept={ACCEPT}
-      hidden
-      tabIndex={-1}
-      aria-hidden="true"
-      onChange={(e) => {
-        const file = e.target.files?.[0];
-        e.target.value = "";
-        if (file) onFile(file);
-      }}
-    />
-  );
-}
-
-/** A file dragged over the window, while `enabled`: dropped anywhere, it is read as `onFile` says (and never opened by the
- * browser in the page's place). Answers whether one is being dragged over now. */
-export function useFileDrop(enabled: boolean, onFile: (file: File) => void): boolean {
-  const [over, setOver] = useState(false);
-  const latest = useRef(onFile);
-  latest.current = onFile;
-  useEffect(() => {
-    if (!enabled) return;
-    // Entering and leaving each element under the pointer: over the window while more were entered than left.
-    let depth = 0;
-    const files = (e: DragEvent) => e.dataTransfer?.types.includes("Files") ?? false;
-    const enter = (e: DragEvent) => {
-      if (!files(e)) return;
-      depth += 1;
-      setOver(true);
-    };
-    const leave = (e: DragEvent) => {
-      if (!files(e)) return;
-      depth = Math.max(0, depth - 1);
-      if (depth === 0) setOver(false);
-    };
-    const hover = (e: DragEvent) => {
-      if (!files(e)) return;
-      e.preventDefault();
-      if (e.dataTransfer) e.dataTransfer.dropEffect = "copy";
-      setOver(true);
-    };
-    const drop = (e: DragEvent) => {
-      if (!files(e)) return;
-      e.preventDefault();
-      depth = 0;
-      setOver(false);
-      const file = e.dataTransfer?.files[0];
-      if (file) latest.current(file);
-    };
-    window.addEventListener("dragenter", enter);
-    window.addEventListener("dragleave", leave);
-    window.addEventListener("dragover", hover);
-    window.addEventListener("drop", drop);
-    return () => {
-      window.removeEventListener("dragenter", enter);
-      window.removeEventListener("dragleave", leave);
-      window.removeEventListener("dragover", hover);
-      window.removeEventListener("drop", drop);
-      setOver(false);
-    };
-  }, [enabled]);
-  return enabled && over;
-}
-
-/** Said while a file is dragged over the page. */
-export function DropHint({ text }: { text: string }) {
-  return (
-    <div
-      aria-hidden="true"
-      className="drop-hint pointer-events-none fixed inset-3 z-30 grid place-items-center rounded-xl border-2 border-primary border-dashed bg-card/85 font-medium text-title text-ink"
-    >
-      {text}
-    </div>
   );
 }

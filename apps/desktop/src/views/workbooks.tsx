@@ -3,6 +3,7 @@ import { FileError, makeWorkbook, platformCompression } from "@omnie/workbook";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { capabilities } from "#transport";
 import { Confirm } from "../components/confirm.tsx";
+import { DropHint, useFileDrop } from "../components/file-pick.tsx";
 import { LINK, PAGE_BODY, PageHead } from "../components/page.tsx";
 import { Panel, QuietButton, Reading } from "../components/panel.tsx";
 import { Button } from "../components/ui/button.tsx";
@@ -11,7 +12,6 @@ import { saveBytes } from "../lib/web/save.ts";
 import { Desk, NOTHING } from "../lib/workbooks/desk.ts";
 import { giveBack, type Handed, handed } from "../lib/workbooks/handoff.ts";
 import { browserShelf, passingShelf, type Shelf, type Shelved } from "../lib/workbooks/shelf.ts";
-import { DropHint, useFileDrop } from "./calculation-file-actions.tsx";
 import { WorkbookPage } from "./workbook.tsx";
 
 // Regneark (ADR-0012 step 2): any Excel workbook, opened as it is, worked in, and saved back as Excel with everything else in

@@ -144,7 +144,11 @@ pub enum Value {
     /// A share in percent, an exact decimal ("62.5" is 62,5 %), written as Excel has it (0.625).
     Percent { percent: String },
     /// A day ("2026-12-22"), written as Excel has it, so it sorts and filters as one.
-    Date { date: String },
+    Date {
+        date: String,
+        #[serde(default)]
+        input: bool,
+    },
     /// A formula Excel works out ([`formula`] says which it takes), without the leading `=`, shown as an amount;
     /// `amount` is the figure Omnie worked out, an exact decimal, or `None` where there is none (Excel shows the
     /// formula's empty text).
@@ -161,8 +165,9 @@ impl Value {
             Value::Text { input, .. }
             | Value::Amount { input, .. }
             | Value::Count { input, .. }
-            | Value::Number { input, .. } => *input,
-            Value::Percent { .. } | Value::Date { .. } | Value::Formula { .. } => false,
+            | Value::Number { input, .. }
+            | Value::Date { input, .. } => *input,
+            Value::Percent { .. } | Value::Formula { .. } => false,
         }
     }
 }
@@ -278,7 +283,7 @@ fn check(book: &Book) -> Result<(), WriteError> {
                     Some(Value::Amount { amount, .. }) => amount.len(),
                     Some(Value::Number { number, .. }) => number.len(),
                     Some(Value::Percent { percent }) => percent.len(),
-                    Some(Value::Date { date }) => date.len(),
+                    Some(Value::Date { date, .. }) => date.len(),
                     Some(Value::Formula { formula, amount }) => formula.len() + amount.as_ref().map_or(0, String::len),
                     Some(Value::Count { .. }) | None => 0,
                 });
@@ -294,7 +299,7 @@ fn check(book: &Book) -> Result<(), WriteError> {
                     ) if !decimal(amount) => {
                         return Err(amount_error(at));
                     }
-                    Some(Value::Date { date }) if serial(date).is_none() => {
+                    Some(Value::Date { date, .. }) if serial(date).is_none() => {
                         return Err(WriteError::Date {
                             sheet: s,
                             row: r,
@@ -735,7 +740,7 @@ fn shown_width(value: &Value, decimals: u8) -> usize {
         Value::Text { text, .. } => text.chars().count(),
         Value::Number { number, .. } => number.len(),
         Value::Percent { percent } => percent.split('.').next().unwrap_or_default().len() + after + 2,
-        Value::Date { .. } => 10,
+        Value::Date { .. } => 11,
         // A formula's figure, or a total's width where it has none.
         Value::Formula { amount: None, .. } => 12,
         Value::Amount { amount, .. }
@@ -914,7 +919,7 @@ fn worksheet(page: &Page, index: usize, styles: &mut Styles) -> String {
                 Value::Percent { percent } => {
                     let _ = write!(cells, r#"<c r="{at}" s="{s}"><v>{}</v></c>"#, hundredth(percent));
                 }
-                Value::Date { date } => {
+                Value::Date { date, .. } => {
                     let _ = write!(cells, r#"<c r="{at}" s="{s}"><v>{}</v></c>"#, serial(date).unwrap_or(0));
                 }
                 Value::Count { count, .. } => {

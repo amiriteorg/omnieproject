@@ -100,6 +100,9 @@
    can't follow safely (a line through a table's head, an array or a pivot table, a sheet taken out of a file with macros)
    is refused and said. For step 3 this means a save that changes the shape stores a new file, not cells alone; decision 1's
    "never a new copy of the file" is to be amended there, before the store is built.
+   Omnie's own records are worked in here too: a calculation, a budget, a payment plan, a stade and a person's month of hours
+   open as a workbook and are given back (`lib/*-file.ts`, `lib/sheet-back.ts`). The record stays the truth: only what a
+   person may change is read, against the record as it is, and a sheet that can't be read whole changes nothing.
    Not in it yet: sorting, filtering and row heights; charts, which stay in the file but aren't drawn.
 3. The store: file, versions, erasing, roles, conflicts. Tested with invented workbooks only.
 4. **Before the first real workbook is kept on the server,** and with the owner's go-ahead: the data processing agreement

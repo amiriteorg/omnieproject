@@ -266,7 +266,7 @@ await reason.fill("Glemt at skrive i går");
 await reason.press("Enter");
 await pg.locator(".save-bar").filter({ hasText: /Gemt/ }).waitFor({ timeout: 10_000 });
 check("with its reason, the correction is saved", (await pg.locator(".save-bar").innerText()).includes("Gemt"));
-await pg.getByRole("button", { name: "Tilbage til Timer" }).click();
+await pg.locator(".crumbs").getByRole("button", { name: "Timer" }).click();
 await pg.locator(".team-grid").waitFor({ timeout: 10_000 });
 await pg.waitForTimeout(300);
 check(
@@ -282,7 +282,7 @@ await pg.getByRole("heading", { name: "Nora Bech", level: 1 }).waitFor({ timeout
 await pg.locator(".day-card .same").click();
 await pg.locator(".save-bar").filter({ hasText: "1 dag ikke gemt" }).waitFor({ timeout: 5_000 });
 await pg.getByRole("textbox", { name: "Hvorfor timerne rettes" }).fill("Syg om formiddagen");
-await pg.getByRole("button", { name: "Tilbage til Timer" }).click();
+await pg.locator(".crumbs").getByRole("button", { name: "Timer" }).click();
 await pg.locator(".team-grid").waitFor({ timeout: 10_000 });
 const keptNote = pg.getByRole("note").filter({ hasText: "1 dag ikke gemt for Nora Bech" });
 check("back on Timer, the hours not saved are said, with whose they are", (await keptNote.count()) === 1);
@@ -312,7 +312,7 @@ check(
 if (why) {
   await pg.keyboard.press(`${MOD}+s`);
   await pg.locator(".save-bar").filter({ hasText: /Gemt/ }).waitFor({ timeout: 10_000 });
-  await pg.getByRole("button", { name: "Tilbage til Timer" }).click();
+  await pg.locator(".crumbs").getByRole("button", { name: "Timer" }).click();
   await pg.locator(".team-grid").waitFor({ timeout: 10_000 });
 }
 check("saved, Timer no longer says it", (await pg.getByRole("note").filter({ hasText: "ikke gemt for" }).count()) === 0);

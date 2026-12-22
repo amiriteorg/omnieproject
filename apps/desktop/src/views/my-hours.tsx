@@ -1,6 +1,7 @@
 import { type Period, readHoursApproval } from "@omnie/finance";
 import { type DesktopUi, fill, type Lang, LOCALES, shortDates, TIME_ZONE } from "@omnie/localization";
 import { type ReactNode, type RefObject, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { MoreMenu } from "../components/more-menu.tsx";
 import { FIELD, FIELD_LABEL, LINK, PAGE_BODY, PageHead } from "../components/page.tsx";
 import { Panel, PanelHead, PanelLoading, QuietButton, useLate } from "../components/panel.tsx";
 import { Mark } from "../components/shell/mark.tsx";
@@ -55,6 +56,7 @@ import { type AwayDays, type Names, type RecordHead, type Records, type RecordsF
 import type { KeptApproval } from "../lib/team-hours.ts";
 import { holdsUnsaved } from "../lib/unsaved.ts";
 import { cn } from "../lib/utils.ts";
+import { SAME, SheetMessage, type SheetSaid, useRecordSheet } from "./as-sheet.tsx";
 
 // Mine timer (module 7): a fitter's page, and all of Omnie they are shown, laid out for a phone first. Today is open on
 // arrival; each project they are on that day has its hours, a quarter of an hour at a press or typed as 7,5 or 7:30; the
@@ -247,7 +249,15 @@ export function MyHoursView({
   person: { readonly id: string; readonly name: string };
   /** From Timer (module 7c): the person's projects from the crews, the day to open on, whether the office may only look
    * (`locked`), and the way back. */
-  office?: (OfficeRead & { readonly date: string; readonly locked: boolean; readonly back: () => void }) | undefined;
+  office?:
+    | (OfficeRead & {
+        readonly date: string;
+        readonly locked: boolean;
+        readonly back: () => void;
+        /** On the way to Regneark with the month of `date`: Timer opens it again when the person comes back. */
+        readonly leaving: (date: string) => void;
+      })
+    | undefined;
 }) {
   const m = t.myHours;
   const w = t.teamHours;
@@ -447,9 +457,50 @@ export function MyHoursView({
     return () => window.removeEventListener("keydown", press);
   }, []);
 
+  // The month worked in as a spreadsheet, the office's only: a fitter has their hours and no more.
+  const [sheetSaid, setSheetSaid] = useState<SheetSaid | null>(null);
+  const [shownMonth, setShownMonth] = useState(month);
+  if (shownMonth !== month) {
+    setShownMonth(month);
+    setSheetSaid(null);
+  }
+  const monthSheet = useRecordSheet({
+    t,
+    lang,
+    returns: `hours:${person.id}:${month}`,
+    ready: office !== undefined && ready !== null,
+    editable: office !== undefined && ready !== null && !frozen,
+    load: async () => {
+      const { HOURS_FILE_MARK, hoursBook, hoursFromSheet } = await import("../lib/hours-file.ts");
+      const now = base();
+      const [first = "", last = ""] = [monthDays(month)[0], monthDays(month).at(-1)];
+      const names = new Map(work.filter((x) => x.from <= last && (x.to === null || x.to >= first)).map((x) => [x.project, x.projectName]));
+      for (const d of now.days) for (const l of d.lines) if (!names.has(l.project)) names.set(l.project, nameOf(l.project));
+      const file = (when: string) =>
+        ({
+          title: `${person.name}, ${monthName(lang, month)}`,
+          sheet: now,
+          projects: [...names].map(([project, name]) => ({ project, name })),
+          closed: (d: string) => (d > today ? "ahead" : frozen || cover(d) !== undefined ? "locked" : null),
+          when,
+        }) as const;
+      return {
+        mark: HOURS_FILE_MARK,
+        words: [w.fileWord, person.name, month],
+        book: (when) => hoursBook(t, lang, file(when)),
+        read: (rows) => {
+          const got = hoursFromSheet(t, lang, rows, file(""));
+          return got.ok ? { ok: true, value: got.value === now ? SAME : () => change(got.value) } : got;
+        },
+      };
+    },
+    say: setSheetSaid,
+    leaving: () => office?.leaving(date),
+  });
+
   const late = useLate(400);
   const colour = (project: string) => {
-    const i = work.findIndex((w) => w.project === project);
+    const i = [...new Set(work.map((w) => w.project))].indexOf(project);
     return i >= 0 && i < SWATCH.length ? (SWATCH[i] as string) : OTHER;
   };
   const nameOf = (project: string) => work.find((w) => w.project === project)?.projectName ?? "";
@@ -457,17 +508,15 @@ export function MyHoursView({
 
   return (
     <div className={cn(PAGE_BODY, "my-hours mx-auto grid w-full max-w-[640px] gap-4")}>
-      {office ? (
-        <QuietButton className="justify-self-start" onClick={office.back}>
-          <Icon name="back" />
-          {w.back}
-        </QuietButton>
-      ) : null}
       <PageHead
+        parent={office ? { label: w.title, go: office.back } : undefined}
         className="mb-1"
         title={office ? person.name : m.title}
         summary={office ? capital(monthName(lang, month)) : [person.name, capital(monthName(lang, month))].filter(Boolean).join(" · ")}
+        actions={office && ready ? <MoreMenu label={t.app.more} actions={monthSheet.actions} /> : null}
       />
+      {office ? monthSheet.parts : null}
+      {sheetSaid ? <SheetMessage t={t} said={sheetSaid} undo={undos.length > 0 ? undo : null} className="hours-message" /> : null}
       {office && !frozen ? (
         <p className="banner note m-0" role="note">
           {fill(w.correcting, { name: person.name })}

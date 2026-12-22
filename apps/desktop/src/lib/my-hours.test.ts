@@ -91,6 +91,9 @@ describe("Mine timer", () => {
     expect(onDay(WORK, "2026-12-04").map((w) => w.project)).toEqual(["036", "041"]);
     expect(onDay(WORK, "2026-12-05").map((w) => w.project)).toEqual(["036"]);
     expect(onDay(WORK, "2026-10-30").map((w) => w.project)).toEqual(["041"]);
+    // On the project's list of fitters and in the crew plan that week too: one project, not two rows.
+    const planned = WORK.map((w) => ({ ...w, from: "2026-11-30", to: "2026-12-06" }));
+    expect(onDay([...WORK, ...planned], "2026-12-04").map((w) => w.project)).toEqual(["036", "041"]);
   });
 
   it("the day in Copenhagen, which the portal goes by", () => {

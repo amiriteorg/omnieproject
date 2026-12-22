@@ -1,5 +1,5 @@
 import { type Corner, MAX_COLUMNS, type Node, parse, type Reference, tokens, UnreadableError } from "./formula.ts";
-import { FUNCTIONS, TAKES_ERRORS, TOTALS } from "./functions.ts";
+import { FUNCTIONS, ONE_BY_ONE, oneByOne, TAKES_ERRORS, TOTALS } from "./functions.ts";
 import { type Argument, ArrayGrid, Fault, type Grid, isGrid, mapped, numberOf, paired, single, textOf } from "./grid.ts";
 import { CellError, compare, isError, same, serialOf, toBoolean, toNumber, toText, type Value } from "./value.ts";
 
@@ -638,8 +638,9 @@ export class Book {
     } finally {
       this.inWhole -= whole;
     }
+    if (ONE_BY_ONE.has(name)) given = given.map((g) => (g === undefined ? g : this.one(g, cell)));
     if (!TAKES_ERRORS.has(name)) for (const g of given) if (isError(g)) return g;
-    return f(...given);
+    return ONE_BY_ONE.has(name) ? oneByOne(f, given) : f(...given);
   }
 
   private own(name: string, args: readonly Node[], cell: Worked): Value | Grid {

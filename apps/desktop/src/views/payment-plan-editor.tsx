@@ -10,18 +10,20 @@ import {
 } from "@omnie/finance";
 import { type DesktopUi, fill, formatAgo, formatDate, formatDateShort, formatDateTime, type Lang } from "@omnie/localization";
 import { type ComponentProps, type FormEvent, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { MoreMenu } from "../components/more-menu.tsx";
 import { FIELD, FIELD_LABEL, LINK, LOCKED_FIELDS, PageHead, QUIET_CELLS, SELECT } from "../components/page.tsx";
 import { KpiStrip, Panel, PanelHead, QuietButton, Reading } from "../components/panel.tsx";
 import { ProjectField } from "../components/project-field.tsx";
 import { ScrollX } from "../components/scroll-x.tsx";
 import { Ring } from "../components/shell/mark.tsx";
 import { Button } from "../components/ui/button.tsx";
-import { ExportButton, errorText } from "../components.tsx";
+import { errorText } from "../components.tsx";
 import { Icon } from "../icons.tsx";
 import { plain } from "../lib/calculation.ts";
 import type { KeptChangeOrder } from "../lib/change-order.ts";
 import { api, errorCode } from "../lib/ipc.ts";
 import { paidFromOf, useOrgSettings } from "../lib/org-settings.ts";
+import type { PlanFile } from "../lib/payment-plan-file.ts";
 import {
   addMilestones,
   balance,
@@ -68,6 +70,7 @@ import { MAC } from "../lib/platform.ts";
 import { mayWrite, type Names, type RecordHead, type Records, type RecordsFailure, type VersionInfo } from "../lib/records.ts";
 import { holdsUnsaved } from "../lib/unsaved.ts";
 import { cn } from "../lib/utils.ts";
+import { SAME, SheetMessage, type SheetSaid, useRecordSheet } from "./as-sheet.tsx";
 import { Look, projectLabel, type Said } from "./budget-editor.tsx";
 import { amount, FailureBanner, failureText, History, Key, money, RowButton } from "./calculation-editor.tsx";
 import { fieldInError, NARROW, NumberField, TextArea, TextField } from "./calculation-fields.tsx";
@@ -154,7 +157,6 @@ function DayField({
 }
 
 type Loaded = { readonly state: "loading" } | { readonly state: "failed"; readonly failure: RecordsFailure } | { readonly state: "ready" };
-type Message = { readonly text: string; readonly undo?: boolean; readonly alert?: boolean };
 
 export function PaymentPlanEditor({
   t,
@@ -204,7 +206,7 @@ export function PaymentPlanEditor({
   const [failure, setFailure] = useState<RecordsFailure | null>(null);
   // Whose word counts for "Betalt" where e-conomic and a mark made by hand disagree: the organization's (Arbejdsgang).
   const from = paidFromOf(useOrgSettings(records));
-  const [message, setMessage] = useState<Message | null>(() => {
+  const [message, setMessage] = useState<SheetSaid | null>(() => {
     if (resumed) return { text: c.resumed };
     if (opened.kind !== "new" || opened.working.plan.milestones.length === 0) return null;
     const contract = opened.working.plan.contract;
@@ -442,6 +444,44 @@ export function PaymentPlanEditor({
     if (got.ok) setVersions(got.value);
     else setFailure(got.failure);
   };
+
+  /** The plan as the page shows it, saved or not, worked in as a spreadsheet. */
+  const sheetFile = (w: PlanWorking, when: string): PlanFile => ({
+    title: heading,
+    project: w.project,
+    plan: w.plan,
+    contract: sum ? sum.toDecimalPlaces(2).toFixed() : null,
+    orders: new Map(changeOrders.map((k) => [k.head.id, k.order.number])),
+    when,
+  });
+  const sheet = useRecordSheet({
+    t,
+    lang,
+    returns: planDraftKey(stored),
+    ready: loaded.state === "ready" && working !== null,
+    editable,
+    load: async () => {
+      const { PLAN_FILE_MARK, paymentPlanBook, paymentPlanFromSheet } = await import("../lib/payment-plan-file.ts");
+      if (!working) throw new Error("no plan");
+      return {
+        mark: PLAN_FILE_MARK,
+        words: [t.export.paymentPlan, ...(project === null ? [] : [project])],
+        book: (when) => paymentPlanBook(t, lang, sheetFile(working, when)),
+        read: (rows) => {
+          const got = paymentPlanFromSheet(t, lang, rows, sheetFile(working, ""));
+          return got.ok ? { ok: true, value: got.value === working.plan ? SAME : () => change(() => got.value) } : got;
+        },
+      };
+    },
+    list: working
+      ? async () => {
+          const { paymentPlanReport } = await import("../lib/export.ts");
+          const { contract, orders } = sheetFile(working, "");
+          return paymentPlanReport(t, lang, tidyPlan(working.plan), heading, contract, orders);
+        }
+      : undefined,
+    say: setMessage,
+  });
 
   // ── Drawing ───────────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -770,6 +810,7 @@ export function PaymentPlanEditor({
 
   return (
     <div ref={root} className={cn("payment-plan-editor grid gap-4 pb-24", LOCKED_FIELDS, QUIET_CELLS)}>
+      {sheet.parts}
       <PageHead
         parent={{ label: e.back, go: close }}
         className="mb-0"
@@ -791,22 +832,9 @@ export function PaymentPlanEditor({
                 {c.undo}
               </QuietButton>
             ) : null}
-            {id ? (
-              <QuietButton aria-pressed={historyOpen} onClick={() => void toggleHistory()}>
-                {c.history}
-              </QuietButton>
-            ) : null}
-            <ExportButton
-              below
-              t={t}
-              lang={lang}
-              words={() => [t.export.paymentPlan, ...(project === null ? [] : [project])]}
-              report={async () => {
-                // The export's code loads when it is asked for, not with the page.
-                const { paymentPlanReport } = await import("../lib/export.ts");
-                const numbers = new Map(changeOrders.map((k) => [k.head.id, k.order.number]));
-                return paymentPlanReport(t, lang, tidyPlan(plan), heading, sum ? sum.toDecimalPlaces(2).toFixed() : null, numbers);
-              }}
+            <MoreMenu
+              label={t.app.more}
+              actions={[...sheet.actions, id !== null && { icon: "hours", label: c.history, run: () => void toggleHistory(), apart: true }]}
             />
           </>
         }
@@ -824,19 +852,7 @@ export function PaymentPlanEditor({
           busy={busy}
         />
       ) : null}
-      {message ? (
-        <p className={cn("banner m-0 payment-plan-message", message.alert ? "critical" : "note")} role={message.alert ? "alert" : "status"}>
-          {message.text}
-          {message.undo && undo.steps.length > 0 ? (
-            <>
-              {" "}
-              <button type="button" className={LINK} onClick={back}>
-                {c.undo}
-              </button>
-            </>
-          ) : null}
-        </p>
-      ) : null}
+      {message ? <SheetMessage t={t} said={message} undo={undo.steps.length > 0 ? back : null} className="payment-plan-message" /> : null}
       {viewing !== null ? (
         <p className="banner note m-0" role="status">
           {fill(c.showing, { version: viewing })}{" "}
@@ -1261,7 +1277,7 @@ function Rows({
   editable: boolean;
   change: (fn: (x: ProjectPaymentPlan) => ProjectPaymentPlan, key?: string | null) => void;
   rowName: (id: string) => string;
-  setMessage: (m: Message | null) => void;
+  setMessage: (m: SheetSaid | null) => void;
   /** Each row's payment, from e-conomic's invoices where read and the marks made by hand. */
   paid: ReadonlyMap<string, RowPayment>;
   /** "YYYY-MM-DD": the day a row marked paid in a press is paid. */

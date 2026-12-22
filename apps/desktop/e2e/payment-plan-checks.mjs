@@ -15,6 +15,7 @@
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { ENGINE, launch } from "./browser.mjs";
+import { fromMenu } from "./menu.mjs";
 
 const axe = readFileSync(createRequire(import.meta.url).resolve("axe-core/axe.min.js"), "utf8");
 const url = process.argv[2] ?? "http://127.0.0.1:4797/";
@@ -214,9 +215,8 @@ async function signedChangeOrder(pg) {
       }),
     });
   });
-  for (const as of [/^CSV/, /^Excel/]) {
-    await pg.getByRole("button", { name: "Eksportér" }).click();
-    await pg.getByRole("menuitem", { name: as }).click();
+  for (const as of [/^CSV/, /^Eksportér til Excel/]) {
+    await fromMenu(pg, as);
     await pg.waitForFunction((n) => window.__saved.length === n, as.source.includes("CSV") ? 1 : 2, { timeout: 15_000 });
   }
   const saved = await pg.evaluate(() => window.__saved);

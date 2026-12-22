@@ -1,6 +1,7 @@
 import { type Dec, type ProjectStade, parseDecimal, STADE_LIMITS } from "@omnie/finance";
 import { type DesktopUi, fill, formatAgo, formatDateTime, formatMonth, formatPercent, type Lang } from "@omnie/localization";
 import { type FormEvent, type KeyboardEvent, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { MoreMenu } from "../components/more-menu.tsx";
 import { EMPTY, FIELD, FIELD_LABEL, LINK, PAGE_BODY, PageHead, SELECT } from "../components/page.tsx";
 import { KpiStrip, Panel, PanelHead, QuietButton, Reading } from "../components/panel.tsx";
 import { ProjectField } from "../components/project-field.tsx";
@@ -13,6 +14,7 @@ import { api, type EconomicInvoice, errorCode } from "../lib/ipc.ts";
 import { localToday } from "../lib/phases.ts";
 import { MAC } from "../lib/platform.ts";
 import { mayWrite, type Names, type RecordHead, type Records, type RecordsFailure, recordsHere } from "../lib/records.ts";
+import type { StadeFile } from "../lib/stade-file.ts";
 import {
   addMonth,
   addPart,
@@ -43,6 +45,7 @@ import {
 import { stadeSays, stadeTotals } from "../lib/stade-says.ts";
 import { holdsUnsaved } from "../lib/unsaved.ts";
 import { cn } from "../lib/utils.ts";
+import { SAME, SheetMessage, type SheetSaid, useRecordSheet } from "./as-sheet.tsx";
 import { Look, projectLabel, type Said } from "./budget-editor.tsx";
 import { amount, FailureBanner, failureText, Key, money } from "./calculation-editor.tsx";
 import { fieldInError, NARROW, NumberField, TextField } from "./calculation-fields.tsx";
@@ -526,7 +529,6 @@ function Difference({ t, lang, row }: { t: DesktopUi; lang: Lang; row: StadeRow 
 // ── The editor ────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 type Loaded = { readonly state: "loading" } | { readonly state: "failed"; readonly failure: RecordsFailure } | { readonly state: "ready" };
-type Message = { readonly text: string; readonly undo?: boolean; readonly alert?: boolean };
 type InvoicesRead =
   | { readonly state: "idle" }
   | { readonly state: "reading" }
@@ -572,7 +574,7 @@ function StadeEditor({
   const [undo, setUndo] = useState<{ readonly steps: readonly Working[]; readonly key: string | null }>({ steps: [], key: null });
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<RecordsFailure | null>(null);
-  const [message, setMessage] = useState<Message | null>(
+  const [message, setMessage] = useState<SheetSaid | null>(
     resumed ? { text: c.resumed } : opened.kind === "new" ? { text: e.startedWith } : null,
   );
   const [note, setNote] = useState("");
@@ -770,6 +772,46 @@ function StadeEditor({
     return () => window.removeEventListener("keydown", key);
   }, [editable, dirty]);
 
+  const read = invoices.state === "read" && invoices.project === project ? invoices : null;
+  const heading = project === null ? e.headingNew : fill(e.heading, { project: projectLabel(projects, project) });
+  /** The stade as the page shows it, saved or not, worked in as a spreadsheet. */
+  const sheetFile = (w: Working, when: string): StadeFile => ({
+    title: heading,
+    project: w.project,
+    stade: w.stade,
+    invoiced: (month) => invoicedFor(projectRow, read?.invoices ?? null)(month)?.amount.toFixed() ?? null,
+    today,
+    when,
+  });
+  const sheet = useRecordSheet({
+    t,
+    lang,
+    returns: draftKey(stored),
+    ready: loaded.state === "ready" && working !== null,
+    editable,
+    load: async () => {
+      const { STADE_FILE_MARK, stadeBook, stadeFromSheet } = await import("../lib/stade-file.ts");
+      if (!working) throw new Error("no stade");
+      return {
+        mark: STADE_FILE_MARK,
+        words: [t.export.stade, ...(project === null ? [] : [project])],
+        book: (when) => stadeBook(t, lang, sheetFile(working, when)),
+        read: (rows) => {
+          const got = stadeFromSheet(t, lang, rows, sheetFile(working, ""));
+          return got.ok ? { ok: true, value: got.value === working.stade ? SAME : () => change(() => got.value) } : got;
+        },
+      };
+    },
+    list: working
+      ? async () => {
+          const { stadeReport } = await import("../lib/export.ts");
+          const rows = stadeRows(working.stade, invoicedFor(projectRow, read?.invoices ?? null));
+          return stadeReport(t, lang, tidyStade(working.stade), rows, heading);
+        }
+      : undefined,
+    say: setMessage,
+  });
+
   const nameOf = (person: string | null) => (person ? (names[person] ?? c.someone) : c.someone);
   const leave = (
     <button type="button" className={LINK} onClick={close}>
@@ -796,14 +838,12 @@ function StadeEditor({
   }
 
   const stade = working.stade;
-  const read = invoices.state === "read" && invoices.project === project ? invoices : null;
   const rows = stadeRows(stade, invoicedFor(projectRow, read?.invoices ?? null));
   const flaws = stadeFlaws(stade, rows, projectRow, today);
   const other = project === null ? undefined : kept.find((k) => k.head.project === project && k.head.id !== id);
   const value = stade.parts.reduce((a, p) => a.plus(p.value), parseDecimal("0"));
   const next = monthToAdd(stade, today);
   const partName = (partId: string) => stade.parts.find((p) => p.id === partId)?.name || "–";
-  const heading = project === null ? e.headingNew : fill(e.heading, { project: projectLabel(projects, project) });
   const sheetMonths = projectRow?.plan?.finances.months.some((m) => m.month !== null) ?? false;
 
   const said = (f: StadeFlaw): Said => {
@@ -899,6 +939,7 @@ function StadeEditor({
 
   return (
     <div ref={root} className="stade-editor grid gap-4 pb-24">
+      {sheet.parts}
       <PageHead
         parent={{ label: e.back, go: close }}
         className="mb-0"
@@ -917,16 +958,7 @@ function StadeEditor({
                 {c.undo}
               </QuietButton>
             ) : null}
-            <ExportButton
-              below
-              t={t}
-              lang={lang}
-              words={() => [t.export.stade, ...(project === null ? [] : [project])]}
-              report={async () => {
-                const { stadeReport } = await import("../lib/export.ts");
-                return stadeReport(t, lang, tidyStade(stade), rows, heading);
-              }}
-            />
+            <MoreMenu label={t.app.more} actions={sheet.actions} />
           </>
         }
       />
@@ -954,19 +986,7 @@ function StadeEditor({
           </button>
         </p>
       ) : null}
-      {message ? (
-        <p className={cn("banner m-0 stade-message", message.alert ? "critical" : "note")} role={message.alert ? "alert" : "status"}>
-          {message.text}
-          {message.undo && undo.steps.length > 0 ? (
-            <>
-              {" "}
-              <button type="button" className={LINK} onClick={back}>
-                {c.undo}
-              </button>
-            </>
-          ) : null}
-        </p>
-      ) : null}
+      {message ? <SheetMessage t={t} said={message} undo={undo.steps.length > 0 ? back : null} className="stade-message" /> : null}
       {!writes ? (
         <p className="banner note m-0" role="note">
           {e.readOnly}

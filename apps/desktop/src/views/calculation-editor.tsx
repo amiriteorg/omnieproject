@@ -34,6 +34,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { DropHint, FilePick, useFileDrop } from "../components/file-pick.tsx";
 import { MoreMenu } from "../components/more-menu.tsx";
 import { FIELD, FIELD_LABEL, LINK, LOCKED_FIELDS, PageHead, QUIET_FIELD, SELECT } from "../components/page.tsx";
 import { AboutButton, AboutText, Panel, PanelHead, QuietButton, Reading, useAbout } from "../components/panel.tsx";
@@ -95,15 +96,9 @@ import {
 import { holdsUnsaved } from "../lib/unsaved.ts";
 import { cn } from "../lib/utils.ts";
 import { cameBack, hasSheets, openAsSheet } from "../lib/workbooks/handoff.ts";
+import { SheetMessage, type SheetSaid } from "./as-sheet.tsx";
 import { fieldInError, NARROW, NumberField, TextArea, TextField } from "./calculation-fields.tsx";
-import {
-  calculationSheet,
-  DropHint,
-  FilePick,
-  readCalculationFile,
-  saveCalculationFile,
-  useFileDrop,
-} from "./calculation-file-actions.tsx";
+import { calculationSheet, readCalculationFile, saveCalculationFile } from "./calculation-file-actions.tsx";
 import { OfferPanel, type SavedOffer } from "./offer-panel.tsx";
 import { PriceSplit } from "./price-split.tsx";
 import { QuoteStrip } from "./quote-card.tsx";
@@ -285,7 +280,7 @@ export function CalculationEditor({
   const [failure, setFailure] = useState<RecordsFailure | null>(null);
   /** What was just done, said; with Undo beside it where that is the way back (a type removed, changes discarded, a file
    * read in), or as an alert where it couldn't be done. */
-  const [message, setMessage] = useState<{ readonly text: string; readonly undo?: boolean; readonly alert?: boolean } | null>(
+  const [message, setMessage] = useState<SheetSaid | null>(
     resumed
       ? { text: c.resumed }
       : opened.kind === "new" && opened.file
@@ -486,12 +481,18 @@ export function CalculationEditor({
     if (said) setMessage({ text: said });
   };
   /** A workbook read back: its calculation in place of this one's, in one step Undo takes back. Title and project stay. */
-  const importFile = async (file: File) => {
+  const importFile = async (file: File, back = false) => {
     if (!editable) return;
     setMessage({ text: fill(c.file.reading, { name: file.name }) });
     const read = await readCalculationFile(t, lang, file);
     if (!read.ok) {
-      setMessage({ text: read.text, alert: true });
+      // Its cells can be put right; and a sheet worked in here is kept nowhere else once it has been given back.
+      const again = async () => openAsSheet(file.name, new Uint8Array(await file.arrayBuffer()), draftKey(stored));
+      setMessage({
+        text: read.text,
+        alert: true,
+        ...((back || read.cells) && hasSheets(capabilities) ? { again: () => void again() } : {}),
+      });
       return;
     }
     // The offer's words and the types' descriptions aren't in the workbook: kept, never lost on the way back.
@@ -521,7 +522,7 @@ export function CalculationEditor({
   useEffect(() => {
     if (!editable) return;
     const file = cameBack(draftKey(stored));
-    if (file) void importFile(file);
+    if (file) void importFile(file, true);
   }, [editable]);
   const pick = useRef<(() => void) | null>(null);
   const dropping = useFileDrop(editable, (file) => void importFile(file));
@@ -661,19 +662,7 @@ export function CalculationEditor({
           busy={busy !== null}
         />
       ) : null}
-      {message ? (
-        <p className={cn("banner m-0 calc-message", message.alert ? "critical" : "note")} role={message.alert ? "alert" : "status"}>
-          {message.text}
-          {message.undo && undo.steps.length > 0 ? (
-            <>
-              {" "}
-              <button type="button" className={LINK} onClick={back}>
-                {c.undo}
-              </button>
-            </>
-          ) : null}
-        </p>
-      ) : null}
+      {message ? <SheetMessage t={t} said={message} undo={undo.steps.length > 0 ? back : null} className="calc-message" /> : null}
       {viewing !== null ? (
         <p className="banner note m-0" role="status">
           {fill(c.showing, { version: viewing })}{" "}

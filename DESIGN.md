@@ -766,6 +766,15 @@ are Primary, Secondary and Tertiary Ink below; Surface 2 is Raised Surface.
 - **What changed elsewhere** is one line above the sheet naming the first three cells, not a dialog. A refusal is one line too.
 - **Phone:** in an open line, Linje under to the left and the bin to the right, both 44px; Ny linje opens the same fields empty.
 
+#### A record as a spreadsheet, and back
+- **Where:** a record's ⋯ (Mere) has the same four in the same order: Åbn som regneark, Eksportér til Excel, CSV-fil (where it has
+  one), Indlæs fra Excel. No button of its own on the bar.
+- **The sheet:** what may be changed is yellow, everything else is a formula or plain; the heads are the page's own words. Column A
+  holds the keys and is hidden: the sheet opens on its title, and neither the arrows nor Home go to a hidden column. Longer text
+  (a note, a reason) stands in the widest column.
+- **Coming back** is said in one line at the page's top: "Ændret efter regnearket. Gem for at beholde det." with Fortryd; or red, the
+  cell and what is wrong ("D14: ikke et tal"), "Intet er ændret." and Ret i regnearket. At most twenty cells, never a dialog.
+
 #### Bemanding
 - **Style:** a place in the sidebar under Overblik, after Til rettelse, with the two-people icon; ⌘4. The title, "2 på holdet · Gemmes kun på denne computer: sendes aldrig til e-conomic, Omnie Connect eller en AI.", and in its actions "Tilføj person" (quiet) and "Sæt på projekt" (primary, faded until someone is on the crew), 32px. With no one yet it says what to do instead of a panel.
 - **The plan:** one panel. Above it "Tidligere" and "Senere" (quiet, 28px, with the back and forward chevrons) move four weeks, "Denne uge" (faded when shown) comes back, and "Uge 51 til 9" says the weeks shown, to a screen reader too as it changes. A header of the weeks shown (twelve where they fit) by ISO number, the month's short name under the first week and each new month, this week in ink and bold; then a row per person by name, as Danish sorts it, with a hairline under it. The name (and the trade in 12px Tertiary Ink) is a button pinned at the left that opens the person; only the whole weeks that fit are shown, never one scrolled out of sight (the QA run of 2026-12-09 found weeks 7 to 9 hidden at 900px under "Uge 51 til 9", so someone booked then looked free): twelve in the usual window (200px names, 56px a week at least; under an 820px work area 168px and 52px, so eight at a 900px window), and the weeks' line, who is free, the money per week and the export follow what is shown. The bar of weeks' buttons keeps to one row at any width, Fag's field giving way first.
