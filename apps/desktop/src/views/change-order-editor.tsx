@@ -2,7 +2,7 @@ import { CHANGE_ORDER_LIMITS, type ChangeOrderState, changeOrderFigures, type De
 import { type DesktopUi, fill, formatDateTime, formatPercent, type Lang } from "@omnie/localization";
 import { type FormEvent, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { FIELD, FIELD_LABEL, LINK, LOCKED_FIELDS, PageHead, QUIET_CELLS, SELECT } from "../components/page.tsx";
-import { KpiStrip, Panel, PanelHead, QuietButton, Reading } from "../components/panel.tsx";
+import { Panel, PanelHead, QuietButton, Reading } from "../components/panel.tsx";
 import { ProjectField } from "../components/project-field.tsx";
 import { ScrollX } from "../components/scroll-x.tsx";
 import { Button } from "../components/ui/button.tsx";
@@ -35,13 +35,15 @@ import { holdsUnsaved } from "../lib/unsaved.ts";
 import { cn } from "../lib/utils.ts";
 import { Look, projectLabel } from "./budget-editor.tsx";
 import {
+  Answer,
   Approve,
   type ApproveWords,
   amount,
+  Beside,
   FailureBanner,
+  FIGURES,
   failureText,
   History,
-  Key,
   Lossy,
   money,
   RowButton,
@@ -682,16 +684,16 @@ export function ChangeOrderEditor({
         </div>
       </Panel>
 
-      <KpiStrip label={e.figures} className="mb-0">
-        <Key label={e.revenue} value={money(lang, figures.cost.plus(figures.margin))} note={null} />
-        <Key label={e.cost} value={money(lang, figures.cost)} note={null} />
-        <Key label={e.margin} value={<Lossy loss={loss}>{money(lang, figures.margin)}</Lossy>} note={loss ? e.loss : null} />
-        <Key
+      <dl aria-label={e.figures} className={FIGURES}>
+        <Answer label={e.revenue} value={money(lang, figures.cost.plus(figures.margin))} note={null} />
+        <Beside label={e.cost} value={money(lang, figures.cost)} />
+        <Beside label={e.margin} value={<Lossy loss={loss}>{money(lang, figures.margin)}</Lossy>} note={loss ? e.loss : null} />
+        <Beside
           label={e.ratio}
           value={figures.ratio.known ? <Lossy loss={loss}>{percent(lang, figures.ratio.value)}</Lossy> : null}
           note={figures.ratio.known ? (loss ? e.loss : null) : e.noRatio}
         />
-      </KpiStrip>
+      </dl>
 
       <Lines t={t} lang={lang} working={working} inForce={inForce} editable={editable} change={change} setMessage={setMessage} />
 

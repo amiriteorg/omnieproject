@@ -71,6 +71,8 @@ const rows = (pg) => pg.locator("table.change-order-table tbody tr").allInnerTex
     subtitle === "6 tillæg i 4 projekter · 1 ikke underskrevet · 2 ikke markeret, ikke faktureret",
     subtitle,
   );
+  const say = flat(await pg.locator(".change-orders-say").innerText());
+  check("the list's one sentence: what waits for a signature", say === "1 tillæg på 9.800 kr. venter på underskrift", say);
   const kpis = flat(await pg.locator(".kpis").innerText());
   check(
     "the totals: unsigned, signed not invoiced (what is left of them), and invoicing not known, exact",

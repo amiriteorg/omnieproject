@@ -947,6 +947,7 @@ export function App() {
                   loaded={loaded}
                   records={calculations}
                   orgId={capabilities.demo ? null : (portalSession?.orgId ?? null)}
+                  sender={portalSession?.orgName ?? loaded.data?.organizationName ?? ""}
                   waiting={!capabilities.demo && !portalAsked}
                   ways={{
                     open: (key) => setView({ kind: "project", key, from: "keyFigures" }),

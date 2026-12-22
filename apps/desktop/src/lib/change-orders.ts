@@ -1,4 +1,6 @@
+import { parseDecimal } from "@omnie/finance";
 import { type DesktopUi, fill, formatMoney, type Lang } from "@omnie/localization";
+import { headlineAmount } from "./finances.ts";
 import type { ChangeOrder, FileCode, ProjectRow, Reconciliation, SheetValue } from "./ipc.ts";
 import { decimal } from "./portfolio-months.ts";
 import { scaled } from "./sort.ts";
@@ -205,6 +207,25 @@ export function totals(register: Register): { readonly unsigned: Total; readonly
     notInvoiced: total(of("not-invoiced"), left, short),
     invoicedUnknown: total(of("invoiced-unknown"), whole, short),
   };
+}
+
+/** The list's one sentence: what waits for a signature, else what is left to invoice; short (headlineAmount), the exact
+ * amounts in the figures under it. Null where there is neither, or where what is left isn't known. */
+export function changeOrdersSay(t: DesktopUi, lang: Lang, total: ReturnType<typeof totals>): string | null {
+  const w = t.changeOrders.says;
+  const short = (amount: string) => headlineAmount(lang, parseDecimal(amount), parseDecimal(amount));
+  const { unsigned, notInvoiced } = total;
+  if (unsigned.count > 0) {
+    const one = unsigned.count === 1;
+    return unsigned.amount.state === "known"
+      ? fill(one ? w.unsignedOne : w.unsigned, { count: unsigned.count, amount: short(unsigned.amount.amount) })
+      : one
+        ? w.unsignedUnknownOne
+        : fill(w.unsignedUnknown, { count: unsigned.count });
+  }
+  return notInvoiced.amount.state === "known" && parseDecimal(notInvoiced.amount.amount).gt(0)
+    ? fill(w.left, { amount: short(notInvoiced.amount.amount) })
+    : null;
 }
 
 /** Whether it is signed, in words: no where the sheet marks it so; otherwise not marked, as the sheet says no more. */

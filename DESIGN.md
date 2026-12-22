@@ -264,6 +264,10 @@ not a house style, and an instrument earns its place by answering faster than th
 - **The Answer First Rule.** A picture leads with one sentence that answers its question, worked out from the figures
   ("Halvdelen af ordrebogen tjener 17,4 % eller mere"), in solid ink at 20px. The sentence changes as the picture does
   and is said to a screen reader (`aria-live="polite"`).
+- **A record's figures.** Kalkulation, budget, aftaleseddel and betalingsplan have one row (`FIGURES`): the figure the record is
+  opened for at the left (`Answer`, `answer`/600: Salgspris, Omsætning, Pris for kunden, Mangler at blive faktureret), and what explains it small at
+  the right (`Beside`, `title`). On a phone the answer has a line of its own. A list of records says its answer as a sentence
+  (`figure`), its exact sums in the key figures under it.
 - **The Take Hold Rule.** What can be seen can be taken: drag across a chart to take a slice, and the sentence and the
   figures under it say the slice. The keyboard does the same with native controls (sliders, buttons), never a
   gesture alone.
@@ -755,6 +759,15 @@ are Primary, Secondary and Tertiary Ink below; Surface 2 is Raised Surface.
 #### Til rettelse
 - **Style:** a place in the sidebar under Overblik, after Tidslinje, with the attention icon and a count chip of the Budgetarks with something to fix (none at nothing). The page: its PageHead, the title, "3 ting at rette i 2 Budgetark" (what a Plan leaves out counted too; singular forms), the export menu in its actions, then the problem panel above for each such sheet, in the list's order, its heading the project (the number in Tertiary Ink, then the name; weight 600, underlined on hover as a link), a button that opens the project, whose breadcrumb then leads back to Til rettelse. A sheet whose problems were too long for its Plan to carry says how many there are ("5 ting at rette i arket, som ikke kan vises her."); one with some listed says how many more ("… og 1 til i arket."). Under them: how many files couldn't be used, as Kilder words it ("Se Kilder"), and where this comes from. With nothing to fix it says so ("Intet at rette i Budgetarkene."), with no export; with no Budgetark at all it points to the folder.
 - **The file:** a row per thing to fix: number, project, file, the sentence without its cell, and the cell in a column of its own; what a Plan leaves out ("… og 3 flere i arket.") on its own row; then the notes.
+
+#### Nøgletal on paper
+- **Where:** Eksportér → Rapport (.pdf), after the spreadsheet and before Excel. Not offered while the modules are still read.
+- **The order is the page's:** the company, the title with the date, the one sentence, the figures four across (13.5pt bold under an
+  8.5pt label), At se på, DG pr. projekt, Ind og ud, Hvor er pengene, and last the months as figures.
+- **The marks are the page's:** a ring for as sold and a dot for now, the line between them, red past two points; invoicing blue and
+  pale where only planned; the subcontractors grey. The baseline is darker than the lines the bars are read by. Every mark is said in
+  words or figures beside it or on the last page, so it holds in black and white and read aloud.
+- **A chart is never parted from its heading,** and a chart of rows repeats its axis on each page.
 
 #### Regneark: rows, columns and sheets
 

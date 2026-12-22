@@ -32,7 +32,7 @@ import { PortalConsents } from "./portal-consents.tsx";
 import { PortalEconomic } from "./portal-economic.tsx";
 import { PortalPeople } from "./portal-people.tsx";
 import { AddFilesButton, WebSourceNotes } from "./web-source.tsx";
-import { Workflow } from "./workflow.tsx";
+import { WORKFLOW_PLACE, Workflow } from "./workflow.tsx";
 
 // Indstillinger: everything that sets Omnie up on this computer, on one page in up to nine sections. Generelt (language,
 // theme and the automatic check for updates), Brugere (on the portal, for its administrators: the organization's people),
@@ -380,7 +380,7 @@ export function SettingsView({
               {records ? (
                 <Workflow t={t} lang={lang} records={records} role={workflow?.role ?? null} />
               ) : (
-                <Reading>{t.workflow.reading}</Reading>
+                <Reading className={WORKFLOW_PLACE}>{t.workflow.reading}</Reading>
               )}
             </SettingsSection>
           ) : null}

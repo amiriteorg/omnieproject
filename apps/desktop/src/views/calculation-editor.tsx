@@ -179,10 +179,13 @@ export function Key({ label, value, note }: { label: string; value: ReactNode | 
   );
 }
 
+/** A record's figures in one row: the one it is opened for, and what explains it at the right, on the same line. */
+export const FIGURES = "kpis record-figures m-0 flex flex-wrap items-baseline gap-x-8 gap-y-4";
+
 /** The one figure a page is opened for: its word small over it, the amount the largest thing there is. */
-function Answer({ label, value, note }: { label: string; value: ReactNode | null; note: ReactNode }) {
+export function Answer({ label, value, note }: { label: string; value: ReactNode | null; note: ReactNode }) {
   return (
-    <div className="kpi mr-auto min-w-0">
+    <div className="kpi mr-auto min-w-0 @max-[480px]/work:w-full">
       <dt className="text-ink-3">{label}</dt>
       <dd className="m-0 mt-0.5 whitespace-nowrap font-semibold text-answer leading-[1.15] tracking-[-0.028em] tabular-nums @max-[420px]/work:text-[28px]">
         {value ?? <span className="text-ink-3">–</span>}
@@ -193,7 +196,7 @@ function Answer({ label, value, note }: { label: string; value: ReactNode | null
 }
 
 /** What stands beside the answer and explains it: small, so it is second. */
-function Beside({
+export function Beside({
   label,
   value,
   note = null,
@@ -704,7 +707,7 @@ export function CalculationEditor({
             value={working.title}
             onChange={(e) => step((w) => ({ ...w, title: plain(e.target.value, 200) }), "title")}
           />
-          <dl aria-label={c.figures} className="kpis quote-figures m-0 mt-5 flex flex-wrap items-end gap-x-8 gap-y-4">
+          <dl aria-label={c.figures} className={cn(FIGURES, "quote-figures mt-5")}>
             <Answer
               label={c.price}
               value={figures.price.known ? money(lang, figures.price.value) : null}

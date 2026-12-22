@@ -6,6 +6,15 @@ repository on GitHub starts its own numbering.
 
 ## Unreleased
 
+- **Betalingsplaner and Tillæg say their answer first**, in one sentence: what is left to invoice and how much of it is overdue,
+  what waits for a signature. A budget, a change order and a payment plan show the figure they are opened for large, with
+  what explains it beside it, as an estimate does. On a tablet the three figures stand side by side.
+- **Pages no longer jump while they load.** Projekter, Nøgletal and Indstillinger moved up to 230px as their parts came, and a press
+  in that moment could miss what it was meant for. A forecast is said not to be read only once that has taken a second.
+- **Nøgletal says it in words:** "DG ender på 17,1 %, 1,2 procentpoint under salget", rather than a minus to work out.
+- **Nøgletal as a report**, for the board, the bank or the wall: _Eksportér_ → _Rapport (.pdf)_ in the browser version. What the
+  page says first, its figures, what to look at, each project's DG as sold and as expected, and the money month by month,
+  drawn on two pages and said in figures on a third. A figure Omnie doesn't know is a dash, never 0.
 - **A workbook the whole office works in.** _Del_ in Regneark shares it: management, finance, project managers and sales open and
   change the same one, an auditor reads it, a fitter never sees it. _Gem_ (⌘S) saves it as a version, and every version can be
   opened again under ⋯. Two who change different cells both keep theirs, and Omnie says whose came in; where both changed the

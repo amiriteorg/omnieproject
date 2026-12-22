@@ -15,7 +15,7 @@ import { type DesktopUi, fill, formatDateTime, formatPercent, type Lang } from "
 import { type FormEvent, type ReactNode, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { MoreMenu } from "../components/more-menu.tsx";
 import { FIELD, FIELD_LABEL, LINK, LOCKED_FIELDS, PageHead, QUIET_CELLS } from "../components/page.tsx";
-import { KpiStrip, Panel, PanelHead, QuietButton, Reading } from "../components/panel.tsx";
+import { Panel, PanelHead, QuietButton, Reading } from "../components/panel.tsx";
 import { ProjectField } from "../components/project-field.tsx";
 import { ScrollX } from "../components/scroll-x.tsx";
 import { Button } from "../components/ui/button.tsx";
@@ -50,7 +50,19 @@ import { mayApprove, mayWrite, type Names, type RecordHead, type Records, type R
 import { holdsUnsaved } from "../lib/unsaved.ts";
 import { cn } from "../lib/utils.ts";
 import { SAME, SheetMessage, type SheetSaid, useRecordSheet } from "./as-sheet.tsx";
-import { Approve, amount, KIND as CALCULATION, FailureBanner, failureText, History, Key, money, RowButton } from "./calculation-editor.tsx";
+import {
+  Answer,
+  Approve,
+  amount,
+  Beside,
+  KIND as CALCULATION,
+  FailureBanner,
+  FIGURES,
+  failureText,
+  History,
+  money,
+  RowButton,
+} from "./calculation-editor.tsx";
 import { fieldInError, NARROW, NumberField, TextArea, TextField } from "./calculation-fields.tsx";
 
 // One project budget (module 3): its revenue and the cost of each budget line, with DB and DG worked out by
@@ -651,11 +663,11 @@ export function BudgetEditor({
         </div>
       </Panel>
 
-      <KpiStrip label={e.figures} className="mb-0">
-        <Key label={e.revenue} value={money(lang, figures.cost.plus(figures.margin))} note={null} />
-        <Key label={e.cost} value={money(lang, figures.cost)} note={null} />
-        <Key label={e.margin} value={money(lang, figures.margin)} note={null} />
-        <Key
+      <dl aria-label={e.figures} className={FIGURES}>
+        <Answer label={e.revenue} value={money(lang, figures.cost.plus(figures.margin))} note={null} />
+        <Beside label={e.cost} value={money(lang, figures.cost)} />
+        <Beside label={e.margin} value={money(lang, figures.margin)} />
+        <Beside
           label={e.ratio}
           value={figures.ratio.known ? percent(lang, figures.ratio.value) : null}
           note={
@@ -666,7 +678,7 @@ export function BudgetEditor({
                 : e.noRatio
           }
         />
-      </KpiStrip>
+      </dl>
 
       <Lines t={t} lang={lang} budget={budget} comparison={comparison} editable={editable} change={change} setMessage={setMessage} />
 

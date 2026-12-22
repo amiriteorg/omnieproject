@@ -429,7 +429,7 @@ function Totals({ t, lang, signed, pending }: { t: DesktopUi; lang: Lang; signed
         });
   const ratio = ratioOf(lang, signed);
   return (
-    <KpiStrip label={r.figures} className="mb-0 grid-cols-3 @max-[900px]/work:grid-cols-1">
+    <KpiStrip label={r.figures} className="mb-0 grid-cols-3 @max-[900px]/work:grid-cols-3 @max-[560px]/work:grid-cols-1">
       <Key label={r.signedTotal} value={money(lang, signed.revenue)} note={noteOf(signed)} />
       <Key
         label={r.marginTotal}

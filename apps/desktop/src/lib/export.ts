@@ -275,7 +275,38 @@ export type DocumentBlock =
       readonly rows: readonly { readonly cells: readonly string[]; readonly note?: string }[];
     }
   | { readonly kind: "totals"; readonly rows: readonly { readonly label: string; readonly amount: string; readonly strong?: boolean }[] }
-  | { readonly kind: "sign"; readonly lines: readonly string[] };
+  | { readonly kind: "sign"; readonly lines: readonly string[] }
+  /** The figures to see first, up to four side by side. */
+  | {
+      readonly kind: "figures";
+      readonly items: readonly { readonly label: string; readonly value: string; readonly note?: string; readonly bad?: boolean }[];
+    }
+  /** A chart of columns. Places run from -1000 to 1000, the first line across it and the last its ends. */
+  | {
+      readonly kind: "chart";
+      readonly ticks: readonly ChartTick[];
+      readonly columns: readonly {
+        readonly label: string;
+        readonly bars: readonly { readonly from: number; readonly to: number; readonly tone: ChartTone }[];
+      }[];
+      readonly key: readonly ChartKeyItem[];
+    }
+  /** A chart of rows: a ring where each was, a dot where it is, and what it says in words. */
+  | {
+      readonly kind: "spans";
+      readonly ticks: readonly ChartTick[];
+      readonly rows: readonly {
+        readonly label: string;
+        readonly from: number;
+        readonly to: number;
+        readonly value: string;
+        readonly bad?: boolean;
+      }[];
+      readonly key: readonly ChartKeyItem[];
+    };
+type ChartTone = "ink" | "blue" | "blueSoft" | "gray" | "graySoft" | "red";
+type ChartTick = { readonly at: number; readonly label: string };
+type ChartKeyItem = { readonly label: string; readonly tone: ChartTone; readonly ring?: boolean };
 
 /** What `save_document` takes (omnie_files::pdf_write::Document): a PDF, laid out by Rust on A4 pages. */
 export interface PdfDocument {

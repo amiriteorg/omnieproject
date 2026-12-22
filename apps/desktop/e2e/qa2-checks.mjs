@@ -61,6 +61,8 @@ async function page({
   folder = "",
   forcedColors = "none",
   setup = settings,
+  /** Holds back the phase filter's code (a route's handler). */
+  hold = null,
 } = {}) {
   const context = await browser.newContext({ viewport: { width, height }, forcedColors });
   const pg = await context.newPage();
@@ -91,6 +93,7 @@ async function page({
     },
     [portfolio, setup, ai, crew, lang, place, fail, folder],
   );
+  if (hold) await pg.route(/phase-filter/, hold);
   await pg.goto(process.argv[2]);
   await pg.locator("main h1").first().waitFor();
   return pg;
@@ -593,6 +596,40 @@ for (const place of ["projects", "timeline"]) {
     "money per week is always to one decimal",
     shown.length > 0 && shown.every((f) => /^\d{1,3}(\.\d{3})*,\d$/.test(f)),
     shown.join(" "),
+  );
+  await close(pg);
+}
+
+for (const width of [1440, 1280, 1024, 820, 390]) {
+  // The phase filter's code comes after the list. Its place is held at the size it has, so nothing under it moves when it
+  // comes: the list jumped 40px, and a press on Ryd søgning in that moment missed the button (seen in CI, 2026-12-22).
+  let letGo;
+  const held = new Promise((r) => {
+    letGo = r;
+  });
+  const pg = await page({
+    width,
+    hold: async (route) => {
+      await held;
+      await route.continue();
+    },
+  });
+  await pg.locator(".list .toolbar-under .phase-filter").waitFor({ state: "attached" });
+  // The toolbar's height, and the tabs' width beside it (at 1440px they share the row).
+  const at = () =>
+    pg.locator(".list .toolbar").evaluate((e) => {
+      const size = [e.getBoundingClientRect().height, e.querySelector(".tabs").getBoundingClientRect().width];
+      return size.map(Math.round);
+    });
+  const early = (await pg.locator(".phase-filter-trigger").count()) === 0;
+  const before = await at();
+  letGo();
+  await pg.locator(".phase-filter-trigger").waitFor();
+  const after = await at();
+  check(
+    `the list keeps its place when the phase filter comes (${width}px)`,
+    early && before.every((v, i) => Math.abs(v - after[i]) <= 4),
+    `${early} ${before} → ${after}`,
   );
   await close(pg);
 }
