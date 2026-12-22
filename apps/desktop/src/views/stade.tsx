@@ -2,7 +2,7 @@ import { type Dec, type ProjectStade, parseDecimal, STADE_LIMITS } from "@omnie/
 import { type DesktopUi, fill, formatAgo, formatDateTime, formatMonth, formatPercent, type Lang } from "@omnie/localization";
 import { type FormEvent, type KeyboardEvent, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { MoreMenu } from "../components/more-menu.tsx";
-import { EMPTY, FIELD, FIELD_LABEL, LINK, PAGE_BODY, PageHead, SELECT } from "../components/page.tsx";
+import { Answer, EMPTY, FIELD, FIELD_LABEL, LINK, PAGE_BODY, PageHead, SELECT, TD, TH } from "../components/page.tsx";
 import { KpiStrip, Panel, PanelHead, QuietButton, Reading } from "../components/panel.tsx";
 import { ProjectField } from "../components/project-field.tsx";
 import { PINNED, ScrollX } from "../components/scroll-x.tsx";
@@ -60,9 +60,6 @@ import { MoneyPanel, ProgressChart } from "./stade-chart.tsx";
 // doesn't offer the place. What was invoiced is the Budgetark's months, or e-conomic's invoices read when a person asks
 // (ADR-0002), never kept. Each change is a step Undo takes back; what to look at is said with its fix.
 
-const HEAD =
-  "whitespace-normal bg-card px-3 py-2.5 text-left align-bottom font-medium text-note text-ink-3 shadow-[inset_0_-1px_0_var(--line)]";
-const CELL = "px-3 py-3 align-top [overflow-wrap:anywhere]";
 const WIDE_COLUMN = "hidden @min-[900px]/work:table-cell";
 
 /** What is open: a kept stade, or a new one not saved yet. */
@@ -340,13 +337,10 @@ export function StadeView({
             <>
               {/* The answer first (DESIGN.md, place 5): what was done and invoiced, and so what is left to invoice; a project
                   chosen, its own, from the portfolio's. */}
-              <div className="stade-says grid gap-2">
-                <p
-                  aria-live="polite"
-                  className="stade-says-text m-0 font-semibold text-figure text-ink leading-[1.3] tracking-[-0.018em] tabular-nums"
-                >
+              <div className="stade-says mb-2 grid gap-2">
+                <Answer live flush className="stade-says-text">
                   {stadeSays(t, lang, totals, counted.length, pickedName)}
-                </p>
+                </Answer>
               </div>
               <KpiStrip label={s.figures} className="mb-0">
                 <Key label={s.earned} value={totals ? money(lang, totals.earned) : null} note={`${knownNote} · ${s.exclVat}`} />
@@ -397,19 +391,19 @@ export function StadeView({
                     <tr>
                       {/* On a phone the project and the stade take more of the row, so no word is split (the audit of
                           2026-12-20, M10: "Østerbroga / de 88", "95, / 0 / %"). */}
-                      <th scope="col" className={cn(HEAD, "w-[28%] pl-4 @max-[520px]/work:w-[33%]")}>
+                      <th scope="col" className={cn(TH, "w-[28%] pl-4 @max-[520px]/work:w-[33%]")}>
                         {s.columns.project}
                       </th>
-                      <th scope="col" className={cn(HEAD, "w-[22%] @max-[520px]/work:w-[25%]")}>
+                      <th scope="col" className={cn(TH, "w-[22%] @max-[520px]/work:w-[25%]")}>
                         {s.columns.stade}
                       </th>
-                      <th scope="col" className={cn(HEAD, "w-[124px] text-right", WIDE_COLUMN)}>
+                      <th scope="col" className={cn(TH, "w-[124px] text-right", WIDE_COLUMN)}>
                         {s.columns.earned}
                       </th>
-                      <th scope="col" className={cn(HEAD, "w-[124px] text-right", WIDE_COLUMN)}>
+                      <th scope="col" className={cn(TH, "w-[124px] text-right", WIDE_COLUMN)}>
                         {s.columns.invoiced}
                       </th>
-                      <th scope="col" className={HEAD}>
+                      <th scope="col" className={TH}>
                         {s.columns.difference}
                       </th>
                     </tr>
@@ -429,7 +423,7 @@ export function StadeView({
                         >
                           <th
                             scope="row"
-                            className={cn(CELL, "pl-4 text-left font-normal", isPicked && "shadow-[inset_3px_0_0_var(--accent)]")}
+                            className={cn(TD, "pl-4 text-left font-normal", isPicked && "shadow-[inset_3px_0_0_var(--accent)]")}
                           >
                             <button
                               type="button"
@@ -449,18 +443,18 @@ export function StadeView({
                               </span>
                             ) : null}
                           </th>
-                          <td className={CELL}>
+                          <td className={TD}>
                             {r.last ? (
                               <Meter lang={lang} percent={r.last.percent} month={r.last.month} />
                             ) : (
                               <span className="text-ink-3">{s.noMonths}</span>
                             )}
                           </td>
-                          <td className={cn(CELL, "text-right tabular-nums", WIDE_COLUMN)}>{r.last ? amount(lang, r.last.earned) : "–"}</td>
-                          <td className={cn(CELL, "text-right tabular-nums", WIDE_COLUMN)}>
+                          <td className={cn(TD, "text-right tabular-nums", WIDE_COLUMN)}>{r.last ? amount(lang, r.last.earned) : "–"}</td>
+                          <td className={cn(TD, "text-right tabular-nums", WIDE_COLUMN)}>
                             <InvoicedAmount t={t} lang={lang} invoiced={r.last?.invoiced ?? null} />
                           </td>
-                          <td className={cn(CELL, "tabular-nums")}>{r.last ? <Difference t={t} lang={lang} row={r.last} /> : "–"}</td>
+                          <td className={cn(TD, "tabular-nums")}>{r.last ? <Difference t={t} lang={lang} row={r.last} /> : "–"}</td>
                         </tr>
                       );
                     })}
@@ -472,7 +466,7 @@ export function StadeView({
           {writes && without.length > 0 ? (
             <Panel aria-labelledby="stade-waiting" className="stade-waiting">
               <PanelHead id="stade-waiting" title={s.waiting.title} info={s.waiting.note} />
-              <ul className="m-0 grid list-none gap-0 p-0">
+              <ul className="m-0 mt-3 grid list-none gap-0 p-0">
                 {without.map((x) => (
                   <li key={x.number} className="flex flex-wrap items-center gap-x-4 gap-y-2 border-border border-t px-5 py-3">
                     <span className="min-w-0 flex-1 font-medium">{label(x.number)}</span>
@@ -1053,6 +1047,7 @@ function StadeEditor({
             actions={
               readable ? (
                 <QuietButton size="sm" onClick={() => void readInvoices()} disabled={invoices.state === "reading"}>
+                  <Icon name="refresh" />
                   {invoices.state === "reading" ? e.source.reading : read ? e.source.readAgain : e.source.read}
                 </QuietButton>
               ) : null
@@ -1079,30 +1074,30 @@ function StadeEditor({
             <table className="stade-months-table w-full min-w-[640px] border-collapse text-body">
               <thead>
                 <tr>
-                  <th scope="col" className={cn(HEAD, PINNED, "pl-5")}>
+                  <th scope="col" className={cn(TH, PINNED, "pl-5")}>
                     {e.months.month}
                   </th>
                   {stade.parts.map((p) => (
-                    <th key={p.id} scope="col" className={cn(HEAD, "w-[96px] min-w-[92px] text-right")}>
+                    <th key={p.id} scope="col" className={cn(TH, "w-[96px] min-w-[92px] text-right")}>
                       {p.name || "–"}
                     </th>
                   ))}
-                  <th scope="col" className={cn(HEAD, "w-[80px] text-right")}>
+                  <th scope="col" className={cn(TH, "w-[80px] text-right")}>
                     {e.months.whole}
                   </th>
-                  <th scope="col" className={cn(HEAD, "w-[120px] text-right")}>
+                  <th scope="col" className={cn(TH, "w-[120px] text-right")}>
                     {e.months.earned}
                   </th>
-                  <th scope="col" className={cn(HEAD, "w-[120px] text-right")}>
+                  <th scope="col" className={cn(TH, "w-[120px] text-right")}>
                     {e.months.invoiced}
                   </th>
-                  <th scope="col" className={HEAD}>
+                  <th scope="col" className={TH}>
                     {e.months.difference}
                   </th>
-                  <th scope="col" className={cn(HEAD, "w-[22%]")}>
+                  <th scope="col" className={cn(TH, "w-[22%]")}>
                     {e.months.noteColumn}
                   </th>
-                  {editable ? <th scope="col" className={cn(HEAD, "w-[40px]")} aria-label={e.months.remove} /> : null}
+                  {editable ? <th scope="col" className={cn(TH, "w-[40px]")} aria-label={e.months.remove} /> : null}
                 </tr>
               </thead>
               <tbody className="[&>tr+tr>*]:border-border [&>tr+tr>*]:border-t">
@@ -1163,7 +1158,7 @@ function StadeEditor({
                               setMessage({ text: fill(e.removedMonth, { month: monthName }), undo: true });
                             }}
                           >
-                            <Icon name="close" size={14} />
+                            <Icon name="remove" />
                           </QuietButton>
                         </td>
                       ) : null}
@@ -1193,13 +1188,13 @@ function StadeEditor({
         <table className="stade-parts-table mt-2 w-full border-collapse text-body">
           <thead>
             <tr>
-              <th scope="col" className={cn(HEAD, "pl-5")}>
+              <th scope="col" className={cn(TH, "pl-5")}>
                 {e.parts.name}
               </th>
-              <th scope="col" className={cn(HEAD, "w-[180px] text-right")}>
+              <th scope="col" className={cn(TH, "w-[180px] text-right")}>
                 {e.parts.value}
               </th>
-              {editable ? <th scope="col" className={cn(HEAD, "w-[48px]")} aria-label={e.parts.remove} /> : null}
+              {editable ? <th scope="col" className={cn(TH, "w-[48px]")} aria-label={e.parts.remove} /> : null}
             </tr>
           </thead>
           <tbody className="[&>tr+tr>*]:border-border [&>tr+tr>*]:border-t">
@@ -1237,7 +1232,7 @@ function StadeEditor({
                           setMessage({ text: fill(e.removedPart, { name: p.name || "–" }), undo: true });
                         }}
                       >
-                        <Icon name="close" size={14} />
+                        <Icon name="remove" />
                       </QuietButton>
                     ) : null}
                   </td>

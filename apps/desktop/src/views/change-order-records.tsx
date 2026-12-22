@@ -2,7 +2,7 @@ import { type ChangeOrderTotal, changeOrderFigures, changeOrderTotals, type Dec 
 import { type DesktopUi, fill, formatPercent, type Lang } from "@omnie/localization";
 import { type ReactNode, useCallback, useEffect, useId, useMemo, useState } from "react";
 import { FilterTabs } from "../components/filter-tabs.tsx";
-import { LINK, PAGE_BODY, PageHead } from "../components/page.tsx";
+import { Answer, LINK, PAGE_BODY, PageHead, TD, TH } from "../components/page.tsx";
 import { AboutButton, AboutText, KpiStrip, Panel, Reading, useAbout } from "../components/panel.tsx";
 import { Button } from "../components/ui/button.tsx";
 import { Icon } from "../icons.tsx";
@@ -12,6 +12,7 @@ import {
   type ChangeOrderFilter,
   type ChangeOrderStatus,
   type ChangeOrdersRead,
+  changeOrderListSays,
   compareChangeOrders,
   inChangeOrderFilter,
   newChangeOrder,
@@ -33,9 +34,6 @@ import type { ToBudgets } from "./project-budget.tsx";
 // portal (ADR-0010), or the demo's in the page's memory; the desktop app has none yet and shows the Budgetarks' alone.
 // What a role may do is the portal's to decide; the page offers only what it can.
 
-const HEAD =
-  "whitespace-normal bg-card px-3 py-2.5 text-left align-bottom font-medium text-note text-ink-3 shadow-[inset_0_-1px_0_var(--line)]";
-const CELL = "px-3 py-3 align-top [overflow-wrap:anywhere]";
 // The cost's column, from where the work area has room for it; narrower, the price and DB say enough.
 const COST_COLUMN = "hidden @min-[760px]/work:table-cell";
 // The project's column, from the same width; narrower, the project is a line under the change order (the QC of 2026-12-20
@@ -260,30 +258,32 @@ export function ChangeOrderRecordsPage({
           ...(notInBudget > 0 ? [notInBudget === 1 ? r.notInBudgetCountOne : fill(r.notInBudgetCount, { count: notInBudget })] : []),
         ].join(" · ")
       : null;
+  // Until there are own change orders, what the Budgetarks say is the page's answer, and the bar is theirs.
+  // While they are read, too, so the page doesn't move as they come to nothing.
+  const sheetsOnly = records === null || list.state === "loading" || (list.state === "ready" && rows.length === 0 && list.unreadable === 0);
   const startNew = () => open({ kind: "new", key: newId(), working: { order: newChangeOrder(""), project: null } });
 
   return (
     <div className={PAGE_BODY}>
       <PageHead
         title={t.app.changeOrders}
-        // The change orders' summary, the Budgetarks' under their own heading; where the organization's can't be had, the
-        // page is the Budgetarks' alone.
-        summary={records === null ? sheets.summary : summary}
+        // The change orders' summary, the Budgetarks' under their own heading; where there are none, or the organization's
+        // can't be had, the page is the Budgetarks' alone, their export and their ⓘ with it.
+        summary={sheetsOnly ? sheets.summary : summary}
+        info={sheetsOnly ? sheets.about : undefined}
         actions={
-          // Where the organization's change orders can't be had, the page is the Budgetarks' alone, their export with it.
-          records === null ? (
-            sheets.actions
-          ) : writes ? (
-            <Button type="button" size="sm" onClick={startNew}>
-              <Icon name="plus" />
-              {r.add}
-            </Button>
-          ) : null
+          <>
+            {sheetsOnly ? sheets.actions : null}
+            {records !== null && writes ? (
+              <Button type="button" size="sm" onClick={startNew}>
+                <Icon name="plus" />
+                {r.add}
+              </Button>
+            ) : null}
+          </>
         }
       />
-      {records === null ? null : list.state === "loading" ? (
-        <Reading>{r.reading}</Reading>
-      ) : list.state === "failed" ? (
+      {records === null ? null : list.state === "loading" ? null : list.state === "failed" ? (
         <p className="banner critical" role="alert">
           {failureText(t, list.failure, "change-order")}{" "}
           <button type="button" className={LINK} onClick={() => void read()}>
@@ -299,31 +299,35 @@ export function ChangeOrderRecordsPage({
           ) : null}
           {rows.length === 0 ? null : (
             <>
+              {/* The page's answer, over both lists: the Budgetarks' own stands over theirs, a step down. */}
+              <Answer className="change-order-records-say">
+                {changeOrderListSays(t, lang, { pending: totals.pending, notInBudget, drafts: counts.draft })}
+              </Answer>
               <Totals t={t} lang={lang} signed={totals.signed} pending={totals.pending} />
               <Panel as="div" className="overflow-clip">
-                <div className="toolbar flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-border border-b px-2 py-2 @max-[760px]/work:px-1">
+                <div className="toolbar flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-border border-b py-2 pr-2 pl-[16px]">
                   <FilterTabs label={t.filter.label} tabs={tabs} counts={counts} chosen={filter} choose={setChosen} />
                 </div>
                 <table className="change-order-records-table w-full table-fixed border-collapse text-body">
                   <caption className="sr-only">{r.caption}</caption>
                   <thead>
                     <tr>
-                      <th scope="col" className={cn(HEAD, "w-[22%] pl-4", PROJECT_COLUMN)}>
+                      <th scope="col" className={cn(TH, "w-[22%] pl-4", PROJECT_COLUMN)}>
                         {r.columns.project}
                       </th>
-                      <th scope="col" className={cn(HEAD, "@max-[759px]/work:pl-4")}>
+                      <th scope="col" className={cn(TH, "@max-[759px]/work:pl-4")}>
                         {r.columns.order}
                       </th>
-                      <th scope="col" className={cn(HEAD, "w-[124px] text-right @max-[520px]/work:w-[104px]")}>
+                      <th scope="col" className={cn(TH, "w-[124px] text-right @max-[520px]/work:w-[104px]")}>
                         {r.columns.revenue}
                       </th>
-                      <th scope="col" className={cn(HEAD, "w-[124px] text-right", COST_COLUMN)}>
+                      <th scope="col" className={cn(TH, "w-[124px] text-right", COST_COLUMN)}>
                         {r.columns.cost}
                       </th>
-                      <th scope="col" className={cn(HEAD, "w-[124px] text-right", NOT_ON_A_PHONE)}>
+                      <th scope="col" className={cn(TH, "w-[124px] text-right", NOT_ON_A_PHONE)}>
                         {r.columns.margin}
                       </th>
-                      <th scope="col" className={cn(HEAD, "w-[150px] @max-[520px]/work:w-[112px]")}>
+                      <th scope="col" className={cn(TH, "w-[150px] @max-[520px]/work:w-[112px]")}>
                         {r.columns.status}
                       </th>
                     </tr>
@@ -333,7 +337,7 @@ export function ChangeOrderRecordsPage({
                       // The whole row opens the change order; its number stays the button the keyboard and a screen
                       // reader use.
                       <tr key={row.key} data-status={row.status} onClick={() => open(row.opened)} className="cursor-pointer hover:bg-hover">
-                        <td className={cn(CELL, "pl-4", PROJECT_COLUMN)}>
+                        <td className={cn(TD, "pl-4", PROJECT_COLUMN)}>
                           {/* The project's number quieter than its name, as the Budgetarks' list below has it. */}
                           {row.project === null ? (
                             "–"
@@ -344,7 +348,7 @@ export function ChangeOrderRecordsPage({
                             </>
                           )}
                         </td>
-                        <th scope="row" className={cn(CELL, "text-left font-normal @max-[759px]/work:pl-4")}>
+                        <th scope="row" className={cn(TD, "text-left font-normal @max-[759px]/work:pl-4")}>
                           <button
                             type="button"
                             className="row-link cursor-pointer border-0 bg-transparent p-0 text-left font-medium text-ink decoration-[var(--line-strong)] underline-offset-[3px] hover:underline"
@@ -366,14 +370,12 @@ export function ChangeOrderRecordsPage({
                             {row.description.split("\n")[0]?.trim() || r.noDescription}
                           </span>
                         </th>
-                        <td className={cn(CELL, "text-right tabular-nums")}>{amount(lang, row.revenue)}</td>
-                        <td className={cn(CELL, "text-right tabular-nums", COST_COLUMN)}>{amount(lang, row.cost)}</td>
-                        <td
-                          className={cn(CELL, "text-right tabular-nums", NOT_ON_A_PHONE, row.margin.isNegative() ? "text-bad" : undefined)}
-                        >
+                        <td className={cn(TD, "text-right tabular-nums")}>{amount(lang, row.revenue)}</td>
+                        <td className={cn(TD, "text-right tabular-nums", COST_COLUMN)}>{amount(lang, row.cost)}</td>
+                        <td className={cn(TD, "text-right tabular-nums", NOT_ON_A_PHONE, row.margin.isNegative() ? "text-bad" : undefined)}>
                           {amount(lang, row.margin)}
                         </td>
-                        <td className={cn(CELL, row.status === "signed" ? "text-good" : "text-ink-2")}>
+                        <td className={cn(TD, row.status === "signed" ? "text-good" : "text-ink-2")}>
                           <span className="inline-flex items-center gap-1.5">
                             {row.status === "signed" ? <Icon name="check" size={15} /> : null}
                             {row.status === "disputed" ? <Icon name="attention" size={15} className="text-bad" /> : null}
@@ -397,13 +399,18 @@ export function ChangeOrderRecordsPage({
       )}
       <section
         aria-labelledby={records === null ? undefined : sheetsId}
-        className={records === null ? undefined : rows.length === 0 ? undefined : "mt-8"}
+        className={sheetsOnly ? undefined : "mt-8 [&_.change-orders-say]:text-lead"}
       >
-        {records === null ? null : (
+        {records === null ? null : sheetsOnly ? (
+          // The page's own title says what these are; whose they are is said to a screen reader, and by the ⓘ and the foot.
+          <h2 id={sheetsId} className="sr-only">
+            {r.sheets}
+          </h2>
+        ) : (
           <header className="mb-3 flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
             <div className="grid min-w-0 gap-1">
               <div className="flex items-center gap-1.5">
-                <h2 id={sheetsId} className="m-0 font-semibold text-lead text-ink tracking-[-0.01em]">
+                <h2 id={sheetsId} className="m-0 font-semibold text-title text-ink tracking-[-0.01em]">
                   {r.sheets}
                 </h2>
                 <AboutButton about={sheetsAbout} of={sheetsId} />
@@ -416,6 +423,7 @@ export function ChangeOrderRecordsPage({
         )}
         {sheets.body}
       </section>
+      {records !== null && list.state === "loading" ? <Reading className="mt-4">{r.reading}</Reading> : null}
       {records !== null && list.state === "ready" && rows.length === 0 ? (
         // One quiet line, under the Budgetarks' change orders: what they say is the page's answer until there are own ones.
         <p className="change-order-none m-0 mt-4 text-body text-ink-3">{writes ? r.noneWrite : r.none}</p>

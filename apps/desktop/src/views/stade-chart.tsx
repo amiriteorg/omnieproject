@@ -627,44 +627,46 @@ export function ChartOrTable({ t, asTable, toggle }: { t: DesktopUi; asTable: bo
 function MoneyTable({ t, lang, months }: { t: DesktopUi; lang: Lang; months: readonly MoneyMonth[] }) {
   const s = t.stade;
   return (
-    <div className="relative overflow-x-auto">
-      <table className={cn(TABLE, "stade-money-table")}>
-        <caption className="sr-only">{s.money.title}</caption>
-        <thead>
-          <tr>
-            <th scope="col" className={HEAD}>
-              {t.finances.month}
-            </th>
-            {[s.columns.earned, s.columns.invoiced, s.money.under, s.money.over, s.money.projects].map((h) => (
-              <th key={h} scope="col" className={cn(HEAD, NUM)}>
-                {h}
+    <>
+      <div className="table-edge -mx-5 relative overflow-x-auto">
+        <table className={cn(TABLE, "stade-money-table")}>
+          <caption className="sr-only">{s.money.title}</caption>
+          <thead>
+            <tr>
+              <th scope="col" className={HEAD}>
+                {t.finances.month}
               </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {months.map((m) => (
-            <tr key={m.month}>
-              <th scope="row" className={cn(CELL, "font-normal")}>
-                {formatMonth(lang, m.month)}
-              </th>
-              {/* A month no project counted has reached: no figures, not 0 (the audit of 2026-12-21, charts 9). */}
-              {[m.earned, m.invoiced, m.under, m.over].map((v, i) => (
-                // biome-ignore lint/suspicious/noArrayIndexKey: the four columns, always in this order.
-                <td key={i} className={cn(CELL, NUM, m.counted === 0 && "text-ink-3")}>
-                  {m.counted === 0 ? "–" : whole(lang, v)}
-                </td>
+              {[s.columns.earned, s.columns.invoiced, s.money.under, s.money.over, s.money.projects].map((h) => (
+                <th key={h} scope="col" className={cn(HEAD, NUM)}>
+                  {h}
+                </th>
               ))}
-              <td className={cn(CELL, NUM)}>
-                {m.behind > 0 ? fill(s.chart.countedOf, { count: m.counted, total: m.counted + m.unknown + m.behind }) : m.counted}
-                {m.unknown > 0 ? <span className="block text-note text-ink-3">{fill(s.chart.leftOut, { count: m.unknown })}</span> : null}
-              </td>
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {months.map((m) => (
+              <tr key={m.month}>
+                <th scope="row" className={cn(CELL, "font-normal")}>
+                  {formatMonth(lang, m.month)}
+                </th>
+                {/* A month no project counted has reached: no figures, not 0 (the audit of 2026-12-21, charts 9). */}
+                {[m.earned, m.invoiced, m.under, m.over].map((v, i) => (
+                  // biome-ignore lint/suspicious/noArrayIndexKey: the four columns, always in this order.
+                  <td key={i} className={cn(CELL, NUM, m.counted === 0 && "text-ink-3")}>
+                    {m.counted === 0 ? "–" : whole(lang, v)}
+                  </td>
+                ))}
+                <td className={cn(CELL, NUM)}>
+                  {m.behind > 0 ? fill(s.chart.countedOf, { count: m.counted, total: m.counted + m.unknown + m.behind }) : m.counted}
+                  {m.unknown > 0 ? <span className="block text-note text-ink-3">{fill(s.chart.leftOut, { count: m.unknown })}</span> : null}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
       <Rounded t={t} />
-    </div>
+    </>
   );
 }
 

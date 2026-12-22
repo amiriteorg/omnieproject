@@ -693,7 +693,7 @@ const after = monthName(new Date(now.getFullYear(), now.getMonth(), 1));
   await pg.keyboard.press(`${MOD}+s`);
   await pg.locator(".save-bar").waitFor({ state: "detached", timeout: 10_000 });
   check("saved as version 1", (await message(pg)).startsWith("Gemt. Det er version 1"), await message(pg));
-  await pg.getByRole("button", { name: "← Stade" }).click();
+  await pg.getByRole("button", { name: "Alle stader" }).click();
   await pg.locator(".stade-table").waitFor();
   check("the list has it", (await pg.locator(".stade-table tbody tr").count()) === 5);
   await pg.close();
@@ -843,7 +843,7 @@ for (const theme of ["light", "dark"]) {
   await pg.waitForFunction(() => document.activeElement?.getAttribute("aria-label")?.endsWith("procent færdig"));
   await pg.keyboard.press(`${MOD}+s`);
   await pg.locator(".save-bar").waitFor({ state: "detached", timeout: 10_000 });
-  await pg.getByRole("button", { name: "← Stade" }).click();
+  await pg.getByRole("button", { name: "Alle stader" }).click();
   const money = pg.locator(".stade-money-chart");
   await money.waitFor({ timeout: 15_000 });
   const opened = (await money.locator(".readout").innerText()).replace(/\s+/g, " ");

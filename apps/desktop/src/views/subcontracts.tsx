@@ -1,7 +1,7 @@
 import { type Dec, type InvoiceFlaw, type ProjectStade, parseDecimal, type Subcontract, type SubcontractInvoice } from "@omnie/finance";
 import { type DesktopUi, fill, formatDate, formatDateShort, formatMonth, type Lang } from "@omnie/localization";
 import { type FormEvent, type KeyboardEvent, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
-import { EMPTY, FIELD, FIELD_LABEL, LINK, PAGE_BODY, PageHead, SELECT } from "../components/page.tsx";
+import { Answer, EMPTY, FIELD, FIELD_LABEL, H3, LINK, PAGE_BODY, PageHead, SELECT, TD, TH } from "../components/page.tsx";
 import { KpiStrip, Panel, PanelHead, QuietButton, Reading } from "../components/panel.tsx";
 import { ProjectField } from "../components/project-field.tsx";
 import {
@@ -47,9 +47,6 @@ import { FirmBars, OPEN_PART } from "./subcontracts-chart.tsx";
 // opening on its invoices. A subcontract and an invoice are registered here with today's date and the usual 30 days
 // filled in. An approval is frozen and kept as bookkeeping material; Omnie pays nothing (ADR-0002).
 
-const HEAD =
-  "whitespace-normal bg-card px-3 py-2.5 text-left align-bottom font-medium text-note text-ink-3 shadow-[inset_0_-1px_0_var(--line)]";
-const CELL = "px-3 py-3 align-top [overflow-wrap:anywhere]";
 const WIDE = "hidden @min-[900px]/work:table-cell";
 /** Left out of a narrow window, where the firm, its progress and what is approved are what fits. */
 const NARROW = "@max-[560px]/work:hidden";
@@ -437,7 +434,7 @@ export function SubcontractsView({
             </label>
             <select
               id="ue-project"
-              className={cn(SELECT, "w-auto min-w-[16rem] @max-[480px]/work:w-full @max-[480px]/work:min-w-0")}
+              className={cn(SELECT, "h-8 w-auto min-w-[16rem] @max-[480px]/work:w-full @max-[480px]/work:min-w-0")}
               value={only ?? ""}
               onChange={(e) => {
                 const project = e.target.value === "" ? null : e.target.value;
@@ -462,7 +459,7 @@ export function SubcontractsView({
             </label>
             <select
               id={firmId}
-              className={cn(SELECT, "ue-show w-auto min-w-[14rem] @max-[480px]/work:w-full @max-[480px]/work:min-w-0")}
+              className={cn(SELECT, "ue-show h-8 w-auto min-w-[14rem] @max-[480px]/work:w-full @max-[480px]/work:min-w-0")}
               value={picked?.firm.head.id ?? ""}
               onChange={(e) => choose(e.target.value === "" ? null : e.target.value)}
               onKeyDown={(e) => {
@@ -539,12 +536,9 @@ export function SubcontractsView({
           {/* The answer first (DESIGN.md, place 6): the invoices waiting for a decision, their sum and how many are
               overdue; a firm chosen, its own. */}
           {rows.length > 0 ? (
-            <p
-              aria-live="polite"
-              className="ue-says-text m-0 font-semibold text-figure text-ink leading-[1.3] tracking-[-0.018em] tabular-nums"
-            >
+            <Answer live className="ue-says-text">
               {subcontractsSays(t, lang, sums, shown.length, picked?.firm.body.name)}
-            </p>
+            </Answer>
           ) : null}
           {said ? (
             <p className={cn("banner m-0", said.bad ? "critical" : "note")} role={said.bad ? "alert" : "status"}>
@@ -673,9 +667,7 @@ export function SubcontractsView({
                 )}
                 {heldNow.length > 0 ? (
                   <>
-                    <h3 className="ue-held-title m-0 mt-4 px-5 font-medium text-body text-ink-2">
-                      {fill(u.decisions.held, { count: heldNow.length })}
-                    </h3>
+                    <h3 className={cn(H3, "ue-held-title mt-4 px-5")}>{fill(u.decisions.held, { count: heldNow.length })}</h3>
                     <ul className="ue-held m-0 mt-1 grid list-none gap-0 p-0">{heldNow.map(line)}</ul>
                   </>
                 ) : null}
@@ -960,9 +952,9 @@ function DecisionLine({
         ) : null}
       </div>
       <div className="grid gap-0.5 @min-[760px]/work:min-w-[9rem] @min-[760px]/work:justify-items-end @min-[760px]/work:text-right">
-        <span className="font-semibold text-lead tabular-nums">{kr(lang, bill.body.amount)}</span>
+        <span className="font-semibold text-lead tabular-nums">{amount(lang, parseDecimal(bill.body.amount))}</span>
         {figures.may && !figures.may.eq(parseDecimal(bill.body.amount)) ? (
-          <span className="text-note text-ink-2 tabular-nums">{fill(u.may, { amount: kr(lang, figures.may) })}</span>
+          <span className="text-note text-ink-2 tabular-nums">{fill(u.may, { amount: amount(lang, figures.may) })}</span>
         ) : null}
       </div>
       {writes ? (
@@ -1340,25 +1332,25 @@ function FirmsTable({
         <caption className="sr-only">{u.table.caption}</caption>
         <thead>
           <tr>
-            <th scope="col" className={cn(HEAD, "w-[40%] pl-5 @max-[560px]/work:w-[46%] @min-[900px]/work:w-[32%]")}>
+            <th scope="col" className={cn(TH, "w-[40%] pl-5 @max-[560px]/work:w-[46%] @min-[900px]/work:w-[32%]")}>
               {u.table.firm}
             </th>
-            <th scope="col" className={cn(HEAD, "w-[20%] text-right @min-[900px]/work:w-auto", NARROW)}>
+            <th scope="col" className={cn(TH, "w-[20%] text-right @min-[900px]/work:w-auto", NARROW)}>
               {u.table.contract}
             </th>
-            <th scope="col" className={cn(HEAD, "w-[20%] @max-[560px]/work:w-[26%] @min-[900px]/work:w-[15%]")}>
+            <th scope="col" className={cn(TH, "w-[20%] @max-[560px]/work:w-[26%] @min-[900px]/work:w-[15%]")}>
               {u.table.progress}
             </th>
-            <th scope="col" className={cn(HEAD, "text-right", WIDE)}>
+            <th scope="col" className={cn(TH, "text-right", WIDE)}>
               {u.table.invoiced}
             </th>
-            <th scope="col" className={cn(HEAD, "w-[20%] text-right @max-[560px]/work:w-[28%] @min-[900px]/work:w-auto")}>
+            <th scope="col" className={cn(TH, "w-[20%] text-right @max-[560px]/work:w-[28%] @min-[900px]/work:w-auto")}>
               {u.table.approved}
             </th>
-            <th scope="col" className={cn(HEAD, "text-right", WIDE)}>
+            <th scope="col" className={cn(TH, "text-right", WIDE)}>
               {u.table.retained}
             </th>
-            <th scope="col" className={cn(HEAD, "pr-5 text-right", WIDE)}>
+            <th scope="col" className={cn(TH, "pr-5 text-right", WIDE)}>
               {u.table.left}
             </th>
           </tr>
@@ -1376,7 +1368,7 @@ function FirmsTable({
               >
                 <th
                   scope="row"
-                  className={cn(CELL, "pl-5 text-left font-normal", chosen === r.firm.head.id && "shadow-[inset_3px_0_0_var(--accent)]")}
+                  className={cn(TD, "pl-5 text-left font-normal", chosen === r.firm.head.id && "shadow-[inset_3px_0_0_var(--accent)]")}
                 >
                   <button
                     type="button"
@@ -1393,7 +1385,7 @@ function FirmsTable({
                     </span>
                   </button>
                 </th>
-                <td className={cn(CELL, MONEY, NARROW)}>
+                <td className={cn(TD, MONEY, NARROW)}>
                   {amount(lang, r.figures.contract)}
                   {extras > 0 ? (
                     <span className="block whitespace-normal text-note text-ink-3">
@@ -1401,7 +1393,7 @@ function FirmsTable({
                     </span>
                   ) : null}
                 </td>
-                <td className={CELL}>
+                <td className={TD}>
                   {p ? (
                     <span className="grid gap-1">
                       <span className="whitespace-nowrap font-semibold tabular-nums">{pct(lang, p.percent)}</span>
@@ -1419,10 +1411,10 @@ function FirmsTable({
                     <span className="text-note text-ink-3">{u.chart.notMeasured}</span>
                   )}
                 </td>
-                <td className={cn(CELL, MONEY, WIDE)}>{amount(lang, r.figures.invoiced)}</td>
-                <td className={cn(CELL, MONEY)}>{amount(lang, r.figures.approved)}</td>
-                <td className={cn(CELL, MONEY, WIDE)}>{amount(lang, r.figures.retained)}</td>
-                <td className={cn(CELL, MONEY, "pr-5", WIDE, r.figures.left.isNegative() && "font-medium text-bad")}>
+                <td className={cn(TD, MONEY, WIDE)}>{amount(lang, r.figures.invoiced)}</td>
+                <td className={cn(TD, MONEY)}>{amount(lang, r.figures.approved)}</td>
+                <td className={cn(TD, MONEY, WIDE)}>{amount(lang, r.figures.retained)}</td>
+                <td className={cn(TD, MONEY, "pr-5", WIDE, r.figures.left.isNegative() && "font-medium text-bad")}>
                   {amount(lang, r.figures.left)}
                 </td>
               </tr>,

@@ -678,6 +678,10 @@ html:has(.save-bar) {
     border-bottom: 1px solid var(--line);
     background: var(--ground);
   }
+  /* The bar's choices as tall as its buttons. */
+  .page-bar fieldset.lens > button {
+    min-height: calc(var(--spacing) * 8);
+  }
   /* The demo says so on every place, in one quiet line over the bar. */
   .demo-banner {
     margin: 0 calc(var(--gutter) * -1);
@@ -709,6 +713,11 @@ html:has(.save-bar) {
     .page-bar {
       position: static;
       margin-bottom: 16px;
+    }
+    .page-bar.title-only {
+      min-height: 0;
+      padding-block: 0;
+      border: 0;
     }
   }
   /* A bar: a quiet track, the used share solid. What is left carries dots on a project's page. The used share stands 3:1 or
@@ -1096,7 +1105,7 @@ html:has(.save-bar) {
     display: flex;
     flex-wrap: wrap;
     gap: 2px 4px;
-    padding: 6px 8px;
+    padding: 6px calc(var(--spacing) * 5);
   }
   .list-table > thead > tr > th {
     position: static;
@@ -1123,7 +1132,7 @@ html:has(.save-bar) {
       "bar bar";
     column-gap: 10px;
     row-gap: 8px;
-    padding: 14px 14px 15px;
+    padding: 14px calc(var(--spacing) * 5) 15px;
   }
   .list-table > tbody > tr + tr {
     border-top: 1px solid var(--line);
@@ -1179,18 +1188,28 @@ html:has(.save-bar) {
 /* A table straight on the page: its first words stand where the heading's do, its last figures end where it does. Outside
    the layers, so it wins over the cells' own padding. The two lists that are cards on a phone have their own there. */
 .panel > table:not(.list-table, .change-order-table) > * > tr > :first-child,
-.panel > .table-edge table > * > tr > :first-child {
+.table-edge table:not(.costs) > * > tr > :first-child:not(.continues) {
   padding-left: calc(var(--spacing) * 5);
 }
 .panel > table:not(.list-table, .change-order-table) > * > tr > :last-child,
-.panel > .table-edge table > * > tr > :last-child {
+.table-edge table:not(.costs) > * > tr > :last-child {
   padding-right: calc(var(--spacing) * 5);
 }
-@media (min-width: 900px) {
+@container work (min-width: 600px) {
   .panel > :is(.list-table, .change-order-table) > * > tr > :first-child {
     padding-left: calc(var(--spacing) * 5);
   }
   .panel > :is(.list-table, .change-order-table) > * > tr > :last-child {
+    padding-right: calc(var(--spacing) * 5);
+  }
+}
+
+/* A project's costs, a table until the phone's lines (below) take over. */
+@container work (min-width: 600px) {
+  .table-edge .costs > * > tr > :first-child {
+    padding-left: calc(var(--spacing) * 5);
+  }
+  .table-edge .costs > * > tr > :last-child {
     padding-right: calc(var(--spacing) * 5);
   }
 }
@@ -1580,6 +1599,11 @@ html:has(.save-bar) {
   select,
   input:not([type="checkbox"], [type="radio"], [type="range"]) {
     min-height: 44px;
+  }
+  /* A choice's pill stays a pill: the fingertip's 44px is what is pressed, not what is drawn. */
+  fieldset.lens[data-lens]::before {
+    height: calc(var(--lens-h) - 12px);
+    transform: translate(var(--lens-x), calc(var(--lens-y) + 6px));
   }
   /* iOS zooms the page in on a field whose text is under 16px, and doesn't zoom out again. */
   select,

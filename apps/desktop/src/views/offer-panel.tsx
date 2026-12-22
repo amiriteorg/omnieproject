@@ -2,7 +2,7 @@ import { type Calculation, type CalculationFigures, OFFER_LIMITS, type OfferText
 import { type DesktopUi, fill, formatAmount, formatPercent, type Lang } from "@omnie/localization";
 import { useEffect, useId, useMemo, useReducer, useRef, useState } from "react";
 import { Confirm } from "../components/confirm.tsx";
-import { FIELD_LABEL, LINK } from "../components/page.tsx";
+import { FIELD_LABEL, H3, LINK } from "../components/page.tsx";
 import { Panel, PanelHead, QuietButton } from "../components/panel.tsx";
 import { Button } from "../components/ui/button.tsx";
 import { errorText } from "../components.tsx";
@@ -410,7 +410,7 @@ export function OfferPanel({
           </div>
 
           <section aria-labelledby={`${toNote}-checks`} className="calc-offer-checks grid gap-2">
-            <h3 id={`${toNote}-checks`} className="m-0 font-medium text-body text-ink-2">
+            <h3 id={`${toNote}-checks`} className={H3}>
               {p.checks}
             </h3>
             {/* Ready only when there is nothing to look at and it isn't a draft: a draft is never "ready to send". */}

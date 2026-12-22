@@ -49,7 +49,9 @@ describe("stadeSays", () => {
     expect(plain(stadeSays(desktopDa, "da", stadeTotals(stades), 2))).toBe(
       "2 projekter: 90 t kr. er udført, men ikke faktureret, og 81 t kr. er faktureret forud",
     );
-    expect(plain(stadeSays(desktopEn, "en", stadeTotals(stades), 2))).toBe("2 projects: 90k done but not invoiced, and 81k invoiced ahead");
+    expect(plain(stadeSays(desktopEn, "en", stadeTotals(stades), 2))).toBe(
+      "2 projects: DKK 90k done but not invoiced, and DKK 81k invoiced ahead",
+    );
   });
 
   it("names a project chosen, and says it when only one side is there, or neither", () => {

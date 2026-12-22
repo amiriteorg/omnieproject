@@ -44,7 +44,7 @@ describe("what Underentreprenører says", () => {
       "6 firmaer: 5 fakturaer for 336 t kr. venter på en beslutning, 1 af dem forfalden",
     );
     expect(spaced(subcontractsSays(en, "en", all, rows.length))).toBe(
-      "6 firms: 5 invoices for 336k waiting for a decision, 1 of them overdue",
+      "6 firms: 5 invoices for DKK 336k waiting for a decision, 1 of them overdue",
     );
   });
 

@@ -369,7 +369,7 @@ export function PlanRates({
 
   const shortMonth = shortDates(lang, { month: "short", timeZone: "UTC" });
   const all = rates.count.invoiced + rates.count.coming + rates.count.overdue;
-  const labels = spaced(monthLabels(rates.from, rates.to, today.slice(0, 7), lang), px);
+  const labels = spaced(monthLabels(rates.from, rates.to, today.slice(0, 7), lang, px >= LABEL_ROOM), px);
   const grid = { "--months": count } as CSSProperties;
   // The months' bars: each state's share of the fullest month (what is below 0, a deduction, isn't drawn).
   const positive = (d: Dec) => (d.gt(0) ? Number(d.toFixed(2)) : 0);
@@ -761,7 +761,7 @@ function RatesTable({
 }) {
   const r = t.paymentPlans.rates;
   return (
-    <div className="plan-rates-table relative mt-2 overflow-x-auto">
+    <div className="plan-rates-table table-edge relative mt-2 overflow-x-auto">
       <table className={TABLE}>
         <caption className="sr-only">{r.caption}</caption>
         <thead>
@@ -797,7 +797,9 @@ function RatesTable({
                         {planTitle(p)}
                       </th>
                     ) : null}
-                    <td className={cn(CELL, "whitespace-normal")}>{m.name.trim() || t.paymentPlans.editor.columns.name}</td>
+                    <td className={cn(CELL, "whitespace-normal", i > 0 && "continues")}>
+                      {m.name.trim() || t.paymentPlans.editor.columns.name}
+                    </td>
                     <td className={CELL}>{m.due === null ? "–" : formatDate(lang, m.due)}</td>
                     <td className={cn(CELL, NUM)}>
                       {amount(lang, parseDecimal(m.amount))}

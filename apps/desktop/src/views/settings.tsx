@@ -72,7 +72,7 @@ function SettingsSection({
 }) {
   const headingId = useId();
   return (
-    <section id={sectionId(section)} aria-labelledby={headingId} className="scroll-mt-6">
+    <section id={sectionId(section)} aria-labelledby={headingId} className="scroll-mt-6 first:[&>[data-slot=card]]:pt-0">
       <Card>
         <CardHeader className="gap-1.5">
           <h2
@@ -506,7 +506,7 @@ export function SettingsView({
               >
                 <div className="flex flex-wrap items-center gap-3 @2xl:justify-end">
                   {folder ? (
-                    <span className="break-all font-mono text-note text-ink-2">{folder}</span>
+                    <span className="break-all text-body text-ink-2">{folder}</span>
                   ) : (
                     <span className="text-ink-3">{t.sources.noFolder}</span>
                   )}
@@ -575,7 +575,7 @@ export function SettingsView({
                 </Fact>
               ) : null}
               <Fact label={t.sources.settingsFolder}>
-                {settings ? <span className="break-all font-mono text-note text-ink-2">{settings.connectDir}</span> : t.app.reading}
+                {settings ? <span className="break-all text-body text-ink-2">{settings.connectDir}</span> : t.app.reading}
                 <p className="mt-1 mb-0 text-note text-ink-3">{t.settings.connectFolderHint}</p>
               </Fact>
               <Fact label={t.settings.appData}>

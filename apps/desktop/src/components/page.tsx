@@ -1,4 +1,4 @@
-import { createContext, type ReactNode, type Ref, useContext, useId } from "react";
+import { type ComponentProps, createContext, type ReactNode, type Ref, useContext, useId } from "react";
 import { AboutButton, AboutText, useAbout } from "@/components/panel.tsx";
 import { cn } from "@/lib/utils.ts";
 
@@ -50,7 +50,15 @@ export function PageHead({
   const headingId = useId();
   return (
     <>
-      <header className={cn("view-head page-bar", parent && "of-record", className)}>
+      <header
+        className={cn(
+          "view-head page-bar",
+          parent && "of-record",
+          // Nothing but the title, which the top bar says where the window is narrow: no empty strip there.
+          !parent && !info && !beside && !summary && !actions && "title-only",
+          className,
+        )}
+      >
         <div className="view-title flex min-w-0 flex-1 items-center gap-2">
           {parent ? (
             <nav className="crumbs flex flex-none items-center gap-2" aria-label={trail}>
@@ -97,6 +105,34 @@ export function PageHead({
     </>
   );
 }
+
+/** A page's one answer: the sentence that stands first, the same size, in the same place and with the same room under it
+ * on every page (`flush` where a row or a grid around it gives the room). Said to a screen reader as it changes where
+ * it is `live`: it follows something the person takes hold of. */
+export function Answer({ live = false, flush = false, className, ...props }: ComponentProps<"p"> & { live?: boolean; flush?: boolean }) {
+  return (
+    <p
+      aria-live={live ? "polite" : undefined}
+      className={cn(
+        "answer m-0 font-semibold text-figure text-ink leading-[1.3] tracking-[-0.018em] tabular-nums",
+        !flush && ANSWER_ROOM,
+        className,
+      )}
+      {...props}
+    />
+  );
+}
+
+/** The room under the answer: 21px to what follows, in a grid that already gives 14px of it, too. */
+export const ANSWER_ROOM = "mb-6 [.grid.gap-4>&]:mb-2";
+
+/** A part of a section, under its h2: 13px semibold in ink. */
+export const H3 = "m-0 font-semibold text-body text-ink";
+
+/** A list's column head and its cell, the same on every page's table. */
+export const TH =
+  "whitespace-normal bg-card px-3 py-2.5 text-left align-bottom font-medium text-note text-ink-3 shadow-[inset_0_-1px_0_var(--line)]";
+export const TD = "px-3 py-3 align-top [overflow-wrap:anywhere]";
 
 /** What a page with nothing to show says, centred in Ink 3. */
 export const EMPTY = "empty m-0 px-6 py-14 text-center text-ink-3";

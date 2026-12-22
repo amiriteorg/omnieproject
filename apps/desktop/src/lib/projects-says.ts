@@ -1,4 +1,6 @@
-import { type DesktopUi, fill, formatMoney, type Lang } from "@omnie/localization";
+import { parseDecimal } from "@omnie/finance";
+import { type DesktopUi, fill, type Lang } from "@omnie/localization";
+import { headlineMoney } from "./finances.ts";
 import type { ProjectRow, Status } from "./ipc.ts";
 import { decimal } from "./portfolio-months.ts";
 import { scaled } from "./sort.ts";
@@ -85,10 +87,10 @@ function sumLeft(rows: readonly ProjectRow[], pick: (left: bigint) => bigint | n
   return decimal(total);
 }
 
-/** The sentence, in the person's language, with its amounts exact (two decimals, as the figures above it). */
+/** The sentence, in the person's language, with its amounts short (headlineMoney); the exact ones are in the figures under it. */
 export function projectsSaysText(t: DesktopUi, lang: Lang, says: ProjectsSays): string {
   const s = t.listSays;
-  const kr = (amount: string) => formatMoney(lang, amount, "DKK");
+  const kr = (amount: string) => headlineMoney(lang, parseDecimal(amount));
   switch (says.kind) {
     case "over": {
       const one = says.count === 1;

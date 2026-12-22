@@ -169,7 +169,10 @@ export function PanelHead({
       </div>
       <FoldSays fold={fold}>{says ?? description}</FoldSays>
       {children}
-      {actions ? <div className="fold-rest flex flex-wrap items-center gap-2">{actions}</div> : null}
+      {actions ? (
+        // On a touch screen its buttons are taller than the title: taken back, so the two stand on one line.
+        <div className="fold-rest flex flex-wrap items-center gap-2 pointer-coarse:has-[[data-slot=button]]:-my-2.5">{actions}</div>
+      ) : null}
     </header>
   );
 }

@@ -2,7 +2,7 @@ import { type Dec, isCalendarMonths, parseDecimal, periodOf } from "@omnie/finan
 import { type DesktopUi, fill, formatDate, formatMonth, type Lang } from "@omnie/localization";
 import { type FormEvent, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Loaded } from "../app.tsx";
-import { FIELD, LINK, PAGE_BODY, PageHead } from "../components/page.tsx";
+import { Answer, FIELD, LINK, PAGE_BODY, PageHead } from "../components/page.tsx";
 import { Panel, PanelHead, QuietButton, Reading } from "../components/panel.tsx";
 import { Button } from "../components/ui/button.tsx";
 import { Icon } from "../icons.tsx";
@@ -404,12 +404,9 @@ export function TodayView({
       ) : (
         <div className="grid gap-4">
           {/* On a phone it keeps room for two lines: shorter by a line as things are done, it would pull the list up. */}
-          <p
-            aria-live="polite"
-            className="today-says m-0 @max-[520px]/work:min-h-[2.6em] font-semibold text-figure text-ink leading-[1.3] tracking-[-0.018em] tabular-nums"
-          >
+          <Answer live className="today-says @max-[520px]/work:min-h-[2.6em]">
             {says}
-          </p>
+          </Answer>
           {failed ? (
             <p className="banner critical m-0" role="alert">
               {failed}

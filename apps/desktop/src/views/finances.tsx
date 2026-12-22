@@ -66,8 +66,8 @@ import { EditedAmount, EditedNote, EditForm, EditStatus, lineLabel, UnplacedEdit
 // hairlines; a block's first row and the total over a strong hairline. Heads are 12.5px/500 Ink 3, parted by vertical
 // hairlines. Amounts are right-aligned and tabular.
 export const CELL =
-  "px-4 py-[9px] text-left align-middle whitespace-nowrap @max-[820px]/work:px-[10px] [tr+tr>&]:border-border [tr+tr>&]:border-t [tbody+tbody>tr:first-child>&]:border-line-strong [tbody+tbody>tr:first-child>&]:border-t [tfoot_&]:border-line-strong [tfoot_&]:border-t";
-export const HEAD = cn(CELL, "py-[10px] border-border border-b font-medium text-note text-ink-3");
+  "px-3 py-[9px] text-left align-middle whitespace-nowrap [tr+tr>&]:border-border [tr+tr>&]:border-t [tbody+tbody>tr:first-child>&]:border-line-strong [tbody+tbody>tr:first-child>&]:border-t [tfoot_&]:border-line-strong [tfoot_&]:border-t";
+export const HEAD = cn(CELL, "py-2.5 border-border border-b font-medium text-note text-ink-3");
 export const NUM = "num text-right";
 export const TABLE = "w-full border-collapse tabular-nums [&_tbody_tr]:hover:bg-hover";
 /** A panel's title: a section title, as every panel's. */
@@ -358,7 +358,7 @@ function CostsPanel({
       {editing ? <EditStatus t={t} project={project} editing={editing} undone={undone} /> : null}
       {/* The table scrolls inside its panel rather than widen the page; positioned, so the screen-reader text in its
           cells (absolute) is clipped with them. */}
-      <ScrollX className={cn("relative", !anyShown && "hidden")}>
+      <ScrollX className={cn("table-edge relative", !anyShown && "hidden")}>
         <table className={cn(TABLE, "costs")}>
           <caption className="sr-only">{t.finances.costsTitle}</caption>
           <thead>
@@ -1247,7 +1247,7 @@ export function MonthsPanel({
       {!anything ? (
         <p className="m-0 px-5 pt-[2px] pb-4 text-ink-3">{summed?.empty ?? t.finances.noMonths}</p>
       ) : asTable ? (
-        <ScrollX className="relative">
+        <ScrollX className="table-edge relative">
           <table className={cn(TABLE, "months")}>
             <caption className="sr-only">{title}</caption>
             <thead>
@@ -1370,7 +1370,6 @@ export function FinancesSection({
             still to be signed it does carry. */}
         {finances.leftOut && (row.plan?.unsigned?.changes?.length ?? 0) === 0 ? null : (
           <ExportButton
-            size="sm"
             t={t}
             lang={lang}
             words={() => [t.export.finances, row.number, row.name]}

@@ -1,7 +1,7 @@
 import { budgetFromCalculation, type ProjectBudget } from "@omnie/finance";
 import { type DesktopUi, fill, formatPercent, type Lang } from "@omnie/localization";
 import { useCallback, useEffect, useState } from "react";
-import { EMPTY, LINK, PAGE_BODY, PageHead, ROW_LINK } from "../components/page.tsx";
+import { Answer, EMPTY, LINK, PAGE_BODY, PageHead, ROW_LINK, TD, TH } from "../components/page.tsx";
 import { Panel, PanelHead, Reading } from "../components/panel.tsx";
 import { Button } from "../components/ui/button.tsx";
 import { Icon } from "../icons.tsx";
@@ -27,10 +27,6 @@ import { amount, KIND as CALCULATION, failureText } from "./calculation-editor.t
 // press. Kept in the organization's store on the portal (ADR-0010), or the demo's in the page's memory; the desktop app
 // has none yet and doesn't offer the place. What a role may do is the portal's to decide; the page offers only what it
 // can.
-
-const HEAD =
-  "whitespace-normal bg-card px-3 py-2.5 text-left align-bottom font-medium text-note text-ink-3 shadow-[inset_0_-1px_0_var(--line)]";
-const CELL = "px-3 py-3 align-top [overflow-wrap:anywhere]";
 
 /** The budget open when the person went to another place: open again when they come back, as they left it. */
 let lastOpened: OpenedBudget | null = null;
@@ -256,9 +252,9 @@ export function BudgetsView({
         <div className="grid gap-4">
           {/* The answer first (the audit of 2026-12-22): what waits here. */}
           {waitingFor.length > 0 ? (
-            <p className="budgets-says m-0 mb-1 font-semibold text-figure text-ink leading-[1.3] tracking-[-0.018em] tabular-nums">
+            <Answer className="budgets-says">
               {waitingFor.length === 1 ? b.ready.waitsOne : fill(b.ready.waits, { count: waitingFor.length })}
-            </p>
+            </Answer>
           ) : null}
           {list.unreadable > 0 ? (
             <p className="banner warning m-0" role="status">
@@ -268,7 +264,7 @@ export function BudgetsView({
           {waitingFor.length > 0 ? (
             <Panel aria-labelledby="budgets-ready" className="budgets-ready">
               <PanelHead id="budgets-ready" title={b.ready.title} info={b.ready.note} />
-              <ul className="m-0 grid list-none p-0">
+              <ul className="m-0 mt-3 grid list-none p-0">
                 {waitingFor.map((calc) => {
                   const begun = fresh.find((d) => d.working.budget.basis.id === calc.id);
                   return (
@@ -317,12 +313,12 @@ export function BudgetsView({
               <table className="budgets w-full border-collapse text-body">
                 <thead>
                   <tr>
-                    <th className={HEAD}>{b.columns.project}</th>
-                    <th className={HEAD}>{b.columns.now}</th>
-                    <th className={cn(HEAD, "text-right")}>{b.columns.revenue}</th>
-                    <th className={cn(HEAD, "hidden text-right @min-[700px]/work:table-cell")}>{b.columns.cost}</th>
-                    <th className={cn(HEAD, "text-right")}>{b.columns.ratio}</th>
-                    <th className={HEAD}>{b.columns.next}</th>
+                    <th className={TH}>{b.columns.project}</th>
+                    <th className={TH}>{b.columns.now}</th>
+                    <th className={cn(TH, "text-right")}>{b.columns.revenue}</th>
+                    <th className={cn(TH, "hidden text-right @min-[700px]/work:table-cell")}>{b.columns.cost}</th>
+                    <th className={cn(TH, "text-right")}>{b.columns.ratio}</th>
+                    <th className={TH}>{b.columns.next}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -353,7 +349,7 @@ export function BudgetsView({
                         : "";
                     return (
                       <tr key={chain.project} className="border-border border-t first:border-t-0">
-                        <td className={CELL}>
+                        <td className={TD}>
                           {target ? (
                             <button type="button" className={ROW_LINK} onClick={() => open(target)}>
                               {projectLabel(projects, chain.project)}
@@ -362,7 +358,7 @@ export function BudgetsView({
                             projectLabel(projects, chain.project)
                           )}
                         </td>
-                        <td className={cn(CELL, current ? "text-ink" : "text-ink-3")}>
+                        <td className={cn(TD, current ? "text-ink" : "text-ink-3")}>
                           {current ? (
                             <span className="inline-flex items-center gap-1.5">
                               <Icon name="check" size={15} className="text-good" />
@@ -378,18 +374,18 @@ export function BudgetsView({
                             </span>
                           ) : null}
                         </td>
-                        <td className={cn(CELL, "text-right tabular-nums")}>
+                        <td className={cn(TD, "text-right tabular-nums")}>
                           {current ? amount(lang, current.figures.cost.plus(current.figures.margin)) : "–"}
                         </td>
-                        <td className={cn(CELL, "hidden text-right tabular-nums @min-[700px]/work:table-cell")}>
+                        <td className={cn(TD, "hidden text-right tabular-nums @min-[700px]/work:table-cell")}>
                           {current ? amount(lang, current.figures.cost) : "–"}
                         </td>
-                        <td className={cn(CELL, "text-right tabular-nums")}>
+                        <td className={cn(TD, "text-right tabular-nums")}>
                           {current?.figures.ratio.known
                             ? formatPercent(lang, current.figures.ratio.value.toDecimalPlaces(4).toFixed(), 1)
                             : "–"}
                         </td>
-                        <td className={cn(CELL, "text-ink-2")}>
+                        <td className={cn(TD, "text-ink-2")}>
                           {next}
                           {/* Signed change orders the budget in force doesn't take in yet (module 4). */}
                           {waiting > 0 ? (

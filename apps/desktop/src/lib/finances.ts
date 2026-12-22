@@ -82,10 +82,10 @@ export function headlineAmount(lang: Lang, value: Dec, largest: Dec): string {
   return lang === "da" ? text.replace(/(\s)t$/u, "$1t\u00a0kr.") : text;
 }
 
-/** The same for a sentence about one amount, its currency always said and said once: "1,2 mio. kr.", "416 t kr.",
+/** The same for a page's answer, its currency always said and said once: "1,2 mio. kr.", "416 t kr.",
  * "4.500 kr." / "DKK 1.2m", "DKK 416k", "DKK 4,500". */
-export function headlineMoney(lang: Lang, value: Dec): string {
-  const text = headlineAmount(lang, value, value);
+export function headlineMoney(lang: Lang, value: Dec, largest: Dec = value): string {
+  const text = headlineAmount(lang, value, largest);
   if (lang === "da") return /kr\.$/.test(text) ? text : `${text}\u00a0kr.`;
   return text.includes("DKK") ? text : `DKK\u00a0${text}`;
 }

@@ -1,5 +1,7 @@
-import { desktopDa, desktopEn, formatMoney } from "@omnie/localization";
+import { parseDecimal } from "@omnie/finance";
+import { desktopDa, desktopEn } from "@omnie/localization";
 import { describe, expect, it } from "vitest";
+import { headlineMoney } from "./finances.ts";
 import type { Figure, ProjectRow, Status } from "./ipc.ts";
 import { type Filter, inFilter, projectsSays, projectsSaysText } from "./projects-says.ts";
 
@@ -38,8 +40,9 @@ const en = (filter: Filter, rows: readonly ProjectRow[]) => {
   const says = projectsSays(filter, rows);
   return says === null ? null : projectsSaysText(desktopEn, "en", says);
 };
-const krDa = (amount: string) => formatMoney("da", amount, "DKK");
-const krEn = (amount: string) => formatMoney("en", amount, "DKK");
+// Short, as every page's answer is; the exact amounts are in the figures under it.
+const krDa = (amount: string) => headlineMoney("da", parseDecimal(amount));
+const krEn = (amount: string) => headlineMoney("en", parseDecimal(amount));
 
 // The e2e suite's seven projects, as Projekter shows them: two over budget, one needing attention, one on track, three
 // missing data.
@@ -78,9 +81,10 @@ describe("the status filter", () => {
 });
 
 describe("the sentence", () => {
-  it("leads Alle with the money over budget, summed exactly, and what else needs action", () => {
+  it("leads Alle with the money over budget, in short, and what else needs action", () => {
     expect(projectsSays("all", seven)).toEqual({ kind: "over", count: 2, by: "170450.5", attention: 1 });
     expect(da("all", seven)).toBe(`2 projekter er i alt ${krDa("170450.5")} over budget, og 1 kræver handling`);
+    expect(da("all", seven)?.replaceAll("\u00a0", " ")).toBe("2 projekter er i alt 170 t kr. over budget, og 1 kræver handling");
     expect(en("all", seven)).toBe(`2 projects are ${krEn("170450.5")} over budget in all, and 1 needs attention`);
   });
 
@@ -143,7 +147,7 @@ describe("the sentence", () => {
     expect(da("all", [row("not-in-economic"), row("closed")])).toBe("Mangler data: 1 ikke i e-conomic");
   });
 
-  it("says the unsigned changes and their sum, exactly, or their count where a sum isn't known", () => {
+  it("says the unsigned changes and their sum, in short, or their count where a sum isn't known", () => {
     expect(da("unsigned", [signing(2, "34000.5"), signing(1, "1000")])).toBe(`3 ændringer venter på underskrift, i alt ${krDa("35000.5")}`);
     expect(en("unsigned", [signing(1, "1000")])).toBe(`1 change awaits signature: ${krEn("1000")}`);
     expect(da("unsigned", [signing(2, "34000.5"), signing(1, null)])).toBe("3 ændringer venter på underskrift");
