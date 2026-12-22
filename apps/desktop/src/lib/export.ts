@@ -272,7 +272,9 @@ export function reportBook(report: Report): Book {
   };
   return {
     sheets: report.tables.map((table) => {
-      const rows: BookRow[] = report.heading.map((line, i) => ({ cells: [text(line)], look: i === 0 ? "title" : "note" }));
+      // A list has no heading of its own: its sheet says what it is, as the page it came from does.
+      const heading = report.heading.length > 0 || table.title !== null ? report.heading : [table.sheet];
+      const rows: BookRow[] = heading.map((line, i) => ({ cells: [text(line)], look: i === 0 ? "title" : "note" }));
       if (rows.length > 0) rows.push({ cells: [], look: "plain" });
       if (table.title !== null) rows.push({ cells: [text(table.title)], look: "section" });
       rows.push({ cells: table.header.map(text), look: "header" });
