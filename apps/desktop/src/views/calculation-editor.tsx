@@ -34,6 +34,7 @@ import {
 } from "react";
 import { FIELD, FIELD_LABEL, LINK, LOCKED_FIELDS, PageHead, SELECT } from "../components/page.tsx";
 import { KpiStrip, Panel, PanelHead, QuietButton, Reading } from "../components/panel.tsx";
+import { ProjectField } from "../components/project-field.tsx";
 import { ScrollX } from "../components/scroll-x.tsx";
 import {
   AlertDialog,
@@ -240,6 +241,7 @@ export function CalculationEditor({
           ? { text: c.copied }
           : null,
   );
+  const projectId = useId();
   const [exporting, setExporting] = useState(false);
   const [note, setNote] = useState("");
   /** An older version being looked at: read only. */
@@ -367,7 +369,7 @@ export function CalculationEditor({
   };
 
   /** Saves what the page shows: answers with what was saved, or why it wasn't (said at the top too). */
-  const save = async (on?: number): Promise<SavedOffer | { readonly failed: string }> => {
+  const save = async (on?: number, project?: string): Promise<SavedOffer | { readonly failed: string }> => {
     if (!working || busy) return { failed: failureText(t, { code: "unexpected" }) };
     const wrong = fieldInError();
     if (wrong !== null) {
@@ -376,7 +378,7 @@ export function CalculationEditor({
       return { failed: text };
     }
     const body = tidy(working.calculation);
-    const draft = { title: working.title.trim() || c.newTitle, project: working.project, body, note: note.trim() || null };
+    const draft = { title: working.title.trim() || c.newTitle, project: project ?? working.project, body, note: note.trim() || null };
     setBusy("save");
     setFailure(null);
     const done = head ? await records.save(KIND, head.id, on ?? head.version, draft) : await records.create(KIND, draft);
@@ -500,10 +502,6 @@ export function CalculationEditor({
   const summary = head
     ? fill(c.version, { version: viewing ?? head.version, when: formatDateTime(lang, head.updatedAt), name: nameOf(head.updatedBy) })
     : c.notSavedYet;
-  const projectOptions = [...projects];
-  if (working.project !== null && !projects.some((p) => p.number === working.project)) {
-    projectOptions.push({ number: working.project, name: "" });
-  }
 
   return (
     <div className={cn("calculation-editor grid gap-4 pb-24", LOCKED_FIELDS)}>
@@ -559,6 +557,14 @@ export function CalculationEditor({
                 head={head}
                 dirty={dirty}
                 title={working.title}
+                project={{
+                  projects,
+                  // Sold, it is frozen, and its payment plan needs its project: put on it first, as a version of its own.
+                  put: async (number) => {
+                    const got = await save(undefined, number);
+                    return "failed" in got ? got : { version: got.saved.version };
+                  },
+                }}
                 done={(h, n) => {
                   setHead(h);
                   setNames((all) => ({ ...all, ...n }));
@@ -624,7 +630,7 @@ export function CalculationEditor({
       ) : null}
 
       <Panel className="grid gap-4 p-5 @min-[760px]/work:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
-        <label className="grid gap-1.5">
+        <label className="grid content-start gap-1.5">
           <span className={FIELD_LABEL}>{c.titleLabel}</span>
           <input
             ref={titleField}
@@ -636,22 +642,20 @@ export function CalculationEditor({
             onChange={(e) => step((w) => ({ ...w, title: plain(e.target.value, 200) }), "title")}
           />
         </label>
-        <label className="grid gap-1.5">
-          <span className={FIELD_LABEL}>{c.projectLabel}</span>
-          <select
-            className={SELECT}
+        <div className="grid content-start gap-1.5">
+          <label className={FIELD_LABEL} htmlFor={projectId}>
+            {c.projectLabel}
+          </label>
+          <ProjectField
+            t={t}
+            id={projectId}
+            projects={projects}
+            value={working.project}
+            none={c.noProject}
             disabled={!editable}
-            value={working.project ?? ""}
-            onChange={(e) => step((w) => ({ ...w, project: e.target.value === "" ? null : e.target.value }))}
-          >
-            <option value="">{c.noProject}</option>
-            {projectOptions.map((p) => (
-              <option key={p.number} value={p.number}>
-                {p.name ? `${p.number} ${p.name}` : p.number}
-              </option>
-            ))}
-          </select>
-        </label>
+            onChange={(next) => step((w) => ({ ...w, project: next }))}
+          />
+        </div>
       </Panel>
 
       <Pricing t={t} lang={lang} calc={calc} figures={figures} editable={editable} change={change} />
@@ -1411,6 +1415,7 @@ export function Approve({
   done,
   unsavedFirst,
   words,
+  project,
 }: {
   t: DesktopUi;
   records: Records;
@@ -1421,13 +1426,21 @@ export function Approve({
   done: (head: RecordHead, names: Names) => void;
   unsavedFirst: () => void;
   words?: ApproveWords;
+  /** For what may be on no project yet, and is frozen without one once approved: asked for here, and put on it first. */
+  project?: {
+    readonly projects: readonly { readonly number: string; readonly name: string }[];
+    readonly put: (number: string) => Promise<{ readonly version: number } | { readonly failed: string }>;
+  };
 }) {
   const c = words ?? t.calculation;
   const [open, setOpen] = useState(false);
   const [note, setNote] = useState("");
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [number, setNumber] = useState<string | null>(null);
   const noteId = useId();
+  const numberId = useId();
+  const asks = project !== undefined && head.project === null;
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     if (note.trim() === "") {
@@ -1435,7 +1448,17 @@ export function Approve({
       return;
     }
     setBusy(true);
-    const got = await records.approve(kind, head.id, head.version, note.trim());
+    let version = head.version;
+    if (asks && number !== null) {
+      const put = await project.put(number);
+      if ("failed" in put) {
+        setBusy(false);
+        setProblem(put.failed);
+        return;
+      }
+      version = put.version;
+    }
+    const got = await records.approve(kind, head.id, version, note.trim());
     setBusy(false);
     if (!got.ok) {
       setProblem(failureText(t, got.failure, kind));
@@ -1463,14 +1486,20 @@ export function Approve({
         {c.approve}
       </Button>
       <AlertDialog open={open} onOpenChange={setOpen}>
-        <AlertDialogContent className="approve-dialog sm:max-w-md">
+        <AlertDialogContent
+          className="approve-dialog sm:max-w-md"
+          onEscapeKeyDown={(e) => {
+            // The dialog hears Escape before its fields do: from a number being typed, it goes back to the list only.
+            if (e.target instanceof HTMLInputElement && e.target.id === numberId) e.preventDefault();
+          }}
+        >
           <form onSubmit={(e) => void submit(e)} className="grid gap-4">
             <AlertDialogHeader>
               <AlertDialogTitle className="text-[17px] text-ink">
                 {fill(c.approveTitle, { title: title.trim() || c.newTitle })}
               </AlertDialogTitle>
               <AlertDialogDescription className="text-[13.5px] text-ink-2">
-                {fill(c.approveBody, { version: head.version })}
+                {fill(c.approveBody, { version: head.version + (asks && number !== null ? 1 : 0) })}
               </AlertDialogDescription>
             </AlertDialogHeader>
             <label className="grid gap-1.5" htmlFor={noteId}>
@@ -1484,6 +1513,22 @@ export function Approve({
                 onChange={(e) => setNote(noteOf(e.target.value))}
               />
             </label>
+            {asks || (busy && number !== null) ? (
+              <div className="grid gap-1.5">
+                <label className={FIELD_LABEL} htmlFor={numberId}>
+                  {t.projectField.label}
+                </label>
+                <ProjectField
+                  t={t}
+                  id={numberId}
+                  projects={project?.projects ?? []}
+                  value={number}
+                  none={t.projectField.later}
+                  disabled={busy}
+                  onChange={setNumber}
+                />
+              </div>
+            ) : null}
             {problem ? (
               <p className="m-0 text-[13px] text-bad" role="alert">
                 {problem}

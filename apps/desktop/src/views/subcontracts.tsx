@@ -3,6 +3,7 @@ import { type DesktopUi, fill, formatDate, formatDateShort, formatMonth, type La
 import { type FormEvent, type KeyboardEvent, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { EMPTY, FIELD, FIELD_LABEL, LINK, PAGE_BODY, PageHead, SELECT } from "../components/page.tsx";
 import { KpiStrip, Panel, PanelHead, QuietButton, Reading } from "../components/panel.tsx";
+import { ProjectField } from "../components/project-field.tsx";
 import {
   AlertDialog,
   AlertDialogContent,
@@ -1632,14 +1633,15 @@ function FirmForm({
               <label htmlFor={`${id}-project`} className={FIELD_LABEL}>
                 {f.project}
               </label>
-              <select ref={first} id={`${id}-project`} className={SELECT} value={project} onChange={(e) => pickProject(e.target.value)}>
-                <option value="">{f.projectPick}</option>
-                {projects.map((p) => (
-                  <option key={p.number} value={p.number}>
-                    {p.number} {p.name}
-                  </option>
-                ))}
-              </select>
+              <ProjectField
+                t={t}
+                id={`${id}-project`}
+                projects={projects}
+                value={project || null}
+                none={f.projectPick}
+                onChange={(next) => pickProject(next ?? "")}
+                field={first}
+              />
             </div>
           )}
           <div className="grid gap-1">

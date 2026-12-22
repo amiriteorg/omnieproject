@@ -1996,6 +1996,13 @@ const EN = {
     none: "No files yet.",
     notUsed: "Not used: {reason}",
   },
+  projectField: {
+    label: "Project",
+    later: "Choose later, in the budget",
+    other: "New project number…",
+    number: "Project number, e.g. 052",
+    unknown: "Not in e-conomic yet. Create it there with the same number.",
+  },
   calculation: {
     title: "Estimates",
     count: "{count} estimates",

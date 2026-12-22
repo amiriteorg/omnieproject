@@ -1,0 +1,117 @@
+import { type KeyboardEvent, type Ref, useEffect, useRef, useState } from "react";
+import { FIELD, SELECT } from "@/components/page.tsx";
+import type { DesktopUi } from "../../../../packages/localization/src/index.ts";
+
+/** What the list's last choice is: no project's number, as a number has no line break. */
+const OTHER = "\n";
+/** As long as a project's number may be on the portal. */
+const NUMBER_MAX = 40;
+
+/** Chooses the project something is for: one the page has read, or a new number. A job is often sold before e-conomic has
+ * it, and nothing could be made for one then (the usability test of 2026-12-22). A number not read yet says how it is
+ * joined up; one typed that is on the list is that project. */
+export function ProjectField({
+  t,
+  id,
+  projects,
+  value,
+  none,
+  disabled,
+  onChange,
+  field,
+}: {
+  t: DesktopUi;
+  /** The label's `htmlFor`. */
+  id: string;
+  projects: readonly { readonly number: string; readonly name: string }[];
+  value: string | null;
+  /** What the list says while none is chosen. */
+  none: string;
+  disabled?: boolean;
+  onChange: (project: string | null) => void;
+  field?: Ref<HTMLSelectElement>;
+}) {
+  const w = t.projectField;
+  const [typing, setTyping] = useState(false);
+  const [text, setText] = useState("");
+  // The focus follows the field it turns into, where it was taken or left from the keyboard.
+  const follow = useRef(false);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: as the field turns, not as its id does.
+  useEffect(() => {
+    if (follow.current) document.getElementById(id)?.focus();
+    follow.current = false;
+  }, [typing]);
+  const unknown = value !== null && projects.length > 0 && !projects.some((p) => p.number === value);
+  /** Taken once it is typed, not letter by letter: on the way to 0512 it isn't for 051. */
+  const back = (keys: boolean) => {
+    follow.current = keys;
+    setTyping(false);
+    setText("");
+  };
+  const take = (keys: boolean) => {
+    const number = text.trim();
+    if (number !== "" && number !== value) onChange(number);
+    back(keys);
+  };
+  if (typing) {
+    return (
+      <input
+        id={id}
+        data-fix="project"
+        type="text"
+        className={FIELD}
+        maxLength={NUMBER_MAX}
+        autoComplete="off"
+        placeholder={w.number}
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        onBlur={() => take(false)}
+        onKeyDown={(e: KeyboardEvent) => {
+          if (e.key === "Enter") {
+            // Enter takes the number; it doesn't send the form round it before that is seen.
+            e.preventDefault();
+            take(true);
+          } else if (e.key === "Escape") {
+            // Only out of the field, not out of the dialog or form it is in.
+            e.preventDefault();
+            e.stopPropagation();
+            back(true);
+          } else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "s") take(true);
+        }}
+      />
+    );
+  }
+  return (
+    <div className="grid gap-1">
+      <select
+        ref={field}
+        id={id}
+        data-fix="project"
+        className={SELECT}
+        disabled={disabled}
+        aria-describedby={unknown ? `${id}-hint` : undefined}
+        value={value ?? ""}
+        onChange={(e) => {
+          if (e.target.value === OTHER) {
+            follow.current = true;
+            setTyping(true);
+          } else onChange(e.target.value === "" ? null : e.target.value);
+        }}
+      >
+        <option value="">{none}</option>
+        {projects.map((p) => (
+          <option key={p.number} value={p.number}>
+            {`${p.number} ${p.name}`.trim()}
+          </option>
+        ))}
+        {value !== null && !projects.some((p) => p.number === value) ? <option value={value}>{value}</option> : null}
+        <option value={OTHER}>{w.other}</option>
+      </select>
+      {unknown ? (
+        <span id={`${id}-hint`} className="project-unknown text-[12px] text-ink-3">
+          {w.unknown}
+        </span>
+      ) : null}
+    </div>
+  );
+}

@@ -6,6 +6,8 @@ repository on GitHub starts its own numbering.
 
 ## Unreleased
 
+- **A job sold before e-conomic knows it**: every project field takes a new number (_Nyt projektnummer…_), and approving a
+  calculation on no project asks for one. Approved without, it stayed on none, and no payment plan could be made from it.
 - **A way back from an approval** (Underentreprenører): once Fortryd has run out, an approved invoice in a firm's list has
   _Krediter_, which fills in a credit note for what was approved, to approve like any other. One still waiting has _Ret_.
 - **Fixed: one firm's terms saved on another**: with a firm open to change, _Ret_ on a second firm kept the first one's

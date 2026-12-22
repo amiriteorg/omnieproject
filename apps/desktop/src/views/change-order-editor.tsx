@@ -3,6 +3,7 @@ import { type DesktopUi, fill, formatDateTime, formatPercent, type Lang } from "
 import { type FormEvent, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { FIELD, FIELD_LABEL, LINK, LOCKED_FIELDS, PageHead, SELECT } from "../components/page.tsx";
 import { KpiStrip, Panel, PanelHead, QuietButton, Reading } from "../components/panel.tsx";
+import { ProjectField } from "../components/project-field.tsx";
 import { ScrollX } from "../components/scroll-x.tsx";
 import { Button } from "../components/ui/button.tsx";
 import { Icon } from "../icons.tsx";
@@ -387,8 +388,6 @@ export function ChangeOrderEditor({
   const loss = figures?.margin.isNegative() === true && !figures.cost.plus(figures.margin).isNegative();
   // The project is chosen only for one not saved yet.
   const projectFree = editable && head === null;
-  const projectOptions = [...projects];
-  if (project !== null && !projects.some((p) => p.number === project)) projectOptions.push({ number: project, name: "" });
   const signWords: ApproveWords = {
     approve: e.sign,
     approveTitle: e.signTitle,
@@ -599,20 +598,7 @@ export function ChangeOrderEditor({
             {e.project}
           </label>
           {projectFree ? (
-            <select
-              id={projectId}
-              data-fix="project"
-              className={SELECT}
-              value={project ?? ""}
-              onChange={(ev) => chooseProject(ev.target.value === "" ? null : ev.target.value)}
-            >
-              <option value="">{e.chooseProject}</option>
-              {projectOptions.map((p) => (
-                <option key={p.number} value={p.number}>
-                  {p.name ? `${p.number} ${p.name}` : p.number}
-                </option>
-              ))}
-            </select>
+            <ProjectField t={t} id={projectId} projects={projects} value={project} none={e.chooseProject} onChange={chooseProject} />
           ) : (
             <input
               id={projectId}
