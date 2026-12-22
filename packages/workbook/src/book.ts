@@ -156,7 +156,9 @@ export interface Changed {
   readonly before: Value;
 }
 /** What to put in a cell. */
-export type Content = { readonly formula: string } | { readonly value: Value };
+export type Content =
+  /** `stands`: the answer it had, put back with one Omnie can't work out; without it such a formula is #NAME?. */
+  { readonly formula: string; readonly stands?: Value } | { readonly value: Value };
 
 export class Book {
   private readonly held: Held[] = [];
@@ -498,6 +500,8 @@ export class Book {
         cell.formula = content.formula;
         this.join(cell);
         cell.state = "changed";
+        // Never the answer of what stood here before, and never nothing, which a sum would read as 0.
+        if (cell.unreadable !== null) cell.value = content.stands ?? CellError.of("#NAME?");
       } else {
         cell.formula = null;
         cell.value = content.value;

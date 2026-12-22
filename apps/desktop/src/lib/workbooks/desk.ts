@@ -134,6 +134,34 @@ export interface Clip {
 const SAME_KIND = new Set(["SUM", "AVERAGE", "MIN", "MAX", "ROUND", "ROUNDUP", "ROUNDDOWN", "ABS", "SUBTOTAL", "IFERROR"]);
 const isFormula = (text: string) => /^=./.test(text) || (/^[+-]/.test(text) && /[a-z(]/i.test(text) && numberIn(text) === null);
 const isDateText = (text: string) => /^\d{1,2}[./-]\d{1,2}[./-](\d{4}|\d{2})$|^\d{4}-\d\d-\d\d$/.test(text);
+/** A cell's text on the clipboard: one with a line break or a tab in quotes, as Excel writes it. */
+const quoted = (text: string): string => (/[\n\t]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text);
+
+/** What another program copied, by row and column: a cell in quotes holds its line breaks and tabs (the audit of
+ * 2026-12-22: an address on two lines became two rows). A quote that isn't closed is a quote. */
+export function pastedCells(text: string): string[][] {
+  const rows: string[][] = [[]];
+  let i = 0;
+  while (true) {
+    const held = /"((?:[^"]|"")*)"(?=[\t\n]|$)/y;
+    held.lastIndex = i;
+    const whole = text[i] === '"' ? held.exec(text) : null;
+    let cell: string;
+    if (whole && /[\n\t]|""/.test(whole[1] ?? "")) {
+      cell = (whole[1] ?? "").replaceAll('""', '"');
+      i += whole[0].length;
+    } else {
+      const end = text.slice(i).search(/[\t\n]/);
+      cell = end < 0 ? text.slice(i) : text.slice(i, i + end);
+      i += cell.length;
+    }
+    rows.at(-1)?.push(cell);
+    if (i >= text.length) return rows;
+    if (text[i] === "\n") rows.push([]);
+    i += 1;
+  }
+}
+
 export const contentOf = (cell: Cell | null): Content =>
   cell?.formula !== null && cell !== null ? { formula: cell.formula } : { value: cell?.value ?? null };
 
@@ -359,7 +387,10 @@ export class Desk {
         this.file.book.dress(e.sheet, e.row, e.column, e.style ?? 0);
         continue;
       }
-      back.unshift({ ...at, content: contentOf(was), style: was?.style ?? 0 });
+      // One Omnie can't work out goes back with the file's answer.
+      const held =
+        was !== null && was.formula !== null && was.unreadable !== null ? { formula: was.formula, stands: was.value } : contentOf(was);
+      back.unshift({ ...at, content: held, style: was?.style ?? 0 });
       if (whole) puts.push({ ...at, content: e.content, style: e.style ?? 0 });
       else {
         const near = () => {
@@ -651,7 +682,7 @@ export class Desk {
             ? this.english
               ? String(clean(cell.value as number))
               : String(clean(cell.value as number)).replace(".", ",")
-            : this.shows(cell),
+            : quoted(this.shows(cell)),
         );
       }
       cells.push(line);
@@ -666,7 +697,7 @@ export class Desk {
     const edits: Edit[] = [];
     const said = text.replaceAll("\r", "").replace(/\n$/, "");
     const cells = clip && clip.text === said ? clip.cells : null;
-    const lines = said.split("\n").map((l) => l.split("\t"));
+    const lines = pastedCells(said);
     const height = cells?.length ?? lines.length;
     const width = cells?.[0]?.length ?? Math.max(...lines.map((l) => l.length));
     const out = this.filteredOut(sheet);

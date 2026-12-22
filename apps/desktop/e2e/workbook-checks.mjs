@@ -359,6 +359,11 @@ const audit = async (pg) => {
   const pg = await page();
   await pg.getByRole("button", { name: "Nyt regneark" }).click();
   await pg.locator("#workbook-sheet").waitFor();
+  // The audit of 2026-12-22: what was typed in a sheet just opened went nowhere until it was pressed.
+  await pg.waitForTimeout(150);
+  await pg.keyboard.type("Vare");
+  await pg.keyboard.press("Enter");
+  check("a sheet just opened has the keyboard: what is typed is in A1", (await cell(pg, "A1").innerText()) === "Vare");
   const rows = [
     ["Vare", "Antal", "Pris"],
     ["Rækværk i galvaniseret stål", "12", "4250"],

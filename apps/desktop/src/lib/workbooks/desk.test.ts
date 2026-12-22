@@ -1,7 +1,7 @@
 import type { Cell } from "@omnie/workbook";
 import { beforeEach, describe, expect, it } from "vitest";
 import { exampleWorkbook } from "../demo/workbook.ts";
-import { type Clip, Desk, NOTHING, nameOfCopy } from "./desk.ts";
+import { type Clip, Desk, NOTHING, nameOfCopy, pastedCells } from "./desk.ts";
 
 // The demo's own workbook (lib/demo/workbook.ts, invented): seven sheets that draw on one another.
 const bytes = await exampleWorkbook();
@@ -117,6 +117,33 @@ describe("a workbook a person works in", () => {
     expect([desk.cell(at(HOURS, "B12"))?.value, desk.cell(at(HOURS, "A13"))?.value]).toEqual([1200.5, 2]);
     desk.undo();
     expect(desk.cell(at(HOURS, "A12"))?.value ?? null).toBeNull();
+  });
+
+  it("reads a cell with line breaks from another program as one cell", () => {
+    // The audit of 2026-12-22: an address on two lines became two rows, and moved all under it.
+    expect(pastedCells('Kunde\t"Prøvevej 12\n9999 Prøveby"\t5\n"3"" rør\ti lager"\tx')).toEqual([
+      ["Kunde", "Prøvevej 12\n9999 Prøveby", "5"],
+      ['3" rør\ti lager', "x"],
+    ]);
+    // A quote on its own is only a quote.
+    expect(pastedCells('"citat"\t"åben\n3" rør')).toEqual([['"citat"', '"åben'], ['3" rør']]);
+    expect(pastedCells("a\t\n\tb")).toEqual([
+      ["a", ""],
+      ["", "b"],
+    ]);
+    desk.paste(HOURS, block("A20"), 'x\t"en\nto"\t7', null);
+    expect(["A20", "B20", "C20", "A21"].map((c) => desk.cell(at(HOURS, c))?.value ?? null)).toEqual(["x", "en\nto", 7, null]);
+  });
+
+  it("shows a formula it doesn't know as #NAME?, never as nothing, and takes it back to the file's answer", () => {
+    // The audit of 2026-12-22: it stood blank, and a sum took it for 0.
+    type(RATES, "D20", "=FOO(1)");
+    type(RATES, "D21", "=D20+1");
+    expect([says(RATES, "D20"), says(RATES, "D21")]).toEqual(["#NAME?", "#NAME?"]);
+    const was = says(RATES, "B4");
+    type(RATES, "B4", "=FOO(1)");
+    desk.undo();
+    expect(says(RATES, "B4")).toBe(was);
   });
 
   it("sums the numbers above a cell, else to its left", () => {

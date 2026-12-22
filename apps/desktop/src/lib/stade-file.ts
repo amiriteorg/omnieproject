@@ -199,6 +199,8 @@ export function stadeFromSheet(t: DesktopUi, lang: Lang, rows: Rows, file: Stade
     for (const { r, part } of partRows) {
       if (read.blank(r, c)) continue;
       const percent = keptAmount(before?.percents[part.id], read.number(r, c, FIELD_LIMITS.completion));
+      // 55 % typed with its sign is 0.55 to Excel: said, never kept as half a percent (the audit of 2026-12-22).
+      if (percent !== before?.percents[part.id] && parseDecimal(percent).gt(0) && parseDecimal(percent).lt(1)) read.fail(r, c, "share");
       if (parseDecimal(percent).gt(100)) read.fail(r, c, "out-of-range");
       given.set(part.id, percent);
     }

@@ -580,6 +580,12 @@ function SheetDesk({
     look();
   }, [sheet, id, at, to, scroll, typing, setTyping, g, start, reveal, look]);
 
+  // Opened, the sheet has the keyboard, as in Excel: what is typed goes in the cell chosen (the audit of 2026-12-22: it went
+  // nowhere until the sheet was pressed). Never taken from where the person has put it.
+  useEffect(() => {
+    if (document.activeElement === document.body) grid.current?.focus({ preventScroll: true });
+  }, []);
+
   // Rows or columns put in or taken out: on the new ones, and never past the sheet's foot.
   useLayoutEffect(() => {
     const wanted = going ?? (at.row >= g.rows || at.column >= g.columns ? { at, to } : null);
@@ -1535,7 +1541,7 @@ function Beside({
         <p className="m-0 mt-3 border-warn border-l-2 pl-2.5 text-note text-ink-2">
           {doubt.kind === "differs"
             ? fill(w.differs, { omnie: typeof doubt.omnie === "number" ? String(doubt.omnie) : String(doubt.omnie ?? "") })
-            : fill(doubt.outdated ? w.outdated : w.unreadable, { why: doubt.why })}
+            : fill(isError(cell?.value) ? w.unknown : doubt.outdated ? w.outdated : w.unreadable, { why: doubt.why })}
         </p>
       ) : null}
       {note ? <p className="m-0 mt-3 whitespace-pre-wrap border-line-strong border-l-2 pl-2.5 text-note text-ink-2">{note}</p> : null}

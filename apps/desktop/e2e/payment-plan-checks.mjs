@@ -853,10 +853,23 @@ for (const theme of ["light", "dark"]) {
       answer: panel.querySelector(".plan-rates-readout p")?.textContent.replace(/\s+/g, " ").trim(),
       months: [...panel.querySelectorAll(".rate-month")].map((li) => ({
         said: li.querySelector(".sr-only")?.textContent ?? "",
+        amount: li.querySelector(".rate-month-amount")?.textContent ?? null,
         tall: Math.round([...li.querySelectorAll("span[aria-hidden]")].reduce((a, b) => a + b.getBoundingClientRect().height, 0)),
       })),
     };
   });
+  // "april 2026: Faktureret 471.000,00 kr." reads "471" over its bar; two states are added up.
+  const thousands = (said) =>
+    Math.round(
+      [...said.matchAll(/([\d.]+),(\d\d)/g)].reduce((a, [, whole, part]) => a + Number(`${whole.replaceAll(".", "")}.${part}`), 0) / 1000,
+    );
+  check(
+    "each month's bar has its amount over it, in the thousands its row's name says",
+    drawn.months.length > 0 &&
+      drawn.months.every((m) => Number(m.amount?.replaceAll(".", "")) === thousands(m.said)) &&
+      flat(await rates.locator(".rates-total .rates-name").innerText()) === "Pr. måned (t kr.)",
+    JSON.stringify(drawn.months),
+  );
   const count = (state) => drawn.marks.filter((m) => m.state === state).length;
   check(
     "Rater: a row for each plan, a mark for each dated instalment, as many invoiced, to come and overdue as its table lists",
@@ -962,6 +975,21 @@ for (const theme of ["light", "dark"]) {
     "on a phone, Rater's months scroll under the names and open with this month in sight",
     phone.scrolls && phone.inSight && phone.page === 0,
     JSON.stringify(phone),
+  );
+  // A month is 28px there: the amounts over the bars are in millions, and none runs into the next.
+  const labels = await rates.locator(".rate-month-amount").evaluateAll((l) =>
+    l.map((e) => {
+      const b = e.getBoundingClientRect();
+      return { text: e.textContent, left: b.left, right: b.right };
+    }),
+  );
+  check(
+    "on a phone each month's amount is in millions, clear of the next month's",
+    labels.length > 0 &&
+      labels.length === (await rates.locator(".rate-month").count()) &&
+      labels.every((o, i) => /^<?\d+,\d$/.test(o.text) && (i === 0 || o.left >= labels[i - 1].right)) &&
+      flat(await rates.locator(".rates-total .rates-name").innerText()) === "Pr. måned (mio. kr.)",
+    JSON.stringify(labels),
   );
   await pg.close();
 }

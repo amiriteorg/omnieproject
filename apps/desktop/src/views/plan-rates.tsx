@@ -1,5 +1,15 @@
 import { type Dec, type PaymentMilestone, parseDecimal } from "@omnie/finance";
-import { type DesktopUi, fill, formatDate, formatDateShort, formatMoney, formatMonth, type Lang, shortDates } from "@omnie/localization";
+import {
+  type DesktopUi,
+  fill,
+  formatDate,
+  formatDateShort,
+  formatMoney,
+  formatMonth,
+  type Lang,
+  LOCALES,
+  shortDates,
+} from "@omnie/localization";
 import { type CSSProperties, type KeyboardEvent, type PointerEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { LINK } from "../components/page.tsx";
 import { ChartKey, Panel, PanelHead } from "../components/panel.tsx";
@@ -366,6 +376,26 @@ export function PlanRates({
   const tall = (m: RateMonth) => positive(m.invoiced) + positive(m.overdue) + positive(m.coming);
   const months = tried?.months ?? rates.months;
   const fullest = Math.max(0, ...rates.months.map(tall), ...months.map(tall));
+  // Each bar's amount over it, the unit said once in the row's name: thousands, or millions where the months are too
+  // narrow for the longest of them (a phone).
+  const written = (n: number, digits: number) =>
+    new Intl.NumberFormat(LOCALES[lang], { minimumFractionDigits: digits, maximumFractionDigits: digits }).format(n);
+  const fits = (text: string) => text.length * 6 + 4 <= px;
+  const unit = fullest < 10_000 ? 1 : fullest >= 1e6 && !fits(written(fullest / 1000, 0)) ? 1e6 : 1000;
+  const barAmount = (sum: number): string | null => {
+    const digits = unit === 1e6 ? 1 : 0;
+    const least = 10 ** -digits;
+    const text = sum / unit < least / 2 ? `<${written(least, digits)}` : written(sum / unit, digits);
+    return sum > 0 && fits(text) ? text : null;
+  };
+  const totalName =
+    unit === 1
+      ? r.total
+      : currency === "DKK"
+        ? unit === 1000
+          ? r.totalK
+          : r.totalM
+        : fill(unit === 1000 ? r.totalKIn : r.totalMIn, { currency });
   const notes = [
     rates.undated === 0 ? null : rates.undated === 1 ? r.undatedOne : fill(r.undated, { count: rates.undated }),
     rates.outside === 0 ? null : rates.outside === 1 ? r.outsideOne : fill(r.outside, { count: rates.outside }),
@@ -645,8 +675,8 @@ export function PlanRates({
                 })}
               </ul>
               {fullest > 0 ? (
-                <div className="rates-row rates-total min-h-[52px] items-end">
-                  <span className={cn("rates-name flex items-center self-stretch pr-3 text-note text-ink-3", PIN)}>{r.total}</span>
+                <div className="rates-row rates-total min-h-[68px] items-end">
+                  <span className={cn("rates-name flex items-center self-stretch pr-3 text-note text-ink-3", PIN)}>{totalName}</span>
                   <ul className="rates-track m-0 list-none self-stretch border-line-strong border-b p-0" style={grid} aria-label={r.total}>
                     {nowAt >= 0 ? <li className={NOW_SHADE} style={{ gridColumn: nowAt + 1 }} aria-hidden="true" /> : null}
                     {held ? <li className={HELD_SHADE} style={{ gridColumn: heldAt + 1 }} aria-hidden="true" /> : null}
@@ -664,6 +694,14 @@ export function PlanRates({
                           onPointerEnter={() => setOver(said)}
                         >
                           <span className="sr-only">{said}</span>
+                          {barAmount(tall(m)) === null ? null : (
+                            <small
+                              aria-hidden="true"
+                              className="rate-month-amount whitespace-nowrap text-[11px] text-ink-2 leading-none tabular-nums"
+                            >
+                              {barAmount(tall(m))}
+                            </small>
+                          )}
                           {/* How tall it was, while an instalment is held over another month. */}
                           {was > 0 ? (
                             <span

@@ -329,6 +329,14 @@ describe("a stade back from its sheet", () => {
       { cell: "H5", problem: "missing" },
     ]);
   });
+  it("says a percent typed with its sign, never half a percent", async () => {
+    // The audit of 2026-12-22: 55 % typed in the sheet came back as 0,55 %.
+    const desk = await deskOf(stadeBook(t, "da", file));
+    type(desk, { D6: "55 %" });
+    const got = await read(desk);
+    expect(problems(got)).toEqual([{ cell: "D6", problem: "share" }]);
+    if (!got.ok) expect(sheetProblemText(t, "b.xlsx", got)).toContain("D6: skriv 55 for 55 %");
+  });
   it("keeps the months a sheet has no room for", async () => {
     const months = Array.from({ length: 70 }, (_, i) => ({
       month: `${2020 + Math.floor(i / 12)}-${String((i % 12) + 1).padStart(2, "0")}`,

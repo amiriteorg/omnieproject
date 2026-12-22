@@ -22,6 +22,8 @@ export type SheetProblemCode =
   | "not-a-change-order"
   | "not-on"
   | "quarters"
+  /** A percent typed with its sign: Excel keeps 55 % as 0.55, which would be read as half a percent. */
+  | "share"
   | "locked"
   | "ahead"
   | "outside"
