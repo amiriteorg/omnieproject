@@ -102,3 +102,15 @@ export function sharedCrew(records: Pick<Records, "crewPlan" | "keepCrewPlan">, 
     },
   };
 }
+
+/** What Gå til finds a person by: who they are, never what they are on or when they are away. */
+export async function crewNames(
+  records: Pick<Records, "crewPlan" | "keepCrewPlan">,
+  role: string | null,
+): Promise<{ readonly id: string; readonly name: string }[]> {
+  try {
+    return (await sharedCrew(records, role).read()).people.map(({ id, name }) => ({ id, name }));
+  } catch {
+    return [];
+  }
+}

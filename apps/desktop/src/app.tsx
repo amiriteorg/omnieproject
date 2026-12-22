@@ -38,6 +38,7 @@ import {
   CalculationsView,
   ChangeOrdersView,
   CrewView,
+  crewNames,
   FitterApp,
   KeyFiguresView,
   PaymentPlansView,
@@ -47,6 +48,7 @@ import {
   SourcesView,
   StadeView,
   SubcontractsView,
+  showInCrew,
   TeamHoursView,
   TimelineView,
   TodayView,
@@ -612,7 +614,7 @@ export function App() {
       records.list("calculation"),
       records.list("subcontract"),
       records.list("subcontract-invoice"),
-      import("./lib/crew-store.ts").then((m) => m.sharedCrew(records, recordsRole).read()).catch(() => null),
+      crewNames(records, recordsRole),
     ]);
     const of = (kind: PaletteRecord["kind"], got: typeof calculations): PaletteRecord[] =>
       got.ok
@@ -626,15 +628,12 @@ export function App() {
       ...of("calculation", calculations),
       ...of("firm", firms),
       ...of("invoice", invoices),
-      ...(crew?.people ?? []).map(({ id, name }): PaletteRecord => ({ kind: "person", id, number: "", name })),
+      ...crew.map(({ id, name }): PaletteRecord => ({ kind: "person", id, number: "", name })),
     ];
   };
   const toRecord = ({ kind, id }: PaletteRecord) => {
     if (kind === "calculation") return toCalculation(id, null);
-    const asked =
-      kind === "person"
-        ? import("./views/crew.tsx").then((m) => m.showInCrew(id))
-        : import("./views/subcontracts.tsx").then((m) => m.showFirmInSubcontracts(kind, id));
+    const asked = kind === "person" ? showInCrew(id) : import("./views/subcontracts.tsx").then((m) => m.showFirmInSubcontracts(kind, id));
     void asked
       .catch(() => {})
       .finally(() => {

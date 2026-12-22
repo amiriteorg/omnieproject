@@ -1,4 +1,5 @@
 import type { Place } from "../components/shell/sidebar.tsx";
+import type { Records } from "../lib/records.ts";
 import { retryable } from "./retryable.ts";
 
 // The views the first screen (Projekter, with the shell) doesn't need load when they are first opened (ADR-0009
@@ -41,6 +42,14 @@ export const PaymentPlansView = retryable(() => loaders.paymentPlans().then((m) 
 export const StadeView = retryable(() => loaders.stade().then((m) => ({ default: m.StadeView })));
 export const TeamHoursView = retryable(() => loaders.hours().then((m) => ({ default: m.TeamHoursView })));
 export const SubcontractsView = retryable(() => loaders.subcontracts().then((m) => ({ default: m.SubcontractsView })));
+/** The crew's names, for Gå til, and the person it opens Bemanding on: all the rest of the app takes from the plan
+ * (lib/crew-reach.test.ts). None where the plan can't be read. */
+export const crewNames = (records: Records, role: string | null) =>
+  loaders.crew().then(
+    (m) => m.crewNames(records, role),
+    () => [],
+  );
+export const showInCrew = (person: string) => loaders.crew().then((m) => m.showInCrew(person));
 /** A fitter's page, and all of the app they are shown (module 7). */
 export const FitterApp = retryable(() => loaders.myHours().then((m) => ({ default: m.FitterApp })));
 export const SourcesView = retryable(() => loaders.sources().then((m) => ({ default: m.SourcesView })));

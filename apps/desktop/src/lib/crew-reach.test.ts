@@ -2,6 +2,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import { crewNames } from "./crew-store.ts";
 
 // The crew plan is the office's: the organization's one plan on the portal (the owner's decision of 2026-12-22, ADR-0010
 // amendment 4), this computer's own in the desktop app (2026-12-07; crew.rs holds the Rust side). In the webview only
@@ -9,8 +10,8 @@ import { describe, expect, it } from "vitest";
 // (ProjectCrew) and its export, which the person saves themselves; Timer (lib/team-hours.ts) reads the shared one, for who
 // is on what and away. No other page (Spørg AI, the other exports, Kilder) can take it along: only lib/ipc.ts names its
 // commands, only those files call them or use lib/crew.ts (and lib/cashflow.ts, Penge pr. uge, which only the page uses),
-// and the app and a project's page take nothing from views/crew.tsx but the place and the panel. Found at test time, so a
-// new file is held too.
+// and the app and a project's page take nothing from views/crew.tsx but the place, the panel, and for Gå til the crew's
+// names (crewNames). Found at test time, so a new file is held too.
 
 const SRC = fileURLToPath(new URL("..", import.meta.url));
 
@@ -90,6 +91,27 @@ describe("the crew plan in the webview", () => {
     expect(loaded).toEqual(["views/lazy.ts"]);
     const app = files.find((f) => f.file === "app.tsx")?.text ?? "";
     expect(app).toMatch(/\bCrewView\b[^;]*from\s*["']\.\/views\/lazy\.ts["']/);
+    // By any other path to it, too.
+    const elsewhere = files.filter((f) => /\bimport\(\s*["'][^"']*\/views\/crew(\.tsx)?["']\s*\)/.test(f.text)).map((f) => f.file);
+    expect(elsewhere).toEqual([]);
+  });
+
+  it("gives Gå til the names alone, never what someone is on or when they are away", async () => {
+    // Beside the place, lazy.ts passes on two things of the page's: the names, and whom to open it on.
+    const lazy = files.find((f) => f.file === "views/lazy.ts")?.text ?? "";
+    expect([...lazy.matchAll(/\bloaders\.crew\(\)\.then\(\s*\(m\) => (?:\(\{ default: )?m\.(\w+)/g)].map((m) => m[1])).toEqual([
+      "CrewView",
+      "crewNames",
+      "showInCrew",
+    ]);
+    const plan = {
+      format: 1,
+      people: [{ id: "p1", name: "Nora Bech", role: "Smed", user: "u1" }],
+      assignments: [{ id: "a1", person: "p1", project: "036", projectName: "Strandvejen 12", from: "2026-12-14", weeks: 2, note: "" }],
+      away: [{ id: "w1", person: "p1", from: "2026-12-28", to: "2026-12-30", kind: "holiday" }],
+    };
+    const records = { crewPlan: async () => ({ ok: true, value: { plan, revision: 1 } }) };
+    expect(await crewNames(records as never, "project-manager")).toEqual([{ id: "p1", name: "Nora Bech" }]);
   });
 
   it("has its commands named in the IPC layer alone", () => {

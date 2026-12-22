@@ -316,6 +316,9 @@ function useCrew({ orgId, waiting, role }: CrewOf, busy: boolean) {
 /** An assignment held: as it was, and as it is held now. */
 type Held = { readonly was: CrewAssignment; readonly now: CrewAssignment; readonly by: "pointer" | "keys"; readonly saving?: boolean };
 
+// Gå til's, by way of this page (lib/crew-reach.test.ts).
+export { crewNames } from "../lib/crew-store.ts";
+
 /** Whom Gå til asked for: their row marked and brought into sight the next time Bemanding opens. */
 let askedPerson: string | null = null;
 export function showInCrew(person: string): void {
