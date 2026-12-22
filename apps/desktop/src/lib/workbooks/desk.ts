@@ -1,9 +1,11 @@
 import {
+  type Bar,
   type Cell,
   CellError,
   type Content,
   cellName,
   clean,
+  colorOf,
   columnName,
   copied,
   type Edge,
@@ -130,6 +132,17 @@ export class Desk {
   }
   look(at: Place): Look {
     return this.file.look(this.cell(at));
+  }
+  /** How a cell appears: its look, with what its number's format and the sheet's own rules make of what it holds. */
+  appears(cell: Cell | null): { readonly look: Look; readonly bar: Bar | null } {
+    const look = this.file.look(cell);
+    if (cell === null) return { look, bar: null };
+    const { change, bar } = this.file.given(cell);
+    const color = change.color ?? colorOf(cell.value, look.format) ?? look.color;
+    if (color === look.color && Object.keys(change).length === 0) return { look, bar };
+    const { edges: _, ...rest } = change;
+    const fill = change.fill === undefined ? look.fill : change.fill;
+    return { look: { ...look, ...rest, color, fill, filled: fill !== null }, bar };
   }
   /** As the cell shows it. */
   shows(cell: Cell | null): string {
@@ -265,6 +278,7 @@ export class Desk {
       this.file.book.set(e.sheet, e.row, e.column, e.content, e.style ?? was?.style ?? this.asRead(e.content, e) ?? this.near(e));
     }
     this.version += 1;
+    this.file.moved();
     return back;
   }
   /** Changes cells, as one step. */

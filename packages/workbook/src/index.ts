@@ -1,7 +1,8 @@
 export { Area, Book, type Cell, type Changed, type Content, type Sheet, type TableArea } from "./book.ts";
+export type { Bar, Given } from "./conditions.ts";
 export { fromDanish, toDanish } from "./danish.ts";
 export { type Block, type Proof, type SheetLayout, WorkbookFile } from "./file.ts";
-export { BUILT_IN, isDateFormat, show, showNumber } from "./format.ts";
+export { BUILT_IN, colorOf, isDateFormat, show, showNumber } from "./format.ts";
 export {
   type Corner,
   cellName,

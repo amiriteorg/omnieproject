@@ -468,6 +468,27 @@ export class Book {
     for (const cell of all) this.answer(cell);
   }
 
+  /** What a formula would give in a cell, with nothing put there; null where Omnie can't read it. */
+  ask(sheet: number, row: number, column: number, formula: string): Value {
+    const cell: Worked = {
+      sheet,
+      row,
+      column,
+      formula,
+      value: null,
+      style: 0,
+      array: false,
+      unreadable: null,
+      outdated: false,
+      tree: null,
+      reads: [],
+      volatile: false,
+      state: "changed",
+    };
+    this.readInto(cell);
+    return cell.unreadable === null ? this.answer(cell) : null;
+  }
+
   // ── Working out ─────────────────────────────────────────────────────────────────────────────────────────────────────
 
   /** A cell's answer, worked out now if something under it has changed. */

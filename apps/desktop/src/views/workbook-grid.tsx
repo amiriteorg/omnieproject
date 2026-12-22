@@ -34,7 +34,8 @@ function Row({ row, children }: { row: number; children: ReactNode }) {
     </div>
   );
 }
-function GridCell({ row, column, ...props }: { row: number; column: number } & ComponentProps<"div">) {
+function GridCell({ row, column, ghost, ...props }: { row: number; column: number; ghost: boolean } & ComponentProps<"div">) {
+  if (ghost) return <div aria-hidden="true" data-runs-on="" {...props} />;
   // biome-ignore lint/a11y/useSemanticElements lint/a11y/useFocusableInteractive: see above.
   return <div role="gridcell" id={cellId(row, column)} aria-colindex={column + 1} {...props} />;
 }
@@ -86,11 +87,12 @@ const Cells = memo(function Cells({
   }
   const text = (cell: Cell | null) => desk.shows(cell);
   const at = (row: number, column: number) => desk.file.book.cell(sheet, row, column);
-  const draw = (row: number, column: number, merge: Block | null) => {
+  /** `ghost`: words from a frozen column, drawn again where they run on past it; no cell of their own. */
+  const draw = (row: number, column: number, merge: Block | null, ghost = false) => {
     const cell = at(row, column);
-    const here = chosen.row === row && chosen.column === column;
+    const here = !ghost && chosen.row === row && chosen.column === column;
     if (!cell && !here) return null;
-    const look = desk.file.look(cell);
+    const { look, bar } = desk.appears(cell);
     const said = text(cell);
     const lined = SIDES.some((s) => look.edges[s]);
     if (said === "" && !look.filled && !lined && !merge && !here) return null;
@@ -109,6 +111,9 @@ const Cells = memo(function Cells({
       )
         last += 1;
     }
+    // A hidden column's words stay in it.
+    if (!merge && x[column] === x[column + 1]) return null;
+    if (ghost && last < g.frozenColumns) return null;
     const width = leftOf(last + 1) - leftOf(column);
     const height = topOf((merge?.toRow ?? row) + 1) - topOf(row);
     if (width === 0 || height === 0) return null;
@@ -144,6 +149,7 @@ const Cells = memo(function Cells({
         key={column}
         row={row}
         column={column}
+        ghost={ghost}
         aria-selected={here || undefined}
         className={cn(
           "absolute flex overflow-hidden whitespace-pre px-1.5 text-ink",
@@ -172,7 +178,20 @@ const Cells = memo(function Cells({
           ...(USUAL.test(look.font) ? {} : { fontFamily: `"${look.font.replaceAll('"', "")}", system-ui, sans-serif` }),
         }}
       >
-        <span className="min-w-0 overflow-hidden">{said}</span>
+        {bar && bar.share > 0 ? (
+          <i
+            aria-hidden="true"
+            data-bar={Math.round(bar.share * 100)}
+            className="absolute inset-y-[3px] left-[3px] rounded-[2px] opacity-90 dark:opacity-35"
+            style={{
+              width: `calc((100% - 6px) * ${bar.share})`,
+              background: bar.fades
+                ? `linear-gradient(to right, ${bar.color}, color-mix(in srgb, ${bar.color} 25%, transparent))`
+                : bar.color,
+            }}
+          />
+        ) : null}
+        <span className="relative min-w-0 overflow-hidden">{said}</span>
       </GridCell>
     );
     if (edges.length === 0) return drawn;
@@ -197,6 +216,12 @@ const Cells = memo(function Cells({
   for (let r = sight.fromRow; r <= sight.toRow; r += 1) {
     if (topOf(r + 1) === topOf(r)) continue;
     const cells: ReactNode[] = [];
+    if (sight.fromColumn === g.frozenColumns)
+      for (let c = 0; c < g.frozenColumns; c += 1)
+        if (!mergeAt(g, r, c) && typeof at(r, c)?.value === "string") {
+          const over = draw(r, c, null, true);
+          if (over) cells.push(over);
+        }
     for (let c = before; c <= sight.toColumn; c += 1) {
       const merge = mergeAt(g, r, c);
       if (merge && (merge.fromRow !== r || merge.fromColumn !== c)) continue;

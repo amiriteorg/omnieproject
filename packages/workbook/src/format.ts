@@ -52,7 +52,20 @@ interface Section {
   readonly pieces: readonly Piece[];
   /** "[>=100]", where the section has one. */
   readonly when: { readonly sign: string; readonly than: number } | null;
+  /** "[Red]": the colour it writes in. */
+  readonly color: string | null;
 }
+/** The eight colours a format may name. Red is most often a figure below zero: a red that reads on white. */
+const COLORS: Readonly<Record<string, string>> = {
+  red: "#c42f1a",
+  black: "#000000",
+  white: "#ffffff",
+  blue: "#0000ff",
+  green: "#00a000",
+  cyan: "#00a0a0",
+  magenta: "#c000c0",
+  yellow: "#b59b00",
+};
 
 /** Its sections (above zero; below; zero; text), quotes and escapes kept whole. */
 function sectionsOf(format: string): string[] {
@@ -75,6 +88,7 @@ function sectionsOf(format: string): string[] {
 function read(section: string): Section {
   const pieces: Piece[] = [];
   let when: Section["when"] = null;
+  let color: string | null = null;
   for (let i = 0; i < section.length; i++) {
     const c = section[i] ?? "";
     if (c === '"') {
@@ -95,10 +109,10 @@ function read(section: string): Section {
       if (money) pieces.push({ kind: "said", text: money[1] ?? "" });
       else if (condition) when = { sign: condition[1] ?? "=", than: Number(condition[2]) };
       else if (/^(h+|m+|s+)$/i.test(inside)) pieces.push({ kind: "elapsed", unit: inside.charAt(0).toLowerCase(), width: inside.length });
-      // A colour, or a language: the page has its own.
+      else color = COLORS[inside.toLowerCase()] ?? color;
     } else pieces.push({ kind: "sign", sign: c });
   }
-  return { pieces, when };
+  return { pieces, when, color };
 }
 
 const cache = new Map<string, readonly Section[]>();
@@ -178,6 +192,11 @@ function chosen(n: number, all: readonly Section[]): { readonly section: Section
   if (n < 0 && second && !signs(second).includes("@")) return { section: second, minus: false };
   if (n === 0 && third) return { section: third, minus: false };
   return { section: first, minus: n < 0 };
+}
+
+/** The colour a number's format writes it in ("[Red]"); null where it names none. */
+export function colorOf(value: Value, format: string): string | null {
+  return typeof value === "number" && format.includes("[") ? (chosen(value, sections(format))?.section.color ?? null) : null;
 }
 
 export function showNumber(n: number, format: string): string {

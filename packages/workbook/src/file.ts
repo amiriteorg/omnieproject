@@ -1,4 +1,5 @@
 import { Book, type Cell } from "./book.ts";
+import { Conditions, type Given } from "./conditions.ts";
 import { cellName, columnIndex, copied, MAX_COLUMNS, MAX_ROWS } from "./formula.ts";
 import { type Compression, FileError, Package } from "./package.ts";
 import { type Look, type Restyle, Styles } from "./styles.ts";
@@ -36,6 +37,7 @@ export interface SheetLayout {
 
 interface SheetPart extends SheetLayout {
   readonly part: string;
+  readonly conditions: Conditions;
 }
 /** What the file said of a cell, to know what has changed since. */
 interface Original {
@@ -133,6 +135,7 @@ export class WorkbookFile {
         heights,
         notes,
         part: relation.part,
+        conditions: new Conditions(xml, index, book, styles, blockOf),
       });
     }
     if (parts.length === 0) throw new FileError("not-excel");
@@ -189,6 +192,14 @@ export class WorkbookFile {
 
   look(cell: Cell | null): Look {
     return this.styles.at(cell?.style ?? 0);
+  }
+  /** What a cell's own rules make of what it holds, over its look. */
+  given(cell: Cell): Given {
+    return this.parts[cell.sheet]?.conditions.at(cell.row, cell.column, cell.value) ?? { change: {}, bar: null };
+  }
+  /** Something has changed: what the rules had worked out no longer stands. */
+  moved(): void {
+    for (const p of this.parts) p.conditions.changed();
   }
   /** Every look there is, by the number a cell names it with. */
   get looks(): readonly Look[] {

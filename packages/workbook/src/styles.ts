@@ -196,7 +196,7 @@ export class Styles {
   }
 
   /** A colour element's colour; null where there is none, or it is the system's own. */
-  private color(attributes: string | null): string | null {
+  color(attributes: string | null): string | null {
     if (attributes === null) return null;
     const rgb = attribute(attributes, "rgb");
     const theme = numberAttribute(attributes, "theme");
@@ -247,6 +247,28 @@ export class Styles {
       wraps: isOn(attribute(align, "wrapText")),
       indent: numberAttribute(align, "indent") ?? 0,
       edges,
+    };
+  }
+
+  /** What a rule changes of a cell's look (a dxf): only what it names. */
+  given(nth: number | null): Restyle {
+    const xml = nth === null ? undefined : this.list("dxfs", "dxf")[nth];
+    if (xml === undefined) return {};
+    const font = element(xml, "font")?.inside ?? "";
+    const said = (name: string) => new RegExp(`<(?:\\w+:)?${name}[\\s/]`).test(font);
+    const ink = this.color(element(font, "color")?.attributes ?? null);
+    const pattern = element(element(xml, "fill")?.inside ?? "", "patternFill");
+    // A rule's fill is named the other way round from a cell's: its colour is the background's.
+    const fill = pattern
+      ? this.color(element(pattern.inside, "bgColor")?.attributes ?? element(pattern.inside, "fgColor")?.attributes ?? null)
+      : null;
+    return {
+      ...(said("b") ? { bold: flagged(font, "b") } : {}),
+      ...(said("i") ? { italic: flagged(font, "i") } : {}),
+      ...(said("strike") ? { struck: flagged(font, "strike") } : {}),
+      ...(said("u") ? { underline: flagged(font, "u") } : {}),
+      ...(ink ? { color: ink } : {}),
+      ...(fill ? { fill } : {}),
     };
   }
 
