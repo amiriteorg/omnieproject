@@ -1,4 +1,5 @@
 export { Area, Book, type Cell, type Changed, type Content, type Put, type Sheet, type TableArea } from "./book.ts";
+export { type Chart, type ChartKind, type ChartPlace, type ChartSeries, type MadeChart, remade, type Said, type Stack } from "./chart.ts";
 export type { Bar, Given } from "./conditions.ts";
 export { fromDanish, toDanish } from "./danish.ts";
 export { type Follow, type Proof, type Shaped, type SheetLayout, WorkbookFile } from "./file.ts";

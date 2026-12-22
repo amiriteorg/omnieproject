@@ -802,6 +802,131 @@ const audit = async (pg) => {
   await pg.close();
 }
 
+// ── Charts: the file's own are drawn, and a list is one with one press ──────────────────────────────────────────────
+{
+  const pg = await page();
+  await example(pg);
+  await sheet(pg, "Tilbud");
+  const charts = pg.locator("[data-chart]");
+  const names = () => charts.evaluateAll((l) => l.map((e) => e.getAttribute("aria-label")));
+  const bars = (nth) => charts.nth(nth).locator("[data-mark]").count();
+  check(
+    "a chart in the file is drawn where it stands",
+    (await names()).join() === "Diagram: Salgspris" && (await bars(0)) === 8,
+    String(await names()),
+  );
+  const long = () =>
+    charts
+      .first()
+      .locator("[data-mark='1']")
+      .evaluate((e) => e.getBoundingClientRect().width);
+  const before = await long();
+  await sheet(pg, "Timer");
+  await go(pg, "B5");
+  await pg.keyboard.type("900");
+  await pg.keyboard.press("Enter");
+  await sheet(pg, "Tilbud");
+  check("…and follows its cells", (await long()) > before * 2, `${before} ${await long()}`);
+  await charts.first().focus();
+  await pg.keyboard.press("ArrowDown");
+  check("the keys read it, a line at a time", (await charts.first().locator("text.font-semibold").allInnerTexts()).length >= 1);
+  await pg.keyboard.press("Escape");
+  check("Escape gives the sheet its keys back", await pg.locator("#workbook-sheet").evaluate((e) => e === document.activeElement));
+
+  await sheet(pg, "Rater");
+  await go(pg, "D5");
+  await pg.getByRole("button", { name: "Diagram", exact: true }).click();
+  await charts.first().waitFor();
+  check(
+    "one press makes one of the column one stands in",
+    (await names()).join() === "Diagram: Beløb" && (await bars(0)) === 5,
+    String(await names()),
+  );
+  check("…and it is chosen", (await charts.first().getAttribute("data-picked")) === "true");
+  const kind = (name) => charts.first().getByRole("button", { name, exact: true });
+  await kind("Ring").click();
+  await pg.locator("[data-chart] li").first().waitFor();
+  const parts = (await pg.locator("[data-chart] li").allInnerTexts()).map((x) => x.replace(/\s+/g, " "));
+  check("…a ring, each part named with its share", parts.length === 5 && parts[0] === "Ved aftale 20 %", parts.join("; "));
+  await charts.first().locator(".chart-title").dblclick();
+  await pg.getByLabel("Diagrammets navn").fill("Hvornår pengene kommer");
+  await pg.keyboard.press("Enter");
+  await pg.locator('[aria-label="Diagram: Hvornår pengene kommer"]').waitFor();
+  check("…called something else", true);
+
+  const place = () => charts.first().boundingBox();
+  const was = await place();
+  await pg.mouse.move(was.x + 60, was.y + 14);
+  await pg.mouse.down();
+  await pg.mouse.move(was.x + 110, was.y + 64, { steps: 4 });
+  await pg.mouse.up();
+  await pg.waitForTimeout(500);
+  const now = await place();
+  check(
+    "dragged, it stays where it is let go of",
+    Math.abs(now.x - was.x - 50) < 2 && Math.abs(now.y - was.y - 50) < 2,
+    JSON.stringify([was, now]),
+  );
+  const corner = await pg.locator("[data-chart-size]").boundingBox();
+  await pg.mouse.move(corner.x + 8, corner.y + 8);
+  await pg.mouse.down();
+  await pg.mouse.move(corner.x + 68, corner.y + 48, { steps: 4 });
+  await pg.mouse.up();
+  await pg.waitForTimeout(500);
+  const large = await place();
+  check(
+    "…its corner makes it larger",
+    Math.abs(large.width - now.width - 60) < 2 && Math.abs(large.height - now.height - 40) < 2,
+    JSON.stringify(large),
+  );
+  const found = await audit(pg);
+  check("axe, a chart chosen", found.length === 0, found.join(", "));
+
+  await pg.getByRole("button", { name: "Gem som Excel" }).click();
+  await pg.waitForFunction(() => window.__saved.length > 0);
+  const saved = Buffer.from(await pg.evaluate(() => window.__saved.at(-1)));
+  await pg.getByRole("button", { name: "Alle regneark" }).click();
+  await pg.locator('input[type="file"]').first().setInputFiles({ name: "Gemt.xlsx", mimeType: "application/octet-stream", buffer: saved });
+  await pg.locator("#workbook-sheet").waitFor();
+  await sheet(pg, "Rater");
+  check("saved and opened again, it is there", (await names()).join() === "Diagram: Hvornår pengene kommer", String(await names()));
+  await charts.first().click({ position: { x: 60, y: 14 } });
+  await pg.keyboard.press("Delete");
+  await pg.waitForFunction(() => document.querySelectorAll("[data-chart]").length === 0);
+  await pg.keyboard.press(`${MOD}+z`);
+  await charts.first().waitFor();
+  check("Delete takes it off, and it can be taken back", (await names()).length === 1);
+
+  await sheet(pg, "Forside");
+  await go(pg, "B3");
+  await pg.getByRole("button", { name: "Diagram", exact: true }).click();
+  check(
+    "where there are no numbers it says so",
+    (await pg.getByRole("status").allInnerTexts()).some((x) => x.includes("Vælg en celle i en liste med tal")),
+  );
+  await pg.close();
+}
+{
+  const pg = await page({ width: 390, height: 844, hasTouch: true, isMobile: true });
+  await example(pg);
+  await sheet(pg, "Rater");
+  await pg.getByRole("button", { name: "Beløb", exact: true }).tap();
+  await pg.getByRole("button", { name: "Diagram", exact: true }).tap();
+  const card = pg.locator("[data-chart]");
+  await card.waitFor();
+  const box = await card.boundingBox();
+  check(
+    "on a phone it stands over the list, as wide as it",
+    box.x >= 0 && box.x + box.width <= 390 && box.width > 330,
+    JSON.stringify(box),
+  );
+  const sizes = await card.locator("button").evaluateAll((l) => l.map((e) => e.getBoundingClientRect().height));
+  check("…its buttons large enough for a finger", sizes.length > 3 && Math.min(...sizes) >= 40, sizes.join());
+  const found = await audit(pg);
+  check("axe, a chart on a phone", found.length === 0, found.join(", "));
+  await pg.close();
+}
+
 // ── A tablet: a finger chooses, and types with a second tap ─────────────────────────────────────────────────────────
 {
   const pg = await page({ width: 820, height: 1100, hasTouch: true, isMobile: true });

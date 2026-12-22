@@ -1,4 +1,5 @@
 import { Book, type Cell } from "./book.ts";
+import { type Chart, chartsOn } from "./chart.ts";
 import { Conditions, type Given } from "./conditions.ts";
 import { type Filter, filterIn, type Shown, withFilter, withHidden } from "./filter.ts";
 import { isDateFormat, show } from "./format.ts";
@@ -36,6 +37,7 @@ export interface SheetLayout {
   /** Excel's own tables: a filter in one is the table's, not the sheet's. */
   readonly tables: readonly { readonly part: string; readonly area: Block; readonly totalRows: number }[];
   readonly filters: readonly Filter[];
+  readonly charts: readonly Chart[];
 }
 
 interface SheetPart extends SheetLayout {
@@ -168,6 +170,7 @@ export class WorkbookFile {
       parts.push({
         ...layoutIn(xml),
         tables,
+        charts: await chartsOn(pack, beside),
         filters,
         filtersWere: filters,
         tall,
@@ -720,9 +723,9 @@ function recalculated(workbook: string): string {
 
 // ── Reading ─────────────────────────────────────────────────────────────────────────────────────────────────────────
 
-function layoutIn(
-  xml: string,
-): Omit<SheetLayout, "name" | "hidden" | "heights" | "notes" | "widths" | "tables" | "filters"> & { readonly widths: Map<number, number> } {
+function layoutIn(xml: string): Omit<SheetLayout, "name" | "hidden" | "heights" | "notes" | "widths" | "tables" | "filters" | "charts"> & {
+  readonly widths: Map<number, number>;
+} {
   const format = element(xml, "sheetFormatPr")?.attributes ?? "";
   const base = numberAttribute(format, "baseColWidth");
   const columnWidth = numberAttribute(format, "defaultColWidth") ?? (base === null ? 8.71 : base + 0.71);

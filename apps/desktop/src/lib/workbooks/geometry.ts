@@ -24,8 +24,13 @@ const MORE_COLUMNS = 4;
 export function geometryOf(desk: Desk, sheet: number, rowHeight: number, measure: (text: string, bold: boolean) => number): Geometry {
   const layout = desk.sheets[sheet];
   const used = desk.file.book.sheet(sheet).used;
-  const columns = Math.max(used.column + 1 + MORE_COLUMNS, 12);
-  const rows = used.row + 1 + MORE_ROWS;
+  // A chart may reach past the last cell: there is room for it all.
+  const reach = (layout?.charts ?? []).map((c) => ({
+    column: c.to?.column ?? c.from.column + Math.ceil((c.from.across + (c.size?.width ?? 0)) / 60),
+    row: c.to?.row ?? c.from.row + Math.ceil((c.from.down + (c.size?.height ?? 0)) / rowHeight),
+  }));
+  const columns = Math.max(used.column + 1 + MORE_COLUMNS, 12, ...reach.map((r) => r.column + 2));
+  const rows = Math.max(used.row + 1 + MORE_ROWS, ...reach.map((r) => r.row + 2));
   const merged = layout?.merged ?? [];
   const inMerge = (row: number, column: number) =>
     merged.some((m) => row >= m.fromRow && row <= m.toRow && column >= m.fromColumn && column <= m.toColumn);

@@ -1,4 +1,13 @@
-import { type MadeCell, type MadeLook, type MadeSheet, makeWorkbook, platformCompression, serialOf } from "@omnie/workbook";
+import {
+  type MadeCell,
+  type MadeLook,
+  type MadeSheet,
+  makeWorkbook,
+  platformCompression,
+  type Shape,
+  serialOf,
+  WorkbookFile,
+} from "@omnie/workbook";
 
 // The demo's workbook to open, made here (no workbook file is kept in the repository): a roof job, its people and every
 // number invented. Seven sheets that draw on one another, as a contractor's own do.
@@ -192,4 +201,30 @@ const SHEETS: readonly MadeSheet[] = [
   { name: "Budget", cells: BUDGET, widths: [34, 16, 16, 16, 14], frozen: still },
   { name: "Rater", cells: PAYMENTS, widths: [34, 12, 16, 16, 16], frozen: still },
 ];
-export const exampleWorkbook = (): Promise<Uint8Array> => makeWorkbook(SHEETS, platformCompression);
+/** What each post is offered at, drawn beside the offer: the largest is seen before a number is read. */
+const DRAWN: Shape = {
+  kind: "add-chart",
+  sheet: SHEETS.findIndex((s) => s.cells === OFFER),
+  chart: {
+    kind: "bar",
+    stack: "none",
+    title: { text: null, formula: "Tilbud!$D$3" },
+    series: [
+      {
+        name: { text: null, formula: "Tilbud!$D$3" },
+        labels: "Tilbud!$A$4:$A$11",
+        counted: false,
+        values: "Tilbud!$D$4:$D$11",
+        color: "#3b68d4",
+      },
+    ],
+  },
+  at: { row: 2, column: 6, down: 0, across: 0 },
+  width: 440,
+  height: 264,
+};
+export async function exampleWorkbook(): Promise<Uint8Array> {
+  const file = await WorkbookFile.open(await makeWorkbook(SHEETS, platformCompression), platformCompression);
+  file.prove();
+  return (await file.shaped(DRAWN)).file.save();
+}

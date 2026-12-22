@@ -108,7 +108,11 @@
    Omnie's own records are worked in here too: a calculation, a budget, a payment plan, a stade and a person's month of hours
    open as a workbook and are given back (`lib/*-file.ts`, `lib/sheet-back.ts`). The record stays the truth: only what a
    person may change is read, against the record as it is, and a sheet that can't be read whole changes nothing.
-   Not in it yet: sorting, filtering and row heights; charts, which stay in the file but aren't drawn.
+   Lists are sorted and filtered. Charts are drawn from the cells as they are now, and new ones are written into the file as
+   Excel's own (`packages/workbook/src/chart.ts`), without a copy of the figures: a program that shows a file without reading its
+   cells shows such a chart empty. Putting one in, moving it or taking it off gives the file another shape, so in a shared workbook
+   it can't be put together with what someone else changed meanwhile, as with rows and sheets.
+   Not in it yet: row heights; pictures and radar, bubble and stock charts, which stay in the file but aren't drawn.
 3. The store: file, versions, erasing, roles, conflicts. Tested with invented workbooks only.
    Built 2026-12-22: `apps/portal/src/store/workbooks.ts` and `workbooks.ts` (store migration 5, `/api/workbooks`), and in
    the app `lib/workbooks/shared.ts`, `merge.ts` and `views/workbook-shared.tsx`. A workbook is shared by the person who has it

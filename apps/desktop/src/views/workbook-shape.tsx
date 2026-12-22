@@ -147,6 +147,16 @@ export function SortButton({
   );
 }
 
+/** One press, and the list one stands in is a chart. */
+export function ChartButton({ t, make, className }: { t: DesktopUi; make: () => void; className?: string }) {
+  const { make: label } = t.workbooks.chart;
+  return (
+    <QuietButton aria-label={label} title={label} className={cn("px-2", className)} onClick={make}>
+      <Icon name="chartColumn" />
+    </QuietButton>
+  );
+}
+
 /** Above the sheet, beside Σ. */
 export function LineButton({ t, chosen, act, done }: { t: DesktopUi; chosen: Chosen; act: LineAct; done: (e: Event) => void }) {
   const { title } = t.workbooks.lines;
@@ -172,6 +182,7 @@ export function PressMenu({
   act,
   cells,
   sorting,
+  chart,
   close,
   done,
 }: {
@@ -181,6 +192,7 @@ export function PressMenu({
   act: LineAct;
   cells: { readonly cut: () => void; readonly copy: () => void; readonly paste: () => void; readonly clear: () => void };
   sorting: Sorting;
+  chart: () => void;
   close: () => void;
   done: (e: Event) => void;
 }) {
@@ -203,6 +215,10 @@ export function PressMenu({
         {chosen.whole === "row" ? null : (
           <>
             <SortItems t={t} sorting={sorting} here />
+            <DropdownMenuItem onSelect={chart}>
+              <Icon name="chartColumn" />
+              {t.workbooks.chart.make}
+            </DropdownMenuItem>
             <DropdownMenuSeparator />
           </>
         )}
