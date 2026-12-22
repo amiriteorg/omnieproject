@@ -55,7 +55,7 @@ export function findPlaces<T extends { readonly label: string; readonly also: st
 // "036" for a project numbered "36" (e-conomic's) or the reverse: leading zeros don't count.
 const bare = (s: string) => s.replace(/^0+(?=\d)/, "");
 
-function rank(row: ProjectRow, words: readonly string[], whole: string): number | null {
+function rank(row: Pick<ProjectRow, "number" | "name">, words: readonly string[], whole: string): number | null {
   const number = fold(row.number);
   const name = fold(row.name);
   const both = `${number} ${bare(number)} ${name}`;
@@ -68,13 +68,13 @@ function rank(row: ProjectRow, words: readonly string[], whole: string): number 
 
 /** The projects that fit what was typed, the best first, otherwise in the order given; every project for nothing
  * typed. */
-export function findProjects(rows: readonly ProjectRow[], query: string): ProjectRow[] {
+export function findProjects<T extends Pick<ProjectRow, "number" | "name">>(rows: readonly T[], query: string): T[] {
   const whole = fold(query).trim().replace(/\s+/g, " ");
   if (whole === "") return [...rows];
   const words = whole.split(" ");
   return rows
     .map((row, i) => ({ row, i, r: rank(row, words, whole) }))
-    .filter((x): x is { row: ProjectRow; i: number; r: number } => x.r !== null)
+    .filter((x): x is { row: T; i: number; r: number } => x.r !== null)
     .sort((a, b) => a.r - b.r || a.i - b.i)
     .map((x) => x.row);
 }

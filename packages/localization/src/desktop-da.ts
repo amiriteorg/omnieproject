@@ -534,6 +534,8 @@ export const desktopDa: DesktopUi = {
     open: "Søg eller gå til…",
     label: "Gå til et projekt eller et sted",
     placeholder: "Projekt eller sted",
+    placeholderAll: "Projekt, kalkulation eller sted",
+    calculation: "Kalkulation",
     choices: "Valg",
     none: "Intet passer.",
     // Words a place is also looked for by, comma-separated: Gå til finds it by any of them as well as by its name.
@@ -556,6 +558,7 @@ export const desktopDa: DesktopUi = {
       sources: "e-conomic, excel, import, forbindelser",
       settings: "sprog, tema, mørk, konto, agenter, mcp, ai",
       closeMonth: "månedsafslutning, luk måned",
+      newCalculation: "nyt tilbud, opret, start",
     },
     found: "{count} valg",
     foundOne: "1 valg",

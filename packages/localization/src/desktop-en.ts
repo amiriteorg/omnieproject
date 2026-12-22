@@ -536,6 +536,8 @@ const EN = {
     open: "Search or go to…",
     label: "Go to a project or a place",
     placeholder: "Project or place",
+    placeholderAll: "Project, estimate or place",
+    calculation: "Estimate",
     choices: "Choices",
     none: "Nothing matches.",
     // Words a place is also looked for by, comma-separated: Go to finds it by any of them as well as by its name.
@@ -558,6 +560,7 @@ const EN = {
       sources: "e-conomic, excel, import, connections",
       settings: "language, theme, dark, account, agents, mcp, ai",
       closeMonth: "month end, close",
+      newCalculation: "new quote, new offer, create, start",
     },
     found: "{count} choices",
     foundOne: "1 choice",

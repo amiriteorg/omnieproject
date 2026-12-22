@@ -126,6 +126,26 @@ const pick = (pg, name, buffer) => pg.locator('input[type="file"]').setInputFile
 
 {
   const pg = await page();
+  await toCalculations(pg);
+  // A calculation is found by its name, over its own list too, and a new one begun, from wherever one is.
+  await pg.keyboard.press("Meta+k");
+  await pg.keyboard.type("eksempelvej");
+  const named = pg.getByRole("option", { name: /Eksempelvej 7, tilbud/ });
+  await named.waitFor({ timeout: 10_000 });
+  await pg.keyboard.press("Enter");
+  await pg.getByRole("heading", { name: /Eksempelvej 7/, level: 1 }).waitFor({ timeout: 10_000 });
+  check("Gå til finds a calculation by its name and opens it, over Kalkulationer itself", true);
+  await pg.goto(`${url}#/tidslinje`);
+  await pg.getByRole("heading", { name: "Tidslinje", level: 1 }).waitFor();
+  await pg.keyboard.press("Meta+k");
+  await pg.keyboard.type("nyt tilbud");
+  await pg.keyboard.press("Enter");
+  await pg.getByRole("heading", { name: /Ny kalkulation/, level: 1 }).waitFor({ timeout: 10_000 });
+  check("Gå til begins a new one from another page", true);
+  await pg.close();
+}
+{
+  const pg = await page();
   // The place: in the sidebar without a ⌘ number (the numbers stay as they were), and in Gå til.
   const nav = pg.getByRole("navigation").getByRole("button", { name: /^Kalkulationer/ });
   check("the sidebar offers Kalkulationer, without a ⌘ number", (await nav.count()) === 1 && !/⌘/.test(await nav.innerText()));
@@ -141,7 +161,6 @@ const pick = (pg, name, buffer) => pg.locator('input[type="file"]').setInputFile
     await pg.locator("main h1").evaluate((e) => e === document.activeElement),
     await pg.evaluate(() => document.activeElement?.tagName ?? ""),
   );
-
   await toCalculations(pg);
   const rows = await listRows(pg);
   check(

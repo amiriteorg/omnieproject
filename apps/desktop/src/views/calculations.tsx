@@ -30,8 +30,8 @@ let lastOpened: Opened | null = null;
 /** Asked for from Tilbud: a new calculation, once the list it starts from is read; and the way back there. */
 let newWanted = false;
 let wayBack: (() => void) | null = null;
-/** Opens a calculation, or a new one, the next time the place is shown; closed, it goes `back`. */
-export function showInCalculations(which: string | "new", back: () => void): void {
+/** Opens a calculation, or a new one, the next time the place is shown; closed, it goes `back`, or to the list. */
+export function showInCalculations(which: string | "new", back: (() => void) | null): void {
   newWanted = which === "new";
   // One begun and not saved yet is opened as it was left (the audit of 2026-12-22); else the record.
   lastOpened = which === "new" ? null : (keptDrafts().get(which)?.opened ?? { kind: "stored", id: which });

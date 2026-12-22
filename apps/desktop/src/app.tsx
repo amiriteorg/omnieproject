@@ -20,7 +20,7 @@ import { createLangChooser, hasStoredLang, rememberLang, startedWithoutStoredLan
 import { type OwnBudget, withOwnProjects } from "./lib/own-projects.ts";
 import { localToday } from "./lib/phases.ts";
 import { MAC } from "./lib/platform.ts";
-import { actInDemo, DEMO_FITTER, recordsHere, TIMESHEET_READERS } from "./lib/records.ts";
+import { actInDemo, DEMO_FITTER, mayWrite, recordsHere, TIMESHEET_READERS } from "./lib/records.ts";
 import { recall, remember } from "./lib/remember.ts";
 import { startPlace } from "./lib/start-place.ts";
 import { sheetsToFix } from "./lib/to-fix.ts";
@@ -590,11 +590,22 @@ export function App() {
       .catch(() => {})
       .finally(() => go("subcontracts"));
   // And Kalkulationer's, from Tilbud: a quote's calculation, or a new one.
-  const toCalculation = (which: string | "new") =>
+  const toCalculation = (which: string | "new", back: (() => void) | null = () => go("quotes")) =>
     void import("./views/calculations.tsx")
-      .then((m) => m.showInCalculations(which, () => go("quotes")))
+      .then((m) => m.showInCalculations(which, back))
       .catch(() => {})
-      .finally(() => go("calculations"));
+      .finally(() => {
+        // From Gå til over Kalkulationer itself: shown afresh, so it opens what was asked for.
+        setCalculationsAsked((n) => n + 1);
+        go("calculations");
+      });
+  const [calculationsAsked, setCalculationsAsked] = useState(0);
+  // The calculations Gå til finds by name.
+  const readCalculations = async () => {
+    const records = await recordsHere(recordsOf);
+    const got = await records?.list("calculation");
+    return got?.ok ? got.value.records.map((c) => ({ id: c.id, number: c.project ?? "", name: c.title })) : [];
+  };
   // How many things wait on I dag, once it has been read: beside it in the menu.
   const [waits, setWaits] = useState<number | null>(null);
   const todayWays = { toPaymentPlans, toStade, toSubcontracts, toHours: hours ? () => go("hours") : null, toQuotes: () => go("quotes") };
@@ -878,6 +889,7 @@ export function App() {
                 />
               ) : place === "calculations" ? (
                 <CalculationsView
+                  key={calculationsAsked}
                   t={t}
                   lang={lang}
                   orgId={capabilities.demo ? null : (portalSession?.orgId ?? null)}
@@ -1044,6 +1056,19 @@ export function App() {
             setLanding((n) => n + 1);
             setView({ kind: "project", key, from: listPlace });
           }}
+          readCalculations={calculations && (capabilities.demo || portalAsked) ? readCalculations : undefined}
+          onCalculation={(id) => {
+            setLanding((n) => n + 1);
+            toCalculation(id, null);
+          }}
+          onNewCalculation={
+            calculations && mayWrite(recordsRole)
+              ? () => {
+                  setLanding((n) => n + 1);
+                  toCalculation("new", null);
+                }
+              : undefined
+          }
           onCloseMonth={
             closeOffered
               ? () => {
