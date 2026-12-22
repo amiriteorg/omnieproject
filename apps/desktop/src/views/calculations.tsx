@@ -240,7 +240,7 @@ export function CalculationsView({
             <thead>
               <tr>
                 <th className={HEAD}>{c.columns.title}</th>
-                <th className={HEAD}>{c.columns.project}</th>
+                <th className={cn(HEAD, "@max-[480px]/work:hidden")}>{c.columns.project}</th>
                 <th className={HEAD}>{c.columns.state}</th>
                 <th className={cn(HEAD, "hidden @min-[700px]/work:table-cell")}>{c.columns.saved}</th>
               </tr>
@@ -253,7 +253,7 @@ export function CalculationsView({
                       {d.working.title.trim() || c.newTitle}
                     </button>
                   </td>
-                  <td className={cn(CELL, "text-ink-2")}>{projectName(d.working.project)}</td>
+                  <td className={cn(CELL, "text-ink-2 @max-[480px]/work:hidden")}>{projectName(d.working.project)}</td>
                   <td className={cn(CELL, "whitespace-nowrap font-medium text-ink")}>{c.newDraft}</td>
                   <td className={cn(CELL, "hidden @min-[700px]/work:table-cell")} />
                 </tr>
@@ -264,8 +264,12 @@ export function CalculationsView({
                     <button type="button" className={ROW_LINK} onClick={() => open({ kind: "stored", id: r.id })}>
                       {r.title}
                     </button>
+                    {/* On a phone the project has no column: under the name, where there is one. */}
+                    {r.project ? (
+                      <span className="block text-ink-3 text-note @min-[480px]/work:hidden">{projectName(r.project)}</span>
+                    ) : null}
                   </td>
-                  <td className={cn(CELL, "text-ink-2")}>{projectName(r.project)}</td>
+                  <td className={cn(CELL, "text-ink-2 @max-[480px]/work:hidden")}>{projectName(r.project)}</td>
                   <td className={cn(CELL, "whitespace-nowrap", r.state === "approved" ? "text-good" : "text-ink-2")}>
                     <span className="inline-flex items-center gap-1.5">
                       {r.state === "approved" ? <Icon name="check" size={15} /> : null}

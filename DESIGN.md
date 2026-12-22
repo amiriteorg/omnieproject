@@ -1,135 +1,131 @@
 ---
 name: Omnie Project
-description: A project's money as black and white as a sheet, one blue for what is chosen, red only where something is wrong; built on shadcn/ui.
+description: A project's money as black and white as a sheet. One line leads each page, the rest steps back; one blue for what is chosen, a hue only in the mark that needs it; built on shadcn/ui.
 colors:
-  ground: "#0b0b0b"
-  sidebar: "#0b0b0b"
-  surface: "#111111"
-  surface-2: "#1a1a1a"
-  field: "#0f0f0f"
-  line: "#222222"
-  line-strong: "#444444"
-  rim: "#4a4a4a"
-  hover: "rgba(255, 255, 255, 0.055)"
-  ink: "#f2f2f2"
-  ink-2: "#b8b8b8"
-  ink-3: "#929292"
-  blue: "#6ea3ff"
-  blue-soft: "rgba(59, 130, 246, 0.26)"
-  action: "#f2f2f2"
-  action-ink: "#0b0b0b"
-  status-good: "#b8b8b8"
-  status-warn: "#e8b04a"
-  status-bad: "#ff6b5e"
+  ground: "#0f1011"
+  sidebar: "#090a0b"
+  surface: "#0f1011"
+  surface-2: "#17181a"
+  field: "#0f1011"
+  line: "#222326"
+  line-strong: "#383a3f"
+  rim: "#4d4f55"
+  hover: "rgba(255, 255, 255, 0.05)"
+  ink: "#eff0f1"
+  ink-2: "#b8bcc4"
+  ink-3: "#9094a0"
+  blue: "#7f9ff0"
+  blue-soft: "rgba(94, 128, 220, 0.28)"
+  action: "#e5e5e6"
+  action-ink: "#08090a"
+  status-good: "#b8bcc4"
+  status-warn: "#e0ad4c"
+  status-bad: "#f0716a"
   status-good-soft: "rgba(255, 255, 255, 0.05)"
   status-warn-soft: "rgba(232, 176, 74, 0.1)"
   status-bad-soft: "rgba(255, 107, 94, 0.1)"
-  track: "#262626"
+  track: "#24252a"
   dots: "rgba(255, 255, 255, 0.24)"
-  fill: "#e4e4e4"
-  series-cost: "#6a6a6a"
-  series-invoiced: "#4a8cf8"
-  series-earned: "#f2f2f2"
-  swarm-rest: "#d6d6d6"
-  swarm-aside: "#444444"
+  fill: "#dfe0e3"
+  series-cost: "#686b73"
+  series-invoiced: "#6489e6"
+  series-earned: "#eff0f1"
+  swarm-rest: "#d3d4d8"
+  swarm-aside: "#43454b"
   swarm-quiet: "rgba(255, 255, 255, 0.16)"
   swarm-coming: "#1c3462"
-  pane: "#161616"
-  ground-light: "#f7f7f5"
-  sidebar-light: "#f1f1ee"
+  pane: "#151618"
+  gain: "#4cc283"
+  ground-light: "#ffffff"
+  sidebar-light: "#f8f8f8"
   surface-light: "#ffffff"
-  surface-2-light: "#f4f4f1"
+  surface-2-light: "#f6f6f7"
   field-light: "#ffffff"
-  line-light: "#e8e8e4"
-  line-strong-light: "#c9c9c3"
-  rim-light: "#8c8c86"
-  hover-light: "rgba(20, 20, 10, 0.045)"
-  ink-light: "#0f0f0e"
-  ink-2-light: "#3f3f3c"
-  ink-3-light: "#63635e"
-  blue-light: "#1a5ce0"
-  blue-soft-light: "rgba(26, 92, 224, 0.16)"
-  action-light: "#0f0f0e"
+  line-light: "#e9e8ea"
+  line-strong-light: "#d6d5d9"
+  rim-light: "#86848d"
+  hover-light: "rgba(20, 22, 30, 0.04)"
+  ink-light: "#25272c"
+  ink-2-light: "#4a4d55"
+  ink-3-light: "#62616a"
+  blue-light: "#2a5bca"
+  blue-soft-light: "rgba(45, 95, 208, 0.14)"
+  action-light: "#282a30"
   action-ink-light: "#ffffff"
-  status-good-light: "#3f3f3c"
-  status-warn-light: "#8a5000"
-  status-bad-light: "#c42f1a"
+  status-good-light: "#4a4d55"
+  status-warn-light: "#8a5200"
+  status-bad-light: "#bb2e1c"
   status-good-soft-light: "rgba(0, 0, 0, 0.04)"
   status-warn-soft-light: "rgba(190, 120, 0, 0.08)"
   status-bad-soft-light: "rgba(196, 47, 26, 0.06)"
-  track-light: "#ecece8"
-  dots-light: "rgba(20, 20, 10, 0.2)"
-  fill-light: "#1c1c1a"
-  series-cost-light: "#949490"
-  series-invoiced-light: "#1f5fe6"
-  series-earned-light: "#0f0f0e"
-  swarm-rest-light: "#33332f"
-  swarm-aside-light: "#d2d2cc"
-  swarm-quiet-light: "rgba(20, 20, 10, 0.12)"
+  track-light: "#ececef"
+  dots-light: "rgba(20, 22, 30, 0.2)"
+  fill-light: "#282a30"
+  series-cost-light: "#8f9097"
+  series-invoiced-light: "#4a76dc"
+  series-earned-light: "#1f2126"
+  swarm-rest-light: "#383a41"
+  swarm-aside-light: "#d3d4d8"
+  swarm-quiet-light: "rgba(20, 22, 30, 0.12)"
   swarm-coming-light: "#cfe0ff"
   pane-light: "#ffffff"
+  gain-light: "#177142"
 typography:
-  wordmark:
-    fontFamily: "-apple-system, BlinkMacSystemFont, SF Pro Text, Segoe UI, system-ui, sans-serif"
-    fontSize: "17px"
-    fontWeight: 700
-    letterSpacing: "-0.02em"
-  headline:
-    fontFamily: "-apple-system, BlinkMacSystemFont, SF Pro Text, Segoe UI, system-ui, sans-serif"
-    fontSize: "30px"
-    fontWeight: 650
+  answer:
+    fontFamily: "Inter, -apple-system, BlinkMacSystemFont, Segoe UI, system-ui, sans-serif"
+    fontSize: "28px"
+    fontWeight: 590
     lineHeight: 1.15
-    letterSpacing: "-0.025em"
+    letterSpacing: "-0.028em"
+    fontFeature: "tnum"
   figure:
-    fontFamily: "-apple-system, BlinkMacSystemFont, SF Pro Text, Segoe UI, system-ui, sans-serif"
-    fontSize: "24px"
-    fontWeight: 600
-    lineHeight: 1.2
-    letterSpacing: "-0.02em"
+    fontFamily: "Inter, -apple-system, BlinkMacSystemFont, Segoe UI, system-ui, sans-serif"
+    fontSize: "20px"
+    fontWeight: 590
+    lineHeight: 1.3
+    letterSpacing: "-0.018em"
+  lead:
+    fontFamily: "Inter, -apple-system, BlinkMacSystemFont, Segoe UI, system-ui, sans-serif"
+    fontSize: "16px"
+    fontWeight: 510
+    lineHeight: 1.25
+    letterSpacing: "-0.015em"
     fontFeature: "tnum"
-  section-title:
-    fontFamily: "-apple-system, BlinkMacSystemFont, SF Pro Text, Segoe UI, system-ui, sans-serif"
-    fontSize: "15px"
-    fontWeight: 600
-    letterSpacing: "-0.005em"
+  title:
+    fontFamily: "Inter, -apple-system, BlinkMacSystemFont, Segoe UI, system-ui, sans-serif"
+    fontSize: "14px"
+    fontWeight: 590
+    letterSpacing: "-0.01em"
   body:
-    fontFamily: "-apple-system, BlinkMacSystemFont, SF Pro Text, Segoe UI, system-ui, sans-serif"
-    fontSize: "14px"
-    fontWeight: 400
-    lineHeight: 1.45
-  label:
-    fontFamily: "-apple-system, BlinkMacSystemFont, SF Pro Text, Segoe UI, system-ui, sans-serif"
-    fontSize: "14px"
-    fontWeight: 500
-  status:
-    fontFamily: "-apple-system, BlinkMacSystemFont, SF Pro Text, Segoe UI, system-ui, sans-serif"
+    fontFamily: "Inter, -apple-system, BlinkMacSystemFont, Segoe UI, system-ui, sans-serif"
     fontSize: "13px"
-    fontWeight: 500
+    fontWeight: 400
+    lineHeight: 1.5
+    letterSpacing: "-0.01em"
+  label:
+    fontFamily: "Inter, -apple-system, BlinkMacSystemFont, Segoe UI, system-ui, sans-serif"
+    fontSize: "13px"
+    fontWeight: 510
+  status:
+    fontFamily: "Inter, -apple-system, BlinkMacSystemFont, Segoe UI, system-ui, sans-serif"
+    fontSize: "13px"
+    fontWeight: 510
   note:
-    fontFamily: "-apple-system, BlinkMacSystemFont, SF Pro Text, Segoe UI, system-ui, sans-serif"
-    fontSize: "12.5px"
+    fontFamily: "Inter, -apple-system, BlinkMacSystemFont, Segoe UI, system-ui, sans-serif"
+    fontSize: "12px"
     fontWeight: 400
     fontFeature: "tnum"
-  group-label:
-    fontFamily: "-apple-system, BlinkMacSystemFont, SF Pro Text, Segoe UI, system-ui, sans-serif"
-    fontSize: "11px"
-    fontWeight: 500
-    letterSpacing: "0.07em"
-  source-tag:
-    fontFamily: "-apple-system, BlinkMacSystemFont, SF Pro Text, Segoe UI, system-ui, sans-serif"
-    fontSize: "10.5px"
-    fontWeight: 600
   mono:
     fontFamily: "JetBrains Mono, ui-monospace, monospace"
-    fontSize: "12.5px"
+    fontSize: "12px"
     fontWeight: 400
 rounded:
   bar: "3px"
   bar-large: "4px"
-  sm: "6px"
-  md: "9px"
-  lg: "12px"
-  xl: "14px"
+  sm: "4px"
+  md: "6px"
+  lg: "8px"
+  xl: "10px"
   pill: "999px"
 spacing:
   xs: "4px"
@@ -137,18 +133,18 @@ spacing:
   md: "12px"
   lg: "16px"
   xl: "20px"
-  gutter: "32px"
+  gutter: "28px"
 components:
   button-primary:
     backgroundColor: "{colors.action}"
     textColor: "{colors.action-ink}"
     typography: "{typography.label}"
-    rounded: "{rounded.md}"
-    height: "32px"
+    rounded: "{rounded.pill}"
+    height: "28px"
   button-quiet:
     backgroundColor: "{colors.surface-2}"
     textColor: "{colors.ink}"
-    rounded: "{rounded.md}"
+    rounded: "{rounded.pill}"
     height: "28px"
   button-quiet-hover:
     backgroundColor: "{colors.hover}"
@@ -159,32 +155,31 @@ components:
     backgroundColor: "transparent"
     textColor: "{colors.ink-2}"
     rounded: "{rounded.md}"
-    height: "32px"
+    height: "28px"
   nav-item-current:
-    backgroundColor: "{colors.surface}"
+    backgroundColor: "{colors.hover}"
     textColor: "{colors.ink}"
   goto-field:
     backgroundColor: "{colors.field}"
     textColor: "{colors.ink-3}"
     rounded: "{rounded.md}"
   panel:
-    backgroundColor: "{colors.surface}"
+    backgroundColor: "{colors.ground}"
     textColor: "{colors.ink}"
-    rounded: "{rounded.xl}"
-    padding: "16px 20px"
+    padding: "0"
   kpi:
-    backgroundColor: "{colors.surface}"
-    rounded: "{rounded.xl}"
-    padding: "16px 18px 17px"
+    backgroundColor: "transparent"
+    typography: "{typography.lead}"
+    padding: "0"
   read-card:
     backgroundColor: "{colors.surface}"
     rounded: "{rounded.lg}"
     padding: "12px"
   status-over-budget:
-    textColor: "{colors.status-bad}"
+    textColor: "{colors.ink}"
     typography: "{typography.status}"
   status-needs-attention:
-    textColor: "{colors.status-warn}"
+    textColor: "{colors.ink}"
     typography: "{typography.status}"
   status-on-track:
     textColor: "{colors.status-good}"
@@ -209,7 +204,7 @@ components:
     padding: "6px 12px"
   banner-critical:
     backgroundColor: "{colors.status-bad-soft}"
-    textColor: "{colors.status-bad}"
+    textColor: "{colors.ink}"
     rounded: "{rounded.lg}"
     padding: "11px 14px"
 ---
@@ -226,10 +221,25 @@ The figures are the brightest thing on the page; everything that isn't a figure 
 says what is chosen, held or invoiced. Red and amber appear only where something is wrong or waits. Nothing glows,
 blurs, shines or floats for its own sake, and a word is there only if the figure can't say it.
 
+**What the eye meets first** (the owner, 2026-12-22, of the pages as they were: "all those numbers, text, it's a mess, my
+eyes don't know where to go, or what I'm even looking at", and of what to learn from: "look at Linear"). Linear's own app was
+measured in the browser that day, not remembered: nearly everything in it is 13px, one title is 24px, the weights are 400,
+510 and 590, and colour is in the small mark and never in the words. Notion, Raycast and Arc were read beside it. Four
+rules came of it, and they come before any other in this file:
+1. **The answer first.** A page opens with one sentence or one figure, larger than anything under it (`figure`, or `answer`
+   on a page opened for a single amount). Its key figures follow at `lead`, 510. A page has one of these, not eight.
+2. **One bar, one strong button.** Every page has the same 48px bar: where you are at the left, what you can do at the right,
+   and the one filled button last. What is done seldom is behind ⋯ (`components/more-menu.tsx`), each with its shortcut.
+3. **Structure is felt, not drawn.** No box round a panel or a figure. Space, one hairline and the text's own edge say what
+   belongs together. The menu is a step dimmer than the page; a row's actions come forward as it is pointed at, and on touch
+   are in the row when it is opened.
+4. **Familiar.** A list, a board and a chart of the same things, one press apart (Tilbud); nothing that has to be learnt
+   first. Arc's makers wrote that its novelty cost it its users.
+
 **Light** is where the app starts, because a sheet is white and people who live in Excel should know where they are (the
 owner, 2026-12-22: "clean trustworthy minimal functional fast and recognizable for people used to working in
-spreadsheets"; `<html data-theme="light">` in `apps/desktop/index.html`, `storedTheme()` in `app.tsx`). White cards
-lifted softly off barely warm paper, true black figures, bars and dots, a black primary button, thin edges. **Dark** is
+spreadsheets"; `<html data-theme="light">` in `apps/desktop/index.html`, `storedTheme()` in `app.tsx`). One white sheet
+beside a dimmer menu, a soft cool ink rather than black, thin edges, an ink primary button. **Dark** is
 one press away and drawn for itself, never turned round from light: a near-black ground, one grey step per layer, white
 figures, bars and dots, a white primary button. A change to one theme is looked at in the other before it is kept.
 
@@ -290,12 +300,12 @@ not a house style, and an instrument earns its place by answering faster than th
 
 **Key Characteristics:**
 - Monochrome in both themes; light by default, dark one press away; every token defined once per theme in `index.css`.
-- White figures on black, black figures on white. The primary action is ink, not a colour.
+- Light figures on near-black, soft ink figures on white. The primary action is ink, not a colour.
 - One blue: selection, focus, what is held, and what is invoiced.
 - On track is grey, since nothing needs doing. Amber waits, red is wrong; nothing else is coloured.
 - Bars and dots are solid ink on a quiet track. No gradient, blur, glow or lit rim anywhere.
 - What opens over the page is a solid pane with a thin edge.
-- Platform sans, tabular figures, solid ink titles.
+- Inter, tabular figures, solid ink titles; six sizes and no others.
 
 ## Colors
 
@@ -311,8 +321,8 @@ plain key and the light value under `-light`. Contrasts are computed when a valu
   list (`--color-highlight`). As a mark it is a step livelier (`series-invoiced`).
 
 ### Neutral
-- **Ground** (`ground`) and **Sidebar** (`sidebar`): one near-black in dark, parted by a hairline; paper and a shade
-  deeper in light.
+- **Ground** (`ground`) and **Sidebar** (`sidebar`): the page, and the menu a step dimmer, in both themes. The greys lean
+  a little cool (Linear's light ink is `#282a30`; ours, `ink-light`, is a hair deeper).
 - **Surface** (`surface`): panels, key figures, the e-conomic card. **Surface 2** (`surface-2`): one step up.
 - **Hairline** (`line`): every border by default. **Strong line** (`line-strong`): an input's border, scroll bar thumbs.
 - **Hover** (`hover`): the tint under a pointer; shadcn/ui's `accent` is mapped here.
@@ -321,7 +331,8 @@ plain key and the light value under `-light`. Contrasts are computed when a valu
 
 ### Status
 - **Warn** and **Bad** (`status-warn`, `status-bad`), each with a soft wash (`status-*-soft`) for a banner. **Good**
-  (`status-good`) is Ink 2: on track is said by its icon and word, and needs no colour.
+  (`status-good`) is Ink 2: on track is said by its icon and word, and needs no colour. **Gain** (`gain`) is the one green:
+  money earned and a job won, never "all is well".
 
 ### Bars and charts
 - **Track** (`track`): a bar's quiet ground. **Fill** (`fill`): the used share, solid ink. **Dots** (`dots`): what is left,
@@ -352,8 +363,9 @@ plain key and the light value under `-light`. Contrasts are computed when a valu
 describes the glass world and waits to be made again.
 
 ### Named Rules
-**The Status Rule.** Red is over budget or overdue, amber needs attention, and on track is grey: always beside a drawn icon
-and a word. An action is never coloured by status; a removal's button is not red.
+**The Status Rule.** Red is over budget or overdue, amber needs attention, and on track is grey: always a drawn icon and a
+word. The icon wears the hue and the word is in ink (`index.css`, `.text-warn:has(> svg)`); a word with no icon beside it
+keeps its hue. An action is never coloured by status; a removal's button is not red.
 
 **The One Blue Rule.** Blue is what is chosen, focused, held or invoiced. It is never a status or decoration, and never the
 primary action, which is ink.
@@ -366,23 +378,21 @@ WCAG 2.2 A/AA audit (`apps/desktop/e2e/axe-audit.mjs`) runs on every place and o
 
 ## Typography
 
-**Body Font:** the platform's own sans (`-apple-system`, SF Pro Text on macOS, Segoe UI on Windows, then `system-ui`)
+**Body Font:** Inter, self-hosted (OFL, `public/fonts/inter-latin.woff2`), variable, with its optical sizes
 **Label/Mono Font:** JetBrains Mono, self-hosted (OFL), for machine text only: paths, file names, a setup's JSON or TOML
 
-**Character:** One quiet system face, set at a 14px rem, with weight and size carrying every title. Numbers line up.
+**Character:** One quiet face, slightly tightened (−0.01em). Rank comes from weight and grey before size: 510 (`font-medium`)
+and 590 (`font-semibold`), between the usual steps, are enough to rank a word and never enough to shout it.
 
 ### Hierarchy
-- **Headline** (650, 30px, 1.15, −0.025em): a page's title in solid ink, with one summary line under it in Ink 3.
-- **Figure** (600, 24px, 1.2, −0.02em, tabular): a key figure; its øre and currency quiet at 0.62em in Ink 3 (in a
-  negative amount they keep its red); a true minus sign (U+2212).
-- **Section title** (600, 15px, −0.005em): a panel's heading; its description under it at 13px Ink 3, at most 68ch.
-- **Body** (400, 14px, 1.45); **Label** (500, 14px): a setting's name, the current place.
-- **Status** (500, 13px): a status word beside its 16px icon, never wrapping.
-- **Note** (400, 12.5px, tabular): a bar's figures, a freshness, a panel's foot saying where its figures come from.
-- **Source tag** (600, 10.5px, Ink 3, in a strong hairline, 5px corners): "Budgetark" or "Prognose" before a figure
-  from somewhere other than its column's usual source.
-- **Group label** (500, 11px, 0.07em, uppercase, Ink 3): the sidebar's Overblik and Opsætning, and nowhere else.
-- **Wordmark** (700, 17px, −0.02em): "Omnie" in solid ink beside the mark.
+Six sizes, tokens in `index.css` (`--type-*`), and no others:
+- **Answer** (590, 28px, 1.15, tabular): the one amount a page is opened for (a calculation's price, a fitter's week).
+- **Figure** (590, 20px, 1.3): the sentence a page opens with, a record's name.
+- **Lead** (510, 16px, 1.25, tabular): a key figure; a chart's sentence (590). Øre and currency quiet at 0.62em in Ink 3 (in a
+  negative amount they keep its red), ",00" not shown; a true minus sign (U+2212).
+- **Title** (590, 14px): the page's name in its bar, a section's heading.
+- **Body** (400, 13px, 1.5; 14px on a phone): everything else. A row's name is 510, what goes with it Ink 3.
+- **Note** (400, 12px, tabular): a bar's figures, a freshness, a panel's foot, a column's head, a group in the menu.
 
 ### Named Rules
 **The Solid Ink Rule.** Titles and figures are solid ink. No gradient or clipped text anywhere.
@@ -391,12 +401,13 @@ WCAG 2.2 A/AA audit (`apps/desktop/e2e/axe-audit.mjs`) runs on every place and o
 
 ## Layout
 
-- **The shell:** a sticky, full-height 232px sidebar (200px under 1080px) and the work area beside it, at most
-  1480px, its padding 28/32px (24/22px under 1080px). The sidebar is 18px in on the left: the mark and organization (Omnie's menu), Gå til ⌘K, Overblik (Projekter, Tidslinje, Til rettelse,
-  Bemanding), Opsætning (Kilder, Indstillinger), and at its foot a waiting update, the e-conomic card, then the
-  language (DA/EN) and theme segments.
-- **A page:** its title and summary line, its actions to the right, then its work: a strip of four key figures (two by
-  two under a 900px work area), then panels.
+- **The shell:** the menu (220px; 60px folded, remembered) and beside it the page as one sheet with rounded corners, held in by a
+  hairline (`.window-frame`). In the menu: the mark and the organization, Gå til ⌘K, I dag and Regneark, then Salg, Udførelse,
+  Økonomi and Opsætning. Under 900px the menu is a drawer under a top bar.
+- **A page:** its bar (sticky, 48px: the way back, its name, a quiet summary; its actions, the filled one last), its sentence,
+  its key figures in one unboxed row (two by two under a 900px work area), its filters, then its work.
+- **A record** (a calculation): its work at the left, and what it is and where it stands in a quiet column at the right (260px),
+  its fields without edges until pointed at.
 - **Responsive by container:** the work area is a size container (`work`); what gives way (a money column, the KPI
   grid) is decided by its width with `@max-[…]/work:` variants, not by the window's.
 - **Two by two:** on a project's page, short sections sit in pairs from a 1,100px work area (Budget beside Til
@@ -407,8 +418,7 @@ WCAG 2.2 A/AA audit (`apps/desktop/e2e/axe-audit.mjs`) runs on every place and o
 
 ## Elevation & Depth
 
-In dark, depth is one grey step and a hairline: no shadow under a card. In light, a white card is lifted off the paper by a
-soft fall (`--shadow`). What opens over the page is the one layer above it: a solid pane with a thin edge and a wide, soft
+Depth is one grey step and a hairline in both themes; nothing on the page has a shadow. What opens over the page is the one layer above it: a solid pane with a thin edge and a wide, soft
 fall (`--glass-fall`; a tip's is tighter). A dialog's page is dimmed by a tint only, never blurred.
 
 ### Named Rules
@@ -420,9 +430,9 @@ inside a CanvasText edge.
 
 ## Shapes
 
-Radii from shadcn/ui's scale on the app's steps: 6px (a chip, a kbd, a count), 9px (a button, a field, a nav item,
-a segment group), 12px (the e-conomic card, a banner, a menu), 14px (a panel, a key figure), a pill for scroll bar
-thumbs. Bars are 6px tall with 3px corners in lists and 8px with 4px corners on a project's page. Hairlines are 1px.
+Radii: 4px (a chip, a kbd), 6px (a row in a menu, a field), 8px (a banner, a card on a board), 10px (the page, a dialog), and
+round for what is pressed (buttons, segments). Bars are 6px tall with 3px corners in lists and 8px with 4px corners on a
+project's page. Hairlines are 1px.
 
 ## Components
 
@@ -443,7 +453,8 @@ gives a little (scale .97, back on a spring), but not under reduced motion.
 - **Pressed toggle** (`PRESSED`, the status filter tabs): in ink, 500, under the row's lens (below). Under forced
   colours, outlined inside its border.
 - **Ghost:** nav items, segments, the section bar.
-- **Sizes:** a page's actions 32px, a panel's actions and toolbars 28px, a dialog's buttons 32px beside its fields.
+- **Row** (`variant="row"`): the same action on every row of a list: an edge at rest, filled as its row is pointed at.
+- **Sizes:** 28px and round; a dialog's buttons 32px beside its fields; 44px to a finger.
   Only colours and ring transition; never opacity.
 
 ### Filter tabs (Projekter)
@@ -453,13 +464,13 @@ are in ink. The chosen tab sits under the lens, which slides from tab to tab. Th
 this computer.
 
 ### Cards / Containers
-- **Panel:** the surface, 14px, hairline, and in light the pane shadow; head: section title, actions at the right (20px
-  in, 16px from the top). Beside the title, an ⓘ (24px, Ink 3; "Forklaring" and the title to a screen reader) opens what
+- **Panel:** a section of the page, with no box; head: section title, actions at the right. Beside the title, an ⓘ (24px, Ink 3; "Forklaring" and the title to a screen reader) opens what
   the panel is, 13px Ink 3 under it, and where the panel keeps records, a padlock chip ("Kun på denne computer", "Gemmes
   ikke · aldrig til AI", 11.5px Ink 3, hairline, round). In sight under the title only a line of live fact (the next
   instalment, a date, a count). A foot under a hairline for live notes, and the source as a sheet icon and "file ›
   sheet", 12.5px.
-- **Key figure:** its own pane, 16/18/17px padding; its label 13px Ink 2 (red with its icon when over), its figure.
+- **Key figure:** no box: its label in Ink 3 (with a red icon when over), its figure at `lead`, a note. What a total leaves out
+  is said; that it leaves nothing out is said only to a screen reader.
 - **The e-conomic card:** at the sidebar's foot: "e-conomic", when it was read (or the hook turning),
   and Læs igen.
 
@@ -473,7 +484,7 @@ this computer.
   draws it: the 14px icon in the status's colour , then the word.
 
 ### Navigation
-- **Nav item:** 32px ghost, Ink 2; current: ink, 500, under the places' lens (one step of fill, a 3px ink
+- **Nav item:** 28px ghost, Ink 2, its 15px icon fainter; current: ink, 500, under the places' lens (one step of fill, a 3px ink
   bar down its left edge), which slides from place to place, `aria-current="page"`, a count at its end in
   a 6px chip. Each says its shortcut (`aria-keyshortcuts` and a title).
 - **Segments:** DA/EN and the theme (moon and sun, with a tooltip word), 24px inside a 9px group; pressed is ink under
@@ -523,10 +534,10 @@ Forced colours: CanvasText, GrayText and Highlight through a probe.
 Under reduced motion nothing travels. Checked by `e2e/order-book-checks.mjs` (demo build).
 
 ### Status badge and banners
-- **Status badge:** a 16px drawn icon and the word, 13px/500, in red, amber or green; Ink 2 for the statuses that say
+- **Status badge:** a 16px drawn icon in red or amber and the word in ink, 13px/510; Ink 2 for the statuses that say
   what is missing (not read, no Budgetark, not in e-conomic, closed).
-- **Banner** (`.banner` ok, warning, critical): the status hue's soft wash, a 22% border of it, its own 16px icon drawn
-  as a mask in that hue, 12px, and a live role. Under forced colours the icon is CanvasText.
+- **Banner** (`.banner` ok, warning, critical): the status hue's soft wash, its own 16px icon drawn as a mask in that hue,
+  the words in ink, 8px, and a live role. Under forced colours the icon is CanvasText.
 
 ### Menus, dialogs and Confirm
 - **Panes:** every menu (Omnie's, the export menu), select list, tooltip, Confirm, the native dialogs

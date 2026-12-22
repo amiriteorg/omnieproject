@@ -7,6 +7,7 @@
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { launch } from "./browser.mjs";
+import { fromMenu } from "./menu.mjs";
 
 const axe = readFileSync(createRequire(import.meta.url).resolve("axe-core/axe.min.js"), "utf8");
 const url = process.argv[2] ?? "http://127.0.0.1:4810/";
@@ -457,7 +458,7 @@ const audit = async (pg) => {
   await title("Eksempelvej 7, tilbud");
   const price = async () => (await pg.locator("dl.kpis").innerText()).replace(/\s+/g, " ");
   const before = await price();
-  await pg.getByRole("button", { name: "Åbn som regneark" }).click();
+  await fromMenu(pg, "Åbn som regneark");
   await pg.locator("#workbook-sheet").waitFor();
   check(
     "a calculation opens to be worked in, nothing to give back yet",

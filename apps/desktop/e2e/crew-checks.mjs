@@ -73,7 +73,7 @@ const focused = (pg) => pg.evaluate(() => `${document.activeElement?.tagName}:${
     .locator(".view-head button.about")
     .click({ timeout: 2000 })
     .catch(() => {});
-  const head = await text(pg.locator(".view-head"));
+  const head = await text(pg.locator("section.view"));
   check(
     "the ⓘ says it is never sent to e-conomic, Omnie Connect or an AI, and the subtitle no longer does",
     head.includes("sendes aldrig til e-conomic, Omnie Connect eller en AI") && (await pg.locator(".view-head .subtitle").count()) === 0,
@@ -943,7 +943,7 @@ for (const [width, named] of [
   });
   check(
     "…at 20px, semibold, in the titles' solid ink, said to a screen reader as it changes",
-    look.size === "20px" && look.weight === "600" && look.color === look.ink && look.live === "polite",
+    look.size === "20px" && look.weight === "590" && look.color === look.ink && look.live === "polite",
     JSON.stringify(look),
   );
 

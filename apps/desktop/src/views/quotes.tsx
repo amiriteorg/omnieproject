@@ -446,7 +446,7 @@ function Row({
         drag.dragged === head.id && "opacity-50",
       )}
     >
-      <div className="grid min-h-[42px] grid-cols-[minmax(0,auto)_minmax(0,1fr)_auto_96px_28px] pointer-coarse:grid-cols-[minmax(0,auto)_minmax(0,1fr)_auto_96px_44px] items-center gap-x-3 @max-[700px]/work:grid-cols-[minmax(0,1fr)_auto_auto_auto] @max-[700px]/work:gap-y-0 @max-[700px]/work:py-2">
+      <div className="grid min-h-[42px] grid-cols-[minmax(0,auto)_minmax(0,1fr)_auto_96px_28px] @min-[700px]/work:pointer-coarse:grid-cols-[minmax(0,auto)_minmax(0,1fr)_auto_96px_44px] items-center gap-x-3 @max-[700px]/work:grid-cols-[minmax(0,1fr)_auto_auto_auto] @max-[700px]/work:gap-y-0 @max-[700px]/work:py-2">
         {/* The whole line opens it: the name's button reaches to the line's edges, under what else can be pressed. */}
         <button
           type="button"

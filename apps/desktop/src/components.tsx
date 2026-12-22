@@ -327,7 +327,7 @@ export function BudgetBar({
           </span>
         </span>
         {showRest && rest.state === "known" ? (
-          <span className={over ? "neg inline-flex items-center gap-[4px] text-bad" : undefined}>
+          <span className={over ? "neg inline-flex items-center gap-[4px] text-bad!" : undefined}>
             {over ? <Icon name="over" size={13} /> : null}
             <strong className={cn("font-medium", over ? "text-bad" : "text-ink")}>
               <Amount t={t} lang={lang} figure={overBy} exact={exact} />
@@ -660,7 +660,7 @@ function ExportMenu({
           }}
         >
           <Icon name="export" size={15} />
-          {t.export.action}
+          <span className="max-[600px]:sr-only">{t.export.action}</span>
           {/* The drawn chevron the selects have: this button opens a menu. It turns up while the menu is open. */}
           <span className={cn("chevron-mask mr-[-4px] ml-[-2px] size-[14px]", open && "rotate-180")} aria-hidden="true" />
         </QuietButton>

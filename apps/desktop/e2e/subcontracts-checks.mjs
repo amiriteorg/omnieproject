@@ -981,7 +981,7 @@ const nextAfter = async (pg, number) => {
     lis
       .filter((li) => !li.innerText.includes("Holdt:"))
       .map((li) => ({
-        amount: li.querySelector("span.font-semibold.text-\\[16px\\]")?.textContent ?? "",
+        amount: li.querySelector("span.font-semibold.text-lead")?.textContent ?? "",
         late: li.innerText.includes("forfalden for"),
       })),
   );
@@ -1003,7 +1003,7 @@ const nextAfter = async (pg, number) => {
   });
   check(
     "…at 20px, semibold, in the titles' solid ink, said to a screen reader as it changes",
-    look.size === "20px" && look.weight === "600" && look.color === look.ink && look.live === "polite",
+    look.size === "20px" && look.weight === "590" && look.color === look.ink && look.live === "polite",
     JSON.stringify(look),
   );
 

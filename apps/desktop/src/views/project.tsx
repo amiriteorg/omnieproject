@@ -44,7 +44,7 @@ import { ToSign } from "./to-sign.tsx";
  * before where it isn't; one alone takes the width, and none leaves no gap. Each half is the `work` container its section
  * lays itself out by, so a section in a half lays out as it does on a narrower page. */
 const PAIR =
-  "pair empty:hidden @min-[1100px]/work:my-4 @min-[1100px]/work:grid @min-[1100px]/work:grid-cols-2 @min-[1100px]/work:gap-4 @min-[1100px]/work:*:my-0! @min-[1100px]/work:*:@container/work @min-[1100px]/work:[&>:only-child]:col-span-2";
+  "pair empty:hidden @min-[1100px]/work:my-4 @min-[1100px]/work:grid @min-[1100px]/work:grid-cols-2 @min-[1100px]/work:gap-x-14 @min-[1100px]/work:gap-y-4 @min-[1100px]/work:*:my-0! @min-[1100px]/work:*:@container/work @min-[1100px]/work:[&>:only-child]:col-span-2";
 
 // A worked-out figure, large, with how it is worked out under it; its bar below, to the øre. Past zero it says
 // so in words ("Over budget med") and shows how far past, rather than a negative amount under "left".
@@ -60,6 +60,7 @@ function Stand({
   bar,
   extra,
   wide = false,
+  third = false,
 }: {
   t: DesktopUi;
   lang: Lang;
@@ -75,10 +76,18 @@ function Stand({
   extra?: string | null;
   /** Across the row (the dækningsbidrag beneath the two remainders). */
   wide?: boolean;
+  /** The third of the row, beneath the two where the page is narrow. */
+  third?: boolean;
 }) {
   const over = figure.state === "known" && figure.amount.startsWith("-");
   return (
-    <Panel className={cn("stand flex flex-col px-[22px] pt-5 pb-[22px]", wide && "wide col-span-full")}>
+    <Panel
+      className={cn(
+        "stand flex flex-col px-5 pt-4 pb-5",
+        wide && "wide col-span-full",
+        third && "@min-[1100px]/work:col-span-1 @max-[1100px]/work:col-span-full",
+      )}
+    >
       <h2 className={cn("stand-title m-0 flex items-center gap-[7px] font-semibold text-title", over ? "neg text-bad" : "text-ink")}>
         {over ? <Icon name="over" size={16} /> : null}
         {over ? overTitle : title}
@@ -276,6 +285,12 @@ export function ProjectView({
             />
           ) : null}
 
+          {/* The answer first: where it ends, and why; then the figures it stands on. */}
+          <WhereWeEnd t={t} lang={lang} row={row} stade={stadeSays} />
+
+          {/* Since the last monthly close: its forecast then and now, and what the change came from. */}
+          <SinceClose t={t} lang={lang} row={row} data={data} closing={closing} />
+
           {/* A key figure from e-conomic's project card says so where the last read of its bookings or invoices, below,
             came to something else: never two "e-conomic" figures that silently disagree. */}
           <KpiStrip label={t.project.figures}>
@@ -321,12 +336,7 @@ export function ProjectView({
             />
           </KpiStrip>
 
-          <WhereWeEnd t={t} lang={lang} row={row} stade={stadeSays} />
-
-          {/* Since the last monthly close: its forecast then and now, and what the change came from. */}
-          <SinceClose t={t} lang={lang} row={row} data={data} closing={closing} />
-
-          <div className="stands mb-4 grid grid-cols-2 gap-4 @max-[820px]/work:grid-cols-1">
+          <div className="stands mb-4 grid grid-cols-2 gap-x-14 gap-y-4 @min-[1100px]/work:grid-cols-3 @max-[820px]/work:grid-cols-1">
             {noSheet ? null : (
               <Stand
                 t={t}
@@ -372,7 +382,7 @@ export function ProjectView({
               <Stand
                 t={t}
                 lang={lang}
-                wide
+                third
                 title={t.project.contribution}
                 overTitle={t.project.contributionLoss}
                 figure={db}

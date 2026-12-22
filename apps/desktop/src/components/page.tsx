@@ -50,7 +50,7 @@ export function PageHead({
   const headingId = useId();
   return (
     <>
-      <header className={cn("view-head page-bar", className)}>
+      <header className={cn("view-head page-bar", parent && "of-record", className)}>
         <div className="view-title flex min-w-0 flex-1 items-center gap-2">
           {parent ? (
             <nav className="crumbs flex flex-none items-center gap-2" aria-label={trail}>
@@ -67,14 +67,20 @@ export function PageHead({
             id={info ? headingId : undefined}
             tabIndex={-1}
             title={typeof title === "string" ? title : undefined}
-            className={cn(H1, parent ? null : "max-[900px]:sr-only")}
+            className={cn(H1, parent ? "max-[600px]:whitespace-normal max-[600px]:text-lead" : "max-[900px]:sr-only")}
           >
             {title}
           </h1>
           {info ? <AboutButton about={about} of={headingId} /> : null}
           {beside}
           {summary ? (
-            <p className={cn("subtitle m-0 min-w-0 shrink-[99] truncate text-ink-3 tabular-nums", parent && "max-[600px]:hidden")}>
+            <p
+              className={cn(
+                "subtitle m-0 min-w-0 shrink-[99] truncate text-ink-3 tabular-nums",
+                // On a phone a place's buttons need the line: its count gives way rather than be cut to a letter or two.
+                !parent && actions && "max-[600px]:sr-only",
+              )}
+            >
               {summary}
             </p>
           ) : null}

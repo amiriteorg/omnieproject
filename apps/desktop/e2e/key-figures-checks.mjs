@@ -423,7 +423,7 @@ const rows = async (pg) => (await pg.locator(".kf-margins li button").allInnerTe
       "Ind og ud leads with its answer: every month shown, what comes in, what of it is overdue, what goes out, and what is held",
       whole.startsWith(`${capital(shared)}: `) &&
         / ind, heraf .+ forfalden, og 0,8 mio\. ud; 0,1 mio\. holdt$/.test(whole) &&
-        look === "20px 600 polite",
+        look === "16px 590 polite",
       `${whole} · ${look}`,
     );
     check(

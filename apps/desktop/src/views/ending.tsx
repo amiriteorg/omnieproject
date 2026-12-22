@@ -1,9 +1,8 @@
 import { parseDecimal } from "@omnie/finance";
 import { type DesktopUi, fill, formatMoney, formatMonth, formatPercent, formatPoints, type Lang } from "@omnie/localization";
-import { type CSSProperties, Fragment, type RefObject, useEffect, useState } from "react";
+import { type CSSProperties, Fragment, type RefObject, useState } from "react";
 import { AboutButton, AboutText, Panel, useAbout } from "../components/panel.tsx";
 import { bringTo, SectionsBar } from "../components/section-bar.tsx";
-import { Button } from "../components/ui/button.tsx";
 import { Kpi, TAG } from "../components.tsx";
 import { Icon } from "../icons.tsx";
 import { contribution, contributionRatio, originalBudget } from "../lib/contribution.ts";
@@ -35,10 +34,13 @@ const kroner = (lang: Lang, amount: string) => moneyText(lang, amount).replace(/
 type TypeStep = Extract<BridgeStep, { kind: "type" }>;
 const typeSteps = (b: Bridge | null): TypeStep[] => (b?.steps ?? []).filter((s): s is TypeStep => s.kind === "type");
 
+/** The answer, and under it what moved it most. */
+type Says = { readonly head: string; readonly most: string | null };
+
 /** Hvor ender vi?'s answer, first (DESIGN.md, the Answer First Rule): where the DG ends against the original budget's,
  * and the cost type that moved it most; with a cost type taken hold of, what that type's lines come to. Null where the
  * expected contribution isn't known: the figures below say why. */
-function endSays(t: DesktopUi, lang: Lang, row: ProjectRow, f: Forecast, b: Bridge | null, open: number | null): string | null {
+function endSays(t: DesktopUi, lang: Lang, row: ProjectRow, f: Forecast, b: Bridge | null, open: number | null): Says | null {
   const s = t.project.endSays;
   const plan = row.plan;
   if (!plan) return null;
@@ -49,7 +51,10 @@ function endSays(t: DesktopUi, lang: Lang, row: ProjectRow, f: Forecast, b: Brid
   const held = typeSteps(b).find((x) => x.group === open);
   if (held) {
     const count = held.lines.length + (held.more?.count ?? 0);
-    return fill(count === 1 ? s.typeOne : s.type, { type: name(held.group), count, amount: kroner(lang, held.amount) });
+    return {
+      head: fill(count === 1 ? s.typeOne : s.type, { type: name(held.group), count, amount: kroner(lang, held.amount) }),
+      most: null,
+    };
   }
   if (f.result.state !== "known") return null;
   const db = contribution(plan);
@@ -63,7 +68,7 @@ function endSays(t: DesktopUi, lang: Lang, row: ProjectRow, f: Forecast, b: Brid
       : fill(moved.isNegative() ? s.under : s.over, { ratio, points: formatPoints(lang, moved.abs().toFixed(1)).replace(/^\+/, "") });
   } else head = fill(s.db, { db: kroner(lang, f.result.amount) });
   const most = typeSteps(b)[0];
-  return most ? `${head}. ${fill(s.most, { type: name(most.group), amount: kroner(lang, most.amount) })}` : head;
+  return { head, most: most ? fill(s.most, { type: name(most.group), amount: kroner(lang, most.amount) }) : null };
 }
 
 /** Units (10⁻¹² kr., lib/sort.ts) rounded to whole øre, half away from zero: what is shown is what is judged, so a
@@ -475,9 +480,9 @@ export function WhereWeEnd({
     none ||
     (!drawn && (regulated !== null || f.adjusted !== null || f.committed !== null || top.length > 0));
   return (
-    <Panel className="ending mb-4" aria-labelledby="ending-title">
-      <header className="ending-head flex items-center gap-2.5 px-5 pt-4">
-        <h2 id="ending-title" className="m-0 font-semibold text-title text-ink tracking-[-0.005em]">
+    <Panel className="ending mb-10" aria-labelledby="ending-title">
+      <header className="ending-head flex items-center gap-2.5 px-5 pt-1">
+        <h2 id="ending-title" className="m-0 scroll-mt-[64px] font-semibold text-title text-ink tracking-[-0.005em]">
           {t.project.endTitle}
         </h2>
         <span className={TAG}>{t.project.endForecast}</span>
@@ -486,14 +491,20 @@ export function WhereWeEnd({
       {says === null ? null : (
         <p
           aria-live="polite"
-          className="ending-says m-0 px-5 pt-2 pb-1 font-semibold text-lead text-ink leading-[1.3] tracking-[-0.018em] tabular-nums"
+          className="ending-says m-0 px-5 pt-2 pb-2 font-semibold text-figure text-ink leading-[1.3] tracking-[-0.018em] tabular-nums"
         >
-          {says}
+          {says.head}
+          {says.most === null ? null : (
+            <>
+              . <span className="mt-0.5 block font-normal text-body text-ink-2 leading-[1.5] tracking-normal">{says.most}</span>
+            </>
+          )}
         </p>
       )}
-      {/* The page's loudest figures: "Hvor ender vi?" answers first. Down a little in a narrow window, so nine whole
-          digits still fit their half; on a phone one above the other, as no half holds them (the QC of 2026-12-20). */}
-      <dl className="ending-figures m-0 grid grid-cols-2 @max-[520px]/work:grid-cols-1 [&>.kpi+.kpi]:border-border [&>.kpi+.kpi]:border-l @max-[520px]/work:[&>.kpi+.kpi]:border-t @max-[520px]/work:[&>.kpi+.kpi]:border-l-0 [&_.kpi-value]:text-[clamp(30px,3.4vw,38px)] [&_.kpi-value]:leading-[1.1] [&_.kpi-value]:tracking-[-0.03em]">
+      <Verdict t={t} lang={lang} row={row} expected={f.result} />
+      {/* The two amounts behind it, on the same four columns as the key figures under them, and no louder: the sentence
+          above is the answer (the owner, 2026-12-22: "my eyes dont know where to go"). */}
+      <dl className="ending-figures m-0 mb-4 grid grid-cols-4 gap-x-8 gap-y-5 px-5 pt-3 @max-[900px]/work:grid-cols-2 @max-[480px]/work:gap-x-4">
         <Kpi
           t={t}
           lang={lang}
@@ -524,7 +535,6 @@ export function WhereWeEnd({
           notes={[f.ratio === null ? t.project.contributionNoRatio : fill(t.project.endRatio, { ratio: ratioText(lang, f.ratio) })]}
         />
       </dl>
-      <Verdict t={t} lang={lang} row={row} expected={f.result} />
       <Pace t={t} lang={lang} row={row} expectedCost={f.cost} stade={stade} />
       {b === null ? null : <DbBridge t={t} lang={lang} b={b} row={row} open={open} setOpen={setOpen} />}
       {/* Hvorfor: under a hairline, a quiet heading, then the regulation and the lines furthest past their budget, where

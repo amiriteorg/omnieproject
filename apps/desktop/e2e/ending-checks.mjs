@@ -200,11 +200,12 @@ async function page({ lang = "da", project = "Strandvejen 12", height = 820, dat
   const at = await pg.evaluate(() => ({
     heading: Math.round(document.getElementById("finances-title")?.getBoundingClientRect().top ?? -1),
     bar: document.querySelector(".section-bar")?.getBoundingClientRect(),
+    head: document.querySelector(".page-bar")?.getBoundingClientRect().bottom,
     focus: document.activeElement?.id,
   }));
   check(
     "Økonomi brings its heading just below the bar, which stays at the top, and the focus with it",
-    at.bar.top === 0 && at.heading >= at.bar.bottom && at.heading <= at.bar.bottom + 30 && at.focus === "finances-title",
+    Math.abs(at.bar.top - at.head) <= 1 && at.heading >= at.bar.bottom && at.heading <= at.bar.bottom + 30 && at.focus === "finances-title",
     JSON.stringify(at),
   );
   // Near the page's end, a section can't come all the way up: it comes into view, below the bar, with the focus.

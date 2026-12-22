@@ -171,7 +171,7 @@ await note.fill("Ventede på kran");
 await note.press("Enter");
 
 // Saved with ⌘S; still there after the office and back.
-await pg.locator("h1").click();
+await pg.locator(".day-card h2").click();
 await pg.keyboard.press(`${MOD}+s`);
 // "Gemt kl. 21.12": a time, never read as the 21st of December (the QC of 2026-12-20).
 await pg
@@ -199,7 +199,7 @@ check(
 );
 
 // The keyboard: ← and → move a day, never into one still to come.
-await pg.locator("h1").click();
+await pg.locator(".day-card h2").click();
 await pg.keyboard.press("ArrowLeft");
 check("← shows the day before", (await dayHeading()) === "Mandag 14. december");
 await pg.keyboard.press("ArrowRight");

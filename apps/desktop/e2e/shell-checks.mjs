@@ -40,7 +40,7 @@ const aside = (pg) => pg.locator("aside");
   const mark = aside(pg).locator("svg[data-omnie-mark]");
   // The octopus in one flat colour, the text's own (the owner, 2026-12-22), on no tile: decoration beside the name.
   const drawn = await mark.evaluate((el) => ({
-    fill: getComputedStyle(el.querySelector("path")).fill,
+    fill: getComputedStyle(el.querySelector(":scope > path")).fill,
     ink: getComputedStyle(document.body).color,
     ground: [el, el.parentElement].map((n) => getComputedStyle(n).backgroundColor).join(" "),
     filter: getComputedStyle(el).filter,
@@ -167,7 +167,7 @@ const aside = (pg) => pg.locator("aside");
   );
   const ink = () =>
     aside(pg)
-      .locator("svg[data-omnie-mark] path")
+      .locator("svg[data-omnie-mark] > path")
       .evaluate((el) => getComputedStyle(el).fill);
   const inDark = await ink();
   await light.click();

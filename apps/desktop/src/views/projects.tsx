@@ -83,11 +83,11 @@ const TAB_TONE: Readonly<Record<Exclude<Filter, "all">, string>> = {
 };
 
 // Where the work area gives a money column up, so the name keeps 200px or more: Faktureret first (under 970px: a 1280px
-// window shows both), then Solgt (under 770px: a 1024px window still shows it). The sort note follows the same widths.
+// window shows both), then Solgt (under 700px: a 1024px window still shows it). The sort note follows the same widths.
 // Written out whole, as Tailwind reads them from the source.
 const HIDES = {
   invoiced: { cell: "@max-[970px]/work:hidden", note: "@max-[970px]/work:block" },
-  revenue: { cell: "@max-[770px]/work:hidden", note: "@max-[770px]/work:block" },
+  revenue: { cell: "@max-[700px]/work:hidden", note: "@max-[700px]/work:block" },
 } as const;
 // The phase column, from where the work area has room for it beside the name's 200px (Nr., Solgt, Faktureret, Status and
 // the phase's 120px, and Budget brugt's 27%): a 1440px window shows it. Narrower, the phase stands under the status
@@ -852,14 +852,14 @@ export function ProjectsView({
                   <caption className="sr-only">{t.list.caption}</caption>
                   <thead>
                     <tr>
-                      {head("number", t.columns.number, undefined, "col-number w-[64px] pr-2 pl-4")}
+                      {head("number", t.columns.number, undefined, "col-number w-[64px] pr-2 pl-5")}
                       {head("name", t.columns.name)}
                       {/* Not a sort: the phase is filtered by, beside the tabs. */}
                       <th
                         scope="col"
                         className={cn(
                           "sticky-head sticky top-[var(--bar)] z-[1] whitespace-normal bg-card px-3 py-2.5 text-left align-middle font-medium text-note text-ink-3",
-                          "shadow-[inset_1px_0_0_var(--line),inset_0_-1px_0_var(--line)]",
+                          "shadow-[inset_0_-1px_0_var(--line)]",
                           "col-phase w-[120px]",
                           PHASE_COLUMN,
                         )}
@@ -891,7 +891,7 @@ export function ProjectsView({
                         data-enter={searching && i === 0 && query.trim() !== "" ? "" : undefined}
                         className="cursor-pointer hover:bg-hover data-[enter]:bg-hover data-[enter]:shadow-[inset_3px_0_0_var(--accent)]"
                       >
-                        <td className="number w-auto whitespace-nowrap py-3 pr-3 pl-4 align-middle text-ink-3 tabular-nums">{p.number}</td>
+                        <td className="number w-auto whitespace-nowrap py-3 pr-3 pl-5 align-middle text-ink-3 tabular-nums">{p.number}</td>
                         <th scope="row" className="name min-w-0 px-3 py-3 text-left align-middle font-normal">
                           <button
                             type="button"

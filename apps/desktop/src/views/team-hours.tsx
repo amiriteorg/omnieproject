@@ -728,7 +728,7 @@ function Grid({
           <colgroup>
             {/* Narrow enough that each weekday has room for a total such as 37,5 at 1280 (the audit of 2026-12-20); names
                 that don't fit are cut short with an ellipsis, as before. */}
-            <col className="w-[116px]" />
+            <col className="w-[106px]" />
             {days.map((d) => (
               <col key={d} className={narrow(d) ? "w-[8px]" : undefined} />
             ))}

@@ -13,6 +13,7 @@ import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { crc32, deflateRawSync, inflateRawSync } from "node:zlib";
 import { launch } from "./browser.mjs";
+import { fromMenu } from "./menu.mjs";
 
 const axe = readFileSync(createRequire(import.meta.url).resolve("axe-core/axe.min.js"), "utf8");
 const url = process.argv[2] ?? "http://127.0.0.1:4797/";
@@ -273,14 +274,14 @@ const pick = (pg, name, buffer) => pg.locator('input[type="file"]').setInputFile
   await pg.getByRole("button", { name: "Kassér ændringer" }).click();
 
   // A type removed at once, said, Undo beside it: no question first.
-  await pg.getByRole("button", { name: "Fjern: Fælles" }).click();
+  await fromMenu(pg, "Fjern", "Mere om Fælles");
   const gone = (await pg.getByLabel("Typens navn", { exact: true }).count()) === 1;
   check("a type is removed at once, and said so", gone && (await message(pg)).includes("Fælles er fjernet."), await message(pg));
   await pg.locator(".calc-message").getByRole("button", { name: "Fortryd" }).click();
   check("Undo brings it back", (await pg.getByLabel("Typens navn", { exact: true }).count()) === 2);
 
   // Its versions, and an older one shown, read only.
-  await pg.getByRole("button", { name: "Versioner" }).click();
+  await fromMenu(pg, "Versioner");
   const history = pg.locator("section[aria-labelledby=calc-history]");
   const versions = await history.locator("li").allInnerTexts();
   check(
@@ -351,7 +352,7 @@ const pick = (pg, name, buffer) => pg.locator('input[type="file"]').setInputFile
   );
 
   // A copy to work from: not saved until it is, the original as it was.
-  await pg.getByRole("button", { name: "Kopiér som ny" }).click();
+  await fromMenu(pg, "Kopiér som ny");
   await pg.getByText("En kopi, ikke gemt endnu.").waitFor();
   check(
     "copied as new: its title says so, it can be changed, nothing saved yet",
@@ -473,7 +474,7 @@ const pick = (pg, name, buffer) => pg.locator('input[type="file"]').setInputFile
   await toCalculations(pg);
   await openDraft(pg);
   const before = await kpis(pg);
-  await pg.getByRole("button", { name: "Eksportér til Excel" }).click();
+  await fromMenu(pg, "Eksportér til Excel");
   await pg.getByText(/^Gemt som .+\.xlsx\.$/).waitFor({ timeout: 15_000 });
   const saved = await pg.evaluate(() => window.__saved);
   // Type A's count, whichever style the file gives it.

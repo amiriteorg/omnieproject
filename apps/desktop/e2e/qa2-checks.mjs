@@ -569,7 +569,7 @@ for (const place of ["projects", "timeline"]) {
     return {
       insideHead: said && head ? said.left >= head.left - 1 && said.right <= head.right + 1 : false,
       clearOfSidebar: said && sidebar ? said.left >= sidebar.right : false,
-      clearOfKpis: said && kpis ? said.bottom <= kpis.top + 1 : true,
+      clearOfKpis: said && kpis ? said.bottom <= kpis.top + 1 || said.top >= kpis.bottom - 1 : true,
       said: said ? { l: Math.round(said.left), r: Math.round(said.right), b: Math.round(said.bottom) } : null,
       sidebarR: sidebar ? Math.round(sidebar.right) : null,
       kpisT: kpis ? Math.round(kpis.top) : null,

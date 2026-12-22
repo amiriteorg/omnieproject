@@ -175,7 +175,7 @@
        invoicing in violet; never a status colour. Validated (dataviz) on white beside the violet and the orange, every
        pair: lightness 0.45, chroma 0.10, normal-vision ΔE 16.8 and colour-blind ΔE 13.2 from the violet. */
     --series-cost: #8f9097;
-    --series-invoiced: #4a76dc;
+    --series-invoiced: #3b68d4;
     /* Work done (stade, module 6) in burnt orange: apart from the violet for every colour vision (validated, dataviz). */
     --series-earned: #1f2126;
     /* The Ordrebogen's dots (views/order-book.tsx): the pile at rest in the bars' solid glass (4.1:1 on white), stepped
@@ -189,7 +189,7 @@
     /* A person's projects (Mine timer, module 7), three at most, then the rest as one in --fill: told apart by every
        colour vision, every pair (validated, dataviz). Under 3:1 on white for two of them, so the hours are always said
        in words beside them. */
-    --project-1: #4a76dc;
+    --project-1: #3b68d4;
     --project-2: #1f2126;
     --project-3: #8f9097;
     /* Bemanding's projects take five: these three, then violet and magenta (1, 2, 3, 7, 5: validated, dataviz, every
@@ -244,7 +244,7 @@
        left, a lit top-left edge inside its ring, and its edge falling off a little darker all round. */
     --lens-fill: var(--place-lens-fill);
     --lens-specular: linear-gradient(transparent, transparent);
-    --lens-shadow: 0 0 0 0 transparent;
+    --lens-shadow: inset 0 0 0 1px #898b93;
     /* The sidebar's current place: the same lens in clear glass, ringed in the rim, with a pane's fall. */
     --place-lens-fill: #ebebed;
     --place-lens-shadow: 0 0 0 0 transparent;
@@ -333,7 +333,7 @@
     --pill-primary-sheen-hover: linear-gradient(rgba(0, 0, 0, 0.12), rgba(0, 0, 0, 0.12));
     --pill-primary-shadow: 0 0 0 0 transparent;
     --lens-specular: linear-gradient(transparent, transparent);
-    --lens-shadow: 0 0 0 0 transparent;
+    --lens-shadow: inset 0 0 0 1px #6a6d75;
     --place-lens-fill: #1a1b1e;
     --place-lens-shadow: 0 0 0 0 transparent;
   }
@@ -472,6 +472,11 @@
 body[data-scroll-locked] {
   overflow: hidden;
   overscroll-behavior: contain;
+}
+
+/* The bar at a page's top is sticky too: what is scrolled to, or reached from the keyboard, stops below it. */
+html {
+  scroll-padding-top: var(--bar);
 }
 
 /* An unsaved page's bar (.save-bar) is sticky over the window's foot, 12px up. What the keyboard reaches scrolls clear
@@ -630,7 +635,8 @@ html:has(.save-bar) {
     --side: 60px;
   }
   .app > .main {
-    --gutter: 28px;
+    /* On a very wide window the work stays 1760px, in the middle; the bars at its top still run from edge to edge. */
+    --gutter: max(28px, calc((100vw - var(--side) - 1816px) / 2));
     background: var(--ground);
     padding: 8px calc(var(--gutter) + 8px) 64px var(--gutter);
   }
@@ -695,15 +701,6 @@ html:has(.save-bar) {
       position: static;
       margin-bottom: 16px;
     }
-  }
-  /* A table straight on the page: its first words stand where the heading's do, its last figures end where it does. */
-  .panel > table > * > tr > :first-child,
-  .panel > .table-edge table > * > tr > :first-child {
-    padding-left: calc(var(--spacing) * 5);
-  }
-  .panel > table > * > tr > :last-child,
-  .panel > .table-edge table > * > tr > :last-child {
-    padding-right: calc(var(--spacing) * 5);
   }
   /* A bar: a quiet track, the used share solid. What is left carries dots on a project's page. The used share stands 3:1 or
      more from the track in both themes. */
@@ -1145,6 +1142,47 @@ html:has(.save-bar) {
   .list-table > tbody > tr > .phase-cell,
   .list-table > tbody > tr > .optional {
     display: none;
+  }
+}
+
+/* A record on a phone: the way back and its buttons on one line, its name whole on the next, then where it stands.
+   Outside the layers, so it wins over the bar's own row. */
+@media (max-width: 600px) {
+  .page-bar.of-record > .view-title {
+    display: contents;
+  }
+  .page-bar.of-record > .view-title > * {
+    order: 3;
+  }
+  .page-bar.of-record > .view-title > .crumbs {
+    flex: 1 1 auto;
+    order: 0;
+  }
+  .page-bar.of-record > .view-actions {
+    order: 1;
+  }
+  .page-bar.of-record > .view-title > h1 {
+    flex: 1 0 100%;
+    order: 2;
+  }
+}
+
+/* A table straight on the page: its first words stand where the heading's do, its last figures end where it does. Outside
+   the layers, so it wins over the cells' own padding. The two lists that are cards on a phone have their own there. */
+.panel > table:not(.list-table, .change-order-table) > * > tr > :first-child,
+.panel > .table-edge table > * > tr > :first-child {
+  padding-left: calc(var(--spacing) * 5);
+}
+.panel > table:not(.list-table, .change-order-table) > * > tr > :last-child,
+.panel > .table-edge table > * > tr > :last-child {
+  padding-right: calc(var(--spacing) * 5);
+}
+@media (min-width: 900px) {
+  .panel > :is(.list-table, .change-order-table) > * > tr > :first-child {
+    padding-left: calc(var(--spacing) * 5);
+  }
+  .panel > :is(.list-table, .change-order-table) > * > tr > :last-child {
+    padding-right: calc(var(--spacing) * 5);
   }
 }
 

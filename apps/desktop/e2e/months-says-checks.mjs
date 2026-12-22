@@ -112,7 +112,7 @@ const audit = async (pg) => {
   });
   check(
     "…at 20px, semibold, in the titles' solid ink, said to a screen reader as it changes",
-    look.size === "20px" && look.weight === "600" && look.color === look.ink && look.live === "polite",
+    look.size === "20px" && look.weight === "590" && look.color === look.ink && look.live === "polite",
     JSON.stringify(look),
   );
 

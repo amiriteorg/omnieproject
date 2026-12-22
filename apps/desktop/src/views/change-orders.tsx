@@ -33,9 +33,9 @@ const ChangeOrderRecordsPage = retryable(() => import("./change-order-records.ts
 // sheets only; nothing is written or sent anywhere. Where the organization keeps change orders in Omnie, they come first,
 // and this list follows under its own heading.
 
-/** A table head: Ink 3, 12.5px, the lines between heads drawn as the list's are. */
+/** A table head: Ink 3, 12.5px, a hairline under them, as the list's are. */
 const HEAD =
-  "whitespace-normal bg-card px-3 py-2.5 text-left align-bottom font-medium text-note text-ink-3 shadow-[inset_0_-1px_0_var(--line)] [&+th]:shadow-[inset_1px_0_0_var(--line),inset_0_-1px_0_var(--line)]";
+  "whitespace-normal bg-card px-3 py-2.5 text-left align-bottom font-medium text-note text-ink-3 shadow-[inset_0_-1px_0_var(--line)]";
 const CELL = "px-3 py-3 align-top [overflow-wrap:anywhere]";
 // No column for a date: the sheet gives a change order none, which the page's ⓘ says once rather than every row saying
 // "Ingen dato i arket" (the audit of 2026-12-21, sales 10). The export keeps its Dato column: its columns are a file

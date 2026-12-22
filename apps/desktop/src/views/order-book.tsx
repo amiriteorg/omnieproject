@@ -636,7 +636,7 @@ export function OrderBook({
                 return (
                   <span
                     key={b}
-                    className={cn("absolute text-note text-ink-3 tabular-nums", end)}
+                    className={cn("absolute text-note text-ink-3 leading-[14px] tabular-nums", end)}
                     style={{ left: x, top: size.h - AXIS + 5 }}
                   >
                     {pct(b)}
