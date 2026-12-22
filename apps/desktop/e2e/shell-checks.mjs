@@ -90,11 +90,11 @@ const aside = (pg) => pg.locator("aside");
   const marks = () =>
     pg.evaluate(() =>
       [...document.querySelectorAll(".places button")].map(
-        (b) => `${b.getAttribute("aria-current") ?? "-"}:${getComputedStyle(b.querySelector("svg")).opacity}`,
+        (b) => `${b.getAttribute("aria-current") ?? "-"}:${getComputedStyle(b).fontWeight === "500" ? 1 : 0}`,
       ),
     );
   check(
-    "the place you are on, and only it, has the arm's hook",
+    "the place you are on, and only it, is said and heavier",
     (await marks()).join(" ") === "page:1 -:0 -:0 -:0 -:0 -:0 -:0 -:0",
     (await marks()).join(" "),
   );
@@ -102,7 +102,7 @@ const aside = (pg) => pg.locator("aside");
     .getByRole("button", { name: /^Indstillinger/ })
     .click();
   await pg.getByRole("heading", { name: "Indstillinger", level: 1 }).waitFor();
-  check("pressed, the hook goes with it", (await marks()).join(" ") === "-:0 -:0 -:0 -:0 -:0 -:0 -:0 page:1", (await marks()).join(" "));
+  check("pressed, that goes with it", (await marks()).join(" ") === "-:0 -:0 -:0 -:0 -:0 -:0 -:0 page:1", (await marks()).join(" "));
   // The menu under the organization.
   await aside(pg)
     .getByRole("button", { name: /^Omnie/ })
@@ -197,7 +197,7 @@ const aside = (pg) => pg.locator("aside");
     (await pg.locator("html").getAttribute("data-theme")) === "light" &&
       (await pg.evaluate(() => localStorage.getItem("omnie.theme.chosen"))) === "light",
   );
-  // The standalone octopus holds its silhouette on the light frosted sidebar: a tight contour and a soft lift, two
+  // The standalone octopus holds its silhouette on the light sidebar: a tight contour and a soft lift, two
   // drop shadows; at night it needs neither.
   const lightEdge = await edge();
   check(

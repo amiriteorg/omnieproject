@@ -94,10 +94,6 @@ function NavItem({
         "forced-colors:aria-[current=page]:not-focus-visible:-outline-offset-1 forced-colors:aria-[current=page]:not-focus-visible:outline-1 forced-colors:aria-[current=page]:not-focus-visible:outline-[CanvasText] forced-colors:aria-[current=page]:not-focus-visible:outline-solid",
       )}
     >
-      {/* And the arm's hook beside it, its accent, in the sidebar's gutter rather than a bar down the item's side:
-          12px with a stroke heavy enough to read as the arm it is (11px and hairline-thin, it read as a stray glyph),
-          clear of the window's edge (3px) and of the item (3px). */}
-      <Hook weight={2.5} className="-left-[15px] absolute size-[12px] text-selected opacity-0 group-aria-[current=page]/nav:opacity-100" />
       <Icon name={icon} />
       <span className="min-w-0 flex-1 truncate text-left">{label}</span>
       {count !== undefined ? (
@@ -237,7 +233,7 @@ export function Sidebar({
       inert={drawer && !open}
       aria-label={drawer ? t.app.name : undefined}
       className={cn(
-        "frost flex min-w-0 flex-col border-border border-r bg-[var(--sidebar)] shadow-[var(--sidebar-edge)] pt-4 pr-3 pb-3.5 pl-[18px]",
+        "flex min-w-0 flex-col border-border border-r bg-[var(--sidebar)] shadow-[var(--sidebar-edge)] pt-4 pr-3 pb-3.5 pl-[18px]",
         drawer
           ? "drawer fixed inset-y-0 left-0 z-50 h-dvh w-[min(300px,86vw)] overflow-y-auto overscroll-contain pt-[max(16px,env(safe-area-inset-top))] pb-[max(14px,env(safe-area-inset-bottom))]"
           : "sticky top-0 h-screen",
