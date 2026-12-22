@@ -6,6 +6,12 @@ repository on GitHub starts its own numbering.
 
 ## Unreleased
 
+- **Charts in Regneark.** One press on _Diagram_ makes one of the list one stands in: its names along it, the column one is in, as
+  columns, bars or a line by what fits. It stands beside the list, or under it where the window is narrow, and is turned into
+  another kind, stacked, renamed, moved, made larger or deleted from the chart itself, each step undone with Fortryd. The charts a
+  file comes with are drawn where they stand, from what the cells say now and only the rows in sight. In the saved file a new one is
+  Excel's own chart, and the others are as they came. On a phone they stand over the list. A kind Omnie doesn't draw says so, and
+  stays in the file.
 - **Only the rows one wants to see, in Regneark.** Right-click and _Vis kun »Tagflade«_, or _Filtrér…_ under _Sortér og filtrér_: what
   the column says, ticked or not, with a count of each, and a word and Enter is enough. The heads get Excel's buttons, the foot says
   "5 af 10 rækker" and what those come to, and a subtotal counts only them. The totals and the groups' names stay. What isn't seen isn't

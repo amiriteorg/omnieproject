@@ -83,6 +83,12 @@ const PATHS = {
   sortFalling: "M7 5v14m-3-3 3 3 3-3M13.500 6h7M13.500 12H18M13.500 18h2.500",
   // A funnel: only some of a list's rows let through.
   filter: "M4 5.500h16l-6 7v6l-4-2v-4Z",
+  // A sheet's charts: what each kind looks like at a glance.
+  chartColumn: "M4 20h16M7 17v-6m5 6V5m5 12V9",
+  chartBar: "M4 4v16M7 7h6m-6 5h12M7 17h8",
+  chartLine: "M4 4v16h16M7.500 15l4-5 3 3 5-6.500",
+  chartRing: "M12 4a8 8 0 1 0 8 8M12 8.500a3.500 3.500 0 1 0 3.500 3.500M15.500 3.500a8.500 8.500 0 0 1 5 5",
+  chartStacked: "M4 20.500h16M6 17.500v-9h4v9Zm0-4.500h4M14 17.500v-12h4v12Zm0-6h4",
   rename: "m5 19 1-4L16 5l3 3L9 18ZM13.500 7.500l3 3",
   cut: "M6.500 9a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5Zm0 11a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5ZM8.500 8 20 18M8.500 16 20 6",
   paste: "M8 5.500H5.500v15h13v-15H16M8.500 3.500h7v4h-7Z",

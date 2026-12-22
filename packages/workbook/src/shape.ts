@@ -1,3 +1,4 @@
+import { ANCHOR, anchorAt, type ChartSpot, chartIn, chartXml, type MadeChart, NO_DRAWING, withAnchor } from "./chart.ts";
 import { cellName, copied, MAX_COLUMNS, MAX_ROWS, type Reference, rewritten, tokens } from "./formula.ts";
 import { type Block, blockOf, placeOf, type Relation, relations, relationsPart, type Texts } from "./parts.ts";
 import { attribute, element, elementPattern, elements, escaped, numberAttribute, unescaped } from "./xml.ts";
@@ -14,7 +15,14 @@ export type Shape =
   | { readonly kind: "copy-sheet"; readonly sheet: number; readonly name: string }
   | { readonly kind: "rename-sheet"; readonly sheet: number; readonly name: string }
   | { readonly kind: "remove-sheet"; readonly sheet: number }
-  | { readonly kind: "move-sheet"; readonly sheet: number; readonly to: number };
+  | { readonly kind: "move-sheet"; readonly sheet: number; readonly to: number }
+  | Charts;
+/** A chart put on a sheet, or one of its charts (by its number there) moved, written anew or taken off. */
+export type Charts =
+  | ({ readonly kind: "add-chart"; readonly sheet: number; readonly chart: MadeChart } & ChartSpot)
+  | ({ readonly kind: "place-chart"; readonly sheet: number; readonly nth: number } & ChartSpot)
+  | { readonly kind: "set-chart"; readonly sheet: number; readonly nth: number; readonly chart: MadeChart }
+  | { readonly kind: "remove-chart"; readonly sheet: number; readonly nth: number };
 export type Lines = Extract<Shape, { axis: Axis }>;
 
 /** Why a workbook isn't given another shape. "array": a formula that fills several cells would be cut; "table": a table's
@@ -921,7 +929,7 @@ async function tableAnew(it: Shaping, xml: string, rename: (formula: string) => 
   );
 }
 
-async function sheetsShaped(it: Shaping, op: Exclude<Shape, Lines>): Promise<void> {
+async function sheetsShaped(it: Shaping, op: Exclude<Shape, Lines | Charts>): Promise<void> {
   if ("name" in op) {
     const own = op.kind === "rename-sheet" ? op.sheet : -1;
     if (!isSheetName(op.name) || it.sheets.some((s, i) => i !== own && s.name.toLowerCase() === op.name.toLowerCase()))
@@ -1030,10 +1038,98 @@ async function sheetsShaped(it: Shaping, op: Exclude<Shape, Lines>): Promise<voi
   }
 }
 
+// ── Charts ──────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+const isCharts = (op: Shape): op is Charts => /-chart$/.test(op.kind);
+const DRAWING = "application/vnd.openxmlformats-officedocument.drawing+xml";
+const CHART = "application/vnd.openxmlformats-officedocument.drawingml.chart+xml";
+const NO_LINKS = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"></Relationships>`;
+
+/** Lets a part name another; answers the name it has for it. */
+async function related(it: Shaping, from: string, type: string, to: string): Promise<string> {
+  const links = (await it.text(relationsPart(from))) || NO_LINKS;
+  const ids = new Set([...elements(links, "Relationship")].map((r) => attribute(r.attributes, "Id")));
+  let id = 1;
+  while (ids.has(`rId${id}`)) id += 1;
+  it.changes.set(
+    relationsPart(from),
+    links
+      .replace(/<((?:\w+:)?Relationships)(\s[^>]*?)?\/>/, "<$1$2></$1>")
+      .replace(
+        /<\/((?:\w+:)?)Relationships>/,
+        (end, p: string) => `<${p}Relationship Id="rId${id}" Type="${RELATIONSHIPS}/${type}" Target="/${to}"/>${end}`,
+      ),
+  );
+  return `rId${id}`;
+}
+/** A sheet that names its drawing, right where Excel wants it: after what is printed, before what older Excel draws. */
+function withDrawing(xml: string, id: string): string {
+  const [, p = ""] = /<(\w+:)?worksheet[\s>]/.exec(xml) ?? [];
+  const body = xml.search(/<\/(?:\w+:)?sheetData>|<(?:\w+:)?sheetData\s*\/>/);
+  const later = xml
+    .slice(body)
+    .search(/<(?:\w+:)?(?:legacyDrawing|legacyDrawingHF|drawingHF|picture|oleObjects|controls|webPublishItems|tableParts)[\s>/]/);
+  let at = later < 0 ? xml.search(/<\/(?:\w+:)?worksheet>/) : body + later;
+  if (later < 0) {
+    // What newer Excel adds comes last; a rule's own of the same name lies inside the rule.
+    let deep = 0;
+    let start = -1;
+    let end = -1;
+    for (const m of xml.matchAll(/<(\/)?(?:\w+:)?extLst(?:\s[^>]*)?>/g))
+      if (m[1]) {
+        deep -= 1;
+        if (deep === 0) end = m.index + m[0].length;
+      } else {
+        if (deep === 0) start = m.index;
+        deep += 1;
+      }
+    if (start >= 0 && xml.slice(end, at).trim() === "") at = start;
+  }
+  return `${xml.slice(0, at)}<${p}drawing xmlns:r="${RELATIONSHIPS}" r:id="${id}"/>${xml.slice(at)}`;
+}
+async function chartsShaped(it: Shaping, op: Charts): Promise<void> {
+  const sheet = it.sheet(op.sheet);
+  let drawing = [...(await relations(it.texts, sheet.part)).values()].find((r) => r.type === "drawing")?.part;
+  const taken = new Set(it.texts.names());
+  if (op.kind === "add-chart") {
+    if (drawing === undefined) {
+      drawing = free("xl/drawings/drawing1.xml", (n) => taken.has(n));
+      it.changes.set(drawing, NO_DRAWING);
+      await typed(it, drawing, DRAWING);
+      const id = await related(it, sheet.part, "drawing", drawing);
+      await it.change(sheet.part, (xml) => withDrawing(xml, id));
+    }
+    const part = free("xl/charts/chart1.xml", (n) => taken.has(n));
+    it.changes.set(part, chartXml(op.chart));
+    await typed(it, part, CHART);
+    const id = await related(it, drawing, "chart", part);
+    await it.change(drawing, (xml) => withAnchor(xml, id, op));
+    return;
+  }
+  if (drawing === undefined) throw new RangeError("no chart");
+  const anchor = [...(await it.text(drawing)).matchAll(ANCHOR)].map(([a]) => a).filter((a) => chartIn(a) !== null)[op.nth];
+  if (anchor === undefined) throw new RangeError(`no chart ${op.nth}`);
+  if (op.kind === "place-chart") return it.change(drawing, (xml) => xml.replace(anchor, () => anchorAt(anchor, op)));
+  const id = chartIn(anchor) ?? "";
+  const part = (await relations(it.texts, drawing)).get(id)?.part ?? "";
+  if (op.kind === "set-chart") {
+    it.changes.set(part, chartXml(op.chart));
+    return;
+  }
+  await it.change(drawing, (xml) => xml.replace(anchor, ""));
+  await it.change(relationsPart(drawing), (xml) => each(xml, "Relationship", (a) => (attribute(a, "Id") === id ? null : a)));
+  // Its colours and its style are its own, and go with it.
+  const gone = [part, ...[...(await relations(it.texts, part)).values()].filter((r) => /^chart/.test(r.type)).map((r) => r.part)];
+  if (await it.text(relationsPart(part))) it.changes.set(relationsPart(part), null);
+  for (const p of gone) it.changes.set(p, null);
+  await it.change(TYPES, (xml) => each(xml, "Override", (a) => (gone.some((p) => attribute(a, "PartName") === `/${p}`) ? null : a)));
+}
+
 /** The parts of the file that are otherwise once this is done to it; null for one that is gone. */
 export async function shaped(from: Texts, top: string, op: Shape, hints: Hints): Promise<Map<string, string | null>> {
   const it = await new Shaping(from, top).read();
   if ("axis" in op) await linesShaped(it, op, hints);
+  else if (isCharts(op)) await chartsShaped(it, op);
   else await sheetsShaped(it, op);
   return it.done();
 }
