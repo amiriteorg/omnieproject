@@ -17,6 +17,7 @@ import { ChartKey, KpiStrip, PANEL_FOOT, Panel, PanelHead, QuietButton } from ".
 import { SectionsBar } from "../components/section-bar.tsx";
 import { ExportButton } from "../components.tsx";
 import { Icon } from "../icons.tsx";
+import { portfolioMonthsTable } from "../lib/export.ts";
 import { currentMonth } from "../lib/finances.ts";
 import {
   along,
@@ -406,12 +407,33 @@ export function KeyFiguresView({
               t={t}
               lang={lang}
               words={() => [t.export.keyFigures]}
-              report={() =>
-                keyFiguresReport(k, {
+              report={() => {
+                const whole = fromRecords && ready ? inAndOut(ready.plans, ready.firms, today, 1200, 1200) : null;
+                return keyFiguresReport(k, {
                   figures: figures.map(({ label: l, value, unit, note }) => ({ label: l, value, unit, note })),
                   margins: m,
                   // Every month in the file, not only those the chart shows.
-                  inOut: fromRecords && ready ? inAndOut(ready.plans, ready.firms, today, 1200, 1200).months : null,
+                  inOut: whole?.months ?? null,
+                  undated:
+                    whole && whole.undatedCount > 0
+                      ? { invoiced: whole.undatedInvoiced, planned: whole.undated.minus(whole.undatedInvoiced) }
+                      : null,
+                  planned: {
+                    plans: new Set((ready?.plans ?? []).map((p) => p.project ?? p.id)).size,
+                    projects: projects?.length ?? 0,
+                  },
+                  all:
+                    portfolio.projects > 0
+                      ? portfolioMonthsTable(
+                          t,
+                          lang,
+                          {
+                            finances: sums,
+                            notes: [...portfolioAbout(t, portfolio, true, monthsLead), ...portfolioWarnings(t, lang, portfolio, true)],
+                          },
+                          today.slice(0, 7),
+                        )
+                      : null,
                   money: fromRecords && ready ? money$ : null,
                   lookAt:
                     // The file keeps the amounts exact: its lines are said again, with kroner and øre.
@@ -420,8 +442,8 @@ export function KeyFiguresView({
                           g.lines.map((l) => ({ number: g.number, name: g.name, what: l.text })),
                         )
                       : null,
-                })
-              }
+                });
+              }}
             />
           }
         />

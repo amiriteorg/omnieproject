@@ -40,6 +40,8 @@ export interface InOut {
   /** Rows of the plans without a date: not in any month, said. */
   readonly undated: Dec;
   readonly undatedCount: number;
+  /** Of `undated`, what is invoiced: the rest is still planned. */
+  readonly undatedInvoiced: Dec;
   /** Months with anything left out of `months` before and after it. */
   readonly earlier: number;
   readonly later: number;
@@ -98,12 +100,14 @@ export function inAndOut(
     return got;
   };
   let undated = zero();
+  let undatedInvoiced = zero();
   let undatedCount = 0;
   for (const plan of plans) {
     for (const row of plan.milestones) {
       const amount = parseDecimal(row.amount);
       if (row.due === null) {
         undated = undated.plus(amount);
+        if (row.invoice !== null) undatedInvoiced = undatedInvoiced.plus(amount);
         undatedCount += 1;
         continue;
       }
@@ -126,7 +130,7 @@ export function inAndOut(
   const all = [...at.keys()].sort();
   const first = all[0];
   const last = all.at(-1);
-  if (first === undefined || last === undefined) return { months: [], undated, undatedCount, earlier: 0, later: 0 };
+  if (first === undefined || last === undefined) return { months: [], undated, undatedCount, undatedInvoiced, earlier: 0, later: 0 };
   const now = monthOf(today);
   // The later of the first month and the window's start; the earlier of the last and its end ("YYYY-MM" sorts as dates).
   const from = span?.from ?? ([first, addMonths(now, -back)].sort()[1] as string);
@@ -143,6 +147,7 @@ export function inAndOut(
     months,
     undated,
     undatedCount,
+    undatedInvoiced,
     earlier: all.filter((m) => m < from).length,
     later: all.filter((m) => m > to).length,
   };
