@@ -269,7 +269,11 @@ const audit = async (pg) => {
       };
     });
   const head = await looks("C3");
-  check("a file's own colours are shown", head.fill === "rgb(28, 28, 26)" && head.color === "rgb(255, 255, 255)", JSON.stringify(head));
+  check(
+    "the heads are bold and grey on a line, not a dark band",
+    head.bold && head.color === "rgb(85, 85, 79)" && head.edges > 0,
+    JSON.stringify(head),
+  );
   await go(pg, "A4");
   await pg.keyboard.press("Shift+ArrowDown");
   await pg.keyboard.press("Meta+b");
@@ -312,6 +316,95 @@ const audit = async (pg) => {
     kept.bold && kept.fill === "rgb(220, 230, 241)" && kept.edges === 3 && (await says(pg, "D4")) === "416.200,00 kr.",
     JSON.stringify(kept),
   );
+  await pg.close();
+}
+
+// ── Read at a glance: a sheet dressed in one press, widths, and bars ────────────────────────────────────────────────
+{
+  const pg = await page();
+  await pg.getByRole("button", { name: "Nyt regneark" }).click();
+  await pg.locator("#workbook-sheet").waitFor();
+  const rows = [
+    ["Vare", "Antal", "Pris"],
+    ["Rækværk i galvaniseret stål", "12", "4250"],
+    ["Bundplade", "12", "1890,5"],
+    ["I alt", "=SUM(B1:B3)", "=SUM(C1:C3)"],
+  ];
+  await go(pg, "A1");
+  for (const [i, row] of rows.entries()) {
+    await go(pg, `A${i + 1}`);
+    for (const value of row) {
+      await pg.keyboard.type(value);
+      await pg.keyboard.press("Tab");
+    }
+  }
+  const look = (name) =>
+    cell(pg, name).evaluate((e) => ({
+      bold: Number(getComputedStyle(e).fontWeight) >= 600,
+      edges: e.parentElement.querySelectorAll("[data-edge]").length,
+      cut: e.scrollWidth > e.clientWidth + 1,
+    }));
+  const plain = [await look("A1"), await look("A4"), await says(pg, "C2")];
+  const wide = (await cell(pg, "A2").boundingBox()).width;
+  await pg.getByRole("button", { name: "Gør pæn" }).click();
+  await pg.waitForTimeout(200);
+  const done = [await look("A1"), await look("A4"), await says(pg, "C2")];
+  const wider = (await cell(pg, "A2").boundingBox()).width;
+  check(
+    "Gør pæn: heads and the total stand out, figures alike, and no name is cut off",
+    !plain[0].bold && done[0].bold && done[1].bold && done[2] === "4.250,00" && wider > wide && !(await look("A2")).cut,
+    `${JSON.stringify(done)} ${wide} → ${wider}`,
+  );
+  await pg.keyboard.press("Meta+z");
+  await pg.waitForTimeout(200);
+  check(
+    "…one step, taken back whole",
+    JSON.stringify([await look("A1"), await look("A4"), await says(pg, "C2")]) === JSON.stringify(plain) &&
+      (await cell(pg, "A2").boundingBox()).width === wide,
+  );
+  await pg.keyboard.press("Meta+Shift+z");
+
+  const width = async () => Math.round((await cell(pg, "B2").boundingBox()).width);
+  const edge = async () => {
+    const b = await pg.locator('[data-width="1"]').boundingBox();
+    return { x: b.x + b.width / 2, y: b.y + b.height / 2 };
+  };
+  const was = await width();
+  const at = await edge();
+  await pg.mouse.move(at.x, at.y);
+  await pg.mouse.down();
+  await pg.mouse.move(at.x + 80, at.y, { steps: 5 });
+  await pg.mouse.up();
+  await pg.waitForTimeout(150);
+  const dragged = await width();
+  check("a column's edge dragged makes it wider", Math.abs(dragged - was - 80) <= 6, `${was} → ${dragged}`);
+  const again = await edge();
+  await pg.mouse.dblclick(again.x, again.y);
+  await pg.waitForTimeout(150);
+  check("…pressed twice, as wide as what is in it", (await width()) < dragged, `${dragged} → ${await width()}`);
+
+  // Kept in the file.
+  const kept = await width();
+  await pg.getByRole("button", { name: "Gem som Excel" }).click();
+  await pg.waitForFunction(() => window.__saved.length === 1);
+  const bytes = await pg.evaluate(() => window.__saved[0]);
+  await pg.getByRole("button", { name: "Alle regneark" }).click();
+  await pg
+    .locator('input[type="file"]')
+    .setInputFiles({ name: "Pænt.xlsx", mimeType: "application/octet-stream", buffer: Buffer.from(bytes) });
+  await pg.getByRole("heading", { level: 1, name: "Pænt.xlsx" }).waitFor();
+  check(
+    "widths and looks are in the saved file",
+    Math.abs((await width()) - kept) <= 1 && (await look("A1")).bold,
+    `${kept} ${await width()}`,
+  );
+  check("…and nothing breaks AA", (await audit(pg)).length === 0, (await audit(pg)).join(" | "));
+
+  await pg.goto(`${url}#/stade`);
+  await pg.getByRole("button", { name: "Eksportér" }).first().click();
+  await pg.getByRole("menuitem", { name: "Åbn som regneark" }).click();
+  await pg.locator("#workbook-sheet").waitFor();
+  check("a share has a bar behind it", (await pg.locator("[data-bar]").count()) > 0, `${await pg.locator("[data-bar]").count()}`);
   await pg.close();
 }
 

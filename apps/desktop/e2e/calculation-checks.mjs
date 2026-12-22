@@ -476,6 +476,8 @@ const pick = (pg, name, buffer) => pg.locator('input[type="file"]').setInputFile
   await pg.getByRole("button", { name: "Eksportér til Excel" }).click();
   await pg.getByText(/^Gemt som .+\.xlsx\.$/).waitFor({ timeout: 15_000 });
   const saved = await pg.evaluate(() => window.__saved);
+  // Type A's count, whichever style the file gives it.
+  const SIX = /<c r="C10" s="(\d+)"><v>6<\/v><\/c>/;
   const file = Buffer.from(saved[0]?.bytes ?? []);
   const parts = file.length > 0 ? unzip(file) : new Map();
   const sheet = parts.get("xl/worksheets/sheet1.xml")?.toString("utf8") ?? "";
@@ -483,8 +485,8 @@ const pick = (pg, name, buffer) => pg.locator('input[type="file"]').setInputFile
     "Eksportér til Excel: a workbook named after the calculation, its figures live formulas with Omnie's beside them",
     saved.length === 1 &&
       /^Eksempelvej-7-tilbud-\d{4}-\d{2}-\d{2}\.xlsx$/.test(saved[0].name) &&
-      sheet.includes('<c r="J4" s="2"><f>SUM(H10,H18)</f><v>276504.9</v></c>') &&
-      sheet.includes('<c r="C10" s="14"><v>6</v></c>') &&
+      /<c r="J4" s="\d+"><f>SUM\(H10,H18\)<\/f><v>276504\.9<\/v><\/c>/.test(sheet) &&
+      SIX.test(sheet) &&
       sheet.includes('hidden="1"') &&
       (parts.get("xl/workbook.xml")?.toString("utf8") ?? "").includes('fullCalcOnLoad="1"'),
     `${saved[0]?.name} ${file.length} bytes`,
@@ -495,7 +497,7 @@ const pick = (pg, name, buffer) => pg.locator('input[type="file"]').setInputFile
   check("read back as it was saved: nothing changed", (await kpis(pg)) === before && !(await pg.locator(".save-bar").count()));
 
   // Type A counted 8 times rather than 6, in Excel.
-  const eight = edited(file, (x) => x.replace('<c r="C10" s="14"><v>6</v></c>', '<c r="C10" s="14"><v>8</v></c>'));
+  const eight = edited(file, (x) => x.replace(SIX, '<c r="C10" s="$1"><v>8</v></c>'));
   await pick(pg, "rettet.xlsx", eight);
   await pg.getByText("Indlæst fra rettet.xlsx. Gem for at beholde det.").waitFor({ timeout: 15_000 });
   const after = await kpis(pg);
@@ -507,9 +509,7 @@ const pick = (pg, name, buffer) => pg.locator('input[type="file"]').setInputFile
   await pg.locator(".calc-message").getByRole("button", { name: "Fortryd" }).click();
   check("Undo takes the file back", (await kpis(pg)) === before && (await field(pg, "Antal, Type A").inputValue()) === "6");
 
-  const unreadable = edited(file, (x) =>
-    x.replace('<c r="C10" s="14"><v>6</v></c>', '<c r="C10" s="14" t="inlineStr"><is><t>seks</t></is></c>'),
-  );
+  const unreadable = edited(file, (x) => x.replace(SIX, '<c r="C10" s="$1" t="inlineStr"><is><t>seks</t></is></c>'));
   await pick(pg, "seks.xlsx", unreadable);
   const said = await pg.getByRole("alert").filter({ hasText: "seks.xlsx" }).innerText({ timeout: 15_000 });
   check(
