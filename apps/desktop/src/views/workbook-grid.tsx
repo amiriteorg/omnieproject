@@ -170,8 +170,9 @@ const Cells = memo(function Cells({
         style={{
           left: leftOf(column),
           top: topOf(row),
-          width: width - 1,
-          height: height - 1,
+          // A colour fills its cell, so a band of them has no seams; else the sheet's own lines show.
+          width: look.fill ? width : width - 1,
+          height: look.fill ? height : height - 1,
           ...(look.indent > 0 ? { paddingLeft: 6 + look.indent * 9 } : {}),
           ...own(look),
           ...(pixels(look.size) === 13 ? {} : { fontSize: pixels(look.size) }),

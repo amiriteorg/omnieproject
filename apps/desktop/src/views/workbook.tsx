@@ -23,6 +23,7 @@ import { cn } from "../lib/utils.ts";
 import { type Block, blockName, type Clip, type Desk, type Edit, type Place, sheetInFormula } from "../lib/workbooks/desk.ts";
 import { edgeFrom, type Geometry, geometryOf, HEAD_HEIGHT, HEAD_WIDTH, indexAt, mergeAt } from "../lib/workbooks/geometry.ts";
 import { type Line, linesOf } from "../lib/workbooks/lines.ts";
+import { tidied } from "../lib/workbooks/tidy.ts";
 import { cellId, type Frame, SheetGrid, type Sight } from "./workbook-grid.tsx";
 import { LookTools } from "./workbook-tools.tsx";
 
@@ -234,7 +235,17 @@ export function WorkbookPage({
           <SheetList key={sheet} t={t} desk={desk} sheet={sheet} after={after} />
         </>
       ) : (
-        <SheetDesk t={t} lang={lang} desk={desk} sheet={sheet} setSheet={setSheet} after={after} tabs={tabs} save={() => void saveNow()} />
+        <SheetDesk
+          t={t}
+          lang={lang}
+          desk={desk}
+          sheet={sheet}
+          setSheet={setSheet}
+          after={after}
+          tabs={tabs}
+          save={() => void saveNow()}
+          say={setSaid}
+        />
       )}
     </div>
   );
@@ -271,6 +282,7 @@ function SheetDesk({
   after,
   tabs,
   save,
+  say,
 }: {
   t: DesktopUi;
   lang: Lang;
@@ -280,6 +292,7 @@ function SheetDesk({
   after: () => void;
   tabs: ReactNode;
   save: () => void;
+  say: (words: string | null) => void;
 }) {
   const w = t.workbooks;
   const coarse = useMedia("(pointer: coarse)");
@@ -817,7 +830,17 @@ function SheetDesk({
             onBlur={leaveField}
           />
         </div>
-        <LookTools t={t} look={desk.look({ sheet, ...at })} dress={dress} line={(l) => act(() => desk.line(sheet, wholeBlock, l))} />
+        <LookTools
+          t={t}
+          look={desk.look({ sheet, ...at })}
+          dress={dress}
+          line={(l) => act(() => desk.line(sheet, wholeBlock, l))}
+          tidy={() => {
+            const changes = tidied(desk, sheet);
+            say(changes.length === 0 ? w.look.tidyNone : null);
+            act(() => desk.dressEach(sheet, changes));
+          }}
+        />
         {typing?.problem ? (
           <p id="workbook-problem" role="alert" className="m-0 flex-none border-line border-b px-3 py-1.5 text-[13px] text-bad">
             {typing.problem}

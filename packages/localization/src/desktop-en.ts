@@ -2080,6 +2080,9 @@ const EN = {
     emptySheet: "Empty sheet",
     look: {
       title: "Look",
+      tidy: "Tidy up",
+      tidyHint: "Title, heads, names, figures and totals on the whole sheet. Undo with one press.",
+      tidyNone: "There is no table on this sheet: words side by side, with rows of figures under them.",
       font: "Font",
       size: "Size",
       bold: "Bold",

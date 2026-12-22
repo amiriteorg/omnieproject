@@ -2072,6 +2072,9 @@ export const desktopDa: DesktopUi = {
     emptySheet: "Tomt ark",
     look: {
       title: "Udseende",
+      tidy: "Gør pæn",
+      tidyHint: "Titel, overskrifter, navne, tal og summer på hele arket. Fortryd med ét tryk.",
+      tidyNone: "Der er ingen tabel på arket: ord ved siden af hinanden, med rækker med tal under.",
       font: "Skrifttype",
       size: "Størrelse",
       bold: "Fed",

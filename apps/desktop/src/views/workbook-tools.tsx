@@ -183,17 +183,29 @@ const LineIcon = ({ lines }: { lines: Lines }) => (
   </svg>
 );
 
+/** A title, a line and rows of a name and a figure: what the sheet becomes. */
+const TidyIcon = () => (
+  <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true" fill="none" stroke="currentColor" strokeLinecap="round">
+    <path d="M2 3h6" strokeWidth="2.200" />
+    <path d="M2 6.750h12" strokeWidth="1.500" />
+    <path d="M2 10h5M11 10h3M2 13h4M10 13h4" strokeWidth="1.200" />
+  </svg>
+);
+
 export function LookTools({
   t,
   look,
   dress,
   line,
+  tidy,
 }: {
   t: DesktopUi;
   /** The look of the cell the block starts from. */
   look: Look;
   dress: (change: Restyle | ((look: Look) => Restyle)) => void;
   line: (lines: Lines) => void;
+  /** The whole sheet dressed at once. */
+  tidy: () => void;
 }) {
   const w = t.workbooks.look;
   const held = MAC ? "⌘" : "Ctrl ";
@@ -209,6 +221,13 @@ export function LookTools({
       aria-label={w.title}
       className="workbook-tools flex flex-none items-center gap-0.5 overflow-x-auto border-line border-b px-1.5 py-1 [scrollbar-width:none]"
     >
+      <button type="button" title={w.tidyHint} onPointerDown={(e) => e.preventDefault()} onClick={tidy} className={cn(TOOL, "px-2")}>
+        <span className="flex items-center gap-1.5 whitespace-nowrap">
+          <TidyIcon />
+          {w.tidy}
+        </span>
+      </button>
+      {rule}
       <select
         aria-label={w.font}
         className={cn(select, "w-[108px]")}

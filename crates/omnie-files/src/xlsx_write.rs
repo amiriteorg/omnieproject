@@ -656,7 +656,7 @@ fn columns_of(page: &Page, head: &Line, rows: &[&Line], columns: usize) -> Vec<C
             figures,
             leads: named(&page.reads.lead, c),
             quiet: named(&page.reads.quiet, c),
-            after_figures: !figures && found.last().is_some_and(|l: &Column| l.figures),
+            after_figures: !figures && !cells().any(Value::input) && found.last().is_some_and(|l: &Column| l.figures),
             decimals,
         });
     }

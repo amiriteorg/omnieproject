@@ -327,6 +327,17 @@ export class Desk {
       }
     this.change(edits);
   }
+  /** Changes how cells here and there look, as one step; answers whether any of them does look otherwise now. */
+  dressEach(sheet: number, changes: Iterable<{ readonly row: number; readonly column: number; readonly change: Restyle }>): boolean {
+    const edits: Edit[] = [];
+    for (const { row, column, change } of changes) {
+      const was = this.cell({ sheet, row, column })?.style ?? 0;
+      const style = this.looking(was, change);
+      if (style !== was) edits.push({ sheet, row, column, style });
+    }
+    this.change(edits);
+    return edits.length > 0;
+  }
   /** Draws lines on a block. */
   line(sheet: number, b: Block, lines: Lines): void {
     const thin: Edge = { weight: "thin", color: null };
