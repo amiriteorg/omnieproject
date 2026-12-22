@@ -25,7 +25,7 @@ import {
 import { connectForward, connectTokenState, deleteConnectToken, putConnectToken } from "./connect.ts";
 import { decideConsent, listConsents } from "./consent.ts";
 import { type Ctx, forbidden, notFound, unauthorized } from "./ctx.ts";
-import type { Deps, Env } from "./env.ts";
+import { agentsOn, type Deps, type Env } from "./env.ts";
 import { IMMUTABLE_MARK, secure } from "./headers.ts";
 import { log, truncateIp } from "./log.ts";
 import { mcp } from "./mcp.ts";
@@ -81,7 +81,7 @@ function agentRoute(request: Request, env: Env, deps: Deps, url: URL, ip: string
 
 async function route(request: Request, env: Env, deps: Deps, url: URL): Promise<Response> {
   const ip = truncateIp(request.headers.get("cf-connecting-ip"));
-  const agents = agentRoute(request, env, deps, url, ip);
+  const agents = agentsOn(env) ? agentRoute(request, env, deps, url, ip) : null;
   if (agents) return agents;
   if (!SAFE.has(request.method) && !sameOriginWrite(request, env)) {
     log(deps, "csrf_refused", { result: "refused", ip });
@@ -161,7 +161,7 @@ async function dispatch(ctx: Ctx): Promise<Response> {
 
   // An agent's authorization request (module 10a): the consent page, which reads the request through /api/oauth/authorize. Signed
   // out, the sign-in page above is served at this address and comes back to it.
-  if (read && path === "/oauth/authorize") return asset(ctx, "/_portal/authorize.html");
+  if (agentsOn(ctx.env) && read && path === "/oauth/authorize") return asset(ctx, "/_portal/authorize.html");
 
   // The Connect pass-through (W5): its own allowlist, which answers 404 for anything it doesn't list.
   if (path === "/connect" || path.startsWith("/connect/")) return connectForward(ctx);
@@ -183,16 +183,18 @@ async function dispatch(ctx: Ctx): Promise<Response> {
     }
     if (isRecordsPath(path)) return recordsRoute(ctx);
     // Module 10a: the consent page's two calls, and Indstillinger › Agenter.
-    if (path === "/api/oauth/authorize") {
+    const agents = agentsOn(ctx.env);
+    if (agents && path === "/api/oauth/authorize") {
       if (method === "GET") return authorizationInfo(ctx);
       if (method === "POST") return authorizationDecision(ctx);
     }
-    if (path === "/api/agents" && method === "GET") return listAgents(ctx);
-    if (path === "/api/agents/consent") {
+    if (agents && path === "/api/agents" && method === "GET") return listAgents(ctx);
+    if (agents && path === "/api/agents/consent") {
       if (method === "PUT") return giveConsent(ctx);
       if (method === "DELETE") return withdrawConsent(ctx);
     }
-    if (method === "DELETE" && path.startsWith("/api/agents/")) return removeAgent(ctx, decode(path.slice("/api/agents/".length)));
+    if (agents && method === "DELETE" && path.startsWith("/api/agents/"))
+      return removeAgent(ctx, decode(path.slice("/api/agents/".length)));
     const operatorInvite = /^\/api\/operator\/organizations\/([^/]+)\/invitations$/.exec(path);
     if (operatorInvite && method === "POST") return inviteAdministrator(ctx, decode(operatorInvite[1]));
     const match = ORG_PATH.exec(path);

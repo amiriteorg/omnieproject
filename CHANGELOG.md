@@ -6,6 +6,8 @@ repository on GitHub starts its own numbering.
 
 ## Unreleased
 
+- **AI agents are off on the portal until the owner turns them on** (`AGENTS`): no `/mcp`, no Agenter in Indstillinger, and
+  suspending a member, recovering an account and signing out everywhere work on a database without the agents' tables.
 - **What two independent reviewers found on 2026-12-22:**
   - **Approving can't happen by accident:** a key held down approves once, a number typed never leads onto a Godkend, and
     what is done keeps its line, so the next press lands where it was aimed. Another amount or a note has Fortryd too.

@@ -36,7 +36,14 @@ export interface Env {
   /** Each organization's own store of what its people make in Omnie (ADR-0010, store/object.ts): one SQLite Durable Object per
    * organization, in the EU jurisdiction. Unbound, the records routes answer 503. */
   ORG_STORE?: DurableObjectNamespace;
+  /** "on" lets AI agents in (module 10a, ADR-0011): /mcp, its OAuth endpoints and Indstillinger › Agenter. Unset, none of it is
+   * there and its tables (migration 0009) are never touched, so the portal runs on a database without them. Set only after 0009 is
+   * applied, and then left on: with it off, a suspension or a recovery ends no grant. An organization shuts its own agents out by
+   * withdrawing its consent. */
+  AGENTS?: string;
 }
+
+export const agentsOn = (env: Env): boolean => env.AGENTS === "on";
 
 /** What a test replaces: the clock, and the fetch the pass-through calls Connect with (a fake Connect). The Worker itself passes
  * `Date.now` and leaves `fetch` out, so the runtime's own is used. */
