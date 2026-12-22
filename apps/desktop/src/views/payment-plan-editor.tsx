@@ -14,7 +14,7 @@ import { FIELD, FIELD_LABEL, LINK, LOCKED_FIELDS, PageHead, QUIET_CELLS, SELECT 
 import { KpiStrip, Panel, PanelHead, QuietButton, Reading } from "../components/panel.tsx";
 import { ProjectField } from "../components/project-field.tsx";
 import { ScrollX } from "../components/scroll-x.tsx";
-import { Hook } from "../components/shell/mark.tsx";
+import { Ring } from "../components/shell/mark.tsx";
 import { Button } from "../components/ui/button.tsx";
 import { ExportButton, errorText } from "../components.tsx";
 import { Icon } from "../icons.tsx";
@@ -1115,7 +1115,7 @@ function Payments({
         actions={
           readable ? (
             <QuietButton disabled={reading} onClick={read}>
-              {reading ? <Hook className="size-4 motion-safe:animate-spin" /> : <Icon name="refresh" size={15} />}
+              {reading ? <Ring className="size-4 motion-safe:animate-spin" /> : <Icon name="refresh" size={15} />}
               {reading ? w.reading : state.state === "read" ? w.readAgain : w.read}
             </QuietButton>
           ) : null

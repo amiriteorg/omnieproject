@@ -3,7 +3,7 @@ import { Dialog as DialogPrimitive } from "radix-ui";
 import { type KeyboardEvent, type MouseEvent, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { AboutButton, AboutText, useAbout } from "../components/panel.tsx";
 import { FADE_RIGHT, useScrollEdges } from "../components/scroll-x.tsx";
-import { Hook } from "../components/shell/mark.tsx";
+import { Ring } from "../components/shell/mark.tsx";
 import { Button } from "../components/ui/button.tsx";
 import { Switch } from "../components/ui/switch.tsx";
 import { errorText } from "../components.tsx";
@@ -283,7 +283,7 @@ export function SheetViewer({ t, lang, file, onClose }: { t: DesktopUi; lang: La
           <div className="relative min-h-0 flex-1">
             {loading ? (
               <p role="status" className="m-0 flex items-center gap-2 px-5 py-4 text-ink-3">
-                <Hook className="size-4 motion-safe:animate-spin" />
+                <Ring className="size-4 motion-safe:animate-spin" />
                 {t.sheet.reading}
               </p>
             ) : error ? (

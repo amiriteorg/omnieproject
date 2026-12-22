@@ -1,23 +1,29 @@
+/* The app's own look (apps/desktop/src/index.css): ink on white, white on near black, blue only where the keyboard is. The
+   system's font: these pages load nothing but themselves. */
 :root {
   color-scheme: light dark;
-  --bg: #f6f7f9;
-  --fg: #14181f;
-  --muted: #5a6472;
+  --bg: #f8f8f8;
+  --fg: #282a30;
+  --muted: #63646b;
   --card: #ffffff;
-  --line: #d7dce3;
-  --accent: #1d4ed8;
+  --line: #e4e4e7;
+  --field-line: #8b8d94;
+  --accent: #26272c;
   --accent-fg: #ffffff;
+  --ring: #2a5bca;
   --error: #b42318;
 }
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #0f1218;
-    --fg: #eef1f5;
-    --muted: #9aa5b4;
-    --card: #181c24;
-    --line: #2b313c;
-    --accent: #7aa2ff;
-    --accent-fg: #0f1218;
+    --bg: #090a0b;
+    --fg: #eff0f1;
+    --muted: #9a9ea7;
+    --card: #0f1011;
+    --line: #26272b;
+    --field-line: #6f727a;
+    --accent: #e8e8ea;
+    --accent-fg: #0f1011;
+    --ring: #7f9ff0;
     --error: #ff8a80;
   }
 }
@@ -47,11 +53,12 @@ main {
 }
 img {
   display: block;
-  border-radius: 14px;
 }
 h1 {
-  margin: 16px 0 8px;
-  font-size: 1.5rem;
+  margin: 24px 0 6px;
+  font-size: 1.375rem;
+  font-weight: 600;
+  letter-spacing: -0.02em;
 }
 p {
   margin: 0 0 16px;
@@ -72,8 +79,8 @@ input {
   padding: 10px 12px;
   font: inherit;
   color: inherit;
-  background: var(--bg);
-  border: 1px solid var(--line);
+  background: var(--card);
+  border: 1px solid var(--field-line);
   border-radius: 8px;
 }
 button {
@@ -84,7 +91,7 @@ button {
   color: var(--accent-fg);
   background: var(--accent);
   border: 0;
-  border-radius: 8px;
+  border-radius: 999px;
   cursor: pointer;
 }
 button:disabled {
@@ -92,7 +99,7 @@ button:disabled {
   cursor: progress;
 }
 :focus-visible {
-  outline: 3px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 2px;
 }
 #message {
@@ -103,11 +110,12 @@ button.secondary {
   margin-top: 12px;
   color: var(--fg);
   background: transparent;
-  border: 1px solid var(--line);
+  border: 1px solid var(--field-line);
 }
 h2 {
   margin: 24px 0 8px;
-  font-size: 1.125rem;
+  font-size: 1rem;
+  font-weight: 600;
 }
 #link-list {
   display: grid;

@@ -2,7 +2,7 @@ import { type DesktopUi, fill, formatAgo, formatDate, formatMoney, formatPercent
 import { useEffect, useRef, useState } from "react";
 import { AboutButton, AboutText, Kept, Panel, QuietButton, useAbout } from "../components/panel.tsx";
 import { ScrollX } from "../components/scroll-x.tsx";
-import { Hook } from "../components/shell/mark.tsx";
+import { Ring } from "../components/shell/mark.tsx";
 import { Skeleton } from "../components/ui/skeleton.tsx";
 import { Amount, errorText, Money, unbroken } from "../components.tsx";
 import { Icon } from "../icons.tsx";
@@ -358,7 +358,7 @@ export function EconomicCosts({
         </div>
         <QuietButton disabled={reading} onClick={() => void fetchNow()}>
           {/* While e-conomic is read, the hook turns in the refresh icon's place, as in the sidebar. */}
-          {reading ? <Hook className="size-4 motion-safe:animate-spin" /> : <Icon name="refresh" size={15} />}
+          {reading ? <Ring className="size-4 motion-safe:animate-spin" /> : <Icon name="refresh" size={15} />}
           {reading ? t.economic.reading : read ? t.economic.readAgain : t.economic.read}
         </QuietButton>
       </div>

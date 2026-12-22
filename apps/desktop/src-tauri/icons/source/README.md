@@ -1,14 +1,13 @@
 # The app icon and the mark
 
-`omnie-glass.jpg` is the owner's render of the Omnie octopus in frosted glass, 2000 × 2000 px, given on 2026-12-10. On
-2026-12-22 the owner asked for "a sleek monochrome version of the logo/icon instead of glass". Everything below is that
-octopus in one flat colour: the render's own outline, cut from its white ground, smoothed and traced into curves (potrace) on
-a 64-unit square. The render's own lines, which a flat colour loses, are cut out of it: where the arms leave the body, the
-brow, the head and each arm's fold, and two calm eyes.
+`omnie-mark.png` is the owner's drawing, 1254 × 1254 px, given on 2026-12-22 as the "new app logo more fitting for the more
+sleek fast and beautiful linear/raycast inspired design". It took the place of the octopus (`omnie-glass.jpg`, 2026-12-10, kept
+as it was given). `src/lib/mark.ts` is that drawing as curves: each edge fitted to the picture (half a pixel off on average, 3
+at most), its six lines made one width and one space apart, and one quarter mirrored to all four.
 
-- **The mark** (`src/lib/mark.ts`): the text's own colour, black on light, white on dark, on no tile. Every fold from
-  40 px; smaller, only where the arms leave the body.
-- **`public/omnie.svg`**: the small one, for the browser's tab and the portal's sign-in page; it follows the system's theme.
-  A unit test holds the two to be the same.
+- **The mark** (`src/lib/mark.ts`, `public/omnie.svg`): the text's own colour, black on light, white on dark, on no tile, and with
+  no word beside it. The svg is the sign-in page's; it follows the system's theme.
+- **`public/omnie-tab.svg`**: the same six lines on a square of 16, a whole pixel each, for a browser's tab, where the mark itself
+  would blur. A unit test holds both files to `mark.ts`.
 - **The app's icons** (`../*.png`, `../icon.icns`, `../icon.ico`) and **`public/omnie-180.png`** (the home screen on an iPad or
   iPhone): white on a near-black tile, made by `node build.mjs` from this folder.

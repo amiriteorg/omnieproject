@@ -1,5 +1,5 @@
 import { type ComponentProps, createContext, type ReactNode, useContext, useEffect, useId, useState } from "react";
-import { Hook } from "@/components/shell/mark.tsx";
+import { Ring } from "@/components/shell/mark.tsx";
 import { Button } from "@/components/ui/button.tsx";
 import { Skeleton } from "@/components/ui/skeleton.tsx";
 import { Icon } from "@/icons.tsx";
@@ -232,7 +232,7 @@ export function QuietButton({ className, size = "sm", ...props }: ComponentProps
 export function Reading({ children, className }: { children: ReactNode; className?: string }) {
   return (
     <p role="status" className={cn("m-0 flex items-center gap-2 text-body text-ink-3", className)}>
-      <Hook className="size-4 motion-safe:animate-spin" />
+      <Ring className="size-4 motion-safe:animate-spin" />
       {children}
     </p>
   );

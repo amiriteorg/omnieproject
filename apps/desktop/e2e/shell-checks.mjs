@@ -1,5 +1,5 @@
 // The shell (DESK-057) against invented data: the sidebar's mark and organization with its menu, the places in their
-// two groups with the current one marked by the arm's hook, the e-conomic card that reads again, the language and
+// two groups with the current one marked, the e-conomic card that reads again, the language and
 // the theme; a page's title in solid ink while a status colour keeps its own; and reduced motion.
 // Invented data only; nothing is sent anywhere.
 import { launch } from "./browser.mjs";
@@ -38,7 +38,7 @@ const aside = (pg) => pg.locator("aside");
 {
   const pg = await page();
   const mark = aside(pg).locator("svg[data-omnie-mark]");
-  // The octopus in one flat colour, the text's own (the owner, 2026-12-22), on no tile: decoration beside the name.
+  // The owner's mark in one flat colour, the text's own, on no tile, with no word Omnie to be seen beside it (2026-12-22).
   const drawn = await mark.evaluate((el) => ({
     fill: getComputedStyle(el.querySelector(":scope > path")).fill,
     ink: getComputedStyle(document.body).color,
@@ -46,7 +46,7 @@ const aside = (pg) => pg.locator("aside");
     filter: getComputedStyle(el).filter,
   }));
   check(
-    "the sidebar opens with the octopus in the text's own colour, as decoration beside the name and organization",
+    "the sidebar opens with the mark in the text's own colour, alone, and the organization's name",
     (await mark.count()) === 1 &&
       (await mark.getAttribute("aria-hidden")) === "true" &&
       drawn.fill === drawn.ink &&
@@ -54,7 +54,8 @@ const aside = (pg) => pg.locator("aside");
       drawn.ground === "rgba(0, 0, 0, 0) rgba(0, 0, 0, 0)" &&
       (await aside(pg)
         .getByRole("button", { name: /^Omnie\s*Eksempel Altaner A\/S/ })
-        .count()) === 1,
+        .count()) === 1 &&
+      (await aside(pg).getByText("Omnie", { exact: true }).boundingBox()).width <= 1,
     JSON.stringify(drawn),
   );
   const groups = await aside(pg).locator(".places p").allInnerTexts();

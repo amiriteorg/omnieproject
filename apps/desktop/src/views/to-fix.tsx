@@ -3,7 +3,7 @@ import { type ReactNode, useId, useMemo } from "react";
 import type { Loaded } from "../app.tsx";
 import { EMPTY, LINK, PAGE_BODY, PageHead } from "../components/page.tsx";
 import { PANEL_FOOT, Panel, QuietButton } from "../components/panel.tsx";
-import { Hook } from "../components/shell/mark.tsx";
+import { Ring } from "../components/shell/mark.tsx";
 import { ExportButton } from "../components.tsx";
 import { Icon } from "../icons.tsx";
 import { toFixReport } from "../lib/export.ts";
@@ -62,7 +62,7 @@ export function FixPanel({
           {/* Fixed in the sheet, it is read again from here: the one thing to do next. */}
           {reread ? (
             <QuietButton className="ml-auto" aria-disabled={reread.busy} onClick={() => (reread.busy ? undefined : reread.run())}>
-              {reread.busy ? <Hook className="size-[15px] motion-safe:animate-spin" /> : <Icon name="refresh" size={15} />}
+              {reread.busy ? <Ring className="size-[15px] motion-safe:animate-spin" /> : <Icon name="refresh" size={15} />}
               {reread.busy ? reread.reading : reread.label}
             </QuietButton>
           ) : null}

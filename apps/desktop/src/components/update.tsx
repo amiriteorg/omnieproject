@@ -6,7 +6,7 @@ import { Icon } from "@/icons.tsx";
 import { api, capabilities, type UpdateOffer, type UpdateProgress } from "@/lib/ipc.ts";
 import { recall, remember } from "@/lib/remember.ts";
 import { busy, due, fraction, megabytes, type Offer, plainNotes, reduce, type UpdateState } from "@/lib/update.ts";
-import { Hook } from "./shell/mark.tsx";
+import { Mark, Ring } from "./shell/mark.tsx";
 
 // Updates (DESK-066): one check at launch, quietly and at most once a day, unless switched off in Indstillinger →
 // Generelt; another whenever the person asks in Om Omnie. A newer version is offered in the sidebar and in Om Omnie,
@@ -128,7 +128,7 @@ export function UpdateNotice({ t, updater, open }: { t: DesktopUi; updater: Upda
       className="update-notice grid gap-1 rounded-xl border border-border bg-surface p-3 text-note shadow-[var(--shadow)]"
     >
       <span className="flex items-center gap-1.5 font-semibold text-body text-ink">
-        <Hook className="size-3.5" />
+        <Mark className="size-4" />
         {t.update.newVersion}
       </span>
       <span className="text-ink-3">{fill(t.update.versionName, { version: offer.version })}</span>
@@ -181,7 +181,7 @@ export function UpdatePanel({ t, lang, updater }: { t: DesktopUi; lang: Lang; up
   return (
     <div className="update-panel grid gap-3">
       <p role="status" className={failed ? "banner warning m-0" : "m-0 flex items-center gap-2 text-ink"}>
-        {s.kind === "checking" || busy(s) ? <Hook className="size-4 motion-safe:animate-spin" /> : null}
+        {s.kind === "checking" || busy(s) ? <Ring className="size-4 motion-safe:animate-spin" /> : null}
         {sentence(t, updater)}
       </p>
       {failed?.detail ? (

@@ -14,7 +14,11 @@ repository on GitHub starts its own numbering.
 - **A calmer Omnie** (the owner: "my eyes don't know where to go", and "look at Linear"). Every page opens with one line that
   says what matters, its figures quiet under it, and no boxes round anything. One typeface, Inter, in six sizes. Every page has
   the same bar, with its one filled button last and what is done seldom behind ⋯. Red and amber are in the small icon, not in
-  the words. A calculation shows its price first and where the money goes in one bar. The octopus has its folds back.
+  the words. A calculation shows its price first and where the money goes in one bar.
+- **A new mark** (the owner's own drawing): six lines that meet in one centre and run out again, black on light and white on
+  dark, in the octopus's place: in the menu, the browser's tab, on the sign-in page and as the app's icon. It stands alone,
+  with no word beside it; the menu shows your company's name instead. What is being read turns an open ring. The sign-in
+  pages have the app's own look.
 - **A project opens on where it ends**, in one sentence, with the reason under it and no figure louder than it; what is sold,
   spent and invoiced comes after. On a phone a record's name stands whole on its own line, and lists use the whole width.
 - **Tilbud is a list**, one line per quote, what to follow up first; _Tavle_ and _Tal_ show the same quotes as a board and as

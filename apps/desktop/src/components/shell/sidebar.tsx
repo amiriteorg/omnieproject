@@ -22,9 +22,12 @@ import { followPlace } from "@/lib/lens.ts";
 import { hint, MAC, SETTINGS_HINT, SETTINGS_SHORTCUT, shortcut } from "@/lib/platform.ts";
 import { cn } from "@/lib/utils.ts";
 import type { Section } from "@/views/settings.tsx";
-import { Hook, Mark } from "./mark.tsx";
+import { Mark, Ring } from "./mark.tsx";
 
-// The sidebar: the octopus and the organization, Gå til, the places in two groups (Overblik, Opsætning), and at its
+/** A company's name without its legal form, which a tooltip and a screen reader have. */
+const shortName = (name: string) => name.replace(/\s+(A\/S|ApS|P\/S|K\/S|I\/S|IVS|AB|AS|GmbH|Ltd\.?)$/i, "");
+
+// The sidebar: the mark and the organization, Gå til, the places in two groups (Overblik, Opsætning), and at its
 // foot a newer version of Omnie while one is on offer, when e-conomic was read, the language and the theme. The window's darkest edge, as the icon's ground is.
 
 /** Tillæg's and Kilder's numbers among the places: one less where Bemanding isn't offered (`capabilities.editing`). */
@@ -152,7 +155,7 @@ function ReadCard({ t, lang, loaded, folded }: { t: DesktopUi; lang: Lang; loade
       onClick={() => void loaded.reload()}
       disabled={loaded.loading}
     >
-      {loaded.loading ? <Hook className="size-3.5 motion-safe:animate-spin" /> : <Icon name="refresh" size={15} />}
+      {loaded.loading ? <Ring className="size-3.5 motion-safe:animate-spin" /> : <Icon name="refresh" size={15} />}
     </Button>
   );
   if (folded) return <div className="grid justify-items-center">{again}</div>;
@@ -280,20 +283,22 @@ export function Sidebar({
               type="button"
               variant="ghost"
               className={cn(
-                "h-auto min-w-0 flex-1 justify-start gap-2.5 px-1.5 py-1.5 text-left hover:bg-hover dark:hover:bg-hover",
+                "h-auto min-w-0 flex-1 justify-start gap-2 px-1.5 py-1.5 text-left hover:bg-hover dark:hover:bg-hover",
                 folded && "justify-center px-0",
               )}
             >
-              <Mark className="size-7" />
-              <span className={folded ? "sr-only" : "grid min-w-0 flex-1"}>
-                <span className="font-semibold text-title leading-tight tracking-[-0.015em]">Omnie</span>
-                {org ? (
-                  <span className="truncate font-normal text-note text-ink-3" title={org}>
-                    {org}
-                  </span>
-                ) : null}
+              <Mark className="size-[24px]" />
+              {/* The mark stands for the word, which only a screen reader is given. */}
+              <span className="sr-only">Omnie</span>
+              <span
+                className={folded ? "sr-only" : "min-w-0 flex-1 truncate font-semibold text-body tracking-[-0.012em]"}
+                title={org ?? undefined}
+              >
+                <span aria-hidden="true">{org ? shortName(org) : null}</span>
+                <span className="sr-only">{org}</span>
               </span>
-              {folded ? null : <Icon name="sortBoth" size={14} className="text-ink-3" />}
+              {/* Only where there is room for the company's name too. */}
+              {drawer ? <Icon name="sortBoth" size={14} className="text-ink-3" /> : null}
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent
@@ -353,7 +358,7 @@ export function Sidebar({
             ) : null}
             <DropdownMenuSeparator />
             <DropdownMenuItem onSelect={() => goFromMenu("settings", "about")}>
-              <Hook />
+              <Mark className="size-4" />
               {t.settings.about}
             </DropdownMenuItem>
           </DropdownMenuContent>
