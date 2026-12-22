@@ -65,7 +65,6 @@ import {
   plannedAway,
   plannedDuring,
   planText,
-  projectColours,
   sameAssignment,
   sameTrade,
   tradesOf,
@@ -94,6 +93,7 @@ import {
   RECORD_FILES,
 } from "../lib/ipc.ts";
 import { hint, MAC } from "../lib/platform.ts";
+import { plannedColours } from "../lib/project-colours.ts";
 import { recordsHere } from "../lib/records.ts";
 import { cn } from "../lib/utils.ts";
 
@@ -433,7 +433,16 @@ export function CrewView({
   const weeks = useMemo(() => weeksFrom(start, count), [start, count]);
   const step = Math.min(STEP, count);
   const people = useMemo(() => byName(plan?.people ?? []), [plan]);
-  const colours = useMemo(() => projectColours(plan ?? { people: [], assignments: [] }), [plan]);
+  // Each has the colour it has on Tidslinje, but no two here are alike while there are colours left.
+  const known = loaded.data?.projects;
+  const colours = useMemo(
+    () =>
+      plannedColours(
+        (known ?? []).map((r) => r.number),
+        (plan?.assignments ?? []).map((a) => a.project),
+      ),
+    [plan, known],
+  );
   // One trade at a time, once the crew has two or more: the rows, who is free and the double bookings follow it. It
   // holds only while its control is there: with fewer than two trades, or its own gone, it lets go, and isn't taken
   // up again when that trade comes back (the review of #67).

@@ -10,6 +10,7 @@ import { currentMonth, recorded } from "../lib/finances.ts";
 import type { ProjectRow } from "../lib/ipc.ts";
 import { currentPhase, type Phase, phaseName } from "../lib/phases.ts";
 import { onSpan, type PortfolioMonths, portfolioMonths } from "../lib/portfolio-months.ts";
+import { projectColours } from "../lib/project-colours.ts";
 import { recall, remember } from "../lib/remember.ts";
 import {
   LABEL_ROOM,
@@ -74,6 +75,7 @@ function Row({
   from,
   count,
   phase,
+  colour,
   open,
 }: {
   t: DesktopUi;
@@ -83,6 +85,8 @@ function Row({
   count: number;
   /** The project's phase now (DESK-076), or null: none set, or the phases not read. */
   phase: Phase | null;
+  /** Its colour (1 to 8), the same as on Bemanding. */
+  colour: number | undefined;
   open: (key: string) => void;
 }) {
   const p = row.row;
@@ -106,7 +110,7 @@ function Row({
       >
         <span
           className={cn(
-            "tl-name sticky left-0 z-[1] flex min-w-0 items-center gap-2 self-stretch bg-card pr-[14px]",
+            "tl-name sticky left-0 z-[1] flex min-w-0 items-center gap-2 self-stretch bg-card py-1 pr-[14px] @max-[820px]/work:gap-1.5 @max-[820px]/work:py-1.5 @max-[820px]/work:pr-2",
             "group-hover/row:bg-[color-mix(in_srgb,var(--ink)_3.5%,var(--surface))]",
             "group-focus-visible/row:shadow-[inset_2px_0_0_var(--accent),inset_0_2px_0_var(--accent),inset_0_-2px_0_var(--accent)]",
           )}
@@ -119,12 +123,13 @@ function Row({
           {/* The number and name on a line; the phase, where one is set and read, quiet on a line under them, so it
               never takes the name's room (none set says nothing here; the list says "Ingen fase"). */}
           <span className="flex min-w-0 flex-1 flex-col">
-            <span className="flex min-w-0 items-center gap-2">
-              <span className="tl-number min-w-[2.4em] text-ink-3 tabular-nums">{p.number}</span>
+            <span className="flex min-w-0 items-baseline gap-2 @max-[820px]/work:gap-1.5">
+              <span className="tl-number min-w-[2.4em] flex-none text-ink-3 tabular-nums @max-[820px]/work:min-w-0">{p.number}</span>
               {p.name ? (
                 <>
                   {" "}
-                  <span className="tl-title truncate">{p.name}</span>
+                  {/* On two lines rather than cut (the look of 2026-12-22); only a name longer than that is. */}
+                  <span className="tl-title line-clamp-2 min-w-0 leading-[1.25]">{p.name}</span>
                 </>
               ) : null}
             </span>
@@ -143,17 +148,22 @@ function Row({
             ) : null}
           </span>
         </span>
-        {/* The sheet's months: a hollow span outlined in Ink 3; each month with figures a solid Ink 2 block, 2px apart,
-            so the two differ in shape as well as shade. */}
-        <span className="tl-track h-[10px]" aria-hidden="true" style={{ "--months": count } as CSSProperties}>
+        {/* The sheet's months, in the project's colour (the same as on Bemanding): a span in a tint of it, outlined; each
+            month with figures a solid block, 2px apart, so the two differ in shape as well as shade. */}
+        <span
+          className="tl-track h-[14px]"
+          aria-hidden="true"
+          data-colour={colour ?? "none"}
+          style={{ "--months": count, "--hue": colour === undefined ? "var(--ink-2)" : `var(--project-${colour})` } as CSSProperties}
+        >
           <span
-            className="row-start-1 h-[10px] rounded-[3px] shadow-[inset_0_0_0_1px_var(--ink-3)] forced-colors:border forced-colors:border-[CanvasText] forced-colors:bg-[Canvas]"
+            className="row-start-1 h-[14px] rounded-[4px] bg-[color-mix(in_srgb,var(--hue)_14%,var(--surface))] shadow-[inset_0_0_0_1px_var(--hue)] forced-colors:border forced-colors:border-[CanvasText] forced-colors:bg-[Canvas]"
             style={{ gridColumn: `${row.from - from + 1} / ${row.to - from + 2}` }}
           />
           {[...row.recorded].map((m) => (
             <span
               key={m}
-              className="row-start-1 mx-px h-[10px] rounded-[2px] bg-ink-2 forced-colors:forced-color-adjust-none forced-colors:bg-[CanvasText]"
+              className="row-start-1 mx-px h-[14px] rounded-[3px] bg-[var(--hue)] forced-colors:forced-color-adjust-none forced-colors:bg-[CanvasText]"
               style={{ gridColumn: `${m - from + 1} / ${m - from + 2}` }}
             />
           ))}
@@ -278,6 +288,7 @@ export function TimelineView({
   // Laid out again only when the projects or the month change, so the sum below is built once per read.
   const projects = loaded.data?.projects;
   const timeline = useMemo(() => timelineOf(projects ?? [], now), [projects, now]);
+  const colours = useMemo(() => projectColours((projects ?? []).map((p) => p.number)), [projects]);
   const busy = useMemo(() => timeline.rows.filter((r) => underWay(r, now)), [timeline, now]);
   const rows = onlyUnderWay ? busy : timeline.rows;
   // The shown projects' months added up, exactly (lib/portfolio-months.ts).
@@ -499,6 +510,7 @@ export function TimelineView({
                           from={start}
                           count={count}
                           phase={phasing.ready && !phasing.problem ? (currentPhase(phasing.changes, row.row.number)?.phase ?? null) : null}
+                          colour={colours.get(row.row.number)}
                           open={open}
                         />
                       ))}
