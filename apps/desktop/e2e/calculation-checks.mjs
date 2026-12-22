@@ -152,7 +152,7 @@ const pick = (pg, name, buffer) => pg.locator('input[type="file"]').setInputFile
     rows.join(" | "),
   );
   const says = (await pg.locator(".calculations-says").allInnerTexts()).join("|");
-  check("the page says first what is being worked on, in kroner", /^\d+(,\d)? (mio\.|t) kr\. under arbejde$/.test(says), says);
+  check("the page says first what is being worked on, in kroner", /^\d+(,\d)?\s(mio\.|t)\skr\. under arbejde$/.test(says), says);
   check(
     "one sent or lost says so, and isn't counted as a draft",
     rows.some((r) => /Sendt/.test(r)) && rows.some((r) => /Tabt/.test(r)) && rows.filter((r) => /Kladde/.test(r)).length === 1,
