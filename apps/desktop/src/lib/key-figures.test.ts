@@ -310,6 +310,37 @@ describe("keyFiguresReport", () => {
     expect(report.tables[2]?.notes.some((n) => n.startsWith("52 ") && n.includes(k.export.noBudgetark))).toBe(true);
   });
 
+  // The usability test of 2026-12-22: the file said 0 invoiced in November where Tidslinje's said 875.000, as only half the
+  // projects have a payment plan and nothing in it said so; and an instalment without a date was nowhere in it.
+  it("says whose invoicing Ind og ud has, gives the others' sheet, and keeps the instalments without a date", () => {
+    const all = { sheet: "Alle projekter", title: null, header: ["Måned"], rows: [], notes: [], freezeColumns: 0 };
+    const month = { month: "2026-11", invoiced: d("0"), planned: d("0"), overdue: d("0"), approved: d("0"), waiting: d("0"), held: d("0") };
+    const base = { figures, margins: m, inOut: [month], money: null, lookAt: null };
+    const report = keyFiguresReport(k, {
+      ...base,
+      undated: { invoiced: d("1000"), planned: d("2500.5") },
+      planned: { plans: 4, projects: 8 },
+      all,
+    });
+    const inOut = report.tables.find((t) => t.sheet === k.export.sheetInOut);
+    expect(inOut?.header.slice(1, 3)).toEqual(["Faktureret (betalingsplaner)", "Planlagt (betalingsplaner)"]);
+    expect(inOut?.rows.at(-1)?.cells).toEqual([
+      { kind: "text", text: "Uden dato" },
+      { kind: "amount", amount: "1000" },
+      { kind: "amount", amount: "2500.5" },
+      null,
+      null,
+      null,
+    ]);
+    expect(inOut?.notes.at(-1)).toBe("4 af 8 projekter har en betalingsplan. De andres fakturering er på arket Alle projekter.");
+    expect(report.tables.at(-1)).toBe(all);
+    // Nothing to say where every project has a plan and every instalment a date.
+    const plain = keyFiguresReport(k, { ...base, undated: null, planned: { plans: 8, projects: 8 }, all: null }).tables.find(
+      (t) => t.sheet === k.export.sheetInOut,
+    );
+    expect([plain?.rows.length, plain?.notes.length]).toEqual([1, 2]);
+  });
+
   it("has only the figures and DG per project without records", () => {
     const report = keyFiguresReport(k, { figures, margins: m, inOut: null, money: null, lookAt: null });
     expect(report.tables.map((t) => t.sheet)).toEqual([k.export.sheetFigures, k.export.sheetMargins]);

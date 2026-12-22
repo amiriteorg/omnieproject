@@ -6,6 +6,9 @@ repository on GitHub starts its own numbering.
 
 ## Unreleased
 
+- **Nøgletal's export says what it counts:** Ind og ud has only the projects with a payment plan, and now says how many
+  that is; every project's months are on a sheet of their own, as in Tidslinje; and instalments without a date have a row
+  instead of being left out. The two columns are now called Faktureret and Planlagt (betalingsplaner).
 - **Excel exports are ready to send on** (the owner: "nice formatted excel files not just bland csv"): a title, dark
   column heads, a fine line under each row instead of the grid, totals set off, figures below zero in red, a filter on
   the table, and on paper A4, one page wide, with the heads on every page and page numbers. The lists (Projekter,
