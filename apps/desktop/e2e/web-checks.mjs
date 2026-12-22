@@ -2368,6 +2368,7 @@ async function child(url, fixtures) {
             organization: { id: org, name: "Testorg" },
             role: portal.role,
             organizations: [],
+            agents: true,
           },
         });
       }
