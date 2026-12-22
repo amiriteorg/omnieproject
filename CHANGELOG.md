@@ -6,6 +6,11 @@ repository on GitHub starts its own numbering.
 
 ## Unreleased
 
+- **Three pages can be read at a glance.** Budgetter draws each job as a bar, what it costs and what is left, with its price and DG
+  beside it, before a budget is made. Tidslinje's projects have the colour they have in Bemanding, and their names are whole on a
+  phone. A project's page goes straight from its answer to the picture of what moved it, in whole kroner that add up, what lowered it
+  in red where the DG fell far; the small print waits behind _Sådan regnes det_ and _Sådan laves prognosen_.
+- **Budgetter's table on a phone** no longer breaks an amount in two: the budget and what is in progress stand under the project.
 - **Every page is laid out alike.** The answer is the same size, in the same place, with short amounts that say their currency; the
   bar's buttons are one height; headings, tables and filters look the same, and words and figures line up down the page. On a phone
   no page has an empty bar, and a chosen pill is a pill. Tillæg starts with its answer, Datakilder says how it stands first and
