@@ -45,7 +45,7 @@ import {
   AlertDialogTitle,
 } from "../components/ui/alert-dialog.tsx";
 import { Button } from "../components/ui/button.tsx";
-import { KPI_NOTE, Money } from "../components.tsx";
+import { errorText, KPI_NOTE, Money } from "../components.tsx";
 import { Icon } from "../icons.tsx";
 import {
   addGroup,
@@ -77,6 +77,7 @@ import {
   updateLine,
 } from "../lib/calculation.ts";
 import { withOfferWords } from "../lib/calculation-file.ts";
+import { capabilities, errorCode } from "../lib/ipc.ts";
 import { MAC } from "../lib/platform.ts";
 import {
   mayApprove,
@@ -90,8 +91,16 @@ import {
 } from "../lib/records.ts";
 import { holdsUnsaved } from "../lib/unsaved.ts";
 import { cn } from "../lib/utils.ts";
+import { cameBack, hasSheets, openAsSheet } from "../lib/workbooks/handoff.ts";
 import { fieldInError, NARROW, NumberField, TextArea, TextField } from "./calculation-fields.tsx";
-import { DropHint, ImportButton, readCalculationFile, saveCalculationFile, useFileDrop } from "./calculation-file-actions.tsx";
+import {
+  calculationSheet,
+  DropHint,
+  ImportButton,
+  readCalculationFile,
+  saveCalculationFile,
+  useFileDrop,
+} from "./calculation-file-actions.tsx";
 import { OfferPanel, type SavedOffer } from "./offer-panel.tsx";
 
 // One sales calculation (module 1): its types and their lines, the price by a rule, the key figures and the cost and price
@@ -450,6 +459,26 @@ export function CalculationEditor({
     change(() => next);
     setMessage({ text: fill(c.file.imported, { name: read.name }), undo: true });
   };
+  /** The calculation as the page shows it, worked in as a spreadsheet; what is changed there comes back as a file read in. */
+  const asSheet = async () => {
+    if (!working || exporting) return;
+    setExporting(true);
+    try {
+      const { name, bytes } = await calculationSheet(t, lang, working.title.trim() || c.newTitle, working.calculation);
+      openAsSheet(name, bytes, editable ? draftKey(stored) : null);
+    } catch (error) {
+      setMessage({ text: errorText(t, errorCode(error)), alert: true });
+    } finally {
+      setExporting(false);
+    }
+  };
+  // Come back from Regneark: read in as a file is, in one step Undo takes back.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: once the calculation is here.
+  useEffect(() => {
+    if (!editable) return;
+    const file = cameBack(draftKey(stored));
+    if (file) void importFile(file);
+  }, [editable]);
   const dropping = useFileDrop(editable, (file) => void importFile(file));
   const showVersion = (version: number | null) => {
     if (!id) return;
@@ -530,6 +559,12 @@ export function CalculationEditor({
             {id ? (
               <QuietButton aria-pressed={historyOpen} onClick={() => void toggleHistory()}>
                 {c.history}
+              </QuietButton>
+            ) : null}
+            {hasSheets(capabilities) ? (
+              <QuietButton onClick={() => void asSheet()} aria-disabled={exporting}>
+                <Icon name="sheet" />
+                {t.export.asSheet}
               </QuietButton>
             ) : null}
             <QuietButton onClick={() => void exportFile()} aria-disabled={exporting}>

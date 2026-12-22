@@ -43,6 +43,7 @@
 @source "./views/workbooks.tsx";
 @source "./views/workbook.tsx";
 @source "./views/workbook-grid.tsx";
+@source "./views/workbook-tools.tsx";
 @source "./views/calculations.tsx";
 @source "./views/calculation-editor.tsx";
 @source "./views/calculation-file-actions.tsx";

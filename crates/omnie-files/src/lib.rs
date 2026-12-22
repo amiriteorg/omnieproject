@@ -46,6 +46,7 @@ mod workbook;
 mod xls_formula;
 mod xls_scan;
 mod xlsb_scan;
+mod xlsx_dress;
 mod xlsx_scan;
 pub mod xlsx_write;
 mod xml_attrs;

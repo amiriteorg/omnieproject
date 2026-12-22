@@ -9,16 +9,18 @@
 //!
 //! A formula (a sales calculation's totals, module 1c) is the one cell Excel works out. Its text is held to what
 //! Omnie writes, checked here whatever the webview sent ([`formula`]): references to cells of the same sheet,
-//! numbers, the empty text, arithmetic and comparisons, and six functions (`SUM`, `SUMIF`, `SUMPRODUCT`, `ROUND`,
-//! `IF`, `LOG10`). So no formula reaches another sheet, another file, a link, a name, a command (DDE) or anything
+//! numbers, the empty text, arithmetic and comparisons, and seven functions (`SUM`, `SUBTOTAL`, `SUMIF`, `SUMPRODUCT`,
+//! `ROUND`, `IF`, `LOG10`). So no formula reaches another sheet, another file, a link, a name, a command (DDE) or anything
 //! Excel fetches. Beside it is the figure Omnie worked out, cached as its value, so a reader that doesn't calculate
 //! (a preview, or LibreOffice by default) shows the right figure; the workbook asks Excel to calculate on open.
 //! An input cell (`input`), one a person is meant to change, is filled a pale yellow.
 //!
-//! It is dressed to be sent on as it is (the owner, 2026-12-22: "nice formatted excel files not just bland csv"): a
-//! large title, a dark band of column heads, a hairline under each row instead of Excel's grid, totals set off, a
-//! negative in red, heads over figures at the right, a filter on a sheet's one table, and on paper A4, one page wide,
-//! the heads on every page and its number at the foot. What a cell holds, and where, is the same with or without it.
+//! It is dressed to be read fast and sent on as it is (the owner, 2026-12-22: "a visual hierachy making reading it faster,
+//! more pleasant"). What a table is about stands out, what goes with it steps back ([`Reads`]): a large title over
+//! quiet heads on one strong line, a row's name in bold, its number and notes in grey, a hairline under each row instead
+//! of Excel's grid, and totals set off. A figure shows only the decimals its column needs, a share is a percent with a
+//! bar behind it, a date is a date, and a negative is red. A sheet's one table has a filter, and on paper it is A4, one
+//! page wide, the heads on every page and its number at the foot. What a cell holds is the same with or without it.
 //!
 //! The file is the minimal SpreadsheetML package Excel, Numbers, LibreOffice and Google Sheets read: content
 //! types, the workbook and its relationships, one worksheet per sheet and a style sheet. The same input gives
@@ -27,6 +29,7 @@
 use std::fmt::Write as _;
 use std::io::{Cursor, Write as _};
 
+use crate::xlsx_dress::{Dress, Edges, Fill, Ink, Shown, Styles, decimals, hundredth, serial};
 use serde::Deserialize;
 use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, DateTime, ZipWriter};
@@ -50,7 +53,7 @@ const MAX_FRACTION_DIGITS: usize = 12;
 /// The most characters a formula may have: a total of 50 types' cells is some 400.
 pub const MAX_FORMULA_CHARS: usize = 1024;
 /// The functions a formula may call: classic ones every spreadsheet has, none of which reaches outside the sheet.
-const FUNCTIONS: [&str; 6] = ["SUM", "SUMIF", "SUMPRODUCT", "ROUND", "IF", "LOG10"];
+const FUNCTIONS: [&str; 7] = ["SUM", "SUBTOTAL", "SUMIF", "SUMPRODUCT", "ROUND", "IF", "LOG10"];
 /// Excel's last column (XFD) and row.
 const LAST_COLUMN: usize = 16_384;
 const LAST_ROW: usize = 1_048_576;
@@ -64,7 +67,7 @@ pub struct Book {
 
 /// One sheet: its name on the tab, its rows from the top, and how many rows and columns stay in view when the
 /// rest scrolls.
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Page {
     pub name: String,
@@ -76,6 +79,28 @@ pub struct Page {
     /// Columns kept out of sight (0 is A): what a person needn't read, such as the keys a file is read back by.
     #[serde(default)]
     pub hidden_columns: Vec<u32>,
+    /// What the eye is led to in its tables.
+    #[serde(default)]
+    pub reads: Reads,
+}
+
+/// How a sheet's tables are read: which columns (0 is A) lead and which step back. It changes how they look, never what
+/// they hold.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Reads {
+    /// What a row is: its name, in bold.
+    #[serde(default)]
+    pub lead: Vec<u32>,
+    /// What goes with it: its number, a currency, where a figure is from, a note. In grey.
+    #[serde(default)]
+    pub quiet: Vec<u32>,
+    /// Shares of a whole, with a bar behind each from 0 to 100 %.
+    #[serde(default)]
+    pub bars: Vec<u32>,
+    /// Every amount with its two decimals, also where a column has none: hours, where 7,00 stands beside 7,50.
+    #[serde(default)]
+    pub exact: bool,
 }
 
 /// One row: its cells from the left (`None` is an empty cell) and how it looks.
@@ -97,7 +122,8 @@ pub enum Value {
         #[serde(default)]
         input: bool,
     },
-    /// An exact decimal ("-1234.5"), written as a number shown with thousands and two decimals.
+    /// An exact decimal ("-1234.5"), written as a number shown with thousands and two decimals; none where its table's
+    /// column has only whole ones.
     Amount {
         amount: String,
         #[serde(default)]
@@ -115,6 +141,10 @@ pub enum Value {
         #[serde(default)]
         input: bool,
     },
+    /// A share in percent, an exact decimal ("62.5" is 62,5 %), written as Excel has it (0.625).
+    Percent { percent: String },
+    /// A day ("2026-12-22"), written as Excel has it, so it sorts and filters as one.
+    Date { date: String },
     /// A formula Excel works out ([`formula`] says which it takes), without the leading `=`, shown as an amount;
     /// `amount` is the figure Omnie worked out, an exact decimal, or `None` where there is none (Excel shows the
     /// formula's empty text).
@@ -132,7 +162,7 @@ impl Value {
             | Value::Amount { input, .. }
             | Value::Count { input, .. }
             | Value::Number { input, .. } => *input,
-            Value::Formula { .. } => false,
+            Value::Percent { .. } | Value::Date { .. } | Value::Formula { .. } => false,
         }
     }
 }
@@ -171,6 +201,8 @@ pub enum WriteError {
     Frozen(usize),
     #[error("sheet {sheet}, row {row}, cell {cell}: not an exact decimal")]
     Amount { sheet: usize, row: usize, cell: usize },
+    #[error("sheet {sheet}, row {row}, cell {cell}: not a day")]
+    Date { sheet: usize, row: usize, cell: usize },
     #[error("sheet {sheet}, row {row}, cell {cell}: not a formula Omnie writes")]
     Formula { sheet: usize, row: usize, cell: usize },
     #[error("sheet {0}: a hidden column past the last one a row may have")]
@@ -196,9 +228,16 @@ pub fn write_xlsx(book: &Book) -> Result<Vec<u8>, WriteError> {
     put("_rels/.rels", ROOT_RELS)?;
     put("xl/workbook.xml", &workbook(book, has_formulas(book)))?;
     put("xl/_rels/workbook.xml.rels", &workbook_rels(book.sheets.len()))?;
-    put("xl/styles.xml", STYLES)?;
-    for (i, page) in book.sheets.iter().enumerate() {
-        put(&format!("xl/worksheets/sheet{}.xml", i + 1), &worksheet(page, i == 0))?;
+    let mut styles = Styles::new();
+    let sheets: Vec<String> = book
+        .sheets
+        .iter()
+        .enumerate()
+        .map(|(i, page)| worksheet(page, i, &mut styles))
+        .collect();
+    put("xl/styles.xml", &styles.xml())?;
+    for (i, xml) in sheets.iter().enumerate() {
+        put(&format!("xl/worksheets/sheet{}.xml", i + 1), xml)?;
     }
     zip.finish().map(Cursor::into_inner).map_err(|_| WriteError::Archive)
 }
@@ -238,6 +277,8 @@ fn check(book: &Book) -> Result<(), WriteError> {
                     Some(Value::Text { text, .. }) => text.len(),
                     Some(Value::Amount { amount, .. }) => amount.len(),
                     Some(Value::Number { number, .. }) => number.len(),
+                    Some(Value::Percent { percent }) => percent.len(),
+                    Some(Value::Date { date }) => date.len(),
                     Some(Value::Formula { formula, amount }) => formula.len() + amount.as_ref().map_or(0, String::len),
                     Some(Value::Count { .. }) | None => 0,
                 });
@@ -246,8 +287,19 @@ fn check(book: &Book) -> Result<(), WriteError> {
                 }
                 let at = (s, r, c);
                 match value {
-                    Some(Value::Amount { amount, .. } | Value::Number { number: amount, .. }) if !decimal(amount) => {
+                    Some(
+                        Value::Amount { amount, .. }
+                        | Value::Number { number: amount, .. }
+                        | Value::Percent { percent: amount },
+                    ) if !decimal(amount) => {
                         return Err(amount_error(at));
+                    }
+                    Some(Value::Date { date }) if serial(date).is_none() => {
+                        return Err(WriteError::Date {
+                            sheet: s,
+                            row: r,
+                            cell: c,
+                        });
                     }
                     Some(Value::Formula {
                         amount: Some(amount), ..
@@ -495,82 +547,130 @@ fn column(index: usize) -> String {
     letters.iter().rev().collect()
 }
 
-// The style sheet's cell formats, by index: 0 text, 1 bold, 2 amount, 3 bold amount, 4 title, 5 note, 6 head,
-// 7 count, 8 bold count; then the same, filled as an input: 9 text, 10 bold, 11 amount, 12 bold amount, 13 count,
-// 14 bold count. A number shown as it is takes the text's format (General).
-const TEXT: u8 = 0;
-const BOLD: u8 = 1;
-const AMOUNT: u8 = 2;
-const BOLD_AMOUNT: u8 = 3;
-const TITLE: u8 = 4;
-const NOTE: u8 = 5;
-const HEAD: u8 = 6;
-const COUNT: u8 = 7;
-const BOLD_COUNT: u8 = 8;
-const INPUT: u8 = 9;
-const BOLD_INPUT: u8 = 10;
-const INPUT_AMOUNT: u8 = 11;
-const BOLD_INPUT_AMOUNT: u8 = 12;
-const INPUT_COUNT: u8 = 13;
-const BOLD_INPUT_COUNT: u8 = 14;
-// Then in a table: 15 a head over figures, 16 to 19 a row's text, amount, count and number, over a hairline; 20 to 23
-// the same in a total, under a line and lightly filled; 24 a table's title.
-const HEAD_RIGHT: u8 = 15;
-const ROW_TEXT: u8 = 16;
-const ROW_AMOUNT: u8 = 17;
-const ROW_COUNT: u8 = 18;
-const ROW_NUMBER: u8 = 19;
-const SUM_TEXT: u8 = 20;
-const SUM_AMOUNT: u8 = 21;
-const SUM_COUNT: u8 = 22;
-const SUM_NUMBER: u8 = 23;
-const SECTION: u8 = 24;
-
-/// A cell's format in a table's own rows: the same as outside one, on the table's lines.
-fn row_style(look: Look, value: Option<&Value>) -> u8 {
-    let sum = look == Look::Strong;
-    match value {
-        Some(v) if v.input() => style(look, v),
-        Some(Value::Amount { .. } | Value::Formula { .. }) => {
-            if sum {
-                SUM_AMOUNT
-            } else {
-                ROW_AMOUNT
-            }
-        }
-        Some(Value::Count { .. }) => {
-            if sum {
-                SUM_COUNT
-            } else {
-                ROW_COUNT
-            }
-        }
-        Some(Value::Number { .. }) => {
-            if sum {
-                SUM_NUMBER
-            } else {
-                ROW_NUMBER
-            }
-        }
-        Some(Value::Text { .. }) | None => {
-            if sum {
-                SUM_TEXT
-            } else {
-                ROW_TEXT
-            }
-        }
+/// How a cell outside a table looks: titles, notes, and the lines above one.
+fn dress(look: Look, value: &Value) -> Dress {
+    let ink = match (look, value) {
+        (Look::Title, Value::Text { .. }) => Ink::Title,
+        (Look::Section, Value::Text { .. }) => Ink::Section,
+        (Look::Note, _) => Ink::Quiet,
+        (Look::Plain, _) => Ink::Plain,
+        (Look::Title | Look::Section | Look::Header | Look::Strong, _) => Ink::Bold,
+    };
+    let input = value.input();
+    Dress {
+        ink,
+        fill: if input { Fill::Input } else { Fill::None },
+        edges: if input { Edges::Row } else { Edges::None },
+        shown: shown(value, 2),
+        ..Dress::PLAIN
     }
 }
 
+/// How a value is shown, an amount or a percent with `decimals`.
+fn shown(value: &Value, decimals: u8) -> Shown {
+    match value {
+        Value::Text { .. } | Value::Number { .. } => Shown::General,
+        Value::Count { .. } => Shown::Amount(0),
+        Value::Amount { .. } | Value::Formula { .. } => Shown::Amount(decimals),
+        Value::Percent { .. } => Shown::Percent(decimals),
+        Value::Date { .. } => Shown::Day,
+    }
+}
+
+/// A cell in a table's own rows, `value` where it holds something: on the table's lines, as its column is read.
+fn row_dress(look: Look, value: Option<&Value>, column: &Column) -> Dress {
+    let sum = look == Look::Strong;
+    let input = value.is_some_and(Value::input);
+    Dress {
+        ink: if sum || (column.leads && !input) {
+            Ink::Bold
+        } else if column.quiet && !input {
+            Ink::Quiet
+        } else {
+            Ink::Plain
+        },
+        fill: if input {
+            Fill::Input
+        } else if sum {
+            Fill::Band
+        } else {
+            Fill::None
+        },
+        edges: if sum { Edges::Total } else { Edges::Row },
+        shown: value.map_or(Shown::General, |v| shown(v, column.decimals)),
+        right: matches!(value, Some(Value::Number { .. })),
+        wraps: !input && matches!(value, Some(Value::Text { .. }) | None),
+        indent: column.after_figures && !input && matches!(value, Some(Value::Text { .. })),
+    }
+}
+
+/// One of a table's columns.
+struct Column {
+    /// It holds figures, so its head stands over them.
+    figures: bool,
+    leads: bool,
+    quiet: bool,
+    /// Text right after a column of figures.
+    after_figures: bool,
+    /// How many decimals its amounts or percents are shown with.
+    decimals: u8,
+}
+
+/// The columns of a table with these heads over these rows.
+fn columns_of(page: &Page, head: &Line, rows: &[&Line], columns: usize) -> Vec<Column> {
+    let named = |list: &[u32], c: usize| list.iter().any(|&l| usize::try_from(l).is_ok_and(|l| l == c));
+    // Where a person changes figures, a column of whole ones may get others: it keeps its decimals.
+    let worked = rows.iter().any(|l| l.cells.iter().flatten().any(Value::input));
+    let mut found: Vec<Column> = Vec::with_capacity(columns);
+    for c in 0..columns {
+        let cells = || rows.iter().filter_map(|l| l.cells.get(c).and_then(Option::as_ref));
+        let texts = cells()
+            .filter(|v| matches!(v, Value::Text { .. } | Value::Date { .. }))
+            .count();
+        // A day nobody worked is empty, and still a column of figures: its head is a number.
+        let numbered = || matches!(head.cells.get(c), Some(Some(Value::Text { text, .. })) if text.starts_with(|c: char| c.is_ascii_digit()));
+        let figures = if cells().count() == 0 {
+            numbered()
+        } else {
+            cells().count() > texts * 2
+        };
+        let decimals = cells()
+            .map(|v| match v {
+                Value::Amount { amount, .. } => {
+                    if worked || page.reads.exact || decimals(amount) > 0 {
+                        2
+                    } else {
+                        0
+                    }
+                }
+                Value::Formula { amount, .. } => match amount {
+                    Some(a) if !worked && !page.reads.exact && decimals(a) == 0 => 0,
+                    _ => 2,
+                },
+                Value::Percent { percent } => u8::try_from(decimals(percent).min(2)).unwrap_or(2),
+                _ => 0,
+            })
+            .max()
+            .unwrap_or(0);
+        found.push(Column {
+            figures,
+            leads: named(&page.reads.lead, c),
+            quiet: named(&page.reads.quiet, c),
+            after_figures: !figures && !cells().any(Value::input) && found.last().is_some_and(|l: &Column| l.figures),
+            decimals,
+        });
+    }
+    found
+}
+
 /// A table on a sheet: its heads' row, the rows under it (to the next heading, note or empty row), how many columns it
-/// has, and which of them hold figures, so their heads stand over them.
+/// has, and how each is read.
 struct Table {
     head: usize,
     end: usize,
     /// The last row before the first total: what a filter sorts.
     body: usize,
-    columns: usize,
-    figures: Vec<bool>,
+    columns: Vec<Column>,
 }
 
 fn tables(page: &Page) -> Vec<Table> {
@@ -588,20 +688,12 @@ fn tables(page: &Page) -> Vec<Table> {
             .max()
             .unwrap_or(0)
             .max(line.cells.len());
-        let figures = (0..columns)
-            .map(|c| {
-                let cells = || rows.iter().filter_map(|l| l.cells.get(c).and_then(Option::as_ref));
-                let texts = cells().filter(|v| matches!(v, Value::Text { .. })).count();
-                cells().count() > texts * 2
-            })
-            .collect();
         let plain = rows.iter().take_while(|l| l.look == Look::Plain).count();
         found.push(Table {
             head,
             end: head + rows.len(),
             body: head + plain,
-            columns,
-            figures,
+            columns: columns_of(page, line, &rows, columns),
         });
     }
     found
@@ -628,50 +720,22 @@ fn height(line: &Line, table: bool, widths: &[usize]) -> usize {
     match line.look {
         Look::Title => 30,
         Look::Section => 26,
-        Look::Header => 15 * lines() + 9,
+        Look::Header => 13 * lines() + 9,
         Look::Note => 16,
         Look::Plain | Look::Strong if table => 15 * lines() + 4,
         Look::Plain | Look::Strong => 18,
     }
 }
 
-fn style(look: Look, value: &Value) -> u8 {
-    let bold = matches!(look, Look::Title | Look::Section | Look::Header | Look::Strong);
-    if value.input() {
-        return match (value, bold) {
-            (Value::Amount { .. }, false) => INPUT_AMOUNT,
-            (Value::Amount { .. }, true) => BOLD_INPUT_AMOUNT,
-            (Value::Count { .. }, false) => INPUT_COUNT,
-            (Value::Count { .. }, true) => BOLD_INPUT_COUNT,
-            (_, false) => INPUT,
-            (_, true) => BOLD_INPUT,
-        };
-    }
-    if matches!(value, Value::Count { .. }) {
-        return if bold { BOLD_COUNT } else { COUNT };
-    }
-    if matches!(value, Value::Number { .. }) {
-        return if bold { BOLD } else { TEXT };
-    }
-    let amount = matches!(value, Value::Amount { .. } | Value::Formula { .. });
-    match (look, amount) {
-        (Look::Plain, false) => TEXT,
-        (Look::Plain | Look::Note, true) => AMOUNT,
-        (Look::Title, false) => TITLE,
-        (Look::Header, false) => HEAD,
-        (Look::Section, false) => SECTION,
-        (Look::Strong, false) => BOLD,
-        (Look::Title | Look::Section | Look::Header | Look::Strong, true) => BOLD_AMOUNT,
-        (Look::Note, false) => NOTE,
-    }
-}
-
 /// How wide a cell's content shows, in characters, for the column's width: an amount with its thousands
-/// separators and two decimals.
-fn shown_width(value: &Value) -> usize {
+/// separators and `decimals`.
+fn shown_width(value: &Value, decimals: u8) -> usize {
+    let after = if decimals == 0 { 0 } else { usize::from(decimals) + 1 };
     match value {
         Value::Text { text, .. } => text.chars().count(),
         Value::Number { number, .. } => number.len(),
+        Value::Percent { percent } => percent.split('.').next().unwrap_or_default().len() + after + 2,
+        Value::Date { .. } => 10,
         // A formula's figure, or a total's width where it has none.
         Value::Formula { amount: None, .. } => 12,
         Value::Amount { amount, .. }
@@ -684,7 +748,7 @@ fn shown_width(value: &Value) -> usize {
                 .next()
                 .unwrap_or_default()
                 .len();
-            usize::from(amount.starts_with('-')) + whole + whole.saturating_sub(1) / 3 + 3
+            usize::from(amount.starts_with('-')) + whole + whole.saturating_sub(1) / 3 + after
         }
         Value::Count { count, .. } => {
             let digits = count.to_string().len();
@@ -695,13 +759,15 @@ fn shown_width(value: &Value) -> usize {
 
 /// Each column's width: its widest cell, titles and notes aside (they run on over the empty cells beside them),
 /// from 8 to 60 characters.
-fn widths(page: &Page) -> Vec<usize> {
+fn widths(page: &Page, tables: &[Table]) -> Vec<usize> {
     let mut widths: Vec<usize> = Vec::new();
-    for line in page
+    for (r, line) in page
         .rows
         .iter()
-        .filter(|l| !matches!(l.look, Look::Title | Look::Section | Look::Note))
+        .enumerate()
+        .filter(|(_, l)| !matches!(l.look, Look::Title | Look::Section | Look::Note))
     {
+        let table = tables.iter().find(|t| (t.head..=t.end).contains(&r));
         for (c, value) in line.cells.iter().enumerate() {
             let Some(value) = value else { continue };
             if widths.len() <= c {
@@ -709,12 +775,20 @@ fn widths(page: &Page) -> Vec<usize> {
             }
             // A head wraps, so a long one over short figures doesn't make its column wide: half its length, or its longest
             // word. And its filter's button takes some room.
+            let column = table.and_then(|t| t.columns.get(c));
             let shown = match (line.look, value) {
                 (Look::Header, Value::Text { text, .. }) => {
                     let word = text.split_whitespace().map(|w| w.chars().count()).max().unwrap_or(0);
                     word.max(text.chars().count().div_ceil(2)) + 2
                 }
-                _ => shown_width(value),
+                // Bold is wider than plain, by about a tenth.
+                (Look::Plain, Value::Text { text, .. }) if column.is_some_and(|c| c.leads) => {
+                    text.chars().count().saturating_mul(11).div_ceil(10)
+                }
+                _ => {
+                    shown_width(value, column.map_or(2, |c| c.decimals))
+                        + usize::from(column.is_some_and(|c| c.after_figures))
+                }
             };
             if let Some(w) = widths.get_mut(c) {
                 *w = (*w).max(shown);
@@ -724,11 +798,17 @@ fn widths(page: &Page) -> Vec<usize> {
     widths.into_iter().map(|w| (w + 2).clamp(8, 60)).collect()
 }
 
-fn worksheet(page: &Page, first: bool) -> String {
+/// Where Excel looks for what came after 2007: a bar of one colour from 0 to 100 %, which the older rule beside it can only
+/// draw fading out.
+const X14: &str = r#"xmlns:x14="http://schemas.microsoft.com/office/spreadsheetml/2009/9/main""#;
+/// The bar behind a share.
+const BAR: &str = "FFDCDCD6";
+
+fn worksheet(page: &Page, index: usize, styles: &mut Styles) -> String {
     let mut xml = String::from(XML_HEAD);
     xml.push_str(r#"<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>"#);
     let tables = tables(page);
-    let selected = if first { r#" tabSelected="1""# } else { "" };
+    let selected = if index == 0 { r#" tabSelected="1""# } else { "" };
     let (rows, cols) = (page.freeze_rows, page.freeze_columns);
     if rows == 0 && cols == 0 {
         let _ = write!(
@@ -757,7 +837,7 @@ fn worksheet(page: &Page, first: bool) -> String {
             split("ySplit", rows),
         );
     }
-    let widths = widths(page);
+    let widths = widths(page, &tables);
     let hidden = |i: usize| {
         page.hidden_columns
             .iter()
@@ -789,22 +869,24 @@ fn worksheet(page: &Page, first: bool) -> String {
         // An empty text is no cell (an empty input is a filled cell with nothing in it, so it shows where to type), and a
         // row of no cells isn't written.
         let mut cells = String::new();
-        let across = table.map_or(line.cells.len(), |t| t.columns);
+        let across = table.map_or(line.cells.len(), |t| t.columns.len());
         for c in 0..across {
             let value = line.cells.get(c).and_then(Option::as_ref);
             let at = format!("{}{}", column(c), r + 1);
-            let s = match (table, value) {
-                (Some(t), _) if t.head == r => {
-                    if t.figures.get(c).copied().unwrap_or(false) {
-                        HEAD_RIGHT
-                    } else {
-                        HEAD
-                    }
-                }
-                (Some(_), v) => row_style(line.look, v),
-                (None, Some(v)) => style(line.look, v),
+            let own = match (table.and_then(|t| Some((t, t.columns.get(c)?))), value) {
+                (Some((t, column)), _) if t.head == r => Dress {
+                    ink: Ink::Head,
+                    edges: Edges::Head,
+                    right: column.figures,
+                    wraps: true,
+                    indent: column.after_figures,
+                    ..Dress::PLAIN
+                },
+                (Some((_, column)), v) => row_dress(line.look, v, column),
+                (None, Some(v)) => dress(line.look, v),
                 (None, None) => continue,
             };
+            let s = styles.of(own);
             // A table's empty cell carries its line, so the line runs the whole way.
             let Some(value) = value else {
                 let _ = write!(cells, r#"<c r="{at}" s="{s}"/>"#);
@@ -829,6 +911,12 @@ fn worksheet(page: &Page, first: bool) -> String {
                 Value::Amount { amount, .. } | Value::Number { number: amount, .. } => {
                     let _ = write!(cells, r#"<c r="{at}" s="{s}"><v>{amount}</v></c>"#);
                 }
+                Value::Percent { percent } => {
+                    let _ = write!(cells, r#"<c r="{at}" s="{s}"><v>{}</v></c>"#, hundredth(percent));
+                }
+                Value::Date { date } => {
+                    let _ = write!(cells, r#"<c r="{at}" s="{s}"><v>{}</v></c>"#, serial(date).unwrap_or(0));
+                }
                 Value::Count { count, .. } => {
                     let _ = write!(cells, r#"<c r="{at}" s="{s}"><v>{count}</v></c>"#);
                 }
@@ -851,14 +939,14 @@ fn worksheet(page: &Page, first: bool) -> String {
     xml.push_str("</sheetData>");
     if let Some((t, range)) = filtered(page, &tables) {
         let _ = write!(xml, r#"<autoFilter ref="{}"/>"#, range.replace('$', ""));
-        debug_assert!(t.columns > 0);
+        debug_assert!(!t.columns.is_empty());
     }
     // A figure below zero is in red, by its value, so it stays right when a person changes it.
     let figures: Vec<String> = tables
         .iter()
         .filter(|t| t.end > t.head)
         .flat_map(|t| {
-            t.figures.iter().enumerate().filter(|(_, f)| **f).map(|(c, _)| {
+            t.columns.iter().enumerate().filter(|(_, f)| f.figures).map(|(c, _)| {
                 let col = column(c);
                 format!("{col}{}:{col}{}", t.head + 2, t.end + 1)
             })
@@ -871,6 +959,31 @@ fn worksheet(page: &Page, first: bool) -> String {
             figures.join(" ")
         );
     }
+    // A bar behind each share, from 0 to 100 %: on its rows, not a total's.
+    let bars: Vec<(String, String)> = tables
+        .iter()
+        .filter(|t| t.body > t.head)
+        .flat_map(|t| {
+            t.columns.iter().enumerate().filter_map(|(c, _)| {
+                let wanted = page
+                    .reads
+                    .bars
+                    .iter()
+                    .any(|&b| usize::try_from(b).is_ok_and(|b| b == c));
+                let col = column(c);
+                wanted.then(|| format!("{col}{}:{col}{}", t.head + 2, t.body + 1))
+            })
+        })
+        .enumerate()
+        .map(|(i, range)| (format!("{{4F4D4E49-4500-4000-8000-{index:04X}{i:08X}}}"), range))
+        .collect();
+    for (i, (id, range)) in bars.iter().enumerate() {
+        let _ = write!(
+            xml,
+            r#"<conditionalFormatting sqref="{range}"><cfRule type="dataBar" priority="{}"><dataBar minLength="0" maxLength="100"><cfvo type="num" val="0"/><cfvo type="num" val="1"/><color rgb="{BAR}"/></dataBar><extLst><ext {X14} uri="{{B025F937-C7B1-47D3-B67F-A62EFF666E3E}}"><x14:id>{id}</x14:id></ext></extLst></cfRule></conditionalFormatting>"#,
+            i + 2
+        );
+    }
     let shown = (0..columns)
         .filter(|&i| !hidden(i))
         .map(|i| widths.get(i).copied().unwrap_or(8))
@@ -878,27 +991,42 @@ fn worksheet(page: &Page, first: bool) -> String {
     let way = if shown > 95 { "landscape" } else { "portrait" };
     let _ = write!(
         xml,
-        r#"<printOptions horizontalCentered="0"/><pageMargins left="0.5" right="0.5" top="0.6" bottom="0.7" header="0.3" footer="0.35"/><pageSetup paperSize="9" orientation="{way}" fitToWidth="1" fitToHeight="0"/><headerFooter><oddFooter>&amp;L&amp;8&amp;A&amp;R&amp;8&amp;P / &amp;N</oddFooter></headerFooter></worksheet>"#
+        r#"<printOptions horizontalCentered="0"/><pageMargins left="0.5" right="0.5" top="0.6" bottom="0.7" header="0.3" footer="0.35"/><pageSetup paperSize="9" orientation="{way}" fitToWidth="1" fitToHeight="0"/><headerFooter><oddFooter>&amp;L&amp;8&amp;A&amp;R&amp;8&amp;P / &amp;N</oddFooter></headerFooter>"#
     );
+    if !bars.is_empty() {
+        let _ = write!(
+            xml,
+            r#"<extLst><ext {X14} uri="{{78C0D931-6437-407d-A8EE-F0AAD7539E65}}"><x14:conditionalFormattings>"#
+        );
+        for (id, range) in &bars {
+            let _ = write!(
+                xml,
+                r#"<x14:conditionalFormatting xmlns:xm="http://schemas.microsoft.com/office/excel/2006/main"><x14:cfRule type="dataBar" id="{id}"><x14:dataBar minLength="0" maxLength="100" gradient="0"><x14:cfvo type="num"><xm:f>0</xm:f></x14:cfvo><x14:cfvo type="num"><xm:f>1</xm:f></x14:cfvo><x14:negativeFillColor rgb="FFE9C2BB"/><x14:axisColor rgb="FF6B6B66"/></x14:dataBar></x14:cfRule><xm:sqref>{range}</xm:sqref></x14:conditionalFormatting>"#
+            );
+        }
+        xml.push_str("</x14:conditionalFormattings></ext></extLst>");
+    }
+    xml.push_str("</worksheet>");
     xml
 }
 
 /// The one table a sheet's filter is on, and where it is: a sheet with several tables has none, as a filter hides whole
-/// rows, the others' too; nor has a short one, or one with formulas or inputs under it (a calculation, whose rows add up).
+/// rows, the others' too; nor has a short one, or one whose rows are formulas or inputs (a calculation, whose rows add up).
+/// A total under them may be a formula: it is no part of what is filtered, and `SUBTOTAL` follows along.
 fn filtered<'a>(page: &Page, tables: &'a [Table]) -> Option<(&'a Table, String)> {
     let [t] = tables else { return None };
-    let worked = page.rows.iter().skip(t.head + 1).take(t.end - t.head).any(|l| {
+    let worked = page.rows.iter().skip(t.head + 1).take(t.body - t.head).any(|l| {
         l.cells
             .iter()
             .flatten()
             .any(|v| v.input() || matches!(v, Value::Formula { .. }))
     });
-    if worked || t.body < t.head + 3 || t.columns == 0 {
+    if worked || t.body < t.head + 3 || t.columns.is_empty() {
         return None;
     }
     Some((
         t,
-        format!("$A${}:${}${}", t.head + 1, column(t.columns - 1), t.body + 1),
+        format!("$A${}:${}${}", t.head + 1, column(t.columns.len() - 1), t.body + 1),
     ))
 }
 
@@ -976,67 +1104,6 @@ const XML_HEAD: &str = "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"ye
 const ROOT_RELS: &str = concat!(
     "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n",
     r#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>"#
-);
-
-// Arial, as it looks the same in Excel, Numbers, Google Sheets and a preview, with or without Office.
-// Fonts: 0 plain, 1 bold, 2 a title, 3 a note, 4 a head (white), 5 a table's title. Fills: 2 an input, 3 the heads'
-// band, 4 a total. Borders: 1 a row's hairline, 2 a total's line above. Format 164 is an amount: thousands, two decimals,
-// a minus before a negative; Excel shows it in the reader's own separators (1.234,50 in Danish).
-const STYLES: &str = concat!(
-    "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n",
-    r#"<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">"#,
-    r##"<numFmts count="1"><numFmt numFmtId="164" formatCode="#,##0.00"/></numFmts>"##,
-    r#"<fonts count="6">"#,
-    r#"<font><sz val="10"/><color rgb="FF1C1C1A"/><name val="Arial"/><family val="2"/></font>"#,
-    r#"<font><b/><sz val="10"/><color rgb="FF0F0F0E"/><name val="Arial"/><family val="2"/></font>"#,
-    r#"<font><b/><sz val="18"/><color rgb="FF0F0F0E"/><name val="Arial"/><family val="2"/></font>"#,
-    r#"<font><sz val="10"/><color rgb="FF6B6B66"/><name val="Arial"/><family val="2"/></font>"#,
-    r#"<font><b/><sz val="10"/><color rgb="FFFFFFFF"/><name val="Arial"/><family val="2"/></font>"#,
-    r#"<font><b/><sz val="13"/><color rgb="FF0F0F0E"/><name val="Arial"/><family val="2"/></font>"#,
-    r#"</fonts>"#,
-    r#"<fills count="5">"#,
-    r#"<fill><patternFill patternType="none"/></fill>"#,
-    r#"<fill><patternFill patternType="gray125"/></fill>"#,
-    r#"<fill><patternFill patternType="solid"><fgColor rgb="FFFFF2CC"/><bgColor indexed="64"/></patternFill></fill>"#,
-    r#"<fill><patternFill patternType="solid"><fgColor rgb="FF1C1C1A"/><bgColor indexed="64"/></patternFill></fill>"#,
-    r#"<fill><patternFill patternType="solid"><fgColor rgb="FFF4F4F1"/><bgColor indexed="64"/></patternFill></fill>"#,
-    r#"</fills>"#,
-    r#"<borders count="3">"#,
-    r#"<border><left/><right/><top/><bottom/><diagonal/></border>"#,
-    r#"<border><left/><right/><top/><bottom style="thin"><color rgb="FFE4E4DF"/></bottom><diagonal/></border>"#,
-    r#"<border><left/><right/><top style="thin"><color rgb="FF1C1C1A"/></top><bottom style="thin"><color rgb="FFE4E4DF"/></bottom><diagonal/></border>"#,
-    r#"</borders>"#,
-    r#"<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>"#,
-    r#"<cellXfs count="25">"#,
-    r#"<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>"#,
-    r#"<xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment vertical="center"/></xf>"#,
-    r#"<xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1" applyFont="1" applyAlignment="1"><alignment vertical="center"/></xf>"#,
-    r#"<xf numFmtId="164" fontId="1" fillId="0" borderId="0" xfId="0" applyNumberFormat="1" applyFont="1" applyAlignment="1"><alignment vertical="center"/></xf>"#,
-    r#"<xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment vertical="center"/></xf>"#,
-    r#"<xf numFmtId="0" fontId="3" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment vertical="center"/></xf>"#,
-    r#"<xf numFmtId="0" fontId="4" fillId="3" borderId="0" xfId="0" applyFont="1" applyFill="1" applyAlignment="1"><alignment vertical="center" wrapText="1"/></xf>"#,
-    r#"<xf numFmtId="3" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1" applyFont="1" applyAlignment="1"><alignment vertical="center"/></xf>"#,
-    r#"<xf numFmtId="3" fontId="1" fillId="0" borderId="0" xfId="0" applyNumberFormat="1" applyFont="1" applyAlignment="1"><alignment vertical="center"/></xf>"#,
-    r#"<xf numFmtId="0" fontId="0" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment vertical="center"/></xf>"#,
-    r#"<xf numFmtId="0" fontId="1" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment vertical="center"/></xf>"#,
-    r#"<xf numFmtId="164" fontId="0" fillId="2" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment vertical="center"/></xf>"#,
-    r#"<xf numFmtId="164" fontId="1" fillId="2" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment vertical="center"/></xf>"#,
-    r#"<xf numFmtId="3" fontId="0" fillId="2" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment vertical="center"/></xf>"#,
-    r#"<xf numFmtId="3" fontId="1" fillId="2" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment vertical="center"/></xf>"#,
-    r#"<xf numFmtId="0" fontId="4" fillId="3" borderId="0" xfId="0" applyFont="1" applyFill="1" applyAlignment="1"><alignment vertical="center" horizontal="right" wrapText="1"/></xf>"#,
-    r#"<xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1"><alignment vertical="center" wrapText="1"/></xf>"#,
-    r#"<xf numFmtId="164" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyBorder="1" applyAlignment="1"><alignment vertical="center"/></xf>"#,
-    r#"<xf numFmtId="3" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyBorder="1" applyAlignment="1"><alignment vertical="center"/></xf>"#,
-    r#"<xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1"><alignment vertical="center" horizontal="right"/></xf>"#,
-    r#"<xf numFmtId="0" fontId="1" fillId="4" borderId="2" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment vertical="center" wrapText="1"/></xf>"#,
-    r#"<xf numFmtId="164" fontId="1" fillId="4" borderId="2" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment vertical="center"/></xf>"#,
-    r#"<xf numFmtId="3" fontId="1" fillId="4" borderId="2" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment vertical="center"/></xf>"#,
-    r#"<xf numFmtId="0" fontId="1" fillId="4" borderId="2" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment vertical="center" horizontal="right"/></xf>"#,
-    r#"<xf numFmtId="0" fontId="5" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment vertical="center"/></xf>"#,
-    r#"</cellXfs>"#,
-    r#"<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>"#,
-    r#"<dxfs count="1"><dxf><font><color rgb="FFC42F1A"/></font></dxf></dxfs>"#,
-    r#"</styleSheet>"#
 );
 
 #[cfg(test)]
@@ -1220,11 +1287,9 @@ mod tests {
                     look: Look::Plain,
                 },
             ],
-            freeze_rows: 0,
-            freeze_columns: 0,
-            hidden_columns: vec![],
+            ..Page::default()
         };
         // "-1.234.567,50" is 13 characters, plus 2.
-        assert_eq!(widths(&page), [8, 15]);
+        assert_eq!(widths(&page, &tables(&page)), [8, 15]);
     }
 }

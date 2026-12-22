@@ -362,7 +362,8 @@ mod tests {
                 "Måned for måned",
                 "Til underskrift",
                 "Tidslinje",
-                "Alle projekter, måned for måned"
+                "Alle projekter, måned for måned",
+                "Stade"
             ]
         );
         let list = read.read(0).unwrap();
@@ -392,6 +393,11 @@ mod tests {
         let timeline = read.read(4).unwrap();
         assert_eq!(timeline.cell(3, 5), Some(&Cell::number("12")));
         assert_eq!(timeline.cell(3, 6), Some(&Cell::number("9")));
+        // A share is the part of one Excel has it as, and a total the figure Omnie worked out, beside its formula.
+        let stades = read.read(6).unwrap();
+        assert_eq!(stades.cell(0, 0), Some(&Cell::text("Stade")));
+        assert_eq!(stades.cell(5, 3), Some(&Cell::number("0.95")));
+        assert_eq!(stades.cell(7, 4), Some(&Cell::number("3017468.4")));
     }
 
     #[test]

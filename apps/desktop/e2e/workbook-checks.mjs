@@ -253,6 +253,237 @@ const audit = async (pg) => {
   await pg.close();
 }
 
+// ── How cells look: Excel's keys and its toolbar ───────────────────────────────────────────────────────────────────
+{
+  const pg = await page();
+  await example(pg);
+  await sheet(pg, "Tilbud");
+  const looks = (name) =>
+    cell(pg, name).evaluate((e) => {
+      const s = getComputedStyle(e);
+      return {
+        bold: Number(s.fontWeight) >= 600,
+        fill: s.backgroundColor,
+        color: s.color,
+        edges: e.parentElement.querySelectorAll("[data-edge]").length,
+      };
+    });
+  const head = await looks("C3");
+  check(
+    "the heads are bold and grey on a line, not a dark band",
+    head.bold && head.color === "rgb(85, 85, 79)" && head.edges > 0,
+    JSON.stringify(head),
+  );
+  await go(pg, "A4");
+  await pg.keyboard.press("Shift+ArrowDown");
+  await pg.keyboard.press("Meta+b");
+  check("⌘B makes the block bold", (await looks("A4")).bold && (await looks("A5")).bold && !(await looks("A6")).bold);
+  await pg.getByRole("button", { name: "Fyldfarve" }).click();
+  await pg.getByRole("menuitem", { name: "#dce6f1" }).click();
+  await pg.waitForTimeout(150);
+  check(
+    "a colour is put behind it, and the keys are the sheet's again",
+    (await looks("A5")).fill === "rgb(220, 230, 241)" && (await pg.evaluate(() => document.activeElement?.id)) === "workbook-sheet",
+    JSON.stringify(await looks("A5")),
+  );
+  await pg.getByRole("button", { name: "Kanter" }).click();
+  await pg.getByRole("menuitem", { name: "Rundt om" }).click();
+  check("lines are drawn round it", (await looks("A4")).edges === 3, `${(await looks("A4")).edges}`);
+  await go(pg, "D4");
+  await pg.getByRole("button", { name: "Flere decimaler" }).click();
+  check("one more decimal", (await says(pg, "D4")) === "416.200,0", await says(pg, "D4"));
+  await pg.getByRole("button", { name: /^Talformat/ }).click();
+  await pg.getByRole("menuitem", { name: /^Kroner/ }).click();
+  check("as kroner", (await says(pg, "D4")) === "416.200,00 kr.", await says(pg, "D4"));
+  for (let i = 0; i < 5; i += 1) await pg.keyboard.press("Meta+z");
+  check(
+    "each is a step ⌘Z takes back",
+    (await says(pg, "D4")) === "416.200" && !(await looks("A4")).bold && (await looks("A4")).edges === 0,
+  );
+  for (let i = 0; i < 5; i += 1) await pg.keyboard.press("Meta+Shift+z");
+  await pg.getByRole("button", { name: "Gem som Excel" }).click();
+  await pg.waitForFunction(() => window.__saved.length === 1);
+  const bytes = await pg.evaluate(() => window.__saved[0]);
+  await pg.getByRole("button", { name: "Alle regneark" }).click();
+  await pg
+    .locator('input[type="file"]')
+    .setInputFiles({ name: "Farver.xlsx", mimeType: "application/octet-stream", buffer: Buffer.from(bytes) });
+  await pg.getByRole("heading", { level: 1, name: "Farver.xlsx" }).waitFor();
+  await sheet(pg, "Tilbud");
+  const kept = await looks("A4");
+  check(
+    "saved in the file and read back",
+    kept.bold && kept.fill === "rgb(220, 230, 241)" && kept.edges === 3 && (await says(pg, "D4")) === "416.200,00 kr.",
+    JSON.stringify(kept),
+  );
+  await pg.close();
+}
+
+// ── Read at a glance: a sheet dressed in one press, widths, and bars ────────────────────────────────────────────────
+{
+  const pg = await page();
+  await pg.getByRole("button", { name: "Nyt regneark" }).click();
+  await pg.locator("#workbook-sheet").waitFor();
+  const rows = [
+    ["Vare", "Antal", "Pris"],
+    ["Rækværk i galvaniseret stål", "12", "4250"],
+    ["Bundplade", "12", "1890,5"],
+    ["I alt", "=SUM(B1:B3)", "=SUM(C1:C3)"],
+  ];
+  await go(pg, "A1");
+  for (const [i, row] of rows.entries()) {
+    await go(pg, `A${i + 1}`);
+    for (const value of row) {
+      await pg.keyboard.type(value);
+      await pg.keyboard.press("Tab");
+    }
+  }
+  const look = (name) =>
+    cell(pg, name).evaluate((e) => ({
+      bold: Number(getComputedStyle(e).fontWeight) >= 600,
+      edges: e.parentElement.querySelectorAll("[data-edge]").length,
+      cut: e.scrollWidth > e.clientWidth + 1,
+    }));
+  const plain = [await look("A1"), await look("A4"), await says(pg, "C2")];
+  const wide = (await cell(pg, "A2").boundingBox()).width;
+  await pg.getByRole("button", { name: "Gør pæn" }).click();
+  await pg.waitForTimeout(200);
+  const done = [await look("A1"), await look("A4"), await says(pg, "C2")];
+  const wider = (await cell(pg, "A2").boundingBox()).width;
+  check(
+    "Gør pæn: heads and the total stand out, figures alike, and no name is cut off",
+    !plain[0].bold && done[0].bold && done[1].bold && done[2] === "4.250,00" && wider > wide && !(await look("A2")).cut,
+    `${JSON.stringify(done)} ${wide} → ${wider}`,
+  );
+  await pg.keyboard.press("Meta+z");
+  await pg.waitForTimeout(200);
+  check(
+    "…one step, taken back whole",
+    JSON.stringify([await look("A1"), await look("A4"), await says(pg, "C2")]) === JSON.stringify(plain) &&
+      (await cell(pg, "A2").boundingBox()).width === wide,
+  );
+  await pg.keyboard.press("Meta+Shift+z");
+
+  const width = async () => Math.round((await cell(pg, "B2").boundingBox()).width);
+  const edge = async () => {
+    const b = await pg.locator('[data-width="1"]').boundingBox();
+    return { x: b.x + b.width / 2, y: b.y + b.height / 2 };
+  };
+  const was = await width();
+  const at = await edge();
+  await pg.mouse.move(at.x, at.y);
+  await pg.mouse.down();
+  await pg.mouse.move(at.x + 80, at.y, { steps: 5 });
+  await pg.mouse.up();
+  await pg.waitForTimeout(150);
+  const dragged = await width();
+  check("a column's edge dragged makes it wider", Math.abs(dragged - was - 80) <= 6, `${was} → ${dragged}`);
+  const again = await edge();
+  await pg.mouse.dblclick(again.x, again.y);
+  await pg.waitForTimeout(150);
+  check("…pressed twice, as wide as what is in it", (await width()) < dragged, `${dragged} → ${await width()}`);
+
+  // Kept in the file.
+  const kept = await width();
+  await pg.getByRole("button", { name: "Gem som Excel" }).click();
+  await pg.waitForFunction(() => window.__saved.length === 1);
+  const bytes = await pg.evaluate(() => window.__saved[0]);
+  await pg.getByRole("button", { name: "Alle regneark" }).click();
+  await pg
+    .locator('input[type="file"]')
+    .setInputFiles({ name: "Pænt.xlsx", mimeType: "application/octet-stream", buffer: Buffer.from(bytes) });
+  await pg.getByRole("heading", { level: 1, name: "Pænt.xlsx" }).waitFor();
+  check(
+    "widths and looks are in the saved file",
+    Math.abs((await width()) - kept) <= 1 && (await look("A1")).bold,
+    `${kept} ${await width()}`,
+  );
+  check("…and nothing breaks AA", (await audit(pg)).length === 0, (await audit(pg)).join(" | "));
+
+  await pg.goto(`${url}#/stade`);
+  await pg.getByRole("button", { name: "Eksportér" }).first().click();
+  await pg.getByRole("menuitem", { name: "Åbn som regneark" }).click();
+  await pg.locator("#workbook-sheet").waitFor();
+  check("a share has a bar behind it", (await pg.locator("[data-bar]").count()) > 0, `${await pg.locator("[data-bar]").count()}`);
+  await pg.close();
+}
+
+// ── Any view as a spreadsheet ───────────────────────────────────────────────────────────────────────────────────────
+{
+  const pg = await page();
+  const place = (name) =>
+    pg
+      .locator("#places")
+      .getByRole("button", { name: new RegExp(`^${name}`) })
+      .click();
+  const title = (name) => pg.getByRole("heading", { level: 1, name }).waitFor({ timeout: 15_000 });
+  for (const [name, some] of [
+    ["Underentreprenører", "Nordlys Altanmontage ApS"],
+    ["Projekter", "Strandvejen 12"],
+    ["Betalingsplaner", "Østerbrogade 88"],
+    ["Stade", "Strandvejen 12"],
+    ["Timer", "Nora Bech"],
+    ["Nøgletal", "Solgt"],
+    ["Tidslinje", "Strandvejen 12"],
+    ["Bemanding", "Emil Brandt"],
+    ["Tillæg", "Strandvejen 12"],
+    ["Fejl i Budgetark", "Amagerbrogade 140"],
+  ]) {
+    await place(name);
+    await title(name);
+    await pg.getByRole("button", { name: "Eksportér" }).first().click();
+    await pg.getByRole("menuitem", { name: "Åbn som regneark" }).click();
+    const open = await pg
+      .locator("#workbook-sheet")
+      .waitFor({ timeout: 15_000 })
+      .then(
+        () => true,
+        () => false,
+      );
+    const text = open ? await pg.locator("#workbook-sheet").textContent() : "";
+    const said = open ? await pg.locator(".view-head").innerText() : "";
+    check(
+      `${name} opens as a spreadsheet, said to be a copy`,
+      text.includes(some) && said.includes(`En kopi af ${name}`),
+      said.replace(/\s+/g, " ").slice(0, 120),
+    );
+    await pg.getByRole("button", { name: `Tilbage til ${name}` }).click();
+    await title(name);
+  }
+
+  // A calculation goes both ways.
+  await place("Kalkulationer");
+  await pg.getByRole("button", { name: "Eksempelvej 7, tilbud" }).click();
+  await title("Eksempelvej 7, tilbud");
+  const price = async () => (await pg.locator("dl.kpis").innerText()).replace(/\s+/g, " ");
+  const before = await price();
+  await pg.getByRole("button", { name: "Åbn som regneark" }).click();
+  await pg.locator("#workbook-sheet").waitFor();
+  check(
+    "a calculation opens to be worked in, nothing to give back yet",
+    await pg.getByRole("button", { name: "Gem i Omnie" }).isDisabled(),
+  );
+  await address(pg).fill("18500");
+  const found = await pg.evaluate(
+    () => [...document.querySelectorAll("#workbook-sheet [role=gridcell]")].find((e) => /^18\.500(,00)?$/.test(e.textContent))?.id,
+  );
+  await pg.locator(`#${found}`).click();
+  await pg.keyboard.type("20000");
+  await pg.keyboard.press("Enter");
+  await pg.getByRole("button", { name: "Gem i Omnie" }).click();
+  await title("Eksempelvej 7, tilbud");
+  await pg.getByText("Indlæst fra", { exact: false }).waitFor({ timeout: 10_000 });
+  const after = await price();
+  check(
+    "given back, it is in the calculation, not saved yet",
+    after !== before && (await pg.locator(".calc-state").innerText()).includes("Ikke gemt"),
+    `${before} → ${after}`,
+  );
+  await pg.getByRole("button", { name: "Fortryd" }).first().click();
+  check("…in one step Undo takes back", (await price()) === before);
+  await pg.close();
+}
+
 // ── A new one, from nothing ─────────────────────────────────────────────────────────────────────────────────────────
 {
   const pg = await page();

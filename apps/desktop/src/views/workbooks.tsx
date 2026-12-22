@@ -8,7 +8,8 @@ import { Panel, QuietButton, Reading } from "../components/panel.tsx";
 import { Button } from "../components/ui/button.tsx";
 import { Icon } from "../icons.tsx";
 import { saveBytes } from "../lib/web/save.ts";
-import { Desk } from "../lib/workbooks/desk.ts";
+import { Desk, NOTHING } from "../lib/workbooks/desk.ts";
+import { giveBack, type Handed, handed } from "../lib/workbooks/handoff.ts";
 import { browserShelf, passingShelf, type Shelf, type Shelved } from "../lib/workbooks/shelf.ts";
 import { DropHint, useFileDrop } from "./calculation-file-actions.tsx";
 import { WorkbookPage } from "./workbook.tsx";
@@ -22,6 +23,8 @@ const MOST = 40 * 1024 * 1024;
 /** The demo's shelf, and the workbook left open, so going to another place and back changes nothing. */
 let demoShelf: Shelf | null = null;
 interface Open {
+  /** The view it was opened from, where it was. */
+  readonly from: Handed | null;
   readonly owner: string;
   readonly book: Shelved;
   readonly desk: Desk;
@@ -68,7 +71,7 @@ export function WorkbooksView({ t, lang, owner, waiting }: { t: DesktopUi; lang:
     setOpening(name);
     try {
       const bytes = new Uint8Array(await bytesOf());
-      const desk = await Desk.open(bytes, [], lang === "en");
+      const desk = await Desk.open(bytes, NOTHING, lang === "en");
       const book: Shelved = {
         id: crypto.randomUUID(),
         name,
@@ -80,13 +83,41 @@ export function WorkbooksView({ t, lang, owner, waiting }: { t: DesktopUi; lang:
       };
       // One that can't be kept can still be worked in and saved.
       await shelf.add(book, bytes).catch(() => setProblem(w.notKeptNow));
-      setOpen({ owner: owner ?? "", book, desk });
+      setOpen({ from: null, owner: owner ?? "", book, desk });
     } catch (e) {
       setProblem(`${name}: ${explained(e)}`);
     } finally {
       setOpening(null);
     }
   };
+  /** A view opened as the spreadsheet it is. Not on the shelf until something is changed in it. */
+  const fromView = async (it: Handed) => {
+    setProblem(null);
+    setOpening(it.name);
+    try {
+      const desk = await Desk.open(it.bytes, NOTHING, lang === "en");
+      const sheets = desk.sheets.filter((s) => !s.hidden).length;
+      const { formulas, same } = desk.proof;
+      passing.current = it.bytes;
+      setOpen({
+        from: it,
+        owner: owner ?? "",
+        desk,
+        book: { id: crypto.randomUUID(), name: it.name, openedAt: today(), changedAt: null, sheets, formulas, same },
+      });
+    } catch (e) {
+      setProblem(`${it.name}: ${explained(e)}`);
+    } finally {
+      setOpening(null);
+    }
+  };
+  /** Its bytes, until it is on the shelf. */
+  const passing = useRef<Uint8Array | null>(null);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: as the place is opened.
+  useEffect(() => {
+    const it = handed();
+    if (it) void fromView(it);
+  }, []);
   const again = async (book: Shelved) => {
     if (!shelf || opening !== null) return;
     setProblem(null);
@@ -94,7 +125,7 @@ export function WorkbooksView({ t, lang, owner, waiting }: { t: DesktopUi; lang:
     try {
       const kept = await shelf.open(book.id);
       if (!kept) setProblem(w.gone);
-      else setOpen({ owner: owner ?? "", book, desk: await Desk.open(kept.bytes, kept.kept, lang === "en") });
+      else setOpen({ from: null, owner: owner ?? "", book, desk: await Desk.open(kept.bytes, kept.kept, lang === "en") });
     } catch (e) {
       setProblem(`${book.name}: ${explained(e)}`);
     } finally {
@@ -122,7 +153,12 @@ export function WorkbooksView({ t, lang, owner, waiting }: { t: DesktopUi; lang:
   const changed = useCallback(() => {
     if (!shelf || !open) return;
     if (waitingToKeep.current) clearTimeout(waitingToKeep.current.timer);
-    const keep = () => void shelf.keep(open.book.id, open.desk.kept(), today()).catch(() => setProblem(w.notKeptNow));
+    const first = passing.current;
+    passing.current = null;
+    const keep = () =>
+      void (first ? shelf.add(open.book, first) : Promise.resolve())
+        .then(() => shelf.keep(open.book.id, open.desk.kept(), today()))
+        .catch(() => setProblem(w.notKeptNow));
     waitingToKeep.current = { keep, timer: setTimeout(keepNow, 250) };
   }, [shelf, open, keepNow, w.notKeptNow]);
 
@@ -138,6 +174,16 @@ export function WorkbooksView({ t, lang, owner, waiting }: { t: DesktopUi; lang:
         return w.notSaved;
       }
     };
+    const give = async (to: Handed) => {
+      const bytes = await open.desk.save();
+      // Omnie has it from here: the spreadsheet it came by isn't kept beside it.
+      if (waitingToKeep.current) clearTimeout(waitingToKeep.current.timer);
+      waitingToKeep.current = null;
+      await shelf?.remove(open.book.id).catch(() => undefined);
+      setOpen(null);
+      left = null;
+      giveBack(to, bytes);
+    };
     return (
       <div className={PAGE_BODY}>
         {problem ? (
@@ -152,6 +198,21 @@ export function WorkbooksView({ t, lang, owner, waiting }: { t: DesktopUi; lang:
           name={open.book.name}
           desk={open.desk}
           lasts={shelf?.lasts ?? false}
+          from={
+            open.from
+              ? {
+                  title: open.from.from.title,
+                  back: () => {
+                    keepNow();
+                    const { address } = open.from?.from ?? { address: "" };
+                    setOpen(null);
+                    left = null;
+                    location.hash = address;
+                  },
+                  give: open.from.returns === null ? null : () => void give(open.from as Handed),
+                }
+              : null
+          }
           changed={changed}
           save={save}
           close={() => {

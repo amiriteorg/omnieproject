@@ -1,8 +1,9 @@
-import { type Cell, columnName, isError } from "@omnie/workbook";
-import { type ComponentProps, memo, type ReactNode } from "react";
+import { type Cell, columnName, type Edge, isError, type Look, SIDES } from "@omnie/workbook";
+import { type ComponentProps, type CSSProperties, Fragment, memo, type ReactNode } from "react";
 import { cn } from "../lib/utils.ts";
 import type { Block, Desk } from "../lib/workbooks/desk.ts";
 import { type Geometry, HEAD_HEIGHT, HEAD_WIDTH, mergeAt } from "../lib/workbooks/geometry.ts";
+import { nightFill, nightInk, nightLine } from "../lib/workbooks/night.ts";
 
 // A sheet as Excel draws it: only the cells in sight, in four layers, so the frozen rows and columns and the heads stay where
 // they are while the rest moves under them.
@@ -34,12 +35,25 @@ function Row({ row, children }: { row: number; children: ReactNode }) {
     </div>
   );
 }
-function GridCell({ row, column, ...props }: { row: number; column: number } & ComponentProps<"div">) {
+function GridCell({ row, column, ghost, ...props }: { row: number; column: number; ghost: boolean } & ComponentProps<"div">) {
+  if (ghost) return <div aria-hidden="true" data-runs-on="" {...props} />;
   // biome-ignore lint/a11y/useSemanticElements lint/a11y/useFocusableInteractive: see above.
   return <div role="gridcell" id={cellId(row, column)} aria-colindex={column + 1} {...props} />;
 }
 
 const LINE = "absolute bg-line";
+/** Fonts so usual that a sheet in them is drawn in Omnie's own, which every device has. */
+const USUAL = /^(?:calibri|arial|aptos|helvetica)/i;
+/** A size in points as it is drawn: the usual 10 and 11 as the page's own 13px, the rest beside it. */
+export const pixels = (size: number): number => (size >= 10 && size <= 11 ? 13 : Math.max(9, Math.min(48, Math.round(size * 1.25))));
+const WEIGHT = { thin: 1, dotted: 1, dashed: 1, medium: 2, double: 3, thick: 3 } as const;
+/** The file's own colours, and what each is on a dark page (lib/workbooks/night.ts). */
+const COLORED = "bg-[var(--fill-behind)] dark:bg-[var(--fill-night)]";
+const INKED = "text-[var(--ink-own)] dark:text-[var(--ink-night)]";
+const own = (look: Look) => ({
+  ...(look.fill ? { "--fill-behind": look.fill, "--fill-night": nightFill(look.fill) } : {}),
+  ...(look.color ? { "--ink-own": look.color, "--ink-night": nightInk(look.color, look.fill) } : {}),
+});
 const HEAD =
   "absolute grid place-items-center overflow-hidden border-line border-r border-b bg-surface-2 text-[11.5px] text-ink-3 tabular-nums";
 
@@ -77,20 +91,22 @@ const Cells = memo(function Cells({
   }
   const text = (cell: Cell | null) => desk.shows(cell);
   const at = (row: number, column: number) => desk.file.book.cell(sheet, row, column);
-  const draw = (row: number, column: number, merge: Block | null) => {
+  /** `ghost`: words from a frozen column, drawn again where they run on past it; no cell of their own. */
+  const draw = (row: number, column: number, merge: Block | null, ghost = false) => {
     const cell = at(row, column);
-    const here = chosen.row === row && chosen.column === column;
+    const here = !ghost && chosen.row === row && chosen.column === column;
     if (!cell && !here) return null;
-    const look = desk.file.look(cell);
+    const { look, bar } = desk.appears(cell);
     const said = text(cell);
-    if (said === "" && !look.filled && !merge && !here) return null;
+    const lined = SIDES.some((s) => look.edges[s]);
+    if (said === "" && !look.filled && !lined && !merge && !here) return null;
     const number = typeof cell?.value === "number";
     const wraps = look.wraps || (merge !== null && !number && merge.toRow > merge.fromRow);
     const across = look.across ?? (number || typeof cell?.value === "boolean" ? "right" : "left");
     let last = merge?.toColumn ?? column;
     // Words run on over the empty cells beside them, as in Excel.
     if (!number && !wraps && across === "left" && !merge && said !== "") {
-      const needs = measure(said, look.bold) + 14;
+      const needs = (measure(said, look.bold) * pixels(look.size)) / 13 + 14;
       while (
         last + 1 < g.columns &&
         leftOf(last + 1) - leftOf(column) < needs &&
@@ -99,40 +115,100 @@ const Cells = memo(function Cells({
       )
         last += 1;
     }
+    // A hidden column's words stay in it.
+    if (!merge && x[column] === x[column + 1]) return null;
+    if (ghost && last < g.frozenColumns) return null;
     const width = leftOf(last + 1) - leftOf(column);
     const height = topOf((merge?.toRow ?? row) + 1) - topOf(row);
     if (width === 0 || height === 0) return null;
     const doubt = desk.doubt(cell);
-    return (
+    // A cell's lines lie on the sheet's, so two cells' meet.
+    const edge = (side: (typeof SIDES)[number], e: Edge) => {
+      const thick = WEIGHT[e.weight];
+      const upright = side === "left" || side === "right";
+      const x = side === "right" ? leftOf(last + 1) : leftOf(column);
+      const y = side === "bottom" ? topOf((merge?.toRow ?? row) + 1) : topOf(row);
+      const kind = e.weight === "dotted" || e.weight === "dashed" || e.weight === "double" ? e.weight : "solid";
+      const from = Math.floor(thick / 2) + 1;
+      return (
+        <i
+          key={side}
+          aria-hidden="true"
+          data-edge={side}
+          className={cn("absolute z-[1]", e.color ? "border-[var(--edge)] dark:border-[var(--edge-night)]" : "border-ink")}
+          style={{
+            left: upright ? x - from : x - 1,
+            top: upright ? y - 1 : y - from,
+            ...(upright
+              ? { height: height + 1, borderLeftWidth: thick, borderLeftStyle: kind }
+              : { width: width + 1, borderTopWidth: thick, borderTopStyle: kind }),
+            ...(e.color ? { "--edge": e.color, "--edge-night": nightLine(e.color) } : {}),
+          }}
+        />
+      );
+    };
+    const edges = lined ? SIDES.flatMap((s) => (look.edges[s] ? [edge(s, look.edges[s])] : [])) : [];
+    const drawn = (
       <GridCell
         key={column}
         row={row}
         column={column}
+        ghost={ghost}
         aria-selected={here || undefined}
         className={cn(
-          "absolute flex items-center overflow-hidden whitespace-pre px-1.5 text-ink",
+          "absolute flex overflow-hidden whitespace-pre px-1.5 text-ink",
+          look.down === "center" ? "items-center" : look.down === "top" ? "items-start pt-[2px]" : "items-end pb-[3px]",
           across === "right" && "justify-end text-right",
           across === "center" && "justify-center text-center",
-          wraps && "items-start whitespace-pre-wrap py-[3px] leading-[1.3]",
+          wraps && "whitespace-pre-wrap leading-[1.3]",
           look.bold && "font-[650]",
           look.italic && "italic",
-          look.filled ? "bg-surface-2" : (last > column || merge) && said !== "" && "bg-surface",
-          cell?.formula && cell.value === 0 && "text-ink-3",
+          look.underline && "underline underline-offset-2",
+          look.struck && "line-through",
+          look.fill ? COLORED : (last > column || merge) && said !== "" && "bg-surface",
+          cell?.formula && cell.value === 0 && !look.color && "text-ink-3",
+          look.color && INKED,
           isError(cell?.value) && "text-bad",
-          cell && desk.file.changed(cell) && "text-selected",
           doubt && "underline decoration-ink-3 decoration-wavy underline-offset-[3px]",
         )}
         style={{
           left: leftOf(column),
           top: topOf(row),
-          width: width - 1,
-          height: height - 1,
+          // A colour fills its cell, so a band of them has no seams; else the sheet's own lines show.
+          width: look.fill ? width : width - 1,
+          height: look.fill ? height : height - 1,
           ...(look.indent > 0 ? { paddingLeft: 6 + look.indent * 9 } : {}),
-          ...(look.size > 13 ? { fontSize: Math.min(22, look.size) } : {}),
+          ...own(look),
+          ...(pixels(look.size) === 13 ? {} : { fontSize: pixels(look.size) }),
+          ...(USUAL.test(look.font) ? {} : { fontFamily: `"${look.font.replaceAll('"', "")}", system-ui, sans-serif` }),
         }}
       >
-        <span className="min-w-0 overflow-hidden">{said}</span>
+        {bar && bar.share > 0 ? (
+          <i
+            aria-hidden="true"
+            data-bar={Math.round(bar.share * 100)}
+            className="absolute inset-y-[3px] left-[3px] rounded-[2px] [--bar:var(--bar-day)] dark:[--bar:var(--bar-night)]"
+            style={
+              {
+                width: `calc((100% - 6px) * ${bar.share})`,
+                "--bar-day": bar.color,
+                "--bar-night": nightFill(bar.color),
+                background: bar.fades
+                  ? "linear-gradient(to right, var(--bar), color-mix(in srgb, var(--bar) 25%, transparent))"
+                  : "var(--bar)",
+              } as CSSProperties
+            }
+          />
+        ) : null}
+        <span className="relative min-w-0 overflow-hidden">{said}</span>
       </GridCell>
+    );
+    if (edges.length === 0) return drawn;
+    return (
+      <Fragment key={column}>
+        {drawn}
+        {edges}
+      </Fragment>
     );
   };
   const rows: ReactNode[] = [];
@@ -149,6 +225,12 @@ const Cells = memo(function Cells({
   for (let r = sight.fromRow; r <= sight.toRow; r += 1) {
     if (topOf(r + 1) === topOf(r)) continue;
     const cells: ReactNode[] = [];
+    if (sight.fromColumn === g.frozenColumns)
+      for (let c = 0; c < g.frozenColumns; c += 1)
+        if (!mergeAt(g, r, c) && typeof at(r, c)?.value === "string") {
+          const over = draw(r, c, null, true);
+          if (over) cells.push(over);
+        }
     for (let c = before; c <= sight.toColumn; c += 1) {
       const merge = mergeAt(g, r, c);
       if (merge && (merge.fromRow !== r || merge.fromColumn !== c)) continue;
@@ -269,6 +351,10 @@ export function SheetGrid({
             style={{ left: HEAD_WIDTH + (g.x[c] ?? 0), top: 0, width: w, height: HEAD_HEIGHT }}
           >
             {columnName(c)}
+            <i
+              data-width={c}
+              className="absolute inset-y-0 right-0 w-[7px] cursor-col-resize touch-none hover:bg-selected/40 pointer-coarse:w-4"
+            />
           </div>,
         );
     }

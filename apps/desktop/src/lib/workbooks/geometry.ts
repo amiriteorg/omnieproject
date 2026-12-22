@@ -30,9 +30,19 @@ export function geometryOf(desk: Desk, sheet: number, rowHeight: number, measure
   const inMerge = (row: number, column: number) =>
     merged.some((m) => row >= m.fromRow && row <= m.toRow && column >= m.fromColumn && column <= m.toColumn);
   const needs = new Map<number, number>();
+  /** The largest writing on a row the file gives no height: the row grows to it, as Excel's do. */
+  const tallest = new Map<number, number>();
   for (const cell of desk.file.book.cells(sheet)) {
+    const { size } = desk.file.look(cell);
+    if (size > 12 && cell.value !== null) tallest.set(cell.row, Math.max(tallest.get(cell.row) ?? 0, size));
     if (typeof cell.value !== "number" || inMerge(cell.row, cell.column)) continue;
-    needs.set(cell.column, Math.max(needs.get(cell.column) ?? 0, measure(desk.shows(cell), desk.file.look(cell).bold) + 16));
+    needs.set(
+      cell.column,
+      Math.max(
+        needs.get(cell.column) ?? 0,
+        (measure(desk.shows(cell), desk.file.look(cell).bold) * Math.max(10.4, desk.file.look(cell).size)) / 10.4 + 16,
+      ),
+    );
   }
   const x = [0];
   for (let c = 0; c < columns; c += 1) {
@@ -42,7 +52,10 @@ export function geometryOf(desk: Desk, sheet: number, rowHeight: number, measure
   const y = [0];
   for (let r = 0; r < rows; r += 1) {
     const height = layout?.heights.get(r);
-    y.push((y[r] ?? 0) + (height === 0 ? 0 : Math.max(rowHeight, Math.round(((height ?? 0) * 4) / 3))));
+    y.push(
+      (y[r] ?? 0) +
+        (height === 0 ? 0 : Math.max(rowHeight, Math.round((height === undefined ? (tallest.get(r) ?? 0) * 1.35 : height) * (4 / 3)))),
+    );
   }
   return {
     x,
@@ -53,6 +66,34 @@ export function geometryOf(desk: Desk, sheet: number, rowHeight: number, measure
     frozenColumns: Math.min(layout?.frozen.columns ?? 0, 6),
     merged,
   };
+}
+
+/** Characters as pixels, and back: Excel's own measure of a column. */
+const PER = 7;
+const PAD = 5;
+export const charactersOf = (pixels: number): number => Math.max(1, Math.round(((pixels - PAD) / PER) * 100) / 100);
+/** The widest a column is made to fit what is in it, in pixels: a long note runs on, or wraps. */
+const FITTED = 380;
+
+/** The width a column needs for what these rows of it hold (every row, where none are named), in pixels; null where that is
+ * nothing. A title, which runs on over the cells beside it, doesn't count, nor what is wrapped but for its longest word. */
+export function fitted(
+  desk: Desk,
+  sheet: number,
+  column: number,
+  measure: (text: string, bold: boolean) => number,
+  rows: ((row: number) => boolean) | null = null,
+): number | null {
+  let most = 0;
+  for (const cell of desk.file.book.cells(sheet)) {
+    if (cell.column !== column || cell.value === null || (rows && !rows(cell.row))) continue;
+    const look = desk.file.look(cell);
+    if (look.size > 12 && !rows) continue;
+    const said = desk.shows(cell);
+    const parts = look.wraps ? said.split(/\s+/) : [said];
+    for (const p of parts) most = Math.max(most, (measure(p, look.bold) * Math.max(10.4, look.size)) / 10.4);
+  }
+  return most === 0 ? null : Math.min(FITTED, Math.max(38, Math.ceil(most) + 18));
 }
 
 /** The row or column that `at` pixels falls in. */

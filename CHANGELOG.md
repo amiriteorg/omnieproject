@@ -6,6 +6,20 @@ repository on GitHub starts its own numbering.
 
 ## Unreleased
 
+- **Spreadsheets you can read at a glance** (the owner: "formatted and look great so there's a visual hierarchy"), in the
+  Excel files and in Regneark alike: a title, quiet notes, light heads on a strong line where there was a dark band, names in
+  bold, what goes with them in grey, decimals only where a column needs them, a bar behind a share, red below zero, and a
+  total that is a formula and follows the filter. Dates and percentages are Excel's own. A column missing a figure gets no
+  total rather than a wrong one. Stade has a sheet of its own. CSV files are as they were.
+- **_Gør pæn_** gives any sheet the same in one press, and one Fortryd takes it back. **Columns** are made wider by their edge,
+  or fitted by pressing it twice, and the file keeps it. A workbook's own rules for colours, bars and red are drawn (its icon
+  sets are not), and its colours turn round in the dark theme.
+- **Every view opens as a spreadsheet** (the owner: "for those that are trained in those ways and won't give it up"): _Åbn som
+  regneark_ in each view's Eksportér menu, on a budget and on a calculation. A calculation goes both ways: _Gem i Omnie_
+  brings what was changed back as one step, which Fortryd takes back. The others are copies, and say so.
+- **Regneark formats cells** as Excel does: font, size, bold, italic, underline, text and fill colour, lines, alignment,
+  wrapping, number formats and decimals, with ⌘B, ⌘I and ⌘U, each a step ⌘Z takes back and kept in the file. A file's own
+  colours, lines and fonts are shown, brought half way over in the dark theme.
 - **The octopus is flat** (the owner: "a sleek monochrome version of the logo/icon instead of glass"): the same outline in
   one colour, black on light and white on dark, in the menu, on the sign-in page, in the browser's tab, on an iPad's or
   iPhone's home screen, and as the app's icon.

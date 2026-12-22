@@ -6,7 +6,7 @@ use std::io::{Cursor, Read};
 
 use omnie_files::xlsx_write::MAX_FORMULA_CHARS;
 use omnie_files::xlsx_write::{
-    Book, Line, Look, MAX_COLUMNS, MAX_ROWS, MAX_SHEETS, MAX_TEXT_BYTES, Page, Value, WriteError, write_xlsx,
+    Book, Line, Look, MAX_COLUMNS, MAX_ROWS, MAX_SHEETS, MAX_TEXT_BYTES, Page, Reads, Value, WriteError, write_xlsx,
 };
 use omnie_files::{Cell, SheetReader, open};
 
@@ -46,7 +46,7 @@ fn page(name: &str, rows: Vec<Line>) -> Page {
         rows,
         freeze_rows: 1,
         freeze_columns: 2,
-        hidden_columns: vec![],
+        ..Page::default()
     }
 }
 
@@ -101,6 +101,37 @@ fn entry(file: &[u8], name: &str) -> String {
     out
 }
 
+/// How a cell looks, by the file's own style sheet: its font, fill, border and number format, each by its number there, and
+/// how it is set.
+fn look(file: &[u8], sheet: usize, cell: &str) -> (u32, u32, u32, u32, String) {
+    let xml = entry(file, &format!("xl/worksheets/sheet{sheet}.xml"));
+    let from = xml.find(&format!(r#"<c r="{cell}" s=""#)).expect(cell);
+    let style: usize = xml[from..].split('"').nth(3).unwrap().parse().unwrap();
+    let styles = entry(file, "xl/styles.xml");
+    let xfs = styles.split("<cellXfs").nth(1).unwrap();
+    let xf = xfs.split("<xf ").nth(style + 1).unwrap();
+    let of = |name: &str| -> u32 {
+        let at = xf.find(&format!(r#"{name}=""#)).unwrap();
+        xf[at..].split('"').nth(1).unwrap().parse().unwrap()
+    };
+    let set = xf.split("<alignment ").nth(1).unwrap_or_default();
+    (
+        of("fontId"),
+        of("fillId"),
+        of("borderId"),
+        of("numFmtId"),
+        set.split("/>").next().unwrap().into(),
+    )
+}
+const PLAIN: u32 = 0;
+const BOLD: u32 = 1;
+const QUIET: u32 = 3;
+const HEAD: u32 = 4;
+const INPUT: u32 = 2;
+const BAND: u32 = 3;
+const WHOLE: u32 = 3;
+const EXACT: u32 = 164;
+
 #[test]
 fn a_workbook_reads_back_as_written() {
     let file = write_xlsx(&book()).unwrap();
@@ -135,21 +166,23 @@ fn no_cell_is_a_formula_and_heads_stay_in_view() {
     let file = write_xlsx(&book()).unwrap();
     let sheet = entry(&file, "xl/worksheets/sheet1.xml");
     assert!(!sheet.contains("<f>") && !sheet.contains("<f "), "no formula element");
-    assert!(sheet.contains(r#"<c r="D3" s="16" t="inlineStr"><is><t xml:space="preserve">=1+1</t></is></c>"#));
+    assert!(sheet.contains(r#" t="inlineStr"><is><t xml:space="preserve">=1+1</t></is></c>"#));
     assert!(sheet.contains(
         r#"<pane xSplit="2" ySplit="1" topLeftCell="C2" activePane="bottomRight" state="frozen"/><selection pane="bottomRight" activeCell="C2" sqref="C2"/>"#
     ));
     // An empty text holds nothing: in a table, only the row's line.
-    assert!(!sheet.contains(r#"<t xml:space="preserve"></t>"#) && sheet.contains(r#"<c r="D4" s="16"/>"#));
+    assert!(!sheet.contains(r#"<t xml:space="preserve"></t>"#));
+    assert_eq!(look(&file, 1, "D4").2, 1);
     // Amounts in the amount format, the total bold.
-    assert!(sheet.contains(r#"<c r="C2" s="17"><v>1840000</v></c>"#));
-    assert!(sheet.contains(r#"<c r="C5" s="21"><v>1749549.833333333333</v></c>"#));
+    assert_eq!(look(&file, 1, "C2").3, EXACT);
+    assert_eq!((look(&file, 1, "C5").0, look(&file, 1, "C5").3), (BOLD, EXACT));
+    assert!(sheet.contains("<v>1840000</v>") && sheet.contains("<v>1749549.833333333333</v>"));
     // A count in the whole-number format, bold in a bold row.
-    assert!(entry(&file, "xl/worksheets/sheet2.xml").contains(r#"<c r="B2" s="7"><v>12</v></c>"#));
+    assert_eq!((look(&file, 2, "B2").0, look(&file, 2, "B2").3), (PLAIN, WHOLE));
     let mut bold = book();
     bold.sheets[1].rows[1].look = Look::Strong;
     let bold = write_xlsx(&bold).unwrap();
-    assert!(entry(&bold, "xl/worksheets/sheet2.xml").contains(r#"<c r="B2" s="8"><v>12</v></c>"#));
+    assert_eq!((look(&bold, 2, "B2").0, look(&bold, 2, "B2").3), (BOLD, WHOLE));
     // Only the first sheet is selected.
     assert!(sheet.contains(r#"tabSelected="1""#));
     assert!(!entry(&file, "xl/worksheets/sheet2.xml").contains("tabSelected"));
@@ -160,10 +193,15 @@ fn no_cell_is_a_formula_and_heads_stay_in_view() {
 fn a_workbook_is_dressed_to_be_sent_on() {
     let file = write_xlsx(&book()).unwrap();
     let sheet = entry(&file, "xl/worksheets/sheet1.xml");
-    // No grid; heads in their band, the one over figures at the right; the row's line under every cell of the table.
+    // No grid; quiet heads on a strong line, the one over figures at the right; the row's line under every cell of the
+    // table, and a total on its band under a line.
     assert!(sheet.contains(r#"showGridLines="0""#));
-    assert!(sheet.contains(r#"<c r="A1" s="6" "#) && sheet.contains(r#"<c r="C1" s="15" "#));
-    assert!(sheet.contains(r#"<c r="D2" s="16"/>"#) && sheet.contains(r#"<c r="A5" s="20"/>"#));
+    assert_eq!((look(&file, 1, "A1").0, look(&file, 1, "A1").2), (HEAD, 3));
+    assert!(look(&file, 1, "C1").4.contains(r#"horizontal="right""#) && !look(&file, 1, "A1").4.contains("horizontal"));
+    assert_eq!(
+        (look(&file, 1, "D2").2, look(&file, 1, "A5").1, look(&file, 1, "A5").2),
+        (1, BAND, 2)
+    );
     // A filter on the table's own rows, never its total.
     assert!(sheet.contains(r#"<autoFilter ref="A1:D4"/>"#), "{sheet}");
     // A figure below zero in red, on the figures' column only.
@@ -195,6 +233,91 @@ fn a_workbook_is_dressed_to_be_sent_on() {
     long.sheets[0].rows[1].cells[3] = text(&"ord ".repeat(40));
     let long = write_xlsx(&long).unwrap();
     assert!(entry(&long, "xl/worksheets/sheet1.xml").contains(r#"<row r="2" ht="49" "#));
+}
+
+/// The owner, 2026-12-22: "a visual hierachy making reading it faster, more pleasant".
+#[test]
+fn a_table_leads_the_eye_and_says_no_more_than_it_needs() {
+    let percent = |p: &str| Some(Value::Percent { percent: p.into() });
+    let date = |d: &str| Some(Value::Date { date: d.into() });
+    let row = |nr: &str, name: &str, whole: &str, exact: &str, share: &str, day: &str| {
+        line(
+            Look::Plain,
+            vec![
+                text(nr),
+                text(name),
+                amount(whole),
+                amount(exact),
+                percent(share),
+                text("Note"),
+                date(day),
+            ],
+        )
+    };
+    let sheet = Page {
+        reads: Reads {
+            lead: vec![1],
+            quiet: vec![0, 5],
+            bars: vec![4],
+            exact: false,
+        },
+        ..page(
+            "Stade",
+            vec![
+                line(
+                    Look::Header,
+                    ["Nr.", "Projekt", "Udført", "Faktureret", "Stade", "Note", "Dato"]
+                        .map(text)
+                        .to_vec(),
+                ),
+                row("036", "Strandvejen 12", "1789800.00", "1700000", "95", "2026-12-22"),
+                row("038", "Østerbrogade 88", "-1227668", "1309000.5", "52.5", "2026-11-30"),
+                row("041", "Valby Langgade 60", "1486000", "1486000", "100", "2026-12-01"),
+                line(
+                    Look::Strong,
+                    vec![None, text("I alt"), formula("SUBTOTAL(9,C2:C4)", Some("2048132"))],
+                ),
+            ],
+        )
+    };
+    let book = Book { sheets: vec![sheet] };
+    let file = write_xlsx(&book).unwrap();
+    // The name leads, its number and note step back.
+    assert_eq!(["A2", "B2", "F2"].map(|c| look(&file, 1, c).0), [QUIET, BOLD, QUIET]);
+    // Whole amounts have no ",00"; where one of a column has øre, all have. So with a share's decimals.
+    assert_eq!(
+        ["C2", "D2", "E2", "C5"].map(|c| look(&file, 1, c).3),
+        [WHOLE, EXACT, 166, WHOLE]
+    );
+    // A share is what Excel has it as, a day a day it can sort by.
+    let xml = entry(&file, "xl/worksheets/sheet1.xml");
+    assert!(xml.contains("<v>0.525</v>") && xml.contains("<v>46378</v>"), "{xml}");
+    assert_eq!(look(&file, 1, "G2").3, 168);
+    // A bar behind each share, from 0 to 100 %, not behind the total; the total outside the filter that it follows.
+    assert!(xml.contains(r#"<conditionalFormatting sqref="E2:E4"><cfRule type="dataBar" priority="2">"#));
+    assert!(xml.contains("<xm:sqref>E2:E4</xm:sqref>") && xml.ends_with("</ext></extLst></worksheet>"));
+    assert!(xml.contains(r#"<autoFilter ref="A1:G4"/>"#));
+    // Text beside a column of figures stands clear of them, its head too.
+    assert!(
+        ["F1", "F2"]
+            .iter()
+            .all(|c| look(&file, 1, c).4.contains(r#"indent="1""#))
+    );
+    // Hours keep their decimals, whole or not.
+    let mut hours = book.clone();
+    hours.sheets[0].reads.exact = true;
+    assert_eq!(look(&write_xlsx(&hours).unwrap(), 1, "C2").3, EXACT);
+    // And what isn't a day is refused.
+    let mut wrong = book;
+    wrong.sheets[0].rows[1].cells[6] = date("2026-02-30");
+    assert_eq!(
+        write_xlsx(&wrong),
+        Err(WriteError::Date {
+            sheet: 0,
+            row: 1,
+            cell: 6
+        })
+    );
 }
 
 #[test]
@@ -344,6 +467,7 @@ fn calculation() -> Book {
             freeze_rows: 3,
             freeze_columns: 0,
             hidden_columns: vec![0],
+            ..Page::default()
         }],
     }
 }
@@ -353,21 +477,25 @@ fn formulas_are_written_with_omnies_figures_and_read_back() {
     let file = write_xlsx(&calculation()).unwrap();
     let sheet = entry(&file, "xl/worksheets/sheet1.xml");
     // The formula, and Omnie's figure as its value, in the amount format; bold in a bold row.
-    assert!(
-        sheet.contains(r#"<c r="E5" s="17"><f>C5*D5</f><v>30</v></c>"#),
-        "{sheet}"
-    );
-    assert!(sheet.contains(r#"<c r="E4" s="21"><f>SUM(E5:E7)</f><v>36.6</v></c>"#));
+    assert!(sheet.contains("<f>C5*D5</f><v>30</v></c>"), "{sheet}");
+    assert!(sheet.contains("<f>SUM(E5:E7)</f><v>36.6</v></c>"));
+    assert_eq!((look(&file, 1, "E5").0, look(&file, 1, "E5").3), (PLAIN, EXACT));
+    assert_eq!((look(&file, 1, "E4").0, look(&file, 1, "E4").3), (BOLD, EXACT));
     // A comparison is escaped; a formula with no figure has no value.
     assert!(sheet.contains(r#"<f>IF(C2&lt;100,E4*C4*100/(100-C2),&quot;&quot;)</f><v>195.2</v>"#));
-    assert!(sheet.contains(r#"<c r="E9" s="21"><f>IF(E8&gt;0,E8,&quot;&quot;)</f></c>"#));
+    assert!(sheet.contains("<f>IF(E8&gt;0,E8,&quot;&quot;)</f></c>"));
     // Inputs are filled: a number as it is, an amount, a count, bold text in a bold row.
-    assert!(sheet.contains(r#"<c r="C5" s="9"><v>2.4</v></c>"#));
-    assert!(sheet.contains(r#"<c r="D5" s="11"><v>12.5</v></c>"#));
-    assert!(sheet.contains(r#"<c r="C4" s="14"><v>4</v></c>"#));
-    assert!(sheet.contains(r#"<c r="B4" s="10" t="inlineStr">"#));
+    let filled = |cell: &str| {
+        let l = look(&file, 1, cell);
+        assert_eq!(l.1, INPUT, "{cell}");
+        (l.0, l.3)
+    };
+    assert_eq!([filled("C5"), filled("D5")], [(PLAIN, 0), (PLAIN, EXACT)]);
+    assert_eq!([filled("C4"), filled("B4")], [(BOLD, WHOLE), (BOLD, 0)]);
     // An empty input is a filled cell with nothing in it, and the row's line runs on past it.
-    assert!(sheet.contains(r#"<row r="7" ht="19" customHeight="1"><c r="A7" s="16" t="inlineStr"><is><t xml:space="preserve">end</t></is></c><c r="B7" s="9"/><c r="C7" s="16"/><c r="D7" s="16"/><c r="E7" s="16"/></row>"#));
+    assert!(sheet.contains(r#"<row r="7" ht="19" customHeight="1"><c r="A7""#));
+    assert_eq!(filled("B7"), (PLAIN, 0));
+    assert_eq!((look(&file, 1, "C7").1, look(&file, 1, "E7").2), (0, 1));
     // The keys' column is hidden.
     assert!(
         sheet.contains(r#"<col min="1" max="1" width="9" hidden="1" customWidth="1"/>"#),
@@ -378,7 +506,12 @@ fn formulas_are_written_with_omnies_figures_and_read_back() {
     assert!(!entry(&write_xlsx(&book()).unwrap(), "xl/workbook.xml").contains("calcPr"));
     // The styles have the fill and every format a cell refers to.
     let styles = entry(&file, "xl/styles.xml");
-    assert!(styles.contains(r#"<cellXfs count="25">"#) && styles.matches("<xf ").count() == 26);
+    let used = sheet
+        .split(r#" s=""#)
+        .skip(1)
+        .map(|c| c.split('"').next().unwrap().parse::<usize>().unwrap());
+    // Its own plain one, and the one every cell's style builds on, beside those the cells use.
+    assert_eq!(styles.matches("<xf ").count(), used.max().unwrap() + 2);
 
     // Read back as a spreadsheet reads it: the figures cached, the formulas beside them.
     let mut read = open(file, "kalkulation.xlsx").unwrap();

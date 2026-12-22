@@ -1,4 +1,4 @@
-import type { KeptCell } from "./desk.ts";
+import { type Kept, type KeptCell, NOTHING } from "./desk.ts";
 
 // The workbooks a person has open, kept in their own browser (ADR-0012 step 2): each file as it came, and beside it the
 // cells changed since. Nothing here sends anything anywhere. Each person in each organization has their own.
@@ -19,27 +19,28 @@ export interface Shelf {
   readonly lasts: boolean;
   list(): Promise<Shelved[]>;
   add(book: Shelved, bytes: Uint8Array): Promise<void>;
-  open(id: string): Promise<{ readonly bytes: Uint8Array; readonly kept: readonly KeptCell[] } | null>;
-  keep(id: string, kept: readonly KeptCell[], at: string): Promise<void>;
+  open(id: string): Promise<{ readonly bytes: Uint8Array; readonly kept: Kept } | null>;
+  keep(id: string, kept: Kept, at: string): Promise<void>;
   remove(id: string): Promise<void>;
 }
 
+const isChanged = (kept: Kept) => kept.cells.length > 0 || (kept.widths?.length ?? 0) > 0;
 const byNewest = (books: Shelved[]) => books.sort((a, b) => (b.changedAt ?? b.openedAt).localeCompare(a.changedAt ?? a.openedAt));
 
 /** The demo's: gone when the page is. */
 export function passingShelf(): Shelf {
-  const books = new Map<string, { book: Shelved; bytes: Uint8Array; kept: readonly KeptCell[] }>();
+  const books = new Map<string, { book: Shelved; bytes: Uint8Array; kept: Kept }>();
   return {
     lasts: false,
     list: async () => byNewest([...books.values()].map((b) => b.book)),
-    add: async (book, bytes) => void books.set(book.id, { book, bytes, kept: [] }),
+    add: async (book, bytes) => void books.set(book.id, { book, bytes, kept: NOTHING }),
     open: async (id) => {
       const found = books.get(id);
       return found ? { bytes: found.bytes, kept: found.kept } : null;
     },
     keep: async (id, kept, at) => {
       const found = books.get(id);
-      if (found) books.set(id, { ...found, kept, book: { ...found.book, changedAt: kept.length > 0 ? at : null } });
+      if (found) books.set(id, { ...found, kept, book: { ...found.book, changedAt: isChanged(kept) ? at : null } });
     },
     remove: async (id) => void books.delete(id),
   };
@@ -105,16 +106,17 @@ export function browserShelf(owner: string, factory: IDBFactory = indexedDB): Sh
       const t = (await database()).transaction([FILES, CHANGES]);
       const [bytes, kept] = await Promise.all([
         answered<Uint8Array | undefined>(t.objectStore(FILES).get(key(id))),
-        answered<KeptCell[] | undefined>(t.objectStore(CHANGES).get(key(id))),
+        answered<Kept | KeptCell[] | undefined>(t.objectStore(CHANGES).get(key(id))),
       ]);
-      return bytes ? { bytes, kept: kept ?? [] } : null;
+      // Before cells had looks of their own (Regneark's first day), the cells were kept alone.
+      return bytes ? { bytes, kept: Array.isArray(kept) ? { cells: kept, looks: [] } : (kept ?? NOTHING) } : null;
     },
     keep: (id, kept, at) =>
       write(async (t) => {
         const row = (await answered(t.objectStore(LIST).get(key(id)))) as Row | undefined;
         // Removed in another window meanwhile: nothing to keep them beside.
         if (!row) return;
-        t.objectStore(LIST).put({ ...row, changedAt: kept.length > 0 ? at : null }, key(id));
+        t.objectStore(LIST).put({ ...row, changedAt: isChanged(kept) ? at : null }, key(id));
         t.objectStore(CHANGES).put(kept, key(id));
       }),
     remove: (id) =>

@@ -45,11 +45,12 @@ import {
 import { budgetBook } from "../lib/budget-file.ts";
 import { budgetNumber, calculate, calculationOf, newId, plain } from "../lib/calculation.ts";
 import type { KeptChangeOrder } from "../lib/change-order.ts";
-import { api, errorCode } from "../lib/ipc.ts";
+import { api, capabilities, errorCode } from "../lib/ipc.ts";
 import { MAC } from "../lib/platform.ts";
 import { mayApprove, mayWrite, type Names, type RecordHead, type Records, type RecordsFailure, type VersionInfo } from "../lib/records.ts";
 import { holdsUnsaved } from "../lib/unsaved.ts";
 import { cn } from "../lib/utils.ts";
+import { hasSheets, openAsSheet } from "../lib/workbooks/handoff.ts";
 import { Approve, amount, KIND as CALCULATION, FailureBanner, failureText, History, Key, money, RowButton } from "./calculation-editor.tsx";
 import { fieldInError, NARROW, NumberField, TextArea, TextField } from "./calculation-fields.tsx";
 
@@ -453,7 +454,7 @@ export function BudgetEditor({
   const projectFree = editable && head === null && opened.kind === "new" && opened.working.project === null;
   /** The budget as the page shows it, saved or not, as a workbook with live formulas: named by the project's number and
    * the step, never by the project's name. */
-  const exportFile = async () => {
+  const exportFile = async (as: "file" | "sheet") => {
     if (exporting) return;
     setExporting(true);
     try {
@@ -469,6 +470,10 @@ export function BudgetEditor({
         before: basisKept?.budget ?? null,
         when: formatDateTime(lang, now.toISOString()),
       });
+      if (as === "sheet") {
+        openAsSheet(name, await api.workbookBytes(book));
+        return;
+      }
       const done = await api.saveWorkbook(name, book);
       if (typeof done === "string") setMessage({ text: fill(t.export.saved, { name: done }) });
       else if (done) setMessage({ text: fill(t.export.downloaded, { name: done.downloaded }) });
@@ -515,7 +520,13 @@ export function BudgetEditor({
                 {c.history}
               </QuietButton>
             ) : null}
-            <QuietButton onClick={() => void exportFile()} aria-disabled={exporting}>
+            {hasSheets(capabilities) ? (
+              <QuietButton onClick={() => void exportFile("sheet")} aria-disabled={exporting}>
+                <Icon name="sheet" />
+                {t.export.asSheet}
+              </QuietButton>
+            ) : null}
+            <QuietButton onClick={() => void exportFile("file")} aria-disabled={exporting}>
               <Icon name="export" />
               {c.file.export}
             </QuietButton>

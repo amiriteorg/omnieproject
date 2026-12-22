@@ -1,5 +1,5 @@
 import { type DesktopUi, fill, formatAmount, type Lang } from "@omnie/localization";
-import { type Cell, cellName, isDateFormat, isError, readReference, tokens } from "@omnie/workbook";
+import { type Cell, cellName, isDateFormat, isError, type Look, type Restyle, readReference, tokens } from "@omnie/workbook";
 import {
   type ClipboardEvent,
   type KeyboardEvent,
@@ -21,9 +21,21 @@ import { Icon } from "../icons.tsx";
 import { MAC } from "../lib/platform.ts";
 import { cn } from "../lib/utils.ts";
 import { type Block, blockName, type Clip, type Desk, type Edit, type Place, sheetInFormula } from "../lib/workbooks/desk.ts";
-import { edgeFrom, type Geometry, geometryOf, HEAD_HEIGHT, HEAD_WIDTH, indexAt, mergeAt } from "../lib/workbooks/geometry.ts";
+import {
+  charactersOf,
+  edgeFrom,
+  fitted,
+  type Geometry,
+  geometryOf,
+  HEAD_HEIGHT,
+  HEAD_WIDTH,
+  indexAt,
+  mergeAt,
+} from "../lib/workbooks/geometry.ts";
 import { type Line, linesOf } from "../lib/workbooks/lines.ts";
+import { tidied } from "../lib/workbooks/tidy.ts";
 import { cellId, type Frame, SheetGrid, type Sight } from "./workbook-grid.tsx";
+import { LookTools } from "./workbook-tools.tsx";
 
 // One workbook, open (ADR-0012): on a computer or a tablet the sheet as Excel draws it, on a phone the same sheet as a list.
 // The keys are Excel's. Every change is a step ⌘Z takes back, and is kept in the browser as it is made.
@@ -41,7 +53,12 @@ interface Spot {
   readonly row: number;
   readonly column: number;
 }
-type Drag = { readonly kind: "choose" } | { readonly kind: "fill"; readonly from: Block } | { readonly kind: "point"; readonly from: Spot };
+type Drag =
+  | { readonly kind: "choose" }
+  | { readonly kind: "fill"; readonly from: Block }
+  | { readonly kind: "point"; readonly from: Spot }
+  /** A column's edge: where it was taken, and its width then, in pixels. */
+  | { readonly kind: "width"; readonly column: number; readonly from: number; readonly was: number };
 
 const one = (s: Spot): Block => ({ fromRow: s.row, toRow: s.row, fromColumn: s.column, toColumn: s.column });
 const between = (a: Spot, b: Spot): Block => ({
@@ -90,6 +107,7 @@ export function WorkbookPage({
   name,
   desk,
   lasts,
+  from,
   close,
   changed,
   save,
@@ -100,6 +118,8 @@ export function WorkbookPage({
   desk: Desk;
   /** Whether what is changed is still there tomorrow. */
   lasts: boolean;
+  /** The view it is of: its name, the way back, and the way to give what was changed back, where the view takes it. */
+  from: { readonly title: string; readonly back: () => void; readonly give: (() => void) | null } | null;
   close: () => void;
   /** After every change, for it to be kept. */
   changed: () => void;
@@ -132,8 +152,8 @@ export function WorkbookPage({
   };
   const head = (
     <header className="view-head mb-3 flex flex-wrap items-center gap-x-3 gap-y-2 max-[719.98px]:[&>h1]:order-first max-[719.98px]:[&>h1]:basis-full">
-      <button type="button" className={LINK} onClick={close}>
-        {w.back}
+      <button type="button" className={LINK} onClick={from?.back ?? close}>
+        {from ? fill(w.backTo, { place: from.title }) : w.back}
       </button>
       <h1 className="m-0 min-w-0 flex-1 truncate font-[650] text-[19px] tracking-[-0.02em]" title={name}>
         {name}
@@ -150,19 +170,29 @@ export function WorkbookPage({
         <QuietButton aria-label={w.redo} title={w.redo} disabled={!desk.canRedo} onClick={() => back(() => desk.redo())}>
           <Icon name="undo" className="-scale-x-100" />
         </QuietButton>
-        <Button size="sm" disabled={saving} onClick={() => void saveNow()}>
+        <Button size="sm" variant={from?.give ? "outline" : "default"} disabled={saving} onClick={() => void saveNow()}>
           <Icon name="export" />
           {w.save}
         </Button>
+        {from?.give ? (
+          <Button size="sm" disabled={!desk.canUndo} onClick={from.give}>
+            <Icon name="check" />
+            {w.give}
+          </Button>
+        ) : null}
       </div>
       <p className="m-0 w-full text-[12.5px] text-ink-3">
-        {fill(doubts === 0 ? w.proofAll : w.proofSome, {
-          same: formatAmount(lang, String(desk.proof.same), 0),
-          all: formatAmount(lang, String(desk.proof.formulas), 0),
-          left: formatAmount(lang, String(doubts), 0),
-        })}
+        {from
+          ? from.give
+            ? w.asSheet
+            : fill(w.copyOf, { place: from.title })
+          : fill(doubts === 0 ? w.proofAll : w.proofSome, {
+              same: formatAmount(lang, String(desk.proof.same), 0),
+              all: formatAmount(lang, String(desk.proof.formulas), 0),
+              left: formatAmount(lang, String(doubts), 0),
+            })}
         {desk.file.linksOut ? ` ${w.linksOut}` : ""}
-        {desk.file.macros ? ` ${w.macros}` : ""} {lasts ? w.keptHere : w.notKept}
+        {desk.file.macros ? ` ${w.macros}` : ""} {from ? "" : lasts ? w.keptHere : w.notKept}
       </p>
       {said ? (
         <p className="banner note m-0 w-full" role="status">
@@ -220,7 +250,17 @@ export function WorkbookPage({
           <SheetList key={sheet} t={t} desk={desk} sheet={sheet} after={after} />
         </>
       ) : (
-        <SheetDesk t={t} lang={lang} desk={desk} sheet={sheet} setSheet={setSheet} after={after} tabs={tabs} save={() => void saveNow()} />
+        <SheetDesk
+          t={t}
+          lang={lang}
+          desk={desk}
+          sheet={sheet}
+          setSheet={setSheet}
+          after={after}
+          tabs={tabs}
+          save={() => void saveNow()}
+          say={setSaid}
+        />
       )}
     </div>
   );
@@ -257,6 +297,7 @@ function SheetDesk({
   after,
   tabs,
   save,
+  say,
 }: {
   t: DesktopUi;
   lang: Lang;
@@ -266,6 +307,7 @@ function SheetDesk({
   after: () => void;
   tabs: ReactNode;
   save: () => void;
+  say: (words: string | null) => void;
 }) {
   const w = t.workbooks;
   const coarse = useMedia("(pointer: coarse)");
@@ -300,7 +342,10 @@ function SheetDesk({
   const [scroll, setScroll] = useState({ top: 0, side: 0, width: 900, height: 480 });
   const [trail, setTrail] = useState<readonly Place[]>([]);
   const [filling, setFilling] = useState<Block | null>(null);
+  const edgePressed = useRef({ column: -1, at: 0 });
   const drag = useRef<Drag | null>(null);
+  /** A column being given another width. */
+  const [widening, setWidening] = useState<{ readonly column: number; readonly pixels: number } | null>(null);
   const tapped = useRef<Spot | null>(null);
   const clip = useRef<Clip | null>(null);
   const over = useRef<HTMLInputElement>(null);
@@ -511,6 +556,19 @@ function SheetDesk({
     work();
     after();
   };
+  /** Gives a column this width, or the one its cells need; with whole columns chosen, all of them, as in Excel. */
+  const widen = (column: number, pixels: number | null) => {
+    const b = wholeBlock;
+    const all = b.fromRow === 0 && b.toRow >= desk.file.book.sheet(sheet).used.row && column >= b.fromColumn && column <= b.toColumn;
+    const columns = all ? Array.from({ length: b.toColumn - b.fromColumn + 1 }, (_, i) => b.fromColumn + i) : [column];
+    const widths = columns.flatMap((c) => {
+      const wide = pixels ?? fitted(desk, sheet, c, measure);
+      return wide === null ? [] : [{ column: c, width: charactersOf(wide) }];
+    });
+    act(() => desk.widen(sheet, widths));
+  };
+  const dress = (change: Restyle | ((look: Look) => Restyle)) =>
+    act(() => desk.dress(sheet, wholeBlock, typeof change === "function" ? (_row, _column, look) => change(look) : change));
   const fillFrom = (down: boolean) => {
     // ⌘D and ⌘R: the block's first row or column over the rest; one cell alone takes the one above or beside it.
     const single = down ? block.fromRow === block.toRow : block.fromColumn === block.toColumn;
@@ -567,6 +625,9 @@ function SheetDesk({
     } else if (held && letter === "a") {
       setAt({ row: 0, column: 0 });
       setTo(used);
+    } else if (held && !e.shiftKey && (letter === "b" || letter === "i" || letter === "u")) {
+      const look = desk.look({ sheet, ...at });
+      dress(letter === "b" ? { bold: !look.bold } : letter === "i" ? { italic: !look.italic } : { underline: !look.underline });
     } else if (held && letter === "d") fillFrom(true);
     else if (held && letter === "r") fillFrom(false);
     else if (held && letter === "s") save();
@@ -599,7 +660,7 @@ function SheetDesk({
     const target = e.target as HTMLElement;
     const handle = target.hasAttribute("data-fill-handle");
     // A finger scrolls; where it only taps, the cell is chosen, and a second tap types in it.
-    if (e.pointerType === "touch" && !handle) {
+    if (e.pointerType === "touch" && !handle && target.dataset.width === undefined) {
       tapped.current = under(e);
       return;
     }
@@ -617,9 +678,20 @@ function SheetDesk({
       }
     }
     const used = desk.file.book.sheet(sheet).used;
-    const { column, row } = target.dataset;
+    const { column, row, width } = target.dataset;
     e.preventDefault();
-    if (handle) drag.current = { kind: "fill", from: wholeBlock };
+    if (width !== undefined) {
+      const c = Number(width);
+      // Pressed twice, the column fits what is in it, as in Excel. A pointer's press doesn't count its presses itself.
+      const twice = edgePressed.current.column === c && e.timeStamp - edgePressed.current.at < 450;
+      edgePressed.current = { column: twice ? -1 : c, at: e.timeStamp };
+      if (twice) widen(c, null);
+      else {
+        const was = (g.x[c + 1] ?? 0) - (g.x[c] ?? 0);
+        drag.current = { kind: "width", column: c, from: e.clientX, was };
+        setWidening({ column: c, pixels: was });
+      }
+    } else if (handle) drag.current = { kind: "fill", from: wholeBlock };
     else if (column !== undefined) {
       setAt({ row: 0, column: Number(column) });
       setTo({ row: used.row, column: Number(column) });
@@ -635,6 +707,10 @@ function SheetDesk({
   };
   const move = (e: PointerEvent<HTMLDivElement>) => {
     const d = drag.current;
+    if (d?.kind === "width") {
+      setWidening({ column: d.column, pixels: Math.max(20, d.was + e.clientX - d.from) });
+      return;
+    }
     const spot = d ? under(e, true) : null;
     if (!d || !spot) return;
     if (d.kind === "point") point(d.from, spot);
@@ -651,6 +727,11 @@ function SheetDesk({
     drag.current = null;
     const tap = tapped.current;
     tapped.current = null;
+    if (d?.kind === "width" && widening) {
+      if (Math.abs(widening.pixels - d.was) > 1) widen(d.column, widening.pixels);
+      setWidening(null);
+      return;
+    }
     if (d?.kind === "fill" && filling) {
       act(() => desk.fill(sheet, d.from, filling, filling.toRow > d.from.toRow));
       setAt({ row: filling.fromRow, column: filling.fromColumn });
@@ -798,6 +879,17 @@ function SheetDesk({
             onBlur={leaveField}
           />
         </div>
+        <LookTools
+          t={t}
+          look={desk.look({ sheet, ...at })}
+          dress={dress}
+          line={(l) => act(() => desk.line(sheet, wholeBlock, l))}
+          tidy={() => {
+            const done = tidied(desk, sheet, measure);
+            say(done === null ? w.look.tidyNone : null);
+            if (done) act(() => desk.dressEach(sheet, done.cells, done.widths));
+          }}
+        />
         {typing?.problem ? (
           <p id="workbook-problem" role="alert" className="m-0 flex-none border-line border-b px-3 py-1.5 text-[13px] text-bad">
             {typing.problem}
@@ -824,6 +916,7 @@ function SheetDesk({
             drag.current = null;
             tapped.current = null;
             setFilling(null);
+            setWidening(null);
           }}
           onDoubleClick={(e) => (e.target !== over.current && under(e) && !typing ? begin(null) : undefined)}
           onCopy={(e) => copy(e, false)}
@@ -857,6 +950,13 @@ function SheetDesk({
                 onChange={(e) => setTyping({ ...typingHere, text: e.target.value, pointed: null, problem: null })}
                 onKeyDown={typingKeys}
                 onBlur={leaveField}
+              />
+            ) : null}
+            {widening ? (
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute top-0 bottom-0 z-[6] w-0 border-selected border-l"
+                style={{ left: HEAD_WIDTH + (g.x[widening.column] ?? 0) + widening.pixels }}
               />
             ) : null}
           </SheetGrid>

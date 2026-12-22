@@ -283,6 +283,8 @@ export function newInvoice(firm: string, today: string): SubcontractInvoice {
 const text = (s: string): ExportCell => ({ kind: "text", text: s });
 const amount = (d: Dec | string | null): ExportCell =>
   d === null ? null : { kind: "amount", amount: typeof d === "string" ? d : d.toDecimalPlaces(2).toFixed() };
+const percent = (p: Dec | null): ExportCell => (p === null ? null : { kind: "percent", percent: p.toDecimalPlaces(2).toFixed() });
+const day = (date: string): ExportCell => ({ kind: "date", date });
 const row = (cells: readonly ExportCell[], look: ExportRow["look"] = "plain"): ExportRow => ({ cells, look });
 
 /** Every firm and every invoice as two tables: a workbook's two sheets, or CSV. */
@@ -296,7 +298,7 @@ export function subcontractsReport(u: DesktopUi["subcontracts"], rows: readonly 
       text(r.firm.body.name),
       r.firm.body.trade ? text(r.firm.body.trade) : null,
       amount(r.figures.contract),
-      amount(r.figures.progress?.percent ?? null),
+      percent(r.figures.progress?.percent ?? null),
       amount(r.figures.earned),
       amount(r.figures.invoiced),
       amount(r.figures.approved),
@@ -314,11 +316,11 @@ export function subcontractsReport(u: DesktopUi["subcontracts"], rows: readonly 
           text(r.firm.head.project ?? ""),
           text(r.firm.body.name),
           text(b.body.number),
-          text(b.body.date),
-          b.body.due ? text(b.body.due) : null,
+          day(b.body.date),
+          b.body.due ? day(b.body.due) : null,
           amount(b.body.amount),
           amount(b.body.claimed),
-          amount(f.progress?.percent ?? null),
+          percent(f.progress?.percent ?? null),
           f.progress ? text(f.progress.from === "stade" ? x.fromStade : x.fromOffice) : null,
           amount(f.justified),
           amount(f.may),
@@ -353,6 +355,7 @@ export function subcontractsReport(u: DesktopUi["subcontracts"], rows: readonly 
         rows: firms,
         notes: [x.exclVat],
         freezeColumns: 3,
+        reads: { lead: [2], quiet: [0, 3], bars: [5], total: { label: x.total, columns: [4, 6, 7, 8, 9, 10, 11] } },
       },
       {
         sheet: x.sheetInvoices,
@@ -377,6 +380,7 @@ export function subcontractsReport(u: DesktopUi["subcontracts"], rows: readonly 
         rows: invoices,
         notes: [x.exclVat],
         freezeColumns: 3,
+        reads: { lead: [1], quiet: [0, 2, 8, 13, 14], bars: [7], total: { label: x.total, columns: [5] } },
       },
     ],
   };

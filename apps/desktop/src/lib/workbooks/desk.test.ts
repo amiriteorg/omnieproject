@@ -1,6 +1,7 @@
+import type { Cell } from "@omnie/workbook";
 import { beforeEach, describe, expect, it } from "vitest";
 import { exampleWorkbook } from "../demo/workbook.ts";
-import { type Clip, Desk } from "./desk.ts";
+import { type Clip, Desk, NOTHING } from "./desk.ts";
 
 // The demo's own workbook (lib/demo/workbook.ts, invented): seven sheets that draw on one another.
 const bytes = await exampleWorkbook();
@@ -108,22 +109,44 @@ describe("a workbook a person works in", () => {
     type(GOODS, "B16", "=5*2");
     desk.clear(GOODS, block("G4"));
     const kept = JSON.parse(JSON.stringify(desk.kept()));
-    expect(kept).toHaveLength(4);
+    expect(kept.cells).toHaveLength(4);
     const again = await Desk.open(bytes, kept);
     expect(again.shows(again.cell(at(FRONT, "B13")))).toBe(says(FRONT, "B13"));
     expect([again.cell(at(GOODS, "B16"))?.value, again.cell(at(GOODS, "G4"))?.value]).toEqual([10, null]);
     expect(again.kept()).toEqual(desk.kept());
   });
 
+  it("changes how cells look, as steps to take back, kept and saved with them", async () => {
+    const look = (d: Desk, name: string) => d.look(at(RATES, name));
+    desk.dress(RATES, block("A4", "B5"), { bold: true, fill: "#ffeeaa" });
+    desk.line(RATES, block("A4", "B5"), "around");
+    expect(look(desk, "B4")).toMatchObject({ bold: true, fill: "#ffeeaa", edges: { top: { weight: "thin" }, right: { weight: "thin" } } });
+    expect(look(desk, "B4").edges).not.toHaveProperty("bottom");
+    // What the cell holds isn't changed by it.
+    expect(desk.file.changed(desk.cell(at(RATES, "B4")) as Cell)).toBe(false);
+    desk.undo();
+    expect(look(desk, "B4").edges).toEqual({});
+    expect(look(desk, "B4").bold).toBe(true);
+    desk.redo();
+    type(RATES, "B4", "410");
+    const kept = JSON.parse(JSON.stringify(desk.kept()));
+    const again = await Desk.open(bytes, kept);
+    for (const name of ["A4", "B4", "A5", "B5"]) expect(look(again, name)).toEqual(look(desk, name));
+    expect(again.shows(again.cell(at(RATES, "B4")))).toBe("410,00");
+    const saved = await Desk.open(await again.save());
+    expect(look(saved, "B5")).toEqual(look(desk, "B5"));
+    expect(saved.proof.same).toBe(saved.proof.formulas);
+  });
+
   it("gives the very same file back where nothing was changed", async () => {
     type(RATES, "B4", "410");
     desk.undo();
-    expect(desk.kept()).toEqual([]);
+    expect(desk.kept()).toEqual({ cells: [], looks: [] });
     expect(await desk.save()).toEqual(bytes);
   });
 
   it("is English where the person's Omnie is", async () => {
-    const english = await Desk.open(bytes, [], true);
+    const english = await Desk.open(bytes, NOTHING, true);
     expect(english.typed(at(OFFER, "B4"))).toBe("=VLOOKUP(A4,Timer!$A$4:$E$13,5,FALSE)");
     expect(english.understand("=SUM(1,2)", at(FRONT, "D20"))).toEqual({ content: { formula: "SUM(1,2)" } });
     expect(english.understand("1,250.5", at(FRONT, "D20"))).toMatchObject({ content: { value: 1250.5 } });

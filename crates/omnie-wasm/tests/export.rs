@@ -47,7 +47,7 @@ fn the_bytes_read_back_with_the_sheets_the_page_named() {
     let mut read = open(bytes, "export.xlsx").unwrap();
     let names: Vec<String> = read.sheets().iter().map(|s| s.name.clone()).collect();
     assert_eq!(names.first().map(String::as_str), Some("Projekter"));
-    assert_eq!(names.len(), 6);
+    assert_eq!(names.len(), 7);
     let list = read.read(0).unwrap();
     // The list's sheet starts with its name; its column heads are in row 3.
     assert_eq!(list.cell(0, 0), Some(&Cell::text("Projekter")));

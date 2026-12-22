@@ -1,28 +1,14 @@
 import { Book, type Cell } from "./book.ts";
-import { BUILT_IN } from "./format.ts";
+import { Conditions, type Given } from "./conditions.ts";
 import { cellName, columnIndex, copied, MAX_COLUMNS, MAX_ROWS } from "./formula.ts";
 import { type Compression, FileError, Package } from "./package.ts";
+import { type Look, type Restyle, Styles } from "./styles.ts";
 import { CellError, isError, numberIn, same, type Value } from "./value.ts";
 import { attribute, element, elementPattern, elements, escaped, isOn, numberAttribute, textIn, unescaped } from "./xml.ts";
 
 // A workbook out of a file, and the same file back with only what was changed changed: its cells are written into the sheet's
 // own XML, the answers that moved brought up to date, and every other part (styles, pictures, comments, macros, print
 // settings) goes along byte for byte. Macros are never run, and links to other files never followed.
-
-/** How a cell looks, as far as Omnie shows it. */
-export interface Look {
-  readonly format: string;
-  readonly bold: boolean;
-  readonly italic: boolean;
-  /** In points. */
-  readonly size: number;
-  /** The cell has a colour behind it (which one is the file's own business). */
-  readonly filled: boolean;
-  readonly across: "left" | "center" | "right" | null;
-  readonly wraps: boolean;
-  readonly indent: number;
-}
-const PLAIN: Look = { format: "General", bold: false, italic: false, size: 11, filled: false, across: null, wraps: false, indent: 0 };
 
 export interface Block {
   readonly fromRow: number;
@@ -51,17 +37,23 @@ export interface SheetLayout {
 
 interface SheetPart extends SheetLayout {
   readonly part: string;
+  readonly conditions: Conditions;
+  /** Columns given another width since, in characters. */
+  readonly widened: Map<number, number>;
+  readonly widths: Map<number, number>;
 }
 /** What the file said of a cell, to know what has changed since. */
 interface Original {
   readonly formula: string | null;
   readonly value: Value;
+  readonly style: number;
   /** It takes its formula from another cell's (a shared one), or is part of an array. */
   readonly tied: boolean;
 }
 
 /** How a workbook's formulas came out against the answers Excel saved in the file. */
 export interface Proof {
+  /** Those with an answer saved in the file; one written by a program that works nothing out has none to hold Omnie's against. */
   readonly formulas: number;
   readonly same: number;
   /** Another answer than Excel's: Excel's stands. */
@@ -75,7 +67,7 @@ const ROW = elementPattern("row");
 
 export class WorkbookFile {
   readonly book: Book;
-  readonly looks: readonly Look[];
+  private readonly styles: Styles;
   readonly sheets: readonly SheetLayout[];
   /** The sheet that was open when the file was saved. */
   readonly active: number;
@@ -84,21 +76,24 @@ export class WorkbookFile {
   readonly macros: boolean;
   private readonly package: Package;
   private readonly workbookPart: string;
+  private readonly stylesPart: string;
   private readonly parts: readonly SheetPart[];
   private readonly originals: Map<Cell, Original>;
 
   private constructor(from: {
     book: Book;
-    looks: readonly Look[];
+    styles: Styles;
     parts: readonly SheetPart[];
     active: number;
     linksOut: boolean;
     package: Package;
     workbookPart: string;
+    stylesPart: string;
     originals: Map<Cell, Original>;
   }) {
     this.book = from.book;
-    this.looks = from.looks;
+    this.styles = from.styles;
+    this.stylesPart = from.stylesPart;
     this.sheets = from.parts;
     this.parts = from.parts;
     this.active = from.active;
@@ -117,7 +112,7 @@ export class WorkbookFile {
     const related = await relations(pack, top);
     const partOf = (type: string) => [...related.values()].find((r) => r.type === type)?.part ?? "";
     const strings = [...elements(await pack.text(partOf("sharedStrings")), "si")].map((s) => textIn(s.inside));
-    const looks = looksIn(await pack.text(partOf("styles")));
+    const styles = new Styles(await pack.text(partOf("styles")), await pack.text(partOf("theme")));
     const book = new Book();
     const parts: SheetPart[] = [];
     const originals = new Map<Cell, Original>();
@@ -144,6 +139,8 @@ export class WorkbookFile {
         heights,
         notes,
         part: relation.part,
+        conditions: new Conditions(xml, index, book, styles, blockOf),
+        widened: new Map(),
       });
     }
     if (parts.length === 0) throw new FileError("not-excel");
@@ -155,7 +152,8 @@ export class WorkbookFile {
     const active = numberAttribute(element(workbook, "workbookView")?.attributes ?? "", "activeTab") ?? 0;
     return new WorkbookFile({
       book,
-      looks,
+      styles,
+      stylesPart: partOf("styles"),
       parts,
       active:
         parts[active] && !parts[active].hidden
@@ -183,9 +181,11 @@ export class WorkbookFile {
     const differ: { cell: Cell; omnie: Value }[] = [];
     const unread: Cell[] = [];
     let alike = 0;
+    let silent = 0;
     for (const cell of formulas) {
       const excel = this.originals.get(cell)?.value ?? null;
       if (cell.unreadable !== null) unread.push(cell);
+      else if (excel === null) silent += 1;
       else if (same(cell.value, excel)) alike += 1;
       else {
         differ.push({ cell, omnie: cell.value });
@@ -194,13 +194,47 @@ export class WorkbookFile {
     }
     book.now = clock;
     if (saidToday) book.refresh();
-    return { formulas: formulas.length, same: alike, differ, unread };
+    return { formulas: formulas.length - silent, same: alike, differ, unread };
   }
 
   look(cell: Cell | null): Look {
-    return this.looks[cell?.style ?? 0] ?? PLAIN;
+    return this.styles.at(cell?.style ?? 0);
+  }
+  /** What a cell's own rules make of what it holds, over its look. */
+  given(cell: Cell): Given {
+    return this.parts[cell.sheet]?.conditions.at(cell.row, cell.column, cell.value) ?? { change: {}, bar: null };
+  }
+  /** Something has changed: what the rules had worked out no longer stands. */
+  moved(): void {
+    for (const p of this.parts) p.conditions.changed();
+  }
+  /** Every look there is, by the number a cell names it with. */
+  get looks(): readonly Look[] {
+    return this.styles.looks;
+  }
+  /** The number of the look that is `style` with this changed. */
+  restyled(style: number, change: Restyle): number {
+    return this.styles.restyle(style, change);
   }
 
+  /** Gives a column another width, in characters; answers the one it had. */
+  widen(sheet: number, column: number, width: number): number {
+    const part = this.parts[sheet];
+    if (!part) return width;
+    const was = part.widths.get(column) ?? part.columnWidth;
+    part.widths.set(column, width);
+    part.widened.set(column, width);
+    return was;
+  }
+  /** The columns given another width since the file was opened. */
+  widened(sheet: number): ReadonlyMap<number, number> {
+    return this.parts[sheet]?.widened ?? new Map();
+  }
+
+  /** Whether this cell looks otherwise than in the file it came from. */
+  relooked(cell: Cell): boolean {
+    return cell.style !== (this.originals.get(cell)?.style ?? 0);
+  }
   /** Whether this cell holds something else than the file it came from. */
   changed(cell: Cell): boolean {
     const was = this.originals.get(cell);
@@ -210,20 +244,25 @@ export class WorkbookFile {
 
   /** The file again, with what was changed; its own bytes where nothing was, though a date in it may say another day now. */
   async save(): Promise<Uint8Array> {
-    if (![...this.parts.keys()].some((i) => [...this.book.cells(i)].some((c) => this.changed(c)))) return this.package.bytes.slice();
+    if (
+      this.parts.every((p) => p.widened.size === 0) &&
+      ![...this.parts.keys()].some((i) => [...this.book.cells(i)].some((c) => this.changed(c) || this.relooked(c)))
+    )
+      return this.package.bytes.slice();
     const changes = new Map<string, string | null>();
     let formulasMoved = false;
     for (const [index, sheet] of this.parts.entries()) {
       const cells = [...this.book.cells(index)];
-      const edited = cells.filter((c) => this.changed(c));
+      const edited = cells.filter((c) => this.changed(c) || this.relooked(c));
       const answers = cells.filter((c) => c.formula !== null && !same(c.value, this.originals.get(c)?.value ?? null));
-      if (edited.length === 0 && answers.length === 0) continue;
+      if (edited.length === 0 && answers.length === 0 && sheet.widened.size === 0) continue;
       formulasMoved ||= edited.some((c) => (c.formula === null) !== ((this.originals.get(c)?.formula ?? null) === null));
-      changes.set(sheet.part, this.written(await this.package.text(sheet.part), index, edited));
+      changes.set(sheet.part, withWidths(this.written(await this.package.text(sheet.part), index, edited), sheet.widened));
     }
     const workbook = await this.package.text(this.workbookPart);
     // Excel works everything out again when it opens the file, so its own answers are the last word.
     changes.set(this.workbookPart, recalculated(workbook));
+    if (this.styles.grown && this.stylesPart !== "") changes.set(this.stylesPart, this.styles.written());
     if (formulasMoved) await this.withoutOrder(changes);
     return this.package.with(changes);
   }
@@ -243,7 +282,7 @@ export class WorkbookFile {
   private written(xml: string, sheet: number, edited: readonly Cell[]): string {
     const prefix = /<(\w+:)?sheetData/.exec(xml)?.[1] ?? "";
     // Where a cell others take their formula from is changed, each of them gets its own written out.
-    const untie = edited.some((c) => this.originals.get(c)?.tied);
+    const untie = edited.some((c) => this.changed(c) && this.originals.get(c)?.tied);
     const left = new Set(edited);
     let out = xml.replace(CELL, (whole, attributes: string | undefined) => {
       const name = attribute(attributes ?? "", "r");
@@ -251,7 +290,14 @@ export class WorkbookFile {
       const cell = at && this.book.cell(sheet, at.row, at.column);
       if (!cell) return whole;
       const was = this.originals.get(cell);
-      if (left.delete(cell) || (untie && was?.tied)) return cellXml(cell, prefix);
+      const mine = left.delete(cell);
+      if ((mine && this.changed(cell)) || (untie && was?.tied)) return cellXml(cell, prefix);
+      // Only its look is another: what it holds stays as the file writes it.
+      if (mine) {
+        const kept = (attributes ?? "").replace(/\s+s="[^"]*"/, "");
+        whole = `<${prefix}c${kept} s="${cell.style}"${whole.slice(whole.indexOf("<") + 1 + prefix.length + 1 + (attributes ?? "").length)}`;
+        attributes = `${kept} s="${cell.style}"`;
+      }
       if (cell.formula === null || same(cell.value, was?.value ?? null)) return whole;
       const formula = new RegExp(elementPattern("f").source).exec(whole)?.[0] ?? "";
       const [type, text] = stored(cell.value);
@@ -259,7 +305,8 @@ export class WorkbookFile {
       return `<${prefix}c${kept}${type}>${formula}<${prefix}v>${text}</${prefix}v></${prefix}c>`;
     });
     const rows = new Map<number, Cell[]>();
-    for (const cell of left) if (cell.value !== null || cell.formula !== null) rows.set(cell.row, [...(rows.get(cell.row) ?? []), cell]);
+    for (const cell of left)
+      if (cell.value !== null || cell.formula !== null || cell.style !== 0) rows.set(cell.row, [...(rows.get(cell.row) ?? []), cell]);
     for (const [row, cells] of [...rows].sort(([a], [b]) => a - b)) out = withCells(out, row, cells, prefix);
     const { used } = this.book.sheet(sheet);
     return out.replace(
@@ -291,6 +338,38 @@ function cellXml(cell: Cell, p: string): string {
   const [type, text] = stored(cell.value);
   const formula = cell.formula === null ? "" : `<${p}f>${escaped(cell.formula)}</${p}f>`;
   return `<${p}c ${at}${type}>${formula}<${p}v>${text}</${p}v></${p}c>`;
+}
+
+/** A sheet's columns with these widths; what else the file says of a column (its style, a group it is in) stays with it. */
+function withWidths(xml: string, widths: ReadonlyMap<number, number>): string {
+  if (widths.size === 0) return xml;
+  const p = /<(\w+:)?sheetData/.exec(xml)?.[1] ?? "";
+  const cols: { from: number; to: number; about: string }[] = [];
+  const left = new Map(widths);
+  const wide = (about: string, width: number) =>
+    `${about.replace(/\s+(?:width|customWidth|hidden|bestFit)="[^"]*"/g, "")} width="${width}" customWidth="1"`;
+  for (const c of elements(element(xml, "cols")?.inside ?? "", "col")) {
+    const about = c.attributes.replace(/\s+(?:min|max)="[^"]*"/g, "");
+    const to = numberAttribute(c.attributes, "max") ?? 1;
+    let from = numberAttribute(c.attributes, "min") ?? 1;
+    // A run of columns said together is parted where one of them is now another.
+    for (const [column, width] of [...widths].sort(([a], [b]) => a - b)) {
+      const at = column + 1;
+      if (at < from || at > to) continue;
+      if (at > from) cols.push({ from, to: at - 1, about });
+      cols.push({ from: at, to: at, about: wide(about, width) });
+      left.delete(column);
+      from = at + 1;
+    }
+    if (from <= to) cols.push({ from, to, about });
+  }
+  for (const [column, width] of left) cols.push({ from: column + 1, to: column + 1, about: wide("", width) });
+  const all = cols
+    .sort((a, b) => a.from - b.from)
+    .map((c) => `<${p}col min="${c.from}" max="${c.to}"${c.about}/>`)
+    .join("");
+  const without = xml.replace(new RegExp(elementPattern("cols").source), "");
+  return without.replace(/<(?:\w+:)?sheetData/, (start) => `<${p}cols>${all}</${p}cols>${start}`);
 }
 
 /** New cells put in their row, or a new row in its place. */
@@ -377,43 +456,9 @@ function blockOf(range: string): Block | null {
   return from && to ? { fromRow: from.row, fromColumn: from.column, toRow: to.row, toColumn: to.column } : null;
 }
 
-function looksIn(styles: string): Look[] {
-  const inside = (name: string) => element(styles, name)?.inside ?? "";
-  const formats = new Map(
-    [...elements(inside("numFmts"), "numFmt")].map((f) => [attribute(f.attributes, "numFmtId"), attribute(f.attributes, "formatCode")]),
-  );
-  const on = (xml: string, name: string) => {
-    const e = new RegExp(`<(?:\\w+:)?${name}(\\s[^>]*)?/>`).exec(xml);
-    return e !== null && !["0", "false"].includes(attribute(e[1] ?? "", "val") ?? "");
-  };
-  const fonts = [...elements(inside("fonts"), "font")].map((f) => ({
-    bold: on(f.inside, "b"),
-    italic: on(f.inside, "i"),
-    size: numberAttribute(element(f.inside, "sz")?.attributes ?? "", "val") ?? 11,
-  }));
-  const fills = [...elements(inside("fills"), "fill")].map(
-    (f) => /patternType="solid"/.test(f.inside) && !/<(?:\w+:)?fgColor\b[^>]*(?:rgb="FFFFFFFF"|theme="0"\s*\/>)/.test(f.inside),
-  );
-  return [...elements(inside("cellXfs"), "xf")].map((x) => {
-    const number = (name: string) => numberAttribute(x.attributes, name) ?? 0;
-    const id = number("numFmtId");
-    const font = fonts[number("fontId")];
-    const align = element(x.inside, "alignment")?.attributes ?? "";
-    const across = attribute(align, "horizontal") ?? "";
-    return {
-      format: formats.get(String(id)) ?? BUILT_IN[id] ?? "General",
-      bold: font?.bold ?? false,
-      italic: font?.italic ?? false,
-      size: font?.size ?? 11,
-      filled: fills[number("fillId")] ?? false,
-      across: across.startsWith("center") ? "center" : across === "right" || across === "left" ? across : null,
-      wraps: isOn(attribute(align, "wrapText")),
-      indent: numberAttribute(align, "indent") ?? 0,
-    };
-  });
-}
-
-function layoutIn(xml: string): Omit<SheetLayout, "name" | "hidden" | "heights" | "notes"> {
+function layoutIn(
+  xml: string,
+): Omit<SheetLayout, "name" | "hidden" | "heights" | "notes" | "widths"> & { readonly widths: Map<number, number> } {
   const format = element(xml, "sheetFormatPr")?.attributes ?? "";
   const base = numberAttribute(format, "baseColWidth");
   const columnWidth = numberAttribute(format, "defaultColWidth") ?? (base === null ? 8.71 : base + 0.71);
@@ -490,7 +535,7 @@ function cellsIn(book: Book, sheet: number, xml: string, strings: readonly strin
       const style = numberAttribute(about, "s") ?? 0;
       if (value === null && formula === null && style === 0) continue;
       const cell = book.load(sheet, at.row, at.column, { ...(formula === null ? {} : { formula }), value, style, array: type === "array" });
-      originals.set(cell, { formula, value, tied: group !== null || type === "array" });
+      originals.set(cell, { formula, value, style, tied: group !== null || type === "array" });
     }
   }
   return heights;

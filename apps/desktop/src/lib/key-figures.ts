@@ -447,6 +447,7 @@ export function lookAt(input: {
 
 const text = (s: string): ExportCell => ({ kind: "text", text: s });
 const amountCell = (d: Dec | null): ExportCell => (d === null ? null : { kind: "amount", amount: d.toDecimalPlaces(2).toFixed() });
+const percentCell = (d: Dec | null): ExportCell => (d === null ? null : { kind: "percent", percent: d.toDecimalPlaces(2).toFixed() });
 const count = (n: number): ExportCell => ({ kind: "count", count: n });
 const row = (cells: readonly ExportCell[], look: ExportRow["look"] = "plain"): ExportRow => ({ cells, look });
 
@@ -486,12 +487,13 @@ export function keyFiguresReport(
           row([
             text(f.label),
             f.unit === "kr" ? amountCell(f.value) : null,
-            f.unit === "percent" ? amountCell(f.value) : null,
+            f.unit === "percent" ? percentCell(f.value) : null,
             f.note ? text(f.note) : null,
           ]),
         ),
         notes: [x.exclVat],
         freezeColumns: 1,
+        reads: { lead: [0], quiet: [3] },
       },
       ...(r.lookAt === null
         ? []
@@ -503,6 +505,7 @@ export function keyFiguresReport(
               rows: r.lookAt.map((l) => row([text(l.number), text(l.name), text(l.what)])),
               notes: [],
               freezeColumns: 2,
+              reads: { lead: [1], quiet: [0] },
             },
           ]),
       {
@@ -515,9 +518,9 @@ export function keyFiguresReport(
             text(mr.name),
             amountCell(mr.revenue),
             amountCell(mr.sold),
-            amountCell(mr.soldRatio),
+            percentCell(mr.soldRatio),
             amountCell(mr.expected),
-            amountCell(mr.expectedRatio),
+            percentCell(mr.expectedRatio),
             amountCell(mr.moved),
           ]),
         ),
@@ -531,6 +534,7 @@ export function keyFiguresReport(
           ),
         ],
         freezeColumns: 2,
+        reads: { lead: [1], quiet: [0], total: { label: x.total, columns: [2, 3, 5] } },
       },
       ...(r.inOut === null
         ? []
@@ -564,6 +568,7 @@ export function keyFiguresReport(
                   : []),
               ],
               freezeColumns: 1,
+              reads: { lead: [0], total: { label: x.total, columns: [1, 2, 3, 4, 5] } },
             },
           ]),
       ...(r.money === null
@@ -586,6 +591,7 @@ export function keyFiguresReport(
               ),
               notes: [x.exclVat, x.moneyNote],
               freezeColumns: 1,
+              reads: { lead: [0], quiet: [5, 6] },
             },
           ]),
       ...(r.all ? [r.all] : []),

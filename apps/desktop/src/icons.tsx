@@ -41,6 +41,9 @@ const PATHS = {
   menu: "M4 7h16M4 12h16M4 17h16",
   // The menu folded away or back: a page with its side.
   panel: "M4 5.5h16v13H4Zm5.5 0v13",
+  // A cell's colour (a tilted pot, its drop), and words going on on the next line.
+  fill: "m10.5 4 8 8-6.5 6.500a1.500 1.500 0 0 1-2 0l-5.500-5.500a1.500 1.500 0 0 1 0-2Zm-6.500 8h14M20.500 16.500c1 1.400 1 2.800 0 2.800s-1-1.400 0-2.800",
+  wrap: "M4 6h16M4 12h13a3 3 0 0 1 0 6h-4m2-2-2 2 2 2M4 18h5",
   export: "M12 3.5v11m-4.5-4.5 4.5 4.5 4.5-4.5M4.5 15.5v4h15v-4",
   import: "M12 14.5v-11m-4.5 4.5 4.5-4.5 4.5 4.5M4.5 15.5v4h15v-4",
   sortUp: "m7 14 5-5 5 5",
