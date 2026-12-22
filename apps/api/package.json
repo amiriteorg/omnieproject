@@ -16,7 +16,7 @@
     "@omnie/domain": "workspace:*",
     "@omnie/finance": "workspace:*",
     "@omnie/localization": "workspace:*",
-    "hono": "4.13.19",
+    "hono": "4.13.27",
     "zod": "4.6.7"
   }
 }
