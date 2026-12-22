@@ -70,7 +70,8 @@ export function foldProps(id: string | undefined, fold: ReturnType<typeof useFol
 }
 
 /** A folding section's heading, inside its h2: pressed anywhere on its row, it opens. The chevron hangs in the panel's
- * inset, so the headings stay on one line down the page. */
+ * inset, so the headings stay on one line down the page; a narrow window has no room beside them (it lay against the
+ * screen's edge), so there it follows the heading. */
 export function FoldTitle({ fold, children }: { fold: ReturnType<typeof useFold>; children: ReactNode }) {
   if (!fold) return children;
   return (
@@ -80,11 +81,14 @@ export function FoldTitle({ fold, children }: { fold: ReturnType<typeof useFold>
       aria-expanded={fold.open}
       onClick={fold.toggle}
     >
-      <span aria-hidden="true" className="relative -mr-2 h-[14px] w-0">
+      <span
+        aria-hidden="true"
+        className="relative -mr-2 h-[14px] w-0 max-[900px]:order-last max-[900px]:mr-0 max-[900px]:-ml-1 max-[900px]:w-[14px]"
+      >
         <Icon
           name="forward"
           size={14}
-          className={`absolute -left-[17px] text-ink-3 transition-transform motion-reduce:transition-none ${fold.open ? "rotate-90" : ""}`}
+          className={`absolute -left-[17px] max-[900px]:left-0 text-ink-3 transition-transform motion-reduce:transition-none ${fold.open ? "rotate-90" : ""}`}
         />
       </span>
       {children}
@@ -92,9 +96,10 @@ export function FoldTitle({ fold, children }: { fold: ReturnType<typeof useFold>
   );
 }
 
-/** What a folded section's figure is, before it: on a phone the heading says enough, and the figure needs the room. */
+/** What a folded section's figure is, before it: said on a phone too, where two sections with the same amount were not to be
+ * told apart; where the row is short of room it is this that is cut, never the amount. */
 export function SaysOf({ children }: { children: ReactNode }) {
-  return <span className="max-[600px]:sr-only">{children} </span>;
+  return <span className="says-of min-w-0 truncate">{children} </span>;
 }
 
 /** A folded section's one figure, at the right of its row, after a mark where a banner in it needs a look (index.css). */
@@ -106,7 +111,11 @@ export function FoldSays({ fold, children }: { fold: ReturnType<typeof useFold>;
         <Icon name="attention" size={15} />
         {fold.look}
       </span>
-      {children ? <span className="min-w-0 truncate">{children}</span> : null}
+      {children ? (
+        <span className="min-w-0 truncate has-[>.says-of]:flex has-[>.says-of]:gap-1 [&:has(>.says-of)>*:not(.says-of)]:shrink-0">
+          {children}
+        </span>
+      ) : null}
     </p>
   );
 }

@@ -170,6 +170,83 @@ const kept = (pg) => pg.evaluate(() => localStorage.getItem("omnie.project.open"
   await pg.close();
 }
 
+{
+  // The owner's recording of 2026-12-22, on an iPhone: from Fejl i Budgetark to a project on its budget, down the page and
+  // along the section bar. The bar at the top never said which project it was, nothing said where on the page it had come
+  // to, the arrows lay against the screen's edge, two sections had one amount and no word for it, and there was no picture.
+  const phone = { viewport: { width: 440, height: 956 }, hasTouch: true, isMobile: true };
+  const pg = await open("039", phone);
+  const where = async () => flat(await pg.locator(".topbar-where").innerText());
+  const here = async () => (await pg.locator(".section-bar [aria-current]").allInnerTexts()).join("|");
+  const scroll = async (y) => {
+    await pg.evaluate((to) => window.scrollTo(0, to), y);
+    await pg.waitForTimeout(500);
+  };
+  check(
+    "at a project's top the bar says the place, and its first section is marked",
+    (await where()) === "Projekter" && (await here()) === "Hvor ender vi?",
+    `${await where()}, ${await here()}`,
+  );
+  const bars = await pg.evaluate(() => {
+    const box = (s) => document.querySelector(s)?.getBoundingClientRect();
+    const [sold, invoiced] = [box(".standing-sold"), box(".standing-invoiced")];
+    return sold && invoiced
+      ? {
+          sold: Math.round(sold.width),
+          invoiced: Math.round(invoiced.width),
+          parts: document.querySelectorAll(".standing-sold > span").length,
+        }
+      : null;
+  });
+  check(
+    "a project on its budget has a picture: sold in its three parts, over invoiced, as long",
+    bars?.parts === 3 && bars.sold === bars.invoiced && bars.sold > 380,
+    JSON.stringify(bars),
+  );
+  const said = (await pg.locator(".ending-standing").count()) ? flat(await pg.locator(".ending-standing").innerText()) : "";
+  const kr = (word) => Number(said.match(new RegExp(`${word} ([\\d.]+) kr`))?.[1].replaceAll(".", ""));
+  check("its parts add up to what is sold, as shown", kr("Brugt") + kr("Mangler at bruge") + kr("DB") === kr("Solgt"), said);
+  const ending = flat(await pg.locator(".ending").innerText());
+  check(
+    "what the answer says isn't said again under it",
+    !ending.includes("DB ender som") && !ending.includes("Ingen omkostningslinjer"),
+    ending.slice(0, 200),
+  );
+  const edge = await pg.locator(".fold svg").evaluateAll((l) => Math.min(...l.map((e) => Math.round(e.getBoundingClientRect().left))));
+  check("no arrow lies against the screen's edge", edge >= 18, `${edge} px`);
+  // Measured, not read: kept for a screen reader only, the words were there and nobody saw them.
+  const words = await pg
+    .locator(":is([data-fold='figures-title'], [data-fold='payments-title']) .fold-says span")
+    .evaluateAll((l) =>
+      l.filter((e) => e.textContent.trim() === "Mangler at fakturere").map((e) => Math.round(e.getBoundingClientRect().width)),
+    );
+  check("an amount on a folded row says what it is, in sight", words.length === 2 && words.every((w) => w > 100), words.join(", "));
+
+  await scroll(420);
+  check("scrolled past its title, the bar says which project it is", (await where()) === "Amagerbrogade 140", await where());
+  await pg.locator(".section-bar").getByRole("button", { name: "Bemanding", exact: true }).tap();
+  await pg.waitForTimeout(500);
+  const chip = await pg.locator(".section-bar").getByRole("button", { name: "Bemanding", exact: true }).boundingBox();
+  check(
+    "a section led to is the one marked, though it can't come to the top, and is in sight in the bar",
+    (await here()) === "Bemanding" && chip.x >= 0 && chip.x + chip.width <= 440,
+    `${await here()}, ${Math.round(chip.x)} px`,
+  );
+  await scroll(0);
+  check(
+    "back at the top, both go back",
+    (await where()) === "Projekter" && (await here()) === "Hvor ender vi?",
+    `${await where()}, ${await here()}`,
+  );
+  await scroll(420);
+  await pg.goBack().catch(() => {});
+  await pg.goto(`${url}#/tidslinje`);
+  await pg.locator(".timeline, h1").first().waitFor();
+  await pg.waitForTimeout(300);
+  check("another page's bar doesn't keep the project's name", (await where()) === "Tidslinje", await where());
+  await pg.close();
+}
+
 for (const [width, height] of [
   [1280, 900],
   [820, 1180],

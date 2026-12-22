@@ -1,6 +1,7 @@
 import type { DesktopUi } from "@omnie/localization";
 import type { Ref } from "react";
 import { Icon } from "@/icons.tsx";
+import { useInBar } from "@/lib/in-bar.ts";
 import { Mark } from "./mark.tsx";
 import type { Place } from "./sidebar.tsx";
 
@@ -44,6 +45,8 @@ export function TopBar({
     sources: t.app.sources,
     settings: t.app.settings,
   };
+  // The record's name once its own title has scrolled away, so that it is always said which one is open.
+  const record = useInBar();
   return (
     <header className="topbar">
       <button
@@ -59,7 +62,7 @@ export function TopBar({
       </button>
       <span className="topbar-where">
         <Mark className="size-[24px]" />
-        <span className="truncate">{names[place]}</span>
+        <span className="truncate">{record ?? names[place]}</span>
       </span>
       <button type="button" className="topbar-button" aria-haspopup="dialog" aria-label={t.palette.open} onClick={openPalette}>
         <Icon name="search" size={19} />

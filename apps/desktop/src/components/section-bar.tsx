@@ -1,4 +1,5 @@
 import { type RefObject, useEffect, useRef, useState } from "react";
+import { currentSection } from "@/lib/current-section.ts";
 import { reveal } from "./fold.tsx";
 import { useScrollEdges } from "./scroll-x.tsx";
 import { Button } from "./ui/button.tsx";
@@ -7,6 +8,9 @@ import { Button } from "./ui/button.tsx";
 // page, leading to its heading. A project's page has it (views/ending.tsx, SectionBar), and Nøgletal (the QC of
 // 2026-12-20: its first chart was 24 Tabs into the page).
 
+/** Further down the window than this, in px, a section led to didn't come to the top. */
+const LOW = 160;
+
 /** Brings an element into view and gives it the focus, so the keyboard and the eye are both there. It takes the focus
  * only while it has it: a row or heading clicked with the mouse never shows a focus ring of its own (the review of #76). */
 export function bringTo(element: HTMLElement | null, block: ScrollLogicalPosition) {
@@ -14,6 +18,12 @@ export function bringTo(element: HTMLElement | null, block: ScrollLogicalPositio
   // Folded away, it is opened first (components/fold.tsx).
   reveal(element);
   element.scrollIntoView({ block });
+  // Near the page's end it can't come to the top: what was led to is lit for a moment, so the eye finds it.
+  if (block === "start" && element.getBoundingClientRect().top > LOW) {
+    element
+      .closest('[data-slot="card"]')
+      ?.animate?.([{ backgroundColor: "var(--hover)" }, { backgroundColor: "transparent" }], { duration: 1600, easing: "ease-out" });
+  }
   if (!element.hasAttribute("tabindex")) {
     element.setAttribute("tabindex", "-1");
     element.addEventListener("blur", () => element.removeAttribute("tabindex"), { once: true });
@@ -57,7 +67,48 @@ export function SectionsBar({
   }, [page]);
   // On a phone, while there are sections past its right edge, the edge fades into the ground (the QC of 2026-12-20:
   // "Stade" was cut there, with nothing to say more followed).
-  const { watch, more } = useScrollEdges();
+  const nav = useRef<HTMLElement | null>(null);
+  const { watch, more } = useScrollEdges(nav);
+  // The section being read is marked, and kept in sight in the bar (the owner's recording of 2026-12-22: nothing said
+  // where on the page you were). One pressed stays marked until the page is scrolled from where it led, since the last
+  // ones can't come to the top.
+  const [at, setAt] = useState<string | null>(null);
+  const led = useRef<{ readonly id: string; readonly y: number } | null>(null);
+  useEffect(() => {
+    if (present.length < 2) return;
+    let frame = 0;
+    const read = () => {
+      frame = 0;
+      if (led.current && Math.abs(window.scrollY - led.current.y) < 4) return setAt(led.current.id);
+      led.current = null;
+      const bar = nav.current?.getBoundingClientRect();
+      if (!bar) return;
+      const headings = present.flatMap((id) => {
+        const h = document.getElementById(id);
+        return h ? [{ id, top: h.getBoundingClientRect().top }] : [];
+      });
+      const whole = document.documentElement.scrollHeight - window.innerHeight;
+      setAt(currentSection(headings, { bar: bar.bottom + 24, foot: window.innerHeight, left: whole - window.scrollY, whole }));
+    };
+    const soon = () => {
+      frame ||= requestAnimationFrame(read);
+    };
+    read();
+    window.addEventListener("scroll", soon, { passive: true });
+    window.addEventListener("resize", soon);
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener("scroll", soon);
+      window.removeEventListener("resize", soon);
+    };
+  }, [present]);
+  useEffect(() => {
+    const bar = nav.current;
+    const here = at === null ? null : bar?.querySelector<HTMLElement>(`[data-section="${at}"]`);
+    if (!bar || !here) return;
+    const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    bar.scrollTo({ left: here.offsetLeft - (bar.clientWidth - here.offsetWidth) / 2, behavior: calm ? "auto" : "smooth" });
+  }, [at]);
   if (present.length < 2) return null;
   return (
     // Stays at the top of the window while the page scrolls: quiet buttons on the ground, a hairline under them. The
@@ -79,8 +130,14 @@ export function SectionsBar({
             type="button"
             variant="ghost"
             size="sm"
-            className="section-link h-7 shrink-0 rounded-full px-2.5 font-normal text-body text-ink-3 hover:bg-hover hover:text-ink dark:hover:bg-hover"
-            onClick={() => bringTo(document.getElementById(id), "start")}
+            className="section-link h-7 shrink-0 rounded-full px-2.5 font-normal text-body text-ink-3 hover:bg-hover hover:text-ink aria-[current]:bg-hover aria-[current]:text-ink pointer-coarse:border-transparent pointer-coarse:border-x-0 pointer-coarse:border-y-[7px] pointer-coarse:bg-clip-padding dark:hover:bg-hover"
+            data-section={id}
+            aria-current={at === id ? "location" : undefined}
+            onClick={() => {
+              bringTo(document.getElementById(id), "start");
+              led.current = { id, y: window.scrollY };
+              setAt(id);
+            }}
           >
             {name}
           </Button>

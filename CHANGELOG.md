@@ -6,6 +6,13 @@ repository on GitHub starts its own numbering.
 
 ## Unreleased
 
+- **A project's page says where you are.** The section bar marks the section being read and keeps it in sight, on Nøgletal too; a section
+  led to near the page's end is lit for a moment. On a phone or a tablet the top bar says the project's name once its title has scrolled
+  away, as every record's page does.
+- **A project on its budget has a picture:** what it is sold for in three parts (spent, still to spend, DB) over what is invoiced, in
+  whole kroner that add up. What the answer has said isn't said again under it.
+- **On a phone** the folded sections' arrows follow their headings, where they lay against the screen's edge, and an amount on a folded
+  row says what it is.
 - **Three pages can be read at a glance.** Budgetter draws each job as a bar, what it costs and what is left, with its price and DG
   beside it, before a budget is made. Tidslinje's projects have the colour they have in Bemanding, and their names are whole on a
   phone. A project's page goes straight from its answer to the picture of what moved it, in whole kroner that add up, what lowered it
