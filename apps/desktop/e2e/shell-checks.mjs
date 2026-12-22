@@ -37,41 +37,20 @@ const aside = (pg) => pg.locator("aside");
 
 {
   const pg = await page();
-  const mark = aside(pg).locator("img[data-omnie-mark]");
-  // The standalone glass octopus, on no tile (the owner, 2026-12-10): decoration, loaded, nothing behind it, and its
-  // four corners see-through, so a tile can't come back unnoticed.
-  const drawn = await mark.evaluate(async (el) => {
-    await el.decode();
-    const canvas = document.createElement("canvas");
-    canvas.width = el.naturalWidth;
-    canvas.height = el.naturalHeight;
-    const ctx = canvas.getContext("2d");
-    ctx.drawImage(el, 0, 0);
-    const w = el.naturalWidth - 1;
-    const h = el.naturalHeight - 1;
-    const corners = [
-      [0, 0],
-      [w, 0],
-      [0, h],
-      [w, h],
-    ].map(([x, y]) => ctx.getImageData(x, y, 1, 1).data[3]);
-    return {
-      src: el.getAttribute("src"),
-      alt: el.getAttribute("alt"),
-      loaded: el.complete && el.naturalWidth === 384,
-      corners: corners.join(","),
-      // Nothing behind it, on the mark or its holder.
-      ground: [el, el.parentElement].map((n) => getComputedStyle(n).backgroundColor).join(" "),
-    };
-  });
+  const mark = aside(pg).locator("svg[data-omnie-mark]");
+  // The octopus in one flat colour, the text's own (the owner, 2026-12-22), on no tile: decoration beside the name.
+  const drawn = await mark.evaluate((el) => ({
+    fill: getComputedStyle(el.querySelector("path")).fill,
+    ink: getComputedStyle(document.body).color,
+    ground: [el, el.parentElement].map((n) => getComputedStyle(n).backgroundColor).join(" "),
+    filter: getComputedStyle(el).filter,
+  }));
   check(
-    "the sidebar opens with the standalone octopus, as decoration beside the name and organization",
+    "the sidebar opens with the octopus in the text's own colour, as decoration beside the name and organization",
     (await mark.count()) === 1 &&
       (await mark.getAttribute("aria-hidden")) === "true" &&
-      drawn.src === "/omnie.webp" &&
-      drawn.alt === "" &&
-      drawn.loaded &&
-      drawn.corners === "0,0,0,0" &&
+      drawn.fill === drawn.ink &&
+      drawn.filter === "none" &&
       drawn.ground === "rgba(0, 0, 0, 0) rgba(0, 0, 0, 0)" &&
       (await aside(pg)
         .getByRole("button", { name: /^Omnie\s*Eksempel Altaner A\/S/ })
@@ -186,24 +165,22 @@ const aside = (pg) => pg.locator("aside");
       (await light.getAttribute("aria-pressed")) === "false" &&
       (await pg.evaluate(() => localStorage.getItem("omnie.theme.chosen"))) === "dark",
   );
-  const edge = () =>
+  const ink = () =>
     aside(pg)
-      .locator("img[data-omnie-mark]")
-      .evaluate((el) => getComputedStyle(el).filter);
-  const darkEdge = await edge();
+      .locator("svg[data-omnie-mark] path")
+      .evaluate((el) => getComputedStyle(el).fill);
+  const inDark = await ink();
   await light.click();
   check(
     "and back to light",
     (await pg.locator("html").getAttribute("data-theme")) === "light" &&
       (await pg.evaluate(() => localStorage.getItem("omnie.theme.chosen"))) === "light",
   );
-  // The standalone octopus holds its silhouette on the light sidebar: a tight contour and a soft lift, two
-  // drop shadows; at night it needs neither.
-  const lightEdge = await edge();
+  const inLight = await ink();
   check(
-    "the mark has its contour and lift in light, none in dark",
-    (lightEdge.match(/drop-shadow\(/g) ?? []).length === 2 && darkEdge === "none",
-    `${lightEdge} / ${darkEdge}`,
+    "the mark is near black on light and near white on dark",
+    inLight === "rgb(15, 15, 14)" && inDark === "rgb(242, 242, 242)",
+    `${inLight} / ${inDark}`,
   );
   await pg.close();
 }

@@ -1,18 +1,12 @@
-# The app icon and the in-app mark
+# The app icon and the mark
 
-`omnie-glass.jpg` is the owner's render of the Omnie octopus in frosted glass on white, 2000 × 2000 px, given on
-2026-12-10 as the new app icon and logo. Everything below is made from it; nothing is generated.
+`omnie-glass.jpg` is the owner's render of the Omnie octopus in frosted glass, 2000 × 2000 px, given on 2026-12-10. On
+2026-12-22 the owner asked for "a sleek monochrome version of the logo/icon instead of glass". Everything below is that
+octopus in one flat colour: the render's own outline, cut from its white ground, smoothed and traced into curves (potrace) on
+a 64-unit square, with the eyes cut out a little larger than the glass ones, so they are still seen at 24 px.
 
-- **The app icon** (`../32x32.png`, `../128x128.png`, `../128x128@2x.png`, `../icon.icns`, `../icon.ico`, `../icon.png`):
-  `node build.mjs` from this folder puts the render on a white rounded tile and runs the app's `tauri icon`.
-- **The in-app mark** (`apps/desktop/public/omnie.webp`, 384 px): the standalone octopus, no tile (the owner,
-  2026-12-10: "The octopus should be standalone not on a app background"). The render is cut from its white ground
-  with an alpha matte (a flood fill of the white from the four corners, closed, softened and levelled at its edge),
-  cropped to the octopus and scaled down, with ImageMagick and cwebp; transparent everywhere outside the octopus. The
-  app icon above keeps its white tile.
-
-  ```sh
-  magick omnie-glass.jpg -alpha set -fuzz 5% -fill none -draw "color 0,0 floodfill" -draw "color 1999,0 floodfill" -draw "color 0,1999 floodfill" -draw "color 1999,1999 floodfill" -alpha extract -threshold 50% mask.png
-  magick omnie-glass.jpg \( mask.png -morphology Close Disk:3 -blur 0x1 -level 10%,90% \) -alpha off -compose CopyOpacity -composite -crop 1600x1600+175+210 +repage -filter Lanczos -resize 384x384 -strip mark.png
-  cwebp -q 94 -alpha_q 100 -exact mark.png -o ../../../public/omnie.webp
-  ```
+- **The mark** (`MARK` in `src/components/shell/mark.tsx`): the text's own colour, black on light, white on dark, on no tile.
+- **`public/omnie.svg`**: the same path, for the browser's tab and the portal's sign-in page; it follows the system's theme.
+  A unit test holds the two to be the same.
+- **The app's icons** (`../*.png`, `../icon.icns`, `../icon.ico`) and **`public/omnie-180.png`** (the home screen on an iPad or
+  iPhone): white on a near-black tile, made by `node build.mjs` from this folder.
