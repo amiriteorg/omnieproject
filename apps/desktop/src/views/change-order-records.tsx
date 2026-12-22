@@ -18,6 +18,7 @@ import {
   readChangeOrders,
   statusOf,
 } from "../lib/change-order.ts";
+import { useRecordHistory } from "../lib/record-history.ts";
 import { mayWrite, type Records, recordsHere } from "../lib/records.ts";
 import { cn } from "../lib/utils.ts";
 import { amount, failureText, Key, money } from "./calculation-editor.tsx";
@@ -145,6 +146,11 @@ export function ChangeOrderRecordsPage({
   }, [read]);
 
   const open = (at: OpenedChangeOrder) => setOpened({ at, n: (opened?.n ?? 0) + 1 });
+  // Back in the browser closes an open one too, to the list (lib/record-history.ts).
+  const close = useRecordHistory(opened !== null, () => {
+    setOpened(null);
+    void read(true);
+  });
   const writes = mayWrite(role, "change-order");
   const ready = list.state === "ready" ? list : null;
 
@@ -215,10 +221,7 @@ export function ChangeOrderRecordsPage({
           sender={sender}
           inForce={inForce}
           toBudgets={toBudgets}
-          close={() => {
-            setOpened(null);
-            void read(true);
-          }}
+          close={close}
           changed={(id) => {
             // Saved, a new one is itself from now on: coming back opens it, not a copy not saved yet (the QC of 2026-12-21).
             lastOpened = { kind: "stored", id };
@@ -294,10 +297,7 @@ export function ChangeOrderRecordsPage({
               {list.unreadable === 1 ? r.unreadableOne : fill(r.unreadable, { count: list.unreadable })}
             </p>
           ) : null}
-          {rows.length === 0 ? (
-            // One line, not a panel of its own: the Budgetarks' change orders, which there are, come straight after it.
-            <p className="change-order-none m-0 text-body text-ink-3">{writes ? r.noneWrite : r.none}</p>
-          ) : (
+          {rows.length === 0 ? null : (
             <>
               <Totals t={t} lang={lang} signed={totals.signed} pending={totals.pending} />
               <Panel as="div" className="overflow-clip">
@@ -397,7 +397,7 @@ export function ChangeOrderRecordsPage({
       )}
       <section
         aria-labelledby={records === null ? undefined : sheetsId}
-        className={records === null ? undefined : rows.length === 0 ? "mt-5" : "mt-8"}
+        className={records === null ? undefined : rows.length === 0 ? undefined : "mt-8"}
       >
         {records === null ? null : (
           <header className="mb-3 flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
@@ -416,6 +416,10 @@ export function ChangeOrderRecordsPage({
         )}
         {sheets.body}
       </section>
+      {records !== null && list.state === "ready" && rows.length === 0 ? (
+        // One quiet line, under the Budgetarks' change orders: what they say is the page's answer until there are own ones.
+        <p className="change-order-none m-0 mt-4 text-body text-ink-3">{writes ? r.noneWrite : r.none}</p>
+      ) : null}
     </div>
   );
 }

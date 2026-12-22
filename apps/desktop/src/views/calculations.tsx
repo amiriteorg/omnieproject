@@ -11,6 +11,7 @@ import { headlineMoney } from "../lib/finances.ts";
 import { carriedOffer } from "../lib/offer-document.ts";
 import { localToday } from "../lib/phases.ts";
 import { readSales, type Sale, underWay } from "../lib/quotes.ts";
+import { useRecordHistory } from "../lib/record-history.ts";
 import { mayWrite, type Names, type RecordHead, type Records, type RecordsFailure, recordsHere } from "../lib/records.ts";
 import { cn } from "../lib/utils.ts";
 import { amount, CalculationEditor, failureText, KIND, keptDrafts, type Opened, type Working } from "./calculation-editor.tsx";
@@ -118,6 +119,13 @@ export function CalculationsView({
   }, [read, opened]);
 
   const open = (at: Opened) => setOpened({ at, n: (opened?.n ?? 0) + 1 });
+  // Back in the browser closes an open one too, to the list (lib/record-history.ts).
+  const close = useRecordHistory(opened !== null, () => {
+    const back = wayBack;
+    wayBack = null;
+    setOpened(null);
+    back?.();
+  });
   /** Why a file picked or dropped wasn't opened. */
   const [refused, setRefused] = useState<string | null>(null);
   /** A workbook read back as a new calculation, not saved yet, named as the file says. */
@@ -192,12 +200,7 @@ export function CalculationsView({
           role={role}
           projects={projects}
           opened={opened.at}
-          close={() => {
-            const back = wayBack;
-            wayBack = null;
-            setOpened(null);
-            back?.();
-          }}
+          close={close}
           backLabel={wayBack ? t.quotes.here.back : undefined}
           // Saved, a new one is itself from now on: coming back opens it, not a copy not saved yet (the QC of 2026-12-21).
           changed={(id) => {

@@ -29,6 +29,7 @@ import {
 } from "../lib/payment-plan-record.ts";
 import { localToday, phaseName } from "../lib/phases.ts";
 import { overdueSum, plansSay } from "../lib/plans-say.ts";
+import { useRecordHistory } from "../lib/record-history.ts";
 import { mayWrite, type Records, recordsHere } from "../lib/records.ts";
 import { cn } from "../lib/utils.ts";
 import { amount, failureText, Key, money } from "./calculation-editor.tsx";
@@ -170,6 +171,11 @@ export function PaymentPlansView({
   }, [read]);
 
   const open = (at: OpenedPlan) => setOpened({ at, n: (opened?.n ?? 0) + 1 });
+  // Back in the browser closes an open one too, to the list (lib/record-history.ts).
+  const close = useRecordHistory(opened !== null, () => {
+    setOpened(null);
+    void read(true);
+  });
   const writes = mayWrite(role, PAYMENT_PLAN_KIND);
   const ready = list.state === "ready" ? list : null;
   const phaseNamed = (phase: Parameters<typeof phaseName>[1]) => phaseName(lang, phase);
@@ -290,10 +296,7 @@ export function PaymentPlansView({
           sold={ready?.sold ?? []}
           changeOrders={ready?.changeOrders ?? []}
           openOther={(id) => open({ kind: "stored", id })}
-          close={() => {
-            setOpened(null);
-            void read(true);
-          }}
+          close={close}
           changed={(id) => {
             // Saved, a new one is itself from now on: coming back opens it, not a copy not saved yet (the QC of 2026-12-21).
             lastOpened = { kind: "stored", id };

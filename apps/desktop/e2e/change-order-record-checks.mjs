@@ -116,6 +116,11 @@ async function approvedBudget(pg) {
     head,
   );
 
+  const [none, sheets] = await Promise.all(
+    [pg.locator(".change-order-none"), pg.locator("table.change-order-table")].map((x) => x.evaluate((e) => e.getBoundingClientRect().top)),
+  );
+  check("…and what the Budgetarks say comes first, the line that none is written yet under it", sheets < none, `${sheets} ${none}`);
+
   // The audit of 2026-12-22: 036's Budgetark has nr. 1 and nr. 02, and a new one was given 1 again.
   await pg.getByRole("button", { name: "Ny aftaleseddel" }).click();
   await pg.getByLabel("Projekt", { exact: true }).selectOption({ label: "036 Strandvejen 12" });

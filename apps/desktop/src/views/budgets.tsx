@@ -16,6 +16,7 @@ import {
   stageName,
 } from "../lib/budget.ts";
 import { calculate, calculationOf, newId } from "../lib/calculation.ts";
+import { useRecordHistory } from "../lib/record-history.ts";
 import { mayWrite, type RecordHead, type Records, recordsHere } from "../lib/records.ts";
 import { cn } from "../lib/utils.ts";
 import { BudgetEditor, budgetDraftKey, keptBudgetDrafts, type OpenedBudget, projectLabel } from "./budget-editor.tsx";
@@ -111,6 +112,11 @@ export function BudgetsView({
   }, [read]);
 
   const open = (at: OpenedBudget) => setOpened({ at, n: (opened?.n ?? 0) + 1 });
+  // Back in the browser closes an open one too, to the list (lib/record-history.ts).
+  const close = useRecordHistory(opened !== null, () => {
+    setOpened(null);
+    void read(true);
+  });
   /** A sold calculation made into its project's original budget: its price, and its cost on each budget line. */
   const make = async (calculation: RecordHead) => {
     if (!records || making) return;
@@ -201,10 +207,7 @@ export function BudgetsView({
           kept={list.state === "ready" ? list.kept : []}
           calculations={list.state === "ready" ? list.calculations : []}
           changeOrders={list.state === "ready" ? list.changeOrders : []}
-          close={() => {
-            setOpened(null);
-            void read(true);
-          }}
+          close={close}
           open={open}
           changed={(id) => {
             // Saved, a new one is itself from now on: coming back opens it, not a copy not saved yet (the QC of 2026-12-21).

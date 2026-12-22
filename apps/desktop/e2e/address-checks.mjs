@@ -85,6 +85,47 @@ const heading = async (pg, name) =>
   check("Gå til indhold still lands on the page, not another place", await heading(skip, "Projekter"), await hash(skip));
 }
 
+// An open record is a step of its own: Back is its list, and Back again the place before (the audit of 2026-12-22, when Back
+// went past the list).
+for (const [word, place, opener] of [
+  ["budgetter", "Budgetter", /^Lav budget/],
+  ["tillaeg", "Tillæg", "Ny aftaleseddel"],
+  ["betalingsplaner", "Betalingsplaner", "Ny betalingsplan"],
+  ["stade", "Stade", /^Opret stade for 039/],
+  ["kalkulationer", "Kalkulationer", "Ny kalkulation"],
+]) {
+  const pg = await page("#/tidslinje");
+  await heading(pg, "Tidslinje");
+  await pg.evaluate((to) => {
+    location.hash = to;
+  }, `#/${word}`);
+  await heading(pg, place);
+  const button = pg.locator("main").getByRole("button", { name: opener }).first();
+  const list = () =>
+    button.waitFor({ timeout: 15_000 }).then(
+      () => true,
+      () => false,
+    );
+  const gone = () =>
+    button.waitFor({ state: "detached", timeout: 15_000 }).then(
+      () => true,
+      () => false,
+    );
+  await list();
+  await button.click();
+  const opened = await gone();
+  await pg.goBack();
+  check(`${place}: Back closes an open one to its list`, opened && (await list()) && (await hash(pg)) === `#/${word}`, await hash(pg));
+  await button.click();
+  await gone();
+  // The link over it does the same, and leaves no step behind to go back through.
+  await pg.locator("main .crumb").first().click();
+  await list();
+  await pg.waitForTimeout(200);
+  await pg.goBack();
+  check(`${place}: …and closed by its own link, Back is the place before`, await heading(pg, "Tidslinje"), await hash(pg));
+}
+
 check("no errors in the page", errors.length === 0, errors.join(" | "));
 await browser.close();
 console.log(results.join("\n"));
