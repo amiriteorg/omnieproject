@@ -128,7 +128,14 @@ export function CalculationsView({
       return;
     }
     const title = read.title || read.name.replace(/\.[^.]*$/, "") || c.newTitle;
-    open({ kind: "new", key: newId(), working: { calculation: read.calculation, title, project: null }, copied: false, file: read.name });
+    open({
+      kind: "new",
+      key: newId(),
+      working: { calculation: read.calculation, title, project: null },
+      copied: false,
+      file: read.name,
+      over: read.over,
+    });
   };
   const dropping = useFileDrop(Boolean(records) && mayWrite(role) && !opened, (file) => void fromFile(file));
   const startNew = () => {

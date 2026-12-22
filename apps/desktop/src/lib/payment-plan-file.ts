@@ -133,7 +133,16 @@ export function paymentPlanBook(t: DesktopUi, lang: Lang, file: PlanFile): Book 
       }),
     );
   });
-  add("plain", cells("end", {}));
+  // Nothing while it is empty; an instalment written in it is worked out as the others.
+  const written = (f: string) => formula(`IF(${cellAt(AMOUNT, end)}="","",${f})`, null);
+  add(
+    "plain",
+    cells("end", {
+      [SHARE]: written(shareOf(end)),
+      [VAT]: written(`ROUND(${cellAt(AMOUNT, end)}*${vat}/100,2)`),
+      [TOTAL]: written(`${cellAt(AMOUNT, end)}+${cellAt(VAT, end)}`),
+    }),
+  );
   const sum = (column: number, figure: string) => formula(`SUM(${down(column)})`, figure);
   add(
     "strong",

@@ -54,7 +54,9 @@ const fixed = (column: number, row: number): string => `$${LETTERS[column]}$${ro
 const RULE_ROW = 4;
 const VALUE_ROW = 5;
 const ROUND_ROW = 6;
+const PERCENT_ROW = 8;
 const HEAD_ROW = 9;
+const PERCENT = "%";
 
 type Strings = DesktopUi["calculation"];
 
@@ -152,7 +154,8 @@ export function calculationBook(c: Strings, title: string, calculation: Calculat
       ),
     }),
   );
-  add("plain", []);
+  // The word of a surcharge, for the formulas below to know one by: a formula holds no words of its own.
+  add("plain", cells(PERCENT, {}));
   add(
     "header",
     cells("head", {
@@ -221,8 +224,20 @@ export function calculationBook(c: Strings, title: string, calculation: Calculat
             }),
       );
     });
-    // The type's last row, empty: its sums reach it, so a row added above it in Excel is counted.
-    add("plain", cells("end", {}));
+    // The type's last row, empty: its sums reach it, so a row added above it in Excel is counted. So is a line written in it,
+    // or a surcharge, which has no unit cost of its own.
+    const goods = (column: number) => `${at(column, head + 1)}:${at(column, end)}`;
+    const share = `SUMPRODUCT(${goods(QUANTITY)},${goods(UNIT_COST)})*${at(QUANTITY, end)}/100`;
+    add(
+      "plain",
+      cells("end", {
+        [COST_ONE]: formula(
+          `IF(${at(UNIT_COST, end)}="",IF(${at(UNIT, end)}=${fixed(KEY, PERCENT_ROW)},${share},""),${at(QUANTITY, end)}*${at(UNIT_COST, end)})`,
+          null,
+        ),
+        [COST_TOTAL]: formula(`IF(${at(COST_ONE, end)}="","",${at(COST_ONE, end)}*${fixed(QUANTITY, head)})`, null),
+      }),
+    );
   });
 
   add("plain", []);
@@ -415,6 +430,9 @@ export function calculationFromSheet(
       case "totals":
       case "head":
       case "rest":
+      case PERCENT:
+      // What the record held when the sheet was made (sheet-check.ts).
+      case "made":
         return;
       case "group": {
         const g = groups.length;

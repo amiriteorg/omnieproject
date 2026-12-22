@@ -151,7 +151,12 @@
           "look": "plain"
         },
         {
-          "cells": [],
+          "cells": [
+            {
+              "kind": "text",
+              "text": "%"
+            }
+          ],
           "look": "plain"
         },
         {
@@ -377,6 +382,19 @@
             {
               "kind": "text",
               "text": "end"
+            },
+            null,
+            null,
+            null,
+            null,
+            null,
+            {
+              "kind": "formula",
+              "formula": "IF(E14=\"\",IF(D14=$A$8,SUMPRODUCT(C11:C14,E11:E14)*C14/100,\"\"),C14*E14)"
+            },
+            {
+              "kind": "formula",
+              "formula": "IF(G14=\"\",\"\",G14*$C$10)"
             }
           ],
           "look": "plain"
@@ -520,6 +538,19 @@
             {
               "kind": "text",
               "text": "end"
+            },
+            null,
+            null,
+            null,
+            null,
+            null,
+            {
+              "kind": "formula",
+              "formula": "IF(E18=\"\",IF(D18=$A$8,SUMPRODUCT(C16:C18,E16:E18)*C18/100,\"\"),C18*E18)"
+            },
+            {
+              "kind": "formula",
+              "formula": "IF(G18=\"\",\"\",G18*$C$15)"
             }
           ],
           "look": "plain"

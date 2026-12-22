@@ -5,8 +5,10 @@ import { QuietButton } from "../components/panel.tsx";
 import { errorText } from "../components.tsx";
 import { Icon } from "../icons.tsx";
 import { calculate } from "../lib/calculation.ts";
-import { calculationBook, calculationFromSheet, fileProblemsText } from "../lib/calculation-file.ts";
+import { calculationBook, calculationFromSheet, FILE_MARK, fileProblemsText } from "../lib/calculation-file.ts";
 import { api, errorCode } from "../lib/ipc.ts";
+import { sheetRead } from "../lib/sheet-back.ts";
+import { changedSince, type ReadSheet, stamped, writtenOver } from "../lib/sheet-check.ts";
 import { EXTENSIONS, FILE_BYTES } from "../lib/web/layout.ts";
 
 // A sales calculation to Excel and back (module 1c), for the editor and the list: one press saves the workbook (with live
@@ -17,7 +19,14 @@ const ACCEPT = EXTENSIONS.map((e) => `.${e}`).join(",");
 
 /** What a picked file came to: the calculation in it, or what to say. */
 export type Imported =
-  | { readonly ok: true; readonly name: string; readonly title: string; readonly calculation: Calculation }
+  | {
+      readonly ok: true;
+      readonly name: string;
+      readonly title: string;
+      readonly calculation: Calculation /** Figures written over that Omnie works out, by their cells. */;
+      readonly over: readonly string[];
+      readonly sheet: ReadSheet | null;
+    }
   /** `cells`: it is a calculation, with cells to put right. */
   | { readonly ok: false; readonly text: string; readonly cells?: true };
 
@@ -31,10 +40,16 @@ export async function readCalculationFile(t: DesktopUi, lang: Lang, file: File):
   if (file.size > FILE_BYTES) return { ok: false, text: fill(f.tooLarge, { name }) };
   try {
     // The worker is told the format, never the person's own file name.
-    const view = await api.viewWorkbookBytes(`import.${extension}`, new Uint8Array(await file.arrayBuffer()));
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    const sheet = await sheetRead(bytes.slice(), FILE_MARK).catch(() => null);
+    const view = await api.viewWorkbookBytes(`import.${extension}`, bytes);
     if (!view.sheet) return { ok: false, text: view.problem === "too-large" ? fill(f.tooLarge, { name }) : errorText(t, "unreadable") };
     const read = calculationFromSheet(view.sheet.rows, view.sheet.totalRows, lang, t.calculation);
-    if (read.ok) return { ok: true, name, title: read.title, calculation: read.calculation };
+    if (read.ok) {
+      const { calculation, title } = read;
+      const over = sheet ? writtenOver(sheet, calculationBook(t.calculation, title, calculation, calculate(calculation), "")) : [];
+      return { ok: true, name, title, calculation, over, sheet };
+    }
     if (read.reason === "not-a-calculation") return { ok: false, text: fill(f.notCalculation, { name }) };
     if (read.reason === "too-large") return { ok: false, text: fill(f.tooLarge, { name }) };
     return { ok: false, text: fill(f.notRead, { name, problems: fileProblemsText(t.calculation, read.problems) }), cells: true };
@@ -42,6 +57,13 @@ export async function readCalculationFile(t: DesktopUi, lang: Lang, file: File):
     return { ok: false, text: errorText(t, errorCode(error)) };
   }
 }
+
+/** It says itself what it was made from, so it is known later whether the calculation was changed since. */
+const bookNow = (t: DesktopUi, lang: Lang, title: string, calculation: Calculation) =>
+  stamped(calculationBook(t.calculation, title, calculation, calculate(calculation), formatDateTime(lang, new Date().toISOString())), lang);
+/** Whether this calculation holds something else than when the sheet was made. */
+export const calculationSince = (t: DesktopUi, lang: Lang, sheet: ReadSheet | null, calculation: Calculation): boolean =>
+  sheet !== null && changedSince(sheet, calculationBook(t.calculation, "", calculation, calculate(calculation), ""), lang);
 
 /** The calculation as the workbook it is saved as, to be worked in as a spreadsheet. */
 export async function calculationSheet(
@@ -51,7 +73,7 @@ export async function calculationSheet(
   calculation: Calculation,
 ): Promise<{ readonly name: string; readonly bytes: Uint8Array }> {
   const { exportName } = await import("../lib/export.ts");
-  const book = calculationBook(t.calculation, title, calculation, calculate(calculation), formatDateTime(lang, new Date().toISOString()));
+  const book = bookNow(t, lang, title, calculation);
   return { name: exportName([title], new Date(), "xlsx"), bytes: await api.workbookBytes(book) };
 }
 
@@ -60,7 +82,7 @@ export async function saveCalculationFile(t: DesktopUi, lang: Lang, title: strin
   try {
     const { exportName } = await import("../lib/export.ts");
     const name = exportName([title], new Date(), "xlsx");
-    const book = calculationBook(t.calculation, title, calculation, calculate(calculation), formatDateTime(lang, new Date().toISOString()));
+    const book = bookNow(t, lang, title, calculation);
     const saved = await api.saveWorkbook(name, book);
     if (typeof saved === "string") return fill(t.export.saved, { name: saved });
     return saved ? fill(t.export.downloaded, { name: saved.downloaded }) : "";
