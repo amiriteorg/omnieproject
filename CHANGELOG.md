@@ -6,6 +6,11 @@ repository on GitHub starts its own numbering.
 
 ## Unreleased
 
+- **Excel exports are ready to send on** (the owner: "nice formatted excel files not just bland csv"): a title, dark
+  column heads, a fine line under each row instead of the grid, totals set off, figures below zero in red, a filter on
+  the table, and on paper A4, one page wide, with the heads on every page and page numbers. The lists (Projekter,
+  Tidslinje, Tillæg, Fejl i Budgetark) start with their name, so their column heads are in row 3 where they were in row
+  1. The figures, and CSV files, are as before.
 - **Omnie is black and white** (the owner: "remove nonsense, back to monochrome"): white figures on near-black, a white
   button for the one thing to do, one blue for what is chosen or invoiced, and red or amber only where something is
   wrong or waits. No more glass, blur or gradients, and choices slide in half the time. It starts light, white as a
