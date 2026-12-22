@@ -174,6 +174,8 @@ describe("a payment plan, checked against the organization's records", () => {
     expect(check(plan(), null)).toBe("basis-missing");
     expect(check(plan(), { head: head("budget"), body: calculation() })).toBe("basis-missing");
     expect(check(plan(), { head: head("calculation", { project: "051" }), body: calculation() })).toBe("basis-other-project");
+    // Sold before the project had a number, it is frozen on none (the usability test of 2026-12-22).
+    expect(check(plan(), { head: head("calculation", { project: null }), body: calculation() })).toBeNull();
     expect(check(plan(), { head: head("calculation", { state: "draft" }), body: calculation() })).toBe("basis-not-approved");
     expect(check(plan(), { head: head("calculation", { version: 3 }), body: calculation() })).toBe("basis-not-approved");
     expect(check(plan(), { head: head("calculation"), body: calculation("EUR") })).toBe("contract-currency");

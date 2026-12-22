@@ -308,9 +308,13 @@ try {
   check((await one.context.cookies()).filter((c) => c.name === "__Host-omnie_session").length === 0, "the cookie is gone");
 
   // 6. Sign in with the passkey.
+  await one.page.evaluate(() => {
+    location.hash = "#/tidslinje";
+  });
   await one.page.click("#signin-button");
   await one.page.waitForSelector("#root", { state: "attached", timeout: 20_000 }); // the sign-in page is at "/" too, so the URL says nothing
   check(await appLoaded(one.page), "signing in with the passkey lands on the app");
+  check((await one.page.evaluate(() => location.hash)) === "#/tidslinje", "…and on the place the link opened signed out named");
   const afterSignIn = (await one.context.cookies()).find((c) => c.name === "__Host-omnie_session");
   check(Boolean(afterSignIn) && afterSignIn.value !== cookie.value, "a new session ID was issued at sign-in");
 

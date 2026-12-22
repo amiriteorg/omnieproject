@@ -277,7 +277,8 @@ export function paymentPlanProblem(
   if (others.some((other) => other !== id)) return "plan-exists";
   if (plan.contract.kind === "calculation") {
     if (contract?.head.kind !== "calculation") return "basis-missing";
-    if (contract.head.project !== project) return "basis-other-project";
+    // It may have been sold before the project had a number, as a budget's basis may (basisProblem).
+    if (contract.head.project !== null && contract.head.project !== project) return "basis-other-project";
     if (contract.head.state !== "approved" || contract.head.version !== plan.contract.version) return "basis-not-approved";
     const sold = readCalculation(contract.body);
     if (!sold.ok) return "basis-missing";

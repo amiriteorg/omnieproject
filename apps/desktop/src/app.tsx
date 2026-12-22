@@ -9,6 +9,7 @@ import { TopBar } from "./components/shell/topbar.tsx";
 import { TooltipProvider } from "./components/ui/tooltip.tsx";
 import { useUpdater } from "./components/update.tsx";
 import { errorText, withoutTryAgain } from "./components.tsx";
+import { addressOf, atAddress } from "./lib/address.ts";
 import { adjustPortfolio } from "./lib/adjust.ts";
 import { canClose } from "./lib/closes.ts";
 import { commitmentsTotal, moveState, orphanCommitments, withCommitments } from "./lib/commitments.ts";
@@ -222,6 +223,16 @@ function Loading({ text }: { text: string }) {
 }
 
 /** Read once, as the app starts: a second render must not find the day already opened. */
+/** A project an address names, until the projects are read and it is known by its key. */
+const BY_NUMBER = "number:";
+/** What the address asks for, where it is a place Omnie shows here. */
+function viewAsked(): View | null {
+  const at = atAddress(location.hash);
+  if (!at) return null;
+  if (at.project !== null) return { kind: "project", key: `${BY_NUMBER}${at.project}`, from: "projects" };
+  return REMEMBERED.includes(at.place) ? { kind: at.place } : null;
+}
+const asked = viewAsked();
 const opening = openAt();
 
 export function App() {
@@ -249,31 +260,47 @@ export function App() {
   );
   const [theme, setTheme] = useState<Theme>(storedTheme);
   // The first time each day it opens on I dag, later where it was left: the place, never a project (whose number isn't kept).
-  const [view, setViewNow] = useState<View>(() => ({ kind: opening }));
+  const [view, setViewNow] = useState<View>(() => asked ?? { kind: opening });
   // Whether the person has gone anywhere themselves yet.
-  const moved = useRef(false);
+  const moved = useRef(asked !== null && asked.kind !== "today");
+  // The projects' numbers, for their addresses.
+  const numbers = useRef<ReadonlyMap<string, string>>(new Map());
+  const addressAt = useCallback(
+    (v: View): string =>
+      v.kind === "project"
+        ? addressOf("projects", v.key.startsWith(BY_NUMBER) ? v.key.slice(BY_NUMBER.length) : (numbers.current.get(v.key) ?? null))
+        : addressOf(v.kind),
+    [],
+  );
   // A place is changed in a transition: the view before stays until the next one (a lazy chunk, views/lazy.ts) is ready,
   // so opening one for the first time shows no empty box.
-  // Each place gone to is an entry in the window's history (lib/view-history.ts), so Back returns to the place before; one
+  // Each place gone to is an entry in the window's history (lib/view-history.ts), with its own address (lib/address.ts), so Back returns to the place before; one
   // left by itself (a project gone from a read) replaces its entry instead.
-  const setView = useCallback((next: View, replace = false) => {
-    moved.current = true;
-    if (replace) history.replaceState(stateOf(next), "");
-    else if (!sameView(viewIn(history.state), next)) history.pushState(stateOf(next), "");
-    startTransition(() => setViewNow(next));
-  }, []);
+  const setView = useCallback(
+    (next: View, replace = false) => {
+      moved.current = true;
+      if (replace) history.replaceState(stateOf(next), "", addressAt(next));
+      else if (!sameView(viewIn(history.state), next)) history.pushState(stateOf(next), "", addressAt(next));
+      startTransition(() => setViewNow(next));
+    },
+    [addressAt],
+  );
   // The first entry holds the place it opened at; Back and Forward show the place their entry holds. Only kinds the app
   // has are taken: a project that has gone since leaves for its list, as below.
   const opened = useRef(view);
   useEffect(() => {
-    history.replaceState(stateOf(opened.current), "");
+    history.replaceState(stateOf(opened.current), "", addressAt(opened.current));
     const onPop = (e: PopStateEvent) => {
       const back = viewIn(e.state);
-      if (back && KINDS.has(back.kind)) startTransition(() => setViewNow(back as View));
+      // An address typed, or a link to one pressed, is an entry the app didn't write.
+      const next = back && KINDS.has(back.kind) ? (back as View) : viewAsked();
+      if (!next) return;
+      if (!back) history.replaceState(stateOf(next), "", addressAt(next));
+      startTransition(() => setViewNow(next));
     };
     window.addEventListener("popstate", onPop);
     return () => window.removeEventListener("popstate", onPop);
-  }, []);
+  }, [addressAt]);
   // "Gå til", open or not: ⌘K (Ctrl K off a Mac) opens it, and closes it again.
   const [going, setGoing] = useState(false);
   // How many choices Gå til has made: each lands on the page's heading (Landed).
@@ -383,11 +410,18 @@ export function App() {
   useEffect(() => {
     before.current = view;
   }, [view]);
-  const project = view.kind === "project" ? loaded.data?.projects.find((p) => p.key === view.key) : undefined;
+  numbers.current = useMemo(() => new Map(loaded.data?.projects.map((p) => [p.key, p.number])), [loaded.data]);
+  const project =
+    view.kind === "project"
+      ? loaded.data?.projects.find((p) => p.key === view.key || (view.key.startsWith(BY_NUMBER) && `${BY_NUMBER}${p.number}` === view.key))
+      : undefined;
   // A project gone from a new read leaves its page for the place it was opened from, so it can't reopen by itself
   // when a later read brings it back.
   useEffect(() => {
-    if (view.kind === "project" && loaded.data && !project) setView({ kind: view.from }, true);
+    if (view.kind !== "project" || !loaded.data) return;
+    if (!project) setView({ kind: view.from }, true);
+    // Found by its number: known by its key from here on, as one opened in the app is.
+    else if (project.key !== view.key) setView({ ...view, key: project.key }, true);
   }, [view, loaded.data, project, setView]);
   // The place in the sidebar that is current: a project's page belongs to the place it was opened from.
   const place: Place = view.kind === "project" ? view.from : view.kind;

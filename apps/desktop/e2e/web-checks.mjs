@@ -1771,6 +1771,11 @@ async function child(url, fixtures) {
       !panelText.includes("phases-unreadable"),
     panelText.slice(0, 200),
   );
+  await settle();
+  await page.reload();
+  await page.getByText("Filen med faser kan ikke læses").first().waitFor({ timeout: 15_000 });
+  const address = await page.evaluate(() => location.hash);
+  check("a reload on a project's page stays on it, with its number in the address", address === "#/projekter/001", address);
   check(
     "the file is still as it was after the page read it too",
     (await textsOf(phasesTorn.written)).every((k) => k === "fase: solgt"),

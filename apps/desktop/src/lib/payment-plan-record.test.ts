@@ -1,6 +1,16 @@
-import { changeOrderFigures, type Dec, type ProjectPaymentPlan, parseDecimal, paymentPlanFigures } from "@omnie/finance";
+import {
+  budgetFromCalculation,
+  calculate,
+  changeOrderFigures,
+  type Dec,
+  type ProjectPaymentPlan,
+  parseDecimal,
+  paymentPlanFigures,
+} from "@omnie/finance";
 import { desktopDa, desktopEn } from "@omnie/localization";
 import { describe, expect, it } from "vitest";
+import { tidyBudget } from "./budget.ts";
+import { calculationOf } from "./calculation.ts";
 import { type KeptChangeOrder, newChangeOrder } from "./change-order.ts";
 import { demoRecords } from "./demo/records.ts";
 import {
@@ -378,6 +388,44 @@ describe("the plans read from the store", () => {
     expect(waitingForPlan(again.sold, again.kept)).toEqual([]);
     const kept = again.kept.find((k) => k.head.project === "048");
     expect(contractSum(kept?.plan ?? plan, again.sold)?.eq(it.price)).toBe(true);
+  });
+});
+
+describe("a calculation sold before its project had a number", () => {
+  it("waits for a plan on the project its budget was made for, and one can be kept for it", async () => {
+    const records = demoRecords();
+    const list = await records.list("calculation");
+    if (!list.ok) throw new Error("list");
+    const draft = list.value.records.find((h) => h.project === null && h.state === "draft");
+    if (!draft) throw new Error("draft");
+    const sale = await records.approve("calculation", draft.id, draft.version, "Solgt");
+    if (!sale.ok) throw new Error("approve");
+    const read = async (project?: string) => {
+      const got = await readPaymentPlans(records, project);
+      if (got.state !== "ready") throw new Error(got.state);
+      return got;
+    };
+    const on = (of: { sold: readonly SoldCalculation[] }) => of.sold.map((x) => x.head.project);
+    expect(on(await read())).toEqual(["048"]);
+    const body = await records.get("calculation", draft.id);
+    const calc = body.ok ? calculationOf(body.value.body) : null;
+    if (!calc) throw new Error("calculation");
+    const made = budgetFromCalculation(calc.calculation, calculate(calc.calculation), { id: draft.id, version: draft.version });
+    if (!made.ok) throw new Error(made.reason);
+    const budget = await records.create("budget", { title: "Budget, 052", project: "052", body: tidyBudget(made.budget), note: null });
+    expect(budget.ok).toBe(true);
+    const now = await read();
+    expect(on(now).sort()).toEqual(["048", "052"]);
+    expect(on(await read("052"))).toEqual(["052"]);
+    expect(on(await read("048"))).toEqual(["048"]);
+    const it = now.sold.find((x) => x.head.project === "052") as SoldCalculation;
+    const plan = await records.create(PAYMENT_PLAN_KIND, {
+      title: "Betalingsplan, 052",
+      project: "052",
+      body: tidyPlan(newPlan(it, name)),
+      note: null,
+    });
+    expect(plan.ok).toBe(true);
   });
 });
 

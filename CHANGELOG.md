@@ -6,6 +6,10 @@ repository on GitHub starts its own numbering.
 
 ## Unreleased
 
+- **Every place has its own address** (`#/betalingsplaner`, `#/projekter/036`): bookmark it, reload it, or send it to a
+  colleague. The part after `#` never reaches a server, and a project is there by its number, never its name.
+- **A payment plan for a job sold before it had a number**: the budget made from the calculation says which project it became,
+  and the plan follows it. It could only be made on a sum typed in.
 - **Fixed: a credit note for a part turned down was taken off twice** (Underentreprenører, Nøgletal's Ind og ud): approve
   169.490 of 195.000 and have the last 25.510 credited, and 143.980 stood as approved. A credit note now takes what was
   turned down first. Until it comes, the chart says "25.510 kr. ikke godkendt", and the invoice says "af 195.000".

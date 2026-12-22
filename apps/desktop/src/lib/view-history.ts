@@ -1,5 +1,5 @@
 // The browser's Back and Forward, between the app's places: each place it goes to is an entry in the window's history
-// (with the address unchanged), so Back returns to the place before rather than leaving the app and everything done in
+// (with its address, lib/address.ts), so Back returns to the place before rather than leaving the app and everything done in
 // it (the QA run of 2026-12-18 found Back leaving the web demo and losing its changes). In the desktop app it is the
 // same history, for a mouse's back button.
 
