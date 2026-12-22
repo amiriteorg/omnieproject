@@ -6,6 +6,11 @@ repository on GitHub starts its own numbering.
 
 ## Unreleased
 
+- **Excel exports are ready to send on** (the owner: "nice formatted excel files not just bland csv"): a title, dark
+  column heads, a fine line under each row instead of the grid, totals set off, figures below zero in red, a filter on
+  the table, and on paper A4, one page wide, with the heads on every page and page numbers. The lists (Projekter,
+  Tidslinje, Tillæg, Fejl i Budgetark) start with their name, so their column heads are in row 3 where they were in row
+  1. The figures, and CSV files, are as before.
 - **AI agents are off on the portal until the owner turns them on** (`AGENTS`): no `/mcp`, no Agenter in Indstillinger, and
   suspending a member, recovering an account and signing out everywhere work on a database without the agents' tables.
 - **What two independent reviewers found on 2026-12-22:**

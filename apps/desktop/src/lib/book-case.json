@@ -7,6 +7,19 @@
           "cells": [
             {
               "kind": "text",
+              "text": "Projekter"
+            }
+          ],
+          "look": "title"
+        },
+        {
+          "cells": [],
+          "look": "plain"
+        },
+        {
+          "cells": [
+            {
+              "kind": "text",
               "text": "Nr."
             },
             {
@@ -226,7 +239,7 @@
           "look": "plain"
         }
       ],
-      "freezeRows": 1,
+      "freezeRows": 3,
       "freezeColumns": 2
     },
     {
@@ -640,6 +653,19 @@
           "cells": [
             {
               "kind": "text",
+              "text": "Tidslinje"
+            }
+          ],
+          "look": "title"
+        },
+        {
+          "cells": [],
+          "look": "plain"
+        },
+        {
+          "cells": [
+            {
+              "kind": "text",
               "text": "Nr."
             },
             {
@@ -782,7 +808,7 @@
           "look": "note"
         }
       ],
-      "freezeRows": 1,
+      "freezeRows": 3,
       "freezeColumns": 2
     },
     {
