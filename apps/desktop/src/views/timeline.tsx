@@ -1,9 +1,9 @@
-import { type DesktopUi, fill, formatMonth, type Lang, LOCALES } from "@omnie/localization";
+import { type DesktopUi, fill, formatMonth, formatPercent, type Lang, LOCALES } from "@omnie/localization";
 import { type CSSProperties, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { Loaded } from "../app.tsx";
 import { CHIP, EMPTY, PAGE_BODY, PageHead } from "../components/page.tsx";
 import { ChartKey, PANEL_FOOT, Panel, PRESSED, QuietButton } from "../components/panel.tsx";
-import { ExportButton, STATUS_ICON, STATUS_TONE } from "../components.tsx";
+import { ExportButton, Meter, STATUS_ICON, STATUS_TONE, usedPercent } from "../components.tsx";
 import { Icon } from "../icons.tsx";
 import { timelineReport } from "../lib/export.ts";
 import { currentMonth, recorded } from "../lib/finances.ts";
@@ -36,7 +36,14 @@ function rowLabel(t: DesktopUi, lang: Lang, row: TimelineRow, phase: Phase | nul
   const named = p.name ? `${p.number} ${p.name}` : p.number;
   // The phase straight after the project, as it is seen (under the name), so the words seen begin the row's name
   // (WCAG 2.5.3, label in name).
-  const project = phase ? `${named} ${phaseName(lang, phase)}` : named;
+  const used = usedPercent(p.costToDate, p.costBudget);
+  const project = [
+    named,
+    phase ? phaseName(lang, phase) : null,
+    used === null ? null : fill(t.kpi.used, { percent: formatPercent(lang, String(used), 0) }),
+  ]
+    .filter((part) => part !== null)
+    .join(" ");
   const months =
     row.from === row.to
       ? fill(t.timeline.rowLabelMonth, { project, from: formatMonth(lang, monthAt(row.from)), recorded: row.recorded.size })
@@ -80,6 +87,8 @@ function Row({
 }) {
   const p = row.row;
   const label = rowLabel(t, lang, row, phase);
+  // How far along it is, beside when it runs: the share of the cost budget spent, over it in red.
+  const used = usedPercent(p.costToDate, p.costBudget);
   return (
     <li>
       {/* A full-width row, 42px, a hairline under it; its focus ring is drawn inside it, and inside the pinned name
@@ -109,7 +118,7 @@ function Row({
               the layout spaces them already, so it isn't seen. */}
           {/* The number and name on a line; the phase, where one is set and read, quiet on a line under them, so it
               never takes the name's room (none set says nothing here; the list says "Ingen fase"). */}
-          <span className="flex min-w-0 flex-col">
+          <span className="flex min-w-0 flex-1 flex-col">
             <span className="flex min-w-0 items-center gap-2">
               <span className="tl-number min-w-[2.4em] text-ink-3 tabular-nums">{p.number}</span>
               {p.name ? (
@@ -119,10 +128,17 @@ function Row({
                 </>
               ) : null}
             </span>
-            {phase ? (
+            {phase || used !== null ? (
               <>
                 {" "}
-                <span className="tl-phase truncate text-note text-ink-3 leading-[1.25]">{phaseName(lang, phase)}</span>
+                <span className="flex min-w-0 items-center gap-2 leading-[1.25]">
+                  {phase ? <span className="tl-phase min-w-0 flex-1 truncate text-note text-ink-3">{phaseName(lang, phase)}</span> : null}{" "}
+                  {used === null ? null : (
+                    <span className="tl-used ml-auto w-[104px] flex-none @max-[820px]/work:w-auto">
+                      <Meter lang={lang} part={p.costToDate} whole={p.costBudget} tone="cost" />
+                    </span>
+                  )}
+                </span>
               </>
             ) : null}
           </span>
@@ -456,6 +472,7 @@ export function TimelineView({
                   <div className="tl-head h-[42px] items-center border-border border-b text-note text-ink-3" aria-hidden="true">
                     <span className="tl-name-head sticky left-0 z-[1] flex items-center self-stretch bg-card font-medium text-note">
                       {t.timeline.project}
+                      <span className="ml-auto pr-[14px] text-ink-3">{t.columns.budgetUsed}</span>
                     </span>
                     <span className="tl-months" style={grid}>
                       {labels.map((l) => (

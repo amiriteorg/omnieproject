@@ -850,7 +850,7 @@ for (const theme of ["light", "dark"]) {
       .locator(".tl-row")
       .evaluateAll((els) =>
         els
-          .map((el) => [el.innerText.replace(/\s+/g, " ").trim(), el.getAttribute("aria-label") ?? ""])
+          .map((el) => [el.innerText, el.getAttribute("aria-label") ?? ""].map((words) => words.replace(/\s+/g, " ").trim()))
           .filter(([seen, name]) => !name.startsWith(seen)),
       );
   // A change dated before the current one but numbered after it: the phase now is by date, not by number.
@@ -864,7 +864,8 @@ for (const theme of ["light", "dark"]) {
   );
   check(
     "…every row's spoken name begins with the words seen on it, the phase too (label in name)",
-    (await notPrefixed(pg)).length === 0 && ((await set.getAttribute("aria-label")) ?? "").startsWith("036 Strandvejen 12 Udførelse:"),
+    (await notPrefixed(pg)).length === 0 &&
+      /^036 Strandvejen 12 Udførelse 106\s% af budget: /.test((await set.getAttribute("aria-label")) ?? ""),
     JSON.stringify(await notPrefixed(pg)).slice(0, 200),
   );
   const unset = pg.locator(".tl-row").filter({ hasNotText: "Strandvejen 12" }).filter({ hasNotText: "Amagerbrogade 140" });
@@ -938,7 +939,7 @@ for (const theme of ["light", "dark"]) {
   check(
     "…in English too, seen and spoken",
     (await shownPhase(en)) === "In execution" &&
-      ((await en.getAttribute("aria-label")) ?? "").startsWith("036 Strandvejen 12 In execution:"),
+      /^036 Strandvejen 12 In execution 106% of budget: /.test((await en.getAttribute("aria-label")) ?? ""),
     (await en.getAttribute("aria-label")) ?? "",
   );
   await english.closeAll();
