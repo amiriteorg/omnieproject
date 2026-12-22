@@ -1195,7 +1195,7 @@ html:has(.save-bar) {
 .table-edge table:not(.costs) > * > tr > :last-child {
   padding-right: calc(var(--spacing) * 5);
 }
-@media (min-width: 900px) {
+@container work (min-width: 600px) {
   .panel > :is(.list-table, .change-order-table) > * > tr > :first-child {
     padding-left: calc(var(--spacing) * 5);
   }

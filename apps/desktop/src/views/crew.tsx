@@ -789,7 +789,7 @@ export function CrewView({
             {/* One row down to a phone (the QA run of 2026-12-08 found it wrapping at 900px): the trade's field gives way
                 first. On a phone the weeks and the trade go under the buttons rather than past the panel. The panel's
                 own buttons, a size under the page's. */}
-            <div className="crew-nav flex flex-nowrap items-center gap-2 px-5 pt-[14px] pb-[10px] @max-[600px]/work:flex-wrap @max-[600px]/work:[&>.crew-trade]:ml-0">
+            <div className="crew-nav flex flex-nowrap items-center gap-2 px-5 pt-[14px] pb-[10px] @max-[600px]/work:flex-wrap @max-[600px]/work:[&>.crew-range]:ml-0">
               <QuietButton className="-ml-2 flex-none" onClick={() => setStart(addWeeks(start, -step))}>
                 <Icon name="back" size={15} />
                 {t.crew.earlier}

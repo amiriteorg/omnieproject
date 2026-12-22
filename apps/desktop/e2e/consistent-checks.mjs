@@ -79,6 +79,17 @@ const measure = (pg) =>
       heads: [
         ...new Set([...main.querySelectorAll("table:not(.team-table) thead th")].filter((e) => seen(e) && e.innerText.trim()).map(look)),
       ],
+      // Where each table's first words stand, from the page's edge: heads and lines alike, but Timer's grid.
+      tables: [...main.querySelectorAll("table:not(.team-table)")].filter(seen).flatMap((table) => {
+        const edge = box(bar).left + Number.parseFloat(getComputedStyle(bar).paddingLeft);
+        return [table.querySelector("thead th"), table.querySelector("tbody tr > :first-child")]
+          .filter((cell) => cell && seen(cell) && cell.innerText.trim())
+          .map((cell) => {
+            const range = document.createRange();
+            range.selectNodeContents(cell);
+            return Math.round(range.getBoundingClientRect().left - edge);
+          });
+      }),
       wide: document.documentElement.scrollWidth > document.documentElement.clientWidth,
     };
   });
@@ -158,6 +169,8 @@ for (const [size, width, height] of [
   );
   // But the month's grid in Timer, whose heads are its days.
   check(`${size}: every table's head is drawn alike`, heads.size === 1, said(heads));
+  const off = pages.filter(([, m]) => m.tables.some((x) => Math.abs(x) > 1)).map(([p, m]) => `${p} ${m.tables.join(" ")}`);
+  check(`${size}: every table's first words stand at the page's edge`, off.length === 0, off.join(", "));
   const empty = pages.filter(([, m]) => !m.bar.words && m.bar.height > 4).map(([p, m]) => `${p} ${m.bar.height}`);
   check(`${size}: no page has an empty bar`, empty.length === 0, empty.join(", "));
   const wide = pages.filter(([, m]) => m.wide).map(([p]) => p);
