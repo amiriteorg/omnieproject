@@ -104,7 +104,7 @@ describe("the figures and charts", () => {
     lost("l2", "2026-11-30", "price", "50000", "tender"),
     lost("l3", "2026-11-02", "time", "80000", "tender"),
     lost("l4", "2026-11-03", "replaced", "70000", "known"),
-    lost("l5", "2026-10-31", null, "10000"),
+    lost("l5", "2026-10-31", null, "90000"),
     won("old", "2025-12-31", "900000"),
   ];
 
@@ -112,23 +112,23 @@ describe("the figures and charts", () => {
     expect(yearFrom(TODAY)).toBe("2026-01-01");
     expect(yearFrom("2026-03-05")).toBe("2025-04-01");
     const f = figuresOf(all, TODAY);
-    expect([f.won.count, f.lost.count, f.won.value.toFixed(), f.lost.value.toFixed()]).toEqual([2, 3, "400000", "140000"]);
+    expect([f.won.count, f.lost.count, f.won.value.toFixed(), f.lost.value.toFixed()]).toEqual([2, 3, "400000", "220000"]);
   });
   it("the months add up to the year's figures", () => {
     const months = monthsOf(all, TODAY);
     expect(months.map((m) => m.month)).toHaveLength(12);
     expect(months.filter((m) => m.wonCount + m.lostCount > 0).map((m) => [m.month, m.won.toFixed(), m.lost.toFixed()])).toEqual([
       ["2026-02", "100000", "0"],
-      ["2026-10", "0", "10000"],
+      ["2026-10", "0", "90000"],
       ["2026-11", "0", "130000"],
       ["2026-12", "300000", "0"],
     ]);
   });
-  it("why quotes were lost, the dearest first, and one replaced isn't lost", () => {
+  it("why quotes were lost, the dearest first and the unsaid last, and one replaced isn't lost", () => {
     expect(reasonsOf(all, TODAY).map((r) => [r.reason, r.count, r.value.toFixed()])).toEqual([
       ["time", 1, "80000"],
       ["price", 1, "50000"],
-      [null, 1, "10000"],
+      [null, 1, "90000"],
     ]);
   });
   it("where they come from, with how many were won", () => {

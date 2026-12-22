@@ -152,6 +152,9 @@ export function monthsOf(sales: readonly Sale[], today: string): SalesMonth[] {
 const inYear = (s: Sale, today: string) => s.decidedOn !== null && s.decidedOn >= yearFrom(today) && s.decidedOn <= today;
 const sum = (of: readonly Sale[]) => of.reduce((a, s) => (s.value === null ? a : a.plus(parseDecimal(s.value))), parseDecimal("0"));
 
+/** What nobody has said stands under what they have. */
+const unsaidLast = (a: string | null, b: string | null) => Number(a === null) - Number(b === null);
+
 /** Why quotes were lost in the year, the dearest reason first; `null` those with none said. One replaced isn't lost. */
 export function reasonsOf(
   sales: readonly Sale[],
@@ -164,7 +167,7 @@ export function reasonsOf(
       return { reason, count: of.length, value: sum(of) };
     })
     .filter((r) => r.count > 0)
-    .sort((a, b) => b.value.cmp(a.value) || b.count - a.count);
+    .sort((a, b) => unsaidLast(a.reason, b.reason) || b.value.cmp(a.value) || b.count - a.count);
 }
 
 /** Where the year's decided quotes came from, and how many of them were won; the most won first. */
@@ -182,7 +185,7 @@ export function sourcesOf(
       return { source, won: won.length, lost: of.length - won.length, value: sum(won) };
     })
     .filter((r) => r.won + r.lost > 0)
-    .sort((a, b) => b.value.cmp(a.value) || b.won - a.won || b.lost - a.lost);
+    .sort((a, b) => unsaidLast(a.source, b.source) || b.value.cmp(a.value) || b.won - a.won || b.lost - a.lost);
 }
 
 /** A stage's quotes in the order they are read: with the customer, those to follow up first; decided, the newest first. */
