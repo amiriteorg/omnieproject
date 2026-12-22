@@ -614,7 +614,7 @@ export function PlanRates({
                                       aria-valuenow={m.month + steps - rates.from}
                                       aria-valuetext={`${formatDate(lang, due)}, ${money(m.amount, p.currency)}, ${stateName(state)}`}
                                       className={cn(
-                                        "rate-mark group/mark relative z-[1] grid size-6 touch-none cursor-grab select-none place-items-center rounded-[8px] outline-none focus-visible:ring-2 focus-visible:ring-ring motion-safe:transition-transform motion-safe:duration-150 motion-safe:ease-out",
+                                        "rate-mark group/mark relative z-[1] grid h-[24px] w-[26px] touch-pan-y cursor-grab before:absolute before:inset-y-[-8px] before:inset-x-0 before:content-[''] select-none place-items-center rounded-[8px] outline-none focus-visible:ring-2 focus-visible:ring-ring motion-safe:transition-transform motion-safe:duration-150 motion-safe:ease-out",
                                         `rate-${state}`,
                                         mine && "held z-[2] cursor-grabbing",
                                       )}

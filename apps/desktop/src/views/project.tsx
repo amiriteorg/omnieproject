@@ -391,7 +391,9 @@ export function ProjectView({
                 overTitle={t.project.contributionLoss}
                 figure={db}
                 formula={t.project.contributionIs}
-                part={original.cost}
+                // The bar is the contribution's own share of the revenue, as its figure is: it was the cost's, 81 % full under a
+                // contribution of 19 % (the review of 2026-12-22). At a loss, the cost past the revenue, in red.
+                part={db.state === "known" && !db.amount.startsWith("-") ? db : original.cost}
                 whole={original.revenue}
                 bar="contribution"
                 // A negative ratio with the minus sign amounts have (U+2212), not a hyphen; where nothing is sold, why

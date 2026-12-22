@@ -18,8 +18,9 @@ export const pct = (lang: Lang, d: Dec | string) => {
 };
 export const kr = (lang: Lang, d: Dec | string) => formatMoney(lang, typeof d === "string" ? d : d.toDecimalPlaces(2).toFixed(), "DKK");
 
-/** An invoice approved in one press and not frozen yet: what it is approved for, and whether it is being frozen now. */
-export type Going = { readonly d: Decision; readonly given: Dec; readonly freezing: boolean };
+/** An invoice approved here: what for, and how far it has come. `going`: with its Fortryd; `freezing`: being kept now;
+ * `frozen`: kept, and still in its place in the list until the page is left. */
+export type Going = { readonly d: Decision; readonly given: Dec; readonly state: "going" | "freezing" | "frozen" };
 /** How long Fortryd stands, in ms. */
 export const TAKE_BACK = 7000;
 
@@ -30,6 +31,7 @@ export function TakeBack({
   undo,
   label,
   busy = null,
+  done = false,
   onUndo,
   className,
 }: {
@@ -38,6 +40,8 @@ export function TakeBack({
   /** Fortryd's full name, for a screen reader: what it takes back. */
   label: string;
   busy?: string | null;
+  /** Kept for good: what was done, and nothing to take back. */
+  done?: boolean;
   onUndo: () => void;
   className?: string;
 }) {
@@ -47,7 +51,7 @@ export function TakeBack({
         <Icon name="check" size={16} />
         {did}
       </span>
-      {busy !== null ? (
+      {done ? null : busy !== null ? (
         <span className="text-[12.5px] text-ink-3">{busy}</span>
       ) : (
         <QuietButton className="relative overflow-clip" aria-label={label} onClick={onUndo}>
@@ -62,6 +66,12 @@ export function TakeBack({
     </div>
   );
 }
+
+/** For a button that approves: a key held down, which presses it again and again, approves once. Holding Enter for a second
+ * approved four invoices, one after another (the review of 2026-12-22). */
+export const onceAPress = (e: { readonly key: string; readonly repeat: boolean; preventDefault: () => void }): void => {
+  if (e.repeat && (e.key === "Enter" || e.key === " ")) e.preventDefault();
+};
 
 /** While `on`, leaving the page altogether asks first, as it does for anything not saved. */
 export function useAskBeforeLeaving(on: boolean): void {
@@ -107,27 +117,32 @@ export function useApprovals({
       }
     };
   }, []);
-  useAskBeforeLeaving(going.size > 0);
+  useAskBeforeLeaving([...going.values()].some((g) => g.state !== "frozen"));
 
   const without = (id: string) => (all: ReadonlyMap<string, Going>) => new Map([...all].filter(([key]) => key !== id));
-  /** Whether it was approved: not where nothing says for how much, or it is on its way already. */
-  const approve = (d: Decision): boolean => {
+  /** Whether it was approved: for what the work justifies, or `other`; not where nothing says for how much, or it is on
+   * its way already. */
+  const approve = (d: Decision, other?: { readonly given: Dec; readonly note: string }): boolean => {
     const id = d.bill.head.id;
-    if (!records || d.figures.may === null || clocks.current.has(id)) return false;
-    const given = d.figures.may.toDecimalPlaces(2);
+    const amount = other?.given ?? d.figures.may;
+    if (!records || amount === null || clocks.current.has(id) || going.has(id)) return false;
+    const given = amount.toDecimalPlaces(2);
+    const note = other?.note ?? approvalNote(u, lang, d, given);
     let begun = false;
     const freeze = async () => {
       if (begun) return;
       begun = true;
-      setGoing((all) => new Map(all).set(id, { d, given, freezing: true }));
-      const got = await approveInvoice(records, d, given, approvalNote(u, lang, d, given));
-      if (!got.ok) latest.current.failed(failureText(t, got.failure, "subcontract-invoice"));
+      setGoing((all) => new Map(all).set(id, { d, given, state: "freezing" }));
+      const got = await approveInvoice(records, d, given, note);
+      // Marked before the list is read again, so its line is never gone in between.
+      if (got.ok) setGoing((all) => new Map(all).set(id, { d, given, state: "frozen" }));
+      else latest.current.failed(failureText(t, got.failure, "subcontract-invoice"));
       await latest.current.reread();
       clocks.current.delete(id);
-      setGoing(without(id));
+      if (!got.ok) setGoing(without(id));
     };
     clocks.current.set(id, { timer: window.setTimeout(() => void freeze(), TAKE_BACK), freeze: () => void freeze() });
-    setGoing((all) => new Map(all).set(id, { d, given, freezing: false }));
+    setGoing((all) => new Map(all).set(id, { d, given, state: "going" }));
     // The amount ends in "kr.", so its sentence has its stop already.
     setHeard(
       fill(u.said.approvedSoon, {
@@ -143,7 +158,7 @@ export function useApprovals({
   const takeBack = (d: Decision): boolean => {
     const id = d.bill.head.id;
     const clock = clocks.current.get(id);
-    if (!clock || going.get(id)?.freezing) return false;
+    if (!clock || going.get(id)?.state !== "going") return false;
     clearTimeout(clock.timer);
     clocks.current.delete(id);
     setGoing(without(id));

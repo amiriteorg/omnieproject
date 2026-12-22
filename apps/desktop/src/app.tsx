@@ -1,5 +1,5 @@
 import { DEFAULT_LANG, fill, formatMoney, type Lang, loadDesktopUi, loadedDesktopUi, readyDesktopUi } from "@omnie/localization";
-import { type ReactNode, Suspense, startTransition, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, Suspense, startTransition, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ConsentNotice } from "./components/consent-notice.tsx";
 import { LoadBoundary, LoadFailed } from "./components/load-boundary.tsx";
 import { LINK } from "./components/page.tsx";
@@ -171,6 +171,17 @@ function Landed({ shown, landing = 0 }: { shown: string | null; landing?: number
     if (!chosen && at && at !== document.body && !main?.contains(at)) return;
     document.querySelector<HTMLElement>("main h1")?.focus({ preventScroll: true });
   }, [shown, landing]);
+  return null;
+}
+
+/** Each place opens at its top (the review of 2026-12-22: Nøgletal opened 1,500 px down after a scroll on the page before).
+ * Projekter keeps its own place when it is come back to (views/projects.tsx), and a section of Indstillinger brings itself
+ * into sight. Beside the view inside its Suspense boundary, as `Landed` is, so it runs once the view is drawn. */
+function OpenAtTop({ place, skip }: { place: string; skip: boolean }) {
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a new place is what it runs for.
+  useLayoutEffect(() => {
+    if (!skip) window.scrollTo(0, 0);
+  }, [place]);
   return null;
 }
 
@@ -499,6 +510,8 @@ export function App() {
       .then((m) => m.showInSubcontracts(project, add))
       .catch(() => {})
       .finally(() => go("subcontracts"));
+  // How many things wait on I dag, once it has been read: beside it in the menu.
+  const [waits, setWaits] = useState<number | null>(null);
   const todayWays = { toPaymentPlans, toStade, toSubcontracts, toHours: hours ? () => go("hours") : null };
   // Afslut måned from Gå til: to Projekter, where its dialog opens (views/projects.tsx), offered where the button there is.
   const [closeWanted, setCloseWanted] = useState(false);
@@ -556,6 +569,7 @@ export function App() {
           go={go}
           loaded={loaded}
           toFix={toFix}
+          waits={waits}
           openPalette={() => setGoing(true)}
           warm={warm}
           updater={updater}
@@ -857,6 +871,7 @@ export function App() {
                   waiting={!capabilities.demo && !portalAsked}
                   role={recordsRole}
                   ways={todayWays}
+                  counted={setWaits}
                 />
               ) : place === "timeline" ? (
                 <TimelineView
@@ -884,6 +899,10 @@ export function App() {
                   session={portalSession}
                 />
               )}
+              <OpenAtTop
+                place={view.kind === "project" ? `project ${view.key}` : view.kind}
+                skip={view.kind === "projects" || (view.kind === "settings" && view.section !== undefined)}
+              />
               <Landed shown={shown} landing={landing} />
               <KeepFocus />
             </Suspense>

@@ -591,7 +591,10 @@ export function CrewView({ t, lang, loaded, open }: { t: DesktopUi; lang: Lang; 
             </>
           ) : plan && plan.assignments.length > 0 ? (
             // Where what was done is said, how: in its place, so nothing under it moves as it changes.
-            <span className="text-[12.5px] text-ink-3">↔ {t.crew.hold.hint}</span>
+            <span className="text-[12.5px] text-ink-3">
+              ↔ <span className="@max-[600px]/work:hidden">{t.crew.hold.hint}</span>
+              <span className="hidden @max-[600px]/work:inline">{t.crew.hold.hintShort}</span>
+            </span>
           ) : null}
         </p>
 

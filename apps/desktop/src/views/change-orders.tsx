@@ -5,6 +5,7 @@ import { FilterTabs } from "../components/filter-tabs.tsx";
 import { EMPTY, PAGE_BODY, PageHead } from "../components/page.tsx";
 import { KpiStrip, PANEL_FOOT, Panel, Reading } from "../components/panel.tsx";
 import { ExportButton, Kpi, Money } from "../components.tsx";
+import { Icon } from "../icons.tsx";
 import {
   type Filter,
   gather,
@@ -215,7 +216,7 @@ export function ChangeOrdersView({
                   <th scope="col" className={cn(HEAD, "w-[136px] text-right")}>
                     {t.changeOrders.amount}
                   </th>
-                  <th scope="col" className={cn(HEAD, "w-[96px]")}>
+                  <th scope="col" className={cn(HEAD, "w-[100px]")}>
                     {t.changeOrders.signed}
                   </th>
                   <th scope="col" className={cn(HEAD, "w-[19%]")}>
@@ -261,9 +262,11 @@ export function ChangeOrdersView({
                         )}
                       </td>
                       <td
-                        className={cn(CELL, "change-signed", e.order.signed ? undefined : "font-medium text-ink")}
+                        className={cn(CELL, "change-signed", e.order.signed ? "text-ink-3" : "font-medium text-warn")}
                         data-label={t.changeOrders.signed}
                       >
+                        {/* The one thing to act on in the list, marked as such: the pen, in amber. */}
+                        {e.order.signed ? null : <Icon name="signature" size={15} className="mr-1.5 inline align-[-3px]" />}
                         {signedText(t, e)}
                       </td>
                       <td
