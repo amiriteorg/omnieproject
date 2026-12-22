@@ -6,8 +6,9 @@ import { defineConfig, type Plugin } from "vite";
 import { WEB_CSP } from "./web-csp.ts";
 
 // The demo's response headers, for Cloudflare's static assets (wrangler.demo.jsonc reads dist-demo/_headers): the web build's
-// CSP and headers (ADR-0009 decision 7), hashed assets cached for good and everything else never, and no search engine
-// indexing an invented company.
+// CSP and headers (ADR-0009 decision 7), and no search engine indexing an invented company. A hashed asset is kept but asked
+// about each time, not cached for good as the portal's are: these headers go on a 404 too, and in the first seconds after the
+// deploy of 2026-12-22 the new files were 404s, which a browser would have kept for a year.
 function demoHeaders(): Plugin {
   const headers = [
     "/*",
@@ -19,7 +20,7 @@ function demoHeaders(): Plugin {
     "  Cache-Control: no-store",
     "/assets/*",
     "  ! Cache-Control",
-    "  Cache-Control: public, max-age=31536000, immutable",
+    "  Cache-Control: public, max-age=0, must-revalidate",
     "",
   ].join("\n");
   return {

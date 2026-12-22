@@ -13,6 +13,7 @@ import { newId, plain } from "../lib/calculation.ts";
 import { api, type EconomicInvoice, errorCode } from "../lib/ipc.ts";
 import { localToday } from "../lib/phases.ts";
 import { MAC } from "../lib/platform.ts";
+import { useRecordHistory } from "../lib/record-history.ts";
 import { mayWrite, type Names, type RecordHead, type Records, type RecordsFailure, recordsHere } from "../lib/records.ts";
 import type { StadeFile } from "../lib/stade-file.ts";
 import {
@@ -169,6 +170,11 @@ export function StadeView({
   }, [read]);
 
   const open = (at: Opened) => setOpened({ at, n: (opened?.n ?? 0) + 1 });
+  // Back in the browser closes an open one too, to the list (lib/record-history.ts).
+  const close = useRecordHistory(opened !== null, () => {
+    setOpened(null);
+    void read(true);
+  });
   const writes = mayWrite(role, STADE_KIND);
   const ready = list.state === "ready" ? list : null;
   const make = (project: string | null) => {
@@ -222,10 +228,7 @@ export function StadeView({
           kept={ready?.kept ?? []}
           openOther={(id) => open({ kind: "stored", id })}
           toPaymentPlans={toPaymentPlans}
-          close={() => {
-            setOpened(null);
-            void read(true);
-          }}
+          close={close}
           changed={(id) => {
             // Saved, a new one is itself from now on: coming back opens it, not a copy not saved yet (the QC of 2026-12-21).
             lastOpened = { kind: "stored", id };

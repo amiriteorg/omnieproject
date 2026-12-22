@@ -33,10 +33,28 @@ async function page(portfolio = p) {
   );
   const names = await pg.locator(".tl-row .tl-number").allInnerTexts();
   check("projects run earliest start first", names.join(",") === "039,036,038,041,044", names.join(","));
+  // How far along each is, beside when it runs: the share of its cost budget spent, over it in red.
+  const used = await pg.locator(".tl-row").evaluateAll((l) =>
+    l.map((e) => {
+      const v = e.querySelector(".meter-value");
+      return {
+        text: v?.textContent.replace(/\s/g, " ") ?? null,
+        red: v?.classList.contains("neg") ?? false,
+        label: e.getAttribute("aria-label").replace(/\s/g, " "),
+      };
+    }),
+  );
+  check(
+    "each project says how much of its budget is spent, in red over it, and its name says so too",
+    used.some((u) => u.text !== null) &&
+      used.every((u) => u.text === null || (u.label.includes(`${u.text} af budget`) && u.red === Number.parseInt(u.text, 10) > 100)),
+    JSON.stringify(used.map((u) => [u.text, u.red])),
+  );
   const label = (await pg.locator(".tl-row").first().getAttribute("aria-label"))?.replaceAll(" ", " ") ?? "";
   check(
     "a row says its months, how many have figures, the last, and its status",
-    label === "039 Amagerbrogade 140: oktober 2025 til december 2026, tal i 14 af 15 måneder, sidst i november 2026, Kræver handling",
+    label.replace(/\s/g, " ") ===
+      "039 Amagerbrogade 140 78 % af budget: oktober 2025 til december 2026, tal i 14 af 15 måneder, sidst i november 2026, Kræver handling",
     label,
   );
   await pg.getByRole("button", { name: /Kun i gang/ }).click();
@@ -271,7 +289,11 @@ for (const width of [760, 390]) {
   await pg.locator(".tl-rows").waitFor();
   const row = pg.locator(".tl-row", { has: pg.locator(".tl-number", { hasText: "036" }) });
   const label = (await row.getAttribute("aria-label")) ?? "";
-  check("a nameless project reads its number once", label.startsWith("036: ") && (await row.innerText()).trim() === "036", label);
+  check(
+    "a nameless project reads its number once",
+    /^036 106\s% af budget: /.test(label) && (await row.innerText()).replace(/\s+/g, " ").trim() === "036 106 %",
+    label,
+  );
   await pg.close();
 }
 {
