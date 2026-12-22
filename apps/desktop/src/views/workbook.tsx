@@ -1,5 +1,5 @@
 import { type DesktopUi, fill, formatAmount, type Lang } from "@omnie/localization";
-import { type Cell, cellName, isDateFormat, isError, readReference, tokens } from "@omnie/workbook";
+import { type Cell, cellName, isDateFormat, isError, type Look, type Restyle, readReference, tokens } from "@omnie/workbook";
 import {
   type ClipboardEvent,
   type KeyboardEvent,
@@ -24,6 +24,7 @@ import { type Block, blockName, type Clip, type Desk, type Edit, type Place, she
 import { edgeFrom, type Geometry, geometryOf, HEAD_HEIGHT, HEAD_WIDTH, indexAt, mergeAt } from "../lib/workbooks/geometry.ts";
 import { type Line, linesOf } from "../lib/workbooks/lines.ts";
 import { cellId, type Frame, SheetGrid, type Sight } from "./workbook-grid.tsx";
+import { LookTools } from "./workbook-tools.tsx";
 
 // One workbook, open (ADR-0012): on a computer or a tablet the sheet as Excel draws it, on a phone the same sheet as a list.
 // The keys are Excel's. Every change is a step ⌘Z takes back, and is kept in the browser as it is made.
@@ -511,6 +512,8 @@ function SheetDesk({
     work();
     after();
   };
+  const dress = (change: Restyle | ((look: Look) => Restyle)) =>
+    act(() => desk.dress(sheet, wholeBlock, typeof change === "function" ? (_row, _column, look) => change(look) : change));
   const fillFrom = (down: boolean) => {
     // ⌘D and ⌘R: the block's first row or column over the rest; one cell alone takes the one above or beside it.
     const single = down ? block.fromRow === block.toRow : block.fromColumn === block.toColumn;
@@ -567,6 +570,9 @@ function SheetDesk({
     } else if (held && letter === "a") {
       setAt({ row: 0, column: 0 });
       setTo(used);
+    } else if (held && !e.shiftKey && (letter === "b" || letter === "i" || letter === "u")) {
+      const look = desk.look({ sheet, ...at });
+      dress(letter === "b" ? { bold: !look.bold } : letter === "i" ? { italic: !look.italic } : { underline: !look.underline });
     } else if (held && letter === "d") fillFrom(true);
     else if (held && letter === "r") fillFrom(false);
     else if (held && letter === "s") save();
@@ -798,6 +804,7 @@ function SheetDesk({
             onBlur={leaveField}
           />
         </div>
+        <LookTools t={t} look={desk.look({ sheet, ...at })} dress={dress} line={(l) => act(() => desk.line(sheet, wholeBlock, l))} />
         {typing?.problem ? (
           <p id="workbook-problem" role="alert" className="m-0 flex-none border-line border-b px-3 py-1.5 text-[13px] text-bad">
             {typing.problem}

@@ -32,7 +32,13 @@ export function geometryOf(desk: Desk, sheet: number, rowHeight: number, measure
   const needs = new Map<number, number>();
   for (const cell of desk.file.book.cells(sheet)) {
     if (typeof cell.value !== "number" || inMerge(cell.row, cell.column)) continue;
-    needs.set(cell.column, Math.max(needs.get(cell.column) ?? 0, measure(desk.shows(cell), desk.file.look(cell).bold) + 16));
+    needs.set(
+      cell.column,
+      Math.max(
+        needs.get(cell.column) ?? 0,
+        (measure(desk.shows(cell), desk.file.look(cell).bold) * Math.max(10.4, desk.file.look(cell).size)) / 10.4 + 16,
+      ),
+    );
   }
   const x = [0];
   for (let c = 0; c < columns; c += 1) {

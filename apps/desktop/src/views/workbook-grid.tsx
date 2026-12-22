@@ -1,5 +1,5 @@
-import { type Cell, columnName, isError } from "@omnie/workbook";
-import { type ComponentProps, memo, type ReactNode } from "react";
+import { type Cell, columnName, type Edge, isError, type Look, SIDES } from "@omnie/workbook";
+import { type ComponentProps, Fragment, memo, type ReactNode } from "react";
 import { cn } from "../lib/utils.ts";
 import type { Block, Desk } from "../lib/workbooks/desk.ts";
 import { type Geometry, HEAD_HEIGHT, HEAD_WIDTH, mergeAt } from "../lib/workbooks/geometry.ts";
@@ -40,6 +40,15 @@ function GridCell({ row, column, ...props }: { row: number; column: number } & C
 }
 
 const LINE = "absolute bg-line";
+/** Fonts so usual that a sheet in them is drawn in Omnie's own, which every device has. */
+const USUAL = /^(?:calibri|arial|aptos|helvetica)/i;
+/** A size in points as it is drawn: the usual 10 and 11 as the page's own 13px, the rest beside it. */
+export const pixels = (size: number): number => (size >= 10 && size <= 11 ? 13 : Math.max(9, Math.min(48, Math.round(size * 1.25))));
+const WEIGHT = { thin: 1, dotted: 1, dashed: 1, medium: 2, double: 3, thick: 3 } as const;
+/** The file's own colours. On a dark page a pale one would glare and a dark one be lost, so each is brought half way over. */
+const COLORED = "bg-[var(--fill-behind)] dark:bg-[color-mix(in_srgb,var(--fill-behind)_26%,var(--surface))]";
+const INKED = "text-[var(--ink-own)] dark:text-[color-mix(in_srgb,var(--ink-own)_55%,white)]";
+const own = (look: Look) => ({ ...(look.fill ? { "--fill-behind": look.fill } : {}), ...(look.color ? { "--ink-own": look.color } : {}) });
 const HEAD =
   "absolute grid place-items-center overflow-hidden border-line border-r border-b bg-surface-2 text-[11.5px] text-ink-3 tabular-nums";
 
@@ -83,14 +92,15 @@ const Cells = memo(function Cells({
     if (!cell && !here) return null;
     const look = desk.file.look(cell);
     const said = text(cell);
-    if (said === "" && !look.filled && !merge && !here) return null;
+    const lined = SIDES.some((s) => look.edges[s]);
+    if (said === "" && !look.filled && !lined && !merge && !here) return null;
     const number = typeof cell?.value === "number";
     const wraps = look.wraps || (merge !== null && !number && merge.toRow > merge.fromRow);
     const across = look.across ?? (number || typeof cell?.value === "boolean" ? "right" : "left");
     let last = merge?.toColumn ?? column;
     // Words run on over the empty cells beside them, as in Excel.
     if (!number && !wraps && across === "left" && !merge && said !== "") {
-      const needs = measure(said, look.bold) + 14;
+      const needs = (measure(said, look.bold) * pixels(look.size)) / 13 + 14;
       while (
         last + 1 < g.columns &&
         leftOf(last + 1) - leftOf(column) < needs &&
@@ -103,23 +113,52 @@ const Cells = memo(function Cells({
     const height = topOf((merge?.toRow ?? row) + 1) - topOf(row);
     if (width === 0 || height === 0) return null;
     const doubt = desk.doubt(cell);
-    return (
+    // A cell's lines lie on the sheet's, so two cells' meet.
+    const edge = (side: (typeof SIDES)[number], e: Edge) => {
+      const thick = WEIGHT[e.weight];
+      const upright = side === "left" || side === "right";
+      const x = side === "right" ? leftOf(last + 1) : leftOf(column);
+      const y = side === "bottom" ? topOf((merge?.toRow ?? row) + 1) : topOf(row);
+      const kind = e.weight === "dotted" || e.weight === "dashed" || e.weight === "double" ? e.weight : "solid";
+      const from = Math.floor(thick / 2) + 1;
+      return (
+        <i
+          key={side}
+          aria-hidden="true"
+          data-edge={side}
+          className="absolute z-[1] border-ink"
+          style={{
+            left: upright ? x - from : x - 1,
+            top: upright ? y - 1 : y - from,
+            ...(upright
+              ? { height: height + 1, borderLeftWidth: thick, borderLeftStyle: kind }
+              : { width: width + 1, borderTopWidth: thick, borderTopStyle: kind }),
+            ...(e.color ? { borderColor: e.color } : {}),
+          }}
+        />
+      );
+    };
+    const edges = lined ? SIDES.flatMap((s) => (look.edges[s] ? [edge(s, look.edges[s])] : [])) : [];
+    const drawn = (
       <GridCell
         key={column}
         row={row}
         column={column}
         aria-selected={here || undefined}
         className={cn(
-          "absolute flex items-center overflow-hidden whitespace-pre px-1.5 text-ink",
+          "absolute flex overflow-hidden whitespace-pre px-1.5 text-ink",
+          look.down === "center" ? "items-center" : look.down === "top" ? "items-start pt-[2px]" : "items-end pb-[3px]",
           across === "right" && "justify-end text-right",
           across === "center" && "justify-center text-center",
-          wraps && "items-start whitespace-pre-wrap py-[3px] leading-[1.3]",
+          wraps && "whitespace-pre-wrap leading-[1.3]",
           look.bold && "font-[650]",
           look.italic && "italic",
-          look.filled ? "bg-surface-2" : (last > column || merge) && said !== "" && "bg-surface",
-          cell?.formula && cell.value === 0 && "text-ink-3",
+          look.underline && "underline underline-offset-2",
+          look.struck && "line-through",
+          look.fill ? COLORED : (last > column || merge) && said !== "" && "bg-surface",
+          cell?.formula && cell.value === 0 && !look.color && "text-ink-3",
+          look.color && INKED,
           isError(cell?.value) && "text-bad",
-          cell && desk.file.changed(cell) && "text-selected",
           doubt && "underline decoration-ink-3 decoration-wavy underline-offset-[3px]",
         )}
         style={{
@@ -128,11 +167,20 @@ const Cells = memo(function Cells({
           width: width - 1,
           height: height - 1,
           ...(look.indent > 0 ? { paddingLeft: 6 + look.indent * 9 } : {}),
-          ...(look.size > 13 ? { fontSize: Math.min(22, look.size) } : {}),
+          ...own(look),
+          ...(pixels(look.size) === 13 ? {} : { fontSize: pixels(look.size) }),
+          ...(USUAL.test(look.font) ? {} : { fontFamily: `"${look.font.replaceAll('"', "")}", system-ui, sans-serif` }),
         }}
       >
         <span className="min-w-0 overflow-hidden">{said}</span>
       </GridCell>
+    );
+    if (edges.length === 0) return drawn;
+    return (
+      <Fragment key={column}>
+        {drawn}
+        {edges}
+      </Fragment>
     );
   };
   const rows: ReactNode[] = [];
