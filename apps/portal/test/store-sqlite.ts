@@ -8,7 +8,12 @@ import type { Sql, SqlValue } from "../src/store/sql.ts";
 export function nodeSql(db = new DatabaseSync(":memory:")): Sql & { db: DatabaseSync } {
   return {
     db,
-    all: <T extends Record<string, SqlValue>>(query: string, ...bindings: SqlValue[]) => db.prepare(query).all(...bindings) as T[],
+    all: <T extends Record<string, SqlValue>>(query: string, ...bindings: SqlValue[]) =>
+      db
+        .prepare(query)
+        .all(...bindings.map((b) => (b instanceof ArrayBuffer ? new Uint8Array(b) : b)))
+        // Bytes as a Durable Object gives them.
+        .map((row) => Object.fromEntries(Object.entries(row).map(([k, v]) => [k, v instanceof Uint8Array ? v.slice().buffer : v]))) as T[],
     transaction<T>(body: () => T): T {
       db.exec("BEGIN");
       try {

@@ -17,13 +17,12 @@ export interface Ctx {
   cookies: string[];
 }
 
-/** The request's body as text, read in bytes with a bound (`limit`, MAX_BODY_BYTES unless a route allows more): a declared
- * Content-Length over the limit is refused without reading, and a body without one (or lying) is cut off as soon as it passes the
- * limit. null if it is too large. */
-export async function boundedText(request: Request, limit = MAX_BODY_BYTES): Promise<string | null> {
+/** The request's body, read with a bound: a declared Content-Length over the limit is refused without reading, and a body
+ * without one (or lying) is cut off as soon as it passes the limit. null if it is too large. */
+export async function boundedBytes(request: Request, limit: number): Promise<Uint8Array | null> {
   const declared = request.headers.get("content-length");
   if (declared !== null && (!/^\d{1,9}$/.test(declared) || Number(declared) > limit)) return null;
-  if (!request.body) return "";
+  if (!request.body) return new Uint8Array(0);
   const reader = request.body.getReader();
   const chunks: Uint8Array[] = [];
   let total = 0;
@@ -43,7 +42,13 @@ export async function boundedText(request: Request, limit = MAX_BODY_BYTES): Pro
     bytes.set(chunk, at);
     at += chunk.byteLength;
   }
-  return new TextDecoder().decode(bytes);
+  return bytes;
+}
+
+/** The request's body as text, bounded in bytes (`limit`, MAX_BODY_BYTES unless a route allows more). null if it is too large. */
+export async function boundedText(request: Request, limit = MAX_BODY_BYTES): Promise<string | null> {
+  const bytes = await boundedBytes(request, limit);
+  return bytes && new TextDecoder().decode(bytes);
 }
 
 /** The request's JSON body as an object, or null if it is missing, too large (in bytes), not JSON or not an object. */

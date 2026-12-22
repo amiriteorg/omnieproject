@@ -106,7 +106,7 @@ describe("the store in workerd", () => {
     await refused(`UPDATE record SET version = 2, title = 'x' WHERE id = '${id}'`, "OMN01");
     expect(await call("org-rules", "probe", "SELECT n FROM schema_migration")).toEqual({
       ok: true,
-      rows: [{ n: 1 }, { n: 2 }, { n: 3 }, { n: 4 }],
+      rows: [{ n: 1 }, { n: 2 }, { n: 3 }, { n: 4 }, { n: 5 }],
     });
   });
 
@@ -118,5 +118,29 @@ describe("the store in workerd", () => {
     ]);
     expect(answer).toMatchObject({ ok: false, error: expect.stringContaining("OMN05") });
     expect(await call("org-rollback", "get", "calculation", id)).toMatchObject({ head: { version: 1 } });
+  });
+
+  it("keeps a workbook's file byte for byte over many pieces, and erases it whole (ADR-0012)", async () => {
+    const org = "org-workbooks";
+    const about = { name: "Tilbud.xlsx", project: null, sheets: 2, formulas: 3, same: 3 };
+    const changes = { cells: [{ s: 0, r: 1, c: 1, v: 5, look: 0 }], looks: [] };
+    const made = await call(org, "createWorkbook", { about, bytes: { $bytes: 2_500_001 }, changes, note: null, actor: anna, at: AT });
+    expect(made).toMatchObject({ ok: true, head: { version: 1, name: "Tilbud.xlsx" } });
+    const id = made.head?.id as string;
+    expect(await call(org, "workbook", id)).toMatchObject({ changes, bytes: { $bytes: 2_500_001, whole: true } });
+    const save = (expected: number) =>
+      call(org, "saveWorkbook", { id, expected, about, changes, file: made.file, note: null, actor: bo, at: AT });
+    expect(await save(1)).toMatchObject({ ok: true, head: { version: 2 } });
+    expect(await save(1)).toMatchObject({ ok: false, error: "conflict", head: { version: 2 } });
+    const refused = async (statement: string, code: string) =>
+      expect(await call(org, "probe", statement)).toMatchObject({ ok: false, error: expect.stringContaining(code) });
+    await refused("DELETE FROM workbook_piece WHERE n = 1", "OMN11");
+    await refused("DELETE FROM workbook", "OMN11");
+    await refused("UPDATE workbook SET name = NULL, erased_at = 'x', erased_by = 'x', erased_by_name = 'x'", "CHECK");
+    expect(await call(org, "eraseWorkbook", { id, note: "Kunden bad om det", actor: anna, at: AT })).toBe(true);
+    for (const table of ["workbook_version", "workbook_piece", "workbook_file"])
+      expect(await call(org, "probe", `SELECT count(*) AS n FROM ${table}`)).toEqual({ ok: true, rows: [{ n: 0 }] });
+    expect(await call(org, "workbook", id)).toBeNull();
+    expect(await call(org, "workbooks")).toMatchObject({ workbooks: [], erased: [{ id, note: "Kunden bad om det" }] });
   });
 });

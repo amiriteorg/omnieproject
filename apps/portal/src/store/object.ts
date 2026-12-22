@@ -27,6 +27,15 @@ import {
   type Written,
 } from "./records.ts";
 import type { Sql, SqlValue } from "./sql.ts";
+import type {
+  CreateWorkbookInput,
+  ErasedWorkbook,
+  EraseWorkbookInput,
+  SaveWorkbookInput,
+  StoredWorkbook,
+  WorkbookHead,
+  WorkbookWritten,
+} from "./workbooks.ts";
 
 export class OrgStore extends DurableObject<Env> implements OrgRecords {
   readonly #store: RecordStore;
@@ -88,5 +97,23 @@ export class OrgStore extends DurableObject<Env> implements OrgRecords {
   }
   quotesOf(calculation: string): Promise<string[]> {
     return this.#store.quotesOf(calculation);
+  }
+  workbooks(): Promise<{ readonly workbooks: WorkbookHead[]; readonly erased: ErasedWorkbook[] }> {
+    return this.#store.workbooks();
+  }
+  workbook(id: string, version?: number): Promise<StoredWorkbook | null> {
+    return this.#store.workbook(id, version);
+  }
+  workbookHistory(id: string): Promise<VersionInfo[] | null> {
+    return this.#store.workbookHistory(id);
+  }
+  createWorkbook(input: CreateWorkbookInput): Promise<WorkbookWritten> {
+    return this.#store.createWorkbook(input);
+  }
+  saveWorkbook(input: SaveWorkbookInput): Promise<WorkbookWritten> {
+    return this.#store.saveWorkbook(input);
+  }
+  eraseWorkbook(input: EraseWorkbookInput): Promise<boolean> {
+    return this.#store.eraseWorkbook(input);
   }
 }

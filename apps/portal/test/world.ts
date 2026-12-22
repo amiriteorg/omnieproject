@@ -54,6 +54,7 @@ export interface Response2 {
   status: number;
   headers: Headers;
   text: string;
+  bytes: Uint8Array;
   json: Record<string, Json>;
   setCookies: string[];
 }
@@ -73,7 +74,7 @@ export class Client {
   /** What a browser's page of the portal sends: same-origin, with Origin on writes and the cookies it holds. */
   async request(
     path: string,
-    init: { method?: string; json?: unknown; headers?: Record<string, string>; bare?: boolean } = {},
+    init: { method?: string; json?: unknown; body?: Uint8Array<ArrayBuffer>; headers?: Record<string, string>; bare?: boolean } = {},
   ): Promise<Response2> {
     const method = init.method ?? (init.json !== undefined ? "POST" : "GET");
     const headers = new Headers(init.headers);
@@ -83,7 +84,7 @@ export class Client {
     }
     if (!headers.has("cf-connecting-ip")) headers.set("cf-connecting-ip", this.ip);
     if (this.jar.size > 0) headers.set("cookie", [...this.jar].map(([k, v]) => `${k}=${v}`).join("; "));
-    let body: string | undefined;
+    let body: string | Uint8Array<ArrayBuffer> | undefined = init.body;
     if (init.json !== undefined) {
       body = JSON.stringify(init.json);
       headers.set("content-type", "application/json");
@@ -103,12 +104,13 @@ export class Client {
       if (value === "" || maxAge === "Max-Age=0") this.jar.delete(name);
       else this.jar.set(name, value);
     }
-    const text = await response.text();
+    const bytes = new Uint8Array(await response.arrayBuffer());
+    const text = new TextDecoder().decode(bytes);
     let parsed: Record<string, Json> = {};
     try {
       parsed = JSON.parse(text);
     } catch {}
-    return { status: response.status, headers: response.headers, text, json: parsed, setCookies };
+    return { status: response.status, headers: response.headers, text, bytes, json: parsed, setCookies };
   }
 
   get(path: string, headers?: Record<string, string>) {
