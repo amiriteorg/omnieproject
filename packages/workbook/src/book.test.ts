@@ -140,6 +140,16 @@ describe("cells read in a formula", () => {
     expect(answerOf(book, "C9")).toEqual(error("#VALUE!"));
   });
 
+  it("rounds, cuts and dates each value of an area where an array is asked for", () => {
+    const cells = { A1: 10.005, A2: 20.004, A3: "Stål", B1: 50, B2: 25, C1: serialOf(2026, 0, 5), C2: serialOf(2026, 1, 9) };
+    expect(worked("SUMPRODUCT(ROUND(A1:A2*B1:B2/100,2))", cells)).toBe(10);
+    expect(worked("SUMPRODUCT(ROUND(A1:A2,0)*(MONTH(C1:C2)=2))", cells)).toBe(20);
+    expect(worked("SUMPRODUCT(MOD(B1:B2,20))", cells)).toBe(15);
+    expect(worked("SUMPRODUCT(ROUND(A1:A3,0))", cells)).toEqual(error("#VALUE!"));
+    const book = bookOf({ Ark: { A1: 1.4, A2: 2.6, B2: "=ROUND(A1:A2,0)", C2: "=ABS(A1:A2)", C9: "=ROUND(A1:A2,0)" } });
+    expect([answerOf(book, "B2"), answerOf(book, "C2"), answerOf(book, "C9")]).toEqual([3, 2.6, error("#VALUE!")]);
+  });
+
   it("lets an error through, and says where a formula goes round in a ring", () => {
     const book = bookOf({ Ark: { A1: "=1/0", A2: "=SUM(A1,5)", A3: '=IFERROR(A2,"–")', B1: "=B2", B2: "=B1" } });
     expect([answerOf(book, "A2"), answerOf(book, "A3")]).toEqual([error("#DIV/0!"), "–"]);

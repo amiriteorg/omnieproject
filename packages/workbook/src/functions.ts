@@ -712,4 +712,39 @@ export const TAKES_ERRORS: ReadonlySet<string> = new Set([
   "COUNTA",
   "N",
 ]);
+/** The ones that answer for one value at a time. Given several, in a SUMPRODUCT or an array formula, they answer for each. */
+export const ONE_BY_ONE: ReadonlySet<string> = new Set(
+  (
+    "ROUND ROUNDUP ROUNDDOWN TRUNC MROUND CEILING CEILING.MATH FLOOR FLOOR.MATH EVEN INT ABS SIGN SQRT EXP LN LOG LOG10 POWER MOD " +
+    "LEFT RIGHT MID LEN TRIM CLEAN UPPER LOWER PROPER SUBSTITUTE REPLACE FIND SEARCH TEXT VALUE NUMBERVALUE REPT EXACT CHAR UNICHAR " +
+    "CODE FIXED CONCATENATE DATE YEAR MONTH DAY HOUR MINUTE SECOND TIME DATEVALUE WEEKDAY ISOWEEKNUM DAYS DATEDIF"
+  )
+    .split(" ")
+    .filter((name) => FUNCTIONS.has(name)),
+);
+/** `f` for each of the values it is given; a grid of one row, one column or one value is used again beside a larger one. */
+export function oneByOne(f: WorkbookFunction, given: readonly Argument[]): Value | Grid {
+  const grids = given.map((g) => (isGrid(g) ? g.used() : g));
+  const [rows, columns] = grids.reduce<[number, number]>(
+    ([r, c], g) => (isGrid(g) ? [Math.max(r, g.rows), Math.max(c, g.columns)] : [r, c]),
+    [1, 1],
+  );
+  if (rows * columns === 1) return f(...grids);
+  return build(rows, columns, (r, c) => {
+    const here = grids.map((g) => {
+      if (!isGrid(g)) return g;
+      if ((g.rows > 1 && r >= g.rows) || (g.columns > 1 && c >= g.columns)) return NA;
+      return g.at(g.rows === 1 ? 0 : r, g.columns === 1 ? 0 : c);
+    });
+    const wrong = here.find(isError);
+    if (wrong) return wrong;
+    try {
+      return single(f(...here));
+    } catch (e) {
+      // One value that can't be worked out is an error in its own place, not in the others'.
+      if (e instanceof Fault) return e.error;
+      throw e;
+    }
+  });
+}
 export { isGrid };
