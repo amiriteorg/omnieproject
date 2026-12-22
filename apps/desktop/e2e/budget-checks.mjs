@@ -122,7 +122,7 @@ const toList = async (pg) => {
   check(
     "in the list: the project, none approved yet, the original a draft; the calculation no longer waits",
     /048 Lyngby Hovedgade 22\s+Intet godkendt endnu[\s\S]*Oprindeligt budget, kladde/.test(listed) &&
-      (await pg.locator(".budgets-ready").count()) === 0,
+      (await pg.locator(".budgets-ready li", { hasText: "Lyngby Hovedgade 22" }).count()) === 0,
     listed,
   );
 
@@ -594,12 +594,13 @@ for (const theme of ["light", "dark"]) {
     .evaluateAll((els) =>
       els.map((li) => ({ text: li.innerText.replace(/\s+/g, " "), said: li.querySelector('[data-flaw="sold-twice"] svg') !== null })),
     );
+  // The demo has other sold ones, one for each of their projects: those say nothing.
+  const twice = lines.filter((l) => l.text.includes("048"));
   check(
-    "two sold calculations for one project: each says so, with the icon",
-    lines.length === 2 &&
-      lines.every(
-        (l) => l.said && l.text.includes("048") && l.text.includes("Projektet har 2 solgte kalkulationer. Et budget laves af én."),
-      ),
+    "two sold calculations for one project: each says so, with the icon, and no other does",
+    twice.length === 2 &&
+      twice.every((l) => l.said && l.text.includes("Projektet har 2 solgte kalkulationer. Et budget laves af én.")) &&
+      lines.every((l) => l.said === twice.includes(l)),
     JSON.stringify(lines),
   );
   await pg.close();
