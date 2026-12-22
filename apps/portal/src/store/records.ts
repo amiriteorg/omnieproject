@@ -149,7 +149,22 @@ export interface OrgRecords extends OrgWorkbooks {
   quotes(): Promise<{ readonly quotes: QuoteRow[]; readonly cut: boolean }>;
   /** The IDs of the quotes that name this calculation: one, or none. */
   quotesOf(calculation: string): Promise<string[]>;
+  /** A calculation's offer number, "2026-014" (OMN12); null where no offer of it was made. */
+  offerNumber(calculation: string): Promise<string | null>;
+  /** The number its offers have, given now if it has none: the next of `year`. Null where there is no such calculation. */
+  giveOfferNumber(input: OfferNumberInput): Promise<string | null>;
 }
+
+export interface OfferNumberInput {
+  readonly calculation: string;
+  readonly year: number;
+  readonly actor: Actor;
+  readonly at: string;
+}
+
+/** An offer's number as it is written: its year, and its place in it, three digits or more. */
+const offerNumber = (year: SqlValue | undefined, n: SqlValue | undefined): string =>
+  `${Number(year)}-${String(Number(n)).padStart(3, "0")}`;
 
 /** A calculation with its quote, as `quotes` gives them. */
 export interface QuoteRow {
@@ -160,6 +175,8 @@ export interface QuoteRow {
   readonly quote: { readonly id: string; readonly version: number; readonly body: Record<string, unknown> } | null;
   /** The first line of who it is to. */
   readonly customer: string | null;
+  /** Its offers' number, "2026-014"; null until one is made. */
+  readonly number: string | null;
 }
 
 /** What `newest` may be asked for: the records of some projects, of one person (the subject), or of one month (a kind
@@ -536,10 +553,12 @@ export class RecordStore extends WorkbookStore implements OrgRecords {
     const rows = this.#sql.all(
       `SELECT r.kind, r.id, r.project, r.subject, r.title, r.version, r.state, r.created_at, r.created_by, r.updated_at,
               r.updated_by, r.approved_at, r.approved_by, r.approved_role, r.approved_note, c.text AS customer,
-              json_extract(v.body, '$.figures.price') AS price, json_extract(v.body, '$.currency') AS currency
+              json_extract(v.body, '$.figures.price') AS price, json_extract(v.body, '$.currency') AS currency,
+              o.year AS offer_year, o.n AS offer_n
          FROM record r
          JOIN record_version v ON v.kind = r.kind AND v.id = r.id AND v.version = r.version
          LEFT JOIN customer c ON c.kind = r.kind AND c.id = r.id
+         LEFT JOIN offer_number o ON o.calculation = r.id
         WHERE r.kind = 'calculation'
         ORDER BY r.updated_at DESC, r.id LIMIT ?`,
       READ_LIMIT.quotes + 1,
@@ -562,6 +581,7 @@ export class RecordStore extends WorkbookStore implements OrgRecords {
         currency: text(row.currency),
         quote: quotes.get(String(row.id)) ?? null,
         customer: text(row.customer)?.split("\n")[0]?.trim() || null,
+        number: row.offer_n === null ? null : offerNumber(row.offer_year, row.offer_n),
       })),
       cut: rows.length > READ_LIMIT.quotes,
     };
@@ -576,6 +596,34 @@ export class RecordStore extends WorkbookStore implements OrgRecords {
         calculation,
       )
       .map((row) => String(row.id));
+  }
+
+  async offerNumber(calculation: string): Promise<string | null> {
+    return this.#offerNumber(calculation);
+  }
+
+  #offerNumber(calculation: string): string | null {
+    const [r] = this.#sql.all("SELECT year, n FROM offer_number WHERE calculation = ?", calculation);
+    return r ? offerNumber(r.year, r.n) : null;
+  }
+
+  async giveOfferNumber({ calculation, year, actor, at }: OfferNumberInput): Promise<string | null> {
+    return this.#sql.transaction((): string | null => {
+      if (!this.#head("calculation", calculation)) return null;
+      const has = this.#offerNumber(calculation);
+      if (has !== null) return has;
+      this.#sql.all(
+        `INSERT INTO offer_number (calculation, year, n, at, by, by_name)
+         SELECT ?, ?, ifnull(max(n), 0) + 1, ?, ?, ? FROM offer_number WHERE year = ?`,
+        calculation,
+        year,
+        at,
+        actor.id,
+        actor.name,
+        year,
+      );
+      return this.#offerNumber(calculation);
+    });
   }
 
   #version(kind: string, id: string, n: number, body: string, sum: string, actor: Actor, at: string, note: string | null): void {

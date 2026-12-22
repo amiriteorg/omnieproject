@@ -682,9 +682,17 @@ const pick = (pg, name, buffer) => pg.locator('input[type="file"]').setInputFile
   await offer.getByRole("button", { name: "Tilbud som PDF" }).click();
   await offer.getByText(/^Gemt som tilbud-.+\.pdf\.$/).waitFor({ timeout: 15_000 });
   const numbered = await lastPdf();
+  const offerNr = numbered.name.slice(7, 15);
   check(
-    "Tilbud som PDF: numbered by the record's version, its prices and recipient, never its cost, no draft mark",
-    /^tilbud-[0-9A-F]{8}-1-\d{4}-\d{2}-\d{2}\.pdf$/.test(numbered.name) &&
+    "the panel says the number the offer was given",
+    (await offer.getByText(`Tilbud nr. ${offerNr}`, { exact: true }).count()) === 1,
+    offerNr,
+  );
+  check(
+    "Tilbud som PDF: numbered in the year's own series, its prices and recipient, never its cost, no draft mark",
+    /^tilbud-\d{4}-\d{3}-\d{4}-\d{2}-\d{2}\.pdf$/.test(numbered.name) &&
+      numbered.text.includes(`(${offerNr}) Tj`) &&
+      numbered.text.includes(`(Tilbud ${offerNr} \\267 v1) Tj`) &&
       numbered.text.startsWith("%PDF-1.") &&
       numbered.text.includes("(Tilbud nr.) Tj") &&
       numbered.text.includes("(Eksempelvej 7) Tj") &&
@@ -721,12 +729,14 @@ const pick = (pg, name, buffer) => pg.locator('input[type="file"]').setInputFile
     draft.name,
   );
   await offer.getByRole("button", { name: "Gem og lav tilbud som PDF" }).click();
-  await offer.getByText(/^Gemt som tilbud-[0-9A-F]{8}-2-.+\.pdf\.$/).waitFor({ timeout: 15_000 });
+  await offer.getByText(/^Gemt som tilbud-\d{4}-\d{3}-\d{4}-\d{2}-\d{2}\.pdf\.$/).waitFor({ timeout: 15_000 });
   const second = await lastPdf();
   check(
-    "Gem og lav tilbud som PDF: saved as version 2 and made from it, its text under the type's name",
+    "Gem og lav tilbud som PDF: saved as version 2 and made from it with the same number, its text under the type's name",
     (await message(pg)) === "Gemt som version 2." &&
       (await pg.locator(".save-bar").count()) === 0 &&
+      second.name === numbered.name &&
+      second.text.includes(`(Tilbud ${offerNr} \\267 v2) Tj`) &&
       second.text.includes("(Galvaniseret st\\345l") &&
       second.text.includes("(Netto 8 dage.) Tj") &&
       !second.text.includes("UDKAST"),

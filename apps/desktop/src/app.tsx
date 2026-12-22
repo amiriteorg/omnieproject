@@ -610,13 +610,23 @@ export function App() {
   const readRecords = async (): Promise<PaletteRecord[]> => {
     const records = await recordsHere(recordsOf);
     if (!records) return [];
-    const [calculations, firms, invoices, crew] = await Promise.all([
-      records.list("calculation"),
+    // The calculations with their offers' numbers; without them where there are more than that read takes.
+    const calculationsOf = async () => {
+      const got = await records.quotes();
+      if (!got.ok || got.value.cut) return { listed: await records.list("calculation"), offers: new Map<string, string | null>() };
+      const { quotes, names } = got.value;
+      return {
+        listed: { ok: true as const, value: { records: quotes.map((q) => q.head), names } },
+        offers: new Map(quotes.map((q) => [q.head.id, q.number])),
+      };
+    };
+    const [{ listed: calculations, offers }, firms, invoices, crew] = await Promise.all([
+      calculationsOf(),
       records.list("subcontract"),
       records.list("subcontract-invoice"),
       crewNames(records, recordsRole),
     ]);
-    const of = (kind: PaletteRecord["kind"], got: typeof calculations): PaletteRecord[] =>
+    const of = (kind: PaletteRecord["kind"], got: Awaited<ReturnType<typeof records.list>>): PaletteRecord[] =>
       got.ok
         ? got.value.records.map(({ id, project, title }) => {
             const number = project ?? "";
@@ -625,7 +635,7 @@ export function App() {
           })
         : [];
     return [
-      ...of("calculation", calculations),
+      ...of("calculation", calculations).map((r) => ({ ...r, offer: offers.get(r.id) ?? null })),
       ...of("firm", firms),
       ...of("invoice", invoices),
       ...crew.map(({ id, name }): PaletteRecord => ({ kind: "person", id, number: "", name })),

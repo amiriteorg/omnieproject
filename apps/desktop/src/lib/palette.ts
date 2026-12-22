@@ -73,6 +73,8 @@ export interface PaletteRecord {
   readonly id: string;
   readonly number: string;
   readonly name: string;
+  /** A calculation's offer number ("2026-014"), once an offer of it is made. */
+  readonly offer?: string | null;
 }
 
 /** Those that fit what was typed, one kind after another, the best of each first. A number is found with its hyphen or
@@ -82,7 +84,10 @@ export function findRecords(records: readonly PaletteRecord[], query: string): P
     findProjects(
       records
         .filter((r) => r.kind === kind)
-        .map((of) => ({ of, number: of.number, name: of.name.includes("-") ? `${of.name} ${of.name.replaceAll("-", "")}` : of.name })),
+        .map((of) => {
+          const name = of.offer ? `${of.name} ${of.offer}` : of.name;
+          return { of, number: of.number, name: name.includes("-") ? `${name} ${name.replaceAll("-", "")}` : name };
+        }),
       query,
     ).map((x) => x.of),
   );

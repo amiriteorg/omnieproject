@@ -3821,6 +3821,7 @@ export const desktopDa: DesktopUi = {
       fileWord: "tilbud",
       sheet: "Tilbud",
       quote: "Tilbud",
+      number: "Tilbud nr.",
       customer: "Kunde",
       stage: "Status",
       value: "Pris ekskl. moms",

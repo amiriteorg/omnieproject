@@ -3816,6 +3816,7 @@ const EN = {
       fileWord: "quotes",
       sheet: "Quotes",
       quote: "Quote",
+      number: "Quote no.",
       customer: "Customer",
       stage: "Status",
       value: "Price excl. VAT",

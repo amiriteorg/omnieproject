@@ -22,7 +22,7 @@ import {
   recipientText,
   today,
 } from "../lib/offer-document.ts";
-import type { Records } from "../lib/records.ts";
+import type { Records, RecordsFailure } from "../lib/records.ts";
 import { cn } from "../lib/utils.ts";
 import { NumberField, TextArea, TextField } from "./calculation-fields.tsx";
 
@@ -56,6 +56,7 @@ export function OfferPanel({
   shown,
   sender,
   customer,
+  failure,
   saveFirst,
 }: {
   t: DesktopUi;
@@ -78,6 +79,8 @@ export function OfferPanel({
     readonly writes: boolean;
     readonly erases: boolean;
   };
+  /** Why the store didn't do what was asked, in words. */
+  failure: (f: RecordsFailure) => string;
   /** Saves the changes, answering with what was saved, or why it wasn't; null where there is nothing to save, or it
    * can't be. */
   saveFirst: (() => Promise<SavedOffer | { readonly failed: string }>) | null;
@@ -100,6 +103,18 @@ export function OfferPanel({
       now();
     };
   }, [kept]);
+  /** The number the calculation's offers have, once one is made. */
+  const [number, setNumber] = useState<string | null>(null);
+  useEffect(() => {
+    let here = true;
+    if (customer.id !== null)
+      void customer.records.offerNumber(customer.id).then((got) => {
+        if (here && got.ok) setNumber(got.value);
+      });
+    return () => {
+      here = false;
+    };
+  }, [customer.records, customer.id]);
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState<Status>(null);
   const toField = useRef<HTMLTextAreaElement>(null);
@@ -113,13 +128,14 @@ export function OfferPanel({
       return same && x.offer ? x : { ...x, offer: next };
     }, `offer:${key}`);
 
-  const source = (calculation: Calculation, saved: OfferSource["saved"], ownTitle: string): OfferSource => ({
+  const source = (calculation: Calculation, saved: OfferSource["saved"], ownTitle: string, given = number): OfferSource => ({
     title: ownTitle,
     calculation,
     figures: calculation === calc ? figures : calculate(calculation),
     sender,
     to: recipientLines(to),
     saved,
+    number: given,
     today: today(),
   });
   const flaws = offerFlaws(o, source(calc, shown, title));
@@ -127,7 +143,20 @@ export function OfferPanel({
   const checks = flaws.filter((f) => f.level !== "stop" && f.code !== "draft");
 
   const make = async (from: { calculation: Calculation; saved: OfferSource["saved"]; title: string }) => {
-    const made = offerDocument(o, lang, source(from.calculation, from.saved, from.title));
+    // A numbered offer has its number before it is made: given by the store, the same however often it is made. Someone who
+    // may only read gets the one it has.
+    let given = number;
+    if (from.saved && given === null) {
+      const { records, writes } = customer;
+      const got = await (writes ? records.giveOfferNumber(from.saved.id) : records.offerNumber(from.saved.id));
+      if (!got.ok) {
+        setStatus({ text: failure(got.failure), alert: true });
+        return;
+      }
+      given = got.value;
+      setNumber(given);
+    }
+    const made = offerDocument(o, lang, source(from.calculation, from.saved, from.title, given));
     if (!made.ok) {
       setStatus({ text: p.flaws[made.reason], alert: true });
       return;
@@ -231,7 +260,7 @@ export function OfferPanel({
   const shownFlaws = [...flaws.filter((f) => f.level === "stop"), ...checks, ...flaws.filter((f) => f.code === "draft")];
   return (
     <Panel aria-labelledby="calc-offer" className="calc-offer">
-      <PanelHead id="calc-offer" title={p.heading} info={p.note} />
+      <PanelHead id="calc-offer" title={p.heading} description={number ? fill(t.offer.number, { number }) : undefined} info={p.note} />
       <div className="grid gap-5 px-5 pt-1 pb-5 @min-[760px]/work:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <div className="grid content-start gap-3">
           <div className="grid gap-1.5">

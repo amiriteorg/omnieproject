@@ -152,7 +152,7 @@ describe("what is written, found by name", () => {
     { kind: "invoice", id: "b1", number: "038", name: "Fugemester Nord ApS KF-131" },
     { kind: "person", id: "p1", number: "", name: "Nora Bech" },
     { kind: "firm", id: "f1", number: "038", name: "Fugemester Nord ApS" },
-    { kind: "calculation", id: "c1", number: "038", name: "Nordre Fasanvej 3" },
+    { kind: "calculation", id: "c1", number: "038", name: "Nordre Fasanvej 3", offer: "2026-014" },
   ];
   const ids = (query: string) => findRecords(records, query).map((r) => r.id);
   it("comes a kind at a time: calculations, firms, people, invoices", () => {
@@ -161,6 +161,10 @@ describe("what is written, found by name", () => {
   it("finds a number with its hyphen or without", () => {
     expect(ids("KF-131")).toEqual(["b1"]);
     expect(ids("kf131")).toEqual(["b1"]);
+  });
+  it("finds a calculation by its offer's number", () => {
+    expect(ids("2026-014")).toEqual(["c1"]);
+    expect(ids("2026014")).toEqual(["c1"]);
   });
   it("finds a project's own by its number, and nothing that doesn't fit", () => {
     expect(ids("38")).toEqual(["c1", "f1", "b1"]);

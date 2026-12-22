@@ -54,6 +54,29 @@ describe("the demo's records", () => {
     expect(await records.approve("quote", of("Fjordgade 17")?.quote?.id ?? "", 1, "x")).toMatchObject({ failure: { code: "forbidden" } });
   });
 
+  it("numbers offers in the year's own series, once each, those sent by the day they were", async () => {
+    const records = demoRecords(() => NOW);
+    const { quotes } = value(await records.quotes());
+    const sent = quotes
+      .flatMap((q) => {
+        const on = (q.quote?.body as { sent: { on: string } | null } | undefined)?.sent?.on;
+        return on ? [{ on, number: q.number ?? "" }] : [];
+      })
+      .sort((a, b) => a.number.localeCompare(b.number));
+    expect(sent.map((s) => s.on)).toEqual(sent.map((s) => s.on).sort());
+    expect(sent.every((s) => s.number.startsWith(`${s.on.slice(0, 4)}-`))).toBe(true);
+    expect(new Set(sent.map((s) => s.number)).size).toBe(sent.length);
+    const draft = quotes.find((q) => q.head.title === "Eksempelvej 7, tilbud")?.head.id ?? "";
+    expect(value(await records.offerNumber(draft))).toBeNull();
+    const given = value(await records.giveOfferNumber(draft));
+    const year = String(NOW.getFullYear());
+    const last = Math.max(...sent.filter((s) => s.number.startsWith(year)).map((s) => Number(s.number.slice(5))));
+    expect(given).toBe(`${year}-${String(last + 1).padStart(3, "0")}`);
+    expect(value(await records.giveOfferNumber(draft))).toBe(given);
+    expect(value(await records.offerNumber(draft))).toBe(given);
+    expect(await records.giveOfferNumber("nope")).toMatchObject({ failure: { code: "not-found" } });
+  });
+
   it("start with an approved and a draft calculation, both readable, with the figures worked out", async () => {
     const records = demoRecords(() => NOW);
     const { records: listed, names } = value(await records.list("calculation"));

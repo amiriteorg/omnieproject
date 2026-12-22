@@ -14,6 +14,7 @@
 // | OMN09 | A customer's details are never in a version or the audit trail: they are blanked for good (migration 3). |
 // | OMN10 | The crew plan is the organization's one, kept only as it stands; its trail says who and when, never what (migration 4). |
 // | OMN11 | A workbook is erased whole or not at all, by a named person with a reason, and nothing is put in it again (migration 5). |
+// | OMN12 | An offer's number is the organization's next of its year, given to a calculation once: never changed, never given again (migration 6). |
 //
 // The audit trail is the database's job, as in ADR-0005: triggers write it, in the same transaction as the change, from what
 // the change itself says (who, when, which version), so no write is left out of it.
@@ -336,5 +337,32 @@ export const MIGRATIONS: readonly (readonly string[])[] = [
      BEGIN SELECT RAISE(ABORT, 'OMN04: the audit trail is append-only'); END`,
     `CREATE TRIGGER workbook_event_never_deleted BEFORE DELETE ON workbook_event
      BEGIN SELECT RAISE(ABORT, 'OMN04: the audit trail is append-only'); END`,
+  ],
+  // 6. An offer's number (ADR-0010 amendment 5): 2026-014, the organization's own series, begun again each year. Given to a
+  // calculation when its first offer is made, and its for good, so two offers never share one and a number never points at
+  // another job. Who had it given and when is its own row, which nothing changes.
+  [
+    `CREATE TABLE offer_number (
+      calculation TEXT NOT NULL PRIMARY KEY CHECK (length(calculation) = 36),
+      year INTEGER NOT NULL CHECK (typeof(year) = 'integer' AND year BETWEEN 2000 AND 9999),
+      n INTEGER NOT NULL CHECK (typeof(n) = 'integer' AND n >= 1),
+      at TEXT NOT NULL CHECK (length(at) > 0),
+      by TEXT NOT NULL CHECK (length(by) > 0),
+      by_name TEXT NOT NULL CHECK (length(by_name) > 0),
+      UNIQUE (year, n)
+    ) WITHOUT ROWID`,
+    `CREATE TRIGGER offer_number_given BEFORE INSERT ON offer_number
+     BEGIN
+       SELECT RAISE(ABORT, 'OMN12: an offer number is a calculation''s')
+         WHERE NOT EXISTS (SELECT 1 FROM record WHERE kind = 'calculation' AND id = NEW.calculation);
+       SELECT RAISE(ABORT, 'OMN12: a calculation keeps the offer number it has')
+         WHERE EXISTS (SELECT 1 FROM offer_number WHERE calculation = NEW.calculation);
+       SELECT RAISE(ABORT, 'OMN12: an offer number is the next of its year')
+         WHERE NEW.n IS NOT (SELECT ifnull(max(n), 0) + 1 FROM offer_number WHERE year = NEW.year);
+     END`,
+    `CREATE TRIGGER offer_number_never_changed BEFORE UPDATE ON offer_number
+     BEGIN SELECT RAISE(ABORT, 'OMN12: an offer number is never changed'); END`,
+    `CREATE TRIGGER offer_number_never_deleted BEFORE DELETE ON offer_number
+     BEGIN SELECT RAISE(ABORT, 'OMN12: an offer number is never given again'); END`,
   ],
 ];

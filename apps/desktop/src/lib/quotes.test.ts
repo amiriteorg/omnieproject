@@ -36,6 +36,7 @@ function row(
     currency,
     quote: quote ? { id: `q${n}`, version: 1, body: { ...newQuote(id), ...quote } } : null,
     customer: null,
+    number: null,
   };
 }
 const sale = (...a: Parameters<typeof row>) => saleOf(row(...a), TODAY);
@@ -165,7 +166,8 @@ describe("the figures and charts", () => {
   it("exports every quote, with a total only where there is one currency", () => {
     const report = quotesReport(desktopUi("da").quotes, all);
     expect(report.tables[0]?.rows).toHaveLength(all.length);
-    expect(report.tables[0]?.reads?.total?.columns).toEqual([3]);
+    expect(report.tables[0]?.reads?.total?.columns).toEqual([4]);
+    expect(report.tables[0]?.header[1]).toBe("Tilbud nr.");
     const mixed = quotesReport(desktopUi("da").quotes, [...all, sale("e", null, { currency: "EUR" })]);
     expect(mixed.tables[0]?.reads?.total).toBeUndefined();
     expect(JSON.stringify(mixed)).toContain("EUR");

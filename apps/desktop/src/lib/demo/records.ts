@@ -832,6 +832,16 @@ export function demoRecords(now: () => Date = () => new Date(), actor: () => Dem
   const key = (kind: string, id: string) => `${kind}/${id}`;
   /** Who the calculations' offers are to, beside them as the portal has it. */
   const customers = new Map<string, Customer>();
+  /** The numbers offers were given, by their calculation: each year's own series, as the portal gives them. */
+  const offerNumbers = new Map<string, string>();
+  const giveNumber = (calculation: string, year: string): string => {
+    const had = offerNumbers.get(calculation);
+    if (had) return had;
+    const last = Math.max(0, ...[...offerNumbers.values()].filter((n) => n.startsWith(`${year}-`)).map((n) => Number(n.slice(5))));
+    const number = `${year}-${String(last + 1).padStart(3, "0")}`;
+    offerNumbers.set(calculation, number);
+    return number;
+  };
   /** The organization's one crew plan (ADR-0010 amendment 4): the invented one to start with, its fitters among its people. */
   let crewPlan: KeptCrew = { plan: withUsers(demoCrewPlan(now()), USERS), revision: 1, at: now().toISOString(), byName: DEMO_PERSON.name };
   const stamp = () => now().toISOString();
@@ -1142,6 +1152,7 @@ export function demoRecords(now: () => Date = () => new Date(), actor: () => Dem
       new Date(now().getTime() - 2 * day).toISOString(),
     );
     // Jobs quoted over the past year, so Tilbud has something to show.
+    const sentOn = new Map<string, string>();
     for (const spec of QUOTES) {
       const on = (ago: number) => copenhagenDay(new Date(now().getTime() - ago * day));
       const calculation = await put(
@@ -1165,7 +1176,10 @@ export function demoRecords(now: () => Date = () => new Date(), actor: () => Dem
               : null,
       };
       await put("quote", { title: spec.title, project: null, body: quote, note: null }, calculation.head.createdAt);
+      if (quote.sent) sentOn.set(calculation.head.id, quote.sent.on);
     }
+    // Each numbered the day it was sent.
+    for (const [id, day] of [...sentOn].sort((a, b) => a[1].localeCompare(b[1]))) giveNumber(id, day.slice(0, 4));
     // Four projects under way with a stade each (module 6), measured to the month just ended; the rest have none yet.
     for (const spec of STADES) {
       await put(
@@ -1410,11 +1424,25 @@ export function demoRecords(now: () => Date = () => new Date(), actor: () => Dem
             currency: body.currency,
             quote: quotes.get(r.head.id) ?? null,
             customer: customers.get(r.head.id)?.text?.split("\n")[0]?.trim() || null,
+            number: offerNumbers.get(r.head.id) ?? null,
           };
         }),
         cut: false,
         names: namesOf(...rows.map((r) => r.head)),
       });
+    },
+    async offerNumber(calculation) {
+      await ready;
+      if (fitter()) return forbidden();
+      if (!kept.has(key("calculation", calculation))) return { ok: false, failure: { code: "not-found" } };
+      return ok(offerNumbers.get(calculation) ?? null);
+    },
+    async giveOfferNumber(calculation) {
+      await ready;
+      if (fitter()) return forbidden();
+      if (!kept.has(key("calculation", calculation))) return { ok: false, failure: { code: "not-found" } };
+      changed = true;
+      return ok(giveNumber(calculation, copenhagenDay(now()).slice(0, 4)));
     },
     async customer(calculation) {
       await ready;

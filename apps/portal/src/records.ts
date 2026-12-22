@@ -12,6 +12,8 @@
 //   PUT  /api/crew-plan                                {revision, plan}; 409 with a colleague's where one saved since
 //   GET  /api/fitters                                  the organization's fitters, ID and name, for a crew (module 7)
 //   GET  /api/quotes                                   every calculation with its price, quote and customer, for Tilbud
+//   GET  /api/offer-number/<calculation>               the number its offers have, or null
+//   POST /api/offer-number/<calculation>               the same, given now if it has none: the year's next (OMN12)
 //   GET  /api/hours-cost?project=<number>              a project's hours, and their cost at each person's rate (module 7)
 //   /api/workbooks…                                    the organization's workbooks: workbooks.ts (ADR-0012)
 //
@@ -646,6 +648,8 @@ export function storeOf(env: Env, orgId: string): OrgRecords | null {
 
 /** The customer beside a calculation (ADR-0010 amendment 2): their name and address, as an offer is addressed. */
 const CUSTOMER_PATH = /^\/api\/customers\/([0-9a-f-]{36})$/;
+/** A calculation's offer number (ADR-0010 amendment 5). */
+const OFFER_NUMBER_PATH = /^\/api\/offer-number\/([0-9a-f-]{36})$/;
 /** As long as an offer's recipient may be: six lines of 120. */
 const CUSTOMER_CHARS = 6 * 120 + 5;
 
@@ -661,6 +665,7 @@ export function isRecordsPath(path: string): boolean {
     path === "/api/crew-plan" ||
     isWorkbooksPath(path) ||
     CUSTOMER_PATH.test(path) ||
+    OFFER_NUMBER_PATH.test(path) ||
     RECORD_PATH.test(path)
   );
 }
@@ -829,6 +834,27 @@ async function answer(ctx: Ctx, session: Session): Promise<Response> {
         quotes.map((q) => q.head),
       ),
     });
+  }
+
+  // The number a calculation's offers have, in the organization's own series: given once, when its first offer is made, by who
+  // writes calculations. The page never names one, so it can't choose or repeat it.
+  const numbered = OFFER_NUMBER_PATH.exec(path)?.[1];
+  if (numbered) {
+    const calculation = KINDS.calculation;
+    if (!calculation?.read.includes(session.role)) return forbidden();
+    if (method === "GET") {
+      return (await store.get("calculation", numbered)) ? json({ number: await store.offerNumber(numbered) }) : notFound();
+    }
+    if (method !== "POST") return notFound();
+    if (!calculation.write.includes(session.role)) return forbidden();
+    const now = ctx.deps.now();
+    const number = await store.giveOfferNumber({
+      calculation: numbered,
+      year: Number(danishDate(now).slice(0, 4)),
+      actor: { id: session.userId, name: session.displayName },
+      at: new Date(now).toISOString(),
+    });
+    return number === null ? notFound() : json({ number });
   }
 
   // Who a calculation's offer is to. Who writes calculations writes it, on one approved too: it is no part of what was
