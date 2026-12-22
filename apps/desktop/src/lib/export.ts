@@ -710,6 +710,24 @@ export function financesCsv(t: DesktopUi, lang: Lang, row: ProjectRow, finances:
   return reportCsv(financesReport(t, lang, row, finances, now), lang);
 }
 
+/** Every project's months added up, as a table: Tidslinje's second sheet, and Nøgletal's last. `notes`: what its panel says
+ * under it. */
+export function portfolioMonthsTable(
+  t: DesktopUi,
+  lang: Lang,
+  months: { readonly finances: Finances; readonly notes: readonly string[] },
+  now: string,
+): ExportTable {
+  return {
+    sheet: t.timeline.portfolioMonths,
+    title: t.timeline.portfolioMonths,
+    header: monthHeader(t),
+    rows: monthRows(t, lang, months.finances, now, true),
+    notes: months.notes,
+    freezeColumns: 0,
+  };
+}
+
 /** The timeline as shown: a row per project with its months, then, when there is one, all projects' months added
  * up. `notes` says what isn't on it, as the page does; `months` is the sum and what its panel says under it. */
 export function timelineReport(
@@ -759,20 +777,7 @@ export function timelineReport(
   };
   return {
     heading: [],
-    tables:
-      months === null
-        ? [timeline]
-        : [
-            timeline,
-            {
-              sheet: t.timeline.portfolioMonths,
-              title: t.timeline.portfolioMonths,
-              header: monthHeader(t),
-              rows: monthRows(t, lang, months.finances, now, true),
-              notes: months.notes,
-              freezeColumns: 0,
-            },
-          ],
+    tables: months === null ? [timeline] : [timeline, portfolioMonthsTable(t, lang, months, now)],
   };
 }
 

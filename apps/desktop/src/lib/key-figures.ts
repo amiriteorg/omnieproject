@@ -9,7 +9,7 @@ import {
 } from "@omnie/finance";
 import { type DesktopUi, fill } from "@omnie/localization";
 import { contribution, originalBudget } from "./contribution.ts";
-import type { ExportCell, ExportRow, Report } from "./export.ts";
+import type { ExportCell, ExportRow, ExportTable, Report } from "./export.ts";
 import { forecast } from "./forecast.ts";
 import type { Figure, ProjectRow } from "./ipc.ts";
 import type { Records, RecordsFailure } from "./records.ts";
@@ -463,6 +463,12 @@ export function keyFiguresReport(
     }[];
     readonly margins: Margins;
     readonly inOut: readonly InOutMonth[] | null;
+    /** The instalments without a date, which are in no month: what of them is invoiced, and what is planned. */
+    readonly undated?: { readonly invoiced: Dec; readonly planned: Dec } | null;
+    /** How many of the projects have a payment plan: the others' invoicing isn't in Ind og ud. */
+    readonly planned?: { readonly plans: number; readonly projects: number };
+    /** Every project's months added up (export.ts, portfolioMonthsTable), last. */
+    readonly all?: ExportTable | null;
     readonly money: readonly MoneyMonth[] | null;
     readonly lookAt: readonly { readonly number: string; readonly name: string; readonly what: string }[] | null;
   },
@@ -533,18 +539,30 @@ export function keyFiguresReport(
               sheet: x.sheetInOut,
               title: null,
               header: [x.month, x.invoicedCol, x.plannedCol, x.overdueCol, x.approvedCol, x.waitingCol],
-              rows: r.inOut.map((mm) =>
-                row([
-                  text(mm.month),
-                  amountCell(mm.invoiced),
-                  amountCell(mm.planned),
-                  amountCell(mm.overdue),
-                  amountCell(mm.approved),
-                  // The export's columns are kept as they were: held invoices with those still to decide.
-                  amountCell(mm.waiting.plus(mm.held)),
-                ]),
-              ),
-              notes: [x.exclVat, x.inOutNote],
+              rows: [
+                ...r.inOut.map((mm) =>
+                  row([
+                    text(mm.month),
+                    amountCell(mm.invoiced),
+                    amountCell(mm.planned),
+                    amountCell(mm.overdue),
+                    amountCell(mm.approved),
+                    // The export's columns are kept as they were: held invoices with those still to decide.
+                    amountCell(mm.waiting.plus(mm.held)),
+                  ]),
+                ),
+                // In no month, and said here rather than left out: the sheet's own sum is then the plans'.
+                ...(r.undated
+                  ? [row([text(x.undatedRow), amountCell(r.undated.invoiced), amountCell(r.undated.planned), null, null, null])]
+                  : []),
+              ],
+              notes: [
+                x.exclVat,
+                x.inOutNote,
+                ...(r.planned && r.planned.plans < r.planned.projects
+                  ? [fill(r.all ? x.plansOnlySheet : x.plansOnly, { ...r.planned, sheet: r.all?.sheet ?? "" })]
+                  : []),
+              ],
               freezeColumns: 1,
             },
           ]),
@@ -570,6 +588,7 @@ export function keyFiguresReport(
               freezeColumns: 1,
             },
           ]),
+      ...(r.all ? [r.all] : []),
     ],
   };
 }

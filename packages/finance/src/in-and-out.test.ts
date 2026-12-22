@@ -46,6 +46,16 @@ describe("toInvoice", () => {
 });
 
 describe("inAndOut", () => {
+  it("keeps instalments without a date out of the months, counted, and says what of them is invoiced", () => {
+    const got = inAndOut(
+      [{ milestones: [row("a", null, "1000", "F-1"), row("b", null, "250.5"), row("c", "2026-12-01", "70")] }],
+      [],
+      "2026-12-15",
+    );
+    expect([got.undated.toFixed(), got.undatedCount, got.undatedInvoiced.toFixed()]).toEqual(["1250.5", 2, "1000"]);
+    expect(got.months.map((m) => [m.month, m.planned.toFixed(), m.invoiced.toFixed()])).toEqual([["2026-12", "70", "0"]]);
+  });
+
   // The audit of 2026-12-21 (charts 2): KF-118's 90.000 held was counted as to decide.
   it("keeps a held invoice apart from those approved and those still to decide", () => {
     const bill = (state: "draft" | "approved", amount: string, hold = "", approved: string | null = null) => ({
