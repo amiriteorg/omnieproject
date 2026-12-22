@@ -152,6 +152,25 @@ const Aligned = ({ to }: { to: "left" | "center" | "right" }) => (
     })}
   </svg>
 );
+/** A comma and the figures after it, drawn: "0" as an oval, so it is a sign and not a word to say. */
+const Figures = ({ after }: { after: 1 | 2 }) => (
+  <svg
+    viewBox="0 0 18 16"
+    width="17"
+    height="15"
+    aria-hidden="true"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="1.4"
+    strokeLinecap="round"
+  >
+    <path d="M3 12.5c.3 1 0 1.800-.8 2.500" />
+    {Array.from({ length: after }, (_, i) => (
+      // biome-ignore lint/suspicious/noArrayIndexKey: one figure after another.
+      <rect key={i} x={5.5 + i * 6} y="4" width="4" height="8.500" rx="2" />
+    ))}
+  </svg>
+);
 const LINES: readonly Lines[] = ["none", "all", "around", "under", "total"];
 /** A little of what each choice of lines draws. */
 const LineIcon = ({ lines }: { lines: Lines }) => (
@@ -307,10 +326,10 @@ export function LookTools({
         %
       </Tool>
       <Tool name={w.fewer} className="tabular-nums" onClick={() => dress((l) => ({ format: decimals(l.format, false) }))}>
-        <span aria-hidden="true">,0</span>
+        <Figures after={1} />
       </Tool>
       <Tool name={w.more} className="tabular-nums" onClick={() => dress((l) => ({ format: decimals(l.format, true) }))}>
-        <span aria-hidden="true">,00</span>
+        <Figures after={2} />
       </Tool>
     </div>
   );
