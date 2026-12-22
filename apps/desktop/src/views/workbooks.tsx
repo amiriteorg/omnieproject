@@ -8,7 +8,7 @@ import { Panel, QuietButton, Reading } from "../components/panel.tsx";
 import { Button } from "../components/ui/button.tsx";
 import { Icon } from "../icons.tsx";
 import { saveBytes } from "../lib/web/save.ts";
-import { Desk } from "../lib/workbooks/desk.ts";
+import { Desk, NOTHING } from "../lib/workbooks/desk.ts";
 import { browserShelf, passingShelf, type Shelf, type Shelved } from "../lib/workbooks/shelf.ts";
 import { DropHint, useFileDrop } from "./calculation-file-actions.tsx";
 import { WorkbookPage } from "./workbook.tsx";
@@ -68,7 +68,7 @@ export function WorkbooksView({ t, lang, owner, waiting }: { t: DesktopUi; lang:
     setOpening(name);
     try {
       const bytes = new Uint8Array(await bytesOf());
-      const desk = await Desk.open(bytes, [], lang === "en");
+      const desk = await Desk.open(bytes, NOTHING, lang === "en");
       const book: Shelved = {
         id: crypto.randomUUID(),
         name,

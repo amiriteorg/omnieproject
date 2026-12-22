@@ -6,6 +6,7 @@ import {
   clean,
   columnName,
   copied,
+  type Edge,
   fromDanish,
   isDateFormat,
   type Look,
@@ -13,7 +14,10 @@ import {
   type Proof,
   parse,
   platformCompression,
+  type Restyle,
   type SheetLayout,
+  SIDES,
+  type Side,
   show,
   toDanish,
   tokens,
@@ -37,10 +41,12 @@ export interface Block {
   readonly toColumn: number;
 }
 export interface Edit extends Place {
-  readonly content: Content;
+  /** What it is to hold; left out, only its look is changed. */
+  readonly content?: Content;
   readonly style?: number;
 }
-/** A changed cell as it is kept beside the file: a formula, or a value (an error as its code). */
+/** A changed cell as it is kept beside the file: a formula, or a value (an error as its code); none of them where only its
+ * look is another. */
 export interface KeptCell {
   readonly s: number;
   readonly r: number;
@@ -50,6 +56,14 @@ export interface KeptCell {
   readonly e?: string;
   readonly look: number;
 }
+/** What is kept beside a file: the cells changed, and the looks made since, each from one before it. */
+export interface Kept {
+  readonly cells: readonly KeptCell[];
+  readonly looks: readonly { readonly from: number; readonly change: Restyle }[];
+}
+export const NOTHING: Kept = { cells: [], looks: [] };
+/** Lines round and between the cells of a block, as Excel's own menu has them. */
+export type Lines = "none" | "all" | "around" | "under" | "total";
 interface Step {
   readonly back: readonly Edit[];
   readonly at: Place;
@@ -78,6 +92,7 @@ export class Desk {
   private readonly differs: ReadonlyMap<Cell, Value>;
   private readonly undoing: Step[] = [];
   private readonly redoing: Step[] = [];
+  private readonly looksMade: { from: number; change: Restyle }[] = [];
   /** One more for every change, so the page knows to draw again. */
   version = 0;
 
@@ -89,11 +104,16 @@ export class Desk {
   }
 
   /** The file read, every formula held against the answer saved in it, and what was changed since put back. */
-  static async open(bytes: Uint8Array, kept: readonly KeptCell[] = [], english = false): Promise<Desk> {
+  static async open(bytes: Uint8Array, kept: Kept = NOTHING, english = false): Promise<Desk> {
     const file = await WorkbookFile.open(bytes, platformCompression);
     const desk = new Desk(file, file.prove(), english);
-    for (const k of kept) {
+    for (const l of kept.looks) desk.looking(l.from, l.change);
+    for (const k of kept.cells) {
       if (!file.sheets[k.s]) continue;
+      if (k.f === undefined && k.e === undefined && k.v === undefined) {
+        file.book.dress(k.s, k.r, k.c, k.look);
+        continue;
+      }
       const content: Content = k.f !== undefined ? { formula: k.f } : { value: k.e !== undefined ? CellError.of(k.e) : (k.v ?? null) };
       file.book.set(k.s, k.r, k.c, content, k.look);
     }
@@ -235,7 +255,13 @@ export class Desk {
     const back: Edit[] = [];
     for (const e of edits) {
       const was = this.cell(e);
-      back.unshift({ sheet: e.sheet, row: e.row, column: e.column, content: contentOf(was), style: was?.style ?? 0 });
+      const at = { sheet: e.sheet, row: e.row, column: e.column };
+      if (e.content === undefined) {
+        back.unshift({ ...at, style: was?.style ?? 0 });
+        this.file.book.dress(e.sheet, e.row, e.column, e.style ?? 0);
+        continue;
+      }
+      back.unshift({ ...at, content: contentOf(was), style: was?.style ?? 0 });
       this.file.book.set(e.sheet, e.row, e.column, e.content, e.style ?? was?.style ?? this.asRead(e.content, e) ?? this.near(e));
     }
     this.version += 1;
@@ -266,6 +292,43 @@ export class Desk {
   }
   get canRedo(): boolean {
     return this.redoing.length > 0;
+  }
+
+  /** The number of the look that is `style` with this changed; a new one is remembered, to be kept. */
+  private looking(style: number, change: Restyle): number {
+    const had = this.file.looks.length;
+    const number = this.file.restyled(style, change);
+    if (this.file.looks.length > had) this.looksMade.push({ from: style, change });
+    return number;
+  }
+  /** Changes how a block looks, as one step: the same for every cell, or by the cell's place in it. */
+  dress(sheet: number, b: Block, change: Restyle | ((row: number, column: number, look: Look) => Restyle)): void {
+    const edits: Edit[] = [];
+    for (let row = b.fromRow; row <= b.toRow; row += 1)
+      for (let column = b.fromColumn; column <= b.toColumn; column += 1) {
+        const at = { sheet, row, column };
+        const was = this.cell(at)?.style ?? 0;
+        const style = this.looking(was, typeof change === "function" ? change(row, column, this.file.looks[was] ?? this.look(at)) : change);
+        if (style !== was) edits.push({ ...at, style });
+      }
+    this.change(edits);
+  }
+  /** Draws lines on a block. */
+  line(sheet: number, b: Block, lines: Lines): void {
+    const thin: Edge = { weight: "thin", color: null };
+    this.dress(sheet, b, (row, column) => {
+      const edge = { top: row === b.fromRow, bottom: row === b.toRow, left: column === b.fromColumn, right: column === b.toColumn };
+      if (lines === "none") return { edges: { top: null, bottom: null, left: null, right: null } };
+      if (lines === "all") return { edges: { top: thin, bottom: thin, left: thin, right: thin } };
+      if (lines === "under") return edge.bottom ? { edges: { bottom: thin } } : {};
+      if (lines === "total")
+        return {
+          edges: { ...(edge.top ? { top: thin } : {}), ...(edge.bottom ? { bottom: { weight: "double" as const, color: null } } : {}) },
+        };
+      const round: Partial<Record<Side, Edge>> = {};
+      for (const side of SIDES) if (edge[side]) round[side] = thin;
+      return { edges: round };
+    });
   }
 
   clear(sheet: number, b: Block): void {
@@ -378,18 +441,19 @@ export class Desk {
 
   // ── Kept and saved ──────────────────────────────────────────────────────────────────────────────────────────────────
 
-  /** Every cell that holds something else than the file, to be kept beside it. */
-  kept(): KeptCell[] {
+  /** Every cell that holds something else than the file, or looks otherwise, to be kept beside it. */
+  kept(): Kept {
     const found: KeptCell[] = [];
     for (const s of this.sheets.keys())
       for (const cell of this.file.book.cells(s)) {
-        if (!this.file.changed(cell)) continue;
         const at = { s, r: cell.row, c: cell.column, look: cell.style };
-        if (cell.formula !== null) found.push({ ...at, f: cell.formula });
+        if (!this.file.changed(cell)) {
+          if (this.file.relooked(cell)) found.push(at);
+        } else if (cell.formula !== null) found.push({ ...at, f: cell.formula });
         else if (cell.value instanceof CellError) found.push({ ...at, e: cell.value.code });
         else found.push({ ...at, v: cell.value });
       }
-    return found;
+    return { cells: found, looks: [...this.looksMade] };
   }
   /** The file with what was changed, everything else in it as it came. */
   save(): Promise<Uint8Array> {
