@@ -1,9 +1,10 @@
 // Every browser check against the running webview (`bun run --cwd apps/desktop dev`, port 4795), two at a time (one after
-// another took CI to its 20 minutes; OMNIE_E2E_AT_ONCE sets another number), told in the same order each time:
+// another took CI to its 20 minutes; OMNIE_E2E_AT_ONCE sets another number), those that time a press alone first, told in
+// the same order each time:
 // each suite's passes and failures, and an exit code that is 1 if any suite failed. Invented data only, through a
 // fake backend in the page (window.__TAURI_INTERNALS__); nothing is sent anywhere.
 import { spawn } from "node:child_process";
-import { readdirSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 const dir = fileURLToPath(new URL(".", import.meta.url));
@@ -74,30 +75,32 @@ const runOf = (suite) =>
   });
 const atOnce = Math.max(1, Number(process.env.OMNIE_E2E_AT_ONCE ?? 2) || 1);
 const ran = suites.map(() => Promise.withResolvers());
-let next = 0;
-const work = async () => {
-  while (next < suites.length) {
-    const i = next;
-    next += 1;
-    ran[i].resolve(await runOf(suites[i]));
-  }
+// A suite that times the page is alone on the machine: beside another, it measured the other one too (main and #227,
+// 2026-12-22: a press answered in 152 and 103 ms, its limit 100). Known by its reading the clock.
+const timed = (suite) => readFileSync(`${dir}${suite}`, "utf8").includes("performance.now(");
+const run = async (queue) => {
+  for (let i = queue.shift(); i !== undefined; i = queue.shift()) ran[i].resolve(await runOf(suites[i]));
 };
-for (let i = 0; i < atOnce; i += 1) void work();
+const all = suites.map((_, i) => i);
+const together = all.filter((i) => !timed(suites[i]));
+void run(all.filter((i) => timed(suites[i]))).then(() => {
+  for (let i = 0; i < atOnce; i += 1) void run(together);
+});
 
 let failed = 0;
 for (const [i, suite] of suites.entries()) {
-  const run = await ran[i].promise;
-  const { out } = run;
+  const how = await ran[i].promise;
+  const { out } = how;
   const count = (re) => (out.match(re) ?? []).length;
-  const ok = run.status === 0 && count(/^FAIL/gm) === 0;
+  const ok = how.status === 0 && count(/^FAIL/gm) === 0;
   // A check skipped in this engine (OMNIE_E2E_ENGINE) is said so, with how many.
   const skipped = count(/^SKIP/gm);
   const counted = OTHERS.includes(suite)
     ? (out.trim().split("\n").at(-1) ?? "")
     : `${count(/^PASS/gm)} pass, ${count(/^FAIL/gm)} fail${skipped ? `, ${skipped} skipped` : ""}`;
   // A crash or a timeout says so, not only an empty line (the review of #57).
-  const why = run.error ? run.error.message : run.signal ? `stopped by ${run.signal}` : `exit ${run.status}`;
-  const detail = run.status === 0 ? counted : `${counted}${counted ? " · " : ""}${why}`;
+  const why = how.error ? how.error.message : how.signal ? `stopped by ${how.signal}` : `exit ${how.status}`;
+  const detail = how.status === 0 ? counted : `${counted}${counted ? " · " : ""}${why}`;
   console.log(`${ok ? "ok  " : "FAIL"}  ${suite.padEnd(34)} ${detail}`);
   if (!ok) {
     failed++;
