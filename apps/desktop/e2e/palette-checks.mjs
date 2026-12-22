@@ -48,9 +48,9 @@ const active = (pg) =>
     focused === "combobox" &&
       all.length === 9 + p.projects.length &&
       all[0].startsWith("Projekter") &&
-      all[2].startsWith("Nøgletal") &&
-      all[4].startsWith("Bemanding") &&
-      all[5].startsWith("Tillæg") &&
+      all[4].startsWith("Nøgletal") &&
+      all[2].startsWith("Bemanding") &&
+      all[3].startsWith("Tillæg") &&
       all[7].startsWith("Indstillinger") &&
       all[8] === "Afslut måned" &&
       all[9].startsWith("036"),
@@ -139,7 +139,7 @@ const active = (pg) =>
   await pressButton(pg.getByRole("button", { name: /Søg eller gå til/ }));
   await dialog(pg).waitFor();
   await pg.keyboard.press("Escape");
-  check("the focus goes back where it was", (await pg.evaluate(() => document.activeElement?.className)) === "goto");
+  check("the focus goes back where it was", (await pg.evaluate(() => document.activeElement?.classList.contains("goto"))) === true);
   // Opened from its button, a choice lands on the place's heading, not back on the button (the audit of 2026-12-21, shell
   // 4), the place shown chosen again included.
   for (const round of ["a place", "the same place again"]) {
@@ -324,7 +324,8 @@ for (const [w, theme] of [
   const pg = await page();
   await pg.keyboard.press("Meta+k");
   const sides = await dialog(pg).locator('[role="option"] .option-key').allInnerTexts();
-  check("each place shows its shortcut, ⌘1 to ⌘6 and ⌘,", sides.join(" ") === "⌘1 ⌘2 ⌘3 ⌘4 ⌘5 ⌘6 ⌘,", sides.join(" "));
+  // In the menu's order; the numbers stay as people learned them.
+  check("each place shows its shortcut, ⌘1 to ⌘6 and ⌘,", sides.join(" ") === "⌘1 ⌘2 ⌘4 ⌘5 ⌘3 ⌘6 ⌘,", sides.join(" "));
   await pg.keyboard.type("indstil");
   await pg.keyboard.press("Enter");
   await pg.getByRole("heading", { name: "Indstillinger", level: 1 }).waitFor();
