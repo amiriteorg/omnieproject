@@ -718,7 +718,7 @@ const after = monthName(new Date(now.getFullYear(), now.getMonth(), 1));
     said.replace(/\s+/g, " ").slice(0, 300),
   );
   // The audit of 2026-12-21 (money 8): Hvor ender vi? gave its own answer by cost (about 111.401 done, not invoiced) above
-  // the stade's 89.800. It leads with what the stade says now, the estimate by cost under it.
+  // the stade's 89.800. It says what the stade says; the estimate by cost waits behind "Sådan regnes det" (2026-12-22).
   await pg
     .locator(".pace-stade")
     .waitFor({ timeout: 5_000 })
@@ -733,12 +733,17 @@ const after = monthName(new Date(now.getFullYear(), now.getMonth(), 1));
     .split("\n")
     .map((line) => line.replace(/\s+/g, " ").trim())
     .filter(Boolean);
+  const method = pg.locator(".ending-pace details.ending-method");
+  await method.locator("summary").click();
+  const byCost = await method.locator(".pace-line").innerText();
   check(
-    "Hvor ender vi? leads with what the stade says, the estimate by cost under it",
+    "Hvor ender vi? says what the stade says, the estimate by cost behind how it is worked out",
     stadeSays !== null &&
       pace[0] === `Stade, ${lastMonth}: ${stadeSays[1].toLowerCase()} ${stadeSays[2]} kr.` &&
-      (pace[1] ?? "").startsWith("Efter omkostning:"),
-    pace.join(" | "),
+      pace.length === 2 &&
+      pace[1] === "Sådan regnes det" &&
+      byCost.startsWith("Efter omkostning:"),
+    `${pace.join(" | ")} | ${byCost}`,
   );
   const projectAxe = await audit(pg);
   check("axe, the project's page with its stade", projectAxe.length === 0, projectAxe.join(", "));

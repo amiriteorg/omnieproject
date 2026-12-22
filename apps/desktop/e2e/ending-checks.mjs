@@ -127,7 +127,7 @@ async function page({ lang = "da", project = "Strandvejen 12", height = 820, dat
     "pressed, a type opens its lines, the furthest first, and the sentence says the type",
     (await altaner.getAttribute("aria-expanded")) === "true" &&
       opened.join(" | ") === "14 Glas over budget | 2 Stål over budget | 11 iBond over budget | 13 Håndliste over budget" &&
-      (await text(says)) === "Altaner: 4 linjer over budget, −65.534,75 kr.",
+      (await text(says)) === "Altaner: 4 linjer over budget, −65.535 kr.",
     `${opened.join(" | ")} | ${await text(says)}`,
   );
   // The Same Marks Rule: its lines are drawn out of its bar, each its share of it, side by side and adding up to it.
@@ -200,7 +200,7 @@ async function page({ lang = "da", project = "Strandvejen 12", height = 820, dat
   );
   check(
     "where the sheet and e-conomic agree on the cost to date, no note of a difference",
-    !(await text(panel.locator(".ending-rule"))).includes("Brugt i alt"),
+    !(await panel.locator(".ending-rule").textContent()).includes("Brugt i alt"),
   );
   // A section well above the page's end, from the keyboard: its heading comes to just below the bar, with the focus.
   await pg.evaluate(() => window.scrollTo(0, 0));
@@ -354,8 +354,9 @@ function changed(change) {
     figures[0],
   );
   check("and the result is the loss it makes", figures[1]?.startsWith("Forventet tab 660.000,00 kr."), figures[1]);
+  await panel.locator(".ending-rule summary").click();
   check(
-    "and the sheet's own cost to date beside e-conomic's is said, as the cost table says it",
+    "and how the forecast is made says the sheet's own cost to date beside e-conomic's, as the cost table says it",
     (await text(panel.locator(".ending-rule"))).includes("Brugt i alt: 1.610.450,50 kr. ifølge arket, 2.500.000,00 kr. ifølge e-conomic."),
     await text(panel.locator(".ending-rule")),
   );
@@ -373,7 +374,7 @@ function changed(change) {
   // Drawn as the bridge's first step, so Hvorfor doesn't say it again (the QC of 2026-12-20).
   check(
     "a regulated cost budget is the bridge's first step",
-    (await text(bridge.locator("li").nth(1))) === "Budgettet reguleret i Budgetarket −100.000,00 kr.",
+    (await text(bridge.locator("li").nth(1))) === "Budgettet reguleret i Budgetarket −100.000 kr.",
     await text(bridge.locator("li").nth(1)),
   );
   check("and Hvorfor doesn't say it again", (await pg.locator("section.ending .ending-why").count()) === 0);
@@ -412,19 +413,24 @@ function changed(change) {
   const pg = await page();
   const verdict = pg.locator(".ending-verdict");
   const line = await text(verdict.locator(".verdict-line"));
-  check("worse than the original budget, it says so in words", line === "DB ender 137.477,75 kr. under det oprindelige budget", line);
+  check("worse than the original budget, it says so in words", line === "DB ender 137.478 kr. under det oprindelige budget", line);
   check("with the warning icon and its colour", (await verdict.locator(".verdict-line.worse svg").count()) === 1);
-  const original = await text(verdict.locator(".verdict-original"));
   check(
-    "and the original DB and DG it is measured from",
-    original === "Oprindeligt budget (Budget PROJEKT): DB 320.000,00 kr., DG 17,4 %.",
+    "with the picture above it saying the original DB, not said again under it",
+    (await verdict.locator(".verdict-original").count()) === 0,
+  );
+  await pg.locator(".ending-rule summary").click();
+  const original = await text(pg.locator(".ending-rule .verdict-original"));
+  check(
+    "how the forecast is made says the original DB and DG it is measured from",
+    original === "Oprindeligt budget (Budget PROJEKT): DB 320.000 kr., DG 17,4 %.",
     original,
   );
-  // The original less the shortfall is the expected contribution the page shows above it.
+  // The original less the shortfall is the expected contribution the page shows under it, to the øre.
   const expected = await text(pg.locator(".ending-figures .kpi").nth(1).locator(".kpi-value"));
   check(
-    "the original less the shortfall is the expected contribution above it",
-    Math.abs(320000 - 137477.75 - kr(expected)) < 0.005,
+    "the original less the shortfall is the expected contribution under it, to the krone",
+    Math.abs(320000 - 137478 - kr(expected)) <= 0.5,
     expected,
   );
   await pg.close();
@@ -433,7 +439,7 @@ function changed(change) {
 {
   const pg = await page({ project: "Amagerbrogade 140" });
   const line = await text(pg.locator(".ending-verdict .verdict-line"));
-  check("better than the original budget, it says so", line === "DB ender 590.000,00 kr. over det oprindelige budget", line);
+  check("better than the original budget, it says so", line === "DB ender 590.000 kr. over det oprindelige budget", line);
   check("with the on-track icon", (await pg.locator(".ending-verdict .verdict-line.better svg").count()) === 1);
   await pg.close();
 }
@@ -441,13 +447,13 @@ function changed(change) {
 {
   const pg = await page({ lang: "en" });
   const line = await text(pg.locator(".ending-verdict .verdict-line"));
-  check("in English", line === "Contribution ends DKK 137,477.75 below the original budget", line);
+  check("in English", line === "Contribution ends DKK 137,478 below the original budget", line);
   await pg.close();
 }
 
 // ── From the original DB to the expected one, drawn ──────────────────────────────────────────────────────────────────
 // The audit of 2026-12-20: Hvor ender vi? was all words. The bridge draws each step from the original budget's DB to the
-// expected one, by the forecast's own rule; its amounts add up to the expected DB to the øre.
+// expected one, by the forecast's own rule, in whole kroner that add up to the expected DB.
 {
   const pg = await page();
   const bridge = pg.locator("section.ending .ending-bridge");
@@ -467,16 +473,16 @@ function changed(change) {
   check(
     "Hvor ender vi? draws the way from the original budget's DB to the expected one",
     (await bridge.getByRole("heading", { name: "Fra budget til forventet" }).count()) === 1 &&
-      said[0] === "DB i det oprindelige budget 320.000,00 kr." &&
-      said.at(-1) === "Forventet DB 182.522,25 kr.",
+      said[0] === "DB i det oprindelige budget 320.000 kr." &&
+      said.at(-1) === "Forventet DB 182.522 kr.",
     said.join(" | "),
   );
   check(
     "its steps: the cost types past their budget, the one that moves it most first",
-    said[1] === "Egen montage over budget −70.440,00 kr." &&
-      said[2] === "Altaner over budget −65.534,75 kr." &&
-      said[3] === "Øvrige eksterne omkostninger over budget −872,00 kr." &&
-      said[4] === "Ekstern håndværker over budget −631,00 kr.",
+    said[1] === "Egen montage over budget −70.440 kr." &&
+      said[2] === "Altaner over budget −65.535 kr." &&
+      said[3] === "Øvrige eksterne omkostninger over budget −872 kr." &&
+      said[4] === "Ekstern håndværker over budget −631 kr.",
     said.join(" | "),
   );
   const ore = (t) =>
@@ -489,7 +495,7 @@ function changed(change) {
       ) * 100,
     );
   const reached = rows.slice(1, -1).reduce((n, r) => n + ore(r.amount), ore(rows[0]?.amount));
-  check("the steps add up to the expected DB, to the øre", rows.length > 2 && reached === ore(rows.at(-1)?.amount), `${reached}`);
+  check("the steps as shown add up to the expected DB as shown", rows.length > 2 && reached === ore(rows.at(-1)?.amount), `${reached}`);
   // A step's bar starts where the one before it ended; the totals stand on the same line.
   const joined =
     rows.length > 2 &&
@@ -501,6 +507,28 @@ function changed(change) {
           : Math.abs(r.bar.right - (i === 0 ? before.right : before.left)) <= 1;
       return r.bar !== null && before !== null && lowered;
     });
+  // The picture as a verdict (the look of 2026-12-22): what lowered the DB is red where the DG fell far, and the expected
+  // DB's row outlines what is gone, from where its bar ends to where the original's did.
+  const looks = await bridge.evaluate((e) => {
+    const probe = document.createElement("span");
+    probe.style.color = "var(--bad)";
+    e.append(probe);
+    const bad = getComputedStyle(probe).color;
+    probe.remove();
+    const gone = e.querySelector(".bridge-gone")?.getBoundingClientRect();
+    return {
+      red: [...e.querySelectorAll("li:not([data-kind=total]) .bridge-bar")].every((b) => getComputedStyle(b).backgroundColor === bad),
+      gone: gone ? { left: gone.left, right: gone.right } : null,
+    };
+  });
+  check(
+    "the steps are red, the DG having fallen far, and what is gone is outlined on the expected DB's row",
+    looks.red &&
+      looks.gone !== null &&
+      Math.abs(looks.gone.left - rows.at(-1).bar.right) <= 1 &&
+      Math.abs(looks.gone.right - rows[0].bar.right) <= 1,
+    JSON.stringify(looks),
+  );
   check("each step's bar starts where the one before it ended, the totals on one line", joined, JSON.stringify(rows.map((r) => r.bar)));
   check(
     "its bars are drawn, not said: a screen reader hears the words",
@@ -551,7 +579,7 @@ function changed(change) {
   check(
     "the bridge in English",
     (await bridge.getByRole("heading", { name: "From budget to expected" }).count()) === 1 &&
-      first.replace(/\s+/g, " ").trim() === "Contribution in the original budget DKK 320,000.00",
+      first.replace(/\s+/g, " ").trim() === "Contribution in the original budget DKK 320,000",
     first,
   );
   await pg.close();
@@ -567,7 +595,7 @@ function changed(change) {
   // The answer, still first: the expected DB, with no DG to measure from and no bridge to name a cost type by.
   check(
     "and the answer says where the DB ends, without a comparison it can't make",
-    (await text(pg.locator(".ending-says"))) === "Ender på 182.522,25 kr. i DB",
+    (await text(pg.locator(".ending-says"))) === "Ender på 182.522 kr. i DB",
     await text(pg.locator(".ending-says")),
   );
   await pg.close();
@@ -605,7 +633,8 @@ const verdictOf = async (data, lang = "da") => {
           : `${el.className} ${color}`;
       })
       .catch(() => null),
-    original: await text(v.locator(".verdict-original")),
+    // Under the verdict, or with how the forecast is made where the bridge is drawn.
+    original: (await pg.locator(".ending .verdict-original").textContent()).replace(/\s+/g, " ").trim(),
   };
   await pg.close();
   return said;
@@ -618,29 +647,29 @@ const verdictOf = async (data, lang = "da") => {
     same.line === "DB ender som i det oprindelige budget" && same.colour === "ink",
     JSON.stringify(same),
   );
-  // Under half an øre apart: shown as 0,00 kr., so judged as the same.
-  const nearly = await verdictOf(varied((plan) => (plan.costBudgetProject = "1657477.746")));
+  // Under half a krone apart: shown as 0 kr., so judged as the same.
+  const nearly = await verdictOf(varied((plan) => (plan.costBudgetProject = "1657477.26")));
   check(
-    "under half an øre apart is as the original, never '0,00 kr. under'",
+    "under half a krone apart is as the original, never '0 kr. under'",
     nearly.line === "DB ender som i det oprindelige budget",
     nearly.line,
   );
-  const oneOre = await verdictOf(varied((plan) => (plan.costBudgetProject = "1657477.744")));
-  check("…and from half an øre it is a whole øre", oneOre.line === "DB ender 0,01 kr. under det oprindelige budget", oneOre.line);
+  const oneKrone = await verdictOf(varied((plan) => (plan.costBudgetProject = "1657477.25")));
+  check("…and from half a krone it is a whole one", oneKrone.line === "DB ender 1 kr. under det oprindelige budget", oneKrone.line);
   // The QC of 2026-12-20: "DB ender 706,00 kr. under" in red, with ⚠, beside a green "På sporet". Red only where the DG
   // fell more than Nøgletal's 2 points since it was sold (FELL_POINTS), the rule Nøgletal flags a project by.
-  check("a fall of an øre is said in ink, not red", oneOre.colour === "ink", JSON.stringify(oneOre));
+  check("a fall of a krone is said in ink, not red", oneKrone.colour === "ink", JSON.stringify(oneKrone));
   // Revenue 1.840.000: 36.800 kr. is DG 11,9 % to 9,9 %, 2,0 points; 38.800 kr. is 12,0 % to 9,9 %, 2,1 points.
   const twoPoints = await verdictOf(varied((plan) => (plan.costBudgetProject = "1620677.75")));
   check(
     "a DG 2,0 points down is said in words and ink, not red",
-    twoPoints.line === "DB ender 36.800,00 kr. under det oprindelige budget" && twoPoints.colour === "ink",
+    twoPoints.line === "DB ender 36.800 kr. under det oprindelige budget" && twoPoints.colour === "ink",
     JSON.stringify(twoPoints),
   );
   const pastTwo = await verdictOf(varied((plan) => (plan.costBudgetProject = "1618677.75")));
   check(
     "2,1 points down is red, marked worse",
-    pastTwo.line === "DB ender 38.800,00 kr. under det oprindelige budget" && /\bworse\b/.test(pastTwo.colour ?? ""),
+    pastTwo.line === "DB ender 38.800 kr. under det oprindelige budget" && /\bworse\b/.test(pastTwo.colour ?? ""),
     JSON.stringify(pastTwo),
   );
 }
@@ -649,19 +678,19 @@ const verdictOf = async (data, lang = "da") => {
   const loss = await verdictOf(varied((plan) => (plan.costBudgetProject = "1845000")));
   check(
     "an original loss is said as a loss, with its DG below zero",
-    loss.original === "Oprindeligt budget (Budget PROJEKT): tab 5.000,00 kr., DG −0,3 %.",
+    loss.original === "Oprindeligt budget (Budget PROJEKT): tab 5.000 kr., DG −0,3 %.",
     loss.original,
   );
-  check("and the expected measured from it", loss.line === "DB ender 187.522,25 kr. over det oprindelige budget", loss.line);
+  check("and the expected measured from it", loss.line === "DB ender 187.522 kr. over det oprindelige budget", loss.line);
   const unsold = await verdictOf(varied((plan) => (plan.revenue = "0")));
   check(
     "nothing sold: a loss with no DG",
-    unsold.original === "Oprindeligt budget (Budget PROJEKT): tab 1.520.000,00 kr.; ingen DG, da intet er solgt.",
+    unsold.original === "Oprindeligt budget (Budget PROJEKT): tab 1.520.000 kr.; ingen DG, da intet er solgt.",
     unsold.original,
   );
   check(
     "an expected loss is still measured from the original",
-    unsold.line === "DB ender 137.477,75 kr. under det oprindelige budget",
+    unsold.line === "DB ender 137.478 kr. under det oprindelige budget",
     unsold.line,
   );
 }
@@ -676,7 +705,7 @@ const verdictOf = async (data, lang = "da") => {
   const english = await verdictOf(p, "en");
   check(
     "the original in English",
-    english.original === "Original budget (Budget PROJEKT): contribution DKK 320,000.00, ratio 17.4%.",
+    english.original === "Original budget (Budget PROJEKT): contribution DKK 320,000, ratio 17.4%.",
     english.original,
   );
 }

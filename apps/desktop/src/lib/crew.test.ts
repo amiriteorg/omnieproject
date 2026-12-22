@@ -31,7 +31,6 @@ import {
   plannedAway,
   plannedDuring,
   planText,
-  projectColours,
   sameTrade,
   tidy,
   tradesOf,
@@ -391,30 +390,6 @@ describe("namesake", () => {
     expect(namesake(team, { id: "new", name: "Bo Lind", role: "Montør" })).toBeUndefined();
     expect(namesake(team, bo)).toBeUndefined();
     expect(namesake(team, { id: "new", name: "Emil Brandt", role: "Byggeleder" })).toBeUndefined();
-  });
-});
-
-describe("projectColours", () => {
-  const a = (id: string, project: string): CrewAssignment => ({ id, person: "p1", project, projectName: "", from: "2026-12-14", weeks: 1 });
-  it("gives each project in the plan a colour by its number, the same on every row, a ninth the first's", () => {
-    const of = (numbers: string[]) => projectColours({ people: [], assignments: numbers.map((p, i) => a(`a${i}`, p)) });
-    const colours = of(["046", "039", "041", "039", "101", "102", "103", "104", "105", "106"]);
-    expect([...colours.entries()]).toEqual([
-      ["039", 1],
-      ["041", 2],
-      ["046", 3],
-      ["101", 4],
-      ["102", 5],
-      ["103", 6],
-      ["104", 7],
-      ["105", 8],
-      ["106", 1],
-    ]);
-    // A new project takes the next colour, and no other project's changes.
-    for (const [number, colour] of of(["039", "041", "046"])) expect(colours.get(number)).toBe(colour);
-  });
-  it("numbers ordered as numbers, so 9 comes before 10", () => {
-    expect([...projectColours({ people: [], assignments: [a("x", "10"), a("y", "9")] }).keys()]).toEqual(["9", "10"]);
   });
 });
 

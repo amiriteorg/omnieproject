@@ -278,6 +278,50 @@ for (const width of [760, 390]) {
   await pg.close();
 }
 {
+  // The look of 2026-12-22: each project's track in its own colour, by its number; and on a phone no name is cut.
+  const { pg } = await page(p);
+  await pg.locator(".places").getByRole("button", { name: "Tidslinje" }).click();
+  await pg.locator(".tl-rows").waitFor();
+  const tracks = await pg.locator(".tl-row").evaluateAll((l) =>
+    l.map((r) => {
+      const [span, block] = r.querySelectorAll(".tl-track > span");
+      return {
+        colour: r.querySelector(".tl-track").dataset.colour,
+        block: block && getComputedStyle(block).backgroundColor,
+        span: getComputedStyle(span).backgroundColor,
+      };
+    }),
+  );
+  const seen = tracks.filter((x) => x.block);
+  check(
+    "each project's track is in its own colour, its months without figures in a tint of it",
+    new Set(tracks.map((x) => x.colour)).size === tracks.length &&
+      seen.length > 1 &&
+      new Set(seen.map((x) => x.block)).size === seen.length &&
+      seen.every((x) => x.block !== x.span),
+    JSON.stringify(tracks),
+  );
+  await pg.setViewportSize({ width: 390, height: 844 });
+  await pg.waitForTimeout(200);
+  const names = await pg.locator(".tl-row").evaluateAll((l) =>
+    l.map((r) => {
+      const title = r.querySelector(".tl-title");
+      const number = r.querySelector(".tl-number").getBoundingClientRect();
+      return {
+        name: title.textContent,
+        cut: title.scrollHeight > title.clientHeight + 1,
+        apart: title.getBoundingClientRect().left - number.right,
+      };
+    }),
+  );
+  check(
+    "on a phone no project's name is cut, nor runs into its number",
+    names.length > 1 && names.every((n) => !n.cut && n.apart >= 4),
+    JSON.stringify(names),
+  );
+  await pg.close();
+}
+{
   // A project without a name reads by its number, once.
   const nameless = structuredClone(p);
   const r = nameless.projects.find((x) => x.number === "036");

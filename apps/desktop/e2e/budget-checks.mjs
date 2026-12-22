@@ -81,6 +81,33 @@ const toList = async (pg) => {
     ready,
   );
 
+  // Drawn before it is made (the look of 2026-12-22): each sold job a bar of its cost and what is left, on one scale, its
+  // price and DG beside it.
+  await pg.locator(".budgets-ready .budget-bar").first().waitFor();
+  const drawn = await pg.locator(".budgets-ready li").evaluateAll((ls) =>
+    ls.map((l) => {
+      const width = (s) => l.querySelector(s)?.getBoundingClientRect().width ?? 0;
+      return {
+        said: l.querySelector(".budget-comes")?.innerText.replace(/\s+/g, " ").trim() ?? "",
+        hidden: l.querySelector(".budget-bar")?.getAttribute("aria-hidden"),
+        track: width(".budget-bar"),
+        cost: width(".bar-cost"),
+        left: width(".bar-left"),
+      };
+    }),
+  );
+  const lyngby = drawn.find((d) => d.said.startsWith("2,5 mio. kr."));
+  check(
+    "each sold job is drawn: its cost and what is left as they are to each other, the largest the whole width",
+    drawn.length > 1 &&
+      drawn.every((d) => d.hidden === "true" && d.cost > 0 && d.left > 0) &&
+      lyngby?.said === "2,5 mio. kr. DG 17,9 %" &&
+      Math.abs(lyngby.cost + lyngby.left - lyngby.track) <= 3 &&
+      Math.abs(lyngby.left / (lyngby.cost + lyngby.left) - 0.179) < 0.01 &&
+      drawn.every((d) => d === lyngby || d.cost + d.left < lyngby.cost + lyngby.left),
+    JSON.stringify(drawn),
+  );
+
   // Made in a press: the calculation's price and its cost on each budget line, to the øre.
   await pg.locator(".budgets-ready li", { hasText: "Lyngby Hovedgade 22" }).getByRole("button", { name: "Lav budget" }).click();
   await pg.getByRole("heading", { name: "048 Lyngby Hovedgade 22: Oprindeligt budget", level: 1 }).waitFor();
@@ -128,6 +155,26 @@ const toList = async (pg) => {
       (await pg.locator(".budgets-ready li", { hasText: "Lyngby Hovedgade 22" }).count()) === 0,
     listed,
   );
+
+  // On a phone the amounts broke in two ("2.547.20 / 0"): the budget and what is in progress go under the name.
+  await pg.setViewportSize({ width: 390, height: 844 });
+  await pg.waitForTimeout(200);
+  const phone = await pg.locator("table.budgets tbody tr").evaluateAll((rows) =>
+    rows.map((r) => ({
+      said: r.innerText.replace(/\s+/g, " ").trim(),
+      whole: [...r.querySelectorAll("td.tabular-nums")]
+        .filter((c) => c.getClientRects().length > 0)
+        .every((c) => c.getBoundingClientRect().height <= r.getBoundingClientRect().height && getComputedStyle(c).whiteSpace === "nowrap"),
+    })),
+  );
+  check(
+    "on a phone, the table has no amount in two lines, says the budget under the name, and the page doesn't scroll sideways",
+    phone.length > 0 &&
+      phone.every((r) => r.whole && r.said.includes("Intet godkendt endnu · Oprindeligt budget, kladde")) &&
+      (await pg.evaluate(() => document.documentElement.scrollWidth)) <= 390,
+    JSON.stringify(phone),
+  );
+  await pg.setViewportSize({ width: 1280, height: 900 });
 
   // Approved: in force, read only, revised from here.
   await pg.getByRole("button", { name: "048 Lyngby Hovedgade 22" }).click();

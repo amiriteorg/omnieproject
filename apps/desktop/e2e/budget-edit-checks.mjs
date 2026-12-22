@@ -261,7 +261,7 @@ const focusedId = (pg) => pg.evaluate(() => document.activeElement?.id ?? docume
   check("Hvor ender vi? ends Glas at its edited budget", after.startsWith("Forventet omkostning 1.672.430,80 kr."), after);
   // Drawn in Hvor ender vi?'s bridge, which Hvorfor no longer says again (the QC of 2026-12-20).
   const why = await text(pg.locator("section.ending .ending-bridge"));
-  check("and Hvor ender vi?'s bridge says how far the edits move the budget", why.includes("Budgettet rettet i Omnie −48.372,00 kr."), why);
+  check("and Hvor ender vi?'s bridge says how far the edits move the budget", why.includes("Budgettet rettet i Omnie −48.372 kr."), why);
   check("Glas is no longer over budget", !why.includes("14 Glas"), why);
   const status = pg.locator(".edit-status");
   check("what was done is said, with Fortryd", (await text(status)) === "Budgettet for 14 Glas er justeret. Fortryd", await text(status));
@@ -551,7 +551,7 @@ const focusedId = (pg) => pg.evaluate(() => document.activeElement?.id ?? docume
     `${await text(budgetCell(glasRow(pg)))} | ${await text(pg.locator(".edit-status"))}`,
   );
   const why = await text(pg.locator("section.ending .ending-bridge"));
-  check("and Hvor ender vi? too", why.includes("Budget edited in Omnie −DKK 48,372.50"), why);
+  check("and Hvor ender vi? too", why.includes("Budget edited in Omnie −DKK 48,372 In-house"), why);
   await pg.close();
 }
 

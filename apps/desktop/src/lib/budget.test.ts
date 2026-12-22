@@ -13,6 +13,7 @@ import { desktopUi } from "@omnie/localization";
 import { describe, expect, it } from "vitest";
 import {
   addLine,
+  budgetBar,
   budgetChains,
   budgetFlaws,
   budgetOf,
@@ -325,5 +326,18 @@ describe("a budget's signed change orders (module 4)", () => {
     expect((await records.approve("budget", first.value.record.id, 1, "Overdraget")).ok).toBe(true);
     const inForce = await budgetsInForce(records);
     expect([...(inForce ?? [])].map(([project, step]) => [project, step.head.id, step.step])).toEqual([["048", first.value.record.id, 0]]);
+  });
+});
+
+describe("budgetBar", () => {
+  const d = parseDecimal;
+  it("draws the cost and what is left, as long as the job is big beside the largest", () => {
+    expect(budgetBar({ revenue: d("500"), cost: d("400") }, d("1000"))).toEqual({ cost: 40, left: 10, over: 0 });
+  });
+  it("draws how far the cost goes past the price in place of what is left", () => {
+    expect(budgetBar({ revenue: d("400"), cost: d("500") }, d("1000"))).toEqual({ cost: 40, left: 0, over: 10 });
+  });
+  it("draws nothing where there is no size to draw by", () => {
+    expect(budgetBar({ revenue: d("0"), cost: d("0") }, d("0"))).toEqual({ cost: 0, left: 0, over: 0 });
   });
 });

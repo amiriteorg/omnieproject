@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bridge, costRowId, expectedLoss, forecast, overruns } from "./forecast.ts";
+import { type Bridge, bridge, costRowId, expectedLoss, forecast, overruns, wholeKroner } from "./forecast.ts";
 import type { Commitment, CostFigures, CostGroup, CostLine, Figure, Finances, PaymentItem, Plan, SheetValue } from "./ipc.ts";
 
 // Invented lines only.
@@ -416,6 +416,27 @@ describe("overruns", () => {
 
   it("gives each line's row an id", () => {
     expect(costRowId(1, 0)).toBe("cost-line-1-0");
+  });
+});
+
+describe("wholeKroner", () => {
+  it("shows whole kroner that still add up, the lines to their type", () => {
+    const line = (n: number, amount: string) => ({ amount, group: 0, line: n, number: null, name: `L${n}` });
+    const exact: Bridge = {
+      start: "1000.4",
+      steps: [
+        { kind: "type", amount: "-300.6", group: 0, lines: [line(0, "-150.3"), line(1, "-100.2")], more: { count: 2, amount: "-50.1" } },
+        { kind: "economic", amount: "-0.4" },
+        { kind: "committed", amount: "-99.7" },
+      ],
+      end: "599.7",
+    };
+    const shown = wholeKroner(exact);
+    expect([shown.start, ...shown.steps.map((s) => s.amount), shown.end]).toEqual(["1000", "-300", "-1", "-99", "600"]);
+    const type = shown.steps[0];
+    if (type?.kind !== "type") throw new Error("no type");
+    const parts = [...type.lines.map((l) => l.amount), type.more?.amount ?? "0"].map(Number);
+    expect(parts.reduce((n, p) => n + p, 0)).toBe(Number(type.amount));
   });
 });
 

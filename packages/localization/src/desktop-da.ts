@@ -2704,6 +2704,7 @@ export const desktopDa: DesktopUi = {
       unreadable: "Kalkulationen kan ikke læses, så den giver intet budget.",
     },
     columns: { project: "Projekt", now: "Gældende budget", revenue: "Omsætning", cost: "Omkostning", ratio: "DG", next: "I gang" },
+    bar: { left: "DB", over: "Over prisen" },
     noneApproved: "Intet godkendt endnu",
     inProgress: "{stage}, kladde",
     notSaved: "{stage}, ikke gemt",
