@@ -6,6 +6,7 @@ repository on GitHub starts its own numbering.
 
 ## Unreleased
 
+- **Projekter's list no longer jumps** when its phase filter is ready: a press in that moment could miss what it was meant for.
 - **Nøgletal as a report**, for the board, the bank or the wall: _Eksportér_ → _Rapport (.pdf)_ in the browser version. What the
   page says first, its figures, what to look at, each project's DG as sold and as expected, and the money month by month,
   drawn on two pages and said in figures on a third. A figure Omnie doesn't know is a dash, never 0.

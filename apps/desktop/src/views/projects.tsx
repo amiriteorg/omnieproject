@@ -756,7 +756,9 @@ export function ProjectsView({
                 <div className="toolbar-under flex basis-full flex-wrap items-center gap-2 @min-[1080px]/work:basis-auto">
                   {phasesShown ? (
                     <LoadBoundary t={t} resetKey="phase-filter" compact>
-                      <Suspense fallback={<div className="phase-filter h-[38px] basis-full" />}>
+                      {/* As large as the filter, so nothing moves when it comes: a row of its own, it put Afslut måned on a
+                          second line and the list jumped 40px under the pointer. */}
+                      <Suspense fallback={<div className="phase-filter h-[33px] w-[180px]" />}>
                         <PhaseFilterSelect
                           t={t}
                           lang={lang}
