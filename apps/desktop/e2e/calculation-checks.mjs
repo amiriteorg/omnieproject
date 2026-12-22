@@ -665,7 +665,7 @@ const pick = (pg, name, buffer) => pg.locator('input[type="file"]').setInputFile
   const numbered = await lastPdf();
   check(
     "Tilbud som PDF: numbered by the record's version, its prices and recipient, never its cost, no draft mark",
-    /^tilbud-Eksempelvej-7(-tilbud)?-[0-9A-F]{8}-1-\d{4}-\d{2}-\d{2}\.pdf$/.test(numbered.name) &&
+    /^tilbud-[0-9A-F]{8}-1-\d{4}-\d{2}-\d{2}\.pdf$/.test(numbered.name) &&
       numbered.text.startsWith("%PDF-1.") &&
       numbered.text.includes("(Tilbud nr.) Tj") &&
       numbered.text.includes("(Eksempelvej 7) Tj") &&
@@ -691,7 +691,7 @@ const pick = (pg, name, buffer) => pg.locator('input[type="file"]').setInputFile
       (await offer.getByText("Intet at se på").count()) === 0,
   );
   await offer.getByRole("button", { name: "Lav et udkast uden at gemme" }).click();
-  await offer.getByText(/^Gemt som tilbud-Eksempelvej-7(-tilbud)?-\d{4}-\d{2}-\d{2}\.pdf\.$/).waitFor({ timeout: 15_000 });
+  await offer.getByText(/^Gemt som tilbud-\d{4}-\d{2}-\d{2}\.pdf\.$/).waitFor({ timeout: 15_000 });
   const draft = await lastPdf();
   check(
     "a draft: no number, UDKAST across the page, the type counted in its own unit, and nothing saved",
@@ -702,7 +702,7 @@ const pick = (pg, name, buffer) => pg.locator('input[type="file"]').setInputFile
     draft.name,
   );
   await offer.getByRole("button", { name: "Gem og lav tilbud som PDF" }).click();
-  await offer.getByText(/^Gemt som tilbud-.+-[0-9A-F]{8}-2-.+\.pdf\.$/).waitFor({ timeout: 15_000 });
+  await offer.getByText(/^Gemt som tilbud-[0-9A-F]{8}-2-.+\.pdf\.$/).waitFor({ timeout: 15_000 });
   const second = await lastPdf();
   check(
     "Gem og lav tilbud som PDF: saved as version 2 and made from it, its text under the type's name",

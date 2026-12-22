@@ -6,6 +6,7 @@ import { Panel, PanelHead, QuietButton, Reading } from "../components/panel.tsx"
 import { ProjectField } from "../components/project-field.tsx";
 import { ScrollX } from "../components/scroll-x.tsx";
 import { Button } from "../components/ui/button.tsx";
+import { errorText } from "../components.tsx";
 import { Icon } from "../icons.tsx";
 import { type Step, stageName } from "../lib/budget.ts";
 import { budgetNumber, plain } from "../lib/calculation.ts";
@@ -29,6 +30,9 @@ import {
   statusOf,
   tidyChangeOrder,
 } from "../lib/change-order.ts";
+import { canPrint, changeOrderDocument } from "../lib/change-order-document.ts";
+import { api, errorCode } from "../lib/ipc.ts";
+import { today } from "../lib/offer-document.ts";
 import { MAC } from "../lib/platform.ts";
 import { mayApprove, mayWrite, type Names, type RecordHead, type Records, type RecordsFailure, type VersionInfo } from "../lib/records.ts";
 import { holdsUnsaved } from "../lib/unsaved.ts";
@@ -103,6 +107,8 @@ export function ChangeOrderEditor({
   projects,
   opened,
   kept,
+  sheet,
+  sender,
   inForce: budgets,
   toBudgets,
   close,
@@ -116,6 +122,10 @@ export function ChangeOrderEditor({
   opened: OpenedChangeOrder;
   /** The organization's change orders as the list last read them: the project's numbers. */
   kept: readonly KeptChangeOrder[];
+  /** The numbers each project's Budgetark has given its own, by project: a new one goes on from them. */
+  sheet: ReadonlyMap<string, readonly string[]>;
+  /** The organization's name: who a change order is from. */
+  sender: string;
   /** Each project's budget in force, as the list last read them: its lines are offered, and a signed change order is said
    * to be in it or not. Null where they can't be read: nothing is offered or said. */
   inForce: ReadonlyMap<string, Step> | null;
@@ -264,6 +274,7 @@ export function ChangeOrderEditor({
     step((w) => {
       if (next === w.project) return w;
       const numbers = kept.filter((k) => k.head.project === next && k.head.id !== id).map((k) => k.order.number);
+      if (next !== null) numbers.push(...(sheet.get(next) ?? []));
       const order = next !== null && w.order.number.trim() === "" ? setNumber(w.order, nextNumber(numbers)) : w.order;
       return { project: next, order };
     });
@@ -274,6 +285,27 @@ export function ChangeOrderEditor({
     const field = at?.matches("input, select, textarea") ? at : at?.querySelector<HTMLElement>("input, select, textarea");
     (field ?? at)?.scrollIntoView({ block: "center" });
     if (field && !(field as HTMLInputElement).disabled) field.focus();
+  };
+
+  /** The change order as the customer signs it: what is agreed and its price, never its cost. */
+  const print = async () => {
+    if (!working || project === null) return;
+    const day = (at: string) => today(new Date(at));
+    const { document, name } = changeOrderDocument(e.paper, lang, {
+      order: working.order,
+      project: { number: project, label: projectLabel(projects, project) },
+      sender,
+      saved: head !== null && !dirty,
+      signedOn: signed && head ? day(head.approvedAt ?? head.updatedAt) : null,
+      today: today(),
+    });
+    try {
+      const done = await api.saveDocument(name, document);
+      if (typeof done === "string") setMessage({ text: fill(t.export.saved, { name: done }) });
+      else if (done) setMessage({ text: fill(t.export.downloaded, { name: done.downloaded }) });
+    } catch (error) {
+      setMessage({ text: errorText(t, errorCode(error)), alert: true });
+    }
   };
 
   const number = working?.order.number.trim() ?? "";
@@ -409,7 +441,7 @@ export function ChangeOrderEditor({
           fix: projectFree ? { label: e.fix["no-project"], run: () => goTo("project") } : null,
         };
       case "no-number": {
-        const next = project === null ? "" : nextNumber(others.map((k) => k.order.number));
+        const next = project === null ? "" : nextNumber([...others.map((k) => k.order.number), ...(sheet.get(project) ?? [])]);
         return {
           stop: true,
           text: e.flaw["no-number"],
@@ -486,6 +518,12 @@ export function ChangeOrderEditor({
             {id ? (
               <QuietButton aria-pressed={historyOpen} onClick={() => void toggleHistory()}>
                 {c.history}
+              </QuietButton>
+            ) : null}
+            {canPrint(order, project) ? (
+              <QuietButton onClick={() => void print()}>
+                <Icon name="export" />
+                {e.paper.make}
               </QuietButton>
             ) : null}
             {head && mayStillSign ? (

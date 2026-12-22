@@ -12,7 +12,7 @@
 //
 //   bunx vite --mode demo --port 4797 --strictPort     (in apps/desktop)
 //   node apps/desktop/e2e/change-order-record-checks.mjs http://127.0.0.1:4797/
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { launch } from "./browser.mjs";
 
@@ -116,6 +116,13 @@ async function approvedBudget(pg) {
     head,
   );
 
+  // The audit of 2026-12-22: 036's Budgetark has nr. 1 and nr. 02, and a new one was given 1 again.
+  await pg.getByRole("button", { name: "Ny aftaleseddel" }).click();
+  await pg.getByLabel("Projekt", { exact: true }).selectOption({ label: "036 Strandvejen 12" });
+  const after = await pg.getByLabel("Nummer", { exact: true }).inputValue();
+  check("a new one's number goes on from those in the project's Budgetark", after === "03", after);
+  await pg.getByRole("button", { name: "Kassér ændringer" }).click();
+
   const budgetLine1 = await approvedBudget(pg);
   await toChangeOrders(pg);
 
@@ -173,6 +180,33 @@ async function approvedBudget(pg) {
   await pg.getByRole("button", { name: "Fjern budgetlinje 99" }).click();
   await pg.getByLabel("Status", { exact: true }).selectOption({ label: "Sendt til kunden" });
   check("nothing to look at", (await flaws(pg)).length === 0 && (await pg.getByText("Intet at se på.").count()) === 1);
+  // The audit of 2026-12-22: a change order couldn't be handed to the customer who is to sign it.
+  await pg.evaluate(() => {
+    window.__saved = [];
+    window.showSaveFilePicker = async (options) => ({
+      name: options.suggestedName,
+      createWritable: async () => ({
+        write: async (blob) => {
+          window.__saved.push({ name: options.suggestedName, bytes: [...new Uint8Array(await blob.arrayBuffer())] });
+        },
+        close: async () => {},
+      }),
+    });
+  });
+  await pg.getByRole("button", { name: "PDF til kunden" }).click();
+  await pg.getByText(/^Gemt som aftaleseddel-048-1-.+\.pdf\.$/).waitFor({ timeout: 15_000 });
+  const paper = await pg.evaluate(() => window.__saved.at(-1));
+  const words = Buffer.from(paper?.bytes ?? []).toString("latin1");
+  if (process.env.OMNIE_PAPER) writeFileSync(process.env.OMNIE_PAPER, Buffer.from(paper?.bytes ?? []));
+  check(
+    "PDF til kunden: what is agreed and its price, a draft until it is saved, never the cost",
+    words.startsWith("%PDF-1.") &&
+      words.includes("12.000,00") &&
+      words.includes("UDKAST") &&
+      !words.includes("8.000,00") &&
+      !words.includes("4.000,00"),
+    `${paper?.name} | ${words.length}`,
+  );
   // Saved with the keyboard, as everything is.
   await pg.keyboard.press(`${MOD}+s`);
   await pg.locator(".save-bar").waitFor({ state: "detached" });

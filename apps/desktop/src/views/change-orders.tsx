@@ -14,6 +14,7 @@ import {
   invoicedText,
   type Register,
   readInFull,
+  sheetNumbers,
   signedText,
   type Total,
   totals,
@@ -133,6 +134,8 @@ export function ChangeOrdersView({
     readonly projects: readonly { readonly number: string; readonly name: string }[];
     /** The way to Budgetter, for a revision that takes a signed change order in. */
     readonly toBudgets: ToBudgets;
+    /** The organization's name: who a change order is from. */
+    readonly sender: string;
   } | null;
 }) {
   const projects = loaded.data?.projects;
@@ -169,6 +172,10 @@ export function ChangeOrdersView({
         ]
           .filter((part) => part !== null)
           .join(" · ");
+  const numbers = useMemo(
+    () => new Map((projects ?? []).map((p) => [p.number, sheetNumbers((p.plan?.changeOrders?.items ?? []).map((o) => o.label))])),
+    [projects],
+  );
   const anySheet = (projects ?? []).some((p) => p.plan !== null);
 
   const exportButton =
@@ -322,7 +329,8 @@ export function ChangeOrdersView({
             role={records.role}
             projects={records.projects}
             toBudgets={records.toBudgets}
-            sheets={{ summary, about: t.changeOrders.note, actions: exportButton, body: listing }}
+            sender={records.sender}
+            sheets={{ summary, about: t.changeOrders.note, actions: exportButton, body: listing, numbers }}
           />
         </Suspense>
       </section>

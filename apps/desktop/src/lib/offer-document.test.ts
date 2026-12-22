@@ -110,7 +110,7 @@ describe("an offer from a calculation (module 2)", () => {
     expect(document.footer).toEqual({ text: "Tilbud 7F3A2C1D-2", page: "Side {page} af {pages}" });
     expect(block(document, "sign")?.lines).toEqual(["Dato og underskrift, kunden", "Dato og underskrift, Eksempel Altaner ApS"]);
     // The number and the date name the file: never the title, which may hold a customer's name or address.
-    expect(name).toBe("tilbud-Altaner-Testvej-12-7F3A2C1D-2-2026-12-19.pdf");
+    expect(name).toBe("tilbud-7F3A2C1D-2-2026-12-19.pdf");
   });
 
   it("never says a cost, the margin or the DG: they stay in the company", () => {
@@ -138,7 +138,7 @@ describe("an offer from a calculation (module 2)", () => {
     expect(document.mark).toBe("UDKAST");
     expect(block(document, "addressed")?.facts.map((f) => f.label)).toEqual(["Dato", "Gyldigt til"]);
     expect(document.footer.text).toBe("Tilbud, udkast");
-    expect(name).toBe("tilbud-Altaner-Testvej-12-2026-12-19.pdf");
+    expect(name).toBe("tilbud-2026-12-19.pdf");
   });
 
   it("is in the offer's own words where it has them", () => {
@@ -246,7 +246,7 @@ describe("an offer from a calculation (module 2)", () => {
     if (!offer.ok) throw new Error(offer.reason);
     expect(offer.document.lang).toBe("en");
     expect(block(offer.document, "totals")?.rows.map((r) => r.label)).toEqual(["Total excl. VAT", "VAT 25%", "Total incl. VAT"]);
-    expect(offer.name).toBe("offer-Altaner-Testvej-12-7F3A2C1D-2-2026-12-19.pdf");
+    expect(offer.name).toBe("offer-7F3A2C1D-2-2026-12-19.pdf");
   });
 });
 

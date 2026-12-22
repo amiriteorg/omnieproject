@@ -952,6 +952,7 @@ export function App() {
                           role: recordsRole,
                           projects: loaded.data?.projects ?? [],
                           toBudgets,
+                          sender: portalSession?.orgName ?? loaded.data?.organizationName ?? "",
                         }
                       : null
                   }
