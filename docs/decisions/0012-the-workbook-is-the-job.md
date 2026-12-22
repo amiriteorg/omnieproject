@@ -1,6 +1,7 @@
 # ADR-0012: The customer's own workbook is the job
 
-- **Status:** proposed, 2026-12-22. Waits for the product owner. Until then no workbook leaves the person's own browser.
+- **Status:** accepted by the product owner, 2026-12-22 ("yes to all", to the three questions at the end). Before the first real
+  workbook is kept on the server, step 4 below still has to be done, the portal's deploy included.
 - **Asked for by:** the product owner, 2026-12-22:
   - "you should be able to create everything from omnie that you could/would make in excel … as fast and understandable as
     using the excel but with a prettier finish/and more understandable graphs/dashboards and collaboration across an entire
@@ -107,7 +108,7 @@
 - An engine of our own is ours to keep right. The measure in decision 2 is what makes that safe: a formula Omnie gets wrong
   shows Excel's answer.
 
-## What the owner is asked
+## What the owner was asked, and answered yes to
 
 1. May customers' whole workbooks be kept on Omnie's server in the EU, as above?
 2. May the four office roles each see a whole workbook, prices and margins included, unless it is kept to named people?
