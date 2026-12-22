@@ -36,9 +36,12 @@ async function page({ place = "projects", theme = "light", reducedMotion = "no-p
 }
 const close = (pg) => pg.context().close();
 
-/** Where a row's lens is drawn (its ::before: offset and size), and where its pressed button (or current place) is. */
+/** Where a row's lens is drawn (its ::before: offset and size), and where its pressed button (or current place) is, once
+ * its slide has ended (at most 2s): a fixed wait measured it 1px short on a busy machine (#234). */
 const lensOf = (row) =>
-  row.evaluate((r) => {
+  row.evaluate(async (r) => {
+    const slides = r.getAnimations({ subtree: true }).filter((a) => a.effect?.target === r && a.effect.pseudoElement === "::before");
+    await Promise.race([Promise.all(slides.map((a) => a.finished.catch(() => null))), new Promise((done) => setTimeout(done, 2000))]);
     const b = getComputedStyle(r, "::before");
     const m = b.transform.match(/matrix\(([^)]+)\)/);
     const [, , , , x, y] = m ? m[1].split(",").map(Number) : [0, 0, 0, 0, Number.NaN, Number.NaN];
