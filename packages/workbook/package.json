@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "A spreadsheet workbook worked out as Excel works it out: formulas across sheets, what rests on what, and what follows a change. Pure TypeScript, no runtime APIs.",
+  "description": "A spreadsheet workbook worked out as Excel works it out: formulas across sheets, what rests on what, and what follows a change; read from an .xlsx file and saved back into it. Pure TypeScript, no runtime APIs.",
   "exports": {
     ".": "./src/index.ts"
   }
