@@ -178,6 +178,9 @@ describe("monthLabels", () => {
     expect(shown).toContain("2026-06"); // this month
     expect(shown).toContain("2027-01"); // January
     expect(shown).not.toContain("2026-03");
+    // Where every column has the room, all of them are named.
+    const every = monthLabels(at("2026-02"), at("2026-02") + CROWDED_MONTHS + 5, "2026-06", "en", true);
+    expect(every.every((l) => l.short !== "")).toBe(true);
   });
 });
 

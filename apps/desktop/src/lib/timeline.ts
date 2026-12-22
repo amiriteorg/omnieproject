@@ -136,11 +136,11 @@ export interface MonthLabel {
 /** More months than this, and only every third, each January and this month are labelled. */
 export const CROWDED_MONTHS = 18;
 
-/** The axis labels from `from` to `to`. */
-export function monthLabels(from: number, to: number, now: string, lang: Lang): MonthLabel[] {
+/** The axis labels from `from` to `to`; `every`: each month is named, however many, as its column has the room. */
+export function monthLabels(from: number, to: number, now: string, lang: Lang, every = false): MonthLabel[] {
   const current = monthIndex(now);
   const count = Math.max(0, to - from + 1);
-  const crowded = count > CROWDED_MONTHS;
+  const crowded = !every && count > CROWDED_MONTHS;
   const format = shortDates(lang, { month: "short", timeZone: "UTC" });
   return Array.from({ length: count }, (_, i) => {
     const index = from + i;
