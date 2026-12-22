@@ -40,7 +40,7 @@ const main = (pg) => pg.locator("main").evaluate((m) => Math.round(m.getBounding
   check(
     "the menu is grouped by what the work is for",
     groups.join(" | ") ===
-      ": I dag, Regneark | Salg: Kalkulationer | Udførelse: Projekter, Tidslinje, Bemanding, Tillæg, Stade, Timer, Underentreprenører | Økonomi: Nøgletal, Budgetter, Betalingsplaner, Fejl i Budgetark | Opsætning: Datakilder, Indstillinger",
+      ": I dag, Regneark | Salg: Tilbud, Kalkulationer | Udførelse: Projekter, Tidslinje, Bemanding, Tillæg, Stade, Timer, Underentreprenører | Økonomi: Nøgletal, Budgetter, Betalingsplaner, Fejl i Budgetark | Opsætning: Datakilder, Indstillinger",
     groups.join(" | "),
   );
   const wide = await main(pg);

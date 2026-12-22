@@ -76,6 +76,33 @@ describe("the portal's records, from the page", () => {
     }
   });
 
+  it("asks for the quotes in one read, and leaves out a row it can't read (ADR-0010 amendment 3)", async () => {
+    const row = {
+      head: HEAD,
+      price: "1200.5",
+      currency: "DKK",
+      quote: { id: OTHER, version: 1, body: { format: 1 } },
+      customer: "Prøve A/S",
+    };
+    const none = { head: HEAD, price: null, currency: null, quote: null, customer: null };
+    const { records, asked } = portal(() =>
+      json({
+        quotes: [row, none, { ...row, head: null }, { ...row, quote: { id: 1, version: "x" } }, { ...row, price: "mange" }, "x"],
+        cut: true,
+        names: { u1: "Ida" },
+      }),
+    );
+    expect(await records.quotes()).toEqual({
+      ok: true,
+      value: { quotes: [row, none, { ...row, price: null }], cut: true, names: { u1: "Ida" } },
+    });
+    expect(asked.map((a) => a.url)).toEqual(["/api/quotes"]);
+    for (const problem of ["quote-exists", "quote-no-calculation", "quote-no-version", "quote-ahead"]) {
+      const refused = portal(() => json({ error: "bad_basis", problem }, 409));
+      expect(await refused.records.create("quote", DRAFT)).toEqual({ ok: false, failure: { code: "bad-basis", problem } });
+    }
+  });
+
   it("a save that lost a race says who saved in between; one after approval says it is approved", async () => {
     const later = { ...HEAD, version: 3, updatedBy: "u3" };
     const race = portal(() => json({ error: "version_conflict", record: later, names: { u3: "Ole" } }, 409));

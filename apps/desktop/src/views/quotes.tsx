@@ -1,0 +1,626 @@
+import { QUOTE_STAGES, type QuoteStage } from "@omnie/finance";
+import { type DesktopUi, fill, formatAmount, formatMonth, formatPercent, type Lang } from "@omnie/localization";
+import { type DragEvent, type ReactNode, useEffect, useState } from "react";
+import { EMPTY, LINK, PAGE_BODY, PageHead } from "../components/page.tsx";
+import { ChartKey, KpiStrip, Panel, PanelHead, QuietButton, Reading, Readout } from "../components/panel.tsx";
+import { Button } from "../components/ui/button.tsx";
+import { ExportButton, KPI_NOTE } from "../components.tsx";
+import { Icon } from "../icons.tsx";
+import { position, type Scale, scaleFor } from "../lib/chart.ts";
+import { headlineAmount } from "../lib/finances.ts";
+import { localToday } from "../lib/phases.ts";
+import { figuresOf, inStage, monthsOf, quotesReport, reasonsOf, type Sale, type SalesMonth, sourcesOf, totalOf } from "../lib/quotes.ts";
+import { mayApprove, mayWrite, type Records, recordsHere } from "../lib/records.ts";
+import { cn } from "../lib/utils.ts";
+import { amount, failureText } from "./calculation-editor.tsx";
+import { DoneBar, QuoteActs, QuoteFields, QuoteLine, type SalesHand, useSales, WhyLost } from "./quote-card.tsx";
+import {
+  BOTTOM,
+  barPath,
+  Grid,
+  Halves,
+  HEIGHT,
+  LEFT,
+  MonthTick,
+  monthTicks,
+  num,
+  roomForHalves,
+  TOP,
+  useMonth,
+  useWidth,
+} from "./stade-chart.tsx";
+
+// Tilbud: the sales pipeline (the owner, 2026-12-22: "way nicer sales experience"). Four figures, then every quote where
+// it stands, moved by a press or by dragging it over, then what was won and lost, why, and where the jobs come from. A
+// quote is a calculation and opens it; nothing is typed twice. On a phone the four stages are one list at a time.
+
+/** Shown of a stage before it is asked for all of them. */
+const FEW = 5;
+
+export function QuotesView({
+  t,
+  lang,
+  orgId,
+  role,
+  waiting = false,
+  open,
+  add,
+}: {
+  t: DesktopUi;
+  lang: Lang;
+  /** The organization whose quotes are shown; null in the demo. */
+  orgId: string | null;
+  role: string | null;
+  /** Who is signed in isn't known yet: the records are asked for once it is. */
+  waiting?: boolean;
+  /** Opens a calculation. */
+  open: (calculation: string) => void;
+  /** Starts a new one. */
+  add: () => void;
+}) {
+  const q = t.quotes;
+  const [records, setRecords] = useState<Records | null | undefined>(undefined);
+  const hand = useSales(t, lang, records ?? null);
+  const { read, load } = hand;
+  useEffect(() => {
+    if (waiting) return;
+    let live = true;
+    void recordsHere(orgId).then((r) => {
+      if (live) setRecords(r);
+    });
+    return () => {
+      live = false;
+    };
+  }, [orgId, waiting]);
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const writes = mayWrite(role, "quote");
+  const today = localToday();
+  const sales = read.state === "ready" ? read.sales : [];
+  const ready = read.state === "ready";
+  /** The stage shown where there is room for one. */
+  const [picked, setPicked] = useState<QuoteStage>("sent");
+  /** The quote dragged, and the stage it is over. */
+  const [dragged, setDragged] = useState<string | null>(null);
+  const [over, setOver] = useState<QuoteStage | null>(null);
+  const totals = QUOTE_STAGES.map((stage) => totalOf(inStage(sales, stage)));
+  const largest = totals.reduce((a, b) => (b.gt(a) ? b : a), totals[0] as (typeof totals)[number]);
+
+  return (
+    <div className={cn(PAGE_BODY, "quotes pb-20")}>
+      <PageHead
+        title={q.title}
+        actions={
+          <>
+            {writes && records ? (
+              <Button type="button" size="sm" onClick={add}>
+                <Icon name="plus" />
+                {q.add}
+              </Button>
+            ) : null}
+            {sales.length > 0 ? (
+              <ExportButton below t={t} lang={lang} words={() => [q.export.fileWord]} report={() => quotesReport(q, sales)} />
+            ) : null}
+          </>
+        }
+      />
+      {records === null ? (
+        <p className="banner note m-0" role="note">
+          {q.notHere}
+        </p>
+      ) : read.state === "failed" ? (
+        <p className="banner critical" role="alert">
+          {failureText(t, read.failure, "quote")}{" "}
+          <button type="button" className={LINK} onClick={() => void load()}>
+            {t.app.tryAgain}
+          </button>
+        </p>
+      ) : !ready ? (
+        <Reading>{q.reading}</Reading>
+      ) : sales.length === 0 ? (
+        <Panel>
+          <p className={EMPTY}>{writes ? q.noneWrite : q.none}</p>
+        </Panel>
+      ) : (
+        <>
+          {read.cut ? <p className="banner note">{q.cut}</p> : null}
+          <Figures t={t} lang={lang} sales={sales} today={today} />
+          {/* Where there is room for one stage at a time: the four as tabs. */}
+          <div role="tablist" aria-label={q.title} className="mb-3 hidden grid-cols-4 gap-1.5 @max-[620px]/work:grid">
+            {QUOTE_STAGES.map((stage) => (
+              <button
+                key={stage}
+                type="button"
+                role="tab"
+                id={`stage-${stage}`}
+                aria-selected={picked === stage}
+                aria-controls={`quotes-${stage}`}
+                onClick={() => setPicked(stage)}
+                className="grid min-h-11 cursor-pointer place-items-center rounded-lg border border-border bg-surface px-1 py-1.5 text-[13px] text-ink-2 leading-tight aria-selected:border-ink aria-selected:font-semibold aria-selected:text-ink"
+              >
+                {q.stages[stage]}
+                <span className="text-[12px] text-ink-3 tabular-nums">{inStage(sales, stage).length}</span>
+              </button>
+            ))}
+          </div>
+          <div className="mb-4 grid grid-cols-4 items-start gap-3 @max-[620px]/work:grid-cols-1 @max-[980px]/work:grid-cols-2">
+            {QUOTE_STAGES.map((stage, i) => (
+              <Stage
+                key={stage}
+                t={t}
+                lang={lang}
+                stage={stage}
+                sales={inStage(sales, stage)}
+                total={totals[i] as (typeof totals)[number]}
+                largest={largest}
+                hidden={picked !== stage}
+                hand={hand}
+                writes={writes}
+                approves={mayApprove(role)}
+                open={open}
+                drag={{
+                  dragged,
+                  over: over === stage,
+                  start: setDragged,
+                  enter: () => setOver(stage),
+                  end: () => {
+                    setDragged(null);
+                    setOver(null);
+                  },
+                  drop: () => {
+                    const sale = sales.find((s) => s.head.id === dragged);
+                    if (sale && sale.stage !== stage) hand.move(sale, stage);
+                  },
+                }}
+              />
+            ))}
+          </div>
+          <div className="grid grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)] gap-3 @max-[980px]/work:grid-cols-2 @max-[620px]/work:grid-cols-1">
+            <WonLost t={t} lang={lang} months={monthsOf(sales, today)} />
+            <Bars
+              id="quotes-why"
+              title={q.why.title}
+              none={q.why.none}
+              rows={reasonsOf(sales, today).map((r) => ({
+                key: r.reason ?? "unsaid",
+                name: r.reason ? q.reasons[r.reason] : q.why.unsaid,
+                figure: r.value.isZero() ? String(r.count) : `${headlineAmount(lang, r.value, r.value)} · ${r.count}`,
+                parts: [{ share: num(r.value), solid: false }],
+              }))}
+            />
+            <Bars
+              id="quotes-where"
+              title={q.where.title}
+              none={q.where.none}
+              rows={sourcesOf(sales, today).map((s) => ({
+                key: s.source ?? "unsaid",
+                name: s.source ? q.sources[s.source] : q.where.unsaid,
+                figure: fill(q.where.of, { won: s.won, all: s.won + s.lost }),
+                parts: [
+                  { share: s.won, solid: true },
+                  { share: s.lost, solid: false },
+                ],
+              }))}
+            />
+          </div>
+        </>
+      )}
+      <DoneBar t={t} hand={hand} />
+    </div>
+  );
+}
+
+function Figures({ t, lang, sales, today }: { t: DesktopUi; lang: Lang; sales: readonly Sale[]; today: string }) {
+  const k = t.quotes.kpi;
+  const f = figuresOf(sales, today);
+  const all = f.won.count + f.lost.count;
+  const figure = (label: string, value: ReactNode, note: string, attention = false, info?: string) => (
+    <div className="kpi" title={info}>
+      <dt className="text-[13px] text-ink-2">{label}</dt>
+      <dd
+        className={cn(
+          "m-0 mt-[8px] flex items-center gap-2 font-semibold text-[24px] leading-[1.2] tracking-[-0.02em] tabular-nums",
+          attention && "text-warn",
+        )}
+      >
+        {attention ? <Icon name="attention" size={20} /> : null}
+        {value}
+      </dd>
+      <dd className={KPI_NOTE}>{note}</dd>
+    </div>
+  );
+  return (
+    <KpiStrip label={k.label}>
+      {figure(k.out, headlineAmount(lang, f.out.value, f.out.value), fill(k.outNote, { count: f.out.count }))}
+      {figure(k.due, String(f.due), f.due > 0 ? k.dueNote : k.dueNone, f.due > 0)}
+      {figure(k.won, headlineAmount(lang, f.won.value, f.won.value), fill(k.wonNote, { count: f.won.count }))}
+      {figure(
+        k.rate,
+        f.rate === null ? "–" : formatPercent(lang, f.rate.toFixed(4), 0),
+        f.rate === null
+          ? k.rateNone
+          : f.rateByValue === null
+            ? fill(k.rateNoteCount, { won: f.won.count, all })
+            : fill(k.rateNote, { won: f.won.count, all, value: formatPercent(lang, f.rateByValue.toFixed(4), 0) }),
+        false,
+        k.info,
+      )}
+    </KpiStrip>
+  );
+}
+
+interface Dragging {
+  readonly dragged: string | null;
+  readonly over: boolean;
+  readonly start: (id: string) => void;
+  readonly enter: () => void;
+  readonly end: () => void;
+  readonly drop: () => void;
+}
+
+function Stage({
+  t,
+  lang,
+  stage,
+  sales,
+  total,
+  largest,
+  hidden,
+  hand,
+  writes,
+  approves,
+  open,
+  drag,
+}: {
+  t: DesktopUi;
+  lang: Lang;
+  stage: QuoteStage;
+  sales: readonly Sale[];
+  total: ReturnType<typeof totalOf>;
+  largest: ReturnType<typeof totalOf>;
+  /** Another stage is shown, where there is room for one. */
+  hidden: boolean;
+  hand: SalesHand;
+  writes: boolean;
+  /** Who may approve a calculation: a quote won is a press from it. */
+  approves: boolean;
+  open: (calculation: string) => void;
+  drag: Dragging;
+}) {
+  const q = t.quotes;
+  const [all, setAll] = useState(false);
+  const shown = all ? sales : sales.slice(0, FEW);
+  const title = `quotes-${stage}-title`;
+  return (
+    <section
+      id={`quotes-${stage}`}
+      data-stage={stage}
+      aria-labelledby={title}
+      onDragOver={(e) => {
+        if (drag.dragged === null) return;
+        e.preventDefault();
+        if (!drag.over) drag.enter();
+      }}
+      onDrop={(e) => {
+        e.preventDefault();
+        drag.drop();
+        drag.end();
+      }}
+      className={cn(
+        "min-w-0 rounded-xl border border-transparent bg-[var(--surface-2)] p-2.5 transition-colors",
+        drag.over && "border-[var(--accent)] bg-[var(--accent-soft)]",
+        hidden && "@max-[620px]/work:hidden",
+      )}
+    >
+      <header className="grid gap-1.5 px-1 pt-0.5 pb-2.5">
+        <div className="flex items-baseline justify-between gap-2">
+          <h2 id={title} className="m-0 font-semibold text-[14px] text-ink">
+            {q.stages[stage]} <span className="font-normal text-ink-3 tabular-nums">{sales.length}</span>
+          </h2>
+          <span className="text-[13px] text-ink-2 tabular-nums">{total.isZero() ? "" : headlineAmount(lang, total, total)}</span>
+        </div>
+        {/* What the stage is worth beside the others: a line, as long as its share of the largest. */}
+        <span aria-hidden="true" className="block h-[3px] overflow-hidden rounded-full bg-[var(--track)]">
+          <span
+            className={cn("block h-full rounded-full", stage === "lost" ? "bg-[var(--rim)]" : "bg-[var(--fill)]")}
+            style={{ width: `${largest.isZero() ? 0 : num(total.div(largest).times(100))}%` }}
+          />
+        </span>
+      </header>
+      {sales.length === 0 ? (
+        <p className="m-0 px-1 py-6 text-center text-[13px] text-ink-3">{q.empty[stage]}</p>
+      ) : (
+        <ul className="m-0 grid list-none gap-2 p-0">
+          {shown.map((s) => (
+            <Card key={s.head.id} t={t} lang={lang} sale={s} hand={hand} writes={writes} approves={approves} open={open} drag={drag} />
+          ))}
+        </ul>
+      )}
+      {sales.length > FEW ? (
+        <p className="m-0 px-1 pt-2.5 pb-1 text-center text-[13px]">
+          <button type="button" className={LINK} aria-expanded={all} onClick={() => setAll(!all)}>
+            {all ? q.showFewer : fill(q.showAll, { count: sales.length })}
+          </button>
+        </p>
+      ) : null}
+    </section>
+  );
+}
+
+function Card({
+  t,
+  lang,
+  sale,
+  hand,
+  writes,
+  approves,
+  open,
+  drag,
+}: {
+  t: DesktopUi;
+  lang: Lang;
+  sale: Sale;
+  hand: SalesHand;
+  writes: boolean;
+  approves: boolean;
+  open: (calculation: string) => void;
+  drag: Dragging;
+}) {
+  const q = t.quotes;
+  const [more, setMore] = useState(false);
+  const { head } = sale;
+  const fields = `quote-${head.id}`;
+  const movable = writes && !sale.unread && head.state !== "approved";
+  return (
+    <li
+      data-quote={head.title}
+      draggable={movable && !more}
+      onDragStart={(e: DragEvent) => {
+        e.dataTransfer.effectAllowed = "move";
+        e.dataTransfer.setData("text/plain", head.title);
+        drag.start(head.id);
+      }}
+      onDragEnd={drag.end}
+      className={cn(
+        "grid min-w-0 gap-2 rounded-lg border border-border bg-card p-3 shadow-[var(--shadow)]",
+        movable && !more && "cursor-grab active:cursor-grabbing",
+        drag.dragged === head.id && "opacity-50",
+        sale.stage === "lost" && "shadow-none",
+      )}
+    >
+      <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-1">
+        <button
+          type="button"
+          onClick={() => open(head.id)}
+          className="-m-1 cursor-pointer rounded-md border-0 bg-transparent p-1 text-left font-medium text-[14px] text-ink leading-snug hover:underline hover:underline-offset-[3px] pointer-coarse:-my-2.5 pointer-coarse:min-h-[44px] [overflow-wrap:anywhere]"
+        >
+          {head.title}
+        </button>
+        {writes && !sale.unread ? (
+          <button
+            type="button"
+            aria-expanded={more}
+            aria-controls={fields}
+            aria-label={fill(q.act.more, { title: head.title })}
+            onClick={() => setMore(!more)}
+            className="-mt-1 -mr-1 grid size-7 cursor-pointer place-items-center rounded-md border-0 bg-transparent text-ink-3 hover:bg-hover hover:text-ink pointer-coarse:-mt-2.5 pointer-coarse:size-[44px]"
+          >
+            <Icon name={more ? "up" : "down"} size={15} />
+          </button>
+        ) : null}
+        <span className={cn("col-span-2 truncate text-[13px]", sale.customer ? "text-ink-2" : "text-ink-3")}>
+          {sale.customer ?? q.card.noCustomer}
+        </span>
+      </div>
+      <p
+        className={cn(
+          "m-0 font-semibold text-[17px] tracking-[-0.01em] tabular-nums",
+          sale.stage === "lost" || !sale.price ? "text-ink-3" : "text-ink",
+        )}
+      >
+        {sale.price ? (
+          <>
+            {formatAmount(lang, sale.price.amount)}{" "}
+            <span className="font-normal text-[12px] text-ink-3">
+              {sale.price.currency === "DKK" && lang === "da" ? "kr." : sale.price.currency}
+            </span>
+          </>
+        ) : (
+          q.card.noPrice
+        )}
+      </p>
+      <p className="m-0 flex flex-wrap gap-x-3 gap-y-0.5 text-[12.5px] text-ink-3 tabular-nums empty:hidden">
+        <QuoteLine t={t} lang={lang} sale={sale} />
+      </p>
+      {writes && !sale.unread ? (
+        <>
+          {sale.quote.decided?.outcome === "lost" && sale.quote.decided.reason === null ? <WhyLost t={t} sale={sale} hand={hand} /> : null}
+          <div className="flex flex-wrap items-center gap-1.5 empty:hidden">
+            <QuoteActs t={t} sale={sale} hand={hand} />
+            {sale.toApprove && approves ? (
+              <QuietButton size="xs" className="h-7 text-[12px] pointer-coarse:h-[44px]" onClick={() => open(head.id)}>
+                {q.act.approve}
+              </QuietButton>
+            ) : null}
+          </div>
+          <div id={fields} hidden={!more}>
+            {more ? (
+              <>
+                <QuoteFields t={t} sale={sale} hand={hand} />
+                {sale.quote.decided?.outcome === "lost" && sale.quote.decided.reason !== null ? (
+                  <WhyLost t={t} sale={sale} hand={hand} className="mt-2.5" />
+                ) : null}
+              </>
+            ) : null}
+          </div>
+        </>
+      ) : null}
+    </li>
+  );
+}
+
+/** What was won above the line and lost below it, month by month: one stop for the keyboard, the arrows move between
+ * months, and the readout says the month's figures, as the pointer does. */
+function WonLost({ t, lang, months }: { t: DesktopUi; lang: Lang; months: readonly SalesMonth[] }) {
+  const c = t.quotes.chart;
+  const [box, width] = useWidth();
+  const { active, setActive, shown, keys, pointer } = useMonth(months.length);
+  const plot = HEIGHT - TOP - BOTTOM;
+  const scale = scaleFor(
+    months.flatMap((m) => [num(m.won), -num(m.lost)]),
+    { below: true },
+  ) ?? { top: 1, bottom: -1, ticks: [0] };
+  const full: Scale = roomForHalves(scale, plot);
+  const band = (width - LEFT - 8) / months.length;
+  const barW = Math.min(28, Math.max(6, band * 0.56));
+  const x = (i: number) => LEFT + band * i + (band - barW) / 2;
+  const y = (v: number) => TOP + (1 - position(full, v)) * plot;
+  const zero = y(0);
+  const { show, year } = monthTicks(
+    lang,
+    months.map((m) => m.month),
+    band,
+  );
+  const said = (m: SalesMonth) => {
+    const parts = [
+      ...(m.wonCount > 0 ? [fill(c.wonAt, { amount: amount(lang, m.won), count: m.wonCount })] : []),
+      ...(m.lostCount > 0 ? [fill(c.lostAt, { amount: amount(lang, m.lost), count: m.lostCount })] : []),
+    ];
+    return parts.length > 0 ? parts : [c.none];
+  };
+  const m = months[shown];
+  return (
+    <Panel aria-labelledby="quotes-chart" className="quotes-chart pb-4 @max-[980px]/work:col-span-2 @max-[620px]/work:col-span-1">
+      <PanelHead id="quotes-chart" title={c.title} />
+      <figure className="m-0 px-5 pt-2" aria-labelledby="quotes-chart">
+        <ChartKey
+          as="figcaption"
+          keys={[
+            ["size-[10px] bg-[var(--fill)] forced-colors:bg-[CanvasText]", c.won],
+            ["size-[10px] border border-[var(--rim)] bg-[var(--track)] forced-colors:border-[CanvasText]", c.lost],
+          ]}
+        />
+        <Readout
+          shown={shown}
+          className="mt-2 mb-1"
+          months={months.map((mm) => (
+            <>
+              <span className="font-semibold">{formatMonth(lang, mm.month)}</span>
+              {said(mm).map((s) => (
+                <span key={s} className="text-ink-2">
+                  {s}
+                </span>
+              ))}
+            </>
+          ))}
+        />
+        <div
+          ref={box}
+          role="slider"
+          tabIndex={0}
+          aria-label={c.title}
+          aria-valuemin={0}
+          aria-valuemax={months.length - 1}
+          aria-valuenow={shown}
+          aria-valuetext={m ? fill(c.label, { month: formatMonth(lang, m.month), summary: said(m).join(", ") }) : ""}
+          className="relative touch-pan-y select-none rounded-md focus-visible:outline-2 focus-visible:outline-[var(--accent)] focus-visible:outline-solid focus-visible:outline-offset-2"
+          onKeyDown={keys}
+          onBlur={() => setActive(null)}
+          {...pointer(band)}
+        >
+          <svg width={width} height={HEIGHT} aria-hidden="true" className="block overflow-visible">
+            <Grid scale={full} width={width - 8} plot={plot} lang={lang} />
+            {active !== null ? (
+              <rect x={LEFT + band * shown + 1} y={TOP} width={band - 2} height={plot} rx={6} className="fill-[var(--hover)]" />
+            ) : null}
+            {months.map((mm, i) => (
+              <g key={mm.month}>
+                {mm.won.isZero() ? null : (
+                  <path d={barPath(x(i), barW, zero - 1, y(num(mm.won)))} className="fill-[var(--fill)] forced-colors:fill-[CanvasText]" />
+                )}
+                {mm.lost.isZero() ? null : (
+                  <path
+                    d={barPath(x(i), barW, zero + 1, y(-num(mm.lost)))}
+                    strokeWidth={1}
+                    className="fill-[var(--track)] stroke-[var(--rim)] forced-colors:fill-[Canvas] forced-colors:stroke-[CanvasText]"
+                  />
+                )}
+              </g>
+            ))}
+            <Halves zero={zero} plot={plot} above={c.won} below={c.lost} />
+            {months.map((mm, i) =>
+              show(i) ? (
+                <MonthTick
+                  key={mm.month}
+                  lang={lang}
+                  month={mm.month}
+                  x={x(i) + barW / 2}
+                  year={year(i)}
+                  className={cn("text-[11.5px]", i === shown ? "fill-ink font-medium" : "fill-ink-3", "forced-colors:fill-[CanvasText]")}
+                />
+              ) : null,
+            )}
+          </svg>
+        </div>
+      </figure>
+    </Panel>
+  );
+}
+
+/** Names with a bar each, the solid part won and the outlined part lost; the words beside it say the figures. */
+function Bars({
+  id,
+  title,
+  none,
+  rows,
+}: {
+  id: string;
+  title: string;
+  none: string;
+  rows: readonly {
+    readonly key: string;
+    readonly name: string;
+    readonly figure: string;
+    readonly parts: readonly { readonly share: number; readonly solid: boolean }[];
+  }[];
+}) {
+  const whole = (r: (typeof rows)[number]) => r.parts.reduce((a, p) => a + p.share, 0);
+  const most = Math.max(1, ...rows.map(whole));
+  return (
+    <Panel aria-labelledby={id} className={cn(id, "pb-4")}>
+      <PanelHead id={id} title={title} />
+      {rows.length === 0 ? (
+        <p className="m-0 px-5 py-8 text-center text-[13px] text-ink-3">{none}</p>
+      ) : (
+        <ul className="m-0 grid list-none gap-3 px-5 pt-3 pb-0">
+          {rows.map((r) => (
+            <li key={r.key} className="grid gap-1">
+              <span className="flex items-baseline justify-between gap-2 text-[13px]">
+                <span className="text-ink">{r.name}</span>
+                <span className="shrink-0 text-ink-3 tabular-nums">{r.figure}</span>
+              </span>
+              <span aria-hidden="true" className="flex h-[10px] gap-[2px]">
+                {r.parts.map((p) =>
+                  p.share > 0 ? (
+                    <span
+                      key={String(p.solid)}
+                      className={cn(
+                        "h-full rounded-[3px]",
+                        p.solid
+                          ? "bg-[var(--fill)] forced-colors:bg-[CanvasText]"
+                          : "border border-[var(--rim)] bg-[var(--track)] forced-colors:border-[CanvasText]",
+                      )}
+                      style={{ width: `${(p.share / most) * 100}%` }}
+                    />
+                  ) : null,
+                )}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Panel>
+  );
+}

@@ -20,6 +20,7 @@ const WEB_BUILD_ONLY = [
   "frame-checks.mjs",
   "workbook-checks.mjs",
   "calculation-checks.mjs",
+  "quotes-checks.mjs",
   "budget-checks.mjs",
   "change-order-record-checks.mjs",
   "payment-plan-checks.mjs",

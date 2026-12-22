@@ -79,7 +79,7 @@ const toList = async (pg) => {
   );
 
   // Made in a press: the calculation's price and its cost on each budget line, to the øre.
-  await pg.getByRole("button", { name: "Lav budget" }).click();
+  await pg.locator(".budgets-ready li", { hasText: "Lyngby Hovedgade 22" }).getByRole("button", { name: "Lav budget" }).click();
   await pg.getByRole("heading", { name: "048 Lyngby Hovedgade 22: Oprindeligt budget", level: 1 }).waitFor();
   const made = await kpis(pg);
   const total = await pg.locator(".budget-total").innerText();
@@ -122,7 +122,7 @@ const toList = async (pg) => {
   check(
     "in the list: the project, none approved yet, the original a draft; the calculation no longer waits",
     /048 Lyngby Hovedgade 22\s+Intet godkendt endnu[\s\S]*Oprindeligt budget, kladde/.test(listed) &&
-      (await pg.locator(".budgets-ready").count()) === 0,
+      (await pg.locator(".budgets-ready li", { hasText: "Lyngby Hovedgade 22" }).count()) === 0,
     listed,
   );
 
@@ -410,7 +410,7 @@ function unzip(file) {
   await pg.getByRole("button", { name: "EN", exact: true }).click();
   await toBudgets(pg);
   await pg.getByRole("heading", { name: "Budgets", level: 1 }).waitFor();
-  await pg.getByRole("button", { name: "Make budget" }).click();
+  await pg.locator(".budgets-ready li", { hasText: "Lyngby Hovedgade 22" }).getByRole("button", { name: "Make budget" }).click();
   await pg.locator(".budget-editor").waitFor();
   const text = await kpis(pg);
   check("in English", text.includes("Contribution ratio (DG)") && (await pg.getByText("Nothing to look at.").count()) === 1, text);
@@ -440,7 +440,7 @@ for (const theme of ["light", "dark"]) {
     }, within);
   const list = await audit();
   check(`axe, the list (${theme})`, list.length === 0, list.join(", "));
-  await pg.getByRole("button", { name: "Lav budget" }).click();
+  await pg.locator(".budgets-ready li", { hasText: "Lyngby Hovedgade 22" }).getByRole("button", { name: "Lav budget" }).click();
   await pg.locator(".budget-editor").waitFor();
   const editor = await audit();
   check(`axe, the editor (${theme})`, editor.length === 0, editor.join(", "));
@@ -594,12 +594,13 @@ for (const theme of ["light", "dark"]) {
     .evaluateAll((els) =>
       els.map((li) => ({ text: li.innerText.replace(/\s+/g, " "), said: li.querySelector('[data-flaw="sold-twice"] svg') !== null })),
     );
+  // The demo has other sold ones, one for each of their projects: those say nothing.
+  const twice = lines.filter((l) => l.text.includes("048"));
   check(
-    "two sold calculations for one project: each says so, with the icon",
-    lines.length === 2 &&
-      lines.every(
-        (l) => l.said && l.text.includes("048") && l.text.includes("Projektet har 2 solgte kalkulationer. Et budget laves af én."),
-      ),
+    "two sold calculations for one project: each says so, with the icon, and no other does",
+    twice.length === 2 &&
+      twice.every((l) => l.said && l.text.includes("Projektet har 2 solgte kalkulationer. Et budget laves af én.")) &&
+      lines.every((l) => l.said === twice.includes(l)),
     JSON.stringify(lines),
   );
   await pg.close();

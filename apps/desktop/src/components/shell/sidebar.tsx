@@ -40,6 +40,7 @@ export type Place =
   | "crew"
   | "changeOrders"
   | "workbooks"
+  | "quotes"
   | "calculations"
   | "budgets"
   | "paymentPlans"
@@ -412,6 +413,16 @@ export function Sidebar({
             />
           ) : null}
           <Group label={t.app.sales} folded={folded}>
+            {calculations ? (
+              <NavItem
+                folded={folded}
+                icon="quote"
+                label={t.app.quotes}
+                current={place === "quotes"}
+                onClick={() => go("quotes")}
+                warm={() => warm("quotes")}
+              />
+            ) : null}
             {calculations ? (
               <NavItem
                 folded={folded}

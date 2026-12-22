@@ -15,6 +15,7 @@ import {
   type Newest,
   type NewestOf,
   type OrgRecords,
+  type QuoteRow,
   type RecordHead,
   RecordStore,
   type SaveInput,
@@ -72,5 +73,11 @@ export class OrgStore extends DurableObject<Env> implements OrgRecords {
   }
   keepCustomer(input: CustomerInput): Promise<CustomerWritten> {
     return this.#store.keepCustomer(input);
+  }
+  quotes(): Promise<{ readonly quotes: QuoteRow[]; readonly cut: boolean }> {
+    return this.#store.quotes();
+  }
+  quotesOf(calculation: string): Promise<string[]> {
+    return this.#store.quotesOf(calculation);
   }
 }

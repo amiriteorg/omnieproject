@@ -44,6 +44,8 @@
 @source "./views/workbook.tsx";
 @source "./views/workbook-grid.tsx";
 @source "./views/workbook-tools.tsx";
+@source "./views/quotes.tsx";
+@source "./views/quote-card.tsx";
 @source "./views/calculations.tsx";
 @source "./views/calculation-editor.tsx";
 @source "./views/calculation-file-actions.tsx";

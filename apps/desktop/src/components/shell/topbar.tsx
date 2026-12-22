@@ -34,6 +34,7 @@ export function TopBar({
     crew: t.app.crew,
     changeOrders: t.app.changeOrders,
     workbooks: t.app.workbooks,
+    quotes: t.app.quotes,
     calculations: t.app.calculations,
     budgets: t.app.budgets,
     paymentPlans: t.app.paymentPlans,

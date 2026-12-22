@@ -98,6 +98,78 @@ describe("a calculation", () => {
   });
 });
 
+describe("where a quote stands (ADR-0010 amendment 3)", () => {
+  // The world's clock says which day it is: long past for these days.
+  const quote = (calculation: string, over: object = {}) => ({
+    title: "Testvej 1, tilbud",
+    project: null,
+    body: { format: 1, calculation, sent: null, followUp: null, decided: null, source: null, ...over },
+  });
+  const SENT = { sent: { on: "2026-01-05", version: 1 }, followUp: "2026-01-19" };
+
+  it("is kept beside its calculation by who writes one, on an approved one too, and listed with its price and customer", async () => {
+    const { orgId, admin, sales, finance } = await team();
+    const { id } = await created(sales);
+    const auditor = await world.join(admin, orgId, "auditor@alpha.test", "auditor", "Rie Revisor");
+    expect((await sales.client.get("/api/quotes")).json).toMatchObject({
+      cut: false,
+      quotes: [{ head: { id, title: "Testvej 1, tilbud" }, price: "35216", currency: "DKK", quote: null, customer: null }],
+      names: { [sales.userId]: "Sara Sales" },
+    });
+    const made = await sales.client.post("/api/records/quote", quote(id, SENT));
+    expect(made).toMatchObject({ status: 201, json: { record: { version: 1, project: null } } });
+    await sales.client.request(`/api/customers/${id}`, {
+      method: "PUT",
+      json: { text: "Eksempel Boligforening\nPrøvevej 12", revision: 0 },
+    });
+    await finance.client.post(`/api/records/calculation/${id}/approve`, { version: 1, note: "Solgt" });
+    const path = `/api/records/quote/${made.json.record.id}`;
+    const won = { ...quote(id, { ...SENT, decided: { outcome: "won", on: "2026-01-08" } }), version: 1 };
+    expect((await auditor.client.request(path, { method: "PUT", json: won })).status).toBe(403);
+    expect((await sales.client.request(path, { method: "PUT", json: won })).status).toBe(200);
+    expect((await finance.client.post(`${path}/approve`, { version: 2, note: "Solgt" })).status).toBe(403);
+    const listed = (await auditor.client.get("/api/quotes")).json;
+    // The first line of the customer, never the address; and none of the calculation's lines.
+    expect(listed.quotes).toMatchObject([
+      { head: { state: "approved" }, customer: "Eksempel Boligforening", quote: { id: made.json.record.id, version: 2, body: won.body } },
+    ]);
+    expect(JSON.stringify(listed)).not.toMatch(/Prøvevej|Værn/);
+  });
+
+  it("is one for each calculation there is, of a version it has, on a day that has come", async () => {
+    const { sales } = await team();
+    const { id } = await created(sales);
+    const post = (json: object) => sales.client.post("/api/records/quote", json);
+    expect((await post(quote("00000000-0000-4000-8000-000000000000"))).json).toEqual({
+      error: "bad_basis",
+      problem: "quote-no-calculation",
+    });
+    expect((await post(quote(id, { sent: { on: "2026-01-05", version: 2 } }))).json).toEqual({
+      error: "bad_basis",
+      problem: "quote-no-version",
+    });
+    expect((await post(quote(id, { sent: { on: "2099-01-05", version: 1 } }))).json).toEqual({
+      error: "bad_basis",
+      problem: "quote-ahead",
+    });
+    // Who it is to has no place in a record that keeps every version.
+    expect((await post(quote(id, { customer: "Eksempel Boligforening" }))).json).toMatchObject({ error: "bad_record" });
+    expect((await post(quote(id))).status).toBe(201);
+    expect((await post(quote(id))).json).toEqual({ error: "bad_basis", problem: "quote-exists" });
+  });
+
+  it("is the organization's own, and never a fitter's", async () => {
+    const { orgId, admin, sales } = await team();
+    const { id } = await created(sales);
+    await sales.client.post("/api/records/quote", quote(id, SENT));
+    const other = await world.organization("Beta", "admin@beta.test");
+    expect((await other.admin.client.get("/api/quotes")).json.quotes).toEqual([]);
+    const fitter = await world.join(admin, orgId, "fitter@alpha.test", "fitter", "Mads Montør");
+    expect((await fitter.client.get("/api/quotes")).status).toBe(403);
+    expect((await fitter.client.get("/api/records/quote")).status).toBe(403);
+  });
+});
+
 describe("who a calculation's offer is to", () => {
   const WHO = "Eksempel Boligforening\nPrøvevej 12";
   const put = (person: Person, id: string, json: unknown) => person.client.request(`/api/customers/${id}`, { method: "PUT", json });

@@ -1,0 +1,260 @@
+// Tilbud (the sales pipeline, ADR-0010 amendment 3) in the demo build: the figures, a quote moved by a press, by dragging
+// and back again, why one was lost, its days and where it came from, the way to its calculation and back, a new one, the
+// export, the follow-up on I dag, the phone's tabs, 320px, and axe-core's WCAG 2.2 A and AA rules in both themes. The
+// quotes are the demo's own, invented. Not part of run.mjs:
+//
+//   bunx vite --mode demo --port 4810 --strictPort     (in apps/desktop)
+//   node apps/desktop/e2e/quotes-checks.mjs http://127.0.0.1:4810/
+import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { launch } from "./browser.mjs";
+
+const axe = readFileSync(createRequire(import.meta.url).resolve("axe-core/axe.min.js"), "utf8");
+const url = process.argv[2] ?? "http://127.0.0.1:4810/";
+const browser = await launch();
+const results = [];
+const check = (name, ok, detail = "") => results.push(`${ok ? "PASS" : "FAIL"}  ${name}${detail ? `  (${detail})` : ""}`);
+const errors = [];
+const flat = (s) => s.replace(/[  ]/g, " ").replace(/\s+/g, " ").trim();
+
+async function page({ width = 1440, height = 1000, theme = "light", lang = "da", ...more } = {}) {
+  const context = await browser.newContext({ viewport: { width, height }, ...more });
+  await context.addInitScript(
+    ([t, l]) => {
+      localStorage.setItem("omnie.theme.chosen", t);
+      localStorage.setItem("omnie.lang", l);
+    },
+    [theme, lang],
+  );
+  const pg = await context.newPage();
+  pg.on("pageerror", (e) => errors.push(String(e)));
+  await pg.goto(`${url}#/tilbud`);
+  await pg.locator(".quotes .kpis").waitFor({ timeout: 30_000 });
+  return pg;
+}
+const stage = (pg, name) => pg.locator(`[data-stage="${name}"]`);
+const card = (pg, title) => pg.locator(`[data-quote="${title}"]`);
+const inStage = async (pg, title) => card(pg, title).evaluate((e) => e.closest("[data-stage]").dataset.stage);
+const kpi = async (pg, i) => flat(await pg.locator(".quotes .kpi").nth(i).innerText());
+const done = async (pg) => flat(await pg.locator(".quote-done").innerText());
+const audit = async (pg) => {
+  await pg.addScriptTag({ content: axe });
+  return pg.evaluate(async () =>
+    (
+      await window.axe.run(document, { runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"] } })
+    ).violations.map(
+      (v) =>
+        `${v.id}: ${v.nodes
+          .map((n) => n.target.join(" "))
+          .slice(0, 3)
+          .join("; ")}`,
+    ),
+  );
+};
+
+{
+  const pg = await page();
+  check("what is out with customers, and how many", /^Ude hos kunder 4,2 mio\. 4 tilbud$/.test(await kpi(pg, 0)), await kpi(pg, 0));
+  check("how many to follow up", /^Følg op 2 /.test(await kpi(pg, 1)), await kpi(pg, 1));
+  check(
+    "the hit rate says what it counts",
+    /^Hitrate, 12 mdr\. \d+ % \d+ af \d+ · \d+ % af værdien$/.test(await kpi(pg, 3)),
+    await kpi(pg, 3),
+  );
+  const first = flat(await stage(pg, "sent").locator("[data-quote]").first().innerText());
+  check(
+    "the one to follow up longest ago stands first, with its customer and price",
+    /^Fjordgade 17 Ejerforeningen Fjorden 1\.450\.400 kr\. .*Følg op, 2 dage over/.test(first),
+    first,
+  );
+
+  // Won, in one press, and back.
+  const out = await kpi(pg, 0);
+  await card(pg, "Fjordgade 17")
+    .getByRole("button", { name: /^Vundet/ })
+    .click();
+  check("a press moves it to Vundet at once", (await inStage(pg, "Fjordgade 17")) === "won" && (await kpi(pg, 0)) !== out);
+  check(
+    "…says so, and that it is to be approved",
+    (await done(pg)).startsWith("Fjordgade 17 er vundet. Ledelse eller økonomi"),
+    await done(pg),
+  );
+  check("…with the way to approve it", (await card(pg, "Fjordgade 17").getByRole("button", { name: "Godkend…" }).count()) === 1);
+  await pg.locator(".quote-done").getByRole("button", { name: "Fortryd" }).click();
+  check(
+    "Fortryd puts it back as it was, its day to follow up too",
+    (await inStage(pg, "Fjordgade 17")) === "sent" &&
+      (await kpi(pg, 0)) === out &&
+      flat(await card(pg, "Fjordgade 17").innerText()).includes("2 dage over"),
+  );
+
+  // Lost, and why.
+  await card(pg, "Søndergade 4").getByRole("button", { name: /^Tabt/ }).click();
+  const why = card(pg, "Søndergade 4").getByLabel(/^Hvorfor/);
+  await why.selectOption({ label: "Tid" });
+  await pg.waitForTimeout(150);
+  check(
+    "lost asks why, and the answer is on the card and in the chart",
+    flat(await card(pg, "Søndergade 4").innerText()).endsWith("Tid") &&
+      /Tid .* · 2/.test(flat(await pg.locator(".quotes-why").innerText())),
+    flat(await pg.locator(".quotes-why").innerText()),
+  );
+
+  // Dragged from one stage to another.
+  await card(pg, "Eksempelvej 7, tilbud").dragTo(stage(pg, "sent"));
+  await pg.waitForTimeout(200);
+  check(
+    "dragged to Sendt it is sent today, to follow up in two weeks",
+    (await inStage(pg, "Eksempelvej 7, tilbud")) === "sent" && /er sendt\. Følg op \d+\. \w+/.test(await done(pg)),
+    await done(pg),
+  );
+  await card(pg, "Rosenvangen 14-18")
+    .dragTo(stage(pg, "lost"))
+    .catch(() => undefined);
+  await stage(pg, "won")
+    .getByRole("button", { name: /^Vis alle/ })
+    .click();
+  check("one approved is sold, and stays", (await inStage(pg, "Rosenvangen 14-18")) === "won");
+
+  // Its days and where it came from.
+  const bakkevej = card(pg, "Bakkevej 33");
+  await bakkevej.getByRole("button", { name: "Mere om Bakkevej 33" }).click();
+  await bakkevej.getByRole("button", { name: "+1 md." }).click();
+  await bakkevej.getByLabel("Kommer fra").selectOption({ label: "Anbefaling" });
+  await bakkevej.getByLabel("Sendt den").fill("2026-12-01");
+  await pg.waitForTimeout(300);
+  check(
+    "its day sent, day to follow up and where it came from are set",
+    /Sendt 1\. dec\..*Følg op/.test(flat(await bakkevej.innerText())),
+    flat(await bakkevej.innerText()).slice(0, 120),
+  );
+
+  // To the calculation and back.
+  await bakkevej.getByRole("button", { name: "Bakkevej 33", exact: true }).click();
+  await pg.getByRole("heading", { level: 1, name: "Bakkevej 33" }).waitFor();
+  const strip = pg.locator(".quote-strip");
+  await strip.waitFor();
+  check(
+    "its calculation says how far it has come",
+    (await strip.locator('[aria-current="step"]').innerText()).trim() === "Sendt" && /Sendt 1\. dec\./.test(flat(await strip.innerText())),
+    flat(await strip.innerText()),
+  );
+  await strip.getByRole("button", { name: "Mere om Bakkevej 33" }).click();
+  check("…with where it came from as it was set", (await strip.getByLabel("Kommer fra").inputValue()) === "recommended");
+  await strip.getByRole("button", { name: /^Vundet/ }).click();
+  await pg.waitForTimeout(200);
+  await pg.getByRole("button", { name: "Alle tilbud" }).click();
+  await pg.locator(".quotes .kpis").waitFor();
+  check(
+    "…and what is done there is on the board, one press back",
+    (await inStage(pg, "Bakkevej 33")) === "won" && pg.url().endsWith("#/tilbud"),
+    pg.url(),
+  );
+
+  // Sent, then changed: said, with a way to send it again.
+  await pg.getByRole("button", { name: "Ahornvej 12", exact: true }).click();
+  await pg.getByLabel("DG %").fill("30");
+  await pg.getByLabel("DG %").press("Tab");
+  await pg.locator(".save-bar").getByRole("button", { name: "Gem", exact: true }).click();
+  await pg.locator(".quote-strip").getByText("Ændret siden sendt").waitFor({ timeout: 10_000 });
+  check("a calculation changed after it was sent says so", true);
+  await pg.getByRole("button", { name: "Alle tilbud" }).click();
+  await card(pg, "Ahornvej 12").getByRole("button", { name: "Mere om Ahornvej 12" }).click();
+  await card(pg, "Ahornvej 12").getByRole("button", { name: "Sendt igen i dag" }).click();
+  await pg.waitForTimeout(200);
+  check("…and sent again it no longer does", !(await card(pg, "Ahornvej 12").innerText()).includes("Ændret siden sendt"));
+
+  // A new one, and the export.
+  await pg.getByRole("button", { name: "Nyt tilbud" }).click();
+  await pg.locator(".calculation-editor").waitFor();
+  check("Nyt tilbud starts a calculation", (await pg.getByRole("heading", { level: 1 }).innerText()).trim() === "Ny kalkulation");
+  await pg.getByRole("button", { name: "Alle tilbud" }).click();
+  await pg.locator(".quotes .kpis").waitFor();
+  await pg.getByRole("button", { name: "Eksportér" }).click();
+  await pg.getByRole("menuitem", { name: "Åbn som regneark" }).click();
+  await pg.locator("#workbook-sheet").waitFor({ timeout: 15_000 });
+  const words = flat(await pg.locator("#workbook-sheet").innerText());
+  check(
+    "opens as a spreadsheet: every quote with its customer",
+    /Fjordgade 17/.test(words) && /Ejerforeningen Fjorden/.test(words),
+    words.slice(0, 120),
+  );
+  await pg.close();
+}
+
+// ── I dag ───────────────────────────────────────────────────────────────────────────────────────────────────────────
+{
+  const pg = await page();
+  await pg
+    .locator("#places")
+    .getByRole("button", { name: /^I dag/ })
+    .click();
+  const task = pg.locator(".today [data-task]").filter({ hasText: "Følg op på tilbuddet" });
+  await task.first().waitFor({ timeout: 20_000 });
+  check(
+    "a quote to follow up is on I dag",
+    (await task.count()) === 2 && flat(await task.first().innerText()).includes("Fjordgade 17"),
+    flat(await task.first().innerText()),
+  );
+  await task
+    .first()
+    .getByRole("button", { name: /Se tilbud/ })
+    .click();
+  await pg.locator(".quotes .kpis").waitFor();
+  check("…a press from the board", true);
+  await pg.close();
+}
+
+// ── The chart by the keyboard ───────────────────────────────────────────────────────────────────────────────────────
+{
+  const pg = await page();
+  const chart = pg.getByRole("slider", { name: "Vundet og tabt" });
+  await chart.focus();
+  const now = await chart.getAttribute("aria-valuetext");
+  await pg.keyboard.press("ArrowLeft");
+  const before = await chart.getAttribute("aria-valuetext");
+  check("the arrows move between months, each said", now !== before && /^november 2026: Vundet /.test(flat(before)), `${now} ← ${before}`);
+  await pg.close();
+}
+
+// ── A phone, an iPad, and AA ────────────────────────────────────────────────────────────────────────────────────────
+for (const [name, options] of [
+  ["a phone", { width: 390, height: 844, hasTouch: true, isMobile: true }],
+  ["320px", { width: 320, height: 640, hasTouch: true, isMobile: true }],
+  ["an iPad", { width: 820, height: 1180, hasTouch: true, isMobile: true, theme: "dark", lang: "en" }],
+  ["a desktop, dark", { theme: "dark" }],
+  ["a desktop, light", {}],
+]) {
+  const pg = await page(options);
+  const over = await pg.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  check(`${name}: nothing runs off the side`, over <= 0, `${over}px`);
+  if (options.width < 500) {
+    const shown = () => pg.locator("[data-stage]:visible").evaluateAll((l) => l.map((e) => e.dataset.stage));
+    const was = await shown();
+    await pg.getByRole("tab", { name: /^Tabt/ }).click();
+    check(
+      `${name}: one stage at a time, by its tab`,
+      was.join() === "sent" && (await shown()).join() === "lost",
+      `${was} → ${await shown()}`,
+    );
+    const small = await pg
+      .locator(".quotes button:visible, .quotes select:visible")
+      .evaluateAll((l) =>
+        l.map((e) => [e.innerText || e.ariaLabel, Math.round(e.getBoundingClientRect().height)]).filter(([, h]) => h < 44),
+      );
+    check(`${name}: nothing under a finger's size`, small.length === 0, JSON.stringify(small));
+  }
+  await pg
+    .locator("[data-quote]:visible")
+    .first()
+    .getByRole("button", { name: /^(Mere om|More about)/ })
+    .click();
+  const wrong = await audit(pg);
+  check(`${name}: nothing breaks AA, a card open`, wrong.length === 0, wrong.join(" | "));
+  await pg.close();
+}
+
+check("no page errors", errors.length === 0, errors.join(" | "));
+await browser.close();
+console.log(results.join("\n"));
+process.exit(results.some((r) => r.startsWith("FAIL")) ? 1 : 0);
