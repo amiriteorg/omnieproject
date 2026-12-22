@@ -1419,7 +1419,7 @@ function Row({
                   data-away={a.kind}
                   // Hatched and in no project's colour: not work, and seen as that before it is read.
                   className={cn(
-                    "crew-away-bar @container/away pointer-events-auto absolute inset-y-0 flex min-w-[6px] cursor-pointer items-center overflow-hidden rounded-[5px] border border-border-strong px-1.5 text-ink-2 text-label disabled:cursor-default",
+                    "crew-away-bar @container/away pointer-events-auto absolute inset-y-0 flex min-w-[6px] cursor-pointer items-center overflow-hidden rounded-[5px] border border-line-strong px-1.5 text-ink-2 text-note disabled:cursor-default",
                     "bg-[repeating-linear-gradient(135deg,color-mix(in_srgb,var(--ink)_9%,var(--surface))_0_4px,var(--surface)_4px_8px)] enabled:hover:text-ink",
                     "focus-visible:outline-2 focus-visible:outline-[var(--accent)] focus-visible:outline-offset-1 focus-visible:outline-solid",
                     at.before && "rounded-l-none border-l-0",
@@ -1864,7 +1864,7 @@ function AwayDialog({
           ? fill(w.already, {
               name: people.find((p) => p.id === person)?.name ?? "",
               days: daysText(lang, already.from, already.to),
-            })
+            }).replace(/\.\.$/, ".")
           : null;
   const title = before ? w.title : w.add;
   return (

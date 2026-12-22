@@ -27,6 +27,7 @@ const WEB_BUILD_ONLY = [
   "stade-checks.mjs",
   "my-hours-checks.mjs",
   "team-hours-checks.mjs",
+  "crew-shared-checks.mjs",
   "fitters-checks.mjs",
   "subcontracts-checks.mjs",
   "today-checks.mjs",

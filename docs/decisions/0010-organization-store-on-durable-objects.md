@@ -46,6 +46,20 @@
   - `GET /api/quotes` gives every calculation with its price, its quote and the first line of who it is to, in one read,
     for who may already read each of those. No calculation's lines are in it, and the MCP server doesn't offer it.
   - No store migration: it is one more kind. Code from before it answers the kind as not found, and loses nothing.
+- **Amendment 4, decided by the product owner 2026-12-22:** the organization has one crew plan and one list of people,
+  and a person may be away in it, with no reason.
+  - It is not a record. It is kept only as it stands (`crew_plan`, one row, store migration 4), under `/api/crew-plan`, so
+    where someone was, and when they were away, is gone once it is taken out. A trail of its own says who saved it and
+    when, never what (OMN10). Cloudflare's own point-in-time copies keep it for up to 30 days more.
+  - Away is `holiday` or `absent`, and the days. There is no field for why, so illness is never asked for or kept. Days
+    away that ended more than a year ago are left out at the next save.
+  - Management, finance and project managers write it. Sales reads it. An auditor, an administrator and a fitter don't. A
+    fitter is told only their own projects and their own days away, by `/api/my-work`. The MCP server doesn't offer it.
+  - A fitter may register hours on a project they are planned on, as on one whose crew they are in (amendment 1).
+  - It is saved whole, from the revision it was read at. A stale save is refused with the newest (FIN-013), and the page
+    puts the change into that and tries again. Where both changed the same thing, nothing is kept and the person is told.
+  - Every fitter with a user is on it under their user's name. A plan kept in one browser from before is offered to be put
+    into the shared one, and is never sent without that press.
 - **Keeps:**
   - ADR-0005 decision 6's rules, enforced by the database: OMN01, OMN03, OMN04, OMN05, OMN06 and OMN07. OMN02 arrives
     with change orders (module 4).
@@ -126,6 +140,7 @@ refused:
 | OMN07 | A new record starts as a draft at version 1, with no approval. |
 | OMN08 | A record keeps its subject, the person it is about (amendment 1, below). |
 | OMN09 | A customer's details are never in a version or the audit trail: they are blanked for good (amendment 2). |
+| OMN10 | The crew plan is the organization's one, kept only as it stands; its trail says who and when, never what (amendment 4). |
 
 - **The audit trail is written by triggers**, in the same transaction, from what the change itself records: who, when,
   which version, and for an approval the role and the rationale. No write path can leave it out.

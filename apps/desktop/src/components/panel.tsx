@@ -97,7 +97,8 @@ export function Kept({ children, shared = false }: { children: ReactNode; shared
   return (
     <span className="kept inline-flex shrink-0 items-center gap-1 rounded-full border border-border px-2 py-px font-normal text-note text-ink-3 leading-[18px]">
       <Icon name={shared ? "crew" : "closed"} size={12} />
-      {children}
+      {/* On a phone the icon says it, and a screen reader is told in full: a page's buttons need the line. */}
+      <span className="max-[600px]:sr-only">{children}</span>
     </span>
   );
 }
