@@ -130,8 +130,10 @@ async function exportAs(pg, kind, scope = pg, name = "Eksportér") {
     `${list.name} ${sheet?.name} ${sheet?.freezeRows}/${sheet?.freezeColumns}`,
   );
   check(
-    "Excel: every project shown, amounts as amounts",
-    sheet.rows.length === 3 + p.projects.length && JSON.stringify(sheet.rows).includes('{"kind":"amount","amount":"1610450.5"}'),
+    "Excel: every project shown, amounts as amounts, and the total under them",
+    sheet.rows.length === 4 + p.projects.length &&
+      sheet.rows.at(-1).look === "strong" &&
+      JSON.stringify(sheet.rows).includes('{"kind":"amount","amount":"1610450.5"}'),
     `${sheet.rows.length} rows`,
   );
   await pg.getByRole("button", { name: "Strandvejen 12" }).click();

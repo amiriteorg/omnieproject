@@ -342,6 +342,7 @@ function SheetDesk({
   const [scroll, setScroll] = useState({ top: 0, side: 0, width: 900, height: 480 });
   const [trail, setTrail] = useState<readonly Place[]>([]);
   const [filling, setFilling] = useState<Block | null>(null);
+  const edgePressed = useRef({ column: -1, at: 0 });
   const drag = useRef<Drag | null>(null);
   /** A column being given another width. */
   const [widening, setWidening] = useState<{ readonly column: number; readonly pixels: number } | null>(null);
@@ -681,8 +682,10 @@ function SheetDesk({
     e.preventDefault();
     if (width !== undefined) {
       const c = Number(width);
-      // Pressed twice, the column fits what is in it, as in Excel.
-      if (e.detail > 1) widen(c, null);
+      // Pressed twice, the column fits what is in it, as in Excel. A pointer's press doesn't count its presses itself.
+      const twice = edgePressed.current.column === c && e.timeStamp - edgePressed.current.at < 450;
+      edgePressed.current = { column: twice ? -1 : c, at: e.timeStamp };
+      if (twice) widen(c, null);
       else {
         const was = (g.x[c + 1] ?? 0) - (g.x[c] ?? 0);
         drag.current = { kind: "width", column: c, from: e.clientX, was };
