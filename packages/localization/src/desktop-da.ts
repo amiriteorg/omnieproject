@@ -359,6 +359,7 @@ export const desktopDa: DesktopUi = {
     stadeUnder: "Stade, {month}: underfaktureret {amount}",
     stadeOver: "Stade, {month}: overfaktureret {amount}",
     stadeEven: "Stade, {month}: faktureringen følger stadet.",
+    stadeNone: "Intet stade endnu",
     paceUnder: "Efter omkostning: ca. {amount} udført, ikke faktureret (brugt {progress}, faktureret {invoiced}).",
     paceAhead: "Efter omkostning: ca. {amount} faktureret forud (brugt {progress}, faktureret {invoiced}).",
     paceEven: "Efter omkostning: faktureringen følger arbejdet (brugt {progress}, faktureret {invoiced}).",

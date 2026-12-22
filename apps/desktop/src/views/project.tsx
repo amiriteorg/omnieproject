@@ -30,7 +30,7 @@ import { PhaseChip, PhasePanel } from "./phase-panel.tsx";
 import { ProjectBudgetPanel, type ToBudgets } from "./project-budget.tsx";
 import { ProjectFittersPanel } from "./project-fitters.tsx";
 import { ProjectPaymentPlanPanel, type ToPaymentPlans } from "./project-payment-plan.tsx";
-import { ProjectStadePanel, type StadeSays, type ToStade } from "./project-stade.tsx";
+import { ProjectStadePanel, type StadeWord, type ToStade } from "./project-stade.tsx";
 import { ProjectSubcontractsPanel, type ToSubcontracts } from "./project-subcontracts.tsx";
 import { OpenSheets } from "./sheet-viewer.tsx";
 import { FIX_HEADING, FixPanel } from "./to-fix.tsx";
@@ -191,7 +191,7 @@ export function ProjectView({
   const pairing = `${row.economic?.connectionId ?? ""}/${row.economic?.sourceProjectId ?? ""}`;
   const [economicRead, setEconomicRead] = useState<{ pairing: string; read: EconomicProject } | null>(null);
   // What the project's stade says of its invoicing, told by its panel further down: Hvor ender vi? leads with it.
-  const [stadeSays, setStadeSays] = useState<StadeSays | null>(null);
+  const [stadeSays, setStadeSays] = useState<StadeWord>(budgets && toStade ? "reading" : null);
   const read = economicRead?.pairing === pairing ? economicRead.read : null;
   // What e-conomic says is invoiced, for Betalingsplan and its export: that read's, else (or where the list was read
   // since) the project card's (DESK-075).

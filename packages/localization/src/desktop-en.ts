@@ -361,6 +361,7 @@ const EN = {
     stadeUnder: "Stade, {month}: under-invoiced {amount}.",
     stadeOver: "Stade, {month}: over-invoiced {amount}.",
     stadeEven: "Stade, {month}: invoicing follows the stade.",
+    stadeNone: "No stade yet",
     paceUnder: "By cost: about {amount} done, not invoiced (spent {progress}, invoiced {invoiced}).",
     paceAhead: "By cost: about {amount} invoiced ahead (spent {progress}, invoiced {invoiced}).",
     paceEven: "By cost: invoicing keeps pace with the work (spent {progress}, invoiced {invoiced}).",
