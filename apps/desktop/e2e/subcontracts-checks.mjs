@@ -807,6 +807,57 @@ const nextAfter = async (pg, number) => {
   await pg.close();
 }
 
+// ── Approved for less than it asked, and the rest credited ──────────────────────────────────────────────────────────
+// The credit note for what was turned down came off what is approved a second time: 348.980 where 374.490 is.
+{
+  const pg = await page();
+  await toPlace(pg);
+  const nordlys = () => firmRow(pg, "Nordlys").innerText().then(flat);
+  const bars = pg.locator(".ue-chart li").filter({ hasText: "Nordlys" });
+  await line(pg, "NA-2077")
+    .getByRole("button", { name: /^Godkend 169\.490/ })
+    .click();
+  await bars.locator(".firm-turned-down").waitFor({ timeout: 20_000 });
+  const turned = flat(await bars.locator(".firm-turned-down").innerText());
+  check(
+    "part approved: the chart says what was turned down, not that the work is passed",
+    turned.startsWith("25.510 kr. ikke godkendt") && (await bars.locator(".firm-beyond").count()) === 0,
+    turned,
+  );
+  await pg
+    .locator(".ue-firms")
+    .getByRole("button", { name: /^Nordlys Altanmontage ApS/ })
+    .click();
+  const row = flat(
+    await pg
+      .getByRole("table", { name: "Fakturaer fra Nordlys Altanmontage ApS" })
+      .locator("tbody tr")
+      .filter({ hasText: "NA-2077" })
+      .innerText(),
+  );
+  check("…and the invoice says of how much", row.includes("Godkendt 169.490,00 kr. af 195.000,00 kr."), row);
+  await pg.getByRole("button", { name: "Ny faktura" }).first().click();
+  const form = pg.locator(".ue-invoice-form");
+  await form.getByLabel("Firma", { exact: true }).selectOption({ label: "Nordlys Altanmontage ApS · 036 Strandvejen 12" });
+  await form.getByLabel("Fakturanummer").fill("NA-2077-R");
+  await form.getByLabel("Beløb ekskl. moms").fill("-25.510");
+  await form.getByRole("button", { name: "Registrér" }).click();
+  await line(pg, "NA-2077-R").waitFor();
+  const before = await nordlys();
+  await line(pg, "NA-2077-R")
+    .getByRole("button", { name: /^Godkend/ })
+    .first()
+    .click();
+  await bars.locator(".firm-turned-down").waitFor({ state: "detached", timeout: 20_000 });
+  const after = await nordlys();
+  check(
+    "credited, the invoiced falls to what is approved, and the approved stays",
+    / 374\.490 374\.490 /.test(before) && / 374\.490 374\.490 /.test(after),
+    `${before} → ${after}`,
+  );
+  await pg.close();
+}
+
 // ── The export ─────────────────────────────────────────────────────────────────────────────────────────────────────
 {
   const pg = await page();

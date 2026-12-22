@@ -6,6 +6,10 @@ repository on GitHub starts its own numbering.
 
 ## Unreleased
 
+- **Fixed: a credit note for a part turned down was taken off twice** (Underentreprenører, Nøgletal's Ind og ud): approve
+  169.490 of 195.000 and have the last 25.510 credited, and 143.980 stood as approved. A credit note now takes what was
+  turned down first. Until it comes, the chart says "25.510 kr. ikke godkendt", and the invoice says "af 195.000".
+- _Krediter_ credits the whole invoice, as a credit note does, also where only part of it was approved.
 - **A job sold before e-conomic knows it**: every project field takes a new number (_Nyt projektnummer…_), and approving a
   calculation on no project asks for one. Approved without, it stayed on none, and no payment plan could be made from it.
 - **Nøgletal's export says what it counts:** Ind og ud has only the projects with a payment plan, and now says how many

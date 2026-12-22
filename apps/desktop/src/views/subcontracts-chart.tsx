@@ -7,13 +7,12 @@ import { kroner } from "../lib/subcontracts-says.ts";
 import { cn } from "../lib/utils.ts";
 
 // Each firm's invoicing against its work done (module 8), on Underentreprenører and on a project's page: both as shares of
-// the firm's contract, so firms of any size sit side by side. Work done is in the stade's earned orange, the firm's
-// invoicing in the costs' steel blue, as subcontractors' invoices are everywhere (validated apart for every colour
-// vision, dataviz); the amounts are said beside each bar, and in words for a screen reader. The firms' table is its
+// the firm's contract, so firms of any size sit side by side. Work done is in the stade's earned ink, the firm's
+// invoicing in the costs' grey, as subcontractors' invoices are everywhere; the amounts are said beside each bar, and in words for a screen reader. The firms' table is its
 // table view.
 //
-// The filled orange is what may be paid for the work (contract × stade × (1 − retention), as each invoice is judged), the
-// share held back until handover open after it: its edge in the orange itself, 3:1 or more on the card (at 40 % it was
+// The filled part is what may be paid for the work (contract × stade × (1 − retention), as each invoice is judged), the
+// share held back until handover open after it: its edge in the ink itself, 3:1 or more on the card (at 40 % it was
 // 1.74:1, the QC of 2026-12-20); where invoices still to decide go beyond that, the row says by how much, as
 // the page's "Ud over arbejdet" does (the audit of 2026-12-20 found the chart saying fine where the page said beyond).
 
@@ -77,6 +76,7 @@ export function FirmBars({
           // charts 5, where both were called held back).
           const heldBack = earned && payable && held > 0 ? earned.minus(payable) : null;
           const beyond = beyondOf(r);
+          const turnedDown = r.figures.turnedDown;
           const label = fill(heldBack ? u.chart.labelHeld : u.chart.label, {
             firm: r.firm.body.name,
             earned: earned ? kroner(lang, earned) : u.chart.notMeasured,
@@ -141,6 +141,12 @@ export function FirmBars({
                   {kroner(lang, r.figures.invoiced)}
                 </span>
               </span>
+              {/* Its invoices reach past the work, but that was decided: the rest was turned down, and waits for the firm's credit. */}
+              {turnedDown.gt(0) ? (
+                <span className="firm-turned-down col-span-2 col-start-2 text-[12.5px] text-ink-2 @max-[700px]/work:col-span-2 @max-[700px]/work:col-start-1">
+                  {fill(u.chart.turnedDown, { amount: kroner(lang, turnedDown) })}
+                </span>
+              ) : null}
               {beyond.gt(0) ? (
                 <span className="firm-beyond col-span-2 col-start-2 inline-flex items-center gap-1 font-medium text-[12.5px] text-warn @max-[700px]/work:col-span-2 @max-[700px]/work:col-start-1 @max-[700px]/work:row-start-3">
                   <Icon name="attention" size={13} />

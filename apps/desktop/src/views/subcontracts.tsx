@@ -1498,7 +1498,9 @@ function FirmInvoices({
                 <span className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
                   {f.state === "approved" ? (
                     <span className="text-good">
-                      {fill(u.table.state.approved, { amount: kr(lang, bill.body.approved ?? bill.body.amount) })}
+                      {bill.body.approved !== null && bill.body.approved !== bill.body.amount
+                        ? fill(u.table.state.approvedPart, { amount: kr(lang, bill.body.approved), whole: kr(lang, bill.body.amount) })
+                        : fill(u.table.state.approved, { amount: kr(lang, bill.body.amount) })}
                     </span>
                   ) : f.state === "held" ? (
                     <span className="text-warn">{u.table.state.held}</span>
@@ -1816,13 +1818,7 @@ function InvoiceForm({
   const [due, setDue] = useState(editing ? (editing.body.due ?? "") : dueOf(today));
   const [dueTouched, setDueTouched] = useState(editing !== null);
   const [value, setValue] = useState(() => {
-    if (crediting)
-      return forField(
-        parseDecimal(crediting.body.approved ?? crediting.body.amount)
-          .negated()
-          .toFixed(),
-        lang,
-      );
+    if (crediting) return forField(parseDecimal(crediting.body.amount).negated().toFixed(), lang);
     return was ? forField(was.amount, lang) : "";
   });
   const [claimed, setClaimed] = useState(editing?.body.claimed ? forField(editing.body.claimed, lang) : "");

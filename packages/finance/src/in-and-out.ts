@@ -1,7 +1,7 @@
 import type { Dec } from "./decimal.ts";
 import { parseDecimal } from "./decimal.ts";
 import type { PaymentMilestone } from "./payment-plan.ts";
-import type { SubcontractInvoice } from "./subcontract.ts";
+import { approvedParts, type SubcontractInvoice } from "./subcontract.ts";
 
 // Money in and out by month, and what is to invoice soon or is overdue: Nøgletal's Ind og ud and Til fakturering in the
 // app, and the agents' in_and_out (module 10b) on the portal. From the payment plans' rows and the subcontractors'
@@ -120,9 +120,11 @@ export function inAndOut(
     }
   }
   for (const firm of firms) {
+    const decided = firm.bills.filter((b) => b.head.state === "approved");
+    const parts = approvedParts(decided.map((b) => b.body));
     for (const bill of firm.bills) {
       const m = month(monthOf(bill.body.date));
-      if (bill.head.state === "approved") m.approved = m.approved.plus(parseDecimal(bill.body.approved ?? bill.body.amount));
+      if (bill.head.state === "approved") m.approved = m.approved.plus(parts[decided.indexOf(bill)] ?? 0);
       else if (bill.body.hold !== "") m.held = m.held.plus(parseDecimal(bill.body.amount));
       else m.waiting = m.waiting.plus(parseDecimal(bill.body.amount));
     }
