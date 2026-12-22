@@ -6,6 +6,26 @@ repository on GitHub starts its own numbering.
 
 ## Unreleased
 
+- **An audit of the whole app** (docs/audit/2026-12-22.md): 40 findings, every high one fixed. What people notice is below.
+- **A job sold and budgeted in Omnie is a project** from the approval of its budget: in Projekter by its name, with the budget's
+  figures and where they are from, and staffed in Bemanding. A Budgetark of the same number takes over.
+- **A change order to sign:** _PDF til kunden_ gives what is agreed and its price, never the cost. It says UDKAST until it is saved. A
+  new one's number goes on from those in the project's Budgetark.
+- **Gå til finds calculations** by name or project number, and _Ny kalkulation_ begins one from any page.
+- **Regneark keeps to what was typed.** A number is shown as it was written, not in the format of the cell above. Cut cells stay
+  until they are put in, and the formulas that read them follow, in one step. A formula Omnie can't work out stands as #NAME? with
+  the reason, where it was blank and counted as nothing. A damaged file says so. Copied text with line breaks stays in its cell.
+- **An older sheet can't quietly undo newer work.** A record's sheet says what it was made from, in a hidden key beside its others,
+  and Omnie asks before it takes back anything saved since. A figure changed in a cell Omnie works out is named, not passed over.
+  A line written in a type's blank last row is in its sum. Sheets saved before are read as they were.
+- **⌘Z takes back the page's own last step** in calculations, budgets, payment plans and stade.
+- **Exports:** retention in Underentreprenører's is a percent and isn't added up. It was a plain number with a total. Projekter's
+  workbook says beside the sum which cost the page leaves out.
+- **Pages say their answer first:** Tidslinje, Budgetter and Hvor ender vi? too. Ordrebogen's piles have their projects' names, and
+  Betalingsplaner's months their amounts. A firm's bar and the crew's hours are as long as they say.
+- **On a phone** a budget, a calculation and a project's costs show each line whole, and Gem stays in sight.
+- **Days away over booked weeks** name the projects while the days are chosen.
+- **A budget revised without a reason** asks for it, and a win can't be taken back once its calculation is approved.
 - **Charts in Regneark.** One press on _Diagram_ makes one of the list one stands in: its names along it, the column one is in, as
   columns, bars or a line by what fits. It stands beside the list, or under it where the window is narrow, and is turned into
   another kind, stacked, renamed, moved, made larger or deleted from the chart itself, each step undone with Fortryd. The charts a

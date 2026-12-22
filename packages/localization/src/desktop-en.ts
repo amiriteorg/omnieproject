@@ -490,8 +490,7 @@ const EN = {
     },
   },
   export: {
-    costBesides:
-      "The sum of cost to date includes project {projects}, which has no cost budget. The figure at the top of the page leaves it out.",
+    costBesides: "With project {projects}, which has no cost budget; the page leaves it out",
     action: "Export",
     menu: "Export as",
     asSheet: "Open as a spreadsheet",

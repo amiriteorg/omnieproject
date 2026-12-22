@@ -488,8 +488,7 @@ export const desktopDa: DesktopUi = {
     },
   },
   export: {
-    costBesides:
-      "Summen af omkostning til dato har også projekt {projects} med, som intet omkostningsbudget har. Det er ikke med i tallet øverst på siden.",
+    costBesides: "Med projekt {projects}, som intet omkostningsbudget har; siden tæller det ikke med",
     action: "Eksportér",
     menu: "Eksportér som",
     asSheet: "Åbn som regneark",

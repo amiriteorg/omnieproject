@@ -441,6 +441,10 @@ export function KeyFiguresView({
                         margins: m,
                         leftOut: m.leftOut.length > 0 ? leftOutText(k, lang, m) : null,
                         inOut: inOutShown?.months ?? null,
+                        inOutOf:
+                          projects && plansFor > 0 && plansFor < projects.length
+                            ? fill(k.inOut.some, { plans: plansFor, projects: projects.length })
+                            : null,
                         money: fromRecords && moneyShown.length > 0 ? moneyShown : null,
                       });
                     }

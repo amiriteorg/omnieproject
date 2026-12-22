@@ -44,6 +44,7 @@ const source = (change: Partial<KeyFiguresPaper> = {}): KeyFiguresPaper => ({
     month("2026-12", {}),
     month("2027-01", { planned: "500000", waiting: "336000" }),
   ],
+  inOutOf: null,
   money: [
     {
       ...{ month: "2026-11", under: d("400000"), over: d("80000"), earned: d("0"), invoiced: d("0") },
@@ -124,8 +125,16 @@ describe("Nøgletal as a PDF", () => {
     ]);
   });
 
+  it("says whose Faktureret the months have, where not every project's", () => {
+    const texts = (r: Partial<KeyFiguresPaper>) => only(made(r).document.blocks, "text").map((b) => b.text);
+    const some = "Kun de 4 af 8 projekter, der har en betalingsplan.";
+    expect(texts({ inOutOf: some })).toContain(some);
+    // Nothing invoiced in any month: no chart to say it of.
+    expect(texts({ inOutOf: some, inOut: null })).not.toContain(some);
+  });
+
   it("leaves out what there is nothing of", () => {
-    const bare = made({ says: null, lookAt: null, margins: margins([]), leftOut: null, inOut: null, money: null });
+    const bare = made({ says: null, lookAt: null, margins: margins([]), leftOut: null, inOut: null, inOutOf: null, money: null });
     expect(headings(bare.document.blocks)).toEqual([]);
     expect(bare.document.blocks.map((b) => b.kind)).toEqual(["title", "figures"]);
     // Months read, and nothing in any of them: no empty chart.

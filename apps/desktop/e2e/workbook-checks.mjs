@@ -1012,7 +1012,9 @@ const audit = async (pg) => {
   await pg.getByRole("dialog").getByLabel("310").tap();
   await pg.getByRole("dialog").getByRole("button", { name: "Vis 7 rækker" }).tap();
   await pg.locator('[data-filter="1"][data-on]').first().tap();
-  check("a finger opens it on the head", (await pg.getByRole("dialog", { name: "Filtrér Svend, t" }).count()) === 1);
+  const onHead = pg.getByRole("dialog", { name: "Filtrér Svend, t" });
+  await onHead.waitFor({ timeout: 10_000 }).catch(() => undefined);
+  check("a finger opens it on the head", (await onHead.count()) === 1);
   await pg.close();
 }
 

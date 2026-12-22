@@ -34,6 +34,8 @@ export interface KeyFiguresPaper {
   /** Who isn't among the margins, and why, in the page's words; null where all are. */
   readonly leftOut: string | null;
   readonly inOut: readonly InOutMonth[] | null;
+  /** How many of the projects have a payment plan, where not all: its Faktureret is only theirs. Null where all have. */
+  readonly inOutOf: string | null;
   readonly money: readonly MoneyMonth[] | null;
 }
 
@@ -175,6 +177,7 @@ export function keyFiguresDocument(
     blocks.push({ kind: "heading", text: k.inOut.title });
     if (sum) blocks.push({ kind: "text", text: `${inOutSays(t, lang, sum)}.` });
     blocks.push(inOut);
+    if (r.inOutOf) blocks.push({ kind: "text", text: r.inOutOf });
   }
 
   const money =
