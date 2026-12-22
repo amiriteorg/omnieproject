@@ -1,6 +1,6 @@
 import type { Book } from "./book.ts";
-import type { Block } from "./file.ts";
 import { copied } from "./formula.ts";
+import type { Block } from "./parts.ts";
 import type { Restyle, Styles } from "./styles.ts";
 import { compare, isError, type Value } from "./value.ts";
 import { attribute, type Element, element, elements, isOn, numberAttribute, unescaped } from "./xml.ts";

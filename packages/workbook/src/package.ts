@@ -47,7 +47,7 @@ const COMPOUND = 0xe011cfd0;
 
 export class Package {
   private readonly parts: ReadonlyMap<string, Part>;
-  private readonly compression: Compression;
+  readonly compression: Compression;
   /** The file as it came. */
   readonly bytes: Uint8Array;
   private constructor(bytes: Uint8Array, parts: ReadonlyMap<string, Part>, compression: Compression) {

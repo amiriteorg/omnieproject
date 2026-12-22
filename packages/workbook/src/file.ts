@@ -1,7 +1,9 @@
 import { Book, type Cell } from "./book.ts";
 import { Conditions, type Given } from "./conditions.ts";
-import { cellName, columnIndex, copied, MAX_COLUMNS, MAX_ROWS } from "./formula.ts";
+import { cellName, copied, MAX_COLUMNS, MAX_ROWS, pattern, tokens } from "./formula.ts";
 import { type Compression, FileError, Package } from "./package.ts";
+import { type Block, blockOf, placeOf, relations, relationsPart, type Texts } from "./parts.ts";
+import { type Hints, type Lines, placed, type Shape, ShapeError, shaped } from "./shape.ts";
 import { type Look, type Restyle, Styles } from "./styles.ts";
 import { CellError, isError, numberIn, same, type Value } from "./value.ts";
 import { attribute, element, elementPattern, elements, escaped, isOn, numberAttribute, textIn, unescaped } from "./xml.ts";
@@ -9,13 +11,6 @@ import { attribute, element, elementPattern, elements, escaped, isOn, numberAttr
 // A workbook out of a file, and the same file back with only what was changed changed: its cells are written into the sheet's
 // own XML, the answers that moved brought up to date, and every other part (styles, pictures, comments, macros, print
 // settings) goes along byte for byte. Macros are never run, and links to other files never followed.
-
-export interface Block {
-  readonly fromRow: number;
-  readonly fromColumn: number;
-  readonly toRow: number;
-  readonly toColumn: number;
-}
 
 /** What a sheet is besides its cells. */
 export interface SheetLayout {
@@ -60,6 +55,16 @@ export interface Proof {
   readonly differ: readonly { readonly cell: Cell; readonly omnie: Value }[];
   /** Omnie can't work them out: Excel's answer stands. */
   readonly unread: readonly Cell[];
+}
+
+/** A workbook given another shape. */
+export interface Shaped {
+  readonly file: WorkbookFile;
+  /** Formulas that give something else now, which nothing asked them to: a sum over several sheets that reads another cell on
+   * this one, a look-up told to take column 5. Where something was taken out, those that lost what they read. */
+  readonly moved: readonly Cell[];
+  /** Formulas the new lines are to have once there is something for them to read. */
+  readonly waiting: readonly Follow[];
 }
 
 const CELL = elementPattern("c");
@@ -189,9 +194,10 @@ export class WorkbookFile {
       else if (same(cell.value, excel)) alike += 1;
       else {
         differ.push({ cell, omnie: cell.value });
-        cell.value = excel;
       }
     }
+    // Not before each has been worked out on Omnie's own answers.
+    for (const d of differ) book.stand(d.cell, d.omnie, this.originals.get(d.cell)?.value ?? null);
     book.now = clock;
     if (saidToday) book.refresh();
     return { formulas: formulas.length - silent, same: alike, differ, unread };
@@ -242,13 +248,22 @@ export class WorkbookFile {
     return cell.formula !== was.formula || (cell.formula === null && !identical(cell.value, was.value));
   }
 
+  /** The file as it came, or as it was given its shape: what `changed` is held against. */
+  get bytes(): Uint8Array {
+    return this.answered ?? this.package.bytes;
+  }
+  private answered: Uint8Array | null = null;
   /** The file again, with what was changed; its own bytes where nothing was, though a date in it may say another day now. */
   async save(): Promise<Uint8Array> {
     if (
       this.parts.every((p) => p.widened.size === 0) &&
       ![...this.parts.keys()].some((i) => [...this.book.cells(i)].some((c) => this.changed(c) || this.relooked(c)))
     )
-      return this.package.bytes.slice();
+      return this.bytes.slice();
+    return this.package.with(await this.pending());
+  }
+  /** The parts that are otherwise than in the file. */
+  private async pending(): Promise<Map<string, string | null>> {
     const changes = new Map<string, string | null>();
     let formulasMoved = false;
     for (const [index, sheet] of this.parts.entries()) {
@@ -264,7 +279,79 @@ export class WorkbookFile {
     changes.set(this.workbookPart, recalculated(workbook));
     if (this.styles.grown && this.stylesPart !== "") changes.set(this.stylesPart, this.styles.written());
     if (formulasMoved) await this.withoutOrder(changes);
-    return this.package.with(changes);
+    return changes;
+  }
+
+  /** This workbook with another shape, as a new one; this one stays as it is. What was changed in it is in the new one's file. */
+  async shaped(op: Shape): Promise<Shaped> {
+    const lines = op.kind === "insert" || op.kind === "remove" ? op : null;
+    if (lines?.kind === "insert") {
+      const { used } = this.book.sheet(lines.sheet);
+      const [last, most] = lines.axis === "row" ? [used.row, MAX_ROWS] : [used.column, MAX_COLUMNS];
+      if (Math.max(last, lines.at) + lines.count >= most) throw new ShapeError("room");
+    }
+    const changes = await this.pending();
+    await this.withoutOrder(changes);
+    const texts: Texts = {
+      names: () => this.package.names().filter((n) => changes.get(n) !== null),
+      text: async (name) => (changes.has(name) ? (changes.get(name) ?? "") : this.package.text(name)),
+    };
+    const hints: Hints = lines?.kind === "insert" ? hintsFor(this.book, lines) : { model: null, lists: new Set() };
+    for (const [name, text] of await shaped(texts, this.workbookPart, op, hints)) changes.set(name, text);
+    const file = await WorkbookFile.open(await this.package.with(changes), this.package.compression);
+    const was = file.settled(this, op);
+    // Its answers are in it before anything is put in the new lines, so it opens as it stands.
+    if ([...file.book.formulas()].some((c) => !same(c.value, file.originals.get(c)?.value ?? null)))
+      file.answered = await file.package.with(await file.pending());
+    const waiting = lines ? file.follow(followOn(this.book, lines)) : [];
+    // Where something is taken out, sums are another; only what lost its cell is told.
+    const taken = op.kind === "remove" || op.kind === "remove-sheet";
+    const moved = [...was].flatMap(([cell, old]) =>
+      same(cell.value, old.value) || (taken && (!isError(cell.value) || isError(old.value))) ? [] : [cell],
+    );
+    return { file, moved, waiting };
+  }
+  /** Works everything out as it now stands; answers each formula's cell with the one it was. */
+  private settled(from: WorkbookFile, op: Shape): Map<Cell, Cell> {
+    const { book } = this;
+    const to = placed(op);
+    const was = new Map<Cell, Cell>();
+    for (const s of from.parts.keys())
+      for (const old of from.book.cells(s)) {
+        const at = old.formula === null ? null : to(s, old.row, old.column);
+        const cell = at && book.cell(at.sheet, at.row, at.column);
+        if (cell) was.set(cell, old);
+      }
+    for (const [cell, old] of was) {
+      const stood = from.book.stoodFor(old);
+      if (stood) book.stand(cell, stood.omnie, stood.excel);
+    }
+    book.now = from.book.now;
+    book.recalculate();
+    for (const cell of book.formulas())
+      if (cell.unreadable !== null) {
+        const old = was.get(cell);
+        const moved = book
+          .sources(cell)
+          .some((a) => [...a.cells()].some((c) => c.formula !== null && !same(c.value, this.originals.get(c)?.value ?? null)));
+        cell.outdated = old === undefined || old.outdated || moved || cell.formula?.includes("#REF!") === true;
+      }
+    return was;
+  }
+  /** Gives cells the formula of another, and answers those it can't have yet: one that looks up what is not written yet would
+   * break every sum over it, so it waits until its line has something in it. */
+  follow(puts: readonly Follow[]): Follow[] {
+    const { book } = this;
+    return puts.filter((p) => {
+      const first = book.cell(p.sheet, p.from.row, p.from.column);
+      const was = book.cell(p.sheet, p.row, p.column);
+      if (!first?.formula || (p.fresh && was !== null && (was.formula !== null || was.value !== null))) return false;
+      book.set(p.sheet, p.row, p.column, { formula: copied(first.formula, p.row - p.from.row, p.column - p.from.column) });
+      const now = book.cell(p.sheet, p.row, p.column);
+      if (!p.fresh || !now || !isError(now.value) || isError(first.value)) return false;
+      book.set(p.sheet, p.row, p.column, { value: null });
+      return true;
+    });
   }
 
   /** The list of what order Excel worked cells out in no longer fits; without it Excel makes a new one. */
@@ -314,6 +401,113 @@ export class WorkbookFile {
       (_, p: string) => `<${p}dimension ref="A1:${cellName(used.row, used.column)}"/>`,
     );
   }
+}
+
+// ── New lines ───────────────────────────────────────────────────────────────────────────────────────────────────────
+
+/** A row or a column, cell by cell; the same whichever it is. */
+function lineOf(book: Book, op: Lines, i: number): Map<number, Cell> {
+  const { used } = book.sheet(op.sheet);
+  const found = new Map<number, Cell>();
+  if (i < 0) return found;
+  for (let k = 0; k <= (op.axis === "row" ? used.column : used.row); k += 1) {
+    const cell = op.axis === "row" ? book.cell(op.sheet, i, k) : book.cell(op.sheet, k, i);
+    if (cell) found.set(k, cell);
+  }
+  return found;
+}
+/** Where the ranges begin that a cell reads along its own line and that end at `last`: B4 for =SUM(B4:B9) under B9. */
+function listsUnder(cell: Cell, op: Lines, last: number, across: number): number[] {
+  if (cell.formula === null) return [];
+  return tokens(cell.formula, true).flatMap((t) => {
+    if (t.kind !== "reference" || t.reference.sheet !== null || t.reference.single) return [];
+    const { from, to } = t.reference;
+    const [a, b, c, d] = op.axis === "row" ? [from.row, to.row, from.column, to.column] : [from.column, to.column, from.row, to.row];
+    return Math.max(a, b) === last && Math.min(c, d) <= across && Math.max(c, d) >= across ? [Math.min(a, b)] : [];
+  });
+}
+/** What new lines look like, and which lists they are part of. */
+function hintsFor(book: Book, op: Lines): Hints {
+  const [above, below] = [lineOf(book, op, op.at - 1), lineOf(book, op, op.at)];
+  const holds = (line: Map<number, Cell>) => [...line.values()].some((c) => c.formula !== null || c.value !== null);
+  const counts = (line: Map<number, Cell>) => [...line.values()].some((c) => c.formula !== null || typeof c.value === "number");
+  const sums = (line: Map<number, Cell>, i: number) => [...line].some(([k, c]) => listsUnder(c, op, i - 1, k).length > 0);
+  const lists = new Set<number>();
+  // The sum may stand a line or two further down, past empty ones.
+  for (let i = op.at; i < op.at + 3; i += 1) {
+    const line = lineOf(book, op, i);
+    for (const [k, c] of line) for (const from of listsUnder(c, op, op.at - 1, k)) lists.add(from);
+    if (holds(line)) break;
+  }
+  const good = { above: counts(above) && !sums(above, op.at - 1), below: counts(below) && !sums(below, op.at) };
+  // After the line before, as in Excel; but not after a sum or a head, where there is a line of figures to take after.
+  const model = good.above
+    ? op.at - 1
+    : good.below
+      ? op.at
+      : holds(above) && !counts(above) && !holds(below)
+        ? null
+        : counts(above)
+          ? null
+          : above.size > 1
+            ? op.at - 1
+            : null;
+  return { model, lists };
+}
+/** A cell to have its formula from another, both as they stand afterwards. */
+export interface Follow {
+  readonly sheet: number;
+  readonly row: number;
+  readonly column: number;
+  readonly from: { readonly row: number; readonly column: number };
+  /** On a new line, where there is nothing yet. */
+  readonly fresh: boolean;
+}
+/** What a formula reads, seen from its own line: "itself" where it is only that line and cells held with $, so a new line can
+ * have the same; "one-before" where it also reads the line before it, as a running balance does. Null where it reads others:
+ * one that fetches line 7 of a list elsewhere is that line's own, and a second one would count it twice. */
+function readsOf(cell: Cell, op: Lines): "itself" | "one-before" | null {
+  let reads: "itself" | "one-before" = "itself";
+  for (const t of tokens(cell.formula ?? "")) {
+    if (t.kind !== "reference" || t.reference.whole === (op.axis === "row" ? "columns" : "rows")) continue;
+    for (const c of [t.reference.from, t.reference.to]) {
+      const [fixed, i, own] = op.axis === "row" ? [c.fixedRow, c.row, cell.row] : [c.fixedColumn, c.column, cell.column];
+      if (fixed) continue;
+      if (t.reference.sheet !== null || i > own || i < own - 1) return null;
+      if (i === own - 1) reads = "one-before";
+    }
+  }
+  return reads;
+}
+/** A column of the same formula goes on through new rows, and closes again over ones taken out; the same for columns. */
+function followOn(book: Book, op: Lines): Follow[] {
+  const place = (i: number, k: number) => (op.axis === "row" ? { row: i, column: k } : { row: k, column: i });
+  const said = (c: Cell | undefined) => (c?.formula && !c.array ? pattern(c.formula, c.row, c.column) : null);
+  const [above, before] = [lineOf(book, op, op.at - 1), lineOf(book, op, op.at - 2)];
+  const below = lineOf(book, op, op.kind === "insert" ? op.at : op.at + op.count);
+  const found: Follow[] = [];
+  for (const [k, cell] of above) {
+    try {
+      const way = said(cell);
+      const reads = way === null ? null : readsOf(cell, op);
+      if (reads === null) continue;
+      const runsOn = said(below.get(k)) === way;
+      if (op.kind === "insert" && (runsOn || said(before.get(k)) === way))
+        for (let i = 0; i < op.count; i += 1)
+          found.push({ sheet: op.sheet, ...place(op.at + i, k), from: place(op.at - 1, k), fresh: true });
+      // The next one reads the line before it, which is another now.
+      if (runsOn && reads === "one-before")
+        found.push({
+          sheet: op.sheet,
+          ...place(op.kind === "insert" ? op.at + op.count : op.at, k),
+          from: place(op.at - 1, k),
+          fresh: false,
+        });
+    } catch {
+      // One Omnie can't read is left as the shift left it.
+    }
+  }
+  return found;
 }
 
 const identical = (a: Value, b: Value) => a === b || (a === "" && b === null) || (a === null && b === "");
@@ -412,49 +606,6 @@ function recalculated(workbook: string): string {
 }
 
 // ── Reading ─────────────────────────────────────────────────────────────────────────────────────────────────────────
-
-interface Relation {
-  readonly part: string;
-  readonly type: string;
-}
-const relationsPart = (part: string): string => {
-  const cut = part.lastIndexOf("/") + 1;
-  return `${part.slice(0, cut)}_rels/${part.slice(cut)}.rels`;
-};
-/** What a part points at, by ID. What lies outside the file is left out: nothing there is ever read. */
-async function relations(pack: Package, part: string): Promise<Map<string, Relation>> {
-  const found = new Map<string, Relation>();
-  for (const r of elements(await pack.text(relationsPart(part)), "Relationship")) {
-    const type = (attribute(r.attributes, "Type") ?? "").split("/").at(-1) ?? "";
-    const outside = attribute(r.attributes, "TargetMode") === "External";
-    if (!outside || type === "externalLink")
-      found.set(attribute(r.attributes, "Id") ?? "", { part: within(part, attribute(r.attributes, "Target") ?? ""), type });
-  }
-  return found;
-}
-function within(from: string, target: string): string {
-  if (target.startsWith("/")) return target.slice(1);
-  const path = from.split("/").slice(0, -1);
-  for (const step of target.split("/")) {
-    if (step === "..") path.pop();
-    else if (step !== ".") path.push(step);
-  }
-  return path.join("/");
-}
-
-/** "B12" as its place; null where it isn't one. */
-function placeOf(name: string): { row: number; column: number } | null {
-  const m = /^\$?([A-Z]{1,3})\$?(\d{1,7})$/.exec(name);
-  if (!m) return null;
-  const [row, column] = [Number(m[2]) - 1, columnIndex(m[1] ?? "")];
-  return row >= 0 && row < MAX_ROWS && column < MAX_COLUMNS ? { row, column } : null;
-}
-function blockOf(range: string): Block | null {
-  const [a, b] = range.split(":");
-  const from = placeOf(a ?? "");
-  const to = b === undefined ? from : placeOf(b);
-  return from && to ? { fromRow: from.row, fromColumn: from.column, toRow: to.row, toColumn: to.column } : null;
-}
 
 function layoutIn(
   xml: string,
