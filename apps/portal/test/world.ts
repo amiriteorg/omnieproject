@@ -263,6 +263,7 @@ export class World {
     delete this.env.MAIL;
     delete this.env.MAIL_FROM;
     this.env.RP_ID = RP_ID;
+    this.env.AGENTS = "on";
     this.logs.length = 0;
     this.stores.reset();
     this.env.ORG_STORE = this.stores as unknown as DurableObjectNamespace;
@@ -357,6 +358,7 @@ export async function createWorld(): Promise<World> {
     CONNECT_ORIGIN,
     CONNECT_TOKEN_KEY: TOKEN_KEY,
     CONNECT_TOKEN_KEY_PREVIOUS: TOKEN_KEY_PREVIOUS,
+    AGENTS: "on",
   };
   return new World(env, () => proxy.dispose(), dir);
 }

@@ -3,6 +3,7 @@ import { acceptLimit, findInvitation, findInvitationById, tellRecovered, unavail
 import { parseKey, type Sealed, sealText, type TokenKey } from "./connect-token.ts";
 import { LIMITS } from "./constants.ts";
 import { badRequest, type Ctx, forbidden, readJson, tooMany, unauthorized } from "./ctx.ts";
+import { agentsOn } from "./env.ts";
 import { endPersonGrants } from "./grants.ts";
 import { hit, peekLimit, sweep } from "./limits.ts";
 import { log } from "./log.ts";
@@ -480,7 +481,7 @@ async function invitationReturn(
       env.DB.prepare("DELETE FROM sessions WHERE user_id = ?1").bind(userId),
       env.DB.prepare("DELETE FROM passkey_credentials WHERE user_id = ?1").bind(userId),
       // Every agent the person allowed ends with the recovery, as with a passkey's (auth.ts).
-      ...endPersonGrants(env.DB, userId, "recovery", now),
+      ...(agentsOn(env) ? endPersonGrants(env.DB, userId, "recovery", now) : []),
       grantStatement(ctx, tid, oid, sealed),
       ...endStale,
     ];

@@ -10,6 +10,8 @@ repository on GitHub starts its own numbering.
   button for the one thing to do, one blue for what is chosen or invoiced, and red or amber only where something is
   wrong or waits. No more glass, blur or gradients, and choices slide in half the time. It starts light, white as a
   sheet; **dark** is one press away at the foot of the menu.
+- **AI agents are off on the portal until the owner turns them on** (`AGENTS`): no `/mcp`, no Agenter in Indstillinger, and
+  suspending a member, recovering an account and signing out everywhere work on a database without the agents' tables.
 - **What two independent reviewers found on 2026-12-22:**
   - **Approving can't happen by accident:** a key held down approves once, a number typed never leads onto a Godkend, and
     what is done keeps its line, so the next press lands where it was aimed. Another amount or a note has Fortryd too.

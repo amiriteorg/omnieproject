@@ -19,6 +19,8 @@ export interface PortalSession {
   readonly organizations: readonly { readonly id: string; readonly name: string }[];
   /** The platform operator, who sees Kunder (the portal checks it again on every request). */
   readonly operator: boolean;
+  /** Whether this portal lets AI agents in at all (module 10a): without it, Indstillinger has no Agenter. */
+  readonly agents: boolean;
 }
 
 /** The token's state for the organization: whether one is stored, and since when. */
@@ -111,6 +113,7 @@ export async function portalSession(fetcher: Fetch = fetch): Promise<PortalSessi
       role?: unknown;
       organizations?: unknown;
       operator?: unknown;
+      agents?: unknown;
     };
     const user = body.user?.id;
     const id = body.organization?.id;
@@ -132,6 +135,7 @@ export async function portalSession(fetcher: Fetch = fetch): Promise<PortalSessi
       admin: ADMIN_ROLES.has(role),
       organizations: organizations.some((o) => o.id === id) ? organizations : [{ id, name }, ...organizations],
       operator: body.operator === true,
+      agents: body.agents === true,
     };
   } catch {
     return null;

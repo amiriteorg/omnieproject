@@ -44,6 +44,7 @@ describe("the session cookie", () => {
       organization: { id: orgId, name: "Alpha" },
       role: "organization-admin",
       organizations: [{ id: orgId, name: "Alpha", role: "organization-admin" }],
+      agents: true,
     });
     expect(s.text).not.toContain(admin.client.sessionCookie ?? "?");
     expect(s.text).not.toContain(await sha256Hex(admin.client.sessionCookie ?? "?"));

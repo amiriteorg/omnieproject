@@ -74,6 +74,7 @@ describe("portalSession", () => {
         admin,
         organizations: [{ id: ORG, name: "Alfa" }],
         operator: false,
+        agents: false,
       });
     }
   });
@@ -594,6 +595,7 @@ describe("organizations: switching, and the operator's Kunder", () => {
         role: "finance",
         organizations: [{ id: ORG, name: "Alfa" }, { id: OTHER, name: "Beta" }, { id: "not-a-uuid", name: "X" }, "junk"],
         operator: true,
+        agents: false,
       }),
     );
     const s = await portalSession(p.fetch);
