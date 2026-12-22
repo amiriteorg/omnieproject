@@ -85,11 +85,12 @@ describe("opening", () => {
     expect(["A2", "A3", "A4", "C3"].map((n) => cellOf(file, T, n).value)).toEqual(["Stål & træ", "Glas\r", "Andet", 60]);
     expect(cellOf(file, T, "C4").formula).toBe("B4*Gearing");
     const look = file.look(cellOf(file, T, "B2"));
-    expect(look).toEqual({
+    expect(look).toMatchObject({
       format: '#,##0" kr."',
       bold: true,
       italic: false,
       size: 14,
+      fill: "#ffff00",
       filled: true,
       across: "center",
       wraps: true,

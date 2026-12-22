@@ -442,6 +442,13 @@ export class Book {
     if (cell.formula !== null) this.answer(cell);
     return same(before, cell.value) ? follows : [{ cell, before }, ...follows];
   }
+  /** Give a cell another look, by its number in the file's list; what it holds stays. */
+  dress(sheet: number, row: number, column: number, style: number): void {
+    const held = this.at(sheet);
+    const cell = held.cells.get(key(row, column)) ?? (this.load(sheet, row, column, { value: null, style }) as Worked);
+    cell.style = style;
+    this.uses(held, row, column);
+  }
   private follow(from: readonly Worked[]): Changed[] {
     const touched = this.reached([...from, ...this.volatile]) as Set<Worked>;
     for (const v of this.volatile) touched.add(v);
