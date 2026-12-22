@@ -150,6 +150,15 @@ describe("cells read in a formula", () => {
     expect([answerOf(book, "B2"), answerOf(book, "C2"), answerOf(book, "C9")]).toEqual([3, 2.6, error("#VALUE!")]);
   });
 
+  it("never works out EDATE and its kin from an area's first cell: #VALUE! as in Excel, each value where they are values", () => {
+    const cells = { C1: serialOf(2026, 0, 31), C2: serialOf(2026, 1, 9), D1: 1 };
+    for (const f of ["EDATE(C1:C2,1)", "EOMONTH(C1:C2,0)", "WEEKNUM(C1:C2)", "NETWORKDAYS(C1:C2,C2)", "WORKDAY(C1:C2,1)"])
+      expect([f, worked(f, cells)]).toEqual([f, error("#VALUE!")]);
+    expect(worked("EDATE(C1:C1,D1)", cells)).toBe(serialOf(2026, 1, 28));
+    expect(worked("SUMPRODUCT((EOMONTH(C1:C2+0,0)=DATE(2026,2,28))*1)", cells)).toBe(1);
+    expect(worked("NETWORKDAYS(C1,C2,C1:C2)", cells)).toBe(5);
+  });
+
   it("lets an error through, and says where a formula goes round in a ring", () => {
     const book = bookOf({ Ark: { A1: "=1/0", A2: "=SUM(A1,5)", A3: '=IFERROR(A2,"–")', B1: "=B2", B2: "=B1" } });
     expect([answerOf(book, "A2"), answerOf(book, "A3")]).toEqual([error("#DIV/0!"), "–"]);
