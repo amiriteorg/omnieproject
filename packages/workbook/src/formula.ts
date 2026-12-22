@@ -111,8 +111,9 @@ export function readReference(text: string, sheet: string | null = null): Refere
   return { kind: "reference", from, to, single: false, whole: columns ? "columns" : "rows", sheet };
 }
 
-/** The words of a formula in order, spaces too, so they join back into the text they came from. */
-export function tokens(formula: string): Token[] {
+/** The words of a formula in order, spaces too, so they join back into the text they came from. `lenient`: a sign that can't be
+ * read is a word of its own, for one who moves the references and leaves the rest as it stands. */
+export function tokens(formula: string, lenient = false): Token[] {
   const found: Token[] = [];
   let at = 0;
   const take = (pattern: RegExp): RegExpExecArray | null => {
@@ -145,6 +146,7 @@ export function tokens(formula: string): Token[] {
       const place = take(AREA) ?? take(COLUMNS) ?? take(ROWS);
       if (place) found.push({ kind: "reference", reference: readReference(place[0], sheet), text: text() });
       else if (take(ERROR)) found.push({ kind: "value", value: CellError.of("#REF!"), text: text() });
+      else if (lenient) found.push({ kind: "sign", text: text() });
       else throw new UnreadableError(`sheet ${sheet}`);
       continue;
     }
@@ -161,7 +163,15 @@ export function tokens(formula: string): Token[] {
     m = formula[at] === "[" ? null : take(NAME);
     if (formula[at] === "[") {
       const table = m?.[0] ?? "";
-      const part = bracketed(formula, at);
+      let part: string;
+      try {
+        part = bracketed(formula, at);
+      } catch (e) {
+        if (!lenient) throw e;
+        at += 1;
+        found.push({ kind: "sign", text: text() });
+        continue;
+      }
       at += part.length + 2;
       found.push({ kind: "table", table, part, text: text() });
       continue;
@@ -177,7 +187,10 @@ export function tokens(formula: string): Token[] {
       found.push({ kind: "value", value: Number(m[0]), text: text() });
       continue;
     }
-    if (!take(SIGN)) throw new UnreadableError(`sign ${formula[at] ?? ""}`);
+    if (!take(SIGN)) {
+      if (!lenient) throw new UnreadableError(`sign ${formula[at] ?? ""}`);
+      at += 1;
+    }
     found.push({ kind: "sign", text: text() });
   }
   return found;
@@ -325,6 +338,33 @@ export function copied(formula: string, rows: number, columns: number): string {
       const place = moved(t.reference, rows, columns);
       const sheet = t.text.slice(0, t.text.lastIndexOf("!") + 1);
       return place === null ? "#REF!" : sheet + place;
+    })
+    .join("");
+}
+
+const written = (c: Corner, whole: Reference["whole"]) =>
+  (whole === "rows" ? "" : (c.fixedColumn ? "$" : "") + columnName(c.column)) +
+  (whole === "columns" ? "" : (c.fixedRow ? "$" : "") + String(c.row + 1));
+/** A sheet's name before a cell in a formula, or a run of them: in quotes where it isn't one plain word. */
+export const sheetInFormula = (name: string): string =>
+  `${/^[\p{L}_][\p{L}\p{N}_]*$/u.test(name) && !/^(?:[a-z]{1,3}\d+|r\d*|c\d*|r\d*c\d*)$/i.test(name) ? name : `'${name.replaceAll("'", "''")}'`}!`;
+
+/** The formula with each of its references changed: the same one where it stays, null where there is nothing left of it. All
+ * else stands as it was written, also what Omnie can't read. */
+export function rewritten(formula: string, change: (r: Reference) => Reference | null): string {
+  return tokens(formula, true)
+    .map((t) => {
+      if (t.kind !== "reference") return t.text;
+      const now = change(t.reference);
+      if (now === t.reference) return t.text;
+      const sheet =
+        now !== null && now.sheet !== t.reference.sheet
+          ? now.sheet === null
+            ? ""
+            : sheetInFormula(now.sheet)
+          : t.text.slice(0, t.text.lastIndexOf("!") + 1);
+      if (now === null) return `${sheet}#REF!`;
+      return sheet + written(now.from, now.whole) + (now.single ? "" : `:${written(now.to, now.whole)}`);
     })
     .join("");
 }

@@ -39,6 +39,7 @@ const example = async (pg) => {
   await pg.getByRole("button", { name: "Åbn et eksempel" }).click();
   await pg.locator("#workbook-sheet").waitFor();
 };
+const MOD = process.platform === "darwin" ? "Meta" : "Control";
 const sheet = (pg, name) => pg.getByRole("tab", { name, exact: true }).click();
 const address = (pg) => pg.getByLabel("Celle, eller et ord at finde");
 const bar = (pg) => pg.getByLabel("Cellens indhold", { exact: true });
@@ -485,6 +486,114 @@ const audit = async (pg) => {
   await pg.close();
 }
 
+// ── Rows, columns and sheets ────────────────────────────────────────────────────────────────────────────────────────
+{
+  const pg = await page();
+  await example(pg);
+  const grid = pg.locator("#workbook-sheet");
+  const total = async (name) => (await says(pg, name)).replace(/\s+/g, " ");
+  await sheet(pg, "Tilbud");
+  await go(pg, "B12");
+  const formula = await bar(pg).inputValue();
+  const was = await total("D12");
+  const hours = await total("B12");
+  // From the button above the sheet: a line right above the sum.
+  await pg.getByRole("button", { name: "Rækker og kolonner" }).click();
+  await pg.getByRole("menuitem", { name: "Række over" }).click();
+  await pg.waitForFunction(() => document.querySelector('[aria-label="Celle, eller et ord at finde"]').value === "B12");
+  check("a row put in above the sum, and the sum is the same", (await total("D13")) === was, `${was} → ${await total("D13")}`);
+  await go(pg, "B13");
+  check(
+    "…and takes the new row in",
+    formula === "=SUM(B4:B11)" && (await bar(pg).inputValue()) === "=SUM(B4:B12)",
+    await bar(pg).inputValue(),
+  );
+  await go(pg, "A12");
+  await grid.focus();
+  await pg.keyboard.type("Tagflade");
+  await pg.keyboard.press("Enter");
+  check(
+    "a name written on it gives it its formulas",
+    (await says(pg, "B12")) === "430" && (await total("B13")) !== hours,
+    `${await says(pg, "B12")} | ${hours} → ${await total("B13")}`,
+  );
+  await grid.focus();
+  await pg.keyboard.press(`${MOD}+z`);
+  await pg.keyboard.press(`${MOD}+z`);
+  check(
+    "two steps back it is as it was",
+    (await total("D12")) === was && (await says(pg, "A12")) === "I alt ekskl. moms",
+    `${await says(pg, "A12")} ${await total("D12")}`,
+  );
+
+  // Whole rows, chosen with the keys, put in and taken out.
+  await go(pg, "C5");
+  await grid.focus();
+  await pg.keyboard.press("Shift+Space");
+  await pg.keyboard.press(`${MOD}+-`);
+  await pg.waitForFunction((w) => document.querySelector("#wb-10-3")?.textContent.replace(/\s+/g, " ").trim() !== w, was);
+  check("⇧Space and ⌘− take a row out", (await says(pg, "A11")) === "I alt ekskl. moms", await says(pg, "A11"));
+  await pg.keyboard.press(`${MOD}+z`);
+
+  // With the other button, on a column's letter.
+  await sheet(pg, "Timer");
+  await pg.locator('[data-column="1"]').first().click({ button: "right" });
+  await pg.getByRole("menuitem", { name: "Kolonne til venstre" }).click();
+  await pg.locator('.banner[role="status"]').waitFor();
+  const said = await pg.locator('.banner[role="status"]').innerText();
+  check(
+    "what gives something else for it is told (a look-up told to take column 5)",
+    said.includes("Tilbud!B4") && said.includes("noget andet"),
+    said,
+  );
+  await pg.getByRole("button", { name: "Fortryd" }).click();
+  await sheet(pg, "Tilbud");
+  check("…and Fortryd puts it right", (await total("D12")) === was, await total("D12"));
+
+  // The sheets.
+  await pg.getByRole("button", { name: "Om arket" }).click();
+  await pg.getByRole("menuitem", { name: "Kopiér arket" }).click();
+  await pg.getByRole("tab", { name: "Tilbud (2)" }).waitFor();
+  check(
+    "a sheet copied, with its answers",
+    (await total("D12")) === was && (await pg.getByRole("tab", { name: "Tilbud (2)" }).getAttribute("aria-selected")) === "true",
+    await total("D12"),
+  );
+  await pg.getByRole("tab", { name: "Tilbud (2)" }).dblclick();
+  await pg.getByLabel("Arkets navn").fill("Tilbud med tag");
+  await pg.keyboard.press("Enter");
+  await pg.getByRole("tab", { name: "Tilbud med tag" }).waitFor();
+  await pg.getByRole("tab", { name: "Tilbud med tag" }).dblclick();
+  await pg.getByLabel("Arkets navn").fill("Timer");
+  await pg.keyboard.press("Enter");
+  await pg.locator('.banner[role="status"]').waitFor();
+  check(
+    "a name another sheet has is refused, and says so",
+    (await pg.locator('.banner[role="status"]').innerText()).includes("Timer") &&
+      (await pg.getByRole("tab", { name: "Tilbud med tag" }).count()) === 1,
+  );
+  await pg.getByRole("button", { name: "Nyt ark" }).click();
+  await pg.getByRole("tab", { name: "Ark9" }).waitFor();
+  await pg.getByRole("button", { name: "Om arket" }).click();
+  await pg.getByRole("menuitem", { name: "Flyt til venstre" }).click();
+  const names = () => pg.getByRole("tab").allInnerTexts();
+  await pg.waitForFunction(() => [...document.querySelectorAll('[role="tab"]')].findIndex((t) => t.textContent === "Ark9") === 5);
+  check("a new sheet, moved", (await names()).join().includes("Tilbud,Ark9,Tilbud med tag"), (await names()).join());
+
+  // Kept, saved and opened again.
+  await pg.waitForTimeout(400);
+  await pg.getByRole("button", { name: "Alle regneark" }).click();
+  await pg.locator(".workbooks li button").first().click();
+  await grid.waitFor();
+  check("opened again it has its shape", (await names()).join().includes("Tilbud,Ark9,Tilbud med tag"), (await names()).join());
+  await sheet(pg, "Tilbud med tag");
+  check("…and its answers", (await total("D12")) === was, await total("D12"));
+  await pg.getByRole("button", { name: "Om arket" }).click();
+  const menu = await audit(pg);
+  check("axe, a menu open", menu.length === 0, menu.join(", "));
+  await pg.close();
+}
+
 // ── A new one, from nothing ─────────────────────────────────────────────────────────────────────────────────────────
 {
   const pg = await page();
@@ -538,6 +647,20 @@ const audit = async (pg) => {
   await sheet(pg, "Tilbud");
   check("Fortryd puts it back", (await line("I alt ekskl").innerText()).replace(/\s+/g, " ") === total);
   check("nothing is wider than the phone", await pg.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  await list.getByRole("button", { name: "Timer", exact: true }).click();
+  const hours = await line("I alt ekskl").innerText();
+  await line("Tagflade").click();
+  await list.getByRole("button", { name: "Linje under" }).click();
+  const fresh = list.getByRole("region", { name: "Ny linje" });
+  await fresh.waitFor();
+  await fresh.getByLabel("Navn").or(fresh.getByLabel("Post")).first().fill("Tagflade");
+  await fresh.getByLabel("Navn").or(fresh.getByLabel("Post")).first().press("Enter");
+  await pg.waitForTimeout(100);
+  check(
+    "a line put in on a phone, named, is in the sum",
+    (await line("I alt ekskl").innerText()) !== hours,
+    `${hours} → ${await line("I alt ekskl").innerText()}`,
+  );
   const found = await audit(pg);
   check("axe, the phone's list", found.length === 0, found.join(", "));
   await pg.close();

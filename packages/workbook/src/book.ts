@@ -1,4 +1,4 @@
-import { type Corner, MAX_COLUMNS, type Node, parse, type Reference, UnreadableError } from "./formula.ts";
+import { type Corner, MAX_COLUMNS, type Node, parse, type Reference, tokens, UnreadableError } from "./formula.ts";
 import { FUNCTIONS, TAKES_ERRORS, TOTALS } from "./functions.ts";
 import { type Argument, ArrayGrid, Fault, type Grid, isGrid, mapped, numberOf, paired, single, textOf } from "./grid.ts";
 import { CellError, compare, isError, same, serialOf, toBoolean, toNumber, toText, type Value } from "./value.ts";
@@ -159,6 +159,8 @@ export class Book {
   private readonly readers = new Map<string, Set<Worked>>();
   private wide: { readonly area: Area; readonly reader: Worked }[] = [];
   private readonly volatile = new Set<Worked>();
+  /** Where Excel had another answer than Omnie: Excel's stands, for as long as Omnie's is the same as it was then. */
+  private readonly standing = new Map<Cell, { readonly formula: string | null; readonly omnie: Value; readonly excel: Value }>();
   private inWhole = 0;
   /** Today and the time, as a date's number; the clock's own where null. */
   now: number | null = null;
@@ -202,6 +204,9 @@ export class Book {
   cells(sheet: number): Iterable<Cell> {
     return this.at(sheet).cells.values();
   }
+  count(sheet: number): number {
+    return this.at(sheet).cells.size;
+  }
   *formulas(): Iterable<Cell> {
     for (const s of this.held) for (const c of s.cells.values()) if (c.formula !== null) yield c;
   }
@@ -223,6 +228,16 @@ export class Book {
     return cell ? this.answer(cell) : null;
   }
 
+  /** Lets Excel's answer stand in a cell. */
+  stand(cell: Cell, omnie: Value, excel: Value): void {
+    this.standing.set(cell, { formula: cell.formula, omnie, excel });
+    cell.value = excel;
+  }
+  /** Omnie's own answer where Excel's stands; undefined elsewhere. */
+  stoodFor(cell: Cell): { readonly omnie: Value; readonly excel: Value } | undefined {
+    const stands = this.standing.get(cell);
+    return stands && stands.formula === cell.formula && same(cell.value, stands.excel) ? stands : undefined;
+  }
   /** Put a cell in as the file has it, before `link`. */
   load(sheet: number, row: number, column: number, content: { formula?: string; value: Value; style?: number; array?: boolean }): Cell {
     const held = this.at(sheet);
@@ -291,9 +306,23 @@ export class Book {
       cell.tree = tree;
     } catch (e) {
       if (!(e instanceof UnreadableError)) throw e;
-      cell.reads = [];
+      // What it reads is known still, so it is marked when that changes.
+      cell.reads = this.readBy(cell.formula ?? "", cell);
       cell.unreadable = e.message;
     }
+  }
+  /** The cells a formula names, whether or not it can be worked out. */
+  private readBy(formula: string, cell: Worked, depth = 0): Area[] {
+    return tokens(formula, true).flatMap((t) => {
+      if (t.kind === "reference") return this.areasOf(t.reference, cell.sheet) ?? [];
+      if (t.kind === "name" && depth < 20) return this.readBy(this.names.get(t.name.toLowerCase()) ?? "", cell, depth + 1);
+      if (t.kind !== "table") return [];
+      try {
+        return [this.tableArea(t.table, t.part, cell)];
+      } catch {
+        return [];
+      }
+    });
   }
   /** The tree with its names put in, every function one Omnie has and every sheet one the book has. */
   private known(node: Node, cell: Worked, depth: number): Node {
@@ -440,7 +469,13 @@ export class Book {
     this.uses(held, row, column);
     const follows = this.follow([cell]);
     if (cell.formula !== null) this.answer(cell);
-    return same(before, cell.value) ? follows : [{ cell, before }, ...follows];
+    const changed = same(before, cell.value) ? follows : [{ cell, before }, ...follows];
+    this.mark(changed);
+    return changed;
+  }
+  /** What Omnie can't work out and reads one of these is out of date. */
+  private mark(changed: readonly Changed[]): void {
+    for (const c of changed) for (const user of this.users(c.cell) as Worked[]) if (user.unreadable !== null) user.outdated = true;
   }
   /** Give a cell another look, by its number in the file's list; what it holds stays. */
   dress(sheet: number, row: number, column: number, style: number): void {
@@ -459,7 +494,9 @@ export class Book {
   }
   /** What today's date and its kin say now, and all that rests on them. */
   refresh(): Changed[] {
-    return this.follow([]);
+    const changed = this.follow([]);
+    this.mark(changed);
+    return changed;
   }
   /** Work everything out afresh. */
   recalculate(): void {
@@ -497,8 +534,8 @@ export class Book {
     if (cell.formula === null || cell.state === "known") return cell.value;
     if (cell.state === "working") return CellError.of("#REF!");
     if (!cell.tree) {
+      // Not known here: it keeps the answer it has, and `mark` says when that is out of date.
       cell.state = "known";
-      cell.outdated = true;
       return cell.value;
     }
     cell.state = "working";
@@ -517,8 +554,9 @@ export class Book {
     }
     cell.state = "known";
     cell.outdated = false;
-    cell.value = answer;
-    return answer;
+    const stands = this.standing.get(cell);
+    cell.value = stands && stands.formula === cell.formula && same(answer, stands.omnie) ? stands.excel : answer;
+    return cell.value;
   }
 
   /** An area where one value is asked for: the cell on the formula's own row or column. An array formula keeps it whole. */

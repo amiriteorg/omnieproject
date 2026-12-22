@@ -72,6 +72,15 @@ const PATHS = {
   // A hard hat: another firm's crew on the job, a subcontractor (module 8).
   subcontract: "M3.5 18h17M5.5 18v-2.5a6.5 6.5 0 0 1 13 0V18M10 9.2V6.5h4v2.7",
   remove: "M4.5 7h15M9.5 7V4.5h5V7m-8 0 1 13h9l1-13",
+  // A sheet's rows and columns: where the new one goes, and a row with one more under it for them all.
+  rowAbove: "M4 12.5h16v7H4ZM12 3.500v5M9.500 6h5",
+  rowBelow: "M4 4.500h16v7H4ZM12 15.500v5M9.500 18h5",
+  columnLeft: "M12.500 4h7v16h-7ZM3.500 12h5M6 9.500v5",
+  columnRight: "M4.500 4h7v16h-7ZM15.500 12h5M18 9.500v5",
+  rows: "M4 4.500h16v6H4Zm0 6v6h7M17 14.500v6M14 17.500h6",
+  rename: "m5 19 1-4L16 5l3 3L9 18ZM13.500 7.500l3 3",
+  cut: "M6.500 9a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5Zm0 11a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5ZM8.500 8 20 18M8.500 16 20 6",
+  paste: "M8 5.500H5.500v15h13v-15H16M8.500 3.500h7v4h-7Z",
   up: "m6 14.5 6-6 6 6",
   down: "m6 9.5 6 6 6-6",
   copy: "M8.5 8.5h11v11h-11Zm-4 7v-11h11",

@@ -9,17 +9,22 @@ import {
   columnName,
   copied,
   type Edge,
+  type Follow,
   fromDanish,
   isDateFormat,
   type Look,
   numberIn,
-  type Proof,
   parse,
+  placed,
   platformCompression,
   type Restyle,
+  type Shape,
+  type Shaped,
   type SheetLayout,
   SIDES,
   type Side,
+  sheetInFormula,
+  sheetNow,
   show,
   toDanish,
   tokens,
@@ -64,6 +69,20 @@ export interface Kept {
   readonly looks: readonly { readonly from: number; readonly change: Restyle }[];
   /** Columns given another width: the sheet, the column, the width. */
   readonly widths?: readonly (readonly [sheet: number, column: number, width: number])[];
+  /** The file as its rows, columns or sheets are now, where they aren't as it came: the cells above are changed since this. */
+  readonly shaped?: {
+    readonly bytes: Uint8Array;
+    /** How the file that came was proven: this one's answers are Omnie's own. */
+    readonly proof: Proven;
+    /** Cells whose answer is Excel's, from before something under them changed. */
+    readonly outdated: readonly (readonly [sheet: number, row: number, column: number])[];
+  };
+}
+/** How many of a file's formulas came out as Excel's own answers, and how many didn't or can't be worked out here. */
+export interface Proven {
+  readonly formulas: number;
+  readonly same: number;
+  readonly doubts: number;
 }
 export const NOTHING: Kept = { cells: [], looks: [] };
 /** Lines round and between the cells of a block, as Excel's own menu has them. */
@@ -77,7 +96,21 @@ interface Step {
   readonly back: readonly Edit[];
   readonly widths: readonly Width[];
   readonly at: Place;
+  /** Formulas that waited for their line then. */
+  readonly waiting: readonly Follow[];
+  /** The whole workbook as it was, where the step gave it another shape. */
+  readonly was?: Standing;
 }
+/** A workbook, and what has been made of it since it was read. */
+interface Standing {
+  readonly file: WorkbookFile;
+  readonly looksMade: readonly { from: number; change: Restyle }[];
+  readonly ids: readonly number[];
+  /** Where to look once it is this again. */
+  readonly at: Place;
+}
+/** How many cells may be held to be taken back to, in all the workbooks of the steps: past it the oldest step is let go. */
+const MOST_HELD = 600_000;
 /** What a person copied: the cells themselves, and the text other programs get. */
 export interface Clip {
   readonly text: string;
@@ -95,28 +128,39 @@ const contentOf = (cell: Cell | null): Content =>
   cell?.formula !== null && cell !== null ? { formula: cell.formula } : { value: cell?.value ?? null };
 
 export class Desk {
-  readonly file: WorkbookFile;
-  readonly proof: Proof;
+  /** The workbook as it stands: another object once it has been given another shape. */
+  file: WorkbookFile;
+  readonly proof: Proven;
   private readonly english: boolean;
-  /** Cells whose formula Omnie works out to another answer than Excel's, with Omnie's. */
-  private readonly differs: ReadonlyMap<Cell, Value>;
+  /** The file as it came; null where it was kept with another shape. */
+  private readonly came: WorkbookFile | null;
+  private waiting: readonly Follow[] = [];
+  /** A number for each sheet that stays its own, whatever it is called and wherever it stands. */
+  ids: readonly number[];
   private readonly undoing: Step[] = [];
   private readonly redoing: Step[] = [];
-  private readonly looksMade: { from: number; change: Restyle }[] = [];
+  private looksMade: { from: number; change: Restyle }[] = [];
   /** One more for every change, so the page knows to draw again. */
   version = 0;
 
-  private constructor(file: WorkbookFile, proof: Proof, english: boolean) {
+  private constructor(file: WorkbookFile, proof: Proven, english: boolean, asItCame: boolean) {
     this.file = file;
     this.proof = proof;
     this.english = english;
-    this.differs = new Map(proof.differ.map((d) => [d.cell, d.omnie]));
+    this.came = asItCame ? file : null;
+    this.ids = file.sheets.map((_, i) => i);
   }
 
   /** The file read, every formula held against the answer saved in it, and what was changed since put back. */
   static async open(bytes: Uint8Array, kept: Kept = NOTHING, english = false): Promise<Desk> {
-    const file = await WorkbookFile.open(bytes, platformCompression);
-    const desk = new Desk(file, file.prove(), english);
+    const { shaped } = kept;
+    const file = await WorkbookFile.open(shaped?.bytes ?? bytes, platformCompression);
+    const { formulas, same, differ, unread } = file.prove();
+    const desk = new Desk(file, shaped?.proof ?? { formulas, same, doubts: differ.length + unread.length }, english, shaped === undefined);
+    for (const [s, row, column] of shaped?.outdated ?? []) {
+      const cell = file.sheets[s] ? file.book.cell(s, row, column) : null;
+      if (cell) cell.outdated = true;
+    }
     for (const l of kept.looks) desk.looking(l.from, l.change);
     for (const [s, column, width] of kept.widths ?? []) file.widen(s, column, width);
     for (const k of kept.cells) {
@@ -181,8 +225,8 @@ export class Desk {
     | null {
     if (cell === null || cell.formula === null) return null;
     if (cell.unreadable !== null) return { kind: "unreadable", why: cell.unreadable, outdated: cell.outdated };
-    const omnie = this.differs.get(cell);
-    return omnie === undefined || this.file.changed(cell) ? null : { kind: "differs", omnie };
+    const stood = this.file.book.stoodFor(cell);
+    return stood === undefined ? null : { kind: "differs", omnie: stood.omnie };
   }
   /** What the numbers on a row are called: the nearest words to their left, else those above. */
   name(at: Place): string {
@@ -297,14 +341,81 @@ export class Desk {
   /** Changes cells, and the widths of the first one's sheet's columns, as one step. */
   change(edits: readonly Edit[], widthsNow: () => readonly Width[] = () => [], sheet = edits[0]?.sheet ?? 0): boolean {
     const [first] = edits;
+    const { waiting } = this;
     const back = edits.length > 0 ? this.put(edits) : [];
+    back.unshift(...this.followed(edits));
     // Asked for once the cells are as they will be: a bold name is wider.
     const widths = widthsNow();
     if (!first && widths.length === 0) return false;
     const at = { sheet, row: first?.row ?? 0, column: first?.column ?? widths[0]?.column ?? 0 };
-    this.undoing.push({ back, widths: this.stretch(sheet, widths), at });
-    this.redoing.length = 0;
+    this.did({ back, widths: this.stretch(sheet, widths), at, waiting });
     return true;
+  }
+  private did(step: Step): void {
+    this.undoing.push(step);
+    this.redoing.length = 0;
+    let held = 0;
+    for (let i = this.undoing.length - 1; i >= 0; i -= 1) {
+      const { was } = this.undoing[i] as Step;
+      if (was) for (const s of was.file.sheets.keys()) held += was.file.book.count(s);
+      // The last can always be taken back.
+      if (held > MOST_HELD && i < this.undoing.length - 1) {
+        this.undoing.splice(0, i + 1);
+        return;
+      }
+    }
+  }
+  /** Something is written on a new line: the formulas that waited for it are put in, where they have an answer now. Gives the
+   * way back. */
+  private followed(edits: readonly Edit[]): Edit[] {
+    const due = this.waiting.filter((w) =>
+      edits.some((e) => e.content !== undefined && e.sheet === w.sheet && (e.row === w.row || e.column === w.column)),
+    );
+    if (due.length === 0) return [];
+    const empty = due.filter((w) => (this.cell(w)?.formula ?? this.cell(w)?.value ?? null) === null);
+    const still = new Set(this.file.follow(empty));
+    this.waiting = this.waiting.filter((w) => !due.includes(w) || still.has(w));
+    this.file.moved();
+    return empty.flatMap((w) =>
+      still.has(w) ? [] : [{ sheet: w.sheet, row: w.row, column: w.column, content: { value: null }, style: this.cell(w)?.style ?? 0 }],
+    );
+  }
+
+  /** Puts rows, columns or sheets in, takes them out or moves them, as one step; answers the formulas that give something else
+   * for it without being asked to. Throws a ShapeError where it can't be done whole, and nothing is changed. */
+  async shape(op: Shape): Promise<readonly Cell[]> {
+    let made: Shaped;
+    let version: number;
+    do {
+      ({ version } = this);
+      made = await this.file.shaped(op);
+      // Something was written meanwhile: from there, then.
+    } while (version !== this.version);
+    const to = placed(op);
+    const sheet = "sheet" in op ? op.sheet : Math.max(0, op.at - 1);
+    const spot = "axis" in op ? { row: op.axis === "row" ? op.at : 0, column: op.axis === "column" ? op.at : 0 } : { row: 0, column: 0 };
+    const { waiting } = this;
+    const was: Standing = { file: this.file, looksMade: this.looksMade, ids: this.ids, at: { sheet, ...spot } };
+    this.file = made.file;
+    this.looksMade = [];
+    const fresh = Math.max(-1, ...this.ids) + 1;
+    this.ids = made.file.sheets.map((_, i) => {
+      const before = was.ids.findIndex((_, old) => sheetNow(op, old) === i);
+      return was.ids[before] ?? fresh;
+    });
+    this.waiting = [
+      ...made.waiting,
+      ...waiting.flatMap((w) => {
+        const [at, from] = [to(w.sheet, w.row, w.column), to(w.sheet, w.from.row, w.from.column)];
+        return at && from ? [{ ...w, ...at, from: { row: from.row, column: from.column } }] : [];
+      }),
+    ];
+    this.version += 1;
+    const last = this.sheets.length - 1;
+    const now =
+      op.kind === "add-sheet" ? op.at : op.kind === "copy-sheet" ? op.sheet + 1 : op.kind === "move-sheet" ? op.to : Math.min(sheet, last);
+    this.did({ back: [], widths: [], at: { sheet: now, ...spot }, waiting, was });
+    return made.moved;
   }
   /** Gives columns another width, as one step. */
   widen(sheet: number, widths: readonly Width[]): void {
@@ -313,7 +424,23 @@ export class Desk {
   private turn(from: Step[], to: Step[]): Place | null {
     const step = from.pop();
     if (!step) return null;
-    to.push({ back: this.put(step.back), widths: this.stretch(step.at.sheet, step.widths), at: step.at });
+    const { waiting } = this;
+    this.waiting = step.waiting;
+    if (step.was) {
+      to.push({
+        back: [],
+        widths: [],
+        at: step.was.at,
+        waiting,
+        was: { file: this.file, looksMade: this.looksMade, ids: this.ids, at: step.at },
+      });
+      this.file = step.was.file;
+      this.looksMade = [...step.was.looksMade];
+      this.ids = step.was.ids;
+      this.version += 1;
+      return step.was.at;
+    }
+    to.push({ back: this.put(step.back), widths: this.stretch(step.at.sheet, step.widths), at: step.at, waiting });
     return step.at;
   }
   /** Takes the last step back; answers where it was. */
@@ -504,7 +631,10 @@ export class Desk {
         else found.push({ ...at, v: cell.value });
       }
     const widths = [...this.sheets.keys()].flatMap((s) => [...this.file.widened(s)].map(([c, w]) => [s, c, w] as const));
-    return { cells: found, looks: [...this.looksMade], ...(widths.length > 0 ? { widths } : {}) };
+    const kept = { cells: found, looks: [...this.looksMade], ...(widths.length > 0 ? { widths } : {}) };
+    if (this.file === this.came) return kept;
+    const outdated = [...this.file.book.formulas()].flatMap((c) => (c.outdated ? [[c.sheet, c.row, c.column] as const] : []));
+    return { ...kept, shaped: { bytes: this.file.bytes, proof: this.proof, outdated } };
   }
   /** The file with what was changed, everything else in it as it came. */
   save(): Promise<Uint8Array> {
@@ -515,7 +645,22 @@ export class Desk {
 /** "B12", or "B2:C9". */
 export const blockName = (b: Block): string =>
   cellName(b.fromRow, b.fromColumn) + (b.fromRow === b.toRow && b.fromColumn === b.toColumn ? "" : `:${cellName(b.toRow, b.toColumn)}`);
-/** A sheet's name before a cell in a formula: in quotes where it isn't one plain word. */
-export const sheetInFormula = (name: string): string =>
-  `${/^[\p{L}_][\p{L}\p{N}_]*$/u.test(name) && !/^[a-z]{1,3}\d+$/i.test(name) ? name : `'${name.replaceAll("'", "''")}'`}!`;
-export { columnName };
+export { columnName, sheetInFormula };
+
+/** What a copy of a sheet is called: the next letter or number where its name ends in one (Type A, Type B), else "(2)". */
+export function nameOfCopy(name: string, taken: readonly string[]): string {
+  const used = new Set(taken.map((n) => n.toLowerCase()));
+  const free = (n: string) => n.length <= 31 && !used.has(n.toLowerCase());
+  const letter = /^(.*\s)([A-Y])$/.exec(name);
+  if (letter?.[2])
+    for (let c = letter[2].charCodeAt(0) + 1; c <= 90; c += 1) {
+      const next = `${letter[1]}${String.fromCharCode(c)}`;
+      if (free(next)) return next;
+    }
+  const number = /^(.*?)(\d{1,3})$/.exec(name);
+  const stem = number ? (number[1] ?? "") : `${name.slice(0, 26).replace(/\s*\(\d+\)$/, "")} (`;
+  for (let n = number ? Number(number[2]) + 1 : 2; ; n += 1) {
+    const next = `${stem}${n}${number ? "" : ")"}`;
+    if (free(next)) return next;
+  }
+}
