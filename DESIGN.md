@@ -247,14 +247,15 @@ figures, bars and dots, a white primary button. A change to one theme is looked 
 adaptable"). On a computer a grid; on a tablet a grid with finger-sized rows and the explanation under it; on a phone no
 grid: a sheet is a list, one line per row, and a tap opens the line's columns to read or change.
 
-The mark is still the owner's octopus; it is the one picture in the shell. The honest rules don't move: status always has
+The mark is the owner's: six lines that run in to one centre and out again (2026-12-22, in the octopus's place). It is the one
+picture in the shell and stands alone, never with the word Omnie set beside it. The honest rules don't move: status always has
 a drawn icon and a word; every figure is exact and names its source; a missing figure is a dash with its reason.
 
 The components are shadcn/ui's (new-york) as source in `apps/desktop/src/components/ui`, drawn with the app's own
 icons, on Tailwind CSS v4, themed entirely by the tokens in `apps/desktop/src/index.css`.
 
 **How Omnie thinks out loud** (the owner, 2026-12-21: "that level of smarts and intelligence, efficiently added to the
-whole of Omnie … never feel slow"). The octopus thinks with its arms and shows what it means in its skin; Omnie works
+whole of Omnie … never feel slow"). As the lines of the mark meet in one centre, Omnie works
 its figures out before anyone asks and shows them where they can be taken hold of. Seven rules, first met in Nøgletal's
 Ordrebogen, for every place that holds a picture of the money. Each place gets the instrument its own question needs
 (the owner, 2026-12-21: "doesn't have to be dots, just has to make sense for the app"): the dots are the Ordrebogen's,
@@ -402,7 +403,7 @@ Six sizes, tokens in `index.css` (`--type-*`), and no others:
 ## Layout
 
 - **The shell:** the menu (220px; 60px folded, remembered) and beside it the page as one sheet with rounded corners, held in by a
-  hairline (`.window-frame`). In the menu: the mark and the organization, Gå til ⌘K, I dag and Regneark, then Salg, Udførelse,
+  hairline (`.app::after`). In the menu: the mark and the organization, Gå til ⌘K, I dag and Regneark, then Salg, Udførelse,
   Økonomi and Opsætning. Under 900px the menu is a drawer under a top bar.
 - **A page:** its bar (sticky, 48px: the way back, its name, a quiet summary; its actions, the filled one last), its sentence,
   its key figures in one unboxed row (two by two under a 900px work area), its filters, then its work.
@@ -436,12 +437,14 @@ project's page. Hairlines are 1px.
 
 ## Components
 
-### The Mark and the hook
-- **Mark** (`components/shell/mark.tsx`, `public/omnie.svg`): the octopus in one flat colour, the text's own: near black on
-  light, near white on dark, on no tile, with no contour, shadow or gradient (the owner, 2026-12-22: "a sleek monochrome
-  version of the logo/icon instead of glass"). Its outline is the owner's render's, traced. The app's icon and the home
-  screen's are white on a near-black tile.
-- **Hook:** one 24-unit stroke, the end of an arm. It turns while something is read or awaited, and marks nothing else.
+### The Mark and the ring
+- **Mark** (`components/shell/mark.tsx`, `public/omnie.svg`): the owner's drawing in one flat colour, the text's own: near black
+  on light, near white on dark, on no tile, with no contour, shadow or gradient. 24px in the shell, beside the company's name,
+  which leaves out A/S or ApS (a tooltip and a screen reader have it whole). **No wordmark** (the owner, 2026-12-22: "let's not
+  really use the omnie wordmark"): "Omnie" is a word in a sentence, never set beside the mark. The app's icon and the home
+  screen's are white on a near-black tile. In a browser's tab, `public/omnie-tab.svg`: the same six lines, each a whole pixel.
+- **Ring:** an open ring on the icons' 24 units, the mark's centre. It turns while something is read or awaited; still, it
+  says that something isn't there yet.
 
 ### Buttons
 Plain buttons (`.pill`, `.pill-primary`): each keeps its own fill and edge; pointed at, the fill moves one step; pressed, it
@@ -471,7 +474,7 @@ this computer.
   sheet", 12.5px.
 - **Key figure:** no box: its label in Ink 3 (with a red icon when over), its figure at `lead`, a note. What a total leaves out
   is said; that it leaves nothing out is said only to a screen reader.
-- **The e-conomic card:** at the sidebar's foot: "e-conomic", when it was read (or the hook turning),
+- **The e-conomic card:** at the sidebar's foot: "e-conomic", when it was read (or the ring turning),
   and Læs igen.
 
 ### Inputs / Fields
@@ -567,7 +570,7 @@ old rules gone from `styles.css`. The pieces they share are in `src/components/p
 - **Actions:** every page and panel action is the quiet button (outline on Surface 2, ink, Strong Hairline: Spørg AI,
   Eksportér, Hent fra e-conomic, Fjern parring, Sæt på projektet), one primary where a panel is for it (Par). The
   search is shadcn/ui's Input on Field with the 15px search icon inside. Their sizes are under Components, Sizes.
-- **Loading:** what reads says so, quietly, and holds its place so nothing jumps when it arrives: the hook turning
+- **Loading:** what reads says so, quietly, and holds its place so nothing jumps when it arrives: the ring turning
   beside its words in Ink 3 ("Læser projekterne…", "Læser…"; still under reduced motion), and shadcn/ui's Skeleton kept
   still (Surface 2 blocks in the shape of what comes, no pulse or shimmer), the whole `aria-busy`. The list while its
   first read runs: the four key figures' and six rows' places. Fra e-conomic while it reads: its table's place.
@@ -584,7 +587,7 @@ old rules gone from `styles.css`. The pieces they share are in `src/components/p
 - **Style:** a toolbar row inside the list panel, under which a hairline runs. Each tab is a ghost button (32px, 8px radius, 13px Ink 3, so all six fit a 1280px window in Danish with two-digit counts): a 15px status icon in its status colour, the word, and a count in the sidebar's 6px chip. The pressed tab is ink, 500, under the glass-blue lens, as the sidebar's language and theme are. Its focus ring is the 2px focus-ink outline 3px inside it, as the scrolling would cut one outside; only its colours ease. Every tab but one is a status; the last, "Til underskrift", is the projects whose Solgt leaves unsigned changes out (the same the key figure's note counts), whatever their status, with a 15px pen over a signature's line in Secondary Ink, as status colours mean only what they say, and as its title "Projekter med ændringer, der ikke er underskrevet". A read short of the Budgetark folder (unreadable, or its reader not started) isn't whole, so it lets go of no filter; a file that took too long, or too many files, can last, so they don't hold a filter back. Tabs with no projects are hidden, and a filter that empties falls back to all and, after a whole read (not one short of e-conomic or Connect), is let go of, also as remembered, so it can't come back by itself. One row at every width, never wrapping (the QA run of 2026-12-08 found it in two rows at 900px). Where the work area is under 760px the tabs draw closer (6px padding, 12.5px, 2px apart), so five fit a 900px window in either language (the QA run of 2026-12-09 found "Mangler data" cut mid-word); where they still don't fit it scrolls, with a 28px fade at the right drawn only while there is more to its right (a fade over a row that fits, or one scrolled to its end, would half-hide its last count), and a tab the keyboard reaches scrolls into view clear of the fade. Under forced colours the pressed tab is outlined 1px in CanvasText inside it.
 
 #### An empty list
-- **Style:** read and empty (a first run), the list is a Panel (at most 760px, left under the title) that says what Omnie needs rather than one grey sentence (the QA run of 2026-12-09): the hook and "Ingen projekter endnu" (15px/600), under it "Omnie finder jeres projekter to steder. Sæt et af dem op, eller begge." in 13px Tertiary Ink, then a row each, parted by a hairline: the Budgetark folder (the folder icon; what it is, or "/sti har ingen Budgetark endnu." once one is chosen) and Omnie Connect (its icon; what it reads, or that it is set up with no projects yet), each with a quiet 32px button with the forward chevron at its right ("Vælg mappen" or "Skift mappe", "Sæt Omnie Connect op" or "Åbn Omnie Connect") that opens that section of Indstillinger. No key figures, no export and no Spørg AI. A list that couldn't be read is not called empty: its banner says why, and under it one calm line with the hook and "Se Kilder".
+- **Style:** read and empty (a first run), the list is a Panel (at most 760px, left under the title) that says what Omnie needs rather than one grey sentence (the QA run of 2026-12-09): the mark and "Ingen projekter endnu" (15px/600), under it "Omnie finder jeres projekter to steder. Sæt et af dem op, eller begge." in 13px Tertiary Ink, then a row each, parted by a hairline: the Budgetark folder (the folder icon; what it is, or "/sti har ingen Budgetark endnu." once one is chosen) and Omnie Connect (its icon; what it reads, or that it is set up with no projects yet), each with a quiet 32px button with the forward chevron at its right ("Vælg mappen" or "Skift mappe", "Sæt Omnie Connect op" or "Åbn Omnie Connect") that opens that section of Indstillinger. No key figures, no export and no Spørg AI. A list that couldn't be read is not called empty: its banner says why, and under it one calm line with the ring and "Se Kilder".
 
 #### List row
 - **Order:** each column head (Nr., Projekt, Solgt, Budget brugt, Faktureret, Status) but Fase, which is filtered by instead, is a button that sorts the list by it, with a 13px chevron: a faint up-and-down mark on the others, a solid arrow in ink on the one in use, and `aria-sort` on its head. A column starts the way it reads best (budget used and amounts largest first, status worst first, number and name A to Z) and turns round when chosen again. Amounts and budget used compare exactly, never as floating point; a missing figure sorts last either way, and ties keep the order of their numbers. The order is kept on this computer, and an export follows it.
@@ -619,10 +622,10 @@ old rules gone from `styles.css`. The pieces they share are in `src/components/p
 - **History:** behind a disclosure, "Historik (3)", newest first by the date each took effect (of two on one date, the one set last first): "Aflevering fra 1. december 2026" (the current one in ink, 500; the rest Ink 2) and "sat 15. december 2026 kl. 12.00" in 12px Ink 3. None, no disclosure.
 
 #### "Ret i Budgetarket" problem panel
-- **Style:** a panel above the key figures on a project page with problems, and one per sheet on Til rettelse (`FixPanel`): a section title, then each problem on its own line with a 16px amber attention icon and the sentence (amounts in kroner, months by name, the cell named: "(celle F42)", once: not where the sentence names it already, "Celler uden et tal …: F42"), then the file name in mono, with "Læs igen" (quiet, the refresh icon; "Læser…" with the hook turning) at its right: the sheets read again once this one is fixed, the one thing to do next. Budget PROJEKT's lines that don't add up to Indtægter i alt or Omkostninger i alt, beyond the import's rounding (half an øre a line, and one more), are one of them ("En total stemmer ikke (indtægter, Budget PROJEKT): 1.000 kr. mod 1.050 kr. (celle B6)"; a total's sentence names the column it was checked in, by its standard name), said first: a row without a label counts in the sheet's total but in none of the lines, so Solgt or the dækningsbidrag is a dash rather than a figure short or over. Figures in a month column still headed "mdr", which the import only warns about but no month counts, are one more line ("Tal i en månedskolonne uden måned …").
+- **Style:** a panel above the key figures on a project page with problems, and one per sheet on Til rettelse (`FixPanel`): a section title, then each problem on its own line with a 16px amber attention icon and the sentence (amounts in kroner, months by name, the cell named: "(celle F42)", once: not where the sentence names it already, "Celler uden et tal …: F42"), then the file name in mono, with "Læs igen" (quiet, the refresh icon; "Læser…" with the ring turning) at its right: the sheets read again once this one is fixed, the one thing to do next. Budget PROJEKT's lines that don't add up to Indtægter i alt or Omkostninger i alt, beyond the import's rounding (half an øre a line, and one more), are one of them ("En total stemmer ikke (indtægter, Budget PROJEKT): 1.000 kr. mod 1.050 kr. (celle B6)"; a total's sentence names the column it was checked in, by its standard name), said first: a row without a label counts in the sheet's total but in none of the lines, so Solgt or the dækningsbidrag is a dash rather than a figure short or over. Figures in a month column still headed "mdr", which the import only warns about but no month counts, are one more line ("Tal i en månedskolonne uden måned …").
 
 #### Fra e-conomic
-- **Style:** on a paired project's page, under Økonomi, a panel: the heading "Fra e-conomic" with "Hent fra e-conomic" (the quiet button, the refresh icon; "Henter…" with the hook turning in its place while it reads, "Hent igen" after) at its right, the padlock chip "Gemmes ikke · aldrig til AI" beside the title, and behind its ⓘ what it is ("… læst fra e-conomic, når du beder om det, til i dag."). While the first read runs, the table's place is held by a still skeleton (a caption, three lines, a total) and the panel is `aria-busy`. Read, a plain table: the cost type's number in Tertiary Ink, its name ("Uden omkostningstype" where e-conomic gives none), the amount right-aligned and tabular; the total bold over a Strong Hairline. Under it "Faktureret netto: 650.000,00 kr. på 3 fakturaer." (singular for one; "Intet faktureret endnu."), then "Hentet for 2 min. siden, til 15. december 2026." in Tertiary Ink. A read that fails says why in a critical banner in the panel. Where the connection gives only one half (the invoicing, or the costs by type), the panel is still offered: its intro says which ("… Omnie Connect giver endnu ikke omkostningerne efter omkostningstype."), and only that half shows, with no empty table. Once read, the intro follows what came back, so it never promises a half that isn't there; the screen reader's line says a half that isn't given.
+- **Style:** on a paired project's page, under Økonomi, a panel: the heading "Fra e-conomic" with "Hent fra e-conomic" (the quiet button, the refresh icon; "Henter…" with the ring turning in its place while it reads, "Hent igen" after) at its right, the padlock chip "Gemmes ikke · aldrig til AI" beside the title, and behind its ⓘ what it is ("… læst fra e-conomic, når du beder om det, til i dag."). While the first read runs, the table's place is held by a still skeleton (a caption, three lines, a total) and the panel is `aria-busy`. Read, a plain table: the cost type's number in Tertiary Ink, its name ("Uden omkostningstype" where e-conomic gives none), the amount right-aligned and tabular; the total bold over a Strong Hairline. Under it "Faktureret netto: 650.000,00 kr. på 3 fakturaer." (singular for one; "Intet faktureret endnu."), then "Hentet for 2 min. siden, til 15. december 2026." in Tertiary Ink. A read that fails says why in a critical banner in the panel. Where the connection gives only one half (the invoicing, or the costs by type), the panel is still offered: its intro says which ("… Omnie Connect giver endnu ikke omkostningerne efter omkostningstype."), and only that half shows, with no empty table. Once read, the intro follows what came back, so it never promises a half that isn't there; the screen reader's line says a half that isn't given.
 - **When:** only when the person asks (ADR-0002), and only where the project is paired and its connection grants at least one of the reads (project-cost-totals, project-invoiced); with neither there is no panel, rather than a button that can only fail.
 
 - **What the costs are:** the table's caption says so, above it in 13px/500 Secondary Ink: "Bogført på projektet efter omkostningstype", and its total row "Bogført i alt". They are the cost booked on the project, not the project card's figure: e-conomic's card doesn't always count everything booked. So under the table, where the project's cost to date is e-conomic's card, one line sets them side by side, with when the card was read (with the project list, often before the booked cost): "Det samme som e-conomics projektkort (hentet for 4 min. siden)." to the øre as each is shown, or "e-conomics projektkort (hentet for 4 min. siden) siger 1.610.450,50 kr., 1.098.700,00 kr. mere end det bogførte." (or "mindre"), and under that, muted, why they can differ ("Projektkortet tæller ikke altid alt det bogførte på projektet med, og det kan være hentet, før det seneste blev bogført. Tallene ovenfor er bogføringen."). Nothing is compared with a cost to date from the Budgetark, or one whose read time isn't known.
@@ -769,12 +772,12 @@ are Primary, Secondary and Tertiary Ink below; Surface 2 is Raised Surface.
 #### Updates (DESK-066)
 - **The notice:** while a newer version is on offer (and while it downloads, installs, or failed to install), a card at
   the sidebar's foot above the e-conomic card, drawn as that card (Surface, 12px radius, Hairline, the top-edge light,
-  12px padding): "Ny version" 13px/600 with the hook beside it, "Omnie Project 0.13.0" in Ink 3, and "Se hvad der er
+  12px padding): "Ny version" 13px/600 with the mark beside it, "Omnie Project 0.13.0" in Ink 3, and "Se hvad der er
   nyt" as the card's 28px quiet button with the forward chevron, which opens Indstillinger at Om Omnie, the keyboard on
   its heading. Nothing else: no badge on a place, no dot, no toast, no dialog, and nothing when there is no update or an
   automatic check failed.
 - **Om Omnie:** a row "Opdateringer" under Version. Its first line says the state in a sentence and is the live region
-  ("Du har den nyeste version.", "Søger efter en nyere version…" with the hook turning, "Omnie Project 0.13.0 er klar
+  ("Du har den nyeste version.", "Søger efter en nyere version…" with the ring turning, "Omnie Project 0.13.0 er klar
   til at blive installeret."); what went wrong is that line as a warning banner, in words (offline, no answer in time, no
   release to read, not downloaded, the signature, not for this computer, not installed), with "Detaljer: …", the updater's own message in
   12px mono Ink 3, under it for a report. A version on offer has its notes behind a disclosure, "Nyt i denne version ·
@@ -794,7 +797,7 @@ are Primary, Secondary and Tertiary Ink below; Surface 2 is Raised Surface.
 - **Style:** (index.css's base) a summary in Secondary Ink, weight 500, with the drawn 16px chevron before it, turned -90° when closed and pointing down when open. No browser marker. A toggle drawn as a button (Indstillinger's "Opsætning til agenter") takes the same look: 14px, 500, Ink 2, a 16px chevron 6px before it.
 
 #### Banners
-- **Style:** 11px 14px, 12px radius, text in the status hue on its soft wash with a 22% border of the same hue: critical (red), warning (amber), ok (green). Each leads with the status set's own 16px icon in the banner's hue (the warning triangle, the circle-exclamation, the circle-check), drawn by CSS as a mask (`.banner`, a named class in index.css's components layer, as each kind has its own icon). Used for read failures and connection states, with a link to act when there is one; a sentence that ends on what its link says ("… Prøv igen.") drops it there, so it is said once. Under a list that couldn't be read, a calm line with the hook says the projects show there once read, with "Se Kilder". Each is announced as it appears: a critical one as an alert, a warning or an ok as a status; a notice that is always there (that e-conomic's figures go to no AI model) isn't, so it isn't said again on every visit. A read failure, and what keeps e-conomic or Connect from being read, show at the top of every place, whichever the app opened on; Kilder says the latter where it is set right instead.
+- **Style:** 11px 14px, 12px radius, text in the status hue on its soft wash with a 22% border of the same hue: critical (red), warning (amber), ok (green). Each leads with the status set's own 16px icon in the banner's hue (the warning triangle, the circle-exclamation, the circle-check), drawn by CSS as a mask (`.banner`, a named class in index.css's components layer, as each kind has its own icon). Used for read failures and connection states, with a link to act when there is one; a sentence that ends on what its link says ("… Prøv igen.") drops it there, so it is said once. Under a list that couldn't be read, a calm line with the ring says the projects show there once read, with "Se Kilder". Each is announced as it appears: a critical one as an alert, a warning or an ok as a status; a notice that is always there (that e-conomic's figures go to no AI model) isn't, so it isn't said again on every visit. A read failure, and what keeps e-conomic or Connect from being read, show at the top of every place, whichever the app opened on; Kilder says the latter where it is set right instead.
 
 ## Do's and Don'ts
 
@@ -820,9 +823,9 @@ are Primary, Secondary and Tertiary Ink below; Surface 2 is Raised Surface.
 - **Don't** blur, glow or shine anything; no gradients, halos or lit rims.
 - **Don't** clip a gradient to text; titles and figures are solid ink.
 - **Don't** use a status hue for a chart series, or add a hue: a fourth series is small multiples or a table.
-- **Don't** decorate. The hook is only the mark that turns while something is read.
+- **Don't** decorate. The ring is only what turns while something is read.
 - **Don't** recolour or redraw the mark, or put it back on a tile or background in the app.
 - **Don't** animate anything beyond the bars' draw-in, the chrome's spring open, the tips' fade, the buttons' press,
-  the lens's slide, the turning hook, and the Ordrebogen's dots (their settling, a slice's turn, the move between the
+  the lens's slide, the turning ring, and the Ordrebogen's dots (their settling, a slice's turn, the move between the
   pile and the projects, and the row labels' fade), and none of them under reduced motion.
 - **Don't** use uppercase tracked labels outside the sidebar's two group labels.

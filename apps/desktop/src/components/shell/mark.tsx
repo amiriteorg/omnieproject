@@ -1,47 +1,22 @@
-import { useId } from "react";
-import { MARK, MARK_EYE, MARK_FOLDS, MARK_JOINS } from "@/lib/mark.ts";
+import { MARK } from "@/lib/mark.ts";
 import { cn } from "@/lib/utils.ts";
 
-// The Omnie mark: the owner's octopus in one flat colour, the text's own, so it is black on light and white on dark (the
-// owner, 2026-12-22: "a sleek monochrome version of the logo instead of glass"), its arms, folds and eyes cut out of it in
-// lines (lib/mark.ts). On no tile here; the app's icon has one. Plus the end of one of its arms, the squared hook, as the
-// shell's one motif: what is being read, and what is empty. Both are decoration beside words, so hidden from screen readers.
-
-/** `fine`: drawn at 40px or more, with every fold; smaller, only where the arms leave the body, in a heavier line. */
-export function Mark({ className, fine = false }: { className?: string; fine?: boolean }) {
-  const cut = useId();
-  const { cx, cy, rx, ry, turn } = MARK_EYE;
+// The Omnie mark: the owner's drawing in one flat colour, the text's own, so it is black on light and white on dark, on no tile
+// here; the app's icon has one. It stands alone: the word Omnie is never set beside it (the owner, 2026-12-22). Decoration,
+// so hidden from screen readers; what it stands beside says what it is.
+export function Mark({ className }: { className?: string }) {
   return (
-    <svg viewBox="0 0 64 64" aria-hidden="true" focusable="false" data-omnie-mark="" className={cn("shrink-0 text-ink", className)}>
-      <mask id={cut}>
-        <rect width="64" height="64" fill="#fff" />
-        <path
-          d={fine ? MARK_FOLDS + MARK_JOINS : MARK_JOINS}
-          fill="none"
-          stroke="#000"
-          strokeWidth={fine ? 0.75 : 1.5}
-          strokeLinecap="round"
-        />
-        <ellipse cx={cx} cy={cy} rx={rx} ry={ry} transform={`rotate(${turn} ${cx} ${cy})`} />
-        <ellipse cx={66 - cx} cy={cy} rx={rx} ry={ry} transform={`rotate(${-turn} ${66 - cx} ${cy})`} />
-      </mask>
-      <path fill="currentColor" d={MARK} mask={`url(#${cut})`} />
+    <svg viewBox="0 0 60 60" aria-hidden="true" focusable="false" data-omnie-mark="" className={cn("shrink-0 text-ink", className)}>
+      <path fill="currentColor" fillRule="evenodd" d={MARK} />
     </svg>
   );
 }
 
-/** The end of an arm, as the icon draws it: down, a rounded corner, along, and a short squared turn up. One stroke on
- * the icons' 24-unit grid. `weight` is the stroke on that grid: heavier where it is drawn small, so it still reads. */
-export function Hook({ className, weight = 1.9 }: { className?: string; weight?: number }) {
+/** An open ring, on the icons' 24-unit grid: it turns while something is read or awaited; still, it is what isn't there yet. */
+export function Ring({ className }: { className?: string }) {
   return (
     <svg viewBox="0 0 24 24" fill="none" aria-hidden="true" focusable="false" className={cn("icon size-4 shrink-0", className)}>
-      <path
-        d="M5 4.5v9a5 5 0 0 0 5 5h7.5a1.5 1.5 0 0 0 1.5-1.5v-3.5"
-        stroke="currentColor"
-        strokeWidth={weight}
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
+      <path d="M12 4a8 8 0 1 1-8 8" stroke="currentColor" strokeWidth={2} strokeLinecap="round" />
     </svg>
   );
 }

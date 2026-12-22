@@ -150,7 +150,7 @@ async function audit(pg, where) {
 }
 
 // Self-test of the wait: a paused animation is reported, named, within a few seconds, not waited on forever; an endless
-// one (a turning hook) is never waited on or reported.
+// one (a turning ring) is never waited on or reported.
 {
   const pg = await browser.newPage();
   await pg.setContent('<div id="paused"></div>');

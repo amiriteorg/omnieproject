@@ -3,7 +3,7 @@ import { type ReactNode, useEffect, useId, useState } from "react";
 import type { Loaded } from "../app.tsx";
 import { Confirm } from "../components/confirm.tsx";
 import { PageHead } from "../components/page.tsx";
-import { Hook } from "../components/shell/mark.tsx";
+import { Ring } from "../components/shell/mark.tsx";
 import { Button } from "../components/ui/button.tsx";
 import { Card, CardContent, CardDescription, CardHeader } from "../components/ui/card.tsx";
 import { errorText } from "../components.tsx";
@@ -152,7 +152,7 @@ export function SourcesView({
             </div>
           ) : loaded.loading ? (
             <p role="status" className="m-0 flex items-center gap-2 text-ink-3">
-              <Hook className="size-4 motion-safe:animate-spin" />
+              <Ring className="size-4 motion-safe:animate-spin" />
               {t.app.reading}
             </p>
           ) : null}

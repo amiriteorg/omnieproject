@@ -2,7 +2,7 @@ import { type DesktopUi, fill } from "@omnie/localization";
 import { useEffect, useId, useRef, useState } from "react";
 import { Confirm } from "../components/confirm.tsx";
 import { PAYLOAD } from "../components/page.tsx";
-import { Hook } from "../components/shell/mark.tsx";
+import { Ring } from "../components/shell/mark.tsx";
 import { Badge } from "../components/ui/badge.tsx";
 import { Button } from "../components/ui/button.tsx";
 import { Input } from "../components/ui/input.tsx";
@@ -347,7 +347,7 @@ export function AiSettingsBody({ t, ai }: { t: DesktopUi; ai: ReturnType<typeof 
         </h3>
         {s && s.providers.length === 0 ? (
           <p className="mt-3 mb-0 flex items-center gap-2 text-ink-3">
-            <Hook className="size-4" />
+            <Ring className="size-4" />
             {t.ai.none}
           </p>
         ) : null}

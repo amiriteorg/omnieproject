@@ -5,7 +5,7 @@ import { Mark } from "./mark.tsx";
 import type { Place } from "./sidebar.tsx";
 
 // The top bar of a narrow window (lib/compact.ts: under 900px, a tablet held upright or a phone), where the sidebar has
-// stepped aside into a drawer: the menu button that opens it, the octopus and where you are, and Gå til. Wider, it isn't
+// stepped aside into a drawer: the menu button that opens it, the mark and where you are, and Gå til. Wider, it isn't
 // drawn at all. It stays at the top while the page scrolls under it, on the sidebar's frosted ground. Its buttons are 44px,
 // as a finger needs.
 
@@ -58,7 +58,7 @@ export function TopBar({
         <Icon name={open ? "close" : "menu"} size={20} />
       </button>
       <span className="topbar-where">
-        <Mark className="size-7 shrink-0" />
+        <Mark className="size-[24px]" />
         <span className="truncate">{names[place]}</span>
       </span>
       <button type="button" className="topbar-button" aria-haspopup="dialog" aria-label={t.palette.open} onClick={openPalette}>

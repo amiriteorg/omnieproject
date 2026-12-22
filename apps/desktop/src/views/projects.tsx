@@ -5,7 +5,7 @@ import { FilterTabs } from "../components/filter-tabs.tsx";
 import { LoadBoundary } from "../components/load-boundary.tsx";
 import { EMPTY, LINK, PAGE_BODY, PageHead } from "../components/page.tsx";
 import { KpiStrip, PANEL_FOOT, Panel, QuietButton, Reading } from "../components/panel.tsx";
-import { Hook } from "../components/shell/mark.tsx";
+import { Mark, Ring } from "../components/shell/mark.tsx";
 import { Input } from "../components/ui/input.tsx";
 import { Skeleton } from "../components/ui/skeleton.tsx";
 import {
@@ -177,7 +177,7 @@ function FirstRun({ t, data, toSettings }: { t: DesktopUi; data: Portfolio; toSe
   return (
     <Panel className="first-run grid max-w-[760px] gap-4 px-6 pt-5 pb-3" aria-labelledby={titleId}>
       <header className="flex items-start gap-3">
-        <Hook className="mt-[2px] size-[18px] text-ink-2" />
+        <Mark className="mt-[2px] size-[18px]" />
         <div className="grid gap-1">
           <h2 id={titleId} className="m-0 font-semibold text-title text-ink tracking-[-0.005em]">
             {t.list.empty}
@@ -730,7 +730,7 @@ export function ProjectsView({
         ) : projects.length === 0 && loaded.error !== null ? (
           // A read that failed: the banner says why and offers to try again; the page stays calm.
           <div className={cn(EMPTY, "not-read flex flex-wrap items-center justify-center gap-x-2 gap-y-1")}>
-            <Hook className="size-4 text-ink-3" />
+            <Ring className="size-4 text-ink-3" />
             <span>{t.list.notRead}</span>
             <button type="button" className={LINK} onClick={toSources}>
               {t.toFix.seeSources}

@@ -1,6 +1,6 @@
 import { type DesktopUi, fill } from "@omnie/localization";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
-import { Hook } from "../components/shell/mark.tsx";
+import { Ring } from "../components/shell/mark.tsx";
 import { Button } from "../components/ui/button.tsx";
 import { Input } from "../components/ui/input.tsx";
 import { Label } from "../components/ui/label.tsx";
@@ -169,7 +169,7 @@ export function ConnectEconomic({
       <p className="m-0 text-note text-ink-3">{t.sources.connectHint}</p>
       {state?.status === "pending" ? (
         <p role="status" className="m-0 flex items-center gap-2 text-ink-2">
-          <Hook className="size-4 motion-safe:animate-spin" />
+          <Ring className="size-4 motion-safe:animate-spin" />
           {t.sources.waiting}
         </p>
       ) : null}

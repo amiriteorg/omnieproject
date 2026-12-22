@@ -27,7 +27,7 @@ with everything the person keeps staying in the browser ([ADR-0009](docs/decisio
 ## Security and licence
 
 Report vulnerabilities privately as described in [SECURITY.md](SECURITY.md). The code is open source under the
-[MIT licence](LICENSE), Copyright (c) 2026 Amirite. The name Omnie, the octopus app icon and the other brand assets
+[MIT licence](LICENSE), Copyright (c) 2026 Amirite. The name Omnie, the app icon and the other brand assets
 (`apps/desktop/src-tauri/icons`, `apps/desktop/public`) are Amirite's and not covered by the licence: a fork must use
 its own name and icon.
 

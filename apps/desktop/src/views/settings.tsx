@@ -5,7 +5,7 @@ import { PageHead } from "../components/page.tsx";
 import { Reading } from "../components/panel.tsx";
 import { Segment, Segmented } from "../components/segmented.tsx";
 import { Row } from "../components/setting-row.tsx";
-import { Hook } from "../components/shell/mark.tsx";
+import { Ring } from "../components/shell/mark.tsx";
 import type { Theme } from "../components/shell/sidebar.tsx";
 import { Badge } from "../components/ui/badge.tsx";
 import { Button } from "../components/ui/button.tsx";
@@ -435,7 +435,7 @@ export function SettingsView({
                     {!data ? (
                       loaded.loading ? (
                         <p role="status" className="m-0 flex items-center gap-2 text-ink-3">
-                          <Hook className="size-4 motion-safe:animate-spin" />
+                          <Ring className="size-4 motion-safe:animate-spin" />
                           {t.app.reading}
                         </p>
                       ) : (

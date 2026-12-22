@@ -1360,11 +1360,8 @@ export function FitterApp({
     <div className="fitter-app min-h-screen">
       <header className="sticky top-0 z-30 border-border border-b bg-[color-mix(in_srgb,var(--ground)_82%,transparent)] backdrop-blur-md">
         <div className="mx-auto flex max-w-[680px] items-center gap-3 px-4 py-2.5 pt-[max(10px,env(safe-area-inset-top))]">
-          <Mark className="size-8" />
-          <span className="grid min-w-0 flex-1 leading-tight">
-            <span className="font-semibold text-lead tracking-[-0.02em]">Omnie</span>
-            {organization ? <span className="truncate text-note text-ink-3">{organization}</span> : null}
-          </span>
+          <Mark className="size-[26px]" />
+          <span className="min-w-0 flex-1 truncate font-semibold text-title tracking-[-0.01em]">{organization}</span>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <QuietButton size="icon" aria-label={m.menu}>
