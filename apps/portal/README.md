@@ -29,8 +29,9 @@ socket), and the e2e makes its own certificate with openssl and tells only its o
   D1 from `wrangler`'s `getPlatformProxy` (workerd, local mode). The migrations are applied by `wrangler d1 migrations apply --local`.
   The passkeys are a software authenticator written for the tests. The files are `*.ptest.ts`, so the root `vitest run` and `bun test`
   don't pick them up.
-- `bun run portal:e2e`: Playwright (Chromium, CDP virtual authenticator) against `wrangler dev --local`. WebKit and Firefox have no CDP,
-  so no virtual authenticator: not run.
+- `bun run portal:e2e`: Playwright (Chromium, CDP virtual authenticator) against `wrangler dev --local`, running `e2e/worker.ts`: the
+  Worker, with the stores reached without the EU jurisdiction, which the local runtime doesn't have. Four people share a workbook in it.
+  WebKit and Firefox have no CDP, so no virtual authenticator: not run.
 
 ## What is where
 

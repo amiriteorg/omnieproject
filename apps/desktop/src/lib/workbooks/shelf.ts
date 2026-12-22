@@ -13,6 +13,8 @@ export interface Shelved {
   readonly formulas: number;
   /** How many of them come out as the file says. */
   readonly same: number;
+  /** Changes not saved yet in one the office shares: which version they were made from. Gone from here once saved. */
+  readonly of?: { readonly version: number };
 }
 export interface Shelf {
   /** Whether it is still there tomorrow: the demo's isn't. */

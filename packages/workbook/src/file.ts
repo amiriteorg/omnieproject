@@ -394,7 +394,7 @@ export class WorkbookFile {
     const rows = new Map<number, Cell[]>();
     for (const cell of left)
       if (cell.value !== null || cell.formula !== null || cell.style !== 0) rows.set(cell.row, [...(rows.get(cell.row) ?? []), cell]);
-    for (const [row, cells] of [...rows].sort(([a], [b]) => a - b)) out = withCells(out, row, cells, prefix);
+    out = withCells(out, rows, prefix);
     const { used } = this.book.sheet(sheet);
     return out.replace(
       /<((?:\w+:)?)dimension\s+ref="[^"]*"\s*\/>/,
@@ -566,30 +566,50 @@ function withWidths(xml: string, widths: ReadonlyMap<number, number>): string {
   return without.replace(/<(?:\w+:)?sheetData/, (start) => `<${p}cols>${all}</${p}cols>${start}`);
 }
 
-/** New cells put in their row, or a new row in its place. */
-function withCells(xml: string, row: number, cells: readonly Cell[], p: string): string {
-  const number = row + 1;
-  const found = new RegExp(`<(?:\\w+:)?row(?=[^>]*\\sr="${number}")(\\s[^>]*?)(?:/>|>([\\s\\S]*?)</(?:\\w+:)?row>)`).exec(xml);
-  if (found) {
-    const kept = [...(found[2] ?? "").matchAll(CELL)].map((m) => ({
-      column: placeOf(attribute(m[1] ?? "", "r") ?? "")?.column ?? 0,
-      xml: m[0],
-    }));
-    const all = [...kept, ...cells.map((c) => ({ column: c.column, xml: cellXml(c, p) }))].sort((a, b) => a.column - b.column);
-    // How far the row reaches (spans) is only a hint, and no longer true.
-    const attributes = (found[1] ?? "").replace(/\s+spans="[^"]*"/, "");
-    const line = `<${p}row${attributes}>${all.map((c) => c.xml).join("")}</${p}row>`;
-    return xml.slice(0, found.index) + line + xml.slice(found.index + found[0].length);
-  }
-  const line = `<${p}row r="${number}">${[...cells]
-    .sort((a, b) => a.column - b.column)
-    .map((c) => cellXml(c, p))
-    .join("")}</${p}row>`;
-  for (const m of xml.matchAll(/<(?:\w+:)?row\s[^>]*?\br="(\d+)"/g))
-    if (Number(m[1]) > number) return xml.slice(0, m.index) + line + xml.slice(m.index);
-  const open = xml.replace(/<(?:\w+:)?sheetData\s*\/>/, `<${p}sheetData></${p}sheetData>`);
+/** New cells put in their rows, and new rows in their places: once through the sheet, however many there are. */
+function withCells(xml: string, rows: ReadonlyMap<number, readonly Cell[]>, p: string): string {
+  if (rows.size === 0) return xml;
+  const there = new Set<number>();
+  for (const m of xml.matchAll(/<(?:\w+:)?row(\s[^>]*?)\/?>/g)) there.add(Number(attribute(m[1] ?? "", "r")) - 1);
+  const said = (row: number, attributes: string, kept: readonly { readonly column: number; readonly xml: string }[]) => {
+    const all = [...kept, ...(rows.get(row) ?? []).map((c) => ({ column: c.column, xml: cellXml(c, p) }))];
+    const cells = all.sort((a, b) => a.column - b.column).map((c) => c.xml);
+    return `<${p}row${attributes}>${cells.join("")}</${p}row>`;
+  };
+  const fresh = [...rows.keys()].filter((row) => !there.has(row)).sort((a, b) => a - b);
+  let next = 0;
+  /** The new rows that come before this one. */
+  const before = (row: number) => {
+    let out = "";
+    for (let n = fresh[next]; n !== undefined && n < row; n = fresh[next]) {
+      out += said(n, ` r="${n + 1}"`, []);
+      next += 1;
+    }
+    return out;
+  };
+  const done = new Set<number>();
+  const out = xml.replace(
+    /<(?:\w+:)?row(\s[^>]*?)(?:\/>|>([\s\S]*?)<\/(?:\w+:)?row>)/g,
+    (whole, attributes: string, inside: string | undefined) => {
+      const number = attribute(attributes, "r");
+      if (number === null) return whole;
+      const row = Number(number) - 1;
+      const first = before(row);
+      if (!rows.has(row) || done.has(row)) return first + whole;
+      done.add(row);
+      const kept = [...(inside ?? "").matchAll(CELL)].map((m) => ({
+        column: placeOf(attribute(m[1] ?? "", "r") ?? "")?.column ?? 0,
+        xml: m[0],
+      }));
+      // How far the row reaches (spans) is only a hint, and no longer true.
+      return first + said(row, attributes.replace(/\s+spans="[^"]*"/, ""), kept);
+    },
+  );
+  const last = before(Number.POSITIVE_INFINITY);
+  if (last === "") return out;
+  const open = out.replace(/<(?:\w+:)?sheetData\s*\/>/, `<${p}sheetData></${p}sheetData>`);
   const end = open.indexOf(`</${p}sheetData>`);
-  return open.slice(0, end) + line + open.slice(end);
+  return open.slice(0, end) + last + open.slice(end);
 }
 
 function recalculated(workbook: string): string {

@@ -13,6 +13,7 @@
 //   GET  /api/fitters                                  the organization's fitters, ID and name, for a crew (module 7)
 //   GET  /api/quotes                                   every calculation with its price, quote and customer, for Tilbud
 //   GET  /api/hours-cost?project=<number>              a project's hours, and their cost at each person's rate (module 7)
+//   /api/workbooks…                                    the organization's workbooks: workbooks.ts (ADR-0012)
 //
 // The store is the session's organization's and no other: its name comes from the session, never from the request, so no path,
 // query or body can reach another organization's records. What each role may do is said per kind below; a kind not listed is
@@ -100,6 +101,7 @@ import type { Env } from "./env.ts";
 import type { Session } from "./session.ts";
 import { type Actor, CREW_PLAN_BYTES, type KeptCrewPlan, type OrgRecords, type RecordHead, type Written } from "./store/records.ts";
 import { json } from "./util.ts";
+import { isWorkbooksPath, workbooksAnswer } from "./workbooks.ts";
 
 /** A record's body is bounded: a calculation with every type and line fits well inside. */
 export const RECORD_BODY_BYTES = 256 * 1024;
@@ -657,6 +659,7 @@ export function isRecordsPath(path: string): boolean {
     path === "/api/hours-cost" ||
     path === "/api/quotes" ||
     path === "/api/crew-plan" ||
+    isWorkbooksPath(path) ||
     CUSTOMER_PATH.test(path) ||
     RECORD_PATH.test(path)
   );
@@ -698,6 +701,7 @@ async function answer(ctx: Ctx, session: Session): Promise<Response> {
   if (!store) return json({ error: "store_unavailable" }, 503);
   const method = ctx.request.method;
   const path = ctx.url.pathname;
+  if (isWorkbooksPath(path)) return workbooksAnswer(ctx, session, store);
 
   if (path === "/api/records-audit") {
     if (method !== "GET") return notFound();

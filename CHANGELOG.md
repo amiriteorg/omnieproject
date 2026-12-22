@@ -6,6 +6,13 @@ repository on GitHub starts its own numbering.
 
 ## Unreleased
 
+- **A workbook the whole office works in.** _Del_ in Regneark shares it: management, finance, project managers and sales open and
+  change the same one, an auditor reads it, a fitter never sees it. _Gem_ (⌘S) saves it as a version, and every version can be
+  opened again under ⋯. Two who change different cells both keep theirs, and Omnie says whose came in; where both changed the
+  same cell, the two are shown and you choose. What you haven't saved stays in your browser, also when the connection is gone.
+  An administrator can delete one for everyone, with a reason. The file is kept as it came, on Omnie's server in the EU, and
+  only once someone presses _Del_ (ADR-0012 step 3).
+- **Cancel in a dialog is as tall as a fingertip on a touch screen**, as the button beside it.
 - **Budgets, payment plans, stade and hours worked in as a spreadsheet**, for who works best in one. _Åbn som regneark_ under ⋯
   opens the record in Regneark with its formulas, the cells that may be changed yellow; _Gem i Omnie_ puts what was changed
   back, in one step Fortryd takes back, not saved until you save it. Or take it to Excel and _Indlæs fra Excel_, or drop the

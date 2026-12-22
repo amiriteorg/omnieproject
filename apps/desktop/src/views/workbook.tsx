@@ -16,6 +16,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { type MoreAction, MoreMenu } from "../components/more-menu.tsx";
 import { FIELD, LINK } from "../components/page.tsx";
 import { QuietButton } from "../components/panel.tsx";
 import { Button } from "../components/ui/button.tsx";
@@ -120,6 +121,9 @@ export function WorkbookPage({
   close,
   changed,
   save,
+  share,
+  shared,
+  notice,
 }: {
   t: DesktopUi;
   lang: Lang;
@@ -134,6 +138,16 @@ export function WorkbookPage({
   changed: () => void;
   /** The workbook saved as an Excel file; answers what to say. */
   save: () => Promise<string | null>;
+  /** Shares it with the office, where the person may. */
+  share: (() => void) | null;
+  /** Where it is shared: how it stands, and its save, where the person may. Its Excel file is then in the menu. */
+  shared: {
+    readonly stands: string;
+    readonly save: { readonly run: () => void; readonly unsaved: boolean; readonly busy: boolean } | null;
+    readonly more: readonly (MoreAction | false)[];
+  } | null;
+  /** What the page says of it, above the sheet. */
+  notice: ReactNode;
 }) {
   const w = t.workbooks;
   const phone = useMedia("(max-width: 719.98px)");
@@ -174,6 +188,12 @@ export function WorkbookPage({
     setSaving(false);
     setSaid(answer);
   };
+  const keep = shared?.save ?? null;
+  /** ⌘S: into Omnie where it is shared, else as an Excel file. */
+  const saveAsUsual = () => {
+    if (!keep) void saveNow();
+    else if (keep.unsaved && !keep.busy) keep.run();
+  };
   const back = (step: () => Place | null) => {
     const at = step();
     if (!at) return;
@@ -200,10 +220,35 @@ export function WorkbookPage({
         <QuietButton aria-label={w.redo} title={w.redo} disabled={!desk.canRedo} onClick={() => back(() => desk.redo())}>
           <Icon name="undo" className="-scale-x-100" />
         </QuietButton>
-        <Button size="sm" variant={from?.give ? "outline" : "default"} disabled={saving} onClick={() => void saveNow()}>
-          <Icon name="export" />
-          {w.save}
-        </Button>
+        {share ? (
+          <Button size="sm" variant="outline" onClick={share}>
+            <Icon name="crew" />
+            {w.shared.share}
+          </Button>
+        ) : null}
+        {keep ? (
+          <Button
+            size="sm"
+            disabled={!keep.unsaved || keep.busy}
+            aria-keyshortcuts={MAC ? "Meta+S" : "Control+S"}
+            title={`${w.shared.save} (${MAC ? "⌘S" : "Ctrl S"})`}
+            onClick={keep.run}
+          >
+            <Icon name="check" />
+            {keep.busy ? w.shared.saving : w.shared.save}
+          </Button>
+        ) : (
+          <Button size="sm" variant={from?.give ? "outline" : "default"} disabled={saving} onClick={() => void saveNow()}>
+            <Icon name="export" />
+            {w.save}
+          </Button>
+        )}
+        {shared ? (
+          <MoreMenu
+            label={t.app.more}
+            actions={[keep !== null && { icon: "export", label: w.save, run: () => void saveNow(), disabled: saving }, ...shared.more]}
+          />
+        ) : null}
         {from?.give ? (
           <Button size="sm" disabled={!desk.canUndo} onClick={from.give}>
             <Icon name="check" />
@@ -216,14 +261,17 @@ export function WorkbookPage({
           ? from.give
             ? w.asSheet
             : fill(w.copyOf, { place: from.title })
-          : fill(doubts === 0 ? w.proofAll : w.proofSome, {
-              same: formatAmount(lang, String(desk.proof.same), 0),
-              all: formatAmount(lang, String(desk.proof.formulas), 0),
-              left: formatAmount(lang, String(doubts), 0),
-            })}
+          : desk.proof.formulas === 0
+            ? ""
+            : fill(doubts === 0 ? w.proofAll : w.proofSome, {
+                same: formatAmount(lang, String(desk.proof.same), 0),
+                all: formatAmount(lang, String(desk.proof.formulas), 0),
+                left: formatAmount(lang, String(doubts), 0),
+              })}
         {desk.file.linksOut ? ` ${w.linksOut}` : ""}
-        {desk.file.macros ? ` ${w.macros}` : ""} {from ? "" : lasts ? w.keptHere : w.notKept}
+        {desk.file.macros ? ` ${w.macros}` : ""} {from ? "" : shared ? shared.stands : lasts ? w.keptHere : w.notKept}
       </p>
+      {notice}
       {said ? (
         <p className="banner note m-0 w-full" role="status">
           {said}
@@ -249,7 +297,7 @@ export function WorkbookPage({
           setSheet={setSheet}
           after={after}
           tabs={tabs}
-          save={() => void saveNow()}
+          save={saveAsUsual}
           say={setSaid}
           reshape={reshape}
         />

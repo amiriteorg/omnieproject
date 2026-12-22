@@ -2,7 +2,8 @@
 // In the Worker it is the Durable Object's own SQLite (store/object.ts); in the tests, Node's (test/store-sqlite.ts). Both are
 // SQLite, so the schema's triggers are the same in both.
 
-export type SqlValue = string | number | null;
+/** Bytes are an ArrayBuffer, as a Durable Object gives and takes them. */
+export type SqlValue = string | number | null | ArrayBuffer;
 
 export interface Sql {
   /** Runs one statement with its values bound in order, and answers the rows it returns. */

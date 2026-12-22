@@ -766,6 +766,16 @@ are Primary, Secondary and Tertiary Ink below; Surface 2 is Raised Surface.
 - **What changed elsewhere** is one line above the sheet naming the first three cells, not a dialog. A refusal is one line too.
 - **Phone:** in an open line, Linje under to the left and the bin to the right, both 44px; Ny linje opens the same fields empty.
 
+#### Regneark: shared with the office
+- **One list**, the newest first: the two-people icon is a shared one, the sheet icon one's own. "Ikke gemt" in amber words where this
+  browser holds something not saved. An administrator without an office role sees the names, not as links, with the bin.
+- **On the page:** Del is outlined beside the filled Gem som Excel. Once shared, the one filled button is Gem (faded until there is
+  something to save), and the Excel file, Versioner and Kassér ændringer are behind ⋯. How it stands is part of the quiet line under
+  the name.
+- **What happens is one line above the sheet:** Gemt., whose changes came in, a newer version with Vis den, an earlier one with Til den
+  nyeste. A dialog only where the person must choose: sharing, discarding, deleting (with a reason), and a cell both changed, where
+  each cell has its two answers side by side, one's own chosen.
+
 #### A record as a spreadsheet, and back
 - **Where:** a record's ⋯ (Mere) has the same four in the same order: Åbn som regneark, Eksportér til Excel, CSV-fil (where it has
   one), Indlæs fra Excel. No button of its own on the bar.

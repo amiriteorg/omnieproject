@@ -141,6 +141,7 @@ refused:
 | OMN08 | A record keeps its subject, the person it is about (amendment 1, below). |
 | OMN09 | A customer's details are never in a version or the audit trail: they are blanked for good (amendment 2). |
 | OMN10 | The crew plan is the organization's one, kept only as it stands; its trail says who and when, never what (amendment 4). |
+| OMN11 | A shared workbook is erased whole or not at all, with a reason, and nothing is put in it again; its trail never says what it held (ADR-0012). |
 
 - **The audit trail is written by triggers**, in the same transaction, from what the change itself records: who, when,
   which version, and for an approval the role and the rationale. No write path can leave it out.

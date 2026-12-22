@@ -30,7 +30,7 @@ describe("the schema", () => {
   it("migrates once, and again changes nothing", async () => {
     const { store, sql } = await memoryStore();
     await store.migrate(LATER);
-    expect(sql.all("SELECT n FROM schema_migration")).toEqual([{ n: 1 }, { n: 2 }, { n: 3 }, { n: 4 }]);
+    expect(sql.all("SELECT n FROM schema_migration")).toEqual([{ n: 1 }, { n: 2 }, { n: 3 }, { n: 4 }, { n: 5 }]);
   });
 
   it("refuses a store whose applied migration has another form, changing nothing", async () => {

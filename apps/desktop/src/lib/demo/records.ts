@@ -88,7 +88,7 @@ import { company, crew as inventedCrew } from "./portfolio.ts";
 /** Who the demo is seen as: the office (finance, as the demo has always been) or one of its fitters. */
 export type DemoActor = "office" | "fitter";
 
-const DEMO_PERSON = { id: "demo", name: "Demo" };
+export const DEMO_PERSON = { id: "demo", name: "Demo" };
 const FITTERS = [
   DEMO_FITTER,
   { id: "demo-sara", name: "Sara Lind" },

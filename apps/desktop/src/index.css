@@ -45,6 +45,7 @@
 @source "./views/workbook-grid.tsx";
 @source "./views/workbook-tools.tsx";
 @source "./views/workbook-shape.tsx";
+@source "./views/workbook-shared.tsx";
 @source "./views/quotes.tsx";
 @source "./views/quote-card.tsx";
 @source "./views/calculations.tsx";
@@ -1371,6 +1372,8 @@ html:has(.save-bar) {
 }
 @media (pointer: coarse) {
   [data-slot="button"],
+  [data-slot="alert-dialog-cancel"],
+  [data-slot="alert-dialog-action"],
   [data-slot="select-trigger"],
   .lens > button,
   select,

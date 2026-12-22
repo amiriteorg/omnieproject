@@ -288,6 +288,19 @@ export {
   settingsProblem,
 } from "./settings.ts";
 export {
+  type ChangedCell,
+  isExcelFile,
+  type LookChange,
+  packed,
+  readWorkbookAbout,
+  readWorkbookChanges,
+  unpacked,
+  WORKBOOK_LIMITS,
+  type WorkbookAbout,
+  type WorkbookChanges,
+  type WorkbookProof,
+} from "./shared-workbook.ts";
+export {
   type Billing,
   billing,
   earnedOf,

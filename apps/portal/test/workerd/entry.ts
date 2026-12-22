@@ -27,6 +27,14 @@ export class ProbeStore extends OrgStore {
   }
 }
 
+/** Bytes don't travel as JSON: a test asks for `{ $bytes: n }`, n of them each its place's own, and is answered how many came
+ * back and whether they are those. */
+const bytesOf = (n: number) => Uint8Array.from({ length: n }, (_, i) => (i * 31 + (i >> 8)) % 256);
+const given = (_: string, v: unknown) =>
+  typeof v === "object" && v !== null && "$bytes" in v && typeof v.$bytes === "number" ? bytesOf(v.$bytes) : v;
+const told = (_: string, v: unknown) =>
+  v instanceof Uint8Array ? { $bytes: v.length, whole: v.every((b, i) => b === (i * 31 + (i >> 8)) % 256) } : v;
+
 interface Call {
   readonly org: string;
   readonly method: string;
@@ -35,14 +43,14 @@ interface Call {
 
 export default {
   async fetch(request: Request, env: { ORG_STORE: DurableObjectNamespace<ProbeStore> }): Promise<Response> {
-    const { org, method, args } = (await request.json()) as Call;
+    const { org, method, args } = JSON.parse(await request.text(), given) as Call;
     // Without jurisdiction("eu"): workerd doesn't implement jurisdictions, so the EU choice is tested where it is made
     // (records.ptest.ts, through storeOf) and confirmed on Cloudflare at the first deploy.
     const stub = env.ORG_STORE.get(env.ORG_STORE.idFromName(org)) as unknown as Record<string, (...a: unknown[]) => Promise<unknown>>;
     try {
       const fn = stub[method];
       if (!fn) throw new Error(`no method ${method}`);
-      return Response.json({ ok: true, value: (await fn(...args)) ?? null });
+      return new Response(JSON.stringify({ ok: true, value: (await fn(...args)) ?? null }, told));
     } catch (error) {
       return Response.json({ ok: false, error: String(error) });
     }

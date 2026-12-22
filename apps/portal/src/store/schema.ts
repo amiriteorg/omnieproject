@@ -13,6 +13,7 @@
 // | OMN08 | A record keeps its subject, the person it is about (migration 2). |
 // | OMN09 | A customer's details are never in a version or the audit trail: they are blanked for good (migration 3). |
 // | OMN10 | The crew plan is the organization's one, kept only as it stands; its trail says who and when, never what (migration 4). |
+// | OMN11 | A workbook is erased whole or not at all, by a named person with a reason, and nothing is put in it again (migration 5). |
 //
 // The audit trail is the database's job, as in ADR-0005: triggers write it, in the same transaction as the change, from what
 // the change itself says (who, when, which version), so no write is left out of it.
@@ -210,6 +211,130 @@ export const MIGRATIONS: readonly (readonly string[])[] = [
     `CREATE TRIGGER crew_plan_event_never_changed BEFORE UPDATE ON crew_plan_event
      BEGIN SELECT RAISE(ABORT, 'OMN04: the audit trail is append-only'); END`,
     `CREATE TRIGGER crew_plan_event_never_deleted BEFORE DELETE ON crew_plan_event
+     BEGIN SELECT RAISE(ABORT, 'OMN04: the audit trail is append-only'); END`,
+  ],
+  // 5. Workbooks (ADR-0012 step 3): the customer's own Excel file, byte for byte, in pieces a row can hold, and beside it a
+  // version for every save: the cells changed since the file. A save that gives the workbook another shape has a file of its
+  // own. Unlike a record a workbook can be erased, as it holds people's names and addresses: the database itself then takes
+  // the file and every version, and the name with them. What stays is that it was there, who erased it, when and why.
+  [
+    `CREATE TABLE workbook (
+      id TEXT PRIMARY KEY CHECK (length(id) = 36),
+      name TEXT CHECK (name IS NULL OR length(name) BETWEEN 1 AND 200),
+      project TEXT CHECK (project IS NULL OR length(project) BETWEEN 1 AND 40),
+      version INTEGER NOT NULL CHECK (version >= 1),
+      sheets INTEGER NOT NULL,
+      formulas INTEGER NOT NULL,
+      same INTEGER NOT NULL,
+      created_at TEXT NOT NULL CHECK (length(created_at) > 0),
+      created_by TEXT NOT NULL CHECK (length(created_by) > 0),
+      created_by_name TEXT NOT NULL CHECK (length(created_by_name) > 0),
+      updated_at TEXT NOT NULL CHECK (length(updated_at) > 0),
+      updated_by TEXT NOT NULL CHECK (length(updated_by) > 0),
+      updated_by_name TEXT NOT NULL CHECK (length(updated_by_name) > 0),
+      erased_at TEXT,
+      erased_by TEXT,
+      erased_by_name TEXT,
+      erased_note TEXT CHECK (erased_note IS NULL OR length(erased_note) <= 500),
+      CHECK (erased_at IS NOT NULL OR (name IS NOT NULL AND erased_by IS NULL AND erased_by_name IS NULL AND erased_note IS NULL)),
+      -- ifnull: as in record, a missing field must count as empty.
+      CHECK (erased_at IS NULL OR (name IS NULL AND length(erased_at) > 0 AND ifnull(length(erased_by), 0) > 0
+        AND ifnull(length(erased_by_name), 0) > 0 AND ifnull(length(trim(erased_note)), 0) > 0))
+    ) WITHOUT ROWID`,
+    `CREATE TABLE workbook_file (
+      workbook TEXT NOT NULL REFERENCES workbook (id),
+      sha256 TEXT NOT NULL CHECK (length(sha256) = 64),
+      size INTEGER NOT NULL CHECK (size BETWEEN 1 AND 20971520),
+      PRIMARY KEY (workbook, sha256)
+    ) WITHOUT ROWID`,
+    `CREATE TABLE workbook_piece (
+      workbook TEXT NOT NULL,
+      sha256 TEXT NOT NULL,
+      n INTEGER NOT NULL CHECK (n >= 0),
+      bytes BLOB NOT NULL CHECK (typeof(bytes) = 'blob' AND length(bytes) BETWEEN 1 AND 1000000),
+      PRIMARY KEY (workbook, sha256, n),
+      FOREIGN KEY (workbook, sha256) REFERENCES workbook_file (workbook, sha256)
+    )`,
+    `CREATE TABLE workbook_version (
+      workbook TEXT NOT NULL,
+      version INTEGER NOT NULL,
+      file TEXT NOT NULL,
+      changes TEXT NOT NULL CHECK (json_valid(changes) AND length(CAST(changes AS BLOB)) <= 1500000),
+      sha256 TEXT NOT NULL CHECK (length(sha256) = 64),
+      at TEXT NOT NULL CHECK (length(at) > 0),
+      by TEXT NOT NULL CHECK (length(by) > 0),
+      by_name TEXT NOT NULL CHECK (length(by_name) > 0),
+      note TEXT CHECK (note IS NULL OR length(note) <= 500),
+      PRIMARY KEY (workbook, version),
+      FOREIGN KEY (workbook, file) REFERENCES workbook_file (workbook, sha256)
+    ) WITHOUT ROWID`,
+    // A save's note isn't in the trail: it can name a customer, and the trail outlives the workbook.
+    `CREATE TABLE workbook_event (
+      seq INTEGER PRIMARY KEY,
+      at TEXT NOT NULL,
+      actor TEXT NOT NULL,
+      actor_name TEXT NOT NULL,
+      action TEXT NOT NULL CHECK (action IN ('create', 'save', 'erase')),
+      workbook TEXT NOT NULL,
+      version INTEGER NOT NULL,
+      note TEXT
+    )`,
+    `CREATE TRIGGER workbook_starts BEFORE INSERT ON workbook
+     BEGIN
+       SELECT RAISE(ABORT, 'OMN07: a new workbook starts at version 1, not erased')
+         WHERE NEW.version IS NOT 1 OR NEW.erased_at IS NOT NULL
+            OR NEW.created_at IS NOT NEW.updated_at OR NEW.created_by IS NOT NEW.updated_by;
+     END`,
+    `CREATE TRIGGER workbook_never_deleted BEFORE DELETE ON workbook
+     BEGIN SELECT RAISE(ABORT, 'OMN11: a workbook is erased, so who did it, when and why is kept'); END`,
+    `CREATE TRIGGER workbook_changes BEFORE UPDATE ON workbook
+     BEGIN
+       SELECT RAISE(ABORT, 'OMN11: an erased workbook is never changed') WHERE OLD.erased_at IS NOT NULL;
+       SELECT RAISE(ABORT, 'OMN01: a workbook keeps its id and who made it, and when')
+         WHERE NEW.id IS NOT OLD.id OR NEW.created_at IS NOT OLD.created_at OR NEW.created_by IS NOT OLD.created_by
+            OR NEW.created_by_name IS NOT OLD.created_by_name;
+       SELECT RAISE(ABORT, 'OMN11: erasing changes nothing but that it is erased, and its name')
+         WHERE NEW.erased_at IS NOT NULL
+           AND (NEW.version IS NOT OLD.version OR NEW.project IS NOT OLD.project OR NEW.updated_at IS NOT OLD.updated_at
+             OR NEW.updated_by IS NOT OLD.updated_by OR NEW.updated_by_name IS NOT OLD.updated_by_name);
+       SELECT RAISE(ABORT, 'OMN03: every save raises the version by exactly one')
+         WHERE NEW.erased_at IS NULL AND NEW.version IS NOT OLD.version + 1;
+     END`,
+    `CREATE TRIGGER workbook_erased AFTER UPDATE OF erased_at ON workbook WHEN NEW.erased_at IS NOT NULL
+     BEGIN
+       DELETE FROM workbook_version WHERE workbook = NEW.id;
+       DELETE FROM workbook_piece WHERE workbook = NEW.id;
+       DELETE FROM workbook_file WHERE workbook = NEW.id;
+       INSERT INTO workbook_event (at, actor, actor_name, action, workbook, version, note)
+       VALUES (NEW.erased_at, NEW.erased_by, NEW.erased_by_name, 'erase', NEW.id, NEW.version, NEW.erased_note);
+     END`,
+    ...["file", "piece", "version"].flatMap((part) => [
+      `CREATE TRIGGER workbook_${part}_not_in_erased BEFORE INSERT ON workbook_${part}
+     BEGIN
+       SELECT RAISE(ABORT, 'OMN11: nothing is put in an erased workbook')
+         WHERE (SELECT erased_at FROM workbook WHERE id = NEW.workbook) IS NOT NULL;
+     END`,
+      `CREATE TRIGGER workbook_${part}_never_changed BEFORE UPDATE ON workbook_${part}
+     BEGIN SELECT RAISE(ABORT, 'OMN04: what is kept of a workbook is never changed'); END`,
+      `CREATE TRIGGER workbook_${part}_goes_whole BEFORE DELETE ON workbook_${part}
+     BEGIN
+       SELECT RAISE(ABORT, 'OMN11: a workbook is erased whole or not at all')
+         WHERE (SELECT erased_at FROM workbook WHERE id = OLD.workbook) IS NULL;
+     END`,
+    ]),
+    `CREATE TRIGGER workbook_version_is_head BEFORE INSERT ON workbook_version
+     BEGIN
+       SELECT RAISE(ABORT, 'OMN03: the version saved is the workbook''s newest')
+         WHERE NEW.version IS NOT (SELECT version FROM workbook WHERE id = NEW.workbook);
+     END`,
+    `CREATE TRIGGER workbook_version_kept AFTER INSERT ON workbook_version
+     BEGIN
+       INSERT INTO workbook_event (at, actor, actor_name, action, workbook, version)
+       VALUES (NEW.at, NEW.by, NEW.by_name, CASE WHEN NEW.version = 1 THEN 'create' ELSE 'save' END, NEW.workbook, NEW.version);
+     END`,
+    `CREATE TRIGGER workbook_event_never_changed BEFORE UPDATE ON workbook_event
+     BEGIN SELECT RAISE(ABORT, 'OMN04: the audit trail is append-only'); END`,
+    `CREATE TRIGGER workbook_event_never_deleted BEFORE DELETE ON workbook_event
      BEGIN SELECT RAISE(ABORT, 'OMN04: the audit trail is append-only'); END`,
   ],
 ];

@@ -124,7 +124,7 @@ export interface Clip {
 const SAME_KIND = new Set(["SUM", "AVERAGE", "MIN", "MAX", "ROUND", "ROUNDUP", "ROUNDDOWN", "ABS", "SUBTOTAL", "IFERROR"]);
 const isFormula = (text: string) => /^=./.test(text) || (/^[+-]/.test(text) && /[a-z(]/i.test(text) && numberIn(text) === null);
 const isDateText = (text: string) => /^\d{1,2}[./-]\d{1,2}[./-](\d{4}|\d{2})$|^\d{4}-\d\d-\d\d$/.test(text);
-const contentOf = (cell: Cell | null): Content =>
+export const contentOf = (cell: Cell | null): Content =>
   cell?.formula !== null && cell !== null ? { formula: cell.formula } : { value: cell?.value ?? null };
 
 export class Desk {
@@ -463,6 +463,14 @@ export class Desk {
     const number = this.file.restyled(style, change);
     if (this.file.looks.length > had) this.looksMade.push({ from: style, change });
     return number;
+  }
+  /** The looks made in another opening of the same file, made here too: what each number there is called here. */
+  looksFrom(other: Desk): (style: number) => number {
+    const first = other.file.looks.length - other.looksMade.length;
+    const called = new Map<number, number>();
+    const here = (style: number) => (style < first ? style : (called.get(style) ?? 0));
+    for (const [i, { from, change }] of other.looksMade.entries()) called.set(first + i, this.looking(here(from), change));
+    return here;
   }
   /** Changes how a block looks, as one step: the same for every cell, or by the cell's place in it. */
   dress(sheet: number, b: Block, change: Restyle | ((row: number, column: number, look: Look) => Restyle)): void {
