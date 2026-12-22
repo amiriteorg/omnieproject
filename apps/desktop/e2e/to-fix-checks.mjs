@@ -76,7 +76,7 @@ const place = (pg) => pg.locator(".places").getByRole("button", { name: /Fejl i 
   await pg.getByRole("menuitem", { name: "Excel-projektmappe (.xlsx)" }).click();
   await pg.getByText(/^Gemt som til-rettelse-\d{4}-\d{2}-\d{2}\.xlsx\.$/).waitFor();
   const book = await pg.evaluate(() => window.__saved[0].book);
-  const line = book.sheets[0].rows[1].cells.map((c) => c?.text ?? null);
+  const line = book.sheets[0].rows[3].cells.map((c) => c?.text ?? null);
   check(
     "its export: a row per thing, the cell in its own column",
     book.sheets[0].name === "Fejl i Budgetark" && line[0] === "039" && line[4] === "F42" && !line[3].includes("celle"),
