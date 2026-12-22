@@ -1,14 +1,18 @@
-import { budgetFromCalculation, type ProjectBudget } from "@omnie/finance";
+import { budgetFromCalculation, type Dec, type ProjectBudget } from "@omnie/finance";
 import { type DesktopUi, fill, formatPercent, type Lang } from "@omnie/localization";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Answer, EMPTY, LINK, PAGE_BODY, PageHead, ROW_LINK, TD, TH } from "../components/page.tsx";
-import { Panel, PanelHead, Reading } from "../components/panel.tsx";
+import { ChartKey, Panel, PanelHead, Reading } from "../components/panel.tsx";
 import { Button } from "../components/ui/button.tsx";
 import { Icon } from "../icons.tsx";
 import {
   type BudgetsRead,
+  budgetBar,
   budgetChains,
+  type Comes,
   changeOrdersBeside,
+  type KeptBudget,
+  pricesOf,
   readBudgets,
   readyForBudget,
   revisionWith,
@@ -16,6 +20,7 @@ import {
   stageName,
 } from "../lib/budget.ts";
 import { calculate, calculationOf, newId } from "../lib/calculation.ts";
+import { headlineMoney } from "../lib/finances.ts";
 import { useRecordHistory } from "../lib/record-history.ts";
 import { mayWrite, type RecordHead, type Records, recordsHere } from "../lib/records.ts";
 import { cn } from "../lib/utils.ts";
@@ -50,6 +55,37 @@ export function showInBudgets(target: BudgetsTarget | null): void {
 }
 
 type List = { readonly state: "loading" } | BudgetsRead;
+
+/** A job drawn: what it costs, and what is left of what it is sold for, as long as it is big beside the others. Drawn only:
+ * the amounts beside it say it. */
+function BudgetBar({ comes, largest, className }: { comes: Pick<Comes, "revenue" | "cost">; largest: Dec; className?: string }) {
+  const bar = budgetBar(comes, largest);
+  const part = "h-full first:rounded-l-[4px] last:rounded-r-[4px]";
+  return (
+    <span aria-hidden="true" className={cn("budget-bar flex h-[14px] min-w-0 gap-[2px]", className)}>
+      <span className={cn(part, "bar-cost bg-series-cost forced-colors:bg-[GrayText]")} style={{ width: `${bar.cost}%` }} />
+      {bar.left > 0 ? (
+        <span className={cn(part, "bar-left bg-series-earned forced-colors:bg-[CanvasText]")} style={{ width: `${bar.left}%` }} />
+      ) : null}
+      {bar.over > 0 ? (
+        <span className={cn(part, "bar-over bg-bad forced-colors:bg-[Highlight]")} style={{ width: `${bar.over}%` }} />
+      ) : null}
+    </span>
+  );
+}
+
+/** What a budget comes to. */
+const comesOf = (k: KeptBudget): Comes => ({
+  revenue: k.figures.cost.plus(k.figures.margin),
+  cost: k.figures.cost,
+  ratio: k.figures.ratio.known ? k.figures.ratio.value : null,
+});
+
+/** The longest bar's amount: the most any of them is sold for, or costs. */
+const largestOf = (all: readonly Comes[]): Dec | null =>
+  all
+    .map((c) => (c.revenue.gt(c.cost) ? c.revenue : c.cost))
+    .reduce<Dec | null>((most, s) => (most === null || s.gt(most) ? s : most), null);
 
 export function BudgetsView({
   t,
@@ -106,6 +142,20 @@ export function BudgetsView({
   useEffect(() => {
     void read();
   }, [read]);
+
+  // What each sold calculation comes to, for its bar: read after the list, its room kept until then.
+  const waitingFor = useMemo(() => (list.state === "ready" ? readyForBudget(list.calculations, list.kept) : []), [list]);
+  const [prices, setPrices] = useState<ReadonlyMap<string, Comes>>(new Map());
+  useEffect(() => {
+    if (!records || waitingFor.length === 0) return;
+    let alive = true;
+    void pricesOf(records, waitingFor).then((p) => {
+      if (alive) setPrices(p);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [records, waitingFor]);
 
   const open = (at: OpenedBudget) => setOpened({ at, n: (opened?.n ?? 0) + 1 });
   // Back in the browser closes an open one too, to the list (lib/record-history.ts).
@@ -220,10 +270,16 @@ export function BudgetsView({
   // Changes not saved yet, kept in this page: new budgets by what they are made from, and the records they were made to.
   const unsaved = [...keptBudgetDrafts().values()];
   const fresh = unsaved.filter((d) => d.opened.kind === "new");
-  const waitingFor = ready ? readyForBudget(ready.calculations, ready.kept) : [];
   const twice = soldTwice(waitingFor);
   const chains = ready ? [...budgetChains(ready.kept).values()].sort((x, y) => x.project.localeCompare(y.project, "da")) : [];
   const drafts = chains.reduce((n, c) => n + c.drafts.length, 0);
+  // Each list's bars on a scale of its own, its largest job the whole width: a job is as long as it is big beside those it
+  // stands with. The two lists' bars are not as wide, so they don't share one.
+  const sold = waitingFor.flatMap((c) => prices.get(c.id) ?? []);
+  const inForce = chains.flatMap((c) => (c.current?.budget.currency === "DKK" ? [comesOf(c.current)] : []));
+  const largestSold = largestOf(sold);
+  const largestInForce = largestOf(inForce);
+  const loss = [...sold, ...inForce].some((c) => c.cost.gt(c.revenue));
   const waitingOf = (project: string, budget: ProjectBudget | null) =>
     ready ? changeOrdersBeside(project, ready.changeOrders, budget).waiting.length : 0;
   return (
@@ -256,6 +312,16 @@ export function BudgetsView({
               {waitingFor.length === 1 ? b.ready.waitsOne : fill(b.ready.waits, { count: waitingFor.length })}
             </Answer>
           ) : null}
+          {waitingFor.length > 0 || inForce.length > 0 ? (
+            <ChartKey
+              className="budgets-key"
+              keys={[
+                ["size-[10px] bg-series-cost forced-colors:bg-[GrayText]", b.columns.cost],
+                ["size-[10px] bg-series-earned forced-colors:bg-[CanvasText]", b.bar.left],
+                ...(loss ? [["size-[10px] bg-bad forced-colors:bg-[Highlight]", b.bar.over] as const] : []),
+              ]}
+            />
+          ) : null}
           {list.unreadable > 0 ? (
             <p className="banner warning m-0" role="status">
               {list.unreadable === 1 ? b.unreadableOne : fill(b.unreadable, { count: list.unreadable })}
@@ -267,21 +333,45 @@ export function BudgetsView({
               <ul className="m-0 mt-3 grid list-none p-0">
                 {waitingFor.map((calc) => {
                   const begun = fresh.find((d) => d.working.budget.basis.id === calc.id);
+                  const comes = prices.get(calc.id);
                   return (
                     <li key={calc.id} className="grid gap-1 border-border border-t px-5 py-3">
-                      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-                        <span className="min-w-0 flex-1">
-                          <span className="font-medium text-ink">{calc.title}</span>
-                          <span className="ml-3 text-body text-ink-2">
+                      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-6 gap-y-2 @min-[760px]/work:grid-cols-[minmax(0,15rem)_minmax(0,1fr)_8rem]">
+                        <span className="min-w-0">
+                          <span className="block font-medium text-ink">{calc.title}</span>
+                          <span className="block text-note text-ink-3">
                             {calc.project === null ? b.ready.noProject : projectLabel(projects, calc.project)}
                           </span>
                         </span>
+                        {/* What it is sold for, drawn and said: under its name on a phone. */}
+                        <span className="budget-comes flex min-h-[21px] min-w-0 items-center gap-x-4 @max-[760px]/work:order-last @max-[760px]/work:col-span-2">
+                          {comes && largestSold ? (
+                            <>
+                              <BudgetBar comes={comes} largest={largestSold} className="flex-1" />
+                              <span className="w-[6.5rem] flex-none whitespace-nowrap text-right font-medium text-ink tabular-nums">
+                                {headlineMoney(lang, comes.revenue)}
+                              </span>
+                              <span className="w-[5rem] flex-none whitespace-nowrap text-right text-ink-2 tabular-nums">
+                                {comes.ratio === null
+                                  ? null
+                                  : `${b.columns.ratio} ${formatPercent(lang, comes.ratio.toDecimalPlaces(4).toFixed(), 1).replace(/^-/, "\u2212")}`}
+                              </span>
+                            </>
+                          ) : null}
+                        </span>
                         {begun ? (
-                          <Button type="button" size="sm" variant="outline" onClick={() => open(begun.opened)}>
+                          <Button type="button" size="sm" variant="outline" className="justify-self-end" onClick={() => open(begun.opened)}>
                             {b.ready.resume}
                           </Button>
                         ) : writes ? (
-                          <Button type="button" size="sm" variant="row" onClick={() => void make(calc)} disabled={making !== null}>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="row"
+                            className="justify-self-end"
+                            onClick={() => void make(calc)}
+                            disabled={making !== null}
+                          >
                             <Icon name="plus" />
                             {making === calc.id ? b.ready.making : b.ready.make}
                           </Button>
@@ -313,12 +403,12 @@ export function BudgetsView({
               <table className="budgets w-full border-collapse text-body">
                 <thead>
                   <tr>
-                    <th className={TH}>{b.columns.project}</th>
-                    <th className={TH}>{b.columns.now}</th>
+                    <th className={cn(TH, "w-full @min-[700px]/work:w-[36%]")}>{b.columns.project}</th>
+                    <th className={cn(TH, "hidden @min-[700px]/work:table-cell")}>{b.columns.now}</th>
                     <th className={cn(TH, "text-right")}>{b.columns.revenue}</th>
                     <th className={cn(TH, "hidden text-right @min-[700px]/work:table-cell")}>{b.columns.cost}</th>
                     <th className={cn(TH, "text-right")}>{b.columns.ratio}</th>
-                    <th className={TH}>{b.columns.next}</th>
+                    <th className={cn(TH, "hidden @min-[700px]/work:table-cell")}>{b.columns.next}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -357,8 +447,25 @@ export function BudgetsView({
                           ) : (
                             projectLabel(projects, chain.project)
                           )}
+                          {/* On a phone the budget and what is in progress go under the name, so no amount is broken in two. */}
+                          <span className="budgets-under mt-0.5 block text-note text-ink-3 @min-[700px]/work:hidden">
+                            {[current ? stageName(t, current.step) : b.noneApproved, ...(next ? [next] : [])].join(" · ")}
+                          </span>
+                          {/* What wants a look is never only in a column the phone leaves out. */}
+                          {chain.forked.length > 0 || waiting > 0 ? (
+                            <span className="budgets-look mt-1 flex items-center gap-1.5 text-note text-ink @min-[700px]/work:hidden">
+                              <Icon name="attention" size={14} className={chain.forked.length > 0 ? "text-bad" : "text-warn"} />
+                              {[
+                                ...(chain.forked.length > 0 ? [b.forkedRow] : []),
+                                ...(waiting > 0 ? [waiting === 1 ? b.waitingRowOne : fill(b.waitingRow, { count: waiting })] : []),
+                              ].join(" · ")}
+                            </span>
+                          ) : null}
+                          {current && largestInForce && current.budget.currency === "DKK" ? (
+                            <BudgetBar comes={comesOf(current)} largest={largestInForce} className="mt-2" />
+                          ) : null}
                         </td>
-                        <td className={cn(TD, current ? "text-ink" : "text-ink-3")}>
+                        <td className={cn(TD, "hidden @min-[700px]/work:table-cell", current ? "text-ink" : "text-ink-3")}>
                           {current ? (
                             <span className="inline-flex items-center gap-1.5">
                               <Icon name="check" size={15} className="text-good" />
@@ -374,18 +481,18 @@ export function BudgetsView({
                             </span>
                           ) : null}
                         </td>
-                        <td className={cn(TD, "text-right tabular-nums")}>
+                        <td className={cn(TD, "whitespace-nowrap text-right tabular-nums")}>
                           {current ? amount(lang, current.figures.cost.plus(current.figures.margin)) : "–"}
                         </td>
                         <td className={cn(TD, "hidden text-right tabular-nums @min-[700px]/work:table-cell")}>
                           {current ? amount(lang, current.figures.cost) : "–"}
                         </td>
-                        <td className={cn(TD, "text-right tabular-nums")}>
+                        <td className={cn(TD, "whitespace-nowrap text-right tabular-nums")}>
                           {current?.figures.ratio.known
                             ? formatPercent(lang, current.figures.ratio.value.toDecimalPlaces(4).toFixed(), 1)
                             : "–"}
                         </td>
-                        <td className={cn(TD, "text-ink-2")}>
+                        <td className={cn(TD, "hidden text-ink-2 @min-[700px]/work:table-cell")}>
                           {next}
                           {/* Signed change orders the budget in force doesn't take in yet (module 4). */}
                           {waiting > 0 ? (

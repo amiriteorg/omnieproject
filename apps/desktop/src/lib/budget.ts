@@ -13,7 +13,7 @@ import {
   withChangeOrders,
 } from "@omnie/finance";
 import { type DesktopUi, fill, formatAmount, type Lang } from "@omnie/localization";
-import { paragraphs, plain } from "./calculation.ts";
+import { calculate, calculationOf, paragraphs, plain } from "./calculation.ts";
 import { type KeptChangeOrder, readChangeOrders } from "./change-order.ts";
 import type { RecordHead, RecordKind, Records, RecordsFailure } from "./records.ts";
 
@@ -294,6 +294,41 @@ export function readyForBudget(calculations: readonly RecordHead[], kept: readon
   const used = new Set(kept.filter((k) => k.budget.basis.kind === "calculation").map((k) => k.budget.basis.id));
   const budgeted = new Set(kept.filter((k) => k.head.state === "approved").map((k) => k.head.project));
   return calculations.filter((c) => c.state === "approved" && !used.has(c.id) && (c.project === null || !budgeted.has(c.project)));
+}
+
+/** What a sold job or a budget comes to: its price (or revenue), its cost, and its DG in percent where it has one. */
+export interface Comes {
+  readonly revenue: Dec;
+  readonly cost: Dec;
+  readonly ratio: Dec | null;
+}
+
+/** What each of these calculations comes to, by its id, for the page to draw beside it: read whole, as making a budget of
+ * one does. One that can't be read, or has no price, is left out: nothing is drawn for it, and making it says why. */
+export async function pricesOf(records: Records, calculations: readonly RecordHead[]): Promise<ReadonlyMap<string, Comes>> {
+  const got = await Promise.all(calculations.map((c) => records.get("calculation" satisfies RecordKind, c.id)));
+  const prices = new Map<string, Comes>();
+  for (const [i, c] of calculations.entries()) {
+    const one = got[i];
+    const read = one?.ok ? calculationOf(one.value.body) : null;
+    // In kroner only: lengths in two currencies can't be compared.
+    if (read?.calculation.currency !== "DKK") continue;
+    const f = calculate(read.calculation);
+    if (f.price.known) prices.set(c.id, { revenue: f.price.value, cost: f.cost, ratio: f.ratio.known ? f.ratio.value : null });
+  }
+  return prices;
+}
+
+/** How a job's bar is drawn, in percent of the `largest` one: its cost up to what it is sold for, then what is left of it
+ * (DB), or in its place how far the cost goes past it. */
+export function budgetBar(
+  c: Pick<Comes, "revenue" | "cost">,
+  largest: Dec,
+): { readonly cost: number; readonly left: number; readonly over: number } {
+  if (!largest.gt(0)) return { cost: 0, left: 0, over: 0 };
+  const share = (d: Dec) => Math.max(0, d.div(largest).times(100).toNumber());
+  const over = c.cost.minus(c.revenue);
+  return over.gt(0) ? { cost: share(c.revenue), left: 0, over: share(over) } : { cost: share(c.cost), left: share(over.neg()), over: 0 };
 }
 
 /** How many of the calculations waiting for a budget each project has, for the projects with more than one: a budget is

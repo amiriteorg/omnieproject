@@ -2706,6 +2706,7 @@ const EN = {
       unreadable: "The estimate can't be read, so it makes no budget.",
     },
     columns: { project: "Project", now: "Budget in force", revenue: "Revenue", cost: "Cost", ratio: "DG", next: "In progress" },
+    bar: { left: "Contribution", over: "Past the price" },
     noneApproved: "None approved yet",
     inProgress: "{stage}, a draft",
     notSaved: "{stage}, not saved",
