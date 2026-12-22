@@ -152,6 +152,10 @@
       "name": "@omnie/localization",
       "version": "0.0.0",
     },
+    "packages/workbook": {
+      "name": "@omnie/workbook",
+      "version": "0.0.0",
+    },
     "tests/integration": {
       "name": "@omnie/integration-tests",
       "version": "0.0.0",
@@ -372,6 +376,8 @@
     "@omnie/portal": ["@omnie/portal@workspace:apps/portal"],
 
     "@omnie/web": ["@omnie/web@workspace:apps/web"],
+
+    "@omnie/workbook": ["@omnie/workbook@workspace:packages/workbook"],
 
     "@oxc-project/types": ["@oxc-project/types@0.156.0", "", {}, "sha512-1Duyg48TdJNdyhEB8Xn1L36bT9Pv6GUtlKjHxOys8xkaF/rQq3XJE+bAurSK/AgIz5mGFsb77cn9Pb20+WCScw=="],
 
