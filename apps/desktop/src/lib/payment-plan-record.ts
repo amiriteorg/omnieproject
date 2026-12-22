@@ -17,6 +17,7 @@ import {
   splitSum,
 } from "@omnie/finance";
 import { type DesktopUi, fill, formatDate, type Lang } from "@omnie/localization";
+import { budgetOf } from "./budget.ts";
 import { calculationOf, newId, paragraphs, plain } from "./calculation.ts";
 import { type KeptChangeOrder, readChangeOrders } from "./change-order.ts";
 import type { EconomicInvoice, Figure } from "./ipc.ts";
@@ -562,24 +563,39 @@ export type PlansRead =
 export async function readPaymentPlans(records: Records, project?: string): Promise<PlansRead> {
   const [heads, calculations, changeOrders] = await Promise.all([
     records.list(PAYMENT_PLAN_KIND, project),
-    records.list("calculation" satisfies RecordKind, project),
+    records.list("calculation" satisfies RecordKind),
     readChangeOrders(records, project),
   ]);
   if (!heads.ok) return { state: "failed", failure: heads.failure };
   if (!calculations.ok) return { state: "failed", failure: calculations.failure };
   if (changeOrders.state === "failed") return changeOrders;
+  const approved = calculations.value.records.filter((h) => h.state === "approved");
+  // Sold before its project had a number, a calculation is frozen on none: the budget made from it says which it became.
+  let became: ReadonlyMap<string, string> = new Map();
+  if (approved.some((h) => h.project === null)) {
+    const budgets = await records.list("budget" satisfies RecordKind, project);
+    if (!budgets.ok) return { state: "failed", failure: budgets.failure };
+    const read = await Promise.all(budgets.value.records.map((h) => records.get("budget", h.id)));
+    became = new Map(
+      read.flatMap((got) => {
+        const basis = got.ok ? budgetOf(got.value.body)?.budget.basis : undefined;
+        return got.ok && basis?.kind === "calculation" && got.value.head.project !== null ? [[basis.id, got.value.head.project]] : [];
+      }),
+    );
+  }
+  const projectOf = (h: RecordHead) => h.project ?? became.get(h.id) ?? null;
   const [bodies, sold] = await Promise.all([
     Promise.all(heads.value.records.map((h) => records.get(PAYMENT_PLAN_KIND, h.id))),
     Promise.all(
-      calculations.value.records
-        .filter((h) => h.state === "approved" && h.project !== null)
+      approved
+        .filter((h) => projectOf(h) !== null && (project === undefined || projectOf(h) === project))
         .map(async (h): Promise<SoldCalculation | RecordsFailure | null> => {
           const got = await records.get("calculation", h.id);
           if (!got.ok) return got.failure.code === "not-found" ? null : got.failure;
           const read = calculationOf(got.value.body);
           const offer = read?.calculation.offer;
           return {
-            head: got.value.head,
+            head: { ...got.value.head, project: projectOf(got.value.head) },
             currency: read?.calculation.currency ?? null,
             price: read?.figures.price.known ? read.figures.price.value : null,
             vatPercent: offer?.vatPercent ?? null,
