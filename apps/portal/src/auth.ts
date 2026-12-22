@@ -9,6 +9,7 @@ import { admissionOf, CONSENTED, consentPending, microsoftRequirement } from "./
 import { challengeOf, consumeChallenge, issueChallenge } from "./challenges.ts";
 import { LIMITS, type Role } from "./constants.ts";
 import { badRequest, type Ctx, forbidden, notFound, readJson, tooMany, unauthorized } from "./ctx.ts";
+import { agentsOn } from "./env.ts";
 import { endPersonGrants } from "./grants.ts";
 import { clearFailures, failureWait, hit, peekLimit, recordFailure, sweep } from "./limits.ts";
 import { log } from "./log.ts";
@@ -377,7 +378,7 @@ export async function acceptVerify(ctx: Ctx): Promise<Response> {
         claimGuard,
         env.DB.prepare("DELETE FROM sessions WHERE user_id = ?1").bind(binding.user),
         env.DB.prepare("DELETE FROM passkey_credentials WHERE user_id = ?1").bind(binding.user),
-        ...endPersonGrants(env.DB, binding.user, "recovery", now),
+        ...(agentsOn(env) ? endPersonGrants(env.DB, binding.user, "recovery", now) : []),
         insertCredential,
         ...endStale,
         sessionStatement,
@@ -583,7 +584,7 @@ export async function signOutEverywhere(ctx: Ctx): Promise<Response> {
   // Everywhere includes the agents the person allowed (ADR-0011): each is a way in on their behalf.
   await env.DB.batch([
     env.DB.prepare("DELETE FROM sessions WHERE user_id = ?1").bind(signedIn.userId),
-    ...endPersonGrants(env.DB, signedIn.userId, "signed-out", deps.now()),
+    ...(agentsOn(env) ? endPersonGrants(env.DB, signedIn.userId, "signed-out", deps.now()) : []),
   ]);
   ctx.cookies.push(clearedCookie());
   log(deps, "signout_everywhere", { user: signedIn.userId, org: session?.orgId, result: "ok", ip: ctx.ip });

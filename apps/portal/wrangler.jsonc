@@ -44,7 +44,10 @@
   "vars": {
     "PORTAL_ORIGIN": "https://localhost:8787",
     "RP_ID": "localhost",
-    "RP_NAME": "Omnie Project"
+    "RP_NAME": "Omnie Project",
+    // AI agents (/mcp and its OAuth, ADR-0011), on locally. Production leaves it out, so agents are off there, until the owner
+    // approves both migration 0009 and turning them on (src/env.ts).
+    "AGENTS": "on"
   },
 
   // The Connect pass-through (W5, docs/plans/w5-connect-pass-through.md). Unset here, so locally it answers 502 and calls nothing.

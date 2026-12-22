@@ -70,6 +70,11 @@ bunx wrangler d1 migrations apply DB --remote --env production                  
 bunx wrangler deploy --env production                                                           # app.omnie.dk
 ```
 
+AI agents (`/mcp`, ADR-0011) are off in production: `AGENTS` is unset, so none of their routes answer, Indstillinger has no
+Agenter, and migration 0009's tables are never touched. The portal can therefore be deployed before 0009 is applied. Turning
+agents on is two steps, each with the owner's approval: apply 0009, then deploy with `"AGENTS": "on"` in production's `vars`.
+While it is off, leave 0009 out: `migrations apply` applies everything that is waiting.
+
 Once, at go-live: Email Sending enabled for omnie.dk (`wrangler email sending enable omnie.dk`, which adds its DNS records),
 `CONNECT_TOKEN_KEY` set with `wrangler secret put --env production`, and the first organization made with
 `bun run portal:bootstrap -- --env production --org "…" --org-id <its ID in Connect> --email <first administrator>`, which mails the

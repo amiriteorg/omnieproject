@@ -1,5 +1,6 @@
 import { LIMITS, ROLES, type Role } from "./constants.ts";
 import { badRequest, type Ctx, forbidden, notFound, readJson, tooMany, unauthorized } from "./ctx.ts";
+import { agentsOn } from "./env.ts";
 import { endMembershipGrants } from "./grants.ts";
 import { hit } from "./limits.ts";
 import { log } from "./log.ts";
@@ -33,6 +34,7 @@ export function sessionInfo(ctx: Ctx): Response {
     role: s.role,
     organizations: s.organizations,
     ...(isOperator(ctx.env, s.userId) ? { operator: true } : {}),
+    ...(agentsOn(ctx.env) ? { agents: true } : {}),
   });
 }
 
@@ -378,7 +380,7 @@ export async function changeMember(ctx: Ctx, orgId: string, userId: string, chan
         `DELETE FROM sessions WHERE user_id = ?1 AND NOT EXISTS
            (SELECT 1 FROM memberships WHERE user_id = ?1 AND org_id = ?2 AND suspended_at IS NULL)`,
       ).bind(userId, orgId),
-      ...endMembershipGrants(env.DB, userId, orgId, now),
+      ...(agentsOn(env) ? endMembershipGrants(env.DB, userId, orgId, now) : []),
     ];
   }
   const results = await env.DB.batch(statements);
